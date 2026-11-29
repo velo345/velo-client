@@ -27,8 +27,8 @@ Thanks to everyone who sent reports after 1.6 — almost every point below comes
 - **Velo+ Customize** has a new **Server list** tab: your own background picture, card style, see-through, corners, accent colour and how the cards come in
 - A few small secrets are hidden in the launcher and on the title screen. Have fun finding them 👀
 ===== (3/5)
-**🚀 Performance (the FPS you lost in 1.6 is back — and then some)**
-- The launcher gives the game enough memory to start with again (1.6.0 started too small → Java cleaned up memory 2–3× as often → stutters). With enough **free** RAM it now even keeps a roomier heap: **half the garbage collections**. Never worse than 1.5.1.
+**🚀 Performance (winning back the FPS 1.6 lost)**
+- The launcher gives the game enough memory to start with again (1.6.0 started too small → Java cleaned up memory 2–3× as often → stutters). The settings are now the same as 1.5.1 or better: with enough **free** RAM Java even collects only **half as often**.
 - **Custom Skybox costs almost nothing now**: it's only drawn where you actually see sky (like a texture pack sky). Measured at 1440p: 690 → 810 FPS, sky off is 819. Works on Vulkan, OpenGL and 1.21.11. Vanilla's sky isn't drawn underneath anymore either.
 - **Less RAM**: cloaks, wings and the skybox no longer keep a second copy of their pictures in memory.
 - **Color Grading** is skipped completely when all sliders are at "no change"
@@ -41,7 +41,7 @@ Thanks to everyone who sent reports after 1.6 — almost every point below comes
 - **Stripes and flickering around Velo windows** (Mods, Skybox, Friends...) on big or scaled screens — gone
 - **Pause menu & R-Shift**: the game behind the menu no longer shakes
 - **HUD & crosshair blinking** fixed
-- **Velo menus with VulkanMod** no longer flicker
+- Fix for **flickering Velo menus with VulkanMod**
 - **White theme**: switches and play buttons are visible again (they were white on white)
 - **Search in R-Shift** works on **26.3 on Windows** again
 - No more freeze when going back to the pause menu after the Locker
