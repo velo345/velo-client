@@ -36,9 +36,11 @@ check() {
 	git fetch -q origin
 	[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "HEAD is not origin/main (push first)"; bad=1; }
 	[[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "tracked files have uncommitted changes:"; git status --short --untracked-files=no; bad=1; }
-	curl -sfI https://velo-client.com/dl/media/velo-1-6-release.mp4 >/dev/null || { echo "trailer link is down"; bad=1; }
+	# a release with a trailer: every media link in the Discord text must answer
+	for m in $(grep -oE 'https://velo-client\.com/dl/media/[^ )>]+' "news/posts/$V/discord.md" 2>/dev/null || true); do
+		curl -sfI "$m" >/dev/null || { echo "media link is down: $m"; bad=1; }
+	done
 	for u in https://api.velo-client.com/v1/update-policy; do curl -sf "$u" >/dev/null || { echo "$u is down"; bad=1; }; done
-	grep -q "velo-1-6-release.mp4" "news/posts/$V/discord.md" || { echo "discord.md has no trailer link"; bad=1; }
 	[[ $bad == 0 ]] && echo "all in place for $TAG" || { echo "NOT READY"; return 1; }
 }
 

@@ -49,6 +49,23 @@ public final class ClientCompat {
 		*///?}
 	}
 
+	/** The window's framebuffer size in real pixels (what the GUI scale divides). */
+	public static int framebufferWidth() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().getWindow().getFramebufferWidth();
+		//?} else {
+		/*return MinecraftClient.getInstance().getWindow().getWidth();
+		*///?}
+	}
+
+	public static int framebufferHeight() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().getWindow().getFramebufferHeight();
+		//?} else {
+		/*return MinecraftClient.getInstance().getWindow().getHeight();
+		*///?}
+	}
+
 	public static boolean isSingleplayer() {
 		//? if <26.1 {
 		return MinecraftClient.getInstance().isInSingleplayer();

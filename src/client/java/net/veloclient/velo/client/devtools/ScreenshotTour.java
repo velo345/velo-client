@@ -65,6 +65,11 @@ public final class ScreenshotTour {
 		if (System.getProperty("velo.screenshotTour.promoTitle") != null && bootTicks >= 2 && bootTicks < 182) {
 			rawShot(client, String.format(java.util.Locale.ROOT, "title-%03d", bootTicks - 2));
 		}
+		// -Dvelo.screenshotTour.bootMenus: from the title into the server list and world selection (start test, no world)
+		if (System.getProperty("velo.screenshotTour.bootMenus") != null) {
+			bootMenus(client);
+			return;
+		}
 		switch (bootTicks) {
 			case 4 -> shot(client, "boot-title-opening");
 			case 200 -> shot(client, "boot-title");
@@ -80,6 +85,41 @@ public final class ScreenshotTour {
 				//?} else {
 				/*client.createWorldOpenFlows().openWorld(world, () -> { });
 				*///?}
+			}
+			default -> {
+			}
+		}
+	}
+
+	private static int menuTicks;
+
+	/** Runs while whatever screen it opened is up (the title-screen check in {@link #bootTick} no longer holds). */
+	private static void bootMenus(MinecraftClient client) {
+		var title = new net.minecraft.client.gui.screen.TitleScreen();
+		menuTicks++;
+		switch (menuTicks) {
+			case 20 -> {
+				bootDone = true;
+				var steps = new java.util.ArrayDeque<Object[]>();
+				//? if <26.1 {
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen(title))});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "boot-servers")});
+				steps.add(new Object[] {2, (Runnable) () -> clickFirstCard(client)});
+				steps.add(new Object[] {10, (Runnable) () -> {
+					logServers("selected");
+					shot(client, "boot-servers-selected");
+				}});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.world.SelectWorldScreen(title))});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "boot-worlds")});
+				//?}
+				steps.add(new Object[] {10, (Runnable) () -> stop(client)});
+				int[] wait = {0};
+				ClientTickEvents.END_CLIENT_TICK.register(c -> {
+					if (!steps.isEmpty() && ++wait[0] >= (int) steps.peek()[0]) {
+						wait[0] = 0;
+						((Runnable) steps.poll()[1]).run();
+					}
+				});
 			}
 			default -> {
 			}
@@ -277,6 +317,63 @@ public final class ScreenshotTour {
 		}
 	}
 
+	// ---- clicks for the 'servers' scene (dev only) ----
+
+	private static void clickAt(MinecraftClient client, double x, double y) {
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		//? if <1.21.2 {
+		/*screen.mouseClicked(x, y, 0);
+		*///?} else if >=1.21.10 && <26.1 {
+		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
+		//?} else if >=26.2 {
+		/*screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+		*///?}
+	}
+
+	private static void clickFirstCard(MinecraftClient client) {
+		for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+			if (child instanceof net.veloclient.velo.client.gui.servers.VeloServerList list) {
+				clickAt(client, list.getX() + list.getWidth() / 2.0, list.getY() + 4 + 22 + 21);
+			}
+		}
+	}
+
+	private static void clickButton(MinecraftClient client, String label) {
+		for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+			if (child instanceof net.minecraft.client.gui.widget.ClickableWidget w && w.getMessage().getString().equals(label)) {
+				clickAt(client, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+				return;
+			}
+		}
+		VeloClient.LOGGER.info("[servers test] no button '{}'", label);
+	}
+
+	private static void logServers(String when) {
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		int lists = 0;
+		StringBuilder buttons = new StringBuilder();
+		for (var child : screen.children()) {
+			if (child instanceof net.veloclient.velo.client.gui.servers.VeloServerList) {
+				lists++;
+			} else if (child instanceof net.minecraft.client.gui.widget.ClickableWidget w && !w.getMessage().getString().isEmpty()) {
+				buttons.append(w.getMessage().getString()).append(w.active ? "=on " : "=off ");
+			}
+		}
+		VeloClient.LOGGER.info("[servers test] {}: {} lists, {}", when, lists, buttons);
+	}
+
+	private static void addTestLan() {
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		var vanilla = net.veloclient.velo.client.gui.servers.ServerCompat.vanillaList(screen);
+		//? if >=1.21.10 && <26.1 {
+		((net.minecraft.client.gui.screen.multiplayer.MultiplayerServerListWidget) vanilla).setLanServers(
+				List.of(new net.minecraft.client.network.LanServerInfo("Test world on my network", "192.168.1.20:25565")));
+		//?} else if >=26.2 {
+		/*((net.minecraft.client.gui.screens.multiplayer.ServerSelectionList) vanilla).updateNetworkServers(
+				List.of(new net.minecraft.client.server.LanServer("Test world on my network", "192.168.1.20:25565")));
+		*///?}
+	}
+
 	/** Each scene = steps of {delayTicks, Runnable}. Add a scene here instead of running the whole tour. */
 	private static List<Object[]> scene(MinecraftClient client, String name) {
 		return switch (name) {
@@ -300,6 +397,29 @@ public final class ScreenshotTour {
 						new Object[] {2, (Runnable) () -> client.setScreen(null)},
 						new Object[] {10, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
 						new Object[] {45, (Runnable) () -> shot(client, "rel-pause")});
+			}
+			// -Dvelo.tourEmote=<id>: plays that emote on you (third person) and shoots it every 0.4 s - dev jars + config/emotes-unlocked.txt
+			case "emotetest" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				String id = System.getProperty("velo.tourEmote", "griddy");
+				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear")});
+				steps.add(new Object[] {20, (Runnable) () -> net.veloclient.velo.module.ModuleRegistry.get("emotes").ifPresent(m ->
+						((net.veloclient.velo.client.modules.cosmetics.EmotesModule) m).play(id))});
+				// seen from the front (the emote's own camera looks at the back)
+				steps.add(new Object[] {2, (Runnable) () -> {
+					//? if <26.1 {
+					client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_FRONT);
+					client.player.setPitch(12);
+					//?} else {
+					/*client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+					client.player.setXRot(12);
+					*///?}
+				}});
+				for (int i = 0; i < 12; i++) {
+					int n = i;
+					steps.add(new Object[] {i == 0 ? 6 : 8, (Runnable) () -> shot(client, "emote-" + id + "-" + (n < 10 ? "0" : "") + n)});
+				}
+				yield steps;
 			}
 			case "sky" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
@@ -967,6 +1087,130 @@ public final class ScreenshotTour {
 					// the real startup overlay isn't in the target the tour captures
 					new Object[] {0, (Runnable) () -> client.setScreen(new LoadingPreviewScreen())},
 					new Object[] {20, (Runnable) () -> shot(client, "loading")});
+			// Velo server list + skinned dialogs (2026-11-28): multiplayer (pings need a few seconds), worlds, a confirmation
+			case "servers" -> {
+				//? if <26.1 {
+				net.minecraft.client.gui.screen.Screen title = new net.minecraft.client.gui.screen.TitleScreen();
+				yield List.of(
+						new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen(title))},
+						new Object[] {120, (Runnable) () -> shot(client, "servers")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.world.SelectWorldScreen(title))},
+						new Object[] {40, (Runnable) () -> shot(client, "worlds")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.ConfirmScreen(b -> client.setScreen(title),
+								net.minecraft.text.Text.literal("Delete this server?"), net.minecraft.text.Text.literal("'LuckySMP' will be lost forever! (A long time!)")))},
+						new Object[] {30, (Runnable) () -> shot(client, "confirm")},
+						//? if >=1.21.10 {
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.AddServerScreen(title,
+								net.minecraft.text.Text.literal("Edit Server Info"), b -> client.setScreen(title),
+								new net.minecraft.client.network.ServerInfo("LuckySMP", "luckysmp.net", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
+						//?} else {
+						/*new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.AddServerScreen(title,
+								b -> client.setScreen(title),
+								new net.minecraft.client.network.ServerInfo("LuckySMP", "luckysmp.net", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
+						*///?}
+						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen(title))},
+						new Object[] {100, (Runnable) () -> addTestLan()},
+						new Object[] {10, (Runnable) () -> clickFirstCard(client)},
+						new Object[] {10, (Runnable) () -> {
+							logServers("selected");
+							shot(client, "servers-selected");
+						}},
+						new Object[] {2, (Runnable) () -> clickButton(client, "Add Server")},
+						new Object[] {20, (Runnable) () -> clickButton(client, "Cancel")},
+						new Object[] {30, (Runnable) () -> {
+							logServers("back from add server");
+							shot(client, "servers-back");
+						}});
+				//?} else {
+				/*net.minecraft.client.gui.screens.Screen title = new net.minecraft.client.gui.screens.TitleScreen();
+				yield List.of(
+						new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title))},
+						new Object[] {120, (Runnable) () -> shot(client, "servers")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(title))},
+						new Object[] {40, (Runnable) () -> shot(client, "worlds")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(b -> client.setScreen(title),
+								net.minecraft.network.chat.Component.literal("Delete this server?"), net.minecraft.network.chat.Component.literal("'LuckySMP' will be lost forever! (A long time!)")))},
+						new Object[] {30, (Runnable) () -> shot(client, "confirm")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.ManageServerScreen(title,
+								net.minecraft.network.chat.Component.literal("Edit Server Info"), b -> client.setScreen(title),
+								new net.minecraft.client.multiplayer.ServerData("LuckySMP", "luckysmp.net", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
+						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title))},
+						new Object[] {100, (Runnable) () -> addTestLan()},
+						new Object[] {10, (Runnable) () -> clickFirstCard(client)},
+						new Object[] {10, (Runnable) () -> {
+							logServers("selected");
+							shot(client, "servers-selected");
+						}},
+						new Object[] {2, (Runnable) () -> clickButton(client, "Add Server")},
+						new Object[] {20, (Runnable) () -> clickButton(client, "Cancel")},
+						new Object[] {30, (Runnable) () -> {
+							logServers("back from add server");
+							shot(client, "servers-back");
+						}});
+				*///?}
+			}
+			// wings against armor (2026-11-29): each of -Dvelo.tourWings=a,b on you, from behind and from the side
+			case "wingsfit" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear", "setblock ~ 149 ~ barrier",
+						"tp @s ~ 150 ~", "item replace entity @s armor.chest with minecraft:diamond_chestplate",
+						"item replace entity @s armor.head with minecraft:air", "item replace entity @s weapon.mainhand with minecraft:air")});
+				for (String wings : System.getProperty("velo.tourWings", "phoenix").split(",")) {
+					steps.add(new Object[] {10, (Runnable) () -> {
+						net.veloclient.velo.client.cosmetics.wings.WingsManager.setPreview(wings);
+						//? if >=26.2 {
+						/*client.setScreen(null);
+						client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+						client.player.setXRot(8);
+						*///?}
+					}});
+					steps.add(new Object[] {50, (Runnable) () -> shot(client, "fit-" + wings + "-back")});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						//? if >=26.2 {
+						/*client.player.setYBodyRot(client.player.getYRot() + 50);
+						client.player.yBodyRotO = client.player.getYRot() + 50;
+						*///?}
+					}});
+					steps.add(new Object[] {1, (Runnable) () -> shot(client, "fit-" + wings + "-side")});
+				}
+				yield steps;
+			}
+			// a team question about a bug report (fake data) + picking a world in the Velo list
+			case "question" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					try {
+						var field = net.veloclient.velo.client.report.ReportQuestions.class.getDeclaredField("last");
+						field.setAccessible(true);
+						field.set(null, List.of(new net.veloclient.velo.client.report.ReportQuestions.Question("0123456789ab", "Sky flickers when I look up",
+								System.currentTimeMillis(), true, false, System.currentTimeMillis(), List.of(
+								new net.veloclient.velo.client.report.ReportQuestions.Message(true, "Owner",
+										"Thanks for the report! Which server were you on, and does it also happen in singleplayer?", System.currentTimeMillis())))));
+					} catch (ReflectiveOperationException e) {
+						VeloClient.LOGGER.warn("[question test]", e);
+					}
+					client.setScreen(new net.veloclient.velo.client.gui.ReportQuestionsScreen(null, "0123456789ab"));
+				}});
+				steps.add(new Object[] {15, (Runnable) () -> shot(client, "question")});
+				//? if >=26.2 {
+				/*steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(
+						new net.minecraft.client.gui.screens.TitleScreen()))});
+				steps.add(new Object[] {40, (Runnable) () -> {
+					for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+						if (child instanceof net.veloclient.velo.client.gui.servers.VeloWorldList list) {
+							clickAt(client, list.getX() + list.getWidth() / 2.0, list.getY() + 4 + 21);
+						}
+					}
+				}});
+				steps.add(new Object[] {5, (Runnable) () -> {
+					logServers("world picked");
+					shot(client, "world-picked");
+				}});
+				*///?}
+				yield steps;
+			}
 			case "title1" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.TitleScreen())},
 					new Object[] {45, (Runnable) () -> shot(client, "title")});
@@ -1458,7 +1702,18 @@ public final class ScreenshotTour {
 				}
 			});
 		}
-		*///?}
+		*///?} else if >=1.21.2 && <26.1 {
+		var server = client.getServer();
+		if (server != null && client.player != null) {
+			String me = client.player.getName().getString();
+			server.execute(() -> {
+				var source = server.getCommandSource();
+				for (String command : commands) {
+					server.getCommandManager().parseAndExecute(source, command.replace("@s", me));
+				}
+			});
+		}
+		//?}
 	}
 
 	private static void clearChat(MinecraftClient client) {

@@ -23,17 +23,18 @@ public final class EmoteFx {
 	public static final int BEAM = 2;
 	public static final int HEART = 3;
 	public static final int SMOKE = 7;
-	public static final int RING = 8;
+	/** The thin, crisp ring (cell 25): every ground ring uses it. */
+	public static final int RING = 25;
 	public static final int SQUARE = 15;
 
 	private static final String[] CELL_NAMES = {"glow", "star", "beam", "heart", "note", "notes", "sparkle", "smoke", "ring", "snowflake",
-			"bat", "ghost", "z", "drop", "flame", "square", "skull", "bolt", "anger", "swirl", "candy", "bubble", "L", "Y", "M", "C", "A",
-			"G", "O", "!", "?", "X"};
+			"bat", "ghost", "z", "drop", "flame", "square", "skull", "bolt", "anger", "swirl", "candy", "bubble", "dust", "dust2", "streak",
+			"ringfine", "glint", "mote", "arc", "!", "?", "X"};
 	/** Alpha-blended cells (dark outline, read on bright backgrounds); the rest glow (drawn additively). */
 	private static final boolean[] SOLID = new boolean[32];
 
 	static {
-		for (int c : new int[] {3, 4, 5, 7, 10, 11, 12, 13, 15, 16, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31}) {
+		for (int c : new int[] {3, 4, 5, 7, 10, 11, 12, 13, 15, 16, 18, 19, 20, 22, 23, 29, 30, 31}) {
 			SOLID[c] = true;
 		}
 	}

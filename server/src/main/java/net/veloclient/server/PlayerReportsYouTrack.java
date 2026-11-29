@@ -43,6 +43,8 @@ final class PlayerReportsYouTrack {
 		Set<String> done = new LinkedHashSet<>();
 		/** 1 = the setup tags (vulkan, sodium...) were added to every issue imported before they existed */
 		int tagsVersion;
+		/** YouTrack comments starting with "@player" that already went to the reporter(s) */
+		Set<String> forwarded = new LinkedHashSet<>();
 	}
 
 	private final ReportService reports;
@@ -76,6 +78,19 @@ final class PlayerReportsYouTrack {
 		}
 		queue.submit(this::importAll);
 		reports.statusListener = (id, status) -> queue.submit(() -> pushStatus(id, status));
+		reports.askListener = (id, text) -> queue.submit(() -> commentOn(id, "❓ Asked the player (staff panel) - " + text));
+		reports.replyListener = (id, text) -> queue.submit(() -> {
+			String who = "the player";
+			try {
+				ReportService.Report r = reports.get(id);
+				if (r.username != null) {
+					who = r.username;
+				}
+			} catch (IOException | RuntimeException ignored) {
+				// name is a nicety
+			}
+			commentOn(id, "💬 Answer from " + who + " (report " + id + "):\n" + text);
+		});
 		Thread.ofVirtual().name("velo-youtrack-player-sync").start(() -> {
 			while (true) {
 				try {
@@ -88,8 +103,8 @@ final class PlayerReportsYouTrack {
 		});
 	}
 
-	/** The owner changed a report's status in the launcher: the issue follows. */
-	private void pushStatus(String reportId, String status) {
+	/** The YouTrack issue a report went to, or null. */
+	private String issueOf(String reportId) {
 		String issue = map.bugs.get(reportId);
 		if (issue == null) {
 			for (ReportService.Summary s : reports.list()) {
@@ -98,6 +113,62 @@ final class PlayerReportsYouTrack {
 				}
 			}
 		}
+		return issue;
+	}
+
+	private void commentOn(String reportId, String text) {
+		String issue = issueOf(reportId);
+		if (issue == null) {
+			return;
+		}
+		try {
+			YouTrack.comment(issue, text);
+		} catch (IOException e) {
+			System.out.println("[youtrack] comment on " + issue + ": " + e.getMessage());
+		}
+	}
+
+	/**
+	 * A team comment starting with "@player" goes to the reporter(s) of the issue as a question (newest five reporters who
+	 * were signed in). Forwarded once per comment.
+	 */
+	private void forwardQuestions(String issue, List<YouTrack.Comment> comments, List<String> reportIds, Map<String, ReportService.Summary> byId) {
+		boolean changed = false;
+		for (YouTrack.Comment c : comments) {
+			String text = c.text() == null ? "" : c.text().strip();
+			if (c.tester() || !text.regionMatches(true, 0, "@player", 0, 7) || map.forwarded.contains(c.id())) {
+				continue;
+			}
+			String question = text.substring(7).replaceFirst("^[\\s:,-]+", "").strip();
+			map.forwarded.add(c.id());
+			changed = true;
+			if (question.isEmpty()) {
+				continue;
+			}
+			List<ReportService.Summary> targets = reportIds.stream().map(byId::get)
+					.filter(x -> x != null && !x.auto() && x.uuid() != null && !x.uuid().isBlank())
+					.sorted(Comparator.comparingLong(x -> -x.createdAt())).toList();
+			Set<String> people = new LinkedHashSet<>();
+			for (ReportService.Summary t : targets) {
+				if (people.size() >= 5 || !people.add(t.uuid().replace("-", "").toLowerCase(java.util.Locale.ROOT))) {
+					continue;
+				}
+				try {
+					reports.ask(t.id(), c.author() == null || c.author().isBlank() ? "Velo team" : c.author(), question, false);
+				} catch (IOException | RuntimeException e) {
+					System.out.println("[youtrack] question from " + issue + " to report " + t.id() + ": " + e.getMessage());
+				}
+			}
+			System.out.println("[youtrack] " + issue + ": question sent to " + people.size() + " player(s)");
+		}
+		if (changed) {
+			save();
+		}
+	}
+
+	/** The owner changed a report's status in the launcher: the issue follows. */
+	private void pushStatus(String reportId, String status) {
+		String issue = issueOf(reportId);
 		if (issue == null) {
 			return;
 		}
@@ -122,7 +193,9 @@ final class PlayerReportsYouTrack {
 		}
 		for (var entry : issueReports.entrySet()) {
 			try {
-				String status = switch (YouTrack.status(entry.getKey()).state()) {
+				YouTrack.Status st = YouTrack.status(entry.getKey());
+				forwardQuestions(entry.getKey(), st.comments(), entry.getValue(), byId);
+				String status = switch (st.state()) {
 					case "Fixed", "Verified" -> "fixed";
 					case "Won't Fix", "Duplicate", "Can't Reproduce" -> "wontfix";
 					case "New" -> "new";

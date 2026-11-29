@@ -93,6 +93,7 @@ final class FixRunner {
 			}
 			case Action.DisableShaders ignored -> disableShaders(instance);
 			case Action.ClearFabricCache ignored -> clearFabricCache(instance);
+			case Action.ClearEssentialCache ignored -> clearFolder(InstancePaths.gameDir(instance.id()).resolve("essential"));
 			case Action.LowerRenderDistance r -> lowerRenderDistance(instance, r.max());
 			case Action.SetOption o -> setOption(instance, o.option(), o.value());
 			case Action.SetLoader l -> {
@@ -113,6 +114,17 @@ final class FixRunner {
 			return;
 		}
 		try (var walk = Files.walk(cache)) {
+			for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+				Files.deleteIfExists(p);
+			}
+		}
+	}
+
+	private static void clearFolder(Path folder) throws IOException {
+		if (!Files.exists(folder)) {
+			return;
+		}
+		try (var walk = Files.walk(folder)) {
 			for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
 				Files.deleteIfExists(p);
 			}

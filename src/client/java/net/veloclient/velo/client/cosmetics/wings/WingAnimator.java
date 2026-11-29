@@ -47,6 +47,116 @@ public final class WingAnimator {
 
 	private static final Map<Integer, State> STATES = new HashMap<>();
 
+	/** The shape of one wingbeat (0 folded .. 1 open over one cycle). */
+	enum Wave {
+		/** An even open and close. */
+		SMOOTH,
+		/** Opens slowly, closes in a fast hard stroke (the weight goes into the downstroke). */
+		POWER,
+		/** Two quick beats, then a held glide. */
+		DOUBLE,
+		/** Holds, snaps open, holds, snaps shut - crystal-hard. */
+		SNAP,
+		/** A slow flare open with a long hold at full spread, then a sharp fold. */
+		FLARE,
+		/** A ripple: the beat is soft and uneven, never quite the same twice. */
+		DRIFT
+	}
+
+	/**
+	 * How a pair moves on top of the shared motion: its beat shape, speed / width / bend multipliers, how it's held
+	 * (sweep and lift offsets, rad), a slow bob of the tips (rad, Hz) and a figure-eight (lift following the beat a quarter
+	 * cycle late). Every pair gets its own, so no two pairs flap alike.
+	 */
+	record Profile(Wave wave, float speed, float amplitude, float flex, float sweep, float lift, float bob, float bobHz, float eight) {
+	}
+
+	private static final Profile DEFAULT = new Profile(Wave.SMOOTH, 1f, 1f, 1f, 0f, 0f, 0f, 0f, 0f);
+	private static final Map<String, Profile> PROFILES = Map.ofEntries(
+			// heavy dragon: slow, wide, all the weight in a hard downstroke, the outer wing whipping after it
+			Map.entry("obsidian_dragon", new Profile(Wave.POWER, 0.72f, 1.45f, 1.9f, 0.02f, 0.02f, 0.015f, 0.21f, 0.05f)),
+			// a ghost of a dragon: barely beats, long glides with the tips rising and sinking on their own
+			Map.entry("pale_dragon", new Profile(Wave.DOUBLE, 0.6f, 1.1f, 1.4f, -0.04f, 0.05f, 0.06f, 0.17f, 0.02f)),
+			// light and quick, a bird's flutter
+			Map.entry("azure", new Profile(Wave.SMOOTH, 1.75f, 0.55f, 0.7f, 0.04f, 0.04f, 0.01f, 0.6f, 0.08f)),
+			// leaves in a breeze: uneven, swaying, always a little bit moving
+			Map.entry("verdant", new Profile(Wave.DRIFT, 0.85f, 0.9f, 1.3f, 0.0f, 0.0f, 0.045f, 0.33f, 0.12f)),
+			// petals: two soft beats and a float, bobbing up and down
+			Map.entry("blossom", new Profile(Wave.DOUBLE, 1.1f, 0.75f, 1.1f, -0.02f, 0.07f, 0.05f, 0.42f, 0.03f)),
+			// crystal: rigid holds and sharp snaps, no bend at all
+			Map.entry("amethyst", new Profile(Wave.SNAP, 0.8f, 1.15f, 0.15f, 0.03f, 0.03f, 0.0f, 0f, 0f)),
+			// aggressive: fast powerful strokes in a heartbeat
+			Map.entry("crimson", new Profile(Wave.POWER, 1.3f, 1.05f, 1.2f, 0.05f, -0.02f, 0.0f, 0f, 0.06f)),
+			// calm, even and wide: the energy in the blades is the show, the beat stays out of its way
+			Map.entry("hellblade", new Profile(Wave.SMOOTH, 0.7f, 1.15f, 0.6f, -0.04f, 0.05f, 0.015f, 0.2f, 0.0f)),
+			// the other living pairs: calm too, each with its own pace and hold
+			Map.entry("voidcleaver", new Profile(Wave.SMOOTH, 0.6f, 1.25f, 0.7f, -0.02f, 0.04f, 0.02f, 0.17f, 0.0f)),
+			Map.entry("emerald_reaper", new Profile(Wave.SMOOTH, 0.78f, 1.0f, 0.9f, 0.0f, 0.06f, 0.02f, 0.23f, 0.03f)),
+			Map.entry("eclipse", new Profile(Wave.SMOOTH, 0.55f, 1.1f, 0.5f, 0.06f, -0.02f, 0.012f, 0.15f, 0.0f)),
+			Map.entry("frostblade", new Profile(Wave.SMOOTH, 0.72f, 1.2f, 0.6f, -0.06f, 0.07f, 0.015f, 0.21f, 0.0f)),
+			// shadow: held back and low, a creeping figure-eight
+			Map.entry("umbra", new Profile(Wave.SMOOTH, 0.55f, 0.8f, 1.5f, 0.18f, -0.08f, 0.02f, 0.14f, 0.22f)),
+			// a sun: held wide open and high, slow breathing
+			Map.entry("solar", new Profile(Wave.SMOOTH, 0.45f, 0.7f, 0.8f, -0.12f, 0.1f, 0.03f, 0.2f, 0.0f)));
+
+	static Profile profile(String wingId) {
+		return wingId == null ? DEFAULT : PROFILES.getOrDefault(wingId, DEFAULT);
+	}
+
+	/** One beat of {@code wave} at {@code u} (cycles, 0..1): 0 folded .. 1 open. */
+	static float wave(Wave wave, float u, double seconds) {
+		u -= (float) Math.floor(u);
+		switch (wave) {
+			case POWER: {
+				// 70% of the cycle opening, 30% slamming shut
+				return u < 0.7f ? ease(u / 0.7f) : 1f - ease((u - 0.7f) / 0.3f);
+			}
+			case DOUBLE: {
+				if (u < 0.25f) {
+					return (float) (0.5 - 0.5 * Math.cos(u / 0.25f * Math.PI * 2));
+				}
+				if (u < 0.5f) {
+					return 0.7f * (float) (0.5 - 0.5 * Math.cos((u - 0.25f) / 0.25f * Math.PI * 2));
+				}
+				return 0f;
+			}
+			case SNAP: {
+				if (u < 0.4f) {
+					return 0f;
+				}
+				if (u < 0.5f) {
+					return ease(ease((u - 0.4f) / 0.1f));
+				}
+				if (u < 0.88f) {
+					return 1f;
+				}
+				return 1f - ease(ease((u - 0.88f) / 0.12f));
+			}
+			case FLARE: {
+				if (u < 0.45f) {
+					return ease(u / 0.45f);
+				}
+				if (u < 0.8f) {
+					// held at full spread, the blades trembling a little
+					return 1f - 0.035f * (float) Math.sin((u - 0.45f) * 40f);
+				}
+				return 1f - ease(ease((u - 0.8f) / 0.2f));
+			}
+			case DRIFT: {
+				float w = (float) (0.5 - 0.5 * Math.cos(u * Math.PI * 2));
+				float wobble = 0.18f * (float) Math.sin(u * Math.PI * 4 + seconds * 0.7) * (float) Math.sin(seconds * 0.31);
+				return Math.max(0f, Math.min(1f, w + wobble));
+			}
+			default:
+				return (float) (0.5 - 0.5 * Math.cos(u * Math.PI * 2));
+		}
+	}
+
+	private static float ease(float x) {
+		x = Math.max(0f, Math.min(1f, x));
+		return x * x * (3 - 2 * x);
+	}
+
 	private WingAnimator() {
 	}
 
@@ -65,6 +175,12 @@ public final class WingAnimator {
 
 	/** Advances the animation of entity {@code id} to now and returns its pose. Render thread. */
 	public static Pose pose(int id, Motion motion, WingsManager.Style style, WingsManager.Settings settings) {
+		return pose(id, motion, style, settings, null);
+	}
+
+	/** {@code wingId}: the pair (each pair has its own way of moving, see {@link Profile}). */
+	public static Pose pose(int id, Motion motion, WingsManager.Style style, WingsManager.Settings settings, String wingId) {
+		Profile profile = profile(wingId);
 		long now = System.nanoTime();
 		State s = STATES.computeIfAbsent(id, k -> new State());
 		float dt = s.lastNanos == 0 ? 0f : Math.min(0.1f, (now - s.lastNanos) / 1e9f);
@@ -139,9 +255,10 @@ public final class WingAnimator {
 		}
 		writhe *= settings.flapStrength();
 		writheSpeed *= settings.flapSpeed();
-		amplitude *= style.amplitude * settings.flapStrength();
-		frequency *= style.speed * settings.flapSpeed();
-		sweep += settings.spreadRadians();
+		amplitude *= style.amplitude * profile.amplitude() * settings.flapStrength();
+		frequency *= style.speed * profile.speed() * settings.flapSpeed();
+		sweep += settings.spreadRadians() + profile.sweep();
+		lift += profile.lift();
 
 		// Ease towards them (about a third of a second), the phase always moving forward.
 		float k = 1f - (float) Math.exp(-dt / 0.35f);
@@ -158,11 +275,18 @@ public final class WingAnimator {
 		s.phase = (s.phase + dt * s.frequency * Math.PI * 2) % (Math.PI * 2);
 
 		// One flap: open out past the rest pose, then sweep back behind it, easing at both ends.
-		float flap = (float) (0.5 - 0.5 * Math.cos(s.phase));
+		float u = (float) (s.phase / (Math.PI * 2));
+		float flap = wave(profile.wave(), u, s.seconds);
+		// how fast the beat moves right now (the plain wave gives sin(phase)): the lift and the bend follow it
+		float e = 0.01f;
+		float velocity = (wave(profile.wave(), u + e, s.seconds) - wave(profile.wave(), u - e, s.seconds)) / (2 * e) / (float) Math.PI;
+		velocity = Math.max(-2.5f, Math.min(2.5f, velocity));
 		float flapSweep = s.sweep + s.amplitude * (flap - 0.35f);
-		float flapLift = s.lift - s.amplitude * 0.12f * (float) Math.sin(s.phase);
+		float flapLift = s.lift - s.amplitude * 0.12f * velocity
+				+ profile.eight() * s.amplitude * (float) Math.cos(s.phase * 2)
+				+ profile.bob() * (float) Math.sin(s.seconds * profile.bobHz() * Math.PI * 2);
 		// The outer part trails the inner part a little: proportional to how fast the flap moves.
-		float bend = -s.amplitude * 0.25f * style.flex * (float) Math.sin(s.phase);
+		float bend = -s.amplitude * 0.25f * style.flex * profile.flex() * velocity;
 		return new Pose(flapSweep, flapLift, bend, s.writhe, (float) s.writheTime, (float) s.gearAngle, (float) s.seconds);
 	}
 

@@ -164,6 +164,7 @@ public abstract class VeloWindow extends Screen {
 
 	@Override
 	protected void init() {
+		net.veloclient.velo.client.util.TypingClaim.set(this, true);   // 26.3: typing reaches the window (see TypingClaim)
 		// Requested sizes assume plenty of scaled screen space; at a high GUI
 		// Scale (common on large/high-DPI displays with "Auto") the scaled
 		// screen can be much smaller than that, so clamp to what's actually
@@ -1212,4 +1213,10 @@ public abstract class VeloWindow extends Screen {
 		return mouseDragged(new net.veloclient.velo.client.compat.Click(x, y, button), dx, dy);
 	}
 	*///?}
+
+	@Override
+	public void removed() {
+		net.veloclient.velo.client.util.TypingClaim.set(this, false);
+		super.removed();
+	}
 }

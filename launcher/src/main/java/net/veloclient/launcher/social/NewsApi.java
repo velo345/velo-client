@@ -181,6 +181,25 @@ public final class NewsApi {
 		return send(request("/v1/reports/mine").GET().build()).getAsJsonArray("reports");
 	}
 
+	/** The Velo team's questions about your reports, with the whole conversation (needs a signed-in session). */
+	public static JsonArray reportQuestions() throws NewsError {
+		return send(request("/v1/reports/questions").GET().build()).getAsJsonArray("questions");
+	}
+
+	/** Answers a question; returns the updated list. */
+	public static JsonArray replyToReport(String id, String text) throws NewsError {
+		JsonObject body = new JsonObject();
+		body.addProperty("id", id);
+		body.addProperty("text", text);
+		return post("/v1/reports/reply", body).getAsJsonArray("questions");
+	}
+
+	public static void markReportRead(String id) throws NewsError {
+		JsonObject body = new JsonObject();
+		body.addProperty("id", id);
+		post("/v1/reports/read", body);
+	}
+
 	public static String sendReport(JsonObject report) throws NewsError {
 		return send(request("/v1/reports").header("Content-Type", "application/json").timeout(Duration.ofSeconds(60))
 				.POST(HttpRequest.BodyPublishers.ofString(report.toString())).build()).get("id").getAsString();

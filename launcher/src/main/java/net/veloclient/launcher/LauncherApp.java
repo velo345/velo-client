@@ -331,6 +331,16 @@ public final class LauncherApp extends Application {
 		root.setOpacity(0);
 		layers.getChildren().add(splash);
 		Scene scene = new Scene(layers, 1100, 680);
+		// easter eggs (2026-11-28): Konami code = backflip + confetti; a party hat on the player's Velo birthday
+		net.veloclient.launcher.ui.PlayerSkin3DView.partyHat = net.veloclient.launcher.ui.EasterEggs.birthday();
+		net.veloclient.launcher.ui.EasterEggs.watchKonami(scene, () -> {
+			if (homePlayerNode != null && homePlayerNode.getScene() != null) {
+				net.veloclient.launcher.ui.glass.EmoteWheel.play(homePlayerNode, "backflip");
+			}
+			net.veloclient.launcher.ui.EasterEggs.confetti(layers);
+		});
+		// the Velo team's questions about this player's bug reports
+		net.veloclient.launcher.ui.ReportQuestionsDialog.watch(stage);
 		scene.getStylesheets().add(getClass().getResource("/net/veloclient/launcher/launcher.css").toExternalForm());
 		applyTheme();
 		net.veloclient.launcher.ui.UiMotion.install(scene);
@@ -423,6 +433,11 @@ public final class LauncherApp extends Application {
 		logStartup();
 		if (firstStart) {
 			offerClientImport();
+		} else if (System.getProperty("velo.launcherTour") == null && !net.veloclient.launcher.ui.ScreenStyleChoice.chosen()) {
+			// players from before the question existed: asked once whether they want Velo's or Minecraft's menus
+			javafx.animation.PauseTransition later = new javafx.animation.PauseTransition(Duration.seconds(5));
+			later.setOnFinished(e -> net.veloclient.launcher.ui.ScreenStyleChoice.askOnce(stage));
+			later.play();
 		}
 		installIdleMode();
 		// warm the profile icons in the background (the Profiles page and Home's switcher use them)
@@ -1574,7 +1589,7 @@ public final class LauncherApp extends Application {
 		String serverName = homeTargetServerName(target);
 		String label = session == null ? "SIGN IN" : serverName != null ? "CONNECT" : "PLAY";
 		String meta = instance.mcVersion() + " · Fabric" + (net.veloclient.launcher.launch.GraphicsApi.supported(instance.mcVersion())
-				? " · " + (net.veloclient.launcher.launch.GraphicsApi.OPENGL.equals(net.veloclient.launcher.launch.GraphicsApi.effective(instance.id())) ? "OpenGL" : "Vulkan") : "");
+				? " · " + (net.veloclient.launcher.launch.GraphicsApi.OPENGL.equals(net.veloclient.launcher.launch.GraphicsApi.effective(instance.id(), instance.mcVersion())) ? "OpenGL" : "Vulkan") : "");
 		launchBar.setTarget(new net.veloclient.launcher.ui.LaunchBar.Target(buildSidebarIcon(instance, null, 40),
 				instance.name(), meta, session == null ? "SIGN IN" : "PLAY", session != null));
 		String goes = homeServerFor(target);
@@ -2890,6 +2905,23 @@ public final class LauncherApp extends Application {
 		VBox.setVgrow(slot, Priority.ALWAYS);
 		column.getChildren().add(slot);
 		stage.getChildren().addAll(shadow, column);
+		if (net.veloclient.launcher.ui.EasterEggs.lateNight()) {
+			// 3 AM: a sleepy moon in the corner (easter egg)
+			javafx.scene.shape.Shape moon = javafx.scene.shape.Shape.subtract(new javafx.scene.shape.Circle(9, 9, 9),
+					new javafx.scene.shape.Circle(14, 5, 8));
+			moon.setFill(javafx.scene.paint.Color.web("#ffe9a8"));
+			moon.setEffect(new javafx.scene.effect.DropShadow(12, javafx.scene.paint.Color.web("#ffe9a888")));
+			Label sleepy = new Label("Go to bed... one more game?");
+			sleepy.getStyleClass().add("t-muted");
+			HBox late = new HBox(8, moon, sleepy);
+			late.setAlignment(Pos.CENTER_LEFT);
+			late.setMouseTransparent(true);
+			late.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+			late.setOpacity(0.85);
+			StackPane.setAlignment(late, Pos.TOP_LEFT);
+			StackPane.setMargin(late, new Insets(14, 0, 0, 16));
+			stage.getChildren().add(late);
+		}
 		javafx.animation.Timeline bob = new javafx.animation.Timeline(
 				new javafx.animation.KeyFrame(Duration.ZERO, new javafx.animation.KeyValue(shadow.scaleXProperty(), 1, javafx.animation.Interpolator.EASE_BOTH),
 						new javafx.animation.KeyValue(shadow.opacityProperty(), 0.7, javafx.animation.Interpolator.EASE_BOTH)),

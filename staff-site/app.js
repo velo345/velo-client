@@ -85,6 +85,7 @@ const ICONS = {
 	play: "M7 4l13 8-13 8z",
 	trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
 	key: "M8 11a4 4 0 1 0 .01 0 M10.8 12.2 20 3 M17 6l2.5 2.5 M14.5 8.5l2 2",
+	bugs: "M9 7a3 3 0 0 1 6 0 M7 10h10v5a5 5 0 0 1-10 0z M12 10v10 M4 13h3 M17 13h3 M5 8l2 2 M19 8l-2 2 M5 19l2.5-2 M19 19l-2.5-2",
 };
 
 function icon(name) {
@@ -1185,7 +1186,7 @@ function installHint() {
 
 const PAGES = [
 	["", [["overview", "Overview", 0], ["tickets", "Tickets", 0]]],
-	["Reports", [["chat", "Chat reports", 2], ["clips", "Clips", 0], ["worlds", "Public worlds", 0], ["notes", "World notes", 0], ["cloaks", "Custom cloaks", 0]]],
+	["Reports", [["chat", "Chat reports", 2], ["clips", "Clips", 0], ["worlds", "Public worlds", 0], ["notes", "World notes", 0], ["cloaks", "Custom cloaks", 0], ["bugs", "Bug reports", 1]]],
 	["Players", [["players", "Look up a player", 1], ["punishments", "Punishments", 3], ["stafflog", "Staff log", 2]]],
 	["Team", [["team", "Team", 3], ["account", "My account", 0]]],
 ];
@@ -1238,6 +1239,7 @@ async function refreshBadges() {
 		set("worlds", o.reports.worlds);
 		set("notes", o.reports.notes || 0);
 		set("cloaks", o.capes.unreviewed);
+		if (rank() >= 1) set("bugs", o.reports.bugs || 0);
 		const t = await velo("staff/tickets").catch(() => null);
 		if (t) set("tickets", t.tickets.filter((x) => !x.claimedBy).length);
 	} catch {
@@ -1447,6 +1449,79 @@ function openChatReport(r, reload) {
 			: h("p", { class: "muted" }, "The reporter didn't attach the chat."),
 		r.status === "open" ? h("div", { class: "row" }, note, days) : h("div", { class: "notice" }, "Handled by " + (r.handledBy || "?") + " · " + when(r.handledAt) + " · " + r.status),
 	], r.status === "open" ? [player, dismiss, action] : [player], true);
+}
+
+// ---- Bug reports (ask the player when a report doesn't say enough) ----
+
+const ASK_TEMPLATES = [
+	["Steps", "Thanks for the report! What exactly were you doing when it happened, step by step?"],
+	["Clip", "Thanks for the report! Could you send a short clip or a screenshot of it? (Clips: press the clip key right after it happens)"],
+	["Still?", "We changed something around this - does it still happen in the newest version?"],
+	["Server", "Which server (or singleplayer) were you on, and does it also happen elsewhere?"],
+];
+
+RENDER.bugs = async (root) => {
+	let filter = "new";
+	let q = "";
+	const body = h("div");
+	const search = h("input", { type: "search", placeholder: "Search title, text, player", "aria-label": "Search" });
+	search.addEventListener("input", () => { q = search.value.trim(); clearTimeout(search._t); search._t = setTimeout(draw, 250); });
+	root.append(body);
+	async function draw() {
+		const { reports } = await velo("staff/bugreports?filter=" + filter + "&q=" + encodeURIComponent(q));
+		if (!root.isConnected) return;
+		subtitle(reports.length + (filter === "new" ? " new bug reports" : filter === "asked" ? " reports with questions" : " bug reports"));
+		const seg1 = seg([["new", "New"], ["asked", "Asked"], ["all", "All"]], filter, (x) => { filter = x; draw(); });
+		body.replaceChildren(card("Bug reports", "What players sent from the game and the launcher. Missing details? Ask them - it shows up in their game or launcher.",
+			h("div", { class: "row" }, search, seg1),
+			table(["When", "Player", "Report", "Version", "Status"], reports.map((r) => [
+				when(r.at), h("b", {}, r.username || "–"),
+				h("div", {}, h("div", {}, r.title || (r.kind === "crash" ? "Crash" : "Bug")), h("span", { class: "muted small" }, (r.message || "").slice(0, 110))),
+				h("span", { class: "small" }, [r.version, r.minecraft].filter(Boolean).join(" · ") || "–"),
+				h("span", { class: "pill " + (r.asked ? "warn" : r.status === "new" ? "bad" : "good") }, r.asked ? "asked" : r.status)]),
+				(i) => openBugReport(reports[i].id, draw))));
+	}
+	await draw();
+};
+
+async function openBugReport(id, reload) {
+	const r = await velo("staff/bugreport?id=" + encodeURIComponent(id));
+	const text = h("textarea", { class: "reply-box", placeholder: r.canAsk ? "Ask " + (r.username || "the player") + " something..." : "Sent without signing in - nobody to ask", disabled: !r.canAsk, "aria-label": "Question" });
+	const chips = h("div", { class: "row", style: "flex-wrap:wrap;gap:6px" }, ASK_TEMPLATES.map(([label, t]) =>
+		h("button", { class: "btn small ghost", type: "button", disabled: !r.canAsk, onclick: () => { text.value = t; text.focus(); } }, label)));
+	const send = h("button", { class: "btn primary", type: "button", disabled: !r.canAsk }, "Ask the player");
+	const thread = h("div", { class: "msgs flat" });
+	const drawThread = (list, unread) => thread.replaceChildren(...(list.length ? list.map((m) => h("div", { class: "msg" + (m.from === "player" ? " flagged" : "") },
+		h("div", { class: "msg-body" }, h("div", { class: "msg-head" }, h("b", {}, m.from === "player" ? (m.name || r.username || "Player") : (m.name || "Velo team")),
+			h("span", { class: "muted small" }, when(m.at))), h("div", { class: "msg-text" }, m.text))))
+		: [h("p", { class: "muted" }, "No questions yet.")]),
+		unread ? h("p", { class: "muted small" }, "Not opened by the player yet.") : "");
+	drawThread(r.thread, r.unread);
+	send.onclick = () => busy(send, async () => {
+		if (!text.value.trim()) return;
+		const out = await velo("staff/bugreport/ask", { body: { id: r.id, text: text.value } });
+		text.value = "";
+		drawThread(out.thread, out.unread);
+		toast("Sent - " + (r.username || "the player") + " sees it in their game or launcher");
+		reload();
+	});
+	const sys = Object.entries(r.system || {}).map(([k, v]) => h("div", {}, h("span", { class: "muted small" }, k), h("div", { class: "small" }, String(v))));
+	const pre = (label, value) => value ? h("details", {}, h("summary", {}, label), h("pre", { class: "small", style: "white-space:pre-wrap;max-height:40vh;overflow:auto" }, value)) : null;
+	dialog((r.kind === "crash" ? "Crash: " : "Bug: ") + (r.title || "(no title)"), [
+		h("div", { class: "row" }, h("div", {}, h("span", { class: "muted small" }, "Player"), h("div", {}, h("b", {}, r.username || "–"))),
+			h("div", {}, h("span", { class: "muted small" }, "From"), h("div", {}, (r.source || "game") + (r.area ? " · " + r.area : ""))),
+			h("div", {}, h("span", { class: "muted small" }, "When"), h("div", {}, when(r.at)))),
+		r.message ? h("div", { class: "notice", style: "white-space:pre-wrap" }, r.message) : h("p", { class: "muted" }, "No description."),
+		sys.length ? h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px" }, sys) : null,
+		pre("Crash (" + (r.crash ? "end" : "none") + ")", r.crash),
+		pre("Log (end)", r.log),
+		pre("Mods (" + r.mods.length + ")", r.mods.join("\n")),
+		pre("Modules (" + r.modules.length + ")", r.modules.join("\n")),
+		h("h3", {}, "Questions"),
+		thread,
+		chips,
+		text,
+	], [send], true);
 }
 
 // ---- Players ----

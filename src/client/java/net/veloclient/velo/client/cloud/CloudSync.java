@@ -58,7 +58,7 @@ public final class CloudSync {
 	/** Config files that travel, by exact name. Anything not listed (accounts, proofs, caches, window state) never does. */
 	private static final Set<String> CONFIG_FILES = Set.of("theme.json", "custom-themes.json", "active-profile.json", "crosshair-equip.json",
 			"menu-key.json", "mode-presets.json", "quick-toggles.json", "command-keybinds.json", "waypoints.json", "waypoints-v2.json",
-			"loadouts.json", "loadout-active.txt", "screens.json", "social-notifications.json", "redstone-mode.json", "storage-finder.json",
+			"loadouts.json", "loadout-active.txt", "screens.json", "velo-screens.json", "social-notifications.json", "redstone-mode.json", "storage-finder.json",
 			"velo-target-blocks.json", "terminator-kits.json", "cosmetics-aura.json", "cosmetics-cape.json", "cosmetics-wings.json",
 			"plus-badge.json", "name-style.json", "name-style-viewer.json", "currency.json");
 	/** Whole folders under the Velo root that travel. */

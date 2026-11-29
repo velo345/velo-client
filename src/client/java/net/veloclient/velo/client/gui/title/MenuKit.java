@@ -227,8 +227,12 @@ public final class MenuKit {
 
 	// ---- Shapes ----
 
+	/** Easter egg: the logo was clicked 10 times on the title screen - gold for the rest of the session. */
+	public static boolean goldLogo;
+	private static final Identifier LOGO_GOLD = Identifier.of("velo-client", "textures/icon/logo_gold.png");
+
 	public static void logo(DrawContext context, int x, int y, int size) {
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO, x, y, 0f, 0f, size, size, 500, 500, 500, 500);
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, goldLogo ? LOGO_GOLD : LOGO, x, y, 0f, 0f, size, size, 500, 500, 500, 500);
 	}
 
 	public static void icon(DrawContext context, String key, int x, int y, int size, int color) {
@@ -246,7 +250,11 @@ public final class MenuKit {
 	public static int sinkOffsetX;
 
 	public static void panel(DrawContext context, int x, int y, int w, int h, int radius) {
-		if (panelSink != null) {
+		// only while the pause menu is the open screen: the sink stays set after it, and every Velo screen opened from it
+		// (the Locker...) kept adding its panels every frame - back in the menu thousands were frosted at once and the
+		// game froze (reported 2026-11-28)
+		if (panelSink != null && panelSink.size() < 64 && net.veloclient.velo.client.util.ClientCompat.currentScreen()
+				instanceof net.minecraft.client.gui.screen.GameMenuScreen) {
 			boolean g = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
 			panelSink.add(new int[] {x + sinkOffsetX, y, w, h, g ? Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(radius)) : radius});
 		}
@@ -284,7 +292,7 @@ public final class MenuKit {
 		VeloDraw.fillRounded(context, x, y, w, h, h / 2, track);
 		float knobX = x + 1 + (w - h) * progress;
 		// glass: the track turns white when on, so the knob turns dark (white on white vanished)
-		int knob = glass ? VeloAnim.lerpArgb(0xFFFFFFFF, net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent(), progress) : 0xFFFFFFFF;
+		int knob = VeloAnim.lerpArgb(0xFFFFFFFF, onAccent() | 0xFF000000, progress);   // white on a white accent vanished
 		VeloDraw.fillCircle(context, knobX + (h - 2) / 2f, y + h / 2f, (h - 2) / 2f, knob);
 	}
 

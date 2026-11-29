@@ -76,6 +76,9 @@ public final class TitleMenu {
 	private static HotspotButton accountPill;
 	private static HotspotButton storeRow;
 	private static HotspotButton jumpCard;
+	/** Easter egg: the logo, clicked 10 times, turns gold for the session. */
+	private static HotspotButton logoSpot;
+	private static int logoClicks;
 	private static HotspotButton storeCard;
 	private static HotspotButton friends;
 	/** "Discover": friends' and public hosted worlds and partner servers (World Hosting, Join tab). */
@@ -131,7 +134,8 @@ public final class TitleMenu {
 		});
 		discoverRow = new HotspotButton(Text.literal("Discover"),
 				() -> client.setScreen(net.veloclient.velo.client.gui.WorldHostScreen.discover(screen)));
-		List<ClickableWidget> out = new ArrayList<>(List.of(storeRow, jumpCard, storeCard, friends, discoverRow, accountPill));
+		logoSpot = new HotspotButton(Text.literal("Velo"), TitleMenu::logoClicked);
+		List<ClickableWidget> out = new ArrayList<>(List.of(storeRow, jumpCard, storeCard, friends, discoverRow, accountPill, logoSpot));
 		PROXIES.clear();
 		for (String key : MAIN_KEYS) {
 			if (!key.startsWith("$")) {
@@ -230,6 +234,9 @@ public final class TitleMenu {
 	private static void renderMenu(DrawContext context, int width, int height, int mouseX, int mouseY, Env env) {
 		net.veloclient.velo.client.sound.VeloUiSounds.gameLoaded();
 		deckAccountAnchor = null;
+		if (logoSpot != null) {
+			logoSpot.place(0, 0, 0, 0, false);
+		}
 		if (accountPill != null) {
 			accountPill.place(0, 0, 0, 0, false);
 		}
@@ -689,6 +696,7 @@ public final class TitleMenu {
 		if (showBrand) {
 			slideIn(context, open, step++, "center");
 			MenuKit.logo(context, (width - logo) / 2, y, logo);
+			placeLogoSpot((width - logo) / 2, y, logo);
 			if (brandWords) {
 				int bw = MenuKit.width(renderer, brandText);
 				MenuKit.text(context, renderer, brandText, (width - bw) / 2, y + logo + 6, deckText(MenuKit.TEXT));
@@ -1041,10 +1049,26 @@ public final class TitleMenu {
 	private static final String VERSION = FabricLoader.getInstance().getModContainer("velo-client")
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
 
+	private static void placeLogoSpot(int x, int y, int size) {
+		if (logoSpot != null) {
+			logoSpot.place(x, y, size, size, true);
+		}
+	}
+
+	private static void logoClicked() {
+		if (MenuKit.goldLogo || ++logoClicks < 10) {
+			return;
+		}
+		MenuKit.goldLogo = true;
+		net.veloclient.velo.client.social.NotificationOverlay.show(new net.veloclient.velo.client.social.NotificationOverlay.Toast(null, null,
+				"you found it", "The logo stays gold until you close the game.", 3500, null, null, null));
+	}
+
 	/** Logo, "VELO CLIENT" and the version line; returns its height. */
 	private static int drawBrand(DrawContext context, TextRenderer renderer, int x, int y, boolean large) {
 		int logo = large ? 28 : 22;
 		MenuKit.logo(context, x, y, logo);
+		placeLogoSpot(x, y, logo);
 		Text title = large ? MenuKit.display("VELO CLIENT") : MenuKit.displaySm("VELO CLIENT");
 		MenuKit.text(context, renderer, title, x + logo + 9, y + (large ? 2 : 2), MenuKit.TEXT);
 		String mc = FabricLoader.getInstance().getModContainer("minecraft").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("");

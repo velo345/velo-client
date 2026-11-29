@@ -77,7 +77,35 @@ public final class EmoteCatalog {
 	}
 
 	public static boolean owns(String id) {
-		return id != null && StoreClient.owns(ITEM_PREFIX + id);
+		return id != null && (StoreClient.owns(ITEM_PREFIX + id) || testUnlocked(id));
+	}
+
+	private static long unlockStamp = Long.MIN_VALUE;
+	private static java.util.Set<String> unlocked = java.util.Set.of();
+
+	/**
+	 * Test builds only (the "-dev" jars of the Tester launcher and dev runs): emotes listed in {@code config/emotes-unlocked.txt}
+	 * (one id per line) play for you without owning them, so a new emote can be tried before it is in the Store. The server
+	 * still only relays emotes to other players for the owners of the item, and a release jar ignores the file.
+	 */
+	private static boolean testUnlocked(String id) {
+		try {
+			boolean dev = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("velo-client")
+					.map(c -> c.getMetadata().getVersion().getFriendlyString().contains("-dev")).orElse(false);
+			if (!dev) {
+				return false;
+			}
+			java.nio.file.Path file = net.veloclient.velo.config.VeloPaths.config().resolve("emotes-unlocked.txt");
+			long stamp = java.nio.file.Files.exists(file) ? java.nio.file.Files.getLastModifiedTime(file).toMillis() : -1L;
+			if (stamp != unlockStamp) {
+				unlockStamp = stamp;
+				unlocked = stamp < 0 ? java.util.Set.of() : java.util.Set.copyOf(java.nio.file.Files.readAllLines(file).stream()
+						.map(String::trim).filter(l -> !l.isEmpty() && !l.startsWith("#")).toList());
+			}
+			return unlocked.contains(id);
+		} catch (Exception | LinkageError e) {
+			return false;
+		}
 	}
 
 	/** The emotes you own, in catalog order. */

@@ -34,6 +34,11 @@ public abstract class TurboSkyDeferMixin {
 	@WrapOperation(method = "addSkyPass", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/framegraph/FramePass;executes(Ljava/lang/Runnable;)V"))
 	private void velo$holdSky(FramePass pass, Runnable sky, Operation<Void> original) {
 		velo$heldSky = null;
+		// Custom Skybox paints over the whole sky: vanilla's would only be drawn to be covered
+		if (net.veloclient.velo.client.modules.rendering.SkyboxModule.replacesSky()) {
+			original.call(pass, (Runnable) () -> { });
+			return;
+		}
 		if (DeferredSky.enabled() && levelRenderState.skyRenderState.skybox == net.minecraft.world.level.dimension.DimensionType.Skybox.OVERWORLD) {
 			velo$heldSky = sky;
 			original.call(pass, (Runnable) () -> { });
@@ -45,6 +50,8 @@ public abstract class TurboSkyDeferMixin {
 	@Inject(method = "lambda$addMainPass$0", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V", shift = At.Shift.AFTER))
 	private void velo$skyAfterOpaque(CallbackInfo ci) {
+		// Custom Skybox: drawn here, after the solid world, only where nothing covers the sky
+		net.veloclient.velo.client.modules.rendering.SkyboxModule.drawFar();
 		Runnable sky = velo$heldSky;
 		if (sky != null) {
 			velo$heldSky = null;

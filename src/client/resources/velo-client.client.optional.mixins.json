@@ -196,7 +196,9 @@
 		"VulkanTexelViewBufferMixin",
 		"VulkanThreadedSurfaceMixin",
 		"XpLevelColorMixin",
-		"TurboChunkSkySourcesMixin"
+		"TurboChunkSkySourcesMixin",
+		"ParkedWindowMixin",
+		"ParkedShowWindowMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

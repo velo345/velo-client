@@ -116,7 +116,7 @@ public final class BugReportScreen extends VeloWindow {
 			context.drawTextWithShadow(this.textRenderer, VeloUi.trim(crashCause == null ? "No details in the crash report." : crashCause, w - 16),
 					x + 8, y + 20, 0xFFFF9A9C);
 		} else {
-			context.drawTextWithShadow(this.textRenderer, "Tell us what happened and how to make it happen again.", x, y + 4, VeloStyle.textMuted());
+			context.drawTextWithShadow(this.textRenderer, "How to make it happen again - a fix is only as good as the report.", x, y + 4, VeloStyle.textMuted());
 		}
 		if (messageBox != null) {
 			boolean hovered = messageBox.isMouseOver(mouseX, mouseY);

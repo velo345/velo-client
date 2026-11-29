@@ -37,6 +37,14 @@ final class PerfService {
 						cores INTEGER, ram_gb INTEGER, heap_max_mb INTEGER, mods INTEGER, render_distance INTEGER,
 						launch_ms INTEGER, fps_avg INTEGER, fps_low INTEGER, heap_mb INTEGER, seconds INTEGER, session INTEGER)""");
 			st.execute("CREATE INDEX IF NOT EXISTS perf_velo ON perf(velo, ts)");
+			// 2026-11-28: the hardware and what was switched on, so two reports can be compared (added to older files)
+			for (String column : new String[] {"cpu TEXT", "gpu_driver TEXT", "module_list TEXT", "mod_list TEXT"}) {
+				try {
+					st.execute("ALTER TABLE perf ADD COLUMN " + column);
+				} catch (SQLException exists) {
+					// already there
+				}
+			}
 		}
 	}
 
@@ -47,7 +55,7 @@ final class PerfService {
 				JsonHttp.writeError(ex, 429, "Slow down");
 				return;
 			}
-			JsonObject r = JsonParser.parseString(new String(JsonHttp.readRawBody(ex, 8 * 1024), StandardCharsets.UTF_8)).getAsJsonObject();
+			JsonObject r = JsonParser.parseString(new String(JsonHttp.readRawBody(ex, 48 * 1024), StandardCharsets.UTF_8)).getAsJsonObject();
 			try {
 				store(r);
 				JsonHttp.writeJson(ex, 200, Map.of("ok", true));
@@ -76,6 +84,29 @@ final class PerfService {
 		}
 	}
 
+	/** A JSON array of short strings as one comma list (at most {@code count} entries of {@code max} chars); null if absent. */
+	private static String list(JsonObject r, String key, int count, int max) {
+		if (!r.has(key) || !r.get(key).isJsonArray()) {
+			return null;
+		}
+		StringBuilder out = new StringBuilder();
+		int n = 0;
+		for (var e : r.getAsJsonArray(key)) {
+			if (n++ >= count || !e.isJsonPrimitive()) {
+				break;
+			}
+			String v = e.getAsString().replaceAll("[^A-Za-z0-9_.@+:-]", "");
+			if (v.isEmpty()) {
+				continue;
+			}
+			if (out.length() > 0) {
+				out.append(',');
+			}
+			out.append(v, 0, Math.min(max, v.length()));
+		}
+		return out.length() == 0 ? null : out.toString();
+	}
+
 	private static String text(JsonObject r, String key, int max) {
 		if (!r.has(key) || r.get(key).isJsonNull()) {
 			return null;
@@ -97,7 +128,9 @@ final class PerfService {
 		if (velo == null || !velo.matches("[0-9]+(\\.[0-9]+){1,3}")) {
 			throw new IllegalArgumentException("Bad version");
 		}
-		try (PreparedStatement ps = db.prepareStatement("INSERT INTO perf VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+		try (PreparedStatement ps = db.prepareStatement("INSERT INTO perf (ts, install, velo, mc, os, backend, gpu, cores, ram_gb, heap_max_mb, mods,"
+				+ " render_distance, launch_ms, fps_avg, fps_low, heap_mb, seconds, session, cpu, gpu_driver, module_list, mod_list)"
+				+ " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
 			ps.setLong(1, System.currentTimeMillis());
 			ps.setString(2, text(r, "install", 32));
 			ps.setString(3, velo);
@@ -116,6 +149,10 @@ final class PerfService {
 			ps.setLong(16, num(r, "heapMb", 1, 1 << 20));
 			ps.setLong(17, num(r, "seconds", 1, 3600));
 			ps.setLong(18, num(r, "session", 1, 10));
+			ps.setString(19, text(r, "cpu", 96));
+			ps.setString(20, text(r, "gpuDriver", 160));
+			ps.setString(21, list(r, "moduleList", 400, 48));
+			ps.setString(22, list(r, "modList", 600, 96));
 			ps.executeUpdate();
 		} catch (SQLException e) {
 			throw new IllegalStateException(e);

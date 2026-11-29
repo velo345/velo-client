@@ -132,10 +132,10 @@ public final class CustomizeView {
 		tabs.getStyleClass().add("segment-bar");
 		tabs.setMaxWidth(Region.USE_PREF_SIZE);
 		// 2026-11-25: only what the new menus really use - backgrounds, colours and fonts (owner: "simple things")
-		if (!List.of("title", "pause", "loading", "glass").contains(tab)) {
+		if (!List.of("title", "pause", "loading", "glass", "lists").contains(tab)) {
 			tab = "title";
 		}
-		for (String[] t : new String[][] {{"title", "Title screen"}, {"pause", "Pause menu"}, {"loading", "Loading screen"}, {"glass", "Menus"}}) {
+		for (String[] t : new String[][] {{"title", "Title screen"}, {"pause", "Pause menu"}, {"loading", "Loading screen"}, {"lists", "Server list"}, {"glass", "Menus"}}) {
 			Button b = new Button(t[1]);
 			b.getStyleClass().setAll("button", "segmented-button");
 			if (t[0].equals(tab)) {
@@ -205,6 +205,7 @@ public final class CustomizeView {
 			case "pause" -> "Press Esc in a world to see it. The game around the menu stays sharp.";
 			case "loading" -> "Shown when the game starts and when resource packs reload.";
 			case "menu" -> "The Velo menu and every Velo window. Click the preview to play the animation again.";
+			case "lists" -> "Multiplayer and Singleplayer: the server list and your worlds. Applies the next time you open them.";
 			case "glass" -> "Every glass menu in the game: R-Shift, Locker, Store, the emote wheel and the HUD's glass style. Applies while you play.";
 			default -> "";
 		}, previewHolder.widthProperty()));
@@ -245,6 +246,7 @@ public final class CustomizeView {
 			case "glass" -> glassSettings();
 			case "pause" -> pauseSettings();
 			case "loading" -> loadingSettings();
+			case "lists" -> listsSettings();
 			case "launcher" -> launcherSettings();
 			default -> titleSettings();
 		});
@@ -260,6 +262,7 @@ public final class CustomizeView {
 			}
 			case "pause" -> drawPause();
 			case "loading" -> drawLoading();
+			case "lists" -> drawLists();
 			case "launcher" -> drawLauncher();
 			default -> drawTitle();
 		}
@@ -882,6 +885,32 @@ public final class CustomizeView {
 		return List.of(bg, middle, bar, resetCard("loading"));
 	}
 
+	// ------------------------------------------------------------------ settings: server list / worlds (2026-11-28)
+
+	private List<Node> listsSettings() {
+		JsonObject l = section("lists");
+		VBox bg = SettingsUi.card("Background");
+		row(bg, "Background", null, null, segmented(l, "background", new String[][] {{"velo", "Velo"}, {"game", "Minecraft's"},
+				{"image", "Your picture"}}, "velo"));
+		if (str(l, "background", "velo").equals("image")) {
+			row(bg, "Picture", "PNG, JPG or GIF", null, pictureButtons("lists"));
+			row(bg, "Blur", null, null, slider(l, "blur", 0, 100, 0, "%"));
+		}
+		row(bg, "Darken", null, null, slider(l, "dim", 0, 100, 0, "%"));
+
+		VBox cards = SettingsUi.card("Cards");
+		row(cards, "Style", null, null, segmented(l, "cards", new String[][] {{"glass", "Glass"}, {"solid", "Solid"}, {"outline", "Outline"},
+				{"minimal", "Minimal"}}, "glass"));
+		row(cards, "See-through", null, null, slider(l, "clear", 0, 100, 0, "%"));
+		row(cards, "Corners", null, null, slider(l, "radius", 0, 16, 9, ""));
+		row(cards, "Accent", "Selection and partner stripe", null, colorPicker(l, "accent", "#E5484D"));
+
+		VBox motion = SettingsUi.card("Opening");
+		row(motion, "Cards come in", null, null, segmented(l, "enter", new String[][] {{"rise", "Rise"}, {"slide", "Slide"}, {"fade", "Grow"},
+				{"none", "At once"}}, "rise"));
+		return List.of(bg, cards, motion, resetCard("lists"));
+	}
+
 	// ------------------------------------------------------------------ settings: launcher
 
 	private List<Node> launcherSettings() {
@@ -1439,6 +1468,74 @@ public final class CustomizeView {
 		hint.setX(36);
 		hint.setY(GH - 40);
 		canvas.getChildren().add(hint);
+	}
+
+	// ------------------------------------------------------------------ preview: server list
+
+	private void drawLists() {
+		JsonObject l = section("lists");
+		String bgMode = str(l, "background", "velo");
+		if (bgMode.equals("image") && picture("lists") != null) {
+			background(picture("lists"), num(l, "blur", 0), "image");
+		} else if (bgMode.equals("game")) {
+			background(null, 0, "vanilla");
+			canvas.getChildren().add(rect(0, 0, GW, GH, Color.rgb(0, 0, 0, 0.35)));
+		} else {
+			background(null, 0, "velo");   // the title screen's scene, like in the game
+			canvas.getChildren().add(rect(0, 0, GW, GH, Color.rgb(0, 0, 0, 0.35)));
+		}
+		int dim = num(l, "dim", 0);
+		if (dim > 0) {
+			canvas.getChildren().add(rect(0, 0, GW, GH, Color.rgb(0, 0, 0, dim / 100.0)));
+		}
+		Color accent = color(l, "accent", Color.web("#E5484D"));
+		String style = str(l, "cards", "glass");
+		double clear = num(l, "clear", 0) / 100.0;
+		double arc = num(l, "radius", 9) * 2.2;
+		Text title = text("Play Multiplayer", fontNamed("Inter", 13), Color.web("#EDE6E6"));
+		title.setX((GW - measure("Play Multiplayer", fontNamed("Inter", 13))) / 2);
+		title.setY(30);
+		canvas.getChildren().add(title);
+		double cw = Math.min(GW - 60, 470);
+		double cx = (GW - cw) / 2;
+		double y = 52;
+		String[][] rows = {{"DISCOVER"}, {"LuckySMP", "Lucky Block Survival SMP", "67/5000", "p"}, {"FAVOURITES"},
+				{"My SMP", "A Minecraft Server", "4/20", ""}, {"ALL SERVERS"}, {"Hypixel", "Hypixel Network", "38211/200000", ""}};
+		for (String[] r : rows) {
+			if (r.length == 1) {
+				Text h = text(r[0], fontNamed("Inter", 9), Color.web("#B3A8A9"));
+				h.setX(cx + 4);
+				h.setY(y + 13);
+				canvas.getChildren().addAll(h, rect(cx + 90, y + 9, cw - 90, 0.8, Color.rgb(255, 255, 255, 0.1)));
+				y += 22;
+				continue;
+			}
+			double h = 46;
+			double a = 1 - clear;
+			switch (style) {
+				case "solid" -> canvas.getChildren().add(round(cx, y, cw, h, arc, Color.web("#16161B", 0.96 * a), null));
+				case "outline" -> canvas.getChildren().add(round(cx, y, cw, h, arc, Color.TRANSPARENT, Color.rgb(255, 255, 255, 0.28)));
+				case "minimal" -> canvas.getChildren().add(round(cx, y, cw, h, arc, Color.rgb(0, 0, 0, 0.25 * a), null));
+				default -> canvas.getChildren().add(round(cx, y, cw, h, arc, Color.web("#141418", 0.65 * a), Color.rgb(255, 255, 255, 0.16)));
+			}
+			if (r[3].equals("p")) {
+				canvas.getChildren().add(rect(cx + 1, y + 9, 2, h - 18, accent));
+				Rectangle sel = round(cx, y, cw, h, arc, Color.TRANSPARENT, accent);
+				canvas.getChildren().add(sel);
+			}
+			canvas.getChildren().add(round(cx + 7, y + 7, 32, 32, 8, Color.web("#2A2A33"), null));
+			Text name = text(r[0], fontNamed("Inter", 10.5), Color.web("#EDE6E6"));
+			name.setX(cx + 48);
+			name.setY(y + 18);
+			Text motd = text(r[1], fontNamed("Inter", 9), Color.web("#8E8E96"));
+			motd.setX(cx + 48);
+			motd.setY(y + 33);
+			Text players = text(r[2], fontNamed("Inter", 9), Color.web("#8E8E96"));
+			players.setX(cx + cw - 24 - measure(r[2], fontNamed("Inter", 9)));
+			players.setY(y + 18);
+			canvas.getChildren().addAll(name, motd, players);
+			y += h + 6;
+		}
 	}
 
 	// ------------------------------------------------------------------ preview helpers

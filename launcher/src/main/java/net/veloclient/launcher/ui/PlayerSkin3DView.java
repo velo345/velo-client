@@ -475,6 +475,52 @@ public final class PlayerSkin3DView {
 	 * right. Studio-style light (warm key, cool fill, a rim from behind) instead of the flat two-light setup. The cape hangs
 	 * from the body; {@code decorate} adds more (wings) in the model's space. Drag to turn, it eases back after a moment.
 	 */
+	/** Set on the player's Velo birthday (EasterEggs.birthday): the idle player on Home wears a party hat. */
+	public static boolean partyHat;
+
+	/**
+	 * A striped party hat sitting on the head (head-local space, y down: {@code top} is the head's top), slightly tilted,
+	 * with a pom-pom on its tip.
+	 */
+	private static Group partyHat(double top) {
+		int segments = 24;
+		double radius = 3.1;
+		double height = 7.5;
+		javafx.scene.shape.TriangleMesh mesh = new javafx.scene.shape.TriangleMesh();
+		mesh.getPoints().addAll(0f, (float) (top - height), 0f);   // tip
+		for (int k = 0; k <= segments; k++) {
+			double a = Math.PI * 2 * k / segments;
+			mesh.getPoints().addAll((float) (Math.cos(a) * radius), (float) top, (float) (Math.sin(a) * radius));
+		}
+		mesh.getTexCoords().addAll(0.5f, 0f);
+		for (int k = 0; k <= segments; k++) {
+			mesh.getTexCoords().addAll((float) k / segments, 1f);
+		}
+		for (int k = 0; k < segments; k++) {
+			mesh.getFaces().addAll(0, 0, k + 2, k + 2, k + 1, k + 1);
+		}
+		// diagonal stripes in party colours
+		WritableImage stripes = new WritableImage(64, 64);
+		javafx.scene.paint.Color[] colours = {javafx.scene.paint.Color.web("#ff4d6d"), javafx.scene.paint.Color.web("#ffd84d"),
+				javafx.scene.paint.Color.web("#4dc9ff"), javafx.scene.paint.Color.web("#9d6bff")};
+		for (int y = 0; y < 64; y++) {
+			for (int x = 0; x < 64; x++) {
+				stripes.getPixelWriter().setColor(x, y, colours[((x + y) / 8) % colours.length]);
+			}
+		}
+		javafx.scene.paint.PhongMaterial material = new javafx.scene.paint.PhongMaterial(javafx.scene.paint.Color.WHITE);
+		material.setDiffuseMap(stripes);
+		MeshView cone = new MeshView(mesh);
+		cone.setMaterial(material);
+		cone.setCullFace(javafx.scene.shape.CullFace.NONE);
+		javafx.scene.shape.Sphere pompom = new javafx.scene.shape.Sphere(0.9);
+		pompom.setMaterial(new javafx.scene.paint.PhongMaterial(javafx.scene.paint.Color.web("#fff6d8")));
+		pompom.setTranslateY(top - height);
+		Group hat = new Group(cone, pompom);
+		hat.getTransforms().add(new Rotate(-12, 0, top, 0, Rotate.Z_AXIS));
+		return hat;
+	}
+
 	public static Node createIdleViewer(byte[] skinPngBytes, boolean slim, List<GifFrames.Frame> capeFrames,
 			java.util.function.Consumer<Group> decorate) {
 		if (skinPngBytes == null) {
@@ -520,6 +566,9 @@ public final class PlayerSkin3DView {
 			MeshView layer = buildLayerVoxels(skin, 64, 64, new Part[] {local}, scale);
 			if (layer != null) {
 				g.getChildren().add(layer);
+			}
+			if (i == 0 && partyHat) {
+				g.getChildren().add(partyHat(local.cy - local.h / 2.0 - 0.02));
 			}
 			lifts[i] = new javafx.scene.transform.Translate(joints[i][0], joints[i][1], joints[i][2]);
 			rotations[i] = new Rotate[] {new Rotate(0, Rotate.Z_AXIS), new Rotate(0, Rotate.Y_AXIS), new Rotate(0, Rotate.X_AXIS)};

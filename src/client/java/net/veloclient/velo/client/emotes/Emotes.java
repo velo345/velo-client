@@ -206,6 +206,16 @@ public final class Emotes {
 		return playing(parseUuid(uuid));
 	}
 
+	/** True while this player's emote moves the body at all - playing or still blending out (the cloak rests then). */
+	public static boolean posing(UUID uuid) {
+		return uuid != null && PLAYING.containsKey(uuid);
+	}
+
+	/** True while the menu avatar shows an emote preview. */
+	public static boolean previewing() {
+		return preview != null;
+	}
+
 	/** True while this player's emote plays (not stopping). */
 	public static boolean playing(UUID uuid) {
 		Playing p = uuid == null ? null : PLAYING.get(uuid);
@@ -296,6 +306,20 @@ public final class Emotes {
 			float va = data[fa + i];
 			float vb = data[fb + i];
 			out[i] = i % 6 < 3 ? va + (vb - va) * f : va + wrap(vb - va) * f;
+		}
+		if (out.length >= EmoteLibrary.POSE_FLOATS) {
+			float[] bends = emote.bends();
+			int flag = EmoteLibrary.POSE_FLOATS - 1;
+			out[flag] = bends == null ? 0f : 1f;
+			if (bends != null) {
+				int ba = a * EmoteLibrary.BEND_FLOATS;
+				int bb = b * EmoteLibrary.BEND_FLOATS;
+				for (int i = 0; i < EmoteLibrary.BEND_FLOATS; i++) {
+					float va = bends[ba + i];
+					float vb = bends[bb + i];
+					out[EmoteLibrary.FLOATS_PER_FRAME + i] = va + wrap(vb - va) * f;
+				}
+			}
 		}
 	}
 

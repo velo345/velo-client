@@ -71,8 +71,8 @@ public final class ColorGradingModule extends AbstractModule implements Configur
 			return;
 		}
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.world == null) {
-			return;
+		if (client.world == null || m.neutral()) {
+			return;   // every slider at "no change": two full-screen passes for an identical picture - skipped
 		}
 		try {
 			m.uploadParams(client);
@@ -115,6 +115,12 @@ public final class ColorGradingModule extends AbstractModule implements Configur
 	//?}
 
 	/** Packs the settings into the 8x1 params texture (bytes, decoded in velo_grade.fsh) - only when they changed. */
+	/** True when the grade wouldn't change a pixel (all settings at their identity values). */
+	private boolean neutral() {
+		return Math.abs(saturation - 1) < 0.005 && Math.abs(contrast - 1) < 0.005 && Math.abs(brightness) < 0.005
+				&& Math.abs(vibrance) < 0.005 && Math.abs(warmth) < 0.005 && vignette < 0.005 && sharpen < 0.005 && Math.abs(gamma - 1) < 0.005;
+	}
+
 	private void uploadParams(MinecraftClient client) {
 		int[] b = {
 				byteOf(saturation / 2), byteOf(contrast / 2), byteOf(brightness + 0.5), byteOf((vibrance + 1) / 2),

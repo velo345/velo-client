@@ -548,7 +548,7 @@ public final class WingsManager {
 		if (type.bundled()) {
 			return Identifier.of("velo-client", "textures/cosmetics/wings/" + id + ".png");
 		}
-		return downloaded(type.texture(), "wings " + id, false);
+		return downloaded(type.texture(), "wings " + id, true);   // painted art: sampled smoothly, never pixelated
 	}
 
 	/** The pair's still picture for cards (null until downloaded). Render thread only. */

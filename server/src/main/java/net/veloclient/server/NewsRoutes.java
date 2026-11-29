@@ -32,6 +32,9 @@ final class NewsRoutes {
 	private record VoteRequest(String pollId, List<Integer> options) {
 	}
 
+	private record ReplyRequest(String id, String text) {
+	}
+
 	private record IdRequest(String id) {
 	}
 
@@ -92,6 +95,40 @@ final class NewsRoutes {
 				return;
 			}
 			JsonHttp.writeJson(e, 200, Map.of("reports", reports.mine(session.uuid())));
+		}));
+
+		// Questions the team asked about the player's reports (game + launcher show them), and the player's answers.
+		server.createContext("/v1/reports/questions", ex -> VeloServerApp.handle(ex, "GET", e -> {
+			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(e));
+			if (session == null) {
+				JsonHttp.writeError(e, 401, "Sign in to see questions about your reports");
+				return;
+			}
+			JsonHttp.writeJson(e, 200, Map.of("questions", reports.questions(session.uuid())));
+		}));
+		server.createContext("/v1/reports/reply", ex -> VeloServerApp.handle(ex, "POST", e -> {
+			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(e));
+			if (session == null) {
+				JsonHttp.writeError(e, 401, "Sign in to answer");
+				return;
+			}
+			long wait = LIMITS.tryAcquire(session.uuid(), "report-reply", new RateLimiter.Window(10, 10 * 60_000), new RateLimiter.Window(60, 24 * 3600_000L));
+			if (wait > 0) {
+				JsonHttp.writeError(e, 429, "Too many answers - try again in " + RateLimiter.describeWait(wait));
+				return;
+			}
+			ReplyRequest r = JsonHttp.readBody(e, ReplyRequest.class);
+			reports.reply(r.id(), session.uuid(), session.username(), r.text());
+			JsonHttp.writeJson(e, 200, Map.of("questions", reports.questions(session.uuid())));
+		}));
+		server.createContext("/v1/reports/read", ex -> VeloServerApp.handle(ex, "POST", e -> {
+			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(e));
+			if (session == null) {
+				JsonHttp.writeError(e, 401, "Sign in first");
+				return;
+			}
+			reports.markRead(JsonHttp.readBody(e, IdRequest.class).id(), session.uuid());
+			JsonHttp.writeJson(e, 200, Map.of("ok", true));
 		}));
 
 		admin(server, registry, store, adminToken, "/v1/admin/news/post", "POST", (e, author) ->

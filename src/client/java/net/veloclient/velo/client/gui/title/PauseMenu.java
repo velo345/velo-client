@@ -174,7 +174,7 @@ public final class PauseMenu {
 			widget.visible = false;
 		}
 		MenuKit.panelSink = null;
-		List<int[]> glassRects = new ArrayList<>(GLASS_RECTS);
+		List<int[]> glassRects = new ArrayList<>(GLASS_RECTS.size() <= MAX_GLASS_RECTS ? GLASS_RECTS : List.of());
 		GLASS_RECTS.clear();
 		if (!menuWasShown) {
 			return;
@@ -211,6 +211,8 @@ public final class PauseMenu {
 
 	/** The glass panels and buttons drawn this frame - next frame the blur goes behind them. */
 	private static final List<int[]> GLASS_RECTS = new ArrayList<>();
+	/** More panels than the pause menu ever has: something else filled the list - drop it rather than freeze. */
+	private static final int MAX_GLASS_RECTS = 64;
 
 	/** Word colour of the menu rows (Customize), set per frame. */
 	private static int navColor = 0xFFE4E4E8;

@@ -202,8 +202,10 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		if (toggleable) {
 			int trackX = right - 26;
 			int trackY = y + (ROW - 14) / 2;
-			VeloDraw.fillRounded(context, trackX, trackY, 26, 14, 7, on ? theme.accentStart() : 0xFF3A3A40);
-			VeloDraw.fillRounded(context, on ? trackX + 14 : trackX + 2, trackY + 2, 10, 10, 5, 0xFFFFFFFF);
+			VeloDraw.fillRounded(context, trackX, trackY, 26, 14, 7, on ? net.veloclient.velo.client.gui.title.MenuKit.accent() : 0xFF3A3A40);
+			// the knob in the accent's own text colour when on: white on a white (theme) track vanished
+			VeloDraw.fillRounded(context, on ? trackX + 14 : trackX + 2, trackY + 2, 10, 10, 5,
+					on ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() | 0xFF000000 : 0xFFFFFFFF);
 			if (rowVisible) {
 				hits.add(new VeloUi.Hit(trackX - 3, y, 32, ROW, () -> {
 					String error = ModConfigs.setEnabled(mod, !on);

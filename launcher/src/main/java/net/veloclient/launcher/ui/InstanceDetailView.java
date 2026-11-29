@@ -5,6 +5,9 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import net.veloclient.launcher.LauncherLog;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Tooltip;
@@ -1697,10 +1700,16 @@ public final class InstanceDetailView {
 		progress.setPrefWidth(80);
 		progress.setVisible(false);
 		progress.setManaged(false);
-		Button add = new Button("Add");
-		add.getStyleClass().addAll("primary-button", "button-sm");
+		// already in the profile (added here, installed by the launcher, or dropped in by hand): nothing to add
+		boolean have = InstalledAssetStore.loadAll(instance.id(), kind).stream().anyMatch(a -> hit.projectId().equals(a.projectId()))
+				|| kind == InstalledAssetStore.Kind.MOD && net.veloclient.launcher.launch.PerformanceModsInstaller.hasMod(folder, hit.slug());
+		Button add = new Button(have ? "Installed" : "Add");
+		add.getStyleClass().addAll(have ? "button-sm" : "primary-button", "button-sm");
 		add.setMinWidth(76);
-		wireInstall(owner, overlayHost, instance, theme, kind, folder, hit, add, progress, "Added");
+		add.setDisable(have);
+		if (!have) {
+			wireInstall(owner, overlayHost, instance, theme, kind, folder, hit, add, progress, "Added");
+		}
 		HBox row = new HBox(12, icon, text, progress, add);
 		row.setAlignment(Pos.CENTER_LEFT);
 		row.getStyleClass().add("friend-row");
@@ -2001,14 +2010,82 @@ public final class InstanceDetailView {
 		}, Executors.newVirtualThreadPerTaskExecutor());
 	}
 
+	/**
+	 * Downloads a version into {@code folder} and records it. Never fails silently any more (a player's Simple Voice Chat
+	 * install "did nothing", 2026-11-28): a folder the launcher may not write (or a file another program holds) brings up
+	 * the question for the permission and, once given, the install runs again; anything else is retried once and then shown.
+	 * Runs off the FX thread.
+	 */
 	static void downloadAndRecord(Instance instance, InstalledAssetStore.Kind kind, Path folder, ModrinthClient.ProjectVersion version,
 			String oldFilenameToRemove, java.util.function.DoubleConsumer onProgress) {
+		String name = version.primaryFile().map(ModrinthClient.VersionFile::filename).orElse(version.versionNumber());
+		for (int attempt = 0; attempt < 2; attempt++) {
+			try {
+				downloadAndRecordOnce(instance, kind, folder, version, oldFilenameToRemove, onProgress);
+				return;
+			} catch (IOException e) {
+				boolean permission = net.veloclient.launcher.launch.FolderAccess.isPermissionProblem(e);
+				LauncherLog.warn("Installing " + name + " into " + folder + " failed (attempt " + (attempt + 1) + ")", e);
+				if (attempt == 0 && permission) {
+					if (askForAccess(folder, name) && net.veloclient.launcher.launch.FolderAccess.grant(folder)) {
+						continue;
+					}
+				} else if (attempt == 0) {
+					try {
+						Thread.sleep(1500);
+					} catch (InterruptedException ie) {
+						Thread.currentThread().interrupt();
+						return;
+					}
+					continue;
+				}
+				String why = permission ? "Velo isn't allowed to write to " + folder + "." : String.valueOf(e.getMessage());
+				Platform.runLater(() -> {
+					var window = javafx.stage.Window.getWindows().stream().filter(javafx.stage.Window::isShowing).findFirst().orElse(null);
+					error(window instanceof Stage stage ? stage : null, "Couldn't install " + name, why);
+				});
+				return;
+			}
+		}
+	}
+
+	/** Asks (on the FX thread, waiting for the answer) whether Velo may get write access to {@code folder}. */
+	private static boolean askForAccess(Path folder, String name) {
+		java.util.concurrent.CompletableFuture<Boolean> answer = new java.util.concurrent.CompletableFuture<>();
+		Runnable ask = () -> {
+			try {
+				Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "", new ButtonType("Give access", ButtonBar.ButtonData.OK_DONE),
+						ButtonType.CANCEL);
+				var window = javafx.stage.Window.getWindows().stream().filter(javafx.stage.Window::isShowing).findFirst().orElse(null);
+				if (window != null) {
+					alert.initOwner(window);
+				}
+				alert.setTitle("Permission needed");
+				alert.setHeaderText("Velo needs permission to install " + name);
+				alert.setContentText("Windows (or another program) doesn't let Velo write to\n" + folder
+						+ "\n\nGive access? Your system asks once to confirm, then the install runs again.");
+				DialogStyling.apply(alert);
+				answer.complete(alert.showAndWait().map(b -> b.getButtonData() == ButtonBar.ButtonData.OK_DONE).orElse(false));
+			} catch (RuntimeException e) {
+				answer.complete(false);
+			}
+		};
+		if (Platform.isFxApplicationThread()) {
+			ask.run();
+		} else {
+			Platform.runLater(ask);
+		}
+		return answer.join();
+	}
+
+	private static void downloadAndRecordOnce(Instance instance, InstalledAssetStore.Kind kind, Path folder, ModrinthClient.ProjectVersion version,
+			String oldFilenameToRemove, java.util.function.DoubleConsumer onProgress) throws IOException {
 		Optional<ModrinthClient.VersionFile> fileOpt = version.primaryFile();
 		if (fileOpt.isEmpty()) {
 			return;
 		}
 		ModrinthClient.VersionFile file = fileOpt.get();
-		try {
+		{
 			Files.createDirectories(folder);
 			Path dest = folder.resolve(file.filename());
 			long totalSize = Math.max(1, file.size());
@@ -2030,8 +2107,6 @@ public final class InstanceDetailView {
 				}
 				InstalledAssetStore.forget(instance.id(), kind, oldFilenameToRemove);
 			}
-		} catch (IOException ignored) {
-			// Best-effort - the file just won't show up if this fails.
 		}
 	}
 

@@ -28,6 +28,14 @@ public final class VeloSlider extends ClickableWidget {
 	private float shown = -1;
 	private long lastNanos;
 
+	private boolean strongLabel;
+
+	/** The label in the normal text colour, like the setting rows around it (Settings). */
+	public VeloSlider strongLabel() {
+		this.strongLabel = true;
+		return this;
+	}
+
 	public VeloSlider(int x, int y, int width, int height, String label, double min, double max,
 			DoubleSupplier getter, DoubleConsumer setter, DoubleUnaryOperator snap, java.util.function.DoubleFunction<String> labelFormatter) {
 		super(x, y, width, height, Text.literal(label));
@@ -104,7 +112,7 @@ public final class VeloSlider extends ClickableWidget {
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		int valueWidth = textRenderer.getWidth(valueText);
 		String shownLabel = VeloUi.trim(label, Math.max(20, getWidth() - valueWidth - 8));
-		context.drawTextWithShadow(textRenderer, shownLabel, getX(), getY(), VeloStyle.textMuted());
+		context.drawTextWithShadow(textRenderer, shownLabel, getX(), getY(), strongLabel ? VeloStyle.text() : VeloStyle.textMuted());
 		context.drawTextWithShadow(textRenderer, valueText, getX() + getWidth() - valueWidth, getY(), VeloStyle.text());
 	}
 

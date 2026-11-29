@@ -167,7 +167,12 @@ public final class BugReportDialog {
 		areaLabel.getStyleClass().add("report-label");
 		Label whatLabel = new Label("What happened?");
 		whatLabel.getStyleClass().add("report-label");
-		VBox form = new VBox(12, heading, sub, areaLabel, areas, whatLabel, title, message, includeLog, attached, privacy, actions);
+		// the friendly reminder (owner 2026-11-28): a fix is only as good as the report - and we may come back with a question
+		Label tip = new Label("A fix can only be as good as the report behind it: how to make it happen again, what you expected,"
+				+ " and a screenshot or clip get it fixed on the first try. If something's missing, we may ask you.");
+		tip.getStyleClass().add("t-muted");
+		tip.setWrapText(true);
+		VBox form = new VBox(12, heading, sub, areaLabel, areas, whatLabel, title, message, tip, includeLog, attached, privacy, actions);
 		form.setPadding(new Insets(6, 18, 6, 6));
 		form.setPrefWidth(520);
 		HBox.setHgrow(form, Priority.ALWAYS);

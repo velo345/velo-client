@@ -108,6 +108,8 @@ public final class ClipRecorder {
 	private static long lastSlot = -1;
 	private static long bufferedBytes;
 	private static final ThreadLocal<byte[][]> SCRATCH = ThreadLocal.withInitial(() -> new byte[][] {new byte[0]});
+	private static final ThreadLocal<BufferedImage[]> IMAGE = ThreadLocal.withInitial(() -> new BufferedImage[1]);
+	private static final ThreadLocal<ByteArrayOutputStream> OUT = ThreadLocal.withInitial(() -> new ByteArrayOutputStream(256 * 1024));
 	private static final ThreadLocal<ImageWriter> JPEG_WRITER = ThreadLocal.withInitial(() -> ImageIO.getImageWritersByFormatName("jpeg").next());
 
 	private ClipRecorder() {
@@ -220,7 +222,13 @@ public final class ClipRecorder {
 		}
 		byte[] scratch = holder[0];
 		rgba.get(0, scratch, 0, bytes);
-		BufferedImage image = new BufferedImage(outW, outH, BufferedImage.TYPE_3BYTE_BGR);
+		// one picture per encoder thread, reused: a new 720p image per frame was ~85 MB/s of garbage at 30 FPS - the GC
+		// then paused the game while recording on PCs without a hardware encoder (2026-11-28)
+		BufferedImage[] picture = IMAGE.get();
+		if (picture[0] == null || picture[0].getWidth() != outW || picture[0].getHeight() != outH) {
+			picture[0] = new BufferedImage(outW, outH, BufferedImage.TYPE_3BYTE_BGR);
+		}
+		BufferedImage image = picture[0];
 		byte[] out = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
 		float sx = width / (float) outW;
 		float sy = height / (float) outH;
@@ -267,7 +275,8 @@ public final class ClipRecorder {
 			ImageWriteParam param = writer.getDefaultWriteParam();
 			param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
 			param.setCompressionQuality(quality);
-			ByteArrayOutputStream bytes = new ByteArrayOutputStream(64 * 1024);
+			ByteArrayOutputStream bytes = OUT.get();   // reused per thread (only the finished JPEG is copied out)
+			bytes.reset();
 			try (MemoryCacheImageOutputStream stream = new MemoryCacheImageOutputStream(bytes)) {
 				writer.setOutput(stream);
 				writer.write(null, new IIOImage(image, null, null), param);

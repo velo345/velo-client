@@ -130,7 +130,9 @@ public final class GameLauncher {
 		if (!alreadyRunning) {
 			GameJars.installInto(modsDir, version);
 			FabricApiInstaller.installInto(modsDir, version);
-			listener.onPhase("Checking recommended mods...");
+			// first Vulkan start on 1.21.x / 26.1 downloads VulkanMod here - say so, it's the slow part
+			listener.onPhase(GraphicsApi.viaVulkanMod(version.id()) && GraphicsApi.VULKAN.equals(GraphicsApi.effective(instance.id(), version.id()))
+					? "Setting up Vulkan (VulkanMod)..." : "Checking recommended mods...");
 			PerformanceModsInstaller.installInto(instance.id(), modsDir, version);
 			ForeignClientJars.disableIn(modsDir);
 			ImmediatelyFastConfig.fixIn(InstancePaths.gameDir(instance.id()));
@@ -172,7 +174,7 @@ public final class GameLauncher {
 		listener.onPhase("Preparing natives...");
 		Path nativesDir = InstancePaths.dir(instance.id()).resolve("natives");
 		if (!alreadyRunning || !Files.isDirectory(nativesDir)) {
-			NativesExtractor.prepare(nativesDir, vanillaLibraries, fabricLibraries);
+			nativesDir = NativesExtractor.prepare(nativesDir, vanillaLibraries, fabricLibraries);
 		}
 		listener.onProgress(1.0);
 

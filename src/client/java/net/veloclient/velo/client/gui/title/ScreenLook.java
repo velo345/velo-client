@@ -139,6 +139,34 @@ public final class ScreenLook {
 	private static final Menu DEFAULT_MENU = new Menu();
 	private static volatile Menu menu = DEFAULT_MENU;
 
+	/** Velo+ look of the server list and world selection (Customize > Lists, 2026-11-28). */
+	public static final class Lists {
+		/** "glass", "solid", "outline" or "minimal". */
+		public String cards = "glass";
+		/** How see-through the cards are, 0..100 (0 = Velo's). */
+		public int clear = 0;
+		/** Card corner radius 0..16. */
+		public int radius = 9;
+		/** Accent (selection, partner stripe) 0xRRGGBB, -1 = the theme's. */
+		public int accent = -1;
+		/** "velo" (the title screen's background, default), "game" (Minecraft's) or "image" (backgrounds/lists.*). */
+		public String background = "velo";
+		/** Darkening over the background, 0..100. */
+		public int dim = 0;
+		/** Blur of the picture, 0..100. */
+		public int blur = 0;
+		/** How the cards come in: "rise", "fade", "slide", "none". */
+		public String enter = "rise";
+	}
+
+	private static final Lists DEFAULT_LISTS = new Lists();
+	private static volatile Lists lists = DEFAULT_LISTS;
+
+	public static Lists lists() {
+		refresh();
+		return plus() ? lists : DEFAULT_LISTS;
+	}
+
 	public static Menu menu() {
 		refresh();
 		return plus() ? menu : DEFAULT_MENU;
@@ -255,6 +283,7 @@ public final class ScreenLook {
 			pause = DEFAULT_PAUSE;
 			loading = DEFAULT_LOADING;
 			menu = DEFAULT_MENU;
+			lists = DEFAULT_LISTS;
 			return;
 		}
 		try {
@@ -263,6 +292,7 @@ public final class ScreenLook {
 			pause = readPause(obj(root, "pause"));
 			loading = readLoading(obj(root, "loading"));
 			menu = readMenu(obj(root, "menu"));
+			lists = readLists(obj(root, "lists"));
 		} catch (Exception e) {
 			// half-written file (the launcher saves while you drag): keep the last good look, try again soon
 			stamp = Long.MIN_VALUE + 1;
@@ -316,6 +346,19 @@ public final class ScreenLook {
 		p.accent = color(o, "accent");
 		p.color = color(o, "color");
 		return p;
+	}
+
+	private static Lists readLists(JsonObject o) {
+		Lists l = new Lists();
+		l.cards = oneOf(str(o, "cards", l.cards), "glass", "solid", "outline", "minimal");
+		l.clear = num(o, "clear", l.clear, 0, 100);
+		l.radius = num(o, "radius", l.radius, 0, 16);
+		l.accent = color(o, "accent");
+		l.background = oneOf(str(o, "background", l.background), "velo", "game", "image");
+		l.dim = num(o, "dim", l.dim, 0, 100);
+		l.blur = num(o, "blur", l.blur, 0, 100);
+		l.enter = oneOf(str(o, "enter", l.enter), "rise", "fade", "slide", "none");
+		return l;
 	}
 
 	private static Menu readMenu(JsonObject o) {

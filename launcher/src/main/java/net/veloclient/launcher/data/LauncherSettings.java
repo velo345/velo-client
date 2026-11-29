@@ -62,6 +62,8 @@ public final class LauncherSettings {
 		 * taking a little more CPU from other programs. See {@code WindowsProcessBoost}.
 		 */
 		public boolean processBoost = true;
+		/** When this player first started Velo (epoch ms, 0 = not known yet): their Velo birthday (party hat on Home). */
+		public long firstStartedAt;
 		/** Linux: start the game in an invisible display (kwin_wayland --virtual or xvfb-run) while AI Access is on. */
 		public boolean aiHidden;
 		/** The API's token, the same for every profile and launch. */

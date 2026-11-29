@@ -57,6 +57,13 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if (sodium && VANILLA_TERRAIN.contains(simpleName)) {
 			return false;
 		}
+		// Instant Play's hidden window: VulkanMod replaces the window code it hooks (an @Overwrite), and Mixin then refuses
+		// the hook - the game didn't start at all for VulkanMod players (VELO-211, 11 crashes). Without it the game just
+		// isn't kept hidden.
+		if ((simpleName.equals("ParkedWindowMixin") || simpleName.equals("ParkedShowWindowMixin"))
+				&& net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod")) {
+			return false;
+		}
 		if (renderPearl && ONLY_26_2.contains(simpleName)) {
 			return false;
 		}

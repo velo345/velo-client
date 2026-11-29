@@ -833,7 +833,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		dt = lastNanos < 0 ? 0f : Math.min(1f / 30f, (now - lastNanos) / 1_000_000_000f);   // a hitch never jumps the animation
 		lastNanos = now;
 		lastDelta = delta;
-		k = Math.max(0.2f, this.height / REF_H);
+		k = Math.max(0.2f, this.height / REF_H * DrawerPrefs.size());   // Menu size (Settings): bigger units, same layout
 		mouseU = mouseX / k;
 		mouseV = mouseY / k;
 		float dev = devScale();
@@ -2432,6 +2432,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** Opened for something specific (a module, the full menu from the pause screen): no tour this time. */
 	private boolean explicitOpen;
 	private boolean tourChecked;
+	private boolean growAfterTour;
 	private int tourStep = -1;
 	private int tourShown;
 	private boolean tourEnding;
@@ -2457,6 +2458,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 		if (expanded) {
 			setExpanded(false);   // the tour walks through the panel; it grows into the full menu once it has settled
+			growAfterTour = true; // ... and back into the full menu when it's done (new players start in the full menu)
 			return;
 		}
 		if (expandAnim > 0.02f || !tourAnchor.containsKey("panel")) {
@@ -2543,6 +2545,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			tourEnding = false;
 			tourSpot = null;
 			tourCard = null;
+			if (growAfterTour) {
+				growAfterTour = false;
+				setExpanded(true);
+			}
 			return;
 		}
 		float a = ease(tourAlpha);
@@ -3072,6 +3078,20 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	@Override
 	public void close() {
 		closeToGame();
+	}
+
+	// 26.3 (SDL): "type anywhere" needs text input switched on - vanilla only does it for its own text fields, so on
+	// Windows the search got no letters (see TypingClaim)
+	@Override
+	protected void init() {
+		super.init();
+		net.veloclient.velo.client.util.TypingClaim.set(this, true);
+	}
+
+	@Override
+	public void removed() {
+		net.veloclient.velo.client.util.TypingClaim.set(this, false);
+		super.removed();
 	}
 
 	/** Saves everything and goes back to the game (also what R-Shift does while this is open). */

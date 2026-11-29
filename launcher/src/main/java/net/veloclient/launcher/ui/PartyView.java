@@ -214,7 +214,8 @@ public final class PartyView {
 		StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
 		head.getChildren().add(dot);
 		Label name = new Label(friend.username);
-		name.setStyle("-fx-font-size: 10px;");
+		// a real colour: without one the label fell back to JavaFX's dark default - grey on grey (2026-11-28)
+		name.setStyle("-fx-font-size: 11px; -fx-text-fill: " + (friend.online ? "#f2eeee" : "#a7a2a6") + ";");
 		name.setMaxWidth(64);
 		VBox chip = new VBox(3, head, name);
 		chip.setAlignment(Pos.CENTER);
@@ -224,7 +225,7 @@ public final class PartyView {
 		chip.setOnMouseExited(e -> chip.setStyle("-fx-background-radius: 10; -fx-cursor: hand;"));
 		javafx.scene.control.Tooltip.install(chip, new javafx.scene.control.Tooltip("Invite " + friend.username));
 		chip.setOnMouseClicked(e -> act(LauncherSocial.partyInvite(friend.uuid), "Invited " + friend.username));
-		chip.setOpacity(friend.online ? 1 : 0.6);
+		head.setOpacity(friend.online ? 1 : 0.7);
 		return chip;
 	}
 

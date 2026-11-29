@@ -18,5 +18,6 @@ public abstract class ClipCaptureMixin {
 	@Inject(method = "render", at = @At("RETURN"))
 	private void velo$captureClipFrame(CallbackInfo ci) {
 		ClipRecorder.onFrameRendered();
+		net.veloclient.velo.client.devtools.FrameDump.onFrame();
 	}
 }

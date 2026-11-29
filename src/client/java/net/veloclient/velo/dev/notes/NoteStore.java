@@ -763,7 +763,10 @@ public final class NoteStore {
 	}
 
 	private static Note fromView(JsonObject view) {
-		Note note = GSON.fromJson(view.get("note"), Note.class);
+		JsonObject raw = view.getAsJsonObject("note");
+		// the server's note carries its own "unread" list (who hasn't seen it - always empty here); ours is the view's flag
+		raw.remove("unread");
+		Note note = GSON.fromJson(raw, Note.class);
 		note.local = false;
 		note.mine = view.has("mine") && view.get("mine").getAsBoolean();
 		note.canEdit = view.has("canEdit") && view.get("canEdit").getAsBoolean();

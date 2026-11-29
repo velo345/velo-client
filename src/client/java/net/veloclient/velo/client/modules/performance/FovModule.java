@@ -30,6 +30,21 @@ public final class FovModule extends AbstractModule implements Configurable {
 	public FovModule() {
 		super("fov", "FOV", "Your field of view plus separate sliders for movement FOV kick, nausea distortion and damage tilt.",
 				ModuleCategory.PVP, SafetyTag.ALWAYS_SAFE, false);
+		instance = this;
+	}
+
+	private static FovModule instance;
+
+	/**
+	 * Sets the field of view everywhere it's kept: Minecraft's option and this module's own value (which the profile saves
+	 * and puts back on every start - the setup guide's FOV only changed the option, and the old value came back).
+	 */
+	public static void setFieldOfView(int fov) {
+		int v = Math.max(30, Math.min(110, fov));
+		if (instance != null) {
+			instance.baseFov = v;
+		}
+		MinecraftClient.getInstance().options.getFov().setValue(v);
 	}
 
 	@Override

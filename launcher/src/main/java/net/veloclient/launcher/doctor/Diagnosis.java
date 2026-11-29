@@ -173,6 +173,17 @@ public record Diagnosis(List<Issue> issues, String crashSignature, String crashS
 			}
 		}
 
+		/** Deletes the profile's {@code essential} folder: Essential downloads its files again on the next start. */
+		record ClearEssentialCache() implements Action {
+			public String key() {
+				return "essential-cache:clear";
+			}
+
+			public String target() {
+				return "essential-cache";
+			}
+		}
+
 		/** Turns shaders off in Iris (the shader pack stays installed). */
 		/** Launcher-wide: the G1 garbage collector instead of ZGC (ZGC needs ~45% more memory for the same game). */
 		record UseG1() implements Action {

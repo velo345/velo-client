@@ -172,12 +172,18 @@ public final class HudCacheTuner {
 	}
 
 	/** True while Gnetum is installed and caching the HUD right now (then Velo's whole-HUD cache stays out of its way). */
+	private static java.lang.reflect.Field valueField;
+
 	public static boolean gnetumCaching() {
 		if (!gnetum()) {
 			return false;
 		}
 		try {
-			return enabledFlag.getClass().getField("value").get(enabledFlag) == on;
+			// the Field looked up once: getField() made a new copy of it on every call - several times a frame
+			if (valueField == null) {
+				valueField = enabledFlag.getClass().getField("value");
+			}
+			return valueField.get(enabledFlag) == on;
 		} catch (Throwable t) {
 			return true;   // unsure: leave the HUD to Gnetum
 		}

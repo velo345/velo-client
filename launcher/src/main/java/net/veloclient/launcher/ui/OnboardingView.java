@@ -52,7 +52,7 @@ public final class OnboardingView {
 		}
 	}
 
-	private enum Step { WELCOME, SIGN_IN, IMPORT, CODE, DONE }
+	private enum Step { WELCOME, SIGN_IN, SCREENS, IMPORT, CODE, DONE }
 
 	private final StackPane layers;
 	private final Host host;
@@ -71,6 +71,7 @@ public final class OnboardingView {
 		this.sources = sources;
 		steps.add(Step.WELCOME);
 		steps.add(Step.SIGN_IN);
+		steps.add(Step.SCREENS);
 		if (!sources.isEmpty()) {
 			steps.add(Step.IMPORT);
 		}
@@ -173,6 +174,7 @@ public final class OnboardingView {
 			Label name = new Label(switch (steps.get(i)) {
 				case WELCOME -> "Welcome";
 				case SIGN_IN -> "Sign in";
+				case SCREENS -> "Menus";
 				case IMPORT -> "Bring your stuff";
 				case CODE -> "Friend's code";
 				case DONE -> "Ready";
@@ -187,6 +189,7 @@ public final class OnboardingView {
 		Node content = switch (steps.get(index)) {
 			case WELCOME -> welcome();
 			case SIGN_IN -> signIn();
+			case SCREENS -> screensStep();
 			case IMPORT -> importStep();
 			case CODE -> codeStep();
 			case DONE -> done();
@@ -239,6 +242,22 @@ public final class OnboardingView {
 			next = ghost("Skip for now", () -> go(index + 1));
 		}
 		return page("ACCOUNT", "Sign in", "Your Microsoft account, the same one the Minecraft Launcher uses.", body, footer(back(), next));
+	}
+
+	/** Velo's menus or Minecraft's (title, pause, server list, worlds and the dialogs around them). */
+	private Node screensStep() {
+		Node cards = ScreenStyleChoice.cards(velo -> {
+		});
+		Label later = new Label("You can switch any time in the game: R-Shift > Settings > Velo screens.");
+		later.getStyleClass().add("t-muted");
+		later.setWrapText(true);
+		return page("MENUS", "Velo menus or Minecraft's?", "How the title screen, server list, worlds and pause menu look in the game.",
+				new VBox(14, cards, later), footer(back(), primary("Continue", () -> {
+					if (!ScreenStyleChoice.chosen()) {
+						ScreenStyleChoice.save(true);
+					}
+					go(index + 1);
+				})));
 	}
 
 	private Node importStep() {

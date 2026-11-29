@@ -35,14 +35,29 @@ public final class GpuUtilizationModule extends AbstractModule implements HudMod
 		return position;
 	}
 
+	private double sum;
+	private int samples;
+	private double shown;
+	private long shownAt;
+
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		MinecraftClient client = MinecraftClient.getInstance();
-		double percentage = client.getGpuUtilizationPercentage();
+		// Vanilla's figure is per frame and jumps every frame (70 -> 100 red -> 94 at a high frame rate): averaged over a
+		// quarter of a second and shown 4 times a second, like an FPS counter - the number stays readable, no red flashes.
+		sum += client.getGpuUtilizationPercentage();
+		samples++;
+		long now = System.nanoTime();
+		if (now - shownAt >= 250_000_000L || shownAt == 0) {
+			shown = samples == 0 ? 0 : sum / samples;
+			sum = 0;
+			samples = 0;
+			shownAt = now;
+		}
 		// Vanilla divides GPU time by the CPU's frame time, so pipelined frames read over 100%: that means
 		// the GPU is the limit - shown as 100% in red.
-		int color = percentage > 100 ? 0xFFFF5555 : 0xFFFFFFFF;
-		net.veloclient.velo.client.hud.HudLook.draw(context, "GPU: " + Math.round(Math.min(100, percentage)) + "%", x, y, color);
+		int color = shown > 100 ? 0xFFFF5555 : 0xFFFFFFFF;
+		net.veloclient.velo.client.hud.HudLook.draw(context, "GPU: " + Math.round(Math.min(100, shown)) + "%", x, y, color);
 	}
 
 	@Override

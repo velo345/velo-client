@@ -83,6 +83,16 @@ public final class ClothCape {
 		rest();
 	}
 
+	/**
+	 * Rests the cloak on the body (straight down) and forgets the frame, so the next {@link #frame} starts fresh from here:
+	 * for emotes, which turn and lift the body far faster than any movement (a backflip turns it a whole circle) - the
+	 * cloth read that as motion and was thrown over the body to the front.
+	 */
+	public void hold() {
+		rest();
+		framed = false;
+	}
+
 	/** Hangs straight down, slightly leaning out. */
 	private void rest() {
 		for (int r = 0; r < ROWS; r++) {

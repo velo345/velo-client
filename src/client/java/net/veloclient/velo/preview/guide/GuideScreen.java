@@ -145,6 +145,7 @@ public final class GuideScreen extends Screen {
 		closingAt = System.nanoTime();
 		GuideSettings.saveIfChanged();
 		if (fovChanged) {
+			net.veloclient.velo.client.profile.VeloProfileStore.saveActive();   // the FOV module's value lives in the profile
 			//? if <26.1 {
 			MinecraftClient.getInstance().options.write();
 			//?} else {
@@ -167,7 +168,10 @@ public final class GuideScreen extends Screen {
 			float t = Math.min(1f, (now - closingAt) / 320_000_000f);
 			open = 1f - ease(t);
 			if (t >= 1f) {
-				MinecraftClient.getInstance().setScreen(parent);
+				// a fresh title screen, like vanilla after a disconnect: the one the guide opened over can still be uninitialised
+				// (opened while the loading screen was up) - going back to it crashed 1.21.1 (VELO-220)
+				MinecraftClient.getInstance().setScreen(parent instanceof net.minecraft.client.gui.screen.TitleScreen
+						? new net.minecraft.client.gui.screen.TitleScreen() : parent);
 				return;
 			}
 		}
@@ -1180,7 +1184,7 @@ public final class GuideScreen extends Screen {
 	private boolean fovChanged;
 
 	private void setFov(int value) {
-		MinecraftClient.getInstance().options.getFov().setValue(Math.max(30, Math.min(110, value)));
+		net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(value);
 		fovChanged = true;
 	}
 

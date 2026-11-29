@@ -21,6 +21,8 @@ public final class DrawerPrefs {
 	private static String mode;
 	private static boolean lastFull;
 	private static boolean toured;
+	/** Menu size (Settings > Controls): 1 = the designed size, up to 1.4 for players who find it too small. */
+	private static float size = 1f;
 
 	private DrawerPrefs() {
 	}
@@ -34,6 +36,9 @@ public final class DrawerPrefs {
 			return;
 		}
 		mode = LAST;
+		// new players (no drawer.json yet): the big full menu first - it's what people expect from a client menu (owner,
+		// 2026-11-29); "Last used" then remembers whatever they switch to
+		lastFull = true;
 		try {
 			if (Files.exists(file())) {
 				JsonObject o = new Gson().fromJson(Files.readString(file(), StandardCharsets.UTF_8), JsonObject.class);
@@ -43,6 +48,7 @@ public final class DrawerPrefs {
 				}
 				lastFull = o != null && o.has("lastFull") && o.get("lastFull").getAsBoolean();
 				toured = o != null && o.has("toured") && o.get("toured").getAsBoolean();
+				size = o != null && o.has("size") ? Math.max(1f, Math.min(1.4f, o.get("size").getAsFloat())) : 1f;
 			}
 		} catch (Exception ignored) {
 			// unreadable: defaults
@@ -55,6 +61,7 @@ public final class DrawerPrefs {
 			o.addProperty("mode", mode);
 			o.addProperty("lastFull", lastFull);
 			o.addProperty("toured", toured);
+			o.addProperty("size", size);
 			Files.createDirectories(file().getParent());
 			Files.writeString(file(), o.toString(), StandardCharsets.UTF_8);
 		} catch (Exception ignored) {
@@ -91,6 +98,21 @@ public final class DrawerPrefs {
 		load();
 		if (toured != value) {
 			toured = value;
+			save();
+		}
+	}
+
+	/** How big the R-Shift menu is drawn: 1 (the designed size) to 1.4. */
+	public static float size() {
+		load();
+		return size;
+	}
+
+	public static void setSize(float value) {
+		load();
+		float v = Math.max(1f, Math.min(1.4f, value));
+		if (v != size) {
+			size = v;
 			save();
 		}
 	}

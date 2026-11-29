@@ -16,13 +16,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class EmotePoseMixin {
 
 	@Unique
-	private static final float[] POSE = new float[net.veloclient.velo.client.emotes.EmoteLibrary.FLOATS_PER_FRAME];
+	private static final float[] POSE = new float[net.veloclient.velo.client.emotes.EmoteLibrary.POSE_FLOATS];
 
 	@Inject(method = "setAngles(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;)V", at = @At("TAIL"), require = 0)
 	private void velo$emote(net.minecraft.client.render.entity.state.PlayerEntityRenderState state, CallbackInfo ci) {
+		//? if >=1.21.10 {
+		net.veloclient.velo.client.emotes.BendyLimbs.reset((net.minecraft.client.render.entity.model.BipedEntityModel<?>) (Object) this);
+		//?}
 		if (!Emotes.any()) {
 			return;
 		}
+		POSE[POSE.length - 1] = 0f;
 		float w;
 		if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id)) {
 			// the menu avatar (previews without a world) shows the preview
@@ -38,6 +42,11 @@ public abstract class EmotePoseMixin {
 			return;
 		}
 		var model = (net.minecraft.client.render.entity.model.BipedEntityModel<?>) (Object) this;
+		//? if >=1.21.10 {
+		if (net.veloclient.velo.client.emotes.BendyLimbs.prepare(POSE)) {
+			net.veloclient.velo.client.emotes.BendyLimbs.apply(model, POSE, w);
+		}
+		//?}
 		net.minecraft.client.model.ModelPart[] parts = {model.head, model.body, model.rightArm, model.leftArm, model.rightLeg, model.leftLeg};
 		for (int i = 0; i < parts.length; i++) {
 			var p = parts[i];
@@ -56,13 +65,17 @@ public abstract class EmotePoseMixin {
 public abstract class EmotePoseMixin {
 
 	@Unique
-	private static final float[] POSE = new float[net.veloclient.velo.client.emotes.EmoteLibrary.FLOATS_PER_FRAME];
+	private static final float[] POSE = new float[net.veloclient.velo.client.emotes.EmoteLibrary.POSE_FLOATS];
 
 	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At("TAIL"), require = 0)
 	private void velo$emote(net.minecraft.client.renderer.entity.state.AvatarRenderState state, CallbackInfo ci) {
+		//? if >=26.1 {
+		/^net.veloclient.velo.client.emotes.BendyLimbs.reset((net.minecraft.client.model.HumanoidModel<?>) (Object) this);
+		^///?}
 		if (!Emotes.any()) {
 			return;
 		}
+		POSE[POSE.length - 1] = 0f;
 		float w;
 		if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id)) {
 			// the menu avatar (previews without a world) shows the preview
@@ -78,6 +91,11 @@ public abstract class EmotePoseMixin {
 			return;
 		}
 		var model = (net.minecraft.client.model.HumanoidModel<?>) (Object) this;
+		//? if >=26.1 {
+		/^if (net.veloclient.velo.client.emotes.BendyLimbs.prepare(POSE)) {
+			net.veloclient.velo.client.emotes.BendyLimbs.apply(model, POSE, w);
+		}
+		^///?}
 		net.minecraft.client.model.geom.ModelPart[] parts = {model.head, model.body, model.rightArm, model.leftArm, model.rightLeg, model.leftLeg};
 		for (int i = 0; i < parts.length; i++) {
 			var p = parts[i];

@@ -654,7 +654,9 @@ public final class CapeManager {
 					MinecraftClient.getInstance().execute(() -> {
 						Identifier id = Identifier.of("velo-client", "cloak_still_" + definition.id().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_"));
 						noteTextureSize(id, image.getWidth(), image.getHeight());
-						MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> definition.name(), image));
+						NativeImageBackedTexture stillTexture = new NativeImageBackedTexture(() -> definition.name(), image);
+						MinecraftClient.getInstance().getTextureManager().registerTexture(id, stillTexture);
+						net.veloclient.velo.client.util.TextureMemory.dropPixelsLater(stillTexture);
 						STILLS.put(definition.id(), id);
 					});
 				} catch (Throwable t) {
@@ -756,8 +758,10 @@ public final class CapeManager {
 	public static Identifier registerPreloadedTexture(String definitionId, NativeImage image, String label, boolean smooth) {
 		Identifier identifier = Identifier.of("velo-client", "cape_" + definitionId.replace('-', '_'));
 		noteTextureSize(identifier, image.getWidth(), image.getHeight());
-		MinecraftClient.getInstance().getTextureManager()
-				.registerTexture(identifier, smooth ? new AnimatedCapeAsset.SmoothTexture(() -> label, image) : new NativeImageBackedTexture(() -> label, image));
+		NativeImageBackedTexture texture = smooth ? new AnimatedCapeAsset.SmoothTexture(() -> label, image) : new NativeImageBackedTexture(() -> label, image);
+		MinecraftClient.getInstance().getTextureManager().registerTexture(identifier, texture);
+		// never re-uploaded: the RAM copy goes once the caller is done with the image (it may still paint the elytra from it)
+		net.veloclient.velo.client.util.TextureMemory.dropPixelsLater(texture);
 		TEXTURE_CACHE.put(definitionId, identifier);
 		return identifier;
 	}
@@ -837,7 +841,9 @@ public final class CapeManager {
 		NativeImage out = new NativeImage(ElytraArt.WIDTH, ElytraArt.HEIGHT, true);
 		ElytraArt.compose(cape, out);
 		Identifier identifier = Identifier.of("velo-client", "elytra_" + definitionId.replace('-', '_'));
-		MinecraftClient.getInstance().getTextureManager().registerTexture(identifier, new NativeImageBackedTexture(() -> "elytra " + definitionId, out));
+		NativeImageBackedTexture elytra = new NativeImageBackedTexture(() -> "elytra " + definitionId, out);
+		MinecraftClient.getInstance().getTextureManager().registerTexture(identifier, elytra);
+		net.veloclient.velo.client.util.TextureMemory.dropPixelsLater(elytra);
 		COMPOSED_ELYTRA.put(definitionId, identifier);
 		return identifier;
 	}
@@ -850,8 +856,9 @@ public final class CapeManager {
 				if (entry.getName().equals(entryName)) {
 					NativeImage image = NativeImage.read(zip);
 					noteTextureSize(identifier, image.getWidth(), image.getHeight());
-					MinecraftClient.getInstance().getTextureManager()
-							.registerTexture(identifier, new NativeImageBackedTexture(() -> definition.name(), image));
+					NativeImageBackedTexture bundled = new NativeImageBackedTexture(() -> definition.name(), image);
+					MinecraftClient.getInstance().getTextureManager().registerTexture(identifier, bundled);
+					net.veloclient.velo.client.util.TextureMemory.dropPixelsLater(bundled);
 					return Optional.of(identifier);
 				}
 			}

@@ -130,6 +130,13 @@ public final class HudFrameCache {
 	}
 
 	private static boolean allowed() {
+		//? if <26.1 {
+		// 1.21.x: the HUD is drawn live every frame again (as up to 1.5.1). The record-and-replay HUD came to 1.21.11 with
+		// 1.6.0 and HUD flicker reports followed (VELO-223, AMD) - no saving is worth a blinking hotbar.
+		if (true) {
+			return false;
+		}
+		//?}
 		return net.veloclient.velo.client.modules.performance.PerformanceBoostModule.hudFrameCache
 				&& net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
 				&& !net.veloclient.velo.client.util.ModuleProfiler.enabled

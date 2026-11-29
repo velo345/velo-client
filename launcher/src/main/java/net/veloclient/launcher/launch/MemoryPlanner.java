@@ -52,7 +52,11 @@ public final class MemoryPlanner {
 
 	public enum Gc { G1, ZGC }
 
-	public record Plan(int maxMb, int minMb, Gc gc, boolean automatic, List<String> reasons, String warning) {
+	/**
+	 * {@code relaxedHeap}: enough free memory right now that the heap may stay bigger between collections (free-ratio
+	 * 40-70 instead of 10-30) - half the collections, measured 2026-11-29 (91 -> 41 a minute, +2% FPS, ~180 MB more RAM).
+	 */
+	public record Plan(int maxMb, int minMb, Gc gc, boolean automatic, List<String> reasons, String warning, boolean relaxedHeap) {
 		public String summary() {
 			return String.format(Locale.ROOT, "%.1f GB, %s", maxMb / 1024.0, gc == Gc.ZGC ? "ZGC (low-pause)" : "G1");
 		}
@@ -127,11 +131,19 @@ public final class MemoryPlanner {
 				yield roomy ? Gc.ZGC : Gc.G1;
 			}
 		};
-		// Small on purpose: G1 never gives memory back below -Xms, and the start-up peak (~2.2 GB committed) stayed in use
-		// for the whole session. With 512 MB the game trims back to what it really uses (~0.5 GB heap) once it's loaded -
-		// measured 2026-11-24 on a 137-mod profile: 2.46 GB -> 1.48 GB resident at the title screen, start-up time the same.
-		int minMb = Math.min(maxMb, 512);
-		return new Plan(maxMb, minMb, gc, automatic, reasons, warning);
+		// A third of the maximum, 1-2 GB (as up to 1.5.1). 1.6.0 started at 512 MB so the game would give its loading peak
+		// back, but the small heap then made Java collect two to three times as often while playing - measured 2026-11-28:
+		// 77 vs 38 collections in the same 50 s and 4% fewer FPS here, 93 collections a minute with 14.6 ms pauses on a
+		// player's Windows PC (VELO-218), worse while recording clips. FPS first: the floor is back.
+		int minMb = Math.min(maxMb, Math.max(1024, Math.min(2048, maxMb / 3)));
+		// Free memory decides how tightly G1 keeps the heap (owner 2026-11-29: "based on free RAM, not just RAM"): with at least
+		// 1.5 GB still free after the whole budget (heap at its maximum + the game's native memory + the safety margin), the
+		// heap may stay roomy and Java collects half as often. Tight or unknown: as up to 1.5.1 (gives memory back quickly).
+		boolean relaxed = gc == Gc.G1 && availableMb > 0 && availableMb - overhead - SAFETY_MB - maxMb >= 1536;
+		if (relaxed) {
+			reasons.add("Fewer garbage collections: enough free memory for a roomier heap");
+		}
+		return new Plan(maxMb, minMb, gc, automatic, reasons, warning, relaxed);
 	}
 
 	/**
@@ -296,8 +308,9 @@ public final class MemoryPlanner {
 			if (javaFeature >= 12) {
 				args.add("-XX:G1PeriodicGCInterval=30000"); // JDK 12+: Java 8 (1.8.9) refuses to start with it
 			}
-			args.add("-XX:MinHeapFreeRatio=10");
-			args.add("-XX:MaxHeapFreeRatio=30");
+			// how much empty heap G1 keeps: roomy when free memory allows (half the collections), else tight as up to 1.5.1
+			args.add("-XX:MinHeapFreeRatio=" + (plan.relaxedHeap() ? 40 : 10));
+			args.add("-XX:MaxHeapFreeRatio=" + (plan.relaxedHeap() ? 70 : 30));
 			// Velo asks for one collection when the game sits idle in a menu (MemoryTrim): concurrent, so it never pauses
 			// the game - and G1 hands the unused heap back to the system at its end.
 			args.add("-XX:+ExplicitGCInvokesConcurrent");

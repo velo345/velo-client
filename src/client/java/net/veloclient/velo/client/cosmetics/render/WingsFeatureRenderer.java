@@ -117,7 +117,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			// Flapping off: the wings rest as if standing still.
 			motion = new WingAnimator.Motion(0, 0, true, false, false, false, false);
 		}
-		WingAnimator.Pose pose = WingAnimator.pose(tag != null ? tag.key() : state.id, motion, type.style(), worn.settings());
+		WingAnimator.Pose pose = WingAnimator.pose(tag != null ? tag.key() : state.id, motion, type.style(), worn.settings(), type.id());
 		// Light Cosmetics (Performance Boost): just the wingbeat - no moving arms, glow, shine or particles.
 		// Cosmetics Quality: the Lite version (just the wingbeat - no glow, shine or particles) where it decides so.
 		if (net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.hideFar(self, self || player == null || client.player == null ? 0 : player.squaredDistanceTo(client.player))) {
@@ -140,12 +140,28 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		int drawLight = type.glow() ? 0xF000F0 : light;
 		matrices.push();
 		this.getContextModel().body.applyTransform(matrices);
-		queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture), (entry, consumer) -> {
-			Matrix4f position = entry.getPositionMatrix();
-			Matrix3f normal = entry.getNormalMatrix();
-			emit(model, geometry, position, normal, (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, wingColor, u, v,
-					net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz));
-		});
+		// A living pair (energy running through the blades): two layers, the blades' coordinates moved each frame. Only
+		// Cosmetics Quality Low keeps the still texture.
+		var living = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low() ? null
+				: net.veloclient.velo.client.cosmetics.wings.LivingWings.get(id, model);
+		if (living != null) {
+			float seconds = pose.seconds();
+			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(living.crown()), (entry, consumer) ->
+					net.veloclient.velo.client.cosmetics.wings.LivingWings.emitCrown(living, model, geometry, seconds, entry.getPositionMatrix(),
+							entry.getNormalMatrix(), wingColor, (x, y, z, color, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, color, u, v,
+									net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz)));
+			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(living.energy()), (entry, consumer) ->
+					net.veloclient.velo.client.cosmetics.wings.LivingWings.emitBlades(living, model, geometry, seconds, entry.getPositionMatrix(),
+							entry.getNormalMatrix(), wingColor, (x, y, z, color, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, color, u, v,
+									net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz)));
+		} else {
+			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture), (entry, consumer) -> {
+				Matrix4f position = entry.getPositionMatrix();
+				Matrix3f normal = entry.getNormalMatrix();
+				emit(model, geometry, position, normal, (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, wingColor, u, v,
+						net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz));
+			});
+		}
 		if (model.shine != null && !plainWings) {
 			float seconds = pose.seconds();
 			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", SHINE_TEXTURE)),
@@ -226,7 +242,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			// Flapping off: the wings rest as if standing still.
 			motion = new WingAnimator.Motion(0, 0, true, false, false, false, false);
 		}
-		WingAnimator.Pose pose = WingAnimator.pose(tag != null ? tag.key() : state.id, motion, type.style(), worn.settings());
+		WingAnimator.Pose pose = WingAnimator.pose(tag != null ? tag.key() : state.id, motion, type.style(), worn.settings(), type.id());
 		// Light Cosmetics (Performance Boost): just the wingbeat - no moving arms, glow, shine or particles.
 		// Cosmetics Quality: the Lite version (just the wingbeat - no glow, shine or particles) where it decides so.
 		if (net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.hideFar(self, self || player == null || client.player == null ? 0 : player.distanceToSqr(client.player))) {
@@ -251,7 +267,21 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		this.getParentModel().body.translateAndRotate(matrices);
 		var cutout = net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture);
 		int wearer = state.id;
-		queue.submitCustomGeometry(matrices, cutout, (pose2, consumer) -> {
+		// A living pair (energy running through the blades): two layers, the blades' coordinates moved each frame. Only
+		// Cosmetics Quality Low keeps the still texture.
+		var living = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low() ? null
+				: net.veloclient.velo.client.cosmetics.wings.LivingWings.get(id, model);
+		if (living != null) {
+			float seconds = pose.seconds();
+			queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(living.crown()), (pose2, consumer) ->
+					net.veloclient.velo.client.cosmetics.wings.LivingWings.emitCrown(living, model, geometry, seconds, new Matrix4f(pose2.pose()),
+							new Matrix3f(pose2.normal()), wingColor, (x, y, z, color, u, v, nx, ny, nz) -> consumer.addVertex(x, y, z, color, u, v,
+									net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, drawLight, nx, ny, nz)));
+			queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(living.energy()), (pose2, consumer) ->
+					net.veloclient.velo.client.cosmetics.wings.LivingWings.emitBlades(living, model, geometry, seconds, new Matrix4f(pose2.pose()),
+							new Matrix3f(pose2.normal()), wingColor, (x, y, z, color, u, v, nx, ny, nz) -> consumer.addVertex(x, y, z, color, u, v,
+									net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, drawLight, nx, ny, nz)));
+		} else queue.submitCustomGeometry(matrices, cutout, (pose2, consumer) -> {
 			// GPU path (26.2): each half's posed shape is uploaded when it changes (75 times a second), each frame only the
 			// matrix goes out - see GpuCosmetics.
 			boolean gpu = true;

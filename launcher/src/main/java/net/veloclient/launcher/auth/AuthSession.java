@@ -90,28 +90,67 @@ public final class AuthSession {
 		write(new AccountsFile(List.of(), null));
 	}
 
+	/** Set when account.json existed but couldn't be read: the next write keeps the unreadable file instead of losing it. */
+	private static volatile boolean unreadable;
+
+	/**
+	 * The saved accounts. A read that fails (Windows: another program has the file open for a moment; a half-written file)
+	 * used to count as "no accounts", and the next save then wrote that over the file - every saved account gone. Now the
+	 * read is retried, then the last good copy (account.json.bak) is used, and only if both fail it's "none" - with the
+	 * file kept aside by the next write.
+	 */
 	private static AccountsFile load() {
 		Path path = VeloPaths.config().resolve(CONFIG_ID);
 		if (!Files.exists(path)) {
+			unreadable = false;
 			return new AccountsFile(List.of(), null);
+		}
+		for (int attempt = 0; attempt < 3; attempt++) {
+			AccountsFile file = read(path);
+			if (file != null) {
+				unreadable = false;
+				return file;
+			}
+			try {
+				Thread.sleep(80L * (attempt + 1));
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				break;
+			}
+		}
+		AccountsFile backup = read(path.resolveSibling(CONFIG_ID + ".bak"));
+		if (backup != null) {
+			net.veloclient.launcher.LauncherLog.info("account.json couldn't be read - using the last good copy (account.json.bak)");
+			unreadable = false;
+			return backup;
+		}
+		net.veloclient.launcher.LauncherLog.info("account.json couldn't be read and has no good copy - it is kept aside on the next save");
+		unreadable = true;
+		return new AccountsFile(List.of(), null);
+	}
+
+	/** One read of an accounts file; null when it can't be read or parsed. */
+	private static AccountsFile read(Path path) {
+		if (!Files.exists(path)) {
+			return null;
 		}
 		try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
 			JsonElement root = JsonParser.parseReader(reader);
 			if (root == null || root.isJsonNull()) {
-				return new AccountsFile(List.of(), null);
+				return null;
 			}
 			if (root.isJsonObject() && root.getAsJsonObject().has("accounts")) {
 				AccountsFile parsed = GSON.fromJson(root, AccountsFile.class);
 				if (parsed == null) {
-					return new AccountsFile(List.of(), null);
+					return null;
 				}
 				return new AccountsFile(parsed.accounts() != null ? parsed.accounts() : List.of(), parsed.activeUuid());
 			}
 			// Legacy pre-multi-account format: a bare MinecraftSession.
 			MinecraftSession legacy = GSON.fromJson(root, MinecraftSession.class);
-			return legacy == null ? new AccountsFile(List.of(), null) : new AccountsFile(List.of(legacy), legacy.uuid());
-		} catch (IOException | JsonSyntaxException e) {
-			return new AccountsFile(List.of(), null);
+			return legacy == null ? null : new AccountsFile(List.of(legacy), legacy.uuid());
+		} catch (IOException | RuntimeException e) {
+			return null;
 		}
 	}
 
@@ -124,6 +163,16 @@ public final class AuthSession {
 		Path path = VeloPaths.config().resolve(CONFIG_ID);
 		Path tmp = path.resolveSibling(CONFIG_ID + ".tmp");
 		try {
+			if (Files.exists(path)) {
+				if (unreadable) {
+					// the old file couldn't be read: kept aside, never overwritten
+					Files.copy(path, path.resolveSibling(CONFIG_ID + ".broken-" + System.currentTimeMillis()));
+					unreadable = false;
+				} else if (read(path) != null) {
+					// the last good version, for the next time a read fails
+					Files.copy(path, path.resolveSibling(CONFIG_ID + ".bak"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
 			try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
 				GSON.toJson(file, writer);
 			}

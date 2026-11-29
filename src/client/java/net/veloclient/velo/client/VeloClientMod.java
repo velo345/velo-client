@@ -94,6 +94,23 @@ public final class VeloClientMod implements ClientModInitializer {
 				client -> net.veloclient.velo.client.cosmetics.LockerFileSync.tick());
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				client -> net.veloclient.velo.client.report.BugReporter.snapshotTick());
+		// the Velo team's questions about this player's bug reports (toast -> answer window)
+		net.veloclient.velo.client.report.ReportQuestions.start();
+		net.veloclient.velo.client.util.TextureMemory.init();
+		// AWT windows left open (a file picker, a folder opener - Velo's or another mod's) keep AWT's non-daemon threads alive
+		// after the game ends, so Java can't exit and Minecraft's shutdown watchdog writes a "crash" (reports 2026-11-28:
+		// AWT-EventQueue-0 / AWT-Shutdown still running). Closing them lets AWT shut itself down.
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+			try {
+				if (!java.awt.GraphicsEnvironment.isHeadless()) {
+					for (java.awt.Window window : java.awt.Window.getWindows()) {
+						window.dispose();
+					}
+				}
+			} catch (Throwable ignored) {
+				// no AWT here
+			}
+		});
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
 				client -> {
 					net.veloclient.velo.client.cloud.CloudSync.onStop();
@@ -282,6 +299,7 @@ public final class VeloClientMod implements ClientModInitializer {
 			net.veloclient.velo.client.gui.VeloKeybindsScreen.maybeReplace(client, screen);
 			net.veloclient.velo.client.gui.VeloAdvancementsScreen.maybeReplace(client, screen);
 			net.veloclient.velo.client.gui.packs.VeloPacksScreen.maybeReplace(client, screen);
+			net.veloclient.velo.client.gui.servers.VeloServers.afterInit(client, screen);
 			addSkinsButton(screen, scaledWidth);
 			offerCrashReport(client, screen);
 		});

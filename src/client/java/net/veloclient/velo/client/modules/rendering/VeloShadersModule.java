@@ -621,11 +621,17 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	/** Registers the built-in shader pack ("Velo Shaders" in the pack list; this module selects it) and the light scanner's tick. */
 	public static void registerPack() {
 		//? if >=26.2 {
-		/*net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("velo-client").ifPresent(container ->
-				net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(
-						net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", PACK_NAME), container,
-						net.minecraft.network.chat.Component.literal("Velo Shaders"),
-						net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.NORMAL));
+		/*// Some launchers load mods so that Fabric can't name the mod's root folder ("Failed to obtain root directory for mod
+		// 'velo-client'"): the whole client start failed on it (report 2026-11-28). Then there's just no Velo Shaders pack.
+		try {
+			net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("velo-client").ifPresent(container ->
+					net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(
+							net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", PACK_NAME), container,
+							net.minecraft.network.chat.Component.literal("Velo Shaders"),
+							net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.NORMAL));
+		} catch (RuntimeException e) {
+			VeloClient.LOGGER.warn("Velo Shaders: the built-in shader pack can't be registered on this launcher ({})", e.getMessage());
+		}
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> clientTick());
 		*///?}
 	}

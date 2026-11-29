@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -24,28 +25,22 @@ public final class NativesExtractor {
 	private NativesExtractor() {
 	}
 
-	public static void prepare(Path nativesDir, JsonArray vanillaLibraries) throws IOException {
-		prepare(nativesDir, vanillaLibraries, null);
+	public static Path prepare(Path nativesDir, JsonArray vanillaLibraries) throws IOException {
+		return prepare(nativesDir, vanillaLibraries, null);
 	}
 
 	/**
 	 * {@code loaderLibraries}: Legacy Fabric replaces LWJGL 2 with its own build whose natives sit next to it on its maven
 	 * ({@code natives} map, no {@code downloads}) - unpacked after vanilla's so the matching ones win.
 	 */
-	public static void prepare(Path nativesDir, JsonArray vanillaLibraries, JsonArray loaderLibraries) throws IOException {
-		if (Files.exists(nativesDir)) {
-			try (var stream = Files.walk(nativesDir)) {
-				for (Path path : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
-					Files.deleteIfExists(path);
-				}
-			}
-		}
+	public static Path prepare(Path nativesDir, JsonArray vanillaLibraries, JsonArray loaderLibraries) throws IOException {
+		nativesDir = cleared(nativesDir);
 		Files.createDirectories(nativesDir);
 		if (vanillaLibraries != null) {
 			extractAll(nativesDir, vanillaLibraries);
 		}
 		if (loaderLibraries == null) {
-			return;
+			return nativesDir;
 		}
 		for (var element : loaderLibraries) {
 			JsonObject library = element.getAsJsonObject();
@@ -65,6 +60,84 @@ public final class NativesExtractor {
 			Path jarPath = GameDataPaths.libraries().resolve(path);
 			Downloader.ensure(java.net.URI.create(base + path), jarPath, null, -1, b -> { });
 			extractJar(jarPath, nativesDir);
+		}
+		return nativesDir;
+	}
+
+	/**
+	 * An empty natives folder to unpack into: {@code dir} emptied, or - when a file in it stays locked (a game that is
+	 * still closing, an antivirus scan holding lwjgl.dll: "AccessDeniedException", the launch used to abort) - a fresh
+	 * folder next to it. Deleting is retried with growing pauses first; leftover fresh folders are cleaned up later.
+	 */
+	private static Path cleared(Path dir) throws IOException {
+		if (Files.exists(dir) && emptied(dir)) {
+			cleanOldFallbacks(dir);
+			return dir;
+		}
+		if (!Files.exists(dir)) {
+			cleanOldFallbacks(dir);
+			return dir;
+		}
+		Path fresh = dir.resolveSibling(dir.getFileName() + "-" + System.currentTimeMillis());
+		net.veloclient.launcher.LauncherLog.info("A file in " + dir + " is still in use (game closing, antivirus) - using " + fresh.getFileName());
+		return fresh;
+	}
+
+	private static boolean emptied(Path dir) {
+		List<Path> paths;
+		try (var stream = Files.walk(dir)) {
+			paths = stream.sorted(java.util.Comparator.reverseOrder()).toList();
+		} catch (IOException e) {
+			return false;
+		}
+		boolean all = true;
+		for (Path path : paths) {
+			if (!deleteRetrying(path)) {
+				all = false;
+			}
+		}
+		return all;
+	}
+
+	private static boolean deleteRetrying(Path path) {
+		long pause = 100;
+		for (int attempt = 0; attempt < 5; attempt++) {
+			try {
+				Files.deleteIfExists(path);
+				return true;
+			} catch (java.nio.file.DirectoryNotEmptyException e) {
+				return false;   // something inside stayed locked
+			} catch (IOException e) {
+				try {
+					Thread.sleep(pause);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					return false;
+				}
+				pause *= 2;
+			}
+		}
+		return false;
+	}
+
+	/** Fresh folders from earlier locked launches ("natives-<time>"): removed once nothing holds them any more. */
+	private static void cleanOldFallbacks(Path dir) {
+		Path parent = dir.getParent();
+		if (parent == null) {
+			return;
+		}
+		try (var siblings = Files.list(parent)) {
+			for (Path old : siblings.filter(p -> p.getFileName().toString().startsWith(dir.getFileName() + "-")).toList()) {
+				try (var stream = Files.walk(old)) {
+					for (Path path : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
+						Files.deleteIfExists(path);
+					}
+				} catch (IOException ignored) {
+					// still in use: next time
+				}
+			}
+		} catch (IOException ignored) {
+			// nothing to clean
 		}
 	}
 

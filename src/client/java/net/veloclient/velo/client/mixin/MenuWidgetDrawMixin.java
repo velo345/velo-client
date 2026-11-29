@@ -18,7 +18,7 @@ public abstract class MenuWidgetDrawMixin {
 
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$skipRestyled(net.minecraft.client.gui.DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-		if (PauseMenu.paintsItself(this) || TitleMenu.paintsItself(this)) {
+		if (PauseMenu.paintsItself(this) || TitleMenu.paintsItself(this) || net.veloclient.velo.client.gui.servers.VeloSkin.paint(this, context, mouseX, mouseY)) {
 			ci.cancel();
 		}
 	}
@@ -29,7 +29,7 @@ public abstract class MenuWidgetDrawMixin {
 
 	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$skipRestyled(net.minecraft.client.gui.GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-		if (PauseMenu.paintsItself(this) || TitleMenu.paintsItself(this)) {
+		if (PauseMenu.paintsItself(this) || TitleMenu.paintsItself(this) || net.veloclient.velo.client.gui.servers.VeloSkin.paint(this, context, mouseX, mouseY)) {
 			ci.cancel();
 		}
 	}

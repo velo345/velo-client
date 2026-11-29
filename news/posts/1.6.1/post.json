@@ -1,0 +1,70 @@
+{
+ "title": "Velo Client 1.6.1: New menus, more FPS",
+ "summary": "A new server list and world selection, Vulkan on 1.21.11, a much cheaper custom skybox, less RAM and a long list of fixes.",
+ "tag": "Update",
+ "version": "1.6.1",
+ "accent": "#ff3b44",
+ "pinned": true,
+ "cover": "file:images/cover.jpg",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "**Velo Client 1.6.1** is mostly about what you told us after 1.6: more FPS, no more flickering menus - plus a new server list and a few things you asked for."
+  },
+  {
+   "type": "heading",
+   "text": "A new server list"
+  },
+  {
+   "type": "image",
+   "image": "file:images/servers.jpg",
+   "caption": "Discover, Favourites and all your servers as glass cards."
+  },
+  {
+   "type": "list",
+   "items": [
+    "**Discover** partner servers, **star** your favourites, everything else under All servers",
+    "The same look for **singleplayer worlds** (1.21.10+) and every dialog around them",
+    "Prefer Minecraft's own screens? R-Shift > Settings > **Velo screens**"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Performance"
+  },
+  {
+   "type": "list",
+   "items": [
+    "**Custom Skybox** now costs almost nothing (1440p: 690 to 810 FPS, off 819)",
+    "Memory settings back to 1.5.1 level or better; with enough free RAM, **half the garbage collections**",
+    "Less RAM used for cloaks, wings and the skybox",
+    "**Vulkan on 1.21.11** with one switch in your profile"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Also new"
+  },
+  {
+   "type": "list",
+   "items": [
+    "**Menu size** slider if the Velo menu is too small for you",
+    "If your bug report needs details, **we can ask you** right in the game or launcher",
+    "Velo+ Customize: a **Server list** tab"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Fixed"
+  },
+  {
+   "type": "list",
+   "items": [
+    "Stripes and flickering around Velo windows",
+    "Menu shaking, HUD and crosshair blinking, white toggles on the white theme",
+    "Several crashes (VulkanMod, Anti Coords Leak, shutdown and more)",
+    "Launcher: mod installs, locked files, safer account storage"
+   ]
+  }
+ ]
+}

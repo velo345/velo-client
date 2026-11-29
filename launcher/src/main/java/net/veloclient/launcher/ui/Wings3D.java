@@ -70,6 +70,23 @@ public final class Wings3D {
 	/** One transform per half, in model order; the meshes themselves never change. */
 	private Affine[] transforms = new Affine[0];
 	private MeshView[] halfViews = new MeshView[0];
+	/** A living pair (energy waves through the blades, like the game's LivingWings): per half its blade mesh and data; null otherwise. */
+	private LivingHalf[] living;
+	private double livingSeconds;
+
+	/**
+	 * One half of a living pair: the blade triangles get their own texture coordinates per corner (JavaFX keeps them per
+	 * face), moved every frame - {@code along}: how far along its blade each vertex is (in tiles), {@code row}: its gloss row.
+	 */
+	private record LivingHalf(TriangleMesh blades, int[] corners, float[] along, float[] row, float[] coords) {
+	}
+
+	/** A living pair's files (bundled from the mod): per half per vertex along / row, per triangle crown or not; its two textures. */
+	private record LivingData(float[][] along, float[][] row, boolean[][] crown, Image energy, Image crown2) {
+	}
+
+	private static final Map<String, LivingData> LIVING = new HashMap<>();
+	private static final java.util.Set<String> NOT_LIVING = new java.util.HashSet<>();
 	/** A moving pair's arms per half (entries may be null), its bone pieces' transforms (per half, per bone) and their latest pose. */
 	private WingRigs.Arms[] arms;
 	private Affine[][] boneTransforms = new Affine[0][];
@@ -161,6 +178,7 @@ public final class Wings3D {
 			glowStrip = null;
 			glowViews = new MeshView[0];
 			particleTransforms = new Affine[0];
+			living = null;
 			return;
 		}
 		if (type != null && type.id().equals(next.id())) {
@@ -222,6 +240,20 @@ public final class Wings3D {
 		glowViews = new MeshView[glow == null ? 0 : m.halves.length];
 		transforms = new Affine[m.halves.length];
 		halfViews = new MeshView[m.halves.length];
+		// Performance mode: the still texture, like the game's Cosmetics Quality Low.
+		LivingData livingData = light || arms != null || glow != null ? null : living(next.id(), m);
+		living = livingData == null ? null : new LivingHalf[m.halves.length];
+		PhongMaterial energyMaterial = null;
+		PhongMaterial crownMaterial = null;
+		if (livingData != null) {
+			energyMaterial = new PhongMaterial(javafx.scene.paint.Color.WHITE);
+			energyMaterial.setDiffuseMap(livingData.energy());
+			energyMaterial.setSpecularColor(javafx.scene.paint.Color.rgb(40, 40, 40));
+			crownMaterial = new PhongMaterial(javafx.scene.paint.Color.WHITE);
+			crownMaterial.setDiffuseMap(livingData.crown2());
+			crownMaterial.setSpecularColor(javafx.scene.paint.Color.rgb(170, 170, 180));
+			crownMaterial.setSpecularPower(24);
+		}
 		for (int i = 0; i < m.halves.length; i++) {
 			Half h = m.halves[i];
 			transforms[i] = new Affine();
@@ -242,6 +274,34 @@ public final class Wings3D {
 						overlays.add(view(piece(lifted, glowUv[i], h.triangles, piece.getValue()), glowMaterial, chain));
 					}
 				}
+			} else if (livingData != null) {
+				// a living pair: the crown with its own texture, the blades with the energy texture moved every frame
+				boolean[] crown = livingData.crown()[i];
+				java.util.List<Integer> crownTris = new java.util.ArrayList<>();
+				java.util.List<Integer> bladeTris = new java.util.ArrayList<>();
+				for (int t = 0; t < crown.length; t++) {
+					(crown[t] ? crownTris : bladeTris).add(t * 3);
+				}
+				views.add(view(piece(h.geometry, h.uv, h.triangles, crownTris), crownMaterial, transforms[i]));
+				int[] corners = new int[bladeTris.size() * 3];
+				for (int t = 0; t < bladeTris.size(); t++) {
+					for (int k = 0; k < 3; k++) {
+						corners[t * 3 + k] = h.triangles[bladeTris.get(t) + k];
+					}
+				}
+				TriangleMesh blades = new TriangleMesh();
+				blades.getPoints().setAll(h.geometry);
+				float[] coords = new float[corners.length * 2];
+				blades.getTexCoords().setAll(coords);
+				int[] faces = new int[corners.length * 2];
+				for (int c = 0; c < corners.length; c++) {
+					faces[c * 2] = corners[c];
+					faces[c * 2 + 1] = c;
+				}
+				blades.getFaces().setAll(faces);
+				halfViews[i] = view(blades, energyMaterial, transforms[i]);
+				views.add(halfViews[i]);
+				living[i] = new LivingHalf(blades, corners, livingData.along()[i], livingData.row()[i], coords);
 			} else {
 				halfViews[i] = view(mesh(h.geometry, h.uv, h.triangles), material, transforms[i]);
 				views.add(halfViews[i]);
@@ -295,6 +355,86 @@ public final class Wings3D {
 		views.addAll(particles(effect, m, glowUv));
 		node.getChildren().setAll(views);
 		step(System.nanoTime());
+	}
+
+	/** The waves (same as the game's LivingWings): each triangle's coordinates moved, starting in the texture's first tile. */
+	private void stepLiving(float seconds) {
+		float phase = 1.6f * seconds + 0.35f * (float) Math.sin(1.1f * seconds) + 0.12f * (float) Math.sin(2.3f * seconds);
+		for (LivingHalf half : living) {
+			if (half == null) {
+				continue;
+			}
+			int[] corners = half.corners();
+			float[] coords = half.coords();
+			for (int t = 0; t + 2 < corners.length; t += 3) {
+				float min = Float.MAX_VALUE;
+				for (int k = 0; k < 3; k++) {
+					min = Math.min(min, phase - half.along()[corners[t + k]]);
+				}
+				float shift = (float) Math.floor(min);
+				for (int k = 0; k < 3; k++) {
+					int v = corners[t + k];
+					coords[(t + k) * 2] = Math.min(2.999f, phase - half.along()[v] - shift) / 3f;
+					coords[(t + k) * 2 + 1] = half.row()[v];
+				}
+			}
+			half.blades().getTexCoords().set(0, coords, 0, coords.length);
+		}
+	}
+
+	/** The living files of pair {@code id} for model {@code m} (bundled from the mod), or null when it has none / they don't fit. */
+	private static synchronized LivingData living(String id, Model m) {
+		if (NOT_LIVING.contains(id)) {
+			return null;
+		}
+		LivingData cached = LIVING.get(id);
+		if (cached != null) {
+			return cached;
+		}
+		try (InputStream bin = WingsCatalog.class.getResourceAsStream(WingsCatalog.ROOT + "textures/living/" + id + "_living.bin");
+				InputStream energy = WingsCatalog.class.getResourceAsStream(WingsCatalog.ROOT + "textures/living/" + id + "_energy.png");
+				InputStream crown = WingsCatalog.class.getResourceAsStream(WingsCatalog.ROOT + "textures/living/" + id + "_crown.png")) {
+			if (bin == null || energy == null || crown == null) {
+				NOT_LIVING.add(id);
+				return null;
+			}
+			DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(bin));
+			if (in.readInt() != 0x564C5735 || in.readInt() != m.halves.length) {   // "VLW5"
+				NOT_LIVING.add(id);
+				return null;
+			}
+			int halves = m.halves.length;
+			float[][] along = new float[halves][];
+			float[][] row = new float[halves][];
+			boolean[][] crownTris = new boolean[halves][];
+			for (int h = 0; h < halves; h++) {
+				int vertices = in.readInt();
+				int triangles = in.readInt();
+				if (vertices != m.halves[h].geometry().length / 3 || triangles * 3 != m.halves[h].triangles().length) {
+					NOT_LIVING.add(id);
+					return null;
+				}
+				along[h] = new float[vertices];
+				row[h] = new float[vertices];
+				for (int v = 0; v < vertices; v++) {
+					along[h][v] = in.readFloat();
+				}
+				for (int v = 0; v < vertices; v++) {
+					row[h][v] = in.readFloat();
+				}
+				in.skipNBytes(vertices * 4L);   // the glint coordinate: the launcher's crown shines through its material
+				crownTris[h] = new boolean[triangles];
+				for (int t = 0; t < triangles; t++) {
+					crownTris[h][t] = in.readByte() != 0;
+				}
+			}
+			LivingData data = new LivingData(along, row, crownTris, new Image(energy), new Image(crown));
+			LIVING.put(id, data);
+			return data;
+		} catch (Exception e) {
+			NOT_LIVING.add(id);
+			return null;
+		}
 	}
 
 	private static TriangleMesh mesh(float[] points, float[] uv, int[] triangles) {
@@ -698,6 +838,10 @@ public final class Wings3D {
 					}
 				}
 			}
+		}
+		if (living != null) {
+			livingSeconds = (livingSeconds + dt) % 3400.0;
+			stepLiving((float) livingSeconds);
 		}
 		fxSeconds = (fxSeconds + dt) % 3400.0;
 		int tint = recolorable ? WingRigs.tint(recolorId, settings.color(), (float) fxSeconds) : -1;

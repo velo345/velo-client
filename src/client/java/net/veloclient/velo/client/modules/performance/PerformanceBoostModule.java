@@ -93,10 +93,18 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	public static volatile boolean turboParticleCull = true;
 	/** Velo Turbo: Velo's HUD modules redraw at most 360 times a second, frames in between reuse the draw list. */
 	public static volatile boolean hudFrameCache = true;
-	/** Velo Turbo HUD canvas: the HUD in its own texture, one quad per frame (26.2+, see HudCanvas). */
-	public static volatile boolean hudCanvas = true;
-	/** Velo Turbo "Terrain Culling Window" (Sodium 0.9, 26.2+): ms Sodium's culling may stay put while the camera moves a little; 0 = off. */
-	public static volatile int terrainReuseMs = Integer.getInteger("velo.terrainWindowMs", 60);
+	/**
+	 * Velo Turbo HUD canvas: the HUD in its own texture, one quad per frame (26.2+, see HudCanvas). Off by default since
+	 * 1.6.1: HUD and crosshair blinked on some graphics drivers (VELO-215) - opt-in, under a new label so the "on" saved by
+	 * 1.6.0 doesn't carry over.
+	 */
+	public static volatile boolean hudCanvas = Boolean.getBoolean("velo.hudCanvas");
+	/**
+	 * Velo Turbo "Terrain Culling Window" (Sodium 0.9, 26.2+): ms Sodium's culling may stay put while the camera moves a
+	 * little; 0 = off. Off by default since 1.6.1: with fast turns / sprinting the reused visibility could miss chunks for a
+	 * frame and the sky showed through (flicker reports) - opt-in, under a new label so 1.6.0's saved 60 ms doesn't carry over.
+	 */
+	public static volatile int terrainReuseMs = Integer.getInteger("velo.terrainWindowMs", 0);
 	/** Velo Turbo "Leaf Culling Depth" (Sodium 0.9, 26.2+): leaf faces are only built when a non-leaf is within N blocks; 0 = vanilla. */
 	public static volatile int leafCullDepth = Integer.getInteger("velo.leafCullDepth", 0);
 	/** Profiling: setupTerrain calls that reused the lists / started a new anchor. */
@@ -606,7 +614,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.SliderField("Turbo Block Entities (chest, sign & banner distance)", 0.25, 1.0,
 						() -> turboBlockEntities, v -> turboBlockEntities = Math.round(v * 20) / 20.0,
 						v -> v >= 0.999 ? "Vanilla" : Math.round(v * 100) + "%"),
-				new ConfigField.SliderField("Terrain Culling Window (Sodium, ms)", 0, 150,
+				new ConfigField.SliderField("Terrain Culling Window (experimental, Sodium, ms)", 0, 150,
 						() -> terrainReuseMs, v -> terrainReuseMs = (int) (Math.round(v / 10.0) * 10),
 						v -> v < 5 ? "Off" : (int) Math.round(v / 10.0) * 10 + " ms"),
 				new ConfigField.SliderField("Leaf Culling Depth (Sodium, canopy layers)", 0, 4,
@@ -642,7 +650,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.HeaderField("Velo Engine"),
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
 				new ConfigField.ToggleField("HUD Caching (~20Hz overlay updates)", () -> hudCachingEnabled, v -> hudCachingEnabled = v),
-				new ConfigField.ToggleField("HUD Canvas (the HUD in one texture, 26.2+)", () -> hudCanvas, v -> {
+				new ConfigField.ToggleField("HUD Canvas (experimental, the HUD in one texture, 26.2+)", () -> hudCanvas, v -> {
 					hudCanvas = v;
 					net.veloclient.velo.client.hud.HudFrameCache.invalidate();
 				})

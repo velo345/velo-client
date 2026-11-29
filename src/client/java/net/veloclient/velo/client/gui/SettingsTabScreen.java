@@ -72,7 +72,7 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 		}
 
-		y = section("Controls", y, 3);
+		y = section("Controls", y, 4);
 		var menuKey = net.veloclient.velo.client.keybind.VeloKeybinds.OPEN_MOD_MENU;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Open Velo menu"), VeloValueRow.Kind.KEY,
 				() -> menuKey.getBoundKeyLocalizedText().getString(), null,
@@ -87,12 +87,27 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Menu tour"), VeloValueRow.Kind.CHOICE,
 				() -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.toured() ? "Show again" : "Next time the menu opens", null,
 				b -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.setToured(!net.veloclient.velo.client.gui.drawer.DrawerPrefs.toured())));
+		y += ROW_HEIGHT;
+		// 2026-11-28: some players find the menu too small - 100 % stays the designed size
+		addDrawableChild(new net.veloclient.velo.client.gui.widget.VeloSlider(x, y + 2, width, ROW_HEIGHT - 4, "Menu size", 100, 140,
+				() -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.size() * 100.0,
+				v -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.setSize((float) (v / 100.0)),
+				v -> Math.round(v / 5.0) * 5.0, v -> Math.round(v) + " %").strongLabel());
 		y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 
-		// Two columns: six switches in three rows, so the page still fits without scrolling.
-		y = section("Velo screens", y, 3);
+		// One "all" switch, then two columns of single screens.
+		y = section("Velo screens", y, 6);
 		int half = (width - CARD_PAD) / 2;
 		int right = x + half + CARD_PAD;
+		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("All Minecraft screens"), VeloValueRow.Kind.CHOICE,
+				() -> allScreens() == null ? "Mixed" : allScreens() ? "Velo" : "Vanilla", null,
+				b -> VeloScreens.setAll(!Boolean.TRUE.equals(allScreens()))));
+		y += ROW_HEIGHT;
+		addDrawableChild(screenRow(x, y, half, "Multiplayer", VeloScreens::servers, VeloScreens::setServers));
+		addDrawableChild(screenRow(right, y, half, "Singleplayer worlds", VeloScreens::worlds, VeloScreens::setWorlds));
+		y += ROW_HEIGHT;
+		addDrawableChild(screenRow(x, y, half, "Dialogs (add server, new world...)", VeloScreens::dialogs, VeloScreens::setDialogs));
+		y += ROW_HEIGHT;
 		addDrawableChild(screenRow(x, y, half, "Title screen", VeloScreens::title, VeloScreens::setTitle));
 		addDrawableChild(screenRow(right, y, half, "Pause menu", VeloScreens::pause, VeloScreens::setPause));
 		y += ROW_HEIGHT;
@@ -155,6 +170,19 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			int barY = contentY() + (areaH - barH) * settingsScroll / maxScroll;
 			VeloDraw.fillRounded(context, windowX + windowWidth - 7, barY, 3, barH, 1.5f, 0x40FFFFFF);
 		}
+	}
+
+	/** True / false when every screen is Velo / vanilla, null when mixed. */
+	private static Boolean allScreens() {
+		boolean[] all = {VeloScreens.title(), VeloScreens.pause(), VeloScreens.resourcePacks(), VeloScreens.controls(), VeloScreens.statistics(),
+				VeloScreens.advancements(), VeloScreens.servers(), VeloScreens.worlds(), VeloScreens.dialogs()};
+		boolean first = all[0];
+		for (boolean b : all) {
+			if (b != first) {
+				return null;
+			}
+		}
+		return first;
 	}
 
 	/** "Velo" / "Vanilla" switch for one of the screens Velo replaces. */

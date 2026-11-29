@@ -55,6 +55,18 @@ final class ReportService {
 		com.google.gson.JsonObject context;
 		/** Launcher Doctor: what it found, which fixes it tried, what the player changed afterwards. */
 		com.google.gson.JsonObject doctor;
+		/** Questions from the team about this report and the player's answers, oldest first. */
+		List<Message> thread;
+		/** The team asked something the player hasn't opened yet. */
+		boolean playerUnread;
+	}
+
+	/** One line of a report's conversation: {@code from} "team" or "player". */
+	static final class Message {
+		String from;
+		String name;
+		String text;
+		long at;
 	}
 
 	/**
@@ -68,6 +80,8 @@ final class ReportService {
 
 	private final Path dir;
 	private final Map<String, Summary> index = new ConcurrentHashMap<>();
+	/** Reports that have a conversation (so "questions for me" doesn't read every report). */
+	private final java.util.Set<String> withThread = ConcurrentHashMap.newKeySet();
 
 	ReportService(Path dataDir) throws IOException {
 		this.dir = dataDir.resolve("reports");
@@ -80,6 +94,9 @@ final class ReportService {
 						write(report); // reports stored before the redaction existed
 					}
 					index.put(report.id, summary(report));
+					if (report.thread != null && !report.thread.isEmpty()) {
+						withThread.add(report.id);
+					}
 				} catch (IOException | RuntimeException ignored) {
 					// Skip a broken file.
 				}
@@ -141,6 +158,128 @@ final class ReportService {
 				.map(s -> Map.<String, Object>of("id", s.id(), "createdAt", s.createdAt(), "kind", s.kind() == null ? "bug" : s.kind(),
 						"title", s.title() == null ? "" : s.title(), "status", s.status() == null ? "new" : s.status()))
 				.toList();
+	}
+
+	// ---- Asking the player (2026-11-28: "contact players when a report doesn't say enough") ----
+
+	/** Told when the player answers a question: (report id, answer) - YouTrack gets it as a comment. */
+	volatile java.util.function.BiConsumer<String, String> replyListener;
+	/** Told when the team asks from the staff panel: (report id, question) - YouTrack gets it as a comment. */
+	volatile java.util.function.BiConsumer<String, String> askListener;
+
+	private static String key(String uuid) {
+		return uuid == null ? "" : uuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
+	}
+
+	/** The team asks the reporter something; it shows up in their game / launcher. */
+	synchronized Report ask(String id, String teamName, String text, boolean fromPanel) throws IOException {
+		String clean = clip(text == null ? "" : text.strip(), 2000);
+		if (clean == null || clean.isEmpty()) {
+			throw new NewsService.NewsException(400, "Write a question first");
+		}
+		Report report = get(id);
+		if (report.uuid == null || report.uuid.isBlank()) {
+			throw new NewsService.NewsException(409, "This report was sent without signing in - nobody to ask");
+		}
+		if (report.thread == null) {
+			report.thread = new java.util.ArrayList<>();
+		}
+		if (report.thread.size() >= 60) {
+			throw new NewsService.NewsException(409, "This conversation is full");
+		}
+		Message m = new Message();
+		m.from = "team";
+		m.name = teamName == null || teamName.isBlank() ? "Velo team" : clip(teamName, 32);
+		m.text = clean;
+		m.at = System.currentTimeMillis();
+		report.thread.add(m);
+		report.playerUnread = true;
+		if ("new".equals(report.status)) {
+			report.status = "seen";
+		}
+		write(report);
+		index.put(id, summary(report));
+		withThread.add(id);
+		var notify = askListener;
+		if (fromPanel && notify != null) {
+			notify.accept(id, m.name + ": " + clean);
+		}
+		return report;
+	}
+
+	/** The player answers (only the reporter may). */
+	synchronized Report reply(String id, String uuid, String username, String text) throws IOException {
+		String clean = clip(text == null ? "" : text.strip(), 4000);
+		if (clean == null || clean.isEmpty()) {
+			throw new NewsService.NewsException(400, "Write an answer first");
+		}
+		Report report = get(id);
+		if (report.thread == null || report.thread.isEmpty() || !key(report.uuid).equals(key(uuid))) {
+			throw new NewsService.NewsException(404, "No such question");
+		}
+		long mine = report.thread.stream().filter(x -> "player".equals(x.from)).count();
+		if (mine >= 30) {
+			throw new NewsService.NewsException(429, "That's a lot of answers - the team will get back to you");
+		}
+		Message m = new Message();
+		m.from = "player";
+		m.name = username == null ? report.username : username;
+		m.text = clean;
+		m.at = System.currentTimeMillis();
+		report.thread.add(m);
+		report.playerUnread = false;
+		write(report);
+		var notify = replyListener;
+		if (notify != null) {
+			notify.accept(id, clean);
+		}
+		return report;
+	}
+
+	/** The player opened the question. */
+	synchronized void markRead(String id, String uuid) throws IOException {
+		Report report = get(id);
+		if (report.playerUnread && key(report.uuid).equals(key(uuid))) {
+			report.playerUnread = false;
+			write(report);
+		}
+	}
+
+	/** Every report with a conversation (id only) - the staff panel's "Asked" filter. */
+	java.util.Set<String> askedIds() {
+		return java.util.Set.copyOf(withThread);
+	}
+
+	/** A player's reports with a conversation, newest activity first. */
+	List<Map<String, Object>> questions(String uuid) {
+		String me = key(uuid);
+		List<Map<String, Object>> out = new java.util.ArrayList<>();
+		for (String id : withThread) {
+			Summary s = index.get(id);
+			if (s == null || !key(s.uuid()).equals(me) || me.isEmpty()) {
+				continue;
+			}
+			try {
+				Report r = get(id);
+				if (r.thread == null || r.thread.isEmpty()) {
+					continue;
+				}
+				Map<String, Object> row = new java.util.LinkedHashMap<>();
+				row.put("id", r.id);
+				row.put("title", r.title == null || r.title.isBlank() ? ("crash".equals(r.kind) ? "Crash report" : "Bug report") : r.title);
+				row.put("createdAt", r.createdAt);
+				row.put("unread", r.playerUnread);
+				row.put("answered", "player".equals(r.thread.get(r.thread.size() - 1).from));
+				row.put("updated", r.thread.get(r.thread.size() - 1).at);
+				row.put("thread", r.thread.stream().map(x -> Map.<String, Object>of("from", x.from, "name", x.name == null ? "" : x.name,
+						"text", x.text == null ? "" : x.text, "at", x.at)).toList());
+				out.add(row);
+			} catch (IOException | RuntimeException ignored) {
+				// skip a report that can't be read
+			}
+		}
+		out.sort(Comparator.comparingLong(m -> -((Long) m.get("updated"))));
+		return out.size() > 20 ? out.subList(0, 20) : out;
 	}
 
 	List<Summary> list() {

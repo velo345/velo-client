@@ -12,15 +12,25 @@ import org.spongepowered.asm.mixin.Mixin;
 /*@Mixin(net.minecraft.client.renderer.LightmapRenderStateExtractor.class)
 public abstract class LightmapFullBrightMixin {
 
+	// whether the last extracted lightmap was a full-bright one
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$wasFullBright;
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "extract", at = @org.spongepowered.asm.mixin.injection.At("TAIL"))
 	private void velo$fullBright(net.minecraft.client.renderer.state.LightmapRenderState state, float partialTick,
 			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-		if (net.veloclient.velo.client.modules.performance.FullBrightModule.isActive()) {
+		boolean on = net.veloclient.velo.client.modules.performance.FullBrightModule.isActive();
+		if (on) {
 			state.ambientColor = net.minecraft.client.renderer.LightmapRenderStateExtractor.WHITE;
 			state.darknessEffectScale = 0f;
 			state.bossOverlayWorldDarkening = 0f;
 			state.nightVisionEffectIntensity = 0f;
+		}
+		// the lightmap is only redrawn when it changes: when Full Bright turns on or off (vanilla flags its own changes) -
+		// forcing it every frame redrew it every frame for nothing
+		if (on != velo$wasFullBright) {
 			state.needsUpdate = true;
+			velo$wasFullBright = on;
 		}
 	}
 }

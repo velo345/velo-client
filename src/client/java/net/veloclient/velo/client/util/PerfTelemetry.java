@@ -103,6 +103,35 @@ public final class PerfTelemetry {
 	private static String install = "";
 	private static int session;
 
+	/** The CPU's model name ("AMD Ryzen 5 5600G with Radeon Graphics"), or null. Read once, from the OS's own record. */
+	private static String cpuName() {
+		try {
+			String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+			if (os.contains("win")) {
+				Process p = new ProcessBuilder("reg", "query", "HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "/v", "ProcessorNameString")
+						.redirectErrorStream(true).start();
+				String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+				p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+				int i = out.indexOf("REG_SZ");
+				return i < 0 ? System.getenv("PROCESSOR_IDENTIFIER") : out.substring(i + 6).trim();
+			}
+			if (os.contains("mac")) {
+				Process p = new ProcessBuilder("sysctl", "-n", "machdep.cpu.brand_string").redirectErrorStream(true).start();
+				String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+				p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+				return out.isEmpty() ? null : out;
+			}
+			for (String line : java.nio.file.Files.readAllLines(java.nio.file.Path.of("/proc/cpuinfo"))) {
+				if (line.startsWith("model name")) {
+					return line.substring(line.indexOf(':') + 1).trim();
+				}
+			}
+		} catch (Exception ignored) {
+			// unknown
+		}
+		return null;
+	}
+
 	private static String veloVersion() {
 		return FabricLoader.getInstance().getModContainer("velo-client").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?");
 	}
@@ -134,6 +163,25 @@ public final class PerfTelemetry {
 			r.addProperty("gpu", gpu.replaceAll("\\s*\\(.*$", "").trim());
 		}
 		r.addProperty("mods", FabricLoader.getInstance().getAllMods().size());
+		// what differs between two PCs' numbers: the hardware, the modules switched on and the mods installed
+		String cpu = cpuName();
+		if (cpu != null) {
+			r.addProperty("cpu", cpu);
+		}
+		if (gpu != null) {
+			r.addProperty("gpuDriver", gpu.length() > 160 ? gpu.substring(0, 160) : gpu);
+		}
+		com.google.gson.JsonArray modules = new com.google.gson.JsonArray();
+		net.veloclient.velo.module.ModuleRegistry.all().stream().filter(net.veloclient.velo.module.Module::isEnabled)
+				.map(net.veloclient.velo.module.Module::id).sorted().forEach(modules::add);
+		r.add("moduleList", modules);
+		com.google.gson.JsonArray modList = new com.google.gson.JsonArray();
+		FabricLoader.getInstance().getAllMods().stream()
+				.filter(m -> m.getContainingMod().isEmpty())   // the mods in the folder, not the libraries inside them
+				.map(m -> m.getMetadata().getId() + "@" + m.getMetadata().getVersion().getFriendlyString())
+				.filter(id -> !id.startsWith("java@") && !id.startsWith("minecraft@") && !id.startsWith("fabricloader@"))
+				.sorted().forEach(modList::add);
+		r.add("modList", modList);
 		r.addProperty("launchMs", net.veloclient.velo.client.devtools.StartupTimer.readyMs);
 		r.addProperty("heapMb", MemoryTrim.trimmedUsedMb);
 		List<Integer> sorted = new ArrayList<>(samples);

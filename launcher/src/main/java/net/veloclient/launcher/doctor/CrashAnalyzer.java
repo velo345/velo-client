@@ -675,6 +675,16 @@ final class CrashAnalyzer {
 					List.of(new Fix("Rebuild Fabric's game files", "Takes a minute on the next start", List.of(new Action.ClearFabricCache()))),
 					List.of()));
 		}
+		// Essential's own files half there (its jar missing or broken - an interrupted download, an antivirus): its loader
+		// stops the start before the game is up (VELO-216). Emptying its folder makes it download them again.
+		if (text.contains("EssentialLoaderBase") && (text.contains("NoSuchFileException") || text.contains("ZipException")
+				|| text.contains("zip END header")) && text.contains("essential")) {
+			issues.add(new Issue("essential-files", Severity.CRASH, "Essential's files are incomplete",
+					"Essential couldn't find its own files (a download that broke off, or an antivirus removed one). Velo empties"
+							+ " Essential's folder and Essential downloads them again on the next start.",
+					List.of(new Fix("Download Essential's files again", "Takes a moment on the next start", List.of(new Action.ClearEssentialCache()))),
+					List.of()));
+		}
 		Matcher gone = MOD_FILE_GONE.matcher(trace);
 		if (gone.find() && trace.contains("ModResolutionException")) {
 			issues.add(new Issue("mod-file-gone", Severity.CRASH, gone.group(2) + " disappeared while the game started",

@@ -50,15 +50,7 @@ public final class BrowserScreen extends Screen {
 	 * fields only, so a page never got a single letter. The page claims it whenever it has the keyboard.
 	 */
 	private void pageTextInput(boolean on) {
-		//? if >=26.3 {
-		/*// by name: Stonecutter's Text->Component rule would rename the methods (start/stop "T" + "extInput")
-		try {
-			Object manager = net.minecraft.client.Minecraft.class.getMethod("t" + "extInputManager").invoke(net.minecraft.client.Minecraft.getInstance());
-			manager.getClass().getMethod((on ? "start" : "stop") + "T" + "extInput", Object.class).invoke(manager, this);
-		} catch (ReflectiveOperationException | RuntimeException ignored) {
-			// no text input then
-		}
-		*///?}
+		net.veloclient.velo.client.util.TypingClaim.set(this, on);
 	}
 
 	@Override

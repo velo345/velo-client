@@ -148,6 +148,11 @@ public final class PerformanceModsInstaller {
 		public boolean enabled = true;
 		public String gameVersion;
 		public Map<String, String> installed = new LinkedHashMap<>();
+		/**
+		 * Recommended mods that were already in the folder when we looked (imported, added by hand): ours to leave alone - and
+		 * if the player removes one later, it stays removed (it used to come back on the next start).
+		 */
+		public java.util.Set<String> seen = new java.util.LinkedHashSet<>();
 		/** Opt-in, per profile (profile settings): Distant Horizons for LOD terrain far past the render distance. */
 		public boolean distantHorizons = false;
 		/** The Distant Horizons jar Velo put in the mods folder (null: none of ours), and which game version it's for. */
@@ -158,7 +163,18 @@ public final class PerformanceModsInstaller {
 		public String c2meGameVersion;
 		public String alternateCurrentFile;
 		public String alternateCurrentGameVersion;
+		/** Vulkan on 1.21.11 (GraphicsApi.viaVulkanMod): the VulkanMod jar Velo installed and its game version. */
+		public String vulkanModFile;
+		public String vulkanModGameVersion;
+		/** Jars set aside (renamed .disabled) because they can't run next to VulkanMod - put back when OpenGL is picked again. */
+		public java.util.List<String> vulkanParked = new java.util.ArrayList<>();
 	}
+
+	/** Mod ids that can't run next to VulkanMod (they render through OpenGL or replace the same renderer). */
+	private static final Set<String> VULKAN_CLASH_IDS = Set.of("sodium", "immediatelyfast", "gnetum", "cull-fewer-leaves", "betterblockentities",
+			"iris", "nvidium", "embeddium", "rubidium", "optifabric");
+	/** Slugs of ours that aren't installed while VulkanMod runs. */
+	private static final Set<String> VULKAN_SKIP = Set.of("sodium", "immediatelyfast", "gnetum", "cull-fewer-leaves", "better-block-entities");
 
 	private PerformanceModsInstaller() {
 	}
@@ -169,6 +185,9 @@ public final class PerformanceModsInstaller {
 			if (Files.exists(file)) {
 				State state = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), State.class);
 				if (state != null) {
+					if (state.seen == null) {
+						state.seen = new java.util.LinkedHashSet<>();
+					}
 					if (state.installed == null) {
 						state.installed = new LinkedHashMap<>();
 					}
@@ -197,6 +216,7 @@ public final class PerformanceModsInstaller {
 			State state = readState(instanceId);
 			// Its own switch, independent of the recommended mods: a player can want far terrain with no other mods.
 			syncDistantHorizons(state, modsDir, version);
+			boolean vulkan = syncVulkanMod(instanceId, state, modsDir, version);
 			syncOptIn(instanceId, "c2me", "c2me-fabric", "c2me", "C2ME", modsDir, version, state.c2meFile, state.c2meGameVersion, (file, game) -> {
 				state.c2meFile = file;
 				state.c2meGameVersion = game;
@@ -277,12 +297,19 @@ public final class PerformanceModsInstaller {
 				String slug = mod.getKey();
 				// Installed by us before: either still there, or the player removed/disabled it on
 				// purpose - either way, nothing to do.
-				if (state.installed.containsKey(slug) || presentModIds.contains(mod.getValue())) {
+				if (presentModIds.contains(mod.getValue())) {
+					state.seen.add(slug);   // there already (not by us): a later removal must stick
+					continue;
+				}
+				if (state.installed.containsKey(slug) || state.seen.contains(slug)) {
 					continue;
 				}
 				String clash = CLASHES.get(slug);
 				if (clash != null && presentModIds.contains(clash)) {
 					continue;
+				}
+				if (vulkan && VULKAN_SKIP.contains(slug)) {
+					continue;   // installed (or put back) once the profile is on OpenGL again
 				}
 				if (slug.equals("ixeris") && !ixerisSafe(version)) {
 					continue;
@@ -416,6 +443,86 @@ public final class PerformanceModsInstaller {
 	}
 
 	/**
+	 * Vulkan for 1.21.11 (2026-11-28): that version only renders through OpenGL, so picking
+	 * Vulkan in the profile installs VulkanMod and sets aside (renames {@code .disabled}) every mod that can't run next to it -
+	 * Sodium and its add-ons, ImmediatelyFast, Gnetum, Iris... Picking OpenGL again removes Velo's VulkanMod and puts exactly
+	 * those files back. True when this launch runs VulkanMod.
+	 */
+	private static boolean syncVulkanMod(String instanceId, State state, Path modsDir, GameVersion version) {
+		boolean wanted = GraphicsApi.viaVulkanMod(version.id()) && GraphicsApi.VULKAN.equals(GraphicsApi.effective(instanceId, version.id()));
+		try {
+			Files.createDirectories(modsDir);
+			if (state.vulkanParked == null) {
+				state.vulkanParked = new java.util.ArrayList<>();
+			}
+			Path ours = state.vulkanModFile == null ? null : modsDir.resolve(state.vulkanModFile);
+			boolean stale = ours != null && !version.id().equals(state.vulkanModGameVersion);
+			if (ours != null && (!wanted || stale)) {
+				Files.deleteIfExists(ours);
+				Files.deleteIfExists(modsDir.resolve(state.vulkanModFile + ".disabled"));
+				LauncherLog.info("Removed " + state.vulkanModFile + (stale ? " - the profile now runs another version" : " - back on OpenGL"));
+				state.vulkanModFile = null;
+				state.vulkanModGameVersion = null;
+				ours = null;
+			}
+			if (!wanted) {
+				for (String parked : state.vulkanParked) {
+					Path off = modsDir.resolve(parked + ".disabled");
+					if (Files.exists(off) && !Files.exists(modsDir.resolve(parked))) {
+						Files.move(off, modsDir.resolve(parked));
+						LauncherLog.info("Put " + parked + " back - the profile runs OpenGL again");
+					}
+				}
+				state.vulkanParked.clear();
+				return false;
+			}
+			Set<String> present = installedModIds(modsDir);
+			if (!present.contains("vulkanmod")) {
+				Optional<String> file = installOne("vulkanmod", "vulkanmod", version, modsDir, present);
+				if (file.isEmpty()) {
+					LauncherLog.info("No VulkanMod build for " + version.id() + " - this launch runs OpenGL");
+					return false;
+				}
+				state.vulkanModFile = file.get();
+				state.vulkanModGameVersion = version.id();
+			}
+			// everything that would stop VulkanMod (or the game) from starting goes aside
+			try (Stream<Path> files = Files.list(modsDir)) {
+				for (Path jar : files.filter(p -> p.getFileName().toString().endsWith(".jar")).toList()) {
+					String id = modIdOf(jar);
+					if (id != null && VULKAN_CLASH_IDS.contains(id)) {
+						String name = jar.getFileName().toString();
+						Files.move(jar, modsDir.resolve(name + ".disabled"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+						if (!state.vulkanParked.contains(name)) {
+							state.vulkanParked.add(name);
+						}
+						LauncherLog.info("Set " + name + " aside - it can't run next to VulkanMod (back when the profile runs OpenGL)");
+					}
+				}
+			}
+			return true;
+		} catch (IOException | RuntimeException e) {
+			LauncherLog.warn("Couldn't set up VulkanMod - launching with what's there", e);
+			return false;
+		}
+	}
+
+	/** The Fabric mod id inside {@code jar}, or null. */
+	private static String modIdOf(Path jar) {
+		try (ZipFile zip = new ZipFile(jar.toFile())) {
+			ZipEntry entry = zip.getEntry("fabric.mod.json");
+			if (entry == null) {
+				return null;
+			}
+			try (var in = zip.getInputStream(entry)) {
+				return com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject().get("id").getAsString();
+			}
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/**
 	 * A mod the player opts into from the game (C2ME, Alternate Current): its module writes {@code key=true/false} to
 	 * {@code config/velo-client/experimental-mods.properties} in the profile's game folder; the next launch installs it
 	 * for this version or removes the copy Velo installed. A copy the player added themselves is never touched.
@@ -494,6 +601,47 @@ public final class PerformanceModsInstaller {
 	}
 
 	/** Mod ids (plus "provides" aliases) of every jar in {@code modsDir}, enabled or disabled. */
+	private static final Map<Path, Map.Entry<Long, Set<String>>> FOLDER_IDS = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Modrinth slugs whose jar declares another mod id. */
+	private static final Map<String, String> SLUG_IDS = Map.of("simple-voice-chat", "voicechat", "fabric-api", "fabric-api",
+			"ferrite-core", "ferritecore", "c2me-fabric", "c2me", "distanthorizons", "distanthorizons", "iris", "iris", "xaeros-minimap", "xaerominimap",
+			"xaeros-world-map", "xaeroworldmap", "appleskin", "appleskin");
+
+	/**
+	 * Whether a Modrinth project (by slug) is already in {@code modsDir} - also when it isn't in the launcher's own list (a
+	 * performance mod installed here, a jar dropped in by hand): matched by the mod id its jar declares. Cached per folder
+	 * change. For the Mods page, which offered installed mods to "Add" again.
+	 */
+	public static boolean hasMod(Path modsDir, String slug) {
+		if (slug == null || modsDir == null) {
+			return false;
+		}
+		Set<String> ids;
+		try {
+			long stamp = Files.getLastModifiedTime(modsDir).toMillis();
+			var cached = FOLDER_IDS.get(modsDir);
+			if (cached != null && cached.getKey() == stamp) {
+				ids = cached.getValue();
+			} else {
+				ids = installedModIds(modsDir);
+				FOLDER_IDS.put(modsDir, Map.entry(stamp, ids));
+			}
+		} catch (IOException e) {
+			return false;
+		}
+		String id = SLUG_IDS.getOrDefault(slug, MODS.getOrDefault(slug, slug));
+		if (ids.contains(id)) {
+			return true;
+		}
+		String plain = slug.replace("-", "").replace("_", "");
+		for (String present : ids) {
+			if (present.replace("-", "").replace("_", "").equals(plain)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static Set<String> installedModIds(Path modsDir) throws IOException {
 		return modIds(modsDir, true);
 	}

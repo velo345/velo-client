@@ -103,6 +103,59 @@ final class ModerationRoutes {
 			requireTeam(levelOf.apply(me));
 			JsonHttp.writeJson(ex, 200, overview(registry, moderation, staff, clips, worlds, capes, bugReports));
 		});
+		// ---- Players' bug / crash reports: read them and ask the reporter when something's missing ----
+		SocialRoutes.route(server, registry, "/v1/staff/bugreports", "GET", (ex, me) -> {
+			requireRank(levelOf.apply(me), StaffService.MOD, "Mods and up read bug reports");
+			Map<String, String> q = StoreRoutes.query(ex);
+			String filter = q.getOrDefault("filter", "new");
+			String search = q.getOrDefault("q", "").toLowerCase(Locale.ROOT).strip();
+			List<Map<String, Object>> list = new ArrayList<>();
+			java.util.Set<String> asked = bugReports.askedIds();
+			for (ReportService.Summary sm : bugReports.list()) {
+				if (sm.auto()) {
+					continue;   // crash telemetry: nobody to ask
+				}
+				boolean isAsked = asked.contains(sm.id());
+				if ("new".equals(filter) && !"new".equals(sm.status())) {
+					continue;
+				}
+				if ("asked".equals(filter) && !isAsked) {
+					continue;
+				}
+				if (!search.isEmpty() && !(String.valueOf(sm.title()) + " " + sm.message() + " " + sm.username() + " " + sm.id())
+						.toLowerCase(Locale.ROOT).contains(search)) {
+					continue;
+				}
+				Map<String, Object> row = new LinkedHashMap<>();
+				row.put("id", sm.id());
+				row.put("at", sm.createdAt());
+				row.put("kind", sm.kind());
+				row.put("source", sm.source());
+				row.put("username", sm.username());
+				row.put("title", sm.title());
+				row.put("message", sm.message());
+				row.put("status", sm.status());
+				row.put("version", sm.version());
+				row.put("minecraft", sm.minecraft());
+				row.put("canAsk", sm.uuid() != null && !sm.uuid().isBlank());
+				row.put("asked", isAsked);
+				list.add(row);
+				if (list.size() >= 300) {
+					break;
+				}
+			}
+			JsonHttp.writeJson(ex, 200, Map.of("reports", list));
+		});
+		SocialRoutes.route(server, registry, "/v1/staff/bugreport", "GET", (ex, me) -> {
+			requireRank(levelOf.apply(me), StaffService.MOD, "Mods and up read bug reports");
+			ReportService.Report r = bugReports.get(StoreRoutes.query(ex).get("id"));
+			JsonHttp.writeJson(ex, 200, staffView(r));
+		});
+		SocialRoutes.route(server, registry, "/v1/staff/bugreport/ask", "POST", (ex, me) -> {
+			requireRank(levelOf.apply(me), StaffService.MOD, "Mods and up can ask players about their reports");
+			AskRequest r = JsonHttp.readBody(ex, AskRequest.class);
+			JsonHttp.writeJson(ex, 200, staffView(bugReports.ask(r.id(), social.usernameOf(me), r.text(), true)));
+		});
 		SocialRoutes.route(server, registry, "/v1/staff/moderation", "GET", (ex, me) -> {
 			requireTeam(levelOf.apply(me));
 			Map<String, String> q = StoreRoutes.query(ex);
@@ -292,7 +345,7 @@ final class ModerationRoutes {
 		long animated = capes.all().values().stream().filter(c -> "gif".equals(c.type())).count();
 		long unreviewed = capes.all().values().stream().filter(c -> !moderation.capeReviewed(c.hash())).count();
 		out.put("capes", Map.of("custom", capes.all().size(), "animated", animated, "unreviewed", unreviewed));
-		long newBugs = bugReports.list().stream().filter(s -> "new".equals(s.status())).count();
+		long newBugs = bugReports.list().stream().filter(s -> !s.auto() && "new".equals(s.status())).count();
 		out.put("reports", Map.of("clips", moderation.openCount(ModerationService.CLIP), "worlds", moderation.openCount(ModerationService.WORLD),
 				"notes", moderation.openCount(ModerationService.NOTE), "chat", staff.reports("open").size(), "bugs", newBugs));
 		if (notes != null) {
@@ -457,6 +510,37 @@ final class ModerationRoutes {
 			throw new ApiError(403, "Velo staff only");
 		}
 		return level;
+	}
+
+	record AskRequest(String id, String text) {
+	}
+
+	/** A bug report as the staff panel shows it: no access tokens (already redacted), logs cut to their end. */
+	private static Map<String, Object> staffView(ReportService.Report r) {
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("id", r.id);
+		out.put("at", r.createdAt);
+		out.put("kind", r.kind);
+		out.put("source", r.source);
+		out.put("username", r.username);
+		out.put("title", r.title);
+		out.put("message", r.message);
+		out.put("status", r.status);
+		out.put("area", r.area);
+		out.put("system", r.system == null ? Map.of() : r.system);
+		out.put("mods", r.mods == null ? List.of() : r.mods);
+		out.put("modules", r.modules == null ? List.of() : r.modules);
+		out.put("crash", tail(r.crash, 12_000));
+		out.put("log", tail(r.log, 20_000));
+		out.put("canAsk", r.uuid != null && !r.uuid.isBlank());
+		out.put("thread", r.thread == null ? List.of() : r.thread.stream().map(m -> Map.<String, Object>of("from", m.from,
+				"name", m.name == null ? "" : m.name, "text", m.text == null ? "" : m.text, "at", m.at)).toList());
+		out.put("unread", r.playerUnread);
+		return out;
+	}
+
+	private static String tail(String text, int max) {
+		return text == null ? "" : text.length() <= max ? text : "...\n" + text.substring(text.length() - max);
 	}
 
 	static void requireRank(String level, String needed, String message) throws ApiError {

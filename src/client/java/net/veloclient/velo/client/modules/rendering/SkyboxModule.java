@@ -110,7 +110,11 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			earlyRan = true;
 			SkyboxModule m = instance;
 			if (m != null && m.isEnabled() && !broken) {
-				m.apply(m.opacity >= 0.999);
+				if (m.opacity >= 0.999 && farCapable()) {
+					m.applyMode(MODE_FAR);   // drawn after the solid world, only where it shows (drawFar)
+				} else {
+					m.apply(m.opacity >= 0.999);
+				}
 			}
 		});
 		*///?} else if >=1.21.10 {
@@ -119,10 +123,28 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			earlyRan = true;
 			SkyboxModule m = instance;
 			if (m != null && m.isEnabled() && !broken) {
-				m.apply(m.opacity >= 0.999);
+				if (m.opacity >= 0.999 && farCapable()) {
+					m.applyMode(MODE_FAR);   // drawn after the solid world, only where it shows (drawFar)
+				} else {
+					m.apply(m.opacity >= 0.999);
+				}
 			}
 		});
+		// 1.21.11: the far-plane sky right before anything translucent (water, clouds) - after terrain and entities
+		//? if <26.1 {
+		net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.BEFORE_TRANSLUCENT.register(context -> drawFar());
 		//?}
+		//?}
+	}
+
+	/**
+	 * True when the skybox covers the whole sky this frame (on, full opacity, right dimension): vanilla's sky pass is then
+	 * skipped (TurboSkyDeferMixin) - it was drawn and then painted over completely, every frame (owner 2026-11-28:
+	 * "mit Skybox fast 200 FPS weniger"). The sun / moon angle is captured in vanilla's extract step, which still runs.
+	 */
+	public static boolean replacesSky() {
+		SkyboxModule m = instance;
+		return m != null && m.isEnabled() && !broken && m.opacity >= 0.999 && (!m.overworldOnly || VeloShadersModule.dimension() == 0);
 	}
 
 	/** The early pass (start of the main pass) ran this frame - the after-the-world fallback then skips. */
@@ -133,12 +155,168 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	 * Fabric terrain events), so there's always a sky.
 	 */
 	public static void afterLevel() {
+		if (farReady) {
+			// prepared for the far-plane draw, but the hook after the solid world didn't run: the depth-tested pass instead
+			farReady = false;
+			earlyRan = false;
+			applyIfActive();
+			return;
+		}
 		if (earlyRan) {
 			earlyRan = false;
 			return;
 		}
 		applyIfActive();
 	}
+
+	// ---- Far-plane sky (26.2 Vulkan, 2026-11-28, owner: "mit Skybox 200 FPS weniger - Texture Packs haben das nicht") ----
+	// The direct pass painted all 3.5 million pixels of a 1440p frame with the sky shader before the world, and terrain then
+	// covered most of them (bench at 2560x1400: 819 -> 690 FPS). Like a resource-pack sky (drawn in the sky pass, covered for
+	// free), it now runs after the solid world inside the main pass: one full-screen triangle on the far plane with a depth
+	// test, so the GPU only shades pixels nothing was drawn on. Water, clouds and particles still blend over it.
+
+	private static final int MODE_EFFECT = 0;
+	private static final int MODE_DIRECT = 1;
+	private static final int MODE_FAR = 2;
+	/** Textures and parameters are ready for {@link #drawFar} this frame. */
+	private static boolean farReady;
+	private static boolean farLogged;
+
+	private static void logFar() {
+		if (!farLogged) {
+			farLogged = true;
+			VeloClient.LOGGER.info("Custom Skybox: far-plane sky active (drawn only where the sky shows)");
+		}
+	}
+
+	private static boolean farCapable() {
+		//? if >=26.2 && <26.3 {
+		/*try {
+			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+			// reversed Z (cleared depth 0) is what the far-plane test relies on: the Vulkan backend; Velo Shaders draw their own sky
+			if (device == null || VeloShadersModule.active()) {
+				return false;
+			}
+			String backend = device.getDeviceInfo().backendName();
+			if ("vulkan".equalsIgnoreCase(backend)) {
+				return true;
+			}
+			// OpenGL: the same reversed Z when the driver has clip control (26.2's GlDevice turns it on then) - not otherwise
+			return "opengl".equalsIgnoreCase(backend) && glClipControl();
+		} catch (RuntimeException | LinkageError e) {
+			return false;
+		}
+		*///?} else if >=1.21.11 && <26.1 {
+		// 1.21.11 (OpenGL, normal depth): the far-plane triangle at depth 1. Iris draws its own sky - the old pass there.
+		return !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris")
+				&& !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod");
+		//?} else {
+		/*return false;
+		*///?}
+	}
+
+	private static Boolean clipControl;
+
+	/** Whether the OpenGL context has ARB_clip_control (asked once, only on the OpenGL backend). */
+	private static boolean glClipControl() {
+		if (clipControl == null) {
+			var caps = org.lwjgl.opengl.GL.getCapabilities();
+			clipControl = caps != null && caps.GL_ARB_clip_control;
+		}
+		return clipControl;
+	}
+
+	//? if >=26.2 && <26.3 {
+	/*private static com.mojang.blaze3d.pipeline.RenderPipeline farPipeline;
+
+	// After the solid world, inside the main pass (TurboSkyDeferMixin): the sky where no terrain / entity was drawn.
+	public static void drawFar() {
+		if (!farReady) {
+			return;
+		}
+		farReady = false;
+		try {
+			var client = net.minecraft.client.Minecraft.getInstance();
+			var target = client.gameRenderer.mainRenderTarget();
+			var skyTex = client.getTextureManager().getTexture(SKY_ID);
+			var paramsTex = client.getTextureManager().getTexture(PARAMS_ID);
+			if (target == null || skyTex == null || paramsTex == null || target.getDepthTextureView() == null) {
+				applyIfActive();
+				return;
+			}
+			if (farPipeline == null) {
+				farPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.minecraft.client.renderer.RenderPipelines.POST_PROCESSING_SNIPPET)
+						.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "skybox_far"))
+						.withVertexShader(net.minecraft.resources.Identifier.withDefaultNamespace("core/screenquad"))
+						.withFragmentShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "post/velo_skybox_direct"))
+						.withBindGroupLayout(com.mojang.blaze3d.pipeline.BindGroupLayout.builder().withSampler("SkySampler").withSampler("ParamsSampler").build())
+						// the triangle sits at clip z 0 = depth 0 = the far plane (reversed Z): passes only where the depth is still clear
+						.withDepthStencilState(new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.GREATER_THAN_OR_EQUAL, false))
+						.build();
+			}
+			var samplers = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache();
+			try (var pass = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo skybox (far plane)",
+					target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
+				pass.setPipeline(farPipeline);
+				pass.bindTexture("SkySampler", skyTex.getTextureView(), samplers.getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR));
+				pass.bindTexture("ParamsSampler", paramsTex.getTextureView(), samplers.getClampToEdge(com.mojang.blaze3d.textures.FilterMode.NEAREST));
+				pass.draw(3, 1, 0, 0);
+			}
+			logFar();
+		} catch (Throwable t) {
+			broken = true;
+			VeloClient.LOGGER.error("Custom Skybox (far plane) failed - turning it off for this session", t);
+		}
+	}
+	*///?} else if >=1.21.11 && <26.1 {
+	private static com.mojang.blaze3d.pipeline.RenderPipeline farPipeline;
+
+	/** Before the translucent world (Fabric BEFORE_TRANSLUCENT): the sky where no terrain / entity was drawn. */
+	public static void drawFar() {
+		if (!farReady) {
+			return;
+		}
+		farReady = false;
+		try {
+			MinecraftClient client = MinecraftClient.getInstance();
+			var target = client.getFramebuffer();
+			var skyTex = client.getTextureManager().getTexture(SKY_ID);
+			var paramsTex = client.getTextureManager().getTexture(PARAMS_ID);
+			if (target == null || skyTex == null || paramsTex == null || target.getDepthAttachmentView() == null) {
+				applyIfActive();
+				return;
+			}
+			if (farPipeline == null) {
+				farPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.minecraft.client.gl.RenderPipelines.POST_EFFECT_PROCESSOR_SNIPPET)
+						.withLocation(Identifier.of("velo-client", "skybox_far"))
+						.withVertexShader(Identifier.of("velo-client", "core/skybox_far"))
+						.withFragmentShader(Identifier.of("velo-client", "post/velo_skybox_direct"))
+						.withSampler("SkySampler")
+						.withSampler("ParamsSampler")
+						// at depth 1 (the cleared value): "less or equal" passes only where nothing was drawn
+						.withDepthTestFunction(com.mojang.blaze3d.platform.DepthTestFunction.LEQUAL_DEPTH_TEST)
+						.withDepthWrite(false)
+						.build();
+			}
+			var samplers = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache();
+			try (var pass = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo skybox (far plane)",
+					target.getColorAttachmentView(), java.util.OptionalInt.empty(), target.getDepthAttachmentView(), java.util.OptionalDouble.empty())) {
+				pass.setPipeline(farPipeline);
+				com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+				pass.bindTexture("SkySampler", skyTex.getGlTextureView(), samplers.get(com.mojang.blaze3d.textures.FilterMode.LINEAR));
+				pass.bindTexture("ParamsSampler", paramsTex.getGlTextureView(), samplers.get(com.mojang.blaze3d.textures.FilterMode.NEAREST));
+				pass.draw(0, 3);
+			}
+			logFar();
+		} catch (Throwable t) {
+			broken = true;
+			VeloClient.LOGGER.error("Custom Skybox (far plane) failed - turning it off for this session", t);
+		}
+	}
+	//?} else {
+	/*public static void drawFar() {
+	}
+	*///?}
 
 	/** Where a level-render hook exists: 26.2+ and 1.21.10 / 1.21.11 (owner 2026-11-24: "Custom Skybox on 1.21.11"). */
 	public static boolean supported() {
@@ -191,6 +369,11 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 
 	/** {@code direct}: before the world, straight into the frame (full opacity); else the depth-tested blend pass. */
 	private void apply(boolean direct) {
+		applyMode(direct ? MODE_DIRECT : MODE_EFFECT);
+	}
+
+	private void applyMode(int mode) {
+		boolean direct = mode == MODE_DIRECT;
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null || client.world == null) {
 			return;
@@ -199,12 +382,24 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			return;
 		}
 		try {
-			if (!sky.equals(loadedSky)) {
-				loadedSky = sky;
+			// the stars are baked into the picture (2026-11-28, owner: the per-pixel stars cost too much and barely show):
+			// a new star amount means a new picture
+			double starsNow = starAmount() * stars;
+			String key = sky + "|" + starsNow;
+			if (!key.equals(loadedSky)) {
+				loadedSky = key;
 				String name = sky;
 				Thread.ofVirtual().start(() -> {
 					int[] argb = decode(name);
+					if (argb != null && starsNow > 0) {
+						bakeStars(argb, starsNow);
+					}
 					if (argb != null) {
+						// the image's own byte order (ABGR) here, off the render thread: the upload is then one block copy
+						for (int i = 0; i < argb.length; i++) {
+							int c = argb[i];
+							argb[i] = (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF);
+						}
 						pending = argb;
 					}
 				});
@@ -212,18 +407,35 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			if (skyTexture == null) {
 				skyTexture = new NativeImageBackedTexture(() -> "velo-skybox", new NativeImage(W, H, false));
 				client.getTextureManager().registerTexture(SKY_ID, skyTexture);
+				net.veloclient.velo.client.util.TextureMemory.dropPixelsLater(skyTexture);
 			}
 			int[] next = pending;
 			if (next != null) {
 				pending = null;
 				NativeImageBackedTexture texture = skyTexture;
+				// the 32 MB RAM copy only exists while a new picture goes up (2026-11-29, RAM pass): a fresh full-size image
+				// into the same texture (the post chain holds on to it), uploaded, then freed again
+				//? if >=1.21.2 {
+				//? if <26.1 {
+				texture.setImage(new NativeImage(W, H, false));
+				//?} else {
+				/*texture.setPixels(new NativeImage(W, H, false));
+				*///?}
+				//?}
 				NativeImage image = texture.getImage();
-				for (int y = 0; y < H; y++) {
-					for (int x = 0; x < W; x++) {
-						image.setColorArgb(x, y, next[y * W + x]);
-					}
-				}
+				// one block copy (8.4 million pixels one by one on the render thread was a hitch on every preset change)
+				//? if <26.1 {
+				//? if <1.21.2 {
+				/*long pointer = net.veloclient.velo.client.compat.ImageCompat.pointer(image);
+				*///?} else {
+				long pointer = image.imageId();
+				//?}
+				//?} else {
+				/*long pointer = image.getPointer();
+				*///?}
+				org.lwjgl.system.MemoryUtil.memIntBuffer(pointer, next.length).put(0, next, 0, next.length);
 				skyTexture.upload();
+				net.veloclient.velo.client.util.TextureMemory.dropPixelsLater(skyTexture);
 			}
 			if (!uploadParams(client)) {
 				return;
@@ -231,6 +443,10 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			// Fetched every frame (vanilla caches it): a resource reload - e.g. a server resource pack - closes the old one.
 			if (net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
 				return; // never mid-reload (see ClientCompat.reloadingResources)
+			}
+			if (mode == MODE_FAR) {
+				farReady = true;   // drawn after the solid world (drawFar)
+				return;
 			}
 			processor = load(client, direct ? DIRECT : EFFECT);
 			if (processor == null) {
@@ -284,7 +500,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				turn * 2 - 1, opacity * 2 - 1, (keepSunMoon ? 1 : 0) * 2 - 1, bright * 2 - 1,
 				-1,                           // flipY off
 				(System.nanoTime() / 1e9 % 60.0) / 30.0 - 1,   // star twinkle clock
-				starAmount() * 2 - 1, stars * 2 - 1,
+				-1, stars * 2 - 1,            // star amount 0: they're baked into the panorama now (see bakeStars)
 				-Math.sin(sunAngle()), Math.cos(sunAngle()), // sun direction (x, y)
 				moonPhase() / 8.0 * 2 - 1,
 				client.getWindow().getHeight() / 2048.0 - 1, -1}; // frame height (the direct pass can't ask its input)
@@ -302,6 +518,68 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 		}
 		paramsTexture.upload();
 		return true;
+	}
+
+	/**
+	 * Static stars painted into the panorama once (ARGB, W x H, equirectangular like the shader reads it): a few thousand
+	 * soft one-to-two-texel dots, wider towards the poles where the projection squeezes them, faded at the horizon and only
+	 * where the sky is dark - what the shader used to compute for every pixel of every frame.
+	 */
+	private static void bakeStars(int[] argb, double amount) {
+		java.util.Random random = new java.util.Random(0x5EED5EEDL);
+		int bright = (int) (1100 * amount);
+		int faint = (int) (1800 * amount);
+		for (int n = 0; n < bright + faint; n++) {
+			boolean big = n < bright;
+			double y = random.nextDouble() * 2 - 1;
+			double u = random.nextDouble();
+			double h1 = random.nextDouble();
+			double h2 = random.nextDouble();
+			double h3 = random.nextDouble();
+			double horizon = smooth(-0.08, 0.06, y);
+			if (horizon <= 0) {
+				continue;
+			}
+			double lat = Math.asin(y);
+			double cx = u * W;
+			double cy = (0.5 - lat / Math.PI) * H;
+			double r = (big ? 1.1 : 0.75) * (0.6 + 0.6 * h1 * h1);
+			double rx = Math.min(r / Math.max(0.05, Math.cos(lat)), 24);
+			double b = (0.22 + 0.78 * h2 * h2 * h2) * (big ? 1.0 : 0.55) * horizon;
+			double tr = h3 < 0.5 ? 1.0 : 0.8;
+			double tg = h3 < 0.5 ? 0.9 : 0.88;
+			double tb = h3 < 0.5 ? 0.78 : 1.0;
+			int x0 = (int) Math.floor(cx - rx - 1);
+			int x1 = (int) Math.ceil(cx + rx + 1);
+			int y0 = Math.max(0, (int) Math.floor(cy - r - 1));
+			int y1 = Math.min(H - 1, (int) Math.ceil(cy + r + 1));
+			for (int py = y0; py <= y1; py++) {
+				for (int px = x0; px <= x1; px++) {
+					double dx = (px + 0.5 - cx) / rx;
+					double dy = (py + 0.5 - cy) / r;
+					double d2 = dx * dx + dy * dy;
+					if (d2 > 2.2) {
+						continue;
+					}
+					double fall = Math.exp(-d2 * 1.8);
+					int x = Math.floorMod(px, W);
+					int i = py * W + x;
+					int c = argb[i];
+					double cr = ((c >> 16) & 0xFF) / 255.0;
+					double cg = ((c >> 8) & 0xFF) / 255.0;
+					double cb = (c & 0xFF) / 255.0;
+					double lum = 0.299 * cr + 0.587 * cg + 0.114 * cb;
+					double add = b * fall * (1 - smooth(0.12, 0.42, lum));
+					if (add <= 0.002) {
+						continue;
+					}
+					cr = Math.min(1, cr + tr * add);
+					cg = Math.min(1, cg + tg * add);
+					cb = Math.min(1, cb + tb * add);
+					argb[i] = (c & 0xFF000000) | ((int) (cr * 255) << 16) | ((int) (cg * 255) << 8) | (int) (cb * 255);
+				}
+			}
+		}
 	}
 
 	/** The current preset's stars (imported pictures: none). */

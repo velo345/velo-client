@@ -854,7 +854,7 @@
  {
   "id": "toggle-sprint",
   "name": "Toggle Sprint",
-  "description": "Press sprint once to toggle it on/off instead of holding it.",
+  "description": "Sprint without holding the key: Always (just walk forward) or Toggle (press once).",
   "category": "qol"
  },
  {

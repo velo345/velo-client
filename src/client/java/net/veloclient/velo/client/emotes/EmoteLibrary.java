@@ -37,6 +37,13 @@ public final class EmoteLibrary {
 
 	public static final int PARTS = 6;
 	public static final int FLOATS_PER_FRAME = PARTS * 6;
+	/**
+	 * Elbows and knees, per frame (optional "bends" in the file): for the right arm, left arm, right leg, left leg each
+	 * [bx, bz, ux, uy, uz] - the upper half's rotation and the lower half's fold inside it (lower = Rx(bx) Rz(bz)).
+	 */
+	public static final int BEND_FLOATS = 20;
+	/** A pose array with room for the bends: frame floats, bend floats, and a last flag (1 = bends filled in). */
+	public static final int POSE_FLOATS = FLOATS_PER_FRAME + BEND_FLOATS + 1;
 
 	/**
 	 * Something that happens {@code t} seconds into the emote (every loop): a sound, the music starting (again every
@@ -51,7 +58,8 @@ public final class EmoteLibrary {
 	 * One emote: {@code frames[i * FLOATS_PER_FRAME + part * 6 + k]}. {@code credit} names its music (shown on its Store
 	 * page - the tracks are CC BY), or is null.
 	 */
-	public record Emote(String id, String name, float fps, boolean loop, int frameCount, float[] frames, List<Event> events, String credit) {
+	public record Emote(String id, String name, float fps, boolean loop, int frameCount, float[] frames, List<Event> events, String credit,
+			float[] bends) {
 
 		public float durationSeconds() {
 			return Math.max(1, frameCount - 1) / fps;
@@ -213,9 +221,20 @@ public final class EmoteLibrary {
 			}
 			events.sort((a, b) -> Float.compare(a.t(), b.t()));
 		}
+		float[] bends = null;
+		if (json.has("bends") && json.get("bends").isJsonArray() && json.getAsJsonArray("bends").size() == frames.size()) {
+			bends = new float[frames.size() * BEND_FLOATS];
+			int b = 0;
+			for (JsonElement frame : json.getAsJsonArray("bends")) {
+				JsonArray row = frame.getAsJsonArray();
+				for (int k = 0; k < BEND_FLOATS; k++) {
+					bends[b++] = k < row.size() ? row.get(k).getAsFloat() : 0f;
+				}
+			}
+		}
 		String name = json.has("name") ? json.get("name").getAsString() : id;
 		return new Emote(id, name, json.get("fps").getAsFloat(), json.has("loop") && json.get("loop").getAsBoolean(), frames.size(), data,
-				List.copyOf(events), str(json, "credit"));
+				List.copyOf(events), str(json, "credit"), bends);
 	}
 
 	private static Event event(JsonObject e) {

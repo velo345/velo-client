@@ -10,9 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Vulkan or OpenGL for a profile (Minecraft 26.2 and newer). The game keeps the choice in the profile's options.txt
- * ({@code preferredGraphicsBackend:"vulkan"}), so that file is the one source of truth: the launcher reads and writes
- * it, the in-game video setting shows the same value.
+ * Vulkan or OpenGL for a profile. On Minecraft 26.2 and newer the game has both: it keeps the choice in the profile's
+ * options.txt ({@code preferredGraphicsBackend:"vulkan"}), so that file is the one source of truth and the in-game video
+ * setting shows the same value. On 1.21.11 Vulkan comes from VulkanMod (installed by
+ * PerformanceModsInstaller while Vulkan is picked); the choice lives in the profile's {@code graphics-api.txt}.
+ * Older versions (1.8.9, 1.9.4) only run OpenGL - no choice shown.
  */
 public final class GraphicsApi {
 
@@ -24,8 +26,24 @@ public final class GraphicsApi {
 	private GraphicsApi() {
 	}
 
-	/** Only 26.2+ can choose; older versions always run OpenGL. */
+	/**
+	 * Versions that get Vulkan through VulkanMod. Only what was started and played with Velo: 1.21.11 (VulkanMod has builds
+	 * for 1.21.1, 1.21.10 and 26.1 too, but VELO-211 showed it can stop the game at start - add them once tested).
+	 */
+	private static final java.util.Set<String> VULKANMOD_VERSIONS = java.util.Set.of("1.21.11");
+
+	/** True when the profile can choose (Vulkan built in, or through VulkanMod). */
 	public static boolean supported(String mcVersion) {
+		return nativeVulkan(mcVersion) || viaVulkanMod(mcVersion);
+	}
+
+	/** Vulkan through VulkanMod (1.21.11). */
+	public static boolean viaVulkanMod(String mcVersion) {
+		return mcVersion != null && VULKANMOD_VERSIONS.contains(mcVersion);
+	}
+
+	/** The game's own Vulkan (26.2+). */
+	public static boolean nativeVulkan(String mcVersion) {
 		if (mcVersion == null) {
 			return false;
 		}
@@ -52,6 +70,30 @@ public final class GraphicsApi {
 		return VULKAN.equals(read(instanceId)) ? VULKAN : OPENGL;
 	}
 
+	/**
+	 * Like {@link #effective(String)}, per version: on VulkanMod versions only the player's click in the launcher counts - a
+	 * "vulkan" left in options.txt by a copied 26.2 profile must not install VulkanMod and set mods aside by itself.
+	 */
+	public static String effective(String instanceId, String mcVersion) {
+		if (viaVulkanMod(mcVersion)) {
+			return VULKAN.equals(launcherChoice(instanceId)) ? VULKAN : OPENGL;
+		}
+		return effective(instanceId);
+	}
+
+	private static Path choiceFile(String instanceId) {
+		return InstancePaths.dir(instanceId).resolve("graphics-api.txt");
+	}
+
+	private static String launcherChoice(String instanceId) {
+		try {
+			Path file = choiceFile(instanceId);
+			return Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8).strip() : DEFAULT;
+		} catch (IOException e) {
+			return DEFAULT;
+		}
+	}
+
 	/** {@link #VULKAN}, {@link #OPENGL} or {@link #DEFAULT} as written in options.txt (default runs OpenGL, see {@link #effective}). */
 	public static String read(String instanceId) {
 		try {
@@ -71,7 +113,13 @@ public final class GraphicsApi {
 
 	/** True when the profile actually runs on OpenGL - Iris and other GL-only mods need that. */
 	public static boolean isOpenGl(String instanceId, String mcVersion) {
-		return !supported(mcVersion) || OPENGL.equals(effective(instanceId));
+		return !supported(mcVersion) || OPENGL.equals(effective(instanceId, mcVersion));
+	}
+
+	/** Shown next to the toggle: how Vulkan gets in on this version. */
+	public static String vulkanNote(String mcVersion) {
+		return viaVulkanMod(mcVersion) ? "Vulkan on " + mcVersion + " runs through VulkanMod (installed for you). Sodium, Iris and"
+				+ " other OpenGL mods are set aside while it's on and come back when you pick OpenGL." : null;
 	}
 
 	private static Path pending(String instanceId) {
@@ -85,6 +133,9 @@ public final class GraphicsApi {
 	public static void write(String instanceId, String value) throws IOException {
 		writeOptions(instanceId, value);
 		Files.writeString(pending(instanceId), value, StandardCharsets.UTF_8);
+		// kept for good: versions without the option drop it from options.txt when the game saves
+		Files.createDirectories(choiceFile(instanceId).getParent());
+		Files.writeString(choiceFile(instanceId), value, StandardCharsets.UTF_8);
 	}
 
 	/** Right before a launch: a choice made while the game was open goes in now (once). */

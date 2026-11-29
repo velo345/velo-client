@@ -30,7 +30,7 @@ final class GraphicsApiToggle {
 		if (!GraphicsApi.supported(instance.mcVersion())) {
 			return null;
 		}
-		boolean[] opengl = {GraphicsApi.OPENGL.equals(GraphicsApi.effective(instance.id()))};
+		boolean[] opengl = {GraphicsApi.OPENGL.equals(GraphicsApi.effective(instance.id(), instance.mcVersion()))};
 		Region knob = new Region();
 		knob.getStyleClass().add("gapi-knob");
 		knob.setMinSize(SEGMENT, 24);
@@ -43,8 +43,12 @@ final class GraphicsApiToggle {
 		StackPane.setAlignment(knob, Pos.CENTER_LEFT);
 		pill.getStyleClass().add("gapi-pill");
 		pill.setMaxWidth(Region.USE_PREF_SIZE);
-		Tooltip.install(pill, new Tooltip("Graphics API for this profile. Vulkan is faster on most PCs;"
-				+ " OpenGL is needed for Iris shaders and some older mods. Applies on the next start."));
+		String note = GraphicsApi.vulkanNote(instance.mcVersion());
+		Tooltip tip = new Tooltip("Graphics API for this profile. Vulkan is faster on most PCs;"
+				+ " OpenGL is needed for Iris shaders and some older mods. Applies on the next start." + (note == null ? "" : "\n\n" + note));
+		tip.setWrapText(true);
+		tip.setMaxWidth(340);
+		Tooltip.install(pill, tip);
 		Runnable paint = () -> {
 			vulkan.getStyleClass().remove("gapi-on");
 			gl.getStyleClass().remove("gapi-on");
@@ -70,6 +74,8 @@ final class GraphicsApiToggle {
 			paint.run();
 			if (running) {
 				Toasts.show(pill, "info", "#7dbbff", "Switches to " + (toGl ? "OpenGL" : "Vulkan") + " the next time you start this profile");
+			} else if (!toGl && note != null) {
+				Toasts.show(pill, "info", "#7dbbff", "Vulkan through VulkanMod - Sodium and other OpenGL mods pause while it's on");
 			}
 		};
 		vulkan.setOnMouseClicked(e -> pick.accept(false));

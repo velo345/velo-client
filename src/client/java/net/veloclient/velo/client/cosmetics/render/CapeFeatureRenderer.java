@@ -345,6 +345,10 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 		Vector3f origin = model.transform(new Vector3f(pivotX / 16, pivotY / 16 - MODEL_DROP, pivotZ / 16));
 		Matrix3f worldFromBody = new Matrix3f(model).rotateX(pitch);
 		ClothCape cloth = cloth(gui ? ~id : id, bodyYaw);
+		if (emoting(id)) {
+			cloth.hold();
+			return cloth.snapshot();
+		}
 		if (distanceSq > FROZEN_SQ && cloth.ready()) {
 			return cloth.snapshot();
 		}
@@ -356,6 +360,25 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 		cloth.simulate(preset, legBack, false, far, rate <= 0 ? 0f : 1f / rate);
 		cloth.lastYaw = bodyYaw;
 		return cloth.snapshot();
+	}
+
+	/** Whether entity {@code id} is in an emote right now (the menu avatar: the emote preview). */
+	private static boolean emoting(int id) {
+		if (!net.veloclient.velo.client.emotes.Emotes.any()) {
+			return false;
+		}
+		if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(id)) {
+			return net.veloclient.velo.client.emotes.Emotes.previewing();
+		}
+		//? if <26.1 {
+		var world = net.minecraft.client.MinecraftClient.getInstance().world;
+		return world != null && world.getEntityById(id) instanceof net.minecraft.entity.player.PlayerEntity player
+				&& net.veloclient.velo.client.emotes.Emotes.posing(player.getUuid());
+		//?} else {
+		/*var level = net.minecraft.client.Minecraft.getInstance().level;
+		return level != null && level.getEntity(id) instanceof net.minecraft.world.entity.player.Player player
+				&& net.veloclient.velo.client.emotes.Emotes.posing(player.getUUID());
+		*///?}
 	}
 
 	/** How much a pose matrix scales: about 1 in the world, tens in a GUI preview (inventory, Locker, Store). */
