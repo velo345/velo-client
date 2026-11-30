@@ -17,3 +17,8 @@ uuid = { version = "1", features = ["v4"] }
 getrandom = "0.3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 fs4 = "0.13"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
+gif = "0.14"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+flate2 = "1"

@@ -1,4 +1,10 @@
-//! `instance/Instance` and `instance/InstanceIcon`. Field order is the Java declaration order.
+//! `instance/Instance` and `instance/InstanceIcon`. Field order is the Java declaration order. The rest of the Java
+//! package (`InstancePaths`, `InstanceStore`, `BuiltinIcons`, `ProfileArchive`) is in the submodules.
+
+pub mod archive;
+pub mod builtin_icons;
+pub mod paths;
+pub mod store;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

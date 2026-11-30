@@ -105,8 +105,64 @@ impl Rgba {
             "lightgray" | "lightgrey" => Rgba::rgb(211, 211, 211),
             "darkgray" | "darkgrey" => Rgba::rgb(169, 169, 169),
             "gold" => Rgba::rgb(255, 215, 0),
+            "silver" => Rgba::rgb(192, 192, 192),
+            "lime" => Rgba::rgb(0, 255, 0),
+            "cyan" | "aqua" => Rgba::rgb(0, 255, 255),
+            "magenta" | "fuchsia" => Rgba::rgb(255, 0, 255),
+            "purple" => Rgba::rgb(128, 0, 128),
+            "pink" => Rgba::rgb(255, 192, 203),
+            "brown" => Rgba::rgb(165, 42, 42),
+            "navy" => Rgba::rgb(0, 0, 128),
+            "teal" => Rgba::rgb(0, 128, 128),
+            "olive" => Rgba::rgb(128, 128, 0),
+            "maroon" => Rgba::rgb(128, 0, 0),
+            "orangered" => Rgba::rgb(255, 69, 0),
+            "dodgerblue" => Rgba::rgb(30, 144, 255),
+            "crimson" => Rgba::rgb(220, 20, 60),
+            "tomato" => Rgba::rgb(255, 99, 71),
+            "whitesmoke" => Rgba::rgb(245, 245, 245),
+            "gainsboro" => Rgba::rgb(220, 220, 220),
+            "dimgray" | "dimgrey" => Rgba::rgb(105, 105, 105),
+            "slategray" => Rgba::rgb(112, 128, 144),
             _ => return None,
         })
+    }
+
+    /// `Color.web(...)`: hex (`#rrggbb`, `0xrrggbb`), names and rgb()/hsb() forms.
+    pub fn web(text: &str) -> Rgba {
+        let t = text.trim();
+        let t = match t.strip_prefix("0x") {
+            Some(h) => return Rgba::hex(&format!("#{h}")).unwrap_or(Rgba::BLACK),
+            None => t,
+        };
+        crate::value::color(t, &|_| None).or_else(|| Rgba::hex(&format!("#{t}"))).unwrap_or(Rgba::BLACK)
+    }
+
+    /// `Color.web(hex, opacity)`.
+    pub fn web_a(text: &str, opacity: f64) -> Rgba {
+        let c = Rgba::web(text);
+        c.with_alpha(c.a * opacity)
+    }
+
+    /// Packed 0xAARRGGBB.
+    pub fn argb(v: u32) -> Rgba {
+        Rgba { r: ((v >> 16) & 255) as f64 / 255.0, g: ((v >> 8) & 255) as f64 / 255.0, b: (v & 255) as f64 / 255.0, a: (v >> 24) as f64 / 255.0 }
+    }
+
+    /// `Color.rgb(r, g, b, opacity)`.
+    pub fn rgba(r: u8, g: u8, b: u8, a: f64) -> Rgba {
+        Rgba::rgb(r, g, b).with_alpha(a)
+    }
+
+    pub fn interpolate(self, o: Rgba, t: f64) -> Rgba {
+        if t <= 0.0 {
+            return self;
+        }
+        if t >= 1.0 {
+            return o;
+        }
+        let f = |a: f64, b: f64| a + (b - a) * t;
+        Rgba { r: f(self.r, o.r), g: f(self.g, o.g), b: f(self.b, o.b), a: f(self.a, o.a) }
     }
 
     pub fn hex(text: &str) -> Option<Rgba> {

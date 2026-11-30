@@ -6,3 +6,9 @@ description = "The launcher's UI engine: JavaFX's CSS and layout rules, drawn wi
 
 [dependencies]
 skia-safe = { version = "0.158", features = ["gl"] }
+winit = "0.30"
+glutin = "0.32"
+glutin-winit = "0.5"
+raw-window-handle = "0.6"
+arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
+serde_json = { version = "1", features = ["preserve_order"] }

@@ -1,0 +1,208 @@
+//! The part of `LauncherApp.main` / `finishStartup` that isn't UI: the order of a start, its arguments, and
+//! `--launch`.
+
+use crate::game::{self, AiLaunch};
+use crate::server::Server;
+use crate::single_instance::{self, Guard};
+use crate::update_service::{Install, Updater};
+use crate::{app_update, flags, log, native_crash};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use velo_core::env::EnvRef;
+use velo_core::instance::Instance;
+
+/// What the command line asks for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CliArgs {
+    /// `--launch <profile id or name>`, joined with its AI flags by a tab.
+    pub launch: Option<String>,
+    /// `--after-update <pid>` of the launcher that is closing.
+    pub after_update: Option<u32>,
+}
+
+pub fn parse_args(args: &[String]) -> CliArgs {
+    let mut launch = None;
+    let mut flags = String::new();
+    // as Java's loop: the value after --launch / --ai-port is looked at again as an argument of its own
+    for (i, arg) in args.iter().enumerate() {
+        match (arg.as_str(), args.get(i + 1)) {
+            ("--launch", Some(value)) => launch = Some(value.clone()),
+            ("--ai" | "--hidden" | "--visible", _) => {
+                flags.push(' ');
+                flags.push_str(arg);
+            }
+            ("--ai-port", Some(value)) => flags.push_str(&format!(" --ai-port {value}")),
+            _ => {}
+        }
+    }
+    let after_update = args
+        .windows(2)
+        .filter(|w| w[0] == "--after-update")
+        .filter_map(|w| w[1].trim().parse::<i64>().ok())
+        .next_back()
+        .and_then(|pid| u32::try_from(pid).ok())
+        .filter(|pid| *pid > 0);
+    CliArgs { launch: launch.map(|key| format!("{key}\t{}", flags.trim())), after_update }
+}
+
+/// What a second launcher passes on to the first.
+pub fn instance_message(args: &CliArgs) -> String {
+    args.launch.as_ref().map_or_else(|| "show".into(), |launch| format!("launch {launch}"))
+}
+
+pub struct Started {
+    pub updater: Arc<Updater>,
+    /// Keep this alive: it is the single-instance lock.
+    pub instance_lock: Option<Guard>,
+    /// Software rendering and no 3D scenes (after a graphics crash, for this version).
+    pub safe_graphics: bool,
+    /// A `--launch` request to run once the window is up ([`wait_for_launch`]).
+    pub cli_launch: Option<String>,
+}
+
+pub enum Startup {
+    Run(Box<Started>),
+    /// Another version or another launcher takes over: exit now.
+    Exit,
+}
+
+fn alive(pid: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // a zombie has ended; only its parent hasn't looked yet
+        std::fs::read_to_string(format!("/proc/{pid}/stat"))
+            .ok()
+            .and_then(|s| s.rsplit_once(')').map(|(_, rest)| !rest.trim_start().starts_with(['Z', 'X'])))
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let pid = sysinfo::Pid::from_u32(pid);
+        let mut system = sysinfo::System::new();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+        system.process(pid).is_some()
+    }
+}
+
+/// Started by an update: wait until the old launcher has really ended, then take the single-instance lock -
+/// retried, so a slow-closing old launcher can't make this one quit.
+fn after_update(updater: &Updater, pid: u32, message: &str) -> Option<Guard> {
+    let hop = updater.install.as_ref().and_then(|i| i.hop.clone()).unwrap_or_else(|| "null".into());
+    updater.log(&format!(
+        "[start] {} started after an update (hop {hop}), waiting for the old launcher (pid {pid})",
+        updater.env.app_version
+    ));
+    let start = Instant::now();
+    while alive(pid) && start.elapsed() < Duration::from_secs(30) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if alive(pid) {
+        updater.log("[start] old launcher still running after 30 s (timeout)");
+    }
+    updater.log(&format!("[start] old launcher gone after {} ms", start.elapsed().as_millis()));
+    let mut got = None;
+    for _ in 0..40 {
+        got = single_instance::acquire(&updater.env.root, message);
+        if got.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    updater.log(&format!("[start] single-instance lock {}", if got.is_some() { "taken" } else { "still held - starting anyway" }));
+    got
+}
+
+/// Call first thing in `main`, before any window. `args` without the program name.
+pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Option<Install>) -> Startup {
+    flags::read_args(args);
+    let updater = Arc::new(Updater::new(env.clone(), install.or_else(|| app_update::detect_install(args)), server));
+    // a newer launcher unpacked by the installer-free update: that one runs instead
+    if app_update::hop(&updater, args) {
+        return Startup::Exit;
+    }
+    log::install(&env.root.join("logs"), &env.app_version);
+    let safe_graphics = native_crash::scan(&env);
+    native_crash::install_handler(&env.root.join("logs"), &env.app_version);
+    let cli = parse_args(args);
+    let message = instance_message(&cli);
+    let instance_lock = match cli.after_update {
+        Some(pid) => after_update(&updater, pid, &message),
+        None if flags::get("velo.launcherTour").is_some() => None,
+        None => match single_instance::acquire(&env.root, &message) {
+            Some(lock) => Some(lock),
+            None => {
+                log::info("Launcher already running - brought it to the front instead of starting a second one");
+                return Startup::Exit;
+            }
+        },
+    };
+    Startup::Run(Box::new(Started { updater, instance_lock, safe_graphics, cli_launch: cli.launch }))
+}
+
+/// A parsed `--launch` request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LaunchRequest {
+    /// `key`: profile id or name. `ai`: queue it with [`game::queue_ai_launch`].
+    Launch { key: String, ai: Option<AiLaunch> },
+    /// An AI asked but AI Access is off; `toast` is shown to the player.
+    AiOff { toast: String },
+}
+
+pub fn parse_request(request: &str, ai_access: bool, ai_hidden: bool) -> LaunchRequest {
+    let (key, rest) = request.split_once('\t').unwrap_or((request, ""));
+    let key = key.trim().to_string();
+    let flags: Vec<&str> = rest.split_whitespace().collect();
+    let mut ai = flags.contains(&"--ai") || flags.contains(&"--hidden");
+    let mut port = 0;
+    if let Some(i) = flags.iter().position(|f| *f == "--ai-port") {
+        // an unreadable port keeps 0 = first free
+        if let Some(Ok(p)) = flags.get(i + 1).map(|p| p.parse::<i32>()) {
+            port = u16::try_from(p).unwrap_or(0);
+            ai = true;
+        }
+    }
+    let hidden = flags.contains(&"--hidden") || (!flags.contains(&"--visible") && ai_hidden);
+    if ai && !ai_access {
+        log::warn(format!("--launch {key} --ai: AI launches are off (launcher Settings > AI Access)"), None);
+        return LaunchRequest::AiOff { toast: format!("An AI tried to start {key} - turn on Settings > AI Access to allow it") };
+    }
+    LaunchRequest::Launch { key, ai: ai.then_some(AiLaunch { hidden, port }) }
+}
+
+/// The profile by id, else by name (case-insensitive).
+pub fn find_profile(all: &[Instance], key: &str) -> Option<Instance> {
+    let same = |s: &Option<String>| s.as_deref().is_some_and(|s| s.to_lowercase() == key.to_lowercase());
+    all.iter().find(|i| same(&i.id)).or_else(|| all.iter().find(|i| same(&i.name))).cloned()
+}
+
+/// `launchFromCommandLine`, blocking: waits up to a minute for the sign-in, then returns the profile to launch
+/// (its AI launch already queued). Err: the toast to show.
+pub fn wait_for_launch(env: &EnvRef, request: &str, signed_in: &dyn Fn() -> bool) -> Result<Option<Instance>, String> {
+    let layout = velo_core::paths::Layout::new(&env.root);
+    let settings = velo_core::store::load_settings(&layout);
+    let (key, ai) = match parse_request(request, settings.ai_access, settings.ai_hidden) {
+        LaunchRequest::AiOff { toast } => return Err(toast),
+        LaunchRequest::Launch { key, ai } => (key, ai),
+    };
+    for _ in 0..120 {
+        if signed_in() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let target = find_profile(&velo_core::store::load_instances(&layout), &key);
+    let Some(target) = target.clone().filter(|_| signed_in()) else {
+        let why = if target.is_none() { "no profile with that id or name" } else { "not signed in" };
+        log::warn(format!("--launch {key}: {why}"), None);
+        return Ok(None);
+    };
+    let how = match ai {
+        Some(ai) => format!(" for an AI{}", if ai.hidden { " (hidden)" } else { "" }),
+        None => String::new(),
+    };
+    log::info(format!("--launch: starting {}{how}", target.name.as_deref().unwrap_or("null")));
+    if let (Some(ai), Some(id)) = (ai, target.id.as_deref()) {
+        game::queue_ai_launch(id, ai);
+    }
+    Ok(Some(target))
+}

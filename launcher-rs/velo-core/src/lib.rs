@@ -3,17 +3,21 @@
 //! One deliberate difference in the data files: fields this version doesn't know are kept on save (Java drops them).
 
 pub mod assets;
+pub mod data;
 pub mod download;
 pub mod env;
+pub mod files;
 pub mod graphics;
 pub mod gson;
 pub mod instance;
 pub mod launch;
 pub mod libraries;
 pub mod log;
+pub mod media;
 pub mod memory;
 pub mod meta;
 pub mod modinfo;
+pub mod modpack;
 pub mod modrinth;
 pub mod mods;
 pub mod natives;
@@ -21,7 +25,12 @@ pub mod options;
 pub mod paths;
 pub mod rules;
 pub mod runtime;
+pub mod schematic;
 pub mod server;
+pub mod services;
 pub mod settings;
+pub mod shared;
 pub mod store;
+pub mod theme;
 pub mod version;
+pub mod world;

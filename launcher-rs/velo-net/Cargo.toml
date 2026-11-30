@@ -2,6 +2,22 @@
 name = "velo-net"
 version = "0.1.0"
 edition = "2021"
+description = "Velo launcher: sign-in, the Velo server APIs, parties and server pings, as the Java launcher does them"
 
 [dependencies]
 velo-core = { path = "../velo-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+base64 = "0.23"
+sha1 = "0.10"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+
+[features]
+# Only for gate/net: trust the fake server's own certificate authority. Never enabled in a shipped build.
+gate-ca = []
+
+[[example]]
+name = "net_gate"
+required-features = ["gate-ca"]

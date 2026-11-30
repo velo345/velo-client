@@ -39,12 +39,12 @@ impl PlayTime {
     }
 }
 
-fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+pub(crate) fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     gson::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
 /// Writes next to the file and renames over it, so a crash never leaves half a file.
-fn write<T: Serialize + ?Sized>(path: &Path, value: &T) -> io::Result<()> {
+pub(crate) fn write<T: Serialize + ?Sized>(path: &Path, value: &T) -> io::Result<()> {
     let text = gson::to_string(value).map_err(io::Error::other)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -124,4 +124,63 @@ pub fn load_play_time(layout: &Layout) -> PlayTime {
 
 pub fn save_play_time(layout: &Layout, data: &PlayTime) -> io::Result<()> {
     write(&layout.config().join("playtime.json"), data)
+}
+
+/// `SavedServerStore.add`.
+pub fn add_server(layout: &Layout, name: &str, host: &str, port: i32, instance_id: Option<&str>) -> io::Result<SavedServer> {
+    let mut servers = load_servers(layout, crate::files::uuid);
+    let mut entry = SavedServer {
+        id: Some(crate::files::uuid()),
+        name: Some(name.to_string()),
+        host: host.to_string(),
+        port,
+        instance_id: instance_id.map(str::to_string),
+        unknown: Map::new(),
+    };
+    entry.normalize();
+    servers.push(entry.clone());
+    save_servers(layout, &servers)?;
+    Ok(entry)
+}
+
+/// `SavedServerStore.update` (matched by id).
+pub fn update_server(layout: &Layout, updated: &SavedServer) -> io::Result<()> {
+    let mut servers = load_servers(layout, crate::files::uuid);
+    let mut updated = updated.clone();
+    updated.normalize();
+    servers.iter_mut().filter(|s| s.id == updated.id).for_each(|s| *s = updated.clone());
+    save_servers(layout, &servers)
+}
+
+/// `SavedServerStore.remove`.
+pub fn remove_server(layout: &Layout, id: &str) -> io::Result<()> {
+    let mut servers = load_servers(layout, crate::files::uuid);
+    servers.retain(|s| s.id.as_deref() != Some(id));
+    save_servers(layout, &servers)
+}
+
+/// `QuickLaunchStore.recordLaunch`.
+pub fn record_quick_launch(layout: &Layout, instance_id: &str, server: Option<&str>) -> io::Result<()> {
+    let mut entries = load_quick_launch(layout);
+    crate::server::record_launch(&mut entries, instance_id, server, crate::files::now_millis());
+    save_quick_launch(layout, &entries)
+}
+
+/// `PlayTimeStore.record`: one finished session, saved.
+pub fn record_play_time(layout: &Layout, profile_id: &str, millis: i64) {
+    let mut data = load_play_time(layout);
+    if data.record(profile_id, millis, crate::files::now_millis()) {
+        // stats only
+        let _ = save_play_time(layout, &data);
+    }
+}
+
+impl PlayTime {
+    pub fn total_millis(&self) -> i64 {
+        self.millis_by_profile.values().sum()
+    }
+
+    pub fn total_sessions(&self) -> i32 {
+        self.sessions_by_profile.values().sum()
+    }
 }

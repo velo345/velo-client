@@ -114,8 +114,39 @@ fn color_at(t: &str, lookup: Lookup, depth: u32) -> Option<Rgba> {
         let amount = a.get(1)?.trim().trim_end_matches('%').trim().parse::<f64>().ok()? / 100.0;
         return Some(base.derive(amount));
     }
+    if let Some(args) = function(t, "ladder") {
+        let a = split_top(args, ',');
+        let base = color_at(a.first()?.trim(), lookup, depth + 1)?;
+        let stops: Vec<(f64, Rgba)> = a[1..]
+            .iter()
+            .filter_map(|p| {
+                let p = p.trim();
+                let (name, offset) = p.rsplit_once(char::is_whitespace)?;
+                Some((unit(offset)?, color_at(name.trim(), lookup, depth + 1)?))
+            })
+            .collect();
+        return ladder(base, &stops);
+    }
     let value = lookup(t)?;
     color_at(value.trim(), lookup, depth + 1)
+}
+
+/// OpenJFX `Utils.ladder`: the stop colour at the base colour's brightness.
+fn ladder(base: Rgba, stops: &[(f64, Rgba)]) -> Option<Rgba> {
+    let b = base.r.max(base.g).max(base.b);
+    let first = stops.first()?;
+    if b <= first.0 {
+        return Some(first.1);
+    }
+    for pair in stops.windows(2) {
+        let (lo, hi) = (pair[0], pair[1]);
+        if b <= hi.0 {
+            let t = if hi.0 > lo.0 { (b - lo.0) / (hi.0 - lo.0) } else { 1.0 };
+            let mix = |x: f64, y: f64| x + (y - x) * t;
+            return Some(Rgba { r: mix(lo.1.r, hi.1.r), g: mix(lo.1.g, hi.1.g), b: mix(lo.1.b, hi.1.b), a: mix(lo.1.a, hi.1.a) });
+        }
+    }
+    stops.last().map(|s| s.1)
 }
 
 fn stops(parts: &[&str], lookup: Lookup) -> Option<Vec<Stop>> {
@@ -230,6 +261,104 @@ pub fn paint(text: &str, lookup: Lookup) -> Option<Paint> {
     // a looked-up value may itself be a gradient
     let value = lookup(t)?;
     paint(&value, lookup)
+}
+
+/// Splits at whitespace, but not inside parentheses or quotes.
+pub fn words(text: &str) -> Vec<&str> {
+    let (mut depth, mut quote, mut from) = (0i32, None::<char>, None::<usize>);
+    let mut out = Vec::new();
+    for (i, c) in text.char_indices() {
+        let space = c.is_whitespace() && depth == 0 && quote.is_none();
+        if space {
+            if let Some(f) = from.take() {
+                out.push(&text[f..i]);
+            }
+            continue;
+        }
+        from.get_or_insert(i);
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None => match c {
+                '"' | '\'' => quote = Some(c),
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            },
+        }
+    }
+    if let Some(f) = from {
+        out.push(&text[f..]);
+    }
+    out
+}
+
+/// One to four colours/paints (top, right, bottom, left), CSS style.
+pub fn side_paints(text: &str, lookup: Lookup) -> Option<[Paint; 4]> {
+    let all: Vec<Paint> = words(text).iter().map(|w| paint(w, lookup)).collect::<Option<_>>()?;
+    Some(match all.len() {
+        1 => [all[0].clone(), all[0].clone(), all[0].clone(), all[0].clone()],
+        2 => [all[0].clone(), all[1].clone(), all[0].clone(), all[1].clone()],
+        3 => [all[0].clone(), all[1].clone(), all[2].clone(), all[1].clone()],
+        4 => [all[0].clone(), all[1].clone(), all[2].clone(), all[3].clone()],
+        _ => return None,
+    })
+}
+
+/// A size that may be a looked-up name (`-fx-text-base-size`) or plain number.
+pub fn number(text: &str) -> Option<f64> {
+    let t = text.trim();
+    t.strip_suffix("px").unwrap_or(t).trim().parse().ok()
+}
+
+/// Strips matching quotes.
+pub fn unquote(text: &str) -> &str {
+    let t = text.trim();
+    if t.len() >= 2 && ((t.starts_with('"') && t.ends_with('"')) || (t.starts_with('\'') && t.ends_with('\''))) {
+        &t[1..t.len() - 1]
+    } else {
+        t
+    }
+}
+
+/// CSS font weight words and numbers to 100..900.
+pub fn weight(text: &str) -> Option<u32> {
+    Some(match text.trim().to_ascii_lowercase().as_str() {
+        "normal" => 400,
+        "bold" => 700,
+        "bolder" => 800,
+        "lighter" => 300,
+        other => other.parse::<u32>().ok().filter(|w| (1..=1000).contains(w))?,
+    })
+}
+
+/// The parts of the `-fx-font` shorthand: [style] [weight] size family.
+pub struct FontShorthand<'a> {
+    pub italic: Option<bool>,
+    pub weight: Option<u32>,
+    pub size: Option<Size>,
+    pub family: Option<&'a str>,
+}
+
+pub fn font_shorthand(text: &str) -> FontShorthand<'_> {
+    let mut out = FontShorthand { italic: None, weight: None, size: None, family: None };
+    let list = words(text);
+    for (i, w) in list.iter().enumerate() {
+        if w.eq_ignore_ascii_case("italic") || w.eq_ignore_ascii_case("oblique") {
+            out.italic = Some(true);
+        } else if let Some(v) = weight(w).filter(|_| out.size.is_none() && w.parse::<f64>().map(|n| n >= 100.0).unwrap_or(true)) {
+            out.weight = Some(v);
+        } else if let Some(s) = size(w) {
+            out.size = Some(s);
+            let rest = list[i + 1..].join(" ");
+            if !rest.is_empty() {
+                let at = text.find(list[i + 1]).unwrap_or(0);
+                out.family = Some(unquote(split_top(&text[at..], ',')[0]));
+            }
+            break;
+        }
+    }
+    out
 }
 
 /// Comma-separated paint layers, bottom first.
