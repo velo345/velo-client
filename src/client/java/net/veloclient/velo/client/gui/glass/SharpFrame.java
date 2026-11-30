@@ -306,13 +306,25 @@ public final class SharpFrame {
 	}
 
 	//? if >=1.21.2 {
-	/** The GUI's textured pipeline that replaces what's there. */
+	private static com.mojang.blaze3d.pipeline.RenderPipeline copyPipeline;
+
+	/** The GUI's textured pipeline with a shader that takes the copy's colour only, so it replaces what's there. */
 	private static com.mojang.blaze3d.pipeline.RenderPipeline opaque() {
-		//? if >=26.1 {
-		/*return RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND;
-		*///?} else {
-		return RenderPipelines.GUI_OPAQUE_TEX_BG;
-		//?}
+		if (copyPipeline == null) {
+			//? if >=26.1 {
+			/*copyPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+			*///?} else {
+			copyPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET)
+			//?}
+					.withLocation(Identifier.of("velo-client", "pipeline/frame_copy"))
+					//? if >=26.3 {
+					/*.withFragmentShader(Identifier.of("velo-client", "core/frame_copy_263"))
+					*///?} else {
+					.withFragmentShader(Identifier.of("velo-client", "core/frame_copy"))
+					//?}
+					.build();
+		}
+		return copyPipeline;
 	}
 	//?}
 
@@ -344,7 +356,7 @@ public final class SharpFrame {
 		int rw = Math.round(gw * sx);
 		int rh = Math.round(gh * sy);
 		// the copied render target is stored bottom-up: sample it flipped. Drawn without blending: the frame's alpha isn't
-		// 1 everywhere (sky and fog, above all with server packs) and blending let the blurred frame show through there -
+		// 1 everywhere (sky, fog, vignette, above all with server packs) and blending let the blurred frame show through there -
 		// the sky looked blurred and tinted behind Esc / R-Shift (reported 2026-11-26)
 		//? if >=1.21.2 {
 		context.drawTexture(opaque(), id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
