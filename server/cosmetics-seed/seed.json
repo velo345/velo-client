@@ -274,7 +274,8 @@
 				"mesh": "wings/candycane.vmesh",
 				"texture": "wings/candycane.png",
 				"preview": "wings/candycane_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_snowdrift",
@@ -1142,7 +1143,8 @@
 				"mesh": "wings/ice_star.vmesh",
 				"texture": "wings/ice_star.png",
 				"preview": "wings/ice_star_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "emote_wave",
