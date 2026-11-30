@@ -162,7 +162,7 @@ def music_entry(emote_id, spec_music, loop_seconds, beats, duration):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(MUSIC_OUT / f"{emote_id}.ogg"), "-ac", "1", "-b:a", "80k",
                     str(WEB_MUSIC / f"{emote_id}.mp3")], check=True)
     make_sounds.update_sounds_json({f"emote.music.{emote_id}": {"sounds": [
-        {"name": f"velo-client:emote/music/{emote_id}", "stream": True, "attenuation_distance": 32}]}})
+        {"name": f"velo-client:emote/music/{emote_id}", "stream": False, "attenuation_distance": 32}]}})
     event = {"t": 0, "music": f"emote.music.{emote_id}", "volume": 1.0}
     if every:
         event["every"] = round(every, 4)

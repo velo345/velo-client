@@ -335,7 +335,7 @@
   "sounds": [
    {
     "name": "velo-client:music/title_ambient",
-    "stream": true
+    "stream": false
    }
   ]
  },
