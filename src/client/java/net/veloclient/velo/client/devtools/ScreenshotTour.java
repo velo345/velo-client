@@ -401,12 +401,12 @@ public final class ScreenshotTour {
 			// -Dvelo.tourEmote=<id>: plays that emote on you (third person) and shoots it every 0.4 s - dev jars + config/emotes-unlocked.txt
 			case "emotetest" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
-				String id = System.getProperty("velo.tourEmote", "griddy");
+				String id = System.getProperty("velo.tourEmote", "wave");
 				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear")});
 				steps.add(new Object[] {20, (Runnable) () -> net.veloclient.velo.module.ModuleRegistry.get("emotes").ifPresent(m ->
 						((net.veloclient.velo.client.modules.cosmetics.EmotesModule) m).play(id))});
-				// seen from the front (the emote's own camera looks at the back)
-				steps.add(new Object[] {2, (Runnable) () -> {
+				// seen from the front; -Dvelo.tourEmoteBack=true keeps the emote's own camera (behind you)
+				if (!Boolean.getBoolean("velo.tourEmoteBack")) steps.add(new Object[] {2, (Runnable) () -> {
 					//? if <26.1 {
 					client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_FRONT);
 					client.player.setPitch(12);
@@ -1167,16 +1167,25 @@ public final class ScreenshotTour {
 						/*client.setScreen(null);
 						client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
 						client.player.setXRot(8);
-						*///?}
+						*///?} else if <26.1 {
+						client.setScreen(null);
+						client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
+						client.player.setPitch(8);
+						client.player.setBodyYaw(client.player.getYaw());
+						client.player.lastBodyYaw = client.player.getYaw();
+						//?}
 					}});
 					steps.add(new Object[] {50, (Runnable) () -> shot(client, "fit-" + wings + "-back")});
 					steps.add(new Object[] {0, (Runnable) () -> {
 						//? if >=26.2 {
 						/*client.player.setYBodyRot(client.player.getYRot() + 50);
 						client.player.yBodyRotO = client.player.getYRot() + 50;
-						*///?}
+						*///?} else if <26.1 {
+						client.player.setBodyYaw(client.player.getYaw() + 70);
+						client.player.lastBodyYaw = client.player.getYaw() + 70;
+						//?}
 					}});
-					steps.add(new Object[] {1, (Runnable) () -> shot(client, "fit-" + wings + "-side")});
+					steps.add(new Object[] {4, (Runnable) () -> shot(client, "fit-" + wings + "-side")});
 				}
 				yield steps;
 			}

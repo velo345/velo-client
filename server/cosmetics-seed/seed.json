@@ -41,7 +41,7 @@
 			"id": "emotes",
 			"name": "Emotes",
 			"tag": "EMOTE COLLECTION",
-			"description": "Wave, cheer, bow, backflip and more - every emote with its own effects and sounds. Hold B in game for your emote wheel; other Velo players see them too."
+			"description": "Dances with real music, trolls, celebrations - every emote with its own effects, sounds and props. Hold B in game for your emote wheel; other Velo players see and hear them too."
 		},
 		{
 			"id": "kill_effects",
@@ -1149,7 +1149,7 @@
 			"type": "emote",
 			"name": "Wave",
 			"description": "A big friendly wave that leaves a trail of sparkles and chimes.",
-			"price": 250,
+			"price": 600,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#7cc8ff",
@@ -1163,7 +1163,7 @@
 			"type": "emote",
 			"name": "Cheer",
 			"description": "Both arms up - confetti blasts out of your hands.",
-			"price": 300,
+			"price": 900,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#ffcf5c",
@@ -1177,7 +1177,7 @@
 			"type": "emote",
 			"name": "Bow",
 			"description": "A formal bow inside a spiral of magic that bursts as you bend.",
-			"price": 250,
+			"price": 900,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#b98cff",
@@ -1191,7 +1191,7 @@
 			"type": "emote",
 			"name": "Shrug",
 			"description": "Who knows? A shrug, a puff of confusion and a big question mark.",
-			"price": 200,
+			"price": 500,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#b0b4c0",
@@ -1207,7 +1207,7 @@
 			"rev": 2,
 			"name": "Heart",
 			"description": "Make a big heart with your arms - and hearts rain down around you.",
-			"price": 300,
+			"price": 800,
 			"collection": "emotes",
 			"accent": "#ff4f7b",
 			"files": {
@@ -1221,7 +1221,7 @@
 			"rev": 2,
 			"name": "Facepalm",
 			"description": "When your teammate does THAT. Slap, sigh, sweat drop.",
-			"price": 200,
+			"price": 500,
 			"collection": "emotes",
 			"accent": "#9ab0c8",
 			"files": {
@@ -1235,7 +1235,7 @@
 			"rev": 2,
 			"name": "Backflip",
 			"description": "A clean backflip with a trail off your feet and a stuck landing.",
-			"price": 350,
+			"price": 1200,
 			"collection": "emotes",
 			"accent": "#cfe8ff",
 			"files": {
@@ -2893,6 +2893,403 @@
 				"preview": "pets/reindeer_preview.jpg"
 			},
 			"rev": 1
+		},
+		{
+			"id": "emote_gangnam_style",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Gangnam Style",
+			"description": "Ride the invisible horse - the real thing, knees and all.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/gangnam_style.vemote.json"
+			}
+		},
+		{
+			"id": "emote_macarena",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Macarena",
+			"description": "Arms out, palms up, hands on the hips. Every move, in order.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/macarena.vemote.json"
+			}
+		},
+		{
+			"id": "emote_hiphop_groove",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Hip Hop Groove",
+			"description": "A loose hip hop groove with real bounce in the knees.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/hiphop_groove.vemote.json"
+			}
+		},
+		{
+			"id": "emote_chicken_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Chicken Dance",
+			"description": "Flap, wiggle, clap - the wedding classic.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/chicken_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_twerk",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Twerk",
+			"description": "You know what this is.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/twerk.vemote.json"
+			}
+		},
+		{
+			"id": "emote_uprock",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Uprock",
+			"description": "Breakdance uprock: jerks, burns and attitude.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/uprock.vemote.json"
+			}
+		},
+		{
+			"id": "emote_soul_spin",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Soul Spin",
+			"description": "A northern soul spin and drop - smooth footwork, full turn.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/soul_spin.vemote.json"
+			}
+		},
+		{
+			"id": "wings_obsidian_dragon",
+			"type": "wings",
+			"name": "Obsidian Dragon Wings",
+			"description": "Black dragon wings with bone struts - slow, heavy beats with the weight in the downstroke.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "shadows_angels",
+			"accent": "#ff4d4d",
+			"style": "bat",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/obsidian_dragon.vmesh",
+				"texture": "wings/obsidian_dragon.png",
+				"preview": "wings/obsidian_dragon_preview.png"
+			}
+		},
+		{
+			"id": "wings_pale_dragon",
+			"type": "wings",
+			"name": "Pale Dragon Wings",
+			"description": "White dragon wings that barely beat - long glides with the tips rising and sinking.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "shadows_angels",
+			"accent": "#ff4d4d",
+			"style": "bat",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/pale_dragon.vmesh",
+				"texture": "wings/pale_dragon.png",
+				"preview": "wings/pale_dragon_preview.png"
+			}
+		},
+		{
+			"id": "wings_azure",
+			"type": "wings",
+			"name": "Azure Wings",
+			"description": "Deep blue feathers with a light, quick flutter.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/azure.vmesh",
+				"texture": "wings/azure.png",
+				"preview": "wings/azure_preview.png"
+			}
+		},
+		{
+			"id": "wings_verdant",
+			"type": "wings",
+			"name": "Verdant Wings",
+			"description": "Leaf-green feathers swaying as if there were always a breeze.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/verdant.vmesh",
+				"texture": "wings/verdant.png",
+				"preview": "wings/verdant_preview.png"
+			}
+		},
+		{
+			"id": "wings_blossom",
+			"type": "wings",
+			"name": "Blossom Wings",
+			"description": "Petal-pink feathers - two soft beats, then a float.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/blossom.vmesh",
+				"texture": "wings/blossom.png",
+				"preview": "wings/blossom_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_amethyst",
+			"type": "wings",
+			"name": "Amethyst Wings",
+			"description": "Violet crystal feathers that hold stiff and snap.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/amethyst.vmesh",
+				"texture": "wings/amethyst.png",
+				"preview": "wings/amethyst_preview.png"
+			}
+		},
+		{
+			"id": "wings_crimson",
+			"type": "wings",
+			"name": "Crimson Wings",
+			"description": "Blood-red feathers with fast, powerful strokes.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/crimson.vmesh",
+				"texture": "wings/crimson.png",
+				"preview": "wings/crimson_preview.png"
+			}
+		},
+		{
+			"id": "wings_hellblade",
+			"type": "wings",
+			"name": "Hellblade Wings",
+			"description": "Blades of black steel and red glass, calm and wide.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/hellblade.vmesh",
+				"texture": "wings/hellblade.png",
+				"preview": "wings/hellblade_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_umbra",
+			"type": "wings",
+			"name": "Umbra Wings",
+			"description": "Feathers black as shadow, held low and creeping.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "shadows_angels",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/umbra.vmesh",
+				"texture": "wings/umbra.png",
+				"preview": "wings/umbra_preview.png"
+			}
+		},
+		{
+			"id": "wings_solar",
+			"type": "wings",
+			"name": "Solar Wings",
+			"description": "Golden wings held high and wide, breathing slowly.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/solar.vmesh",
+				"texture": "wings/solar.png",
+				"preview": "wings/solar_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_voidcleaver",
+			"type": "wings",
+			"name": "Void Cleaver Wings",
+			"description": "Violet cleaver blades from the void, slow and sweeping.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/voidcleaver.vmesh",
+				"texture": "wings/voidcleaver.png",
+				"preview": "wings/voidcleaver_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_emerald_reaper",
+			"type": "wings",
+			"name": "Emerald Reaper Wings",
+			"description": "Curved emerald scythes, swaying around your shoulders.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/emerald_reaper.vmesh",
+				"texture": "wings/emerald_reaper.png",
+				"preview": "wings/emerald_reaper_preview.png"
+			}
+		},
+		{
+			"id": "wings_eclipse",
+			"type": "wings",
+			"name": "Eclipse Wings",
+			"description": "Black and silver blades, hanging heavy like a closing eclipse.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/eclipse.vmesh",
+				"texture": "wings/eclipse.png",
+				"preview": "wings/eclipse_preview.png"
+			}
+		},
+		{
+			"id": "wings_frostblade",
+			"type": "wings",
+			"name": "Frostblade Wings",
+			"description": "Midnight steel with ice-blue edges, held proud and high.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/frostblade.vmesh",
+				"texture": "wings/frostblade.png",
+				"preview": "wings/frostblade_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "emote_freestyle",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Freestyle",
+			"description": "Loose, easy dancing with whatever comes to mind.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/freestyle.vemote.json"
+			}
+		},
+		{
+			"id": "emote_swing_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Swing Dance",
+			"description": "Kicks and swivels straight out of a swing night.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ffd24a",
+			"files": {
+				"anim": "emotes/swing_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_loser",
+			"type": "emote",
+			"status": "testing",
+			"rev": 5,
+			"name": "Loser",
+			"description": "An L on the forehead - and a neon one over your head, so nobody misses it.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ff2d55",
+			"files": {
+				"anim": "emotes/loser.vemote.json"
+			}
+		},
+		{
+			"id": "emote_pushups",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Push-Ups",
+			"description": "Drop down, three clean push-ups, back on your feet. Show-off.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#7dffb0",
+			"files": {
+				"anim": "emotes/pushups.vemote.json"
+			}
 		}
 	]
 }

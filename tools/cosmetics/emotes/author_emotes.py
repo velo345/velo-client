@@ -181,39 +181,6 @@ def floss(beat):
     return f, period * bars / 2
 
 
-def griddy(beat):
-    """The Griddy: alternating heel taps stepping forward, arms pumping opposite, hands up as 'goggles' every 4th bar."""
-    loop = 16 * beat
-
-    def f(t):
-        p = Pose()
-        b = t / beat
-        step = b % 2  # one heel tap per beat, alternating feet
-        side = 1 if int(b) % 2 == 0 else -1
-        tap = math.sin(math.pi * min(1.0, step % 1 / 0.75)) if step % 1 < 0.75 else 0.0
-        goggles = ease(b, 12, 12.5) * (1 - ease(b, 15.5, 16))
-        bounce = abs(math.sin(math.pi * b))
-        # heel tap: the leg kicks forward with the heel down, the body leans back over the standing leg
-        kick = -0.55 * tap
-        if side > 0:
-            p.rleg = [kick, 0.0, 0.03]
-            p.lleg = [0.18 * tap, 0.0, -0.03]
-        else:
-            p.lleg = [kick, 0.0, -0.03]
-            p.rleg = [0.18 * tap, 0.0, 0.03]
-        p.move = [0.4 * side * tap, 0.8 * bounce, -0.4 * tap]
-        p.chest = [-0.08 * tap + 0.08, 0.08 * side * tap, 0.0]
-        pump = 1.0 * tap * (1 - goggles)
-        p.rarm = [-0.35 - pump * side, 0.0, 0.18]
-        p.larm = [-0.35 + pump * side, 0.0, -0.18]
-        # goggles: both hands at the eyes
-        p.rarm = mix(p.rarm, [-2.3, -0.5, 0.0], goggles)
-        p.larm = mix(p.larm, [-2.3, 0.5, 0.0], goggles)
-        p.head = [0.05 - 0.1 * goggles, -0.1 * side * tap, 0.0]
-        return p
-    return f, loop
-
-
 def l_dance(beat):
     """Take the L: an L on the forehead, little hops kicking one leg forward and out, the other arm swinging."""
     loop = 8 * beat
@@ -263,4 +230,4 @@ def afk(beat):
     return f, loop
 
 
-AUTHORED = {"no_no": no_no, "facepalm": facepalm, "floss": floss, "griddy": griddy, "l_dance": l_dance, "afk": afk}
+AUTHORED = {"no_no": no_no, "facepalm": facepalm, "floss": floss, "l_dance": l_dance, "afk": afk}

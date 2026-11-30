@@ -320,20 +320,6 @@ def floss(c):
     return out
 
 
-def griddy(c):
-    out = []
-    for i, t in enumerate(c.on_beats(1)):
-        out.append(fx(t + c.beat * 0.25, "burst", "feet", "star", ["#3ff0ff", "#ffffff"], count=4, speed=1.0, life=0.35, size=0.06))
-        if i % 4 == 0:
-            out.append(fx(t, "ring", "ground", "ring", "#3ff0ff", count=0, life=c.beat * 1.5, radius=1.4))
-    g = 12 * c.beat
-    out += [fx(g + c.beat * 0.4, "flash", "head", "glow", "#3ff0ff", size=0.6, life=0.4),
-            fx(g + c.beat * 0.4, "burst", "head", "sparkle", ["#3ff0ff", "#ffffff"], count=10, speed=1.6, life=0.6, size=0.07)]
-    return out
-
-
-# ---------------------------------------------------------------- halloween
-
 def zombie(c):
     return [prop(0, "tombstone", "ground", dur=c.duration - 0.2, pos=(0, 0, -0.85), scale=0.95, anim="rise"),
             snd(0.0, "grind", 0.8),
@@ -417,6 +403,67 @@ def jingle(c):
     return out
 
 
+def foley(c):
+    """The Mixamo dances' quiet layer: a shoe tap, a soft dust puff and a thin floor ring wherever a foot really lands."""
+    out = []
+    for i, t in enumerate(c.impacts):
+        out += [fx(t, "burst", "feet", "dust", ["#d9d2c4", "#bdb6a8"], count=2, speed=0.2, life=0.8, size=0.13),
+                fx(t, "ring", "feet", "ringfine", "#ffffff", count=0, speed=0.0, life=0.3, size=0.02, radius=0.5)]
+    return out
+
+
+def freestyle(c):
+    """Footstep dust where there is any, and a couple of notes drifting up now and then."""
+    out = foley(c)
+    t, k = 0.4, 0
+    while t < c.duration - 0.2:
+        out.append(fx(t, "burst", "head", ["note", "notes"], ["#9fe6ff", "#ffd24a", "#ff9fd8"], count=2, speed=0.55, life=1.1, size=0.11,
+                      gravity=-0.4))
+        t, k = t + 1.35, k + 1
+    return out
+
+
+def loser(c):
+    """A neon L draws itself above your head: the upright top to bottom, then the foot, then a flash. Made of the text
+    effect's dots, which the game lays out along the camera's right - so it reads as an L from the front and the back."""
+    dot = 0.11                 # half a dot's width; the text effect puts columns 1.6 of that apart
+    step = dot * 0.8           # half a column: two interleaved strings make the lines solid
+    columns, rows = 4, 9
+    top = 3.62                 # the whole L stays above the name tag and its health line (up to about 2.8 blocks)
+    red = "#ff2d55"
+    out = []
+    start = 0.35
+    life = max(0.8, c.duration - start - 0.25)
+    for r in range(rows):
+        t = start + r * 0.035
+        out.append(fx(t, "text", at_xyz(0.0, top - r * step, 0.0), "glow", red, count=1, speed=0.0, life=life - r * 0.035, size=dot,
+                      text="o" + " " * (columns - 1)))
+    foot_y = top - (rows - 1) * step
+    t = start + rows * 0.035
+    for letters in ("o" * columns, "o" * (columns - 1)):
+        out.append(fx(t, "text", at_xyz(0.0, foot_y, 0.0), "glow", red, count=1, speed=0.0, life=life - rows * 0.035, size=dot,
+                      text=letters))
+    done = t + 0.2
+    middle = at_xyz(0.0, top - (rows - 1) * step / 2, 0.0)
+    out += [fx(done, "burst", middle, "sparkle", ["#ff5c78", "#ffd0d8"], count=12, speed=1.5, life=0.5, size=0.06),
+            snd(start, "whoosh", 0.5), snd(done, "chime", 0.45, 0.7)]
+    return out
+
+
+def pushups(c):
+    """A bead of sweat flies off on the way up of each of the three push-ups, and a small cheer when he stands again."""
+    out = []
+    for rep, t in enumerate((3.0, 4.55, 6.1)):
+        out += [fx(t, "burst", "head", "drop", ["#9fdcff", "#ffffff"], count=3 + rep, speed=0.8, life=0.6, size=0.07, gravity=4.0),
+                fx(t - 0.55, "burst", "ground", "dust", ["#d9d2c4", "#bdb6a8"], count=3, speed=0.3, life=0.8, size=0.14)]
+    out += [fx(c.duration - 0.8, "burst", "chest", "sparkle", ["#ffd24a", "#ffffff"], count=14, speed=1.1, life=0.7, size=0.07)]
+    return out
+
+
+def mixamo(name, start=0.0, end=None):
+    return ("mixamo", name, start, end)
+
+
 # ---------------------------------------------------------------- the list
 
 def meshy(clip, start=0.0, end=None):
@@ -491,8 +538,6 @@ EMOTES = [
     dict(id="floss", name="Floss", src=[authored("floss")], loop=True, events=floss, price=1400, accent="#ff4fd8",
          music=music("Pixel Peeker Polka - faster"), desc="The one and only Floss, with rainbow trails off your hands.",
          tags=["dance"]),
-    dict(id="griddy", name="Griddy", src=[authored("griddy")], loop=True, events=griddy, price=1500, accent="#3ff0ff",
-         music=music("Zap Beat"), desc="Heel taps, arm pumps and the goggles. You know the one.", tags=["dance"]),
     # halloween
     dict(id="grave_rise", name="Grave Rise", src=[meshy("Zombie_Scream")], pad=0.8, events=zombie, price=1600, accent="#7fff5c",
          collection=HALLOWEEN, desc="A tombstone grinds out of the earth behind you - and you let out a zombie's scream.",
@@ -511,6 +556,31 @@ EMOTES = [
     dict(id="jingle", name="Jingle Jam", src=[meshy("Cherish_Pop_Dance")], loop=True, events=jingle, price=1700, accent="#3bd16f",
          collection=WINTER, music=music("Jingle Bells 3"),
          desc="Santa hat on, snow falling, Jingle Bells playing - dance it out. Loops until you move.", tags=["winter", "dance"]),
+]
+
+# 2026-11-28: Mixamo dances with elbows and knees (status testing until the owner releases them)
+for _id, _name, _clip, _desc in (
+        ("gangnam_style", "Gangnam Style", "gangnam_style", "Ride the invisible horse - the real thing, knees and all."),
+        ("macarena", "Macarena", "macarena_dance", "Arms out, palms up, hands on the hips. Every move, in order."),
+        ("hiphop_groove", "Hip Hop Groove", "hip_hop_dancing", "A loose hip hop groove with real bounce in the knees."),
+        ("chicken_dance", "Chicken Dance", "chicken_dance", "Flap, wiggle, clap - the wedding classic."),
+        ("twerk", "Twerk", "dancing_twerk", "You know what this is."),
+        ("uprock", "Uprock", "breakdance_uprock", "Breakdance uprock: jerks, burns and attitude."),
+        ("soul_spin", "Soul Spin", "northern_soul_spin", "A northern soul spin and drop - smooth footwork, full turn.")):
+    EMOTES.append(dict(id=_id, name=_name, src=[mixamo(_clip)], loop=True, events=foley, price=1500, accent="#9fe6ff",
+                       status="testing", desc=_desc, tags=["dance"]))
+
+# 2026-11-30: more Mixamo moves (testing)
+EMOTES += [
+    dict(id="freestyle", name="Freestyle", src=[mixamo("dancing")], loop=True, events=freestyle, price=1500, accent="#9fe6ff",
+         status="testing", desc="Loose, easy dancing with whatever comes to mind.", tags=["dance"]),
+    dict(id="swing_dance", name="Swing Dance", src=[mixamo("swing_dancing")], loop=True, events=foley, price=1500,
+         accent="#ffd24a", status="testing", desc="Kicks and swivels straight out of a swing night.", tags=["dance"]),
+    dict(id="loser", name="Loser", src=[mixamo("loser")], loop=True, events=loser, price=1500, accent="#ff2d55",
+         status="testing", desc="An L on the forehead - and a neon one over your head, so nobody misses it.", tags=["troll"]),
+    dict(id="pushups", name="Push-Ups", src=[("seq", ["idle_to_push_up", "push_up", "push_up", "push_up_to_idle"])],
+         events=pushups, price=1500, accent="#7dffb0", status="testing", hands_on_floor=True,
+         desc="Drop down, three clean push-ups, back on your feet. Show-off.", tags=["troll"]),
 ]
 
 # wheel / Store order of the launch set

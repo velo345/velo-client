@@ -29,10 +29,6 @@
    "name": "Backflip"
   },
   {
-   "id": "griddy",
-   "name": "Griddy"
-  },
-  {
    "id": "gangnam_style",
    "name": "Gangnam Style"
   },
@@ -59,6 +55,22 @@
   {
    "id": "soul_spin",
    "name": "Soul Spin"
+  },
+  {
+   "id": "freestyle",
+   "name": "Freestyle"
+  },
+  {
+   "id": "swing_dance",
+   "name": "Swing Dance"
+  },
+  {
+   "id": "loser",
+   "name": "Loser"
+  },
+  {
+   "id": "pushups",
+   "name": "Push-Ups"
   }
  ]
 }
