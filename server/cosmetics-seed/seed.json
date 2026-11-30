@@ -3267,7 +3267,7 @@
 			"id": "emote_loser",
 			"type": "emote",
 			"status": "testing",
-			"rev": 5,
+			"rev": 6,
 			"name": "Loser",
 			"description": "An L on the forehead - and a neon one over your head, so nobody misses it.",
 			"price": 1500,

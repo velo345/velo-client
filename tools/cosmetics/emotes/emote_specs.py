@@ -447,6 +447,8 @@ def loser(c):
     middle = at_xyz(0.0, top - (rows - 1) * step / 2, 0.0)
     out += [fx(done, "burst", middle, "sparkle", ["#ff5c78", "#ffd0d8"], count=12, speed=1.5, life=0.5, size=0.06),
             snd(start, "whoosh", 0.5), snd(done, "chime", 0.45, 0.7)]
+    # every line twice: the game blends them, so the dots glow solid instead of looking thin
+    out += [dict(e) for e in out if e.get("fx") == "text"]
     return out
 
 
