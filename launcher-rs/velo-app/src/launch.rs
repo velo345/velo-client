@@ -323,7 +323,7 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     let env = app.env.clone();
     let handle = ui.handle();
     std::thread::spawn(move || {
-        let mut handle = handle;
+        let handle = handle;
         let started_at = Instant::now();
         match games.launch(&instance, &account(&session), &listener, server.as_deref()) {
             Ok(result) => {

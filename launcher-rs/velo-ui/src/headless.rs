@@ -117,7 +117,7 @@ impl Ui {
             }
             Kind::Scroll(s) => s.content.into_iter().collect(),
             Kind::ScrollBar(_) | Kind::Slider(_) | Kind::Progress(_) | Kind::TextInput(_) | Kind::Combo(_) | Kind::List(_) | Kind::Tabs(_) | Kind::Titled(_) => Vec::new(),
-            Kind::Custom(_) if self.type_name(id) == "Spinner" => Vec::new(),
+            Kind::Custom(_) if matches!(self.type_name(id), "Spinner" | "ColorPicker") => Vec::new(),
             _ => self.content_children(id),
         };
         out.push(Value::Object(o));

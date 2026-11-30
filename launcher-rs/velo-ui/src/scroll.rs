@@ -887,11 +887,7 @@ impl Ui {
 
     pub fn set_slider_value(&mut self, id: NodeId, v: f64) {
         let Some(Kind::Slider(s)) = self.get_mut(id).map(|n| &mut n.kind) else { return };
-        let mut v = v.clamp(s.min.min(s.max), s.max.max(s.min));
-        if s.snap_to_ticks && s.major_tick_unit > 0.0 {
-            let tick = s.major_tick_unit / (s.minor_tick_count as f64 + 1.0);
-            v = s.min + ((v - s.min) / tick).round() * tick;
-        }
+        let v = v.clamp(s.min.min(s.max), s.max.max(s.min));
         if s.value == v {
             return;
         }
@@ -899,6 +895,24 @@ impl Ui {
         self.position_slider_thumb(id);
         self.notify(id, Prop::Value);
         self.request_paint(id);
+    }
+
+    /// `Slider.adjustValue`: what the user's input goes through - clamped and, with `snapToTicks`, on the nearest tick.
+    /// (`set_slider_value` is the plain `setValue`, which never snaps.)
+    pub fn adjust_slider_value(&mut self, id: NodeId, v: f64) {
+        let Some(s) = self.sl(id).cloned() else { return };
+        if s.max <= s.min {
+            return;
+        }
+        let mut v = v.clamp(s.min, s.max);
+        if s.snap_to_ticks && s.major_tick_unit > 0.0 {
+            let tick = s.major_tick_unit / (s.minor_tick_count as f64 + 1.0);
+            let previous = s.min + ((v - s.min) / tick).trunc() * tick;
+            let next = previous + tick;
+            // `Utils.nearest`
+            v = if v - previous < next - v { previous } else { next };
+        }
+        self.set_slider_value(id, v.clamp(s.min, s.max));
     }
 
     pub fn set_slider_range(&mut self, id: NodeId, min: f64, max: f64) {
@@ -1024,7 +1038,7 @@ impl Ui {
                         d.value_changing = true;
                     }
                 } else if self.is_ancestor(track, e.target) {
-                    self.set_slider_value(id, to_value(pos));
+                    self.adjust_slider_value(id, to_value(pos));
                     if let Some(Kind::Slider(d)) = self.get_mut(id).map(|n| &mut n.kind) {
                         d.value_changing = true;
                     }
@@ -1038,14 +1052,21 @@ impl Ui {
                 if let Some(Kind::Slider(d)) = self.get_mut(id).map(|n| &mut n.kind) {
                     d.value_changing = false;
                 }
+                if s.value_changing {
+                    let at = self.slider_value(id);
+                    self.adjust_slider_value(id, at);
+                }
             }
             EventType::KeyPressed => {
                 let step = s.block_increment;
+                // `SliderBehavior.computeIncrement`: with snapping, a step up is at least one tick
+                let tick = s.major_tick_unit / (s.minor_tick_count as f64 + 1.0);
+                let up = if s.snap_to_ticks && step > 0.0 && step < tick { tick } else { step };
                 match e.key {
-                    KeyCode::Left | KeyCode::Down => self.set_slider_value(id, s.value - step),
-                    KeyCode::Right | KeyCode::Up => self.set_slider_value(id, s.value + step),
-                    KeyCode::Home => self.set_slider_value(id, s.min),
-                    KeyCode::End => self.set_slider_value(id, s.max),
+                    KeyCode::Left | KeyCode::Down => self.adjust_slider_value(id, s.value - up),
+                    KeyCode::Right | KeyCode::Up => self.adjust_slider_value(id, s.value + up),
+                    KeyCode::Home => self.adjust_slider_value(id, s.min),
+                    KeyCode::End => self.adjust_slider_value(id, s.max),
                     _ => return,
                 }
                 e.consume();
@@ -1077,6 +1098,11 @@ impl Ui {
         let id = self.alloc(Kind::Progress(Box::new(ProgressData { progress, circular: true })), "ProgressIndicator");
         self.n_mut(id).classes = vec!["progress-indicator".into()];
         self.set_pseudo_bit(id, pseudo::INDETERMINATE, progress < 0.0);
+        // `IndeterminateSpinner`: carries the style class "spinner", so the stylesheet's number-input rule frames it
+        // (the launcher's sign-in spinner shows that frame)
+        let spinner = self.internal_stack(&["spinner"]);
+        self.n_mut(spinner).visible = progress < 0.0;
+        self.add(id, spinner);
         id
     }
 
@@ -1085,8 +1111,14 @@ impl Ui {
         if p.progress == progress {
             return;
         }
+        let circular = p.circular;
         p.progress = progress;
         self.set_pseudo_bit(id, pseudo::INDETERMINATE, progress < 0.0);
+        if circular {
+            if let Some(&spinner) = self.n(id).children.first() {
+                self.n_mut(spinner).visible = progress < 0.0;
+            }
+        }
         self.request_layout(id);
         self.notify(id, Prop::Value);
         if progress < 0.0 {
@@ -1131,6 +1163,10 @@ impl Ui {
     pub(crate) fn layout_progress(&mut self, id: NodeId) {
         let Some(Kind::Progress(p)) = self.get(id).map(|n| &n.kind) else { return };
         if p.circular {
+            if let Some(&spinner) = self.n(id).children.first() {
+                let (w, h) = (self.n(id).width, self.n(id).height);
+                self.resize_relocate(spinner, 0.0, 0.0, w, h);
+            }
             return;
         }
         let progress = p.progress;

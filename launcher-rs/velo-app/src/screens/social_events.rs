@@ -8,6 +8,7 @@ use velo_ui::prelude::*;
 
 pub fn install(app_: &Rc<App>, ui: &mut Ui) {
     crate::screens::social::party_host::install(app_, ui);
+    crate::screens::locker::view::install_loadout_sync(ui);
     // the 3D viewers read worn bodywear from this environment
     velo_ui::skin3d::wear3d::set_env(app_.env.clone());
     let handle = std::sync::Mutex::new(ui.handle());

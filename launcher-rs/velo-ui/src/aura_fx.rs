@@ -1,0 +1,938 @@
+//! Port of `ui/AuraFx`: auras and kill effects in the launcher, drawn from the same [`crate::effects`] code the game
+//! runs - around a live 3D player (a canvas behind and one in front, projected with the viewer's camera and turn),
+//! as Store cards around a dim player shape, and as stills.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use velo_canvas::{BlendMode, Canvas, Color, Font, GraphicsContext, Image as Picture, TextAlignment};
+use velo_core::env::EnvRef;
+
+use crate::effects::java::{Arr, Out, Settings};
+use crate::effects::{aura, killfx};
+use crate::image::Image;
+use crate::node::NodeId;
+use crate::scene3d::view::while_shown;
+use crate::ui::Ui;
+
+/// What to show: an aura id (`None` = nothing) and how it's worn.
+#[derive(Clone, Debug, Default)]
+pub struct Shown {
+    pub id: Option<String>,
+    pub settings: Settings,
+}
+
+/// Model units per block, and where the feet are.
+const UNIT: f64 = 16.0;
+const FEET_Y: f64 = 10.0;
+/// Where the feet really are on a 3D player: its boxes hang down from their top edge.
+const VIEWER_FEET_Y: f64 = 16.0;
+/// Code-rain characters the default font surely has.
+const GLYPHS: &str = "0123457ABCDEFHXZ";
+const MAX_SPRITES: usize = 700;
+const FRAME_NANOS: u64 = 25_000_000;
+/// How far back the camera stands for kill effects.
+const KILL_DISTANCE: f64 = 190.0;
+const CELL_PX: usize = 64;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    /// a glow / star / disc / heart / leaf
+    Dot(i32),
+    /// a beam from (x, y) to (x2, y2)
+    Line,
+    /// an upright card `radius` wide and `x2` tall showing atlas cell `y2`
+    Panel,
+    /// a free quad (wings, ribbons)
+    Quad,
+    /// a newer atlas shape turned by `x2`
+    Atlas(i32),
+}
+
+/// A ground piece that reaches in front of and behind the player: drawn twice, clipped to its half.
+#[derive(Clone)]
+enum Halves {
+    No,
+    /// split at its own middle line (flat sprites, ground glows)
+    Flat,
+    /// {near, far} polygons on screen
+    Split(Vec<f64>, Vec<f64>),
+}
+
+struct Sprite {
+    x: f64,
+    y: f64,
+    depth: f64,
+    radius: f64,
+    rgb: i32,
+    alpha: f64,
+    shape: Shape,
+    x2: f64,
+    y2: f64,
+    corners: [f64; 8],
+    halves: Halves,
+}
+
+impl Sprite {
+    fn new(x: f64, y: f64, depth: f64, radius: f64, rgb: i32, alpha: f32, shape: Shape) -> Sprite {
+        Sprite { x, y, depth, radius, rgb, alpha: alpha as f64, shape, x2: 0.0, y2: 0.0, corners: [0.0; 8], halves: Halves::No }
+    }
+}
+
+struct Projector {
+    cos: f64,
+    sin: f64,
+    cx: f64,
+    cy: f64,
+    focal: f64,
+    distance: f64,
+    feet_y: f64,
+    out: RefCell<Vec<Sprite>>,
+}
+
+impl Projector {
+    /// `[x on screen, y on screen, rz, distance]`
+    fn point(&self, x: f32, y: f32, z: f32) -> Option<[f64; 4]> {
+        let mx = x as f64 * UNIT;
+        let my = self.feet_y - y as f64 * UNIT;
+        let mz = z as f64 * UNIT;
+        let rx = mx * self.cos + mz * self.sin;
+        let rz = -mx * self.sin + mz * self.cos;
+        let d = rz + self.distance;
+        (d >= 5.0).then(|| [self.cx + rx * self.focal / d, self.cy + my * self.focal / d, rz, d])
+    }
+    fn push(&self, s: Sprite) {
+        self.out.borrow_mut().push(s);
+    }
+}
+
+/// A quad whose corners lie on both sides of the player (depth plane rz = 0): its {near, far} polygons.
+fn halves(screen: &[f64; 8], rz: &[f64; 4]) -> Halves {
+    if !rz.iter().any(|&z| z < 0.0) || !rz.iter().any(|&z| z >= 0.0) {
+        return Halves::No;
+    }
+    let (mut near, mut far) = (Vec::new(), Vec::new());
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let (xi, yi) = (screen[i * 2], screen[i * 2 + 1]);
+        if rz[i] < 0.0 {
+            near.extend([xi, yi]);
+        } else {
+            far.extend([xi, yi]);
+        }
+        if (rz[i] < 0.0) != (rz[j] < 0.0) {
+            let t = rz[i] / (rz[i] - rz[j]);
+            let x = xi + (screen[j * 2] - xi) * t;
+            let y = yi + (screen[j * 2 + 1] - yi) * t;
+            near.extend([x, y]);
+            far.extend([x, y]);
+        }
+    }
+    Halves::Split(near, far)
+}
+
+impl Out for Projector {
+    fn sprite(&self, x: f32, y: f32, z: f32, size: f32, rgb: i32, alpha: f32, shape: i32) {
+        if (shape & 0xFF) >= aura::HALO {
+            self.sprite_rot(x, y, z, size, rgb, alpha, shape, 0.0);
+            return;
+        }
+        if alpha <= 0.02 {
+            return;
+        }
+        let mx = x as f64 * UNIT;
+        let my = self.feet_y - y as f64 * UNIT;
+        let mz = z as f64 * UNIT;
+        let rx = mx * self.cos + mz * self.sin;
+        let rz = -mx * self.sin + mz * self.cos;
+        let d = rz + self.distance;
+        if d < 5.0 {
+            return;
+        }
+        let k = self.focal / d;
+        // a soft ground glow wider than its distance to the player's middle lies under the feet: all of it behind them
+        let ground = shape == aura::DISC && rz.abs() < size as f64 * UNIT * 0.9;
+        let depth = if ground { rz.abs().max(0.001) } else { rz };
+        self.push(Sprite::new(self.cx + rx * k, self.cy + my * k, depth, size as f64 * UNIT * k, rgb, alpha, Shape::Dot(shape)));
+    }
+
+    fn sprite_rot(&self, x: f32, y: f32, z: f32, size: f32, rgb: i32, alpha: f32, shape: i32, rot: f32) {
+        if (shape & 0xFF) < aura::HALO {
+            self.sprite(x, y, z, size, rgb, alpha, shape);
+            return;
+        }
+        if alpha <= 0.02 {
+            return;
+        }
+        let Some(c) = self.point(x, y, z) else { return };
+        // a plate lying on the ground around the player: its near half goes in front of the feet
+        let ground = !aura::upright(shape & 0xFF) && c[2].abs() < size as f64 * UNIT * 0.9;
+        let mut s = Sprite::new(c[0], c[1], c[2], size as f64 * UNIT * self.focal / c[3], rgb, alpha, Shape::Atlas(shape));
+        s.x2 = rot as f64;
+        if ground {
+            s.halves = Halves::Flat;
+        }
+        self.push(s);
+    }
+
+    fn quad(&self, q: Arr<f32>, cell: i32, rgb: i32, alpha: f32) {
+        if alpha <= 0.02 {
+            return;
+        }
+        let mut screen = [0.0; 8];
+        let mut rz = [0.0; 4];
+        let mut depth = 0.0;
+        for i in 0..4 {
+            let k = i as i32 * 3;
+            let Some(c) = self.point(q.get(k), q.get(k + 1), q.get(k + 2)) else { return };
+            screen[i * 2] = c[0];
+            screen[i * 2 + 1] = c[1];
+            rz[i] = c[2];
+            depth += c[2] / 4.0;
+        }
+        let mut s = Sprite::new(screen[0], screen[1], depth, 0.0, rgb, alpha, Shape::Quad);
+        s.y2 = cell as f64;
+        s.corners = screen;
+        s.halves = halves(&screen, &rz);
+        self.push(s);
+    }
+
+    fn beam(&self, x1: f32, y1: f32, z1: f32, x2: f32, y2: f32, z2: f32, width: f32, rgb: i32, alpha: f32) {
+        if alpha <= 0.02 {
+            return;
+        }
+        let (Some(a), Some(b)) = (self.point(x1, y1, z1), self.point(x2, y2, z2)) else { return };
+        let k = self.focal / ((a[3] + b[3]) / 2.0);
+        let mut s = Sprite::new(a[0], a[1], (a[2] + b[2]) / 2.0, width as f64 * UNIT * k, rgb, alpha, Shape::Line);
+        s.x2 = b[0];
+        s.y2 = b[1];
+        self.push(s);
+    }
+
+    fn panel(&self, x: f32, y: f32, z: f32, w: f32, h: f32, nx: f32, nz: f32, cell: i32, rgb: i32, alpha: f32) {
+        if alpha <= 0.02 {
+            return;
+        }
+        let Some(c) = self.point(x, y, z) else { return };
+        let k = self.focal / c[3];
+        // turned away from the camera it gets narrow (its normal, turned like the model)
+        let facing = (-(nx as f64) * self.sin + nz as f64 * self.cos).abs();
+        let mut s = Sprite::new(c[0], c[1], c[2], w as f64 * UNIT * k * facing.max(0.15), rgb, alpha, Shape::Panel);
+        s.x2 = h as f64 * UNIT * k;
+        s.y2 = cell as f64;
+        self.push(s);
+    }
+}
+
+/// Whatever `draw` draws, on screen, far to near.
+#[allow(clippy::too_many_arguments)]
+fn project(draw: impl FnOnce(&dyn Out), cx: f64, cy: f64, focal: f64, distance: f64, angle: f64, feet_y: f64) -> Vec<Sprite> {
+    let (sin, cos) = angle.sin_cos();
+    let projector = Projector { cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()) };
+    draw(&projector);
+    let mut out = projector.out.into_inner();
+    let far_first = |a: &Sprite, b: &Sprite| b.depth.total_cmp(&a.depth);
+    if out.len() > MAX_SPRITES {
+        // very dense / fast settings: keep the brightest ones
+        out.sort_by(|a, b| (b.alpha * b.radius).total_cmp(&(a.alpha * a.radius)));
+        out.truncate(MAX_SPRITES);
+    }
+    out.sort_by(far_first);
+    out
+}
+
+// ---- cached pictures ----
+
+/// The pictures a drawing thread keeps: glows, atlas cells, curtains and glyphs.
+#[derive(Default)]
+struct Pictures {
+    glows: HashMap<i32, Rc<Picture>>,
+    cells: HashMap<(i32, i32), Rc<Picture>>,
+    curtains: HashMap<i32, Rc<Picture>>,
+    glyphs: HashMap<(i32, i32), Rc<Picture>>,
+}
+
+thread_local! {
+    static PICTURES: RefCell<Pictures> = RefCell::default();
+}
+
+/// JavaFX's `SmoothMinifier` on one channel: what `new Image(in, w, h, false, true)` does to the atlas.
+fn smooth_minify(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> {
+    let (box_w, box_h) = ((sw + dw - 1) / dw, (sh + dh - 1) / dh);
+    let (left, top) = ((box_w / 2) as i64, (box_h / 2) as i64);
+    let clamp = |v: i64, n: usize| v.clamp(0, n as i64 - 1) as usize;
+    let mut rows = vec![0u8; dw * sh];
+    for y in 0..sh {
+        for x in 0..dw {
+            let at = (x as f64 * (sw as f64 / dw as f64)) as i64;
+            let sum: u32 = (at - left..at - left + box_w as i64).map(|i| src[y * sw + clamp(i, sw)] as u32).sum();
+            rows[y * dw + x] = (sum / box_w as u32) as u8;
+        }
+    }
+    let mut out = vec![0u8; dw * dh];
+    for y in 0..dh {
+        let at = (y as f64 * (sh as f64 / dh as f64)) as i64;
+        for x in 0..dw {
+            let sum: u32 = (at - top..at - top + box_h as i64).map(|j| rows[clamp(j, sh) * dw + x] as u32).sum();
+            out[y * dw + x] = (sum / box_h as u32) as u8;
+        }
+    }
+    out
+}
+
+/// The atlas' alpha at 64 px a cell.
+fn atlas_alpha(env: &EnvRef) -> Arc<Vec<u8>> {
+    static CACHE: OnceLock<Mutex<HashMap<std::path::PathBuf, Arc<Vec<u8>>>>> = OnceLock::new();
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    cache
+        .entry(env.resources.clone())
+        .or_insert_with(|| {
+            let (w, h) = (CELL_PX * aura::ATLAS_COLUMNS as usize, CELL_PX * aura::ATLAS_ROWS as usize);
+            let atlas = crate::wings3d::atlas(env);
+            let (sw, pixels) = (atlas.0, &atlas.1);
+            if sw == 0 {
+                return Arc::new(vec![0; w * h]);
+            }
+            let alpha: Vec<u8> = pixels.iter().map(|p| (p >> 24) as u8).collect();
+            Arc::new(smooth_minify(&alpha, sw, pixels.len() / sw, w, h))
+        })
+        .clone()
+}
+
+/// A soft round glow in `rgb`, 48 px (colours snapped to 16 levels).
+fn glow_image(rgb: i32) -> Rc<Picture> {
+    let key = ((rgb >> 20) & 15) << 8 | ((rgb >> 12) & 15) << 4 | ((rgb >> 4) & 15);
+    PICTURES.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.glows.len() > 600 {
+            p.glows.clear();
+        }
+        p.glows
+            .entry(key)
+            .or_insert_with(|| {
+                const SIZE: usize = 48;
+                let r = ((key >> 8) & 15) as u32 * 17;
+                let g = ((key >> 4) & 15) as u32 * 17;
+                let b = (key & 15) as u32 * 17;
+                let mut px = vec![0u32; SIZE * SIZE];
+                for y in 0..SIZE {
+                    for x in 0..SIZE {
+                        let dx = (x as f64 + 0.5) / SIZE as f64 * 2.0 - 1.0;
+                        let dy = (y as f64 + 0.5) / SIZE as f64 * 2.0 - 1.0;
+                        let d = dx.hypot(dy);
+                        let a = if d >= 1.0 { 0.0 } else { ((-d * d * 9.0).exp() * 0.85 + (-d * d * 2.5).exp() * 0.35) * (1.0 - d).sqrt() };
+                        px[y * SIZE + x] = ((a.min(1.0) * 255.0 + 0.5).floor() as u32) << 24 | r << 16 | g << 8 | b;
+                    }
+                }
+                Rc::new(Picture::from_argb(SIZE, SIZE, px))
+            })
+            .clone()
+    })
+}
+
+/// Atlas cell `cell` tinted `rgb`, 64 px.
+fn cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Rc<Picture> {
+    let key = (cell, rgb & 0xF0F0F0);
+    PICTURES.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.cells.len() > 800 {
+            p.cells.clear();
+        }
+        p.cells
+            .entry(key)
+            .or_insert_with(|| {
+                let atlas = atlas_alpha(env);
+                let width = CELL_PX * aura::ATLAS_COLUMNS as usize;
+                let ox = (cell % aura::ATLAS_COLUMNS) as usize * CELL_PX;
+                let oy = (cell / aura::ATLAS_COLUMNS) as usize * CELL_PX;
+                let tint = (rgb & 0xF0F0F0 | 0x080808) as u32;
+                let mut px = vec![0u32; CELL_PX * CELL_PX];
+                for y in 0..CELL_PX {
+                    for x in 0..CELL_PX {
+                        let a = atlas.get((oy + y) * width + ox + x).copied().unwrap_or(0);
+                        px[y * CELL_PX + x] = (a as u32) << 24 | tint;
+                    }
+                }
+                Rc::new(Picture::from_argb(CELL_PX, CELL_PX, px))
+            })
+            .clone()
+    })
+}
+
+/// A light curtain (bright foot, fading up).
+fn curtain_image(rgb: i32) -> Rc<Picture> {
+    let key = rgb & 0xF0F0F0;
+    PICTURES.with(|p| {
+        p.borrow_mut()
+            .curtains
+            .entry(key)
+            .or_insert_with(|| {
+                let (w, h) = (4, 64);
+                let mut px = vec![0u32; w * h];
+                for y in 0..h {
+                    // 1 at the foot (bottom)
+                    let t = 1.0 - (y as f64 + 0.5) / h as f64;
+                    let a = if t > 0.88 { 1.0 } else { t * 0.62 };
+                    px[y * w..(y + 1) * w].fill(((a * 255.0 + 0.5).floor() as u32) << 24 | (key as u32 & 0xFF_FFFF));
+                }
+                Rc::new(Picture::from_argb(w, h, px))
+            })
+            .clone()
+    })
+}
+
+/// One code glyph, mirrored like in the game.
+fn glyph_image(index: i32, rgb: i32) -> Rc<Picture> {
+    let key = (index, rgb & 0xF0F0F0);
+    PICTURES.with(|p| {
+        p.borrow_mut()
+            .glyphs
+            .entry(key)
+            .or_insert_with(|| {
+                let mut canvas = Canvas::new(10.0, 14.0);
+                if let Some(mut g) = canvas.graphics() {
+                    g.translate(5.0, 7.0);
+                    g.scale(-1.0, 1.0);
+                    g.set_fill(Color::rgb((rgb >> 16) & 0xF0, (rgb >> 8) & 0xF0, rgb & 0xF0));
+                    // the logical font "Monospaced"
+                    let font = Font::weighted("monospace", true, 12.0);
+                    let (ascent, descent) = font.metrics();
+                    g.set_font(font);
+                    g.set_text_align(TextAlignment::Center);
+                    let c = GLYPHS.chars().nth(index.rem_euclid(GLYPHS.len() as i32) as usize).unwrap_or('0');
+                    // textBaseline CENTER
+                    g.fill_text(&c.to_string(), 0.0, (ascent - descent) / 2.0);
+                }
+                Rc::new(Picture::from_argb(10, 14, canvas.read_argb()))
+            })
+            .clone()
+    })
+}
+
+// ---- drawing ----
+
+fn color_of(rgb: i32, alpha: f64) -> Color {
+    Color::rgba((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha)
+}
+
+/// The sprites behind (`front` false) or in front of the player. `additive`: the one-off stills.
+fn draw(env: &EnvRef, g: &mut GraphicsContext, sprites: &[Sprite], front: bool, additive: bool) {
+    g.set_global_blend_mode(if additive { BlendMode::Add } else { BlendMode::SrcOver });
+    let boost = if additive { 1.0 } else { 1.3 };
+    for s in sprites {
+        match &s.halves {
+            Halves::No => {
+                if (s.depth < 0.0) == front {
+                    draw_one(env, g, s, boost);
+                }
+            }
+            half => {
+                // a ground plate around the feet: only this canvas's half of it
+                g.save();
+                let mut path = velo_canvas::skia_safe::PathBuilder::new();
+                match half {
+                    Halves::Split(near, far) => {
+                        let polygon = if front { near } else { far };
+                        for (k, p) in polygon.chunks_exact(2).enumerate() {
+                            if k == 0 {
+                                path.move_to((p[0] as f32, p[1] as f32));
+                            } else {
+                                path.line_to((p[0] as f32, p[1] as f32));
+                            }
+                        }
+                        path.close();
+                    }
+                    _ => {
+                        let r = s.radius.max(1.0) * 2.0;
+                        // seen from above the ground, the near half of a flat ring is the lower half on screen
+                        let top = if front { s.y } else { s.y - r };
+                        path.add_rect(velo_canvas::skia_safe::Rect::from_xywh((s.x - r) as f32, top as f32, (r * 2.0) as f32, r as f32), None, None);
+                    }
+                }
+                g.clip_path(&path.detach());
+                draw_one(env, g, s, boost);
+                g.restore();
+            }
+        }
+    }
+    g.set_global_blend_mode(BlendMode::SrcOver);
+}
+
+fn draw_one(env: &EnvRef, g: &mut GraphicsContext, s: &Sprite, boost: f64) {
+    let alpha = (s.alpha * boost).min(1.0);
+    let c = color_of(s.rgb, alpha);
+    match s.shape {
+        Shape::Panel => {
+            let cell = s.y2 as i32;
+            let w = s.radius.max(1.0);
+            let h = s.x2.max(1.0);
+            g.set_global_alpha(alpha);
+            if cell >= aura::CELL_GLYPH {
+                // a code glyph: the character itself
+                let (gw, gh) = (w / 9.0 * 10.0, h / 12.0 * 14.0);
+                let image = glyph_image(cell - aura::CELL_GLYPH, s.rgb);
+                g.draw_image_sized(&image, s.x - gw / 2.0, s.y - gh / 2.0, gw, gh);
+            } else {
+                let image = curtain_image(s.rgb);
+                g.draw_image_sized(&image, s.x - w / 2.0, s.y - h / 2.0, w, h);
+            }
+            g.set_global_alpha(1.0);
+        }
+        Shape::Quad => {
+            // the cell stretched onto the quad (an affine fit through its first, second and last corner)
+            let q = &s.corners;
+            g.save();
+            g.set_global_alpha(alpha);
+            g.transform(q[6] - q[0], q[7] - q[1], q[2] - q[0], q[3] - q[1], q[0], q[1]);
+            let image = cell_image(env, s.y2 as i32, s.rgb);
+            g.draw_image_sized(&image, 0.0, 0.0, 1.0, 1.0);
+            g.restore();
+        }
+        Shape::Atlas(shape) => {
+            let r = s.radius.max(1.0);
+            g.save();
+            g.set_global_alpha(alpha);
+            g.translate(s.x, s.y);
+            if !aura::upright(shape) {
+                // lying flat: seen from about head height, squashed
+                g.scale(1.0, 0.28);
+            }
+            g.rotate((-s.x2).to_degrees());
+            let image = cell_image(env, aura::cell(shape), s.rgb);
+            g.draw_image_sized(&image, -r, -r, r * 2.0, r * 2.0);
+            g.restore();
+        }
+        Shape::Dot(shape) if shape == aura::HEART => {
+            let r = s.radius.max(1.5);
+            let (x, y) = (s.x as f32, s.y as f32);
+            let r = r as f32;
+            let mut path = velo_canvas::skia_safe::PathBuilder::new();
+            path.move_to((x, y + r * 0.9));
+            path.cubic_to((x - r * 1.4, y - r * 0.1), (x - r * 0.6, y - r * 1.1), (x, y - r * 0.35));
+            path.cubic_to((x + r * 0.6, y - r * 1.1), (x + r * 1.4, y - r * 0.1), (x, y + r * 0.9));
+            path.close();
+            g.set_fill(c);
+            g.fill_path(&path.detach());
+        }
+        Shape::Dot(shape) if shape == aura::LEAF => {
+            let r = s.radius.max(1.5);
+            g.save();
+            g.translate(s.x, s.y);
+            g.rotate((s.rgb.wrapping_mul(37) as f64 + s.depth * 40.0) % 360.0);
+            g.set_fill(c);
+            g.fill_oval(-r * 0.4, -r, r * 0.8, r * 2.0);
+            g.restore();
+        }
+        Shape::Line => {
+            // a soft glow around a sharper line
+            g.save();
+            g.set_line_cap_round();
+            g.set_stroke(c.derive_color(0.0, 1.0, 1.0, 0.35));
+            g.set_line_width((s.radius * 1.1).max(1.2));
+            g.stroke_line(s.x, s.y, s.x2, s.y2);
+            g.set_stroke(c);
+            g.set_line_width((s.radius * 0.4).max(0.6));
+            g.stroke_line(s.x, s.y, s.x2, s.y2);
+            g.restore();
+        }
+        Shape::Dot(shape) => {
+            let r = s.radius.max(1.0);
+            // a cached soft sprite per colour, stamped with the sprite's alpha
+            let glow = glow_image(s.rgb);
+            g.set_global_alpha(alpha);
+            if shape == aura::DISC {
+                g.draw_image_sized(&glow, s.x - r, s.y - r * 0.22, r * 2.0, r * 0.44);
+                g.set_global_alpha(1.0);
+                return;
+            }
+            g.draw_image_sized(&glow, s.x - r, s.y - r, r * 2.0, r * 2.0);
+            g.set_global_alpha(1.0);
+            if shape == aura::STAR {
+                g.save();
+                g.set_stroke(c);
+                g.set_line_cap_round();
+                g.set_line_width((r * 0.12).max(0.6));
+                g.stroke_line(s.x - r * 1.1, s.y, s.x + r * 1.1, s.y);
+                g.stroke_line(s.x, s.y - r * 1.1, s.x, s.y + r * 1.1);
+                g.restore();
+            }
+        }
+    }
+}
+
+/// A dim player shape (cards), `k` pixels per model unit.
+fn silhouette(g: &mut GraphicsContext, cx: f64, cy: f64, k: f64) {
+    g.set_global_blend_mode(BlendMode::SrcOver);
+    g.set_fill(Color::rgb(42, 42, 52));
+    g.fill_round_rect(cx - 4.0 * k, cy - 20.0 * k, 8.0 * k, 8.0 * k, k, k);
+    g.fill_round_rect(cx - 4.0 * k, cy - 12.0 * k, 8.0 * k, 12.0 * k, k, k);
+    g.set_fill(Color::rgb(36, 36, 45));
+    g.fill_round_rect(cx - 8.0 * k, cy - 12.0 * k, 4.0 * k, 12.0 * k, k, k);
+    g.fill_round_rect(cx + 4.0 * k, cy - 12.0 * k, 4.0 * k, 12.0 * k, k, k);
+    g.set_fill(Color::rgb(38, 38, 47));
+    g.fill_round_rect(cx - 4.0 * k, cy, 8.0 * k, 10.0 * k, k, k);
+}
+
+/// Pixels a picture `height` tall moves down for an aura that floats higher.
+fn drop_of(kind: aura::Kind, height: f64) -> f64 {
+    aura::preview_drop(kind) as f64 * UNIT * ((height / 2.0) / 15f64.to_radians().tan()) / 95.0
+}
+
+fn focal_of(height: f64) -> f64 {
+    (height / 2.0) / 15f64.to_radians().tan()
+}
+
+// ---- a canvas node ----
+
+/// A `Canvas` node drawn with the JavaFX canvas API, at the window's scale.
+struct Layer {
+    node: NodeId,
+    canvas: Canvas,
+}
+
+impl Layer {
+    fn new(ui: &mut Ui, w: f64, h: f64) -> Layer {
+        let node = ui.canvas(w, h);
+        Layer { node, canvas: Canvas::new(0.0, 0.0) }
+    }
+
+    fn paint(&mut self, ui: &mut Ui, draw: impl FnOnce(&mut GraphicsContext)) {
+        let (w, h) = (ui.width(self.node), ui.height(self.node));
+        let scale = ui.window_of(self.node).map_or(1.0, |win| ui.window_scale(win));
+        self.canvas.resize((w * scale).round(), (h * scale).round());
+        let image = match self.canvas.graphics() {
+            Some(mut g) => {
+                g.save();
+                g.clear_rect(0.0, 0.0, (w * scale).round(), (h * scale).round());
+                g.scale(scale, scale);
+                draw(&mut g);
+                g.restore();
+                self.canvas.image().map(Image::from_skia)
+            }
+            None => None,
+        };
+        ui.set_canvas_image(self.node, image);
+    }
+}
+
+/// `attach`: shows `shown` (re-read every frame) around the player of a viewer made by `skin3d`. Does nothing for
+/// other nodes, or in performance mode.
+pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -> Shown + 'static) {
+    // Performance mode: no auras on previews.
+    if velo_core::store::load_settings(&velo_core::paths::Layout::new(env.root.clone())).performance_mode {
+        return;
+    }
+    let Some(viewer) = crate::skin3d::viewer(ui, viewer_node) else { return };
+    let mut back = Layer::new(ui, 0.0, 0.0);
+    let mut front = Layer::new(ui, 0.0, 0.0);
+    let (back_node, front_node) = (back.node, front.node);
+    for node in [back_node, front_node] {
+        ui.set_mouse_transparent(node, true);
+        ui.set_managed(node, false);
+    }
+    ui.insert(viewer_node, 0, back_node);
+    ui.add(viewer_node, front_node);
+    let size = move |ui: &mut Ui, wrapper: NodeId| {
+        let (w, h) = (ui.width(wrapper), ui.height(wrapper));
+        ui.set_shape_size(back_node, w, h);
+        ui.set_shape_size(front_node, w, h);
+    };
+    for prop in [crate::node::Prop::Width, crate::node::Prop::Height] {
+        ui.listen(viewer_node, prop, size);
+    }
+    size(ui, viewer_node);
+    let env = env.clone();
+    let mut emitter: Option<Rc<aura::Emitter>> = None;
+    let mut last: Option<u64> = None;
+    while_shown(ui, viewer_node, move |ui, now| {
+        if last.is_some_and(|l| now - l < FRAME_NANOS) {
+            return;
+        }
+        last = Some(now);
+        let s = shown();
+        let Some(kind) = s.id.as_deref().and_then(aura::kind) else {
+            back.paint(ui, |_| {});
+            front.paint(ui, |_| {});
+            emitter = None;
+            return;
+        };
+        if emitter.as_ref().is_none_or(|e| e.kind.get() != kind) {
+            emitter = Some(aura::Emitter::new(kind));
+        }
+        let Some(e) = &emitter else { return };
+        let settings = s.settings;
+        e.update(e.tick(now as i64), settings, 0.0, 0.0, 0.0);
+        let (w, h) = (ui.width(viewer_node), ui.height(viewer_node));
+        let (fov, camera) = viewer.camera();
+        let focal = (h / 2.0) / (fov / 2.0).to_radians().tan();
+        let distance = -camera[2];
+        let angle = viewer.yaw().to_radians();
+        // the real 3D player's feet (and the camera's own height offset)
+        let sprites = project(|out| e.draw(settings, 0.0, 0.0, 0.0, out), w / 2.0, h / 2.0, focal, distance, angle, VIEWER_FEET_Y - camera[1]);
+        back.paint(ui, |g| draw(&env, g, &sprites, false, false));
+        front.paint(ui, |g| draw(&env, g, &sprites, true, false));
+    });
+}
+
+fn burst_sprites(burst: &killfx::Burst, settings: Settings, width: f64, height: f64, angle: f64) -> Vec<Sprite> {
+    let framing = killfx::preview_framing(burst.kind.get());
+    let distance = KILL_DISTANCE * framing.get(1) as f64;
+    let focal = focal_of(height);
+    let k = focal / distance;
+    project(|out| burst.draw(settings, out), width / 2.0, height / 2.0 + (framing.get(0) as f64 * UNIT - FEET_Y) * k, focal, distance, angle, FEET_Y)
+}
+
+fn kill_burst(kind: killfx::Kind, angle: f64) -> Rc<killfx::Burst> {
+    killfx::Burst::new(kind, 7).facing(angle.sin(), -angle.cos())
+}
+
+fn still(width: f64, height: f64, draw: impl FnOnce(&mut GraphicsContext)) -> Option<Image> {
+    let mut canvas = Canvas::new(width, height);
+    {
+        let mut g = canvas.graphics()?;
+        draw(&mut g);
+    }
+    canvas.image().map(Image::from_skia)
+}
+
+thread_local! {
+    static SNAPSHOTS: RefCell<HashMap<String, Image>> = RefCell::default();
+}
+
+fn cached(key: String, render: impl FnOnce() -> Option<Image>) -> Option<Image> {
+    if let Some(found) = SNAPSHOTS.with(|s| s.borrow().get(&key).cloned()) {
+        return Some(found);
+    }
+    let image = render()?;
+    SNAPSHOTS.with(|s| s.borrow_mut().insert(key, image.clone()));
+    Some(image)
+}
+
+/// One still picture of an aura (a few seconds in, around a dim player shape) for long lists; cached. (Java also
+/// keeps these on disk; drawing them here takes milliseconds, so they are only kept in memory.)
+pub fn snapshot(env: &EnvRef, kind: aura::Kind, settings: Settings, width: f64, height: f64) -> Option<Image> {
+    cached(format!("{kind:?}@{settings:?}@{}x{}", width as i64, height as i64), || {
+        let emitter = aura::Emitter::new(kind);
+        for _ in 0..90 {
+            emitter.update(1.0 / 30.0, settings, 0.0, 0.0, 0.0);
+        }
+        snapshot_of(env, &emitter, settings, width, height)
+    })
+}
+
+fn snapshot_of(env: &EnvRef, emitter: &aura::Emitter, settings: Settings, width: f64, height: f64) -> Option<Image> {
+    still_for_gate(env, emitter, settings, width, height, true)
+}
+
+/// The picture of an emitter as `snapshot` frames it; `additive` false = the live card's blending. Public for the
+/// pixel gate, which seeds the emitter.
+#[doc(hidden)]
+pub fn still_for_gate(env: &EnvRef, emitter: &aura::Emitter, settings: Settings, width: f64, height: f64, additive: bool) -> Option<Image> {
+    let kind = emitter.kind.get();
+    let focal = focal_of(height);
+    let distance = 95.0;
+    let cy = height / 2.0 - 6.0 + drop_of(kind, height);
+    let sprites = project(|out| emitter.draw(settings, 0.0, 0.0, 0.0, out), width / 2.0, cy, focal, distance, 0.5, FEET_Y);
+    still(width, height, |g| {
+        draw(env, g, &sprites, false, additive);
+        silhouette(g, width / 2.0, cy, focal / distance);
+        draw(env, g, &sprites, true, additive);
+    })
+}
+
+/// The frames of a looping card picture (`previewFrames`): `layer` 0 = all, 1 = behind the body, 2 = in front.
+pub fn preview_frames(env: &EnvRef, kind: aura::Kind, width: f64, height: f64, frames: usize, fps: f32, layer: u8) -> Vec<Image> {
+    let settings = Settings::default();
+    let emitter = aura::Emitter::new(kind);
+    for _ in 0..120 {
+        emitter.update(1.0 / 30.0, settings, 0.0, 0.0, 0.0);
+    }
+    let focal = focal_of(height);
+    let distance = 95.0;
+    let cy = height / 2.0 - 6.0 + drop_of(kind, height);
+    (0..frames)
+        .filter_map(|i| {
+            emitter.update(1.0 / fps, settings, 0.0, 0.0, 0.0);
+            let angle = 0.5 + 0.35 * (2.0 * std::f64::consts::PI * i as f64 / frames as f64).sin();
+            let sprites = project(|out| emitter.draw(settings, 0.0, 0.0, 0.0, out), width / 2.0, cy, focal, distance, angle, FEET_Y);
+            still(width, height, |g| {
+                if layer != 2 {
+                    draw(env, g, &sprites, false, true);
+                }
+                if layer == 0 {
+                    silhouette(g, width / 2.0, cy, focal / distance);
+                }
+                if layer != 1 {
+                    draw(env, g, &sprites, true, true);
+                }
+            })
+        })
+        .collect()
+}
+
+/// A Store card's picture: the aura around a dim player shape, turning slowly.
+pub fn card(ui: &mut Ui, env: &EnvRef, kind: aura::Kind, settings: impl Fn() -> Settings + 'static, width: f64, height: f64) -> NodeId {
+    // behind / player shape (drawn once) / in front
+    let mut back = Layer::new(ui, width, height);
+    let mut shape = Layer::new(ui, width, height);
+    let mut front = Layer::new(ui, width, height);
+    let pane = ui.stack(&[back.node, shape.node, front.node]);
+    ui.set_mouse_transparent(pane, true);
+    let cy = height / 2.0 - 6.0 + drop_of(kind, height);
+    shape.paint(ui, |g| silhouette(g, width / 2.0, cy, focal_of(height) / 95.0));
+    let env = env.clone();
+    let emitter = aura::Emitter::new(kind);
+    let mut last = 0u64;
+    let mut shape_scale = 1.0;
+    while_shown(ui, pane, move |ui, now| {
+        // ~30 fps, holding still while the page scrolls
+        if now - last < 33_000_000 || crate::render_gate::scrolling() {
+            return;
+        }
+        last = now;
+        let scale = ui.window_of(pane).map_or(1.0, |w| ui.window_scale(w));
+        if scale != shape_scale {
+            shape_scale = scale;
+            shape.paint(ui, |g| silhouette(g, width / 2.0, cy, focal_of(height) / 95.0));
+        }
+        let s = settings();
+        emitter.update(emitter.tick(now as i64), s, 0.0, 0.0, 0.0);
+        // a camera like the viewer's, zoomed so the whole aura fits
+        let angle = now as f64 / 4e9;
+        let sprites = project(|out| emitter.draw(s, 0.0, 0.0, 0.0, out), width / 2.0, cy, focal_of(height), 95.0, angle, FEET_Y);
+        back.paint(ui, |g| draw(&env, g, &sprites, false, false));
+        front.paint(ui, |g| draw(&env, g, &sprites, true, false));
+    });
+    pane
+}
+
+/// Asks a card to start over (`restartKillFx`).
+#[derive(Clone, Default)]
+struct Restart(Rc<Cell<bool>>);
+
+/// Starts a card made by [`kill_fx_card`] over now.
+pub fn restart_kill_fx(ui: &Ui, card: NodeId) {
+    if let Some(r) = ui.data::<Restart>(card) {
+        r.0.set(true);
+    }
+}
+
+/// A Store card / page picture of a kill effect: it plays over and over, on a dim figure until the hit. `on_start`
+/// runs with each play (the sound), `on_leave` when the card leaves the screen (stop the sound).
+#[allow(clippy::too_many_arguments)]
+pub fn kill_fx_card(
+    ui: &mut Ui,
+    env: &EnvRef,
+    kind: killfx::Kind,
+    settings: impl Fn() -> Settings + 'static,
+    width: f64,
+    height: f64,
+    on_start: impl Fn(&mut Ui) + 'static,
+    on_leave: impl Fn(&mut Ui) + 'static,
+) -> NodeId {
+    let mut back = Layer::new(ui, width, height);
+    let mut shape = Layer::new(ui, width, height);
+    let mut front = Layer::new(ui, width, height);
+    let pane = ui.stack(&[back.node, shape.node, front.node]);
+    ui.set_mouse_transparent(pane, true);
+    let angle = 0.45;
+    let framing = killfx::preview_framing(kind);
+    let k = focal_of(height) / (KILL_DISTANCE * framing.get(1) as f64);
+    let cy = height / 2.0 + (framing.get(0) as f64 * UNIT - FEET_Y) * k;
+    let restart = Restart::default();
+    ui.set_data(pane, restart.clone());
+    ui.listen(pane, crate::node::Prop::Scene, move |ui, n| {
+        if ui.window_of(n).is_none() {
+            on_leave(ui);
+        }
+    });
+    let env = env.clone();
+    let mut burst: Option<Rc<killfx::Burst>> = None;
+    let mut idle = 0.4f64;
+    let mut last: Option<u64> = None;
+    while_shown(ui, pane, move |ui, now| {
+        if restart.0.replace(false) {
+            burst = None;
+            idle = 10.0;
+        }
+        if last.is_some_and(|l| now - l < 33_000_000) {
+            return;
+        }
+        let dt = last.map_or(0.0, |l| ((now - l) as f64 / 1e9).min(0.1) as f32);
+        last = Some(now);
+        if burst.as_ref().is_none_or(|b| b.done()) {
+            idle += dt as f64;
+            if idle < if burst.is_none() { 0.4 } else { 0.8 } {
+                back.paint(ui, |_| {});
+                front.paint(ui, |_| {});
+                return;
+            }
+            burst = Some(kill_burst(kind, angle));
+            idle = 0.0;
+            on_start(ui);
+        }
+        let Some(b) = &burst else { return };
+        let s = settings();
+        b.update(dt, s);
+        let sprites = burst_sprites(b, s, width, height, angle);
+        // the victim stands there until the hit
+        let fade = (1.0 - b.time() as f64 * 5.0).max(0.0);
+        shape.paint(ui, |g| {
+            if fade > 0.0 {
+                g.set_global_alpha(fade);
+                silhouette(g, width / 2.0, cy, k);
+                g.set_global_alpha(1.0);
+            }
+        });
+        back.paint(ui, |g| draw(&env, g, &sprites, false, false));
+        front.paint(ui, |g| draw(&env, g, &sprites, true, false));
+    });
+    pane
+}
+
+/// A still of a kill effect at its most striking moment; cached.
+pub fn kill_fx_snapshot(env: &EnvRef, kind: killfx::Kind, settings: Settings, width: f64, height: f64) -> Option<Image> {
+    cached(format!("killfx:{kind:?}@{settings:?}@{}x{}", width as i64, height as i64), || {
+        let burst = kill_burst(kind, 0.45);
+        let steps = (killfx::highlight(kind) * 30.0 + 0.5).floor() as i32;
+        for _ in 0..steps {
+            burst.update(1.0 / 30.0, settings);
+        }
+        let sprites = burst_sprites(&burst, settings, width, height, 0.45);
+        still(width, height, |g| {
+            draw(env, g, &sprites, false, true);
+            draw(env, g, &sprites, true, true);
+        })
+    })
+}
+
+/// Every frame of one play of a kill effect (`killFxFrames`, the website's previews).
+pub fn kill_fx_frames(env: &EnvRef, kind: killfx::Kind, width: f64, height: f64, fps: u32) -> Vec<Image> {
+    let settings = Settings::default();
+    let burst = kill_burst(kind, 0.45);
+    let framing = killfx::preview_framing(kind);
+    let k = focal_of(height) / (KILL_DISTANCE * framing.get(1) as f64);
+    let cy = height / 2.0 + (framing.get(0) as f64 * UNIT - FEET_Y) * k;
+    let frames = ((killfx::duration(kind) as f64 + 0.9) * fps as f64).ceil() as u32;
+    (0..frames)
+        .filter_map(|i| {
+            // a moment of the victim standing, then the effect
+            if i >= fps / 3 {
+                burst.update(1.0 / fps as f32, settings);
+            }
+            let fade = if i < fps / 3 { 1.0 } else { (1.0 - burst.time() as f64 * 5.0).max(0.0) };
+            let sprites = burst_sprites(&burst, settings, width, height, 0.45);
+            still(width, height, |g| {
+                draw(env, g, &sprites, false, true);
+                if fade > 0.0 {
+                    g.set_global_alpha(fade);
+                    silhouette(g, width / 2.0, cy, k);
+                    g.set_global_alpha(1.0);
+                }
+                draw(env, g, &sprites, true, true);
+            })
+        })
+        .collect()
+}

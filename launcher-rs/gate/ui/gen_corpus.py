@@ -295,7 +295,12 @@ def requests():
         n('ComboBox', None, items=['News', 'Update'], selected=0, editable=True, prefW=160),
         n('ComboBox', None, items=['News', 'Update'], selected=1, prefW=160),
     ])
-    return [scene('requests', 900, 520, n('VBox', 'root', spacing=18, padding=16, fill=False, children=[menu, baseline, flows, others]))]
+    pickers = n('HBox', None, spacing=12, prefH=80, minH=80, children=[
+        n('ColorPicker', None, value='#d7262d'),
+        n('ColorPicker', 'button swatch-picker', value='#4f7dff', style='-fx-color-label-visible: false;'),
+        n('ColorPicker', 'swatch-picker', value='#00ff00'),
+    ])
+    return [scene('requests', 900, 520, n('VBox', 'root', spacing=18, padding=16, fill=False, children=[menu, baseline, flows, others, pickers]))]
 
 
 def main():

@@ -419,6 +419,7 @@ impl Ui {
         }
     }
     /// `setBlendMode`
+    /// `setBlendMode`; `Plus` stands for JavaFX's `ADD` and is drawn with its formula.
     pub fn set_blend_mode(&mut self, id: NodeId, mode: Option<skia_safe::BlendMode>) {
         if self.change(id, |n| &mut n.blend, mode) {
             self.request_paint(id);
@@ -653,11 +654,18 @@ impl Ui {
 
     // ---- geometry ----
 
+    /// `getWidth()`: a Region's laid out width, a Canvas's own width.
     pub fn width(&self, id: NodeId) -> f64 {
-        self.get(id).map_or(0.0, |n| n.width)
+        self.get(id).map_or(0.0, |n| match &n.kind {
+            Kind::Canvas(c) => c.width,
+            _ => n.width,
+        })
     }
     pub fn height(&self, id: NodeId) -> f64 {
-        self.get(id).map_or(0.0, |n| n.height)
+        self.get(id).map_or(0.0, |n| match &n.kind {
+            Kind::Canvas(c) => c.height,
+            _ => n.height,
+        })
     }
     pub fn layout_x(&self, id: NodeId) -> f64 {
         self.get(id).map_or(0.0, |n| n.layout_x)

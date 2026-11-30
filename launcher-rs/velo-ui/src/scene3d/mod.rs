@@ -96,7 +96,7 @@ pub struct Scene3D {
     nodes: Vec<Node>,
     meshes: Vec<Mesh>,
     frames: RefCell<Vec<Option<Arc<Vec<Option<[[f32; 3]; 3]>>>>>>,
-    materials: Vec<Material>,
+    materials: Vec<Arc<Material>>,
     transforms: Vec<Transform>,
     free_nodes: Vec<u32>,
     free_meshes: Vec<u32>,
@@ -124,6 +124,80 @@ pub struct RenderParams {
 impl Frame {
     pub fn to_image(&self) -> Option<crate::image::Image> {
         crate::image::Image::from_argb_premul(self.w, self.h, &self.argb)
+    }
+}
+
+/// A prepared frame: its triangles in screen space with their materials.
+#[derive(Default)]
+pub struct Job {
+    w: usize,
+    h: usize,
+    fill: [u8; 4],
+    samples: usize,
+    near: f64,
+    z_scale: f64,
+    tris: Vec<Tri>,
+    materials: Vec<Arc<Material>>,
+    lighting: Lighting,
+}
+
+impl Job {
+    /// Draws it, on all cores.
+    pub fn raster(self) -> Frame {
+        if self.tris.is_empty() && self.samples == 0 {
+            return Frame { w: self.w, h: self.h, argb: vec![0; self.w * self.h] };
+        }
+        // buffers: premultiplied fill colour in every sample, kept between frames (fresh pages cost more than drawing)
+        let Job { w, h, fill, samples: spp, near, z_scale, ref tris, ref materials, ref lighting } = self;
+        let (mut color, mut depth) = BUFFERS.with(|b| std::mem::take(&mut *b.borrow_mut()));
+        color.resize(w * h * SAMPLES, [0; 4]);
+        depth.resize(w * h * SAMPLES, 0);
+        // many narrow bands taken in turn: the figure sits in the middle, equal slices would leave threads idle
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(10).min((h / 16).max(1));
+        let rows_per_band = (h / (threads * 6)).max(8);
+        {
+            let bands: Vec<(usize, &mut [[u8; 4]], &mut [u32])> = color
+                .chunks_mut(rows_per_band * w * SAMPLES)
+                .zip(depth.chunks_mut(rows_per_band * w * SAMPLES))
+                .enumerate()
+                .map(|(i, (c, d))| (i * rows_per_band, c, d))
+                .collect();
+            let queue = std::sync::Mutex::new(bands);
+            let work = || loop {
+                let Some((y0, c, d)) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
+                let rows = c.len() / (w * SAMPLES);
+                c.fill(fill);
+                d.fill(raster::DEPTH_MAX);
+                let mut t = Target { w, y0, rows, color: c, depth: d, near, z_scale, samples: spp };
+                for tri in tris.iter() {
+                    if tri.max_y < y0 as f32 - 1.0 || tri.min_y > (y0 + rows) as f32 + 1.0 {
+                        continue;
+                    }
+                    raster::draw(&mut t, tri, &materials[tri.material as usize], lighting);
+                }
+            };
+            std::thread::scope(|s| {
+                for _ in 1..threads {
+                    s.spawn(work);
+                }
+                work();
+            });
+        }
+        // resolve
+        let mut argb = Vec::with_capacity(w * h);
+        for px in 0..w * h {
+            let mut acc = [0u32; 4];
+            for s in 0..spp {
+                let c = color[px * SAMPLES + s];
+                for k in 0..4 {
+                    acc[k] += c[k] as u32;
+                }
+            }
+            let v = acc.map(|a| (a + spp as u32 / 2) / spp as u32);
+            argb.push(v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]);
+        }
+        BUFFERS.with(|b| *b.borrow_mut() = (color, depth));
+        Frame { w, h, argb }
     }
 }
 
@@ -172,6 +246,16 @@ impl Scene3D {
         self.free_nodes.push(n.0);
     }
 
+    /// Takes a node out for good, leaving its mesh and material alone.
+    pub fn free_node(&mut self, n: N3) {
+        if let Some(parent) = self.nodes[n.0 as usize].parent {
+            self.remove_child(parent, n);
+        }
+        self.nodes[n.0 as usize].kind = Kind::Group;
+        self.nodes[n.0 as usize].transforms.clear();
+        self.free_nodes.push(n.0);
+    }
+
     pub fn free_mesh(&mut self, id: MeshId) {
         if !self.free_meshes.contains(&id.0) {
             self.meshes[id.0 as usize] = Mesh::default();
@@ -182,7 +266,7 @@ impl Scene3D {
 
     pub fn free_material(&mut self, id: MaterialId) {
         if !self.free_materials.contains(&id.0) {
-            self.materials[id.0 as usize] = Material::default();
+            self.materials[id.0 as usize] = Arc::default();
             self.free_materials.push(id.0);
         }
     }
@@ -217,6 +301,12 @@ impl Scene3D {
     pub fn set_camera(&mut self, cam: N3, fov: f64, near: f64, far: f64) {
         if let Kind::Camera { fov: f, near: n, far: fr } = &mut self.nodes[cam.0 as usize].kind {
             (*f, *n, *fr) = (fov, near, far);
+        }
+    }
+    pub fn camera_fov(&self, cam: N3) -> f64 {
+        match self.nodes[cam.0 as usize].kind {
+            Kind::Camera { fov, .. } => fov,
+            _ => 30.0,
         }
     }
     pub fn set_light_on(&mut self, n: N3, on: bool) {
@@ -312,6 +402,11 @@ impl Scene3D {
         self.nodes[n.0 as usize].transforms.push(id);
         id
     }
+    /// A transform not on any node yet (see `share_transforms`)
+    pub fn new_transform(&mut self, t: Transform) -> TransformId {
+        self.transforms.push(t);
+        TransformId(self.transforms.len() as u32 - 1)
+    }
     /// A free transform to add to several nodes or set later
     pub fn transform_mut(&mut self, t: TransformId) -> &mut Transform {
         &mut self.transforms[t.0 as usize]
@@ -346,14 +441,15 @@ impl Scene3D {
     }
     pub fn add_material(&mut self, m: Material) -> MaterialId {
         if let Some(i) = self.free_materials.pop() {
-            self.materials[i as usize] = m;
+            self.materials[i as usize] = Arc::new(m);
             return MaterialId(i);
         }
-        self.materials.push(m);
+        self.materials.push(Arc::new(m));
         MaterialId(self.materials.len() as u32 - 1)
     }
     pub fn material_mut(&mut self, id: MaterialId) -> &mut Material {
-        &mut self.materials[id.0 as usize]
+        // a frame being drawn keeps the old one
+        Arc::make_mut(&mut self.materials[id.0 as usize])
     }
 
     // ---- geometry ----
@@ -443,10 +539,15 @@ impl Scene3D {
     }
 
     pub fn render(&self, root: N3, p: &RenderParams) -> Frame {
+        self.prepare(root, p).raster()
+    }
+
+    /// Everything of a frame that needs the scene (transform, light, clip, cull), ready to be drawn on any thread.
+    pub fn prepare(&self, root: N3, p: &RenderParams) -> Job {
         let w = ((p.width * p.scale).round() as usize).max(1);
         let h = ((p.height * p.scale).round() as usize).max(1);
         let Kind::Camera { fov, near, far } = self.nodes[p.camera.0 as usize].kind else {
-            return Frame { w, h, argb: vec![0; w * h] };
+            return Job { w, h, ..Job::default() };
         };
         let cam_world = self.world(p.camera);
         let to_view = cam_world.inverse();
@@ -462,11 +563,13 @@ impl Scene3D {
         let lighting = Lighting { ambient: [ambient[0].min(1.0), ambient[1].min(1.0), ambient[2].min(1.0)], lights };
 
         let mut tris: Vec<Tri> = Vec::new();
+        let mut materials: Vec<Arc<Material>> = Vec::new();
         for (n, world) in &draws {
             let Kind::MeshView { mesh, material, cull } = &self.nodes[n.0 as usize].kind else { continue };
             let m = &self.meshes[mesh.0 as usize];
             let frames = self.corner_frames(*mesh);
-            let mat = &self.materials[material.0 as usize];
+            let slot = materials.len() as u32;
+            materials.push(self.materials[material.0 as usize].clone());
             let to_view_m = to_view.mul(world);
             for f in 0..m.face_count() {
                 if frames[f * 3].is_none() {
@@ -515,66 +618,15 @@ impl Scene3D {
                     if keep {
                         let min_y = v.iter().fold(f64::MAX, |m, c| m.min(c.sy)) as f32;
                         let max_y = v.iter().fold(f64::MIN, |m, c| m.max(c.sy)) as f32;
-                        tris.push(Tri { v, material: mat, lighting: &lighting, min_y, max_y });
+                        tris.push(Tri { v, material: slot, min_y, max_y });
                     }
                 }
             }
         }
 
-        // buffers: premultiplied fill colour in every sample, kept between frames (fresh pages cost more than drawing)
         let fill = [p.fill.r * p.fill.a, p.fill.g * p.fill.a, p.fill.b * p.fill.a, p.fill.a].map(|v| (v * 255.0 + 0.5) as u8);
-        let spp = if p.antialiasing { SAMPLES } else { 1 };
-        let (mut color, mut depth) = BUFFERS.with(|b| std::mem::take(&mut *b.borrow_mut()));
-        color.resize(w * h * SAMPLES, [0; 4]);
-        depth.resize(w * h * SAMPLES, 0);
-        // many narrow bands taken in turn: the figure sits in the middle, equal slices would leave threads idle
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(10).min((h / 16).max(1));
-        let rows_per_band = (h / (threads * 6)).max(8);
-        let z_scale = far / (far - near);
-        {
-            let bands: Vec<(usize, &mut [[u8; 4]], &mut [u32])> = color
-                .chunks_mut(rows_per_band * w * SAMPLES)
-                .zip(depth.chunks_mut(rows_per_band * w * SAMPLES))
-                .enumerate()
-                .map(|(i, (c, d))| (i * rows_per_band, c, d))
-                .collect();
-            let queue = std::sync::Mutex::new(bands);
-            let tris = &tris;
-            let work = || loop {
-                let Some((y0, c, d)) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
-                let rows = c.len() / (w * SAMPLES);
-                c.fill(fill);
-                d.fill(raster::DEPTH_MAX);
-                let mut t = Target { w, y0, rows, color: c, depth: d, near, z_scale, samples: spp };
-                for tri in tris.iter() {
-                    if tri.max_y < y0 as f32 - 1.0 || tri.min_y > (y0 + rows) as f32 + 1.0 {
-                        continue;
-                    }
-                    raster::draw(&mut t, tri);
-                }
-            };
-            std::thread::scope(|s| {
-                for _ in 1..threads {
-                    s.spawn(work);
-                }
-                work();
-            });
-        }
-        // resolve
-        let mut argb = Vec::with_capacity(w * h);
-        for px in 0..w * h {
-            let mut acc = [0u32; 4];
-            for s in 0..spp {
-                let c = color[px * SAMPLES + s];
-                for k in 0..4 {
-                    acc[k] += c[k] as u32;
-                }
-            }
-            let v = acc.map(|a| (a + spp as u32 / 2) / spp as u32);
-            argb.push(v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]);
-        }
-        BUFFERS.with(|b| *b.borrow_mut() = (color, depth));
-        Frame { w, h, argb }
+        let samples = if p.antialiasing { SAMPLES } else { 1 };
+        Job { w, h, fill, samples, near, z_scale: far / (far - near), tris, materials, lighting }
     }
 
     fn parent_world(&self, n: N3) -> Aff {

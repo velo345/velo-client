@@ -3270,6 +3270,8 @@ dependencies = [
  "flate2",
  "image",
  "regex",
+ "rodio",
+ "serde",
  "serde_json",
  "velo-canvas",
  "velo-core",

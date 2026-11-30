@@ -151,6 +151,17 @@ ui.set_fixed_clock(Some(0));                   // freeze GIFs and spinners
 Drive input with `pointer_moved`, `pointer_button`, `key_event`, `text_typed`, `pointer_scroll`, `files_dropped`.
 Geometry gate against real JavaFX: `gate/ui/` (see `gate/ui/run.sh`).
 
+## 3D (no GPU: a software rasteriser that follows JavaFX's ES2 pipeline)
+| Java | Rust |
+|---|---|
+| `Group`, `MeshView`, `TriangleMesh`, `Box`, `Sphere`, `PhongMaterial`, `AmbientLight`, `PointLight`, `PerspectiveCamera`, `Rotate`/`Translate`/`Scale`/`Affine` | `scene3d::{Scene3D, Mesh, Material, Texture, Transform}` |
+| `SubScene` in a `StackPane` | `scene3d::view::sub_scene(ui, scene, root, camera)`; `view.update(ui, \|s\| ..)` redraws |
+| `AnimationTimer` on a viewer | `scene3d::view::while_shown(ui, node, \|ui, now_ns\| ..)` |
+| `ui/PlayerSkin3DView`, `ui/Wear3D` | `skin3d` |
+| `ui/EmoteFigureFx` | `emote_figure` |
+
+Gates: `gate/ui/scene3d.sh` (engine, 36 scenes), `gate/ui/skin3d.sh` (the real viewer classes).
+
 ## Not there yet
-`DatePicker`, `Spinner`, JavaFX's `ColorPicker`, 3D (`SubScene`, meshes), `PerspectiveTransform`,
-text selection by touch, right-to-left text, complex script shaping.
+`PerspectiveTransform`, text selection by touch, right-to-left text,
+complex script shaping. Shape bounds with wide strokes on arcs can be 1 px smaller than JavaFX's.

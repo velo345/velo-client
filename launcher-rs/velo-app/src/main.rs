@@ -90,12 +90,14 @@ fn main() {
         safe_graphics: started.safe_graphics,
         cli_launch: started.cli_launch,
     };
+    let config = boot.env.config();
     let result = velo_ui::app::run(ui, move |ui| app::start(ui, boot));
     if let Err(e) = result {
         velo_system::log::info(format!("The window could not open: {e}"));
         std::process::exit(1);
     }
     // `Application.stop`
+    app::save_window_placement(&config);
     velo_system::instant_play::shutdown();
     ui = Ui::bare();
     drop(ui);

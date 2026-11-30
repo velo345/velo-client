@@ -30,6 +30,14 @@ pub enum BlendMode {
 }
 
 impl BlendMode {
+    fn apply(self, paint: &mut skia_safe::Paint) {
+        if self == BlendMode::Add {
+            paint.set_blender(javafx_add());
+        } else {
+            paint.set_blend_mode(self.skia());
+        }
+    }
+
     fn skia(self) -> skia_safe::BlendMode {
         use skia_safe::BlendMode as B;
         match self {
@@ -49,6 +57,22 @@ impl BlendMode {
             BlendMode::Exclusion => B::Exclusion,
         }
     }
+}
+
+/// JavaFX's `BlendMode.ADD` (its `Blend_ADD` shader): colours add, less what both layers would cover, so alpha ends
+/// up as with normal blending. Not Skia's `Plus`.
+pub fn javafx_add() -> skia_safe::Blender {
+    thread_local! {
+        static ADD: skia_safe::Blender = {
+            let sksl = "half4 main(half4 src, half4 dst) {
+                half4 mixed = max(dst * src.a + src * dst.a - src.a * dst.a, 0.0);
+                return min(dst + src - mixed, 1.0);
+            }";
+            let effect = skia_safe::RuntimeEffect::make_for_blender(sksl, None).expect("the ADD blender compiles");
+            effect.make_blender(skia_safe::Data::new_empty(), None).expect("the ADD blender")
+        };
+    }
+    ADD.with(Clone::clone)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,7 +239,7 @@ impl<'c> GraphicsContext<'c> {
         let s = &self.state.current;
         let mut p = skia_safe::Paint::default();
         p.set_anti_alias(true);
-        p.set_blend_mode(s.blend.skia());
+        s.blend.apply(&mut p);
         match source {
             Paint::Color(c) => {
                 let mut c4 = c.color4f();
@@ -362,6 +386,11 @@ impl<'c> GraphicsContext<'c> {
         self.sk.draw_path(&path, &p);
     }
 
+    /// `beginPath() .. clip()`: later drawing stays inside the path, until `restore`.
+    pub fn clip_path(&mut self, path: &skia_safe::Path) {
+        self.sk.clip_path(path, skia_safe::ClipOp::Intersect, true);
+    }
+
     /// Fills / strokes any Skia path with the current paints.
     pub fn fill_path(&mut self, path: &skia_safe::Path) {
         let p = self.fill_paint(*path.bounds());
@@ -398,7 +427,7 @@ impl<'c> GraphicsContext<'c> {
         let filter = if s.smoothing { FilterMode::Linear } else { FilterMode::Nearest };
         let mut p = skia_safe::Paint::default();
         p.set_anti_alias(false);
-        p.set_blend_mode(s.blend.skia());
+        s.blend.apply(&mut p);
         p.set_alpha_f(s.alpha as f32);
         (SamplingOptions::new(filter, MipmapMode::None), p)
     }

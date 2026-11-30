@@ -189,6 +189,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_home(Some(HomeNodes { hero, center, top_row, lobby, footer, right, tag_column, party_chat: chat }));
     app.set_content(ui, hero);
     app.refresh_launch_bar(ui);
+    crate::screens::onboarding::maybe_start_pending_tour(ui);
 }
 
 fn add_party_chat(ui: &mut Ui, right: NodeId) -> (NodeId, NodeId) {

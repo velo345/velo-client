@@ -351,8 +351,8 @@ pub fn start(app: &Rc<App>, ui: &mut Ui, at: usize) {
     ui.add_class(root, "tour-root");
     ui.set_pick_on_bounds(root, true);
     let shell = app.shell();
+    // the layers stack sizes it (inside the window frame's border)
     ui.add(shell.layers, root);
-    ui.set_managed(root, false);
 
     let tour = Rc::new(Tour {
         index: Cell::new(at.min(steps.len() - 1)),
@@ -372,23 +372,23 @@ pub fn start(app: &Rc<App>, ui: &mut Ui, at: usize) {
         hole: hole.clone(),
         pulsing: Cell::new(None),
     });
-    let layers = shell.layers;
     let size = {
         let tour = tour.clone();
         Rc::new(move |ui: &mut Ui| {
             if !ui.exists(tour.root) {
                 return;
             }
-            let (w, h) = (ui.width(layers), ui.height(layers));
-            ui.resize_relocate(tour.root, 0.0, 0.0, w, h);
-            ui.resize(tour.scrim, w.max(1.0), h.max(1.0));
+            let (w, h) = (ui.width(tour.root), ui.height(tour.root));
+            // a canvas is not resizable: its width and height are set
+            ui.set_shape_size(tour.scrim, w.max(1.0), h.max(1.0));
             tour.redraw(ui);
         })
     };
-    let s = size.clone();
-    ui.listen(layers, Prop::Width, move |ui, _| s(ui));
-    let s = size.clone();
-    ui.listen(layers, Prop::Height, move |ui, _| s(ui));
+    for property in [Prop::Width, Prop::Height] {
+        let s = size.clone();
+        ui.listen(root, property, move |ui, _| s(ui));
+    }
+    ui.layout();
     size(ui);
     let t = {
         let (h, tour_ref) = (hole.clone(), tour.clone());

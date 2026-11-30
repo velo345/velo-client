@@ -8,6 +8,7 @@ use crate::screens::{kit, velo_color_picker};
 use crate::widgets;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use velo_core::files::java_fixed;
 use velo_core::data::name_style_setting;
 use velo_core::shared::name_style::{self, Effect, NameStyle};
 use velo_ui::prelude::*;
@@ -481,7 +482,8 @@ fn colors(ui: &mut Ui, redraw: &Refresh) -> NodeId {
                 }
             });
             let hw = ui.width(hue_box);
-            ui.resize_relocate(hue_knob, h * hw - 3.0, -3.0, 6.0, 18.0);
+            // only moved, as in Java: an unmanaged region never gets a size there, so the knob stays invisible
+            ui.relocate(hue_knob, h * hw - 3.0, -3.0);
         })
     };
     let p = place.clone();
@@ -614,10 +616,10 @@ fn motion(ui: &mut Ui, redraw: &Refresh) -> NodeId {
     let current = style();
     let speed = ui.slider(f64::from(name_style::MIN_SPEED), f64::from(name_style::MAX_SPEED), f64::from(current.speed));
     ui.set_disable(speed, !current.effect.animated());
-    let speed_value = widgets::label(ui, &format!("{:.1}x", f64::from(current.speed) / 10.0), &["t-muted"]);
+    let speed_value = widgets::label(ui, &format!("{}x", java_fixed(f64::from(current.speed) / 10.0, 1)), &["t-muted"]);
     ui.listen(speed, Prop::Value, move |ui, s| {
         let v = ui.slider_value(s).round() as i32;
-        ui.set_text(speed_value, &format!("{:.1}x", f64::from(v) / 10.0));
+        ui.set_text(speed_value, &format!("{}x", java_fixed(f64::from(v) / 10.0, 1)));
         let mut look = style();
         if v != look.speed {
             look.speed = v;

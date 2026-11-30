@@ -120,7 +120,7 @@ public class DumpLauncher {
 	}
 
 	/**
-	 * Steps the tour doesn't have: one per line, "name action;action". Actions: text:Label[#n] and class:name[#n] (press the
+	 * Steps the tour doesn't have: one per line, "name action;action". Actions: text:Label[#n], item:Menu entry and class:name[#n] (press the
 	 * n-th shown match, or its button), wait:ms, close (the topmost dialog or popup). Then the picture and the boxes.
 	 */
 	static void drive(Path out, Path script) {
@@ -193,6 +193,20 @@ public class DumpLauncher {
 			nth = Integer.parseInt(want.substring(hash + 1));
 			want = want.substring(0, hash);
 		}
+		// item:Name - an entry of the open menu (its skin takes no synthetic click)
+		if (kind.equals("item")) {
+			for (Window w : windows) {
+				if (w instanceof javafx.scene.control.ContextMenu menu) {
+					for (javafx.scene.control.MenuItem item : menu.getItems()) {
+						if (want.equals(item.getText())) {
+							menu.hide();
+							item.fire();
+							return;
+						}
+					}
+				}
+			}
+		}
 		for (Window w : windows) {
 			List<Node> found = new ArrayList<>();
 			find(w.getScene().getRoot(), kind, want, found);
@@ -223,6 +237,10 @@ public class DumpLauncher {
 
 	static void press(Node node) {
 		for (Node n = node; n != null; n = n.getParent()) {
+			if (n instanceof javafx.scene.control.MenuButton m) {
+				m.show();
+				return;
+			}
 			if (n instanceof javafx.scene.control.ButtonBase b) {
 				b.fire();
 				return;

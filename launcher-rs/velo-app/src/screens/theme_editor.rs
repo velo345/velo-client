@@ -264,6 +264,15 @@ fn picker(ui: &mut Ui, argb: i32, change: impl Fn(i32) -> Edit + 'static) -> Nod
     let node = velo_color_picker::build(ui, widgets::argb(with_alpha(argb)));
     ui.add_classes(node, &["button", "swatch-picker"]);
     ui.set_style(node, "-fx-color-label-visible: false;");
+    // (the engine's picker has neither `-fx-color-label-visible` nor `-fx-width` on its swatch)
+    ui.set_min_size(node, 0.0, 0.0);
+    ui.set_max_size(node, USE_PREF_SIZE, USE_PREF_SIZE);
+    if let Some(text) = ui.lookup(node, ".color-picker-label") {
+        ui.set_text(text, "");
+    }
+    if let Some(rect) = ui.lookup(node, ".picker-color-rect") {
+        ui.set_shape_size(rect, 40.0, 24.0);
+    }
     widgets::tooltip(ui, node, "Any colour");
     velo_color_picker::set_on_commit(ui, node, move |ui, color| {
         let [r, g, b, _] = color.bytes();

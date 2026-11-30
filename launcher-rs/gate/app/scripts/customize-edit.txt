@@ -1,0 +1,2 @@
+99-custom-edit class:nav-item#9;text:Server list;text:Solid;text:Minecraft's;text:Loading screen;text:Colour;wait:800
+99-custom-glass class:nav-item#9;text:Menus;text:Back to default

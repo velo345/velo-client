@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::css::Stylesheet;
 use crate::geom::{Bounds, Point};
-use crate::node::{pseudo, Cursor, Kind, Listener, Node, NodeId, Prop};
+use crate::node::{Geometry, pseudo, Cursor, Kind, Listener, Node, NodeId, Prop};
 use crate::style::{self, Computed};
 
 /// The Java launcher's stylesheet, unchanged.
@@ -550,7 +550,7 @@ impl Ui {
             .map(WindowId)
     }
 
-    fn notify_scene(&mut self, id: NodeId) {
+    pub(crate) fn notify_scene(&mut self, id: NodeId) {
         let mut stack = vec![id];
         let mut with = Vec::new();
         while let Some(at) = stack.pop() {
@@ -686,9 +686,21 @@ impl Ui {
             || old.hbar_policy != computed.hbar_policy
             || old.vbar_policy != computed.vbar_policy;
         let n = self.n_mut(id);
+        // the stylesheet wins over what code set on a Rectangle, as for any styleable property
+        let mut resized = false;
+        if let Kind::Shape(geometry) = &mut n.kind {
+          if let Geometry::Rect { arc_width, arc_height, .. } = &mut **geometry {
+            for (field, css) in [(arc_width, computed.arc_width), (arc_height, computed.arc_height)] {
+                if let Some(v) = css.filter(|v| *v != *field) {
+                    *field = v;
+                    resized = true;
+                }
+            }
+          }
+        }
         n.style = Rc::new(computed);
         n.style_dirty = false;
-        if moved {
+        if moved || resized {
             self.request_layout(id);
         }
     }
@@ -965,13 +977,21 @@ impl Ui {
         };
         self.mark_style(root);
         self.request_layout(root);
+        // a tree built before its window: its `sceneProperty` listeners hear about it now
+        self.notify_scene(root);
         self.wake();
         id
     }
 
     pub fn close_window(&mut self, id: WindowId) {
+        let mut roots = Vec::new();
         if let Some(w) = self.windows.get_mut(id.0) {
             w.alive = false;
+            roots.push(w.root);
+            roots.extend(w.overlays.iter().copied());
+        }
+        for root in roots {
+            self.notify_scene(root);
         }
         if id.0 == 0 {
             self.quit.set(true);

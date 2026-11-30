@@ -44,3 +44,31 @@ w(config / 'quick_launch.json', [{'instanceId': 'p-survival', 'serverAddress': N
                                  {'instanceId': 'p-pvp', 'serverAddress': 'pvp.example.org', 'lastLaunchedEpochMillis': NOW - 86400000}])
 w(config / 'playtime.json', {'millisByProfile': {'p-survival': 45296000, 'p-pvp': 5400000}, 'sessionsByProfile': {'p-survival': 21, 'p-pvp': 4},
                              'longestSessionMillis': 9000000})
+
+# VELO_GATE_MEDIA=1: clips and screenshots for the Media page (made with FFmpeg's test picture)
+import os, subprocess
+if os.environ.get('VELO_GATE_MEDIA'):
+    game = root / 'instances' / 'p-survival'
+    clips, shots = game / 'velo-clips', game / 'screenshots'
+    clips.mkdir(parents=True, exist_ok=True)
+    shots.mkdir(parents=True, exist_ok=True)
+
+    def ff(*args):
+        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *map(str, args)], check=True)
+
+    def stamp(path, minutes):
+        os.utime(path, (NOW / 1000 - minutes * 60,) * 2)
+
+    source = ['-f', 'lavfi', '-i', 'testsrc=duration=2:size=640x360:rate=20']
+    ff(*source, '-c:v', 'mjpeg', '-q:v', '5', clips / 'fight.avi')
+    ff(*source, '-pix_fmt', 'yuv420p', clips / 'clip.mp4')
+    for name in ('fight', 'clip'):
+        ff(*source, '-frames:v', '1', clips / f'{name}.jpg')
+    w(clips / 'fight.json', {'seconds': 2.0, 'recap': {'outcome': 'WON', 'opponent': 'Steve', 'durationMillis': 41200, 'hitsDealt': 18, 'hitsTaken': 9,
+                                                        'attacks': 25, 'bestCombo': 6, 'crits': 4, 'averageReach': 2.71, 'maxReach': 3.02,
+                                                        'damageDealt': 38.0, 'damageTaken': 17.0}})
+    w(clips / 'clip.json', {'seconds': 2.0, 'server': 'play.example.net'})
+    ff(*source, '-frames:v', '1', shots / '2026-11-20_18.02.11.png')
+    ff('-f', 'lavfi', '-i', 'testsrc2=size=854x480:rate=1', '-frames:v', '1', shots / '2026-11-19_09.40.00.png')
+    for minutes, path in enumerate([clips / 'fight.avi', clips / 'clip.mp4', shots / '2026-11-20_18.02.11.png', shots / '2026-11-19_09.40.00.png']):
+        stamp(path, 60 + minutes * 600)

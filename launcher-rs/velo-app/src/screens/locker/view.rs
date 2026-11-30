@@ -1,0 +1,2369 @@
+//! `ui/CosmeticsView` and `LauncherApp.showCosmetics` / `showSkins` / `refreshOwned`: the Locker. You in 3D on the
+//! left wearing the selection (loadouts under it), the kinds as a list, and the slot's items on the right - hover to
+//! preview, click to wear, right-click for a menu.
+//! Not ported: `Wings3D` and `AuraFx` (wings and auras don't show on the player; auras / kill effects have no
+//! animated stills) and `KillFxSound`.
+
+use super::loadouts::{self, Loadout};
+use super::{cape_import, name_preview, name_style_editor, skins_section};
+use crate::app::{app, App};
+use crate::screens::store::{art, item_pages, tiles};
+use crate::screens::{cosmetic_ui, kit, skeleton_more};
+use crate::shell::toasts;
+use crate::{res, widgets};
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+use velo_core::data::{auras, cape_library, emotes, kill_fx, name_style_setting, pets, skin_library, store_items, wear, wings};
+use velo_core::shared::fx_colors;
+use velo_ui::glass::glass;
+use velo_ui::prelude::*;
+use velo_ui::value::Paint;
+use velo_ui::{emote_figure, skin3d, ui_sounds};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Default)]
+pub enum Slot {
+    Skin,
+    #[default]
+    Cape,
+    Wings,
+    Aura,
+    Name,
+    Emotes,
+    KillFx,
+    Wear,
+    Pets,
+    Badge,
+}
+
+const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
+const NONE_TONE: &str = "#8a8a95";
+
+/// The Java class's static fields.
+struct State {
+    slot: Slot,
+    /// -1 / 1: the next build slides its panel in from above / below.
+    pending_slide: i32,
+    selected_cape: Option<String>,
+    equip_requested: bool,
+    menu_requested: Option<(f64, f64)>,
+    equip_now: bool,
+    menu_now: Option<(f64, f64)>,
+    live: Option<(NodeId, NodeId)>,
+    /// What the mouse is over in the catalog; "" = the "none" cell.
+    preview_cape: Option<String>,
+    preview_wings: Option<String>,
+    preview_aura: Option<String>,
+    hover: Option<AnimationId>,
+    selected_wings: Option<String>,
+    selected_aura: Option<String>,
+    selected_killfx: Option<String>,
+    wear_slot: &'static str,
+    selected_wear: Option<String>,
+    selected_emote: Option<String>,
+    wheel_slot: usize,
+    selected_skin: Option<String>,
+    cape_filter: usize,
+    motion: usize,
+    full_look: bool,
+    /// The last few 3D previews (access order), so a rebuild doesn't drop back to the placeholder.
+    viewers: Vec<(String, NodeId)>,
+    selected_pet: Option<String>,
+    skin_copy_checked: HashSet<String>,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State {
+            slot: Slot::Cape,
+            pending_slide: 0,
+            selected_cape: None,
+            equip_requested: false,
+            menu_requested: None,
+            equip_now: false,
+            menu_now: None,
+            live: None,
+            preview_cape: None,
+            preview_wings: None,
+            preview_aura: None,
+            hover: None,
+            selected_wings: None,
+            selected_aura: None,
+            selected_killfx: None,
+            wear_slot: "head",
+            selected_wear: None,
+            selected_emote: None,
+            wheel_slot: 0,
+            selected_skin: None,
+            cape_filter: 0,
+            motion: 0,
+            full_look: true,
+            viewers: Vec::new(),
+            selected_pet: None,
+            skin_copy_checked: HashSet::new(),
+        }
+    }
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::default();
+}
+
+fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
+    STATE.with(|s| f(&mut s.borrow_mut()))
+}
+
+pub fn show_tab(slot: Slot) {
+    with(|s| s.slot = slot);
+}
+
+fn slot() -> Slot {
+    with(|s| s.slot)
+}
+
+/// `installLoadoutSync`: keeps the worn loadout in step with every change, wherever it's made - from launcher start.
+pub fn install_loadout_sync(ui: &mut Ui) {
+    thread_local! {
+        static INSTALLED: Cell<bool> = const { Cell::new(false) };
+    }
+    if INSTALLED.with(|i| i.replace(true)) {
+        return;
+    }
+    let ui_thread = std::thread::current().id();
+    let listener = |ui: &mut Ui, skin: bool| {
+        let handle = std::sync::Arc::new(std::sync::Mutex::new(ui.handle()));
+        move || {
+            let run = move || if skin { loadouts::skin_changed() } else { loadouts::sync_active() };
+            if std::thread::current().id() == ui_thread {
+                run();
+            } else {
+                handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |_| run());
+            }
+        }
+    };
+    wings::SETTINGS_LISTENERS.add(listener(ui, false));
+    auras::SETTINGS_LISTENERS.add(listener(ui, false));
+    cape_library::EQUIP_LISTENERS.add(listener(ui, false));
+    wear::LISTENERS.add(listener(ui, false));
+    kill_fx::LISTENERS.add(listener(ui, false));
+    pets::LISTENERS.add(listener(ui, false));
+    skin_library::LISTENERS.add(listener(ui, true));
+}
+
+/// `CosmeticsView.syncActiveLoadout`.
+pub fn sync_active_loadout() {
+    loadouts::sync_active();
+}
+
+// ---- LauncherApp ----
+
+pub fn show(app_: &Rc<App>, ui: &mut Ui) {
+    app_.set_current_page(show);
+    let page = build(ui);
+    app_.set_content(ui, page);
+    app_.set_active_page(ui, "locker");
+    // the server's wings catalog, and the page again if it changed
+    let env = app_.env.clone();
+    widgets::background(ui, move || wings::refresh(&env), |ui, changed| {
+        if changed && app().active_page() == "locker" {
+            app().rerun_current_page(ui);
+        }
+    });
+    refresh_owned(ui);
+}
+
+pub fn show_skins(app_: &Rc<App>, ui: &mut Ui) {
+    show_tab(Slot::Skin);
+    show(app_, ui);
+}
+
+/// Fetches what you own again and shows the page again if it changed and you're still on it.
+fn refresh_owned(ui: &mut Ui) {
+    let store = app().net.store.clone();
+    let env = app().env.clone();
+    let before = store.owned();
+    let loaded_before = store.wallet_loaded();
+    widgets::background(
+        ui,
+        move || {
+            if store.wallet().is_err() {
+                return false;
+            }
+            store_items::restore_missing(&env);
+            if !loaded_before || store.owned() != before {
+                // the catalog lists owned testing items too
+                wings::refresh(&env);
+                return true;
+            }
+            false
+        },
+        |ui, changed| {
+            if changed && app().active_page() == "locker" {
+                app().rerun_current_page(ui);
+            }
+        },
+    );
+}
+
+/// Detaches the cached previews so a page that goes away doesn't take them along.
+fn release_viewers(ui: &mut Ui) {
+    for (_, node) in with(|s| s.viewers.clone()) {
+        if let Some(parent) = ui.parent(node) {
+            ui.remove(parent, node);
+        }
+    }
+}
+
+/// `CosmeticsView.build(owner, host)`.
+pub fn build(ui: &mut Ui) -> NodeId {
+    install_loadout_sync(ui);
+    release_viewers(ui);
+    let page = ui.stack(&[]);
+    let first = content(ui, page);
+    ui.add(page, first);
+    ui.listen(page, Prop::Scene, move |ui, p| {
+        if ui.window_of(p).is_none() {
+            release_viewers(ui);
+        }
+    });
+    ensure_wallet(ui, page);
+    page
+}
+
+/// `refresh`: the page built again in place, keeping its scroll positions.
+fn refresh(ui: &mut Ui, page: NodeId) {
+    if !ui.exists(page) {
+        return;
+    }
+    release_viewers(ui);
+    let next = content(ui, page);
+    kit::keep_scroll_set(ui, page, next);
+}
+
+/// What you own comes from the server - fetch it once, then redraw.
+fn ensure_wallet(ui: &mut Ui, page: NodeId) {
+    let store = app().net.store.clone();
+    if store.wallet_loaded() {
+        return;
+    }
+    widgets::background(ui, move || store.wallet().is_ok(), move |ui, ok| {
+        if ok {
+            refresh(ui, page);
+        }
+    });
+}
+
+fn content(ui: &mut Ui, page: NodeId) -> NodeId {
+    let current = with(|s| {
+        s.equip_now = s.equip_requested;
+        s.menu_now = s.menu_requested.take();
+        s.equip_requested = false;
+        s.preview_cape = None;
+        s.preview_wings = None;
+        s.preview_aura = None;
+        s.live = None;
+        s.slot
+    });
+    if current != Slot::Wear {
+        // bodywear try-on only lives in its own tab
+        wear::clear_preview();
+    }
+    let slots = slots_grid(ui, page);
+    let player = app().session().map(|s| s.username);
+    let stage = if current == Slot::Name { name_style_editor::stage(ui, player.as_deref()) } else { stage(ui, page) };
+    ui.set_hgrow(stage, Priority::Always);
+    let panel = match current {
+        Slot::Skin => skins_panel(ui, page),
+        Slot::Cape => capes_panel(ui, page),
+        Slot::Wings => wings_panel(ui, page),
+        Slot::Aura => auras_panel(ui, page),
+        Slot::Name => name_style_editor::panel(ui, player.as_deref()),
+        Slot::Emotes => emotes_panel(ui, page),
+        Slot::KillFx => kill_fx_panel(ui, page),
+        Slot::Wear => wear_panel(ui, page),
+        Slot::Pets => pets_panel(ui, page),
+        Slot::Badge => badge_panel(ui, page),
+    };
+    let slide = with(|s| std::mem::take(&mut s.pending_slide));
+    if slide != 0 {
+        slide_in(ui, panel, slide);
+    }
+    // left = title, the big preview and the loadouts under it; right = the kinds, then the catalog
+    let title = widgets::label(ui, "Locker", &["page-title"]);
+    ui.set_vgrow(stage, Priority::Always);
+    ui.set_hgrow(stage, Priority::Never);
+    ui.set_min_height(stage, 220.0);
+    let loadouts = loadouts_card(ui, page);
+    ui.set_min_height(loadouts, USE_PREF_SIZE);
+    let left = ui.vbox(14.0, &[title, stage, loadouts]);
+    ui.set_min_width(left, 320.0);
+    ui.set_pref_width(left, 380.0);
+    ui.set_max_width(left, 420.0);
+    ui.set_vgrow(panel, Priority::Always);
+    ui.set_max_width(panel, MAX);
+    let catalog = ui.vbox(0.0, &[panel]);
+    ui.add_class(catalog, "locker-catalog");
+    ui.set_padding(catalog, (20.0, 20.0, 20.0, 0.0));
+    ui.set_vgrow(panel, Priority::Always);
+    glass::install(ui, catalog, 24.0);
+    ui.set_hgrow(catalog, Priority::Always);
+    let right = ui.hbox(14.0, &[slots, catalog]);
+    ui.set_padding(right, (50.0, 0.0, 0.0, 0.0));
+    ui.set_hgrow(right, Priority::Always);
+    let body = ui.hbox(22.0, &[left, right]);
+    ui.add_class(body, "page");
+    ui.set_vgrow(body, Priority::Always);
+    body
+}
+
+// ---- left: slots + loadouts ----
+
+fn equipped_cape() -> Option<cape_library::CapeEntry> {
+    let env = app().env.clone();
+    let id = cape_library::equipped_cape_id(&env)?;
+    cape_library::list_all(&env).into_iter().find(|c| c.id == id)
+}
+
+/// The kinds as one vertical list in a glass column.
+fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let mut column = Vec::new();
+    let cape = equipped_cape();
+    let wing = wings::equipped(&env).and_then(|id| wings::by_id(&env, &id));
+    let aura = auras::equipped(&env).and_then(|id| auras::by_id(&env, &id));
+    let session = app().session();
+    let thumb = match &session {
+        None => icons::icon(ui, "skin", 22.0, Rgba::web("#8A8A95")),
+        Some(s) => widgets::head(ui, &s.uuid, &s.username, 38.0),
+    };
+    let name = session.as_ref().map_or_else(|| "Sign in".to_string(), |s| s.username.clone());
+    column.push(slot_button(ui, page, Slot::Skin, "SKIN", &name, thumb));
+    let thumb = cape_thumb(ui, cape.as_ref(), 38.0);
+    column.push(slot_button(ui, page, Slot::Cape, "CLOAKS", cape.as_ref().map_or("None", |c| c.name.as_str()), thumb));
+    let thumb = match &wing {
+        None => icons::icon(ui, "wings", 22.0, Rgba::web("#5A5A63")),
+        Some(w) => art::wing_image_view(ui, &w.id, 32.0),
+    };
+    column.push(slot_button(ui, page, Slot::Wings, "WINGS", wing.as_ref().map_or("None", |w| w.name.as_str()), thumb));
+    let thumb = match &aura {
+        None => icons::icon(ui, "aura", 22.0, Rgba::web("#5A5A63")),
+        // `AuraFx.snapshot` is not ported: an empty picture of its size
+        Some(kind) => art::aura_art(ui, kind, 38.0 * 1.3, 38.0),
+    };
+    column.push(slot_button(ui, page, Slot::Aura, "AURAS", aura.as_ref().map_or("None", |a| a.name.as_str()), thumb));
+    let style = name_style_setting::style(&env);
+    let on = name_style_setting::enabled(&env);
+    let label = style.effect.label();
+    // fits the 26 px tab picture
+    let thumb = name_preview::create(ui, "Aa", Rc::new(move || Some(style.clone())), 13.0, 26.0, false);
+    column.push(slot_button(ui, page, Slot::Name, "NAME STYLE", if on { label } else { "None" }, thumb));
+    let mut on_wheel = 0;
+    let mut first_on_wheel = None;
+    for i in 0..emotes::SLOTS {
+        if let Some(id) = emotes::slot(&env, i) {
+            on_wheel += 1;
+            if first_on_wheel.is_none() {
+                first_on_wheel = emotes::by_id(&env, &id);
+            }
+        }
+    }
+    let thumb = match &first_on_wheel {
+        None => icons::icon(ui, "sparkles", 22.0, Rgba::web("#5A5A63")),
+        Some(e) => emote_figure::create(ui, &env, e, 38.0, 38.0),
+    };
+    let words = if on_wheel == 0 { "None".to_string() } else { format!("{on_wheel} on your wheel") };
+    column.push(slot_button(ui, page, Slot::Emotes, "EMOTES", &words, thumb));
+    let effect = kill_fx::equipped(&env);
+    let thumb = icons::icon(ui, "skull", 22.0, Rgba::web(if effect.is_none() { "#5A5A63" } else { "#8A8A95" }));
+    let words = kill_fx::name(&env, effect.as_deref());
+    column.push(slot_button(ui, page, Slot::KillFx, "KILL EFFECT", &words, thumb));
+    let worn = wear::SLOTS.iter().filter(|s| wear::equipped(&env, s).is_some()).count();
+    let thumb = icons::icon(ui, "hat", 22.0, Rgba::web(if worn == 0 { "#5A5A63" } else { "#8A8A95" }));
+    let words = if worn == 0 { "None".to_string() } else { format!("{worn}{}", if worn == 1 { " item" } else { " items" }) };
+    column.push(slot_button(ui, page, Slot::Wear, "BODYWEAR", &words, thumb));
+    let pet = pets::equipped(&env);
+    let thumb = match &pet {
+        None => icons::icon(ui, "sparkles", 22.0, Rgba::web("#5A5A63")),
+        Some(id) => pet_image(ui, id, 38.0),
+    };
+    let words = pets::name(pet.as_deref());
+    column.push(slot_button(ui, page, Slot::Pets, "PETS", &words, thumb));
+    let badge = widgets::badge_id(app().net.store.is_plus_cached());
+    let words = match badge {
+        "og" => "OG",
+        "plus" => "Velo+",
+        _ => "Velo",
+    };
+    let thumb = widgets::badge_image(ui, badge, 18.0);
+    column.push(slot_button(ui, page, Slot::Badge, "BADGES", words, thumb));
+    // Name Style last, like the design
+    let name_row = column.remove(4);
+    column.push(name_row);
+    let list = ui.vbox(2.0, &[]);
+    for cell in column {
+        ui.set_max_width(cell, MAX);
+        ui.add(list, cell);
+    }
+    ui.add_class(list, "locker-kinds");
+    ui.set_padding(list, (10.0, 8.0, 10.0, 8.0));
+    ui.set_min_width(list, 186.0);
+    ui.set_pref_width(list, 186.0);
+    ui.set_max_width(list, 186.0);
+    glass::install(ui, list, 24.0);
+    list
+}
+
+/// A slim tab: small picture and the kind; what's equipped shows on hover.
+fn slot_button(ui: &mut Ui, page: NodeId, target: Slot, kind: &str, value: &str, thumb: NodeId) -> NodeId {
+    let thumb_box = ui.stack(&[thumb]);
+    widgets::fixed(ui, thumb_box, 26.0, 26.0);
+    ui.set_style(thumb_box, "-fx-background-color: #0f0c0c; -fx-background-radius: 6;");
+    match ui.type_name(thumb) {
+        "ImageView" => {
+            ui.set_fit_width(thumb, 26.0);
+            ui.set_fit_height(thumb, 26.0);
+            ui.set_preserve_ratio(thumb, true);
+        }
+        "Canvas" => {}
+        _ => {
+            // the explicit pref width, read before the max size caps it (`Region.prefWidth` ignores the max)
+            let pref = ui.pref_width(thumb, -1.0);
+            ui.set_max_size(thumb, 26.0, 26.0);
+            ui.set_scale(thumb, (26.0 / pref.max(26.0)).min(1.0));
+        }
+    }
+    widgets::round_clip(ui, thumb_box, 26.0, 26.0, 12.0);
+    let mut chars = kind.chars();
+    let name = chars.next().map(|c| c.to_string() + &chars.as_str().to_lowercase()).unwrap_or_default();
+    let label = widgets::label(ui, &name, &["locker-tab-name"]);
+    ui.set_min_width(label, 0.0);
+    let row = ui.hbox(9.0, &[thumb_box, label]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_padding(row, (0.0, 10.0, 0.0, 7.0));
+    ui.set_min_height(row, 42.0);
+    ui.set_pref_height(row, 42.0);
+    ui.set_max_height(row, 42.0);
+    widgets::tooltip(ui, row, &format!("{name}: {value}"));
+    ui.add_class(row, if slot() == target { "locker-kind-active" } else { "locker-kind" });
+    ui.add_class(row, "motion-card");
+    ui.on_mouse_clicked(row, move |ui, _| {
+        if slot() == target {
+            return;
+        }
+        // a slot further down slides the new panel up from below, and back
+        with(|s| {
+            s.pending_slide = if target > s.slot { 1 } else { -1 };
+            s.slot = target;
+        });
+        ui_sounds::tab();
+        refresh(ui, page);
+    });
+    row
+}
+
+/// The new slot's panel glides in vertically and fades up. Opacity only on the panel - never on the 3D stage.
+fn slide_in(ui: &mut Ui, panel: NodeId, direction: i32) {
+    if app().tour {
+        return;
+    }
+    ui.set_opacity(panel, 0.0);
+    ui.set_translate_y(panel, 28.0 * f64::from(direction));
+    let fade = ui.fade(200.0, panel, None, Some(1.0));
+    let glide = ui.translate(300.0, panel, (None, None), (None, Some(0.0)));
+    ui.set_interpolator(glide, Interpolator::Spline(0.16, 1.0, 0.3, 1.0));
+    let both = ui.parallel(vec![fade, glide]);
+    ui.play(both);
+}
+
+fn library_frames(cape: &cape_library::CapeEntry) -> cosmetic_ui::FrameSource {
+    let cape = cape.clone();
+    Rc::new(move |ui, done| cosmetic_ui::frames_async(ui, &cape, done))
+}
+
+fn cape_thumb(ui: &mut Ui, cape: Option<&cape_library::CapeEntry>, size: f64) -> NodeId {
+    let Some(cape) = cape else { return icons::icon(ui, "cape", 22.0, Rgba::web("#5A5A63")) };
+    let holder = ui.stack(&[]);
+    let source = library_frames(cape);
+    cosmetic_ui::card_picture(ui, holder, holder, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, size, source, false);
+    holder
+}
+
+fn loadouts_card(ui: &mut Ui, page: NodeId) -> NodeId {
+    let title = widgets::label(ui, "Loadouts", &["t-strong"]);
+    let chips = ui.flow(6.0, 6.0, &[]);
+    let list = loadouts::load();
+    for loadout in &list {
+        let chip = ui.button(loadout.title());
+        ui.set_classes(chip, &["button", "fchip"]);
+        if loadout.is_worn() {
+            ui.add_class(chip, "fchip-active");
+        }
+        widgets::tooltip(ui, chip, "Wear this look \u{b7} right-click to update or delete");
+        let look = loadout.clone();
+        ui.on_action(chip, move |ui, _| {
+            // not synced while switching: applying B's colours mustn't overwrite A
+            loadouts::set_active("");
+            look.wear(ui);
+            loadouts::set_active(look.title());
+            // show the look just put on, not what was being browsed before
+            with(|s| {
+                s.selected_cape = None;
+                s.selected_wings = None;
+                s.selected_aura = None;
+            });
+            toasts::show(ui, chip, "check", "#3DDC97", &format!("\"{}\" equipped", look.title()));
+            refresh(ui, page);
+        });
+        let name = loadout.title().to_string();
+        ui.add_event_handler(chip, EventType::ContextMenuRequested, move |ui, e| {
+            let Some(win) = ui.window_of(chip) else { return };
+            let (update_name, delete_name) = (name.clone(), name.clone());
+            let update = MenuItem::new("Update with what I'm wearing now").action(move |ui| {
+                let mut next = loadouts::load();
+                for l in next.iter_mut().filter(|l| l.title() == update_name) {
+                    *l = Loadout::current(&update_name);
+                }
+                loadouts::save(&next);
+                toasts::show(ui, chip, "check", "#3DDC97", &format!("\"{update_name}\" updated"));
+                refresh(ui, page);
+            });
+            let delete = MenuItem::new(&format!("Delete \"{name}\"")).action(move |ui| {
+                let mut next = loadouts::load();
+                next.retain(|l| l.title() != delete_name);
+                loadouts::save(&next);
+                refresh(ui, page);
+            });
+            ui.show_context_menu(win, &[update, delete], e.scene_x, e.scene_y);
+            e.consume();
+        });
+        ui.add(chips, chip);
+    }
+    let save = ui.button("Save current");
+    ui.set_classes(save, &["button", "fchip"]);
+    let plus = icons::icon_width(ui, "plus", 12.0, Rgba::web("#A9A9B3"), 2.4);
+    ui.set_graphic(save, Some(plus));
+    let count = list.len();
+    ui.on_action(save, move |ui, _| save_dialog(ui, page, count));
+    ui.add(chips, save);
+    let card = ui.vbox(10.0, &[title, chips]);
+    ui.add_class(card, "card");
+    ui.set_padding(card, 14.0);
+    card
+}
+
+/// The `TextInputDialog` naming a look.
+fn save_dialog(ui: &mut Ui, page: NodeId, count: usize) {
+    let field = ui.text_field(&format!("Look {}", count + 1));
+    let dialog = Dialog {
+        alert_type: AlertType::Confirmation,
+        title: "Save loadout".into(),
+        header_text: Some("Name this look - cloak, wings, aura, bodywear, kill effect, skin and name style, with their colours and settings".into()),
+        content: Some(field),
+        buttons: vec![ButtonType::ok(), ButtonType::cancel()],
+        ..Default::default()
+    };
+    let handle = ui.build_dialog(dialog);
+    handle.set_on_result(move |ui, result| {
+        let name = ui.get_text(field).trim().to_string();
+        if !result.is_some_and(|b| b == ButtonType::ok()) || name.is_empty() {
+            return;
+        }
+        let mut next = loadouts::load();
+        next.retain(|l| l.title().to_lowercase() != name.to_lowercase());
+        next.push(Loadout::current(&name));
+        loadouts::set_active(&name);
+        loadouts::save(&next);
+        refresh(ui, page);
+    });
+    ui.show_dialog(app().shell().win, &handle);
+    ui.request_focus(field);
+}
+
+// ---- middle: you, wearing the selection ----
+
+fn stage_glow() -> String {
+    let env = app().env.clone();
+    let tone = |t: Option<String>, otherwise: &str| t.unwrap_or_else(|| otherwise.to_string());
+    match slot() {
+        Slot::Wings => tone(wings::by_id(&env, &selected_wings_id()).map(|w| w.accent), "#5aa9ff"),
+        Slot::Aura => tone(auras::by_id(&env, &selected_aura_id()).map(|a| a.accent), "#bca6ff"),
+        Slot::Skin | Slot::Name | Slot::Badge => "#bca6ff".into(),
+        Slot::Cape => "#5ac8ff".into(),
+        Slot::Emotes => tone(emotes::by_id(&env, &selected_emote_id()).map(|e| e.accent), "#8b7cf6"),
+        Slot::KillFx => tone(kill_fx::by_id(&env, &selected_kill_fx_id()).map(|k| k.accent), "#ff5c5c"),
+        Slot::Wear => "#ffb13b".into(),
+        Slot::Pets => tone(pets::by_id(&selected_pet_id()).map(|p| p.accent.to_string()), "#ff3a2a"),
+    }
+}
+
+fn muted(ui: &mut Ui, text: &str) -> NodeId {
+    widgets::label(ui, text, &["t-muted"])
+}
+
+fn radial_floor(ui: &mut Ui, rx: f64, ry: f64, accent: &str, alpha: f64) -> NodeId {
+    let floor = ui.shape(Geometry::Ellipse { cx: 0.0, cy: 0.0, rx, ry });
+    let color = Rgba::web(accent);
+    let stops = vec![
+        velo_ui::value::Stop { offset: 0.0, color: color.with_alpha(alpha) },
+        velo_ui::value::Stop { offset: 1.0, color: color.with_alpha(0.0) },
+    ];
+    ui.set_shape_fill(
+        floor,
+        Some(Paint::Radial { focus_angle: 0.0, focus_distance: 0.5, center: (0.5, 0.5), radius: 0.5, proportional_center: true, proportional_radius: true, stops }),
+    );
+    ui.set_mouse_transparent(floor, true);
+    floor
+}
+
+fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
+    let glow = stage_glow();
+    let current = slot();
+    let session = app().session();
+    let stage = ui.stack(&[]);
+    ui.set_min_width(stage, 300.0);
+    // glass stage: the frosted backdrop behind, a soft glow of the item's colour on top
+    ui.set_style(stage, &format!("-fx-background-color: radial-gradient(center 50% 58%, radius 50%, {glow}30 0%, transparent 100%); -fx-background-radius: 24;"));
+    glass::install(ui, stage, 24.0);
+    let viewer_box = ui.stack(&[]);
+    ui.set_min_size(viewer_box, 260.0, 360.0);
+    ui.set_margin(viewer_box, (40.0, 0.0, 70.0, 0.0));
+    ui.add(stage, viewer_box);
+    let floor = radial_floor(ui, 140.0, 22.0, &glow, 0.3);
+    ui.set_child_alignment(floor, Pos::BottomCenter);
+    ui.set_margin(floor, (0.0, 0.0, 76.0, 0.0));
+    ui.insert(stage, 0, floor);
+    // your name tag over the player, like in game
+    if let Some(s) = &session {
+        let tag = name_preview::name_tag(ui, &s.username, app().net.store.is_plus_cached());
+        ui.set_child_alignment(tag, Pos::TopCenter);
+        ui.set_margin(tag, (62.0, 0.0, 0.0, 0.0));
+        ui.add(stage, tag);
+    }
+    if session.is_none() {
+        let sign_in = muted(ui, "Sign in to see everything on your own skin");
+        ui.add(viewer_box, sign_in);
+    } else {
+        let synced = widgets::label(ui, "Synced \u{b7} other Velo players see this", &["pill", "pill-green"]);
+        ui.set_min_width(synced, USE_PREF_SIZE);
+        // on a narrow stage the look toggle needs the room
+        ui.set_visible(synced, false);
+        ui.listen(stage, Prop::Width, move |ui, s| {
+            let wide = ui.width(s) > 560.0;
+            ui.set_visible(synced, wide);
+        });
+        ui.set_child_alignment(synced, Pos::TopCenter);
+        ui.set_margin(synced, (18.0, 0.0, 0.0, 0.0));
+        ui.add(stage, synced);
+    }
+    let bottom = ui.hbox(10.0, &[]);
+    ui.set_alignment(bottom, Pos::Center);
+    ui.set_pick_on_bounds(bottom, false);
+    ui.set_max_height(bottom, USE_PREF_SIZE);
+    ui.set_child_alignment(bottom, Pos::BottomCenter);
+    ui.set_margin(bottom, (0.0, 0.0, 20.0, 0.0));
+    ui.add(stage, bottom);
+
+    // full look (default): everything you wear, with what you're browsing swapped in
+    let toggle = ui.hbox(2.0, &[]);
+    ui.add_class(toggle, "segment-bar");
+    let only = match current {
+        Slot::Cape => "Cloak only",
+        Slot::Wings => "Wings only",
+        Slot::Aura => "Aura only",
+        Slot::Skin | Slot::Name | Slot::Badge => "Skin only",
+        Slot::Emotes => "Emote",
+        Slot::KillFx => "Kill effect",
+        Slot::Wear => "Bodywear",
+        Slot::Pets => "Pet",
+    };
+    let full_look = with(|s| s.full_look);
+    for full in [true, false] {
+        let b = ui.button(if full { "Full look" } else { only });
+        ui.set_classes(b, &["button", "segmented-button", "no-motion"]);
+        ui.set_min_width(b, USE_PREF_SIZE);
+        ui.set_style(b, "-fx-padding: 6 12 6 12;");
+        if full == full_look {
+            ui.add_class(b, "segmented-button-active");
+        }
+        ui.on_action(b, move |ui, _| {
+            if with(|s| std::mem::replace(&mut s.full_look, full)) != full {
+                refresh(ui, page);
+            }
+        });
+        ui.add(toggle, b);
+    }
+    ui.set_max_size(toggle, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_child_alignment(toggle, Pos::TopLeft);
+    ui.set_margin(toggle, (14.0, 0.0, 0.0, 14.0));
+    if session.is_some() && !matches!(current, Slot::Emotes | Slot::KillFx | Slot::Pets) {
+        ui.add(stage, toggle);
+    } else {
+        ui.dispose(toggle);
+    }
+
+    with(|s| s.live = Some((viewer_box, bottom)));
+    if current == Slot::Pets {
+        let node = pet_stage(ui);
+        ui.rebuild(viewer_box, &[node]);
+    } else if current == Slot::KillFx {
+        let node = kill_fx_stage(ui);
+        ui.rebuild(viewer_box, &[node]);
+    } else if current == Slot::Emotes {
+        // you, doing the emote you picked (with its particles)
+        let env = app().env.clone();
+        if let Some(emote) = emotes::by_id(&env, &selected_emote_id()) {
+            let node = item_pages::emote_stage(ui, session.clone(), &emote, 340.0, 420.0);
+            transparent_stage(ui, node);
+            ui.rebuild(viewer_box, &[node]);
+        }
+    } else if full_look && session.is_some() {
+        outfit_viewer(ui, viewer_box, bottom);
+    } else {
+        match current {
+            Slot::Wear => {
+                if session.is_some() {
+                    let yaw = if with(|s| s.wear_slot) == "back" { 160.0 } else { 25.0 };
+                    skin_viewer(ui, viewer_box, yaw);
+                }
+            }
+            Slot::Cape => cape_viewer(ui, viewer_box),
+            Slot::Wings => wings_viewer(ui, viewer_box, bottom),
+            Slot::Aura => {
+                let env = app().env.clone();
+                if auras::by_id(&env, &selected_aura_id()).is_some() {
+                    let node = item_pages::aura_stage(ui, session.clone(), 340.0, 420.0);
+                    transparent_stage(ui, node);
+                    ui.rebuild(viewer_box, &[node]);
+                }
+            }
+            Slot::Skin => {
+                let env = app().env.clone();
+                let selected = with(|s| s.selected_skin.clone());
+                let skin = selected.as_ref().and_then(|id| skin_library::all(&env).into_iter().find(|s| s.id.as_ref() == Some(id)));
+                if let Some(skin) = skin {
+                    if let Some(viewer) = skins_section::viewer(ui, &skin) {
+                        ui.rebuild(viewer_box, &[viewer]);
+                    }
+                } else if session.is_some() {
+                    skin_viewer(ui, viewer_box, 25.0);
+                }
+                let words = if selected.is_none() { "The skin on your account now" } else { "Preview - Equip uploads it to your account" };
+                let hint = muted(ui, words);
+                ui.add(bottom, hint);
+            }
+            _ => {}
+        }
+    }
+    if ui.children(bottom).is_empty() && current != Slot::Pets {
+        let hint = muted(ui, "Drag to rotate");
+        ui.add(bottom, hint);
+    }
+    stage
+}
+
+fn transparent_stage(ui: &mut Ui, node: NodeId) {
+    ui.remove_class(node, "cape-stage");
+    ui.remove_class(node, "showcase-stage");
+    ui.set_style(node, "-fx-background-color: transparent;");
+}
+
+/// Your account's skin alone, turning by hand.
+fn skin_viewer(ui: &mut Ui, boxed: NodeId, yaw: f64) {
+    let placeholder = skeleton_more::player(ui);
+    ui.rebuild(boxed, &[placeholder]);
+    cosmetic_ui::skin(ui, app().session(), move |ui, data| {
+        let Some(data) = data.filter(|_| ui.exists(boxed)) else { return };
+        let options = skin3d::Options { cape: None, interactive: true, initial_yaw: yaw, auto_spin: false, decorate: None };
+        if let Some(viewer) = skin3d::create_viewer_with(ui, &data.png_bytes, data.slim, options) {
+            ui.rebuild(boxed, &[viewer]);
+        }
+    });
+}
+
+/// Puts a cached preview back as it is (no placeholder, no fade).
+fn reuse_viewer(ui: &mut Ui, boxed: NodeId, key: &str) -> bool {
+    let found = with(|s| {
+        let at = s.viewers.iter().position(|v| v.0 == key)?;
+        let entry = s.viewers.remove(at);
+        s.viewers.push(entry.clone());
+        Some(entry.1)
+    });
+    let Some(node) = found.filter(|n| ui.exists(*n)) else { return false };
+    if let Some(old) = ui.parent(node) {
+        ui.remove(old, node);
+    }
+    ui.set_opacity(node, 1.0);
+    ui.rebuild(boxed, &[node]);
+    true
+}
+
+fn remember_viewer(ui: &mut Ui, key: &str, node: NodeId) {
+    let dropped = with(|s| {
+        s.viewers.retain(|v| v.0 != key);
+        s.viewers.push((key.to_string(), node));
+        (s.viewers.len() > 4).then(|| s.viewers.remove(0).1)
+    });
+    // one that fell out of the cache and isn't shown any more
+    if let Some(old) = dropped {
+        if ui.exists(old) && ui.parent(old).is_none() {
+            ui.dispose(old);
+        }
+    }
+}
+
+/// Swaps the cached viewer out of a box instead of disposing it.
+fn put_in_box(ui: &mut Ui, boxed: NodeId, node: NodeId) {
+    let cached: Vec<NodeId> = with(|s| s.viewers.iter().map(|v| v.1).collect());
+    for child in ui.children(boxed) {
+        if cached.contains(&child) {
+            ui.remove(boxed, child);
+        }
+    }
+    ui.rebuild(boxed, &[node]);
+}
+
+fn fade_in(ui: &mut Ui, node: NodeId) {
+    if app().tour {
+        return;
+    }
+    ui.set_opacity(node, 0.0);
+    let fade = ui.fade(200.0, node, None, Some(1.0));
+    ui.play(fade);
+}
+
+#[derive(Default)]
+struct Parts {
+    frames: Option<Option<cosmetic_ui::Frames>>,
+    skin: Option<Option<(Vec<u8>, bool)>>,
+}
+
+/// The whole look on your skin: the equipped cloak, with the item you're looking at in the open tab in place.
+fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
+    let env = app().env.clone();
+    let current = slot();
+    let (preview_cape, preview_wings, preview_aura, selected_skin) =
+        with(|s| (s.preview_cape.clone(), s.preview_wings.clone(), s.preview_aura.clone(), s.selected_skin.clone()));
+    let pick = |on: bool, preview: Option<String>, equipped: Option<String>| match preview.filter(|_| on) {
+        Some(p) => (!p.is_empty()).then_some(p),
+        None => equipped,
+    };
+    let cape_id = pick(current == Slot::Cape, preview_cape, cape_library::equipped_cape_id(&env));
+    let wings_id = pick(current == Slot::Wings, preview_wings, wings::equipped(&env)).filter(|w| !w.is_empty() && wings::by_id(&env, w).is_some());
+    let aura_id = pick(current == Slot::Aura, preview_aura, auras::equipped(&env)).filter(|a| !a.is_empty() && auras::by_id(&env, a).is_some());
+    let cape = cape_id.as_ref().and_then(|id| cape_library::list_all(&env).into_iter().find(|c| &c.id == id));
+    let library_skin = selected_skin
+        .filter(|_| current == Slot::Skin)
+        .and_then(|id| skin_library::all(&env).into_iter().find(|s| s.id.as_ref() == Some(&id)));
+    let session = app().session();
+    let key = format!(
+        "outfit:{cape_id:?}:{wings_id:?}:{aura_id:?}:{}:{}",
+        library_skin.as_ref().and_then(|s| s.id.clone()).unwrap_or_default(),
+        session.as_ref().map(|s| s.uuid.clone()).unwrap_or_default()
+    );
+    // the preview rebuilds on every hover: the motion chips are there once, never next to the old ones
+    for child in ui.children(bottom) {
+        if ui.has_class(child, "segment-bar") {
+            ui.remove(bottom, child);
+            ui.dispose(child);
+        }
+    }
+    if wings_id.is_some() {
+        let chips = motion_chips(ui);
+        ui.add(bottom, chips);
+    }
+    if reuse_viewer(ui, boxed, &key) {
+        return;
+    }
+    let placeholder = skeleton_more::player(ui);
+    put_in_box(ui, boxed, placeholder);
+    let parts: Rc<RefCell<Parts>> = Rc::default();
+    let has_back = wings_id.is_some();
+    let build: Rc<dyn Fn(&mut Ui)> = {
+        let parts = parts.clone();
+        Rc::new(move |ui| {
+            let (frames, skin) = {
+                let p = parts.borrow();
+                match (&p.frames, &p.skin) {
+                    (Some(f), Some(s)) => (f.clone(), s.clone()),
+                    _ => return,
+                }
+            };
+            if !ui.exists(boxed) {
+                return;
+            }
+            let Some((png, slim)) = skin else { return put_in_box_empty(ui, boxed) };
+            let cape = frames.as_ref().filter(|f| !f.is_empty()).map(|f| f.as_slice());
+            // facing away a little when wings or a cape are on, so the back is in view
+            let yaw = if has_back || cape.is_some() { 155.0 } else { 25.0 };
+            let options = skin3d::Options { cape, interactive: true, initial_yaw: yaw, auto_spin: true, decorate: None };
+            let Some(viewer) = skin3d::create_viewer_with(ui, &png, slim, options) else { return put_in_box_empty(ui, boxed) };
+            put_in_box(ui, boxed, viewer);
+            remember_viewer(ui, &key, viewer);
+            fade_in(ui, viewer);
+        })
+    };
+    match &cape {
+        Some(cape) => {
+            let (p, b) = (parts.clone(), build.clone());
+            cosmetic_ui::viewer_frames_async(ui, cape, move |ui, f| {
+                p.borrow_mut().frames = Some(Some(f));
+                b(ui);
+            });
+        }
+        None => parts.borrow_mut().frames = Some(None),
+    }
+    if let Some(skin) = library_skin {
+        let (p, b) = (parts, build);
+        let png = skins_section::png_bytes(&skin);
+        ui.run_later(move |ui| {
+            p.borrow_mut().skin = Some(png.map(|png| (png, skin.slim)));
+            b(ui);
+        });
+    } else {
+        cosmetic_ui::skin(ui, session, move |ui, data| {
+            parts.borrow_mut().skin = Some(data.map(|d| (d.png_bytes, d.slim)));
+            build(ui);
+        });
+    }
+}
+
+fn put_in_box_empty(ui: &mut Ui, boxed: NodeId) {
+    ui.rebuild(boxed, &[]);
+}
+
+/// Idle / walk / fly... for the wings in the preview (nothing to move without `Wings3D`).
+fn motion_chips(ui: &mut Ui) -> NodeId {
+    let motions = ui.hbox(2.0, &[]);
+    ui.add_class(motions, "segment-bar");
+    let chips: Rc<RefCell<Vec<NodeId>>> = Rc::default();
+    let active = with(|s| s.motion);
+    for (i, motion) in MOTIONS.into_iter().enumerate() {
+        let chip = ui.button(motion);
+        ui.set_classes(chip, &["button", "segmented-button"]);
+        ui.set_min_width(chip, USE_PREF_SIZE);
+        ui.set_style(chip, "-fx-padding: 6 10 6 10;");
+        if i == active {
+            ui.add_class(chip, "segmented-button-active");
+        }
+        let all = chips.clone();
+        ui.on_action(chip, move |ui, _| {
+            with(|s| s.motion = i);
+            for other in all.borrow().iter() {
+                ui.remove_class(*other, "segmented-button-active");
+            }
+            ui.add_class(chip, "segmented-button-active");
+        });
+        chips.borrow_mut().push(chip);
+        ui.add(motions, chip);
+    }
+    motions
+}
+
+fn cape_viewer(ui: &mut Ui, boxed: NodeId) {
+    let env = app().env.clone();
+    let id = selected_cape_id();
+    let selected = id.as_ref().and_then(|id| cape_library::list_all(&env).into_iter().find(|c| &c.id == id));
+    let Some(session) = app().session() else { return };
+    let key = format!("cape:{}:{}", id.unwrap_or_else(|| "null".into()), session.uuid);
+    if reuse_viewer(ui, boxed, &key) {
+        return;
+    }
+    let placeholder = skeleton_more::player(ui);
+    put_in_box(ui, boxed, placeholder);
+    let parts: Rc<RefCell<Parts>> = Rc::default();
+    let build: Rc<dyn Fn(&mut Ui)> = {
+        let parts = parts.clone();
+        Rc::new(move |ui| {
+            let (frames, skin) = {
+                let p = parts.borrow();
+                match (&p.frames, &p.skin) {
+                    (Some(f), Some(s)) => (f.clone(), s.clone()),
+                    _ => return,
+                }
+            };
+            if !ui.exists(boxed) {
+                return;
+            }
+            let cape = frames.as_ref().filter(|f| !f.is_empty()).map(|f| f.as_slice());
+            match skin.and_then(|(png, slim)| skin3d::create_showcase(ui, &png, slim, cape)) {
+                Some(viewer) => {
+                    put_in_box(ui, boxed, viewer);
+                    remember_viewer(ui, &key, viewer);
+                    fade_in(ui, viewer);
+                }
+                None => put_in_box_empty(ui, boxed),
+            }
+        })
+    };
+    match &selected {
+        Some(cape) => {
+            let (p, b) = (parts.clone(), build.clone());
+            cosmetic_ui::viewer_frames_async(ui, cape, move |ui, f| {
+                p.borrow_mut().frames = Some(Some(f));
+                b(ui);
+            });
+        }
+        None => parts.borrow_mut().frames = Some(None),
+    }
+    cosmetic_ui::skin(ui, Some(session), move |ui, data| {
+        parts.borrow_mut().skin = Some(data.map(|d| (d.png_bytes, d.slim)));
+        build(ui);
+    });
+}
+
+fn wings_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
+    let env = app().env.clone();
+    let Some(selected) = wings::by_id(&env, &selected_wings_id()) else { return };
+    // `PlayerSkin3DView.createWingsShowcase` needs `Wings3D`: the pair's picture
+    let still = art::wing_image_view(ui, &selected.id, 300.0);
+    ui.rebuild(boxed, &[still]);
+    let chips = motion_chips(ui);
+    ui.add(bottom, chips);
+}
+
+// ---- right: the slot's items ----
+
+/// Badges: the Velo badges you can show next to your name.
+fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let plus = app().net.store.is_plus_cached();
+    let og = velo_core::data::badges::og_eligible(&env);
+    let current = widgets::badge_id(plus);
+    let panel = panel_shell(ui, "Badges", 1 + usize::from(plus) + usize::from(og), &[]);
+    let hint = muted(ui, "Shown next to your name for other players: in the tab list, in chat and above your head.");
+    ui.set_wrap_text(hint, true);
+    ui.add(panel, hint);
+    let grid = ui.grid();
+    ui.set_hgap(grid, 12.0);
+    ui.set_vgap(grid, 12.0);
+    ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 50.0, ..Default::default() }; 2]);
+    let badges = [
+        ("velo", "Velo", "Everyone on Velo"),
+        ("plus", "Velo+", if plus { "From your Velo+ membership" } else { "With Velo+" }),
+        ("og", "OG", if og { "Played in the first two weeks" } else { "Only for the first players" }),
+    ];
+    for (i, (id, title, line)) in badges.into_iter().enumerate() {
+        let locked = id == "plus" && !plus || id == "og" && !og;
+        let on = id == current;
+        let image = widgets::badge_image(ui, id, if id == "og" { 46.0 } else { 54.0 });
+        let art_box = ui.stack(&[image]);
+        ui.add_classes(art_box, &["badge-art", &format!("badge-art-{id}")]);
+        ui.set_min_height(art_box, 104.0);
+        if locked {
+            ui.set_opacity(image, 0.35);
+            let glyph = icons::icon_width(ui, "lock", 13.0, Rgba::WHITE, 2.2);
+            let lock = ui.stack(&[glyph]);
+            ui.add_class(lock, "badge-lock");
+            ui.set_max_size(lock, 26.0, 26.0);
+            ui.set_child_alignment(lock, Pos::TopRight);
+            ui.set_margin(lock, 10.0);
+            ui.add(art_box, lock);
+        }
+        let name = widgets::label(ui, title, &["t-strong"]);
+        let sub = muted(ui, line);
+        let text = ui.vbox(2.0, &[name, sub]);
+        ui.set_hgrow(text, Priority::Always);
+        let bottom = ui.hbox(8.0, &[text]);
+        ui.set_alignment(bottom, Pos::CenterLeft);
+        if on {
+            let tag = widgets::label(ui, "ON", &["badge-on"]);
+            ui.add(bottom, tag);
+        }
+        let card = ui.vbox(10.0, &[art_box, bottom]);
+        ui.add_classes(card, &["badge-card", if on { "badge-card-on" } else { "badge-card-off" }]);
+        ui.set_padding(card, 10.0);
+        if !locked {
+            ui.on_mouse_clicked(card, move |ui, _| {
+                let env = app().env.clone();
+                match id {
+                    "og" => velo_core::data::badges::og_set_use(&env, true),
+                    "plus" => {
+                        velo_core::data::badges::og_set_use(&env, false);
+                        velo_core::data::badges::plus_set(&env, true);
+                    }
+                    _ => {
+                        velo_core::data::badges::og_set_use(&env, false);
+                        velo_core::data::badges::plus_set(&env, false);
+                    }
+                }
+                refresh(ui, page);
+            });
+        } else if id == "plus" {
+            ui.on_mouse_clicked(card, |ui, _| app().navigate(ui, "store"));
+        }
+        ui.grid_add(grid, card, i % 2, i / 2, 1, 1);
+    }
+    ui.add(panel, grid);
+    // how it looks for others
+    let name = app().session().map_or_else(|| "Player".to_string(), |s| s.username);
+    let how = widgets::label(ui, "HOW OTHERS SEE IT", &["home-chips-label"]);
+    let tag_line = {
+        let tag = widgets::label(ui, "TAB", &["badge-preview-tag"]);
+        let image = widgets::badge_image(ui, current, 14.0);
+        let who = widgets::label(ui, &name, &["badge-preview-name"]);
+        ui.hbox(8.0, &[tag, image, who])
+    };
+    let chat_line = {
+        let tag = widgets::label(ui, "CHAT", &["badge-preview-tag"]);
+        let image = widgets::badge_image(ui, current, 14.0);
+        let who = widgets::label(ui, &format!("<{name}> gg"), &["badge-preview-name"]);
+        ui.hbox(8.0, &[tag, image, who])
+    };
+    for line in [tag_line, chat_line] {
+        ui.set_alignment(line, Pos::CenterLeft);
+        ui.add_class(line, "badge-preview-line");
+        ui.set_hgrow(line, Priority::Always);
+    }
+    let both = ui.hbox(10.0, &[tag_line, chat_line]);
+    let preview = ui.vbox(10.0, &[how, both]);
+    ui.add_class(preview, "badge-preview");
+    ui.set_padding(preview, (14.0, 16.0, 14.0, 16.0));
+    ui.add(panel, preview);
+    panel
+}
+
+fn panel_shell(ui: &mut Ui, title: &str, count: usize, actions: &[NodeId]) -> NodeId {
+    let heading = widgets::label(ui, title, &["t-title-sm"]);
+    let number = muted(ui, &count.to_string());
+    ui.set_style(number, "-fx-font-size: 14px;");
+    let head = ui.hbox(8.0, &[heading, number]);
+    ui.set_alignment(head, Pos::BaselineLeft);
+    let spacer = widgets::hspacer(ui);
+    ui.add(head, spacer);
+    ui.add_all(head, actions);
+    let panel = ui.vbox(14.0, &[head]);
+    ui.set_min_width(panel, 380.0);
+    ui.set_pref_width(panel, 520.0);
+    ui.set_max_width(panel, 560.0);
+    ui.set_padding(panel, (0.0, 0.0, 0.0, 24.0));
+    panel
+}
+
+fn scroll(ui: &mut Ui, content: NodeId) -> NodeId {
+    let scroll = ui.scroll_pane(Some(content));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_vgrow(scroll, Priority::Always);
+    scroll
+}
+
+type Action = Rc<dyn Fn(&mut Ui)>;
+
+struct CellSpec<'a> {
+    accent: &'a str,
+    name: &'a str,
+    equipped: bool,
+    /// The fit width of a picture that has one: it shrinks to its column.
+    picture_width: Option<f64>,
+}
+
+/// A compact item cell: art, name, a check when worn. Left click wears it, right click opens its menu.
+fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action, on_hover: Option<Action>) -> NodeId {
+    let art_box = ui.stack(&[art_node]);
+    ui.set_min_height(art_box, 104.0);
+    ui.set_pref_height(art_box, 104.0);
+    // the art never makes the card wider than its column
+    ui.set_min_width(art_box, 0.0);
+    ui.set_pref_width(art_box, 0.0);
+    ui.set_max_width(art_box, MAX);
+    match spec.picture_width {
+        Some(fit) => {
+            ui.set_preserve_ratio(art_node, true);
+            ui.listen(art_box, Prop::Width, move |ui, b| {
+                let w = ui.width(b);
+                ui.set_fit_width(art_node, fit.min(w - 10.0));
+            });
+        }
+        None => {
+            if ui.type_name(art_node) != "ImageView" {
+                ui.set_min_width(art_node, 0.0);
+            }
+        }
+    }
+    ui.set_style(
+        art_box,
+        &format!("-fx-background-color: radial-gradient(center 50% 65%, radius 70%, {}40 0%, transparent 100%), #171213; -fx-background-radius: 10 10 0 0;", spec.accent),
+    );
+    widgets::follow_clip(ui, art_box, 0.0);
+    let label = widgets::label(ui, spec.name, &["t-strong"]);
+    ui.set_style(label, "-fx-font-size: 12px;");
+    ui.set_min_width(label, 0.0);
+    ui.set_hgrow(label, Priority::Always);
+    ui.set_max_width(label, MAX);
+    let footer = ui.hbox(6.0, &[label]);
+    ui.set_alignment(footer, Pos::CenterLeft);
+    if spec.equipped {
+        let worn = widgets::label(ui, "WORN", &["locker-worn"]);
+        ui.add(footer, worn);
+    }
+    ui.set_padding(footer, (8.0, 10.0, 10.0, 10.0));
+    let cell = ui.vbox(0.0, &[art_box, footer]);
+    ui.add_classes(cell, &[if spec.equipped { "locker-cell-worn" } else { "locker-cell" }, "motion-card"]);
+    ui.on_mouse_clicked(cell, move |ui, e| {
+        match e.button {
+            MouseButton::Secondary => with(|s| s.menu_requested = Some((e.scene_x, e.scene_y))),
+            MouseButton::Primary => with(|s| s.equip_requested = true),
+            _ => return,
+        }
+        on_click(ui);
+    });
+    if let Some(hover) = on_hover {
+        ui.on_mouse_entered(cell, move |ui, _| {
+            let hover = hover.clone();
+            debounce(
+                ui,
+                Rc::new(move |ui: &mut Ui| {
+                    hover(ui);
+                    refresh_viewer(ui);
+                }),
+            );
+        });
+    }
+    cell
+}
+
+/// `HOVER_DEBOUNCE`: the last hover wins, 170 ms later.
+fn debounce(ui: &mut Ui, action: Action) {
+    let pause = match with(|s| s.hover) {
+        Some(p) => p,
+        None => {
+            let p = ui.pause_transition(170.0);
+            with(|s| s.hover = Some(p));
+            p
+        }
+    };
+    ui.set_on_finished(pause, move |ui| action(ui));
+    ui.play_from_start(pause);
+}
+
+/// The catalog lost the mouse: the preview goes back to what you wear.
+fn install_hover_reset(ui: &mut Ui, grid: NodeId) {
+    ui.on_mouse_exited(grid, |ui, _| {
+        debounce(
+            ui,
+            Rc::new(|ui: &mut Ui| {
+                with(|s| {
+                    s.preview_cape = None;
+                    s.preview_wings = None;
+                    s.preview_aura = None;
+                });
+                refresh_viewer(ui);
+            }),
+        );
+    });
+}
+
+/// Rebuilds only the 3D preview (not the page) for the item under the mouse.
+fn refresh_viewer(ui: &mut Ui) {
+    let (live, full) = with(|s| (s.live, s.full_look));
+    let Some((boxed, bottom)) = live else { return };
+    if !ui.exists(boxed) || ui.window_of(boxed).is_none() || app().session().is_none() || !full {
+        return;
+    }
+    outfit_viewer(ui, boxed, bottom);
+}
+
+/// The item that was just clicked is the selected one in this build: a left click wears it (unless it's worn
+/// already), a right click opens its menu. Returns an empty placeholder.
+fn action_bar(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, delete: Option<Action>) -> NodeId {
+    if with(|s| std::mem::take(&mut s.equip_now)) && !equipped {
+        let toggle = toggle.clone();
+        ui.run_later(move |ui| toggle(ui));
+    }
+    if let Some((x, y)) = with(|s| s.menu_now.take()) {
+        let name = name.to_string();
+        ui.run_later(move |ui| {
+            let words = if equipped { "Take off".to_string() } else { format!("Wear {name}") };
+            let t = toggle.clone();
+            let mut items = vec![MenuItem::new(&words).action(move |ui| t(ui))];
+            if matches!(slot(), Slot::Wings | Slot::Aura | Slot::KillFx | Slot::Wear) {
+                // the item is selected now: its settings are open in the panel
+                items.push(MenuItem::new("Edit properties"));
+            }
+            if let Some(delete) = delete.clone() {
+                items.push(MenuItem::separator());
+                let mut remove = MenuItem::new("Delete").action(move |ui| delete(ui));
+                remove.style_classes.push("menu-item-danger".into());
+                items.push(remove);
+            }
+            if let Some((boxed, _)) = with(|s| s.live) {
+                if let Some(win) = ui.window_of(boxed) {
+                    ui.show_context_menu(win, &items, x, y);
+                }
+            }
+        });
+    }
+    let none = ui.region();
+    ui.set_shown(none, false);
+    none
+}
+
+fn store_link(ui: &mut Ui, text: &str) -> NodeId {
+    let get = widgets::button(ui, text, &["ghost-button", "button-sm"]);
+    let glyph = icons::icon(ui, "store", 14.0, Rgba::web("#A9A9B3"));
+    ui.set_graphic(get, Some(glyph));
+    ui.on_action(get, |ui, _| app().navigate(ui, "store"));
+    get
+}
+
+fn empty_state(ui: &mut Ui, title: &str, text: &str, button: &str) -> NodeId {
+    let t = widgets::label(ui, title, &["t-heading"]);
+    let d = muted(ui, text);
+    ui.set_wrap_text(d, true);
+    let open = widgets::button(ui, button, &["primary-button"]);
+    ui.on_action(open, |ui, _| app().navigate(ui, "store"));
+    let boxed = ui.vbox(10.0, &[t, d, open]);
+    ui.set_padding(boxed, (28.0, 20.0, 28.0, 20.0));
+    ui.add_class(boxed, "dashed-tile");
+    ui.set_alignment(boxed, Pos::Center);
+    boxed
+}
+
+fn error(ui: &mut Ui, title: &str, message: &str) {
+    kit::inform(ui, AlertType::Error, title, Some(title), message);
+}
+
+fn cross(ui: &mut Ui) -> NodeId {
+    icons::icon(ui, "close", 26.0, Rgba::web("#5A5A63"))
+}
+
+// capes
+
+fn selected_cape_id() -> Option<String> {
+    let env = app().env.clone();
+    let capes = cape_library::list_all(&env);
+    let equipped = cape_library::equipped_cape_id(&env);
+    with(|s| {
+        if s.selected_cape.as_ref().is_none_or(|id| !capes.iter().any(|c| &c.id == id)) {
+            s.selected_cape = equipped.or_else(|| capes.first().map(|c| c.id.clone()));
+        }
+        s.selected_cape.clone()
+    })
+}
+
+fn upload_cape(ui: &mut Ui, page: NodeId) {
+    cape_import::show(ui, move |ui, result| {
+        toasts::show(ui, page, "check", "#3DDC97", "Making your cloak...");
+        let env = app().env.clone();
+        let name = result.name.clone();
+        widgets::background(
+            ui,
+            move || -> Result<(), String> {
+                let prepared = (result.prepare)()?;
+                match prepared {
+                    cape_import::Prepared::Gif(gif) => cape_library::import_animated_gif(&env, &result.name, &gif, result.preset, None),
+                    cape_import::Prepared::Texture(texture) => cape_library::import_texture(&env, &result.name, &texture, result.preset),
+                }
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            },
+            move |ui, done| match done {
+                Ok(()) => {
+                    toasts::show(ui, page, "check", "#3DDC97", &format!("\"{name}\" added to your cloaks"));
+                    refresh(ui, page);
+                }
+                Err(message) => error(ui, "Upload failed", &message),
+            },
+        );
+    });
+}
+
+fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let capes = cape_library::list_all(&env);
+    let equipped = cape_library::equipped_cape_id(&env);
+    let selected = selected_cape_id();
+    let import = ui.button("Upload");
+    let glyph = icons::icon(ui, "upload", 14.0, Rgba::web("#E4E4E8"));
+    ui.set_graphic(import, Some(glyph));
+    ui.add_class(import, "button-sm");
+    widgets::tooltip(ui, import, "Upload your own cloak: a cloak texture, or any picture or GIF");
+    ui.on_action(import, move |ui, _| upload_cape(ui, page));
+    let more = store_link(ui, "Get more");
+    let panel = panel_shell(ui, "Cloaks", capes.len(), &[import, more]);
+    let filters = ui.hbox(6.0, &[]);
+    let filter = with(|s| s.cape_filter);
+    for (i, name) in ["All", "Animated", "Static"].into_iter().enumerate() {
+        let chip = ui.button(name);
+        ui.set_classes(chip, &["button", "fchip"]);
+        if filter == i {
+            ui.add_class(chip, "fchip-active");
+        }
+        ui.on_action(chip, move |ui, _| {
+            with(|s| s.cape_filter = i);
+            refresh(ui, page);
+        });
+        ui.add(filters, chip);
+    }
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    // your own cloak, up front
+    let hint = ui.label("Any picture or GIF");
+    ui.set_style(hint, "-fx-font-size: 10px; -fx-text-fill: #8A8A96;");
+    let arrow = icons::icon(ui, "upload", 26.0, Rgba::web("#5ac8ff"));
+    let upload_art = ui.vbox(6.0, &[arrow, hint]);
+    ui.set_alignment(upload_art, Pos::Center);
+    let own = cell(
+        ui,
+        upload_art,
+        CellSpec { accent: "#5ac8ff", name: "Your own cloak", equipped: false, picture_width: None },
+        Rc::new(move |ui| upload_cape(ui, page)),
+        None,
+    );
+    ui.add(grid, own);
+    let x = cross(ui);
+    let none = cell(
+        ui,
+        x,
+        CellSpec { accent: "#000000", name: "No cloak", equipped: equipped.is_none(), picture_width: None },
+        Rc::new(move |ui| {
+            with(|s| {
+                s.equip_requested = false;
+                s.menu_requested = None;
+                s.selected_cape = None;
+            });
+            let _ = cape_library::unequip(&app().env);
+            refresh(ui, page);
+        }),
+        Some(Rc::new(|_| with(|s| s.preview_cape = Some(String::new())))),
+    );
+    ui.add(grid, none);
+    install_hover_reset(ui, grid);
+    for cape in &capes {
+        if filter == 1 && !cape.animated || filter == 2 && cape.animated {
+            continue;
+        }
+        let spin = kit::spinner(ui, 20.0);
+        let art_node = ui.stack(&[spin]);
+        let (click, hover) = (cape.id.clone(), cape.id.clone());
+        let node = cell(
+            ui,
+            art_node,
+            CellSpec {
+                accent: "#5ac8ff",
+                name: &cape.name,
+                equipped: equipped.as_ref() == Some(&cape.id),
+                picture_width: None,
+            },
+            Rc::new(move |ui| {
+                with(|s| s.selected_cape = Some(click.clone()));
+                refresh(ui, page);
+            }),
+            Some(Rc::new(move |_| with(|s| s.preview_cape = Some(hover.clone())))),
+        );
+        let source = library_frames(cape);
+        cosmetic_ui::card_picture(ui, art_node, node, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, 96.0, source, cape.animated);
+        ui.add(grid, node);
+    }
+    let list = scroll(ui, grid);
+    ui.add_all(panel, &[filters, list]);
+    if let Some(chosen) = capes.iter().find(|c| selected.as_ref() == Some(&c.id)).cloned() {
+        let is_equipped = equipped.as_ref() == Some(&chosen.id);
+        let c = chosen.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            let env = app().env.clone();
+            if is_equipped {
+                let _ = cape_library::unequip(&env);
+            } else {
+                let _ = cape_library::equip(&env, &c.id);
+                toasts::show(ui, page, "check", "#3DDC97", "Cloak equipped");
+            }
+            refresh(ui, page);
+        });
+        let c = chosen.clone();
+        let delete: Action = Rc::new(move |ui| match cape_library::delete(&app().env, &c) {
+            Ok(()) => {
+                with(|s| s.selected_cape = None);
+                refresh(ui, page);
+            }
+            Err(e) => error(ui, "Delete failed", &e.to_string()),
+        });
+        let bar = action_bar(ui, &chosen.name, is_equipped, toggle, Some(delete));
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+// wings
+
+fn owned_wings() -> Vec<wings::WingType> {
+    wings::all(&app().env).iter().filter(|w| store_items::owns(&w.item_id())).cloned().collect()
+}
+
+/// The selection when it's still owned, else the equipped one, else the first owned.
+fn keep_selection(selected: &mut Option<String>, equipped: Option<String>, owned: &[String]) -> String {
+    if selected.as_ref().is_none_or(|id| !owned.contains(id)) {
+        *selected = equipped.filter(|e| owned.contains(e)).or_else(|| owned.first().cloned());
+    }
+    selected.clone().unwrap_or_default()
+}
+
+fn selected_wings_id() -> String {
+    let ids: Vec<String> = owned_wings().into_iter().map(|w| w.id).collect();
+    let equipped = wings::equipped(&app().env);
+    with(|s| keep_selection(&mut s.selected_wings, equipped, &ids))
+}
+
+fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let owned = owned_wings();
+    let equipped = wings::equipped(&app().env);
+    let selected = selected_wings_id();
+    let more = store_link(ui, "Get more");
+    let panel = panel_shell(ui, "Wings", owned.len(), &[more]);
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    install_hover_reset(ui, grid);
+    for kind in &owned {
+        let picture = art::wing_image_view(ui, &kind.id, 92.0);
+        let (click, hover) = (kind.id.clone(), kind.id.clone());
+        let node = cell(
+            ui,
+            picture,
+            CellSpec {
+                accent: &kind.accent,
+                name: &kind.name,
+                equipped: equipped.as_ref() == Some(&kind.id),
+                picture_width: None,
+            },
+            Rc::new(move |ui| {
+                with(|s| s.selected_wings = Some(click.clone()));
+                refresh(ui, page);
+            }),
+            Some(Rc::new(move |_| with(|s| s.preview_wings = Some(hover.clone())))),
+        );
+        ui.add(grid, node);
+    }
+    let content = ui.vbox(16.0, &[grid]);
+    if owned.is_empty() {
+        let empty = empty_state(ui, "No wings yet", "Every pair is animated and everyone with Velo sees them.", "Browse wings");
+        ui.rebuild(content, &[empty]);
+    }
+    let chosen = owned.iter().find(|w| w.id == selected).cloned();
+    if let Some(kind) = &chosen {
+        let settings = wings_settings(ui, page, kind);
+        ui.add(content, settings);
+    }
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    if let Some(kind) = chosen {
+        let is_equipped = equipped.as_ref() == Some(&kind.id);
+        let id = kind.id.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            let _ = wings::equip(&app().env, (!is_equipped).then_some(id.as_str()));
+            if !is_equipped {
+                toasts::show(ui, page, "check", "#3DDC97", "Wings equipped - they show in your next game");
+            }
+            refresh(ui, page);
+        });
+        let bar = action_bar(ui, &kind.name, is_equipped, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+/// `String.format("%.0f", v)`: half up.
+fn half_up(v: f64, decimals: usize) -> String {
+    let k = 10f64.powi(decimals as i32);
+    let rounded = (v.abs() * k + 0.5 + 1e-9).floor() / k;
+    let sign = if v < 0.0 { "-" } else { "" };
+    format!("{sign}{rounded:.decimals$}")
+}
+
+#[derive(Clone, Copy)]
+enum Shown {
+    Percent,
+    Offset,
+    Degrees,
+}
+
+fn shown(kind: Shown, v: f64) -> String {
+    match kind {
+        Shown::Percent => format!("{}%", half_up(v * 100.0, 0)),
+        Shown::Offset => {
+            let text = half_up(v, 2);
+            if text.starts_with('-') {
+                text
+            } else {
+                format!("+{text}")
+            }
+        }
+        Shown::Degrees => format!("{}\u{b0}", half_up(v, 0)),
+    }
+}
+
+fn slider_row(ui: &mut Ui, name: &str, slider: NodeId, value: Rc<dyn Fn(f64) -> String>) -> NodeId {
+    let label = widgets::label(ui, name, &["t-body"]);
+    ui.set_min_width(label, 100.0);
+    let now = ui.slider_value(slider);
+    let number = widgets::label(ui, &value(now), &["t-mono"]);
+    ui.set_min_width(number, 56.0);
+    ui.set_alignment(number, Pos::CenterRight);
+    ui.listen(slider, Prop::Value, move |ui, s| {
+        let v = ui.slider_value(s);
+        ui.set_text(number, &value(v));
+    });
+    ui.set_hgrow(slider, Priority::Always);
+    let row = ui.hbox(12.0, &[label, slider, number]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    row
+}
+
+/// The game's wear settings for this pair, saved when you let go.
+fn wings_settings(ui: &mut Ui, page: NodeId, kind: &wings::WingType) -> NodeId {
+    let current = Rc::new(Cell::new(wings::settings(&app().env, &kind.id)));
+    let boxed = ui.vbox(10.0, &[]);
+    let title = widgets::label(ui, "How you wear them", &["t-strong"]);
+    let reset = widgets::button(ui, "Reset", &["ghost-button", "button-sm"]);
+    let id = kind.id.clone();
+    ui.on_action(reset, move |ui, _| {
+        let _ = wings::set_settings(&app().env, &id, None);
+        refresh(ui, page);
+    });
+    let spacer = widgets::hspacer(ui);
+    let head = ui.hbox(0.0, &[title, spacer, reset]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    ui.add(boxed, head);
+    let s = current.get();
+    let rows: [(&str, f64, f64, f64, Shown); 6] = [
+        ("Size", 0.4, 2.0, f64::from(s.scale), Shown::Percent),
+        ("Height", -0.5, 0.5, f64::from(-s.offset_y), Shown::Offset),
+        ("Distance", -0.2, 0.5, f64::from(s.offset_z), Shown::Offset),
+        ("Spread", -30.0, 60.0, f64::from(s.spread), Shown::Degrees),
+        ("Flap speed", 0.25, 3.0, f64::from(s.flap_speed), Shown::Percent),
+        ("Flap strength", 0.0, 2.0, f64::from(s.flap_strength), Shown::Percent),
+    ];
+    let save: Rc<dyn Fn()> = {
+        let (current, id) = (current.clone(), kind.id.clone());
+        Rc::new(move || {
+            let _ = wings::set_settings(&app().env, &id, Some(current.get()));
+        })
+    };
+    for (field, (name, min, max, value, format)) in rows.into_iter().enumerate() {
+        let slider = ui.slider(min, max, value);
+        let row = slider_row(ui, name, slider, Rc::new(move |v| shown(format, v)));
+        ui.add(boxed, row);
+        let c = current.clone();
+        ui.listen(slider, Prop::Value, move |ui, sl| {
+            let mut s = c.get();
+            let v = ui.slider_value(sl) as f32;
+            match field {
+                0 => s.scale = v,
+                1 => s.offset_y = -v,
+                2 => s.offset_z = v,
+                3 => s.spread = v,
+                4 => s.flap_speed = v,
+                _ => s.flap_strength = v,
+            }
+            c.set(s);
+        });
+        let save2 = save.clone();
+        ui.on_mouse_released(slider, move |_, _| save2());
+        let save2 = save.clone();
+        ui.on_key_released(slider, move |_, _| save2());
+    }
+    // `WingRigs.recolorable`: the hues round the wheel, then white, then a cycling rainbow
+    if kind.id == "neon" {
+        const WHITE: f64 = 361.0;
+        const RAINBOW: f64 = 362.0;
+        let code = current.get().color;
+        let slider = ui.slider(1.0, RAINBOW, if code <= 0 { WHITE } else { f64::from(code) });
+        ui.set_block_increment(slider, 1.0);
+        let row = slider_row(
+            ui,
+            "Colour",
+            slider,
+            Rc::new(|v| {
+                if v >= RAINBOW - 0.5 {
+                    "Rainbow".into()
+                } else if v >= WHITE - 0.5 {
+                    "White".into()
+                } else if v < 0.5 {
+                    "Own".into()
+                } else {
+                    format!("{}\u{b0}", (v - 1.0).round() as i64)
+                }
+            }),
+        );
+        ui.add(boxed, row);
+        let c = current.clone();
+        ui.listen(slider, Prop::Value, move |ui, sl| {
+            let mut s = c.get();
+            s.color = ui.slider_value(sl).round() as i32;
+            c.set(s);
+        });
+        let save2 = save.clone();
+        ui.on_mouse_released(slider, move |_, _| save2());
+        let save2 = save.clone();
+        ui.on_key_released(slider, move |_, _| save2());
+    }
+    let note = muted(ui, "Saved for the game - it picks them up the next time it starts.");
+    ui.set_wrap_text(note, true);
+    ui.add(boxed, note);
+    ui.add_class(boxed, "card");
+    ui.set_padding(boxed, 16.0);
+    boxed
+}
+
+// auras
+
+fn owned_auras() -> Vec<auras::AuraType> {
+    auras::all(&app().env).into_iter().filter(|a| auras::owns(&a.id)).collect()
+}
+
+fn selected_aura_id() -> String {
+    let ids: Vec<String> = owned_auras().into_iter().map(|a| a.id).collect();
+    let equipped = auras::equipped(&app().env);
+    with(|s| keep_selection(&mut s.selected_aura, equipped, &ids))
+}
+
+fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let owned = owned_auras();
+    let equipped = auras::equipped(&app().env);
+    let selected = selected_aura_id();
+    let more = store_link(ui, "Get more");
+    let panel = panel_shell(ui, "Auras", owned.len(), &[more]);
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    install_hover_reset(ui, grid);
+    for aura in &owned {
+        let picture = art::aura_art(ui, aura, 150.0, 104.0);
+        let (click, hover) = (aura.id.clone(), aura.id.clone());
+        let node = cell(
+            ui,
+            picture,
+            CellSpec {
+                accent: &aura.accent,
+                name: &aura.name,
+                equipped: equipped.as_ref() == Some(&aura.id),
+                picture_width: Some(150.0),
+            },
+            Rc::new(move |ui| {
+                with(|s| s.selected_aura = Some(click.clone()));
+                refresh(ui, page);
+            }),
+            Some(Rc::new(move |_| with(|s| s.preview_aura = Some(hover.clone())))),
+        );
+        ui.add(grid, node);
+    }
+    let content = ui.vbox(16.0, &[grid]);
+    if owned.is_empty() {
+        let empty = empty_state(ui, "No auras yet", "Animated effects around you - your colour, size and speed.", "Browse auras");
+        ui.rebuild(content, &[empty]);
+    }
+    let chosen = owned.iter().find(|a| a.id == selected).cloned();
+    if let Some(aura) = &chosen {
+        let settings = item_pages::aura_settings_panel(ui, &aura.id, Rc::new(|_| {}));
+        let card = ui.vbox(0.0, &[settings]);
+        ui.add_class(card, "card");
+        ui.set_padding(card, 16.0);
+        ui.add(content, card);
+    }
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    if let Some(aura) = chosen {
+        let is_equipped = equipped.as_ref() == Some(&aura.id);
+        let id = aura.id.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            let _ = auras::equip(&app().env, (!is_equipped).then_some(id.as_str()));
+            if !is_equipped {
+                toasts::show(ui, page, "check", "#3DDC97", "Aura equipped - it shows in your next game");
+            }
+            refresh(ui, page);
+        });
+        let bar = action_bar(ui, &aura.name, is_equipped, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+// kill effects
+
+fn selected_kill_fx_id() -> String {
+    with(|s| s.selected_killfx.clone()).unwrap_or_else(|| kill_fx::equipped(&app().env).unwrap_or_default())
+}
+
+// ---- pets ----
+
+fn selected_pet_id() -> String {
+    let equipped = pets::equipped(&app().env);
+    with(|s| s.selected_pet.get_or_insert_with(|| equipped.unwrap_or_default()).clone())
+}
+
+fn pet_image(ui: &mut Ui, id: &str, size: f64) -> NodeId {
+    let file = app().env.resources.join("pets").join(format!("{id}.jpg"));
+    let view = ui.image_view(res::file(&file, size * 2.0, size * 2.0));
+    ui.set_fit_width(view, size);
+    ui.set_fit_height(view, size);
+    widgets::round_clip(ui, view, size, size, size * 0.35);
+    view
+}
+
+/// The picked pet, big.
+fn pet_stage(ui: &mut Ui) -> NodeId {
+    let id = selected_pet_id();
+    if id.is_empty() {
+        return muted(ui, "No pet - pick one on the right");
+    }
+    let picture = pet_image(ui, &id, 340.0);
+    let name = widgets::label(ui, &pets::name(Some(&id)), &["t-heading"]);
+    let boxed = ui.vbox(14.0, &[picture, name]);
+    ui.set_alignment(boxed, Pos::Center);
+    boxed
+}
+
+fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let equipped = pets::equipped(&env);
+    let selected = selected_pet_id();
+    let all = pets::all();
+    let panel = panel_shell(ui, "Pets", all.len(), &[]);
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    let x = cross(ui);
+    let pick = |id: String| -> Action {
+        Rc::new(move |ui| {
+            with(|s| s.selected_pet = Some(id.clone()));
+            refresh(ui, page);
+        })
+    };
+    let none = cell(
+        ui,
+        x,
+        CellSpec { accent: NONE_TONE, name: "None", equipped: equipped.is_none(), picture_width: None },
+        pick(String::new()),
+        None,
+    );
+    ui.add(grid, none);
+    for pet in &all {
+        let picture = pet_image(ui, pet.id, 104.0);
+        let node = cell(
+            ui,
+            picture,
+            CellSpec {
+                accent: pet.accent,
+                name: pet.name,
+                equipped: equipped.as_deref() == Some(pet.id),
+                picture_width: Some(104.0),
+            },
+            pick(pet.id.to_string()),
+            None,
+        );
+        if !pets::owns(pet.id) {
+            ui.set_opacity(node, 0.45); // not yours yet - in the Store
+        }
+        ui.add(grid, node);
+    }
+    let content = ui.vbox(16.0, &[grid]);
+    let selected_owned = selected.is_empty() || pets::owns(&selected);
+    let words = if selected_owned {
+        "Your pet follows you in game. Tricks, size and when it reacts to hits are the Pets module's settings in game.".to_string()
+    } else {
+        let price = pets::store_pet(&env, &selected)
+            .map(|p| format!("{} Velo Coins", tiles::format(i64::from(app().net.store.price(&p.item_id, p.price)))))
+            .unwrap_or_else(|| "open the Store".into());
+        format!("{} is in the Store - {price}. Buy it there and it's yours to take out here.", pets::name(Some(&selected)))
+    };
+    let hint = widgets::label(ui, &words, &["stage-hint"]);
+    ui.set_wrap_text(hint, true);
+    ui.add(content, hint);
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    let is_equipped = if selected.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(selected.as_str()) };
+    if !is_equipped && selected_owned {
+        let id = selected.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            pets::equip(&app().env, (!id.is_empty()).then_some(id.as_str()));
+            let words = if id.is_empty() { "Pet put away" } else { "Pet picked - it joins you in your next game" };
+            toasts::show(ui, page, "check", "#3DDC97", words);
+            refresh(ui, page);
+        });
+        let name = pets::name((!selected.is_empty()).then_some(selected.as_str()));
+        let bar = action_bar(ui, &name, false, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+fn kill_fx_stage(ui: &mut Ui) -> NodeId {
+    let env = app().env.clone();
+    let id = selected_kill_fx_id();
+    if kill_fx::by_id(&env, &id).is_none() {
+        let name = if id.is_empty() { "No kill effect".to_string() } else { kill_fx::name(&env, Some(&id)) };
+        let line = widgets::label(ui, &name, &["t-strong"]);
+        let hint = muted(ui, if id.is_empty() { "Pick one on the right" } else { "Free \u{b7} vanilla particles and sounds - see it in game" });
+        let skull = icons::icon(ui, "skull", 34.0, Rgba::web("#5A5A63"));
+        let boxed = ui.vbox(8.0, &[skull, line, hint]);
+        ui.set_alignment(boxed, Pos::Center);
+        return boxed;
+    }
+    // `AuraFx.killFxCard` is not ported: an empty card
+    let card = ui.region();
+    widgets::fixed(ui, card, 340.0, 420.0);
+    card
+}
+
+fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let equipped = kill_fx::equipped(&env);
+    let selected = selected_kill_fx_id();
+    let owned: Vec<_> = kill_fx::all(&env).into_iter().filter(|k| kill_fx::owns(&k.id)).collect();
+    let more = store_link(ui, "Get more");
+    let panel = panel_shell(ui, "Kill effects", owned.len() + kill_fx::FREE.len(), &[more]);
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    let add = |ui: &mut Ui, id: &str, art_node: NodeId, picture_width: Option<f64>| {
+        let env = app().env.clone();
+        let accent = kill_fx::by_id(&env, id).map_or_else(|| NONE_TONE.to_string(), |k| k.accent);
+        let name = kill_fx::name(&env, (!id.is_empty()).then_some(id));
+        let is_equipped = if id.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(id) };
+        let pick = id.to_string();
+        let node = cell(
+            ui,
+            art_node,
+            CellSpec { accent: &accent, name: &name, equipped: is_equipped, picture_width },
+            Rc::new(move |ui| {
+                with(|s| s.selected_killfx = Some(pick.clone()));
+                refresh(ui, page);
+            }),
+            None,
+        );
+        ui.add(grid, node);
+    };
+    let x = cross(ui);
+    add(ui, "", x, None);
+    for (id, _) in kill_fx::FREE {
+        let free = ui.label("FREE");
+        ui.set_style(free, "-fx-text-fill: #7be07b; -fx-font-weight: bold; -fx-font-size: 11px;");
+        let skull = icons::icon(ui, "skull", 26.0, Rgba::web("#C9C9D1"));
+        let art_node = ui.vbox(6.0, &[skull, free]);
+        ui.set_alignment(art_node, Pos::Center);
+        ui.set_min_size(art_node, 150.0, 104.0);
+        add(ui, id, art_node, None);
+    }
+    for kind in &owned {
+        let picture = art::kill_fx_art(ui, kind, 150.0, 104.0);
+        add(ui, &kind.id, picture, Some(150.0));
+    }
+    let content = ui.vbox(16.0, &[grid]);
+    // settings: how loud, which colour
+    let settings = ui.vbox(10.0, &[]);
+    let title = widgets::label(ui, "Settings", &["t-heading"]);
+    let volume = item_pages::kill_fx_volume(ui);
+    ui.add_all(settings, &[title, volume]);
+    if let Some(kind) = kill_fx::by_id(&env, &selected) {
+        // "Play with sound" needs the animation and `KillFxSound`: not offered
+        let colours = item_pages::kill_fx_colours(ui, &kind);
+        ui.add(settings, colours);
+    } else if selected == "free_burst" || selected == "free_confetti" {
+        let colours = free_colours(ui);
+        ui.add(settings, colours);
+    }
+    let when = widgets::label(ui, "When it plays (only your kills, any player...) is the Kill Effects module's setting in game.", &["stage-hint"]);
+    ui.set_wrap_text(when, true);
+    ui.add(settings, when);
+    ui.add_class(settings, "card");
+    ui.set_padding(settings, 16.0);
+    ui.add(content, settings);
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    let is_equipped = if selected.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(selected.as_str()) };
+    if !is_equipped || !selected.is_empty() {
+        let id = selected.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            let value = (!is_equipped && !id.is_empty()).then_some(id.as_str());
+            let _ = kill_fx::equip(&app().env, value);
+            if value.is_some() {
+                toasts::show(ui, page, "check", "#3DDC97", "Kill effect equipped - it plays in your next game");
+            }
+            refresh(ui, page);
+        });
+        let name = kill_fx::name(&env, (!selected.is_empty()).then_some(selected.as_str()));
+        let bar = action_bar(ui, &name, is_equipped, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+// bodywear
+
+/// The Bodywear tab: a slot at a time; click an item you own to try it on, wear it, and colour recolourable ones.
+fn wear_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let wear_slot = with(|s| s.wear_slot);
+    let equipped = wear::equipped(&env, wear_slot);
+    let selected = with(|s| s.selected_wear.clone()).unwrap_or_else(|| equipped.clone().unwrap_or_default());
+    wear::set_preview(wear_slot, (!selected.is_empty()).then_some(selected.as_str()));
+    let all = wear::all(&env);
+    let owned: Vec<_> = all.iter().filter(|w| wear::owns(&w.id)).cloned().collect();
+    let more = store_link(ui, "Get more");
+    let panel = panel_shell(ui, "Bodywear", owned.len(), &[more]);
+    // the slots as small icon chips that wrap onto a second row
+    let chips = ui.flow(4.0, 4.0, &[]);
+    ui.add_class(chips, "wear-slot-bar");
+    for (i, slot_id) in wear::SLOTS.into_iter().enumerate() {
+        let active = slot_id == wear_slot;
+        let chip = ui.button(wear::SLOT_NAMES[i]);
+        let glyph = icons::icon_width(ui, wear::SLOT_ICONS[i], 14.0, if active { Rgba::WHITE } else { Rgba::web("#A6A6B0") }, 1.8);
+        ui.set_graphic(chip, Some(glyph));
+        ui.set_classes(chip, &["button", "wear-slot-chip", "no-motion"]);
+        ui.set_graphic_text_gap(chip, 5.0);
+        ui.set_min_width(chip, USE_PREF_SIZE);
+        if active {
+            ui.add_class(chip, "wear-slot-chip-active");
+        }
+        ui.on_action(chip, move |ui, _| {
+            wear::clear_preview();
+            with(|s| {
+                s.wear_slot = slot_id;
+                s.selected_wear = None;
+            });
+            refresh(ui, page);
+        });
+        ui.add(chips, chip);
+    }
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    let add = |ui: &mut Ui, id: &str, art_node: NodeId, picture_width: Option<f64>| {
+        let kind = all.iter().find(|w| w.id == id);
+        let accent = kind.map_or(NONE_TONE, |k| k.accent.as_str());
+        let name = if id.is_empty() { "None" } else { kind.map_or(id, |k| k.name.as_str()) };
+        let is_equipped = if id.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(id) };
+        let pick = id.to_string();
+        let node = cell(
+            ui,
+            art_node,
+            CellSpec { accent, name, equipped: is_equipped, picture_width },
+            Rc::new(move |ui| {
+                with(|s| s.selected_wear = Some(pick.clone()));
+                refresh(ui, page);
+            }),
+            None,
+        );
+        ui.add(grid, node);
+    };
+    let x = cross(ui);
+    add(ui, "", x, None);
+    for kind in owned.iter().filter(|w| w.slot == wear_slot) {
+        let picture = art::wear_art(ui, kind, 150.0);
+        add(ui, &kind.id, picture, Some(150.0));
+    }
+    let content = ui.vbox(16.0, &[chips, grid]);
+    let selected_type = all.iter().find(|w| w.id == selected);
+    let height = selected_type.is_some_and(|k| wear::owns(&k.id) && wear::adjustable(&k.slot));
+    if let Some(kind) = selected_type.filter(|k| k.tintable() || height) {
+        let settings = ui.vbox(14.0, &[]);
+        if kind.tintable() {
+            let colour = item_pages::wear_colour(ui, kind);
+            ui.add(settings, colour);
+        }
+        if height {
+            let placement = item_pages::wear_placement(ui, kind);
+            ui.add(settings, placement);
+        }
+        ui.add_class(settings, "card");
+        ui.set_padding(settings, 16.0);
+        ui.add(content, settings);
+    }
+    if !owned.iter().any(|w| w.slot == wear_slot) {
+        let none = muted(ui, "Nothing for this slot yet - the Store's Bodywear tab has hats, ears, glasses, masks, chains, watches, shoes and backpacks.");
+        ui.set_wrap_text(none, true);
+        ui.add(content, none);
+    }
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    let is_equipped = if selected.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(selected.as_str()) };
+    if !selected.is_empty() {
+        let name = selected_type.map_or_else(|| selected.clone(), |k| k.name.clone());
+        let id = selected.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            let _ = wear::equip(&app().env, wear_slot, (!is_equipped).then_some(id.as_str()));
+            wear::clear_preview();
+            with(|s| s.selected_wear = None);
+            refresh(ui, page);
+        });
+        let bar = action_bar(ui, &name, is_equipped, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+/// The free Color Burst / Confetti Rain colour.
+fn free_colours(ui: &mut Ui) -> NodeId {
+    let label = widgets::label(ui, "Colour (Color Burst, Confetti Rain)", &["page-subtitle"]);
+    let swatches = ui.hbox(6.0, &[]);
+    let current = kill_fx::free_color(&app().env) & 0xFF_FFFF;
+    let cells: Rc<RefCell<Vec<(NodeId, i32)>>> = Rc::default();
+    let style = |rgb: i32, on: bool| {
+        format!(
+            "-fx-background-color: #{rgb:06x}; -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-width: 2; -fx-cursor: hand; -fx-border-color: {};",
+            if on { "white" } else { "transparent" }
+        )
+    };
+    for (i, rgb) in fx_colors::PALETTE.into_iter().enumerate() {
+        let cell = ui.region();
+        widgets::fixed(ui, cell, 22.0, 22.0);
+        ui.set_style(cell, &style(rgb, rgb == current));
+        widgets::tooltip(ui, cell, fx_colors::PALETTE_NAMES[i]);
+        let all = cells.clone();
+        ui.on_mouse_clicked(cell, move |ui, _| {
+            let _ = kill_fx::set_free_color(&app().env, 0xFF00_0000u32 as i32 | rgb);
+            for (other, c) in all.borrow().iter() {
+                ui.set_style(*other, &style(*c, *c == rgb));
+            }
+        });
+        cells.borrow_mut().push((cell, rgb));
+        ui.add(swatches, cell);
+    }
+    ui.vbox(6.0, &[label, swatches])
+}
+
+// emotes
+
+fn selected_emote_id() -> String {
+    let env = app().env.clone();
+    let (selected, wheel) = with(|s| (s.selected_emote.clone(), s.wheel_slot));
+    if selected.as_ref().is_none_or(|id| !emotes::owns(id)) {
+        let next = emotes::slot(&env, wheel).or_else(|| emotes::owned(&env).first().map(|e| e.id.clone()));
+        with(|s| s.selected_emote = next.clone());
+        return next.unwrap_or_default();
+    }
+    selected.unwrap_or_default()
+}
+
+/// Your emote wheel: pick a slot (1-8), then one of your emotes to put there.
+fn emotes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let owned = emotes::owned(&env);
+    selected_emote_id();
+    let more = store_link(ui, "Get more");
+    let panel = panel_shell(ui, "Emotes", owned.len(), &[more]);
+    let hint = muted(ui, "Your emote wheel (hold B in game) - pick a slot, then an emote.");
+    ui.set_wrap_text(hint, true);
+    let wheel = ui.flow(8.0, 8.0, &[]);
+    let wheel_slot = with(|s| s.wheel_slot);
+    for i in 0..emotes::SLOTS {
+        let id = emotes::slot(&env, i);
+        let name = id.as_ref().map_or_else(|| "Empty".to_string(), |id| emotes::by_id(&env, id).map_or_else(|| id.clone(), |e| e.name));
+        let b = ui.button(&format!("{}  {name}", i + 1));
+        ui.add_classes(b, &["button-sm", if i == wheel_slot { "primary-button" } else { "ghost-button" }]);
+        ui.set_min_width(b, 112.0);
+        ui.on_action(b, move |ui, _| {
+            let id = id.clone();
+            with(|s| {
+                s.wheel_slot = i;
+                if id.is_some() {
+                    s.selected_emote = id;
+                }
+            });
+            refresh(ui, page);
+        });
+        ui.add(wheel, b);
+    }
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    for emote in &owned {
+        let on_slot = emotes::slot_of(&env, &emote.id);
+        let figure = emote_figure::create(ui, &env, emote, 150.0, 104.0);
+        let name = on_slot.map_or_else(|| emote.name.clone(), |s| format!("{} \u{b7} {}", s + 1, emote.name));
+        let (id, title) = (emote.id.clone(), emote.name.clone());
+        let node = cell(
+            ui,
+            figure,
+            CellSpec { accent: &emote.accent, name: &name, equipped: on_slot.is_some(), picture_width: None },
+            Rc::new(move |ui| {
+                let at = with(|s| {
+                    s.selected_emote = Some(id.clone());
+                    s.wheel_slot
+                });
+                let _ = emotes::set_slot(&app().env, at, Some(&id));
+                toasts::show(ui, page, "check", "#3DDC97", &format!("{title} is on slot {} - in your next game", at + 1));
+                refresh(ui, page);
+            }),
+            None,
+        );
+        ui.add(grid, node);
+    }
+    let content = ui.vbox(16.0, &[hint, wheel, grid]);
+    if owned.is_empty() {
+        let empty = empty_state(ui, "No emotes yet", "Wave, dance, flex and celebrate - each emote with its own particles and sounds.", "Browse emotes");
+        ui.rebuild(content, &[empty]);
+    }
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    if let Some(id) = emotes::slot(&env, wheel_slot) {
+        let name = emotes::by_id(&env, &id).map(|e| e.name).unwrap_or_default();
+        let toggle: Action = Rc::new(move |ui| {
+            let at = with(|s| s.wheel_slot);
+            let _ = emotes::set_slot(&app().env, at, None);
+            refresh(ui, page);
+        });
+        let bar = action_bar(ui, &format!("Slot {}: {name}", wheel_slot + 1), true, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+// skins
+
+fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let skins = skin_library::all(&env);
+    let equipped = skin_library::equipped_id(&env);
+    let panel = panel_shell(ui, "Skins", skins.len() + 1, &[]);
+    let status = muted(ui, "Skins change on your Minecraft account. Rejoin a server to see the new one.");
+    ui.set_wrap_text(status, true);
+
+    let player = ui.text_field("");
+    ui.set_prompt_text(player, "Copy a player's skin: username");
+    ui.set_hgrow(player, Priority::Always);
+    let add = widgets::button(ui, "Add", &["button-sm"]);
+    let add_player = move |ui: &mut Ui| {
+        let query = ui.get_text(player).trim().to_string();
+        if query.is_empty() {
+            return;
+        }
+        ui.set_text(status, &format!("Looking up {query}..."));
+        let env = app().env.clone();
+        kit::run(
+            ui,
+            move || skin_library::add_from_player(&env, &query).map_err(|e| e.to_string()),
+            move |ui, skin| {
+                ui.set_text(player, "");
+                with(|s| s.selected_skin = skin.id.clone());
+                refresh(ui, page);
+            },
+            move |ui, e| ui.set_text(status, &e),
+        );
+    };
+    ui.on_action(add, move |ui, _| add_player(ui));
+    ui.on_action(player, move |ui, _| add_player(ui));
+    let slim = ui.check_box("Slim");
+    let upload = ui.button("Upload PNG");
+    let glyph = icons::icon(ui, "upload", 14.0, Rgba::web("#E4E4E8"));
+    ui.set_graphic(upload, Some(glyph));
+    ui.add_class(upload, "button-sm");
+    ui.on_action(upload, move |ui, _| {
+        let chooser = FileChooser::new("Choose a skin PNG (64x64)").filter("Skin PNG", &["*.png"]);
+        ui.show_open_dialog(chooser, move |ui, file| {
+            let Some(file) = file else { return };
+            let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = name.strip_suffix(".png").map(str::to_string).unwrap_or(name);
+            let is_slim = ui.is_selected(slim);
+            let env = app().env.clone();
+            kit::run(
+                ui,
+                move || {
+                    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+                    skin_library::add_png(&env, &name, &bytes, is_slim).map_err(|e| e.to_string())
+                },
+                move |ui, skin| {
+                    with(|s| s.selected_skin = skin.id.clone());
+                    refresh(ui, page);
+                },
+                move |ui, e| ui.set_text(status, &e),
+            );
+        });
+    });
+    let add_row = ui.hbox(8.0, &[player, add, upload, slim]);
+    ui.set_alignment(add_row, Pos::CenterLeft);
+
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    let selected = with(|s| s.selected_skin.clone());
+    // the account's skin is a normal entry (copied in below), marked as worn
+    for skin in &skins {
+        let art_node = match skins_section::front(skin) {
+            Some(front) => {
+                let view = ui.image_view(Some(front));
+                ui.set_fit_height(view, 96.0);
+                ui.set_preserve_ratio(view, true);
+                view
+            }
+            None => icons::icon(ui, "skin", 26.0, Rgba::web("#5A5A63")),
+        };
+        let id = skin.id.clone();
+        let name = skin.name.clone().unwrap_or_default();
+        let node = cell(
+            ui,
+            art_node,
+            CellSpec { accent: "#bca6ff", name: &name, equipped: skin.id == equipped && equipped.is_some(), picture_width: None },
+            Rc::new(move |ui| {
+                with(|s| s.selected_skin = id.clone());
+                refresh(ui, page);
+            }),
+            None,
+        );
+        ui.add(grid, node);
+    }
+    let list = scroll(ui, grid);
+    ui.add_all(panel, &[add_row, list, status]);
+    let chosen = selected.as_ref().and_then(|id| skins.iter().find(|s| s.id.as_ref() == Some(id))).cloned();
+    if let Some(chosen) = chosen {
+        let is_equipped = chosen.id == equipped && equipped.is_some();
+        let name = chosen.name.clone().unwrap_or_default();
+        let title = format!("{name}{}", if chosen.slim { "  \u{b7}  slim" } else { "  \u{b7}  classic" });
+        let (skin, skin_name) = (chosen.clone(), name.clone());
+        let toggle: Action = Rc::new(move |ui| {
+            if is_equipped {
+                return;
+            }
+            if app().session().is_none() {
+                ui.set_text(status, "Sign in first.");
+                return;
+            }
+            ui.set_text(status, &format!("Uploading {skin_name} to your Minecraft account..."));
+            let (skin, skin_name) = (skin.clone(), skin_name.clone());
+            app().require_signed_in(
+                ui,
+                Rc::new(move |ui, fresh| {
+                    let (env, skin, skin_name) = (app().env.clone(), skin.clone(), skin_name.clone());
+                    kit::run(
+                        ui,
+                        move || skin_library::equip(&env, &skin, fresh.access_token(), &fresh.uuid).map_err(|e| e.to_string()),
+                        move |ui, ()| {
+                            cosmetic_ui::forget_skin();
+                            toasts::show(ui, page, "check", "#3DDC97", &format!("Skin changed to {skin_name}"));
+                            refresh(ui, page);
+                        },
+                        move |ui, e| ui.set_text(status, &e),
+                    );
+                }),
+            );
+        });
+        let skin = chosen.clone();
+        let delete: Action = Rc::new(move |ui| match skin_library::delete(&app().env, &skin) {
+            Ok(()) => {
+                with(|s| s.selected_skin = None);
+                refresh(ui, page);
+            }
+            Err(e) => ui.set_text(status, &format!("Couldn't delete: {e}")),
+        });
+        let bar = action_bar(ui, &title, is_equipped, toggle, Some(delete));
+        ui.add(panel, bar);
+    }
+    // the skin on your account is kept in the list by itself - added once, and only if it isn't there yet
+    auto_copy_account_skin(ui, page);
+    panel
+}
+
+fn auto_copy_account_skin(ui: &mut Ui, page: NodeId) {
+    let Some(session) = app().session() else { return };
+    if !with(|s| s.skin_copy_checked.insert(session.uuid.clone())) {
+        return;
+    }
+    let (fetcher, env, uuid) = (app().net.skin.clone(), app().env.clone(), session.uuid.clone());
+    widgets::background(
+        ui,
+        move || -> Result<bool, String> {
+            let Some(data) = fetcher.fetch(&session) else { return Ok(false) };
+            let same = match skin_library::find_same(&env, &data.png_bytes) {
+                None => skin_library::add_png(&env, &session.username, &data.png_bytes, data.slim).map_err(|e| e.to_string())?,
+                Some(same) if same.id == skin_library::equipped_id(&env) => return Ok(false),
+                Some(same) => same,
+            };
+            // the one on the account is the one worn
+            skin_library::mark_equipped(&env, &same).map_err(|e| e.to_string())?;
+            Ok(true)
+        },
+        move |ui, done| match done {
+            Ok(true) => refresh(ui, page),
+            Ok(false) => {}
+            // offline / unreadable: try again next launcher start
+            Err(_) => with(|s| {
+                s.skin_copy_checked.remove(&uuid);
+            }),
+        },
+    );
+}

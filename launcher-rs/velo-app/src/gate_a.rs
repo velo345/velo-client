@@ -9,6 +9,35 @@ fn first_profile(app: &Rc<App>) -> Option<velo_core::instance::Instance> {
     data::instances(&app.env).into_iter().next()
 }
 
+fn tour_sources(clients: &[&str]) -> Vec<velo_core::data::client_import::Source> {
+    clients
+        .iter()
+        .map(|c| velo_core::data::client_import::Source {
+            client: (*c).to_string(),
+            name: c.split(' ').next().unwrap_or(c).to_string(),
+            mc_version: Some("1.21.11".into()),
+            loader: Some("fabric".into()),
+            game_dir: None,
+            mods_dir: None,
+            resource_packs_dir: None,
+            shader_packs_dir: None,
+        })
+        .collect()
+}
+
+/// The release the Java tour pretends is waiting: this version.
+fn tour_release(app: &Rc<App>) -> velo_system::update_service::Release {
+    velo_system::update_service::Release {
+        version: app.env.app_version.clone(),
+        notes: String::new(),
+        page_url: String::new(),
+        launcher_newer: true,
+        installer: None,
+        mod_assets: Vec::new(),
+        app_zip: None,
+    }
+}
+
 /// Opens what the Java tour step `name` opens. False when the step is not one of these.
 pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
     match name {
@@ -17,6 +46,56 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
             crate::screens::instance::show(app, ui, &instance);
         }
         "06-servers" => app.navigate(ui, "servers"),
+        "09-crash" => {
+            app.navigate(ui, "home");
+            let demo = velo_core::instance::Instance {
+                id: Some("tour-demo".into()),
+                name: Some("AsteriaSMP".into()),
+                mc_version: Some("26.2".into()),
+                ..Default::default()
+            };
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+            crate::screens::crash_report::show(ui, demo, 1, now, None, Rc::new(|_, _| {}));
+        }
+        "10d-bugreport" => {
+            app.navigate(ui, "home");
+            crate::screens::bug_report::show(ui, None, None, None);
+        }
+        "23-update-popup" => {
+            app.navigate(ui, "home");
+            crate::screens::update_popup::show_ready(ui, &tour_release(app));
+        }
+        "23b-update-available" => {
+            let layers = app.shell().layers;
+            for n in ui.children(layers) {
+                if ui.has_class(n, "update-overlay") {
+                    ui.remove(layers, n);
+                    ui.dispose(n);
+                }
+            }
+            let release = tour_release(app);
+            let post = crate::screens::update_popup::post_for(app.news_feed().as_ref(), &release.version);
+            let actions = crate::screens::update_popup::actions(&release, false);
+            crate::screens::update_popup::show(
+                ui,
+                post.as_ref(),
+                "UPDATE AVAILABLE",
+                &format!("{}  \u{2192}  {}", app.env.app_version, release.version),
+                &format!("Velo Client {}", release.version),
+                "",
+                "Takes about a minute. Your profiles and settings stay as they are.",
+                actions,
+            );
+        }
+        "41-launcher-tour" => crate::screens::launcher_tour::start(app, ui, 0),
+        step if step.starts_with("13-minsize-") => {
+            ui.set_window_size(app.shell().win, 1240.0, 790.0);
+            app.navigate(ui, step.trim_start_matches("13-minsize-"));
+        }
+        step if step.starts_with("03c-customize-") => {
+            crate::screens::customize::tour_tab(step.trim_start_matches("03c-customize-"));
+            app.navigate(ui, "customize");
+        }
         "10b-dialog-server" => {
             crate::screens::servers::edit_dialog(ui, "Add Server", "", "", 25565, None, |_, _| {});
         }
@@ -25,6 +104,26 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
         }
         "09-switch" => app.navigate(ui, "client-import"),
         "08-themes" => app.navigate(ui, "themes"),
+        "09b-firstrun" => {
+            app.navigate(ui, "home");
+            let mut found = velo_core::data::client_import::detect(&app.env);
+            if found.is_empty() {
+                found = tour_sources(&["Lunar Client", "Minecraft Launcher"]);
+            }
+            crate::screens::onboarding::show_at_step(ui, found, 0);
+        }
+        step if step.starts_with("09c-firstrun-step") => {
+            let index = step.trim_start_matches("09c-firstrun-step").parse().unwrap_or(1);
+            let shell = app.shell();
+            for n in ui.children(shell.layers) {
+                if ui.has_class(n, "modal-scrim") {
+                    ui.remove(shell.layers, n);
+                    ui.dispose(n);
+                }
+            }
+            app.navigate(ui, "home");
+            crate::screens::onboarding::show_at_step(ui, tour_sources(&["Lunar Client", "Modrinth App"]), index);
+        }
         "10c-dialog-confirm" => {
             // the Java tour shows the dialog over the page of the step before
             app.navigate(ui, "client-import");

@@ -14,6 +14,7 @@ pub struct ShaderLight {
     pub range: f64,
 }
 
+#[derive(Default)]
 pub struct Lighting {
     pub ambient: [f64; 3],
     pub lights: Vec<ShaderLight>,
@@ -30,10 +31,10 @@ pub struct Corner {
     pub uv: [f64; 2],
 }
 
-pub struct Tri<'a> {
+pub struct Tri {
     pub v: [Corner; 3],
-    pub material: &'a Material,
-    pub lighting: &'a Lighting,
+    /// index into the frame's materials
+    pub material: u32,
     pub min_y: f32,
     pub max_y: f32,
 }
@@ -63,7 +64,7 @@ fn snap(v: f64) -> i64 {
     (v * 256.0).round() as i64
 }
 
-pub fn draw(t: &mut Target, tri: &Tri) {
+pub fn draw(t: &mut Target, tri: &Tri, material: &Material, lighting: &Lighting) {
     let p: [(i64, i64); 3] = [0, 1, 2].map(|i| (snap(tri.v[i].sx), snap(tri.v[i].sy)));
     let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0);
     if area == 0 {
@@ -155,7 +156,11 @@ pub fn draw(t: &mut Target, tri: &Tri) {
             if pass == 0 {
                 continue;
             }
-            let Some(c) = shade_pixel(tri, x, y, &p, flip, area_abs) else { continue };
+            // barycentric weights at the pixel centre and their change per pixel
+            let centre = [0, 1, 2].map(|i| (here[i] + step_x[i] * 128 + step_y[i] * 128 + bias[i]) as f64 * inv_area);
+            let per_x = [0, 1, 2].map(|i| (step_x[i] * 256) as f64 * inv_area);
+            let per_y = [0, 1, 2].map(|i| (step_y[i] * 256) as f64 * inv_area);
+            let Some(c) = shade_pixel(tri, material, lighting, centre, per_x, per_y) else { continue };
             let at = (y as usize - t.y0) * t.w * SAMPLES + x as usize * SAMPLES;
             for s in 0..samples {
                 if pass & (1 << s) != 0 {
@@ -195,31 +200,19 @@ fn mix3(w: [f64; 3], a: V3, b: V3, c: V3) -> V3 {
     [0, 1, 2].map(|k| w[0] * a[k] + w[1] * b[k] + w[2] * c[k])
 }
 
-fn shade_pixel(tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip: bool, area: f64) -> Option<[f32; 4]> {
-    let bary = |px: f64, py: f64| -> [f64; 3] {
-        let q = ((px * 256.0) as i64, (py * 256.0) as i64);
-        let mut l = [0.0; 3];
-        for i in 0..3 {
-            let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]);
-            let e = (b.0 - a.0) * (q.1 - a.1) - (b.1 - a.1) * (q.0 - a.0);
-            l[i] = (if flip { -e } else { e }) as f64 / area;
-        }
-        l
-    };
-    let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
-    let w = weights(tri, bary(cx, cy));
+fn shade_pixel(tri: &Tri, m: &Material, lighting: &Lighting, centre: [f64; 3], per_x: [f64; 3], per_y: [f64; 3]) -> Option<[f32; 4]> {
+    let w = weights(tri, centre);
     let uv = uv_at(tri, w);
-    let m = tri.material;
     // texture level from the screen-space change of the coordinates
     let mut lod = 0.0;
     if let Some(tex) = m.diffuse_map.as_ref().or(m.self_illum_map.as_ref()) {
-        let ux = uv_at(tri, weights(tri, bary(cx + 1.0, cy)));
-        let uy = uv_at(tri, weights(tri, bary(cx, cy + 1.0)));
+        let ux = uv_at(tri, weights(tri, [0, 1, 2].map(|i| centre[i] + per_x[i])));
+        let uy = uv_at(tri, weights(tri, [0, 1, 2].map(|i| centre[i] + per_y[i])));
         let (tw, th) = (tex.width() as f64, tex.height() as f64);
-        let dx = ((ux[0] - uv[0]) * tw).hypot((ux[1] - uv[1]) * th);
-        let dy = ((uy[0] - uv[0]) * tw).hypot((uy[1] - uv[1]) * th);
-        let rho = dx.max(dy);
-        lod = if rho > 1.0 { rho.log2() } else { 0.0 };
+        let (ax, ay) = ((ux[0] - uv[0]) * tw, (ux[1] - uv[1]) * th);
+        let (bx, by) = ((uy[0] - uv[0]) * tw, (uy[1] - uv[1]) * th);
+        let rho2 = (ax * ax + ay * ay).max(bx * bx + by * by);
+        lod = if rho2 > 1.0 { 0.5 * rho2.log2() } else { 0.0 };
     }
     // diffuse: the uniform (premultiplied or not, see COLOR_UNIFORM_PREMULTIPLIED) times the texel
     let dc = m.diffuse_color;
@@ -239,7 +232,7 @@ fn shade_pixel(tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip: bool, area:
     let power = m.specular_power;
     let mut d = [0f64; 3];
     let mut s = [0f64; 3];
-    for (i, light) in tri.lighting.lights.iter().enumerate() {
+    for (i, light) in lighting.lights.iter().enumerate() {
         let lv = mix3(w, tri.v[0].light[i], tri.v[1].light[i], tri.v[2].light[i]);
         let dist = dot(lv, lv).sqrt();
         if dist > light.range {
@@ -261,7 +254,7 @@ fn shade_pixel(tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip: bool, area:
     }
     let mut rgb = [0f32; 3];
     for k in 0..3 {
-        rgb[k] = ((tri.lighting.ambient[k] + d[k]) * diffuse[k] as f64 + s[k] * spec[k]) as f32;
+        rgb[k] = ((lighting.ambient[k] + d[k]) * diffuse[k] as f64 + s[k] * spec[k]) as f32;
     }
     if let Some(tex) = &m.self_illum_map {
         let c = tex.sample(uv[0], uv[1], lod);

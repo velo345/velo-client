@@ -70,17 +70,23 @@ pub fn cape_art(ui: &mut Ui, item: &StoreItem, hover: Option<NodeId>, size: f64)
 
 /// An aura around a dim player shape (`AuraFx.snapshot`) is not ported: the tile keeps its accent glow.
 pub fn aura_art(ui: &mut Ui, _kind: &auras::AuraType, width: f64, height: f64) -> NodeId {
-    let canvas = ui.region();
-    widgets::fixed(ui, canvas, width, height);
-    canvas
+    blank(ui, width, height)
 }
 
 /// A kill effect's still (`AuraFx.killFxSnapshot`) is not ported.
 pub fn kill_fx_art(ui: &mut Ui, _kind: &kill_fx::KillFxType, width: f64, height: f64) -> NodeId {
-    let image = ui.region();
-    widgets::fixed(ui, image, width, height);
+    let image = blank(ui, width, height);
     ui.set_mouse_transparent(image, true);
     image
+}
+
+/// An empty `ImageView` of the still's size, so fitting and layout behave as with the picture.
+fn blank(ui: &mut Ui, width: f64, height: f64) -> NodeId {
+    let (w, h) = (width.max(1.0) as usize, height.max(1.0) as usize);
+    let view = ui.image_view(velo_ui::image::Image::from_argb(w, h, &vec![0u32; w * h]));
+    ui.set_fit_width(view, width);
+    ui.set_fit_height(view, height);
+    view
 }
 
 /// Downloads a catalog file off the UI thread and shows it in `view`, decoded to at most `limit` px.

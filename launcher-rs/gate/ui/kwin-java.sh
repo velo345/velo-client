@@ -14,7 +14,7 @@ $JH/bin/javac -d "$work/classes" -cp "$CP" "$src" || exit 1
 inner=$work/kwin-inner.sh
 {
 	echo '#!/bin/bash'
-	printf '%q ' ${DUMP_ENV:-env} timeout 220 "$JH/bin/java" "-Duser.home=$work/home" ${JAVA_OPTS:-} --module-path "$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar" --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics -cp "$work/classes:$APP/launcher.jar:$APP/gson-2.11.0.jar" "$class" "$@"
+	printf '%q ' ${DUMP_ENV:-env} timeout 220 "$JH/bin/java" "-Duser.home=${VELO_GATE_HOME:-$work/home}" -Duser.language=en -Duser.country=US ${JAVA_OPTS:-} --module-path "$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar" --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics -cp "$work/classes:$APP/launcher.jar:$APP/gson-2.11.0.jar" "$class" "$@"
 	echo "> $(printf '%q' "$work/java.log") 2>&1"
 } | tr '\n' ' ' | sed 's/^#!\/bin\/bash /#!\/bin\/bash\n/' > "$inner"
 chmod +x "$inner"

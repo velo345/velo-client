@@ -790,7 +790,7 @@ fn note(ui: &mut Ui, text: &str) -> NodeId {
 
 fn compact(n: i64) -> String {
     if n >= 10_000 {
-        format!("{:.1}k", n as f64 / 1000.0)
+        format!("{}k", velo_core::files::java_fixed(n as f64 / 1000.0, 1))
     } else {
         tiles::format(n)
     }

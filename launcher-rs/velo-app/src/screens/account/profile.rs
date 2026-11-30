@@ -172,7 +172,7 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
                 stat_tile(ui, "Worlds", &totals.worlds.to_string(), None),
                 stat_tile(ui, "Mobs killed", &compact(totals.mob_kills), None),
                 stat_tile(ui, "Deaths", &compact(totals.deaths), None),
-                stat_tile(ui, "Distance", &format!("{:.1} km", totals.distance_cm as f64 / 100_000.0), Some("Walked, sprinted, swum, flown and ridden")),
+                stat_tile(ui, "Distance", &format!("{} km", velo_core::files::java_fixed(totals.distance_cm as f64 / 100_000.0, 1)), Some("Walked, sprinted, swum, flown and ridden")),
                 stat_tile(ui, "Blocks mined", &compact(totals.blocks_mined), None),
                 stat_tile(ui, "Jumps", &compact(totals.jumps), None),
             ];
@@ -455,9 +455,9 @@ pub fn duration(millis: i64) -> String {
 
 fn compact(n: i64) -> String {
     if n >= 1_000_000 {
-        format!("{:.1}M", n as f64 / 1_000_000.0)
+        format!("{}M", velo_core::files::java_fixed(n as f64 / 1_000_000.0, 1))
     } else if n >= 10_000 {
-        format!("{:.1}K", n as f64 / 1000.0)
+        format!("{}K", velo_core::files::java_fixed(n as f64 / 1000.0, 1))
     } else {
         n.to_string()
     }

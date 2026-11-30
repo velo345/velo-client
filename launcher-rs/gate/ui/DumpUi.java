@@ -230,6 +230,7 @@ public class DumpUi {
 			}
 			case "Canvas" -> n = new javafx.scene.canvas.Canvas(s.get("w").getAsDouble(), s.get("h").getAsDouble());
 			case "MenuButton" -> n = new MenuButton();
+			case "ColorPicker" -> n = new ColorPicker(javafx.scene.paint.Color.web(s.get("value").getAsString()));
 			case "ProgressIndicator" -> n = new ProgressIndicator(s.has("value") ? s.get("value").getAsDouble() : 0.4);
 			case "Spinner" -> {
 				Spinner<Integer> sp = new Spinner<>(0, 8192, s.has("value") ? s.get("value").getAsInt() : 20, 20);

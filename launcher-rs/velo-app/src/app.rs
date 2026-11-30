@@ -232,6 +232,7 @@ impl App {
             "servers" => screens::servers::show(self, ui),
             "themes" => screens::theme_editor::show(self, ui),
             "client-import" => screens::client_import::show(self, ui),
+            "bug-report" => screens::bug_report::show(ui, None, None, None),
             "new-profile" => screens::instance_edit::create_new(ui),
             "join-code" => screens::profile_code::join_and_open(ui),
             "news" => screens::news::view::show_news(self, ui),
@@ -247,6 +248,10 @@ impl App {
                 screens::store::view::show(self, ui)
             }
             "account" => screens::account::profile::show(self, ui),
+            "customize" => screens::customize::show(self, ui),
+            "locker" => screens::locker::view::show(self, ui),
+            "skins" => screens::locker::view::show_skins(self, ui),
+            "clips" => screens::media::view::show(self, ui),
             "friends" => screens::social::friends::show(self, ui),
             "party" => screens::social::friends::show_party(self, ui),
             "profile" => match self.current_profile() {
@@ -791,10 +796,26 @@ impl App {
         let had = self.session().is_some();
         self.net.accounts.save(&session);
         self.set_session(Some(session));
+        // a friend's code entered during setup: redeemed once the Velo server session is up
         let store = self.net.store.clone();
-        std::thread::spawn(move || {
-            store.redeem_pending_referral();
-        });
+        widgets::background(
+            ui,
+            move || {
+                for _ in 0..15 {
+                    if store.connected() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+                store.redeem_pending_referral()
+            },
+            |ui, error| {
+                if let Some(error) = error {
+                    let layers = app().shell().layers;
+                    toasts::show(ui, layers, "info", "#5aa9ff", &format!("Friend's code: {error}"));
+                }
+            },
+        );
         self.refresh_for_account_change(ui, had);
     }
 
@@ -1070,7 +1091,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
             open_coins: |ui| crate::app::app().navigate(ui, "coins"),
             open_friends: |ui| crate::app::app().navigate(ui, "friends"),
             open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&crate::app::app(), ui, anchor),
-            report_bug: |ui| crate::app::app().show_placeholder_alert(ui, "Report a problem", "Bug reports aren't part of this launcher yet."),
+            report_bug: |ui| screens::bug_report::show(ui, None, None, None),
         },
         search,
     ));
@@ -1146,6 +1167,37 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     ui.add_class(shell.layers, "window-frame");
     let layers = shell.layers;
     chrome.on_maximized(ui, move |ui, maximized| ui.set_pseudo_class(layers, "maximized", maximized));
+    remember_window(ui, shell.win);
+}
+
+thread_local! {
+    /// The window's bounds while not maximized, and whether it is maximized now (`WindowChrome.windowedBounds`).
+    static WINDOWED: Cell<Option<(Bounds, bool)>> = const { Cell::new(None) };
+}
+
+fn remember_window(ui: &mut Ui, win: WindowId) {
+    for property in [WindowProp::Size, WindowProp::Position, WindowProp::Maximized] {
+        ui.window_listen(win, property, move |ui| {
+            let maximized = ui.window_maximized(win);
+            if ui.window_iconified(win) {
+                return;
+            }
+            let (at, (w, h)) = (ui.window_position(win), ui.window_size(win));
+            let before = WINDOWED.with(Cell::get).map(|(b, _)| b);
+            let bounds = match before {
+                Some(b) if maximized => b,
+                _ => Bounds::new(at.x, at.y, w, h),
+            };
+            WINDOWED.with(|c| c.set(Some((bounds, maximized))));
+        });
+    }
+}
+
+/// `Application.stop`: `WindowPlacement.save(stage, windowChrome)`.
+pub fn save_window_placement(config: &std::path::Path) {
+    if let Some((bounds, maximized)) = WINDOWED.with(Cell::get) {
+        window_placement::save(config, bounds, maximized);
+    }
 }
 
 /// The application's start, run inside the UI loop.
@@ -1175,7 +1227,17 @@ pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
     let holder = splash.clone();
     intro.intro(ui, move |ui| {
         if let Some(splash) = holder.borrow_mut().take() {
-            finish_startup(&a, ui, splash, first_start);
+            let node = splash.node;
+            let built = screens::launcher_errors::guard_startup(|| finish_startup(&a, ui, splash, first_start));
+            if let Err(failure) = built {
+                // never stuck on the splash: show whatever got built and say what broke
+                if ui.exists(node) {
+                    ui.dispose(node);
+                }
+                let shell = a.shell();
+                ui.set_opacity(shell.root, 1.0);
+                screens::launcher_errors::show_report_dialog(ui, failure, true);
+            }
         }
     });
     *splash.borrow_mut() = Some(intro);
@@ -1248,14 +1310,23 @@ fn build_splash(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) -> Sp
 
 /// The rest of startup, once the splash is on screen: builds Home, reveals it, then everything that needs it.
 fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool) {
+    // Java's top bar has loaded the saved news feed before Home is built: its news card needs it
+    if let Some(feed) = app.net.news.cached_feed() {
+        app.set_news_feed(ui, feed);
+    }
     home::show(app, ui);
     app.start_page_services(ui);
     let shell = app.shell();
     let node = splash.node;
     splash.reveal(ui, shell.root, shell.column, move |ui| ui.dispose(node));
     if first_start {
-        velo_system::log::info("First start: the import offer isn't part of this launcher yet");
+        screens::onboarding::offer(ui);
+    } else if !app.tour && !screens::screen_style::chosen() {
+        // players from before the question existed: asked once whether they want Velo's or Minecraft's menus
+        widgets::later(ui, 5000.0, screens::screen_style::ask_once);
     }
+    // screens.json from an older build: cleaned up now, not only when the Customize page is opened (VELO-202)
+    screens::customize_file::migrate_at_start(&app.env);
     app.install_idle_mode(ui);
     install_relaunchers(app, ui);
     let handle = std::sync::Mutex::new(ui.handle());
@@ -1274,8 +1345,16 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     }
     velo_system::instant_play::install_exit_hook();
     startup::refresh_profiles_later(app.env.clone());
-    if velo_system::native_crash::offer(&app.env).is_some() {
-        velo_system::log::info("A native crash was found; the report dialog isn't part of this launcher yet");
+    if let Some(report) = velo_system::native_crash::offer(&app.env) {
+        screens::bug_report::show(ui, Some(&report.title), Some(report.context), None);
+    }
+    if !app.tour {
+        screens::launcher_errors::install(ui);
+        screens::report_questions::watch(ui);
+        // Ctrl+Shift+B: report a bug from anywhere
+        ui.add_accelerator(shell.win, KeyCode::B, Modifiers { ctrl: true, shift: true, ..Default::default() }, |ui| {
+            screens::bug_report::show(ui, None, None, None)
+        });
     }
     app.attempt_silent_sign_in(ui);
 }

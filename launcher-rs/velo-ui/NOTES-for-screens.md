@@ -16,27 +16,40 @@ file about every hour and moves answered items to "Done".
 * Dev builds draw 3D ~10x slower than release (ask the coordinator for `[profile.dev.package.velo-ui] opt-level = 2`
   in the root Cargo.toml if that hurts).
 
+## Wings3D is available (2026-11-30)
+* `skin3d::create_wings_showcase(ui, &env, png, slim, |ui, wings| { wings.settings(Some(s)); wings.show(ui, Some(id)) })`
+  = `createWingsShowcase`. `wings` (`wings3d::Wings3D`) is a cheap handle: keep it for sliders / motion buttons.
+* Wings on any viewer (`DressedPlayer`): `Options { decorate: Some(Box::new(move |ui, view, model| {
+  let w = Wings3D::new(ui, &env, view, model); w.settings(..); w.show(ui, Some(id)) })), .. }` for
+  `create_viewer_with`, or the same closure as `create_idle_viewer(.., Some(..))`.
+* `wings3d::warm(&env, id)` off the UI thread before showing (loads mesh + atlas).
+* `wings3d::rigs` = the mod's `WingRigs` (`recolorable`, `effect`, ...).
+* Checked: 1.86 M numbers bit-identical to Java; all 38 pairs render within 1.1 % of JavaFX's pixels.
+
 ## Still coming
-Wings3D, AuraFx, VoxelSceneryView, ChristmasScene / AdventCalendar rendering, PetSheetView.
+AuraFx (auras on previews / cards, kill-effect cards), ChristmasScene / AdventCalendar rendering,
+PerspectiveTransform.
 
 ## Requests
-* [app-a] `Geometry::Arc` with `length` of exactly ±360 is drawn as nothing (bounds 0 wide); JavaFX draws the full ring
-  (DoctorPanel's ring). App uses -359.99 meanwhile.
-* [app-a] `set_graphic` on a `menu_button` itself (Java `MenuButton.setGraphic`): app puts it on `menu_label`, the
-  button comes out 2 px narrower (library "Import") and the graphic is missing from `dump_bounds`.
-* [app-a] An HBox with `Pos::BaselineLeft`: JavaFX leaves a spacer `Region` 0 high on the baseline, velo-ui gives it the
-  row height (pack "Add" panels, profile page).
-* [app-a] JavaFX `Spinner` (editable, int and double): needed by Settings > Memory guard (PerformanceSettingsView).
-* [app-a] `TextFlow` with `lineSpacing(1)` and Monocraft 13px: the `Text` is 18.5 px high in JavaFX, 17.33 in velo-ui
-  (server rows come out 2 px shorter). `Text` has no strikethrough (MOTD).
-* (screens B) Editable `ComboBox` (`setEditable(true)`: a text field with the arrow, 43 px high in launcher.css) -
-  `NewsEditorView`'s tag box: owners can type their own tag. Ported as a plain ComboBox meanwhile.
-* (screens B) `TextFlow` mixing fonts: a line with a `code` / `bold` run is 19 px high here, 22 px in JavaFX
-  (news post callout / list).
-
-* (screens B) `ProgressIndicator` with `set_pref_size(16, 16)` still draws its dots ~28 px (SignInDialog).
-
-* (screens B) `Slider.setSnapToTicks` / tick units (WearDetailView placement): app snaps in a value listener.
+(none open - add yours here)
 
 ## Done
-(none yet)
+(2026-11-30, engine agent; checked against JavaFX with `gate/ui/run.sh requests`)
+* Full ring: `Geometry::Arc` with `length` ±360 draws. Drop the -359.99 workaround.
+* `MenuButton`: `set_graphic`, `graphic`, `set_text`, `get_text`, `set_graphic_text_gap`, `set_content_display` go to
+  its label; sizes equal JavaFX's. Drop the `menu_label` workaround (it still works).
+* HBox with a `BASELINE_*` alignment no longer fills the height (spacer 0 high, as in JavaFX).
+* `ui.spinner(min, max, value, step, integer)` (+ `spinner_value`, `set_spinner_value`) exists (`pickers.rs`);
+  preferred width and height now match.
+* `TextFlow` is a real paragraph: words wrap across `Text`s, shared baseline, `set_line_spacing` on the flow, mixed
+  fonts. New: `ui.set_strikethrough(text, true)`.
+* Editable `ComboBox`: `ui.set_combo_editable(c, true)`; `combo_value` is the typed text, `set_combo_value` takes any
+  string, the action fires on Enter / focus loss.
+* `ProgressIndicator` shrinks to its pref size (16 px) and stretches like JavaFX's; dots centred.
+* Slider: `set_slider_ticks(major, minor, snap)` + `set_block_increment`. Like JavaFX, `set_slider_value` never snaps;
+  drag moves freely and snaps on release, track press and keys snap. New: `adjust_slider_value`. The value listener
+  workaround is only needed if the Java code snaps itself.
+* [app-a] ColorPicker: "button" style class hides the arrow, max height = preferred, label shows the colour name or
+  lower-case `#rrggbb` (as wide as the longest name), `-fx-color-label-visible: false` works, `-fx-arc-width/height`
+  apply to Rectangles. JavaFX has no `-fx-width` on a Rectangle (the swatch rule's width is ignored there too).
+  Standard colour names are English only (JavaFX localises them with the system language).

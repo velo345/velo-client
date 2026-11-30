@@ -2,6 +2,7 @@
 //! and screen code carry over one to one. See README.md for how each JavaFX construct maps to it.
 
 pub mod anim;
+pub mod aura_fx;
 pub mod api;
 pub mod app;
 pub mod clipboard;
@@ -10,6 +11,7 @@ pub mod combo;
 pub mod controls;
 pub mod css;
 pub mod dialog;
+pub mod effects;
 pub mod emote_figure;
 pub mod event;
 pub mod filechooser;
@@ -42,6 +44,7 @@ pub mod ui_sounds;
 pub mod value;
 pub mod window_chrome;
 pub mod window_placement;
+pub mod wings3d;
 
 /// Skia, for `Canvas` painters and `Custom::paint`.
 pub use skia_safe as skia;

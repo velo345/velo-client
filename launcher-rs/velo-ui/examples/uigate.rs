@@ -114,6 +114,7 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
         "SVGPath" => ui.svg_path(str_of("content").unwrap()),
         "Canvas" => ui.canvas(f("w").unwrap(), f("h").unwrap()),
         "MenuButton" => ui.menu_button("", Vec::new()),
+        "ColorPicker" => ui.color_picker(velo_ui::color::Rgba::web(str_of("value").unwrap())),
         "ProgressIndicator" => ui.progress_indicator(f("value").unwrap_or(0.4)),
         "Spinner" => ui.spinner(0.0, 8192.0, f("value").unwrap_or(20.0), 20.0, true),
         "TextFlow" => {

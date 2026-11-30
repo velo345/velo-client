@@ -5,7 +5,6 @@ use super::install::{self, InstallPlan, Refresh};
 use super::selection::PackSelection;
 use super::{chips, project_detail};
 use crate::screens::kit;
-use crate::shell::toasts;
 use crate::{data, res, skeleton, widgets};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -45,21 +44,11 @@ fn noun(kind: Kind) -> &'static str {
         Kind::Mod => "mods",
         Kind::ResourcePack => "resource packs",
         Kind::ShaderPack => "shader packs",
-        _ => "files",
     }
 }
 
 fn singular(noun: &str) -> &str {
     noun.strip_suffix('s').unwrap_or(noun)
-}
-
-pub fn truncate(text: &str, max: usize) -> String {
-    let one: String = text.replace('\n', " ").trim().to_string();
-    if one.chars().count() <= max {
-        one
-    } else {
-        format!("{}\u{2026}", one.chars().take(max - 1).collect::<String>().trim())
-    }
 }
 
 pub fn format_count(n: i64) -> String {
@@ -227,7 +216,6 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
         Kind::Mod => "mods",
         Kind::ResourcePack => "resource packs",
         Kind::ShaderPack => "shaders",
-        _ => "files",
     };
     let title = widgets::label(ui, &format!("Add {noun}"), &["panel-title"]);
     let source = widgets::label(ui, &format!("MODRINTH \u{b7} {mc}"), &["home-card-note"]);
@@ -241,7 +229,6 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
         Kind::Mod => &["Popular", "Performance", "Utility", "Map", "Building"],
         Kind::ResourcePack => &["Popular", "Vanilla-like", "PvP", "32x", "Dark"],
         Kind::ShaderPack => &["Popular", "Light", "Realistic", "Fantasy"],
-        _ => &["Popular"],
     };
     let pills = ui.flow(6.0, 6.0, &[]);
     let results = ui.vbox(2.0, &[]);
@@ -1271,8 +1258,4 @@ fn version_menu_row(ui: &mut Ui, version: &ProjectVersion, current: bool, newest
         ui.install_tooltip(row, Tooltip::new(&notes).show_delay(250));
     }
     row
-}
-
-pub fn toast(ui: &mut Ui, node: NodeId, text: &str) {
-    toasts::show(ui, node, "info", "#7dbbff", text);
 }

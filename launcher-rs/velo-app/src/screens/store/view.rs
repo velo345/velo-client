@@ -735,7 +735,7 @@ fn fill_packs(ui: &mut Ui, packs: NodeId, catalog: Option<&Value>) {
         let total = i(pack, "coins") + i(pack, "bonus");
         let amount = ui.label(&tiles::format(total));
         ui.set_style(amount, "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 15px;");
-        let price = muted(ui, &format!("{:.2} {symbol}", pack.get("price").and_then(Value::as_f64).unwrap_or(0.0)));
+        let price = muted(ui, &format!("{} {symbol}", velo_core::files::java_fixed(pack.get("price").and_then(Value::as_f64).unwrap_or(0.0), 2)));
         let content = ui.vbox(3.0, &[amount, price]);
         ui.set_alignment(content, Pos::Center);
         let card = ui.stack(&[content]);

@@ -17,6 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use velo_core::data::gif_frames;
+use velo_core::env::EnvRef;
 
 use crate::color::Rgba;
 use crate::event::EventType;
@@ -25,6 +26,7 @@ use crate::node::NodeId;
 use crate::scene3d::view::{sub_scene, while_shown};
 use crate::scene3d::{Material, MaterialId, RenderParams, Scene3D, SubScene, Transform, TransformId, N3};
 use crate::ui::Ui;
+use crate::wings3d::Wings3D;
 
 use model::*;
 
@@ -58,6 +60,12 @@ impl Viewer {
         self.yaw_angle.set(angle);
         let t = self.yaw;
         self.view.update(ui, |s| s.set_transform(t, y_rotate(angle)));
+    }
+
+    /// The camera's field of view (degrees) and position (`velo.camera`).
+    pub fn camera(&self) -> (f64, [f64; 3]) {
+        let s = self.view.state.borrow();
+        (s.scene.camera_fov(self.camera), s.scene.translate_of(self.camera))
     }
 
     pub fn camera_z(&self) -> f64 {
@@ -110,6 +118,28 @@ pub fn create_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool) -> Option<NodeId>
 /// `createShowcase`: starts with the back to the viewer and slowly spins.
 pub fn create_showcase(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>) -> Option<NodeId> {
     create_viewer_with(ui, skin_png, slim, Options { cape, interactive: true, initial_yaw: 150.0, auto_spin: true, decorate: None })
+}
+
+/// `createWingsShowcase`: your skin, turned so the back faces you, slowly spinning, with wings on its back -
+/// `on_wings` gets them to pick the pair and the motion.
+pub fn create_wings_showcase(
+    ui: &mut Ui,
+    env: &EnvRef,
+    skin_png: &[u8],
+    slim: bool,
+    on_wings: impl FnOnce(&mut Ui, Wings3D),
+) -> Option<NodeId> {
+    let env = env.clone();
+    let options = Options {
+        initial_yaw: 155.0,
+        auto_spin: true,
+        decorate: Some(Box::new(move |ui, view, model| {
+            let wings = Wings3D::new(ui, &env, view, model);
+            on_wings(ui, wings);
+        })),
+        ..Default::default()
+    };
+    create_viewer_with(ui, skin_png, slim, options)
 }
 
 /// The scene of a plain viewer without any interaction: also what thumbnails and gates render.

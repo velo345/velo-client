@@ -18,31 +18,28 @@ use velo_ui::render_gate;
 const GLITCH_CHARS: &str = "#$%&@!?*+=<>/\\|~";
 
 macro_rules! font {
-    ($family:literal, $bold:literal, $file:literal) => {
-        velo_canvas::font::register($family, $bold, include_bytes!(concat!("../../../../../launcher/src/main/resources/net/veloclient/launcher/fonts/", $file)))
+    ($file:literal) => {
+        concat!("../../../../../launcher/src/main/resources/net/veloclient/launcher/fonts/", $file)
     };
 }
 
-/// The family for each `NameStyle.FONTS` entry; the bundled TTFs, a mono for the Minecraft fonts.
+/// The family for each `NameStyle.FONTS` entry (the bundled TTFs). For the Minecraft fonts Java asks for "Geist
+/// Mono", a name JavaFX doesn't know its bundled mono by, so they come out in the system font.
 fn family(font: i32) -> &'static str {
     static LOADED: Once = Once::new();
     LOADED.call_once(|| {
-        font!("velo-ns-mono", false, "GeistMono-Medium.ttf");
-        font!("velo-ns-mono", true, "GeistMono-SemiBold.ttf");
-        font!("velo-ns-1", true, "Sora-Bold.ttf");
-        font!("velo-ns-1", false, "Sora-Bold.ttf");
-        font!("velo-ns-2", true, "SpaceGrotesk-Bold.ttf");
-        font!("velo-ns-2", false, "SpaceGrotesk-Bold.ttf");
-        font!("velo-ns-3", false, "Poppins-Regular.ttf");
-        font!("velo-ns-3", true, "Poppins-Regular.ttf");
-        font!("velo-ns-4", false, "IBMPlexSans-SemiBold.ttf");
-        font!("velo-ns-4", true, "IBMPlexSans-SemiBold.ttf");
-        font!("velo-ns-5", true, "JetBrainsMono-Bold.ttf");
-        font!("velo-ns-5", false, "JetBrainsMono-Bold.ttf");
-        font!("velo-ns-6", false, "Audiowide-Regular.ttf");
-        font!("velo-ns-6", true, "Audiowide-Regular.ttf");
-        font!("velo-ns-7", false, "Inter-SemiBold.ttf");
-        font!("velo-ns-7", true, "Inter-SemiBold.ttf");
+        for (family, ttf) in [
+            ("velo-ns-1", include_bytes!(font!("Sora-Bold.ttf")).as_slice()),
+            ("velo-ns-2", include_bytes!(font!("SpaceGrotesk-Bold.ttf")).as_slice()),
+            ("velo-ns-3", include_bytes!(font!("Poppins-Regular.ttf")).as_slice()),
+            ("velo-ns-4", include_bytes!(font!("IBMPlexSans-SemiBold.ttf")).as_slice()),
+            ("velo-ns-5", include_bytes!(font!("JetBrainsMono-Bold.ttf")).as_slice()),
+            ("velo-ns-6", include_bytes!(font!("Audiowide-Regular.ttf")).as_slice()),
+            ("velo-ns-7", include_bytes!(font!("Inter-SemiBold.ttf")).as_slice()),
+        ] {
+            // one face each, whatever weight is asked for
+            velo_canvas::font::register(family, false, ttf);
+        }
     });
     match font {
         1 => "velo-ns-1",
@@ -52,17 +49,13 @@ fn family(font: i32) -> &'static str {
         5 => "velo-ns-5",
         6 => "velo-ns-6",
         7 => "velo-ns-7",
-        _ => "velo-ns-mono",
+        _ => "System",
     }
 }
 
 /// Whether the face itself is bold (else the letters are thickened by drawing them twice).
 fn real_bold(font: i32) -> bool {
-    !matches!(font, 3 | 6)
-}
-
-pub fn width(text: &str, font: &Font) -> f64 {
-    font.measure(text)
+    !matches!(font, 3 | 4 | 6 | 7)
 }
 
 /// `NamePreview.width(name, Font.font(family(font), BOLD, size))`.

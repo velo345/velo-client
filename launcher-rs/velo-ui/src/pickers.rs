@@ -147,10 +147,84 @@ fn arrow_button(ui: &mut Ui, button_class: &str, arrow_class: &str) -> NodeId {
     button
 }
 
-/// `#rrggbb` upper case, as the picker's label shows it.
-fn hex(c: Rgba) -> String {
-    let [r, g, b, _] = c.bytes();
-    format!("#{r:02X}{g:02X}{b:02X}")
+/// The names `ColorPickerSkin` shows instead of a code.
+const COLOR_NAMES: [(u32, &str); 30] = [
+    (0x0000_0000, "Transparent"), (0x0000_00FF, "Black"), (0x0000_FFFF, "Blue"), (0x00FF_FFFF, "Cyan"), (0x0000_8BFF, "Dark Blue"),
+    (0x008B_8BFF, "Dark Cyan"), (0xA9A9_A9FF, "Dark Gray"), (0x0064_00FF, "Dark Green"), (0x8B00_8BFF, "Dark Magenta"),
+    (0x8B00_00FF, "Dark Red"), (0x8080_80FF, "Gray"), (0x0080_00FF, "Green"), (0xADD8_E6FF, "Light Blue"), (0xE0FF_FFFF, "Light Cyan"),
+    (0xD3D3_D3FF, "Light Gray"), (0x90EE_90FF, "Light Green"), (0xFFFF_E0FF, "Light Yellow"), (0x00FF_00FF, "Lime"),
+    (0xFF00_FFFF, "Magenta"), (0x8000_00FF, "Maroon"), (0x0000_CDFF, "Medium Blue"), (0x0000_80FF, "Navy"), (0x8080_00FF, "Olive"),
+    (0xFFA5_00FF, "Orange"), (0xFFC0_CBFF, "Pink"), (0x8000_80FF, "Purple"), (0xFF00_00FF, "Red"), (0x0080_80FF, "Teal"),
+    (0xFFFF_FFFF, "White"), (0xFFFF_00FF, "Yellow"),
+];
+
+/// What the picker's label says: the colour's name, else `#rrggbb`.
+fn color_text(c: Rgba) -> String {
+    let bytes = c.bytes();
+    let key = u32::from_be_bytes(bytes);
+    match COLOR_NAMES.iter().find(|n| n.0 == key) {
+        Some((_, name)) => (*name).to_string(),
+        None => format!("#{:02x}{:02x}{:02x}", bytes[0], bytes[1], bytes[2]),
+    }
+}
+
+/// `ColorPickerSkin`: the label and arrow; "button" style class = no arrow, `-fx-color-label-visible: false` = no
+/// text; with text it is as wide as the longest colour name needs.
+struct ColorPickerLayout {
+    base: ComboBaseLayout,
+}
+
+impl ColorPickerLayout {
+    fn label_visible(ui: &Ui, id: NodeId) -> bool {
+        ui.lookup_css(id, "-fx-color-label-visible").is_none_or(|v| !v.trim().eq_ignore_ascii_case("false"))
+    }
+
+    fn sync_text(&self, ui: &mut Ui, id: NodeId) -> bool {
+        let visible = Self::label_visible(ui, id);
+        let wanted = if visible { color_text(ui.color_value(id)) } else { String::new() };
+        if ui.get_text(self.base.display) != wanted {
+            ui.set_text(self.base.display, &wanted);
+        }
+        visible
+    }
+}
+
+impl Custom for ColorPickerLayout {
+    fn compute_pref_width(&self, ui: &mut Ui, id: NodeId, _h: f64) -> Option<f64> {
+        let visible = self.sync_text(ui, id);
+        let i = ui.snapped_insets(id);
+        let mut label = ui.pref_width(self.base.display, -1.0);
+        if visible {
+            let font = ui.font(self.base.display);
+            let width = |s: &str| crate::text::layout_cached(&font, s, 0.0, 0.0, true).width;
+            let widest = COLOR_NAMES.iter().map(|n| width(n.1)).chain([width("#000000")]).fold(0.0, f64::max);
+            label = label.max(label - width(&ui.get_text(self.base.display)) + widest);
+        }
+        let arrow = if ui.has_class(id, "button") { 0.0 } else { ui.pref_width(self.base.button, -1.0) };
+        Some(i.left + label.ceil() + arrow + i.right)
+    }
+    fn compute_pref_height(&self, ui: &mut Ui, id: NodeId, w: f64) -> Option<f64> {
+        self.base.compute_pref_height(ui, id, w)
+    }
+    fn compute_min_width(&self, ui: &mut Ui, id: NodeId, _h: f64) -> Option<f64> {
+        let i = ui.snapped_insets(id);
+        Some(i.horizontal())
+    }
+    fn compute_min_height(&self, ui: &mut Ui, id: NodeId, w: f64) -> Option<f64> {
+        self.base.compute_pref_height(ui, id, w)
+    }
+    fn layout_children(&self, ui: &mut Ui, id: NodeId) {
+        self.sync_text(ui, id);
+        let button_mode = ui.has_class(id, "button");
+        ui.set_visible(self.base.button, !button_mode);
+        if button_mode {
+            let i = ui.snapped_insets(id);
+            let (w, h) = (ui.width(id) - i.horizontal(), ui.height(id) - i.vertical());
+            ui.resize_relocate(self.base.display, i.left, i.top, w, h);
+        } else {
+            self.base.layout_children(ui, id);
+        }
+    }
 }
 
 impl Ui {
@@ -163,11 +237,13 @@ impl Ui {
         self.set_shape_fill(rect, Some(value.into()));
         let swatch = self.stack(&[rect]);
         self.add_class(swatch, "picker-color");
-        let text = self.label(&hex(value));
+        let text = self.label(&color_text(value));
         self.add_class(text, "color-picker-label");
         self.set_graphic(text, Some(swatch));
         let button = arrow_button(self, "arrow-button", "arrow");
-        let id = self.custom("ColorPicker", ComboBaseLayout { display: text, button }, &[text, button]);
+        let id = self.custom("ColorPicker", ColorPickerLayout { base: ComboBaseLayout { display: text, button } }, &[button, text]);
+        // `ComboBoxBaseSkin.computeMaxHeight` is the preferred height
+        self.set_max_height(id, USE_PREF_SIZE);
         self.set_classes(id, &["combo-box-base", "color-picker"]);
         self.set_focus_traversable(id, true);
         self.set_mouse_transparent(text, true);
@@ -198,7 +274,7 @@ impl Ui {
         let Some(s) = self.data::<ColorState>(id) else { return };
         s.value.set(color);
         self.set_shape_fill(s.rect, Some(color.into()));
-        self.set_text(s.text, &hex(color));
+        self.request_layout(id);
         self.notify(id, Prop::Value);
     }
 
@@ -227,6 +303,7 @@ impl Ui {
         self.add_class(editor, "date-picker-display-node");
         let button = arrow_button(self, "arrow-button", "arrow");
         let id = self.custom("DatePicker", ComboBaseLayout { display: editor, button }, &[editor, button]);
+        self.set_max_height(id, USE_PREF_SIZE);
         self.set_classes(id, &["combo-box-base", "date-picker"]);
         self.put_property(id, COMBO_BASE, true);
         self.set_data(id, DateState { value: Cell::new(None), editor, popup: Cell::new(None) });

@@ -1,6 +1,7 @@
 //! Dev only: the gate tour's steps for the social / store / news screens (same names as `LauncherApp.runScreenshotTour`).
 
 use crate::app::App;
+use crate::screens::locker::view::Slot;
 use crate::screens::news::{editor, view};
 use std::rc::Rc;
 use velo_ui::prelude::*;
@@ -14,6 +15,13 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
     match name {
         "05-store" => app.navigate(ui, "store-featured"),
         "05k-plus" => app.navigate(ui, "plus"),
+        "04-cosmetics" => app.navigate(ui, "locker"),
+        "04g-badges" => locker_tab(app, ui, Slot::Badge),
+        "04b-cosmetics-wings" => locker_tab(app, ui, Slot::Wings),
+        "04c-cosmetics-auras" => locker_tab(app, ui, Slot::Aura),
+        "04d-cosmetics-skins" => locker_tab(app, ui, Slot::Skin),
+        "04e-cosmetics-wear" => locker_tab(app, ui, Slot::Wear),
+        "04f-cosmetics-emotes" => locker_tab(app, ui, Slot::Emotes),
         "05b-store-item" => {
             let Some(item) = velo_core::data::store_items::all(&app.env).into_iter().next() else { return false };
             crate::screens::store::item_pages::show_cape(app, ui, &item);
@@ -36,6 +44,7 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
         }
         "05c-friends" => app.navigate(ui, "friends"),
         "05g-party" => app.navigate(ui, "party"),
+        "05f-clips" => app.navigate(ui, "clips"),
         "05d-coins" => app.navigate(ui, "coins"),
         "08b-referrals" => app.navigate(ui, "referrals"),
         "01b-news" => view::show_news(app, ui),
@@ -85,4 +94,9 @@ fn load_friends_demo(app: &Rc<App>) {
         ..Default::default()
     };
     app.net.social.load_demo(state, Default::default());
+}
+
+fn locker_tab(app: &Rc<App>, ui: &mut Ui, slot: Slot) {
+    crate::screens::locker::view::show_tab(slot);
+    app.navigate(ui, "locker");
 }

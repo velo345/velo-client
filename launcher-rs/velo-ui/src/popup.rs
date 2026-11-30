@@ -136,6 +136,7 @@ impl Ui {
         self.request_layout(root);
         self.set_pseudo_bit(root, crate::node::pseudo::SHOWING, true);
         self.request_paint(root);
+        self.notify_scene(root);
         id
     }
 
@@ -180,6 +181,7 @@ impl Ui {
         }
         self.set_pseudo_bit(p.root, crate::node::pseudo::SHOWING, false);
         self.detach(p.root);
+        self.notify_scene(p.root);
         if let Some(s) = p.scrim {
             self.dispose(s);
         }

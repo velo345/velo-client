@@ -9,7 +9,7 @@ pub mod paint;
 
 pub use canvas::Canvas;
 pub use color::Color;
-pub use context::{ArcType, BlendMode, GState, GraphicsContext, TextAlignment};
+pub use context::{javafx_add, ArcType, BlendMode, GState, GraphicsContext, TextAlignment};
 pub use font::Font;
 pub use image::Image;
 pub use paint::{CycleMethod, LinearGradient, Paint, RadialGradient, Stop};

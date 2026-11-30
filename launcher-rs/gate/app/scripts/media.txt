@@ -1,0 +1,5 @@
+# Media page interactions: VELO_GATE_MEDIA=1 VELO_GATE_SCRIPT=$PWD/scripts/media.txt ./run.sh "01-home"  (nav-item#7 is Media)
+md1-clips class:nav-item#7;wait:2500
+md2-recap text:Won vs Steve;wait:3000;text:Trim
+md3-shots class:back-icon-button;text:Screenshots;wait:1500
+md4-shot text:2026-11-20_18.02.11;wait:2000

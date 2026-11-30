@@ -11,6 +11,8 @@ mkdir -p "$work/classes"
 [ -n "${VELO_GATE_KEEP:-}" ] || rm -rf "$work/java"; mkdir -p "$work/java"   # VELO_GATE_KEEP=1: add steps to what is there
 if [ -n "${VELO_GATE_KEEP:-}" ]; then for s in ${steps//,/ }; do rm -f "$work/java/$s".*; done; mkdir -p "$work/keep"; mv "$work/java"/* "$work/keep"/ 2>/dev/null; fi
 "$here/fixtures.py" "$work/home-java" || exit 1
+# VELO_GATE_SEED=<folder>: extra files laid over the made-up home (the same for both sides)
+[ -n "${VELO_GATE_SEED:-}" ] && cp -r "$VELO_GATE_SEED/." "$work/home-java/"
 CP="$APP/launcher.jar:$APP/gson-2.11.0.jar:$APP/webp-imageio-0.1.6.jar"
 $JH/bin/javac -d "$work/classes" -cp "$CP:$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar" "$here/DumpLauncher.java" ${VELO_GATE_DUMPER:+"$here/$VELO_GATE_DUMPER.java"} || exit 1
 inner=$work/kwin-inner.sh
@@ -19,7 +21,7 @@ cat > "$inner" <<INNER
 exec unshare -rn timeout 200 $JH/bin/java -Duser.home=$work/home-java -Dvelo.launcherTour=$work/java -Dvelo.launcherTourOnly=$steps ${JAVA_EXTRA:-}${VELO_GATE_SCRIPT:+ -Dvelo.gateScript=$VELO_GATE_SCRIPT -Dvelo.launcherTourStay=150} -Dvelo.serverUrl=http://127.0.0.1:9 \
  --module-path $APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar --add-modules javafx.controls,javafx.graphics,javafx.swing \
  --enable-native-access=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.javafx.stage=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED --add-opens=javafx.graphics/com.sun.javafx.tk.quantum=ALL-UNNAMED \
- -Xmx768m -cp $work/classes:$CP ${VELO_GATE_DUMPER:-DumpLauncher} > $work/java.log 2>&1
+ -Xmx768m -XX:ErrorFile=$work/hs_err_pid%p.log -cp $work/classes:$CP ${VELO_GATE_DUMPER:-DumpLauncher} > $work/java.log 2>&1
 INNER
 chmod +x "$inner"
 env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS flock /tmp/velo-gui.lock dbus-run-session -- kwin_wayland --virtual --xwayland --no-lockscreen --width 1920 --height 1080 --exit-with-session "$inner" > "$work/kwin.log" 2>&1

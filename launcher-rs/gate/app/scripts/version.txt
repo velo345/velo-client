@@ -1,0 +1,1 @@
+97-version class:nav-item#1;text:Survival;wait:1500;class:icon-button#3;item:Change version

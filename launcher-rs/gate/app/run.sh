@@ -12,6 +12,7 @@ if [ $rust_only = 0 ]; then "$here/ref.sh" "$steps" >/dev/null || exit 1; fi
 (cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -40; exit 1; }
 bin=$here/../../target/debug/velo-launcher
 "$here/fixtures.py" "$work/home-rust" || exit 1
+[ -n "${VELO_GATE_SEED:-}" ] && cp -r "$VELO_GATE_SEED/." "$work/home-rust/"
 # what the Java launcher carries inside its jar (gamejars/, modconfig/), for the profiles in the fixtures
 if [ ! -d "$work/resources/gamejars" ]; then
 	mkdir -p "$work/unpack" "$work/resources"

@@ -18,6 +18,9 @@ pub struct SceneState {
     wrapper: NodeId,
     canvas: NodeId,
     queued: bool,
+    /// a frame is being drawn on the 3D thread / the scene changed meanwhile
+    drawing: bool,
+    again: bool,
 }
 
 #[derive(Clone)]
@@ -58,23 +61,71 @@ impl SubScene {
         if !ui.exists(canvas) {
             return;
         }
-        let (w, h) = (ui.width(canvas), ui.height(canvas));
+        // the canvas is as big as the pane (a Canvas is not resizable, its layout width says nothing)
+        let (w, h) = (ui.width(wrapper), ui.height(wrapper));
         if w < 1.0 || h < 1.0 {
             return;
         }
         let scale = ui.window_of(wrapper).map(|win| ui.window_scale(win)).unwrap_or(1.0);
-        let image = {
-            let s = self.state.borrow();
-            s.scene.render(s.root, &RenderParams { width: w, height: h, scale, camera: s.camera, fill: s.fill, antialiasing: true }).to_image()
+        let job = {
+            let mut s = self.state.borrow_mut();
+            if s.drawing {
+                // draw again once the running frame is shown
+                s.again = true;
+                return;
+            }
+            s.drawing = !synchronous();
+            s.scene.prepare(s.root, &RenderParams { width: w, height: h, scale, camera: s.camera, fill: s.fill, antialiasing: true })
         };
-        ui.set_canvas_image(canvas, image);
+        if synchronous() {
+            let image = job.raster().to_image();
+            ui.set_canvas_image(canvas, image);
+            return;
+        }
+        let handle = ui.handle();
+        draw_thread(Box::new(move || {
+            let image = job.raster().to_image();
+            handle.run_later(move |ui| {
+                let Some(view) = ui.data::<SubScene>(wrapper).map(|v| (*v).clone()) else { return };
+                ui.set_canvas_image(canvas, image);
+                let again = {
+                    let mut s = view.state.borrow_mut();
+                    s.drawing = false;
+                    std::mem::take(&mut s.again)
+                };
+                if again {
+                    view.invalidate(ui);
+                }
+            });
+        }));
     }
 
     /// A model-space point of node `of` on the viewer, in the wrapper's coordinates (for overlays: auras, tags).
     pub fn project(&self, ui: &Ui, of: N3, point: [f64; 3]) -> Option<(f64, f64, f64)> {
         let s = self.state.borrow();
         let world = s.scene.world(of).apply(point);
-        s.scene.project(s.camera, ui.width(s.canvas), ui.height(s.canvas), world)
+        s.scene.project(s.camera, ui.width(s.wrapper), ui.height(s.wrapper), world)
+    }
+}
+
+/// Windowless runs (tests, screenshots) draw in place; a real window draws on a thread of its own, so a heavy
+/// frame never holds up the interface (it appears a pulse later).
+fn synchronous() -> bool {
+    static SYNC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SYNC.get_or_init(|| std::env::var_os("VELO_UI_HEADLESS").is_some() && std::env::var_os("VELO_3D_ASYNC").is_none())
+}
+
+type Draw = Box<dyn FnOnce() + Send>;
+
+fn draw_thread(job: Draw) {
+    static QUEUE: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Draw>>> = std::sync::OnceLock::new();
+    let queue = QUEUE.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Draw>();
+        let _ = std::thread::Builder::new().name("velo-3d".into()).spawn(move || rx.into_iter().for_each(|job| job()));
+        std::sync::Mutex::new(tx)
+    });
+    if let Ok(q) = queue.lock() {
+        let _ = q.send(job);
     }
 }
 
@@ -83,7 +134,7 @@ pub fn sub_scene(ui: &mut Ui, scene: Scene3D, root: N3, camera: N3) -> SubScene 
     // SubScene(root, 10, 10, ...) until the wrapper is sized
     let canvas = ui.canvas(10.0, 10.0);
     let wrapper = ui.stack(&[canvas]);
-    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false })) };
+    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false })) };
     for prop in [Prop::Width, Prop::Height] {
         let v = view.clone();
         ui.listen(wrapper, prop, move |ui, wrapper| {

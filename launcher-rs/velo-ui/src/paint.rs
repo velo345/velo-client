@@ -398,7 +398,12 @@ impl Ui {
                 p.set_image_filter(f);
             }
             if let Some(b) = blend {
-                p.set_blend_mode(b);
+                // `BlendMode.ADD` is not Skia's Plus
+                if b == BlendMode::Plus {
+                    p.set_blender(velo_canvas::javafx_add());
+                } else {
+                    p.set_blend_mode(b);
+                }
             }
             canvas.save_layer(&SaveLayerRec::default().paint(&p));
         }
@@ -555,7 +560,9 @@ impl Ui {
                 let (progress, circular) = (p.progress, p.circular);
                 paint_region(canvas, &style, w, h);
                 if circular {
-                    self.paint_spinner(canvas, id, progress);
+                    if progress >= 0.0 {
+                        self.paint_spinner(canvas, id, progress);
+                    }
                 } else if progress < 0.0 {
                     // the indeterminate bar sweeps across and back (2 s each way)
                     let t = (self.clock_ms() % 4000) as f64 / 2000.0;
@@ -573,7 +580,15 @@ impl Ui {
                 paint_region(canvas, &style, w, h);
                 c.paint(canvas, w, h);
             }
-            _ => paint_region(canvas, &style, w, h),
+            _ => {
+                paint_region(canvas, &style, w, h);
+                // the dots of an indeterminate ProgressIndicator sit on its spinner region
+                if let Some(parent) = self.get(id).and_then(|n| n.parent) {
+                    if matches!(self.get(parent).map(|n| &n.kind), Some(Kind::Progress(p)) if p.circular && p.progress < 0.0) {
+                        self.paint_spinner(canvas, parent, -1.0);
+                    }
+                }
+            }
         }
     }
 
@@ -723,16 +738,31 @@ impl Ui {
         let mut p = SkPaint::default();
         p.set_anti_alias(true);
         if progress < 0.0 {
-            // twelve dots, the bright one going round
-            let step = (self.clock_ms() / 80) % 12;
-            for k in 0..12u64 {
-                let a = (k as f32) / 12.0 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
-                let age = (step + 12 - k) % 12;
-                let alpha = 1.0 - age as f64 / 13.0;
-                p.set_color4f(color4f(color.with_alpha(color.a * alpha)), None);
-                canvas.draw_circle((cx + a.cos() * side * 0.4, cy + a.sin() * side * 0.4), side * 0.07, &p);
+            // `IndeterminateSpinner`: Modena's twelve circles (radius 3.5 on a ring of 22.5 in a 51.96 x 52.5 box),
+            // scaled to fit, turning once backwards every 3.9 s while the opacities move on every 100 ms
+            const CENTRES: [(f32, f32); 12] = [
+                (45.44, 15.24), (37.21, 7.01), (25.95, 4.0), (14.70, 7.01), (6.47, 15.24), (3.46, 26.5),
+                (6.47, 37.75), (14.71, 45.98), (25.96, 49.0), (37.21, 45.98), (45.44, 37.75), (48.46, 26.5),
+            ];
+            const BOX: (f32, f32) = (51.965, 52.5);
+            let (w, h) = ((n.width - i.horizontal()) as f32, (n.height - i.vertical()) as f32);
+            let scale = (w / BOX.0).min(h / BOX.1);
+            let (pw, ph) = (BOX.0 * scale, BOX.1 * scale);
+            let (px, py) = (i.left as f32 + (w - pw) / 2.0, i.top as f32 + (h - ph) / 2.0);
+            let t = self.clock_ms() % 3900;
+            let angle = if t < 1 { 0.0 } else { 360.0 * (3900.0 - t as f32) / 3899.0 };
+            let step = (t / 100) as usize;
+            canvas.save();
+            canvas.translate((px + pw / 2.0, py + ph / 2.0));
+            canvas.rotate(angle, None);
+            canvas.translate((-pw / 2.0, -ph / 2.0));
+            for (k, c) in CENTRES.iter().enumerate() {
+                let opacity = (1.0 - 0.8 / 11.0 * ((k + step) % 12) as f64).max(0.1);
+                p.set_color4f(color4f(color.with_alpha(color.a * opacity)), None);
+                canvas.draw_circle((c.0 * scale, c.1 * scale), 3.5 * scale, &p);
             }
-            self.want_frame(id, 80);
+            canvas.restore();
+            self.want_frame(id, 16);
         } else {
             let r = Rect::new(cx - side / 2.0 + 1.0, cy - side / 2.0 + 1.0, cx + side / 2.0 - 1.0, cy + side / 2.0 - 1.0);
             p.set_color4f(color4f(color.with_alpha(0.25)), None);

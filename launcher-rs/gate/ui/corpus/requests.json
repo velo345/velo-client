@@ -237,6 +237,34 @@
        }
       ],
       "spacing": 12
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "ColorPicker",
+        "value": "#d7262d"
+       },
+       {
+        "t": "ColorPicker",
+        "c": [
+         "button",
+         "swatch-picker"
+        ],
+        "value": "#4f7dff",
+        "style": "-fx-color-label-visible: false;"
+       },
+       {
+        "t": "ColorPicker",
+        "c": [
+         "swatch-picker"
+        ],
+        "value": "#00ff00"
+       }
+      ],
+      "spacing": 12,
+      "prefH": 80,
+      "minH": 80
      }
     ],
     "spacing": 18,

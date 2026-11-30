@@ -1,0 +1,9 @@
+# Locker interactions: VELO_GATE_SCRIPT=$PWD/scripts/locker.txt ./run.sh "01-home"  (nav-item#2 is the Locker)
+lk1-cloaks class:nav-item#2;wait:1500
+lk2-wings text:Wings;text:Phoenix Wings
+lk3-auras text:Auras;text:Void Rift
+lk4-badges text:Badges
+lk5-name text:Name style
+lk6-killfx text:Kill effect;text:FREE
+lk8-wear text:Bodywear
+lk10-save text:Save current

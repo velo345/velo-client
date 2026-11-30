@@ -6,3 +6,7 @@ members = ["velo-core", "velo-ui", "velo-canvas", "velo-net", "velo-system", "ve
 lto = true
 codegen-units = 1
 strip = true
+
+# 3D previews are software-rasterised: unoptimised dev builds are ~10x too slow to test.
+[profile.dev.package.velo-ui]
+opt-level = 2
