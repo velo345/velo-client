@@ -3046,6 +3046,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "velo-app"
+version = "0.1.0"
+dependencies = [
+ "velo-canvas",
+ "velo-core",
+ "velo-doctor",
+ "velo-net",
+ "velo-system",
+ "velo-ui",
+ "velo-world",
+]
+
+[[package]]
 name = "velo-canvas"
 version = "0.1.0"
 dependencies = [

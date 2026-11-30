@@ -1,0 +1,18 @@
+[package]
+name = "velo-app"
+version = "0.1.0"
+edition = "2021"
+description = "The Velo Client launcher"
+
+[[bin]]
+name = "velo-launcher"
+path = "src/main.rs"
+
+[dependencies]
+velo-core = { path = "../velo-core" }
+velo-ui = { path = "../velo-ui" }
+velo-net = { path = "../velo-net" }
+velo-system = { path = "../velo-system" }
+velo-doctor = { path = "../velo-doctor" }
+velo-world = { path = "../velo-world" }
+velo-canvas = { path = "../velo-canvas" }
