@@ -1,0 +1,92 @@
+{
+ "killfx.blackhole": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/blackhole"
+  ]
+ },
+ "killfx.frostbite": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/frostbite"
+  ]
+ },
+ "killfx.glitch": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/glitch"
+  ]
+ },
+ "killfx.grave": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/grave"
+  ]
+ },
+ "killfx.jackpot": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/jackpot"
+  ]
+ },
+ "killfx.katana": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/katana"
+  ]
+ },
+ "killfx.meteor": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/meteor"
+  ]
+ },
+ "killfx.orbital": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/orbital"
+  ]
+ },
+ "killfx.phoenix": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/phoenix"
+  ]
+ },
+ "killfx.reaper": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/reaper"
+  ]
+ },
+ "killfx.shadow": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/shadow"
+  ]
+ },
+ "killfx.shatter": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/shatter"
+  ]
+ },
+ "killfx.supernova": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/supernova"
+  ]
+ },
+ "killfx.thunder": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/thunder"
+  ]
+ },
+ "killfx.tornado": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/tornado"
+  ]
+ }
+}

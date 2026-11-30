@@ -28,6 +28,7 @@ def sharedCode = [
 	'net/veloclient/velo/client/cosmetics/wings/WingRigs.java',
 	'net/veloclient/velo/client/emotes/EmoteProps.java',
 	'net/veloclient/velo/client/cosmetics/aura/AuraEffects.java',
+	'net/veloclient/velo/client/cosmetics/killfx/KillFxEffects.java',
 	'net/veloclient/velo/client/cosmetics/wear/NeckSwing.java',
 	'net/veloclient/velo/client/cosmetics/wear/WearTint.java',
 	'net/veloclient/velo/client/cosmetics/render/MeshLod.java']
@@ -41,7 +42,7 @@ tasks.named('compileJava') { dependsOn copyShared }
 tasks.matching { it.name == 'sourcesJar' || it.name == 'remapSourcesJar' }.configureEach { dependsOn copyShared }
 
 processResources {
-	from('../src/client/resources') { include 'assets/velo-client/textures/cosmetics/aura/atlas.png' }
+	from('../src/client/resources') { include 'assets/velo-client/textures/cosmetics/aura/atlas.png', 'assets/velo-client/sounds/killfx/*.ogg' }
 	inputs.property 'version', version
 	filesMatching('fabric.mod.json') {
 		expand 'version': version

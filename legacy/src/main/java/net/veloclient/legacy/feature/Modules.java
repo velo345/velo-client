@@ -48,6 +48,7 @@ public final class Modules {
 		ALL.add(new LegacyFeatures.PotionStatus());
 		ALL.add(new LegacyFeatures.Clock());
 		ALL.add(new LegacyFeatures.ReachDisplay());
+		ALL.add(new net.veloclient.legacy.cosmetics.LegacyKillFx());
 		ALL.add(new LegacyFeatures.DynamicFps());
 		ALL.add(new LegacyFeatures.FpsBoost());
 		load();

@@ -8,6 +8,8 @@
 		"PlayerTabOverlayMixin",
 		"EntityRendererMixin",
 		"PlayerRendererMixin",
+		"KillFxAttackMixin",
+		"KillFxRenderMixin",
 		"TourGameGuiMixin",
 		"GameGuiHudMixin",
 		"GameRendererFovMixin",
