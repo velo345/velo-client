@@ -209,7 +209,21 @@ def to_model(r):
     return M @ r @ M.T
 
 
-def retarget(clip):
+def bend_row(upper_r, start, mid, end, prev):
+    """Bendy limb (elbow / knee): [bx, 0, bz, ux, uy, uz] - the upper half's rotation (model space) and the lower half's
+    bend inside it, lower = Rx(bx) Rz(bz) (its axis (-sin bz, cos bz cos bx, cos bz sin bx)): bx is the main fold (continuous past
+    90 degrees, an elbow can fold up to ~150), bz the small sideways part - no flip anywhere in a human range."""
+    l = upper_r.T @ (M @ (end - mid))
+    l /= max(np.linalg.norm(l), 1e-6)
+    bz = float(np.arcsin(np.clip(-l[0], -1, 1)))
+    bx = float(np.arctan2(l[2], l[1]))
+    if prev is not None:   # keep it continuous frame to frame
+        bx = prev[0] + (bx - prev[0] + np.pi) % (2 * np.pi) - np.pi
+    ux, uy, uz = euler_continuous(upper_r, prev[3:] if prev is not None else None)
+    return [round(bx, 3), 0.0, round(bz, 3), round(float(ux), 3), round(float(uy), 3), round(float(uz), 3)]
+
+
+def retarget(clip, bends=False):
     rest = clip.globals(None)
     hips_rest = clip.pos(rest, "Hips")
     # model pixels per metre: the rig's hip height maps onto the player's 12 px legs
@@ -264,6 +278,22 @@ def retarget(clip):
         for i, (pivot, r) in enumerate(parts):
             x, y, z = euler_continuous(r, frames[-1][i][3:] if frames else None)
             row.append([round(float(v), 2) for v in pivot] + [round(float(x), 3), round(float(y), 3), round(float(z), 3)])
+        if bends:
+            # rows 6..9: the bendy version of each limb - its upper half points at the elbow / knee, the lower half bends
+            for k, (basis, a, b, c, bone) in enumerate((
+                    (chest, "RightArm", "RightForeArm", "RightHand", "RightArm"), (chest, "LeftArm", "LeftForeArm", "LeftHand", "LeftArm"),
+                    (pelvis, "RightUpLeg", "RightLeg", "RightFoot", "RightUpLeg"), (pelvis, "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftUpLeg"))):
+                pa, pb, pc = clip.pos(g, a), clip.pos(g, b), clip.pos(g, c)
+                d = basis.T @ (M @ (pb - pa))
+                yv = d / np.linalg.norm(d)
+                front = basis.T @ (M @ (clip.rot(g, bone) @ clip.rot(rest, bone).T @ np.array([0.0, 0.0, 1.0])))
+                back = -(front - yv * np.dot(front, yv))
+                if np.linalg.norm(back) < 0.2:
+                    up_r = basis @ align(np.array([0.0, 1.0, 0.0]), yv)
+                else:
+                    back /= np.linalg.norm(back)
+                    up_r = basis @ np.column_stack([np.cross(yv, back), yv, back])
+                row.append(bend_row(up_r, pa, pb, pc, frames[-1][6 + k] if frames else None))
         frames.append(row)
     # start and end blend from/into the normal pose in the game, so trim nothing here
     return frames

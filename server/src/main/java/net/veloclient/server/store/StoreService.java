@@ -690,7 +690,7 @@ public final class StoreService {
 	 * <p>A Tebex subscription bills by the calendar (the same day each month or year - 28 to 31 days apart), so its
 	 * payment makes the membership last until one calendar month / year from now plus {@link #RENEWAL_GRACE_DAYS}, not
 	 * a fixed number of days added on: no gap before a renewal in a 31-day month, and no drift over the year. A renewal
-	 * reported twice changes nothing; days left from the free trial are kept on top.
+	 * reported twice changes nothing; days left from the free trial and Advent calendar days are kept on top.
 	 */
 	public long grantPlus(String uuid, String username, int days, String source, String txn, String reference) throws Exception {
 		db.touchWallet(uuid, username);
@@ -698,7 +698,7 @@ public final class StoreService {
 		if ("tebex".equals(source)) {
 			StoreDatabase.PlusRow current = db.plusRow(uuid);
 			long now = System.currentTimeMillis();
-			long from = current != null && "trial".equals(current.source()) && current.until() > now ? current.until() : now;
+			long from = current != null && "trial".equals(current.source()) ? Math.max(now, current.until() - current.bonusLeft(now)) : now;
 			java.time.ZonedDateTime start = java.time.Instant.ofEpochMilli(from).atZone(java.time.ZoneOffset.UTC);
 			atLeast = (days >= 300 ? start.plusYears(1) : start.plusMonths(1)).plusDays(RENEWAL_GRACE_DAYS).toInstant().toEpochMilli();
 		}
@@ -749,11 +749,12 @@ public final class StoreService {
 			long now = System.currentTimeMillis();
 			long month = config.plus.periodDays * 86_400_000L;
 			for (StoreDatabase.PlusRow row : db.activePlus(now)) {
-				if ("trial".equals(row.source())) {
-					continue; // the free trial has the perks, not the coins - they start with the first payment
+				if ("trial".equals(row.source()) || "advent".equals(row.source())) {
+					continue; // the free trial and calendar days have the perks, not the coins - those start with a payment
 				}
 				// Not in a membership's last days (a subscription's renewal grace): those coins come with the renewal.
-				boolean endingSoon = row.until() - now <= (RENEWAL_GRACE_DAYS + 2) * 86_400_000L;
+				// Calendar days sit behind the paid time and don't count: they pay no coins of their own.
+				boolean endingSoon = row.until() - row.bonusLeft(now) - now <= (RENEWAL_GRACE_DAYS + 2) * 86_400_000L;
 				if (row.lastCoins() == 0 || now - row.lastCoins() >= month && !endingSoon) {
 					if (config.plus.monthlyCoins > 0) {
 						db.touchWallet(row.uuid(), null);
@@ -846,13 +847,13 @@ public final class StoreService {
 		return Map.of("coins", bonus.coins, "from", bonus.from, "until", bonus.until);
 	}
 
-	/** Whether this account can still start the free trial: never had Velo+ in any form (one trial per account). */
+	/** Whether this account can still start the free trial: never had Velo+ (Advent calendar days don't count), once per account. */
 	public boolean trialAvailable(String uuid) {
 		if (uuid == null || config.plus.trialDays <= 0) {
 			return false;
 		}
 		try {
-			return db.plusRow(uuid) == null;
+			return !db.hadPlusBeyondCalendar(uuid);
 		} catch (Exception e) {
 			return false;
 		}

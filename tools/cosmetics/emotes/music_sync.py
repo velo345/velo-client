@@ -153,16 +153,46 @@ def resample(frames, n_out):
     return [np.round(o, 3).tolist() for o in out]
 
 
+def _rot(e):
+    x, y, z = e
+    rx = np.array([[1, 0, 0], [0, np.cos(x), -np.sin(x)], [0, np.sin(x), np.cos(x)]])
+    ry = np.array([[np.cos(y), 0, np.sin(y)], [0, 1, 0], [-np.sin(y), 0, np.cos(y)]])
+    rz = np.array([[np.cos(z), -np.sin(z), 0], [np.sin(z), np.cos(z), 0], [0, 0, 1]])
+    return rz @ ry @ rx
+
+
+def _slerp_matrix(a, b, w):
+    """Rotation part way (w) from a to b along the shortest turn."""
+    r = a.T @ b
+    angle = np.arccos(np.clip((np.trace(r) - 1) / 2, -1, 1))
+    if angle < 1e-6:
+        return a
+    axis = np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]])
+    if np.linalg.norm(axis) < 1e-6:   # half a turn: any perpendicular axis of the symmetric part
+        vals, vecs = np.linalg.eigh((r + np.eye(3)) / 2)
+        axis = vecs[:, np.argmax(vals)]
+    axis = axis / np.linalg.norm(axis)
+    t = angle * w
+    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    return a @ (np.eye(3) + np.sin(t) * k + (1 - np.cos(t)) * k @ k)
+
+
 def loop_seam(frames, fps, blend=0.35):
-    """Blends the end of a loop into its start so the wrap doesn't jump."""
+    """Blends the end of a loop into its start so the wrap doesn't jump. Rotations are blended as rotations (the shortest
+    turn to the start pose) and written back continuously - blending the three angles one by one sent a dance that turns
+    several times round (Soul Spin) through a diagonal roll of the whole body at the seam."""
+    import import_emotes as ie
     a = np.array(frames, dtype=float)
     m = min(len(a) // 3, int(blend * fps))
+    start = len(a) - m
     for i in range(m):
         w = ((i + 1) / m) ** 2 * (3 - 2 * ((i + 1) / m)) if m else 1
-        k = len(a) - m + i
-        d = a[0] - a[k]
-        d[:, 3:] = (d[:, 3:] + np.pi) % (2 * np.pi) - np.pi
-        a[k] = a[k] + d * w
+        k = start + i
+        a[k][:, :3] = a[k][:, :3] + (a[0][:, :3] - a[k][:, :3]) * w
+        for part in range(a.shape[1]):
+            r = _slerp_matrix(_rot(a[k][part][3:]), _rot(a[0][part][3:]), w)
+            a[k][part][3:] = ie.euler_continuous(r, a[k - 1][part][3:])
+    # the last frame is the first again: same rotation, numbers continuing from the frame before (no jump)
     return np.round(a, 3).tolist()
 
 

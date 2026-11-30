@@ -181,39 +181,6 @@ def floss(beat):
     return f, period * bars / 2
 
 
-def griddy(beat):
-    """The Griddy: alternating heel taps stepping forward, arms pumping opposite, hands up as 'goggles' every 4th bar."""
-    loop = 16 * beat
-
-    def f(t):
-        p = Pose()
-        b = t / beat
-        step = b % 2  # one heel tap per beat, alternating feet
-        side = 1 if int(b) % 2 == 0 else -1
-        tap = math.sin(math.pi * min(1.0, step % 1 / 0.75)) if step % 1 < 0.75 else 0.0
-        goggles = ease(b, 12, 12.5) * (1 - ease(b, 15.5, 16))
-        bounce = abs(math.sin(math.pi * b))
-        # heel tap: the leg kicks forward with the heel down, the body leans back over the standing leg
-        kick = -0.55 * tap
-        if side > 0:
-            p.rleg = [kick, 0.0, 0.03]
-            p.lleg = [0.18 * tap, 0.0, -0.03]
-        else:
-            p.lleg = [kick, 0.0, -0.03]
-            p.rleg = [0.18 * tap, 0.0, 0.03]
-        p.move = [0.4 * side * tap, 0.8 * bounce, -0.4 * tap]
-        p.chest = [-0.08 * tap + 0.08, 0.08 * side * tap, 0.0]
-        pump = 1.0 * tap * (1 - goggles)
-        p.rarm = [-0.35 - pump * side, 0.0, 0.18]
-        p.larm = [-0.35 + pump * side, 0.0, -0.18]
-        # goggles: both hands at the eyes
-        p.rarm = mix(p.rarm, [-2.3, -0.5, 0.0], goggles)
-        p.larm = mix(p.larm, [-2.3, 0.5, 0.0], goggles)
-        p.head = [0.05 - 0.1 * goggles, -0.1 * side * tap, 0.0]
-        return p
-    return f, loop
-
-
 def l_dance(beat):
     """Take the L: an L on the forehead, little hops kicking one leg forward and out, the other arm swinging."""
     loop = 8 * beat
@@ -263,4 +230,73 @@ def afk(beat):
     return f, loop
 
 
-AUTHORED = {"no_no": no_no, "facepalm": facepalm, "floss": floss, "griddy": griddy, "l_dance": l_dance, "afk": afk}
+def snow_angel(beat=None):
+    """Flop back like a felled tree, three slow snow-angel sweeps, sit up, stand and cheer. The pelvis turns about the
+    feet, so they never slide and he gets up exactly where he stood."""
+    d = 7.0
+    flat = -math.pi / 2
+
+    def f(t):
+        p = Pose()
+        fall = min(1.0, max(0.0, (t - 0.35) / 0.65)) ** 2
+        sit = ease(t, 4.75, 5.45)
+        stand = ease(t, 5.45, 6.25)
+        bounce = math.exp(-max(0.0, t - 1.0) * 9) * math.sin(max(0.0, t - 1.0) * 22) if t > 1.0 else 0.0
+        pelvis = flat * fall * (1 - stand)
+        chest = flat * fall * (1 - sit) + 0.5 * math.sin(math.pi * stand)
+        p.pelvis = [pelvis, 0.0, 0.0]
+        p.chest = [chest, 0.0, 0.0]
+        lie = abs(math.sin(pelvis))
+        hip = np.array([0.0, 24.0, 0.0]) + rot((pelvis, 0.0, 0.0)) @ np.array([0.0, -12.0, 0.0])
+        move = hip - HIP + np.array([0.0, -2.0 * lie, 0.0])
+        cheer = ease(t, 6.15, 6.45) * (1 - ease(t, 6.7, 7.0))
+        move[1] -= 2.5 * math.sin(math.pi * min(1.0, max(0.0, (t - 6.25) / 0.45)))
+        p.move = [float(v) for v in move]
+        # arms: flung forward as he tips over, then the sweeps on the ground
+        brace = ease(t, 0.0, 0.35) * (1 - ease(t, 0.8, 1.15))
+        sweeping = ease(t, 1.15, 1.35) * (1 - ease(t, 4.6, 4.9))
+        s = 0.5 - 0.5 * math.cos(2 * math.pi * min(3.0, max(0.0, (t - 1.3) / 1.1)))
+        arm = sweeping * (0.25 + 2.45 * s)
+        leg = sweeping * (0.05 + 0.55 * s)
+        push = math.sin(math.pi * min(1.0, max(0.0, (t - 4.75) / 1.1)))
+        p.rarm = [-1.5 * brace + 0.55 * push - 0.25 * cheer, 0.0, arm + 0.12 * (1 - brace) * (1 - cheer) + 2.65 * cheer]
+        p.larm = [-1.5 * brace + 0.55 * push - 0.25 * cheer, 0.0, -arm - 0.12 * (1 - brace) * (1 - cheer) - 2.65 * cheer]
+        p.rleg = [0.0, 0.0, leg]
+        p.lleg = [0.0, 0.0, -leg]
+        chin = 0.34 * fall * (1 - sit)  # the head is deeper than the body: chin up so it rests on the snow
+        p.head = [chin + 0.18 * bounce + 0.3 * math.sin(math.pi * sit) * (1 - stand) - 0.25 * cheer + 0.2 * brace, 0.0, 0.0]
+        edge = min(ease(t, 0.0, 0.2), 1 - ease(t, d - 0.25, d))
+        p.rarm[2] *= edge
+        p.larm[2] *= edge
+        return p
+    return f, d
+
+
+def shiver(beat=None):
+    """Arms wrapped tight, teeth chattering, knees knocking - then the sneeze builds and goes off."""
+    d = 5.6
+
+    def f(t):
+        p = Pose()
+        hug = ease(t, 0.05, 0.5) * (1 - ease(t, 4.7, 5.0))
+        cold = ease(t, 0.35, 0.7) * (1 - ease(t, 3.35, 3.6))
+        jit = math.sin(2 * math.pi * t * 9.5) * cold
+        rub = math.sin(2 * math.pi * t * 2.6) * cold
+        wind = ease(t, 3.5, 4.2) * (1 - ease(t, 4.28, 4.36))  # "ah... ah..."
+        hitch = math.sin(math.pi * min(1.0, max(0.0, (t - 3.75) / 0.22))) * 0.5
+        choo = ease(t, 4.28, 4.4) * (1 - ease(t, 4.55, 4.95))
+        wipe = ease(t, 4.8, 5.05) * (1 - ease(t, 5.25, d))
+        p.chest = [0.14 * hug - 0.22 * wind + 0.5 * choo, 0.0, 0.035 * jit]
+        p.move = [0.22 * jit, 0.5 * cold + 0.25 * abs(jit) - 0.4 * wind + 0.8 * choo, 0.0]
+        p.head = [0.16 * hug * (1 - wind) - 0.42 * wind - 0.12 * hitch * wind + 0.62 * choo + 0.12 * wipe, 0.0,
+                  0.05 * jit]
+        p.rarm = [(-1.15 + 0.14 * rub) * hug - 1.0 * wipe, -0.85 * hug - 0.45 * wipe + 0.04 * jit, 0.0]
+        p.larm = [(-0.85 - 0.14 * rub) * hug + 0.15 * choo, 0.85 * hug + 0.04 * jit, 0.0]
+        p.rleg = [0.0, 0.0, -0.05 * hug * (1 + jit)]
+        p.lleg = [0.0, 0.0, 0.05 * hug * (1 - jit)]
+        return p
+    return f, d
+
+
+AUTHORED = {"no_no": no_no, "facepalm": facepalm, "floss": floss, "l_dance": l_dance, "afk": afk, "snow_angel": snow_angel,
+            "shiver": shiver}

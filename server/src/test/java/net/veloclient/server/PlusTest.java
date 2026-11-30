@@ -36,7 +36,7 @@ class PlusTest {
 		CosmeticsService cosmetics = new CosmeticsService(dir);
 		cosmetics.seedFromClasspath("/cosmetics-seed/", Map.of());
 		db = new StoreDatabase(dir.resolve("store.db"));
-		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null, null), Set.of(OWNER), null, null, q -> new String[] {q, "Player"});
+		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null, q -> new String[] {q, "Player"});
 		store.setCosmetics(cosmetics);
 	}
 
@@ -68,6 +68,77 @@ class PlusTest {
 		assertThrows(StoreService.StoreException.class, () -> store.startTrial(ME, "Me"), "only once");
 		store.grantPlus(ME, "Me", 30, "tebex", "txn-1", null);
 		assertEquals(store.config().plus.monthlyCoins, db.balance(ME), "the first paid month brings the coins");
+	}
+
+	@Test
+	void adventDaysKeepTheTrial() throws Exception {
+		store.grantPlus(ME, "Me", 3, "advent", "advent:2026-12-08:" + ME, null);
+		assertTrue(store.trialAvailable(ME), "calendar days don't use up the trial");
+		long advent = db.plusUntil(ME);
+		long until = store.startTrial(ME, "Me");
+		assertTrue(until >= advent + 6L * 86_400_000L, "the trial is added on top of the calendar days");
+		assertFalse(store.trialAvailable(ME), "still only once");
+		store.grantPlus(ME, "Me", 7, "advent", "advent:2026-12-17:" + ME, null);
+		assertFalse(store.trialAvailable(ME), "a later door doesn't give it back");
+	}
+
+	@Test
+	void adventDaysDontHideAnEarlierMembership() throws Exception {
+		store.grantPlus(ME, "Me", 30, "owner", null, null);
+		store.grantPlus(ME, "Me", 3, "advent", "advent:2026-12-08:" + ME, null);
+		assertFalse(store.trialAvailable(ME));
+	}
+
+	private static final long DAY = 86_400_000L;
+
+	@Test
+	void adventDaysStackOnASubscriptionAndSurviveItsRenewal() throws Exception {
+		long paid = store.grantPlus(ME, "Me", 30, "tebex", "txn-1", null);
+		store.grantPlus(ME, "Me", 30, "advent", "advent:2026-12-06:" + ME, null);
+		assertEquals(paid + 30 * DAY, db.plusUntil(ME));
+		assertEquals("tebex", db.plusRow(ME).source(), "still a subscription");
+		long renewed = store.grantPlus(ME, "Me", 30, "tebex", "txn-2", null);
+		assertTrue(Math.abs(renewed - (paid + 30 * DAY)) < 5_000, "the renewal's period and the calendar's days both count");
+		store.grantPlus(ME, "Me", 7, "advent", "advent:2026-12-17:" + ME, null);
+		long again = store.grantPlus(ME, "Me", 30, "tebex", "txn-3", null);
+		assertTrue(Math.abs(again - (paid + 37 * DAY)) < 5_000);
+	}
+
+	@Test
+	void subscribingKeepsTheAdventDaysLeft() throws Exception {
+		long advent = store.grantPlus(ME, "Me", 30, "advent", "advent:2026-12-06:" + ME, null);
+		assertEquals(0, db.balance(ME), "calendar days pay no monthly coins");
+		long paid = store.grantPlus(ME, "Me", 30, "tebex", "txn-1", null);
+		assertTrue(paid >= advent + 31 * DAY, "a month plus grace on top of the 30 days");
+		assertEquals(store.config().plus.monthlyCoins, db.balance(ME));
+	}
+
+	@Test
+	void twoDoorsAddUpAndAnAdventDayLeavesTheTrialATrial() throws Exception {
+		long trial = store.startTrial(ME, "Me");
+		store.grantPlus(ME, "Me", 3, "advent", "advent:2026-12-08:" + ME, null);
+		store.grantPlus(ME, "Me", 3, "advent", "advent:2026-12-09:" + ME, null);
+		assertEquals(trial + 6 * DAY, db.plusUntil(ME));
+		store.plusSweep();
+		assertEquals("trial", db.plusRow(ME).source());
+		assertEquals(0, db.balance(ME));
+		long paid = store.grantPlus(ME, "Me", 30, "tebex", "txn-1", null);
+		assertTrue(paid >= trial + 6 * DAY + 31 * DAY, "trial days and calendar days are both kept");
+	}
+
+	@Test
+	void calendarDaysAfterAPaidMonthPayNoCoins() throws Exception {
+		store.grantPlus(ME, "Me", 2, "tebex", "txn-1", null);
+		store.grantPlus(ME, "Me", 60, "advent", "advent:2026-12-06:" + ME, null);
+		long paidCoins = db.balance(ME);
+		db.markPlusCoins(ME, System.currentTimeMillis() - 31 * DAY);
+		// the subscription was cancelled: only calendar days are left past the paid month
+		try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("store.db"));
+				var st = c.createStatement()) {
+			st.execute("UPDATE plus SET until = bonus + " + (System.currentTimeMillis() - DAY));
+		}
+		store.plusSweep();
+		assertEquals(paidCoins, db.balance(ME));
 	}
 
 	@Test

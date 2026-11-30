@@ -595,21 +595,96 @@ def item_witch_hat():
     return {"bone": "head", "objects": [brim, cone, ribbon, buckle, hole], "view": "front"}
 
 
+def lumpy(o, mat, amount, seed):
+    """Fur without extra triangles: every vertex pushed a little in or out along its normal (the same every build)."""
+    import random
+    rng = random.Random(seed)
+    o.data.update()
+    normals = [v.normal.copy() for v in o.data.vertices]
+    for v, n in zip(o.data.vertices, normals):
+        v.co += n * rng.uniform(-amount, amount)
+    return obj(o, mat)
+
+
+def mesh_object(name, bm):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def loft(name, stations, seg):
+    """A closed surface through rings: each station is (centre, side axis, up axis, half width, squareness)."""
+    def spow(x, e):
+        return math.copysign(abs(x) ** e, x)
+    bm = bmesh.new()
+    rings = []
+    for centre, side, up, half, e in stations:
+        ring = []
+        for c in range(seg):
+            th = 2 * math.pi * c / seg
+            ring.append(bm.verts.new(centre + side * (spow(math.cos(th), e) * half) + up * (spow(math.sin(th), e) * half)))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for c in range(seg):
+            bm.faces.new((a[c], a[(c + 1) % seg], b[(c + 1) % seg], b[c]))
+    bm.faces.new(rings[-1])
+    return mesh_object(name, bm)
+
+
 def item_santa_hat():
+    """One piece from the head to the tip (no seam, nothing stacked): a rounded square where it sits on the head, round
+    where it flops over, with a couple of soft folds; a thick fur trim and a pompom. About 1,800 triangles, so the game
+    never has to simplify it (that tore the old 18,000-triangle hat full of holes)."""
     red = plush_material("santared", "#de2a35")
-    fur = material("santafur", "#f6f3ee", rough=1.0, noise=0.25, noise_scale=90)
-    crown = dome(9.3, 9.3, 2.8, 7.0, red)
-    # The floppy top: up from the crown, then flopping over to the left side and down.
-    path, radii = [], []
-    for k in range(16):
-        f = k / 15
-        a = f * math.pi * 0.85
-        path.append((3.8 * (1 - math.cos(a)) * 0.9, 0.5 * f, 9.2 + 3.2 * math.sin(a) - 1.2 * f))
-        radii.append(3.3 * (1 - f) ** 1.1 + 0.25)
-    tip = bent_tube(path, radii, red)
-    cuff = fluffy(obj(cube((9.9, 9.9, 1.9), (0, 0, 7.3)), None, bevel=0.85, segments=4, subsurf=2), fur, strength=0.22)
-    pom = fluffy(sphere(1.25, (path[-1][0] + 0.2, path[-1][1], path[-1][2] - 0.9), seg=20), fur, strength=0.3)
-    return {"bone": "head", "objects": [crown, tip, cuff, pom], "view": "front"}
+    fur = material("santafur", "#fffdf9", rough=1.0, noise=0.1, noise_scale=70)
+    p0, p1, p2, p3 = Vector((0, 0, 7.4)), Vector((-0.2, 0, 13.9)), Vector((4.4, 0.3, 14.0)), Vector((6.9, 0.6, 9.4))
+
+    def bezier(f):
+        g = 1 - f
+        return p0 * g ** 3 + p1 * 3 * g * g * f + p2 * 3 * g * f * f + p3 * f ** 3
+
+    stations, side = [], Vector((1, 0, 0))
+    count = 20
+    for k in range(count + 1):
+        f = k / count
+        forward = (bezier(min(1, f + 0.01)) - bezier(max(0, f - 0.01))).normalized()
+        side = (side - forward * side.dot(forward)).normalized()
+        up = forward.cross(side)
+        # wide at the rim (the head's corners stay inside), narrowing steadily; two folds where it bends
+        half = 0.32 + 4.45 * (1 - f) ** 1.05 if f > 0.12 else 4.78 - f * 2.2
+        if 0.3 < f < 0.85:
+            half *= 1 + 0.025 * math.sin((f - 0.3) * 24) * math.sin(math.pi * (f - 0.3) / 0.55)
+        e = 0.22 + 0.78 * min(1, max(0, f - 0.04) / 0.4)
+        stations.append((bezier(f), side.copy(), up.copy(), half, e))
+    cone = obj(loft("santacone", stations, 28), red)
+
+    # The trim: a thick roll of fur all the way round, along a rounded square.
+    def spow(x, e):
+        return math.copysign(abs(x) ** e, x)
+    along, round_ = 44, 10
+    bm = bmesh.new()
+    rings = []
+    path = [Vector((4.62 * spow(math.cos(2 * math.pi * k / along), 0.22), 4.62 * spow(math.sin(2 * math.pi * k / along), 0.22), 7.35))
+            for k in range(along)]
+    for k, centre in enumerate(path):
+        tangent = (path[(k + 1) % along] - path[k - 1]).normalized()
+        out = tangent.cross(Vector((0, 0, 1))).normalized()
+        ring = []
+        for c in range(round_):
+            th = 2 * math.pi * c / round_
+            ring.append(bm.verts.new(centre + out * (math.cos(th) * 1.05) + Vector((0, 0, math.sin(th) * 1.3))))
+        rings.append(ring)
+    for k in range(along):
+        a, b = rings[k], rings[(k + 1) % along]
+        for c in range(round_):
+            bm.faces.new((a[c], b[c], b[(c + 1) % round_], a[(c + 1) % round_]))
+    cuff = lumpy(mesh_object("santacuff", bm), fur, 0.08, 7)
+    pom = lumpy(sphere(1.5, (p3.x + 0.25, p3.y, p3.z - 0.75), seg=18), fur, 0.11, 11)
+    return {"bone": "head", "objects": [cone, cuff, pom], "view": "front"}
 
 
 def item_cowboy_hat():
@@ -1562,6 +1637,28 @@ ITEMS = {
 # ---------------------------------------------------------------- bake and export
 
 
+# The game draws at most 2,000 triangles of an item: anything bigger it simplifies itself, by merging nearby points,
+# which punched holes into hats and ears. So nothing leaves here bigger than that.
+BUDGET = 1950
+
+
+def triangles_of(item):
+    item.data.calc_loop_triangles()
+    return len(item.data.loop_triangles)
+
+
+def fit_budget(item):
+    before = triangles_of(item)
+    if before <= BUDGET:
+        return
+    bpy.context.view_layer.objects.active = item
+    cut = item.modifiers.new("budget", "DECIMATE")
+    cut.ratio = BUDGET / before * 0.99
+    cut.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier=cut.name)
+    print("BUDGET", item.name, before, "->", triangles_of(item), flush=True)
+
+
 def finish(item_id, spec):
     objs = spec["objects"]
     bpy.ops.object.select_all(action="DESELECT")
@@ -1578,6 +1675,7 @@ def finish(item_id, spec):
     # The export reads the mesh's own coordinates: bake in the transform the first part carried (a turned ear, a link).
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     item.name = item_id
+    fit_budget(item)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.quads_convert_to_tris()

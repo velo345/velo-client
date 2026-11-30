@@ -184,7 +184,7 @@ public final class StoreConfig {
 
 	/**
 	 * One door of the Advent calendar. {@code type}: "coins" ({@code amount}), "mystery" (a random amount between
-	 * {@code amount} and {@code max}), "item" ({@code id}; already owned = {@code amount} coins instead) or "plus"
+	 * {@code amount} and {@code max}), "item" ({@code id}; already owned = its price in coins instead) or "plus"
 	 * ({@code amount} days of Velo+).
 	 */
 	public record AdventDay(int day, String type, String id, int amount, int max) {
@@ -196,36 +196,36 @@ public final class StoreConfig {
 		/** When a door's day starts (players are mostly in Germany). */
 		public String zone = "Europe/Berlin";
 		/** Opened every single door: this item (or {@code perfectCoins}) on top of the last door. */
-		public String perfectItem = "pet_reindeer";
+		public String perfectItem = "wings_hellblade";
 		public int perfectCoins = 1500;
 		public List<AdventDay> days = DEFAULT_ADVENT;
 	}
 
 	public static final List<AdventDay> DEFAULT_ADVENT = List.of(
-			new AdventDay(1, "coins", null, 150, 0),
-			new AdventDay(2, "item", "wear_santa_hat", 500, 0),
-			new AdventDay(3, "coins", null, 200, 0),
-			new AdventDay(4, "item", "cape_gift_wrap", 700, 0),
-			new AdventDay(5, "mystery", null, 100, 800),
-			new AdventDay(6, "item", "wings_candycane", 1100, 0),
-			new AdventDay(7, "coins", null, 250, 0),
-			new AdventDay(8, "plus", null, 3, 0),
-			new AdventDay(9, "coins", null, 250, 0),
-			new AdventDay(10, "item", "cape_festive_lights", 700, 0),
-			new AdventDay(11, "coins", null, 300, 0),
-			new AdventDay(12, "item", "aura_frost", 800, 0),
-			new AdventDay(13, "mystery", null, 150, 1000),
-			new AdventDay(14, "item", "killfx_frostbite", 900, 0),
-			new AdventDay(15, "coins", null, 350, 0),
-			new AdventDay(16, "item", "wings_snowdrift", 1100, 0),
-			new AdventDay(17, "plus", null, 7, 0),
-			new AdventDay(18, "coins", null, 400, 0),
-			new AdventDay(19, "item", "wings_ice_star", 1000, 0),
-			new AdventDay(20, "mystery", null, 200, 1200),
-			new AdventDay(21, "item", "cape_silent_night", 800, 0),
-			new AdventDay(22, "item", "aura_festive", 1000, 0),
-			new AdventDay(23, "coins", null, 750, 0),
-			new AdventDay(24, "plus", null, 30, 0));
+			new AdventDay(1, "item", "wear_santa_hat", 300, 0),
+			new AdventDay(2, "coins", null, 100, 0),
+			new AdventDay(3, "item", "wear_scarf", 250, 0),
+			new AdventDay(4, "item", "wear_beanie", 300, 0),
+			new AdventDay(5, "coins", null, 150, 0),
+			new AdventDay(6, "item", "pet_reindeer", 600, 0),
+			new AdventDay(7, "item", "emote_snow_angel", 300, 0),
+			new AdventDay(8, "item", "wings_candycane", 600, 0),
+			new AdventDay(9, "mystery", null, 50, 400),
+			new AdventDay(10, "coins", null, 200, 0),
+			new AdventDay(11, "item", "cape_snow_globe", 400, 0),
+			new AdventDay(12, "item", "aura_frost", 500, 0),
+			new AdventDay(13, "plus", null, 30, 0),
+			new AdventDay(14, "item", "killfx_frostbite", 500, 0),
+			new AdventDay(15, "item", "pet_penguin", 500, 0),
+			new AdventDay(16, "item", "emote_shiver", 300, 0),
+			new AdventDay(17, "item", "wings_snowdrift", 600, 0),
+			new AdventDay(18, "item", "cape_evergreen", 400, 0),
+			new AdventDay(19, "item", "aura_festive", 600, 0),
+			new AdventDay(20, "item", "wings_ice_star", 600, 0),
+			new AdventDay(21, "coins", null, 300, 0),
+			new AdventDay(22, "item", "cape_hearth", 400, 0),
+			new AdventDay(23, "mystery", null, 100, 500),
+			new AdventDay(24, "item", "wings_frostblade", 800, 0));
 
 	public Advent advent = new Advent();
 

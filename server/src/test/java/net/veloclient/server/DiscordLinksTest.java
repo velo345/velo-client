@@ -31,7 +31,7 @@ class DiscordLinksTest {
 		CosmeticsService cosmetics = new CosmeticsService(dir);
 		cosmetics.seedFromClasspath("/cosmetics-seed/", Map.of());
 		db = new StoreDatabase(dir.resolve("store.db"));
-		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null, null), Set.of(), null, null, q -> new String[] {q, "P"});
+		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(), null, null, q -> new String[] {q, "P"});
 		store.setCosmetics(cosmetics);
 		links = new DiscordLinks(dir, store);
 	}

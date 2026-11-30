@@ -22,9 +22,77 @@ OUTLINE = (34, 30, 44)
 
 # index -> name, in EmoteFx's order
 CELLS = ["glow", "star", "beam", "heart", "note", "notes", "sparkle", "smoke", "ring", "snowflake", "bat", "ghost", "Z", "drop",
-         "flame", "square", "skull", "bolt", "anger", "swirl", "candy", "bubble", "L", "Y", "M", "C", "A", "G", "O", "!", "?", "X"]
-SOLID = {"heart", "note", "notes", "smoke", "bat", "ghost", "Z", "drop", "square", "skull", "anger", "swirl", "candy", "L", "Y", "M",
-         "C", "A", "G", "O", "!", "?", "X"}
+         "flame", "square", "skull", "bolt", "anger", "swirl", "candy", "bubble", "dust", "dust2", "streak", "ringfine", "glint", "mote",
+         "arc", "!", "?", "X"]
+# dust / dust2: soft alpha-blended clouds with no outline (the dances' footfalls); everything else new glows
+SOLID = {"heart", "note", "notes", "smoke", "bat", "ghost", "Z", "drop", "square", "skull", "anger", "swirl", "candy", "dust", "dust2",
+         "!", "?", "X"}
+
+
+def fbm(seed, octaves=4):
+    """Smooth value noise in 0..1, C x C (random grids resized with bicubic and summed)."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    total = np.zeros((C, C))
+    amp, norm = 1.0, 0.0
+    for o in range(octaves):
+        n = 3 * 2 ** o
+        grid = Image.fromarray((rng.random((n, n)) * 255).astype("uint8"), "L").resize((C, C), Image.BICUBIC)
+        total += np.asarray(grid, dtype=float) / 255 * amp
+        norm += amp
+        amp *= 0.5
+    return total / norm
+
+
+def dust_cell(seed):
+    """A soft, lumpy puff - lit from above a little, no outline, no hard edge."""
+    import numpy as np
+    n = fbm(seed)
+    y, x = np.mgrid[0:C, 0:C]
+    dx, dy = (x + 0.5) / C * 2 - 1, (y + 0.5) / C * 2 - 1
+    d = np.hypot(dx, dy * 1.05) / 0.95
+    body = np.clip(1 - d, 0, 1) ** 0.9
+    lump = np.clip(body * (0.45 + 0.9 * n) - 0.10, 0, 1)
+    alpha = np.clip(lump * 1.25, 0, 1) ** 1.15 * 0.78
+    shade = np.clip(0.80 + 0.20 * (1 - (dy + 1) / 2), 0, 1)   # a little darker underneath
+    rgb = np.stack([shade] * 3, axis=-1) * 255
+    out = np.dstack([rgb, alpha * 255]).astype("uint8")
+    return Image.fromarray(out, "RGBA")
+
+
+def streak(dx, dy):
+    ax, ay = abs(dx), abs(dy)
+    if ax >= 0.97:
+        return 0
+    return math.exp(-ay * ay * 1100) * (1 - ax) ** 1.6
+
+
+def ringfine(dx, dy):
+    d = math.hypot(dx, dy)
+    return min(1.0, math.exp(-((d - 0.80) ** 2) * 1500) * 1.0 + math.exp(-((d - 0.80) ** 2) * 120) * 0.12) * (1 if d < 0.97 else 0)
+
+
+def glint(dx, dy):
+    d = math.hypot(dx, dy)
+    if d >= 0.97:
+        return 0
+    ax, ay = abs(dx), abs(dy)
+    cross = max(math.exp(-ay * ay * 2600) * (1 - ax) ** 2.2, math.exp(-ax * ax * 2600) * (1 - ay) ** 2.2)
+    diag = max(math.exp(-((dx - dy) ** 2) * 1800), math.exp(-((dx + dy) ** 2) * 1800)) * (1 - d) ** 3 * 0.35
+    return min(1.0, cross + diag + math.exp(-d * d * 150) * 0.9)
+
+
+def mote(dx, dy):
+    d = math.hypot(dx, dy)
+    return 0 if d >= 0.97 else min(1.0, math.exp(-d * d * 22) * 1.1) * (1 - d * d)
+
+
+def arc(dx, dy):
+    """A thin crescent - the stroke a swinging arm or leg leaves."""
+    d = math.hypot(dx, dy)
+    a = math.atan2(dy, dx)
+    taper = max(0.0, 1 - abs(a) / 1.25)
+    return min(1.0, math.exp(-((d - 0.74 * (0.9 + 0.1 * taper)) ** 2) * 900 / (0.35 + taper))) * taper ** 0.8 if d < 0.97 else 0
 
 
 def field(fn):
@@ -259,12 +327,16 @@ def main():
         "bat": drawn(bat), "ghost": drawn(ghost, ghost_face), "skull": drawn(skull, skull_face), "drop": drawn(drop),
         "square": drawn(square), "anger": drawn(anger), "swirl": drawn(swirl), "candy": drawn(candy, candy_stripes),
     }
-    for ch in "ZLYMCAGO!?X":
+    for ch in "Z!?X":
         sources[ch] = letter(ch)
+    sources.update({"streak": field(streak), "ringfine": field(ringfine), "glint": field(glint), "mote": field(mote), "arc": field(arc)})
     atlas = Image.new("RGBA", (C * 8, C * 4), (0, 0, 0, 0))
     for index, name in enumerate(CELLS):
-        src = sources[name]
-        img = solid_cell(*src) if name in SOLID else glow_cell(src)
+        src = sources.get(name)
+        if name in ("dust", "dust2"):
+            img = dust_cell(11 if name == "dust" else 29)
+        else:
+            img = solid_cell(*src) if name in SOLID else glow_cell(src)
         atlas.paste(img, ((index % 8) * C, (index // 8) * C))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(OUT, optimize=True)
