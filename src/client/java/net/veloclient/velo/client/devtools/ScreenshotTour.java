@@ -617,9 +617,12 @@ public final class ScreenshotTour {
 				steps.add(new Object[] {1, off});
 				yield steps;
 			}
+			// what the menu key opens (the glass drawer, 2026-11-24): the panel, then the full menu
 			case "rshift" -> List.of(
-					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.ModMenuScreen())},
-					new Object[] {30, (Runnable) () -> shot(client, "rshift")});
+					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())},
+					new Object[] {30, (Runnable) () -> shot(client, "rshift")},
+					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full())},
+					new Object[] {40, (Runnable) () -> shot(client, "rshift-full")});
 			// Every module that has a live preview, one shot each (to spot empty previews).
 			case "allpreviews" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
