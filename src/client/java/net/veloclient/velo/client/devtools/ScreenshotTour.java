@@ -1240,6 +1240,10 @@ public final class ScreenshotTour {
 			//? if >=1.21.10 && <26.1 {
 			// Renderer stress (2026-11-30, own Vulkan on 1.21.11): vsync, resize, fullscreen, GUI scale, resource reload.
 			//? if >=1.21.10 && <26.1 {
+			// Soak (2026-11-30, owner: lag grows, R-Shift, rain): FPS and memory before and after menu use and in rain.
+			case "soak" -> soak(client);
+			//?}
+			//? if >=1.21.10 && <26.1 {
 			// Other mods' settings screens through Velo's Mods page (2026-11-30: their OpenGL calls under own Vulkan).
 			case "modconfigs" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
@@ -3331,6 +3335,81 @@ public final class ScreenshotTour {
 		player.setXRot(4f);
 		*///?}
 	}
+
+	//? if >=1.21.10 && <26.1 {
+	private static List<Object[]> soak(MinecraftClient client) {
+		List<Object[]> steps = new java.util.ArrayList<>();
+		steps.add(new Object[] {0, (Runnable) () -> {
+			client.setScreen(null);
+			ModuleRegistry.get("time-weather-fog").ifPresent(m -> m.setEnabled(false)); // it would force the weather
+			client.options.getInactivityFpsLimit().setValue(net.minecraft.client.option.InactivityFpsLimit.MINIMIZED);
+			soakCommand(client, "weather clear 100000");
+			soakCommand(client, "time set noon");
+		}});
+		soakSample(steps, client, "start", 160);
+		for (int i = 0; i < 40; i++) {
+			boolean full = i % 2 == 1;
+			steps.add(new Object[] {6, (Runnable) () -> {
+				var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen();
+				client.setScreen(full ? drawer.full() : drawer);
+			}});
+			steps.add(new Object[] {14, (Runnable) () -> client.setScreen(null)});
+		}
+		soakSample(steps, client, "after 40 opens", 60);
+		steps.add(new Object[] {10, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())});
+		soakSample(steps, client, "panel open", 60);
+		soakSample(steps, client, "panel open later", 200);
+		steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full())});
+		soakSample(steps, client, "full menu", 60);
+		soakSample(steps, client, "full menu later", 400);
+		steps.add(new Object[] {0, (Runnable) () -> {
+			shot(client, "soak-menu");
+			client.setScreen(null);
+		}});
+		soakSample(steps, client, "closed again", 100);
+		soakSample(steps, client, "clear", 60);
+		steps.add(new Object[] {0, (Runnable) () -> soakCommand(client, "weather rain 100000")});
+		soakSample(steps, client, "rain", 240);
+		steps.add(new Object[] {0, (Runnable) () -> shot(client, "soak-rain")});
+		soakSample(steps, client, "rain later", 60);
+		steps.add(new Object[] {0, (Runnable) () -> soakCommand(client, "weather clear 100000")});
+		soakSample(steps, client, "clear again", 240);
+		return steps;
+	}
+
+	/** After {@code wait} ticks: five FPS readings a second apart, then one "[soak]" line. */
+	private static void soakCommand(MinecraftClient client, String command) {
+		var server = client.getServer();
+		if (server != null) {
+			server.execute(() -> server.getCommandManager().parseAndExecute(server.getCommandSource(), command));
+		}
+	}
+
+	private static void soakSample(List<Object[]> steps, MinecraftClient client, String name, int wait) {
+		int[] fps = new int[5];
+		for (int i = 0; i < 5; i++) {
+			int slot = i;
+			steps.add(new Object[] {i == 0 ? wait : 20, (Runnable) () -> fps[slot] = client.getCurrentFps()});
+		}
+		steps.add(new Object[] {0, (Runnable) () -> {
+			long rss = 0;
+			try {
+				for (String line : Files.readAllLines(java.nio.file.Path.of("/proc/self/status"))) {
+					if (line.startsWith("VmRSS")) {
+						rss = Long.parseLong(line.replaceAll("[^0-9]", "")) / 1024;
+					}
+				}
+			} catch (java.io.IOException | RuntimeException ignored) {
+				// not Linux
+			}
+			Runtime rt = Runtime.getRuntime();
+			long direct = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean.class)
+					.stream().mapToLong(java.lang.management.BufferPoolMXBean::getMemoryUsed).sum();
+			VeloClient.LOGGER.info("[soak] {}: fps {} | heap {} MB | direct {} MB | rss {} MB", name, java.util.Arrays.toString(fps),
+					(rt.totalMemory() - rt.freeMemory()) >> 20, direct >> 20, rss);
+		}});
+	}
+	//?}
 
 	private static void shot(MinecraftClient client, String name) {
 		//? if >=26.2 {

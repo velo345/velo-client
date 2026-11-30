@@ -86,6 +86,8 @@ final class VkStream {
 	long statUploadBytes;
 
 	private int statFrames;
+	/** More of the stats line from the device: what is alive right now. */
+	java.util.function.Supplier<String> liveStats = () -> "";
 
 	private boolean drawsSinceTransferBarrier = true;
 	private boolean unflushedTransfers;
@@ -166,6 +168,8 @@ final class VkStream {
 					statInstances / 2000f, statBarriers / 2000f, statSubmits / 2000f, statDraws / 2000f, statUploadBytes / 2000 / 1024);
 			org.slf4j.LoggerFactory.getLogger("velo-vulkan").info("GPU time per frame: {} ms",
 					gpuNanos / 1e6 / Math.max(1, gpuFrames));
+			org.slf4j.LoggerFactory.getLogger("velo-vulkan").info("live: {}, {} deferred, {} + {} ring blocks, {}",
+					core.memoryStats(), deferred.size(), bulk.retired.size(), gpu.retired.size(), liveStats.get());
 			gpuNanos = 0;
 			gpuFrames = 0;
 			statInstances = statBarriers = statSubmits = statDraws = statFrames = 0;

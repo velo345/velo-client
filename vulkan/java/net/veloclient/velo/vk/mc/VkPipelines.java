@@ -124,6 +124,15 @@ final class VkPipelines {
 		}
 	}
 
+	/** Compiled pipelines (and their variants) alive. */
+	String stats() {
+		int variants = 0;
+		for (Compiled compiled : pipelines.values()) {
+			variants += compiled.variantCount;
+		}
+		return pipelines.size() + " pipelines (" + variants + " variants)";
+	}
+
 	private static int blendCode(RenderPipeline pipeline) {
 		java.util.Optional<BlendFunction> blend = pipeline.getBlendFunction();
 		if (blend.isEmpty()) {

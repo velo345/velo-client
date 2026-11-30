@@ -14,6 +14,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaAllocationCreateInfo;
 import org.lwjgl.util.vma.VmaAllocationInfo;
+import org.lwjgl.util.vma.VmaTotalStatistics;
 import org.lwjgl.util.vma.VmaAllocatorCreateInfo;
 import org.lwjgl.util.vma.VmaVulkanFunctions;
 import org.lwjgl.vulkan.*;
@@ -392,6 +393,17 @@ public final class VkCore implements AutoCloseable {
 			VmaAllocationInfo out = VmaAllocationInfo.malloc(stack);
 			check(Vma.vmaCreateBuffer(allocator, info, alloc, pBuffer, pAlloc, out), "scratch of " + size);
 			return new Buffer(pBuffer.get(0), pAlloc.get(0), size, out.pMappedData());
+		}
+	}
+
+	/** "allocations, MB used / MB held" of everything allocated: a number that keeps climbing is a leak. */
+	public String memoryStats() {
+		try (MemoryStack stack = stackPush()) {
+			VmaTotalStatistics stats = VmaTotalStatistics.calloc(stack);
+			Vma.vmaCalculateStatistics(allocator, stats);
+			var total = stats.total().statistics();
+			return total.allocationCount() + " allocations, " + (total.allocationBytes() >> 20) + " MB used / "
+					+ (total.blockBytes() >> 20) + " MB held";
 		}
 	}
 
