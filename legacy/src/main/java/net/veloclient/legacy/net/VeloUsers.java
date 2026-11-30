@@ -9,7 +9,7 @@ import java.util.UUID;
 /** Who's online with Velo right now (from {@code /v1/online}) and what cloak they wear - read by every render hook. */
 public final class VeloUsers {
 
-	public record Entry(String username, String capeId, boolean plus) {
+	public record Entry(String username, String capeId, boolean plus, String wings, String aura, String wear) {
 	}
 
 	private static volatile Map<String, Entry> byUuid = Collections.emptyMap();

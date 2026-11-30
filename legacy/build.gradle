@@ -20,7 +20,28 @@ dependencies {
 	ploceus.dependOsl(project.osl_version)
 }
 
+// Cosmetics: the modern mod's version-free code (mesh reader, wing rig and animation, auras, tint, LOD) is compiled
+// straight from its sources, so 1.8.9 draws exactly what the other versions draw.
+def sharedCode = [
+	'net/veloclient/velo/client/cosmetics/wings/WingAnimator.java',
+	'net/veloclient/velo/client/cosmetics/wings/WingModel.java',
+	'net/veloclient/velo/client/cosmetics/wings/WingRigs.java',
+	'net/veloclient/velo/client/emotes/EmoteProps.java',
+	'net/veloclient/velo/client/cosmetics/aura/AuraEffects.java',
+	'net/veloclient/velo/client/cosmetics/wear/NeckSwing.java',
+	'net/veloclient/velo/client/cosmetics/wear/WearTint.java',
+	'net/veloclient/velo/client/cosmetics/render/MeshLod.java']
+def sharedDir = layout.buildDirectory.dir('shared-sources')
+def copyShared = tasks.register('copySharedSources', Copy) {
+	from('../src/client/java') { include sharedCode }
+	into sharedDir
+}
+sourceSets.main.java.srcDir sharedDir
+tasks.named('compileJava') { dependsOn copyShared }
+tasks.matching { it.name == 'sourcesJar' || it.name == 'remapSourcesJar' }.configureEach { dependsOn copyShared }
+
 processResources {
+	from('../src/client/resources') { include 'assets/velo-client/textures/cosmetics/aura/atlas.png' }
 	inputs.property 'version', version
 	filesMatching('fabric.mod.json') {
 		expand 'version': version
