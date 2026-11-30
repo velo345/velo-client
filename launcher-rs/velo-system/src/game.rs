@@ -198,15 +198,20 @@ impl Games {
         result
     }
 
-    /// What a Play does before the Doctor check: the waiting game lets go of the profile's jars, then the Velo
-    /// jars are refreshed. A failure is logged and the launch goes on.
+    /// What a Play does before the Doctor check: the Velo jars are refreshed. A failure is logged and the launch
+    /// goes on. The waiting game is only ended when its jar really gets replaced (Java ends it on every Play, so
+    /// Instant Play never showed it from the Play button).
     pub fn prepare_play(&self, instance: &Instance) {
         let (Some(id), Some(mc)) = (instance.id.as_deref(), instance.mc_version.as_deref()) else {
             return;
         };
-        self.instant_play.release(id);
-        let installed = GameVersion::by_id(mc)
-            .and_then(|version| crate::game_jars::install_into(&self.env, self.server.as_ref(), &self.env.mods_dir(id), &version));
+        let mods_dir = self.env.mods_dir(id);
+        let installed = GameVersion::by_id(mc).and_then(|version| {
+            if !crate::game_jars::is_current(&self.env, &mods_dir, &version) {
+                self.instant_play.release(id);
+            }
+            crate::game_jars::install_into(&self.env, self.server.as_ref(), &mods_dir, &version)
+        });
         if let Err(e) = installed {
             log::warn("Couldn't refresh the Velo jars - launching anyway", Some(&e));
         }

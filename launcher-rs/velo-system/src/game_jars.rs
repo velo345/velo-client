@@ -27,6 +27,15 @@ pub fn install_into(env: &Env, server: &dyn Server, mods_dir: &Path, version: &G
     velo_core::mods::install_client_jar(env, mods_dir, version)
 }
 
+/// Whether the profile already has exactly the Velo jar this launcher would install.
+pub fn is_current(env: &Env, mods_dir: &Path, version: &GameVersion) -> bool {
+    match velo_core::mods::current_jar(env, version.id) {
+        Ok(Some(bundled)) => std::fs::read(mods_dir.join(format!("velo-client-{}.jar", version.id))).is_ok_and(|have| have == bundled),
+        Ok(None) => true,
+        Err(_) => false,
+    }
+}
+
 fn velo_jars(mods_dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(mods_dir)? {
@@ -91,5 +100,29 @@ pub fn refresh_profiles(env: &Env) {
             Ok(false) => {}
             Err(e) => log::warn(format!("Couldn't update the Velo jar of profile {name} - Play will"), Some(&e)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_changed_jar_is_not_current() {
+        let root = std::env::temp_dir().join(format!("velo-jar-test-{}", std::process::id()));
+        let (resources, mods) = (root.join("res"), root.join("mods"));
+        std::fs::create_dir_all(resources.join("gamejars")).unwrap();
+        std::fs::create_dir_all(&mods).unwrap();
+        let mut env = Env::new("1.0.0".into(), true, resources.clone(), root.join("no-java"));
+        env.root = root.join("data");
+        let version = GameVersion::by_id("1.21.11").unwrap();
+        assert!(is_current(&env, &mods, &version), "nothing bundled: nothing to replace");
+        std::fs::write(resources.join("gamejars/1.21.11.jar"), b"new").unwrap();
+        assert!(!is_current(&env, &mods, &version), "missing");
+        std::fs::write(mods.join("velo-client-1.21.11.jar"), b"old").unwrap();
+        assert!(!is_current(&env, &mods, &version), "other build");
+        std::fs::write(mods.join("velo-client-1.21.11.jar"), b"new").unwrap();
+        assert!(is_current(&env, &mods, &version), "same build");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
