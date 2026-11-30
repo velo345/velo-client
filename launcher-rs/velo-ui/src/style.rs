@@ -96,6 +96,8 @@ pub struct Computed {
     pub stroke_width: f64,
     pub stroke_line_cap: LineCap,
     pub stroke_line_join: LineJoin,
+    /// `StrokeType` of a shape (JavaFX's default is centred).
+    pub stroke_type: StrokeType,
     pub stroke_dashes: Option<Vec<f64>>,
     pub translate_x: Option<f64>,
     pub translate_y: Option<f64>,
@@ -236,6 +238,14 @@ pub(crate) fn lookup(nodes: &[Node], mut at: Option<NodeId>, own: &Decls, name: 
     None
 }
 
+/// A CSS length in px. JavaFX keeps lengths given in `em` to a tenth of a pixel.
+fn length(s: Size, em: f64) -> f64 {
+    match s {
+        Size::Em(v) => crate::geom::jround(v * em * 10.0) / 10.0,
+        other => other.px(em, 0.0),
+    }
+}
+
 struct Ctx<'a> {
     nodes: &'a [Node],
     decls: &'a Decls,
@@ -287,10 +297,10 @@ impl Ctx<'_> {
 
     fn size_px(&self, text: &str) -> Option<f64> {
         match value::size(text) {
-            Some(s) => Some(s.px(self.em, 0.0)),
+            Some(s) => Some(length(s, self.em)),
             None => {
                 let v = self.lookup(text.trim())?;
-                value::size(&v).map(|s| s.px(self.em, 0.0))
+                value::size(&v).map(|s| length(s, self.em))
             }
         }
     }
@@ -313,7 +323,7 @@ impl Ctx<'_> {
             .split_whitespace()
             .map(|w| {
                 value::size(w).map(|s| match s {
-                    Size::Em(v) => Size::Px(v * self.em),
+                    Size::Em(_) => Size::Px(length(s, self.em)),
                     other => other,
                 })
             })
@@ -443,7 +453,13 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
     }
 
     // border
-    if let Some(text) = cx.decls.get("-fx-border-color").map(|d| d.value.clone()) {
+    // a border style without a colour still makes a (black) border
+    let border_color = cx
+        .decls
+        .get("-fx-border-color")
+        .map(|d| d.value.clone())
+        .or_else(|| cx.author("-fx-border-style").filter(|v| v.trim() != "none").map(|_| "black".into()));
+    if let Some(text) = border_color {
         if text.trim() != "null" {
             let paints: Vec<[Paint; 4]> = split_top(&text, ',')
                 .iter()
@@ -606,6 +622,15 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
             })
         })
         .unwrap_or_default();
+    c.stroke_type = cx
+        .pick("-fx-stroke-type", user.stroke_type, |t| {
+            Some(match t.trim().to_ascii_lowercase().as_str() {
+                "inside" => StrokeType::Inside,
+                "outside" => StrokeType::Outside,
+                _ => StrokeType::Centered,
+            })
+        })
+        .unwrap_or(StrokeType::Centered);
     c.stroke_dashes = cx.pick("-fx-stroke-dash-array", None, |t| {
         let v: Vec<f64> = t.split([' ', ',']).filter_map(|w| w.trim().parse().ok()).collect();
         (!v.is_empty()).then_some(v)

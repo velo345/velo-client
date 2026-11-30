@@ -28,6 +28,15 @@ impl Tab {
     }
 }
 
+/// The little arrows of the skins: never stretched.
+fn arrow_node(ui: &mut Ui) -> NodeId {
+    let arrow = ui.region();
+    internal(ui, arrow, &["arrow"]);
+    ui.set_max_size(arrow, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_mouse_transparent(arrow, true);
+    arrow
+}
+
 fn internal(ui: &mut Ui, id: NodeId, classes: &[&str]) -> NodeId {
     ui.set_classes(id, classes);
     ui.n_mut(id).internal = true;
@@ -41,8 +50,7 @@ impl Ui {
     pub fn combo_box(&mut self, items: &[&str]) -> NodeId {
         let cell = self.label("");
         internal(self, cell, &["list-cell", "indexed-cell", "cell"]);
-        let arrow = self.region();
-        internal(self, arrow, &["arrow"]);
+        let arrow = arrow_node(self);
         let button = self.stack(&[arrow]);
         internal(self, button, &["arrow-button"]);
         let data = ComboData {
@@ -62,14 +70,18 @@ impl Ui {
         self.add(id, button);
         // a hidden cell styled like the popup's, to measure the items
         let probe = self.label("");
-        internal(self, probe, &["list-cell"]);
-        let list = self.vbox(0.0, &[probe]);
+        internal(self, probe, &["list-cell", "indexed-cell", "cell"]);
+        let sheet = self.vbox(0.0, &[probe]);
+        internal(self, sheet, &["sheet"]);
+        let clipped = self.vbox(0.0, &[sheet]);
+        internal(self, clipped, &["clipped-container"]);
+        let flow = self.vbox(0.0, &[clipped]);
+        internal(self, flow, &["virtual-flow"]);
+        let list = self.vbox(0.0, &[flow]);
         internal(self, list, &["list-view"]);
-        let popup = self.vbox(0.0, &[list]);
-        internal(self, popup, &["combo-box-popup"]);
-        self.add(id, popup);
-        self.n_mut(popup).managed = false;
-        self.n_mut(popup).visible = false;
+        self.add(id, list);
+        self.n_mut(list).managed = false;
+        self.n_mut(list).visible = false;
         self.update_combo_cell(id);
         id
     }
@@ -185,9 +197,12 @@ impl Ui {
     }
 
     fn probe_cell(&self, id: NodeId) -> Option<NodeId> {
-        let popup = *self.n(id).children.get(2)?;
-        let list = *self.n(popup).children.first()?;
-        self.n(list).children.first().copied()
+        let mut at = *self.n(id).children.get(2)?;
+        // list-view > virtual-flow > clipped-container > sheet > cell, styled like Java's unshown dropdown list
+        for _ in 0..4 {
+            at = *self.n(at).children.first()?;
+        }
+        Some(at)
     }
 
     /// Widest item as a popup cell would draw it.
@@ -198,7 +213,8 @@ impl Ui {
         let font = self.n(probe).style.font.clone();
         let pad = self.snapped_insets(probe);
         let widest = c.items.iter().map(|i| text::width(&font, i)).fold(0.0, f64::max);
-        (widest + pad.horizontal()).ceil()
+        // VirtualFlow.getMaxCellWidth, plus the dropdown list's 1 px insets
+        (widest + pad.horizontal()).ceil() + 2.0
     }
 
     fn combo_arrow_width(&mut self, id: NodeId) -> (f64, f64, f64) {
@@ -257,36 +273,25 @@ impl Ui {
         }
         let Some(win) = self.window_of(id) else { return };
         let c = self.combo(id).unwrap().clone();
-        let rows = self.vbox(0.0, &[]);
         let width = self.n(id).width;
-        let mut first_cells = Vec::new();
-        for (index, item) in c.items.iter().enumerate() {
-            let cell = self.label(item);
-            self.set_classes(cell, &["list-cell", "indexed-cell", "cell"]);
-            if let Some(f) = &c.cell_factory {
-                let g = f(self, index, item);
-                self.set_text(cell, "");
-                self.set_graphic(cell, Some(g));
+        let factory = c.cell_factory.clone();
+        let list = self.list_view(c.items.clone(), move |ui, index, item| {
+            let cell = ui.label(item);
+            if let Some(f) = &factory {
+                let graphic = f(ui, index, item);
+                ui.set_text(cell, "");
+                ui.set_graphic(cell, Some(graphic));
             }
-            self.set_max_width(cell, MAX);
-            self.set_pseudo_bit(cell, pseudo::FILLED, true);
-            self.set_pseudo_bit(cell, if index % 2 == 0 { pseudo::EVEN } else { pseudo::ODD }, true);
-            self.set_pseudo_bit(cell, pseudo::SELECTED, c.selected == Some(index));
-            self.on_mouse_released(cell, move |ui, e| {
-                if e.button == MouseButton::Primary {
-                    ui.set_showing(id, false);
-                    ui.select_index(id, Some(index));
-                }
-            });
-            self.add(rows, cell);
-            first_cells.push(cell);
+            cell
+        });
+        self.set_focus_traversable(list, false);
+        if let Some(l) = self.list_mut(list) {
+            l.selected = c.selected;
+            l.on_pick = Some(Rc::new(move |ui: &mut Ui, index: usize| {
+                ui.set_showing(id, false);
+                ui.select_index(id, Some(index));
+            }));
         }
-        let scroll = self.scroll_pane(Some(rows));
-        self.set_fit_to_width(scroll, true);
-        self.set_hbar_policy(scroll, ScrollPolicy::Never);
-        self.set_focus_traversable(scroll, false);
-        let list = self.vbox(0.0, &[scroll]);
-        self.set_classes(list, &["list-view"]);
         let root = self.vbox(0.0, &[list]);
         self.set_classes(root, &["combo-box-popup"]);
         self.n_mut(root).style_parent = Some(id);
@@ -294,18 +299,21 @@ impl Ui {
         let popup = self.show_popup(win, root, b.x, b.y + b.h, PopupOptions { auto_hide: true, hide_on_escape: true, keep_inside: true, ..Default::default() });
         self.apply_css(root);
         // height: at most `visibleRowCount` rows, width: the combo's or the widest cell
-        let mut cell_h = DEFAULT_CELL;
-        if let Some(&c0) = first_cells.first() {
-            cell_h = self.pref_height(c0, -1.0);
-        }
+        let probe = self.probe_cell(id);
+        let cell_h = probe.map_or(DEFAULT_CELL, |p| {
+            self.apply_css(p);
+            self.pref_height(p, -1.0).max(1.0)
+        });
+        self.set_fixed_cell_size(list, cell_h);
         let shown = c.items.len().min(c.visible_row_count).max(1) as f64;
-        self.set_pref_height(scroll, shown * cell_h);
-        self.set_max_height(scroll, shown * cell_h);
+        let pad = self.snapped_insets(list);
+        let height = shown * cell_h + pad.vertical();
+        self.set_pref_height(list, height);
+        self.set_max_height(list, height);
         let w = (self.max_item_width(id) + 30.0).max(width);
         self.set_pref_width(list, w);
         // above the box when there is no room below
         let (_, wh) = self.window_size(win);
-        let height = self.pref_height(root, w);
         if b.y + b.h + height > wh && b.y - height >= 0.0 {
             self.set_popup_position(popup, b.x, b.y - height);
         }
@@ -376,8 +384,7 @@ impl Ui {
         let label = self.label(text);
         internal(self, label, &["label"]);
         self.n_mut(label).mouse_transparent = true;
-        let arrow = self.region();
-        internal(self, arrow, &["arrow"]);
+        let arrow = arrow_node(self);
         let button = self.stack(&[arrow]);
         internal(self, button, &["arrow-button"]);
         self.n_mut(button).mouse_transparent = true;
@@ -483,6 +490,8 @@ impl Ui {
     pub fn list_view(&mut self, keys: Vec<Rc<str>>, factory: impl Fn(&mut Ui, usize, &str) -> NodeId + 'static) -> NodeId {
         let sheet = self.pane(&[]);
         internal(self, sheet, &["sheet"]);
+        let clipped = self.pane(&[sheet]);
+        internal(self, clipped, &["clipped-container"]);
         let vbar = self.scroll_bar(Orientation::Vertical);
         self.n_mut(vbar).internal = true;
         self.n_mut(vbar).visible = false;
@@ -497,12 +506,14 @@ impl Ui {
             cells: Vec::new(),
             selected: None,
             heights: Vec::new(),
+            on_pick: None,
         };
         let id = self.alloc(Kind::List(Box::new(data)), "ListView");
         self.n_mut(id).classes = vec!["list-view".into()];
         self.n_mut(id).focus_traversable = true;
-        self.add(id, sheet);
-        self.add(id, vbar);
+        let flow = self.pane(&[clipped, vbar]);
+        internal(self, flow, &["virtual-flow"]);
+        self.add(id, flow);
         id
     }
 
@@ -602,14 +613,31 @@ impl Ui {
                 Some(p) => old.remove(p).1,
                 None => {
                     let content = (l.factory)(self, index, &l.keys[index]);
-                    let cell = self.stack(&[content]);
-                    self.set_classes(cell, &["cell", "indexed-cell", "list-cell"]);
-                    self.set_alignment(cell, Pos::CenterLeft);
+                    // a ListCell is a Labeled: a label from the factory is the cell itself, anything else its graphic
+                    let cell = if matches!(self.n(content).kind, Kind::Labeled(_)) {
+                        content
+                    } else {
+                        let cell = self.label("");
+                        self.set_graphic(cell, Some(content));
+                        cell
+                    };
+                    for class in ["cell", "indexed-cell", "list-cell"] {
+                        if !self.has_class(cell, class) {
+                            self.add_class(cell, class);
+                        }
+                    }
+                    self.set_max_width(cell, MAX);
                     self.add(l.sheet, cell);
                     self.set_pseudo_bit(cell, pseudo::FILLED, true);
                     self.set_pseudo_bit(cell, if index % 2 == 0 { pseudo::EVEN } else { pseudo::ODD }, true);
                     self.set_pseudo_bit(cell, pseudo::SELECTED, l.selected == Some(index));
                     self.on_mouse_pressed(cell, move |ui, _| ui.select_row(id, Some(index)));
+                    self.on_mouse_released(cell, move |ui, e| {
+                        let pick = ui.list(id).and_then(|l| l.on_pick.clone());
+                        if let (Some(pick), true) = (pick, e.button == MouseButton::Primary) {
+                            pick(ui, index);
+                        }
+                    });
                     cell
                 }
             };
@@ -625,7 +653,11 @@ impl Ui {
         for (_, c) in old {
             self.dispose(c);
         }
-        self.resize_relocate(l.sheet, i.left, i.top, width, h);
+        let flow = self.n(id).children[0];
+        let clipped = self.n(flow).children[0];
+        self.resize_relocate(flow, i.left, i.top, w, h);
+        self.resize_relocate(clipped, 0.0, 0.0, width, h);
+        self.resize_relocate(l.sheet, 0.0, 0.0, width, h);
         if self.n(l.sheet).clip.is_none() {
             let clip = self.rectangle(width, h);
             self.set_clip(l.sheet, Some(clip));
@@ -636,7 +668,7 @@ impl Ui {
         let show = total(&heights) > h;
         self.n_mut(l.vbar).visible = show;
         if show {
-            self.resize_relocate(l.vbar, i.left + w - bar_w, i.top, bar_w, h);
+            self.resize_relocate(l.vbar, w - bar_w, 0.0, bar_w, h);
             let max = (total(&heights) - h).max(1.0);
             self.set_scroll_bar_range(l.vbar, 0.0, max, h / total(&heights) * max);
             self.set_scroll_bar_value(l.vbar, scroll);
@@ -848,8 +880,7 @@ impl Ui {
 
     /// `new TitledPane(title, content)`
     pub fn titled_pane(&mut self, title: &str, content: Option<NodeId>) -> NodeId {
-        let arrow = self.region();
-        internal(self, arrow, &["arrow"]);
+        let arrow = arrow_node(self);
         let arrow_button = self.stack(&[arrow]);
         internal(self, arrow_button, &["arrow-button"]);
         let text = self.label(title);
@@ -974,11 +1005,18 @@ impl Ui {
         let ch = if t.transition < 1.0 { full } else { visible.max(0.0) };
         self.resize_relocate(t.content_holder, i.left, i.top + title, w, ch);
         self.n_mut(t.content_holder).visible = t.transition > 0.0;
+        let clip = self.n(t.content_holder).clip;
         if t.transition < 1.0 {
-            let clip = self.rectangle(w, full * t.transition);
-            self.set_clip(t.content_holder, Some(clip));
-        } else if self.n(t.content_holder).clip.is_some() {
+            match clip {
+                Some(c) => self.set_shape_size(c, w, full * t.transition),
+                None => {
+                    let c = self.rectangle(w, full * t.transition);
+                    self.set_clip(t.content_holder, Some(c));
+                }
+            }
+        } else if let Some(c) = clip {
             self.set_clip(t.content_holder, None);
+            self.dispose(c);
         }
         if let Some(arrow) = self.n(t.arrow_button).children.first().copied() {
             self.set_rotate(arrow, -90.0 * (1.0 - t.transition));

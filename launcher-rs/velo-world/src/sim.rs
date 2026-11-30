@@ -3,6 +3,7 @@
 //! host says they are and flies the projectiles it was told about.
 
 use crate::actors::{self, Mob, Proj};
+use crate::fdlibm::{self, atan2, cos, hypot, pow, sin};
 use crate::dungeon::{Dungeon, Riddle, Theme};
 use crate::items;
 use crate::java::{signum, JRandom, SplittableRandom};
@@ -151,7 +152,7 @@ impl Sim {
         self.update_projectiles(h, dt, authoritative);
         if !authoritative {
             for m in self.mobs.iter_mut() {
-                let k = 1.0 - (-dt * 12.0).exp();
+                let k = 1.0 - fdlibm::exp(-dt * 12.0);
                 m.vx = (m.nx - m.x) / f64::max(dt, 1e-3) * 0.2;
                 m.x += (m.nx - m.x) * k;
                 m.y += (m.ny - m.y) * k;
@@ -205,7 +206,7 @@ impl Sim {
                 actors::WANDER => self.wander(h, &mut m, &t, dt),
                 actors::FLOAT => {
                     m.vx = 0.0;
-                    m.y = m.ny + (m.anim * 1.8 + m.id as f64).sin() * 0.3;
+                    m.y = m.ny + sin(m.anim * 1.8 + m.id as f64) * 0.3;
                 }
                 _ => self.stand_still(h, &mut m, dt),
             }
@@ -282,7 +283,7 @@ impl Sim {
 
     fn hop(&mut self, h: &mut dyn Host, m: &mut Mob, t: &Target, dt: f64) {
         if m.on_ground {
-            m.vx *= f64::powf(0.0005, dt);
+            m.vx *= pow(0.0005, dt);
             m.timer -= dt;
             if m.timer <= 0.0 {
                 m.timer = 0.8 + self.random.next_double() * 1.1;
@@ -369,8 +370,8 @@ impl Sim {
     }
 
     fn fly(&mut self, h: &mut dyn Host, m: &mut Mob, t: &Target, dt: f64) {
-        let tx = t.x + (m.anim * 1.3 + m.id as f64).sin() * 2.5;
-        let ty = t.y - 1.8 + (m.anim * 2.1 + m.id as f64).sin() * 1.2 - if m.kind == actors::IMP { 2.5 } else { 0.0 };
+        let tx = t.x + sin(m.anim * 1.3 + m.id as f64) * 2.5;
+        let ty = t.y - 1.8 + sin(m.anim * 2.1 + m.id as f64) * 1.2 - if m.kind == actors::IMP { 2.5 } else { 0.0 };
         let max = m.speed();
         m.vx = clamp(m.vx + signum(tx - m.x) * 9.0 * dt, -max, max);
         m.vy = clamp(m.vy + signum(ty - m.y) * 9.0 * dt, -max * 0.8, max * 0.8);
@@ -387,7 +388,7 @@ impl Sim {
             m.y = ny;
         }
         m.timer -= dt;
-        let d = (t.x - m.x).hypot(t.y - m.y);
+        let d = hypot(t.x - m.x, t.y - m.y);
         if m.kind == actors::IMP && m.timer <= 0.0 && d < 14.0 {
             m.timer = 2.2 + self.random.next_double();
             self.shoot_at(h, m, t, actors::FIREBALL, 9.0, 2);
@@ -402,7 +403,7 @@ impl Sim {
 
     /// Villagers: stroll around their village, stop and look at you when you come close.
     fn wander(&mut self, h: &mut dyn Host, m: &mut Mob, t: &Target, dt: f64) {
-        let d = (t.x - m.x).hypot(t.y - m.y);
+        let d = hypot(t.x - m.x, t.y - m.y);
         if d < 3.5 {
             m.vx += (0.0 - m.vx) * f64::min(1.0, dt * 10.0);
         } else {
@@ -486,7 +487,7 @@ impl Sim {
         let sy = m.y - m.tall() * 0.65;
         let dx = t.x - sx;
         let dy = (t.y - 1.0) - sy;
-        let len = f64::max(0.01, dx.hypot(dy));
+        let len = f64::max(0.01, hypot(dx, dy));
         let vx = dx / len * speed;
         let mut vy = dy / len * speed;
         if kind == actors::FIREBALL || kind == actors::ARROW {
@@ -744,7 +745,7 @@ impl Sim {
             let phase = (self.trap_clock + i as f64 * 0.37) % period;
             if phase > 0.02 && phase - 1.0 / 60.0 <= 0.02 {
                 let t = nearest(targets, trap[0] as f64, trap[1] as f64).clone();
-                if (t.x - trap[0] as f64).hypot(t.y - trap[1] as f64) > 15.0 {
+                if hypot(t.x - trap[0] as f64, t.y - trap[1] as f64) > 15.0 {
                     continue;
                 }
                 let sx = trap[0] as f64 + 0.5 + trap[2] as f64 * 0.7;
@@ -755,7 +756,7 @@ impl Sim {
                     Theme::Spire => {
                         let dx = t.x - sx;
                         let dy = t.y - 1.0 - sy;
-                        let len = f64::max(0.1, dx.hypot(dy));
+                        let len = f64::max(0.1, hypot(dx, dy));
                         let mut orb = Proj::new(actors::ORB, sx, sy, dx / len * 4.0, dy / len * 4.0, 2, true);
                         orb.homing = true;
                         orb
@@ -798,6 +799,75 @@ impl Sim {
             } else {
                 i += 1;
             }
+        }
+    }
+
+    /// For the determinism gate.
+    pub fn dump(&self, out: &mut String) {
+        use crate::gate_fmt::{b, d, list};
+        use std::fmt::Write;
+        let _ = writeln!(
+            out,
+            "Z {} next={} spawn={} trap={} boss={} intro={} people={} clocks={},{},{} crumbles={} rnd={}",
+            self.level.name(),
+            self.next_id,
+            d(self.spawn_timer),
+            d(self.trap_clock),
+            self.boss.map_or("-".to_string(), |i| i.to_string()),
+            b(self.boss_introduced),
+            d(self.people_clock),
+            d(self.minion_clock),
+            d(self.brazier_clock),
+            d(self.crystal_timer),
+            list(self.crumbles.iter().map(|c| format!("{},{},{},{}", d(c[0]), d(c[1]), d(c[2]), d(c[3])))),
+            self.random.state()
+        );
+        for m in &self.mobs {
+            let _ = writeln!(
+                out,
+                " m {} {} {},{} {},{} {}/{} {} {} {} {} {} f={} ph={} mv={},{} tele={} n={},{} life={} home={} vent={} th={}",
+                m.id,
+                m.kind,
+                d(m.x),
+                d(m.y),
+                d(m.vx),
+                d(m.vy),
+                m.hp,
+                m.max_hp,
+                b(m.on_ground),
+                d(m.timer),
+                d(m.timer2),
+                d(m.hurt),
+                d(m.anim),
+                m.facing,
+                m.phase,
+                m.mv,
+                d(m.move_t),
+                d(m.tele),
+                d(m.nx),
+                d(m.ny),
+                d(m.life),
+                d(m.home),
+                d(m.vent),
+                d(m.timer2_home)
+            );
+        }
+        for p in &self.projectiles {
+            let _ = writeln!(
+                out,
+                " p {} {},{} {},{} {} {} {} {} {} {}",
+                p.kind,
+                d(p.x),
+                d(p.y),
+                d(p.vx),
+                d(p.vy),
+                d(p.gravity),
+                d(p.life),
+                p.damage,
+                b(p.hostile),
+                b(p.homing),
+                d(p.age)
+            );
         }
     }
 
@@ -1048,10 +1118,10 @@ impl Sim {
                         let n = if b.phase > 1 { 9 } else { 5 };
                         for i in 0..n {
                             let spread = (i as f64 - (n - 1) as f64 / 2.0) * 0.16;
-                            let base = (-0.9f64).atan2(signum(dx));
+                            let base = atan2(-0.9, signum(dx));
                             let angle = base + spread;
                             let speed = 9.0 + f64::min(6.0, dx.abs() * 0.4);
-                            let p = Proj::new(actors::SHARD, b.x, b.y - b.tall() * 0.8, angle.cos() * speed, angle.sin() * speed, 2, true);
+                            let p = Proj::new(actors::SHARD, b.x, b.y - b.tall() * 0.8, cos(angle) * speed, sin(angle) * speed, 2, true);
                             self.fire(h, p);
                         }
                         h.sound("volley", b.x, b.y);
@@ -1135,7 +1205,7 @@ impl Sim {
                     if b.phase > 1 {
                         for i in 0..8 {
                             let a = std::f64::consts::PI + i as f64 * std::f64::consts::PI / 7.0;
-                            self.fire(h, Proj::new(actors::FIREBALL, b.x, b.y - b.tall() * 0.6, a.cos() * 8.0, a.sin() * 8.0, 2, true));
+                            self.fire(h, Proj::new(actors::FIREBALL, b.x, b.y - b.tall() * 0.6, cos(a) * 8.0, sin(a) * 8.0, 2, true));
                         }
                     }
                 }
@@ -1157,8 +1227,8 @@ impl Sim {
     }
 
     fn herald(&mut self, h: &mut dyn Host, b: &mut Mob, t: &Target, dt: f64) {
-        let hx = t.x + (b.anim * 0.8).sin() * 6.0;
-        let hy = t.y - 5.0 + (b.anim * 1.6).sin() * 1.2;
+        let hx = t.x + sin(b.anim * 0.8) * 6.0;
+        let hy = t.y - 5.0 + sin(b.anim * 1.6) * 1.2;
         match b.mv {
             IDLE => {
                 b.vx += ((hx - b.x) * 1.5 - b.vx) * f64::min(1.0, dt * 2.0);
@@ -1215,7 +1285,7 @@ impl Sim {
                         let n = if b.phase > 1 { 16 } else { 12 };
                         for i in 0..n {
                             let a = i as f64 * std::f64::consts::PI * 2.0 / n as f64 + k as f64 * 0.2;
-                            self.fire(h, Proj::new(actors::ORB, b.x, b.y - b.tall() / 2.0, a.cos() * 5.5, a.sin() * 5.5, 3, true));
+                            self.fire(h, Proj::new(actors::ORB, b.x, b.y - b.tall() / 2.0, cos(a) * 5.5, sin(a) * 5.5, 3, true));
                         }
                         h.sound("orb", b.x, b.y);
                     }
@@ -1261,7 +1331,7 @@ impl Sim {
                 } else if b.move_t < 0.62 {
                     let dx = t.x - b.x;
                     let dy = (t.y - 1.0) - b.y;
-                    let len = f64::max(0.1, dx.hypot(dy));
+                    let len = f64::max(0.1, hypot(dx, dy));
                     let sp = if b.phase > 1 { 22.0 } else { 18.0 };
                     b.vx = dx / len * sp;
                     b.vy = dy / len * sp;
@@ -1297,7 +1367,7 @@ fn nearest<'a>(targets: &'a [Target], x: f64, y: f64) -> &'a Target {
     let mut best = &targets[0];
     let mut best_d = f64::MAX;
     for t in targets {
-        let d = (t.x - x).hypot(t.y - y);
+        let d = hypot(t.x - x, t.y - y);
         if d < best_d {
             best_d = d;
             best = t;

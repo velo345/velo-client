@@ -28,7 +28,8 @@ impl Ui {
     pub fn snapshot(&mut self, win: WindowId, scale: f64) -> Option<crate::image::Image> {
         self.layout();
         let (w, h) = self.window_size(win);
-        let mut surface = surfaces::raster_n32_premul(((w * scale).ceil() as i32, (h * scale).ceil() as i32))?;
+        let info = skia_safe::ImageInfo::new_n32_premul(((w * scale).ceil() as i32, (h * scale).ceil() as i32), None);
+        let mut surface = surfaces::raster(&info, None, Some(&crate::paint::surface_props()))?;
         let canvas = surface.canvas();
         canvas.clear(skia_safe::Color::TRANSPARENT);
         canvas.scale((scale as f32, scale as f32));
@@ -65,6 +66,9 @@ impl Ui {
         let mut out = Vec::new();
         let root = self.window_root(win);
         self.dump_node(root, "0".into(), &mut out);
+        for (i, o) in self.windows.get(win.0).map(|w| w.overlays.clone()).unwrap_or_default().into_iter().enumerate() {
+            self.dump_node(o, format!("o{i}"), &mut out);
+        }
         serde_json::Value::Array(out)
     }
 
@@ -84,8 +88,14 @@ impl Ui {
         o.insert("w".into(), json!(round(b.w)));
         o.insert("h".into(), json!(round(b.h)));
         o.insert("v".into(), json!(self.is_visible(id)));
+        if std::env::var_os("DUMP_DEBUG").is_some() {
+            let (pw, ph, mh, ins) = (self.pref_width(id, -1.0), self.pref_height(id, -1.0), self.min_height(id, -1.0), self.insets(id));
+            o.insert("dbg".into(), json!(format!("pw={} ph={} mh={} ins=[{}, {}, {}, {}]", round(pw), round(ph), round(mh), ins.top, ins.right, ins.bottom, ins.left)));
+        }
         let Some(n) = self.get(id) else { return };
+        let button_bar = n.classes.iter().any(|c| c == "button-bar");
         let kids: Vec<NodeId> = match &n.kind {
+            _ if button_bar => Vec::new(),
             Kind::Labeled(l) => {
                 o.insert("text".into(), json!(l.text.to_string()));
                 let graphic = l.graphic;

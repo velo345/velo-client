@@ -1,0 +1,335 @@
+//! Small pieces many screens use: classed labels, background work, `BuiltinIcons`, `Heads` / `PlayerHeadView`,
+//! `NameTag` and the instance / server icons.
+
+use crate::app::app;
+use crate::{data, res};
+use velo_core::instance::{builtin_icons, Instance};
+use velo_ui::image::Image;
+use velo_ui::prelude::*;
+
+/// `new Label(text)` with style classes.
+pub fn label(ui: &mut Ui, text: &str, classes: &[&str]) -> NodeId {
+    let l = ui.label(text);
+    ui.add_classes(l, classes);
+    l
+}
+
+pub fn region(ui: &mut Ui, classes: &[&str]) -> NodeId {
+    let r = ui.region();
+    ui.add_classes(r, classes);
+    r
+}
+
+/// A `Region` that takes the free space of an HBox.
+pub fn hspacer(ui: &mut Ui) -> NodeId {
+    let r = ui.region();
+    ui.set_hgrow(r, Priority::Always);
+    r
+}
+
+pub fn vspacer(ui: &mut Ui) -> NodeId {
+    let r = ui.region();
+    ui.set_vgrow(r, Priority::Always);
+    r
+}
+
+pub fn button(ui: &mut Ui, text: &str, classes: &[&str]) -> NodeId {
+    let b = ui.button(text);
+    ui.add_classes(b, classes);
+    b
+}
+
+pub fn tooltip(ui: &mut Ui, node: NodeId, text: &str) {
+    ui.install_tooltip(node, Tooltip::new(text));
+}
+
+pub fn fixed(ui: &mut Ui, node: NodeId, w: f64, h: f64) {
+    ui.set_min_size(node, w, h);
+    ui.set_pref_size(node, w, h);
+    ui.set_max_size(node, w, h);
+}
+
+/// A rounded-rectangle clip (`setArcWidth` / `setArcHeight` are diameters).
+pub fn round_clip(ui: &mut Ui, node: NodeId, w: f64, h: f64, arc: f64) {
+    let r = ui.rectangle(w, h);
+    ui.set_arc(r, arc, arc);
+    ui.set_clip(node, Some(r));
+}
+
+/// A clip that follows the node's own size (the Java bindings of width / height).
+pub fn follow_clip(ui: &mut Ui, node: NodeId, arc: f64) {
+    let r = ui.rectangle(0.0, 0.0);
+    if arc > 0.0 {
+        ui.set_arc(r, arc, arc);
+    }
+    ui.set_clip(node, Some(r));
+    let size = move |ui: &mut Ui, n: NodeId| {
+        let (w, h) = (ui.width(n), ui.height(n));
+        ui.set_shape_size(r, w, h);
+    };
+    ui.listen(node, Prop::Width, size);
+    ui.listen(node, Prop::Height, size);
+}
+
+/// `supplyAsync(work).thenAccept(r -> Platform.runLater(done))`.
+pub fn background<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + Send + 'static) {
+    let mut handle = ui.handle();
+    std::thread::spawn(move || {
+        let result = work();
+        handle.run_later(move |ui| done(ui, result));
+    });
+}
+
+/// Runs `action` once after `ms` (a `PauseTransition` with `setOnFinished`).
+pub fn later(ui: &mut Ui, ms: f64, action: impl Fn(&mut Ui) + 'static) -> AnimationId {
+    let pause = ui.pause_transition(ms);
+    ui.set_on_finished(pause, action);
+    ui.play(pause);
+    pause
+}
+
+/// `BuiltinIcons.render(id, size, accentStart, accentEnd)`.
+pub fn builtin_icon(ui: &mut Ui, id: &str, size: f64, start: Rgba, end: Rgba) -> NodeId {
+    let tile = ui.stack(&[]);
+    fixed(ui, tile, size, size);
+    ui.set_padding(tile, size * 0.16);
+    let rgb = {
+        let b = start.bytes();
+        (i32::from(b[0]) << 16) | (i32::from(b[1]) << 8) | i32::from(b[2])
+    };
+    // a (nearly) white accent made the white glyph vanish on its own tile
+    let light = builtin_icons::is_light(rgb);
+    let css = |c: Rgba| {
+        let b = c.bytes();
+        format!("rgba({},{},{},{:.3})", b[0], b[1], b[2], c.a)
+    };
+    let fill = if light {
+        "#FFFFFF;".to_string()
+    } else {
+        format!("linear-gradient(to bottom right, {}, {});", css(start), css(end))
+    };
+    ui.set_style(tile, &format!("-fx-background-radius: {}; -fx-background-color: {fill}", size * 0.22));
+    let path = format!("icons/{}.png", builtin_icons::resolve(id));
+    let mut glyph = res::resource(&path, size * 0.68, size * 0.68);
+    if light {
+        glyph = glyph.and_then(|g| blackened(&g));
+    }
+    let view = ui.image_view(glyph);
+    ui.set_child_alignment(view, Pos::Center);
+    ui.add(tile, view);
+    tile
+}
+
+/// The same glyph in black (its alpha kept).
+fn blackened(source: &Image) -> Option<Image> {
+    let pixels: Vec<u32> = source.argb_pixels().into_iter().map(|p| p & 0xFF00_0000).collect();
+    Image::from_argb(source.width() as usize, source.height() as usize, &pixels)
+}
+
+pub fn accent_color() -> Rgba {
+    argb(app().theme().accent_start)
+}
+
+pub fn argb(v: i32) -> Rgba {
+    let u = v as u32;
+    Rgba::rgb((u >> 16) as u8, (u >> 8) as u8, u as u8).with_alpha(f64::from(u >> 24) / 255.0)
+}
+
+/// `renderInstanceIcon(instance, size)`.
+pub fn instance_icon(ui: &mut Ui, instance: &Instance, size: f64) -> NodeId {
+    let kind = instance.icon.as_ref().and_then(|i| i.kind.as_deref()).unwrap_or("BUILTIN");
+    if kind == "CUSTOM" {
+        let file = velo_core::instance::paths::icon_file(&app().env, data::id_of(instance));
+        if file.exists() {
+            let view = ui.image_view(res::file(&file, size, size));
+            let wrapper = ui.stack(&[view]);
+            ui.set_pref_size(wrapper, size, size);
+            ui.add_class(wrapper, "instance-icon-custom");
+            return wrapper;
+        }
+    }
+    let id = instance.icon.as_ref().filter(|_| kind == "BUILTIN").and_then(|i| i.value.clone()).unwrap_or_else(|| builtin_icons::DEFAULT.into());
+    let accent = accent_color();
+    let darker = Rgba { r: accent.r * 0.7, g: accent.g * 0.7, b: accent.b * 0.7, a: accent.a };
+    builtin_icon(ui, &id, size, accent, darker)
+}
+
+/// The server list's icon before a real favicon arrives.
+pub fn fallback_server_icon() -> Option<Image> {
+    res::resource("logo.png", 36.0, 36.0)
+}
+
+/// `ServerFaviconCache.loadInto`: the fallback at once, the server's own favicon when its ping answers.
+pub fn load_favicon(ui: &mut Ui, view: NodeId, host: &str, port: i32) {
+    thread_local! {
+        static ICONS: std::cell::RefCell<std::collections::HashMap<String, Image>> = Default::default();
+    }
+    let key = format!("{host}:{port}");
+    if let Some(icon) = ICONS.with(|c| c.borrow().get(&key).cloned()) {
+        ui.set_image(view, Some(icon));
+        return;
+    }
+    ui.set_image(view, fallback_server_icon());
+    let (host, port) = (host.to_string(), u16::try_from(port).unwrap_or(25565));
+    background(
+        ui,
+        move || velo_net::net::pinger::ping(&host, port).ok().and_then(|r| r.favicon_png_base64),
+        move |ui, favicon| {
+            let Some(image) = favicon.and_then(|b| decode_base64(&b)).and_then(|b| Image::from_bytes(&b)) else { return };
+            ICONS.with(|c| c.borrow_mut().insert(key, image.clone()));
+            ui.set_image(view, Some(image));
+        },
+    );
+}
+
+fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut bits, mut count) = (0u32, 0);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            b'\r' | b'\n' => continue,
+            _ => return None,
+        };
+        bits = (bits << 6) | u32::from(v);
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            out.push((bits >> count) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// `Heads.head(uuid, name, size)`: the initial until the skin is there, then the face with its hat layer.
+pub fn head(ui: &mut Ui, uuid: &str, name: &str, size: f64) -> NodeId {
+    let holder = ui.stack(&[]);
+    fixed(ui, holder, size, size);
+    let initial: String = name.chars().next().map_or_else(|| "?".into(), |c| c.to_uppercase().collect());
+    let initial = ui.label(&initial);
+    ui.set_text_fill(initial, Rgba::WHITE);
+    ui.set_font(initial, FontSpec::new("Geist", size * 0.45).weight(700));
+    ui.set_style(holder, &format!("-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: {};", size / 5.0));
+    ui.add(holder, initial);
+    if !uuid.is_empty() {
+        let promise = app().net.heads.skin(uuid);
+        background(
+            ui,
+            move || promise.wait(),
+            move |ui, skin| {
+                if !ui.exists(holder) {
+                    return;
+                }
+                if let Some(face) = skin.and_then(|png| head_view(ui, &png, size)) {
+                    ui.set_style(holder, "");
+                    ui.rebuild(holder, &[face]);
+                }
+            },
+        );
+    }
+    holder
+}
+
+/// `PlayerHeadView.build(skinPng, size)`.
+pub fn head_view(ui: &mut Ui, png: &[u8], size: f64) -> Option<NodeId> {
+    let skin = Image::from_bytes(png)?;
+    let (w, h) = (skin.width() as usize, skin.height() as usize);
+    if w < 64 || h < 16 {
+        return None;
+    }
+    let source = skin.argb_pixels();
+    let pixels = size.round() as usize;
+    let mut out = vec![0u32; pixels * pixels];
+    let mut blit = |u: usize, v: usize, skip_transparent: bool| {
+        let scale = pixels as f64 / 8.0;
+        for dy in 0..pixels {
+            let sy = v + ((dy as f64 / scale) as usize).min(7);
+            for dx in 0..pixels {
+                let sx = u + ((dx as f64 / scale) as usize).min(7);
+                let color = source[sy * w + sx];
+                if skip_transparent && (color >> 24) < 13 {
+                    continue;
+                }
+                out[dy * pixels + dx] = color;
+            }
+        }
+    };
+    blit(8, 8, false);
+    let hat_transparent = (8..16).any(|y| (40..48).any(|x| (source[y * w + x] >> 24) < 128));
+    if h > 32 || hat_transparent {
+        blit(40, 8, true);
+    }
+    let view = ui.image_view(Image::from_argb(pixels, pixels, &out));
+    ui.set_smooth(view, false);
+    let pane = ui.stack(&[view]);
+    fixed(ui, pane, size, size);
+    Some(pane)
+}
+
+/// `NameTag.badge(plus)`: which badge goes beside the own name.
+pub fn badge_id(plus: bool) -> &'static str {
+    let env = &app().env;
+    let flag = |file: &str, key: &str| -> Option<bool> {
+        let text = std::fs::read_to_string(velo_core::data::velo_paths::account_config(env, file)).ok()?;
+        serde_json::from_str::<serde_json::Value>(&text).ok()?.get(key)?.as_bool()
+    };
+    if flag("og-badge.json", "eligible") == Some(true) && flag("og-badge.json", "use") != Some(false) {
+        "og"
+    } else if plus && flag("plus-badge.json", "show") != Some(false) {
+        "plus"
+    } else {
+        "velo"
+    }
+}
+
+pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
+    let ratio = match badge {
+        "og" => 2.0,
+        "plus" => 1.5,
+        _ => 1.0,
+    };
+    let image = res::resource(&format!("badges/{badge}.png"), (height * ratio * 2.0).round(), (height * 2.0).round());
+    let view = ui.image_view(image);
+    ui.set_fit_height(view, height);
+    ui.set_fit_width(view, height * ratio);
+    ui.set_smooth(view, true);
+    view
+}
+
+/// `NameTag`: badge and name above a player. A styled Velo+ name (`NamePreview`) is not ported yet: plain text.
+pub fn name_tag(ui: &mut Ui, name: &str, badge: &str) -> NodeId {
+    let badge = badge_image(ui, badge, 18.0);
+    let plain = label(ui, name, &["name-tag-plain"]);
+    let tag = ui.hbox(7.0, &[badge, plain]);
+    ui.set_alignment(tag, Pos::Center);
+    ui.set_padding(tag, (4.0, 12.0, 4.0, 8.0));
+    ui.add_class(tag, "name-tag");
+    ui.set_max_size(tag, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_mouse_transparent(tag, true);
+    tag
+}
+
+/// A popover row: icon, bold title, muted line (`playMenuRow`).
+pub fn menu_row(ui: &mut Ui, icon: NodeId, title: &str, subtitle: &str, action: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let name = label(ui, title, &["t-strong"]);
+    let meta = label(ui, subtitle, &["t-muted"]);
+    let text = ui.vbox(2.0, &[name, meta]);
+    let row = ui.hbox(12.0, &[icon, text]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "popover-row");
+    ui.on_mouse_clicked(row, move |ui, _| action(ui));
+    row
+}
+
+/// Opens a web page or folder with the system's program.
+pub fn open_external(target: &str) {
+    let program = if cfg!(target_os = "windows") { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    if let Err(e) = std::process::Command::new(program).arg(target).spawn() {
+        velo_system::log::info(format!("Couldn't open {target}: {e}"));
+    }
+}

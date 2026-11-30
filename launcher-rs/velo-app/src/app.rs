@@ -1,0 +1,1185 @@
+//! `LauncherApp`: the window, the shell around the pages, page switching, the account and the badges. Screens live
+//! in `screens/`, the Play flow in `launch.rs`. One `App` per process, reached through [`app`].
+
+use crate::screens::{self, home, home::HomeNodes};
+use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, splash::Splash, toasts, top_bar::TopBar};
+use crate::{data, res, widgets};
+use serde_json::Value;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Instant;
+use velo_core::env::EnvRef;
+use velo_core::instance::Instance;
+use velo_core::theme::LauncherTheme;
+use velo_net::auth::session::MinecraftSession;
+use velo_net::Net;
+use velo_system::game::Games;
+use velo_system::running::{self, RunningInstance};
+use velo_system::update_service::{Release, Updater};
+use velo_system::{app_update, connectivity, idle, startup};
+use velo_ui::glass::{backdrop::Backdrop, glass};
+use velo_ui::prelude::*;
+use velo_ui::window_chrome::WindowChrome;
+use velo_ui::{render_gate, ui_motion, window_placement};
+
+const MIN_WIDTH: f64 = 1240.0;
+const MIN_HEIGHT: f64 = 790.0;
+const TAB_ORDER: [&str; 11] = ["home", "library", "servers", "locker", "store", "friends", "clips", "news", "testing", "customize", "settings"];
+
+/// What `main` hands over.
+pub struct Boot {
+    pub env: EnvRef,
+    pub net: Arc<Net>,
+    pub updater: Arc<Updater>,
+    pub instance_lock: Option<velo_system::single_instance::Guard>,
+    pub safe_graphics: bool,
+    pub cli_launch: Option<String>,
+}
+
+/// A page: builds itself and calls [`App::set_content`].
+pub type Page = fn(&Rc<App>, &mut Ui);
+type Watcher = (NodeId, Rc<dyn Fn(&mut Ui)>);
+
+#[derive(Default)]
+struct State {
+    theme: Option<LauncherTheme>,
+    session: Option<MinecraftSession>,
+    active_page: String,
+    nav_direction: i32,
+    current_page: Option<Rc<dyn Fn(&mut Ui)>>,
+    page_node: Option<NodeId>,
+    leaving: Option<(NodeId, Option<AnimationId>)>,
+    home: Option<HomeNodes>,
+    home_profile_index: usize,
+    home_target: Option<data::Target>,
+    launch_override: Option<String>,
+    news_feed: Option<Value>,
+    running_watchers: Vec<Watcher>,
+    party_watchers: Vec<Watcher>,
+    skin_checked: HashMap<String, Instant>,
+    available_update: Option<Release>,
+    launcher_update_ready: bool,
+}
+
+/// The shell's nodes, made once.
+#[derive(Clone)]
+pub struct Shell {
+    pub win: WindowId,
+    pub root: NodeId,
+    pub layers: NodeId,
+    pub column: NodeId,
+    pub content: NodeId,
+    pub backdrop: Backdrop,
+    pub nav_rail: Rc<NavRail>,
+    pub top_bar: Rc<TopBar>,
+}
+
+pub struct App {
+    pub env: EnvRef,
+    pub net: Arc<Net>,
+    pub games: Arc<Games>,
+    pub updater: Arc<Updater>,
+    /// The headless gate: no timers that talk to the outside, as `-Dvelo.launcherTour`.
+    pub tour: bool,
+    shell: OnceCell<Shell>,
+    launch_bar: OnceCell<launch_bar::LaunchBar>,
+    pub(crate) starting: RefCell<HashMap<String, Instant>>,
+    pub(crate) last_quick_play: RefCell<HashMap<String, Option<String>>>,
+    idle: RefCell<Option<idle::IdleMode>>,
+    periodic: Cell<bool>,
+    state: RefCell<State>,
+}
+
+thread_local! {
+    static APP: OnceCell<Rc<App>> = const { OnceCell::new() };
+}
+
+/// The running launcher (UI thread only).
+pub fn app() -> Rc<App> {
+    APP.with(|a| a.get().cloned().expect("the app is started"))
+}
+
+impl App {
+    pub fn theme(&self) -> LauncherTheme {
+        self.state.borrow().theme.clone().unwrap_or_else(velo_core::theme::velo_dark)
+    }
+
+    pub fn set_theme(&self, ui: &mut Ui, theme: LauncherTheme) {
+        self.state.borrow_mut().theme = Some(theme);
+        self.apply_theme(ui);
+    }
+
+    pub fn session(&self) -> Option<MinecraftSession> {
+        self.state.borrow().session.clone()
+    }
+
+    pub fn shell(&self) -> Shell {
+        self.shell.get().cloned().expect("the shell is built")
+    }
+
+    pub fn content(&self) -> NodeId {
+        self.shell().content
+    }
+
+    pub fn launch_bar(&self) -> Option<launch_bar::LaunchBar> {
+        self.launch_bar.get().cloned()
+    }
+
+    pub fn active_page(&self) -> String {
+        self.state.borrow().active_page.clone()
+    }
+
+    pub fn news_feed(&self) -> Option<Value> {
+        self.state.borrow().news_feed.clone()
+    }
+
+    pub fn home(&self) -> Option<HomeNodes> {
+        self.state.borrow().home
+    }
+
+    pub fn set_home(&self, home: Option<HomeNodes>) {
+        self.state.borrow_mut().home = home;
+    }
+
+    pub fn launch_override(&self) -> Option<String> {
+        self.state.borrow().launch_override.clone()
+    }
+
+    pub fn set_launch_override(&self, value: Option<String>) {
+        self.state.borrow_mut().launch_override = value;
+    }
+
+    /// `currentPage = this::showX`.
+    pub fn set_current_page(&self, page: Page) {
+        self.state.borrow_mut().current_page = Some(Rc::new(move |ui| page(&app(), ui)));
+    }
+
+    /// A page that needs an argument (a post, a running game).
+    pub fn set_current_page_with(&self, page: Rc<dyn Fn(&mut Ui)>) {
+        self.state.borrow_mut().current_page = Some(page);
+    }
+
+    pub fn rerun_current_page(&self, ui: &mut Ui) {
+        let page = self.state.borrow().current_page.clone();
+        match page {
+            Some(page) => page(ui),
+            None => home::show(&app(), ui),
+        }
+    }
+
+    // ---- theme, backdrop ----
+
+    fn theme_style(&self) -> String {
+        let shell = self.shell();
+        let tint = if shell.backdrop.is_plain() { Rgba::rgb(26, 24, 29) } else { shell.backdrop.tint() };
+        velo_ui::theme::theme_style(&self.theme(), tint, data::settings(&self.env).glass_darkness)
+    }
+
+    pub fn apply_theme(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let style = self.theme_style();
+        ui.set_style(shell.root, &format!("{style} -fx-background-color: transparent;"));
+        ui.set_style(shell.layers, &style);
+        velo_ui::theme::apply_radii(ui, self.theme().corner_radius);
+        home::flow_card::refresh(ui);
+    }
+
+    pub fn apply_backdrop(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let settings = data::settings(&self.env);
+        let mut custom = (settings.backdrop == "custom" && self.net.store.is_plus_cached())
+            .then(|| velo_core::data::home_background::file(&self.env))
+            .flatten();
+        let scene = if !settings.backdrop_picked || settings.backdrop == "custom" { "sunset" } else { settings.backdrop.as_str() };
+        if !settings.backdrop_picked {
+            custom = None;
+        }
+        shell.backdrop.set_glass_alpha(ui, settings.glass_darkness);
+        if self.tour {
+            // no background thread in the gate: the picture is there before the first snapshot
+            shell.backdrop.show_now(ui, scene);
+        } else {
+            shell.backdrop.show(ui, scene, custom.as_deref(), settings.custom_blur, settings.custom_dim, settings.animate_home_background);
+        }
+    }
+
+    // ---- pages ----
+
+    pub fn navigate(self: &Rc<Self>, ui: &mut Ui, page: &str) {
+        let active = self.active_page();
+        let index = |p: &str| TAB_ORDER.iter().position(|t| *t == p);
+        let direction = match (index(&active), index(page)) {
+            (Some(from), Some(to)) if from != to => {
+                if to > from {
+                    1
+                } else {
+                    -1
+                }
+            }
+            _ => 0,
+        };
+        self.state.borrow_mut().nav_direction = direction;
+        match page {
+            "home" => home::show(self, ui),
+            "library" => screens::library::show(self, ui),
+            "settings" => screens::settings::show(self, ui),
+            other => screens::not_ported::show(self, ui, other),
+        }
+    }
+
+    pub fn set_active_page(&self, ui: &mut Ui, page: &str) {
+        self.state.borrow_mut().active_page = page.to_string();
+        let Some(shell) = self.shell.get().cloned() else { return };
+        if page != "home" {
+            shell.top_bar.set_promo(ui, None);
+        }
+        shell.nav_rail.set_active(ui, page);
+        let plain = page != "home";
+        let changed = shell.backdrop.is_plain() != plain;
+        shell.backdrop.set_plain(ui, plain);
+        shell.backdrop.set_plain_top(ui, 0.0);
+        if changed {
+            self.apply_theme(ui);
+        }
+    }
+
+    pub fn set_content(self: &Rc<Self>, ui: &mut Ui, node: NodeId) {
+        let content = self.content();
+        let (previous, leaving) = {
+            let mut s = self.state.borrow_mut();
+            let previous = s.page_node.filter(|p| ui.exists(*p) && ui.parent(*p) == Some(content));
+            (previous, s.leaving.take())
+        };
+        if previous == Some(node) {
+            self.state.borrow_mut().leaving = leaving;
+            return;
+        }
+        if let Some((old, fade)) = leaving {
+            if let Some(fade) = fade {
+                ui.dispose_animation(fade);
+            }
+            ui.dispose(old);
+        }
+        // the same page rebuilt (`ScrollKeeper.samePage`): it keeps its scroll position and does not animate in
+        let page = self.state.borrow().active_page.clone();
+        let rebuilt = previous.is_some_and(|p| ui.property::<String>(p, "velo.page").is_some_and(|k| *k == page));
+        let scroll = previous.filter(|_| rebuilt).map(|p| scroll_positions(ui, p));
+        ui.put_property(node, "velo.page", page);
+        self.state.borrow_mut().page_node = Some(node);
+        match previous {
+            None => ui.rebuild(content, &[node]),
+            Some(_) if rebuilt => ui.rebuild(content, &[node]),
+            Some(leaving) => {
+                ui.set_mouse_transparent(leaving, true);
+                ui.set_children(content, &[node, leaving]);
+                self.state.borrow_mut().leaving = Some((leaving, None));
+                let app = self.clone();
+                ui.after_first_frame(move |ui| {
+                    if app.state.borrow().leaving.map(|l| l.0) != Some(leaving) {
+                        return;
+                    }
+                    let out = ui.fade(140.0, leaving, None, Some(0.0));
+                    let app2 = app.clone();
+                    ui.set_on_finished(out, move |ui| {
+                        if app2.state.borrow().leaving.map(|l| l.0) == Some(leaving) {
+                            ui.dispose(leaving);
+                            app2.state.borrow_mut().leaving = None;
+                        }
+                    });
+                    app.state.borrow_mut().leaving = Some((leaving, Some(out)));
+                    ui.play(out);
+                });
+            }
+        }
+        glass::apply_now(ui, node);
+        match scroll {
+            Some(positions) => restore_scroll(ui, node, &positions),
+            None => {
+                let direction = self.state.borrow().nav_direction;
+                ui_motion::enter_from(ui, node, direction);
+                ui_motion::stagger(ui, node);
+            }
+        }
+        self.state.borrow_mut().nav_direction = 0;
+    }
+
+    // ---- launch targets and the Play card ----
+
+    pub fn current_target(&self) -> Option<data::Target> {
+        let targets = data::ordered_launch_targets(&self.env);
+        let mut s = self.state.borrow_mut();
+        s.home_profile_index = s.home_profile_index.min(targets.len().saturating_sub(1));
+        s.home_target = targets.get(s.home_profile_index).cloned();
+        s.home_target.clone()
+    }
+
+    pub fn home_profile_index(&self) -> usize {
+        self.state.borrow().home_profile_index
+    }
+
+    pub fn select_target(self: &Rc<Self>, ui: &mut Ui, index: usize) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.home_profile_index = index;
+            s.launch_override = None;
+        }
+        self.refresh_launch_bar(ui);
+        if self.active_page() == "home" {
+            home::show(self, ui);
+        }
+    }
+
+    pub fn jump_to_home_target(self: &Rc<Self>, ui: &mut Ui, index: usize) {
+        self.state.borrow_mut().home_profile_index = index;
+        home::show(self, ui);
+    }
+
+    /// `currentProfile()`.
+    pub fn current_profile(&self) -> Option<Instance> {
+        let target = self.state.borrow().home_target.clone();
+        match target {
+            Some(t) => Some(data::instance(&self.env, data::id_of(&t.instance)).unwrap_or(t.instance)),
+            None => data::instances(&self.env).into_iter().next(),
+        }
+    }
+
+    /// The address Play uses on Home right now (None = title screen).
+    pub fn home_server_for(&self, target: &data::Target) -> Option<String> {
+        match self.launch_override() {
+            Some(o) if o.is_empty() => None,
+            Some(o) => Some(o),
+            None => target.server_address.clone(),
+        }
+    }
+
+    pub fn refresh_launch_bar(self: &Rc<Self>, ui: &mut Ui) {
+        let Some(bar) = self.launch_bar() else { return };
+        let Some(target) = self.current_target() else {
+            let logo = ui.image_view(res::resource("logo.png", 44.0, 44.0));
+            bar.set_target(
+                ui,
+                launch_bar::Target {
+                    icon: Some(logo),
+                    name: "No profiles yet".into(),
+                    meta: "Create one to start playing".into(),
+                    play_label: "CREATE PROFILE".into(),
+                    can_play_menu: false,
+                },
+            );
+            bar.set_running(ui, None, None, None, false);
+            bar.set_status(ui, "");
+            bar.set_mods_line(ui, "");
+            bar.set_social_line(ui, "");
+            return;
+        };
+        let instance = &target.instance;
+        let (id, mc) = (data::id_of(instance).to_string(), data::version_of(instance).to_string());
+        let signed_in = self.session().is_some();
+        let renderer = if velo_core::graphics::supported(&mc) {
+            if velo_core::graphics::is_opengl(&self.env, &id, &mc) {
+                " · OpenGL"
+            } else {
+                " · Vulkan"
+            }
+        } else {
+            ""
+        };
+        let icon = widgets::instance_icon(ui, instance, 40.0);
+        bar.set_target(
+            ui,
+            launch_bar::Target {
+                icon: Some(icon),
+                name: data::name_of(instance).into(),
+                meta: format!("{mc} · Fabric{renderer}"),
+                play_label: if signed_in { "PLAY" } else { "SIGN IN" }.into(),
+                can_play_menu: signed_in,
+            },
+        );
+        let goes = self.home_server_for(&target);
+        let sub = if !signed_in {
+            "to start playing".to_string()
+        } else {
+            match goes {
+                None => "to the title screen".into(),
+                Some(address) => format!("into {}", data::server_name_for(&self.env, &address)),
+            }
+        };
+        bar.set_play_sub(ui, &sub);
+        let running = running::running().into_iter().find(|r| r.instance.id.as_deref() == Some(id.as_str()));
+        match &running {
+            Some(r) => {
+                let (stop, kill) = (r.clone(), r.clone());
+                let name = data::name_of(instance).to_string();
+                bar.set_running(
+                    ui,
+                    Some(r.started_at_epoch_millis),
+                    Some(Rc::new(move |_| stop.stop())),
+                    Some(Rc::new(move |ui| {
+                        kill.kill();
+                        toasts::show(ui, app().content(), "info", "#ff5c5c", &format!("{name} killed"));
+                    })),
+                    r.was_stopped(),
+                );
+            }
+            None => bar.set_running(ui, None, None, None, false),
+        }
+        let status = if running.is_some() { "" } else if signed_in { "Ready" } else { "Signed out" };
+        bar.set_status(ui, status);
+        let mods = data::mod_count(&self.env, &id);
+        let line = if mods == 1 { "1 mod".to_string() } else { format!("{mods} mods") };
+        bar.set_mods_line(ui, &line);
+        bar.set_social_line(ui, "");
+    }
+
+    pub fn relaunch_current(self: &Rc<Self>, ui: &mut Ui) {
+        let Some(target) = self.current_target() else { return };
+        let found = running::running().into_iter().find(|r| r.instance.id == target.instance.id);
+        if let Some(r) = found {
+            self.relaunch_running(ui, r);
+        }
+    }
+
+    pub fn relaunch_running(self: &Rc<Self>, ui: &mut Ui, running: Arc<RunningInstance>) {
+        let Some(bar) = self.launch_bar() else { return };
+        let instance = running.instance.clone();
+        let server = running.server_address.clone();
+        bar.set_relaunching(ui, true);
+        if !running.request_close() {
+            running.stop();
+        }
+        let process = running.process.clone();
+        widgets::background(
+            ui,
+            move || process.wait_timeout(std::time::Duration::from_secs(60)).is_some() || !process.is_alive(),
+            move |ui, closed| {
+                let app = app();
+                if !closed {
+                    bar.set_relaunching(ui, false);
+                    app.show_placeholder_alert(ui, "Couldn't relaunch", "The game is taking long to close. Close it yourself, then press Play.");
+                    return;
+                }
+                crate::launch::with_bar(&app, ui, instance, server);
+            },
+        );
+    }
+
+    /// The running game's log page (`RunningInstanceView`) is not ported yet.
+    pub fn show_running_instance(self: &Rc<Self>, ui: &mut Ui, running: Arc<RunningInstance>) {
+        self.set_active_page(ui, "");
+        screens::not_ported::build(self, ui, &format!("The log of {} ({})", data::name_of(&running.instance), running.log_file.display()));
+    }
+
+    pub fn show_news_post(self: &Rc<Self>, ui: &mut Ui, _post: &Value) {
+        screens::not_ported::show(self, ui, "news");
+    }
+
+    pub fn join_friend_server(self: &Rc<Self>, ui: &mut Ui, address: &str) {
+        let Some(profile) = self.current_profile() else { return };
+        crate::launch::with_bar(self, ui, profile, Some(address.to_string()));
+    }
+
+    // ---- watchers of running games and the party ----
+
+    pub fn watch_running(&self, _ui: &mut Ui, owner: NodeId, f: Rc<dyn Fn(&mut Ui)>) {
+        self.state.borrow_mut().running_watchers.push((owner, f));
+    }
+
+    pub fn watch_party(&self, owner: NodeId, f: Rc<dyn Fn(&mut Ui)>) {
+        self.state.borrow_mut().party_watchers.push((owner, f));
+    }
+
+    fn running_changed(self: &Rc<Self>, ui: &mut Ui) {
+        let watchers = {
+            let mut s = self.state.borrow_mut();
+            s.running_watchers.retain(|(n, _)| ui.exists(*n));
+            s.running_watchers.clone()
+        };
+        for (_, f) in watchers {
+            f(ui);
+        }
+        self.refresh_launch_bar(ui);
+    }
+
+    fn party_changed(self: &Rc<Self>, ui: &mut Ui) {
+        let watchers = {
+            let mut s = self.state.borrow_mut();
+            s.party_watchers.retain(|(n, _)| ui.exists(*n));
+            s.party_watchers.clone()
+        };
+        for (_, f) in watchers {
+            f(ui);
+        }
+    }
+
+    // ---- badges, news, updates ----
+
+    pub fn refresh_news(self: &Rc<Self>, ui: &mut Ui, rebuild_home: bool) {
+        if self.state.borrow().news_feed.is_none() {
+            let cached = self.net.news.cached_feed();
+            self.state.borrow_mut().news_feed = cached;
+            self.update_news_badge(ui);
+        }
+        let news = self.net.news.clone();
+        widgets::background(
+            ui,
+            move || news.feed().ok(),
+            move |ui, fresh| {
+                let Some(fresh) = fresh else { return };
+                let app = app();
+                let changed = app.state.borrow().news_feed.as_ref() != Some(&fresh);
+                app.state.borrow_mut().news_feed = Some(fresh);
+                app.update_news_badge(ui);
+                if changed && rebuild_home && app.active_page() == "home" {
+                    home::show(&app, ui);
+                }
+            },
+        );
+    }
+
+    pub fn unread_news(&self) -> usize {
+        let seen = data::settings(&self.env).news_seen_at;
+        self.news_feed().map_or(0, |f| home::news::unread(&f, seen))
+    }
+
+    pub fn update_news_badge(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        shell.nav_rail.set_dot(ui, "news", self.unread_news() > 0);
+        self.refresh_notification_dot(ui);
+    }
+
+    pub fn refresh_friends_badge(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        shell.nav_rail.set_dot(ui, "friends", self.net.social.badge_count() > 0);
+        self.refresh_notification_dot(ui);
+    }
+
+    pub fn refresh_notification_dot(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let social = self.net.social.snapshot().is_some_and(|s| !s.incoming.is_empty() || s.friends.iter().any(|f| f.unread > 0));
+        let update = self.state.borrow().available_update.is_some();
+        shell.top_bar.set_notification_dot(ui, update || social || self.unread_news() > 0);
+    }
+
+    pub fn available_update(&self) -> Option<Release> {
+        self.state.borrow().available_update.clone()
+    }
+
+    pub fn launcher_update_ready(&self) -> bool {
+        self.state.borrow().launcher_update_ready
+    }
+
+    pub fn refresh_coins(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let known = self.session().is_some() && self.net.store.connected() && self.net.store.balance() >= 0;
+        shell.top_bar.set_coins(ui, if known { self.net.store.balance() } else { -1 });
+    }
+
+    /// `checkForUpdates` and `backgroundUpdate`; the update pop-up and dialog are not ported (the bell offers it).
+    pub fn check_for_updates(self: &Rc<Self>, ui: &mut Ui) {
+        if self.tour {
+            return;
+        }
+        let updater = self.updater.clone();
+        widgets::background(
+            ui,
+            move || velo_system::update_flow::check_for_updates(&updater, false),
+            move |ui, checked| {
+                let app = app();
+                app.state.borrow_mut().available_update = checked.available.clone();
+                app.refresh_notification_dot(ui);
+                if let (true, Some(release)) = (checked.background, checked.available) {
+                    let updater = app.updater.clone();
+                    widgets::background(
+                        ui,
+                        move || velo_system::update_flow::background_update(&updater, &release, &|_| {}),
+                        |ui, outcome| {
+                            if outcome == velo_system::update_flow::Background::LauncherReady {
+                                app_state_ready(ui);
+                            }
+                        },
+                    );
+                }
+            },
+        );
+    }
+
+    // ---- the account ----
+
+    pub fn refresh_account_badge(self: &Rc<Self>, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let head = match self.session() {
+            None => {
+                let glyph = icons::icon(ui, "user", 16.0, Rgba::WHITE);
+                let icon = ui.stack(&[glyph]);
+                ui.set_style(icon, "-fx-background-color: -velo-accent;");
+                ui.add_class(icon, "on-accent-icon");
+                icon
+            }
+            Some(s) => widgets::head(ui, &s.uuid, &s.username, 32.0),
+        };
+        shell.nav_rail.set_account(ui, head);
+        self.check_account_skin(ui);
+    }
+
+    pub fn check_account_skin(self: &Rc<Self>, _ui: &mut Ui) {
+        let Some(shown) = self.session() else { return };
+        {
+            let mut s = self.state.borrow_mut();
+            if s.skin_checked.get(&shown.uuid).is_some_and(|t| t.elapsed().as_secs() < 20) {
+                return;
+            }
+            s.skin_checked.insert(shown.uuid.clone(), Instant::now());
+        }
+        let skin = self.net.skin.clone();
+        std::thread::spawn(move || {
+            skin.fetch(&shown);
+        });
+    }
+
+    fn refresh_for_account_change(self: &Rc<Self>, ui: &mut Ui, had_account: bool) {
+        self.refresh_account_badge(ui);
+        self.refresh_launch_bar(ui);
+        self.refresh_coins(ui);
+        if home::refresh_for_account(self, ui, had_account) {
+            return;
+        }
+        self.rerun_current_page(ui);
+    }
+
+    fn set_session(&self, session: Option<MinecraftSession>) {
+        velo_core::data::velo_paths::set_account(session.as_ref().map(|s| s.uuid.as_str()));
+        self.state.borrow_mut().session = session.clone();
+        let social = self.net.social.clone();
+        // the first contact with the server may block
+        std::thread::spawn(move || social.set_session(session));
+    }
+
+    pub fn on_signed_in(self: &Rc<Self>, ui: &mut Ui, session: MinecraftSession) {
+        let had = self.session().is_some();
+        self.net.accounts.save(&session);
+        self.set_session(Some(session));
+        let store = self.net.store.clone();
+        std::thread::spawn(move || {
+            store.redeem_pending_referral();
+        });
+        self.refresh_for_account_change(ui, had);
+    }
+
+    pub fn sign_out(self: &Rc<Self>, ui: &mut Ui) {
+        let Some(current) = self.session() else {
+            home::show(self, ui);
+            return;
+        };
+        let next = self.net.accounts.remove(&current.uuid);
+        self.set_session(next);
+        if self.active_page() == "home" {
+            self.refresh_for_account_change(ui, true);
+        } else {
+            self.refresh_account_badge(ui);
+            self.refresh_coins(ui);
+            home::show(self, ui);
+        }
+    }
+
+    pub fn switch_account(self: &Rc<Self>, ui: &mut Ui, target: MinecraftSession) {
+        let had = self.session().is_some();
+        self.net.accounts.switch_to(&target.uuid);
+        self.set_session(Some(target));
+        self.refresh_for_account_change(ui, had);
+    }
+
+    fn attempt_silent_sign_in(self: &Rc<Self>, ui: &mut Ui) {
+        let Some(cached) = self.net.accounts.load_cached() else { return };
+        velo_core::data::velo_paths::set_account(Some(&cached.uuid));
+        let accounts = self.net.accounts.clone();
+        widgets::background(
+            ui,
+            move || velo_net::auth::flow::restore(&accounts),
+            move |ui, restored| {
+                use velo_net::auth::flow::Restored;
+                let app = app();
+                match restored {
+                    Restored::SignedIn(s) | Restored::Kept(s) => app.on_signed_in(ui, s),
+                    Restored::Dead { next: Some(next) } => {
+                        app.set_session(Some(next));
+                        app.refresh_account_badge(ui);
+                    }
+                    _ => {}
+                }
+            },
+        );
+    }
+
+    /// The sign-in dialog (`SignInDialog`) is not ported yet.
+    pub fn begin_sign_in(self: &Rc<Self>, ui: &mut Ui) {
+        self.show_placeholder_alert(ui, "Sign-in failed", "Signing in isn't part of this launcher yet.");
+    }
+
+    /// `requireSignedIn`: a session good for a game, refreshed when needed.
+    pub fn require_signed_in(self: &Rc<Self>, ui: &mut Ui, action: Rc<dyn Fn(&mut Ui, MinecraftSession)>) {
+        let Some(session) = self.session() else {
+            self.begin_sign_in(ui);
+            return;
+        };
+        if !session.too_short_for_game() {
+            action(ui, session);
+            return;
+        }
+        let accounts = self.net.accounts.clone();
+        let kept = session.clone();
+        widgets::background(
+            ui,
+            move || velo_net::auth::flow::refresh_for_game(&session, &accounts),
+            move |ui, outcome| {
+                use velo_net::auth::flow::ForGame;
+                let app = app();
+                match outcome {
+                    ForGame::Refreshed(fresh) => {
+                        app.on_signed_in(ui, fresh.clone());
+                        action(ui, fresh);
+                    }
+                    ForGame::Kept { toast } => {
+                        toasts::show(ui, app.content(), "info", "#f7c04a", toast);
+                        action(ui, kept);
+                    }
+                    ForGame::Dead { next } => {
+                        let retry = next.is_some();
+                        app.set_session(next);
+                        if retry {
+                            app.require_signed_in(ui, action);
+                        } else {
+                            app.begin_sign_in(ui);
+                        }
+                    }
+                }
+            },
+        );
+    }
+
+    pub fn retry_online(self: &Rc<Self>, ui: &mut Ui) {
+        widgets::background(ui, connectivity::check_now, |ui, online| {
+            let app = app();
+            if online && app.session().is_some_and(|s| s.is_access_token_expired()) {
+                app.require_signed_in(ui, Rc::new(|_, _| {}));
+            }
+            if !connectivity::offline() {
+                app.rerun_current_page(ui);
+            }
+        });
+    }
+
+    pub fn show_placeholder_alert(&self, ui: &mut Ui, title: &str, message: &str) {
+        let mut dialog = Dialog::alert(AlertType::Information);
+        dialog.title = title.into();
+        dialog.header_text = title.into();
+        dialog.content_text = message.into();
+        ui.show_alert(self.shell().win, dialog, |_, _| {});
+    }
+
+    // ---- idle ----
+
+    fn window_state(&self, ui: &Ui) -> idle::Window {
+        let win = self.shell().win;
+        idle::Window {
+            iconified: ui.window_iconified(win),
+            showing: true,
+            focused: ui.window_focused(win),
+            games_running: !running::running().is_empty(),
+        }
+    }
+
+    fn idle_action(self: &Rc<Self>, ui: &mut Ui, action: Option<idle::Action>) {
+        match action {
+            Some(idle::Action::EnterIdle) => {
+                ui.rebuild(self.content(), &[]);
+                {
+                    let mut s = self.state.borrow_mut();
+                    s.page_node = None;
+                    s.leaving = None;
+                }
+                res::trim();
+                std::thread::spawn(velo_system::native_memory::trim);
+            }
+            Some(idle::Action::LeaveIdle) => self.rerun_current_page(ui),
+            Some(idle::Action::Trim) => {
+                std::thread::spawn(velo_system::native_memory::trim);
+            }
+            None => {}
+        }
+    }
+
+    fn install_idle_mode(self: &Rc<Self>, ui: &mut Ui) {
+        *self.idle.borrow_mut() = Some(idle::IdleMode::new(Instant::now()));
+        let win = self.shell().win;
+        for property in [WindowProp::Focused, WindowProp::Iconified] {
+            let app = self.clone();
+            ui.window_listen(win, property, move |ui| {
+                let state = app.window_state(ui);
+                app.net.social.set_window_active(state.focused && !state.iconified);
+                if matches!(property, WindowProp::Focused) && state.focused {
+                    app.check_account_skin(ui); // back from the game, where the skin may have changed
+                }
+                let action = app.idle.borrow_mut().as_mut().and_then(|i| match property {
+                    WindowProp::Focused => i.focus_changed(state, Instant::now()),
+                    _ => i.window_changed(state, Instant::now()),
+                });
+                app.idle_action(ui, action);
+            });
+        }
+        let root = self.shell().layers;
+        for kind in [EventType::MousePressed, EventType::MouseMoved, EventType::KeyPressed, EventType::Scroll] {
+            let app = self.clone();
+            ui.add_event_filter(root, kind, move |_, _| {
+                if let Some(i) = app.idle.borrow_mut().as_mut() {
+                    i.input(Instant::now());
+                }
+            });
+        }
+        let app = self.clone();
+        let tick = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(move |ui| {
+            let unused = velo_system::native_memory::unused_bytes();
+            let action = app.idle.borrow_mut().as_mut().and_then(|i| i.tick(Instant::now(), unused));
+            app.idle_action(ui, action);
+        })]);
+        ui.set_cycle_count(tick, INDEFINITE);
+        ui.play(tick);
+    }
+}
+
+fn app_state_ready(ui: &mut Ui) {
+    let app = app();
+    app.state.borrow_mut().launcher_update_ready = true;
+    app.refresh_notification_dot(ui);
+}
+
+fn scroll_positions(ui: &Ui, page: NodeId) -> Vec<f64> {
+    let mut panes = ui.lookup_all_where(page, |ui, n| ui.type_name(n) == "ScrollPane");
+    if ui.type_name(page) == "ScrollPane" && !panes.contains(&page) {
+        panes.insert(0, page);
+    }
+    panes.into_iter().map(|p| ui.vvalue(p)).collect()
+}
+
+fn restore_scroll(ui: &mut Ui, page: NodeId, positions: &[f64]) {
+    let positions = positions.to_vec();
+    ui.run_later(move |ui| {
+        if !ui.exists(page) {
+            return;
+        }
+        let mut panes = ui.lookup_all_where(page, |ui, n| ui.type_name(n) == "ScrollPane");
+        if ui.type_name(page) == "ScrollPane" && !panes.contains(&page) {
+            panes.insert(0, page);
+        }
+        for (pane, v) in panes.into_iter().zip(positions) {
+            ui.set_vvalue(pane, v);
+        }
+    });
+}
+
+/// `warmUp3d`'s invisible holder (kept so the window's layers are the same as Java's; there is no 3D to warm up).
+fn warm_up_holder(ui: &mut Ui, layers: NodeId) {
+    let warm = ui.group(&[]);
+    ui.resize(warm, 2.0, 2.0);
+    let glow = ui.region();
+    ui.set_style(glow, "-fx-background-color: -velo-accent; -fx-effect: dropshadow(gaussian, -velo-accent-glow, 18, 0.4, 0, 0);");
+    ui.resize(glow, 2.0, 2.0);
+    let holder = ui.pane(&[warm, glow]);
+    ui.set_managed(holder, false);
+    ui.set_mouse_transparent(holder, true);
+    ui.set_opacity(holder, 0.02);
+    ui.resize_relocate(holder, 0.0, 0.0, 4.0, 4.0);
+    ui.add(layers, holder);
+    widgets::later(ui, 25_000.0, move |ui| ui.dispose(holder));
+}
+
+/// `startLauncher`: the window and its shell. Returns the splash that goes over it.
+pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) -> Splash {
+    let layers = ui.stack(&[]);
+    let root = ui.border_pane();
+    ui.add_class(root, "root");
+    let content = ui.stack(&[]);
+    ui.set_padding(content, (24.0, 32.0, 22.0, 32.0));
+    // a page bigger than the space is clipped, never laid over the top bar
+    widgets::follow_clip(ui, content, 0.0);
+    ui.set_min_size(content, 0.0, 0.0);
+    ui.set_alignment(content, Pos::TopLeft);
+
+    let title = if app.env.dev { "Velo Client Tester" } else { "Velo Client Launcher" };
+    let logo = if app.env.dev { "logo-dev.png" } else { "logo.png" };
+    let win = match offscreen {
+        Some((w, h)) => ui.offscreen(layers, w, h),
+        None => {
+            let config = app.env.config();
+            let spec = WindowSpec {
+                title: title.into(),
+                undecorated: true,
+                width: 1500.0,
+                height: 940.0,
+                min_width: MIN_WIDTH,
+                min_height: MIN_HEIGHT,
+                icon: res::bytes(logo).map(|b| Arc::new(b.to_vec())),
+                app_id: "velo-client-launcher".into(),
+                placement: Some(Arc::new(move |screens: &[Bounds]| {
+                    window_placement::restore(&config, screens, 1500.0, 940.0, MIN_WIDTH, MIN_HEIGHT)
+                })),
+                ..Default::default()
+            };
+            ui.create_window(spec, layers)
+        }
+    };
+
+    // the side nav runs the full height on the left; the slim top strip and the page share the column next to it
+    let column = ui.border_pane();
+    let search = home_search::create(ui, |ui| crate::search::global_entries(ui));
+    let top_bar = Rc::new(TopBar::new(
+        ui,
+        crate::shell::top_bar::Host {
+            open_coins: |ui| app().navigate(ui, "coins"),
+            open_friends: |ui| app().navigate(ui, "friends"),
+            open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&app(), ui, anchor),
+            report_bug: |ui| app().show_placeholder_alert(ui, "Report a problem", "Bug reports aren't part of this launcher yet."),
+        },
+        search,
+    ));
+    let banner = offline_banner::build(ui, |ui| app().retry_online(ui));
+    let top = ui.vbox(0.0, &[top_bar.node, banner]);
+    ui.set_top(column, Some(top));
+    ui.set_center(column, Some(content));
+    ui.set_min_size(column, 0.0, 0.0);
+    let nav_rail = NavRail::new(
+        ui,
+        crate::shell::nav_rail::Host {
+            navigate: |ui, page| app().navigate(ui, page),
+            open_account_menu: |ui, anchor| crate::shell::menus::show_account_menu(&app(), ui, anchor),
+        },
+        app.env.dev,
+    );
+    ui.set_margin(nav_rail.node, (16.0, 0.0, 16.0, 16.0));
+    ui.set_left(root, Some(nav_rail.node));
+    ui.set_center(root, Some(column));
+
+    let backdrop = Backdrop::new(ui);
+    ui.insert(layers, 0, backdrop.node());
+    ui.add(layers, root);
+    let shell = Shell { win, root, layers, column, content, backdrop: backdrop.clone(), nav_rail, top_bar };
+    let _ = app.shell.set(shell.clone());
+
+    // the Play card's parts live in a bar that is never shown itself
+    let bar = launch_bar::LaunchBar::new(
+        ui,
+        launch_bar::Host {
+            open_profile_switcher: |ui, anchor| crate::shell::menus::show_profile_switcher(&app(), ui, anchor),
+            open_profile_options: |ui| app().navigate(ui, "profile"),
+            play: |ui, trigger, progress, status| crate::launch::play_current(&app(), ui, trigger, progress, status),
+            open_play_menu: |ui, anchor| crate::shell::menus::show_play_menu(&app(), ui, anchor),
+            relaunch: |ui| app().relaunch_current(ui),
+        },
+    );
+    let _ = app.launch_bar.set(bar);
+    app.refresh_account_badge(ui);
+
+    // the glass tint follows the scene's colours (blue scenes get blue glass)
+    backdrop.on_tint(|ui, _| app().apply_theme(ui));
+    app.apply_backdrop(ui);
+    warm_up_holder(ui, layers);
+    let logo_image = res::resource(logo, 240.0, 240.0);
+    let splash = Splash::new(ui, &app.theme(), logo_image, &format!("v{}", app.env.app_version));
+    ui.set_opacity(root, 0.0);
+    splash
+}
+
+/// The scene's own setup after the shell: theme, motion, keys, the window buttons.
+pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
+    let shell = app.shell();
+    ui.add(shell.layers, splash);
+    app.apply_theme(ui);
+    ui_motion::install(ui, shell.win);
+    let layers = shell.layers;
+    glass::watch(ui, layers, move || Some(layers));
+    let a = app.clone();
+    ui.add_accelerator(shell.win, KeyCode::K, Modifiers { ctrl: true, ..Default::default() }, move |ui| a.shell().top_bar.open_search(ui));
+    // our own window frame: the top bar is the title bar, with minimize / maximize / close on its right
+    let chrome = WindowChrome::install(shell.win);
+    chrome.drag_with(ui, shell.top_bar.node);
+    chrome.resize_with(ui);
+    let gap = widgets::region(ui, &["hairline-v"]);
+    ui.set_min_height(gap, 22.0);
+    ui.set_max_height(gap, 22.0);
+    ui.set_margin(gap, (0.0, 4.0, 0.0, 6.0));
+    let controls = chrome.controls(ui);
+    ui.add_class(controls, "top-icons");
+    ui.add_all(shell.top_bar.node, &[gap, controls]);
+    ui.add_class(shell.layers, "window-frame");
+    let layers = shell.layers;
+    chrome.on_maximized(ui, move |ui, maximized| ui.set_pseudo_class(layers, "maximized", maximized));
+}
+
+/// The application's start, run inside the UI loop.
+pub fn start(ui: &mut Ui, boot: Boot) {
+    let app = create(ui, boot, false);
+    let splash = build_splash(&app, ui, None);
+    let first_start = {
+        let alert = std::sync::Mutex::new(ui.handle());
+        startup::ensure_default_profile(&app.env, app.net.server().as_ref(), move |name, why| {
+            velo_system::log::info(format!("Fabric API for {name} didn't download: {why}"));
+            alert.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
+                crate::app::app().show_placeholder_alert(ui, "Fabric API", &format!("Couldn't install Fabric API into {name}: {why}"));
+            });
+        })
+    };
+    app_update::started(&app.updater);
+    let games = app.games.clone();
+    let accounts = app.net.accounts.clone();
+    games.instant_play.watch(move || accounts.load_cached().map(|s| crate::launch::account(&s)));
+    let mut intro = splash;
+    let node = intro.node;
+    let a = app.clone();
+    let splash = Rc::new(RefCell::new(None::<Splash>));
+    let holder = splash.clone();
+    intro.intro(ui, move |ui| {
+        if let Some(splash) = holder.borrow_mut().take() {
+            finish_startup(&a, ui, splash, first_start);
+        }
+    });
+    debug_assert_eq!(intro.node, node);
+    *splash.borrow_mut() = Some(intro);
+}
+
+/// Builds the services and the [`App`].
+pub fn create(ui: &mut Ui, boot: Boot, tour: bool) -> Rc<App> {
+    let Boot { env, net, updater, instance_lock, safe_graphics: _, cli_launch } = boot;
+    let games = Games::new(env.clone(), net.server());
+    if let Err(e) = velo_core::data::velo_paths::ensure_directories(&env) {
+        velo_system::log::info(format!("Failed to create the Velo Client folders: {e}"));
+    }
+    let state = State { theme: Some(velo_core::theme::store::load(&env)), active_page: "home".into(), ..Default::default() };
+    let app = Rc::new(App {
+        env,
+        net,
+        games,
+        updater,
+        tour,
+        shell: OnceCell::new(),
+        launch_bar: OnceCell::new(),
+        starting: Default::default(),
+        last_quick_play: Default::default(),
+        idle: RefCell::new(None),
+        periodic: Cell::new(false),
+        state: RefCell::new(state),
+    });
+    let _ = APP.with(|a| a.set(app.clone()));
+    // the single-instance lock lives as long as the process
+    std::mem::forget(instance_lock);
+    CLI_LAUNCH.with(|c| *c.borrow_mut() = cli_launch);
+    install_listeners(&app, ui);
+    app
+}
+
+thread_local! {
+    static CLI_LAUNCH: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Listeners of the services, handed to the UI thread.
+fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
+    fn post(ui: &mut Ui, f: fn(&Rc<App>, &mut Ui)) -> impl Fn() + Send + Sync + 'static {
+        let handle = std::sync::Mutex::new(ui.handle());
+        move || handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| f(&app_of_thread(), ui))
+    }
+    running::on_change(post(ui, |a, ui| a.running_changed(ui)));
+    app.net.store.on_wallet_changed(post(ui, |a, ui| a.refresh_coins(ui)));
+    app.net.store.on_plus_change(post(ui, |a, ui| a.apply_backdrop(ui)));
+    let heads = post(ui, |a, ui| a.refresh_account_badge(ui));
+    app.net.heads.on_change(move |uuid| {
+        let _ = uuid;
+        heads();
+    });
+    let party = post(ui, |a, ui| a.party_changed(ui));
+    app.net.social.add_party_listener(move |_| party());
+    let social = post(ui, |a, ui| a.refresh_friends_badge(ui));
+    app.net.social.add_listener(move |_| social());
+}
+
+fn app_of_thread() -> Rc<App> {
+    app()
+}
+
+fn build_splash(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) -> Splash {
+    let splash = build_shell(app, ui, offscreen);
+    dress_window(app, ui, splash.node);
+    splash
+}
+
+/// The rest of startup, once the splash is on screen: builds Home, reveals it, then everything that needs it.
+fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool) {
+    home::show(app, ui);
+    app.start_page_services(ui);
+    let shell = app.shell();
+    let node = splash.node;
+    splash.reveal(ui, shell.root, shell.column, move |ui| ui.dispose(node));
+    if first_start {
+        velo_system::log::info("First start: the import offer isn't part of this launcher yet");
+    }
+    app.install_idle_mode(ui);
+    install_relaunchers(app, ui);
+    let handle = std::sync::Mutex::new(ui.handle());
+    velo_system::single_instance::on_launch(move |request| {
+        handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| crate::launch::from_command_line(&crate::app::app(), ui, &request));
+    });
+    let handle = std::sync::Mutex::new(ui.handle());
+    velo_system::single_instance::on_activate(move || {
+        handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(|ui| {
+            let win = crate::app::app().shell().win;
+            ui.set_iconified(win, false);
+        });
+    });
+    if let Some(request) = CLI_LAUNCH.with(|c| c.borrow_mut().take()) {
+        crate::launch::from_command_line(app, ui, &request);
+    }
+    velo_system::instant_play::install_exit_hook();
+    startup::refresh_profiles_later(app.env.clone());
+    if velo_system::native_crash::offer(&app.env).is_some() {
+        velo_system::log::info("A native crash was found; the report dialog isn't part of this launcher yet");
+    }
+    app.attempt_silent_sign_in(ui);
+}
+
+fn install_relaunchers(app: &Rc<App>, ui: &mut Ui) {
+    let message: velo_net::party::mod_fix::MessageFn = {
+        let handle = std::sync::Mutex::new(ui.handle());
+        Arc::new(move |title: String, text: String| {
+            handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| crate::app::app().show_placeholder_alert(ui, &title, &text));
+        })
+    };
+    let launch = |ui: &mut Ui| {
+        let handle = std::sync::Mutex::new(ui.handle());
+        move |instance: Instance, server: Option<String>| {
+            handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| crate::launch::with_bar(&crate::app::app(), ui, instance, server));
+        }
+    };
+    app.net.mod_fix.start(Arc::new(launch(ui)), message.clone());
+    let world = launch(ui);
+    app.net.world_relaunch.start(Arc::new(move |instance| world(instance, None)), message);
+}
+
+impl App {
+    /// What `buildTopBar` starts: news, coins, the update checks and the badges.
+    pub fn start_page_services(self: &Rc<Self>, ui: &mut Ui) {
+        self.refresh_news(ui, false);
+        self.refresh_coins(ui);
+        self.check_for_updates(ui);
+        if !self.periodic.replace(true) && !self.tour {
+            let app = self.clone();
+            let every = 3.0 * 3_600_000.0;
+            let timer = ui.timeline(vec![KeyFrame::new(every, vec![]).with_action(move |ui| {
+                if !app.launcher_update_ready() {
+                    app.check_for_updates(ui);
+                }
+            })]);
+            ui.set_cycle_count(timer, INDEFINITE);
+            ui.play(timer);
+        }
+        self.refresh_friends_badge(ui);
+    }
+}

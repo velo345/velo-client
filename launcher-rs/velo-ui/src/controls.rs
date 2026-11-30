@@ -124,8 +124,8 @@ impl Ui {
 
     fn graphic_pref(&mut self, g: NodeId, width: f64, dim: Dim) -> f64 {
         match dim {
-            Dim::Width => bounded(self.pref_width(g, -1.0), self.min_width(g, -1.0), self.max_width(g, -1.0)),
-            Dim::Height => bounded(self.pref_height(g, width), self.min_height(g, width), self.max_height(g, width)),
+            Dim::Width => bounded(self.min_width(g, -1.0), self.pref_width(g, -1.0), self.max_width(g, -1.0)),
+            Dim::Height => bounded(self.min_height(g, width), self.pref_height(g, width), self.max_height(g, width)),
         }
     }
 
@@ -344,14 +344,20 @@ impl Ui {
             if self.is_resizable(g) {
                 let (rw, rh) = match self.content_bias(g) {
                     Some(Orientation::Horizontal) => {
-                        let gw = bounded(w, self.min_width(g, -1.0), self.max_width(g, -1.0));
-                        (gw, bounded(h, self.min_height(g, gw), self.max_height(g, gw)))
+                        let gw = { let (a, b) = (self.min_width(g, -1.0), self.max_width(g, -1.0)); bounded(a, w, b) };
+                        let (a, b) = (self.min_height(g, gw), self.max_height(g, gw));
+                        (gw, bounded(a, h, b))
                     }
                     Some(Orientation::Vertical) => {
-                        let gh = bounded(h, self.min_height(g, -1.0), self.max_height(g, -1.0));
-                        (bounded(w, self.min_width(g, gh), self.max_width(g, gh)), gh)
+                        let gh = { let (a, b) = (self.min_height(g, -1.0), self.max_height(g, -1.0)); bounded(a, h, b) };
+                        let (a, b) = (self.min_width(g, gh), self.max_width(g, gh));
+                        (bounded(a, w, b), gh)
                     }
-                    None => (bounded(w, self.min_width(g, -1.0), self.max_width(g, -1.0)), bounded(h, self.min_height(g, -1.0), self.max_height(g, -1.0))),
+                    None => {
+                        let (a, b) = (self.min_width(g, -1.0), self.max_width(g, -1.0));
+                        let (c, d) = (self.min_height(g, -1.0), self.max_height(g, -1.0));
+                        (bounded(a, w, b), bounded(c, h, d))
+                    }
                 };
                 self.resize(g, rw, rh);
                 gw = rw;
@@ -369,12 +375,13 @@ impl Ui {
             gh = b.h;
         }
         // wrapping area for the text
-        let mut wrap_w = w.max(0.0);
-        let mut wrap_h = h.max(0.0);
+        // not clamped: with no room left Java's text width goes negative and pulls the content (graphic) along
+        let mut wrap_w = w;
+        let mut wrap_h = h;
         if !ignore_graphic && !ignore_text {
             match cd {
-                ContentDisplay::Left | ContentDisplay::Right => wrap_w = (wrap_w - gw - gap0).max(0.0),
-                ContentDisplay::Top | ContentDisplay::Bottom => wrap_h = (wrap_h - gh - gap0).max(0.0),
+                ContentDisplay::Left | ContentDisplay::Right => wrap_w = wrap_w - gw - gap0,
+                ContentDisplay::Top | ContentDisplay::Bottom => wrap_h = wrap_h - gh - gap0,
                 _ => {}
             }
         }
@@ -387,15 +394,16 @@ impl Ui {
             clip = false;
         } else {
             let spec = &style.font;
+            let (room_w, room_h) = (wrap_w.max(0.0), wrap_h.max(0.0));
             let displayed = if style.wrap_text {
-                text::clipped_wrapped(spec, &s, wrap_w, wrap_h, style.line_spacing, style.overrun)
+                text::clipped_wrapped(spec, &s, room_w, room_h, style.line_spacing, style.overrun)
             } else if s.contains('\n') {
-                s.split('\n').map(|l| text::clipped(spec, l, wrap_w, style.overrun)).collect::<Vec<_>>().join("\n")
+                s.split('\n').map(|l| text::clipped(spec, l, room_w, style.overrun)).collect::<Vec<_>>().join("\n")
             } else {
-                text::clipped(spec, &s, wrap_w, style.overrun)
+                text::clipped(spec, &s, room_w, style.overrun)
             };
             let displayed = displayed.strip_suffix('\n').unwrap_or(&displayed).to_string();
-            layout = text::layout_cached(spec, &displayed, if style.wrap_text { wrap_w } else { 0.0 }, style.line_spacing, true);
+            layout = text::layout_cached(spec, &displayed, if style.wrap_text { room_w } else { 0.0 }, style.line_spacing, true);
             shown = displayed;
             tw = self.snap_size(id, layout.width.min(wrap_w));
             th = self.snap_size(id, layout.height.min(wrap_h));

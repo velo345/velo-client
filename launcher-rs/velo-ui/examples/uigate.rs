@@ -80,6 +80,34 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
             }
             p
         }
+        "DialogPane" => {
+            let mut d = velo_ui::dialog::Dialog::default();
+            d.header_text = str_of("header").map(String::from);
+            d.content_text = str_of("contentText").map(String::from);
+            d.content = s.get("content").map(|c| build(ui, c));
+            for b in s.get("buttons").and_then(Value::as_array).into_iter().flatten() {
+                use velo_ui::dialog::ButtonType;
+                let name = b.as_str().unwrap();
+                d.buttons.push(match name {
+                    "OK" => ButtonType::ok(),
+                    "CANCEL" => ButtonType::cancel(),
+                    "YES" => ButtonType::yes(),
+                    "NO" => ButtonType::no(),
+                    "CLOSE" => ButtonType::close(),
+                    other => ButtonType::new(other, 'O'),
+                });
+            }
+            let h = ui.build_dialog(d);
+            // ButtonBarSkin gives every button the widest one's width
+            let pane = h.pane;
+            ui.apply_css(pane);
+            let widest = h.buttons.iter().fold(70.0_f64, |w, b| w.max(ui.pref_width(b.1, -1.0)));
+            for (_, b) in h.buttons.iter() {
+                ui.set_pref_width(*b, widest);
+            }
+            pane
+        }
+        "RidgelineView" => velo_ui::ridgeline_view::RidgelineView::new(ui).node(),
         "Text" => ui.text(""),
         "Rectangle" => ui.rectangle(f("w").unwrap_or(0.0), f("h").unwrap_or(0.0)),
         "Circle" => ui.circle(f("r").unwrap_or(0.0)),
@@ -149,7 +177,7 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
         ui.set_pref_wrap_length(n, v);
     }
     if let Some(v) = str_of("text") {
-        if t != "TitledPane" {
+        if t != "TitledPane" && t != "DialogPane" {
             ui.set_text(n, v);
         }
     }
@@ -229,6 +257,12 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
             if let Some(p) = c.get("vgrow").and_then(Value::as_str) {
                 ui.set_vgrow(k, priority(p));
             }
+            if let Some(x) = c.get("x").and_then(Value::as_f64) {
+                ui.set_layout_x(k, x);
+            }
+            if let Some(y) = c.get("y").and_then(Value::as_f64) {
+                ui.set_layout_y(k, y);
+            }
             if let Some(a) = c.get("align").and_then(Value::as_str).and_then(Pos::parse) {
                 ui.set_child_alignment(k, a);
             }
@@ -270,6 +304,11 @@ fn main() {
         ui.set_fixed_clock(Some(0));
         let root = build(&mut ui, &scene["root"]);
         let win = ui.offscreen(root, scene["w"].as_f64().unwrap(), scene["h"].as_f64().unwrap());
+        // GATE_SCALE=1.25 compares with JavaFX run with -Dglass.gtk.uiScale=1.25
+        if let Some(scale) = std::env::var("GATE_SCALE").ok().and_then(|v| v.parse::<f64>().ok()) {
+            ui.set_window_scale(win, scale);
+            ui.settle();
+        }
         let dump = ui.dump_bounds(win);
         std::fs::write(out.join(format!("{name}.json")), serde_json::to_string_pretty(&dump).unwrap()).expect("write");
         ui.save_png(win, &out.join(format!("{name}.png"))).expect("png");

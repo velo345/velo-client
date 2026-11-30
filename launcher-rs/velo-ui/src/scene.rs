@@ -44,10 +44,11 @@ impl Ui {
                 let b = self.geometry_bounds(g);
                 match (&n.style.stroke, geometry_path(g)) {
                     // JavaFX's layout bounds of a shape take in its (centred) stroke
-                    (Some(_), Some(path)) => {
+                    (Some(_), Some(path)) if n.style.stroke_type != crate::style::StrokeType::Inside => {
                         let mut p = skia_safe::Paint::default();
                         p.set_style(skia_safe::paint::Style::Stroke);
-                        p.set_stroke_width(n.style.stroke_width as f32);
+                        let grow = if n.style.stroke_type == crate::style::StrokeType::Outside { 2.0 } else { 1.0 };
+                        p.set_stroke_width((n.style.stroke_width * grow) as f32);
                         p.set_stroke_cap(cap(n.style.stroke_line_cap));
                         p.set_stroke_join(join(n.style.stroke_line_join));
                         match stroke_outline(&path, &p) {

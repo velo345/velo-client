@@ -20,6 +20,23 @@ pub(crate) struct TiGeom {
     pub display: String,
 }
 
+impl TextInputData {
+    /// (vertical bar width, horizontal bar height) the viewport hints add; plus the scroll pane's padding.
+    fn children_bar_breadth(&self, ui: &mut Ui, id: NodeId) -> (f64, f64) {
+        let vsb = ui.n(id).children.last().copied();
+        let width = match vsb {
+            Some(b) if matches!(ui.n(b).kind, Kind::ScrollBar(_)) => ui.pref_width(b, -1.0),
+            _ => 0.0,
+        };
+        // the horizontal bar is as thick as its padding (its buttons are empty)
+        let height = match vsb {
+            Some(b) if matches!(ui.n(b).kind, Kind::ScrollBar(_)) => ui.snapped_insets(b).vertical(),
+            _ => 0.0,
+        };
+        (width + 2.0, height + 2.0)
+    }
+}
+
 impl Ui {
     fn new_input(&mut self, text: &str, multiline: bool, password: bool, class: &'static str, type_name: &'static str) -> NodeId {
         let data = TextInputData {
@@ -201,26 +218,18 @@ impl Ui {
                 Dim::Height => i.vertical() + text::layout_cached(&font, &t.text, 0.0, 0.0, true).height,
             };
         }
+        // TextAreaSkin: a ScrollPane (1 px padding) around the content; like every SkinBase the preferred size leaves
+        // the control's own insets out, the minimum keeps them
         let c = self.content_insets(id);
-        let line = text::layout_cached(&font, "", 0.0, 0.0, true).line_height;
-        match dim {
-            Dim::Width => {
-                if which == 0 {
-                    i.horizontal() + c.horizontal() + self.char_w(id)
-                } else {
-                    i.horizontal() + c.horizontal() + t.pref_column_count as f64 * self.char_w(id)
-                }
-            }
-            Dim::Height => {
-                if which == 0 {
-                    i.vertical() + c.vertical() + line
-                } else {
-                    i.vertical() + c.vertical() + t.pref_row_count as f64 * line
-                }
-            }
+        let line = text::layout_mode(&font, "", 0.0, 0.0, false).line_height;
+        let char_w = self.char_w(id);
+        let bars = t.children_bar_breadth(self, id);
+        match (dim, which) {
+            (Dim::Width, 0) => i.horizontal() + char_w + c.horizontal() + bars.0,
+            (Dim::Width, _) => t.pref_column_count as f64 * char_w + c.horizontal() + bars.0,
+            (Dim::Height, 0) => i.vertical() + line + c.vertical() + bars.1,
+            (Dim::Height, _) => t.pref_row_count as f64 * line + c.vertical() + bars.1,
         }
-        .max(0.0)
-            + 0.0 * arg
     }
 
     pub(crate) fn text_input_max(&mut self, id: NodeId, dim: Dim, arg: f64) -> f64 {
@@ -239,7 +248,7 @@ impl Ui {
         let l = text::layout_cached(&font, &t.text, 0.0, 0.0, true);
         if t.multiline {
             let c = self.content_insets(id);
-            return i.top + c.top + l.ascent;
+            return i.top + 1.0 + c.top + l.ascent;
         }
         // the field centres its text in the content area (`-fx-alignment`)
         let inner_h = self.n(id).height - i.vertical();
@@ -342,7 +351,12 @@ impl Ui {
             Some(&b) if matches!(self.n(b).kind, Kind::ScrollBar(_)) && self.n(b).visible => self.n(b).width,
             _ => 0.0,
         };
-        let inner = Bounds::new(i.left + c.left, i.top + c.top, (n.width - i.horizontal() - c.horizontal() - bar_w).max(0.0), (n.height - i.vertical() - c.vertical()).max(0.0));
+        let inner = Bounds::new(
+            i.left + 1.0 + c.left,
+            i.top + 1.0 + c.top,
+            (n.width - i.horizontal() - 2.0 - c.horizontal() - bar_w).max(0.0),
+            (n.height - i.vertical() - 2.0 - c.vertical()).max(0.0),
+        );
         let wrap = if t.wrap { inner.w } else { 0.0 };
         let layout = text::layout_cached(font, &display, wrap, 0.0, true);
         TiGeom { layout, x: inner.x - t.scroll_x, y: inner.y - t.scroll_y, inner, display }

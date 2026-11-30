@@ -98,7 +98,7 @@ impl Face {
     /// Logical bounds (a bare `Text`): ascent and line height without the cap-height balancing.
     pub fn logical_metrics(&self, size: f32) -> (f32, f32) {
         let scale = size / self.upem;
-        let ascent = -self.ascender * scale;
+        let ascent = self.ascender * scale;
         let descent = -self.descender * scale;
         (ascent, ascent + descent)
     }
@@ -184,10 +184,11 @@ impl Library {
         if let Some(face) = self.resolved.get(&key) {
             return face.clone();
         }
+        // none of the bundled families has an italic cut: JavaFX then answers with the regular one, bold or not
         let found = self
             .families
             .get(&key.0)
-            .and_then(|(regular, b)| if bold { b.clone().or(regular.clone()) } else { regular.clone().or(b.clone()) })
+            .and_then(|(regular, b)| if bold && !italic { b.clone().or(regular.clone()) } else { regular.clone().or(b.clone()) })
             .or_else(|| self.full.get(&key.0).cloned())
             .or_else(|| match key.0.as_str() {
                 "system" | "sansserif" | "sans-serif" => None,
@@ -242,7 +243,8 @@ pub fn skia_font(face: &Face, size: f64) -> Font {
     let mut f = Font::new(face.typeface.clone(), size as f32);
     f.set_subpixel(true);
     f.set_edging(font::Edging::AntiAlias);
-    f.set_hinting(skia_safe::FontHinting::Slight);
+    // JavaFX rasterises unhinted
+    f.set_hinting(skia_safe::FontHinting::None);
     f.set_linear_metrics(true);
     f
 }
@@ -299,9 +301,23 @@ impl Layout {
 
     /// Draws the lines with their left edges at `x` + alignment offset within `box_width`; `y` is the layout's top.
     pub fn draw(&self, canvas: &skia_safe::Canvas, x: f64, y: f64, box_width: f64, align: crate::node::TextAlignment, paint: &skia_safe::Paint) {
+        self.draw_smoothed(canvas, x, y, box_width, align, paint, false)
+    }
+
+    /// `lcd`: Modena's `.text { -fx-font-smoothing-type: lcd }`; like JavaFX only for fully opaque paint.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_smoothed(&self, canvas: &skia_safe::Canvas, x: f64, y: f64, box_width: f64, align: crate::node::TextAlignment, paint: &skia_safe::Paint, lcd: bool) {
         use crate::node::TextAlignment;
-        let main = skia_font(&self.face, self.size);
-        let extras: Vec<Font> = self.extra_faces.iter().map(|f| skia_font(f, self.size)).collect();
+        let lcd = lcd && paint.alpha_f() >= 1.0 && paint.shader().is_none();
+        let smoothed = |face: &Face| {
+            let mut f = skia_font(face, self.size);
+            if lcd {
+                f.set_edging(font::Edging::SubpixelAntiAlias);
+            }
+            f
+        };
+        let main = smoothed(&self.face);
+        let extras: Vec<Font> = self.extra_faces.iter().map(|f| smoothed(f)).collect();
         for (i, line) in self.lines.iter().enumerate() {
             let offset = match align {
                 TextAlignment::Center => (box_width - line.width) / 2.0,
@@ -410,8 +426,10 @@ pub fn layout_mode(spec: &FontSpec, text: &str, wrap: f64, line_spacing: f64, ce
         paragraph_start += paragraph.len() + 1;
     }
     let n = lines.len() as f64;
-    // a wrapped Text is as wide as its wrapping width
-    let full = if wrap > 0.0 { wrap } else { lines.iter().map(|l| l.full_width).fold(0.0, f64::max) };
+    let full = lines.iter().map(|l| l.full_width).fold(0.0, f64::max);
+    // a text that had to wrap reports the wrapping width, one that fitted its own
+    let wrapped = lines.len() > text.split('\n').count();
+    let full = if wrap <= 0.0 { full } else if wrapped { wrap } else { full.min(wrap) };
     let line_height = line_height as f64 + leading as f64;
     let height = n * line_height - leading as f64 + (n - 1.0) * line_spacing;
     Layout { face, extra_faces: extra, size: spec.size, lines, width: full, height, ascent: ascent as f64, line_height, spacing: line_spacing }
@@ -496,7 +514,6 @@ pub fn clipped(spec: &FontSpec, text: &str, available: f64, overrun: crate::node
     let chars: Vec<char> = text.chars().collect();
     let l = layout(spec, text, 0.0, 0.0);
     let glyphs: Vec<Glyph> = l.lines.iter().flat_map(|line| line.glyphs.iter().copied()).collect();
-    let fits = |n: usize| glyphs.get(n).map_or(true, |g| (g.x + g.advance) as f64 <= room);
     match overrun {
         Overrun::LeadingEllipsis => {
             let total = l.lines[0].full_width;
@@ -530,9 +547,11 @@ pub fn clipped(spec: &FontSpec, text: &str, available: f64, overrun: crate::node
             format!("{h}{ellipsis}{t}")
         }
         _ => {
-            let mut n = 0;
-            while n < chars.len() && fits(n) {
-                n += 1;
+            // computeTruncationIndex: the character under the point 2 px before the room ends
+            let at = room - 2.0;
+            let mut n = glyphs.iter().position(|g| at < (g.x + g.advance) as f64).unwrap_or(chars.len());
+            if n >= chars.len() {
+                return text.to_string();
             }
             if overrun == Overrun::WordEllipsis {
                 if let Some(space) = chars[..n].iter().rposition(|c| c.is_whitespace()) {
@@ -544,27 +563,34 @@ pub fn clipped(spec: &FontSpec, text: &str, available: f64, overrun: crate::node
     }
 }
 
-/// Wrapped text that has to fit into `max_height`: the lines that fit, the last one ending in "...".
+/// `Utils.computeClippedWrappedText` (trailing styles): cut at the first line that starts below `max_height`, then
+/// drop characters until text and ellipsis fit.
 pub fn clipped_wrapped(spec: &FontSpec, text: &str, wrap: f64, max_height: f64, line_spacing: f64, overrun: crate::node::Overrun) -> String {
-    let l = layout(spec, text, wrap, line_spacing);
-    if l.height <= max_height + 0.001 || l.lines.len() <= 1 {
+    let ellipsis = if overrun == crate::node::Overrun::Clip { "" } else { "..." };
+    let height = max_height + line_spacing;
+    let one = layout_cached(spec, "...", 0.0, line_spacing, true);
+    if wrap < width(spec, ellipsis) || height < one.height {
         return text.to_string();
     }
-    let step = l.line_height + line_spacing;
-    let keep = (((max_height + line_spacing + 0.001) / step).floor() as usize).clamp(1, l.lines.len());
-    if keep >= l.lines.len() {
+    let wrap = wrap.ceil();
+    // the byte where the line under y = height starts, if there is one
+    let hit = |s: &str| -> Option<usize> {
+        let l = layout_cached(spec, s, wrap, line_spacing, true);
+        let index = ((height + 0.001) / (l.line_height + line_spacing)).floor() as usize;
+        l.lines.get(index).map(|line| line.start)
+    };
+    let Some(at) = hit(text) else { return text.to_string() };
+    if at == 0 || at >= text.len() {
         return text.to_string();
     }
-    let last = &l.lines[keep - 1];
-    let mut head = text[..last.start].to_string();
-    let rest = text[last.start..last.end.min(text.len())].trim_end();
-    let mut tail = rest.to_string();
-    if overrun != crate::node::Overrun::Clip {
-        while !tail.is_empty() && width(spec, &format!("{tail}...")) > wrap {
-            tail.pop();
+    let mut head = text[..at].to_string();
+    loop {
+        let result = format!("{head}{ellipsis}");
+        match hit(&result) {
+            Some(h) if h > 0 && h < result.len() && !head.is_empty() => {
+                head.pop();
+            }
+            _ => return result,
         }
-        tail.push_str("...");
     }
-    head.push_str(&tail);
-    head
 }

@@ -270,18 +270,13 @@ fn write_value(out: &mut String, v: &Value) {
     }
 }
 
-/// Gson leaves out members whose value is null.
+/// `JsonElement.toString()` keeps null members (only `Gson` itself leaves them out).
 fn write_object(out: &mut String, o: &Object) {
     out.push('{');
-    let mut first = true;
-    for (k, v) in &o.0 {
-        if *v == Value::Null {
-            continue;
-        }
-        if !first {
+    for (i, (k, v)) in o.0.iter().enumerate() {
+        if i > 0 {
             out.push(',');
         }
-        first = false;
         write_string(out, k);
         out.push(':');
         write_value(out, v);

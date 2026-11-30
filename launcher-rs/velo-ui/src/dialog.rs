@@ -64,6 +64,8 @@ const BUTTON_MIN_WIDTH: f64 = 70.0;
 
 /// DialogPane's own layout.
 struct PaneLayout {
+    /// The header panel; without a header text it stays empty at the top left.
+    panel: NodeId,
     header: Option<NodeId>,
     graphic: Option<NodeId>,
     content: NodeId,
@@ -100,9 +102,6 @@ impl PaneLayout {
 }
 
 impl Custom for PaneLayout {
-    fn content_bias(&self, _ui: &Ui, _id: NodeId) -> Option<Orientation> {
-        Some(Orientation::Horizontal)
-    }
     fn compute_min_width(&self, ui: &mut Ui, id: NodeId, _h: f64) -> Option<f64> {
         Some(self.width_of(ui, id, false))
     }
@@ -116,6 +115,12 @@ impl Custom for PaneLayout {
         Some(self.height_of(ui, id, w, true))
     }
     fn layout_children(&self, ui: &mut Ui, id: NodeId) {
+        // DialogPane grows itself to the height it prefers at its width
+        let width = ui.width(id).max(ui.min_width(id, -1.0));
+        let (min, pref, max) = (ui.min_height(id, width), ui.pref_height(id, width), ui.max_height(id, width));
+        if pref > ui.height(id) && pref > min {
+            ui.resize(id, width, crate::geom::bounded(min, pref, max));
+        }
         let i = ui.snapped_insets(id);
         let (w, h) = (ui.width(id), ui.height(id) - i.vertical());
         let header_h = self.header.map_or(0.0, |n| ui.pref_height(n, w));
@@ -133,6 +138,7 @@ impl Custom for PaneLayout {
                 y += header_h;
             }
             None => {
+                ui.resize_relocate(self.panel, x, y, 0.0, 0.0);
                 if let Some(g) = self.graphic {
                     ui.resize_relocate(g, x, y, gw, gh);
                     x += gw;
@@ -142,6 +148,33 @@ impl Custom for PaneLayout {
         ui.resize_relocate(self.content, x, y, w - gw - i.horizontal(), content_h);
         y += if self.header.is_some() { content_h } else { gh.max(content_h) };
         ui.resize_relocate(self.bar, i.left, y, w - i.horizontal(), bar_h);
+    }
+}
+
+/// ButtonBarSkin keeps SkinBase's sizes: preferred without the control's insets, minimum with them.
+struct ButtonBar {
+    container: NodeId,
+}
+
+impl Custom for ButtonBar {
+    fn compute_pref_width(&self, ui: &mut Ui, _id: NodeId, _h: f64) -> Option<f64> {
+        Some(ui.pref_width(self.container, -1.0))
+    }
+    fn compute_pref_height(&self, ui: &mut Ui, _id: NodeId, _w: f64) -> Option<f64> {
+        Some(ui.pref_height(self.container, -1.0))
+    }
+    fn compute_min_width(&self, ui: &mut Ui, id: NodeId, _h: f64) -> Option<f64> {
+        let i = ui.snapped_insets(id);
+        Some(i.left + ui.min_width(self.container, -1.0) + i.right)
+    }
+    fn compute_min_height(&self, ui: &mut Ui, id: NodeId, _w: f64) -> Option<f64> {
+        let i = ui.snapped_insets(id);
+        Some(i.top + ui.min_height(self.container, -1.0) + i.bottom)
+    }
+    fn layout_children(&self, ui: &mut Ui, id: NodeId) {
+        let i = ui.snapped_insets(id);
+        let area = Bounds::new(i.left, i.top, ui.width(id) - i.horizontal(), ui.height(id) - i.vertical());
+        ui.layout_in_area(id, self.container, area, -1.0, Insets::EMPTY, true, true, HPos::Center, VPos::Center);
     }
 }
 
@@ -220,7 +253,6 @@ impl DialogHandle {
 
 impl Ui {
     pub fn build_dialog(&mut self, dialog: Dialog) -> DialogHandle {
-        let mut children = Vec::new();
         let mut header = None;
         let mut header_label = None;
         let mut graphic_holder = None;
@@ -230,18 +262,22 @@ impl Ui {
             self.set_classes(c, &["graphic-container"]);
             c
         });
+        // the same children, in the same order, as DialogPane keeps them
+        let panel = self.grid();
+        self.set_max_width(panel, MAX);
+        let mut children = vec![panel];
         if has_header {
+            self.set_classes(panel, &["header-panel"]);
             let label = self.label(dialog.header_text.as_deref().unwrap_or(""));
             self.set_wrap_text(label, true);
             self.set_alignment(label, Pos::CenterLeft);
             self.set_max_size(label, MAX, MAX);
-            let panel = self.grid();
-            self.set_classes(panel, &["header-panel"]);
-            self.set_max_width(panel, MAX);
             self.grid_add(panel, label, 0, 0, 1, 1);
-            if let Some(g) = graphic_container {
-                self.grid_add(panel, g, 1, 0, 1, 1);
-            }
+            let g = match graphic_container {
+                Some(g) => g,
+                None => self.stack(&[]),
+            };
+            self.grid_add(panel, g, 1, 0, 1, 1);
             self.set_column_constraints(
                 panel,
                 vec![
@@ -251,32 +287,30 @@ impl Ui {
             );
             header = Some(panel);
             header_label = Some(label);
-            children.push(panel);
-        } else if let Some(g) = graphic_container {
-            graphic_holder = Some(g);
-            children.push(g);
+        } else {
+            if let Some(g) = graphic_container {
+                graphic_holder = Some(g);
+                children.push(g);
+            }
         }
-        let content = match dialog.content {
+        let text = dialog.content_text.clone().unwrap_or_default();
+        let text_label = self.label(&text);
+        self.add_class(text_label, "content");
+        self.set_max_size(text_label, MAX, MAX);
+        self.set_wrap_text(text_label, true);
+        self.set_pref_width(text_label, 360.0);
+        self.set_shown(text_label, dialog.content.is_none() && !text.is_empty());
+        children.push(text_label);
+        let custom_content = dialog.content;
+        let content = match custom_content {
             Some(c) => {
                 if !self.has_class(c, "content") {
                     self.add_class(c, "content");
                 }
                 c
             }
-            None => {
-                let text = dialog.content_text.clone().unwrap_or_default();
-                let l = self.label(&text);
-                self.add_class(l, "content");
-                self.set_max_size(l, MAX, MAX);
-                self.set_wrap_text(l, true);
-                self.set_pref_width(l, 360.0);
-                if text.is_empty() {
-                    self.set_shown(l, false);
-                }
-                l
-            }
+            None => text_label,
         };
-        children.push(content);
         // the button bar
         let mut types = dialog.buttons.clone();
         let rank = |d: char| LINUX_ORDER.find(d).unwrap_or(LINUX_ORDER.find('U').unwrap_or(0));
@@ -299,11 +333,12 @@ impl Ui {
             self.add(container, b);
             buttons.push((kind.clone(), b));
         }
-        let bar = self.stack(&[container]);
+        let bar = self.custom("ButtonBar", ButtonBar { container }, &[container]);
         self.set_classes(bar, &["button-bar"]);
         self.set_max_width(bar, MAX);
         children.push(bar);
-        let pane = self.custom("DialogPane", PaneLayout { header, graphic: graphic_holder, content, bar }, &children);
+        children.extend(custom_content);
+        let pane = self.custom("DialogPane", PaneLayout { panel, header, graphic: graphic_holder, content, bar }, &children);
         self.add_class(pane, "dialog-pane");
         if dialog.alert_type != AlertType::None {
             self.add_class(pane, "alert");
@@ -373,8 +408,8 @@ impl Ui {
         for (_, b) in handle.buttons.iter() {
             self.set_pref_width(*b, widest);
         }
-        let w = self.pref_width(pane, -1.0).min(ww);
-        let h = self.pref_height(pane, w).min(wh);
+        let w = crate::geom::bounded(self.min_width(pane, -1.0), self.pref_width(pane, -1.0), ww);
+        let h = crate::geom::bounded(self.min_height(pane, w), self.pref_height(pane, w), wh);
         self.set_popup_position(popup, ((ww - w) / 2.0).round(), ((wh - h) / 2.0).round());
         // pop in
         self.set_opacity(pane, 0.0);

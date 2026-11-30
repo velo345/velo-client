@@ -23,6 +23,9 @@ public class DumpUi {
 	static final String[] FONTS = {"Audiowide-Regular", "Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "GeistMono-Medium",
 			"GeistMono-SemiBold", "ArchivoSemiExpanded-Bold", "ArchivoSemiExpanded-ExtraBold", "Monocraft-Regular", "Monocraft-Bold"};
 
+	/** DUMP_DEBUG=1 walks into skins and prints sizes and insets (for finding a difference, not for the gate). */
+	static final boolean DEBUG = System.getenv("DUMP_DEBUG") != null;
+
 	public static void main(String[] args) throws Exception {
 		Platform.startup(() -> {
 			try {
@@ -32,8 +35,12 @@ public class DumpUi {
 				run(args[0], args[1]);
 			} catch (Throwable t) {
 				t.printStackTrace();
+				System.out.flush();
+				Runtime.getRuntime().halt(1);
 			}
-			Platform.exit();
+			// the toolkit's own shutdown can hang inside the virtual session
+			System.out.flush();
+			Runtime.getRuntime().halt(0);
 		});
 	}
 
@@ -52,6 +59,7 @@ public class DumpUi {
 			Stage stage = new Stage();
 			stage.setScene(scene);
 			stage.show();
+			System.out.println(name + " output scale " + stage.getOutputScaleX());
 			for (int i = 0; i < 3; i++) {
 				root.applyCss();
 				((Parent) root).layout();
@@ -83,7 +91,11 @@ public class DumpUi {
 		if (n instanceof Text t) o.addProperty("text", t.getText());
 		if (n instanceof Labeled || n instanceof TextInputControl) {
 			try {
-				Node text = n.lookup(".text");
+				// the control's own text node, not one inside its graphic
+				Node text = null;
+				for (Node child : ((Parent) n).getChildrenUnmodifiable()) {
+					if (child instanceof Text) text = child;
+				}
 				if (text != null && n instanceof Labeled) {
 					Bounds tb = root.sceneToLocal(text.localToScene(text.getLayoutBounds()));
 					o.addProperty("tx", round(tb.getMinX()));
@@ -95,9 +107,15 @@ public class DumpUi {
 			} catch (RuntimeException ignored) {
 			}
 		}
+		if (DEBUG && n instanceof Region r) {
+			o.addProperty("dbg", "pw=" + round(r.prefWidth(-1)) + " ph=" + round(r.prefHeight(-1)) + " mh=" + round(r.minHeight(-1)) + " pad=" + r.getPadding()
+					+ " ins=" + r.getInsets());
+		}
 		out.add(o);
 		List<Node> kids = new ArrayList<>();
-		if (n instanceof ScrollPane sp) {
+		if (DEBUG && n instanceof Parent p) {
+			kids.addAll(p.getChildrenUnmodifiable());
+		} else if (n instanceof ScrollPane sp) {
 			if (sp.getContent() != null) kids.add(sp.getContent());
 		} else if (n instanceof Labeled l) {
 			if (l.getGraphic() != null) kids.add(l.getGraphic());
@@ -159,6 +177,45 @@ public class DumpUi {
 			case "ScrollPane" -> n = new ScrollPane();
 			case "ProgressBar" -> n = new ProgressBar();
 			case "Slider" -> n = new Slider();
+			case "RidgelineView" -> n = new net.veloclient.launcher.ui.RidgelineView();
+			case "ComboBox" -> {
+				ComboBox<String> box = new ComboBox<>();
+				if (s.has("items")) s.getAsJsonArray("items").forEach(i -> box.getItems().add(i.getAsString()));
+				if (s.has("selected")) box.getSelectionModel().select(s.get("selected").getAsInt());
+				n = box;
+			}
+			case "TitledPane" -> {
+				TitledPane tp = new TitledPane(s.has("text") ? s.get("text").getAsString() : "", s.has("content") ? build(s.getAsJsonObject("content")) : null);
+				tp.setAnimated(false);
+				if (s.has("expanded")) tp.setExpanded(s.get("expanded").getAsBoolean());
+				n = tp;
+			}
+			case "DialogPane" -> {
+				DialogPane d = new DialogPane();
+				if (s.has("header")) d.setHeaderText(s.get("header").getAsString());
+				if (s.has("contentText")) d.setContentText(s.get("contentText").getAsString());
+				if (s.has("content")) d.setContent(build(s.getAsJsonObject("content")));
+				if (s.has("buttons")) {
+					for (JsonElement b : s.getAsJsonArray("buttons")) {
+						String name = b.getAsString();
+						d.getButtonTypes().add(switch (name) {
+							case "OK" -> ButtonType.OK;
+							case "CANCEL" -> ButtonType.CANCEL;
+							case "YES" -> ButtonType.YES;
+							case "NO" -> ButtonType.NO;
+							case "CLOSE" -> ButtonType.CLOSE;
+							default -> new ButtonType(name, ButtonBar.ButtonData.OK_DONE);
+						});
+					}
+				}
+				// DialogStyling labels the standard buttons in English whatever the system language
+				for (ButtonType type : d.getButtonTypes()) {
+					String english = type == ButtonType.CANCEL ? "Cancel" : type == ButtonType.OK ? "OK" : type == ButtonType.YES ? "Yes"
+							: type == ButtonType.NO ? "No" : type == ButtonType.CLOSE ? "Close" : null;
+					if (english != null) ((Button) d.lookupButton(type)).setText(english);
+				}
+				n = d;
+			}
 			case "Text" -> n = new Text();
 			case "Rectangle" -> n = new Rectangle(s.has("w") ? s.get("w").getAsDouble() : 0, s.has("h") ? s.get("h").getAsDouble() : 0);
 			case "Circle" -> n = new Circle(s.has("r") ? s.get("r").getAsDouble() : 0);
@@ -212,7 +269,7 @@ public class DumpUi {
 			if (s.has("vgap")) b.setVgap(s.get("vgap").getAsDouble());
 			if (pos != null) b.setAlignment(pos);
 		}
-		if (n instanceof Labeled l) {
+		if (n instanceof Labeled l && !(n instanceof TitledPane)) {
 			if (s.has("text")) l.setText(s.get("text").getAsString());
 			if (s.has("wrap")) l.setWrapText(s.get("wrap").getAsBoolean());
 			if (pos != null) l.setAlignment(pos);
@@ -235,6 +292,11 @@ public class DumpUi {
 		if (n instanceof ProgressBar pb && s.has("progress")) pb.setProgress(s.get("progress").getAsDouble());
 		if (n instanceof Slider sl) {
 			if (s.has("value")) sl.setValue(s.get("value").getAsDouble());
+		}
+		if (s.has("selected")) {
+			if (n instanceof CheckBox b) b.setSelected(s.get("selected").getAsBoolean());
+			if (n instanceof RadioButton b) b.setSelected(s.get("selected").getAsBoolean());
+			if (n instanceof ToggleButton b) b.setSelected(s.get("selected").getAsBoolean());
 		}
 		if (n instanceof ScrollPane sp) {
 			if (s.has("fitW")) sp.setFitToWidth(s.get("fitW").getAsBoolean());
@@ -273,12 +335,14 @@ public class DumpUi {
 					if (n instanceof StackPane) StackPane.setAlignment(k, a);
 					else if (n instanceof BorderPane) BorderPane.setAlignment(k, a);
 				}
+				if (co.has("x")) k.setLayoutX(co.get("x").getAsDouble());
+				if (co.has("y")) k.setLayoutY(co.get("y").getAsDouble());
 				if (n instanceof GridPane) {
 					GridPane.setConstraints(k, co.has("col") ? co.get("col").getAsInt() : 0, co.has("row") ? co.get("row").getAsInt() : 0,
 							co.has("cspan") ? co.get("cspan").getAsInt() : 1, co.has("rspan") ? co.get("rspan").getAsInt() : 1);
 				}
 			}
-			if (n instanceof Pane p) {
+			if (n instanceof Pane p && !(n instanceof BorderPane)) {
 				p.getChildren().setAll(kids);
 			}
 			if (n instanceof Group g) {

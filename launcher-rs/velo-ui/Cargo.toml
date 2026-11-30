@@ -5,6 +5,7 @@ edition = "2021"
 description = "The launcher's UI engine: JavaFX's CSS and layout rules, drawn with Skia"
 
 [dependencies]
+velo-core = { path = "../velo-core" }
 skia-safe = { version = "0.158", features = ["gl"] }
 winit = "0.30"
 glutin = "0.32"
@@ -12,3 +13,7 @@ glutin-winit = "0.5"
 raw-window-handle = "0.6"
 arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# native file dialogs: the desktop portal on Linux (no GTK headers needed), the system dialogs elsewhere
+# the interface sounds
+rodio = { version = "0.20", default-features = false, features = ["wav"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }

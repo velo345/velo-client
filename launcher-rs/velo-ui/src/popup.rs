@@ -340,6 +340,7 @@ impl Ui {
             self.set_style(label, s);
         }
         // the stylesheet's `.tooltip` styling applies to the label itself, as for a real Tooltip skin
+        self.n_mut(label).style_parent = Some(owner);
         let (px, py) = self.popups.tooltip.pos;
         let opts = PopupOptions { keep_inside: true, ..Default::default() };
         self.n_mut(label).mouse_transparent = true;
@@ -418,6 +419,9 @@ impl Ui {
                 ui.hide_popup(id);
             }
         }));
+        // like a PopupControl, the menu looks colours and fonts up through its owner (here the window)
+        let root = self.window_root(win);
+        self.n_mut(menu).style_parent = Some(root);
         let id = self.show_popup(win, menu, x, y, PopupOptions { auto_hide: true, hide_on_escape: true, keep_inside: true, ..Default::default() });
         cell.set(Some(id));
         id

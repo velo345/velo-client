@@ -65,6 +65,11 @@ impl SplittableRandom {
         self.seed
     }
 
+    /// For the determinism gate: "seed,gamma".
+    pub fn state(&self) -> String {
+        format!("{:x},{:x}", self.seed, self.gamma)
+    }
+
     pub fn next_raw_int(&mut self) -> i32 {
         mix32(self.next_seed())
     }

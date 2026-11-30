@@ -1,0 +1,4979 @@
+{
+ "scenes": [
+  {
+   "name": "nav",
+   "w": 900,
+   "h": 760,
+   "root": {
+    "t": "BorderPane",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "VBox",
+        "c": [
+         "nav-bar"
+        ],
+        "children": [
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Region",
+            "minW": 40,
+            "minH": 40,
+            "maxW": 40,
+            "maxH": 40
+           }
+          ],
+          "padding": [
+           0,
+           0,
+           14,
+           0
+          ],
+          "style": "-fx-cursor: hand;"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion",
+             "nav-item-active"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "Region",
+          "vgrow": "ALWAYS"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "setc": [
+             "button",
+             "nav-item",
+             "no-motion"
+            ],
+            "graphic": {
+             "t": "Region",
+             "minW": 22,
+             "minH": 22,
+             "maxW": 22,
+             "maxH": 22
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "nav-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT",
+            "m": [
+             7,
+             7,
+             0,
+             0
+            ],
+            "visible": false
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "Button",
+          "setc": [
+           "button",
+           "nav-account"
+          ],
+          "graphic": {
+           "t": "StackPane",
+           "minW": 32,
+           "minH": 32,
+           "maxW": 32,
+           "maxH": 32
+          },
+          "m": [
+           6,
+           0,
+           0,
+           0
+          ]
+         }
+        ],
+        "spacing": 6,
+        "alignment": "TOP_CENTER",
+        "padding": [
+         18,
+         10,
+         14,
+         10
+        ],
+        "prefW": 72,
+        "maxW": 72,
+        "minW": 72
+       },
+       {
+        "t": "VBox",
+        "c": [
+         "sidebar-rail"
+        ],
+        "children": [
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "Region",
+            "minW": 26,
+            "minH": 26,
+            "maxW": 26,
+            "maxH": 26
+           },
+           {
+            "t": "Label",
+            "c": [
+             "sidebar-brand"
+            ],
+            "text": "VELO"
+           }
+          ],
+          "spacing": 10,
+          "alignment": "CENTER_LEFT",
+          "padding": [
+           2,
+           10,
+           20,
+           10
+          ]
+         },
+         {
+          "t": "Button",
+          "c": [
+           "sidebar-nav",
+           "sidebar-nav-active"
+          ],
+          "text": "Home",
+          "graphic": {
+           "t": "Region",
+           "minW": 18,
+           "minH": 18,
+           "maxW": 18,
+           "maxH": 18
+          },
+          "maxW": "max"
+         },
+         {
+          "t": "Button",
+          "c": [
+           "sidebar-nav"
+          ],
+          "text": "Library",
+          "graphic": {
+           "t": "Region",
+           "minW": 18,
+           "minH": 18,
+           "maxW": 18,
+           "maxH": 18
+          },
+          "maxW": "max"
+         },
+         {
+          "t": "Button",
+          "c": [
+           "sidebar-nav",
+           "sidebar-testing"
+          ],
+          "text": "Testing",
+          "graphic": {
+           "t": "Region",
+           "minW": 18,
+           "minH": 18,
+           "maxW": 18,
+           "maxH": 18
+          },
+          "maxW": "max"
+         },
+         {
+          "t": "Region",
+          "c": [
+           "sidebar-divider"
+          ]
+         },
+         {
+          "t": "Region",
+          "vgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "c": [
+           "sidebar-strip"
+          ],
+          "children": [
+           {
+            "t": "VBox",
+            "c": [
+             "sidebar-strip-cell"
+            ],
+            "children": [
+             {
+              "t": "Label",
+              "c": [
+               "t-overline",
+               "sidebar-plus-label"
+              ],
+              "text": "VELO+"
+             },
+             {
+              "t": "Label",
+              "c": [
+               "sidebar-strip-value"
+              ],
+              "text": "Active"
+             }
+            ],
+            "spacing": 5,
+            "hgrow": "ALWAYS"
+           },
+           {
+            "t": "VBox",
+            "c": [
+             "sidebar-strip-cell"
+            ],
+            "children": [
+             {
+              "t": "Label",
+              "c": [
+               "t-overline"
+              ],
+              "text": "COINS"
+             },
+             {
+              "t": "Label",
+              "c": [
+               "sidebar-strip-value"
+              ],
+              "text": "4,250"
+             }
+            ],
+            "spacing": 5,
+            "hgrow": "ALWAYS"
+           }
+          ]
+         }
+        ],
+        "spacing": 2,
+        "minW": 220,
+        "prefW": 220,
+        "maxW": 220
+       }
+      ],
+      "slot": "left",
+      "spacing": 24,
+      "padding": [
+       16,
+       0,
+       16,
+       16
+      ]
+     },
+     {
+      "t": "VBox",
+      "children": [
+       {
+        "t": "Label",
+        "c": [
+         "page-title"
+        ],
+        "text": "Home"
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+        "wrap": true
+       }
+      ],
+      "slot": "center",
+      "padding": [
+       24,
+       32,
+       22,
+       32
+      ],
+      "spacing": 10
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "topbar_1200",
+   "w": 1200,
+   "h": 80,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "HBox",
+      "c": [
+       "topbar"
+      ],
+      "children": [
+       {
+        "t": "StackPane",
+        "children": [
+         {
+          "t": "TextField",
+          "c": [
+           "topbar-search-field"
+          ],
+          "prompt": "Search mods, servers, settings"
+         },
+         {
+          "t": "Label",
+          "c": [
+           "kbd"
+          ],
+          "text": "Ctrl K",
+          "align": "CENTER_RIGHT",
+          "m": [
+           0,
+           8,
+           0,
+           0
+          ]
+         },
+         {
+          "t": "Label",
+          "text": "",
+          "graphic": {
+           "t": "Region",
+           "minW": 14,
+           "minH": 14,
+           "maxW": 14,
+           "maxH": 14
+          },
+          "align": "CENTER_LEFT",
+          "m": [
+           0,
+           0,
+           0,
+           12
+          ]
+         }
+        ],
+        "prefW": 360,
+        "minW": 160
+       },
+       {
+        "t": "HBox",
+        "alignment": "CENTER_LEFT",
+        "minW": 0,
+        "maxW": 760,
+        "hgrow": "SOMETIMES"
+       },
+       {
+        "t": "Region",
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "top-icons"
+        ],
+        "children": [
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "c": [
+             "icon-button"
+            ],
+            "text": "",
+            "graphic": {
+             "t": "Region",
+             "minW": 18,
+             "minH": 18,
+             "maxW": 18,
+             "maxH": 18
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "bell-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT"
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "Button",
+          "c": [
+           "icon-button"
+          ],
+          "text": "",
+          "graphic": {
+           "t": "Region",
+           "minW": 18,
+           "minH": 18,
+           "maxW": 18,
+           "maxH": 18
+          }
+         }
+        ],
+        "spacing": 2,
+        "alignment": "CENTER"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "coins-pill",
+         "glass"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "HBox",
+         "children": [
+          {
+           "t": "Region",
+           "minW": 16,
+           "minH": 16,
+           "maxW": 16,
+           "maxH": 16
+          },
+          {
+           "t": "Label",
+           "c": [
+            "coins-pill-text"
+           ],
+           "text": "4,250"
+          },
+          {
+           "t": "StackPane",
+           "c": [
+            "coins-pill-plus"
+           ],
+           "children": [
+            {
+             "t": "Region",
+             "minW": 11,
+             "minH": 11,
+             "maxW": 11,
+             "maxH": 11
+            }
+           ]
+          }
+         ],
+         "spacing": 8,
+         "alignment": "CENTER_LEFT"
+        }
+       },
+       {
+        "t": "HBox",
+        "children": [
+         {
+          "t": "Region",
+          "c": [
+           "status-square"
+          ],
+          "minW": 8,
+          "minH": 8,
+          "maxW": 8,
+          "maxH": 8
+         },
+         {
+          "t": "Label",
+          "c": [
+           "topbar-friends"
+          ],
+          "text": "3 friends online"
+         }
+        ],
+        "spacing": 6,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "Region",
+        "c": [
+         "hairline-v"
+        ],
+        "minW": 1,
+        "minH": 22,
+        "maxW": 1,
+        "maxH": 22,
+        "m": [
+         0,
+         4,
+         0,
+         6
+        ]
+       }
+      ],
+      "spacing": 8,
+      "alignment": "CENTER_LEFT"
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "topbar_760",
+   "w": 760,
+   "h": 80,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "HBox",
+      "c": [
+       "topbar"
+      ],
+      "children": [
+       {
+        "t": "StackPane",
+        "children": [
+         {
+          "t": "TextField",
+          "c": [
+           "topbar-search-field"
+          ],
+          "prompt": "Search mods, servers, settings"
+         },
+         {
+          "t": "Label",
+          "c": [
+           "kbd"
+          ],
+          "text": "Ctrl K",
+          "align": "CENTER_RIGHT",
+          "m": [
+           0,
+           8,
+           0,
+           0
+          ]
+         },
+         {
+          "t": "Label",
+          "text": "",
+          "graphic": {
+           "t": "Region",
+           "minW": 14,
+           "minH": 14,
+           "maxW": 14,
+           "maxH": 14
+          },
+          "align": "CENTER_LEFT",
+          "m": [
+           0,
+           0,
+           0,
+           12
+          ]
+         }
+        ],
+        "prefW": 360,
+        "minW": 160
+       },
+       {
+        "t": "HBox",
+        "alignment": "CENTER_LEFT",
+        "minW": 0,
+        "maxW": 760,
+        "hgrow": "SOMETIMES"
+       },
+       {
+        "t": "Region",
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "top-icons"
+        ],
+        "children": [
+         {
+          "t": "StackPane",
+          "children": [
+           {
+            "t": "Button",
+            "c": [
+             "icon-button"
+            ],
+            "text": "",
+            "graphic": {
+             "t": "Region",
+             "minW": 18,
+             "minH": 18,
+             "maxW": 18,
+             "maxH": 18
+            }
+           },
+           {
+            "t": "Region",
+            "c": [
+             "bell-dot"
+            ],
+            "minW": 9,
+            "minH": 9,
+            "maxW": 9,
+            "maxH": 9,
+            "align": "TOP_RIGHT"
+           }
+          ],
+          "maxW": "pref",
+          "maxH": "pref"
+         },
+         {
+          "t": "Button",
+          "c": [
+           "icon-button"
+          ],
+          "text": "",
+          "graphic": {
+           "t": "Region",
+           "minW": 18,
+           "minH": 18,
+           "maxW": 18,
+           "maxH": 18
+          }
+         }
+        ],
+        "spacing": 2,
+        "alignment": "CENTER"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "coins-pill",
+         "glass"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "HBox",
+         "children": [
+          {
+           "t": "Region",
+           "minW": 16,
+           "minH": 16,
+           "maxW": 16,
+           "maxH": 16
+          },
+          {
+           "t": "Label",
+           "c": [
+            "coins-pill-text"
+           ],
+           "text": "4,250"
+          },
+          {
+           "t": "StackPane",
+           "c": [
+            "coins-pill-plus"
+           ],
+           "children": [
+            {
+             "t": "Region",
+             "minW": 11,
+             "minH": 11,
+             "maxW": 11,
+             "maxH": 11
+            }
+           ]
+          }
+         ],
+         "spacing": 8,
+         "alignment": "CENTER_LEFT"
+        }
+       },
+       {
+        "t": "HBox",
+        "children": [
+         {
+          "t": "Region",
+          "c": [
+           "status-square"
+          ],
+          "minW": 8,
+          "minH": 8,
+          "maxW": 8,
+          "maxH": 8
+         },
+         {
+          "t": "Label",
+          "c": [
+           "topbar-friends"
+          ],
+          "text": "3 friends online"
+         }
+        ],
+        "spacing": 6,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "Region",
+        "c": [
+         "hairline-v"
+        ],
+        "minW": 1,
+        "minH": 22,
+        "maxW": 1,
+        "maxH": 22,
+        "m": [
+         0,
+         4,
+         0,
+         6
+        ]
+       }
+      ],
+      "spacing": 8,
+      "alignment": "CENTER_LEFT"
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "store",
+   "w": 900,
+   "h": 700,
+   "root": {
+    "t": "StackPane",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "ScrollPane",
+      "fitW": true,
+      "hbar": "NEVER",
+      "content": {
+       "t": "VBox",
+       "children": [
+        {
+         "t": "Label",
+         "c": [
+          "page-title"
+         ],
+         "text": "Store"
+        },
+        {
+         "t": "HBox",
+         "children": [
+          {
+           "t": "Label",
+           "c": [
+            "pill",
+            "pill-green"
+           ],
+           "text": "Owned",
+           "graphic": {
+            "t": "Region",
+            "minW": 12,
+            "minH": 12,
+            "maxW": 12,
+            "maxH": 12
+           }
+          },
+          {
+           "t": "Label",
+           "c": [
+            "pill",
+            "pill-grey"
+           ],
+           "text": "Not for sale",
+           "graphic": {
+            "t": "Region",
+            "minW": 12,
+            "minH": 12,
+            "maxW": 12,
+            "maxH": 12
+           }
+          },
+          {
+           "t": "Label",
+           "c": [
+            "badge",
+            "badge-new"
+           ],
+           "text": "NEW"
+          },
+          {
+           "t": "Label",
+           "c": [
+            "badge"
+           ],
+           "text": "Velo+"
+          }
+         ],
+         "spacing": 8
+        },
+        {
+         "t": "FlowPane",
+         "children": [
+          {
+           "t": "VBox",
+           "c": [
+            "tile",
+            "motion-card"
+           ],
+           "children": [
+            {
+             "t": "StackPane",
+             "c": [
+              "tile-stage"
+             ],
+             "children": [
+              {
+               "t": "Region",
+               "minW": 80,
+               "minH": 100,
+               "maxW": 80,
+               "maxH": 100
+              },
+              {
+               "t": "Region",
+               "minH": 3,
+               "maxH": 3,
+               "align": "BOTTOM_CENTER",
+               "style": "-fx-background-color: #7DBBFF;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "badge",
+                "badge-new"
+               ],
+               "text": "-40%",
+               "style": "-fx-font-size: 11px;",
+               "align": "TOP_LEFT",
+               "m": 10
+              }
+             ],
+             "minH": 170,
+             "prefH": 190,
+             "style": "-fx-background-color: -velo-surface-2; -fx-background-radius: 14 14 0 0;"
+            },
+            {
+             "t": "VBox",
+             "children": [
+              {
+               "t": "Label",
+               "text": "RARE  \u00b7  CAPE",
+               "style": "-fx-text-fill: #7DBBFF; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 10px;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "t-strong"
+               ],
+               "text": "Dragon Eye",
+               "style": "-fx-font-size: 15px;"
+              },
+              {
+               "t": "HBox",
+               "children": [
+                {
+                 "t": "Label",
+                 "text": "",
+                 "minW": 17,
+                 "minH": 17,
+                 "maxW": 17,
+                 "maxH": 17,
+                 "graphic": {
+                  "t": "Region",
+                  "minW": 17,
+                  "minH": 17,
+                  "maxW": 17,
+                  "maxH": 17
+                 }
+                },
+                {
+                 "t": "Label",
+                 "text": "1,200",
+                 "style": "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 14px;"
+                },
+                {
+                 "t": "Label",
+                 "text": "2,000",
+                 "style": "-fx-text-fill: -velo-text-3; -fx-strikethrough: true; -fx-font-size: 12px;"
+                }
+               ],
+               "spacing": 6,
+               "alignment": "CENTER_LEFT"
+              }
+             ],
+             "spacing": 5,
+             "padding": [
+              12,
+              14,
+              14,
+              14
+             ]
+            }
+           ],
+           "prefW": 240,
+           "maxW": 240
+          },
+          {
+           "t": "VBox",
+           "c": [
+            "tile",
+            "motion-card"
+           ],
+           "children": [
+            {
+             "t": "StackPane",
+             "c": [
+              "tile-stage"
+             ],
+             "children": [
+              {
+               "t": "Region",
+               "minW": 80,
+               "minH": 100,
+               "maxW": 80,
+               "maxH": 100
+              },
+              {
+               "t": "Region",
+               "minH": 3,
+               "maxH": 3,
+               "align": "BOTTOM_CENTER",
+               "style": "-fx-background-color: #7DBBFF;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "badge",
+                "badge-new"
+               ],
+               "text": "-40%",
+               "style": "-fx-font-size: 11px;",
+               "align": "TOP_LEFT",
+               "m": 10
+              }
+             ],
+             "minH": 170,
+             "prefH": 190,
+             "style": "-fx-background-color: -velo-surface-2; -fx-background-radius: 14 14 0 0;"
+            },
+            {
+             "t": "VBox",
+             "children": [
+              {
+               "t": "Label",
+               "text": "RARE  \u00b7  CAPE",
+               "style": "-fx-text-fill: #7DBBFF; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 10px;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "t-strong"
+               ],
+               "text": "Aurora",
+               "style": "-fx-font-size: 15px;"
+              },
+              {
+               "t": "HBox",
+               "children": [
+                {
+                 "t": "Label",
+                 "text": "",
+                 "minW": 17,
+                 "minH": 17,
+                 "maxW": 17,
+                 "maxH": 17,
+                 "graphic": {
+                  "t": "Region",
+                  "minW": 17,
+                  "minH": 17,
+                  "maxW": 17,
+                  "maxH": 17
+                 }
+                },
+                {
+                 "t": "Label",
+                 "text": "1,200",
+                 "style": "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 14px;"
+                },
+                {
+                 "t": "Label",
+                 "text": "2,000",
+                 "style": "-fx-text-fill: -velo-text-3; -fx-strikethrough: true; -fx-font-size: 12px;"
+                }
+               ],
+               "spacing": 6,
+               "alignment": "CENTER_LEFT"
+              }
+             ],
+             "spacing": 5,
+             "padding": [
+              12,
+              14,
+              14,
+              14
+             ]
+            }
+           ],
+           "prefW": 240,
+           "maxW": 240
+          },
+          {
+           "t": "VBox",
+           "c": [
+            "tile",
+            "motion-card"
+           ],
+           "children": [
+            {
+             "t": "StackPane",
+             "c": [
+              "tile-stage"
+             ],
+             "children": [
+              {
+               "t": "Region",
+               "minW": 80,
+               "minH": 100,
+               "maxW": 80,
+               "maxH": 100
+              },
+              {
+               "t": "Region",
+               "minH": 3,
+               "maxH": 3,
+               "align": "BOTTOM_CENTER",
+               "style": "-fx-background-color: #7DBBFF;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "badge",
+                "badge-new"
+               ],
+               "text": "-40%",
+               "style": "-fx-font-size: 11px;",
+               "align": "TOP_LEFT",
+               "m": 10
+              }
+             ],
+             "minH": 170,
+             "prefH": 190,
+             "style": "-fx-background-color: -velo-surface-2; -fx-background-radius: 14 14 0 0;"
+            },
+            {
+             "t": "VBox",
+             "children": [
+              {
+               "t": "Label",
+               "text": "RARE  \u00b7  CAPE",
+               "style": "-fx-text-fill: #7DBBFF; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 10px;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "t-strong"
+               ],
+               "text": "A very long cosmetic name that gets cut off here",
+               "style": "-fx-font-size: 15px;"
+              },
+              {
+               "t": "HBox",
+               "children": [
+                {
+                 "t": "Label",
+                 "text": "",
+                 "minW": 17,
+                 "minH": 17,
+                 "maxW": 17,
+                 "maxH": 17,
+                 "graphic": {
+                  "t": "Region",
+                  "minW": 17,
+                  "minH": 17,
+                  "maxW": 17,
+                  "maxH": 17
+                 }
+                },
+                {
+                 "t": "Label",
+                 "text": "1,200",
+                 "style": "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 14px;"
+                },
+                {
+                 "t": "Label",
+                 "text": "2,000",
+                 "style": "-fx-text-fill: -velo-text-3; -fx-strikethrough: true; -fx-font-size: 12px;"
+                }
+               ],
+               "spacing": 6,
+               "alignment": "CENTER_LEFT"
+              }
+             ],
+             "spacing": 5,
+             "padding": [
+              12,
+              14,
+              14,
+              14
+             ]
+            }
+           ],
+           "prefW": 240,
+           "maxW": 240
+          },
+          {
+           "t": "VBox",
+           "c": [
+            "tile",
+            "motion-card"
+           ],
+           "children": [
+            {
+             "t": "StackPane",
+             "c": [
+              "tile-stage"
+             ],
+             "children": [
+              {
+               "t": "Region",
+               "minW": 80,
+               "minH": 100,
+               "maxW": 80,
+               "maxH": 100
+              },
+              {
+               "t": "Region",
+               "minH": 3,
+               "maxH": 3,
+               "align": "BOTTOM_CENTER",
+               "style": "-fx-background-color: #7DBBFF;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "badge",
+                "badge-new"
+               ],
+               "text": "-40%",
+               "style": "-fx-font-size: 11px;",
+               "align": "TOP_LEFT",
+               "m": 10
+              }
+             ],
+             "minH": 170,
+             "prefH": 190,
+             "style": "-fx-background-color: -velo-surface-2; -fx-background-radius: 14 14 0 0;"
+            },
+            {
+             "t": "VBox",
+             "children": [
+              {
+               "t": "Label",
+               "text": "RARE  \u00b7  CAPE",
+               "style": "-fx-text-fill: #7DBBFF; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 10px;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "t-strong"
+               ],
+               "text": "Neon",
+               "style": "-fx-font-size: 15px;"
+              },
+              {
+               "t": "HBox",
+               "children": [
+                {
+                 "t": "Label",
+                 "text": "",
+                 "minW": 17,
+                 "minH": 17,
+                 "maxW": 17,
+                 "maxH": 17,
+                 "graphic": {
+                  "t": "Region",
+                  "minW": 17,
+                  "minH": 17,
+                  "maxW": 17,
+                  "maxH": 17
+                 }
+                },
+                {
+                 "t": "Label",
+                 "text": "1,200",
+                 "style": "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 14px;"
+                },
+                {
+                 "t": "Label",
+                 "text": "2,000",
+                 "style": "-fx-text-fill: -velo-text-3; -fx-strikethrough: true; -fx-font-size: 12px;"
+                }
+               ],
+               "spacing": 6,
+               "alignment": "CENTER_LEFT"
+              }
+             ],
+             "spacing": 5,
+             "padding": [
+              12,
+              14,
+              14,
+              14
+             ]
+            }
+           ],
+           "prefW": 240,
+           "maxW": 240
+          },
+          {
+           "t": "VBox",
+           "c": [
+            "tile",
+            "motion-card"
+           ],
+           "children": [
+            {
+             "t": "StackPane",
+             "c": [
+              "tile-stage"
+             ],
+             "children": [
+              {
+               "t": "Region",
+               "minW": 80,
+               "minH": 100,
+               "maxW": 80,
+               "maxH": 100
+              },
+              {
+               "t": "Region",
+               "minH": 3,
+               "maxH": 3,
+               "align": "BOTTOM_CENTER",
+               "style": "-fx-background-color: #7DBBFF;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "badge",
+                "badge-new"
+               ],
+               "text": "-40%",
+               "style": "-fx-font-size: 11px;",
+               "align": "TOP_LEFT",
+               "m": 10
+              }
+             ],
+             "minH": 170,
+             "prefH": 190,
+             "style": "-fx-background-color: -velo-surface-2; -fx-background-radius: 14 14 0 0;"
+            },
+            {
+             "t": "VBox",
+             "children": [
+              {
+               "t": "Label",
+               "text": "RARE  \u00b7  CAPE",
+               "style": "-fx-text-fill: #7DBBFF; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 10px;"
+              },
+              {
+               "t": "Label",
+               "c": [
+                "t-strong"
+               ],
+               "text": "Frost",
+               "style": "-fx-font-size: 15px;"
+              },
+              {
+               "t": "HBox",
+               "children": [
+                {
+                 "t": "Label",
+                 "text": "",
+                 "minW": 17,
+                 "minH": 17,
+                 "maxW": 17,
+                 "maxH": 17,
+                 "graphic": {
+                  "t": "Region",
+                  "minW": 17,
+                  "minH": 17,
+                  "maxW": 17,
+                  "maxH": 17
+                 }
+                },
+                {
+                 "t": "Label",
+                 "text": "1,200",
+                 "style": "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 14px;"
+                },
+                {
+                 "t": "Label",
+                 "text": "2,000",
+                 "style": "-fx-text-fill: -velo-text-3; -fx-strikethrough: true; -fx-font-size: 12px;"
+                }
+               ],
+               "spacing": 6,
+               "alignment": "CENTER_LEFT"
+              }
+             ],
+             "spacing": 5,
+             "padding": [
+              12,
+              14,
+              14,
+              14
+             ]
+            }
+           ],
+           "prefW": 240,
+           "maxW": 240
+          }
+         ],
+         "hgap": 14,
+         "vgap": 14
+        }
+       ],
+       "spacing": 18,
+       "padding": [
+        24,
+        32,
+        22,
+        32
+       ]
+      }
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "settings_900",
+   "w": 900,
+   "h": 640,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "Label",
+      "c": [
+       "page-title"
+      ],
+      "text": "Settings"
+     },
+     {
+      "t": "VBox",
+      "c": [
+       "settings-card"
+      ],
+      "children": [
+       {
+        "t": "Label",
+        "c": [
+         "settings-card-title"
+        ],
+        "text": "Performance"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Memory"
+           },
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-hint"
+            ],
+            "text": "How much memory Minecraft may use. Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+            "wrap": true
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "ComboBox",
+            "items": [
+             "Automatic",
+             "4 GB",
+             "8 GB"
+            ],
+            "selected": 0
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Close after launch"
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "CheckBox",
+            "c": [
+             "toggle-switch"
+            ],
+            "selected": true
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Java arguments"
+           },
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-hint"
+            ],
+            "text": "Added to every start.",
+            "wrap": true
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "TextField",
+            "prompt": "-Xss1M",
+            "prefW": 260
+           },
+           {
+            "t": "Button",
+            "c": [
+             "ghost-button"
+            ],
+            "text": "Reset"
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Volume"
+           },
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-hint"
+            ],
+            "text": "Interface sounds",
+            "wrap": true
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "Slider",
+            "value": 40,
+            "prefW": 180
+           },
+           {
+            "t": "Label",
+            "c": [
+             "t-muted"
+            ],
+            "text": "40 %"
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Download"
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "ProgressBar",
+            "progress": 0.4,
+            "prefW": 200
+           },
+           {
+            "t": "Button",
+            "c": [
+             "button-compact"
+            ],
+            "text": "Cancel"
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       }
+      ],
+      "spacing": 2
+     }
+    ],
+    "padding": [
+     24,
+     32,
+     22,
+     32
+    ],
+    "spacing": 14,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "settings_560",
+   "w": 560,
+   "h": 640,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "Label",
+      "c": [
+       "page-title"
+      ],
+      "text": "Settings"
+     },
+     {
+      "t": "VBox",
+      "c": [
+       "settings-card"
+      ],
+      "children": [
+       {
+        "t": "Label",
+        "c": [
+         "settings-card-title"
+        ],
+        "text": "Performance"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Memory"
+           },
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-hint"
+            ],
+            "text": "How much memory Minecraft may use. Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+            "wrap": true
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "ComboBox",
+            "items": [
+             "Automatic",
+             "4 GB",
+             "8 GB"
+            ],
+            "selected": 0
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Close after launch"
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "CheckBox",
+            "c": [
+             "toggle-switch"
+            ],
+            "selected": true
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Java arguments"
+           },
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-hint"
+            ],
+            "text": "Added to every start.",
+            "wrap": true
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "TextField",
+            "prompt": "-Xss1M",
+            "prefW": 260
+           },
+           {
+            "t": "Button",
+            "c": [
+             "ghost-button"
+            ],
+            "text": "Reset"
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Volume"
+           },
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-hint"
+            ],
+            "text": "Interface sounds",
+            "wrap": true
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "Slider",
+            "value": 40,
+            "prefW": 180
+           },
+           {
+            "t": "Label",
+            "c": [
+             "t-muted"
+            ],
+            "text": "40 %"
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       },
+       {
+        "t": "HBox",
+        "c": [
+         "settings-row"
+        ],
+        "children": [
+         {
+          "t": "VBox",
+          "children": [
+           {
+            "t": "Label",
+            "c": [
+             "settings-row-label"
+            ],
+            "text": "Download"
+           }
+          ],
+          "spacing": 1,
+          "minW": 0,
+          "hgrow": "ALWAYS"
+         },
+         {
+          "t": "HBox",
+          "children": [
+           {
+            "t": "ProgressBar",
+            "progress": 0.4,
+            "prefW": 200
+           },
+           {
+            "t": "Button",
+            "c": [
+             "button-compact"
+            ],
+            "text": "Cancel"
+           }
+          ],
+          "spacing": 8,
+          "alignment": "CENTER_RIGHT",
+          "minW": "pref"
+         }
+        ],
+        "spacing": 16,
+        "alignment": "CENTER_LEFT"
+       }
+      ],
+      "spacing": 2
+     }
+    ],
+    "padding": [
+     24,
+     32,
+     22,
+     32
+    ],
+    "spacing": 14,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "buttons",
+   "w": 900,
+   "h": 900,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "plain"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "primary-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "ghost-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "ghost-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "ghost-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "ghost-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "ghost-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "ghost-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "button-compact"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "button-compact"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "button-compact"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "button-compact"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "button-compact"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "button-compact"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "secondary-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "secondary-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "secondary-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "secondary-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "secondary-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "secondary-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "danger-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "danger-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "danger-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "danger-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "danger-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "danger-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "accent-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "accent-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "accent-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "accent-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "accent-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "accent-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "chip"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "segmented-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "segmented-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "segmented-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "segmented-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "segmented-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "segmented-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "link-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "link-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "link-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "link-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "link-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "link-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "icon-action-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "icon-action-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "icon-action-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "icon-action-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "icon-action-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "icon-action-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "home-play-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "home-play-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "home-play-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "home-play-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "home-play-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "home-play-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "title-menu-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "title-menu-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "title-menu-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "title-menu-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "title-menu-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "title-menu-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "account-badge"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "account-badge"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "account-badge"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "account-badge"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "account-badge"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "account-badge"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "filter-chip"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "filter-chip"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "filter-chip"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "filter-chip"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "filter-chip"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "filter-chip"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "tab-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "tab-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "tab-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "tab-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "tab-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "tab-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "pill-button"
+        ],
+        "text": "Play"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "pill-button"
+        ],
+        "text": "A longer button label"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "pill-button"
+        ],
+        "text": "",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "pill-button"
+        ],
+        "text": "With icon",
+        "graphic": {
+         "t": "Region",
+         "minW": 16,
+         "minH": 16,
+         "maxW": 16,
+         "maxH": 16
+        }
+       },
+       {
+        "t": "Button",
+        "c": [
+         "pill-button"
+        ],
+        "text": "Disabled",
+        "disabled": true
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "pill-button"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "CENTER_LEFT"
+     }
+    ],
+    "spacing": 8,
+    "padding": 20,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "text",
+   "w": 1000,
+   "h": 1900,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "Label",
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "page-title"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "page-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "page-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "panel-title"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "panel-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "panel-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-title"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-strong"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-strong"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-strong"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-muted"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-muted"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-muted"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-overline"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-overline"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-overline"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-mono"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-mono"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "t-mono"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-card-title"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-card-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-card-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-row-label"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-row-label"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-row-label"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-row-hint"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-row-hint"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "settings-row-hint"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "field-label"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "field-label"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "field-label"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "home-greet-name"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "home-greet-name"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "home-greet-name"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "home-greet-over"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "home-greet-over"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "home-greet-over"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "badge"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "badge"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "badge"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "kbd"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "kbd"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "kbd"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "section-title"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "section-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "section-title"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "stat-value"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "stat-value"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "stat-value"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     },
+     {
+      "t": "Label",
+      "c": [
+       "coins-pill-text"
+      ],
+      "text": "Velo Client \u2014 1.6.1 \u00c4gq"
+     },
+     {
+      "t": "Label",
+      "c": [
+       "coins-pill-text"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "wrap": true,
+      "maxW": 330
+     },
+     {
+      "t": "Label",
+      "c": [
+       "coins-pill-text"
+      ],
+      "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "maxW": 170
+     }
+    ],
+    "spacing": 4,
+    "padding": 16,
+    "fill": false,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "forms_720",
+   "w": 720,
+   "h": 760,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "TextField",
+        "text": "My profile",
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "ComboBox",
+        "items": [
+         "Vanilla",
+         "Fabric",
+         "NeoForge (very long loader name)"
+        ],
+        "selected": 1
+       },
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "Create"
+       }
+      ],
+      "spacing": 10
+     },
+     {
+      "t": "TextArea",
+      "text": "line one\nline two",
+      "rows": 4,
+      "wrap": true
+     },
+     {
+      "t": "CheckBox",
+      "text": "Show snapshots",
+      "selected": true
+     },
+     {
+      "t": "CheckBox",
+      "text": "A check box with a long label that wraps",
+      "wrap": true,
+      "maxW": 200
+     },
+     {
+      "t": "RadioButton",
+      "text": "Release",
+      "selected": true
+     },
+     {
+      "t": "ToggleButton",
+      "text": "Grid",
+      "selected": true
+     },
+     {
+      "t": "Slider",
+      "value": 30
+     },
+     {
+      "t": "ProgressBar",
+      "progress": 0.7
+     },
+     {
+      "t": "ProgressBar",
+      "progress": 1,
+      "maxW": "max"
+     },
+     {
+      "t": "TitledPane",
+      "text": "What gets sent",
+      "content": {
+       "t": "VBox",
+       "children": [
+        {
+         "t": "Label",
+         "text": "Logs and your mod list."
+        }
+       ],
+       "padding": 10
+      }
+     },
+     {
+      "t": "TitledPane",
+      "text": "Closed section",
+      "expanded": false,
+      "content": {
+       "t": "Label",
+       "text": "hidden"
+      }
+     }
+    ],
+    "spacing": 12,
+    "padding": 20,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "forms_420",
+   "w": 420,
+   "h": 760,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "TextField",
+        "text": "My profile",
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "ComboBox",
+        "items": [
+         "Vanilla",
+         "Fabric",
+         "NeoForge (very long loader name)"
+        ],
+        "selected": 1
+       },
+       {
+        "t": "Button",
+        "c": [
+         "primary-button"
+        ],
+        "text": "Create"
+       }
+      ],
+      "spacing": 10
+     },
+     {
+      "t": "TextArea",
+      "text": "line one\nline two",
+      "rows": 4,
+      "wrap": true
+     },
+     {
+      "t": "CheckBox",
+      "text": "Show snapshots",
+      "selected": true
+     },
+     {
+      "t": "CheckBox",
+      "text": "A check box with a long label that wraps",
+      "wrap": true,
+      "maxW": 200
+     },
+     {
+      "t": "RadioButton",
+      "text": "Release",
+      "selected": true
+     },
+     {
+      "t": "ToggleButton",
+      "text": "Grid",
+      "selected": true
+     },
+     {
+      "t": "Slider",
+      "value": 30
+     },
+     {
+      "t": "ProgressBar",
+      "progress": 0.7
+     },
+     {
+      "t": "ProgressBar",
+      "progress": 1,
+      "maxW": "max"
+     },
+     {
+      "t": "TitledPane",
+      "text": "What gets sent",
+      "content": {
+       "t": "VBox",
+       "children": [
+        {
+         "t": "Label",
+         "text": "Logs and your mod list."
+        }
+       ],
+       "padding": 10
+      }
+     },
+     {
+      "t": "TitledPane",
+      "text": "Closed section",
+      "expanded": false,
+      "content": {
+       "t": "Label",
+       "text": "hidden"
+      }
+     }
+    ],
+    "spacing": 12,
+    "padding": 20,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "layouts",
+   "w": 720,
+   "h": 860,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "GridPane",
+      "children": [
+       {
+        "t": "Label",
+        "c": [
+         "field-label"
+        ],
+        "text": "Name",
+        "col": 0,
+        "row": 0
+       },
+       {
+        "t": "TextField",
+        "text": "x",
+        "col": 1,
+        "row": 0,
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "Label",
+        "c": [
+         "field-label"
+        ],
+        "text": "Version",
+        "col": 0,
+        "row": 1
+       },
+       {
+        "t": "ComboBox",
+        "items": [
+         "1.21.11",
+         "26.2"
+        ],
+        "selected": 0,
+        "col": 1,
+        "row": 1
+       },
+       {
+        "t": "Label",
+        "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+        "col": 0,
+        "row": 2,
+        "cspan": 2,
+        "wrap": true
+       },
+       {
+        "t": "Button",
+        "text": "Save",
+        "col": 1,
+        "row": 3
+       }
+      ],
+      "hgap": 12,
+      "vgap": 8
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "VBox",
+        "c": [
+         "card"
+        ],
+        "children": [
+         {
+          "t": "Label",
+          "c": [
+           "t-strong"
+          ],
+          "text": "One"
+         },
+         {
+          "t": "Label",
+          "c": [
+           "t-muted"
+          ],
+          "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+          "wrap": true
+         },
+         {
+          "t": "Button",
+          "text": "Open"
+         }
+        ],
+        "spacing": 6,
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "VBox",
+        "c": [
+         "card"
+        ],
+        "children": [
+         {
+          "t": "Label",
+          "c": [
+           "t-strong"
+          ],
+          "text": "Two"
+         },
+         {
+          "t": "Label",
+          "c": [
+           "t-muted"
+          ],
+          "text": "short"
+         },
+         {
+          "t": "Button",
+          "text": "Open"
+         }
+        ],
+        "spacing": 6,
+        "hgrow": "ALWAYS"
+       },
+       {
+        "t": "VBox",
+        "c": [
+         "card-2"
+        ],
+        "children": [
+         {
+          "t": "Label",
+          "c": [
+           "t-strong"
+          ],
+          "text": "Three"
+         },
+         {
+          "t": "Region",
+          "vgrow": "ALWAYS"
+         },
+         {
+          "t": "Button",
+          "text": "Open",
+          "maxW": "max"
+         }
+        ],
+        "spacing": 6,
+        "hgrow": "SOMETIMES"
+       }
+      ],
+      "spacing": 14
+     },
+     {
+      "t": "FlowPane",
+      "children": [
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "All"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Capes"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Wings"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Auras"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Emotes"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Pets"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Hats"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Bodywear"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Badges"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Kill effects"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Loading screens"
+       },
+       {
+        "t": "Button",
+        "c": [
+         "chip"
+        ],
+        "text": "Skins"
+       }
+      ],
+      "hgap": 8,
+      "vgap": 8
+     },
+     {
+      "t": "StackPane",
+      "c": [
+       "card"
+      ],
+      "children": [
+       {
+        "t": "Label",
+        "text": "center"
+       },
+       {
+        "t": "Label",
+        "text": "tl",
+        "align": "TOP_LEFT"
+       },
+       {
+        "t": "Label",
+        "text": "br",
+        "align": "BOTTOM_RIGHT",
+        "m": [
+         0,
+         7,
+         5,
+         0
+        ]
+       },
+       {
+        "t": "Label",
+        "text": "cl",
+        "align": "CENTER_LEFT"
+       }
+      ],
+      "prefH": 120
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Label",
+        "c": [
+         "page-title"
+        ],
+        "text": "Big"
+       },
+       {
+        "t": "Label",
+        "c": [
+         "t-muted"
+        ],
+        "text": "small"
+       },
+       {
+        "t": "Button",
+        "text": "btn"
+       }
+      ],
+      "spacing": 10,
+      "alignment": "BASELINE_LEFT"
+     },
+     {
+      "t": "HBox",
+      "children": [
+       {
+        "t": "Region",
+        "minW": 10.5,
+        "minH": 10,
+        "maxW": 10.5,
+        "maxH": 10
+       },
+       {
+        "t": "Label",
+        "text": "fraction"
+       },
+       {
+        "t": "Region",
+        "minW": 33.3,
+        "minH": 12,
+        "maxW": 33.3,
+        "maxH": 12
+       }
+      ],
+      "spacing": 7.5,
+      "padding": 3.25,
+      "alignment": "CENTER"
+     }
+    ],
+    "spacing": 16,
+    "padding": 20,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "scrolls",
+   "w": 640,
+   "h": 900,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "ScrollPane",
+      "fitW": true,
+      "hbar": "NEVER",
+      "prefH": 300,
+      "content": {
+       "t": "VBox",
+       "children": [
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 0"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 1"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 2"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 3"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 4"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 5"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 6"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        },
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 7"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        }
+       ],
+       "spacing": 8
+      }
+     },
+     {
+      "t": "ScrollPane",
+      "fitW": true,
+      "hbar": "NEVER",
+      "prefH": 200,
+      "content": {
+       "t": "VBox",
+       "children": [
+        {
+         "t": "HBox",
+         "c": [
+          "server-card"
+         ],
+         "children": [
+          {
+           "t": "Region",
+           "minW": 48,
+           "minH": 48,
+           "maxW": 48,
+           "maxH": 48
+          },
+          {
+           "t": "VBox",
+           "children": [
+            {
+             "t": "Label",
+             "c": [
+              "t-strong"
+             ],
+             "text": "Server 8"
+            },
+            {
+             "t": "Label",
+             "c": [
+              "t-muted"
+             ],
+             "text": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more."
+            }
+           ],
+           "spacing": 2,
+           "hgrow": "ALWAYS"
+          },
+          {
+           "t": "Button",
+           "c": [
+            "primary-button"
+           ],
+           "text": "Join"
+          }
+         ],
+         "spacing": 12,
+         "alignment": "CENTER_LEFT"
+        }
+       ],
+       "spacing": 8
+      }
+     },
+     {
+      "t": "ScrollPane",
+      "prefH": 140,
+      "content": {
+       "t": "HBox",
+       "children": [
+        {
+         "t": "Region",
+         "minW": 200,
+         "minH": 100,
+         "maxW": 200,
+         "maxH": 100
+        },
+        {
+         "t": "Region",
+         "minW": 200,
+         "minH": 100,
+         "maxW": 200,
+         "maxH": 100
+        },
+        {
+         "t": "Region",
+         "minW": 200,
+         "minH": 100,
+         "maxW": 200,
+         "maxH": 100
+        },
+        {
+         "t": "Region",
+         "minW": 200,
+         "minH": 100,
+         "maxW": 200,
+         "maxH": 100
+        },
+        {
+         "t": "Region",
+         "minW": 200,
+         "minH": 100,
+         "maxW": 200,
+         "maxH": 100
+        },
+        {
+         "t": "Region",
+         "minW": 200,
+         "minH": 100,
+         "maxW": 200,
+         "maxH": 100
+        }
+       ],
+       "spacing": 8
+      }
+     },
+     {
+      "t": "ScrollPane",
+      "fitW": true,
+      "fitH": true,
+      "prefH": 120,
+      "content": {
+       "t": "StackPane",
+       "children": [
+        {
+         "t": "Label",
+         "text": "fit both"
+        }
+       ]
+      }
+     }
+    ],
+    "spacing": 12,
+    "padding": 20,
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "dialog_confirm",
+   "w": 800,
+   "h": 600,
+   "root": {
+    "t": "StackPane",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "DialogPane",
+      "c": [
+       "velo-dialog"
+      ],
+      "header": "Delete profile",
+      "contentText": "This removes its mods and worlds. This cannot be undone.",
+      "buttons": [
+       "OK",
+       "CANCEL"
+      ],
+      "maxW": "pref",
+      "maxH": "pref"
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "dialog_message",
+   "w": 800,
+   "h": 600,
+   "root": {
+    "t": "StackPane",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "DialogPane",
+      "c": [
+       "velo-dialog"
+      ],
+      "contentText": "Done.",
+      "buttons": [
+       "OK"
+      ],
+      "maxW": "pref",
+      "maxH": "pref"
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "dialog_form",
+   "w": 800,
+   "h": 600,
+   "root": {
+    "t": "StackPane",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "DialogPane",
+      "c": [
+       "velo-dialog"
+      ],
+      "header": "Add server",
+      "buttons": [
+       "Save",
+       "CANCEL"
+      ],
+      "content": {
+       "t": "VBox",
+       "children": [
+        {
+         "t": "Label",
+         "c": [
+          "field-label"
+         ],
+         "text": "NAME"
+        },
+        {
+         "t": "TextField",
+         "prompt": "My server"
+        },
+        {
+         "t": "Label",
+         "c": [
+          "field-label"
+         ],
+         "text": "ADDRESS"
+        },
+        {
+         "t": "TextField",
+         "text": "play.example.net"
+        },
+        {
+         "t": "CheckBox",
+         "text": "Use the server resource pack",
+         "selected": true
+        }
+       ],
+       "spacing": 8,
+       "prefW": 420
+      },
+      "maxW": "pref",
+      "maxH": "pref"
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "dialog_long",
+   "w": 800,
+   "h": 600,
+   "root": {
+    "t": "StackPane",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "DialogPane",
+      "c": [
+       "velo-dialog"
+      ],
+      "header": "A very long dialog heading that has to wrap onto a second line to fit",
+      "contentText": "Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more. Fabric profile with Sodium, Iris and every Velo module switched on, played today for two hours and a bit more.",
+      "buttons": [
+       "YES",
+       "NO",
+       "CANCEL"
+      ],
+      "maxW": "pref",
+      "maxH": "pref"
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "ridgeline_792",
+   "w": 792,
+   "h": 520,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "RidgelineView",
+      "prefW": 792,
+      "prefH": 520
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  },
+  {
+   "name": "ridgeline_1200",
+   "w": 1200,
+   "h": 700,
+   "root": {
+    "t": "VBox",
+    "c": [
+     "root"
+    ],
+    "children": [
+     {
+      "t": "RidgelineView",
+      "prefW": 1200,
+      "prefH": 700
+     }
+    ],
+    "style": "-velo-background: rgba(12,10,10,1.000); -velo-surface: rgba(24,10,16,0.670); -velo-surface-2: rgba(255,255,255,0.07); -velo-accent: rgba(215,38,45,1.000); -velo-accent-start: rgba(215,38,45,1.000);"
+   }
+  }
+ ]
+}

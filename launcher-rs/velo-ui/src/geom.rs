@@ -211,27 +211,38 @@ pub fn snap_space(v: f64, scale: f64) -> f64 {
     jround(v * scale) / scale
 }
 
-/// `Region.snapSize*` (ceil, with ScaledMath's tolerance for float noise).
+/// `Math.ulp`
+fn ulp(d: f64) -> f64 {
+    let a = d.abs();
+    f64::from_bits(a.to_bits() + 1) - a
+}
+
+/// `ScaledMath.ceil` (`Region.snapSize*`).
 pub fn snap_size(v: f64, scale: f64) -> f64 {
-    let s = v * scale;
-    let c = s.ceil();
-    // ScaledMath.ceil ignores representation error just above an integer
-    if c - s > 0.999_999 {
-        s.floor() / scale
-    } else {
-        c / scale
+    let d = v * scale;
+    if d.is_infinite() {
+        return v;
     }
+    (d - ulp(d)).ceil() / scale
+}
+
+/// `ScaledMath.floor`
+pub fn scaled_floor(v: f64, scale: f64) -> f64 {
+    let d = v * scale;
+    if d.is_infinite() {
+        return v;
+    }
+    (d + ulp(d)).floor() / scale
 }
 
 /// `Region.snapPortion*`: towards zero.
 pub fn snap_portion(v: f64, scale: f64) -> f64 {
     if v == 0.0 {
-        return 0.0;
-    }
-    if v > 0.0 {
-        (v * scale + 1e-9).floor() / scale
+        0.0
+    } else if v > 0.0 {
+        scaled_floor(v, scale)
     } else {
-        (v * scale - 1e-9).ceil() / scale
+        snap_size(v, scale)
     }
 }
 

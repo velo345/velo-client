@@ -2,6 +2,7 @@
 //! and the 16x16 pixel art drawn in code. Ids 0-63 are blocks (placeable), 64+ are items. The RNG calls of every
 //! texture happen in the same order as in Java, so the textures are the same pixels.
 
+use crate::fdlibm::{atan2, cos, hypot, pow, sin};
 use crate::java::SplittableRandom;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -648,8 +649,8 @@ pub fn decor(kind: i32) -> Rc<Image> {
                     for s in 0..6 {
                         set(
                             &mut p,
-                            8 + ((a.cos() * s as f64 * 1.2).round_java()) as i32,
-                            15 - ((a.sin() * s as f64).round_java()) as i32,
+                            8 + ((cos(a) * s as f64 * 1.2).round_java()) as i32,
+                            15 - ((sin(a) * s as f64).round_java()) as i32,
                             if s > 3 { 0xFFB09460 } else { 0xFF6E5630 },
                         );
                     }
@@ -725,7 +726,7 @@ pub fn decor(kind: i32) -> Rc<Image> {
                     let x = 2 + i * 3;
                     let len = 5 + r.next_int(9);
                     for y in 0..len {
-                        set(&mut p, x + (((y as f64 * 0.6 + i as f64).sin() * 0.7).round_java()) as i32, y, 0xFF4A3022);
+                        set(&mut p, x + ((sin(y as f64 * 0.6 + i as f64) * 0.7).round_java()) as i32, y, 0xFF4A3022);
                     }
                 }
             }
@@ -782,8 +783,8 @@ pub fn canopy(biome: i32, variant: i32) -> Rc<Image> {
         for i in 0..n {
             let angle = std::f64::consts::PI * (1.05 + r.next_double() * 0.9) + if i == 0 { std::f64::consts::PI / 2.0 } else { 0.0 };
             let dist = if i == 0 { 0.0 } else { 10.0 + r.next_double() * 14.0 };
-            blobs[i][0] = w as f64 / 2.0 + angle.cos() * dist * 1.25;
-            blobs[i][1] = h as f64 * 0.56 + angle.sin() * dist * 0.9;
+            blobs[i][0] = w as f64 / 2.0 + cos(angle) * dist * 1.25;
+            blobs[i][1] = h as f64 * 0.56 + sin(angle) * dist * 0.9;
             blobs[i][2] = if i == 0 {
                 if biome == 1 {
                     17.0
@@ -806,8 +807,8 @@ pub fn canopy(biome: i32, variant: i32) -> Rc<Image> {
                 let mut best = -1.0f64;
                 let mut light = 0.0f64;
                 for b in &blobs {
-                    let wobble = ((y as f64 - b[1]).atan2(x as f64 - b[0]) * 7.0 + b[2]).sin() * 1.6;
-                    let dd = (x as f64 - b[0]).hypot((y as f64 - b[1]) * 1.08) / (b[2] + wobble);
+                    let wobble = sin(atan2(y as f64 - b[1], x as f64 - b[0]) * 7.0 + b[2]) * 1.6;
+                    let dd = hypot(x as f64 - b[0], (y as f64 - b[1]) * 1.08) / (b[2] + wobble);
                     if dd < 1.0 {
                         let inside = 1.0 - dd;
                         let lx = (b[0] - x as f64) / b[2];
@@ -1118,7 +1119,7 @@ fn pixels(id: i32, variant: i32) -> Vec<u32> {
         GATE => {
             for y in 0..16usize {
                 for x in 0..16usize {
-                    let dd = ((x as f64 - 7.5) / 7.5).hypot((y as f64 - 8.5) / 7.5);
+                    let dd = hypot((x as f64 - 7.5) / 7.5, (y as f64 - 8.5) / 7.5);
                     if dd < 1.0 {
                         p[y * 16 + x] = if dd > 0.78 { 0xFF2A2427 } else { vary(if dd < 0.4 { 0xFFFF8A8F } else { 0xFFB3232B }, r, 0.15) };
                     }
@@ -1324,7 +1325,7 @@ fn pixels(id: i32, variant: i32) -> Vec<u32> {
         RUBY => gem(p, material("ruby")),
         SINEW => {
             for i in 0..10 {
-                set(p, 3 + i, 8 + ((i as f64 * 0.9).sin() * 2.0).round_java() as i32, 0xFFD8C8B0);
+                set(p, 3 + i, 8 + (sin(i as f64 * 0.9) * 2.0).round_java() as i32, 0xFFD8C8B0);
             }
             outline(p);
         }
@@ -1380,7 +1381,7 @@ fn pixels(id: i32, variant: i32) -> Vec<u32> {
                 for x in 2..14 {
                     let hx = (x as f64 - 7.5) / 5.0;
                     let hy = (y as f64 - 7.0) / 5.0;
-                    let f = (hx * hx + hy * hy - 0.5).powi(3) - hx * hx * hy * hy * hy * -1.0;
+                    let f = pow(hx * hx + hy * hy - 0.5, 3.0) - hx * hx * hy * hy * hy * -1.0;
                     if f < 0.0 || (hx.abs() < 0.25 && hy > 0.0 && hy < 0.95 - hx.abs()) {
                         set(p, x, y, if x < 7 && y < 7 { 0xFFFF9AA0 } else { 0xFFD7262D });
                     }
@@ -1501,8 +1502,8 @@ fn pick(p: &mut [u32], m: [u32; 3]) {
 fn bow_art(p: &mut [u32], m: [u32; 3]) {
     let mut a = -1.25f64;
     while a <= 1.25 {
-        let x = (7.0 + a.cos() * 6.0 - 3.0).round_java() as i32;
-        let y = (8.0 + a.sin() * 7.0).round_java() as i32;
+        let x = (7.0 + cos(a) * 6.0 - 3.0).round_java() as i32;
+        let y = (8.0 + sin(a) * 7.0).round_java() as i32;
         set(p, x + 2, y, m[1]);
         set(p, x + 3, y, if a.abs() > 1.0 { m[2] } else { m[0] });
         a += 0.05;
@@ -1530,7 +1531,7 @@ fn armor_art(p: &mut [u32], m: [u32; 3]) {
 fn potion(p: &mut [u32], liquid: u32) {
     for y in 6..15 {
         for x in 4..12 {
-            let dd = ((x as f64 - 7.5) / 4.0).hypot((y as f64 - 10.5) / 4.2);
+            let dd = hypot((x as f64 - 7.5) / 4.0, (y as f64 - 10.5) / 4.2);
             if dd < 1.0 {
                 set(p, x, y, if y < 8 { 0xFFDDE8EE } else if x < 7 && y < 11 { shade(liquid, 1.4) } else { liquid });
             }
@@ -1577,7 +1578,7 @@ fn ingot(p: &mut [u32], m: [u32; 3]) {
 fn bark(p: &mut [u32], r: &mut SplittableRandom, cut: bool) {
     for y in 0..16i32 {
         for x in 0..16i32 {
-            let wave = (((y + x * 3) as f64 * 0.7).sin() * 0.6).round_java() as i32;
+            let wave = (sin((y + x * 3) as f64 * 0.7) * 0.6).round_java() as i32;
             let groove = (x + wave) % 5 == 2;
             let mut color = if groove { 0xFF2E1D16 } else { 0xFF4E3324 };
             if x < 3 {
@@ -1780,7 +1781,7 @@ fn ore(p: &mut [u32], r: &mut SplittableRandom, dark: u32, light: u32, deep: boo
 fn blob(p: &mut [u32], r: &mut SplittableRandom, base: u32, light: u32, radius: i32) {
     for y in 0..16usize {
         for x in 0..16usize {
-            let dd = ((x as f64 - 8.0) / 1.15).hypot(y as f64 - 9.0);
+            let dd = hypot((x as f64 - 8.0) / 1.15, y as f64 - 9.0);
             if dd < radius as f64 + r.next_double() * 0.8 {
                 p[y * 16 + x] = if x < 8 && y < 8 { light } else { vary(base, r, 0.08) };
             }

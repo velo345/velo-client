@@ -492,12 +492,62 @@ impl Ui {
         if self.anim_ref(id).is_none() {
             return;
         }
-        if self.animation_status(id) != Status::Paused {
+        let fresh = self.animation_status(id) != Status::Paused;
+        if fresh {
             self.reset_tree(id);
         }
         self.anim_mut(id).status = Status::Running;
+        if fresh {
+            // like JavaFX, start values are taken at play(), not when a delay ends
+            self.sync_tree(id);
+        }
         self.anim.last_tick = None;
         self.request_frame();
+    }
+
+    /// Builds a timeline's frames and remembers the values it starts from. Children of a sequence wait for their turn.
+    fn sync_tree(&mut self, id: AnimationId) {
+        match self.anim_ref(id).map(|a| a.kind.clone()) {
+            Some(Kind::Timeline) => {
+                let frames = self.resolve(id);
+                for f in &frames {
+                    for v in &f.values {
+                        self.begin_of(id, &v.target, &v.end);
+                    }
+                }
+            }
+            Some(Kind::Parallel(children)) => {
+                for c in children {
+                    self.sync_tree(c);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn resolve(&mut self, id: AnimationId) -> Vec<KeyFrame> {
+        if self.anim_ref(id).is_some_and(|a| a.resolved.is_none()) {
+            let lazy = self.anim_ref(id).and_then(|a| a.lazy.clone());
+            let frames = match lazy {
+                Some(l) => l(self),
+                None => self.anim_ref(id).map(|a| a.given.clone()).unwrap_or_default(),
+            };
+            self.anim_mut(id).resolved = Some(frames);
+        }
+        self.anim_ref(id).and_then(|a| a.resolved.clone()).unwrap_or_default()
+    }
+
+    fn begin_of(&mut self, id: AnimationId, target: &Target, end: &Value) -> Value {
+        let key = target_key(target);
+        if let Some(b) = self.anim_ref(id).and_then(|a| a.begin.iter().find(|b| b.0 == key).map(|b| b.1.clone())) {
+            return b;
+        }
+        let b = match end {
+            Value::Number(_) => Value::Number(target.get(self)),
+            Value::Color(_) => Value::Color(target.get_color(self)),
+        };
+        self.anim_mut(id).begin.push((key, b.clone()));
+        b
     }
 
     fn reset_tree(&mut self, id: AnimationId) {
@@ -615,13 +665,8 @@ impl Ui {
         for f in finished {
             f(self);
         }
-        let active = self.anim.is_active();
-        if active {
-            for w in &mut self.windows {
-                w.needs_paint = true;
-            }
-        }
-        active
+        // nodes whose values changed have asked for a repaint themselves
+        self.anim.is_active()
     }
 
     fn advance(&mut self, id: AnimationId, dt: f64, finished: &mut Finished) {
@@ -700,15 +745,7 @@ impl Ui {
     }
 
     fn apply_timeline(&mut self, id: AnimationId, t: f64, finished: &mut Finished) {
-        if self.anim_ref(id).is_some_and(|a| a.resolved.is_none()) {
-            let lazy = self.anim_ref(id).and_then(|a| a.lazy.clone());
-            let frames = match lazy {
-                Some(l) => l(self),
-                None => self.anim_ref(id).map(|a| a.given.clone()).unwrap_or_default(),
-            };
-            self.anim_mut(id).resolved = Some(frames);
-        }
-        let frames = self.anim_ref(id).and_then(|a| a.resolved.clone()).unwrap_or_default();
+        let frames = self.resolve(id);
         // per target: the points in time order
         let mut targets: Vec<(u64, Target, Vec<(f64, Value, Interpolator)>)> = Vec::new();
         for f in &frames {
@@ -720,22 +757,12 @@ impl Ui {
                 }
             }
         }
-        for (key, target, mut points) in targets {
+        for (_, target, mut points) in targets {
             if !target.alive(self) {
                 continue;
             }
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let begin = match self.anim_ref(id).and_then(|a| a.begin.iter().find(|b| b.0 == key).map(|b| b.1.clone())) {
-                Some(b) => b,
-                None => {
-                    let b = match &points[0].1 {
-                        Value::Number(_) => Value::Number(target.get(self)),
-                        Value::Color(_) => Value::Color(target.get_color(self)),
-                    };
-                    self.anim_mut(id).begin.push((key, b.clone()));
-                    b
-                }
-            };
+            let begin = self.begin_of(id, &target, &points[0].1);
             let (mut prev_t, mut prev_v) = (0.0, begin);
             let mut now = prev_v.clone();
             for (pt, pv, pi) in points {

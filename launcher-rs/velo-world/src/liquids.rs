@@ -227,9 +227,30 @@ impl Liquids {
         self.touch(h, |a, b| level.get(a, b), x, y);
     }
 
-    /// For the determinism gate: every stored amount.
-    pub fn amounts(&self) -> &HashMap<i64, f32> {
-        &self.amounts
+    /// For the determinism gate (silent while nothing ever happened in this level's liquids).
+    pub fn dump(&self, level: &str, out: &mut String) {
+        use crate::gate_fmt::{d, fnv};
+        use std::fmt::Write;
+        if self.amounts.is_empty() && self.water.is_empty() && self.lava.is_empty() && self.water_clock == 0.0 && self.lava_clock == 0.0 {
+            return;
+        }
+        let mut keys: Vec<_> = self.amounts.keys().copied().collect();
+        keys.sort();
+        let a: String = keys.iter().map(|k| format!("{k}={:08x};", self.amounts[k].to_bits())).collect();
+        let q = |v: &VecDeque<i64>| v.iter().map(|k| format!("{k};")).collect::<String>();
+        let _ = writeln!(
+            out,
+            "L {level} {} {:x} water={} {:x} lava={} {:x} clocks={},{},{}",
+            keys.len(),
+            fnv(&a),
+            self.water.len(),
+            fnv(&q(&self.water)),
+            self.lava.len(),
+            fnv(&q(&self.lava)),
+            d(self.water_clock),
+            d(self.lava_clock),
+            d(self.scan_clock)
+        );
     }
 
     /// Forgets the amounts (a new world).

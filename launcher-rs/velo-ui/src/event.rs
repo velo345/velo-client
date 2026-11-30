@@ -628,6 +628,9 @@ impl Ui {
 
     /// The cursor the window should show now.
     pub fn current_cursor(&mut self, win: WindowId) -> Cursor {
+        if let Some(c) = self.scene_cursor_override(win) {
+            return c;
+        }
         if let Some(d) = self.input.press_target.filter(|p| self.exists(*p)) {
             let mut at = Some(d);
             while let Some(n) = at {

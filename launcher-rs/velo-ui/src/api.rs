@@ -137,12 +137,17 @@ impl Ui {
         let id = self.labeled(LabeledKind::Radio, "RadioButton", &["radio-button"], text);
         self.init_button(id);
         self.build_box_skin(id, "radio", "dot");
+        // RadioButtonSkin: `radio.setSnapToPixel(false)`
+        let radio = self.children(id).first().copied();
+        if let Some(radio) = radio {
+            self.set_snap_to_pixel(radio, false);
+        }
         id
     }
 
     /// `new Text(text)` (a shape, not a control)
     pub fn text(&mut self, text: &str) -> NodeId {
-        self.make(Kind::Text(Box::new(TextShape { text: text.into(), wrapping_width: 0.0 })), "Text", &["text"], &[])
+        self.make(Kind::Text(Box::new(TextShape { text: text.into(), wrapping_width: 0.0 })), "Text", &[], &[])
     }
     /// `new TextFlow(children)`
     pub fn text_flow(&mut self, children: &[NodeId]) -> NodeId {
@@ -987,6 +992,9 @@ impl Ui {
     pub fn set_stroke_line_join(&mut self, id: NodeId, join: LineJoin) {
         self.user_value(id, |u| u.stroke_line_join = Some(join));
     }
+    pub fn set_stroke_type(&mut self, id: NodeId, t: crate::style::StrokeType) {
+        self.user_value(id, |u| u.stroke_type = Some(t));
+    }
     pub fn geometry(&self, id: NodeId) -> Option<Geometry> {
         match self.get(id).map(|n| &n.kind) {
             Some(Kind::Shape(g)) => Some((**g).clone()),
@@ -1034,8 +1042,12 @@ impl Ui {
 
     fn image_data(&mut self, id: NodeId, set: impl FnOnce(&mut ImageData)) {
         if let Some(Node { kind: Kind::Image(i), .. }) = self.get_mut(id) {
+            let before = (i.image.clone(), i.fit_width, i.fit_height, i.preserve_ratio, i.smooth, i.viewport);
             set(i);
-            self.request_layout(id);
+            // setting what is already there must not ask for anything (layouts set fit sizes every pass)
+            if before != (i.image.clone(), i.fit_width, i.fit_height, i.preserve_ratio, i.smooth, i.viewport) {
+                self.request_layout(id);
+            }
         }
     }
     pub fn set_image(&mut self, id: NodeId, image: Option<Image>) {

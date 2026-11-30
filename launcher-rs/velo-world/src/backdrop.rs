@@ -53,6 +53,11 @@ impl Backdrop {
         self.mist = mix(self.background, self.accent, 0.4).derive_color(0.0, 1.0, 1.0, 0.22);
     }
 
+    /// The tinted accent the sky is drawn with right now.
+    pub fn current_accent(&self) -> Color {
+        self.accent
+    }
+
     pub fn accent(&self) -> Color {
         self.base_accent
     }

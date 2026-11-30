@@ -12,6 +12,12 @@ const DEFAULT_MIN_SIZE: f64 = 36.0;
 const DEFAULT_SB_BREADTH: f64 = 12.0;
 const DEFAULT_LENGTH: f64 = 100.0;
 
+struct FixedContent;
+
+impl Custom for FixedContent {
+    fn layout_children(&self, _ui: &mut Ui, _id: NodeId) {}
+}
+
 impl Ui {
     fn internal_stack(&mut self, classes: &[&str]) -> NodeId {
         let n = self.stack(&[]);
@@ -91,12 +97,29 @@ impl Ui {
     }
 
     pub fn set_scroll_bar_range(&mut self, id: NodeId, min: f64, max: f64, visible: f64) {
-        if let Some(s) = self.sb_mut(id) {
-            s.min = min;
-            s.max = max;
-            s.visible_amount = visible;
+        let Some(s) = self.sb_mut(id) else { return };
+        if (s.min, s.max, s.visible_amount) == (min, max, visible) {
+            return;
         }
-        self.request_layout(id);
+        s.min = min;
+        s.max = max;
+        s.visible_amount = visible;
+        self.dirty_own_layout(id);
+    }
+
+    /// The node has to place its own children again, but nothing around it moves (used from inside a layout pass,
+    /// where asking the parents again would never end).
+    pub(crate) fn dirty_own_layout(&mut self, id: NodeId) {
+        let mut at = self.parent(id);
+        if let Some(n) = self.get_mut(id) {
+            n.layout_dirty = true;
+        }
+        while let Some(p) = at {
+            let Some(n) = self.get_mut(p) else { break };
+            n.child_layout_dirty = true;
+            at = n.parent;
+        }
+        self.request_paint(id);
     }
 
     fn breadth(&mut self, id: NodeId) -> f64 {
@@ -115,22 +138,20 @@ impl Ui {
         let vertical = s.orientation == Orientation::Vertical;
         let (dec, inc) = (s.dec, s.inc);
         let i = self.snapped_insets(id);
-        let min_track = 2.0 * self.n(s.thumb).style.padding.vertical().max(0.0) + 0.0;
-        let min_track = if min_track > 0.0 { min_track } else { 0.0 };
-        let _ = min_track;
+        let min_track = 2.0 * self.breadth(id);
         match (dim, vertical) {
             (Dim::Width, true) => self.breadth(id),
             (Dim::Height, false) => self.breadth(id),
             (Dim::Width, false) => {
                 if which == 0 {
-                    self.min_width(dec, -1.0) + self.min_width(inc, -1.0) + 0.0 + i.left + i.right
+                    self.min_width(dec, -1.0) + self.min_width(inc, -1.0) + min_track + i.left + i.right
                 } else {
                     DEFAULT_LENGTH + i.left + i.right
                 }
             }
             (Dim::Height, true) => {
                 if which == 0 {
-                    self.min_height(dec, -1.0) + self.min_height(inc, -1.0) + i.top + i.bottom
+                    self.min_height(dec, -1.0) + self.min_height(inc, -1.0) + min_track + i.top + i.bottom
                 } else {
                     DEFAULT_LENGTH + i.top + i.bottom
                 }
@@ -154,14 +175,14 @@ impl Ui {
         let (w, h) = (self.n(id).width - i.horizontal(), self.n(id).height - i.vertical());
         let visible_portion = if s.max > s.min { s.visible_amount / (s.max - s.min) } else { 1.0 };
         let vertical = s.orientation == Orientation::Vertical;
-        let min_thumb = 0.0f64;
+        let min_thumb = 1.5 * self.breadth(id);
         if vertical {
             let dec_h = { let v = self.pref_height(s.dec, -1.0); self.snap_size(id, v) };
             let inc_h = { let v = self.pref_height(s.inc, -1.0); self.snap_size(id, v) };
             self.resize(s.dec, w, dec_h);
             self.resize(s.inc, w, inc_h);
             let track = self.snap_size(id, h - (dec_h + inc_h));
-            let thumb = self.snap_size(id, (track * visible_portion).clamp(min_thumb.min(track), track));
+            let thumb = self.snap_size(id, (track * visible_portion).max(min_thumb).min(track));
             self.resize_relocate(s.track_bg, self.snap_pos(id, x), self.snap_pos(id, y), w, track + dec_h + inc_h);
             self.relocate(s.dec, self.snap_pos(id, x), self.snap_pos(id, y));
             self.relocate(s.inc, self.snap_pos(id, x), self.snap_pos(id, y + h - inc_h));
@@ -178,7 +199,7 @@ impl Ui {
             self.resize(s.dec, dec_w, h);
             self.resize(s.inc, inc_w, h);
             let track = self.snap_size(id, w - (dec_w + inc_w));
-            let thumb = self.snap_size(id, (track * visible_portion).clamp(min_thumb.min(track), track));
+            let thumb = self.snap_size(id, (track * visible_portion).max(min_thumb).min(track));
             self.resize_relocate(s.track_bg, self.snap_pos(id, x), self.snap_pos(id, y), track + dec_w + inc_w, h);
             self.relocate(s.dec, self.snap_pos(id, x), self.snap_pos(id, y));
             self.relocate(s.inc, self.snap_pos(id, x + w - inc_w), self.snap_pos(id, y));
@@ -262,7 +283,8 @@ impl Ui {
 
     /// `new ScrollPane(content)`
     pub fn scroll_pane(&mut self, content: Option<NodeId>) -> NodeId {
-        let view_content = self.stack(&[]);
+        // ScrollPaneSkin's viewContent: the pane itself sizes the content, this node never does
+        let view_content = self.custom("StackPane", FixedContent, &[]);
         self.n_mut(view_content).internal = true;
         let viewport = self.stack(&[view_content]);
         self.set_classes(viewport, &["viewport"]);
@@ -305,6 +327,9 @@ impl Ui {
             hsb_vis: false,
             pan_start: None,
         };
+        // `resetClip()`: the content never shows outside the viewport
+        let clip = self.rectangle(0.0, 0.0);
+        self.set_clip(viewport, Some(clip));
         let id = self.alloc(Kind::Scroll(Box::new(data)), "ScrollPane");
         self.n_mut(id).classes = vec!["scroll-pane".into()];
         self.n_mut(id).focus_traversable = true;
@@ -470,7 +495,6 @@ impl Ui {
         self.set_layout_y(s.view_content, y);
         self.set_scroll_bar_value_quiet(s.vbar, s.vvalue);
         self.set_scroll_bar_value_quiet(s.hbar, s.hvalue);
-        self.request_paint(id);
     }
 
     fn set_scroll_bar_value_quiet(&mut self, bar: NodeId, v: f64) {
@@ -696,18 +720,25 @@ impl Ui {
             } else {
                 (0.0, 0.0, 0.0)
             };
+            let mut changed = false;
             if let Some(b) = self.sb_mut(bar) {
+                changed = (b.min, b.max, b.visible_amount) != (min, max, va);
                 b.min = min;
                 b.max = max;
                 b.visible_amount = va;
                 b.block_increment = bi;
                 b.unit_increment = ui;
             }
-            self.request_layout(bar);
+            if changed {
+                self.dirty_own_layout(bar);
+            }
         }
         let (sx, sy) = (i.left, i.top);
         let (vw, vh) = (self.snap_size(id, cw), self.snap_size(id, ch));
         self.resize_relocate(s.viewport, sx, sy, vw, vh);
+        if let Some(clip) = self.n(s.viewport).clip {
+            self.set_shape_size(clip, vw, vh);
+        }
         self.resize(s.view_content, vw, vh);
         if let Some(c) = content {
             if self.is_resizable(c) {

@@ -22,7 +22,7 @@ const MODENA_CSS: &str = include_str!("../assets/modena.css");
 pub struct WindowId(pub usize);
 
 /// Settings of a window (`Stage`).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct WindowSpec {
     pub title: String,
     pub width: f64,
@@ -38,6 +38,8 @@ pub struct WindowSpec {
     /// PNG bytes for the taskbar icon.
     pub icon: Option<Arc<Vec<u8>>>,
     pub app_id: String,
+    /// Decides position and size when the window opens, from the screens (primary first); see `window_placement`.
+    pub placement: Option<std::sync::Arc<dyn Fn(&[crate::geom::Bounds]) -> crate::window_placement::Placement + Send + Sync>>,
 }
 
 impl Default for WindowSpec {
@@ -54,6 +56,7 @@ impl Default for WindowSpec {
             always_on_top: false,
             icon: None,
             app_id: "velo-launcher".into(),
+            placement: None,
         }
     }
 }
@@ -100,6 +103,8 @@ pub(crate) struct Win {
     pub alive: bool,
     /// `Scene.setCursor`
     pub cursor: Option<Cursor>,
+    /// Wins over node cursors (resize edges).
+    pub cursor_override: Option<Cursor>,
     /// `setOnCloseRequest`: return false to keep the window.
     pub on_close: Option<Rc<dyn Fn(&mut Ui) -> bool>>,
     pub listeners: Vec<(WindowProp, Rc<dyn Fn(&mut Ui)>)>,
@@ -171,6 +176,9 @@ pub struct Ui {
     pub(crate) fixed_clock: Option<u64>,
     pub(crate) frame_deadline: std::collections::HashMap<usize, std::time::Duration>,
     timer_deadline: Cell<Option<std::time::Instant>>,
+    pub(crate) pending_choosers: std::collections::HashMap<u64, Box<dyn FnOnce(&mut Ui, Vec<std::path::PathBuf>)>>,
+    pub(crate) chooser_serial: u64,
+    pub(crate) backdrop: crate::glass::backdrop::Shared,
 }
 
 impl Default for Ui {
@@ -226,6 +234,9 @@ impl Ui {
             fixed_clock: None,
             frame_deadline: Default::default(),
             timer_deadline: Cell::new(None),
+            pending_choosers: Default::default(),
+            chooser_serial: 0,
+            backdrop: Default::default(),
         }
     }
 
@@ -880,7 +891,42 @@ impl Ui {
         self.quit.get()
     }
 
+    // ---- clipboard ----
+
+    /// `Clipboard.getSystemClipboard().getString()`
+    pub fn clipboard_text(&mut self) -> Option<String> {
+        self.clipboard.get_string()
+    }
+
+    /// `content.putString(...)`
+    pub fn set_clipboard_text(&mut self, text: &str) {
+        self.clipboard.set_string(text);
+    }
+
+    /// `content.putImage(...)`
+    pub fn set_clipboard_image(&mut self, image: &crate::image::Image) {
+        self.clipboard.set_image(image);
+    }
+
+    /// `clipboard.getImage()`
+    pub fn clipboard_image(&mut self) -> Option<crate::image::Image> {
+        self.clipboard.get_image()
+    }
+
     // ---- windows ----
+
+    /// `stage.setIconified(...)`
+    pub fn set_iconified(&mut self, id: WindowId, on: bool) {
+        self.window_request(id, if on { WindowRequest::Minimize } else { WindowRequest::Show });
+    }
+
+    pub fn set_maximized(&mut self, id: WindowId, on: bool) {
+        self.window_request(id, WindowRequest::SetMaximized(on));
+    }
+
+    pub fn set_title(&mut self, id: WindowId, title: &str) {
+        self.window_request(id, WindowRequest::SetTitle(title.to_string()));
+    }
 
     /// A `Stage` with `root` as its scene root. The first window made is the main one.
     pub fn create_window(&mut self, spec: WindowSpec, root: NodeId) -> WindowId {
@@ -902,6 +948,7 @@ impl Ui {
             requests: Vec::new(),
             alive: true,
             cursor: None,
+            cursor_override: None,
             on_close: None,
             listeners: Vec::new(),
         };
@@ -1031,6 +1078,18 @@ impl Ui {
 
     pub fn window_focused(&self, id: WindowId) -> bool {
         self.windows.get(id.0).is_some_and(|w| w.focused)
+    }
+
+    /// A cursor that wins over every node's (the window frame's resize edges).
+    pub fn set_scene_cursor_override(&mut self, id: WindowId, cursor: Option<Cursor>) {
+        if let Some(w) = self.windows.get_mut(id.0) {
+            w.cursor_override = cursor;
+        }
+        self.wake();
+    }
+
+    pub fn scene_cursor_override(&self, id: WindowId) -> Option<Cursor> {
+        self.windows.get(id.0).and_then(|w| w.cursor_override)
     }
 
     /// `scene.setCursor` (`None` = what the nodes say).

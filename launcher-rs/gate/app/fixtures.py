@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""The throwaway home both launchers show: `fixtures.py <home>`. Made-up data only, no real account."""
+import json, shutil, sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+assert '.cache/velo-rs-gate/app' in str(home), 'only inside the gate folder'
+shutil.rmtree(home, ignore_errors=True)
+root = home / '.velo-client-dev'
+NOW = 1796000000000          # a fixed "now" far enough back for "x days ago" texts to be stable within a run
+
+
+def w(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(data if isinstance(data, str) else json.dumps(data, indent=2))
+
+
+config = root / 'config'
+# a fake session: the token is a literal placeholder and never expires, so nothing tries to refresh it
+w(config / 'account.json', {'accounts': [
+    {'minecraftAccessToken': 'fake-token', 'accessTokenExpiresAtEpochMillis': 4102444800000, 'microsoftRefreshToken': 'fake-refresh',
+     'uuid': '00000000000040008000000000000001', 'username': 'TestPlayer'},
+    {'minecraftAccessToken': 'fake-token-2', 'accessTokenExpiresAtEpochMillis': 4102444800000, 'microsoftRefreshToken': 'fake-refresh-2',
+     'uuid': '00000000000040008000000000000002', 'username': 'SecondTester'}],
+    'activeUuid': '00000000000040008000000000000001'})
+w(config / 'interface.json', {'sounds': False, 'titleMusic': False, 'guides': False})
+w(config / 'launcher-settings.json', {})
+profiles = [('p-survival', 'Survival', '1.21.11', 'sword', NOW - 9 * 86400000),
+            ('p-pvp', 'PvP Practice', '1.21.4', 'diamond', NOW - 6 * 86400000),
+            ('p-snapshot', 'Newest', '26.2', 'grass', NOW - 2 * 86400000),
+            ('p-legacy', 'Old times', '1.8.9', 'tnt', NOW - 86400000)]
+for pid, name, version, icon, created in profiles:
+    w(root / 'instances' / pid / 'instance.json',
+      {'id': pid, 'name': name, 'mcVersion': version, 'icon': {'kind': 'BUILTIN', 'value': icon}, 'createdAtEpochMillis': created})
+    (root / 'instances' / pid / 'mods').mkdir(parents=True, exist_ok=True)
+for i in range(3):
+    (root / 'instances' / 'p-survival' / 'mods' / f'sample-{i}.jar').write_bytes(b'x')
+w(config / 'servers.json', [{'id': 's1', 'name': 'Example SMP', 'host': 'play.example.net', 'port': 25565, 'instanceId': 'p-survival'},
+                            {'id': 's2', 'name': 'Practice', 'host': 'pvp.example.org', 'port': 25565},
+                            {'id': 's3', 'name': 'Friends World', 'host': 'friends.example.com', 'port': 25570}])
+w(config / 'quick_launch.json', [{'instanceId': 'p-survival', 'serverAddress': None, 'lastLaunchedEpochMillis': NOW - 3600000},
+                                 {'instanceId': 'p-survival', 'serverAddress': 'play.example.net', 'lastLaunchedEpochMillis': NOW - 7200000},
+                                 {'instanceId': 'p-pvp', 'serverAddress': 'pvp.example.org', 'lastLaunchedEpochMillis': NOW - 86400000}])
+w(config / 'playtime.json', {'millisByProfile': {'p-survival': 45296000, 'p-pvp': 5400000}, 'sessionsByProfile': {'p-survival': 21, 'p-pvp': 4},
+                             'longestSessionMillis': 9000000})

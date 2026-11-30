@@ -26,10 +26,10 @@ struct Inner {
     music_pos: usize,
     music_gain: f32,
     pending_music: Option<Arc<Vec<f32>>>,
-    pub sfx_on: bool,
-    pub music_on: bool,
-    pub music_volume: f32,
-    pub sfx_volume: f32,
+    sfx_on: bool,
+    music_on: bool,
+    music_volume: f32,
+    sfx_volume: f32,
     fade_out: f32,
     queue: Vec<i16>,
     queue_at: usize,
@@ -42,7 +42,12 @@ pub struct ChipAudio {
     inner: Arc<Mutex<Inner>>,
     /// Composed music handed over by the helper threads: (track name, samples).
     composed: Arc<Mutex<Option<(String, Arc<Vec<f32>>)>>>,
+    output: Arc<Mutex<Option<OutputHook>>>,
+    generation: Arc<std::sync::atomic::AtomicU64>,
 }
+
+/// Called with every new run of the games (see `audio_out`).
+type OutputHook = fn(ChipAudio, u64);
 
 impl Default for ChipAudio {
     fn default() -> Self {
@@ -72,7 +77,31 @@ impl ChipAudio {
                 tour: false,
             })),
             composed: Arc::new(Mutex::new(None)),
+            output: Default::default(),
+            generation: Default::default(),
         }
+    }
+
+    pub fn on_start(&self, hook: OutputHook) {
+        *self.output.lock().unwrap() = Some(hook);
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// For the determinism gate: the sounds that started since the last call, as (samples, pitch, volume).
+    pub fn drain_voices(&self) -> Vec<(usize, f64, f32)> {
+        self.inner.lock().unwrap().voices.drain(..).map(|v| (v.data.len(), v.step, v.gain)).collect()
+    }
+
+    /// For the determinism gate: counts as running without opening the sound card.
+    pub fn force_running(&self) {
+        self.inner.lock().unwrap().running = true;
+    }
+
+    pub fn track(&self) -> String {
+        self.inner.lock().unwrap().track.clone()
     }
 
     /// The screenshot tour never opens audio (`Arcade.TOUR`).
@@ -81,12 +110,19 @@ impl ChipAudio {
     }
 
     pub fn start(&self) {
-        let mut a = self.inner.lock().unwrap();
-        if a.running || a.tour {
-            return;
+        {
+            let mut a = self.inner.lock().unwrap();
+            if a.running || a.tour {
+                return;
+            }
+            a.running = true;
+            a.fade_out = 1.0;
         }
-        a.running = true;
-        a.fade_out = 1.0;
+        let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let hook = *self.output.lock().unwrap();
+        if let Some(hook) = hook {
+            hook(self.clone(), generation);
+        }
     }
 
     /// Stops the line (after a short fade) and frees the music.

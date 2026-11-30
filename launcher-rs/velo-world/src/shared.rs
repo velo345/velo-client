@@ -80,12 +80,30 @@ pub struct Particle {
 }
 
 /// What a game asks the shell to do (the shell acts on it right after the game's update / input call).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
-    /// Velo World going through a gate: the pixel wave with the place's name, then the move itself.
-    Travel { title: String, to: TravelTo },
     OpenTrade,
     OpenCrafting,
+}
+
+/// What runs when the pixel wave covers the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransitionMid {
+    /// Velo World going through a gate.
+    Travel(TravelTo),
+    /// Another mini game takes over: 0 world, 1 Snake, 2 Blockfall.
+    Switch(usize),
+}
+
+/// The pixel wave of `Arcade` (kept here so a game can start it in the middle of its update, as in Java).
+#[derive(Debug, Clone)]
+pub struct Transition {
+    /// -1 = none, 0..1 covering, 1..2 uncovering.
+    pub at: f64,
+    pub from_nothing: bool,
+    pub mid: Option<TransitionMid>,
+    pub title: Option<String>,
+    pub seed: i64,
 }
 
 /// What `mid` did in Java's `travel(title, Runnable mid)`.
@@ -107,6 +125,7 @@ pub struct Shared {
     pub playing: bool,
     pub save_delay: f64,
     pub requests: Vec<Request>,
+    pub transition: Transition,
 }
 
 impl Shared {
@@ -127,7 +146,22 @@ impl Shared {
             playing: false,
             save_delay: -1.0,
             requests: Vec::new(),
+            transition: Transition { at: -1.0, from_nothing: false, mid: None, title: None, seed: 0 },
         }
+    }
+
+    /// `startTransition(title, mid)`
+    pub fn start_transition(&mut self, title: Option<String>, mid: Option<TransitionMid>) {
+        self.transition.at = 0.0;
+        self.transition.mid = mid;
+        self.transition.title = title;
+        self.transition.seed = self.random.next_long();
+    }
+
+    /// `travel(title, mid)`: Velo World going through a gate (the caller has released its keys).
+    pub fn travel(&mut self, title: String, to: TravelTo) {
+        self.play1("whoosh");
+        self.start_transition(Some(title), Some(TransitionMid::Travel(to)));
     }
 
     pub fn particle(&mut self, x: f64, y: f64, vx: f64, vy: f64, color: Color, size: f64, gravity: f64, life: f64) {
@@ -143,7 +177,7 @@ impl Shared {
             let speed = 40.0 + self.random.next_double() * 160.0;
             let size = 2 + self.random.next_int(4);
             let life = 0.4 + self.random.next_double() * 0.5;
-            self.particle(x, y, angle.cos() * speed, angle.sin() * speed - if gravity > 0.0 { 80.0 } else { 0.0 }, color, size as f64, gravity, life);
+            self.particle(x, y, crate::fdlibm::cos(angle) * speed, crate::fdlibm::sin(angle) * speed - if gravity > 0.0 { 80.0 } else { 0.0 }, color, size as f64, gravity, life);
         }
     }
 

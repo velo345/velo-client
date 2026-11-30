@@ -6,5 +6,6 @@ edition = "2021"
 [dependencies]
 velo-core = { path = "../velo-core" }
 velo-canvas = { path = "../velo-canvas" }
+rodio = { version = "0.20", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 base64 = "0.22"

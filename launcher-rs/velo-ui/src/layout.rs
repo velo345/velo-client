@@ -1157,176 +1157,318 @@ impl Ui {
 
     // ---- GridPane ----
 
-    /// Column widths or row heights before distributing: (min, pref, max, grow, percent) per track.
-    fn grid_tracks(&mut self, id: NodeId, columns: bool, widths: Option<&[f64]>) -> Vec<Track> {
-        let Kind::Grid(g) = &self.n(id).kind else { return Vec::new() };
-        let data = (**g).clone();
+    fn grid_info(&self, id: NodeId, columns: bool) -> GridAxis {
+        let Kind::Grid(data) = &self.n(id).kind else { return GridAxis::default() };
         let children = self.managed_children(id);
-        let gap = { let v = if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }; self.snap_space(id, v) };
         let mut count = if columns { data.columns.len() } else { data.rows.len() };
         for &c in &children {
             let k = &self.n(c).constraints;
             let (at, span) = if columns { (k.column.unwrap_or(0), k.column_span.unwrap_or(1)) } else { (k.row.unwrap_or(0), k.row_span.unwrap_or(1)) };
             count = count.max(at + span);
         }
-        let mut tracks: Vec<Track> = (0..count)
-            .map(|i| {
-                let (min, pref, max, percent, grow) = if columns {
-                    let c = data.columns.get(i).cloned().unwrap_or_default();
-                    (c.min_width, c.pref_width, c.max_width, c.percent_width, c.hgrow)
-                } else {
-                    let r = data.rows.get(i).cloned().unwrap_or_default();
-                    (r.min_height, r.pref_height, r.max_height, r.percent_height, r.vgrow)
-                };
-                Track { min: 0.0, pref: 0.0, max: if max >= 0.0 { max } else { MAX }, fixed_min: min, fixed_pref: pref, percent, grow: grow.unwrap_or_default(), set_grow: grow.is_some() }
-            })
-            .collect();
-        let mut spanning = Vec::new();
+        let mut axis = GridAxis { gap: self.snap_space(id, if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }), ..GridAxis::default() };
+        for i in 0..count {
+            let (min, pref, max, percent, grow) = if columns {
+                data.columns.get(i).map_or((USE_COMPUTED_SIZE, USE_COMPUTED_SIZE, USE_COMPUTED_SIZE, -1.0, None), |c| (c.min_width, c.pref_width, c.max_width, c.percent_width, c.hgrow))
+            } else {
+                data.rows.get(i).map_or((USE_COMPUTED_SIZE, USE_COMPUTED_SIZE, USE_COMPUTED_SIZE, -1.0, None), |r| (r.min_height, r.pref_height, r.max_height, r.percent_height, r.vgrow))
+            };
+            axis.min.push(min);
+            axis.pref.push(pref);
+            axis.max.push(max);
+            axis.percent.push(percent);
+            axis.grow.push(grow.unwrap_or_default());
+            axis.fixed_grow.push(grow.is_some());
+        }
         for &c in &children {
+            let k = &self.n(c).constraints;
+            let (at, span, grow) = if columns {
+                (k.column.unwrap_or(0), k.column_span.unwrap_or(1), k.hgrow)
+            } else {
+                (k.row.unwrap_or(0), k.row_span.unwrap_or(1), k.vgrow)
+            };
+            if span == 1 && !axis.fixed_grow[at] {
+                if let Some(g) = grow {
+                    axis.grow[at] = axis.grow[at].max_priority(g);
+                }
+            }
+        }
+        axis
+    }
+
+    /// `computePrefWidths` / `computeMinWidths` and the row versions: single-track sizes plus the spanning ones.
+    /// `other` holds the other axis' sizes when this one depends on them.
+    fn grid_sizes(&mut self, id: NodeId, columns: bool, minimum: bool, other: Option<&[f64]>) -> Composite {
+        let axis = self.grid_info(id, columns);
+        let n = axis.min.len();
+        let mut out = Composite { single: vec![0.0; n], preset: vec![false; n], multi: Vec::new(), gap: axis.gap };
+        for i in 0..n {
+            let (min, pref, max) = (axis.min[i], axis.pref[i], axis.max[i]);
+            if minimum {
+                if min == USE_PREF_SIZE {
+                    let p = self.grid_sizes(id, columns, false, None).single[i];
+                    out.preset_size(i, p);
+                } else if min != USE_COMPUTED_SIZE {
+                    out.preset_size(i, self.snap_size(id, min));
+                }
+            } else if pref != USE_COMPUTED_SIZE {
+                let mut v = self.snap_size(id, pref);
+                if min >= 0.0 || max >= 0.0 {
+                    let lo = if min < 0.0 { 0.0 } else { self.snap_size(id, min) };
+                    let hi = if max < 0.0 { f64::INFINITY } else { self.snap_size(id, max) };
+                    v = bounded(lo, v, hi);
+                }
+                out.preset_size(i, v);
+            } else if min > 0.0 {
+                out.single[i] = self.snap_size(id, min);
+            }
+        }
+        for c in self.managed_children(id) {
             let k = self.n(c).constraints.clone();
             let (at, span) = if columns { (k.column.unwrap_or(0), k.column_span.unwrap_or(1)) } else { (k.row.unwrap_or(0), k.row_span.unwrap_or(1)) };
+            let (o_at, o_span) = if columns { (k.row.unwrap_or(0), k.row_span.unwrap_or(1)) } else { (k.column.unwrap_or(0), k.column_span.unwrap_or(1)) };
+            if span == 1 && out.preset[at] {
+                continue;
+            }
+            let cross = other.map_or(-1.0, |o| {
+                let gap = self.snap_space(id, if columns { self.n(id).style.vgap } else { self.n(id).style.hgap });
+                o.iter().skip(o_at).take(o_span).sum::<f64>() + gap * (o_span as f64 - 1.0)
+            });
             let m = self.margin(c);
-            let (min, pref) = if columns {
-                (self.child_min_area_width(id, c, m, -1.0, false), self.child_pref_area_width(id, c, m, -1.0, false))
-            } else {
-                let col = k.column.unwrap_or(0);
-                let cols = k.column_span.unwrap_or(1);
-                let width = widths.map_or(-1.0, |w| {
-                    let hgap = { let v = self.n(id).style.hgap; self.snap_space(id, v) };
-                    w.iter().skip(col).take(cols).sum::<f64>() + hgap * (cols as f64 - 1.0)
-                });
-                (self.child_min_area_height(id, c, -1.0, m, width), self.child_pref_area_height(id, c, -1.0, m, width))
+            let size = match (columns, minimum) {
+                (true, false) => self.child_pref_area_width(id, c, m, cross, false),
+                (true, true) => self.child_min_area_width(id, c, m, cross, false),
+                (false, false) => self.child_pref_area_height(id, c, -1.0, m, cross),
+                (false, true) => self.child_min_area_height(id, c, -1.0, m, cross),
             };
-            let grow = if columns { k.hgrow } else { k.vgrow };
             if span == 1 {
-                if let Some(t) = tracks.get_mut(at) {
-                    t.min = t.min.max(min);
-                    t.pref = t.pref.max(pref);
-                    if !t.set_grow {
-                        if let Some(p) = grow {
-                            t.grow = t.grow.max_priority(p);
-                        }
-                    }
-                }
-            } else {
-                spanning.push((at, span, min, pref));
-            }
-        }
-        for (at, span, min, pref) in spanning {
-            for (want, which) in [(min, 0), (pref, 1)] {
-                let have: f64 = tracks[at..at + span].iter().map(|t| if which == 0 { t.min } else { t.pref }).sum::<f64>() + gap * (span as f64 - 1.0);
-                if want > have {
-                    let each = (want - have) / span as f64;
-                    for t in &mut tracks[at..at + span] {
-                        if which == 0 {
-                            t.min += each;
-                        } else {
-                            t.pref += each;
-                        }
-                    }
-                }
-            }
-        }
-        for t in &mut tracks {
-            if t.fixed_min >= 0.0 {
-                t.min = t.fixed_min;
-            }
-            if t.fixed_pref >= 0.0 {
-                t.pref = t.fixed_pref;
-            }
-            if t.fixed_min == USE_PREF_SIZE {
-                t.min = t.pref;
-            }
-            t.pref = bounded(t.min, t.pref, t.max);
-        }
-        tracks
-    }
-
-    fn grid_total(&self, id: NodeId, tracks: &[Track], columns: bool, minimum: bool) -> f64 {
-        let gap = { let v = if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }; self.snap_space(id, v) };
-        let gaps = (tracks.len() as f64 - 1.0).max(0.0) * gap;
-        let percent_total: f64 = tracks.iter().filter(|t| t.percent >= 0.0).map(|t| t.percent).sum();
-        if percent_total > 0.0 {
-            // the width where every percentage track still fits its content
-            let mut need = 0.0f64;
-            let mut other = 0.0;
-            for t in tracks {
-                let size = if minimum { t.min } else { t.pref };
-                if t.percent > 0.0 {
-                    need = need.max(size * 100.0 / t.percent);
+                let size = if minimum {
+                    size
                 } else {
-                    other += size;
-                }
-            }
-            if percent_total < 100.0 {
-                need = need.max(other * 100.0 / (100.0 - percent_total));
-            }
-            return need + gaps;
-        }
-        tracks.iter().map(|t| if minimum { t.min } else { t.pref }).sum::<f64>() + gaps
-    }
-
-    fn compute_grid(&mut self, id: NodeId, minimum: bool, dim: Dim, _arg: f64) -> f64 {
-        let i = self.snapped_insets(id);
-        let columns = dim == Dim::Width;
-        let tracks = if columns {
-            self.grid_tracks(id, true, None)
-        } else {
-            let cols = self.grid_tracks(id, true, None);
-            let widths: Vec<f64> = cols.iter().map(|t| t.pref).collect();
-            self.grid_tracks(id, false, Some(&widths))
-        };
-        self.grid_total(id, &tracks, columns, minimum) + if columns { i.left + i.right } else { i.top + i.bottom }
-    }
-
-    /// Fits tracks into `length`: percentages first, then growing/shrinking.
-    fn grid_distribute(&self, id: NodeId, tracks: &[Track], length: f64, columns: bool) -> Vec<f64> {
-        let gap = { let v = if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }; self.snap_space(id, v) };
-        let gaps = (tracks.len() as f64 - 1.0).max(0.0) * gap;
-        let available = length - gaps;
-        let mut sizes: Vec<f64> = tracks.iter().map(|t| t.pref).collect();
-        let mut rest = available;
-        let mut flexible = Vec::new();
-        for (i, t) in tracks.iter().enumerate() {
-            if t.percent >= 0.0 {
-                sizes[i] = self.snap_space(id, available * t.percent / 100.0);
-                rest -= sizes[i];
+                    let lo = if axis.min[at] < 0.0 { 0.0 } else { axis.min[at] };
+                    let hi = if axis.max[at] < 0.0 { MAX } else { axis.max[at] };
+                    bounded(lo, size, hi)
+                };
+                out.single[at] = out.single[at].max(size);
             } else {
-                flexible.push(i);
-                rest -= sizes[i];
+                match out.multi.iter_mut().find(|e| e.0 == (at, at + span)) {
+                    Some(e) => e.1 = e.1.max(size),
+                    None => out.multi.push(((at, at + span), size)),
+                }
             }
         }
-        for priority in [Priority::Always, Priority::Sometimes] {
-            if rest.abs() < 0.5 {
-                break;
-            }
-            let shrinking = rest < 0.0;
-            let mut set: Vec<usize> = flexible.iter().copied().filter(|&i| shrinking || tracks[i].grow == priority).collect();
-            while rest.abs() >= 1.0 && !set.is_empty() {
-                let mut portion = snap_portion(rest / set.len() as f64, self.sc(id));
-                if portion == 0.0 {
-                    portion = rest.signum();
+        out.multi.sort_by_key(|e| e.0);
+        out
+    }
+
+    fn grid_total_with_multi(&self, id: NodeId, columns: bool, c: &Composite) -> f64 {
+        let axis = self.grid_info(id, columns);
+        let n = c.single.len();
+        let mut total = c.total(0, n);
+        for ((a, b), v) in &c.multi {
+            if !(*a..*b).all(|i| c.preset[i]) {
+                let sub = c.total(*a, *b);
+                if *v > sub {
+                    total += v - sub;
                 }
+            }
+        }
+        let percent: f64 = axis.percent.iter().filter(|p| **p >= 0.0).sum();
+        if percent > 0.0 {
+            let mut other = 0.0;
+            for i in 0..n {
+                if axis.percent[i] < 0.0 {
+                    total -= c.single[i];
+                }
+            }
+            for i in 0..n {
+                if axis.percent[i] > 0.0 {
+                    total = total.max(c.single[i] * (100.0 / axis.percent[i]));
+                } else if axis.percent[i] < 0.0 {
+                    other += c.single[i];
+                }
+            }
+            if percent < 100.0 {
+                total = total.max(other * 100.0 / (100.0 - percent));
+            }
+        }
+        total
+    }
+
+    /// `adjustColumnWidths` / `adjustRowHeights`: fits the preferred sizes into `length`. Returns the used length.
+    fn grid_adjust(&mut self, id: NodeId, columns: bool, c: &mut Composite, length: f64) -> f64 {
+        let axis = self.grid_info(id, columns);
+        let i = self.insets(id);
+        let (a, b) = if columns { (self.snap_space(id, i.left), self.snap_space(id, i.right)) } else { (self.snap_space(id, i.top), self.snap_space(id, i.bottom)) };
+        let n = c.single.len();
+        let gaps = c.gap * (n as f64 - 1.0);
+        let content = length - a - b;
+        let percent_total: f64 = axis.percent.iter().filter(|p| **p >= 0.0).sum();
+        if percent_total > 0.0 {
+            let mut remainder = 0.0;
+            for k in 0..n {
+                if axis.percent[k] >= 0.0 {
+                    let size = (content - gaps) * (axis.percent[k] / 100.0);
+                    let mut floor = size.floor();
+                    remainder += size - floor;
+                    if remainder >= 0.5 {
+                        floor += 1.0;
+                        remainder -= 1.0;
+                    }
+                    c.single[k] = floor;
+                }
+            }
+        }
+        let mut total = c.total(0, n);
+        if percent_total < 100.0 {
+            let available = length - a - b - total;
+            if available != 0.0 {
+                let mut rest = self.grid_grow_to_spans(&axis, c, available);
+                rest = self.grid_grow_or_shrink(id, columns, &axis, c, Priority::Always, rest);
+                rest = self.grid_grow_or_shrink(id, columns, &axis, c, Priority::Sometimes, rest);
+                total += available - rest;
+            }
+        }
+        total
+    }
+
+    fn grid_grow_to_spans(&self, axis: &GridAxis, c: &mut Composite, extra: f64) -> f64 {
+        if extra <= 0.0 {
+            return extra;
+        }
+        let (mut always, mut sometimes, mut last) = (Vec::new(), Vec::new(), Vec::new());
+        for ((a, b), _) in &c.multi {
+            for i in *a..*b {
+                if axis.percent[i] < 0.0 {
+                    match axis.grow[i] {
+                        Priority::Always if !always.contains(&i) => always.push(i),
+                        Priority::Sometimes if !sometimes.contains(&i) => sometimes.push(i),
+                        _ => {}
+                    }
+                }
+            }
+            if axis.percent[b - 1] < 0.0 && !last.contains(&(b - 1)) {
+                last.push(b - 1);
+            }
+        }
+        let mut remaining = extra;
+        for (pass, set) in [always, sometimes, last].into_iter().enumerate() {
+            let mut set = set;
+            set.sort_unstable();
+            while !set.is_empty() && remaining > set.len() as f64 {
+                let share = (remaining / set.len() as f64).floor();
                 let mut done = Vec::new();
                 for &i in &set {
-                    let limit = if shrinking { tracks[i].min - sizes[i] } else { tracks[i].max - sizes[i] };
-                    let change = if limit.abs() <= portion.abs() { limit } else { portion };
-                    sizes[i] += change;
-                    rest -= change;
-                    if change.abs() < portion.abs() {
+                    let mut portion = share;
+                    for ((a, b), want) in &c.multi {
+                        let current = c.total(*a, *b);
+                        if pass < 2 {
+                            if (*a..*b).contains(&i) {
+                                let n = (*a..*b).filter(|j| set.contains(j)).count().max(1);
+                                portion = ((want - current).max(0.0) / n as f64).floor().min(portion);
+                            }
+                        } else if b - 1 == i {
+                            portion = (want - current).max(0.0).min(portion);
+                        }
+                    }
+                    let current = c.single[i];
+                    let max = axis.max[i];
+                    let bound = if max >= 0.0 {
+                        bounded(0.0, current + portion, max)
+                    } else if max == USE_PREF_SIZE && axis.pref[i] > 0.0 {
+                        bounded(0.0, current + portion, axis.pref[i])
+                    } else {
+                        current + portion
+                    };
+                    let used = bound - current;
+                    remaining -= used;
+                    if used != portion || used == 0.0 {
                         done.push(i);
                     }
-                    if rest.abs() < 1.0 {
-                        break;
-                    }
+                    c.single[i] = bound;
                 }
                 set.retain(|i| !done.contains(i));
             }
-            if shrinking {
-                break;
+        }
+        remaining
+    }
+
+    fn grid_grow_or_shrink(&mut self, id: NodeId, columns: bool, axis: &GridAxis, c: &mut Composite, priority: Priority, extra: f64) -> f64 {
+        if extra == 0.0 {
+            return 0.0;
+        }
+        let shrinking = extra < 0.0;
+        let mut adjusting: Vec<usize> = (0..c.single.len()).filter(|&i| axis.percent[i] < 0.0 && (shrinking || axis.grow[i] == priority)).collect();
+        if adjusting.is_empty() {
+            return extra;
+        }
+        let limits: Vec<f64> = if shrinking {
+            self.grid_sizes(id, columns, true, None).single
+        } else {
+            (0..c.single.len())
+                .map(|i| {
+                    let max = axis.max[i];
+                    if max == USE_PREF_SIZE {
+                        c.single[i]
+                    } else if max != USE_COMPUTED_SIZE {
+                        max
+                    } else {
+                        MAX
+                    }
+                })
+                .collect()
+        };
+        let mut available = extra;
+        let mut remainder = false;
+        let mut portion = 0.0;
+        let positive = available >= 0.0;
+        while available != 0.0 && positive == (available >= 0.0) && !adjusting.is_empty() {
+            if !remainder {
+                let share = available / adjusting.len() as f64;
+                portion = if available > 0.0 { share.floor() } else { share.ceil() };
+            }
+            if portion != 0.0 {
+                let mut done = Vec::new();
+                for &i in &adjusting {
+                    let mut limit = self.snap_space(id, limits[i]) - c.single[i];
+                    if (shrinking && limit > 0.0) || (!shrinking && limit < 0.0) {
+                        limit = 0.0;
+                    }
+                    let change = if limit.abs() <= portion.abs() { limit } else { portion };
+                    c.single[i] += change;
+                    available -= change;
+                    if change.abs() < portion.abs() {
+                        done.push(i);
+                    }
+                    if available == 0.0 {
+                        break;
+                    }
+                }
+                adjusting.retain(|i| !done.contains(i));
+            } else {
+                if (available as i64) % (adjusting.len() as i64) == 0 {
+                    break;
+                }
+                portion = if shrinking { -1.0 } else { 1.0 };
+                remainder = true;
             }
         }
-        sizes
+        available
+    }
+
+    fn compute_grid(&mut self, id: NodeId, minimum: bool, dim: Dim, arg: f64) -> f64 {
+        let i = self.snapped_insets(id);
+        let columns = dim == Dim::Width;
+        // the size on the other axis, fitted to what is available there
+        let other = if arg != -1.0 && self.content_bias(id) == Some(if columns { Orientation::Vertical } else { Orientation::Horizontal }) {
+            let mut c = self.grid_sizes(id, !columns, false, None);
+            self.grid_adjust(id, !columns, &mut c, arg);
+            Some(c.single)
+        } else {
+            None
+        };
+        let c = self.grid_sizes(id, columns, minimum, other.as_deref());
+        self.grid_total_with_multi(id, columns, &c) + if columns { i.left + i.right } else { i.top + i.bottom }
     }
 
     fn layout_grid(&mut self, id: NodeId) {
@@ -1334,15 +1476,24 @@ impl Ui {
         let data = (**g).clone();
         let i = self.snapped_insets(id);
         let (width, height) = (self.n(id).width, self.n(id).height);
-        let hgap = { let v = self.n(id).style.hgap; self.snap_space(id, v) };
-        let vgap = { let v = self.n(id).style.vgap; self.snap_space(id, v) };
         let align = self.n(id).style.alignment.unwrap_or(Pos::TopLeft);
-        let columns = self.grid_tracks(id, true, None);
-        let widths = self.grid_distribute(id, &columns, width - i.left - i.right, true);
-        let rows = self.grid_tracks(id, false, Some(&widths));
-        let heights = self.grid_distribute(id, &rows, height - i.top - i.bottom, false);
-        let total_w = widths.iter().sum::<f64>() + hgap * (widths.len() as f64 - 1.0).max(0.0);
-        let total_h = heights.iter().sum::<f64>() + vgap * (heights.len() as f64 - 1.0).max(0.0);
+        let bias = self.content_bias(id);
+        let (columns, rows, total_w, total_h) = if bias == Some(Orientation::Vertical) {
+            let mut rows = self.grid_sizes(id, false, false, None);
+            let th = self.grid_adjust(id, false, &mut rows, height);
+            let mut cols = self.grid_sizes(id, true, false, Some(&rows.single));
+            let tw = self.grid_adjust(id, true, &mut cols, width);
+            (cols, rows, tw, th)
+        } else {
+            let mut cols = self.grid_sizes(id, true, false, None);
+            let tw = self.grid_adjust(id, true, &mut cols, width);
+            let other = (bias == Some(Orientation::Horizontal)).then(|| cols.single.clone());
+            let mut rows = self.grid_sizes(id, false, false, other.as_deref());
+            let th = self.grid_adjust(id, false, &mut rows, height);
+            (cols, rows, tw, th)
+        };
+        let (widths, heights) = (columns.single.clone(), rows.single.clone());
+        let (hgap, vgap) = (columns.gap, rows.gap);
         let x0 = i.left + x_offset(width - i.left - i.right, total_w, align.hpos());
         let y0 = i.top + y_offset(height - i.top - i.bottom, total_h, align.vpos());
         for c in self.managed_children(id) {
@@ -1507,16 +1658,34 @@ struct FlowRect {
     height: f64,
 }
 
-#[derive(Clone)]
-struct Track {
-    min: f64,
-    pref: f64,
-    max: f64,
-    fixed_min: f64,
-    fixed_pref: f64,
-    percent: f64,
-    grow: Priority,
-    set_grow: bool,
+/// The constraints of one axis of a grid.
+#[derive(Default)]
+struct GridAxis {
+    gap: f64,
+    min: Vec<f64>,
+    pref: Vec<f64>,
+    max: Vec<f64>,
+    percent: Vec<f64>,
+    grow: Vec<Priority>,
+    fixed_grow: Vec<bool>,
+}
+
+/// GridPane's `CompositeSize`.
+struct Composite {
+    single: Vec<f64>,
+    preset: Vec<bool>,
+    multi: Vec<((usize, usize), f64)>,
+    gap: f64,
+}
+
+impl Composite {
+    fn preset_size(&mut self, i: usize, v: f64) {
+        self.single[i] = v;
+        self.preset[i] = true;
+    }
+    fn total(&self, from: usize, to: usize) -> f64 {
+        self.gap * (to as f64 - from as f64 - 1.0) + self.single[from..to].iter().sum::<f64>()
+    }
 }
 
 trait MaxPriority {
@@ -1572,7 +1741,7 @@ impl Kind {
             | Kind::Menu(_)
             | Kind::List(_) => LightKind::Control,
             Kind::Custom(c) => LightKind::Custom(c.clone()),
-            Kind::Group | Kind::Text(_) | Kind::Image(_) | Kind::Shape(_) | Kind::Canvas(_) => LightKind::Other,
+            Kind::Group | Kind::Text(_) | Kind::Image(_) | Kind::Shape(_) | Kind::Canvas(_) | Kind::Frost(_) => LightKind::Other,
         }
     }
 }

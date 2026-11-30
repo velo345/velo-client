@@ -251,6 +251,7 @@ pub struct UserValues {
     pub stroke_width: Option<f64>,
     pub stroke_line_cap: Option<LineCap>,
     pub stroke_line_join: Option<LineJoin>,
+    pub stroke_type: Option<crate::style::StrokeType>,
     pub cursor: Option<Cursor>,
     pub effect: Option<Option<Effect>>,
     pub opacity: Option<f64>,
@@ -584,6 +585,8 @@ pub struct ListData {
     pub cells: Vec<(usize, NodeId)>,
     pub selected: Option<usize>,
     pub heights: Vec<f64>,
+    /// A dropdown's list: releasing on a row picks it.
+    pub on_pick: Option<Rc<dyn Fn(&mut Ui, usize)>>,
 }
 
 #[derive(Clone)]
@@ -634,6 +637,8 @@ pub enum Kind {
     TextInput(Box<TextInputData>),
     Combo(Box<ComboData>),
     Menu(Box<MenuData>),
+    /// The frost layer of a glass panel.
+    Frost(Box<crate::glass::glass::FrostData>),
     List(Box<ListData>),
     Tabs(Box<TabData>),
     Titled(Box<TitledData>),

@@ -58,6 +58,14 @@ pub fn paint_for(paint: &Paint, bounds: Rect) -> SkPaint {
                 p.set_shader(shader);
             }
         }
+        Paint::Pattern { image, x, y, width, height } => {
+            let mut m = Matrix::translate((*x as f32, *y as f32));
+            m.pre_scale(((*width / image.width()) as f32, (*height / image.height()) as f32), None);
+            let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+            if let Some(shader) = image.skia().to_shader((TileMode::Repeat, TileMode::Repeat), sampling, Some(&m)) {
+                p.set_shader(shader);
+            }
+        }
         Paint::Radial { focus_angle, focus_distance, center, radius, proportional_center, proportional_radius, stops } => {
             let (colors, offsets) = gradient(stops);
             let proportional = *proportional_center && *proportional_radius;
@@ -453,7 +461,21 @@ impl Ui {
                         }
                     }
                     if style.stroke_width > 0.0 {
+                        canvas.save();
+                        // an inside (outside) stroke is a centred one of twice the width, clipped to one side
+                        match style.stroke_type {
+                            StrokeType::Centered => {}
+                            StrokeType::Inside => {
+                                p.set_stroke_width(style.stroke_width as f32 * 2.0);
+                                canvas.clip_path(&path, ClipOp::Intersect, true);
+                            }
+                            StrokeType::Outside => {
+                                p.set_stroke_width(style.stroke_width as f32 * 2.0);
+                                canvas.clip_path(&path, ClipOp::Difference, true);
+                            }
+                        }
                         canvas.draw_path(&path, &p);
+                        canvas.restore();
                     }
                 }
             }
@@ -503,6 +525,10 @@ impl Ui {
                     canvas.restore();
                 }
             }
+            Kind::Frost(f) => {
+                let f = (**f).clone();
+                self.paint_frost(canvas, id, &f);
+            }
             Kind::Labeled(_) => {
                 paint_region(canvas, &style, w, h);
                 self.paint_label(canvas, id);
@@ -550,6 +576,40 @@ impl Ui {
         }
     }
 
+    /// The backdrop's frosted picture where this panel is, clipped to the panel's rounded shape.
+    fn paint_frost(&mut self, canvas: &Canvas, id: NodeId, frost: &crate::glass::glass::FrostData) {
+        let (w, h) = (self.width(id), self.height(id));
+        let Some(backdrop) = self.backdrop.node.filter(|b| self.exists(*b)) else { return };
+        let Some(image) = self.backdrop.frosted.clone() else { return };
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let scene = self.bounds_in_scene(id);
+        let behind = self.bounds_in_scene(backdrop);
+        let source = |m: [f64; 4]| {
+            // window position -> source picture -> frosted picture
+            let [scale, ox, oy, per] = m;
+            let x = (scene.x - behind.x - ox) / scale * per;
+            let y = (scene.y - behind.y - oy) / scale * per;
+            Rect::from_xywh(x as f32, y as f32, (scene.w / scale * per).max(1.0) as f32, (scene.h / scale * per).max(1.0) as f32)
+        };
+        canvas.save();
+        let r = frost.radius as f32;
+        let dst = Rect::from_wh(w as f32, h as f32);
+        canvas.clip_rrect(RRect::new_rect_xy(dst, r, r), ClipOp::Intersect, true);
+        let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+        let mut p = SkPaint::default();
+        let mapping = self.backdrop.mapping;
+        canvas.draw_image_rect_with_sampling_options(image.skia(), Some((&source(mapping), skia_safe::canvas::SrcRectConstraint::Fast)), dst, sampling, &p);
+        if let Some((old, alpha, switched)) = &self.backdrop.ghost {
+            if frost.born <= *switched {
+                p.set_alpha_f(*alpha as f32);
+                canvas.draw_image_rect_with_sampling_options(old.image.skia(), Some((&source(old.mapping), skia_safe::canvas::SrcRectConstraint::Fast)), dst, sampling, &p);
+            }
+        }
+        canvas.restore();
+    }
+
     fn paint_label(&mut self, canvas: &Canvas, id: NodeId) {
         let Some(l) = self.data::<crate::controls::LabelLayout>(id) else { return };
         let style = self.n(id).style.clone();
@@ -563,7 +623,7 @@ impl Ui {
         if l.clip {
             canvas.clip_rect(Rect::from_xywh(l.x as f32, l.y as f32, l.wrap_w as f32, l.wrap_h as f32), ClipOp::Intersect, true);
         }
-        l.layout.draw(canvas, l.x, l.y, l.layout.width, style.text_alignment, &p);
+        l.layout.draw_smoothed(canvas, l.x, l.y, l.layout.width, style.text_alignment, &p, true);
         let hyper = matches!(&self.n(id).kind, Kind::Labeled(d) if d.kind == LabeledKind::Hyperlink && self.is_hover(id));
         decorations(canvas, &l.layout, l.x, l.y, l.layout.width, style.text_alignment, &p, style.underline || hyper, style.strikethrough);
         canvas.restore();
@@ -592,7 +652,7 @@ impl Ui {
                 }
             }
         } else {
-            g.layout.draw(canvas, g.x, g.y, g.layout.width, TextAlignment::Left, &paint_for(&fill, text_rect));
+            g.layout.draw_smoothed(canvas, g.x, g.y, g.layout.width, TextAlignment::Left, &paint_for(&fill, text_rect), true);
         }
         // selection: highlight behind, then the selected characters again in the highlight text colour
         let (a, b) = (t.caret.min(t.anchor), t.caret.max(t.anchor));
@@ -690,4 +750,9 @@ fn decorations(canvas: &Canvas, layout: &crate::text::Layout, x: f64, y: f64, bo
             draw(layout.strikethrough());
         }
     }
+}
+
+/// The surface properties text needs for LCD smoothing (horizontal RGB stripes, like JavaFX).
+pub fn surface_props() -> skia_safe::SurfaceProps {
+    skia_safe::SurfaceProps::new(skia_safe::SurfacePropsFlags::empty(), skia_safe::PixelGeometry::RGBH)
 }

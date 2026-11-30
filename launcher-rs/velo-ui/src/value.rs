@@ -18,6 +18,8 @@ pub enum Paint {
     /// Endpoints in fractions of the shape's box when `proportional`.
     Linear { from: (f64, f64), to: (f64, f64), proportional: bool, reflect: bool, repeat: bool, stops: Vec<Stop> },
     Radial { focus_angle: f64, focus_distance: f64, center: (f64, f64), radius: f64, proportional_center: bool, proportional_radius: bool, stops: Vec<Stop> },
+    /// `new ImagePattern(image, x, y, width, height, false)`: the picture tiled at that size.
+    Pattern { image: crate::image::Image, x: f64, y: f64, width: f64, height: f64 },
 }
 
 impl Paint {

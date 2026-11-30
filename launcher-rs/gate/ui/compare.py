@@ -38,7 +38,8 @@ for name in sorted(os.listdir(java)):
         if why:
             label = (n.get('text') or '')[:24]
             diffs.append(f'  {p} {n["t"]} {".".join(n["c"])} {label!r}: ' + ', '.join(why))
-    extra = [p for p in b if p not in a]
+    # JavaFX controls are leaves in its dump; their skins' nodes are not compared
+    extra = [p for p in b if p not in a and not p.startswith('o')]
     if extra:
         diffs.append(f'  extra nodes in rust: {extra[:8]}')
     bad += len(diffs)

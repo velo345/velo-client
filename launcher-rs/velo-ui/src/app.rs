@@ -54,6 +54,16 @@ struct App {
     windows: HashMap<WinitId, Shown>,
     error: Option<String>,
     deadline: Option<Instant>,
+    smoke: Option<Smoke>,
+}
+
+/// `VELO_UI_SMOKE=<dir>`: a self-test for virtual displays. After 1.5 s it saves what is on the GPU surface, counts
+/// the frames drawn in the next 2 s without any input, writes `smoke.txt` and exits.
+struct Smoke {
+    dir: PathBuf,
+    started: Instant,
+    frames: u32,
+    shot: Option<u32>,
 }
 
 /// Runs the launcher: `setup` builds the scene and calls `ui.create_window` (the first one is the main window).
@@ -73,7 +83,8 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
         let _ = proxy.send_event(());
     }));
     setup(&mut ui);
-    let mut app = App { ui, gl: None, windows: HashMap::new(), error: None, deadline: None };
+    let smoke = std::env::var_os("VELO_UI_SMOKE").map(|dir| Smoke { dir: dir.into(), started: Instant::now(), frames: 0, shot: None });
+    let mut app = App { ui, gl: None, windows: HashMap::new(), error: None, deadline: None, smoke };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     match app.error {
         Some(e) => Err(e),
@@ -131,6 +142,22 @@ impl App {
     }
 
     fn open(&mut self, event_loop: &ActiveEventLoop, id: WindowId) -> Result<(), String> {
+        if let Some(place) = self.ui.windows[id.0].spec.placement.clone() {
+            let primary = event_loop.primary_monitor();
+            let mut screens: Vec<(bool, Bounds)> = event_loop
+                .available_monitors()
+                .map(|m| {
+                    let scale = m.scale_factor();
+                    let (p, s) = (m.position(), m.size());
+                    (primary.as_ref() != Some(&m), Bounds::new(p.x as f64 / scale, p.y as f64 / scale, s.width as f64 / scale, s.height as f64 / scale))
+                })
+                .collect();
+            screens.sort_by_key(|s| s.0);
+            let bounds: Vec<Bounds> = screens.into_iter().map(|s| s.1).collect();
+            let p = place(&bounds);
+            let w = &mut self.ui.windows[id.0];
+            (w.x, w.y, w.spec.width, w.spec.height, w.spec.min_width, w.spec.min_height) = (p.x, p.y, p.width, p.height, p.min_width, p.min_height);
+        }
         let attributes = self.attributes(id);
         let (window, config) = match &self.gl {
             Some(gl) => {
@@ -162,8 +189,14 @@ impl App {
                 .map_err(|e| e.to_string())?
                 .make_current(&surface)
                 .map_err(|e| e.to_string())?;
-            let interface = gpu::gl::Interface::new_load_with(|name| display.get_proc_address(&CString::new(name).expect("name")))
-                .ok_or("no GL interface")?;
+            let interface = gpu::gl::Interface::new_load_with(|name| {
+                // Skia would otherwise ask the EGL library about a display that is not its current one and crash
+                if name == "eglGetCurrentDisplay" {
+                    return std::ptr::null();
+                }
+                display.get_proc_address(&CString::new(name).expect("name"))
+            })
+            .ok_or("no GL interface")?;
             let mut skia = gpu::direct_contexts::make_gl(interface, None).ok_or("no Skia GL context")?;
             skia.set_resource_cache_limit(96 * 1024 * 1024);
             self.gl = Some(Gl { config: config.clone(), context, skia });
@@ -216,7 +249,7 @@ impl App {
                 gl.config.stencil_size() as usize,
                 FramebufferInfo { fboid: 0, format: gpu::gl::Format::RGBA8.into(), ..Default::default() },
             );
-            shown.skia = gpu::surfaces::wrap_backend_render_target(&mut gl.skia, &target, SurfaceOrigin::BottomLeft, skia_safe::ColorType::RGBA8888, None, None);
+            shown.skia = gpu::surfaces::wrap_backend_render_target(&mut gl.skia, &target, SurfaceOrigin::BottomLeft, skia_safe::ColorType::RGBA8888, None, Some(&crate::paint::surface_props()));
         }
         let Some(surface) = shown.skia.as_mut() else { return };
         let scale = shown.window.scale_factor() as f32;
@@ -229,6 +262,16 @@ impl App {
         self.ui.paint_window(shown.id, canvas);
         canvas.restore();
         gl.skia.flush_and_submit();
+        if let Some(smoke) = &mut self.smoke {
+            smoke.frames += 1;
+            if smoke.shot.is_none() && smoke.started.elapsed() > Duration::from_millis(1500) {
+                let image = surface.image_snapshot();
+                if let Some(png) = image.encode(Some(&mut gl.skia), skia_safe::EncodedImageFormat::PNG, None) {
+                    let _ = std::fs::write(smoke.dir.join("window.png"), png.as_bytes());
+                }
+                smoke.shot = Some(smoke.frames);
+            }
+        }
         shown.window.pre_present_notify();
         let _ = shown.surface.swap_buffers(&gl.context);
     }
@@ -533,6 +576,25 @@ impl ApplicationHandler<()> for App {
             self.deadline = None;
         }
         let active = self.ui.pulse(None);
+        if let Some(smoke) = &mut self.smoke {
+            let age = smoke.started.elapsed();
+            if smoke.shot.is_none() && age > Duration::from_millis(1500) {
+                // force one frame to photograph
+                for w in &mut self.ui.windows {
+                    w.needs_paint = true;
+                }
+            }
+            if age > Duration::from_millis(3600) {
+                let idle = smoke.frames.saturating_sub(smoke.shot.unwrap_or(0));
+                let memory = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+                let rss: Vec<&str> = memory.lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("VmHWM")).collect();
+                let size = self.windows.values().next().map(|w| (w.window.inner_size().width, w.window.inner_size().height, w.window.scale_factor()));
+                let report = format!("frames until screenshot: {:?}\nframes in the 2 idle seconds after it: {idle}\nwindow: {size:?}\n{}\n", smoke.shot, rss.join("\n"));
+                let _ = std::fs::write(smoke.dir.join("smoke.txt"), report);
+                event_loop.exit();
+                return;
+            }
+        }
         self.open_missing(event_loop);
         self.sync(event_loop);
         let mut painting = false;
@@ -562,8 +624,12 @@ impl ApplicationHandler<()> for App {
                 }
             }
         }
+        // the self-test wakes up on its own, without asking for frames
+        let smoke_wake = self.smoke.as_ref().map(|_| now + Duration::from_millis(100));
         event_loop.set_control_flow(if painting {
             ControlFlow::Wait
+        } else if let (Some(w), None, false) = (smoke_wake, self.deadline, active) {
+            ControlFlow::WaitUntil(w)
         } else if active {
             ControlFlow::WaitUntil(now + Duration::from_millis(16))
         } else if let Some(d) = self.deadline {
@@ -575,6 +641,9 @@ impl ApplicationHandler<()> for App {
 
     fn new_events(&mut self, _: &ActiveEventLoop, cause: winit::event::StartCause) {
         if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
+            if !self.deadline.is_some_and(|d| d <= Instant::now() + Duration::from_millis(1)) {
+                return;
+            }
             for shown in self.windows.values() {
                 if self.ui.next_repaint_in(shown.id).is_some() {
                     self.ui.windows[shown.id.0].needs_paint = true;
