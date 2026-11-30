@@ -43,7 +43,8 @@ public final class HudManager {
 		var module = ModuleRegistry.get("custom-crosshair").orElse(null);
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (!(module instanceof net.veloclient.velo.client.modules.qol.CustomCrosshairModule) || !module.isEnabled()
-				|| !client.options.getPerspective().isFirstPerson()) {
+				|| !client.options.getPerspective().isFirstPerson()
+				|| net.veloclient.velo.client.crosshair.CrosshairManager.equipped().isEmpty()) {
 			return false;
 		}
 		boolean hit = client.targetedEntity instanceof net.minecraft.entity.LivingEntity && client.targetedEntity.isAlive();
@@ -80,7 +81,8 @@ public final class HudManager {
 			var module = ModuleRegistry.get("custom-crosshair").orElse(null);
 			MinecraftClient client = MinecraftClient.getInstance();
 			if (!(module instanceof net.veloclient.velo.client.modules.qol.CustomCrosshairModule) || !module.isEnabled()
-					|| !client.options.getPerspective().isFirstPerson()) {
+					|| !client.options.getPerspective().isFirstPerson()
+					|| net.veloclient.velo.client.crosshair.CrosshairManager.equipped().isEmpty()) {
 				vanilla.render(context, tickCounter);
 				return;
 			}
