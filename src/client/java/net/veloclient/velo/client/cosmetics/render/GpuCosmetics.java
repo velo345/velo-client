@@ -43,12 +43,18 @@ public final class GpuCosmetics {
 		com.mojang.blaze3d.buffers.GpuBuffer buffer;
 		int quadCount;
 		Object version;
+		long usedFrame;
 	}
+
+	// frame counter, moved on after each frame's draws
+	private static long frame;
 
 	private static final java.util.LinkedHashMap<Object, Dynamic> DYNAMIC = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(java.util.Map.Entry<Object, Dynamic> eldest) {
-			if (size() > 96) {
+			// never a buffer queued for this frame: closing it would pull it out from under its draw (a crowd needs
+			// well over a hundred in one frame)
+			if (size() > 256 && eldest.getValue().usedFrame != frame) {
 				if (eldest.getValue().buffer != null) {
 					eldest.getValue().buffer.close();
 				}
@@ -96,6 +102,7 @@ public final class GpuCosmetics {
 		}
 		try {
 			Dynamic dyn = DYNAMIC.computeIfAbsent(key, k -> new Dynamic());
+			dyn.usedFrame = frame;
 			Runnable upload = null;
 			if (dyn.version != version || dyn.buffer == null || dyn.quadCount != quads.length / 4) {
 				int count = quads.length;
@@ -153,6 +160,7 @@ public final class GpuCosmetics {
 
 	// Whatever is left at the end of the feature pass (a phase without vanilla geometry of its own).
 	public static void flushAll() {
+		frame++; // everything recorded so far has been drawn: its buffers may be evicted again
 		if (PENDING.isEmpty()) {
 			return;
 		}
@@ -325,12 +333,18 @@ public final class GpuCosmetics {
 		com.mojang.renderpearl.api.buffers.GpuBuffer buffer;
 		int quadCount;
 		Object version;
+		long usedFrame;
 	}
+
+	// frame counter, moved on after each frame's draws
+	private static long frame;
 
 	private static final java.util.LinkedHashMap<Object, Dynamic> DYNAMIC = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(java.util.Map.Entry<Object, Dynamic> eldest) {
-			if (size() > 96) {
+			// never a buffer queued for this frame: closing it would pull it out from under its draw (a crowd needs
+			// well over a hundred in one frame)
+			if (size() > 256 && eldest.getValue().usedFrame != frame) {
 				if (eldest.getValue().buffer != null) {
 					eldest.getValue().buffer.close();
 				}
@@ -388,6 +402,7 @@ public final class GpuCosmetics {
 		}
 		try {
 			Dynamic dyn = DYNAMIC.computeIfAbsent(key, k -> new Dynamic());
+			dyn.usedFrame = frame;
 			int count = quads.length;
 			if (dyn.buffer == null || dyn.quadCount != count / 4) {
 				if (dyn.buffer != null) {
@@ -459,6 +474,7 @@ public final class GpuCosmetics {
 
 	// End of the feature pass: anything not drawn (no opaque custom group this frame) is dropped - it has no pass to go into.
 	public static void flushAll() {
+		frame++; // everything recorded so far has been drawn: its buffers may be evicted again
 		PENDING.clear();
 	}
 
@@ -524,12 +540,18 @@ public final class GpuCosmetics {
 		com.mojang.blaze3d.buffers.GpuBuffer buffer;
 		int quadCount;
 		Object version;
+		long usedFrame;
 	}
+
+	// frame counter, moved on after each frame's draws
+	private static long frame;
 
 	private static final java.util.LinkedHashMap<Object, Dynamic> DYNAMIC = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(java.util.Map.Entry<Object, Dynamic> eldest) {
-			if (size() > 96) {
+			// never a buffer queued for this frame: closing it would pull it out from under its draw (a crowd needs
+			// well over a hundred in one frame)
+			if (size() > 256 && eldest.getValue().usedFrame != frame) {
 				if (eldest.getValue().buffer != null) {
 					eldest.getValue().buffer.close();
 				}
@@ -579,6 +601,7 @@ public final class GpuCosmetics {
 		}
 		try {
 			Dynamic dyn = DYNAMIC.computeIfAbsent(key, k -> new Dynamic());
+			dyn.usedFrame = frame;
 			Runnable upload = null;
 			if (dyn.version != version || dyn.buffer == null || dyn.quadCount != quads.length / 4) {
 				int count = quads.length;
@@ -619,6 +642,7 @@ public final class GpuCosmetics {
 	}
 
 	public static void flushAll() {
+		frame++; // everything recorded so far has been drawn: its buffers may be evicted again
 		if (PENDING.isEmpty()) {
 			return;
 		}
