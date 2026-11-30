@@ -1988,6 +1988,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "velo-canvas"
+version = "0.1.0"
+dependencies = [
+ "skia-safe",
+]
+
+[[package]]
 name = "velo-core"
 version = "0.1.0"
 dependencies = [
@@ -2006,6 +2013,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "velo-doctor"
+version = "0.1.0"
+dependencies = [
+ "velo-core",
+]
+
+[[package]]
 name = "velo-glass-spike"
 version = "0.1.0"
 dependencies = [
@@ -2017,10 +2031,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "velo-net"
+version = "0.1.0"
+dependencies = [
+ "velo-core",
+]
+
+[[package]]
+name = "velo-system"
+version = "0.1.0"
+dependencies = [
+ "velo-core",
+]
+
+[[package]]
 name = "velo-ui"
 version = "0.1.0"
 dependencies = [
  "skia-safe",
+]
+
+[[package]]
+name = "velo-world"
+version = "0.1.0"
+dependencies = [
+ "velo-canvas",
+ "velo-core",
 ]
 
 [[package]]

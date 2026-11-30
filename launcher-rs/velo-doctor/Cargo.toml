@@ -1,0 +1,7 @@
+[package]
+name = "velo-doctor"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+velo-core = { path = "../velo-core" }

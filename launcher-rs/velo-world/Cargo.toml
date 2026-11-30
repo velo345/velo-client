@@ -1,0 +1,8 @@
+[package]
+name = "velo-world"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+velo-core = { path = "../velo-core" }
+velo-canvas = { path = "../velo-canvas" }
