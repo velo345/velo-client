@@ -72,6 +72,27 @@ public final class ModRequirements {
 		return info == null ? null : info.version();
 	}
 
+	/**
+	 * Whether the mods already enabled satisfy what {@code jar} itself requires of them (Better Block Entities 1.3.6
+	 * wants Sodium 0.9 while 26.1 still had 0.8: the game didn't start). Only mods that are there are checked.
+	 */
+	public static boolean requirementsMet(Path jar, Path modsDir) {
+		ModScanner.ModInfo candidate = ModScanner.readJar(jar);
+		if (candidate == null) {
+			return true;
+		}
+		for (ModScanner.ModInfo other : ModScanner.scan(modsDir)) {
+			if (!other.enabled() || other.id() == null || other.id().equals(candidate.id())) {
+				continue;
+			}
+			JsonElement range = candidate.depends().get(other.id());
+			if (range != null && other.version() != null && !VersionPredicate.matches(range, other.version())) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Whether every enabled mod accepts Java {@code feature} (e.g. 25). */
 	public static boolean acceptsJava(Path modsDir, int feature) {
 		for (JsonElement requirement : requirements(modsDir, "java")) {
