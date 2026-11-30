@@ -410,8 +410,8 @@ pub fn layout_mode(spec: &FontSpec, text: &str, wrap: f64, line_spacing: f64, ce
         paragraph_start += paragraph.len() + 1;
     }
     let n = lines.len() as f64;
-    let width = lines.iter().map(|l: &Line| l.width).fold(0.0, f64::max);
-    let full = if wrap > 0.0 { width } else { lines.iter().map(|l| l.full_width).fold(0.0, f64::max) };
+    // a wrapped Text is as wide as its wrapping width
+    let full = if wrap > 0.0 { wrap } else { lines.iter().map(|l| l.full_width).fold(0.0, f64::max) };
     let line_height = line_height as f64 + leading as f64;
     let height = n * line_height - leading as f64 + (n - 1.0) * line_spacing;
     Layout { face, extra_faces: extra, size: spec.size, lines, width: full, height, ascent: ascent as f64, line_height, spacing: line_spacing }

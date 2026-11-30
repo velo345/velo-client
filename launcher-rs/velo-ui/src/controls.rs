@@ -12,17 +12,6 @@ use crate::ui::Ui;
 /// Rules the engine adds to Modena for its own parts (none needed yet).
 pub const ENGINE_CSS: &str = "";
 
-/// A `Tab` of a TabPane.
-#[derive(Clone)]
-pub struct Tab {
-    pub text: Rc<str>,
-    pub content: Option<NodeId>,
-    pub closable: bool,
-    pub graphic: Option<NodeId>,
-    pub disabled: bool,
-    pub style_classes: Vec<String>,
-}
-
 /// Where a Labeled put its text (set during layout, read when painting).
 pub(crate) struct LabelLayout {
     pub layout: Rc<text::Layout>,
@@ -33,6 +22,8 @@ pub(crate) struct LabelLayout {
     pub clip: bool,
     pub wrap_w: f64,
     pub wrap_h: f64,
+    /// The string as shown (after ellipsis).
+    pub shown: String,
 }
 
 fn mnemonic_clean(raw: &str, parse: bool) -> String {
@@ -145,8 +136,8 @@ impl Ui {
             return self.compute_labeled_core(id, which, dim, arg);
         };
         match (which, dim) {
-            (0, Dim::Width) => self.compute_labeled_core(id, which, dim, arg) + self.snap_size(id, self.min_width(b, -1.0)),
-            (1, Dim::Width) => self.compute_labeled_core(id, which, dim, arg) + self.snap_size(id, self.pref_width(b, -1.0)),
+            (0, Dim::Width) => self.compute_labeled_core(id, which, dim, arg) + { let v = self.min_width(b, -1.0); self.snap_size(id, v) },
+            (1, Dim::Width) => self.compute_labeled_core(id, which, dim, arg) + { let v = self.pref_width(b, -1.0); self.snap_size(id, v) },
             (0, Dim::Height) => {
                 let w = self.min_width(b, -1.0);
                 let inner = self.compute_labeled_core(id, 0, Dim::Height, arg - w);
@@ -305,8 +296,8 @@ impl Ui {
             self.layout_label_in_area(id, x, y, cw, ch, align);
             return;
         };
-        let box_w = self.snap_size(id, self.pref_width(b, -1.0));
-        let box_h = self.snap_size(id, self.pref_height(b, -1.0));
+        let box_w = { let v = self.pref_width(b, -1.0); self.snap_size(id, v) };
+        let box_h = { let v = self.pref_height(b, -1.0); self.snap_size(id, v) };
         let compute_w = self.pref_width(id, -1.0).max(self.min_width(id, -1.0));
         let label_w = (compute_w - box_w).min(cw - self.snap_size(id, box_w));
         let label_h = self.pref_height(id, label_w).min(ch);
@@ -388,6 +379,7 @@ impl Ui {
             }
         }
         let (tw, th, layout, clip);
+        let mut shown = String::new();
         if ignore_text {
             tw = 0.0;
             th = 0.0;
@@ -404,6 +396,7 @@ impl Ui {
             };
             let displayed = displayed.strip_suffix('\n').unwrap_or(&displayed).to_string();
             layout = text::layout_cached(spec, &displayed, if style.wrap_text { wrap_w } else { 0.0 }, style.line_spacing, true);
+            shown = displayed;
             tw = self.snap_size(id, layout.width.min(wrap_w));
             th = self.snap_size(id, layout.height.min(wrap_h));
             clip = layout.height > wrap_h || layout.width > wrap_w;
@@ -466,7 +459,7 @@ impl Ui {
             let (gx, gy) = (self.snap_pos(id, gx), self.snap_pos(id, gy));
             self.relocate(g, gx, gy);
         }
-        self.set_data(id, LabelLayout { layout, x: sx, y: sy, w: tw, h: th, clip, wrap_w, wrap_h });
+        self.set_data(id, LabelLayout { layout, x: sx, y: sy, w: tw, h: th, clip, wrap_w, wrap_h, shown });
         self.request_paint(id);
     }
 
@@ -483,7 +476,9 @@ impl Ui {
             Kind::Combo(_) => 6,
             Kind::Tabs(_) => 7,
             Kind::Titled(_) => 8,
-            _ => 9,
+            Kind::Menu(_) => 9,
+            Kind::List(_) => 10,
+            _ => 11,
         };
         if which == 2 {
             // Labeled: max = pref; other controls decide below
@@ -494,8 +489,7 @@ impl Ui {
                 3 => self.slider_max(id, dim, arg),
                 4 => self.progress_max(id, dim, arg),
                 5 => self.text_input_max(id, dim, arg),
-                6 => MAX,
-                7 | 8 => MAX,
+                6 | 9 => self.size_pref(id, dim, arg),
                 _ => MAX,
             };
         }
@@ -509,6 +503,8 @@ impl Ui {
             6 => self.compute_combo(id, which, dim, arg),
             7 => self.compute_tabs(id, which, dim, arg),
             8 => self.compute_titled(id, which, dim, arg),
+            9 => self.compute_menu(id, which, dim, arg),
+            10 => self.compute_list(id, which, dim, arg),
             _ => 0.0,
         }
     }
@@ -531,6 +527,8 @@ impl Ui {
             Kind::Combo(_) => self.layout_combo(id),
             Kind::Tabs(_) => self.layout_tabs(id),
             Kind::Titled(_) => self.layout_titled(id),
+            Kind::Menu(_) => self.layout_menu(id),
+            Kind::List(_) => self.layout_list(id),
             _ => {}
         }
     }
@@ -566,6 +564,8 @@ impl Ui {
             Kind::Combo(_) => self.combo_behave(n, e),
             Kind::Tabs(_) => self.tabs_behave(n, e),
             Kind::Titled(_) => self.titled_behave(n, e),
+            Kind::Menu(_) => self.menu_behave(n, e),
+            Kind::List(_) => self.list_behave(n, e),
             _ => {}
         }
     }

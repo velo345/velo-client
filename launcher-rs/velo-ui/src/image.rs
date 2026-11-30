@@ -71,6 +71,7 @@ impl Image {
                 subset: None,
                 frame_index: i,
                 prior_frame: (frame.required_frame >= 0 && frame.required_frame as usize == i.wrapping_sub(1)).then(|| i - 1),
+                max_decode_memory: None,
             };
             let result = codec.get_pixels_with_options(&info, &mut pixels, row, Some(&options));
             if !matches!(result, skia_safe::codec::Result::Success | skia_safe::codec::Result::IncompleteInput) {

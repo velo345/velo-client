@@ -143,6 +143,11 @@ impl Ui {
         self.popups.list.iter().find(|p| p.id == id).map(|p| p.root)
     }
 
+    /// The dimming layer of a modal popup.
+    pub fn scrim_of(&self, id: PopupId) -> Option<NodeId> {
+        self.popups.list.iter().find(|p| p.id == id).and_then(|p| p.scrim)
+    }
+
     pub fn popup_showing(&self, id: PopupId) -> bool {
         self.popups.list.iter().any(|p| p.id == id)
     }

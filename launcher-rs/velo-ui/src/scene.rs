@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use skia_safe::{Matrix, Path, PathBuilder, Rect};
 
-use crate::geom::{Bounds, Orientation};
+use crate::geom::Bounds;
 use crate::node::*;
 use crate::style::Fill;
 use crate::text;
@@ -40,7 +40,27 @@ impl Ui {
                 }
                 out.unwrap_or(Bounds::new(0.0, 0.0, 0.0, 0.0))
             }
-            Kind::Shape(g) => self.geometry_bounds(g),
+            Kind::Shape(g) => {
+                let b = self.geometry_bounds(g);
+                match (&n.style.stroke, geometry_path(g)) {
+                    // JavaFX's layout bounds of a shape take in its (centred) stroke
+                    (Some(_), Some(path)) => {
+                        let mut p = skia_safe::Paint::default();
+                        p.set_style(skia_safe::paint::Style::Stroke);
+                        p.set_stroke_width(n.style.stroke_width as f32);
+                        p.set_stroke_cap(cap(n.style.stroke_line_cap));
+                        p.set_stroke_join(join(n.style.stroke_line_join));
+                        match stroke_outline(&path, &p) {
+                            Some(out) => {
+                                let r = out.compute_tight_bounds();
+                                b.union(&Bounds::new(r.left as f64, r.top as f64, r.width() as f64, r.height() as f64))
+                            }
+                            None => b,
+                        }
+                    }
+                    _ => b,
+                }
+            }
             Kind::Text(t) => {
                 let l = text::layout_cached(&n.style.font, &t.text, t.wrapping_width, n.style.line_spacing, n.style.bounds_center);
                 let w = if t.wrapping_width > 0.0 { l.width.max(0.0) } else { l.width };
@@ -96,18 +116,18 @@ impl Ui {
         let (sx, sy, rot) = (n.style.scale_x.unwrap_or(n.scale_x), n.style.scale_y.unwrap_or(n.scale_y), n.style.rotate.unwrap_or(n.rotate));
         let tx = n.style.translate_x.unwrap_or(n.translate_x);
         let ty = n.style.translate_y.unwrap_or(n.translate_y);
-        let mut m = Matrix::translate((n.layout_x + tx, n.layout_y + ty));
+        let mut m = Matrix::translate(((n.layout_x + tx) as f32, (n.layout_y + ty) as f32));
         if sx != 1.0 || sy != 1.0 || rot != 0.0 {
             let b = self.local_bounds(n);
             let (cx, cy) = (b.center_x(), b.center_y());
-            m.pre_translate((cx, cy));
+            m.pre_translate((cx as f32, cy as f32));
             if rot != 0.0 {
                 m.pre_rotate(rot as f32, None);
             }
             if sx != 1.0 || sy != 1.0 {
                 m.pre_scale((sx as f32, sy as f32), None);
             }
-            m.pre_translate((-cx, -cy));
+            m.pre_translate((-cx as f32, -cy as f32));
         }
         m
     }
@@ -162,7 +182,7 @@ impl Ui {
             let mut p = skia_safe::Paint::default();
             p.set_style(skia_safe::paint::Style::Stroke);
             p.set_stroke_width(w);
-            if let Some(stroke) = skia_safe::path_utils::fill_path_with_paint(&path, &p, None, None) {
+            if let Some(stroke) = stroke_outline(&path, &p) {
                 return stroke.contains((x as f32, y as f32));
             }
         }
@@ -182,7 +202,7 @@ impl Ui {
         });
         match &c.kind {
             Kind::Shape(_) => self.shape_path(clip).is_none_or(|path| path.contains(p)),
-            _ => Rect::from_xywh(0.0, 0.0, c.width as f32, c.height as f32).contains(skia_safe::Point::new(p.0, p.1)),
+            _ => inside(Rect::from_xywh(0.0, 0.0, c.width as f32, c.height as f32), p.0, p.1),
         }
     }
 
@@ -195,15 +215,15 @@ impl Ui {
                 continue;
             }
             let rr = fill_rrect(fill, w, h, n.style.font.size);
-            if rr.contains(Rect::from_xywh(x as f32, y as f32, 0.0, 0.0)) {
+            if rr.contains(Rect::from_xywh(x as f32, y as f32, 0.01, 0.01)) {
                 return true;
             }
         }
         for b in &n.style.border {
             let outer = Rect::from_xywh(0.0, 0.0, w as f32, h as f32);
-            if outer.contains(skia_safe::Point::new(x as f32, y as f32)) {
+            if inside(outer, x as f32, y as f32) {
                 let inner = Rect::new(b.widths[3] as f32, b.widths[0] as f32, (w - b.widths[1]) as f32, (h - b.widths[2]) as f32);
-                if !inner.contains(skia_safe::Point::new(x as f32, y as f32)) {
+                if !inside(inner, x as f32, y as f32) {
                     return true;
                 }
             }
@@ -290,6 +310,28 @@ impl Ui {
     }
 }
 
+/// The area a stroked path covers, as a path.
+pub(crate) fn stroke_outline(path: &Path, paint: &skia_safe::Paint) -> Option<Path> {
+    let mut out = PathBuilder::new();
+    skia_safe::path_utils::fill_path_with_paint(path, paint, &mut out, None, None).then(|| out.detach())
+}
+
+pub(crate) fn cap(c: LineCap) -> skia_safe::paint::Cap {
+    match c {
+        LineCap::Butt => skia_safe::paint::Cap::Butt,
+        LineCap::Round => skia_safe::paint::Cap::Round,
+        LineCap::Square => skia_safe::paint::Cap::Square,
+    }
+}
+
+pub(crate) fn join(j: LineJoin) -> skia_safe::paint::Join {
+    match j {
+        LineJoin::Miter => skia_safe::paint::Join::Miter,
+        LineJoin::Round => skia_safe::paint::Join::Round,
+        LineJoin::Bevel => skia_safe::paint::Join::Bevel,
+    }
+}
+
 pub(crate) fn fill_rrect(fill: &Fill, w: f64, h: f64, em: f64) -> skia_safe::RRect {
     let rect = Rect::new(
         fill.insets[3] as f32,
@@ -363,8 +405,7 @@ pub(crate) fn geometry_path(g: &Geometry) -> Option<Path> {
     Some(b.detach())
 }
 
-impl Ui {
-    pub(crate) fn node_orientation_dummy(&self) -> Orientation {
-        Orientation::Horizontal
-    }
+
+fn inside(r: Rect, x: f32, y: f32) -> bool {
+    x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }

@@ -292,10 +292,10 @@ impl Ui {
         if height != -1.0 && self.is_resizable(child) && self.content_bias(child) == Some(Orientation::Vertical) {
             let content = height - self.snap_space(parent, margin.top) - self.snap_space(parent, margin.bottom);
             alt = if fill_height {
-                self.snap_size(parent, bounded(self.min_height(child, -1.0), content, self.max_height(child, -1.0)))
+                { let v = bounded(self.min_height(child, -1.0), content, self.max_height(child, -1.0)); self.snap_size(parent, v) }
             } else {
                 let max = self.max_height(child, -1.0).min(content);
-                self.snap_size(parent, bounded(self.min_height(child, -1.0), self.pref_height(child, -1.0), max))
+                { let v = bounded(self.min_height(child, -1.0), self.pref_height(child, -1.0), max); self.snap_size(parent, v) }
             };
         }
         let w = self.min_width(child, alt);
@@ -309,10 +309,10 @@ impl Ui {
         if height != -1.0 && self.is_resizable(child) && self.content_bias(child) == Some(Orientation::Vertical) {
             let content = height - self.snap_space(parent, margin.top) - self.snap_space(parent, margin.bottom);
             alt = if fill_height {
-                self.snap_size(parent, bounded(self.min_height(child, -1.0), content, self.max_height(child, -1.0)))
+                { let v = bounded(self.min_height(child, -1.0), content, self.max_height(child, -1.0)); self.snap_size(parent, v) }
             } else {
                 let max = self.max_height(child, -1.0).min(content);
-                self.snap_size(parent, bounded(self.min_height(child, -1.0), self.pref_height(child, -1.0), max))
+                { let v = bounded(self.min_height(child, -1.0), self.pref_height(child, -1.0), max); self.snap_size(parent, v) }
             };
         }
         let w = bounded(self.min_width(child, alt), self.pref_width(child, alt), self.max_width(child, alt));
@@ -330,10 +330,10 @@ impl Ui {
         if height != -1.0 && self.is_resizable(child) && self.content_bias(child) == Some(Orientation::Vertical) {
             let content = height - self.snap_space(parent, margin.top) - self.snap_space(parent, margin.bottom);
             alt = if fill_height {
-                self.snap_size(parent, bounded(self.min_height(child, -1.0), content, self.max_height(child, -1.0)))
+                { let v = bounded(self.min_height(child, -1.0), content, self.max_height(child, -1.0)); self.snap_size(parent, v) }
             } else {
                 let m = self.max_height(child, -1.0).min(content);
-                self.snap_size(parent, bounded(self.min_height(child, -1.0), self.pref_height(child, -1.0), m))
+                { let v = bounded(self.min_height(child, -1.0), self.pref_height(child, -1.0), m); self.snap_size(parent, v) }
             };
             max = self.max_width(child, alt);
         }
@@ -688,7 +688,7 @@ impl Ui {
     /// `adjustAreaWidths/Heights`: applies grow priorities to fit `length`; returns the content length.
     fn adjust(&mut self, id: NodeId, managed: &[NodeId], sizes: &mut [f64], length: f64, horizontal: bool, cross: f64, fill: bool) -> f64 {
         let insets = self.snapped_insets(id);
-        let spacing = self.snap_space(id, self.n(id).style.spacing);
+        let spacing = { let v = self.n(id).style.spacing; self.snap_space(id, v) };
         let mut content: f64 = sizes.iter().sum::<f64>() + (managed.len() as f64 - 1.0) * spacing;
         let extra = length - if horizontal { insets.horizontal() } else { insets.vertical() } - content;
         if extra != 0.0 {
@@ -711,7 +711,7 @@ impl Ui {
     fn compute_box(&mut self, id: NodeId, horizontal: bool, fill: bool, minimum: bool, dim: Dim, arg: f64) -> f64 {
         let insets = self.snapped_insets(id);
         let managed = self.managed_children(id);
-        let spacing = self.snap_space(id, self.n(id).style.spacing);
+        let spacing = { let v = self.n(id).style.spacing; self.snap_space(id, v) };
         let along = (dim == Dim::Width) == horizontal;
         let align = self.n(id).style.alignment.unwrap_or(Pos::TopLeft);
         if along {
@@ -775,7 +775,7 @@ impl Ui {
         let managed = self.managed_children(id);
         let insets = self.snapped_insets(id);
         let align = self.n(id).style.alignment.unwrap_or(Pos::TopLeft);
-        let spacing = self.snap_space(id, self.n(id).style.spacing);
+        let spacing = { let v = self.n(id).style.spacing; self.snap_space(id, v) };
         let (width, height) = (self.n(id).width, self.n(id).height);
         let content_w = width - insets.horizontal();
         let content_h = height - insets.vertical();
@@ -872,8 +872,8 @@ impl Ui {
         let Kind::Flow(f) = &self.n(id).kind else { return Vec::new() };
         let horizontal = f.orientation == Orientation::Horizontal;
         let row_valign = f.row_valignment;
-        let vgap = self.snap_space(id, self.n(id).style.vgap);
-        let hgap = self.snap_space(id, self.n(id).style.hgap);
+        let vgap = { let v = self.n(id).style.vgap; self.snap_space(id, v) };
+        let hgap = { let v = self.n(id).style.hgap; self.snap_space(id, v) };
         let mut runs = Vec::new();
         let mut run = Run::default();
         let (mut length, mut offset) = (0.0, 0.0);
@@ -934,8 +934,8 @@ impl Ui {
     }
 
     fn flow_content(&self, id: NodeId, runs: &[Run], horizontal: bool, want_width: bool) -> f64 {
-        let hgap = self.snap_space(id, self.n(id).style.hgap);
-        let vgap = self.snap_space(id, self.n(id).style.vgap);
+        let hgap = { let v = self.n(id).style.hgap; self.snap_space(id, v) };
+        let vgap = { let v = self.n(id).style.vgap; self.snap_space(id, v) };
         if want_width {
             if horizontal {
                 runs.iter().map(|r| r.width).fold(0.0, f64::max)
@@ -1162,7 +1162,7 @@ impl Ui {
         let Kind::Grid(g) = &self.n(id).kind else { return Vec::new() };
         let data = (**g).clone();
         let children = self.managed_children(id);
-        let gap = self.snap_space(id, if columns { self.n(id).style.hgap } else { self.n(id).style.vgap });
+        let gap = { let v = if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }; self.snap_space(id, v) };
         let mut count = if columns { data.columns.len() } else { data.rows.len() };
         for &c in &children {
             let k = &self.n(c).constraints;
@@ -1192,7 +1192,7 @@ impl Ui {
                 let col = k.column.unwrap_or(0);
                 let cols = k.column_span.unwrap_or(1);
                 let width = widths.map_or(-1.0, |w| {
-                    let hgap = self.snap_space(id, self.n(id).style.hgap);
+                    let hgap = { let v = self.n(id).style.hgap; self.snap_space(id, v) };
                     w.iter().skip(col).take(cols).sum::<f64>() + hgap * (cols as f64 - 1.0)
                 });
                 (self.child_min_area_height(id, c, -1.0, m, width), self.child_pref_area_height(id, c, -1.0, m, width))
@@ -1243,7 +1243,7 @@ impl Ui {
     }
 
     fn grid_total(&self, id: NodeId, tracks: &[Track], columns: bool, minimum: bool) -> f64 {
-        let gap = self.snap_space(id, if columns { self.n(id).style.hgap } else { self.n(id).style.vgap });
+        let gap = { let v = if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }; self.snap_space(id, v) };
         let gaps = (tracks.len() as f64 - 1.0).max(0.0) * gap;
         let percent_total: f64 = tracks.iter().filter(|t| t.percent >= 0.0).map(|t| t.percent).sum();
         if percent_total > 0.0 {
@@ -1281,7 +1281,7 @@ impl Ui {
 
     /// Fits tracks into `length`: percentages first, then growing/shrinking.
     fn grid_distribute(&self, id: NodeId, tracks: &[Track], length: f64, columns: bool) -> Vec<f64> {
-        let gap = self.snap_space(id, if columns { self.n(id).style.hgap } else { self.n(id).style.vgap });
+        let gap = { let v = if columns { self.n(id).style.hgap } else { self.n(id).style.vgap }; self.snap_space(id, v) };
         let gaps = (tracks.len() as f64 - 1.0).max(0.0) * gap;
         let available = length - gaps;
         let mut sizes: Vec<f64> = tracks.iter().map(|t| t.pref).collect();
@@ -1334,8 +1334,8 @@ impl Ui {
         let data = (**g).clone();
         let i = self.snapped_insets(id);
         let (width, height) = (self.n(id).width, self.n(id).height);
-        let hgap = self.snap_space(id, self.n(id).style.hgap);
-        let vgap = self.snap_space(id, self.n(id).style.vgap);
+        let hgap = { let v = self.n(id).style.hgap; self.snap_space(id, v) };
+        let vgap = { let v = self.n(id).style.vgap; self.snap_space(id, v) };
         let align = self.n(id).style.alignment.unwrap_or(Pos::TopLeft);
         let columns = self.grid_tracks(id, true, None);
         let widths = self.grid_distribute(id, &columns, width - i.left - i.right, true);
@@ -1568,7 +1568,9 @@ impl Kind {
             | Kind::TextInput(_)
             | Kind::Combo(_)
             | Kind::Tabs(_)
-            | Kind::Titled(_) => LightKind::Control,
+            | Kind::Titled(_)
+            | Kind::Menu(_)
+            | Kind::List(_) => LightKind::Control,
             Kind::Custom(c) => LightKind::Custom(c.clone()),
             Kind::Group | Kind::Text(_) | Kind::Image(_) | Kind::Shape(_) | Kind::Canvas(_) => LightKind::Other,
         }

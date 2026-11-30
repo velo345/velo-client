@@ -156,8 +156,8 @@ impl Ui {
         let vertical = s.orientation == Orientation::Vertical;
         let min_thumb = 0.0f64;
         if vertical {
-            let dec_h = self.snap_size(id, self.pref_height(s.dec, -1.0));
-            let inc_h = self.snap_size(id, self.pref_height(s.inc, -1.0));
+            let dec_h = { let v = self.pref_height(s.dec, -1.0); self.snap_size(id, v) };
+            let inc_h = { let v = self.pref_height(s.inc, -1.0); self.snap_size(id, v) };
             self.resize(s.dec, w, dec_h);
             self.resize(s.inc, w, inc_h);
             let track = self.snap_size(id, h - (dec_h + inc_h));
@@ -173,8 +173,8 @@ impl Ui {
                 d.thumb_length = thumb;
             }
         } else {
-            let dec_w = self.snap_size(id, self.pref_width(s.dec, -1.0));
-            let inc_w = self.snap_size(id, self.pref_width(s.inc, -1.0));
+            let dec_w = { let v = self.pref_width(s.dec, -1.0); self.snap_size(id, v) };
+            let inc_w = { let v = self.pref_width(s.inc, -1.0); self.snap_size(id, v) };
             self.resize(s.dec, dec_w, h);
             self.resize(s.inc, inc_w, h);
             let track = self.snap_size(id, w - (dec_w + inc_w));
@@ -442,7 +442,12 @@ impl Ui {
     fn user_scrolled(&mut self, bar: NodeId) {
         let Some(pane) = self.parent(bar) else { return };
         let Some(s) = self.sp(pane).cloned() else {
-            self.text_scrolled(pane, bar);
+            if matches!(self.get(pane).map(|n| &n.kind), Some(Kind::List(_))) {
+                let v = self.scroll_bar_value(bar);
+                self.list_scrolled(pane, v);
+            } else {
+                self.text_scrolled(pane, bar);
+            }
             return;
         };
         let v = self.scroll_bar_value(bar);
@@ -493,12 +498,12 @@ impl Ui {
                 (snap(self, w), snap(self, h))
             }
             Some(Orientation::Horizontal) => {
-                let w = snap(self, bounded(self.min_width(c, -1.0), if fit_w { cw } else { self.pref_width(c, -1.0) }, self.max_width(c, -1.0)));
+                let w = { let v = bounded(self.min_width(c, -1.0), if fit_w { cw } else { self.pref_width(c, -1.0) }, self.max_width(c, -1.0)); snap(self, v) };
                 let h = bounded(self.min_height(c, w), if fit_h { ch } else { self.pref_height(c, w) }, self.max_height(c, w));
                 (w, snap(self, h))
             }
             Some(Orientation::Vertical) => {
-                let h = snap(self, bounded(self.min_height(c, -1.0), if fit_h { ch } else { self.pref_height(c, -1.0) }, self.max_height(c, -1.0)));
+                let h = { let v = bounded(self.min_height(c, -1.0), if fit_h { ch } else { self.pref_height(c, -1.0) }, self.max_height(c, -1.0)); snap(self, v) };
                 let w = bounded(self.min_width(c, h), if fit_w { cw } else { self.pref_width(c, h) }, self.max_width(c, h));
                 (snap(self, w), h)
             }
@@ -596,11 +601,11 @@ impl Ui {
         let (mut cw, mut ch) = (w, h);
         let (mut nw, mut nh) = self.node_size_for(id, cw, ch);
         let vsb_w = {
-            let v = self.snap_size(id, self.pref_width(s.vbar, -1.0));
+            let v = { let v = self.pref_width(s.vbar, -1.0); self.snap_size(id, v) };
             if v == 0.0 { DEFAULT_SB_BREADTH } else { v }
         };
         let hsb_h = {
-            let v = self.snap_size(id, self.pref_height(s.hbar, -1.0));
+            let v = { let v = self.pref_height(s.hbar, -1.0); self.snap_size(id, v) };
             if v == 0.0 { DEFAULT_SB_BREADTH } else { v }
         };
         let resizable = content.is_some_and(|c| self.is_resizable(c));
@@ -713,12 +718,12 @@ impl Ui {
         }
         if vis_v && vis_h {
             self.set_visible(s.corner, true);
-            let (x, y) = (self.snap_pos(id, self.n(s.vbar).layout_x), self.snap_pos(id, self.n(s.hbar).layout_y));
+            let (x, y) = ({ let v = self.n(s.vbar).layout_x; self.snap_pos(id, v) }, { let v = self.n(s.hbar).layout_y; self.snap_pos(id, v) });
             self.resize_relocate(s.corner, x, y, self.snap_size(id, vsb_w), self.snap_size(id, hsb_h));
         } else {
             self.set_visible(s.corner, false);
         }
-        let vb = Bounds::new(self.snap_pos(id, self.n(s.view_content).layout_x), self.snap_pos(id, self.n(s.view_content).layout_y), vw, vh);
+        let vb = Bounds::new({ let v = self.n(s.view_content).layout_x; self.snap_pos(id, v) }, { let v = self.n(s.view_content).layout_y; self.snap_pos(id, v) }, vw, vh);
         self.sp_mut(id).unwrap().viewport_bounds = vb;
         self.update_pos(id);
         // a scroll bar's own layout needs its new size
@@ -924,15 +929,15 @@ impl Ui {
         let i = self.snapped_insets(id);
         let (x, y) = (i.left, i.top);
         let (w, h) = (self.n(id).width - i.horizontal(), self.n(id).height - i.vertical());
-        let tw = self.snap_size(id, self.pref_width(thumb, -1.0));
-        let th = self.snap_size(id, self.pref_height(thumb, -1.0));
+        let tw = { let v = self.pref_width(thumb, -1.0); self.snap_size(id, v) };
+        let th = { let v = self.pref_height(thumb, -1.0); self.snap_size(id, v) };
         self.resize(thumb, tw, th);
         let radius = self.n(track).style.background.first().map_or(0.0, |f| match f.radii[0] {
             crate::value::Size::Px(v) => v,
             _ => 0.0,
         });
         if s.orientation == Orientation::Horizontal {
-            let track_h = self.snap_size(id, self.pref_height(track, -1.0));
+            let track_h = { let v = self.pref_height(track, -1.0); self.snap_size(id, v) };
             let area = track_h.max(th);
             let start_y = y + (h - area) / 2.0;
             let track_len = self.snap_size(id, w - tw);
@@ -942,7 +947,7 @@ impl Ui {
             self.resize_relocate(track, (track_start - radius).trunc(), track_top, (track_len + radius + radius).trunc(), track_h);
             self.slider_geom.insert(id, (track_start, track_len, thumb_top));
         } else {
-            let track_w = self.snap_size(id, self.pref_width(track, -1.0));
+            let track_w = { let v = self.pref_width(track, -1.0); self.snap_size(id, v) };
             let area = track_w.max(tw);
             let start_x = x + (w - area) / 2.0;
             let track_len = self.snap_size(id, h - th);

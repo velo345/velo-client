@@ -1,0 +1,586 @@
+//! The real window: winit + GL + Skia. Draws only when something changed; sleeps otherwise.
+//! On Linux it prefers X11 (XWayland), like JavaFX, so window positions work.
+
+use std::collections::HashMap;
+use std::ffi::CString;
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use glutin::config::{Config, ConfigTemplateBuilder, GlConfig};
+use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Version};
+use glutin::display::{GetGlDisplay, GlDisplay};
+use glutin::surface::{GlSurface, Surface, SwapInterval, WindowSurface};
+use glutin_winit::{DisplayBuilder, GlWindow};
+use raw_window_handle::HasWindowHandle;
+use skia_safe::gpu::{self, gl::FramebufferInfo, SurfaceOrigin};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, Ime, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{Key, KeyCode as WinitCode, NamedKey, PhysicalKey};
+use winit::window::{CursorIcon, ResizeDirection, Window, WindowAttributes, WindowId as WinitId, WindowLevel};
+
+use crate::event::{KeyCode, Modifiers, MouseButton};
+use crate::geom::Bounds;
+use crate::node::Cursor;
+use crate::ui::{ScreenInfo, Ui, WindowId, WindowProp, WindowRequest};
+
+/// JavaFX scrolls 40 px per wheel notch.
+const LINE: f64 = 40.0;
+
+struct Shown {
+    // the surface goes before the window it draws into
+    surface: Surface<WindowSurface>,
+    skia: Option<skia_safe::Surface>,
+    window: Window,
+    id: WindowId,
+    cursor: Option<Cursor>,
+    hovered_files: Vec<PathBuf>,
+    dropped_files: Vec<PathBuf>,
+    ime: bool,
+    mods: Modifiers,
+}
+
+struct Gl {
+    config: Config,
+    context: PossiblyCurrentContext,
+    skia: gpu::DirectContext,
+}
+
+struct App {
+    ui: Ui,
+    gl: Option<Gl>,
+    windows: HashMap<WinitId, Shown>,
+    error: Option<String>,
+    deadline: Option<Instant>,
+}
+
+/// Runs the launcher: `setup` builds the scene and calls `ui.create_window` (the first one is the main window).
+/// Returns when the main window closes or `ui.exit()` is called.
+pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
+    let mut builder = EventLoop::<()>::with_user_event();
+    #[cfg(target_os = "linux")]
+    {
+        use winit::platform::x11::EventLoopBuilderExtX11;
+        if std::env::var_os("DISPLAY").is_some() {
+            builder.with_x11();
+        }
+    }
+    let event_loop = builder.build().map_err(|e| e.to_string())?;
+    let proxy: EventLoopProxy<()> = event_loop.create_proxy();
+    ui.set_waker(Box::new(move || {
+        let _ = proxy.send_event(());
+    }));
+    setup(&mut ui);
+    let mut app = App { ui, gl: None, windows: HashMap::new(), error: None, deadline: None };
+    event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
+    match app.error {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+impl App {
+    fn open_missing(&mut self, event_loop: &ActiveEventLoop) {
+        let wanted: Vec<usize> = (0..self.ui.windows.len())
+            .filter(|&i| self.ui.windows[i].alive && !self.windows.values().any(|w| w.id.0 == i))
+            .collect();
+        for i in wanted {
+            if let Err(e) = self.open(event_loop, WindowId(i)) {
+                self.error = Some(e);
+                event_loop.exit();
+                return;
+            }
+        }
+    }
+
+    fn attributes(&self, id: WindowId) -> WindowAttributes {
+        let spec = &self.ui.windows[id.0].spec;
+        let mut a = Window::default_attributes()
+            .with_title(&spec.title)
+            .with_decorations(!spec.undecorated && !spec.transparent)
+            .with_transparent(spec.transparent)
+            .with_resizable(spec.resizable)
+            .with_inner_size(LogicalSize::new(spec.width, spec.height))
+            .with_visible(false);
+        if spec.min_width > 0.0 {
+            a = a.with_min_inner_size(LogicalSize::new(spec.min_width, spec.min_height));
+        }
+        if spec.always_on_top {
+            a = a.with_window_level(WindowLevel::AlwaysOnTop);
+        }
+        let w = &self.ui.windows[id.0];
+        if w.x != 0.0 || w.y != 0.0 {
+            a = a.with_position(LogicalPosition::new(w.x, w.y));
+        }
+        if let Some(png) = &spec.icon {
+            if let Some(image) = crate::image::Image::from_bytes(png) {
+                let rgba: Vec<u8> = image.argb_pixels().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8]).collect();
+                if let Ok(icon) = winit::window::Icon::from_rgba(rgba, image.width() as u32, image.height() as u32) {
+                    a = a.with_window_icon(Some(icon));
+                }
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            use winit::platform::x11::WindowAttributesExtX11;
+            a = a.with_name(spec.app_id.clone(), spec.app_id.clone());
+        }
+        a
+    }
+
+    fn open(&mut self, event_loop: &ActiveEventLoop, id: WindowId) -> Result<(), String> {
+        let attributes = self.attributes(id);
+        let (window, config) = match &self.gl {
+            Some(gl) => {
+                let window = glutin_winit::finalize_window(event_loop, attributes, &gl.config).map_err(|e| e.to_string())?;
+                (window, gl.config.clone())
+            }
+            None => {
+                let template = ConfigTemplateBuilder::new().with_alpha_size(8);
+                let (window, config) = DisplayBuilder::new()
+                    .with_window_attributes(Some(attributes))
+                    .build(event_loop, template, |configs| {
+                        // no multisampling (Skia anti-aliases itself); prefer a config that can be see-through
+                        configs
+                            .min_by_key(|c| (!c.supports_transparency().unwrap_or(false), c.num_samples()))
+                            .expect("no GL config")
+                    })
+                    .map_err(|e| e.to_string())?;
+                (window.ok_or("no window")?, config)
+            }
+        };
+        let display = config.display();
+        let surface_attributes = window.build_surface_attributes(Default::default()).map_err(|e| e.to_string())?;
+        let surface = unsafe { display.create_window_surface(&config, &surface_attributes) }.map_err(|e| e.to_string())?;
+        if self.gl.is_none() {
+            let raw = window.window_handle().map_err(|e| e.to_string())?.as_raw();
+            let attrs = ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3)))).build(Some(raw));
+            let fallback = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(None)).build(Some(raw));
+            let context = unsafe { display.create_context(&config, &attrs).or_else(|_| display.create_context(&config, &fallback)) }
+                .map_err(|e| e.to_string())?
+                .make_current(&surface)
+                .map_err(|e| e.to_string())?;
+            let interface = gpu::gl::Interface::new_load_with(|name| display.get_proc_address(&CString::new(name).expect("name")))
+                .ok_or("no GL interface")?;
+            let mut skia = gpu::direct_contexts::make_gl(interface, None).ok_or("no Skia GL context")?;
+            skia.set_resource_cache_limit(96 * 1024 * 1024);
+            self.gl = Some(Gl { config: config.clone(), context, skia });
+        } else if let Some(gl) = &self.gl {
+            gl.context.make_current(&surface).map_err(|e| e.to_string())?;
+        }
+        if let Some(gl) = &self.gl {
+            let _ = surface.set_swap_interval(&gl.context, SwapInterval::Wait(NonZeroU32::MIN));
+        }
+        let scale = window.scale_factor();
+        self.ui.set_window_scale(id, scale);
+        self.screens(&window);
+        let key = window.id();
+        window.set_visible(true);
+        let size: LogicalSize<f64> = window.inner_size().to_logical(scale);
+        if size.width > 0.0 {
+            self.ui.set_window_size(id, size.width, size.height);
+        }
+        self.windows.insert(key, Shown { surface, skia: None, window, id, cursor: None, hovered_files: Vec::new(), dropped_files: Vec::new(), ime: false, mods: Modifiers::default() });
+        self.ui.windows[id.0].needs_paint = true;
+        Ok(())
+    }
+
+    fn screens(&mut self, window: &Window) {
+        self.ui.screens = window
+            .available_monitors()
+            .map(|m| {
+                let scale = m.scale_factor();
+                let p = m.position();
+                let s = m.size();
+                ScreenInfo { bounds: Bounds::new(p.x as f64 / scale, p.y as f64 / scale, s.width as f64 / scale, s.height as f64 / scale), scale }
+            })
+            .collect();
+    }
+
+    fn draw(&mut self, key: WinitId) {
+        let (Some(gl), Some(shown)) = (self.gl.as_mut(), self.windows.get_mut(&key)) else { return };
+        let size = shown.window.inner_size();
+        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        if gl.context.make_current(&shown.surface).is_err() {
+            return;
+        }
+        let stale = shown.skia.as_ref().map_or(true, |s| s.width() != size.width as i32 || s.height() != size.height as i32);
+        if stale {
+            shown.surface.resize(&gl.context, w, h);
+            gl.skia.reset(None);
+            let target = gpu::backend_render_targets::make_gl(
+                (size.width as i32, size.height as i32),
+                None,
+                gl.config.stencil_size() as usize,
+                FramebufferInfo { fboid: 0, format: gpu::gl::Format::RGBA8.into(), ..Default::default() },
+            );
+            shown.skia = gpu::surfaces::wrap_backend_render_target(&mut gl.skia, &target, SurfaceOrigin::BottomLeft, skia_safe::ColorType::RGBA8888, None, None);
+        }
+        let Some(surface) = shown.skia.as_mut() else { return };
+        let scale = shown.window.scale_factor() as f32;
+        let canvas = surface.canvas();
+        canvas.save();
+        let transparent = self.ui.windows.get(shown.id.0).is_some_and(|w| w.spec.transparent);
+        canvas.clear(if transparent { skia_safe::Color::TRANSPARENT } else { skia_safe::Color::BLACK });
+        canvas.scale((scale, scale));
+        self.ui.frame_deadline.remove(&shown.id.0);
+        self.ui.paint_window(shown.id, canvas);
+        canvas.restore();
+        gl.skia.flush_and_submit();
+        shown.window.pre_present_notify();
+        let _ = shown.surface.swap_buffers(&gl.context);
+    }
+
+    /// Applies what the scene asked the window to do, cursor and input-method state.
+    fn sync(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ui.exit_requested() {
+            event_loop.exit();
+            return;
+        }
+        let mut gone = Vec::new();
+        for (key, shown) in self.windows.iter_mut() {
+            let id = shown.id;
+            if !self.ui.windows.get(id.0).is_some_and(|w| w.alive) {
+                gone.push(*key);
+                continue;
+            }
+            let requests = std::mem::take(&mut self.ui.windows[id.0].requests);
+            for r in requests {
+                match r {
+                    WindowRequest::Close => {}
+                    WindowRequest::Minimize => shown.window.set_minimized(true),
+                    WindowRequest::SetTitle(t) => shown.window.set_title(&t),
+                    WindowRequest::SetSize(w, h) => {
+                        let _ = shown.window.request_inner_size(LogicalSize::new(w, h));
+                    }
+                    WindowRequest::SetPosition(x, y) => shown.window.set_outer_position(LogicalPosition::new(x, y)),
+                    WindowRequest::SetMaximized(m) => shown.window.set_maximized(m),
+                    WindowRequest::DragMove => {
+                        let _ = shown.window.drag_window();
+                        self.ui.pointer_grab_lost(id);
+                    }
+                    WindowRequest::DragResize(c) => {
+                        let direction = match c {
+                            Cursor::NResize => ResizeDirection::North,
+                            Cursor::SResize => ResizeDirection::South,
+                            Cursor::EResize => ResizeDirection::East,
+                            Cursor::WResize => ResizeDirection::West,
+                            Cursor::NeResize => ResizeDirection::NorthEast,
+                            Cursor::NwResize => ResizeDirection::NorthWest,
+                            Cursor::SeResize => ResizeDirection::SouthEast,
+                            _ => ResizeDirection::SouthWest,
+                        };
+                        let _ = shown.window.drag_resize_window(direction);
+                        self.ui.pointer_grab_lost(id);
+                    }
+                    WindowRequest::Show => {
+                        shown.window.set_minimized(false);
+                        shown.window.set_visible(true);
+                    }
+                    WindowRequest::Hide => shown.window.set_visible(false),
+                    WindowRequest::RequestFocus => shown.window.focus_window(),
+                }
+            }
+            let cursor = self.ui.current_cursor(id);
+            if shown.cursor != Some(cursor) {
+                shown.cursor = Some(cursor);
+                set_cursor(&shown.window, cursor);
+            }
+            let area = self.ui.ime_cursor_area(id);
+            if shown.ime != area.is_some() {
+                shown.ime = area.is_some();
+                shown.window.set_ime_allowed(shown.ime);
+            }
+            if let Some(a) = area {
+                shown.window.set_ime_cursor_area(LogicalPosition::new(a.x, a.y), LogicalSize::new(1.0, a.h));
+            }
+        }
+        for key in gone {
+            self.windows.remove(&key);
+        }
+        if self.windows.is_empty() && !self.ui.windows.iter().any(|w| w.alive) {
+            event_loop.exit();
+        }
+    }
+}
+
+fn set_cursor(window: &Window, cursor: Cursor) {
+    window.set_cursor_visible(cursor != Cursor::None);
+    window.set_cursor(match cursor {
+        Cursor::Default | Cursor::None => CursorIcon::Default,
+        Cursor::Hand => CursorIcon::Pointer,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::OpenHand => CursorIcon::Grab,
+        Cursor::ClosedHand => CursorIcon::Grabbing,
+        Cursor::Move => CursorIcon::Move,
+        Cursor::Crosshair => CursorIcon::Crosshair,
+        Cursor::Wait => CursorIcon::Wait,
+        Cursor::HResize => CursorIcon::EwResize,
+        Cursor::VResize => CursorIcon::NsResize,
+        Cursor::NResize => CursorIcon::NResize,
+        Cursor::SResize => CursorIcon::SResize,
+        Cursor::EResize => CursorIcon::EResize,
+        Cursor::WResize => CursorIcon::WResize,
+        Cursor::NeResize => CursorIcon::NeResize,
+        Cursor::NwResize => CursorIcon::NwResize,
+        Cursor::SeResize => CursorIcon::SeResize,
+        Cursor::SwResize => CursorIcon::SwResize,
+        Cursor::Disappear => CursorIcon::NotAllowed,
+    });
+}
+
+fn key_code(physical: PhysicalKey, logical: &Key) -> KeyCode {
+    // letters follow the keyboard layout, like JavaFX's KeyCode
+    if let Key::Character(s) = logical {
+        if let Some(c) = s.chars().next().filter(char::is_ascii_alphabetic) {
+            const LETTERS: [KeyCode; 26] = [
+                KeyCode::A, KeyCode::B, KeyCode::C, KeyCode::D, KeyCode::E, KeyCode::F, KeyCode::G, KeyCode::H, KeyCode::I, KeyCode::J, KeyCode::K, KeyCode::L, KeyCode::M,
+                KeyCode::N, KeyCode::O, KeyCode::P, KeyCode::Q, KeyCode::R, KeyCode::S, KeyCode::T, KeyCode::U, KeyCode::V, KeyCode::W, KeyCode::X, KeyCode::Y, KeyCode::Z,
+            ];
+            return LETTERS[(c.to_ascii_uppercase() as u8 - b'A') as usize];
+        }
+    }
+    if let Key::Named(n) = logical {
+        match n {
+            NamedKey::Enter => return KeyCode::Enter,
+            NamedKey::Escape => return KeyCode::Escape,
+            NamedKey::Tab => return KeyCode::Tab,
+            NamedKey::Space => return KeyCode::Space,
+            NamedKey::Backspace => return KeyCode::Backspace,
+            NamedKey::Delete => return KeyCode::Delete,
+            NamedKey::Insert => return KeyCode::Insert,
+            NamedKey::ArrowLeft => return KeyCode::Left,
+            NamedKey::ArrowRight => return KeyCode::Right,
+            NamedKey::ArrowUp => return KeyCode::Up,
+            NamedKey::ArrowDown => return KeyCode::Down,
+            NamedKey::Home => return KeyCode::Home,
+            NamedKey::End => return KeyCode::End,
+            NamedKey::PageUp => return KeyCode::PageUp,
+            NamedKey::PageDown => return KeyCode::PageDown,
+            NamedKey::Shift => return KeyCode::Shift,
+            NamedKey::Control => return KeyCode::Control,
+            NamedKey::Alt => return KeyCode::Alt,
+            NamedKey::Super => return KeyCode::Meta,
+            _ => {}
+        }
+    }
+    let PhysicalKey::Code(c) = physical else { return KeyCode::Unknown };
+    use WinitCode as W;
+    match c {
+        W::Digit0 | W::Numpad0 => KeyCode::Digit0,
+        W::Digit1 | W::Numpad1 => KeyCode::Digit1,
+        W::Digit2 | W::Numpad2 => KeyCode::Digit2,
+        W::Digit3 | W::Numpad3 => KeyCode::Digit3,
+        W::Digit4 | W::Numpad4 => KeyCode::Digit4,
+        W::Digit5 | W::Numpad5 => KeyCode::Digit5,
+        W::Digit6 | W::Numpad6 => KeyCode::Digit6,
+        W::Digit7 | W::Numpad7 => KeyCode::Digit7,
+        W::Digit8 | W::Numpad8 => KeyCode::Digit8,
+        W::Digit9 | W::Numpad9 => KeyCode::Digit9,
+        W::F1 => KeyCode::F1,
+        W::F2 => KeyCode::F2,
+        W::F3 => KeyCode::F3,
+        W::F4 => KeyCode::F4,
+        W::F5 => KeyCode::F5,
+        W::F6 => KeyCode::F6,
+        W::F7 => KeyCode::F7,
+        W::F8 => KeyCode::F8,
+        W::F9 => KeyCode::F9,
+        W::F10 => KeyCode::F10,
+        W::F11 => KeyCode::F11,
+        W::F12 => KeyCode::F12,
+        W::Minus => KeyCode::Minus,
+        W::Equal => KeyCode::Equals,
+        W::Comma => KeyCode::Comma,
+        W::Period => KeyCode::Period,
+        W::Slash => KeyCode::Slash,
+        W::Semicolon => KeyCode::Semicolon,
+        W::Quote => KeyCode::Quote,
+        W::Backslash => KeyCode::Backslash,
+        W::BracketLeft => KeyCode::OpenBracket,
+        W::BracketRight => KeyCode::CloseBracket,
+        W::Backquote => KeyCode::BackQuote,
+        W::NumpadEnter => KeyCode::Enter,
+        _ => KeyCode::Unknown,
+    }
+}
+
+impl ApplicationHandler<()> for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.open_missing(event_loop);
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {}
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, key: WinitId, event: WindowEvent) {
+        let Some(shown) = self.windows.get_mut(&key) else { return };
+        let id = shown.id;
+        let scale = shown.window.scale_factor();
+        match event {
+            WindowEvent::CloseRequested => self.ui.request_close(id),
+            WindowEvent::RedrawRequested => self.draw(key),
+            WindowEvent::Resized(PhysicalSize { width, height }) => {
+                let maximized = shown.window.is_maximized();
+                let minimized = shown.window.is_minimized().unwrap_or(false);
+                let changed = self.ui.windows[id.0].maximized != maximized;
+                self.ui.windows[id.0].maximized = maximized;
+                if self.ui.windows[id.0].iconified != minimized {
+                    self.ui.windows[id.0].iconified = minimized;
+                    self.ui.notify_window(id, WindowProp::Iconified);
+                }
+                if width > 0 && height > 0 {
+                    self.ui.set_window_size(id, width as f64 / scale, height as f64 / scale);
+                    self.ui.windows[id.0].needs_paint = true;
+                }
+                if changed {
+                    self.ui.notify_window(id, WindowProp::Maximized);
+                }
+            }
+            WindowEvent::Moved(PhysicalPosition { x, y }) => {
+                let w = &mut self.ui.windows[id.0];
+                w.x = x as f64 / scale;
+                w.y = y as f64 / scale;
+                self.ui.notify_window(id, WindowProp::Position);
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.ui.set_window_scale(id, scale_factor),
+            WindowEvent::Focused(f) => self.ui.window_focus_changed(id, f),
+            WindowEvent::Occluded(false) => self.ui.windows[id.0].needs_paint = true,
+            WindowEvent::CursorMoved { position, .. } => {
+                self.ui.pointer_moved(id, Some((position.x / scale, position.y / scale)));
+            }
+            WindowEvent::CursorLeft { .. } => self.ui.pointer_moved(id, None),
+            WindowEvent::MouseInput { state, button, .. } => {
+                let b = match button {
+                    winit::event::MouseButton::Left => MouseButton::Primary,
+                    winit::event::MouseButton::Right => MouseButton::Secondary,
+                    winit::event::MouseButton::Middle => MouseButton::Middle,
+                    _ => MouseButton::None,
+                };
+                let mods = shown.mods;
+                self.ui.pointer_button(id, b, state == ElementState::Pressed, mods);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (mut dx, mut dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x as f64 * LINE, y as f64 * LINE),
+                    MouseScrollDelta::PixelDelta(p) => (p.x / scale, p.y / scale),
+                };
+                let mods = shown.mods;
+                // Shift + wheel scrolls sideways
+                if mods.shift && dx == 0.0 {
+                    (dx, dy) = (dy, 0.0);
+                }
+                self.ui.pointer_scroll(id, dx, dy, mods);
+            }
+            WindowEvent::ModifiersChanged(m) => {
+                let s = m.state();
+                shown.mods = Modifiers { shift: s.shift_key(), ctrl: s.control_key(), alt: s.alt_key(), meta: s.super_key() };
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                let mods = shown.mods;
+                let down = event.state == ElementState::Pressed;
+                let code = key_code(event.physical_key, &event.logical_key);
+                self.ui.key_event(id, code, down, mods);
+                if down && !mods.ctrl && !mods.meta {
+                    if let Some(text) = event.text.as_ref().filter(|t| t.chars().all(|c| !c.is_control())) {
+                        self.ui.text_typed(id, text);
+                    }
+                }
+            }
+            WindowEvent::Ime(ime) => match ime {
+                Ime::Commit(text) => {
+                    if let Some(f) = self.ui.focus_owner(id) {
+                        self.ui.set_preedit(f, "");
+                    }
+                    self.ui.text_typed(id, &text);
+                }
+                Ime::Preedit(text, _) => {
+                    if let Some(f) = self.ui.focus_owner(id) {
+                        self.ui.set_preedit(f, &text);
+                    }
+                }
+                _ => {}
+            },
+            WindowEvent::HoveredFile(path) => {
+                shown.hovered_files.push(path);
+            }
+            WindowEvent::HoveredFileCancelled => shown.hovered_files.clear(),
+            WindowEvent::DroppedFile(path) => shown.dropped_files.push(path),
+            _ => {}
+        }
+        let _ = event_loop;
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // one drop gesture arrives as one event per file
+        let drags: Vec<(WindowId, Vec<PathBuf>, Vec<PathBuf>)> = self
+            .windows
+            .values_mut()
+            .map(|w| (w.id, w.hovered_files.clone(), std::mem::take(&mut w.dropped_files)))
+            .collect();
+        for (id, hovered, dropped) in drags {
+            if !dropped.is_empty() {
+                self.ui.files_dropped(id, dropped);
+                for w in self.windows.values_mut().filter(|w| w.id == id) {
+                    w.hovered_files.clear();
+                }
+            } else if !hovered.is_empty() {
+                self.ui.files_hover(id, hovered);
+            }
+        }
+        if self.deadline.is_some_and(|d| d <= Instant::now()) {
+            self.deadline = None;
+        }
+        let active = self.ui.pulse(None);
+        self.open_missing(event_loop);
+        self.sync(event_loop);
+        let mut painting = false;
+        let mut next: Option<Instant> = self.ui.take_deadline();
+        let now = Instant::now();
+        for shown in self.windows.values() {
+            let animated = self.ui.next_repaint_in(shown.id);
+            let timer_due = self.deadline.is_none() && animated.is_some();
+            if self.ui.needs_paint(shown.id) {
+                shown.window.request_redraw();
+                painting = true;
+            } else if let Some(wait) = animated {
+                if timer_due {
+                    let at = now + wait;
+                    next = Some(next.map_or(at, |n| n.min(at)));
+                }
+            }
+        }
+        if let Some(n) = next {
+            self.deadline = Some(self.deadline.map_or(n, |d| d.min(n)));
+        }
+        // a due deadline means something on screen changes by itself (caret, GIF frame, tooltip)
+        if let Some(d) = self.deadline {
+            if d <= now + Duration::from_millis(1) {
+                for shown in self.windows.values() {
+                    self.ui.windows[shown.id.0].needs_paint = true;
+                }
+            }
+        }
+        event_loop.set_control_flow(if painting {
+            ControlFlow::Wait
+        } else if active {
+            ControlFlow::WaitUntil(now + Duration::from_millis(16))
+        } else if let Some(d) = self.deadline {
+            ControlFlow::WaitUntil(d)
+        } else {
+            ControlFlow::Wait
+        });
+    }
+
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: winit::event::StartCause) {
+        if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
+            for shown in self.windows.values() {
+                if self.ui.next_repaint_in(shown.id).is_some() {
+                    self.ui.windows[shown.id.0].needs_paint = true;
+                }
+            }
+            self.deadline = None;
+        }
+    }
+}

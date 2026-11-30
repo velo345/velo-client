@@ -161,6 +161,16 @@ pub struct Ui {
     /// The clipboard when there is no system one (headless tests).
     pub(crate) clipboard: crate::clipboard::Clipboard,
     pub(crate) quit: Cell<bool>,
+    pub(crate) accelerators: Vec<(WindowId, crate::event::KeyCode, crate::event::Modifiers, Rc<dyn Fn(&mut Ui)>)>,
+    /// ScrollBar/Slider track geometry.
+    pub(crate) slider_geom: std::collections::HashMap<NodeId, (f64, f64, f64)>,
+    pub(crate) popup_closed_at: std::collections::HashMap<NodeId, std::time::Instant>,
+    pub(crate) caret_epoch: Cell<Option<std::time::Instant>>,
+    pub(crate) started: std::time::Instant,
+    /// Fixed time for animated content (snapshots, tests).
+    pub(crate) fixed_clock: Option<u64>,
+    pub(crate) frame_deadline: std::collections::HashMap<usize, std::time::Duration>,
+    timer_deadline: Cell<Option<std::time::Instant>>,
 }
 
 impl Default for Ui {
@@ -208,6 +218,14 @@ impl Ui {
             screens: Vec::new(),
             clipboard: Default::default(),
             quit: Cell::new(false),
+            accelerators: Vec::new(),
+            slider_geom: Default::default(),
+            popup_closed_at: Default::default(),
+            caret_epoch: Cell::new(None),
+            started: std::time::Instant::now(),
+            fixed_clock: None,
+            frame_deadline: Default::default(),
+            timer_deadline: Cell::new(None),
         }
     }
 
@@ -300,6 +318,8 @@ impl Ui {
             self.free_subtree(child);
         }
         self.input.forget(id);
+        self.slider_geom.remove(&id);
+        self.popup_closed_at.remove(&id);
         for w in &mut self.windows {
             if w.focus_owner == Some(id) {
                 w.focus_owner = None;
@@ -476,6 +496,23 @@ impl Ui {
                 _ => n.type_name == selector,
             };
             if hit {
+                out.push(at);
+            }
+            stack.extend(n.children.iter().rev().copied());
+        }
+        out
+    }
+
+    /// Visible nodes below (and including) `id` that satisfy `test`, in tree order.
+    pub fn lookup_all_where(&self, id: NodeId, test: impl Fn(&Ui, NodeId) -> bool) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        let mut stack = vec![id];
+        while let Some(at) = stack.pop() {
+            let Some(n) = self.get(at) else { continue };
+            if !n.visible {
+                continue;
+            }
+            if test(self, at) {
                 out.push(at);
             }
             stack.extend(n.children.iter().rev().copied());
@@ -772,6 +809,40 @@ impl Ui {
         if let Ok(mut w) = self.handle.waker.lock() {
             *w = Some(wake);
         }
+    }
+
+    pub(crate) fn wake_public(&self) {
+        self.wake();
+    }
+
+    /// Asks for a pulse after `delay` (tooltips and other timed things).
+    pub(crate) fn arm_timer(&self, delay: std::time::Duration) {
+        let at = std::time::Instant::now() + delay;
+        self.timer_deadline.set(Some(self.timer_deadline.get().map_or(at, |d| d.min(at))));
+    }
+
+    /// When the next timed work is due, if any (cleared by reading).
+    pub(crate) fn take_deadline(&self) -> Option<std::time::Instant> {
+        self.timer_deadline.take()
+    }
+
+    /// Freezes the clock animated images and spinners run on (snapshots).
+    pub fn set_fixed_clock(&mut self, ms: Option<u64>) {
+        self.fixed_clock = ms;
+    }
+
+    /// One pulse of the toolkit: queued work, animations, tooltip delays, then styles and layout.
+    /// `dt_ms` overrides the elapsed time (tests). Returns true while something keeps running.
+    pub fn pulse(&mut self, dt_ms: Option<f64>) -> bool {
+        self.run_tasks();
+        let active = self.tick(std::time::Instant::now(), dt_ms);
+        self.tooltip_tick();
+        self.layout();
+        active || self.has_tasks()
+    }
+
+    pub fn needs_paint(&self, win: WindowId) -> bool {
+        self.windows.get(win.0).is_some_and(|w| w.alive && w.needs_paint)
     }
 
     fn wake(&self) {

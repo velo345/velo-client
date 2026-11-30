@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::color::Rgba;
-use crate::geom::{Bounds, HPos, Insets, Orientation, Pos, Priority, Side, VPos};
+use crate::geom::{Bounds, HPos, Insets, Orientation, Pos, Priority, VPos};
 use crate::image::Image;
 use crate::style::Computed;
 use crate::ui::Ui;
@@ -547,6 +547,8 @@ pub struct BorderData {
     pub bottom: Option<NodeId>,
 }
 
+pub type CellFactory = Rc<dyn Fn(&mut Ui, usize, &str) -> NodeId>;
+
 #[derive(Clone)]
 pub struct ComboData {
     pub items: Vec<Rc<str>>,
@@ -557,17 +559,41 @@ pub struct ComboData {
     pub popup: Option<crate::popup::PopupId>,
     pub visible_row_count: usize,
     /// Builds a cell's content for item `index` (JavaFX `setCellFactory`).
-    pub cell_factory: Option<Rc<dyn Fn(&mut Ui, usize, &str) -> NodeId>>,
+    pub cell_factory: Option<CellFactory>,
+}
+
+/// MenuButton: a labeled button with an arrow that opens a context menu.
+#[derive(Clone)]
+pub struct MenuData {
+    pub items: Rc<Vec<crate::popup::MenuItem>>,
+    pub label: NodeId,
+    pub arrow_button: NodeId,
+    pub popup: Option<crate::popup::PopupId>,
+}
+
+#[derive(Clone)]
+pub struct ListData {
+    pub count: usize,
+    /// Makes the cell node for a row; called only for rows in view.
+    pub factory: CellFactory,
+    pub keys: Rc<Vec<Rc<str>>>,
+    pub fixed_cell_size: f64,
+    pub scroll: f64,
+    pub vbar: NodeId,
+    pub sheet: NodeId,
+    pub cells: Vec<(usize, NodeId)>,
+    pub selected: Option<usize>,
+    pub heights: Vec<f64>,
 }
 
 #[derive(Clone)]
 pub struct TabData {
-    pub tabs: Vec<crate::controls::Tab>,
+    pub tabs: Vec<crate::combo::Tab>,
     pub selected: usize,
-    pub side: Side,
     pub header: NodeId,
     pub headers: NodeId,
     pub content_area: NodeId,
+    pub tab_nodes: Vec<NodeId>,
 }
 
 #[derive(Clone)]
@@ -576,9 +602,11 @@ pub struct TitledData {
     pub animated: bool,
     pub collapsible: bool,
     pub title: NodeId,
+    pub title_text: NodeId,
+    pub arrow_button: NodeId,
     pub content_holder: NodeId,
     pub content: Option<NodeId>,
-    /// 0..1 while animating.
+    /// 0..1 (1 = open) while animating.
     pub transition: f64,
 }
 
@@ -605,6 +633,8 @@ pub enum Kind {
     Progress(Box<ProgressData>),
     TextInput(Box<TextInputData>),
     Combo(Box<ComboData>),
+    Menu(Box<MenuData>),
+    List(Box<ListData>),
     Tabs(Box<TabData>),
     Titled(Box<TitledData>),
     Custom(Rc<dyn Custom>),
@@ -691,6 +721,8 @@ pub(crate) struct Node {
     pub tooltip: Option<Rc<crate::popup::Tooltip>>,
     pub context_menu: Option<Rc<Vec<crate::popup::MenuItem>>>,
     pub internal: bool,
+    /// For popups: where selectors, looked-up colours and fonts continue (the owner).
+    pub style_parent: Option<NodeId>,
     // caches
     pub style_dirty: bool,
     pub subtree_style_dirty: bool,
@@ -754,6 +786,7 @@ impl Node {
             tooltip: None,
             context_menu: None,
             internal: false,
+            style_parent: None,
             style_dirty: true,
             subtree_style_dirty: true,
             layout_dirty: true,

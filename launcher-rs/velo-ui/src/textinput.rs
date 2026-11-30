@@ -286,7 +286,7 @@ impl Ui {
         let show = content_h > view_h && matches!(self.n(vsb).kind, Kind::ScrollBar(_));
         self.n_mut(vsb).visible = show;
         if show {
-            let bw = self.snap_size(id, self.pref_width(vsb, -1.0));
+            let bw = { let v = self.pref_width(vsb, -1.0); self.snap_size(id, v) };
             self.resize_relocate(vsb, i.left + self.n(id).width - i.horizontal() - bw, i.top, bw, view_h);
             let max = (content_h - view_h).max(0.0);
             self.set_scroll_bar_range(vsb, 0.0, max, view_h / content_h * max.max(1.0));

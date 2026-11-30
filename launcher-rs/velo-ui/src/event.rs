@@ -609,6 +609,18 @@ impl Ui {
         self.dispatch(t, e);
     }
 
+    /// The window manager took the pointer (move / resize): the release never arrives here.
+    pub fn pointer_grab_lost(&mut self, _win: WindowId) {
+        if let Some(p) = self.input.press_target.take() {
+            let mut at = Some(p);
+            while let Some(n) = at {
+                self.set_pseudo_bit(n, pseudo::PRESSED, false);
+                at = self.parent(n);
+            }
+        }
+        self.input.dragging = false;
+    }
+
     /// Where the pointer is, in the window's scene.
     pub fn pointer_position(&self, win: WindowId) -> Option<Point> {
         self.input.pointer.get(&win.0).map(|p| Point::new(p.0, p.1))
@@ -648,8 +660,24 @@ impl Ui {
     }
 
     pub fn files_dropped(&mut self, win: WindowId, files: Vec<PathBuf>) -> bool {
-        let Some(&(x, y)) = self.input.pointer.get(&win.0) else { return false };
-        let Some(t) = self.pick(win, x, y) else { return false };
+        // dragging from another program sends no pointer events: use the last place, else any drop target on screen
+        let (x, y) = self.input.pointer.get(&win.0).copied().unwrap_or((0.0, 0.0));
+        let takes = |ui: &Ui, t: NodeId| {
+            let mut at = Some(t);
+            while let Some(n) = at {
+                if ui.get(n).is_some_and(|x| x.handlers.iter().any(|h| h.ty == EventType::DragDropped)) {
+                    return true;
+                }
+                at = ui.parent(n);
+            }
+            false
+        };
+        let picked = self.pick(win, x, y).filter(|t| takes(self, *t));
+        let fallback = || {
+            let root = self.window_root(win);
+            self.lookup_all_where(root, |ui, n| ui.get(n).is_some_and(|x| x.visible && x.handlers.iter().any(|h| h.ty == EventType::DragDropped))).pop()
+        };
+        let Some(t) = picked.or_else(fallback) else { return false };
         let mut e = self.mouse_event(EventType::DragDropped, t, win, x, y, MouseButton::None);
         e.files = files;
         let e = self.dispatch(t, e);
@@ -784,7 +812,8 @@ impl Ui {
         e.mods = mods;
         let e = self.dispatch(target, e);
         if down && !e.is_consumed() {
-            if key == KeyCode::Tab && !mods.ctrl && !mods.alt {
+            if key == KeyCode::Escape && self.popup_escape(win) {
+            } else if key == KeyCode::Tab && !mods.alt {
                 self.traverse_focus(win, !mods.shift);
             } else {
                 self.run_accelerator(win, key, mods);

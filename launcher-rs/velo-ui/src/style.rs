@@ -172,7 +172,8 @@ impl Element for Matcher<'_> {
         }
     }
     fn parent(&self) -> Option<Self> {
-        self.nodes[self.index as usize].parent.map(|p| Matcher { nodes: self.nodes, index: p.index })
+        let n = &self.nodes[self.index as usize];
+        n.parent.or(n.style_parent).map(|p| Matcher { nodes: self.nodes, index: p.index })
     }
 }
 
@@ -230,7 +231,7 @@ pub(crate) fn lookup(nodes: &[Node], mut at: Option<NodeId>, own: &Decls, name: 
         if let Some(d) = n.style.decls.get(name) {
             return Some(d.value.to_string());
         }
-        at = n.parent;
+        at = n.parent.or(n.style_parent);
     }
     None
 }
@@ -267,7 +268,7 @@ impl Ctx<'_> {
                     if let Some(d) = n.style.decls.get(name).filter(|d| &*d.value != "inherit") {
                         return parse(&d.value);
                     }
-                    at = n.parent;
+                    at = n.parent.or(n.style_parent);
                 }
                 return None;
             }
@@ -328,10 +329,6 @@ impl Ctx<'_> {
 
     fn paint(&self, text: &str) -> Option<Paint> {
         value::paint(text, &|n| self.lookup(n))
-    }
-
-    fn color(&self, text: &str) -> Option<Rgba> {
-        value::color(text, &|n| self.lookup(n))
     }
 
     fn paint_or_null(&self, text: &str) -> Option<Option<Paint>> {
@@ -411,7 +408,7 @@ fn font(nodes: &[Node], decls: &Decls, parent: Option<NodeId>, user: Option<&Fon
 pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
     let node = &nodes[index as usize];
     let user = &node.user;
-    let parent = node.parent;
+    let parent = node.parent.or(node.style_parent);
     let font = font(nodes, &decls, parent, user.font.as_ref());
     let cx = Ctx { nodes, decls: &decls, parent, em: font.size };
     let mut c = Computed { font: font.clone(), scale_shape: true, position_shape: true, stroke_width: 1.0, graphic_text_gap: 4.0, ..Computed::default() };
@@ -483,6 +480,8 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
                     StrokeType::Inside
                 } else if words.contains(&"outside") {
                     StrokeType::Outside
+                } else if words.contains(&"centered") {
+                    StrokeType::Centered
                 } else {
                     // the default for a region border is inside its area
                     StrokeType::Inside
@@ -579,9 +578,13 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
         .map(|p| Insets::new(p[0], p[1], p[2], p[3]))
         .unwrap_or_default();
 
-    c.fill = cx.pick("-fx-fill", user.fill.clone(), |t| cx.paint_or_null(t)).flatten();
-    // a shape set from code with no fill keeps the class default (black), `Some(None)` from code means "no fill"
-    c.stroke = cx.pick("-fx-stroke", user.stroke.clone(), |t| cx.paint_or_null(t)).flatten();
+    // shape defaults: filled black, except lines which are stroked
+    let line_like = matches!(node.type_name, "Line" | "Polyline" | "Path");
+    let black = Paint::Color(Rgba::BLACK);
+    c.fill = cx
+        .pick("-fx-fill", user.fill.clone(), |t| cx.paint_or_null(t))
+        .unwrap_or_else(|| (!line_like && !matches!(node.kind, crate::node::Kind::Region)).then(|| black.clone()));
+    c.stroke = cx.pick("-fx-stroke", user.stroke.clone(), |t| cx.paint_or_null(t)).unwrap_or_else(|| line_like.then(|| black.clone()));
     c.stroke_width = cx.pick("-fx-stroke-width", user.stroke_width, |t| cx.size_px(t)).unwrap_or(1.0);
     c.stroke_line_cap = cx
         .pick("-fx-stroke-line-cap", user.stroke_line_cap, |t| {
@@ -625,7 +628,6 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
     c.fit_to_height = cx.pick("-fx-fit-to-height", None, boolean);
     c.bounds_center = cx.pick("-fx-bounds-type", None, |t| Some(t.trim().eq_ignore_ascii_case("logical_vertical_center"))).unwrap_or(false);
     c.visibility_hidden = cx.pick("visibility", None, |t| Some(t.trim() == "hidden")).unwrap_or(false);
-    let _ = cx.color("transparent");
     c.decls = Rc::new(decls);
     c
 }
