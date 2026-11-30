@@ -199,6 +199,27 @@ public final class GameJars {
 		return name.startsWith("velo-addons-") && (name.endsWith(".jar") || name.endsWith(".jar.disabled") || name.endsWith(".jar.mismatch"));
 	}
 
+	/**
+	 * Whether {@link #installInto} would leave this profile's mods folder exactly as it is: the Velo jar there is the one
+	 * that would be installed, no older Velo jar sits beside it and there are no Addons (those can be switched on, off or
+	 * replaced). Play asks this before ending an Instant Play game that waits for the profile - it is only in the way
+	 * when its files change (and Windows can't replace a jar a running game has open).
+	 */
+	public static boolean isCurrent(Path modsDir, GameVersion version) {
+		try {
+			Path jar = modsDir.resolve("velo-client-" + version.id() + ".jar");
+			try (Stream<Path> files = Files.list(modsDir)) {
+				if (files.anyMatch(p -> isAddonsJar(p) || isVeloJar(p) && !p.equals(jar))) {
+					return false;
+				}
+			}
+			byte[] bundled = currentBytes(version.id());
+			return bundled == null || Files.isRegularFile(jar) && Arrays.equals(bundled, Files.readAllBytes(jar));
+		} catch (IOException | RuntimeException e) {
+			return false;
+		}
+	}
+
 	private static boolean isVeloJar(Path path) {
 		String name = path.getFileName().toString();
 		return name.startsWith("velo-client-") && name.endsWith(".jar");

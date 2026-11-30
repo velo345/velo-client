@@ -6215,8 +6215,14 @@ public final class LauncherApp extends Application {
 			// Refreshes velo-client's own jar from whatever is bundled in THIS running launcher build before every launch -
 			// otherwise a profile created under an older launcher would keep its older velo-client jar forever.
 			try {
-				net.veloclient.launcher.launch.InstantPlay.release(instance.id());   // its jars are about to be replaced
-				GameJars.installInto(InstancePaths.modsDir(instance.id()), GameVersion.byId(instance.mcVersion()));
+				java.nio.file.Path modsDir = InstancePaths.modsDir(instance.id());
+				GameVersion gameVersion = GameVersion.byId(instance.mcVersion());
+				// Instant Play: a hidden game waiting for this profile is only ended when its jars really are about to be
+				// replaced - ending it here always made Play start the game the slow way every time.
+				if (!GameJars.isCurrent(modsDir, gameVersion)) {
+					net.veloclient.launcher.launch.InstantPlay.release(instance.id());
+				}
+				GameJars.installInto(modsDir, gameVersion);
 			} catch (RuntimeException e) {
 				LauncherLog.warn("Couldn't refresh the Velo jars - launching anyway", e);
 			}

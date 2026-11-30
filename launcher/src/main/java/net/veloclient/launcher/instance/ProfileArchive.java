@@ -101,12 +101,43 @@ public final class ProfileArchive {
 			return;
 		}
 		String name = entry.getName().replace('\\', '/');
-		Path destination = destinationFor(name, instanceId);
+		Path destination = safeDestination(name, instanceId);
 		if (destination == null) {
 			return;
 		}
 		Files.createDirectories(destination.getParent());
 		Files.copy(zip, destination, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/** The only places an imported archive may write to. */
+	private static final java.util.Set<String> ALLOWED_FOLDERS = java.util.Set.of("mods", "resourcepacks", "shaderpacks", "config");
+
+	/**
+	 * {@link #destinationFor}, refusing anything that would leave the profile: an archive from someone else can name an
+	 * entry {@code mods/../../../somewhere} - the folder prefix check alone lets that through - or an absolute path or a
+	 * drive. Such an entry is skipped (the rest of the archive still imports). What's left must resolve to a file inside
+	 * mods, resourcepacks, shaderpacks or config of the new profile.
+	 */
+	static Path safeDestination(String entryName, String instanceId) {
+		if (entryName.isEmpty() || entryName.startsWith("/") || entryName.indexOf(':') >= 0 || entryName.indexOf('\0') >= 0
+				|| java.util.Arrays.asList(entryName.split("/")).contains("..")) {
+			return null;
+		}
+		try {
+			Path destination = destinationFor(entryName, instanceId);
+			if (destination == null) {
+				return null;
+			}
+			Path gameDir = InstancePaths.gameDir(instanceId).toAbsolutePath().normalize();
+			Path resolved = destination.toAbsolutePath().normalize();
+			if (!resolved.startsWith(gameDir) || resolved.getNameCount() < gameDir.getNameCount() + 2
+					|| !ALLOWED_FOLDERS.contains(resolved.getName(gameDir.getNameCount()).toString())) {
+				return null;
+			}
+			return resolved;
+		} catch (java.nio.file.InvalidPathException e) {
+			return null;
+		}
 	}
 
 	/**

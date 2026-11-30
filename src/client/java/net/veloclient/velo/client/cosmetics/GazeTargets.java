@@ -56,6 +56,13 @@ final class GazeTargets {
 		}
 		return best;
 	}
+
+	/** Where that player is, or null. */
+	static double[] position(int entityId) {
+		net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+		net.minecraft.entity.Entity entity = client.world == null ? null : client.world.getEntityById(entityId);
+		return entity == null ? null : new double[] {entity.getX(), entity.getY(), entity.getZ()};
+	}
 	//?} else {
 	/*static float[] find(int entityId, double range) {
 		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -84,6 +91,12 @@ final class GazeTargets {
 			}
 		}
 		return best;
+	}
+
+	static double[] position(int entityId) {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		net.minecraft.world.entity.Entity entity = mc.level == null ? null : mc.level.getEntity(entityId);
+		return entity == null ? null : new double[] {entity.getX(), entity.getY(), entity.getZ()};
 	}
 	*///?}
 }

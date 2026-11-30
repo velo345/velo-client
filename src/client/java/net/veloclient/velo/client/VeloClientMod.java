@@ -164,6 +164,7 @@ public final class VeloClientMod implements ClientModInitializer {
 				client -> {
 					net.veloclient.velo.client.cosmetics.AnimatedCapeAsset.tickAll();
 					net.veloclient.velo.client.cosmetics.GazeCapes.tick();
+					net.veloclient.velo.client.cosmetics.SnowGlobeCapes.tick();
 				});
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				net.veloclient.velo.client.gui.RemoteTextureLoader::tick);

@@ -53,6 +53,11 @@ public final class InstantPlay {
 	private static Parked parked;
 	private static boolean parking;
 	private static long diedAt;
+	/** Plays being prepared right now: none of them is a "running game" yet, and a second game beside one is never right. */
+	private static int playsStarting;
+	private static long playQuietUntil;
+	/** Moves with every Play, so a waiting game that was being prepared meanwhile is thrown away. */
+	private static long playCount;
 
 	static {
 		// A normal JVM exit (the launcher closing) takes the waiting game with it; a hard kill is the game's own watchdog.
@@ -103,7 +108,7 @@ public final class InstantPlay {
 			shutdown();
 			return;
 		}
-		if (!RunningInstanceManager.running().isEmpty()) {
+		if (playBusy() || !RunningInstanceManager.running().isEmpty()) {
 			busyUntil = now + 20_000;
 			return;
 		}
@@ -137,6 +142,28 @@ public final class InstantPlay {
 			LauncherLog.info("[instant-play] setup changed - restarting the waiting game");
 			discard(current);
 			park(session);
+		}
+	}
+
+	/** A Play begins (called before the waiting game is looked at). */
+	static void playStarting() {
+		synchronized (LOCK) {
+			playsStarting++;
+			playCount++;
+		}
+	}
+
+	/** The Play's launch returned or failed; the launcher registers the running game right after, so hold on a moment. */
+	static void playStarted() {
+		synchronized (LOCK) {
+			playsStarting--;
+			playQuietUntil = System.currentTimeMillis() + 20_000;
+		}
+	}
+
+	private static boolean playBusy() {
+		synchronized (LOCK) {
+			return playsStarting > 0 || System.currentTimeMillis() < playQuietUntil;
 		}
 	}
 
@@ -192,19 +219,30 @@ public final class InstantPlay {
 			return;
 		}
 		lastBlocker = null;
+		long playsBefore;
 		synchronized (LOCK) {
 			if (parked != null || parking) {
 				return;
 			}
 			parking = true;
+			playsBefore = playCount;
 		}
 		try {
 			LauncherLog.info("[instant-play] starting " + instance.name() + " (" + instance.mcVersion() + ") hidden");
 			GameLauncher.LaunchResult result = GameLauncher.launchParked(instance, session);
 			Parked entry = new Parked(instance, session, result.process(), result.logFile(), result.runId(),
 					GameLauncher.parkSignal(instance.id(), result.runId()), fingerprint(instance));
+			boolean overtaken;
 			synchronized (LOCK) {
-				parked = entry;
+				overtaken = playCount != playsBefore;
+				if (!overtaken) {
+					parked = entry;
+				}
+			}
+			if (overtaken) {
+				LauncherLog.info("[instant-play] Play was pressed meanwhile - closing the waiting game");
+				discard(entry);
+				return;
 			}
 			Thread watcher = new Thread(() -> {
 				try {
@@ -236,6 +274,9 @@ public final class InstantPlay {
 		}
 		if (LauncherSettings.get().aiAccess) {
 			return "AI Access is on";
+		}
+		if (playBusy()) {
+			return "a game is starting";
 		}
 		if (!RunningInstanceManager.running().isEmpty()) {
 			return "a game is running";
