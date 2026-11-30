@@ -103,6 +103,14 @@ public final class StorageStore {
 	private static final Map<String, Server> LOADED = new LinkedHashMap<>();
 	private static final List<String> DIRTY = new ArrayList<>();
 	private static long lastSave;
+	private static final java.util.concurrent.ExecutorService SAVER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "velo-storage-save");
+		t.setDaemon(true);
+		t.setPriority(Thread.MIN_PRIORITY);
+		return t;
+	});
+	/** Servers whose write failed; saved again next time. */
+	private static final java.util.Set<String> FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	/** Bumped on every change, so screens can rebuild their indexes only when needed. */
 	private static int version;
 
@@ -252,38 +260,84 @@ public final class StorageStore {
 	}
 
 	/** Writes changed servers, at most every few seconds unless {@code now}. */
+	/**
+	 * Saves changed servers. The whole database used to be turned into JSON and written on the game thread (every 5 s
+	 * while chests changed - a player's lag recording caught it); now only the lists are copied here and one background
+	 * thread does the rest. The records in them are replaced, never edited, once stored. {@code now} (leaving a server)
+	 * waits for the write to finish.
+	 */
 	public static void flush(boolean now) {
-		if (DIRTY.isEmpty() || !now && System.currentTimeMillis() - lastSave < 5000) {
+		for (java.util.Iterator<String> it = FAILED.iterator(); it.hasNext(); ) {
+			String key = it.next();
+			it.remove();
+			if (!DIRTY.contains(key)) {
+				DIRTY.add(key);
+			}
+		}
+		if (DIRTY.isEmpty() && !now || !now && System.currentTimeMillis() - lastSave < 5000) {
 			return;
 		}
 		lastSave = System.currentTimeMillis();
-		try {
-			Files.createDirectories(dir());
-		} catch (Exception e) {
-			return;
-		}
+		java.util.concurrent.Future<?> last = null;
 		for (String key : List.copyOf(DIRTY)) {
 			Server server = LOADED.get(key);
 			if (server == null) {
 				continue;
 			}
+			Server copy = snapshot(server);
 			Path file = dir().resolve(fileName(key));
 			Path temp = dir().resolve(fileName(key) + ".tmp");
+			DIRTY.remove(key);
+			last = SAVER.submit(() -> write(key, copy, file, temp));
+		}
+		if (now) {
+			try {
+				// also waits for writes queued before this call (one thread, in order)
+				SAVER.submit(() -> { }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+			} catch (Exception ignored) {
+				// the daemon thread keeps trying
+			}
+		}
+	}
+
+	private static Server snapshot(Server from) {
+		Server copy = new Server();
+		copy.key = from.key;
+		copy.label = from.label;
+		copy.worlds = new LinkedHashMap<>();
+		for (Map.Entry<String, World> entry : from.worlds.entrySet()) {
+			copy.worlds.put(entry.getKey(), snapshot(entry.getValue()));
+		}
+		return copy;
+	}
+
+	private static World snapshot(World w) {
+		World c = new World();
+		c.name = w.name;
+		c.firstSeen = w.firstSeen;
+		c.lastSeen = w.lastSeen;
+		c.containers = w.containers == null ? null : new LinkedHashMap<>(w.containers);
+		c.ender = w.ender == null ? null : new ArrayList<>(w.ender);
+		c.enderTime = w.enderTime;
+		c.traders = w.traders == null ? null : new LinkedHashMap<>(w.traders);
+		c.stations = w.stations == null ? null : new LinkedHashMap<>(w.stations);
+		c.gone = w.gone == null ? null : new LinkedHashMap<>(w.gone);
+		return c;
+	}
+
+	private static void write(String key, Server server, Path file, Path temp) {
+		try {
+			Files.createDirectories(file.getParent());
 			try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
 				GSON.toJson(server, writer);
-			} catch (Exception e) {
-				continue;
 			}
 			try {
 				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
 			} catch (Exception e) {
-				try {
-					Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-				} catch (Exception ignored) {
-					continue;
-				}
+				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 			}
-			DIRTY.remove(key);
+		} catch (Exception e) {
+			FAILED.add(key); // tried again at the next save
 		}
 	}
 

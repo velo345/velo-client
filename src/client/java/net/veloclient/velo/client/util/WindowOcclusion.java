@@ -34,7 +34,14 @@ public final class WindowOcclusion {
 	private static final boolean MAC = OS.contains("mac");
 	private static final long CHECK_NANOS = 250_000_000L;
 
+	/**
+	 * Covered for this long before throttling: a task switcher, a pop-up or a short focus change over the game must not
+	 * drop a running game to {@link #HIDDEN_FPS} (a player's lag recording showed 52-58 ms limiter sleeps mid-game).
+	 */
+	private static final long SETTLE_NANOS = 1_500_000_000L;
+
 	private static long lastCheck;
+	private static long hiddenSince;
 	private static boolean hidden;
 	private static boolean broken;
 
@@ -56,6 +63,7 @@ public final class WindowOcclusion {
 		}
 		if (focused()) {
 			hidden = false;
+			hiddenSince = 0;
 			lastCheck = 0;
 			return false;
 		}
@@ -65,8 +73,9 @@ public final class WindowOcclusion {
 		}
 		lastCheck = now;
 		try {
-			boolean h = WINDOWS ? windowsHidden() : macHidden();
-			hidden = h && !CaptureApps.running();
+			boolean h = (WINDOWS ? windowsHidden() : macHidden()) && !CaptureApps.running();
+			hiddenSince = !h ? 0 : hiddenSince != 0 ? hiddenSince : now;
+			hidden = h && now - hiddenSince >= SETTLE_NANOS;
 		} catch (Throwable t) {
 			// a native call that isn't there on this system: stay out of the way for the rest of the session
 			broken = true;

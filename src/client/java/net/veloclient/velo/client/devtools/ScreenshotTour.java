@@ -1237,6 +1237,49 @@ public final class ScreenshotTour {
 					new Object[] {30, (Runnable) () -> openInventory(client)},
 					new Object[] {10, (Runnable) () -> toggleRecipeBook(client)},
 					new Object[] {20, (Runnable) () -> shot(client, "recipebook-open")});
+			//? if >=1.21.10 && <26.1 {
+			// Renderer stress (2026-11-30, own Vulkan on 1.21.11): vsync, resize, fullscreen, GUI scale, resource reload.
+			//? if >=1.21.10 && <26.1 {
+			// Other mods' settings screens through Velo's Mods page (2026-11-30: their OpenGL calls under own Vulkan).
+			case "modconfigs" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				for (String id : new String[] {"entityculling", "waveycapes"}) {
+					steps.add(new Object[] {2, (Runnable) () -> {
+						var factory = net.veloclient.velo.client.mods.ModConfigs.configFor(id);
+						VeloClient.LOGGER.info("[modconfigs] {}: {}", id, factory == null ? "no screen" : "opening");
+						if (factory != null) {
+							client.setScreen(factory.apply(null));
+						}
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, "modconfig-" + id)});
+				}
+				yield steps;
+			}
+			//?}
+			case "gfxstress" -> List.of(
+					new Object[] {0, (Runnable) () -> client.setScreen(null)},
+					new Object[] {5, (Runnable) () -> client.options.getEnableVsync().setValue(true)},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-vsync")},
+					new Object[] {2, (Runnable) () -> client.options.getEnableVsync().setValue(false)},
+					new Object[] {5, (Runnable) () -> client.getWindow().setWindowedSize(1000, 600)},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-resized")},
+					new Object[] {2, (Runnable) () -> client.getWindow().toggleFullscreen()},
+					new Object[] {40, (Runnable) () -> shot(client, "gfx-fullscreen")},
+					new Object[] {2, (Runnable) () -> client.getWindow().toggleFullscreen()},
+					new Object[] {30, (Runnable) () -> client.getWindow().setWindowedSize(1280, 720)},
+					new Object[] {20, (Runnable) () -> {
+						client.options.getGuiScale().setValue(3);
+						client.onResolutionChanged();
+					}},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-guiscale")},
+					new Object[] {2, (Runnable) () -> client.reloadResources()},
+					new Object[] {200, (Runnable) () -> shot(client, "gfx-reloaded")},
+					new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.ingame.InventoryScreen(client.player))},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-inventory")},
+					new Object[] {2, (Runnable) () -> client.setScreen(null)},
+					new Object[] {20, (Runnable) () -> client.reloadResources()},
+					new Object[] {200, (Runnable) () -> shot(client, "gfx-reloaded-twice")});
+			//?}
 			case "pause" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
 					new Object[] {3, (Runnable) () -> shot(client, "pause-opening")},
@@ -1987,6 +2030,14 @@ public final class ScreenshotTour {
 				}
 				// ~40 blocks/s along x: new chunks the whole time, plus a slow turn (server-side teleport: same on every version)
 				serverCommands(client, "tp @a " + (tick * 2) + " 120 0 " + ((tick * 1.5f) % 360f) + " 10");
+				// proves the recorder's slow-frame sampling: one deliberately slow frame
+				if (tick == 600 && Boolean.getBoolean("velo.tourSlowFrame")) {
+					try {
+						Thread.sleep(120);
+					} catch (InterruptedException ignored) {
+						Thread.currentThread().interrupt();
+					}
+				}
 				if (tick % 300 == 260) {
 					long a = System.nanoTime();
 					client.setScreen(null);
