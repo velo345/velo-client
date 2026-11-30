@@ -105,6 +105,16 @@ tasks.register("bundleGameJars") {
 			def newest = { File[] files -> files.max { it.lastModified() } }
 			new File(outDir, "${v}.jar").bytes = newest(matches).bytes
 		}
+		// marks the jars that carry Velo's own Vulkan renderer (GameJars.hasOwnVulkan)
+		gameVersions.each { v ->
+			def marker = new File(outDir, "${v}.vulkan")
+			boolean own = new java.util.zip.ZipFile(new File(outDir, "${v}.jar")).withCloseable { it.getEntry("velo-vulkan.mixins.json") != null }
+			if (own) {
+				marker.text = "velo\n"
+			} else {
+				marker.delete()
+			}
+		}
 		def legacy = legacyLibs.listFiles({ f -> f.name.startsWith("velo-client-") && f.name.endsWith("+mc1.8.9.jar") } as FileFilter)
 		if (legacy == null || legacy.length == 0) {
 			throw new GradleException("Expected a built 1.8.9 velo-client jar in ${legacyLibs}, found none")

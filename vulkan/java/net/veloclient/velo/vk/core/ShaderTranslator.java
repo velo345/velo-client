@@ -1,0 +1,174 @@
+package net.veloclient.velo.vk.core;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns one of Minecraft's OpenGL shader pairs into Vulkan GLSL that behaves the same.
+ *
+ * <p>Conventions of the renderer this feeds (so nothing in a shader has to be flipped):
+ * <ul>
+ * <li>Render targets keep OpenGL's memory layout (row 0 = bottom): no viewport flip, texture coordinates,
+ * {@code gl_FragCoord} and scissors mean what they mean in OpenGL. Only the final copy to the screen flips.</li>
+ * <li>Clip depth: OpenGL's -1..1 is mapped to Vulkan's 0..1 at the end of the vertex shader.</li>
+ * </ul>
+ * OpenGL links stages by name; Vulkan needs numbers, so locations and bindings are assigned here by name, the same
+ * for both stages.
+ */
+public final class ShaderTranslator {
+
+	/**
+	 * Both stages as Vulkan GLSL, and where every named thing went. {@code samplers} holds image samplers and texel
+	 * buffers; {@code texelBuffers} names the ones that are texel buffers, {@code cubeSamplers} the cube maps.
+	 */
+	public record Program(String vertex, String fragment, Map<String, Integer> uniformBlocks, Map<String, Integer> samplers,
+			Set<String> texelBuffers, Set<String> cubeSamplers, Map<String, Integer> vertexInputs, Set<String> floatInputs) {
+	}
+
+	private static final Pattern IMPORT = Pattern.compile("(?m)^[ \\t]*#moj_import[ \\t]*<([a-z0-9_.-]+):([^>]+)>.*$");
+	private static final Pattern VERSION = Pattern.compile("(?m)^[ \\t]*#version[ \\t].*$");
+	private static final Pattern IN_OUT = Pattern.compile(
+			"(?m)^[ \\t]*(?:layout[ \\t]*\\([^)]*\\)[ \\t]*)?((?:(?:flat|smooth|noperspective|centroid)[ \\t]+)*)(in|out)[ \\t]+(\\w+)[ \\t]+(\\w+)[ \\t]*;");
+	private static final Pattern BLOCK = Pattern.compile("(?m)^[ \\t]*layout[ \\t]*\\([ \\t]*std140[ \\t]*\\)[ \\t]*uniform[ \\t]+(\\w+)");
+	private static final Pattern SAMPLER = Pattern.compile("(?m)^[ \\t]*uniform[ \\t]+([iu]?sampler\\w+)[ \\t]+(\\w+)[ \\t]*;");
+
+	private ShaderTranslator() {
+	}
+
+	/**
+	 * @param includes     "namespace:path" of a {@code #moj_import} to its source
+	 * @param defines      pipeline defines, name to value ("" for a flag)
+	 * @param vertexInputs attribute names in vertex-format order: their index becomes the location
+	 */
+	public static Program translate(String vertex, String fragment, Function<String, String> includes, Map<String, String> defines,
+			List<String> vertexInputs) {
+		String vs = expand(vertex, includes, new HashSet<>());
+		String fs = expand(fragment, includes, new HashSet<>());
+		Map<String, Integer> blocks = new LinkedHashMap<>();
+		Map<String, Integer> samplers = new LinkedHashMap<>();
+		Set<String> texelBuffers = new HashSet<>();
+		Set<String> cubeSamplers = new HashSet<>();
+		int[] binding = {0};
+		for (String source : new String[] {vs, fs}) {
+			for (Matcher m = BLOCK.matcher(source); m.find(); ) {
+				blocks.computeIfAbsent(m.group(1), k -> binding[0]++);
+			}
+			for (Matcher m = SAMPLER.matcher(source); m.find(); ) {
+				samplers.computeIfAbsent(m.group(2), k -> binding[0]++);
+				if (m.group(1).endsWith("samplerBuffer")) {
+					texelBuffers.add(m.group(2));
+				} else if (m.group(1).contains("samplerCube")) {
+					cubeSamplers.add(m.group(2));
+				}
+			}
+		}
+		Map<String, Integer> inputs = new LinkedHashMap<>();
+		for (int i = 0; i < vertexInputs.size(); i++) {
+			inputs.put(vertexInputs.get(i), i);
+		}
+		Map<String, Integer> varyings = new LinkedHashMap<>();
+		// inputs the shader reads as floating point (an integer vertex attribute then has to be converted)
+		Set<String> floatInputs = new HashSet<>();
+		for (Matcher m = IN_OUT.matcher(vs); m.find(); ) {
+			if (m.group(2).equals("in") && (m.group(3).equals("float") || m.group(3).startsWith("vec"))) {
+				floatInputs.add(m.group(4));
+			}
+		}
+		vs = numberVaryings(vs, true, inputs, varyings);
+		fs = numberVaryings(fs, false, inputs, varyings);
+		vs = bind(vs, blocks, samplers);
+		fs = bind(fs, blocks, samplers);
+		vs = vs.replaceFirst("void[ \\t\\r\\n]+main[ \\t\\r\\n]*\\([ \\t\\r\\n]*(?:void)?[ \\t\\r\\n]*\\)", "void velo_main()")
+				+ "\nvoid main() {\n    velo_main();\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";
+		return new Program(header(defines) + vs, header(defines) + fs, blocks, samplers, texelBuffers, cubeSamplers, inputs, floatInputs);
+	}
+
+	private static String header(Map<String, String> defines) {
+		StringBuilder b = new StringBuilder("#version 450\n#extension GL_ARB_separate_shader_objects : enable\n"
+				// Vulkan's names for OpenGL's counters; "sampler" is a type name in Vulkan GLSL
+				+ "#define gl_VertexID gl_VertexIndex\n#define gl_InstanceID gl_InstanceIndex\n#define sampler velo_sampler\n");
+		defines.forEach((k, v) -> b.append("#define ").append(k).append(' ').append(v).append('\n'));
+		return b.toString();
+	}
+
+	private static String expand(String source, Function<String, String> includes, Set<String> seen) {
+		String body = VERSION.matcher(source).replaceAll("");
+		Matcher m = IMPORT.matcher(body);
+		StringBuilder out = new StringBuilder();
+		while (m.find()) {
+			String id = m.group(1) + ":" + m.group(2);
+			String inner = "";
+			if (seen.add(id)) {
+				String included = includes.apply(id);
+				if (included == null) {
+					throw new IllegalArgumentException("missing shader include " + id);
+				}
+				inner = expand(included, includes, seen);
+			}
+			m.appendReplacement(out, Matcher.quoteReplacement(inner));
+		}
+		m.appendTail(out);
+		return out.toString();
+	}
+
+	private static String numberVaryings(String source, boolean isVertex, Map<String, Integer> inputs, Map<String, Integer> varyings) {
+		Matcher m = IN_OUT.matcher(source);
+		StringBuilder out = new StringBuilder();
+		List<String> fragmentOutputs = new ArrayList<>();
+		while (m.find()) {
+			String qualifiers = m.group(1), direction = m.group(2), type = m.group(3), name = m.group(4);
+			int location;
+			if (isVertex && direction.equals("in")) {
+				Integer known = inputs.get(name);
+				if (known == null) {
+					// an attribute the vertex format doesn't provide: OpenGL reads its default, so make it that constant
+					m.appendReplacement(out, Matcher.quoteReplacement("const " + type + " " + name + " = " + defaultValue(type) + ";"));
+					continue;
+				}
+				location = known;
+			} else if (isVertex) {
+				location = varyings.computeIfAbsent(name, k -> nextLocation(varyings));
+			} else if (direction.equals("in")) {
+				location = varyings.computeIfAbsent(name, k -> nextLocation(varyings));
+			} else {
+				location = fragmentOutputs.size();
+				fragmentOutputs.add(name);
+			}
+			m.appendReplacement(out, Matcher.quoteReplacement(
+					"layout(location = " + location + ") " + qualifiers + direction + " " + type + " " + name + ";"));
+		}
+		m.appendTail(out);
+		return out.toString();
+	}
+
+	private static String defaultValue(String type) {
+		return type.endsWith("vec4") ? type + "(0, 0, 0, 1)" : type + "(0)";
+	}
+
+	private static int nextLocation(Map<String, Integer> used) {
+		return used.size();
+	}
+
+	private static String bind(String source, Map<String, Integer> blocks, Map<String, Integer> samplers) {
+		Matcher m = BLOCK.matcher(source);
+		StringBuilder out = new StringBuilder();
+		while (m.find()) {
+			m.appendReplacement(out, "layout(std140, set = 0, binding = " + blocks.get(m.group(1)) + ") uniform " + m.group(1));
+		}
+		m.appendTail(out);
+		m = SAMPLER.matcher(out.toString());
+		StringBuilder out2 = new StringBuilder();
+		while (m.find()) {
+			m.appendReplacement(out2, "layout(set = 0, binding = " + samplers.get(m.group(2)) + ") uniform " + m.group(1) + " " + m.group(2) + ";");
+		}
+		m.appendTail(out2);
+		return out2.toString();
+	}
+}

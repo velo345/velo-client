@@ -74,7 +74,7 @@ final class GraphicsApiToggle {
 			paint.run();
 			if (running) {
 				Toasts.show(pill, "info", "#7dbbff", "Switches to " + (toGl ? "OpenGL" : "Vulkan") + " the next time you start this profile");
-			} else if (!toGl && note != null) {
+			} else if (!toGl && GraphicsApi.viaVulkanMod(instance.mcVersion())) {
 				Toasts.show(pill, "info", "#7dbbff", "Vulkan through VulkanMod - Sodium and other OpenGL mods pause while it's on");
 			}
 		};

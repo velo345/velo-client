@@ -75,6 +75,30 @@ val dev: SourceSet = sourceSets.create("dev") {
 	compileClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].compileClasspath
 	runtimeClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].runtimeClasspath
 }
+// Velo's own Vulkan renderer (vulkan/, 1.21.11 only, ships only in dev builds, off unless -Dvelo.vulkan=true).
+// Outside src/ on purpose: Stonecutter never rewrites it, and no other version compiles it.
+val veloVulkan = sc.current.version == "1.21.11"
+if (veloVulkan) {
+	dev.java.srcDir(rootProject.file("vulkan/java"))
+	dev.resources.srcDir(rootProject.file("vulkan/resources"))
+	dependencies {
+		// exactly the LWJGL the game ships
+		for (module in listOf("lwjgl-vulkan", "lwjgl-shaderc", "lwjgl-vma")) {
+			"devImplementation"("org.lwjgl:$module:3.3.3")
+			if (veloDev) {
+				"include"("org.lwjgl:$module:3.3.3")
+			}
+		}
+		for (module in listOf("lwjgl-shaderc", "lwjgl-vma")) {
+			for (platform in listOf("natives-linux", "natives-windows")) {
+				"devRuntimeOnly"("org.lwjgl:$module:3.3.3:$platform")
+				if (veloDev) {
+					"include"("org.lwjgl:$module:3.3.3:$platform")
+				}
+			}
+		}
+	}
+}
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }
 	// Dev client runs (screenshot tours of dev features) need the dev classes too.
@@ -153,7 +177,10 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 	inputs.property("minecraftDependency", minecraftDependency)
 	inputs.property("javaVersion", javaVersion)
 	// The dev build's own mixins (src/dev/resources/velo-dev.mixins.json) are only listed in a dev jar.
-	val devMixins = if (veloDev && rootProject.file("src/dev/resources/velo-dev.mixins.json").exists()) ",\n\t\t\"velo-dev.mixins.json\"" else ""
+	var devMixins = if (veloDev && rootProject.file("src/dev/resources/velo-dev.mixins.json").exists()) ",\n\t\t\"velo-dev.mixins.json\"" else ""
+	if (veloDev && sc.current.version == "1.21.11") {
+		devMixins += ",\n\t\t\"velo-vulkan.mixins.json\""
+	}
 	inputs.property("devMixins", devMixins)
 
 	filesMatching("fabric.mod.json") {

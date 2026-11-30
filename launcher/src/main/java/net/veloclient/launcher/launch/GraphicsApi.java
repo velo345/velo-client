@@ -32,13 +32,23 @@ public final class GraphicsApi {
 	 */
 	private static final java.util.Set<String> VULKANMOD_VERSIONS = java.util.Set.of("1.21.11");
 
-	/** True when the profile can choose (Vulkan built in, or through VulkanMod). */
+	/** True when the profile can choose (Vulkan built in, Velo's own renderer, or through VulkanMod). */
 	public static boolean supported(String mcVersion) {
-		return nativeVulkan(mcVersion) || viaVulkanMod(mcVersion);
+		return nativeVulkan(mcVersion) || chosenInLauncher(mcVersion);
 	}
 
-	/** Vulkan through VulkanMod (1.21.11). */
+	/** Velo's own Vulkan renderer (1.21.11, in builds whose jar carries it). */
+	public static boolean ownRenderer(String mcVersion) {
+		return mcVersion != null && GameJars.hasOwnVulkan(mcVersion);
+	}
+
+	/** Vulkan through VulkanMod (1.21.11), where Velo's own renderer isn't there. */
 	public static boolean viaVulkanMod(String mcVersion) {
+		return mcVersion != null && VULKANMOD_VERSIONS.contains(mcVersion) && !ownRenderer(mcVersion);
+	}
+
+	/** Versions where only the launcher knows the choice (the game has no option for it). */
+	private static boolean chosenInLauncher(String mcVersion) {
 		return mcVersion != null && VULKANMOD_VERSIONS.contains(mcVersion);
 	}
 
@@ -75,7 +85,7 @@ public final class GraphicsApi {
 	 * "vulkan" left in options.txt by a copied 26.2 profile must not install VulkanMod and set mods aside by itself.
 	 */
 	public static String effective(String instanceId, String mcVersion) {
-		if (viaVulkanMod(mcVersion)) {
+		if (chosenInLauncher(mcVersion)) {
 			return VULKAN.equals(launcherChoice(instanceId)) ? VULKAN : OPENGL;
 		}
 		return effective(instanceId);
@@ -118,6 +128,10 @@ public final class GraphicsApi {
 
 	/** Shown next to the toggle: how Vulkan gets in on this version. */
 	public static String vulkanNote(String mcVersion) {
+		if (ownRenderer(mcVersion)) {
+			return "Vulkan on " + mcVersion + " is Velo's own renderer (experimental), with Sodium. With Iris installed the"
+					+ " profile stays on OpenGL.";
+		}
 		return viaVulkanMod(mcVersion) ? "Vulkan on " + mcVersion + " runs through VulkanMod (installed for you). Sodium, Iris and"
 				+ " other OpenGL mods are set aside while it's on and come back when you pick OpenGL." : null;
 	}

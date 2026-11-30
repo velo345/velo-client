@@ -162,6 +162,15 @@ public final class GameJars {
 		}
 	}
 
+	/**
+	 * True when the Velo jar this launcher bundles for {@code mcVersion} brings Velo's own Vulkan renderer (1.21.11 dev
+	 * builds so far; bundleGameJars writes the marker).
+	 */
+	public static boolean hasOwnVulkan(String mcVersion) {
+		return "1.21.11".equals(mcVersion)
+				&& GameJars.class.getResource("/net/veloclient/launcher/gamejars/" + mcVersion + ".vulkan") != null;
+	}
+
 	/** When the bundled jars were built into this launcher (0 if unknown). */
 	static long bundledAt() {
 		try (InputStream in = GameJars.class.getResourceAsStream("/net/veloclient/launcher/gamejars/build.properties")) {
