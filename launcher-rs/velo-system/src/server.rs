@@ -1,5 +1,5 @@
 //! What this crate needs from the Velo server (`social/StoreApi`, `TesterApi`, `NewsApi`, `LauncherSocial`).
-//! velo-net implements [`Server`]; the calls block.
+//! The calls block. velo-net's `NetServer` implements [`Server`].
 
 use serde_json::Value;
 use std::path::Path;

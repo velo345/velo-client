@@ -48,6 +48,21 @@ pub fn detect_install(args: &[String]) -> Option<Install> {
     exe.parent()?.join(MANIFEST).is_file().then_some(Install { exe, hop })
 }
 
+/// Folders for `Env::new` in a packaged launcher: the bundled files come from the running version's own folder
+/// (a hopped version carries newer game jars), the game's Java from the installed one (an app zip has none; its
+/// manifest's `javaFeature` must match). None: no installed launcher.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dirs {
+    /// `<running version>/resources`: `gamejars/`, `modconfig/`.
+    pub resources: PathBuf,
+    /// `<installed launcher>/runtime`.
+    pub java_home: PathBuf,
+}
+
+pub fn dirs(install: &Install, running_exe: &Path) -> Option<Dirs> {
+    Some(Dirs { resources: running_exe.parent()?.join("resources"), java_home: install.exe.parent()?.join("runtime") })
+}
+
 pub fn supported(updater: &Updater) -> bool {
     updater.packaged() && !flags::is_true("velo.noAppUpdate")
 }

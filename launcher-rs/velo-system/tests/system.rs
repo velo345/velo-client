@@ -18,7 +18,8 @@ use velo_system::{app_update, native_crash, running, tester_update};
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("velo-system-test-{}-{name}", std::process::id()));
+    // on disk, never /tmp
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("velo-system-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -88,6 +89,16 @@ fn unpacks_an_update_hops_into_it_and_falls_back_after_two_failed_starts() {
     }), u.install.clone(), Arc::new(Offline));
     assert!(app_update::next_hop(&newer, &[]).is_none());
     assert!(!root.join("launcher-native/1.6.2").exists());
+}
+
+#[test]
+fn a_hopped_version_uses_its_own_resources_and_the_installed_java() {
+    let args: Vec<String> = ["--app-hop=1.6.2", "--installed-exe=/opt/velo/bin/launcher", "--launch", "x"].map(String::from).to_vec();
+    let install = app_update::detect_install(&args).expect("a hopped process is an install");
+    assert_eq!(install.hop.as_deref(), Some("1.6.2"));
+    let dirs = app_update::dirs(&install, Path::new("/home/p/.velo-client/launcher-native/1.6.2/velo-launcher")).unwrap();
+    assert_eq!(dirs.resources, Path::new("/home/p/.velo-client/launcher-native/1.6.2/resources"));
+    assert_eq!(dirs.java_home, Path::new("/opt/velo/bin/runtime"));
 }
 
 #[test]
@@ -372,8 +383,12 @@ fn a_native_crash_writes_its_own_log() {
     if std::env::var("VELO_CRASH_CHILD").is_ok() {
         let logs = PathBuf::from(std::env::var("VELO_CRASH_LOGS").unwrap());
         native_crash::install_handler(&logs, "1.6.1.5");
-        // SAFETY: a deliberate crash
-        unsafe { std::ptr::write_volatile(8 as *mut u8, 1) };
+        // not dumpable: the system must not see this deliberate crash (no core dump, no crash notification)
+        // SAFETY: plain prctl, then the deliberate crash
+        unsafe {
+            assert_eq!(libc::prctl(libc::PR_SET_DUMPABLE, 0), 0);
+            std::ptr::write_volatile(8 as *mut u8, 1)
+        };
         return;
     }
     let logs = temp("handler");
@@ -393,4 +408,79 @@ fn a_native_crash_writes_its_own_log() {
     let env = env(&root, false);
     native_crash::scan_in(&env, &[logs]);
     assert!(native_crash::offer(&env).is_some());
+}
+
+#[test]
+fn core_releases_the_waiting_game_through_the_services() {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let root = temp("services");
+    let env = env(&root, false);
+    let layout = velo_core::paths::Layout::new(&env.root);
+    instance(&env, "s1", "26.2");
+    let mut settings = velo_core::store::load_settings(&layout);
+    settings.instant_play = true;
+    velo_core::store::save_settings(&layout, &settings).unwrap();
+    velo_core::store::record_quick_launch(&layout, "s1", None).unwrap();
+    let spawned = Arc::new(std::sync::Mutex::new(None::<Arc<GameProcess>>));
+    let seen = spawned.clone();
+    let instant = InstantPlay::new(env.clone(), Box::new(move |_, _| {
+        let result = sleeper();
+        *seen.lock().unwrap() = Some(result.process.clone());
+        Ok(result)
+    }));
+    let mut inner = Arc::try_unwrap(instant).ok().unwrap();
+    inner.memory = Box::new(|| Some((16000, 12000)));
+    let instant = Arc::new(inner);
+    instant.make_global();
+    instant.park(&account("t")).unwrap();
+    let game = spawned.lock().unwrap().clone().unwrap();
+    // as velo-net's NetServices does it
+    struct Releases;
+    impl velo_core::services::Services for Releases {
+        fn release_instant_play(&self, instance_id: &str) {
+            velo_system::instant_play::release(instance_id);
+        }
+    }
+    velo_core::services::set(Arc::new(Releases));
+    velo_core::services::get().release_instant_play("s1");
+    wait_until("released through velo-core", || !game.is_alive());
+    assert!(!instant.has_waiting_game());
+}
+
+#[test]
+fn the_game_window_watcher_sees_a_marker_split_between_two_looks() {
+    let root = temp("window");
+    let log = root.join("game.log");
+    std::fs::write(&log, "starting\nSound engi").unwrap();
+    let mut result = sleeper();
+    result.log_file = log.clone();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        std::fs::OpenOptions::new().append(true).open(log).unwrap().write_all(b"ne started\n").unwrap();
+    });
+    assert!(velo_system::game::wait_for_game_window(&result));
+    writer.join().unwrap();
+    result.process.destroy_forcibly();
+    result.process.wait();
+    assert!(!velo_system::game::wait_for_game_window(&result), "a game that ended minimizes nothing");
+}
+
+#[test]
+fn first_start_creates_one_default_profile() {
+    let root = temp("first");
+    let env = env(&root, false);
+    // the bundled jar the profile gets; Fabric API comes from the libraries cache or the network
+    std::fs::create_dir_all(env.resources.join("gamejars")).unwrap();
+    std::fs::write(env.resources.join("gamejars/26.2.jar"), "jar").unwrap();
+    let api = env.libraries().join("net/fabricmc/fabric-api/fabric-api/0.161.0+26.2/fabric-api-0.161.0+26.2.jar");
+    std::fs::create_dir_all(api.parent().unwrap()).unwrap();
+    std::fs::write(api, "api").unwrap();
+    assert!(velo_system::startup::ensure_default_profile(&env, &Offline, |_, _| {}));
+    let all = velo_core::instance::store::load_all(&env);
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].name.as_deref(), all[0].mc_version.as_deref()), (Some("Velo Client"), Some("26.2")));
+    assert!(env.mods_dir(all[0].id.as_deref().unwrap()).join("velo-client-26.2.jar").is_file());
+    let marker = std::fs::read_to_string(env.config().join("default-profile-created")).unwrap();
+    assert!(velo_system::platform::parse_instant(&marker).is_some_and(|t| (velo_system::platform::now_millis() - t).abs() < 60_000), "{marker}");
+    assert!(!velo_system::startup::ensure_default_profile(&env, &Offline, |_, _| {}));
 }

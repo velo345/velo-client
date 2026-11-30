@@ -60,10 +60,15 @@ pub(crate) fn io_kind_is_network(kind: ErrorKind) -> bool {
     matches!(kind, ErrorKind::ConnectionRefused | ErrorKind::TimedOut | ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable)
 }
 
+/// The ureq error behind `t`: itself, or the one an `io::Error` carries.
+pub(crate) fn ureq_of<'a>(t: &'a (dyn Error + 'static)) -> Option<&'a ureq::Error> {
+    t.downcast_ref::<ureq::Error>().or_else(|| t.downcast_ref::<std::io::Error>()?.get_ref()?.downcast_ref::<ureq::Error>())
+}
+
 /// "No connection / host unreachable / timed out", not a real answer.
 pub fn is_network(error: &(dyn Error + 'static)) -> bool {
     for t in chain(error) {
-        if let Some(e) = t.downcast_ref::<ureq::Error>() {
+        if let Some(e) = ureq_of(t) {
             match e {
                 ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Timeout(_) => return true,
                 ureq::Error::Io(io) if io_kind_is_network(io.kind()) => return true,

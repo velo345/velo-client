@@ -483,6 +483,14 @@ fn run(command: &str, gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Resu
             }
             out.insert("bundledAt".into(), json!(game_jars::bundled_at(&env)));
         }
+        "firststart" => {
+            let env = gate.env();
+            let server = gate.server();
+            for key in ["first", "second"] {
+                out.insert(key.into(), json!(startup::ensure_default_profile(&env, server.as_ref(), |_, _| {})));
+            }
+            gate.http.requests.lock().unwrap().clear();
+        }
         "fingerprint" => {
             let env = gate.env();
             let all = velo_core::store::load_instances(&velo_core::paths::Layout::new(&env.root));

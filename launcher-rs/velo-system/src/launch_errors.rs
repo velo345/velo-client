@@ -39,7 +39,7 @@ fn io_of<'a>(t: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
     if let Some(e) = t.downcast_ref::<io::Error>() {
         return Some(e);
     }
-    match t.downcast_ref::<ureq::Error>() {
+    match crate::connectivity::ureq_of(t) {
         Some(ureq::Error::Io(e)) => Some(e),
         _ => None,
     }
@@ -47,7 +47,7 @@ fn io_of<'a>(t: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
 
 fn is_network(t: &(dyn Error + 'static), msg: &str) -> bool {
     if matches!(
-        t.downcast_ref::<ureq::Error>(),
+        crate::connectivity::ureq_of(t),
         Some(ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Timeout(_) | ureq::Error::Tls(_) | ureq::Error::Rustls(_))
     ) {
         return true;

@@ -1,5 +1,18 @@
-//! The part of `LauncherApp.main` / `finishStartup` that isn't UI: the order of a start, its arguments, and
-//! `--launch`.
+//! The part of `LauncherApp.main` / `finishStartup` that isn't UI: the order of a start, its arguments,
+//! `--launch` and the first start.
+//!
+//! What the app wires, in Java's order:
+//! 0. Build `Env`: with [`app_update::detect_install`] and [`app_update::dirs`] for `resources` and `java_home`.
+//! 1. [`run`] before any window (`Exit`: quit at once). Draw in software and without 3D if `safe_graphics`.
+//! 2. `velo_core::services::set` with velo-net's `NetServices` (it calls [`crate::instant_play::release`]), build
+//!    [`game::Games`] with velo-net's `NetServer`,
+//!    [`crate::instant_play::install_exit_hook`], [`crate::memory_guard::on_warning`].
+//! 3. [`ensure_default_profile`], show the window, then [`app_update::started`] and `instant_play.watch(session)`.
+//! 4. [`native_crash::offer`], [`crate::single_instance::on_activate`] / `on_launch`, `cli_launch` through
+//!    [`wait_for_launch`], [`refresh_profiles_later`], feed [`crate::idle::IdleMode`].
+//! 5. [`crate::update_flow::check_for_updates`] now and every `CHECK_EVERY`; a tester build calls
+//!    [`crate::tester_update::check`] once instead.
+//! 6. On quit: `instant_play.shutdown()` (and velo-net's `LauncherSocial.shutdown`).
 
 use crate::game::{self, AiLaunch};
 use crate::server::Server;
@@ -121,6 +134,7 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
         return Startup::Exit;
     }
     log::install(&env.root.join("logs"), &env.app_version);
+    velo_core::data::velo_paths::copy_account_once(&env);
     let safe_graphics = native_crash::scan(&env);
     native_crash::install_handler(&env.root.join("logs"), &env.app_version);
     let cli = parse_args(args);
@@ -137,6 +151,83 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
         },
     };
     Startup::Run(Box::new(Started { updater, instance_lock, safe_graphics, cli_launch: cli.launch }))
+}
+
+/// `LauncherApp.ensureDefaultProfile`: the first start gets one profile. True: this is the first start.
+/// `fabric_api_failed` is told (profile name, why) from the background download.
+pub fn ensure_default_profile(
+    env: &EnvRef,
+    server: &dyn Server,
+    fabric_api_failed: impl FnOnce(String, String) + Send + 'static,
+) -> bool {
+    if flags::get("velo.launcherTour").is_some() || flags::get("velo.launcherDemo").is_some() {
+        return false;
+    }
+    let marker = env.config().join("default-profile-created");
+    if marker.exists() {
+        return false;
+    }
+    let created = (|| -> anyhow::Result<()> {
+        if velo_core::instance::store::load_all(env).is_empty() {
+            let version = velo_core::version::GameVersion::by_id(DEFAULT_VERSION)?;
+            let icon = velo_core::instance::Icon {
+                kind: Some("BUILTIN".into()),
+                value: Some(velo_core::instance::builtin_icons::DEFAULT.into()),
+                ..Default::default()
+            };
+            let instance = velo_core::instance::store::create_new(env, "Velo Client", version.id, icon)?;
+            let id = instance.id.clone().unwrap_or_default();
+            let mods = env.mods_dir(&id);
+            crate::game_jars::install_into(env, server, &mods, &version)?;
+            let (env, name) = (env.clone(), instance.name.clone().unwrap_or_default());
+            std::thread::spawn(move || {
+                if let Err(e) = velo_core::mods::install_fabric_api(&env, &mods, &version) {
+                    fabric_api_failed(name, e.to_string());
+                }
+            });
+            log::info(format!("Created the default profile on {}", version.id));
+        }
+        std::fs::create_dir_all(env.config())?;
+        std::fs::write(&marker, instant_now())?;
+        Ok(())
+    })();
+    match created {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn("Couldn't create the default profile", Some(&e));
+            false
+        }
+    }
+}
+
+const DEFAULT_VERSION: &str = "26.2";
+
+/// `Instant.now().toString()`.
+fn instant_now() -> String {
+    let millis = crate::platform::now_millis();
+    let (days, day) = (millis.div_euclid(86_400_000), millis.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let seconds = day / 1000;
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", seconds / 3600, seconds / 60 % 60, seconds % 60, day % 1000)
+}
+
+/// Eight seconds after the start, in the background: every idle profile gets this launcher's Velo jar.
+/// (The Doctor's warm-up that follows in Java belongs to velo-doctor.)
+pub fn refresh_profiles_later(env: EnvRef) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(8));
+        if flags::get("velo.launcherTour").is_none() {
+            crate::game_jars::refresh_profiles(&env);
+        }
+    });
 }
 
 /// A parsed `--launch` request.

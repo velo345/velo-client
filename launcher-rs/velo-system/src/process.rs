@@ -20,7 +20,7 @@ impl GameProcess {
         std::thread::Builder::new()
             .name("velo-game-wait".into())
             .spawn(move || {
-                wait_without_reaping(shared.pid);
+                wait_without_reaping(&mut child);
                 // the pid stays reserved until here, so a signal sent under this lock can't hit another process
                 let mut exit = shared.lock();
                 *exit = Some(child.wait().map_or(-1, exit_code));
@@ -98,12 +98,12 @@ impl GameProcess {
 }
 
 #[cfg(unix)]
-fn wait_without_reaping(pid: u32) {
+fn wait_without_reaping(child: &mut Child) {
     loop {
         // SAFETY: siginfo_t is plain data that waitid fills
         let result = unsafe {
             let mut info: libc::siginfo_t = std::mem::zeroed();
-            libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT)
+            libc::waitid(libc::P_PID, child.id() as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT)
         };
         if result == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
             return;
@@ -112,16 +112,15 @@ fn wait_without_reaping(pid: u32) {
 }
 
 #[cfg(not(unix))]
-fn wait_without_reaping(pid: u32) {
-    // the process handle in Child keeps the pid reserved here
-    let pid = sysinfo::Pid::from_u32(pid);
-    let mut system = sysinfo::System::new();
-    loop {
-        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-        if system.process(pid).is_none() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(200));
+fn wait_without_reaping(child: &mut Child) {
+    poll_until_ended(child)
+}
+
+/// Windows: the handle in `Child` keeps the pid reserved after the process ended, so looking is enough.
+#[cfg_attr(unix, allow(dead_code))]
+fn poll_until_ended(child: &mut Child) {
+    while matches!(child.try_wait(), Ok(None)) {
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 

@@ -32,6 +32,24 @@ pub const STALL: Duration = Duration::from_secs(30);
 
 pub struct Ureq;
 
+/// ureq reports a stalled body as an `Other` error: make it the `TimedOut` the trait promises.
+struct Body<R>(R);
+
+impl<R: Read> Read for Body<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer).map_err(|e| {
+            let timeout = e.get_ref().is_some_and(|inner| matches!(inner.downcast_ref::<ureq::Error>(), Some(ureq::Error::Timeout(_))));
+            match (timeout, e.kind()) {
+                (true, kind) if kind != io::ErrorKind::TimedOut => match e.into_inner() {
+                    Some(inner) => io::Error::new(io::ErrorKind::TimedOut, inner),
+                    None => io::ErrorKind::TimedOut.into(),
+                },
+                _ => e,
+            }
+        })
+    }
+}
+
 impl Http for Ureq {
     fn get(&self, url: &str, headers: &[(&str, String)], timeout: Duration) -> io::Result<Response> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -55,6 +73,6 @@ impl Http for Ureq {
         })?;
         let status = response.status().as_u16();
         let headers = response.headers().iter().map(|(n, v)| (n.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
-        Ok(Response { status, headers, body: Box::new(response.into_body().into_reader()) })
+        Ok(Response { status, headers, body: Box::new(Body(response.into_body().into_reader())) })
     }
 }

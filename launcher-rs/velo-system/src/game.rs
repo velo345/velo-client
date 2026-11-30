@@ -8,10 +8,11 @@ use crate::server::Server;
 use crate::{flags, log, plus_addons, running, windows};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use velo_core::env::EnvRef;
 use velo_core::instance::Instance;
 use velo_core::launch::{self, Listener, Options};
@@ -127,6 +128,43 @@ fn extra(flag: &str) -> Vec<String> {
     flags::get(flag).filter(|v| !v.trim().is_empty()).map(|v| v.split('|').map(str::to_string).collect()).unwrap_or_default()
 }
 
+/// Lines a game's log shows around the moment its window appears.
+const WINDOW_MARKERS: [&str; 6] =
+    ["Backend library:", "LWJGL Version:", "Created: ", "Sound engine started", "OpenAL initialized", "Reloading ResourceManager"];
+
+/// `LauncherApp.minimizeWhenGameWindowOpens` without the window: blocks until the game's window is about to be
+/// up (at most 150 s). True: still running - minimize the launcher now.
+pub fn wait_for_game_window(result: &LaunchResult) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(150);
+    let mut read = 0u64;
+    while Instant::now() < deadline && result.process.is_alive() {
+        let size = std::fs::metadata(&result.log_file).map_or(0, |m| m.len());
+        if size > read {
+            // a marker may be cut in two by the last look
+            let from = read.saturating_sub(64);
+            let chunk = (|| -> std::io::Result<Vec<u8>> {
+                let mut file = std::fs::File::open(&result.log_file)?;
+                file.seek(SeekFrom::Start(from))?;
+                let mut chunk = Vec::new();
+                file.take((size - from).min(4 * 1024 * 1024)).read_to_end(&mut chunk)?;
+                Ok(chunk)
+            })();
+            // an unreadable log: the launcher just stays open
+            let Ok(chunk) = chunk else {
+                return false;
+            };
+            read = size;
+            let text = String::from_utf8_lossy(&chunk);
+            if WINDOW_MARKERS.iter().any(|m| text.contains(m)) {
+                std::thread::sleep(Duration::from_millis(700)); // the window maps a moment after the line
+                return result.process.is_alive();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    }
+    false
+}
+
 pub struct Games {
     pub env: EnvRef,
     pub server: Arc<dyn Server>,
@@ -158,6 +196,20 @@ impl Games {
         };
         self.instant_play.play_started();
         result
+    }
+
+    /// What a Play does before the Doctor check: the waiting game lets go of the profile's jars, then the Velo
+    /// jars are refreshed. A failure is logged and the launch goes on.
+    pub fn prepare_play(&self, instance: &Instance) {
+        let (Some(id), Some(mc)) = (instance.id.as_deref(), instance.mc_version.as_deref()) else {
+            return;
+        };
+        self.instant_play.release(id);
+        let installed = GameVersion::by_id(mc)
+            .and_then(|version| crate::game_jars::install_into(&self.env, self.server.as_ref(), &self.env.mods_dir(id), &version));
+        if let Err(e) = installed {
+            log::warn("Couldn't refresh the Velo jars - launching anyway", Some(&e));
+        }
     }
 
     /// Puts a started game into the running list.

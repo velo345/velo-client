@@ -10,7 +10,8 @@ Status: `-` not started · `part` · `built` · `verified`
 Code: `launcher-rs/`. **There is no usable Rust launcher yet** - no screen exists. Done and compared with Java: game
 launch (`gate/launch.py`), data layer (`gate/data.sh`, `gate/datalayer.sh`), Doctor logic (`gate/doctor/run.py`).
 Also compared: accounts and server APIs (`gate/net/run.py`, 19 of 20; co-op messages differ).
-In progress: UI engine (`velo-ui`), updater/system, Velo World. Screens start after the UI engine.
+Also compared: updater and system (`gate/system/run.py`, 90 scenarios + single instance).
+In progress: UI engine (`velo-ui`), Velo World. Screens start after the UI engine.
 
 ## Core (no window needed; checked offline against Java)
 
@@ -18,20 +19,20 @@ In progress: UI engine (`velo-ui`), updater/system, Velo World. Screens start af
 |---|---|---|
 | Paths and data files (VeloPaths, InstancePaths, all `data/*Store`) | verified: 25 files byte for byte, 21 comparison lines | every file read and written back unchanged |
 | Settings (LauncherSettings, InterfacePrefs, theme/*) | verified (data and themes; window styling not yet) | round-trip |
-| Instances (instance/*: store, icons, archive, running games, memory guard) | part: store, icons data, archive; running games and memory guard in progress | round-trip, same list |
+| Instances (instance/*: store, icons, archive, running games, memory guard) | verified for store, icons data, archive; running games, memory guard built (stand-in processes) | round-trip, same list |
 | Version metadata and downloads (Mojang, Fabric, Ornithe, Downloader, assets, libraries, natives) | verified: same command on all versions, fresh 1.8.9 download started | same URL list and hashes |
 | Java runtime selection and AppCDS | verified (launch gate) | same choice per version |
 | Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | verified: 11 cases identical | byte-identical command per profile and version |
 | Performance mods, Fabric API, Velo jar install, addons | verified (launch gate); add-on server sync not yet | same files in `mods/` |
-| Instant Play | - | same start / adopt / release behaviour |
+| Instant Play | built, tested with stand-in processes only (not with a real game) | same start / adopt / release behaviour |
 | Microsoft sign-in, tokens, skins (auth/*) | verified against a fake server (live sign-in never run); restore/refresh flow not compared | device-code flow, same account files |
 | Doctor (doctor/*, incl. ClashResolver, learned rules) | verified (logic): 337 synthetic + 201 replayed cases identical to Java; UI dialogs not yet | saved crash reports give the same result |
-| Updater, app hop, repair, tester updates | - | old install updates itself |
+| Updater, app hop, repair, tester updates | verified on Linux decisions (90 scenarios); real install, Windows, macOS untested; release pipeline changes needed | old install updates itself |
 | Modrinth (search, install, modpacks, datapacks, schematics) | - | same files installed |
 | Client import (Lunar, Modrinth, CurseForge, NoRisk) | built; Modrinth lookups not verified | same imported set |
 | Server pinger, MOTD, worlds / NBT, world import | verified: pinger, MOTD, worlds / NBT / import | same parsed values |
 | Server API: social, friends, party, news, store, coins, tester, referrals | verified: requests identical to Java on a fake server; party controller not compared | same requests |
-| Discord / single instance / logs / crash check | - | |
+| Discord / single instance / logs / crash check | part: single instance verified both ways, logs and crash check built | |
 
 ## Screens (checked by screenshot + element positions)
 

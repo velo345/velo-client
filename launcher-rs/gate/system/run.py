@@ -18,6 +18,23 @@ JAVAC = "/usr/lib/jvm/java-25-amazon-corretto/bin/javac"
 GSON = next(APP.glob("gson-*.jar"))
 JARS = ":".join([str(APP / "launcher.jar"), str(GSON)] + [str(p) for p in sorted(APP.glob("javafx-*.jar"))])
 GATE_CLASSES = CACHE / "classes"
+
+
+def reference_resources():
+    """The reference launcher's bundled game jars and version file, unpacked once."""
+    if (REF / "gamejars/build.properties").exists() and (REF / "version.properties").exists():
+        return
+    prefix = "net/veloclient/launcher/"
+    with zipfile.ZipFile(APP / "launcher.jar") as jar:
+        for entry in jar.namelist():
+            if entry.endswith("/") or not (entry.startswith(prefix + "gamejars/") or entry == prefix + "version.properties"):
+                continue
+            target = REF / entry[len(prefix):]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(jar.read(entry))
+
+
+reference_resources()
 RUST = RS / "target/debug/examples/system_gate"
 BUILT_AT = int(re.search(r"builtAt=(\d+)", (REF / "gamejars/build.properties").read_text()).group(1))
 BASE = "http://gate.test"
@@ -74,10 +91,6 @@ LATEST = [
     release("v9.9.9", installers("9.9.9"), draft=True),
     release("updatetest-2.0.0", installers("2.0.0")),
 ]
-
-
-def home_setup(home, mods=None):
-    pass
 
 
 def instance_json(i, name, mc):
@@ -345,11 +358,26 @@ profiles("fingerprint", "fingerprint", f)
 f = instance_files()
 f.update({".velo-client-dev/config/launcher-settings.json": json.dumps({"silencedChecks": ["Disk space"]}), ".velo-client-dev/instances/p2/mods/a.jar": b"a",
           ".velo-client-dev/instances/p2/shaderpacks/pack.zip": b"z"})
-profiles("health", "health", f)
+def health(name, available_gb=12, swap_gb=8, disk_mb=None, minecraft=0):
+    profiles(name, "health", f)
+    # the same memory, disk and neighbours for both sides (see pinned())
+    S[name]["pin"] = {"MemAvailable": int(available_gb * 1048576), "SwapTotal": int(swap_gb * 1048576), "disk_mb": disk_mb, "minecraft": minecraft}
 
 
-def single(role_a, role_b):
-    return None
+health("health-plenty")
+health("health-tight-memory", available_gb=2.5)
+health("health-barely-fits", available_gb=6.4)
+health("health-no-swap-plenty", swap_gb=0)
+health("health-no-swap-tight", available_gb=5, swap_gb=0)
+health("health-disk-full", disk_mb=800)
+health("health-disk-low", disk_mb=3000)
+health("health-other-minecraft", minecraft=1)
+health("health-two-others-tight", available_gb=4, minecraft=2)
+
+
+profiles("firststart", "firststart", {})
+profiles("firststart-has-profiles", "firststart", instance_files())
+profiles("firststart-done-before", "firststart", {".velo-client-dev/config/default-profile-created": "x"})
 
 
 def main():
@@ -367,7 +395,9 @@ def main():
         for side in ("java", "rust"):
             results[side] = run_side(name, sc, side)
         a, b = results["java"], results["rust"]
-        if a == b:
+        if os.environ.get("GATE_SHOW"):
+            print(json.dumps({k: v for k, v in a.items() if k != "tree"}, ensure_ascii=False))
+        if a == b and "crash" not in a:   # two identical failures to run are not a match
             passed += 1
             print(f"same      {name}")
         else:
@@ -386,6 +416,9 @@ def main():
     return 1 if failed else 0
 
 
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
 def tree(home):
     out = []
     for p in sorted(home.rglob("*")):
@@ -399,7 +432,13 @@ def tree(home):
         if rel.endswith((".properties", ".txt", ".json", ".sh", ".cmd")):
             text = re.sub(r"(?m)^#\w{3} \w{3} .*$", "#DATE", data.decode(errors="replace"))
             text = re.sub(r"startedAt=\d+", "startedAt=N", text)
-        out.append(f"{rel} {len(data)}" + (f" {text!r}" if text is not None and len(data) < 600 else ""))
+            text = re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+Z", "INSTANT", text)
+            text = re.sub(r'"createdAtEpochMillis": \d+', '"createdAtEpochMillis": N', text)
+        text = text and UUID.sub("UUID", text)
+        # files that hold a time or a random id: their length varies
+        length = "" if rel.endswith(("instance.json", "default-profile-created", "guide-pending")) else f" {len(data)}"
+        rel = UUID.sub("UUID", rel)
+        out.append(f"{rel}{length}" + (f" {text!r}" if text is not None and len(data) < 600 else ""))
     return out
 
 
@@ -437,34 +476,58 @@ def prepare(name, sc, side):
     return home, bin_dir
 
 
+def pinned(home, pin):
+    """Shell lines for a private mount namespace: a fixed /proc/meminfo, a disk of a given size, other "games"."""
+    lines = []
+    meminfo = Path("/proc/meminfo").read_text()
+    for key in ("MemAvailable", "SwapTotal", "SwapFree"):
+        value = pin["MemAvailable"] if key == "MemAvailable" else pin["SwapTotal"]
+        meminfo = re.sub(rf"(?m)^{key}:.*$", f"{key}: {value} kB", meminfo)
+    fake = CACHE / "meminfo"
+    fake.write_text(meminfo)
+    lines.append(f"/usr/bin/mount --bind {fake} /proc/meminfo || exit 9")
+    if pin["disk_mb"]:
+        copy = CACHE / "home-copy"
+        shutil.rmtree(copy, ignore_errors=True)
+        shutil.copytree(home, copy, symlinks=True)
+        lines.append(f"/usr/bin/mount -t tmpfs -o size={pin['disk_mb']}m tmpfs {home} || exit 9")
+        lines.append(f"/usr/bin/cp -a {copy}/. {home}")
+    if pin["minecraft"]:
+        # a shell under the name "java" with the game's main class in its arguments
+        shutil.copy("/bin/dash", CACHE / "java")
+        for _ in range(pin["minecraft"]):
+            lines.append(f"{CACHE}/java -c '/usr/bin/sleep 60 >/dev/null 2>&1; true' net.minecraft.client.main.Main >/dev/null 2>&1 &")
+            lines.append("games=\"$games $!\"")
+        lines.append("/usr/bin/sleep 0.3")
+    return lines
+
+
 def run_side(name, sc, side):
-    for attempt in range(3):
-        home, bin_dir = prepare(name, sc, side)
-        log = home / "fake.log"
-        env = {"PATH": str(bin_dir), "HOME": str(home), "FAKE_LOG": str(log), "GATE_RESOURCES": str(REF), "LC_ALL": "C.UTF-8", "TZ": "UTC"}
-        data = json.loads((home / "scenario.json").read_text())
-        if side == "java":
-            props = [f"-D{k}={v}" for k, v in (data.get("properties") or {}).items()]
-            cmd = [JAVA, "--enable-native-access=ALL-UNNAMED", f"-Duser.home={home}", "-Djava.io.tmpdir=" + str(home / "tmp"), *props, "-cp",
-                   f"{GATE_CLASSES}:{JARS}", "SystemGate", sc["command"], str(home / "scenario.json")]
-        else:
-            cmd = [str(RUST), sc["command"], str(home / "scenario.json")]
-        (home / "tmp").mkdir(exist_ok=True)
-        done = subprocess.run(["/usr/bin/unshare", "-rn", "/bin/sh", "-c", "/usr/sbin/ip link set lo up 2>/dev/null; exec \"$@\"", "sh", *cmd], env=env, capture_output=True, text=True, timeout=300)
-        if (home / "fake.log").exists() and "setsid" in (home / "fake.log").read_text():
-            time.sleep(1.6)   # the relaunch shell sleeps a second before it starts the app
-        line = next((l for l in done.stdout.splitlines() if l.startswith("@@")), None)
-        if line is None:
-            return {"crash": (done.stdout + done.stderr)[-800:]}
-        out = json.loads(line[2:])
-        if "files" in out and name.startswith("addons"):
-            pass
-        out["tree"] = tree(home)
-        if log.exists():
-            out["programs"] = [re.sub(r"\b\d{3,}\b", "PID", l.replace(str(home), "HOME")) for l in log.read_text().splitlines()]
-        if "health" in name and attempt < 2:
-            other = None
-        return out
+    home, bin_dir = prepare(name, sc, side)
+    log = home / "fake.log"
+    env = {"PATH": str(bin_dir), "HOME": str(home), "FAKE_LOG": str(log), "GATE_RESOURCES": str(REF), "LC_ALL": "C.UTF-8", "TZ": "UTC"}
+    data = json.loads((home / "scenario.json").read_text())
+    if side == "java":
+        props = [f"-D{k}={v}" for k, v in (data.get("properties") or {}).items()]
+        cmd = [JAVA, "--enable-native-access=ALL-UNNAMED", f"-Duser.home={home}", "-Djava.io.tmpdir=" + str(home / "tmp"), *props, "-cp",
+               f"{GATE_CLASSES}:{JARS}", "SystemGate", sc["command"], str(home / "scenario.json")]
+    else:
+        cmd = [str(RUST), sc["command"], str(home / "scenario.json")]
+    (home / "tmp").mkdir(exist_ok=True)
+    script = ["/usr/sbin/ip link set lo up 2>/dev/null", "games="]
+    if "pin" in sc:
+        script += pinned(home, sc["pin"])
+    script += ['"$@"', "code=$?", '[ -n "$games" ] && { /usr/bin/pkill -P "$(echo $games | /usr/bin/tr " " ",")" 2>/dev/null; kill $games 2>/dev/null; }', "exit $code"]
+    done = subprocess.run(["/usr/bin/unshare", "-rnm", "/bin/sh", "-c", "\n".join(script), "sh", *cmd], env=env, capture_output=True, text=True, timeout=300)
+    if (home / "fake.log").exists() and "setsid" in (home / "fake.log").read_text():
+        time.sleep(1.6)   # the relaunch shell sleeps a second before it starts the app
+    line = next((l for l in done.stdout.splitlines() if l.startswith("@@")), None)
+    if line is None:
+        return {"crash": (done.stdout + done.stderr)[-800:]}
+    out = json.loads(line[2:])
+    out["tree"] = tree(home)
+    if log.exists():
+        out["programs"] = [re.sub(r"\b\d{3,}\b", "PID", l.replace(str(home), "HOME")) for l in log.read_text().splitlines()]
     return out
 
 
@@ -476,24 +539,7 @@ def single_instance():
             shutil.rmtree(home, ignore_errors=True)
             home.mkdir(parents=True)
             (home / "tmp").mkdir()
-            procs = {}
             env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GATE_RESOURCES": str(REF), "TZ": "UTC"}
-
-            def start(side, role, message):
-                data = {"role": role, "message": message, "properties": pre_props()}
-                path = home / f"s-{side}-{role}.json"
-                path.write_text(json.dumps(data))
-                if side == "java":
-                    cmd = [JAVA, f"-Duser.home={home}", f"-Djava.io.tmpdir={home}/tmp", f"-Dvelo.serverUrl={BASE}", "-cp", f"{GATE_CLASSES}:{JARS}", "SystemGate", "single", str(path)]
-                else:
-                    cmd = [str(RUST), "single", str(path)]
-                return subprocess.Popen(["/usr/bin/unshare", "-rn", "/bin/sh", "-c", "/usr/sbin/ip link set lo up 2>/dev/null; exec \"$@\"", "sh", *cmd], env=env, stdout=subprocess.PIPE, text=True)
-
-            try:
-                # holder and asker must share one network namespace for the loopback port: run both inside one unshare
-                holder_cmd, asker_cmd = None, None
-            except Exception:
-                pass
             script = home / "both.sh"
             def cmd_for(side, role, message):
                 data = {"role": role, "message": message, "properties": pre_props()}

@@ -6,7 +6,6 @@ description = "Updates, processes and OS integration of the Velo launcher (the J
 
 [dependencies]
 velo-core = { path = "../velo-core" }
-serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 uuid = { version = "1", features = ["v4"] }
 indexmap = "2"
@@ -14,13 +13,10 @@ anyhow = "1"
 ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 zip = { version = "4", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
-sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 fs4 = "0.13"
 regex = "1"
 getrandom = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-[dev-dependencies]
-ureq = { version = "3.5", default-features = false, features = ["rustls"] }

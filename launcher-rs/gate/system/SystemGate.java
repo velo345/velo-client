@@ -305,6 +305,17 @@ public class SystemGate {
 				out.addProperty("bundledAt", (Long) call("launch.GameJars", "bundledAt"));
 				REQUESTS.clear();
 			}
+			case "firststart" -> {
+				fakeHttp("social.StoreApi");
+				Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+				unsafeField.setAccessible(true);
+				Class<?> app = type("LauncherApp");
+				// the private startup method needs no window; the instance is never started
+				Object launcher = ((sun.misc.Unsafe) unsafeField.get(null)).allocateInstance(app);
+				out.addProperty("first", (Boolean) call(app, launcher, "ensureDefaultProfile"));
+				out.addProperty("second", (Boolean) call(app, launcher, "ensureDefaultProfile"));
+				REQUESTS.clear();
+			}
 			case "fingerprint" -> {
 				Class<?> instances = type("instance.InstanceStore");
 				List<?> all = (List<?>) call(instances, null, "loadAll");

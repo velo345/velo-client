@@ -2,7 +2,7 @@
 
 use crate::process::GameProcess;
 use crate::server::Server;
-use crate::{log, memory_guard, platform};
+use crate::{memory_guard, platform};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -143,14 +143,8 @@ pub fn register(
     entry
 }
 
-/// `PlayTimeStore.record`.
+/// `PlayTimeStore.record` (synchronized, as in Java).
 fn record_play_time(env: &EnvRef, profile: &str, millis: i64) {
     let _guard = PLAY_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let layout = velo_core::paths::Layout::new(&env.root);
-    let mut data = velo_core::store::load_play_time(&layout);
-    if data.record(profile, millis, platform::now_millis()) {
-        if let Err(e) = velo_core::store::save_play_time(&layout, &data) {
-            log::warn("Couldn't save the play time", Some(&e));
-        }
-    }
+    velo_core::store::record_play_time(&velo_core::paths::Layout::new(&env.root), profile, millis);
 }

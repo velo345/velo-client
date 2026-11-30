@@ -54,11 +54,13 @@ fn try_lock(file: &File) -> std::io::Result<bool> {
 
 #[cfg(not(unix))]
 fn try_lock(file: &File) -> std::io::Result<bool> {
-    // LockFileEx, as Java uses on Windows
-    match fs4::FileExt::try_lock_exclusive(file) {
-        Ok(locked) => Ok(locked),
-        Err(e) => Err(e),
-    }
+    try_lock_whole_file(file)
+}
+
+/// LockFileEx, as Java uses on Windows.
+#[cfg_attr(unix, allow(dead_code))]
+fn try_lock_whole_file(file: &File) -> std::io::Result<bool> {
+    fs4::fs_std::FileExt::try_lock_exclusive(file)
 }
 
 /// `root` is the launcher's data folder. Some: this is the only launcher. None: another one is running and has
