@@ -1,0 +1,253 @@
+//! `modrinth/ModrinthClient`.
+
+use anyhow::{anyhow, bail, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+
+const API: &str = "https://api.modrinth.com/v2";
+const USER_AGENT: &str = "VeloClientLauncher/1.0 (github.com/veloclient - contact via repo issues)";
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct FileHashes {
+    pub sha1: Option<String>,
+    pub sha512: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct VersionFile {
+    pub url: String,
+    pub filename: String,
+    pub hashes: Option<FileHashes>,
+    pub primary: bool,
+    pub size: i64,
+}
+
+impl VersionFile {
+    pub fn sha1(&self) -> Option<&str> {
+        self.hashes.as_ref()?.sha1.as_deref()
+    }
+
+    /// A jar with a plain file name (nothing that could leave the mods folder).
+    pub fn is_plain_jar(&self) -> bool {
+        self.filename.ends_with(".jar") && !self.filename.contains(['/', '\\'])
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Dependency {
+    pub version_id: Option<String>,
+    pub project_id: Option<String>,
+    pub dependency_type: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ProjectVersion {
+    pub id: String,
+    pub project_id: String,
+    pub version_number: Option<String>,
+    pub name: Option<String>,
+    pub game_versions: Option<Vec<String>>,
+    pub loaders: Option<Vec<String>>,
+    pub files: Vec<VersionFile>,
+    pub date_published: Option<String>,
+    pub dependencies: Option<Vec<Dependency>>,
+    pub version_type: Option<String>,
+    pub changelog: Option<String>,
+}
+
+impl ProjectVersion {
+    pub fn primary_file(&self) -> Option<&VersionFile> {
+        self.files.iter().find(|f| f.primary).or_else(|| self.files.first())
+    }
+
+    pub fn required_dependencies(&self) -> impl Iterator<Item = &Dependency> {
+        self.dependencies.iter().flatten().filter(|d| d.dependency_type.as_deref() == Some("required"))
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SearchHit {
+    pub project_id: String,
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    pub author: String,
+    pub icon_url: Option<String>,
+    pub downloads: i64,
+    pub project_type: String,
+    pub display_categories: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct GalleryImage {
+    pub url: String,
+    pub featured: bool,
+    pub title: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Project {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    pub body: Option<String>,
+    pub icon_url: Option<String>,
+    pub downloads: i64,
+    pub followers: i64,
+    pub categories: Option<Vec<String>>,
+    pub gallery: Option<Vec<GalleryImage>>,
+}
+
+/// `URLEncoder.encode` (form encoding: spaces become +).
+pub fn encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for b in value.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'-' | b'*' | b'_' => out.push(b as char),
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// One request, waiting out the rate limit up to three times.
+fn send(url: &str, body: Option<&str>) -> Result<String> {
+    let agent = crate::download::agent(Duration::from_secs(20));
+    for attempt in 0.. {
+        let mut response = match body {
+            Some(body) => agent.post(url).header("User-Agent", USER_AGENT).header("Content-Type", "application/json").send(body),
+            None => agent.get(url).header("User-Agent", USER_AGENT).call(),
+        }
+        .map_err(|e| anyhow!("Couldn't contact Modrinth: {e}"))?;
+        let status = response.status().as_u16();
+        if status == 429 && attempt < 3 {
+            let wait = ["X-Ratelimit-Reset", "Retry-After"]
+                .iter()
+                .find_map(|h| response.headers().get(*h))
+                .and_then(|v| v.to_str().ok())
+                .map_or(5, |v| v.trim().parse::<u64>().unwrap_or(5));
+            std::thread::sleep(Duration::from_secs(wait.clamp(1, 20)));
+            continue;
+        }
+        if status >= 400 {
+            bail!("HTTP {status} from Modrinth: {url}");
+        }
+        return Ok(response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string()?);
+    }
+    unreachable!("the loop returns")
+}
+
+fn get<T: serde::de::DeserializeOwned>(url: &str) -> Result<T> {
+    Ok(serde_json::from_str(&send(url, None)?)?)
+}
+
+fn version_sensitive(kind: &str) -> bool {
+    matches!(kind, "mod" | "modpack" | "datapack")
+}
+
+fn loader_sensitive(kind: &str) -> bool {
+    matches!(kind, "mod" | "modpack")
+}
+
+pub fn versions(project: &str, game_version: Option<&str>, kind: &str, loader: &str) -> Result<Vec<ProjectVersion>> {
+    let mut url = format!("{API}/project/{}/version", encode(project));
+    let mut params = Vec::new();
+    if let Some(game) = game_version.filter(|_| version_sensitive(kind)) {
+        params.push(format!("game_versions={}", encode(&format!("[\"{game}\"]"))));
+    }
+    if loader_sensitive(kind) {
+        params.push(format!("loaders={}", encode(&format!("[\"{loader}\"]"))));
+    }
+    if !params.is_empty() {
+        url.push('?');
+        url.push_str(&params.join("&"));
+    }
+    get(&url)
+}
+
+pub struct SearchResult {
+    pub hits: Vec<SearchHit>,
+    pub total: i64,
+}
+
+pub fn search(query: &str, kind: &str, game_version: Option<&str>, sort: &str, offset: usize, limit: usize) -> Result<SearchResult> {
+    let mut facets = vec![vec![format!("project_type:{kind}")]];
+    if let Some(game) = game_version.filter(|_| version_sensitive(kind)) {
+        facets.push(vec![format!("versions:{game}")]);
+    }
+    if loader_sensitive(kind) {
+        facets.push(vec!["categories:fabric".into()]);
+    }
+    let url = format!(
+        "{API}/search?query={}&facets={}&index={}&offset={offset}&limit={limit}",
+        encode(query),
+        encode(&serde_json::to_string(&facets)?),
+        encode(sort)
+    );
+    let response: Value = get(&url)?;
+    let hits: Vec<SearchHit> = serde_json::from_value(response["hits"].clone())?;
+    let total = response["total_hits"].as_i64().unwrap_or(hits.len() as i64);
+    Ok(SearchResult { hits, total })
+}
+
+pub fn version(id: &str) -> Option<ProjectVersion> {
+    get(&format!("{API}/version/{}", encode(id))).ok()
+}
+
+pub fn version_by_sha1(sha1: &str) -> Option<ProjectVersion> {
+    get(&format!("{API}/version_file/{}?algorithm=sha1", encode(sha1))).ok()
+}
+
+pub fn project(id: &str) -> Option<Project> {
+    get(&format!("{API}/project/{}", encode(id))).ok()
+}
+
+pub fn versions_by_sha1(sha1s: &[String]) -> Result<HashMap<String, ProjectVersion>> {
+    if sha1s.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let body = json!({"hashes": sha1s, "algorithm": "sha1"}).to_string();
+    Ok(serde_json::from_str(&send(&format!("{API}/version_files"), Some(&body))?)?)
+}
+
+pub fn latest_for_files(sha1s: &[String], loader: &str, game_version: &str) -> Result<HashMap<String, ProjectVersion>> {
+    if sha1s.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let body = json!({"hashes": sha1s, "algorithm": "sha1", "loaders": [loader], "game_versions": [game_version]}).to_string();
+    Ok(serde_json::from_str(&send(&format!("{API}/version_files/update"), Some(&body))?)?)
+}
+
+pub fn projects(ids: &[String]) -> Result<Vec<Project>> {
+    let mut out = Vec::new();
+    for part in ids.chunks(100) {
+        out.extend(get::<Vec<Project>>(&format!("{API}/projects?ids={}", encode(&serde_json::to_string(part)?)))?);
+    }
+    Ok(out)
+}
+
+/// The project owner's user name, else the first member's; empty when unknown.
+pub fn owner(project: &str) -> String {
+    let Ok(members) = get::<Vec<Value>>(&format!("{API}/project/{}/members", encode(project))) else {
+        return String::new();
+    };
+    let name = |m: &Value| m["user"]["username"].as_str().unwrap_or("").to_string();
+    members
+        .iter()
+        .find(|m| m["role"].as_str().is_some_and(|r| r.eq_ignore_ascii_case("owner")))
+        .or_else(|| members.first())
+        .map(name)
+        .unwrap_or_default()
+}

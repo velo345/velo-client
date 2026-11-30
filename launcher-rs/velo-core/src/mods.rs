@@ -1,0 +1,809 @@
+//! `launch/GameJars`, `FabricApiInstaller`, `PerformanceModsInstaller` and the version check of `PlusAddons`:
+//! what a launch puts into the profile's mods folder.
+
+use crate::download;
+use crate::env::Env;
+use crate::graphics;
+use crate::log;
+use crate::modinfo;
+use crate::modrinth::{self, ProjectVersion};
+use crate::version::{GameVersion, ORDINAL_1_21_11};
+use anyhow::{anyhow, Result};
+use indexmap::{IndexMap, IndexSet};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+fn list(dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut files: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .collect();
+    files.sort();
+    files
+}
+
+fn size(file: &Path) -> Option<u64> {
+    std::fs::metadata(file).ok().map(|m| m.len())
+}
+
+fn remove_with_disabled(mods_dir: &Path, name: &str) {
+    let _ = std::fs::remove_file(mods_dir.join(name));
+    let _ = std::fs::remove_file(mods_dir.join(format!("{name}.disabled")));
+}
+
+fn fabric_json(jar: &Path) -> Option<Value> {
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(jar).ok()?)).ok()?;
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("fabric.mod.json").ok()?, &mut text).ok()?;
+    modinfo::lenient_json(&text)
+}
+
+// ---------------------------------------------------------------- the Velo jar
+
+fn is_velo_jar(name: &str) -> bool {
+    name.starts_with("velo-client-") && name.ends_with(".jar")
+}
+
+/// `UpdateService.compare`: dotted, dashed or plussed versions number by number.
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    let parts = |v: &str| -> Vec<i64> { v.split(['.', '+', '-']).map(|p| p.parse().unwrap_or(0)).collect() };
+    let (x, y) = (parts(a), parts(b));
+    (0..x.len().max(y.len())).map(|i| x.get(i).unwrap_or(&0).cmp(y.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal)
+}
+
+/// The jar this launcher would install: a downloaded update that is at least as new (never in tester builds),
+/// else the bundled one.
+pub fn current_jar(env: &Env, key: &str) -> Result<Option<Vec<u8>>> {
+    let updates = env.root.join("updates").join("gamejars");
+    let cached = updates.join(format!("{key}.jar"));
+    let current = std::fs::read_to_string(updates.join("cache.properties")).is_ok_and(|text| {
+        let version = text.lines().find_map(|l| l.strip_prefix("version=")).unwrap_or("0");
+        compare_versions(version.trim(), &env.app_version).is_ge()
+    });
+    if !env.dev && cached.exists() && current {
+        return Ok(Some(std::fs::read(cached)?));
+    }
+    match std::fs::read(env.resources.join("gamejars").join(format!("{key}.jar"))) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn install_client_jar(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    let result = client_jar(env, mods_dir, version);
+    disable_mismatched_addons(mods_dir);
+    result
+}
+
+fn client_jar(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    std::fs::create_dir_all(mods_dir)?;
+    let Some(bundled) = current_jar(env, version.id)? else {
+        if version.ordinal < ORDINAL_1_21_11 {
+            log::info(format!("No velo-client jar for Minecraft {} yet - launching without it", version.id));
+            return Ok(());
+        }
+        return Err(anyhow!("No bundled velo-client jar for Minecraft {} (was the launcher built with its game jars?)", version.id));
+    };
+    let dest = mods_dir.join(format!("velo-client-{}.jar", version.id));
+    if std::fs::read(&dest).is_ok_and(|have| have == bundled) {
+        return Ok(());
+    }
+    for (name, file) in list(mods_dir) {
+        if is_velo_jar(&name) && std::fs::remove_file(&file).is_err() {
+            log::warn(format!("Couldn't remove old mod jar {name} (likely still open in another running instance of this profile) - leaving it in place"));
+        }
+    }
+    if let Err(e) = std::fs::write(&dest, bundled) {
+        log::warn(format!("Couldn't update {} (likely locked by another running instance of this profile): {e}", dest.display()));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- add-ons built for another client build
+
+fn is_addons_jar(name: &str) -> bool {
+    name.starts_with("velo-addons-") && (name.ends_with(".jar") || name.ends_with(".jar.disabled") || name.ends_with(".jar.mismatch"))
+}
+
+fn required_client_version(jar: &Path) -> Option<String> {
+    let dep = fabric_json(jar)?.get("depends")?.get("velo-client")?.clone();
+    let value = dep.as_array().map_or_else(|| dep.as_str(), |a| a.first().and_then(Value::as_str))?.to_string();
+    let value = value.trim_start_matches(|c: char| c == '=' || c.is_whitespace()).trim().to_string();
+    let valid = value.starts_with(|c: char| c.is_ascii_digit()) && value.chars().all(|c| c.is_ascii_alphanumeric() || ".+-".contains(c));
+    valid.then_some(value)
+}
+
+/// An Addons jar for another client build would crash the game: park it until they match again.
+pub fn disable_mismatched_addons(mods_dir: &Path) {
+    let all = list(mods_dir);
+    let client = all
+        .iter()
+        .rev()
+        .find(|(name, _)| is_velo_jar(name))
+        .and_then(|(_, p)| fabric_json(p)?.get("version")?.as_str().map(str::to_string));
+    let Some(client) = client else {
+        return;
+    };
+    for (name, jar) in all.iter().filter(|(n, _)| is_addons_jar(n) && n.ends_with(".jar")) {
+        if let Some(wanted) = required_client_version(jar).filter(|w| *w != client) {
+            if std::fs::rename(jar, mods_dir.join(format!("{name}.mismatch"))).is_ok() {
+                log::info(format!("Switched off {name}: it needs Velo Client {wanted}, this profile has {client}"));
+            }
+        }
+    }
+    for (name, jar) in all.iter().filter(|(n, _)| n.starts_with("velo-addons-") && n.ends_with(".jar.mismatch")) {
+        if required_client_version(jar).is_none_or(|w| w == client) {
+            let _ = std::fs::rename(jar, mods_dir.join(name.trim_end_matches(".mismatch")));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Fabric API / Ornithe Standard Libraries
+
+const FABRIC_MAVEN: &str = "https://maven.fabricmc.net/";
+const API_GROUP: &str = "net/fabricmc/fabric-api/fabric-api/";
+
+fn is_fabric_api(name: &str) -> bool {
+    (name.starts_with("fabric-api-") || name.starts_with("legacy-fabric-api-")) && name.ends_with(".jar")
+}
+
+fn api_numbers(version: &str) -> Vec<u64> {
+    version
+        .split('+')
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0))
+        .collect()
+}
+
+/// The newer of two Fabric API versions, counting only candidates for this Minecraft version.
+fn newer<'a>(current: &'a str, candidate: &'a str, mc: &str) -> &'a str {
+    if !candidate.ends_with(&format!("+{mc}")) {
+        return current;
+    }
+    let (a, b) = (api_numbers(current), api_numbers(candidate));
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return if y > x { candidate } else { current };
+        }
+    }
+    current
+}
+
+fn newest_api(env: &Env, version: &GameVersion) -> String {
+    static NEWEST: std::sync::Mutex<Vec<(&str, String)>> = std::sync::Mutex::new(Vec::new());
+    if let Some((_, v)) = NEWEST.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, _)| *id == version.id) {
+        return v.clone();
+    }
+    let best = look_up_newest_api(env, version);
+    NEWEST.lock().unwrap_or_else(|e| e.into_inner()).push((version.id, best.clone()));
+    best
+}
+
+fn look_up_newest_api(env: &Env, version: &GameVersion) -> String {
+    let mc = version.id;
+    let mut best = version.fabric_api.to_string();
+    if let Ok(xml) = download::get_text(&format!("{FABRIC_MAVEN}{API_GROUP}maven-metadata.xml"), Duration::from_secs(10)) {
+        for part in xml.split("<version>").skip(1) {
+            if let Some((candidate, _)) = part.split_once("</version>") {
+                best = newer(&best, candidate, mc).to_string();
+            }
+        }
+        return best;
+    }
+    if let Ok(versions) = modrinth::versions("fabric-api", Some(mc), "mod", "fabric") {
+        for candidate in versions.iter().filter_map(|v| v.version_number.as_deref()) {
+            best = newer(&best, candidate, mc).to_string();
+        }
+        if best != version.fabric_api {
+            return best;
+        }
+    }
+    let dir = env.libraries().join(API_GROUP);
+    for (name, path) in list(&dir) {
+        if path.join(format!("fabric-api-{name}.jar")).exists() {
+            best = newer(&best, &name, mc).to_string();
+        }
+    }
+    best
+}
+
+pub fn install_fabric_api(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    if version.ornithe {
+        return install_osl(env, mods_dir, version);
+    }
+    std::fs::create_dir_all(mods_dir)?;
+    let api = newest_api(env, version);
+    let target_name = format!("fabric-api-{api}.jar");
+    let relative = format!("{API_GROUP}{api}/{target_name}");
+    let cached = env.libraries().join(&relative);
+    if let Err(maven_down) = download::ensure(env, &format!("{FABRIC_MAVEN}{relative}"), &cached, None, -1, &|_| {}) {
+        let from_modrinth = modrinth::versions("fabric-api", Some(version.id), "mod", "fabric")
+            .ok()
+            .and_then(|all| all.into_iter().find(|v| v.version_number.as_deref() == Some(api.as_str())))
+            .and_then(|v| v.primary_file().cloned())
+            .is_some_and(|f| download::ensure(env, &f.url, &cached, f.sha1(), f.size, &|_| {}).is_ok());
+        if !from_modrinth {
+            return Err(maven_down);
+        }
+    }
+    let target = mods_dir.join(&target_name);
+    for (name, _) in list(mods_dir).iter().filter(|(n, _)| is_fabric_api(n)) {
+        let prefix = if name.starts_with("legacy-fabric-api-") { "legacy-fabric-api-" } else { "fabric-api-" };
+        let have = &name[prefix.len()..name.len() - 4];
+        // the player's own newer build stays
+        if newer(&api, have, version.id) == have && have != api {
+            return Ok(());
+        }
+    }
+    let up_to_date = target.exists() && size(&target) == size(&cached);
+    for (name, file) in list(mods_dir) {
+        if is_fabric_api(&name) && name != target_name {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+    if !up_to_date {
+        std::fs::copy(&cached, target)?;
+    }
+    Ok(())
+}
+
+fn install_osl(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    std::fs::create_dir_all(mods_dir)?;
+    for (name, file) in list(mods_dir) {
+        if name.starts_with("legacy-fabric-api-") {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+    let cache_dir = env.libraries().join("modrinth").join("osl").join(version.id);
+    let mut cached = None;
+    match modrinth::versions("osl", Some(version.id), "mod", "ornithe") {
+        Ok(versions) => {
+            if let Some(file) = versions.iter().filter_map(|v| v.primary_file()).find(|f| f.is_plain_jar()) {
+                let dest = cache_dir.join(&file.filename);
+                download::ensure(env, &file.url, &dest, file.sha1(), file.size, &|_| {})?;
+                cached = Some(dest);
+            }
+        }
+        Err(offline) => {
+            cached = list(&cache_dir).into_iter().rev().find(|(n, _)| n.ends_with(".jar")).map(|(_, p)| p);
+            if cached.is_none() {
+                return Err(offline);
+            }
+        }
+    }
+    let cached = cached.ok_or_else(|| anyhow!("No Ornithe Standard Libraries build for Minecraft {}", version.id))?;
+    let name = cached.file_name().ok_or_else(|| anyhow!("no file name"))?.to_os_string();
+    let target = mods_dir.join(&name);
+    for (other, file) in list(mods_dir) {
+        let osl = other.starts_with("osl-") || other.starts_with("ornithe-standard-libraries-");
+        if osl && other.ends_with(".jar") && file != target {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+    if !target.exists() || size(&target) != size(&cached) {
+        std::fs::copy(&cached, target)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- performance mods
+
+/// `(Modrinth slug, mod id)` in install order.
+const MODS: [(&str, &str); 18] = [
+    ("sodium", "sodium"),
+    ("lithium", "lithium"),
+    ("ferrite-core", "ferritecore"),
+    ("entityculling", "entityculling"),
+    ("immediatelyfast", "immediatelyfast"),
+    ("modernfix", "modernfix"),
+    ("gnetum", "gnetum"),
+    ("ixeris", "ixeris"),
+    ("cull-fewer-leaves", "cull-fewer-leaves"),
+    ("windows-priority-boost", "windows-priority-boost"),
+    ("badoptimizations", "badoptimizations"),
+    ("better-block-entities", "betterblockentities"),
+    ("fabric-language-kotlin", "fabric-language-kotlin"),
+    ("fzzy-config", "fzzy_config"),
+    ("particle-core", "particle_core"),
+    ("krypton", "krypton"),
+    ("fast-ip-ping", "fastipping"),
+    ("wavey-capes", "waveycapes"),
+];
+const LEGACY_MODS: [(&str, &str); 7] = [
+    ("pylon", "pylon"),
+    ("argentum", "argentum"),
+    ("argentum-extras", "argentum-extras"),
+    ("cera", "cera"),
+    ("sarcio", "sarcio"),
+    ("exploint", "exploint"),
+    ("windows-priority-boost", "windows-priority-boost"),
+];
+const ONLY_ON: [(&str, &str); 1] = [("windows-priority-boost", "windows")];
+/// Dependencies we install ourselves: Modrinth project id -> mod id.
+const OWN_DEPENDENCIES: [(&str, &str); 5] = [
+    ("AANobbMI", "sodium"),
+    ("EHGtwpJv", "osl"),
+    ("QRMV06RW", "argentum"),
+    ("Ha28R6CL", "fabric-language-kotlin"),
+    ("hYykXjDp", "fzzy_config"),
+];
+const NEEDS: [(&str, &str); 6] = [
+    ("cull-fewer-leaves", "sodium"),
+    ("argentum-extras", "argentum"),
+    ("cera", "argentum"),
+    ("better-block-entities", "sodium"),
+    ("fzzy-config", "fabric-language-kotlin"),
+    ("particle-core", "fzzy_config"),
+];
+const CLASHES: [(&str, &str); 3] = [("cull-fewer-leaves", "moreculling"), ("sarcio", "zirconium"), ("gnetum", "vulkanmod")];
+const RETIRED: [(&str, &str); 2] = [("modmenu", "modmenu"), ("placeholder-api", "placeholder-api")];
+const FABRIC_API_PROJECT: &str = "P7dR8mSH";
+const PLACEHOLDER_API_PROJECT: &str = "eXts2L7r";
+const STATE_FILE: &str = "velo-performance-mods.json";
+const VULKAN_CLASH_IDS: [&str; 10] =
+    ["sodium", "immediatelyfast", "gnetum", "cull-fewer-leaves", "betterblockentities", "iris", "nvidium", "embeddium", "rubidium", "optifabric"];
+const VULKAN_SKIP: [&str; 5] = ["sodium", "immediatelyfast", "gnetum", "cull-fewer-leaves", "better-block-entities"];
+
+fn get<'a>(table: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
+    table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+fn mods_for(version: &GameVersion) -> &'static [(&'static str, &'static str)] {
+    if version.ornithe {
+        &LEGACY_MODS
+    } else {
+        &MODS
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct State {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_version: Option<String>,
+    pub installed: IndexMap<String, String>,
+    pub seen: IndexSet<String>,
+    pub distant_horizons: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distant_horizons_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distant_horizons_game_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub c2me_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub c2me_game_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alternate_current_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alternate_current_game_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vulkan_mod_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vulkan_mod_game_version: Option<String>,
+    pub vulkan_parked: Vec<String>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            enabled: true,
+            game_version: None,
+            installed: IndexMap::new(),
+            seen: IndexSet::new(),
+            distant_horizons: false,
+            distant_horizons_file: None,
+            distant_horizons_game_version: None,
+            c2me_file: None,
+            c2me_game_version: None,
+            alternate_current_file: None,
+            alternate_current_game_version: None,
+            vulkan_mod_file: None,
+            vulkan_mod_game_version: None,
+            vulkan_parked: Vec::new(),
+        }
+    }
+}
+
+pub fn read_state(env: &Env, id: &str) -> State {
+    let file = env.instance_dir(id).join(STATE_FILE);
+    match std::fs::read_to_string(file) {
+        Ok(text) => crate::gson::from_str(&text).unwrap_or_else(|e| {
+            log::warn(format!("Couldn't read {STATE_FILE} - starting fresh: {e}"));
+            State::default()
+        }),
+        Err(_) => State::default(),
+    }
+}
+
+pub fn write_state(env: &Env, id: &str, state: &State) {
+    let dir = env.instance_dir(id);
+    let result = std::fs::create_dir_all(&dir)
+        .and_then(|_| crate::gson::to_string(state).map_err(std::io::Error::other))
+        .and_then(|text| std::fs::write(dir.join(STATE_FILE), text));
+    if let Err(e) = result {
+        log::warn(format!("Couldn't save {STATE_FILE}: {e}"));
+    }
+}
+
+/// Mod ids (and "provides") of the jars in the folder.
+fn mod_ids(mods_dir: &Path, with_disabled: bool) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    for (name, jar) in list(mods_dir) {
+        if !(name.ends_with(".jar") || with_disabled && name.ends_with(".jar.disabled")) {
+            continue;
+        }
+        let Some(json) = fabric_json(&jar) else {
+            continue;
+        };
+        if let Some(id) = json.get("id").and_then(Value::as_str) {
+            ids.insert(id.to_string());
+        }
+        for p in json.get("provides").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(p) = p.as_str() {
+                ids.insert(p.to_string());
+            }
+        }
+    }
+    ids
+}
+
+/// Ixeris hangs the start of old versions on Windows.
+fn ixeris_safe(version: &GameVersion) -> bool {
+    !cfg!(windows) || !version.id.starts_with("1.")
+}
+
+pub fn install_performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion) {
+    if let Err(e) = performance_mods(env, id, mods_dir, version) {
+        log::warn(format!("Performance mod install failed - launching without changes: {e:#}"));
+    }
+}
+
+fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    let mut state = read_state(env, id);
+    sync_distant_horizons(env, &mut state, mods_dir, version);
+    let vulkan = sync_vulkan_mod(env, id, &mut state, mods_dir, version);
+    let (file, game) = (state.c2me_file.clone(), state.c2me_game_version.clone());
+    if let Some(change) = sync_opt_in(env, id, ("c2me", "c2me-fabric", "c2me", "C2ME"), mods_dir, version, file, game) {
+        (state.c2me_file, state.c2me_game_version) = change;
+    }
+    let (file, game) = (state.alternate_current_file.clone(), state.alternate_current_game_version.clone());
+    let alternate = ("alternate-current", "alternate-current", "alternate-current", "Alternate Current");
+    if let Some(change) = sync_opt_in(env, id, alternate, mods_dir, version, file, game) {
+        (state.alternate_current_file, state.alternate_current_game_version) = change;
+    }
+    if !state.enabled {
+        write_state(env, id, &state);
+        return Ok(());
+    }
+    if state.game_version.as_deref().is_some_and(|v| v != version.id) {
+        for name in state.installed.values() {
+            remove_with_disabled(mods_dir, name);
+        }
+        state.installed.clear();
+    }
+    state.game_version = Some(version.id.to_string());
+    std::fs::create_dir_all(mods_dir)?;
+    // a mod that now needs another version of one of ours: swap it
+    for (slug, mod_id) in mods_for(version) {
+        let Some(file) = state.installed.get(*slug).map(|n| mods_dir.join(n)).filter(|f| f.exists()) else {
+            continue;
+        };
+        if let Some(installed) = modinfo::version_of(&file).filter(|v| !modinfo::accepts_mod(mods_dir, mod_id, v)) {
+            log::info(format!("Another mod needs a different {slug} than {installed} - picking one that fits"));
+            std::fs::remove_file(file)?;
+            state.installed.shift_remove(*slug);
+        }
+    }
+    for (slug, mod_id) in RETIRED {
+        if let Some(name) = state.installed.get(slug).cloned() {
+            if !modinfo::someone_depends(mods_dir, mod_id, &name) {
+                remove_with_disabled(mods_dir, &name);
+                state.installed.shift_remove(slug);
+                log::info(format!("Removed {name} - Velo's Mods page does what it did"));
+            }
+        }
+    }
+    let mut present = mod_ids(mods_dir, true);
+    let loading = mod_ids(mods_dir, false);
+    for (slug, other) in CLASHES {
+        if let Some(name) = state.installed.get(slug).filter(|n| mods_dir.join(n).exists() && loading.contains(other)) {
+            std::fs::remove_file(mods_dir.join(name))?;
+            log::info(format!("Removed {name} - it can't run next to {other}"));
+        }
+    }
+    if !ixeris_safe(version) {
+        if let Some(name) = state.installed.shift_remove("ixeris") {
+            let _ = std::fs::remove_file(mods_dir.join(&name));
+            log::info(format!("Removed {name} - it can hang the game on start on this version"));
+        }
+    }
+    for (slug, needed) in NEEDS {
+        let gone = state.installed.get(slug).is_some_and(|n| mods_dir.join(n).exists()) && !loading.contains(needed);
+        if gone {
+            if let Some(name) = state.installed.shift_remove(slug) {
+                std::fs::remove_file(mods_dir.join(&name))?;
+                log::info(format!("Removed {name} - it needs {needed}, which isn't installed any more"));
+            }
+        }
+    }
+    for (slug, mod_id) in mods_for(version) {
+        if present.contains(*mod_id) {
+            state.seen.insert(slug.to_string()); // there already (not by us): a later removal must stick
+            continue;
+        }
+        if state.installed.contains_key(*slug)
+            || state.seen.contains(*slug)
+            || get(&CLASHES, slug).is_some_and(|c| present.contains(c))
+            || vulkan && VULKAN_SKIP.contains(slug)
+            || *slug == "ixeris" && !ixeris_safe(version)
+            || get(&ONLY_ON, slug).is_some_and(|os| os != crate::rules::os_name())
+        {
+            continue;
+        }
+        match install_one(env, slug, mod_id, version, mods_dir, &mut present) {
+            Ok(Some(name)) => {
+                state.installed.insert(slug.to_string(), name);
+                write_default_config(env, slug, mods_dir.parent().unwrap_or(mods_dir));
+            }
+            Ok(None) => {}
+            Err(e) => log::warn(format!("Skipping performance mod {slug} for {}: {e:#}", version.id)),
+        }
+    }
+    write_state(env, id, &state);
+    Ok(())
+}
+
+fn cached_jar(env: &Env, slug: &str, candidate: &ProjectVersion) -> Result<Option<PathBuf>> {
+    let Some(file) = candidate.primary_file().filter(|f| f.is_plain_jar()) else {
+        return Ok(None);
+    };
+    let cached = env.libraries().join("modrinth").join(slug).join(&file.filename);
+    download::ensure(env, &file.url, &cached, file.sha1(), file.size, &|_| {})?;
+    Ok(Some(cached))
+}
+
+/// The newest release for this version whose requirements and version fit what's installed.
+fn install_one(env: &Env, slug: &str, mod_id: &str, version: &GameVersion, mods_dir: &Path, present: &mut HashSet<String>) -> Result<Option<String>> {
+    let candidates = modrinth::versions(slug, Some(version.id), "mod", version.modrinth_loader())?;
+    let has = |list: &Option<Vec<String>>, v: &str| list.as_ref().is_some_and(|l| l.iter().any(|x| x == v));
+    let mut fitting: Vec<&ProjectVersion> =
+        candidates.iter().filter(|v| has(&v.game_versions, version.id) && has(&v.loaders, version.modrinth_loader())).collect();
+    let releases: Vec<&ProjectVersion> = fitting.iter().copied().filter(|v| v.version_type.as_deref().is_none_or(|t| t == "release")).collect();
+    if !releases.is_empty() {
+        fitting = releases;
+    }
+    let mut chosen = (!fitting.is_empty()).then_some(0usize);
+    if chosen.is_some() && modinfo::constrains(mods_dir, mod_id) {
+        chosen = None;
+        for (i, candidate) in fitting.iter().take(12).enumerate() {
+            let Some(cached) = cached_jar(env, slug, candidate)? else {
+                continue;
+            };
+            if modinfo::version_of(&cached).is_some_and(|v| modinfo::accepts_mod(mods_dir, mod_id, &v)) {
+                chosen = Some(i);
+                break;
+            }
+        }
+    }
+    let Some(from) = chosen else {
+        return Ok(None);
+    };
+    // step back to the newest build whose own requirements the installed mods meet
+    let mut picked = None;
+    for candidate in fitting.iter().skip(from).take(9) {
+        let Some(cached) = cached_jar(env, slug, candidate)? else {
+            continue;
+        };
+        let own = modinfo::version_of(&cached).unwrap_or_default();
+        if modinfo::requirements_met(&cached, mods_dir) && modinfo::accepts_mod(mods_dir, mod_id, &own) {
+            picked = Some(*candidate);
+            break;
+        }
+    }
+    let Some(picked) = picked else {
+        log::info(format!("Skipping {slug} - no build of it fits the installed mods"));
+        return Ok(None);
+    };
+    let loading = mod_ids(mods_dir, false);
+    let unmet = picked.required_dependencies().any(|d| {
+        let project = d.project_id.as_deref().unwrap_or("");
+        project != FABRIC_API_PROJECT && project != PLACEHOLDER_API_PROJECT && !get(&OWN_DEPENDENCIES, project).is_some_and(|m| loading.contains(m))
+    });
+    if unmet {
+        log::info(format!("Skipping {slug} - it has required dependencies"));
+        return Ok(None);
+    }
+    let Some(file) = picked.primary_file().filter(|f| f.is_plain_jar()) else {
+        return Ok(None);
+    };
+    let Some(cached) = cached_jar(env, slug, picked)? else {
+        return Ok(None);
+    };
+    std::fs::copy(cached, mods_dir.join(&file.filename))?;
+    present.insert(mod_id.to_string());
+    log::info(format!("Installed performance mod {} for {}", file.filename, version.id));
+    Ok(Some(file.filename.clone()))
+}
+
+fn sync_distant_horizons(env: &Env, state: &mut State, mods_dir: &Path, version: &GameVersion) {
+    let mut run = || -> Result<()> {
+        let mut ours = state.distant_horizons_file.clone();
+        let stale = ours.is_some() && state.distant_horizons_game_version.as_deref() != Some(version.id);
+        if let Some(name) = ours.clone().filter(|_| !state.distant_horizons || stale) {
+            remove_with_disabled(mods_dir, &name);
+            let why = if stale { " - the profile now runs another version" } else { " - Distant Horizons switched off" };
+            log::info(format!("Removed {name}{why}"));
+            state.distant_horizons_file = None;
+            state.distant_horizons_game_version = None;
+            ours = None;
+        }
+        if !state.distant_horizons || ours.is_some_and(|n| mods_dir.join(n).exists()) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(mods_dir)?;
+        let mut present = mod_ids(mods_dir, true);
+        if present.contains("distanthorizons") {
+            return Ok(()); // the player's own copy
+        }
+        match install_one(env, "distanthorizons", "distanthorizons", version, mods_dir, &mut present)? {
+            Some(name) => {
+                state.distant_horizons_file = Some(name);
+                state.distant_horizons_game_version = Some(version.id.to_string());
+            }
+            None => log::info(format!("No Distant Horizons build for {} - launching without it", version.id)),
+        }
+        Ok(())
+    };
+    if let Err(e) = run() {
+        log::warn(format!("Couldn't set up Distant Horizons - launching without changes: {e:#}"));
+    }
+}
+
+/// Vulkan on 1.21.11 without Velo's renderer: install VulkanMod and set aside what can't run next to it.
+fn sync_vulkan_mod(env: &Env, id: &str, state: &mut State, mods_dir: &Path, version: &GameVersion) -> bool {
+    let wanted = graphics::via_vulkan_mod(env, version.id) && graphics::effective(env, id, version.id) == graphics::VULKAN;
+    let mut run = || -> Result<bool> {
+        std::fs::create_dir_all(mods_dir)?;
+        let mut ours = state.vulkan_mod_file.clone();
+        let stale = ours.is_some() && state.vulkan_mod_game_version.as_deref() != Some(version.id);
+        if let Some(name) = ours.clone().filter(|_| !wanted || stale) {
+            remove_with_disabled(mods_dir, &name);
+            let why = if stale {
+                " - the profile now runs another version"
+            } else if graphics::own_renderer(env, version.id) {
+                " - Velo's own Vulkan renderer does it now"
+            } else {
+                " - back on OpenGL"
+            };
+            log::info(format!("Removed {name}{why}"));
+            state.vulkan_mod_file = None;
+            state.vulkan_mod_game_version = None;
+            ours = None;
+        }
+        let _ = ours;
+        if !wanted {
+            for parked in &state.vulkan_parked {
+                let off = mods_dir.join(format!("{parked}.disabled"));
+                let back = mods_dir.join(parked);
+                if off.exists() && !back.exists() {
+                    std::fs::rename(off, back)?;
+                    log::info(format!("Put {parked} back - the profile runs OpenGL again"));
+                }
+            }
+            state.vulkan_parked.clear();
+            return Ok(false);
+        }
+        let mut present = mod_ids(mods_dir, true);
+        if !present.contains("vulkanmod") {
+            let Some(file) = install_one(env, "vulkanmod", "vulkanmod", version, mods_dir, &mut present)? else {
+                log::info(format!("No VulkanMod build for {} - this launch runs OpenGL", version.id));
+                return Ok(false);
+            };
+            state.vulkan_mod_file = Some(file);
+            state.vulkan_mod_game_version = Some(version.id.to_string());
+        }
+        for (name, jar) in list(mods_dir) {
+            if !name.ends_with(".jar") {
+                continue;
+            }
+            let mod_id = fabric_json(&jar).and_then(|j| j.get("id").and_then(Value::as_str).map(str::to_string));
+            if mod_id.is_some_and(|i| VULKAN_CLASH_IDS.contains(&i.as_str())) {
+                std::fs::rename(&jar, mods_dir.join(format!("{name}.disabled")))?;
+                if !state.vulkan_parked.contains(&name) {
+                    state.vulkan_parked.push(name.clone());
+                }
+                log::info(format!("Set {name} aside - it can't run next to VulkanMod (back when the profile runs OpenGL)"));
+            }
+        }
+        Ok(true)
+    };
+    run().unwrap_or_else(|e| {
+        log::warn(format!("Couldn't set up VulkanMod - launching with what's there: {e:#}"));
+        false
+    })
+}
+
+type Placed = (Option<String>, Option<String>);
+
+/// A mod switched on in game (experimental-mods.properties). Returns the new (file, version) when it changed.
+fn sync_opt_in(
+    env: &Env,
+    id: &str,
+    (key, slug, mod_id, label): (&str, &str, &str, &str),
+    mods_dir: &Path,
+    version: &GameVersion,
+    file: Option<String>,
+    game_version: Option<String>,
+) -> Option<Placed> {
+    let mut changed = None;
+    let mut run = || -> Result<()> {
+        let flags = env.instance_dir(id).join("config").join("velo-client").join("experimental-mods.properties");
+        let wanted = std::fs::read_to_string(flags).is_ok_and(|text| {
+            text.lines()
+                .filter_map(|l| l.split_once('='))
+                .any(|(k, v)| k.trim() == key && v.trim().eq_ignore_ascii_case("true"))
+        });
+        let mut ours = file.clone();
+        let stale = ours.is_some() && game_version.as_deref() != Some(version.id);
+        if let Some(name) = ours.clone().filter(|_| !wanted || stale) {
+            remove_with_disabled(mods_dir, &name);
+            let why = if stale { " - the profile now runs another version".to_string() } else { format!(" - {label} switched off in game") };
+            log::info(format!("Removed {name}{why}"));
+            changed = Some((None, None));
+            ours = None;
+        }
+        if !wanted || ours.is_some_and(|n| mods_dir.join(n).exists()) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(mods_dir)?;
+        let mut present = mod_ids(mods_dir, true);
+        if present.contains(mod_id) {
+            return Ok(()); // the player's own copy
+        }
+        match install_one(env, slug, mod_id, version, mods_dir, &mut present)? {
+            Some(name) => changed = Some((Some(name), Some(version.id.to_string()))),
+            None => log::info(format!("No {label} build for {} - launching without it", version.id)),
+        }
+        Ok(())
+    };
+    if let Err(e) = run() {
+        log::warn(format!("Couldn't set up {label} - launching without changes: {e:#}"));
+    }
+    changed
+}
+
+fn write_default_config(env: &Env, slug: &str, game_dir: &Path) {
+    if slug != "gnetum" {
+        return;
+    }
+    let source = env.resources.join("modconfig").join("gnetum.json");
+    let target = game_dir.join("config").join("gnetum.json");
+    if source.exists() && !target.exists() {
+        let result = std::fs::create_dir_all(game_dir.join("config")).and_then(|_| std::fs::copy(&source, &target));
+        if let Err(e) = result {
+            log::warn(format!("Couldn't write the default config for {slug}: {e}"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn api_versions() {
+        assert_eq!(newer("0.141.6+1.21.11", "0.142.0+1.21.11", "1.21.11"), "0.142.0+1.21.11");
+        assert_eq!(newer("0.141.6+1.21.11", "0.150.0+26.1", "1.21.11"), "0.141.6+1.21.11");
+        assert!(compare_versions("1.6.1.5", "1.6.1").is_gt());
+    }
+}
