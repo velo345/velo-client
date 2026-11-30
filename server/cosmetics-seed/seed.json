@@ -265,7 +265,7 @@
 			"name": "Candy Cane Wings",
 			"description": "Striped candy-cane frames wrapped in evergreen, ready for the holidays.",
 			"price": 1950,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"accent": "#ff4d5e",
 			"style": "feathered",
@@ -283,7 +283,7 @@
 			"name": "Snowdrift Wings",
 			"description": "Soft feathers dusted with fresh snow and glittering frost.",
 			"price": 1950,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"accent": "#cfe9ff",
 			"style": "feathered",
@@ -430,7 +430,7 @@
 			"name": "Frost Halo",
 			"description": "A crown of glittering ice above your head and soft snow falling all around you.",
 			"price": 1400,
-			"status": "testing",
+			"status": "released",
 			"collection": "auras",
 			"accent": "#bfe6ff",
 			"files": {}
@@ -529,7 +529,7 @@
 			"name": "Festive",
 			"description": "A garland of Christmas lights spirals up around you, baubles circle, a star shines above and snow drifts down.",
 			"price": 1800,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"accent": "#ff3b3b",
 			"files": {}
@@ -966,7 +966,7 @@
 			"name": "Snow Globe",
 			"description": "A glass snow globe with a snowman, a lamp-lit cottage and drifting snow, on a mahogany stand.",
 			"price": 1350,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"files": {
 				"gif": "capes/snow_globe.gif"
@@ -978,7 +978,7 @@
 			"name": "Evergreen",
 			"description": "A decorated tree turning in 3D: glass baubles, chasing fairy lights, a gold star and presents.",
 			"price": 1350,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"files": {
 				"gif": "capes/evergreen.gif"
@@ -990,7 +990,7 @@
 			"name": "Cozy Hearth",
 			"description": "A crackling fireplace on Christmas Eve: stockings, candles, a wreath and fairy lights.",
 			"price": 1350,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"files": {
 				"gif": "capes/hearth.gif"
@@ -1170,7 +1170,7 @@
 			"name": "Ice Star Wings",
 			"description": "Frozen crystal feathers tipped with glittering ice stars.",
 			"price": 1700,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"accent": "#9fe3ff",
 			"style": "crystal",
@@ -2479,7 +2479,7 @@
 			"name": "Santa Hat",
 			"description": "A floppy red Christmas hat with a fluffy white trim and a pompom.",
 			"price": 850,
-			"status": "testing",
+			"status": "released",
 			"collection": "yuletide",
 			"accent": "#c8202c",
 			"slot": "head",
@@ -2923,7 +2923,7 @@
 			"name": "Jingle the Reindeer",
 			"description": "A reindeer with a glowing red nose - here for Christmas.",
 			"price": 1700,
-			"status": "hidden",
+			"status": "released",
 			"collection": "yuletide",
 			"accent": "#ff3b3b",
 			"files": {
@@ -3156,7 +3156,7 @@
 			"name": "Hellblade Wings",
 			"description": "Blades of black steel and red glass, calm and wide.",
 			"price": 2500,
-			"status": "testing",
+			"status": "released",
 			"collection": "relics",
 			"accent": "#ff4d4d",
 			"style": "crystal",
@@ -3261,7 +3261,7 @@
 			"name": "Frostblade Wings",
 			"description": "Midnight steel with ice-blue edges, held proud and high.",
 			"price": 2500,
-			"status": "testing",
+			"status": "released",
 			"collection": "relics",
 			"accent": "#ff4d4d",
 			"style": "crystal",
@@ -3332,7 +3332,7 @@
 		{
 			"id": "emote_snow_angel",
 			"type": "emote",
-			"status": "testing",
+			"status": "released",
 			"rev": 4,
 			"name": "Snow Angel",
 			"description": "Flop back into the snow, sweep out an angel - and it stays there, glowing.",
@@ -3346,7 +3346,7 @@
 		{
 			"id": "emote_shiver",
 			"type": "emote",
-			"status": "testing",
+			"status": "released",
 			"rev": 1,
 			"name": "Brrr!",
 			"description": "Too cold. Chattering teeth, breath clouds and one enormous sneeze.",
