@@ -1,0 +1,4 @@
+2026-11-30 baseline before the engine agent's pass (gate/ui/run.sh, pixdiff on the screens corpus)
+geometry: screens 16 scenes/648 nodes, 2 nodes differ; sweep 38/5479, 0 differ; s150 14 nodes differ
+pixdiff (clearly different %, outside text %): topbar_760 2.57/1.66, topbar_1200 1.82/1.05, forms_420 1.58/0.41,
+ dialog_form 0.73/0.26, forms_720 1.01/0.24, settings_560 2.13/0.21, text 2.81/0.00, buttons 2.67/0.02, nav 0.54/0

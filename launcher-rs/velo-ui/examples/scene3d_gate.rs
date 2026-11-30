@@ -1,0 +1,173 @@
+//! 3D engine gate, Rust side: builds the scenes of gate/ui/corpus/scene3d.json (same file as Dump3D.java) and writes
+//! a PNG each. usage: scene3d_gate <corpus.json> <out dir> [scene name]
+
+use std::sync::Arc;
+
+use serde_json::Value;
+use velo_ui::color::Rgba;
+use velo_ui::scene3d::*;
+
+fn color(s: &str) -> Rgba {
+    Rgba::web(s)
+}
+
+fn vec3(v: &Value) -> Vec<f64> {
+    v.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default()
+}
+
+fn axis(a: &str) -> V3 {
+    match a {
+        "x" => [1.0, 0.0, 0.0],
+        "y" => [0.0, 1.0, 0.0],
+        _ => [0.0, 0.0, 1.0],
+    }
+}
+
+fn texture(spec: &str) -> Arc<Texture> {
+    let p: Vec<&str> = spec.split(':').collect();
+    let size: usize = p[1].parse().unwrap();
+    let cell: usize = p[2].parse().unwrap();
+    let (a, b) = (color(p[3]).bytes(), color(p[4]).bytes());
+    let argb = |c: [u8; 4]| (c[3] as u32) << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+    let mut px = Vec::new();
+    for y in 0..size {
+        for x in 0..size {
+            let first = if p[0] == "checker" { (x / cell + y / cell) % 2 == 0 } else { (x / cell) % 2 == 0 };
+            px.push(argb(if first { a } else { b }));
+        }
+    }
+    Texture::from_argb(size, size, &px)
+}
+
+fn material(m: &Value) -> Material {
+    let mut r = Material::default();
+    if let Some(c) = m["diffuse"].as_str() {
+        r.diffuse_color = color(c);
+    }
+    if let Some(t) = m["map"].as_str() {
+        r.diffuse_map = Some(texture(t));
+    }
+    if let Some(c) = m["spec"].as_str() {
+        r.specular_color = Some(color(c));
+    }
+    if let Some(p) = m["power"].as_f64() {
+        r.specular_power = p;
+    }
+    if let Some(t) = m["illum"].as_str() {
+        r.self_illum_map = Some(texture(t));
+    }
+    r
+}
+
+fn build(s: &mut Scene3D, o: &Value, cam: &mut Option<N3>) -> N3 {
+    let t = o["t"].as_str().unwrap();
+    let num = |k: &str, d: f64| o[k].as_f64().unwrap_or(d);
+    let n = match t {
+        "box" => {
+            let m = s.add_material(material(&o["mat"]));
+            s.cuboid(num("w", 1.0), num("h", 1.0), num("d", 1.0), m)
+        }
+        "sphere" => {
+            let m = s.add_material(material(&o["mat"]));
+            s.sphere(num("r", 1.0), m)
+        }
+        "mesh" => {
+            let mut mesh = Mesh::new();
+            mesh.points = vec3(&o["points"]).iter().map(|v| *v as f32).collect();
+            mesh.tex_coords = vec3(&o["tex"]).iter().map(|v| *v as f32).collect();
+            mesh.faces = vec3(&o["faces"]).iter().map(|v| *v as i32).collect();
+            mesh.smoothing = vec3(&o["smooth"]).iter().map(|v| *v as i32).collect();
+            let id = s.add_mesh(mesh);
+            let m = s.add_material(material(&o["mat"]));
+            let n = s.mesh_view(id, m);
+            s.set_cull_face(n, match o["cull"].as_str().unwrap_or("back") {
+                "none" => CullFace::None,
+                "front" => CullFace::Front,
+                _ => CullFace::Back,
+            });
+            n
+        }
+        "ambient" => s.ambient_light(color(o["color"].as_str().unwrap())),
+        "point" => s.point_light(color(o["color"].as_str().unwrap())),
+        "camera" => {
+            let c = s.camera(num("fov", 30.0), num("near", 0.1), num("far", 1000.0));
+            cam.get_or_insert(c);
+            c
+        }
+        _ => {
+            let g = s.group();
+            for c in o["children"].as_array().cloned().unwrap_or_default() {
+                let k = build(s, &c, cam);
+                s.add_child(g, k);
+            }
+            g
+        }
+    };
+    if o["translate"].is_array() {
+        let v = vec3(&o["translate"]);
+        s.set_translate(n, v[0], v[1], v[2]);
+    }
+    if let Some(a) = o["rotate"].as_f64() {
+        s.set_rotate(n, a);
+        if let Some(ax) = o["axis"].as_str() {
+            s.set_rotation_axis(n, axis(ax));
+        }
+    }
+    if o["scale"].is_array() {
+        let v = vec3(&o["scale"]);
+        s.set_scale(n, v[0], v[1], v[2]);
+    }
+    if let Some(a) = o["opacity"].as_f64() {
+        s.set_opacity(n, a);
+    }
+    for tr in o["transforms"].as_array().cloned().unwrap_or_default() {
+        let t = match tr["k"].as_str().unwrap() {
+            "rotate" => {
+                let p = if tr["pivot"].is_array() { vec3(&tr["pivot"]) } else { vec![0.0; 3] };
+                Transform::Rotate { angle: tr["a"].as_f64().unwrap(), pivot: [p[0], p[1], p[2]], axis: axis(tr["axis"].as_str().unwrap()) }
+            }
+            "translate" => {
+                let v = vec3(&tr["v"]);
+                Transform::Translate([v[0], v[1], v[2]])
+            }
+            _ => {
+                let v = vec3(&tr["v"]);
+                Transform::Scale { factors: [v[0], v[1], v[2]], pivot: [0.0; 3] }
+            }
+        };
+        s.add_transform(n, t);
+    }
+    n
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let corpus: Value = serde_json::from_slice(&std::fs::read(&a[1]).expect("corpus")).expect("json");
+    let out = std::path::Path::new(&a[2]);
+    std::fs::create_dir_all(out).unwrap();
+    for sc in corpus["scenes"].as_array().unwrap() {
+        let name = sc["name"].as_str().unwrap();
+        if let Some(only) = a.get(3) {
+            if only != name {
+                continue;
+            }
+        }
+        let mut s = Scene3D::new();
+        let root = s.group();
+        let mut cam = None;
+        for n in sc["nodes"].as_array().unwrap() {
+            let k = build(&mut s, n, &mut cam);
+            s.add_child(root, k);
+        }
+        let fill = sc["fill"].as_str().map(color).unwrap_or(Rgba::TRANSPARENT);
+        let t = std::time::Instant::now();
+        let frame = s.render(
+            root,
+            &RenderParams { width: sc["w"].as_f64().unwrap(), height: sc["h"].as_f64().unwrap(), scale: 1.0, camera: cam.unwrap(), fill, antialiasing: sc["aa"].as_bool().unwrap_or(true) },
+        );
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        let png = frame.to_image().and_then(|i| i.encode_png()).expect("png");
+        std::fs::write(out.join(format!("{name}.png")), png).unwrap();
+        println!("{name}: {ms:.1} ms");
+    }
+}

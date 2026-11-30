@@ -6,7 +6,8 @@ import json, os, sys
 TOL = 1.0
 java, rust = sys.argv[1], sys.argv[2]
 verbose = '-v' in sys.argv
-only = [a for a in sys.argv[3:] if a != '-v']
+only = [a for a in sys.argv[3:] if a != '-v' and not a.startswith('--region=')]
+want_region = next((a[9:] for a in sys.argv[3:] if a.startswith('--region=')), None)
 # the window's parts, longest prefix first
 REGIONS = [('0/1/1/1', 'page'), ('0/1/1/0', 'top bar + banner'), ('0/1/0', 'side nav'), ('0/0', 'backdrop'), ('o', 'popup'), ('', 'frame')]
 
@@ -19,6 +20,26 @@ def load(path):
     """The dump as {path: node}. JavaFX's glass puts two helper nodes among a panel's children (the frost picture and
     the edge); the engine draws both itself, so they are left out and the siblings renumbered."""
     nodes = json.load(open(path))
+    # a dialog is a window of its own in Java (its box starts at 0,0); in Rust it is a layer of the main window with a
+    # scrim behind it: the scrim goes and every popup root is moved to 0,0 (what a popup window's scene would show)
+    scrims = [n['p'] for n in nodes if n['p'].startswith('o') and '/' not in n['p'] and 'modal-scrim' in n['c']]
+    origins = {n['p']: (n['x'], n['y']) for n in nodes if n['p'].startswith('o') and '/' not in n['p']}
+    if scrims:
+        nodes = [n for n in nodes if n['p'].split('/')[0] not in scrims]
+        for n in nodes:
+            if n['p'].startswith('o'):
+                ox, oy = origins[n['p'].split('/')[0]]
+                n['x'], n['y'] = n['x'] - ox, n['y'] - oy
+                for k in ('tx', 'ty'):
+                    if k in n:
+                        n[k] -= ox if k == 'tx' else oy
+        # renumber the remaining popup roots from 0
+        names = sorted({n['p'].split('/')[0] for n in nodes if n['p'].startswith('o')}, key=lambda s: int(s[1:]))
+        mapping = {old: f'o{i}' for i, old in enumerate(names)}
+        for n in nodes:
+            if n['p'].startswith('o'):
+                head, _, rest = n['p'].partition('/')
+                n['p'] = mapping[head] + ('/' + rest if rest else '')
     renamed, counts, out = {}, {}, {}
     dropped = []
     for n in nodes:
@@ -70,12 +91,14 @@ for name in sorted(os.listdir(java)):
                 why.append(f'visible {n["v"]}->{m["v"]}')
         if why:
             bad[r] = bad.get(r, 0) + 1
+            if want_region and r != want_region:
+                continue
             diffs.append(f'  {p} {n["t"]} {".".join(n["c"])[:40]} {(n.get("text") or "")[:20]!r}: ' + ', '.join(why[:5]))
     extra = [p for p in b if p not in a]
     line = ', '.join(f'{r} {totals[r] - bad.get(r, 0)}/{totals[r]}' for _, r in REGIONS if r in totals)
     print(f'{step}: {len(a) - sum(bad.values())}/{len(a)} nodes within 1 px ({line}); {len(extra)} extra in rust')
     if verbose:
-        for d in diffs[:60]:
+        for d in diffs[:int(os.environ.get('DIFFS', 60))]:
             print(d)
         if extra:
             print('  extra:', [f'{p} {b[p]["t"]} {".".join(b[p]["c"])}' for p in extra[:12]])

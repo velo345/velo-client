@@ -5,7 +5,7 @@ use velo_ui::prelude::*;
 use velo_ui::render_gate;
 
 /// A rounded block.
-fn block(ui: &mut Ui, w: f64, h: f64, radius: f64) -> NodeId {
+pub(crate) fn block(ui: &mut Ui, w: f64, h: f64, radius: f64) -> NodeId {
     let r = widgets::region(ui, &["skeleton-block"]);
     ui.set_style(r, &format!("-fx-background-radius: {radius};"));
     ui.set_min_height(r, h);
@@ -43,7 +43,7 @@ pub fn list(ui: &mut Ui, rows: usize) -> NodeId {
     pulse(ui, boxed)
 }
 
-fn pulse(ui: &mut Ui, root: NodeId) -> NodeId {
+pub(crate) fn pulse(ui: &mut Ui, root: NodeId) -> NodeId {
     ui.set_mouse_transparent(root, true);
     let fade = ui.fade(1100.0, root, Some(1.0), Some(0.7));
     ui.set_auto_reverse(fade, true);

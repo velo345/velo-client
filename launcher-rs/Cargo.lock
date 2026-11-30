@@ -3265,7 +3265,9 @@ dependencies = [
 name = "velo-app"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "chrono",
+ "regex",
  "serde_json",
  "velo-canvas",
  "velo-core",
@@ -3274,6 +3276,7 @@ dependencies = [
  "velo-system",
  "velo-ui",
  "velo-world",
+ "zip",
 ]
 
 [[package]]

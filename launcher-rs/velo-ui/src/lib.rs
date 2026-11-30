@@ -27,6 +27,7 @@ pub mod render_gate;
 pub mod ridgeline_view;
 pub mod prelude;
 pub mod scene;
+pub mod scene3d;
 pub mod scroll;
 pub mod style;
 pub mod text;

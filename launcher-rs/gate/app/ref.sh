@@ -3,12 +3,13 @@
 # usage: gate/app/ref.sh [tour steps, comma separated]   -> ~/.cache/velo-rs-gate/app/java/<step>.{png,json}
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-work=$HOME/.cache/velo-rs-gate/app
+work=${VELO_GATE_WORK:-$HOME/.cache/velo-rs-gate/app}
 steps=${1:-01-home,01a-library,03-settings}
-APP=$HOME/.velo-client-dev/launcher-app/1.6.1.5
+APP=${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}
 JH=/usr/lib/jvm/java-25-amazon-corretto
 mkdir -p "$work/classes"
-rm -rf "$work/java"; mkdir -p "$work/java"
+[ -n "${VELO_GATE_KEEP:-}" ] || rm -rf "$work/java"; mkdir -p "$work/java"   # VELO_GATE_KEEP=1: add steps to what is there
+if [ -n "${VELO_GATE_KEEP:-}" ]; then for s in ${steps//,/ }; do rm -f "$work/java/$s".*; done; mkdir -p "$work/keep"; mv "$work/java"/* "$work/keep"/ 2>/dev/null; fi
 "$here/fixtures.py" "$work/home-java" || exit 1
 CP="$APP/launcher.jar:$APP/gson-2.11.0.jar:$APP/webp-imageio-0.1.6.jar"
 $JH/bin/javac -d "$work/classes" -cp "$CP:$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar" "$here/DumpLauncher.java" || exit 1
@@ -23,4 +24,5 @@ INNER
 chmod +x "$inner"
 env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS flock /tmp/velo-gui.lock dbus-run-session -- kwin_wayland --virtual --xwayland --no-lockscreen --width 1920 --height 1080 --exit-with-session "$inner" > "$work/kwin.log" 2>&1
 ~/.cache/velo-bench/bench/cleanup.sh
+[ -d "$work/keep" ] && { mv "$work/keep"/* "$work/java"/ 2>/dev/null; rmdir "$work/keep"; }
 ls "$work/java"

@@ -1,0 +1,1278 @@
+//! One pack section of `ui/InstanceDetailView` (Mods / Resource packs / Shaders): the installed list with its rows, update
+//! checks and `VersionDropdown`, the "Add" panel with Modrinth search and a drop zone, and the Velo+ Addons card.
+
+use super::install::{self, InstallPlan, Refresh};
+use super::selection::PackSelection;
+use super::{chips, project_detail};
+use crate::screens::kit;
+use crate::shell::toasts;
+use crate::{data, res, skeleton, widgets};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Instant;
+use velo_core::data::installed_assets::{self, InstalledAsset, Kind};
+use velo_core::instance::Instance;
+use velo_core::modrinth::{self, ProjectVersion, SearchHit};
+use velo_ui::glass::glass;
+use velo_ui::prelude::*;
+
+const DISABLED_SUFFIX: &str = ".disabled";
+const LATEST_TTL_SECS: u64 = 600;
+
+thread_local! {
+    static LATEST_CACHE: RefCell<HashMap<String, (Option<ProjectVersion>, Instant)>> = RefCell::default();
+    static AUTHORS: RefCell<HashMap<String, String>> = RefCell::default();
+}
+
+pub fn is_disabled(name: &str) -> bool {
+    name.ends_with(DISABLED_SUFFIX)
+}
+
+/// The filename this file would have (and is recorded under) while enabled.
+pub fn enabled_name(name: &str) -> String {
+    name.strip_suffix(DISABLED_SUFFIX).unwrap_or(name).to_string()
+}
+
+/// Velo Client, Fabric API and the Addons jar are kept up to date by the launcher: never picked, toggled or deleted by hand.
+fn is_managed_file(kind: Kind, name: &str) -> bool {
+    kind == Kind::Mod && (name.starts_with("velo-client-") || name.starts_with("fabric-api-") || name.starts_with("velo-addons-"))
+}
+
+fn noun(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Mod => "mods",
+        Kind::ResourcePack => "resource packs",
+        Kind::ShaderPack => "shader packs",
+        _ => "files",
+    }
+}
+
+fn singular(noun: &str) -> &str {
+    noun.strip_suffix('s').unwrap_or(noun)
+}
+
+pub fn truncate(text: &str, max: usize) -> String {
+    let one: String = text.replace('\n', " ").trim().to_string();
+    if one.chars().count() <= max {
+        one
+    } else {
+        format!("{}\u{2026}", one.chars().take(max - 1).collect::<String>().trim())
+    }
+}
+
+pub fn format_count(n: i64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1000 {
+        format!("{:.1}K", n as f64 / 1000.0)
+    } else {
+        n.to_string()
+    }
+}
+
+fn size_of(file: &Path) -> String {
+    std::fs::metadata(file).map(|m| format!("{:.1} MB", m.len() as f64 / (1024.0 * 1024.0))).unwrap_or_default()
+}
+
+fn text_color() -> Rgba {
+    widgets::argb(crate::app::app().theme().text)
+}
+
+/// `iconView(url, size)`: the logo until the project's own icon is there.
+pub fn icon_view(ui: &mut Ui, url: Option<&str>, size: f64) -> NodeId {
+    let view = ui.image_view(res::resource("logo.png", size, size));
+    ui.set_fit_width(view, size);
+    ui.set_fit_height(view, size);
+    ui.set_preserve_ratio(view, true);
+    let holder = ui.stack(&[view]);
+    ui.set_pref_size(holder, size, size);
+    ui.set_min_size(holder, size, size);
+    ui.add_class(holder, "instance-icon-custom");
+    if let Some(url) = url.filter(|u| !u.trim().is_empty()) {
+        let (loader, url) = (crate::app::app().net.icons.clone(), url.to_string());
+        widgets::background(ui, move || loader.fetch(&url).and_then(|b| Image::from_bytes(&b)), move |ui, image| {
+            if let (true, Some(image)) = (ui.exists(view), image) {
+                ui.set_image(view, Some(image));
+            }
+        });
+    }
+    holder
+}
+
+/// The small "BUILT IN" chip with the Velo logo; hovering says what Velo has instead.
+pub fn builtin_badge(ui: &mut Ui, feature: Option<&str>) -> Option<NodeId> {
+    let feature = feature?;
+    let logo = ui.image_view(res::resource("logo.png", 12.0, 12.0));
+    let badge = ui.label("BUILT IN");
+    ui.set_graphic(badge, Some(logo));
+    ui.set_graphic_text_gap(badge, 5.0);
+    ui.add_class(badge, "builtin-badge");
+    let tip = Tooltip::new(&format!("Velo already has {feature} - turn it on in game with Right Shift, no extra mod needed.")).show_delay(150.0);
+    ui.install_tooltip(badge, tip);
+    Some(badge)
+}
+
+fn builtin_hint(ui: &mut Ui, slug: Option<&str>, title: &str) -> Option<NodeId> {
+    builtin_badge(ui, velo_core::data::builtins::feature_for(slug, Some(title)))
+}
+
+fn trash_button(ui: &mut Ui, action: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let glyph = icons::icon(ui, "trash", 16.0, Rgba::web("#A9A9B3"));
+    let remove = ui.button("");
+    ui.set_graphic(remove, Some(glyph));
+    ui.add_classes(remove, &["icon-button", "icon-button-flat", "row-remove"]);
+    widgets::tooltip(ui, remove, "Remove");
+    ui.on_action(remove, move |ui, _| action(ui));
+    remove
+}
+
+fn show_node(ui: &mut Ui, n: NodeId, on: bool) {
+    ui.set_shown(n, on);
+}
+
+/// What the section keeps while the installed list and the project page take turns.
+struct Pack {
+    instance: Instance,
+    kind: Kind,
+    folder: PathBuf,
+    host: NodeId,
+    container: NodeId,
+    attempted: RefCell<HashSet<String>>,
+    installed: RefCell<Option<(NodeId, Refresh)>>,
+}
+
+/// `buildPackTab`.
+pub fn build(ui: &mut Ui, instance: &Instance, kind: Kind, overlay_host: NodeId) -> NodeId {
+    let app = crate::app::app();
+    let folder = kind.folder(&app.env, data::id_of(instance));
+    let container = ui.stack(&[]);
+    ui.set_padding(container, (14.0, 4.0, 4.0, 4.0));
+    let pack = Rc::new(Pack { instance: instance.clone(), kind, folder, host: overlay_host, container, attempted: RefCell::default(), installed: RefCell::new(None) });
+
+    // the installed view is built once and kept: actions only refresh its rows, so the list keeps its scroll position
+    let show_installed: Rc<dyn Fn(&mut Ui)> = {
+        let pack = pack.clone();
+        Rc::new(move |ui| {
+            let existing = pack.installed.borrow().clone();
+            let node = match existing {
+                None => {
+                    let view = installed_view(ui, &pack);
+                    let node = view.0;
+                    *pack.installed.borrow_mut() = Some(view);
+                    node
+                }
+                Some((node, refresh)) => {
+                    refresh(ui);
+                    node
+                }
+            };
+            ui.set_children(pack.container, &[node]);
+            crate::shell::motion::popover(ui, node);
+        })
+    };
+    show_installed_cell(&pack, show_installed.clone());
+    show_installed(ui);
+    let main = ui.vbox(0.0, &[container]);
+    ui.set_vgrow(container, Priority::Always);
+    ui.add_class(main, "profile-section-panel");
+    ui.set_padding(main, 16.0);
+    glass::install(ui, main, 24.0);
+    ui.set_hgrow(main, Priority::Always);
+    ui.set_min_width(main, 0.0);
+    let installed_refresh: Refresh = {
+        let pack = pack.clone();
+        Rc::new(move |ui| {
+            let view = pack.installed.borrow().clone();
+            if let Some((_, refresh)) = view {
+                refresh(ui);
+            }
+        })
+    };
+    let add = add_panel(ui, &pack, installed_refresh);
+    let both = ui.hbox(14.0, &[main, add]);
+    ui.put_property(both, "velo.ownGlass", true);
+    both
+}
+
+thread_local! {
+    static SHOW_INSTALLED: RefCell<HashMap<String, Rc<dyn Fn(&mut Ui)>>> = RefCell::default();
+}
+
+fn pack_key(pack: &Pack) -> String {
+    format!("{}|{:?}", data::id_of(&pack.instance), pack.kind)
+}
+
+fn show_installed_cell(pack: &Rc<Pack>, f: Rc<dyn Fn(&mut Ui)>) {
+    SHOW_INSTALLED.with(|m| m.borrow_mut().insert(pack_key(pack), f));
+}
+
+fn show_installed_again(pack: &Rc<Pack>) -> Rc<dyn Fn(&mut Ui)> {
+    SHOW_INSTALLED.with(|m| m.borrow().get(&pack_key(pack)).cloned()).unwrap_or_else(|| Rc::new(|_| {}))
+}
+
+/// Opens a project's page; its back arrow returns to the installed list.
+fn open_detail(ui: &mut Ui, pack: &Rc<Pack>, project_id: String) {
+    let back = show_installed_again(pack);
+    project_detail::show(ui, pack.container, &pack.instance, pack.kind, pack.folder.clone(), project_id, back);
+}
+
+// ---- the "Add" panel ----
+
+fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
+    let (kind, instance) = (pack.kind, &pack.instance);
+    let mc = data::version_of(instance).to_string();
+    let noun = match kind {
+        Kind::Mod => "mods",
+        Kind::ResourcePack => "resource packs",
+        Kind::ShaderPack => "shaders",
+        _ => "files",
+    };
+    let title = widgets::label(ui, &format!("Add {noun}"), &["panel-title"]);
+    let source = widgets::label(ui, &format!("MODRINTH \u{b7} {mc}"), &["home-card-note"]);
+    let push = widgets::hspacer(ui);
+    let head = ui.hbox(0.0, &[title, push, source]);
+    ui.set_alignment(head, Pos::BaselineLeft);
+    let search = ui.text_field("");
+    ui.set_prompt_text(search, &format!("Search {noun} for {mc}"));
+    ui.add_class(search, "topbar-search-field");
+    let categories: &[&str] = match kind {
+        Kind::Mod => &["Popular", "Performance", "Utility", "Map", "Building"],
+        Kind::ResourcePack => &["Popular", "Vanilla-like", "PvP", "32x", "Dark"],
+        Kind::ShaderPack => &["Popular", "Light", "Realistic", "Fantasy"],
+        _ => &["Popular"],
+    };
+    let pills = ui.flow(6.0, 6.0, &[]);
+    let results = ui.vbox(2.0, &[]);
+    let scroll = ui.scroll_pane(Some(results));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_vgrow(scroll, Priority::Always);
+    let generation = Rc::new(Cell::new(0u64));
+    let load: Rc<dyn Fn(&mut Ui, String)> = {
+        let (pack, generation, installed) = (pack.clone(), generation.clone(), installed.clone());
+        Rc::new(move |ui, query| {
+            let mine = generation.get() + 1;
+            generation.set(mine);
+            let loading = skeleton::list(ui, 4);
+            ui.rebuild(results, &[loading]);
+            let (kind_name, mc) = (pack.kind.modrinth_project_type(), data::version_of(&pack.instance).to_string());
+            let (pack, generation, installed) = (pack.clone(), generation.clone(), installed.clone());
+            widgets::background(
+                ui,
+                move || {
+                    let sort = if query.trim().is_empty() { "downloads" } else { "relevance" };
+                    modrinth::search(&query, kind_name, Some(&mc), sort, 0, 20).ok().map(|r| r.hits)
+                },
+                move |ui, hits| {
+                    if mine != generation.get() || !ui.exists(results) {
+                        return;
+                    }
+                    ui.rebuild(results, &[]);
+                    let Some(hits) = hits else {
+                        let m = ui.label("Modrinth can't be reached right now.");
+                        ui.set_text_fill(m, text_color());
+                        ui.add(results, m);
+                        return;
+                    };
+                    for hit in &hits {
+                        let row = search_result_row(ui, &pack, hit, Some(installed.clone()));
+                        ui.add(results, row);
+                    }
+                    if hits.is_empty() {
+                        let m = ui.label("Nothing found.");
+                        ui.set_text_fill(m, text_color());
+                        ui.add(results, m);
+                    }
+                },
+            );
+        })
+    };
+    let active: Rc<Cell<Option<NodeId>>> = Rc::new(Cell::new(None));
+    for category in categories {
+        let pill = ui.button(category);
+        ui.set_classes(pill, &["button", "add-pill"]);
+        if active.get().is_none() {
+            active.set(Some(pill));
+            ui.add_class(pill, "add-pill-on");
+        }
+        let (load, active) = (load.clone(), active.clone());
+        let query = if *category == "Popular" { String::new() } else { category.to_lowercase() };
+        ui.on_action(pill, move |ui, _| {
+            if let Some(old) = active.get() {
+                ui.remove_class(old, "add-pill-on");
+            }
+            ui.add_class(pill, "add-pill-on");
+            active.set(Some(pill));
+            ui.clear_text(search);
+            load(ui, query.clone());
+        });
+        ui.add(pills, pill);
+    }
+    // 380 ms after the last keystroke
+    let debounce = ui.pause_transition(380.0);
+    {
+        let load = load.clone();
+        ui.set_on_finished(debounce, move |ui| {
+            let q = ui.get_text(search).trim().to_string();
+            load(ui, q);
+        });
+        ui.listen(search, Prop::Text, move |ui, _| ui.play_from_start(debounce));
+    }
+    // drop zone: files dragged in land in this section's folder
+    let what = if kind == Kind::Mod { ".jar files" } else { ".zip files" };
+    let drop_text = widgets::label(ui, &format!("Drop {what} here"), &["t-muted"]);
+    let upload = icons::icon(ui, "upload", 18.0, Rgba::web("#C9C2C3"));
+    let drop = ui.hbox(10.0, &[upload, drop_text]);
+    ui.set_alignment(drop, Pos::Center);
+    ui.add_class(drop, "add-drop");
+    ui.set_min_height(drop, 58.0);
+    ui.on_drag_over(drop, move |ui, e| {
+        if !e.files.is_empty() {
+            e.accept_transfer();
+            ui.add_class(drop, "add-drop-hover");
+        }
+        e.consume();
+    });
+    ui.add_event_handler(drop, EventType::DragExited, move |ui, _| ui.remove_class(drop, "add-drop-hover"));
+    {
+        let (folder, installed) = (pack.folder.clone(), installed.clone());
+        ui.on_drag_dropped(drop, move |ui, e| {
+            let done = copy_files(ui, &folder, &e.files);
+            e.set_drop_completed(done);
+            e.consume();
+            installed(ui);
+        });
+    }
+    {
+        let (folder, installed) = (pack.folder.clone(), installed.clone());
+        ui.on_mouse_clicked(drop, move |ui, _| {
+            let chooser = FileChooser::new("Choose files to add");
+            let (folder, installed) = (folder.clone(), installed.clone());
+            ui.show_open_multiple_dialog(chooser, move |ui, files| {
+                if files.is_empty() {
+                    return;
+                }
+                copy_files(ui, &folder, &files);
+                installed(ui);
+            });
+        });
+    }
+    let panel = ui.vbox(12.0, &[head, search, pills, scroll, drop]);
+    ui.add_classes(panel, &["profile-section-panel", "add-panel"]);
+    ui.set_padding(panel, (18.0, 16.0, 16.0, 16.0));
+    ui.set_min_width(panel, 340.0);
+    ui.set_pref_width(panel, 364.0);
+    ui.set_max_width(panel, 364.0);
+    glass::install(ui, panel, 24.0);
+    load(ui, String::new());
+    panel
+}
+
+fn copy_files(ui: &mut Ui, folder: &Path, files: &[PathBuf]) -> bool {
+    let mut done = false;
+    for file in files {
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let copied = std::fs::create_dir_all(folder).and_then(|()| std::fs::copy(file, folder.join(&name)).map(|_| ()));
+        match copied {
+            Ok(()) => done = true,
+            Err(e) => kit::inform(ui, AlertType::Error, &format!("Failed to add {name}"), Some(&format!("Failed to add {name}")), &e.to_string()),
+        }
+    }
+    done
+}
+
+/// A Modrinth hit as a list row: icon, name + BUILT IN, "by author \u{b7} downloads", Add.
+fn search_result_row(ui: &mut Ui, pack: &Rc<Pack>, hit: &SearchHit, installed: Option<Refresh>) -> NodeId {
+    let icon = icon_view(ui, hit.icon_url.as_deref(), 38.0);
+    ui.set_cursor(icon, Cursor::Hand);
+    let project = hit.project_id.clone();
+    {
+        let (p, id) = (pack.clone(), project.clone());
+        ui.on_mouse_clicked(icon, move |ui, _| open_detail(ui, &p, id.clone()));
+    }
+    let title = widgets::label(ui, &hit.title, &["t-strong"]);
+    {
+        let (p, id) = (pack.clone(), project.clone());
+        ui.on_mouse_clicked(title, move |ui, _| open_detail(ui, &p, id.clone()));
+    }
+    ui.set_cursor(title, Cursor::Hand);
+    ui.set_min_width(title, 0.0);
+    ui.set_text_overrun(title, Overrun::Ellipsis);
+    let title_row = ui.hbox(8.0, &[title]);
+    ui.set_alignment(title_row, Pos::CenterLeft);
+    ui.set_min_width(title_row, 0.0);
+    if let Some(b) = builtin_hint(ui, Some(&hit.slug), &hit.title) {
+        ui.set_min_width(b, USE_PREF_SIZE);
+        ui.add(title_row, b);
+    }
+    let by = widgets::label(ui, &if hit.author.trim().is_empty() { String::new() } else { format!("by {}", hit.author) }, &["mod-author"]);
+    ui.set_min_width(by, 0.0);
+    ui.set_text_overrun(by, Overrun::Ellipsis);
+    let downloads = widgets::label(ui, &format_count(hit.downloads), &["mod-downloads"]);
+    ui.set_min_width(downloads, USE_PREF_SIZE);
+    let dot = widgets::label(ui, "\u{b7}", &["mod-downloads"]);
+    let meta = ui.hbox(6.0, &[by, dot, downloads]);
+    ui.set_alignment(meta, Pos::CenterLeft);
+    ui.set_min_width(meta, 0.0);
+    ui.install_tooltip(title_row, Tooltip::new(&hit.description));
+    let text = ui.vbox(3.0, &[title_row, meta]);
+    ui.set_min_width(text, 0.0);
+    ui.set_hgrow(text, Priority::Always);
+    let progress = ui.progress_bar(0.0);
+    ui.set_pref_width(progress, 80.0);
+    ui.set_shown(progress, false);
+    // already in the profile (added here, installed by the launcher, or dropped in by hand): nothing to add
+    let env = crate::app::app().env.clone();
+    let have = installed_assets::load_all(&env, data::id_of(&pack.instance), pack.kind).iter().any(|a| a.project_id.as_deref() == Some(hit.project_id.as_str()))
+        || pack.kind == Kind::Mod && has_mod(&pack.folder, &hit.slug);
+    let add = ui.button(if have { "Installed" } else { "Add" });
+    ui.add_classes(add, &[if have { "button-sm" } else { "primary-button" }, "button-sm"]);
+    ui.set_min_width(add, 76.0);
+    ui.set_disable(add, have);
+    if !have {
+        wire_install(ui, pack, hit, add, progress, "Added", installed);
+    }
+    let row = ui.hbox(12.0, &[icon, text, progress, add]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "friend-row");
+    row
+}
+
+/// `PerformanceModsInstaller.hasMod`: a jar of this project's slug is in the folder.
+fn has_mod(folder: &Path, slug: &str) -> bool {
+    let slug = slug.to_lowercase();
+    std::fs::read_dir(folder).is_ok_and(|d| d.flatten().any(|e| {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        n.ends_with(".jar") && n.starts_with(&slug)
+    }))
+}
+
+/// Install button behaviour for a Modrinth hit: load versions, pick one (with dependencies), install, then flip the label.
+fn wire_install(ui: &mut Ui, pack: &Rc<Pack>, hit: &SearchHit, button: NodeId, progress: NodeId, done_text: &'static str, after: Option<Refresh>) {
+    let (pack, hit) = (pack.clone(), hit.clone());
+    ui.on_action(button, move |ui, _| {
+        ui.set_disable(button, true);
+        let (project, mc, kind_name) = (hit.project_id.clone(), data::version_of(&pack.instance).to_string(), pack.kind.modrinth_project_type());
+        let (pack, hit, after) = (pack.clone(), hit.clone(), after.clone());
+        widgets::background(
+            ui,
+            move || modrinth::versions(&project, Some(&mc), kind_name, "fabric").map_err(|e| e.to_string()),
+            move |ui, result| {
+                let versions = match result {
+                    Ok(v) => v,
+                    Err(e) => {
+                        ui.set_disable(button, false);
+                        kit::inform(ui, AlertType::Error, "Couldn't load versions", Some("Couldn't load versions"), &e);
+                        return;
+                    }
+                };
+                if versions.is_empty() {
+                    ui.set_disable(button, false);
+                    let why = format!(
+                        "{} has no version published{}",
+                        hit.title,
+                        if pack.kind.modrinth_project_type() == "mod" { format!(" for Minecraft {} on Fabric.", data::version_of(&pack.instance)) } else { " at all.".into() }
+                    );
+                    kit::inform(ui, AlertType::Error, "No compatible version", Some("No compatible version"), &why);
+                    return;
+                }
+                // stay on the results after installing: just flip this row's own button once it is done
+                let (pack2, after) = (pack.clone(), after.clone());
+                let confirm: Rc<dyn Fn(&mut Ui, InstallPlan)> = Rc::new(move |ui, plan| {
+                    let after = after.clone();
+                    let done: Refresh = Rc::new(move |ui| {
+                        ui.set_text(button, done_text);
+                        ui.set_disable(button, true);
+                        if let Some(a) = &after {
+                            a(ui);
+                        }
+                    });
+                    install::install_with_dependencies(ui, &pack2.instance, pack2.kind, pack2.folder.clone(), plan, None, progress, done);
+                });
+                install::show_version_picker(ui, pack.host, &pack.instance, &hit.title, versions, None, None, confirm);
+            },
+        );
+    });
+}
+
+// ---- the installed view ----
+
+struct Updates {
+    pending: RefCell<Vec<(String, InstalledAsset, ProjectVersion)>>,
+    on_change: RefCell<Option<Rc<dyn Fn(&mut Ui)>>>,
+}
+
+impl Updates {
+    fn changed(&self, ui: &mut Ui) {
+        let f = self.on_change.borrow().clone();
+        if let Some(f) = f {
+            f(ui);
+        }
+    }
+}
+
+fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
+    let kind = pack.kind;
+    let noun = noun(kind);
+    let installed_list = ui.vbox(0.0, &[]);
+    ui.add_class(installed_list, "mod-table");
+    let scroll = ui.scroll_pane(Some(installed_list));
+    ui.set_fit_to_width(scroll, true);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_vgrow(scroll, Priority::Always);
+    let count = widgets::label(ui, "", &["pack-count", "panel-title"]);
+    let filter = ui.text_field("");
+    ui.set_prompt_text(filter, "Filter");
+    let updates = Rc::new(Updates { pending: RefCell::default(), on_change: RefCell::new(None) });
+    let selection = PackSelection::new(ui, &pack.instance, kind, &pack.folder, noun);
+    let update_all = ui.button("");
+    ui.add_class(update_all, "update-all-button");
+    ui.set_shown(update_all, false);
+    let bulk_progress = ui.progress_bar(0.0);
+    ui.set_pref_width(bulk_progress, 120.0);
+    ui.set_shown(bulk_progress, false);
+
+    let refresh_cell: Rc<RefCell<Option<Refresh>>> = Rc::default();
+    let refresh: Refresh = {
+        let (pack, updates, selection, cell) = (pack.clone(), updates.clone(), selection.clone(), refresh_cell.clone());
+        Rc::new(move |ui| {
+            // keep the exact pixel offset: rows are rebuilt, the viewport shouldn't move
+            let content_h = ui.height(installed_list);
+            let viewport = ui.viewport_bounds(scroll).h;
+            let offset = ui.vvalue(scroll) * (content_h - viewport).max(0.0);
+            updates.pending.borrow_mut().clear();
+            updates.changed(ui);
+            let refresh = cell.borrow().clone().unwrap_or_else(|| Rc::new(|_| {}));
+            let query = ui.get_text(filter);
+            refresh_installed_list(ui, &pack, installed_list, refresh, &query, &updates, count, &selection);
+            if offset > 0.0 {
+                restore_scroll(ui, scroll, installed_list, offset);
+            }
+        })
+    };
+    *refresh_cell.borrow_mut() = Some(refresh.clone());
+
+    let update_text = widgets::label(ui, "", &["update-bar-text"]);
+    ui.set_hgrow(update_text, Priority::Always);
+    ui.set_max_width(update_text, MAX);
+    {
+        let (updates, noun) = (updates.clone(), noun);
+        *updates.on_change.borrow_mut() = Some(Rc::new({
+            let updates = updates.clone();
+            move |ui| {
+                let pending = updates.pending.borrow();
+                let n = pending.len();
+                let names: Vec<String> = pending.iter().take(3).map(|(_, a, _)| a.title.clone().or_else(|| a.filename.clone()).unwrap_or_default()).collect();
+                drop(pending);
+                ui.set_text(update_all, &if n == 1 { format!("Update 1 {}", singular(noun)) } else { format!("Update all ({n})") });
+                ui.set_shown(update_all, n > 0);
+                let head = if n == 1 { "1 update".to_string() } else { format!("{n} updates") };
+                ui.set_text(update_text, &format!("{head}{}", if names.is_empty() { String::new() } else { format!("  \u{b7}  {}", names.join(", ")) }));
+                ui.set_text(update_all, "Update all");
+            }
+        }));
+    }
+    {
+        let (pack, updates, refresh) = (pack.clone(), updates.clone(), refresh.clone());
+        ui.on_action(update_all, move |ui, _| {
+            let todo: Vec<(InstalledAsset, ProjectVersion)> = updates.pending.borrow().iter().map(|(_, a, v)| (a.clone(), v.clone())).collect();
+            if todo.is_empty() {
+                return;
+            }
+            ui.set_disable(update_all, true);
+            show_node(ui, bulk_progress, true);
+            let env = crate::app::app().env.clone();
+            let (id, kind, folder) = (data::id_of(&pack.instance).to_string(), pack.kind, pack.folder.clone());
+            let mc = data::version_of(&pack.instance).to_string();
+            let handle = std::sync::Mutex::new(ui.handle());
+            let refresh = refresh.clone();
+            widgets::background(
+                ui,
+                move || {
+                    let total = todo.len();
+                    for (i, (asset, newest)) in todo.iter().enumerate() {
+                        let label = format!("Updating {} of {total}...", i + 1);
+                        handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_text(update_all, &label));
+                        let sink = |fraction: f64| {
+                            let value = (i as f64 + fraction) / total as f64;
+                            handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(bulk_progress, value));
+                        };
+                        let _ = install::download_and_record(&env, &id, kind, &folder, newest, asset.filename.as_deref(), &sink);
+                        let key = cache_key(&id, &mc, kind, asset.project_id.as_deref().unwrap_or(""));
+                        LATEST_CACHE_PUT.with(|_| {});
+                        let _ = key;
+                    }
+                },
+                move |ui, ()| {
+                    show_node(ui, bulk_progress, false);
+                    ui.set_disable(update_all, false);
+                    refresh(ui);
+                },
+            );
+        });
+    }
+
+    let open_glyph = icons::icon(ui, "folder", 16.0, Rgba::web("#E4E4E8"));
+    let open_folder = widgets::button(ui, "", &["ghost-button"]);
+    ui.set_graphic(open_folder, Some(open_glyph));
+    ui.set_classes(open_folder, &["button", "glass-button", "icon-only"]);
+    widgets::tooltip(ui, open_folder, "Open folder");
+    {
+        let folder = pack.folder.clone();
+        ui.on_action(open_folder, move |ui, _| match std::fs::create_dir_all(&folder) {
+            Ok(()) => widgets::open_external(&folder.to_string_lossy()),
+            Err(e) => kit::inform(ui, AlertType::Error, "Couldn't open folder", Some("Couldn't open folder"), &e.to_string()),
+        });
+    }
+    {
+        let refresh = refresh.clone();
+        ui.listen(filter, Prop::Text, move |ui, _| refresh(ui));
+    }
+    let spacer = ui.region();
+    ui.set_hgrow(spacer, Priority::Always);
+    // next to the sidebar the page is narrower: buttons keep their full label, the search field gives way
+    ui.set_min_width(count, USE_PREF_SIZE);
+    ui.set_min_width(update_all, USE_PREF_SIZE);
+    ui.set_min_width(filter, 130.0);
+    ui.set_hgrow(filter, Priority::Always);
+    ui.set_max_width(filter, 320.0);
+    ui.set_min_width(spacer, 0.0);
+    let toolbar = ui.hbox(8.0, &[count, spacer, filter, open_folder]);
+    ui.add(toolbar, selection.mode_button);
+    ui.set_min_width(selection.mode_button, USE_PREF_SIZE);
+    ui.set_alignment(toolbar, Pos::CenterLeft);
+    ui.add_class(toolbar, "pack-toolbar");
+    let root = ui.vbox(12.0, &[toolbar]);
+    // updates as one amber bar under the toolbar: what's new, and Update all
+    ui.set_classes(update_all, &["button", "update-bar-button"]);
+    let upload = icons::icon_width(ui, "upload", 16.0, Rgba::web("#ffb347"), 2.2);
+    let update_bar = ui.hbox(12.0, &[upload, update_text, bulk_progress, update_all]);
+    ui.set_alignment(update_bar, Pos::CenterLeft);
+    ui.add_class(update_bar, "update-bar");
+    ui.add(root, update_bar);
+    // the bar follows the button: it shows with it
+    {
+        let sync = move |ui: &mut Ui, _: NodeId| {
+            let on = ui.is_visible(update_all);
+            ui.set_shown(update_bar, on);
+        };
+        ui.listen(update_all, Prop::Visible, sync);
+        sync(ui, update_all);
+    }
+    if kind == Kind::Mod {
+        let card = super::addons_card(ui, &pack.instance, refresh.clone());
+        ui.add(root, card);
+    }
+    ui.add(root, scroll);
+    ui.set_prompt_text(filter, "Filter");
+    // searching for something you don't have: no empty installed list taking the space
+    {
+        let sync = move |ui: &mut Ui, _: NodeId| {
+            let empty = ui.children(installed_list).is_empty();
+            ui.set_shown(scroll, !empty);
+        };
+        ui.listen(installed_list, Prop::Children, sync);
+    }
+    selection.set_refresh(refresh.clone());
+    refresh(ui);
+    let layered = ui.stack(&[root, selection.bar()]);
+    ui.set_child_alignment(selection.bar(), Pos::BottomCenter);
+    ui.set_margin(selection.bar(), (0.0, 0.0, 14.0, 0.0));
+    selection.install_keys(ui, layered);
+    (layered, refresh)
+}
+
+thread_local! {
+    static LATEST_CACHE_PUT: () = const { () };
+}
+
+fn cache_key(id: &str, mc: &str, kind: Kind, project: &str) -> String {
+    format!("{id}|{mc}|{kind:?}|{project}")
+}
+
+/// Re-applies a pixel scroll offset once the rebuilt rows have been laid out.
+fn restore_scroll(ui: &mut Ui, scroll: NodeId, content: NodeId, offset: f64) {
+    let apply = move |ui: &mut Ui| {
+        if !ui.exists(scroll) {
+            return;
+        }
+        let range = ui.height(content) - ui.viewport_bounds(scroll).h;
+        if range > 0.0 {
+            ui.set_vvalue(scroll, (offset / range).min(1.0));
+        }
+    };
+    apply(ui);
+    // rows arrive over a few frames: follow the growing list until the offset is reachable
+    let follow = ui.listen(content, Prop::Height, move |ui, _| apply(ui));
+    widgets::later(ui, 2000.0, move |ui| ui.unlisten(content, follow));
+    ui.run_later(apply);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: Refresh, filter_text: &str, updates: &Rc<Updates>, count: NodeId, selection: &PackSelection) {
+    let (kind, folder, instance) = (pack.kind, &pack.folder, &pack.instance);
+    let env = crate::app::app().env.clone();
+    ui.rebuild(list, &[]);
+    selection.begin_rows();
+    let _ = std::fs::create_dir_all(folder);
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(folder) {
+        Ok(d) => d.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect(),
+        Err(e) => {
+            let l = ui.label(&format!("Couldn't read folder: {e}"));
+            ui.set_text_fill(l, text_color());
+            ui.add(list, l);
+            return;
+        }
+    };
+    files.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let noun = noun(kind);
+    ui.set_text(count, &format!("{} {}", files.len(), if files.len() == 1 { singular(noun) } else { noun }));
+    if files.is_empty() {
+        let empty = widgets::label(ui, "Nothing installed yet. Click \"Add\" to browse Modrinth, or \"Import file\" for a file you downloaded.", &["empty-state"]);
+        ui.set_wrap_text(empty, true);
+        ui.add(list, empty);
+        return;
+    }
+    let known = installed_assets::as_map(installed_assets::load_all(&env, data::id_of(instance), kind));
+    let needle = filter_text.trim().to_lowercase();
+    type Make = Box<dyn FnOnce(&mut Ui)>;
+    let mut rows: Vec<Make> = Vec::new();
+    let mut unknown_files = Vec::new();
+    for file in files {
+        let file_name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let disabled = is_disabled(&file_name);
+        let asset = known.get(&enabled_name(&file_name)).cloned();
+        if asset.is_none() {
+            unknown_files.push(file.clone());
+        }
+        if !needle.is_empty() {
+            let hay = format!("{}{file_name}", asset.as_ref().map(|a| format!("{} ", a.title.clone().unwrap_or_default())).unwrap_or_default()).to_lowercase();
+            if !hay.contains(&needle) {
+                continue;
+            }
+        }
+        let (pack, refresh, updates, selection) = (pack.clone(), refresh.clone(), updates.clone(), selection.clone());
+        match asset {
+            Some(asset) => rows.push(Box::new(move |ui| {
+                let row = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates);
+                selection.decorate(ui, row, &file, true);
+                ui.add(list, row);
+            })),
+            None => rows.push(Box::new(move |ui| {
+                let row = unknown_row(ui, &pack, &file, disabled, refresh);
+                let selectable = !is_managed_file(pack.kind, &enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                selection.decorate(ui, row, &file, selectable);
+                ui.add(list, row);
+            })),
+        }
+    }
+    {
+        let selection = selection.clone();
+        rows.push(Box::new(move |ui| selection.end_rows(ui)));
+    }
+    add_rows_in_batches(ui, list, rows);
+    auto_identify(ui, pack, unknown_files, refresh_of(pack, list, updates));
+}
+
+fn refresh_of(pack: &Rc<Pack>, _list: NodeId, _updates: &Rc<Updates>) -> Refresh {
+    let pack = pack.clone();
+    Rc::new(move |ui| {
+        let view = pack.installed.borrow().clone();
+        if let Some((_, refresh)) = view {
+            refresh(ui);
+        }
+    })
+}
+
+thread_local! {
+    static ROWS_GENERATION: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The first screenful of rows now and the rest over the next frames; a newer refresh cancels an older one.
+fn add_rows_in_batches(ui: &mut Ui, list: NodeId, rows: Vec<Box<dyn FnOnce(&mut Ui)>>) {
+    let generation = ROWS_GENERATION.with(|g| {
+        g.set(g.get() + 1);
+        g.get()
+    });
+    let mut rows = rows.into_iter();
+    for row in rows.by_ref().take(24) {
+        row(ui);
+    }
+    let rest: Rc<RefCell<std::vec::IntoIter<Box<dyn FnOnce(&mut Ui)>>>> = Rc::new(RefCell::new(rows.collect::<Vec<_>>().into_iter()));
+    if rest.borrow().len() == 0 {
+        return;
+    }
+    fn step(ui: &mut Ui, list: NodeId, generation: u64, rest: Rc<RefCell<std::vec::IntoIter<Box<dyn FnOnce(&mut Ui)>>>>) {
+        if ROWS_GENERATION.with(Cell::get) != generation || !ui.exists(list) {
+            return;
+        }
+        let start = Instant::now();
+        // ~8 ms of row building per frame keeps scrolling and animations smooth
+        loop {
+            let next = rest.borrow_mut().next();
+            match next {
+                Some(row) => row(ui),
+                None => return,
+            }
+            if start.elapsed().as_millis() >= 8 {
+                break;
+            }
+        }
+        ui.run_later(move |ui| step(ui, list, generation, rest));
+    }
+    ui.run_later(move |ui| step(ui, list, generation, rest));
+}
+
+fn set_file_enabled(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, enable: bool, refresh: &Refresh) {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let target = if enable { enabled_name(&name) } else if is_disabled(&name) { name.clone() } else { format!("{name}{DISABLED_SUFFIX}") };
+    if target != name {
+        if let Err(e) = std::fs::rename(file, file.with_file_name(&target)) {
+            explain_file_problem(ui, &pack.instance, file, if enable { "turn on" } else { "turn off" }, &e);
+        }
+    }
+    refresh(ui);
+}
+
+fn enabled_toggle(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh) -> NodeId {
+    let toggle = ui.check_box("");
+    ui.set_selected(toggle, !disabled);
+    widgets::tooltip(ui, toggle, if disabled { "Disabled - click to enable" } else { "Enabled - click to disable without removing it" });
+    let (pack, file) = (pack.clone(), file.to_path_buf());
+    ui.on_action(toggle, move |ui, _| {
+        let on = ui.is_selected(toggle);
+        set_file_enabled(ui, &pack, &file, on, &refresh);
+    });
+    toggle
+}
+
+/// Deletes a mod/pack file, saying why when it can't.
+pub fn delete_file(ui: &mut Ui, instance: &Instance, file: &Path) -> bool {
+    match std::fs::remove_file(file) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => {
+            explain_file_problem(ui, instance, file, "remove", &e);
+            false
+        }
+    }
+}
+
+fn explain_file_problem(ui: &mut Ui, instance: &Instance, file: &Path, what: &str, e: &std::io::Error) {
+    velo_system::log::warn(format!("Couldn't {what} {}", file.display()), Some(e));
+    let running = velo_system::running::count_running(data::id_of(instance)) > 0;
+    let message = e.to_string();
+    let why = if running {
+        "The game is still running with this profile and has the file open - close Minecraft and try again.".to_string()
+    } else if e.kind() == std::io::ErrorKind::PermissionDenied || message.contains("used by another process") {
+        "Another program has the file open (often a running game or an antivirus scan) - close Minecraft and try again.".to_string()
+    } else {
+        format!("Windows refused it: {message}")
+    };
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Warning);
+    dialog.header_text = Some(format!("Couldn't {what} {name}"));
+    dialog.content_text = Some(why);
+    ui.show_alert(crate::app::app().shell().win, dialog, |_, _| {});
+}
+
+#[allow(clippy::too_many_arguments)]
+fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>) -> NodeId {
+    let (kind, instance) = (pack.kind, &pack.instance);
+    let title_text = asset.title.clone().unwrap_or_default();
+    let icon = icon_view(ui, asset.icon_url.as_deref(), 40.0);
+    ui.set_cursor(icon, Cursor::Hand);
+    let project = asset.project_id.clone().unwrap_or_default();
+    {
+        let (p, id) = (pack.clone(), project.clone());
+        ui.on_mouse_clicked(icon, move |ui, _| open_detail(ui, &p, id.clone()));
+    }
+    let title = ui.label(&format!("{title_text}{}", if disabled { "  (disabled)" } else { "" }));
+    ui.set_font(title, FontSpec::new("Geist", 13.0).weight(700));
+    ui.set_text_fill(title, text_color());
+    let chip = version_chip(ui, pack, asset, {
+        let (pack, refresh, file) = (pack.clone(), refresh.clone(), file.to_path_buf());
+        let old = asset.filename.clone().unwrap_or_default();
+        Rc::new(move |ui, version| {
+            // picking a version for a disabled one means you want to use it: it comes back enabled
+            if disabled {
+                let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let _ = std::fs::rename(&file, file.with_file_name(enabled_name(&name)));
+            }
+            install::install_picked(ui, &pack.instance, pack.kind, pack.folder.clone(), version, old.clone(), refresh.clone());
+        })
+    });
+    let author = author_label(ui, file, asset.project_id.as_deref());
+    let chip_row = ui.hbox(8.0, &[chip, author]);
+    ui.set_alignment(chip_row, Pos::CenterLeft);
+    let info = ui.vbox(2.0, &[title, chip_row]);
+    if let Some(b) = builtin_hint(ui, None, &title_text) {
+        ui.set_min_width(b, USE_PREF_SIZE);
+        ui.set_max_width(b, USE_PREF_SIZE);
+        ui.add(info, b);
+    }
+    if kind == Kind::Mod {
+        for rule in velo_core::data::server_profiles::badges_for(&crate::app::app().env, file, Some(asset)) {
+            let badge = widgets::label(ui, &rule, &["server-rule-badge"]);
+            ui.add(info, badge);
+        }
+    }
+    ui.set_hgrow(info, Priority::Always);
+    let progress = ui.progress_bar(0.0);
+    ui.set_pref_width(progress, 90.0);
+    ui.set_shown(progress, false);
+    let update_badge = widgets::button(ui, "", &["row-update-button"]);
+    ui.set_shown(update_badge, false);
+    if !disabled {
+        check_for_update(ui, pack, asset, update_badge, progress, refresh.clone(), updates);
+    }
+    let remove = {
+        let (pack, refresh, file, asset) = (pack.clone(), refresh.clone(), file.to_path_buf(), asset.clone());
+        trash_button(ui, move |ui| {
+            if delete_file(ui, &pack.instance, &file) {
+                let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let _ = installed_assets::forget(&crate::app::app().env, data::id_of(&pack.instance), pack.kind, &enabled_name(&name));
+                let _ = &asset;
+            }
+            refresh(ui);
+        })
+    };
+    let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
+    let row = ui.hbox(12.0, &[icon, info, progress, update_badge, remove, toggle]);
+    ui.add_class(row, "mod-row");
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
+    let _ = instance;
+    row
+}
+
+fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh) -> NodeId {
+    let kind = pack.kind;
+    let name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    let (is_velo, is_api, is_addons) = (name.starts_with("velo-client-"), name.starts_with("fabric-api-"), name.starts_with("velo-addons-"));
+    let protected = kind == Kind::Mod && (is_velo || is_api || is_addons);
+    let icon = icon_view(ui, None, 40.0);
+    let suffix = if is_velo {
+        "  (Velo Client)"
+    } else if is_api {
+        "  (Fabric API - required)"
+    } else if is_addons {
+        "  (Addons - managed in the card above)"
+    } else {
+        ""
+    };
+    let label = ui.label(&format!("{name}{suffix}{}", if disabled { "  (disabled)" } else { "" }));
+    ui.set_text_fill(label, text_color());
+    let size = widgets::label(ui, &if protected { size_of(file) } else { format!("{}  \u{b7}  not on Modrinth", size_of(file)) }, &["version-tag"]);
+    ui.set_text_fill(size, text_color());
+    let size_row = ui.hbox(8.0, &[size]);
+    ui.set_alignment(size_row, Pos::CenterLeft);
+    if kind == Kind::Mod {
+        let author = author_label(ui, file, None);
+        ui.add(size_row, author);
+    }
+    let info = ui.vbox(2.0, &[label, size_row]);
+    ui.set_hgrow(info, Priority::Always);
+    let row = ui.hbox(12.0, &[icon, info]);
+    if !protected {
+        let remove = {
+            let (pack, refresh, file) = (pack.clone(), refresh.clone(), file.to_path_buf());
+            trash_button(ui, move |ui| {
+                delete_file(ui, &pack.instance, &file);
+                refresh(ui);
+            })
+        };
+        let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
+        ui.add_all(row, &[remove, toggle]);
+    } else {
+        let managed = widgets::label(ui, "Managed", &["badge", "badge-grey"]);
+        ui.add(row, managed);
+    }
+    ui.add_class(row, "mod-row");
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
+    row
+}
+
+/// "by CaffeineMC" from the mod jar's fabric.mod.json (read once in the background, cached per file and date).
+fn author_label(ui: &mut Ui, file: &Path, project_id: Option<&str>) -> NodeId {
+    let label = widgets::label(ui, "", &["mod-author"]);
+    ui.set_min_width(label, 0.0);
+    ui.set_text_overrun(label, Overrun::Ellipsis);
+    let Ok(modified) = std::fs::metadata(file).and_then(|m| m.modified()) else { return label };
+    let stamp = modified.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let key = format!("{}@{stamp}", file.display());
+    if let Some(cached) = AUTHORS.with(|a| a.borrow().get(&key).cloned()) {
+        ui.set_text(label, &if cached.is_empty() { String::new() } else { format!("by {cached}") });
+        return label;
+    }
+    let (file, project) = (file.to_path_buf(), project_id.map(str::to_string));
+    widgets::background(
+        ui,
+        move || {
+            let mut authors = read_authors(&file).unwrap_or_default();
+            if authors.is_empty() {
+                // packs, shaders and mods without authors in their file: the Modrinth project's owner
+                if let Some(p) = project {
+                    authors = modrinth::owner(&p);
+                }
+            }
+            authors
+        },
+        move |ui, authors| {
+            AUTHORS.with(|a| a.borrow_mut().insert(key, authors.clone()));
+            if ui.exists(label) {
+                ui.set_text(label, &if authors.is_empty() { String::new() } else { format!("by {authors}") });
+            }
+        },
+    );
+    label
+}
+
+fn read_authors(file: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(file).ok()?).ok()?;
+    let mut entry = zip.by_name("fabric.mod.json").ok()?;
+    let mut text = String::new();
+    entry.read_to_string(&mut text).ok()?;
+    let json = velo_core::modinfo::lenient_json(&text)?;
+    let names: Vec<String> = json
+        .get("authors")?
+        .as_array()?
+        .iter()
+        .filter_map(|a| a.as_str().map(str::to_string).or_else(|| a.get("name").and_then(|n| n.as_str()).map(str::to_string)))
+        .collect();
+    Some(match names.len() {
+        0..=2 => names.join(", "),
+        n => format!("{}, {} +{}", names[0], names[1], n - 2),
+    })
+}
+
+/// Looks every unrecognized file up on Modrinth by sha1 automatically: two requests for all of them.
+fn auto_identify(ui: &mut Ui, pack: &Rc<Pack>, files: Vec<PathBuf>, refresh: Refresh) {
+    let mut todo = Vec::new();
+    for file in files {
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let enabled = enabled_name(&name);
+        if is_managed_file(Kind::Mod, &enabled) && pack.kind == Kind::Mod || enabled.starts_with("velo-client-") || enabled.starts_with("fabric-api-") || enabled.starts_with("velo-addons-") {
+            continue;
+        }
+        if !pack.attempted.borrow_mut().insert(name) {
+            continue;
+        }
+        todo.push(file);
+    }
+    if todo.is_empty() {
+        return;
+    }
+    let (env, id, kind) = (crate::app::app().env.clone(), data::id_of(&pack.instance).to_string(), pack.kind);
+    let pack = pack.clone();
+    let names: Vec<String> = todo.iter().map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+    widgets::background(
+        ui,
+        move || -> Result<bool, ()> {
+            let mut by_hash: Vec<(String, PathBuf)> = Vec::new();
+            for file in &todo {
+                if let Ok(sha) = velo_core::download::sha1_of(file) {
+                    by_hash.push((sha, file.clone()));
+                }
+            }
+            let hashes: Vec<String> = by_hash.iter().map(|(h, _)| h.clone()).collect();
+            let versions = modrinth::versions_by_sha1(&hashes).map_err(|_| ())?;
+            let ids: Vec<String> = versions.values().map(|v| v.project_id.clone()).collect::<HashSet<_>>().into_iter().collect();
+            let projects: HashMap<String, modrinth::Project> = modrinth::projects(&ids).map_err(|_| ())?.into_iter().map(|p| (p.id.clone(), p)).collect();
+            let mut recorded = false;
+            for (sha, v) in &versions {
+                let Some(project) = projects.get(&v.project_id) else { continue };
+                let Some((_, file)) = by_hash.iter().find(|(h, _)| h == sha) else { continue };
+                let name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                let asset = InstalledAsset {
+                    project_id: Some(project.id.clone()),
+                    version_id: Some(v.id.clone()),
+                    filename: Some(name),
+                    title: Some(project.title.clone()),
+                    description: Some(project.description.clone()),
+                    icon_url: project.icon_url.clone(),
+                    version_number: v.version_number.clone(),
+                    project_type: Some(kind.modrinth_project_type().to_string()),
+                    ..Default::default()
+                };
+                let _ = installed_assets::record(&env, &id, kind, asset);
+                recorded = true;
+            }
+            Ok(recorded)
+        },
+        move |ui, result| match result {
+            Ok(true) => refresh(ui),
+            Ok(false) => {}
+            // offline or throttled: let the next refresh try these again
+            Err(()) => {
+                let mut attempted = pack.attempted.borrow_mut();
+                for n in &names {
+                    attempted.remove(n);
+                }
+            }
+        },
+    );
+}
+
+fn check_for_update(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, badge: NodeId, progress: NodeId, refresh: Refresh, updates: &Rc<Updates>) {
+    let Some(project) = asset.project_id.clone() else { return };
+    let (kind, mc, id) = (pack.kind, data::version_of(&pack.instance).to_string(), data::id_of(&pack.instance).to_string());
+    let key = cache_key(&id, &mc, kind, &project);
+    let apply: Rc<dyn Fn(&mut Ui, Option<ProjectVersion>)> = {
+        let (pack, asset, updates) = (pack.clone(), asset.clone(), updates.clone());
+        Rc::new(move |ui, newest| {
+            let Some(newest) = newest.filter(|n| Some(&n.id) != asset.version_id.as_ref()) else { return };
+            if !ui.exists(badge) {
+                return;
+            }
+            let filename = asset.filename.clone().unwrap_or_default();
+            updates.pending.borrow_mut().retain(|(f, ..)| *f != filename);
+            updates.pending.borrow_mut().push((filename.clone(), asset.clone(), newest.clone()));
+            updates.changed(ui);
+            ui.set_text(badge, &format!("Update to {}", newest.version_number.clone().unwrap_or_default()));
+            ui.set_shown(badge, true);
+            let (pack, asset, updates, refresh, newest) = (pack.clone(), asset.clone(), updates.clone(), refresh.clone(), newest.clone());
+            ui.on_action(badge, move |ui, _| {
+                ui.set_shown(badge, false);
+                updates.pending.borrow_mut().retain(|(f, ..)| *f != filename);
+                updates.changed(ui);
+                let (pack2, asset2, refresh2) = (pack.clone(), asset.clone(), refresh.clone());
+                let confirm: Rc<dyn Fn(&mut Ui, InstallPlan)> = Rc::new(move |ui, plan| {
+                    install::install_with_dependencies(ui, &pack2.instance, pack2.kind, pack2.folder.clone(), plan, asset2.filename.clone(), progress, refresh2.clone());
+                });
+                install::show_version_picker(
+                    ui,
+                    pack.host,
+                    &pack.instance,
+                    asset.title.as_deref().unwrap_or(""),
+                    vec![newest.clone()],
+                    asset.version_id.clone(),
+                    Some(kind.modrinth_project_type().to_string()),
+                    confirm,
+                );
+            });
+        })
+    };
+    let cached = LATEST_CACHE.with(|c| c.borrow().get(&key).filter(|(_, at)| at.elapsed().as_secs() < LATEST_TTL_SECS).cloned());
+    if let Some((newest, _)) = cached {
+        apply(ui, newest);
+        return;
+    }
+    widgets::background(
+        ui,
+        move || {
+            let versions = modrinth::versions(&project, Some(&mc), kind.modrinth_project_type(), "fabric").unwrap_or_default();
+            versions.into_iter().max_by(|a, b| a.date_published.cmp(&b.date_published))
+        },
+        move |ui, newest| {
+            LATEST_CACHE.with(|c| c.borrow_mut().insert(key, (newest.clone(), Instant::now())));
+            apply(ui, newest);
+        },
+    );
+}
+
+/// `VersionDropdown.chip`: "v0.6.2" and a chevron; opens every version made for this profile's Minecraft version.
+fn version_chip(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, on_pick: Rc<dyn Fn(&mut Ui, ProjectVersion)>) -> NodeId {
+    let chip = ui.button(&format!("v{}", asset.version_number.clone().unwrap_or_default()));
+    let chevron = icons::icon_width(ui, "chevron-down", 12.0, Rgba::web("#A9A9B3"), 2.2);
+    ui.set_graphic(chip, Some(chevron));
+    ui.set_content_display(chip, ContentDisplay::Right);
+    ui.add_class(chip, "version-chip");
+    let (pack, asset) = (pack.clone(), asset.clone());
+    ui.on_action(chip, move |ui, _| open_version_dropdown(ui, chip, &pack, &asset, on_pick.clone()));
+    chip
+}
+
+fn open_version_dropdown(ui: &mut Ui, chip: NodeId, pack: &Rc<Pack>, asset: &InstalledAsset, on_pick: Rc<dyn Fn(&mut Ui, ProjectVersion)>) {
+    let mc = data::version_of(&pack.instance).to_string();
+    let list = ui.vbox(2.0, &[]);
+    let loading = skeleton::list(ui, 4);
+    ui.add(list, loading);
+    let header = widgets::label(ui, &format!("Versions for Minecraft {mc}"), &["version-menu-header"]);
+    let scroll = ui.scroll_pane(Some(list));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_max_height(scroll, 320.0);
+    ui.add_class(scroll, "scroll-pane");
+    let content = ui.vbox(6.0, &[header, scroll]);
+    let Some(popup) = crate::shell::popover::show(ui, chip, content, crate::shell::popover::Side::BelowRight, 320.0) else { return };
+    let (project, kind_name) = (asset.project_id.clone().unwrap_or_default(), pack.kind.modrinth_project_type());
+    let current_id = asset.version_id.clone();
+    let mc2 = mc.clone();
+    widgets::background(
+        ui,
+        move || {
+            modrinth::versions(&project, Some(&mc2), kind_name, "fabric").ok().map(|mut v| {
+                v.sort_by(|a, b| b.date_published.cmp(&a.date_published));
+                v
+            })
+        },
+        move |ui, versions| {
+            if !ui.exists(list) {
+                return;
+            }
+            ui.rebuild(list, &[]);
+            let Some(versions) = versions.filter(|v| !v.is_empty()) else {
+                let none = widgets::label(ui, &format!("No versions for Minecraft {mc}"), &["t-muted"]);
+                ui.add(list, none);
+                return;
+            };
+            for (i, version) in versions.iter().enumerate() {
+                let current = Some(&version.id) == current_id.as_ref();
+                let row = version_menu_row(ui, version, current, i == 0);
+                let (version, on_pick) = (version.clone(), on_pick.clone());
+                ui.on_mouse_clicked(row, move |ui, _| {
+                    ui.hide_popup(popup);
+                    if !current {
+                        on_pick(ui, version.clone());
+                    }
+                });
+                ui.add(list, row);
+                chips::cascade(ui, row, i);
+            }
+        },
+    );
+}
+
+fn version_menu_row(ui: &mut Ui, version: &ProjectVersion, current: bool, newest: bool) -> NodeId {
+    let number = widgets::label(ui, version.version_number.as_deref().unwrap_or(""), &["version-menu-number"]);
+    let when = widgets::label(ui, &super::changelog::age(version.date_published.as_deref()), &["t-muted"]);
+    let text = ui.vbox(1.0, &[number, when]);
+    ui.set_hgrow(text, Priority::Always);
+    let row = ui.hbox(8.0, &[text]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "version-menu-row");
+    if current {
+        ui.add_class(row, "version-menu-row-current");
+    }
+    let kind = version.version_type.clone().unwrap_or_else(|| "release".into());
+    if kind != "release" {
+        let t = widgets::label(ui, if kind == "beta" { "Beta" } else { "Alpha" }, &["version-tag-pill", "version-tag-beta"]);
+        ui.add(row, t);
+    }
+    if newest {
+        let t = widgets::label(ui, "Newest", &["version-tag-pill", "version-tag-newest"]);
+        ui.add(row, t);
+    }
+    if current {
+        let check = icons::icon_width(ui, "check", 16.0, Rgba::web("#7dd3a0"), 2.4);
+        ui.add(row, check);
+    } else {
+        let gap = ui.region();
+        ui.set_min_width(gap, 16.0);
+        ui.add(row, gap);
+    }
+    let notes = super::changelog::preview(version.changelog.as_deref(), 420);
+    if !notes.is_empty() {
+        ui.install_tooltip(row, Tooltip::new(&notes).show_delay(250.0));
+    }
+    row
+}
+
+pub fn toast(ui: &mut Ui, node: NodeId, text: &str) {
+    toasts::show(ui, node, "info", "#7dbbff", text);
+}

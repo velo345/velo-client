@@ -4,6 +4,8 @@
 mod app;
 mod data;
 mod gate;
+mod gate_b;
+mod gate_a;
 mod launch;
 mod profiles;
 mod res;

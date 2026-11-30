@@ -4,7 +4,7 @@
 # usage: gate/app/run.sh [--rust-only] [steps, comma separated]   -> ~/.cache/velo-rs-gate/app/{java,rust}
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-work=$HOME/.cache/velo-rs-gate/app
+work=${VELO_GATE_WORK:-$HOME/.cache/velo-rs-gate/app}
 rust_only=0
 [ "${1:-}" = "--rust-only" ] && { rust_only=1; shift; }
 steps=${1:-01-home,01a-library,03-settings}
@@ -15,7 +15,7 @@ bin=$here/../../target/debug/velo-launcher
 # what the Java launcher carries inside its jar (gamejars/, modconfig/), for the profiles in the fixtures
 if [ ! -f "$work/resources/gamejars/1.21.11.vulkan" ]; then
 	mkdir -p "$work/unpack" "$work/resources"
-	unzip -qo ~/.velo-client-dev/launcher-app/1.6.1.5/launcher.jar 'net/veloclient/launcher/modconfig/*' 'net/veloclient/launcher/gamejars/1.21.11.jar' \
+	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}/launcher.jar" 'net/veloclient/launcher/modconfig/*' 'net/veloclient/launcher/gamejars/1.21.11.jar' \
 		'net/veloclient/launcher/gamejars/1.21.4.jar' 'net/veloclient/launcher/gamejars/26.2.jar' 'net/veloclient/launcher/gamejars/1.8.9.jar' 'net/veloclient/launcher/gamejars/*.vulkan' -d "$work/unpack"
 	cp -r "$work/unpack/net/veloclient/launcher/." "$work/resources/"
 	rm -rf "$work/unpack"

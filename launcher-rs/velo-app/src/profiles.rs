@@ -150,7 +150,7 @@ pub fn import(ui: &mut Ui) {
 
 pub fn confirm_delete(ui: &mut Ui, instance: Instance) {
     let app = app();
-    let mut dialog = Dialog::alert(AlertType::Confirmation);
+    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
     dialog.title = "Delete Profile".into();
     dialog.header_text = Some(format!("Delete \"{}\"?", data::name_of(&instance)));
     dialog.content_text = Some("This deletes its mods, saves, and config. This can't be undone.".into());

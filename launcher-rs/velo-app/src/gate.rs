@@ -68,8 +68,10 @@ pub fn run(mut ui: Ui, boot: Boot, out: &Path) -> i32 {
                 crate::shell::menus::show_notifications(&app, &mut ui, bar.bell());
             }
             other => {
-                eprintln!("unknown step {other}");
-                continue;
+                if !crate::gate_a::step(&app, &mut ui, other) && !crate::gate_b::step(&app, &mut ui, other) {
+                    eprintln!("unknown step {other}");
+                    continue;
+                }
             }
         }
         pulse(&mut ui, 5100);

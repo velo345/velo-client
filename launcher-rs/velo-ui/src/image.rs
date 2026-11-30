@@ -98,6 +98,16 @@ impl Image {
         Some(Image::from_skia(images::raster_from_data(&info, Data::new_copy(&bytes), width * 4)?))
     }
 
+    /// Premultiplied 0xAARRGGBB pixels (what a software renderer produces).
+    pub fn from_argb_premul(width: usize, height: usize, pixels: &[u32]) -> Option<Image> {
+        let mut bytes = Vec::with_capacity(width * height * 4);
+        for p in pixels.iter().take(width * height) {
+            bytes.extend_from_slice(&p.to_le_bytes());
+        }
+        let info = ImageInfo::new((width as i32, height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
+        Some(Image::from_skia(images::raster_from_data(&info, Data::new_copy(&bytes), width * 4)?))
+    }
+
     pub fn width(&self) -> f64 {
         self.width
     }

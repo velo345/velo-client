@@ -4,7 +4,7 @@ import json, shutil, sys
 from pathlib import Path
 
 home = Path(sys.argv[1])
-assert '.cache/velo-rs-gate/app' in str(home), 'only inside the gate folder'
+assert ".cache/velo-rs-gate/app" in str(home), "only inside the gate folder"
 shutil.rmtree(home, ignore_errors=True)
 root = home / '.velo-client-dev'
 NOW = 1796000000000          # a fixed "now" far enough back for "x days ago" texts to be stable within a run

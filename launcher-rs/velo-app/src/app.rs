@@ -225,6 +225,7 @@ impl App {
             "home" => home::show(self, ui),
             "library" => screens::library::show(self, ui),
             "settings" => screens::settings::show(self, ui),
+            "news" => screens::news::view::show_news(self, ui),
             other => screens::not_ported::show(self, ui, other),
         }
     }
@@ -486,8 +487,14 @@ impl App {
         screens::not_ported::build(self, ui, &format!("The log of {} ({})", data::name_of(&running.instance), running.log_file.display()));
     }
 
-    pub fn show_news_post(self: &Rc<Self>, ui: &mut Ui, _post: &Value) {
-        screens::not_ported::show(self, ui, "news");
+    pub fn show_news_post(self: &Rc<Self>, ui: &mut Ui, post: &Value) {
+        screens::news::view::show_news_post(self, ui, post);
+    }
+
+    /// `NewsHost.seen(feed)`: the fresh feed is the one the badges count from.
+    pub fn set_news_feed(&self, ui: &mut Ui, feed: Value) {
+        self.state.borrow_mut().news_feed = Some(feed);
+        self.update_news_badge(ui);
     }
 
     pub fn join_friend_server(self: &Rc<Self>, ui: &mut Ui, address: &str) {
@@ -786,7 +793,7 @@ impl App {
     }
 
     pub fn show_placeholder_alert(&self, ui: &mut Ui, title: &str, message: &str) {
-        let mut dialog = Dialog::alert(AlertType::Information);
+        let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Information);
         dialog.title = title.into();
         dialog.header_text = Some(title.into());
         dialog.content_text = Some(message.into());

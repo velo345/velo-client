@@ -25,6 +25,10 @@ public class DumpLauncher {
 		Thread watcher = new Thread(() -> watch(out));
 		watcher.setDaemon(true);
 		watcher.start();
+		// the tour hides a dialog right after its picture, before the boxes are dumped: keep what the last look saw
+		Thread sampler = new Thread(DumpLauncher::sampleDialogs);
+		sampler.setDaemon(true);
+		sampler.start();
 		var main = Class.forName("net.veloclient.launcher.LauncherApp").getDeclaredMethod("main", String[].class);
 		main.setAccessible(true);
 		main.invoke(null, (Object) args);
@@ -48,6 +52,40 @@ public class DumpLauncher {
 		}
 	}
 
+	static volatile List<String> lastDialogs = new ArrayList<>();
+	static volatile long lastDialogsAt;
+
+	static void sampleDialogs() {
+		while (true) {
+			try {
+				Thread.sleep(60);
+				Platform.runLater(() -> {
+					try {
+						List<String> found = new ArrayList<>();
+						int n = 0;
+						for (Window w : Window.getWindows()) {
+							if (!w.isShowing() || !(w instanceof javafx.stage.Stage st) || st.getOwner() == null) continue;
+							JsonArray all = new JsonArray();
+							Node root = w.getScene().getRoot();
+							walk(root, "d" + n++, all, root);
+							found.add(all.toString());
+						}
+						if (!found.isEmpty()) {
+							lastDialogs = found;
+							lastDialogsAt = System.currentTimeMillis();
+						}
+					} catch (Exception e) {
+						e.printStackTrace();
+					}
+				});
+			} catch (IllegalStateException e) {
+				// the toolkit is not up yet
+			} catch (Exception e) {
+				e.printStackTrace();
+			}
+		}
+	}
+
 	static void dump(Path file) {
 		try {
 			JsonArray all = new JsonArray();
@@ -55,8 +93,19 @@ public class DumpLauncher {
 			for (Window w : Window.getWindows()) {
 				if (!w.isShowing()) continue;
 				Node root = w.getScene().getRoot();
-				boolean main = w instanceof javafx.stage.Stage;
+				// a dialog is a Stage too, but it belongs to the main window: it dumps under "o" like a popup
+				boolean main = w instanceof javafx.stage.Stage st && st.getOwner() == null;
 				walk(root, main ? "0" : "o" + popup++, all, root);
+			}
+			// the dialogs seen shortly before (hidden by now): after the popups, their scenes' own origin
+			if (System.currentTimeMillis() - lastDialogsAt < 2500) {
+				for (String text : lastDialogs) {
+					for (var e : com.google.gson.JsonParser.parseString(text).getAsJsonArray()) {
+						JsonObject o = e.getAsJsonObject();
+						o.addProperty("p", "o" + (popup + Integer.parseInt(o.get("p").getAsString().substring(1).split("/")[0])) + (o.get("p").getAsString().contains("/") ? o.get("p").getAsString().substring(o.get("p").getAsString().indexOf('/')) : ""));
+						all.add(o);
+					}
+				}
 			}
 			Files.writeString(file, new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(all));
 		} catch (Exception e) {

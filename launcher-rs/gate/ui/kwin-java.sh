@@ -7,7 +7,7 @@ work=$HOME/.cache/velo-rs-gate/ui
 src=$1; shift
 class=$(basename "$src" .java)
 mkdir -p "$work/classes" "$work/home"
-APP=$HOME/.velo-client-dev/launcher-app/1.6.1.5
+APP=${VELO_REF_APP:-$(ls -d $HOME/.velo-client-dev/launcher-app/1.* | sort -V | tail -n 1)}
 JH=/usr/lib/jvm/java-25-amazon-corretto
 CP="$APP/launcher.jar:$(ls $APP/*.jar | tr '\n' ':')"
 $JH/bin/javac -d "$work/classes" -cp "$CP" "$src" || exit 1

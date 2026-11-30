@@ -18,3 +18,6 @@ velo-world = { path = "../velo-world" }
 velo-canvas = { path = "../velo-canvas" }
 serde_json = { version = "1", features = ["preserve_order"] }
 chrono = "0.4"
+regex = "1"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+anyhow = "1"
