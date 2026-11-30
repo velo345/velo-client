@@ -33,7 +33,7 @@ class StoreServiceTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		db = new StoreDatabase(dir.resolve("store.db"));
-		tebex = new TebexCheckout("project", "key", "whsecret");
+		tebex = new TebexCheckout("key", "whsecret");
 		store = new StoreService(StoreConfig.load(dir), db, tebex, Set.of(OWNER), "https://example.test",
 				new StoreService.AdConfig("123", "velo_rewarded", "ayetkey"), query -> query.length() == 32 ? new String[] {query, "Player"} : new String[] {OTHER, query});
 	}

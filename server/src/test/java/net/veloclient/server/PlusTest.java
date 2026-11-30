@@ -36,7 +36,7 @@ class PlusTest {
 		CosmeticsService cosmetics = new CosmeticsService(dir);
 		cosmetics.seedFromClasspath("/cosmetics-seed/", Map.of());
 		db = new StoreDatabase(dir.resolve("store.db"));
-		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null, null), Set.of(OWNER), null, null, q -> new String[] {q, "Player"});
+		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null, q -> new String[] {q, "Player"});
 		store.setCosmetics(cosmetics);
 	}
 
@@ -68,6 +68,25 @@ class PlusTest {
 		assertThrows(StoreService.StoreException.class, () -> store.startTrial(ME, "Me"), "only once");
 		store.grantPlus(ME, "Me", 30, "tebex", "txn-1", null);
 		assertEquals(store.config().plus.monthlyCoins, db.balance(ME), "the first paid month brings the coins");
+	}
+
+	@Test
+	void adventDaysKeepTheTrial() throws Exception {
+		store.grantPlus(ME, "Me", 3, "advent", "advent:2026-12-08:" + ME, null);
+		assertTrue(store.trialAvailable(ME), "calendar days don't use up the trial");
+		long advent = db.plusUntil(ME);
+		long until = store.startTrial(ME, "Me");
+		assertTrue(until >= advent + 6L * 86_400_000L, "the trial is added on top of the calendar days");
+		assertFalse(store.trialAvailable(ME), "still only once");
+		store.grantPlus(ME, "Me", 7, "advent", "advent:2026-12-17:" + ME, null);
+		assertFalse(store.trialAvailable(ME), "a later door doesn't give it back");
+	}
+
+	@Test
+	void adventDaysDontHideAnEarlierMembership() throws Exception {
+		store.grantPlus(ME, "Me", 30, "owner", null, null);
+		store.grantPlus(ME, "Me", 3, "advent", "advent:2026-12-08:" + ME, null);
+		assertFalse(store.trialAvailable(ME));
 	}
 
 	@Test

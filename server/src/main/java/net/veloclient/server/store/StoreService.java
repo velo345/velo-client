@@ -846,13 +846,13 @@ public final class StoreService {
 		return Map.of("coins", bonus.coins, "from", bonus.from, "until", bonus.until);
 	}
 
-	/** Whether this account can still start the free trial: never had Velo+ in any form (one trial per account). */
+	/** Whether this account can still start the free trial: never had Velo+ (Advent calendar days don't count), once per account. */
 	public boolean trialAvailable(String uuid) {
 		if (uuid == null || config.plus.trialDays <= 0) {
 			return false;
 		}
 		try {
-			return db.plusRow(uuid) == null;
+			return !db.hadPlusBeyondCalendar(uuid);
 		} catch (Exception e) {
 			return false;
 		}

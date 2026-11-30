@@ -59,6 +59,13 @@ public final class StoreDatabase implements AutoCloseable {
 						source TEXT,
 						last_coins INTEGER NOT NULL DEFAULT 0,
 						started INTEGER NOT NULL)""");
+			// whether the account ever had Velo+ other than from an Advent door (those don't use up the free trial). Rows
+			// from before the column existed were all something else: the real calendar had not started yet.
+			try {
+				st.execute("ALTER TABLE plus ADD COLUMN beyond_calendar INTEGER NOT NULL DEFAULT 1");
+			} catch (SQLException ignored) {
+				// already there
+			}
 			st.execute("""
 					CREATE TABLE IF NOT EXISTS plus_payments (
 						txn TEXT PRIMARY KEY,
@@ -250,12 +257,14 @@ public final class StoreDatabase implements AutoCloseable {
 			long current = plusUntil(uuid);
 			long until = atLeast > 0 ? Math.max(current, atLeast) : Math.max(now, current) + days * 86_400_000L;
 			try (PreparedStatement ps = connection.prepareStatement(
-					"INSERT INTO plus(uuid, until, source, last_coins, started) VALUES(?, ?, ?, 0, ?) "
-							+ "ON CONFLICT(uuid) DO UPDATE SET until = excluded.until, source = excluded.source")) {
+					"INSERT INTO plus(uuid, until, source, last_coins, started, beyond_calendar) VALUES(?, ?, ?, 0, ?, ?) "
+							+ "ON CONFLICT(uuid) DO UPDATE SET until = excluded.until, source = excluded.source, "
+							+ "beyond_calendar = max(plus.beyond_calendar, excluded.beyond_calendar)")) {
 				ps.setString(1, uuid);
 				ps.setLong(2, until);
 				ps.setString(3, source);
 				ps.setLong(4, now);
+				ps.setInt(5, "advent".equals(source) ? 0 : 1);
 				ps.executeUpdate();
 			}
 			return until;
@@ -318,6 +327,16 @@ public final class StoreDatabase implements AutoCloseable {
 			ps.setString(2, txnOrReference);
 			try (ResultSet rs = ps.executeQuery()) {
 				return rs.next() ? rs.getInt(1) : 0;
+			}
+		}
+	}
+
+	/** Had Velo+ in any form other than Advent calendar days. */
+	public synchronized boolean hadPlusBeyondCalendar(String uuid) throws SQLException {
+		try (PreparedStatement ps = connection.prepareStatement("SELECT beyond_calendar FROM plus WHERE uuid = ?")) {
+			ps.setString(1, uuid);
+			try (ResultSet rs = ps.executeQuery()) {
+				return rs.next() && rs.getInt(1) != 0;
 			}
 		}
 	}
