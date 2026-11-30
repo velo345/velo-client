@@ -484,15 +484,23 @@ public final class PetRenderer {
 				var layer = m.transparent ? net.minecraft.client.render.RenderLayers.entityTranslucent(texture)
 						: net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture);
 				int color = argb(m.transparent ? alpha : 1, 1, 1, 1);
-				queue.submitCustom(matrices, layer, (entry, consumer) -> emit(data, size, entry.getPositionMatrix(), (x, y, z, u, v, nx, ny, nz) ->
-						consumer.vertex(x, y, z, color, u, v, overlay, light, nx, ny, nz)));
+				queue.submitCustom(matrices, layer, (entry, consumer) -> {
+					if (!net.veloclient.velo.client.cosmetics.render.CosmeticVertexWriter.writeExpanded(consumer, size / 8, data, 8, 0, 5, 3,
+							entry.getPositionMatrix(), color, overlay, light)) {
+						emit(data, size, entry.getPositionMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, color, u, v, overlay, light, nx, ny, nz));
+					}
+				});
 			}
 			float glow = glow(pose.emissive[batch.material]) * (m.transparent ? alpha : 1);
 			if (m.emissive >= 0 && glow > 0.01f) {
 				float[] tint = pose.emissiveColor;
 				int color = argb(glow, tint[batch.material * 3], tint[batch.material * 3 + 1], tint[batch.material * 3 + 2]);
-				queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(id(model.textures[m.emissive])), (entry, consumer) ->
-						emit(data, size, entry.getPositionMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, color, u, v, overlay, 0xF000F0, nx, ny, nz)));
+				queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(id(model.textures[m.emissive])), (entry, consumer) -> {
+					if (!net.veloclient.velo.client.cosmetics.render.CosmeticVertexWriter.writeExpanded(consumer, size / 8, data, 8, 0, 5, 3,
+							entry.getPositionMatrix(), color, overlay, 0xF000F0)) {
+						emit(data, size, entry.getPositionMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, color, u, v, overlay, 0xF000F0, nx, ny, nz));
+					}
+				});
 			}
 		}
 		FxBatch[] fx = buildFx(frame.brain(), frame.ox(), frame.oy(), frame.oz(), sc);

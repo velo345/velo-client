@@ -261,6 +261,30 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	static final String TEXTURE_PATH = "textures/cosmetics/aura/atlas.png";
 
+	//? if >=1.21.11 && <26.1 {
+	private static final java.util.Map<float[], int[]> GPU_COLORS = new java.util.WeakHashMap<>();
+	private static final java.util.Map<Integer, int[]> IN_ORDER = new java.util.HashMap<>();
+
+	/** The particles ({x, y, z, u, v, colour} per corner, four corners a quad) through {@link GpuCosmetics}. */
+	private static boolean gpu(float[] g, net.minecraft.client.render.RenderLayer layer, Matrix4f pose, int wearer) {
+		int vertices = g.length / 6;
+		int[] colors = GPU_COLORS.computeIfAbsent(g, key -> {
+			int[] out = new int[vertices];
+			for (int v = 0; v < vertices; v++) {
+				out[v] = Float.floatToRawIntBits(key[v * 6 + 5]);
+			}
+			return out;
+		});
+		if (IN_ORDER.size() > 256) {
+			IN_ORDER.clear();
+		}
+		int[] quads = IN_ORDER.computeIfAbsent(vertices, n -> java.util.stream.IntStream.range(0, n).toArray());
+		// no normals: the glow shader doesn't light these
+		return GpuCosmetics.recordDynamic(java.util.List.of(wearer, "aura"), g, quads, vertices, g, 6, 0, 0, g, 6, 3, colors, 0xFFFFFFFF, layer,
+				pose, LIGHT, net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+	}
+	//?}
+
 	//? if <26.1 {
 	public AuraFeatureRenderer(net.minecraft.client.render.entity.feature.FeatureRendererContext<
 			net.minecraft.client.render.entity.state.PlayerEntityRenderState, net.minecraft.client.render.entity.model.PlayerEntityModel> context) {
@@ -327,9 +351,17 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			return;
 		}
 		var texture = net.minecraft.util.Identifier.of("velo-client", TEXTURE_PATH);
-		queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(texture), (entry, consumer) ->
-				emit(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
-						net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0)));
+		var layer = net.minecraft.client.render.RenderLayers.eyes(texture);
+		int wearer = state.id;
+		queue.submitCustom(matrices, layer, (entry, consumer) -> {
+			//? if >=1.21.11 {
+			if (gpu(geometry, layer, entry.getPositionMatrix(), wearer)) {
+				return; // uploaded when the particles are rebuilt, each frame only the matrix
+			}
+			//?}
+			emit(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
+					net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0));
+		});
 		matrices.pop();
 	}
 

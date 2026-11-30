@@ -6,10 +6,10 @@ import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * Fast vertex output for the 3D cosmetics (bodywear, wings): every mesh vertex is transformed once per frame (not once
- * per quad corner), then all quads go straight into the buffer's memory in one reservation (26.2+, BulkVertexSink) -
- * Minecraft's per-vertex calls cost ~40 ns each and were most of a third-person frame. Returns false when the buffer
- * can't take the bulk path; the caller then writes vertex by vertex as before.
+ * Fast vertex output for the 3D cosmetics (bodywear, wings, pets): every mesh vertex is transformed once per frame (not
+ * once per quad corner), then all quads go into the buffer in one go - straight into its memory (26.2+, BulkVertexSink),
+ * or elsewhere through Sodium's bulk writer. Minecraft's per-vertex calls cost ~40 ns each and were most of a
+ * third-person frame. Returns false when the buffer can't take either path; the caller then writes vertex by vertex.
  */
 public final class CosmeticVertexWriter {
 
@@ -81,13 +81,16 @@ public final class CosmeticVertexWriter {
 	public static boolean writeQuads(Object consumer, int[] quads, int vertexCount, float[] data, int stride, int posOff, int nrmOff,
 			float[] uv, int uvStride, int uvOff, float scale, float squeeze, Matrix4f m, Matrix3f n, int argb, int[] colors,
 			int overlay, int light) {
-		if (!(consumer instanceof BulkVertexSink sink) || quads.length == 0) {
+		if (quads.length == 0) {
 			return false;
 		}
-		long pointer = sink.velo$reserveEntityVertices(quads.length);
+		Object sodium = consumer instanceof BulkVertexSink ? null : sodiumWriter(consumer);
+		long pointer = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(quads.length)
+				: sodium != null ? scratch(quads.length) : -1L;
 		if (pointer == -1L) {
 			return false;
 		}
+		long start = pointer;
 		Transformed t = transformed(quads, vertexCount, data, stride, posOff, nrmOff, scale, squeeze, m, n);
 		float[] p = t.positions();
 		byte[] nb = t.normals();
@@ -106,7 +109,7 @@ public final class CosmeticVertexWriter {
 			MemoryUtil.memPutInt(pointer + 32L, (nb[i3] & 0xFF) | (nb[i3 + 1] & 0xFF) << 8 | (nb[i3 + 2] & 0xFF) << 16);
 			pointer += BulkVertexSink.ENTITY_VERTEX_SIZE;
 		}
-		return true;
+		return sodium == null || push(sodium, start, quads.length);
 	}
 
 	/**
@@ -117,13 +120,16 @@ public final class CosmeticVertexWriter {
 	 */
 	public static boolean writeExpanded(Object consumer, int count, float[] data, int stride, int posOff, int nrmOff, int uvOff,
 			Matrix4f m, int argb, int overlay, int light) {
-		if (!(consumer instanceof BulkVertexSink sink) || count == 0) {
-			return count == 0;
+		if (count == 0) {
+			return true;
 		}
-		long pointer = sink.velo$reserveEntityVertices(count);
+		Object sodium = consumer instanceof BulkVertexSink ? null : sodiumWriter(consumer);
+		long pointer = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(count)
+				: sodium != null ? scratch(count) : -1L;
 		if (pointer == -1L) {
 			return false;
 		}
+		long start = pointer;
 		boolean identity = (m.properties() & Matrix4f.PROPERTY_IDENTITY) != 0;
 		boolean translationOnly = !identity && (m.properties() & Matrix4f.PROPERTY_TRANSLATION) != 0;
 		long colorBits = (long) abgr(argb) << 32;
@@ -159,7 +165,34 @@ public final class CosmeticVertexWriter {
 			MemoryUtil.memPutInt(pointer + 32L, ((int) (a * 127f) & 0xFF) | ((int) (b * 127f) & 0xFF) << 8 | ((int) (c * 127f) & 0xFF) << 16);
 			pointer += BulkVertexSink.ENTITY_VERTEX_SIZE;
 		}
-		return true;
+		return sodium == null || push(sodium, start, count);
+	}
+
+	private static long scratch;
+	private static int scratchVertices;
+
+	/** Room for {@code count} vertices before they go to Sodium (render thread only). */
+	private static long scratch(int count) {
+		if (count > scratchVertices) {
+			scratchVertices = Math.max(count, 4096);
+			scratch = MemoryUtil.nmemRealloc(scratch, (long) scratchVertices * BulkVertexSink.ENTITY_VERTEX_SIZE);
+		}
+		return scratch;
+	}
+
+	private static Object sodiumWriter(Object consumer) {
+		return com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() ? net.veloclient.velo.client.util.SodiumWriter.tryOf(consumer) : null;
+	}
+
+	private static boolean push(Object writer, long from, int count) {
+		try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+			//? if <26.1 {
+			return net.veloclient.velo.client.util.SodiumWriter.push(writer, stack, from, count,
+					net.minecraft.client.render.VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+			//?} else {
+			/*return net.veloclient.velo.client.util.SodiumWriter.push(writer, stack, from, count, com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY);
+			*///?}
+		}
 	}
 
 	private static int abgr(int argb) {

@@ -102,9 +102,23 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 				if (swing != null && "neck".equals(type.slot())) {
 					swing(matrices.peek().getPositionMatrix(), matrices.peek().getNormalMatrix(), swing);
 				}
-				queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture), (entry, consumer) ->
-						emit(mesh, squeeze, entry.getPositionMatrix(), entry.getNormalMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, 0xFFFFFFFF, u, v,
-								net.minecraft.client.render.OverlayTexture.DEFAULT_UV, light, nx, ny, nz)));
+				var layer = net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture);
+				// On the GPU path yourself and nearby wearers always get the full mesh (as on 26.2)
+				EmoteProps.Mesh gpuMesh = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low() && art.lowMesh(side) != null
+						? art.lowMesh(side) : art.mesh(side, !lite);
+				queue.submitCustom(matrices, layer, (entry, consumer) -> {
+					// GPU path: the mesh is uploaded once and only its matrix goes out each frame - see GpuCosmetics.
+					if (GpuCosmetics.record(gpuMesh, MeshLod.quads(gpuMesh), gpuMesh.vertices(), 1f / 16f, squeeze, layer,
+							entry.getPositionMatrix(), light, net.minecraft.client.render.OverlayTexture.DEFAULT_UV)) {
+						return;
+					}
+					float[] mv = mesh.vertices();
+					if (!CosmeticVertexWriter.writeQuads(consumer, MeshLod.quads(mesh), mv.length / 8, mv, 8, 0, 3, mv, 8, 6, 1f / 16f, squeeze,
+							entry.getPositionMatrix(), entry.getNormalMatrix(), 0xFFFFFFFF, null, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, light)) {
+						emit(mesh, squeeze, entry.getPositionMatrix(), entry.getNormalMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z,
+								0xFFFFFFFF, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, light, nx, ny, nz));
+					}
+				});
 				matrices.pop();
 			}
 		}

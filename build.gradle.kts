@@ -199,6 +199,10 @@ tasks.named<ProcessResources>("processClientResources") {
 		exclude("assets/velo-client/shaders/core/held_mesh*.vsh")
 		exclude("assets/velo-client/shaders/core/model_mesh*.vsh")
 	}
+	// written against 1.21.11's includes: only its jar ships it
+	if (sc.current.version != "1.21.11") {
+		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")
+	}
 }
 
 tasks.named<ProcessResources>("processAddonResources") {
