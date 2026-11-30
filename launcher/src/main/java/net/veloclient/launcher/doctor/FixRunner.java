@@ -238,6 +238,10 @@ final class FixRunner {
 		if (requirement == null) {
 			return Optional.empty();
 		}
+		// "id:xyz": that very Modrinth version (ClashResolver checked its jar)
+		if (requirement.startsWith("id:")) {
+			return ModrinthClient.getVersion(requirement.substring(3));
+		}
 		// "0.9.3-beta.3+mc26.3" (no operator): exactly that version - the build metadata after + doesn't count
 		if (requirement.matches("[0-9][^\\s<>=~^*]*")) {
 			String exact = requirement.contains("+") ? requirement.substring(0, requirement.indexOf('+')) : requirement;

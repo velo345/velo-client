@@ -22,7 +22,7 @@ public final class ClientCompat {
 		//?} else if <26.2 {
 		/*return client.screen;
 		*///?} else {
-		/*return client.gui.screen();
+		/*return client.gui == null ? null : client.gui.screen();   // Minecraft.<init>: a mod (FancyMenu) asks before there is a Gui
 		*///?}
 	}
 
@@ -37,7 +37,7 @@ public final class ClientCompat {
 		//? if <26.2 {
 		return client.getOverlay() != null;
 		//?} else {
-		/*return client.gui.overlay() != null;
+		/*return client.gui != null && client.gui.overlay() != null;
 		*///?}
 	}
 
