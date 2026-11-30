@@ -41,7 +41,7 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         });
         ui.add(list, row);
     }
-    let mut footer_button = |ui: &mut Ui, text: &str, icon: &str, page: &'static str| {
+    let footer_button = |ui: &mut Ui, text: &str, icon: &str, page: &'static str| {
         let b = ui.button(text);
         let glyph = icons::icon(ui, icon, 15.0, Rgba::web("#C9C9D1"));
         ui.set_graphic(b, Some(glyph));

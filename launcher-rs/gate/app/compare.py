@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Compares the two launchers' node boxes per region. usage: compare.py <java dir> <rust dir> [-v] [step]
+A node differs when its box or its label's text box is more than 1 px off, its visibility or its shown text differs."""
+import json, os, sys
+
+TOL = 1.0
+java, rust = sys.argv[1], sys.argv[2]
+verbose = '-v' in sys.argv
+only = [a for a in sys.argv[3:] if a != '-v']
+# the window's parts, longest prefix first
+REGIONS = [('0/1/1/1', 'page'), ('0/1/1/0', 'top bar + banner'), ('0/1/0', 'side nav'), ('0/0', 'backdrop'), ('o', 'popup'), ('', 'frame')]
+
+
+def region(path):
+    return next(name for prefix, name in REGIONS if path.startswith(prefix))
+
+
+def load(path):
+    """The dump as {path: node}. JavaFX's glass puts two helper nodes among a panel's children (the frost picture and
+    the edge); the engine draws both itself, so they are left out and the siblings renumbered."""
+    nodes = json.load(open(path))
+    renamed, counts, out = {}, {}, {}
+    dropped = []
+    for n in nodes:
+        p = n['p']
+        if any(p.startswith(d + '/') for d in dropped):
+            continue
+        if {'glass-frost', 'glass-edge'} & set(n['c']):
+            dropped.append(p)
+            continue
+        if '/' not in p:
+            new = p
+        else:
+            parent = renamed[p.rsplit('/', 1)[0]]
+            new = f'{parent}/{counts.get(parent, 0)}'
+            counts[parent] = counts.get(parent, 0) + 1
+        renamed[p] = new
+        out[new] = n
+    return out
+
+
+def hidden(nodes, path):
+    """Inside something invisible: whatever place it last had is never seen."""
+    parts = path.split('/')
+    return any(not nodes['/'.join(parts[:i])]['v'] for i in range(1, len(parts)) if '/'.join(parts[:i]) in nodes)
+
+
+for name in sorted(os.listdir(java)):
+    step = name[:-5]
+    if not name.endswith('.json') or (only and step not in only) or not os.path.exists(os.path.join(rust, name)):
+        continue
+    a = load(os.path.join(java, name))
+    b = load(os.path.join(rust, name))
+    totals, bad, diffs = {}, {}, []
+    for p, n in a.items():
+        r = region(p)
+        totals[r] = totals.get(r, 0) + 1
+        m = b.get(p)
+        why = []
+        if m is None:
+            why.append('missing')
+        elif not hidden(a, p):
+            if n['v']:
+                for k in ('x', 'y', 'w', 'h', 'tx', 'ty', 'tw', 'th'):
+                    if k in n and k in m and abs(n[k] - m[k]) > TOL:
+                        why.append(f'{k} {n[k]}->{m[k]}')
+                if n.get('shown') is not None and m.get('shown') is not None and n['shown'] != m['shown']:
+                    why.append(f'shown {n["shown"]!r}->{m["shown"]!r}')
+            if n['v'] != m['v']:
+                why.append(f'visible {n["v"]}->{m["v"]}')
+        if why:
+            bad[r] = bad.get(r, 0) + 1
+            diffs.append(f'  {p} {n["t"]} {".".join(n["c"])[:40]} {(n.get("text") or "")[:20]!r}: ' + ', '.join(why[:5]))
+    extra = [p for p in b if p not in a]
+    line = ', '.join(f'{r} {totals[r] - bad.get(r, 0)}/{totals[r]}' for _, r in REGIONS if r in totals)
+    print(f'{step}: {len(a) - sum(bad.values())}/{len(a)} nodes within 1 px ({line}); {len(extra)} extra in rust')
+    if verbose:
+        for d in diffs[:60]:
+            print(d)
+        if extra:
+            print('  extra:', [f'{p} {b[p]["t"]} {".".join(b[p]["c"])}' for p in extra[:12]])

@@ -29,6 +29,7 @@ pub struct NavRail {
     selection: NodeId,
     tip: NodeId,
     avatar: NodeId,
+    account: NodeId,
     state: RefCell<State>,
 }
 
@@ -67,6 +68,7 @@ impl NavRail {
             selection,
             tip,
             avatar,
+            account,
             state: RefCell::new(State { buttons: Vec::new(), dots: Vec::new(), active: String::new(), selection_move: None, tip_in: None }),
         });
 
@@ -161,6 +163,11 @@ impl NavRail {
         holder
     }
 
+    /// The account button at the bottom.
+    pub fn account(&self) -> NodeId {
+        self.account
+    }
+
     /// A page's button in the rail (the launcher tour lights it up).
     pub fn item_node(&self, id: &str) -> Option<NodeId> {
         self.state.borrow().buttons.iter().find(|(i, _, _)| *i == id).map(|b| b.1)
@@ -228,7 +235,7 @@ impl NavRail {
                             Rc::new(move |_: &Ui| c),
                         )
                     };
-                    let key = |ms: f64, c: Rgba| KeyFrame::new(ms, vec![KeyValue::eased(stroke(c), c, Interpolator::Linear)]);
+                    let key = |ms: f64, c: Rgba| KeyFrame::new(ms, vec![KeyValue::color(stroke(c), c)]);
                     let frames = if on {
                         vec![key(0.0, light), key(150.0, light), key(280.0, dark)]
                     } else {

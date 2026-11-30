@@ -71,12 +71,35 @@ pub fn follow_clip(ui: &mut Ui, node: NodeId, arc: f64) {
     ui.listen(node, Prop::Height, size);
 }
 
-/// `supplyAsync(work).thenAccept(r -> Platform.runLater(done))`.
-pub fn background<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + Send + 'static) {
+type Done = Box<dyn FnOnce(&mut Ui, Box<dyn std::any::Any>)>;
+
+thread_local! {
+    static WAITING: std::cell::RefCell<(u64, std::collections::HashMap<u64, Done>)> = Default::default();
+}
+
+/// `supplyAsync(work).thenAccept(r -> Platform.runLater(done))`. `done` stays on the UI thread, so it may hold
+/// screen state.
+pub fn background<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
+    let id = WAITING.with(|w| {
+        let mut w = w.borrow_mut();
+        w.0 += 1;
+        let id = w.0;
+        let done: Done = Box::new(move |ui, result| {
+            if let Ok(result) = result.downcast::<T>() {
+                done(ui, *result);
+            }
+        });
+        w.1.insert(id, done);
+        id
+    });
     let mut handle = ui.handle();
     std::thread::spawn(move || {
         let result = work();
-        handle.run_later(move |ui| done(ui, result));
+        handle.run_later(move |ui| {
+            if let Some(done) = WAITING.with(|w| w.borrow_mut().1.remove(&id)) {
+                done(ui, Box::new(result));
+            }
+        });
     });
 }
 

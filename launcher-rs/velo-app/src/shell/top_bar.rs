@@ -19,6 +19,7 @@ pub struct TopBar {
     search: NodeId,
     search_box: NodeId,
     promo_slot: NodeId,
+    bell: NodeId,
     bell_dot: NodeId,
     pill_coins: NodeId,
     has_promo: Cell<bool>,
@@ -127,9 +128,13 @@ impl TopBar {
                 ui.set_shown(search_box, false);
             }
         });
-        let bar = TopBar { node, search, search_box, promo_slot, bell_dot, pill_coins, has_promo: Cell::new(false) };
+        let bar = TopBar { node, search, search_box, promo_slot, bell, bell_dot, pill_coins, has_promo: Cell::new(false) };
         bar.set_coins(ui, -1);
         bar
+    }
+
+    pub fn bell(&self) -> NodeId {
+        self.bell
     }
 
     /// `balance < 0`: not signed in / wallet unknown.

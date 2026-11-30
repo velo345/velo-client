@@ -5,10 +5,12 @@ mod app;
 mod data;
 mod gate;
 mod launch;
+mod profiles;
 mod res;
 mod search;
 mod screens;
 mod shell;
+mod skeleton;
 mod widgets;
 
 use std::path::PathBuf;

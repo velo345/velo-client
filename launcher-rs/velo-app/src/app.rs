@@ -6,7 +6,7 @@ use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, s
 use crate::{data, res, widgets};
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -22,7 +22,7 @@ use velo_system::{app_update, connectivity, idle, startup};
 use velo_ui::glass::{backdrop::Backdrop, glass};
 use velo_ui::prelude::*;
 use velo_ui::window_chrome::WindowChrome;
-use velo_ui::{render_gate, ui_motion, window_placement};
+use velo_ui::{ui_motion, window_placement};
 
 const MIN_WIDTH: f64 = 1240.0;
 const MIN_HEIGHT: f64 = 790.0;
@@ -298,14 +298,29 @@ impl App {
             Some(positions) => restore_scroll(ui, node, &positions),
             None => {
                 let direction = self.state.borrow().nav_direction;
-                ui_motion::enter_from(ui, node, direction);
-                ui_motion::stagger(ui, node);
+                crate::shell::motion::page(ui, node, direction);
             }
         }
         self.state.borrow_mut().nav_direction = 0;
     }
 
     // ---- launch targets and the Play card ----
+
+    pub fn select_first_target(&self) {
+        self.state.borrow_mut().home_profile_index = 0;
+    }
+
+    /// `focusLaunchTarget`: Play now starts this profile.
+    pub fn focus_launch_target(self: &Rc<Self>, ui: &mut Ui, instance: &Instance) {
+        if self.current_target().is_some_and(|t| t.instance.id == instance.id) {
+            return;
+        }
+        let targets = data::ordered_launch_targets(&self.env);
+        if let Some(i) = targets.iter().position(|t| !t.is_server() && t.instance.id == instance.id) {
+            self.state.borrow_mut().home_profile_index = i;
+            self.refresh_launch_bar(ui);
+        }
+    }
 
     pub fn current_target(&self) -> Option<data::Target> {
         let targets = data::ordered_launch_targets(&self.env);
@@ -773,8 +788,8 @@ impl App {
     pub fn show_placeholder_alert(&self, ui: &mut Ui, title: &str, message: &str) {
         let mut dialog = Dialog::alert(AlertType::Information);
         dialog.title = title.into();
-        dialog.header_text = title.into();
-        dialog.content_text = message.into();
+        dialog.header_text = Some(title.into());
+        dialog.content_text = Some(message.into());
         ui.show_alert(self.shell().win, dialog, |_, _| {});
     }
 
@@ -936,14 +951,14 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     let top_bar = Rc::new(TopBar::new(
         ui,
         crate::shell::top_bar::Host {
-            open_coins: |ui| app().navigate(ui, "coins"),
-            open_friends: |ui| app().navigate(ui, "friends"),
-            open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&app(), ui, anchor),
-            report_bug: |ui| app().show_placeholder_alert(ui, "Report a problem", "Bug reports aren't part of this launcher yet."),
+            open_coins: |ui| crate::app::app().navigate(ui, "coins"),
+            open_friends: |ui| crate::app::app().navigate(ui, "friends"),
+            open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&crate::app::app(), ui, anchor),
+            report_bug: |ui| crate::app::app().show_placeholder_alert(ui, "Report a problem", "Bug reports aren't part of this launcher yet."),
         },
         search,
     ));
-    let banner = offline_banner::build(ui, |ui| app().retry_online(ui));
+    let banner = offline_banner::build(ui, |ui| crate::app::app().retry_online(ui));
     let top = ui.vbox(0.0, &[top_bar.node, banner]);
     ui.set_top(column, Some(top));
     ui.set_center(column, Some(content));
@@ -951,8 +966,8 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     let nav_rail = NavRail::new(
         ui,
         crate::shell::nav_rail::Host {
-            navigate: |ui, page| app().navigate(ui, page),
-            open_account_menu: |ui, anchor| crate::shell::menus::show_account_menu(&app(), ui, anchor),
+            navigate: |ui, page| crate::app::app().navigate(ui, page),
+            open_account_menu: |ui, anchor| crate::shell::menus::show_account_menu(&crate::app::app(), ui, anchor),
         },
         app.env.dev,
     );
@@ -970,18 +985,18 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     let bar = launch_bar::LaunchBar::new(
         ui,
         launch_bar::Host {
-            open_profile_switcher: |ui, anchor| crate::shell::menus::show_profile_switcher(&app(), ui, anchor),
-            open_profile_options: |ui| app().navigate(ui, "profile"),
-            play: |ui, trigger, progress, status| crate::launch::play_current(&app(), ui, trigger, progress, status),
-            open_play_menu: |ui, anchor| crate::shell::menus::show_play_menu(&app(), ui, anchor),
-            relaunch: |ui| app().relaunch_current(ui),
+            open_profile_switcher: |ui, anchor| crate::shell::menus::show_profile_switcher(&crate::app::app(), ui, anchor),
+            open_profile_options: |ui| crate::app::app().navigate(ui, "profile"),
+            play: |ui, trigger, progress, status| crate::launch::play_current(&crate::app::app(), ui, trigger, progress, status),
+            open_play_menu: |ui, anchor| crate::shell::menus::show_play_menu(&crate::app::app(), ui, anchor),
+            relaunch: |ui| crate::app::app().relaunch_current(ui),
         },
     );
     let _ = app.launch_bar.set(bar);
     app.refresh_account_badge(ui);
 
     // the glass tint follows the scene's colours (blue scenes get blue glass)
-    backdrop.on_tint(|ui, _| app().apply_theme(ui));
+    backdrop.on_tint(|ui, _| crate::app::app().apply_theme(ui));
     app.apply_backdrop(ui);
     warm_up_holder(ui, layers);
     let logo_image = res::resource(logo, 240.0, 240.0);
@@ -996,6 +1011,7 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     ui.add(shell.layers, splash);
     app.apply_theme(ui);
     ui_motion::install(ui, shell.win);
+    velo_ui::render_gate::install(ui, shell.win);
     let layers = shell.layers;
     glass::watch(ui, layers, move || Some(layers));
     let a = app.clone();
@@ -1008,8 +1024,8 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     ui.set_min_height(gap, 22.0);
     ui.set_max_height(gap, 22.0);
     ui.set_margin(gap, (0.0, 4.0, 0.0, 6.0));
+    // (Java adds "top-icons" to a first controls() box it then throws away: the shown one has no pill)
     let controls = chrome.controls(ui);
-    ui.add_class(controls, "top-icons");
     ui.add_all(shell.top_bar.node, &[gap, controls]);
     ui.add_class(shell.layers, "window-frame");
     let layers = shell.layers;
@@ -1019,7 +1035,12 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
 /// The application's start, run inside the UI loop.
 pub fn start(ui: &mut Ui, boot: Boot) {
     let app = create(ui, boot, false);
-    let splash = build_splash(&app, ui, None);
+    begin(&app, ui, None);
+}
+
+/// `startLauncher`: the window with the splash, the first profile, then the rest once the intro has played.
+pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
+    let splash = build_splash(app, ui, offscreen);
     let first_start = {
         let alert = std::sync::Mutex::new(ui.handle());
         startup::ensure_default_profile(&app.env, app.net.server().as_ref(), move |name, why| {
@@ -1030,11 +1051,9 @@ pub fn start(ui: &mut Ui, boot: Boot) {
         })
     };
     app_update::started(&app.updater);
-    let games = app.games.clone();
     let accounts = app.net.accounts.clone();
-    games.instant_play.watch(move || accounts.load_cached().map(|s| crate::launch::account(&s)));
+    app.games.instant_play.watch(move || accounts.load_cached().map(|s| crate::launch::account(&s)));
     let mut intro = splash;
-    let node = intro.node;
     let a = app.clone();
     let splash = Rc::new(RefCell::new(None::<Splash>));
     let holder = splash.clone();
@@ -1043,7 +1062,6 @@ pub fn start(ui: &mut Ui, boot: Boot) {
             finish_startup(&a, ui, splash, first_start);
         }
     });
-    debug_assert_eq!(intro.node, node);
     *splash.borrow_mut() = Some(intro);
 }
 
@@ -1102,7 +1120,7 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
 }
 
 fn app_of_thread() -> Rc<App> {
-    app()
+    crate::app::app()
 }
 
 fn build_splash(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) -> Splash {

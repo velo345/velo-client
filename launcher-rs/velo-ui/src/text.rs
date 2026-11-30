@@ -304,11 +304,11 @@ impl Layout {
         self.draw_smoothed(canvas, x, y, box_width, align, paint, false)
     }
 
-    /// `lcd`: Modena's `.text { -fx-font-smoothing-type: lcd }`; like JavaFX only for fully opaque paint.
+    /// `lcd`: Modena's `.text { -fx-font-smoothing-type: lcd }`; like JavaFX for plain colours (translucent too), not gradients.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_smoothed(&self, canvas: &skia_safe::Canvas, x: f64, y: f64, box_width: f64, align: crate::node::TextAlignment, paint: &skia_safe::Paint, lcd: bool) {
         use crate::node::TextAlignment;
-        let lcd = lcd && paint.alpha_f() >= 1.0 && paint.shader().is_none();
+        let lcd = lcd && paint.shader().is_none();
         let smoothed = |face: &Face| {
             let mut f = skia_font(face, self.size);
             if lcd {

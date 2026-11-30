@@ -84,6 +84,8 @@ pub struct Arcade {
     to_nothing: bool,
     events: Vec<HostEvent>,
     ui: ui::Ui,
+    /// The last frame ended the way Java's exception ends it.
+    threw: bool,
 }
 
 /// Calls a method on whichever game is current.
@@ -148,6 +150,7 @@ impl Arcade {
             to_nothing: false,
             events: Vec::new(),
             ui,
+            threw: false,
         }
     }
 
@@ -490,6 +493,25 @@ impl Arcade {
         }
     }
 
+    /// For the gate: a frame that says whether the Java game would have thrown in it.
+    pub fn gate_tick(&mut self, now: i64) -> bool {
+        self.threw = false;
+        self.tick(now);
+        std::mem::take(&mut self.threw)
+    }
+
+    pub fn gate_load(&mut self, text: &str) -> Result<(), String> {
+        let input = gson::parse_object(text)?;
+        if input.has("world") {
+            let world = input.object("world")?.clone();
+            self.world.load(&mut self.sh, &world)?;
+        }
+        self.snake.load(&mut self.sh, &input)?;
+        self.blocks.load(&mut self.sh, &input)?;
+        self.after_call();
+        Ok(())
+    }
+
     fn frame(&mut self, now: i64) {
         let dt = if self.last_nanos == 0 { 1.0 / 60.0 } else { f64::min(0.05, now.wrapping_sub(self.last_nanos) as f64 / 1e9) };
         self.last_nanos = now;
@@ -521,6 +543,7 @@ impl Arcade {
         let keeps_running = current!(self, g => g.keeps_running());
         if self.sh.playing && self.sh.transition.at < 0.0 && !self.frozen && (!menu || keeps_running) {
             if current!(self, g => g.update(&mut self.sh, dt)).is_err() {
+                self.threw = true;
                 self.after_call();
                 return;
             }
@@ -533,6 +556,7 @@ impl Arcade {
             }
         } else if !self.sh.playing {
             if current!(self, g => g.update(&mut self.sh, dt)).is_err() {
+                self.threw = true;
                 self.after_call();
                 return;
             }

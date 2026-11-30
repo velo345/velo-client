@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::time::Instant;
 use velo_ui::glass::glass;
 use velo_ui::prelude::*;
-use velo_ui::ui_motion;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Side {
@@ -95,7 +94,7 @@ pub fn show(ui: &mut Ui, anchor: NodeId, content: NodeId, side: Side, width: f64
     };
     ui.set_popup_position(popup, x, y);
     frost(ui, card);
-    ui_motion::enter(ui, card);
+    crate::shell::motion::popover(ui, card);
     Some(popup)
 }
 

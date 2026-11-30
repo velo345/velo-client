@@ -3,6 +3,7 @@
 pub mod home_search;
 pub mod launch_bar;
 pub mod menus;
+pub mod motion;
 pub mod nav_rail;
 pub mod offline_banner;
 pub mod popover;

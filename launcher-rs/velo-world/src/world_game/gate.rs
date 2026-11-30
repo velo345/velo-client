@@ -1,11 +1,36 @@
 //! The determinism gate's view of the game state, in the exact format of gate/world/GameGate.java.
 
-use super::WorldGame;
+use super::{Ctx, WorldGame};
+use crate::shared::Shared;
 use crate::gate_fmt::{b, d, fnv, list};
 use crate::level::{Level, LevelId};
 use std::fmt::Write;
 
 impl WorldGame {
+    pub fn gate_place(&mut self, x: f64, y: f64) {
+        self.core.px = x;
+        self.core.py = y;
+        self.core.cam_ready = false;
+    }
+
+    pub fn gate_boss_hit(&mut self, sh: &mut Shared, damage: i32, times: i32) {
+        let level = self.core.level;
+        let Some(sim) = self.sims.get_mut(&level) else { return };
+        for i in 0..times {
+            let Some(boss) = sim.boss else { break };
+            sim.hit(&mut Ctx { c: &mut self.core, sh }, boss, damage, if i % 2 == 0 { 1.0 } else { -1.0 }, "local");
+        }
+    }
+
+    pub fn gate_mob_hit(&mut self, sh: &mut Shared, damage: i32) {
+        let level = self.core.level;
+        let Some(sim) = self.sims.get_mut(&level) else { return };
+        let ids: Vec<i32> = sim.mobs.iter().filter(|m| !m.boss()).map(|m| m.id).collect();
+        for id in ids {
+            sim.hit(&mut Ctx { c: &mut self.core, sh }, id, damage, 1.0, "local");
+        }
+    }
+
     pub fn gate_dump(&self, out: &mut String) {
         let c = &self.core;
         let _ = writeln!(

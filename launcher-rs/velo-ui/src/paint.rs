@@ -639,6 +639,7 @@ impl Ui {
         let clip = Rect::from_xywh(g.inner.x as f32 - 1.0, g.inner.y as f32, g.inner.w as f32 + 2.0, g.inner.h as f32);
         canvas.save();
         canvas.clip_rect(clip, ClipOp::Intersect, false);
+        // TextFieldSkin and TextAreaSkin give their Text nodes the "text" class, so they are smoothed like labels
         let text_rect = Rect::from_xywh(g.x as f32, g.y as f32, g.layout.width as f32, g.layout.height as f32);
         let fill = style.text_fill.clone().unwrap_or(Paint::Color(Rgba::BLACK));
         if t.text.is_empty() && t.preedit.is_empty() {
@@ -648,7 +649,7 @@ impl Ui {
                     let wrap = if t.multiline { g.inner.w } else { 0.0 };
                     let l = crate::text::layout_cached(&style.font, &t.prompt, wrap, 0.0, true);
                     let y = if t.multiline { g.inner.y } else { g.y };
-                    l.draw(canvas, g.x, y, l.width, TextAlignment::Left, &paint_for(&prompt_fill, text_rect));
+                    l.draw_smoothed(canvas, g.x, y, l.width, TextAlignment::Left, &paint_for(&prompt_fill, text_rect), true);
                 }
             }
         } else {
@@ -673,7 +674,7 @@ impl Ui {
                 canvas.draw_rect(r, &paint_for(&highlight, r));
                 canvas.save();
                 canvas.clip_rect(r, ClipOp::Intersect, false);
-                g.layout.draw(canvas, g.x, g.y, g.layout.width, TextAlignment::Left, &paint_for(&ink, text_rect));
+                g.layout.draw_smoothed(canvas, g.x, g.y, g.layout.width, TextAlignment::Left, &paint_for(&ink, text_rect), true);
                 canvas.restore();
             }
         }

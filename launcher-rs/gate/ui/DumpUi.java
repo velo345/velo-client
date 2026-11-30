@@ -107,6 +107,7 @@ public class DumpUi {
 			} catch (RuntimeException ignored) {
 			}
 		}
+		if (DEBUG && n instanceof Text smooth) o.addProperty("smooth", smooth.getFontSmoothingType().name() + " fill=" + smooth.getFill());
 		if (DEBUG && n instanceof Region r) {
 			o.addProperty("dbg", "pw=" + round(r.prefWidth(-1)) + " ph=" + round(r.prefHeight(-1)) + " mh=" + round(r.minHeight(-1)) + " pad=" + r.getPadding()
 					+ " ins=" + r.getInsets());
@@ -119,6 +120,9 @@ public class DumpUi {
 			if (sp.getContent() != null) kids.add(sp.getContent());
 		} else if (n instanceof Labeled l) {
 			if (l.getGraphic() != null) kids.add(l.getGraphic());
+		} else if (n instanceof javafx.scene.control.ButtonBar bar) {
+			kids.addAll(bar.getButtons());
+			kids.sort(java.util.Comparator.comparingDouble(Node::getLayoutX));
 		} else if (n instanceof Control) {
 		} else if (n instanceof Parent p) {
 			kids.addAll(p.getChildrenUnmodifiable());

@@ -95,7 +95,8 @@ impl Ui {
         let Some(n) = self.get(id) else { return };
         let button_bar = n.classes.iter().any(|c| c == "button-bar");
         let kids: Vec<NodeId> = match &n.kind {
-            _ if button_bar => Vec::new(),
+            // the bar's buttons only, in the order they are laid out
+            _ if button_bar => self.content_children(id).into_iter().flat_map(|c| self.content_children(c)).filter(|&c| self.type_name(c) == "Button").collect(),
             Kind::Labeled(l) => {
                 o.insert("text".into(), json!(l.text.to_string()));
                 let graphic = l.graphic;

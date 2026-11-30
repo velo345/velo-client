@@ -60,7 +60,8 @@ pub enum AlertType {
 
 const LINUX_ORDER: &str = "L_HE+UNYACBXIO_R";
 const GAP_SIZE: f64 = 10.0;
-const BUTTON_MIN_WIDTH: f64 = 70.0;
+/// ButtonBar's own default: 70 on macOS, 85 elsewhere.
+const BUTTON_MIN_WIDTH: f64 = if cfg!(target_os = "macos") { 70.0 } else { 85.0 };
 
 /// DialogPane's own layout.
 struct PaneLayout {
@@ -156,8 +157,20 @@ struct ButtonBar {
     container: NodeId,
 }
 
+impl ButtonBar {
+    /// ButtonBarSkin.resizeButtons: all buttons get the widest preferred width.
+    fn uniform(&self, ui: &mut Ui) {
+        let buttons: Vec<NodeId> = ui.content_children(self.container).into_iter().filter(|&c| ui.type_name(c) == "Button").collect();
+        let widest = buttons.iter().fold(BUTTON_MIN_WIDTH, |w: f64, &b| w.max(ui.pref_width(b, -1.0)));
+        for b in buttons {
+            ui.set_pref_width(b, widest);
+        }
+    }
+}
+
 impl Custom for ButtonBar {
     fn compute_pref_width(&self, ui: &mut Ui, _id: NodeId, _h: f64) -> Option<f64> {
+        self.uniform(ui);
         Some(ui.pref_width(self.container, -1.0))
     }
     fn compute_pref_height(&self, ui: &mut Ui, _id: NodeId, _w: f64) -> Option<f64> {
@@ -172,6 +185,7 @@ impl Custom for ButtonBar {
         Some(i.top + ui.min_height(self.container, -1.0) + i.bottom)
     }
     fn layout_children(&self, ui: &mut Ui, id: NodeId) {
+        self.uniform(ui);
         let i = ui.snapped_insets(id);
         let area = Bounds::new(i.left, i.top, ui.width(id) - i.horizontal(), ui.height(id) - i.vertical());
         ui.layout_in_area(id, self.container, area, -1.0, Insets::EMPTY, true, true, HPos::Center, VPos::Center);
@@ -356,7 +370,6 @@ impl Ui {
             self.add_class(pane, c);
         }
         self.set_pseudo_class(pane, if has_header { "header" } else { "no-header" }, true);
-        // uniform button widths, as ButtonBarSkin does after styling
         let handle = DialogHandle {
             pane,
             content,
@@ -401,13 +414,6 @@ impl Ui {
         );
         handle.popup.set(Some(popup));
         self.apply_css(pane);
-        let mut widest = BUTTON_MIN_WIDTH;
-        for (_, b) in handle.buttons.iter() {
-            widest = widest.max(self.pref_width(*b, -1.0));
-        }
-        for (_, b) in handle.buttons.iter() {
-            self.set_pref_width(*b, widest);
-        }
         let w = crate::geom::bounded(self.min_width(pane, -1.0), self.pref_width(pane, -1.0), ww);
         let h = crate::geom::bounded(self.min_height(pane, w), self.pref_height(pane, w), wh);
         self.set_popup_position(popup, ((ww - w) / 2.0).round(), ((wh - h) / 2.0).round());

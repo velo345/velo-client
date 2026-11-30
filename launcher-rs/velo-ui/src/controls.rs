@@ -375,9 +375,9 @@ impl Ui {
             gh = b.h;
         }
         // wrapping area for the text
-        // not clamped: with no room left Java's text width goes negative and pulls the content (graphic) along
-        let mut wrap_w = w;
-        let mut wrap_h = h;
+        // only the room is clamped: a graphic wider than it makes Java's text width negative, which pulls the graphic along
+        let mut wrap_w = w.max(0.0);
+        let mut wrap_h = h.max(0.0);
         if !ignore_graphic && !ignore_text {
             match cd {
                 ContentDisplay::Left | ContentDisplay::Right => wrap_w = wrap_w - gw - gap0,

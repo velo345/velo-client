@@ -5,13 +5,18 @@ launcher. The tester is not switched to Rust until every row passes.
 
 Status: `-` not started · `part` · `built` · `verified`
 
-## Where it stands (2026-11-30, afternoon)
+## Where it stands (2026-11-30, paused by the owner)
 
-Code: `launcher-rs/`. **There is no usable Rust launcher yet** - no screen exists. Done and compared with Java: game
-launch (`gate/launch.py`), data layer (`gate/data.sh`, `gate/datalayer.sh`), Doctor logic (`gate/doctor/run.py`).
-Also compared: accounts and server APIs (`gate/net/run.py`, 19 of 20; co-op messages differ).
-Also compared: updater and system (`gate/system/run.py`, 90 scenarios + single instance).
-In progress: UI engine (`velo-ui`), Velo World. Screens start after the UI engine.
+Code: `launcher-rs/`. **No usable Rust launcher yet.** All crates build (`cargo check --all-targets`).
+
+- Done and compared with Java: game launch (`gate/launch.py`), data layer (`gate/data.sh`, `gate/datalayer.sh`), Doctor
+  logic (`gate/doctor/run.py`), accounts and server APIs (`gate/net/run.py`, 19 of 20: co-op messages), updater and
+  system (`gate/system/run.py`, Linux only).
+- UI engine (`velo-ui`, `README.md` there): geometry gate against JavaFX in `gate/ui/run.sh`; next pixels, then 3D.
+- Screens (`velo-app`): Home, library, settings started and building; not compared with Java yet. All others missing.
+- Velo World / Snake / Blockfall (`velo-world`): written; Java determinism and frame comparison unfinished.
+
+Rules for porting agents: `launcher-rs/AGENTS.md`.
 
 ## Core (no window needed; checked offline against Java)
 
