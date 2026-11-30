@@ -173,6 +173,8 @@
 		"VulkanDecoupledFrameMixin",
 		"VulkanDecoupledSurfaceMixin",
 		"VulkanDeviceCloseMixin",
+		"FenceBatchMixin",
+		"FenceBatchFlipMixin",
 		"GpuCosmeticsMixin",
 		"GpuCosmeticsLayerAccessor",
 		"GpuCosmeticsSetupAccessor",
