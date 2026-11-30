@@ -265,7 +265,7 @@ fn attach_logs(env: &velo_core::env::Env, report: &mut Map<String, Value>) {
     report.insert("log".into(), json!(redact_secrets(&log)));
 }
 
-fn os_line() -> String {
+pub(crate) fn os_line() -> String {
     let name = match std::env::consts::OS {
         "linux" => "Linux",
         "windows" => "Windows",

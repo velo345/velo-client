@@ -1,0 +1,6 @@
+# Tester window (Java side; the Rust side has the steps tw-*): VELO_GATE_TESTER=1 VELO_GATE_SCRIPT=$PWD/scripts/tester.txt ./ref.sh "01-home"
+tw-plan class:nav-item#8;wait:2500
+tw-report text:Report a bug / idea
+tw-mine text:My reports
+tw-known text:Known issues
+tw-logs text:Logs

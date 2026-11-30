@@ -18,7 +18,12 @@ pub fn install(app_: &Rc<App>, ui: &mut Ui) {
         handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| match kind.as_str() {
             "web_code" => web_code::show(ui, &from),
             "staff_code" => web_code::show_staff(ui, &from),
-            "connected" => sale::check(&app(), ui),
+            "connected" => {
+                sale::check(&app(), ui);
+                if app().env.dev {
+                    crate::screens::tester::startup(&app(), ui);
+                }
+            }
             "og_badge" => crate::screens::account::og_badge::show(ui),
             _ => {}
         });

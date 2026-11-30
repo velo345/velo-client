@@ -45,6 +45,23 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
         "05c-friends" => app.navigate(ui, "friends"),
         "05g-party" => app.navigate(ui, "party"),
         "05f-clips" => app.navigate(ui, "clips"),
+        "05h-owner" | "08c-owner" => app.navigate(ui, "owner"),
+        "08d-owner-bundles" | "08e-owner-bundle-edit" => {
+            crate::screens::owner::show_bundles_tab(name == "08e-owner-bundle-edit");
+            app.navigate(ui, "owner");
+        }
+        // the Tester window is its own window: its picture is saved beside the tour's (`<step>-window`)
+        "tw-plan" | "tw-report" | "tw-mine" | "tw-known" | "tw-logs" | "tw-results" => {
+            crate::screens::tester::open(app, ui);
+            crate::screens::tester::show(ui, &name[3..]);
+            for _ in 0..90 {
+                ui.pulse(Some(16.0));
+            }
+            let (Some(win), Some(out)) = (crate::screens::tester::window(), velo_system::flags::get("velo.gateTour")) else { return false };
+            let out = std::path::Path::new(&out);
+            let _ = ui.save_png(win, &out.join(format!("{name}-window.png")));
+            let _ = std::fs::write(out.join(format!("{name}-window.json")), ui.dump_bounds(win).to_string());
+        }
         "05d-coins" => app.navigate(ui, "coins"),
         "08b-referrals" => app.navigate(ui, "referrals"),
         "01b-news" => view::show_news(app, ui),

@@ -13,6 +13,8 @@ W = Path.home() / ".cache/velo-rs-gate/world"
 sys.path.insert(0, str(HERE))
 import scripts  # noqa: E402
 
+# VELO_GATE_REUSE=1: keep the Java output of scenarios whose script did not change, run only Rust (Java is the slow side)
+REUSE = os.environ.get("VELO_GATE_REUSE") == "1"
 names = sys.argv[1:] or list(scripts.SCENARIOS)
 (W / "run").mkdir(parents=True, exist_ok=True)
 inner = W / "game-inner.sh"
@@ -20,23 +22,29 @@ lines = ["#!/bin/bash"]
 for n in names:
     d = W / "run" / n
     d.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(scripts.SCENARIOS[n]()) + "\n"
+    if REUSE and (d / "java.txt").exists() and (d / "script.txt").exists() and (d / "script.txt").read_text() == text:
+        continue
     for old in d.glob("*"):
         if old.is_file():
             old.unlink()
-    (d / "script.txt").write_text("\n".join(scripts.SCENARIOS[n]()) + "\n")
+    (d / "script.txt").write_text(text)
     lines.append(f"{HERE}/run-java.sh net.veloclient.launcher.sandbox.GameGate {d}/script.txt {d}; cp {W}/java.log {d}/java.log")
 inner.write_text("\n".join(lines) + "\n")
 inner.chmod(0o755)
 
 subprocess.run([str(HERE / "build-java.sh")], check=True)
-subprocess.run(["cargo" if False else str(Path.home() / ".cargo/bin/cargo"), "build", "-q", "-p", "velo-world", "--example", "gate_game"],
-               cwd=ROOT, check=True, env={**os.environ, "CARGO_BUILD_JOBS": "4"})
-subprocess.run([str(HERE / "kwin.sh"), str(inner)], check=False)
+# release by default (the dungeon scenarios are 200 MB of state); VELO_GATE_DEBUG=1 builds debug, where integer overflow panics
+PROFILE = "debug" if os.environ.get("VELO_GATE_DEBUG") == "1" else "release"
+subprocess.run([str(Path.home() / ".cargo/bin/cargo"), "build", "-q", "-p", "velo-world", "--example", "gate_game"] + (["--release"] if PROFILE == "release" else []),
+               cwd=ROOT, check=True, env={**os.environ, "CARGO_BUILD_JOBS": "4", "CARGO_INCREMENTAL": "0"})
+if len(lines) > 1:
+    subprocess.run([str(HERE / "kwin.sh"), str(inner)], check=False)
 
 bad = 0
 for n in names:
     d = W / "run" / n
-    r = subprocess.run([str(ROOT / "target/debug/examples/gate_game"), str(d / "script.txt"), str(d)], capture_output=True, text=True)
+    r = subprocess.run([str(ROOT / f"target/{PROFILE}/examples/gate_game"), str(d / "script.txt"), str(d)], capture_output=True, text=True)
     java, rust = d / "java.txt", d / "rust.txt"
     if not java.exists():
         print(f"{n}: no Java output (see {d}/java.log)")

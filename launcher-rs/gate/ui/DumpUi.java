@@ -258,6 +258,27 @@ public class DumpUi {
 		}
 		if (s.has("id")) n.setId(s.get("id").getAsString());
 		if (s.has("style")) n.setStyle(s.get("style").getAsString());
+		if (s.has("adjust")) {
+			JsonArray a = s.getAsJsonArray("adjust");
+			n.setEffect(new javafx.scene.effect.ColorAdjust(a.get(0).getAsDouble(), a.get(1).getAsDouble(), a.get(2).getAsDouble(), a.get(3).getAsDouble()));
+		}
+		if (s.has("persp")) {
+			JsonObject pj = s.getAsJsonObject("persp");
+			javafx.scene.effect.PerspectiveTransform pt = new javafx.scene.effect.PerspectiveTransform();
+			JsonArray q = pj.getAsJsonArray("quad");
+			pt.setUlx(q.get(0).getAsDouble());
+			pt.setUly(q.get(1).getAsDouble());
+			pt.setUrx(q.get(2).getAsDouble());
+			pt.setUry(q.get(3).getAsDouble());
+			pt.setLrx(q.get(4).getAsDouble());
+			pt.setLry(q.get(5).getAsDouble());
+			pt.setLlx(q.get(6).getAsDouble());
+			pt.setLly(q.get(7).getAsDouble());
+			if (pj.has("dim")) {
+				pt.setInput(new javafx.scene.effect.ColorAdjust(0, 0, pj.get("dim").getAsDouble(), 0));
+			}
+			n.setEffect(pt);
+		}
 		if (s.has("visible")) n.setVisible(s.get("visible").getAsBoolean());
 		if (s.has("managed")) n.setManaged(s.get("managed").getAsBoolean());
 		if (s.has("disabled")) n.setDisable(s.get("disabled").getAsBoolean());

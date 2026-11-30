@@ -300,7 +300,18 @@ def requests():
         n('ColorPicker', 'button swatch-picker', value='#4f7dff', style='-fx-color-label-visible: false;'),
         n('ColorPicker', 'swatch-picker', value='#00ff00'),
     ])
-    return [scene('requests', 900, 520, n('VBox', 'root', spacing=18, padding=16, fill=False, children=[menu, baseline, flows, others, pickers]))]
+    door = lambda quad, dim=None, **kw: n('StackPane', None, prefW=120, prefH=80, minW=120, minH=80, maxW=120, maxH=80, persp=dict(quad=quad, **({'dim': dim} if dim is not None else {})), style='-fx-background-color: #c8202e; -fx-background-radius: 6; -fx-border-color: #f2c24a; -fx-border-width: 3; -fx-border-radius: 6;', children=[L('OPEN', None, style='-fx-text-fill: white;')])
+    doors = n('HBox', None, spacing=30, padding=[20, 20, 20, 20], children=[
+        door([0, 0, 120, 0, 120, 80, 0, 80]),
+        door([0, 0, 95, -9, 95, 89, 0, 80], -0.2),
+        door([0, 0, 40, -16, 40, 96, 0, 80], -0.45),
+        door([10, 5, 110, -5, 125, 85, 0, 70]),
+    ])
+    swatch = lambda adj, color: n('Region', None, minW=44, minH=30, maxW=44, maxH=30, adjust=adj, style=f'-fx-background-color: linear-gradient(to right, {color}, #3a86ff); -fx-background-radius: 6;')
+    adjusts = n('HBox', None, spacing=8, children=[swatch(a, c) for a, c in (
+        ([0, 0, 0, 0], '#e63946'), ([0, 0, -0.45, 0], '#e63946'), ([0, 0, 0.4, 0], '#e63946'), ([0.3, 0, 0, 0], '#e63946'), ([-0.5, 0, 0, 0], '#2a9d8f'),
+        ([0, -0.85, -0.1, 0], '#f4a261'), ([0, 0.6, 0, 0], '#8ecae6'), ([0, 0, 0, 0.5], '#f4a261'), ([0, 0, 0, -0.5], '#f4a261'), ([0.1, 0.3, -0.2, 0.2], '#c77dff'))])
+    return [scene('requests', 900, 640, n('VBox', 'root', spacing=18, padding=16, fill=False, children=[menu, baseline, flows, others, pickers, doors, adjusts]))]
 
 
 def main():

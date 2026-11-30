@@ -252,6 +252,12 @@ impl App {
             "locker" => screens::locker::view::show(self, ui),
             "skins" => screens::locker::view::show_skins(self, ui),
             "clips" => screens::media::view::show(self, ui),
+            "owner" => screens::owner::show(self, ui),
+            // the Testing row opens the Tester window (it replaced the in-launcher page)
+            "testing" => {
+                screens::tester::open(self, ui);
+                screens::tester::to_front(ui);
+            }
             "friends" => screens::social::friends::show(self, ui),
             "party" => screens::social::friends::show_party(self, ui),
             "profile" => match self.current_profile() {

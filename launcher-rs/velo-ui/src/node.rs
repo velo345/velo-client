@@ -189,6 +189,9 @@ pub enum Effect {
     GaussianBlur { radius: f64 },
     /// `ColorAdjust`, -1..1 each.
     ColorAdjust { hue: f64, saturation: f64, brightness: f64, contrast: f64 },
+    /// `PerspectiveTransform`: the node's bounds drawn into the quad `[ulx, uly, urx, ury, lrx, lry, llx, lly]` (in
+    /// the node's own coordinates), after `input` (another effect) was applied.
+    Perspective { quad: [f64; 8], input: Option<Box<Effect>> },
 }
 
 /// A font choice (`javafx.scene.text.Font`): family as in CSS or `Font.font(...)`, size in px, weight 100..900.

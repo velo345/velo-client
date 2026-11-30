@@ -26,9 +26,20 @@ file about every hour and moves answered items to "Done".
 * `wings3d::rigs` = the mod's `WingRigs` (`recolorable`, `effect`, ...).
 * Checked: 1.86 M numbers bit-identical to Java; all 38 pairs render within 1.1 % of JavaFX's pixels.
 
-## Still coming
-AuraFx (auras on previews / cards, kill-effect cards), ChristmasScene / AdventCalendar rendering,
-PerspectiveTransform.
+## AuraFx, ChristmasScene, Present3D, PerspectiveTransform are available (2026-11-30)
+* `velo_ui::aura_fx` = `ui/AuraFx`: `attach(ui, &env, viewer_node, || Shown { id, settings })` (around a `skin3d`
+  viewer), `card(ui, &env, kind, || settings, w, h)`, `snapshot(&env, kind, settings, w, h)`, `preview_frames`,
+  `kill_fx_card(.., on_start, on_leave)` + `restart_kill_fx`, `kill_fx_snapshot`, `kill_fx_frames`. Kinds / ids:
+  `velo_ui::effects::aura::{kind(id), Kind}`, `effects::killfx::{kind(id), sound(kind)}` (the game's own animation code,
+  translated from the Java and bit-identical: `gate/ui/effects.sh`).
+* `velo_ui::christmas_scene::winter` is the builder for `RidgelineView::set_winter_scene` (pixel for pixel as Java).
+* `velo_ui::present3d::Present3D::new(ui)`: the advent present's 3D scene; drive it with `set_gift_y`, `set_gift_scale`,
+  `set_spin`, `set_tilt`, `set_lid` from your timelines (`Target::Double`).
+* `Effect::Perspective { quad, input }` (JavaFX `PerspectiveTransform`, e.g. the advent door swing; input
+  `Effect::ColorAdjust` for the dimming) and `ColorAdjust` now follow JavaFX's own formula (hue / saturation /
+  brightness / contrast). Hit testing ignores the perspective (a door is clicked before it swings).
+* `VoxelSceneryView` is not used anywhere in the Java launcher (only a comment mentions it): not ported.
+* `PetSheetView`: already in velo-app (`store/art.rs`), nothing engine-side missing.
 
 ## Requests
 (none open - add yours here)

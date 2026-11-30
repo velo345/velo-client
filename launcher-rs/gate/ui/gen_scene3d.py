@@ -108,6 +108,28 @@ ap("ap_map_tint_opaque", {"map": "checker:4:4:#c0c0c0:#c0c0c0", "diffuse": "#ff8
 ap("ap_map_alpha_tint", {"map": "checker:4:4:#ff804080:#ff804080", "diffuse": "#80ff40c0"})
 ap("ap_color_opaque", {"diffuse": "#ff8040"})
 
+# AdventCalendar.Present3D, spelled out (the Rust side builds it with velo_ui::present3d)
+def present(name, spin=-28, tilt=0, gift_y=0, scale=(1, 1, 1), lid=(-0.82, 0, 0)):
+    spec = "#ffffff59"
+    mat = lambda c: {"diffuse": c, "spec": spec, "power": 18}
+    box = lambda w, h, d, c, **kw: dict({"t": "box", "w": w, "h": h, "d": d, "mat": mat(c)}, **kw)
+    lid_node = {"t": "group", "translate": [0, lid[0], lid[2] if False else lid[1]], "transforms": [{"k": "rotate", "a": lid[2], "axis": "x"}], "children": [
+        box(1.76, 0.34, 1.76, "#E0303E"), box(0.32, 0.36, 1.78, "#F2C24A"), box(1.78, 0.36, 0.32, "#F2C24A"),
+        box(0.56, 0.3, 0.2, "#F2C24A", translate=[-0.26, -0.3, 0], rotate=-32), box(0.56, 0.3, 0.2, "#F2C24A", translate=[0.26, -0.3, 0], rotate=32),
+        box(0.22, 0.22, 0.24, "#D9A633", translate=[0, -0.26, 0])]}
+    gift = {"t": "group", "translate": [0, gift_y, 0], "scale": list(scale), "transforms": [{"k": "rotate", "a": tilt, "axis": "z"}, {"k": "rotate", "a": spin, "axis": "y"}], "children": [
+        box(1.6, 1.3, 1.6, "#C8202E"), box(0.3, 1.32, 1.62, "#F2C24A"), box(1.62, 1.32, 0.3, "#F2C24A"), lid_node]}
+    cam = {"t": "camera", "fov": 32, "near": 0.1, "far": 100, "transforms": [{"k": "rotate", "a": -22, "axis": "x"}, {"k": "translate", "v": [0, 0, -7.4]}]}
+    S.append({"name": name, "w": 320, "h": 320, "builtin": {"kind": "present", "spin": spin, "tilt": tilt, "gift_y": gift_y, "scale": list(scale), "lid": list(lid)},
+              "nodes": [gift, {"t": "ambient", "color": "#78788c"}, {"t": "point", "color": "#fff0dc", "translate": [-3, -4, -5]},
+                        {"t": "point", "color": "#5a8cff", "translate": [4, -1, 3]}, cam]})
+
+present("present_idle")
+present("present_turned", spin=140)
+present("present_shake", spin=-28, tilt=12, scale=(1.12, 1.12, 1.12))
+present("present_landing", gift_y=-1.2, scale=(1.1, 0.82, 1.1))
+present("present_pop", spin=-28, lid=(-4.0, 1.4, -70), gift_y=1.6, scale=(0.5, 0.5, 0.5))
+
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus", "scene3d.json")
 json.dump({"scenes": S}, open(path, "w"))
 print(path, len(S), "scenes")

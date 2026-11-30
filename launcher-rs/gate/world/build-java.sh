@@ -1,6 +1,6 @@
 #!/bin/bash
 # compiles the gate harness (in the sandbox package, to reach the package-private game classes)
-APP=/home/daviseib/.velo-client-dev/launcher-app/1.6.1.5
+APP=/home/daviseib/.velo-client-dev/launcher-app/$(cat /home/daviseib/.velo-client-dev/launcher-app/current.txt)
 W=/home/daviseib/.cache/velo-rs-gate/world
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p $W/classes

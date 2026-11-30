@@ -139,21 +139,80 @@ fn effect_filter(effect: &Effect) -> Option<skia_safe::ImageFilter> {
     match effect {
         Effect::Shadow(s) => shadow_filter(s),
         Effect::GaussianBlur { radius } => image_filters::blur(((*radius / 3.0) as f32, (*radius / 3.0) as f32), None, None, None),
-        Effect::ColorAdjust { saturation, brightness, contrast, .. } => {
-            let s = (1.0 + saturation) as f32;
-            let c = (1.0 + contrast) as f32;
-            let b = *brightness as f32 + (1.0 - c) * 0.5;
-            let (lr, lg, lb) = (0.2126 * (1.0 - s), 0.7152 * (1.0 - s), 0.0722 * (1.0 - s));
-            #[rustfmt::skip]
-            let m: [f32; 20] = [
-                (lr + s) * c, lg * c, lb * c, 0.0, b,
-                lr * c, (lg + s) * c, lb * c, 0.0, b,
-                lr * c, lg * c, (lb + s) * c, 0.0, b,
-                0.0, 0.0, 0.0, 1.0, 0.0,
-            ];
-            image_filters::color_filter(color_filters::matrix_row_major(&m, None), None, None)
-        }
+        Effect::ColorAdjust { hue, saturation, brightness, contrast } => color_adjust(*hue, *saturation, *brightness, *contrast),
+        // done with a matrix in `paint_node`; only its input is a filter
+        Effect::Perspective { input, .. } => input.as_deref().and_then(effect_filter),
     }
+}
+
+/// JavaFX's `ColorAdjust` (its `ColorAdjust.frag`): contrast around 0.5, then hue, saturation and brightness in HSB.
+fn color_adjust(hue: f64, saturation: f64, brightness: f64, contrast: f64) -> Option<skia_safe::ImageFilter> {
+    thread_local! {
+        static EFFECT: Option<skia_safe::RuntimeEffect> = skia_safe::RuntimeEffect::make_for_color_filter(
+            "uniform half hue; uniform half saturation; uniform half brightness; uniform half contrast;
+            half3 rgb_to_hsb(half3 v) {
+                half cmax = max(max(v.r, v.g), v.b);
+                half cmin = min(min(v.r, v.g), v.b);
+                half h = 0; half s = 0;
+                if (cmax > cmin) {
+                    half3 c = (cmax - v) / (cmax - cmin);
+                    if (v.r == cmax) { h = c.b - c.g; }
+                    else if (v.g == cmax) { h = 2.0 + c.r - c.b; }
+                    else { h = 4.0 + c.g - c.r; }
+                    h /= 6.0;
+                    if (h < 0.0) { h += 1.0; }
+                    s = (cmax - cmin) / cmax;
+                }
+                return half3(h, s, cmax);
+            }
+            half3 hsb_to_rgb(half3 v) {
+                half h = (v.x - floor(v.x)) * 6.0;
+                half f = h - floor(h);
+                half p = v.z * (1.0 - v.y);
+                half q = v.z * (1.0 - (v.y * f));
+                half t = v.z * (1.0 - (v.y * (1.0 - f)));
+                h = floor(h);
+                if (h < 1.0) { return half3(v.z, t, p); }
+                else if (h < 2.0) { return half3(q, v.z, p); }
+                else if (h < 3.0) { return half3(p, v.z, t); }
+                else if (h < 4.0) { return half3(p, q, v.z); }
+                else if (h < 5.0) { return half3(t, p, v.z); }
+                return half3(v.z, p, q);
+            }
+            half4 main(half4 premul) {
+                half4 src = premul;
+                if (src.a > 0.0) { src.rgb /= src.a; }
+                half3 rgb = ((src.rgb - 0.5) * contrast) + 0.5;
+                half3 hsb = rgb_to_hsb(rgb);
+                hsb.x += hue;
+                if (hsb.x < 0.0) { hsb.x += 1.0; } else if (hsb.x > 1.0) { hsb.x -= 1.0; }
+                if (saturation > 1.0) { hsb.y += (1.0 - hsb.y) * (saturation - 1.0); } else { hsb.y *= saturation; }
+                if (brightness > 1.0) { half brt = brightness - 1.0; hsb.y *= 1.0 - brt; hsb.z += (1.0 - hsb.z) * brt; }
+                else { hsb.z *= brightness; }
+                hsb.yz = clamp(hsb.yz, 0.0, 1.0);
+                return half4(src.a * hsb_to_rgb(hsb), src.a);
+            }",
+            None
+        ).ok();
+    }
+    // the peer's uniforms: hue / 2, saturation + 1, brightness + 1, contrast (positive tripled) + 1
+    let c = if contrast > 0.0 { contrast * 3.0 } else { contrast } + 1.0;
+    let mut data = Vec::new();
+    for v in [(hue / 2.0) as f32, (saturation + 1.0) as f32, (brightness + 1.0) as f32, c as f32] {
+        data.extend_from_slice(&v.to_ne_bytes());
+    }
+    EFFECT.with(|e| {
+        let filter = e.as_ref()?.make_color_filter(skia_safe::Data::new_copy(&data), None)?;
+        image_filters::color_filter(filter, None, None)
+    })
+}
+
+/// The matrix that takes a `w` x `h` node into a `PerspectiveTransform`'s quad.
+fn perspective_matrix(quad: &[f64; 8], w: f64, h: f64) -> Option<Matrix> {
+    use skia_safe::Point;
+    let src = [Point::new(0.0, 0.0), Point::new(w as f32, 0.0), Point::new(w as f32, h as f32), Point::new(0.0, h as f32)];
+    let dst = [0, 2, 4, 6].map(|i| Point::new(quad[i] as f32, quad[i + 1] as f32));
+    Matrix::from_poly_to_poly(&src, &dst)
 }
 
 fn region_shape(c: &Computed, svg: &str, w: f64, h: f64, insets: [f64; 4]) -> Option<skia_safe::Path> {
@@ -388,6 +447,12 @@ impl Ui {
             if skia_safe::QuickReject::quick_reject(canvas, &Rect::from_xywh(b.x as f32 - 4.0, b.y as f32 - 4.0, b.w as f32 + 8.0, b.h as f32 + 8.0)) {
                 canvas.restore_to_count(count);
                 return;
+            }
+        }
+        if let Some(Effect::Perspective { quad, .. }) = &effect {
+            let b = self.local_bounds(n);
+            if let Some(m) = perspective_matrix(quad, b.w, b.h) {
+                canvas.concat(&m);
             }
         }
         let filter = effect.as_ref().and_then(effect_filter);

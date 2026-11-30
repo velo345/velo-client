@@ -228,4 +228,33 @@ def shell():
     return out
 
 
-SCENARIOS = {f.__name__: f for f in [smoke, world_fuzz, world_places, world_mining, world_liquids, dungeons, bosses, items_shop, snake, blocks, shell]}
+def frames():
+    """Pictures for the pixel comparison: every scene of the tour, a few in motion, menus, Snake and Blockfall.
+    Each `frame <name>` writes <name>.java.argb / <name>.rust.argb next to the state dump (pixdiff.py compares them)."""
+    r = random.Random(9)
+    out = head(42) + ["health 30", "frame start"]
+    scenes = ["world", "cave", "ash", "frost", "village", "outpost", "dungeon", "foundry", "spire", "riddle0", "riddle1", "riddle2", "boss", "boss1", "boss2",
+              "trade", "inventory", "menu", "snake", "blocks", "transition", "switch", "fullscreen", "rest"]
+    for scene in scenes:
+        out += [f"tour {scene}", "tick 30", f"frame {scene}_a", "tick 25", f"frame {scene}_b"]
+    # in motion: running, jumping, mining, fighting
+    out += ["tour world", "health 30", "armor 124"] + stock() + ["key D down", "tick 60", "key W down", "tick 5", "frame run_jump", "tick 30", "key W up", "key D up",
+            "select 0", "mouse pressed 560 300 primary", "tick 12", "frame mine", "tick 20", "mouse released 560 300 primary"]
+    for sel in [1, 2, 3]:
+        out += [f"select {sel}", "mouse pressed 600 260 primary", "tick 10", f"frame use{sel}", "mouse released 600 260 primary", "tick 20"]
+    for scene in ["cave", "ash", "frost", "boss", "boss1", "boss2"]:
+        out += [f"tour {scene}", "health 30", "armor 124", "key A down", "skip 60", "key A up", "key D down", "tick 40", "frame fight_" + scene + "_a", "tick 90",
+                "frame fight_" + scene + "_b", "key D up", "select 1", "mouse pressed 560 280 primary", "tick 30", "frame fight_" + scene + "_c", "mouse released 560 280 primary"]
+    for size in [(1920, 1080), (640, 400), (1240, 700)]:
+        out += [f"size {size[0]} {size[1]}", "tour world", "tick 60", f"frame size{size[0]}"]
+    out += ["size 960 540"]
+    # snake and blocks in play
+    out += ["tour snake", "key SPACE down", "tick 30", "key RIGHT down", "tick 30", "frame snake_play", "key DOWN down", "tick 40", "frame snake_play2"]
+    out += ["tour blocks", "key SPACE down", "tick 40", "frame blocks_play"]
+    for i in range(30):
+        out += [f"key {r.choice(['LEFT', 'RIGHT', 'UP'])} down", "tick 2", "key SPACE down", "tick 20"]
+    out += ["frame blocks_play2"]
+    return out
+
+
+SCENARIOS = {f.__name__: f for f in [smoke, world_fuzz, world_places, world_mining, world_liquids, dungeons, bosses, items_shop, snake, blocks, shell, frames]}

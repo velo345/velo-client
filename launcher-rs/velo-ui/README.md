@@ -160,8 +160,11 @@ Geometry gate against real JavaFX: `gate/ui/` (see `gate/ui/run.sh`).
 | `ui/PlayerSkin3DView`, `ui/Wear3D` | `skin3d` |
 | `ui/EmoteFigureFx` | `emote_figure` |
 
-Gates: `gate/ui/scene3d.sh` (engine, 36 scenes), `gate/ui/skin3d.sh` (the real viewer classes).
+Also: `wings3d` (`Wings3D`), `aura_fx` (`AuraFx`, from `effects`: the mod's aura / kill-effect animations translated
+from the Java by `gate/ui/j2r`), `christmas_scene`, `present3d`, `Effect::Perspective`.
+Gates (all in `gate/ui/`): `scene3d.sh` (engine, 41 scenes), `skin3d.sh` (the real viewer classes), `wings3d.sh`,
+`wingrigs.sh`, `effects.sh`, `aurafx.sh`, `christmas.sh`.
 
 ## Not there yet
-`PerspectiveTransform`, text selection by touch, right-to-left text,
+text selection by touch, right-to-left text,
 complex script shaping. Shape bounds with wide strokes on arcs can be 1 px smaller than JavaFX's.

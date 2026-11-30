@@ -137,6 +137,40 @@ fn build(s: &mut Scene3D, o: &Value, cam: &mut Option<N3>) -> N3 {
     n
 }
 
+fn builtin_present(out: &std::path::Path, name: &str, sc: &Value) {
+    std::env::set_var("VELO_UI_HEADLESS", "1");
+    let b = &sc["builtin"];
+    let mut ui = velo_ui::prelude::Ui::new();
+    let present = velo_ui::present3d::Present3D::new(&mut ui);
+    let f = |k: &str| b[k].as_f64().unwrap();
+    present.set_spin(&mut ui, f("spin"));
+    present.set_tilt(&mut ui, f("tilt"));
+    present.set_gift_y(&mut ui, f("gift_y"));
+    let sc3 = vec3(&b["scale"]);
+    present.set_gift_scale(&mut ui, sc3[0], sc3[1], sc3[2]);
+    let lid = vec3(&b["lid"]);
+    present.set_lid(&mut ui, lid[0], lid[1], lid[2]);
+    let s = present.view.state.borrow();
+    let frame = s.scene.render(s.root, &RenderParams { width: 320.0, height: 320.0, scale: 1.0, camera: s.camera, fill: Rgba::TRANSPARENT, antialiasing: true });
+    let raw: Vec<u8> = frame.argb.iter().flat_map(|p| p.to_be_bytes()).collect();
+    std::fs::write(out.join(format!("{name}.raw")), raw).unwrap();
+    std::fs::write(out.join(format!("{name}.png")), frame.to_image().unwrap().encode_png().unwrap()).unwrap();
+    over_file(out, name, &frame);
+}
+
+/// The on-screen path: the picture drawn by Skia over an opaque background.
+fn over_file(out: &std::path::Path, name: &str, frame: &velo_ui::scene3d::Frame) {
+    let (w, h) = (frame.w as i32, frame.h as i32);
+    let mut surface = velo_ui::skia::surfaces::raster_n32_premul((w, h)).expect("surface");
+    surface.canvas().clear(velo_ui::skia::Color::from_rgb(0x10, 0x20, 0x30));
+    surface.canvas().draw_image(frame.to_image().expect("image").skia(), (0, 0), None);
+    let info = velo_ui::skia::ImageInfo::new((w, h), velo_ui::skia::ColorType::BGRA8888, velo_ui::skia::AlphaType::Premul, None);
+    let mut bytes = vec![0u8; (w * h * 4) as usize];
+    assert!(surface.read_pixels(&info, &mut bytes, (w * 4) as usize, (0, 0)));
+    let over: Vec<u8> = bytes.chunks_exact(4).flat_map(|c| [c[3], c[2], c[1], c[0]]).collect();
+    std::fs::write(out.join(format!("{name}_over.raw")), over).unwrap();
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let corpus: Value = serde_json::from_slice(&std::fs::read(&a[1]).expect("corpus")).expect("json");
@@ -148,6 +182,10 @@ fn main() {
             if only != name {
                 continue;
             }
+        }
+        if sc["builtin"]["kind"] == "present" {
+            builtin_present(&out, name, sc);
+            continue;
         }
         let mut s = Scene3D::new();
         let root = s.group();

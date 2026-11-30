@@ -145,6 +145,15 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
     if let Some(v) = str_of("style") {
         ui.set_style(n, v);
     }
+    if let Some(a) = s.get("adjust").and_then(Value::as_array) {
+        let v: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+        ui.set_effect(n, Some(velo_ui::node::Effect::ColorAdjust { hue: v[0], saturation: v[1], brightness: v[2], contrast: v[3] }));
+    }
+    if let Some(p) = s.get("persp") {
+        let q: Vec<f64> = p["quad"].as_array().unwrap().iter().filter_map(Value::as_f64).collect();
+        let input = p.get("dim").and_then(Value::as_f64).map(|b| Box::new(velo_ui::node::Effect::ColorAdjust { hue: 0.0, saturation: 0.0, brightness: b, contrast: 0.0 }));
+        ui.set_effect(n, Some(velo_ui::node::Effect::Perspective { quad: [q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]], input }));
+    }
     if let Some(v) = flag("visible") {
         ui.set_visible(n, v);
     }

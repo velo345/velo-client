@@ -448,7 +448,7 @@ impl Sim {
                     for i in 0..n {
                         let hh = st.houses[(i as usize) % 1.max(st.houses.len())];
                         let id = self.id();
-                        let mut v = Mob::new(id, actors::VILLAGER, hh[0] as f64 + (hh[1] / 2) as f64 + 0.5, ground as f64 - 1e-3);
+                        let mut v = Mob::new(id, actors::VILLAGER, hh[0] as f64 + hh[1] as f64 / 2.0 + 0.5, ground as f64 - 1e-3);
                         v.home = v.x;
                         v.timer2_home = st.x0 as f64;
                         v.facing = if r.next_boolean() { 1 } else { -1 };

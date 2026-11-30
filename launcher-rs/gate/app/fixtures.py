@@ -72,3 +72,12 @@ if os.environ.get('VELO_GATE_MEDIA'):
     ff('-f', 'lavfi', '-i', 'testsrc2=size=854x480:rate=1', '-frames:v', '1', shots / '2026-11-19_09.40.00.png')
     for minutes, path in enumerate([clips / 'fight.avi', clips / 'clip.mp4', shots / '2026-11-20_18.02.11.png', shots / '2026-11-19_09.40.00.png']):
         stamp(path, 60 + minutes * 600)
+
+# VELO_GATE_TESTER=1: a made-up test plan the Tester window shows offline (<data folder>/tester-plan-preview.json)
+if os.environ.get('VELO_GATE_TESTER'):
+    w(root / 'tester-plan-preview.json', {
+        'version': '9.9.9.9', 'title': 'Gate build',
+        'changes': ['A change'],
+        'test': [{'id': 'a1', 'group': 'Launcher', 'title': 'Starts and shows Home', 'how': 'Start the launcher and look at Home.'},
+                 {'id': 'a2', 'group': 'Launcher', 'title': 'Pages open', 'how': 'Click through every page of the side bar.'},
+                 {'id': 'b1', 'group': 'Game', 'title': 'The game starts', 'how': 'Press Play and wait for the title screen.'}]})
