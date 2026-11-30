@@ -20,6 +20,24 @@ pub struct Icon {
     pub unknown: Map<String, Value>,
 }
 
+impl Icon {
+    pub fn builtin(id: &str) -> Icon {
+        Icon { kind: Some("BUILTIN".into()), value: Some(id.into()), unknown: Map::new() }
+    }
+
+    /// A custom picture: `icon.png` next to instance.json is the truth, the value stays empty.
+    pub fn custom() -> Icon {
+        Icon { kind: Some("CUSTOM".into()), value: Some(String::new()), unknown: Map::new() }
+    }
+}
+
+impl Instance {
+    /// `Instance.withSettings`.
+    pub fn with_settings(&self, ram_min_mb: Option<i32>, ram_max_mb: Option<i32>, extra_jvm_args: Option<String>) -> Instance {
+        Instance { ram_min_mb, ram_max_mb, extra_jvm_args, ..self.clone() }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Instance {

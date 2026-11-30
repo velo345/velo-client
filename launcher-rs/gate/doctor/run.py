@@ -67,7 +67,9 @@ def total_mb():
 def normalize(text):
     text = re.sub(r'("(?:at|createdAtEpochMillisNow)": )\d+', r"\g<1>0", text)
     # offline / HTTP error texts come from the two HTTP stacks, not from the Doctor
-    return re.sub(r"(HTTP 404 from Modrinth:|HTTP 404 downloading|Couldn't contact Modrinth:)[^\"]*", r"\1 ...", text)
+    text = re.sub(r"(HTTP 404 from Modrinth:|HTTP 404 downloading|Couldn't contact Modrinth:)[^\"]*", r"\1 ...", text)
+    # Java's HttpClient has no message for a refused connection; ureq's reads "HTTP 404 ..." - the same failure
+    return re.sub(r"((?:Install|Update) [^\"]*?): (?:null|HTTP 404 from Modrinth: \.\.\.)", r"\1: <network>", text)
 
 
 def tree(home):
@@ -118,7 +120,7 @@ def run_side(side, case, work, classpath, rust, spec):
     done = subprocess.run(command, capture_output=True, timeout=180)
     if done.returncode != 0:
         raise RuntimeError(f"{side} failed: {done.stderr.decode(errors='replace')[-2000:]}")
-    return json.loads(normalize(done.stdout.decode())), tree(home), done.stderr.decode(errors="replace")
+    return json.loads(normalize(done.stdout.decode().rsplit("@@DOCTOR@@\n", 1)[-1])), tree(home), done.stderr.decode(errors="replace")
 
 
 def differences(a, b, path="", out=None):

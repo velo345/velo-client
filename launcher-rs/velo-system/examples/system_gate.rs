@@ -96,7 +96,8 @@ impl FakeServer {
         let url = format!("{}{path}", self.base.as_deref().unwrap_or(""));
         let (status, body) = self.http.answer(&url, None).map_err(|e| ServerError::new(0, e.to_string()))?;
         if status / 100 != 2 {
-            return Err(ServerError::new(status, format!("Request failed (HTTP {status})")));
+            let message = if status == 401 { "Sign in to use Velo Coins".to_string() } else { format!("Request failed (HTTP {status})") };
+            return Err(ServerError::new(status, message));
         }
         Ok(body)
     }
@@ -148,7 +149,7 @@ impl Gate {
         let overlay = PathBuf::from(std::env::var("GATE_RESOURCES").unwrap());
         let version = std::fs::read_to_string(overlay.join("version.properties")).unwrap();
         let version = version.lines().find_map(|l| l.strip_prefix("version=")).unwrap().to_string();
-        Arc::new(Env::new(version, false, overlay, PathBuf::from("/nonexistent")))
+        Arc::new(Env::new(version, true, overlay, PathBuf::from("/nonexistent")))
     }
 
     fn server(&self) -> Arc<FakeServer> {
@@ -222,7 +223,8 @@ fn error(c: &Value) -> Box<dyn std::error::Error + Send + Sync> {
     let io = |kind, m: &str| -> Box<dyn std::error::Error + Send + Sync> { Box::new(io::Error::new(kind, m.to_string())) };
     let plain = match c["kind"].as_str().unwrap() {
         "oom" => io(K::OutOfMemory, &message),
-        "dns" => Box::new(ureq::Error::HostNotFound),
+        // ureq doesn't name the host; the caller's context does
+        "dns" => Box::new(Fail { message: message.clone(), cause: Some(Box::new(ureq::Error::HostNotFound)) }),
         "refused" => io(K::ConnectionRefused, &message),
         "noroute" => io(K::HostUnreachable, &message),
         "timeout" => io(K::TimedOut, &message),
@@ -250,7 +252,7 @@ fn error(c: &Value) -> Box<dyn std::error::Error + Send + Sync> {
 fn run(command: &str, gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Result<()> {
     let s = &gate.scenario;
     let cases = || s["cases"].as_array().cloned().unwrap_or_default();
-    let updates = || gate.home.join(".velo-client/updates");
+    let updates = || gate.home.join(".velo-client-dev/updates");
     match command {
         "compare" => {
             let results: Vec<i32> = s["pairs"]
@@ -527,6 +529,11 @@ fn main() {
     let home = PathBuf::from(std::env::var("HOME").unwrap());
     // never the real home
     assert!(home.to_string_lossy().contains("velo-rs-gate"), "run only through gate/system/run.py");
+    if let Some(props) = scenario["properties"].as_object() {
+        for (k, v) in props {
+            flags::set(k, v.as_str().unwrap_or(""));
+        }
+    }
     let gate = Gate { scenario, http, home };
     let mut out = Map::new();
     if let Err(e) = run(&args[1], &gate, &mut out) {

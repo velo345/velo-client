@@ -219,7 +219,7 @@ fn fitting(ctx: &Context, project: &str, game: &str, requirement: Option<&str>) 
     }
     let versions = ctx.modrinth.versions(project, game, "mod")?.into_iter();
     // no operator: exactly that version - the build metadata after + doesn't count
-    if re!(r"^(?:[0-9][^\s<>=~^*]*)$").is_match(requirement) {
+    if re!(r"^(?:[0-9][^\s<>=~^*]*)\z").is_match(requirement) {
         let exact = requirement.split('+').next().unwrap_or(requirement);
         let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
         return Ok(latest(versions.filter(|v| same(&bare(number(v)), exact) || same(number(v), requirement))));

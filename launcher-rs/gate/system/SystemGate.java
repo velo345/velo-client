@@ -183,7 +183,7 @@ public class SystemGate {
 			case "after" -> {
 				String message = (String) call("launch.UpdateService", "afterRestart");
 				out.addProperty("message", message == null ? null : message.replace(System.getProperty("user.home"), "HOME"));
-				Path updates = Path.of(System.getProperty("user.home"), ".velo-client", "updates");
+				Path updates = Path.of(System.getProperty("user.home"), ".velo-client-dev", "updates");
 				try (var files = Files.list(updates)) {
 					out.add("files", GSON.toJsonTree(files.map(f -> f.getFileName().toString()).filter(n -> !n.startsWith("update.log")).sorted().toList()));
 				}
@@ -208,7 +208,7 @@ public class SystemGate {
 					call("launch.UpdateService", "relaunch");
 				}
 				out.add("statuses", GSON.toJsonTree(statuses));
-				out.addProperty("pending", Files.exists(Path.of(System.getProperty("user.home"), ".velo-client", "updates", "pending-update.properties")));
+				out.addProperty("pending", Files.exists(Path.of(System.getProperty("user.home"), ".velo-client-dev", "updates", "pending-update.properties")));
 				Thread.sleep(700); // let the spawned fake programs write their lines
 				REQUESTS.clear();
 			}
@@ -288,14 +288,14 @@ public class SystemGate {
 				String[] mismatch = (String[]) call("launch.PlusAddons", "mismatch", mods);
 				out.add("mismatch", GSON.toJsonTree(mismatch));
 				folder(mods, out);
-				Path proof = Path.of(System.getProperty("user.home"), ".velo-client", "config", "velo-plus.json");
+				Path proof = Path.of(System.getProperty("user.home"), ".velo-client-dev", "config", "velo-plus.json");
 				out.addProperty("proof", Files.exists(proof) ? Files.readString(proof) : null);
 				REQUESTS.clear();
 			}
 			case "jars" -> {
 				fakeHttp("social.StoreApi");
 				call("launch.GameJars", "refreshProfiles");
-				try (var dirs = Files.list(Path.of(System.getProperty("user.home"), ".velo-client", "instances"))) {
+				try (var dirs = Files.list(Path.of(System.getProperty("user.home"), ".velo-client-dev", "instances"))) {
 					for (Path dir : dirs.sorted().toList()) {
 						JsonObject one = new JsonObject();
 						folder(dir.resolve("mods"), one);
@@ -348,7 +348,7 @@ public class SystemGate {
 	}
 
 	static void cacheState(JsonObject out) throws IOException {
-		Path dir = Path.of(System.getProperty("user.home"), ".velo-client", "updates", "gamejars");
+		Path dir = Path.of(System.getProperty("user.home"), ".velo-client-dev", "updates", "gamejars");
 		java.util.Properties p = new java.util.Properties();
 		try (var reader = Files.newBufferedReader(dir.resolve("cache.properties"))) {
 			p.load(reader);

@@ -8,7 +8,7 @@ const TERMINATORS: &str = r"\n\r\x{85}\x{2028}\x{2029}";
 const SPACES: &str = r" \t\n\x0B\x0C\r";
 
 /// A `java.util.regex` pattern as the regex crate reads it: `\w \d \s \b` are ASCII, `.` stops at every line
-/// terminator, `(?m)` knows `\r\n`, `(?i)` is ASCII only.
+/// terminator, `(?m)` knows `\r\n`, `(?i)` folds Unicode case where Java folds ASCII only (no pattern here has a letter that differs).
 pub fn translate(java: &str) -> String {
     let mut pattern = java;
     let (mut multi, mut dotall, mut icase) = (false, false, false);
@@ -28,7 +28,7 @@ pub fn translate(java: &str) -> String {
         out.push_str("(?mR)");
     }
     if icase {
-        out.push_str("(?i-u)");
+        out.push_str("(?i)");
     }
     let mut chars = pattern.chars().peekable();
     let mut in_class = false;
@@ -88,6 +88,10 @@ pub fn translate(java: &str) -> String {
                 in_class = false;
                 out.push(']');
             }
+            '$' if !in_class && !multi => {
+                // Java's `$` also matches before a final line terminator
+                out.push_str(r"(?:\r\n|[\n\r\x{85}\x{2028}\x{2029}])?\z");
+            }
             '.' if !in_class => {
                 if dotall {
                     out.push_str("(?s:.)");
@@ -101,6 +105,11 @@ pub fn translate(java: &str) -> String {
         }
     }
     out
+}
+
+/// For `fancy_regex` (lookarounds): no ASCII-only mode there, so `(?i)` and `\b` follow Unicode.
+pub fn translate_fancy(java: &str) -> String {
+    translate(java).replace(r"(?-u:\b)", r"\b")
 }
 
 pub fn compile(java: &str) -> Regex {

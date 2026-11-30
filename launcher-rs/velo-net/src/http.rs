@@ -175,6 +175,8 @@ pub enum Redirect {
 pub struct Client {
     agent: ureq::Agent,
     redirect: Redirect,
+    /// Origins that answered before: the JDK retries a GET once when a kept-alive connection turns out dead.
+    reused: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl Client {
@@ -186,6 +188,7 @@ impl Client {
             .max_redirects(0)
             .max_redirects_will_error(false)
             .proxy(None)
+            .max_idle_age(Duration::from_secs(30))
             .user_agent(AutoHeaderValue::None)
             .accept(AutoHeaderValue::None)
             .accept_encoding(AutoHeaderValue::None);
@@ -194,14 +197,30 @@ impl Client {
             Some(ca) => config.tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::new_with_certs(&[ca])).build()),
             None => config,
         };
-        Client { agent: config.build().into(), redirect }
+        Client { agent: config.build().into(), redirect, reused: Default::default() }
     }
 
     pub fn secs(connect_timeout: u64, redirect: Redirect) -> Client {
         Client::new(Some(Duration::from_secs(connect_timeout)), redirect)
     }
 
+    /// One request, with the JDK's single retry of a GET on a dead kept-alive connection.
     fn once(&self, method: &str, url: &str, headers: &[(&'static str, String)], body: &Body, timeout: Option<Duration>) -> Result<Response, HttpError> {
+        let key = origin(url).to_string();
+        let seen = self.reused.lock().unwrap_or_else(|e| e.into_inner()).contains(&key);
+        let mut answer = self.once_raw(method, url, headers, body, timeout);
+        if method == "GET" && seen && matches!(&answer, Err(e) if matches!(e.kind, ErrorKind::Reset | ErrorKind::Other)) {
+            answer = self.once_raw(method, url, headers, body, timeout);
+        }
+        if answer.is_ok() {
+            self.reused.lock().unwrap_or_else(|e| e.into_inner()).insert(key);
+        } else {
+            self.reused.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+        }
+        answer
+    }
+
+    fn once_raw(&self, method: &str, url: &str, headers: &[(&'static str, String)], body: &Body, timeout: Option<Duration>) -> Result<Response, HttpError> {
         if !(url.starts_with("http://") || url.starts_with("https://")) || url.contains([' ', '"', '<', '>', '{', '}', '|', '\\', '^', '`']) {
             return Err(HttpError::new(ErrorKind::BadUri, format!("Illegal character or scheme in URI: {url}")));
         }
@@ -262,10 +281,19 @@ impl Client {
                 body = Body::None;
                 headers.retain(|(n, _)| !n.eq_ignore_ascii_case("content-type"));
             }
+            // the JDK drops Authorization when the redirect leaves the origin (scheme, host, port)
+            if origin(&url) != origin(&target) {
+                headers.retain(|(n, _)| !n.eq_ignore_ascii_case("authorization"));
+            }
             url = target;
         }
         self.once(method, &url, &headers, &body, timeout)
     }
+}
+
+fn origin(url: &str) -> &str {
+    let start = url.find("://").map_or(0, |i| i + 3);
+    &url[..url[start..].find('/').map_or(url.len(), |i| i + start)]
 }
 
 /// `URI.resolve` for a Location header.

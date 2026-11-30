@@ -277,6 +277,9 @@ public class Net {
 	}
 
 	static void store() throws Exception {
+		Field tokenField = LauncherSocial.class.getDeclaredField("token");
+		tokenField.setAccessible(true);
+		tokenField.set(null, "fake-session-token");
 		java.util.List<String> wallet = new java.util.concurrent.CopyOnWriteArrayList<>();
 		StoreApi.onWalletChanged(() -> wallet.add(StoreApi.balance() + " " + new java.util.TreeSet<>(StoreApi.owned())));
 		StoreApi.onPlusChange(() -> out("plusChanged", StoreApi.isPlusCached()));

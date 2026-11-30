@@ -107,9 +107,18 @@ pub fn fix_immediately_fast(game_dir: &Path) {
     }
 }
 
+const INTERNAL: [&str; 3] = ["net/digitalingot/", "com/moonsworth/", "gg/dawn/"];
+
+/// `ForeignClientJars.isForeignClient`: whether `jar` is another client's internal mod.
+pub fn is_foreign_client(jar: &Path) -> bool {
+    std::fs::File::open(jar)
+        .ok()
+        .and_then(|f| zip::ZipArchive::new(io::BufReader::new(f)).ok())
+        .is_some_and(|z| z.file_names().any(|n| INTERNAL.iter().any(|p| n.starts_with(p))))
+}
+
 /// Other clients' internal mods crash outside their own launcher: turn them off.
 pub fn disable_foreign_clients(mods_dir: &Path) -> Vec<String> {
-    const INTERNAL: [&str; 3] = ["net/digitalingot/", "com/moonsworth/", "gg/dawn/"];
     let mut disabled = Vec::new();
     for entry in std::fs::read_dir(mods_dir).into_iter().flatten().flatten() {
         let jar = entry.path();

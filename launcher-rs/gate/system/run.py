@@ -1,0 +1,524 @@
+#!/usr/bin/env python3
+"""Differential gate for velo-system: the Java launcher's real classes and the Rust crate get the same scenario
+(a scripted GitHub / Velo server, a throwaway home, fake pkexec/apt/dpkg programs, no network) and must do the same.
+
+Usage: gate/system/run.py [scenario name ...]
+Never touches the real installation: HOME / user.home are throwaway folders, programs on PATH are fakes, both
+sides run inside `unshare -rn` (no network at all)."""
+import base64, hashlib, io, json, os, re, shutil, subprocess, sys, time, zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+RS = HERE.parent.parent
+CACHE = Path.home() / ".cache/velo-rs-gate/system"
+REF = CACHE / "ref"
+APP = Path.home() / ".velo-client-dev/launcher-app/1.6.1.5"
+JAVA = "/usr/lib/jvm/java-25-amazon-corretto/bin/java"
+JAVAC = "/usr/lib/jvm/java-25-amazon-corretto/bin/javac"
+GSON = next(APP.glob("gson-*.jar"))
+JARS = ":".join([str(APP / "launcher.jar"), str(GSON)] + [str(p) for p in sorted(APP.glob("javafx-*.jar"))])
+GATE_CLASSES = CACHE / "classes"
+RUST = RS / "target/debug/examples/system_gate"
+BUILT_AT = int(re.search(r"builtAt=(\d+)", (REF / "gamejars/build.properties").read_text()).group(1))
+BASE = "http://gate.test"
+APP_VERSION = "1.6.1.5"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def iso(ms):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000))
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+def asset(name, body, id, updated=BUILT_AT + 3600_000, digest=True, url=None, size=None):
+    return {"name": name, "browser_download_url": url or f"https://github.com/velo345/velo-client/releases/download/v1/{name}",
+            "size": len(body) if size is None else size, "digest": f"sha256:{sha(body)}" if digest else None,
+            "updated_at": iso(updated), "id": id}
+
+
+def release(tag, assets, draft=False, body="notes", pre=True):
+    return {"tag_name": tag, "draft": draft, "prerelease": pre, "html_url": f"https://github.com/velo345/velo-client/releases/tag/{tag}",
+            "body": body, "assets": assets}
+
+
+GITHUB = "https://api.github.com/repos/velo345/velo-client/releases?per_page=15"
+MIRROR = "https://velo-client.com/dl/releases.json"
+MC = ["1.21.1", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"]
+
+
+def jar_assets(version, base_id=100, updated=BUILT_AT + 3600_000):
+    return [asset(f"velo-client-{version}+{mc}.jar", f"jar {version} {mc}".encode(), base_id + i, updated) for i, mc in enumerate(MC)]
+
+
+def installers(version):
+    return [asset(f"velo-client-launcher-{version}-linux-x64.tar.gz", b"tar", 1), asset(f"velo-client-launcher_{version}-1_amd64.deb", b"deb" * 10, 2),
+            asset(f"velo-client-launcher-{version}.exe", b"exe", 3), asset(f"Velo-Client-Setup-{version}.exe", b"inno", 4),
+            asset(f"velo-client-launcher-{version}-macos-arm64.dmg", b"dmg", 5), asset(f"velo-client-launcher-{version}-macos-x64.dmg", b"dmgx", 6)]
+
+
+def pre_props(**extra):
+    p = {"velo.serverUrl": BASE, "velo.noAppUpdate": "true"}
+    p.update(extra)
+    return p
+
+
+LATEST = [
+    release("v1.6.2", installers("1.6.2") + jar_assets("1.6.2"), body="Big update"),
+    release("v1.6.1", installers("1.6.1") + jar_assets("1.6.1", 200)),
+    release("v9.9.9", installers("9.9.9"), draft=True),
+    release("updatetest-2.0.0", installers("2.0.0")),
+]
+
+
+def home_setup(home, mods=None):
+    pass
+
+
+def instance_json(i, name, mc):
+    return {"id": i, "name": name, "mcVersion": mc, "createdAtEpochMillis": 1000 + len(i)}
+
+
+S = {}
+
+
+def scenario(name, command, **kw):
+    S[name] = dict(command=command, **kw)
+
+
+# ---- pure decisions
+scenario("compare", "compare", data={"pairs": [["0.8.10", "0.8.9"], ["1.6.1.5", "1.6.1"], ["1.6.1", "1.6.1.0"], ["26.2+1.0", "26.2-1.0"], ["a.b", "0.0"],
+                                              ["1.2.3", "1.2.4"], ["1.10", "1.9"], ["", "0"], ["1.6.2", "1.6.1.9"]]})
+scenario("errors", "errors", data={"cases": [
+    {"kind": "oom", "message": "Java heap space"},
+    {"kind": "io", "message": "No space left on device"},
+    {"kind": "io", "message": "There is not enough space on the disk"},
+    {"kind": "io", "message": "Nicht genügend Speicherplatz"},
+    {"kind": "dns", "message": "libraries.minecraft.net"},
+    {"kind": "refused", "message": "Connection refused to resources.download.minecraft.net"},
+    {"kind": "noroute", "message": "No route to host"},
+    {"kind": "timeout", "message": "Read timed out"},
+    {"kind": "tls", "message": "handshake failure"},
+    {"kind": "reset", "message": "Connection reset"},
+    {"kind": "reset", "message": "Broken pipe"},
+    {"kind": "io", "message": "Premature EOF while reading cdn.modrinth.com"},
+    {"kind": "io", "message": "HTTP/2 GOAWAY received"},
+    {"kind": "io", "message": "received no bytes"},
+    {"kind": "denied", "file": "/a/b/mods/fabric-api.jar"},
+    {"kind": "io", "message": "The process cannot access the file because it is being used by another process"},
+    {"kind": "io", "message": "Access is denied"},
+    {"kind": "io", "message": "Zugriff verweigert"},
+    {"kind": "fs", "file": "/x/y/z.jar", "message": "being used by another process"},
+    {"kind": "rt", "message": "Download failed", "cause": {"kind": "dns", "message": "x"}},
+    {"kind": "rt", "message": "Failed to install", "cause": {"kind": "io", "message": "No space left on device"}},
+    {"kind": "rt", "message": "Download of a.jar failed after 5 attempts: connection to piston-data.mojang.com timed out",
+     "cause": {"kind": "io", "message": "timed out reaching piston-data.mojang.com"}},
+    {"kind": "rt", "message": "Something odd"},
+    {"kind": "io", "message": "Checksum mismatch"},
+]})
+scenario("connectivity", "connectivity", data={"cases": [
+    {"kind": "dns", "message": "x"}, {"kind": "refused", "message": "refused"}, {"kind": "timeout", "message": "t"},
+    {"kind": "noroute", "message": "n"}, {"kind": "rt", "message": "Network error talking to api.x"},
+    {"kind": "rt", "message": "Connection reset by peer"}, {"kind": "rt", "message": "Network is unreachable"},
+    {"kind": "rt", "message": "Refresh token rejected: invalid_grant"}, {"kind": "rt", "message": "Refresh token rejected: nothing"},
+    {"kind": "rt", "message": "Refresh token rejected (interaction_required)"},
+    {"kind": "rt", "message": "HTTP 503 from https://x"}, {"kind": "rt", "message": "HTTP 429 from https://x"},
+    {"kind": "rt", "message": "HTTP 404 from https://x"}, {"kind": "rt", "message": "HTTP 5xx from"}, {"kind": "rt", "message": "HTTP 500 from"},
+    {"kind": "rt", "message": "HTTP 500 from \nmore"}, {"kind": "rt", "message": "HTTP 500 fromx"},
+    {"kind": "rt", "message": "wrapper", "cause": {"kind": "rt", "message": "Refresh token rejected: consent_required"}},
+    {"kind": "rt", "message": "wrapper", "cause": {"kind": "dns", "message": "x"}}, {"kind": "rt", "message": "plain"},
+    {"kind": "reset", "message": "Connection reset"}, {"kind": "tls", "message": "x"}, {"kind": "io", "message": "Connection reset"},
+]})
+scenario("redact", "redact", data={"cases": [
+    "java --accessToken eyJhbGciOi.eyJzdWIiOiIx.abcdefghij -Xmx2G", "Authorization: eyJabcdefgh.ijklmnopq.rstuvwxyz1 end", "--accessToken\tTOKEN123 x",
+    "--accessToken  secret\n--accessToken second", "nothing here", "eyJshort.too.short", "--accessToken ", "", "a\neyJ12345678.12345678.12345678\nb"]})
+scenario("describe", "describe", data={"cases": [
+    [0, 100_000_000, 0, 1], [12_345_678, 98_000_000, 4_404_019, 1], [1_000_000, 500_000_000, 1_000_000, 3], [5_000_000, -1, 2_000_000, 1],
+    [100, 100, 100, 1], [10_000_000, 400_000_000, 10_000, 2], [1_572_864, 3_145_728, 524_288, 1]]})
+scenario("scripts", "scripts", data={"cases": [
+    {"installer": "/u/velo-client-launcher-1.6.2.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo Client Launcher.exe", "elevate": False, "pid": 4242,
+     "script": "/u/run-update.cmd", "repair": False},
+    {"installer": "/u/velo-client-launcher-1.6.2.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo Client Launcher.exe", "elevate": True, "pid": 7,
+     "script": "/u/it's/run-update.cmd", "repair": True},
+    {"installer": "/u/Velo-Client-Setup-1.6.2.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo.exe", "elevate": False, "pid": 99, "script": "/u/r.cmd", "repair": True},
+    {"installer": "/u/Velo-Client-Setup-1.6.2.exe", "elevate": True, "pid": 1, "script": "/u/r.cmd", "repair": False},
+    {"installer": "/u/x.exe", "elevate": False, "pid": 1, "script": "/u/r.cmd", "repair": True},
+]})
+
+# ---- the update check
+def checkS(name, routes, props=None, tools=("dpkg",), command="check", extra=None, files=None, **kw):
+    data = {"routes": routes, "properties": pre_props(**(props or {})), **(extra or {})}
+    scenario(name, command, data=data, tools=list(tools), files=files or {}, **kw)
+
+
+def ok(releases):
+    return {GITHUB: [{"body": json.dumps(releases)}]}
+
+
+APPPATH = "{BIN}/velo-launcher"
+checkS("check-linux", ok(LATEST), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-linux-no-dpkg", ok(LATEST), {"jpackage.app-path": APPPATH, "os.name": "Linux"}, tools=())
+checkS("check-source-tree", ok(LATEST), {"os.name": "Linux"})
+checkS("check-windows", ok(LATEST), {"jpackage.app-path": "/p/Velo/Velo Client Launcher.exe", "os.name": "Windows 11"})
+checkS("check-mac-arm", ok(LATEST), {"jpackage.app-path": "/Applications/Velo", "os.name": "Mac OS X", "os.arch": "aarch64"})
+checkS("check-mac-x64", ok(LATEST), {"jpackage.app-path": "/Applications/Velo", "os.name": "Mac OS X", "os.arch": "x86_64"})
+checkS("check-test-channel", ok(LATEST), {"jpackage.app-path": APPPATH, "os.name": "Linux"}, extra={"testChannel": True})
+checkS("check-no-test-release", ok(LATEST[:3]), {"jpackage.app-path": APPPATH, "os.name": "Linux"}, extra={"testChannel": True})
+SAME = [release(f"v{APP_VERSION}", installers(APP_VERSION) + [
+    asset(f"velo-client-{APP_VERSION}+26.2.jar", (REF / "gamejars/26.2.jar").read_bytes(), 300, BUILT_AT + 3600_000),   # same bytes as bundled
+    asset(f"velo-client-{APP_VERSION}+26.1.jar", b"hotfixed 26.1", 301, BUILT_AT + 3600_000),                           # uploaded after the build
+    asset(f"velo-client-{APP_VERSION}+26.3.jar", b"old 26.3", 302, BUILT_AT + 60_000),                                   # within 15 minutes
+    asset(f"velo-client-{APP_VERSION}+1.21.1.jar", b"nodigest", 303, BUILT_AT + 3600_000, digest=False, size=5),
+])]
+checkS("check-same-version-hotfix", ok(SAME), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-same-downloaded-before", ok(SAME), {"jpackage.app-path": APPPATH, "os.name": "Linux"},
+       files={".velo-client-dev/updates/gamejars/cache.properties": f"version=1.6.1.5\nassets=301\\:{BUILT_AT + 3600_000},bad\n"})
+checkS("check-older-release", ok([release("v1.6.0", installers("1.6.0") + jar_assets("1.6.0"))]), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-mirror-after-403", {GITHUB: [{"status": 403, "body": "limit"}], MIRROR: [{"body": json.dumps(LATEST)}]},
+       {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-mirror-after-io", {GITHUB: [{"fail": "connection reset"}], MIRROR: [{"body": json.dumps(LATEST)}]}, {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-both-down", {GITHUB: [{"status": 500}], MIRROR: [{"status": 502}]}, {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-no-releases", ok([release("v1.0", [], draft=True)]), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("check-newest-wins", ok([release("v1.6.9", installers("1.6.9")), release("v1.6.10", installers("1.6.10")), release("v1.6.3", [])]),
+       {"jpackage.app-path": APPPATH, "os.name": "Linux"})
+checkS("modupdate", ok(LATEST), {"jpackage.app-path": APPPATH, "os.name": "Linux"}, command="modupdate",
+       extra={}, routes_extra={f"https://velo-client.com/dl/v1/velo-client-1.6.2+{mc}.jar": [{"body": f"jar 1.6.2 {mc}"}] for mc in MC})
+scenario("policy-required", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": "1.7.0", "message": "Please update"})}]},
+                                            "properties": pre_props()})
+scenario("policy-none", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": None})}]}, "properties": pre_props()})
+scenario("policy-old-enough", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": "1.6.1"})}]}, "properties": pre_props()})
+scenario("policy-down", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"status": 500}]}, "properties": pre_props()})
+
+# ---- downloads
+BODY = bytes(range(256)) * 400
+GH = "https://github.com/velo345/velo-client/releases/download/v1/file.bin"
+MR = "https://velo-client.com/dl/v1/file.bin"
+
+
+def dl(name, routes, partial=None, digest=True, size=None, url=GH, bodyhash=None):
+    a = {"name": "file.bin", "url": url, "size": len(BODY) if size is None else size}
+    if digest:
+        a["sha256"] = bodyhash or sha(BODY)
+    data = {"asset": a, "routes": routes, "properties": pre_props()}
+    if partial is not None:
+        data["partial"] = b64(partial)
+    scenario(name, "download", data=data)
+
+
+dl("download-mirror-first", {MR: [{"base64": b64(BODY)}]})
+dl("download-mirror-busy", {MR: [{"status": 503}], GH: [{"base64": b64(BODY)}]})
+dl("download-mirror-404", {MR: [{"status": 404}], GH: [{"base64": b64(BODY)}]})
+dl("download-resume", {MR: [{"base64": b64(BODY), "honourRange": True}]}, partial=BODY[:100000])
+dl("download-resume-ignored", {MR: [{"base64": b64(BODY)}]}, partial=BODY[:100000])
+dl("download-cut-then-whole", {MR: [{"base64": b64(BODY), "cut": 50000}, {"base64": b64(BODY), "honourRange": True}]})
+dl("download-bad-hash-once", {MR: [{"base64": b64(b"x" * len(BODY))}, {"base64": b64(BODY)}]})
+dl("download-bad-hash-twice", {MR: [{"base64": b64(b"x" * len(BODY))}], GH: [{"base64": b64(b"x" * len(BODY))}]})
+dl("download-complete-partial", {MR: [{"base64": b64(BODY)}]}, partial=BODY)
+dl("download-oversized-partial", {MR: [{"base64": b64(BODY)}]}, partial=BODY + b"extra")
+dl("download-no-hash", {MR: [{"base64": b64(BODY)}]}, digest=False)
+dl("download-github-url-only", {GH: [{"base64": b64(BODY)}], MR: [{"status": 404}]})
+dl("download-five-fails", {MR: [{"fail": "boom"}], GH: [{"status": 500}]})
+
+# ---- after a restart
+def pending(to, frm="1.6.1.4"):
+    return f"#Launcher update in progress\n#Mon Nov 30 10:00:00 UTC 2026\nfrom={frm}\nstartedAt={int(time.time() * 1000) - 5000}\nto={to}\n"
+
+
+UP = ".velo-client-dev/updates/"
+for n, to, exit_, extra in [("after-arrived", "1.6.1.5", "0", {}), ("after-arrived-newer-installed", "1.6.0", None, {}),
+                            ("after-cancelled", "1.6.2", "1602", {}), ("after-busy", "1.6.2", "1618", {}), ("after-zero", "1.6.2", "0", {}),
+                            ("after-other", "1.6.2", "5", {}), ("after-unknown", "1.6.2", None, {})]:
+    files = {UP + "pending-update.properties": pending(to), UP + "old.exe": "x", UP + "old.part": "x", UP + "keep.txt": "k", UP + "update.log": "hello\n"}
+    if exit_ is not None:
+        files[UP + "installer-exit.txt"] = exit_ + "\n"
+    scenario(n, "after", data={"properties": pre_props(), "routes": {}}, files=files, tools=[])
+scenario("after-nothing", "after", data={"properties": pre_props()}, files={UP + "keep.txt": "k"}, tools=[])
+scenario("after-broken", "after", data={"properties": pre_props()}, files={UP + "pending-update.properties": "", UP + "keep.txt": "k"}, tools=[])
+
+# ---- installing (programs are fakes that log their arguments)
+def inst(name, routes, props, tools, files=None, extra=None, command="install"):
+    scenario(name, command, data={"routes": routes, "properties": pre_props(**props), **(extra or {})}, tools=tools, files=files or {})
+
+
+DEB = f"https://github.com/velo345/velo-client/releases/download/v1/velo-client-launcher_1.6.2-1_amd64.deb"
+DEBMIRROR = "https://velo-client.com/dl/v1/velo-client-launcher_1.6.2-1_amd64.deb"
+LINUX = {"jpackage.app-path": APPPATH, "os.name": "Linux"}
+deb_routes = {**ok(LATEST), DEBMIRROR: [{"body": "deb" * 10}]}
+inst("install-apt", deb_routes, LINUX, ["dpkg", "apt", "pkexec"], extra={"relaunch": True})
+inst("install-apt-closed", deb_routes, LINUX, ["dpkg", "apt", "pkexec:126"])
+inst("install-apt-fails-gdebi", deb_routes, LINUX, ["dpkg", "apt", "pkexec:127", "gdebi-gtk"])
+inst("install-apt-fails-nothing", deb_routes, LINUX, ["dpkg", "apt", "pkexec:127"])
+inst("install-dpkg-only", deb_routes, LINUX, ["dpkg", "pkexec"])
+inst("install-no-pkexec-xdg", deb_routes, LINUX, ["dpkg", "xdg-open"])
+inst("install-no-pkexec-mintinstall", deb_routes, LINUX, ["dpkg", "mintinstall", "xdg-open"])
+inst("install-nothing-at-all", deb_routes, LINUX, ["dpkg"])
+inst("install-already-downloaded", deb_routes, LINUX, ["dpkg", "apt", "pkexec"],
+     files={UP + "velo-client-launcher_1.6.2-1_amd64.deb": "deb" * 10})
+inst("install-no-installer", ok([release("v1.6.2", jar_assets("1.6.2"))]), LINUX, ["dpkg", "apt", "pkexec"])
+inst("install-mac", {**ok(LATEST), "https://velo-client.com/dl/v1/velo-client-launcher-1.6.2-macos-arm64.dmg": [{"body": "dmg"}]},
+     {"jpackage.app-path": "/Applications/Velo", "os.name": "Mac OS X", "os.arch": "aarch64"}, ["open"])
+inst("repair-mods-only", {**ok(LATEST), **{f"https://velo-client.com/dl/v1/velo-client-1.6.2+{mc}.jar": [{"body": f"jar 1.6.2 {mc}"} for _ in [0]] for mc in MC}},
+     LINUX, ["dpkg", "apt", "pkexec"], extra={"repair": False}, files={})
+inst("repair-with-launcher-newer", deb_routes, LINUX, ["dpkg", "apt", "pkexec"], extra={"repair": True})
+inst("repair-with-launcher-same", {**ok([release("v1.6.1.5", installers("1.6.1.5"))]), "https://api.github.com/repos/velo345/velo-client/releases/tags/v1.6.1.5":
+     [{"body": json.dumps(release("v1.6.1.5", installers("1.6.1.5")))}],
+     "https://velo-client.com/dl/v1/velo-client-launcher_1.6.1.5-1_amd64.deb": [{"body": "deb" * 10}]},
+     LINUX, ["dpkg", "apt", "pkexec"], extra={"repair": True})
+
+# ---- Addons
+def addon_jar(client_version, requires=None, version="1.0"):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        meta = {"schemaVersion": 1, "id": "velo-addons", "version": version}
+        if requires:
+            meta["depends"] = {"velo-client": requires}
+        z.writestr("fabric.mod.json", json.dumps(meta))
+    return buf.getvalue()
+
+
+def client_jar(version):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("fabric.mod.json", json.dumps({"schemaVersion": 1, "id": "velo-client", "version": version}))
+    return buf.getvalue()
+
+
+def addons(name, status, published, files=None, action="sync", mc="26.2", tools=()):
+    routes = {f"{BASE}/v1/plus/status": [{"body": json.dumps(status)}] if status is not None else [{"status": 401, "body": "{}"}],
+              f"{BASE}/v1/plus/token": [{"body": json.dumps({"token": "T0KEN"})}],
+              f"{BASE}/v1/plus/addons": [{"body": json.dumps({"addons": published})}]}
+    for entry, jar in published_jars.items():
+        routes[f"{BASE}/v1/plus/addons/file?mc={entry}"] = [{"base64": b64(jar)}]
+    scenario(name, "addons", data={"routes": routes, "properties": pre_props(), "action": action, "mc": mc, "mods": "{HOME}/.velo-client-dev/instances/p1/mods"},
+             files=files or {}, tools=list(tools), binary=True)
+
+
+AJ = addon_jar("c", "1.6.2+26.2")
+published_jars = {"26.2": AJ}
+PUB = [{"mc": "26.2", "version": "1.6.2", "sha256": sha(AJ), "size": len(AJ)}]
+M = ".velo-client-dev/instances/p1/mods/"
+CJ = client_jar("1.6.2+26.2")
+addons("addons-install", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ}, action="install")
+addons("addons-sync-not-added", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ})
+addons("addons-sync-update", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": addon_jar("x", "1.6.2+26.2", "0.9")})
+addons("addons-sync-same", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ})
+addons("addons-no-access", {"plus": True, "addons": False}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ}, action="install")
+addons("addons-signed-out", None, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ}, action="install")
+addons("addons-not-published", {"plus": True, "addons": True}, [], {M + "velo-client-26.2.jar": CJ}, action="install")
+addons("addons-disabled-stays", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar.disabled": addon_jar("x", "1.6.2+26.2", "0.9")})
+addons("addons-mismatch", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": client_jar("1.7.0+26.2"), M + "velo-addons-26.2.jar": AJ}, action="install")
+addons("addons-keep-local", {"plus": True, "addons": True}, [{"mc": "26.2", "version": "1.5.0", "sha256": sha(AJ), "size": 1}],
+       {M + "velo-client-26.2.jar": client_jar("1.7.0+26.2"), M + "velo-addons-26.2.jar": addon_jar("x", "1.7.0+26.2", "dev")})
+addons("addons-disable", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ, M + "velo-addons-26.1.jar.mismatch": AJ}, action="disable")
+addons("addons-plus-only", {"plus": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ})
+addons("addons-bad-checksum", {"plus": True, "addons": True}, [{"mc": "26.2", "version": "1", "sha256": sha(b"other"), "size": 1}], {M + "velo-client-26.2.jar": CJ}, action="install")
+
+# ---- profiles
+def profiles(name, command, files, tools=()):
+    scenario(name, command, data={"routes": {}, "properties": pre_props()}, files=files, tools=list(tools), binary=True)
+
+
+def instance_files():
+    out = {}
+    for i, (name, mc) in enumerate([("one", "26.2"), ("two", "1.21.11"), ("three", "26.1"), ("four", "1.8.9")]):
+        out[f".velo-client-dev/instances/p{i + 1}/instance.json"] = json.dumps(instance_json(f"p{i + 1}", name, mc), indent=2)
+    return out
+
+
+JARS_REF = lambda mc: (REF / f"gamejars/{mc}.jar").read_bytes()
+f = instance_files()
+f[".velo-client-dev/instances/p1/mods/velo-client-26.2.jar"] = b"old build"
+f[".velo-client-dev/instances/p1/mods/other.jar"] = b"x"
+f[".velo-client-dev/instances/p2/mods/velo-client-1.21.11.jar"] = JARS_REF("1.21.11")
+f[".velo-client-dev/instances/p3/mods/velo-client-26.0.jar"] = b"wrong version name"
+f[".velo-client-dev/instances/p4/mods/other.jar"] = b"x"
+profiles("jars-refresh", "jars", f)
+f = instance_files()
+f.update({".velo-client-dev/config/launcher-settings.json": json.dumps({"memoryMode": "FIXED", "fixedMemoryMb": 3072, "gc": "G1", "driverShaderCache": False}),
+          ".velo-client-dev/instances/p1/mods/a.jar": b"aaa", ".velo-client-dev/instances/p1/mods/b.jar": b"bbbb", ".velo-client-dev/instances/p1/options.txt": "fov:1\n"})
+profiles("fingerprint", "fingerprint", f)
+f = instance_files()
+f.update({".velo-client-dev/config/launcher-settings.json": json.dumps({"silencedChecks": ["Disk space"]}), ".velo-client-dev/instances/p2/mods/a.jar": b"a",
+          ".velo-client-dev/instances/p2/shaderpacks/pack.zip": b"z"})
+profiles("health", "health", f)
+
+
+def single(role_a, role_b):
+    return None
+
+
+def main():
+    wanted = sys.argv[1:]
+    CACHE.mkdir(parents=True, exist_ok=True)
+    GATE_CLASSES.mkdir(parents=True, exist_ok=True)
+    subprocess.run([JAVAC, "-nowarn", "-d", str(GATE_CLASSES), "-cp", JARS, str(HERE / "SystemGate.java")], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["cargo", "build", "-q", "-p", "velo-system", "--example", "system_gate"], cwd=RS, check=True,
+                   env={**os.environ, "CARGO_BUILD_JOBS": "4", "PATH": f"{Path.home()}/.cargo/bin:{os.environ['PATH']}"})
+    passed = failed = 0
+    for name, sc in S.items():
+        if wanted and not any(w in name for w in wanted):
+            continue
+        results = {}
+        for side in ("java", "rust"):
+            results[side] = run_side(name, sc, side)
+        a, b = results["java"], results["rust"]
+        if a == b:
+            passed += 1
+            print(f"same      {name}")
+        else:
+            failed += 1
+            print(f"DIFFERENT {name}")
+            for key in sorted(set(a) | set(b)):
+                if a.get(key) != b.get(key):
+                    if isinstance(a.get(key), list) and isinstance(b.get(key), list) and len(a[key]) == len(b[key]):
+                        for i, (x, y) in enumerate(zip(a[key], b[key])):
+                            if x != y:
+                                print(f"   {key}[{i}]\n      java: {json.dumps(x, ensure_ascii=False)[:900]}\n      rust: {json.dumps(y, ensure_ascii=False)[:900]}")
+                        continue
+                    print(f"   {key}\n      java: {json.dumps(a.get(key), ensure_ascii=False)[:1500]}\n      rust: {json.dumps(b.get(key), ensure_ascii=False)[:1500]}")
+    single_instance()
+    print(f"same: {passed}, different: {failed}")
+    return 1 if failed else 0
+
+
+def tree(home):
+    out = []
+    for p in sorted(home.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(home))
+        if rel.startswith(".velo-client-dev/logs") or "update.log" in rel or rel.startswith("bin/") or rel in ("scenario.json", "fake.log") or rel.endswith("cache/plus-member"):
+            continue
+        data = p.read_bytes()
+        text = None
+        if rel.endswith((".properties", ".txt", ".json", ".sh", ".cmd")):
+            text = re.sub(r"(?m)^#\w{3} \w{3} .*$", "#DATE", data.decode(errors="replace"))
+            text = re.sub(r"startedAt=\d+", "startedAt=N", text)
+        out.append(f"{rel} {len(data)}" + (f" {text!r}" if text is not None and len(data) < 600 else ""))
+    return out
+
+
+def prepare(name, sc, side):
+    home = CACHE / f"home-{side}"
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(parents=True)
+    bin_dir = home / "bin"
+    bin_dir.mkdir()
+    for tool in ["sh", "sleep", "cat", "env"]:
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    for tool in sc.get("tools", []):
+        tool, _, code = tool.partition(":")
+        # the fake logs its name and arguments; "pkexec:126" exits with 126
+        (bin_dir / tool).write_text(f'#!/bin/sh\necho "{tool} $@" >> "$FAKE_LOG"\n' + (f"exit {code}\n" if code else ("exec \"$@\"\n" if tool == "setsid" else "exit 0\n")))
+        (bin_dir / tool).chmod(0o755)
+    if "setsid" not in sc.get("tools", []):
+        (bin_dir / "setsid").write_text('#!/bin/sh\necho "setsid $@" >> "$FAKE_LOG"\nexec "$@"\n')
+        (bin_dir / "setsid").chmod(0o755)
+    (bin_dir / "velo-launcher").write_text('#!/bin/sh\necho "app $1" >> "$FAKE_LOG"\n')
+    (bin_dir / "velo-launcher").chmod(0o755)
+    for rel, content in (sc.get("files") or {}).items():
+        p = home / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(content if isinstance(content, bytes) else content.encode())
+    data = json.loads(json.dumps(sc["data"]).replace("{BIN}", str(bin_dir)).replace("{HOME}", str(home)))
+    for p in (data.get("properties") or {}):
+        data["properties"][p] = data["properties"][p].replace("{BIN}", str(bin_dir))
+    routes = data.setdefault("routes", {})
+    routes.update(sc.get("routes_extra") or {})
+    for url, answers in list(routes.items()):
+        routes[url] = [dict(a) for a in answers]
+    (home / "scenario.json").write_text(json.dumps(data))
+    return home, bin_dir
+
+
+def run_side(name, sc, side):
+    for attempt in range(3):
+        home, bin_dir = prepare(name, sc, side)
+        log = home / "fake.log"
+        env = {"PATH": str(bin_dir), "HOME": str(home), "FAKE_LOG": str(log), "GATE_RESOURCES": str(REF), "LC_ALL": "C.UTF-8", "TZ": "UTC"}
+        data = json.loads((home / "scenario.json").read_text())
+        if side == "java":
+            props = [f"-D{k}={v}" for k, v in (data.get("properties") or {}).items()]
+            cmd = [JAVA, "--enable-native-access=ALL-UNNAMED", f"-Duser.home={home}", "-Djava.io.tmpdir=" + str(home / "tmp"), *props, "-cp",
+                   f"{GATE_CLASSES}:{JARS}", "SystemGate", sc["command"], str(home / "scenario.json")]
+        else:
+            cmd = [str(RUST), sc["command"], str(home / "scenario.json")]
+        (home / "tmp").mkdir(exist_ok=True)
+        done = subprocess.run(["/usr/bin/unshare", "-rn", "/bin/sh", "-c", "/usr/sbin/ip link set lo up 2>/dev/null; exec \"$@\"", "sh", *cmd], env=env, capture_output=True, text=True, timeout=300)
+        line = next((l for l in done.stdout.splitlines() if l.startswith("@@")), None)
+        if line is None:
+            return {"crash": (done.stdout + done.stderr)[-800:]}
+        out = json.loads(line[2:])
+        if "files" in out and name.startswith("addons"):
+            pass
+        out["tree"] = tree(home)
+        if log.exists():
+            out["programs"] = [re.sub(r"\b\d{3,}\b", "PID", l.replace(str(home), "HOME")) for l in log.read_text().splitlines()]
+        if "health" in name and attempt < 2:
+            other = None
+        return out
+    return out
+
+
+def single_instance():
+    """Java holds the lock and Rust asks, then the other way round."""
+    for holder, asker in (("java", "rust"), ("rust", "java")):
+        for role_msg in ("show", "launch my profile\t--ai --ai-port 25621"):
+            home = CACHE / "home-single"
+            shutil.rmtree(home, ignore_errors=True)
+            home.mkdir(parents=True)
+            (home / "tmp").mkdir()
+            procs = {}
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GATE_RESOURCES": str(REF), "TZ": "UTC"}
+
+            def start(side, role, message):
+                data = {"role": role, "message": message, "properties": pre_props()}
+                path = home / f"s-{side}-{role}.json"
+                path.write_text(json.dumps(data))
+                if side == "java":
+                    cmd = [JAVA, f"-Duser.home={home}", f"-Djava.io.tmpdir={home}/tmp", f"-Dvelo.serverUrl={BASE}", "-cp", f"{GATE_CLASSES}:{JARS}", "SystemGate", "single", str(path)]
+                else:
+                    cmd = [str(RUST), "single", str(path)]
+                return subprocess.Popen(["/usr/bin/unshare", "-rn", "/bin/sh", "-c", "/usr/sbin/ip link set lo up 2>/dev/null; exec \"$@\"", "sh", *cmd], env=env, stdout=subprocess.PIPE, text=True)
+
+            try:
+                # holder and asker must share one network namespace for the loopback port: run both inside one unshare
+                holder_cmd, asker_cmd = None, None
+            except Exception:
+                pass
+            script = home / "both.sh"
+            def cmd_for(side, role, message):
+                data = {"role": role, "message": message, "properties": pre_props()}
+                path = home / f"s-{side}-{role}.json"
+                path.write_text(json.dumps(data))
+                if side == "java":
+                    return [JAVA, f"-Duser.home={home}", f"-Djava.io.tmpdir={home}/tmp", "-cp", f"{GATE_CLASSES}:{JARS}", "SystemGate", "single", str(path)]
+                return [str(RUST), "single", str(path)]
+            import shlex
+            h = shlex.join(cmd_for(holder, "hold", "show"))
+            a = shlex.join(cmd_for(asker, "try", role_msg))
+            script.write_text(f"#!/bin/sh\n/usr/sbin/ip link set lo up\n{h} > {home}/hold.out &\nHP=$!\nfor i in $(seq 1 100); do grep -q '^held' {home}/hold.out 2>/dev/null && break; sleep 0.2; done\n{a} > {home}/ask.out\nwait $HP\n")
+            subprocess.run(["/usr/bin/unshare", "-rn", "/bin/sh", str(script)], env=env, timeout=120, capture_output=True)
+            try:
+                hold = next(l for l in (home / "hold.out").read_text().splitlines() if l.startswith("@@"))
+                ask = next(l for l in (home / "ask.out").read_text().splitlines() if l.startswith("@@"))
+                got_hold, got_ask = json.loads(hold[2:]), json.loads(ask[2:])
+                want = "show" if role_msg == "show" else "launch " + role_msg[len("launch "):]
+                ok_ = got_hold.get("got") is True and got_ask.get("got") is False and got_hold.get("received") == want
+            except Exception as e:
+                ok_, got_hold, got_ask = False, str(e), None
+            print(("same      " if ok_ else "DIFFERENT ") + f"single-instance holder={holder} asker={asker} message={role_msg!r}" + ("" if ok_ else f" {got_hold} {got_ask}"))
+            global_counts[0 if ok_ else 1] += 1
+
+
+global_counts = [0, 0]
+
+if __name__ == "__main__":
+    code = main()
+    print(f"single-instance checks: {global_counts[0]} ok, {global_counts[1]} failed")
+    sys.exit(code or (1 if global_counts[1] else 0))

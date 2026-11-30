@@ -104,7 +104,7 @@ pub fn matching(ctx: &Context, snapshot: &Snapshot, signature: Option<&str>, tex
 
 /// The owner panel's patterns are Java regex (lookarounds and back references included).
 fn pattern_finds(pattern: &str, text: &str) -> bool {
-    fancy_regex::Regex::new(&java::translate(pattern)).is_ok_and(|re| re.is_match(text).unwrap_or(false))
+    fancy_regex::Regex::new(&java::translate_fancy(pattern)).is_ok_and(|re| re.is_match(text).unwrap_or(false))
 }
 
 fn to_action(snapshot: &Snapshot, a: &Value) -> Option<Action> {
@@ -144,7 +144,7 @@ fn to_action(snapshot: &Snapshot, a: &Value) -> Option<Action> {
         "option" => {
             let v = string(a, "value")?;
             let (option, value) = v.split_once('=')?;
-            re!(r"^(?:[A-Za-z0-9_.]+)$").is_match(option).then(|| Action::SetOption { option: option.into(), value: value.into() })
+            re!(r"^(?:[A-Za-z0-9_.]+)\z").is_match(option).then(|| Action::SetOption { option: option.into(), value: value.into() })
         }
         "render-distance" => string(a, "value")?.parse::<i32>().ok().map(|v| Action::LowerRenderDistance { max: v.max(2) }),
         _ => None,

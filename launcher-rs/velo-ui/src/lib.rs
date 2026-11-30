@@ -3,4 +3,7 @@
 
 pub mod color;
 pub mod css;
+pub mod geom;
+pub mod image;
+pub mod text;
 pub mod value;

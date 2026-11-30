@@ -41,12 +41,12 @@ pub fn cause_of(crash: Option<&str>, log: Option<&str>) -> Option<String> {
             return Some(description.to_string());
         }
     }
-    java::lines(log?).into_iter().rev().find(|l| re!(r"^(?:[\w.$]+(Exception|Error)(: .*)?)$").is_match(l)).map(shorten)
+    java::lines(log?).into_iter().rev().find(|l| re!(r"^(?:[\w.$]+(Exception|Error)(: .*)?)\z").is_match(l)).map(shorten)
 }
 
 /// `lib.matches(".*(nvoglv|...).*")`, `lib` already lower case.
 pub(crate) fn is_gpu_library(lib: &str) -> bool {
-    re!(r"^(?:.*(nvoglv|nvwgf|nvd3d|atio6|atig6|amdvlk|amdxx|ig\d+icd|igvk|vulkan-1|libvulkan|libnvidia|radeonsi|iris_dri|opengl32|libgl|mesa).*)$")
+    re!(r"^(?:.*(nvoglv|nvwgf|nvd3d|atio6|atig6|amdvlk|amdxx|ig\d+icd|igvk|vulkan-1|libvulkan|libnvidia|radeonsi|iris_dri|opengl32|libgl|mesa).*)\z")
         .is_match(lib)
 }
 

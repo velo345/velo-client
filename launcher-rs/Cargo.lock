@@ -2440,6 +2440,7 @@ dependencies = [
  "sha1",
  "sysinfo",
  "ureq",
+ "uuid",
  "velo-core",
  "zip",
 ]

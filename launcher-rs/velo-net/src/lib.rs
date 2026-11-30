@@ -45,7 +45,7 @@ pub struct Net {
 
 impl Net {
     pub fn new(env: EnvRef, props: Props, hooks: Arc<dyn Hooks>) -> Net {
-        Net::with_lookup(env, props, hooks, Arc::new(party::Modrinth))
+        Net::with_lookup(env, props, hooks, Arc::new(party::ModrinthHttp::default()))
     }
 
     pub fn with_lookup(env: EnvRef, props: Props, hooks: Arc<dyn Hooks>, lookup: Arc<dyn party::ModLookup>) -> Net {

@@ -48,7 +48,7 @@ const LOG_NOISE: &str = r"^\[[\d:.]+\] \[[^\]]*/(?:WARN|INFO|DEBUG|TRACE)\]";
 /// A stack trace's own lines.
 const TRACE_LINE: &str = r"^(?:\s+at |\s*\.\.\. \d+ more|Caused by: |Suppressed: |\s+Suppressed: |[\w.$]+(?:Exception|Error|Throwable)(?::|$))";
 /// Another launcher's names for unpacked nested libraries: group_artifact-version-hash.jar.
-const LUNAR_LIBRARY: &str = r"^(?:[a-z0-9]+(_[a-z0-9.\-]+)+-.+-[0-9a-f]{15,16}\.jar)$";
+const LUNAR_LIBRARY: &str = r"^(?:[a-z0-9]+(_[a-z0-9.\-]+)+-.+-[0-9a-f]{15,16}\.jar)\z";
 const CLASS_LOADING: &str = r"NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|IncompatibleClassChangeError|AbstractMethodError";
 const MOD_FILE_GONE: &str = r"NoSuchFileException: (\S*[\\/]mods[\\/]([^\\/\r\n]+\.jar))";
 
@@ -699,7 +699,7 @@ fn loose_libraries(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
             fabric_api = true;
         } else if re!(LUNAR_LIBRARY).is_match(&file_name(&m.file).to_lowercase()) {
             copied.push(m);
-        } else if id == "mixinextras" || re!(r"^(?:fabric-[a-z0-9-]+-(v\d+|base))$").is_match(id) {
+        } else if id == "mixinextras" || re!(r"^(?:fabric-[a-z0-9-]+-(v\d+|base))\z").is_match(id) {
             loose.push(m);
         }
     }
@@ -802,6 +802,8 @@ pub fn fabric_range(words: &str) -> Option<String> {
 
 /// Same cause, same signature: the exception type and the first few frames that aren't the JDK, numbers removed.
 pub fn signature(text: &str) -> String {
+    // Java's (?m) also breaks lines at NEL, LS and PS; the regex crate only at \r and \n
+    let text = &text.replace(['\u{85}', '\u{2028}', '\u{2029}'], "\n");
     // the last "Caused by" is the real one
     let root = re!(EXCEPTION).captures_iter(text).last().map(|c| group(&c, 1).to_string());
     let mut key = root.clone().unwrap_or_else(|| "none".into());

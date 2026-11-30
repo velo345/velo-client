@@ -88,7 +88,7 @@ public class DoctorDump {
 			}
 		}
 		Gson gson = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
-		System.out.write(gson.toJson(out).getBytes(StandardCharsets.UTF_8));
+		System.out.write(("\n@@DOCTOR@@\n" + gson.toJson(out)).getBytes(StandardCharsets.UTF_8));
 		System.out.flush();
 		System.exit(0);
 	}

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use velo_core::instance::Instance;
-use velo_core::modrinth::{self, ProjectVersion};
+use velo_core::modrinth::ProjectVersion;
 use velo_core::paths::Layout;
 use velo_core::version::GameVersion;
 use velo_core::{gson, log, store};
@@ -24,18 +24,10 @@ pub struct Applied {
 
 /// The two Modrinth lookups the party code makes (`ModrinthClient.versionByFileSha1` / `versions`).
 pub trait ModLookup: Send + Sync {
-    fn version_by_sha1(&self, sha1: &str) -> Option<ProjectVersion> {
-        modrinth::version_by_sha1(sha1)
-    }
+    fn version_by_sha1(&self, sha1: &str) -> Option<ProjectVersion>;
 
-    fn versions(&self, project: &str, mc: &str) -> Result<Vec<ProjectVersion>, String> {
-        modrinth::versions(project, Some(mc), "mod", "fabric").map_err(|e| e.to_string())
-    }
+    fn versions(&self, project: &str, mc: &str) -> Result<Vec<ProjectVersion>, String>;
 }
-
-pub struct Modrinth;
-
-impl ModLookup for Modrinth {}
 
 pub struct PartyModSync {
     core: Arc<Core>,
@@ -84,7 +76,7 @@ impl PartyModSync {
         self.lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub(crate) fn instances(&self) -> Vec<Instance> {
+    pub fn instances(&self) -> Vec<Instance> {
         store::load_instances(&Layout::new(self.core.env.root.clone()))
     }
 

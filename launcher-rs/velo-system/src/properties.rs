@@ -121,13 +121,29 @@ pub fn to_text(properties: &Properties, comment: &str) -> String {
         zone_name(),
         t.year
     );
-    for (key, value) in properties {
+    for (key, value) in java_order(properties) {
         out.push_str(&escape(key, true));
         out.push('=');
         out.push_str(&escape(value, false));
         out.push_str(eol);
     }
     out
+}
+
+/// The order Java's `Properties` (a ConcurrentHashMap that starts at 16 buckets) writes its entries in, so the
+/// files are byte for byte what Java writes.
+fn java_order(properties: &Properties) -> Vec<(&String, &String)> {
+    let mut capacity = 16usize;
+    while properties.len() > capacity * 3 / 4 {
+        capacity *= 2;
+    }
+    let bucket = |key: &str| {
+        let hash = key.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32));
+        (((hash ^ ((hash as u32) >> 16) as i32) & 0x7fff_ffff) as usize) & (capacity - 1)
+    };
+    let mut entries: Vec<(&String, &String)> = properties.iter().collect();
+    entries.sort_by_key(|(key, _)| bucket(key)); // stable: a bucket keeps insertion order
+    entries
 }
 
 fn zone_name() -> String {

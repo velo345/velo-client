@@ -1,13 +1,15 @@
 //! `party/`: the non-UI parts of parties and the two "relaunch" notes the game leaves behind.
 
 pub mod controller;
+pub mod lookup;
 pub mod mod_fix;
 pub mod mod_sync;
 pub mod world;
 
 pub use controller::{PartyAction, PartyController};
 pub use mod_fix::ModFixRelaunch;
-pub use mod_sync::{Applied, ModLookup, Modrinth, PartyModSync};
+pub use lookup::ModrinthHttp;
+pub use mod_sync::{Applied, ModLookup, PartyModSync};
 pub use world::WorldRelaunch;
 
 use std::path::{Component, Path, PathBuf};

@@ -21,3 +21,6 @@ gate-ca = []
 [[example]]
 name = "net_gate"
 required-features = ["gate-ca"]
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }

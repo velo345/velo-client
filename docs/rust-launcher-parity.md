@@ -29,7 +29,7 @@ Code: `launcher-rs/`. There is **no Rust launcher yet**: a data layer and a draw
 | Performance mods, Fabric API, Velo jar install, addons | - | same files in `mods/` |
 | Instant Play | - | same start / adopt / release behaviour |
 | Microsoft sign-in, tokens, skins (auth/*) | - | device-code flow, same account files |
-| Doctor (doctor/*, incl. ClashResolver, learned rules) | - | saved crash reports give the same result |
+| Doctor (doctor/*, incl. ClashResolver, learned rules) | verified (logic): 337 synthetic + 201 replayed cases identical to Java; UI dialogs not yet | saved crash reports give the same result |
 | Updater, app hop, repair, tester updates | - | old install updates itself |
 | Modrinth (search, install, modpacks, datapacks, schematics) | - | same files installed |
 | Client import (Lunar, Modrinth, CurseForge, NoRisk) | - | same imported set |
