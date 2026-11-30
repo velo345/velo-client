@@ -322,6 +322,9 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	*///?}
 
 	/** The pet you have ("" for none). */
+	/** A pet shown on you without owning it, like the Locker's try-on (the cosmetics benchmark). */
+	public static volatile String preview;
+
 	static String pet() {
 		return pet;
 	}
@@ -480,12 +483,13 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 			return null;
 		}
 		LivingEntity self = PvpCompat.localPlayer();
-		if (self == null || pet.isEmpty() || !owns(pet)) {
+		String shown = preview != null ? preview : pet;
+		if (self == null || shown.isEmpty() || preview == null && !owns(shown)) {
 			m.brain = null;
 			return null;
 		}
 		// Mini-Me comes in both arm widths, matching your skin
-		String id = "mini".equals(pet) && !slimSkin(self) ? "mini_wide" : pet;
+		String id = "mini".equals(shown) && !slimSkin(self) ? "mini_wide" : shown;
 		if (m.brain == null || !m.brain.model.id.equals(id)) {
 			PetModel model = PetModel.load(id);
 			if (model == null) {

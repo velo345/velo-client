@@ -5,7 +5,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 /**
  * Dev-only ({@code -Dvelo.benchCosmetics=wings,aura,cloak}, e.g. "phoenix,ember,Velo Neon"; "none" for none): once in a
  * world, holds the camera in third person (F5) and previews those cosmetics on your own player, so a profiling run can
- * compare F5 with and without them.
+ * compare F5 with and without them. A 4th part tries on bodywear ("head:top_hat+back:jetpack"), a 5th shows a pet.
+ * {@code -Dvelo.benchCosmeticsLog=true} logs "[cosbench] fps" once a second, saves one screenshot and quits.
  */
 public final class CosmeticsBench {
 
@@ -14,6 +15,41 @@ public final class CosmeticsBench {
 	public static volatile boolean hideWear;
 
 	private CosmeticsBench() {
+	}
+
+	private static void log(
+			//? if <26.1 {
+			net.minecraft.client.MinecraftClient client
+			//?} else {
+			/*net.minecraft.client.Minecraft client
+			*///?}
+	) {
+		if (ticks == 20) {
+			//? if >=1.21.10 && <26.1 {
+			client.options.getInactivityFpsLimit().setValue(net.minecraft.client.option.InactivityFpsLimit.MINIMIZED);
+			client.setScreen(null);
+			//?}
+		}
+		if (ticks >= 400 && ticks % 20 == 0) {
+			//? if <26.1 {
+			int fps = client.getCurrentFps();
+			//?} else {
+			/*int fps = client.getFps();
+			*///?}
+			net.veloclient.velo.VeloClient.LOGGER.info("[cosbench] fps {}", fps);
+		}
+		if (ticks == 690) {
+			//? if >=1.21.10 && <26.1 {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "cosbench.png", client.getFramebuffer(), 1, m -> { });
+			//?}
+		}
+		if (ticks == 720) {
+			//? if <26.1 {
+			client.scheduleStop();
+			//?} else {
+			/*client.stop();
+			*///?}
+		}
 	}
 
 	public static void register() {
@@ -59,6 +95,21 @@ public final class CosmeticsBench {
 					}
 				});
 				*///?}
+			}
+			if (ticks == 40 && parts.length > 3) {
+				for (String worn : parts[3].split("\\+")) {
+					String[] kv = worn.trim().split(":", 2);
+					if (kv.length == 2) {
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview(kv[0], kv[1]);
+					}
+				}
+			}
+			if (ticks == 40 && parts.length > 4 && !parts[4].isBlank()) {
+				net.veloclient.velo.module.ModuleRegistry.get("pets").ifPresent(m -> m.setEnabled(true));
+				net.veloclient.velo.dev.pets.PetsModule.preview = parts[4].trim();
+			}
+			if (Boolean.getBoolean("velo.benchCosmeticsLog")) {
+				log(client);
 			}
 			if (ticks >= 20) {
 				//? if <26.1 {
