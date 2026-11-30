@@ -9,6 +9,7 @@ import com.mojang.blaze3d.systems.GpuDevice;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gl.GlBackend;
 import net.minecraft.client.gl.ShaderSourceGetter;
+import net.veloclient.velo.client.util.ParkedGame;
 import net.veloclient.velo.vk.core.VkCore;
 import net.veloclient.velo.vk.mc.VkGpuDevice;
 import org.lwjgl.glfw.GLFW;
@@ -35,6 +36,7 @@ public final class VkBoot {
 	private static VkGpuDevice device;
 	private static boolean vsync;
 	private static int frames;
+	private static boolean marked;
 
 	private VkBoot() {
 	}
@@ -134,11 +136,10 @@ public final class VkBoot {
 		if (!active()) {
 			return new GlBackend(window, debugVerbosity, sync, shaderSources, renderDebugLabels);
 		}
-		try {
-			Files.createDirectories(marker().getParent());
-			Files.writeString(marker(), build());
-		} catch (IOException e) {
-			LOGGER.warn("Couldn't write the Vulkan start marker: {}", e.toString());
+		// a waiting game (Instant Play) is closed by the launcher whenever the setup changes: that is not a failed start,
+		// so it leaves no marker; one is written once its window is shown
+		if (!ParkedGame.waiting()) {
+			mark();
 		}
 		device = new VkGpuDevice(window, shaderSources, vsync, FabricLoader.getInstance().getGameDir().resolve("velo-vulkan"));
 		LOGGER.info("Rendering with Velo's Vulkan renderer: {}", device.getImplementationInformation());
@@ -151,8 +152,23 @@ public final class VkBoot {
 			return;
 		}
 		device.endFrame();
-		if (frames < FRAMES_TO_TRUST && ++frames == FRAMES_TO_TRUST) {
-			started();
+		if (frames < FRAMES_TO_TRUST && !ParkedGame.waiting()) {
+			if (!marked) {
+				mark();
+			}
+			if (++frames == FRAMES_TO_TRUST) {
+				started();
+			}
+		}
+	}
+
+	private static void mark() {
+		marked = true;
+		try {
+			Files.createDirectories(marker().getParent());
+			Files.writeString(marker(), build());
+		} catch (IOException e) {
+			LOGGER.warn("Couldn't write the Vulkan start marker: {}", e.toString());
 		}
 	}
 
