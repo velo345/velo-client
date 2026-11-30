@@ -119,8 +119,8 @@ struct State {
 
 /// The order a Java `HashMap` (copied from `copied` entries, then added to) iterates its keys in.
 pub(crate) fn hash_map_order<V: Clone>(map: &IndexMap<String, V>, copied: usize) -> IndexMap<String, V> {
-    // HashMap(Map): tableSizeFor((float) s / 0.75f + 1.0f)
-    let mut size = if copied == 0 { 16 } else { ((copied as f32 / 0.75f32 + 1.0f32) as usize).next_power_of_two() };
+    // HashMap(Map) pre-sizes to tableSizeFor(ceil(s / 0.75))
+    let mut size = if copied == 0 { 16 } else { ((copied as f64 / 0.75).ceil() as usize).next_power_of_two() };
     while map.len() * 4 > size * 3 {
         size *= 2;
     }
@@ -160,6 +160,16 @@ fn write(env: &Env, mut state: State) -> Result<()> {
     run().context("Couldn't save your bodywear")?;
     LISTENERS.run();
     Ok(())
+}
+
+/// Gate use: the file as reading and saving it would leave it.
+pub(crate) fn rewrite(text: &str) -> Option<String> {
+    let mut s: State = gson::from_str(text).ok()?;
+    let copied = [s.colors.len(), s.offsets.len(), s.depths.len()];
+    s.colors = hash_map_order(&s.colors, copied[0]);
+    s.offsets = hash_map_order(&s.offsets, copied[1]);
+    s.depths = hash_map_order(&s.depths, copied[2]);
+    gson::to_string(&s).ok()
 }
 
 /// Runs after anything worn or a colour changes (3D previews rebuild).

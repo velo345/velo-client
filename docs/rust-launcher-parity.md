@@ -5,35 +5,30 @@ launcher. The tester is not switched to Rust until every row passes.
 
 Status: `-` not started · `part` · `built` · `verified`
 
-## Where it stands (2026-11-30)
+## Where it stands (2026-11-30, afternoon)
 
-Code: `launcher-rs/`. There is **no Rust launcher yet**: a data layer and a drawing test.
-
-- `velo-core`: instances, launcher settings, servers, quick launch, play time. `launcher-rs/gate/data.sh
-  ~/.velo-client-dev/launcher-app/<v> ~/.velo-client ~/.velo-client-dev` has Java and Rust re-write each file and
-  compares the bytes: 28 of 28 the same (real files and edge cases). Rust keeps unknown fields; Java drops them.
-- `velo-glass-spike` (throwaway): Skia draws the glass look from the real `sunset` backdrop with the Java frost
-  method. Static mock on an RTX 3060, hidden KWin session: first frame 237 ms, 0.19 ms per frame (0.84 ms with a
-  live blur per panel), 223 MB peak. A mock with no data, 3D or network: not comparable with the full launcher.
+Code: `launcher-rs/`. **There is no usable Rust launcher yet** - no screen exists. Done and compared with Java: game
+launch (`gate/launch.py`), data layer (`gate/data.sh`, `gate/datalayer.sh`), Doctor logic (`gate/doctor/run.py`).
+In progress: UI engine (`velo-ui`), updater/system, accounts/server, Velo World. Screens start after the UI engine.
 
 ## Core (no window needed; checked offline against Java)
 
 | Item (Java classes) | Status | How it's checked |
 |---|---|---|
-| Paths and data files (VeloPaths, InstancePaths, all `data/*Store`) | part: servers, quick launch, play time | every file read and written back unchanged |
-| Settings (LauncherSettings, InterfacePrefs, theme/*) | part: LauncherSettings | round-trip |
-| Instances (instance/*: store, icons, archive, running games, memory guard) | part: load and save | round-trip, same list |
-| Version metadata and downloads (Mojang, Fabric, Ornithe, Downloader, assets, libraries, natives) | - | same URL list and hashes |
-| Java runtime selection and AppCDS | - | same choice per version |
-| Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | - | byte-identical command per profile and version |
-| Performance mods, Fabric API, Velo jar install, addons | - | same files in `mods/` |
+| Paths and data files (VeloPaths, InstancePaths, all `data/*Store`) | verified: 25 files byte for byte, 21 comparison lines | every file read and written back unchanged |
+| Settings (LauncherSettings, InterfacePrefs, theme/*) | verified (data and themes; window styling not yet) | round-trip |
+| Instances (instance/*: store, icons, archive, running games, memory guard) | part: store, icons data, archive; running games and memory guard in progress | round-trip, same list |
+| Version metadata and downloads (Mojang, Fabric, Ornithe, Downloader, assets, libraries, natives) | verified: same command on all versions, fresh 1.8.9 download started | same URL list and hashes |
+| Java runtime selection and AppCDS | verified (launch gate) | same choice per version |
+| Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | verified: 11 cases identical | byte-identical command per profile and version |
+| Performance mods, Fabric API, Velo jar install, addons | verified (launch gate); add-on server sync not yet | same files in `mods/` |
 | Instant Play | - | same start / adopt / release behaviour |
 | Microsoft sign-in, tokens, skins (auth/*) | - | device-code flow, same account files |
 | Doctor (doctor/*, incl. ClashResolver, learned rules) | verified (logic): 337 synthetic + 201 replayed cases identical to Java; UI dialogs not yet | saved crash reports give the same result |
 | Updater, app hop, repair, tester updates | - | old install updates itself |
 | Modrinth (search, install, modpacks, datapacks, schematics) | - | same files installed |
-| Client import (Lunar, Modrinth, CurseForge, NoRisk) | - | same imported set |
-| Server pinger, MOTD, worlds / NBT, world import | - | same parsed values |
+| Client import (Lunar, Modrinth, CurseForge, NoRisk) | built; Modrinth lookups not verified | same imported set |
+| Server pinger, MOTD, worlds / NBT, world import | part: worlds / NBT / import verified; pinger in progress | same parsed values |
 | Server API: social, friends, party, news, store, coins, tester, referrals | - | same requests |
 | Discord / single instance / logs / crash check | - | |
 

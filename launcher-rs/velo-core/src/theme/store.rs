@@ -11,7 +11,7 @@ use std::io;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
-struct Themes {
+pub(crate) struct Themes {
     #[serde(skip_serializing_if = "Option::is_none")]
     themes: Option<Vec<LauncherTheme>>,
 }
@@ -67,7 +67,7 @@ pub fn delete_custom(env: &Env, name: &str) -> io::Result<()> {
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-struct Persisted {
+pub(crate) struct Persisted {
     #[serde(skip_serializing_if = "Option::is_none")]
     theme_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

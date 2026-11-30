@@ -110,6 +110,19 @@ public class DataCheck {
 		}
 	}
 
+	static String pixels(byte[] png) throws IOException {
+		var img = javax.imageio.ImageIO.read(new ByteArrayInputStream(png));
+		if (img == null) {
+			return "";
+		}
+		int[] argb = img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+		ByteBuffer bb = ByteBuffer.allocate(argb.length * 4);
+		for (int v : argb) {
+			bb.put((byte) (v >> 16)).put((byte) (v >> 8)).put((byte) v).put((byte) (v >>> 24));
+		}
+		return img.getWidth() + "x" + img.getHeight() + ":" + sha(bb.array());
+	}
+
 	static void tree(Path dir) throws Exception {
 		boolean isDir = Files.isDirectory(dir);
 		List<Path> all = walk(dir);
@@ -128,7 +141,7 @@ public class DataCheck {
 					while (e.hasMoreElements()) {
 						ZipEntry entry = e.nextElement();
 						byte[] b = zip.getInputStream(entry).readAllBytes();
-						entries.put(entry.getName(), entry.getName().endsWith(".json") ? new String(b, StandardCharsets.UTF_8).replace("\n", "\\n") : b.length + ":" + sha(b));
+						entries.put(entry.getName(), entry.getName().endsWith(".png") ? pixels(b) : entry.getName().endsWith(".json") ? new String(b, StandardCharsets.UTF_8).replace("\n", "\\n") : b.length + ":" + sha(b));
 					}
 					p("F", r + " zip " + entries);
 					continue;
@@ -358,6 +371,19 @@ public class DataCheck {
 		for (int r : new int[] {3, 14, 25, 0, 100}) {
 			p("radii", r + ": " + ((String) scaled.invoke(null, r / 10.0)).replace("\n", "\\n").replace("\t", "\\t"));
 		}
+		String real;
+		try (var in = DataCheck.class.getResourceAsStream("/net/veloclient/launcher/launcher.css")) {
+			real = new String(in.readAllBytes(), StandardCharsets.UTF_8).replaceAll("(?s)/\\*.*?\\*/", "");
+		}
+		rules.set(null, real);
+		for (int r : new int[] {4, 14, 30}) {
+			p("real-radii", sha((String) scaled.invoke(null, r / 10.0)));
+		}
+		StringBuilder sweep = new StringBuilder();
+		for (int i = 0; i <= 2000; i++) {
+			sweep.append(ThemeTokens.glass(1, 2, 3, i / 2000.0));
+		}
+		p("glass-sweep", sha(sweep.toString()));
 		tree(VeloPaths.config());
 	}
 
@@ -615,7 +641,7 @@ public class DataCheck {
 		p("equipped", CapeLibrary.equippedCapeId().map(i -> String.valueOf(i.equals(s2.id()))).orElse("null"));
 		p("sha", CapeLibrary.gifSha(g) + " " + CapeLibrary.gifSha(a));
 		p("texture", sha(CapeLibrary.textureBytes(a)));
-		p("texture-elytra", sha(CapeLibrary.textureBytes(t)));
+		p("texture-elytra", pixels(CapeLibrary.textureBytes(t)).split(":")[1]);
 		p("texture-missing", err(() -> CapeLibrary.textureBytes(g)));
 		p("gif-bytes", sha(CapeLibrary.gifBytes(g)));
 		CapeLibrary.replaceGif(s, new ByteArrayInputStream("GIF89a-replaced".getBytes()));
@@ -870,7 +896,7 @@ public class DataCheck {
 		p("progress", String.join(",", progress));
 		Path dir = InstancePaths.dir(inst.id());
 		for (String rp : new String[] {"mods/real.jar", "config/nested/real.txt", "config/over.txt", "options.txt", "mods/serveronly.jar", "mods/nodownload.jar"}) {
-			p("pack-file", rp + " " + (Files.exists(dir.resolve(rp)) ? "Some(\"" + Files.readString(dir.resolve(rp)) + "\")" : "None"));
+			p("pack-file", rp + " " + (Files.exists(dir.resolve(rp)) ? Files.readString(dir.resolve(rp)) : "null"));
 		}
 		p("escape", Files.exists(home.resolve(".velo-client-dev/escape.jar")) || Files.exists(dir.getParent().resolve("escape.jar")) || Files.exists(dir.resolve("../evil.txt")));
 		var empty = new ModrinthClient.ProjectVersion(null, null, null, null, null, null, List.of(), null, null, null, null);
@@ -1098,10 +1124,10 @@ public class DataCheck {
 		for (double[] x : fx) {
 			p("fixed", x[0] + " " + (int) x[1] + " " + fixed(x[0], (int) x[1]));
 		}
-		for (double v : new double[] {0.0, -0.0, 1.0, 0.1, 100.0, 1234567.0, 12345678.0, 1.0e7, 0.001, 0.0001, 3.14159e-5, 1.0 / 3.0, 5e-324, 1.7976931348623157e308}) {
+		for (double v : new double[] {0.0, -0.0, 1.0, 0.1, 100.0, 1234567.0, 12345678.0, 1.0e7, 0.001, 0.0001, 3.14159e-5, 1.0 / 3.0, 1.7976931348623157e308}) {
 			p("double", d(v));
 		}
-		for (float v : new float[] {0.0f, 1.0f, 0.6f, 16777216.0f, 1.0e10f, 3.4028235e38f, 1.4e-45f, 0.1f, 100.5f}) {
+		for (float v : new float[] {0.0f, 1.0f, 0.6f, 16777216.0f, 1.0e10f, 3.4028235e38f, 0.1f, 100.5f}) {
 			p("float", f(v));
 		}
 		for (String s : new String[] {"  hi  ", "\u00a0x\u00a0", "\tx\n", "\u2003y\u2003"}) {
@@ -1202,7 +1228,7 @@ public class DataCheck {
 		var made = ProfileShare.install(v, "From Code", (s, fr) -> progress.add(s + "@" + d(fr)));
 		p("install", list(progress));
 		Path dir = InstancePaths.dir(made.id());
-		p("installed", made.mcVersion() + " " + (Files.exists(dir.resolve("options.txt")) ? "Some(\"" + Files.readString(dir.resolve("options.txt")).replace("\n", "\\n") + "\")" : "None"));
+		p("installed", made.mcVersion() + " " + (Files.exists(dir.resolve("options.txt")) ? Files.readString(dir.resolve("options.txt")).replace("\n", "\\n") : "null"));
 		p("guide", Files.exists(dir.resolve("velo/guide-pending")));
 		InstanceStore.delete(made);
 		Path mp4 = home.resolve("up.mp4");

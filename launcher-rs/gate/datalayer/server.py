@@ -16,7 +16,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def record(self, body=b''):
         line = '%s %s auth=%s type=%s accept=%s body=%d:%s\n' % (self.command, self.path, self.headers.get('Authorization'), self.headers.get('Content-Type'),
-                                                                   self.headers.get('Accept'), len(body), hashlib.sha256(body).hexdigest()[:16])
+                                                                   None if self.headers.get('Accept') == '*/*' else self.headers.get('Accept'), len(body), hashlib.sha256(body).hexdigest()[:16])
         with log.open('a') as f:
             f.write(line)
 

@@ -139,10 +139,12 @@ fn draw_bilinear(source: &RgbaImage, w: u32, h: u32) -> RgbaImage {
         .collect();
     let at = |x: i64, y: i64| pre[(y.clamp(0, sh - 1) * sw + x.clamp(0, sw - 1)) as usize];
     let interp = |v1: i64, v2: i64, f: i64| (v1 << 8) + (v2 - v1) * f;
-    let one = (1u64 << 32) as f64;
+    // Java steps through the source in 32.32 fixed point, from the first pixel centre through the inverse transform
+    let fixed = |v: f64| (v * (1u64 << 32) as f64) as i64;
+    let (ix, iy) = (1.0 / (w as f64 / sw as f64), 1.0 / (h as f64 / sh as f64));
     RgbaImage::from_fn(w, h, |x, y| {
-        let xlong = (((x as f64 + 0.5) * (sw as f64 / w as f64)) * one) as i64 - (1i64 << 31);
-        let ylong = (((y as f64 + 0.5) * (sh as f64 / h as f64)) * one) as i64 - (1i64 << 31);
+        let xlong = fixed(0.5 * ix) + x as i64 * fixed(ix) - (1i64 << 31);
+        let ylong = fixed(0.5 * iy) + y as i64 * fixed(iy) - (1i64 << 31);
         let (x0, y0) = (xlong >> 32, ylong >> 32);
         let (fx, fy) = ((xlong >> 24) & 0xff, (ylong >> 24) & 0xff);
         let corners = [at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)];

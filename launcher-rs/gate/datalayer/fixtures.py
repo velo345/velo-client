@@ -3,6 +3,8 @@
 import gzip, hashlib, json, os, shutil, sqlite3, struct, sys, time, zipfile, zlib
 from pathlib import Path
 
+# fixed zip timestamps, so both homes get identical archives
+zipfile.time.localtime = lambda *a: time.gmtime(1700000000)
 home = Path(sys.argv[1])
 port = sys.argv[2] if len(sys.argv) > 2 else '9'
 shutil.rmtree(home, ignore_errors=True)
@@ -217,6 +219,30 @@ os.replace(str(db) + '.keep', db)
 os.replace(str(db) + '.keep-wal', str(db) + '-wal')
 
 # other launchers' folders for ClientImport.detect
+# real Fabric jars in Prism's instance: which ones the import copies without Modrinth
+ranges = {'exact': '1.21.11', 'tilde': '~1.21', 'ge': '>=1.21.11', 'star': '*', 'list': ['1.20.1', '1.21.11'], 'x': '1.21.x', 'old': '1.20.1', 'older': '<1.21', 'prefix': '1.21.1',
+          'space': '>=1.21 <1.22', 'caret': '^1.21.11', 'none': None, 'num': ['~1.21.1']}
+modsdir = home / '.local' / 'share' / 'PrismLauncher' / 'instances' / 'PrismInst' / '.minecraft' / 'mods'
+modsdir.mkdir(parents=True, exist_ok=True)
+def jar(name, meta, extra=None):
+    with zipfile.ZipFile(modsdir / name, 'w') as z:
+        if meta is not None:
+            z.writestr('fabric.mod.json', json.dumps(meta))
+        for n, t in (extra or {}).items():
+            z.writestr(n, t)
+for key, value in ranges.items():
+    jar('r-%s.jar' % key, {'id': 'r_' + key, 'name': 'R ' + key, **({'depends': {'minecraft': value}} if value is not None else {})})
+jar('dup-a.jar', {'id': 'dupe', 'depends': {'minecraft': '*'}})
+jar('dup-b.jar', {'id': 'dupe', 'depends': {'minecraft': '*'}})
+jar('lib-module.jar', {'id': 'fabric-rendering-v1'})
+jar('extras.jar', {'id': 'mixinextras'})
+jar('theirs.jar', {'id': 'oneconfig-v1'})
+jar('velo-client-9.jar', {'id': 'velo'})
+jar('foreign.jar', {'id': 'foreign'}, {'com/moonsworth/A.class': 'x'})
+jar('forge-only.jar', None, {'META-INF/mods.toml': 'modId="some_mod"\n'})
+tie = home / '.technic' / 'modpacks' / 'Tie'
+w(tie / 'mods' / 'a-1.20.1.jar', 'j')
+w(tie / 'mods' / 'b-1.19.2.jar', 'j')
 mc = home / '.minecraft'
 w(mc / 'options.txt', 'fov:0.7\nkey_key.jump:key.keyboard.space\nbroken line\n:nokey\n')
 w(mc / 'servers.dat', b'dat', True)

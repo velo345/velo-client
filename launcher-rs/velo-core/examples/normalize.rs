@@ -17,7 +17,7 @@ fn main() {
         "quicklaunch" => again::<Vec<QuickLaunch>>(&text, |_| {}),
         "servers" => again::<Vec<SavedServer>>(&text, |v| v.iter_mut().for_each(SavedServer::normalize)),
         "playtime" => again::<PlayTime>(&text, |_| {}),
-        other => panic!("unknown kind {other}"),
+        other => velo_core::gate_rewrite::rewrite(other, &text).expect("unreadable file or unknown kind"),
     };
     print!("{out}");
 }

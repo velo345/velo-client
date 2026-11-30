@@ -136,7 +136,8 @@ fn read_image(file: &Path) -> Option<image::DynamicImage> {
 
 fn png(image: &RgbaImage) -> Result<Vec<u8>> {
     let mut out = std::io::Cursor::new(Vec::new());
-    image.write_to(&mut out, image::ImageFormat::Png)?;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    image.write_with_encoder(PngEncoder::new_with_quality(&mut out, CompressionType::Default, FilterType::Adaptive))?;
     Ok(out.into_inner())
 }
 
@@ -166,6 +167,10 @@ fn write_bundle(
 
 /// Imports a picture file that keeps the 2:1 cloak ratio (64x32 up to 2048x1024); its bytes go in as they are.
 pub fn import_png(env: &Env, name: &str, png_file: &Path, preset: CapePhysicsPresetData) -> Result<CapeEntry> {
+    // ImageIO's message for a missing file
+    if !png_file.is_file() {
+        bail!("Can't read input file!");
+    }
     let image = read_image(png_file).ok_or_else(|| anyhow!("Not a readable PNG file."))?;
     let (width, height) = (image.width(), image.height());
     let valid_ratio = width as u64 == height as u64 * 2;
@@ -302,7 +307,7 @@ pub fn delete(env: &Env, entry: &CapeEntry) -> Result<()> {
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-struct EquipState {
+pub(crate) struct EquipState {
     #[serde(skip_serializing_if = "Option::is_none")]
     equipped_cape_id: Option<String>,
     #[serde(flatten)]

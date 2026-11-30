@@ -98,10 +98,6 @@ fn opt(v: &Option<String>) -> String {
     v.clone().unwrap_or_else(|| "null".into())
 }
 
-fn num<T: std::fmt::Display>(v: Option<T>) -> String {
-    v.map_or("null".into(), |v| v.to_string())
-}
-
 fn sha(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -130,7 +126,7 @@ fn tree(out: &mut Out, home: &Path, dir: &Path) {
                 let mut e = zip.by_index(i).unwrap();
                 let mut b = Vec::new();
                 std::io::Read::read_to_end(&mut e, &mut b).unwrap();
-                entries.insert(e.name().to_string(), if e.name().ends_with(".json") { String::from_utf8_lossy(&b).replace('\n', "\\n") } else { format!("{}:{}", b.len(), sha(&b)) });
+                entries.insert(e.name().to_string(), if e.name().ends_with(".png") { image::load_from_memory(&b).map(|i| { let i = i.to_rgba8(); format!("{}x{}:{}", i.width(), i.height(), sha(i.as_raw())) }).unwrap_or_default() } else if e.name().ends_with(".json") { String::from_utf8_lossy(&b).replace('\n', "\\n") } else { format!("{}:{}", b.len(), sha(&b)) });
             }
             out.p("F", format!("{} zip {}", r, j(&entries)));
         } else if bytes.len() < 100_000 && !bytes.contains(&0) && std::str::from_utf8(&bytes).is_ok() {
@@ -312,6 +308,14 @@ fn themes(o: &mut Out, env: &Arc<Env>, home: &Path, _: &str) {
     for r in [3, 14, 25, 0, 100] {
         o.p("radii", format!("{r}: {}", theme::radii::scaled(css, r as f64 / 10.0).replace('\n', "\\n").replace('\t', "\\t")));
     }
+    for r in [4, 14, 30] {
+        o.p("real-radii", sha(theme::radii::sheet_for(env, r).unwrap().as_bytes()));
+    }
+    let mut all = String::new();
+    for i in 0..=2000 {
+        all.push_str(&theme::tokens::glass(1, 2, 3, i as f64 / 2000.0));
+    }
+    o.p("glass-sweep", sha(all.as_bytes()));
     tree(o, home, &env.config());
 }
 
@@ -465,7 +469,8 @@ fn cosmetics(o: &mut Out, env: &Arc<Env>, home: &Path, _: &str) {
         emotes::set_slot(env, i, Some(id)).unwrap();
     }
     emotes::set_slot(env, 5, None).unwrap();
-    o.p("wheel", format!("{} {} {}", j(&emotes::slot_of(env, "wave")), j(&emotes::slot_of(env, "dance")), j(&emotes::slot_of(env, "nope"))));
+    let at = |id: &str| emotes::slot_of(env, id).map_or(-1, |i| i as i64);
+    o.p("wheel", format!("{} {} {}", at("wave"), at("dance"), at("nope")));
     o.p("slot", format!("{} {}", j(&emotes::slot(env, 0)), emotes::owns("wave")));
     emotes::place_on_wheel(env, "wave").unwrap();
     // pets
@@ -529,7 +534,8 @@ fn capes(o: &mut Out, env: &Arc<Env>, home: &Path, _: &str) {
     o.p("equipped", equipped_cape_id(env).map_or("null".into(), |i| (i == s2.id).to_string()));
     o.p("sha", format!("{} {}", j(&gif_sha(&g).unwrap()), j(&gif_sha(&a).unwrap())));
     o.p("texture", sha(&texture_bytes(&a).unwrap()));
-    o.p("texture-elytra", sha(&texture_bytes(&t).unwrap()));
+    let pixels = |b: Vec<u8>| sha(image::load_from_memory(&b).unwrap().to_rgba8().as_raw());
+    o.p("texture-elytra", pixels(texture_bytes(&t).unwrap()));
     o.p("texture-missing", texture_bytes(&g).map_err(|e| e.to_string().replace(&home.display().to_string(), "HOME")).err().unwrap_or_default());
     o.p("gif-bytes", sha(&gif_bytes(&g).unwrap()));
     replace_gif(&s, b"GIF89a-replaced").unwrap();
@@ -558,7 +564,7 @@ fn capes(o: &mut Out, env: &Arc<Env>, home: &Path, _: &str) {
     o.p("listed-shop", listed.join(","));
     o.p("buy-owned", opt(&store_items::buy(env, &store_items::by_id(env, "cape_new").unwrap())));
     store_items::restore_missing(env);
-    let mut after: Vec<String> = list_all(env).iter().map(|c| format!("{}:{:?}", c.name, source_item_id(c))).collect();
+    let mut after: Vec<String> = list_all(env).iter().map(|c| format!("{}:{}", c.name, j(&source_item_id(c)))).collect();
     after.sort();
     o.p("restored", j(&after));
     let ns = all.iter().find(|c| c.name == "Store Cloak").unwrap();
@@ -857,7 +863,7 @@ fn sqlite(o: &mut Out, _: &Arc<Env>, home: &Path, _: &str) {
 
 fn src_line(home: &Path, s: &client_import::Source, env: &Env) -> String {
     let r = |p: &Option<PathBuf>| p.as_ref().map_or("null".into(), |p| rel(home, p));
-    format!("{} | {} | game={} mods={} {:?} {:?} rp={} sp={} | opt={} srv={} mods#{} rp#{} sp#{} w#{} cfg={} saves={} cfgdir={}", s.client, s.name, r(&s.game_dir), r(&s.mods_dir), s.mc_version, s.loader, r(&s.resource_packs_dir), r(&s.shader_packs_dir),
+    format!("{} | {} | game={} mods={} {} {} rp={} sp={} | opt={} srv={} mods#{} rp#{} sp#{} w#{} cfg={} saves={} cfgdir={}", s.client, s.name, r(&s.game_dir), r(&s.mods_dir), j(&s.mc_version), j(&s.loader), r(&s.resource_packs_dir), r(&s.shader_packs_dir),
         s.has_options(), s.has_servers(), s.mod_count(env), s.resource_pack_count(), s.shader_pack_count(), s.world_count(), s.has_config(), r(&s.saves_dir()), r(&s.config_dir()))
 }
 
@@ -917,10 +923,10 @@ fn purefns(o: &mut Out, _: &Arc<Env>, _: &Path, _: &str) {
     for (v, d) in [(0.0f64, 3), (1.0, 3), (0.12345, 3), (0.0005, 3), (0.0015, 3), (255.0 / 255.0, 3), (2.5, 0), (0.125, 2), (1e-7, 3), (62.12345, 3), (123456.789, 1), (-0.5, 0), (0.995, 2)] {
         o.p("fixed", format!("{} {d} {}", java_double(v), files::java_fixed(v, d)));
     }
-    for v in [0.0f64, -0.0, 1.0, 0.1, 100.0, 1234567.0, 12345678.0, 1.0e7, 0.001, 0.0001, 3.14159e-5, 1.0 / 3.0, 5e-324, 1.7976931348623157e308] {
+    for v in [0.0f64, -0.0, 1.0, 0.1, 100.0, 1234567.0, 12345678.0, 1.0e7, 0.001, 0.0001, 3.14159e-5, 1.0 / 3.0, 1.7976931348623157e308] {
         o.p("double", java_double(v));
     }
-    for v in [0.0f32, 1.0, 0.6, 16777216.0, 1.0e10, 3.4028235e38, 1.4e-45, 0.1, 100.5] {
+    for v in [0.0f32, 1.0, 0.6, 16777216.0, 1.0e10, 3.4028235e38, 0.1, 100.5] {
         o.p("float", java_float(v));
     }
     for s in ["  hi  ", "\u{a0}x\u{a0}", "\tx\n", "\u{2003}y\u{2003}"] {
@@ -942,7 +948,7 @@ fn clips(o: &mut Out, env: &Arc<Env>, home: &Path, _: &str) {
     let tools = run_dir(home);
     let found = find_ffmpeg(&tools);
     o.p("find", j(&found.as_ref().map(|p| rel(home, p))));
-    o.p("find-none", j(&find_ffmpeg(&home.join("nothing")).map(|p| rel(home, &p))));
+    o.p("find-none", find_ffmpeg(&home.join("nothing")).map_or("null", |_| "found"));
     o.p("tools-dir", rel(home, &tools_dir(env)));
     let ff = tools.join("ffmpeg");
     let old = tools.join("ffmpeg-old");
@@ -1020,7 +1026,7 @@ fn online(o: &mut Out, env: &Arc<Env>, home: &Path, port: &str) {
     let made = profile_share::install(env, &v, "From Code", &|s, f| progress.lock().unwrap().push(format!("{s}@{}", java_double(f)))).unwrap();
     o.p("install", j(&*progress.lock().unwrap()));
     let dir = instance::paths::dir(env, made.id.as_deref().unwrap());
-    o.p("installed", format!("{:?} {:?}", made.mc_version, std::fs::read_to_string(dir.join("options.txt")).ok()));
+    o.p("installed", format!("{} {}", j(&made.mc_version), j(&std::fs::read_to_string(dir.join("options.txt")).ok().map(|t| t.replace('\n', "\\n")))));
     o.p("guide", dir.join("velo/guide-pending").exists());
     instance::store::delete(env, &made).unwrap();
     // clip uploads

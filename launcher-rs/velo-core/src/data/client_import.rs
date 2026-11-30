@@ -767,12 +767,8 @@ fn version_from_mods(env: &Env, mods_dir: Option<&Path>) -> Option<String> {
             }
         }
     }
-    // the first of the most-voted, as Stream.max on an insertion-ordered map picks the last of ties - Java's max
-    // keeps the later of equal elements
-    votes.into_iter().fold(None, |best: Option<(String, usize)>, v| match best {
-        Some(b) if b.1 > v.1 => Some(b),
-        _ => Some(v),
-    }).map(|(v, _)| v)
+    // Stream.max keeps the first of equally voted versions
+    votes.into_iter().reduce(|best, v| if v.1 > best.1 { v } else { best }).map(|(v, _)| v)
 }
 
 /// "fabric", "forge", "neoforge" or "quilt" - whichever the most jars are made for.

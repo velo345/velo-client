@@ -33,7 +33,7 @@ impl Skin {
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-struct Data {
+pub(crate) struct Data {
     skins: Vec<Skin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     equipped_id: Option<String>,

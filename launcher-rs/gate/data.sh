@@ -7,13 +7,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 app=$1; shift
 cp="$app/launcher.jar:$(ls "$app"/gson-*.jar | head -1)"
 work=$(mktemp -d)
-javac -d "$work" -cp "$cp" "$here/Normalize.java" || exit 1
-(cd "$here/.." && ~/.cargo/bin/cargo build -q --release --example normalize) || exit 1
-rust="$here/../target/release/examples/normalize"
+JAVA=${JAVA_HOME_GATE:-/usr/lib/jvm/java-25-amazon-corretto}/bin
+$JAVA/javac -d "$work" -cp "$cp" "$here/Normalize.java" || exit 1
+(cd "$here/.." && ~/.cargo/bin/cargo build -q -p velo-core --example normalize) || exit 1
+rust="$here/../target/debug/examples/normalize"
 pass=0; fail=0
 check() { # kind file
 	[ -f "$2" ] || return 0
-	if cmp -s <(java -cp "$work:$cp" Normalize "$1" "$2" 2>/dev/null) <("$rust" "$1" "$2" 2>/dev/null) \
+	# a throwaway user.home: nothing the Java classes do can reach a real one
+	if cmp -s <("$JAVA/java" -Duser.home="$work/home" -cp "$work:$cp" Normalize "$1" "$2" 2>/dev/null) <("$rust" "$1" "$2" 2>/dev/null) \
 		&& [ -n "$("$rust" "$1" "$2" 2>/dev/null | head -c1)" ]; then
 		pass=$((pass+1))
 	else
@@ -26,6 +28,22 @@ for root in "$here/fixtures" "$@"; do
 	check quicklaunch "$root/config/quick_launch.json"
 	check servers "$root/config/servers.json"
 	check playtime "$root/config/playtime.json"
+	# only these named files are read; account.json and other secrets never are
+	for d in "$root"/instances/*; do
+		for k in mods resourcepacks shaderpacks; do check assets "$d/installed-$k.json"; done
+		check modpack "$d/applied-modpack.json"
+		for w in "$d"/saves/*/datapacks/.velo-datapacks.json; do check datapacks "$w"; done
+	done
+	check theme "$root/config/theme.json"
+	check customthemes "$root/config/custom-themes.json"
+	check interface "$root/config/interface.json"
+	check skins "$root/skins/library.json"
+	for f in "$root"/profiles/*.json; do check profile "$f"; done
+	for c in "$root/config" "$root"/config/accounts/*; do
+		check cape "$c/cosmetics-cape.json"
+		check wear "$c/cosmetics-wear.json"
+	done
 done
+rm -rf "$work"
 echo "same: $pass, different: $fail"
 [ "$fail" = 0 ] && [ "$pass" -gt 0 ]

@@ -126,10 +126,7 @@ pub fn disable_foreign_clients(mods_dir: &Path) -> Vec<String> {
         if !name.ends_with(".jar") {
             continue;
         }
-        let foreign = std::fs::File::open(&jar)
-            .ok()
-            .and_then(|f| zip::ZipArchive::new(io::BufReader::new(f)).ok())
-            .is_some_and(|z| z.file_names().any(|n| INTERNAL.iter().any(|p| n.starts_with(p))));
+        let foreign = is_foreign_client(&jar);
         if foreign && std::fs::rename(&jar, jar.with_file_name(format!("{name}.disabled"))).is_ok() {
             disabled.push(name);
         }

@@ -4,7 +4,7 @@
 use super::installed_assets::{self, InstalledAsset, Kind};
 use crate::env::{Env, EnvRef};
 use crate::gson::{self, Tree};
-use crate::{download, files, instance, log, services, store};
+use crate::{download, files, instance, log, modinfo, services, store};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -123,7 +123,7 @@ fn required(o: &Value, key: &str) -> Result<String> {
 }
 
 pub fn parse(json: &str) -> Result<Vec<Profile>> {
-    let root: Value = modinfo_lenient(json)?;
+    let root: Value = parse_object(json)?;
     let mut out = Vec::new();
     for o in root.array("profiles").context("no profiles")? {
         out.push(Profile {
@@ -143,8 +143,8 @@ pub fn parse(json: &str) -> Result<Vec<Profile>> {
     Ok(out)
 }
 
-fn modinfo_lenient(json: &str) -> Result<Value> {
-    crate::modinfo::lenient_json(json).filter(Value::is_object).context("not a JSON object")
+fn parse_object(json: &str) -> Result<Value> {
+    modinfo::lenient_json(json).filter(Value::is_object).context("not a JSON object")
 }
 
 fn rules(o: &Value, key: &str) -> Result<Vec<Rule>> {
@@ -197,7 +197,7 @@ fn jar_ids(file: &Path) -> (Option<String>, Option<String>) {
         let mut zip = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(file).ok()?)).ok()?;
         let mut text = String::new();
         zip.by_name("fabric.mod.json").ok()?.read_to_string(&mut text).ok()?;
-        let json = modinfo_lenient(&text).ok()?;
+        let json = parse_object(&text).ok()?;
         Some((json.text("id").map(|i| i.to_lowercase()), json.text("name")))
     };
     let ids = read().unwrap_or((None, None));
@@ -275,8 +275,6 @@ pub fn hidden(env: &Env, profile_id: &str) -> bool {
         .and_then(|j| j.as_array().map(|a| a.iter().any(|e| gson::as_text(e).as_deref() == Some(profile_id))))
         .unwrap_or(false)
 }
-
-use crate::modinfo;
 
 pub fn hide(env: &Env, profile_id: &str) {
     let run = || -> Result<()> {

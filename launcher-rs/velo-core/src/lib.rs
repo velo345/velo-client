@@ -7,6 +7,7 @@ pub mod data;
 pub mod download;
 pub mod env;
 pub mod files;
+pub mod gate_rewrite;
 pub mod graphics;
 pub mod gson;
 pub mod instance;
