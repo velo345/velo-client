@@ -46,7 +46,7 @@ public final class Doctor {
 	public static Diagnosis check(Instance instance) {
 		Snapshot s = Snapshot.take(instance);
 		DoctorMemory.Data memory = DoctorMemory.load(instance.id());
-		return assemble(s, memory, Rules.check(s), null, null, List.of());
+		return assemble(s, memory, ClashResolver.resolve(s, Rules.check(s)), null, null, List.of());
 	}
 
 	/** After a crash: what the crash says, what the profile shows, and fixes other players' crashes taught us. */
@@ -74,7 +74,8 @@ public final class Doctor {
 				crashIssues.add(sinceGood);
 			}
 		}
-		return assemble(s, memory, Rules.check(s), result.signature(), result.summary(), crashIssues);
+		return assemble(s, memory, ClashResolver.resolve(s, Rules.check(s)), result.signature(), result.summary(),
+				ClashResolver.resolve(s, crashIssues));
 	}
 
 	private static Diagnosis assemble(Snapshot s, DoctorMemory.Data memory, List<Issue> staticIssues, String signature, String summary,
