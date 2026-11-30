@@ -13,8 +13,19 @@ use std::time::{Duration, UNIX_EPOCH};
 /// At most this many downloads in flight: thousands of assets at once got connections reset.
 const CONCURRENT: usize = 24;
 
+/// What Java's HttpClient sends when the code sets no User-Agent of its own.
+static USER_AGENT: OnceLock<String> = OnceLock::new();
+
+pub fn set_java_version(version: &str) {
+    let _ = USER_AGENT.set(format!("Java-http-client/{version}"));
+}
+
+/// Requests go out with the headers Java's client sends: its User-Agent, no Accept, no Accept-Encoding.
 pub fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
+        .user_agent(USER_AGENT.get_or_init(|| "Java-http-client/25".into()).as_str())
+        .accept("")
+        .accept_encoding("")
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
@@ -195,5 +206,27 @@ pub fn parallel<T: Sync>(items: &[T], job: impl Fn(&T) -> Result<()> + Sync) -> 
     match failed.into_inner().unwrap_or_else(|p| p.into_inner()) {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn headers_like_java() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut seen = [0u8; 4096];
+            let n = stream.read(&mut seen).unwrap();
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").unwrap();
+            String::from_utf8_lossy(&seen[..n]).to_lowercase()
+        });
+        assert_eq!(get_text(&url, Duration::from_secs(5)).unwrap(), "ok");
+        let request = server.join().unwrap();
+        assert!(request.contains("user-agent: java-http-client/"), "{request}");
+        assert!(!request.contains("accept"), "{request}");
     }
 }

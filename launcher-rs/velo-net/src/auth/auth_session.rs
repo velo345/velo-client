@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use velo_core::data::velo_paths;
 use velo_core::{gson, log};
 
 const CONFIG_ID: &str = "account.json";
@@ -114,7 +115,7 @@ impl AuthSession {
     /// Written to a temporary file and moved over the real one, so being killed mid-write never loses the sign-in.
     fn write(&self, file: &AccountsFile) {
         let result = (|| -> io::Result<()> {
-            self.core.ensure_directories()?;
+            velo_paths::ensure_directories(&self.core.env)?;
             let path = self.path();
             let tmp = sibling(&path, format!("{CONFIG_ID}.tmp"));
             if path.exists() {

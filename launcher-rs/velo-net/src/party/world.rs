@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use velo_core::instance::Instance;
+use velo_core::instance::{builtin_icons, store, Icon, Instance};
 use velo_core::log;
 
 const MARKER: &str = "velo-world-temporary";
@@ -152,7 +152,9 @@ impl WorldRelaunch {
             }
             self.temporary().remove(&id);
             if let Some(instance) = self.sync.instances().into_iter().find(|i| i.id.as_deref() == Some(id.as_str())) {
-                self.core.hooks.delete_instance(&instance);
+                if let Err(e) = store::delete(&self.core.env, &instance) {
+                    log::warn(format!("{e:#}"));
+                }
                 log::info(format!("Removed the temporary world profile {}", instance.name.as_deref().unwrap_or("")));
             }
         }
@@ -170,9 +172,10 @@ impl WorldRelaunch {
             }
             return Ok(instance);
         }
-        let created = self.core.hooks.create_instance(&name, version)?;
+        let created = store::create_new(&self.core.env, &name, version, Icon::builtin(builtin_icons::DEFAULT))
+            .map_err(std::io::Error::other)?;
         let id = created.id.clone().unwrap_or_default();
-        self.core.hooks.skip_guide(&id);
+        store::skip_guide(&self.core.env, &id);
         // if this fails it is only cleaned up this session
         let _ = std::fs::write(self.core.env.instance_dir(&id).join(MARKER), "Temporary profile for a hosted world");
         Ok(created)

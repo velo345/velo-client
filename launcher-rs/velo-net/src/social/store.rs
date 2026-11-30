@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use velo_core::data::{velo_paths, wings};
 use velo_core::modrinth::encode;
 
 /// A failed request, with the server's own message (shown to the player as is).
@@ -390,7 +391,7 @@ impl StoreApi {
     }
 
     fn plus_flag(&self) -> PathBuf {
-        let name = match self.core.account() {
+        let name = match velo_paths::account() {
             Some(account) => format!("plus-member-{account}"),
             None => "plus-member".to_string(),
         };
@@ -662,7 +663,7 @@ impl StoreApi {
         if !list.loaded {
             list.loaded = true;
             // unreadable: start empty
-            if let Ok(text) = std::fs::read_to_string(self.core.account_config("wishlist.json")) {
+            if let Ok(text) = std::fs::read_to_string(velo_paths::account_config(&self.core.env, "wishlist.json")) {
                 if let Ok(Value::Array(items)) = serde_json::from_str(&text) {
                     for item in items.iter().filter_map(json::as_string) {
                         if !list.items.contains(&item) {
@@ -683,7 +684,7 @@ impl StoreApi {
             (hash ^ (hash >> 16)) as usize & (table - 1)
         });
         // not fatal
-        let _ = std::fs::write(self.core.account_config("wishlist.json"), compact(&json!(ordered)));
+        let _ = std::fs::write(velo_paths::account_config(&self.core.env, "wishlist.json"), compact(&json!(ordered)));
     }
 
     /// A 6-digit code for velo-client.com (`code, expiresInSeconds`). Never log it.
@@ -736,16 +737,22 @@ impl StoreApi {
 
     /// Tour only owner data: the bundled wings with mixed statuses and one bundle.
     fn admin_demo(&self) -> Value {
-        let (collections, wings) = self.core.hooks.tour_wings();
+        let collections: Vec<Value> = wings::collections(&self.core.env)
+            .into_iter()
+            .map(|c| {
+                object([("id", c.id.into()), ("name", c.name.into()), ("tag", c.tag.into()), ("description", c.description.into())])
+            })
+            .collect();
+        let wings = wings::all(&self.core.env);
         let statuses = ["released", "released", "testing", "released", "hidden"];
         let mut items = Vec::new();
         let mut bundle_items = Vec::new();
         for (i, w) in wings.iter().enumerate() {
             if bundle_items.len() < 3 && i % statuses.len() < 2 {
-                bundle_items.push(Value::from(w.item_id.clone()));
+                bundle_items.push(Value::from(w.item_id()));
             }
             items.push(object([
-                ("id", w.item_id.clone().into()),
+                ("id", w.item_id().into()),
                 ("name", w.name.clone().into()),
                 ("price", w.price.into()),
                 ("status", statuses[i % statuses.len()].into()),

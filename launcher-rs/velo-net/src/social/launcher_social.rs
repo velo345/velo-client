@@ -3,7 +3,6 @@
 use super::store::StoreApi;
 use crate::auth::session::now_millis;
 use crate::auth::MinecraftSession;
-use crate::connectivity::Connectivity;
 use crate::core::Core;
 use crate::http::{Body, Client, HttpError, Redirect, Request};
 use crate::json::{self, compact, object};
@@ -13,7 +12,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 use velo_core::modrinth::encode;
+use velo_core::data::{badges, velo_paths};
 use velo_core::{log, store};
+use velo_system::connectivity;
 
 /// A launcher left in the background this long counts as "away".
 const IDLE_AFTER_MILLIS: i64 = 3 * 60_000;
@@ -167,7 +168,6 @@ fn bad(what: &str) -> Failure {
 pub struct LauncherSocial {
     core: Arc<Core>,
     store: Arc<StoreApi>,
-    connectivity: Arc<Connectivity>,
     client: Client,
     inner: Mutex<Inner>,
     wake: Condvar,
@@ -178,11 +178,10 @@ pub struct LauncherSocial {
 }
 
 impl LauncherSocial {
-    pub fn new(core: Arc<Core>, store: Arc<StoreApi>, connectivity: Arc<Connectivity>) -> Arc<LauncherSocial> {
+    pub fn new(core: Arc<Core>, store: Arc<StoreApi>) -> Arc<LauncherSocial> {
         Arc::new(LauncherSocial {
             core,
             store,
-            connectivity,
             client: Client::secs(10, Redirect::Never),
             inner: Mutex::new(Inner { status: "Not signed in".into(), ..Default::default() }),
             wake: Condvar::new(),
@@ -285,7 +284,7 @@ impl LauncherSocial {
             }
         }
         // Everything per account follows the account that is signed in now.
-        self.core.set_account(new_session.as_ref().map(|s| s.uuid.as_str()));
+        velo_paths::set_account(new_session.as_ref().map(|s| s.uuid.as_str()));
         self.store.reset_for_account();
         self.core.set_session_token(None);
         {
@@ -399,7 +398,7 @@ impl LauncherSocial {
                         self.sleep(generation, if code >= 500 { 15_000 } else { 5_000 });
                     } else {
                         if let Failure::Network(e) = &failure {
-                            self.connectivity.report_failure(e);
+                            connectivity::report_failure(e);
                         }
                         self.set_status("Can't reach the Velo server - retrying");
                         log::info(format!("Velo social: {failure}"));
@@ -425,7 +424,7 @@ impl LauncherSocial {
             self.authenticate(generation)?;
             *since = 0;
             self.set_status("Connected");
-            self.connectivity.report_success();
+            connectivity::report_success();
             // The website or the staff panel may have asked for a sign-in code while the launcher was closed.
             self.fetch_web_code();
             self.fetch_staff_code();
@@ -440,7 +439,8 @@ impl LauncherSocial {
             self.check_alive(generation)?;
             if let Some(og) = beat.get("ogEligible") {
                 let og = json::as_bool(og).ok_or_else(|| bad("ogEligible"))?;
-                let thanked = self.core.hooks.og_badge_eligible(&self.core.env.config(), og);
+                badges::og_set_eligible(&self.core.env, og);
+                let thanked = badges::og_thanked(&self.core.env);
                 if og && !thanked {
                     self.publish(Event::of("og_badge"));
                 }

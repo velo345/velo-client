@@ -316,8 +316,9 @@ def scenarios():
     out['misc'] = dict(unordered=True, http=[
         r(post + '/v1/cosmetics/of', j({'users': [{'uuid': ME, 'cape': 'c'}]}), body_has=ME),
         r(post + '/v1/cosmetics/of', j({'users': []})),
-        r(get + '/v1/doctor/rules', j({'rules': [{'id': 'r', 'signature': 's', 'pattern': '<x>'}]})),
-        r(post + '/v1/doctor/learned', j({})),
+        r(get + r'/v1/cosmetics/item\?id=cape_a\+b%26c', j({'name': 'A'})),
+        r(get + r'/v1/cosmetics/item\?id=cape_x', j({'name': 'X'})),
+        r(get + '/v1/cosmetics/file/abc123', j('GIFBYTES')),
         r(post + r'/v1/clips/upload\?.*', j('{"id":"AbC123xyz9","url":"https:\\/\\/velo-client.com\\/c\\/AbC123xyz9","expiresAt":123}'),
           j({'error': 'Velo+ only'}, 403)),
         r(post + r'/v1/clips/thumb\?id=AbC123xyz9', j({})),
@@ -328,16 +329,27 @@ def scenarios():
         r(r'GET sessionserver.*', dict(status=204)),
     ])
 
-    out['phantom'] = dict(http=[
-        r(r'GET market\.phantom-node\.com/api/posts/search\?q=a\+b%26c', j({'posts': [
-            {'title': 'Castle <big>', 'slug': 'castle', 'thumbnail': 't/a.png', 'authorUsername': 'Zed', 'downloadCount': 5,
-             'viewCount': 9, 'displayType': 'litematic', 'tags': [{'name': 'Medieval', 'slug': 'medieval', 'colorHex': '#abc'}]},
-            {'title': None, 'slug': 'bare', 'thumbnail': ' '}]})),
-        r(r'GET market\.phantom-node\.com/api/posts/search\?q=', j('oops', 500)),
-        r(r'GET market\.phantom-node\.com/api/posts/search\?q=none', j({})),
-    ])
     out['ipv6'] = dict(seed={root('config/network.json'): '{"serverUrl":"https://velo.test"}'},
                        http=[r(r'GET velo\.test/v1/partners', j({'partners': []}))])
+    out['services'] = dict(unordered=True, http=[
+        r(get + '/v1/store/wallet', j(wallet)),
+        r(post + '/v1/store/welcome-gift', j({'balance': 10, 'owned': ['cape_a', 'cape_b']}), body_has='cape_b'),
+        r(post + '/v1/store/buy', j({'error': 'Not enough coins'}, 409), body_has='cape_c'),
+        r(get + '/v1/plus/status', j({'plus': True})),
+        r(get + '/v1/plus/token', j({'token': 'fake-plus-proof'})),
+        r(get + r'/v1/plus/addons/file\?mc=26\.2', j('JARBYTES')),
+        r(get + '/v1/plus/addons', j({'addons': []})),
+        r(get + '/v1/tester/builds', j({'builds': [{'version': '1.0'}]})),
+        r(get + r'/v1/tester/file\?version=1\.0&name=t\.jar', j('TJAR!')),
+        r(post + '/v1/reports', j({'id': 'rep-2'})),
+        r(post + '/v1/session/end-game', j({})),
+    ])
+    ok = j({'id': 'AbC123xyz9', 'url': 'https://velo-client.com/c/AbC123xyz9', 'expiresAt': 4102444800000})
+    out['share'] = dict(clips=['a.mp4', 'b.mp4'], http=[
+        r(post + r'/v1/clips/upload\?.*', ok, ok, j({'error': 'Velo+ only'}, 403)),
+        r(post + r'/v1/clips/thumb\?id=AbC123xyz9', j({})),
+    ])
+    out['coop'] = dict(unordered=True, http=[])
     out['baseurl'] = dict(http=[])
     return out
 

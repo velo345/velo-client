@@ -44,6 +44,8 @@ pub enum ErrorKind {
 pub struct HttpError {
     pub kind: ErrorKind,
     pub message: String,
+    /// For the network kinds: what `Connectivity.isNetwork` looks for in an error chain.
+    cause: Option<std::sync::Arc<std::io::Error>>,
 }
 
 impl fmt::Display for HttpError {
@@ -52,11 +54,24 @@ impl fmt::Display for HttpError {
     }
 }
 
-impl std::error::Error for HttpError {}
+impl std::error::Error for HttpError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.cause.as_deref().map(|e| e as &(dyn std::error::Error + 'static))
+    }
+}
 
 impl HttpError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into() }
+        use std::io::ErrorKind as K;
+        let message = message.into();
+        let io = match kind {
+            ErrorKind::UnknownHost => Some(K::HostUnreachable),
+            ErrorKind::Connect => Some(K::ConnectionRefused),
+            ErrorKind::Timeout => Some(K::TimedOut),
+            _ => None,
+        };
+        let cause = io.map(|io| std::sync::Arc::new(std::io::Error::new(io, message.clone())));
+        Self { kind, message, cause }
     }
 
     fn from_io(error: &std::io::Error) -> Self {
@@ -69,7 +84,7 @@ impl HttpError {
             _ => ErrorKind::Other,
         };
         let message = if kind == ErrorKind::Reset { "Connection reset".to_string() } else { error.to_string() };
-        Self { kind, message }
+        Self::new(kind, message)
     }
 
     fn from_ureq(error: ureq::Error) -> Self {
@@ -81,10 +96,6 @@ impl HttpError {
             ureq::Error::BadUri(u) => Self::new(ErrorKind::BadUri, u),
             other => Self::new(ErrorKind::Other, other.to_string()),
         }
-    }
-
-    pub fn is_network(&self) -> bool {
-        matches!(self.kind, ErrorKind::UnknownHost | ErrorKind::Connect | ErrorKind::Timeout)
     }
 }
 
@@ -313,5 +324,32 @@ fn resolve(base: &str, location: &str) -> String {
     match path.rfind('/') {
         Some(i) if i >= path_start => format!("{}{location}", &path[..=i]),
         _ => format!("{path}/{location}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::AuthError;
+    use velo_system::connectivity::{is_network, keep_account};
+
+    /// Real failures must read as "no network" to velo-system's `Connectivity`, as Java's exception types do.
+    #[test]
+    fn network_failures_are_recognised() {
+        let client = Client::secs(2, Redirect::Never);
+        // nothing listens on port 1
+        let refused = client.send(Request::get("http://127.0.0.1:1/")).err().expect("refused");
+        assert!(is_network(&refused), "{refused:?}");
+        let unknown = client.send(Request::get("http://nowhere.invalid/")).err().expect("unknown host");
+        assert!(is_network(&unknown), "{unknown:?}");
+        // accepts, never answers
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let slow = client.send(Request::get(url).timeout_secs(1)).err().expect("timeout");
+        assert!(is_network(&slow), "{slow:?}");
+        let mut wrapped = AuthError::new("Network error talking to nowhere.invalid");
+        wrapped.cause = Some(unknown);
+        assert!(is_network(&wrapped) && keep_account(&wrapped));
+        assert!(!is_network(&HttpError::new(ErrorKind::Other, "no")));
     }
 }

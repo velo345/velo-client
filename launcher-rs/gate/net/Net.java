@@ -82,8 +82,10 @@ public class Net {
 			case "ping" -> ping();
 			case "motd" -> motd(args[1]);
 			case "misc" -> misc();
+			case "coop" -> coop();
 			case "baseurl" -> baseurl();
-			case "phantom" -> phantom();
+			case "share" -> share();
+			case "services" -> services();
 			case "ipv6" -> call("partners", StoreApi::partners);
 			default -> throw new IllegalArgumentException(scenario);
 		}
@@ -598,13 +600,6 @@ public class Net {
 		token.set(null, "fake-session-token");
 		call("look", () -> reflect(Class.forName("net.veloclient.launcher.ui.glass.PartyLobby"), "look", new Class<?>[] {String.class}, ME));
 		call("lookNone", () -> reflect(Class.forName("net.veloclient.launcher.ui.glass.PartyLobby"), "look", new Class<?>[] {String.class}, "x"));
-		Class<?> rules = Class.forName("net.veloclient.launcher.doctor.LearnedRules");
-		out("rules0", reflect(rules, "rules", new Class<?>[0]));
-		Thread.sleep(800);
-		out("rules1", reflect(rules, "rules", new Class<?>[0]));
-		JsonObject candidate = JsonParser.parseString("{\"signature\":\"a<b\",\"x\":1}").getAsJsonObject();
-		reflect(rules, "submit", new Class<?>[] {JsonObject.class}, candidate);
-		Thread.sleep(800);
 		Path dir = Path.of(System.getProperty("user.home"), "work");
 		Files.createDirectories(dir);
 		Path mp4 = Files.writeString(dir.resolve("clip.share.mp4"), "mp4-bytes");
@@ -643,7 +638,16 @@ public class Net {
 			return s == null ? "none" : new String(s[0]) + " " + s[1][0];
 		});
 		call("remoteNone", () -> net.veloclient.launcher.sandbox.RemoteSkins.fetch("44444444444444444444444444444444"));
-		coop();
+		// the requests LauncherApp / DiscoverView build inline (copied from there: UI code can't be driven here)
+		String base = LauncherSocial.baseUrl();
+		var plain = java.net.http.HttpClient.newHttpClient();
+		out("item", plain.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/v1/cosmetics/item?id="
+				+ java.net.URLEncoder.encode("cape_a b&c", java.nio.charset.StandardCharsets.UTF_8))).build(),
+				java.net.http.HttpResponse.BodyHandlers.ofString()).body());
+		out("itemPlain", plain.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/v1/cosmetics/item?id=" + "cape_x")).build(),
+				java.net.http.HttpResponse.BodyHandlers.ofString()).body());
+		out("file", new String(plain.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/v1/cosmetics/file/" + "abc123")).build(),
+				java.net.http.HttpResponse.BodyHandlers.ofByteArray()).body()));
 	}
 
 	static void coop() throws Exception {
@@ -678,14 +682,67 @@ public class Net {
 		}
 	}
 
-	static void phantom() throws Exception {
-		call("search", () -> GSON.toJson(net.veloclient.launcher.schematic.PhantomMarketClient.search("a b&c")));
-		call("recent", () -> GSON.toJson(net.veloclient.launcher.schematic.PhantomMarketClient.search("")));
-		call("empty", () -> GSON.toJson(net.veloclient.launcher.schematic.PhantomMarketClient.search("none")));
-		out("url", net.veloclient.launcher.schematic.PhantomMarketClient.postUrl("my-slug"));
-		for (var hit : net.veloclient.launcher.schematic.PhantomMarketClient.search("a b&c")) {
-			out("thumb", hit.thumbnailUrl());
+	static void services() throws Exception {
+		Field token = LauncherSocial.class.getDeclaredField("token");
+		token.setAccessible(true);
+		out("token0", LauncherSocial.sessionToken() + " " + StoreApi.balance() + " " + StoreApi.walletLoaded());
+		token.set(null, "fake-session-token");
+		call("wallet", StoreApi::wallet);
+		out("view", LauncherSocial.sessionToken() + " " + StoreApi.owns("cape_a") + " " + StoreApi.owns("x") + " "
+				+ new java.util.TreeSet<>(StoreApi.owned()) + " " + StoreApi.balance() + " " + StoreApi.walletLoaded() + " " + StoreApi.isOwner());
+		call("buy", () -> {
+			StoreApi.buy("cape_b");
+			return "ok";
+		});
+		call("buyRefused", () -> {
+			StoreApi.buy("cape_c");
+			return "ok";
+		});
+		SkinHeads.update(DASHED, "PNG-uploaded".getBytes());
+		out("head", new String(SkinHeads.skin(DASHED).get()));
+		out("baseUrl", LauncherSocial.baseUrl());
+		call("plusStatus", StoreApi::plusStatus);
+		call("plusToken", StoreApi::plusToken);
+		call("plusAddons", StoreApi::plusAddons);
+		call("addonJar", () -> new String(StoreApi.plusAddonJar("26.2")));
+		call("builds", TesterApi::builds);
+		Path target = Path.of(System.getProperty("user.home"), "work", "tester.jar");
+		call("download", () -> {
+			double[] last = {0};
+			TesterApi.download("1.0", "t.jar", 5, target, p -> last[0] = p);
+			return Files.readString(target) + " " + last[0];
+		});
+		call("report", () -> NewsApi.sendReport(JsonParser.parseString("{\"kind\":\"bug\"}").getAsJsonObject()));
+		LauncherSocial.gameEnded();
+		Thread.sleep(500);
+	}
+
+	static void share() throws Exception {
+		Path dir = Path.of(System.getProperty("user.home"), "clips");
+		JsonObject meta = JsonParser.parseString("{\"seconds\":1.5,\"width\":320,\"height\":240,\"fps\":30,\"trigger\":\"hot key\"}").getAsJsonObject();
+		share("signedOut", dir.resolve("a.mp4"), meta, -1, -1);
+		Field token = LauncherSocial.class.getDeclaredField("token");
+		token.setAccessible(true);
+		token.set(null, "fake-session-token");
+		share("whole", dir.resolve("a.mp4"), meta, -1, -1);
+		out("sidecar", Files.readString(dir.resolve("a.json")));
+		share("trimmed", dir.resolve("b.mp4"), meta, 0.2, 1.0);
+		out("trimmedSidecar", Files.exists(dir.resolve("b.json")));
+		share("refused", dir.resolve("b.mp4"), null, -1, -1);
+		share("missing", dir.resolve("nope.mp4"), null, 0.1, 0.5);
+		try (var left = Files.list(dir.resolve(".share"))) {
+			out("left", left.count());
 		}
+	}
+
+	static void share(String name, Path clip, JsonObject meta, double from, double to) throws Exception {
+		var done = new java.util.concurrent.CountDownLatch(1);
+		net.veloclient.launcher.media.ClipSharing.share(clip, meta, from, to,
+				p -> out(name, p.startsWith("Couldn't share: FFmpeg failed") ? "Couldn't share: FFmpeg failed" : p), s -> {
+					out(name + "Done", s == null ? "none" : s.id() + " " + s.url() + " " + s.expiresAt());
+					done.countDown();
+				});
+		done.await();
 	}
 
 	static void baseurl() throws Exception {

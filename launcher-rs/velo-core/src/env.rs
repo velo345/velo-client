@@ -24,7 +24,11 @@ pub type EnvRef = Arc<Env>;
 
 impl Env {
     pub fn new(app_version: String, dev: bool, resources: PathBuf, java_home: PathBuf) -> Env {
-        let java_feature = java_feature(&java_home).unwrap_or(0);
+        let java_version = java_version(&java_home);
+        if let Some(version) = &java_version {
+            crate::download::set_java_version(version);
+        }
+        let java_feature = java_version.as_deref().and_then(feature_of).unwrap_or(0);
         Env {
             app_version,
             dev,
@@ -82,11 +86,14 @@ impl Env {
     }
 }
 
-/// The feature release from a JDK's `release` file (`JAVA_VERSION="25.0.1"`).
-fn java_feature(home: &std::path::Path) -> Option<u32> {
+/// `JAVA_VERSION="25.0.1"` from a JDK's `release` file.
+fn java_version(home: &std::path::Path) -> Option<String> {
     let release = std::fs::read_to_string(home.join("release")).ok()?;
     let line = release.lines().find(|l| l.starts_with("JAVA_VERSION="))?;
-    let version = line.split('"').nth(1)?;
+    Some(line.split('"').nth(1)?.to_string())
+}
+
+fn feature_of(version: &str) -> Option<u32> {
     let mut parts = version.split(['.', '-', '+']);
     let first: u32 = parts.next()?.parse().ok()?;
     if first == 1 {

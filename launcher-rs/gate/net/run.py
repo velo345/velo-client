@@ -52,6 +52,15 @@ def seed(spec):
         path = home / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content.replace('@NOW@', now).replace('@ROOT@', str(root)))
+    for name in spec.get('clips', []):
+        clip = home / 'clips' / name
+        clip.parent.mkdir(parents=True, exist_ok=True)
+        made = work / name
+        if not made.exists():
+            subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=30:duration=1.5',
+                            '-pix_fmt', 'yuv420p', str(made)], check=True)
+        shutil.copy(made, clip)
+        shutil.copy(made, clip.with_suffix('.jpg'))
 
 
 def run_side(side, name, spec, classes, cp, extra):
@@ -103,7 +112,7 @@ def snapshot():
     files = {}
     for path in sorted(home.rglob('*')):
         rel = path.relative_to(home)
-        if not path.is_file() or rel.parts[0] in ('.java', '.cache', '.local') or 'tools' in rel.parts:
+        if not path.is_file() or rel.parts[0] in ('.java', '.cache', '.local', '.openjfx') or 'tools' in rel.parts:
             continue
         data = path.read_bytes()
         try:
@@ -153,7 +162,7 @@ def main():
         same = [diff('output', jl, rl), diff('log lines', jlog, rlog), diff('requests', jr, rr),
                 diff('files', [f'{f}\n{jf.get(f)}' for f in files if jf.get(f) != rf.get(f)] and [f'{f}: {jf.get(f)!r}' for f in files if jf.get(f) != rf.get(f)],
                      [f'{f}: {rf.get(f)!r}' for f in files if jf.get(f) != rf.get(f)])]
-        ok = all(same) and jc == 0 and rc == 0 and len(jr) > 0 or all(same) and jc == 0 and rc == 0 and name in ('accounts', 'baseurl', 'motd', 'store_demo')
+        ok = all(same) and jc == 0 and rc == 0 and (len(jr) > 0 or name in ('accounts', 'baseurl', 'motd', 'store_demo'))
         print(f'{"same" if ok else "FAILED"}: {name}  (exit {jc}/{rc}, {len(jl)} lines, {len(jr)} requests, {len(jf)} files)')
         if not ok:
             failed += 1

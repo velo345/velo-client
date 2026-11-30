@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use velo_core::instance::Instance;
 use velo_core::modrinth::ProjectVersion;
-use velo_core::paths::Layout;
 use velo_core::version::GameVersion;
-use velo_core::{gson, log, store};
+use velo_core::instance::store;
+use velo_core::{gson, log};
+use velo_system::instant_play;
 
 /// What applying did: which of the leader's mods couldn't be downloaded (not on Modrinth).
 #[derive(Clone, Debug)]
@@ -76,14 +77,13 @@ impl PartyModSync {
         self.lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn instances(&self) -> Vec<Instance> {
-        store::load_instances(&Layout::new(self.core.env.root.clone()))
+    pub(crate) fn instances(&self) -> Vec<Instance> {
+        store::load_all(&self.core.env)
     }
 
     /// `InstanceStore.save`.
     pub(crate) fn save_instance(&self, instance: &Instance) -> io::Result<()> {
-        self.core.env.ensure_instance_dirs(id_of(instance))?;
-        store::save_instance(&Layout::new(self.core.env.root.clone()), instance)
+        store::save(&self.core.env, instance).map_err(io::Error::other)
     }
 
     /// Leader side: the sync payload (blocking - looks every jar up on Modrinth).
@@ -159,7 +159,7 @@ impl PartyModSync {
                 instance = fresh;
             }
         }
-        self.core.hooks.release_instant_play(id_of(&instance));
+        instant_play::release(id_of(&instance));
         let mods = self.core.env.mods_dir(id_of(&instance));
         let backup = self.backup_dir(&instance).join("mods");
         std::fs::create_dir_all(&mods)?;
@@ -250,7 +250,7 @@ impl PartyModSync {
             return Ok(());
         }
         status("Restoring your mods".into());
-        self.core.hooks.release_instant_play(id_of(instance));
+        instant_play::release(id_of(instance));
         let mods = self.core.env.mods_dir(id_of(instance));
         let backup = self.backup_dir(instance).join("mods");
         std::fs::create_dir_all(&mods)?;

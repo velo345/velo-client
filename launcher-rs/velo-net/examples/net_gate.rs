@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use velo_core::instance::Instance;
 use velo_net::auth::{AuthError, MicrosoftAuth, MinecraftSession, SkinData};
+use velo_core::instance::store as instances;
 use velo_net::connectivity;
 use velo_net::json::{compact, java_double};
 use velo_net::net as netmod;
@@ -49,73 +50,12 @@ impl Ui {
 
 struct Gate {
     ui: Arc<Ui>,
-    root: PathBuf,
 }
 
 impl Hooks for Gate {
     fn run_later(&self, job: Job) {
         self.ui.run(job);
     }
-
-    /// `InstanceStore.createNew` with the builtin default icon.
-    fn create_instance(&self, name: &str, mc_version: &str) -> std::io::Result<Instance> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let instance = Instance {
-            id: Some(id.clone()),
-            name: Some(name.into()),
-            mc_version: Some(mc_version.into()),
-            icon: Some(velo_core::instance::Icon { kind: Some("BUILTIN".into()), value: Some("diamond".into()), ..Default::default() }),
-            created_at_epoch_millis: velo_net::auth::session::now_millis(),
-            ..Default::default()
-        };
-        let layout = velo_core::paths::Layout::new(self.root.clone());
-        for sub in ["mods", "resourcepacks", "shaderpacks", "schematics", "config/worldedit/schematics", "logs"] {
-            std::fs::create_dir_all(layout.instance_dir(&id).join(sub))?;
-        }
-        velo_core::store::save_instance(&layout, &instance)?;
-        let velo = layout.instance_dir(&id).join("velo");
-        std::fs::create_dir_all(&velo)?;
-        std::fs::write(velo.join("guide-pending"), "now")?;
-        let base = name.trim();
-        let mut chosen = base.to_string();
-        let mut n = 2;
-        let file_name = |s: &str| {
-            let lower = s.to_lowercase();
-            let mut out = String::new();
-            let mut gap = false;
-            for c in lower.chars() {
-                if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-' {
-                    if gap {
-                        out.push('-');
-                        gap = false;
-                    }
-                    out.push(c);
-                } else {
-                    gap = true;
-                }
-            }
-            if gap {
-                out.push('-');
-            }
-            out
-        };
-        while self.root.join("saved-profiles").join(format!("{}.json", file_name(&chosen))).exists() {
-            chosen = format!("{base} {n}");
-            n += 1;
-        }
-        std::fs::write(velo.join("active-profile.json"), compact(&json!({"name": chosen})))?;
-        Ok(instance)
-    }
-
-    fn skip_guide(&self, id: &str) {
-        let _ = std::fs::remove_file(self.root.join("instances").join(id).join("velo").join("guide-pending"));
-    }
-
-    fn delete_instance(&self, instance: &Instance) {
-        let _ = std::fs::remove_dir_all(self.root.join("instances").join(instance.id.as_deref().unwrap_or("-")));
-    }
-
-    fn release_instant_play(&self, _id: &str) {}
 }
 
 static OUT: Mutex<()> = Mutex::new(());
@@ -269,7 +209,7 @@ fn tree(net: &Net, name: &str, id: &str) {
 }
 
 fn instance(net: &Net, id: &str) -> Instance {
-    net.mod_sync.instances().into_iter().find(|i| i.id.as_deref() == Some(id)).unwrap()
+    instances::load_all(&net.core.env).into_iter().find(|i| i.id.as_deref() == Some(id)).unwrap()
 }
 
 fn main() {
@@ -281,9 +221,9 @@ fn main() {
     velo_net::http::gate_trust(ca);
     let env = Arc::new(velo_core::env::Env::new("1.6.1.5".into(), true, PathBuf::from(&args[1]), java_home));
     let ui = Arc::new(Ui::new());
-    let hooks = Arc::new(Gate { ui: ui.clone(), root: env.root.clone() });
+    let hooks = Arc::new(Gate { ui: ui.clone() });
     let net = Net::new(env.clone(), props, hooks);
-    net.core.ensure_directories().unwrap();
+    velo_core::data::velo_paths::ensure_directories(&net.core.env).unwrap();
     match scenario.as_str() {
         "auth" => auth(&net),
         "auth_errors" => auth_errors(),
@@ -300,8 +240,10 @@ fn main() {
         "ping" => ping(),
         "motd" => motd(&args[3]),
         "misc" => misc(&net),
-        "baseurl" => baseurl(&net, env),
-        "phantom" => phantom(&net),
+        "coop" => coop(&net),
+        "baseurl" => baseurl(&net),
+        "share" => share(&net),
+        "services" => services(&net),
         "ipv6" => store_call!("partners", net.store.partners()),
         other => panic!("{other}"),
     }
@@ -506,7 +448,7 @@ fn social_errors(net: &Net, ui: &Ui) {
     out("status", s.status());
     out("token", opt(&s.session_token()));
     s.shutdown();
-    out("offline", net.connectivity.offline());
+    out("offline", connectivity::offline());
 }
 
 fn store(net: &Net) {
@@ -610,11 +552,11 @@ fn store(net: &Net) {
     let sorted = |v: Vec<String>| list(v.into_iter().collect::<std::collections::BTreeSet<_>>());
     out("wish", format!("{} {} {}", sorted(st.wishlist()), st.wishlisted("cape_a"), st.wishlisted("wings_b")));
     std::thread::sleep(Duration::from_millis(800));
-    net.core.set_account(Some(DASHED));
+    velo_core::data::velo_paths::set_account(Some(DASHED));
     st.reset_for_account();
     out("reset", format!("{} {} {} {}", st.balance(), st.wallet_loaded(), st.is_plus_cached(), sorted(st.wishlist())));
     store_call!("plusStatus2", st.plus_status());
-    net.core.set_account(Some("66666666666666666666666666666666"));
+    velo_core::data::velo_paths::set_account(Some("66666666666666666666666666666666"));
     st.reset_for_account();
     out("second", format!("{} {}", st.is_plus_cached(), sorted(st.wishlist())));
     wallet.lock().unwrap().iter().for_each(|w| out("walletEvent", w));
@@ -794,7 +736,7 @@ fn relaunch(net: &Net, ui: &Ui) {
     );
     wait_for(ui, || launched.lock().unwrap().len() >= 2);
     launched.lock().unwrap().iter().for_each(|l| out("launched", l));
-    let world = net.mod_sync.instances().into_iter().find(|i| i.name.as_deref().is_some_and(|n| n.starts_with("World:"))).unwrap();
+    let world = instances::load_all(&net.core.env).into_iter().find(|i| i.name.as_deref().is_some_and(|n| n.starts_with("World:"))).unwrap();
     tree(net, "worldProfile", world.id.as_deref().unwrap());
     out("note", std::fs::read_to_string(net.core.env.config().join("pending-world-join.json")).unwrap());
 }
@@ -842,11 +784,6 @@ fn misc(net: &Net) {
     net.gate_set_token("fake-session-token");
     out("look", jopt(&net.cosmetics.of(ME)));
     out("lookNone", jopt(&net.cosmetics.of("x")));
-    out("rules0", compact(&net.doctor_rules.rules()));
-    std::thread::sleep(Duration::from_millis(800));
-    out("rules1", compact(&net.doctor_rules.rules()));
-    net.doctor_rules.submit(json!({"signature": "a<b", "x": 1}));
-    std::thread::sleep(Duration::from_millis(800));
     let dir = PathBuf::from(std::env::var("HOME").unwrap()).join("work");
     std::fs::create_dir_all(&dir).unwrap();
     let mp4 = dir.join("clip.share.mp4");
@@ -893,30 +830,33 @@ fn misc(net: &Net) {
     let remote = velo_net::sandbox::RemoteSkins::default();
     out("remoteSkin", remote.fetch("33333333-3333-3333-3333-333333333333").map_or("none".to_string(), |s| format!("{} {}", String::from_utf8_lossy(&s.png), s.slim as i32)));
     out("remoteNone", opt(&remote.fetch("44444444444444444444444444444444").map(|_| "x")));
-    coop(net);
+    out("item", net.cosmetics.item("cape_a b&c").map_or("failed".to_string(), |v| compact(&v)));
+    out("itemPlain", net.cosmetics.item_unencoded("cape_x").map_or("failed".to_string(), |v| compact(&v)));
+    out("file", net.cosmetics.file("abc123").map_or("failed".to_string(), |b| String::from_utf8_lossy(&b).into_owned()));
 }
 
 fn coop(net: &Net) {
-    use velo_net::sandbox::Coop;
-    let relay = Coop::relay(&net.core.props);
-    let host = Coop::host("fake-party-token", relay.clone()).unwrap();
+    use velo_world::coop::Social;
+    let world = net.world_social();
+    let drained = |link: &mut Box<dyn velo_world::coop::CoopLink>| list(link.drain().iter().map(|o| o.to_string()));
+    let mut host = world.connect(true, "fake-party-token").unwrap();
     std::thread::sleep(Duration::from_millis(800));
-    out("hostGot", list(host.drain().iter().map(compact)));
-    host.send(&serde_json::from_str("{\"t\":\"hello\",\"n\":null}").unwrap());
+    out("hostGot", drained(&mut host));
+    host.send(&velo_world::gson::parse_object("{\"t\":\"hello\",\"n\":null}").unwrap());
     std::thread::sleep(Duration::from_millis(500));
     host.close();
-    let guest = Coop::join("fake-party-token", relay.clone()).unwrap();
+    let mut guest = world.connect(false, "fake-party-token").unwrap();
     std::thread::sleep(Duration::from_millis(500));
-    out("guestGot", list(guest.drain().iter().map(compact)));
-    guest.send(&json!({"t": "key"}));
+    out("guestGot", drained(&mut guest));
+    guest.send(&velo_world::gson::parse_object("{\"t\":\"key\"}").unwrap());
     std::thread::sleep(Duration::from_millis(500));
     guest.close();
-    if let Err(e) = Coop::join("badtoken", relay) {
+    if let Err(e) = world.connect(false, "badtoken") {
         out("joinRefused", e);
     }
 }
 
-fn baseurl(net: &Net, env: velo_core::env::EnvRef) {
+fn baseurl(net: &Net) {
     let file = net.core.env.config().join("network.json");
     out("default", opt(&net.core.base_url()));
     for text in [
@@ -926,20 +866,88 @@ fn baseurl(net: &Net, env: velo_core::env::EnvRef) {
         std::fs::write(&file, text).unwrap();
         out(text, opt(&net.core.base_url()));
     }
-    let props = Props { server_url: Some("http://localhost:1//".into()), ..Default::default() };
-    let other = Net::new(env, props, Arc::new(Gate { ui: Arc::new(Ui::new()), root: net.core.env.root.clone() }));
-    out("property", opt(&other.core.base_url()));
+    std::env::set_var("VELO_SERVER_URL", "http://localhost:1//");
+    out("property", opt(&net.core.base_url()));
 }
 
-fn phantom(net: &Net) {
-    for (name, query) in [("search", "a b&c"), ("recent", ""), ("empty", "none")] {
-        match net.phantom.search(query) {
-            Ok(hits) => out(name, gson(&hits)),
-            Err(_) => out(name, "failed"),
-        }
+/// The same needs, asked through the traits the other crates use.
+fn services(net: &Net) {
+    use velo_system::server::Server;
+    let s = velo_core::services::get();
+    let server = net.server();
+    out("token0", format!("{} {} {}", opt(&s.session_token()), s.balance(), s.wallet_loaded()));
+    net.gate_set_token("fake-session-token");
+    store_call!("wallet", net.store.wallet());
+    let owned: std::collections::BTreeSet<_> = s.owned().into_iter().collect();
+    out(
+        "view",
+        format!(
+            "{} {} {} {} {} {} {}",
+            opt(&s.session_token()),
+            s.owns("cape_a"),
+            s.owns("x"),
+            list(owned),
+            s.balance(),
+            s.wallet_loaded(),
+            s.is_owner()
+        ),
+    );
+    out("buy", s.buy("cape_b").map_or_else(|e| format!("error 409 {e}"), |_| "ok".to_string()));
+    out("buyRefused", s.buy("cape_c").map_or_else(|e| format!("error 409 {e}"), |_| "ok".to_string()));
+    s.skin_uploaded(DASHED, b"PNG-uploaded");
+    out("head", String::from_utf8_lossy(&net.heads.skin(DASHED).wait().unwrap()));
+    out("baseUrl", opt(&server.base_url()));
+    macro_rules! server_call {
+        ($name:expr, $e:expr) => {
+            call_status($name, $e.map_err(|e| (i32::from(e.status), e.message)))
+        };
     }
-    out("url", velo_net::schematic::post_url("my-slug"));
-    for hit in net.phantom.search("a b&c").unwrap() {
-        out("thumb", opt(&hit.thumbnail_url()));
-    }
+    server_call!("plusStatus", server.plus_status().map(|v| compact(&v)));
+    server_call!("plusToken", server.plus_token().map(|v| compact(&v)));
+    server_call!("plusAddons", server.plus_addons().map(|v| compact(&v)));
+    server_call!("addonJar", server.plus_addon_jar("26.2").map(|b| String::from_utf8_lossy(&b).into_owned()));
+    server_call!("builds", server.tester_builds().map(|v| compact(&Value::Array(v))));
+    let target = PathBuf::from(std::env::var("HOME").unwrap()).join("work").join("tester.jar");
+    let last = std::cell::Cell::new(0.0);
+    server_call!(
+        "download",
+        server
+            .tester_download("1.0", "t.jar", 5, &target, &|p| last.set(p))
+            .map(|_| format!("{} {}", std::fs::read_to_string(&target).unwrap(), java_double(last.get())))
+    );
+    server_call!("report", server.send_report(&json!({"kind": "bug"})));
+    server.game_ended();
+    std::thread::sleep(Duration::from_millis(500));
+}
+
+fn share(net: &Net) {
+    let dir = PathBuf::from(std::env::var("HOME").unwrap()).join("clips");
+    let meta: Value =
+        serde_json::from_str("{\"seconds\":1.5,\"width\":320,\"height\":240,\"fps\":30,\"trigger\":\"hot key\"}").unwrap();
+    let one = |name: &'static str, clip: &str, meta: Option<&Value>, from: f64, to: f64| {
+        let (tx, rx) = channel();
+        net.clips.share(
+            dir.join(clip),
+            meta.cloned(),
+            from,
+            to,
+            Arc::new(move |p: String| {
+                out(name, if p.starts_with("Couldn't share: FFmpeg failed") { "Couldn't share: FFmpeg failed".to_string() } else { p })
+            }),
+            move |s| {
+                out(&format!("{name}Done"), s.map_or("none".to_string(), |s| format!("{} {} {}", s.id, s.url, s.expires_at)));
+                let _ = tx.send(());
+            },
+        );
+        rx.recv().unwrap();
+    };
+    one("signedOut", "a.mp4", Some(&meta), -1.0, -1.0);
+    net.gate_set_token("fake-session-token");
+    one("whole", "a.mp4", Some(&meta), -1.0, -1.0);
+    out("sidecar", std::fs::read_to_string(dir.join("a.json")).unwrap());
+    one("trimmed", "b.mp4", Some(&meta), 0.2, 1.0);
+    out("trimmedSidecar", dir.join("b.json").exists());
+    one("refused", "b.mp4", None, -1.0, -1.0);
+    one("missing", "nope.mp4", None, 0.1, 0.5);
+    out("left", std::fs::read_dir(dir.join(".share")).unwrap().count());
 }

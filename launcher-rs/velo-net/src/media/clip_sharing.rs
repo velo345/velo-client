@@ -15,17 +15,7 @@ pub struct ClipSharing {
     client: Arc<Client>,
 }
 
-/// The link of an earlier share that's still online.
-pub fn shared_url(meta: Option<&Value>) -> Option<String> {
-    let meta = meta?;
-    let url = meta.get("shareUrl")?;
-    let expires = json::long_of(meta, "shareExpires").unwrap_or(0);
-    if expires > 0 && expires < crate::auth::session::now_millis() {
-        None
-    } else {
-        json::as_string(url)
-    }
-}
+pub use velo_core::media::clip_sharing::shared_url;
 
 impl ClipSharing {
     pub fn new(core: Arc<Core>) -> ClipSharing {
@@ -34,7 +24,7 @@ impl ClipSharing {
 
     /// `ClipPlayerView.ffmpeg`.
     pub fn ffmpeg(&self) -> Option<PathBuf> {
-        clip_tools::find_ffmpeg(&self.core.env.root.join("tools").join("ffmpeg"))
+        clip_tools::find_ffmpeg(&clip_tools::tools_dir(&self.core.env))
     }
 
     /// Shares `clip`; `from`/`to` in seconds (negative = all of it). `progress` and `done` run on the UI thread; a
@@ -48,7 +38,7 @@ impl ClipSharing {
         progress: Progress,
         done: impl FnOnce(Option<Shared>) + Send + 'static,
     ) {
-        let (core, client, ffmpeg) = (Arc::clone(&self.core), Arc::clone(&self.client), self.core.env.root.join("tools").join("ffmpeg"));
+        let (core, client, ffmpeg) = (Arc::clone(&self.core), Arc::clone(&self.client), clip_tools::tools_dir(&self.core.env));
         let _ = std::thread::Builder::new().name("velo-clip-share".into()).spawn(move || {
             let say = |text: String| {
                 let progress = Arc::clone(&progress);
@@ -72,14 +62,14 @@ impl ClipSharing {
                 let mut seconds = meta.as_ref().and_then(|m| m.get("seconds")).and_then(json::as_double).unwrap_or(0.0);
                 if trimmed {
                     say("Cutting the trimmed part...".into());
-                    clip_tools::trim(&ffmpeg, &clip, &part, from, to).map_err(io)?;
+                    clip_tools::trim(&ffmpeg, &clip, &part, from, to).map_err(|e| e.to_string())?;
                     source = part.clone();
                     seconds = to - from;
                 }
                 let keep = if seconds > clip_tools::SHARE_MAX_SECONDS { clip_tools::SHARE_MAX_SECONDS } else { 0.0 };
                 say(if keep > 0.0 { "Compressing the last 2 minutes..." } else { "Compressing..." }.into());
                 let threads = (std::thread::available_parallelism().map_or(2, |n| n.get()) / 2).max(1);
-                clip_tools::compress_for_sharing(&ffmpeg, &source, &small, keep, threads).map_err(io)?;
+                clip_tools::compress_for_sharing(&ffmpeg, &source, &small, keep, threads).map_err(|e| e.to_string())?;
                 say(format!("Uploading {:.1} MB...", std::fs::metadata(&small).map_err(io)?.len() as f64 / 1024.0 / 1024.0));
                 let query = share_query(meta.as_ref(), if keep > 0.0 { keep } else { seconds });
                 let thumbnail = clip.with_file_name(format!("{base}.jpg"));

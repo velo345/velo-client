@@ -3,7 +3,6 @@
 mod demo;
 pub mod launcher_social;
 pub mod news;
-pub mod og_badge;
 pub mod skin_heads;
 pub mod store;
 pub mod tester;

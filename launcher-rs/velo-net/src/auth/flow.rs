@@ -4,9 +4,8 @@
 use super::auth_session::AuthSession;
 use super::microsoft::MicrosoftAuth;
 use super::session::{AuthError, MinecraftSession};
-use crate::connectivity::{self, Connectivity};
-use std::sync::Arc;
 use velo_core::log;
+use velo_system::connectivity;
 
 /// What the saved account turned into.
 #[derive(Debug)]
@@ -22,7 +21,7 @@ pub enum Restored {
 }
 
 /// `attemptSilentSignIn`. Blocking; call `Core::set_account(load_cached().uuid)` first, as the Java does.
-pub fn restore(accounts: &AuthSession, connectivity: &Arc<Connectivity>) -> Restored {
+pub fn restore(accounts: &AuthSession) -> Restored {
     let Some(cached) = accounts.load_cached() else { return Restored::None };
     let mut restored = cached.clone();
     if restored.is_access_token_expired() {
@@ -35,7 +34,7 @@ pub fn restore(accounts: &AuthSession, connectivity: &Arc<Connectivity>) -> Rest
                 log::warn(format!("Silent sign-in failed: {e}"));
                 if !connectivity::account_dead(&e) {
                     if connectivity::keep_account(&e) {
-                        connectivity.report_failure(&e);
+                        connectivity::report_failure(&e);
                     }
                     return Restored::Kept(cached);
                 }
@@ -63,18 +62,18 @@ pub enum ForGame {
     Dead { next: Option<MinecraftSession> },
 }
 
-pub fn refresh_for_game(session: &MinecraftSession, accounts: &AuthSession, connectivity: &Arc<Connectivity>) -> ForGame {
+pub fn refresh_for_game(session: &MinecraftSession, accounts: &AuthSession) -> ForGame {
     match refresh(session) {
         Ok(fresh) => {
-            connectivity.report_success();
+            connectivity::report_success();
             ForGame::Refreshed(fresh)
         }
         Err(e) => {
             log::warn(format!("Sign-in refresh before launch failed: {e}"));
             if !connectivity::account_dead(&e) {
-                connectivity.report_failure(&e);
+                connectivity::report_failure(&e);
                 return ForGame::Kept {
-                    toast: if connectivity.offline() {
+                    toast: if connectivity::offline() {
                         "Offline - starting with your saved account (singleplayer & LAN)"
                     } else {
                         "Microsoft sign-in is down right now - starting with your saved account"

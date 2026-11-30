@@ -16,6 +16,7 @@ use std::time::Duration;
 use velo_core::instance::Instance;
 use velo_core::log;
 use velo_core::modrinth::VersionFile;
+use velo_system::instant_play;
 
 /// Starts the instance, joining the server (UI thread).
 pub type Launch = Arc<dyn Fn(Instance, Option<String>) + Send + Sync>;
@@ -89,7 +90,7 @@ impl ModFixRelaunch {
             return Ok(());
         };
         let id = instance.id.clone().unwrap_or_default();
-        self.core.hooks.release_instant_play(&id);
+        instant_play::release(&id);
         let mods = normalize(&self.core.env.mods_dir(&id));
         let disabled = mods.with_file_name("velo-disabled-mods");
         let mut moved = Vec::new();
