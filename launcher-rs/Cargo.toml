@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["velo-core", "velo-glass-spike"]
+members = ["velo-core", "velo-ui", "velo-glass-spike"]
 
 [profile.release]
 lto = true
