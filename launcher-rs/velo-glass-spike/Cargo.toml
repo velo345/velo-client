@@ -1,0 +1,12 @@
+[package]
+name = "velo-glass-spike"
+version = "0.1.0"
+edition = "2021"
+description = "Throwaway test: does Skia draw the launcher's glass look, and what does it cost?"
+
+[dependencies]
+skia-safe = { version = "0.158", features = ["gl"] }
+winit = "0.30"
+glutin = "0.32"
+glutin-winit = "0.5"
+raw-window-handle = "0.6"
