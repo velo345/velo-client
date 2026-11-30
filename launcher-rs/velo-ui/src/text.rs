@@ -95,6 +95,18 @@ impl Face {
         units as f32 * size / self.upem
     }
 
+    /// Logical bounds (a bare `Text`): ascent and line height without the cap-height balancing.
+    pub fn logical_metrics(&self, size: f32) -> (f32, f32) {
+        let scale = size / self.upem;
+        let ascent = -self.ascender * scale;
+        let descent = -self.descender * scale;
+        (ascent, ascent + descent)
+    }
+
+    pub fn leading_logical(&self, size: f32) -> f32 {
+        self.line_gap * size / self.upem
+    }
+
     /// (ascent as a positive distance, line height) in the center-bounds mode Modena uses for all control text.
     pub fn center_metrics(&self, size: f32) -> (f32, f32) {
         let scale = size / self.upem;
@@ -353,10 +365,41 @@ fn shape(face: &Rc<Face>, extra: &mut Vec<Rc<Face>>, text: &str, offset: usize, 
 
 /// Lays `text` out like a JavaFX `Text`: paragraphs at newlines, wrapped at `wrap` px when > 0.
 pub fn layout(spec: &FontSpec, text: &str, wrap: f64, line_spacing: f64) -> Layout {
+    layout_mode(spec, text, wrap, line_spacing, true)
+}
+
+thread_local! {
+    static LAYOUTS: RefCell<HashMap<(String, u64, u32, bool, String, u64, u64, bool), Rc<Layout>>> = RefCell::new(HashMap::new());
+}
+
+/// Cached layouts: the same label text is measured many times per pass.
+pub fn layout_cached(spec: &FontSpec, text: &str, wrap: f64, line_spacing: f64, center: bool) -> Rc<Layout> {
+    let key = (spec.family.to_string(), spec.size.to_bits(), spec.weight, spec.italic, text.to_string(), wrap.to_bits(), line_spacing.to_bits(), center);
+    if let Some(l) = LAYOUTS.with(|c| c.borrow().get(&key).cloned()) {
+        return l;
+    }
+    let l = Rc::new(layout_mode(spec, text, wrap, line_spacing, center));
+    LAYOUTS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 4000 {
+            c.clear();
+        }
+        c.insert(key, l.clone());
+    });
+    l
+}
+
+/// `center`: `-fx-bounds-type: logical_vertical_center` (labels, fields); false = plain logical bounds (a bare `Text`).
+pub fn layout_mode(spec: &FontSpec, text: &str, wrap: f64, line_spacing: f64, center: bool) -> Layout {
     let face = face(spec);
     let size = spec.size as f32;
-    let (ascent, line_height) = face.center_metrics(size);
-    let leading = face.leading(size);
+    let (ascent, line_height, leading) = if center {
+        let (a, h) = face.center_metrics(size);
+        (a, h, face.leading(size))
+    } else {
+        let (a, h) = face.logical_metrics(size);
+        (a, h, face.leading_logical(size))
+    };
     let mut extra = Vec::new();
     let mut lines = Vec::new();
     let bold = spec.weight >= 700;
@@ -427,29 +470,14 @@ fn wrap_paragraph(source: &str, base: usize, glyphs: Vec<Glyph>, wrap: f32, line
     }
 }
 
-/// `Utils.computeTextWidth(font, text, 0)`.
+/// `Utils.computeTextWidth(font, text, 0)` (control text: center bounds).
 pub fn width(spec: &FontSpec, text: &str) -> f64 {
-    thread_local! {
-        static CACHE: RefCell<HashMap<(String, u64, u32, bool, String), f64>> = RefCell::new(HashMap::new());
-    }
-    let key = (spec.family.to_string(), spec.size.to_bits(), spec.weight, spec.italic, text.to_string());
-    if let Some(w) = CACHE.with(|c| c.borrow().get(&key).copied()) {
-        return w;
-    }
-    let w = layout(spec, text, 0.0, 0.0).width;
-    CACHE.with(|c| {
-        let mut c = c.borrow_mut();
-        if c.len() > 8000 {
-            c.clear();
-        }
-        c.insert(key, w);
-    });
-    w
+    layout_cached(spec, text, 0.0, 0.0, true).width
 }
 
 /// Height of `text` wrapped at `wrap` (0 = no wrapping).
 pub fn height(spec: &FontSpec, text: &str, wrap: f64, line_spacing: f64) -> f64 {
-    layout(spec, text, wrap, line_spacing).height
+    layout_cached(spec, text, wrap, line_spacing, true).height
 }
 
 /// `Utils.computeClippedText` for the ellipsis styles.

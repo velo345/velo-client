@@ -40,7 +40,7 @@ impl RunningInstance {
         self.stop_within(CLOSE_GRACE);
     }
 
-    pub(crate) fn stop_within(&self, grace: Duration) {
+    pub fn stop_within(&self, grace: Duration) {
         if self.stop_requested.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             return;
         }

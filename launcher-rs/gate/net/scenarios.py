@@ -328,6 +328,16 @@ def scenarios():
         r(r'GET sessionserver.*', dict(status=204)),
     ])
 
+    out['phantom'] = dict(http=[
+        r(r'GET market\.phantom-node\.com/api/posts/search\?q=a\+b%26c', j({'posts': [
+            {'title': 'Castle <big>', 'slug': 'castle', 'thumbnail': 't/a.png', 'authorUsername': 'Zed', 'downloadCount': 5,
+             'viewCount': 9, 'displayType': 'litematic', 'tags': [{'name': 'Medieval', 'slug': 'medieval', 'colorHex': '#abc'}]},
+            {'title': None, 'slug': 'bare', 'thumbnail': ' '}]})),
+        r(r'GET market\.phantom-node\.com/api/posts/search\?q=', j('oops', 500)),
+        r(r'GET market\.phantom-node\.com/api/posts/search\?q=none', j({})),
+    ])
+    out['ipv6'] = dict(seed={root('config/network.json'): '{"serverUrl":"https://velo.test"}'},
+                       http=[r(r'GET velo\.test/v1/partners', j({'partners': []}))])
     out['baseurl'] = dict(http=[])
     return out
 

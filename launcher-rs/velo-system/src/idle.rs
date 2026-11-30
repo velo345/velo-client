@@ -95,3 +95,50 @@ impl IdleMode {
         self.due.map_or(self.next_check, |due| due.min(self.next_check))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn window(iconified: bool, focused: bool, games: bool) -> Window {
+        Window { iconified, showing: true, focused, games_running: games }
+    }
+
+    #[test]
+    fn minimized_goes_idle_after_four_seconds_and_comes_back() {
+        let t0 = Instant::now();
+        let mut idle = IdleMode::new(t0);
+        assert_eq!(idle.focus_changed(window(true, false, false), t0), None);
+        assert_eq!(idle.tick(t0 + Duration::from_secs(3), 0), None);
+        assert_eq!(idle.tick(t0 + Duration::from_secs(4), 0), Some(Action::EnterIdle));
+        assert!(idle.idle());
+        assert_eq!(idle.window_changed(window(false, true, false), t0 + Duration::from_secs(9)), Some(Action::LeaveIdle));
+        assert!(!idle.idle());
+    }
+
+    #[test]
+    fn unfocused_with_a_game_waits_45_seconds_but_without_a_game_never_goes_idle() {
+        let t0 = Instant::now();
+        let mut idle = IdleMode::new(t0);
+        idle.focus_changed(window(false, false, true), t0);
+        idle.input(t0 + Duration::from_secs(43)); // someone is using the launcher: no trim either
+        assert_eq!(idle.tick(t0 + Duration::from_secs(44), 0), None);
+        assert_eq!(idle.tick(t0 + Duration::from_secs(45), 0), Some(Action::EnterIdle));
+        let mut idle = IdleMode::new(t0);
+        idle.focus_changed(window(false, false, false), t0);
+        assert_ne!(idle.tick(t0 + Duration::from_secs(60), 0), Some(Action::EnterIdle));
+        assert!(!idle.idle());
+    }
+
+    #[test]
+    fn quiet_trim_waits_for_twelve_seconds_without_input() {
+        let t0 = Instant::now();
+        let mut idle = IdleMode::new(t0);
+        idle.input(t0 + Duration::from_secs(5));
+        assert_eq!(idle.tick(t0 + Duration::from_secs(6), 0), None); // input 1 s ago
+        assert_eq!(idle.tick(t0 + Duration::from_secs(12), 0), None); // next check is at 12 s: input 7 s ago
+        assert_eq!(idle.tick(t0 + Duration::from_secs(18), 0), Some(Action::Trim)); // first trim is always wanted
+        assert_eq!(idle.tick(t0 + Duration::from_secs(24), 1024), None); // little unused memory
+        assert_eq!(idle.tick(t0 + Duration::from_secs(30), 49 * 1024 * 1024), Some(Action::Trim));
+    }
+}

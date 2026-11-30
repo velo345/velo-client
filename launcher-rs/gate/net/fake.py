@@ -81,6 +81,7 @@ def is_text(body):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 256
 
     def handle_error(self, request, client_address):
         pass
@@ -110,7 +111,7 @@ def listen(port, serve):
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(('127.0.0.1', port))
-    s.listen(16)
+    s.listen(256)
 
     def loop():
         while True:

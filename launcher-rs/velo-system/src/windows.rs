@@ -152,3 +152,14 @@ pub fn prefer_high_performance(java: &Path) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn gpu_paths_cover_javaw() {
+        assert_eq!(super::gpu_paths("C:\\J\\bin\\java.exe"), ["C:\\J\\bin\\java.exe".to_string(), "C:\\J\\bin\\javaw.exe".to_string()]);
+        assert_eq!(super::gpu_paths("C:\\J\\bin\\JAVA.EXE")[1], "C:\\J\\bin\\javaw.exe");
+        assert_eq!(super::gpu_paths("/usr/bin/java")[1], "/usr/bin/java");
+        assert_eq!(super::gpu_paths("é")[1], "é");
+    }
+}

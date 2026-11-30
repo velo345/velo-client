@@ -238,8 +238,16 @@ mod handler {
             if maps < 0 {
                 return;
             }
-            let mut chunk = [0u8; 4096];
-            let mut line = [0u8; 512];
+            // static, not on the stack: std's alternate signal stack is only a few KB
+            static BUFFER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            static mut CHUNK: [u8; 4096] = [0; 4096];
+            static mut LINE: [u8; 512] = [0; 512];
+            let Ok(_one_at_a_time) = BUFFER.try_lock() else {
+                libc::close(maps);
+                return;
+            };
+            let chunk = &mut *std::ptr::addr_of_mut!(CHUNK);
+            let line = &mut *std::ptr::addr_of_mut!(LINE);
             let mut length = 0;
             'read: loop {
                 let read = libc::read(maps, chunk.as_mut_ptr().cast(), chunk.len());

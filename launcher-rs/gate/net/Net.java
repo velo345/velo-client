@@ -83,6 +83,8 @@ public class Net {
 			case "motd" -> motd(args[1]);
 			case "misc" -> misc();
 			case "baseurl" -> baseurl();
+			case "phantom" -> phantom();
+			case "ipv6" -> call("partners", StoreApi::partners);
 			default -> throw new IllegalArgumentException(scenario);
 		}
 		Platform.flush();
@@ -673,6 +675,16 @@ public class Net {
 			reflect(coop, "join", new Class<?>[] {String.class}, "badtoken");
 		} catch (java.lang.reflect.InvocationTargetException e) {
 			out("joinRefused", e.getCause().getMessage());
+		}
+	}
+
+	static void phantom() throws Exception {
+		call("search", () -> GSON.toJson(net.veloclient.launcher.schematic.PhantomMarketClient.search("a b&c")));
+		call("recent", () -> GSON.toJson(net.veloclient.launcher.schematic.PhantomMarketClient.search("")));
+		call("empty", () -> GSON.toJson(net.veloclient.launcher.schematic.PhantomMarketClient.search("none")));
+		out("url", net.veloclient.launcher.schematic.PhantomMarketClient.postUrl("my-slug"));
+		for (var hit : net.veloclient.launcher.schematic.PhantomMarketClient.search("a b&c")) {
+			out("thumb", hit.thumbnailUrl());
 		}
 	}
 

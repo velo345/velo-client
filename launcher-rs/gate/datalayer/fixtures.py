@@ -248,3 +248,51 @@ w(mr / 'profile.json', json.dumps({'metadata': {'game_version': '1.20.6', 'loade
 w(home / '.local' / 'share' / 'Polyfrost' / 'OneClient' / 'clusters' / '1.21.11 fabric' / 'mods' / 'oc.jar', 'j')
 w(home / '.var' / 'app' / 'com.example.lunarclient' / '.minecraft' / 'options.txt', 'x')
 w(home / '.var' / 'app' / 'com.modrinth.ModrinthApp' / 'data' / 'ModrinthApp' / 'profiles' / 'FP' / 'mods' / 'fp.jar', 'j')
+
+# fake FFmpegs: they log their arguments instead of encoding anything
+tools = home / 'fake-tools'
+script = """#!/bin/sh
+case "$0" in
+  *ffmpeg-none) ENC="" ;;
+  *ffmpeg-old) ENC="  V....D libx264              libx264 H.264" ;;
+  *) ENC="  V....D libx264              libx264 H.264
+  V....D libsvtav1            SVT-AV1
+  A....D libopus              libopus Opus" ;;
+esac
+for a in "$@"; do
+  case "$a" in
+    -version) echo "ffmpeg version fake"; exit 0 ;;
+    -encoders) echo "Encoders:"; echo "$ENC"; exit 0 ;;
+  esac
+done
+if [ "$1 $2" = "-hide_banner -i" ] && [ $# -eq 3 ]; then
+  if [ "$3" = "missing.mp4" ]; then echo "missing.mp4: No such file or directory"; exit 1; fi
+  if [ "$3" = "audio.mp3" ]; then echo "Stream #0:0: Audio: mp3"; exit 1; fi
+  cat <<'EOT'
+Input #0, mov,mp4, from 'x.mp4':
+  Duration: 00:01:02.50, start: 0.000000, bitrate: 3000 kb/s
+  Stream #0:0(und): Video: h264 (High), yuv420p, 1920x1080 [SAR 1:1 DAR 16:9], 3000 kb/s, 59.94 fps, 60 tbr, 90k tbn
+  Stream #0:1(und): Audio: aac (LC), 48000 Hz, stereo
+EOT
+  exit 1
+fi
+{ for a in "$@"; do echo "$a"; done; echo "---"; } >> "$FFLOG"
+for last; do :; done
+touch "$last"
+[ -f "$(dirname "$0")/fail" ] && { echo "first line" >&2; echo "Conversion failed!" >&2; exit 3; }
+exit 0
+"""
+for name in ('ffmpeg', 'ffmpeg-old', 'ffmpeg-none'):
+    w(tools / name, script)
+    os.chmod(tools / name, 0o755)
+w(tools / 'plain' / 'ffmpeg', script)
+os.chmod(tools / 'plain' / 'ffmpeg', 0o755)
+
+# what the local server hands out
+serve = home / 'serve'
+w(serve / 'catalog.json', json.dumps(catalog))
+for name in ('mesh', 'texture', 'preview', 'gif', 'card', 'anim', 'mask', 'model', 'sheet'):
+    w(serve / 'cosmetics' / files[name], name)   # the file is its name, so its sha256 is right
+w(serve / 'cosmetics' / files['gifnew'], 'WRONG CONTENT')   # a checksum mismatch must not be kept
+w(serve / 'server-profiles.json', json.dumps({'profiles': [{'id': 'new', 'name': 'Fresh', 'addresses': ['x.test'], 'forbid': [], 'recommend': []}]}))
+w(serve / 'shared.json', json.dumps({'name': 'Shared', 'minecraft': '1.21.11', 'by': 'someone', 'mods': [], 'resourcepacks': [], 'shaders': [], 'options': 'fov:0.9\n', 'skipped': 2}))

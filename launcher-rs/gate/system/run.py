@@ -425,6 +425,7 @@ def prepare(name, sc, side):
         p = home / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(content if isinstance(content, bytes) else content.encode())
+        os.utime(p, (1_700_000_000, 1_700_000_000))
     data = json.loads(json.dumps(sc["data"]).replace("{BIN}", str(bin_dir)).replace("{HOME}", str(home)))
     for p in (data.get("properties") or {}):
         data["properties"][p] = data["properties"][p].replace("{BIN}", str(bin_dir))
@@ -450,6 +451,8 @@ def run_side(name, sc, side):
             cmd = [str(RUST), sc["command"], str(home / "scenario.json")]
         (home / "tmp").mkdir(exist_ok=True)
         done = subprocess.run(["/usr/bin/unshare", "-rn", "/bin/sh", "-c", "/usr/sbin/ip link set lo up 2>/dev/null; exec \"$@\"", "sh", *cmd], env=env, capture_output=True, text=True, timeout=300)
+        if (home / "fake.log").exists() and "setsid" in (home / "fake.log").read_text():
+            time.sleep(1.6)   # the relaunch shell sleeps a second before it starts the app
         line = next((l for l in done.stdout.splitlines() if l.startswith("@@")), None)
         if line is None:
             return {"crash": (done.stdout + done.stderr)[-800:]}

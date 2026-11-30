@@ -150,3 +150,46 @@ pub(crate) fn mem_info_mb(text: &str, key: &str) -> Option<i64> {
 fn parse_mem_info(text: &str) -> (i64, i64) {
     (mem_info_mb(text, "MemAvailable:").unwrap_or(-1), mem_info_mb(text, "SwapFree:").unwrap_or(-1))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_seconds_of_critical_memory_stops_the_game() {
+        let settings = Settings::default(); // 220 MB RAM, 160 MB swap, 2 s
+        let mut judge = Judge::default();
+        assert!(!judge.tick(&settings, 100, 50));
+        assert!(!judge.tick(&settings, 100, 50));
+        assert!(!judge.tick(&settings, 100, 50));
+        assert!(judge.tick(&settings, 100, 50)); // 4 ticks of 500 ms
+        assert!(!judge.tick(&settings, 100, 50)); // the count starts again
+        // memory recovers: the count is lost
+        let mut judge = Judge::default();
+        for _ in 0..3 {
+            judge.tick(&settings, 100, 50);
+        }
+        assert!(!judge.tick(&settings, 1000, 50));
+        assert!(!judge.tick(&settings, 100, 50));
+        // plenty of swap, unknown values and the switch all keep it quiet
+        let mut judge = Judge::default();
+        assert!((0..20).all(|_| !judge.tick(&settings, 100, 4000)));
+        assert!((0..20).all(|_| !judge.tick(&settings, -1, -1)));
+        let off = Settings { memory_guard: false, ..Settings::default() };
+        assert!((0..20).all(|_| !judge.tick(&off, 100, 50)));
+        // no swap info at all counts as critical
+        assert!((0..4).map(|_| judge.tick(&settings, 100, -1)).last().unwrap());
+    }
+
+    #[test]
+    fn mem_info_and_the_dialog_text() {
+        let text = "MemTotal: 16000000 kB\nMemAvailable:    2048000 kB\nSwapFree:  1024 kB\n";
+        assert_eq!(parse_mem_info(text), (2000, 1));
+        assert_eq!(parse_mem_info(""), (-1, -1));
+        let w = warning("Main", 150, 2);
+        assert_eq!(w.header, "Your PC ran out of memory");
+        assert!(w.content.starts_with("Only 150 MB of RAM was left, so Main was stopped before your computer could freeze. Your other running games were kept open. Close"));
+        assert!(warning("Main", 150, 1).content.contains("Your other running game was kept open."));
+        assert!(!warning("Main", 150, 0).content.contains("other running"));
+    }
+}

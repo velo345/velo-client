@@ -169,6 +169,25 @@ public class GenGate {
 			}
 			out.println(s);
 		}
+		for (int kind = 0; kind <= 14; kind++) {
+			int nf = kind == Actors.VILLAGER ? 23 : MobArt.frames(kind);
+			for (int f = 0; f < nf; f++) {
+				if (kind == Actors.VILLAGER && f % 10 > 2) {
+					continue;
+				}
+				out.println("mobart " + kind + " " + f + " " + Long.toHexString(image(MobArt.frame(kind, f, false))) + " "
+						+ Long.toHexString(image(MobArt.frame(kind, f, true))));
+			}
+		}
+		String[] parts = {"warden", "golem", "herald"};
+		for (String part : parts) {
+			for (int f : new int[] {0, 1, 2, 3, 10, 11, 12, 13}) {
+				out.println("bossart " + part + " " + f + " " + Long.toHexString(image(BossArt.get(part, f, false))) + " " + Long.toHexString(image(BossArt.get(part, f, true))));
+			}
+		}
+		for (String part : new String[] {"warden_sword", "golem_arm", "herald_hand"}) {
+			out.println("bossart " + part + " 0 " + Long.toHexString(image(BossArt.get(part, 0, false))) + " " + Long.toHexString(image(BossArt.get(part, 0, true))));
+		}
 		out.close();
 		Platform.exit();
 		System.exit(0);

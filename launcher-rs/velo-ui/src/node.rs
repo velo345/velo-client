@@ -384,10 +384,18 @@ pub struct ScrollData {
     pub min_viewport_width: f64,
     pub min_viewport_height: f64,
     pub viewport: NodeId,
+    pub view_content: NodeId,
     pub hbar: NodeId,
     pub vbar: NodeId,
     pub corner: NodeId,
     pub viewport_bounds: Bounds,
+    pub node_w: f64,
+    pub node_h: f64,
+    pub content_w: f64,
+    pub content_h: f64,
+    pub vsb_vis: bool,
+    pub hsb_vis: bool,
+    pub pan_start: Option<(f64, f64, f64, f64)>,
 }
 
 #[derive(Clone)]
@@ -399,6 +407,15 @@ pub struct ScrollBarData {
     pub visible_amount: f64,
     pub unit_increment: f64,
     pub block_increment: f64,
+    pub track_bg: NodeId,
+    pub dec: NodeId,
+    pub inc: NodeId,
+    pub track: NodeId,
+    pub thumb: NodeId,
+    pub track_length: f64,
+    pub thumb_length: f64,
+    /// While the thumb is dragged: (pointer position along the bar, value) at the press.
+    pub drag: Option<(f64, f64)>,
 }
 
 #[derive(Clone)]

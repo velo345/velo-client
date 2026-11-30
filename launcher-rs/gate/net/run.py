@@ -21,6 +21,8 @@ import scenarios as sc  # noqa: E402
 
 SORTED_OUT = {'skins', 'social', 'store'}
 TIMEOUT = {'social_errors': 120, 'auth': 120, 'auth_errors': 240, 'relaunch': 120}
+JEXC = re.compile(r'(?<=: )java\.[a-z.]*\w*(Exception|Error): ')
+SECRET = re.compile(r'fake-mc-token|fake-refresh|fake-session|mc-dev|mc-ref|rt=1|ABCD-EFGH|\b123456\b|fake-party-token|fresh-token|Bearer')
 NS = re.compile(r'\b1[6-9]\d{11}\b')
 UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}')
 
@@ -87,8 +89,14 @@ exit $code
     done = subprocess.run(['unshare', '-rnm', 'bash', '-c', script, 'x', *command], env=env, timeout=TIMEOUT.get(name, 90),
                           capture_output=True, text=True)
     out = (work / f'{side}-{name}.out').read_text()
+    logs = sorted(norm(JEXC.sub('', l)) for l in (out + (work / f'{side}-{name}.err').read_text()).split('\n') if l.startswith(('[INFO] ', '[WARN] ')))
+    for stream in (out.split('\n'), (work / f'{side}-{name}.err').read_text().split('\n')):
+        for l in stream:
+            if l.startswith(('[INFO] ', '[WARN] ')) and SECRET.search(l):
+                print(f'  SECRET in a log line of {side}: {l[:120]}')
+                logs.append('SECRET')
     requests = [norm(l) for l in log.read_text().split('\n') if l]
-    return done.returncode, out, requests, snapshot()
+    return done.returncode, out, requests, snapshot(), logs
 
 
 def snapshot():
@@ -116,7 +124,7 @@ def diff(title, a, b):
 
 
 def main():
-    names = sys.argv[1:] or list(sc.scenarios())
+    names = sys.argv[1:] or [*sc.scenarios(), 'motd']
     work.mkdir(parents=True, exist_ok=True)
     classes, cp = build()
     specs = sc.scenarios()
@@ -133,8 +141,8 @@ def main():
             try:
                 results[side] = run_side(side, name, spec, classes, cp, extra_for.get(name, []))
             except subprocess.TimeoutExpired:
-                results[side] = (-1, 'TIMEOUT', [], {})
-        (jc, jo, jr, jf), (rc, ro, rr, rf) = results['java'], results['rust']
+                results[side] = (-1, 'TIMEOUT', [], {}, [])
+        (jc, jo, jr, jf, jlog), (rc, ro, rr, rf, rlog) = results['java'], results['rust']
         jl, rl = [l for l in norm(jo).split('\n') if not l.startswith('[INFO] ')], [l for l in norm(ro).split('\n') if not l.startswith('[INFO] ')]
         ordered = name in SORTED_OUT
         if ordered:
@@ -142,7 +150,7 @@ def main():
         if spec.get('unordered'):
             jr.sort(), rr.sort()
         files = sorted(set(jf) | set(rf))
-        same = [diff('output', jl, rl), diff('requests', jr, rr),
+        same = [diff('output', jl, rl), diff('log lines', jlog, rlog), diff('requests', jr, rr),
                 diff('files', [f'{f}\n{jf.get(f)}' for f in files if jf.get(f) != rf.get(f)] and [f'{f}: {jf.get(f)!r}' for f in files if jf.get(f) != rf.get(f)],
                      [f'{f}: {rf.get(f)!r}' for f in files if jf.get(f) != rf.get(f)])]
         ok = all(same) and jc == 0 and rc == 0 and len(jr) > 0 or all(same) and jc == 0 and rc == 0 and name in ('accounts', 'baseurl', 'motd', 'store_demo')

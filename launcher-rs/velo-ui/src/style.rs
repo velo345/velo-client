@@ -112,6 +112,8 @@ pub struct Computed {
     pub fit_to_width: Option<bool>,
     pub fit_to_height: Option<bool>,
     pub visibility_hidden: bool,
+    /// `-fx-bounds-type: logical_vertical_center` (Modena's `.text`).
+    pub bounds_center: bool,
 }
 
 impl Computed {
@@ -621,6 +623,7 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
     c.vbar_policy = cx.pick("-fx-vbar-policy", None, policy);
     c.fit_to_width = cx.pick("-fx-fit-to-width", None, boolean);
     c.fit_to_height = cx.pick("-fx-fit-to-height", None, boolean);
+    c.bounds_center = cx.pick("-fx-bounds-type", None, |t| Some(t.trim().eq_ignore_ascii_case("logical_vertical_center"))).unwrap_or(false);
     c.visibility_hidden = cx.pick("visibility", None, |t| Some(t.trim() == "hidden")).unwrap_or(false);
     let _ = cx.color("transparent");
     c.decls = Rc::new(decls);

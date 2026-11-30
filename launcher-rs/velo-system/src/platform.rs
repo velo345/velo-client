@@ -214,3 +214,26 @@ pub fn parse_instant(text: &str) -> Option<i64> {
     let days = era * 146_097 + doe - 719_468;
     Some((days * 86_400 + h * 3600 + min * 60 + s - offset) * 1000 + milli)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instants() {
+        assert_eq!(parse_instant("2026-11-29T12:00:00Z"), Some(1_795_953_600_000));
+        assert_eq!(parse_instant("1970-01-01T00:00:00.5Z"), Some(500));
+        assert_eq!(parse_instant("1970-01-01T01:00:00+01:00"), Some(0));
+        assert_eq!(parse_instant("2024-02-29T23:59:59.123456Z"), Some(1_709_251_199_123));
+        assert_eq!(parse_instant("yesterday"), None);
+        assert_eq!(parse_instant("2026-13-01T00:00:00Z"), None);
+    }
+
+    #[test]
+    fn log_time() {
+        let t = LocalTime { year: 2026, month: 11, day: 30, hour: 9, minute: 5, second: 0, milli: 7, weekday: 1 };
+        assert_eq!(t.iso_seconds(), "2026-11-30T09:05"); // Java's LocalDateTime.toString leaves zero seconds out
+        assert_eq!(t.clock(), "09:05:00.007");
+        assert_eq!(LocalTime { second: 4, ..t }.iso_seconds(), "2026-11-30T09:05:04");
+    }
+}

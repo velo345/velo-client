@@ -301,6 +301,8 @@ fn main() {
         "motd" => motd(&args[3]),
         "misc" => misc(&net),
         "baseurl" => baseurl(&net, env),
+        "phantom" => phantom(&net),
+        "ipv6" => store_call!("partners", net.store.partners()),
         other => panic!("{other}"),
     }
     ui.flush();
@@ -927,4 +929,17 @@ fn baseurl(net: &Net, env: velo_core::env::EnvRef) {
     let props = Props { server_url: Some("http://localhost:1//".into()), ..Default::default() };
     let other = Net::new(env, props, Arc::new(Gate { ui: Arc::new(Ui::new()), root: net.core.env.root.clone() }));
     out("property", opt(&other.core.base_url()));
+}
+
+fn phantom(net: &Net) {
+    for (name, query) in [("search", "a b&c"), ("recent", ""), ("empty", "none")] {
+        match net.phantom.search(query) {
+            Ok(hits) => out(name, gson(&hits)),
+            Err(_) => out(name, "failed"),
+        }
+    }
+    out("url", velo_net::schematic::post_url("my-slug"));
+    for hit in net.phantom.search("a b&c").unwrap() {
+        out("thumb", opt(&hit.thumbnail_url()));
+    }
 }

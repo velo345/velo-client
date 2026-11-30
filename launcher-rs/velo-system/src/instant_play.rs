@@ -155,7 +155,7 @@ impl InstantPlay {
             .ok();
     }
 
-    pub(crate) fn tick(self: &Arc<Self>, account: Option<Account>, now: i64) -> anyhow::Result<()> {
+    pub fn tick(self: &Arc<Self>, account: Option<Account>, now: i64) -> anyhow::Result<()> {
         if !self.enabled() {
             self.shutdown();
             return Ok(());
@@ -248,7 +248,7 @@ impl InstantPlay {
             .ok();
     }
 
-    pub(crate) fn park(self: &Arc<Self>, account: &Account) -> anyhow::Result<()> {
+    pub fn park(self: &Arc<Self>, account: &Account) -> anyhow::Result<()> {
         let Some(instance) = self.last_played().filter(supported) else {
             return Ok(());
         };
@@ -328,7 +328,7 @@ impl InstantPlay {
     }
 
     /// Why a waiting game is not started now.
-    pub(crate) fn blocker(&self, account: &Account) -> Option<String> {
+    pub fn blocker(&self, account: &Account) -> Option<String> {
         let say = |s: &str| Some(s.to_string());
         if account.too_short_for_game {
             return say("the account's token is about to expire");
@@ -363,7 +363,7 @@ impl InstantPlay {
 
     /// Called on every Play: the waiting game after telling it to show its window, or None when the ordinary
     /// launch has to run (a waiting game is then gone: its files may be about to change).
-    pub(crate) fn adopt(&self, instance: &Instance, account: &Account, quick_play: Option<&str>, ai_pending: bool) -> Option<LaunchResult> {
+    pub fn adopt(&self, instance: &Instance, account: &Account, quick_play: Option<&str>, ai_pending: bool) -> Option<LaunchResult> {
         let taken = self.state().parked.take()?;
         let same = quick_play.is_none()
             && taken.process.is_alive()
@@ -496,5 +496,27 @@ pub fn install_exit_hook() {
                 }
             })
             .ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_rules() {
+        assert_eq!(memory_blocker(7000, 6000).as_deref(), Some("less than 8 GB of memory"));
+        assert_eq!(memory_blocker(16000, 3000).as_deref(), Some("not enough free memory (3000 MB free, 3936 MB needed)"));
+        assert_eq!(memory_blocker(16000, 3936), None);
+        assert_eq!(memory_blocker(8000, 3584), None); // the floor is 2 GB under 13.7 GB
+        assert_eq!(memory_blocker(8000, 3583).as_deref(), Some("not enough free memory (3583 MB free, 3584 MB needed)"));
+    }
+
+    #[test]
+    fn only_glfw_versions_park() {
+        let on = |mc: &str| supported(&Instance { mc_version: Some(mc.into()), ..Default::default() });
+        assert!(on("26.2") && on("1.21.1"));
+        assert!(!on("26.3") && !on("1.8.9") && !on("1.9.4") && !on("nope"));
+        assert!(!supported(&Instance::default()));
     }
 }

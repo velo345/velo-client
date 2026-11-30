@@ -11,12 +11,14 @@ pub mod core;
 pub mod cosmetics;
 pub mod doctor_rules;
 pub mod http;
+pub mod icons;
 pub mod json;
 pub mod media;
 pub mod net;
 pub mod party;
 pub mod promise;
 pub mod sandbox;
+pub mod schematic;
 pub mod social;
 
 use std::sync::Arc;
@@ -41,6 +43,8 @@ pub struct Net {
     pub clips: Arc<media::ClipSharing>,
     pub cosmetics: Arc<cosmetics::Cosmetics>,
     pub doctor_rules: Arc<doctor_rules::LearnedRules>,
+    pub phantom: Arc<schematic::PhantomMarketClient>,
+    pub icons: Arc<icons::RemoteIcons>,
 }
 
 impl Net {
@@ -65,6 +69,8 @@ impl Net {
             clips: Arc::new(media::ClipSharing::new(core.clone())),
             cosmetics: Arc::new(cosmetics::Cosmetics::new(core.clone())),
             doctor_rules: doctor_rules::LearnedRules::new(core.clone()),
+            phantom: Arc::default(),
+            icons: Arc::default(),
             mod_sync,
             store,
             heads,

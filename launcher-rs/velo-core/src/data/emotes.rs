@@ -60,7 +60,7 @@ pub struct Animation {
 
 /// `Math.IEEEremainder`.
 fn ieee_remainder(x: f64, y: f64) -> f64 {
-    x - (x / y).round_ties_even() * y
+    (-(x / y).round_ties_even()).mul_add(y, x)
 }
 
 impl Animation {

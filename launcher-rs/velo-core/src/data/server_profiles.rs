@@ -72,6 +72,11 @@ fn hidden_file(env: &Env) -> PathBuf {
     env.config().join("server-warnings-hidden.json")
 }
 
+/// Makes the cached rules count as stale, so the next `all` refreshes them.
+pub fn invalidate() {
+    state().lock().unwrap_or_else(|e| e.into_inner()).fetched_at = 0;
+}
+
 pub fn all(env: &EnvRef) -> Vec<Profile> {
     let (now, stale) = {
         let mut s = state().lock().unwrap_or_else(|e| e.into_inner());

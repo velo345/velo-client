@@ -206,3 +206,49 @@ pub fn wait_for_launch(env: &EnvRef, request: &str, signed_in: &dyn Fn() -> bool
     }
     Ok(Some(target))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn command_line_like_java() {
+        let cli = parse_args(&args(&["--launch", "My Profile", "--ai", "--hidden", "--ai-port", "25630", "--visible"]));
+        assert_eq!(cli.launch.as_deref(), Some("My Profile\t--ai --hidden --ai-port 25630 --visible"));
+        assert_eq!(instance_message(&cli), "launch My Profile\t--ai --hidden --ai-port 25630 --visible");
+        // a trailing --launch has no value; Java ignores it
+        assert_eq!(parse_args(&args(&["--launch"])), CliArgs::default());
+        assert_eq!(instance_message(&CliArgs::default()), "show");
+        assert_eq!(parse_args(&args(&["--after-update", " 4242 "])).after_update, Some(4242));
+        assert_eq!(parse_args(&args(&["--after-update", "x"])).after_update, None);
+        assert_eq!(parse_args(&args(&["--after-update", "-5"])).after_update, None);
+        // the last one wins, as in Java's loop
+        assert_eq!(parse_args(&args(&["--after-update", "1", "--after-update", "2"])).after_update, Some(2));
+    }
+
+    #[test]
+    fn launch_requests() {
+        let r = |s: &str, access: bool, hidden: bool| parse_request(s, access, hidden);
+        assert_eq!(r("abc\t", false, false), LaunchRequest::Launch { key: "abc".into(), ai: None });
+        assert_eq!(r("abc\t--ai", true, false), LaunchRequest::Launch { key: "abc".into(), ai: Some(AiLaunch { hidden: false, port: 0 }) });
+        assert_eq!(r("abc\t--ai", true, true), LaunchRequest::Launch { key: "abc".into(), ai: Some(AiLaunch { hidden: true, port: 0 }) });
+        assert_eq!(r("abc\t--ai --visible", true, true), LaunchRequest::Launch { key: "abc".into(), ai: Some(AiLaunch { hidden: false, port: 0 }) });
+        assert_eq!(r("abc\t--hidden", true, false), LaunchRequest::Launch { key: "abc".into(), ai: Some(AiLaunch { hidden: true, port: 0 }) });
+        assert_eq!(r("abc\t--ai-port 25640", true, false), LaunchRequest::Launch { key: "abc".into(), ai: Some(AiLaunch { hidden: false, port: 25640 }) });
+        assert_eq!(r("abc\t--ai-port nope", true, false), LaunchRequest::Launch { key: "abc".into(), ai: None });
+        assert!(matches!(r("abc\t--ai", false, false), LaunchRequest::AiOff { toast } if toast == "An AI tried to start abc - turn on Settings > AI Access to allow it"));
+    }
+
+    #[test]
+    fn profile_by_id_then_name() {
+        let make = |id: &str, name: &str| Instance { id: Some(id.into()), name: Some(name.into()), ..Default::default() };
+        let all = [make("a1", "Alpha"), make("b2", "A1")];
+        assert_eq!(find_profile(&all, "A1").unwrap().id.as_deref(), Some("a1")); // the id wins over a name
+        assert_eq!(find_profile(&all, "alpha").unwrap().id.as_deref(), Some("a1"));
+        assert!(find_profile(&all, "none").is_none());
+    }
+}

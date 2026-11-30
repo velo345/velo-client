@@ -3,6 +3,7 @@ use std::fmt::Write;
 use velo_canvas::Image;
 use velo_world::gson::double_to_string as ds;
 use velo_world::items;
+use velo_world as _;
 use velo_world::level::Level;
 use velo_world::world::{self, World};
 use velo_world::dungeon::Dungeon;
@@ -170,6 +171,23 @@ fn main() {
             write!(s, " {}x{}", need.id, need.count).unwrap();
         }
         writeln!(out, "{s}").unwrap();
+    }
+    for kind in 0..=14 {
+        let n = if kind == velo_world::actors::VILLAGER { 23 } else { velo_world::mob_art::frames(kind) };
+        for f in 0..n {
+            if kind == velo_world::actors::VILLAGER && f % 10 > 2 {
+                continue;
+            }
+            writeln!(out, "mobart {kind} {f} {:x} {:x}", image(&velo_world::mob_art::frame(kind, f, false)), image(&velo_world::mob_art::frame(kind, f, true))).unwrap();
+        }
+    }
+    for part in ["warden", "golem", "herald"] {
+        for f in [0, 1, 2, 3, 10, 11, 12, 13] {
+            writeln!(out, "bossart {part} {f} {:x} {:x}", image(&velo_world::boss_art::get(part, f, false)), image(&velo_world::boss_art::get(part, f, true))).unwrap();
+        }
+    }
+    for part in ["warden_sword", "golem_arm", "herald_hand"] {
+        writeln!(out, "bossart {part} 0 {:x} {:x}", image(&velo_world::boss_art::get(part, 0, false)), image(&velo_world::boss_art::get(part, 0, true))).unwrap();
     }
     print!("{out}");
 }

@@ -119,7 +119,8 @@ struct State {
 
 /// The order a Java `HashMap` (copied from `copied` entries, then added to) iterates its keys in.
 pub(crate) fn hash_map_order<V: Clone>(map: &IndexMap<String, V>, copied: usize) -> IndexMap<String, V> {
-    let mut size = if copied == 0 { 16 } else { ((copied as f64 / 0.75).ceil() as usize).next_power_of_two() };
+    // HashMap(Map): tableSizeFor((float) s / 0.75f + 1.0f)
+    let mut size = if copied == 0 { 16 } else { ((copied as f32 / 0.75f32 + 1.0f32) as usize).next_power_of_two() };
     while map.len() * 4 > size * 3 {
         size *= 2;
     }
