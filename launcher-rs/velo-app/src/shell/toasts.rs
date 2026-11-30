@@ -1,11 +1,18 @@
-//! `ui/Toasts`: short confirmations that slide in at the bottom of the window and fade away. (`UiSounds` is not
-//! ported yet, so they are silent.)
+//! `ui/Toasts`: short confirmations that slide in at the bottom of the window and fade away.
 
 use crate::widgets;
 use velo_ui::prelude::*;
 use velo_ui::ui_motion;
 
 pub fn show(ui: &mut Ui, any_node: NodeId, icon: &str, color: &str, message: &str) {
+    let i = icon.to_lowercase();
+    if i.contains("warn") || i.contains("alert") || i.contains("error") || i == "close" || i == "x" {
+        velo_ui::ui_sounds::error();
+    } else if i.contains("check") || i.contains("done") {
+        velo_ui::ui_sounds::confirm();
+    } else {
+        velo_ui::ui_sounds::notify_soft();
+    }
     let Some(win) = ui.window_of(any_node) else { return };
     let layers = ui.window_root(win);
     let glyph = icons::icon_width(ui, icon, 15.0, Rgba::web(color), 2.4);

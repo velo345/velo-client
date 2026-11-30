@@ -62,6 +62,8 @@ impl Ui {
             popup: None,
             visible_row_count: 10,
             cell_factory: None,
+            editor: None,
+            typed: None,
         };
         let id = self.alloc(Kind::Combo(Box::new(data)), "ComboBox");
         self.n_mut(id).classes = vec!["combo-box-base".into(), "combo-box".into()];
@@ -126,7 +128,11 @@ impl Ui {
     /// `getValue()`
     pub fn combo_value(&self, id: NodeId) -> Option<Rc<str>> {
         let c = self.combo(id)?;
-        c.items.get(c.selected?).cloned()
+        match c.selected {
+            Some(i) => c.items.get(i).cloned(),
+            // typed into an editable box
+            None => c.typed.clone().filter(|_| c.editor.is_some()),
+        }
     }
 
     /// `getSelectionModel().select(index)`; fires the action like JavaFX does when the value changes.
@@ -141,6 +147,11 @@ impl Ui {
             return;
         }
         c.selected = index;
+        c.typed = None;
+        let (editor, value) = (c.editor, index.and_then(|i| c.items.get(i).cloned()));
+        if let Some(editor) = editor {
+            self.set_text(editor, value.as_deref().unwrap_or(""));
+        }
         self.update_combo_cell(id);
         self.request_layout(id);
         self.notify(id, Prop::Value);
@@ -150,7 +161,15 @@ impl Ui {
     /// `setValue(item)`
     pub fn set_combo_value(&mut self, id: NodeId, value: &str) {
         let at = self.combo(id).and_then(|c| c.items.iter().position(|i| &**i == value));
+        let editor = self.combo(id).and_then(|c| c.editor);
         self.select_index(id, at);
+        if let (None, Some(editor)) = (at, editor) {
+            if let Some(c) = self.combo_mut(id) {
+                c.typed = Some(value.into());
+            }
+            self.set_text(editor, value);
+            self.notify(id, Prop::Value);
+        }
     }
 
     pub fn set_combo_prompt(&mut self, id: NodeId, prompt: &str) {
@@ -235,11 +254,11 @@ impl Ui {
                     return 50.0;
                 }
                 let (_, button, _) = self.combo_arrow_width(id);
-                let own = i.left + self.pref_width(c.button_cell, arg) + button + i.right;
+                let own = i.left + self.pref_width(c.editor.unwrap_or(c.button_cell), arg) + button + i.right;
                 let list = self.max_item_width(id) + 30.0;
                 own.max(list)
             }
-            Dim::Height => i.top + self.pref_height(c.button_cell, -1.0) + i.bottom,
+            Dim::Height => i.top + self.pref_height(c.editor.unwrap_or(c.button_cell), -1.0) + i.bottom,
         }
     }
 
@@ -249,7 +268,7 @@ impl Ui {
         let (x, y) = (i.left, i.top);
         let (w, h) = (self.n(id).width - i.horizontal(), self.n(id).height - i.vertical());
         let (_, button, _) = self.combo_arrow_width(id);
-        self.resize_relocate(c.button_cell, x, y, w - button, h);
+        self.resize_relocate(c.editor.unwrap_or(c.button_cell), x, y, w - button, h);
         self.resize(c.arrow_button, button, h);
         self.position_in_area(id, c.arrow_button, Bounds::new(x + w - button, y, button, h), Insets::EMPTY, HPos::Center, VPos::Center);
     }
@@ -342,7 +361,8 @@ impl Ui {
     pub(crate) fn combo_behave(&mut self, id: NodeId, e: &Event) {
         let Some(c) = self.combo(id).cloned() else { return };
         match e.ty {
-            EventType::MousePressed if e.button == MouseButton::Primary => {
+            // in the text field of an editable box a press places the caret
+            EventType::MousePressed if e.button == MouseButton::Primary && !c.editor.is_some_and(|ed| ed == e.target || self.is_ancestor(ed, e.target)) => {
                 self.request_focus(id);
                 if self.just_closed(id) {
                     self.popup_closed_at.remove(&id);
@@ -391,6 +411,7 @@ impl Ui {
         let data = MenuData { items: Rc::new(items), label, arrow_button: button, popup: None };
         let id = self.alloc(Kind::Menu(Box::new(data)), "MenuButton");
         self.n_mut(id).classes = vec!["menu-button".into()];
+        self.set_pseudo_bit(id, pseudo::OPENVERTICALLY, true);
         self.n_mut(id).focus_traversable = true;
         self.add(id, label);
         self.add(id, button);
@@ -1037,5 +1058,55 @@ impl Ui {
             self.set_expanded(id, !t.expanded);
             e.consume();
         }
+    }
+}
+
+impl Ui {
+    /// `setEditable(true)` on a ComboBox: a text field takes the cell's place; `combo_value` is what it shows, and
+    /// Enter (or leaving the field) takes over what was typed, firing the action if the value changed.
+    pub fn set_combo_editable(&mut self, id: NodeId, on: bool) {
+        let Some(c) = self.combo(id).cloned() else { return };
+        if on == c.editor.is_some() {
+            return;
+        }
+        self.set_pseudo_bit(id, pseudo::EDITABLE, on);
+        self.n_mut(c.button_cell).managed = !on;
+        self.n_mut(c.button_cell).visible = !on;
+        if on {
+            let text = self.combo_value(id).unwrap_or_default();
+            let editor = self.text_field(&text);
+            self.n_mut(editor).internal = true;
+            self.add(id, editor);
+            if let Some(c) = self.combo_mut(id) {
+                c.editor = Some(editor);
+            }
+            self.on_action(editor, move |ui, _| ui.commit_combo_editor(id));
+            self.listen(editor, Prop::Focused, move |ui, e| {
+                if !ui.is_focused(e) {
+                    ui.commit_combo_editor(id);
+                }
+            });
+        } else if let Some(editor) = c.editor {
+            if let Some(c) = self.combo_mut(id) {
+                c.editor = None;
+            }
+            self.dispose(editor);
+        }
+        self.request_layout(id);
+    }
+
+    fn commit_combo_editor(&mut self, id: NodeId) {
+        let Some(editor) = self.combo(id).and_then(|c| c.editor) else { return };
+        let typed = self.get_text(editor);
+        let Some(c) = self.combo_mut(id) else { return };
+        let before = c.typed.clone().or_else(|| c.selected.and_then(|i| c.items.get(i).cloned()));
+        if before.as_deref() == Some(typed.as_str()) || (before.is_none() && typed.is_empty()) {
+            return;
+        }
+        let at = c.items.iter().position(|i| **i == *typed);
+        c.selected = at;
+        c.typed = at.is_none().then(|| typed.as_str().into());
+        self.notify(id, Prop::Value);
+        self.fire(id);
     }
 }

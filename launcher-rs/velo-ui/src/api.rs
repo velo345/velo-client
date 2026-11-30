@@ -147,7 +147,7 @@ impl Ui {
 
     /// `new Text(text)` (a shape, not a control)
     pub fn text(&mut self, text: &str) -> NodeId {
-        self.make(Kind::Text(Box::new(TextShape { text: text.into(), wrapping_width: 0.0 })), "Text", &[], &[])
+        self.make(Kind::Text(Box::new(TextShape { text: text.into(), wrapping_width: 0.0, flow: None })), "Text", &[], &[])
     }
     /// `new TextFlow(children)`
     pub fn text_flow(&mut self, children: &[NodeId]) -> NodeId {
@@ -798,6 +798,8 @@ impl Ui {
 
     /// Text of labels, buttons, text shapes and text inputs.
     pub fn set_text(&mut self, id: NodeId, text: &str) {
+        // a MenuButton is Labeled: its skin's label shows what it is given
+        let id = self.menu_label(id).unwrap_or(id);
         let Some(n) = self.get_mut(id) else { return };
         match &mut n.kind {
             Kind::Labeled(l) => {
@@ -822,6 +824,7 @@ impl Ui {
         self.notify(id, Prop::Text);
     }
     pub fn get_text(&self, id: NodeId) -> String {
+        let id = self.menu_label(id).unwrap_or(id);
         match self.get(id).map(|n| &n.kind) {
             Some(Kind::Labeled(l)) => l.text.to_string(),
             Some(Kind::Text(t)) => t.text.to_string(),
@@ -830,6 +833,7 @@ impl Ui {
         }
     }
     pub fn set_graphic(&mut self, id: NodeId, graphic: Option<NodeId>) {
+        let id = self.menu_label(id).unwrap_or(id);
         let Some(old) = self.labeled_data(id).map(|l| l.graphic) else { return };
         if old == graphic {
             return;
@@ -846,6 +850,7 @@ impl Ui {
         self.request_layout(id);
     }
     pub fn graphic(&self, id: NodeId) -> Option<NodeId> {
+        let id = self.menu_label(id).unwrap_or(id);
         match self.get(id).map(|n| &n.kind) {
             Some(Kind::Labeled(l)) => l.graphic,
             _ => None,
@@ -887,13 +892,19 @@ impl Ui {
         self.user_value(id, |u| u.text_alignment = Some(a));
     }
     pub fn set_content_display(&mut self, id: NodeId, c: ContentDisplay) {
+        let id = self.menu_label(id).unwrap_or(id);
         self.user_value(id, |u| u.content_display = Some(c));
     }
     pub fn set_graphic_text_gap(&mut self, id: NodeId, gap: f64) {
+        let id = self.menu_label(id).unwrap_or(id);
         self.user_value(id, |u| u.graphic_text_gap = Some(gap));
     }
     pub fn set_underline(&mut self, id: NodeId, on: bool) {
         self.user_value(id, |u| u.underline = Some(on));
+    }
+    /// `Text.setStrikethrough`
+    pub fn set_strikethrough(&mut self, id: NodeId, on: bool) {
+        self.user_value(id, |u| u.strikethrough = Some(on));
     }
     pub fn set_line_spacing(&mut self, id: NodeId, v: f64) {
         self.user_value(id, |u| u.line_spacing = Some(v));

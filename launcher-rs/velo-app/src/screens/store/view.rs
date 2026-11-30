@@ -1,0 +1,1664 @@
+//! `ui/StoreView` and `LauncherApp.showStore`: Featured (the current collection, categories, daily picks, Velo+ and
+//! coins, auras, emotes, cloaks), a tab per kind, Bundles, Velo+ and the Wishlist. The collection banner shows the
+//! pair's picture (the 3D showcase needs `Wings3D`, not ported).
+
+use super::{art, item_pages, rewards_strip, sale, tiles, web_code};
+use crate::app::{app, App};
+use crate::screens::kit;
+use crate::{res, widgets};
+use serde_json::Value;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use velo_core::data::store_items::{self, StoreItem};
+use velo_core::data::{auras, badges, emotes, kill_fx, pets, wear, wings};
+use velo_ui::glass::glass;
+use velo_ui::prelude::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
+    Featured,
+    Wings,
+    Capes,
+    Auras,
+    Emotes,
+    KillFx,
+    Wear,
+    Pets,
+    Bundles,
+    Plus,
+    Wishlist,
+}
+
+const PAGES: [(Page, &str); 10] = [
+    (Page::Featured, "Featured"),
+    (Page::Wings, "Wings"),
+    (Page::Capes, "Cloaks"),
+    (Page::Auras, "Auras"),
+    (Page::Emotes, "Emotes"),
+    (Page::KillFx, "Kill FX"),
+    (Page::Wear, "Bodywear"),
+    (Page::Pets, "Pets"),
+    (Page::Bundles, "Bundles"),
+    (Page::Plus, "Velo+"),
+];
+
+thread_local! {
+    /// Which tab was open last (kept while the launcher runs).
+    static PAGE: Cell<Page> = const { Cell::new(Page::Featured) };
+    /// The bundle whose page is open, or None for the store's tabs.
+    static OPEN_BUNDLE: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// Known once the server answered: a linked Discord hides the banner right away on the next build.
+    static DISCORD_LINKED: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+fn page() -> Page {
+    PAGE.with(Cell::get)
+}
+
+fn set_page(p: Page) {
+    PAGE.with(|c| c.set(p));
+    close_subpage();
+}
+
+/// `showFeaturedTab` / `showPlusTab` / ...
+pub fn show_tab(p: Page) {
+    set_page(p);
+}
+
+/// Back to the tabs: closes an open bundle page.
+pub fn close_subpage() {
+    OPEN_BUNDLE.with(|b| *b.borrow_mut() = None);
+}
+
+/// Dev (screenshot tour): the Bundles tab, or the first bundle's own page.
+pub fn show_bundles_for_tour(open_first: bool) {
+    set_page(Page::Bundles);
+    if open_first {
+        let first = bundles().first().map(|b| b.id.clone());
+        OPEN_BUNDLE.with(|b| *b.borrow_mut() = first);
+    }
+}
+
+/// `LauncherApp.showStore`.
+pub fn show(app_: &Rc<App>, ui: &mut Ui) {
+    app_.set_current_page(show);
+    let page = build(app_, ui);
+    app_.set_content(ui, page);
+    app_.set_active_page(ui, "store");
+    // the server's wings catalog (new pairs, prices, what's for sale), then the page again if it changed
+    let env = app_.env.clone();
+    widgets::background(
+        ui,
+        move || wings::refresh(&env),
+        |ui, changed| {
+            if changed && app().active_page() == "store" {
+                app().rerun_current_page(ui);
+            }
+        },
+    );
+    // server prices for the cards (shown on the next visit if they weren't loaded yet)
+    let store = app_.net.store.clone();
+    std::thread::spawn(move || {
+        // the bundled prices stay if this fails
+        let _ = store.catalog();
+    });
+}
+
+fn rebuild(ui: &mut Ui) {
+    show(&app(), ui);
+}
+
+fn go(ui: &mut Ui, p: Page) {
+    set_page(p);
+    rebuild(ui);
+}
+
+/// A pair's own colour (`accent` in wings.json).
+pub fn accent(wing_id: &str) -> String {
+    wings::by_id(&app().env, wing_id).map_or_else(|| "#ff4d4d".into(), |w| w.accent)
+}
+
+fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
+    let current = page();
+    let heading = widgets::label(ui, "Store", &["page-title"]);
+    ui.set_padding(heading, (0.0, 14.0, 0.0, 0.0));
+    let tabs = ui.hbox(0.0, &[]);
+    ui.set_alignment(tabs, Pos::CenterLeft);
+    ui.add_class(tabs, "store-tabs");
+    ui.set_padding(tabs, 4.0);
+    for (p, name) in PAGES {
+        let tab = ui.button(name);
+        ui.set_classes(tab, &["button", "store-tab", "no-motion"]);
+        ui.set_min_width(tab, USE_PREF_SIZE);
+        if p == current {
+            ui.add_class(tab, "store-tab-active");
+        }
+        if p == Page::Plus && p != current {
+            // accent text only on the plain tab: the selected tab is a white pill
+            ui.set_style(tab, "-fx-text-fill: -velo-accent-text;");
+        }
+        ui.on_action(tab, move |ui, _| go(ui, p));
+        ui.add(tabs, tab);
+    }
+    heading_min(ui, heading);
+    let locker = ui.button("");
+    // the narrower page next to the sidebar: the tabs scroll sideways instead of shrinking to "Featu..."
+    let strip = ui.scroll_pane(Some(tabs));
+    ui.set_vbar_policy(strip, ScrollPolicy::Never);
+    ui.set_hbar_policy(strip, ScrollPolicy::Never);
+    ui.set_style(strip, "-fx-background-color: transparent; -fx-background: transparent; -fx-padding: 0;");
+    // the strip is as tall as its pill plus a hair
+    ui.listen(tabs, Prop::Height, move |ui, t| {
+        let h = ui.height(t) + 2.0;
+        ui.set_pref_viewport(strip, 0.0, h);
+        ui.set_min_viewport(strip, 0.0, h);
+    });
+    ui.listen(strip, Prop::Vvalue, move |ui, s| {
+        if ui.vvalue(s) != 0.0 {
+            ui.set_vvalue(s, 0.0);
+        }
+    });
+    ui.listen(strip, Prop::Width, move |ui, s| {
+        // only a strip that's really too narrow moves
+        let overflow = ui.width(tabs) - ui.width(s) > 2.0;
+        ui.set_pannable(s, overflow);
+        if !overflow {
+            ui.set_hvalue(s, 0.0);
+        }
+    });
+    ui.add_event_filter(strip, EventType::Scroll, move |ui, e| {
+        let moved = if e.delta_y != 0.0 { e.delta_y } else { e.delta_x };
+        if ui.width(tabs) - ui.width(strip) > 2.0 {
+            let v = ui.hvalue(strip) - moved / ui.width(tabs).max(1.0);
+            ui.set_hvalue(strip, v);
+        }
+        e.consume();
+    });
+    ui.set_hgrow(strip, Priority::Never);
+    ui.set_max_width(strip, USE_PREF_SIZE);
+    let push = widgets::hspacer(ui);
+    let header = ui.hbox(10.0, &[heading, strip, push]);
+    ui.set_alignment(header, Pos::CenterLeft);
+    ui.run_later(move |ui| {
+        if ui.exists(tabs) {
+            glass::install(ui, tabs, 20.0);
+        }
+    });
+    ui.add_class(header, "utab-row");
+    if app().net.store.is_owner() {
+        let owner = ui.button("");
+        let glyph = icons::icon(ui, "crown", 16.0, Rgba::web("#E4E4E8"));
+        ui.set_graphic(owner, Some(glyph));
+        widgets::tooltip(ui, owner, "Owner panel");
+        ui.add_classes(owner, &["glass-button", "icon-only"]);
+        ui.set_min_width(owner, USE_PREF_SIZE);
+        ui.on_action(owner, |ui, _| app().navigate(ui, "owner"));
+        ui.set_margin(owner, 0.0);
+        ui.add(header, owner);
+    }
+    // the wishlist: everything you hearted on an item page, in one place
+    let wished = wished_items().len();
+    let wishlist = ui.button(&if wished > 0 { wished.to_string() } else { String::new() });
+    let glyph = icons::icon(ui, "heart", 16.0, Rgba::web(if current == Page::Wishlist { "#FF6B7A" } else { "#E4E4E8" }));
+    ui.set_graphic(wishlist, Some(glyph));
+    widgets::tooltip(ui, wishlist, "Wishlist");
+    ui.add_classes(wishlist, &["glass-button", "icon-only"]);
+    ui.set_min_width(wishlist, USE_PREF_SIZE);
+    if current == Page::Wishlist {
+        ui.set_style(wishlist, "-fx-border-color: rgba(255,107,122,0.6);");
+    }
+    ui.on_action(wishlist, move |ui, _| go(ui, if current == Page::Wishlist { Page::Featured } else { Page::Wishlist }));
+    ui.add(header, wishlist);
+    let glyph = icons::icon(ui, "hanger", 16.0, Rgba::web("#E4E4E8"));
+    ui.set_graphic(locker, Some(glyph));
+    widgets::tooltip(ui, locker, "My Locker");
+    ui.set_classes(locker, &["button", "glass-button", "icon-only"]);
+    ui.set_min_width(locker, USE_PREF_SIZE);
+    ui.on_action(locker, |ui, _| app().navigate(ui, "locker"));
+    ui.add(header, locker);
+
+    let body = ui.vbox(26.0, &[]);
+    ui.set_padding(body, (4.0, 4.0, 24.0, 0.0));
+    let bundle = OPEN_BUNDLE.with(|b| b.borrow().clone()).and_then(|id| bundles().into_iter().find(|b| b.id == id));
+    if let Some(bundle) = &bundle {
+        let node = bundle_page(ui, bundle);
+        ui.add(body, node);
+    } else if current != Page::Plus && current != Page::Featured {
+        // the Discord sits at the top of every tab - at the bottom nobody found it
+        let banner = discord_banner(ui);
+        ui.add(body, banner);
+    }
+    if bundle.is_none() {
+        match current {
+            Page::Featured => build_featured(ui, body),
+            Page::Wings => build_wings(ui, body),
+            Page::Capes => build_capes(ui, body),
+            Page::Auras => build_auras(ui, body),
+            Page::Emotes => build_emotes(ui, body),
+            Page::KillFx => build_kill_fx(ui, body),
+            Page::Wear => build_wear(ui, body),
+            Page::Pets => build_pets(ui, body),
+            Page::Bundles => build_bundles(ui, body),
+            Page::Plus => {
+                let node = plus_page(ui);
+                ui.add(body, node);
+            }
+            Page::Wishlist => build_wishlist(ui, body),
+        }
+    }
+    refresh_wallet(ui, body);
+
+    // free coins right where people shop - part of the scrolling page
+    let strip_node = rewards_strip::build(ui, Rc::new(|ui| app().navigate(ui, "coins")));
+    ui.insert(body, 0, strip_node);
+    let scroll = kit::page_scroll(ui, body);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_vgrow(scroll, Priority::Always);
+    let page = ui.vbox(18.0, &[header, scroll]);
+    ui.add_class(page, "page");
+    page
+}
+
+fn heading_min(ui: &mut Ui, heading: NodeId) {
+    ui.set_min_width(heading, USE_PREF_SIZE);
+}
+
+/// The wallet lives on the server: refresh it, and redraw when it turns out you own something new.
+fn refresh_wallet(ui: &mut Ui, anchor: NodeId) {
+    let store = app().net.store.clone();
+    let env = app().env.clone();
+    let was_owner = store.is_owner();
+    let before = store.owned();
+    widgets::background(
+        ui,
+        move || {
+            // offline / signed out: cached values stay
+            if store.wallet().is_ok() {
+                store_items::restore_missing(&env);
+                if store.cached_catalog().is_none() {
+                    let _ = store.catalog();
+                }
+            }
+            (store.is_owner(), store.owned())
+        },
+        move |ui, (owner, owned)| {
+            let changed = !was_owner && owner || owned != before;
+            if changed && ui.exists(anchor) && ui.window_of(anchor).is_some() {
+                rebuild(ui);
+            }
+        },
+    );
+}
+
+fn muted(ui: &mut Ui, text: &str) -> NodeId {
+    widgets::label(ui, text, &["t-muted"])
+}
+
+/// `section(title, subtitle, linkText, onLink, content)`.
+fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>, link: Option<(&str, Rc<dyn Fn(&mut Ui)>)>, content: NodeId) -> NodeId {
+    let t = widgets::label(ui, title, &["t-title-sm"]);
+    let head = ui.hbox(12.0, &[t]);
+    ui.set_alignment(head, Pos::BaselineLeft);
+    if let Some(subtitle) = subtitle {
+        let sub = muted(ui, subtitle);
+        ui.add(head, sub);
+    }
+    if let Some((text, on_link)) = link {
+        let spacer = widgets::hspacer(ui);
+        let l = widgets::label(ui, text, &["t-link"]);
+        ui.on_mouse_clicked(l, move |ui, _| on_link(ui));
+        ui.add_all(head, &[spacer, l]);
+    }
+    ui.vbox(14.0, &[head, content])
+}
+
+fn jump(p: Page) -> Rc<dyn Fn(&mut Ui)> {
+    Rc::new(move |ui| go(ui, p))
+}
+
+// ---- Featured ----
+
+fn build_featured(ui: &mut Ui, body: NodeId) {
+    let env = app().env.clone();
+    let for_sale = wings::for_sale(&env);
+    let collection = wings::featured(&env);
+    let mut featured = collection.as_ref().map_or_else(|| for_sale.clone(), |c| wings::in_collection(&env, &c.id));
+    if featured.is_empty() {
+        featured = for_sale;
+    }
+    // the newest collection on top, then the categories to browse, then everything else
+    if !featured.is_empty() {
+        let hero = featured_hero(ui, collection.as_ref(), Rc::new(featured));
+        ui.add(body, hero);
+    }
+    let browse = browse_categories(ui);
+    ui.add(body, browse);
+    if app().net.store.welcome_gift() {
+        let gift = welcome_gift_banner(ui);
+        ui.add(body, gift);
+    }
+    let daily = daily_picks(ui);
+    ui.add(body, daily);
+    // everything below the first screen is built one frame later
+    ui.after_first_frame(move |ui| {
+        if ui.exists(body) && ui.window_of(body).is_some() {
+            build_featured_rest(ui, body);
+        }
+    });
+}
+
+fn build_featured_rest(ui: &mut Ui, body: NodeId) {
+    let env = app().env.clone();
+    if let Some(node) = featured_bundles(ui) {
+        ui.add(body, node);
+    }
+    let row = plus_and_coins_row(ui);
+    ui.add(body, row);
+    let discord = discord_banner(ui);
+    ui.add(body, discord);
+    let auras: Vec<_> = auras::all(&env).into_iter().filter(|a| a.in_store).take(6).collect();
+    if !auras.is_empty() {
+        let grid = aura_grid(ui, &auras, 180.0);
+        let s = section(ui, "Auras", Some("Animated effects around you \u{b7} your colour, size and speed"), Some(("All auras", jump(Page::Auras))), grid);
+        ui.add(body, s);
+    }
+    let emotes: Vec<_> = emotes::for_sale(&env).into_iter().take(6).collect();
+    if !emotes.is_empty() {
+        let grid = emote_grid(ui, &emotes, 180.0);
+        let s = section(ui, "Emotes", Some("Hold B in game \u{b7} each with its own particles and sounds"), Some(("All emotes", jump(Page::Emotes))), grid);
+        ui.add(body, s);
+    }
+    let capes: Vec<_> = store_items::all(&env).into_iter().filter(|i| i.in_store).take(6).collect();
+    if !capes.is_empty() {
+        let grid = cape_grid(ui, &capes, 180.0);
+        let s = section(ui, "Animated cloaks", None, Some(("All cloaks", jump(Page::Capes))), grid);
+        ui.add(body, s);
+    }
+}
+
+/// "Browse": one horizontal card per kind (icon, name, how many) that opens its tab.
+fn browse_categories(ui: &mut Ui) -> NodeId {
+    let env = app().env.clone();
+    let kinds: [(Page, &str, &str, i64); 8] = [
+        (Page::Wings, "Wings", "wings", wings::for_sale(&env).len() as i64),
+        (Page::Capes, "Cloaks", "cape", store_items::all(&env).iter().filter(|i| i.in_store).count() as i64),
+        (Page::Auras, "Auras", "aura", auras::for_sale(&env).len() as i64),
+        (Page::Emotes, "Emotes", "sparkles", emotes::for_sale(&env).len() as i64),
+        (Page::KillFx, "Kill effects", "skull", kill_fx::for_sale(&env).len() as i64),
+        (Page::Wear, "Bodywear", "hat", wear::all(&env).len() as i64),
+        (Page::Pets, "Pets", "heart", -1),
+        (Page::Bundles, "Bundles", "gift", bundles().len() as i64),
+    ];
+    let grid = ui.grid();
+    ui.set_hgap(grid, 10.0);
+    ui.set_vgap(grid, 10.0);
+    ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 25.0, ..Default::default() }; 4]);
+    for (i, (target, name, icon, count)) in kinds.into_iter().enumerate() {
+        let glyph = icons::icon(ui, icon, 18.0, Rgba::web("#F4EFEE"));
+        let icon = ui.stack(&[glyph]);
+        ui.add_class(icon, "store-cat-icon");
+        let name = widgets::label(ui, name, &["store-cat-name"]);
+        let words = if count < 0 { "See all".to_string() } else if count == 1 { "1 item".into() } else { format!("{count} items") };
+        let meta = widgets::label(ui, &words, &["store-cat-meta"]);
+        let text = ui.vbox(3.0, &[name, meta]);
+        ui.set_alignment(text, Pos::CenterLeft);
+        ui.set_fill(text, true);
+        ui.set_hgrow(text, Priority::Always);
+        let chevron = icons::icon_width(ui, "chevron-right", 14.0, Rgba::web("#8A8486"), 2.2);
+        let card = ui.hbox(12.0, &[icon, text, chevron]);
+        ui.set_alignment(card, Pos::CenterLeft);
+        ui.add_classes(card, &["store-cat", "motion-card"]);
+        ui.set_max_width(card, MAX);
+        ui.on_mouse_clicked(card, move |ui, _| go(ui, target));
+        ui.grid_add(grid, card, i % 4, i / 4, 1, 1);
+    }
+    section(ui, "Browse", None, None, grid)
+}
+
+fn thumb_style(selected: bool) -> String {
+    format!(
+        "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12; -fx-border-radius: 12; -fx-cursor: hand; -fx-border-width: 2; -fx-border-color: {};",
+        if selected { "-velo-text" } else { "rgba(255,255,255,0.12)" }
+    )
+}
+
+pub fn countdown(until_millis: i64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    let minutes = ((until_millis - now) / 60_000).max(0);
+    let (days, hours, mins) = (minutes / 1440, (minutes % 1440) / 60, minutes % 60);
+    if days > 0 {
+        format!("{days}d {hours:02}h {mins:02}m")
+    } else {
+        format!("{hours:02}h {mins:02}m")
+    }
+}
+
+/// The banner: the collection's name, countdown and description on the left; each pair in turn on the right, with
+/// the pairs as thumbnails to pick from.
+fn featured_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: Rc<Vec<wings::WingType>>) -> NodeId {
+    let until = list.iter().filter_map(|w| w.available_until).min();
+    let tag_text = collection.map_or_else(|| "NEW COLLECTION".to_string(), |c| c.tag.to_uppercase());
+    let tag = widgets::label(ui, &tag_text, &["badge", "badge-violet"]);
+    let countdown_label = widgets::label(ui, &until.map(|u| format!("Ends in {}", countdown(u))).unwrap_or_default(), &["t-mono"]);
+    let tag_row = ui.hbox(10.0, &[tag, countdown_label]);
+    ui.set_alignment(tag_row, Pos::CenterLeft);
+    let name = widgets::label(ui, collection.map_or("Wings", |c| c.name.as_str()), &["t-display"]);
+    ui.set_style(name, "-fx-font-size: 56px;");
+    let description = widgets::label(ui, collection.map_or("Animated 3D wings every Velo player sees.", |c| c.description.as_str()), &["t-body"]);
+    ui.set_style(description, "-fx-font-size: 15px;");
+    ui.set_wrap_text(description, true);
+    ui.set_max_width(description, 440.0);
+    let index = Rc::new(Cell::new(0usize));
+    let shop = widgets::button(ui, "Shop the collection", &["primary-button", "button-lg"]);
+    ui.on_action(shop, |ui, _| go(ui, Page::Wings));
+    let try_on = ui.button("Try on");
+    let eye = icons::icon(ui, "eye", 16.0, Rgba::web("#E4E4E8"));
+    ui.set_graphic(try_on, Some(eye));
+    ui.add_classes(try_on, &["glass-button", "button-lg"]);
+    let (i, l) = (index.clone(), list.clone());
+    ui.on_action(try_on, move |ui, _| item_pages::show_wings(&app(), ui, &l[i.get()]));
+    let from = list.iter().map(|w| app().net.store.price(&w.item_id(), w.price)).min().unwrap_or(0);
+    let from_label = muted(ui, "from");
+    let price = tiles::price(ui, i64::from(from), None, 14.0);
+    let from_box = ui.hbox(6.0, &[from_label, price]);
+    ui.set_alignment(from_box, Pos::CenterLeft);
+    let actions = ui.hbox(12.0, &[shop, try_on, from_box]);
+    ui.set_alignment(actions, Pos::CenterLeft);
+    let text = ui.vbox(14.0, &[tag_row, name, description, actions]);
+    ui.set_alignment(text, Pos::CenterLeft);
+    ui.set_padding(text, (36.0, 20.0, 36.0, 44.0));
+    ui.set_min_width(text, 0.0);
+    ui.set_hgrow(text, Priority::Always);
+
+    let art_box = ui.stack(&[]);
+    ui.set_min_size(art_box, 320.0, 360.0);
+    ui.set_pref_size(art_box, 360.0, 380.0);
+    let still = art::wing_image_view(ui, &list[0].id, 300.0);
+    ui.add(art_box, still);
+
+    let thumbs = ui.vbox(10.0, &[]);
+    ui.set_alignment(thumbs, Pos::Center);
+    ui.set_padding(thumbs, (0.0, 26.0, 0.0, 0.0));
+    let banner = ui.hbox(0.0, &[text, art_box, thumbs]);
+    ui.set_alignment(banner, Pos::CenterLeft);
+    ui.set_min_height(banner, 360.0);
+    let thumb_nodes: Rc<RefCell<Vec<NodeId>>> = Rc::default();
+    let select: Rc<dyn Fn(&mut Ui, usize)> = {
+        let (index, list, thumb_nodes) = (index.clone(), list.clone(), thumb_nodes.clone());
+        Rc::new(move |ui, i| {
+            index.set(i);
+            let kind = &list[i];
+            ui.set_style(
+                banner,
+                &format!(
+                    "-fx-background-color: radial-gradient(center 72% 58%, radius 55%, {}55 0%, transparent 100%), -velo-surface; -fx-background-radius: 20; -fx-border-color: -velo-hairline; -fx-border-radius: 20;",
+                    accent(&kind.id)
+                ),
+            );
+            for (t, node) in thumb_nodes.borrow().iter().enumerate() {
+                ui.set_style(*node, &thumb_style(t == i));
+            }
+            ui.set_image(still, art::wing_preview(&kind.id));
+        })
+    };
+    for (i, kind) in list.iter().take(4).enumerate() {
+        let picture = art::wing_image_view(ui, &kind.id, 62.0);
+        ui.set_fit_width(picture, 62.0);
+        let thumb = ui.stack(&[picture]);
+        widgets::fixed(ui, thumb, 76.0, 76.0);
+        ui.set_style(thumb, &thumb_style(i == 0));
+        widgets::tooltip(ui, thumb, &kind.name);
+        let s = select.clone();
+        ui.on_mouse_clicked(thumb, move |ui, _| s(ui, i));
+        thumb_nodes.borrow_mut().push(thumb);
+        ui.add(thumbs, thumb);
+    }
+    select(ui, 0);
+    let (s, i, count) = (select.clone(), index.clone(), list.len());
+    let cycle = ui.timeline(vec![KeyFrame::new(5000.0, vec![]).with_action(move |ui| s(ui, (i.get() + 1) % count))]);
+    ui.set_cycle_count(cycle, INDEFINITE);
+    let tick = ui.timeline(vec![KeyFrame::new(30_000.0, vec![]).with_action(move |ui| {
+        if let Some(u) = until {
+            ui.set_text(countdown_label, &format!("Ends in {}", countdown(u)));
+        }
+    })]);
+    ui.set_cycle_count(tick, INDEFINITE);
+    ui.listen(banner, Prop::Scene, move |ui, n| {
+        if ui.window_of(n).is_some() {
+            ui.play(cycle);
+            ui.play(tick);
+        } else {
+            ui.stop_animation(cycle);
+            ui.stop_animation(tick);
+        }
+    });
+    ui.listen(banner, Prop::Width, move |ui, n| {
+        let wide = ui.width(n) > 860.0;
+        ui.set_shown(thumbs, wide);
+    });
+    widgets::follow_clip(ui, banner, 40.0);
+    banner
+}
+
+// ---- daily picks ----
+
+/// `java.util.Random`, so the day's pick is the same one the Java launcher shows.
+struct JavaRandom(u64);
+
+impl JavaRandom {
+    fn new(seed: i64) -> JavaRandom {
+        JavaRandom((seed as u64 ^ 0x5_DEEC_E66D) & ((1 << 48) - 1))
+    }
+
+    fn next(&mut self, bits: u32) -> i32 {
+        self.0 = (self.0.wrapping_mul(0x5_DEEC_E66D).wrapping_add(0xB)) & ((1 << 48) - 1);
+        (self.0 >> (48 - bits)) as i32
+    }
+
+    fn next_int(&mut self, bound: i32) -> i32 {
+        let m = bound - 1;
+        if bound & m == 0 {
+            return ((i64::from(bound) * i64::from(self.next(31))) >> 31) as i32;
+        }
+        let mut u = self.next(31);
+        loop {
+            let r = u % bound;
+            if u.wrapping_sub(r).wrapping_add(m) >= 0 {
+                return r;
+            }
+            u = self.next(31);
+        }
+    }
+
+    /// `Collections.shuffle(list, rnd)`.
+    fn shuffle<T>(&mut self, list: &mut [T]) {
+        for i in (2..=list.len()).rev() {
+            let j = self.next_int(i as i32) as usize;
+            list.swap(i - 1, j);
+        }
+    }
+}
+
+/// Four items a day: the server picks them when it sends "daily"; otherwise the same four come out of today's date.
+fn daily_picks(ui: &mut Ui) -> NodeId {
+    let env = app().env.clone();
+    let catalog = app().net.store.cached_catalog();
+    let today = chrono::Utc::now().date_naive();
+    let mut ends_at = today.succ_opt().and_then(|d| d.and_hms_opt(0, 0, 0)).map_or(0, |d| d.and_utc().timestamp_millis());
+    let mut ids: Vec<String> = Vec::new();
+    if let Some(daily) = catalog.as_ref().and_then(|c| c.get("daily")).filter(|d| d.is_object()) {
+        if let Some(items) = daily.get("items").and_then(Value::as_array) {
+            ids.extend(items.iter().filter_map(|v| v.as_str().map(str::to_string)));
+        }
+        if let Some(e) = daily.get("endsAt").and_then(Value::as_i64) {
+            ends_at = e;
+        }
+    }
+    if ids.is_empty() {
+        let mut pool: Vec<String> = Vec::new();
+        pool.extend(wings::for_sale(&env).iter().map(|w| w.item_id()));
+        pool.extend(store_items::for_sale(&env).into_iter().map(|i| i.id));
+        pool.extend(auras::for_sale(&env).iter().map(|a| a.item_id()));
+        pool.extend(emotes::for_sale(&env).iter().map(|e| e.item_id()));
+        pool.extend(kill_fx::for_sale(&env).iter().map(|k| k.item_id()));
+        pool.sort();
+        let epoch_day = today.signed_duration_since(chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or(today)).num_days();
+        JavaRandom::new(epoch_day * 31 + 7).shuffle(&mut pool);
+        ids.extend(pool.into_iter().take(4));
+    }
+    let grid = tiles::grid(ui, 220.0, 16.0);
+    for id in &ids {
+        if let Some(tile) = tile_for(ui, id) {
+            ui.add(grid, tile);
+        }
+    }
+    kit::stagger(ui, grid, 24);
+    let refresh = widgets::label(ui, &format!("refreshes in {}", countdown(ends_at)), &["t-mono"]);
+    let title = widgets::label(ui, "Daily picks", &["t-title-sm"]);
+    let head = ui.hbox(12.0, &[title, refresh]);
+    ui.set_alignment(head, Pos::BaselineLeft);
+    let tick = ui.timeline(vec![KeyFrame::new(30_000.0, vec![]).with_action(move |ui| {
+        ui.set_text(refresh, &format!("refreshes in {}", countdown(ends_at)));
+    })]);
+    ui.set_cycle_count(tick, INDEFINITE);
+    ui.listen(grid, Prop::Scene, move |ui, g| {
+        if ui.window_of(g).is_some() {
+            ui.play(tick);
+        } else {
+            ui.stop_animation(tick);
+        }
+    });
+    ui.vbox(14.0, &[head, grid])
+}
+
+/// The tile for any store item id ("wings_..", "aura_..", or a cape id), or None if it's unknown here.
+fn tile_for(ui: &mut Ui, item_id: &str) -> Option<NodeId> {
+    let env = app().env.clone();
+    if let Some(w) = wings::all(&env).iter().find(|w| w.item_id() == item_id).cloned() {
+        let again = w.clone();
+        return Some(art::wings_tile(ui, &w, move |ui| item_pages::show_wings(&app(), ui, &again)));
+    }
+    if let Some(a) = auras::all(&env).into_iter().find(|a| a.item_id() == item_id) {
+        let again = a.clone();
+        return Some(art::aura_tile(ui, &a, move |ui| item_pages::show_aura(&app(), ui, &again)));
+    }
+    if let Some(e) = emotes::all(&env).into_iter().find(|e| e.item_id() == item_id) {
+        let again = e.clone();
+        return Some(art::emote_tile(ui, &e, move |ui| item_pages::show_emote(&app(), ui, &again)));
+    }
+    if let Some(k) = kill_fx::all(&env).into_iter().find(|k| k.item_id() == item_id) {
+        let again = k.clone();
+        return Some(art::kill_fx_tile(ui, &k, move |ui| item_pages::show_kill_fx(&app(), ui, &again)));
+    }
+    let item = store_items::all(&env).into_iter().find(|i| i.id == item_id)?;
+    let again = item.clone();
+    Some(art::cape_tile(ui, &item, move |ui| item_pages::show_cape(&app(), ui, &again)))
+}
+
+/// Velo+ teaser on the left, coin packs on the right.
+fn plus_and_coins_row(ui: &mut Ui) -> NodeId {
+    let badge = ui.image_view(res::resource("velo-plus-badge.png", 96.0, 60.0));
+    let pitch = widgets::label(ui, "Monthly coins, the Addons and the + badge", &["t-heading"]);
+    ui.set_style(pitch, "-fx-font-size: 20px;");
+    ui.set_wrap_text(pitch, true);
+    let sub = widgets::label(ui, "Plus the VIP Discord role. Cancel any time.", &["t-body"]);
+    let pitch_box = ui.vbox(6.0, &[pitch, sub]);
+    ui.set_hgrow(pitch_box, Priority::Always);
+    let get = widgets::button(ui, "Get Velo+", &["primary-button"]);
+    ui.set_min_width(get, USE_PREF_SIZE);
+    ui.on_action(get, |ui, _| go(ui, Page::Plus));
+    let plus = ui.hbox(24.0, &[badge, pitch_box, get]);
+    ui.set_alignment(plus, Pos::CenterLeft);
+    ui.set_padding(plus, (24.0, 28.0, 24.0, 28.0));
+    ui.set_style(
+        plus,
+        "-fx-background-color: linear-gradient(to right, derive(-velo-accent, -78%), -velo-surface 70%); -fx-background-radius: 18; -fx-border-color: -velo-accent-line; -fx-border-radius: 18; -fx-cursor: hand;",
+    );
+    ui.on_mouse_clicked(plus, |ui, _| go(ui, Page::Plus));
+    ui.set_hgrow(plus, Priority::Always);
+
+    let coins_title = widgets::label(ui, "Velo Coins", &["t-heading"]);
+    let spacer = widgets::hspacer(ui);
+    let free = widgets::label(ui, "Free coins", &["t-link"]);
+    ui.on_mouse_clicked(free, |ui, _| app().navigate(ui, "coins"));
+    let coins_head = ui.hbox(0.0, &[coins_title, spacer, free]);
+    ui.set_alignment(coins_head, Pos::BaselineLeft);
+    let packs = ui.hbox(10.0, &[]);
+    let coins = ui.vbox(14.0, &[coins_head, packs]);
+    ui.add_class(coins, "card");
+    ui.set_padding(coins, (18.0, 20.0, 18.0, 20.0));
+    ui.set_min_width(coins, 380.0);
+    ui.set_max_width(coins, 420.0);
+    let cached = app().net.store.cached_catalog();
+    fill_packs(ui, packs, cached.as_ref());
+    if cached.is_none() {
+        let store = app().net.store.clone();
+        widgets::background(
+            ui,
+            move || store.catalog().ok(),
+            move |ui, catalog| {
+                if ui.exists(packs) {
+                    fill_packs(ui, packs, catalog.as_ref());
+                }
+            },
+        );
+    }
+    let row = ui.hbox(16.0, &[plus, coins]);
+    ui.listen(row, Prop::Width, move |ui, r| {
+        let wide = ui.width(r) > 900.0;
+        ui.set_shown(coins, wide);
+    });
+    row
+}
+
+fn fill_packs(ui: &mut Ui, packs: NodeId, catalog: Option<&Value>) {
+    ui.rebuild(packs, &[]);
+    let Some(list) = catalog.and_then(|c| c.get("coinPacks")).and_then(Value::as_array) else {
+        let hint = muted(ui, "Sign in to buy coins.");
+        ui.add(packs, hint);
+        return;
+    };
+    let currency = catalog.and_then(|c| c.get("currency")).and_then(Value::as_str).unwrap_or("EUR");
+    let symbol = match currency {
+        "EUR" => "\u{20ac}",
+        "USD" => "$",
+        other => other,
+    };
+    let i = |v: &Value, k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+    let mut best = 0;
+    for k in 0..list.len().min(3) {
+        if i(&list[k], "bonus") > i(&list[best], "bonus") {
+            best = k;
+        }
+    }
+    for (shown, pack) in list.iter().take(3).enumerate() {
+        let total = i(pack, "coins") + i(pack, "bonus");
+        let amount = ui.label(&tiles::format(total));
+        ui.set_style(amount, "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 15px;");
+        let price = muted(ui, &format!("{:.2} {symbol}", pack.get("price").and_then(Value::as_f64).unwrap_or(0.0)));
+        let content = ui.vbox(3.0, &[amount, price]);
+        ui.set_alignment(content, Pos::Center);
+        let card = ui.stack(&[content]);
+        ui.set_min_height(card, 70.0);
+        ui.set_hgrow(card, Priority::Always);
+        ui.set_max_width(card, MAX);
+        let highlight = shown == best && i(pack, "bonus") > 0;
+        let tone = if highlight { "rgba(247,192,74,0.08); -fx-border-color: rgba(247,192,74,0.4);" } else { "-velo-surface-2; -fx-border-color: -velo-hairline;" };
+        ui.set_style(card, &format!("-fx-background-radius: 12; -fx-border-radius: 12; -fx-cursor: hand; -fx-background-color: {tone}"));
+        if highlight {
+            let bonus = ui.label(&format!("+{} BONUS", tiles::format(i(pack, "bonus"))));
+            ui.set_style(
+                bonus,
+                "-fx-background-color: -velo-gold; -fx-text-fill: -velo-gold-ink; -fx-background-radius: 4; -fx-padding: 1 6 1 6; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 9px;",
+            );
+            ui.set_child_alignment(bonus, Pos::TopCenter);
+            ui.set_margin(bonus, (-8.0, 0.0, 0.0, 0.0));
+            ui.add(card, bonus);
+        }
+        ui.on_mouse_clicked(card, |ui, _| app().navigate(ui, "coins"));
+        ui.add_class(card, "motion-card");
+        ui.add(packs, card);
+    }
+}
+
+// ---- tabs ----
+
+fn empty_note(ui: &mut Ui, body: NodeId, text: &str) {
+    let empty = muted(ui, text);
+    ui.add(body, empty);
+}
+
+fn build_wings(ui: &mut Ui, body: NodeId) {
+    let env = app().env.clone();
+    for collection in wings::collections(&env) {
+        let pairs = wings::in_collection(&env, &collection.id);
+        if !pairs.is_empty() {
+            let grid = wing_grid(ui, &pairs);
+            let sub = format!("{} pairs of animated 3D wings", pairs.len());
+            let s = section(ui, &collection.name, Some(&sub), None, grid);
+            ui.add(body, s);
+        }
+    }
+    let loose: Vec<_> = wings::for_sale(&env).into_iter().filter(|w| wings::collection(&env, &w.collection).is_none()).collect();
+    if !loose.is_empty() {
+        let grid = wing_grid(ui, &loose);
+        let sub = format!("{} pairs", loose.len());
+        let s = section(ui, "More wings", Some(&sub), None, grid);
+        ui.add(body, s);
+    }
+}
+
+fn build_capes(ui: &mut Ui, body: NodeId) {
+    let items: Vec<_> = store_items::all(&app().env).into_iter().filter(|i| i.in_store || store_items::owns(&i.id)).collect();
+    let grid = cape_grid(ui, &items, 200.0);
+    let sub = format!("{} cloaks", items.len());
+    let s = section(ui, "Animated cloaks", Some(&sub), None, grid);
+    ui.add(body, s);
+}
+
+fn build_auras(ui: &mut Ui, body: NodeId) {
+    let list: Vec<_> = auras::all(&app().env).into_iter().filter(|a| a.in_store || auras::owns(&a.id)).collect();
+    if list.is_empty() {
+        return empty_note(ui, body, "No auras in the Store right now - check back soon.");
+    }
+    let grid = aura_grid(ui, &list, 200.0);
+    let s = section(ui, "Auras", Some("Animated effects around you \u{b7} your colour, size and speed"), None, grid);
+    ui.add(body, s);
+}
+
+fn build_kill_fx(ui: &mut Ui, body: NodeId) {
+    let owner = app().net.store.is_owner();
+    // for sale, owned - and for the owner the ones still in testing
+    let list: Vec<_> = kill_fx::all(&app().env).into_iter().filter(|k| k.in_store || kill_fx::owns(&k.id) || owner).collect();
+    if list.is_empty() {
+        return empty_note(ui, body, "No kill effects in the Store right now - check back soon.");
+    }
+    let grid = tiles::grid(ui, 200.0, 16.0);
+    for k in &list {
+        let again = k.clone();
+        let tile = art::kill_fx_tile(ui, k, move |ui| item_pages::show_kill_fx(&app(), ui, &again));
+        ui.add(grid, tile);
+    }
+    kit::stagger(ui, grid, 24);
+    let s = section(ui, "Kill effects", Some("Custom particles and sounds where your kills fall \u{b7} your colour"), None, grid);
+    ui.add(body, s);
+}
+
+fn build_pets(ui: &mut Ui, body: NodeId) {
+    let owner = app().net.store.is_owner();
+    let list: Vec<_> = pets::store_pets(&app().env).into_iter().filter(|p| p.in_store || pets::owns(p.pet.id) || owner).collect();
+    if list.is_empty() {
+        return empty_note(ui, body, "No pets in the Store right now - check back soon.");
+    }
+    let grid = tiles::grid(ui, 200.0, 16.0);
+    for p in &list {
+        let again = p.clone();
+        let tile = art::pet_tile(ui, p, move |ui| item_pages::show_pet(&app(), ui, &again));
+        ui.add(grid, tile);
+    }
+    kit::stagger(ui, grid, 24);
+    let s = section(ui, "Pets", Some("They follow you everywhere, do tricks and ride on your shoulder \u{b7} hover to see them move"), None, grid);
+    ui.add(body, s);
+}
+
+fn build_wear(ui: &mut Ui, body: NodeId) {
+    let owner = app().net.store.is_owner();
+    let all: Vec<_> = wear::all(&app().env).into_iter().filter(|w| w.in_store || wear::owns(&w.id) || owner).collect();
+    if all.is_empty() {
+        return empty_note(ui, body, "No bodywear in the Store right now - check back soon.");
+    }
+    // one section per slot: hats, ears, glasses, watches, shoes, backpacks
+    for (s, slot) in wear::SLOTS.iter().enumerate() {
+        let items: Vec<_> = all.iter().filter(|w| w.slot == *slot).collect();
+        if items.is_empty() {
+            continue;
+        }
+        let grid = tiles::grid(ui, 200.0, 16.0);
+        for item in items {
+            let again = item.clone();
+            let tile = art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again));
+            ui.add(grid, tile);
+        }
+        kit::stagger(ui, grid, 24);
+        let sub = (s == 0).then_some("One per slot, all worn at once \u{b7} recolour most of them");
+        let node = section(ui, wear::SLOT_NAMES[s], sub, None, grid);
+        ui.add(body, node);
+    }
+}
+
+fn build_emotes(ui: &mut Ui, body: NodeId) {
+    let list: Vec<_> = emotes::all(&app().env).into_iter().filter(|e| e.in_store || emotes::owns(&e.id)).collect();
+    if list.is_empty() {
+        return empty_note(ui, body, "No emotes in the Store right now - check back soon.");
+    }
+    let grid = emote_grid(ui, &list, 200.0);
+    let s = section(ui, "Emotes", Some("Hold B in game for your emote wheel \u{b7} particles and sounds included"), None, grid);
+    ui.add(body, s);
+}
+
+/// Wishlisted items you don't own yet (owned ones drop off by themselves).
+fn wished_items() -> Vec<String> {
+    let store = &app().net.store;
+    let owned = store.owned();
+    let mut ids: Vec<String> = store.wishlist().into_iter().filter(|id| !owned.contains(id)).collect();
+    ids.sort();
+    ids
+}
+
+fn build_wishlist(ui: &mut Ui, body: NodeId) {
+    let ids = wished_items();
+    if ids.is_empty() {
+        let empty = ui.vbox(8.0, &[]);
+        ui.set_alignment(empty, Pos::Center);
+        ui.set_padding(empty, (80.0, 0.0, 0.0, 0.0));
+        let glyph = icons::icon(ui, "heart", 22.0, Rgba::web("#C9C9D1"));
+        let chip = ui.stack(&[glyph]);
+        ui.set_style(chip, "-fx-background-color: -velo-surface-2; -fx-background-radius: 14;");
+        widgets::fixed(ui, chip, 52.0, 52.0);
+        let title = widgets::label(ui, "Your wishlist is empty", &["section-title"]);
+        let hint = muted(ui, "Press Wishlist on any wings, cloak, aura or emote to keep it here - and to show friends what to gift you.");
+        ui.add_all(empty, &[chip, title, hint]);
+        ui.add(body, empty);
+        return;
+    }
+    let env = app().env.clone();
+    let total: i64 = ids.iter().map(|i| item_price(i)).sum();
+    let w: Vec<_> = wings::all(&env).iter().filter(|w| ids.contains(&w.item_id())).cloned().collect();
+    let c: Vec<_> = store_items::all(&env).into_iter().filter(|i| ids.contains(&i.id)).collect();
+    let a: Vec<_> = auras::all(&env).into_iter().filter(|a| ids.contains(&a.item_id())).collect();
+    let e: Vec<_> = emotes::all(&env).into_iter().filter(|e| ids.contains(&e.item_id())).collect();
+    let subtitle = format!("{}{} \u{b7} {} coins together", ids.len(), if ids.len() == 1 { " item" } else { " items" }, tiles::format(total));
+    let mut first = true;
+    if !w.is_empty() {
+        let grid = wing_grid(ui, &w);
+        let s = section(ui, "Wishlist", Some(&subtitle), None, grid);
+        ui.add(body, s);
+        first = false;
+    }
+    if !c.is_empty() {
+        let grid = cape_grid(ui, &c, 200.0);
+        let sub = if first { subtitle.clone() } else { format!("{} cloaks", c.len()) };
+        let s = section(ui, if first { "Wishlist" } else { "Cloaks" }, Some(&sub), None, grid);
+        ui.add(body, s);
+        first = false;
+    }
+    if !a.is_empty() {
+        let grid = aura_grid(ui, &a, 200.0);
+        let sub = if first { subtitle.clone() } else { format!("{} auras", a.len()) };
+        let s = section(ui, if first { "Wishlist" } else { "Auras" }, Some(&sub), None, grid);
+        ui.add(body, s);
+        first = false;
+    }
+    if !e.is_empty() {
+        let grid = emote_grid(ui, &e, 200.0);
+        let sub = if first { subtitle.clone() } else { format!("{} emotes", e.len()) };
+        let s = section(ui, if first { "Wishlist" } else { "Emotes" }, Some(&sub), None, grid);
+        ui.add(body, s);
+    }
+}
+
+// ---- bundles ----
+
+/// A bundle: the server's offer (one price), or offline a collection with what its items cost together (`price` -1).
+#[derive(Clone, Debug)]
+pub struct Bundle {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub items: Vec<String>,
+    pub price: i64,
+}
+
+pub fn bundles() -> Vec<Bundle> {
+    let catalog = app().net.store.cached_catalog();
+    if let Some(list) = catalog.as_ref().and_then(|c| c.get("bundles")).and_then(Value::as_array) {
+        let text = |b: &Value, k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        return list
+            .iter()
+            .map(|b| Bundle {
+                id: text(b, "id"),
+                name: text(b, "name"),
+                description: text(b, "description"),
+                items: b.get("items").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                price: b.get("price").and_then(Value::as_i64).unwrap_or(0),
+            })
+            .collect();
+    }
+    let env = app().env.clone();
+    wings::collections(&env)
+        .into_iter()
+        .filter_map(|c| {
+            let pairs: Vec<_> = wings::in_collection(&env, &c.id).into_iter().filter(|w| w.in_store).collect();
+            (pairs.len() > 1).then(|| Bundle { id: c.id, name: c.name, description: c.description, items: pairs.iter().map(|w| w.item_id()).collect(), price: -1 })
+        })
+        .collect()
+}
+
+/// The regular price of any store item id, or 0 if it's unknown here.
+fn item_price(item_id: &str) -> i64 {
+    let env = app().env.clone();
+    let store = app().net.store.clone();
+    let price = |fallback: i32| i64::from(store.price(item_id, fallback));
+    if let Some(w) = wings::all(&env).iter().find(|w| w.item_id() == item_id) {
+        return price(w.price);
+    }
+    if let Some(a) = auras::all(&env).iter().find(|a| a.item_id() == item_id) {
+        return price(a.price);
+    }
+    if let Some(e) = emotes::all(&env).iter().find(|e| e.item_id() == item_id) {
+        return price(e.price);
+    }
+    store_items::by_id(&env, item_id).map_or(0, |i| price(i.price_coins))
+}
+
+/// A small square picture of any store item (wings, cape or aura), or None if it's unknown here.
+fn item_art(ui: &mut Ui, item_id: &str, size: f64) -> Option<NodeId> {
+    let env = app().env.clone();
+    if let Some(w) = wings::all(&env).iter().find(|w| w.item_id() == item_id).cloned() {
+        let picture = art::wings_art(ui, &w, size * 0.78);
+        return Some(framed(ui, picture, &w.accent, size));
+    }
+    if let Some(a) = auras::all(&env).into_iter().find(|a| a.item_id() == item_id) {
+        let picture = art::aura_art(ui, &a, size, size);
+        return Some(framed(ui, picture, &a.accent, size));
+    }
+    if let Some(e) = emotes::all(&env).into_iter().find(|e| e.item_id() == item_id) {
+        let picture = art::emote_art(ui, &e, size, size);
+        return Some(framed(ui, picture, &e.accent, size));
+    }
+    let item = store_items::by_id(&env, item_id)?;
+    let picture = art::cape_art(ui, &item, None, size * 0.8);
+    Some(framed(ui, picture, "#8a7dff", size))
+}
+
+fn framed(ui: &mut Ui, art_node: NodeId, accent: &str, size: f64) -> NodeId {
+    let boxed = ui.stack(&[art_node]);
+    ui.set_style(
+        boxed,
+        &format!("-fx-background-color: radial-gradient(center 50% 60%, radius 70%, {accent}44 0%, transparent 100%), -velo-surface-2; -fx-background-radius: 12;"),
+    );
+    widgets::fixed(ui, boxed, size, size);
+    widgets::round_clip(ui, boxed, size, size, 24.0);
+    boxed
+}
+
+fn build_bundles(ui: &mut Ui, body: NodeId) {
+    let grid = tiles::grid(ui, 340.0, 16.0);
+    for bundle in bundles() {
+        let card = bundle_card(ui, &bundle);
+        ui.add(grid, card);
+    }
+    if ui.children(grid).is_empty() {
+        return empty_note(ui, body, "No bundles right now.");
+    }
+    let s = section(ui, "Bundles", Some("Whole sets for less"), None, grid);
+    ui.add(body, s);
+}
+
+/// Bundles on Featured: up to three, with a link to the rest.
+fn featured_bundles(ui: &mut Ui) -> Option<NodeId> {
+    let all: Vec<_> = bundles().into_iter().filter(|b| b.price >= 0).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let grid = tiles::grid(ui, 340.0, 16.0);
+    for bundle in all.iter().take(3) {
+        let card = bundle_card(ui, bundle);
+        ui.add(grid, card);
+    }
+    let link = (all.len() > 3).then(|| ("All bundles", jump(Page::Bundles)));
+    Some(section(ui, "Bundles", Some("Whole sets for less"), link, grid))
+}
+
+fn separate_price(bundle: &Bundle) -> i64 {
+    bundle.items.iter().map(|i| item_price(i)).sum()
+}
+
+fn price_and_saving(ui: &mut Ui, row: NodeId, bundle: &Bundle, separate: i64, size: f64) {
+    let price = tiles::price(ui, bundle.price, (separate > bundle.price).then_some(separate), size);
+    ui.add(row, price);
+    if separate > bundle.price {
+        let percent = (100.0 * (separate - bundle.price) as f64 / separate as f64).round() as i64;
+        let save = widgets::label(ui, &format!("save {percent}%"), &["badge", "badge-green"]);
+        ui.add(row, save);
+    }
+}
+
+fn owned_count(bundle: &Bundle) -> usize {
+    bundle.items.iter().filter(|i| store_items::owns(i)).count()
+}
+
+fn open_bundle_page(ui: &mut Ui, id: &str) {
+    OPEN_BUNDLE.with(|b| *b.borrow_mut() = Some(id.to_string()));
+    rebuild(ui);
+}
+
+/// A bundle: a strip of its items (three, then "+N"), name, price and saving; clicking it opens its page.
+fn bundle_card(ui: &mut Ui, bundle: &Bundle) -> NodeId {
+    let pictures = ui.hbox(8.0, &[]);
+    let mut shown = 0;
+    for id in &bundle.items {
+        if shown == 3 {
+            break;
+        }
+        if let Some(a) = item_art(ui, id, 70.0) {
+            ui.add(pictures, a);
+            shown += 1;
+        }
+    }
+    let more = bundle.items.len() - shown;
+    if more > 0 {
+        let plus = widgets::label(ui, &format!("+{more}"), &["t-title-sm"]);
+        let boxed = ui.stack(&[plus]);
+        widgets::fixed(ui, boxed, 70.0, 70.0);
+        ui.set_style(boxed, "-fx-background-color: -velo-surface-2; -fx-background-radius: 12;");
+        ui.add(pictures, boxed);
+    }
+    let title = widgets::label(ui, &bundle.name, &["t-heading"]);
+    ui.set_wrap_text(title, true);
+    let desc = muted(ui, &bundle.description);
+    ui.set_wrap_text(desc, true);
+    ui.set_managed(desc, !bundle.description.trim().is_empty());
+    let owned = owned_count(bundle);
+    let own_text = if owned > 0 { format!("  \u{b7}  you own {owned}") } else { String::new() };
+    let count = muted(ui, &format!("{} items{own_text}", bundle.items.len()));
+    let separate = separate_price(bundle);
+    let price_row = ui.hbox(10.0, &[]);
+    ui.set_alignment(price_row, Pos::CenterLeft);
+    if bundle.price >= 0 {
+        price_and_saving(ui, price_row, bundle, separate, 16.0);
+    } else {
+        let together = muted(ui, "Together");
+        let price = tiles::price(ui, separate, None, 15.0);
+        ui.add_all(price_row, &[together, price]);
+    }
+    let spacer = widgets::hspacer(ui);
+    let view = widgets::button(ui, "View bundle", &["ghost-button"]);
+    ui.set_min_width(view, USE_PREF_SIZE);
+    let id = bundle.id.clone();
+    ui.on_action(view, move |ui, _| open_bundle_page(ui, &id));
+    ui.add_all(price_row, &[spacer, view]);
+    ui.set_min_width(pictures, 0.0);
+    let card = ui.vbox(12.0, &[pictures, title, desc, count, price_row]);
+    ui.add_classes(card, &["card", "card-hover"]);
+    ui.set_padding(card, 18.0);
+    ui.set_min_width(card, 0.0);
+    let id = bundle.id.clone();
+    ui.on_mouse_clicked(card, move |ui, _| open_bundle_page(ui, &id));
+    card
+}
+
+/// A bundle's own page: what it costs, the buy button, and only the items in it, each opening its own page.
+fn bundle_page(ui: &mut Ui, bundle: &Bundle) -> NodeId {
+    let back = widgets::button(ui, "Bundles", &["ghost-button", "button-sm"]);
+    let chevron = icons::icon(ui, "chevron-left", 14.0, Rgba::web("#C9C9D1"));
+    ui.set_graphic(back, Some(chevron));
+    ui.on_action(back, |ui, _| {
+        close_subpage();
+        rebuild(ui);
+    });
+    let overline = widgets::label(ui, &format!("BUNDLE  \u{b7}  {} ITEMS", bundle.items.len()), &["t-overline"]);
+    let title = widgets::label(ui, &bundle.name, &["t-title"]);
+    ui.set_wrap_text(title, true);
+    let desc = widgets::label(ui, &bundle.description, &["t-body"]);
+    ui.set_wrap_text(desc, true);
+    ui.set_managed(desc, !bundle.description.trim().is_empty());
+    let separate = separate_price(bundle);
+    let owned = owned_count(bundle);
+    let price_row = ui.hbox(12.0, &[]);
+    ui.set_alignment(price_row, Pos::CenterLeft);
+    let status = muted(ui, "");
+    ui.set_wrap_text(status, true);
+    if bundle.price >= 0 {
+        price_and_saving(ui, price_row, bundle, separate, 22.0);
+        let all = owned == bundle.items.len();
+        let words = if all { "Owned" } else if owned > 0 { "Buy the rest" } else { "Buy bundle" };
+        let buy = widgets::button(ui, words, &["buy-button", "button-lg"]);
+        ui.set_min_width(buy, USE_PREF_SIZE);
+        ui.set_disable(buy, all);
+        let (id, name) = (bundle.id.clone(), bundle.name.clone());
+        ui.on_action(buy, move |ui, _| buy_bundle(ui, &id, &name, buy, status));
+        let spacer = widgets::hspacer(ui);
+        ui.add_all(price_row, &[spacer, buy]);
+    } else {
+        let together = muted(ui, "Together");
+        let price = tiles::price(ui, separate, None, 20.0);
+        ui.add_all(price_row, &[together, price]);
+    }
+    if owned > 0 && owned < bundle.items.len() {
+        ui.set_text(status, &format!("You own {owned} of these already - you only pay for the rest."));
+    }
+    let head = ui.vbox(8.0, &[back, overline, title, desc, price_row, status]);
+    ui.set_margin(price_row, (8.0, 0.0, 0.0, 0.0));
+    ui.add_class(head, "card");
+    ui.set_padding(head, (22.0, 26.0, 22.0, 26.0));
+
+    let grid = tiles::grid(ui, 210.0, 16.0);
+    for id in &bundle.items {
+        if let Some(tile) = tile_for(ui, id) {
+            ui.add(grid, tile);
+        }
+    }
+    kit::stagger(ui, grid, 24);
+    let s = section(ui, "In this bundle", Some("Click one to see it up close"), None, grid);
+    ui.vbox(24.0, &[head, s])
+}
+
+fn buy_bundle(ui: &mut Ui, id: &str, name: &str, buy: NodeId, status: NodeId) {
+    ui.set_disable(buy, true);
+    ui.set_text(status, "Buying...");
+    let store = app().net.store.clone();
+    let item = format!("bundle:{id}");
+    let name = name.to_string();
+    kit::run(
+        ui,
+        move || store.buy(&item).map(|_| ()).map_err(|e| e.to_string()),
+        move |ui, ()| {
+            crate::shell::toasts::show(ui, buy, "check", "#3DDC97", &format!("{name} added to your Locker"));
+            rebuild(ui);
+        },
+        move |ui, error| {
+            ui.set_disable(buy, false);
+            ui.set_text(status, &error);
+        },
+    );
+}
+
+fn wing_grid(ui: &mut Ui, list: &[wings::WingType]) -> NodeId {
+    let grid = tiles::grid(ui, 210.0, 16.0);
+    for kind in list {
+        let again = kind.clone();
+        let tile = art::wings_tile(ui, kind, move |ui| item_pages::show_wings(&app(), ui, &again));
+        ui.add(grid, tile);
+    }
+    kit::stagger(ui, grid, 24);
+    grid
+}
+
+fn cape_grid(ui: &mut Ui, list: &[StoreItem], min_tile: f64) -> NodeId {
+    let grid = tiles::grid(ui, min_tile, 16.0);
+    for item in list {
+        let again = item.clone();
+        let tile = art::cape_tile(ui, item, move |ui| item_pages::show_cape(&app(), ui, &again));
+        ui.add(grid, tile);
+    }
+    kit::stagger(ui, grid, 24);
+    grid
+}
+
+fn emote_grid(ui: &mut Ui, list: &[emotes::EmoteType], min_tile: f64) -> NodeId {
+    let grid = tiles::grid(ui, min_tile, 16.0);
+    for e in list {
+        let again = e.clone();
+        let tile = art::emote_tile(ui, e, move |ui| item_pages::show_emote(&app(), ui, &again));
+        ui.add(grid, tile);
+    }
+    kit::stagger(ui, grid, 24);
+    grid
+}
+
+fn aura_grid(ui: &mut Ui, list: &[auras::AuraType], min_tile: f64) -> NodeId {
+    let grid = tiles::grid(ui, min_tile, 16.0);
+    for a in list {
+        let again = a.clone();
+        let tile = art::aura_tile(ui, a, move |ui| item_pages::show_aura(&app(), ui, &again));
+        ui.add(grid, tile);
+    }
+    kit::stagger(ui, grid, 24);
+    grid
+}
+
+// ---- Velo+ ----
+
+/// What Velo+ adds: (icon, title, text).
+const PLUS_FEATURES: [(&str, &str, &str); 8] = [
+    ("globe", "World Hosting", "Play your singleplayer world with friends from anywhere - no port forwarding. Invite friends, share a code or go public in Discover. Friends join free."),
+    ("download", "Cloud Sync & restore points", "Settings, HUD layouts, profiles, waypoints and keybinds on every PC. Roll back to any of 30 restore points."),
+    ("clips", "Clips Pro", "A 2-5 minute replay buffer at 1080p60 with sound, automatic clips on kills and wins, share links (kept 60 days) and sending clips to friends."),
+    ("sparkles", "Name Styles", "21 animated effects, your colours, 9 fonts and icons - on your name in chat, the tab list and above your head."),
+    ("cape", "Animated custom cloaks", "Import your own GIF cloak and every Velo player sees it move."),
+    ("image", "Your Home background", "Put your own picture or animated GIF on the launcher's Home screen instead of the island - always scaled to fill the card."),
+    ("gift", "Velo Coins every month", "Spend them on wings, cloaks and auras in the Store."),
+    ("crown", "The + badge & VIP role", "A red plus next to your name for every Velo player, and the VIP role on Discord."),
+];
+
+fn padded(ui: &mut Ui, node: NodeId) -> NodeId {
+    let boxed = ui.vbox(0.0, &[node]);
+    ui.set_padding(boxed, (13.0, 0.0, 13.0, 0.0));
+    ui.set_style(boxed, "-fx-border-color: transparent transparent -velo-hairline transparent;");
+    boxed
+}
+
+fn dash(ui: &mut Ui) -> NodeId {
+    let dash = ui.region();
+    widgets::fixed(ui, dash, 12.0, 2.0);
+    ui.set_style(dash, "-fx-background-color: rgba(255,255,255,0.18);");
+    dash
+}
+
+fn date_of(millis: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(millis).map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
+}
+
+/// Velo+: the pitch, price and subscribe button on the left, Free vs Velo+ on the right, the perks underneath.
+fn plus_page(ui: &mut Ui) -> NodeId {
+    let badge = ui.image_view(res::resource("velo-plus-badge.png", 120.0, 72.0));
+    let headline = widgets::label(ui, "Play more.\nUnlock everything.", &["t-display"]);
+    ui.set_style(headline, "-fx-font-size: 40px;");
+    ui.set_wrap_text(headline, true);
+    ui.set_min_height(headline, USE_PREF_SIZE);
+    ui.set_min_width(headline, 0.0);
+    ui.set_text_overrun(headline, Overrun::Clip);
+    let pitch = widgets::label(ui, "Host your world for friends, your setup in the cloud, pro clips, a name that moves and a monthly coin drop.", &["t-body"]);
+    ui.set_style(pitch, "-fx-font-size: 15px;");
+    ui.set_wrap_text(pitch, true);
+    let price = widgets::label(ui, "...", &["t-display"]);
+    ui.set_style(price, "-fx-font-size: 36px;");
+    let per = widgets::label(ui, "per month \u{b7} cancel any time", &["t-body"]);
+    let price_row = ui.hbox(10.0, &[price, per]);
+    ui.set_alignment(price_row, Pos::BaselineLeft);
+    let status = ui.label("");
+    ui.set_style(status, "-fx-text-fill: -velo-green; -fx-font-family: 'Geist SemiBold';");
+    let subscribe = widgets::button(ui, "Subscribe to Velo+", &["primary-button", "button-lg"]);
+    ui.set_disable(subscribe, true);
+    // the yearly plan (shown once the server says there is one)
+    let yearly = widgets::button(ui, "Yearly", &["button-lg"]);
+    ui.set_shown(yearly, false);
+    let buttons = ui.hbox(10.0, &[subscribe, yearly]);
+    ui.set_alignment(buttons, Pos::CenterLeft);
+    let message = muted(ui, "Secure checkout in your browser");
+    ui.set_wrap_text(message, true);
+    let left = ui.vbox(18.0, &[badge, headline, pitch, price_row, status, buttons, message]);
+    ui.set_min_width(left, 380.0);
+    ui.set_pref_width(left, 480.0);
+    ui.set_max_width(left, 500.0);
+
+    let table = ui.grid();
+    ui.add_class(table, "card");
+    ui.set_padding(table, (8.0, 22.0, 8.0, 22.0));
+    ui.set_vgap(table, 0.0);
+    ui.set_hgap(table, 10.0);
+    let c0 = ColumnConstraints { hgrow: Some(Priority::Always), ..Default::default() };
+    let c1 = ColumnConstraints { pref_width: 90.0, min_width: 90.0, max_width: 90.0, halignment: Some(HPos::Center), ..Default::default() };
+    ui.set_column_constraints(table, vec![c0, c1.clone(), c1]);
+    let what_head = widgets::label(ui, "What you get", &["t-strong"]);
+    let free_head = muted(ui, "Free");
+    let plus_head = widgets::label(ui, "Velo+", &["badge", "badge-new"]);
+    ui.set_style(plus_head, "-fx-font-size: 11px; -fx-padding: 3 10 3 10;");
+    let head = padded(ui, what_head);
+    for (column, node) in [head, free_head, plus_head].into_iter().enumerate() {
+        ui.grid_add(table, node, column, 0, 1, 1);
+    }
+    let rows = [
+        ("Velo Client, launcher, free cosmetics", "Everything you have today", true),
+        ("Velo Coins every month", "Spend on wings, cloaks and auras", false),
+        ("World Hosting", "Your world for friends from anywhere, no port forwarding", false),
+        ("Cloud Sync & Clips Pro", "Backups on every PC, 1080p60 clips with share links", false),
+        ("Name Styles & animated cloaks", "Animated names, your own GIF cloak", false),
+        ("Your Home background", "Your own picture or GIF in the launcher", false),
+        ("The Velo+ badge", "In chat, tab list and above your head", false),
+        ("VIP role in the Discord", "Given automatically once linked", false),
+        ("Keeps Velo independent", "Built by a small team", false),
+    ];
+    let mut coins_row = None;
+    for (i, (title, detail, in_free)) in rows.into_iter().enumerate() {
+        let t = widgets::label(ui, title, &["t-strong"]);
+        let d = muted(ui, detail);
+        if i == 1 {
+            coins_row = Some(t);
+        }
+        let cell = ui.vbox(2.0, &[t, d]);
+        let free = if in_free { icons::icon_width(ui, "check", 17.0, Rgba::web("#A9A9B3"), 2.4) } else { dash(ui) };
+        let cell = padded(ui, cell);
+        let check = icons::icon_width(ui, "check", 17.0, Rgba::web("#FF5A5F"), 2.6);
+        for (column, node) in [cell, free, check].into_iter().enumerate() {
+            ui.grid_add(table, node, column, i + 1, 1, 1);
+        }
+    }
+    ui.set_hgrow(table, Priority::Always);
+    let top = ui.hbox(48.0, &[left, table]);
+    ui.set_alignment(top, Pos::TopLeft);
+
+    let perks = ui.flow(14.0, 14.0, &[]);
+    for (icon, title, text) in PLUS_FEATURES {
+        let glyph = icons::icon(ui, icon, 18.0, Rgba::web("#FF7A7E"));
+        let chip = ui.stack(&[glyph]);
+        widgets::fixed(ui, chip, 38.0, 38.0);
+        ui.set_style(chip, "-fx-background-color: -velo-accent-soft; -fx-background-radius: 10;");
+        let t = widgets::label(ui, title, &["t-strong"]);
+        let body = muted(ui, text);
+        ui.set_wrap_text(body, true);
+        let card = ui.vbox(10.0, &[chip, t, body]);
+        ui.add_class(card, "card");
+        ui.set_padding(card, 16.0);
+        ui.set_pref_width(card, 300.0);
+        ui.set_min_height(card, 150.0);
+        ui.add(perks, card);
+    }
+    let show_plus = ui.check_box("Show the + of Velo+ on my badge");
+    ui.set_selected(show_plus, badges::plus_show(&app().env));
+    ui.on_action(show_plus, move |ui, _| {
+        let on = ui.is_selected(show_plus);
+        badges::plus_set(&app().env, on);
+    });
+    ui.set_shown(show_plus, false);
+    let addons = ui.vbox(14.0, &[perks, show_plus]);
+    let addon_section = section(ui, "What's in Velo+", Some("Everything below switches on the moment you subscribe"), None, addons);
+
+    // accounts that never had Velo+ get it free for a week first - one trial per account, no payment involved
+    let trial = Rc::new(Cell::new(false));
+    let trial_days = Rc::new(Cell::new(7i64));
+    let store = app().net.store.clone();
+    let (tm, td) = (trial.clone(), trial_days.clone());
+    widgets::background(
+        ui,
+        move || store.plus_status().ok(),
+        move |ui, result| {
+            if !ui.exists(price) {
+                return;
+            }
+            let Some(r) = result else {
+                ui.set_text(price, "Velo+");
+                ui.set_text(per, "Sign in to see the price");
+                return;
+            };
+            let f = |k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            let flag = |k: &str| r.get(k).and_then(Value::as_bool).unwrap_or(false);
+            let amount = f("price");
+            let currency = r.get("currency").and_then(Value::as_str).unwrap_or("EUR").to_string();
+            let symbol = match currency.as_str() {
+                "EUR" => "\u{20ac}".to_string(),
+                "USD" => "$".to_string(),
+                other => other.to_string(),
+            };
+            let coins = f("monthlyCoins") as i64;
+            ui.set_text(price, &format!("{amount:.2} {symbol}"));
+            if r.get("fullPrice").is_some_and(|v| !v.is_null()) {
+                // a sale: the first payment is cheaper - show what it costs after, crossed out next to it
+                let full = f("fullPrice");
+                let was = sale::struck(ui, &format!("{full:.2} {symbol}"), 20.0);
+                ui.insert(price_row, 0, was);
+                ui.set_text(per, &format!("first month \u{b7} then {full:.2} {symbol} \u{b7} cancel any time"));
+                ui.set_style(price, "-fx-font-size: 36px;-fx-text-fill: #FF6B6F;");
+            }
+            if let Some(label) = coins_row {
+                ui.set_text(label, &format!("{} Velo Coins every month", tiles::format(coins)));
+            }
+            if flag("plus") {
+                let until = r.get("until").and_then(Value::as_i64).unwrap_or(0);
+                let text = if until > 7_258_118_400_000 {
+                    "You're Velo+  \u{b7}  forever".to_string()
+                } else {
+                    format!("You're Velo+  \u{b7}  active until {}", date_of(until))
+                };
+                ui.set_text(status, &text);
+                ui.set_text(subscribe, "Extend / manage");
+                ui.set_shown(show_plus, true);
+            }
+            ui.set_disable(subscribe, !flag("checkoutEnabled"));
+            if !flag("checkoutEnabled") {
+                ui.set_text(message, "Subscriptions aren't open on this server yet.");
+            }
+            let yearly_price = f("yearlyPrice");
+            if yearly_price > 0.0 && flag("checkoutEnabled") {
+                let saved = (100.0 - yearly_price / (amount * 12.0) * 100.0).round() as i64;
+                let off = if saved > 0 { format!("  (-{saved}%)") } else { String::new() };
+                ui.set_text(yearly, &format!("Yearly  \u{b7}  {yearly_price:.2} {symbol}{off}"));
+                ui.set_shown(yearly, true);
+            }
+            if !flag("plus") && flag("trialAvailable") {
+                tm.set(true);
+                td.set(r.get("trialDays").and_then(Value::as_i64).unwrap_or(7));
+                ui.set_text(subscribe, &format!("Start {}-day free trial", td.get()));
+                ui.set_disable(subscribe, false);
+                ui.set_text(message, &format!("Free for {} days, once per account - no payment, nothing renews by itself.", td.get()));
+            }
+        },
+    );
+    ui.on_action(yearly, move |ui, _| {
+        ui.set_disable(yearly, true);
+        ui.set_text(message, "Opening the payment page...");
+        let store = app().net.store.clone();
+        kit::run(
+            ui,
+            move || store.plus_checkout(true).map_err(|e| e.to_string()),
+            move |ui, json| {
+                ui.set_disable(yearly, false);
+                widgets::open_external(json.get("checkoutUrl").and_then(Value::as_str).unwrap_or(""));
+                ui.set_text(message, "Finish the payment in your browser - a year of Velo+ switches on within a minute.");
+            },
+            move |ui, error| {
+                ui.set_disable(yearly, false);
+                ui.set_text(message, &error);
+            },
+        );
+    });
+    ui.on_action(subscribe, move |ui, _| {
+        ui.set_disable(subscribe, true);
+        let store = app().net.store.clone();
+        if trial.get() {
+            ui.set_text(message, "Starting your trial...");
+            let (trial, days) = (trial.clone(), trial_days.get());
+            kit::run(
+                ui,
+                move || store.plus_trial().map_err(|e| e.to_string()),
+                move |ui, json| {
+                    trial.set(false);
+                    let until = json.get("until").and_then(Value::as_i64).unwrap_or(0);
+                    ui.set_text(status, &format!("Velo+ trial  \u{b7}  active until {}", date_of(until)));
+                    ui.set_text(subscribe, "Subscribe");
+                    ui.set_disable(subscribe, false);
+                    ui.set_shown(show_plus, true);
+                    ui.set_text(message, &format!("Velo+ is on for {days} days - restart the game to use it everywhere."));
+                },
+                move |ui, error| {
+                    ui.set_disable(subscribe, false);
+                    ui.set_text(message, &error);
+                },
+            );
+            return;
+        }
+        ui.set_text(message, "Opening the payment page...");
+        kit::run(
+            ui,
+            move || store.plus_checkout(false).map_err(|e| e.to_string()),
+            move |ui, json| {
+                ui.set_disable(subscribe, false);
+                widgets::open_external(json.get("checkoutUrl").and_then(Value::as_str).unwrap_or(""));
+                ui.set_text(message, "Finish the payment in your browser - Velo+ switches on within a minute.");
+            },
+            move |ui, error| {
+                ui.set_disable(subscribe, false);
+                ui.set_text(message, &error);
+            },
+        );
+    });
+    let plus_body = ui.vbox(36.0, &[top, addon_section]);
+    ui.set_padding(plus_body, (8.0, 0.0, 0.0, 0.0));
+    plus_body
+}
+
+// ---- Discord, welcome gift ----
+
+/// The 1.0 welcome gift: this account may pick any one cosmetic for free.
+fn welcome_gift_banner(ui: &mut Ui) -> NodeId {
+    let glyph = icons::icon(ui, "gift", 22.0, Rgba::web("#F7C04A"));
+    let icon = ui.stack(&[glyph]);
+    widgets::fixed(ui, icon, 48.0, 48.0);
+    ui.set_style(icon, "-fx-background-color: rgba(247,192,74,0.18); -fx-background-radius: 12;");
+    let title = widgets::label(ui, "Welcome to Velo 1.0 - pick one cosmetic, free", &["t-strong"]);
+    ui.set_style(title, "-fx-font-size: 16px;");
+    let until = chrono::DateTime::from_timestamp_millis(app().net.store.welcome_gift_until())
+        .map(|t| t.with_timezone(&chrono::Local).format("%-d %B").to_string())
+        .unwrap_or_default();
+    let text = muted(ui, &format!("Any cloak, wings, aura or kill effect in the Store - open it and press Claim free. One per account, until {until}."));
+    ui.set_wrap_text(text, true);
+    let words = ui.vbox(3.0, &[title, text]);
+    ui.set_hgrow(words, Priority::Always);
+    let browse = widgets::button(ui, "Browse cloaks", &["buy-button"]);
+    ui.on_action(browse, |ui, _| go(ui, Page::Capes));
+    let boxed = ui.hbox(16.0, &[icon, words, browse]);
+    ui.set_alignment(boxed, Pos::CenterLeft);
+    ui.add_class(boxed, "card");
+    ui.set_style(boxed, "-fx-border-color: rgba(247,192,74,0.5); -fx-background-color: -velo-glass-tint;");
+    ui.set_padding(boxed, (16.0, 18.0, 16.0, 16.0));
+    boxed
+}
+
+const PUBLIC_DISCORD: &str = "https://discord.gg/tGwn8RsMpv";
+
+pub fn discord_banner(ui: &mut Ui) -> NodeId {
+    let glyph = icons::icon(ui, "link", 20.0, Rgba::web("#8EA1FF"));
+    let icon = ui.stack(&[glyph]);
+    widgets::fixed(ui, icon, 46.0, 46.0);
+    ui.set_style(icon, "-fx-background-color: rgba(88,101,242,0.18); -fx-background-radius: 12;");
+    let title = widgets::label(ui, "Join the Velo Discord \u{b7} free Velo Neon cloak", &["t-strong"]);
+    ui.set_style(title, "-fx-font-size: 17px;");
+    let status = muted(
+        ui,
+        "Giveaways, sales first, the VIP role and help - link your Minecraft account there and the cloak is yours. It isn't sold in the Store.",
+    );
+    ui.set_wrap_text(status, true);
+    let text = ui.vbox(3.0, &[title, status]);
+    ui.set_hgrow(text, Priority::Always);
+    let get_code = widgets::button(ui, "Copy link code", &["glass-button"]);
+    ui.set_disable(get_code, true);
+    let join = ui.button("Join the Discord");
+    ui.set_style(join, "-fx-background-color: #5865F2; -fx-border-color: transparent; -fx-text-fill: white;");
+    // the public invite works signed out too; the server's (when it answers) wins
+    let invite = Rc::new(RefCell::new(PUBLIC_DISCORD.to_string()));
+    let boxed = ui.hbox(16.0, &[icon, text, get_code, join]);
+    ui.set_alignment(boxed, Pos::CenterLeft);
+    ui.add_class(boxed, "card");
+    ui.set_padding(boxed, (18.0, 20.0, 18.0, 18.0));
+    ui.set_style(
+        boxed,
+        "-fx-border-color: rgba(88,101,242,0.55); -fx-border-width: 1.5; -fx-border-radius: 14; -fx-background-color: linear-gradient(to right, rgba(88,101,242,0.20), rgba(88,101,242,0.04));",
+    );
+    let i = invite.clone();
+    ui.on_action(join, move |_, _| kit::open_url(Some(&i.borrow())));
+    // only for people who haven't linked their Discord yet
+    if DISCORD_LINKED.with(Cell::get) == Some(true) {
+        ui.set_shown(boxed, false);
+    }
+    let store = app().net.store.clone();
+    let i = invite.clone();
+    widgets::background(
+        ui,
+        move || store.discord_status().ok(),
+        move |ui, result| {
+            if !ui.exists(boxed) {
+                return;
+            }
+            let Some(r) = result else {
+                ui.set_text(status, "Sign in to link your Discord.");
+                return;
+            };
+            if let Some(url) = r.get("inviteUrl").and_then(Value::as_str).filter(|u| !u.trim().is_empty()) {
+                *i.borrow_mut() = url.to_string();
+            }
+            let linked = r.get("linked").and_then(Value::as_bool).unwrap_or(false);
+            DISCORD_LINKED.with(|c| c.set(Some(linked)));
+            if linked {
+                ui.set_shown(boxed, false);
+                let name = r.get("discordName").and_then(Value::as_str).unwrap_or("");
+                ui.set_text(status, &format!("Linked as {name} - the cloak is in your Locker."));
+                ui.set_style(status, "-fx-text-fill: -velo-green;");
+                ui.set_disable(get_code, true);
+                ui.set_text(get_code, "Linked");
+            } else {
+                ui.set_disable(get_code, false);
+            }
+        },
+    );
+    ui.on_action(get_code, move |ui, _| {
+        ui.set_disable(get_code, true);
+        ui.set_text(status, "Getting a code...");
+        let store = app().net.store.clone();
+        let invite = invite.clone();
+        kit::run(
+            ui,
+            move || store.discord_code().map_err(|e| e.to_string()),
+            move |ui, json| {
+                ui.set_disable(get_code, false);
+                let code = json.get("code").and_then(Value::as_str).unwrap_or("").to_string();
+                let minutes = json.get("expiresInSeconds").and_then(Value::as_i64).unwrap_or(0) / 60;
+                let words = if web_code::copy(ui, &code) {
+                    format!("Copied! Paste it in the Discord link channel (valid {minutes} min).")
+                } else {
+                    format!("Your code: {code} - type it in the Discord link channel (valid {minutes} min).")
+                };
+                ui.set_text(status, &words);
+                if invite.borrow().trim().is_empty() {
+                    if let Some(url) = json.get("inviteUrl").and_then(Value::as_str) {
+                        *invite.borrow_mut() = url.to_string();
+                        ui.set_disable(join, url.trim().is_empty());
+                    }
+                }
+            },
+            move |ui, error| {
+                ui.set_disable(get_code, false);
+                ui.set_text(status, &error);
+            },
+        );
+    });
+    boxed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JavaRandom;
+
+    /// Values printed by Java 25 (`Collections.shuffle` with `new Random(seed)`, `nextInt`).
+    #[test]
+    fn java_shuffle() {
+        let mut list: Vec<i32> = (0..8).collect();
+        JavaRandom::new(42).shuffle(&mut list);
+        assert_eq!(list, [2, 6, 3, 1, 4, 0, 7, 5]);
+        let mut rnd = JavaRandom::new(42);
+        assert_eq!((rnd.next_int(100), rnd.next_int(100), rnd.next_int(7)), (30, 63, 6));
+        let mut day: Vec<i32> = (0..30).collect();
+        JavaRandom::new(20788 * 31 + 7).shuffle(&mut day);
+        assert_eq!(&day[..4], [7, 21, 17, 24]);
+    }
+}

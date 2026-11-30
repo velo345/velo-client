@@ -575,7 +575,7 @@ pub(crate) fn compute(nodes: &[Node], index: u32, decls: Decls) -> Computed {
         .unwrap_or_default();
     c.wrap_text = cx.pick("-fx-wrap-text", user.wrap_text, boolean).unwrap_or(false);
     c.underline = cx.pick("-fx-underline", user.underline, boolean).unwrap_or(false);
-    c.strikethrough = cx.pick("-fx-strikethrough", None, boolean).unwrap_or(false);
+    c.strikethrough = cx.pick("-fx-strikethrough", user.strikethrough, boolean).unwrap_or(false);
     c.line_spacing = cx.pick("-fx-line-spacing", user.line_spacing, |t| cx.size_px(t)).unwrap_or(0.0);
     c.overrun = cx
         .pick("-fx-text-overrun", user.text_overrun, |t| {

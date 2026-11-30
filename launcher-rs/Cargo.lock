@@ -3267,6 +3267,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "flate2",
+ "image",
  "regex",
  "serde_json",
  "velo-canvas",
@@ -3377,11 +3379,13 @@ dependencies = [
  "arboard",
  "glutin",
  "glutin-winit",
+ "image",
  "raw-window-handle",
  "rfd",
  "rodio",
  "serde_json",
  "skia-safe",
+ "velo-canvas",
  "velo-core",
  "winit",
 ]

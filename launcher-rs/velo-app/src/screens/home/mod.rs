@@ -82,6 +82,7 @@ fn footer_text(app: &App) -> String {
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
     app.set_active_page(ui, "home");
+    crate::screens::store::sale::home_cached(app, ui);
     let target = app.current_target();
 
     // greeting top left, your player in the middle, the play card under it, a column on the right

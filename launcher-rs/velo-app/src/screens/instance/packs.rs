@@ -76,7 +76,7 @@ fn size_of(file: &Path) -> String {
     std::fs::metadata(file).map(|m| format!("{:.1} MB", m.len() as f64 / (1024.0 * 1024.0))).unwrap_or_default()
 }
 
-fn text_color() -> Rgba {
+pub fn text_color() -> Rgba {
     widgets::argb(crate::app::app().theme().text)
 }
 
@@ -109,7 +109,7 @@ pub fn builtin_badge(ui: &mut Ui, feature: Option<&str>) -> Option<NodeId> {
     ui.set_graphic(badge, Some(logo));
     ui.set_graphic_text_gap(badge, 5.0);
     ui.add_class(badge, "builtin-badge");
-    let tip = Tooltip::new(&format!("Velo already has {feature} - turn it on in game with Right Shift, no extra mod needed.")).show_delay(150.0);
+    let tip = Tooltip::new(&format!("Velo already has {feature} - turn it on in game with Right Shift, no extra mod needed.")).show_delay(150);
     ui.install_tooltip(badge, tip);
     Some(badge)
 }
@@ -663,7 +663,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
         sync(ui, update_all);
     }
     if kind == Kind::Mod {
-        let card = super::addons_card(ui, &pack.instance, refresh.clone());
+        let card = super::addons_card::build(ui, &pack.instance, refresh.clone());
         ui.add(root, card);
     }
     ui.add(root, scroll);
@@ -1268,7 +1268,7 @@ fn version_menu_row(ui: &mut Ui, version: &ProjectVersion, current: bool, newest
     }
     let notes = super::changelog::preview(version.changelog.as_deref(), 420);
     if !notes.is_empty() {
-        ui.install_tooltip(row, Tooltip::new(&notes).show_delay(250.0));
+        ui.install_tooltip(row, Tooltip::new(&notes).show_delay(250));
     }
     row
 }

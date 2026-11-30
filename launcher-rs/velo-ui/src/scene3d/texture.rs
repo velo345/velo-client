@@ -28,15 +28,26 @@ impl Texture {
         while levels.last().map(|l| l.w > 1 || l.h > 1).unwrap_or(false) {
             let prev = levels.last().unwrap();
             let (nw, nh) = ((prev.w / 2).max(1), (prev.h / 2).max(1));
+            // a linear-filtered blit of the level above (what the driver's mipmap generation does): for even sizes
+            // the 2x2 average, for odd ones a weighted one
             let mut out = Vec::with_capacity(nw * nh);
+            let taps = |i: usize, n: usize, old: usize| {
+                let at = (i as f64 + 0.5) * old as f64 / n as f64 - 0.5;
+                let i0 = at.floor();
+                let f = (at - i0) as f32;
+                let clamp = |v: i64| v.clamp(0, old as i64 - 1) as usize;
+                (clamp(i0 as i64), clamp(i0 as i64 + 1), f)
+            };
             for y in 0..nh {
+                let (y0, y1, fy) = taps(y, nh, prev.h);
                 for x in 0..nw {
-                    let (x0, y0) = (x * 2, y * 2);
-                    let (x1, y1) = ((x0 + 1).min(prev.w - 1), (y0 + 1).min(prev.h - 1));
+                    let (x0, x1, fx) = taps(x, nw, prev.w);
                     let s = [prev.px[y0 * prev.w + x0], prev.px[y0 * prev.w + x1], prev.px[y1 * prev.w + x0], prev.px[y1 * prev.w + x1]];
                     let mut o = [0u8; 4];
                     for c in 0..4 {
-                        o[c] = ((s[0][c] as u32 + s[1][c] as u32 + s[2][c] as u32 + s[3][c] as u32 + 2) / 4) as u8;
+                        let top = s[0][c] as f32 * (1.0 - fx) + s[1][c] as f32 * fx;
+                        let bottom = s[2][c] as f32 * (1.0 - fx) + s[3][c] as f32 * fx;
+                        o[c] = (top * (1.0 - fy) + bottom * fy + 0.5) as u8;
                     }
                     out.push(o);
                 }

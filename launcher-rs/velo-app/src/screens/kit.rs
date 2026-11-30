@@ -154,3 +154,23 @@ pub fn page_scroll(ui: &mut Ui, content: NodeId) -> NodeId {
     ui.add_class(scroll, "scroll-pane");
     scroll
 }
+
+/// `ScrollKeeper.setAll(parent, content)`: replaces the children, keeping the scroll positions.
+pub fn keep_scroll_set(ui: &mut Ui, parent: NodeId, content: NodeId) {
+    let panes = |ui: &Ui, n: NodeId| ui.lookup_all_where(n, |ui, x| ui.type_name(x) == "ScrollPane");
+    let saved: Vec<f64> = panes(ui, parent).into_iter().map(|p| ui.vvalue(p)).collect();
+    ui.rebuild(parent, &[content]);
+    velo_ui::glass::glass::apply_now(ui, content);
+    if saved.iter().all(|v| *v <= 0.0) {
+        return;
+    }
+    ui.run_later(move |ui| {
+        if !ui.exists(content) {
+            return;
+        }
+        ui.layout();
+        for (pane, v) in panes(ui, content).into_iter().zip(saved) {
+            ui.set_vvalue(pane, v);
+        }
+    });
+}

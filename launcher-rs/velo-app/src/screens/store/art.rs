@@ -1,0 +1,411 @@
+//! The art of each kind of cosmetic and the ready-made tiles of `ui/StoreTiles`, with `ui/PetSheetView` (a pet's
+//! still picture and its turntable sheet).
+
+use super::tiles::{self, deal_label, Rarity, State, TileSpec};
+use crate::app::app;
+use crate::screens::{cosmetic_ui, kit};
+use crate::{res, widgets};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use velo_core::data::pets::StorePet;
+use velo_core::data::store_items::{self, StoreItem};
+use velo_core::data::{auras, emotes, kill_fx, wear, wings};
+use velo_ui::image::Image;
+use velo_ui::prelude::*;
+use velo_ui::render_gate;
+
+/// `UiImages.wingPreview`.
+pub fn wing_preview(id: &str) -> Option<Image> {
+    thread_local! {
+        static PREVIEWS: RefCell<HashMap<String, Image>> = RefCell::default();
+    }
+    if let Some(i) = PREVIEWS.with(|p| p.borrow().get(id).cloned()) {
+        return Some(i);
+    }
+    let image = Image::from_bytes(&wings::open_preview(&app().env, id))?;
+    PREVIEWS.with(|p| p.borrow_mut().insert(id.to_string(), image.clone()));
+    Some(image)
+}
+
+/// `UiImages.forgetWings`.
+pub fn wing_image_view(ui: &mut Ui, id: &str, height: f64) -> NodeId {
+    let picture = ui.image_view(wing_preview(id));
+    ui.set_fit_height(picture, height);
+    ui.set_preserve_ratio(picture, true);
+    picture
+}
+
+/// A pair of wings' preview picture, floating gently.
+pub fn wings_art(ui: &mut Ui, kind: &wings::WingType, height: f64) -> NodeId {
+    let picture = wing_image_view(ui, &kind.id, height);
+    let bob = ui.translate(2600.0, picture, (None, Some(3.0)), (None, Some(-4.0)));
+    ui.set_auto_reverse(bob, true);
+    ui.set_cycle_count(bob, INDEFINITE);
+    let hash = kind.id.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(i32::from(c)));
+    ui.set_delay(bob, f64::from(hash & 0x3FF));
+    render_gate::gate(ui, bob);
+    ui.listen(picture, Prop::Scene, move |ui, n| {
+        if ui.window_of(n).is_some() {
+            ui.play(bob);
+        } else {
+            ui.stop_animation(bob);
+        }
+    });
+    picture
+}
+
+/// An animated cape as a 3D thumbnail (plays while `hover` is hovered).
+pub fn cape_art(ui: &mut Ui, item: &StoreItem, hover: Option<NodeId>, size: f64) -> NodeId {
+    let spin = kit::spinner(ui, 24.0);
+    let holder = ui.stack(&[spin]);
+    ui.set_min_size(holder, size, size);
+    let hover = hover.unwrap_or(holder);
+    let version = store_items::card_sha(&app().env, &item.id).unwrap_or_else(|| "null".into());
+    let it = item.clone();
+    let source: cosmetic_ui::FrameSource = Rc::new(move |ui, done| cosmetic_ui::item_frames_async(ui, &it, done));
+    cosmetic_ui::card_picture(ui, holder, hover, &format!("store:{}", item.id), &version, size, size, size - 8.0, source, true);
+    holder
+}
+
+/// An aura around a dim player shape (`AuraFx.snapshot`) is not ported: the tile keeps its accent glow.
+pub fn aura_art(ui: &mut Ui, _kind: &auras::AuraType, width: f64, height: f64) -> NodeId {
+    let canvas = ui.region();
+    widgets::fixed(ui, canvas, width, height);
+    canvas
+}
+
+/// A kill effect's still (`AuraFx.killFxSnapshot`) is not ported.
+pub fn kill_fx_art(ui: &mut Ui, _kind: &kill_fx::KillFxType, width: f64, height: f64) -> NodeId {
+    let image = ui.region();
+    widgets::fixed(ui, image, width, height);
+    ui.set_mouse_transparent(image, true);
+    image
+}
+
+/// Downloads a catalog file off the UI thread and shows it in `view`, decoded to at most `limit` px.
+fn load_catalog_image(ui: &mut Ui, view: NodeId, sha: Option<String>, limit: f64) {
+    let Some(sha) = sha else { return };
+    let env = app().env.clone();
+    widgets::background(
+        ui,
+        move || {
+            let file = wings::file(&env, Some(&sha))?;
+            let image = Image::from_path(&file)?;
+            Some(if limit > 0.0 && (image.width() > limit || image.height() > limit) { res::scaled(&image, limit, limit) } else { image })
+        },
+        move |ui, image| {
+            if let Some(image) = image.filter(|_| ui.exists(view)) {
+                ui.set_image(view, Some(image));
+            }
+        },
+    );
+}
+
+/// A bodywear item: its Store picture.
+pub fn wear_art(ui: &mut Ui, kind: &wear::WearType, width: f64) -> NodeId {
+    let image = ui.image_view(None);
+    ui.set_fit_width(image, width);
+    ui.set_preserve_ratio(image, true);
+    ui.set_smooth(image, true);
+    ui.set_mouse_transparent(image, true);
+    load_catalog_image(ui, image, kind.files.get("preview").cloned(), 0.0);
+    image
+}
+
+/// A little figure doing the emote on a loop.
+pub fn emote_art(ui: &mut Ui, kind: &emotes::EmoteType, width: f64, height: f64) -> NodeId {
+    velo_ui::emote_figure::create(ui, &app().env, kind, width, height)
+}
+
+// ---- PetSheetView ----
+
+const COLUMNS: usize = 8;
+const ROWS: usize = 6;
+const FRAMES: u128 = (COLUMNS * ROWS) as u128;
+const MAX_SHEETS: usize = 4;
+
+/// A pet preview: `play` starts / stops the turntable (the still shows while it's stopped or the sheet loads).
+#[derive(Clone)]
+pub struct PetSheet {
+    pub view: NodeId,
+    state: Rc<RefCell<SheetState>>,
+    sheet_sha: Option<String>,
+    key: String,
+    frame_size: f64,
+}
+
+#[derive(Default)]
+struct SheetState {
+    still: Option<Image>,
+    playing: bool,
+    timer: Option<TimerId>,
+}
+
+thread_local! {
+    static SHEETS: RefCell<Vec<(String, Image)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn sheet_cached(key: &str) -> Option<Image> {
+    SHEETS.with(|s| s.borrow().iter().find(|(k, _)| k == key).map(|(_, i)| i.clone()))
+}
+
+fn remember_sheet(key: String, image: Image) {
+    SHEETS.with(|s| {
+        let mut s = s.borrow_mut();
+        s.retain(|(k, _)| *k != key);
+        s.push((key, image));
+        if s.len() > MAX_SHEETS {
+            s.remove(0);
+        }
+    });
+}
+
+impl PetSheet {
+    pub fn new(ui: &mut Ui, pet: &StorePet, size: f64, always_play: bool) -> PetSheet {
+        let view = ui.image_view(None);
+        ui.set_fit_width(view, size);
+        ui.set_fit_height(view, size);
+        ui.set_preserve_ratio(view, true);
+        ui.set_smooth(view, true);
+        ui.set_mouse_transparent(view, true);
+        // tiles decode the sheet only as large as they draw it; big views get every pixel there is
+        let frame_size = if size >= 150.0 { 176.0 } else { (size * 1.5).ceil().min(176.0) };
+        let sheet = PetSheet {
+            view,
+            state: Rc::default(),
+            sheet_sha: pet.sheet_sha.clone(),
+            key: format!("{}@{}", pet.pet.id, frame_size as i64),
+            frame_size,
+        };
+        if let Some(sha) = pet.preview_sha.clone() {
+            let env = app().env.clone();
+            let state = sheet.state.clone();
+            widgets::background(
+                ui,
+                move || {
+                    let image = Image::from_path(&wings::file(&env, Some(&sha))?)?;
+                    Some(res::scaled(&image, size * 2.0, size * 2.0))
+                },
+                move |ui, image| {
+                    let Some(image) = image.filter(|_| ui.exists(view)) else { return };
+                    let mut s = state.borrow_mut();
+                    s.still = Some(image.clone());
+                    if !s.playing {
+                        ui.set_image(view, Some(image));
+                        ui.set_viewport(view, None);
+                    }
+                },
+            );
+        }
+        if let Some(sha) = pet.sheet_sha.clone() {
+            // on disk for the hover later
+            let env = app().env.clone();
+            std::thread::spawn(move || {
+                wings::file(&env, Some(&sha));
+            });
+        }
+        if always_play {
+            let s = sheet.clone();
+            ui.listen(view, Prop::Scene, move |ui, n| {
+                let on = ui.window_of(n).is_some();
+                s.play(ui, on);
+            });
+        }
+        sheet
+    }
+
+    pub fn play(&self, ui: &mut Ui, on: bool) {
+        {
+            let mut s = self.state.borrow_mut();
+            if on == s.playing {
+                return;
+            }
+            s.playing = on;
+        }
+        if !on {
+            let (still, timer) = {
+                let s = self.state.borrow();
+                (s.still.clone(), s.timer)
+            };
+            if let Some(t) = timer {
+                ui.stop_timer(t);
+            }
+            ui.set_image(self.view, still);
+            ui.set_viewport(self.view, None);
+            return;
+        }
+        if let Some(sheet) = sheet_cached(&self.key) {
+            return self.start(ui, sheet);
+        }
+        let Some(sha) = self.sheet_sha.clone() else { return };
+        let env = app().env.clone();
+        let (frame, this) = (self.frame_size, self.clone());
+        widgets::background(
+            ui,
+            move || {
+                let image = Image::from_path(&wings::file(&env, Some(&sha))?)?;
+                Some(res::scaled(&image, frame * COLUMNS as f64, frame * ROWS as f64))
+            },
+            move |ui, image| {
+                let Some(image) = image else { return };
+                remember_sheet(this.key.clone(), image.clone());
+                if this.state.borrow().playing && ui.exists(this.view) {
+                    this.start(ui, image);
+                }
+            },
+        );
+    }
+
+    fn start(&self, ui: &mut Ui, sheet: Image) {
+        let (w, h) = (sheet.width() / COLUMNS as f64, sheet.height() / ROWS as f64);
+        ui.set_image(self.view, Some(sheet));
+        let view = self.view;
+        let step = move |ui: &mut Ui| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+            let frame = (now * 16 / 1000 % FRAMES) as usize;
+            ui.set_viewport(view, Some(Bounds { x: (frame % COLUMNS) as f64 * w, y: (frame / COLUMNS) as f64 * h, w, h }));
+        };
+        step(ui);
+        if let Some(old) = self.state.borrow_mut().timer.take() {
+            ui.dispose_timer(old);
+        }
+        let last = std::cell::Cell::new(0u64);
+        let timer = ui.animation_timer(move |ui, now| {
+            if now.saturating_sub(last.get()) >= 62_500_000 {
+                last.set(now);
+                if ui.window_of(view).is_some() {
+                    step(ui);
+                }
+            }
+        });
+        ui.start_timer(timer);
+        self.state.borrow_mut().timer = Some(timer);
+    }
+}
+
+// ---- ready-made tiles ----
+
+fn state_of(equipped: bool, owned: bool, in_store: bool) -> State {
+    if equipped {
+        State::Equipped
+    } else if owned {
+        State::Owned
+    } else if in_store {
+        State::ForSale
+    } else {
+        State::Locked
+    }
+}
+
+fn prices(item_id: &str, fallback: i32) -> (i64, Option<i64>) {
+    let store = &app().net.store;
+    (i64::from(store.price(item_id, fallback)), store.full_price(item_id).map(i64::from))
+}
+
+struct Spec<'a> {
+    accent: &'a str,
+    kind: &'a str,
+    name: &'a str,
+    state: State,
+    item_id: &'a str,
+    fallback_price: i32,
+}
+
+fn make(ui: &mut Ui, art: NodeId, spec: Spec<'_>, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let (price, full) = prices(spec.item_id, spec.fallback_price);
+    tiles::tile(
+        ui,
+        art,
+        TileSpec {
+            accent: spec.accent,
+            rarity: Rarity::of(spec.item_id, price),
+            kind: spec.kind,
+            name: spec.name,
+            state: spec.state,
+            price,
+            full_price: full,
+            deal_label: deal_label(price, full),
+        },
+        on_click,
+    )
+}
+
+pub fn wings_tile(ui: &mut Ui, kind: &wings::WingType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let id = kind.item_id();
+    let owned = store_items::owns(&id);
+    let equipped = wings::equipped(&app().env).as_deref() == Some(kind.id.as_str());
+    let art = wings_art(ui, kind, 170.0);
+    let state = state_of(equipped, owned, kind.in_store);
+    make(ui, art, Spec { accent: &kind.accent, kind: "Wings", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+}
+
+pub fn cape_tile(ui: &mut Ui, item: &StoreItem, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let owned = store_items::owns(&item.id);
+    // the art animates while the tile is hovered: the hover target is wired once the tile exists
+    let holder = ui.stack(&[]);
+    ui.set_min_size(holder, 170.0, 170.0);
+    let state = if owned { State::Owned } else if item.in_store { State::ForSale } else { State::Locked };
+    let tile = make(
+        ui,
+        holder,
+        Spec { accent: "#5aa9ff", kind: "Animated cloak", name: &item.name, state, item_id: &item.id, fallback_price: item.price_coins },
+        on_click,
+    );
+    let art = cape_art(ui, item, Some(tile), 170.0);
+    ui.add(holder, art);
+    tile
+}
+
+pub fn aura_tile(ui: &mut Ui, kind: &auras::AuraType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let id = kind.item_id();
+    let equipped = auras::equipped(&app().env).as_deref() == Some(kind.id.as_str());
+    let state = state_of(equipped, auras::owns(&kind.id), kind.in_store);
+    let art = aura_art(ui, kind, 220.0, 170.0);
+    make(ui, art, Spec { accent: &kind.accent, kind: "Aura", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+}
+
+pub fn kill_fx_tile(ui: &mut Ui, kind: &kill_fx::KillFxType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let id = kind.item_id();
+    let equipped = kill_fx::equipped(&app().env).as_deref() == Some(kind.id.as_str());
+    let state = state_of(equipped, kill_fx::owns(&kind.id), kind.in_store);
+    let art = kill_fx_art(ui, kind, 220.0, 170.0);
+    make(ui, art, Spec { accent: &kind.accent, kind: "Kill effect", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+}
+
+pub fn wear_tile(ui: &mut Ui, kind: &wear::WearType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let id = kind.item_id();
+    let wearing = wear::equipped(&app().env, &kind.slot).as_deref() == Some(kind.id.as_str());
+    let state = state_of(wearing, wear::owns(&kind.id), kind.in_store);
+    let slot = wear::SLOTS.iter().position(|s| *s == kind.slot).unwrap_or(0);
+    let art = wear_art(ui, kind, 210.0);
+    make(ui, art, Spec { accent: &kind.accent, kind: wear::SLOT_NAMES[slot], name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+}
+
+/// A pet: its still picture, and its turntable while the tile is hovered.
+pub fn pet_tile(ui: &mut Ui, pet: &StorePet, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let owned = velo_core::data::pets::owns(pet.pet.id);
+    let out = velo_core::data::pets::equipped(&app().env).as_deref() == Some(pet.pet.id);
+    let state = state_of(out, owned, pet.in_store);
+    let art = PetSheet::new(ui, pet, 170.0, false);
+    let tile = make(
+        ui,
+        art.view,
+        Spec { accent: pet.pet.accent, kind: "Pet", name: pet.pet.name, state, item_id: &pet.item_id, fallback_price: pet.price },
+        on_click,
+    );
+    ui.listen(tile, Prop::Hover, move |ui, t| {
+        let on = ui.is_hover(t);
+        art.play(ui, on);
+    });
+    tile
+}
+
+pub fn emote_tile(ui: &mut Ui, kind: &emotes::EmoteType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let id = kind.item_id();
+    let owned = emotes::owns(&kind.id);
+    let on_wheel = owned && emotes::slot_of(&app().env, &kind.id).is_some();
+    let state = state_of(on_wheel, owned, kind.in_store);
+    let art = emote_art(ui, kind, 200.0, 170.0);
+    make(ui, art, Spec { accent: &kind.accent, kind: "Emote", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+}

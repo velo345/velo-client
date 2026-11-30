@@ -180,9 +180,10 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
         }
     });
     let manage = widgets::button(ui, "Manage", &["profile-card-manage"]);
-    ui.on_action(manage, |ui, e| {
+    let i = instance.clone();
+    ui.on_action(manage, move |ui, e| {
         e.consume();
-        crate::app::app().navigate(ui, "profile");
+        crate::screens::instance::show(&crate::app::app(), ui, &i);
     });
     let actions = ui.hbox(8.0, &[play, manage]);
 
@@ -191,9 +192,10 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
     ui.set_padding(card, 16.0);
     ui.set_min_width(card, 0.0);
     glass::install(ui, card, 22.0);
-    ui.on_mouse_clicked(card, |ui, e| {
+    let i = instance.clone();
+    ui.on_mouse_clicked(card, move |ui, e| {
         if e.button == MouseButton::Primary && e.click_count == 1 {
-            crate::app::app().navigate(ui, "profile");
+            crate::screens::instance::show(&crate::app::app(), ui, &i);
         }
     });
     let i = instance.clone();
@@ -409,6 +411,7 @@ fn install_modpack_profile(ui: &mut Ui, hit: SearchHit) {
             toasts::show(ui, app.content(), "info", "#5aa9ff", &format!("Installing {title}..."));
             let env = app.env.clone();
             let id = data::id_of(&instance).to_string();
+            let made = instance.clone();
             widgets::background(
                 ui,
                 move || velo_core::modpack::apply(&env, &id, &version, &|_| {}).err().map(|e| e.to_string()),
@@ -417,7 +420,9 @@ fn install_modpack_profile(ui: &mut Ui, hit: SearchHit) {
                     match failed {
                         None => {
                             toasts::show(ui, app.content(), "check", "#3ddc97", &format!("{title} is ready"));
-                            app.navigate(ui, "profile");
+                            let id = data::id_of(&made).to_string();
+                            let fresh = data::instance(&app.env, &id).unwrap_or_else(|| made.clone());
+                            crate::screens::instance::show(&app, ui, &fresh);
                         }
                         Some(why) => app.show_placeholder_alert(ui, &format!("Couldn't install {title}"), &why),
                     }
@@ -427,7 +432,7 @@ fn install_modpack_profile(ui: &mut Ui, hit: SearchHit) {
     );
 }
 
-/// "Bring your setup". The client logos (`ClientImportView.brandLogo`) are not ported: the first letter stands in.
+/// "Bring your setup".
 fn imports(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let boxed = panel(ui, "Bring your setup", "FOUND ON THIS PC");
     let rows = ui.vbox(8.0, &[]);
@@ -455,8 +460,7 @@ fn imports(app: &Rc<App>, ui: &mut Ui) -> NodeId {
             }
             let open = |ui: &mut Ui| crate::app::app().navigate(ui, "client-import");
             for (client, count) in &per_client {
-                let initial: String = client.chars().take(1).collect();
-                let logo = widgets::label(ui, &initial, &["t-strong"]);
+                let logo = crate::screens::client_import::brand_logo(ui, client, 30.0);
                 let letter = ui.stack(&[logo]);
                 ui.add_class(letter, "import-logo");
                 ui.set_min_size(letter, 42.0, 42.0);

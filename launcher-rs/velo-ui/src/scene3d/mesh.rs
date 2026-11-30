@@ -42,49 +42,188 @@ impl Mesh {
         Some((lo, hi))
     }
 
-    /// Per face corner: the shading normal (flat per face, averaged over faces in a shared smoothing group).
-    pub fn corner_normals(&self) -> Vec<[f32; 3]> {
-        use super::math::{cross, norm, sub};
-        let n = self.face_count();
-        let mut face_n = Vec::with_capacity(n);
-        for f in 0..n {
-            let p = |k: usize| self.point(self.faces[f * 6 + k * 2] as usize);
-            let c = cross(sub(p(1), p(0)), sub(p(2), p(0)));
-            face_n.push([c[0] * super::NORMAL_SIGN, c[1] * super::NORMAL_SIGN, c[2] * super::NORMAL_SIGN]);
+    /// Per face corner the tangent frame `[tangent, bitangent, normal]`, built like the runtime's `BaseMesh`
+    /// (`computeTBNormal`, `MeshVertex.processVertices`, `MeshUtil.fixTSpace`): the shading depends on it wherever
+    /// faces share points, because light and eye vectors are interpolated in tangent space. `None` = dead face.
+    pub fn corner_frames(&self) -> Vec<Option<[[f32; 3]; 3]>> {
+        use super::math::{cross, dot, norm, sub};
+        type Frame = [[f64; 3]; 3]; // normal, tangent, bitangent
+        struct Vert {
+            frame: Frame,
+            group: i32,
+            tex: i32,
+            /// -1 unwelded, -2 averaged, -3 welding, >= 0 done
+            index: i64,
+            /// welded into another vertex: whose frame it uses
+            same_as: usize,
         }
-        let group = |f: usize| -> i32 { if self.smoothing.is_empty() { 0 } else { self.smoothing[f] } };
-        // faces per point
-        let mut by_point: std::collections::HashMap<i32, Vec<usize>> = std::collections::HashMap::new();
-        if !self.smoothing.is_empty() || super::SMOOTH_WHEN_EMPTY {
-            for f in 0..n {
-                for k in 0..3 {
-                    by_point.entry(self.faces[f * 6 + k * 2]).or_default().push(f);
+        let n = self.face_count();
+        let uv = |t: i32| -> [f64; 2] {
+            let t = t.max(0) as usize;
+            if self.tex_coords.len() >= (t + 1) * 2 {
+                [self.tex_coords[t * 2] as f64, self.tex_coords[t * 2 + 1] as f64]
+            } else {
+                [0.0, 0.0]
+            }
+        };
+        let all_same = self.smoothing.is_empty() || self.smoothing.iter().all(|&g| g == self.smoothing[0]);
+        let all_hard = !self.smoothing.is_empty() && self.smoothing.iter().all(|&g| g == 0);
+        let points = self.points.len() / 3;
+        let mut chains: Vec<Vec<usize>> = vec![Vec::new(); points];
+        let mut verts: Vec<Vert> = Vec::with_capacity(n * 3);
+        let mut corner = vec![None; n * 3];
+        for f in 0..n {
+            let pi = [0, 1, 2].map(|k| self.faces[f * 6 + k * 2]);
+            let ti = [0, 1, 2].map(|k| self.faces[f * 6 + k * 2 + 1]);
+            if pi[0] == pi[1] || pi[1] == pi[2] || pi[2] == pi[0] || pi.iter().any(|&p| p < 0 || p as usize >= points) {
+                continue;
+            }
+            let p = pi.map(|i| self.point(i as usize));
+            let t = ti.map(uv);
+            let e1 = sub(p[1], p[0]);
+            let e2 = sub(p[2], p[0]);
+            let normal = norm(cross(e1, e2));
+            let du = [0.0, t[1][0] - t[0][0], t[1][1] - t[0][1]];
+            let dv = [0.0, t[2][0] - t[0][0], t[2][1] - t[0][1]];
+            let (tan, bit);
+            if (du[1] as f32 * dv[2] as f32) == (du[2] as f32 * dv[1] as f32) {
+                // no usable texture mapping: along the longer edge
+                if dot(e1, e1) > dot(e2, e2) {
+                    tan = norm(e1);
+                    bit = cross(normal, tan);
+                } else {
+                    bit = norm(e2);
+                    tan = cross(bit, normal);
                 }
+            } else {
+                let mut a = [0.0; 3];
+                let mut b = [0.0; 3];
+                for axis in 0..3 {
+                    let c = cross([e1[axis], du[1], du[2]], [e2[axis], dv[1], dv[2]]);
+                    a[axis] = -c[1] / c[0];
+                    b[axis] = -c[2] / c[0];
+                }
+                tan = norm(a);
+                bit = norm(b);
+            }
+            let group = if self.smoothing.is_empty() { 1 } else { self.smoothing[f] };
+            for k in 0..3 {
+                let at = verts.len();
+                verts.push(Vert { frame: [normal, tan, bit], group, tex: ti[k], index: -1, same_as: at });
+                chains[pi[k] as usize].push(at);
+                corner[f * 3 + k] = Some(at);
             }
         }
-        let mut out = Vec::with_capacity(n * 3);
-        for f in 0..n {
-            for k in 0..3 {
-                let mut s = face_n[f];
-                let g = if self.smoothing.is_empty() { -1 } else { group(f) };
-                if g != 0 {
-                    if let Some(list) = by_point.get(&self.faces[f * 6 + k * 2]) {
-                        s = [0.0; 3];
-                        for &o in list {
-                            if g == -1 || (group(o) & g) != 0 {
-                                // faces are weighted by their area through the unnormalised cross product
+        let mut next = 0i64;
+        for chain in &mut chains {
+            if chain.is_empty() {
+                continue;
+            }
+            // the runtime links new vertices at the head of each point's chain
+            chain.reverse();
+            if !all_hard {
+                if all_same {
+                    let mut sum = [0.0; 3];
+                    for &v in chain.iter() {
+                        for c in 0..3 {
+                            sum[c] += verts[v].frame[0][c];
+                        }
+                    }
+                    if dot(sum, sum) > 0.0625 {
+                        let s = norm(sum);
+                        for &v in chain.iter() {
+                            verts[v].frame[0] = s;
+                        }
+                    }
+                } else {
+                    // merge the group masks of vertices that share a bit, then average per mask
+                    let mut i = 0;
+                    while i < chain.len() {
+                        let mut changed = false;
+                        for j in i + 1..chain.len() {
+                            let (a, b) = (verts[chain[i]].group, verts[chain[j]].group);
+                            if a & b != 0 && a != b {
+                                verts[chain[i]].group = a | b;
+                                verts[chain[j]].group = a | b;
+                                changed = true;
+                            }
+                        }
+                        if !changed {
+                            i += 1;
+                        }
+                    }
+                    for i in 0..chain.len() {
+                        let v = chain[i];
+                        if verts[v].index != -1 {
+                            continue;
+                        }
+                        let group = verts[v].group;
+                        let mut sum = verts[v].frame[0];
+                        for &u in &chain[i + 1..] {
+                            if verts[u].group == group {
+                                verts[u].index = -2;
                                 for c in 0..3 {
-                                    s[c] += face_n[o][c];
+                                    sum[c] += verts[u].frame[0][c];
+                                }
+                            }
+                        }
+                        if dot(sum, sum) > 0.0625 {
+                            let s = norm(sum);
+                            for &u in &chain[i..] {
+                                if verts[u].group == group {
+                                    verts[u].frame[0] = s;
                                 }
                             }
                         }
                     }
                 }
-                let v = norm(s);
-                out.push([v[0] as f32, v[1] as f32, v[2] as f32]);
+            }
+            // weld vertices with the same texture coordinate and nearly the same frame
+            for i in 0..chain.len() {
+                let v = chain[i];
+                if verts[v].index >= 0 {
+                    continue;
+                }
+                let own = verts[v].frame;
+                let mut sum = own;
+                let mut welded = Vec::new();
+                for &u in &chain[i + 1..] {
+                    if verts[u].index >= 0 {
+                        continue;
+                    }
+                    let o = verts[u].frame;
+                    if verts[v].tex == verts[u].tex && dot(own[0], o[0]) >= 0.9952 && dot(own[1], o[1]) >= 0.866 && dot(own[2], o[2]) >= 0.866 {
+                        verts[u].index = -3;
+                        welded.push(u);
+                        for a in 0..3 {
+                            for c in 0..3 {
+                                sum[a][c] += o[a][c];
+                            }
+                        }
+                    }
+                }
+                if !welded.is_empty() && dot(sum[0], sum[0]) >= 0.9952 && dot(sum[1], sum[1]) >= 0.866 && dot(sum[2], sum[2]) >= 0.866 {
+                    verts[v].frame = fix_frame(sum);
+                    for &u in &welded {
+                        verts[u].index = next;
+                        verts[u].same_as = v;
+                    }
+                } else {
+                    verts[v].frame = fix_frame(own);
+                }
+                verts[v].index = next;
+                next += 1;
             }
         }
-        out
+        corner
+            .into_iter()
+            .map(|at| {
+                at.map(|at| {
+                    let f = verts[verts[at].same_as].frame;
+                    [f[1], f[2], f[0]].map(|v| [v[0] as f32, v[1] as f32, v[2] as f32])
+                })
+            })
+            .collect()
     }
 
     /// `new Box(w, h, d)`: centred on the origin, flat shaded (colour materials only: one dummy texture coordinate set).
@@ -136,4 +275,37 @@ impl Mesh {
         let n = faces.len() / 6;
         Mesh { points, tex_coords: tex, faces, smoothing: vec![1; n] }
     }
+}
+
+/// `MeshUtil.fixTSpace`: unit normal, tangents at right angles to it and to each other.
+fn fix_frame(f: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    use super::math::{cross, dot, len, norm};
+    let [n, mut t, mut b] = f;
+    let n_len = len(n);
+    let ort = |a: [f64; 3], v: [f64; 3]| cross(cross(a, v), a);
+    t = ort(n, t);
+    b = ort(n, b);
+    let (lt, lb) = (len(t), len(b));
+    let cos = dot(t, b) / (lt * lb);
+    let scale = |v: [f64; 3], s: f64| [v[0] * s, v[1] * s, v[2] * s];
+    let add = |a: [f64; 3], c: [f64; 3]| [a[0] + c[0], a[1] + c[1], a[2] + c[2]];
+    let (nt, nb);
+    if cos.abs() > 0.998 {
+        let mut side = norm(cross(n, t));
+        if dot(side, b) < 0.0 {
+            side = scale(side, -1.0);
+        }
+        nt = scale(t, 1.0 / lt);
+        nb = side;
+    } else {
+        let a = cos.clamp(-1.0, 1.0).acos();
+        let phi = (std::f64::consts::FRAC_PI_2 - a) * 0.5;
+        let v1 = (phi.sin(), phi.cos());
+        let v2 = ((phi + a).sin(), (phi + a).cos());
+        let b1 = ort(t, b);
+        let lb1 = len(b1);
+        nt = add(scale(t, v1.1 / lt), scale(b1, -v1.0 / lb1));
+        nb = add(scale(t, v2.1 / lt), scale(b1, v2.0 / lb1));
+    }
+    [scale(n, 1.0 / n_len), nt, nb]
 }

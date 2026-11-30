@@ -51,6 +51,8 @@ pub mod pseudo {
     pub const ODD: u32 = 1 << 17;
     pub const EVEN: u32 = 1 << 18;
     pub const READONLY: u32 = 1 << 19;
+    /// MenuButton opening above / below rather than beside
+    pub const OPENVERTICALLY: u32 = 1 << 20;
 
     pub fn bit(name: &str) -> Option<u32> {
         Some(match name {
@@ -74,6 +76,7 @@ pub mod pseudo {
             "odd" => ODD,
             "even" => EVEN,
             "readonly" => READONLY,
+            "openvertically" => OPENVERTICALLY,
             _ => return None,
         })
     }
@@ -261,6 +264,7 @@ pub struct UserValues {
     pub text_alignment: Option<TextAlignment>,
     pub wrap_text: Option<bool>,
     pub underline: Option<bool>,
+    pub strikethrough: Option<bool>,
     pub line_spacing: Option<f64>,
     pub text_overrun: Option<Overrun>,
     pub translate: Option<(f64, f64)>,
@@ -325,6 +329,8 @@ pub struct Labeled {
 pub struct TextShape {
     pub text: Rc<str>,
     pub wrapping_width: f64,
+    /// set by a parent `TextFlow`
+    pub flow: Option<Rc<crate::text_flow::FlowSpan>>,
 }
 
 #[derive(Clone, Default)]
@@ -561,6 +567,10 @@ pub struct ComboData {
     pub visible_row_count: usize,
     /// Builds a cell's content for item `index` (JavaFX `setCellFactory`).
     pub cell_factory: Option<CellFactory>,
+    /// `setEditable(true)`: a text field instead of the cell
+    pub editor: Option<NodeId>,
+    /// a value typed there that is none of the items
+    pub typed: Option<Rc<str>>,
 }
 
 /// MenuButton: a labeled button with an arrow that opens a context menu.

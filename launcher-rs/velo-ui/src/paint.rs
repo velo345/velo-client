@@ -12,6 +12,7 @@ use crate::color::Rgba;
 use crate::node::*;
 use crate::scene::{cap, fill_rrect, geometry_path, join};
 use crate::style::{BorderStroke, Computed, StrokeType};
+use crate::text;
 use crate::ui::{Ui, WindowId};
 use crate::value::{Paint, Shadow, Size, Stop};
 
@@ -479,6 +480,19 @@ impl Ui {
                     }
                 }
             }
+            Kind::Text(_) if self.get(id).and_then(|n| self.flow_span(n)).is_some() => {
+                let Some(span) = self.get(id).and_then(|n| self.flow_span(n)) else { return };
+                let b = Rect::from_xywh(span.bounds.x as f32, span.bounds.y as f32, span.bounds.w as f32, span.bounds.h as f32);
+                if let Some(fill) = &style.fill {
+                    let p = paint_for(fill, b);
+                    for run in &span.runs {
+                        let layout = text::layout_cached(&style.font, &run.text, 0.0, 0.0, false);
+                        let top = run.baseline - layout.ascent;
+                        layout.draw(canvas, run.x, top, run.width, TextAlignment::Left, &p);
+                        decorations(canvas, &layout, run.x, top, run.width, TextAlignment::Left, &p, style.underline, style.strikethrough);
+                    }
+                }
+            }
             Kind::Text(_) => {
                 let layout = self.text_layout_of(id);
                 let b = Rect::from_xywh(0.0, -layout.ascent as f32, layout.width as f32, layout.height as f32);
@@ -704,7 +718,8 @@ impl Ui {
             .unwrap_or(Rgba::rgb(0, 150, 201));
         let i = self.snapped_insets(id);
         let side = (n.width - i.horizontal()).min(n.height - i.vertical()) as f32;
-        let (cx, cy) = (i.left as f32 + side / 2.0, i.top as f32 + side / 2.0);
+        // centred in whatever the control was given
+        let (cx, cy) = ((i.left + (n.width - i.horizontal()) / 2.0) as f32, (i.top + (n.height - i.vertical()) / 2.0) as f32);
         let mut p = SkPaint::default();
         p.set_anti_alias(true);
         if progress < 0.0 {

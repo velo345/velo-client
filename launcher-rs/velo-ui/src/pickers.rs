@@ -118,9 +118,9 @@ impl SpinnerLayout {
 
 impl Custom for SpinnerLayout {
     fn compute_pref_width(&self, ui: &mut Ui, id: NodeId, _h: f64) -> Option<f64> {
+        // the arrows sit inside the editor's preferred width (SpinnerSkin)
         let i = ui.snapped_insets(id);
-        let arrows = self.arrows(ui);
-        Some(i.left + ui.pref_width(self.editor, -1.0) + arrows + i.right)
+        Some(i.left + ui.pref_width(self.editor, -1.0) + i.right)
     }
     fn compute_pref_height(&self, ui: &mut Ui, id: NodeId, w: f64) -> Option<f64> {
         let i = ui.snapped_insets(id);
@@ -363,6 +363,7 @@ impl Ui {
         let down = arrow_button(self, "decrement-arrow-button", "decrement-arrow");
         let id = self.custom("Spinner", SpinnerLayout { editor, up, down }, &[editor, up, down]);
         self.add_class(id, "spinner");
+        self.set_max_height(id, USE_PREF_SIZE);
         self.set_data(id, SpinnerState { min, max, step, value: Cell::new(value.clamp(min, max)), integer, editor });
         self.set_spinner_value(id, value);
         for (button, direction) in [(up, 1.0), (down, -1.0)] {

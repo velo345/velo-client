@@ -29,6 +29,12 @@ public class DumpLauncher {
 		Thread sampler = new Thread(DumpLauncher::sampleDialogs);
 		sampler.setDaemon(true);
 		sampler.start();
+		String script = System.getProperty("velo.gateScript");
+		if (script != null) {
+			Thread driver = new Thread(() -> drive(out, Path.of(script)));
+			driver.setDaemon(true);
+			driver.start();
+		}
 		var main = Class.forName("net.veloclient.launcher.LauncherApp").getDeclaredMethod("main", String[].class);
 		main.setAccessible(true);
 		main.invoke(null, (Object) args);
@@ -111,6 +117,122 @@ public class DumpLauncher {
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
+	}
+
+	/**
+	 * Steps the tour doesn't have: one per line, "name action;action". Actions: text:Label[#n] and class:name[#n] (press the
+	 * n-th shown match, or its button), wait:ms, close (the topmost dialog or popup). Then the picture and the boxes.
+	 */
+	static void drive(Path out, Path script) {
+		try {
+			Thread.sleep(Long.getLong("velo.gateScriptDelay", 9000));
+			for (String line : Files.readAllLines(script)) {
+				if (line.isBlank() || line.startsWith("#")) continue;
+				int space = line.indexOf(' ');
+				String name = line.substring(0, space);
+				for (String action : line.substring(space + 1).split(";")) {
+					if (action.startsWith("wait:")) {
+						Thread.sleep(Long.parseLong(action.substring(5)));
+						continue;
+					}
+					onFx(() -> act(action));
+					Thread.sleep(900);
+				}
+				Thread.sleep(2600);
+				onFx(() -> shoot(out, name));
+				Thread.sleep(300);
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		Platform.runLater(Platform::exit);
+	}
+
+	static void onFx(Runnable r) throws Exception {
+		var done = new java.util.concurrent.CountDownLatch(1);
+		Platform.runLater(() -> {
+			try {
+				r.run();
+			} catch (Exception e) {
+				e.printStackTrace();
+			} finally {
+				done.countDown();
+			}
+		});
+		done.await(10, java.util.concurrent.TimeUnit.SECONDS);
+	}
+
+	static void shoot(Path out, String name) {
+		try {
+			Window stage = Window.getWindows().stream().filter(w -> w instanceof javafx.stage.Stage st && st.getOwner() == null && w.isShowing()).findFirst().orElseThrow();
+			Window target = Window.getWindows().stream().filter(w -> w.isShowing() && w != stage).reduce((a, b) -> b).orElse(stage);
+			var image = target.getScene().getRoot().snapshot(new javafx.scene.SnapshotParameters(), null);
+			javax.imageio.ImageIO.write(javafx.embed.swing.SwingFXUtils.fromFXImage(image, null), "png", out.resolve(name + ".png").toFile());
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+	}
+
+	static void act(String action) {
+		List<Window> windows = new ArrayList<>(Window.getWindows().stream().filter(Window::isShowing).toList());
+		java.util.Collections.reverse(windows);
+		if (action.equals("close")) {
+			for (Window w : windows) {
+				if (!(w instanceof javafx.stage.Stage st) || st.getOwner() != null) {
+					w.hide();
+					return;
+				}
+			}
+			return;
+		}
+		int colon = action.indexOf(':');
+		String kind = action.substring(0, colon), want = action.substring(colon + 1);
+		int nth = 0;
+		int hash = want.lastIndexOf('#');
+		if (hash > 0) {
+			nth = Integer.parseInt(want.substring(hash + 1));
+			want = want.substring(0, hash);
+		}
+		for (Window w : windows) {
+			List<Node> found = new ArrayList<>();
+			find(w.getScene().getRoot(), kind, want, found);
+			if (found.size() > nth) {
+				press(found.get(nth));
+				return;
+			}
+		}
+		System.err.println("gate script: nothing matches " + action);
+	}
+
+	static void find(Node n, String kind, String want, List<Node> out) {
+		if (!n.isVisible()) return;
+		boolean hit = kind.equals("class") ? n.getStyleClass().contains(want)
+				: n instanceof Labeled l && want.equals(l.getText()) || n instanceof Text t && want.equals(t.getText());
+		if (hit) {
+			out.add(n);
+			return;
+		}
+		if (n instanceof ScrollPane sp) {
+			if (sp.getContent() != null) find(sp.getContent(), kind, want, out);
+		} else if (n instanceof Labeled l) {
+			if (l.getGraphic() != null) find(l.getGraphic(), kind, want, out);
+		} else if (n instanceof Parent p) {
+			for (Node k : p.getChildrenUnmodifiable()) find(k, kind, want, out);
+		}
+	}
+
+	static void press(Node node) {
+		for (Node n = node; n != null; n = n.getParent()) {
+			if (n instanceof javafx.scene.control.ButtonBase b) {
+				b.fire();
+				return;
+			}
+		}
+		Bounds b = node.localToScene(node.getBoundsInLocal());
+		double x = b.getCenterX(), y = b.getCenterY();
+		javafx.event.Event.fireEvent(node, new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, x, y, x, y,
+				javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, true, false, true,
+				new javafx.scene.input.PickResult(node, x, y)));
 	}
 
 	static void walk(Node n, String path, JsonArray out, Node root) {

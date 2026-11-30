@@ -229,6 +229,25 @@ public class DumpUi {
 				n = p;
 			}
 			case "Canvas" -> n = new javafx.scene.canvas.Canvas(s.get("w").getAsDouble(), s.get("h").getAsDouble());
+			case "MenuButton" -> n = new MenuButton();
+			case "ProgressIndicator" -> n = new ProgressIndicator(s.has("value") ? s.get("value").getAsDouble() : 0.4);
+			case "Spinner" -> {
+				Spinner<Integer> sp = new Spinner<>(0, 8192, s.has("value") ? s.get("value").getAsInt() : 20, 20);
+				sp.setEditable(true);
+				n = sp;
+			}
+			case "TextFlow" -> {
+				javafx.scene.text.TextFlow flow = new javafx.scene.text.TextFlow();
+				if (s.has("lineSpacing")) flow.setLineSpacing(s.get("lineSpacing").getAsDouble());
+				n = flow;
+			}
+			case "Arc" -> {
+				Arc arc = new Arc(0, 0, s.get("r").getAsDouble(), s.get("r").getAsDouble(), 90, s.get("length").getAsDouble());
+				arc.setFill(null);
+				arc.setStroke(javafx.scene.paint.Color.RED);
+				arc.setStrokeWidth(3);
+				n = arc;
+			}
 			default -> throw new IllegalArgumentException(t);
 		}
 		if (s.has("c")) s.getAsJsonArray("c").forEach(c -> n.getStyleClass().add(c.getAsString()));
@@ -292,11 +311,13 @@ public class DumpUi {
 		if (n instanceof Text tx) {
 			if (s.has("text")) tx.setText(s.get("text").getAsString());
 			if (s.has("wrappingWidth")) tx.setWrappingWidth(s.get("wrappingWidth").getAsDouble());
+			if (s.has("strike")) tx.setStrikethrough(s.get("strike").getAsBoolean());
 		}
 		if (n instanceof ProgressBar pb && s.has("progress")) pb.setProgress(s.get("progress").getAsDouble());
 		if (n instanceof Slider sl) {
 			if (s.has("value")) sl.setValue(s.get("value").getAsDouble());
 		}
+		if (n instanceof ComboBox<?> cb && s.has("editable")) cb.setEditable(s.get("editable").getAsBoolean());
 		if (s.has("selected")) {
 			if (n instanceof CheckBox b) b.setSelected(s.get("selected").getAsBoolean());
 			if (n instanceof RadioButton b) b.setSelected(s.get("selected").getAsBoolean());

@@ -249,7 +249,7 @@ pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, fol
         },
         {
             let instance = instance.clone();
-            move |ui, found| {
+            move |ui, found: Option<(Project, Vec<ProjectVersion>, Vec<String>)>| {
                 if !ui.exists(container) {
                     return;
                 }

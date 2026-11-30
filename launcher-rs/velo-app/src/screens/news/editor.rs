@@ -172,14 +172,12 @@ fn rebuild_basics(ui: &mut Ui, ed: &Rc<Editor>) {
         }
     });
     ui.set_pref_width(tag, 150.0);
-    // an editable ComboBox is a text field with an arrow: 43 px high in JavaFX
-    ui.set_min_height(tag, 43.0);
     let version = field(ui, ed, "Version (optional)", "version");
     ui.set_pref_width(version, 130.0);
 
     let accent = text(&ed.post.borrow(), "accent").map(str::to_string);
     let valid = news_ui::valid_color(accent.as_deref()).is_some();
-    let color = ui.color_picker(if valid { Rgba::web(accent.as_deref().unwrap_or("#ff4444")) } else { Rgba::web("#ff4444") });
+    let color = crate::screens::velo_color_picker::build(ui, if valid { Rgba::web(accent.as_deref().unwrap_or("#ff4444")) } else { Rgba::web("#ff4444") });
     ui.add_class(color, "button");
     let themed = ui.check_box("Theme color");
     ui.set_selected(themed, !valid);

@@ -24,8 +24,9 @@ pub struct Corner {
     pub sx: f64,
     pub sy: f64,
     pub iz: f64,
-    pub pos: V3,
-    pub nrm: [f32; 3],
+    /// eye vector and light vectors in tangent space
+    pub eye: V3,
+    pub light: [V3; 3],
     pub uv: [f64; 2],
 }
 
@@ -33,10 +34,12 @@ pub struct Tri<'a> {
     pub v: [Corner; 3],
     pub material: &'a Material,
     pub lighting: &'a Lighting,
-    pub opacity: f64,
+    pub min_y: f32,
+    pub max_y: f32,
 }
 
 pub const SAMPLES: usize = 4;
+pub const DEPTH_MAX: u32 = (1 << 24) - 1;
 /// Mesa's 4x pattern in 1/256 pixel
 const SAMPLE_POS: [(i64, i64); SAMPLES] = [(96, 32), (224, 96), (32, 160), (160, 224)];
 const CENTER: [(i64, i64); 1] = [(128, 128)];
@@ -47,9 +50,11 @@ pub struct Target<'a> {
     pub y0: usize,
     pub rows: usize,
     pub color: &'a mut [[u8; 4]],
-    pub depth: &'a mut [f32],
-    pub eye: V3,
-    pub far_iz: f64,
+    /// 24-bit depth like the pipeline's buffer: surfaces closer than a step are equal, which decides the seams
+    pub depth: &'a mut [u32],
+    /// `depth = (1 - near / z) * z_scale`
+    pub near: f64,
+    pub z_scale: f64,
     /// 4 (multisampled) or 1 (pixel centre)
     pub samples: usize,
 }
@@ -74,38 +79,75 @@ pub fn draw(t: &mut Target, tri: &Tri) {
     if min_x > max_x || min_y > max_y {
         return;
     }
-    // edge i is opposite vertex i: from p[(i+1)%3] to p[(i+2)%3]
-    let edge = |i: usize, x: i64, y: i64| -> i64 {
+    // edge i is opposite vertex i: from p[(i+1)%3] to p[(i+2)%3]; e(x, y) = sx * x + sy * y + k, positive inside
+    let sign: i64 = if flip { -1 } else { 1 };
+    let mut step_x = [0i64; 3];
+    let mut step_y = [0i64; 3];
+    let mut base = [0i64; 3];
+    for i in 0..3 {
         let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]);
-        let e = (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0);
-        if flip { -e } else { e }
-    };
-    // top-left rule on the oriented edge direction
-    let top_left = |i: usize| -> bool {
-        let (mut a, mut b) = (p[(i + 1) % 3], p[(i + 2) % 3]);
-        if flip {
-            std::mem::swap(&mut a, &mut b);
-        }
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        // y grows downwards on screen; inside is to the left of a->b in this orientation
-        (dy == 0 && dx > 0) || dy < 0
-    };
-    let tl = [top_left(0), top_left(1), top_left(2)];
+        step_x[i] = -dy * sign;
+        step_y[i] = dx * sign;
+        base[i] = (dy * a.0 - dx * a.1) * sign;
+        // top-left rule on the oriented edge (y down, inside to the left of a->b): other edges need e > 0
+        let (ox, oy) = (dx * sign, dy * sign);
+        let top_left = (oy == 0 && ox > 0) || oy < 0;
+        if !top_left {
+            base[i] -= 1;
+        }
+    }
     let iz = [tri.v[0].iz, tri.v[1].iz, tri.v[2].iz];
+    let positions: &[(i64, i64)] = if t.samples == 1 { &CENTER } else { &SAMPLE_POS };
+    let samples = positions.len();
+    let mut offset = [[0i64; 3]; SAMPLES];
+    for (s, &(ox, oy)) in positions.iter().enumerate() {
+        for i in 0..3 {
+            offset[s][i] = step_x[i] * ox + step_y[i] * oy;
+        }
+    }
+    // how far a sample can be above the pixel corner's value: pixels further outside have nothing inside
+    let mut reach = [i64::MIN; 3];
+    for o in offset.iter().take(samples) {
+        for i in 0..3 {
+            reach[i] = reach[i].max(o[i]);
+        }
+    }
+    let inv_area = 1.0 / area_abs;
+    // the rule's -1 is taken back for the weights
+    let bias: [i64; 3] = [0, 1, 2].map(|i| {
+        let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]);
+        let (ox, oy) = ((b.0 - a.0) * sign, (b.1 - a.1) * sign);
+        i64::from(!((oy == 0 && ox > 0) || oy < 0))
+    });
     for y in min_y..=max_y {
+        let row = [0, 1, 2].map(|i| base[i] + step_y[i] * y * 256 + step_x[i] * min_x * 256);
+        let mut e = row;
+        let mut entered = false;
         for x in min_x..=max_x {
+            let here = e;
+            for i in 0..3 {
+                e[i] += step_x[i] * 256;
+            }
+            if here[0] + reach[0] < 0 || here[1] + reach[1] < 0 || here[2] + reach[2] < 0 {
+                // a triangle covers one run of a row
+                if entered {
+                    break;
+                }
+                continue;
+            }
             let mut pass = 0u8;
-            let mut sample_iz = [0f64; SAMPLES];
-            let positions: &[(i64, i64)] = if t.samples == 1 { &CENTER } else { &SAMPLE_POS };
-            for (s, &(ox, oy)) in positions.iter().enumerate() {
-                let (px, py) = (x * 256 + ox, y * 256 + oy);
-                let e = [edge(0, px, py), edge(1, px, py), edge(2, px, py)];
-                if (0..3).all(|k| e[k] > 0 || (e[k] == 0 && tl[k])) {
-                    let l = [e[0] as f64 / area_abs, e[1] as f64 / area_abs, e[2] as f64 / area_abs];
-                    let z = l[0] * iz[0] + l[1] * iz[1] + l[2] * iz[2];
-                    sample_iz[s] = z;
+            let mut sample_depth = [0u32; SAMPLES];
+            for s in 0..samples {
+                let v = [here[0] + offset[s][0], here[1] + offset[s][1], here[2] + offset[s][2]];
+                if (v[0] | v[1] | v[2]) >= 0 {
+                    entered = true;
+                    let z = ((v[0] + bias[0]) as f64 * iz[0] + (v[1] + bias[1]) as f64 * iz[1] + (v[2] + bias[2]) as f64 * iz[2]) * inv_area;
+                    let depth = (1.0 - t.near * z) * t.z_scale;
+                    let q = (depth.max(0.0) * DEPTH_MAX as f64 + 0.5) as u32;
+                    sample_depth[s] = q;
                     let idx = (y as usize - t.y0) * t.w * SAMPLES + x as usize * SAMPLES + s;
-                    if z > t.far_iz && z as f32 > t.depth[idx] {
+                    if depth <= 1.0 && q <= t.depth[idx] {
                         pass |= 1 << s;
                     }
                 }
@@ -113,14 +155,12 @@ pub fn draw(t: &mut Target, tri: &Tri) {
             if pass == 0 {
                 continue;
             }
-            let rgba = shade_pixel(t, tri, x, y, &p, flip, area_abs);
-            let Some(c) = rgba else { continue };
-            let base = (y as usize - t.y0) * t.w * SAMPLES + x as usize * SAMPLES;
-            for s in 0..t.samples {
+            let Some(c) = shade_pixel(tri, x, y, &p, flip, area_abs) else { continue };
+            let at = (y as usize - t.y0) * t.w * SAMPLES + x as usize * SAMPLES;
+            for s in 0..samples {
                 if pass & (1 << s) != 0 {
-                    t.depth[base + s] = sample_iz[s] as f32;
-                    let dst = &mut t.color[base + s];
-                    blend(dst, c);
+                    t.depth[at + s] = sample_depth[s];
+                    blend(&mut t.color[at + s], c);
                 }
             }
         }
@@ -129,6 +169,10 @@ pub fn draw(t: &mut Target, tri: &Tri) {
 
 /// Premultiplied source over premultiplied destination.
 fn blend(dst: &mut [u8; 4], src: [f32; 4]) {
+    if src[3] >= 1.0 {
+        *dst = src.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+        return;
+    }
     let inv = 1.0 - src[3];
     for k in 0..4 {
         let v = src[k] + dst[k] as f32 / 255.0 * inv;
@@ -136,32 +180,22 @@ fn blend(dst: &mut [u8; 4], src: [f32; 4]) {
     }
 }
 
-struct Frag {
-    pos: V3,
-    nrm: V3,
-    uv: [f64; 2],
-}
-
-fn interp(tri: &Tri, l: [f64; 3]) -> Frag {
+/// Perspective-correct barycentric weights.
+fn weights(tri: &Tri, l: [f64; 3]) -> [f64; 3] {
     let w = [l[0] * tri.v[0].iz, l[1] * tri.v[1].iz, l[2] * tri.v[2].iz];
     let sum = w[0] + w[1] + w[2];
-    let w = [w[0] / sum, w[1] / sum, w[2] / sum];
-    let mut pos = [0.0; 3];
-    let mut nrm = [0.0; 3];
-    let mut uv = [0.0; 2];
-    for i in 0..3 {
-        for k in 0..3 {
-            pos[k] += w[i] * tri.v[i].pos[k];
-            nrm[k] += w[i] * tri.v[i].nrm[k] as f64;
-        }
-        for k in 0..2 {
-            uv[k] += w[i] * tri.v[i].uv[k];
-        }
-    }
-    Frag { pos, nrm, uv }
+    [w[0] / sum, w[1] / sum, w[2] / sum]
 }
 
-fn shade_pixel(t: &Target, tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip: bool, area: f64) -> Option<[f32; 4]> {
+fn uv_at(tri: &Tri, w: [f64; 3]) -> [f64; 2] {
+    [0, 1].map(|k| w[0] * tri.v[0].uv[k] + w[1] * tri.v[1].uv[k] + w[2] * tri.v[2].uv[k])
+}
+
+fn mix3(w: [f64; 3], a: V3, b: V3, c: V3) -> V3 {
+    [0, 1, 2].map(|k| w[0] * a[k] + w[1] * b[k] + w[2] * c[k])
+}
+
+fn shade_pixel(tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip: bool, area: f64) -> Option<[f32; 4]> {
     let bary = |px: f64, py: f64| -> [f64; 3] {
         let q = ((px * 256.0) as i64, (py * 256.0) as i64);
         let mut l = [0.0; 3];
@@ -173,16 +207,17 @@ fn shade_pixel(t: &Target, tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip:
         l
     };
     let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
-    let f = interp(tri, bary(cx, cy));
+    let w = weights(tri, bary(cx, cy));
+    let uv = uv_at(tri, w);
     let m = tri.material;
     // texture level from the screen-space change of the coordinates
     let mut lod = 0.0;
     if let Some(tex) = m.diffuse_map.as_ref().or(m.self_illum_map.as_ref()) {
-        let fx = interp(tri, bary(cx + 1.0, cy));
-        let fy = interp(tri, bary(cx, cy + 1.0));
+        let ux = uv_at(tri, weights(tri, bary(cx + 1.0, cy)));
+        let uy = uv_at(tri, weights(tri, bary(cx, cy + 1.0)));
         let (tw, th) = (tex.width() as f64, tex.height() as f64);
-        let dx = ((fx.uv[0] - f.uv[0]) * tw).hypot((fx.uv[1] - f.uv[1]) * th);
-        let dy = ((fy.uv[0] - f.uv[0]) * tw).hypot((fy.uv[1] - f.uv[1]) * th);
+        let dx = ((ux[0] - uv[0]) * tw).hypot((ux[1] - uv[1]) * th);
+        let dy = ((uy[0] - uv[0]) * tw).hypot((uy[1] - uv[1]) * th);
         let rho = dx.max(dy);
         lod = if rho > 1.0 { rho.log2() } else { 0.0 };
     }
@@ -192,29 +227,28 @@ fn shade_pixel(t: &Target, tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip:
     let uniform = [dc.r as f32 * k, dc.g as f32 * k, dc.b as f32 * k, dc.a as f32];
     let mut diffuse = uniform;
     if let Some(tex) = &m.diffuse_map {
-        let c = tex.sample(f.uv[0], f.uv[1], lod);
+        let c = tex.sample(uv[0], uv[1], lod);
         diffuse = [c[0] * uniform[0], c[1] * uniform[1], c[2] * uniform[2], c[3] * uniform[3]];
     }
     if diffuse[3] == 0.0 {
         return None;
     }
-    let n = norm(f.nrm);
-    let e = norm([t.eye[0] - f.pos[0], t.eye[1] - f.pos[1], t.eye[2] - f.pos[2]]);
-    let ne = dot(n, e);
-    let refl = [e[0] - 2.0 * ne * n[0], e[1] - 2.0 * ne * n[1], e[2] - 2.0 * ne * n[2]];
+    // the normal map is empty, so the normal is the tangent-space z axis
+    let e = norm(mix3(w, tri.v[0].eye, tri.v[1].eye, tri.v[2].eye));
+    let refl = [e[0], e[1], -e[2]];
     let power = m.specular_power;
     let mut d = [0f64; 3];
     let mut s = [0f64; 3];
-    for light in &tri.lighting.lights {
-        let lv = [light.pos[0] - f.pos[0], light.pos[1] - f.pos[1], light.pos[2] - f.pos[2]];
+    for (i, light) in tri.lighting.lights.iter().enumerate() {
+        let lv = mix3(w, tri.v[0].light[i], tri.v[1].light[i], tri.v[2].light[i]);
         let dist = dot(lv, lv).sqrt();
         if dist > light.range {
             continue;
         }
         let l = [lv[0] / dist, lv[1] / dist, lv[2] / dist];
         let inv = light.attn[0] + light.attn[1] * dist + light.attn[2] * dist * dist;
-        let nl = dot(n, l).clamp(0.0, 1.0);
-        let rl = (-dot(refl, l)).clamp(0.0, 1.0).powf(power);
+        let nl = l[2].clamp(0.0, 1.0);
+        let rl = if m.specular_color.is_some() { (-dot(refl, l)).clamp(0.0, 1.0).powf(power) } else { 0.0 };
         for k in 0..3 {
             let c = light.color[k] / inv;
             d[k] += nl * c;
@@ -230,11 +264,11 @@ fn shade_pixel(t: &Target, tri: &Tri, x: i64, y: i64, p: &[(i64, i64); 3], flip:
         rgb[k] = ((tri.lighting.ambient[k] + d[k]) * diffuse[k] as f64 + s[k] * spec[k]) as f32;
     }
     if let Some(tex) = &m.self_illum_map {
-        let c = tex.sample(f.uv[0], f.uv[1], lod);
+        let c = tex.sample(uv[0], uv[1], lod);
         for k in 0..3 {
             rgb[k] += c[k];
         }
     }
-    let a = diffuse[3] * tri.opacity as f32;
-    Some([rgb[0].clamp(0.0, 1.0) * tri.opacity as f32, rgb[1].clamp(0.0, 1.0) * tri.opacity as f32, rgb[2].clamp(0.0, 1.0) * tri.opacity as f32, a])
+    let o = m.opacity as f32;
+    Some([rgb[0].clamp(0.0, 1.0) * o, rgb[1].clamp(0.0, 1.0) * o, rgb[2].clamp(0.0, 1.0) * o, diffuse[3] * o])
 }

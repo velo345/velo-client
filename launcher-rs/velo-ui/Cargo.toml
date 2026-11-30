@@ -6,6 +6,7 @@ description = "The launcher's UI engine: JavaFX's CSS and layout rules, drawn wi
 
 [dependencies]
 velo-core = { path = "../velo-core" }
+velo-canvas = { path = "../velo-canvas" }
 skia-safe = { version = "0.158", features = ["gl"] }
 winit = "0.30"
 glutin = "0.32"
@@ -17,3 +18,6 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # the interface sounds
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

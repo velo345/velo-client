@@ -7,7 +7,37 @@ use velo_ui::prelude::*;
 
 /// Runs the step if it is one of these; false when the name is not ours.
 pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
+    // `-Dvelo.gateFriends` (with DumpFriends on the Java side): the Friends demo data of `runFriendsDemo`
+    if velo_system::flags::get("velo.gateFriends").is_some() && !app.net.social.is_demo() {
+        load_friends_demo(app);
+    }
     match name {
+        "05-store" => app.navigate(ui, "store-featured"),
+        "05k-plus" => app.navigate(ui, "plus"),
+        "05b-store-item" => {
+            let Some(item) = velo_core::data::store_items::all(&app.env).into_iter().next() else { return false };
+            crate::screens::store::item_pages::show_cape(app, ui, &item);
+        }
+        "05e-wings" => {
+            let all = velo_core::data::wings::all(&app.env);
+            let Some(w) = all.iter().find(|w| w.id == "shadowfang").or_else(|| all.first()).cloned() else { return false };
+            crate::screens::store::item_pages::show_wings(app, ui, &w);
+        }
+        "07-account" => app.navigate(ui, "account"),
+        // the dialog is its own window: its picture is saved here, beside the tour's
+        "07b-signin" => {
+            let win = crate::screens::account::sign_in::demo(app, ui);
+            for _ in 0..90 {
+                ui.pulse(Some(16.0));
+            }
+            if let Some(out) = velo_system::flags::get("velo.gateTour") {
+                let _ = ui.save_png(win, &std::path::Path::new(&out).join("07b-signin-window.png"));
+            }
+        }
+        "05c-friends" => app.navigate(ui, "friends"),
+        "05g-party" => app.navigate(ui, "party"),
+        "05d-coins" => app.navigate(ui, "coins"),
+        "08b-referrals" => app.navigate(ui, "referrals"),
         "01b-news" => view::show_news(app, ui),
         "01c-news-post" => {
             let Some(post) = first_post(app) else { return false };
@@ -26,4 +56,33 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
 fn first_post(app: &Rc<App>) -> Option<serde_json::Value> {
     let feed = app.net.news.cached_feed()?;
     crate::screens::home::news::banner_posts(&feed).into_iter().next()
+}
+
+fn load_friends_demo(app: &Rc<App>) {
+    use velo_net::social::{Friend, FriendRequest, Me, State};
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    let rows = [
+        ("069a79f444e94726a5befca90e38aaf5", "Notch", Some("server"), Some("play.hypixel.net")),
+        ("853c80ef3c3749fdaa49938b674adae6", "jeb_", Some("singleplayer"), Some("Survival Island")),
+        ("61699b2ed3274a019f1e0ea8c3f06bc6", "Dinnerbone", Some("launcher"), None),
+        ("e6b5c088068044df9e1b9bf11792291b", "Grumm", None, None),
+    ];
+    let friends = rows
+        .iter()
+        .map(|(uuid, name, kind, detail)| Friend {
+            uuid: uuid.to_string(),
+            username: name.to_string(),
+            online: kind.is_some(),
+            activity: kind.map(|k| velo_net::social::launcher_social::Activity { kind: Some(k.into()), detail: detail.map(str::to_string) }),
+            last_seen: now - 3 * 3_600_000,
+            unread: if *name == "jeb_" { 2 } else { 0 },
+        })
+        .collect();
+    let state = State {
+        me: Some(Me { uuid: "00000000000040008000000000000001".into(), username: "TestPlayer".into(), invisible: false }),
+        friends,
+        incoming: vec![FriendRequest { uuid: "7125ba8b1c864508b92bb5c042ccfe2b".into(), username: "KrisJelbring".into(), time: now - 300_000 }],
+        ..Default::default()
+    };
+    app.net.social.load_demo(state, Default::default());
 }

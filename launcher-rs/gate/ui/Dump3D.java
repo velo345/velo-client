@@ -30,6 +30,29 @@ public class Dump3D {
 		});
 	}
 
+	static void writeRaw(WritableImage img, File f) throws Exception {
+		int w = (int) img.getWidth(), h = (int) img.getHeight();
+		int[] px = new int[w * h];
+		img.getPixelReader().getPixels(0, 0, w, h, PixelFormat.getIntArgbPreInstance(), px, 0, w);
+		try (var o = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(f)))) {
+			for (int p : px) {
+				o.writeInt(p);
+			}
+		}
+	}
+
+	static SubScene build3(JsonObject s, double w, double h) {
+		mainCamera = null;
+		Group root = new Group();
+		for (JsonElement c : s.getAsJsonArray("nodes")) {
+			root.getChildren().add(build(c.getAsJsonObject()));
+		}
+		SubScene sub = new SubScene(root, w, h, true, s.has("aa") && !s.get("aa").getAsBoolean() ? SceneAntialiasing.DISABLED : SceneAntialiasing.BALANCED);
+		sub.setFill(s.has("fill") ? Color.web(s.get("fill").getAsString()) : Color.TRANSPARENT);
+		sub.setCamera(mainCamera);
+		return sub;
+	}
+
 	static void run(String corpus, String out) throws Exception {
 		JsonObject all = JsonParser.parseString(Files.readString(java.nio.file.Path.of(corpus))).getAsJsonObject();
 		new File(out).mkdirs();
@@ -50,6 +73,12 @@ public class Dump3D {
 			params.setFill(Color.TRANSPARENT);
 			WritableImage img = sub.snapshot(params, null);
 			javax.imageio.ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", new File(out, name + ".png"));
+			// the premultiplied pixels as the pipeline holds them: PNG readback un-premultiplies, and self-lit or
+			// translucent 3D has colour above alpha, which a PNG cannot carry
+			writeRaw(img, new File(out, name + ".raw"));
+			// and on screen: the same SubScene composited by the scene graph over an opaque background
+			Scene over = new Scene(new Group(new javafx.scene.shape.Rectangle(w, h, Color.web("#102030")), build3(s, w, h)), w, h, Color.BLACK);
+			writeRaw(over.snapshot(null), new File(out, name + "_over.raw"));
 		}
 	}
 

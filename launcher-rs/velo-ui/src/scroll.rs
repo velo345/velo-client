@@ -1105,8 +1105,8 @@ impl Ui {
         let Some(Kind::Progress(p)) = self.get(id).map(|n| &n.kind) else { return 0.0 };
         let i = self.snapped_insets(id);
         if p.circular {
-            // the spinner / pie: Modena gives it `-fx-padding` and the indicator takes a square
-            let base = 30.0;
+            // the spinner / pie: Modena gives it `-fx-padding` and the indicator takes a square; it can shrink to nothing
+            let base = if which == 0 { 0.0 } else { 30.0 };
             return base + if dim == Dim::Width { i.horizontal() } else { i.vertical() };
         }
         let bar = self.n(id).children[1];
@@ -1118,6 +1118,10 @@ impl Ui {
     }
 
     pub(crate) fn progress_max(&mut self, id: NodeId, dim: Dim, arg: f64) -> f64 {
+        // the indicator grows with its parent, the bar doesn't
+        if matches!(self.get(id).map(|n| &n.kind), Some(Kind::Progress(p)) if p.circular) {
+            return f64::MAX;
+        }
         match dim {
             Dim::Width => self.pref_width(id, arg),
             Dim::Height => self.pref_height(id, arg),

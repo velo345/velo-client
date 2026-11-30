@@ -77,6 +77,26 @@ scene("fill_bg", lights() + [{"t": "sphere", "r": 5, "mat": blue}], fill="#20283
 scene("near_clip", lights() + [{"t": "box", "w": 30, "h": 30, "d": 30, "mat": red, "transforms": rot}], z=-12)
 scene("hidpi_wide", lights() + [{"t": "box", "w": 10, "h": 10, "d": 10, "mat": red, "transforms": rot}], w=240, h=100)
 
+import math
+def cone(seg, mat, extra=None):
+    pts = [0, -7, 0]
+    tex = [0.5, 0]
+    for k in range(seg + 1):
+        a = math.pi * 2 * k / seg
+        pts += [math.cos(a) * 5, 3, math.sin(a) * 5]
+        tex += [k / seg, 1]
+    faces = []
+    for k in range(seg):
+        faces += [0, 0, k + 2, k + 2, k + 1, k + 1]
+    o = {"t": "mesh", "points": pts, "tex": tex, "faces": faces, "mat": mat, "cull": "none"}
+    o.update(extra or {})
+    return o
+scene("cone_shared", lights(100) + [cone(24, dict({"map": "stripes:64:8:#ff4d6d:#ffd84d"}, spec="#808080", power=20), {"transforms": rot})], z=-35)
+scene("cone_coarse", lights(80) + [cone(5, dict(blue, spec="#ffffff", power=8), {"transforms": rot})], z=-35)
+scene("cube_uv_smooth", lights(90) + [cube_mesh(10, 1, dict(red, spec="#ffffff", power=16), {"transforms": rot, "uv": True})])
+scene("cube_smooth_two", lights(90) + [dict(cube_mesh(10, 1, red, {"transforms": rot}), smooth=[1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 2, 2])])
+scene("scaled_group", lights(90) + [{"t": "group", "transforms": [{"k": "scale", "v": [1.8, 0.7, 1.2]}], "children": [cube_mesh(7, 1, dict(blue, spec="#ffffff", power=10), {"transforms": rot, "uv": True})]}])
+
 amb = [{"t": "ambient", "color": "#ffffff"}]
 def ap(name, mat, **kw):
     scene(name, amb + [quad(20, 20, mat)], w=40, h=40, fill="#404040ff", z=-30, **kw)

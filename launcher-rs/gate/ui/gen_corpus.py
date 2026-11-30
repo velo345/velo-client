@@ -261,11 +261,48 @@ def css_sweep():
     return scenes
 
 
+MONO = "-fx-font-family: 'Monocraft'; -fx-font-size: 13px; -fx-fill: white;"
+
+
+def requests():
+    """Constructs screen agents asked about."""
+    icon = box(15, 15)
+    menu = n('HBox', None, spacing=10, children=[
+        n('MenuButton', 'glass-button', text='Import', graphic=icon),
+        n('MenuButton', 'profile-menu glass-button', text='Profile', graphic=box(15, 15)),
+        n('MenuButton', None, text='Plain'),
+        B('Import', 'glass-button', graphic=box(15, 15)),
+    ])
+    baseline = n('HBox', None, spacing=8, alignment='BASELINE_LEFT', prefW=500, maxW=500, children=[
+        L('Installed packs', 'section-title'), n('Region', hgrow='ALWAYS'), B('Add', 'glass-button'), L('small', 'settings-row-label')])
+    flows = n('VBox', None, spacing=8, prefW=420, maxW=420, fill=True, children=[
+        n('TextFlow', None, lineSpacing=1, children=[n('Text', None, text='A Minecraft Server', style=MONO), n('Text', None, text=' - struck', style=MONO, strike=True)]),
+        n('TextFlow', None, lineSpacing=1, children=[n('Text', None, text='Line one\nline two', style=MONO)]),
+        n('TextFlow', None, children=[n('Text', None, text='Plain words and ', style="-fx-font-size: 13px; -fx-fill: white;"),
+                                      n('Text', None, text='some code', style="-fx-font-family: 'Geist Mono'; -fx-font-size: 12.5px; -fx-fill: white;"),
+                                      n('Text', None, text=' and ', style="-fx-font-size: 13px; -fx-fill: white;"),
+                                      n('Text', None, text='bold', style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-fill: white;")]),
+        n('TextFlow', None, children=[n('Text', None, text='Geist run ', style="-fx-font-family: 'Geist'; -fx-font-size: 14px; -fx-fill: white;"),
+                                      n('Text', None, text='mono', style="-fx-font-family: 'Geist Mono Medium'; -fx-font-size: 12px; -fx-fill: white;")]),
+    ])
+    others = n('HBox', None, spacing=12, children=[
+        n('ProgressIndicator', None, prefW=16, prefH=16, value=-1),
+        n('ProgressIndicator', None, prefW=16, prefH=16, value=0.5),
+        n('Group', None, children=[n('Arc', None, r=20, length=360)]),
+        n('Group', None, children=[n('Arc', None, r=20, length=-360)]),
+        n('Spinner', None, prefW=120),
+        n('Spinner', None),
+        n('ComboBox', None, items=['News', 'Update'], selected=0, editable=True, prefW=160),
+        n('ComboBox', None, items=['News', 'Update'], selected=1, prefW=160),
+    ])
+    return [scene('requests', 900, 520, n('VBox', 'root', spacing=18, padding=16, fill=False, children=[menu, baseline, flows, others]))]
+
+
 def main():
     out = os.path.join(HERE, 'corpus')
     os.makedirs(out, exist_ok=True)
     screens = [nav(), topbar(1200), topbar(760), store(), settings(900), settings(560), buttons(), text(), forms(720), forms(420), layouts(), scrolls()] + dialogs() + ridgelines()
-    for name, scenes in (('screens', screens), ('sweep', css_sweep())):
+    for name, scenes in (('screens', screens), ('sweep', css_sweep()), ('requests', requests())):
         json.dump({'scenes': scenes}, open(os.path.join(out, name + '.json'), 'w'), indent=1)
         print(name, len(scenes), 'scenes')
 

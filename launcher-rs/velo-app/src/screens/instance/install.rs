@@ -8,7 +8,7 @@ use crate::{data, skeleton, widgets};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use velo_core::data::installed_assets::{self, InstalledAsset, Kind};
 use velo_core::env::Env;
 use velo_core::instance::Instance;
@@ -32,7 +32,7 @@ fn download_and_record_once(
     folder: &Path,
     version: &ProjectVersion,
     old_filename: Option<&str>,
-    on_progress: &dyn Fn(f64),
+    on_progress: &(dyn Fn(f64) + Sync),
 ) -> anyhow::Result<()> {
     let Some(file) = version.primary_file() else { return Ok(()) };
     std::fs::create_dir_all(folder)?;
@@ -78,7 +78,7 @@ pub fn download_and_record(
     folder: &Path,
     version: &ProjectVersion,
     old_filename: Option<&str>,
-    on_progress: &dyn Fn(f64),
+    on_progress: &(dyn Fn(f64) + Sync),
 ) -> Result<(), String> {
     let name = version.primary_file().map_or_else(|| version.version_number.clone().unwrap_or_default(), |f| f.filename.clone());
     for attempt in 0..2 {
@@ -352,7 +352,7 @@ pub fn show_version_picker(
     };
     ui.on_action(cancel, move |ui, _| close(ui));
     ui.on_mouse_clicked(backdrop, move |ui, e| {
-        if e.target == Some(backdrop) {
+        if e.target == backdrop {
             close(ui);
         }
     });

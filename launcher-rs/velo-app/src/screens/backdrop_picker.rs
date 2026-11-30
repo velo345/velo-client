@@ -1,0 +1,173 @@
+//! `ui/glass/BackdropPicker`: the pixel scenes (and Velo+'s own picture) as tiles, with the glass, blur and dim sliders.
+
+use crate::{res, widgets};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use velo_ui::glass::pixel_scenes;
+use velo_ui::prelude::*;
+
+const TW: usize = 160;
+const TH: usize = 100;
+
+thread_local! {
+    static THUMBS: RefCell<HashMap<&'static str, Image>> = RefCell::default();
+}
+
+/// `BackdropPicker.Host`.
+pub struct Host {
+    pub current: String,
+    pub plus: bool,
+    pub pick: Rc<dyn Fn(&mut Ui, &str)>,
+    /// Custom: choose a picture (Velo+), or explain Velo+ to non-members.
+    pub custom: Rc<dyn Fn(&mut Ui)>,
+    pub glass_darkness: f64,
+    pub set_glass_darkness: Rc<dyn Fn(&mut Ui, f64)>,
+    pub custom_blur: f64,
+    pub custom_dim: f64,
+    pub set_custom: Rc<dyn Fn(&mut Ui, f64, f64)>,
+}
+
+fn scene_thumb(ui: &mut Ui, id: &'static str) -> NodeId {
+    let view = ui.image_view(None);
+    ui.set_fit_width(view, TW as f64);
+    ui.set_fit_height(view, TH as f64);
+    ui.set_smooth(view, true);
+    if let Some(cached) = THUMBS.with(|t| t.borrow().get(id).cloned()) {
+        ui.set_image(view, Some(cached));
+        return view;
+    }
+    let render = move || {
+        let scene = pixel_scenes::render(Some(id));
+        let mut out = vec![0u32; TW * TH];
+        // point sampling keeps the pixel-art look
+        for y in 0..TH {
+            for x in 0..TW {
+                out[y * TW + x] = scene.base[(y * pixel_scenes::H / TH) * pixel_scenes::W + x * pixel_scenes::W / TW];
+            }
+        }
+        out
+    };
+    let done = move |ui: &mut Ui, out: Vec<u32>| {
+        if let Some(image) = Image::from_argb(TW, TH, &out) {
+            THUMBS.with(|t| t.borrow_mut().insert(id, image.clone()));
+            if ui.exists(view) {
+                ui.set_image(view, Some(image));
+            }
+        }
+    };
+    if crate::app::app().tour {
+        let out = render();
+        done(ui, out);
+    } else {
+        widgets::background(ui, render, done);
+    }
+    view
+}
+
+fn tile(ui: &mut Ui, host: &Rc<Host>, id: &'static str, name: &str, art: NodeId) -> NodeId {
+    let frame = ui.stack(&[art]);
+    ui.set_min_size(frame, TW as f64, TH as f64);
+    ui.set_max_size(frame, TW as f64, TH as f64);
+    widgets::round_clip(ui, frame, TW as f64, TH as f64, 18.0);
+    let label = widgets::label(ui, name, &["bg-tile-name"]);
+    let tile = ui.vbox(6.0, &[frame, label]);
+    ui.add_classes(tile, &["bg-tile", if host.current == id { "bg-tile-on" } else { "bg-tile-off" }]);
+    ui.set_padding(tile, 5.0);
+    let host = host.clone();
+    ui.on_mouse_clicked(tile, move |ui, _| {
+        if id == "custom" {
+            (host.custom.clone())(ui);
+        } else {
+            (host.pick.clone())(ui, id);
+        }
+    });
+    tile
+}
+
+fn slider_row(ui: &mut Ui, name: &str, low: &str, high: &str, value: f64, on_change: Rc<dyn Fn(&mut Ui, f64)>) -> NodeId {
+    let title = widgets::label(ui, name, &["t-strong"]);
+    ui.set_min_width(title, 54.0);
+    let slider = ui.slider(0.0, 1.0, value);
+    ui.set_hgrow(slider, Priority::Always);
+    let last = Rc::new(Cell::new(value));
+    let apply = {
+        let on_change = on_change.clone();
+        Rc::new(move |ui: &mut Ui| {
+            let v = ui.slider_value(slider);
+            if (v - last.replace(v)).abs() > f64::EPSILON {
+                on_change(ui, v);
+            }
+        })
+    };
+    // after a drag, a click on the track or a key
+    {
+        let apply = apply.clone();
+        ui.on_mouse_released(slider, move |ui, _| apply(ui));
+    }
+    ui.listen(slider, Prop::Value, move |ui, s| {
+        if !ui.is_value_changing(s) {
+            apply(ui);
+        }
+    });
+    let lo = widgets::label(ui, low, &["t-muted"]);
+    let hi = widgets::label(ui, high, &["t-muted"]);
+    let row = ui.hbox(10.0, &[title, lo, slider, hi]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_max_width(row, 560.0);
+    row
+}
+
+pub fn build(ui: &mut Ui, host: Host) -> NodeId {
+    let host = Rc::new(host);
+    let tiles = ui.flow(10.0, 10.0, &[]);
+    for info in pixel_scenes::ALL {
+        let art = scene_thumb(ui, info.id);
+        let t = tile(ui, &host, info.id, info.name, art);
+        ui.add(tiles, t);
+    }
+    let glyph = icons::icon(ui, "image", 20.0, Rgba::web("#E4E4E8"));
+    let art = ui.stack(&[glyph]);
+    ui.add_class(art, "bg-tile-custom");
+    let badge = ui.image_view(res::resource("badges/plus.png", 42.0, 28.0));
+    ui.set_fit_width(badge, 21.0);
+    ui.set_fit_height(badge, 14.0);
+    ui.set_child_alignment(badge, Pos::TopRight);
+    ui.set_margin(badge, 6.0);
+    ui.add(art, badge);
+    let custom = tile(ui, &host, "custom", "Custom", art);
+    ui.add(tiles, custom);
+    let boxed = ui.vbox(12.0, &[tiles]);
+    let glass = slider_row(ui, "Glass", "Clear", "Dark", host.glass_darkness, host.set_glass_darkness.clone());
+    ui.add(boxed, glass);
+    if host.current == "custom" && host.plus {
+        let values = Rc::new(Cell::new((host.custom_blur, host.custom_dim)));
+        let set = host.set_custom.clone();
+        let (v, s) = (values.clone(), set.clone());
+        let blur = slider_row(
+            ui,
+            "Blur",
+            "Sharp",
+            "Soft",
+            host.custom_blur,
+            Rc::new(move |ui, value| {
+                v.set((value, v.get().1));
+                s(ui, v.get().0, v.get().1);
+            }),
+        );
+        let (v, s) = (values.clone(), set.clone());
+        let dim = slider_row(
+            ui,
+            "Dim",
+            "Bright",
+            "Dark",
+            host.custom_dim,
+            Rc::new(move |ui, value| {
+                v.set((v.get().0, value));
+                s(ui, v.get().0, v.get().1);
+            }),
+        );
+        ui.add_all(boxed, &[blur, dim]);
+    }
+    boxed
+}

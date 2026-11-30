@@ -13,4 +13,5 @@ if [ "${1:-}" != "--rust-only" ] || [ ! -d "$work/java" ]; then
 fi
 rm -rf "$work/rust"
 "$here/../../target/debug/examples/scene3d_gate" "$here/corpus/scene3d.json" "$work/rust" > "$work/rust.log" || exit 1
-"$here/../../target/debug/examples/pixdiff" "$work/java" "$work/rust" "$work/diff"
+"$here/rawdiff.py" "$work/java" "$work/rust"
+"$here/../../target/debug/examples/pixdiff" "$work/java" "$work/rust" "$work/diff" > "$work/pixdiff.log"

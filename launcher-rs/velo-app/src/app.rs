@@ -61,6 +61,10 @@ struct State {
     skin_checked: HashMap<String, Instant>,
     available_update: Option<Release>,
     launcher_update_ready: bool,
+    /// Set when the owner marked this version too old: Play asks to update first.
+    required_update: Option<velo_system::update_service::Policy>,
+    /// Every new version pops up once per start.
+    popup_shown_for: Option<String>,
 }
 
 /// The shell's nodes, made once.
@@ -225,7 +229,30 @@ impl App {
             "home" => home::show(self, ui),
             "library" => screens::library::show(self, ui),
             "settings" => screens::settings::show(self, ui),
+            "servers" => screens::servers::show(self, ui),
+            "themes" => screens::theme_editor::show(self, ui),
+            "client-import" => screens::client_import::show(self, ui),
+            "new-profile" => screens::instance_edit::create_new(ui),
+            "join-code" => screens::profile_code::join_and_open(ui),
             "news" => screens::news::view::show_news(self, ui),
+            "coins" => screens::store::coins::show(self, ui),
+            "referrals" => screens::store::referral::show(self, ui),
+            "store" => screens::store::view::show(self, ui),
+            "store-featured" => {
+                screens::store::view::show_tab(screens::store::view::Page::Featured);
+                screens::store::view::show(self, ui)
+            }
+            "plus" => {
+                screens::store::view::show_tab(screens::store::view::Page::Plus);
+                screens::store::view::show(self, ui)
+            }
+            "account" => screens::account::profile::show(self, ui),
+            "friends" => screens::social::friends::show(self, ui),
+            "party" => screens::social::friends::show_party(self, ui),
+            "profile" => match self.current_profile() {
+                Some(instance) => screens::instance::show(self, ui, &instance),
+                None => screens::library::show(self, ui),
+            },
             other => screens::not_ported::show(self, ui, other),
         }
     }
@@ -481,10 +508,16 @@ impl App {
         );
     }
 
-    /// The running game's log page (`RunningInstanceView`) is not ported yet.
+    /// `showRunningInstance`: the game's log page.
     pub fn show_running_instance(self: &Rc<Self>, ui: &mut Ui, running: Arc<RunningInstance>) {
         self.set_active_page(ui, "");
-        screens::not_ported::build(self, ui, &format!("The log of {} ({})", data::name_of(&running.instance), running.log_file.display()));
+        let page = screens::running_instance::build(
+            ui,
+            running,
+            Rc::new(|ui| crate::app::app().navigate(ui, "home")),
+            Rc::new(|ui| crate::app::app().refresh_launch_bar(ui)),
+        );
+        self.set_content(ui, page);
     }
 
     pub fn show_news_post(self: &Rc<Self>, ui: &mut Ui, post: &Value) {
@@ -609,19 +642,95 @@ impl App {
             move || velo_system::update_flow::check_for_updates(&updater, false),
             move |ui, checked| {
                 let app = app();
-                app.state.borrow_mut().available_update = checked.available.clone();
+                if let Some(problem) = &checked.didnt_install {
+                    let folder = app.updater.log_file().parent().map(std::path::Path::to_path_buf);
+                    screens::error_dialog::show(ui, "Update didn't install", problem, None, folder);
+                }
+                {
+                    let mut s = app.state.borrow_mut();
+                    s.available_update = checked.available.clone();
+                    s.required_update = checked.required.clone().filter(|_| checked.available.is_some());
+                }
                 app.refresh_notification_dot(ui);
+                if let (Some(policy), Some(release)) = (app.required_update(), checked.available.clone()) {
+                    // a hotfix everyone needs: don't wait for the bell
+                    screens::update_dialog::show(ui, release, Some(policy.message.unwrap_or_default()));
+                } else if let (false, Some(release)) = (checked.background, checked.available.clone()) {
+                    app.offer_update(ui, &release);
+                }
                 if let (true, Some(release)) = (checked.background, checked.available) {
-                    let updater = app.updater.clone();
-                    widgets::background(
-                        ui,
-                        move || velo_system::update_flow::background_update(&updater, &release, &|_| {}),
-                        |ui, outcome| {
-                            if outcome == velo_system::update_flow::Background::LauncherReady {
-                                app_state_ready(ui);
-                            }
-                        },
-                    );
+                    app.background_update(ui, release);
+                }
+            },
+        );
+    }
+
+    pub fn required_update(&self) -> Option<velo_system::update_service::Policy> {
+        self.state.borrow().required_update.clone()
+    }
+
+    /// Every new version pops up once per start, not only a dot on the bell.
+    fn offer_update(&self, ui: &mut Ui, release: &Release) {
+        let automatic = data::settings(&self.env).auto_update && self.updater.packaged();
+        if self.launcher_update_ready() || automatic || screens::update_popup::is_open() {
+            return;
+        }
+        if self.state.borrow().popup_shown_for.as_deref() == Some(release.version.as_str()) {
+            return;
+        }
+        self.state.borrow_mut().popup_shown_for = Some(release.version.clone());
+        let post = screens::update_popup::post_for(self.news_feed().as_ref(), &release.version);
+        let actions = screens::update_popup::actions(release, false);
+        screens::update_popup::show(
+            ui,
+            post.as_ref(),
+            "UPDATE AVAILABLE",
+            &format!("{}  \u{2192}  {}", self.env.app_version, release.version),
+            &format!("Velo Client {}", release.version),
+            &release.notes,
+            "Takes about a minute. Your profiles and settings stay as they are.",
+            actions,
+        );
+    }
+
+    /// `backgroundUpdate`: new mod builds install right away, the new launcher is prepared, then "Restart to update".
+    pub fn background_update(&self, ui: &mut Ui, release: Release) {
+        let updater = self.updater.clone();
+        let shown = release.clone();
+        widgets::background(
+            ui,
+            move || velo_system::update_flow::background_update(&updater, &release, &|_| {}),
+            move |ui, outcome| {
+                use velo_system::update_flow::Background;
+                let app = app();
+                match outcome {
+                    Background::LauncherReady => {
+                        app_state_ready(ui);
+                        screens::update_popup::show_ready(ui, &shown);
+                    }
+                    Background::ModsInstalled => {
+                        app.state.borrow_mut().available_update = None;
+                        app.refresh_notification_dot(ui);
+                        if !screens::update_popup::is_open() {
+                            let post = screens::update_popup::post_for(app.news_feed().as_ref(), &shown.version);
+                            let got_it = screens::update_popup::Action {
+                                label: "Got it",
+                                primary: true,
+                                run: Rc::new(|ui, h| h.close(ui)),
+                            };
+                            screens::update_popup::show(
+                                ui,
+                                post.as_ref(),
+                                "INSTALLED",
+                                &format!("Velo {}", shown.version),
+                                &format!("Velo Client {}", shown.version),
+                                &shown.notes,
+                                "Already installed - your next game start uses it.",
+                                vec![got_it],
+                            );
+                        }
+                    }
+                    Background::Nothing => {}
                 }
             },
         );
@@ -734,9 +843,9 @@ impl App {
         );
     }
 
-    /// The sign-in dialog (`SignInDialog`) is not ported yet.
+    /// `beginSignIn`.
     pub fn begin_sign_in(self: &Rc<Self>, ui: &mut Ui) {
-        self.show_placeholder_alert(ui, "Sign-in failed", "Signing in isn't part of this launcher yet.");
+        screens::account::sign_in::begin(self, ui);
     }
 
     /// `requireSignedIn`: a session good for a game, refreshed when needed.
@@ -1124,6 +1233,7 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
     app.net.social.add_party_listener(move |_| party());
     let social = post(ui, |a, ui| a.refresh_friends_badge(ui));
     app.net.social.add_listener(move |_| social());
+    screens::social_events::install(app, ui);
 }
 
 fn app_of_thread() -> Rc<App> {

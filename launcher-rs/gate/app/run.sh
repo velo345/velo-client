@@ -13,17 +13,24 @@ if [ $rust_only = 0 ]; then "$here/ref.sh" "$steps" >/dev/null || exit 1; fi
 bin=$here/../../target/debug/velo-launcher
 "$here/fixtures.py" "$work/home-rust" || exit 1
 # what the Java launcher carries inside its jar (gamejars/, modconfig/), for the profiles in the fixtures
-if [ ! -f "$work/resources/gamejars/1.21.11.vulkan" ]; then
+if [ ! -d "$work/resources/gamejars" ]; then
 	mkdir -p "$work/unpack" "$work/resources"
 	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}/launcher.jar" 'net/veloclient/launcher/modconfig/*' 'net/veloclient/launcher/gamejars/1.21.11.jar' \
-		'net/veloclient/launcher/gamejars/1.21.4.jar' 'net/veloclient/launcher/gamejars/26.2.jar' 'net/veloclient/launcher/gamejars/1.8.9.jar' 'net/veloclient/launcher/gamejars/*.vulkan' -d "$work/unpack"
+		'net/veloclient/launcher/gamejars/1.21.4.jar' 'net/veloclient/launcher/gamejars/26.2.jar' 'net/veloclient/launcher/gamejars/1.8.9.jar' 'net/veloclient/launcher/gamejars/*.vulkan' 2>/dev/null -d "$work/unpack"
 	cp -r "$work/unpack/net/veloclient/launcher/." "$work/resources/"
 	rm -rf "$work/unpack"
 fi
 rm -rf "$work/rust"; mkdir -p "$work/rust" "$work/runtime"
+# the bundled Store art (wings, pets, cloaks)
+if [ ! -d "$work/resources/wings" ]; then
+	mkdir -p "$work/unpack" "$work/resources"
+	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}/launcher.jar" 'net/veloclient/launcher/wings/*' 'net/veloclient/launcher/pets/*' 'net/veloclient/launcher/store/*' -d "$work/unpack"
+	cp -r "$work/unpack/net/veloclient/launcher/." "$work/resources/"
+	rm -rf "$work/unpack"
+fi
 # env -i: nothing of the real session (display, D-Bus, accounts) reaches the launcher
 env -i HOME="$work/home-rust" PATH=/usr/bin:/bin LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$work/runtime" JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto \
-	unshare -rn timeout 200 "$bin" "-Dvelo.gateTour=$work/rust" "-Dvelo.gateSteps=$steps" "-Dvelo.launcherTour=$work/rust" -Dvelo.dev=true "-Dvelo.resources=$work/resources" > "$work/rust.log" 2>&1
+	unshare -rn timeout 200 "$bin" "-Dvelo.gateTour=$work/rust" "-Dvelo.gateSteps=$steps" ${VELO_GATE_SCRIPT:+-Dvelo.gateScript=$VELO_GATE_SCRIPT} "-Dvelo.launcherTour=$work/rust" -Dvelo.dev=true "-Dvelo.resources=$work/resources" ${VELO_GATE_FLAGS:-} > "$work/rust.log" 2>&1
 code=$?
 [ $code = 0 ] || { echo "rust launcher ended with $code"; tail -20 "$work/rust.log"; exit 1; }
 "$here/compare.py" "$work/java" "$work/rust"

@@ -212,6 +212,7 @@ impl Ui {
                 if which == MAXI {
                     MAX
                 } else {
+                    let fill = fill && self.fills_height(id);
                     self.compute_box(id, true, fill, which == MIN, dim, arg)
                 }
             }
@@ -250,7 +251,13 @@ impl Ui {
                     self.compute_border(id, which == MIN, dim, arg)
                 }
             }
-            LightKind::TextFlow => self.compute_text_flow(id, which, dim, arg),
+            LightKind::TextFlow => {
+                if which == MAXI {
+                    MAX
+                } else {
+                    self.compute_text_flow(id, which, dim, arg)
+                }
+            }
             LightKind::Control => self.compute_control(id, which, dim, arg),
             LightKind::Other => 0.0,
         }
@@ -418,6 +425,9 @@ impl Ui {
             Kind::Labeled(_) => Some(self.labeled_baseline(id)),
             Kind::TextInput(_) => Some(self.text_input_baseline(id)),
             Kind::Text(_) => {
+                if let Some(span) = self.flow_span(n) {
+                    return Some(span.runs.first().map_or(0.0, |r| r.baseline - span.bounds.y));
+                }
                 let l = self.text_layout_of(id);
                 Some(l.baseline(0))
             }
@@ -769,6 +779,11 @@ impl Ui {
             max = max.max(v);
         }
         max
+    }
+
+    /// `HBox.shouldFillHeight()`: never with a baseline alignment.
+    fn fills_height(&self, id: NodeId) -> bool {
+        self.n(id).style.alignment.unwrap_or(Pos::TopLeft).vpos() != VPos::Baseline
     }
 
     fn layout_box(&mut self, id: NodeId, horizontal: bool, fill: bool) {
@@ -1585,7 +1600,10 @@ impl Ui {
         match kind {
             LightKind::Custom(c) => c.layout_children(self, id),
             LightKind::Region | LightKind::Pane => self.pane_layout_children(id),
-            LightKind::HBox(fill) => self.layout_box(id, true, fill),
+            LightKind::HBox(fill) => {
+                let fill = fill && self.fills_height(id);
+                self.layout_box(id, true, fill)
+            }
             LightKind::VBox(fill) => self.layout_box(id, false, fill),
             LightKind::Stack => self.layout_stack(id),
             LightKind::Flow => self.layout_flow(id),

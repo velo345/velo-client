@@ -50,13 +50,13 @@ Rules for porting agents: `launcher-rs/AGENTS.md`.
 | Instance create, edit, settings, icon, performance settings, graphics toggle | - |
 | Locker: skins, cloaks, wings, bodywear, auras, emotes, kill effects, pets, name style, badges | - |
 | 3D previews (skin, cloak, wings, bodywear, pets, aura, emote, kill effect) | - |
-| Store, item pages, coins, sale, referrals, web code | - |
+| Store, item pages, coins, sale, referrals, web code | built: Store 271/277 page boxes (time text, wing bob), Velo+ 228/228, cloak page 51/51, coins 195/195, referrals 142/143; wings/aura/kill-fx 3D animations missing (Wings3D, AuraFx, KillFxSound); sale pop-up, web code, bundles, wishlist, buying not compared | gate/app 05-store, 05b, 05k, 05d, 08b (demo data) |
 | Servers, server edit, rules | - |
-| Friends, party, social | - |
-| News, news post, news editor, polls, changelog, update popup / dialog | - |
+| Friends, party, social | built: friends list 156/161 offline, demo list 153/160 relative (all 7 = height under the offline banner); party page, chat, report dialog and party controller dialogs built, not compared | gate/app 05c, 05g; DumpFriends.java + rel.py |
+| News, news post, news editor, polls, changelog, update popup / dialog | part: News list, post, editor, poll editor, bug reports built (boxes within 1 px: list 239/251, post 188/193, editor 202/280 - editable tag box missing); update popup / dialog not yet | gate/app steps 01b-01d (demo feed) |
 | Media: clips, clip player, screenshots | - |
 | Settings pages, theme editor, colour picker, customize screens | - |
-| Sign-in, onboarding, client import, system check | - |
+| Sign-in, onboarding, client import, system check | part: sign-in dialog and account page built (account page 114/114 boxes; sign-in compared by eye); onboarding / import / system check: other agent | gate/app 07-account, 07b-signin |
 | Crash report, Doctor dialog and panel, repair, error, confirm, bug report, report questions | - |
 | Testing page and **tester window** (tester builds) | - |
 | Owner views (players, reports, previews, partners), Velo+ pages | - |

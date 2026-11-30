@@ -141,15 +141,15 @@ impl PackSelection {
         let s = self.clone();
         ui.add_event_handler(root, EventType::KeyPressed, move |ui, e| {
             let has = !s.inner.selected.borrow().is_empty();
-            if e.key == Some(KeyCode::Escape) && has {
+            if e.key == KeyCode::Escape && has {
                 s.clear(ui);
                 e.consume();
-            } else if e.key == Some(KeyCode::A) && e.mods.shortcut() {
+            } else if e.key == KeyCode::A && e.mods.shortcut() {
                 let keys: Vec<String> = s.inner.rows.borrow().iter().map(|(k, _)| k.clone()).collect();
                 *s.inner.selected.borrow_mut() = keys;
                 s.sync_rows(ui);
                 e.consume();
-            } else if e.key == Some(KeyCode::Delete) && has {
+            } else if e.key == KeyCode::Delete && has {
                 s.delete_selected(ui);
                 e.consume();
             }
@@ -200,7 +200,7 @@ impl PackSelection {
         if self.inner.just_entered.get() && self.inner.decorated.get() < 30 && !crate::app::app().tour {
             // the boxes pop in one after another when selection mode turns on
             ui.set_scale(check, 0.0);
-            let pop = ui.scale_transition(220.0, check, Some((0.0, 0.0)), Some((1.0, 1.0)));
+            let pop = ui.scale_transition(220.0, check, (Some(0.0), Some(0.0)), (Some(1.0), Some(1.0)));
             ui.set_interpolator(pop, velo_ui::ui_motion::back_out());
             ui.set_delay(pop, self.inner.decorated.get() as f64 * 14.0);
             ui.play(pop);

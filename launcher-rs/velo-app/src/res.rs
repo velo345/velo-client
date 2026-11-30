@@ -18,7 +18,7 @@ macro_rules! bundled {
 }
 
 bundled!(
-    "logo.png", "logo-dev.png", "velo-coin.png",
+    "logo.png", "logo-dev.png", "velo-coin.png", "velo-plus-badge.png", "badge_og.png",
     "badges/velo.png", "badges/plus.png", "badges/og.png",
     "icons/diamond.png", "icons/sword.png", "icons/shield.png", "icons/star.png", "icons/potion.png",
     "icons/compass.png", "icons/book.png", "icons/flame.png", "icons/anvil.png", "icons/skull.png",

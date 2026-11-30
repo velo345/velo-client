@@ -97,11 +97,12 @@ impl Ui {
         let kids: Vec<NodeId> = match &n.kind {
             // the bar's buttons only, in the order they are laid out
             _ if button_bar => self.content_children(id).into_iter().flat_map(|c| self.content_children(c)).filter(|&c| self.type_name(c) == "Button").collect(),
-            Kind::Labeled(l) => {
-                o.insert("text".into(), json!(l.text.to_string()));
-                let graphic = l.graphic;
-                if let Some(layout) = self.data::<crate::controls::LabelLayout>(id) {
-                    let p = self.local_to_scene(id, layout.x, layout.y);
+            Kind::Labeled(_) | Kind::Menu(_) => {
+                let words = self.menu_label(id).unwrap_or(id);
+                let graphic = self.graphic(words);
+                o.insert("text".into(), json!(self.get_text(words)));
+                if let Some(layout) = self.data::<crate::controls::LabelLayout>(words) {
+                    let p = self.local_to_scene(words, layout.x, layout.y);
                     o.insert("tx".into(), json!(round(p.x)));
                     o.insert("ty".into(), json!(round(p.y)));
                     o.insert("tw".into(), json!(round(layout.layout.width)));
@@ -115,7 +116,8 @@ impl Ui {
                 Vec::new()
             }
             Kind::Scroll(s) => s.content.into_iter().collect(),
-            Kind::ScrollBar(_) | Kind::Slider(_) | Kind::Progress(_) | Kind::TextInput(_) | Kind::Combo(_) | Kind::Menu(_) | Kind::List(_) | Kind::Tabs(_) | Kind::Titled(_) => Vec::new(),
+            Kind::ScrollBar(_) | Kind::Slider(_) | Kind::Progress(_) | Kind::TextInput(_) | Kind::Combo(_) | Kind::List(_) | Kind::Tabs(_) | Kind::Titled(_) => Vec::new(),
+            Kind::Custom(_) if self.type_name(id) == "Spinner" => Vec::new(),
             _ => self.content_children(id),
         };
         out.push(Value::Object(o));

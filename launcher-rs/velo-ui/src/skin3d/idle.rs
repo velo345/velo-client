@@ -1,0 +1,359 @@
+//! `createIdleViewer`: Home's player - every body part posed each frame by a calm idle (breathing, arm swing, the
+//! head looking around, glances, a bounce), a wave and emotes on request, studio light, the cloak and wings riding
+//! on the body. Drag to turn; it eases back.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use velo_core::data::emotes::Animation;
+use velo_core::data::gif_frames;
+
+use super::emote::{jointed_model, Joint};
+use super::model::*;
+use super::{animate_cape, Decorate, Viewer};
+use crate::color::Rgba;
+use crate::emote_figure;
+use crate::event::EventType;
+use crate::node::{Cursor, NodeId};
+use crate::scene3d::view::{sub_scene, while_shown};
+use crate::scene3d::{CullFace, Material, Mesh, Scene3D, Texture, Transform, TransformId, N3};
+use crate::ui::Ui;
+
+thread_local! {
+    static PARTY_HAT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Set on the player's Velo birthday (`EasterEggs.birthday`): the idle player wears a party hat.
+pub fn set_party_hat(on: bool) {
+    PARTY_HAT.with(|p| p.set(on));
+}
+
+/// A striped party hat on the head (`top` is the head's top in head space), slightly tilted, with a pom-pom.
+fn party_hat(s: &mut Scene3D, top: f64) -> N3 {
+    const SEGMENTS: usize = 24;
+    let (radius, height) = (3.1, 7.5);
+    let mut mesh = Mesh::new();
+    mesh.points.extend_from_slice(&[0.0, (top - height) as f32, 0.0]);
+    for k in 0..=SEGMENTS {
+        let a = std::f64::consts::PI * 2.0 * k as f64 / SEGMENTS as f64;
+        mesh.points.extend_from_slice(&[(a.cos() * radius) as f32, top as f32, (a.sin() * radius) as f32]);
+    }
+    mesh.tex_coords.extend_from_slice(&[0.5, 0.0]);
+    for k in 0..=SEGMENTS {
+        mesh.tex_coords.extend_from_slice(&[k as f32 / SEGMENTS as f32, 1.0]);
+    }
+    for k in 0..SEGMENTS as i32 {
+        mesh.faces.extend_from_slice(&[0, 0, k + 2, k + 2, k + 1, k + 1]);
+    }
+    // diagonal stripes in party colours
+    let colours = [0xFFFF_4D6Du32, 0xFFFF_D84D, 0xFF4D_C9FF, 0xFF9D_6BFF];
+    let stripes: Vec<u32> = (0..64 * 64).map(|i| colours[((i % 64 + i / 64) / 8) % 4]).collect();
+    let mesh = s.add_mesh(mesh);
+    let material = s.add_material(Material { diffuse_map: Some(Texture::from_argb(64, 64, &stripes)), ..Default::default() });
+    let cone = s.mesh_view(mesh, material);
+    s.set_cull_face(cone, CullFace::None);
+    let cream = s.add_material(Material::color(Rgba::rgb(0xff, 0xf6, 0xd8)));
+    let pompom = s.sphere(0.9, cream);
+    s.set_translate_y(pompom, top - height);
+    let hat = s.group();
+    s.add_children(hat, &[cone, pompom]);
+    s.add_transform(hat, Transform::Rotate { angle: -12.0, pivot: [0.0, top, 0.0], axis: [0.0, 0.0, 1.0] });
+    hat
+}
+
+/// The scene of the idle player.
+pub(crate) struct IdleScene {
+    pub scene: Scene3D,
+    pub root: N3,
+    pub model: N3,
+    pub rig: N3,
+    pub camera: N3,
+    pub yaw: TransformId,
+    pub joints: Vec<Joint>,
+    /// Rides on the body: cloak and wings.
+    pub on_body: N3,
+}
+
+pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
+    let mut scene = Scene3D::new();
+    let (model, joints) = jointed_model(&mut scene, skin, slim, |s, i, group, local| {
+        if i == 0 && hat {
+            let h = party_hat(s, local.cy - local.h / 2.0 - 0.02);
+            s.add_child(group, h);
+        }
+    });
+    // the cloak and the wings ride on the body: same joint transforms, then back into model space
+    let on_body = scene.group();
+    scene.share_transforms(on_body, &[joints[1].lift, joints[1].rotate[0], joints[1].rotate[1], joints[1].rotate[2]]);
+    let j = JOINTS[1];
+    scene.add_transform(on_body, Transform::Translate([-j[0], -j[1], -j[2]]));
+    scene.add_child(model, on_body);
+    let rig = scene.group();
+    scene.add_child(rig, model);
+    scene.add_transform(rig, x_rotate(-4.0));
+    let yaw = scene.add_transform(rig, y_rotate(18.0));
+    let camera = scene.camera(22.0, 0.1, 1000.0);
+    // room above the head for the idle bounce and the wave
+    scene.set_translate(camera, 0.0, -0.5, -93.0);
+    let ambient = scene.ambient_light(Rgba::rgb(118, 112, 116));
+    let light = |s: &mut Scene3D, c: Rgba, at: [f64; 3]| {
+        let l = s.point_light(c);
+        s.set_translate(l, at[0], at[1], at[2]);
+        l
+    };
+    let key = light(&mut scene, Rgba::rgb(255, 238, 226), [-70.0, -90.0, -110.0]);
+    let fill = light(&mut scene, Rgba::rgb(96, 108, 150), [110.0, -10.0, -60.0]);
+    let rim = light(&mut scene, Rgba::rgb(255, 120, 110), [40.0, -60.0, 120.0]);
+    let root = scene.group();
+    scene.add_children(root, &[rig, camera, ambient, key, fill, rim]);
+    IdleScene { scene, root, model, rig, camera, yaw, joints, on_body }
+}
+
+fn lerp(a: f64, b: f64, w: f64) -> f64 {
+    a + (b - a) * w
+}
+
+/// `Math.IEEEremainder`
+fn ieee_remainder(x: f64, y: f64) -> f64 {
+    x - (x / y).round_ties_even() * y
+}
+
+/// Blends an angle the short way round (a backflip ends at 360 and must not spin back).
+fn blend_angle(from: f64, to: f64, w: f64) -> f64 {
+    from + ieee_remainder(to - from, 360.0) * w
+}
+
+fn smooth(x: f64) -> f64 {
+    let c = x.clamp(0.0, 1.0);
+    c * c * (3.0 - 2.0 * c)
+}
+
+/// One frame's pose: per part the joint position and the Z / Y / X angles, the figure's yaw and sway.
+#[derive(Clone, Copy, Debug)]
+pub struct IdlePose {
+    pub lifts: [[f64; 3]; 6],
+    pub angles: [[f64; 3]; 6],
+    pub yaw: f64,
+    pub rig: [f64; 2],
+}
+
+/// The layered idle at `t` seconds with `wave` (0..1) at `wave_t` seconds into a wave and the viewer's drag yaw.
+pub fn idle_pose(t: f64, wave: f64, wave_t: f64, user_yaw: f64) -> IdlePose {
+    use std::f64::consts::PI;
+    let breath = (t * 1.3).sin();
+    // -1 = weight on the right leg, 1 = on the left
+    let shift = (t * 0.85).sin();
+    let glance_phase = (t % 9.0) / 9.0;
+    let glance = if glance_phase < 0.28 { (glance_phase / 0.28 * PI).sin() } else { 0.0 };
+    let glance_dir = if ((t / 9.0) as i64) % 2 == 0 { 1.0 } else { -1.0 };
+    let bounce_phase = (t % 16.0) / 16.0;
+    let bounce = if bounce_phase > 0.9 { ((bounce_phase - 0.9) / 0.1 * PI).sin() } else { 0.0 };
+    let mut lifts = JOINTS;
+    // angles[i] = [Z, Y, X]
+    let mut a = [[0.0f64; 3]; 6];
+    // waving turns them to face you
+    let yaw = (18.0 + (t * 0.31).sin() * 20.0 + glance * glance_dir * 12.0) * (1.0 - wave * 0.85) + user_yaw;
+    // head: wanders, looks further during a glance, a small nod with the breath
+    a[0][1] = (t * 0.53).sin() * 16.0 + (t * 0.21).sin() * 8.0 + glance * glance_dir * 28.0;
+    a[0][2] = (t * 0.37).sin() * 5.0 - breath * 1.5 - bounce * 4.0;
+    a[0][0] = shift * 2.5;
+    // body: rolls towards the standing leg, turns a bit with the glance
+    a[1][0] = -shift * 2.2;
+    a[1][1] = glance * glance_dir * 9.0;
+    for i in 0..4 {
+        lifts[i][1] = JOINTS[i][1] - breath * 0.14 - bounce * 0.9;
+    }
+    // arms: swing against each other, follow the glance
+    let swing = (t * 1.05).sin();
+    a[2][2] = (swing * 9.0 + glance * glance_dir * 6.0) * (1.0 - wave);
+    a[3][2] = -swing * 9.0 + glance * glance_dir * 6.0;
+    // right arm: up beside the head, the hand swinging side to side
+    let idle_arm = 5.0 + breath * 1.6 + shift.max(0.0) * 2.5 + bounce * 8.0;
+    let wave_arm = 148.0 + (wave_t * 10.5).sin() * 16.0;
+    a[2][0] = idle_arm * (1.0 - wave) + wave_arm * wave;
+    a[3][0] = -5.0 - breath * 1.6 - (-shift).max(0.0) * 2.5 - bounce * 8.0;
+    // legs: the free leg bends a little, feet settle
+    a[4][2] = (-shift).max(0.0) * -7.0 + bounce * -4.0;
+    a[5][2] = shift.max(0.0) * -7.0 + bounce * -4.0;
+    a[4][0] = 1.5 + shift * 1.2;
+    a[5][0] = -1.5 + shift * 1.2;
+    IdlePose { lifts, angles: a, yaw, rig: [shift * 0.35, (t * 1.3 + 0.6).sin() * 0.3 - bounce * 1.2] }
+}
+
+/// Blends an emote's pose over the idle one with weight `w`.
+pub fn blend_emote(pose: &mut IdlePose, emote: &[f32], w: f64, user_yaw: f64) {
+    for i in 0..6 {
+        let o = i * 6;
+        let at = [emote[o] as f64, emote[o + 1] as f64 - 8.0, emote[o + 2] as f64];
+        for k in 0..3 {
+            pose.lifts[i][k] = lerp(pose.lifts[i][k], at[k], w);
+        }
+        for (k, src) in [o + 5, o + 4, o + 3].into_iter().enumerate() {
+            pose.angles[i][k] = blend_angle(pose.angles[i][k], (emote[src] as f64).to_degrees(), w);
+        }
+    }
+    // emotes face you; the body stands still under them
+    pose.yaw = lerp(pose.yaw, 10.0 + user_yaw, w);
+    pose.rig = [lerp(pose.rig[0], 0.0, w), lerp(pose.rig[1], 0.0, w)];
+}
+
+#[derive(Default)]
+struct Requests {
+    wave: bool,
+    emote: Option<Arc<Animation>>,
+    /// a press or drag since the last frame
+    touched: bool,
+    pressed: bool,
+}
+
+/// `getProperties().get("velo.wave" / "velo.emote")`: stored on the idle viewer's node.
+#[derive(Clone)]
+pub struct IdleControl(Rc<RefCell<Requests>>);
+
+impl IdleControl {
+    /// A wave of the right hand (Home: when the launcher opens, party members arriving or leaving).
+    pub fn wave(&self) {
+        self.0.borrow_mut().wave = true;
+    }
+
+    /// Plays an emote, blended in from the idle and back out.
+    pub fn play_emote(&self, animation: Arc<Animation>) {
+        self.0.borrow_mut().emote = Some(animation);
+    }
+
+    pub fn of(ui: &Ui, node: NodeId) -> Option<IdleControl> {
+        ui.data::<IdleControl>(node).map(|c| (*c).clone())
+    }
+}
+
+/// `createIdleViewer`; `None` if the skin can't be read. Controls: [`IdleControl::of`].
+pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
+    let skin = Skin::from_png(skin_png)?;
+    let hat = PARTY_HAT.with(Cell::get);
+    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, on_body } = idle_scene(&skin, slim, hat);
+    let cape_model = super::add_cape(&mut scene, on_body, cape);
+    let view = sub_scene(ui, scene, root, camera);
+    let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
+    let wrapper = view.wrapper();
+    ui.set_data(wrapper, me.clone());
+    if let (Some(cape_model), Some(frames)) = (&cape_model, cape) {
+        animate_cape(ui, &view, cape_model, frames);
+    }
+    if let Some(decorate) = decorate {
+        decorate(ui, &view, on_body);
+    }
+    // the whole area turns the player (not just its pixels), at any time - also mid-animation
+    ui.set_pick_on_bounds(wrapper, true);
+    ui.set_cursor(wrapper, Cursor::OpenHand);
+    let requests = Rc::new(RefCell::new(Requests::default()));
+    ui.set_data(wrapper, IdleControl(requests.clone()));
+    let user_yaw = Rc::new(Cell::new(0.0f64));
+    let last_x = Rc::new(Cell::new(0.0f64));
+    let (x, r) = (last_x.clone(), requests.clone());
+    ui.on_mouse_pressed(wrapper, move |_, e| {
+        x.set(e.scene_x);
+        r.borrow_mut().touched = true;
+        e.consume();
+    });
+    let (u, r) = (user_yaw.clone(), requests.clone());
+    ui.on_mouse_dragged(wrapper, move |ui, e| {
+        u.set(u.get() + (e.scene_x - last_x.get()) * 0.6);
+        last_x.set(e.scene_x);
+        r.borrow_mut().touched = true;
+        ui.set_cursor(wrapper, Cursor::ClosedHand);
+        e.consume();
+    });
+    ui.on_mouse_released(wrapper, move |ui, _| ui.set_cursor(wrapper, Cursor::OpenHand));
+    // a click on the player ends a looping emote too
+    let r = requests.clone();
+    ui.add_event_handler(wrapper, EventType::MousePressed, move |_, _| r.borrow_mut().pressed = true);
+
+    // every player its own rhythm: a party built at the same moment used to move in lockstep
+    let phase = emote_figure::random() * 60.0;
+    let tempo = 0.88 + emote_figure::random() * 0.24;
+    let tour_wave = std::env::var_os("VELO_TOUR_WAVE").is_some();
+    let mut start: Option<u64> = None;
+    let mut last: Option<u64> = None;
+    let mut touched: Option<u64> = None;
+    let mut wave_start: Option<u64> = None;
+    let mut playing: Option<(Arc<Animation>, u64, Option<u64>)> = None;
+    while_shown(ui, wrapper, move |ui, now| {
+        let (mut want_wave, request, was_touched, pressed) = {
+            let mut r = requests.borrow_mut();
+            (std::mem::take(&mut r.wave), r.emote.take(), std::mem::take(&mut r.touched), std::mem::take(&mut r.pressed))
+        };
+        if was_touched {
+            touched = Some(now);
+        }
+        // a click ends a looping emote that has already started
+        if pressed {
+            if let Some((_, _, stop @ None)) = &mut playing {
+                *stop = Some(now);
+            }
+        }
+        if let Some(a) = request {
+            playing = Some((a, now, None));
+        }
+        let begin = *start.get_or_insert(now);
+        // the clock restarts after a pause (hidden viewer), as in Java
+        let dt = match last {
+            Some(l) if now - l < 200_000_000 => ((now - l) as f64 / 1e9).min(0.05),
+            _ => 0.0,
+        };
+        last = Some(now);
+        let t = (now - begin) as f64 / 1e9 * tempo + phase;
+        if wave_start.is_none() && tour_wave {
+            want_wave = true;
+        }
+        if want_wave {
+            wave_start = Some(now);
+        }
+        // 0..1..0 over 2.1 s: raise, wave three times, lower
+        let wave_t = wave_start.map_or(-1.0, |w| (now - w) as f64 / 1e9);
+        let mut wave = 0.0;
+        if (0.0..2.1).contains(&wave_t) {
+            wave = if wave_t < 0.35 { smooth(wave_t / 0.35) } else if wave_t > 1.65 { smooth((2.1 - wave_t) / 0.45) } else { 1.0 };
+        } else if wave_t >= 2.1 {
+            wave_start = None;
+        }
+        // after a drag the player eases back, the shortest way round
+        if touched.is_none_or(|at| now - at > 4_000_000_000) {
+            let mut u = ieee_remainder(user_yaw.get(), 360.0);
+            u -= u * (dt * 1.2).min(1.0);
+            user_yaw.set(u);
+        }
+        let mut pose = idle_pose(t, wave, wave_t, user_yaw.get());
+        if let Some((a, began, stop)) = playing.clone() {
+            let et = (now - began) as f64 / 1e9;
+            let mut stop = stop;
+            if a.looping && stop.is_none() && touched.is_some_and(|at| at > began) {
+                // dragging the player ends a looping emote
+                stop = Some(now);
+                playing = Some((a.clone(), began, stop));
+            }
+            let end = stop.map_or(if a.looping { 12.0 } else { a.duration() }, |s| (s - began) as f64 / 1e9);
+            if et > end + 0.3 {
+                playing = None;
+            } else {
+                let w = smooth(et / 0.22) * if et > end { 1.0 - smooth((et - end) / 0.3) } else { 1.0 };
+                let local = if a.looping { et % a.duration().max(0.05) } else { et.min(a.duration()) };
+                let mut e = emote_figure::REST;
+                a.pose(local * a.fps, &mut e);
+                blend_emote(&mut pose, &e, w, user_yaw.get());
+            }
+        }
+        me.set_yaw(ui, pose.yaw);
+        let joints = &joints;
+        view.update(ui, |s| apply_idle(s, joints, rig, &pose));
+    });
+    Some(wrapper)
+}
+
+pub(crate) fn apply_idle(s: &mut Scene3D, joints: &[Joint], rig: N3, pose: &IdlePose) {
+    for (i, joint) in joints.iter().enumerate() {
+        joint.set(s, pose.lifts[i], pose.angles[i]);
+    }
+    s.set_translate_x(rig, pose.rig[0]);
+    s.set_translate_y(rig, pose.rig[1]);
+}

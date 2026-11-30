@@ -117,9 +117,6 @@ fn build(s: &mut Scene3D, o: &Value, cam: &mut Option<N3>) -> N3 {
         let v = vec3(&o["scale"]);
         s.set_scale(n, v[0], v[1], v[2]);
     }
-    if let Some(a) = o["opacity"].as_f64() {
-        s.set_opacity(n, a);
-    }
     for tr in o["transforms"].as_array().cloned().unwrap_or_default() {
         let t = match tr["k"].as_str().unwrap() {
             "rotate" => {
@@ -166,6 +163,18 @@ fn main() {
             &RenderParams { width: sc["w"].as_f64().unwrap(), height: sc["h"].as_f64().unwrap(), scale: 1.0, camera: cam.unwrap(), fill, antialiasing: sc["aa"].as_bool().unwrap_or(true) },
         );
         let ms = t.elapsed().as_secs_f64() * 1000.0;
+        let raw: Vec<u8> = frame.argb.iter().flat_map(|p| p.to_be_bytes()).collect();
+        std::fs::write(out.join(format!("{name}.raw")), raw).unwrap();
+        // the on-screen path: the picture drawn by Skia over an opaque background, as a Canvas node draws it
+        let (w, h) = (frame.w as i32, frame.h as i32);
+        let mut surface = velo_ui::skia::surfaces::raster_n32_premul((w, h)).expect("surface");
+        surface.canvas().clear(velo_ui::skia::Color::from_rgb(0x10, 0x20, 0x30));
+        surface.canvas().draw_image(frame.to_image().expect("image").skia(), (0, 0), None);
+        let info = velo_ui::skia::ImageInfo::new((w, h), velo_ui::skia::ColorType::BGRA8888, velo_ui::skia::AlphaType::Premul, None);
+        let mut bytes = vec![0u8; (w * h * 4) as usize];
+        assert!(surface.read_pixels(&info, &mut bytes, (w * 4) as usize, (0, 0)));
+        let over: Vec<u8> = bytes.chunks_exact(4).flat_map(|c| [c[3], c[2], c[1], c[0]]).collect();
+        std::fs::write(out.join(format!("{name}_over.raw")), over).unwrap();
         let png = frame.to_image().and_then(|i| i.encode_png()).expect("png");
         std::fs::write(out.join(format!("{name}.png")), png).unwrap();
         println!("{name}: {ms:.1} ms");

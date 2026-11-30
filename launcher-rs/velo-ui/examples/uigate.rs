@@ -113,6 +113,22 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
         "Circle" => ui.circle(f("r").unwrap_or(0.0)),
         "SVGPath" => ui.svg_path(str_of("content").unwrap()),
         "Canvas" => ui.canvas(f("w").unwrap(), f("h").unwrap()),
+        "MenuButton" => ui.menu_button("", Vec::new()),
+        "ProgressIndicator" => ui.progress_indicator(f("value").unwrap_or(0.4)),
+        "Spinner" => ui.spinner(0.0, 8192.0, f("value").unwrap_or(20.0), 20.0, true),
+        "TextFlow" => {
+            let flow = ui.text_flow(&[]);
+            if let Some(v) = f("lineSpacing") {
+                ui.set_line_spacing(flow, v);
+            }
+            flow
+        }
+        "Arc" => {
+            let r = f("r").unwrap();
+            let arc = ui.shape(velo_ui::node::Geometry::Arc { cx: 0.0, cy: 0.0, rx: r, ry: r, start: 90.0, length: f("length").unwrap(), kind: velo_ui::node::ArcType::Open });
+            ui.set_style(arc, "-fx-fill: transparent; -fx-stroke: red; -fx-stroke-width: 3;");
+            arc
+        }
         other => panic!("unknown node {other}"),
     };
     for c in s.get("c").and_then(Value::as_array).into_iter().flatten() {
@@ -218,6 +234,14 @@ fn build(ui: &mut Ui, s: &Value) -> NodeId {
     if t == "Slider" {
         if let Some(v) = f("value") {
             ui.set_slider_value(n, v);
+        }
+    }
+    if let Some(v) = flag("strike") {
+        ui.set_strikethrough(n, v);
+    }
+    if let Some(v) = flag("editable") {
+        if t == "ComboBox" {
+            ui.set_combo_editable(n, v);
         }
     }
     if let Some(v) = flag("selected") {

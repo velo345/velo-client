@@ -1,6 +1,5 @@
 //! Play: `playCurrent`, `launchWithProgress` / `continueLaunch` and `--launch`. The game itself is started by
-//! velo-system's `Games`. The system check, Doctor, server rules and crash dialogs are plain alerts here until
-//! their screens are ported.
+//! velo-system's `Games`; the checks, the Doctor, server rules and the crash dialog are the screens' dialogs.
 
 use crate::app::{app, App};
 use crate::shell::toasts;
@@ -99,6 +98,11 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     let to = server.as_ref().map(|s| format!(" -> {s}")).unwrap_or_default();
     log::info(format!("[play] {name} ({}){to}, {} game(s) running", data::version_of(&instance), running::running().len()));
     toasts::show(ui, app.content(), "info", "#3ddc97", &format!("Starting {name}..."));
+    if let (Some(policy), Some(release)) = (app.required_update(), app.available_update()) {
+        app.starting.borrow_mut().remove(&id);
+        crate::screens::update_dialog::show(ui, release, Some(policy.message.unwrap_or_default()));
+        return;
+    }
     // the party follows the leader's launch
     let social = app.net.social.clone();
     let members = social.party().and_then(|p| p.get("members").and_then(|m| m.as_array()).map(Vec::len)).unwrap_or(0);
@@ -128,82 +132,71 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
             (warnings, diagnosis)
         },
         move |ui, (warnings, diagnosis)| {
-            let app = crate::app::app();
             w.busy(ui, false);
             w.show(ui, false, false);
-            let mut questions: Vec<(String, String)> = Vec::new();
-            if !warnings.is_empty() {
-                let text = warnings.iter().map(|f| format!("{}: {}", f.title, f.detail)).collect::<Vec<_>>().join("\n\n");
-                questions.push(("System check".into(), text));
-            }
-            if let Some(d) = diagnosis {
-                let crashes: Vec<String> = d
-                    .issues
-                    .iter()
-                    .filter(|i| i.severity == velo_doctor::diagnosis::Severity::Crash)
-                    .map(|i| i.title.clone())
-                    .collect();
-                if !crashes.is_empty() {
-                    questions.push(("Velo Doctor".into(), crashes.join("\n")));
-                }
-            }
-            confirm_all(&app, ui, questions, Rc::new(move |ui, go| {
+            let (instance, server) = (instance.clone(), server.clone());
+            let after_check = move |ui: &mut Ui, go: bool| {
                 let app = crate::app::app();
-                if go {
-                    continue_launch(&app, ui, instance.clone(), server.clone(), w);
-                } else {
-                    log::info(format!("[play] {}: dialog cancelled", data::name_of(&instance)));
+                if !go {
+                    log::info(format!("[play] {}: system check dialog cancelled", data::name_of(&instance)));
                     app.starting.borrow_mut().remove(data::id_of(&instance));
+                    return;
                 }
-            }));
+                let crashes = diagnosis.as_ref().is_some_and(|d| d.issues.iter().any(|i| i.severity == velo_doctor::diagnosis::Severity::Crash));
+                match diagnosis.clone().filter(|_| crashes) {
+                    Some(d) => {
+                        let (instance2, server) = (instance.clone(), server.clone());
+                        crate::screens::doctor_panel::confirm_launch(ui, &instance, d, move |ui, go| {
+                            let app = crate::app::app();
+                            if go {
+                                continue_launch(&app, ui, instance2.clone(), server.clone(), w);
+                            } else {
+                                log::info(format!("[play] {}: Doctor dialog cancelled", data::name_of(&instance2)));
+                                app.starting.borrow_mut().remove(data::id_of(&instance2));
+                            }
+                        });
+                    }
+                    None => continue_launch(&app, ui, instance.clone(), server.clone(), w),
+                }
+            };
+            if warnings.is_empty() {
+                after_check(ui, true);
+            } else {
+                crate::screens::system_check::confirm_launch(ui, warnings, after_check);
+            }
         },
     );
 }
 
-/// "Launch anyway?" for every finding, one dialog after another.
-fn confirm_all(app: &Rc<App>, ui: &mut Ui, mut questions: Vec<(String, String)>, done: Rc<dyn Fn(&mut Ui, bool)>) {
-    if questions.is_empty() {
-        done(ui, true);
-        return;
-    }
-    let (title, text) = questions.remove(0);
-    let mut dialog = Dialog::alert(AlertType::Confirmation);
-    dialog.title = title.clone();
-    dialog.header_text = format!("{title} - launch anyway?").into();
-    dialog.content_text = text.into();
-    ui.show_alert(app.shell().win, dialog, move |ui, result| {
-        if result.is_some_and(|b| b == ButtonType::ok()) {
-            confirm_all(&crate::app::app(), ui, questions, done);
-        } else {
-            done(ui, false);
-        }
-    });
-}
-
 fn continue_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets) {
-    let id = data::id_of(&instance).to_string();
-    let mut questions = Vec::new();
+    // known server with mod rules: a heads-up about mods it doesn't allow - never a block
     if let (Some(address), false) = (server.as_deref(), app.tour) {
         use velo_core::data::server_profiles;
         if let Some(rules) = server_profiles::for_address(&app.env, Some(address)) {
             if !server_profiles::hidden(&app.env, &rules.id) {
-                let check = server_profiles::check(&app.env, &id, &rules);
+                let check = server_profiles::check(&app.env, data::id_of(&instance), &rules);
                 if !check.clean() {
-                    questions.push(("Server rules".to_string(), format!("Some mods of this profile aren't allowed on {address}.")));
+                    crate::screens::crash_report::server_rules(ui, check, move |ui, go| {
+                        let app = crate::app::app();
+                        if go {
+                            checks_done(&app, ui, instance, server, w);
+                        } else {
+                            app.starting.borrow_mut().remove(data::id_of(&instance));
+                        }
+                    });
+                    return;
                 }
             }
         }
     }
-    confirm_all(app, ui, questions, Rc::new(move |ui, go| {
-        let app = crate::app::app();
-        app.starting.borrow_mut().remove(&id);
-        if !go {
-            return;
-        }
-        log::info(format!("[play] {}: checks done", data::name_of(&instance)));
-        let (instance, server) = (instance.clone(), server.clone());
-        app.require_signed_in(ui, Rc::new(move |ui, session| start_game(&crate::app::app(), ui, instance.clone(), server.clone(), session, w)));
-    }));
+    checks_done(app, ui, instance, server, w);
+}
+
+fn checks_done(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets) {
+    // waiting for a sign-in isn't "starting": a sign-in window closed without signing in never calls back
+    app.starting.borrow_mut().remove(data::id_of(&instance));
+    log::info(format!("[play] {}: checks done", data::name_of(&instance)));
+    app.require_signed_in(ui, Rc::new(move |ui, session| start_game(&crate::app::app(), ui, instance.clone(), server.clone(), session, w)));
 }
 
 /// `LaunchProgressListener`: phase, fraction and bytes, handed to the UI thread.
@@ -328,8 +321,9 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     };
     let games = app.games.clone();
     let env = app.env.clone();
-    let mut handle = ui.handle();
+    let handle = ui.handle();
     std::thread::spawn(move || {
+        let mut handle = handle;
         let started_at = Instant::now();
         match games.launch(&instance, &account(&session), &listener, server.as_deref()) {
             Ok(result) => {
@@ -351,38 +345,54 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 let ran = started_at.elapsed();
                 log::info(format!("[play] {name}: game exited with {exit} after {} s", ran.as_secs()));
                 let stopped = running.was_stopped();
+                let started_millis = velo_net::auth::session::now_millis() - ran.as_millis() as i64;
+                // the Doctor learns from every run: fixes that helped, crashes that came back
+                let (crash, log_text) = if exit != 0 {
+                    crate::screens::crash_report::texts(&env, &instance, started_millis, Some(result.log_file.as_path()))
+                } else {
+                    (None, None)
+                };
                 let ctx = velo_doctor::context::Context::new(env.clone());
-                let text = std::fs::read_to_string(&result.log_file).ok().filter(|_| exit != 0);
-                if let Err(e) = velo_doctor::doctor::on_game_exit(&ctx, &instance, exit, ran.as_millis() as i64, stopped, None, text.as_deref()) {
+                if let Err(e) = velo_doctor::doctor::on_game_exit(&ctx, &instance, exit, ran.as_millis() as i64, stopped, crash.as_deref(), log_text.as_deref()) {
                     log::info(format!("Doctor exit check failed: {e}"));
                 }
-                let log_file = result.log_file.display().to_string();
+                let log_file = result.log_file.clone();
                 handle.run_later(move |ui| {
                     let app = crate::app::app();
                     app.check_account_skin(ui);
                     if data::settings(&app.env).minimize_on_launch && running::running().is_empty() {
                         ui.set_iconified(app.shell().win, false);
                     }
+                    // a non-zero exit after a deliberate Stop is expected - not a crash
                     if exit != 0 && !stopped {
-                        let message = format!("The game ended with exit code {exit}.\nLog: {log_file}");
-                        app.show_placeholder_alert(ui, &format!("{name} crashed"), &message);
+                        crate::screens::crash_report::show(ui, instance.clone(), exit, started_millis, Some(log_file), Rc::new(relaunch_after_fix));
                     }
                 });
             }
             Err(error) => {
                 log::info(format!("Launch of {name} failed: {error:#}"));
                 let why = velo_system::launch_errors::explain(error.as_ref());
+                let details = format!("{error:?}");
                 handle.run_later(move |ui| {
                     let app = crate::app::app();
                     app.starting.borrow_mut().remove(&id);
                     w.busy(ui, false);
                     w.show(ui, false, false);
                     let title = if why.ours { format!("Couldn't launch {name}") } else { why.title.clone() };
-                    app.show_placeholder_alert(ui, &title, &why.message);
+                    crate::screens::error_dialog::show(ui, &title, &why.message, Some(details), None);
                 });
             }
         }
     });
+}
+
+/// After a Doctor fix in the crash dialog, the profile starts again the way it was started (same server).
+fn relaunch_after_fix(ui: &mut Ui, instance: Instance) {
+    let app = crate::app::app();
+    let fresh = data::instance(&app.env, data::id_of(&instance)).unwrap_or(instance);
+    crate::screens::home::show(&app, ui);
+    let server = app.last_quick_play.borrow().get(data::id_of(&fresh)).cloned().flatten();
+    with_bar(&app, ui, fresh, server);
 }
 
 /// `minimizeWhenGameWindowOpens`.

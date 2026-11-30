@@ -1,5 +1,4 @@
 //! What can be done with a profile from anywhere (`LauncherApp.profileMenuItems`, `createNewProfile` and friends).
-//! The profile dialogs (`InstanceEditDialog`, `InstanceSettingsDialog`, `ProfileCodeDialog`) are not ported yet.
 
 use crate::app::{app, App};
 use crate::{data, widgets};
@@ -167,7 +166,6 @@ pub fn confirm_delete(ui: &mut Ui, instance: Instance) {
 }
 
 pub fn menu_items(instance: &Instance) -> Vec<MenuItem> {
-    let later = |title: &str, page: &'static str| MenuItem::new(title).action(move |ui| crate::app::app().navigate(ui, page));
     let with = |title: &str, f: fn(&mut Ui, Instance)| {
         let instance = instance.clone();
         MenuItem::new(title).action(move |ui| f(ui, instance.clone()))
@@ -175,11 +173,11 @@ pub fn menu_items(instance: &Instance) -> Vec<MenuItem> {
     let mut delete = with("Delete profile", confirm_delete);
     delete.style_classes.push("menu-item-danger".into());
     vec![
-        later("Rename & change icon", "edit-profile"),
-        later("Memory & Java settings", "profile-memory"),
+        with("Rename & change icon", crate::screens::instance_edit::edit),
+        with("Memory & Java settings", crate::screens::instance_settings::show),
         MenuItem::separator(),
         with("Duplicate profile", duplicate),
-        later("Share as code", "share-code"),
+        with("Share as code", crate::screens::profile_code::show_share),
         with("Export as .zip", export),
         MenuItem::separator(),
         delete,

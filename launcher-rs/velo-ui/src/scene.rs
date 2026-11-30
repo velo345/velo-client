@@ -63,6 +63,9 @@ impl Ui {
                 }
             }
             Kind::Text(t) => {
+                if let Some(span) = self.flow_span(n) {
+                    return span.bounds;
+                }
                 let l = text::layout_cached(&n.style.font, &t.text, t.wrapping_width, n.style.line_spacing, n.style.bounds_center);
                 let w = if t.wrapping_width > 0.0 { l.width.max(0.0) } else { l.width };
                 Bounds::new(0.0, -l.ascent, w, l.height)
@@ -231,84 +234,6 @@ impl Ui {
         }
         false
     }
-
-    // ---- TextFlow ----
-
-    pub(crate) fn compute_text_flow(&mut self, id: NodeId, which: usize, dim: crate::layout::Dim, arg: f64) -> f64 {
-        use crate::layout::Dim;
-        let i = self.insets(id);
-        let kids = self.managed_children(id);
-        let content = match dim {
-            Dim::Width => {
-                if which == 0 {
-                    // min: the widest word-ish; the longest unbreakable run of any text
-                    0.0
-                } else {
-                    kids.iter().map(|k| self.pref_width_of_text(*k)).sum::<f64>()
-                }
-            }
-            Dim::Height => {
-                let width = if arg < 0.0 { f64::MAX } else { arg - i.left - i.right };
-                self.flow_text_height(&kids, width)
-            }
-        };
-        content + if dim == Dim::Width { i.left + i.right } else { i.top + i.bottom }
-    }
-
-    fn pref_width_of_text(&mut self, k: NodeId) -> f64 {
-        match &self.n(k).kind {
-            Kind::Text(_) => self.layout_bounds(k).w,
-            _ => self.pref_width(k, -1.0),
-        }
-    }
-
-    fn flow_text_height(&mut self, kids: &[NodeId], width: f64) -> f64 {
-        let mut y = 0.0;
-        let mut x = 0.0;
-        let mut line_h = 0.0f64;
-        for &k in kids {
-            if let Kind::Text(t) = &self.n(k).kind {
-                let spec = self.n(k).style.font.clone();
-                let s = t.text.clone();
-                let l = text::layout_cached(&spec, &s, 0.0, 0.0, self.n(k).style.bounds_center);
-                let mut first = true;
-                for line in &l.lines {
-                    if !first || (x + line.width > width && x > 0.0) {
-                        y += line_h;
-                        x = 0.0;
-                        line_h = 0.0;
-                    }
-                    x += line.width;
-                    line_h = line_h.max(l.line_height);
-                    first = false;
-                }
-            }
-        }
-        y + line_h
-    }
-
-    pub(crate) fn layout_text_flow(&mut self, id: NodeId) {
-        let i = self.insets(id);
-        let width = self.n(id).width - i.left - i.right;
-        let kids = self.managed_children(id);
-        let (mut x, mut y, mut line_h) = (0.0, 0.0, 0.0f64);
-        for k in kids {
-            if !matches!(self.n(k).kind, Kind::Text(_)) {
-                self.autosize(k);
-                continue;
-            }
-            // a Text child inside a TextFlow wraps by the flow's width: lay it as one block starting at the cursor
-            let b = self.layout_bounds(k);
-            if x + b.w > width && x > 0.0 {
-                y += line_h;
-                x = 0.0;
-                line_h = 0.0;
-            }
-            self.relocate(k, i.left + x, i.top + y);
-            x += b.w;
-            line_h = line_h.max(b.h);
-        }
-    }
 }
 
 /// The area a stroked path covers, as a path.
@@ -382,12 +307,20 @@ pub(crate) fn geometry_path(g: &Geometry) -> Option<Path> {
             let oval = Rect::new((cx - rx) as f32, (cy - ry) as f32, (cx + rx) as f32, (cy + ry) as f32);
             // JavaFX angles are counter-clockwise from 3 o'clock
             let (s, l) = (-*start as f32, -*length as f32);
-            if *kind == ArcType::Round {
-                b.move_to((*cx as f32, *cy as f32));
-            }
-            b.arc_to(oval, s, l, *kind != ArcType::Round);
-            if *kind != ArcType::Open {
+            if l.abs() >= 360.0 {
+                // Skia collapses a full turn to nothing; JavaFX draws the whole ring
+                let half = 180.0f32.copysign(l);
+                b.arc_to(oval, s, half, true);
+                b.arc_to(oval, s + half, half, false);
                 b.close();
+            } else {
+                if *kind == ArcType::Round {
+                    b.move_to((*cx as f32, *cy as f32));
+                }
+                b.arc_to(oval, s, l, *kind != ArcType::Round);
+                if *kind != ArcType::Open {
+                    b.close();
+                }
             }
         }
         Geometry::Polygon { points } | Geometry::Polyline { points } => {

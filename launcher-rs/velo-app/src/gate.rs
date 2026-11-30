@@ -78,5 +78,6 @@ pub fn run(mut ui: Ui, boot: Boot, out: &Path) -> i32 {
         shoot(&mut ui, out, step);
         crate::shell::popover::hide_current(&mut ui);
     }
+    crate::gate_a::script(&app, &mut ui, out);
     0
 }

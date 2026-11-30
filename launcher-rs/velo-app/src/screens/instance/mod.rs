@@ -2,10 +2,17 @@
 //! versions, a rail of sections on the left (Mods ... Doctor) and the open section on the right. Sections are built
 //! the first time they are opened. The tabs are in the sibling modules.
 
+mod addons_card;
+mod changelog;
 mod chips;
+pub mod datapacks_tab;
 pub mod install;
+mod modpacks_tab;
 pub mod packs;
+pub mod project_detail;
+mod schematics_tab;
 mod selection;
+pub mod worlds_tab;
 
 use crate::app::App;
 use crate::screens::kit;
@@ -231,6 +238,15 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>, hea
         ui.listen(banner, Prop::Width, follow);
         ui.listen(banner, Prop::Height, follow);
     }
+    crate::screens::version_art::load(ui, &mc, move |ui, image| {
+        if !ui.exists(art) {
+            return;
+        }
+        ui.set_image(art, Some(image.clone()));
+        // crop to the banner's shape so the picture isn't squashed (Java: art stays at opacity 0 until shown)
+        let ratio = ui.width(banner).max(1.0) / ui.height(banner).max(1.0);
+        crate::screens::version_art::crop(ui, art, &image, ratio);
+    });
     let art_shade = widgets::region(ui, &["profile-banner-shade"]);
     ui.set_mouse_transparent(art_shade, true);
     let banner_box = ui.stack(&[art, art_shade, banner]);
@@ -266,25 +282,31 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>, hea
                 "Mods" => packs::build(ui, instance, Kind::Mod, host),
                 "Resource packs" => packs::build(ui, instance, Kind::ResourcePack, host),
                 "Shaders" => packs::build(ui, instance, Kind::ShaderPack, host),
-                "Worlds" => crate::screens::worlds_tab::build(ui, instance),
-                "Datapacks" => crate::screens::datapacks_tab::build(ui, instance, host),
-                "Schematics" => crate::screens::schematics_tab::build(ui, instance, host),
-                "Modpacks" => crate::screens::modpacks_tab::build(ui, instance, host),
+                "Worlds" => worlds_tab::build(ui, instance),
+                "Datapacks" => datapacks_tab::build(ui, instance),
+                "Schematics" => schematics_tab::build(ui, instance, host),
+                "Modpacks" => modpacks_tab::build(ui, instance, host),
                 _ => {
                     let built = built.clone();
                     let badge = doctor_badge.clone();
-                    crate::screens::doctor_panel::section(ui, instance, move |ui, serious| {
-                        if let Some(b) = *badge.borrow() {
-                            ui.set_text(b, &if serious == 0 { "\u{2713}".to_string() } else { serious.to_string() });
-                            ui.remove_class(b, "rail-count-ok");
-                            ui.remove_class(b, "rail-count-bad");
-                            ui.add_class(b, if serious == 0 { "rail-count-ok" } else { "rail-count-bad" });
-                            ui.set_visible(b, true);
-                        }
-                    }, move |_ui| {
+                    let reported = instance.clone();
+                    let host = crate::screens::doctor_panel::Host {
+                        shown: Rc::new(move |ui, d| {
+                            let serious = d.issues.iter().filter(|i| i.severity != velo_doctor::diagnosis::Severity::Tip).count();
+                            if let Some(b) = *badge.borrow() {
+                                set_doctor_badge(ui, b, serious);
+                            }
+                        }),
                         // the other sections were built before the fixes: they're rebuilt when opened next
-                        built.borrow_mut().retain(|k, _| k == "Doctor");
-                    })
+                        fixed: Rc::new(move |_, _| built.borrow_mut().retain(|k, _| k == "Doctor")),
+                        report: Rc::new(move |ui, d| {
+                            let ctx = velo_doctor::context::Context::new(crate::app::app().env.clone());
+                            let data = velo_doctor::doctor::report_data(&ctx, &reported, Some(d));
+                            let subject = d.issues.first().map_or_else(|| data::name_of(&reported).to_string(), |i| i.title.clone());
+                            crate::screens::bug_report::show(ui, Some(&format!("Doctor couldn't fix: {subject}")), None, Some(data));
+                        }),
+                    };
+                    crate::screens::doctor_panel::section(ui, instance, host)
                 }
             }
         })
@@ -307,7 +329,8 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>, hea
                     ui.rebuild(host, &[loading]);
                     let (id, name, built, build_section) = (id.clone(), name.to_string(), built.clone(), build_section.clone());
                     ui.run_later(move |ui| {
-                        let made = glassed(ui, build_section(ui, &name));
+                        let section = build_section(ui, &name);
+                        let made = glassed(ui, section);
                         built.borrow_mut().insert(name.clone(), made);
                         if LAST_SECTION.with(|l| l.borrow().get(&id).is_some_and(|n| *n == name)) {
                             ui.rebuild(host, &[made]);
@@ -385,6 +408,18 @@ fn nav_button(ui: &mut Ui, name: &str, count: Option<usize>) -> (NodeId, Option<
     (button, Some(badge))
 }
 
+/// The Doctor's count on its rail row: a red number, or a green tick.
+fn set_doctor_badge(ui: &mut Ui, badge: NodeId, serious: usize) {
+    if !ui.exists(badge) {
+        return;
+    }
+    ui.set_text(badge, &if serious == 0 { "\u{2713}".to_string() } else { serious.to_string() });
+    ui.remove_class(badge, "rail-count-ok");
+    ui.remove_class(badge, "rail-count-bad");
+    ui.add_class(badge, if serious == 0 { "rail-count-ok" } else { "rail-count-bad" });
+    ui.set_visible(badge, true);
+}
+
 /// The "PROFILE CHECK" card under the rail (`profileAside`'s first card).
 fn profile_check(ui: &mut Ui, instance: &Instance, open: Rc<dyn Fn(&mut Ui, &str)>, doctor_badge: Rc<RefCell<Option<NodeId>>>) -> NodeId {
     let title = widgets::label(ui, "PROFILE CHECK", &["aside-title"]);
@@ -427,15 +462,27 @@ fn profile_check(ui: &mut Ui, instance: &Instance, open: Rc<dyn Fn(&mut Ui, &str
                 &if serious == 0 { format!("Everything in this profile fits Minecraft {mc}.") } else { "The Doctor found what's wrong and can fix it in one click.".to_string() },
             );
             if let Some(b) = *doctor_badge.borrow() {
-                if ui.exists(b) {
-                    ui.set_text(b, &if serious == 0 { "\u{2713}".to_string() } else { serious.to_string() });
-                    ui.remove_class(b, "rail-count-ok");
-                    ui.remove_class(b, "rail-count-bad");
-                    ui.add_class(b, if serious == 0 { "rail-count-ok" } else { "rail-count-bad" });
-                    ui.set_visible(b, true);
-                }
+                set_doctor_badge(ui, b, serious);
             }
         },
     );
     card
+}
+
+/// `ScrollKeeper.setAll(container, view)`: the new view takes the old one's scroll positions.
+pub fn keep_scroll(ui: &mut Ui, container: NodeId, view: NodeId) {
+    let positions: Vec<f64> = ui.lookup_all_where(container, |ui, n| ui.type_name(n) == "ScrollPane").into_iter().map(|p| ui.vvalue(p)).collect();
+    ui.rebuild(container, &[view]);
+    if positions.iter().all(|v| *v == 0.0) {
+        return;
+    }
+    ui.run_later(move |ui| {
+        if !ui.exists(view) {
+            return;
+        }
+        let panes = ui.lookup_all_where(view, |ui, n| ui.type_name(n) == "ScrollPane");
+        for (pane, v) in panes.into_iter().zip(positions) {
+            ui.set_vvalue(pane, v);
+        }
+    });
 }

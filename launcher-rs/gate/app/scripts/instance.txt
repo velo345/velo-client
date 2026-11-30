@@ -1,0 +1,9 @@
+p0-library class:nav-item#1
+p1-profile text:Survival
+p2-resourcepacks text:Resource packs
+p3-worlds text:Worlds
+p4-datapacks text:Datapacks
+p5-schematics text:Schematics
+p6-modpacks text:Modpacks
+p7-doctor text:Doctor
+p8-shaders text:Shaders

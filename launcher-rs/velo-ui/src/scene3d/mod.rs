@@ -19,17 +19,20 @@ pub use material::Material;
 pub use math::{Aff, V3};
 pub use mesh::Mesh;
 pub use texture::Texture;
+pub use view::SubScene;
 
 use crate::color::Rgba;
 use raster::{Corner, Lighting, ShaderLight, Target, Tri, SAMPLES};
 
-/// Probe results (gate/ui/Probe3D*): see gate/ui/NOTES-3d.txt
+/// Settled against the real pipeline by `gate/ui/scene3d.sh`: colour uniforms are straight, an empty smoothing-group
+/// list smooths everything, node opacity does not reach 3D shapes.
 pub(crate) const COLOR_UNIFORM_PREMULTIPLIED: bool = false;
-pub(crate) const SMOOTH_WHEN_EMPTY: bool = true;
-/// Sign that turns `(p1-p0) x (p2-p0)` into the face's front normal.
-pub(crate) const NORMAL_SIGN: f64 = 1.0;
 /// Under `CullFace.BACK`, faces whose screen-space area (y down, formula in `render`) is negative are kept.
 pub(crate) const FRONT_AREA_POSITIVE: bool = false;
+
+thread_local! {
+    static BUFFERS: RefCell<(Vec<[u8; 4]>, Vec<u32>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct N3(pub u32);
@@ -85,7 +88,6 @@ struct Node {
     rotation_axis: V3,
     transforms: Vec<TransformId>,
     visible: bool,
-    opacity: f64,
     light_on: bool,
 }
 
@@ -93,9 +95,12 @@ struct Node {
 pub struct Scene3D {
     nodes: Vec<Node>,
     meshes: Vec<Mesh>,
-    normals: RefCell<Vec<Option<Arc<Vec<[f32; 3]>>>>>,
+    frames: RefCell<Vec<Option<Arc<Vec<Option<[[f32; 3]; 3]>>>>>>,
     materials: Vec<Material>,
     transforms: Vec<Transform>,
+    free_nodes: Vec<u32>,
+    free_meshes: Vec<u32>,
+    free_materials: Vec<u32>,
 }
 
 /// A rendered picture: premultiplied `0xAARRGGBB`.
@@ -128,7 +133,7 @@ impl Scene3D {
     }
 
     fn make(&mut self, kind: Kind) -> N3 {
-        self.nodes.push(Node {
+        let node = Node {
             kind,
             parent: None,
             children: Vec::new(),
@@ -138,10 +143,48 @@ impl Scene3D {
             rotation_axis: [0.0, 0.0, 1.0],
             transforms: Vec::new(),
             visible: true,
-            opacity: 1.0,
             light_on: true,
-        });
-        N3(self.nodes.len() as u32 - 1)
+        };
+        match self.free_nodes.pop() {
+            Some(i) => {
+                self.nodes[i as usize] = node;
+                N3(i)
+            }
+            None => {
+                self.nodes.push(node);
+                N3(self.nodes.len() as u32 - 1)
+            }
+        }
+    }
+
+    /// Takes a mesh view out for good and gives back its mesh and material (things that come and go: particles,
+    /// bodywear). Only for views whose mesh and material nobody else uses.
+    pub fn free_view(&mut self, n: N3) {
+        if let Some(parent) = self.nodes[n.0 as usize].parent {
+            self.remove_child(parent, n);
+        }
+        if let Kind::MeshView { mesh, material, .. } = self.nodes[n.0 as usize].kind {
+            self.free_mesh(mesh);
+            self.free_material(material);
+        }
+        self.nodes[n.0 as usize].kind = Kind::Group;
+        self.nodes[n.0 as usize].transforms.clear();
+        self.free_nodes.push(n.0);
+    }
+
+    pub fn free_mesh(&mut self, id: MeshId) {
+        if !self.free_meshes.contains(&id.0) {
+            self.meshes[id.0 as usize] = Mesh::default();
+            self.frames.borrow_mut()[id.0 as usize] = None;
+            self.free_meshes.push(id.0);
+        }
+    }
+
+    pub fn free_material(&mut self, id: MaterialId) {
+        if !self.free_materials.contains(&id.0) {
+            self.materials[id.0 as usize] = Material::default();
+            self.free_materials.push(id.0);
+        }
     }
 
     // ---- nodes ----
@@ -246,9 +289,6 @@ impl Scene3D {
     pub fn set_visible(&mut self, n: N3, v: bool) {
         self.nodes[n.0 as usize].visible = v;
     }
-    pub fn set_opacity(&mut self, n: N3, o: f64) {
-        self.nodes[n.0 as usize].opacity = o;
-    }
     pub fn set_cull_face(&mut self, n: N3, c: CullFace) {
         if let Kind::MeshView { cull, .. } = &mut self.nodes[n.0 as usize].kind {
             *cull = c;
@@ -279,24 +319,36 @@ impl Scene3D {
     pub fn set_transform(&mut self, t: TransformId, v: Transform) {
         self.transforms[t.0 as usize] = v;
     }
+    /// Adds transforms that other nodes already have: setting one moves all of them.
+    pub fn share_transforms(&mut self, n: N3, transforms: &[TransformId]) {
+        self.nodes[n.0 as usize].transforms.extend_from_slice(transforms);
+    }
     pub fn clear_transforms(&mut self, n: N3) {
         self.nodes[n.0 as usize].transforms.clear();
     }
 
     // ---- data ----
     pub fn add_mesh(&mut self, m: Mesh) -> MeshId {
+        if let Some(i) = self.free_meshes.pop() {
+            self.meshes[i as usize] = m;
+            return MeshId(i);
+        }
         self.meshes.push(m);
-        self.normals.borrow_mut().push(None);
+        self.frames.borrow_mut().push(None);
         MeshId(self.meshes.len() as u32 - 1)
     }
     pub fn mesh_mut(&mut self, id: MeshId) -> &mut Mesh {
-        self.normals.borrow_mut()[id.0 as usize] = None;
+        self.frames.borrow_mut()[id.0 as usize] = None;
         &mut self.meshes[id.0 as usize]
     }
     pub fn mesh(&self, id: MeshId) -> &Mesh {
         &self.meshes[id.0 as usize]
     }
     pub fn add_material(&mut self, m: Material) -> MaterialId {
+        if let Some(i) = self.free_materials.pop() {
+            self.materials[i as usize] = m;
+            return MaterialId(i);
+        }
         self.materials.push(m);
         MaterialId(self.materials.len() as u32 - 1)
     }
@@ -367,12 +419,12 @@ impl Scene3D {
         m
     }
 
-    fn corner_normals(&self, id: MeshId) -> Arc<Vec<[f32; 3]>> {
-        let mut cache = self.normals.borrow_mut();
+    fn corner_frames(&self, id: MeshId) -> Arc<Vec<Option<[[f32; 3]; 3]>>> {
+        let mut cache = self.frames.borrow_mut();
         if let Some(n) = &cache[id.0 as usize] {
             return n.clone();
         }
-        let n = Arc::new(self.meshes[id.0 as usize].corner_normals());
+        let n = Arc::new(self.meshes[id.0 as usize].corner_frames());
         cache[id.0 as usize] = Some(n.clone());
         n
     }
@@ -404,30 +456,37 @@ impl Scene3D {
         // lights and drawables
         let mut ambient = [0.0; 3];
         let mut lights = Vec::new();
-        let mut draws: Vec<(N3, Aff, f64)> = Vec::new();
-        self.collect(root, &self.parent_world(root), 1.0, &mut ambient, &mut lights, &mut draws);
+        let mut draws: Vec<(N3, Aff)> = Vec::new();
+        self.collect(root, &self.parent_world(root), &mut ambient, &mut lights, &mut draws);
         lights.truncate(3);
         let lighting = Lighting { ambient: [ambient[0].min(1.0), ambient[1].min(1.0), ambient[2].min(1.0)], lights };
 
         let mut tris: Vec<Tri> = Vec::new();
-        for (n, world, opacity) in &draws {
+        for (n, world) in &draws {
             let Kind::MeshView { mesh, material, cull } = &self.nodes[n.0 as usize].kind else { continue };
             let m = &self.meshes[mesh.0 as usize];
-            let normals = self.corner_normals(*mesh);
+            let frames = self.corner_frames(*mesh);
             let mat = &self.materials[material.0 as usize];
             let to_view_m = to_view.mul(world);
             for f in 0..m.face_count() {
+                if frames[f * 3].is_none() {
+                    continue;
+                }
                 let mut c = [Corner::default(); 3];
                 let mut view = [[0.0; 3]; 3];
                 for k in 0..3 {
                     let pi = m.faces[f * 6 + k * 2] as usize;
                     let ti = m.faces[f * 6 + k * 2 + 1] as usize;
                     let local = m.point(pi);
-                    c[k].pos = world.apply(local);
+                    let pos = world.apply(local);
                     view[k] = to_view_m.apply(local);
-                    let nl = normals[f * 3 + k];
-                    let nw = world.apply_dir([nl[0] as f64, nl[1] as f64, nl[2] as f64]);
-                    c[k].nrm = [nw[0] as f32, nw[1] as f32, nw[2] as f32];
+                    // `main.vert`: eye and light vectors in the corner's tangent space (world rows, not normalised)
+                    let frame = frames[f * 3 + k].unwrap_or_default().map(|v| world.apply_dir([v[0] as f64, v[1] as f64, v[2] as f64]));
+                    let local_of = |g: V3| [math::dot(g, frame[0]), math::dot(g, frame[1]), math::dot(g, frame[2])];
+                    c[k].eye = local_of(math::sub(eye, pos));
+                    for (i, light) in lighting.lights.iter().enumerate() {
+                        c[k].light[i] = local_of(math::sub(light.pos, pos));
+                    }
                     let uv = if m.tex_coords.len() >= (ti + 1) * 2 { [m.tex_coords[ti * 2] as f64, m.tex_coords[ti * 2 + 1] as f64] } else { [0.0, 0.0] };
                     c[k].uv = uv;
                 }
@@ -454,46 +513,53 @@ impl Scene3D {
                         CullFace::Front => !front,
                     };
                     if keep {
-                        tris.push(Tri { v, material: mat, lighting: &lighting, opacity: *opacity });
+                        let min_y = v.iter().fold(f64::MAX, |m, c| m.min(c.sy)) as f32;
+                        let max_y = v.iter().fold(f64::MIN, |m, c| m.max(c.sy)) as f32;
+                        tris.push(Tri { v, material: mat, lighting: &lighting, min_y, max_y });
                     }
                 }
             }
         }
 
-        // buffers: premultiplied fill colour in every sample
+        // buffers: premultiplied fill colour in every sample, kept between frames (fresh pages cost more than drawing)
         let fill = [p.fill.r * p.fill.a, p.fill.g * p.fill.a, p.fill.b * p.fill.a, p.fill.a].map(|v| (v * 255.0 + 0.5) as u8);
         let spp = if p.antialiasing { SAMPLES } else { 1 };
-        let mut color = vec![fill; w * h * SAMPLES];
-        let mut depth = vec![0f32; w * h * SAMPLES];
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(8).min((h / 16).max(1));
-        let band = h.div_ceil(threads);
-        let far_iz = 1.0 / far;
-        std::thread::scope(|s| {
-            let mut color_rest: &mut [[u8; 4]] = &mut color;
-            let mut depth_rest: &mut [f32] = &mut depth;
-            for b in 0..threads {
-                let y0 = b * band;
-                let rows = band.min(h.saturating_sub(y0));
-                if rows == 0 {
-                    break;
-                }
-                let (c, cr) = color_rest.split_at_mut(rows * w * SAMPLES);
-                let (d, dr) = depth_rest.split_at_mut(rows * w * SAMPLES);
-                color_rest = cr;
-                depth_rest = dr;
-                let tris = &tris;
-                s.spawn(move || {
-                    let mut t = Target { w, y0, rows, color: c, depth: d, eye, far_iz, samples: spp };
-                    for tri in tris.iter() {
-                        let (miny, maxy) = tri.v.iter().fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v.sy), hi.max(v.sy)));
-                        if maxy < y0 as f64 - 1.0 || miny > (y0 + rows) as f64 + 1.0 {
-                            continue;
-                        }
-                        raster::draw(&mut t, tri);
+        let (mut color, mut depth) = BUFFERS.with(|b| std::mem::take(&mut *b.borrow_mut()));
+        color.resize(w * h * SAMPLES, [0; 4]);
+        depth.resize(w * h * SAMPLES, 0);
+        // many narrow bands taken in turn: the figure sits in the middle, equal slices would leave threads idle
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(10).min((h / 16).max(1));
+        let rows_per_band = (h / (threads * 6)).max(8);
+        let z_scale = far / (far - near);
+        {
+            let bands: Vec<(usize, &mut [[u8; 4]], &mut [u32])> = color
+                .chunks_mut(rows_per_band * w * SAMPLES)
+                .zip(depth.chunks_mut(rows_per_band * w * SAMPLES))
+                .enumerate()
+                .map(|(i, (c, d))| (i * rows_per_band, c, d))
+                .collect();
+            let queue = std::sync::Mutex::new(bands);
+            let tris = &tris;
+            let work = || loop {
+                let Some((y0, c, d)) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
+                let rows = c.len() / (w * SAMPLES);
+                c.fill(fill);
+                d.fill(raster::DEPTH_MAX);
+                let mut t = Target { w, y0, rows, color: c, depth: d, near, z_scale, samples: spp };
+                for tri in tris.iter() {
+                    if tri.max_y < y0 as f32 - 1.0 || tri.min_y > (y0 + rows) as f32 + 1.0 {
+                        continue;
                     }
-                });
-            }
-        });
+                    raster::draw(&mut t, tri);
+                }
+            };
+            std::thread::scope(|s| {
+                for _ in 1..threads {
+                    s.spawn(work);
+                }
+                work();
+            });
+        }
         // resolve
         let mut argb = Vec::with_capacity(w * h);
         for px in 0..w * h {
@@ -507,6 +573,7 @@ impl Scene3D {
             let v = acc.map(|a| (a + spp as u32 / 2) / spp as u32);
             argb.push(v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]);
         }
+        BUFFERS.with(|b| *b.borrow_mut() = (color, depth));
         Frame { w, h, argb }
     }
 
@@ -517,13 +584,12 @@ impl Scene3D {
         }
     }
 
-    fn collect(&self, n: N3, parent: &Aff, opacity: f64, ambient: &mut [f64; 3], lights: &mut Vec<ShaderLight>, draws: &mut Vec<(N3, Aff, f64)>) {
+    fn collect(&self, n: N3, parent: &Aff, ambient: &mut [f64; 3], lights: &mut Vec<ShaderLight>, draws: &mut Vec<(N3, Aff)>) {
         let node = &self.nodes[n.0 as usize];
         if !node.visible {
             return;
         }
         let world = parent.mul(&self.local_matrix(n));
-        let opacity = opacity * node.opacity;
         match &node.kind {
             Kind::Ambient(c) if node.light_on => {
                 ambient[0] += c.r;
@@ -533,11 +599,11 @@ impl Scene3D {
             Kind::Point { color, attenuation, range } if node.light_on => {
                 lights.push(ShaderLight { pos: world.apply([0.0; 3]), color: [color.r, color.g, color.b], attn: *attenuation, range: *range });
             }
-            Kind::MeshView { .. } => draws.push((n, world, opacity)),
+            Kind::MeshView { .. } => draws.push((n, world)),
             _ => {}
         }
         for &c in &node.children {
-            self.collect(c, &world, opacity, ambient, lights, draws);
+            self.collect(c, &world, ambient, lights, draws);
         }
     }
 }
@@ -557,8 +623,10 @@ fn clip_near(poly: Vec<(V3, Corner)>, near: f64) -> Vec<(V3, Corner)> {
             let (ca, cb) = (&a.1, &b.1);
             let mut c = Corner::default();
             for k in 0..3 {
-                c.pos[k] = mix(ca.pos[k], cb.pos[k]);
-                c.nrm[k] = mix(ca.nrm[k] as f64, cb.nrm[k] as f64) as f32;
+                c.eye[k] = mix(ca.eye[k], cb.eye[k]);
+                for i in 0..3 {
+                    c.light[i][k] = mix(ca.light[i][k], cb.light[i][k]);
+                }
             }
             for k in 0..2 {
                 c.uv[k] = mix(ca.uv[k], cb.uv[k]);
