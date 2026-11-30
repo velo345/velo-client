@@ -1,0 +1,1 @@
+[{"id":"1","name":"A","host":" mc://play.example.net:25566/ ","port":25565},{"id":"2","name":"B","host":"[::1]:7","port":0,"instanceId":"a"},{"id":"3","name":"C","host":"::1","port":99999},{"id":"4","name":"D","host":"x.net:abc","port":19132}]
