@@ -29,7 +29,7 @@ public final class CloseRequest {
 	}
 
 	private static void tick() {
-		if (stopping || ++ticks % 20 != 0 || !Files.exists(FILE)) {
+		if (stopping || ++ticks % 20 != 0 || FileStamps.stamp(FILE) < 0) {
 			return;
 		}
 		stopping = true;
