@@ -265,7 +265,7 @@
 			"name": "Candy Cane Wings",
 			"description": "Striped candy-cane frames wrapped in evergreen, ready for the holidays.",
 			"price": 1950,
-			"status": "released",
+			"status": "hidden",
 			"collection": "yuletide",
 			"accent": "#ff4d5e",
 			"style": "feathered",

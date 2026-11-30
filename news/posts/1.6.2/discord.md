@@ -16,7 +16,7 @@ The **Advent calendar** is open, there are three brand-new 3D cloaks and a lot m
 
 **🕺 New emotes**: **Snow Angel** (the angel you draw in the snow stays glowing) and **Brrr!**
 
-**🛍️ In the Store**: Candy Cane, Snowdrift, Ice Star, Frostblade and Hellblade wings • Frost Halo and Festive auras • Santa Hat • Jingle the Reindeer (December only)
+**🛍️ In the Store**: Snowdrift, Ice Star, Frostblade and Hellblade wings • Frost Halo and Festive auras • Santa Hat • Jingle the Reindeer (December only)
 ===== (3/3)
 **🛠️ Fixes**
 - **Instant Play** no longer restarts its waiting game every 20 seconds, and Play shows it right away. Profiles on VulkanMod aren't used for it (their window can't be hidden)
