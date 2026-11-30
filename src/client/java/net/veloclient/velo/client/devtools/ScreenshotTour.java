@@ -399,23 +399,61 @@ public final class ScreenshotTour {
 						new Object[] {45, (Runnable) () -> shot(client, "rel-pause")});
 			}
 			// -Dvelo.tourEmote=<id>: plays that emote on you (third person) and shoots it every 0.4 s - dev jars + config/emotes-unlocked.txt
+			case "snowglobe" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					try (var in = java.nio.file.Files.newInputStream(java.nio.file.Path.of(System.getProperty("velo.tourCapeGif")))) {
+						net.veloclient.velo.client.cosmetics.CapeManager.equip(net.veloclient.velo.client.cosmetics.CapeManager.importAnimatedGif(
+								"Tour Snow Globe", in, net.veloclient.velo.client.cosmetics.CapePhysicsPreset.defaults(), "cape_snow_globe").id());
+					} catch (Exception e) {
+						throw new RuntimeException(e);
+					}
+					serverCommands(client, "time set 6000", "weather clear");
+					//? if <26.1 {
+					client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
+					client.player.setPitch(8);
+					//?} else {
+					/*client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+					client.player.setXRot(8);
+					*///?}
+				}});
+				Runnable jump = () -> {
+					//? if <26.1 {
+					client.player.setVelocity(0, 0.42, 0);
+					//?} else {
+					/*client.player.setDeltaMovement(0, 0.42, 0);
+					*///?}
+				};
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "snowglobe-0-calm")});
+				steps.add(new Object[] {2, jump});
+				steps.add(new Object[] {6, (Runnable) () -> shot(client, "snowglobe-1-air")});
+				steps.add(new Object[] {14, (Runnable) () -> shot(client, "snowglobe-2-landed")});
+				steps.add(new Object[] {24, (Runnable) () -> shot(client, "snowglobe-3-drift")});
+				steps.add(new Object[] {60, (Runnable) () -> shot(client, "snowglobe-4-settling")});
+				steps.add(new Object[] {160, (Runnable) () -> shot(client, "snowglobe-5-calm-again")});
+				yield steps;
+			}
 			case "emotetest" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
 				String id = System.getProperty("velo.tourEmote", "wave");
 				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear")});
+				// -Dvelo.tourEmoteFloor=<block>: stand on a wide floor of it (effects drawn on the ground need one)
+				String floor = System.getProperty("velo.tourEmoteFloor");
+				if (floor != null) steps.add(new Object[] {0, (Runnable) () -> serverCommands(client,
+						"fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 " + floor, "fill ~-6 ~ ~-6 ~6 ~4 ~6 air")});
 				steps.add(new Object[] {20, (Runnable) () -> net.veloclient.velo.module.ModuleRegistry.get("emotes").ifPresent(m ->
 						((net.veloclient.velo.client.modules.cosmetics.EmotesModule) m).play(id))});
 				// seen from the front; -Dvelo.tourEmoteBack=true keeps the emote's own camera (behind you)
 				if (!Boolean.getBoolean("velo.tourEmoteBack")) steps.add(new Object[] {2, (Runnable) () -> {
 					//? if <26.1 {
 					client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_FRONT);
-					client.player.setPitch(12);
+					client.player.setPitch(Integer.getInteger("velo.tourEmotePitch", 12));
 					//?} else {
 					/*client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
-					client.player.setXRot(12);
+					client.player.setXRot(Integer.getInteger("velo.tourEmotePitch", 12));
 					*///?}
 				}});
-				for (int i = 0; i < 12; i++) {
+				for (int i = 0; i < Integer.getInteger("velo.tourEmoteShots", 12); i++) {
 					int n = i;
 					steps.add(new Object[] {i == 0 ? 6 : 8, (Runnable) () -> shot(client, "emote-" + id + "-" + (n < 10 ? "0" : "") + n)});
 				}

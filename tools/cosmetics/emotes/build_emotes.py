@@ -38,6 +38,7 @@ RELEASED = {"wave", "cheer", "bow", "shrug", "heart", "facepalm", "backflip"}
 RELEASED |= {"gangnam_style", "macarena", "hiphop_groove", "chicken_dance", "twerk", "uprock", "soul_spin"}
 # 2026-11-30
 RELEASED |= {"freestyle", "swing_dance", "loser", "pushups"}
+RELEASED |= {"snow_angel", "shiver"}
 emote_specs.EMOTES = [e for e in emote_specs.EMOTES if e["id"] in RELEASED]
 import import_emotes as ie  # noqa: E402
 import make_sounds  # noqa: E402

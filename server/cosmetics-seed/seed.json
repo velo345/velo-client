@@ -961,6 +961,42 @@
 			}
 		},
 		{
+			"id": "cape_snow_globe",
+			"type": "cape",
+			"name": "Snow Globe",
+			"description": "A glass snow globe with a snowman, a lamp-lit cottage and drifting snow, on a mahogany stand.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "yuletide",
+			"files": {
+				"gif": "capes/snow_globe.gif"
+			}
+		},
+		{
+			"id": "cape_evergreen",
+			"type": "cape",
+			"name": "Evergreen",
+			"description": "A decorated tree turning in 3D: glass baubles, chasing fairy lights, a gold star and presents.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "yuletide",
+			"files": {
+				"gif": "capes/evergreen.gif"
+			}
+		},
+		{
+			"id": "cape_hearth",
+			"type": "cape",
+			"name": "Cozy Hearth",
+			"description": "A crackling fireplace on Christmas Eve: stockings, candles, a wreath and fairy lights.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "yuletide",
+			"files": {
+				"gif": "capes/hearth.gif"
+			}
+		},
+		{
 			"id": "cape_velo_staff",
 			"rev": 2,
 			"type": "cape",
@@ -3291,6 +3327,34 @@
 			"accent": "#7dffb0",
 			"files": {
 				"anim": "emotes/pushups.vemote.json"
+			}
+		},
+		{
+			"id": "emote_snow_angel",
+			"type": "emote",
+			"status": "testing",
+			"rev": 4,
+			"name": "Snow Angel",
+			"description": "Flop back into the snow, sweep out an angel - and it stays there, glowing.",
+			"price": 1500,
+			"collection": "yuletide",
+			"accent": "#bfe6ff",
+			"files": {
+				"anim": "emotes/snow_angel.vemote.json"
+			}
+		},
+		{
+			"id": "emote_shiver",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Brrr!",
+			"description": "Too cold. Chattering teeth, breath clouds and one enormous sneeze.",
+			"price": 1200,
+			"collection": "yuletide",
+			"accent": "#8fd8ff",
+			"files": {
+				"anim": "emotes/shiver.vemote.json"
 			}
 		}
 	]

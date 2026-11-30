@@ -462,6 +462,71 @@ def pushups(c):
     return out
 
 
+def snow_angel(c):
+    """Snow all round, a puff when he lands, flakes off every sweep - and the angel he drew glows in the snow."""
+    white = ["#ffffff", "#dff4ff"]
+    out = [fx(0, "rain", "ground", "snowflake", white, count=6, speed=0.4, life=2.8, size=0.07, dur=c.duration, radius=1.8),
+           snd(0.4, "whoosh", 0.7, 0.9), snd(1.0, "stomp", 0.45, 0.8), snd(1.0, "dust", 0.9),
+           fx(1.0, "burst", at_xyz(0, 0.25, -0.9), ["snowflake", "glow"], white, count=26, speed=2.4, life=0.9, size=0.08,
+              gravity=4.0),
+           fx(1.0, "ring", at_xyz(0, 0.0, -0.9), "ring", "#cfeaff", count=14, speed=0.4, life=0.8, size=0.07, radius=1.7)]
+    for k in range(3):
+        top = 1.3 + 0.55 + 1.1 * k
+        out += [snd(top - 0.45, "whoosh", 0.3, 1.3), snd(top, "chime", 0.3, 1.0 + 0.15 * k)]
+        for side in (-1, 1):
+            out += [fx(top, "burst", at_xyz(0.7 * side, 0.15, -1.9), "snowflake", white, count=5, speed=0.9, life=0.8,
+                       size=0.07, gravity=2.0),
+                    fx(top, "burst", at_xyz(0.45 * side, 0.12, -0.1), "snowflake", white, count=3, speed=0.7, life=0.7,
+                       size=0.06, gravity=2.0)]
+    # the imprint, drawn as the first sweep passes: two wings, the skirt and a halo
+    import math
+
+    def dot(t, x, z, color="#5cc4ff", size=0.095):
+        return fx(t, "burst", at_xyz(x, 0.04, z), "glow", color, count=1, speed=0.0, life=c.duration - t + 3.5, size=size)
+
+    for side in (-1, 1):
+        for i in range(11):
+            u = i / 10
+            a = 0.35 + 2.3 * u
+            r = 0.86
+            out.append(dot(1.3 + 0.55 * u, side * (0.31 + r * math.sin(a)), -1.375 + r * math.cos(a)))
+        for i in range(5):
+            u = i / 4
+            out.append(dot(1.3 + 0.55 * u, side * (0.22 + 0.5 * u), -0.55 + 0.55 * u))
+    for i in range(4):
+        out.append(dot(1.85, -0.5 + 0.333 * i, 0.08))
+    for i in range(9):
+        a = 2 * math.pi * i / 9
+        out.append(dot(4.9, 0.34 * math.cos(a), -2.3 + 0.17 * math.sin(a), "#ffd86a", 0.055))
+    out += [snd(6.2, "magic", 0.6),
+            fx(6.2, "burst", "above", ["star", "sparkle"], ["#ffd86a", "#ffffff"], count=16, speed=1.5, life=0.8, size=0.08),
+            fx(6.2, "flash", at_xyz(0, 0.3, -1.2), "snowflake", "#dff4ff", size=0.8, life=0.7)]
+    return out
+
+
+def shiver(c):
+    """Breath clouds, chattering teeth and one enormous sneeze."""
+    white = ["#ffffff", "#dff4ff"]
+    out = [fx(0, "rain", "ground", "snowflake", white, count=9, speed=0.55, life=2.6, size=0.07, dur=c.duration, radius=1.5),
+           fx(0, "fog", "ground", "smoke", ["#cfe4f5", "#e8f4ff"], count=4, speed=0.2, life=2.2, size=0.22, dur=c.duration - 1.0,
+              radius=0.9)]
+    for t in (0.7, 1.55, 2.4, 3.15):
+        out += [fx(t, "burst", at_xyz(0, 1.55, 0.38), "smoke", "#eaf6ff", count=3, speed=0.3, life=0.9, size=0.09, gravity=-0.3),
+                snd(t, "whoosh", 0.18, 1.7)]
+    for start in (0.85, 1.9, 2.85):
+        for i in range(4):
+            out.append(snd(start + 0.09 * i, "tap", 0.22, 1.85 + 0.1 * (i % 2)))
+    choo = 4.34
+    mouth = at_xyz(0, 1.4, 0.55)
+    out += [fx(3.6, "text", "above", text="!", color="#bfe6ff", size=0.2, life=0.6, speed=0.2),
+            snd(choo, "popper", 0.65, 1.5), snd(choo, "pop", 0.8, 0.8),
+            fx(choo, "burst", mouth, ["snowflake", "drop", "glow"], white, count=22, speed=2.8, life=0.7, size=0.08, gravity=3.0),
+            fx(choo, "flash", mouth, "snowflake", "#dff4ff", size=0.55, life=0.35),
+            fx(choo, "ring", "ground", "ring", "#cfeaff", count=10, speed=0.4, life=0.7, size=0.06, radius=1.4),
+            fx(choo + 0.05, "text", "above", text="!!", color="#ffffff", size=0.24, life=0.8, speed=0.25)]
+    return out
+
+
 def mixamo(name, start=0.0, end=None):
     return ("mixamo", name, start, end)
 
@@ -583,6 +648,15 @@ EMOTES += [
     dict(id="pushups", name="Push-Ups", src=[("seq", ["idle_to_push_up", "push_up", "push_up", "push_up_to_idle"])],
          events=pushups, price=1500, accent="#7dffb0", status="testing", hands_on_floor=True,
          desc="Drop down, three clean push-ups, back on your feet. Show-off.", tags=["troll"]),
+]
+
+# 2026-11-30: Christmas, with nothing the released game doesn't already have (testing; Advent calendar)
+EMOTES += [
+    dict(id="snow_angel", name="Snow Angel", src=[authored("snow_angel")], events=snow_angel, price=1500, accent="#bfe6ff",
+         status="testing", collection=WINTER, desc="Flop back into the snow, sweep out an angel - and it stays there, glowing.",
+         tags=["winter"]),
+    dict(id="shiver", name="Brrr!", src=[authored("shiver")], events=shiver, price=1200, accent="#8fd8ff", status="testing",
+         collection=WINTER, desc="Too cold. Chattering teeth, breath clouds and one enormous sneeze.", tags=["winter", "troll"]),
 ]
 
 # wheel / Store order of the launch set

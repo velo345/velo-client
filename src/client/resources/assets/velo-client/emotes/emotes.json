@@ -71,6 +71,14 @@
   {
    "id": "pushups",
    "name": "Push-Ups"
+  },
+  {
+   "id": "snow_angel",
+   "name": "Snow Angel"
+  },
+  {
+   "id": "shiver",
+   "name": "Brrr!"
   }
  ]
 }
