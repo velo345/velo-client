@@ -435,11 +435,42 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			return;
 		}
 		var texture = net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", TEXTURE_PATH);
-		queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture), (pose2, consumer) ->
-				emit(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z, color, u, v,
-						net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0)));
+		var layer = net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture);
+		int wearer = state.id;
+		queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> {
+			//? if >=26.2 && <26.3 {
+			if (gpu(geometry, layer, pose2.pose(), wearer)) {
+				return; // uploaded when the particles are rebuilt, each frame only the matrix
+			}
+			//?}
+			emit(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z, color, u, v,
+					net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0));
+		});
 		matrices.popPose();
 	}
+
+	//? if >=26.2 && <26.3 {
+	private static final java.util.Map<float[], int[]> GPU_COLORS = new java.util.WeakHashMap<>();
+	private static final java.util.Map<Integer, int[]> IN_ORDER = new java.util.HashMap<>();
+
+	// The particles ({x, y, z, u, v, colour} per corner, four corners a quad) through GpuCosmetics.
+	private static boolean gpu(float[] g, net.minecraft.client.renderer.rendertype.RenderType layer, org.joml.Matrix4f pose, int wearer) {
+		int vertices = g.length / 6;
+		int[] colors = GPU_COLORS.computeIfAbsent(g, key -> {
+			int[] out = new int[vertices];
+			for (int v = 0; v < vertices; v++) {
+				out[v] = Float.floatToRawIntBits(key[v * 6 + 5]);
+			}
+			return out;
+		});
+		if (IN_ORDER.size() > 256) {
+			IN_ORDER.clear();
+		}
+		int[] quads = IN_ORDER.computeIfAbsent(vertices, n -> java.util.stream.IntStream.range(0, n).toArray());
+		return GpuCosmetics.recordDynamic(java.util.List.of(wearer, "aura"), g, quads, vertices, g, 6, 0, 0, g, 6, 3, colors, 0xFFFFFFFF, layer,
+				pose, LIGHT, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+	}
+	//?}
 
 	private static void toWorld(com.mojang.blaze3d.vertex.PoseStack matrices, float bodyRot) {
 		matrices.translate(0, 1.501f, 0);
