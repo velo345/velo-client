@@ -2,9 +2,7 @@ package net.veloclient.velo.vk.mc;
 
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.function.Supplier;
 
@@ -49,7 +47,6 @@ public final class VkGpuDevice implements GpuDevice {
 	private final java.util.IdentityHashMap<String, VkSlot> slotsByName = new java.util.IdentityHashMap<>();
 	/** Sodium's terrain; only touched when Sodium is installed. */
 	SodiumTerrain terrain;
-	private final Map<VkGpuTexture, VkGpuTextureView> wholeViews = new IdentityHashMap<>();
 
 	// stand-ins for a binding nothing ever set (OpenGL reads zeros)
 	final GpuBufferSlice zeroUniform;
@@ -63,6 +60,7 @@ public final class VkGpuDevice implements GpuDevice {
 		timers = new VkTimerPool(stream);
 		presenter = new VkPresenter(core, stream, timers);
 		pipelines = new VkPipelines(core, this::slot, shaderSources, cacheDir);
+		stream.liveStats = pipelines::stats;
 		encoder = new VkCommandEncoderImpl(this);
 		maxUniformRange = core.limits.maxUniformBufferRange() & 0xFFFFFFFFL;
 		int max = getMaxTextureSize();
@@ -84,13 +82,10 @@ public final class VkGpuDevice implements GpuDevice {
 	}
 
 	VkGpuTextureView wholeView(VkGpuTexture texture) {
-		VkGpuTextureView view = wholeViews.get(texture);
-		if (view == null) {
-			wholeViews.keySet().removeIf(VkGpuTexture::isClosed);
-			view = whole(texture);
-			wholeViews.put(texture, view);
+		if (texture.wholeView == null) {
+			texture.wholeView = whole(texture);
 		}
-		return view;
+		return texture.wholeView;
 	}
 
 	VkSlot slot(String name) {

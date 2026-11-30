@@ -12,6 +12,8 @@ final class VkGpuTexture extends GpuTexture {
 	final int aspect;
 	private int views;
 	private boolean closed;
+	/** The device's own view of all levels, for clears and drawing: it goes with the texture. */
+	VkGpuTextureView wholeView;
 
 	VkGpuTexture(VkStream stream, VkCore.Image image, int aspect, int usage, String label, TextureFormat format, int width, int height,
 			int depthOrLayers, int mipLevels) {
@@ -40,7 +42,11 @@ final class VkGpuTexture extends GpuTexture {
 	public void close() {
 		if (!closed) {
 			closed = true;
-			if (views == 0) {
+			VkGpuTextureView own = wholeView;
+			wholeView = null;
+			if (own != null) {
+				own.close(); // frees the image if no other view is left
+			} else if (views == 0) {
 				free();
 			}
 		}
