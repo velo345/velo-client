@@ -257,6 +257,14 @@ public final class VeloBot extends ListenerAdapter {
 						text.append("\n• [").append(n[1]).append("](").append(links.get(n[0]).getAsString()).append(")");
 					}
 				}
+				// the new (native) launcher's installers, once the build carries them (keys native-<os>; Windows has none: the Java
+				// tester installer is the first install there and updates itself into the new launcher)
+				StringBuilder nativeLinks = new StringBuilder();
+				for (String[] n : names) {
+					if (links.has("native-" + n[0])) {
+						nativeLinks.append("\n• [").append(n[1]).append("](").append(links.get("native-" + n[0]).getAsString()).append(")");
+					}
+				}
 				StringBuilder jars = new StringBuilder();
 				for (var e : links.entrySet()) {
 					if (e.getKey().startsWith("jar-")) {
@@ -265,6 +273,10 @@ public final class VeloBot extends ListenerAdapter {
 				}
 				text.append("\n\nLauncher: sign in, the Tester window opens with it.");
 				event.getHook().sendMessage(text.toString()).queue();
+				if (!nativeLinks.isEmpty()) {
+					// own message too (2000 characters, every signed link is ~190)
+					event.getHook().sendMessage("**New launcher** (the rebuilt one - try this one if you can; the installers above stay the safe choice):" + nativeLinks).queue();
+				}
 				if (!jars.isEmpty()) {
 					// own message: Discord stops at 2000 characters and every signed link is ~190
 					event.getHook().sendMessage("**Only the mod** (your own launcher - into your mods folder, needs Fabric API; type **/velo tester** in game "

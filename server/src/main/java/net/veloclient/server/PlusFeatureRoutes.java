@@ -224,17 +224,23 @@ final class PlusFeatureRoutes {
 	private record PartnerList(List<PartnerServers.Partner> partners) {
 	}
 
-	private record PolicyRequest(String minimum, String message) {
+	private record PolicyRequest(String minimum, String message, String engine, String testerEngine) {
+	}
+
+	/** The update policy as the launchers read it: minimum, message and which engine (java / native) each channel runs. */
+	static Map<String, Object> policyJson(UpdatePolicy.Policy p) {
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("minimum", p.minimum());
+		out.put("message", p.message());
+		out.put("engine", p.engineOrDefault(false));
+		out.put("testerEngine", p.engineOrDefault(true));
+		return out;
 	}
 
 	/** {@code GET /v1/update-policy} for everyone (launchers check it on start), {@code POST /v1/admin/update-policy} for the owner. */
 	static void registerUpdatePolicy(HttpServer server, SessionRegistry registry, StoreService store, UpdatePolicy policy) {
 		server.createContext("/v1/update-policy", exchange -> VeloServerApp.handle(exchange, "GET", ex -> {
-			UpdatePolicy.Policy p = policy.get();
-			Map<String, Object> out = new LinkedHashMap<>();
-			out.put("minimum", p.minimum());
-			out.put("message", p.message());
-			JsonHttp.writeJson(ex, 200, out);
+			JsonHttp.writeJson(ex, 200, policyJson(policy.get()));
 		}));
 		server.createContext("/v1/admin/update-policy", exchange -> VeloServerApp.handle(exchange, exchange.getRequestMethod(), ex -> {
 			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(ex));
@@ -248,12 +254,9 @@ final class PlusFeatureRoutes {
 			UpdatePolicy.Policy p = policy.get();
 			if ("POST".equals(ex.getRequestMethod())) {
 				PolicyRequest r = JsonHttp.readBody(ex, PolicyRequest.class);
-				p = policy.set(r.minimum(), r.message());
+				p = policy.post(r.minimum(), r.message(), r.engine(), r.testerEngine());
 			}
-			Map<String, Object> out = new LinkedHashMap<>();
-			out.put("minimum", p.minimum());
-			out.put("message", p.message());
-			JsonHttp.writeJson(ex, 200, out);
+			JsonHttp.writeJson(ex, 200, policyJson(p));
 		}));
 	}
 
