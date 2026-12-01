@@ -102,7 +102,18 @@ pub struct Dirs {
 }
 
 pub fn dirs(install: &Install, running_exe: &Path) -> Option<Dirs> {
-    dirs_for(Os::current(), install, running_exe)
+    dirs_with(Os::current(), install, running_exe, flags::get(crate::engine::INSTALLED_JAVA).as_deref())
+}
+
+/// `dirs_for`, but a launcher the Java launcher handed over to says where its own Java is (`-Dvelo.installedJava=<java.home>`):
+/// jpackage keeps it in `runtime/` only on Windows (`lib/runtime` on Linux, `Contents/runtime/Contents/Home` on a Mac), so
+/// a guess from the executable's folder would find no Java there and the update's `javaFeature` check would refuse every zip.
+pub fn dirs_with(os: Os, install: &Install, running_exe: &Path, installed_java: Option<&str>) -> Option<Dirs> {
+    let mut dirs = dirs_for(os, install, running_exe)?;
+    if let Some(home) = installed_java.filter(|h| !h.is_empty()) {
+        dirs.java_home = PathBuf::from(home);
+    }
+    Some(dirs)
 }
 
 pub fn dirs_for(os: Os, install: &Install, running_exe: &Path) -> Option<Dirs> {
@@ -433,4 +444,31 @@ fn clean_up(updater: &Updater, keep: Option<&str>) {
 /// How tester builds' app zips end.
 pub fn zip_suffix(os: Os) -> String {
     format!("-native-{}.zip", platform(os))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_java_install_names_its_own_runtime() {
+        let hop = |exe: &str| Install { exe: PathBuf::from(exe), hop: Some("1.7.0".into()) };
+        let running = Path::new("/home/p/.velo-client/launcher-native/1.7.0/velo-launcher");
+        let linux = Os::Linux { arm: false };
+        // without the hint: beside the installed executable (right for a native install and for jpackage on Windows only)
+        let guessed = dirs_with(linux, &hop("/opt/velo/bin/Velo Client Launcher"), running, None).unwrap();
+        assert_eq!(guessed.java_home, PathBuf::from("/opt/velo/bin/runtime"));
+        // jpackage on Linux: <app>/lib/runtime - the Java launcher passes its java.home
+        let told = dirs_with(linux, &hop("/opt/velo/bin/Velo Client Launcher"), running, Some("/opt/velo/lib/runtime")).unwrap();
+        assert_eq!(told.java_home, PathBuf::from("/opt/velo/lib/runtime"));
+        assert_eq!(told.resources, PathBuf::from("/home/p/.velo-client/launcher-native/1.7.0/resources"));
+        let mac = Os::Mac { arm: true };
+        let app = "/Applications/Velo Client Launcher.app/Contents";
+        let running = Path::new("/Users/p/.velo-client/launcher-native/1.7.0/Velo Client Launcher.app/Contents/MacOS/velo-launcher");
+        let java = format!("{app}/runtime/Contents/Home");
+        let told = dirs_with(mac, &hop(&format!("{app}/MacOS/Velo Client Launcher")), running, Some(&java)).unwrap();
+        assert_eq!(told.java_home, PathBuf::from(&java));
+        assert!(told.resources.ends_with("Contents/Resources/resources"));
+        assert_eq!(dirs_with(mac, &hop(&format!("{app}/MacOS/x")), running, Some("")).unwrap().java_home, PathBuf::from(format!("{app}/Resources/runtime")), "an empty hint is no hint");
+    }
 }

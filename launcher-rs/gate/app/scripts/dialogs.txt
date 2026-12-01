@@ -1,0 +1,10 @@
+# Dialogs the tour never opens, with made-up content (ExtraDialogs.java / gate_dialogs.rs): VELO_GATE_SCRIPT=$PWD/scripts/dialogs.txt ./run.sh 01-home
+d-doctor dlg:doctor
+d-error close;wait:700;dlg:error
+d-syscheck close;wait:700;dlg:syscheck-launch
+d-syscheck-all close;wait:700;dlg:syscheck-all
+d-repair close;wait:700;dlg:repair
+d-join close;wait:700;dlg:join
+d-report close;wait:700;dlg:report
+d-reportq close;wait:700;dlg:reportq
+d-rules close;wait:700;dlg:rules

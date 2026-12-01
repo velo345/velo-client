@@ -87,7 +87,10 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
                 actions,
             );
         }
-        "41-launcher-tour" => crate::screens::launcher_tour::start(app, ui, 0),
+        "41-launcher-tour" => {
+            let at = velo_system::flags::get("velo.tourLauncherTour").and_then(|v| v.parse().ok()).unwrap_or(0);
+            crate::screens::launcher_tour::start(app, ui, at)
+        }
         step if step.starts_with("13-minsize-") => {
             ui.set_window_size(app.shell().win, 1240.0, 790.0);
             app.navigate(ui, step.trim_start_matches("13-minsize-"));
@@ -189,6 +192,10 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         return;
     }
     let Some((kind, want)) = action.split_once(':') else { return };
+    if kind == "dlg" {
+        crate::gate_dialogs::open(ui, want);
+        return;
+    }
     if kind == "webcode" {
         crate::screens::store::web_code::show(ui, want);
         return;

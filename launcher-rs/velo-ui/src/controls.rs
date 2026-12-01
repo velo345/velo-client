@@ -238,7 +238,13 @@ impl Ui {
             }
             (0, Dim::Height) => {
                 let first = s.split('\n').next().unwrap_or("");
-                let th = self.text_height_for(id, first, 0.0);
+                // an empty text has no glyph run to centre: its minimum is the plain logical line (measured: Geist Medium 14 px gives
+                // 18.2 not 18, which makes a 9 + 9 padded icon-only button 39 high, not 38)
+                let th = if first.is_empty() {
+                    text::layout_mode(&style.font, "", 0.0, 0.0, false).height
+                } else {
+                    self.text_height_for(id, first, 0.0)
+                };
                 let h = match g {
                     None => th,
                     Some(g) => {

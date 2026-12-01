@@ -53,7 +53,29 @@ impl Ui {
                         p.set_stroke_join(join(n.style.stroke_line_join));
                         match stroke_outline(&path, &p) {
                             Some(out) => {
-                                let r = out.compute_tight_bounds();
+                                let mut r = out.compute_tight_bounds();
+                                // JavaFX's stroker builds a round cap from quadratic curves whose control point is the square's corner, and the
+                                // layout bounds are those of the path's points: an open end running off the axes sticks out up to 0.41 radius
+                                // further than its ink (an X of round-capped diagonals is a pixel wider)
+                                if n.style.stroke_line_cap == LineCap::Round {
+                                    let radius = (n.style.stroke_width * if n.style.stroke_type == crate::style::StrokeType::Outside { 2.0 } else { 1.0 } / 2.0) as f32;
+                                    for m in skia_safe::ContourMeasureIter::new(&path, false, None) {
+                                        if m.is_closed() {
+                                            continue;
+                                        }
+                                        for (at, out_sign) in [(0.0, -1.0f32), (m.length(), 1.0)] {
+                                            let Some((p, t)) = m.pos_tan(at) else { continue };
+                                            let (dx, dy) = (t.x * out_sign, t.y * out_sign);
+                                            for side in [-1.0f32, 1.0] {
+                                                let (cx, cy) = (p.x + (dx - side * dy) * radius, p.y + (dy + side * dx) * radius);
+                                                r.left = r.left.min(cx);
+                                                r.right = r.right.max(cx);
+                                                r.top = r.top.min(cy);
+                                                r.bottom = r.bottom.max(cy);
+                                            }
+                                        }
+                                    }
+                                }
                                 b.union(&Bounds::new(r.left as f64, r.top as f64, r.width() as f64, r.height() as f64))
                             }
                             None => b,

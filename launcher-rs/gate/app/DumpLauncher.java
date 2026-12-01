@@ -92,19 +92,38 @@ public class DumpLauncher {
 		}
 	}
 
+	static boolean mouseNoted;
+
+	/** Where the (virtual) pointer and the main window are, once: the Rust gate puts its pointer at the same scene point. */
+	static void noteMouse(Path file) {
+		if (mouseNoted) return;
+		mouseNoted = true;
+		try {
+			Window stage = Window.getWindows().stream().filter(w -> w instanceof javafx.stage.Stage st && st.getOwner() == null && w.isShowing()).findFirst().orElseThrow();
+			var robot = new javafx.scene.robot.Robot();
+			Files.writeString(file.resolveSibling("mouse.txt"), "pointer " + robot.getMouseX() + " " + robot.getMouseY() + " window " + stage.getX() + " " + stage.getY()
+					+ " scene " + stage.getScene().getX() + " " + stage.getScene().getY() + " size " + stage.getWidth() + " " + stage.getHeight() + "\n");
+		} catch (Throwable e) {
+			e.printStackTrace();
+		}
+	}
+
 	static void dump(Path file) {
 		try {
+			noteMouse(file);
 			JsonArray all = new JsonArray();
-			int popup = 0;
+			int popup = 0, shownWindows = 0;
 			for (Window w : Window.getWindows()) {
 				if (!w.isShowing()) continue;
 				Node root = w.getScene().getRoot();
 				// a dialog is a Stage too, but it belongs to the main window: it dumps under "o" like a popup
 				boolean main = w instanceof javafx.stage.Stage st && st.getOwner() == null;
+				if (!main && w instanceof javafx.stage.Stage) shownWindows++;
 				walk(root, main ? "0" : "o" + popup++, all, root);
 			}
 			// the dialogs seen shortly before (hidden by now): after the popups, their scenes' own origin
-			if (System.currentTimeMillis() - lastDialogsAt < 2500) {
+			// (not while one is showing: its own boxes are in the dump already, a second copy would be listed twice)
+			if (shownWindows == 0 && System.currentTimeMillis() - lastDialogsAt < 2500) {
 				for (String text : lastDialogs) {
 					for (var e : com.google.gson.JsonParser.parseString(text).getAsJsonArray()) {
 						JsonObject o = e.getAsJsonObject();
@@ -198,6 +217,17 @@ public class DumpLauncher {
 			for (Window w : windows) {
 				if (w instanceof javafx.stage.Stage st && st.getOwner() == null) {
 					net.veloclient.launcher.ui.WebCodeDialog.show(st, want);
+					return;
+				}
+			}
+			return;
+		}
+		// dlg:<name> - a dialog with made-up content (ExtraDialogs.java; gate_dialogs.rs does the same)
+		if (kind.equals("dlg")) {
+			for (Window w : windows) {
+				if (w instanceof javafx.stage.Stage st && st.getOwner() == null) {
+					String which = want;
+					Platform.runLater(() -> ExtraDialogs.open(which, st));
 					return;
 				}
 			}

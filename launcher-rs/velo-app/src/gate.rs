@@ -75,7 +75,12 @@ pub fn run(mut ui: Ui, boot: Boot, out: &Path) -> i32 {
             }
         }
         // (the look steps turn the player by hand: it eases back 4 s after the last touch, so they shoot early)
+        // the Java run's pointer sits at the middle of the virtual 1920 x 1080 screen over a window at 192, 70: scene point
+        // 768, 470 (gate/app/DumpLauncher.java notes it). Hovered nodes (carousel arrows) are part of the boxes Java dumps
         pulse(&mut ui, if step.starts_with("6") { 400 } else { 5100 });
+        let win = app::app().shell().win;
+        ui.pointer_moved(win, Some((768.0, 470.0)));
+        pulse(&mut ui, 120);
         shoot(&mut ui, out, step);
         crate::shell::popover::hide_current(&mut ui);
     }

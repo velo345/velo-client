@@ -99,6 +99,10 @@ impl Transfer {
 pub struct Policy {
     pub minimum: Option<String>,
     pub message: Option<String>,
+    /// Which launcher engine the public launcher should run ("java" / "native"): `crate::engine`. None: the server said nothing.
+    pub engine: Option<String>,
+    /// The same for the Velo Client Tester launcher.
+    pub tester_engine: Option<String>,
 }
 
 impl Policy {
@@ -1223,7 +1227,13 @@ impl Updater {
             }
             let json: Value = serde_json::from_str(&response.text()?)?;
             let field = |k: &str| text(&json, k).map(str::to_string);
-            Ok(Some(Policy { minimum: field("minimum"), message: field("message") }))
+            let policy = Policy { minimum: field("minimum"), message: field("message"), engine: field("engine"), tester_engine: field("testerEngine") };
+            // the engine switch: cached for the next start, which has to decide before any network
+            let ours = if self.env.dev { &policy.tester_engine } else { &policy.engine };
+            if let Some(engine) = ours.as_deref().and_then(crate::engine::parse) {
+                crate::engine::remember_policy(&self.env.root, engine);
+            }
+            Ok(Some(policy))
         })();
         match answer {
             Ok(policy) => policy.unwrap_or_default(),

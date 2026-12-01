@@ -31,6 +31,8 @@ pub fn check(updater: &Updater, status: &dyn Fn(&str), progress: &dyn Fn(f64)) -
     if !updater.env.dev {
         return nothing(Some("Not a tester build".into()));
     }
+    // the engine switch: the policy answer (testerEngine) is cached for the next start - a tester build runs no other update check
+    updater.policy();
     let builds = match updater.server.tester_builds() {
         Ok(builds) => builds,
         Err(e) => return nothing(Some(if e.status == 404 { "not-tester".into() } else { e.message })),

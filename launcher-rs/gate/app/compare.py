@@ -60,6 +60,15 @@ def load(path):
         if {'glass-frost', 'glass-edge'} & set(n['c']):
             dropped.append(p)
             continue
+        # Java's dialogs dim the window with an empty Region of their own (the engine's scrim is part of the dialog's layer)
+        if p.startswith('0/') and n['t'] == 'Region' and 'modal-scrim' in n['c']:
+            dropped.append(p)
+            continue
+        # the 3D warm-up holder (a 4 x 4 pane beside the layers) both launchers drop 25 s after start; which step still shows it
+        # differs between the two runs, and its index shifts the layers after it
+        if p.count('/') == 1 and p.startswith('0/') and n['t'] == 'Pane' and (n['w'], n['h']) == (4.0, 4.0):
+            dropped.append(p)
+            continue
         if '/' not in p:
             new = p
         else:
@@ -83,12 +92,9 @@ for name in sorted(os.listdir(java)):
         continue
     a = load(os.path.join(java, name))
     b = load(os.path.join(rust, name))
-    totals, bad, diffs = {}, {}, []
+    totals, bad, diffs, phase = {}, {}, [], {}
     for p, n in a.items():
-        # animation phase / timing, not layout: the backdrop's moving layers (shooting star, the two drift copies), and the 3D
-        # warm-up holder both launchers drop 25 s after start (which step it still shows in differs between the two runs)
-        if p == '0/2' or p.startswith('0/2/'):
-            continue
+        # animation phase / timing, not layout: the backdrop's moving layers (shooting star, the two drift copies)
         r = region(p)
         totals[r] = totals.get(r, 0) + 1
         m = b.get(p)
@@ -106,6 +112,14 @@ for name in sorted(os.listdir(java)):
                     why.append(f'shown {n["shown"]!r}->{m["shown"]!r}')
             if n['v'] != m['v']:
                 why.append(f'visible {n["v"]}->{m["v"]}')
+        # animation phase / clock, not layout (both launchers run the same motion, from another moment): the floating wing
+        # pictures (y only, within their bob), the Home player's breathing shadow, texts that count down to a time
+        if why and m is not None and (
+                (n['t'] == 'ImageView' and all(w.startswith('y ') and abs(n['y'] - m['y']) <= 8 for w in why))
+                or 'home-player-shadow' in n['c']
+                or (n.get('text') or '').startswith('refreshes in ')):
+            phase[r] = phase.get(r, 0) + 1
+            why = []
         if why:
             bad[r] = bad.get(r, 0) + 1
             if want_region and r != want_region:
@@ -113,7 +127,8 @@ for name in sorted(os.listdir(java)):
             diffs.append(f'  {p} {n["t"]} {".".join(n["c"])[:40]} {(n.get("text") or "")[:20]!r}: ' + ', '.join(why[:5]))
     extra = [p for p in b if p not in a]
     line = ', '.join(f'{r} {totals[r] - bad.get(r, 0)}/{totals[r]}' for _, r in REGIONS if r in totals)
-    print(f'{step}: {len(a) - sum(bad.values())}/{len(a)} nodes within 1 px ({line}); {len(extra)} extra in rust')
+    ph = f'; {sum(phase.values())} more only by animation phase / clock' if phase else ''
+    print(f'{step}: {sum(totals.values()) - sum(bad.values())}/{sum(totals.values())} nodes within 1 px ({line}); {len(extra)} extra in rust{ph}')
     if verbose:
         for d in diffs[:int(os.environ.get('DIFFS', 60))]:
             print(d)

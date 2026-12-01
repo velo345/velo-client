@@ -4,6 +4,7 @@
 
 pub mod app_update;
 pub mod connectivity;
+pub mod engine;
 pub mod flags;
 pub mod folder_access;
 pub mod game;

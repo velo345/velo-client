@@ -5,7 +5,8 @@
 #   velo-client-launcher-<version>-native-<platform>.zip   the installer-free update ("app zip"): the launcher's own files
 #                                                          plus velo-launcher-app.json (kind native, platform, javaFeature,
 #                                                          files, binary). Unpacked into <root>/launcher-native/<version>/.
-#   velo-client-launcher-<version>-<platform>.tar.gz       Linux / macOS first install: the same folder + runtime/ (the game's
+#   velo-client-launcher-<version>-<platform>.tar.gz       Linux / macOS first install: the same folder + runtime/ inside one top folder
+#                                                          velo-client-launcher/ (like the Java build's tarball; the tester flavour says -tester- in every name) (the game's
 #                                                          Java). Windows and the macOS .dmg are made from the same folder by
 #                                                          the workflow (Inno Setup / hdiutil), see .github/workflows/package-launcher-native.yml.
 #
@@ -69,7 +70,9 @@ esac
 mac=0; case $platform in macos-*) mac=1 ;; esac
 # macOS: names like the Java build's jpackage .app (launcher/build.gradle), so a new .app replaces the old one
 app_name="Velo Client Launcher"; app_short="Velo Client"; app_id=net.veloclient.launcher; app_icon=Logo.icns
-if [ "${VELO_LAUNCHER_DEV:-}" = true ]; then app_name="Velo Client Tester"; app_short="Velo Tester"; app_id=net.veloclient.tester; app_icon=Logo-dev.icns; fi
+# file names of the zip / archive: the Java build's prefix (launcher/build.gradle filePrefix), tester flavour included
+file_prefix=velo-client-launcher; linux_icon=Logo.png
+if [ "${VELO_LAUNCHER_DEV:-}" = true ]; then app_name="Velo Client Tester"; app_short="Velo Tester"; app_id=net.veloclient.tester; app_icon=Logo-dev.icns; file_prefix=velo-client-tester; linux_icon=Logo-dev.png; fi
 
 # the Java the game runs on: its feature number is checked by the updater against the installed runtime
 java_feature=25
@@ -119,6 +122,8 @@ else
 	mkdir -p "$stage"
 	cp "$binary" "$stage/$exe"
 	[ "$exe" = velo-launcher ] && chmod 755 "$stage/$exe"
+	# Linux: the icon the .deb / AppImage / AUR package installs (packaging/package-native-linux.sh), kept in the folder like the Java build's lib/*.png
+	[ "$platform" = linux-x64 ] && cp "$repo/$linux_icon" "$stage/$file_prefix.png"
 fi
 mkdir -p "$data/resources"
 
@@ -195,7 +200,7 @@ json.dump({"version": version, "kind": "native", "platform": platform, "javaFeat
 PY
 check_package "$stage" "${check_args[@]}"
 
-zipname=velo-client-launcher-$version-native-$platform.zip
+zipname=$file_prefix-$version-native-$platform.zip
 (cd "$stage" && rm -f "$out/$zipname" && "$py" - "$out/$zipname" <<'PY'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
@@ -222,6 +227,12 @@ if [ $runtime = 1 ] && [ -n "$java_home" ] && [ -x "$java_home/bin/jlink" ]; the
 	if [ $mac = 1 ]; then sign_bundle "$install/$app_name.app"; fi
 	sealed_args=(); if [ $signed = 1 ]; then sealed_args=(--sealed); fi
 	check_package "$install" "${check_args[@]}" --runtime ${sealed_args[@]+"${sealed_args[@]}"}
-	tar -C "$install" -czf "$out/velo-client-launcher-$version-$platform.tar.gz" .
-	echo "first install: $out/velo-client-launcher-$version-$platform.tar.gz"
+	# one top folder named like the Java build's (velo-client-launcher/): what packaging/aur and tools/release/update_aur.sh expect
+	"$py" - "$install" "$out/$file_prefix-$version-$platform.tar.gz" "$file_prefix" <<'PY'
+import sys, tarfile
+folder, out, top = sys.argv[1:]
+with tarfile.open(out, "w:gz") as t:
+    t.add(folder, arcname=top)
+PY
+	echo "first install: $out/$file_prefix-$version-$platform.tar.gz"
 fi

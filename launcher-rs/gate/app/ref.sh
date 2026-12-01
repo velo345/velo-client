@@ -9,7 +9,7 @@ APP=${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.2.2}
 JH=/usr/lib/jvm/java-25-amazon-corretto
 # Java reference cache (gate/lib/refcache.py): the Java side only runs when its inputs changed. VELO_GATE_NOCACHE=1 = always run.
 rc="$here/../lib/refcache.py"
-key=$(python3 "$rc" key j: t: "s:app-ref|$steps|${JAVA_EXTRA:-}|${VELO_GATE_DUMPER:-}|${VELO_GATE_SCRIPT:+script}" f:"$here/DumpLauncher.java" f:"$here/fixtures.py" \
+key=$(python3 "$rc" key j: t: "s:app-ref|$steps|${JAVA_EXTRA:-}|${VELO_GATE_DUMPER:-}|${VELO_GATE_SCRIPT:+script}|${VELO_GATE_JVM_ARGS--en}" f:"$here/DumpLauncher.java" f:"$here/ExtraDialogs.java" f:"$here/fixtures.py" \
 	${VELO_GATE_SCRIPT:+f:"$VELO_GATE_SCRIPT"} ${VELO_GATE_SEED:+f:"$VELO_GATE_SEED"} ${VELO_GATE_DUMPER:+f:"$here/$VELO_GATE_DUMPER.java"}) || key=
 if [ -n "$key" ] && [ -z "${VELO_GATE_KEEP:-}" ] && python3 "$rc" fetch "$key" "$work/java"; then ls "$work/java"; exit 0; fi
 mkdir -p "$work/classes"
@@ -19,13 +19,13 @@ if [ -n "${VELO_GATE_KEEP:-}" ]; then for s in ${steps//,/ }; do rm -f "$work/ja
 # VELO_GATE_SEED=<folder>: extra files laid over the made-up home (the same for both sides)
 [ -n "${VELO_GATE_SEED:-}" ] && cp -r "$VELO_GATE_SEED/." "$work/home-java/"
 CP="$APP/launcher.jar:$APP/gson-2.11.0.jar:$APP/webp-imageio-0.1.6.jar"
-$JH/bin/javac -d "$work/classes" -cp "$CP:$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar" "$here/DumpLauncher.java" ${VELO_GATE_DUMPER:+"$here/$VELO_GATE_DUMPER.java"} || exit 1
+$JH/bin/javac -d "$work/classes" -cp "$CP:$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar" "$here/DumpLauncher.java" "$here/ExtraDialogs.java" ${VELO_GATE_DUMPER:+"$here/$VELO_GATE_DUMPER.java"} || exit 1
 inner=$work/kwin-inner.sh
 cat > "$inner" <<INNER
 #!/bin/bash
 unshare -rn timeout 200 $JH/bin/java -Duser.home=$work/home-java -Dvelo.launcherTour=$work/java -Dvelo.launcherTourOnly=$steps ${JAVA_EXTRA:-}${VELO_GATE_SCRIPT:+ -Dvelo.gateScript=$VELO_GATE_SCRIPT -Dvelo.launcherTourStay=150} -Dvelo.serverUrl=http://127.0.0.1:9 \
  --module-path $APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21.0.11-linux.jar:$APP/javafx-controls-21.0.11-linux.jar:$APP/javafx-swing-21.0.11-linux.jar --add-modules javafx.controls,javafx.graphics,javafx.swing \
- --enable-native-access=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.javafx.stage=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED --add-opens=javafx.graphics/com.sun.javafx.tk.quantum=ALL-UNNAMED \
+ --enable-native-access=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.javafx.stage=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED --add-opens=javafx.graphics/com.sun.javafx.tk.quantum=ALL-UNNAMED ${VELO_GATE_JVM_ARGS--Duser.language=en -Duser.country=US} \
  -Xmx768m -XX:ErrorFile=$work/hs_err_pid%p.log -cp $work/classes:$CP ${VELO_GATE_DUMPER:-DumpLauncher} > $work/java.log 2>&1
 echo \$? > $work/java.exit
 INNER

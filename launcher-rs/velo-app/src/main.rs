@@ -12,6 +12,7 @@ mod gate;
 mod gate_b;
 mod gate_c;
 mod gate_a;
+mod gate_dialogs;
 mod gate_flow;
 mod launch;
 mod perf;

@@ -165,6 +165,28 @@ now); the icon cache of `RemoteIconLoader`; the 8-card skeleton while schematics
 least recently used; "Open folder" reports a failed start. Left alone in other agents' files: `velo-app/src/launch.rs` has the same `{:.1}` for the download size
 and speed.
 
+## Box compare round 2 (2026-12-01 evening, `gate/app`)
+
+Page-box numbers now (Rust vs Java 1.6.2.2, 1536x940, `gate/app/run.sh`; totals count nodes with the 4 x 4 warm-up holder and the empty dialog dimmer left out, see compare.py):
+
+| Page | Before | Now | Left, and why |
+|---|---|---|---|
+| Every page: top bar, side nav, backdrop, frame | 9/12 backdrop, 5/6 frame | all equal | empty `ImageView`s report their fit size (backdrop layers); warm-up holder is a 2 x 2 box |
+| Home / library / profile / servers / account / themes / switch / news post / coins / Velo+ / referrals / aura page / Store item / Store | 262/272, 93/99, 98/152 (stale), ... | all equal (Store 5 more only by wing-bob phase / clock) | - |
+| News list | 98/106 | 106/106 | carousel arrows show while the pointer is over the carousel (the gate now puts its pointer where the virtual KWin's is: scene 768, 470) |
+| Locker tabs (skins, cloaks, wings, auras, emotes, badges, wear) | 113/118 .. 144/145 | equal except 2 skull / close icon boxes | JavaFX stroker curves (1 px) |
+| Owner views | 440/481, 218/259, 327/370 | 478/478, 256/256, 367/367 page boxes equal | Button minimum height of an empty text is the logical line (18.2 for Geist Medium 14): rows 39 high |
+| News editor | 132/135 | 132/135 | accent picker width: JavaFX names the colours in the reference's German locale (wider); the gate's Java now runs `-Duser.language=en` |
+| Settings | 346/352 | 351/352 | live free-memory text; the version text now equal (`-Dvelo.gateVersion`) |
+| Bundles / bundle page | 121/127, 123/126 | equal (+ phase) | wing bob phase |
+| Store auras | 120/124 | 120/124 | Java made the hover hint "Try on" while the page came in (transient hover) |
+| Dialogs: crash 50/50, bug report 44/44, profile 117/117, server 20/20, confirm 10/10, update popup + update available all, first run 335/335 and steps 1-4 all, launcher tour stop 0 16/18, minimum-size pages | partly stale | equal | advent window: only icon stroke bounds + ray / confetti phase |
+| New, compared (made-up content, `scripts/dialogs.txt`, `ExtraDialogs.java` / `gate_dialogs.rs`) | built, not compared | error 13/13, profile join 11/11, report 19/19, report question 22/22, system check 18/18 and 22/22 | repair dialog and server-rules dialog are 10 px narrower in Rust (545 vs 535, 593 vs 583); the Doctor dialog before Play is not in the Java dump (Java side threw in the harness), so only seen by eye |
+
+Fixes in the engine / screens: text height of empty text, scaled labels' text box in the dump, stroke bounds of round caps, strikethrough in server MOTDs, image-less `ImageView` size. Gate tools: `compare.py` (phase / clock allowance, warm-up holder, dialog dimmer), `ref.sh` (English locale, JVM args), `single.sh` (one step group per run), `DumpLauncher` (pointer note, no duplicate dialog), `Probe.java` (measure hand-built JavaFX nodes inside the launcher's scene).
+
+Not done / skipped as minor: Home stage shift while a dialog is open (Java does not shift it in that run), 10 px dialog width of repair / rules, "Try on" hover hint, skull icon 1 px, tester window pages, media, friends, party chat, RunningInstanceView, update / repair progress, Konami, 3-4 a.m. moon, birthday hat (no new Java run).
+
 ## Synced with Java 1.6.2 (2026-12-01, `git diff vulkan-1.21.11...release-1.6.2 -- launcher/`)
 
 Every launcher-side hunk of `release-1.6.2` (commits `54fc9fd`, `d684eea`, `86dff1d`, `f2fd3ee`) checked against the Rust port:
@@ -357,7 +379,11 @@ platform, a wrong Java feature (manifest edited) and a missing manifest. `.githu
 builds on the four runners (Linux deb-less tar.gz, Windows Inno Setup around the same folder, macOS ad-hoc signed .app and dmg);
 `cargo check --target` was not run: only `x86_64-unknown-linux-gnu` is installed.
 
-**Release pipeline changes still needed**: (1) the release job must upload the `-native-` zips next to the Java `-app-`
+**Release pipeline (2026-12-01, second pass): written, dry-run, not run in CI - see `docs/rust-launcher-switch.md`** (the switch `tools/release/launcher-engine.json`,
+the Java bridge `launch/NativeHop.java`, server policy fields, tester twin workflow, `.deb` / AUR / AppImage variants, `tools/release/native-dry-run.sh`). Items (1), (2) and (5) below are done
+there; (3), (4), (6) and (7) still hold.
+
+**Release pipeline changes (first pass, kept for the record)**: (1) the release job must upload the `-native-` zips next to the Java `-app-`
 zips (Rust launchers look for `velo-client-launcher-<v>-native-<platform>.zip`; Java ones keep `-app-`); (2) `packaging/aur`
 and the `.deb` need a Rust variant (the workflow only makes tar.gz / exe / dmg: no `.deb`, so Debian installs would fall
 back to nothing); (3) the Inno template is filled by `packaging/make_iss.py` (adds `#define Native`: the Java launcher's files are removed on an upgrade) and checked by `gate/platforms/check_iss.py`, but `iscc` itself only runs in CI; (4) Linux runner packages (alsa, fontconfig, GL, X11 / Wayland dev) are listed from

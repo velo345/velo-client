@@ -18,7 +18,7 @@ use crate::game::{self, AiLaunch};
 use crate::server::Server;
 use crate::single_instance::{self, Guard};
 use crate::update_service::{Install, Updater};
-use crate::{app_update, flags, log, native_crash};
+use crate::{app_update, engine, flags, log, native_crash};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use velo_core::env::EnvRef;
@@ -129,6 +129,14 @@ fn after_update(updater: &Updater, pid: u32, message: &str) -> Option<Guard> {
 pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Option<Install>) -> Startup {
     flags::read_args(args);
     let updater = Arc::new(Updater::new(env.clone(), install.or_else(|| app_update::detect_install(args)), server));
+    // `--engine=java|native|auto`: the player's own choice of launcher engine (docs/rust-launcher-switch.md)
+    engine::apply_args(&env.root, args);
+    // started by the Java launcher's hop, but Java is what the player (or the server) wants: go back to it
+    if let Some(back) = engine::hand_back(&env.root, args) {
+        if engine::perform(&back) {
+            return Startup::Exit;
+        }
+    }
     // a newer launcher unpacked by the installer-free update: that one runs instead
     if app_update::hop(&updater, args) {
         return Startup::Exit;

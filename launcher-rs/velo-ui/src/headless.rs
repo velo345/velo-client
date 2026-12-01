@@ -111,8 +111,10 @@ impl Ui {
                     let p = self.local_to_scene(words, layout.x, layout.y);
                     o.insert("tx".into(), json!(round(p.x)));
                     o.insert("ty".into(), json!(round(p.y)));
-                    o.insert("tw".into(), json!(round(layout.layout.width)));
-                    o.insert("th".into(), json!(round(layout.layout.height)));
+                    // JavaFX transforms the text's box through every parent: a scaled label scales it too
+                    let far = self.local_to_scene(words, layout.x + layout.layout.width, layout.y + layout.layout.height);
+                    o.insert("tw".into(), json!(round(far.x - p.x)));
+                    o.insert("th".into(), json!(round(far.y - p.y)));
                     o.insert("shown".into(), json!(layout.shown));
                 }
                 graphic.into_iter().collect()
