@@ -181,6 +181,8 @@ pub struct Ui {
     pub(crate) pending_choosers: std::collections::HashMap<u64, Box<dyn FnOnce(&mut Ui, Vec<std::path::PathBuf>)>>,
     pub(crate) chooser_serial: u64,
     pub(crate) backdrop: crate::glass::backdrop::Shared,
+    /// Pictures of filtered leaf nodes and the GPU copies of canvases, kept between frames (paint.rs).
+    pub(crate) paint_cache: crate::paint::PaintCache,
 }
 
 impl Default for Ui {
@@ -236,6 +238,7 @@ impl Ui {
             started: std::time::Instant::now(),
             fixed_clock: None,
             frame_deadline: Default::default(),
+            paint_cache: Default::default(),
             timer_deadline: Cell::new(None),
             pending_choosers: Default::default(),
             chooser_serial: 0,
@@ -611,6 +614,9 @@ impl Ui {
                 at = self.parent(n);
             }
             crate::perf::count(chain);
+        }
+        if let Some(n) = self.get_mut(id) {
+            n.paint_version = n.paint_version.wrapping_add(1);
         }
         match self.window_of(id) {
             Some(w) => self.windows[w.0].needs_paint = true,

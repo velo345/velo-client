@@ -875,6 +875,8 @@ fn fade_in(ui: &mut Ui, node: NodeId) {
 struct Parts {
     frames: Option<Option<cosmetic_ui::Frames>>,
     skin: Option<Option<(Vec<u8>, bool)>>,
+    /// The wings' files are in memory (read on the art thread: a model and its textures are tens of MB to decode).
+    wings: bool,
 }
 
 /// The whole look on your skin: the equipped cloak, with the item you're looking at in the open tab in place.
@@ -921,6 +923,7 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
     let placeholder = skeleton_more::player(ui);
     put_in_box(ui, boxed, placeholder);
     let parts: Rc<RefCell<Parts>> = Rc::default();
+    parts.borrow_mut().wings = wings_id.is_none();
     let has_back = wings_id.is_some();
     let build: Rc<dyn Fn(&mut Ui)> = {
         let parts = parts.clone();
@@ -928,8 +931,8 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
         Rc::new(move |ui| {
             let (frames, skin) = {
                 let p = parts.borrow();
-                match (&p.frames, &p.skin) {
-                    (Some(f), Some(s)) => (f.clone(), s.clone()),
+                match (&p.frames, &p.skin, p.wings) {
+                    (Some(f), Some(s), true) => (f.clone(), s.clone()),
                     _ => return,
                 }
             };
@@ -966,6 +969,14 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
             fade_in(ui, viewer);
         })
     };
+    if let Some(id) = wings_id.clone() {
+        // the viewer for these wings is built once their files are read; the old one stays up meanwhile
+        let (p, b, env) = (parts.clone(), build.clone(), env.clone());
+        widgets::art_task(ui, move || velo_ui::wings3d::prewarm(&env, &id), move |ui, ()| {
+            p.borrow_mut().wings = true;
+            b(ui);
+        });
+    }
     match &cape {
         Some(cape) => {
             let (p, b) = (parts.clone(), build.clone());
@@ -1612,6 +1623,9 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             }),
             Some(Rc::new(move |_| with(|s| s.preview_wings = Some(hover.clone())))),
         );
+        // the viewer for the pair under the mouse is built 170 ms after it stops; its files are read meanwhile
+        let warm = kind.id.clone();
+        ui.on_mouse_entered(node, move |_, _| velo_ui::wings3d::prewarm_later(&app().env, &warm));
         ui.add(grid, node);
     }
     let content = ui.vbox(16.0, &[grid]);
@@ -1877,7 +1891,8 @@ fn selected_pet_id() -> String {
 
 fn pet_image(ui: &mut Ui, id: &str, size: f64) -> NodeId {
     let file = app().env.resources.join("pets").join(format!("{id}.jpg"));
-    let view = ui.image_view(res::file(&file, size * 2.0, size * 2.0));
+    let view = ui.image_view(None);
+    res::file_into(ui, view, &file, size * 2.0, size * 2.0);
     ui.set_fit_width(view, size);
     ui.set_fit_height(view, size);
     widgets::round_clip(ui, view, size, size, size * 0.35);
@@ -2265,7 +2280,7 @@ fn emotes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let grid = tiles::grid(ui, 118.0, 10.0);
     for emote in &owned {
         let on_slot = emotes::slot_of(&env, &emote.id);
-        let figure = emote_figure::create(ui, &env, emote, 150.0, 104.0);
+        let figure = emote_figure::create_still(ui, &env, emote, 150.0, 104.0);
         let name = on_slot.map_or_else(|| emote.name.clone(), |s| format!("{} \u{b7} {}", s + 1, emote.name));
         let (id, title) = (emote.id.clone(), emote.name.clone());
         let node = cell(

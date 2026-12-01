@@ -356,6 +356,14 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
                 format!("{name} was built for Minecraft 1.21 or older and can't run on {mc}. Turn it off, or look for a version made for {mc}."),
                 vec![rules::off(culprit)],
             ));
+        } else if rules::other_loader_build(snapshot, culprit) {
+            // an "update" would fetch the next build for the wrong loader (VELO-240)
+            issues.push(crash_issue(
+                format!("culprit:{}", s(&culprit.id)),
+                format!("{name} is made for another mod loader"),
+                format!("This is its Legacy Fabric build - it can't run on this profile. Turn it off."),
+                vec![rules::off(culprit)],
+            ));
         } else {
             issues.push(crash_issue(
                 format!("culprit:{}", s(&culprit.id)),

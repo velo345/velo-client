@@ -15,6 +15,7 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         let header = widgets::label(ui, "PLAY NEXT", &["popover-section"]);
         ui.add(list, header);
     }
+    let picked = app.home_profile_index();
     for (index, target) in targets.iter().take(9).enumerate() {
         let server = target.server_address.as_deref().map(|a| data::saved_name_exact(&app.env, a));
         let name = widgets::label(ui, server.as_deref().unwrap_or_else(|| data::name_of(&target.instance)), &["t-strong"]);
@@ -27,7 +28,7 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         ui.set_hgrow(words, Priority::Always);
         let icon = sidebar_icon(ui, Some(&target.instance), target.server_address.as_deref(), 34.0);
         let row = ui.hbox(12.0, &[icon, words]);
-        if index == app.home_profile_index() {
+        if index == picked {
             let check = icons::icon_width(ui, "check", 16.0, Rgba::web("#3DDC97"), 2.4);
             ui.add(row, check);
             ui.add_class(row, "popover-row-active");

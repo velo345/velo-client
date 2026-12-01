@@ -53,6 +53,8 @@ struct State {
     leaving: Option<(NodeId, Option<AnimationId>)>,
     home: Option<HomeNodes>,
     home_profile_index: usize,
+    /// The index was just picked (by a click, a new profile...): take it as is instead of following the last target.
+    home_index_picked: bool,
     home_target: Option<data::Target>,
     launch_override: Option<String>,
     news_feed: Option<Value>,
@@ -73,6 +75,13 @@ struct State {
     required_update: Option<velo_system::update_service::Policy>,
     /// Every new version pops up once per start.
     popup_shown_for: Option<String>,
+}
+
+impl State {
+    fn pick_home_index(&mut self, index: usize) {
+        self.home_profile_index = index;
+        self.home_index_picked = true;
+    }
 }
 
 /// The shell's nodes, made once.
@@ -419,7 +428,7 @@ impl App {
     // ---- launch targets and the Play card ----
 
     pub fn select_first_target(&self) {
-        self.state.borrow_mut().home_profile_index = 0;
+        self.state.borrow_mut().pick_home_index(0);
     }
 
     /// `focusLaunchTarget`: Play now starts this profile.
@@ -429,7 +438,7 @@ impl App {
         }
         let targets = data::ordered_launch_targets(&self.env);
         if let Some(i) = targets.iter().position(|t| !t.is_server() && t.instance.id == instance.id) {
-            self.state.borrow_mut().home_profile_index = i;
+            self.state.borrow_mut().pick_home_index(i);
             self.refresh_launch_bar(ui);
         }
     }
@@ -437,19 +446,31 @@ impl App {
     pub fn current_target(&self) -> Option<data::Target> {
         let targets = data::ordered_launch_targets(&self.env);
         let mut s = self.state.borrow_mut();
+        // The list reorders whenever something is launched (the last launch goes first), a profile is added or deleted:
+        // the picked profile stays picked instead of whatever moved into its old place (VELO-188, "switches on its own").
+        if !s.home_index_picked {
+            if let Some(prev) = s.home_target.as_ref() {
+                let same = |t: &data::Target| data::id_of(&t.instance) == data::id_of(&prev.instance) && t.server_address == prev.server_address;
+                if let Some(i) = targets.iter().position(same) {
+                    s.home_profile_index = i;
+                }
+            }
+        }
+        s.home_index_picked = false;
         s.home_profile_index = s.home_profile_index.min(targets.len().saturating_sub(1));
         s.home_target = targets.get(s.home_profile_index).cloned();
         s.home_target.clone()
     }
 
     pub fn home_profile_index(&self) -> usize {
+        self.current_target();
         self.state.borrow().home_profile_index
     }
 
     pub fn select_target(self: &Rc<Self>, ui: &mut Ui, index: usize) {
         {
             let mut s = self.state.borrow_mut();
-            s.home_profile_index = index;
+            s.pick_home_index(index);
             s.launch_override = None;
         }
         self.refresh_launch_bar(ui);
@@ -459,7 +480,7 @@ impl App {
     }
 
     pub fn jump_to_home_target(self: &Rc<Self>, ui: &mut Ui, index: usize) {
-        self.state.borrow_mut().home_profile_index = index;
+        self.state.borrow_mut().pick_home_index(index);
         home::show(self, ui);
     }
 

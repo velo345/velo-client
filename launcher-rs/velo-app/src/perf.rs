@@ -168,6 +168,7 @@ pub fn start_lag_tour(ui: &mut Ui) {
                         std::thread::sleep(Duration::from_millis(every));
                     }
                 } else {
+                    let again = handle.clone();
                     handle.run_later(move |ui| {
                         velo_ui::render_gate::touch(ui);
                         if let Some(name) = a.strip_prefix("shot:") {
@@ -177,7 +178,9 @@ pub fn start_lag_tour(ui: &mut Ui) {
                             return;
                         }
                         if let Some(page) = a.strip_prefix("nav:") {
+                            let began = std::time::Instant::now();
                             crate::app::app().navigate(ui, page);
+                            mark(format!("lag_action {a} {}", began.elapsed().as_micros()));
                             return;
                         }
                         let Some(win) = crate::app::app().try_shell_win() else { return };
@@ -185,16 +188,20 @@ pub fn start_lag_tour(ui: &mut Ui) {
                             Some(t) => (true, t),
                             None => (false, a.strip_prefix("move:").unwrap_or("")),
                         };
-                        match lag_find(ui, win, target) {
-                            Some((x, y)) => {
-                                ui.pointer_moved(win, Some((x, y)));
-                                if click {
-                                    ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
-                                    ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
-                                }
+                        // finding the node dumps the whole scene (tens of ms): kept out of the timed action
+                        let Some((x, y)) = lag_find(ui, win, target) else {
+                            mark(format!("lag_missing {a}"));
+                            return;
+                        };
+                        again.run_later(move |ui| {
+                            let began = std::time::Instant::now();
+                            ui.pointer_moved(win, Some((x, y)));
+                            if click {
+                                ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
+                                ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
                             }
-                            None => mark(format!("lag_missing {a}")),
-                        }
+                            mark(format!("lag_action {a} {}", began.elapsed().as_micros()));
+                        });
                     });
                     // one pulse between two actions
                     std::thread::sleep(Duration::from_millis(60));

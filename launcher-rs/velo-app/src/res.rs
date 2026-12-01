@@ -93,6 +93,36 @@ pub fn file(path: &Path, width: f64, height: f64) -> Option<Image> {
     })
 }
 
+/// [`file`] without waiting: what is in the cache now (the first call asks the art thread for the rest, see [`file_into`]).
+pub fn file_cached(path: &Path, width: f64, height: f64) -> Option<Image> {
+    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    CACHE.with(|c| c.borrow().get(&format!("file:{}#{modified:?}@{width}x{height}", path.display())).cloned())
+}
+
+/// Shows `path` scaled to `width` x `height` in image view `view`: at once from the cache, else decoded on the art thread.
+pub fn file_into(ui: &mut velo_ui::prelude::Ui, view: velo_ui::prelude::NodeId, path: &Path, width: f64, height: f64) {
+    if let Some(image) = file_cached(path, width, height) {
+        ui.set_image(view, Some(image));
+        return;
+    }
+    let (p, modified) = (path.to_path_buf(), std::fs::metadata(path).and_then(|m| m.modified()).ok());
+    crate::widgets::art_task(
+        ui,
+        {
+            let p = p.clone();
+            move || Image::from_path(&p).map(|i| scaled(&i, width, height))
+        },
+        move |ui, image| {
+            let Some(image) = image else { return };
+            let key = format!("file:{}#{modified:?}@{width}x{height}", p.display());
+            cached(key, || Some(image.clone()));
+            if ui.exists(view) {
+                ui.set_image(view, Some(image));
+            }
+        },
+    );
+}
+
 /// `LauncherCaches.trimAll` for the pictures held here.
 pub fn trim() {
     BYTES.with(|b| b.set(0));

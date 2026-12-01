@@ -134,6 +134,18 @@ pub fn check(ctx: &Context, snapshot: &Snapshot) -> Vec<Issue> {
             or_else_disable,
             requirement: None,
         };
+        if other_loader_build(snapshot, m) {
+            // No "Update": the newest build of it is for that other loader too (VELO-240).
+            let loader = if velo_core::modrinth::loader_for(mc) == "ornithe" { "Ornithe" } else { "Fabric" };
+            issues.push(issue(
+                format!("wrong-loader:{}", file_name(&m.file)),
+                Severity::Crash,
+                format!("{name} is made for another mod loader"),
+                format!("This is its Legacy Fabric build - it doesn't work on {loader} and stops the game from starting."),
+                vec![off(m)],
+            ));
+            continue;
+        }
         if m.environment.as_deref() == Some("server") {
             issues.push(issue(
                 format!("server-only:{mod_id}"),
@@ -211,7 +223,9 @@ pub fn check(ctx: &Context, snapshot: &Snapshot) -> Vec<Issue> {
                 }
                 continue;
             }
-            let disabled = snapshot.disabled_providers(id);
+            let mut disabled = snapshot.disabled_providers(id);
+            // turning a wrong-loader build back on only brings its crash back
+            disabled.retain(|d| !other_loader_build(snapshot, d));
             if let Some(dep) = disabled.first() {
                 let dep_name = dep.display_name();
                 issues.push(issue(
@@ -428,6 +442,21 @@ pub fn newer_than(range: &str) -> Option<String> {
         return Some(format!(">{}", java::trim(v)));
     }
     r.strip_prefix('<').map(|v| format!(">={}", java::trim(v)))
+}
+
+/// A build made for Legacy Fabric: it needs Legacy Fabric's API, or (on an Ornithe profile) its version or file is
+/// tagged "+legacy" / "-legacy" the way those builds are. Modrinth lists such builds under "fabric" too.
+pub(crate) fn other_loader_build(snapshot: &Snapshot, m: &ModInfo) -> bool {
+    if m.depends.keys().any(|d| d.starts_with("legacy-fabric") || d.starts_with("legacyfabric")) {
+        return true;
+    }
+    if velo_core::modrinth::loader_for(mc(&snapshot.instance)) != "ornithe" {
+        return false;
+    }
+    let name = file_name(&m.file).replace(".disabled", "");
+    let stem = name.strip_suffix(".jar").unwrap_or(&name);
+    let tag = re!(r"(?i)[+\-]legacy(?:[+\-.]|$)");
+    m.version.as_deref().is_some_and(|v| tag.is_match(v)) || tag.is_match(stem)
 }
 
 pub(crate) fn off(m: &ModInfo) -> Fix {

@@ -29,6 +29,9 @@ like Java's system properties (`velo_system::flags`); the ones that matter:
 | `-Dvelo.perfTour=<home s>,<still s>` + `VELO_PERF=<file>` | timing log of start, frames, page switches (`gate/perf`) |
 | `VELO_UI_SMOKE=<dir>` | engine self-test on a virtual display (frames, RSS) |
 | `VELO_3D_ASYNC=1` | headless runs: draw 3D on its own thread as a real window does |
+| `-Dvelo.lagTour=<file>` + `VELO_PERF=<file>` | scripted use of the Locker / Store (tabs, hover, scroll, item pages) with per-step frame times (`gate/perf/lag`) |
+| `VELO_PROFILE=<file>` | Linux: a sampling profiler without `perf` (the kernel here forbids it); `gate/perf/lag/prof.py` resolves it |
+| `VELO_NO_PAINT_CACHE=1` | paint every filtered node and canvas from scratch each frame (the pictures kept between frames are off) |
 
 **No window on the owner's screen, ever.** Everything with a window runs inside `kwin_wayland --virtual` (command in
 `AGENTS.md`; the gate scripts do it for you), then `~/.cache/velo-bench/bench/cleanup.sh`. Never start the installed
@@ -81,6 +84,15 @@ asked for repaints) and `running` (which animations keep the loop awake) every 3
 of mapping after every page; slow UI-thread jobs, timers and animation actions (> 3 ms, with the closure's name) are listed under each page switch;
 `-Dvelo.perfPages=locker,skins` visits only those pages; `VELO_3D_THREADS=n` caps the 3D rasteriser's threads.
 The numbers are in the Performance table of the parity doc.
+
+`gate/perf/lag/` measures the pages that lagged (Locker tabs, Store tabs and item pages) while they are *used*: `build.sh` makes a thin-LTO
+build with line tables into `~/.cache/velo-rs-gate/lag/target` (never `target/release`), `run.sh <tour.txt> [name]` plays a tour file
+(`locker.txt`, `store.txt`, `both.txt`; steps of `name | actions | dwell ms`) in a virtual KWin on a fresh made-up home with the real, public
+store catalog (everything complete is owned), and `lag.py <run folder>` prints per step: frames per second, UI-thread work per second
+(`pulse` + paint), paint average / worst, the click's own work, click to first painted frame, and CPU by thread. `PROFILE=1` adds the
+sampling profiler (`prof.py <samples> <the same binary> --thread velo-launcher --step <name> --perf <perf.log>`; always pass `BIN=` a binary
+you copied, cargo overwrites `target/perf/velo-launcher`). Nodes asking for repaints, layers and canvas pictures are counted in the
+`paint_requests` lines.
 
 ## How it differs from Java on purpose
 

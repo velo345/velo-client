@@ -29,7 +29,7 @@ impl Modrinth for Live {
     }
 
     fn versions(&self, project: &str, game_version: &str, kind: &str) -> Result<Vec<ProjectVersion>> {
-        modrinth::versions(project, Some(game_version), kind, "fabric")
+        modrinth::versions(project, Some(game_version), kind, modrinth::loader_for(game_version))
     }
 
     fn version(&self, id: &str) -> Option<ProjectVersion> {

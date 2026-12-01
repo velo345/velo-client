@@ -370,10 +370,13 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                     tester.event(event);
                 }
                 // the game closed: the launcher comes back at once (it was minimized on launch), the Doctor takes its time
+                // (this game itself may still be listed: the watcher drops it only after saving play time and telling
+                // the server - checked with is_empty() the launcher stayed minimized)
+                let this_run = running.run_id.clone();
                 handle.run_later(move |ui| {
                     let app = crate::app::app();
                     app.check_account_skin(ui);
-                    if data::settings(&app.env).minimize_on_launch && running::running().is_empty() {
+                    if data::settings(&app.env).minimize_on_launch && running::running().iter().all(|r| r.run_id == this_run) {
                         ui.set_iconified(app.shell().win, false);
                     }
                 });

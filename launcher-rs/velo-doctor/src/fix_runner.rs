@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use velo_core::download::sha1_of;
 use velo_core::instance::Instance;
 use velo_core::modinfo;
-use velo_core::modrinth::ProjectVersion;
+use velo_core::modrinth::{self, ProjectVersion};
 use velo_core::paths::Layout;
 use velo_core::version::GameVersion;
 use velo_core::{graphics, meta, settings::GcMode, store};
@@ -215,9 +215,9 @@ fn fitting(ctx: &Context, project: &str, game: &str, requirement: Option<&str>) 
     };
     // "id:xyz": that very Modrinth version (ClashResolver checked its jar)
     if let Some(id) = requirement.strip_prefix("id:") {
-        return Ok(ctx.modrinth.version(id));
+        return Ok(ctx.modrinth.version(id).filter(|v| fits(v, game)));
     }
-    let versions = ctx.modrinth.versions(project, game, "mod")?.into_iter();
+    let versions = for_profile(ctx, project, game)?.into_iter();
     // no operator: exactly that version - the build metadata after + doesn't count
     if re!(r"^(?:[0-9][^\s<>=~^*]*)\z").is_match(requirement) {
         let exact = requirement.split('+').next().unwrap_or(requirement);
@@ -245,15 +245,23 @@ pub fn bare(version_number: &str) -> String {
 
 fn newest(ctx: &Context, project: &str, game: &str) -> Result<Option<ProjectVersion>> {
     let stable = latest(
-        ctx.modrinth
-            .versions(project, game, "mod")?
+        for_profile(ctx, project, game)?
             .into_iter()
             .filter(|v| matches!(v.version_type.as_deref(), None | Some("release" | "beta"))),
     );
     Ok(match stable {
         Some(v) => Some(v),
-        None => ctx.modrinth.versions(project, game, "mod").ok().and_then(|all| latest(all.into_iter())),
+        None => for_profile(ctx, project, game).ok().and_then(|all| latest(all.into_iter())),
     })
+}
+
+/// A build made for this profile's loader (Ornithe on 1.8.9 / 1.9.4, else Fabric) - never one for another loader.
+fn fits(version: &ProjectVersion, game: &str) -> bool {
+    modrinth::fits_loader(version, modrinth::loader_for(game))
+}
+
+fn for_profile(ctx: &Context, project: &str, game: &str) -> Result<Vec<ProjectVersion>> {
+    Ok(ctx.modrinth.versions(project, game, "mod")?.into_iter().filter(|v| fits(v, game)).collect())
 }
 
 /// Downloads `version` into the mods folder; `replaces` goes to backups afterwards.

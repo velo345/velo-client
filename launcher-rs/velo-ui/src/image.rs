@@ -47,10 +47,27 @@ impl Image {
                 return Some(image);
             }
         }
-        let image = skia_safe::Image::from_encoded(data)?;
+        let Some(image) = skia_safe::Image::from_encoded(data) else {
+            return Image::from_webp(bytes);
+        };
         // decode now, off the UI thread when the caller is
         let image = image.make_raster_image(None, None)?;
         Some(Image::from_skia(image))
+    }
+
+    /// WEBP (first frame) without Skia's codec, which this build lacks (Modrinth icons are mostly WEBP).
+    fn from_webp(bytes: &[u8]) -> Option<Image> {
+        if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+            return None;
+        }
+        let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+        let (w, h) = decoder.dimensions();
+        let alpha = decoder.has_alpha();
+        let mut buf = vec![0u8; decoder.output_buffer_size()?];
+        decoder.read_image(&mut buf).ok()?;
+        let rgba: Vec<u8> = if alpha { buf } else { buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect() };
+        let info = ImageInfo::new((w as i32, h as i32), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        Some(Image::from_skia(images::raster_from_data(&info, Data::new_copy(&rgba), w as usize * 4)?))
     }
 
     fn animated(data: Data) -> Option<Image> {
@@ -106,6 +123,11 @@ impl Image {
         }
         let info = ImageInfo::new((width as i32, height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
         Some(Image::from_skia(images::raster_from_data(&info, Data::new_copy(&bytes), width * 4)?))
+    }
+
+    /// Which picture this is (a new one per decode / render).
+    pub(crate) fn serial(&self) -> u64 {
+        self.id
     }
 
     pub fn width(&self) -> f64 {

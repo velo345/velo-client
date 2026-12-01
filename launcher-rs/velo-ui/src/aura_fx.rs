@@ -697,17 +697,30 @@ fn still(width: f64, height: f64, draw: impl FnOnce(&mut GraphicsContext)) -> Op
     canvas.image().map(Image::from_skia)
 }
 
-thread_local! {
-    static SNAPSHOTS: RefCell<HashMap<String, Image>> = RefCell::default();
+/// Shared by every thread: the art thread draws the stills, the UI thread asks for them.
+static SNAPSHOTS: std::sync::Mutex<Option<HashMap<String, Image>>> = std::sync::Mutex::new(None);
+
+fn lookup(key: &str) -> Option<Image> {
+    SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(key).cloned())
 }
 
 fn cached(key: String, render: impl FnOnce() -> Option<Image>) -> Option<Image> {
-    if let Some(found) = SNAPSHOTS.with(|s| s.borrow().get(&key).cloned()) {
+    if let Some(found) = lookup(&key) {
         return Some(found);
     }
     let image = render()?;
-    SNAPSHOTS.with(|s| s.borrow_mut().insert(key, image.clone()));
+    SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key, image.clone());
     Some(image)
+}
+
+/// [`snapshot`] if it was drawn already.
+pub fn snapshot_cached(kind: aura::Kind, settings: Settings, width: f64, height: f64) -> Option<Image> {
+    lookup(&format!("{kind:?}@{settings:?}@{}x{}", width as i64, height as i64))
+}
+
+/// [`kill_fx_snapshot`] if it was drawn already.
+pub fn kill_fx_snapshot_cached(kind: killfx::Kind, settings: Settings, width: f64, height: f64) -> Option<Image> {
+    lookup(&format!("killfx:{kind:?}@{settings:?}@{}x{}", width as i64, height as i64))
 }
 
 /// One still picture of an aura (a few seconds in, around a dim player shape) for long lists; cached. (Java also

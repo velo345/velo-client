@@ -730,6 +730,8 @@ pub(crate) struct Node {
     pub clip: Option<NodeId>,
     pub clip_of: Option<NodeId>,
     pub cache_hint: bool,
+    /// Bumped by every repaint request of this node: what a cached picture of it was drawn from (see `paint::LayerCache`).
+    pub paint_version: u32,
     pub blend: Option<skia_safe::BlendMode>,
     // behaviour
     pub listeners: Vec<(Prop, u64, Listener)>,
@@ -796,6 +798,7 @@ impl Node {
             clip: None,
             clip_of: None,
             cache_hint: false,
+            paint_version: 0,
             blend: None,
             listeners: Vec::new(),
             handlers: Vec::new(),

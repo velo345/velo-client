@@ -397,7 +397,9 @@ impl App {
         let size = shown.window.inner_size();
         // a frame the system asked for (window uncovered) with nothing new to draw sends the last picture again
         let repaint = self.ui.needs_paint(shown.id) || !raster.has_size(size.width, size.height);
-        TRIM_GPU.store(false, std::sync::atomic::Ordering::Relaxed);
+        if TRIM_GPU.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            self.ui.forget_paint_cache();
+        }
         if repaint {
             let Some(surface) = raster.target(size.width, size.height) else { return };
             let scale = shown.window.scale_factor() as f32;
@@ -461,6 +463,8 @@ impl App {
         canvas.restore();
         gl.skia.flush_and_submit();
         if TRIM_GPU.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            // the pictures kept between frames (shadows, canvases) are rebuilt by the next frame that needs them
+            self.ui.forget_paint_cache();
             gl.skia.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::AllResources);
         }
         let paint_us = painted.elapsed().as_micros();

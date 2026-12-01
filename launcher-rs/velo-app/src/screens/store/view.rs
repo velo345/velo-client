@@ -1026,7 +1026,7 @@ fn item_art(ui: &mut Ui, item_id: &str, size: f64) -> Option<NodeId> {
         return Some(framed(ui, picture, &a.accent, size));
     }
     if let Some(e) = emotes::all(&env).into_iter().find(|e| e.item_id() == item_id) {
-        let picture = art::emote_art(ui, &e, size, size);
+        let picture = art::emote_art_still(ui, &e, size, size);
         return Some(framed(ui, picture, &e.accent, size));
     }
     let item = store_items::by_id(&env, item_id)?;

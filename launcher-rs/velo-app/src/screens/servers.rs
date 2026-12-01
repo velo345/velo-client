@@ -406,11 +406,12 @@ fn ping_into(ui: &mut Ui, server: &SavedServer, row: PingRow) {
                 let texts = if has { motd_texts(ui, &p.motd) } else { Vec::new() };
                 ui.rebuild(row.motd, &texts);
                 ui.set_shown(row.motd, has);
-                ui.set_text(row.players, &crate::screens::discover::grouped(i64::from(p.online_players)));
+                // the " / max" graphic first: the box sizes itself on the text change (Java also on the graphic's)
                 let max = widgets::label(ui, &format!(" / {}", crate::screens::discover::grouped(i64::from(p.max_players))), &["server-stat-max"]);
                 ui.set_graphic(row.players, Some(max));
                 ui.set_content_display(row.players, ContentDisplay::Right);
                 ui.set_graphic_text_gap(row.players, 0.0);
+                ui.set_text(row.players, &crate::screens::discover::grouped(i64::from(p.online_players)));
                 let ms = p.latency_millis;
                 ui.set_text(row.ping, &format!("{ms} ms"));
                 let (quality, lit, color) = if ms < 60 {

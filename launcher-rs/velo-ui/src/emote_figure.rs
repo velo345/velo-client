@@ -284,6 +284,16 @@ fn fire(a: &Animation, t: f64, cycle: f64, pose: &[f32], [cx, foot_y, scale]: [f
 /// `EmoteFigureFx.create`: a `width` x `height` canvas node looping the emote (the figure stands on the bottom
 /// edge), animating at ~30 fps while on screen.
 pub fn create(ui: &mut Ui, env: &EnvRef, kind: &EmoteType, width: f64, height: f64) -> NodeId {
+    create_with(ui, env, kind, width, height, false)
+}
+
+/// [`create`] for a grid of many figures: a still picture of the emote, which moves only while the mouse is over the figure or the
+/// tile around it (twenty figures redrawn 30 times a second were most of a Locker frame).
+pub fn create_still(ui: &mut Ui, env: &EnvRef, kind: &EmoteType, width: f64, height: f64) -> NodeId {
+    create_with(ui, env, kind, width, height, true)
+}
+
+fn create_with(ui: &mut Ui, env: &EnvRef, kind: &EmoteType, width: f64, height: f64, on_hover: bool) -> NodeId {
     let node = ui.canvas(width, height);
     let accent = Color::web(&kind.accent);
     let animation: Arc<Mutex<Option<Arc<Animation>>>> = Arc::new(Mutex::new(emotes::ready(kind)));
@@ -297,10 +307,18 @@ pub fn create(ui: &mut Ui, env: &EnvRef, kind: &EmoteType, width: f64, height: f
     }
     let surface = Rc::new(RefCell::new((Canvas::new(width, height), Sprites::default())));
     let start = Instant::now();
+    // whether the picture on show was drawn with the animation (the still shows 40 % into the move, where the pose says what it is)
+    let still_at = Rc::new(std::cell::Cell::new(false));
+    // the window's pixel density the picture was drawn for (the first one is made before the node is in a window)
+    let drawn_scale = Rc::new(std::cell::Cell::new(0.0f64));
+    let animation_now = animation.clone();
     let paint = {
         let surface = surface.clone();
-        move |ui: &mut Ui| {
+        let still_at = still_at.clone();
+        let drawn_scale = drawn_scale.clone();
+        move |ui: &mut Ui, frozen: bool| {
             let scale = ui.window_of(node).map(|w| ui.window_scale(w)).unwrap_or(1.0);
+            drawn_scale.set(scale);
             let mut s = surface.borrow_mut();
             let (canvas, sprites) = &mut *s;
             canvas.resize(width * scale, height * scale);
@@ -308,21 +326,49 @@ pub fn create(ui: &mut Ui, env: &EnvRef, kind: &EmoteType, width: f64, height: f
                 g.save();
                 g.scale(scale, scale);
                 let a = animation.lock().ok().and_then(|a| a.clone());
-                draw(&mut g, width, height, a.as_deref(), accent, start.elapsed().as_secs_f64(), sprites);
+                let t = if frozen { a.as_ref().map_or(0.0, |a| a.duration() * 0.4) } else { start.elapsed().as_secs_f64() };
+                still_at.set(a.is_some());
+                draw(&mut g, width, height, a.as_deref(), accent, t, sprites);
                 g.restore();
             }
             let image = canvas.image().map(Image::from_skia);
             ui.set_canvas_image(node, image);
         }
     };
-    paint(ui);
+    paint(ui, on_hover);
     let mut last = 0u64;
-    crate::scene3d::view::while_shown(ui, node, move |ui, now| {
+    let pace = Rc::new(std::cell::Cell::new(33.0));
+    if on_hover {
+        pace.set(100.0);
+    }
+    let was_hot = std::cell::Cell::new(false);
+    let timer_pace = pace.clone();
+    crate::scene3d::view::while_shown_paced(ui, node, Some(pace), move |ui, now| {
+        if on_hover {
+            // the tile around the figure counts (figure, its picture box, the tile)
+            let mut at = Some(node);
+            let mut hot = false;
+            for _ in 0..3 {
+                let Some(n) = at else { break };
+                hot |= ui.is_hover(n);
+                at = ui.parent(n);
+            }
+            timer_pace.set(if hot { 33.0 } else { 100.0 });
+            if !hot {
+                // the emote arrived after the still was drawn: draw the still again; else nothing to do
+                let scale = ui.window_of(node).map(|w| ui.window_scale(w)).unwrap_or(1.0);
+                if was_hot.replace(false) || scale != drawn_scale.get() || (!still_at.get() && animation_now.lock().is_ok_and(|a| a.is_some())) {
+                    paint(ui, true);
+                }
+                return;
+            }
+            was_hot.set(true);
+        }
         if now.saturating_sub(last) < 33_000_000 || crate::render_gate::scrolling() {
             return;
         }
         last = now;
-        paint(ui);
+        paint(ui, false);
     });
     node
 }

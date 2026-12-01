@@ -80,7 +80,20 @@ thread_local! {
 /// `supplyAsync(work).thenAccept(r -> Platform.runLater(done))`. `done` stays on the UI thread, so it may hold
 /// screen state.
 pub fn background<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
-    let id = WAITING.with(|w| {
+    let id = wait_for(done);
+    let mut handle = ui.handle();
+    // named, so a panic in `work` says where it came from (and the launcher knows it isn't the UI thread)
+    std::thread::Builder::new()
+        .name("velo-background".into())
+        .spawn(move || {
+            let result = work();
+            handle.run_later(move |ui| deliver(ui, id, result));
+        })
+        .expect("couldn't start a background thread");
+}
+
+fn wait_for<T: Send + 'static>(done: impl FnOnce(&mut Ui, T) + 'static) -> u64 {
+    WAITING.with(|w| {
         let mut w = w.borrow_mut();
         w.0 += 1;
         let id = w.0;
@@ -91,20 +104,36 @@ pub fn background<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Sen
         });
         w.1.insert(id, done);
         id
-    });
+    })
+}
+
+fn deliver<T: Send + 'static>(ui: &mut Ui, id: u64, result: T) {
+    if let Some(done) = WAITING.with(|w| w.borrow_mut().1.remove(&id)) {
+        done(ui, Box::new(result));
+    }
+}
+
+type ArtJob = Box<dyn FnOnce() + Send>;
+
+/// [`background`] for the pictures of a page (decoding, drawing stills): all on one thread, in the order asked, so a grid of fifty
+/// fills in top to bottom without fifty threads fighting for the cores, and what the thread keeps for itself (the aura atlas) is
+/// loaded once. The UI thread never waits for it.
+pub fn art_task<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
+    static QUEUE: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<ArtJob>>> = std::sync::OnceLock::new();
+    let id = wait_for(done);
     let mut handle = ui.handle();
-    // named, so a panic in `work` says where it came from (and the launcher knows it isn't the UI thread)
-    std::thread::Builder::new()
-        .name("velo-background".into())
-        .spawn(move || {
-            let result = work();
-            handle.run_later(move |ui| {
-                if let Some(done) = WAITING.with(|w| w.borrow_mut().1.remove(&id)) {
-                    done(ui, Box::new(result));
-                }
-            });
-        })
-        .expect("couldn't start a background thread");
+    let queue = QUEUE.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<ArtJob>();
+        let _ = std::thread::Builder::new().name("velo-art".into()).spawn(move || rx.into_iter().for_each(|job| job()));
+        std::sync::Mutex::new(tx)
+    });
+    let job: ArtJob = Box::new(move || {
+        let result = work();
+        handle.run_later(move |ui| deliver(ui, id, result));
+    });
+    if let Ok(q) = queue.lock() {
+        let _ = q.send(job);
+    }
 }
 
 /// Runs `action` once after `ms` (a `PauseTransition` with `setOnFinished`).

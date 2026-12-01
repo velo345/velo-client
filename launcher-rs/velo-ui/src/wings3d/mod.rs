@@ -188,6 +188,56 @@ fn load(env: &EnvRef, id: &str) -> Option<Arc<Model>> {
     Some(model)
 }
 
+/// Loads what showing pair `id` will need (model, texture, living files or arms) into the caches, so the viewer that shows it is
+/// built from memory: for a background thread. See [`prewarm_later`].
+pub fn prewarm(env: &EnvRef, id: &str) {
+    let Some(kind) = catalog::by_id(env, id) else { return };
+    let Some(model) = load(env, id) else { return };
+    let light = velo_core::store::load_settings(&velo_core::paths::Layout::new(env.root.clone())).performance_mode;
+    if light {
+        return;
+    }
+    let effect = rigs::effect(id);
+    let motion = if kind.style == "tentacle" { Some(rigs::Motion::Writhe) } else { effect.as_ref().map(|e| e.motion) };
+    match motion {
+        Some(motion) => {
+            arms_of(id, &model, motion);
+        }
+        None if effect.as_ref().and_then(|e| e.glow.as_ref()).is_none() => {
+            living(env, id, &model);
+        }
+        None => {}
+    }
+}
+
+/// [`prewarm`] on a thread of its own, for the pair the mouse is over now: only the latest one asked for is done (the mouse passes
+/// over many cells; the viewer is built for the one it stops on).
+pub fn prewarm_later(env: &EnvRef, id: &str) {
+    type Slot = (Mutex<Option<(EnvRef, String)>>, std::sync::Condvar);
+    static SLOT: OnceLock<Arc<Slot>> = OnceLock::new();
+    let slot = SLOT
+        .get_or_init(|| {
+            let slot: Arc<Slot> = Arc::new((Mutex::new(None), std::sync::Condvar::new()));
+            let worker = slot.clone();
+            let _ = std::thread::Builder::new().name("velo-prewarm".into()).spawn(move || loop {
+                let next = {
+                    let mut held = lock(&worker.0);
+                    while held.is_none() {
+                        held = worker.1.wait(held).unwrap_or_else(|e| e.into_inner());
+                    }
+                    held.take()
+                };
+                if let Some((env, id)) = next {
+                    prewarm(&env, &id);
+                }
+            });
+            slot
+        })
+        .clone();
+    *lock(&slot.0) = Some((env.clone(), id.to_string()));
+    slot.1.notify_one();
+}
+
 /// The living files of pair `id` for `model`, or `None` when it has none or they don't fit.
 fn living(env: &EnvRef, id: &str, model: &Model) -> Option<Arc<LivingData>> {
     let key = (env.resources.clone(), id.to_string());

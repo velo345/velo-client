@@ -156,6 +156,8 @@ fn find(ctx: &Context, snapshot: &Snapshot, m: &Arc<ModInfo>, newer: bool) -> Re
         return Ok(None);
     };
     let mut versions = ctx.modrinth.versions(&project, mc(&snapshot.instance), "mod")?;
+    let loader = velo_core::modrinth::loader_for(mc(&snapshot.instance));
+    versions.retain(|v| velo_core::modrinth::fits_loader(v, loader));
     for v in &versions {
         published(v)?;
     }

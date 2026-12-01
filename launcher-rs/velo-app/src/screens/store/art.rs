@@ -35,7 +35,19 @@ pub fn wing_preview(id: &str) -> Option<Image> {
 }
 
 pub fn wing_image_view(ui: &mut Ui, id: &str, height: f64) -> NodeId {
-    let picture = ui.image_view(wing_preview(id));
+    // decoded on the art thread the first time (a PNG each; thirty-eight of them on the UI thread were most of the Wings tab's build)
+    let cached = PREVIEWS.with(|p| p.borrow().get(id).cloned());
+    let picture = ui.image_view(cached.clone());
+    if cached.is_none() {
+        let (env, key, key2) = (app().env.clone(), id.to_string(), id.to_string());
+        widgets::art_task(ui, move || Image::from_bytes(&wings::open_preview(&env, &key)), move |ui, image| {
+            let Some(image) = image else { return };
+            PREVIEWS.with(|p| p.borrow_mut().insert(key2, image.clone()));
+            if ui.exists(picture) {
+                ui.set_image(picture, Some(image));
+            }
+        });
+    }
     ui.set_fit_height(picture, height);
     ui.set_preserve_ratio(picture, true);
     picture
@@ -77,16 +89,45 @@ pub fn cape_art(ui: &mut Ui, item: &StoreItem, hover: Option<NodeId>, size: f64)
 pub fn aura_art(ui: &mut Ui, kind: &auras::AuraType, width: f64, height: f64) -> NodeId {
     let env = &app().env;
     let settings = if auras::owns(&kind.id) { auras::settings(env, &kind.id) } else { Default::default() };
-    let picture = velo_ui::effects::aura::kind(&kind.id).and_then(|k| velo_ui::aura_fx::snapshot(env, k, settings, width.floor(), height.floor()));
-    still_view(ui, picture, width, height)
+    let Some(k) = velo_ui::effects::aura::kind(&kind.id) else { return still_view(ui, None, width, height) };
+    let (w, h) = (width.floor(), height.floor());
+    if let Some(picture) = velo_ui::aura_fx::snapshot_cached(k, settings, w, h) {
+        return still_view(ui, Some(picture), width, height);
+    }
+    // drawn on the art thread (about a millisecond each, thirty on a page)
+    let view = still_view(ui, None, width, height);
+    let env = env.clone();
+    widgets::art_task(ui, move || velo_ui::aura_fx::snapshot(&env, k, settings, w, h), move |ui, picture| {
+        if let Some(picture) = picture.filter(|_| ui.exists(view)) {
+            ui.set_image(view, Some(picture));
+        }
+    });
+    view
 }
 
 /// A kill effect's still (`StoreTiles.killFxArt`).
 pub fn kill_fx_art(ui: &mut Ui, kind: &kill_fx::KillFxType, width: f64, height: f64) -> NodeId {
     let env = &app().env;
     let settings = if kill_fx::owns(&kind.id) { kill_fx::settings(env, &kind.id) } else { Default::default() };
-    let picture = velo_ui::effects::killfx::kind(&kind.id).and_then(|k| velo_ui::aura_fx::kill_fx_snapshot(env, k, settings, width.floor(), height.floor()));
-    let image = still_view(ui, picture, width, height);
+    let image = match velo_ui::effects::killfx::kind(&kind.id) {
+        None => still_view(ui, None, width, height),
+        Some(k) => {
+            let (w, h) = (width.floor(), height.floor());
+            match velo_ui::aura_fx::kill_fx_snapshot_cached(k, settings, w, h) {
+                Some(picture) => still_view(ui, Some(picture), width, height),
+                None => {
+                    let view = still_view(ui, None, width, height);
+                    let env = env.clone();
+                    widgets::art_task(ui, move || velo_ui::aura_fx::kill_fx_snapshot(&env, k, settings, w, h), move |ui, picture| {
+                        if let Some(picture) = picture.filter(|_| ui.exists(view)) {
+                            ui.set_image(view, Some(picture));
+                        }
+                    });
+                    view
+                }
+            }
+        }
+    };
     ui.set_mouse_transparent(image, true);
     image
 }
@@ -146,6 +187,11 @@ pub fn wear_art(ui: &mut Ui, kind: &wear::WearType, width: f64) -> NodeId {
 /// A little figure doing the emote on a loop.
 pub fn emote_art(ui: &mut Ui, kind: &emotes::EmoteType, width: f64, height: f64) -> NodeId {
     velo_ui::emote_figure::create(ui, &app().env, kind, width, height)
+}
+
+/// [`emote_art`] for a grid: still until the mouse is over it.
+pub fn emote_art_still(ui: &mut Ui, kind: &emotes::EmoteType, width: f64, height: f64) -> NodeId {
+    velo_ui::emote_figure::create_still(ui, &app().env, kind, width, height)
 }
 
 // ---- PetSheetView ----

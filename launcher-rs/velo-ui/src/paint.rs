@@ -398,6 +398,55 @@ fn paint_border(canvas: &Canvas, border: &BorderStroke, w: f64, h: f64, em: f64)
     }
 }
 
+
+// ---- pictures kept between frames ----
+
+/// What the painter keeps between frames: a picture of each filtered leaf node (a shadow is a blurred offscreen layer, a
+/// millisecond or more each frame, for something that rarely changes) and a GPU copy of each canvas's picture that is
+/// updated in place (a new picture every frame used to be a texture made and freed every frame).
+#[derive(Default)]
+pub(crate) struct PaintCache {
+    frame: u64,
+    layers: std::collections::HashMap<NodeId, LayerPicture>,
+    canvases: std::collections::HashMap<NodeId, CanvasCopy>,
+}
+
+struct LayerPicture {
+    image: skia_safe::Image,
+    /// drawn for a GPU window (a picture kept from a snapshot on the CPU is drawn again)
+    gpu: bool,
+    version: u32,
+    /// the node's computed style when drawn (a restyle caused by an ancestor does not repaint the node itself)
+    style: usize,
+    key: [f32; 4],
+    size: (i32, i32),
+    node_size: (f64, f64),
+    used: u64,
+}
+
+struct CanvasCopy {
+    surface: skia_safe::Surface,
+    serial: u64,
+    size: (i32, i32),
+    used: u64,
+}
+
+fn cache_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VELO_NO_PAINT_CACHE").is_none())
+}
+
+/// How far a filter's result reaches past the node's box (None: not a filter that can be kept as a picture).
+fn effect_reach(effect: &Effect) -> Option<f32> {
+    match effect {
+        Effect::Shadow(s) if s.inner => Some(1.0),
+        Effect::Shadow(s) => Some((s.radius + s.dx.abs().max(s.dy.abs()) + 4.0) as f32),
+        Effect::GaussianBlur { radius } => Some((*radius + 4.0) as f32),
+        Effect::ColorAdjust { .. } => Some(1.0),
+        Effect::Perspective { .. } => None,
+    }
+}
+
 impl Ui {
     /// Paints a window's scene and its popups onto `canvas` (already scaled to the window's pixel density).
     pub fn paint_window(&mut self, win: WindowId, canvas: &Canvas) {
@@ -405,10 +454,114 @@ impl Ui {
         w.needs_paint = false;
         let root = w.root;
         let overlays = w.overlays.clone();
+        self.paint_cache.frame += 1;
         self.paint_node(canvas, root);
         for o in overlays {
             self.paint_node(canvas, o);
         }
+        let frame = self.paint_cache.frame;
+        if frame % 120 == 0 {
+            self.paint_cache.layers.retain(|_, l| l.used + 240 > frame);
+            self.paint_cache.canvases.retain(|_, c| c.used + 240 > frame);
+        }
+    }
+
+    /// Drops every picture kept between frames (the GPU context went away or the memory is wanted).
+    pub fn forget_paint_cache(&mut self) {
+        self.paint_cache.layers.clear();
+        self.paint_cache.canvases.clear();
+    }
+
+    /// A leaf node whose look is a filter over its own drawing (slider thumb, glow): drawn into a picture once and shown from
+    /// it while the node, its size and its place on the pixel grid stay as they were. True if it was drawn.
+    fn paint_filtered_leaf(&mut self, canvas: &Canvas, id: NodeId, opacity: f64, blend: Option<BlendMode>, filter: &skia_safe::ImageFilter, effect: &Effect) -> bool {
+        if !cache_on() {
+            return false;
+        }
+        let Some(n) = self.get(id) else { return false };
+        if !n.children.is_empty() || n.clip.is_some() || !matches!(n.kind, Kind::Region | Kind::Pane | Kind::StackPane | Kind::HBox { .. } | Kind::VBox { .. } | Kind::Labeled(_) | Kind::Shape(_)) {
+            return false;
+        }
+        let Some(reach) = effect_reach(effect) else { return false };
+        let (w, h, version, style) = (n.width, n.height, n.paint_version, std::rc::Rc::as_ptr(&n.style) as *const () as usize);
+        let m = canvas.local_to_device_as_3x3();
+        if !m.is_scale_translate() {
+            return false;
+        }
+        let (sx, sy, tx, ty) = (m.scale_x(), m.scale_y(), m.translate_x(), m.translate_y());
+        if ![sx, sy, tx, ty].iter().all(|v| v.is_finite()) || sx == 0.0 || sy == 0.0 {
+            return false;
+        }
+        let reach = reach + 2.0;
+        let (ax, bx) = (sx * -reach, sx * (w as f32 + reach));
+        let (ay, by) = (sy * -reach, sy * (h as f32 + reach));
+        let (ox, oy) = ((tx + ax.min(bx)).floor() as i32, (ty + ay.min(by)).floor() as i32);
+        let (right, bottom) = ((tx + ax.max(bx)).ceil() as i32, (ty + ay.max(by)).ceil() as i32);
+        let size = (right - ox, bottom - oy);
+        if size.0 <= 0 || size.1 <= 0 || size.0 > 1500 || size.1 > 1500 {
+            return false;
+        }
+        let key = [sx, sy, tx - ox as f32, ty - oy as f32];
+        let frame = self.paint_cache.frame;
+        let gpu = canvas.recording_context().is_some();
+        let fresh = self.paint_cache.layers.get(&id).is_some_and(|l| l.gpu == gpu && l.version == version && l.style == style && l.key == key && l.size == size && l.node_size == (w, h));
+        if !fresh {
+            let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+            let Some(mut surface) = canvas.new_surface(&info, Some(&surface_props())) else { return false };
+            {
+                let c = surface.canvas();
+                c.clear(skia_safe::Color::TRANSPARENT);
+                c.translate((-ox as f32, -oy as f32));
+                c.concat(&m);
+                let mut p = SkPaint::default();
+                p.set_image_filter(filter.clone());
+                c.save_layer(&SaveLayerRec::default().paint(&p));
+                self.paint_content(c, id);
+                c.restore();
+            }
+            let image = surface.image_snapshot();
+            self.paint_cache.layers.insert(id, LayerPicture { image, gpu, version, style, key, size, node_size: (w, h), used: frame });
+        }
+        let Some(entry) = self.paint_cache.layers.get_mut(&id) else { return false };
+        entry.used = frame;
+        let mut p = SkPaint::default();
+        p.set_alpha_f(opacity as f32);
+        if let Some(b) = blend {
+            if b == BlendMode::Plus {
+                p.set_blender(velo_canvas::javafx_add());
+            } else {
+                p.set_blend_mode(b);
+            }
+        }
+        canvas.save();
+        canvas.reset_matrix();
+        canvas.draw_image_rect_with_sampling_options(&entry.image, None, Rect::from_xywh(ox as f32, oy as f32, size.0 as f32, size.1 as f32), SamplingOptions::new(FilterMode::Nearest, MipmapMode::None), &p);
+        canvas.restore();
+        true
+    }
+
+    /// A canvas's picture as a GPU image kept for the node: the pixels go into the same texture every time (None: draw the picture itself).
+    fn canvas_copy(&mut self, canvas: &Canvas, id: NodeId, image: &crate::image::Image) -> Option<skia_safe::Image> {
+        if !cache_on() || canvas.recording_context().is_none() {
+            return None;
+        }
+        let pic = image.skia();
+        let size = (pic.width(), pic.height());
+        let frame = self.paint_cache.frame;
+        let fresh = !self.paint_cache.canvases.get(&id).is_some_and(|c| c.size == size);
+        if fresh {
+            let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+            let surface = canvas.new_surface(&info, Some(&surface_props()))?;
+            self.paint_cache.canvases.insert(id, CanvasCopy { surface, serial: 0, size, used: frame });
+        }
+        let entry = self.paint_cache.canvases.get_mut(&id)?;
+        entry.used = frame;
+        if entry.serial != image.serial() {
+            let pixels = pic.peek_pixels()?;
+            entry.surface.write_pixels_from_pixmap(&pixels, (0, 0));
+            entry.serial = image.serial();
+        }
+        Some(entry.surface.image_snapshot())
     }
 
     /// True while something on screen changes without any event (animated images, spinners, the caret).
@@ -434,6 +587,10 @@ impl Ui {
         if opacity <= 0.0 {
             return;
         }
+        // nothing to see: a box without size or children whose only claim to a picture is a filter (the scroll bars' arrow buttons)
+        if (n.width <= 0.0 || n.height <= 0.0) && n.children.is_empty() && matches!(n.kind, Kind::Region | Kind::Pane | Kind::StackPane) && n.style.effect.is_some() {
+            return;
+        }
         let matrix = self.transform_of(id);
         let effect = n.style.effect.clone();
         let blend = n.blend;
@@ -456,6 +613,13 @@ impl Ui {
             }
         }
         let filter = effect.as_ref().and_then(effect_filter);
+        let filter_on = filter.is_some();
+        if let (Some(f), Some(e)) = (&filter, &effect) {
+            if self.paint_filtered_leaf(canvas, id, opacity, blend, f, e) {
+                canvas.restore_to_count(count);
+                return;
+            }
+        }
         if opacity < 1.0 || filter.is_some() || blend.is_some() {
             let mut p = SkPaint::default();
             p.set_alpha_f(opacity as f32);
@@ -472,9 +636,9 @@ impl Ui {
             }
             canvas.save_layer(&SaveLayerRec::default().paint(&p));
             if crate::perf::enabled() {
-                let mut chain = String::from("layer ");
+                let mut chain = String::from(if filter_on { "layer+filter " } else { "layer " });
                 let mut at = Some(id);
-                for _ in 0..2 {
+                for _ in 0..(if filter_on { 7 } else { 2 }) {
                     let Some(n) = at else { break };
                     chain += &format!("{}/", self.classes(n).join("."));
                     at = self.parent(n);
@@ -607,7 +771,8 @@ impl Ui {
                 let (cw, ch, painter, image) = (c.width, c.height, c.painter.clone(), c.image.clone());
                 if let Some(image) = image {
                     let dst = Rect::from_wh(cw as f32, ch as f32);
-                    canvas.draw_image_rect_with_sampling_options(image.skia(), None, dst, SamplingOptions::new(FilterMode::Linear, MipmapMode::None), &SkPaint::default());
+                    let copy = self.canvas_copy(canvas, id, &image);
+                    canvas.draw_image_rect_with_sampling_options(copy.as_ref().unwrap_or(image.skia()), None, dst, SamplingOptions::new(FilterMode::Linear, MipmapMode::None), &SkPaint::default());
                 }
                 if let Some(painter) = painter {
                     canvas.save();

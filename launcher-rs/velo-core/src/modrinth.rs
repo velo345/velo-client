@@ -161,7 +161,29 @@ fn loader_sensitive(kind: &str) -> bool {
     matches!(kind, "mod" | "modpack")
 }
 
+/// The Modrinth loader of a profile on `game_version`: Ornithe on 1.8.9 / 1.9.4, Fabric everywhere else.
+pub fn loader_for(game_version: &str) -> &'static str {
+    crate::version::GameVersion::by_id(game_version).map_or("fabric", |g| g.modrinth_loader())
+}
+
+/// Callers that say "fabric" mean "this profile's loader": on an Ornithe version that is "ornithe" - a "fabric"
+/// build there is made for another loader (VELO-240: ViaFabric "+legacy" crashed an Ornithe 1.8.9 profile).
+fn effective_loader<'a>(loader: &'a str, game_version: Option<&str>) -> &'a str {
+    match game_version {
+        Some(game) if loader == "fabric" => loader_for(game),
+        _ => loader,
+    }
+}
+
+/// A build is installable on a `loader` profile only when it lists that loader (unknown loaders: as before). A
+/// Legacy-Fabric-only build never is; multi-loader jars that also list it stay fine (Pylon and Ksyxis list
+/// "legacy-fabric" next to "ornithe").
+pub fn fits_loader(version: &ProjectVersion, loader: &str) -> bool {
+    version.loaders.as_ref().is_none_or(|l| l.iter().any(|x| x == loader))
+}
+
 pub fn versions(project: &str, game_version: Option<&str>, kind: &str, loader: &str) -> Result<Vec<ProjectVersion>> {
+    let loader = if kind == "mod" { effective_loader(loader, game_version) } else { loader };
     let mut url = format!("{API}/project/{}/version", encode(project));
     let mut params = Vec::new();
     if let Some(game) = game_version.filter(|_| version_sensitive(kind)) {
@@ -174,7 +196,8 @@ pub fn versions(project: &str, game_version: Option<&str>, kind: &str, loader: &
         url.push('?');
         url.push_str(&params.join("&"));
     }
-    get(&url)
+    let all: Vec<ProjectVersion> = get(&url)?;
+    Ok(if loader_sensitive(kind) { all.into_iter().filter(|v| fits_loader(v, loader)).collect() } else { all })
 }
 
 pub struct SearchResult {
@@ -226,8 +249,11 @@ pub fn latest_for_files(sha1s: &[String], loader: &str, game_version: &str) -> R
     if sha1s.is_empty() {
         return Ok(HashMap::new());
     }
+    let loader = effective_loader(loader, Some(game_version));
     let body = json!({"hashes": sha1s, "algorithm": "sha1", "loaders": [loader], "game_versions": [game_version]}).to_string();
-    Ok(serde_json::from_str(&send(&format!("{API}/version_files/update"), Some(&body))?)?)
+    let mut latest: HashMap<String, ProjectVersion> = serde_json::from_str(&send(&format!("{API}/version_files/update"), Some(&body))?)?;
+    latest.retain(|_, v| fits_loader(v, loader));
+    Ok(latest)
 }
 
 pub fn projects(ids: &[String]) -> Result<Vec<Project>> {

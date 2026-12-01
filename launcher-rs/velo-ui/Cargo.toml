@@ -20,6 +20,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # the interface sounds
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+# WEBP pictures (most Modrinth icons): the Skia build here has no WEBP codec
+image-webp = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # the dev sampling profiler (VELO_PROFILE, perf.rs)

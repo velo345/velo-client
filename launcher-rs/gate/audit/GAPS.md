@@ -107,6 +107,17 @@ throwaway home, no network, `scripts/shell.txt` / `scripts/toast.txt`.
 * `refresh_owned` redraws whatever page is open when the wallet arrives on connect (Java does: `refreshOwned` captures `currentPage`); on the first
   connect of a start this rebuilds Home once, as in Java - not a new "weird refresh".
 * An unknown page id in `navigate` shows Home (Java's `default`) and writes a log line.
+* **Emote figures in grids stay still until the mouse is over them** (Locker Emotes, the Store's item tiles): Java's `EmoteFigureFx` loops every
+  figure at 30 fps; twenty of them redrawn and uploaded every frame were most of a Locker frame. The still is the pose 40 % into the move; the
+  figure under the mouse (or its tile) plays. The big stage figure, an item's page and the wheel play as in Java.
+* **Pictures of a page are made off the UI thread** (wing previews, pet pictures, aura / kill-effect stills; `widgets::art_task`, one thread):
+  the cell is there at once and the picture arrives a frame or a few later (Java decodes them in the build, on the FX thread).
+* **A Store cloak whose file did not download is never swapped in** (`store_items::is_the_art`): Java's `StorePurchase.refreshArt` put the
+  1x1 placeholder PNG into the library bundle when the file was missing (offline, failed download) and redrew the page for it, again and again
+  (the Locker rebuilt itself every second while the cloak stayed missing). Rust compares the bytes with the server's hash first.
+* **Kept pictures** (`paint::PaintCache`): a filtered leaf node (slider thumb, glow) is drawn into a picture once and shown from it while it and its
+  place on the pixel grid stay the same, and a canvas's picture goes into one GPU texture that is updated in place. Same pixels (the `sweep` corpus
+  differs from the uncached render in 700 pixels of 2 million by at most 2/255; `VELO_NO_PAINT_CACHE=1` turns it off).
 
 ## D. Open
 
