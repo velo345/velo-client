@@ -1,6 +1,6 @@
 #!/bin/bash
 # The velo-app gate: the Rust launcher draws the same pages without a window (no display, no network, throwaway home)
-# and its node boxes are compared with the Java launcher 1.6.1.5's.
+# and its node boxes are compared with the Java launcher 1.6.2.2's.
 # usage: gate/app/run.sh [--rust-only] [steps, comma separated]   -> ~/.cache/velo-rs-gate/app/{java,rust}
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,7 +16,7 @@ bin=$here/../../target/debug/velo-launcher
 # what the Java launcher carries inside its jar (gamejars/, modconfig/), for the profiles in the fixtures
 if [ ! -d "$work/resources/gamejars" ]; then
 	mkdir -p "$work/unpack" "$work/resources"
-	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}/launcher.jar" 'net/veloclient/launcher/modconfig/*' 'net/veloclient/launcher/gamejars/1.21.11.jar' \
+	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.2.2}/launcher.jar" 'net/veloclient/launcher/modconfig/*' 'net/veloclient/launcher/gamejars/1.21.11.jar' \
 		'net/veloclient/launcher/gamejars/1.21.4.jar' 'net/veloclient/launcher/gamejars/26.2.jar' 'net/veloclient/launcher/gamejars/1.8.9.jar' 'net/veloclient/launcher/gamejars/*.vulkan' 2>/dev/null -d "$work/unpack"
 	cp -r "$work/unpack/net/veloclient/launcher/." "$work/resources/"
 	rm -rf "$work/unpack"
@@ -25,7 +25,7 @@ rm -rf "$work/rust"; mkdir -p "$work/rust" "$work/runtime"
 # the bundled Store art (wings, pets, cloaks)
 if [ ! -d "$work/resources/wings" ]; then
 	mkdir -p "$work/unpack" "$work/resources"
-	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}/launcher.jar" 'net/veloclient/launcher/wings/*' 'net/veloclient/launcher/pets/*' 'net/veloclient/launcher/store/*' -d "$work/unpack"
+	unzip -qo "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.2.2}/launcher.jar" 'net/veloclient/launcher/wings/*' 'net/veloclient/launcher/pets/*' 'net/veloclient/launcher/store/*' -d "$work/unpack"
 	cp -r "$work/unpack/net/veloclient/launcher/." "$work/resources/"
 	rm -rf "$work/unpack"
 fi

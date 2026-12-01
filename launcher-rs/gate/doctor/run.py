@@ -22,7 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 WORKSPACE = HERE.parent.parent
 JAVA_SOURCES = WORKSPACE.parent / "launcher/src/main/java/net/veloclient/launcher/doctor"
-APP = Path.home() / ".velo-client-dev/launcher-app/1.6.1.5"
+APP = Path(os.environ.get("VELO_GATE_APP") or Path.home() / ".velo-client-dev/launcher-app/1.6.2.2")
 JDK = Path("/usr/lib/jvm/java-25-amazon-corretto/bin")
 CACHE = Path.home() / ".cache/velo-rs-gate/velo-doctor"
 

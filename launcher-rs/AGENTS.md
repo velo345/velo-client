@@ -5,7 +5,7 @@ egg and mini game. No omissions inside your area. Never stub something silently:
 
 - Java source (read only): `/home/daviseib/Dokumente/VSCode/velo-vk/launcher/src/main/java/net/veloclient/launcher/`
 - Rust workspace (here): `/home/daviseib/Dokumente/VSCode/velo-vk/launcher-rs/`
-- Reference build of the Java launcher (read only, never modify): `~/.velo-client-dev/launcher-app/1.6.1.5/`
+- Reference build of the Java launcher (read only, never modify): `~/.velo-client-dev/launcher-app/1.6.2.2/` (set `VELO_GATE_APP` to it; every gate script defaults to it)
   (`launcher.jar`, gson, javafx jars). JDK: `/usr/lib/jvm/java-25-amazon-corretto`.
 
 ## How to port

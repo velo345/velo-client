@@ -13,7 +13,7 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 rs = here.parent.parent
 work = Path.home() / '.cache/velo-rs-gate/net'
-app = Path.home() / '.velo-client-dev/launcher-app/1.6.1.5'
+app = Path(os.environ.get('VELO_GATE_APP') or Path.home() / '.velo-client-dev/launcher-app/1.6.2.2')
 java_home = Path('/usr/lib/jvm/java-25-amazon-corretto')
 home = work / 'home'
 sys.path.insert(0, str(here))

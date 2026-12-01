@@ -1,11 +1,11 @@
 #!/bin/bash
-# The Java reference: the 1.6.1.5 launcher's tour over the made-up home, in a virtual KWin and without any network.
+# The Java reference: the 1.6.2.2 launcher's tour over the made-up home, in a virtual KWin and without any network.
 # usage: gate/app/ref.sh [tour steps, comma separated]   -> ~/.cache/velo-rs-gate/app/java/<step>.{png,json}
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 work=${VELO_GATE_WORK:-$HOME/.cache/velo-rs-gate/app}
 steps=${1:-01-home,01a-library,03-settings}
-APP=${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.1.5}
+APP=${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.2.2}
 JH=/usr/lib/jvm/java-25-amazon-corretto
 mkdir -p "$work/classes"
 [ -n "${VELO_GATE_KEEP:-}" ] || rm -rf "$work/java"; mkdir -p "$work/java"   # VELO_GATE_KEEP=1: add steps to what is there
