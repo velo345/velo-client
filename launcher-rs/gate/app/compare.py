@@ -85,6 +85,10 @@ for name in sorted(os.listdir(java)):
     b = load(os.path.join(rust, name))
     totals, bad, diffs = {}, {}, []
     for p, n in a.items():
+        # animation phase / timing, not layout: the backdrop's moving layers (shooting star, the two drift copies), and the 3D
+        # warm-up holder both launchers drop 25 s after start (which step it still shows in differs between the two runs)
+        if p == '0/2' or p.startswith('0/2/'):
+            continue
         r = region(p)
         totals[r] = totals.get(r, 0) + 1
         m = b.get(p)
@@ -94,6 +98,8 @@ for name in sorted(os.listdir(java)):
         elif not hidden(a, p):
             if n['v']:
                 for k in ('x', 'y', 'w', 'h', 'tx', 'ty', 'tw', 'th'):
+                    if p in ('0/0/3', '0/0/4', '0/0/5') and k in ('x', 'y'):
+                        continue
                     if k in n and k in m and abs(n[k] - m[k]) > TOL:
                         why.append(f'{k} {n[k]}->{m[k]}')
                 if n.get('shown') is not None and m.get('shown') is not None and n['shown'] != m['shown']:

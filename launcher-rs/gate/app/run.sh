@@ -31,7 +31,7 @@ if [ ! -d "$work/resources/wings" ]; then
 fi
 # env -i: nothing of the real session (display, D-Bus, accounts) reaches the launcher
 env -i HOME="$work/home-rust" PATH=/usr/bin:/bin LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$work/runtime" JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto \
-	unshare -rn timeout 200 "$bin" "-Dvelo.gateTour=$work/rust" "-Dvelo.gateSteps=$steps" ${VELO_GATE_SCRIPT:+-Dvelo.gateScript=$VELO_GATE_SCRIPT} "-Dvelo.launcherTour=$work/rust" -Dvelo.dev=true "-Dvelo.resources=$work/resources" ${VELO_GATE_FLAGS:-} > "$work/rust.log" 2>&1
+	unshare -rn timeout 200 "$bin" "-Dvelo.gateTour=$work/rust" "-Dvelo.gateSteps=$steps" ${VELO_GATE_SCRIPT:+-Dvelo.gateScript=$VELO_GATE_SCRIPT} "-Dvelo.launcherTour=$work/rust" "-Dvelo.gateVersion=$(basename "${VELO_GATE_APP:-$HOME/.velo-client-dev/launcher-app/1.6.2.2}")" -Dvelo.dev=true "-Dvelo.resources=$work/resources" ${VELO_GATE_FLAGS:-} > "$work/rust.log" 2>&1
 code=$?
 [ $code = 0 ] || { echo "rust launcher ended with $code"; tail -20 "$work/rust.log"; exit 1; }
 "$here/compare.py" "$work/java" "$work/rust"

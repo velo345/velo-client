@@ -65,7 +65,9 @@ fn environment(args: &[String]) -> (EnvRef, Option<velo_system::update_service::
         .map(|d| d.java_home.clone())
         .or_else(|| std::env::var_os("JAVA_HOME").map(PathBuf::from))
         .unwrap_or_else(|| beside.join("runtime"));
-    (Arc::new(Env::new(VERSION.to_string(), dev(), resources, java_home)), install)
+    // gate/app: the box compare runs against the reference jar, whose version text is on the Settings page
+    let version = flags::get("velo.gateTour").and_then(|_| flags::get("velo.gateVersion")).unwrap_or_else(|| VERSION.to_string());
+    (Arc::new(Env::new(version, dev(), resources, java_home)), install)
 }
 
 /// Windows and macOS start the launcher without a console, so a window that cannot open would be a silent exit: say why.
