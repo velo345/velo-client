@@ -27,6 +27,7 @@ class AdventCalendarTest {
 		store = new StoreService(StoreConfig.load(dir), new StoreDatabase(dir.resolve("store.db")), new TebexCheckout(null, null), Set.of(), null, null,
 				q -> new String[] {q, "Player"});
 		store.setCosmetics(cosmetics);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.parse("2027-03-10T12:00:00Z"), java.time.ZoneOffset.UTC)); // fixed date: no Advent, sale or daily-deal drift
 		calendar = new AdventCalendar(store);
 	}
 

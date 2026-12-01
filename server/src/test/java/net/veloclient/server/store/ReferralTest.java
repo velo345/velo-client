@@ -23,6 +23,7 @@ class ReferralTest {
 	void setUp() throws Exception {
 		db = new StoreDatabase(dir.resolve("store.db"));
 		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(), null, null, query -> null);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.parse("2027-03-10T12:00:00Z"), java.time.ZoneOffset.UTC)); // fixed date: no Advent, sale or daily-deal drift
 	}
 
 	/** Plays {@code seconds} of in-game time today (heartbeats a minute apart). */

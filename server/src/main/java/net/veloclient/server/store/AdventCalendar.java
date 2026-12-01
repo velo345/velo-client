@@ -40,9 +40,9 @@ public final class AdventCalendar {
 		StoreConfig.Advent advent = config();
 		LocalDate today;
 		try {
-			today = LocalDate.now(ZoneId.of(advent.zone));
+			today = LocalDate.now(store.clock().withZone(ZoneId.of(advent.zone)));
 		} catch (Exception e) {
-			today = LocalDate.now(java.time.ZoneOffset.UTC);
+			today = LocalDate.now(store.clock());
 		}
 		if (today.getYear() != advent.year || today.getMonthValue() != 12 || today.getDayOfMonth() > LAST_DAY) {
 			return 0;
@@ -59,7 +59,7 @@ public final class AdventCalendar {
 			return new Mode(real, config().year, false);
 		}
 		if (store.isOwner(uuid, username)) {
-			int day = testDay != null ? testDay : LocalDate.now(ZoneId.of("Europe/Berlin")).getDayOfMonth();
+			int day = testDay != null ? testDay : LocalDate.now(store.clock().withZone(ZoneId.of("Europe/Berlin"))).getDayOfMonth();
 			return new Mode(Math.max(1, Math.min(LAST_DAY, day)), TEST_YEAR, true);
 		}
 		return new Mode(0, config().year, false);

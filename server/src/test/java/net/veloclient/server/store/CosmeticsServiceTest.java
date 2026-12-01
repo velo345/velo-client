@@ -29,6 +29,7 @@ class CosmeticsServiceTest {
 		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null,
 				query -> new String[] {query, "Player"});
 		store.setCosmetics(cosmetics);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.parse("2027-03-10T12:00:00Z"), java.time.ZoneOffset.UTC)); // fixed date: no Advent, sale or daily-deal drift
 	}
 
 	@Test
