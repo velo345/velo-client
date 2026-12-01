@@ -83,6 +83,19 @@ fn decode_item(item: &StoreItem, scale: u32) -> Vec<Frame> {
     bytes.ok().and_then(|b| gif_frames::decode_cape(&b, scale).ok()).map(|d| d.frames).unwrap_or_default()
 }
 
+/// A Store card's first frame only (decoded on the calling thread): its still picture.
+pub fn item_first_frame(item: &StoreItem) -> FirstFrame {
+    remember_env();
+    let item = item.clone();
+    Box::new(move || {
+        let env = app_env()?;
+        let bytes = store_items::open_card(&env, &item).ok()?;
+        gif_frames::decode_cape_first(&bytes, CARD_SCALE).ok()?.frames.into_iter().next()
+    })
+}
+
+pub type FirstFrame = Box<dyn FnOnce() -> Option<Frame> + Send>;
+
 /// The environment for decode threads (set by the first UI-thread call).
 static ENV: std::sync::OnceLock<velo_core::env::EnvRef> = std::sync::OnceLock::new();
 
@@ -226,8 +239,9 @@ fn card_view(ui: &mut Ui, image: Option<Image>, fit: f64) -> NodeId {
     view
 }
 
-/// `cardPicture`: from memory or the disk cache at once, else decoded and rendered (then saved). Animated capes start
-/// decoding their frames on the first hover only.
+/// `cardPicture`: from memory at once, else from the disk cache or decoded and rendered (then saved) - both on the art
+/// thread, so a grid of cards costs the UI thread only the cells (46 Store cloaks used to render their 3D pictures in one
+/// pulse). Animated capes decode their frames on the first hover only, and only the hovered card plays.
 #[allow(clippy::too_many_arguments)]
 pub fn card_picture(
     ui: &mut Ui,
@@ -240,67 +254,105 @@ pub fn card_picture(
     fit: f64,
     frames: FrameSource,
     animated: bool,
+    first: Option<FirstFrame>,
 ) {
     let k = mem_key(key, width, height);
-    let disk = disk_thumb(&format!("{k}~{version}"));
-    let mut ready = with(|c| c.thumbnails.get(&k).cloned());
-    if ready.is_none() && disk.is_file() {
-        ready = Image::from_path(&disk);
-        if let Some(image) = &ready {
-            let (k, image) = (k.clone(), image.clone());
-            with(|c| capped(&mut c.thumbnails, 120, k, image));
-        }
-    }
     let key = key.to_string();
-    if let Some(ready) = ready {
-        let view = card_view(ui, Some(ready.clone()), fit);
-        ui.rebuild(holder, &[view]);
-        if animated {
-            let asked = Cell::new(false);
-            ui.add_event_handler(hover_target, EventType::MouseEntered, move |ui, _| {
-                if asked.replace(true) {
-                    return;
-                }
-                let (key, k, ready) = (key.clone(), k.clone(), ready.clone());
-                frames(
-                    ui,
-                    Box::new(move |ui, list| {
-                        if !list.is_empty() && ui.exists(view) {
-                            with(|c| {
-                                c.thumbnails.entry(k).or_insert(ready);
-                            });
-                            animate(ui, hover_target, view, &key, list, width, height, false);
-                        }
-                    }),
-                );
-            });
-        }
+    if let Some(ready) = with(|c| c.thumbnails.get(&k).cloned()) {
+        show_card(ui, holder, hover_target, key, k, ready, width, height, fit, frames, animated);
         return;
     }
     let shimmer = skeleton_more::shimmer(ui, width.min(fit), fit, 10.0);
     ui.rebuild(holder, &[shimmer]);
     let disk_key = format!("{k}~{version}");
+    let disk = disk_thumb(&disk_key);
+    let from_disk = disk.is_file();
+    let source = frames.clone();
+    let show = move |ui: &mut Ui, image: Image| {
+        with(|c| capped(&mut c.thumbnails, 120, k.clone(), image.clone()));
+        if ui.exists(holder) {
+            show_card(ui, holder, hover_target, key, k, image, width, height, fit, source, animated);
+        }
+    };
+    if from_disk {
+        let (disk_key, again) = (disk_key.clone(), frames);
+        widgets::art_task(ui, move || Image::from_path(&disk), move |ui, image| match image {
+            Some(image) => show(ui, image),
+            // unreadable: render it again
+            None => render_card(ui, holder, again, first, disk_key, width, height, Box::new(show)),
+        });
+        return;
+    }
+    render_card(ui, holder, frames, first, disk_key, width, height, Box::new(show));
+}
+
+/// The card's first frame decoded (background) and rendered in 3D (art thread), saved to the disk cache.
+#[allow(clippy::too_many_arguments)]
+fn render_card(ui: &mut Ui, holder: NodeId, frames: FrameSource, first: Option<FirstFrame>, disk_key: String, width: f64, height: f64, show: Box<dyn FnOnce(&mut Ui, Image)>) {
+    let shown = move |ui: &mut Ui, thumb: Option<Image>| {
+        let Some(thumb) = thumb else {
+            if ui.exists(holder) {
+                ui.rebuild(holder, &[]);
+            }
+            return;
+        };
+        save_disk_thumb(&disk_key, thumb.clone());
+        show(ui, thumb);
+    };
+    if let Some(first) = first {
+        // only the first frame, decoded and rendered on the art thread
+        widgets::art_task(ui, move || first().and_then(|f| skin3d::cape_thumbnail(&f, width, height)), shown);
+        return;
+    }
     frames(
         ui,
         Box::new(move |ui, list| {
             if !ui.exists(holder) {
                 return;
             }
-            if list.is_empty() {
+            let Some(first) = list.first().cloned() else {
                 ui.rebuild(holder, &[]);
                 return;
-            }
-            let thumb = thumbnail(&key, &list, width, height);
-            if let Some(t) = &thumb {
-                save_disk_thumb(&disk_key, t.clone());
-            }
-            let view = card_view(ui, thumb, fit);
-            ui.rebuild(holder, &[view]);
-            if animated {
-                animate(ui, hover_target, view, &key, list, width, height, false);
-            }
+            };
+            drop(list);
+            widgets::art_task(ui, move || skin3d::cape_thumbnail(&first, width, height), shown);
         }),
     );
+}
+
+/// The card's picture in `holder`; an animated cape gets its frames on the first hover and plays while hovered.
+#[allow(clippy::too_many_arguments)]
+fn show_card(ui: &mut Ui, holder: NodeId, hover_target: NodeId, key: String, k: String, ready: Image, width: f64, height: f64, fit: f64, frames: FrameSource, animated: bool) {
+    let view = card_view(ui, Some(ready.clone()), fit);
+    ui.rebuild(holder, &[view]);
+    if !animated {
+        return;
+    }
+    let asked = Cell::new(false);
+    let start = move |ui: &mut Ui| {
+        if asked.replace(true) {
+            return;
+        }
+        let (key, k, ready) = (key.clone(), k.clone(), ready.clone());
+        frames(
+            ui,
+            Box::new(move |ui, list| {
+                if !list.is_empty() && ui.exists(view) {
+                    with(|c| {
+                        c.thumbnails.entry(k).or_insert(ready);
+                    });
+                    animate(ui, hover_target, view, &key, list, width, height, false);
+                }
+            }),
+        );
+    };
+    let start = Rc::new(start);
+    let s = start.clone();
+    ui.add_event_handler(hover_target, EventType::MouseEntered, move |ui, _| s(ui));
+    // the picture arrived under the mouse
+    if ui.is_hover(hover_target) {
+        start(ui);
+    }
 }
 
 fn frame_thumbnail(key: &str, frames: &[Frame], index: usize, width: f64, height: f64) -> Option<Image> {

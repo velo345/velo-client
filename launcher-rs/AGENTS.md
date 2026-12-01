@@ -36,6 +36,8 @@ egg and mini game. No omissions inside your area. Never stub something silently:
 ## Safety rules (hard)
 - No window may ever appear on the owner's screen. Draw offscreen where possible. Anything with a window:
   `env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS flock /tmp/velo-gui.lock dbus-run-session -- kwin_wayland --virtual --xwayland --no-lockscreen --width 1920 --height 1080 --exit-with-session <script>`
+  and as the FIRST line of that <script>: `dbus-update-activation-environment DISPLAY=:99 WAYLAND_DISPLAY=velo-bench-no-display XDG_DESKTOP_PORTAL_DIR=$HOME/.cache/velo-empty-portal`
+  (else D-Bus-activated helpers like kwallet / the desktop portal pop prompts on the owner's real screen)
   then `~/.cache/velo-bench/bench/cleanup.sh`. Never start the owner's installed launcher.
 - Never read, copy or print `account.json`, any token, passkey or `aiToken`. Tests use fake sessions in a throwaway
   home. Never sign in. Never POST/PUT/DELETE to Velo's servers or any live service; read-only GETs, sparingly.

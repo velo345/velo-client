@@ -50,6 +50,18 @@ pub fn decode_cape(bytes: &[u8], max_scale: u32) -> Result<Decoded> {
     })
 }
 
+/// Only the first frame of [`decode_cape`] (a card's still picture: the other frames are decoded when it plays).
+pub fn decode_cape_first(bytes: &[u8], max_scale: u32) -> Result<Decoded> {
+    FIRST_ONLY.with(|f| f.set(true));
+    let out = decode_cape(bytes, max_scale);
+    FIRST_ONLY.with(|f| f.set(false));
+    out
+}
+
+thread_local! {
+    static FIRST_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Whether `image` is a `decode_cape` crop rather than a whole 64 x 32 layout.
 pub fn is_cape_region(image: &RgbaImage) -> bool {
     image.width() * CAPE_REGION_HEIGHT == image.height() * CAPE_REGION_WIDTH
@@ -104,6 +116,9 @@ fn decode_with(bytes: &[u8], output: impl Fn(&RgbaImage) -> RgbaImage) -> Result
         // a missing delay counts as 10 cs, and anything under 20 ms plays at 100 ms
         let millis = frame.delay as i32 * 10;
         frames.push(Frame { image: output(canvas), delay_millis: if millis < 20 { 100 } else { millis } });
+        if FIRST_ONLY.with(|f| f.get()) {
+            break;
+        }
         match frame.dispose {
             gif::DisposalMethod::Background => clear = Some((left, top, width, height)),
             gif::DisposalMethod::Previous => restore_previous = true,

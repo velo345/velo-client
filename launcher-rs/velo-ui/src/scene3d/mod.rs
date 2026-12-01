@@ -5,6 +5,7 @@
 //! Coordinates are JavaFX's: x right, y down, z into the screen. The shading follows the ES2 Phong shader of
 //! the JavaFX runtime (`main*Lights.frag`).
 
+pub mod gpu;
 pub mod material;
 pub mod math;
 pub mod mesh;

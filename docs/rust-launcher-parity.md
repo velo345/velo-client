@@ -217,10 +217,10 @@ carry some noise (+-20 ms on start). `gate/perf/run.sh rust|java`, `analyze.py`,
 | Process start to `main` | - | 0-10 ms | JVM: main at about 480 ms |
 | Window on screen (splash with logo) | window with content < 200 ms | **122 ms** window shown, first frame 227 ms (the cold first paint takes 90 ms); **empty home (first start): 107 ms** (was 486 ms offline, 2.7 s with the network: the default profile is now made on a thread while the splash plays) | about 1150 ms (empty home: window at 0.69 s) |
 | First frame with Home | - | 553 ms (of which about 400 ms is the splash intro animation, as in Java); empty home 527 ms | 1600 ms |
-| Idle RSS on Home | < 120 MB | **220-226 MB** (PSS 183-187 MB) in the 2026-12-01 afternoon runs, with or without the quiet trim; the 131 MB measured this morning is not reproduced - Home itself now holds about 72 MB of malloc'd memory (the mallinfo split is in the `mem` lines of the perf log) on top of about 84 MB GPU driver and 40 MB binary + libs | 410 MB (steady; PSS 347 MB) |
+| Idle RSS on Home | < 120 MB | **215 MB** after perf round 3 (222 before, same batch; PSS 177 vs 184). Not met: malloc holds 71 MB at Home, but only about 9 MB of it is Rust's (sampling allocation profile); the rest is C / C++ (GL driver, Skia, fontconfig, audio): 8.6 MB before the GL context, 19.9 after it, 62 once Home is built. Plus 79 MB GPU driver mappings, 25 binary, 21 anon | 410 MB (steady; PSS 347 MB) |
 | RSS after visiting all 22 pages, 40 s still | < 120 MB | **283 MB** (peak 419 MB; same run before this round: 294 MB, peak 461 MB) | 507 MB (peak 596 MB) |
-| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **2.1 %** of one core in the final run (1.2 % in the run before this round, same machine load class); the UI thread itself used 0.2 %, the rest is the audio output threads (`data-loop`, `cpal_alsa_out`) and the sampler | 57-61 % (no pause seen in this session) |
-| CPU, Home in use (ridgeline, 3D player, play card moving) | - | **86 %** in the final run vs 65 % in the run before this round: not improved, and the machine had load 7 from other builds both times, so the difference is not trusted either way (60 fps window repaint; the 3D figure is CPU-rasterised at 30 fps, one frame of the idle player is 27 ms of single-thread CPU) | 57-61 % |
+| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **0.5 %** of one core after perf round 3 (1.35 % before, same batch); 3 frames in 29 s (the news carousel turns every 6 s, as in Java); the rest is the audio threads and the sampler | 57-61 % (no pause seen in this session) |
+| CPU, Home in use (ridgeline, 3D player, play card moving) | - | **18 %** after perf round 3 vs 64 % before (same batch, same load): 3D on the GPU and 37 frames a second instead of 60 (1041 vs 1653 frames in 28 s) | 57-61 % |
 | CPU, Settings in use (only the ridgeline background moves, 10 fps) | - | 4 % | not measured |
 | Page switch, `navigate()` to first frame on screen, 22 visits, first visit of each | 1 frame (about 17 ms) | median 15 ms; 16 of 22 under 17 ms; Store 36, Friends 52, Locker 48 (was 82), Skins 74 | build + CSS + layout before the first paint, warm: Home 38-55, Library 21-29, Store 18-28, Locker 5-24 (cold 100), Settings 83-110 ms |
 | Quit | clean | window close: process gone in 167 ms, code 0; no leftover process | - |
@@ -272,6 +272,49 @@ Not met, and why (after round two):
   drawing while the page fades out, which is what holds Friends (52 ms) back. Next: draw the previews once and only redraw on hover, or
   render the glow with one blur per word instead of one per letter.
 
+## Perf round 3 (2026-12-01 late, `gate/perf`, `gate/perf/lag`, scratch `~/.cache/velo-rs-gate/perf3/`)
+
+Both builds were measured in the same batch, back to back (thin-LTO perf builds; before = the commit 73346f9 tree). The machine carried other agents' work during the runs.
+
+| | Before | After |
+|---|---|---|
+| Home in use: frames in 28 s / CPU | 1653 (60 fps) / 64 % | 1041 (about 37 fps) / 18 % |
+| Home, 3D per frame | 3.8 ms raster on 6 threads (+ 1.2 ms prepare on the UI thread) | 0.4 ms of GL calls on the UI thread (+ 1.1 ms prepare); no raster threads |
+| Home untouched (gate closed) | 1.35 % | 0.5 % |
+| RSS on Home | 222 MB | 215 MB |
+| Locker, UI thread ms/s, tabs and hover | 190-340, plus 80-160 ms/s on the 3D thread | 140-280, 3D thread 0 |
+| Store item page (3D wings), CPU ms/s | 810 (644 on the 3D thread) | 225 |
+| Store Cloaks tab, first click | click's own work 99 ms, worst pulse 220 ms, then the 3D card pictures on the UI thread (4-14 ms each, pulses of 63 and 23 ms) | click's own work 202 ms, worst pulse 245 ms (**not better**; measured before the `card_sha` and first-frame fixes below, which are unmeasured); no card pictures on the UI thread |
+
+What changed:
+* **3D on the GPU** (`velo-ui/src/scene3d/gpu.rs`): `Scene3D::prepare` is unchanged (transform, clip, cull, per-corner tangent-space vectors). The triangles go into one vertex buffer (17 floats a vertex,
+  `gl_Position = (ndc * z, 2 zs (z - near) - z, z)`: the CPU's perspective-correct weights and its exact depth formula). The fragment shader is `raster::shade_pixel`
+  line for line. Draw order and blending are the CPU's. The target is a 4x multisampled FBO. Textures carry the CPU path's own mip chain, so they are trilinear and repeat. The result is resolved by a blit into a Skia
+  texture (a Skia render-target surface per viewer). Raw GL goes through a small hand-written loader (`get_proc_address`, no new crate). Jobs are queued in the pulse and drawn
+  in `draw_gl` right before Skia records the frame, then `reset(None)`. Fallbacks: software windows, headless runs, GL < 3.0 / ES < 3.0, a shader or FBO failure, `VELO_3D_CPU=1`.
+  Window snapshots (`save_png`) read the texture back. **Pictures:** `gate/ui/scene3d.sh` now also draws the corpus through the GPU path on a windowless EGL device context:
+  GPU vs Java worst 0.004 % of pixels over 24/255 (the CPU path's own figure), GPU vs CPU worst 0.002 %. That is the tolerance of record. Real-window pictures of
+  every viewer kind (Home, Locker tabs, Store item page) look as before (`lag/runs/perf3-shots-after`).
+* **Home at 60 fps:** a changed 3D scene was drawn from a queued task. The pulse after the 30 fps timer's pulse ran that task, moved the animations
+  (the player's shadow bob) a second time and drew a second frame. On the CPU path the finished picture's wake-up did the same. Now scenes are drawn at the end of the
+  pulse that changed them (`view::render_dirty`, after layout). Work that arrives from other threads less than 40 ms before a paced pulse is done between pulses without an
+  animation step (`Ui::run_between_pulses`; GL windows only, otherwise a full pulse as before).
+* **Store / Locker cloak cards** (`cosmetic_ui::card_picture`): the disk thumbnail is read, and the first frame is rendered in 3D, on the `velo-art` thread instead of the UI thread.
+  An animated card keeps no frames: they are decoded on the first hover (before, every freshly rendered card kept all its GIF frames in its timer). A Store card's still
+  decodes only the GIF's first frame (`gif_frames::decode_cape_first`; before, 46 threads decoded every frame of every card to use frame 0). `card_sha` no longer
+  copies the whole server catalog for each card. The last two came after the measuring run.
+* **Memory:** Skia's CPU-side cache is capped at 16 MB (32 by default) and emptied with the font cache on the quiet trim (no measurable effect: both read 0 MB at Home), and the GPU 3D buffers are freed after 3 s without a frame.
+  The allocation profile (`--features alloc-prof`, Rust allocations of the UI thread) says the Rust side holds only about 9 MB at Home (1 MB skin textures, CSS, audio buffers),
+  so the 72 MB of malloc are C / C++. The `malloc` lines in the perf log show 8.6 MB before the GL context, 19.9 after it and 62 when Home is built.
+
+Not done / left:
+* RSS < 120 MB: not reachable from Rust code alone. The next step needs an LD_PRELOAD malloc tracer (or heaptrack) to split the C side between the NVIDIA driver (shader programs), Skia
+  and fontconfig.
+* The Store Cloaks tab click itself builds 46 tiles for 100-200 ms (each with a shimmer and the tile's text). Not measured after the `card_sha` / first-frame fixes. The next lever is building only
+  the tiles in view.
+* Home still draws at about 37 rather than 30 frames a second: the frame times are mostly 32 ms, with bursts of 3-6 quick frames about every 0.45 s. Cause not found.
+* The alloc profiler hung the UI thread once in a lag tour (stack capture vs the loader lock on two threads). It now records the UI thread only. It is for perf builds only.
+
 ## Locker / Store lag (2026-12-01 evening, `gate/perf/lag`)
 
 The owner saw the Locker (emotes worst) and the Store lag on a real screen. Measured with scripted tours (tabs, hover, scroll, item pages;
@@ -305,9 +348,7 @@ Causes found, biggest first:
 Differences kept on purpose are in `gate/audit/GAPS.md` section C. Gates: `cargo check --workspace --all-targets` green; the uncached and cached render of
 the `sweep` corpus differ in about 700 of 2 million pixels by at most 2/255 (`VELO_NO_PAINT_CACHE=1` switches the cache off).
 
-Not done / left: 3D is still rasterised on the CPU (about 4 ms on 6 worker threads per 380x521 viewer, 10-15 % of a core on the Locker, never on the UI
-thread). A GPU path needs raw GL calls (no `gl`/`glow` crate in the tree), GLSL that reproduces JavaFX's ES2 Phong shading within the 0.004 % gate, and the
-CPU path stays for software mode anyway, so it was left. Store Cloaks tab: one 100-300 ms pulse on the first click under load (46 GIF cards; not profiled with a
+Not done / left (3D on the GPU and the Cloaks pictures: done in perf round 3, above). Store Cloaks tab: one 100-300 ms pulse on the first click under load (46 GIF cards; not profiled with a
 valid binary). Page builds are still on the UI thread (6-25 ms); wings model building (`Wings3D::build`) too. Idle Home and Friends were not touched.
 
 ## Flows that send, panics, packaging (2026-12-01)

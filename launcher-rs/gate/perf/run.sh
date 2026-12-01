@@ -40,6 +40,8 @@ inner=$out/inner.sh
 if [ "$mode" = rust ]; then
 cat > "$inner" <<INNER
 #!/bin/bash
+dbus-update-activation-environment DISPLAY=:99 WAYLAND_DISPLAY=velo-bench-no-display XDG_DESKTOP_PORTAL_DIR=\$HOME/.cache/velo-empty-portal
+# the line above: D-Bus-activated helpers (kwallet, desktop portal) of this nested session must not reach the real desktop
 # XWayland starts on its first client: wake it first, as a real desktop has it running already (both launchers)
 xwininfo -root >/dev/null 2>&1; sleep 1
 env -i HOME=$home PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=\$XDG_RUNTIME_DIR WAYLAND_DISPLAY=\$WAYLAND_DISPLAY DISPLAY=\${DISPLAY:-} \\
@@ -54,6 +56,8 @@ extra=""; run=$((hi + 25))
 if [ "$kind" = nav ]; then extra="-Dvelo.launcherTour=$out/tour -Dvelo.launcherTourOnly=11-navtiming -Dvelo.navRounds=3 -Dvelo.launcherTourStay=$si"; run=$((si + 120)); fi
 cat > "$inner" <<INNER
 #!/bin/bash
+dbus-update-activation-environment DISPLAY=:99 WAYLAND_DISPLAY=velo-bench-no-display XDG_DESKTOP_PORTAL_DIR=\$HOME/.cache/velo-empty-portal
+# the line above: D-Bus-activated helpers (kwallet, desktop portal) of this nested session must not reach the real desktop
 # XWayland starts on its first client: wake it first, as a real desktop has it running already (both launchers)
 xwininfo -root >/dev/null 2>&1; sleep 1
 env HOME=$home unshare -rn timeout $run $JH/bin/java -Duser.home=$home -Dvelo.serverUrl=http://127.0.0.1:9 -Dvelo.perfTag=$tag $extra $OPTS \\

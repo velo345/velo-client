@@ -270,6 +270,13 @@ pub fn server_items(env: &Env, kind: &str) -> Vec<Value> {
     server.array("items").into_iter().flatten().filter(|o| o.str_or("type", "") == kind).cloned().collect()
 }
 
+/// The `files.<file>` hash of the server item `id` of `kind`, without copying the catalog (a Store grid asks once per card).
+pub fn server_item_file(env: &Env, kind: &str, id: &str, file: &str) -> Option<String> {
+    with_state(env, |s| {
+        s.server.as_ref()?.array("items")?.iter().filter(|o| o.str_or("type", "") == kind && o.text("id").as_deref() == Some(id)).find_map(|o| o.get("files").and_then(|f| f.text(file)))
+    })
+}
+
 /// Every pair the launcher knows (bundled, for sale, or owned).
 pub fn all(env: &Env) -> Arc<Vec<WingType>> {
     build(env).0

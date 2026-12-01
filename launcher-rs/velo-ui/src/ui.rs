@@ -890,8 +890,17 @@ impl Ui {
         let active = self.tick(std::time::Instant::now(), dt_ms);
         self.tooltip_tick();
         self.layout();
+        crate::scene3d::view::render_dirty(self);
         self.wake_after.set(if self.has_tasks() { Some(std::time::Duration::ZERO) } else { self.anim.wake_interval(crate::render_gate::active(), &crate::render_gate::is_gated) });
         active || self.has_tasks()
+    }
+
+    /// Between two pulses: queued work, layout and changed 3D scenes, without moving the animations (work that came from
+    /// another thread while only slow decorations run must not cost an extra animation step and frame).
+    pub(crate) fn run_between_pulses(&mut self) {
+        self.run_tasks();
+        self.layout();
+        crate::scene3d::view::render_dirty(self);
     }
 
     /// How long the window loop may sleep after the last pulse (see [`Animator::wake_interval`]).

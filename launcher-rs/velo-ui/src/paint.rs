@@ -546,6 +546,10 @@ impl Ui {
             return None;
         }
         let pic = image.skia();
+        // already on the GPU (a 3D viewer's frame)
+        if pic.is_texture_backed() {
+            return None;
+        }
         let size = (pic.width(), pic.height());
         let frame = self.paint_cache.frame;
         let fresh = !self.paint_cache.canvases.get(&id).is_some_and(|c| c.size == size);
@@ -771,7 +775,11 @@ impl Ui {
                 let (cw, ch, painter, image) = (c.width, c.height, c.painter.clone(), c.image.clone());
                 if let Some(image) = image {
                     let dst = Rect::from_wh(cw as f32, ch as f32);
-                    let copy = self.canvas_copy(canvas, id, &image);
+                    let mut copy = self.canvas_copy(canvas, id, &image);
+                    if copy.is_none() && image.skia().is_texture_backed() && canvas.recording_context().is_none() {
+                        // a GPU 3D frame drawn into a CPU snapshot
+                        copy = crate::scene3d::gpu::to_raster(image.skia());
+                    }
                     canvas.draw_image_rect_with_sampling_options(copy.as_ref().unwrap_or(image.skia()), None, dst, SamplingOptions::new(FilterMode::Linear, MipmapMode::None), &SkPaint::default());
                 }
                 if let Some(painter) = painter {

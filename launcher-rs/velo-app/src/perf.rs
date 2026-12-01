@@ -13,6 +13,7 @@ static HOME_BUILT: AtomicBool = AtomicBool::new(false);
 /// `finish_startup` is through: Home is built, the splash is lifting.
 pub fn home_built() {
     mark("home_built");
+    velo_ui::perf::malloc_mark("home_built");
     HOME_BUILT.store(true, Ordering::SeqCst);
 }
 
@@ -43,7 +44,12 @@ fn memory(label: &str) {
     kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
     let by: Vec<String> = kinds.iter().map(|(k, kb)| format!("{k}={}", kb / 1024)).collect();
     let threads = std::fs::read_dir("/proc/self/task").map_or(0, |d| d.count());
-    mark(format!("mem {label} {} | {} | threads={threads}", by.join(" "), velo_system::native_memory::report()));
+    let skia = format!("skia res={:.0} font={:.0}", velo_ui::skia::graphics::resource_cache_total_bytes_used() as f64 / 1048576.0, velo_ui::skia::graphics::font_cache_used() as f64 / 1048576.0);
+    mark(format!("mem {label} {} | {} | {skia} | threads={threads}", by.join(" "), velo_system::native_memory::report()));
+    #[cfg(feature = "alloc-prof")]
+    if matches!(label, "home-idle" | "locker" | "store" | "static-end") {
+        crate::alloc_prof::dump(label);
+    }
 }
 
 /// Pages of the tour: the real pages, without the two dialogs of `gate_c::PAGES`.
