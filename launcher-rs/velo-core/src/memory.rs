@@ -28,6 +28,8 @@ pub struct Plan {
     pub reasons: Vec<String>,
     pub warning: Option<String>,
     pub relaxed_heap: bool,
+    /// What [`reserve_up_front`] decided (Rust only); `NotChecked` until it runs.
+    pub reserve: Reserve,
 }
 
 impl Plan {
@@ -163,7 +165,147 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
     if relaxed_heap {
         reasons.push("Fewer garbage collections: enough free memory for a roomier heap".to_string());
     }
-    Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap }
+    Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap, reserve: Reserve::NotChecked }
+}
+
+// ---- reserve memory up front (Rust only, owner 2026-12-01; not in Java's MemoryPlanner) ----
+//
+// Measured 2026-12-01 (26.2 Vulkan, G1, Xmx 3 GB, ~650 MB live): the heap sat at ~1.1 GB and collected 32-38 times in 30 s;
+// with -Xms2048m it collected 9 times and the standing 1% low went 311 -> 403 FPS, for ~560 MB more RSS that G1 never gives
+// back below -Xms. So: raise -Xms only where the PC has room for that floor and still keeps a reserve for the desktop.
+
+/// Free memory that must stay untouched after the raised heap floor and the game's native memory: the OS, a browser,
+/// Discord (and the planner's 1 GB safety margin).
+pub const DESKTOP_RESERVE_MB: i64 = 4096;
+
+/// Why the minimum heap was (not) raised.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reserve {
+    NotChecked,
+    /// -Xms raised to this many MB.
+    Raised(i64),
+    /// The profile turned it off.
+    Disabled,
+    /// The profile's own JVM arguments set the heap (-Xms / -Xmx / ...): ours could clash with them.
+    OwnHeapFlags,
+    /// ZGC: only G1 was measured with a raised floor.
+    Zgc,
+    /// Under ~12 GB of RAM.
+    SmallPc,
+    /// Free memory unknown (macOS).
+    Unknown,
+    /// Another game is running: its heap can still grow into what is free now.
+    OtherGames,
+    /// Not enough free memory right now for a higher floor plus the desktop reserve.
+    NoRoom,
+    /// The heap floor is already as high as the rule would set it.
+    AlreadyHigh,
+}
+
+impl Reserve {
+    /// One line for the profile settings and the launch log.
+    pub fn describe(self) -> String {
+        match self {
+            Reserve::NotChecked => String::new(),
+            Reserve::Raised(mb) => format!("{} GB reserved up front", fixed(mb as f64 / 1024.0, 1)),
+            Reserve::Disabled => "Off for this profile".to_string(),
+            Reserve::OwnHeapFlags => "Off: the extra JVM args set the heap size".to_string(),
+            Reserve::Zgc => "Not needed with ZGC".to_string(),
+            Reserve::SmallPc => "Off on PCs with less than 12 GB of RAM".to_string(),
+            Reserve::Unknown => "Off: free memory can't be read on this PC".to_string(),
+            Reserve::OtherGames => "Off while another game is running".to_string(),
+            Reserve::NoRoom => "Off right now: not enough free memory".to_string(),
+            Reserve::AlreadyHigh => "Already reserved".to_string(),
+        }
+    }
+}
+
+/// The highest heap floor for this PC's size; `None` = never raised.
+fn reserve_tier_mb(total: i64) -> Option<i64> {
+    match total {
+        30_000.. => Some(3072),
+        15_000.. => Some(2048),
+        11_000.. => Some(1536),
+        _ => None,
+    }
+}
+
+/// Everything [`reserve_heap`] decides on, so it can be tested without a PC.
+#[derive(Clone, Copy, Debug)]
+pub struct ReserveInputs {
+    pub total_mb: i64,
+    /// -1 when unknown.
+    pub available_mb: i64,
+    pub max_mb: i64,
+    /// Today's -Xms.
+    pub min_mb: i64,
+    pub overhead_mb: i64,
+    pub gc: Gc,
+    /// Games from this launcher that are running now (Instant Play's parked game too).
+    pub other_games: usize,
+    pub own_heap_flags: bool,
+    pub disabled: bool,
+}
+
+/// The rule: on G1, PCs with 12 GB+ and nothing else of ours running, -Xms = min(Xmx, max(1024, Xmx / 2), tier) where the
+/// tier is 1.5 / 2 / 3 GB for 12 / 16 / 32 GB+ PCs, lowered to what is free right now after the game's native memory and
+/// [`DESKTOP_RESERVE_MB`] (in 256 MB steps). Never below today's floor, never above -Xmx.
+pub fn reserve_heap(i: ReserveInputs) -> Reserve {
+    if i.disabled {
+        return Reserve::Disabled;
+    }
+    if i.own_heap_flags {
+        return Reserve::OwnHeapFlags;
+    }
+    if i.gc != Gc::G1 {
+        return Reserve::Zgc;
+    }
+    let Some(tier) = reserve_tier_mb(i.total_mb) else {
+        return Reserve::SmallPc;
+    };
+    if i.available_mb <= 0 {
+        return Reserve::Unknown;
+    }
+    if i.other_games > 0 {
+        return Reserve::OtherGames;
+    }
+    let target = i.max_mb.min(1024.max(i.max_mb / 2)).min(tier);
+    if target <= i.min_mb {
+        return Reserve::AlreadyHigh;
+    }
+    let room = (i.available_mb - i.overhead_mb - DESKTOP_RESERVE_MB).max(0) / 256 * 256;
+    let floor = target.min(room);
+    if floor <= i.min_mb {
+        return Reserve::NoRoom;
+    }
+    Reserve::Raised(floor)
+}
+
+/// True when the arguments set the heap size themselves (any of the forms the JVM takes).
+pub fn sets_own_heap(args: &[&str]) -> bool {
+    args.iter().any(|a| {
+        ["-Xms", "-Xmx", "-XX:InitialHeapSize=", "-XX:MaxHeapSize=", "-XX:MinHeapSize="].iter().any(|p| a.starts_with(p))
+    })
+}
+
+/// Applies the rule to a plan: raises `min_mb` when it says so and records the decision in `plan.reserve`.
+pub fn reserve_up_front(plan: &mut Plan, pc: Machine, overhead_mb: i64, instance: &Instance, extra_jvm: &[String], other_games: usize) {
+    let own: Vec<&str> = instance.extra_jvm_args.as_deref().unwrap_or("").split_whitespace().chain(extra_jvm.iter().map(String::as_str)).collect();
+    let decision = reserve_heap(ReserveInputs {
+        total_mb: pc.total_mb,
+        available_mb: pc.available_mb,
+        max_mb: plan.max_mb,
+        min_mb: plan.min_mb,
+        overhead_mb,
+        gc: plan.gc,
+        other_games,
+        own_heap_flags: sets_own_heap(&own),
+        disabled: instance.reserve_memory() == Some(false),
+    });
+    if let Reserve::Raised(mb) = decision {
+        plan.min_mb = mb;
+    }
+    plan.reserve = decision;
 }
 
 fn tier_cap_mb(total: i64) -> i64 {
@@ -410,6 +552,97 @@ mod tests {
         assert_eq!(fixed(9.96, 1), "10.0");
         assert_eq!(fixed(4.0, 1), "4.0");
         assert_eq!(fixed(0.04, 1), "0.0");
+    }
+
+    /// Today's floor for a maximum, as `plan` sets it.
+    fn today(max: i64) -> i64 {
+        max.min(1024.max(2048.min(max / 3)))
+    }
+
+    fn inputs(total: i64, available: i64, max: i64) -> ReserveInputs {
+        ReserveInputs {
+            total_mb: total,
+            available_mb: available,
+            max_mb: max,
+            min_mb: today(max),
+            overhead_mb: 1600,
+            gc: Gc::G1,
+            other_games: 0,
+            own_heap_flags: false,
+            disabled: false,
+        }
+    }
+
+    // MemTotal of real machines: 8 GB ~ 7917, 16 GB ~ 15_800, 32 GB ~ 31_900, 64 GB ~ 64_200 MB
+    #[test]
+    fn reserve_tiers() {
+        // 8 GB: never
+        assert_eq!(reserve_heap(inputs(7917, 6000, 3584)), Reserve::SmallPc);
+        // 12 GB: 1.5 GB at most
+        assert_eq!(reserve_heap(inputs(11_700, 9000, 3072)), Reserve::Raised(1536));
+        // 16 GB with plenty free: Xmx 4 GB -> 2 GB (the measured setting)
+        assert_eq!(reserve_heap(inputs(15_800, 9000, 4096)), Reserve::Raised(2048));
+        // 16 GB, Xmx 3 GB: half of it
+        assert_eq!(reserve_heap(inputs(15_800, 9000, 3072)), Reserve::Raised(1536));
+        // 32 GB with G1 (ZGC is turned off): 3 GB
+        assert_eq!(reserve_heap(inputs(31_900, 20_000, 8192)), Reserve::Raised(3072));
+        // 64 GB: same 3 GB tier, Xmx 10 GB
+        assert_eq!(reserve_heap(inputs(64_200, 50_000, 10_240)), Reserve::Raised(3072));
+        // never above Xmx; Xmx 2 GB: half is the 1 GB it already has
+        assert_eq!(reserve_heap(inputs(31_900, 20_000, 2048)), Reserve::AlreadyHigh);
+    }
+
+    #[test]
+    fn reserve_follows_free_memory() {
+        // 16 GB, only 6 GB free: 6000 - 1600 - 4096 = 304 -> 256, below today's 1365: nothing
+        assert_eq!(reserve_heap(inputs(15_800, 6000, 4096)), Reserve::NoRoom);
+        // 7.5 GB free: 7500 - 1600 - 4096 = 1804 -> 1792
+        assert_eq!(reserve_heap(inputs(15_800, 7500, 4096)), Reserve::Raised(1792));
+        // the raise never leaves less than the desktop reserve free
+        for available in (3000..20_000).step_by(37) {
+            let i = inputs(15_800, available, 4096);
+            if let Reserve::Raised(mb) = reserve_heap(i) {
+                assert!(available - i.overhead_mb - mb >= DESKTOP_RESERVE_MB, "{available}");
+                assert!(mb <= i.max_mb && mb > i.min_mb);
+            }
+        }
+        assert_eq!(reserve_heap(inputs(15_800, -1, 4096)), Reserve::Unknown);
+    }
+
+    #[test]
+    fn reserve_opt_outs() {
+        let roomy = inputs(31_900, 20_000, 6144);
+        assert_eq!(reserve_heap(ReserveInputs { other_games: 1, ..roomy }), Reserve::OtherGames);
+        assert_eq!(reserve_heap(ReserveInputs { other_games: 2, ..roomy }), Reserve::OtherGames);
+        assert_eq!(reserve_heap(ReserveInputs { own_heap_flags: true, ..roomy }), Reserve::OwnHeapFlags);
+        assert_eq!(reserve_heap(ReserveInputs { disabled: true, ..roomy }), Reserve::Disabled);
+        assert_eq!(reserve_heap(ReserveInputs { gc: Gc::Zgc, ..roomy }), Reserve::Zgc);
+        assert!(sets_own_heap(&["-Dfoo=bar", "-Xms3g"]));
+        assert!(sets_own_heap(&["-Xmx1g"]));
+        assert!(sets_own_heap(&["-XX:InitialHeapSize=2147483648"]));
+        assert!(!sets_own_heap(&["-Xss4M", "-XX:MaxPermSize=1g", "-XX:+UseG1GC"]));
+    }
+
+    #[test]
+    fn reserve_on_a_plan() {
+        let mut plan = Plan { max_mb: 4096, min_mb: 1365, gc: Gc::G1, automatic: false, reasons: vec![], warning: None, relaxed_heap: true, reserve: Reserve::NotChecked };
+        let pc = Machine { total_mb: 15_800, available_mb: 10_000 };
+        let custom = Instance { extra_jvm_args: Some("-Xms1g -Dfoo=bar".into()), ..Default::default() };
+        reserve_up_front(&mut plan, pc, 1600, &custom, &[], 0);
+        assert_eq!((plan.min_mb, plan.reserve), (1365, Reserve::OwnHeapFlags));
+        reserve_up_front(&mut plan, pc, 1600, &Instance::default(), &["-Xmx2g".into()], 0);
+        assert_eq!(plan.reserve, Reserve::OwnHeapFlags);
+        let off = Instance::default().with_reserve_memory(Some(false));
+        assert_eq!(off.reserve_memory(), Some(false));
+        reserve_up_front(&mut plan, pc, 1600, &off, &[], 0);
+        assert_eq!((plan.min_mb, plan.reserve), (1365, Reserve::Disabled));
+        reserve_up_front(&mut plan, pc, 1600, &Instance::default(), &[], 1);
+        assert_eq!(plan.reserve, Reserve::OtherGames);
+        reserve_up_front(&mut plan, pc, 1600, &off.with_reserve_memory(None), &[], 0);
+        assert_eq!((plan.min_mb, plan.reserve), (2048, Reserve::Raised(2048)));
+        assert_eq!(jvm_args(&plan, 25)[1], "-Xms2048m");
+        // Automatic writes nothing into the profile file
+        assert_eq!(serde_json::to_string(&off.with_reserve_memory(None)).unwrap(), serde_json::to_string(&Instance::default()).unwrap());
     }
 
     #[test]

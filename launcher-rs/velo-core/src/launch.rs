@@ -55,6 +55,8 @@ pub struct Options<'a> {
     pub ai_token: String,
     /// The profile is already running: its mods and natives stay as they are.
     pub already_running: bool,
+    /// Games of this launcher running right now (any profile, parked ones too): no raised heap floor next to them.
+    pub other_games: usize,
     /// Extra arguments for tests (`velo.gameJvmArgs` / `velo.gameArgs`).
     pub extra_jvm: Vec<String>,
     pub extra_game: Vec<String>,
@@ -70,6 +72,8 @@ pub struct Command {
     pub env_defaults: BTreeMap<String, String>,
     pub log_file: PathBuf,
     pub run_id: String,
+    /// What "Reserve memory up front" decided for this start (Rust only).
+    pub heap_floor: memory::Reserve,
 }
 
 fn require_free_space(dir: &Path, needed: u64) -> Result<()> {
@@ -104,8 +108,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
     if !opts.already_running {
         mods::install_client_jar(env, &mods_dir, &version)?;
         mods::install_fabric_api(env, &mods_dir, &version).with_context(|| format!("Failed to install Fabric API into {}", mods_dir.display()))?;
-        let vulkan_mod = graphics::via_vulkan_mod(env, version.id) && graphics::effective(env, id, version.id) == graphics::VULKAN;
-        listener.phase(if vulkan_mod { "Setting up Vulkan (VulkanMod)..." } else { "Checking recommended mods..." });
+        listener.phase("Checking recommended mods...");
         mods::install_performance_mods(env, id, &mods_dir, &version);
         options::disable_foreign_clients(&mods_dir);
         options::fix_immediately_fast(&env.instance_dir(id));
@@ -258,7 +261,10 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         features.insert("is_quick_play_multiplayer");
     }
 
-    let plan = memory::plan(env, Some(instance), settings, memory::machine());
+    let pc = memory::machine();
+    let mut plan = memory::plan(env, Some(instance), settings, pc);
+    memory::reserve_up_front(&mut plan, pc, memory::native_overhead_mb(env, Some(instance)), instance, &opts.extra_jvm, opts.other_games);
+    log::info(format!("Heap floor {} MB: {}", plan.min_mb, plan.reserve.describe()));
     log::info(format!(
         "Launching {} with {} ({})",
         instance.name.as_deref().unwrap_or("?"),
@@ -375,7 +381,7 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
     }
     std::fs::create_dir_all(&game_dir)?;
     let log_file = env.logs_dir(id).join(format!("launcher_{run_id}.log"));
-    Ok(Command { program, args, cwd: game_dir, env_defaults, log_file, run_id })
+    Ok(Command { program, args, cwd: game_dir, env_defaults, log_file, run_id, heap_floor: plan.reserve })
 }
 
 /// The game inside an invisible display: KWin's virtual session or Xvfb.

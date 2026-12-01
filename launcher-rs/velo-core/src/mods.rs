@@ -3,7 +3,6 @@
 
 use crate::download;
 use crate::env::Env;
-use crate::graphics;
 use crate::log;
 use crate::modinfo;
 use crate::modrinth::{self, ProjectVersion};
@@ -59,6 +58,18 @@ pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
 /// The jar this launcher would install: a downloaded update that is at least as new (never in tester builds),
 /// else the bundled one.
 pub fn current_jar(env: &Env, key: &str) -> Result<Option<Vec<u8>>> {
+    let Some(path) = current_jar_path(env, key) else {
+        return Ok(None);
+    };
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Where [`current_jar`] reads from (None: no jar for `key`).
+pub fn current_jar_path(env: &Env, key: &str) -> Option<std::path::PathBuf> {
     let updates = env.root.join("updates").join("gamejars");
     let cached = updates.join(format!("{key}.jar"));
     let current = std::fs::read_to_string(updates.join("cache.properties")).is_ok_and(|text| {
@@ -66,13 +77,10 @@ pub fn current_jar(env: &Env, key: &str) -> Result<Option<Vec<u8>>> {
         compare_versions(version.trim(), &env.app_version).is_ge()
     });
     if !env.dev && cached.exists() && current {
-        return Ok(Some(std::fs::read(cached)?));
+        return Some(cached);
     }
-    match std::fs::read(env.resources.join("gamejars").join(format!("{key}.jar"))) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.into()),
-    }
+    let bundled = env.resources.join("gamejars").join(format!("{key}.jar"));
+    bundled.exists().then_some(bundled)
 }
 
 pub fn install_client_jar(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
@@ -349,9 +357,6 @@ const RETIRED: [(&str, &str); 2] = [("modmenu", "modmenu"), ("placeholder-api", 
 const FABRIC_API_PROJECT: &str = "P7dR8mSH";
 const PLACEHOLDER_API_PROJECT: &str = "eXts2L7r";
 const STATE_FILE: &str = "velo-performance-mods.json";
-const VULKAN_CLASH_IDS: [&str; 10] =
-    ["sodium", "immediatelyfast", "gnetum", "cull-fewer-leaves", "betterblockentities", "iris", "nvidium", "embeddium", "rubidium", "optifabric"];
-const VULKAN_SKIP: [&str; 5] = ["sodium", "immediatelyfast", "gnetum", "cull-fewer-leaves", "better-block-entities"];
 
 fn get<'a>(table: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
@@ -471,7 +476,7 @@ pub fn install_performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &
 fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion) -> Result<()> {
     let mut state = read_state(env, id);
     sync_distant_horizons(env, &mut state, mods_dir, version);
-    let vulkan = sync_vulkan_mod(env, id, &mut state, mods_dir, version);
+    retire_vulkan_mod(&mut state, mods_dir);
     let (file, game) = (state.c2me_file.clone(), state.c2me_game_version.clone());
     if let Some(change) = sync_opt_in(env, id, ("c2me", "c2me-fabric", "c2me", "C2ME"), mods_dir, version, file, game) {
         (state.c2me_file, state.c2me_game_version) = change;
@@ -544,7 +549,6 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
         if state.installed.contains_key(*slug)
             || state.seen.contains(*slug)
             || get(&CLASHES, slug).is_some_and(|c| present.contains(c))
-            || vulkan && VULKAN_SKIP.contains(slug)
             || *slug == "ixeris" && !ixeris_safe(version)
             || get(&ONLY_ON, slug).is_some_and(|os| os != crate::rules::os_name())
         {
@@ -669,68 +673,37 @@ fn sync_distant_horizons(env: &Env, state: &mut State, mods_dir: &Path, version:
     }
 }
 
-/// Vulkan on 1.21.11 without Velo's renderer: install VulkanMod and set aside what can't run next to it.
-fn sync_vulkan_mod(env: &Env, id: &str, state: &mut State, mods_dir: &Path, version: &GameVersion) -> bool {
-    let wanted = graphics::via_vulkan_mod(env, version.id) && graphics::effective(env, id, version.id) == graphics::VULKAN;
-    let mut run = || -> Result<bool> {
-        std::fs::create_dir_all(mods_dir)?;
-        let mut ours = state.vulkan_mod_file.clone();
-        let stale = ours.is_some() && state.vulkan_mod_game_version.as_deref() != Some(version.id);
-        if let Some(name) = ours.clone().filter(|_| !wanted || stale) {
-            remove_with_disabled(mods_dir, &name);
-            let why = if stale {
-                " - the profile now runs another version"
-            } else if graphics::own_renderer(env, version.id) {
-                " - Velo's own Vulkan renderer does it now"
-            } else {
-                " - back on OpenGL"
-            };
-            log::info(format!("Removed {name}{why}"));
-            state.vulkan_mod_file = None;
-            state.vulkan_mod_game_version = None;
-            ours = None;
+/// VulkanMod is gone: Vulkan on 1.21.11 is Velo's own renderer (26.2+ the game's). A VulkanMod jar this launcher installed
+/// earlier (and only that one) is removed, and the jars it set aside next to it come back.
+fn retire_vulkan_mod(state: &mut State, mods_dir: &Path) {
+    if let Some(name) = state.vulkan_mod_file.take() {
+        remove_with_disabled(mods_dir, &name);
+        log::info(format!("Removed {name} - Velo doesn't use VulkanMod any more"));
+        state.vulkan_mod_game_version = None;
+    }
+    // a jar that can't be put back yet stays listed for the next start
+    state.vulkan_parked.retain(|parked| {
+        let off = mods_dir.join(format!("{parked}.disabled"));
+        let back = mods_dir.join(parked);
+        if !off.exists() || back.exists() {
+            return false;
         }
-        let _ = ours;
-        if !wanted {
-            for parked in &state.vulkan_parked {
-                let off = mods_dir.join(format!("{parked}.disabled"));
-                let back = mods_dir.join(parked);
-                if off.exists() && !back.exists() {
-                    std::fs::rename(off, back)?;
-                    log::info(format!("Put {parked} back - the profile runs OpenGL again"));
-                }
+        match std::fs::rename(&off, &back) {
+            Ok(()) => {
+                log::info(format!("Put {parked} back - it was set aside for VulkanMod"));
+                false
             }
-            state.vulkan_parked.clear();
-            return Ok(false);
-        }
-        let mut present = mod_ids(mods_dir, true);
-        if !present.contains("vulkanmod") {
-            let Some(file) = install_one(env, "vulkanmod", "vulkanmod", version, mods_dir, &mut present)? else {
-                log::info(format!("No VulkanMod build for {} - this launch runs OpenGL", version.id));
-                return Ok(false);
-            };
-            state.vulkan_mod_file = Some(file);
-            state.vulkan_mod_game_version = Some(version.id.to_string());
-        }
-        for (name, jar) in list(mods_dir) {
-            if !name.ends_with(".jar") {
-                continue;
-            }
-            let mod_id = fabric_json(&jar).and_then(|j| j.get("id").and_then(Value::as_str).map(str::to_string));
-            if mod_id.is_some_and(|i| VULKAN_CLASH_IDS.contains(&i.as_str())) {
-                std::fs::rename(&jar, mods_dir.join(format!("{name}.disabled")))?;
-                if !state.vulkan_parked.contains(&name) {
-                    state.vulkan_parked.push(name.clone());
-                }
-                log::info(format!("Set {name} aside - it can't run next to VulkanMod (back when the profile runs OpenGL)"));
+            Err(e) => {
+                log::warn(format!("Couldn't put {parked} back: {e}"));
+                true
             }
         }
-        Ok(true)
-    };
-    run().unwrap_or_else(|e| {
-        log::warn(format!("Couldn't set up VulkanMod - launching with what's there: {e:#}"));
-        false
-    })
+    });
+}
+
+/// The VulkanMod jar this launcher installed into the profile (still there until its next start), if any.
+pub fn launcher_vulkan_mod(env: &Env, id: &str) -> Option<String> {
+    read_state(env, id).vulkan_mod_file
 }
 
 type Placed = (Option<String>, Option<String>);
@@ -805,5 +778,42 @@ mod tests {
         assert_eq!(newer("0.141.6+1.21.11", "0.142.0+1.21.11", "1.21.11"), "0.142.0+1.21.11");
         assert_eq!(newer("0.141.6+1.21.11", "0.150.0+26.1", "1.21.11"), "0.141.6+1.21.11");
         assert!(compare_versions("1.6.1.5", "1.6.1").is_gt());
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let dir = home.join(".cache/velo-rs-gate/vulkan-fix").join(format!("mods-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A 1.21.11 profile the 1.6.2 launcher switched to VulkanMod: only its own jar goes, exactly what it set aside comes back.
+    #[test]
+    fn retire_vulkan_mod_undoes_only_ours() {
+        let mods = scratch("retire");
+        for f in ["VulkanMod-0.6.8+1.21.11.jar", "sodium-fabric-0.8.14+mc1.21.11.jar.disabled", "Gnetum-4.6.5+1.21.11-fabric.jar.disabled",
+            "MasEffects 1.21.11.jar.disabled", "velo-client-1.21.11.jar", "vulkanmod-mine.jar"]
+        {
+            std::fs::write(mods.join(f), b"x").unwrap();
+        }
+        let mut state = State {
+            vulkan_mod_file: Some("VulkanMod-0.6.8+1.21.11.jar".into()),
+            vulkan_mod_game_version: Some("1.21.11".into()),
+            vulkan_parked: vec!["sodium-fabric-0.8.14+mc1.21.11.jar".into(), "Gnetum-4.6.5+1.21.11-fabric.jar".into(), "gone.jar".into()],
+            ..State::default()
+        };
+        retire_vulkan_mod(&mut state, &mods);
+        let mut names: Vec<String> = std::fs::read_dir(&mods).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["Gnetum-4.6.5+1.21.11-fabric.jar", "MasEffects 1.21.11.jar.disabled", "sodium-fabric-0.8.14+mc1.21.11.jar", "velo-client-1.21.11.jar", "vulkanmod-mine.jar"]
+        );
+        assert!(state.vulkan_mod_file.is_none() && state.vulkan_mod_game_version.is_none() && state.vulkan_parked.is_empty());
+        // nothing of ours: nothing happens
+        retire_vulkan_mod(&mut state, &mods);
+        assert_eq!(std::fs::read_dir(&mods).unwrap().count(), 5);
+        let _ = std::fs::remove_dir_all(mods);
     }
 }

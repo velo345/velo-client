@@ -149,21 +149,19 @@ impl InstantPlay {
         if version.ornithe || !VERSIONS.contains(&version.id) {
             return Some(format!("Minecraft {} can't run as a waiting game", version.id));
         }
-        // VulkanMod replaces the window code the hidden window hooks into: the game would open its window right away
-        // (where the launcher manages VulkanMod itself, 1.21.11, its choice decides - a left-over jar goes at the start)
+        // A VulkanMod jar the player put in replaces the window code the hidden window hooks into: the game would open its
+        // window right away. Vulkan itself is fine - Velo's own renderer (1.21.11) and the game's (26.2+) build the window
+        // hidden. A VulkanMod jar this launcher installed earlier doesn't count: it goes when the game starts.
         let id = instance.id.as_deref().unwrap_or("");
-        let runs_vulkan_mod = if velo_core::graphics::via_vulkan_mod(&self.env, version.id) {
-            velo_core::graphics::effective(&self.env, id, version.id) == velo_core::graphics::VULKAN
-        } else {
-            self.has_vulkan_mod_jar(id)
-        };
-        runs_vulkan_mod.then(|| "it runs VulkanMod, whose window can't be hidden".to_string())
+        self.has_vulkan_mod_jar(id).then(|| "it runs VulkanMod, whose window can't be hidden".to_string())
     }
 
     fn has_vulkan_mod_jar(&self, id: &str) -> bool {
+        let ours = velo_core::mods::launcher_vulkan_mod(&self.env, id);
         std::fs::read_dir(self.env.mods_dir(id)).into_iter().flatten().flatten().any(|e| {
-            let name = e.file_name().to_string_lossy().to_lowercase();
-            name.starts_with("vulkanmod") && name.ends_with(".jar")
+            let file = e.file_name().to_string_lossy().into_owned();
+            let name = file.to_lowercase();
+            name.starts_with("vulkanmod") && name.ends_with(".jar") && ours.as_deref() != Some(file.as_str())
         })
     }
 

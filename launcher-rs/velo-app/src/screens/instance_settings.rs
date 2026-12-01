@@ -62,7 +62,29 @@ pub fn show(ui: &mut Ui, instance: Instance) {
     ui.set_padding(grid, 16.0);
     ui.grid_add(grid, automatic, 0, 0, 3, 1);
     ui.grid_add(grid, why, 0, 1, 3, 1);
-    for (row, text, field, value) in [(2, "Minimum RAM", min_slider, Some(min_label)), (3, "Maximum RAM", max_slider, Some(max_label)), (4, "Extra JVM args", extra, None)] {
+    // Rust only (owner 2026-12-01): a higher heap floor where the PC has room; the decision as Play would make it now
+    let reserve = ui.check_box("Reserve memory up front (smoother FPS) - Automatic");
+    ui.set_selected(reserve, instance.reserve_memory() != Some(false));
+    let pc = memory::machine();
+    // an Automatic profile plans the same as `auto_plan`: no second walk of its folders on the UI thread
+    let mut now = if initially_auto { auto_plan.clone() } else { memory::plan(&app.env, Some(&instance), &settings, pc) };
+    let others = velo_system::running::running().iter().filter(|r| r.is_alive()).count();
+    memory::reserve_up_front(&mut now, pc, memory::native_overhead_mb(&app.env, Some(&instance)), &instance.with_reserve_memory(None), &[], others);
+    let reserve_why = widgets::label(
+        ui,
+        &format!(
+            "Java normally starts with a small heap and collects garbage often (short stutters). With enough free RAM, Velo reserves \
+             1.5-3 GB for it at the start, so it collects far less often - but that memory stays with the game until it closes. \
+             Only on PCs with 12 GB or more, never next to another running game, and only when 4 GB stays free after the reserved \
+             memory. When on, it would now be: {}.",
+            now.reserve.describe()
+        ),
+        &["version-tag"],
+    );
+    ui.set_wrap_text(reserve_why, true);
+    ui.grid_add(grid, reserve, 0, 4, 3, 1);
+    ui.grid_add(grid, reserve_why, 0, 5, 3, 1);
+    for (row, text, field, value) in [(2, "Minimum RAM", min_slider, Some(min_label)), (3, "Maximum RAM", max_slider, Some(max_label)), (6, "Extra JVM args", extra, None)] {
         let l = ui.label(text);
         ui.grid_add(grid, l, 0, row, 1, 1);
         ui.grid_add(grid, field, 1, row, 1, 1);
@@ -71,14 +93,14 @@ pub fn show(ui: &mut Ui, instance: Instance) {
         }
     }
     let info = widgets::label(ui, &format!("This computer has {system} MB of RAM."), &["version-tag"]);
-    ui.grid_add(grid, info, 0, 5, 1, 1);
+    ui.grid_add(grid, info, 0, 7, 1, 1);
     let state = mods::read_state(&app.env, data::id_of(&instance));
     let perf = ui.check_box("Install recommended mods (Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, Wavey Capes, Mod Menu)");
     ui.set_selected(perf, state.enabled);
-    ui.grid_add(grid, perf, 0, 6, 3, 1);
+    ui.grid_add(grid, perf, 0, 8, 3, 1);
     let horizons = ui.check_box("Distant Horizons - see terrain far past your render distance (uses more RAM and CPU)");
     ui.set_selected(horizons, state.distant_horizons);
-    ui.grid_add(grid, horizons, 0, 7, 3, 1);
+    ui.grid_add(grid, horizons, 0, 9, 3, 1);
 
     let save = ButtonType::new("Save", 'O');
     let dialog = Dialog {
@@ -103,6 +125,8 @@ pub fn show(ui: &mut Ui, instance: Instance) {
         }
         let extra = ui.get_text(extra).trim().to_string();
         let extra = (!extra.is_empty()).then_some(extra);
+        let reserve_choice = (!ui.is_selected(reserve)).then_some(false);
+        let instance = instance.with_reserve_memory(reserve_choice);
         let updated = if ui.is_selected(automatic) {
             instance.with_settings(None, None, extra)
         } else {

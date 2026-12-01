@@ -299,8 +299,9 @@ pub fn report_data(ctx: &Context, instance: &Instance, diagnosis: Option<&Diagno
 /// The game was just gone - no exception, no crash report. That's the graphics driver or memory nearly every time.
 fn sudden_exit(ctx: &Context, snapshot: &Snapshot, exit_code: i32) -> Issue {
     let mut fixes = Vec::new();
-    if graphics::supported(mc(&snapshot.instance)) {
-        let other = if snapshot.graphics_api == graphics::OPENGL { graphics::VULKAN } else { graphics::OPENGL };
+    let other = if snapshot.graphics_api == graphics::OPENGL { graphics::VULKAN } else { graphics::OPENGL };
+    // (1.21.11 has Vulkan only with Velo's own renderer in its jar)
+    if graphics::supported(mc(&snapshot.instance)) && (other == graphics::OPENGL || graphics::available(&ctx.env, mc(&snapshot.instance))) {
         fixes.push(Fix::new(
             format!("Switch to {}", if other == graphics::OPENGL { "OpenGL" } else { "Vulkan" }),
             Some("The other graphics API often avoids a driver problem"),

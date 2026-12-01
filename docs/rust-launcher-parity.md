@@ -27,7 +27,7 @@ Rules for porting agents: `launcher-rs/AGENTS.md`.
 | Instances (instance/*: store, icons, archive, running games, memory guard) | verified for store, icons data, archive; running games, memory guard built (stand-in processes) | round-trip, same list |
 | Version metadata and downloads (Mojang, Fabric, Ornithe, Downloader, assets, libraries, natives) | verified: same command on all versions, fresh 1.8.9 download started | same URL list and hashes |
 | Java runtime selection and AppCDS | verified (launch gate) | same choice per version |
-| Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | verified: 11 cases identical | byte-identical command per profile and version |
+| Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | verified: 11 cases identical, except the heap floor on purpose: "Reserve memory up front" (Rust only, owner 2026-12-01, GAPS.md C) may raise `-Xms` where the PC has room; launch.py accepts only that one argument and only when Rust reports the raise (2026-12-01: 11/11 with 8 GB free = -Xms2048m vs Java 1365m, 1.21.11 identical with 12 GB free (ZGC) and 5 GB free) | byte-identical command per profile and version |
 | Performance mods, Fabric API, Velo jar install, addons | verified (launch gate); add-on server sync and the file sync into profiles: gate/system `addons-*` (13) + `jars-refresh`, see Core verification below | same files in `mods/` |
 | Instant Play | verified against the 1.6.2.2 jar with stand-in games (26 scenarios, gate/system `ip-*`), incl. the 1.6.2 rules; never with a real game | same state, same log lines after every step |
 | Microsoft sign-in, tokens, skins (auth/*) | verified against a fake server (live sign-in never run); restore/refresh flow compared in the UI (gate/flows `restore`: 8 requests of the start equal, `account.json` equal) | device-code flow, same account files |
@@ -144,7 +144,7 @@ unpacks its reference per build (`system/ref-<build>`, a stale `ref` of 1.6.1.5 
 | doctor | 337 / 337 synthetic, 201 / 201 replayed | same |
 | net | 21 of 21 scenarios | 19 of 20 |
 | system | 90 / 90 | 90 / 90 |
-| launch.py | 11 / 11 with a pinned roomy `/proc/meminfo` (tight and no-Vulkan-marker variants not run) | 11 / 11 |
+| launch.py | 11 / 11 with a pinned roomy `/proc/meminfo` (tight and no-Vulkan-marker variants not run); 2026-12-01 after "Reserve memory up front": 11 / 11 with 8 GB of 16 free (only `-Xms` differs, on purpose), 1.21.11 byte-identical with 12 GB and 5 GB free | 11 / 11 |
 | ui: pixels, backdrop, interpolators | identical, identical, 0 | same |
 | ui/run.sh | screens 18 scenes / 840 nodes 0 differ; sweep 38 / 5479 0 differ; requests 63 nodes 5 differ (corpus `s150` no longer exists) | same |
 | ui: scene3d, skin3d, wings3d | 82 files worst 0.004 %; 12 renders worst 1.09 %; 41 renders worst 1.08 % | same |
