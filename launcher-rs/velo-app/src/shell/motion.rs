@@ -5,8 +5,13 @@ use crate::app::app;
 use velo_ui::prelude::*;
 use velo_ui::ui_motion;
 
+/// Dev: `-Dvelo.noMotion=true` (the smoke run can go without while the engine's motion helpers are being fixed).
+fn off() -> bool {
+    app().tour || velo_system::flags::get("velo.noMotion").is_some_and(|v| v == "true")
+}
+
 pub fn page(ui: &mut Ui, node: NodeId, direction: i32) {
-    if app().tour {
+    if off() {
         return;
     }
     ui_motion::enter_from(ui, node, direction);
@@ -14,7 +19,7 @@ pub fn page(ui: &mut Ui, node: NodeId, direction: i32) {
 }
 
 pub fn popover(ui: &mut Ui, card: NodeId) {
-    if app().tour {
+    if off() {
         return;
     }
     ui_motion::enter(ui, card);

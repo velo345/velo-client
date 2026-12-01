@@ -42,7 +42,11 @@ file about every hour and moves answered items to "Done".
 * `PetSheetView`: already in velo-app (`store/art.rs`), nothing engine-side missing.
 
 ## Requests
-(none open - add yours here)
+* [app-c, 2026-12-01] **Crash in the real window loop**: `ui_motion::play_once` (ui_motion.rs ~l.201) disposes the parts
+  first, then `dispose_animation(all)`, whose `stop_animation` -> `reset_tree` hits a child that is gone
+  (`anim.rs:330 expect("animation")`): panic on the first page change in a windowed launcher (the offscreen gate has
+  motion off, so it never showed). Fix: dispose `all` first, or make `reset_tree` skip missing children.
+  Found by `gate/app/smoke.sh`. Same pattern may exist in other `play_once`-style helpers.
 
 ## Done
 (2026-11-30, engine agent; checked against JavaFX with `gate/ui/run.sh requests`)

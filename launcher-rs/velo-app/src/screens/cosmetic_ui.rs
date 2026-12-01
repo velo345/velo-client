@@ -11,6 +11,7 @@ use std::sync::Arc;
 use velo_core::data::cape_library::{self, CapeEntry};
 use velo_core::data::gif_frames::{self, Frame};
 use velo_core::data::store_items::{self, StoreItem};
+use velo_core::data::{auras, wings};
 use velo_net::auth::session::MinecraftSession;
 use velo_net::auth::skin::SkinData;
 use velo_ui::image::Image;
@@ -432,23 +433,54 @@ pub fn skin(ui: &mut Ui, session: Option<MinecraftSession>, on_ready: impl FnOnc
     );
 }
 
-/// `DressedPlayer.build`: your skin wearing the equipped cloak (bodywear is attached by the engine). Wings and auras
-/// are not ported (`Wings3D`, `AuraFx`).
+/// The equipped wings (one that exists) and aura of `DressedPlayer`.
+pub(crate) fn equipped_wings_and_aura(env: &velo_core::env::EnvRef) -> (Option<String>, Option<String>) {
+    let wings = wings::equipped(env).filter(|w| wings::by_id(env, w).is_some());
+    (wings, auras::equipped(env))
+}
+
+/// Wings on a viewer (`DressedPlayer`: the pair in the way it is worn) and the aura around it.
+pub(crate) fn dress(ui: &mut Ui, env: &velo_core::env::EnvRef, viewer: NodeId, aura: Option<String>) {
+    if let Some(id) = aura {
+        let settings = auras::settings(env, &id);
+        velo_ui::aura_fx::attach(ui, env, viewer, move || velo_ui::aura_fx::Shown { id: Some(id.clone()), settings });
+    }
+}
+
+pub(crate) fn wings_decorate(env: &velo_core::env::EnvRef, id: Option<String>) -> Option<skin3d::Decorate<'static>> {
+    let id = id?;
+    let env = env.clone();
+    Some(Box::new(move |ui, view, model| {
+        let w = velo_ui::wings3d::Wings3D::new(ui, &env, view, model);
+        w.settings(Some(wings::settings(&env, &id)));
+        w.show(ui, Some(&id));
+    }))
+}
+
+/// `DressedPlayer.build`: your skin wearing the equipped cloak, wings and aura (bodywear is attached by the engine).
 pub fn dressed_player(ui: &mut Ui, skin: SkinData, interactive: bool, yaw: f64, on_ready: impl FnOnce(&mut Ui, Option<NodeId>) + 'static) {
     remember_env();
     let env = app().env.clone();
     widgets::background(
         ui,
         move || {
+            // everything heavy is decoded here, off the UI thread, so the player pops in without a blank frame
+            let (wings_id, _) = equipped_wings_and_aura(&env);
+            velo_ui::wings3d::warm(&env, wings_id.as_deref());
             let id = cape_library::equipped_cape_id(&env)?;
             let cape = cape_library::list_all(&env).into_iter().find(|c| c.id == id)?;
             Some(viewer_frames_blocking(&env, &cape))
         },
         move |ui, frames| {
+            let env = app().env.clone();
+            let (wings_id, aura_id) = equipped_wings_and_aura(&env);
             let cape = frames.filter(|f| !f.is_empty());
-            let auto_spin = cape.is_some();
-            let options = skin3d::Options { cape: cape.as_deref(), interactive, initial_yaw: yaw, auto_spin, decorate: None };
+            let dressed = cape.is_some() || wings_id.is_some() || aura_id.is_some();
+            let options = skin3d::Options { cape: cape.as_deref(), interactive, initial_yaw: yaw, auto_spin: dressed, decorate: wings_decorate(&env, wings_id) };
             let viewer = skin3d::create_viewer_with(ui, &skin.png_bytes, skin.slim, options);
+            if let Some(viewer) = viewer {
+                dress(ui, &env, viewer, aura_id);
+            }
             on_ready(ui, viewer);
         },
     );

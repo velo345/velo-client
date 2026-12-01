@@ -8,7 +8,7 @@ use crate::items;
 use crate::java;
 use crate::level::{Level, LevelId};
 use crate::shared::Shared;
-use crate::sim::Target;
+use crate::sim::{Cme, Target};
 use crate::world::{self, World};
 
 impl WorldGame {
@@ -303,20 +303,20 @@ impl WorldGame {
     }
 
     /// Tour: let the fight run a little so a boss move is mid-way.
-    pub fn tour_advance(&mut self, sh: &mut Shared, seconds: f64) {
+    /// `Err` = the Java `Sim.update` threw a ConcurrentModificationException, which `tourAdvance` does not catch.
+    pub fn tour_advance(&mut self, sh: &mut Shared, seconds: f64) -> Result<(), Cme> {
         let level = self.core.level;
         if !self.sims.contains_key(&level) {
-            return;
+            return Ok(());
         }
         let mut s = 0.0;
         while s < seconds {
             let t = [Target { who: "local".into(), x: self.core.px, y: self.core.py }];
             let sim = self.sims.get_mut(&level).expect("sim");
-            if sim.update(&mut Ctx { c: &mut self.core, sh }, 1.0 / 60.0, &t, true).is_err() {
-                return;
-            }
+            sim.update(&mut Ctx { c: &mut self.core, sh }, 1.0 / 60.0, &t, true)?;
             s += 1.0 / 60.0;
         }
+        Ok(())
     }
 }
 

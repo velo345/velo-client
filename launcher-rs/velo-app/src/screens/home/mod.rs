@@ -1,6 +1,7 @@
 //! Home: `LauncherApp.showHome` and what it builds (the glass Home of 2026-11-25). The 3D player is not drawn (the
 //! engine has no 3D yet), nor are the emote wheel, the Konami backflip and the Home arcade (`velo-world`).
 
+pub mod arcade;
 pub mod flow_card;
 pub mod news;
 pub mod panels;
@@ -19,6 +20,9 @@ use velo_ui::render_gate;
 #[derive(Clone, Copy)]
 pub struct HomeNodes {
     pub hero: NodeId,
+    /// `homeHeroText` (the layout the arcade slides away) and `homeHeroFade`.
+    pub layout: NodeId,
+    pub fade: NodeId,
     center: NodeId,
     top_row: NodeId,
     lobby: NodeId,
@@ -55,23 +59,9 @@ fn advent_button(ui: &mut Ui) -> NodeId {
     button
 }
 
-/// The calendar view itself (`AdventCalendar`) is not ported yet.
+/// Home's corner button: opens the calendar any time (`LauncherApp.showAdvent(true)`).
 fn show_advent(ui: &mut Ui) {
-    let app = crate::app::app();
-    let store = app.net.store.clone();
-    widgets::background(
-        ui,
-        move || store.advent(),
-        move |ui, calendar| {
-            let running = calendar.ok().and_then(|c| c.get("running").and_then(|r| r.as_bool())) == Some(true);
-            let Some(home) = crate::app::app().home() else { return };
-            if !ui.exists(home.hero) {
-                return;
-            }
-            let words = if running { "The Advent calendar isn't in this launcher yet" } else { "The Advent calendar opens on December 1" };
-            toasts::show(ui, home.hero, "clock", "#9AA3B8", words);
-        },
-    );
+    crate::screens::advent::show_from_home(ui, true);
 }
 
 fn footer_text(app: &App) -> String {
@@ -186,7 +176,13 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.run_later(centre);
     ui.set_padding(layout, (0.0, 0.0, 4.0, 0.0));
     ui.add_all(hero, &[fade, layout]);
-    app.set_home(Some(HomeNodes { hero, center, top_row, lobby, footer, right, tag_column, party_chat: chat }));
+    if let Some(holder) = arcade::card_holder(ui) {
+        // a playing arcade (not fullscreen) rides along into the rebuilt Home
+        ui.insert(hero, 0, holder);
+        ui.set_opacity(layout, 0.0);
+        ui.set_mouse_transparent(layout, true);
+    }
+    app.set_home(Some(HomeNodes { hero, layout, fade, center, top_row, lobby, footer, right, tag_column, party_chat: chat }));
     app.set_content(ui, hero);
     app.refresh_launch_bar(ui);
     crate::screens::onboarding::maybe_start_pending_tour(ui);

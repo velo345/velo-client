@@ -68,16 +68,35 @@ pub fn cape_art(ui: &mut Ui, item: &StoreItem, hover: Option<NodeId>, size: f64)
     holder
 }
 
-/// An aura around a dim player shape (`AuraFx.snapshot`) is not ported: the tile keeps its accent glow.
-pub fn aura_art(ui: &mut Ui, _kind: &auras::AuraType, width: f64, height: f64) -> NodeId {
-    blank(ui, width, height)
+/// An aura, drawn once around a dim player shape (`StoreTiles.auraArt`): yours with your settings, else the defaults.
+pub fn aura_art(ui: &mut Ui, kind: &auras::AuraType, width: f64, height: f64) -> NodeId {
+    let env = &app().env;
+    let settings = if auras::owns(&kind.id) { auras::settings(env, &kind.id) } else { Default::default() };
+    let picture = velo_ui::effects::aura::kind(&kind.id).and_then(|k| velo_ui::aura_fx::snapshot(env, k, settings, width.floor(), height.floor()));
+    still_view(ui, picture, width, height)
 }
 
-/// A kill effect's still (`AuraFx.killFxSnapshot`) is not ported.
-pub fn kill_fx_art(ui: &mut Ui, _kind: &kill_fx::KillFxType, width: f64, height: f64) -> NodeId {
-    let image = blank(ui, width, height);
+/// A kill effect's still (`StoreTiles.killFxArt`).
+pub fn kill_fx_art(ui: &mut Ui, kind: &kill_fx::KillFxType, width: f64, height: f64) -> NodeId {
+    let env = &app().env;
+    let settings = if kill_fx::owns(&kind.id) { kill_fx::settings(env, &kind.id) } else { Default::default() };
+    let picture = velo_ui::effects::killfx::kind(&kind.id).and_then(|k| velo_ui::aura_fx::kill_fx_snapshot(env, k, settings, width.floor(), height.floor()));
+    let image = still_view(ui, picture, width, height);
     ui.set_mouse_transparent(image, true);
     image
+}
+
+/// The picture as an `ImageView` fitted to its size; an empty one of that size when it could not be drawn.
+fn still_view(ui: &mut Ui, picture: Option<velo_ui::image::Image>, width: f64, height: f64) -> NodeId {
+    match picture {
+        Some(image) => {
+            let view = ui.image_view(Some(image));
+            ui.set_fit_width(view, width);
+            ui.set_fit_height(view, height);
+            view
+        }
+        None => blank(ui, width, height),
+    }
 }
 
 /// An empty `ImageView` of the still's size, so fitting and layout behave as with the picture.

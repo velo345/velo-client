@@ -448,7 +448,12 @@ public class GameGate {
 				}
 			}
 			case "tour" -> {
-				arcade.tour(a[1]);
+				try {
+					arcade.tour(a[1]);
+				} catch (java.util.ConcurrentModificationException e) {
+					// the boss scenes' tourAdvance does not catch the one Sim.update can throw; the scene stays as it was
+					out.println("T tour " + e.getClass().getSimpleName());
+				}
 				pinLiquids();
 			}
 			case "tp" -> {

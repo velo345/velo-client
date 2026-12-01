@@ -132,7 +132,11 @@ impl Gate {
                 arc.gate_canvas_mouse(MouseEvent { kind, x: num(2), y: num(3), button });
             }
             "scroll" => arc.gate_canvas_scroll(num(1)),
-            "tour" => arc.tour(a[1]),
+            "tour" => {
+                if arc.tour(a[1]) {
+                    self.out.write_all(b"T tour ConcurrentModificationException\n").unwrap();
+                }
+            }
             "tp" => arc.world.gate_place(num(1), num(2)),
             "gate" => {
                 let i = int(1) as usize;

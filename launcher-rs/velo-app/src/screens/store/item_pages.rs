@@ -1,7 +1,6 @@
 //! `ui/ItemPage` and the detail pages (`StoreItemDetailView`, `WingDetailView`, `WearDetailView`, `AuraDetailView`,
 //! `EmoteDetailView`, `KillFxDetailView`, `PetDetailView`) with `LauncherApp.show*Detail`.
-//! Not ported: `Wings3D` (the still picture stands in, so the motion chips have nothing to move), `AuraFx` (aura and
-//! kill effect animations: the empty stage) and `KillFxSound`.
+//! Not ported: `KillFxSound` (the sound and "Play with sound" of a kill effect).
 
 use super::tiles::{self, Rarity};
 use super::art;
@@ -18,6 +17,8 @@ use velo_core::data::{auras, emotes, kill_fx, pets, wear, wings};
 use velo_core::shared::{fx_colors, wear_tint};
 use velo_ui::prelude::*;
 use velo_ui::skin3d;
+use velo_ui::wings3d::{Motion, Wings3D};
+use velo_ui::aura_fx;
 use velo_ui::value::{Paint, Stop};
 
 // ---- the common page ----
@@ -463,12 +464,28 @@ pub fn show_cape(app_: &Rc<App>, ui: &mut Ui, item: &StoreItem) {
 // ---- wings ----
 
 const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
+const MOTION_VALUES: [Motion; 6] = [Motion::Idle, Motion::Walk, Motion::Fly, Motion::Glide, Motion::Sneak, Motion::Swim];
 
 pub fn show_wings(app_: &Rc<App>, ui: &mut Ui, kind: &wings::WingType) {
     let stage = ui.stack(&[]);
     ui.set_min_size(stage, 320.0, 380.0);
     let still = art::wing_image_view(ui, &kind.id, 360.0);
     ui.add(stage, still);
+    let model: Rc<RefCell<Option<Wings3D>>> = Rc::default();
+    {
+        let (id, model, env) = (kind.id.clone(), model.clone(), app_.env.clone());
+        cosmetic_ui::skin(ui, app_.session(), move |ui, skin| {
+            let Some(skin) = skin.filter(|_| ui.exists(stage)) else { return };
+            let viewer = skin3d::create_wings_showcase(ui, &env, &skin.png_bytes, skin.slim, move |ui, w| {
+                w.motion(Motion::Fly);
+                w.show(ui, Some(&id));
+                *model.borrow_mut() = Some(w);
+            });
+            if let Some(viewer) = viewer {
+                ui.rebuild(stage, &[viewer]);
+            }
+        });
+    }
     let motions = ui.hbox(2.0, &[]);
     ui.add_class(motions, "segment-bar");
     ui.set_alignment(motions, Pos::Center);
@@ -480,12 +497,15 @@ pub fn show_wings(app_: &Rc<App>, ui: &mut Ui, kind: &wings::WingType) {
         if i == 2 {
             ui.add_class(chip, "segmented-button-active");
         }
-        let all = chips.clone();
+        let (all, model) = (chips.clone(), model.clone());
         ui.on_action(chip, move |ui, _| {
             for other in all.borrow().iter() {
                 ui.remove_class(*other, "segmented-button-active");
             }
             ui.add_class(chip, "segmented-button-active");
+            if let Some(w) = model.borrow().as_ref() {
+                w.motion(MOTION_VALUES[i]);
+            }
         });
         chips.borrow_mut().push(chip);
         ui.add(motions, chip);
@@ -669,13 +689,22 @@ pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
 
 // ---- aura ----
 
-/// `AuraDetailView.stage`: your skin in 3D (`AuraFx` around it is not ported).
-pub fn aura_stage(ui: &mut Ui, session: Option<velo_net::auth::session::MinecraftSession>, w: f64, h: f64) -> NodeId {
+/// `AuraDetailView.stage`: your skin in 3D with the aura around it (the card version until it is in, or signed out).
+pub fn aura_stage(ui: &mut Ui, session: Option<velo_net::auth::session::MinecraftSession>, id: &str, live: Rc<Cell<fx_colors::Settings>>, w: f64, h: f64) -> NodeId {
+    let env = app().env.clone();
     let stage = kit::stage(ui, w, h);
     ui.add_class(stage, "showcase-stage");
+    if let Some(kind) = velo_ui::effects::aura::kind(id) {
+        let settings = live.clone();
+        let card = aura_fx::card(ui, &env, kind, move || settings.get(), w - 20.0, h - 20.0);
+        ui.add(stage, card);
+    }
+    let id = id.to_string();
     cosmetic_ui::skin(ui, session, move |ui, skin| {
         let Some(skin) = skin.filter(|_| ui.exists(stage)) else { return };
         if let Some(viewer) = skin3d::create_showcase(ui, &skin.png_bytes, skin.slim, None) {
+            let env = app().env.clone();
+            aura_fx::attach(ui, &env, viewer, move || aura_fx::Shown { id: Some(id.clone()), settings: live.get() });
             ui.rebuild(stage, &[viewer]);
         }
     });
@@ -822,7 +851,8 @@ pub fn aura_settings_panel(ui: &mut Ui, id: &str, live: Rc<dyn Fn(fx_colors::Set
 
 pub fn show_aura(app_: &Rc<App>, ui: &mut Ui, kind: &auras::AuraType) {
     let session = app_.session();
-    let stage = aura_stage(ui, session.clone(), 420.0, 480.0);
+    let live = Rc::new(Cell::new(auras::settings(&app_.env, &kind.id)));
+    let stage = aura_stage(ui, session.clone(), &kind.id, live.clone(), 420.0, 480.0);
     bare_stage(ui, stage);
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
@@ -842,7 +872,7 @@ pub fn show_aura(app_: &Rc<App>, ui: &mut Ui, kind: &auras::AuraType) {
         noun: "aura",
         giftable: kind.in_store,
     };
-    let settings = aura_settings_panel(ui, &kind.id, Rc::new(|_| {}));
+    let settings = aura_settings_panel(ui, &kind.id, Rc::new(move |s| live.set(s)));
     let page = item_page(
         ui,
         PageSpec {
@@ -884,7 +914,7 @@ pub fn kill_fx_volume(ui: &mut Ui) -> NodeId {
     ui.vbox(4.0, &[label, slider])
 }
 
-pub fn kill_fx_colours(ui: &mut Ui, kind: &kill_fx::KillFxType) -> NodeId {
+pub fn kill_fx_colours(ui: &mut Ui, kind: &kill_fx::KillFxType, live: Rc<dyn Fn(fx_colors::Settings)>) -> NodeId {
     let title = widgets::label(ui, "Colour", &["t-heading"]);
     let own = fx_colors::kill_fx_accent(&kind.id, &fx_colors::Settings::default()).unwrap_or(0xFFFFFF);
     let id = kind.id.clone();
@@ -894,6 +924,7 @@ pub fn kill_fx_colours(ui: &mut Ui, kind: &kill_fx::KillFxType) -> NodeId {
         kill_fx::color(&app().env, &kind.id),
         Rc::new(move |color| {
             let _ = kill_fx::set_color(&app().env, &id, color);
+            live(kill_fx::settings(&app().env, &id));
         }),
     );
     let note = widgets::label(ui, "Saved for the game - it picks it up the next time it starts.", &["stage-hint"]);
@@ -904,6 +935,13 @@ pub fn kill_fx_colours(ui: &mut Ui, kind: &kill_fx::KillFxType) -> NodeId {
 pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
     let stage = kit::stage(ui, 420.0, 480.0);
     ui.set_style(stage, "-fx-background-color: transparent; -fx-border-color: transparent;");
+    let current = Rc::new(Cell::new(kill_fx::settings(&app_.env, &kind.id)));
+    if let Some(k) = velo_ui::effects::killfx::kind(&kind.id) {
+        let settings = current.clone();
+        // the sound ("Play with sound", `KillFxSound`) is not ported
+        let card = aura_fx::kill_fx_card(ui, &app_.env, k, move || settings.get(), 420.0, 480.0, |_| {}, |_| {});
+        ui.add(stage, card);
+    }
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
     let (owned, equipped, equip) = (kind.id.clone(), kind.id.clone(), kind.id.clone());
@@ -924,7 +962,7 @@ pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
     };
     // "Play with sound" needs the animation and `KillFxSound`: not ported, so it isn't offered
     let volume = kill_fx_volume(ui);
-    let colours = kill_fx_colours(ui, kind);
+    let colours = kill_fx_colours(ui, kind, Rc::new(move |s| current.set(s)));
     let extra = ui.vbox(8.0, &[volume, colours]);
     let page = item_page(
         ui,

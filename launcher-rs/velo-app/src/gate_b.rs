@@ -45,6 +45,14 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
         "05c-friends" => app.navigate(ui, "friends"),
         "05g-party" => app.navigate(ui, "party"),
         "05f-clips" => app.navigate(ui, "clips"),
+        // the Advent calendar with the demo data (nothing is claimed): the window, today's door, the present
+        "40b-advent-calendar" => {
+            let Ok(calendar) = app.net.store.advent() else { return false };
+            let host = crate::screens::advent::Host { open_locker: Rc::new(|_| {}), rewards_changed: Rc::new(|_| {}) };
+            crate::screens::advent::show(ui, calendar, host, None);
+        }
+        "40c-advent-present" => crate::screens::advent::tour_open_today(ui),
+        "40d-advent-reward" => crate::screens::advent::tour_click_gift(ui),
         "05h-owner" | "08c-owner" => app.navigate(ui, "owner"),
         "08d-owner-bundles" | "08e-owner-bundle-edit" => {
             crate::screens::owner::show_bundles_tab(name == "08e-owner-bundle-edit");

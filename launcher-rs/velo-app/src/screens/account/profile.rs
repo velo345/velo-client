@@ -244,8 +244,10 @@ fn showcase(ui: &mut Ui) -> NodeId {
         }
     };
     let wings_worn = worn(ui, wings_art, wing.as_ref().map_or("No wings", |w| w.name.as_str()));
-    // the aura picture (`AuraFx.snapshot`) is not ported: the empty tile with its name
-    let aura_art = ui.region();
+    let aura_art = match &aura {
+        Some(a) => crate::screens::store::art::aura_art(ui, a, 104.0, 80.0),
+        None => ui.region(),
+    };
     let aura_worn = worn(ui, aura_art, aura.as_ref().map_or("No aura", |a| a.name.as_str()));
     let items = ui.hbox(10.0, &[cape_worn, wings_worn, aura_worn]);
     let boxed = ui.vbox(12.0, &[head, items]);

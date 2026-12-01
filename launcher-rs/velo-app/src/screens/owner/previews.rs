@@ -35,7 +35,19 @@ pub fn placeholder(ui: &mut Ui, id: &str, width: f64, height: f64) -> NodeId {
 }
 
 fn load(ui: &mut Ui, item: &Value, id: &str, width: f64, height: f64, view: NodeId) {
-    // aura / kill-effect stills (`AuraFx.snapshot`) are not ported: those thumbnails stay empty
+    // aura / kill-effect stills are drawn here, one at a time as the thumbnails come up
+    let env = app().env.clone();
+    let still = if let Some(kind) = id.strip_prefix("aura_").and_then(velo_ui::effects::aura::kind) {
+        Some(velo_ui::aura_fx::snapshot(&env, kind, Default::default(), width, height))
+    } else {
+        id.strip_prefix("killfx_").and_then(velo_ui::effects::killfx::kind).map(|k| velo_ui::aura_fx::kill_fx_snapshot(&env, k, Default::default(), width, height))
+    };
+    if let Some(picture) = still {
+        if let Some(image) = picture {
+            ui.set_image(view, Some(image));
+        }
+        return;
+    }
     if id.starts_with("aura_") || id.starts_with("killfx_") {
         return;
     }

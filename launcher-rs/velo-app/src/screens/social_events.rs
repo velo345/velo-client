@@ -20,6 +20,7 @@ pub fn install(app_: &Rc<App>, ui: &mut Ui) {
             "staff_code" => web_code::show_staff(ui, &from),
             "connected" => {
                 sale::check(&app(), ui);
+                crate::screens::advent::maybe_show(ui, 0);
                 if app().env.dev {
                     crate::screens::tester::startup(&app(), ui);
                 }

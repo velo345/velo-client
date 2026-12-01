@@ -475,6 +475,22 @@ fn featured_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: Rc<V
     ui.set_pref_size(art_box, 360.0, 380.0);
     let still = art::wing_image_view(ui, &list[0].id, 300.0);
     ui.add(art_box, still);
+    // the live 3D pair on your skin once it is in; the picture stands in until then
+    let model: Rc<RefCell<Option<velo_ui::wings3d::Wings3D>>> = Rc::default();
+    {
+        let (model, index, list, env) = (model.clone(), index.clone(), list.clone(), app().env.clone());
+        crate::screens::cosmetic_ui::skin(ui, app().session(), move |ui, skin| {
+            let Some(skin) = skin.filter(|_| ui.exists(art_box)) else { return };
+            let viewer = velo_ui::skin3d::create_wings_showcase(ui, &env, &skin.png_bytes, skin.slim, move |ui, w| {
+                w.motion(velo_ui::wings3d::Motion::Fly);
+                w.show(ui, Some(&list[index.get()].id));
+                *model.borrow_mut() = Some(w);
+            });
+            if let Some(viewer) = viewer {
+                ui.rebuild(art_box, &[viewer]);
+            }
+        });
+    }
 
     let thumbs = ui.vbox(10.0, &[]);
     ui.set_alignment(thumbs, Pos::Center);
@@ -484,9 +500,12 @@ fn featured_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: Rc<V
     ui.set_min_height(banner, 360.0);
     let thumb_nodes: Rc<RefCell<Vec<NodeId>>> = Rc::default();
     let select: Rc<dyn Fn(&mut Ui, usize)> = {
-        let (index, list, thumb_nodes) = (index.clone(), list.clone(), thumb_nodes.clone());
+        let (index, list, thumb_nodes, model) = (index.clone(), list.clone(), thumb_nodes.clone(), model.clone());
         Rc::new(move |ui, i| {
             index.set(i);
+            if let Some(w) = model.borrow().as_ref() {
+                w.show(ui, Some(&list[i].id));
+            }
             let kind = &list[i];
             ui.set_style(
                 banner,
@@ -498,7 +517,9 @@ fn featured_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: Rc<V
             for (t, node) in thumb_nodes.borrow().iter().enumerate() {
                 ui.set_style(*node, &thumb_style(t == i));
             }
-            ui.set_image(still, art::wing_preview(&kind.id));
+            if ui.exists(still) {
+                ui.set_image(still, art::wing_preview(&kind.id));
+            }
         })
     };
     for (i, kind) in list.iter().take(4).enumerate() {

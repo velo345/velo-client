@@ -1155,6 +1155,29 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     app.apply_theme(ui);
     ui_motion::install(ui, shell.win);
     velo_ui::render_gate::install(ui, shell.win);
+    // easter eggs (2026-11-28): Konami code = backflip + confetti; a party hat on the player's Velo birthday
+    velo_ui::skin3d::set_party_hat(crate::easter_eggs::birthday(&app.env));
+    crate::easter_eggs::watch_konami(ui, shell.layers, move |ui| {
+        screens::home_player::backflip(ui);
+        crate::easter_eggs::confetti(ui, shell.layers);
+    });
+    // the interface sounds (`UiSounds.install` / `preload`)
+    let env = &app.env;
+    velo_ui::ui_sounds::install(
+        ui,
+        shell.win,
+        velo_core::env::Env {
+            app_version: env.app_version.clone(),
+            dev: env.dev,
+            root: env.root.clone(),
+            shared_root: env.shared_root.clone(),
+            resources: env.resources.clone(),
+            java_home: env.java_home.clone(),
+            java_feature: env.java_feature,
+        },
+    );
+    velo_ui::ui_sounds::preload();
+    screens::home::arcade::install(app, ui);
     let layers = shell.layers;
     glass::watch(ui, layers, move || Some(layers));
     let a = app.clone();
@@ -1210,6 +1233,9 @@ pub fn save_window_placement(config: &std::path::Path) {
 pub fn start(ui: &mut Ui, boot: Boot) {
     let app = create(ui, boot, false);
     begin(&app, ui, None);
+    if let Some(out) = velo_system::flags::get("velo.smoke") {
+        crate::gate_c::start_smoke(&app, ui, out.into());
+    }
 }
 
 /// `startLauncher`: the window with the splash, the first profile, then the rest once the intro has played.
@@ -1325,6 +1351,8 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     let shell = app.shell();
     let node = splash.node;
     splash.reveal(ui, shell.root, shell.column, move |ui| ui.dispose(node));
+    // `logStartup`: the opening sound plays with the first frame of the window
+    ui.after_first_frame(|_| velo_ui::ui_sounds::startup());
     if first_start {
         screens::onboarding::offer(ui);
     } else if !app.tour && !screens::screen_style::chosen() {
@@ -1354,6 +1382,8 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     if let Some(report) = velo_system::native_crash::offer(&app.env) {
         screens::bug_report::show(ui, Some(&report.title), Some(report.context), None);
     }
+    // B on Home: the emote wheel
+    screens::home_player::install(app, ui);
     if !app.tour {
         screens::launcher_errors::install(ui);
         screens::report_questions::watch(ui);

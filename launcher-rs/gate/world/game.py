@@ -41,16 +41,21 @@ subprocess.run([str(Path.home() / ".cargo/bin/cargo"), "build", "-q", "-p", "vel
 if len(lines) > 1:
     subprocess.run([str(HERE / "kwin.sh"), str(inner)], check=False)
 
-bad = 0
-for n in names:
+def tail(path, n=4000):
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - n))
+        return f.read().decode(errors="replace")
+
+
+def compare(n):
+    """-> (ok, text)"""
     d = W / "run" / n
     r = subprocess.run([str(ROOT / f"target/{PROFILE}/examples/gate_game"), str(d / "script.txt"), str(d)], capture_output=True, text=True)
     java, rust = d / "java.txt", d / "rust.txt"
     if not java.exists():
-        print(f"{n}: no Java output (see {d}/java.log)")
-        bad += 1
-        continue
-    ticks = lines_total = 0
+        return False, f"{n}: no Java output (see {d}/java.log)"
+    ticks = lines_total = cme = 0
     first = None
     with open(java, errors="replace") as a, open(rust, errors="replace") as b:
         context = []
@@ -61,26 +66,34 @@ for n in names:
             lines_total += 1
             if x.startswith("A "):
                 ticks += 1
+            if x.startswith("T "):
+                cme += 1
             if x != y:
                 first = (lines_total, ticks, x, y, context[-3:])
                 break
             context.append(x)
             if len(context) > 8:
                 del context[0]
-    cme = sum(1 for line in open(java, errors="replace") if line.startswith("T "))
-    if first is None and r.returncode == 0 and "script line failed" not in java.read_text(errors="replace")[-4000:]:
-        print(f"{n}: same ({ticks} ticks, {lines_total} lines, {cme} Java exceptions)")
-    else:
-        bad += 1
-        if first:
-            line, tick, x, y, ctx = first
-            print(f"{n}: DIFFERENT at line {line}, tick {tick}")
-            for c in ctx:
-                print("   same |", c.rstrip()[:200])
-            i = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
-            print(f"   java | ...{x[max(0, i - 150):i + 150].rstrip()}")
-            print(f"   rust | ...{y[max(0, i - 150):i + 150].rstrip()}")
-        else:
-            print(f"{n}: FAILED rust rc={r.returncode} {r.stderr[-600:]}")
+    if first is None and r.returncode == 0 and "script line failed" not in tail(java):
+        return True, f"{n}: same ({ticks} ticks, {lines_total} lines, {cme} Java exceptions)"
+    if first:
+        line, tick, x, y, ctx = first
+        text = [f"{n}: DIFFERENT at line {line}, tick {tick}"]
+        text += ["   same | " + c.rstrip()[:200] for c in ctx]
+        i = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
+        text.append(f"   java | ...{x[max(0, i - 150):i + 150].rstrip()}")
+        text.append(f"   rust | ...{y[max(0, i - 150):i + 150].rstrip()}")
+        return False, "\n".join(text)
+    return False, f"{n}: FAILED rust rc={r.returncode} {r.stderr[-600:]} (Java tail: {tail(java, 300)!r})"
+
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
+with ThreadPoolExecutor(int(os.environ.get("VELO_GATE_JOBS", "2"))) as pool:
+    results = list(pool.map(compare, names))
+bad = 0
+for ok, text in results:
+    print(text)
+    bad += not ok
 print(f"{len(names) - bad} of {len(names)} scenarios the same")
 sys.exit(1 if bad else 0)

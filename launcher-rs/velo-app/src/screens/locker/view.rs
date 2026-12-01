@@ -1,8 +1,7 @@
 //! `ui/CosmeticsView` and `LauncherApp.showCosmetics` / `showSkins` / `refreshOwned`: the Locker. You in 3D on the
 //! left wearing the selection (loadouts under it), the kinds as a list, and the slot's items on the right - hover to
 //! preview, click to wear, right-click for a menu.
-//! Not ported: `Wings3D` and `AuraFx` (wings and auras don't show on the player; auras / kill effects have no
-//! animated stills) and `KillFxSound`.
+//! Not ported: `KillFxSound` (the kill effect's sound and its "Play with sound" button).
 
 use super::loadouts::{self, Loadout};
 use super::{cape_import, name_preview, name_style_editor, skins_section};
@@ -19,7 +18,11 @@ use velo_core::shared::fx_colors;
 use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 use velo_ui::value::Paint;
-use velo_ui::{emote_figure, skin3d, ui_sounds};
+use velo_ui::wings3d::{Motion, Wings3D};
+use velo_ui::{aura_fx, emote_figure, skin3d, ui_sounds};
+
+/// An aura's settings the preview reads every frame.
+type Live = Rc<Cell<fx_colors::Settings>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Default)]
 pub enum Slot {
@@ -37,6 +40,7 @@ pub enum Slot {
 }
 
 const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
+const MOTION_VALUES: [Motion; 6] = [Motion::Idle, Motion::Walk, Motion::Fly, Motion::Glide, Motion::Sneak, Motion::Swim];
 const NONE_TONE: &str = "#8a8a95";
 
 /// The Java class's static fields.
@@ -67,7 +71,10 @@ struct State {
     motion: usize,
     full_look: bool,
     /// The last few 3D previews (access order), so a rebuild doesn't drop back to the placeholder.
-    viewers: Vec<(String, NodeId)>,
+    viewers: Vec<(String, NodeId, Option<Wings3D>, Option<Live>)>,
+    /// The wings and aura of the preview on screen: the sliders move them live.
+    wings_model: Option<Wings3D>,
+    aura_live: Option<Live>,
     selected_pet: Option<String>,
     skin_copy_checked: HashSet<String>,
 }
@@ -99,6 +106,8 @@ impl Default for State {
             motion: 0,
             full_look: true,
             viewers: Vec::new(),
+            wings_model: None,
+            aura_live: None,
             selected_pet: None,
             skin_copy_checked: HashSet::new(),
         }
@@ -207,7 +216,7 @@ fn refresh_owned(ui: &mut Ui) {
 
 /// Detaches the cached previews so a page that goes away doesn't take them along.
 fn release_viewers(ui: &mut Ui) {
-    for (_, node) in with(|s| s.viewers.clone()) {
+    for (_, node, ..) in with(|s| s.viewers.clone()) {
         if let Some(parent) = ui.parent(node) {
             ui.remove(parent, node);
         }
@@ -374,7 +383,17 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     let words = if on_wheel == 0 { "None".to_string() } else { format!("{on_wheel} on your wheel") };
     column.push(slot_button(ui, page, Slot::Emotes, "EMOTES", &words, thumb));
     let effect = kill_fx::equipped(&env);
-    let thumb = icons::icon(ui, "skull", 22.0, Rgba::web(if effect.is_none() { "#5A5A63" } else { "#8A8A95" }));
+    let thumb = match effect.as_deref().and_then(|id| kill_fx::by_id(&env, id)) {
+        Some(kind) => {
+            let settings = kill_fx::settings(&env, &kind.id);
+            let still = velo_ui::effects::killfx::kind(&kind.id).and_then(|k| aura_fx::kill_fx_snapshot(&env, k, settings, 38.0, 38.0));
+            let view = ui.image_view(still);
+            ui.set_fit_width(view, 38.0);
+            ui.set_fit_height(view, 38.0);
+            view
+        }
+        None => icons::icon(ui, "skull", 22.0, Rgba::web(if effect.is_none() { "#5A5A63" } else { "#8A8A95" })),
+    };
     let words = kill_fx::name(&env, effect.as_deref());
     column.push(slot_button(ui, page, Slot::KillFx, "KILL EFFECT", &words, thumb));
     let worn = wear::SLOTS.iter().filter(|s| wear::equipped(&env, s).is_some()).count();
@@ -730,8 +749,11 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
             Slot::Wings => wings_viewer(ui, viewer_box, bottom),
             Slot::Aura => {
                 let env = app().env.clone();
-                if auras::by_id(&env, &selected_aura_id()).is_some() {
-                    let node = item_pages::aura_stage(ui, session.clone(), 340.0, 420.0);
+                let selected = selected_aura_id();
+                if auras::by_id(&env, &selected).is_some() {
+                    let live: Live = Rc::new(Cell::new(auras::settings(&env, &selected)));
+                    with(|s| s.aura_live = Some(live.clone()));
+                    let node = item_pages::aura_stage(ui, session.clone(), &selected, live, 340.0, 420.0);
                     transparent_stage(ui, node);
                     ui.rebuild(viewer_box, &[node]);
                 }
@@ -786,6 +808,8 @@ fn reuse_viewer(ui: &mut Ui, boxed: NodeId, key: &str) -> bool {
         let at = s.viewers.iter().position(|v| v.0 == key)?;
         let entry = s.viewers.remove(at);
         s.viewers.push(entry.clone());
+        s.wings_model = entry.2.clone();
+        s.aura_live = entry.3.clone();
         Some(entry.1)
     });
     let Some(node) = found.filter(|n| ui.exists(*n)) else { return false };
@@ -800,7 +824,8 @@ fn reuse_viewer(ui: &mut Ui, boxed: NodeId, key: &str) -> bool {
 fn remember_viewer(ui: &mut Ui, key: &str, node: NodeId) {
     let dropped = with(|s| {
         s.viewers.retain(|v| v.0 != key);
-        s.viewers.push((key.to_string(), node));
+        let (wings, aura) = (s.wings_model.clone(), s.aura_live.clone());
+        s.viewers.push((key.to_string(), node, wings, aura));
         (s.viewers.len() > 4).then(|| s.viewers.remove(0).1)
     });
     // one that fell out of the cache and isn't shown any more
@@ -874,12 +899,17 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
     if reuse_viewer(ui, boxed, &key) {
         return;
     }
+    with(|s| {
+        s.wings_model = None;
+        s.aura_live = None;
+    });
     let placeholder = skeleton_more::player(ui);
     put_in_box(ui, boxed, placeholder);
     let parts: Rc<RefCell<Parts>> = Rc::default();
     let has_back = wings_id.is_some();
     let build: Rc<dyn Fn(&mut Ui)> = {
         let parts = parts.clone();
+        let (wings_id, aura_id) = (wings_id.clone(), aura_id.clone());
         Rc::new(move |ui| {
             let (frames, skin) = {
                 let p = parts.borrow();
@@ -895,8 +925,27 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
             let cape = frames.as_ref().filter(|f| !f.is_empty()).map(|f| f.as_slice());
             // facing away a little when wings or a cape are on, so the back is in view
             let yaw = if has_back || cape.is_some() { 155.0 } else { 25.0 };
-            let options = skin3d::Options { cape, interactive: true, initial_yaw: yaw, auto_spin: true, decorate: None };
+            let env = app().env.clone();
+            let wings_for = wings_id.clone();
+            let wings_env = env.clone();
+            let decorate: Option<skin3d::Decorate> = wings_for.map(|id| -> skin3d::Decorate {
+                Box::new(move |ui, view, model| {
+                    let env = wings_env;
+                    let w = Wings3D::new(ui, &env, view, model);
+                    w.settings(Some(wings::settings(&env, &id)));
+                    w.motion(MOTION_VALUES[with(|s| s.motion)]);
+                    w.show(ui, Some(&id));
+                    with(|s| s.wings_model = Some(w));
+                })
+            });
+            let options = skin3d::Options { cape, interactive: true, initial_yaw: yaw, auto_spin: true, decorate };
             let Some(viewer) = skin3d::create_viewer_with(ui, &png, slim, options) else { return put_in_box_empty(ui, boxed) };
+            if let Some(aura) = &aura_id {
+                let live: Live = Rc::new(Cell::new(auras::settings(&env, aura)));
+                with(|s| s.aura_live = Some(live.clone()));
+                let id = aura.clone();
+                aura_fx::attach(ui, &env, viewer, move || aura_fx::Shown { id: Some(id.clone()), settings: live.get() });
+            }
             put_in_box(ui, boxed, viewer);
             remember_viewer(ui, &key, viewer);
             fade_in(ui, viewer);
@@ -931,7 +980,7 @@ fn put_in_box_empty(ui: &mut Ui, boxed: NodeId) {
     ui.rebuild(boxed, &[]);
 }
 
-/// Idle / walk / fly... for the wings in the preview (nothing to move without `Wings3D`).
+/// Idle / walk / fly... for the wings in the preview.
 fn motion_chips(ui: &mut Ui) -> NodeId {
     let motions = ui.hbox(2.0, &[]);
     ui.add_class(motions, "segment-bar");
@@ -947,7 +996,12 @@ fn motion_chips(ui: &mut Ui) -> NodeId {
         }
         let all = chips.clone();
         ui.on_action(chip, move |ui, _| {
-            with(|s| s.motion = i);
+            with(|s| {
+                s.motion = i;
+                if let Some(model) = &s.wings_model {
+                    model.motion(MOTION_VALUES[i]);
+                }
+            });
             for other in all.borrow().iter() {
                 ui.remove_class(*other, "segmented-button-active");
             }
@@ -1013,10 +1067,24 @@ fn cape_viewer(ui: &mut Ui, boxed: NodeId) {
 
 fn wings_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
     let env = app().env.clone();
+    with(|s| s.wings_model = None);
     let Some(selected) = wings::by_id(&env, &selected_wings_id()) else { return };
-    // `PlayerSkin3DView.createWingsShowcase` needs `Wings3D`: the pair's picture
     let still = art::wing_image_view(ui, &selected.id, 300.0);
     ui.rebuild(boxed, &[still]);
+    let id = selected.id.clone();
+    cosmetic_ui::skin(ui, app().session(), move |ui, skin| {
+        let Some(skin) = skin.filter(|_| ui.exists(boxed)) else { return };
+        let env = app().env.clone();
+        let viewer = skin3d::create_wings_showcase(ui, &env, &skin.png_bytes, skin.slim, move |ui, w| {
+            w.settings(Some(wings::settings(&app().env, &id)));
+            w.motion(MOTION_VALUES[with(|s| s.motion)]);
+            w.show(ui, Some(&id));
+            with(|s| s.wings_model = Some(w));
+        });
+        if let Some(viewer) = viewer {
+            ui.rebuild(boxed, &[viewer]);
+        }
+    });
     let chips = motion_chips(ui);
     ui.add(bottom, chips);
 }
@@ -1653,6 +1721,9 @@ fn wings_settings(ui: &mut Ui, page: NodeId, kind: &wings::WingType) -> NodeId {
                 _ => s.flap_strength = v,
             }
             c.set(s);
+            if let Some(model) = with(|st| st.wings_model.clone()) {
+                model.settings(Some(s));
+            }
         });
         let save2 = save.clone();
         ui.on_mouse_released(slider, move |_, _| save2());
@@ -1688,6 +1759,9 @@ fn wings_settings(ui: &mut Ui, page: NodeId, kind: &wings::WingType) -> NodeId {
             let mut s = c.get();
             s.color = ui.slider_value(sl).round() as i32;
             c.set(s);
+            if let Some(model) = with(|st| st.wings_model.clone()) {
+                model.settings(Some(s));
+            }
         });
         let save2 = save.clone();
         ui.on_mouse_released(slider, move |_, _| save2());
@@ -1749,7 +1823,7 @@ fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     }
     let chosen = owned.iter().find(|a| a.id == selected).cloned();
     if let Some(aura) = &chosen {
-        let settings = item_pages::aura_settings_panel(ui, &aura.id, Rc::new(|_| {}));
+        let settings = item_pages::aura_settings_panel(ui, &aura.id, Rc::new(|s| with(|st| if let Some(live) = &st.aura_live { live.set(s) })));
         let card = ui.vbox(0.0, &[settings]);
         ui.add_class(card, "card");
         ui.set_padding(card, 16.0);
@@ -1892,10 +1966,10 @@ fn kill_fx_stage(ui: &mut Ui) -> NodeId {
         ui.set_alignment(boxed, Pos::Center);
         return boxed;
     }
-    // `AuraFx.killFxCard` is not ported: an empty card
-    let card = ui.region();
-    widgets::fixed(ui, card, 340.0, 420.0);
-    card
+    let Some(kind) = velo_ui::effects::killfx::kind(&id) else { return ui.region() };
+    let env2 = env.clone();
+    // the sound ("Play with sound", `KillFxSound`) is not ported
+    aura_fx::kill_fx_card(ui, &env, kind, move || kill_fx::settings(&env2, &id), 340.0, 420.0, |_| {}, |_| {})
 }
 
 fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
@@ -1947,7 +2021,7 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     ui.add_all(settings, &[title, volume]);
     if let Some(kind) = kill_fx::by_id(&env, &selected) {
         // "Play with sound" needs the animation and `KillFxSound`: not offered
-        let colours = item_pages::kill_fx_colours(ui, &kind);
+        let colours = item_pages::kill_fx_colours(ui, &kind, Rc::new(|_| {}));
         ui.add(settings, colours);
     } else if selected == "free_burst" || selected == "free_confetti" {
         let colours = free_colours(ui);

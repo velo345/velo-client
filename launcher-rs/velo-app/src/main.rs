@@ -3,8 +3,10 @@
 
 mod app;
 mod data;
+mod easter_eggs;
 mod gate;
 mod gate_b;
+mod gate_c;
 mod gate_a;
 mod launch;
 mod profiles;
@@ -64,7 +66,7 @@ fn main() {
     flags::read_args(&args);
     // dev only: pictures and node boxes of the pages without a window (gate/app)
     let gate_out = flags::get("velo.gateTour").map(PathBuf::from);
-    if gate_out.is_some() {
+    if gate_out.is_some() || flags::get("velo.smoke").is_some() {
         std::env::set_var("VELO_UI_HEADLESS", "1");
     }
     let (env, install) = environment(&args);

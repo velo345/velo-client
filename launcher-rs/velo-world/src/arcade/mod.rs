@@ -370,7 +370,9 @@ impl Arcade {
     // ------------------------------------------------------------------ screenshot tour
 
     /// -Dvelo.launcherTourExtra=arcade: puts the arcade into a state worth a screenshot (no input needed).
-    pub fn tour(&mut self, what: &str) {
+    /// `Arcade.tour`. True when the Java call would have thrown out of it (a ConcurrentModificationException in the
+    /// boss scenes' `tourAdvance`): the rest of the call does not happen.
+    pub fn tour(&mut self, what: &str) -> bool {
         match what {
             "transition" => {
                 self.start();
@@ -398,7 +400,9 @@ impl Arcade {
                     "boss1" => 3.4,
                     _ => 3.0,
                 };
-                self.world.tour_advance(&mut self.sh, seconds);
+                if self.world.tour_advance(&mut self.sh, seconds).is_err() {
+                    return true;
+                }
             }
             "trade" => {
                 self.start();
@@ -460,6 +464,7 @@ impl Arcade {
             _ => {}
         }
         self.after_call();
+        false
     }
 
     fn skip_transition(&mut self) {

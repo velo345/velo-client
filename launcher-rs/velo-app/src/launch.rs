@@ -97,7 +97,9 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     }
     let to = server.as_ref().map(|s| format!(" -> {s}")).unwrap_or_default();
     log::info(format!("[play] {name} ({}){to}, {} game(s) running", data::version_of(&instance), running::running().len()));
+    crate::screens::home::arcade::dispose(ui);
     toasts::show(ui, app.content(), "info", "#3ddc97", &format!("Starting {name}..."));
+    velo_ui::ui_sounds::launch();
     if let (Some(policy), Some(release)) = (app.required_update(), app.available_update()) {
         app.starting.borrow_mut().remove(&id);
         crate::screens::update_dialog::show(ui, release, Some(policy.message.unwrap_or_default()));
