@@ -95,6 +95,8 @@ pub struct Event {
     pub character: String,
     pub delta_x: f64,
     pub delta_y: f64,
+    /// A scroll from a touchpad (pixel deltas, many small events): applied as it comes, never eased.
+    pub precise: bool,
     pub files: Vec<PathBuf>,
     /// For `DragOver`: handler accepts the drop.
     pub accepted: Cell<bool>,
@@ -140,6 +142,7 @@ impl Event {
             character: String::new(),
             delta_x: 0.0,
             delta_y: 0.0,
+            precise: false,
             files: Vec::new(),
             accepted: Cell::new(false),
             completed: Cell::new(false),
@@ -604,12 +607,18 @@ impl Ui {
     }
 
     pub fn pointer_scroll(&mut self, win: WindowId, dx: f64, dy: f64, mods: Modifiers) {
+        self.pointer_scroll_with(win, dx, dy, mods, false);
+    }
+
+    /// [`Ui::pointer_scroll`]; `precise`: pixel deltas from a touchpad (scrolled as they come, not eased).
+    pub fn pointer_scroll_with(&mut self, win: WindowId, dx: f64, dy: f64, mods: Modifiers, precise: bool) {
         self.input.mods = mods;
         let Some(&(x, y)) = self.input.pointer.get(&win.0) else { return };
         let Some(t) = self.pick(win, x, y) else { return };
         let mut e = self.mouse_event(EventType::Scroll, t, win, x, y, MouseButton::None);
         e.delta_x = dx;
         e.delta_y = dy;
+        e.precise = precise;
         self.dispatch(t, e);
     }
 

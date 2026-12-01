@@ -578,7 +578,7 @@ impl App {
                 shown.cursor = Some(cursor);
                 set_cursor(&shown.window, cursor);
             }
-            let area = self.ui.ime_cursor_area(id);
+            let area = self.ui.ime_cursor_area(id).filter(|_| ime_in_use());
             if shown.ime != area.is_some() {
                 shown.ime = area.is_some();
                 shown.window.set_ime_allowed(shown.ime);
@@ -594,6 +594,20 @@ impl App {
             event_loop.exit();
         }
     }
+}
+
+/// Whether text fields switch the window's input method on. On X11 without an input method (no `XMODIFIERS`) there is
+/// nothing to compose with - winit's own compose handles dead keys - and switching it on and off as fields come and go
+/// (the Friends chat rebuilds its field several times when it opens) makes winit throw away and remake its X input
+/// context each time, which can leave typing dead. `VELO_RS_IME_TOGGLE=1` brings the old switching back (A/B).
+fn ime_in_use() -> bool {
+    static IN_USE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IN_USE.get_or_init(|| {
+        if std::env::var_os("VELO_RS_IME_TOGGLE").is_some() || !cfg!(target_os = "linux") || std::env::var_os("DISPLAY").is_none() {
+            return true;
+        }
+        std::env::var("XMODIFIERS").is_ok_and(|m| !m.trim().is_empty())
+    })
 }
 
 fn set_cursor(window: &Window, cursor: Cursor) {
@@ -779,16 +793,16 @@ impl ApplicationHandler<()> for App {
                 self.ui.pointer_button(id, b, state == ElementState::Pressed, mods);
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let (mut dx, mut dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (x as f64 * LINE, y as f64 * LINE),
-                    MouseScrollDelta::PixelDelta(p) => (p.x / scale, p.y / scale),
+                let (mut dx, mut dy, precise) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x as f64 * LINE, y as f64 * LINE, false),
+                    MouseScrollDelta::PixelDelta(p) => (p.x / scale, p.y / scale, true),
                 };
                 let mods = shown.mods;
                 // Shift + wheel scrolls sideways
                 if mods.shift && dx == 0.0 {
                     (dx, dy) = (dy, 0.0);
                 }
-                self.ui.pointer_scroll(id, dx, dy, mods);
+                self.ui.pointer_scroll_with(id, dx, dy, mods, precise);
             }
             WindowEvent::ModifiersChanged(m) => {
                 let s = m.state();

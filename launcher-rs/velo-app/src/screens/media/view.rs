@@ -43,6 +43,8 @@ struct View {
     items: RefCell<Rc<Vec<Rc<Item>>>>,
     playback: Cell<Option<TimerId>>,
     pro: RefCell<Option<ClipPlayerView>>,
+    /// Decoded thumbnails by file and modified time while the page is open: tabs and the profile filter show them again at once.
+    thumbs: RefCell<std::collections::HashMap<(PathBuf, i64), Image>>,
 }
 
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
@@ -53,7 +55,7 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
 }
 
 pub fn build(ui: &mut Ui) -> NodeId {
-    let view = Rc::new(View { n: Cell::new(None), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default() });
+    let view = Rc::new(View { n: Cell::new(None), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
     let root = ui.stack(&[]);
     // leaving the page (another sidebar entry) must not leave a clip playing in the background
     let v = view.clone();
@@ -203,6 +205,29 @@ fn label(item: &Item) -> String {
     name.rfind('.').map_or(name.clone(), |dot| name[..dot].to_string())
 }
 
+/// How many thumbnails decode at the same time (`MediaView.LOADER`: a pool of two).
+struct Permit;
+
+static PERMITS: (Mutex<usize>, std::sync::Condvar) = (Mutex::new(2), std::sync::Condvar::new());
+
+impl Permit {
+    fn take() -> Permit {
+        let mut free = PERMITS.0.lock().unwrap_or_else(|e| e.into_inner());
+        while *free == 0 {
+            free = PERMITS.1.wait(free).unwrap_or_else(|e| e.into_inner());
+        }
+        *free -= 1;
+        Permit
+    }
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        *PERMITS.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        PERMITS.1.notify_one();
+    }
+}
+
 /// A picture decoded off the UI thread, at most `limit` wide and high (keeping its shape), as ARGB.
 fn decode(path: &Path, limit: Option<(u32, u32)>) -> Option<(usize, usize, Vec<u32>)> {
     let bytes = std::fs::read(path).ok()?;
@@ -294,19 +319,33 @@ impl View {
         ui.set_smooth(thumb, true);
         // a shimmer until the thumbnail is in (decoded in the background)
         let shimmer = skeleton_more::under(ui, thumb, 232.0, 130.0, 8.0);
-        if item.thumbnail.exists() {
+        let cached = self.thumbs.borrow().get(&(item.thumbnail.clone(), item.modified)).cloned();
+        if let Some(image) = cached {
+            ui.set_image(thumb, Some(image));
+            skeleton_more::finish(ui, shimmer);
+        } else if item.thumbnail.exists() {
             let path = item.thumbnail.clone();
+            let key = (item.thumbnail.clone(), item.modified);
+            let view = self.clone();
             widgets::background(
                 ui,
-                move || decode(&path, Some((464, 260))),
+                // two at a time, like Java's loader pool (one thread per tile decoded every screenshot of every profile at once)
+                move || {
+                    let _permit = Permit::take();
+                    decode(&path, Some((464, 260)))
+                },
                 move |ui, picture| {
-                    if !ui.exists(thumb) {
-                        return;
-                    }
                     if let Some((w, h, argb)) = picture {
-                        ui.set_image(thumb, Image::from_argb(w, h, &argb));
+                        if let Some(image) = Image::from_argb(w, h, &argb) {
+                            view.thumbs.borrow_mut().insert(key, image.clone());
+                            if ui.exists(thumb) {
+                                ui.set_image(thumb, Some(image));
+                            }
+                        }
                     }
-                    skeleton_more::finish(ui, shimmer);
+                    if ui.exists(thumb) {
+                        skeleton_more::finish(ui, shimmer);
+                    }
                 },
             );
         }

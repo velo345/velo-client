@@ -18,6 +18,30 @@ impl Custom for FixedContent {
     fn layout_children(&self, _ui: &mut Ui, _id: NodeId) {}
 }
 
+/// A wheel step glides to its place, easing out: every frame the content covers the same share of the way left (time
+/// constant 40 ms: 90 % after ~95 ms, there after ~160 ms). A new notch only moves the target further, so a fast spin
+/// keeps flowing instead of jumping in 40 px steps - at any frame rate.
+const GLIDE_TAU_MS: f64 = 40.0;
+
+/// A ScrollPane's (h, v values) or a ListView's (0, pixels) way to the wheel's target; kept in the node's data.
+#[derive(Default)]
+struct Glide {
+    to: (f64, f64),
+    /// the last step (`None` while no glide runs)
+    last: Option<std::time::Instant>,
+    running: bool,
+    timer: Option<crate::anim::TimerId>,
+}
+
+struct GlideCell(std::cell::RefCell<Glide>);
+
+/// Wheel steps are eased in a window; windowless runs (gates, snapshots) scroll at once, as Java.
+fn glide_wanted() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VELO_UI_HEADLESS").is_none() && std::env::var_os("VELO_NO_SMOOTH_SCROLL").is_none())
+}
+
+
 impl Ui {
     fn internal_stack(&mut self, classes: &[&str]) -> NodeId {
         let n = self.stack(&[]);
@@ -435,7 +459,20 @@ impl Ui {
     pub fn hvalue(&self, id: NodeId) -> f64 {
         self.sp(id).map_or(0.0, |s| s.hvalue)
     }
+    /// `setVvalue`: also ends a wheel glide that is under way (the code or the scroll bar now says where).
     pub fn set_vvalue(&mut self, id: NodeId, v: f64) {
+        if self.sp(id).is_some_and(|s| s.vvalue != v.clamp(s.vmin, s.vmax)) {
+            self.stop_glide(id);
+        }
+        self.put_vvalue(id, v);
+    }
+    pub fn set_hvalue(&mut self, id: NodeId, v: f64) {
+        if self.sp(id).is_some_and(|s| s.hvalue != v.clamp(s.hmin, s.hmax)) {
+            self.stop_glide(id);
+        }
+        self.put_hvalue(id, v);
+    }
+    fn put_vvalue(&mut self, id: NodeId, v: f64) {
         let Some(s) = self.sp_mut(id) else { return };
         let v = v.clamp(s.vmin, s.vmax);
         if s.vvalue == v {
@@ -445,7 +482,7 @@ impl Ui {
         self.update_pos(id);
         self.notify(id, Prop::Vvalue);
     }
-    pub fn set_hvalue(&mut self, id: NodeId, v: f64) {
+    fn put_hvalue(&mut self, id: NodeId, v: f64) {
         let Some(s) = self.sp_mut(id) else { return };
         let v = v.clamp(s.hmin, s.hmax);
         if s.hvalue == v {
@@ -454,6 +491,111 @@ impl Ui {
         s.hvalue = v;
         self.update_pos(id);
         self.notify(id, Prop::Hvalue);
+    }
+
+    /// Where a wheel glide of `id` is heading, if one is under way.
+    fn glide_target(&self, id: NodeId) -> Option<(f64, f64)> {
+        let cell = self.data::<GlideCell>(id)?;
+        let g = cell.0.borrow();
+        g.running.then_some(g.to)
+    }
+
+    /// Ends a glide where it is now.
+    fn stop_glide(&mut self, id: NodeId) {
+        let Some(cell) = self.data::<GlideCell>(id) else { return };
+        let timer = {
+            let mut g = cell.0.borrow_mut();
+            g.running = false;
+            g.last = None;
+            g.timer.take()
+        };
+        if let Some(t) = timer {
+            self.dispose_timer(t);
+        }
+    }
+
+    /// Eases `id` (a ScrollPane: h and v values; a ListView: v pixels) from where it is to `to`, one step a frame.
+    fn glide_to(&mut self, id: NodeId, to: (f64, f64)) {
+        let cell = match self.data::<GlideCell>(id) {
+            Some(c) => c,
+            None => {
+                self.set_data(id, GlideCell(Default::default()));
+                let Some(c) = self.data::<GlideCell>(id) else { return };
+                c
+            }
+        };
+        let needs_timer = {
+            let mut g = cell.0.borrow_mut();
+            g.to = to;
+            g.running = true;
+            g.timer.is_none()
+        };
+        if needs_timer {
+            // a pane disposed mid-glide takes its data along: the timer then ends itself
+            let own: std::rc::Rc<std::cell::Cell<Option<crate::anim::TimerId>>> = Default::default();
+            let me = own.clone();
+            let timer = self.animation_timer(move |ui, _| {
+                if ui.exists(id) {
+                    ui.glide_step(id);
+                } else if let Some(t) = me.take() {
+                    ui.dispose_timer(t);
+                }
+            });
+            own.set(Some(timer));
+            cell.0.borrow_mut().timer = Some(timer);
+            self.start_timer(timer);
+        }
+    }
+
+    /// For ListView: whether this wheel event glides, where its glide is heading, and the glide itself.
+    pub(crate) fn list_wheel_glides(&self, e: &Event) -> bool {
+        !e.precise && glide_wanted()
+    }
+    pub(crate) fn list_glide_target(&self, id: NodeId) -> Option<f64> {
+        self.glide_target(id).map(|t| t.1)
+    }
+    pub(crate) fn list_glide_to(&mut self, id: NodeId, to: f64) {
+        self.glide_to(id, (0.0, to));
+    }
+    pub(crate) fn stop_list_glide(&mut self, id: NodeId) {
+        self.stop_glide(id);
+    }
+
+    fn glide_step(&mut self, id: NodeId) {
+        let Some(cell) = self.data::<GlideCell>(id).filter(|_| self.exists(id)) else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let (to, last, running) = {
+            let mut g = cell.0.borrow_mut();
+            (g.to, g.last.replace(now), g.running)
+        };
+        if !running {
+            return self.stop_glide(id);
+        }
+        // the first step of a glide counts as one frame, so the notch moves the content at once
+        let dt = last.map_or(16.0, |l| (now - l).as_secs_f64() * 1000.0).clamp(0.0, 50.0);
+        let k = 1.0 - (-dt / GLIDE_TAU_MS).exp();
+        // pixels per value unit (to end the glide once less than half a pixel is left)
+        let (now_v, px) = match self.sp(id) {
+            Some(s) => {
+                let per = |range: f64, node: f64, view: f64| if range > 0.0 { (node - view).max(0.0) / range } else { 0.0 };
+                ((s.hvalue, s.vvalue), (per(s.hmax - s.hmin, s.node_w, s.content_w), per(s.vmax - s.vmin, s.node_h, s.content_h)))
+            }
+            None => ((0.0, self.list_scroll(id)), (0.0, 1.0)),
+        };
+        let near = |at: f64, to: f64, px: f64| ((to - at) * px).abs() < 0.5;
+        let done = near(now_v.0, to.0, px.0) && near(now_v.1, to.1, px.1);
+        let (h, v) = if done { to } else { (now_v.0 + (to.0 - now_v.0) * k, now_v.1 + (to.1 - now_v.1) * k) };
+        if self.sp(id).is_some() {
+            self.put_hvalue(id, h);
+            self.put_vvalue(id, v);
+        } else {
+            self.set_list_scroll(id, v);
+        }
+        if done {
+            self.stop_glide(id);
+        }
     }
     /// `getViewportBounds()`
     pub fn viewport_bounds(&self, id: NodeId) -> Bounds {
@@ -766,26 +908,45 @@ impl Ui {
         let Some(s) = self.sp(id).cloned() else { return };
         match e.ty {
             EventType::Scroll => {
+                // a wheel step goes on from where the running glide is heading
+                let glide = !e.precise && glide_wanted();
+                let (h0, v0) = self.glide_target(id).filter(|_| glide).unwrap_or((s.hvalue, s.vvalue));
+                let (mut h, mut v) = (h0, v0);
                 let mut moved = false;
+                // per pixel: the wheel as JavaFX (range / content size); a touchpad's pixels move the content as far
+                let per_px = |range: f64, node: f64, view: f64| {
+                    if e.precise && node > view {
+                        range / (node - view)
+                    } else if node > 0.0 {
+                        range / node
+                    } else {
+                        0.0
+                    }
+                };
                 if s.vsb_vis || s.node_h > s.content_h {
-                    let range = s.vmax - s.vmin;
-                    let px = if s.node_h > 0.0 { range / s.node_h } else { 0.0 };
+                    let px = per_px(s.vmax - s.vmin, s.node_h, s.content_h);
                     let dy = e.delta_y;
-                    if (dy > 0.0 && s.vvalue > s.vmin) || (dy < 0.0 && s.vvalue < s.vmax) {
-                        self.set_vvalue(id, s.vvalue + -dy * px);
+                    if (dy > 0.0 && v0 > s.vmin) || (dy < 0.0 && v0 < s.vmax) {
+                        v = (v0 + -dy * px).clamp(s.vmin, s.vmax);
                         moved = true;
                     }
                 }
                 if s.hsb_vis || s.node_w > s.content_w {
-                    let range = s.hmax - s.hmin;
-                    let px = if s.node_w > 0.0 { range / s.node_w } else { 0.0 };
+                    let px = per_px(s.hmax - s.hmin, s.node_w, s.content_w);
                     let dx = e.delta_x;
-                    if (dx > 0.0 && s.hvalue > s.hmin) || (dx < 0.0 && s.hvalue < s.hmax) {
-                        self.set_hvalue(id, s.hvalue + -dx * px);
+                    if (dx > 0.0 && h0 > s.hmin) || (dx < 0.0 && h0 < s.hmax) {
+                        h = (h0 + -dx * px).clamp(s.hmin, s.hmax);
                         moved = true;
                     }
                 }
                 if moved {
+                    if glide {
+                        self.glide_to(id, (h, v));
+                    } else {
+                        self.stop_glide(id);
+                        self.put_hvalue(id, h);
+                        self.put_vvalue(id, v);
+                    }
                     e.consume();
                 }
             }

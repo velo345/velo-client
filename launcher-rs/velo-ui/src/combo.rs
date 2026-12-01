@@ -702,9 +702,21 @@ impl Ui {
     }
 
     pub(crate) fn list_scrolled(&mut self, list: NodeId, value: f64) {
+        self.stop_list_glide(list);
+        self.set_list_scroll(list, value);
+    }
+
+    /// A ListView's scroll offset in pixels.
+    pub(crate) fn list_scroll(&self, list: NodeId) -> f64 {
+        self.list(list).map_or(0.0, |l| l.scroll)
+    }
+
+    pub(crate) fn set_list_scroll(&mut self, list: NodeId, value: f64) {
         if let Some(l) = self.list_mut(list) {
-            l.scroll = value;
-            self.request_layout(list);
+            if l.scroll != value {
+                l.scroll = value;
+                self.request_layout(list);
+            }
         }
     }
 
@@ -716,10 +728,16 @@ impl Ui {
                 let estimate = if l.fixed_cell_size > 0.0 { l.fixed_cell_size } else { DEFAULT_CELL };
                 let total: f64 = (0..count).map(|i| l.heights.get(i).copied().filter(|v| *v > 0.0).unwrap_or(estimate)).sum();
                 let max = (total - self.n(id).height + self.snapped_insets(id).vertical()).max(0.0);
-                let next = (scroll - e.delta_y).clamp(0.0, max);
-                if next != scroll {
-                    self.list_mut(id).unwrap().scroll = next;
-                    self.request_layout(id);
+                let glide = self.list_wheel_glides(e);
+                let from = self.list_glide_target(id).filter(|_| glide).unwrap_or(scroll);
+                let next = (from - e.delta_y).clamp(0.0, max);
+                if next != from {
+                    if glide {
+                        self.list_glide_to(id, next);
+                    } else {
+                        self.stop_list_glide(id);
+                        self.set_list_scroll(id, next);
+                    }
                     e.consume();
                 }
             }

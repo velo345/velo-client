@@ -53,6 +53,55 @@ pub fn wing_image_view(ui: &mut Ui, id: &str, height: f64) -> NodeId {
     picture
 }
 
+/// While `hover` is under the mouse, the still `picture` in `holder` (a stack) makes way for the pair itself, beating its
+/// wings in 3D; the still comes back when the mouse leaves. One live pair at a time, files read off the UI thread.
+pub fn wings_on_hover(ui: &mut Ui, holder: NodeId, picture: NodeId, hover: NodeId, id: &str) {
+    let live: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
+    let (l, wid) = (live.clone(), id.to_string());
+    ui.on_mouse_entered(hover, move |ui, _| {
+        if l.get().is_some() {
+            return;
+        }
+        // only where the mouse stops (~160 ms): sweeping over a grid reads no models
+        let dwell = ui.pause_transition(160.0);
+        let (wid, l) = (wid.clone(), l.clone());
+        ui.set_on_finished(dwell, move |ui| {
+            ui.dispose_animation(dwell);
+            if l.get().is_some() || !ui.exists(holder) || !ui.is_hover(hover) {
+                return;
+            }
+            let (env, warm_id, id, l) = (app().env.clone(), wid.clone(), wid.clone(), l.clone());
+            widgets::art_task(ui, move || velo_ui::wings3d::prewarm(&env, &warm_id), move |ui, ()| {
+                if l.get().is_some() || !ui.exists(holder) || !ui.is_hover(hover) {
+                    return;
+                }
+                let (w, h) = (ui.width(holder), ui.height(holder));
+                if w < 8.0 || h < 8.0 {
+                    return;
+                }
+                let Some((view, _)) = velo_ui::wings3d::wings_view(ui, &app().env, &id, velo_ui::wings3d::Motion::Fly) else { return };
+                widgets::fixed(ui, view, w, h);
+                ui.set_mouse_transparent(view, true);
+                ui.set_opacity(picture, 0.0);
+                ui.add(holder, view);
+                l.set(Some(view));
+            });
+        });
+        ui.play(dwell);
+    });
+    ui.on_mouse_exited(hover, move |ui, _| {
+        if let Some(view) = live.take() {
+            if let Some(parent) = ui.parent(view) {
+                ui.remove(parent, view);
+            }
+            ui.dispose(view);
+        }
+        if ui.exists(picture) {
+            ui.set_opacity(picture, 1.0);
+        }
+    });
+}
+
 /// A pair of wings' preview picture, floating gently.
 pub fn wings_art(ui: &mut Ui, kind: &wings::WingType, height: f64) -> NodeId {
     let picture = wing_image_view(ui, &kind.id, height);
@@ -420,8 +469,11 @@ pub fn wings_tile(ui: &mut Ui, kind: &wings::WingType, on_click: impl Fn(&mut Ui
     let owned = store_items::owns(&id);
     let equipped = wings::equipped(&app().env).as_deref() == Some(kind.id.as_str());
     let art = wings_art(ui, kind, 170.0);
+    let holder = ui.stack(&[art]);
     let state = state_of(equipped, owned, kind.in_store);
-    make(ui, art, Spec { accent: &kind.accent, kind: "Wings", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+    let tile = make(ui, holder, Spec { accent: &kind.accent, kind: "Wings", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click);
+    wings_on_hover(ui, holder, art, tile, &kind.id);
+    tile
 }
 
 pub fn cape_tile(ui: &mut Ui, item: &StoreItem, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
