@@ -1,0 +1,6 @@
+{
+  "_": "THE switch of docs/rust-launcher-switch.md. java: only the Java launcher is built and shipped (today). both: every build also carries the native (Rust) launcher's zips; installers stay Java. native: the installers, the website, the AUR package are the native launcher's; the Java installers are parked (dl/java/). Read by the CI 'decide' jobs; change it in a commit, the tag decides.",
+  "tester": "java",
+  "release": "java",
+  "appimage": false
+}

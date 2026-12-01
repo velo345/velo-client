@@ -432,6 +432,15 @@ pub fn started(updater: &Updater) {
     }
 }
 
+/// A second start found the launcher already running and ends without a window: the running instance proves its version works,
+/// so its boot marker must not count this start as "never showed a window" (clicking the icon twice, 90 s apart, would
+/// otherwise mark a good version failed and send the player back to Java).
+pub fn already_running(updater: &Updater) {
+    if let Some(hop) = updater.install.as_ref().and_then(|i| i.hop.clone()) {
+        let _ = delete_file(&root(updater).join(format!("booting-{hop}")));
+    }
+}
+
 /// Removes unpacked versions other than `keep`.
 fn clean_up(updater: &Updater, keep: Option<&str>) {
     for entry in std::fs::read_dir(root(updater)).into_iter().flatten().flatten() {

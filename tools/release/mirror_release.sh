@@ -35,17 +35,7 @@ ssh "$TARGET" "cd '$ROOT' && ls -1d v*/ 2>/dev/null | sed 's#/##' | sort -V | he
 # releases.json: every version folder on the server, newest first
 MIRRORED=$(ssh "$TARGET" "ls -1 '$ROOT'" | sed -n 's/^v//p')
 gh api "repos/$REPO/releases?per_page=30" > "$LOCAL/github-releases.json"
-python3 - "$LOCAL/github-releases.json" "$LOCAL/releases.json" $MIRRORED <<'PY'
-import json, sys, urllib.parse
-src, out, versions = sys.argv[1], sys.argv[2], set(sys.argv[3:])
-keep = []
-for r in json.load(open(src)):
-    if r["draft"] or r["tag_name"].lstrip("v") not in versions: continue
-    for a in r["assets"]:
-        a["browser_download_url"] = f"https://velo-client.com/dl/{r['tag_name']}/{urllib.parse.quote(a['name'])}"
-    keep.append({k: r[k] for k in ("tag_name", "name", "draft", "prerelease", "body", "html_url", "published_at", "assets")})
-json.dump(keep, open(out, "w")); print("releases.json:", [r["tag_name"] for r in keep])
-PY
+python3 "$(dirname "$0")/mirror_releases_json.py" "$LOCAL/github-releases.json" "$LOCAL/releases.json" $MIRRORED
 rsync -tz --chmod=F664 "$LOCAL/releases.json" "$TARGET:$ROOT/releases.json"
 ssh "$TARGET" "chgrp -R velo '$ROOT' 2>/dev/null || true"
 for f in releases.json "v$VERSION/$(ls "$LOCAL/v$VERSION" | grep -m1 '\.exe$')"; do

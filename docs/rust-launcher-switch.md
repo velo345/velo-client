@@ -126,7 +126,7 @@ Nothing here has been run. "You" = the owner.
 ## 6. What is verified how (and what is not)
 
 `tools/release/native-dry-run.sh` (about 2 minutes; stand-in executables from Zig, scratch `~/.cache/velo-rs-gate/pipeline/`; no Gradle, git write, push, CI, deploy,
-window, real install or server) - 110 checks:
+window, real install or server) - 111 checks:
 
 | Step | What it proves | How |
 |---|---|---|
@@ -139,7 +139,10 @@ window, real install or server) - 110 checks:
 | engine | Rust precedence, `--engine`, hand-back arguments, Java install's runtime path (Linux / Mac) | cargo unit tests |
 | updaters | for a release in mode both and in mode native, from GitHub's list and from the mirror's `releases.json` (made by `mirror_releases_json.py`): the **Java launcher in the field (1.6.2.2) and the Rust one agree**, pick the expected installer per OS, each downloads its own zip and unpacks it; tester build with both families; policy with the new fields | `gate/system` fake update server, `gate/pipeline/run.py` scenarios |
 
-Also: `cargo check --all-targets` green; the full `gate/system/run.py` (see the report of this work for the result).
+Also: `cargo check --all-targets` green; `gate/platforms/check.sh windows` (the `#[cfg(not(unix))]` hand-back compiles for `x86_64-pc-windows-msvc`); the full `gate/system/run.py`:
+185 same, 1 different - `crash-windows-driver-name` (`native_crash.rs` reports Windows driver names again that `docs/rust-launcher-parity.md` says were removed for 1:1; not part of this work).
+`gate/system`'s tester scenarios now drop the `/v1/update-policy` request from the compared list: the Rust tester check and the new Java bridge fetch the policy (for `testerEngine`), the
+1.6.2.2 reference does not.
 
 **Not verified** (needs CI or real machines): the CI workflows themselves (YAML parsed, never run: reusable-workflow `uses:` with `secrets: inherit`, artifact merge,
 `gh release upload` before the release exists - the same race the Java attach step has), Inno Setup compile, `hdiutil` dmg, notarisation, appimagetool (needs the repo variables
@@ -158,6 +161,13 @@ all three systems (Windows child without console, macOS Dock / LaunchServices, L
 * **A server flip is only seen at the next update check** (start and every few hours), then takes effect at the start after.
 * **The policy answer is cached per machine**; a machine that never reaches the server keeps its last engine (default `java`).
 * Native deb `Depends` are derived from the crates' needs, unproven on a clean Ubuntu / Debian; the Java deb needed GTK, this one does not.
+* **Windows: restart after an installer fallback in mode native.** The update script relaunches `Velo Client Launcher.exe` (the Java exe's path, also a hopped native
+  launcher's `--installed-exe`), and the Inno script's `RemoveJavaLauncher` deletes that file on the upgrade: no automatic restart after an installer-based upgrade.
+  The zip route (no installer) is unaffected. `packaging/windows/velo-setup.iss` carries someone else's uncommitted changes, so it was not touched; a `[Run]` entry for
+  silent installs (or keeping a tiny `Velo Client Launcher.exe` stub, like the deb's `bin/` wrapper) is the open item for whoever owns that file.
+* A second start of the launcher while the first runs used to leave the hop's `booting-<v>` marker behind (two such clicks, 90 s apart, would have marked a working
+  native version failed); `app_update::already_running` clears it now (no test: it needs a live second instance). The Java `AppUpdate` has the same pattern for its own hops.
+* `gate/pipeline` does not compare the Rust policy cache file (`both_sides` leaves the tree out): it is covered by the engine unit tests only.
 * The staff panel has no engine fields; the Discord bot may ignore the new `native-*` tester link keys.
 * `gate/system` still compares against the 1.6.2.2 reference jar, which has no bridge: the new Java code is covered by `gate/pipeline`, not by that differential.
 

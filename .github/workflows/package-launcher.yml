@@ -21,7 +21,26 @@ permissions:
   contents: write
 
 jobs:
+  # THE switch (tools/release/launcher-engine.json, docs/rust-launcher-switch.md): java | both | native
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.engine.outputs.release }}
+      appimage: ${{ steps.engine.outputs.appimage }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: engine
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          d = json.load(open("tools/release/launcher-engine.json"))
+          assert d["release"] in ("java", "both", "native"), d
+          print("release=" + d["release"])
+          print("appimage=" + str(bool(d.get("appimage"))).lower())
+          PY
+
   package:
+    needs: decide
     strategy:
       fail-fast: false
       matrix:
@@ -72,9 +91,61 @@ jobs:
           path: launcher/build/jpackage-dist/*
           if-no-files-found: error
 
+      # mode native: the Java installers stay out of the release (the native ones carry the same names; an updater keeps the
+      # LAST installer that fits, so both families in one release would be a lottery) - only the Java app zips go, for
+      # launchers that still hop through them. The installers stay in the workflow artifacts above (tools/release/go.sh java-park).
       - name: Attach to the tag's release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ needs.decide.outputs.release }}
         shell: bash
-        run: gh release upload "${{ github.ref_name }}" ${{ matrix.asset-glob }} --clobber
+        run: |
+          if [ "$MODE" = native ]; then files="launcher/build/jpackage-dist/*-app-*.zip"; else files="${{ matrix.asset-glob }}"; fi
+          gh release upload "${{ github.ref_name }}" $files --clobber
+
+  # the native (Rust) launcher: built on the four runners by package-launcher-native.yml, only when the switch says both / native
+  native:
+    needs: decide
+    if: needs.decide.outputs.release != 'java'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/package-launcher-native.yml
+    with:
+      tag_prefix: v
+      appimage: ${{ needs.decide.outputs.appimage }}
+    secrets: inherit
+
+  # what of that goes onto the release depends on the mode: both = the zips only (the installers would collide with the Java
+  # ones), native = the zips and the native installers. tools/release/release_assets.py is the one place that knows the names.
+  attach-native:
+    needs: [decide, native]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.decide.outputs.release != 'java'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      MODE: ${{ needs.decide.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: velo-client-native-final-*
+          merge-multiple: true
+          path: native-final
+      - name: Check and attach
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="${GITHUB_REF_NAME#v}"
+          ls -l native-final
+          # the native zips: the manifest of each must agree with its name
+          python3 tools/release/release_assets.py check --version "$V" --dir native-final --manifests-only
+          # mode both: ONLY the zips - the native installers carry the Java installers' names and must stay off the release
+          part=all; [ "$MODE" = both ] && part=zips
+          python3 tools/release/release_assets.py select --version "$V" --mode "$MODE" --part "$part" --dir native-final > files.txt
+          cat files.txt
+          test -s files.txt
+          grep -c -- '-native-' files.txt | grep -qx 4 || { echo "::error::expected the four native zips"; exit 1; }
+          xargs -a files.txt gh release upload "${GITHUB_REF_NAME}" --clobber

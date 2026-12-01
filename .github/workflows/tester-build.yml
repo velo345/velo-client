@@ -14,7 +14,26 @@ permissions:
   contents: read
 
 jobs:
+  # THE switch (tools/release/launcher-engine.json, docs/rust-launcher-switch.md): in mode "native" the Java tester launcher is
+  # not built any more - tester-build-native.yml (same tag) does everything, mod jars and notes included.
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      tester: ${{ steps.engine.outputs.tester }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: engine
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          d = json.load(open("tools/release/launcher-engine.json"))
+          assert d["tester"] in ("java", "both", "native"), d
+          print("tester=" + d["tester"])
+          PY
+
   package:
+    needs: decide
+    if: needs.decide.outputs.tester != 'native'
     strategy:
       fail-fast: false
       matrix:

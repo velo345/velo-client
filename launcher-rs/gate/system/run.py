@@ -853,6 +853,10 @@ def run_side(name, sc, side):
     # the two launcher layouts: another zip name and another main file (an app zip is the jar launcher's, a native zip the Rust one's)
     if "requests" in out:
         out["requests"] = [r.replace("-native-linux-x64.zip", "-app-linux-x64.zip") for r in out["requests"]]
+        if sc["command"] == "testerupdate":
+            # the engine switch (docs/rust-launcher-switch.md): a tester check also fetches the update policy (testerEngine) - the Java
+            # bridge (launch/TesterUpdate.java) and the Rust launcher do, the 1.6.2.2 reference jar does not
+            out["requests"] = [r for r in out["requests"] if not r.endswith("/v1/update-policy")]
     if isinstance(out.get("error"), str):
         out["error"] = out["error"].replace("launcher.jar", "<main>").replace("velo-launcher", "<main>")
     out["tree"] = tree(home)

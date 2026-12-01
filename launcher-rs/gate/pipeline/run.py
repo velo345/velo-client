@@ -73,6 +73,9 @@ def step_names():
     check("native: a Java installer next to the native ones is refused",
           any("old launcher would take" in e or "unexpected" in e for e in RA.check(sorted(RA.expected(V, "native") | {RA.java_installers(V)["windows-wix"]}), V, "native")))
     check("both: a missing native zip is refused", any("missing" in e for e in RA.check(sorted(RA.expected(V, "both") - {RA.zips(V)["native"]["linux-x64"]}), V, "both")))
+    real = HERE / "fixtures/release-1.6.2-assets.json"
+    check("mode java passes on the file names of the real v1.6.2 release (the table matches what CI really attaches)",
+          RA.check([a["name"] for a in json.load(open(real))["assets"]], "1.6.2", "java") == [])
     check("java: no native zip needed", RA.check(sorted(RA.expected(V, "java")), V, "java") == [])
     # the names an updater compares: the same functions, written once
     check("Java and native zip names differ per platform and never end alike",

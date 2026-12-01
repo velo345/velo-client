@@ -1,0 +1,54 @@
+# Maintainer: Velo Client <support@velo-client.com>
+# Velo Client Launcher for Arch Linux, the NATIVE (Rust) build: the release's prebuilt folder (the game's own Java runtime inside),
+# installed to /opt. Same package name as packaging/aur (the Java build), so the AUR package just changes content when the owner
+# switches the launcher engine (tools/release/launcher-engine.json "native"; docs/rust-launcher-switch.md): publish THIS file as
+# the AUR PKGBUILD from that release on. Updated per release by tools/release/update_aur.sh <version> native.
+pkgname=velo-client-launcher-bin
+pkgver=1.7.0
+pkgrel=1
+pkgdesc="Launch Minecraft with your Velo Client mod profiles"
+arch=('x86_64')
+url="https://velo-client.com"
+license=('LicenseRef-proprietary')
+# winit / glutin (X11 + Wayland, EGL/GL), Skia (fontconfig, freetype), rodio (ALSA); no GTK. File dialogs go through the desktop portal.
+depends=('fontconfig' 'freetype2' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'alsa-lib' 'xdg-utils' 'hicolor-icon-theme')
+optdepends=('xdg-desktop-portal: file dialogs'
+            'vulkan-icd-loader: Vulkan renderer on Minecraft 26.x'
+            'pipewire-pulse: sound and Clips audio on PipeWire systems'
+            'gamemode: Feral GameMode while playing')
+provides=('velo-client-launcher')
+conflicts=('velo-client-launcher')
+options=('!strip' '!debug')
+source=("velo-client-launcher-${pkgver}-linux-x64.tar.gz::https://github.com/velo345/velo-client/releases/download/v${pkgver}/velo-client-launcher-${pkgver}-linux-x64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+	install -d "${pkgdir}/opt"
+	cp -a "${srcdir}/velo-client-launcher" "${pkgdir}/opt/velo-client-launcher"
+
+	# the launcher finds resources/ and runtime/ next to its real path; the command and the old jpackage path both lead there
+	install -d "${pkgdir}/usr/bin" "${pkgdir}/opt/velo-client-launcher/bin"
+	ln -s /opt/velo-client-launcher/velo-launcher "${pkgdir}/usr/bin/velo-client-launcher"
+	install -Dm755 /dev/stdin "${pkgdir}/opt/velo-client-launcher/bin/Velo Client Launcher" <<'EOF2'
+#!/bin/sh
+exec "$(dirname "$(readlink -f "$0")")/../velo-launcher" "$@"
+EOF2
+
+	install -Dm644 "${srcdir}/velo-client-launcher/velo-client-launcher.png" \
+		"${pkgdir}/usr/share/icons/hicolor/256x256/apps/velo-client-launcher.png"
+	rm -f "${pkgdir}/opt/velo-client-launcher/velo-client-launcher.png"
+
+	install -Dm644 /dev/stdin "${pkgdir}/usr/share/applications/velo-client-launcher.desktop" <<'EOF2'
+[Desktop Entry]
+Type=Application
+Name=Velo Client Launcher
+GenericName=Minecraft Launcher
+Comment=Launch Minecraft with your Velo Client mod profiles
+Exec=velo-client-launcher
+Icon=velo-client-launcher
+Terminal=false
+Categories=Game;
+Keywords=minecraft;velo;launcher;
+StartupWMClass=velo-launcher
+EOF2
+}

@@ -1,8 +1,12 @@
 name: Package Native Launcher
 
-# The Rust launcher (launcher-rs/), built on each OS like package-launcher.yml builds the Java one. NOT wired into the
-# release yet: it runs by hand (workflow_dispatch) or on a "native-v*" tag, uploads only workflow artifacts, and never
-# touches the GitHub release of a "v*" tag, so the Java launcher stays what players get until the owner switches.
+# The Rust launcher (launcher-rs/), built on each OS like package-launcher.yml builds the Java one. It only BUILDS and uploads
+# workflow artifacts (velo-client-native-final-<os>: every file under its final, collision-free name, see
+# tools/release/release_assets.py); it never touches a GitHub release itself. Who uses it:
+#   - by hand (workflow_dispatch) or a "native-v*" tag: a trial build, artifacts only
+#   - package-launcher.yml (tag v*) calls it when tools/release/launcher-engine.json says "both" / "native" and attaches what the mode allows
+#   - tester-build-native.yml (tag tester-*) calls it with tester=true and uploads to the tester server
+# The Java launcher stays what players get until the owner flips tools/release/launcher-engine.json (docs/rust-launcher-switch.md).
 # What it makes (launcher-rs/packaging/package-native.sh):
 #   velo-client-launcher-<v>-native-<platform>.zip    the installer-free update (launcher-rs/velo-system app_update.rs)
 #   velo-client-launcher-<v>-<platform>.tar.gz        first install on Linux / macOS (app + the game's Java runtime)
@@ -18,6 +22,26 @@ on:
         required: true
       tester:
         description: "Build the Velo Client Tester launcher (VELO_LAUNCHER_DEV=true, dev mod jars)"
+        required: false
+        default: "false"
+  workflow_call:
+    inputs:
+      launcher_version:
+        description: "Version; empty = the caller's tag without tag_prefix"
+        type: string
+        required: false
+        default: ""
+      tag_prefix:
+        type: string
+        required: false
+        default: "v"
+      tester:
+        type: string
+        required: false
+        default: "false"
+      appimage:
+        description: "Also build the AppImage (needs the vars APPIMAGETOOL_URL + APPIMAGETOOL_SHA256)"
+        type: string
         required: false
         default: "false"
   push:
@@ -36,14 +60,15 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     env:
-      VELO_LAUNCHER_DEV: ${{ github.event.inputs.tester == 'true' && 'true' || 'false' }}
+      VELO_LAUNCHER_DEV: ${{ inputs.tester == 'true' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Version
         shell: bash
         run: |
-          if [ -n "${{ github.event.inputs.launcher_version }}" ]; then v="${{ github.event.inputs.launcher_version }}"; else v="${GITHUB_REF_NAME#native-v}"; fi
+          prefix="${{ inputs.tag_prefix }}"; [ -n "$prefix" ] || prefix=native-v
+          if [ -n "${{ inputs.launcher_version }}" ]; then v="${{ inputs.launcher_version }}"; else v="${GITHUB_REF_NAME#$prefix}"; fi
           echo "LAUNCHER_VERSION=$v" >> "$GITHUB_ENV"
 
       # the mod jars the launcher bundles (gamejars/), exactly as package-launcher.yml builds them
@@ -55,7 +80,7 @@ jobs:
       - name: Build mod jars (all supported Minecraft versions)
         shell: bash
         run: |
-          dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true"
+          dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true -PtesterVersion=$LAUNCHER_VERSION"
           ./gradlew :1.21.1:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
           (cd legacy && ./gradlew build $dev -q)
 
@@ -158,12 +183,42 @@ jobs:
             echo "::notice::ad hoc signed, not notarised: a browser download needs right-click > Open once (Gatekeeper)"
           fi
 
+      # ---- Linux: the .deb (upgrades the Java package in place) and, with a pinned appimagetool, the AppImage ----
+      - name: Linux packages (.deb, AppImage)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          APPIMAGETOOL_URL: ${{ vars.APPIMAGETOOL_URL }}
+          APPIMAGETOOL_SHA256: ${{ vars.APPIMAGETOOL_SHA256 }}
+          WANT_APPIMAGE: ${{ inputs.appimage }}
+        run: |
+          if [ "$WANT_APPIMAGE" = true ] && [ -n "$APPIMAGETOOL_URL" ] && [ -n "$APPIMAGETOOL_SHA256" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
+            echo "$APPIMAGETOOL_SHA256  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+            chmod +x "$RUNNER_TEMP/appimagetool"; export APPIMAGETOOL="$RUNNER_TEMP/appimagetool"
+          elif [ "$WANT_APPIMAGE" = true ]; then
+            echo "::warning::no AppImage: set the repository variables APPIMAGETOOL_URL and APPIMAGETOOL_SHA256 (a pinned appimagetool)"
+          fi
+          ./launcher-rs/packaging/package-native-linux.sh "$LAUNCHER_VERSION"
+
+      # every file under its final name, one place that knows them (tools/release/release_assets.py); fails when nothing matches
+      - name: Collect the files under their final names
+        shell: bash
+        run: |
+          tester=""; [ "$VELO_LAUNCHER_DEV" = true ] && tester="--tester"
+          python3 tools/release/release_assets.py collect --version "$LAUNCHER_VERSION" $tester \
+            --src launcher-rs/target/native-dist --dst launcher-rs/target/native-dist/final
+
       - uses: actions/upload-artifact@v4
         with:
-          name: velo-client-native-${{ matrix.os }}
-          path: |
-            launcher-rs/target/native-dist/*.zip
-            launcher-rs/target/native-dist/*.tar.gz
-            launcher-rs/target/native-dist/*.exe
-            launcher-rs/target/native-dist/*.dmg
+          name: velo-client-native-final-${{ matrix.os }}
+          path: launcher-rs/target/native-dist/final/*
+          if-no-files-found: error
+
+      # the tester twin uploads the dev mod jars too (players of another launcher): hand them over from the Linux runner
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && env.VELO_LAUNCHER_DEV == 'true'
+        with:
+          name: velo-client-tester-modjars
+          path: versions/*/build/libs/velo-client-*-dev+*.jar
           if-no-files-found: error

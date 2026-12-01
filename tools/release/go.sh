@@ -6,7 +6,10 @@
 #   tools/release/go.sh check      verify that everything is in place (touches nothing)
 #   tools/release/go.sh release    tag v<v>, push the tag (CI builds the installers) and create the GitHub release with
 #                                  the jars + server jar + legacy mod (the CI attaches .exe/.deb/.tar.gz/.dmg later)
-#   tools/release/go.sh ci         wait for the installer CI and list what it attached
+#   tools/release/go.sh ci         wait for the installer CI, list what it attached and check it against the engine mode
+#   tools/release/go.sh engine [java|both|native] [release|tester]
+#                                  show / flip THE launcher switch (tools/release/launcher-engine.json; docs/rust-launcher-switch.md)
+#   tools/release/go.sh park       mode native / both: keep the OTHER engine's installers on the server (dl/java/v<v>/ resp. dl/native/v<v>/)
 #   tools/release/go.sh mirror     copy every asset to the Velo server (dl/v<v>/) + verify the download links
 #   tools/release/go.sh addons     publish the Velo+ add-ons (private repo) and sync the server
 #   tools/release/go.sh site       bump velo-site/site.config.json, deploy the website, commit + push the bump
@@ -22,6 +25,12 @@ NOTES="news/posts/$V/github-release.md"
 LEGACY=$(ls "$HOME"/.cache/velo-dl/v*/velo-client-1.2.0+mc1.8.9.jar 2>/dev/null | tail -1)
 SERVER_JAR=$(ls server/build/libs/*.jar 2>/dev/null | grep -v -- "-plain" | head -1 || true)
 VERSIONS=(1.21.1 1.21.10 1.21.11 26.1 26.2 26.3)
+
+# THE switch: java | both | native (tools/release/launcher-engine.json), read by the CI decide jobs and by this script
+ENGINE_FILE=tools/release/launcher-engine.json
+engine_of() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$ENGINE_FILE" "${1:-release}"; }
+MODE=$(engine_of release)
+ASSETS="python3 tools/release/release_assets.py"
 
 jars() { for v in "${VERSIONS[@]}"; do echo "versions/$v/build/libs/velo-client-$V+$v.jar"; done; }
 
@@ -41,6 +50,7 @@ check() {
 		curl -sfI "$m" >/dev/null || { echo "media link is down: $m"; bad=1; }
 	done
 	for u in https://api.velo-client.com/v1/update-policy; do curl -sf "$u" >/dev/null || { echo "$u is down"; bad=1; }; done
+	case "$MODE" in java|both|native) echo "launcher engine mode: $MODE (tester: $(engine_of tester))" ;; *) echo "bad engine mode '$MODE' in $ENGINE_FILE"; bad=1 ;; esac
 	[[ $bad == 0 ]] && echo "all in place for $TAG" || { echo "NOT READY"; return 1; }
 }
 
@@ -58,23 +68,57 @@ ci() {
 	id=$(gh run list --repo "$REPO" --workflow "Package Launcher" --limit 1 --json databaseId -q '.[0].databaseId')
 	gh run watch "$id" --repo "$REPO" --exit-status
 	gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[] | "\(.size)\t\(.name)"'
+	# every file the mode promises is there, no installer an updater could mistake for the other engine's
+	gh release view "$TAG" --repo "$REPO" --json assets > "${TMPDIR:-/tmp}/release-assets-$V.json"
+	$ASSETS check --version "$V" --mode "$MODE" --json "${TMPDIR:-/tmp}/release-assets-$V.json"
 }
 
 mirror() {
 	tools/release/mirror_release.sh "$V"
-	for f in "Velo.Client.Launcher-$V.exe" "velo-client-launcher_${V}_amd64.deb" "velo-client-launcher-$V-linux-x64.tar.gz" "velo-client-$V+26.2.jar"; do
+	for f in $($ASSETS expected --version "$V" --mode "$MODE" | grep -v AppImage) "velo-client-$V+26.2.jar"; do
 		code=$(curl -s -o /dev/null -w "%{http_code}" -I "https://velo-client.com/dl/$TAG/$(printf %s "$f" | sed 's/+/%2B/g')")
 		echo "$code $f"
 	done
 	curl -s https://velo-client.com/dl/releases.json | grep -c "\"$TAG\"" | sed 's/^/releases.json mentions the tag: /'
 }
 
+# Keeps the installers the release does NOT carry (see release_assets.py): mode native -> the Java ones (the way back), mode both -> the
+# native ones (testers / opt-ins). From the workflow artifacts of the tag's run. Never part of the GitHub release, never mirrored by
+# mirror_release.sh (it only prunes v*/ folders), so a rollback installer is always at https://velo-client.com/dl/java/v<v>/.
+park() {
+	local id name dir pat target=${PARK_TARGET:-velo-brand}
+	[[ "$MODE" == java ]] && { echo "mode java: nothing to park"; return 0; }
+	id=$(gh run list --repo "$REPO" --workflow "Package Launcher" --limit 1 --json databaseId -q '.[0].databaseId')
+	if [[ "$MODE" == native ]]; then name=java; pat='velo-client-launcher-*'; else name=native; pat='velo-client-native-final-*'; fi
+	dir=$(mktemp -d); trap 'rm -rf "$dir"' RETURN
+	gh run download "$id" --repo "$REPO" --pattern "$pat" --dir "$dir"
+	# the Java artifacts hold the whole jpackage-dist (zips are on the release already): installers only
+	find "$dir" -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.dmg' -o -name '*.tar.gz' -o -name '*.AppImage' \) -print0 | xargs -0 -r -I{} cp {} "$dir/"
+	ssh "$target" "mkdir -p /var/www/velo-client.com/dl/$name/v$V"
+	find "$dir" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.dmg' -o -name '*.tar.gz' -o -name '*.AppImage' \) -exec rsync -t --chmod=F664 {} "$target:/var/www/velo-client.com/dl/$name/v$V/" \;
+	echo "parked the $name installers at https://velo-client.com/dl/$name/v$V/"
+}
+
+# THE switch. go.sh engine -> shows it; go.sh engine native [tester] -> sets it (a commit and a tag decide, nothing else).
+engine() {
+	if [[ $# -eq 0 ]]; then cat "$ENGINE_FILE"; return; fi
+	local value=$1 which=${2:-release}
+	[[ "$value" =~ ^(java|both|native)$ && "$which" =~ ^(release|tester)$ ]] || { echo "usage: go.sh engine [java|both|native] [release|tester]"; return 1; }
+	python3 - "$ENGINE_FILE" "$which" "$value" <<'PY'
+import json, sys
+path, which, value = sys.argv[1:]
+d = json.load(open(path)); d[which] = value
+json.dump(d, open(path, "w"), indent=2); open(path, "a").write("\n")
+PY
+	echo "$which engine -> $value (commit $ENGINE_FILE, then tag as usual)"
+}
+
 addons() { python3 tools/release/publish_addons.py; }
 
 site() {
-	python3 - "$V" <<'PY'
+	python3 - "$V" "$MODE" <<'PY'
 import json, sys, datetime
-v = sys.argv[1]
+v, mode = sys.argv[1], sys.argv[2]
 p = "velo-site/site.config.json"
 d = json.load(open(p))
 r = d["release"]
@@ -101,6 +145,8 @@ case "${1:-check}" in
 	check) check ;;
 	release) release ;;
 	ci) ci ;;
+	engine) shift; engine "$@" ;;
+	park) park ;;
 	mirror) mirror ;;
 	addons) addons ;;
 	site) site ;;

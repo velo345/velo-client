@@ -154,6 +154,7 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
             Some(lock) => Some(lock),
             None => {
                 log::info("Launcher already running - brought it to the front instead of starting a second one");
+                app_update::already_running(&updater);
                 return Startup::Exit;
             }
         },

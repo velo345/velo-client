@@ -68,10 +68,15 @@ public final class UpdateService {
 	 * that differ from what this launcher would install today.
 	 */
 	public record Release(String version, String notes, String pageUrl, boolean launcherNewer, Asset installer,
-			Map<String, Asset> modAssets, Asset appZip) {
+			Map<String, Asset> modAssets, Asset appZip, Asset nativeZip) {
 
 		public Release(String version, String notes, String pageUrl, boolean launcherNewer, Asset installer, Map<String, Asset> modAssets) {
-			this(version, notes, pageUrl, launcherNewer, installer, modAssets, null);
+			this(version, notes, pageUrl, launcherNewer, installer, modAssets, null, null);
+		}
+
+		public Release(String version, String notes, String pageUrl, boolean launcherNewer, Asset installer, Map<String, Asset> modAssets,
+				Asset appZip) {
+			this(version, notes, pageUrl, launcherNewer, installer, modAssets, appZip, null);
 		}
 
 		public boolean anything() {
@@ -217,7 +222,9 @@ public final class UpdateService {
 		}
 		// the installer-free update (AppUpdate) when this release has it for this platform
 		Asset appZip = AppUpdate.supported() ? AppUpdate.pick(assets, version) : null;
-		return new Release(version, notes, page, launcherNewer, installer, mods, appZip);
+		// the native (Rust) launcher's zip of this release: only used when the engine switch says native (NativeHop)
+		Asset nativeZip = AppUpdate.supported() ? NativeHop.pick(assets, version) : null;
+		return new Release(version, notes, page, launcherNewer, installer, mods, appZip, nativeZip);
 	}
 
 	/** The mod jars of {@code version} that differ from what this launcher would install today. */
@@ -1212,7 +1219,11 @@ public final class UpdateService {
 	}
 
 	/** The owner's minimum version ({@code GET /v1/update-policy}): {@code minimum} null when nothing is required. */
-	public record Policy(String minimum, String message) {
+	public record Policy(String minimum, String message, String engine) {
+		public Policy(String minimum, String message) {
+			this(minimum, message, null);
+		}
+
 		/** Whether this launcher is older than the minimum and has to update. */
 		public boolean required() {
 			return minimum != null && compare(AppVersion.VERSION, minimum) < 0;
@@ -1229,12 +1240,16 @@ public final class UpdateService {
 				JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
 				String min = json.has("minimum") && !json.get("minimum").isJsonNull() ? json.get("minimum").getAsString() : null;
 				String message = json.has("message") && !json.get("message").isJsonNull() ? json.get("message").getAsString() : null;
-				return new Policy(min, message);
+				// the engine switch: "engine" for the public launcher, "testerEngine" for the tester build; cached for the next start
+				String engineKey = AppVersion.DEV ? "testerEngine" : "engine";
+				String engine = json.has(engineKey) && !json.get(engineKey).isJsonNull() ? json.get(engineKey).getAsString() : null;
+				NativeHop.rememberPolicy(VeloPaths.root(), engine);
+				return new Policy(min, message, engine);
 			}
 		} catch (Exception e) {
 			LauncherLog.info("Update policy check failed: " + e);
 		}
-		return new Policy(null, null);
+		return new Policy(null, null, null);
 	}
 
 	/** Compares dotted versions numerically ("0.8.10" > "0.8.9"); non-numeric parts count as 0. */

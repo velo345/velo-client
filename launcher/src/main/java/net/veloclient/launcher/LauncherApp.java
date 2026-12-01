@@ -6979,6 +6979,8 @@ public final class LauncherApp extends Application {
 			try {
 				var release = net.veloclient.launcher.launch.UpdateService.check();
 				var policy = net.veloclient.launcher.launch.UpdateService.policy();
+				// the engine switch: when the native launcher is wanted, its zip is unpacked quietly now (NativeHop)
+				net.veloclient.launcher.launch.NativeHop.stageAsync(release);
 				if (status == null && release.anything() && net.veloclient.launcher.data.LauncherSettings.get().autoUpdate
 						&& net.veloclient.launcher.launch.UpdateService.packaged() && !policy.required()) {
 					backgroundUpdate(release);
