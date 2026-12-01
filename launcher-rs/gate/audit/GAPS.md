@@ -118,6 +118,13 @@ throwaway home, no network, `scripts/shell.txt` / `scripts/toast.txt`.
 * **Kept pictures** (`paint::PaintCache`): a filtered leaf node (slider thumb, glow) is drawn into a picture once and shown from it while it and its
   place on the pixel grid stay the same, and a canvas's picture goes into one GPU texture that is updated in place. Same pixels (the `sweep` corpus
   differs from the uncached render in 700 pixels of 2 million by at most 2/255; `VELO_NO_PAINT_CACHE=1` turns it off).
+* **Long Store grids are built over a few frames** (`kit::fill`, perf round 4): the click's pulse builds as many tiles as fit in about 10 ms
+  (shared by every grid of the page), the rest 6 ms a frame after; each tile still fades in at its own stagger moment (25 ms apart), so the
+  grid looks as in Java, which builds all 46 cloak tiles in the click (a 200 ms freeze). Live windows only: the headless gate builds at once.
+* **A key frame action waits for the next 30 fps beat while only slow decorations move** (`Animator::wake_interval`, perf round 4): the
+  once-a-second checks on Home can run up to 33 ms late. JavaFX runs them on its own 60 Hz pulse (up to 16 ms late).
+* **The interface sounds' audio device is let go after 30 s without a sound** (`ui_sounds`, perf round 4) and opened again when the mouse
+  enters / moves over the window or the window gets focus; clips are decoded on their first play. Java opens every `Clip` at start and keeps them.
 
 ## D. Open
 

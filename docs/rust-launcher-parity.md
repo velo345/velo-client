@@ -217,10 +217,10 @@ carry some noise (+-20 ms on start). `gate/perf/run.sh rust|java`, `analyze.py`,
 | Process start to `main` | - | 0-10 ms | JVM: main at about 480 ms |
 | Window on screen (splash with logo) | window with content < 200 ms | **122 ms** window shown, first frame 227 ms (the cold first paint takes 90 ms); **empty home (first start): 107 ms** (was 486 ms offline, 2.7 s with the network: the default profile is now made on a thread while the splash plays) | about 1150 ms (empty home: window at 0.69 s) |
 | First frame with Home | - | 553 ms (of which about 400 ms is the splash intro animation, as in Java); empty home 527 ms | 1600 ms |
-| Idle RSS on Home | < 120 MB | **215 MB** after perf round 3 (222 before, same batch; PSS 177 vs 184). Not met: malloc holds 71 MB at Home, but only about 9 MB of it is Rust's (sampling allocation profile); the rest is C / C++ (GL driver, Skia, fontconfig, audio): 8.6 MB before the GL context, 19.9 after it, 62 once Home is built. Plus 79 MB GPU driver mappings, 25 binary, 21 anon | 410 MB (steady; PSS 347 MB) |
+| Idle RSS on Home | < 120 MB | **206 MB** after perf round 4 (212 before, same batch; PSS 165 vs 171; attribution in Perf round 4 below). Round 3: 215 MB (222 before, same batch; PSS 177 vs 184). Not met: malloc holds 71 MB at Home, but only about 9 MB of it is Rust's (sampling allocation profile); the rest is C / C++ (GL driver, Skia, fontconfig, audio): 8.6 MB before the GL context, 19.9 after it, 62 once Home is built. Plus 79 MB GPU driver mappings, 25 binary, 21 anon | 410 MB (steady; PSS 347 MB) |
 | RSS after visiting all 22 pages, 40 s still | < 120 MB | **283 MB** (peak 419 MB; same run before this round: 294 MB, peak 461 MB) | 507 MB (peak 596 MB) |
-| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **0.5 %** of one core after perf round 3 (1.35 % before, same batch); 3 frames in 29 s (the news carousel turns every 6 s, as in Java); the rest is the audio threads and the sampler | 57-61 % (no pause seen in this session) |
-| CPU, Home in use (ridgeline, 3D player, play card moving) | - | **18 %** after perf round 3 vs 64 % before (same batch, same load): 3D on the GPU and 37 frames a second instead of 60 (1041 vs 1653 frames in 28 s) | 57-61 % |
+| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **0.1 %** of one core after perf round 4 (0.5 % before, same batch: the audio device is let go after 30 s without a sound; 11 threads instead of 14). Round 3: 0.5 % (1.35 % before, same batch); 3 frames in 29 s (the news carousel turns every 6 s, as in Java); the rest is the audio threads and the sampler | 57-61 % (no pause seen in this session) |
+| CPU, Home in use (ridgeline, 3D player, play card moving) | - | **12.8 %** and **31 frames a second** after perf round 4 (13.3 % and 35 before, same batch: the 60 fps bursts are gone). Round 3: **18 %** vs 64 % before (same batch, same load): 3D on the GPU and 37 frames a second instead of 60 (1041 vs 1653 frames in 28 s) | 57-61 % |
 | CPU, Settings in use (only the ridgeline background moves, 10 fps) | - | 4 % | not measured |
 | Page switch, `navigate()` to first frame on screen, 22 visits, first visit of each | 1 frame (about 17 ms) | median 15 ms; 16 of 22 under 17 ms; Store 36, Friends 52, Locker 48 (was 82), Skins 74 | build + CSS + layout before the first paint, warm: Home 38-55, Library 21-29, Store 18-28, Locker 5-24 (cold 100), Settings 83-110 ms |
 | Quit | clean | window close: process gone in 167 ms, code 0; no leftover process | - |
@@ -311,9 +311,53 @@ Not done / left:
 * RSS < 120 MB: not reachable from Rust code alone. The next step needs an LD_PRELOAD malloc tracer (or heaptrack) to split the C side between the NVIDIA driver (shader programs), Skia
   and fontconfig.
 * The Store Cloaks tab click itself builds 46 tiles for 100-200 ms (each with a shimmer and the tile's text). Not measured after the `card_sha` / first-frame fixes. The next lever is building only
-  the tiles in view.
-* Home still draws at about 37 rather than 30 frames a second: the frame times are mostly 32 ms, with bursts of 3-6 quick frames about every 0.45 s. Cause not found.
+  the tiles in view. (Done in perf round 4: 13.9 ms.)
+* Home still draws at about 37 rather than 30 frames a second: the frame times are mostly 32 ms, with bursts of 3-6 quick frames about every 0.45 s. (Found and fixed in perf round 4.)
 * The alloc profiler hung the UI thread once in a lag tour (stack capture vs the loader lock on two threads). It now records the UI thread only. It is for perf builds only.
+
+## Perf round 4 (2026-12-01 night, `gate/perf`, `gate/perf/lag`, `gate/perf/mtrace`, scratch `~/.cache/velo-rs-gate/perf4/`)
+
+One batch, before (the committed tree, 7098155) and after back to back, thin-LTO perf builds, load 5-7 from other agents.
+
+| | Before | After |
+|---|---|---|
+| Store Cloaks tab, first click: click's own work / worst pulse / click to first frame | 50.7 / 99.7 / 107 ms | **13.9 / 23.5 / 26 ms** |
+| Store, every first click (open, 9 tabs, item pages): worst click work / worst pulse | 50.7 / 99.7 ms | **21.6 / 44.3 ms** (opening the Store page) |
+| Locker tabs, first click | 4-22 ms | the same within noise (not changed; already under 50) |
+| Home in use: frames a second (5 s slices) / CPU | 34.2 / 13.3 % | **31.2** / 12.8 % |
+| Home untouched: CPU / threads | 0.50 % / 14 | **0.10 %** / 11 |
+| RSS / PSS on Home after 60 s | 212 / 171 MB | **206 / 165 MB** (malloc in use 71 -> 66 MB, held free 18 -> 7) |
+| RSS after all pages (peak) | 253 (274) MB | 252 (252) MB |
+
+What changed:
+* **Store grids built over frames** (`kit::fill`, used by every Store tab's grid): the click's pulse builds the tiles that fit in about 10 ms (one budget for all
+  grids of the page, in page order), the rest 6 ms a pulse after; a newer page's grids go first. Each tile is staggered in at its own moment
+  (`ui_motion::stagger_child`, 25 ms apart, as `stagger_children`), so the grid looks the same: the window picture 300 ms after the Cloaks click is
+  identical to before's (0.01 % of pixels over 32/255, all inside tiles still fading in). The headless gate builds everything at once. The library mods
+  list already did this (`packs.rs`); the Locker tabs were already under 25 ms.
+* **Home's bursts of 60 fps frames** (3-6 frames every ~0.45 s): Home runs two once-a-second action timelines. When one's next action was less than
+  30 ms away, `wake_interval` returned that wait, the window loop lost its 30 fps beat and every pulse until the action moved the decorations again and
+  drew a frame. Now, while only slow decorations move, a planned stop waits for the next beat (`Animator::wake_interval`, `SLOW_BEAT_MS`).
+* **Audio**: the interface sounds' device (cpal / PipeWire threads and buffers) is let go after 30 s without a sound and opened again when the
+  mouse enters or moves over the window or it gets focus; clips are decoded on their first play (was: all ~60 at start, 1.9 MB).
+* **Fonts**: the bundled fonts are handed to Skia in place (`Data::new_bytes` on the binary's bytes) instead of a 1.7 MB copy.
+* **Quiet trim after page changes**: `set_content` asks for the trim again (`trimWanted = true` in Java's `setContent`; the Rust port had lost it),
+  so the next quiet check gives malloc's free pages back (held free 18 -> 7 MB at Home).
+* Perf log: the `mem` lines now carry Skia's GPU cache (`gpu=<resources>/<MB>`: 41 resources / 54 MB at Home, 43 / 55 after all pages; limit 64).
+
+**Where the memory is** (`gate/perf/mtrace`, an LD_PRELOAD tracer of every malloc with its call stack, at Home after 30 s; 89 MB of live malloc):
+
+| Owner | MB | Biggest parts |
+|---|---|---|
+| NVIDIA GL driver (`libnvidia-glcore`) | 63 | shader compile + link of Skia's programs 38 (2 MB scratch blocks the driver keeps; Skia's `reduced_shader_variations` cut the compiles by a fifth but not the bytes, so it was taken out again), first render pass on the window 14 (one block), GLX display / context 6.7, one texture upload 4 |
+| Skia | 9.2 (10.9 before) | backdrop pictures kept on the CPU 7.6 (`glass::backdrop::prepare`: base 3.9, layers 2.0, frost 1.6), glyph atlas, SkSL |
+| Rust (`velo_ui` + rest) | 7.7 | CSS sheets and styles, nodes, skin textures 1.3, 3D buffers |
+| audio (rodio, PipeWire, ALSA) | 0 (3.5 before) | let go after 30 s |
+| fontconfig, X11, xkb, freetype | 1.2 | |
+
+Not met, and why: **RSS < 120 MB is not reachable on this driver**: besides the 63 MB of driver heap, the resident split at Home is GPU driver mappings
+77 MB (driver code and `/dev/nvidia*` maps), binary 26, other libs 14. What is ours to cut is about 8 MB: the backdrop's CPU copies (upload them as texture
+images on GL windows and drop the raster; needs the snapshot paths to read textures back, so not done blind) and smaller CSS / style tables.
 
 ## Locker / Store lag (2026-12-01 evening, `gate/perf/lag`)
 

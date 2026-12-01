@@ -280,14 +280,20 @@ pub fn enter(ui: &mut Ui, node: NodeId) {
 /// `stagger(parent, maxItems)`: each child of a list fades and rises slightly after the previous one.
 pub fn stagger_children(ui: &mut Ui, parent: NodeId, max_items: usize) {
     for (index, child) in ui.content_children(parent).into_iter().take(max_items).enumerate() {
-        ui.set_opacity(child, 0.0);
-        ui.set_translate_y(child, 8.0);
-        let fade = ui.fade(180.0, child, None, Some(1.0));
-        ui.set_delay(fade, 25.0 * index as f64);
-        let rise = ui.translate(240.0, child, (None, None), (None, Some(0.0)));
-        ui.set_delay(rise, 25.0 * index as f64);
-        ui.set_interpolator(rise, EASE_OUT);
-        let all = ui.parallel(vec![fade, rise]);
-        play_once(ui, all, vec![fade, rise]);
+        stagger_child(ui, child, 25.0 * index as f64);
     }
+}
+
+/// One item of [`stagger_children`]: fades and rises in after `delay` ms (items built over several pulses come in at
+/// the same moments as if they had all been there at once).
+pub fn stagger_child(ui: &mut Ui, child: NodeId, delay: f64) {
+    ui.set_opacity(child, 0.0);
+    ui.set_translate_y(child, 8.0);
+    let fade = ui.fade(180.0, child, None, Some(1.0));
+    ui.set_delay(fade, delay.max(0.0));
+    let rise = ui.translate(240.0, child, (None, None), (None, Some(0.0)));
+    ui.set_delay(rise, delay.max(0.0));
+    ui.set_interpolator(rise, EASE_OUT);
+    let all = ui.parallel(vec![fade, rise]);
+    play_once(ui, all, vec![fade, rise]);
 }

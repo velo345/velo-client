@@ -44,7 +44,13 @@ fn memory(label: &str) {
     kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
     let by: Vec<String> = kinds.iter().map(|(k, kb)| format!("{k}={}", kb / 1024)).collect();
     let threads = std::fs::read_dir("/proc/self/task").map_or(0, |d| d.count());
-    let skia = format!("skia res={:.0} font={:.0}", velo_ui::skia::graphics::resource_cache_total_bytes_used() as f64 / 1048576.0, velo_ui::skia::graphics::font_cache_used() as f64 / 1048576.0);
+    let (gpu_count, gpu_bytes) = velo_ui::app::gpu_cache_usage();
+    let skia = format!(
+        "skia res={:.0} font={:.0} gpu={gpu_count}/{:.0}",
+        velo_ui::skia::graphics::resource_cache_total_bytes_used() as f64 / 1048576.0,
+        velo_ui::skia::graphics::font_cache_used() as f64 / 1048576.0,
+        gpu_bytes as f64 / 1048576.0
+    );
     mark(format!("mem {label} {} | {} | {skia} | threads={threads}", by.join(" "), velo_system::native_memory::report()));
     #[cfg(feature = "alloc-prof")]
     if matches!(label, "home-idle" | "locker" | "store" | "static-end") {

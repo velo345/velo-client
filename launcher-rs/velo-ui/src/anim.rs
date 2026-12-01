@@ -271,6 +271,9 @@ struct Running {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct AnimationId(pub(crate) usize);
 
+/// Paces at or above this (ms) are a slow beat the window loop keeps (30 pictures a second), see `App::about_to_wait`.
+pub const SLOW_BEAT_MS: f64 = 30.0;
+
 #[derive(Default)]
 pub struct Animator {
     anims: Vec<Option<Running>>,
@@ -320,23 +323,35 @@ impl Animator {
     /// the others wake every 200 ms. `None`: nothing runs.
     pub fn wake_interval(&self, gate_active: bool, decorative: &dyn Fn(AnimationId) -> bool) -> Option<std::time::Duration> {
         use std::time::Duration;
-        let mut wait: Option<f64> = None;
-        let mut want = |ms: f64| wait = Some(wait.map_or(ms, |w: f64| w.min(ms)));
+        // three kinds of wishes: every frame (something moves), a slow beat (30 fps decorations, the quiet 3D player) and
+        // planned stops (key frame actions, ends of pauses)
+        let (mut frame, mut beat, mut stop): (Option<f64>, Option<f64>, Option<f64>) = (None, None, None);
+        let min = |slot: &mut Option<f64>, ms: f64| *slot = Some(slot.map_or(ms, |w: f64| w.min(ms)));
         for (i, a) in self.anims.iter().enumerate().filter_map(|(i, a)| a.as_ref().map(|a| (i, a))).filter(|(_, a)| a.status == Status::Running && a.parent.is_none()) {
             match a.next_stop_ms() {
-                Some(ms) => want(ms.clamp(4.0, 60_000.0)),
+                Some(ms) => min(&mut stop, ms.clamp(4.0, 60_000.0)),
                 // slow decorations (the ridgeline, twinkles) need no more than 30 pictures a second
-                None if decorative(AnimationId(i)) => want(33.0),
-                None => want(16.0),
+                None if decorative(AnimationId(i)) => min(&mut beat, 33.0),
+                None => min(&mut frame, 16.0),
             }
         }
         for t in self.timers.iter().flatten().filter(|t| t.running) {
             if gate_active {
-                want(t.pace.as_ref().map_or(16.0, |p| p.get()));
+                let pace = t.pace.as_ref().map_or(16.0, |p| p.get());
+                if pace >= SLOW_BEAT_MS { min(&mut beat, pace) } else { min(&mut frame, pace) }
             } else if !t.gated {
-                want(200.0);
+                min(&mut stop, 200.0);
             }
         }
+        // While only slow decorations move, a key frame action that falls between two beats waits for the next beat (at
+        // most 33 ms late). Woken for it on its own, the loop lost the beat: every pulse until the action (up to 30 ms)
+        // moved the decorations again and drew a frame - the two once-a-second checks on Home made bursts of 3-6 frames
+        // at 60 fps twice a second (37 instead of 30 frames a second).
+        let wait = match (frame, beat, stop) {
+            (Some(f), b, s) => Some([Some(f), b, s].into_iter().flatten().fold(f, f64::min)),
+            (None, Some(b), _) => Some(b),
+            (None, None, s) => s,
+        };
         self.planned_ms.set(wait.map_or(0.0, |w| if w > 16.0 { w } else { 0.0 }));
         wait.map(|ms| Duration::from_secs_f64(ms / 1000.0))
     }

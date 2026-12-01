@@ -837,12 +837,11 @@ fn build_kill_fx(ui: &mut Ui, body: NodeId) {
         return empty_note(ui, body, "No kill effects in the Store right now - check back soon.");
     }
     let grid = tiles::grid(ui, 200.0, 16.0);
-    for k in &list {
+    let cells = cells(list, |ui, k| {
         let again = k.clone();
-        let tile = art::kill_fx_tile(ui, k, move |ui| item_pages::show_kill_fx(&app(), ui, &again));
-        ui.add(grid, tile);
-    }
-    kit::stagger(ui, grid, 24);
+        art::kill_fx_tile(ui, k, move |ui| item_pages::show_kill_fx(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
     let s = section(ui, "Kill effects", Some("Custom particles and sounds where your kills fall \u{b7} your colour"), None, grid);
     ui.add(body, s);
 }
@@ -854,12 +853,11 @@ fn build_pets(ui: &mut Ui, body: NodeId) {
         return empty_note(ui, body, "No pets in the Store right now - check back soon.");
     }
     let grid = tiles::grid(ui, 200.0, 16.0);
-    for p in &list {
+    let cells = cells(list, |ui, p| {
         let again = p.clone();
-        let tile = art::pet_tile(ui, p, move |ui| item_pages::show_pet(&app(), ui, &again));
-        ui.add(grid, tile);
-    }
-    kit::stagger(ui, grid, 24);
+        art::pet_tile(ui, p, move |ui| item_pages::show_pet(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
     let s = section(ui, "Pets", Some("They follow you everywhere, do tricks and ride on your shoulder \u{b7} hover to see them move"), None, grid);
     ui.add(body, s);
 }
@@ -877,12 +875,11 @@ fn build_wear(ui: &mut Ui, body: NodeId) {
             continue;
         }
         let grid = tiles::grid(ui, 200.0, 16.0);
-        for item in items {
+        let cells = cells(items.into_iter().cloned(), |ui, item| {
             let again = item.clone();
-            let tile = art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again));
-            ui.add(grid, tile);
-        }
-        kit::stagger(ui, grid, 24);
+            art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again))
+        });
+        kit::fill(ui, grid, cells, 24);
         let sub = (s == 0).then_some("One per slot, all worn at once \u{b7} recolour most of them");
         let node = section(ui, wear::SLOT_NAMES[s], sub, None, grid);
         ui.add(body, node);
@@ -1229,45 +1226,46 @@ fn buy_bundle(ui: &mut Ui, id: &str, name: &str, buy: NodeId, status: NodeId) {
 
 fn wing_grid(ui: &mut Ui, list: &[wings::WingType]) -> NodeId {
     let grid = tiles::grid(ui, 210.0, 16.0);
-    for kind in list {
+    let cells = cells(list.iter().cloned(), |ui, kind| {
         let again = kind.clone();
-        let tile = art::wings_tile(ui, kind, move |ui| item_pages::show_wings(&app(), ui, &again));
-        ui.add(grid, tile);
-    }
-    kit::stagger(ui, grid, 24);
+        art::wings_tile(ui, kind, move |ui| item_pages::show_wings(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
     grid
+}
+
+/// One tile per item for [`kit::fill`], each made when its turn comes.
+fn cells<T: 'static>(list: impl IntoIterator<Item = T>, make: fn(&mut Ui, &T) -> NodeId) -> Vec<kit::GridCell> {
+    list.into_iter().map(|item| Box::new(move |ui: &mut Ui| Some(make(ui, &item))) as kit::GridCell).collect()
 }
 
 fn cape_grid(ui: &mut Ui, list: &[StoreItem], min_tile: f64) -> NodeId {
     let grid = tiles::grid(ui, min_tile, 16.0);
-    for item in list {
+    let cells = cells(list.iter().cloned(), |ui, item| {
         let again = item.clone();
-        let tile = art::cape_tile(ui, item, move |ui| item_pages::show_cape(&app(), ui, &again));
-        ui.add(grid, tile);
-    }
-    kit::stagger(ui, grid, 24);
+        art::cape_tile(ui, item, move |ui| item_pages::show_cape(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
     grid
 }
 
 fn emote_grid(ui: &mut Ui, list: &[emotes::EmoteType], min_tile: f64) -> NodeId {
     let grid = tiles::grid(ui, min_tile, 16.0);
-    for e in list {
+    let cells = cells(list.iter().cloned(), |ui, e| {
         let again = e.clone();
-        let tile = art::emote_tile(ui, e, move |ui| item_pages::show_emote(&app(), ui, &again));
-        ui.add(grid, tile);
-    }
-    kit::stagger(ui, grid, 24);
+        art::emote_tile(ui, e, move |ui| item_pages::show_emote(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
     grid
 }
 
 fn aura_grid(ui: &mut Ui, list: &[auras::AuraType], min_tile: f64) -> NodeId {
     let grid = tiles::grid(ui, min_tile, 16.0);
-    for a in list {
+    let cells = cells(list.iter().cloned(), |ui, a| {
         let again = a.clone();
-        let tile = art::aura_tile(ui, a, move |ui| item_pages::show_aura(&app(), ui, &again));
-        ui.add(grid, tile);
-    }
-    kit::stagger(ui, grid, 24);
+        art::aura_tile(ui, a, move |ui| item_pages::show_aura(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
     grid
 }
 
