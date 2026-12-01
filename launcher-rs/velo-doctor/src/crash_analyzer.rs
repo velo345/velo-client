@@ -29,6 +29,9 @@ const MIXIN_MOD: &str = r"(?i)(?:Mixin apply for mod|from mod|mod) ([a-z0-9_\-]+
 const MIXIN_CONFIG: &str = r"([\w\-.]+\.mixins?\.json)";
 /// A mod's mixin broke a class loaded while joining a world: only the log names the mod.
 const MIXIN_APPLY_FAILED: &str = r"Mixin \[[\w\-.]+:[\w.$]+ from mod ([a-z0-9_\-]+)\][^\n]*FAILED during APPLY";
+/// Two mods redirecting the same call: the loser's failure is printed under a WARN (e.g. Velo's parallel block-state
+/// warm-up), the crash report only shows "Could not initialize class" afterwards.
+const MIXIN_CRITICAL: &str = r"Critical injection failure:[^\n]*? from mod ([a-z0-9_\-]+) failed injection check";
 const MISSING_CLASS: &str = r"(?:NoClassDefFoundError|ClassNotFoundException): ([\w/$.]+)";
 const CLASS_VERSION: &str = r"([\w/$.]+) has been compiled by a more recent version of the Java Runtime \(class file version (\d+)";
 const VULKAN: &str = r"(?i)(VK_ERROR_\w+|vkCreate\w+ failed|Vulkan (?:device|instance|initiali[sz]ation) (?:lost|failed)|VulkanException)";
@@ -46,7 +49,9 @@ const RAN_LOADER: &str = r"with Fabric Loader (\d[\w.+\-]*)";
 const VERSION_NUMBER: &str = r"\d+(?:\.\d+)*(?:[-+][\w.]+)?";
 const LOG_NOISE: &str = r"^\[[\d:.]+\] \[[^\]]*/(?:WARN|INFO|DEBUG|TRACE)\]";
 /// A stack trace's own lines.
-const TRACE_LINE: &str = r"^(?:\s+at |\s*\.\.\. \d+ more|Caused by: |Suppressed: |\s+Suppressed: |[\w.$]+(?:Exception|Error|Throwable)(?::|$))";
+/// Thread-dump headers ("Render thread" RUNNABLE) count too: a freeze watchdog prints every thread under one WARN, and
+/// the idle Velo threads in it made every such log say "Velo Client crashed".
+const TRACE_LINE: &str = r#"^(?:\s+at |\s*\.\.\. \d+ more|Caused by: |Suppressed: |\s+Suppressed: |[\w.$]+(?:Exception|Error|Throwable)(?::|$)|"[^"]+"\s)"#;
 /// Another launcher's names for unpacked nested libraries: group_artifact-version-hash.jar.
 const LUNAR_LIBRARY: &str = r"^(?:[a-z0-9]+(_[a-z0-9.\-]+)+-.+-[0-9a-f]{15,16}\.jar)\z";
 const CLASS_LOADING: &str = r"NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|IncompatibleClassChangeError|AbstractMethodError";
@@ -290,6 +295,7 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
         };
         let found = re!(MIXIN_APPLY_FAILED)
             .captures_iter(&both)
+            .chain(re!(MIXIN_CRITICAL).captures_iter(&both))
             .find_map(|c| snapshot.enabled_by_id(group(&c, 1)).filter(|m| !is_velo(m)).cloned());
         if found.is_some() {
             culprit = found;
@@ -868,7 +874,17 @@ fn library(class: &str) -> Option<[&'static str; 3]> {
 
 fn mixin_owner(snapshot: &Snapshot, config: &str) -> Option<Arc<ModInfo>> {
     let has = |m: &ModInfo| m.mixin_configs.iter().any(|c| c == config);
-    snapshot.enabled_mods().find(|m| has(m) || m.nested.iter().any(has)).cloned()
+    if let Some(owner) = snapshot.enabled_mods().find(|m| has(m) || m.nested.iter().any(has)) {
+        return Some(owner.clone());
+    }
+    // A config a mod registers from code isn't in its fabric.mod.json - Mixin then says "from mod (unknown)" and the
+    // stack only shows the mod whose class was being loaded ("essentialpatcher.mixins.json" broke Sodium's pre-launch).
+    let plain = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+    let stem = plain(config.split('.').next().unwrap_or(""));
+    if stem.len() < 4 {
+        return None;
+    }
+    snapshot.enabled_mods().find(|m| m.id.as_deref().is_some_and(|id| plain(id) == stem) && !managed_id(m.id.as_deref())).cloned()
 }
 
 /// The first mod frame of the deepest "Caused by" block, then of the outer exception.
