@@ -48,7 +48,9 @@ fn memory(label: &str) {
 
 /// Pages of the tour: the real pages, without the two dialogs of `gate_c::PAGES`.
 fn pages() -> impl Iterator<Item = &'static str> {
-    crate::gate_c::PAGES.iter().copied().filter(|p| !matches!(*p, "bug-report" | "new-profile"))
+    // `-Dvelo.perfPages=locker,skins` visits only those (a quick look at one page)
+    let only = velo_system::flags::get("velo.perfPages");
+    crate::gate_c::PAGES.iter().copied().filter(|p| !matches!(*p, "bug-report" | "new-profile")).filter(move |p| only.as_ref().is_none_or(|o| o.split(',').any(|x| x == *p)))
 }
 
 pub fn start(ui: &mut Ui) {

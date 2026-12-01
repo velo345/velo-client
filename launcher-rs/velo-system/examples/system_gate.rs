@@ -547,6 +547,11 @@ fn run(command: &str, gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Resu
             let u = gate.updater();
             let hop = app_update::next_hop(&u, &[]);
             out.insert("hopped".into(), json!(hop.is_some()));
+            // Java runs a stand-in main in the same JVM and sets velo.appHop; here the start is only decided, not made
+            if let Some((version, _)) = &hop {
+                std::fs::write(gate.home.join("hop-ran.txt"), "ran")?;
+                out.insert("hopProperty".into(), json!(version));
+            }
             out.insert("ran".into(), json!(hop.is_some()));
         }
         "prepare" => {

@@ -285,6 +285,7 @@ pub struct Animator {
 
 struct Timer {
     f: Rc<dyn Fn(&mut Ui, u64)>,
+    name: &'static str,
     running: bool,
     /// Does nothing while the render gate is closed ([`Ui::set_timer_gated`]): no wake-ups for it then.
     gated: bool,
@@ -683,8 +684,8 @@ impl Ui {
     // ---- AnimationTimer ----
 
     /// `new AnimationTimer() { handle(now) }` (`now` in nanoseconds); run it with [`Ui::start_timer`].
-    pub fn animation_timer(&mut self, handle: impl Fn(&mut Ui, u64) + 'static) -> TimerId {
-        let t = Timer { f: Rc::new(handle), running: false, gated: false, pace: None };
+    pub fn animation_timer<F: Fn(&mut Ui, u64) + 'static>(&mut self, handle: F) -> TimerId {
+        let t = Timer { f: Rc::new(handle), name: std::any::type_name::<F>(), running: false, gated: false, pace: None };
         if let Some(i) = self.anim.timers.iter().position(|t| t.is_none()) {
             self.anim.timers[i] = Some(t);
             TimerId(i)
@@ -762,13 +763,15 @@ impl Ui {
             crate::perf::mark(format!("running gate={} {}", crate::render_gate::active(), self.anim.describe_running().chars().take(300).collect::<String>()));
             crate::perf::report_counts();
         }
-        let timers: Vec<Rc<dyn Fn(&mut Ui, u64)>> = self.anim.timers.iter().flatten().filter(|t| t.running).map(|t| t.f.clone()).collect();
+        let timers: Vec<(Rc<dyn Fn(&mut Ui, u64)>, &'static str)> = self.anim.timers.iter().flatten().filter(|t| t.running).map(|t| (t.f.clone(), t.name)).collect();
         let nanos = now.duration_since(epoch).as_nanos() as u64;
-        let began = std::time::Instant::now();
-        for f in timers {
+        for (f, name) in timers {
+            let began = std::time::Instant::now();
             f(self, nanos);
+            if crate::perf::enabled() && began.elapsed().as_micros() > 3000 {
+                crate::perf::mark(format!("slow_timer {} {name}", began.elapsed().as_micros()));
+            }
         }
-        let timers_took = began.elapsed();
         for f in finished {
             let began = std::time::Instant::now();
             f(self);
@@ -776,9 +779,7 @@ impl Ui {
                 crate::perf::mark(format!("slow_anim_action {}", began.elapsed().as_micros()));
             }
         }
-        if crate::perf::enabled() && timers_took.as_micros() > 3000 {
-            crate::perf::mark(format!("slow_timers {}", timers_took.as_micros()));
-        }
+
         // nodes whose values changed have asked for a repaint themselves
         self.anim.is_active()
     }

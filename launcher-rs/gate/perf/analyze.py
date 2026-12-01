@@ -76,7 +76,7 @@ for l in open(f'{d}/perf.log'):
         pages[-1][2] = t
     elif what.startswith('render_gate '):
         gate_marks.append((t, what.split()[1]))
-    elif what.startswith(('slow_task ', 'slow_timers ', 'slow_anim_action ')):
+    elif what.startswith(('slow_task ', 'slow_timer ', 'slow_anim_action ')):
         slow.append((t, what))
     elif what.startswith('mem '):
         mems.append(what[4:])

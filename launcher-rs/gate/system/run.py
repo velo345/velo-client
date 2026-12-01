@@ -93,7 +93,7 @@ def installers(version):
 def pre_props(**extra):
     p = {"velo.serverUrl": BASE, "velo.noAppUpdate": "true"}
     p.update(extra)
-    return p
+    return {k: v for k, v in p.items() if v is not None}   # None = leave the property out
 
 
 LATEST = [
@@ -489,6 +489,186 @@ logs("log-install-twice", {H + "logs/launcher.log": "previous\n"}, ["install", "
 logs("log-before-install", {}, ["info", "warn", "install", "info"])
 
 
+# ---- the app update (installer-free): unpack, hop, prepare from a fake server, tester builds.
+# Java unpacks a jar launcher into launcher-app/<v>/ and hops in the same JVM; Rust unpacks a native one into launcher-native/<v>/
+# and starts it. Both sides get the same *abstract* zip (what is wrong with it) and must decide the same.
+_STANDIN = {}
+
+
+def standin_jar():
+    """A jar with a LauncherApp whose main only leaves a mark: what a hop starts."""
+    if "jar" not in _STANDIN:
+        work = CACHE / "standin"
+        shutil.rmtree(work, ignore_errors=True)
+        (work / "src/net/veloclient/launcher").mkdir(parents=True)
+        (work / "src/net/veloclient/launcher/LauncherApp.java").write_text(
+            "package net.veloclient.launcher;\npublic class LauncherApp { public static void main(String[] a) throws Exception {"
+            " java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty(\"user.home\"), \"hop-ran.txt\"), \"ran\"); } }\n")
+        subprocess.run([JAVAC, "-d", str(work / "classes"), str(work / "src/net/veloclient/launcher/LauncherApp.java")], check=True)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.write(work / "classes/net/veloclient/launcher/LauncherApp.class", "net/veloclient/launcher/LauncherApp.class")
+        _STANDIN["jar"] = buf.getvalue()
+    return _STANDIN["jar"]
+
+
+def main_name(side):
+    return "launcher.jar" if side == "java" else "velo-launcher"
+
+
+def main_bytes(side):
+    return standin_jar() if side == "java" else b"#!/bin/sh\nexit 0\n"
+
+
+def app_zip(side, version="1.6.9.1", platform="linux-x64", java=25, listed=(), no_manifest=False, no_main=False, entries=None, kind="native"):
+    manifest = {"version": version, "platform": platform, "javaFeature": java, "files": [main_name(side), *listed]}
+    if side == "rust":
+        manifest.update({"kind": kind, "binary": "velo-launcher"})
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        if not no_main:
+            info = zipfile.ZipInfo(main_name(side))
+            info.external_attr = 0o755 << 16
+            z.writestr(info, main_bytes(side))
+        if not no_manifest:
+            z.writestr("velo-launcher-app.json", json.dumps(manifest))
+        for name, body in (entries or {}).items():
+            z.writestr(name, body)
+    return buf.getvalue()
+
+
+def app_root(side):
+    return ".velo-client-dev/" + ("launcher-app/" if side == "java" else "launcher-native/")
+
+
+def unpacked(side, version, markers=None, main=True):
+    """An already unpacked version folder for `side`, plus marker files (name -> text)."""
+    files = {}
+    if main:
+        files[app_root(side) + f"{version}/{main_name(side)}"] = main_bytes(side)
+        manifest = {"version": version, "platform": "linux-x64", "javaFeature": 25, "files": [main_name(side)]}
+        if side == "rust":
+            manifest.update({"kind": "native", "binary": "velo-launcher"})
+        files[app_root(side) + f"{version}/velo-launcher-app.json"] = json.dumps(manifest)
+    for name, text in (markers or {}).items():
+        files[app_root(side) + name] = text
+    return files
+
+
+JAVA_HOME = "/usr/lib/jvm/java-25-amazon-corretto"
+APPPROPS = {"jpackage.app-path": APPPATH, "os.name": "Linux", "velo.noAppUpdate": "false", "gate.javaHome": JAVA_HOME}
+UPD = ".velo-client-dev/updates/"
+
+
+def appinstall(name, spec=None, seed=None, version="1.6.9.1", props=None):
+    spec = spec or {}
+    scenario(name, "appinstall",
+             data=lambda side: {"routes": {}, "properties": pre_props(**{**APPPROPS, **(props or {})}), "zip": UPD + "update.zip", "version": version},
+             files=lambda side: {UPD + "update.zip": app_zip(side, version=version, **spec), **((seed or (lambda s: {}))(side))}, tools=[], binary=True)
+
+
+appinstall("appzip-ok")
+appinstall("appzip-reinstall-over-old-copy", seed=lambda side: {app_root(side) + "1.6.9.1/stale.txt": "x", **unpacked(side, "1.6.9.1")})
+appinstall("appzip-clears-markers", seed=lambda side: unpacked(side, "1.6.8", {"failed-1.6.9.1": "x", "booting-1.6.9.1": "2", "current.txt": "1.6.8"}))
+appinstall("appzip-no-manifest", {"no_manifest": True})
+appinstall("appzip-java-mismatch", {"java": 21})
+appinstall("appzip-platform-mismatch", {"platform": "windows-x64"})
+appinstall("appzip-listed-file-missing", {"listed": ["extra.dat"]})
+appinstall("appzip-no-main-file", {"no_main": True})
+appinstall("appzip-unsafe-entries", {"entries": {"../evil.txt": "x", "/abs.txt": "x", "a\\b.txt": "x", "keep.txt": "k"}})
+appinstall("appzip-extra-file", {"entries": {"README.txt": "hello"}, "listed": ["README.txt"]})
+appinstall("appzip-keeps-other-versions", seed=lambda side: {**unpacked(side, "1.6.8"), app_root(side) + "current.txt": "1.6.8"})
+
+
+def hop(name, files, props=None, ages=None):
+    scenario(name, "apphop", data=lambda side: {"routes": {}, "properties": pre_props(**{**APPPROPS, **(props or {})})},
+             files=lambda side: files(side), tools=[], binary=True,
+             ages=ages or {})
+
+
+cur = lambda side, v="1.6.9.1": {app_root(side) + "current.txt": v}
+hop("apphop-newer", lambda side: {**unpacked(side, "1.6.9.1"), **cur(side)})
+hop("apphop-pointer-missing", lambda side: unpacked(side, "1.6.9.1"))
+hop("apphop-same-version-cleans-up", lambda side: {**unpacked(side, "1.6.1.5"), **unpacked(side, "1.6.0"), **cur(side, "1.6.1.5")})
+hop("apphop-older-version-cleans-up", lambda side: {**unpacked(side, "1.6.0"), **cur(side, "1.6.0")})
+hop("apphop-failed-marker", lambda side: {**unpacked(side, "1.6.9.1", {"failed-1.6.9.1": "x"}), **cur(side)})
+hop("apphop-no-main-file", lambda side: {**unpacked(side, "1.6.9.1", main=False), app_root(side) + "1.6.9.1/other.txt": "x", **cur(side)})
+hop("apphop-booting-first-retry", lambda side: {**unpacked(side, "1.6.9.1", {"booting-1.6.9.1": "1"}), **cur(side)})
+hop("apphop-booting-second-try-old", lambda side: {**unpacked(side, "1.6.9.1", {"booting-1.6.9.1": "2"}), **cur(side)})
+hop("apphop-booting-second-try-recent", lambda side: {**unpacked(side, "1.6.9.1", {"booting-1.6.9.1": "2"}), **cur(side)},
+    ages=lambda side: {app_root(side) + "booting-1.6.9.1": 5})
+hop("apphop-booting-garbled-count", lambda side: {**unpacked(side, "1.6.9.1", {"booting-1.6.9.1": "many"}), **cur(side)})
+hop("apphop-not-packaged", lambda side: {**unpacked(side, "1.6.9.1"), **cur(side)}, props={"jpackage.app-path": None})
+hop("apphop-update-flag-off", lambda side: {**unpacked(side, "1.6.9.1"), **cur(side)}, props={"velo.noAppUpdate": "true"})
+hop("apphop-already-hopped", lambda side: {**unpacked(side, "1.6.9.1"), **cur(side)}, props={"velo.appHop": "1.6.9.1"})
+hop("apphop-pointer-has-spaces", lambda side: {**unpacked(side, "1.6.9.1"), **cur(side, " 1.6.9.1 \n")})
+
+
+def prep(name, release_assets, seed=None, props=None, tools=("dpkg",), spec=None, bad_hash=False, status=None, extra_routes=None):
+    """prepareLauncher against a fake GitHub: `release_assets(side)` -> list of assets; the zip (when `zip`) is served from the mirror."""
+    def data(side):
+        zipbytes = app_zip(side, **(spec or {}))
+        kind = "app" if side == "java" else "native"
+        zname = f"velo-client-launcher-1.6.9.1-{kind}-linux-x64.zip"
+        assets = release_assets(side, zname, zipbytes)
+        routes = {GITHUB: [{"body": json.dumps([release("v1.6.9.1", assets)])}],
+                  f"https://velo-client.com/dl/v1/{zname}": [{"base64": b64(b"broken zip" if bad_hash else zipbytes)} if status is None else {"status": status}],
+                  "https://velo-client.com/dl/v1/velo-client-launcher_1.6.9.1-1_amd64.deb": [{"body": "deb" * 10}]}
+        routes.update(extra_routes or {})
+        return {"routes": routes, "properties": pre_props(**{**APPPROPS, **(props or {})})}
+    scenario(name, "prepare", data=data, files=(lambda side: seed(side)) if seed else {}, tools=list(tools), binary=True)
+
+
+def with_zip(side, zname, zipbytes):
+    return installers("1.6.9.1") + [asset(zname, zipbytes, 900)]
+
+
+prep("prepare-app-zip", with_zip)
+prep("prepare-zip-hash-mismatch", with_zip, bad_hash=True)
+prep("prepare-zip-both-hosts-down", with_zip, status=503)
+prep("prepare-zip-wrong-java", with_zip, spec={"java": 21})
+prep("prepare-zip-missing-main", with_zip, spec={"no_main": True})
+prep("prepare-no-zip-in-release", lambda side, zname, zipbytes: installers("1.6.9.1"))
+prep("prepare-no-zip-no-installer", lambda side, zname, zipbytes: [])
+prep("prepare-already-staged", with_zip, seed=lambda side: {**unpacked(side, "1.6.9.1"), **cur(side)})
+prep("prepare-staged-but-failed", with_zip, seed=lambda side: {**unpacked(side, "1.6.9.1", {"failed-1.6.9.1": "x"}), **cur(side)})
+prep("prepare-not-packaged", with_zip, props={"jpackage.app-path": None})
+prep("prepare-update-flag-off", with_zip, props={"velo.noAppUpdate": "true"})
+prep("prepare-no-dpkg", with_zip, bad_hash=True, tools=())
+
+
+def tester(name, builds, files=None, seed=None, props=None, status=None, spec=None, dev=True):
+    def data(side):
+        kind = "app" if side == "java" else "native"
+        zname = f"velo-client-launcher-1.6.9.1-{kind}-linux-x64.zip"
+        zipbytes = app_zip(side, **(spec or {}))
+        routes = {f"{BASE}/v1/tester/builds": builds(side, zname, len(zipbytes))}
+        for version, fname in (files or [("1.6.9.1", zname)]):
+            fname = fname.replace("{ZIP}", zname)
+            routes[f"{BASE}/v1/tester/file?version={version}&name={fname}"] = [{"base64": b64(zipbytes)}] if status is None else [{"status": status, "body": "{}"}]
+        return {"routes": routes, "properties": pre_props(**{**APPPROPS, **(props or {})})}
+    scenario(name, "testerupdate", data=data, files=(lambda side: seed(side)) if seed else {}, tools=[], binary=True)
+
+
+def build_list(version="1.6.9.1", extra_files=()):
+    return lambda side, zname, size: [{"body": json.dumps({"builds": [{"version": version, "notes": "n", "files": [*extra_files, {"name": zname, "size": size}]}]})}]
+
+
+tester("tester-newer-build", build_list())
+tester("tester-same-version", build_list("1.6.1.5"))
+tester("tester-older-build", build_list("1.6.0"))
+tester("tester-no-builds", lambda side, z, n: [{"body": json.dumps({"builds": []})}])
+tester("tester-not-a-tester", lambda side, z, n: [{"status": 404, "body": json.dumps({"error": "nope"})}])
+tester("tester-server-error-text", lambda side, z, n: [{"status": 500, "body": json.dumps({"error": "database is on fire"})}])
+tester("tester-server-error-no-body", lambda side, z, n: [{"status": 502, "body": "bad gateway"}])
+tester("tester-build-without-this-platform", lambda side, z, n: [{"body": json.dumps({"builds": [{"version": "1.6.9.1", "notes": "n", "files": [
+    {"name": "velo-client-launcher-1.6.9.1-app-windows-x64.zip", "size": 5}]}]})}])
+tester("tester-download-fails", build_list(), status=404)
+tester("tester-zip-wrong-java", build_list(), spec={"java": 21})
+tester("tester-already-unpacked", build_list(), seed=lambda side: {**unpacked(side, "1.6.9.1"), **cur(side)})
+tester("tester-last-matching-file-wins", lambda side, z, n: [{"body": json.dumps({"builds": [{"version": "1.6.9.1", "notes": "n", "files": [
+    {"name": z.replace("1.6.9.1", "1.6.9.1-first"), "size": 3}, {"name": z, "size": n}]}]})}])
+
 def main():
     wanted = sys.argv[1:]
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -553,6 +733,14 @@ def tree(home):
         # files that hold a time or a random id: their length varies
         length = "" if rel.endswith(("instance.json", "default-profile-created", "guide-pending")) else f" {len(data)}"
         rel = UUID.sub("UUID", rel)
+        # the jar and the native launcher keep their unpacked versions in two folders under other file names
+        rel = rel.replace("/launcher-native/", "/launcher-app/").replace("-native-linux-x64.zip", "-app-linux-x64.zip")
+        if rel.startswith(".velo-client-dev/launcher-app/") and rel.count("/") == 3 and rel.rsplit("/", 1)[1] in ("launcher.jar", "velo-launcher", "velo-launcher-app.json"):
+            out.append(rel.rsplit("/", 1)[0] + "/<" + ("manifest" if rel.endswith(".json") else "main") + ">")
+            continue
+        if rel.endswith("updates/update.zip"):   # a zip's size depends on the launcher layout it holds
+            out.append(rel)
+            continue
         out.append(f"{rel}{length}" + (f" {text!r}" if text is not None and len(data) < 600 else ""))
     return out
 
@@ -575,15 +763,20 @@ def prepare(name, sc, side):
         (bin_dir / "setsid").chmod(0o755)
     (bin_dir / "velo-launcher").write_text('#!/bin/sh\necho "app $1" >> "$FAKE_LOG"\n')
     (bin_dir / "velo-launcher").chmod(0o755)
-    for rel, content in (sc.get("files") or {}).items():
+    files = sc.get("files") or {}
+    files = files(side) if callable(files) else files   # scenarios whose files differ per side (the jar and native launcher layouts)
+    for rel, content in files.items():
         p = home / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         data_bytes = content if isinstance(content, bytes) else content.encode()
         p.write_bytes(data_bytes.replace(b"{HOME}", str(home).encode()) if b"{HOME}" in data_bytes else data_bytes)
         os.utime(p, (1_700_000_000, 1_700_000_000))
-    for rel, ago in (sc.get("ages") or {}).items():   # files whose age matters (hs_err logs): seconds before now
+    ages = sc.get("ages") or {}
+    ages = ages(side) if callable(ages) else ages
+    for rel, ago in ages.items():   # files whose age matters (hs_err logs): seconds before now
         os.utime(home / rel, (time.time() - ago, time.time() - ago))
-    data = json.loads(json.dumps(sc["data"]).replace("{BIN}", str(bin_dir)).replace("{HOME}", str(home)))
+    data = sc["data"](side) if callable(sc["data"]) else sc["data"]
+    data = json.loads(json.dumps(data).replace("{BIN}", str(bin_dir)).replace("{HOME}", str(home)))
     for p in (data.get("properties") or {}):
         data["properties"][p] = data["properties"][p].replace("{BIN}", str(bin_dir))
     routes = data.setdefault("routes", {})
@@ -622,7 +815,7 @@ def pinned(home, pin):
 
 def cached_java(name, sc):
     """The Java side of a scenario, or what the last identical run gave (gate/lib/refcache.py; VELO_GATE_NOCACHE=1 = always run)."""
-    key = refcache.key_of(["a:" + str(APP), "t:", f"s:system-java|{name}|{json.dumps(sc, sort_keys=True, default=repr)}|{APP_VERSION}", f"f:{HERE}/SystemGate.java", "s:ip-jar"])
+    key = refcache.key_of(["a:" + str(APP), "t:", f"s:system-java|{name}|{json.dumps(sc, sort_keys=True, default=lambda o: o("java") if callable(o) else repr(o))}|{APP_VERSION}", f"f:{HERE}/SystemGate.java", "s:ip-jar"])
     cache_file = CACHE / f"java-{name}.result.json"
     if refcache.fetch(key, [str(cache_file)]) == 0:
         return json.loads(cache_file.read_text())
@@ -657,6 +850,11 @@ def run_side(name, sc, side):
     if line is None:
         return {"crash": (done.stdout + done.stderr)[-800:]}
     out = json.loads(line[2:])
+    # the two launcher layouts: another zip name and another main file (an app zip is the jar launcher's, a native zip the Rust one's)
+    if "requests" in out:
+        out["requests"] = [r.replace("-native-linux-x64.zip", "-app-linux-x64.zip") for r in out["requests"]]
+    if isinstance(out.get("error"), str):
+        out["error"] = out["error"].replace("launcher.jar", "<main>").replace("velo-launcher", "<main>")
     out["tree"] = tree(home)
     if log.exists():
         out["programs"] = [re.sub(r"\b\d{3,}\b", "PID", l.replace(str(home), "HOME")) for l in log.read_text().splitlines()]
