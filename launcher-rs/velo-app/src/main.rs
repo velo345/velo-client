@@ -97,6 +97,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     flags::read_args(&args);
     velo_ui::perf::mark("main");
+    #[cfg(target_os = "linux")]
+    velo_ui::perf::profiler::start();
     // dev only: pictures and node boxes of the pages without a window (gate/app)
     let gate_out = flags::get("velo.gateTour").map(PathBuf::from);
     if gate_out.is_some() || flags::get("velo.smoke").is_some() {

@@ -833,7 +833,11 @@ impl ApplicationHandler<()> for App {
         if self.deadline.is_some_and(|d| d <= Instant::now()) {
             self.deadline = None;
         }
+        let pulse_began = Instant::now();
         let active = self.ui.pulse(None);
+        if crate::perf::enabled() && pulse_began.elapsed() > Duration::from_micros(500) {
+            crate::perf::mark(format!("pulse {}", pulse_began.elapsed().as_micros()));
+        }
         if let Some(smoke) = &mut self.smoke {
             let age = smoke.started.elapsed();
             if smoke.shot.is_none() && age > Duration::from_millis(1500) {

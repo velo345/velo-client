@@ -31,5 +31,11 @@ if [ "$mode" = real ]; then
 	exec "$bin" -Dvelo.dev=true -Dvelo.resources="$res" "${extra[@]}"
 fi
 mkdir -p "$try/home"
+# the client import looks for other launchers below $HOME: show the made-up home your real ones (read only use)
+link() { [ -e "$1" ] && [ ! -e "$try/home/${1#$HOME/}" ] && mkdir -p "$(dirname "$try/home/${1#$HOME/}")" && ln -s "$1" "$try/home/${1#$HOME/}"; return 0; }
+for d in .minecraft .lunarclient .var Documents/curseforge curseforge; do link "$HOME/$d"; done
+for d in "$HOME"/.local/share/*; do
+	case "$(basename "$d" | tr A-Z a-z)" in *prism*|*multimc*|*polymc*|*norisk*|*curse*|*modrinth*|*atlauncher*|*gdlauncher*|*ftb*|*technic*|*lunar*|*dawn*|*oneclient*|*feather*|*badlion*) link "$d" ;; esac
+done
 echo "safe mode: made-up home in $try/home (delete the folder to start over)"
 HOME=$try/home exec "$bin" -Dvelo.dev=true -Dvelo.resources="$res" "${extra[@]}"

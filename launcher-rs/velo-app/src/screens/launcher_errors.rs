@@ -53,8 +53,13 @@ pub fn guard_startup(step: impl FnOnce()) -> Result<(), Failure> {
 }
 
 /// Catches panics on every thread from now on (they are still reported as before). A panic on the UI thread is caught by
-/// the window loop like an exception in a JavaFX handler: the launcher stays up and offers the same card.
+/// the window loop like an exception in a JavaFX handler: the launcher stays up and offers the card. A panic on a
+/// background thread only ends that job (the launcher keeps working): it is logged with the thread's name, no card.
 pub fn install(ui: &mut Ui) {
+    static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if INSTALLED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let handle = Mutex::new(ui.handle());
     let ui_thread = std::thread::current().id();
     let previous = std::panic::take_hook();
@@ -66,9 +71,15 @@ pub fn install(ui: &mut Ui) {
             .map(|s| s.to_string())
             .or_else(|| info.payload().downcast_ref::<String>().cloned());
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
-        velo_system::log::info(format!("Launcher panic at {place}: {}", message.as_deref().unwrap_or("")));
+        let thread = std::thread::current();
+        let on_ui = thread.id() == ui_thread;
+        let thread_name = if on_ui { "UI".to_string() } else { format!("background '{}'", thread.name().unwrap_or("unnamed")) };
+        velo_system::log::info(format!("Launcher panic on the {thread_name} thread at {place}: {}", message.as_deref().unwrap_or("")));
+        if !on_ui {
+            return;
+        }
         // the UI thread's own panics are caught by the window loop (velo-ui `Guarded`), but not while a start-up step runs
-        if std::thread::current().id() == ui_thread && STARTING.with(std::cell::Cell::get) {
+        if STARTING.with(std::cell::Cell::get) {
             return;
         }
         let failure = Failure {

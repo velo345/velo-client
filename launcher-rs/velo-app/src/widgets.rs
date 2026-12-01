@@ -93,14 +93,18 @@ pub fn background<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Sen
         id
     });
     let mut handle = ui.handle();
-    std::thread::spawn(move || {
-        let result = work();
-        handle.run_later(move |ui| {
-            if let Some(done) = WAITING.with(|w| w.borrow_mut().1.remove(&id)) {
-                done(ui, Box::new(result));
-            }
-        });
-    });
+    // named, so a panic in `work` says where it came from (and the launcher knows it isn't the UI thread)
+    std::thread::Builder::new()
+        .name("velo-background".into())
+        .spawn(move || {
+            let result = work();
+            handle.run_later(move |ui| {
+                if let Some(done) = WAITING.with(|w| w.borrow_mut().1.remove(&id)) {
+                    done(ui, Box::new(result));
+                }
+            });
+        })
+        .expect("couldn't start a background thread");
 }
 
 /// Runs `action` once after `ms` (a `PauseTransition` with `setOnFinished`).

@@ -75,6 +75,8 @@ fn version_row(ui: &mut Ui, label: &str, current: bool, tags: Vec<NodeId>) -> No
 
 fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Instance, version: GameVersion) {
     let app = crate::app::app();
+    // read here: the background jobs below run off the UI thread, where `app()` doesn't exist
+    let tour = app.tour;
     let list = ui.vbox(2.0, &[]);
     let loading = skeleton::list(ui, 4);
     ui.add(list, loading);
@@ -98,7 +100,7 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
     let dir = mods_dir.clone();
     widgets::background(
         ui,
-        move || if app_tour() { None } else { velo_core::modrinth::versions("fabric-api", Some(&mc_api), "mod", "fabric").ok() },
+        move || if tour { None } else { velo_core::modrinth::versions("fabric-api", Some(&mc_api), "mod", "fabric").ok() },
         move |ui, versions| {
             if !ui.exists(api_list) {
                 return;
@@ -144,7 +146,7 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
     let current = version_current(instance, &version);
     widgets::background(
         ui,
-        move || if app_tour() { None } else { velo_core::meta::available_loaders(&mc_of(&version)).ok() },
+        move || if tour { None } else { velo_core::meta::available_loaders(&mc_of(&version)).ok() },
         move |ui, builds| {
             if !ui.exists(list) {
                 return;
@@ -209,10 +211,6 @@ fn mc_of(version: &GameVersion) -> String {
 
 fn version_current(instance: &Instance, version: &GameVersion) -> String {
     velo_core::meta::loader_for_instance(&crate::app::app().env, data::id_of(instance), version)
-}
-
-fn app_tour() -> bool {
-    crate::app::app().tour
 }
 
 /// The Fabric API version in a mods folder ("0.139.2+26.2"), from its file name.

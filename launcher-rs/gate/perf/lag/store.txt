@@ -1,0 +1,5 @@
+open-store | nav:store | 2500
+store-scroll | move:class:tile#3; scroll:-60:60:16 | 1000
+store-scroll-up | scroll:60:60:16 | 1000
+store-featured | nav:store-featured | 2500
+store-featured-scroll | move:class:tile#3; scroll:-60:40:16 | 1000

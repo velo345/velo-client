@@ -21,5 +21,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# the dev sampling profiler (VELO_PROFILE, perf.rs)
+libc = "0.2"
+
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

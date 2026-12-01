@@ -108,9 +108,26 @@ thread_local! {
     static APP: OnceCell<Rc<App>> = const { OnceCell::new() };
 }
 
-/// The running launcher (UI thread only).
+/// The thread the app was started on (set once, with `APP`): lets `app()` say which kind of mistake it caught.
+static UI_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+
+/// Is this the UI thread (the one the app was started on)?
+pub fn on_ui_thread() -> bool {
+    UI_THREAD.get().is_some_and(|id| *id == std::thread::current().id())
+}
+
+/// The running launcher (UI thread only: capture what a background job needs before it starts, or hand the work to
+/// `run_later`; `gate/lint-app-off-thread.py` checks the common shapes).
 pub fn app() -> Rc<App> {
-    APP.with(|a| a.get().cloned().expect("the app is started"))
+    APP.with(|a| a.get().cloned()).unwrap_or_else(|| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("unnamed").to_string();
+        if UI_THREAD.get().is_some() {
+            panic!("app() was called on the background thread '{name}': the app lives on the UI thread only (read what you need before spawning, or use run_later)")
+        } else {
+            panic!("app() was called on thread '{name}' before the app was started")
+        }
+    })
 }
 
 impl App {
@@ -125,6 +142,10 @@ impl App {
 
     pub fn session(&self) -> Option<MinecraftSession> {
         self.state.borrow().session.clone()
+    }
+
+    pub fn try_shell_win(&self) -> Option<WindowId> {
+        self.shell.get().map(|s| s.win)
     }
 
     pub fn shell(&self) -> Shell {
@@ -1395,6 +1416,7 @@ pub fn start(ui: &mut Ui, boot: Boot) {
         crate::gate_c::start_smoke(&app, ui, out.into());
     }
     crate::perf::start(ui);
+    crate::perf::start_lag_tour(ui);
     // Dev-only (-Dvelo.tourPopover=<seconds>): opens the profile switcher that long after start, for a screenshot of the dropdown
     if let Some(seconds) = velo_system::flags::get("velo.tourPopover").and_then(|s| s.trim().parse::<f64>().ok()) {
         widgets::later(ui, seconds * 1000.0, |ui| {
@@ -1517,6 +1539,7 @@ pub fn create(ui: &mut Ui, boot: Boot, tour: bool) -> Rc<App> {
         periodic: Cell::new(false),
         state: RefCell::new(state),
     });
+    let _ = UI_THREAD.set(std::thread::current().id());
     let _ = APP.with(|a| a.set(app.clone()));
     // the single-instance lock lives as long as the process
     std::mem::forget(instance_lock);
@@ -1662,5 +1685,23 @@ impl App {
             ui.play(timer);
         }
         self.refresh_friends_badge(ui);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `app()` lives on the UI thread: on any other it panics with the thread's name (the 2026-12-01 owner crash).
+    #[test]
+    fn app_off_the_ui_thread_names_the_thread() {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let result = std::thread::Builder::new().name("velo-test-background".into()).spawn(|| drop(app())).unwrap().join();
+        std::panic::set_hook(previous);
+        let payload = result.expect_err("app() must panic here");
+        let message = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        assert!(message.contains("velo-test-background"), "{message}");
+        assert!(!on_ui_thread());
     }
 }
