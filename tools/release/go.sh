@@ -11,6 +11,8 @@
 #                                  show / flip THE launcher switch (tools/release/launcher-engine.json; docs/rust-launcher-switch.md)
 #   tools/release/go.sh park       mode native / both: keep the OTHER engine's installers on the server (dl/java/v<v>/ resp. dl/native/v<v>/)
 #   tools/release/go.sh mirror     copy every asset to the Velo server (dl/v<v>/) + verify the download links
+#   tools/release/go.sh policy     show what the server tells launchers now (minimum / message / engine / testerEngine); the flip itself
+#                                  is the staff panel (Updates > Launcher engine) - docs/rust-launcher-release-checklist.md
 #   tools/release/go.sh addons     publish the Velo+ add-ons (private repo) and sync the server
 #   tools/release/go.sh site       bump velo-site/site.config.json, deploy the website, commit + push the bump
 #
@@ -50,6 +52,9 @@ check() {
 		curl -sfI "$m" >/dev/null || { echo "media link is down: $m"; bad=1; }
 	done
 	for u in https://api.velo-client.com/v1/update-policy; do curl -sf "$u" >/dev/null || { echo "$u is down"; bad=1; }; done
+	# the Java zips are named after launcher/build.gradle's launcherAppVersion, the native ones after the tag: they must be the same
+	LV=$(grep -E '^def launcherAppVersion' launcher/build.gradle | sed -E 's/.*\?: "([^"]+)".*/\1/')
+	[[ "$LV" == "$V" ]] || { echo "launcher/build.gradle launcherAppVersion is '$LV', the release is $V (bump it: the Java and native zips would get different names)"; bad=1; }
 	case "$MODE" in java|both|native) echo "launcher engine mode: $MODE (tester: $(engine_of tester))" ;; *) echo "bad engine mode '$MODE' in $ENGINE_FILE"; bad=1 ;; esac
 	[[ $bad == 0 ]] && echo "all in place for $TAG" || { echo "NOT READY"; return 1; }
 }
@@ -113,6 +118,8 @@ PY
 	echo "$which engine -> $value (commit $ENGINE_FILE, then tag as usual)"
 }
 
+policy() { curl -sf https://api.velo-client.com/v1/update-policy | python3 -m json.tool; }
+
 addons() { python3 tools/release/publish_addons.py; }
 
 site() {
@@ -124,7 +131,14 @@ d = json.load(open(p))
 r = d["release"]
 today = datetime.date.today()
 r["version"] = v
-r["launcherExe"] = f"Velo.Client.Launcher-{v}.exe"
+if mode == "native":
+    # the native launcher's installers carry the Java build's names, except that the WiX .exe does not exist any more: the Windows
+    # button is the Inno Setup one (release_assets.py native_installers); the tarball unpacks to velo-client-launcher/velo-launcher
+    r["launcherExe"] = f"Velo-Client-Setup-{v}.exe"
+    r["launcherTarRun"] = "./velo-client-launcher/velo-launcher"
+else:
+    r["launcherExe"] = f"Velo.Client.Launcher-{v}.exe"
+    r["launcherTarRun"] = './"Velo Client Launcher/bin/Velo Client Launcher"'
 r["launcherDeb"] = f"velo-client-launcher_{v}_amd64.deb"
 r["launcherTar"] = f"velo-client-launcher-{v}-linux-x64.tar.gz"
 r["launcherDmgArm"] = f"velo-client-launcher-{v}-macos-arm64.dmg"
@@ -150,5 +164,6 @@ case "${1:-check}" in
 	mirror) mirror ;;
 	addons) addons ;;
 	site) site ;;
+	policy) policy ;;
 	*) sed -n 2,16p "$0"; exit 1 ;;
 esac

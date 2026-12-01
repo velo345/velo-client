@@ -30,7 +30,7 @@ cat > "$inner" <<INNER
 xwininfo -root >/dev/null 2>&1; sleep 1
 env -i HOME=$home PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=\$XDG_RUNTIME_DIR WAYLAND_DISPLAY=\$WAYLAND_DISPLAY DISPLAY=\${DISPLAY:-} \\
 	JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto RUST_BACKTRACE=1 VELO_PERF=$out/perf.log ${PROFILE:+VELO_PROFILE=$out/prof.txt} \\
-	unshare -rn timeout 300 ${PERF_RECORD:+perf record -F 999 -g --call-graph fp -o $out/perf.data --} $bin -Dvelo.dev=true -Dvelo.launcherTour=$out/tour -Dvelo.tourOwned=$owned -Dvelo.resources=$res -Dvelo.perfTag=$tag -Dvelo.lagTour=$tour \${LAG_FLAGS:-} ${RUST_FLAGS:-} > $out/run.log 2>&1
+	unshare -rn timeout 300 ${LAG_STRACE:+strace -f -tt -e trace=openat,unlinkat,unlink,rename,renameat,renameat2,mkdir -o $out/strace.txt} $bin -Dvelo.dev=true -Dvelo.launcherTour=$out/tour -Dvelo.tourOwned=$owned -Dvelo.resources=$res -Dvelo.perfTag=$tag -Dvelo.lagTour=$tour \${LAG_FLAGS:-} ${RUST_FLAGS:-} > $out/run.log 2>&1
 echo \$? > $out/exitcode
 INNER
 chmod +x "$inner"

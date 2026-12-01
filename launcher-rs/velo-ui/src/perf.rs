@@ -42,7 +42,7 @@ pub fn report_counts() {
     COUNTS.with(|c| {
         let mut all: Vec<(String, u32)> = c.borrow_mut().drain().collect();
         all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-        let top: Vec<String> = all.iter().take(6).map(|(k, n)| format!("{n}x {k}")).collect();
+        let top: Vec<String> = all.iter().take(14).map(|(k, n)| format!("{n}x {k}")).collect();
         mark(format!("paint_requests {}", top.join(" | ")));
     });
 }

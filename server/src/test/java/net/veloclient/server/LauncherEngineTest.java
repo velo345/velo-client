@@ -46,6 +46,27 @@ class LauncherEngineTest {
 	}
 
 	@Test
+	void aPostThatNamesOnlyAnEngineKeepsTheRequiredVersion() throws Exception {
+		UpdatePolicy policy = new UpdatePolicy(dir);
+		policy.post("1.7.0", "Please update", null, null);
+		policy.post(null, null, "native", null);
+		assertEquals("1.7.0", policy.get().minimum(), "flipping the launcher must not undo the forced update");
+		assertEquals("Please update", policy.get().message());
+		assertEquals("native", policy.get().engine());
+		// the other way round: the panel's form (minimum + message) leaves the engine alone, and "" still clears
+		policy.post("1.7.1", "", null, null);
+		assertEquals("native", policy.get().engine());
+		assertEquals("1.7.1", policy.get().minimum());
+		assertNull(policy.get().message());
+		policy.post("", "", null, null);
+		assertNull(policy.get().minimum());
+		assertEquals("native", policy.get().engine());
+		policy.post(null, null, "java", "");
+		assertEquals("java", policy.get().engineOrDefault(false));
+		assertEquals("java", policy.get().engineOrDefault(true));
+	}
+
+	@Test
 	void anOldPolicyFileWithoutEnginesStillLoads() throws Exception {
 		Files.writeString(dir.resolve("update-policy.json"), "{\"minimum\":\"1.6.0\",\"message\":\"old\"}", StandardCharsets.UTF_8);
 		UpdatePolicy policy = new UpdatePolicy(dir);

@@ -38,6 +38,7 @@ gh api "repos/$REPO/releases?per_page=30" > "$LOCAL/github-releases.json"
 python3 "$(dirname "$0")/mirror_releases_json.py" "$LOCAL/github-releases.json" "$LOCAL/releases.json" $MIRRORED
 rsync -tz --chmod=F664 "$LOCAL/releases.json" "$TARGET:$ROOT/releases.json"
 ssh "$TARGET" "chgrp -R velo '$ROOT' 2>/dev/null || true"
-for f in releases.json "v$VERSION/$(ls "$LOCAL/v$VERSION" | grep -m1 '\.exe$')"; do
+# (the server pulled the files itself, nothing is in $LOCAL/v<version>: the name of one .exe comes from the asset list)
+for f in releases.json "v$VERSION/$(awk '$2 ~ /\.exe$/ {print $2; exit}' "$LOCAL/assets-$VERSION.txt")"; do
   curl -s -o /dev/null -r 0-99 -w "https://velo-client.com/dl/$f -> %{http_code}\n" "https://velo-client.com/dl/$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))' "$f")"
 done

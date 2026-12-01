@@ -1,6 +1,6 @@
 {
-  "_": "THE switch of docs/rust-launcher-switch.md. java: only the Java launcher is built and shipped (today). both: every build also carries the native (Rust) launcher's zips; installers stay Java. native: the installers, the website, the AUR package are the native launcher's; the Java installers are parked (dl/java/). Read by the CI 'decide' jobs; change it in a commit, the tag decides.",
-  "tester": "java",
-  "release": "java",
+  "_": "THE switch of docs/rust-launcher-switch.md. java: only the Java launcher is built and shipped. both: every build also carries the native (Rust) launcher's zips; installers stay Java. native: the installers, the website, the AUR package are the native launcher's; the Java installers are parked (dl/java/). Read by the CI 'decide' jobs; change it in a commit, the tag decides. NEXT RELEASE: release=native (every player ends up on the new launcher, both engines' app zips always attached), tester=both (the owner tests through the Tester launchers first; flip testerEngine in the staff panel). See docs/rust-launcher-release-checklist.md.",
+  "tester": "both",
+  "release": "native",
   "appimage": false
 }

@@ -351,13 +351,18 @@ def step_hop():
         z.writestr("velo-launcher-app.json", json.dumps(manifest))
         z.writestr("velo-launcher", "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/hop-args.txt\"\n")
 
-    def fresh(name, engine_file=None, policy=None, stage=True, markers=None, version_shift=None):
+    dead = W / "hop-dead.zip"        # a native build that cannot start here: the loader refuses it at once
+    with zipfile.ZipFile(dead, "w") as z:
+        z.writestr("velo-launcher-app.json", json.dumps(manifest))
+        z.writestr("velo-launcher", "#!/bin/sh\nexit 127\n")
+
+    def fresh(name, engine_file=None, policy=None, stage=True, markers=None, version_shift=None, use=None):
         home = W / f"home-hop-{name}"
         shutil.rmtree(home, ignore_errors=True)
         home.mkdir(parents=True)
         res = {}
         if stage:
-            shutil.copy2(zip_, home / "hop.zip")             # installZip deletes the zip it unpacked
+            shutil.copy2(use or zip_, home / "hop.zip")      # installZip deletes the zip it unpacked
             res = run_java(home, "linux-x64", "install", str(home / "hop.zip"), V, props=["-Djpackage.app-path=/opt/velo/bin/Velo Client Launcher"])
         root = Path(res["root"]) if res else None
         if root is None:
@@ -412,6 +417,13 @@ def step_hop():
     home, root = fresh("booting-once", policy="native", markers={f"booting-{V}": "1"})
     res, got = hop(home)
     check("one earlier start without a window: tried once more (booting-<v> = 2)", res.get("hopped") is True and (root / f"booting-{V}").read_text() == "2")
+    home, root = fresh("dies-at-once", policy="native", use=dead)
+    res, got = hop(home)
+    check("the native binary dies at once (exit 127): this very start stays Java, no failed marker yet, the try is counted",
+          res.get("hopped") is False and not (root / f"failed-{V}").exists() and (root / f"booting-{V}").read_text() == "1", str(res)[:200])
+    res, got = hop(home)
+    check("  the second start that dies at once marks the version failed (no more silent starts), Java runs",
+          res.get("hopped") is False and (root / f"failed-{V}").exists())
     home, root = fresh("stale", policy="native")
     (root / "current.txt").write_text("1.5.0")
     res, got = hop(home)

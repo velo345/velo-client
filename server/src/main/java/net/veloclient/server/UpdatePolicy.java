@@ -53,6 +53,17 @@ final class UpdatePolicy {
 		return policy;
 	}
 
+	/**
+	 * What {@code POST /v1/admin/update-policy} does with a body: a field that is not in the post keeps its value, so the panel's
+	 * "Required update" form (minimum + message) never moves the engines and an engine-only post (the launcher switch) never
+	 * clears the required version or its note. A blank string still clears one.
+	 */
+	synchronized Policy post(String minimum, String message, String engine, String testerEngine) throws ApiError, IOException {
+		Policy p = policy;
+		return set(minimum != null ? minimum : p.minimum(), message != null ? message : p.message(), engine != null || testerEngine != null,
+				engine != null ? engine : p.engine(), testerEngine != null ? testerEngine : p.testerEngine());
+	}
+
 	synchronized Policy set(String minimum, String message) throws ApiError, IOException {
 		return set(minimum, message, false, null, null);
 	}

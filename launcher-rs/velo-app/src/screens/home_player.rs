@@ -365,6 +365,9 @@ fn install_locker_watch(app_: &Rc<App>, ui: &mut Ui) {
             let equip_touched = !fresh && last.as_ref().is_some_and(|l| l.0 != equip);
             last = Some((equip, capes, account));
             if library_changed || equip_touched {
+                if velo_ui::perf::enabled() {
+                    velo_ui::perf::mark(format!("locker_watch library_changed={library_changed} equip_touched={equip_touched} capes={capes} first_files={:?}", std::fs::read_dir(velo_paths::capes(&env)).map(|l| l.flatten().take(4).map(|e| (e.file_name(), locker_stamp(&e.path()))).collect::<Vec<_>>())));
+                }
                 handle.run_later(move |ui| {
                     let equip_changed = equip_touched && !ui.window_focused(win);
                     if !(library_changed || equip_changed) {

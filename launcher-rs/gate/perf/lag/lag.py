@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reads a gate/perf/lag/run.sh folder: per tour step the frames drawn, UI-thread time and CPU by thread.   lag.py <folder>
-UI work per step = sum of `pulse` (animations, layout, queued jobs; only > 0.5 ms logged) + `frame` paint+swap; `worst` = slowest
+UI work per step = sum of `pulse` (animations, layout, queued jobs; only > 0.5 ms logged) + `frame` paint (record + flush; the swap, which waits for the compositor, is shown apart); `worst` = slowest
 single piece; `fps` = frames drawn per second of the step (dwell included, so a still page ends well under 60)."""
 import os, re, sys
 
@@ -36,11 +36,12 @@ for line in open(f'{d}/perf.log'):
         cur['t1'] = t
 for i, s in enumerate(steps):
     s['t1'] = steps[i + 1]['t0'] if i + 1 < len(steps) else s.get('t1', s['t0'])
-print(f"{'step':24} {'s':>5} {'frames':>6} {'fps':>5} {'ui ms/s':>8} {'ui busy%':>8} {'paint avg':>9} {'paint max':>9} {'pulse max':>9} {'pulses>8':>8}  cpu ms/s: ui | 3d | other threads")
+print(f"{'step':24} {'s':>5} {'frames':>6} {'fps':>5} {'ui ms/s':>8} {'ui busy%':>8} {'paint avg':>9} {'paint max':>9} {'swap avg':>8} {'pulse max':>9} {'pulses>8':>8}  cpu ms/s: ui | 3d | other threads")
 for i, s in enumerate(steps):
     dur = (s['t1'] - s['t0']) / 1000
     f = s['frames']; p = s['pulses']
-    paint = [a + b for _, a, b in f]
+    paint = [a for _, a, b in f]
+    swap = [b for _, a, b in f]
     ui_us = sum(paint) + sum(u for _, u in p)
     nxt = steps[i + 1]['cpu'] if i + 1 < len(steps) else None
     cpu = ''
@@ -50,4 +51,4 @@ for i, s in enumerate(steps):
         d3 = sum(v for k, v in dd.items() if k.startswith(('velo-3d', 'velo_3d', 'raster', 'rayon')))
         other = sorted(((v, k) for k, v in dd.items() if v > 20 and k != 'velo-launcher' and not k.startswith('velo-3d')), reverse=True)[:4]
         cpu = f"{main:6.0f} | {d3:6.0f} | " + ' '.join(f'{k}={v:.0f}' for v, k in other)
-    print(f"{s['name']:24} {dur:5.1f} {len(f):6d} {len(f)/dur:5.1f} {ui_us/1000/dur:8.0f} {ui_us/10/dur/1000*1000/1000:8.1f} {sum(paint)/max(1,len(paint))/1000:9.2f} {max(paint, default=0)/1000:9.1f} {max((u for _, u in p), default=0)/1000:9.1f} {sum(1 for _, u in p if u > 8000):8d}  {cpu}" + (f"  MISSING x{s['missing']}" if s['missing'] else ''))
+    print(f"{s['name']:24} {dur:5.1f} {len(f):6d} {len(f)/dur:5.1f} {ui_us/1000/dur:8.0f} {ui_us/10/dur/1000*1000/1000:8.1f} {sum(paint)/max(1,len(paint))/1000:9.2f} {max(paint, default=0)/1000:9.1f} {sum(swap)/max(1,len(swap))/1000:8.1f} {max((u for _, u in p), default=0)/1000:9.1f} {sum(1 for _, u in p if u > 8000):8d}  {cpu}" + (f"  MISSING x{s['missing']}" if s['missing'] else ''))

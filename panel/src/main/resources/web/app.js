@@ -2473,6 +2473,30 @@ RENDER.updates = async (root) => {
 	root.append(card("Required update", "For hotfixes everyone needs. Set it only after the GitHub release has its installers - players get pushed to the newest release.", null,
 		h("div", { class: "row" }, field("Minimum version", min), field("Note", msg)), now, h("div", { class: "row", style: "gap:8px" }, save, clear),
 		h("p", { class: "muted small", style: "margin:0" }, "Works for launchers 0.9.91 and newer. World Hosting always requires 0.9.91 (older versions couldn't connect).")));
+
+	// Which launcher players run (docs/rust-launcher-switch.md): java = the Java launcher, native = the new one. Each launcher caches the
+	// answer at its update check and switches at its next start; flipping back to Java hands native launchers back the same way.
+	// Only the engine fields are posted here (the form above posts only minimum + message), so neither can undo the other.
+	const engines = { engine: p.engine === "native" ? "native" : "java", testerEngine: p.testerEngine === "native" ? "native" : "java" };
+	const engineNow = h("p", { class: "muted small", style: "margin:0" });
+	const showEngines = () => { engineNow.textContent = "Players: " + (engines.engine === "native" ? "new launcher (native)" : "Java launcher") + " · Testers: " + (engines.testerEngine === "native" ? "new launcher (native)" : "Java launcher"); };
+	showEngines();
+	const pick = (key) => seg([["java", "Java"], ["native", "New launcher"]], engines[key], (v) => { picked[key] = v; });
+	const picked = {};
+	const apply = h("button", { class: "btn primary", type: "button" }, "Apply");
+	apply.onclick = async () => {
+		const body = {};
+		for (const key of ["engine", "testerEngine"]) if (picked[key] && picked[key] !== engines[key]) body[key] = picked[key];
+		if (!Object.keys(body).length) { toast("Nothing changed"); return; }
+		const toNative = Object.values(body).includes("native");
+		if (!(await confirmBox(toNative ? "Switch launchers to the new one?" : "Switch launchers back to Java?",
+			toNative ? "Launchers that already have the bridge download the new launcher at their next update check and start it the start after. Check that the release has the native zips first."
+				: "Launchers cache this at their next update check and start the Java launcher again the start after.", "Apply", toNative ? false : true))) return;
+		busy(apply, async () => { const x = await velo("admin/update-policy", { body }); engines.engine = x.engine === "native" ? "native" : "java"; engines.testerEngine = x.testerEngine === "native" ? "native" : "java"; showEngines(); toast("Saved"); });
+	};
+	root.append(card("Launcher engine", "Which launcher players run. Takes effect for each player at their next update check and start; flip back any time.", null,
+		h("div", { class: "row" }, field("Players", pick("engine")), field("Testers", pick("testerEngine"))), engineNow, h("div", { class: "row", style: "gap:8px" }, apply),
+		h("p", { class: "muted small", style: "margin:0" }, "Needs launchers with the bridge (the first release of the new launcher). Players who installed the new launcher fresh keep it either way.")));
 };
 
 RENDER.stafflog = async (root) => {

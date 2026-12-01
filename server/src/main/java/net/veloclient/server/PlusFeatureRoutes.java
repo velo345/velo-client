@@ -254,9 +254,7 @@ final class PlusFeatureRoutes {
 			UpdatePolicy.Policy p = policy.get();
 			if ("POST".equals(ex.getRequestMethod())) {
 				PolicyRequest r = JsonHttp.readBody(ex, PolicyRequest.class);
-				// the engines only move when the post names one of them (the panel's old form posts minimum + message only)
-				p = policy.set(r.minimum(), r.message(), r.engine() != null || r.testerEngine() != null,
-						r.engine() != null ? r.engine() : p.engine(), r.testerEngine() != null ? r.testerEngine() : p.testerEngine());
+				p = policy.post(r.minimum(), r.message(), r.engine(), r.testerEngine());
 			}
 			JsonHttp.writeJson(ex, 200, policyJson(p));
 		}));

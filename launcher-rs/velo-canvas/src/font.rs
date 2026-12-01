@@ -14,6 +14,16 @@ fn registry() -> &'static Faces {
 
 thread_local! {
     static CACHE: RefCell<HashMap<(String, bool), Option<Typeface>>> = RefCell::new(HashMap::new());
+    /// The system font manager: `FontMgr::new()` builds a whole fontconfig manager (several ms), so one per thread.
+    static MGR: FontMgr = FontMgr::new();
+    /// The system's face for a character the primary face lacks (`None` = nothing has it): asked once per character.
+    static FALLBACK: RefCell<HashMap<char, Option<Typeface>>> = RefCell::new(HashMap::new());
+}
+
+fn fallback_face(c: char) -> Option<Typeface> {
+    FALLBACK.with(|f| {
+        f.borrow_mut().entry(c).or_insert_with(|| MGR.with(|m| m.match_family_style_character("", skia_safe::FontStyle::normal(), &[], c as i32))).clone()
+    })
 }
 
 /// `Font.loadFont`: makes a TTF available under a family name and weight.
@@ -49,7 +59,7 @@ impl Font {
             c.borrow_mut()
                 .entry((self.family.clone(), self.bold))
                 .or_insert_with(|| {
-                    let mgr = FontMgr::new();
+                    let mgr = MGR.with(|m| m.clone());
                     let faces = registry().lock().unwrap();
                     let bytes = faces.get(&(self.family.clone(), self.bold)).or_else(|| faces.get(&(self.family.clone(), false)));
                     if let Some(t) = bytes.and_then(|b| mgr.new_from_data(skia_safe::Data::new_copy(b), None)) {
@@ -98,15 +108,12 @@ impl Font {
         if text.chars().all(|c| primary.unichar_to_glyph(c as i32) != 0) {
             return vec![(primary, text)];
         }
-        let mgr = FontMgr::new();
         let mut out: Vec<(skia_safe::Font, std::ops::Range<usize>, u32)> = Vec::new();
         for (i, c) in text.char_indices() {
             let font = if primary.unichar_to_glyph(c as i32) != 0 {
                 primary.clone()
             } else {
-                mgr.match_family_style_character("", skia_safe::FontStyle::normal(), &[], c as i32)
-                    .map(|face| self.with_face(face))
-                    .unwrap_or_else(|| primary.clone())
+                fallback_face(c).map(|face| self.with_face(face)).unwrap_or_else(|| primary.clone())
             };
             let id = font.typeface().unique_id();
             match out.last_mut() {

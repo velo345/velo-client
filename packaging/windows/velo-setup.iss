@@ -58,6 +58,12 @@ ExitSetupMessage=Velo Client isn't installed yet. Cancel anyway?
 [Files]
 Source: "{#Art}\setup-*.bmp"; Flags: dontcopy
 Source: "@SOURCE_DIR@\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef Native
+; The Java launcher's update script (any launcher up to 1.6.x, already running on the player's PC) restarts Velo after a quiet install
+; through the path it started from: "Velo Client Launcher.exe" in this folder. RemoveJavaLauncher deletes that file, so the native
+; launcher is installed under that name too (same bytes, an installer stores a repeated file once): the restart then opens it.
+Source: "@SOURCE_DIR@\{#ExeName}"; DestDir: "{app}"; DestName: "Velo Client Launcher.exe"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#ExeName}"

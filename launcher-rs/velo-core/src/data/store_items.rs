@@ -165,7 +165,7 @@ pub fn restore_missing(env: &Env) {
             Some(entry) => refresh_art(env, entry, &item),
             None => {
                 // retried on the next refresh
-                if let Ok(gif) = open_gif(env, &item) {
+                if let Some(gif) = open_gif(env, &item).ok().filter(|g| is_the_art(&item, g)) {
                     let _ = cape_library::import_animated_gif(
                         env,
                         &item.name,
@@ -176,6 +176,15 @@ pub fn restore_missing(env: &Env) {
                 }
             }
         }
+    }
+}
+
+/// The bytes are the item's own GIF (the server's hash; a bundled picture has none to check).
+fn is_the_art(item: &StoreItem, bytes: &[u8]) -> bool {
+    use sha2::{Digest, Sha256};
+    match (&item.gif_resource_path, item.gif_sha.as_deref().filter(|w| !w.trim().is_empty())) {
+        (None, Some(want)) => Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect::<String>().eq_ignore_ascii_case(want),
+        _ => true,
     }
 }
 
@@ -190,7 +199,13 @@ fn refresh_art(env: &Env, entry: &cape_library::CapeEntry, item: &StoreItem) {
         if cape_library::gif_sha(entry)?.is_some_and(|have| have.eq_ignore_ascii_case(want)) {
             return Ok(false);
         }
-        cape_library::replace_gif(entry, &open_gif(env, item)?)?;
+        // a file that is not here yet (offline, download failed) comes back as a 1x1 placeholder: never swap the art for that
+        // (Java did, and then redrew the page for it, again and again: a Locker that rebuilt itself every second)
+        let gif = open_gif(env, item)?;
+        if !is_the_art(item, &gif) {
+            return Ok(false);
+        }
+        cape_library::replace_gif(entry, &gif)?;
         Ok(true)
     };
     if matches!(run(), Ok(true)) {

@@ -471,6 +471,16 @@ impl Ui {
                 }
             }
             canvas.save_layer(&SaveLayerRec::default().paint(&p));
+            if crate::perf::enabled() {
+                let mut chain = String::from("layer ");
+                let mut at = Some(id);
+                for _ in 0..2 {
+                    let Some(n) = at else { break };
+                    chain += &format!("{}/", self.classes(n).join("."));
+                    at = self.parent(n);
+                }
+                crate::perf::count(chain);
+            }
         }
         if let Some(c) = clip {
             self.apply_clip(canvas, c);

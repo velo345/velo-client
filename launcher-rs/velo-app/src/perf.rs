@@ -132,7 +132,7 @@ fn lag_find(ui: &mut Ui, win: WindowId, what: &str) -> Option<(f64, f64)> {
 
 /// The tour file: per line `name | action;action;... | dwell ms` (`#` starts a comment). Actions: `nav:<page>`,
 /// `click:text:Label[#n]` / `click:class:name[#n]`, `move:text:..` / `move:class:..` (hover), `scroll:<dy>:<ticks>:<ms>` (wheel, on the
-/// pointer), `wait:<ms>`. Every step is a `lag_step <name>` line in the perf log; analyze with `gate/perf/lag/lag.py`.
+/// pointer), `wait:<ms>`, `shot:<name>` (a picture next to the perf log). Every step is a `lag_step <name>` line in the perf log; analyze with `gate/perf/lag/lag.py`.
 pub fn start_lag_tour(ui: &mut Ui) {
     let Some(file) = velo_system::flags::get("velo.lagTour") else { return };
     if !velo_ui::perf::enabled() {
@@ -170,6 +170,12 @@ pub fn start_lag_tour(ui: &mut Ui) {
                 } else {
                     handle.run_later(move |ui| {
                         velo_ui::render_gate::touch(ui);
+                        if let Some(name) = a.strip_prefix("shot:") {
+                            if let (Some(win), Some(dir)) = (crate::app::app().try_shell_win(), std::env::var_os("VELO_PERF").map(std::path::PathBuf::from)) {
+                                let _ = ui.save_png(win, &dir.with_file_name(format!("{name}.png")));
+                            }
+                            return;
+                        }
                         if let Some(page) = a.strip_prefix("nav:") {
                             crate::app::app().navigate(ui, page);
                             return;

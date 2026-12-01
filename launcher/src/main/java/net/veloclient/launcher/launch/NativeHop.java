@@ -42,6 +42,8 @@ public final class NativeHop {
 	private static final String FILE = "launcher-engine";
 	private static final String POLICY_CACHE = "launcher-engine-policy";
 	private static final long BOOT_TIMEOUT_MS = 90_000;
+	/** How long {@link #hop} watches the child it started for an instant death. The parent has no window yet: waiting costs nothing visible. */
+	private static final long INSTANT_DEATH_MS = 1_500;
 
 	private NativeHop() {
 	}
@@ -355,7 +357,19 @@ public final class NativeHop {
 			command.add("-Dvelo.fromJava=true");
 			command.add("-Dvelo.installedJava=" + System.getProperty("java.home"));
 			UpdateService.log("Starting the native launcher " + version + " (installed Java launcher " + AppVersion.VERSION + ")");
-			new ProcessBuilder(command).inheritIO().start();
+			Process child = new ProcessBuilder(command).inheritIO().start();
+			// A binary that can't even start (a system library this OS lacks, a file missing) dies within milliseconds: found out here,
+			// so this very start goes on as the Java launcher instead of leaving the player with nothing (no window, no message) until
+			// two such starts are over. A child that is still alive after INSTANT_DEATH_MS is running; one that ended with 0 is the
+			// single-instance hand-over to a launcher that was open already (startup::run returns Startup::Exit, process exit code 0).
+			if (child.waitFor(INSTANT_DEATH_MS, java.util.concurrent.TimeUnit.MILLISECONDS) && child.exitValue() != 0) {
+				UpdateService.log("Native launcher " + version + " ended at once with exit code " + child.exitValue() + " (try " + tries + ")");
+				if (tries >= 2) {
+					Files.writeString(failed, "ended at once twice", StandardCharsets.UTF_8);
+					UpdateService.log("Native launcher " + version + " can't start here - using the installed Java launcher " + AppVersion.VERSION);
+				}
+				return false;
+			}
 			// a hopped Java version that hands over never reaches its own window: it worked, say so (clears its booting marker)
 			AppUpdate.started();
 			return true;

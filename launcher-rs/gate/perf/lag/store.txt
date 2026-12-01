@@ -1,4 +1,6 @@
-open-store | nav:store | 2500
+# step | actions | dwell ms.   (see velo-app/src/perf.rs start_lag_tour)
+warmup | nav:store; wait:2500; click:text:Done | 5000
+open-store | nav:home; wait:800; nav:store | 2500
 store-scroll | move:class:tile#3; scroll:-60:60:16 | 1000
 store-scroll-up | scroll:60:60:16 | 1000
 store-featured | nav:store-featured | 2500

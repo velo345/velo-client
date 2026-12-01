@@ -1108,6 +1108,16 @@ impl Ui {
     }
     /// For canvases drawn elsewhere (offscreen `GraphicsContext`): shown at the canvas's size.
     pub fn set_canvas_image(&mut self, id: NodeId, image: Option<Image>) {
+        if crate::perf::enabled() {
+            let mut chain = format!("image {}x{} ", image.as_ref().map_or(0, |i| i.width() as i32), image.as_ref().map_or(0, |i| i.height() as i32));
+            let mut at = Some(id);
+            for _ in 0..3 {
+                let Some(n) = at else { break };
+                chain += &format!("{}/", self.classes(n).join("."));
+                at = self.parent(n);
+            }
+            crate::perf::count(chain);
+        }
         if let Some(Node { kind: Kind::Canvas(c), .. }) = self.get_mut(id) {
             c.image = image;
             self.request_paint(id);

@@ -1,4 +1,5 @@
 # step | actions | dwell ms.   (see velo-app/src/perf.rs start_lag_tour)
+warmup | nav:locker; wait:2500; click:text:Done | 7000
 open-locker | nav:locker | 2500
 tab-emotes | click:class:locker-tab-name#4 | 2500
 emotes-hover | move:class:locker-cell#1; wait:400; move:class:locker-cell#4; wait:400; move:class:locker-cell#9 | 1500
