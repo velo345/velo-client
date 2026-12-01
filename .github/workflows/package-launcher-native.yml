@@ -7,7 +7,8 @@ name: Package Native Launcher
 #   velo-client-launcher-<v>-native-<platform>.zip    the installer-free update (launcher-rs/velo-system app_update.rs)
 #   velo-client-launcher-<v>-<platform>.tar.gz        first install on Linux / macOS (app + the game's Java runtime)
 #   Windows: Velo-Client-Setup-<v>.exe (Inno Setup, packaging/windows/velo-setup.iss) from the same folder
-#   macOS:   Velo-Client-<v>-macos-<cpu>.dmg from an ad-hoc signed .app around the same folder
+#   macOS:   Velo-Client-<v>-macos-<cpu>.dmg around the .app (package-native.sh builds the bundle: data in Contents/Resources),
+#            ad hoc signed, or Developer ID signed + notarised when the APPLE_* secrets exist
 # Needs, before it can replace package-launcher.yml: see "Release pipeline" in docs/rust-launcher-parity.md.
 on:
   workflow_dispatch:
@@ -72,6 +73,36 @@ jobs:
           sudo apt-get install -y libasound2-dev libfontconfig1-dev libfreetype-dev libegl1-mesa-dev libgl1-mesa-dev libx11-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcursor-dev libxi-dev libxrandr-dev libssl-dev pkg-config dpkg-dev
 
+      # macOS: with a Developer ID certificate in the repository secrets the bundle is signed for real (hardened runtime,
+      # entitlements for the game's JIT / LWJGL natives) and the dmg notarised; without them it is signed ad hoc ("-"),
+      # which is what Apple Silicon needs to run it at all. Secrets cannot be tested in `if:`, so they go through env.
+      - name: macOS signing identity (only when the secrets exist)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -n "$APPLE_CERT_P12_BASE64" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            keychain="$RUNNER_TEMP/velo-signing.keychain-db"; pass=$(uuidgen)
+            echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$pass" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$pass" "$keychain"
+            security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+            security set-key-partition-list -S apple-tool:,apple: -k "$pass" "$keychain" >/dev/null
+            security list-keychains -d user -s "$keychain" login.keychain
+            rm -f "$RUNNER_TEMP/cert.p12"
+            echo "VELO_CODESIGN_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+            echo "VELO_ENTITLEMENTS=$PWD/launcher-rs/packaging/macos/entitlements.plist" >> "$GITHUB_ENV"
+            echo "Signing with the Developer ID certificate"
+          else
+            echo "No Developer ID secrets: the bundle is signed ad hoc and not notarised"
+          fi
+
+      # the bundle is assembled, signed (inside out) and checked by package-native.sh: on macOS it runs
+      # `codesign --verify --deep --strict` and check_package.py, and a failure stops the job
       - name: Package (app zip + first-install archive)
         shell: bash
         run: ./launcher-rs/packaging/package-native.sh "$LAUNCHER_VERSION" --java-home "$JAVA_HOME"
@@ -87,62 +118,45 @@ jobs:
         shell: bash
         run: |
           out="$PWD/launcher-rs/target/native-dist"
-          # the same token substitution as launcher/build.gradle's buildInnoSetup; the exe is velo-launcher.exe
-          python3 - "$out" "$PWD" "$LAUNCHER_VERSION" <<'PY'
-          import re, sys
-          out, repo, version = sys.argv[1:]
-          numeric = ".".join((re.findall(r"\d+", version) + ["0", "0", "0"])[:4])
-          iss = open(repo + "/packaging/windows/velo-setup.iss", encoding="utf-8").read()
-          for k, v in {"@APP_NAME@": "Velo Client", "@VERSION@": version, "@NUMERIC_VERSION@": numeric, "@EXE_NAME@": "velo-launcher.exe",
-                       "@APP_ID@": "6C1E9B4A-2D7F-4F3B-9A61-7E0C5B8D4A21}", "@OUTPUT_DIR@": out, "@OUTPUT_NAME@": "Velo-Client-Setup-" + version,
-                       "@ICON@": repo + "/Logo.ico", "@IMAGES@": repo + "/packaging/windows", "@SOURCE_DIR@": out + "/install-windows-x64",
-                       "@STYLE@": "modern dark"}.items():
-              iss = iss.replace(k, v)
-          open(out + "/velo-setup.generated.iss", "w", encoding="utf-8").write(iss)
-          PY
+          # the same token substitution as launcher/build.gradle's buildInnoSetup, plus `#define Native` (removes the Java
+          # launcher's files on an upgrade); the exe is velo-launcher.exe
+          python3 launcher-rs/packaging/make_iss.py "$PWD" "$out" "$LAUNCHER_VERSION" "$out/install-windows-x64"
+          # everything the script reads exists, entries equal the Java installer's, the cleanup deletes exact names only
+          python3 launcher-rs/gate/platforms/check_iss.py --stage "$out/install-windows-x64" --work "$RUNNER_TEMP/iss-check"
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "$(cygpath -w "$out/velo-setup.generated.iss")"
+          test -s "$out/Velo-Client-Setup-$LAUNCHER_VERSION.exe" || { echo "::error::the installer was not built"; exit 1; }
 
-      # ---- macOS: ad hoc signed .app (no Apple developer account), then the dmg ----
-      - name: macOS app bundle and dmg
+      # ---- macOS: the .app is already built, signed and verified by package-native.sh; here the dmg ----
+      - name: macOS dmg (and notarisation when the secrets exist)
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           out=launcher-rs/target/native-dist
           cpu=$(uname -m | sed 's/arm64/arm64/; s/x86_64/x64/')
-          # the names the Java launcher's jpackage build gives (launcher/build.gradle), so a new .app replaces the old one
-          name="Velo Client Launcher"; short="Velo Client"; id=net.veloclient.launcher; icon=Logo.icns
-          if [ "$VELO_LAUNCHER_DEV" = true ]; then name="Velo Client Tester"; short="Velo Tester"; id=net.veloclient.tester; icon=Logo-dev.icns; fi
-          app="$out/$name.app"
-          rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp -r "$out/install-macos-$cpu/." "$app/Contents/MacOS/"
-          cp "$icon" "$app/Contents/Resources/$icon"
-          cat > "$app/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>$short</string>
-            <key>CFBundleDisplayName</key><string>$name</string>
-            <key>CFBundleIdentifier</key><string>$id</string>
-            <key>CFBundleExecutable</key><string>velo-launcher</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleIconFile</key><string>$icon</string>
-            <key>CFBundleVersion</key><string>$LAUNCHER_VERSION</string>
-            <key>CFBundleShortVersionString</key><string>$LAUNCHER_VERSION</string>
-            <key>NSHighResolutionCapable</key><true/>
-            <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-            <key>NSAppleEventsUsageDescription</key><string>$short brings the Minecraft window to the front.</string>
-          </dict></plist>
-          PLIST
-          # the runtime's native libraries and tools each get their own (ad hoc) signature first; Apple Silicon refuses
-          # to load unsigned code. Anything that is not code is skipped by codesign's error, which is fine here.
-          find "$app/Contents/MacOS/runtime" -type f \( -name "*.dylib" -o -perm -u+x \) -exec codesign --force --sign - {} \; 2>/dev/null || true
-          # the data folders (resources/, runtime/) sit beside the binary because the launcher looks for them there; if
-          # codesign dislikes that layout it only says so here - the arm64 linker has signed the binary itself
-          codesign --force --deep --sign - "$app" || echo "::warning::ad hoc signing of the bundle failed"
-          codesign --verify --deep --verbose=2 "$app" || echo "::warning::the bundle does not verify (see PLATFORMS.md)"
-          xattr -cr "$app" || true
+          app=$(ls -d "$out"/install-macos-$cpu/*.app | head -1); name=$(basename "$app" .app)
+          # once more on the finished folder, exactly what Gatekeeper does: this job fails if the bundle would not verify
+          codesign --verify --deep --strict --verbose=2 "$app"
+          python3 launcher-rs/packaging/check_package.py "$out/install-macos-$cpu" --platform "macos-$cpu" --binary-rel "$name.app/Contents/MacOS/velo-launcher" --runtime
           rm -rf "$out/dmg"; mkdir -p "$out/dmg"; cp -R "$app" "$out/dmg/"; ln -s /Applications "$out/dmg/Applications"
-          hdiutil create -volname "$name" -srcfolder "$out/dmg" -ov -format UDZO "$out/Velo-Client-$LAUNCHER_VERSION-macos-$cpu.dmg"
+          dmg="$out/Velo-Client-$LAUNCHER_VERSION-macos-$cpu.dmg"
+          hdiutil create -volname "$name" -srcfolder "$out/dmg" -ov -format UDZO "$dmg"
+          if [ -n "${VELO_CODESIGN_IDENTITY:-}" ]; then
+            codesign --force --sign "$VELO_CODESIGN_IDENTITY" --timestamp "$dmg"
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+              xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+              xcrun stapler staple "$dmg"
+              xcrun stapler validate "$dmg"
+              spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+            else
+              echo "::notice::signed with a Developer ID but not notarised (no APPLE_ID / APPLE_TEAM_ID / APPLE_APP_SPECIFIC_PASSWORD secrets)"
+            fi
+          else
+            echo "::notice::ad hoc signed, not notarised: a browser download needs right-click > Open once (Gatekeeper)"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
