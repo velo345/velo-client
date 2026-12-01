@@ -15,9 +15,11 @@ use velo_core::env::Env;
 const MAX_AGE_MILLIS: i64 = 14 * 24 * 3600 * 1000;
 const MAX_CHARS: usize = 60_000;
 /// Native libraries that mean "the graphics stack crashed".
-const GRAPHICS_LIBS: [&str; 15] = [
+// Java only lists Linux names, so a Windows graphics crash never turned on safe mode there (a Java bug, fixed here on
+// purpose): the last three are the Windows driver names (NVIDIA, AMD, Intel).
+const GRAPHICS_LIBS: [&str; 18] = [
     "libprism_es2", "libprism_sw", "libglass", "libGL", "libEGL", "libGLX", "libnvidia", "nvidia_dri", "iris_dri", "radeonsi_dri", "swrast_dri",
-    "libgallium", "libvulkan", "libgdk-3", "libgtk-3",
+    "libgallium", "libvulkan", "libgdk-3", "libgtk-3", "nvoglv64", "atio6axx", "igxelp",
 ];
 
 static PENDING: Mutex<Option<PathBuf>> = Mutex::new(None);

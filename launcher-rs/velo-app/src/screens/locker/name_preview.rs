@@ -168,7 +168,8 @@ pub fn create(ui: &mut Ui, name: &str, style: StyleSource, size: f64, w: f64, ho
     paint(ui);
     let last = std::cell::Cell::new(0u64);
     let timer = ui.animation_timer(move |ui, now| {
-        if now.saturating_sub(last.get()) < 16_000_000 || !render_gate::active() {
+        // 30 pictures a second, and only for the ones in view: each letter is its own blurred layer on the CPU
+        if now.saturating_sub(last.get()) < 30_000_000 || !render_gate::visible(ui, node) {
             return;
         }
         last.set(now);
@@ -181,6 +182,7 @@ pub fn create(ui: &mut Ui, name: &str, style: StyleSource, size: f64, w: f64, ho
         paint(ui);
     });
     ui.set_timer_gated(timer);
+    ui.set_timer_pace(timer, Rc::new(std::cell::Cell::new(33.0)));
     ui.listen(node, Prop::Scene, move |ui, n| {
         if ui.window_of(n).is_some() {
             ui.start_timer(timer);

@@ -28,16 +28,16 @@ Rules for porting agents: `launcher-rs/AGENTS.md`.
 | Version metadata and downloads (Mojang, Fabric, Ornithe, Downloader, assets, libraries, natives) | verified: same command on all versions, fresh 1.8.9 download started | same URL list and hashes |
 | Java runtime selection and AppCDS | verified (launch gate) | same choice per version |
 | Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | verified: 11 cases identical | byte-identical command per profile and version |
-| Performance mods, Fabric API, Velo jar install, addons | verified (launch gate); add-on server sync not yet | same files in `mods/` |
-| Instant Play | built, tested with stand-in processes only (not with a real game) | same start / adopt / release behaviour |
+| Performance mods, Fabric API, Velo jar install, addons | verified (launch gate); add-on server sync and the file sync into profiles: gate/system `addons-*` (13) + `jars-refresh`, see Core verification below | same files in `mods/` |
+| Instant Play | verified against the 1.6.2.2 jar with stand-in games (26 scenarios, gate/system `ip-*`), incl. the 1.6.2 rules; never with a real game | same state, same log lines after every step |
 | Microsoft sign-in, tokens, skins (auth/*) | verified against a fake server (live sign-in never run); restore/refresh flow compared in the UI (gate/flows `restore`: 8 requests of the start equal, `account.json` equal) | device-code flow, same account files |
 | Doctor (doctor/*, incl. ClashResolver, learned rules) | verified (logic): 337 synthetic + 201 replayed cases identical to Java; UI dialogs not yet | saved crash reports give the same result |
-| Updater, app hop, repair, tester updates | verified on Linux decisions (90 scenarios); real install, Windows, macOS untested; release pipeline changes needed | old install updates itself |
+| Updater, app hop, repair, tester updates | verified on Linux decisions (90 scenarios + 49 app-zip / hop / prepare / tester scenarios, see Core verification); real install, Windows, macOS untested; release pipeline changes needed | old install updates itself |
 | Modrinth (search, install, modpacks, datapacks, schematics) | part: mod search, versions, dependency, download and the sha1 lookup equal to Java through the UI (gate/flows `mods`, fake Modrinth, 2 POSTs / same jars; the recorded-assets file differs only through a Java race, see the flows section); modpack search is skipped in tour mode by Rust (Java asks); modpack install, datapacks, schematics not driven | same files installed |
 | Client import (Lunar, Modrinth, CurseForge, NoRisk) | built; Modrinth lookups verified (gate/net `clientimport`: identify + import against a fake Modrinth, same requests and files) | same imported set |
 | Server pinger, MOTD, worlds / NBT, world import | verified: pinger, MOTD, worlds / NBT / import | same parsed values |
 | Server API: social, friends, party, news, store, coins, tester, referrals | verified: requests identical to Java on a fake server; party controller not compared | same requests |
-| Discord / single instance / logs / crash check | part: single instance verified both ways, logs and crash check built; the Java launcher has no Discord presence (only the mod), nothing to port | |
+| Discord / single instance / logs / crash check | part: single instance verified both ways, logs and crash check verified (21 scenarios, gate/system `crash-*`, `log-*`); the Java launcher has no Discord presence (only the mod), nothing to port | |
 
 ## Screens (checked by screenshot + element positions)
 
@@ -132,10 +132,10 @@ drifted because the reference jar is built from `release-1.6.2` while the Rust p
 this tree (`3ed89a4` own Vulkan renderer, `fb51536` Doctor version changes, `900c042` Instant Play marker, `f4587a4` performance-mod picks, `dcd6222`
 Vulkan is the default on 1.21.11) and has three this tree lacks (`54fc9fd` clash resolver, `86dff1d` / `f2fd3ee` Instant Play: fingerprint without
 `options.txt`, zip import). The gates now take the packages Rust is ported from out of the source tree, as the Doctor gate always did: `doctor/` +
-`GraphicsApi` + `GameJars` (gate/doctor), `launch/*` (gate/launch.py), `InstantPlay` (gate/system); the system gate pins both sides to version 1.6.1.5 and
+`GraphicsApi` + `GameJars` (gate/doctor), `launch/*` (gate/launch.py), `InstantPlay` is no longer taken from the source tree: since the 1.6.2 commits are ported, gate/system runs the reference jar's own; the system gate pins both sides to version 1.6.1.5 and
 unpacks its reference per build (`system/ref-<build>`, a stale `ref` of 1.6.1.5 had made 29 of 90 scenarios differ); launch.py extracts per build too (a stale
 `1.21.11.vulkan` marker), can pin `/proc/meminfo` (`VELO_LAUNCH_MEMINFO`: ZGC vs G1 depends on free memory right now) and run without the Vulkan marker
-(`VELO_LAUNCH_NO_VULKAN_MARKER`). **Port backlog:** the three `release-1.6.2` commits above (Instant Play's fingerprint in `velo-system/instant_play.rs`).
+(`VELO_LAUNCH_NO_VULKAN_MARKER`). **Port backlog:** `54fc9fd` clash resolver (another agent); the Instant Play commits `86dff1d` / `f2fd3ee` are ported (Core verification below).
 
 | Gate | Now | Before |
 |---|---|---|
@@ -302,10 +302,26 @@ the panic was caught, then all 24 pages of the smoke run still came up. Start-up
 3 lookups (`version_files`, `version_files/update`, `projects`), same download, same file in the profile, same lines
 (hash order and which jar is "n-th" follow each side's own HashMap order and are normalised). Search / versions / install of
 mods in the UI: see the `mods` flow; modpack, datapack and schematic (Litematica) installs: see the flows above. Add-on server sync: the
-endpoints are equal in gate/net (store, services); the file sync into profiles was not run. Discord: the Java **launcher**
-has no Discord presence (only the mod, `DiscordPresenceModule`), so there is nothing to port. Party controller: see the party flows above. Logs / crash check: not verified here. Instant Play with a real
-game and file pickers (native / portal dialogs) cannot run in a headless gate: not verified. Updater: unchanged,
-system gate (90 scenarios).
+endpoints are equal in gate/net (store, services); the file sync into profiles: gate/system `addons-*` / `jars-refresh`, same (below). Discord: the Java **launcher**
+has no Discord presence (only the mod, `DiscordPresenceModule`), so there is nothing to port. Party controller: see the party flows above. Logs / crash check: gate/system, same (below). Instant Play with a real
+game and file pickers (native / portal dialogs) cannot run in a headless gate: not verified. Updater: system gate (90 scenarios) plus the app-zip / hop / prepare / tester scenarios below.
+
+**Core verification (2026-12-01, gate/system, Java 1.6.2.2 vs Rust, both inside `unshare -rn`, throwaway home, no network)**
+
+| Area | Scenarios | Result | What it covers |
+|---|---|---|---|
+| Instant Play (`ip-*`) | 26 | all same | a stand-in "game" (`sleep`) is parked (Java: reflection into `InstantPlay.parked`; Rust: `gate_park`); every step prints parked / alive / signal file / the `[instant-play]` log lines. Covered: options.txt written by the game inside the 3 minute settle window (no restart, new baseline), after it (restart), 2:50 and 3:05 edges; mod added; two quiet checks needed (one resets); other profile played last; other account; VulkanMod jar appears; 1.21.11 launcher-managed Vulkan vs OpenGL; supported matrix (26.2, 1.21.11, 26.1, 1.8.9, 26.3 + VulkanMod jars); park blockers (unsupported 26.3 once, AI Access, VulkanMod); adopt (same, quick play, other account, other profile, options early / late, mod changed, nothing waiting); release own / other profile; shutdown; setting off |
+| Logs and crash check (`crash-*` 17, `log-*` 4) | 21 | all same | `NativeCrashCheck.scan` / `offer` with hs_err fixtures in home, working folder, temp and logs (newest of three, 14 day age edge, not ours, name must be digits, marker inside / past the first 200 000 chars, other ours-markers, graphics lib list order, safe-graphics flag from another version deleted / same version kept, reported list grows, already reported, offer without scan); `LauncherLog` rotation (`launcher.log` to `.1`), banner, info / warn lines, install twice, log before install. The report dialog itself cannot open headless: its content (`hs_err` cut at 60 000, `previousLog` last 300 lines) is covered by `velo-system/tests/system.rs` |
+| App update (`appzip-*` 11, `apphop-*` 14) | 25 | all same | `AppUpdate.installZip` vs `app_update::install_zip` with the same abstract zip (jar launcher vs native launcher layout): ok, re-install over an old copy, failed / booting markers cleared, no manifest, wrong Java, wrong platform, listed file missing, main file missing, unsafe entries (`..`, absolute, backslash) skipped, other versions kept; the hop decision (Java really hops into a stand-in `LauncherApp` through its class loader, Rust decides): newer, pointer missing / padded, same or older version removes unpacked folders, failed marker, main file missing, booting retry once, second try old (fallback marker) / recent, garbled counter, not packaged, update flag off, already hopped |
+| Installer-free update from a fake server (`prepare-*`) | 12 | all same | `UpdateService.prepareLauncher` vs `prepare_launcher`: zip from the mirror, hash mismatch (resume attempts, `.part` left, installer fallback), both hosts down, wrong Java (unpacked folder removed, installer fallback), main file missing, no zip in the release, no zip and no installer, already staged, staged but failed, not packaged, update flag off, no `dpkg` |
+| Tester updates (`tester-*`) | 13 | all same | `TesterUpdate.check` vs `tester_update::check`: newer build downloaded + unpacked, same / older version, no builds, 404 = not-tester, server error text / without a body, build without this platform's zip, download 404, zip for another Java, already unpacked, the last matching file wins |
+| Add-on file sync into profiles | 14 | all same | `addons-*` (13) and `jars-refresh`; `fingerprint`, `firststart*` (4) rerun too |
+
+Rust deviations fixed: Instant Play lacked the two `release-1.6.2` commits (`86dff1d`: options.txt out of the fingerprint with a 3 minute re-baseline, VulkanMod profiles not parked and said once; `f2fd3ee`: Play ends the waiting game only when `GameJars.isCurrent` is false, was already ported); `NativeCrashCheck`'s graphics list had three Windows driver names Java does not have (`nvoglv64`, `atio6axx`, `igxelp`), removed for 1:1 (see the Java gap below). Gate fixes: the system gate compiled the old source-tree `InstantPlay` over the reference jar (now the jar's own), `SystemGate` printed its result through the log tee, per-side zip layouts and file-name normalisation.
+
+Java findings: `LauncherLog.java` `TeePrintStream.println(String)` (about line 99): in JDK 25 `PrintStream.println(String)` of a subclass calls the overridden `print(String)`, so the console receives every timestamped line a second time and without a line break (`[hh:mm:ss.SSS] text` glued to the next line). `NativeCrashCheck.java:82` `GRAPHICS_LIBS` lists only Linux library names, so a Windows graphics crash (`nvoglv64.dll`, `igxelp64.dll`) never turns the safe graphics mode on. `LauncherLog.install` swallows raw `System.out.print` into the log in Java; Rust has no such tee (its own lines all go through `log::*`), so stray `println!`s are not logged.
+
+Not verified here: Instant Play with a real game (the hidden window and the show signal are the game's side); the hs_err written by a real JVM / Rust crash handler beyond `tests/system.rs`; app hop and installs on Windows and macOS; a real install replaced by the update (throwaway homes only).
 
 **Packaging** (written, not run in CI, not pushed): `launcher-rs/packaging/package-native.sh <version>` builds the
 binary, `resources/` (gamejars, modconfig, pets, store, wings) and `velo-launcher-app.json` (`kind native`, `platform`,

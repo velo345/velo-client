@@ -738,7 +738,7 @@ def tree(home):
         if rel.startswith(".velo-client-dev/launcher-app/") and rel.count("/") == 3 and rel.rsplit("/", 1)[1] in ("launcher.jar", "velo-launcher", "velo-launcher-app.json"):
             out.append(rel.rsplit("/", 1)[0] + "/<" + ("manifest" if rel.endswith(".json") else "main") + ">")
             continue
-        if rel.endswith("updates/update.zip"):   # a zip's size depends on the launcher layout it holds
+        if rel.startswith(".velo-client-dev/updates/") and rel.endswith(".zip"):   # a zip's size depends on the launcher layout it holds
             out.append(rel)
             continue
         out.append(f"{rel}{length}" + (f" {text!r}" if text is not None and len(data) < 600 else ""))

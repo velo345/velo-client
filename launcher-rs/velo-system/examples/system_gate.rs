@@ -552,6 +552,9 @@ fn run(command: &str, gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Resu
                 std::fs::write(gate.home.join("hop-ran.txt"), "ran")?;
                 out.insert("hopProperty".into(), json!(version));
             }
+            if let Some(set) = gate.property("velo.appHop") {
+                out.insert("hopProperty".into(), json!(set));   // already set by the caller, as in Java
+            }
             out.insert("ran".into(), json!(hop.is_some()));
         }
         "prepare" => {
