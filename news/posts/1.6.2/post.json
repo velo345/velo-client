@@ -1,0 +1,66 @@
+{
+ "title": "Velo Client 1.6.2: Christmas is here",
+ "summary": "The Advent calendar is open with new rewards, three 3D Christmas cloaks, two new emotes, Christmas wings, auras and pets in the Store - plus fixes for Instant Play, profile import and a startup crash.",
+ "tag": "Update",
+ "version": "1.6.2",
+ "accent": "#ff3b44",
+ "pinned": true,
+ "cover": "file:images/cover.jpg",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "**Velo Client 1.6.2** brings Christmas to Velo: every door of the Advent calendar has something behind it, and there's a lot new in the Store."
+  },
+  {
+   "type": "heading",
+   "text": "Advent calendar, December 1 to 24"
+  },
+  {
+   "type": "list",
+   "items": [
+    "One door a day - wings, cloaks, auras, pets, emotes, kill effects, Velo Coins and days of Velo+",
+    "Got the cosmetic already? You get its **price in Velo Coins** instead, with a message telling you so",
+    "Days of **Velo+ stack** on whatever Velo+ time you have, and they never use up the free trial",
+    "Open all 24 doors for a bonus behind the last one"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Three new 3D cloaks"
+  },
+  {
+   "type": "list",
+   "items": [
+    "**Snow Globe** - a snowman and a cottage under the northern lights; **jump and the snow whirls up** inside the glass",
+    "**Cozy Hearth** - a crackling fireplace with stockings, candles, a wreath and fairy lights",
+    "**Evergreen** - a decorated Christmas tree turning in real 3D, with chasing lights and presents"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "More for Christmas"
+  },
+  {
+   "type": "list",
+   "items": [
+    "New emotes: **Snow Angel** (the angel you draw in the snow stays glowing) and **Brrr!**",
+    "Wings: **Snowdrift**, **Ice Star**, **Frostblade** and **Hellblade**",
+    "Auras **Frost Halo** and **Festive**, the **Santa Hat**, and **Jingle the Reindeer** (December only)"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Fixed"
+  },
+  {
+   "type": "list",
+   "items": [
+    "**Instant Play**: the waiting game no longer restarts every twenty seconds, and Play shows it right away. Profiles on VulkanMod aren't used for it (their window can't be hidden)",
+    "**Profile import** is safer: an imported zip can only add files to its own profile",
+    "A startup crash when a mod (FancyMenu) asked for the screen too early",
+    "**Velo Doctor** finds mod versions that really work together (Sodium and Better Block Entities, for one) and the launcher installs a build that fits your mods",
+    "The free Velo+ trial is kept when you only got Advent days"
+   ]
+  }
+ ]
+}

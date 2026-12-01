@@ -209,7 +209,7 @@ public final class StoreConfig {
 			new AdventDay(5, "coins", null, 150, 0),
 			new AdventDay(6, "item", "pet_reindeer", 600, 0),
 			new AdventDay(7, "item", "emote_snow_angel", 300, 0),
-			new AdventDay(8, "item", "wings_candycane", 600, 0),
+			new AdventDay(8, "coins", null, 300, 0),
 			new AdventDay(9, "mystery", null, 50, 400),
 			new AdventDay(10, "coins", null, 200, 0),
 			new AdventDay(11, "item", "cape_snow_globe", 400, 0),

@@ -45,9 +45,17 @@ public final class InstantPlay {
 	private static final long PARKED_ESTIMATE_MB = 1536;
 	private static final long RETRY_AFTER_DEATH_MS = 10 * 60_000L;
 
+	/**
+	 * @param fingerprint what the game was started with: launcher settings and the mods (see {@link #fingerprint})
+	 * @param startedAt   when it was started
+	 * @param options     the options.txt it was started with - a game writes it itself while it starts, see {@link #matches}
+	 */
 	private record Parked(Instance instance, MinecraftSession session, Process process, Path logFile, String runId, Path signal,
-			String fingerprint) {
+			String fingerprint, long startedAt, java.util.concurrent.atomic.AtomicReference<String> options) {
 	}
+
+	/** After this long a changed options.txt is somebody else's change, not the game settling. */
+	private static final long OPTIONS_SETTLE_MS = 3 * 60_000L;
 
 	private static final Object LOCK = new Object();
 	private static Parked parked;
@@ -129,7 +137,7 @@ public final class InstantPlay {
 				|| !wanted.equals(current.instance)
 				|| !current.session.uuid().equals(session.uuid())
 				|| !current.session.minecraftAccessToken().equals(session.minecraftAccessToken())
-				|| !current.fingerprint.equals(fingerprint(wanted));
+				|| !matches(current, wanted);
 		staleTicks = stale ? staleTicks + 1 : 0;
 		if (staleTicks >= 2) {   // two quiet checks in a row: an installation in progress is not a change yet
 			staleTicks = 0;
@@ -171,15 +179,41 @@ public final class InstantPlay {
 		return LauncherSettings.get().instantPlay && !Boolean.getBoolean("velo.noInstantPlay");
 	}
 
-	/** Whether this profile's version can be parked (a GLFW window). */
+	/** Whether this profile can be parked: a GLFW window the game can keep hidden. */
 	public static boolean supported(Instance instance) {
+		return unsupportedReason(instance) == null;
+	}
+
+	/** Why this profile can't have a waiting game, or null when it can. */
+	private static String unsupportedReason(Instance instance) {
 		GameVersion version;
 		try {
 			version = GameVersion.byId(instance.mcVersion());
 		} catch (RuntimeException e) {
+			return "its Minecraft version is unknown";
+		}
+		if (version.ornithe() || !VERSIONS.contains(version.id())) {
+			return "Minecraft " + version.id() + " can't run as a waiting game";
+		}
+		// VulkanMod replaces the window code the hidden window hooks into (VELO-211): the game would open its window
+		// right away, so a "waiting" game would be a visible one - again at every restart.
+		// (where the launcher manages VulkanMod itself, 1.21.11, its choice decides - a left-over jar goes when the game starts)
+		boolean managed = GraphicsApi.viaVulkanMod(version.id());
+		if (managed ? GraphicsApi.VULKAN.equals(GraphicsApi.effective(instance.id(), version.id())) : hasVulkanModJar(instance)) {
+			return "it runs VulkanMod, whose window can't be hidden";
+		}
+		return null;
+	}
+
+	private static boolean hasVulkanModJar(Instance instance) {
+		try (Stream<Path> mods = Files.list(InstancePaths.modsDir(instance.id()))) {
+			return mods.anyMatch(p -> {
+				String name = p.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+				return name.startsWith("vulkanmod") && name.endsWith(".jar");
+			});
+		} catch (IOException e) {
 			return false;
 		}
-		return !version.ornithe() && VERSIONS.contains(version.id());
 	}
 
 	/**
@@ -207,7 +241,15 @@ public final class InstantPlay {
 
 	private static void park(MinecraftSession session) throws IOException {
 		Instance instance = lastPlayed();
-		if (instance == null || !supported(instance)) {
+		if (instance == null) {
+			return;
+		}
+		String unsupported = unsupportedReason(instance);
+		if (unsupported != null) {
+			if (!unsupported.equals(lastBlocker)) {   // said once, not every ten seconds
+				lastBlocker = unsupported;
+				LauncherLog.info("[instant-play] not starting a waiting game for " + instance.name() + ": " + unsupported);
+			}
 			return;
 		}
 		String blocked = blocker(session);
@@ -231,7 +273,8 @@ public final class InstantPlay {
 			LauncherLog.info("[instant-play] starting " + instance.name() + " (" + instance.mcVersion() + ") hidden");
 			GameLauncher.LaunchResult result = GameLauncher.launchParked(instance, session);
 			Parked entry = new Parked(instance, session, result.process(), result.logFile(), result.runId(),
-					GameLauncher.parkSignal(instance.id(), result.runId()), fingerprint(instance));
+					GameLauncher.parkSignal(instance.id(), result.runId()), fingerprint(instance), System.currentTimeMillis(),
+					new java.util.concurrent.atomic.AtomicReference<>(optionsStamp(instance)));
 			boolean overtaken;
 			synchronized (LOCK) {
 				overtaken = playCount != playsBefore;
@@ -351,7 +394,7 @@ public final class InstantPlay {
 				&& taken.session.uuid().equals(session.uuid())
 				&& taken.session.minecraftAccessToken().equals(session.minecraftAccessToken())
 				&& !GameLauncher.aiPending(instance.id())
-				&& taken.fingerprint.equals(fingerprint(instance));
+				&& matches(taken, instance);
 		if (same) {
 			try {
 				Files.writeString(taken.signal, "show");
@@ -412,7 +455,7 @@ public final class InstantPlay {
 		}
 	}
 
-	/** What the waiting game was started with that the launch command does not show: the mods and the options file. */
+	/** What the waiting game was started with that the launch command does not show: launcher settings and the mods. */
 	private static String fingerprint(Instance instance) {
 		StringBuilder out = new StringBuilder();
 		// launcher settings that change what the game is started with (memory, collector, shader cache): another value = another game
@@ -430,14 +473,40 @@ public final class InstantPlay {
 		} catch (IOException ignored) {
 			// no mods folder
 		}
+		return out.toString();
+	}
+
+	/** The options file as it is now (size and time), "none" without one. */
+	private static String optionsStamp(Instance instance) {
 		Path options = InstancePaths.gameDir(instance.id()).resolve("options.txt");
 		try {
 			if (Files.isRegularFile(options)) {
-				out.append("options:").append(Files.size(options)).append(':').append(Files.getLastModifiedTime(options).toMillis());
+				return Files.size(options) + ":" + Files.getLastModifiedTime(options).toMillis();
 			}
 		} catch (IOException ignored) {
-			// same
+			// same as none
 		}
-		return out.toString();
+		return "none";
+	}
+
+	/**
+	 * Whether the waiting game is still what a Play would start now. A game writes its own options.txt a few seconds after
+	 * it starts (and Minecraft once more when it has loaded): counting that as a change restarted the waiting game every
+	 * twenty seconds, for ever. So within the first minutes a changed options file is taken as the game's own and becomes
+	 * the new baseline; later it counts - another program, or the player, changed it.
+	 */
+	private static boolean matches(Parked parked, Instance wanted) {
+		if (!parked.fingerprint.equals(fingerprint(wanted))) {
+			return false;
+		}
+		String now = optionsStamp(wanted);
+		if (now.equals(parked.options.get())) {
+			return true;
+		}
+		if (System.currentTimeMillis() - parked.startedAt < OPTIONS_SETTLE_MS) {
+			parked.options.set(now);
+			return true;
+		}
+		return false;
 	}
 }
