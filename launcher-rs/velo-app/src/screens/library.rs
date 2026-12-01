@@ -269,7 +269,7 @@ fn modpacks(ui: &mut Ui) -> NodeId {
         let loading = skeleton::list(ui, 3);
         ui.grid_add(grid, loading, 0, 0, 3, 1);
         ui.set_shown(status, false);
-        let tour = crate::app::app().tour;
+        let tour = crate::app::app().tour && !crate::gate_flow::network();
         widgets::background(
             ui,
             move || {

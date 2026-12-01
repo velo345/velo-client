@@ -38,7 +38,7 @@ classes = work / 'classes'
 # The reference jar can be built from an older tree than the one Rust is ported from: the launch package comes from the
 # source tree, and both sides get the marker of a Velo jar that brings its own Vulkan renderer (1.21.11).
 sources = sorted((here.parent.parent / 'launcher/src/main/java/net/veloclient/launcher/launch').glob('*.java'))
-subprocess.run([str(java_home / 'bin/javac'), '-nowarn', '-d', str(classes), '-cp', classpath, str(here / 'Launch.java'), *map(str, sources)],
+subprocess.run([str(java_home / 'bin/javac'), '-nowarn', '-d', str(classes), '-cp', f'{classpath}:{javafx}', str(here / 'Launch.java'), *map(str, sources)],
                check=True)
 # VELO_LAUNCH_NO_VULKAN_MARKER=1: a build without it (1.21.11 through VulkanMod or OpenGL)
 for marker in (classes / 'net/veloclient/launcher/gamejars/1.21.11.vulkan', resources / 'gamejars/1.21.11.vulkan'):

@@ -110,22 +110,69 @@ Closed from it: bell update rows + download progress, `ScrollKeeper`, 13 toast i
 dialog (`askForAccess`), `GameWindow.focus`, `Application.stop` (arcade save, `LauncherSocial.shutdown`), tester drop highlight + engine `DragExited`,
 `TesterLogging`, `-Dvelo.autoLaunch` / `tourPopover`, two empty / failed list texts, "Couldn't install X" for installs without a bar.
 
-**Method audit** (`gate/audit/METHODS.md`, generated from `method-verdicts.tsv`): the 570 Java methods without a name twin, one row each. 157 were read
-next to the Rust (140 equal, 17 differed and were fixed, 9 more differ on purpose), 117 are covered by a gate that runs the path (`launch.py`, `data.sh`,
-doctor, net, system, world), 107 are dead or built and never shown, 63 are JVM-only, 10 are dev flags, 97 are page builders compared by page boxes only
-(handlers not read), 10 stay pending (Windows retries, Instant Play, client import, add-on sync: no gate, not read). Fixed: VersionMigration's
+**Method audit** (`gate/audit/METHODS.md`, generated from `method-verdicts.tsv`): the 570 Java methods without a name twin, one row each. 248 were read
+next to the Rust (205 equal, 30 differed and were fixed, 13 more differ on purpose), 124 are covered by a gate that runs the path (`launch.py`, `data.sh`,
+doctor, net, system, world, ui), 111 are dead or built and never shown, 66 are JVM-only, 11 are dev flags, 10 stay pending (Windows retries, Instant Play,
+client import, add-on sync, installer run, macOS arch: platform / core-flows work, no gate, not read). The 97 "page builders compared by page boxes only"
+were read handler by handler on 2026-12-01 (datapacks / schematics / modpacks / worlds tabs, project page, tester report form, party chat and lobby,
+media gallery, settings key card, aura settings, name style editor, pet sheet, locker preview cache, ...): 13 differed and were fixed (Skeleton.detail
+as the loading page of the project / datapack page; the 8-card skeleton while schematics / modpacks results load; "Import failed" without the file
+name; the project page set no text colour at all; a Locker preview from the cache no longer drops the live wing / aura handle; the pet sheet cache is
+least-recently-USED; the party lobby ignores a rename; first-of-equal-dates for "newest version"; the 250-icon cache of `RemoteIconLoader`; "Open
+folder" shows the error dialog / status line when the opener cannot start). Fixed earlier: VersionMigration's
 "Couldn't check the mods" path (and a panic in the check or in a launch no longer leaves a busy card), Home's name tag after a Velo+ change, a wallet /
 wing-catalog redraw of whatever page is open, the manual update check's state, Instant Play's toggle, game-exit order and tester launch / session
 events, the arcade's trim request, "Update all"'s cache, read-only files on Windows, and more (list in GAPS.md A). Open: the coins page owner combo (4 px),
-window maximize glide (platform), and the rows above.
+window maximize glide (platform), and the pending rows above.
 
 ## Platforms
 
 | Platform | Status |
 |---|---|
-| Linux build and run | part: `gate/app/smoke.sh` runs the whole launcher offscreen with motion on (53 steps) and in a real window inside a virtual KWin (24 pages), no panic, no error line. Debug builds draw 3D on the CPU and are slow; release build, packaging and a real desktop session not run |
-| Windows build and run | part (2026-12-01, `launcher-rs/PLATFORMS.md`): `cargo check --workspace --all-targets` and `--release -p velo-app` clean for `x86_64-pc-windows-msvc` (`gate/platforms/check.sh`; links and runs only in CI / on a PC). Platform code read against the Java launcher: fixed no console window (`windows_subsystem`), console-less child processes, exe icon (hand-written .res, linked with lld-link in a test DLL), taskbar icon, `GameWindow`/open-URL commands, locked natives folder retries; data folder, Java binary, natives, rules, single-instance lock, folder permission, GPU preference, process boost, SRV lookup checked as the same. 12 tests ask the decisions about Windows / macOS from Linux. Not seen: any window, GL context, installer, update, sound, maximize over the taskbar (manual list in PLATFORMS.md) |
-| macOS build and run | part (same): clean for `aarch64-apple-darwin` and `x86_64-apple-darwin` with cpal's CoreAudio part swapped (no Apple SDK here, so macOS audio is first compiled by CI). Fixed: window resize from the edges (winit has no resize drag on macOS: by hand), Cmd+Q ended the process without `Application.stop`, Option/Cmd text editing keys, bundle name / icon / identifier like the Java .app. Risks: bundle layout (data beside the binary in `Contents/MacOS`, codesign may not verify), app-zip hop leaves the bundle, GL 3.3 on CGL, Gatekeeper. Not seen: anything running |
+| Linux build and run | part: `gate/app/smoke.sh` runs the whole launcher offscreen with motion on (53 steps) and in a real window inside a virtual KWin (24 pages), no panic, no error line. Release build (`--release -p velo-app`, fat LTO, 4.3 min, 45 MB binary) runs in a virtual KWin with a fake session: start, memory, idle, 22 page visits, quit with exit code 0 and no leftover process, single instance (second start ends in 19 ms with 0 and brings the first to the front), window close (gone 167 ms, code 0), SIGTERM (ends in 85 ms, code 143 as the JVM's); empty, corrupt-settings and Java-written (`gate/datalayer`) homes all start and visit every page without a panic (`gate/perf/run.sh`, `instances.sh`; numbers in Performance below). Packaging and a real desktop session not run |
+| Windows build and run | part (2026-12-01, `launcher-rs/PLATFORMS.md`): `cargo check --workspace --all-targets` and `--release -p velo-app` clean for `x86_64-pc-windows-msvc` (`gate/platforms/check.sh`; links and runs only in CI / on a PC). Platform code read against the Java launcher: no console window, console-less child processes, exe icon (.res linked with lld-link in a test DLL), taskbar icon, open-URL / `GameWindow` commands, locked natives retries; data folder, Java binary, natives, rules, single-instance lock, GPU preference, process boost, SRV lookup the same as Java. Round 2, all checked on Linux: the Inno installer removes the Java launcher's files on an upgrade (`{app}\app\launcher.jar` marker, exact names, only with `#define Native` so the Java build's installer is unchanged; `gate/platforms/check_iss.py` fills the script like CI, checks every referenced file in the packaged tree, the Windows entries against the Java installer's and `launcher/build.gradle`'s tokens, 6 mutations caught); GL context chain (3.3 core, driver default, ES x hardware / any / software pixel formats) with a toast and a message box listing the tries (`gate/platforms/gl_fallback.sh`, forced in a virtual KWin: windowed smoke run 24 pages on the fallback context); transparent windows open opaque when the pixel format has no alpha; maximize stays above the taskbar (winit's `WM_NCCALCSIZE` clamp to `rcWork`, source pinned in `check.sh`). Not seen: a window, a real GL driver, the installer compiled (`iscc`, CI), sound, update on a PC |
+| macOS build and run | part (same): clean for `aarch64-apple-darwin` and `x86_64-apple-darwin` with cpal's CoreAudio part swapped (no Apple SDK here, so macOS audio is first compiled by CI). Fixed in round 1: window resize from the edges (by hand), Cmd+Q ran no `Application.stop`, Option/Cmd text keys, bundle name / icon / identifier like the Java .app. Round 2, checked on Linux: the bundle is laid out by Apple's rules (`Contents/MacOS` = the executable only; `resources/` + `runtime/` in `Contents/Resources`; lookups `app_update::{data_dir, is_packaged, dirs_for}`), built by `package-native.sh`, signed inside out and verified with `codesign --verify --deep --strict` in CI (fails the job; Developer ID + notarisation when the secrets exist, else ad hoc); the app-zip hop now unpacks a whole `.app` and runs inside it (flat zips are refused). `gate/platforms/package.sh`: Mach-O stand-ins, `check_package.py` (13 negative cases), real updater `install_zip` pretending to be a Mac, seal check after the zip round trip (rcodesign rehearsal), 5 Rust tests with `Os::Mac`. Not seen: codesign itself, Dock / LaunchServices after a hop, GL 3.3 on CGL (fallback chain as on Windows), anything running |
+
+## Performance (2026-12-01, `gate/perf`, Linux)
+
+Release build vs the Java launcher 1.6.2.2 (same fixture home with a fake session, no network, nested KWin with the
+real GPU (NVIDIA, GL 3.3), XWayland, 1920x1080, scale 1). The PC was busy with other builds (load 4-7) during the runs, so times
+carry some noise (+-20 ms on start). `gate/perf/run.sh rust|java`, `analyze.py`, `instances.sh`; raw logs in `~/.cache/velo-rs-gate/perf/`.
+
+| | Target | Rust | Java |
+|---|---|---|---|
+| Process start to `main` | - | 0-10 ms | JVM: main at about 480 ms |
+| Window on screen (splash with logo) | window with content < 200 ms | **133 ms** window shown, first frame 250 ms (the cold first paint takes 90 ms) | about 1150 ms |
+| First frame with Home | - | 665 ms (of which about 400 ms is the splash intro animation, as in Java) | 1600 ms |
+| Idle RSS on Home | < 120 MB | 213 MB while in use; **131 MB** after the 12 s idle trim (`IdleMode`); PSS 93 MB | 410 MB (steady; PSS 347 MB) |
+| RSS after visiting all 22 pages, 40 s still | < 120 MB | 247 MB (peak 358 MB) | 507 MB (peak 596 MB) |
+| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **1.6 %** of one core, 0 frames drawn in 45 s | 57-61 % (no pause seen in this session) |
+| CPU, Home in use (ridgeline, 3D player, play card moving) | - | 67 % of one core (60 fps window repaint; the 3D figure is CPU-rasterised at 30 fps: about 11 ms CPU a frame on up to 10 threads) | 57-61 % |
+| CPU, Settings in use (only the ridgeline background moves, 10 fps) | - | 4 % | not measured |
+| Page switch, `navigate()` to first frame on screen, 22 visits, first visit of each | 1 frame (about 17 ms) | median 16 ms; 17 of 22 under 20 ms; Store 35, Friends 36, Locker 77, Skins 73 (they build 3D viewers) | build + CSS + layout before the first paint, warm: Home 38-55, Library 21-29, Store 18-28, Locker 5-24 (cold 100), Settings 83-110 ms |
+| Quit | clean | window close: process gone in 167 ms, code 0; no leftover process | - |
+
+What changed because of these numbers (all in the working tree):
+* `Ui::edit_geometry` set a shape's outline unconditionally, so Home's glass card (`FlowCard`, which sets its own outline in
+  `layout_children`) laid itself out again on every pulse: the whole window repainted at 60 fps forever, even with
+  `RenderGate` off. Now like a JavaFX property: no change, no request. Idle frames on Home after 30 s: 60/s -> 0.
+* The loop slept at most 16 ms whenever any animation ran, and a once-a-second timeline always runs: 60 wake-ups a second
+  for nothing. `Animator::wake_interval`: 16 ms only while something moves a value; otherwise until the next key frame
+  action (at most 200 ms), and 200 ms for animation timers while the window is gated.
+* 3D rasteriser: bands no triangle touches are no longer cleared, drawn or resolved (the resolve now runs in the band
+  workers): raster wall time 4.9 -> 2.1 ms per frame, pixels unchanged (`gate/ui/scene3d.sh`: worst 0.004 %, as before).
+* The idle Home player is drawn at 30 fps while nothing touches it (waves, emotes and drags stay at 60).
+
+Not met, and why:
+* Memory < 120 MB: 131 MB right after start is about 90 MB of OpenGL driver and Skia floor (a one-window GL program is
+  about that here); after visiting pages the caches (pictures, 3D meshes, glass) keep 247 MB until the window is
+  minimised (`EnterIdle` drops them). A smaller cache budget is the lever.
+* Idle CPU 0 %: 1.6 % is the loop waking about 5 times a second for timers that return at once. Next lever: timers that
+  say "nothing to do until X".
+* Page switch 1 frame: Locker and Skins (about 40 ms of UI-thread build on the first visit: 3D viewers, card art), Store
+  (28 ms), Friends (36 ms present with a 0.3 ms build: first glass blur).
+* First start on an empty home blocks 2.7 s before the window opens (`ensure_default_profile`: Java 0.55 s); only the very first start.
+* Home in use costs more than Java's GPU path would: 3D is rasterised on the CPU.
 
 ## Flows that send, panics, packaging (2026-12-01)
 
@@ -194,7 +241,5 @@ builds on the four runners (Linux deb-less tar.gz, Windows Inno Setup around the
 **Release pipeline changes still needed**: (1) the release job must upload the `-native-` zips next to the Java `-app-`
 zips (Rust launchers look for `velo-client-launcher-<v>-native-<platform>.zip`; Java ones keep `-app-`); (2) `packaging/aur`
 and the `.deb` need a Rust variant (the workflow only makes tar.gz / exe / dmg: no `.deb`, so Debian installs would fall
-back to nothing); (3) the Inno template's Java-specific bits (runtime folder, `jpackage` exe name) were only
-token-substituted, not test-compiled; (4) Linux runner packages (alsa, fontconfig, GL, X11 / Wayland dev) are listed from
-the crates' needs, unproven; (5) the tester workflow (`tester-build.yml`) has no native twin yet; (6) macOS notarisation
-stays ad hoc as before; (7) `VELO_LAUNCHER_VERSION` must equal the tag (the binary compares it with the release).
+back to nothing); (3) the Inno template is filled by `packaging/make_iss.py` (adds `#define Native`: the Java launcher's files are removed on an upgrade) and checked by `gate/platforms/check_iss.py`, but `iscc` itself only runs in CI; (4) Linux runner packages (alsa, fontconfig, GL, X11 / Wayland dev) are listed from
+the crates' needs, unproven; (5) the tester workflow (`tester-build.yml`) has no native twin yet; (6) macOS notarisation runs only with the `APPLE_*` repository secrets (otherwise ad hoc); (7) `VELO_LAUNCHER_VERSION` must equal the tag (the binary compares it with the release).

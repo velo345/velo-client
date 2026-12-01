@@ -143,7 +143,7 @@ CDN = r'cdn\.modrinth\.com/data'
 
 
 def sha1(text):
-    return hashlib.sha1(text.encode()).hexdigest()
+    return hashlib.sha1(text if isinstance(text, bytes) else text.encode()).hexdigest()
 
 
 def hit(pid, slug, title, kind='mod'):
@@ -173,7 +173,7 @@ def project(pid, slug, kind='mod'):
 
 
 MODRINTH = [
-    r('GET ' + MR + r'/search\?.*project_type%3Amod.*', j({'hits': [hit('AAA', 'sodium', 'Sodium')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
+    r('GET ' + MR + r'/search\?.*project_type%3Amod%22.*', j({'hits': [hit('AAA', 'sodium', 'Sodium')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
     r('GET ' + MR + r'/search\?.*project_type%3Amodpack.*', j({'hits': [hit('CCC', 'dull-pack', 'Dull Pack', 'modpack')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
     r('GET ' + MR + r'/search\?.*project_type%3Adatapack.*', j({'hits': [hit('DDD', 'more-loot', 'More Loot', 'datapack')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
     r('GET ' + MR + r'/search\?.*', j({'hits': [], 'offset': 0, 'limit': 20, 'total_hits': 0})),
@@ -372,4 +372,134 @@ FLOWS['news-vote'] = dict(java_args=REAL, rust_args=REAL, texts=['w2', 'w4'], sc
 ], http=[
     r('POST ' + API + '/v1/news/vote', j(dict(POLL1, myVote=[0], totalVotes=5))),
     r('GET ' + API + '/v1/news', j(NEWS)),
+] + BASE_RULES)
+
+
+# ---- datapack, schematic (Litematica) and modpack installs through the profile's tabs ----
+import gzip, io, struct, zipfile
+
+
+def nbt_level(name, game_type=0, last_played=1796000000000):
+    """A level.dat the launcher's world picker can read: gzip(compound '' { Data { LevelName, GameType, hardcore, LastPlayed } })."""
+    def tag_name(n):
+        return struct.pack('>H', len(n.encode())) + n.encode()
+    data = (b'\x08' + tag_name('LevelName') + tag_name(name) + b'\x03' + tag_name('GameType') + struct.pack('>i', game_type)
+            + b'\x01' + tag_name('hardcore') + b'\x00' + b'\x04' + tag_name('LastPlayed') + struct.pack('>q', last_played) + b'\x00')
+    raw = b'\x0a' + tag_name('') + b'\x0a' + tag_name('Data') + data + b'\x00' + b'\x00'
+    return gzip.compress(raw, mtime=0)
+
+
+TITLES.update({'bEpr0Arc': 'Litematica', 'MMM': 'MaLiLib'})
+MORE = [
+    r('GET ' + MR + r'/project/bEpr0Arc/version.*', j([version('v-lit', 'bEpr0Arc', '0.21', 'litematica-0.21.jar', 'LITEMATICA-JAR', deps=['MMM'])])),
+    r('GET ' + MR + r'/project/MMM/version.*', j([version('v-mal', 'MMM', '0.22', 'malilib-0.22.jar', 'MALILIB-JAR')])),
+    r('GET ' + MR + r'/project/bEpr0Arc', j(project('bEpr0Arc', 'litematica'))),
+    r('GET ' + MR + r'/project/MMM', j(project('MMM', 'malilib'))),
+    r('GET ' + MR + r'/version/v-mal', j(version('v-mal', 'MMM', '0.22', 'malilib-0.22.jar', 'MALILIB-JAR'))),
+    r('GET ' + CDN + r'/litematica-0\.21\.jar', j('LITEMATICA-JAR')),
+    r('GET ' + CDN + r'/malilib-0\.22\.jar', j('MALILIB-JAR')),
+    r(r'GET market\.phantom-node\.com/api/posts/search.*', j({'posts': [{'title': 'Castle', 'slug': 'castle', 'thumbnail': None, 'authorUsername': 'builder',
+                                                                    'downloadCount': 12, 'viewCount': 30, 'displayType': 'litematic', 'tags': []}]})),
+]
+WORLD = 'instances/p-survival/saves/Test World/level.dat'
+
+FLOWS['datapack'] = dict(http=MORE + MODRINTH + BASE_RULES, tree=('instances',), seed={WORLD: nbt_level('Test World')}, script=[
+    'd-first class:nav-item#1;wait:1500',
+    'd0 class:nav-item#1;wait:1500',
+    'd1 text:Survival;wait:2500',
+    'd2 text:Datapacks;wait:2000',
+    'd3 text:Test World;wait:2500',
+    'd4 text:Add;wait:4000',
+])
+
+FLOWS['schematic'] = dict(http=MORE + MODRINTH + BASE_RULES, tree=('instances',), tree_ignore=r'installed-mods\.json$',
+    rust_has={'instances/p-survival/installed-mods.json': ['"projectId": "bEpr0Arc"', '"projectId": "MMM"']}, script=[
+    's-first class:nav-item#1;wait:1500',
+    's0 class:nav-item#1;wait:1500',
+    's1 text:Survival;wait:2500',
+    's2 text:Schematics;wait:2000',
+    's3 text:Add Litematica;wait:3000',
+    's4 text:Install;wait:5000',
+    's5 text:Browse online;wait:3000',
+])
+
+# a real .mrpack: one mod from the CDN, a server-only file, a path out of the profile, a file without a download, overrides and client-overrides
+PACK_MOD = 'PACK-MOD-JAR'
+PACK_INDEX = {'formatVersion': 1, 'game': 'minecraft', 'versionId': '3.0', 'name': 'Dull Pack', 'summary': 'x', 'files': [
+    {'path': 'mods/pack-mod.jar', 'hashes': {'sha1': sha1(PACK_MOD)}, 'env': {'client': 'required', 'server': 'required'},
+     'downloads': ['https://cdn.modrinth.com/data/pack-mod.jar'], 'fileSize': len(PACK_MOD)},
+    {'path': 'mods/server-only.jar', 'hashes': {'sha1': sha1('SERVER')}, 'env': {'client': 'unsupported', 'server': 'required'},
+     'downloads': ['https://cdn.modrinth.com/data/server-only.jar'], 'fileSize': 6},
+    {'path': '../escape.txt', 'hashes': {'sha1': sha1('ESCAPE')}, 'downloads': ['https://cdn.modrinth.com/data/escape.txt'], 'fileSize': 6},
+    {'path': 'config/nodownload.txt', 'hashes': {'sha1': sha1('X')}, 'downloads': [], 'fileSize': 1},
+], 'dependencies': {'minecraft': '1.21.11', 'fabric-loader': '0.16.9'}}
+
+
+def mrpack():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        for name, data in [('modrinth.index.json', json.dumps(PACK_INDEX)), ('overrides/config/pack.txt', 'FROM-OVERRIDES'),
+                           ('client-overrides/config/pack.txt', 'FROM-CLIENT'), ('overrides/shaderpacks/readme.txt', 'SHADERS'),
+                           ('overrides/../../escape2.txt', 'ESCAPE2'), ('overrides/', '')]:
+            info = zipfile.ZipInfo(name, (2026, 11, 1, 0, 0, 0))
+            z.writestr(info, data)
+    return buf.getvalue()
+
+
+MRPACK = mrpack()
+import base64
+PACK_VERSION = version('v-ccc', 'CCC', '3.0', 'dull-pack-3.0.mrpack', MRPACK, kind='modpack')
+PACK_RULES = [
+    r('GET ' + MR + r'/project/CCC/version.*', j([PACK_VERSION])),
+    r('GET ' + CDN + r'/dull-pack-3\.0\.mrpack', dict(status=200, b64=base64.b64encode(MRPACK).decode())),
+    r('GET ' + CDN + r'/pack-mod\.jar', j(PACK_MOD)),
+    r('GET ' + CDN + r'/server-only\.jar', j('SERVER')),
+    r('GET ' + CDN + r'/escape\.txt', j('ESCAPE')),
+]
+FLOWS['modpack'] = dict(http=PACK_RULES + MODRINTH + BASE_RULES, tree=('instances', 'cache/mrpacks'), script=[
+    'k-first class:nav-item#1;wait:1500',
+    'k0 class:nav-item#1;wait:1500',
+    'k1 text:Survival;wait:2500',
+    'k2 text:Modpacks;wait:2000',
+    'k3 text:Browse Modpacks;wait:3000',
+    'k4 text:Apply...;wait:2500',
+    'k5 text:Install;wait:2500',
+    'k6 text:OK;wait:5000',
+])
+
+# the leader's side: share the profile's mods (every jar looked up on Modrinth, the payload goes to the party), then Play tells the party
+LEAD = dict(PARTY, leader=ME)
+FLOWS['party-leader'] = dict(dedupe='cosmetics/of', tree=('instances',), script=[
+    'y-first wait:6000',
+    'y0 class:nav-item#4;wait:2500',
+    'y1 text:Everyone uses my mods;wait:4000',
+    'y2 class:nav-item#0;wait:2500',
+    'y3 text:Play;wait:30000',
+], http=[
+    r('GET ' + MR + '/version_file/' + sha1('x') + r'\?algorithm=sha1', j(version('v-s', 'AAA', '0.6.0', 'sample.jar', 'x', deps=()))),
+    r('POST ' + PARTYAPI + '/(sync|launch)', j({})),
+    r('GET ' + PARTYAPI + '/state', j({'party': dict(LEAD, sync={'setAt': 5, 'profile': 'Survival', 'mcVersion': '1.21.11', 'mods': []}), 'invites': []}),
+      seen='POST .*/v1/party/sync'),
+    r('GET ' + PARTYAPI + '/state', j({'party': LEAD, 'invites': []})),
+] + MODRINTH + BASE_RULES)
+
+# the 1.0 welcome gift: while the wallet has it, a single item is taken free through its own endpoint
+FLOWS['store-welcome'] = dict(java_args=REAL, rust_args=REAL, script=FLOWS['store-buy']['script'], http=[
+    r('POST ' + API + '/v1/store/welcome-gift', j({'balance': 5000, 'owned': ['wings_x'], 'welcomeGift': False})),
+    r('GET ' + API + '/v1/store/wallet', j({'balance': 5000, 'owned': [], 'owner': False, 'welcomeGift': True, 'welcomeGiftUntil': 4102444800000})),
+] + BASE_RULES)
+
+# the leader stops sharing after the switch: the member's own mods and Minecraft version come back by themselves
+FLOWS['party-stop'] = dict(tree=('instances', 'cache/party-mods'), dedupe='cosmetics/of', script=[
+    'q-first wait:6000',
+    'q-nav class:nav-item#4;wait:1500',
+    'q-trigger text:Bob;wait:2500',
+    'q1 text:Join party;wait:3500',
+    'q2 text:Switch my mods;wait:6000',
+    'q3 text:Close;wait:40000',
+], http=PARTY_RULES + [
+    r('GET ' + PARTYAPI + '/state', j({'party': None, 'invites': []}), unseen='POST .*/v1/party/respond'),
+    r('GET ' + PARTYAPI + '/state', j({'party': dict(PARTY, sync=PARTY_SYNC), 'invites': []})),
+    r('GET ' + API + r'/v1/social/poll.*', j({'seq': 2, 'events': [{'type': 'party_invite', 'data': INVITE}]}, hold_until=HOLD),
+      j({'seq': 3, 'events': [{'type': 'party', 'data': {'party': PARTY}}]}, hold_until=r'GET cdn\.modrinth\.com/data/party-a', delay=4), IDLE_POLL),
 ] + BASE_RULES)

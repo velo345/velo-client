@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Compile checks of the whole launcher for Windows and macOS from this Linux PC (nothing can be run there).
 #
-#   gate/platforms/check.sh [windows] [mac] [test]     (no argument: windows and mac)
+#   gate/platforms/check.sh [windows] [mac] [test] [package]   (no argument: windows and mac)
+#     test     the decisions about Windows / macOS asked from Linux (fake-OS seam), incl. the macOS bundle layout and app-zip hop
+#     package  gate/platforms/package.sh: the packaging assembly with stand-in executables, bundle / installer-script checks
 #   gate/platforms/check.sh clean                      deletes the scratch folder (several GB) and nothing else
 #
-# What it needs and where it keeps it (all under ~/.cache/velo-rs-gate/platforms, deleted by `clean`):
+# What it needs and where it keeps it (all under ~/.cache/velo-rs-gate/platforms2 or $VELO_PLATFORMS_CACHE, deleted by `clean`):
 #  - the rustup targets x86_64-pc-windows-msvc, aarch64-apple-darwin, x86_64-apple-darwin (rustup downloads them, once).
 #    Windows is checked as MSVC because Skia only ships ready-made libraries for that target; `cargo check` never links,
 #    so no Windows SDK is needed.
@@ -17,7 +19,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 rs=$(cd "$here/../.." && pwd)
-P=$HOME/.cache/velo-rs-gate/platforms
+P=${VELO_PLATFORMS_CACHE:-$HOME/.cache/velo-rs-gate/platforms2}
 export PATH=$HOME/.cargo/bin:$PATH CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
 
 if [ "${1:-}" = clean ]; then rm -rf "$P"; echo "removed $P"; exit 0; fi
@@ -41,6 +43,12 @@ export CC_aarch64_apple_darwin=$P/wrap/zcc-mac-arm AR_aarch64_apple_darwin=$P/wr
 export CC_x86_64_apple_darwin=$P/wrap/zcc-mac-x64 AR_x86_64_apple_darwin=$P/wrap/zar
 
 if has windows; then
+	# an undecorated window that is maximized must stop above the taskbar: winit 0.30 clamps the client area to the monitor's
+	# work area (rcWork) in WM_NCCALCSIZE; the launcher relies on that instead of maximizing by hand. Fail if an update drops it.
+	winit=$(ls -d "$HOME"/.cargo/registry/src/*/winit-"$(sed -n '/^name = "winit"/{n;s/version = "\(.*\)"/\1/p}' "$rs/Cargo.lock" | head -1)" | head -1)
+	grep -q "monitor_info.monitorInfo.rcWork" "$winit/src/platform_impl/windows/event_loop.rs" \
+		&& echo "ok   winit keeps maximized undecorated windows inside the work area ($winit)" \
+		|| { echo "FAIL winit no longer clamps a maximized undecorated window to rcWork: the launcher would cover the taskbar"; exit 1; }
 	echo "== x86_64-pc-windows-msvc (debug and release)"
 	(cd "$rs" && cargo check --target x86_64-pc-windows-msvc --workspace --all-targets && cargo check --release --target x86_64-pc-windows-msvc -p velo-app)
 fi
@@ -69,6 +77,10 @@ if has test; then
 	echo "== the tests that ask the platform-specific decisions about Windows and macOS (run here, on Linux)"
 	(unset CARGO_TARGET_DIR; cd "$rs" && cargo test -p velo-core --lib -- os:: rules:: paths:: runtime:: natives:: \
 		&& cargo test -p velo-system --lib -- open:: platform:: folder_access:: windows:: update_service:: app_update:: \
-		&& cargo test -p velo-app -- game_window:: && cargo test -p velo-ui --lib -- manual_resize::)
+		&& cargo test -p velo-app -- game_window:: && cargo test -p velo-ui --lib -- manual_resize:: \
+		&& cargo test -p velo-system --test macos_layout)
+fi
+if has package; then
+	bash "$here/package.sh"
 fi
 echo "done; \`gate/platforms/check.sh clean\` removes $P"

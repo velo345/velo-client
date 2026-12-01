@@ -245,7 +245,7 @@ pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, fol
     ui.rebuild(container, &[loading]);
     let (mc, id) = (data::version_of(instance).to_string(), data::id_of(instance).to_string());
     let env = crate::app::app().env.clone();
-    let tour = crate::app::app().tour;
+    let tour = crate::app::app().tour && !crate::gate_flow::network();
     let (p, m) = (project_id.clone(), mc.clone());
     widgets::background(
         ui,

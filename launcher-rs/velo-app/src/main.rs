@@ -53,7 +53,8 @@ impl Hooks for UiHooks {
 
 fn environment(args: &[String]) -> (EnvRef, Option<velo_system::update_service::Install>) {
     let exe = std::env::current_exe().unwrap_or_default();
-    let beside = exe.parent().map(PathBuf::from).unwrap_or_default();
+    // beside the executable; inside a macOS .app: Contents/Resources (app_update::data_dir)
+    let beside = app_update::data_dir(velo_system::platform::Os::current(), &exe).unwrap_or_default();
     let install = app_update::detect_install(args);
     let dirs = install.as_ref().and_then(|i| app_update::dirs(i, &exe));
     let resources = flags::get("velo.resources").map(PathBuf::from).unwrap_or_else(|| {
@@ -135,12 +136,22 @@ fn main() {
     let placement = config.clone();
     velo_ui::app::on_exit(move || {
         app::stop();
+        velo_ui::perf::mark("stopped");
         app::save_window_placement(&placement);
         velo_system::instant_play::shutdown();
+        velo_ui::perf::mark("instant_play_down");
         app::stop_social();
+        velo_ui::perf::mark("social_down");
     });
     let result = velo_ui::app::run(ui, move |ui| {
         app::start(ui, boot);
+        // the window opened on a simpler graphics setup than the first choice (old driver, remote desktop, VM): say so once
+        widgets::later(ui, 2500.0, |ui| {
+            if let Some(note) = velo_ui::app::graphics_fallback() {
+                velo_system::log::info(note);
+                shell::toasts::show(ui, app::app().content(), "info", "#ffb454", "Velo Client runs in a compatibility graphics mode. Updating your graphics driver gives the best look and speed.");
+            }
+        });
         // dev only (gate/flows/panic.sh): a handler that panics on the UI thread, N ms after the start
         #[cfg(debug_assertions)]
         if let Some(ms) = flags::get("velo.forcePanic").and_then(|v| v.parse::<f64>().ok()) {
@@ -150,10 +161,11 @@ fn main() {
     velo_ui::perf::mark("loop_ended");
     if let Err(e) = result {
         velo_system::log::info(format!("The window could not open: {e}"));
-        fatal_dialog(&format!("Velo Client could not open its window.\n\n{e}\n\nThe graphics driver needs OpenGL 3.3 (or OpenGL ES): update it, then start the launcher again."));
+        fatal_dialog(&format!("Velo Client could not open its window.\n\n{e}\n\nVelo Client tried OpenGL 3.3, the graphics driver\u{27}s default OpenGL and OpenGL ES, with and without software renderers. Update the graphics driver (a remote desktop or virtual machine without a GPU has none), then start the launcher again."));
         std::process::exit(1);
     }
     velo_ui::app::run_exit_hook();
     ui = Ui::bare();
     drop(ui);
+    velo_ui::perf::mark("ui_dropped");
 }

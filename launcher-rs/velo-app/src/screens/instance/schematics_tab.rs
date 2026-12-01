@@ -362,7 +362,7 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
         let loading = crate::screens::skeleton_more::grid(ui, 8, 190.0, 230.0);
         ui.rebuild(results, &[loading]);
         let text = ui.get_text(query);
-        let tour = crate::app::app().tour;
+        let tour = crate::app::app().tour && !crate::gate_flow::network();
         widgets::background(
             ui,
             move || if tour { Ok(Vec::new()) } else { schematic::search(&text).map_err(|e| e.to_string()) },

@@ -50,6 +50,9 @@ struct Gl {
     config: Config,
     context: PossiblyCurrentContext,
     skia: gpu::DirectContext,
+    /// The pixel format has an alpha channel the compositor honours: a see-through window works. Not on every WGL / CGL
+    /// setup - then such a window opens opaque (`VELO_UI_FORCE_OPAQUE=1` forces that, for the gate).
+    transparent_ok: bool,
 }
 
 struct App {
@@ -98,6 +101,115 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
     }
 }
 
+/// Set when the window opened with something less than a hardware 3.3 core context: what was tried and what is in use.
+static FALLBACK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The fallback note, if the launcher runs on a simpler graphics setup than the first choice (log it, tell the player).
+pub fn graphics_fallback() -> Option<String> {
+    FALLBACK.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// `VELO_UI_FORCE_OPAQUE=1`: behave as if the pixel format had no alpha channel (gate: the opaque fallback on Linux).
+fn force_opaque() -> bool {
+    std::env::var_os("VELO_UI_FORCE_OPAQUE").is_some_and(|v| v == "1")
+}
+
+/// The GL contexts to try on a display, best first: a 3.3 core context (what Skia and the glass shaders are written for;
+/// Windows and macOS give it on every real GPU driver), then whatever the driver gives by default (an older / compatibility
+/// context: Intel parts and VMs that stop at 3.1 - 3.2), then OpenGL ES. `VELO_UI_GL_TIERS=<n>` skips the first n (gate).
+fn context_attempts(raw: Option<raw_window_handle::RawWindowHandle>) -> Vec<(&'static str, glutin::context::ContextAttributes)> {
+    let skip = std::env::var("VELO_UI_GL_TIERS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+    let all = vec![
+        ("OpenGL 3.3 core", ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3)))).build(raw)),
+        ("OpenGL (the driver's default version)", ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(None)).build(raw)),
+        ("OpenGL ES", ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(None)).build(raw)),
+    ];
+    all.into_iter().skip(skip).collect()
+}
+
+/// The first window, which also decides the GL setup every later window shares. Every step can fail on a real machine
+/// (remote desktops and VMs without a GPU driver have only OpenGL 1.1), so each failure moves on to the next, more
+/// forgiving try instead of ending the launcher: pixel formats (hardware with alpha, any with alpha, no alpha, software
+/// renderers) x contexts (3.3 core, default, ES) - a window that failed is dropped, because a pixel format cannot be
+/// taken off a window once set. Hardware formats always rank before software ones.
+fn first_window(event_loop: &ActiveEventLoop, attributes: &WindowAttributes) -> Result<(Window, Surface<WindowSurface>, Gl), String> {
+    let templates: [(&str, ConfigTemplateBuilder); 3] = [
+        ("with alpha", ConfigTemplateBuilder::new().with_alpha_size(8)),
+        ("without alpha", ConfigTemplateBuilder::new()),
+        ("software renderers", ConfigTemplateBuilder::new().prefer_hardware_accelerated(Some(false))),
+    ];
+    let mut tried: Vec<String> = Vec::new();
+    for (format, template) in templates {
+        let picked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            DisplayBuilder::new().with_window_attributes(Some(attributes.clone())).build(event_loop, template, |configs| {
+                // hardware first; then see-through capable; no multisampling (Skia anti-aliases itself)
+                configs
+                    .min_by_key(|c| (!c.hardware_accelerated(), !c.supports_transparency().unwrap_or(false), c.num_samples()))
+                    .expect("no GL config")
+            })
+        }));
+        let (window, config) = match picked {
+            Ok(Ok((Some(window), config))) => (window, config),
+            Ok(Ok((None, _))) => {
+                tried.push(format!("pixel format {format}: no window"));
+                continue;
+            }
+            Ok(Err(e)) => {
+                tried.push(format!("pixel format {format}: {e}"));
+                continue;
+            }
+            Err(_) => {
+                tried.push(format!("pixel format {format}: none available"));
+                continue;
+            }
+        };
+        let display = config.display();
+        let surface = match window.build_surface_attributes(Default::default()).map_err(|e| e.to_string()).and_then(|a| {
+            unsafe { display.create_window_surface(&config, &a) }.map_err(|e| e.to_string())
+        }) {
+            Ok(surface) => surface,
+            Err(e) => {
+                tried.push(format!("pixel format {format}: no surface ({e})"));
+                continue;
+            }
+        };
+        let Ok(raw) = window.window_handle().map(|h| h.as_raw()) else {
+            tried.push(format!("pixel format {format}: no window handle"));
+            continue;
+        };
+        for (api, attrs) in context_attempts(Some(raw)) {
+            let context = match unsafe { display.create_context(&config, &attrs) }.map_err(|e| e.to_string()).and_then(|c| c.make_current(&surface).map_err(|e| e.to_string())) {
+                Ok(context) => context,
+                Err(e) => {
+                    tried.push(format!("{api} ({format}): {e}"));
+                    continue;
+                }
+            };
+            let interface = gpu::gl::Interface::new_load_with(|name| {
+                // Skia would otherwise ask the EGL library about a display that is not its current one and crash
+                if name == "eglGetCurrentDisplay" {
+                    return std::ptr::null();
+                }
+                display.get_proc_address(&CString::new(name).expect("name"))
+            });
+            let Some(mut skia) = interface.and_then(|i| gpu::direct_contexts::make_gl(i, None)) else {
+                tried.push(format!("{api} ({format}): the context opened but Skia cannot draw with it (too old)"));
+                continue;
+            };
+            skia.set_resource_cache_limit(96 * 1024 * 1024);
+            crate::perf::mark("gl_ready");
+            let transparent_ok = !force_opaque() && config.supports_transparency().unwrap_or(false);
+            if !tried.is_empty() || api != "OpenGL 3.3 core" {
+                let note = format!("graphics fallback in use: {api}, pixel format {format}; before that: {}", tried.join("; "));
+                eprintln!("[ui] {note}");
+                *FALLBACK.lock().unwrap_or_else(|e| e.into_inner()) = Some(note);
+            }
+            return Ok((window, surface, Gl { config: config.clone(), context, skia, transparent_ok }));
+        }
+    }
+    Err(format!("No OpenGL context could be opened. Tried: {}", tried.join("; ")))
+}
+
 impl App {
     fn open_missing(&mut self, event_loop: &ActiveEventLoop) {
         let wanted: Vec<usize> = (0..self.ui.windows.len())
@@ -114,10 +226,11 @@ impl App {
 
     fn attributes(&self, id: WindowId) -> WindowAttributes {
         let spec = &self.ui.windows[id.0].spec;
+        let transparent = spec.transparent && self.gl.as_ref().map_or(!force_opaque(), |g| g.transparent_ok);
         let mut a = Window::default_attributes()
             .with_title(&spec.title)
             .with_decorations(!spec.undecorated && !spec.transparent)
-            .with_transparent(spec.transparent)
+            .with_transparent(transparent)
             .with_resizable(spec.resizable)
             .with_inner_size(LogicalSize::new(spec.width, spec.height))
             .with_visible(false);
@@ -172,51 +285,20 @@ impl App {
         }
         let attributes = self.attributes(id);
         crate::perf::mark("opening_window");
-        let (window, config) = match &self.gl {
+        let (window, surface) = match &self.gl {
             Some(gl) => {
                 let window = glutin_winit::finalize_window(event_loop, attributes, &gl.config).map_err(|e| e.to_string())?;
-                (window, gl.config.clone())
+                let surface_attributes = window.build_surface_attributes(Default::default()).map_err(|e| e.to_string())?;
+                let surface = unsafe { gl.config.display().create_window_surface(&gl.config, &surface_attributes) }.map_err(|e| e.to_string())?;
+                gl.context.make_current(&surface).map_err(|e| e.to_string())?;
+                (window, surface)
             }
             None => {
-                let template = ConfigTemplateBuilder::new().with_alpha_size(8);
-                let (window, config) = DisplayBuilder::new()
-                    .with_window_attributes(Some(attributes))
-                    .build(event_loop, template, |configs| {
-                        // no multisampling (Skia anti-aliases itself); prefer a config that can be see-through
-                        configs
-                            .min_by_key(|c| (!c.supports_transparency().unwrap_or(false), c.num_samples()))
-                            .expect("no GL config")
-                    })
-                    .map_err(|e| e.to_string())?;
-                (window.ok_or("no window")?, config)
+                let (window, surface, gl) = first_window(event_loop, &attributes)?;
+                self.gl = Some(gl);
+                (window, surface)
             }
         };
-        let display = config.display();
-        let surface_attributes = window.build_surface_attributes(Default::default()).map_err(|e| e.to_string())?;
-        let surface = unsafe { display.create_window_surface(&config, &surface_attributes) }.map_err(|e| e.to_string())?;
-        if self.gl.is_none() {
-            let raw = window.window_handle().map_err(|e| e.to_string())?.as_raw();
-            let attrs = ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3)))).build(Some(raw));
-            let fallback = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(None)).build(Some(raw));
-            let context = unsafe { display.create_context(&config, &attrs).or_else(|_| display.create_context(&config, &fallback)) }
-                .map_err(|e| e.to_string())?
-                .make_current(&surface)
-                .map_err(|e| e.to_string())?;
-            let interface = gpu::gl::Interface::new_load_with(|name| {
-                // Skia would otherwise ask the EGL library about a display that is not its current one and crash
-                if name == "eglGetCurrentDisplay" {
-                    return std::ptr::null();
-                }
-                display.get_proc_address(&CString::new(name).expect("name"))
-            })
-            .ok_or("no GL interface")?;
-            let mut skia = gpu::direct_contexts::make_gl(interface, None).ok_or("no Skia GL context")?;
-            skia.set_resource_cache_limit(96 * 1024 * 1024);
-            crate::perf::mark("gl_ready");
-            self.gl = Some(Gl { config: config.clone(), context, skia });
-        } else if let Some(gl) = &self.gl {
-            gl.context.make_current(&surface).map_err(|e| e.to_string())?;
-        }
         if let Some(gl) = &self.gl {
             let _ = surface.set_swap_interval(&gl.context, SwapInterval::Wait(NonZeroU32::MIN));
         }
@@ -270,7 +352,7 @@ impl App {
         let scale = shown.window.scale_factor() as f32;
         let canvas = surface.canvas();
         canvas.save();
-        let transparent = self.ui.windows.get(shown.id.0).is_some_and(|w| w.spec.transparent);
+        let transparent = gl.transparent_ok && self.ui.windows.get(shown.id.0).is_some_and(|w| w.spec.transparent);
         canvas.clear(if transparent { skia_safe::Color::TRANSPARENT } else { skia_safe::Color::BLACK });
         canvas.scale((scale, scale));
         self.ui.frame_deadline.remove(&shown.id.0);

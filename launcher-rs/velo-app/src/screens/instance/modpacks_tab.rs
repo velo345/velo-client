@@ -118,7 +118,7 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
             };
             let mc = data::version_of(&tab.instance).to_string();
             let (tab, offset, generation) = (tab.clone(), offset.clone(), generation.clone());
-            let tour = crate::app::app().tour;
+            let tour = crate::app::app().tour && !crate::gate_flow::network();
             widgets::background(
                 ui,
                 move || {

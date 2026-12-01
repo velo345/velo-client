@@ -163,25 +163,55 @@ impl Job {
         // many narrow bands taken in turn: the figure sits in the middle, equal slices would leave threads idle
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(10).min((h / 16).max(1));
         let rows_per_band = (h / (threads * 6)).max(8);
+        let mut argb = vec![0u32; w * h];
+        // what a pixel without any triangle resolves to (every sample holds the fill colour)
+        let cleared = {
+            let mut acc = [0u32; 4];
+            for _ in 0..spp {
+                for k in 0..4 {
+                    acc[k] += fill[k] as u32;
+                }
+            }
+            let v = acc.map(|a| (a + spp as u32 / 2) / spp as u32);
+            v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]
+        };
         {
-            let bands: Vec<(usize, &mut [[u8; 4]], &mut [u32])> = color
+            let bands: Vec<(usize, &mut [[u8; 4]], &mut [u32], &mut [u32])> = color
                 .chunks_mut(rows_per_band * w * SAMPLES)
                 .zip(depth.chunks_mut(rows_per_band * w * SAMPLES))
+                .zip(argb.chunks_mut(rows_per_band * w))
                 .enumerate()
-                .map(|(i, (c, d))| (i * rows_per_band, c, d))
+                .map(|(i, ((c, d), out))| (i * rows_per_band, c, d, out))
                 .collect();
             let queue = std::sync::Mutex::new(bands);
             let work = || loop {
-                let Some((y0, c, d)) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
+                let Some((y0, c, d, out)) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
                 let rows = c.len() / (w * SAMPLES);
+                // a band no triangle reaches is neither cleared nor drawn nor resolved (the figure is a small part of
+                // a tall canvas; clearing and resolving every sample of the rest was most of the work)
+                let touched = |tri: &&Tri| !(tri.max_y < y0 as f32 - 1.0 || tri.min_y > (y0 + rows) as f32 + 1.0);
+                if !tris.iter().any(|tri| touched(&tri)) {
+                    out.fill(cleared);
+                    continue;
+                }
                 c.fill(fill);
                 d.fill(raster::DEPTH_MAX);
                 let mut t = Target { w, y0, rows, color: c, depth: d, near, z_scale, samples: spp };
-                for tri in tris.iter() {
-                    if tri.max_y < y0 as f32 - 1.0 || tri.min_y > (y0 + rows) as f32 + 1.0 {
-                        continue;
-                    }
+                for tri in tris.iter().filter(touched) {
                     raster::draw(&mut t, tri, &materials[tri.material as usize], lighting);
+                }
+                // resolve
+                let Target { color: c, .. } = t;
+                for (px, pixel) in out.iter_mut().enumerate() {
+                    let mut acc = [0u32; 4];
+                    for s in 0..spp {
+                        let sample = c[px * SAMPLES + s];
+                        for k in 0..4 {
+                            acc[k] += sample[k] as u32;
+                        }
+                    }
+                    let v = acc.map(|a| (a + spp as u32 / 2) / spp as u32);
+                    *pixel = v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2];
                 }
             };
             std::thread::scope(|s| {
@@ -190,19 +220,6 @@ impl Job {
                 }
                 work();
             });
-        }
-        // resolve
-        let mut argb = Vec::with_capacity(w * h);
-        for px in 0..w * h {
-            let mut acc = [0u32; 4];
-            for s in 0..spp {
-                let c = color[px * SAMPLES + s];
-                for k in 0..4 {
-                    acc[k] += c[k] as u32;
-                }
-            }
-            let v = acc.map(|a| (a + spp as u32 / 2) / spp as u32);
-            argb.push(v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]);
         }
         BUFFERS.with(|b| *b.borrow_mut() = (color, depth));
         Frame { w, h, argb }

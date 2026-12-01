@@ -1,9 +1,10 @@
 #!/bin/bash
 # Start, memory, idle CPU and page-switch timing of the release launcher (and the Java one, for comparison), in a
 # virtual KWin and without any network (`unshare -rn`): no window on the owner's screen, no real account.
-#   gate/perf/run.sh rust [<home seed: smoke|look|empty|corrupt|data>]   -> ~/.cache/velo-rs-gate/perf/rust-<seed>/
-#   gate/perf/run.sh java [idle|nav]                                      -> ~/.cache/velo-rs-gate/perf/java-<mode>/
-# Env: HOME_IDLE (s on Home, default 60), STATIC_IDLE (s on a still page, default 30).
+#   gate/perf/run.sh rust [smoke|empty|corrupt|data]   -> ~/.cache/velo-rs-gate/perf/rust-<home>/    (needs target/release)
+#   gate/perf/run.sh java [idle|nav]                   -> ~/.cache/velo-rs-gate/perf/java-<mode>/    (SEED=empty|corrupt|data for its home)
+# Env: HOME_IDLE (s on Home, default 60), STATIC_IDLE (s on a still page, default 25), PERF_THREADS=1 (per-thread CPU),
+# PERF_STRACE=1 [PERF_STRACE_E=openat,...] (strace -f of the launcher). Then: analyze.py <folder>.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 mode=${1:-rust}; kind=${2:-smoke}
@@ -39,9 +40,11 @@ inner=$out/inner.sh
 if [ "$mode" = rust ]; then
 cat > "$inner" <<INNER
 #!/bin/bash
+# XWayland starts on its first client: wake it first, as a real desktop has it running already (both launchers)
+xwininfo -root >/dev/null 2>&1; sleep 1
 env -i HOME=$home PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=\$XDG_RUNTIME_DIR WAYLAND_DISPLAY=\$WAYLAND_DISPLAY DISPLAY=\${DISPLAY:-} \\
 	JAVA_HOME=$JH RUST_BACKTRACE=1 VELO_PERF=$out/perf.log \\
-	unshare -rn timeout 400 $bin -Dvelo.dev=true -Dvelo.resources=$res -Dvelo.perfTag=$tag ${RUST_FLAGS:--Dvelo.perfTour=$hi,$si} > $out/run.log 2>&1
+	unshare -rn timeout 400 ${PERF_STRACE:+strace -f -ttt -e trace=${PERF_STRACE_E:-openat,connect,execve,mmap} -o $out/strace.txt} $bin -Dvelo.dev=true -Dvelo.resources=$res -Dvelo.perfTag=$tag ${RUST_FLAGS:--Dvelo.perfTour=$hi,$si} > $out/run.log 2>&1
 echo \$? > $out/exitcode
 INNER
 comm=velo-launcher
@@ -51,6 +54,8 @@ extra=""; run=$((hi + 25))
 if [ "$kind" = nav ]; then extra="-Dvelo.launcherTour=$out/tour -Dvelo.launcherTourOnly=11-navtiming -Dvelo.navRounds=3 -Dvelo.launcherTourStay=$si"; run=$((si + 120)); fi
 cat > "$inner" <<INNER
 #!/bin/bash
+# XWayland starts on its first client: wake it first, as a real desktop has it running already (both launchers)
+xwininfo -root >/dev/null 2>&1; sleep 1
 env HOME=$home unshare -rn timeout $run $JH/bin/java -Duser.home=$home -Dvelo.serverUrl=http://127.0.0.1:9 -Dvelo.perfTag=$tag $extra $OPTS \\
 	-cp $APP/launcher.jar:$APP/gson-2.11.0.jar:$APP/webp-imageio-0.1.6.jar:$APP/error_prone_annotations-2.27.0.jar net.veloclient.launcher.LauncherApp > $out/run.log 2>&1
 echo \$? > $out/exitcode

@@ -14,8 +14,7 @@ cargo check --all-targets                            # must stay green
 cargo build -p velo-app                              # debug: for gates; 3D is slow there (see below)
 ```
 
-Never run Gradle from here. Linux needs `libxkbcommon`, X11 or Wayland and OpenGL (the same as any GL program); the window
-prefers X11 (XWayland) like JavaFX does, so window positions work.
+Never run Gradle from here. Linux needs OpenGL 3.3 (or ES) and X11 / XWayland: the window prefers X11 like JavaFX does, so window positions work.
 
 `velo-launcher [-Dkey=value ...] [--launch <profile>] [--hidden|--visible|--ai --ai-port N]`. `-D` flags are read
 like Java's system properties (`velo_system::flags`); the ones that matter:
@@ -81,7 +80,7 @@ The numbers are in the Performance table of the parity doc.
 
 ## How it differs from Java on purpose
 
-* **One process, no JVM.** Start is the binary (about 10 ms to `main`); no runtime folder, no AppCDS, no `ClassPreloader`.
+* **One process, no JVM.** Start is the binary (under 10 ms to `main`); no runtime folder, no AppCDS, no `ClassPreloader`.
 * **Window loop** (`velo-ui/src/app.rs`): draws only when something changed and sleeps otherwise. With only
   once-a-second timers left it wakes when the next one is due, not at 60 Hz. Java's `RenderGate` still exists as
   `render_gate`: after 30 s without input (or unfocused / minimised) the decorative animations pause and the loop sleeps.

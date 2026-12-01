@@ -3,6 +3,12 @@
 
 use velo_ui::prelude::*;
 
+/// Gate only (`-Dvelo.flows=true`): the tour's offline shortcuts for Modrinth / PhantomMarket lookups are off, so the flows
+/// compare the requests Java's tour sends for real (Java has no such shortcut).
+pub fn network() -> bool {
+    velo_system::flags::get("velo.flows").is_some()
+}
+
 pub fn type_into(ui: &mut Ui, win: WindowId, want: &str) {
     let Some((selector, text)) = want.split_once('=') else { return };
     let nth: usize = selector.split_once('#').and_then(|(_, n)| n.parse().ok()).unwrap_or(0);
@@ -50,7 +56,19 @@ pub fn press(ui: &mut Ui, win: WindowId, path: &str) -> bool {
         if let Some(i) = paths.iter().position(|p| *p == at) {
             match ui.type_name(ids[i]) {
                 "MenuButton" => return false,
-                "Button" | "ToggleButton" | "CheckBox" | "RadioButton" | "Hyperlink" => {
+                // JavaFX's `fire()`: a check box or toggle switches first, then the action runs (`Ui::fire` only runs the action)
+                "ToggleButton" | "CheckBox" => {
+                    let on = ui.is_selected(ids[i]);
+                    ui.set_selected(ids[i], !on);
+                    ui.fire(ids[i]);
+                    return true;
+                }
+                "RadioButton" => {
+                    ui.set_selected(ids[i], true);
+                    ui.fire(ids[i]);
+                    return true;
+                }
+                "Button" | "Hyperlink" => {
                     ui.fire(ids[i]);
                     return true;
                 }

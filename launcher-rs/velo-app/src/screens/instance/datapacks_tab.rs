@@ -413,7 +413,7 @@ fn show_detail(ui: &mut Ui, tab: &Rc<Tab>, project_id: String) {
     ui.rebuild(tab.container, &[loading]);
     let dir = datapacks_dir(&tab.instance, &world);
     let (p, mc) = (project_id.clone(), data::version_of(&tab.instance).to_string());
-    let tour = crate::app::app().tour;
+    let tour = crate::app::app().tour && !crate::gate_flow::network();
     let t = tab.clone();
     let d = dir.clone();
     widgets::background(

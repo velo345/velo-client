@@ -75,7 +75,10 @@ def seed_home(side, flow):
     for rel, content in flow.get('seed', {}).items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content if isinstance(content, str) else json.dumps(content))
+        if isinstance(content, bytes):
+            p.write_bytes(content)
+        else:
+            p.write_text(content if isinstance(content, str) else json.dumps(content))
     return home
 
 
@@ -140,7 +143,8 @@ exit $code
                     '--height', '1080', '--exit-with-session', str(inner)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=400)
     subprocess.run([os.path.expanduser('~/.cache/velo-bench/bench/cleanup.sh')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     collect_texts('java', name, out)
-    shutil.rmtree(out, ignore_errors=True)
+    if not os.environ.get('FLOW_KEEP'):
+        shutil.rmtree(out, ignore_errors=True)
     return log
 
 
@@ -272,9 +276,22 @@ def main():
         rget = sorted({norm(e['request']) for e in rreq if e['request'].startswith('GET ')})
         diff('GET paths (information)', jget, rget)
         seed_tree = tree(seed_home('seed', flow), flow.get('tree', ('instances',)))
+        skip = flow.get('tree_ignore')
+        if skip:
+            # files whose Java record is timing-dependent (Java bug, see the parity doc): left out of both sides, Rust's own is checked below
+            jtree = {k: v for k, v in jtree.items() if not re.search(skip, k)}
+            rtree = {k: v for k, v in rtree.items() if not re.search(skip, k)}
         changed = sorted(set(jtree) | set(rtree))
         ok = diff('files left behind (new or changed against the start)', [f'{f}: {jtree.get(f, "(gone)")}' for f in changed if jtree.get(f) != seed_tree.get(f)],
                   [f'{f}: {rtree.get(f, "(gone)")}' for f in changed if rtree.get(f) != seed_tree.get(f)]) and ok
+        for key, wanted in flow.get('rust_has', {}).items():
+            got = (homes / 'home-rust' / '.velo-client-dev' / key)
+            body = got.read_text() if got.exists() else ''
+            lacking = [w for w in wanted if w not in body]
+            if lacking:
+                print(f'  RUST FILE {key} lacks {lacking}')
+                ok = False
+        nfiles = len([f for f in changed if jtree.get(f) != seed_tree.get(f)])
         for step in flow.get('texts', ()):
             jt, rt = TEXTS.get(('java', name), {}).get(step), TEXTS.get(('rust', name), {}).get(step)
             if jt is None or rt is None:
@@ -288,7 +305,7 @@ def main():
                 print(f'  {side.upper()} LOG PROBLEMS: ' + ' | '.join(found[:6]))
                 ok = False
         ok = ok and code == 0 and (len(jmut) > 0 or flow.get('tree_only'))
-        print(f'{"same" if ok else "FAILED"}: {name}  ({len(jmut)} java / {len(rmut)} rust mutating requests, rust exit {code})')
+        print(f'{"same" if ok else "FAILED"}: {name}  ({len(jmut)} java / {len(rmut)} rust mutating requests, {nfiles} files changed on both sides, rust exit {code})')
         bad += not ok
     sys.exit(1 if bad else 0)
 

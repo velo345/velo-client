@@ -36,16 +36,58 @@ pub fn platform(os: Os) -> &'static str {
     }
 }
 
+/// Where a launcher keeps what ships beside its executable (`resources/`, `runtime/`): next to the executable, except
+/// in a macOS bundle (`<name>.app/Contents/MacOS/<exe>`), where Apple's rules put data in `Contents/Resources` - files
+/// in `Contents/MacOS` have to be code, or `codesign --verify --deep --strict` rejects the bundle. The decision is the
+/// executable's path shape on macOS only, so a test on Linux asks it with `Os::Mac`.
+pub fn data_dir(os: Os, exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    match bundle_contents(os, dir) {
+        Some(contents) => Some(contents.join("Resources")),
+        None => Some(dir.to_path_buf()),
+    }
+}
+
+/// `<x>.app/Contents` when `macos_dir` is the `Contents/MacOS` folder of a bundle (macOS only).
+fn bundle_contents(os: Os, macos_dir: &Path) -> Option<&Path> {
+    if !os.is_mac() || macos_dir.file_name()? != "MacOS" {
+        return None;
+    }
+    let contents = macos_dir.parent()?;
+    (contents.file_name()? == "Contents" && contents.parent()?.extension()? == "app").then_some(contents)
+}
+
+/// macOS: `exe` sits in a whole `.app` (`Contents/MacOS/<exe>` with `Contents/Info.plist`). False on every other system.
+pub fn in_app_bundle(os: Os, exe: &Path) -> bool {
+    exe.parent().and_then(|dir| bundle_contents(os, dir)).is_some_and(|contents| contents.join("Info.plist").is_file())
+}
+
+/// Is `exe` an installed (packaged) launcher? A manifest sits next to it; inside a macOS bundle nothing but code may
+/// sit in `Contents/MacOS`, so the bundle's own `Contents/Info.plist` says it. A build from the source tree has neither.
+pub fn is_packaged(os: Os, exe: &Path) -> bool {
+    let Some(dir) = exe.parent() else {
+        return false;
+    };
+    if os.is_mac() && bundle_contents(os, dir).is_some() {
+        return in_app_bundle(os, exe);
+    }
+    dir.join(MANIFEST).is_file()
+}
+
 /// The installed launcher, if this process is one: the arguments a hop passed, else a manifest next to the
 /// executable (a build from the source tree has none).
 pub fn detect_install(args: &[String]) -> Option<Install> {
+    detect_install_for(Os::current(), args)
+}
+
+pub fn detect_install_for(os: Os, args: &[String]) -> Option<Install> {
     let arg = |prefix: &str| args.iter().find_map(|a| a.strip_prefix(prefix)).map(str::to_string);
     let hop = arg(HOP_ARG);
     if let Some(exe) = arg(INSTALLED_ARG) {
         return Some(Install { exe: exe.into(), hop });
     }
     let exe = std::env::current_exe().ok()?;
-    exe.parent()?.join(MANIFEST).is_file().then_some(Install { exe, hop })
+    is_packaged(os, &exe).then_some(Install { exe, hop })
 }
 
 /// Folders for `Env::new` in a packaged launcher: the bundled files come from the running version's own folder
@@ -60,7 +102,11 @@ pub struct Dirs {
 }
 
 pub fn dirs(install: &Install, running_exe: &Path) -> Option<Dirs> {
-    Some(Dirs { resources: running_exe.parent()?.join("resources"), java_home: install.exe.parent()?.join("runtime") })
+    dirs_for(Os::current(), install, running_exe)
+}
+
+pub fn dirs_for(os: Os, install: &Install, running_exe: &Path) -> Option<Dirs> {
+    Some(Dirs { resources: data_dir(os, running_exe)?.join("resources"), java_home: data_dir(os, &install.exe)?.join("runtime") })
 }
 
 pub fn supported(updater: &Updater) -> bool {
@@ -265,6 +311,11 @@ fn check(updater: &Updater, dir: &Path, version: &str) -> Result<()> {
     let binary = manifest.get("binary").and_then(Value::as_str).unwrap_or("velo-launcher");
     if !safe_entry(binary) || !dir.join(binary).is_file() {
         bail!("The update has no {binary} (version {version})");
+    }
+    // macOS: the unpacked version must be a whole .app - run outside one the Dock shows a bare executable and the
+    // plist keys (Retina, icon, automation text) are gone
+    if updater.os.is_mac() && !in_app_bundle(updater.os, &dir.join(binary)) {
+        bail!("The update is not a macOS app bundle ({binary}) - this update needs the installer");
     }
     #[cfg(unix)]
     {

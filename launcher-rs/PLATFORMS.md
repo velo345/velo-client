@@ -78,7 +78,7 @@ with a faked system.
 ### Known deviations that stay (decided or not decidable here)
 
 * **Windows maximize**: Java glides its own bounds to the screen's usable area and never uses the system maximize; Rust asks
-  the window manager. An undecorated window that is maximized by the system may cover the taskbar. Check it (list below).
+  the window manager. Fixed, see section 3 (winit clamps a maximized undecorated window to the monitor's work area).
 * **No drag-to-top maximize, no un-maximize-by-dragging with the pointer under the grab point** on Windows and macOS (Java's
   chrome does both by hand on every OS but Linux; Rust uses the system's move, `drag_window`, which on Windows ends with
   the system's own snapping and on macOS does not snap). Cosmetic.
@@ -87,94 +87,75 @@ with a faked system.
 * **Instant Play on logoff / SIGTERM**: Unix signals end the parked game before the launcher; Windows' logoff message is
   not handled (the system ends the game with the session anyway).
 * **`properties` comment line** writes "UTC" as the zone on Windows (Java: the local zone abbreviation). The line is a comment.
-* **Software rendering**: none. The GL context needs OpenGL 3.3 or GLES (section 3).
+* **Software rendering**: no raster presenter. The launcher draws with Skia on OpenGL; where only OpenGL 1.1 exists (remote
+  desktop, VM without a GPU driver) it says so in a message and ends (section 3). The Java launcher would run there in software.
 
-## 3. Risks, in the order they would hurt
+## 3. Fixed since the first audit, and how each was verified (2026-12-01, second round)
 
-**macOS**
-1. **Bundle layout.** The workflow puts `resources/`, `runtime/` and the manifest into `Contents/MacOS` next to the binary, because
-   the launcher looks for them beside its own executable (`main.rs` `environment`, `app_update::dirs`). `codesign` does not
-   like unsealed files there, and a bundle that does not verify can show as "damaged" after a browser download. The workflow
-   therefore makes signing and verifying warnings, not errors. The clean fix is to move the data to `Contents/Resources` and
-   make the two lookups try `../Resources` on macOS (a code change in velo-app/velo-system, not done here).
-2. **App-zip updates leave the bundle.** The hop `exec`s `launcher-native/<v>/velo-launcher`, outside the `.app`: after the
-   first update the Dock shows a plain executable (no icon, no name from the plist). For whoever owns the updater.
-3. **GL.** A 3.3 core context through glutin's CGL is unverified, as is Skia's GL interface on it.
-4. **Audio.** rodio / cpal on CoreAudio is compiled for the first time by CI.
-5. **Gatekeeper.** Ad-hoc signed and not notarised: a browser download needs "right-click > Open" once. Owner decision.
-6. Minimize of a borderless window, native fullscreen, the app menu (winit's default one) and `Cmd+Q` behaviour are unverified.
-7. `GameWindow.focus` runs `osascript` and needs the Automation permission once (`NSAppleEventsUsageDescription` is set).
+Everything in this table is checked on this Linux PC; `gate/platforms/check.sh [windows] [mac] [test] [package]`,
+`gate/platforms/package.sh` and `gate/platforms/gl_fallback.sh` run it all (results in section 7).
 
-**Windows**
-1. **GL.** A WGL 3.3 context must open on the graphics driver in use; remote desktops and some virtual machines only have
-   OpenGL 1.1. Without it the launcher now says so in a message box and exits; the Java launcher would run in software.
-2. **Transparent undecorated window** with WGL: drawn clear on a transparent surface; unverified.
-3. **SmartScreen** warns about the unsigned installer and exe. Owner decision.
-4. **Stale Java files**: the Rust installer has the same Inno `AppId` and the same Start menu / shortcut names as the Java one, so
-   it installs over the Java folder, but the Java files (`Velo Client Launcher.exe`, `app/`) stay in it. Harmless, 100 MB.
-5. `package-native.sh` runs in Git Bash: `uname` -> `windows-x64`, `python` fallback, no `unzip` (replaced by Python); the Inno
-   step was never run (token substitution only).
+| Risk | Fix | Verified by |
+|---|---|---|
+| **macOS bundle layout**: `resources/`, `runtime/` and the manifest sat in `Contents/MacOS`; codesign rejects data in a code location | `package-native.sh` builds the whole `.app`: `Contents/{Info.plist, MacOS/velo-launcher, Resources/{resources/, runtime/, Logo.icns}}`. `velo_system::app_update::{data_dir, is_packaged, dirs_for}` look in `Contents/Resources` on a Mac; "installed" there means `Contents/Info.plist` (a manifest in `Contents/MacOS` would be a data file in a code location). Apple's rule (TN2206): `Contents/MacOS` holds code only, code elsewhere is sealed as data. The jlink runtime therefore sits in `Contents/Resources/runtime` (sealed as data, every Mach-O in it signed first); Java's jpackage puts it in `Contents/runtime/Contents/Home`, a nested-bundle shape not worth copying | `packaging/check_package.py` (bundle root = `Contents` only; Contents = Info.plist / MacOS / Resources / _CodeSignature; MacOS = the one executable, executable bit, real Mach-O of the right CPU; plist keys, versions 1-3 integers, `.icns`, Retina flag; no stray / symlink-out / `.DS_Store`; manifest = tree) on stage and install folders of both CPUs and the tester flavour, built with real Mach-O stand-ins (Zig) and a real jlink runtime; 13 negative cases (data in `MacOS`, old layout, missing icon / key, bad version, symlink, root file, tampered / added file after signing, non-Mach-O executable ...) are each refused; the launcher's own lookups are asked through `layout_probe` (velo-system example) and every answer must exist in the tree; 5 Rust tests with `Os::Mac` (`velo-system/tests/macos_layout.rs`) |
+| macOS signing in CI only warned | `package-native.sh` signs inside out (runtime Mach-O files, then the bundle; `xattr -cr` first), then `codesign --verify --deep --strict`, and **exits 1 on failure**; the workflow verifies again on the finished folder and runs `check_package.py` before the dmg. Ad hoc by default; with the `APPLE_DEVELOPER_ID_P12_BASE64` / `_P12_PASSWORD` / `APPLE_SIGNING_IDENTITY` secrets: Developer ID, hardened runtime, `packaging/macos/entitlements.plist` (JIT, unsigned memory, no library validation: the game's Java and LWJGL); with `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_SPECIFIC_PASSWORD` too: `notarytool submit --wait`, `stapler staple` | the signer cannot run here; its sealing was rehearsed with `rcodesign` (pinned release, sha256 checked) on the stand-in bundles, and `check_package.py --sealed` re-does what `codesign --verify` finds out: every hash in `_CodeSignature/CodeResources` matches, nothing was added, the executable carries `LC_CODE_SIGNATURE`. `codesign` itself first runs in CI |
+| **macOS update hop** left the bundle (Dock icon, `NSHighResolutionCapable`, automation text gone) | The mac app zip **is** the bundle: it unpacks to `launcher-native/<v>/<name>.app/...`, the manifest's `binary` is `<name>.app/Contents/MacOS/velo-launcher`, and the hop `exec`s that, so the new version runs inside a whole `.app` (own plist, icon, Retina) with its own `Contents/Resources/resources` and the installed bundle's `Contents/Resources/runtime`. `app_update::check` refuses a mac zip whose binary is not in a bundle with an `Info.plist` ("needs the installer"). No write into `/Applications`, so no admin prompt and the installed signature stays intact | `macos_layout.rs`: bundle zip accepted, binary mode forced to 755, `next_hop` points into the bundle, `dirs_for` finds data and the installed Java; the old flat zip and a bundle without `Info.plist` are refused with nothing left behind. `package.sh`: the real packaged zip of both CPUs through the real `install_zip` (`native_zip_check` pretending to be a Mac), then `check_package.py --sealed --probe` on the **unpacked** hop folder (layout, modes and seal survive the zip) |
+| **Windows installer** left the Java launcher's files (`Velo Client Launcher.exe`, `app\`, `runtime\`, ~100 MB) | `[Code]` `RemoveJavaLauncher` at `ssInstall`: only if jpackage's own `{app}\app\launcher.jar` is there, deletes exactly `Velo Client Launcher.exe`, `.ico`, `app\`, `runtime\` (the new `runtime\` is copied right after). Only compiled in with `#define Native`, which only `packaging/make_iss.py` (CI) adds, so the Java build's installer is unchanged (no new `@TOKEN@`). Nothing under `%APPDATA%`: player data, `launcher-app/` hop folders stay | `gate/platforms/check_iss.py`: fills the script as CI does (shared `make_iss.py`) for native and Java, no `@TOKEN@` left, mini-ISPP, every Source glob / bitmap (1x, 2x) / icon / `[Icons]` / `UninstallDisplayIcon` target exists in the packaged tree, Pascal begin/end balance, handlers defined; the deletes are exact names (no wildcard, no bare `{app}`) behind the jpackage marker and run before the files are copied; 6 mutations of the script are each caught; AppId, AppName, install folder, Start menu group, desktop shortcut, uninstall name, per-user install equal the Java installer's, and `make_iss.py`'s tokens equal `launcher/build.gradle`'s own `replace()` calls (drift check). `iscc` is not here: CI compiles the same text, `check_iss.py` runs there before it. Pinned taskbar shortcuts to the old exe name break once (the Start menu / desktop `.lnk` are rewritten) |
+| **Windows maximize** over the taskbar | nothing to add: winit 0.30 answers `WM_NCCALCSIZE` for an undecorated maximized window with the monitor's work area (`rcWork`, picked with `MonitorFromRect`, so the right monitor too); macOS uses `zoom` (resizable) | `check.sh windows` fails if the pinned winit source no longer has that clamp |
+| **GL context** (Windows / macOS): one try, then a silent exit | `velo-ui` `first_window`: pixel formats (hardware first; with alpha, any, software renderers) x contexts (3.3 core, the driver's default version, OpenGL ES), each failure (also an empty config list and a Skia that cannot use the context) moves on, a failed window is dropped (a WGL pixel format cannot be removed from a window). Taking any step but the first logs the tries and shows a toast ("compatibility graphics mode"); if nothing works the message box lists every try. Skia needs a real GL 2.0+ interface, so OpenGL 1.1 stays out of reach (no raster presenter) | `gate/platforms/gl_fallback.sh` in a virtual KWin: with the 3.3 try skipped (`VELO_UI_GL_TIERS=1`) the whole windowed smoke run (24 pages) passes on the default-version context and notes the fallback; with every context skipped (`=3`) the launcher exits 1 with "No OpenGL context could be opened. Tried: ..." |
+| **Transparent undecorated window** (sign-in dialog) if the pixel format has no alpha | `Gl.transparent_ok`: such a window opens opaque and is cleared black instead of see-through | `VELO_UI_FORCE_OPAQUE=1` through the same smoke run (the sign-in window's opaque branch is only compiled and run in the smoke path that opens it; the look of the corners is a real-machine item) |
+| Packaging from Git Bash on Windows | `python3` / `python`, no `unzip`, no `file`; the Windows branch uses only `cp -R`, `find`, `sed` | read against Git Bash's tools; the same script runs unchanged for `windows-x64` on Linux with a PE stand-in (PE magic and x64 machine checked) |
+| SmartScreen, Gatekeeper | docs only, section 6 | |
 
-## 4. Packaging (written, not run; CI only)
+## 4. Packaging (CI only for the signing / Inno steps)
 
-Changed in `.github/workflows/package-launcher-native.yml` and `packaging/package-native.sh` (nothing was triggered or pushed):
+`.github/workflows/package-launcher-native.yml` and `packaging/package-native.sh` (nothing was triggered or pushed):
 
 * macOS bundle named like the Java build's (`Velo Client Launcher.app`, tester `Velo Client Tester.app`; `CFBundleName` "Velo Client" /
   "Velo Tester"; identifier `net.veloclient.launcher` / `net.veloclient.tester`), so "drag it into Applications and replace
-  the old one" (`update_flow.rs`) is true; `CFBundleIconFile` + `Logo.icns` (`Logo-dev.icns`) in `Contents/Resources`
-  (the bundle had no icon); `NSSupportsAutomaticGraphicsSwitching`; `NSAppleEventsUsageDescription`; the runtime's dylibs and
-  tools signed one by one before the bundle; `xattr -cr`; a dmg with the Applications link.
-* the Inno step skips the tester flavour (the Java build does the same).
-* `package-native.sh`: `python3` or `python`, and no `unzip`.
+  the old one" (`update_flow.rs`) is true; `CFBundleIconFile` + `Logo.icns` (`Logo-dev.icns`); `NSHighResolutionCapable`;
+  `NSSupportsAutomaticGraphicsSwitching`; `NSAppleEventsUsageDescription`; `LSMinimumSystemVersion` (11.0 arm64 / 10.12 x64,
+  rustc's own minimums); `CFBundleVersion` = the first three numbers (as jpackage's `--app-version`; the full version is in
+  `VeloLauncherVersion`); a dmg with the Applications link.
+* the Inno step skips the tester flavour (the Java build does the same); the script comes from `make_iss.py`.
+* `package-native.sh`: `--platform` / `--binary` to package stand-ins on Linux (what `gate/platforms/package.sh` does), `check_package.py` after every stage.
 
-Not done, needs a decision: notarisation, Windows code signing, the Windows .exe's version info (Task Manager shows
-"velo-launcher.exe"; jpackage gives the Java one its product name).
+Not done, owner decision: Windows code signing, the Windows .exe's version info (Task Manager shows "velo-launcher.exe").
 
-## 5. Manual test list for the owner
+## 5. What only a real machine can still tell
 
 Take the CI artifact `velo-client-native-windows-latest` / `macos-latest` of a `workflow_dispatch` run (a tester build,
-`tester=true`, installs next to everything else).
+`tester=true`, installs next to everything else). The static parts are no longer in this list.
 
 ### Windows 10 / 11
-
-1. Run `Velo-Client-Setup-<v>.exe` (or unzip the tar / app zip): no console window opens at any time; the launcher window shows.
-2. Explorer, Start menu entry, desktop shortcut and the window's title bar / taskbar / Alt+Tab show the Velo icon.
-3. Window: drag the top bar; resize from all 8 edges and corners; minimum size 1240x790; double-click the bar and the maximize
-   button: **the window must stop above the taskbar** (not cover it); restore; minimize; close. Move it to a second monitor
-   with a different scale and back.
-4. Close and start again: the window comes back where it was (also maximized).
-5. A German keyboard: type `@`, `\`, `{`, `}`, `[`, `]`, `€` in a text field; Ctrl+A / C / V / Z; Ctrl+Left / Right; paste from another app.
-6. Play a profile (1.21.11 and 1.8.9): the game starts without a console window, the log is in `logs\launcher_<id>.log`,
-   the game appears in Task Manager as `javaw.exe` with "Above normal" priority; Discord shows "Playing Minecraft".
-7. Close the game while the launcher watches: crash dialog path with a killed game (Task Manager > End task).
-8. Start a second launcher: it must not open; the first comes to the front.
-9. Home > Running card > "Show window" brings the game forward.
-10. Open folder buttons (profile folder, logs, screenshots); sign-in "open in browser"; every news link; "Show in folder".
-11. Settings > anything with sound: a sound plays; the arcade (WASD on Home) has sound.
-12. Servers page: a server that only has an `_minecraft._tcp` SRV record shows its status.
-13. Export / import a profile through the file dialog; import from another launcher (Settings > Import).
-14. Update: with an older tester build installed, publish a test release and let it update (app zip hop, then installer path).
-15. Run `reg query HKCU\Software\Microsoft\DirectX\UserGpuPreferences` after the first Play: both `java.exe` and `javaw.exe` entries.
-16. On a machine or VM without OpenGL 3.3: a message box says why instead of a silent exit.
+1. Installer and first start: no console window at any time; Velo icon in Explorer, Start menu, title bar, taskbar. Install over a
+   Java-launcher install: the old `Velo Client Launcher.exe`, `app\`, `runtime\` are gone, the shortcuts start the new one.
+2. A window opens on your GPU (and on a VM / remote desktop without a GPU driver: the compatibility toast or the message box).
+   Sign-in dialog corners (transparent window) are clean. Maximize button / double-click: the window stops above the taskbar, also on a second monitor.
+3. Resize from all 8 edges, a second monitor with another scale, restore, minimize; start again: the place is remembered.
+4. German keyboard: `@ \ { } [ ] EUR`, Ctrl+A / C / V / Z / arrows.
+5. Play 1.21.11 and 1.8.9: no console, `javaw.exe` "Above normal", Discord shows the game; `reg query HKCU\Software\Microsoft\DirectX\UserGpuPreferences` has both exes; a killed game opens the crash path; "Show window" brings the game forward.
+6. Second launcher does not open; folder / browser buttons; sound; SRV-only server; file dialogs; import from another launcher.
+7. Update: an older tester build updates itself (app zip hop, then the installer path).
 
 ### macOS (Apple Silicon and Intel)
+1. Open the dmg, drag to Applications, right-click > Open once (ad hoc, not notarised unless the secrets exist): Dock icon; `codesign --verify --deep --strict --verbose=2 "/Applications/Velo Client Launcher.app"` (the CI job already ran it; this is the same after the download) .
+2. Window: drag, **resize from every edge** (by-hand path), maximize button (winit `zoom`), minimize, Retina sharpness.
+3. **Cmd+Q / Dock Quit** with Instant Play waiting: the game ends; the window place is remembered.
+4. Text keys: Cmd+A / C / V / X / Z, Option+arrows (word), Cmd+arrows (line), Option+key characters.
+5. Play 1.21.11 and 1.8.9; the game window opens in front; "Show window" asks once for Automation (System Events) - an ad hoc signature changes with every build, so the prompt comes back after each update unless the build is Developer ID signed.
+6. Update: a tester build updates itself (app zip): the Dock shows the Velo icon and name afterwards (the hop runs in its own bundle copy; how LaunchServices treats an exec into a second bundle with the same identifier is the one thing to watch), text still sharp.
+7. Open folder / browser / news links, file dialogs, sound, clipboard. On Intel the same.
 
-1. Open the dmg, drag the app to Applications, start it (right-click > Open the first time): the Dock shows the Velo icon.
-   Check `codesign --verify --deep --strict "/Applications/Velo Client Launcher.app"`; if it says the bundle is damaged
-   see risk 1 above.
-2. Window: drag the top bar; **resize from every edge and corner** (this is the by-hand path); minimum size; maximize
-   button; the minimize button; close. Retina: text and images sharp.
-3. **Cmd+Q and Dock > Quit** while a profile has Instant Play waiting: the waiting game must end; start again: the window is
-   where it was.
-4. Text fields: Cmd+A / C / V / X / Z, Option+Left / Right (word), Cmd+Left / Right (line), Option+Backspace (word),
-   Cmd+Backspace (line); Option+key characters (`@` on a German Mac keyboard is Option+L).
-5. Play 1.21.11 and 1.8.9 (the `-XstartOnFirstThread` argument comes from Mojang's JSON); the game window opens in front.
-6. Home > Running card > "Show window": macOS asks once for permission to control System Events; allow it.
-7. Open folder / sign-in browser / news links; file dialogs (export, import, shaders); sound; clipboard.
-8. Update: a tester build updates itself (app zip); note what the Dock shows afterwards (risk 2).
-9. On Intel: the same list; on Apple Silicon the Java runtime of Mojang for `mac-os-arm64` downloads on a version that needs it.
+## 6. Notes for the owner (decisions, no work left here)
 
-## 6. Files touched for this (for whoever reconciles with the other agents)
+* **SmartScreen** (Windows) warns about an unsigned installer and exe until it has reputation or a code-signing certificate;
+  "More info > Run anyway". **Gatekeeper** (macOS): an ad hoc signed, not notarised app opened from a browser download needs
+  right-click > Open once; with a Developer ID certificate and the Apple ID secrets the workflow signs and notarises the dmg itself.
+* The Java installer `Velo-Client-Setup` and the jpackage `.exe` (WiX) are different install families: the Rust installer upgrades
+  Inno installs (same `AppId`); a machine with only the WiX one keeps it next to the new one.
+
+## 7. Files touched, results of the last run
 
 New: `PLATFORMS.md`, `gate/platforms/check.sh`, `velo-core/src/{os,console}.rs`, `velo-system/src/open.rs`,
 `velo-ui/src/manual_resize.rs`, `velo-app/build.rs`.
@@ -183,3 +164,22 @@ Edited, surgically: `velo-core/src/{lib,rules,paths,runtime,natives,launch}.rs`;
 `velo-app/src/widgets.rs`, `shell/game_window.rs`, `screens/account/sign_in.rs`, `screens/media/view.rs`,
 `screens/{bug_report,crash_report,launcher_errors}.rs`; `packaging/package-native.sh`; `.github/workflows/package-launcher-native.yml`;
 `docs/rust-launcher-parity.md` (Platforms table).
+
+Round 2 (2026-12-01), new: `gate/platforms/{package.sh,check_iss.py,gl_fallback.sh}`, `packaging/{check_package.py,make_iss.py,macos/entitlements.plist}`,
+`velo-system/examples/layout_probe.rs`, `velo-system/tests/macos_layout.rs`.
+Edited: `velo-system/src/app_update.rs` (`data_dir`, `in_app_bundle`, `is_packaged`, `dirs_for`, `detect_install_for`, the bundle check in `check`;
+Linux unchanged), `velo-system/examples/native_zip_check.rs` (optional system argument), `velo-ui/src/app.rs` (`first_window`, `Gl.transparent_ok`,
+`graphics_fallback`), `velo-app/src/main.rs` (lookups, fallback toast, message), `packaging/package-native.sh`,
+`packaging/windows/velo-setup.iss` (the `Native` block only), `.github/workflows/package-launcher-native.yml`, `gate/platforms/check.sh`
+(scratch folder `platforms2`, winit check, `package` / macos_layout test), `docs/rust-launcher-parity.md` (Platforms rows, release pipeline notes 3 and 6).
+
+Results of the last run (this PC, 2026-12-01):
+
+| Check | Result |
+|---|---|
+| `check.sh windows mac test` | `x86_64-pc-windows-msvc` debug + release, `aarch64-apple-darwin`, `x86_64-apple-darwin`: no errors; winit work-area clamp present; tests: velo-core 8, velo-system 4 + 1 + 3 + `macos_layout` 5, all ok |
+| `cargo check --workspace --all-targets` (Linux) | clean |
+| `package.sh` | 5 packages (mac arm64 / x64 / tester, windows, linux), 13 negative bundle cases refused, both mac app zips accepted by the real updater and the unpacked hop bundle passes `check_package.py --sealed --probe`, installer script ok |
+| `gl_fallback.sh` | A: windowed smoke run 24 pages on the default-version context with opaque windows, fallback noted, no panic; B: exit 1 with the list of tries |
+| `gate/system/run.py` | same 90, different 0; single-instance 4 ok (Java and Rust side by side) |
+| `gate/launch.py` (reference 1.6.2.2, smoke home) | 11 same, 2 differ (1.21.11, 26.2: Java picks ZGC + `SoftMaxHeapSize`, Rust G1 flags). `velo-core` is untouched by this work and the previous full run (`regress/logs/launch.log`) differed on other launch lines too, so it is not a platform regression; to be looked at by whoever owns the GC choice |

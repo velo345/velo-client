@@ -305,7 +305,7 @@ impl Animator {
     }
 
     /// How long the loop may sleep before the next pulse matters: a frame (16 ms) while anything moves a value, until
-    /// the next key frame action when a running timeline only has actions (the once-a-second checks), and 100 ms for
+    /// the next key frame action when a running timeline only has actions (the once-a-second checks), and 200 ms for
     /// animation timers while the window is gated (they return at once then). `None`: nothing runs.
     pub fn wake_interval(&self, gate_active: bool) -> Option<std::time::Duration> {
         use std::time::Duration;
@@ -326,7 +326,7 @@ impl Animator {
             if gate_active {
                 return Some(frame);
             }
-            want(Duration::from_millis(100));
+            want(Duration::from_millis(200));
         }
         wait
     }
