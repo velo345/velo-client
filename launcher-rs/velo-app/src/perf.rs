@@ -16,6 +16,36 @@ pub fn home_built() {
     HOME_BUILT.store(true, Ordering::SeqCst);
 }
 
+/// One `mem` line: resident memory by kind of mapping (from `smaps`; Linux only) and malloc's own numbers, in MB.
+fn memory(label: &str) {
+    let mut kinds: Vec<(String, u64)> = Vec::new();
+    let mut at = String::new();
+    for line in std::fs::read_to_string("/proc/self/smaps").unwrap_or_default().lines() {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if first.contains('-') && !first.ends_with(':') {
+            let name = line.split_whitespace().nth(5).unwrap_or("");
+            at = if name.is_empty() {
+                "anon".into()
+            } else if name.starts_with('[') {
+                name.to_string()
+            } else {
+                let file = name.rsplit('/').next().unwrap_or(name);
+                if file.starts_with("velo-launcher") { "binary".into() } else if name.starts_with("/dev/") || name.contains("nvidia") || name.contains("libGL") || name.contains("libEGL") || name.contains("mesa") { "gpu".into() } else { "libs".into() }
+            };
+        } else if let Some(kb) = line.strip_prefix("Rss:") {
+            let kb: u64 = kb.trim().trim_end_matches(" kB").trim().parse().unwrap_or(0);
+            match kinds.iter_mut().find(|k| k.0 == at) {
+                Some(k) => k.1 += kb,
+                None => kinds.push((at.clone(), kb)),
+            }
+        }
+    }
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+    let by: Vec<String> = kinds.iter().map(|(k, kb)| format!("{k}={}", kb / 1024)).collect();
+    let threads = std::fs::read_dir("/proc/self/task").map_or(0, |d| d.count());
+    mark(format!("mem {label} {} | {} | threads={threads}", by.join(" "), velo_system::native_memory::report()));
+}
+
 /// Pages of the tour: the real pages, without the two dialogs of `gate_c::PAGES`.
 fn pages() -> impl Iterator<Item = &'static str> {
     crate::gate_c::PAGES.iter().copied().filter(|p| !matches!(*p, "bug-report" | "new-profile"))
@@ -37,6 +67,7 @@ pub fn start(ui: &mut Ui) {
         mark("idle_home_start");
         std::thread::sleep(Duration::from_secs(home_idle));
         mark("idle_home_end");
+        memory("home-idle");
         for page in pages() {
             handle.run_later(move |ui| {
                 velo_ui::render_gate::touch(ui);
@@ -45,6 +76,7 @@ pub fn start(ui: &mut Ui) {
                 mark(format!("nav_done {page}"));
             });
             std::thread::sleep(Duration::from_millis(2500));
+            memory(page);
         }
         mark("tour_end");
         handle.run_later(|ui| {
@@ -55,6 +87,7 @@ pub fn start(ui: &mut Ui) {
         mark("idle_static_start");
         std::thread::sleep(Duration::from_secs(static_idle));
         mark("idle_static_end");
+        memory("static-end");
         handle.run_later(|ui| {
             mark("exit");
             ui.exit();

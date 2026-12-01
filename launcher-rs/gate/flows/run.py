@@ -40,7 +40,7 @@ def build():
     cp = f"{app}/launcher.jar:{app}/gson-2.11.0.jar:{app}/webp-imageio-0.1.6.jar"
     fx = ':'.join(f'{app}/javafx-{m}-21.0.11-linux.jar' for m in ('base', 'graphics', 'controls', 'swing'))
     subprocess.run([str(jh / 'bin/javac'), '-d', str(classes), '-cp', f'{cp}:{fx}', str(rs / 'gate/app/DumpLauncher.java'), str(here / 'FlowDump.java')], check=True, stderr=subprocess.DEVNULL)
-    subprocess.run(['cargo', 'build', '-q', '-p', 'velo-app'], cwd=rs, check=True,
+    subprocess.run([str(here.parent / 'lib/cargo-fast'), 'build', '-q', '-p', 'velo-app'], cwd=rs, check=True,
                    env=dict(os.environ, CARGO_BUILD_JOBS='4', CARGO_INCREMENTAL='0', PATH=os.path.expanduser('~/.cargo/bin') + ':' + os.environ['PATH']))
     make_resources()
     subprocess.run([str(net / 'certs.sh'), str(work / 'certs'), str(jh)], check=True)

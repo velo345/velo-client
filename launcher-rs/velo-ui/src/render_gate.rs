@@ -22,6 +22,8 @@ struct State {
     paused: Vec<AnimationId>,
     last_scroll: Option<Instant>,
     listeners: Vec<Rc<dyn Fn(&mut Ui, bool)>>,
+    /// the once-a-second look at the clock; paused while nobody has touched the window for 30 s (nothing to expire)
+    check: Option<AnimationId>,
 }
 
 thread_local! {
@@ -48,6 +50,7 @@ pub fn install(ui: &mut Ui, win: WindowId) {
                 !std::mem::replace(&mut s.recent, true)
             });
             if wake {
+                resume_check(ui);
                 update(ui);
             }
         });
@@ -60,15 +63,22 @@ pub fn install(ui: &mut Ui, win: WindowId) {
         if changed {
             update(ui);
         }
+        if !with(|s| s.recent) {
+            if let Some(check) = with(|s| s.check) {
+                ui.pause(check);
+            }
+        }
     })]);
     ui.set_cycle_count(check, INDEFINITE);
     ui.play(check);
+    with(|s| s.check = Some(check));
     ui.window_listen(win, WindowProp::Focused, move |ui| {
         if ui.window_focused(win) {
             with(|s| {
                 s.last_input = Some(Instant::now());
                 s.recent = true;
             });
+            resume_check(ui);
         }
         update(ui);
     });
@@ -82,7 +92,16 @@ pub fn touch(ui: &mut Ui) {
         !std::mem::replace(&mut s.recent, true)
     });
     if wake {
+        resume_check(ui);
         update(ui);
+    }
+}
+
+fn resume_check(ui: &mut Ui) {
+    if let Some(check) = with(|s| s.check) {
+        if ui.animation_status(check) == Status::Paused {
+            ui.play(check);
+        }
     }
 }
 

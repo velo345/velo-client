@@ -43,7 +43,7 @@ def build():
     cp = f"{here}/stub:{app}/launcher.jar:{app}/gson-2.11.0.jar:" + ':'.join(str(p) for p in sorted(app.glob('javafx-*.jar')))
     subprocess.run([str(java_home / 'bin/javac'), '-d', str(classes), '-cp', cp, str(here / 'stub/javafx/application/Platform.java'),
                     str(here / 'Net.java')], check=True)
-    subprocess.run([os.path.expanduser('~/.cargo/bin/cargo'), 'build', '-q', '-p', 'velo-net', '--features', 'gate-ca', '--example', 'net_gate'],
+    subprocess.run([str(here.parent / 'lib/cargo-fast'), 'build', '-q', '-p', 'velo-net', '--features', 'gate-ca', '--example', 'net_gate'],
                    check=True, cwd=rs, env=dict(os.environ, CARGO_BUILD_JOBS='4'))
     subprocess.run([str(here / 'certs.sh'), str(work / 'certs'), str(java_home)], check=True)
     return classes, cp

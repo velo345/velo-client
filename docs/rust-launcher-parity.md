@@ -125,6 +125,46 @@ wing-catalog redraw of whatever page is open, the manual update check's state, I
 events, the arcade's trim request, "Update all"'s cache, read-only files on Windows, and more (list in GAPS.md A). Open: the coins page owner combo (4 px),
 window maximize glide (platform), and the pending rows above.
 
+## Gate rerun (2026-12-01, after the method / handler audit)
+
+Every gate with recorded numbers was run once more, one at a time, against Java launcher **1.6.2.2**. Nothing regressed in Rust; four gates had
+drifted because the reference jar is built from `release-1.6.2` while the Rust port follows this tree (`vulkan-1.21.11`). The jar lacks five commits of
+this tree (`3ed89a4` own Vulkan renderer, `fb51536` Doctor version changes, `900c042` Instant Play marker, `f4587a4` performance-mod picks, `dcd6222`
+Vulkan is the default on 1.21.11) and has three this tree lacks (`54fc9fd` clash resolver, `86dff1d` / `f2fd3ee` Instant Play: fingerprint without
+`options.txt`, zip import). The gates now take the packages Rust is ported from out of the source tree, as the Doctor gate always did: `doctor/` +
+`GraphicsApi` + `GameJars` (gate/doctor), `launch/*` (gate/launch.py), `InstantPlay` (gate/system); the system gate pins both sides to version 1.6.1.5 and
+unpacks its reference per build (`system/ref-<build>`, a stale `ref` of 1.6.1.5 had made 29 of 90 scenarios differ); launch.py extracts per build too (a stale
+`1.21.11.vulkan` marker), can pin `/proc/meminfo` (`VELO_LAUNCH_MEMINFO`: ZGC vs G1 depends on free memory right now) and run without the Vulkan marker
+(`VELO_LAUNCH_NO_VULKAN_MARKER`). **Port backlog:** the three `release-1.6.2` commits above (Instant Play's fingerprint in `velo-system/instant_play.rs`).
+
+| Gate | Now | Before |
+|---|---|---|
+| data.sh | 6 fixture files + 20 files of a throwaway home, all equal | 25 files |
+| datalayer.sh | 21 scenarios + 23 requests equal | same |
+| doctor | 337 / 337 synthetic, 201 / 201 replayed | same |
+| net | 21 of 21 scenarios | 19 of 20 |
+| system | 90 / 90 | 90 / 90 |
+| launch.py | 11 / 11 with a pinned roomy `/proc/meminfo` (tight and no-Vulkan-marker variants not run) | 11 / 11 |
+| ui: pixels, backdrop, interpolators | identical, identical, 0 | same |
+| ui/run.sh | screens 18 scenes / 840 nodes 0 differ; sweep 38 / 5479 0 differ; requests 63 nodes 5 differ (corpus `s150` no longer exists) | same |
+| ui: scene3d, skin3d, wings3d | 82 files worst 0.004 %; 12 renders worst 1.09 %; 41 renders worst 1.08 % | same |
+| ui: wingrigs, effects, aurafx, christmas | 1,861,439 and 5,980,474 numbers bit-identical; 73 stills worst 2.70 %; identical | same |
+| world | gen 409 lines; game 17 scenarios / 101,601 ticks / 2.8 M lines; audio 53 + 14 tracks (13.5 M samples) and mixer 2,713 blocks bit-identical; 79 frames 0.47 % / 0.18 % | same |
+| app, page boxes | home 267/272, library 240/244 (page 99/99), profile page 233/233, settings page 346/352, servers 152/152, account 114/114, themes 151/151, switch 59/59; Locker cloaks 113/118, wings 144/145, auras 133/134, skins 97/98, bodywear 133/136, emotes 93/94, badges 129/130; Store 272/277, cloak page 51/51, coins 195/195, Velo+ 228/228, auras 120/124, aura page 73/73, bundles 121/127, bundle page 123/126, referrals 143/143; news 239/251, post 189/193, editor page 132/135; friends 161/161; first run 333/338, 319/324; profile dialog popup 117/117; minimum size home 126/127, library 99/99, servers 149/152, settings 346/352; clips 13/13 | same (Store +1 node, settings -1: clock / live memory text) |
+| app, smoke.sh | 53 steps offscreen, 24 pages in a real window, no panic | same |
+
+Not rerun (owner asked for speed): the scripted runs (`scripts/*.txt`), the sale / advent flags, the 10b / 10c / 09-crash / 10d / 23* / 41 single-step dialog compares
+(a group run leaves earlier dialogs open and showed popup 1/20 and 0/10, an artifact), `flows/` (its work folder is shared with the core-flows agent, who was
+running flows; my store-item / coins runs collided with theirs and are void), `flows/panic.sh`, menus / skins frames. Owner panel steps compare 438/481 (05h / 08c)
+and 216/259 (08d) against 440/481 and 218/259 recorded earlier: two nodes each, not investigated.
+
+**Defects found in this pass (Rust, fixed):** the project page of a mod / datapack set no text colour (Java: the theme's text colour on stats, description,
+chips, headings, body, version rows) and the version picker's heading and sub-heading too; `%.1f` / `%.2f` Java formats were written `{:.1}` (Rust rounds half to
+even: 1,250 downloads showed 1.2K, Java 1.3K; prices such as 9.995) in counts, sizes, GB texts, the theme speed and the Store / coins / sale prices (`java_fixed`
+now); the icon cache of `RemoteIconLoader`; the 8-card skeleton while schematics / modpacks load and `Skeleton.detail` for a project page; the pet sheet cache is
+least recently used; "Open folder" reports a failed start. Left alone in other agents' files: `velo-app/src/launch.rs` has the same `{:.1}` for the download size
+and speed.
+
 ## Platforms
 
 | Platform | Status |
@@ -192,23 +232,50 @@ information the GETs. The Rust side trusts the fake CA only in debug builds (`GA
 | report | same: player report with category and text |
 | restore | same for the 8 requests of the start (expired Minecraft token renewed from the saved refresh token: MS token, XBL, XSTS, Minecraft login, profile, challenge / join / verify, heartbeat); `account.json` equal. Only the shutdown differs: Java sends `session/end` and saves the window placement, the gate's Rust run ends without the stop path |
 | mods | requests equal (search, versions, dependency, downloads, sha1 lookup) and the same jars installed; `installed-mods.json` differs because of a **Java bug** (below; timing-dependent, seen in one run, in which Java recorded only the dependency) |
+| party | **same** (2026-12-01): invite pop-up from a `party_invite` event, "Join party" (POST `party/respond`), the "Use the leader's mods?" dialog, "Switch my mods" (5 leader mods: one installed from the CDN, one with no URL, one with a wrong checksum, one `../evil.jar`, one off the CDN; Minecraft version switched), the dialog texts (3 steps), then `instances/` and `cache/party-mods/` byte for byte (the 3 own jars in `party-backup/`, `party-sync.json` with `setAt` / `appliedAt`, the mod, the cached jar) |
+| party-launch / party-go | **same**: `party_launch` event, the 8 s "Launch together" dialog (texts), "Not this time" starts nothing; "Launch now" starts the profile on the leader's server (jar installed into `mods/` byte for byte, the same error card in both, with a known text difference below) |
+| party-stop | **same**: after the switch the leader stops sharing (a `party` event without `sync`): own mods, Minecraft version and the state file come back by themselves (1 file left: the cached download) |
+| party-restore | **same**: a profile left synced (`party-sync.json` + `party-backup/`) while the party is gone gets its own mods back at start |
+| party-leader | **same**: "Everyone uses my mods" builds the sync (a sha1 lookup per jar on Modrinth; the `sync` payload with the 3 jars equal byte for byte), then Play sends `party/launch` and starts the profile (jar equal) |
+| store-buy / store-welcome | **same**, without the demo answers (`-Dvelo.flowRealStore`): a wing from its item page: `POST store/buy` `{itemId}`, and with the welcome gift in the wallet `POST store/welcome-gift` |
+| referral | **same**: coins page, "Invite friends", `POST referral/redeem` `{"code":"K7Q2MX"}` and the reload |
+| advent | **same**: Home's "Advent calendar" button, `GET advent`, today's door (`POST advent/open`), the present, "Awesome!" (the door and present are pressed through the tour hooks `AdventCalendar.tourOpenToday` / `tourClickGift`, not a mouse click) |
+| news-vote | **same**: `-Dvelo.tourRealNews`; a single-choice poll (click = `POST news/vote` `{pollId, options:[0]}`) and a multi-choice poll (two picks, "Vote": 2 POSTs) |
+| datapack | **same**: world picker (seeded `level.dat`), Modrinth search, "Add": the zip in `saves/<world>/datapacks/` and the registry record byte for byte (2 files), 1 POST (sha1 lookup) |
+| schematic | **same**: "Add Litematica" with its dependency (MaLiLib) through the version picker, "Browse online" (PhantomMarket search GET): both jars equal; `installed-mods.json` left out of the compare because of the **Java race** (below), Rust's own file is checked to hold both records |
+| modpack | **same**: a real `.mrpack` (one CDN mod, a server-only file, `../escape.txt`, a file without a download, `overrides/` and `client-overrides/` for the same config, `overrides/../../` zip entry): 5 files byte for byte (`cache/mrpacks/*.mrpack`, `applied-modpack.json`, `config/pack.txt` = the client-overrides copy, the mod, the shaderpack), nothing outside the profile |
 
-Not driven: both launchers run with `-Dvelo.launcherTour`, which turns on Java's `StoreApi.DEMO` / `NewsApi.DEMO` (canned store GETs, everything shown as owned, `redeemReferral`, `advent` and `openAdvent` answer locally without a request, `StoreApi.java:753,595,231,239`). So buying (no unowned item exists in that mode; the coins pill shows the demo 1,340, not the fake wallet's 500), referral redeem, advent doors and news voting send nothing on either side. Running without the tour flag is the next step (give FlowDump its own output property; mind the first-run screen chooser, `LauncherApp.java:436`). Also not driven: buying with coins from an item page (needs the
-buy dialog's own stock), Tebex checkout (opens a browser), referral redeem, claiming the advent door, voting, skin / cloak
-upload, tester window sends, bug report with files, report questions replies, share codes, party chat / friend chat typed
-into the real chat boxes (the message POST of friend chat is covered), profile code dialogs. The API calls behind them are
-already equal in gate/net (store 83 lines / 79 requests, news, tester, social, misc, share, services). Datapack and
-schematic installs were not driven: only mods, with a dependency, were.
+How the new flows work (`gate/flows`): the fake server (gate/net/fake.py) got rule conditions `seen` / `unseen` (a regex that must / must not
+have come before) and reply field `hold_until` (a long poll answered when a request has come), so party events arrive when the script has
+got there, not by timer (Rust's script clock runs ~8x faster than wall time, Java's tour step closes dialogs for its first ~12 s); `FlowDump`
+writes the box dump of every step and `run.py` compares the texts of dialogs and popups per step (`texts=[...]`; buttons left out, Java's dump skips a
+control's own parts). `-Dvelo.flowRealStore` (Java: `StoreApi.DEMO` flipped off with Unsafe before the launcher starts; Rust: `Props.flow_real_store`, `store.rs` `demo_mode`)
+runs the store without the tour's canned answers; the first-run chooser is skipped by the tour flag, which stays on. Rust's tour shortcuts for modpack /
+schematic / datapack-detail lookups are switched off in flows (`gate_flow::network`, `-Dvelo.flows`), since Java has none. Game jars come from the reference jar
+(`~/.cache/velo-rs-gate/core/flow-resources`, not the velo-vk build's, which carry the own-Vulkan marker).
+
+Not driven: Tebex checkout (opens a browser), buying bundles, skin / cloak upload, tester window sends, bug report with files, report questions replies, share
+codes, party chat / friend chat typed into the real chat boxes (the message POST of friend chat is covered), profile code dialogs, the party invite found in `party/state` at
+connect (Java's own tour step closes dialogs for its first 12 s; only the event path is driven), file pickers (schematic / datapack "from file", native dialogs). The API calls behind them
+are already equal in gate/net (store 83 lines / 79 requests, news, tester, social, misc, share, services).
+
+Known text difference (left): a DNS failure while starting a game: Java's `ConnectException` has no message, so its card says "the connection to the download server was lost"; Rust's error carries the host and says "the connection to piston-meta.mojang.com was lost" (the gate normalises it).
 
 **Reference build**: the flows (and gate/net `clientimport`) ran against Java launcher **1.6.2.2**, because `launcher-app/1.6.1.5` no longer exists in `~/.velo-client-dev/` (set `VELO_GATE_APP`); AGENTS.md and the older gates still name 1.6.1.5.
 
-**Harness-only GET differences** (informational, not requests that matter): Rust's tour mode skips `report_questions::watch` (`!app.tour`, app.rs) and the library modpack search (`if tour`), so Java's `reports/questions` and modpack-search GETs have no Rust twin; the Rust run ends through `gate::run` without the stop path, so `session/end` and the window placement file are missing there (the real close path in `main.rs` calls `app::stop_social()` and `save_window_placement`). Unexplained and not chased: Java-only `cosmetics/catalog`, Rust-only `project/*/members` and `servers/profiles` in single runs.
+**Harness-only GET differences** (informational, not requests that matter): Rust's tour mode skips `report_questions::watch` (`!app.tour`, app.rs) and the library modpack search (`if tour`), so Java's `reports/questions` GET has no Rust twin (and the modpack / schematic / datapack-detail lookups are only shortcut outside `-Dvelo.flows`); the Rust run ends through `gate::run` without the stop path, so `session/end` and the window placement file are missing there (the real close path in `main.rs` calls `app::stop_social()` and `save_window_placement`). Unexplained and not chased: Java-only `cosmetics/catalog`, Rust-only `project/*/members` and `servers/profiles` in single runs.
 
 **Defects found**
 * Java and Rust (fixed in Rust, `velo-core` `installed_assets.rs`): `InstalledAssetStore.record` / `forget`
   (`InstalledAssetStore.java:100-114`) is an unguarded read-modify-write, and `installWithDependencies`
   (`InstanceDetailView.java:1976-1987`) installs the mod and its dependencies on two threads: the later save drops the
-  other's entry (gate: Java recorded only Fabric API, not Sodium). Rust now takes a process-wide lock.
+  other's entry (gate: Java recorded only Fabric API, not Sodium). Rust now takes a process-wide lock. Seen again in the
+  `schematic` flow: "Add Litematica" with its MaLiLib dependency left only Litematica in Java's `installed-mods.json` (both jars were installed;
+  the dependency's record was dropped, so it later shows as "not from Modrinth"); Rust records both.
+* Java, `ModpackInstaller.apply` (`modpack/ModpackInstaller.java:56-64`): a file the pack lists without any `downloads` is skipped silently (counted
+  in neither `done` nor an error), and `Result.filesInstalled` counts only listed files, not the overrides. Rust does the same (kept: 1:1), noted only.
+* Gate harness (not a launcher bug): the `system` gate's reference folder `~/.cache/velo-rs-gate/system/ref/gamejars` is unpacked once and never
+  refreshed, so after a new reference app it holds the older bundled jars (its `1.21.11.jar` sha1 `0819c18…` is not 1.6.2.2's `152da87…`).
 * Rust only, fixed: the Owner tools sent `itemId: ""` / `target: ""` for an empty box where Java sends `null`
   (`admin_item_or_null`); "Feature" sent `collection: null` for "Newest" where Java sends `""`; the file-record
   step collapsed duplicate checksums differently from Java's LinkedHashMap (three identical jars sent three identical hashes).
@@ -223,9 +290,9 @@ the panic was caught, then all 24 pages of the smoke run still came up. Start-up
 **Core gaps checked** (gate/net `clientimport`: Java `ClientImport.identify` + `importInto` vs Rust, fake Modrinth): same
 3 lookups (`version_files`, `version_files/update`, `projects`), same download, same file in the profile, same lines
 (hash order and which jar is "n-th" follow each side's own HashMap order and are normalised). Search / versions / install of
-mods in the UI: see the `mods` flow. Modpack install and datapack / schematic installs not driven. Add-on server sync: the
+mods in the UI: see the `mods` flow; modpack, datapack and schematic (Litematica) installs: see the flows above. Add-on server sync: the
 endpoints are equal in gate/net (store, services); the file sync into profiles was not run. Discord: the Java **launcher**
-has no Discord presence (only the mod, `DiscordPresenceModule`), so there is nothing to port. Party controller (invite pop-up, mod sync, follow launch), logs / crash check, datapack and schematic installs are not verified. Instant Play with a real
+has no Discord presence (only the mod, `DiscordPresenceModule`), so there is nothing to port. Party controller: see the party flows above. Logs / crash check: not verified here. Instant Play with a real
 game and file pickers (native / portal dialogs) cannot run in a headless gate: not verified. Updater: unchanged,
 system gate (90 scenarios).
 

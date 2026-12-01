@@ -42,7 +42,7 @@ def build():
     sh(JDK / "javac", "-nowarn", "-d", classes, "-cp", classpath, *sorted(JAVA_SOURCES.glob("*.java")),
        launch / "GraphicsApi.java", launch / "GameJars.java", HERE / "DoctorDump.java")
     env = dict(os.environ, CARGO_BUILD_JOBS="4")
-    sh(Path.home() / ".cargo/bin/cargo", "build", "-q", "-p", "velo-doctor", "--example", "doctor_gate", cwd=WORKSPACE, env=env)
+    sh(HERE.parent / "lib/cargo-fast", "build", "-q", "-p", "velo-doctor", "--example", "doctor_gate", cwd=WORKSPACE, env=env)
     tls = CACHE / "tls"
     if not (tls / "trust.p12").exists():
         tls.mkdir(exist_ok=True)

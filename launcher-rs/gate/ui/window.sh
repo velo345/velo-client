@@ -4,7 +4,7 @@
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:-$HOME/.cache/velo-rs-gate/ui/window}
 mkdir -p "$out"; rm -f "$out"/smoke.txt "$out"/window.png
-(cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q -p velo-ui --example tour 2>/dev/null) || exit 1
+(cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" build -q -p velo-ui --example tour 2>/dev/null) || exit 1
 inner=$out/inner.sh
 {
 	echo '#!/bin/bash'

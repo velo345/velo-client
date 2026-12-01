@@ -75,7 +75,12 @@ impl SubScene {
                 return;
             }
             s.drawing = !synchronous();
-            s.scene.prepare(s.root, &RenderParams { width: w, height: h, scale, camera: s.camera, fill: s.fill, antialiasing: true })
+            let began = std::time::Instant::now();
+            let job = s.scene.prepare(s.root, &RenderParams { width: w, height: h, scale, camera: s.camera, fill: s.fill, antialiasing: true });
+            if crate::perf::enabled() {
+                crate::perf::mark(format!("prepare3d {} {}x{}", began.elapsed().as_micros(), job.size().0, job.size().1));
+            }
+            job
         };
         if synchronous() {
             let image = job.raster().to_image();
@@ -125,7 +130,14 @@ fn draw_thread(job: Draw) {
     static QUEUE: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Draw>>> = std::sync::OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Draw>();
-        let _ = std::thread::Builder::new().name("velo-3d".into()).spawn(move || rx.into_iter().for_each(|job| job()));
+        let _ = std::thread::Builder::new().name("velo-3d".into()).spawn(move || loop {
+            match rx.recv_timeout(std::time::Duration::from_secs(3)) {
+                Ok(job) => job(),
+                // nothing to draw for a while: the sample buffers (32 bytes a pixel) go back
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => super::release_buffers(),
+                Err(_) => break,
+            }
+        });
         std::sync::Mutex::new(tx)
     });
     if let Ok(q) = queue.lock() {
@@ -175,6 +187,7 @@ pub fn while_shown(ui: &mut Ui, node: NodeId, frame: impl FnMut(&mut Ui, u64) + 
         }
     });
     id.set(Some(timer));
+    ui.set_timer_gated(timer);
     ui.listen(node, Prop::Scene, move |ui, n| {
         if ui.window_of(n).is_some() {
             ui.start_timer(timer);

@@ -26,7 +26,10 @@ bundled!(
 
 thread_local! {
     static CACHE: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+    static BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
+
+const BUDGET: usize = 24 * 1024 * 1024;
 
 /// JavaFX's `new Image(in, width, height, preserveRatio = true, smooth = true)`.
 pub fn scaled(image: &Image, width: f64, height: f64) -> Image {
@@ -56,9 +59,13 @@ fn cached(key: String, load: impl FnOnce() -> Option<Image>) -> Option<Image> {
     let image = load()?;
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
-        if c.len() >= 160 {
+        // a budget in bytes as well as in pictures: a few big ones must not hold tens of MB for good
+        let bytes = (image.width() * image.height() * 4.0) as usize;
+        if c.len() >= 160 || BYTES.with(|b| b.get()) + bytes > BUDGET {
             c.clear();
+            BYTES.with(|b| b.set(0));
         }
+        BYTES.with(|b| b.set(b.get() + bytes));
         c.insert(key, image.clone());
     });
     Some(image)
@@ -88,5 +95,6 @@ pub fn file(path: &Path, width: f64, height: f64) -> Option<Image> {
 
 /// `LauncherCaches.trimAll` for the pictures held here.
 pub fn trim() {
+    BYTES.with(|b| b.set(0));
     CACHE.with(|c| c.borrow_mut().clear());
 }

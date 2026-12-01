@@ -8,4 +8,4 @@ CP="$APP/launcher.jar:$APP/javafx-base-21.0.11-linux.jar:$APP/javafx-graphics-21
 mkdir -p "$work/classes" "$work/home"
 $JH/bin/javac -d "$work/classes" -cp "$CP" "$here/DumpInterpolators.java" || exit 1
 $JH/bin/java -Duser.home="$work/home" -cp "$work/classes:$CP" DumpInterpolators > "$work/interpolators.txt" || exit 1
-cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo run -q -p velo-ui --example interpolators -- "$work/interpolators.txt" 2>/dev/null
+cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" run -q -p velo-ui --example interpolators -- "$work/interpolators.txt" 2>/dev/null

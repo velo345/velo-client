@@ -12,6 +12,8 @@ winit = "0.30"
 glutin = "0.32"
 glutin-winit = "0.5"
 raw-window-handle = "0.6"
+# the software window surface (no OpenGL: remote desktops, VMs without a GPU driver): X11 shm / Wayland shm / GDI / CoreGraphics
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # native file dialogs: the desktop portal on Linux (no GTK headers needed), the system dialogs elsewhere

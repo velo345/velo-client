@@ -26,7 +26,7 @@ PY
 fi
 rm -rf "$work/classes"; mkdir -p "$work/classes"
 $JAVA/javac -nowarn -d "$work/classes" -cp "$cp" "$here/datalayer/DataCheck.java" 2>&1 | grep -v "^Note:" 
-(cd "$here/.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q -p velo-core --example datacheck) || exit 1
+(cd "$here/.." && CARGO_BUILD_JOBS=4 "$here/lib/cargo-fast" build -q -p velo-core --example datacheck) || exit 1
 rust=$here/../target/debug/examples/datacheck
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 

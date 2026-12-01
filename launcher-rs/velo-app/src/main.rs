@@ -90,6 +90,7 @@ fn fatal_dialog(text: &str) {
 }
 
 fn main() {
+    velo_system::native_memory::tune();
     let args: Vec<String> = std::env::args().skip(1).collect();
     flags::read_args(&args);
     velo_ui::perf::mark("main");
@@ -161,7 +162,7 @@ fn main() {
     velo_ui::perf::mark("loop_ended");
     if let Err(e) = result {
         velo_system::log::info(format!("The window could not open: {e}"));
-        fatal_dialog(&format!("Velo Client could not open its window.\n\n{e}\n\nVelo Client tried OpenGL 3.3, the graphics driver\u{27}s default OpenGL and OpenGL ES, with and without software renderers. Update the graphics driver (a remote desktop or virtual machine without a GPU has none), then start the launcher again."));
+        fatal_dialog(&format!("Velo Client could not open its window.\n\n{e}\n\nVelo Client tried OpenGL 3.3, the graphics driver\u{27}s default OpenGL and OpenGL ES, with and without software renderers, and then drawing on the CPU. Update the graphics driver, then start the launcher again."));
         std::process::exit(1);
     }
     velo_ui::app::run_exit_hook();

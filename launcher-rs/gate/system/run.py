@@ -396,7 +396,7 @@ def main():
     # InstantPlay comes from the source tree Rust is ported from: the reference jar's fingerprint is older (no options.txt part)
     instant = HERE.parent.parent.parent / "launcher/src/main/java/net/veloclient/launcher/launch/InstantPlay.java"
     subprocess.run([JAVAC, "-nowarn", "-d", str(GATE_CLASSES), "-cp", JARS, str(HERE / "SystemGate.java"), str(instant)], check=True, stderr=subprocess.DEVNULL)
-    subprocess.run(["cargo", "build", "-q", "-p", "velo-system", "--example", "system_gate"], cwd=RS, check=True,
+    subprocess.run([str(HERE.parent / "lib/cargo-fast"), "build", "-q", "-p", "velo-system", "--example", "system_gate"], cwd=RS, check=True,
                    env={**os.environ, "CARGO_BUILD_JOBS": "4", "PATH": f"{Path.home()}/.cargo/bin:{os.environ['PATH']}"})
     passed = failed = 0
     for name, sc in S.items():

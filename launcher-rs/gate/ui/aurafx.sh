@@ -11,7 +11,7 @@ if [ "${1:-}" != "--rust-only" ] || [ ! -d "$work/java" ]; then
 	rm -rf "${work:?}/java" "${work:?}/home"
 	VELO_GATE_HOME=$work/home "$here/kwin-java.sh" "$here/DumpAuraFx.java" "$work/java" || exit 1
 fi
-(cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q -p velo-ui --examples 2>/dev/null) || exit 1
+(cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" build -q -p velo-ui --example aura_fx_gate 2>/dev/null) || exit 1
 rm -rf "${work:?}/rust"
 "$here/../../target/debug/examples/aura_fx_gate" "$HOME/.cache/velo-rs-gate/ui/wings/res" "$work/rust" || exit 1
 "$here/rawdiff.py" "$work/java" "$work/rust"

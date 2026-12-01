@@ -10,7 +10,7 @@ work=$HOME/.cache/velo-rs-gate/app-flows/panic
 home=$work/home
 export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
 rm -rf "$work"; mkdir -p "$work/out" "$work/runtime"
-(cd "$here/../.." && ~/.cargo/bin/cargo build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -30; exit 1; }
+(cd "$here/../.." && "$here/../lib/cargo-fast" build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -30; exit 1; }
 bin=$here/../../target/debug/velo-launcher
 "$here/../app/fixtures.py" "$home" && "$here/../app/smoke-seed.py" "$home" || exit 1
 inner=$work/inner.sh

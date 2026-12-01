@@ -1090,10 +1090,12 @@ impl App {
                     s.leaving = None;
                 }
                 res::trim();
+                velo_ui::app::request_gpu_trim();
                 std::thread::spawn(velo_system::native_memory::trim);
             }
             Some(idle::Action::LeaveIdle) => self.rerun_current_page(ui),
             Some(idle::Action::Trim) => {
+                velo_ui::app::request_gpu_trim();
                 std::thread::spawn(velo_system::native_memory::trim);
             }
             None => {}
@@ -1121,6 +1123,7 @@ impl App {
                     _ => i.window_changed(state, Instant::now()),
                 });
                 app.idle_action(ui, action);
+                app.arm_idle_tick(ui);
             });
         }
         let root = self.shell().layers;
@@ -1133,14 +1136,29 @@ impl App {
                 }
             });
         }
+        self.arm_idle_tick(ui);
+    }
+
+    /// Java checks once a second; here the check is set for when something can be due (the idle delay or the next quiet
+    /// check, every 6 s), so a launcher nobody touches wakes up once in six seconds instead of every second.
+    fn arm_idle_tick(self: &Rc<Self>, ui: &mut Ui) {
+        thread_local!(static ARMED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
+        let Some(wake) = self.idle.borrow().as_ref().map(|i| i.next_wake()) else { return };
+        let generation = ARMED.with(|a| {
+            a.set(a.get() + 1);
+            a.get()
+        });
+        let ms = wake.saturating_duration_since(Instant::now()).as_secs_f64() * 1000.0 + 5.0;
         let app = self.clone();
-        let tick = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(move |ui| {
+        widgets::later(ui, ms.max(50.0), move |ui| {
+            if ARMED.with(|a| a.get()) != generation {
+                return;
+            }
             let unused = velo_system::native_memory::unused_bytes();
             let action = app.idle.borrow_mut().as_mut().and_then(|i| i.tick(Instant::now(), unused));
             app.idle_action(ui, action);
-        })]);
-        ui.set_cycle_count(tick, INDEFINITE);
-        ui.play(tick);
+            app.arm_idle_tick(ui);
+        });
     }
 }
 
@@ -1416,14 +1434,22 @@ pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
     velo_ui::perf::mark("begin");
     let splash = build_splash(app, ui, offscreen);
     velo_ui::perf::mark("splash_built");
+    // Java makes the profile before it shows the window; here the window (the splash) comes first and the jar copy and the
+    // Addons check (a network call) run beside it: Home waits for them below
     let first_start = {
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let (env, server) = (app.env.clone(), app.net.server());
         let alert = std::sync::Mutex::new(ui.handle());
-        startup::ensure_default_profile(&app.env, app.net.server().as_ref(), move |name, why| {
-            velo_system::log::info(format!("Fabric API for {name} didn't download: {why}"));
-            alert.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
-                crate::app::app().show_placeholder_alert(ui, "Fabric API", &format!("Couldn't install Fabric API into {name}: {why}"));
+        std::thread::spawn(move || {
+            let first = startup::ensure_default_profile(&env, server.as_ref(), move |name, why| {
+                velo_system::log::info(format!("Fabric API for {name} didn't download: {why}"));
+                alert.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
+                    crate::app::app().show_placeholder_alert(ui, "Fabric API", &format!("Couldn't install Fabric API into {name}: {why}"));
+                });
             });
-        })
+            let _ = tx.send(first);
+        });
+        Rc::new(rx)
     };
     app_update::started(&app.updater);
     screens::instance::install::init(ui);
@@ -1436,22 +1462,34 @@ pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
     let a = app.clone();
     let splash = Rc::new(RefCell::new(None::<Splash>));
     let holder = splash.clone();
-    intro.intro(ui, move |ui| {
-        if let Some(splash) = holder.borrow_mut().take() {
-            let node = splash.node;
-            let built = screens::launcher_errors::guard_startup(|| finish_startup(&a, ui, splash, first_start));
-            if let Err(failure) = built {
-                // never stuck on the splash: show whatever got built and say what broke
-                if ui.exists(node) {
-                    ui.dispose(node);
-                }
-                let shell = a.shell();
-                ui.set_opacity(shell.root, 1.0);
-                screens::launcher_errors::show_report_dialog(ui, failure, true);
-            }
-        }
-    });
+    intro.intro(ui, move |ui| start_when_profile_ready(&a, ui, &holder, &first_start));
     *splash.borrow_mut() = Some(intro);
+}
+
+/// The end of the splash intro: builds Home once the first profile exists (checked again every 25 ms until then).
+fn start_when_profile_ready(app: &Rc<App>, ui: &mut Ui, holder: &Rc<RefCell<Option<Splash>>>, profile: &Rc<std::sync::mpsc::Receiver<bool>>) {
+    let first_start = match profile.try_recv() {
+        Ok(first) => first,
+        Err(std::sync::mpsc::TryRecvError::Empty) => {
+            let (app, holder, profile) = (app.clone(), holder.clone(), profile.clone());
+            widgets::later(ui, 25.0, move |ui| start_when_profile_ready(&app, ui, &holder, &profile));
+            return;
+        }
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
+    };
+    if let Some(splash) = holder.borrow_mut().take() {
+        let node = splash.node;
+        let built = screens::launcher_errors::guard_startup(|| finish_startup(app, ui, splash, first_start));
+        if let Err(failure) = built {
+            // never stuck on the splash: show whatever got built and say what broke
+            if ui.exists(node) {
+                ui.dispose(node);
+            }
+            let shell = app.shell();
+            ui.set_opacity(shell.root, 1.0);
+            screens::launcher_errors::show_report_dialog(ui, failure, true);
+        }
+    }
 }
 
 /// Builds the services and the [`App`].

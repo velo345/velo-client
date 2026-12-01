@@ -14,7 +14,7 @@ home=$work/home-smoke
 case "$home" in *".cache/velo-rs-gate/app"*) ;; *) echo "only inside the gate folder"; exit 2;; esac
 export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
 mkdir -p "$work"
-(cd "$here/../.." && ~/.cargo/bin/cargo build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -40; exit 1; }
+(cd "$here/../.." && "$here/../lib/cargo-fast" build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -40; exit 1; }
 bin=$here/../../target/debug/velo-launcher
 rm -rf "$out"; mkdir -p "$out/offscreen" "$work/runtime"
 fail=0

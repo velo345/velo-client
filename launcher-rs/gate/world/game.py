@@ -48,7 +48,7 @@ inner.chmod(0o755)
 subprocess.run([str(HERE / "build-java.sh")], check=True)
 # release by default (the dungeon scenarios are 200 MB of state); VELO_GATE_DEBUG=1 builds debug, where integer overflow panics
 PROFILE = "debug" if os.environ.get("VELO_GATE_DEBUG") == "1" else "release"
-subprocess.run([str(Path.home() / ".cargo/bin/cargo"), "build", "-q", "-p", "velo-world", "--example", "gate_game"] + (["--release"] if PROFILE == "release" else []),
+subprocess.run([str(Path(__file__).resolve().parent.parent / "lib/cargo-fast"), "build", "-q", "-p", "velo-world", "--example", "gate_game"] + (["--release"] if PROFILE == "release" else []),
                cwd=ROOT, check=True, env={**os.environ, "CARGO_BUILD_JOBS": "4", "CARGO_INCREMENTAL": "0"})
 if len(lines) > 1:
     subprocess.run([str(HERE / "kwin.sh"), str(inner)], check=False)

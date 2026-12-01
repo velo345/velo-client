@@ -9,7 +9,7 @@ cp="$app/launcher.jar:$(ls "$app"/gson-*.jar | head -1)"
 work=$(mktemp -d)
 JAVA=${JAVA_HOME_GATE:-/usr/lib/jvm/java-25-amazon-corretto}/bin
 $JAVA/javac -d "$work" -cp "$cp" "$here/Normalize.java" || exit 1
-(cd "$here/.." && ~/.cargo/bin/cargo build -q -p velo-core --example normalize) || exit 1
+(cd "$here/.." && "$here/lib/cargo-fast" build -q -p velo-core --example normalize) || exit 1
 rust="$here/../target/debug/examples/normalize"
 pass=0; fail=0
 check() { # kind file

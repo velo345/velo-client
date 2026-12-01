@@ -34,6 +34,11 @@ thread_local! {
     static BUFFERS: RefCell<(Vec<[u8; 4]>, Vec<u32>)> = const { RefCell::new((Vec::new(), Vec::new())) };
 }
 
+/// Drops this thread's kept sample buffers.
+pub(crate) fn release_buffers() {
+    BUFFERS.with(|b| *b.borrow_mut() = (Vec::new(), Vec::new()));
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct N3(pub u32);
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -150,6 +155,10 @@ pub struct Job {
 }
 
 impl Job {
+    pub fn size(&self) -> (usize, usize) {
+        (self.w, self.h)
+    }
+
     /// Draws it, on all cores.
     pub fn raster(self) -> Frame {
         if self.tris.is_empty() && self.samples == 0 {
@@ -161,7 +170,9 @@ impl Job {
         color.resize(w * h * SAMPLES, [0; 4]);
         depth.resize(w * h * SAMPLES, 0);
         // many narrow bands taken in turn: the figure sits in the middle, equal slices would leave threads idle
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(10).min((h / 16).max(1));
+        static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let cap = *CAP.get_or_init(|| std::env::var("VELO_3D_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(10));
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(cap).min((h / 16).max(1)).max(1);
         let rows_per_band = (h / (threads * 6)).max(8);
         let mut argb = vec![0u32; w * h];
         // what a pixel without any triangle resolves to (every sample holds the fill colour)

@@ -29,6 +29,7 @@ pub mod particle_background;
 pub mod perf;
 pub mod pickers;
 pub mod popup;
+pub mod present;
 pub mod present3d;
 pub mod render_gate;
 pub mod ridgeline_view;

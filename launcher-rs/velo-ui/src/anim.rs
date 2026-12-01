@@ -264,6 +264,8 @@ struct Running {
     cycle_index: u64,
     /// Bumped by `stop()`: actions of this animation still waiting to run are dropped then, as JavaFX stops calling.
     stops: Rc<std::cell::Cell<u32>>,
+    /// Played since the last pulse: its first pulse advances it by nothing (it starts when the pulse comes).
+    fresh: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -274,6 +276,9 @@ pub struct Animator {
     anims: Vec<Option<Running>>,
     timers: Vec<Option<Timer>>,
     last_tick: Option<std::time::Instant>,
+    /// How long the loop was told to sleep after the last pulse: a pulse that comes after it is not a stall, so its
+    /// time is not cut to 250 ms.
+    planned_ms: std::cell::Cell<f64>,
     epoch: Option<std::time::Instant>,
     pub(crate) frame: u64,
 }
@@ -281,6 +286,8 @@ pub struct Animator {
 struct Timer {
     f: Rc<dyn Fn(&mut Ui, u64)>,
     running: bool,
+    /// Does nothing while the render gate is closed ([`Ui::set_timer_gated`]): no wake-ups for it then.
+    gated: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -305,30 +312,28 @@ impl Animator {
     }
 
     /// How long the loop may sleep before the next pulse matters: a frame (16 ms) while anything moves a value, until
-    /// the next key frame action when a running timeline only has actions (the once-a-second checks), and 200 ms for
-    /// animation timers while the window is gated (they return at once then). `None`: nothing runs.
+    /// the next key frame action (or the end of a pause) for running timelines that only have actions (the once-a-second
+    /// checks), at most a minute. Animation timers that do nothing while the render gate is closed don't count then,
+    /// the others wake every 200 ms. `None`: nothing runs.
     pub fn wake_interval(&self, gate_active: bool) -> Option<std::time::Duration> {
         use std::time::Duration;
-        let frame = Duration::from_millis(16);
-        let mut wait: Option<Duration> = None;
-        let mut want = |d: Duration| wait = Some(wait.map_or(d, |w| w.min(d)));
+        let mut wait: Option<f64> = None;
+        let mut want = |ms: f64| wait = Some(wait.map_or(ms, |w: f64| w.min(ms)));
         for a in self.anims.iter().flatten().filter(|a| a.status == Status::Running && a.parent.is_none()) {
-            let moving = a.lazy.is_some() || !matches!(a.kind, Kind::Timeline) || a.given.iter().any(|k| !k.values.is_empty());
-            if moving || a.cycle_ms <= 0.0 {
-                return Some(frame);
+            match a.next_stop_ms() {
+                Some(ms) => want(ms.clamp(4.0, 60_000.0)),
+                None => want(16.0),
             }
-            let into = a.elapsed - a.delay_ms;
-            let left = if into < 0.0 { -into } else { a.cycle_ms - into % a.cycle_ms };
-            // (the clock of a pulse is capped at 250 ms: never sleep longer than that)
-            want(Duration::from_secs_f64((left.clamp(4.0, 200.0)) / 1000.0));
         }
-        if self.timers.iter().flatten().any(|t| t.running) {
+        for t in self.timers.iter().flatten().filter(|t| t.running) {
             if gate_active {
-                return Some(frame);
+                want(16.0);
+            } else if !t.gated {
+                want(200.0);
             }
-            want(Duration::from_millis(200));
         }
-        wait
+        self.planned_ms.set(wait.map_or(0.0, |w| if w > 16.0 { w } else { 0.0 }));
+        wait.map(|ms| Duration::from_secs_f64(ms / 1000.0))
     }
 
     pub fn is_active(&self) -> bool {
@@ -337,6 +342,25 @@ impl Animator {
 }
 
 impl Running {
+    /// Real milliseconds until this animation next does something visible or runs an action; `None`: it moves values
+    /// and needs a pulse every frame.
+    fn next_stop_ms(&self) -> Option<f64> {
+        if self.lazy.is_some() || self.given.iter().any(|k| !k.values.is_empty()) || self.cycle_ms <= 0.0 || self.auto_reverse {
+            return None;
+        }
+        let into = self.elapsed - self.delay_ms;
+        let left = match self.kind {
+            Kind::Pause => self.cycle_ms * self.cycles.max(1) as f64 - into,
+            Kind::Timeline if into < 0.0 => -into,
+            Kind::Timeline => {
+                let at = into % self.cycle_ms;
+                self.given.iter().map(|k| k.time_ms).filter(|t| *t > at + 1e-6).fold(self.cycle_ms, f64::min) - at
+            }
+            _ => return None,
+        };
+        Some(left / self.rate.abs().max(0.01))
+    }
+
     fn reset(&mut self) {
         self.elapsed = 0.0;
         self.begin.clear();
@@ -368,6 +392,7 @@ impl Ui {
             fired: Vec::new(),
             cycle_index: 0,
             stops: Default::default(),
+            fresh: false,
         };
         if let Some(i) = self.anim.anims.iter().position(|a| a.is_none()) {
             self.anim.anims[i] = Some(r);
@@ -553,7 +578,7 @@ impl Ui {
             // like JavaFX, start values are taken at play(), not when a delay ends
             self.sync_tree(id);
         }
-        self.anim.last_tick = None;
+        self.anim_mut(id).fresh = true;
         self.request_frame();
     }
 
@@ -655,13 +680,19 @@ impl Ui {
 
     /// `new AnimationTimer() { handle(now) }` (`now` in nanoseconds); run it with [`Ui::start_timer`].
     pub fn animation_timer(&mut self, handle: impl Fn(&mut Ui, u64) + 'static) -> TimerId {
-        let t = Timer { f: Rc::new(handle), running: false };
+        let t = Timer { f: Rc::new(handle), running: false, gated: false };
         if let Some(i) = self.anim.timers.iter().position(|t| t.is_none()) {
             self.anim.timers[i] = Some(t);
             TimerId(i)
         } else {
             self.anim.timers.push(Some(t));
             TimerId(self.anim.timers.len() - 1)
+        }
+    }
+    /// The timer does nothing while the render gate is closed: the loop need not wake for it then.
+    pub fn set_timer_gated(&mut self, id: TimerId) {
+        if let Some(Some(t)) = self.anim.timers.get_mut(id.0) {
+            t.gated = true;
         }
     }
     pub fn start_timer(&mut self, id: TimerId) {
@@ -706,13 +737,15 @@ impl Ui {
     /// and calls the timers. Returns true while something still runs.
     pub fn tick(&mut self, now: std::time::Instant, dt_ms: Option<f64>) -> bool {
         let epoch = *self.anim.epoch.get_or_insert(now);
-        let dt = dt_ms.unwrap_or_else(|| self.anim.last_tick.map_or(0.0, |l| (now.duration_since(l).as_secs_f64() * 1000.0).min(250.0)));
+        let cap = 250.0 + self.anim.planned_ms.get();
+        let dt = dt_ms.unwrap_or_else(|| self.anim.last_tick.map_or(0.0, |l| (now.duration_since(l).as_secs_f64() * 1000.0).min(cap)));
         self.anim.last_tick = Some(now);
         self.anim.frame += 1;
         let mut finished: Finished = Vec::new();
         for i in 0..self.anim.anims.len() {
             if matches!(self.anim.anims.get(i), Some(Some(a)) if a.status == Status::Running && a.parent.is_none()) {
-                self.advance(AnimationId(i), dt, &mut finished);
+                let fresh = std::mem::take(&mut self.anim_mut(AnimationId(i)).fresh);
+                self.advance(AnimationId(i), if fresh && dt_ms.is_none() { 0.0 } else { dt }, &mut finished);
             }
         }
         if crate::perf::enabled() && self.anim.frame % 300 == 0 {

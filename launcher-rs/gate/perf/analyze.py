@@ -61,6 +61,7 @@ if not os.path.exists(f'{d}/perf.log'):
 
 marks, frames = {}, []
 gate_marks = []
+mems = []
 pages = []
 for l in open(f'{d}/perf.log'):
     t, what = l.split(' ', 1)
@@ -74,6 +75,8 @@ for l in open(f'{d}/perf.log'):
         pages[-1][2] = t
     elif what.startswith('render_gate '):
         gate_marks.append((t, what.split()[1]))
+    elif what.startswith('mem '):
+        mems.append(what[4:])
     elif what.startswith('running') or what.startswith('paint_requests') or what.startswith('raster3d'):
         pass
     else:
@@ -120,5 +123,9 @@ a, b = marks['idle_static_start'], marks['idle_static_end']
 window_stats(a, b, 'idle on a still page (Settings, window in use)')
 print(f'  frames drawn: {frames_between(a, b)} in {(b - a) / 1000:.0f} s')
 print(f'peak RSS {max(r[1] for r in rows)/1024:.0f} MB')
+if os.environ.get('MEM'):
+    print('resident MB by kind of mapping, after each page:')
+    for m in mems:
+        print('  ' + m)
 if 'exit' in marks:
     print(f'exit: asked -> loop ended {marks.get("loop_ended", float("nan")) - marks["exit"]:.0f} ms, process gone {(gone or float("nan")) - marks["exit"]:.0f} ms after the request')

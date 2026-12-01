@@ -47,7 +47,7 @@ for marker in (classes / 'net/veloclient/launcher/gamejars/1.21.11.vulkan', reso
         continue
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text('1')
-subprocess.run([os.path.expanduser('~/.cargo/bin/cargo'), 'build', '-q', '--release', '-p', 'velo-core', '--example', 'launch'],
+subprocess.run([str(here / 'lib/cargo-fast'), 'build', '-q', '--release', '-p', 'velo-core', '--example', 'launch'],
                check=True, cwd=here.parent)
 rust = here.parent / 'target/release/examples/launch'
 env = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'HOME', 'mesa_glthread')

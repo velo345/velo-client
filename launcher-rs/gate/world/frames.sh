@@ -8,7 +8,7 @@ RUN=run-es2
 extra="-Dprism.order=es2 -Dprism.forceGPU=true -Dprism.verbose=true"
 if [ "$SW" = 1 ]; then RUN=run; extra=""; fi
 "$here/build-java.sh" || exit 1
-(cd "$here/../.." && CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 ~/.cargo/bin/cargo build -q --release -p velo-world --example gate_game) || exit 1
+(cd "$here/../.." && CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 "$here/../lib/cargo-fast" build -q --release -p velo-world --example gate_game) || exit 1
 for scene in ${@:-frames}; do
 echo "== $scene"
 d=$W/$RUN/$scene

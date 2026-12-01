@@ -3,7 +3,7 @@
 # virtual KWin and without any network (`unshare -rn`): no window on the owner's screen, no real account.
 #   gate/perf/run.sh rust [smoke|empty|corrupt|data]   -> ~/.cache/velo-rs-gate/perf/rust-<home>/    (needs target/release)
 #   gate/perf/run.sh java [idle|nav]                   -> ~/.cache/velo-rs-gate/perf/java-<mode>/    (SEED=empty|corrupt|data for its home)
-# Env: HOME_IDLE (s on Home, default 60), STATIC_IDLE (s on a still page, default 25), PERF_THREADS=1 (per-thread CPU),
+# Env: BIN, PERF_SCRATCH, RUST_FLAGS, HOME_IDLE (s on Home, default 60), STATIC_IDLE (s on a still page, default 25), PERF_THREADS=1 (per-thread CPU),
 # PERF_STRACE=1 [PERF_STRACE_E=openat,...] (strace -f of the launcher). Then: analyze.py <folder>.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,12 +11,12 @@ mode=${1:-rust}; kind=${2:-smoke}
 [ "$mode" = java ] && kind=${2:-idle}
 # the made-up home: smoke (default), empty, corrupt (broken JSON everywhere), data (Java-written data layer fixtures)
 seed=${SEED:-smoke}; [ "$mode" = rust ] && [ -z "${SEED:-}" ] && seed=$kind
-scratch=$HOME/.cache/velo-rs-gate/perf
+scratch=${PERF_SCRATCH:-$HOME/.cache/velo-rs-gate/perf}   # PERF_SCRATCH=<dir>: keep a run apart from the older ones
 homes=$HOME/.cache/velo-rs-gate/app-perf        # (the fixture scripts only write below "velo-rs-gate/app*")
 out=$scratch/$mode-$kind${SEED:+-$SEED}
 home=$homes/home-$mode-$kind${SEED:+-$SEED}
 res=$HOME/.cache/velo-rs-gate/app/resources
-bin=$here/../../target/release/velo-launcher
+bin=${BIN:-$here/../../target/release/velo-launcher}   # BIN=<binary>: e.g. a thin-LTO build with symbols
 JH=/usr/lib/jvm/java-25-amazon-corretto
 APP=$HOME/.velo-client-dev/launcher-app/$(cat "$HOME/.velo-client-dev/launcher-app/current.txt" | tr -d '\n')
 hi=${HOME_IDLE:-60}; si=${STATIC_IDLE:-25}

@@ -17,7 +17,7 @@ res=$HOME/.cache/velo-rs-gate/app-c/resources   # read only; the windowed smoke 
 export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
 rm -rf "$work" "$home"; mkdir -p "$work/runtime" "$work/smoke"
 [ -d "$res" ] || { mkdir -p "$work/resources/gamejars" "$work/resources/modconfig"; res=$work/resources; }
-(cd "$rs" && ~/.cargo/bin/cargo build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -30; exit 1; }
+(cd "$rs" && "$here/../lib/cargo-fast" build -q -p velo-app 2>"$work/build.log") || { grep -E "^error" -A8 "$work/build.log" | head -30; exit 1; }
 bin=$rs/target/debug/velo-launcher
 "$rs/gate/app/fixtures.py" "$home" && "$rs/gate/app/smoke-seed.py" "$home" || exit 1
 inner=$work/inner.sh

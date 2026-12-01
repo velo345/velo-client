@@ -26,14 +26,22 @@ use crate::geom::Bounds;
 use crate::node::Cursor;
 use crate::ui::{ScreenInfo, Ui, WindowId, WindowProp, WindowRequest};
 
+/// The shortest time between two frames drawn on the CPU.
+const SOFTWARE_FRAME: Duration = Duration::from_millis(16);
+
 /// JavaFX scrolls 40 px per wheel notch.
 const LINE: f64 = 40.0;
 
 struct Shown {
     // the surface goes before the window it draws into
-    surface: Surface<WindowSurface>,
+    /// GL windows: the window surface and the Skia surface on it.
+    surface: Option<Surface<WindowSurface>>,
     skia: Option<skia_safe::Surface>,
-    window: Window,
+    /// Software windows (no OpenGL): the CPU surface and its platform surface (`present.rs`).
+    raster: Option<crate::present::RasterPresenter>,
+    /// When the last frame went out (software windows have no vsync to wait on: frames are spaced by hand).
+    last_frame: Option<Instant>,
+    window: std::sync::Arc<Window>,
     id: WindowId,
     cursor: Option<Cursor>,
     hovered_files: Vec<PathBuf>,
@@ -58,6 +66,9 @@ struct Gl {
 struct App {
     ui: Ui,
     gl: Option<Gl>,
+    /// No OpenGL: every window is drawn on the CPU (`VELO_SOFTWARE=1`, or no GL context could be opened).
+    software: bool,
+    raster_context: Option<crate::present::RasterContext>,
     windows: HashMap<WinitId, Shown>,
     error: Option<String>,
     deadline: Option<Instant>,
@@ -92,7 +103,7 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
     }));
     setup(&mut ui);
     let smoke = std::env::var_os("VELO_UI_SMOKE").map(|dir| Smoke { dir: dir.into(), started: Instant::now(), frames: 0, shot: None });
-    let mut app = Guarded(App { ui, gl: None, windows: HashMap::new(), error: None, deadline: None, smoke });
+    let mut app = Guarded(App { ui, gl: None, software: false, raster_context: None, windows: HashMap::new(), error: None, deadline: None, smoke });
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     let app = app.0;
     match app.error {
@@ -102,6 +113,13 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
 }
 
 /// Set when the window opened with something less than a hardware 3.3 core context: what was tried and what is in use.
+static TRIM_GPU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Asks the window loop to hand Skia's unused GPU resources back after the next frame (the quiet trim, idle mode).
+pub fn request_gpu_trim() {
+    TRIM_GPU.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 static FALLBACK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// The fallback note, if the launcher runs on a simpler graphics setup than the first choice (log it, tell the player).
@@ -196,7 +214,7 @@ fn first_window(event_loop: &ActiveEventLoop, attributes: &WindowAttributes) -> 
                 tried.push(format!("{api} ({format}): the context opened but Skia cannot draw with it (too old)"));
                 continue;
             };
-            skia.set_resource_cache_limit(96 * 1024 * 1024);
+            skia.set_resource_cache_limit(64 * 1024 * 1024);
             crate::perf::mark("gl_ready");
             let transparent_ok = !force_opaque() && config.supports_transparency().unwrap_or(false);
             if !tried.is_empty() || api != "OpenGL 3.3 core" {
@@ -226,7 +244,7 @@ impl App {
 
     fn attributes(&self, id: WindowId) -> WindowAttributes {
         let spec = &self.ui.windows[id.0].spec;
-        let transparent = spec.transparent && self.gl.as_ref().map_or(!force_opaque(), |g| g.transparent_ok);
+        let transparent = spec.transparent && !self.software && self.gl.as_ref().map_or(!force_opaque(), |g| g.transparent_ok);
         let mut a = Window::default_attributes()
             .with_title(&spec.title)
             .with_decorations(!spec.undecorated && !spec.transparent)
@@ -285,21 +303,40 @@ impl App {
         }
         let attributes = self.attributes(id);
         crate::perf::mark("opening_window");
-        let (window, surface) = match &self.gl {
-            Some(gl) => {
-                let window = glutin_winit::finalize_window(event_loop, attributes, &gl.config).map_err(|e| e.to_string())?;
-                let surface_attributes = window.build_surface_attributes(Default::default()).map_err(|e| e.to_string())?;
-                let surface = unsafe { gl.config.display().create_window_surface(&gl.config, &surface_attributes) }.map_err(|e| e.to_string())?;
-                gl.context.make_current(&surface).map_err(|e| e.to_string())?;
-                (window, surface)
-            }
-            None => {
-                let (window, surface, gl) = first_window(event_loop, &attributes)?;
-                self.gl = Some(gl);
-                (window, surface)
+        if !self.software && crate::present::forced() {
+            eprintln!("[ui] software rendering forced (VELO_SOFTWARE)");
+            self.software = true;
+        }
+        let (window, surface, raster) = if self.software {
+            let (window, raster) = self.software_window(event_loop, &self.attributes(id))?;
+            (window, None, Some(raster))
+        } else {
+            match &self.gl {
+                Some(gl) => {
+                    let window = glutin_winit::finalize_window(event_loop, attributes, &gl.config).map_err(|e| e.to_string())?;
+                    let surface_attributes = window.build_surface_attributes(Default::default()).map_err(|e| e.to_string())?;
+                    let surface = unsafe { gl.config.display().create_window_surface(&gl.config, &surface_attributes) }.map_err(|e| e.to_string())?;
+                    gl.context.make_current(&surface).map_err(|e| e.to_string())?;
+                    (std::sync::Arc::new(window), Some(surface), None)
+                }
+                None => match first_window(event_loop, &attributes) {
+                    Ok((window, surface, gl)) => {
+                        self.gl = Some(gl);
+                        (std::sync::Arc::new(window), Some(surface), None)
+                    }
+                    // no OpenGL at all (remote desktop, VM without a GPU driver): JavaFX would use its software pipeline
+                    Err(e) => {
+                        self.software = true;
+                        let (window, raster) = self.software_window(event_loop, &self.attributes(id)).map_err(|s| format!("{e}\nSoftware rendering: {s}"))?;
+                        let note = format!("software rendering in use, no OpenGL: {e}");
+                        eprintln!("[ui] {note}");
+                        *FALLBACK.lock().unwrap_or_else(|e| e.into_inner()) = Some(note);
+                        (window, None, Some(raster))
+                    }
+                },
             }
         };
-        if let Some(gl) = &self.gl {
+        if let (Some(gl), Some(surface)) = (&self.gl, &surface) {
             let _ = surface.set_swap_interval(&gl.context, SwapInterval::Wait(NonZeroU32::MIN));
         }
         let scale = window.scale_factor();
@@ -312,9 +349,21 @@ impl App {
         if size.width > 0.0 {
             self.ui.set_window_size(id, size.width, size.height);
         }
-        self.windows.insert(key, Shown { surface, skia: None, window, id, cursor: None, hovered_files: Vec::new(), dropped_files: Vec::new(), ime: false, mods: Modifiers::default(), pointer: (0.0, 0.0), resizing: None });
+        self.windows.insert(key, Shown { surface, skia: None, raster, last_frame: None, window, id, cursor: None, hovered_files: Vec::new(), dropped_files: Vec::new(), ime: false, mods: Modifiers::default(), pointer: (0.0, 0.0), resizing: None });
         self.ui.windows[id.0].needs_paint = true;
         Ok(())
+    }
+
+    /// A window without OpenGL: a plain window with the CPU presenter (`present.rs`).
+    fn software_window(&mut self, event_loop: &ActiveEventLoop, attributes: &WindowAttributes) -> Result<(std::sync::Arc<Window>, crate::present::RasterPresenter), String> {
+        let window = std::sync::Arc::new(event_loop.create_window(attributes.clone()).map_err(|e| e.to_string())?);
+        if self.raster_context.is_none() {
+            self.raster_context = Some(crate::present::RasterContext::new(event_loop)?);
+        }
+        let context = self.raster_context.as_ref().ok_or("no display connection")?;
+        let presenter = crate::present::RasterPresenter::new(context, window.clone())?;
+        crate::perf::mark("software_ready");
+        Ok((window, presenter))
     }
 
     fn screens(&mut self, window: &Window) {
@@ -330,15 +379,61 @@ impl App {
     }
 
     fn draw(&mut self, key: WinitId) {
+        if self.windows.get(&key).is_some_and(|s| s.raster.is_some()) {
+            self.draw_raster(key);
+        } else {
+            self.draw_gl(key);
+        }
+    }
+
+    /// One frame on the CPU: Skia's raster surface, then only the pixels that changed go to the window.
+    fn draw_raster(&mut self, key: WinitId) {
+        let Some(shown) = self.windows.get_mut(&key) else { return };
+        let Some(raster) = shown.raster.as_mut() else { return };
+        let size = shown.window.inner_size();
+        // a frame the system asked for (window uncovered) with nothing new to draw sends the last picture again
+        let repaint = self.ui.needs_paint(shown.id) || !raster.has_size(size.width, size.height);
+        TRIM_GPU.store(false, std::sync::atomic::Ordering::Relaxed);
+        if repaint {
+            let Some(surface) = raster.target(size.width, size.height) else { return };
+            let scale = shown.window.scale_factor() as f32;
+            let canvas = surface.canvas();
+            canvas.save();
+            canvas.clear(skia_safe::Color::BLACK);
+            canvas.scale((scale, scale));
+            self.ui.frame_deadline.remove(&shown.id.0);
+            let painted = Instant::now();
+            self.ui.paint_window(shown.id, canvas);
+            canvas.restore();
+            if crate::perf::enabled() {
+                crate::perf::mark(format!("frame {} 0", painted.elapsed().as_micros()));
+            }
+        }
+        if let Some(smoke) = &mut self.smoke {
+            smoke.frames += 1;
+            if smoke.shot.is_none() && smoke.started.elapsed() > Duration::from_millis(1500) {
+                if let Some(png) = raster.png() {
+                    let _ = std::fs::write(smoke.dir.join("window.png"), png);
+                }
+                smoke.shot = Some(smoke.frames);
+            }
+        }
+        shown.window.pre_present_notify();
+        raster.present(repaint);
+        shown.last_frame = Some(Instant::now());
+    }
+
+    fn draw_gl(&mut self, key: WinitId) {
         let (Some(gl), Some(shown)) = (self.gl.as_mut(), self.windows.get_mut(&key)) else { return };
+        let Some(gl_surface) = shown.surface.as_ref() else { return };
         let size = shown.window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
-        if gl.context.make_current(&shown.surface).is_err() {
+        if gl.context.make_current(gl_surface).is_err() {
             return;
         }
         let stale = shown.skia.as_ref().map_or(true, |s| s.width() != size.width as i32 || s.height() != size.height as i32);
         if stale {
-            shown.surface.resize(&gl.context, w, h);
+            gl_surface.resize(&gl.context, w, h);
             gl.skia.reset(None);
             let target = gpu::backend_render_targets::make_gl(
                 (size.width as i32, size.height as i32),
@@ -360,6 +455,9 @@ impl App {
         self.ui.paint_window(shown.id, canvas);
         canvas.restore();
         gl.skia.flush_and_submit();
+        if TRIM_GPU.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            gl.skia.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::AllResources);
+        }
         let paint_us = painted.elapsed().as_micros();
         if let Some(smoke) = &mut self.smoke {
             smoke.frames += 1;
@@ -373,7 +471,7 @@ impl App {
         }
         shown.window.pre_present_notify();
         let swapped = Instant::now();
-        let _ = shown.surface.swap_buffers(&gl.context);
+        let _ = gl_surface.swap_buffers(&gl.context);
         if crate::perf::enabled() {
             crate::perf::mark(format!("frame {paint_us} {}", swapped.elapsed().as_micros()));
         }
@@ -601,7 +699,12 @@ impl ApplicationHandler<()> for App {
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.ui.set_window_scale(id, scale_factor),
             WindowEvent::Focused(f) => self.ui.window_focus_changed(id, f),
-            WindowEvent::Occluded(false) => self.ui.windows[id.0].needs_paint = true,
+            WindowEvent::Occluded(false) => {
+                self.ui.windows[id.0].needs_paint = true;
+                if let Some(raster) = shown.raster.as_mut() {
+                    raster.invalidate();
+                }
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 shown.pointer = (position.x / scale, position.y / scale);
                 if let (Some(drag), Ok(at)) = (shown.resizing, shown.window.outer_position()) {
@@ -728,6 +831,12 @@ impl ApplicationHandler<()> for App {
         }
         self.open_missing(event_loop);
         self.sync(event_loop);
+        if TRIM_GPU.load(std::sync::atomic::Ordering::Relaxed) {
+            // one more frame, then the purge (see `paint`)
+            for w in &mut self.ui.windows {
+                w.needs_paint = true;
+            }
+        }
         let mut painting = false;
         let mut next: Option<Instant> = self.ui.take_deadline();
         let now = Instant::now();
@@ -735,8 +844,15 @@ impl ApplicationHandler<()> for App {
             let animated = self.ui.next_repaint_in(shown.id);
             let timer_due = self.deadline.is_none() && animated.is_some();
             if self.ui.needs_paint(shown.id) {
-                shown.window.request_redraw();
-                painting = true;
+                // no vsync to wait on without OpenGL: software frames are spaced by hand (60 per second at most)
+                let pause = shown.raster.as_ref().and_then(|_| shown.last_frame).map(|t| SOFTWARE_FRAME.saturating_sub(t.elapsed())).filter(|d| !d.is_zero());
+                match pause {
+                    Some(d) => next = Some(next.map_or(now + d, |n| n.min(now + d))),
+                    None => {
+                        shown.window.request_redraw();
+                        painting = true;
+                    }
+                }
             } else if let Some(wait) = animated {
                 if timer_due {
                     let at = now + wait;

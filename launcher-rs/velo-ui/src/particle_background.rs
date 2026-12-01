@@ -132,6 +132,7 @@ impl ParticleBackground {
             ui.request_paint(node);
         });
         self.timer.set(Some(t));
+        ui.set_timer_gated(t);
         ui.start_timer(t);
     }
 

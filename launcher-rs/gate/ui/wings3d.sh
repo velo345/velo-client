@@ -12,7 +12,7 @@ if [ "${1:-}" != "--rust-only" ] || [ ! -d "$work/java" ]; then
 	{ cat "$work/ids.txt"; echo "neon 121"; echo "neon 362"; echo "gold 1"; } > "$work/list.txt"
 	VELO_GATE_HOME=$work/home "$here/kwin-java.sh" "$here/DumpWings3D.java" "$work/list.txt" "$skin" "$work/java" || exit 1
 fi
-(cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q -p velo-ui --examples 2>/dev/null) || exit 1
+(cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" build -q -p velo-ui --example wings3d_gate 2>/dev/null) || exit 1
 rm -rf "$work/rust"
 "$here/../../target/debug/examples/wings3d_gate" "$work" "$work/list.txt" "$skin" "$work/rust" > "$work/rust.log" || exit 1
 "$here/rawdiff.py" "$work/java" "$work/rust"

@@ -7,7 +7,7 @@ work=$HOME/.cache/velo-rs-gate/ui/skin3d
 mkdir -p "$work"
 profile=debug; flag=
 for a in "$@"; do [ "$a" = --release ] && { profile=release; flag=--release; }; done
-(cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q $flag -p velo-ui --examples 2>/dev/null) || exit 1
+(cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" build -q $flag -p velo-ui --example skin3d_gate 2>/dev/null) || exit 1
 if [ "${1:-}" != "--rust-only" ] || [ ! -d "$work/java" ]; then
 	rm -rf "$work/java"
 	"$here/kwin-java.sh" "$here/DumpSkin3D.java" "$work/java" || exit 1

@@ -9,7 +9,7 @@ rust_only=0
 corpora=("$@")
 [ ${#corpora[@]} = 0 ] && corpora=(screens sweep)
 "$here/gen_corpus.py" >/dev/null || exit 1
-(cd "$here/../.." && CARGO_BUILD_JOBS=4 ~/.cargo/bin/cargo build -q -p velo-ui --example uigate) || exit 1
+(cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" build -q -p velo-ui --example uigate) || exit 1
 fail=0
 for c in "${corpora[@]}"; do
 	if [ $rust_only = 0 ] || [ ! -d "$work/java-$c" ]; then

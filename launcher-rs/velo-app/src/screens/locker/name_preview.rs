@@ -180,6 +180,7 @@ pub fn create(ui: &mut Ui, name: &str, style: StyleSource, size: f64, w: f64, ho
         }
         paint(ui);
     });
+    ui.set_timer_gated(timer);
     ui.listen(node, Prop::Scene, move |ui, n| {
         if ui.window_of(n).is_some() {
             ui.start_timer(timer);
