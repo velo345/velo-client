@@ -82,7 +82,8 @@ jobs:
         run: choco install innosetup -y
 
       - name: Windows installer
-        if: runner.os == 'Windows'
+        # like the Java build: the tester flavour has no Inno Setup wizard, only the app zip
+        if: runner.os == 'Windows' && env.VELO_LAUNCHER_DEV != 'true'
         shell: bash
         run: |
           out="$PWD/launcher-rs/target/native-dist"
@@ -108,23 +109,40 @@ jobs:
         run: |
           out=launcher-rs/target/native-dist
           cpu=$(uname -m | sed 's/arm64/arm64/; s/x86_64/x64/')
-          app="$out/Velo Client.app"
+          # the names the Java launcher's jpackage build gives (launcher/build.gradle), so a new .app replaces the old one
+          name="Velo Client Launcher"; short="Velo Client"; id=net.veloclient.launcher; icon=Logo.icns
+          if [ "$VELO_LAUNCHER_DEV" = true ]; then name="Velo Client Tester"; short="Velo Tester"; id=net.veloclient.tester; icon=Logo-dev.icns; fi
+          app="$out/$name.app"
           rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp -r "$out/install-macos-$cpu/." "$app/Contents/MacOS/"
+          cp "$icon" "$app/Contents/Resources/$icon"
           cat > "$app/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>Velo Client</string>
-            <key>CFBundleIdentifier</key><string>net.veloclient.launcher</string>
+            <key>CFBundleName</key><string>$short</string>
+            <key>CFBundleDisplayName</key><string>$name</string>
+            <key>CFBundleIdentifier</key><string>$id</string>
             <key>CFBundleExecutable</key><string>velo-launcher</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleIconFile</key><string>$icon</string>
             <key>CFBundleVersion</key><string>$LAUNCHER_VERSION</string>
             <key>CFBundleShortVersionString</key><string>$LAUNCHER_VERSION</string>
             <key>NSHighResolutionCapable</key><true/>
+            <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+            <key>NSAppleEventsUsageDescription</key><string>$short brings the Minecraft window to the front.</string>
           </dict></plist>
           PLIST
-          codesign --force --deep --sign - "$app"
-          hdiutil create -volname "Velo Client" -srcfolder "$app" -ov -format UDZO "$out/Velo-Client-$LAUNCHER_VERSION-macos-$cpu.dmg"
+          # the runtime's native libraries and tools each get their own (ad hoc) signature first; Apple Silicon refuses
+          # to load unsigned code. Anything that is not code is skipped by codesign's error, which is fine here.
+          find "$app/Contents/MacOS/runtime" -type f \( -name "*.dylib" -o -perm -u+x \) -exec codesign --force --sign - {} \; 2>/dev/null || true
+          # the data folders (resources/, runtime/) sit beside the binary because the launcher looks for them there; if
+          # codesign dislikes that layout it only says so here - the arm64 linker has signed the binary itself
+          codesign --force --deep --sign - "$app" || echo "::warning::ad hoc signing of the bundle failed"
+          codesign --verify --deep --verbose=2 "$app" || echo "::warning::the bundle does not verify (see PLATFORMS.md)"
+          xattr -cr "$app" || true
+          rm -rf "$out/dmg"; mkdir -p "$out/dmg"; cp -R "$app" "$out/dmg/"; ln -s /Applications "$out/dmg/Applications"
+          hdiutil create -volname "$name" -srcfolder "$out/dmg" -ov -format UDZO "$out/Velo-Client-$LAUNCHER_VERSION-macos-$cpu.dmg"
 
       - uses: actions/upload-artifact@v4
         with:

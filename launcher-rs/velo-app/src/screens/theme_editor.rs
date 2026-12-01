@@ -390,10 +390,10 @@ fn controls(ui: &mut Ui) -> NodeId {
     ui.add(boxed, row);
 
     let speed = ui.slider(0.0, 2.0, f64::from(t.animation_speed));
-    let speed_value = widgets::label(ui, &format!("{:.1}x", t.animation_speed), &["t-mono"]);
+    let speed_value = widgets::label(ui, &format!("{}x", velo_core::files::java_fixed(f64::from(t.animation_speed), 1)), &["t-mono"]);
     ui.listen(speed, Prop::Value, move |ui, s| {
         let v = ui.slider_value(s);
-        ui.set_text(speed_value, &format!("{v:.1}x"));
+        ui.set_text(speed_value, &format!("{}x", velo_core::files::java_fixed(v, 1)));
     });
     ui.on_mouse_released(speed, move |ui, _| {
         let v = ui.slider_value(speed) as f32;

@@ -14,7 +14,7 @@ use velo_ui::skin3d;
 const SHOWN_3D: usize = 3;
 const STEPS: [f64; 3] = [1.0, -1.0, 1.75];
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct Member {
     uuid: String,
     name: String,
@@ -26,6 +26,11 @@ struct Member {
 struct State {
     last: Vec<Member>,
     holders: Vec<(String, NodeId)>,
+}
+
+/// `refresh`'s key: uuid + online + leader of everyone, in order. A changed name alone rebuilds nothing.
+fn same_party(a: &[Member], b: &[Member]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.uuid == y.uuid && x.online == y.online && x.leader == y.leader)
 }
 
 fn others() -> Vec<Member> {
@@ -91,7 +96,7 @@ pub fn wrap(ui: &mut Ui, me: NodeId) -> NodeId {
 
 fn refresh(ui: &mut Ui, root: NodeId, behind: NodeId, state: &Rc<RefCell<State>>) {
     let others = others();
-    if others == state.borrow().last {
+    if same_party(&others, &state.borrow().last) {
         return;
     }
     let before = std::mem::take(&mut state.borrow_mut().holders);
@@ -109,7 +114,7 @@ fn refresh(ui: &mut Ui, root: NodeId, behind: NodeId, state: &Rc<RefCell<State>>
     }
     for (i, member) in shown.iter().enumerate() {
         let old = before.iter().find(|(u, _)| *u == member.uuid).map(|(_, h)| *h);
-        let unchanged = state.borrow().last.iter().any(|m| m == member);
+        let unchanged = state.borrow().last.iter().any(|m| m.uuid == member.uuid && m.online == member.online && m.leader == member.leader);
         if let Some(holder) = old.filter(|_| unchanged) {
             let glide = ui.translate(420.0, holder, (None, None), (Some(STEPS[i] * step), None));
             ui.set_interpolator(glide, Interpolator::Spline(0.2, 0.9, 0.25, 1.0));

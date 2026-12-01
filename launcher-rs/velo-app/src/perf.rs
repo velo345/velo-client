@@ -39,6 +39,7 @@ pub fn start(ui: &mut Ui) {
         mark("idle_home_end");
         for page in pages() {
             handle.run_later(move |ui| {
+                velo_ui::render_gate::touch(ui);
                 mark(format!("nav {page}"));
                 crate::app::app().navigate(ui, page);
                 mark(format!("nav_done {page}"));
@@ -46,7 +47,10 @@ pub fn start(ui: &mut Ui) {
             std::thread::sleep(Duration::from_millis(2500));
         }
         mark("tour_end");
-        handle.run_later(|ui| crate::app::app().navigate(ui, "settings"));
+        handle.run_later(|ui| {
+            velo_ui::render_gate::touch(ui);
+            crate::app::app().navigate(ui, "settings");
+        });
         std::thread::sleep(Duration::from_millis(3000));
         mark("idle_static_start");
         std::thread::sleep(Duration::from_secs(static_idle));

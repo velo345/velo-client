@@ -36,7 +36,11 @@ def build():
     shutil.rmtree(classes, ignore_errors=True)
     classes.mkdir(parents=True)
     classpath = ":".join(str(p) for p in [APP / "launcher.jar", *sorted(APP.glob("*.jar"))])
-    sh(JDK / "javac", "-nowarn", "-d", classes, "-cp", classpath, *sorted(JAVA_SOURCES.glob("*.java")), HERE / "DoctorDump.java")
+    # The reference jar (built from an older tree) lacks Velo's own Vulkan renderer in GraphicsApi / GameJars: those two come from
+    # the source tree Rust is ported from, like the doctor package itself.
+    launch = JAVA_SOURCES.parent / "launch"
+    sh(JDK / "javac", "-nowarn", "-d", classes, "-cp", classpath, *sorted(JAVA_SOURCES.glob("*.java")),
+       launch / "GraphicsApi.java", launch / "GameJars.java", HERE / "DoctorDump.java")
     env = dict(os.environ, CARGO_BUILD_JOBS="4")
     sh(Path.home() / ".cargo/bin/cargo", "build", "-q", "-p", "velo-doctor", "--example", "doctor_gate", cwd=WORKSPACE, env=env)
     tls = CACHE / "tls"
@@ -55,7 +59,12 @@ def build():
     resources = CACHE / "resources/gamejars"
     resources.mkdir(parents=True, exist_ok=True)
     (resources / "1.21.11.vulkan").write_text("1")
-    return f"{classes}:{classpath}", WORKSPACE / "target/debug/examples/doctor_gate"
+    # the same marker for Java (a launcher build whose 1.21.11 jar brings Velo's own Vulkan renderer): a reference jar built
+    # without it would send Java down the VulkanMod / OpenGL branches while Rust gets the marker from `resources`
+    shim = CACHE / "cmp/shim/net/veloclient/launcher/gamejars"
+    shim.mkdir(parents=True, exist_ok=True)
+    (shim / "1.21.11.vulkan").write_text("1")
+    return f"{CACHE / 'cmp/shim'}:{classes}:{classpath}", WORKSPACE / "target/debug/examples/doctor_gate"
 
 
 def total_mb():

@@ -236,7 +236,7 @@ FLOWS['explore'] = dict(script=[
 # ---- party: invite pop-up, "use the leader's mods", launch together, restore after the party ended ----
 BOB = '2' * 32
 PARTY_MODS = {'party-a.jar': 'PARTY-MOD-A', 'party-c.jar': 'PARTY-MOD-C'}
-PARTY_SYNC = {'setAt': 1000, 'profile': 'Bob SMP', 'mcVersion': '1.21.4', 'mods': [
+PARTY_SYNC = {'setAt': 1000, 'profile': 'Bob SMP', 'mcVersion': '26.1', 'mods': [
     {'name': 'party-a.jar', 'file': 'party-a.jar', 'sha1': sha1('PARTY-MOD-A'), 'size': 11, 'url': 'https://cdn.modrinth.com/data/party-a.jar'},
     {'name': 'party-b.jar', 'file': 'party-b.jar', 'sha1': sha1('PARTY-MOD-B'), 'size': 11},          # not on Modrinth
     {'name': 'party-c.jar', 'file': 'party-c.jar', 'sha1': '0' * 40, 'size': 11, 'url': 'https://cdn.modrinth.com/data/party-c.jar'},   # wrong checksum
@@ -248,6 +248,7 @@ PARTY = {'id': 'p1', 'leader': BOB, 'members': [{'uuid': BOB, 'name': 'Bob', 'on
 INVITE = {'party': 'p1', 'from': BOB, 'fromName': 'Bob', 'leaderName': 'Bob', 'members': 2}
 PARTYAPI = API + '/v1/party'
 POLL = 'GET ' + API + r'/v1/social/poll.*'
+HOLD = r'GET .*/v1/social/messages.with=2'   # what opening Bob's chat sends (both launchers): releases a held poll
 IDLE_POLL = j({'seq': 2, 'events': []}, delay=30)
 PARTY_RULES = [
     r('GET ' + CDN + r'/party-a\.jar', j('PARTY-MOD-A')),
@@ -257,32 +258,118 @@ PARTY_RULES = [
 
 # invite -> join -> asked to use Bob's mods -> switched (a hidden dialog shows who is missing)
 FLOWS['party'] = dict(tree=('instances', 'cache/party-mods'), texts=['p0', 'p1', 'p2'], script=[
-    'p-first wait:3000',
+    'p-first wait:6000',      # Java's own tour step closes dialogs for the first ~12 s
+    'p-nav class:nav-item#4;wait:1500',
+    'p-trigger text:Bob;wait:2500',     # the chat's message GET releases the server's held poll: the invite event comes
     'p0 wait:500',
     'p1 text:Join party;wait:3500',
     'p2 text:Switch my mods;wait:6000',
     'p3 text:Close;wait:1000',
 ], http=PARTY_RULES + [
-    r('GET ' + PARTYAPI + '/state', j({'party': None, 'invites': [INVITE]}), unseen='POST .*/v1/party/respond'),
+    r('GET ' + PARTYAPI + '/state', j({'party': None, 'invites': []}), unseen='POST .*/v1/party/respond'),
     r('GET ' + PARTYAPI + '/state', j({'party': dict(PARTY, sync=PARTY_SYNC), 'invites': []})),
+    r('GET ' + API + r'/v1/social/poll.*', j({'seq': 2, 'events': [{'type': 'party_invite', 'data': INVITE}]}, hold_until=HOLD), IDLE_POLL),
 ] + BASE_RULES)
 
 # the leader launches: the countdown dialog; "Not this time" sends nothing and starts nothing
-FLOWS['party-launch'] = dict(texts=['l0', 'l1'], tree=('instances',), script=[
-    'l-first wait:3000',
-    'l0 wait:500',
+FLOWS['party-launch'] = dict(texts=['l0'], dedupe='cosmetics/of', tree=('instances',), script=[
+    'l-first wait:6000',
+    'l-nav class:nav-item#4;wait:1500',
+    'l0 text:Bob;wait:300',
     'l1 text:Not this time;wait:1500',
 ], http=PARTY_RULES + [
-    r('GET ' + PARTYAPI + '/state', j({'party': dict(PARTY, sync=dict(PARTY_SYNC, setAt=1000)), 'invites': []})),
-    r('POST ' + PARTYAPI + '/sync', j({})),
-    r('GET ' + API + r'/v1/social/poll.*', j({'seq': 2, 'events': [{'type': 'party_launch', 'data': {'leaderName': 'Bob', 'server': 'play.example.net'}}]}),
-      IDLE_POLL),
+    r('GET ' + PARTYAPI + '/state', j({'party': dict(PARTY), 'invites': []})),
+    r('GET ' + API + r'/v1/social/poll.*', j({'seq': 2, 'events': [{'type': 'party_launch', 'data': {'leaderName': 'Bob', 'server': 'play.example.net'}}]},
+                                              hold_until=HOLD), IDLE_POLL),
 ] + BASE_RULES)
 
 # a profile left on a party's mods (party-sync.json + party-backup/) while the party is gone: the own mods come back at start
-FLOWS['party-restore'] = dict(tree=('instances',), script=['r-first wait:3000', 'r0 wait:500'],
+FLOWS['party-restore'] = dict(tree=('instances',), tree_only=True, script=['r-first wait:3000', 'r0 wait:500'],
     seed={'instances/p-survival/party-sync.json': json.dumps({'originalMcVersion': '1.21.11', 'leader': 'Bob', 'profile': 'Bob SMP', 'setAt': 1000,
                                                               'appliedAt': 1796000000000}, indent=2),
           'instances/p-survival/party-backup/mods/my-own.jar': 'MY-OWN-MOD',
           'instances/p-survival/mods/party-a.jar': 'PARTY-MOD-A'},
     http=[r('GET ' + PARTYAPI + '/state', j({'party': None, 'invites': []}))] + BASE_RULES)
+
+# "Launch now": the profile is launched on the leader's server (no game in the gate: both end in the same error card)
+FLOWS['party-go'] = dict(texts=['g0', 'g1'], dedupe='cosmetics/of', tree=('instances',), script=[
+    'g-first wait:6000',
+    'g-nav class:nav-item#4;wait:1500',
+    'g0 text:Bob;wait:300',
+    'g1 text:Launch now;wait:5000',
+], http=FLOWS['party-launch']['http'])
+
+
+# ---- the store flows without the demo answers (-Dvelo.flowRealStore: Java's StoreApi.DEMO off; -Dvelo.tourRealNews: NewsApi.DEMO off) ----
+REAL = ['-Dvelo.flowRealStore=true', '-Dvelo.tourRealNews=true']
+REFERRAL = {'code': 'K7Q2MX', 'friendCoins': 300, 'targetSeconds': 7200, 'maxInvites': 10, 'paidInvites': 3, 'earned': 1000, 'nextReward': 400,
+            'ladder': [{'from': 1, 'to': 2, 'coins': 300}, {'from': 3, 'to': 5, 'coins': 400}, {'from': 6, 'to': 10, 'coins': 500}],
+            'invites': [{'username': 'Nyxie', 'joinedAt': 1760900000000, 'playedSeconds': 3120, 'rewarded': False, 'coins': 0}],
+            'invitedBy': None, 'canRedeem': True, 'redeemUntil': None}
+CATALOG = r('GET ' + API + '/v1/store/catalog', j({'currency': 'EUR', 'checkoutEnabled': True, 'coinPacks': [
+    {'id': 'coins_1200', 'coins': 1200, 'bonus': 0, 'price': 4.99}, {'id': 'coins_2500', 'coins': 2300, 'bonus': 200, 'price': 9.99}], 'items': []}))
+REWARDS = r('GET ' + API + '/v1/rewards', j({'onlineMinutes': 42, 'loginClaimed': False, 'loginClaimable': True, 'loginCoins': 12, 'streak': 3, 'quests': [
+    {'id': 'kill_100', 'title': 'Defeat 100 mobs', 'progress': 64, 'target': 100, 'coins': 10, 'claimed': False, 'claimable': False}],
+    'adsWatched': 1, 'adsPerDay': 3, 'adCoins': 6, 'adsEnabled': False, 'resetsInSeconds': 18720, 'weeklyBonus': 40, 'weeklyBonusToday': False, 'balance': 5000}))
+WALLET = r('GET ' + API + '/v1/store/wallet', j({'balance': 5000, 'owned': [], 'owner': False}))
+
+FLOWS['store-buy'] = dict(java_args=REAL, rust_args=REAL, tree_only=False, texts=['b2'], script=[
+    'b-first class:nav-item#3;wait:1500',
+    'b0 class:nav-item#3;wait:1500',
+    'b1 text:Wings;wait:1500',
+    'b2 class:tile#0;wait:2500',
+    'b3 class:buy-button#0;wait:2500',
+], http=[
+    r('POST ' + API + '/v1/store/buy', j({'balance': 4000, 'owned': ['wings_x']})),
+    WALLET,
+] + BASE_RULES)
+
+FLOWS['referral'] = dict(java_args=REAL, rust_args=REAL, texts=['r3'], script=[
+    'r-first class:nav-item#3;wait:1500',
+    'r0 class:nav-item#3;wait:1500',
+    'r1 class:coins-pill;wait:1500',
+    'r2 text:Invite friends;wait:2000',
+    'r3 type:field#0=K7Q2MX;wait:300',
+    'r4 text:Redeem;wait:2000',
+], http=[
+    r('POST ' + API + '/v1/referral/redeem', j(REFERRAL)),
+    r('GET ' + API + '/v1/referral', j(dict(REFERRAL, invitedBy={'username': 'Nyxie', 'rewarded': False, 'playedSeconds': 60}, canRedeem=False)),
+      seen='POST .*/v1/referral/redeem'),
+    r('GET ' + API + '/v1/referral', j(REFERRAL)),
+    CATALOG, REWARDS, WALLET,
+] + BASE_RULES)
+
+ADVENT = {'running': True, 'preview': False, 'today': 1, 'openedToday': False,
+          'days': [{'day': d, 'state': 'today' if d == 1 else 'locked'} for d in range(1, 25)]}
+ADVENT_OPENED = dict(ADVENT, openedToday=True, days=[{'day': 1, 'state': 'opened', 'reward': {'day': 1, 'type': 'coins', 'amount': 150, 'name': '150 Coins'}}]
+                     + ADVENT['days'][1:], reward={'day': 1, 'type': 'coins', 'amount': 150, 'name': '150 Coins'}, balance=5150)
+FLOWS['advent'] = dict(java_args=REAL, rust_args=REAL, texts=['v1', 'v3'], script=[
+    'v-first wait:1500',
+    'v0 text:Advent calendar;wait:2500',
+    'v1 wait:300',
+    'v2 advent-door;wait:2500',
+    'v3 advent-gift;wait:3000',
+    'v4 text:Awesome!;wait:1500',
+], http=[
+    r('POST ' + API + r'/v1/advent/open.*', j(ADVENT_OPENED)),
+    r('GET ' + API + r'/v1/advent.*', j(ADVENT)),
+    WALLET,
+] + BASE_RULES)
+
+POLL1 = {'id': 'p1', 'question': 'Best colour?', 'description': '', 'options': [{'text': 'Red', 'votes': 3}, {'text': 'Blue', 'votes': 1}], 'multi': False,
+         'closesAt': 0, 'closed': False, 'resultsVisible': True, 'totalVotes': 4, 'myVote': [], 'createdAt': 1759500000000}
+POLL2 = dict(POLL1, id='p2', question='Next features?', options=[{'text': 'Minimap', 'votes': 5}, {'text': 'Replays', 'votes': 2}, {'text': 'Chat translation', 'votes': 1}],
+             multi=True, totalVotes=8)
+NEWS = {'owner': False, 'posts': [{'id': 'n1', 'title': 'Hello', 'summary': 'A post', 'tag': 'Update', 'published': True, 'publishedAt': 1759600000000, 'blocks': []}],
+        'polls': [POLL1, POLL2]}
+FLOWS['news-vote'] = dict(java_args=REAL, rust_args=REAL, texts=['w2', 'w4'], script=[
+    'w-first class:nav-item#6;wait:1500',
+    'w0 class:nav-item#6;wait:2500',
+    'w1 text:Red;wait:2000',
+    'w2 text:Minimap;wait:300',
+    'w3 text:Chat translation;wait:300',
+    'w4 text:Vote;wait:2000',
+], http=[
+    r('POST ' + API + '/v1/news/vote', j(dict(POLL1, myVote=[0], totalVotes=5))),
+    r('GET ' + API + '/v1/news', j(NEWS)),
+] + BASE_RULES)

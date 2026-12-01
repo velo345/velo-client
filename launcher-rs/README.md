@@ -1,0 +1,105 @@
+# launcher-rs: the Velo Client launcher in Rust
+
+A 1:1 port of the Java/JavaFX launcher (`../launcher/`): the same screens, files, requests and strings, drawn with Skia.
+Same data folder and formats as Java, so a player can switch in either direction without losing anything.
+Status and checklist: [`../docs/rust-launcher-parity.md`](../docs/rust-launcher-parity.md). Plan and targets:
+[`../docs/launcher-rewrite-plan.md`](../docs/launcher-rewrite-plan.md). Rules for everyone working here: [`AGENTS.md`](AGENTS.md).
+
+## Build and run
+
+```
+export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0        # the PC has 15 GB; one shared target folder
+cargo build --release -p velo-app                    # target/release/velo-launcher (fat LTO: about 4 minutes)
+cargo check --all-targets                            # must stay green
+cargo build -p velo-app                              # debug: for gates; 3D is slow there (see below)
+```
+
+Never run Gradle from here. Linux needs `libxkbcommon`, X11 or Wayland and OpenGL (the same as any GL program); the window
+prefers X11 (XWayland) like JavaFX does, so window positions work.
+
+`velo-launcher [-Dkey=value ...] [--launch <profile>] [--hidden|--visible|--ai --ai-port N]`. `-D` flags are read
+like Java's system properties (`velo_system::flags`); the ones that matter:
+
+| Flag / variable | What |
+|---|---|
+| `-Dvelo.dev=true` | the "Velo Client Tester" build (data in `.velo-client-dev`) |
+| `-Dvelo.resources=<dir>` | where `gamejars/`, `modconfig/`, `store/`... live (default: next to the binary) |
+| `-Dvelo.motion=true` | run the animations in the offscreen gates |
+| `-Dvelo.gateTour=<dir> -Dvelo.gateSteps=a,b` | draw pages without a window, write pictures + node boxes (`gate/app`) |
+| `-Dvelo.smoke=<dir>` | real window: visit every page, picture each, exit (`gate/app/smoke.sh`) |
+| `-Dvelo.perfTour=<home s>,<still s>` + `VELO_PERF=<file>` | timing log of start, frames, page switches (`gate/perf`) |
+| `VELO_UI_SMOKE=<dir>` | engine self-test on a virtual display (frames, RSS) |
+| `VELO_3D_ASYNC=1` | headless runs: draw 3D on its own thread as a real window does |
+
+**No window on the owner's screen, ever.** Everything with a window runs inside `kwin_wayland --virtual` (command in
+`AGENTS.md`; the gate scripts do it for you), then `~/.cache/velo-bench/bench/cleanup.sh`. Never start the installed
+launcher, never sign in, never use a real `account.json` (the gates make a fake session in a throwaway home).
+
+## Layout
+
+| Crate | Mirrors (Java) | What |
+|---|---|---|
+| `velo-core` | `data/`, `instance/`, `launch/` (the pure parts) | paths and data files byte for byte, settings, instances, downloads, Modrinth, mod metadata, memory planner, Java runtimes, the whole game launch command |
+| `velo-net` | `net/`, `social/`, `store/` services | sign-in, Velo server APIs, friends / parties, server pings, cosmetics, wallet |
+| `velo-system` | `launch/` (processes), `update/`, root classes | updater (app zip and installer), single instance, running games, Instant Play, native crash check, idle, log |
+| `velo-doctor` | `doctor/` | crash and problem finder with the same findings |
+| `velo-ui` | `javafx.*` + `ui/` helpers | the JavaFX scene graph, CSS and layout rules on Skia: nodes, controls, animations, popups, 3D previews (`skin3d`, `wings3d`, `scene3d`), glass, window loop (`app.rs`: winit + GL) |
+| `velo-canvas` | `GraphicsContext` | JavaFX canvas drawing on Skia |
+| `velo-world` | the Home arcade (Velo World, Snake, Blockfall) | the game and its co-op relay |
+| `velo-app` | `LauncherApp` and every screen | `main.rs` = `LauncherApp.main/start`, `app.rs` = the window and services, `screens/` one module per page / dialog |
+| `velo-glass-spike` | - | throwaway test of the glass look (kept for the numbers) |
+
+Each module starts with a line naming the Java class it mirrors; names are the Java names in snake_case, so the two can be
+read side by side.
+
+## Gates (Java and Rust do the same thing on the same input, then compare)
+
+All under `gate/`; scratch output goes to `~/.cache/velo-rs-gate/<area>/`. Throwaway homes only.
+
+| Gate | Checks |
+|---|---|
+| `gate/data.sh`, `gate/datalayer.sh` | every data file read and written back unchanged (bytes) |
+| `gate/launch.py` | the game launch command, all versions |
+| `gate/doctor/run.py` | saved crash reports through Doctor |
+| `gate/net/run.py`, `gate/flows/run.py` | accounts, server APIs, send flows against a fake internet |
+| `gate/system/run.py` | updater and system |
+| `gate/ui/*.sh` | engine against JavaFX: geometry, pixels, 3D, effects |
+| `gate/app/run.sh` | every page without a window: node boxes against the Java launcher |
+| `gate/app/smoke.sh` | whole launcher offscreen with motion, then in a real window in a virtual KWin (24 pages); no panic, no error line |
+| `gate/world/*.sh` | Velo World frames, audio, co-op messages |
+| `gate/perf/run.sh` | start time, memory, idle CPU, page switches, Rust vs Java; `SEED=empty|corrupt|data` for robustness |
+| `gate/audit/` | Java methods / strings / flags without a Rust twin |
+
+## Performance tooling (`gate/perf`)
+
+`gate/perf/run.sh rust [smoke|empty|corrupt|data]` and `gate/perf/run.sh java [idle|nav]` run the **release** build (or the
+Java reference from `~/.velo-client-dev/launcher-app/current.txt`) in a virtual KWin without network, sample
+`/proc/<pid>` once a second (`sample.py`; `PERF_THREADS=1` adds per-thread CPU), and `analyze.py <folder>` prints the
+numbers. In the Rust log (`VELO_PERF`): `frame <paint us> <swap us>` per drawn frame, `paint_requests` (which nodes
+asked for repaints) and `running` (which animations keep the loop awake) every 300 pulses.
+The numbers are in the Performance table of the parity doc.
+
+## How it differs from Java on purpose
+
+* **One process, no JVM.** Start is the binary (about 10 ms to `main`); no runtime folder, no AppCDS, no `ClassPreloader`.
+* **Window loop** (`velo-ui/src/app.rs`): draws only when something changed and sleeps otherwise. With only
+  once-a-second timers left it wakes when the next one is due, not at 60 Hz. Java's `RenderGate` still exists as
+  `render_gate`: after 30 s without input (or unfocused / minimised) the decorative animations pause and the loop sleeps.
+* **3D previews are rasterised on the CPU** (a small, exact port of JavaFX's output, checked pixel for pixel), on a thread
+  of their own, never on the UI thread. The idle Home player is drawn at 30 frames a second while nothing touches it
+  (60 while it waves, plays an emote or is dragged); Java's GPU path always runs 60.
+* **Window moves and maximise**: Wayland clients cannot place their own window, so maximise is the window manager's (no
+  180 ms glide); dragging and resizing use the compositor's own (`NativeWindowDrag` is not needed).
+* **No Java-only machinery**: `RenderGate`'s JavaFX parts, `FxStallWatchdog`, `ClassPreloader`, the AWT clipboard
+  fallbacks, JavaFX version checks of the updater. Their jobs are done by the engine or do not exist.
+* **Bugs fixed instead of copied** (decided with the owner: Java is replaced, not patched): profile zip path escape,
+  Instant Play released on every Play, the Advent calendar that Java never opened (guard bug), the installed-assets save
+  race. The full list of differences kept on purpose is `gate/audit/GAPS.md` section C.
+* **Log lines** are not word for word (74 strings, `gate/audit/GAPS.md` appendix A); user-facing strings are.
+
+## Debug builds
+
+3D and glass are software-drawn, so unoptimised builds are about 10x too slow to judge. `velo-ui` is built with
+`opt-level = 2` even in debug (root `Cargo.toml`); timing numbers always come from `--release`.
+Do not leave `target/debug/incremental` behind (use `CARGO_INCREMENTAL=0`) and delete `target/release` when the numbers
+are taken: the disk is small.

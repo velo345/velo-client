@@ -4,6 +4,7 @@ use crate::download;
 use crate::env::Env;
 use crate::launch::Listener;
 use crate::log;
+use crate::os::{self, Os};
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -23,27 +24,32 @@ pub fn required_feature(version: &Value) -> u32 {
     version["javaVersion"]["majorVersion"].as_u64().map_or(17, |v| v as u32)
 }
 
-fn java_name() -> &'static str {
-    if cfg!(windows) {
+fn java_name(os: Os) -> &'static str {
+    if os.is_windows() {
         "java.exe"
     } else {
         "java"
     }
 }
 
-fn runtime_binary(dir: &Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
+/// Where Mojang's runtime keeps `java` (macOS wraps it in a bundle).
+fn runtime_binary_for(os: Os, dir: &Path) -> PathBuf {
+    if os.is_mac() {
         dir.join("jre.bundle/Contents/Home/bin/java")
     } else {
-        dir.join("bin").join(java_name())
+        dir.join("bin").join(java_name(os))
     }
+}
+
+fn runtime_binary(dir: &Path) -> PathBuf {
+    runtime_binary_for(Os::current(), dir)
 }
 
 /// The launcher's own Java runs every version at least as new, unless a mod wants exactly the version's own.
 pub fn for_version(env: &Env, version: &Value, listener: &dyn Listener, exact: bool) -> Result<JavaRuntime> {
     let required = required_feature(version);
     let own = env.java_feature;
-    let own_binary = env.java_home.join("bin").join(java_name());
+    let own_binary = env.java_home.join("bin").join(java_name(Os::current()));
     if own_binary.exists() && (own == required || own > required && !exact) {
         return Ok(JavaRuntime { binary: own_binary, feature: own, bundled: true });
     }
@@ -66,16 +72,19 @@ pub fn for_version(env: &Env, version: &Value, listener: &dyn Listener, exact: b
 }
 
 fn platform_key() -> &'static str {
-    let arm = cfg!(any(target_arch = "aarch64", target_arch = "arm"));
-    let wide = cfg!(target_pointer_width = "64");
-    match crate::rules::os_name() {
-        "windows" if arm => "windows-arm64",
-        "windows" if wide => "windows-x64",
-        "windows" => "windows-x86",
-        "osx" if arm => "mac-os-arm64",
-        "osx" => "mac-os",
-        _ if wide => "linux",
-        _ => "linux-i386",
+    platform_key_for(Os::current(), os::cpu_is_arm(), os::cpu_is_64_bit())
+}
+
+/// The name Mojang's runtime index files a platform under.
+fn platform_key_for(os: Os, arm: bool, wide: bool) -> &'static str {
+    match os {
+        Os::Windows if arm => "windows-arm64",
+        Os::Windows if wide => "windows-x64",
+        Os::Windows => "windows-x86",
+        Os::Mac { .. } if arm => "mac-os-arm64",
+        Os::Mac { .. } => "mac-os",
+        Os::Linux { .. } if wide => "linux",
+        Os::Linux { .. } => "linux-i386",
     }
 }
 
@@ -186,6 +195,7 @@ fn dump_base_in_background(java: &Path, base: &Path, compact_headers: bool) {
     let (java, base) = (java.to_path_buf(), base.to_path_buf());
     std::thread::spawn(move || {
         let mut command = std::process::Command::new(java);
+        crate::console::hide(&mut command);
         if compact_headers {
             command.arg("-XX:+UseCompactObjectHeaders");
         }
@@ -197,4 +207,30 @@ fn dump_base_in_background(java: &Path, base: &Path, compact_headers: bool) {
         }
         DUMPING.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| p != &base);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_java_binary_per_system() {
+        let dir = Path::new("/r/java-runtime-delta");
+        assert_eq!(runtime_binary_for(Os::Windows, dir), dir.join("bin").join("java.exe"));
+        assert_eq!(runtime_binary_for(Os::Linux { arm: false }, dir), dir.join("bin").join("java"));
+        // Mojang's macOS runtime is a bundle
+        assert_eq!(runtime_binary_for(Os::Mac { arm: true }, dir), dir.join("jre.bundle/Contents/Home/bin/java"));
+    }
+
+    #[test]
+    fn mojangs_runtime_index_names() {
+        let key = platform_key_for;
+        assert_eq!(key(Os::Windows, false, true), "windows-x64");
+        assert_eq!(key(Os::Windows, true, true), "windows-arm64");
+        assert_eq!(key(Os::Windows, false, false), "windows-x86");
+        assert_eq!(key(Os::Mac { arm: true }, true, true), "mac-os-arm64");
+        assert_eq!(key(Os::Mac { arm: false }, false, true), "mac-os");
+        assert_eq!(key(Os::Linux { arm: false }, false, true), "linux");
+        assert_eq!(key(Os::Linux { arm: false }, false, false), "linux-i386");
+    }
 }

@@ -18,7 +18,7 @@ res=$HOME/.cache/velo-rs-gate/app/resources
 bin=$here/../../target/release/velo-launcher
 JH=/usr/lib/jvm/java-25-amazon-corretto
 APP=$HOME/.velo-client-dev/launcher-app/$(cat "$HOME/.velo-client-dev/launcher-app/current.txt" | tr -d '\n')
-hi=${HOME_IDLE:-60}; si=${STATIC_IDLE:-30}
+hi=${HOME_IDLE:-60}; si=${STATIC_IDLE:-25}
 tag=perf$$
 rm -rf "$out"; mkdir -p "$out" "$homes" "$scratch/runtime"
 rm -rf "$home"

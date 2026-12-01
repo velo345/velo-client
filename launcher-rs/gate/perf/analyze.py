@@ -60,6 +60,7 @@ if not os.path.exists(f'{d}/perf.log'):
     sys.exit(0)
 
 marks, frames = {}, []
+gate_marks = []
 pages = []
 for l in open(f'{d}/perf.log'):
     t, what = l.split(' ', 1)
@@ -71,6 +72,10 @@ for l in open(f'{d}/perf.log'):
         pages.append([what[4:], t, None])
     elif what.startswith('nav_done '):
         pages[-1][2] = t
+    elif what.startswith('render_gate '):
+        gate_marks.append((t, what.split()[1]))
+    elif what.startswith('running') or what.startswith('paint_requests') or what.startswith('raster3d'):
+        pass
     else:
         marks.setdefault(what, t)
 ft = [f[0] for f in frames]
@@ -90,8 +95,15 @@ print(f'-> window shown ({marks["window_visible"] - start:.0f} ms), first frame 
       f'Home built {marks["home_built"] - start:.0f} ms, first frame with Home {first_frame_after(marks["home_built"])[0] - start:.0f} ms')
 print(f'frames drawn during start (to Home built + 2.5 s): {frames_between(start, marks["idle_home_start"])}')
 a, b = marks['idle_home_start'], marks['idle_home_end']
-window_stats(a, b, 'idle on Home')
-print(f'  frames drawn: {frames_between(a, b)} in {(b - a) / 1000:.0f} s')
+off = [t for t, w in gate_marks if w == 'active=false' and t > a - 1000]
+if off:
+    window_stats(a, off[0] - 500, 'Home, window in use (first 30 s after the last input)')
+    print(f'  frames drawn: {frames_between(a, off[0] - 500)} in {(off[0] - 500 - a) / 1000:.0f} s')
+    window_stats(off[0] + 3000, b, 'Home, untouched for 30 s (animations paused)')
+    print(f'  frames drawn: {frames_between(off[0] + 3000, b)} in {(b - off[0] - 3000) / 1000:.0f} s')
+else:
+    window_stats(a, b, 'idle on Home (never went idle)')
+    print(f'  frames drawn: {frames_between(a, b)} in {(b - a) / 1000:.0f} s')
 print('page switches (build = navigate() call; present = until the first frame after it is on screen):')
 worst = 0
 for i, (name, t0, t1) in enumerate(pages):
@@ -105,7 +117,7 @@ for i, (name, t0, t1) in enumerate(pages):
 print(f'  slowest present {worst:.0f} ms')
 window_stats(marks['idle_home_end'], marks['tour_end'], 'tour (all pages)')
 a, b = marks['idle_static_start'], marks['idle_static_end']
-window_stats(a, b, 'idle on a still page (Settings)')
+window_stats(a, b, 'idle on a still page (Settings, window in use)')
 print(f'  frames drawn: {frames_between(a, b)} in {(b - a) / 1000:.0f} s')
 print(f'peak RSS {max(r[1] for r in rows)/1024:.0f} MB')
 if 'exit' in marks:

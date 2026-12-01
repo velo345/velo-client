@@ -17,7 +17,7 @@ rs = here.parent.parent
 net = here.parent / 'net'
 work = Path.home() / '.cache/velo-rs-gate/flows'
 homes = Path.home() / '.cache/velo-rs-gate/app-flows'
-resources = Path.home() / '.cache/velo-rs-gate/app/resources'
+resources = Path.home() / '.cache/velo-rs-gate/core/flow-resources'   # app/resources, but with the reference launcher's own bundled game jars
 app = Path(os.environ.get('VELO_GATE_APP') or Path.home() / '.velo-client-dev/launcher-app/1.6.2.2')
 jh = Path('/usr/lib/jvm/java-25-amazon-corretto')
 sys.path.insert(0, str(here))
@@ -39,11 +39,33 @@ def build():
     shutil.rmtree(classes, ignore_errors=True)
     cp = f"{app}/launcher.jar:{app}/gson-2.11.0.jar:{app}/webp-imageio-0.1.6.jar"
     fx = ':'.join(f'{app}/javafx-{m}-21.0.11-linux.jar' for m in ('base', 'graphics', 'controls', 'swing'))
-    subprocess.run([str(jh / 'bin/javac'), '-d', str(classes), '-cp', f'{cp}:{fx}', str(rs / 'gate/app/DumpLauncher.java'), str(here / 'FlowDump.java')], check=True)
+    subprocess.run([str(jh / 'bin/javac'), '-d', str(classes), '-cp', f'{cp}:{fx}', str(rs / 'gate/app/DumpLauncher.java'), str(here / 'FlowDump.java')], check=True, stderr=subprocess.DEVNULL)
     subprocess.run(['cargo', 'build', '-q', '-p', 'velo-app'], cwd=rs, check=True,
                    env=dict(os.environ, CARGO_BUILD_JOBS='4', CARGO_INCREMENTAL='0', PATH=os.path.expanduser('~/.cargo/bin') + ':' + os.environ['PATH']))
+    make_resources()
     subprocess.run([str(net / 'certs.sh'), str(work / 'certs'), str(jh)], check=True)
     return classes, cp, fx
+
+
+def make_resources():
+    """The Rust launcher reads `velo.resources` where Java reads its jar: the reference jar's game jars, the rest of the app's resources."""
+    source = Path.home() / '.cache/velo-rs-gate/app/resources'
+    gamejars = resources / 'gamejars'
+    stamp = gamejars / f'.from-{app.name}'
+    if stamp.exists():
+        return
+    shutil.rmtree(resources, ignore_errors=True)
+    gamejars.mkdir(parents=True)
+    for part in source.iterdir():
+        if part.name != 'gamejars':
+            (resources / part.name).symlink_to(part)
+    import zipfile
+    prefix = 'net/veloclient/launcher/gamejars/'
+    with zipfile.ZipFile(app / 'launcher.jar') as jar:
+        for entry in jar.namelist():
+            if entry.startswith(prefix) and not entry.endswith('/') and entry[len(prefix):] in ('1.21.11.jar', '1.8.9.jar', 'build.properties'):
+                (gamejars / entry[len(prefix):]).write_bytes(jar.read(entry))
+    stamp.write_text('')
 
 
 def seed_home(side, flow):
@@ -86,7 +108,7 @@ def collect_texts(side, name, out):
             nodes = json.loads(f.read_text())
         except ValueError:
             continue
-        steps[f.stem] = sorted({n['text'] for n in nodes if str(n.get('p', '')).startswith('o') and (n.get('text') or '').strip()})
+        steps[f.stem] = sorted({re.sub(r'connection to ([a-z0-9-]+\.)+(com|net|org|io|gg) was lost', 'connection to the download server was lost', n['text']) for n in nodes if str(n.get('p', '')).startswith('o') and n.get('t') != 'Button' and (n.get('text') or '').strip()})   # Java's dump skips a control's own parts: the buttons of a dialog's button bar are not in it
     TEXTS[(side, name)] = steps
 
 
@@ -197,6 +219,16 @@ def misses(name, side):
     return sorted({m.group(0)[:120] for m in MISSES.finditer(path.read_text(errors='replace'))}) if path.exists() else []
 
 
+def collapse(entries, pattern):
+    """Runs of identical lines that match `pattern` become one: how often a start-up rebuild of Home asks the server for the party members' looks is timing."""
+    out = []
+    for e in entries:
+        if out and out[-1] == e and pattern and re.search(pattern, e):
+            continue
+        out.append(e)
+    return out
+
+
 def diff(title, a, b):
     lines = list(difflib.unified_diff(a, b, 'java', 'rust', lineterm='', n=1))
     if lines:
@@ -233,15 +265,16 @@ def main():
         jtree = tree(homes / 'home-java', flow.get('tree', ('instances',)))
         jreq = requests(jlog)
         jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and (flow.get('keep_background') or not BACKGROUND.match(e['request']))]
-        ok = diff('mutating requests', [f'{m[0]} {m[2]}' for m in jmut], [f'{m[0]} {m[2]}' for m in rmut])
-        ok = diff('mutating request headers', [f'{m[0]} {m[1]}' for m in jmut], [f'{m[0]} {m[1]}' for m in rmut]) and ok
+        dedupe = flow.get('dedupe')
+        ok = diff('mutating requests', collapse([f'{m[0]} {m[2]}' for m in jmut], dedupe), collapse([f'{m[0]} {m[2]}' for m in rmut], dedupe))
+        ok = diff('mutating request headers', collapse([f'{m[0]} {m[1]}' for m in jmut], dedupe), collapse([f'{m[0]} {m[1]}' for m in rmut], dedupe)) and ok
         jget = sorted({norm(e['request']) for e in jreq if e['request'].startswith('GET ')})
         rget = sorted({norm(e['request']) for e in rreq if e['request'].startswith('GET ')})
         diff('GET paths (information)', jget, rget)
         seed_tree = tree(seed_home('seed', flow), flow.get('tree', ('instances',)))
         changed = sorted(set(jtree) | set(rtree))
-        ok = diff('files left behind (new or changed against the start)', [f'{f}: {jtree[f]}' for f in changed if jtree.get(f) != seed_tree.get(f)],
-                  [f'{f}: {rtree[f]}' for f in changed if rtree.get(f) != seed_tree.get(f)]) and ok
+        ok = diff('files left behind (new or changed against the start)', [f'{f}: {jtree.get(f, "(gone)")}' for f in changed if jtree.get(f) != seed_tree.get(f)],
+                  [f'{f}: {rtree.get(f, "(gone)")}' for f in changed if rtree.get(f) != seed_tree.get(f)]) and ok
         for step in flow.get('texts', ()):
             jt, rt = TEXTS.get(('java', name), {}).get(step), TEXTS.get(('rust', name), {}).get(step)
             if jt is None or rt is None:

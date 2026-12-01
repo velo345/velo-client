@@ -309,7 +309,7 @@ fn modpacks(ui: &mut Ui) -> NodeId {
 
 fn downloads(n: i64) -> String {
     if n >= 1_000_000 {
-        format!("{:.1}M", n as f64 / 1e6)
+        format!("{}M", velo_core::files::java_fixed(n as f64 / 1e6, 1))
     } else if n >= 1000 {
         format!("{}k", n / 1000)
     } else {

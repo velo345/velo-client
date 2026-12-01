@@ -341,7 +341,20 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let mut wave_start: Option<u64> = None;
     let mut fit = Fit::default();
     let mut playing: Option<(Arc<Animation>, u64, Option<u64>)> = None;
+    let mut drawn: u64 = 0;
     while_shown(ui, wrapper, move |ui, now| {
+        // The quiet breathing is drawn at 30 frames a second: the figure is rasterised on the CPU here (Java: GPU), and
+        // every frame repaints the whole window. Anything the player does (wave, emote, drag, easing back) runs at 60.
+        let busy = {
+            let r = requests.borrow();
+            r.wave || r.emote.is_some() || r.touched || r.pressed
+        } || wave_start.is_some()
+            || playing.is_some()
+            || touched.is_some_and(|at| now.saturating_sub(at) < 6_000_000_000);
+        if !busy && drawn != 0 && now.saturating_sub(drawn) < 30_000_000 {
+            return;
+        }
+        drawn = now;
         let (mut want_wave, request, was_touched, pressed) = {
             let mut r = requests.borrow_mut();
             (std::mem::take(&mut r.wave), r.emote.take(), std::mem::take(&mut r.touched), std::mem::take(&mut r.pressed))

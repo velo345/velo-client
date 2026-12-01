@@ -77,7 +77,7 @@ fn system(env: &velo_core::env::Env, instance: &Instance, exit_code: i32, mods: 
         ("Minecraft".into(), data::version_of(instance).to_string()),
         ("Profile".into(), data::name_of(instance).to_string()),
         ("Exit code".into(), exit_code.to_string()),
-        ("OS".into(), format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH)),
+        ("OS".into(), crate::screens::bug_report::os_line()),
         ("Java (launcher)".into(), "none (Rust launcher)".into()),
         ("CPU cores".into(), std::thread::available_parallelism().map_or(1, |n| n.get()).to_string()),
     ];

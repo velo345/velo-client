@@ -2,34 +2,8 @@
 
 use std::path::PathBuf;
 
-/// The system the code decides for. Tests set another one, as `-Dos.name=` does for the Java classes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Os {
-    Windows,
-    Mac { arm: bool },
-    Linux { arm: bool },
-}
-
-impl Os {
-    pub fn current() -> Os {
-        let arm = cfg!(any(target_arch = "aarch64", target_arch = "arm"));
-        if cfg!(windows) {
-            Os::Windows
-        } else if cfg!(target_os = "macos") {
-            Os::Mac { arm }
-        } else {
-            Os::Linux { arm }
-        }
-    }
-
-    pub fn is_windows(self) -> bool {
-        self == Os::Windows
-    }
-
-    pub fn is_mac(self) -> bool {
-        matches!(self, Os::Mac { .. })
-    }
-}
+/// The system the code decides for (defined in velo-core so its decisions can take one too).
+pub use velo_core::os::Os;
 
 /// Java's `os.name`.
 pub fn os_name() -> String {
@@ -44,9 +18,15 @@ pub fn os_name() -> String {
     }
 }
 
-/// Java's `os.version` (the kernel release on Linux).
+/// Java's `os.version`: the kernel release on Linux, the product version on macOS ("14.5"), "10.0" on Windows 10 and 11.
 pub fn os_version() -> String {
-    sysinfo::System::kernel_version().unwrap_or_default()
+    if cfg!(windows) {
+        "10.0".into()
+    } else if cfg!(target_os = "macos") {
+        sysinfo::System::os_version().unwrap_or_default()
+    } else {
+        sysinfo::System::kernel_version().unwrap_or_default()
+    }
 }
 
 /// Java's `os.arch`.

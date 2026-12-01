@@ -396,8 +396,8 @@ pub fn popup(ui: &mut Ui, layers: NodeId, catalog: &Value, sale: &Value) {
 fn deal(ui: &mut Ui, icon: &str, name: &str, full: f64, now: f64, symbol: &str, open: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     let title = ui.label(name);
     ui.set_style(title, "-fx-text-fill: white; -fx-font-family: 'Geist SemiBold'; -fx-font-size: 14px;");
-    let was = struck(ui, &format!("{full:.2} {symbol}"), 12.0);
-    let price = ui.label(&format!("{now:.2} {symbol}"));
+    let was = struck(ui, &format!("{} {symbol}", velo_core::files::java_fixed(full, 2)), 12.0);
+    let price = ui.label(&format!("{} {symbol}", velo_core::files::java_fixed(now, 2)));
     ui.set_style(price, &format!("{DISPLAY}-fx-font-size: 20px; -fx-text-fill: white;"));
     let prices = ui.hbox(8.0, &[was, price]);
     ui.set_alignment(prices, Pos::BaselineLeft);

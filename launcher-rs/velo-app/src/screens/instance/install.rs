@@ -353,8 +353,10 @@ pub fn show_version_picker(
 ) {
     let heading = widgets::label(ui, &format!("Install {project_title}"), &[]);
     ui.set_font(heading, FontSpec::new("Geist", 16.0).weight(700));
+    ui.set_text_fill(heading, super::packs::text_color());
     ui.set_wrap_text(heading, true);
     let subheading = widgets::label(ui, "Choose which version to install", &["section-subtitle"]);
+    ui.set_text_fill(subheading, super::packs::text_color());
     let numbers: Vec<String> = versions.iter().map(|v| v.version_number.clone().unwrap_or_default()).collect();
     let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
     let combo = ui.combo_box(&refs);

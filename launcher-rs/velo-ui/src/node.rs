@@ -346,7 +346,7 @@ pub struct ImageData {
     pub viewport: Option<Bounds>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Geometry {
     /// `Rectangle(x, y, width, height)` with arc diameters.
     Rect { x: f64, y: f64, width: f64, height: f64, arc_width: f64, arc_height: f64 },

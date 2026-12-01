@@ -351,8 +351,7 @@ pub fn menu_row(ui: &mut Ui, icon: NodeId, title: &str, subtitle: &str, action: 
 
 /// Opens a web page or folder with the system's program.
 pub fn open_external(target: &str) {
-    let program = if cfg!(target_os = "windows") { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    if let Err(e) = std::process::Command::new(program).arg(target).spawn() {
+    if let Err(e) = velo_system::open::open(target) {
         velo_system::log::info(format!("Couldn't open {target}: {e}"));
     }
 }

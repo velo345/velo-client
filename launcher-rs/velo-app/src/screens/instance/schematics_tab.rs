@@ -4,7 +4,7 @@ use super::install::{self, InstallPlan, Refresh};
 use super::packs::{format_count, icon_view, text_color};
 use super::worlds_tab::message_label;
 use crate::screens::kit;
-use crate::{data, skeleton, widgets};
+use crate::{data, widgets};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -108,7 +108,7 @@ fn local_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
                     return;
                 }
                 for file in &files {
-                    copy_in(ui, file, &folder, "Failed to add");
+                    copy_in(ui, file, &folder, "Failed to add ");
                 }
                 refresh_list(ui, &t, list, format, &folder);
             });
@@ -117,9 +117,10 @@ fn local_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     let open = ui.button("Open folder");
     {
         let folder = folder.clone();
-        ui.on_action(open, move |ui, _| match std::fs::create_dir_all(&folder) {
-            Ok(()) => widgets::open_external(&folder.to_string_lossy()),
-            Err(e) => kit::inform(ui, AlertType::Error, "Couldn't open folder", Some("Couldn't open folder"), &e.to_string()),
+        ui.on_action(open, move |ui, _| {
+            if let Err(e) = std::fs::create_dir_all(&folder).and_then(|()| velo_system::open::open(&folder.to_string_lossy())) {
+                kit::inform(ui, AlertType::Error, "Couldn't open folder", Some("Couldn't open folder"), &e.to_string());
+            }
         });
     }
     let browse = widgets::button(ui, "Browse online", &["title-menu-button", "title-menu-button-primary", "button-compact"]);
@@ -137,10 +138,11 @@ fn local_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     root
 }
 
+/// `failure` ends with a space when the file name follows ("Failed to add x"); "Import failed" stands alone.
 fn copy_in(ui: &mut Ui, file: &Path, folder: &Path, failure: &str) {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if let Err(e) = std::fs::create_dir_all(folder).and_then(|()| std::fs::copy(file, folder.join(&name)).map(|_| ())) {
-        let title = format!("{failure} {name}");
+        let title = if failure.ends_with(' ') { format!("{failure}{name}") } else { failure.to_string() };
         kit::inform(ui, AlertType::Error, &title, Some(&title), &e.to_string());
     }
 }
@@ -209,9 +211,9 @@ fn size_of(file: &Path) -> String {
         .map(|m| {
             let bytes = m.len();
             if bytes >= 1024 * 1024 {
-                format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+                format!("{} MB", velo_core::files::java_fixed(bytes as f64 / (1024.0 * 1024.0), 1))
             } else {
-                format!("{:.0} KB", (bytes as f64 / 1024.0).max(1.0))
+                format!("{} KB", velo_core::files::java_fixed((bytes as f64 / 1024.0).max(1.0), 0))
             }
         })
         .unwrap_or_default()
@@ -356,7 +358,8 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     let root = ui.vbox(14.0, &[top, notice, search_row, scroll]);
     ui.set_vgrow(root, Priority::Always);
     let run: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
-        let loading = skeleton::list(ui, 4);
+        // `InstanceDetailView.loadingLabel`: skeleton cards in the shape of the result cards
+        let loading = crate::screens::skeleton_more::grid(ui, 8, 190.0, 230.0);
         ui.rebuild(results, &[loading]);
         let text = ui.get_text(query);
         let tour = crate::app::app().tour;

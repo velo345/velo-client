@@ -37,6 +37,8 @@ repo=$(cd "$rs/.." && pwd)
 res=$repo/launcher/src/main/resources/net/veloclient/launcher
 out=${out:-$rs/target/native-dist}
 cargo=${CARGO:-cargo}
+# Windows' Git Bash may have only "python", or a broken "python3" stub
+py=python3; "$py" -c 'import sys' >/dev/null 2>&1 || py=python
 
 case "$(uname -s)-$(uname -m)" in
 	Linux-x86_64) platform=linux-x64; exe=velo-launcher ;;
@@ -82,7 +84,7 @@ else
 		jar=$(ls -t "$dir"build/libs/velo-client-*.jar 2>/dev/null | grep -v -- '-sources' | { if [ $dev = true ]; then grep -- '-dev+'; else grep -v -- '-dev+'; fi; } | head -1 || true)
 		[ -n "$jar" ] || { echo "no built velo-client jar for $v (run the Gradle mod builds first)" >&2; exit 1; }
 		cp "$jar" "$stage/resources/gamejars/$v.jar"
-		unzip -l "$jar" | grep -q velo-vulkan.mixins.json && echo velo > "$stage/resources/gamejars/$v.vulkan"
+		"$py" -c 'import sys,zipfile; sys.exit(0 if "velo-vulkan.mixins.json" in zipfile.ZipFile(sys.argv[1]).namelist() else 1)' "$jar" && echo velo > "$stage/resources/gamejars/$v.vulkan"
 	done
 	legacy=$(ls -t "$repo"/legacy/build/libs/velo-client-*+mc1.8.9.jar 2>/dev/null | head -1 || true)
 	[ -n "$legacy" ] && cp "$legacy" "$stage/resources/gamejars/1.8.9.jar"
@@ -90,8 +92,8 @@ else
 fi
 
 # the manifest: every file listed must exist after unpacking (app_update.rs `check`), the binary is made executable
-files=$(cd "$stage" && find . -type f ! -name velo-launcher-app.json | sed 's#^\./##' | LC_ALL=C sort | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin]))')
-python3 - "$stage/velo-launcher-app.json" "$version" "$platform" "$java_feature" "$exe" "$files" <<'PY'
+files=$(cd "$stage" && find . -type f ! -name velo-launcher-app.json | sed 's#^\./##' | LC_ALL=C sort | "$py" -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin]))')
+"$py" - "$stage/velo-launcher-app.json" "$version" "$platform" "$java_feature" "$exe" "$files" <<'PY'
 import json, sys
 path, version, platform, java, binary, files = sys.argv[1:]
 json.dump({"version": version, "kind": "native", "platform": platform, "javaFeature": int(java), "binary": binary, "files": json.loads(files)},
@@ -99,7 +101,7 @@ json.dump({"version": version, "kind": "native", "platform": platform, "javaFeat
 PY
 
 zipname=velo-client-launcher-$version-native-$platform.zip
-(cd "$stage" && rm -f "$out/$zipname" && python3 - "$out/$zipname" <<'PY'
+(cd "$stage" && rm -f "$out/$zipname" && "$py" - "$out/$zipname" <<'PY'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
     z.write("velo-launcher-app.json")

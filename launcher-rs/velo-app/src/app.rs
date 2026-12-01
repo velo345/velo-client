@@ -1366,7 +1366,9 @@ pub fn save_window_placement(config: &std::path::Path) {
 
 /// The application's start, run inside the UI loop.
 pub fn start(ui: &mut Ui, boot: Boot) {
+    velo_ui::perf::mark("setup_called");
     let app = create(ui, boot, false);
+    velo_ui::perf::mark("created");
     begin(&app, ui, None);
     if let Some(out) = velo_system::flags::get("velo.smoke") {
         crate::gate_c::start_smoke(&app, ui, out.into());

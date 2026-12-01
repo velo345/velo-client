@@ -124,8 +124,8 @@ window maximize glide (platform), and the rows above.
 | Platform | Status |
 |---|---|
 | Linux build and run | part: `gate/app/smoke.sh` runs the whole launcher offscreen with motion on (53 steps) and in a real window inside a virtual KWin (24 pages), no panic, no error line. Debug builds draw 3D on the CPU and are slow; release build, packaging and a real desktop session not run |
-| Windows build (CI only from here) | untested until CI |
-| macOS build (CI only from here) | untested until CI |
+| Windows build and run | part (2026-12-01, `launcher-rs/PLATFORMS.md`): `cargo check --workspace --all-targets` and `--release -p velo-app` clean for `x86_64-pc-windows-msvc` (`gate/platforms/check.sh`; links and runs only in CI / on a PC). Platform code read against the Java launcher: fixed no console window (`windows_subsystem`), console-less child processes, exe icon (hand-written .res, linked with lld-link in a test DLL), taskbar icon, `GameWindow`/open-URL commands, locked natives folder retries; data folder, Java binary, natives, rules, single-instance lock, folder permission, GPU preference, process boost, SRV lookup checked as the same. 12 tests ask the decisions about Windows / macOS from Linux. Not seen: any window, GL context, installer, update, sound, maximize over the taskbar (manual list in PLATFORMS.md) |
+| macOS build and run | part (same): clean for `aarch64-apple-darwin` and `x86_64-apple-darwin` with cpal's CoreAudio part swapped (no Apple SDK here, so macOS audio is first compiled by CI). Fixed: window resize from the edges (winit has no resize drag on macOS: by hand), Cmd+Q ended the process without `Application.stop`, Option/Cmd text editing keys, bundle name / icon / identifier like the Java .app. Risks: bundle layout (data beside the binary in `Contents/MacOS`, codesign may not verify), app-zip hop leaves the bundle, GL 3.3 on CGL, Gatekeeper. Not seen: anything running |
 
 ## Flows that send, panics, packaging (2026-12-01)
 

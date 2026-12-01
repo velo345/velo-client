@@ -606,6 +606,10 @@ impl Ui {
     pub(crate) fn text_input_behave(&mut self, id: NodeId, e: &Event) {
         let Some(t) = self.ti(id).cloned() else { return };
         let shortcut = e.mods.shortcut();
+        // word and line steps: Ctrl+arrow on Windows and Linux; on macOS Option+arrow is a word, Cmd+arrow a line
+        let mac = cfg!(target_os = "macos");
+        let word = if mac { e.mods.alt } else { shortcut };
+        let line = mac && e.mods.meta;
         match e.ty {
             EventType::MousePressed if e.button == MouseButton::Primary => {
                 if self.n(id).children.iter().any(|c| matches!(self.n(*c).kind, Kind::ScrollBar(_)) && self.is_ancestor(*c, e.target)) {
@@ -659,9 +663,11 @@ impl Ui {
                 let has_sel = a != b;
                 match e.key {
                     KeyCode::Left => {
-                        let to = if has_sel && !extend && !shortcut {
+                        let to = if line {
+                            self.line_bounds(&t.text, t.caret, true).0
+                        } else if has_sel && !extend && !word {
                             a
-                        } else if shortcut {
+                        } else if word {
                             Ui::word_end(&t.text, t.caret, false)
                         } else {
                             t.text[..t.caret].char_indices().next_back().map_or(0, |c| c.0)
@@ -669,15 +675,20 @@ impl Ui {
                         self.move_caret(id, to, extend);
                     }
                     KeyCode::Right => {
-                        let to = if has_sel && !extend && !shortcut {
+                        let to = if line {
+                            self.line_bounds(&t.text, t.caret, true).1
+                        } else if has_sel && !extend && !word {
                             b
-                        } else if shortcut {
+                        } else if word {
                             Ui::word_end(&t.text, t.caret, true)
                         } else {
                             t.text[t.caret..].chars().next().map_or(t.caret, |c| t.caret + c.len_utf8())
                         };
                         self.move_caret(id, to, extend);
                     }
+                    // macOS: Cmd+Up / Cmd+Down go to the start / end of the text
+                    KeyCode::Up if t.multiline && line => self.move_caret(id, 0, extend),
+                    KeyCode::Down if t.multiline && line => self.move_caret(id, t.text.len(), extend),
                     KeyCode::Up if t.multiline => self.vertical_move(id, false, extend),
                     KeyCode::Down if t.multiline => self.vertical_move(id, true, extend),
                     KeyCode::Home => {
@@ -692,7 +703,13 @@ impl Ui {
                         if has_sel {
                             self.replace(id, a, b, "");
                         } else if t.caret > 0 {
-                            let from = if shortcut { Ui::word_end(&t.text, t.caret, false) } else { t.text[..t.caret].char_indices().next_back().map_or(0, |c| c.0) };
+                            let from = if line {
+                                self.line_bounds(&t.text, t.caret, true).0.min(t.caret)
+                            } else if word {
+                                Ui::word_end(&t.text, t.caret, false)
+                            } else {
+                                t.text[..t.caret].char_indices().next_back().map_or(0, |c| c.0)
+                            };
                             self.replace(id, from, t.caret, "");
                         }
                     }
@@ -700,7 +717,7 @@ impl Ui {
                         if has_sel {
                             self.replace(id, a, b, "");
                         } else if t.caret < t.text.len() {
-                            let to = if shortcut { Ui::word_end(&t.text, t.caret, true) } else { t.caret + t.text[t.caret..].chars().next().map_or(0, |c| c.len_utf8()) };
+                            let to = if word { Ui::word_end(&t.text, t.caret, true) } else { t.caret + t.text[t.caret..].chars().next().map_or(0, |c| c.len_utf8()) };
                             self.replace(id, t.caret, to, "");
                         }
                     }

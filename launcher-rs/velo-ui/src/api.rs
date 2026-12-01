@@ -1023,8 +1023,13 @@ impl Ui {
     /// Changes a shape's geometry (`setWidth`, `setRadius`, `setContent`, ...).
     pub fn edit_geometry(&mut self, id: NodeId, edit: impl FnOnce(&mut Geometry)) {
         if let Some(Node { kind: Kind::Shape(g), .. }) = self.get_mut(id) {
+            let before = g.clone();
             edit(g);
-            self.request_layout(id);
+            // like a JavaFX property: setting what is already there asks for nothing (a layout that sets its own
+            // outline would otherwise lay itself out again on every pulse)
+            if *g != before {
+                self.request_layout(id);
+            }
         }
     }
     /// `Rectangle.setArcWidth` and `setArcHeight` (diameters).

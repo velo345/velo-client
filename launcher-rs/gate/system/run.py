@@ -11,17 +11,26 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RS = HERE.parent.parent
 CACHE = Path.home() / ".cache/velo-rs-gate/system"
-REF = CACHE / "ref"
 APP = Path(os.environ.get("VELO_GATE_APP") or Path.home() / ".velo-client-dev/launcher-app/1.6.2.2")
+# one unpacked reference per reference build: a cached folder of an older build made both sides disagree on the game jars
+REF = CACHE / f"ref-{APP.name}"
+# The scenarios are written for an installed launcher older than the scripted releases (v1.6.2): both sides report this version
+# whatever build the reference is (Java through a version.properties ahead of launcher.jar on the class path, Rust through REF).
+APP_VERSION = "1.6.1.5"
+VERSION_SHIM = CACHE / f"version-shim-{APP.name}"
 JAVA = "/usr/lib/jvm/java-25-amazon-corretto/bin/java"
 JAVAC = "/usr/lib/jvm/java-25-amazon-corretto/bin/javac"
 GSON = next(APP.glob("gson-*.jar"))
-JARS = ":".join([str(APP / "launcher.jar"), str(GSON)] + [str(p) for p in sorted(APP.glob("javafx-*.jar"))])
+JARS = ":".join([str(VERSION_SHIM), str(APP / "launcher.jar"), str(GSON)] + [str(p) for p in sorted(APP.glob("javafx-*.jar"))])
 GATE_CLASSES = CACHE / "classes"
 
 
 def reference_resources():
-    """The reference launcher's bundled game jars and version file, unpacked once."""
+    """The reference launcher's bundled game jars, unpacked once, and the pinned version file (see APP_VERSION)."""
+    pin = f"version={APP_VERSION}\ndev=true\n"
+    shim = VERSION_SHIM / "net/veloclient/launcher/version.properties"
+    shim.parent.mkdir(parents=True, exist_ok=True)
+    shim.write_text(pin)
     if (REF / "gamejars/build.properties").exists() and (REF / "version.properties").exists():
         return
     prefix = "net/veloclient/launcher/"
@@ -32,13 +41,13 @@ def reference_resources():
             target = REF / entry[len(prefix):]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(jar.read(entry))
+    (REF / "version.properties").write_text(pin)
 
 
 reference_resources()
 RUST = RS / "target/debug/examples/system_gate"
 BUILT_AT = int(re.search(r"builtAt=(\d+)", (REF / "gamejars/build.properties").read_text()).group(1))
 BASE = "http://gate.test"
-APP_VERSION = "1.6.1.5"
 
 
 def sha(data):
@@ -384,7 +393,9 @@ def main():
     wanted = sys.argv[1:]
     CACHE.mkdir(parents=True, exist_ok=True)
     GATE_CLASSES.mkdir(parents=True, exist_ok=True)
-    subprocess.run([JAVAC, "-nowarn", "-d", str(GATE_CLASSES), "-cp", JARS, str(HERE / "SystemGate.java")], check=True, stderr=subprocess.DEVNULL)
+    # InstantPlay comes from the source tree Rust is ported from: the reference jar's fingerprint is older (no options.txt part)
+    instant = HERE.parent.parent.parent / "launcher/src/main/java/net/veloclient/launcher/launch/InstantPlay.java"
+    subprocess.run([JAVAC, "-nowarn", "-d", str(GATE_CLASSES), "-cp", JARS, str(HERE / "SystemGate.java"), str(instant)], check=True, stderr=subprocess.DEVNULL)
     subprocess.run(["cargo", "build", "-q", "-p", "velo-system", "--example", "system_gate"], cwd=RS, check=True,
                    env={**os.environ, "CARGO_BUILD_JOBS": "4", "PATH": f"{Path.home()}/.cargo/bin:{os.environ['PATH']}"})
     passed = failed = 0

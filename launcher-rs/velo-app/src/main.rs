@@ -1,6 +1,10 @@
 //! The Velo Client launcher. `main` mirrors `LauncherApp.main` / `start`: the order of a start is
 //! velo-system's (see the top of `velo_system::startup`), the window is `app.rs`.
 
+// Windows: a window-less (GUI subsystem) program, so a start from Explorer or the installer's shortcut does not open a
+// console next to the launcher (the Java launcher is started through javaw). Debug builds keep theirs for `cargo run`.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod data;
 mod easter_eggs;
@@ -63,6 +67,27 @@ fn environment(args: &[String]) -> (EnvRef, Option<velo_system::update_service::
     (Arc::new(Env::new(VERSION.to_string(), dev(), resources, java_home)), install)
 }
 
+/// Windows and macOS start the launcher without a console, so a window that cannot open would be a silent exit: say why.
+#[allow(unused_variables)]
+fn fatal_dialog(text: &str) {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(window: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        // MB_OK | MB_ICONERROR
+        // SAFETY: both strings are zero terminated and outlive the call
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Velo Client Launcher").as_ptr(), 0x10) };
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let script = format!("display dialog \"{}\" buttons {{\"OK\"}} default button 1 with icon stop with title \"Velo Client Launcher\"", text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\" & return & \""));
+        let _ = std::process::Command::new("osascript").args(["-e", &script]).status();
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     flags::read_args(&args);
@@ -106,6 +131,14 @@ fn main() {
         cli_launch: started.cli_launch,
     };
     let config = boot.env.config();
+    // `Application.stop`: runs once, after the window loop - or inside it when macOS quits the application (Cmd+Q)
+    let placement = config.clone();
+    velo_ui::app::on_exit(move || {
+        app::stop();
+        app::save_window_placement(&placement);
+        velo_system::instant_play::shutdown();
+        app::stop_social();
+    });
     let result = velo_ui::app::run(ui, move |ui| {
         app::start(ui, boot);
         // dev only (gate/flows/panic.sh): a handler that panics on the UI thread, N ms after the start
@@ -117,13 +150,10 @@ fn main() {
     velo_ui::perf::mark("loop_ended");
     if let Err(e) = result {
         velo_system::log::info(format!("The window could not open: {e}"));
+        fatal_dialog(&format!("Velo Client could not open its window.\n\n{e}\n\nThe graphics driver needs OpenGL 3.3 (or OpenGL ES): update it, then start the launcher again."));
         std::process::exit(1);
     }
-    // `Application.stop`
-    app::stop();
-    app::save_window_placement(&config);
-    velo_system::instant_play::shutdown();
-    app::stop_social();
+    velo_ui::app::run_exit_hook();
     ui = Ui::bare();
     drop(ui);
 }

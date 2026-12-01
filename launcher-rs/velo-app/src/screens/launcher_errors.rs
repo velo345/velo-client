@@ -140,7 +140,7 @@ fn report(env: &velo_core::env::Env, failure: &Failure, message: &str, include_l
         "source": "launcher",
         "title": title,
         "message": message,
-        "system": {"version": env.app_version, "os": std::env::consts::OS, "java": "none (Rust launcher)"},
+        "system": {"version": env.app_version, "os": format!("{} {}", velo_system::platform::os_name(), velo_system::platform::os_version()), "java": "none (Rust launcher)"},
         "crash": failure.details,
     });
     if include_log {

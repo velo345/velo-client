@@ -510,7 +510,7 @@ fn sound_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 // ---- memory & performance, controls ----
 
 fn gb(mb: i64) -> String {
-    format!("{:.1} GB", mb as f64 / 1024.0)
+    format!("{} GB", velo_core::files::java_fixed(mb as f64 / 1024.0, 1))
 }
 
 fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
@@ -518,9 +518,9 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
     let pc = memory::machine();
     let (total, free) = (pc.total_mb, pc.available_mb);
     let info = if free > 0 {
-        format!("This PC has {:.0} GB, {:.1} GB free", total as f64 / 1024.0, free as f64 / 1024.0)
+        format!("This PC has {} GB, {} GB free", velo_core::files::java_fixed(total as f64 / 1024.0, 0), velo_core::files::java_fixed(free as f64 / 1024.0, 1))
     } else {
-        format!("This PC has {:.0} GB", total as f64 / 1024.0)
+        format!("This PC has {} GB", velo_core::files::java_fixed(total as f64 / 1024.0, 0))
     };
     let mode = ui.combo_box(&["Automatic", "Fixed amount"]);
     ui.select_index(mode, Some(if settings.memory_mode == MemoryMode::Auto { 0 } else { 1 }));

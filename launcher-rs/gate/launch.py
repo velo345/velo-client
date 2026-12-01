@@ -13,7 +13,8 @@ only = sys.argv[4:]
 work = home / 'gate'
 work.mkdir(parents=True, exist_ok=True)
 
-resources = work / 'resources'
+# one folder per reference build: files of an older build (a stale `.vulkan` marker) made the two sides disagree
+resources = Path(os.environ['VELO_LAUNCH_RESOURCES']) if os.environ.get('VELO_LAUNCH_RESOURCES') else work / f'resources-{app.name}'
 with zipfile.ZipFile(app / 'launcher.jar') as jar:
     for name in jar.namelist():
         for folder in ('gamejars', 'modconfig'):
@@ -34,7 +35,18 @@ gson = next(app.glob('gson-*.jar'))
 classpath = f'{app}/launcher.jar:{gson}:{app}/webp-imageio-0.1.6.jar'
 javafx = ':'.join(str(p) for p in app.glob('javafx-*.jar'))
 classes = work / 'classes'
-subprocess.run([str(java_home / 'bin/javac'), '-d', str(classes), '-cp', classpath, str(here / 'Launch.java')], check=True)
+# The reference jar can be built from an older tree than the one Rust is ported from: the launch package comes from the
+# source tree, and both sides get the marker of a Velo jar that brings its own Vulkan renderer (1.21.11).
+sources = sorted((here.parent.parent / 'launcher/src/main/java/net/veloclient/launcher/launch').glob('*.java'))
+subprocess.run([str(java_home / 'bin/javac'), '-nowarn', '-d', str(classes), '-cp', classpath, str(here / 'Launch.java'), *map(str, sources)],
+               check=True)
+# VELO_LAUNCH_NO_VULKAN_MARKER=1: a build without it (1.21.11 through VulkanMod or OpenGL)
+for marker in (classes / 'net/veloclient/launcher/gamejars/1.21.11.vulkan', resources / 'gamejars/1.21.11.vulkan'):
+    if os.environ.get('VELO_LAUNCH_NO_VULKAN_MARKER'):
+        marker.unlink(missing_ok=True)
+        continue
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text('1')
 subprocess.run([os.path.expanduser('~/.cargo/bin/cargo'), 'build', '-q', '--release', '-p', 'velo-core', '--example', 'launch'],
                check=True, cwd=here.parent)
 rust = here.parent / 'target/release/examples/launch'
@@ -51,11 +63,18 @@ CASES = {
 }
 
 
+def wrapped(cmd):
+    """VELO_LAUNCH_MEMINFO=<file>: both sides read this /proc/meminfo, so the memory plan (ZGC only where the PC has room right
+    now) does not depend on what else runs while the gate does."""
+    fake = os.environ.get('VELO_LAUNCH_MEMINFO')
+    return ['bwrap', '--dev-bind', '/', '/', '--ro-bind', fake, '/proc/meminfo', *cmd] if fake else cmd
+
+
 def java(case):
     mc, *rest = CASES[case]
     cmd = [str(java_home / 'bin/java'), f'-Duser.home={home}', '--module-path', javafx, '--add-modules', 'javafx.graphics',
            '-cp', f'{classes}:{classpath}', 'Launch', mc, f'gate-{case}', *rest]
-    done = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=1200)
+    done = subprocess.run(wrapped(cmd), env=env, capture_output=True, text=True, timeout=1200)
     lines = {l.split(' ', 1)[0]: l.split(' ', 1)[1] for l in done.stdout.splitlines() if l.startswith(('[id]', '[command]'))}
     if '[command]' not in lines:
         raise RuntimeError('java: ' + (done.stderr or done.stdout)[-1500:])
@@ -69,7 +88,7 @@ def velo(case, instance):
         cmd.append('--dev')
     if '--server' in rest:
         cmd += ['--server', rest[rest.index('--server') + 1]]
-    done = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=1200)
+    done = subprocess.run(wrapped(cmd), env=env, capture_output=True, text=True, timeout=1200)
     if done.returncode:
         raise RuntimeError('rust: ' + done.stderr[-1500:])
     return json.loads(done.stdout.strip().splitlines()[-1])

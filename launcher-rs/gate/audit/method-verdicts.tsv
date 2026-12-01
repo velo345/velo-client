@@ -85,7 +85,6 @@ ui/CosmeticsView.java|activeLoadout|543	same	loadouts.rs STATE.active (per accou
 ui/CosmeticsView.java|setActiveLoadout|555	same	loadouts.rs	
 ui/CosmeticsView.java|loadoutsFile|604	same	loadouts.rs	
 ui/CosmeticsView.java|saveLoadouts|621	same	loadouts.rs	
-ui/CosmeticsView.java|restoreHandles|912	layout	locker/view.rs	
 ui/CosmeticsView.java|removeEldestEntry|892	jvm		LinkedHashMap LRU hook
 ui/DoctorPanel.java|fixOne|382	same	doctor_panel.rs run	
 ui/AccountProfileView.java|withFreshSession|74	same	app.rs require_signed_in	
@@ -296,10 +295,6 @@ LauncherApp.java|showMedia|6938	layout	screens/media/view.rs	29/29
 LauncherApp.java|updateActions|7140	same	screens/update_popup.rs actions	Maybe later / Install in background (packaged or no launcher update) / Install now; ready: Full post, Install & Restart (game running check, relaunch on Linux, exit after 600 ms)
 LauncherApp.java|showSettings|7223	fixed	screens/settings.rs	manual update check now sets available / required update and redraws the bell (Java does, Rust only showed the dialog); test channel clears the pending update; Instant Play toggle uses park_later (was tick)
 LauncherApp.java|playedLine|3501	dead		only feeds Header.meta, which InstanceDetailView never reads
-ui/InstanceDetailView.java|profileAside|349	layout	screens/instance/*	tabs compared by page boxes (parity doc)
-ui/InstanceDetailView.java|buildPackTab|475	layout	screens/instance/*	tabs compared by page boxes (parity doc)
-ui/InstanceDetailView.java|showProjectDetail|697	layout	screens/instance/*	tabs compared by page boxes (parity doc)
-ui/ThemeEditorView.java|colorField|350	layout	screens/theme_editor.rs	
 ui/VersionDropdown.java|versionsFor|156	same	version_migration.rs newest_first	sorted by date, newest first
 modrinth/ModrinthClient.java|versionByFileSha1|189	same	velo-core modrinth.rs version_by_sha1	
 modrinth/ModrinthClient.java|galleryOrEmpty|237	same	Option<Vec>	
@@ -334,7 +329,6 @@ launch/PlusAddons.java|disableMismatched|241	pending	velo-core plus_addons	parit
 theme/ThemeRadii.java|update|55	jvm		extra JavaFX stylesheet for corner sizes; the engine reads the radius directly (GAPS.md C)
 AppVersion.java|load|25	jvm	env.app_version	the version comes from the build, not a resource file
 AppVersion.java|loadDev|41	jvm	env.dev	
-instance/BuiltinIcons.java|toRgba|96	layout	widgets::instance_icon	icon pixels compared through the library / profile pages
 LauncherApp.java|refreshHomeForAccount|2574	fixed	home/mod.rs refresh_for_account, TAG_NAME, home_player::account_changed	tourParty condition; the name tag changes only when the user name differs (homeTagName); a stale skin of an earlier switch is dropped (Java: session != now)
 LauncherApp.java|showHome|2383	fixed	screens/home/mod.rs show	party lobby / party chat also with -Dvelo.tourParty and no session
 LauncherApp.java|showAccountProfile|4103	same	screens/account/profile.rs show, reload	goBack -> Home, openLocker -> Skins, openReferrals, signOut, withFreshSession; active page ""; signed out Java still builds the page, Rust shows Home (every entry to it signs in first)
@@ -382,3 +376,101 @@ ui/PetDetailView.java|openCoins|17	same	item_pages.rs	Host default; LauncherApp.
 ui/WearDetailView.java|openCoins|24	same	item_pages.rs	Host default; LauncherApp.showCoins
 ui/WingDetailView.java|openCoins|30	same	item_pages.rs	Host default; LauncherApp.showCoins
 ui/StoreItemDetailView.java|openCoins|32	same	item_pages.rs	Host default; LauncherApp.showCoins
+# 2026-12-01: handler pass over the former "page builders compared by page boxes only" rows - each Java handler read next to the Rust
+ui/AccountProfileView.java|openReferrals|81	same	screens/account/profile.rs	interface default (no-op); LauncherApp's Host implementation opens the referrals page
+ui/AccountProfileView.java|buildMostPlayed|430	same	screens/account/profile.rs most_played	read: top 4 by play time (stable sort), bar width max(8, 260 * ms / top), empty text
+ui/AdventCalendar.java|rootMessage|482	same	screens/advent.rs open_today	the error text (Java: root cause message, fallback "Couldn't open the door") - Rust gets the text from the claim call
+ui/AuraDetailView.java|settingsPanel|92	same	screens/store/item_pages.rs aura_settings_panel, colour_swatches	read: slider text + live update, settings written on mouse / key release, swatch border, Velo colour picker as custom colour
+ui/AuraFx.java|diskStamp|197	differs	velo-ui aura_fx.rs	stills are kept in memory only (Java also saves them as PNGs in cache/fx-stills; drawing takes milliseconds here)
+ui/AuraFx.java|diskFile|217	differs	velo-ui aura_fx.rs	see diskStamp
+ui/AuraFx.java|projectKill|348	gate	velo-ui aura_fx.rs burst_sprites	kill effect stills: gate/ui/aurafx.sh + effects.sh (every draw call bit-identical)
+ui/AuraFx.java|facingFor|637	gate	velo-ui aura_fx.rs	same formula (|-nx sin + nz cos|); aurafx.sh stills
+ui/AuraFx.java|clipHalf|785	gate	velo-ui aura_fx.rs	front / back half clip of ground pieces; aurafx.sh stills
+ui/BugReportDialog.java|orEmpty|399	same		null -> ""
+ui/ClientImportView.java|segment|559	same	screens/client_import.rs segment_style	same style string
+ui/CosmeticUi.java|viewerFrames|135	same	screens/cosmetic_ui.rs viewer_frames_async	HD frames memoised per cape ("lib:<id>")
+ui/CosmeticsView.java|wingsThumb|384	same	screens/locker/view.rs	placeholder icon #5A5A63 22, else the wing picture fitted to size - 6
+ui/CosmeticsView.java|auraThumb|394	same	screens/locker/view.rs, store/art.rs aura_art	AuraFx.snapshot of the aura with its settings, size * 1.3 wide (the old "not ported" comment is gone)
+ui/CosmeticsView.java|restoreHandles|912	fixed	screens/locker/view.rs reuse_viewer	a cached preview only replaces the live wing / aura handle it has (was: replaced with None)
+ui/CosmeticsView.java|monoTag|1219	same	screens/locker/view.rs	badge-preview-tag label
+ui/CosmeticsView.java|monoName|1225	same	screens/locker/view.rs	badge-preview-name label
+ui/CoverImageView.java|layoutChildren|27	dead		only buildHomeHero (dead) uses CoverImageView; Home's own picture goes through the shell backdrop
+ui/CustomizeView.java|sliderF|1062	same	screens/customize.rs slider_float	step 5, value n / 100, text "n%"
+ui/CustomizeView.java|fnum|1809	same	screens/customize.rs float	bad / missing value -> fallback
+ui/DatapacksTabView.java|buildWorldPicker|241	same	screens/instance/datapacks_tab.rs world_picker	read
+ui/DatapacksTabView.java|buildWorldCard|262	same	screens/instance/datapacks_tab.rs world_picker	read
+ui/DatapacksTabView.java|buildManageView|302	fixed	screens/instance/datapacks_tab.rs manage_view	read; "Open folder" now shows the error dialog when the opener cannot start (was only logged); same in the schematics tab and the worlds tab (status line)
+ui/DatapacksTabView.java|buildFileRow|390	same	screens/instance/datapacks_tab.rs file_row	read: icon click opens the detail, Remove deletes the file then forgets it
+ui/DatapacksTabView.java|showDatapackDetail|572	fixed	screens/instance/datapacks_tab.rs show_detail	the loading placeholder is Skeleton.detail (was the list skeleton)
+ui/DatapacksTabView.java|pickAndInstall|635	fixed	screens/instance/datapacks_tab.rs newest	newest by date; the first of equal dates wins (Java Stream.max), was the last
+ui/DressedPlayer.java|equippedCapeFrames|28	same	screens/cosmetic_ui.rs	equipped library cape or none
+ui/DressedPlayer.java|createOther|130	same	screens/home/party_lobby.rs build_other	idle viewer, wings with default settings, aura with default settings
+ui/DressedPlayer.java|createIdle|151	same	screens/home_player.rs	equipped wings (must exist) and aura, own settings
+ui/FlatSkin.java|render|21	dead		only loadHomePlayerModel (dead, called from buildHomeHero) uses it
+ui/FlatSkin.java|blend|103	dead		see render
+ui/FlatSkin.java|premultiply|114	dead		see render
+ui/InstanceDetailView.java|profileAside|349	same	screens/instance/mod.rs profile_check	read: only the first card (profile check) is shown; the "switch version" card is built and dropped in Java
+ui/InstanceDetailView.java|buildPackTab|475	same	screens/instance/packs.rs build	read: installed view built once and refreshed, Add panel on the right; the full-page search is unreachable in Java (showSearch only from the old Add button)
+ui/InstanceDetailView.java|showProjectDetail|697	fixed	screens/instance/project_detail.rs show	loading placeholder Skeleton.detail, failure text in the theme's text colour
+ui/LaunchBar.java|preparingProperty|422	same	shell/launch_bar.rs preparing_node	the progress view's visibility
+ui/MediaView.java|buildGallery|102	same	screens/media/view.rs build	read: tabs (a click on the open tab renders again, as Java's toggle group does), profile filter, refresh, skeleton grid, hint texts
+ui/MediaView.java|num|544	same	screens/media/view.rs int	
+ui/MediaView.java|dbl|548	same	screens/media/view.rs number	
+ui/ModpacksTabView.java|buildStatusView|63	same	screens/instance/modpacks_tab.rs status_view	read
+ui/ModpacksTabView.java|sectionSubtitleLike|105	same	screens/instance/modpacks_tab.rs subtitle_like	
+ui/ModpacksTabView.java|buildBrowseView|115	fixed	screens/instance/modpacks_tab.rs browse_view	loading placeholder is the 8 result-card skeleton (InstanceDetailView.loadingLabel), was the list skeleton
+ui/ModpacksTabView.java|buildModpackCard|228	same	screens/instance/modpacks_tab.rs card, confirm_overwrite, apply_modpack	read: versions lookup, error dialogs, confirm, apply, "Applied" then back to the status view
+ui/NamePreview.java|loadFonts|71	same	screens/locker/name_preview.rs family	the seven bundled fonts; the two Minecraft fonts ask JavaFX for "Geist Mono" and get the system font in both
+ui/NameStyleEditor.java|toHex|443	same	screens/locker/name_style_editor.rs	hex of a colour
+ui/NameStyleEditor.java|valueLabel|491	same	screens/locker/name_style_editor.rs	t-muted label
+ui/NewsView.java|newestPublished|88	same	screens/news/view.rs mark_seen	newest publishedAt of the published posts
+ui/NewsView.java|editorForTour|184	dev	gate_*.rs	tour only
+ui/OwnerPlayers.java|root|59	same	screens/owner/players.rs build	read: Look up trims, empty -> "Enter a player name or UUID", Enter fires it, bulk pane collapsed
+ui/OwnerView.java|statusPill|358	same	screens/owner/view.rs pill	capitalised status, badge-green / blue / grey
+ui/PerformanceSettingsView.java|menuKeyCard|246	same	screens/settings.rs controls_card	read: key list order, "Custom (...)" entry for an unknown key, menu-key.json text, Saved / Couldn't save
+ui/PetSheetView.java|removeEldestEntry|31	fixed	screens/store/art.rs sheet_cached, remember_sheet	4 sheets, least recently USED goes first (a hit now counts as use)
+ui/PetSheetView.java|loadStill|95	same	screens/store/art.rs PetSheet::new	still decoded at 2x size off the UI thread; shown unless the turntable runs
+ui/PetSheetView.java|sheetKey|156	same	screens/store/art.rs PetSheet::new	id@frame size
+ui/PetSheetView.java|stopTimerIfIdle|191	differs	screens/store/art.rs PetSheet::start	one animation timer per view (stopped on play(false)) instead of one shared timeline
+ui/PlayerHeadView.java|hasTransparency|61	same	screens/widgets.rs head_view	alpha < 128 in the 8x8 hat area
+ui/PlayerHeadView.java|blitLayer|73	same	widgets.rs head_view	nearest scale, skip alpha < 13 on the hat layer
+ui/ProjectDetailView.java|statLabel|284	fixed	screens/instance/project_detail.rs build, stat, heading, version_row	the page set no text colour at all (Java: the theme's text colour on the stats, description, category chips, headings, body and version rows)
+ui/ProjectDetailView.java|accent|341	same	screens/instance/project_detail.rs	accent colour of the theme
+ui/RemoteIconLoader.java|load|46	fixed	velo-net icons.rs fetch, screens/instance/packs.rs icon_view	the icon cache is back (Java keeps the last 250 per process; every list redraw fetched the icon again)
+ui/RemoteIconLoader.java|fetchAndDecode|67	same	velo-net icons.rs fetch	GET (15 s), status >= 400 -> none, any image format
+ui/RidgelineView.java|watchWindow|144	same	velo-ui ridgeline_view.rs sync_running	runs while shown and not minimised, suspended while covered
+ui/RidgelineView.java|buildWinter|192	same	velo-ui ridgeline_view.rs rebuild	village scene + player with a Santa hat standing on the snow, 1.7 s bob; run state as sync_running
+ui/SchematicsTabView.java|buildLocalView|108	fixed	screens/instance/schematics_tab.rs local_view	read; "Open folder" error dialog as in the datapacks tab
+ui/SchematicsTabView.java|buildFileRow|238	same	screens/instance/schematics_tab.rs file_row	read
+ui/SchematicsTabView.java|buildDependencyBanner|302	same	screens/instance/schematics_tab.rs dependency_banner	read
+ui/SchematicsTabView.java|buildBrowseView|342	fixed	screens/instance/schematics_tab.rs browse_view	loading placeholder is the 8 result-card skeleton, was the list skeleton
+ui/SchematicsTabView.java|buildSchematicCard|413	same	screens/instance/schematics_tab.rs card	read
+ui/SchematicsTabView.java|importDownloadedFile|468	fixed	screens/instance/schematics_tab.rs import_downloaded, copy_in	a failed import shows "Import failed" (was "Import failed <file>")
+ui/SkinsSection.java|copy|393	same	screens/locker/skins_section.rs	pixel copy
+ui/StoreItemDetailView.java|findLibraryIdFor|93	same	screens/store/item_pages.rs library_id_for	last animated library cape with the item's name
+ui/StoreView.java|wishlistAndLockerMin|395	same	screens/store/view.rs	min width = pref width
+ui/TesterWindow.java|styleNav|188	same	screens/tester/window.rs show	tw-nav-active moves
+ui/TesterWindow.java|buildNumber|423	same	screens/tester/window.rs answers	1-4 digit build suffix
+ui/TesterWindow.java|openReportDialog|533	differs	screens/tester/report.rs open_dialog	640x600 window, "Report: <item>", closes on send; not window-modal (WindowSpec has no owner / modality)
+ui/TesterWindow.java|reportPage|554	same	screens/tester/report.rs page	read: type toggle, files (10 max, drop rules, 200 MB), paste, send order and texts, status lines
+ui/TesterWindow.java|stopLogs|1213	same	screens/tester/window.rs	the log viewer stops with its page
+ui/ThemeEditorView.java|colorField|350	same	screens/theme_editor.rs	picker + name + hex (t-body / t-mono)
+ui/VeloColorPicker.java|pickSv|173	same	screens/velo_color_picker.rs	sat = x / 216, bri = 1 - y / 140, clamped
+ui/VeloColorPicker.java|pickHue|179	same	screens/velo_color_picker.rs	hue = x / 216 * 360
+ui/VeloColorPicker.java|drawSv|228	same	screens/velo_color_picker.rs	one bulk image per hue, ring black when bright and pale
+ui/VeloColorPicker.java|drawHueBar|258	same	screens/velo_color_picker.rs	7-stop gradient, pill
+ui/Wings3D.java|stepLiving|361	gate	velo-ui wings3d/mod.rs	wings3d.sh / wingrigs.sh (living pairs among the 41 renders)
+ui/WorldsTabView.java|fill|149	same	screens/instance/worlds_tab.rs refresh	read: empty text, one card per world (the card's Open button now reports a failed start in the status line)
+ui/glass/Backdrop.java|pixelView|143	gate	velo-ui glass backdrop	backdrop.sh byte for byte
+ui/glass/Backdrop.java|frostedProperty|160	jvm		JavaFX property accessor
+ui/glass/Backdrop.java|geometryProperty|164	jvm		JavaFX property accessor
+ui/glass/Backdrop.java|tintProperty|168	jvm		JavaFX property accessor
+ui/glass/Backdrop.java|boxV|488	gate	velo-ui glass backdrop	backdrop.sh byte for byte
+ui/glass/Backdrop.java|plainFrostImage|555	gate	velo-ui glass backdrop	backdrop.sh byte for byte
+ui/glass/Glass.java|radiusOf|274	same	velo-ui glass/glass.rs place	own corner radius, else the install radius
+ui/glass/PartyChat.java|build|52	same	screens/home/party_chat.rs create	read: leave, input (Enter / send, error as prompt), live lines, "Say hi" row, title count
+ui/glass/PartyLobby.java|placeMembers|175	same	screens/home/party_lobby.rs wrap	width listener moves the first three by STEPS * step
+ui/glass/PartyLobby.java|layoutMembers|187	fixed	screens/home/party_lobby.rs refresh	the party key (uuid, online, leader) ignores names: a rename alone neither rebuilds nor re-enters anyone
+ui/glass/PartyLobby.java|finishSlot|371	same	screens/home/party_lobby.rs member_slot	entrance only when arriving, greet after 500 ms, tooltip only then
+ui/glass/PlayerEntrance.java|arriveWave|125	same	screens/player_entrance.rs play	wave 950 ms after the entrance starts
+instance/BuiltinIcons.java|toRgba|96	same	widgets.rs builtin_icon	rgba(r,g,b,%.3f)

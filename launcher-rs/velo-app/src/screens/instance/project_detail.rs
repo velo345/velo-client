@@ -2,9 +2,9 @@
 //! every compatible version) in place of the section's lists.
 
 use super::install::{self, Refresh};
-use super::packs::icon_view;
+use super::packs::{icon_view, text_color};
 use crate::screens::kit;
-use crate::{data, skeleton, widgets};
+use crate::{data, widgets};
 use regex::Regex;
 use std::rc::Rc;
 use velo_core::data::installed_assets::{self, Kind};
@@ -14,9 +14,9 @@ use velo_ui::prelude::*;
 
 fn count(n: i64) -> String {
     if n >= 1_000_000 {
-        format!("{:.1}M", n as f64 / 1e6)
+        format!("{}M", velo_core::files::java_fixed(n as f64 / 1_000_000.0, 1))
     } else if n >= 1000 {
-        format!("{:.1}K", n as f64 / 1e3)
+        format!("{}K", velo_core::files::java_fixed(n as f64 / 1_000.0, 1))
     } else {
         n.to_string()
     }
@@ -34,13 +34,17 @@ fn plain_text(markdown: Option<&str>) -> String {
     step(r"\n{3,}", "\n\n", s).trim().to_string()
 }
 
+/// `statLabel`: version-tag label in the theme's text colour.
 fn stat(ui: &mut Ui, text: &str) -> NodeId {
-    widgets::label(ui, text, &["version-tag"])
+    let l = widgets::label(ui, text, &["version-tag"]);
+    ui.set_text_fill(l, text_color());
+    l
 }
 
 fn heading(ui: &mut Ui, text: &str) -> NodeId {
     let l = ui.label(text);
     ui.set_font(l, FontSpec::new("Geist", 15.0).weight(700));
+    ui.set_text_fill(l, text_color());
     l
 }
 
@@ -143,12 +147,14 @@ fn version_row(ui: &mut Ui, version: &ProjectVersion, installed: bool, on_instal
     let name = version.name.clone().filter(|n| !n.trim().is_empty()).map(|n| format!("  -  {n}")).unwrap_or_default();
     let number = ui.label(&format!("{}{name}", version.version_number.clone().unwrap_or_default()));
     ui.set_font(number, FontSpec::new("Geist", 13.0).weight(700));
+    ui.set_text_fill(number, text_color());
     let meta = format!(
         "{}  \u{b7}  {}",
         version.game_versions.clone().unwrap_or_default().join(", "),
         version.loaders.clone().unwrap_or_default().join(", ")
     );
     let meta = widgets::label(ui, &meta, &["version-tag"]);
+    ui.set_text_fill(meta, text_color());
     let info = ui.vbox(2.0, &[number, meta]);
     ui.set_hgrow(info, Priority::Always);
     let install = widgets::button(ui, if installed { "Installed" } else { "Install" }, &["button-compact"]);
@@ -176,6 +182,7 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
     ui.set_text_fill(title, widgets::accent_color());
     let description = widgets::label(ui, &detail.description, &["section-subtitle"]);
     ui.set_wrap_text(description, true);
+    ui.set_text_fill(description, text_color());
     let downloads = stat(ui, &format!("{} downloads", count(detail.downloads)));
     let followers = stat(ui, &format!("{} followers", count(detail.followers)));
     let stats = ui.hbox(14.0, &[downloads, followers]);
@@ -184,7 +191,9 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
     if !categories.is_empty() {
         let flow = ui.flow(6.0, 6.0, &[]);
         for category in &categories {
-            let chip = widgets::label(ui, category, &["version-tag", "category-chip"]);
+            let chip = widgets::label(ui, category, &["version-tag"]);
+            ui.set_text_fill(chip, text_color());
+            ui.add_class(chip, "category-chip");
             ui.set_padding(chip, (2.0, 6.0, 2.0, 6.0));
             ui.add(flow, chip);
         }
@@ -208,10 +217,12 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
     let desc_heading = heading(ui, "Description");
     let body = ui.label(&plain_text(detail.body.as_deref()));
     ui.set_wrap_text(body, true);
+    ui.set_text_fill(body, text_color());
     let versions_heading = heading(ui, "Versions");
     ui.add_all(content, &[desc_heading, body, versions_heading]);
     if versions.is_empty() {
         let none = widgets::label(ui, "No compatible versions published.", &["section-subtitle"]);
+        ui.set_text_fill(none, text_color());
         ui.add(content, none);
     }
     for v in versions {
@@ -230,7 +241,7 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
 
 /// `showProjectDetail`: loads the project (and its versions for this profile) and swaps it into `container`.
 pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, folder: std::path::PathBuf, project_id: String, back: Rc<dyn Fn(&mut Ui)>) {
-    let loading = skeleton::list(ui, 4);
+    let loading = crate::screens::skeleton_more::detail(ui);
     ui.rebuild(container, &[loading]);
     let (mc, id) = (data::version_of(instance).to_string(), data::id_of(instance).to_string());
     let env = crate::app::app().env.clone();
@@ -254,7 +265,7 @@ pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, fol
                     return;
                 }
                 let Some((detail, versions, installed)) = found else {
-                    let none = ui.label("Couldn't load project details.");
+                    let none = super::worlds_tab::message_label(ui, "Couldn't load project details.");
                     ui.rebuild(container, &[none]);
                     return;
                 };

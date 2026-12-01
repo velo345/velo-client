@@ -267,15 +267,8 @@ fn attach_logs(env: &velo_core::env::Env, report: &mut Map<String, Value>) {
 }
 
 pub(crate) fn os_line() -> String {
-    let name = match std::env::consts::OS {
-        "linux" => "Linux",
-        "windows" => "Windows",
-        "macos" => "Mac OS X",
-        other => other,
-    };
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    let arch = if std::env::consts::ARCH == "x86_64" { "amd64" } else { std::env::consts::ARCH };
-    format!("{name} {} ({arch})", release.trim())
+    use velo_system::platform::{os_arch, os_name, os_version};
+    format!("{} {} ({})", os_name(), os_version(), os_arch())
 }
 
 fn modified(p: &Path) -> Option<std::time::SystemTime> {

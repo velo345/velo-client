@@ -207,9 +207,11 @@ impl Library {
             return hit.clone();
         }
         let style = if bold { FontStyle::bold() } else { FontStyle::normal() };
+        // "sans-serif" is fontconfig's generic name; DirectWrite and CoreText do not know it and take the default family
+        let family = if cfg!(any(windows, target_os = "macos")) { "" } else { "sans-serif" };
         let face = self
             .mgr
-            .match_family_style_character("sans-serif", style, &[], c as i32)
+            .match_family_style_character(family, style, &[], c as i32)
             .map(|t| {
                 let name = t.family_name();
                 Rc::new(Face::new(t, &name))

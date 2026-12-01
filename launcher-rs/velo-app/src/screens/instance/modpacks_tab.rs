@@ -4,7 +4,7 @@ use super::install::{self, InstallPlan};
 use super::packs::{format_count, icon_view, text_color};
 use super::worlds_tab::message_label;
 use crate::screens::kit;
-use crate::{data, skeleton, widgets};
+use crate::{data, widgets};
 use std::cell::Cell;
 use std::rc::Rc;
 use velo_core::data::applied_modpack::{self, AppliedModpack};
@@ -168,7 +168,8 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
         Rc::new(move |ui| {
             generation.set(generation.get() + 1);
             offset.set(0);
-            let loading = skeleton::list(ui, 4);
+            // `InstanceDetailView.loadingLabel`: skeleton cards in the shape of the result cards
+            let loading = crate::screens::skeleton_more::grid(ui, 8, 190.0, 230.0);
             ui.rebuild(results, &[loading]);
             ui.set_shown(load_more, false);
             load_page(ui);

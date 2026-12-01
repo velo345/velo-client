@@ -22,6 +22,7 @@ pub mod headless;
 pub mod icons;
 pub mod image;
 pub mod layout;
+pub mod manual_resize;
 pub mod node;
 pub mod paint;
 pub mod particle_background;

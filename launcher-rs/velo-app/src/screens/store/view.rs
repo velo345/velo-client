@@ -1435,13 +1435,13 @@ fn plus_page(ui: &mut Ui) -> NodeId {
                 other => other.to_string(),
             };
             let coins = f("monthlyCoins") as i64;
-            ui.set_text(price, &format!("{amount:.2} {symbol}"));
+            ui.set_text(price, &format!("{} {symbol}", velo_core::files::java_fixed(amount, 2)));
             if r.get("fullPrice").is_some_and(|v| !v.is_null()) {
                 // a sale: the first payment is cheaper - show what it costs after, crossed out next to it
                 let full = f("fullPrice");
-                let was = sale::struck(ui, &format!("{full:.2} {symbol}"), 20.0);
+                let was = sale::struck(ui, &format!("{} {symbol}", velo_core::files::java_fixed(full, 2)), 20.0);
                 ui.insert(price_row, 0, was);
-                ui.set_text(per, &format!("first month \u{b7} then {full:.2} {symbol} \u{b7} cancel any time"));
+                ui.set_text(per, &format!("first month \u{b7} then {} {symbol} \u{b7} cancel any time", velo_core::files::java_fixed(full, 2)));
                 ui.set_style(price, "-fx-font-size: 36px;-fx-text-fill: #FF6B6F;");
             }
             if let Some(label) = coins_row {
@@ -1466,7 +1466,7 @@ fn plus_page(ui: &mut Ui) -> NodeId {
             if yearly_price > 0.0 && flag("checkoutEnabled") {
                 let saved = (100.0 - yearly_price / (amount * 12.0) * 100.0).round() as i64;
                 let off = if saved > 0 { format!("  (-{saved}%)") } else { String::new() };
-                ui.set_text(yearly, &format!("Yearly  \u{b7}  {yearly_price:.2} {symbol}{off}"));
+                ui.set_text(yearly, &format!("Yearly  \u{b7}  {} {symbol}{off}", velo_core::files::java_fixed(yearly_price, 2)));
                 ui.set_shown(yearly, true);
             }
             if !flag("plus") && flag("trialAvailable") {

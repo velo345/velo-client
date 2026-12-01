@@ -40,6 +40,10 @@ struct Shown {
     dropped_files: Vec<PathBuf>,
     ime: bool,
     mods: Modifiers,
+    /// Last pointer place in the window (logical), for a resize by hand.
+    pointer: (f64, f64),
+    /// A resize by hand in progress (where the system has no resize drag).
+    resizing: Option<crate::manual_resize::Drag>,
 }
 
 struct Gl {
@@ -78,6 +82,7 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
         }
     }
     let event_loop = builder.build().map_err(|e| e.to_string())?;
+    crate::perf::mark("event_loop_built");
     let proxy: EventLoopProxy<()> = event_loop.create_proxy();
     ui.set_waker(Box::new(move || {
         let _ = proxy.send_event(());
@@ -130,6 +135,12 @@ impl App {
             if let Some(image) = crate::image::Image::from_bytes(png) {
                 let rgba: Vec<u8> = image.argb_pixels().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8]).collect();
                 if let Ok(icon) = winit::window::Icon::from_rgba(rgba, image.width() as u32, image.height() as u32) {
+                    // Windows keeps a small icon (title bar) and a big one (taskbar, Alt+Tab): both are this picture
+                    #[cfg(windows)]
+                    {
+                        use winit::platform::windows::WindowAttributesExtWindows;
+                        a = a.with_taskbar_icon(Some(icon.clone()));
+                    }
                     a = a.with_window_icon(Some(icon));
                 }
             }
@@ -160,6 +171,7 @@ impl App {
             (w.x, w.y, w.spec.width, w.spec.height, w.spec.min_width, w.spec.min_height) = (p.x, p.y, p.width, p.height, p.min_width, p.min_height);
         }
         let attributes = self.attributes(id);
+        crate::perf::mark("opening_window");
         let (window, config) = match &self.gl {
             Some(gl) => {
                 let window = glutin_winit::finalize_window(event_loop, attributes, &gl.config).map_err(|e| e.to_string())?;
@@ -200,6 +212,7 @@ impl App {
             .ok_or("no GL interface")?;
             let mut skia = gpu::direct_contexts::make_gl(interface, None).ok_or("no Skia GL context")?;
             skia.set_resource_cache_limit(96 * 1024 * 1024);
+            crate::perf::mark("gl_ready");
             self.gl = Some(Gl { config: config.clone(), context, skia });
         } else if let Some(gl) = &self.gl {
             gl.context.make_current(&surface).map_err(|e| e.to_string())?;
@@ -217,7 +230,7 @@ impl App {
         if size.width > 0.0 {
             self.ui.set_window_size(id, size.width, size.height);
         }
-        self.windows.insert(key, Shown { surface, skia: None, window, id, cursor: None, hovered_files: Vec::new(), dropped_files: Vec::new(), ime: false, mods: Modifiers::default() });
+        self.windows.insert(key, Shown { surface, skia: None, window, id, cursor: None, hovered_files: Vec::new(), dropped_files: Vec::new(), ime: false, mods: Modifiers::default(), pointer: (0.0, 0.0), resizing: None });
         self.ui.windows[id.0].needs_paint = true;
         Ok(())
     }
@@ -323,7 +336,16 @@ impl App {
                             Cursor::SeResize => ResizeDirection::SouthEast,
                             _ => ResizeDirection::SouthWest,
                         };
-                        let _ = shown.window.drag_resize_window(direction);
+                        if shown.window.drag_resize_window(direction).is_err() {
+                            // macOS has no resize drag: the pointer's moves are followed here until the button is let go
+                            let scale = shown.window.scale_factor();
+                            if let Ok(at) = shown.window.outer_position() {
+                                let at: LogicalPosition<f64> = at.to_logical(scale);
+                                let size: LogicalSize<f64> = shown.window.inner_size().to_logical(scale);
+                                let pointer = (at.x + shown.pointer.0, at.y + shown.pointer.1);
+                                shown.resizing = Some(crate::manual_resize::Drag { edge: c, x: at.x, y: at.y, width: size.width, height: size.height, pointer });
+                            }
+                        }
                         self.ui.pointer_grab_lost(id);
                     }
                     WindowRequest::Show => {
@@ -499,6 +521,15 @@ impl ApplicationHandler<()> for App {
             WindowEvent::Focused(f) => self.ui.window_focus_changed(id, f),
             WindowEvent::Occluded(false) => self.ui.windows[id.0].needs_paint = true,
             WindowEvent::CursorMoved { position, .. } => {
+                shown.pointer = (position.x / scale, position.y / scale);
+                if let (Some(drag), Ok(at)) = (shown.resizing, shown.window.outer_position()) {
+                    let at: LogicalPosition<f64> = at.to_logical(scale);
+                    let spec = &self.ui.windows[id.0].spec;
+                    let (x, y, w, h) = crate::manual_resize::bounds(&drag, (at.x + shown.pointer.0, at.y + shown.pointer.1), (spec.min_width, spec.min_height));
+                    shown.window.set_outer_position(LogicalPosition::new(x, y));
+                    let _ = shown.window.request_inner_size(LogicalSize::new(w, h));
+                    return;
+                }
                 self.ui.pointer_moved(id, Some((position.x / scale, position.y / scale)));
             }
             WindowEvent::CursorLeft { .. } => self.ui.pointer_moved(id, None),
@@ -509,6 +540,10 @@ impl ApplicationHandler<()> for App {
                     winit::event::MouseButton::Middle => MouseButton::Middle,
                     _ => MouseButton::None,
                 };
+                if shown.resizing.is_some() && state == ElementState::Released {
+                    shown.resizing = None;
+                    return;
+                }
                 let mods = shown.mods;
                 self.ui.pointer_button(id, b, state == ElementState::Pressed, mods);
             }
@@ -645,7 +680,7 @@ impl ApplicationHandler<()> for App {
         } else if let (Some(w), None, false) = (smoke_wake, self.deadline, active) {
             ControlFlow::WaitUntil(w)
         } else if active {
-            ControlFlow::WaitUntil(now + Duration::from_millis(16))
+            ControlFlow::WaitUntil(now + self.ui.wake_after().unwrap_or(Duration::from_millis(16)).max(Duration::from_millis(1)))
         } else if let Some(d) = self.deadline {
             ControlFlow::WaitUntil(d)
         } else {
@@ -719,5 +754,34 @@ impl ApplicationHandler<()> for Guarded {
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
         guard("new_events", || self.0.new_events(event_loop, cause));
+    }
+
+    /// macOS: Cmd+Q and the Dock's "Quit" end the process from inside winit's loop, so nothing after `run` would run
+    /// (the parked game would stay, the window place would be lost): the shutdown work runs here instead, behind
+    /// hidden windows. Elsewhere `run` returns and the caller runs it.
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        if cfg!(target_os = "macos") {
+            for shown in self.0.windows.values() {
+                shown.window.set_visible(false);
+            }
+            run_exit_hook();
+        }
+    }
+}
+
+thread_local! {
+    static EXIT_HOOK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What `Application.stop` does: runs once, when the launcher ends - after `run` returns, or (macOS) when the system
+/// quits the application from inside the loop. Main thread only.
+pub fn on_exit(hook: impl FnOnce() + 'static) {
+    EXIT_HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+}
+
+/// Runs the hook of `on_exit` unless it already ran.
+pub fn run_exit_hook() {
+    if let Some(hook) = EXIT_HOOK.with(|h| h.borrow_mut().take()) {
+        hook();
     }
 }

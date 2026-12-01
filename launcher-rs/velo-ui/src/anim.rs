@@ -304,6 +304,33 @@ impl Animator {
         out
     }
 
+    /// How long the loop may sleep before the next pulse matters: a frame (16 ms) while anything moves a value, until
+    /// the next key frame action when a running timeline only has actions (the once-a-second checks), and 100 ms for
+    /// animation timers while the window is gated (they return at once then). `None`: nothing runs.
+    pub fn wake_interval(&self, gate_active: bool) -> Option<std::time::Duration> {
+        use std::time::Duration;
+        let frame = Duration::from_millis(16);
+        let mut wait: Option<Duration> = None;
+        let mut want = |d: Duration| wait = Some(wait.map_or(d, |w| w.min(d)));
+        for a in self.anims.iter().flatten().filter(|a| a.status == Status::Running && a.parent.is_none()) {
+            let moving = a.lazy.is_some() || !matches!(a.kind, Kind::Timeline) || a.given.iter().any(|k| !k.values.is_empty());
+            if moving || a.cycle_ms <= 0.0 {
+                return Some(frame);
+            }
+            let into = a.elapsed - a.delay_ms;
+            let left = if into < 0.0 { -into } else { a.cycle_ms - into % a.cycle_ms };
+            // (the clock of a pulse is capped at 250 ms: never sleep longer than that)
+            want(Duration::from_secs_f64((left.clamp(4.0, 200.0)) / 1000.0));
+        }
+        if self.timers.iter().flatten().any(|t| t.running) {
+            if gate_active {
+                return Some(frame);
+            }
+            want(Duration::from_millis(100));
+        }
+        wait
+    }
+
     pub fn is_active(&self) -> bool {
         self.anims.iter().flatten().any(|a| a.status == Status::Running && a.parent.is_none()) || self.timers.iter().flatten().any(|t| t.running)
     }

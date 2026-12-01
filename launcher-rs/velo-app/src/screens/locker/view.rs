@@ -366,7 +366,7 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     column.push(slot_button(ui, page, Slot::Wings, "WINGS", wing.as_ref().map_or("None", |w| w.name.as_str()), thumb));
     let thumb = match &aura {
         None => icons::icon(ui, "aura", 22.0, Rgba::web("#5A5A63")),
-        // `AuraFx.snapshot` is not ported: an empty picture of its size
+        // `auraThumb`: `AuraFx.snapshot` with the aura's own settings, `size * 1.3` wide
         Some(kind) => art::aura_art(ui, kind, 38.0 * 1.3, 38.0),
     };
     column.push(slot_button(ui, page, Slot::Aura, "AURAS", aura.as_ref().map_or("None", |a| a.name.as_str()), thumb));
@@ -818,8 +818,13 @@ fn reuse_viewer(ui: &mut Ui, boxed: NodeId, key: &str) -> bool {
         let at = s.viewers.iter().position(|v| v.0 == key)?;
         let entry = s.viewers.remove(at);
         s.viewers.push(entry.clone());
-        s.wings_model = entry.2.clone();
-        s.aura_live = entry.3.clone();
+        // `restoreHandles`: only a handle the cached preview has replaces the current one
+        if entry.2.is_some() {
+            s.wings_model = entry.2.clone();
+        }
+        if entry.3.is_some() {
+            s.aura_live = entry.3.clone();
+        }
         Some(entry.1)
     });
     let Some(node) = found.filter(|n| ui.exists(*n)) else { return false };

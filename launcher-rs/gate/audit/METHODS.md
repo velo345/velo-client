@@ -4,15 +4,15 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | verdict | methods | what it means |
 |---|---|---|
-| same | 140 | read side by side, equal |
-| fixed | 17 | differed, Rust fixed |
-| differs | 9 | differs on purpose |
-| gate | 117 | covered by a gate that runs the path |
-| jvm | 63 | JVM / JavaFX only |
-| dev | 10 | dev / tour flag |
+| same | 205 | read side by side, equal |
+| fixed | 30 | differed, Rust fixed |
+| differs | 13 | differs on purpose |
+| gate | 124 | covered by a gate that runs the path |
+| jvm | 66 | JVM / JavaFX only |
+| dev | 11 | dev / tour flag |
 | shown-never | 8 | built in Java, never shown |
-| dead | 99 | nothing calls it |
-| layout | 97 | layout compared by the page-box gate, behaviour not read |
+| dead | 103 | nothing calls it |
+| layout | 0 | layout compared by the page-box gate, behaviour not read |
 | open | 0 | differs, not fixed |
 | pending | 10 | not reviewed yet |
 | **total** | **570** | |
@@ -145,44 +145,44 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
 | `withFreshSession`@74 | 3 | same | app.rs require_signed_in |  |
-| `openReferrals`@81 | 2 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildMostPlayed`@430 | 45 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `openReferrals`@81 | 2 | same | screens/account/profile.rs | interface default (no-op); LauncherApp's Host implementation opens the referrals page |
+| `buildMostPlayed`@430 | 45 | same | screens/account/profile.rs most_played | read: top 4 by play time (stable sort), bar width max(8, 260 * ms / top), empty text |
 | `countFiles`@490 | 7 | dead |  | deadcode.py: nothing calls it |
 
 ## ui/AdventCalendar.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `rootMessage`@482 | 7 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `rootMessage`@482 | 7 | same | screens/advent.rs open_today | the error text (Java: root cause message, fallback "Couldn't open the door") - Rust gets the text from the claim call |
 
 ## ui/AuraDetailView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
 | `openCoins`@38 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
-| `settingsPanel`@92 | 89 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `settingsPanel`@92 | 89 | same | screens/store/item_pages.rs aura_settings_panel, colour_swatches | read: slider text + live update, settings written on mouse / key release, swatch border, Velo colour picker as custom colour |
 
 ## ui/AuraFx.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `diskStamp`@197 | 19 | layout | velo-ui aura_fx | aura stills compared by eye (parity doc) |
-| `diskFile`@217 | 5 | layout | velo-ui aura_fx | aura stills compared by eye (parity doc) |
-| `projectKill`@348 | 8 | layout | velo-ui aura_fx | aura stills compared by eye (parity doc) |
-| `facingFor`@637 | 5 | layout | velo-ui aura_fx | aura stills compared by eye (parity doc) |
-| `clipHalf`@785 | 16 | layout | velo-ui aura_fx | aura stills compared by eye (parity doc) |
+| `diskStamp`@197 | 19 | differs | velo-ui aura_fx.rs | stills are kept in memory only (Java also saves them as PNGs in cache/fx-stills; drawing takes milliseconds here) |
+| `diskFile`@217 | 5 | differs | velo-ui aura_fx.rs | see diskStamp |
+| `projectKill`@348 | 8 | gate | velo-ui aura_fx.rs burst_sprites | kill effect stills: gate/ui/aurafx.sh + effects.sh (every draw call bit-identical) |
+| `facingFor`@637 | 5 | gate | velo-ui aura_fx.rs | same formula (|-nx sin + nz cos|); aurafx.sh stills |
+| `clipHalf`@785 | 16 | gate | velo-ui aura_fx.rs | front / back half clip of ground pieces; aurafx.sh stills |
 
 ## ui/BugReportDialog.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `orEmpty`@399 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `orEmpty`@399 | 3 | same |  | null -> "" |
 
 ## ui/ClientImportView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `segment`@559 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `segment`@559 | 5 | same | screens/client_import.rs segment_style | same style string |
 
 ## ui/Clipboards.java
 
@@ -202,7 +202,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `viewerFrames`@135 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `viewerFrames`@135 | 3 | same | screens/cosmetic_ui.rs viewer_frames_async | HD frames memoised per cape ("lib:<id>") |
 
 ## ui/CosmeticsView.java
 
@@ -217,8 +217,8 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `showEmotesTab`@137 | 3 | same | locker/view.rs show_tab | tab setter |
 | `showWearTab`@141 | 3 | same | locker/view.rs show_tab | tab setter |
 | `showKillFxTab`@145 | 3 | dead |  | deadcode.py: nothing calls it |
-| `wingsThumb`@384 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `auraThumb`@394 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `wingsThumb`@384 | 9 | same | screens/locker/view.rs | placeholder icon #5A5A63 22, else the wing picture fitted to size - 6 |
+| `auraThumb`@394 | 9 | same | screens/locker/view.rs, store/art.rs aura_art | AuraFx.snapshot of the aura with its settings, size * 1.3 wide (the old "not ported" comment is gone) |
 | `currentExtras`@435 | 3 | same | locker/loadouts.rs Loadout::current |  |
 | `putNonZero`@439 | 5 | same | loadouts.rs Loadout::current |  |
 | `activeLoadoutFile`@539 | 3 | same | loadouts.rs |  |
@@ -227,16 +227,16 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `loadoutsFile`@604 | 3 | same | loadouts.rs |  |
 | `saveLoadouts`@621 | 7 | same | loadouts.rs |  |
 | `removeEldestEntry`@892 | 3 | jvm |  | LinkedHashMap LRU hook |
-| `restoreHandles`@912 | 8 | layout | locker/view.rs |  |
+| `restoreHandles`@912 | 8 | fixed | screens/locker/view.rs reuse_viewer | a cached preview only replaces the live wing / aura handle it has (was: replaced with None) |
 | `showBadgeTab`@1123 | 3 | same | locker/view.rs show_tab | tab setter |
-| `monoTag`@1219 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `monoName`@1225 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `monoTag`@1219 | 5 | same | screens/locker/view.rs | badge-preview-tag label |
+| `monoName`@1225 | 5 | same | screens/locker/view.rs | badge-preview-name label |
 
 ## ui/CoverImageView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `layoutChildren`@27 | 14 | layout | widgets::cover |  |
+| `layoutChildren`@27 | 14 | dead |  | only buildHomeHero (dead) uses CoverImageView; Home's own picture goes through the shell backdrop |
 
 ## ui/CrashReportDialog.java
 
@@ -255,24 +255,24 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `stepMenu`@656 | 61 | dead |  | GAPS.md E: the menu / launcher tabs are forced out (five tabs) |
 | `drawWindow`@735 | 83 | dead |  | GAPS.md E: the menu / launcher tabs are forced out (five tabs) |
 | `launcherSettings`@916 | 45 | dead |  | GAPS.md E: the menu / launcher tabs are forced out (five tabs) |
-| `sliderF`@1062 | 14 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `sliderF`@1062 | 14 | same | screens/customize.rs slider_float | step 5, value n / 100, text "n%" |
 | `alignX`@1253 | 7 | dead |  | deadcode.py: nothing calls it |
 | `place`@1262 | 60 | dead |  | deadcode.py: nothing calls it |
 | `drawLauncher`@1459 | 13 | dead |  | GAPS.md E: the menu / launcher tabs are forced out (five tabs) |
-| `fnum`@1809 | 7 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `fnum`@1809 | 7 | same | screens/customize.rs float | bad / missing value -> fallback |
 
 ## ui/DatapacksTabView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `buildWorldPicker`@241 | 20 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildWorldCard`@262 | 37 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildManageView`@302 | 60 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildFileRow`@390 | 38 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `buildWorldPicker`@241 | 20 | same | screens/instance/datapacks_tab.rs world_picker | read |
+| `buildWorldCard`@262 | 37 | same | screens/instance/datapacks_tab.rs world_picker | read |
+| `buildManageView`@302 | 60 | fixed | screens/instance/datapacks_tab.rs manage_view | read; "Open folder" now shows the error dialog when the opener cannot start (was only logged); same in the schematics tab and the worlds tab (status line) |
+| `buildFileRow`@390 | 38 | same | screens/instance/datapacks_tab.rs file_row | read: icon click opens the detail, Remove deletes the file then forgets it |
 | `buildBrowseView`@431 | 68 | dead |  | GAPS.md E: openBrowse is never used |
 | `buildDatapackCard`@500 | 69 | dead |  | GAPS.md E: openBrowse is never used |
-| `showDatapackDetail`@572 | 50 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `pickAndInstall`@635 | 6 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `showDatapackDetail`@572 | 50 | fixed | screens/instance/datapacks_tab.rs show_detail | the loading placeholder is Skeleton.detail (was the list skeleton) |
+| `pickAndInstall`@635 | 6 | fixed | screens/instance/datapacks_tab.rs newest | newest by date; the first of equal dates wins (Java Stream.max), was the last |
 
 ## ui/DoctorPanel.java
 
@@ -284,9 +284,9 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `equippedCapeFrames`@28 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `createOther`@130 | 20 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `createIdle`@151 | 34 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `equippedCapeFrames`@28 | 9 | same | screens/cosmetic_ui.rs | equipped library cape or none |
+| `createOther`@130 | 20 | same | screens/home/party_lobby.rs build_other | idle viewer, wings with default settings, aura with default settings |
+| `createIdle`@151 | 34 | same | screens/home_player.rs | equipped wings (must exist) and aura, own settings |
 
 ## ui/EmoteDetailView.java
 
@@ -308,9 +308,9 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `render`@21 | 53 | layout | velo-ui skin flat render | pixel code, compared by the Home / Store pictures |
-| `blend`@103 | 10 | layout | velo-ui skin flat render | pixel code, compared by the Home / Store pictures |
-| `premultiply`@114 | 13 | layout | velo-ui skin flat render | pixel code, compared by the Home / Store pictures |
+| `render`@21 | 53 | dead |  | only loadHomePlayerModel (dead, called from buildHomeHero) uses it |
+| `blend`@103 | 10 | dead |  | see render |
+| `premultiply`@114 | 13 | dead |  | see render |
 
 ## ui/FriendsView.java
 
@@ -342,10 +342,10 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `profileAside`@349 | 61 | layout | screens/instance/* | tabs compared by page boxes (parity doc) |
+| `profileAside`@349 | 61 | same | screens/instance/mod.rs profile_check | read: only the first card (profile check) is shown; the "switch version" card is built and dropped in Java |
 | `lazyTab`@456 | 16 | dead |  | deadcode.py: nothing calls it |
-| `buildPackTab`@475 | 58 | layout | screens/instance/* | tabs compared by page boxes (parity doc) |
-| `showProjectDetail`@697 | 49 | layout | screens/instance/* | tabs compared by page boxes (parity doc) |
+| `buildPackTab`@475 | 58 | same | screens/instance/packs.rs build | read: installed view built once and refreshed, Add panel on the right; the full-page search is unreachable in Java (showSearch only from the old Add button) |
+| `showProjectDetail`@697 | 49 | fixed | screens/instance/project_detail.rs show | loading placeholder Skeleton.detail, failure text in the theme's text colour |
 | `buildInstalledView`@747 | 191 | fixed | packs.rs installed_view | "Update all" now remembers each installed version as the newest (LATEST_CACHE), the refresh no longer asks Modrinth again (was an empty placeholder) |
 | `builtInBadge`@940 | 15 | same | packs.rs builtin_badge |  |
 | `modrinthMatches`@960 | 60 | dead |  | deadcode.py: nothing calls it |
@@ -372,7 +372,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
 | `setPlayInsets`@344 | 3 | dead |  | deadcode.py: nothing calls it |
-| `preparingProperty`@422 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `preparingProperty`@422 | 3 | same | shell/launch_bar.rs preparing_node | the progress view's visibility |
 
 ## ui/LauncherCaches.java
 
@@ -397,31 +397,31 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `buildGallery`@102 | 43 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `num`@544 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `dbl`@548 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `buildGallery`@102 | 43 | same | screens/media/view.rs build | read: tabs (a click on the open tab renders again, as Java's toggle group does), profile filter, refresh, skeleton grid, hint texts |
+| `num`@544 | 3 | same | screens/media/view.rs int |  |
+| `dbl`@548 | 3 | same | screens/media/view.rs number |  |
 
 ## ui/ModpacksTabView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `buildStatusView`@63 | 41 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `sectionSubtitleLike`@105 | 7 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildBrowseView`@115 | 112 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildModpackCard`@228 | 71 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `buildStatusView`@63 | 41 | same | screens/instance/modpacks_tab.rs status_view | read |
+| `sectionSubtitleLike`@105 | 7 | same | screens/instance/modpacks_tab.rs subtitle_like |  |
+| `buildBrowseView`@115 | 112 | fixed | screens/instance/modpacks_tab.rs browse_view | loading placeholder is the 8 result-card skeleton (InstanceDetailView.loadingLabel), was the list skeleton |
+| `buildModpackCard`@228 | 71 | same | screens/instance/modpacks_tab.rs card, confirm_overwrite, apply_modpack | read: versions lookup, error dialogs, confirm, apply, "Applied" then back to the status view |
 
 ## ui/NamePreview.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `loadFonts`@71 | 18 | layout | locker/name_preview.rs |  |
+| `loadFonts`@71 | 18 | same | screens/locker/name_preview.rs family | the seven bundled fonts; the two Minecraft fonts ask JavaFX for "Geist Mono" and get the system font in both |
 
 ## ui/NameStyleEditor.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `toHex`@443 | 4 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `valueLabel`@491 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `toHex`@443 | 4 | same | screens/locker/name_style_editor.rs | hex of a colour |
+| `valueLabel`@491 | 5 | same | screens/locker/name_style_editor.rs | t-muted label |
 
 ## ui/NativeWindowDrag.java
 
@@ -434,14 +434,14 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `newestPublished`@88 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `editorForTour`@184 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `newestPublished`@88 | 9 | same | screens/news/view.rs mark_seen | newest publishedAt of the published posts |
+| `editorForTour`@184 | 3 | dev | gate_*.rs | tour only |
 
 ## ui/OwnerPlayers.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `root`@59 | 19 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `root`@59 | 19 | same | screens/owner/players.rs build | read: Look up trims, empty -> "Enter a player name or UUID", Enter fires it, bulk pane collapsed |
 
 ## ui/OwnerPreviews.java
 
@@ -457,7 +457,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `statusPill`@358 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `statusPill`@358 | 9 | same | screens/owner/view.rs pill | capitalised status, badge-green / blue / grey |
 
 ## ui/ParticleBackground.java
 
@@ -469,7 +469,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `menuKeyCard`@246 | 40 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `menuKeyCard`@246 | 40 | same | screens/settings.rs controls_card | read: key list order, "Custom (...)" entry for an unknown key, menu-key.json text, Saved / Couldn't save |
 
 ## ui/PetDetailView.java
 
@@ -481,17 +481,17 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `removeEldestEntry`@31 | 3 | layout | screens/pets (sheet viewer) |  |
-| `loadStill`@95 | 18 | layout | screens/pets (sheet viewer) |  |
-| `sheetKey`@156 | 3 | layout | screens/pets (sheet viewer) |  |
-| `stopTimerIfIdle`@191 | 5 | layout | screens/pets (sheet viewer) |  |
+| `removeEldestEntry`@31 | 3 | fixed | screens/store/art.rs sheet_cached, remember_sheet | 4 sheets, least recently USED goes first (a hit now counts as use) |
+| `loadStill`@95 | 18 | same | screens/store/art.rs PetSheet::new | still decoded at 2x size off the UI thread; shown unless the turntable runs |
+| `sheetKey`@156 | 3 | same | screens/store/art.rs PetSheet::new | id@frame size |
+| `stopTimerIfIdle`@191 | 5 | differs | screens/store/art.rs PetSheet::start | one animation timer per view (stopped on play(false)) instead of one shared timeline |
 
 ## ui/PlayerHeadView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `hasTransparency`@61 | 10 | layout | widgets::head |  |
-| `blitLayer`@73 | 15 | layout | widgets::head |  |
+| `hasTransparency`@61 | 10 | same | screens/widgets.rs head_view | alpha < 128 in the 8x8 hat area |
+| `blitLayer`@73 | 15 | same | widgets.rs head_view | nearest scale, skip alpha < 13 on the hat layer |
 
 ## ui/PlayerSkin3DView.java
 
@@ -518,8 +518,8 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `statLabel`@284 | 6 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `accent`@341 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `statLabel`@284 | 6 | fixed | screens/instance/project_detail.rs build, stat, heading, version_row | the page set no text colour at all (Java: the theme's text colour on the stats, description, category chips, headings, body and version rows) |
+| `accent`@341 | 3 | same | screens/instance/project_detail.rs | accent colour of the theme |
 
 ## ui/PromoCapture.java
 
@@ -539,8 +539,8 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `load`@46 | 20 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `fetchAndDecode`@67 | 18 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `load`@46 | 20 | fixed | velo-net icons.rs fetch, screens/instance/packs.rs icon_view | the icon cache is back (Java keeps the last 250 per process; every list redraw fetched the icon again) |
+| `fetchAndDecode`@67 | 18 | same | velo-net icons.rs fetch | GET (15 s), status >= 400 -> none, any image format |
 
 ## ui/RenderGate.java
 
@@ -553,8 +553,8 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `watchWindow`@144 | 7 | layout | screens/advent.rs, shell backdrop |  |
-| `buildWinter`@192 | 34 | layout | screens/advent.rs, shell backdrop |  |
+| `watchWindow`@144 | 7 | same | velo-ui ridgeline_view.rs sync_running | runs while shown and not minimised, suspended while covered |
+| `buildWinter`@192 | 34 | same | velo-ui ridgeline_view.rs rebuild | village scene + player with a Santa hat standing on the snow, 1.7 s bob; run state as sync_running |
 
 ## ui/RunningInstanceView.java
 
@@ -568,12 +568,12 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `buildLocalView`@108 | 76 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildFileRow`@238 | 51 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildDependencyBanner`@302 | 37 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildBrowseView`@342 | 70 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildSchematicCard`@413 | 54 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `importDownloadedFile`@468 | 20 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `buildLocalView`@108 | 76 | fixed | screens/instance/schematics_tab.rs local_view | read; "Open folder" error dialog as in the datapacks tab |
+| `buildFileRow`@238 | 51 | same | screens/instance/schematics_tab.rs file_row | read |
+| `buildDependencyBanner`@302 | 37 | same | screens/instance/schematics_tab.rs dependency_banner | read |
+| `buildBrowseView`@342 | 70 | fixed | screens/instance/schematics_tab.rs browse_view | loading placeholder is the 8 result-card skeleton, was the list skeleton |
+| `buildSchematicCard`@413 | 54 | same | screens/instance/schematics_tab.rs card | read |
+| `importDownloadedFile`@468 | 20 | fixed | screens/instance/schematics_tab.rs import_downloaded, copy_in | a failed import shows "Import failed" (was "Import failed <file>") |
 
 ## ui/ScrollKeeper.java
 
@@ -597,14 +597,14 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 |---|---|---|---|---|
 | `fill`@137 | 68 | dead |  | GAPS.md E: SkinsSection.build is never called |
 | `currentCard`@207 | 45 | dead |  | GAPS.md E: SkinsSection.build is never called |
-| `copy`@393 | 7 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `copy`@393 | 7 | same | screens/locker/skins_section.rs | pixel copy |
 
 ## ui/StoreItemDetailView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
 | `openCoins`@32 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
-| `findLibraryIdFor`@93 | 6 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `findLibraryIdFor`@93 | 6 | same | screens/store/item_pages.rs library_id_for | last animated library cape with the item's name |
 
 ## ui/StoreView.java
 
@@ -623,17 +623,17 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `showAurasTab`@115 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
 | `showPlusTab`@120 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
 | `showFeaturedTab`@136 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
-| `wishlistAndLockerMin`@395 | 3 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `wishlistAndLockerMin`@395 | 3 | same | screens/store/view.rs | min width = pref width |
 
 ## ui/TesterWindow.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `styleNav`@188 | 6 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `buildNumber`@423 | 4 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `openReportDialog`@533 | 19 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `reportPage`@554 | 213 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `stopLogs`@1213 | 6 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `styleNav`@188 | 6 | same | screens/tester/window.rs show | tw-nav-active moves |
+| `buildNumber`@423 | 4 | same | screens/tester/window.rs answers | 1-4 digit build suffix |
+| `openReportDialog`@533 | 19 | differs | screens/tester/report.rs open_dialog | 640x600 window, "Report: <item>", closes on send; not window-modal (WindowSpec has no owner / modality) |
+| `reportPage`@554 | 213 | same | screens/tester/report.rs page | read: type toggle, files (10 max, drop rules, 200 MB), paste, send order and texts, status lines |
+| `stopLogs`@1213 | 6 | same | screens/tester/window.rs | the log viewer stops with its page |
 
 ## ui/TestingView.java
 
@@ -651,7 +651,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `colorField`@350 | 9 | layout | screens/theme_editor.rs |  |
+| `colorField`@350 | 9 | same | screens/theme_editor.rs | picker + name + hex (t-body / t-mono) |
 | `css6`@455 | 3 | same | theme_editor.rs |  |
 | `lift`@544 | 6 | dead |  | deadcode.py: nothing calls it |
 
@@ -692,10 +692,10 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `pickSv`@173 | 5 | layout | screens/velo_color_picker.rs | picker pixels |
-| `pickHue`@179 | 4 | layout | screens/velo_color_picker.rs | picker pixels |
-| `drawSv`@228 | 29 | layout | screens/velo_color_picker.rs | picker pixels |
-| `drawHueBar`@258 | 10 | layout | screens/velo_color_picker.rs | picker pixels |
+| `pickSv`@173 | 5 | same | screens/velo_color_picker.rs | sat = x / 216, bri = 1 - y / 140, clamped |
+| `pickHue`@179 | 4 | same | screens/velo_color_picker.rs | hue = x / 216 * 360 |
+| `drawSv`@228 | 29 | same | screens/velo_color_picker.rs | one bulk image per hue, ring black when bright and pale |
+| `drawHueBar`@258 | 10 | same | screens/velo_color_picker.rs | 7-stop gradient, pill |
 
 ## ui/VersionArt.java
 
@@ -789,24 +789,24 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `stepLiving`@361 | 23 | layout | velo-ui wings3d |  |
+| `stepLiving`@361 | 23 | gate | velo-ui wings3d/mod.rs | wings3d.sh / wingrigs.sh (living pairs among the 41 renders) |
 
 ## ui/WorldsTabView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `fill`@149 | 12 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `fill`@149 | 12 | same | screens/instance/worlds_tab.rs refresh | read: empty text, one card per world (the card's Open button now reports a failed start in the status line) |
 
 ## ui/glass/Backdrop.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `pixelView`@143 | 6 | layout | velo-ui glass backdrop |  |
-| `frostedProperty`@160 | 3 | layout | velo-ui glass backdrop |  |
-| `geometryProperty`@164 | 3 | layout | velo-ui glass backdrop |  |
-| `tintProperty`@168 | 3 | layout | velo-ui glass backdrop |  |
-| `boxV`@488 | 20 | layout | velo-ui glass backdrop |  |
-| `plainFrostImage`@555 | 19 | layout | velo-ui glass backdrop |  |
+| `pixelView`@143 | 6 | gate | velo-ui glass backdrop | backdrop.sh byte for byte |
+| `frostedProperty`@160 | 3 | jvm |  | JavaFX property accessor |
+| `geometryProperty`@164 | 3 | jvm |  | JavaFX property accessor |
+| `tintProperty`@168 | 3 | jvm |  | JavaFX property accessor |
+| `boxV`@488 | 20 | gate | velo-ui glass backdrop | backdrop.sh byte for byte |
+| `plainFrostImage`@555 | 19 | gate | velo-ui glass backdrop | backdrop.sh byte for byte |
 
 ## ui/glass/FlowCard.java
 
@@ -818,27 +818,27 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `radiusOf`@274 | 15 | layout | velo-ui glass |  |
+| `radiusOf`@274 | 15 | same | velo-ui glass/glass.rs place | own corner radius, else the install radius |
 
 ## ui/glass/PartyChat.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `build`@52 | 82 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `build`@52 | 82 | same | screens/home/party_chat.rs create | read: leave, input (Enter / send, error as prompt), live lines, "Say hi" row, title count |
 
 ## ui/glass/PartyLobby.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `placeMembers`@175 | 6 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `layoutMembers`@187 | 43 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `finishSlot`@371 | 28 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `placeMembers`@175 | 6 | same | screens/home/party_lobby.rs wrap | width listener moves the first three by STEPS * step |
+| `layoutMembers`@187 | 43 | fixed | screens/home/party_lobby.rs refresh | the party key (uuid, online, leader) ignores names: a rename alone neither rebuilds nor re-enters anyone |
+| `finishSlot`@371 | 28 | same | screens/home/party_lobby.rs member_slot | entrance only when arriving, greet after 500 ms, tooltip only then |
 
 ## ui/glass/PlayerEntrance.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `arriveWave`@125 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `arriveWave`@125 | 5 | same | screens/player_entrance.rs play | wave 950 ms after the entrance starts |
 
 ## AppVersion.java
 
@@ -1021,7 +1021,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `toRgba`@96 | 4 | layout | widgets::instance_icon | icon pixels compared through the library / profile pages |
+| `toRgba`@96 | 4 | same | widgets.rs builtin_icon | rgba(r,g,b,%.3f) |
 
 ## instance/ProfileArchive.java
 

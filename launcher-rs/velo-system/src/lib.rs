@@ -16,6 +16,7 @@ pub mod log;
 pub mod memory_guard;
 pub mod native_crash;
 pub mod native_memory;
+pub mod open;
 pub mod platform;
 pub mod plus_addons;
 pub mod process;

@@ -291,14 +291,5 @@ fn pop(ui: &mut Ui, node: NodeId) {
 }
 
 fn open_in_browser(url: &str) -> bool {
-    let mut command = if cfg!(target_os = "windows") {
-        let mut c = std::process::Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
-    };
-    command.arg(url).spawn().is_ok()
+    velo_system::open::open(url).is_ok()
 }

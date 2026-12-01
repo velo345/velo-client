@@ -240,7 +240,7 @@ fn format_price(price: f64, currency: &str) -> String {
         "GBP" => "\u{a3}".to_string(),
         other => format!("{other} "),
     };
-    format!("{symbol}{price:.2}")
+    format!("{symbol}{}", velo_core::files::java_fixed(price, 2))
 }
 
 fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeId, Option<NodeId>) {

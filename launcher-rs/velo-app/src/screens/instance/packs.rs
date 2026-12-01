@@ -53,16 +53,16 @@ fn singular(noun: &str) -> &str {
 
 pub fn format_count(n: i64) -> String {
     if n >= 1_000_000 {
-        format!("{:.1}M", n as f64 / 1_000_000.0)
+        format!("{}M", velo_core::files::java_fixed(n as f64 / 1_000_000.0, 1))
     } else if n >= 1000 {
-        format!("{:.1}K", n as f64 / 1000.0)
+        format!("{}K", velo_core::files::java_fixed(n as f64 / 1000.0, 1))
     } else {
         n.to_string()
     }
 }
 
 fn size_of(file: &Path) -> String {
-    std::fs::metadata(file).map(|m| format!("{:.1} MB", m.len() as f64 / (1024.0 * 1024.0))).unwrap_or_default()
+    std::fs::metadata(file).map(|m| format!("{} MB", velo_core::files::java_fixed(m.len() as f64 / (1024.0 * 1024.0), 1))).unwrap_or_default()
 }
 
 pub fn text_color() -> Rgba {

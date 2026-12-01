@@ -1076,14 +1076,7 @@ fn remove(item: &Item) {
 
 fn open_folder(folder: &Path) {
     let _ = std::fs::create_dir_all(folder);
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    if let Err(e) = std::process::Command::new(program).arg(folder).spawn() {
+    if let Err(e) = velo_system::open::open(&folder.to_string_lossy()) {
         velo_core::log::warn(format!("Couldn't open {}: {e}", folder.display()));
     }
 }

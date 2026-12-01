@@ -75,6 +75,17 @@ pub fn install(ui: &mut Ui, win: WindowId) {
     ui.window_listen(win, WindowProp::Iconified, update);
 }
 
+/// Counts as user input (the perf tour's stand-in for a click on a page tab).
+pub fn touch(ui: &mut Ui) {
+    let wake = with(|s| {
+        s.last_input = Some(Instant::now());
+        !std::mem::replace(&mut s.recent, true)
+    });
+    if wake {
+        update(ui);
+    }
+}
+
 fn update(ui: &mut Ui) {
     let Some(win) = with(|s| s.window) else { return };
     let now = ui.window_focused(win) && !ui.window_iconified(win) && with(|s| s.recent);

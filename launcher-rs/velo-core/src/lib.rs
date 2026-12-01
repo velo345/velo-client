@@ -3,6 +3,7 @@
 //! One deliberate difference in the data files: fields this version doesn't know are kept on save (Java drops them).
 
 pub mod assets;
+pub mod console;
 pub mod data;
 pub mod download;
 pub mod env;
@@ -23,6 +24,7 @@ pub mod modrinth;
 pub mod mods;
 pub mod natives;
 pub mod options;
+pub mod os;
 pub mod paths;
 pub mod rules;
 pub mod runtime;

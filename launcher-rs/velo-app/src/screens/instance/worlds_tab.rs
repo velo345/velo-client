@@ -80,9 +80,8 @@ fn run_import(ui: &mut Ui, tab: &Rc<Tab>, source: PathBuf) {
 }
 
 fn open_saves(ui: &mut Ui, tab: &Tab, dir: &Path) {
-    match std::fs::create_dir_all(dir) {
-        Ok(()) => widgets::open_external(&dir.to_string_lossy()),
-        Err(e) => ui.set_text(tab.status, &format!("Couldn't open the folder: {e}")),
+    if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| velo_system::open::open(&dir.to_string_lossy())) {
+        ui.set_text(tab.status, &format!("Couldn't open the folder: {e}"));
     }
 }
 
@@ -100,8 +99,9 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, world: &WorldInfo) -> NodeId {
         let (tab, folder) = (tab.clone(), world.folder_name.clone());
         ui.on_action(open, move |ui, _| {
             let dir = tab.saves.join(&folder);
-            widgets::open_external(&dir.to_string_lossy());
-            let _ = ui;
+            if let Err(e) = velo_system::open::open(&dir.to_string_lossy()) {
+                ui.set_text(tab.status, &format!("Couldn't open the folder: {e}"));
+            }
         });
     }
     let delete = widgets::button(ui, "Delete", &["ghost-button"]);

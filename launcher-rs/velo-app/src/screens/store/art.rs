@@ -176,8 +176,16 @@ thread_local! {
     static SHEETS: RefCell<Vec<(String, Image)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// A hit counts as use (Java's `SHEETS` is an access-ordered `LinkedHashMap`: the least recently used sheet goes first).
 fn sheet_cached(key: &str) -> Option<Image> {
-    SHEETS.with(|s| s.borrow().iter().find(|(k, _)| k == key).map(|(_, i)| i.clone()))
+    SHEETS.with(|s| {
+        let mut s = s.borrow_mut();
+        let at = s.iter().position(|(k, _)| k == key)?;
+        let used = s.remove(at);
+        let image = used.1.clone();
+        s.push(used);
+        Some(image)
+    })
 }
 
 fn remember_sheet(key: String, image: Image) {

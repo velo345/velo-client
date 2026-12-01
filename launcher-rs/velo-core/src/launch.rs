@@ -218,7 +218,7 @@ fn on_path(tool: &str) -> bool {
 
 fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, settings: &Settings, opts: &Options, parts: Parts) -> Result<Command> {
     let Parts { version, vanilla, fabric, libraries, client_jar, natives_dir, java, run_id } = parts;
-    let separator = if cfg!(windows) { ";" } else { ":" };
+    let separator = crate::os::Os::current().path_separator();
     let classpath = libraries
         .iter()
         .map(|l| l.path.display().to_string())
@@ -414,6 +414,7 @@ pub fn start(command: &Command) -> Result<std::process::Child> {
     }
     let log = std::fs::File::create(&command.log_file)?;
     let mut process = std::process::Command::new(&command.program);
+    crate::console::hide(&mut process);
     process.args(&command.args).current_dir(&command.cwd).stderr(log.try_clone()?).stdout(log).stdin(std::process::Stdio::piped());
     for (key, value) in &command.env_defaults {
         if std::env::var_os(key).is_none() {

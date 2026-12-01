@@ -166,6 +166,7 @@ pub struct Ui {
     /// The clipboard when there is no system one (headless tests).
     pub(crate) clipboard: crate::clipboard::Clipboard,
     pub(crate) quit: Cell<bool>,
+    wake_after: Cell<Option<std::time::Duration>>,
     pub(crate) accelerators: Vec<(WindowId, crate::event::KeyCode, crate::event::Modifiers, Rc<dyn Fn(&mut Ui)>)>,
     /// ScrollBar/Slider track geometry.
     pub(crate) slider_geom: std::collections::HashMap<NodeId, (f64, f64, f64)>,
@@ -226,6 +227,7 @@ impl Ui {
             screens: Vec::new(),
             clipboard: Default::default(),
             quit: Cell::new(false),
+            wake_after: Cell::new(None),
             accelerators: Vec::new(),
             slider_geom: Default::default(),
             popup_closed_at: Default::default(),
@@ -569,6 +571,16 @@ impl Ui {
 
     /// `requestLayout()`
     pub fn request_layout(&mut self, id: NodeId) {
+        if crate::perf::enabled() {
+            let mut chain = String::from("layout ");
+            let mut up = Some(id);
+            for _ in 0..4 {
+                let Some(n) = up else { break };
+                chain += &format!("{}/", self.classes(n).join("."));
+                up = self.parent(n);
+            }
+            crate::perf::count(chain);
+        }
         let mut at = Some(id);
         let mut first = true;
         while let Some(i) = at {
@@ -871,7 +883,13 @@ impl Ui {
         let active = self.tick(std::time::Instant::now(), dt_ms);
         self.tooltip_tick();
         self.layout();
+        self.wake_after.set(if self.has_tasks() { Some(std::time::Duration::ZERO) } else { self.anim.wake_interval(crate::render_gate::active()) });
         active || self.has_tasks()
+    }
+
+    /// How long the window loop may sleep after the last pulse (see [`Animator::wake_interval`]).
+    pub fn wake_after(&self) -> Option<std::time::Duration> {
+        self.wake_after.get()
     }
 
     pub fn needs_paint(&self, win: WindowId) -> bool {

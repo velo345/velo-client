@@ -3,7 +3,7 @@
 use super::packs::{format_count, icon_view, text_color};
 use super::project_detail;
 use super::worlds_tab::{message_label, world_icon};
-use crate::screens::kit;
+use crate::screens::{kit, skeleton_more};
 use crate::{data, skeleton, widgets};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -39,8 +39,9 @@ fn datapacks_dir(instance: &Instance, world: &WorldInfo) -> PathBuf {
     scanner::datapacks_dir(&saves.join(&world.folder_name))
 }
 
+/// `Stream.max(comparing(datePublished))`: the first of equal dates wins (`Iterator::max_by` would take the last).
 fn newest(versions: Vec<ProjectVersion>) -> Option<ProjectVersion> {
-    versions.into_iter().max_by(|a, b| a.date_published.cmp(&b.date_published))
+    versions.into_iter().reduce(|best, next| if next.date_published > best.date_published { next } else { best })
 }
 
 fn download_datapack_file(env: &velo_core::env::Env, dir: &Path, version: &ProjectVersion) {
@@ -328,9 +329,11 @@ fn manage_view(ui: &mut Ui, tab: &Rc<Tab>, world: &WorldInfo) -> NodeId {
     let open = widgets::button(ui, "Open folder", &["glass-button"]);
     {
         let dir = dir.clone();
-        ui.on_action(open, move |ui, _| match std::fs::create_dir_all(&dir) {
-            Ok(()) => widgets::open_external(&dir.to_string_lossy()),
-            Err(e) => kit::inform(ui, AlertType::Error, "Couldn't open folder", Some("Couldn't open folder"), &e.to_string()),
+        ui.on_action(open, move |ui, _| {
+            // `openInFileManager` throws when the program can't be started: the dialog shows why
+            if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| velo_system::open::open(&dir.to_string_lossy())) {
+                kit::inform(ui, AlertType::Error, "Couldn't open folder", Some("Couldn't open folder"), &e.to_string());
+            }
         });
     }
     let actions = ui.hbox(8.0, &[add, open]);
@@ -406,7 +409,7 @@ fn file_row(ui: &mut Ui, tab: &Rc<Tab>, dir: &Path, file: &Path, asset: Option<D
 fn show_detail(ui: &mut Ui, tab: &Rc<Tab>, project_id: String) {
     let world = tab.world.borrow().clone();
     let Some(world) = world else { return };
-    let loading = skeleton::list(ui, 4);
+    let loading = skeleton_more::detail(ui);
     ui.rebuild(tab.container, &[loading]);
     let dir = datapacks_dir(&tab.instance, &world);
     let (p, mc) = (project_id.clone(), data::version_of(&tab.instance).to_string());
