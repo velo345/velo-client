@@ -106,6 +106,20 @@ impl FakeServer {
     }
 }
 
+impl FakeServer {
+    /// `TesterApi.send`: the body, or the server's own error text.
+    fn tester(&self, path: &str) -> ServerResult<Vec<u8>> {
+        let url = format!("{}{path}", self.base.as_deref().unwrap_or(""));
+        let (status, body) = self.http.answer(&url, None).map_err(|_| ServerError::new(0, "Couldn't reach the Velo server"))?;
+        if status / 100 != 2 {
+            let json: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let message = json.get("error").and_then(Value::as_str).map_or_else(|| format!("Server error {status}"), str::to_string);
+            return Err(ServerError::new(status, message));
+        }
+        Ok(body)
+    }
+}
+
 impl Server for FakeServer {
     fn base_url(&self) -> Option<String> {
         self.base.clone()
@@ -123,10 +137,21 @@ impl Server for FakeServer {
         self.bytes(&format!("/v1/plus/addons/file?mc={mc}"))
     }
     fn tester_builds(&self) -> ServerResult<Vec<Value>> {
-        Ok(Vec::new())
+        let json = self.tester("/v1/tester/builds")?;
+        let json: Value = serde_json::from_slice(&json).unwrap_or(Value::Null);
+        Ok(json.get("builds").and_then(Value::as_array).cloned().unwrap_or_default())
     }
-    fn tester_download(&self, _: &str, _: &str, _: i64, _: &Path, _: &dyn Fn(f64)) -> ServerResult<()> {
-        Err(ServerError::new(0, "no"))
+    fn tester_download(&self, version: &str, name: &str, _: i64, target: &Path, _: &dyn Fn(f64)) -> ServerResult<()> {
+        let body = self.tester(&format!("/v1/tester/file?version={version}&name={name}")).map_err(|e| {
+            if e.status == 0 {
+                e
+            } else {
+                ServerError::new(e.status, format!("Download failed ({})", e.status))
+            }
+        })?;
+        let part = target.with_file_name(format!("{}.part", target.file_name().unwrap().to_string_lossy()));
+        std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| ServerError::new(0, e.to_string()))?;
+        std::fs::write(&part, body).and_then(|_| std::fs::rename(&part, target)).map_err(|e| ServerError::new(0, e.to_string()))
     }
     fn send_report(&self, _: &Value) -> ServerResult<String> {
         Err(ServerError::new(0, "gate: reports are never sent"))
@@ -149,7 +174,9 @@ impl Gate {
         let overlay = PathBuf::from(std::env::var("GATE_RESOURCES").unwrap());
         let version = std::fs::read_to_string(overlay.join("version.properties")).unwrap();
         let version = version.lines().find_map(|l| l.strip_prefix("version=")).unwrap().to_string();
-        Arc::new(Env::new(version, true, overlay, PathBuf::from("/nonexistent")))
+        // an app zip is checked against the Java runtime of the install: scenarios that need one name the JDK
+        let java_home = self.property("gate.javaHome").map_or_else(|| PathBuf::from("/nonexistent"), PathBuf::from);
+        Arc::new(Env::new(version, true, overlay, java_home))
     }
 
     fn server(&self) -> Arc<FakeServer> {
@@ -157,7 +184,8 @@ impl Gate {
     }
 
     fn updater(&self) -> Updater {
-        let install = self.property("jpackage.app-path").map(|p| Install { exe: p.into(), hop: None });
+        let hop = self.property("velo.appHop").map(str::to_string);
+        let install = self.property("jpackage.app-path").map(|p| Install { exe: p.into(), hop });
         let mut u = Updater::new(self.env(), install, self.server());
         u.http = self.http.clone();
         u.pause_scale = 0.0;
@@ -498,6 +526,63 @@ fn run(command: &str, gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Resu
             out.insert("fingerprint".into(), json!(instant.fingerprint_of(&all[0])));
             out.insert("supported".into(), json!(instant_play::supported(&all[0])));
         }
+        "appinstall" => {
+            let u = gate.updater();
+            let statuses = Mutex::new(Vec::new());
+            let zip = gate.home.join(s["zip"].as_str().unwrap());
+            let version = s["version"].as_str().unwrap();
+            match app_update::install_zip(&u, &zip, version, &|m| statuses.lock().unwrap().push(m.to_string())) {
+                Ok(()) => {
+                    out.insert("result".into(), json!(true));
+                }
+                Err(e) => {
+                    out.insert("error".into(), json!(e.to_string().replace(&gate.home.display().to_string(), "HOME")));
+                }
+            }
+            out.insert("statuses".into(), json!(*statuses.lock().unwrap()));
+            out.insert("zipLeft".into(), json!(zip.exists()));
+            out.insert("staged".into(), json!(app_update::is_staged(&u, version)));
+        }
+        "apphop" => {
+            let u = gate.updater();
+            let hop = app_update::next_hop(&u, &[]);
+            out.insert("hopped".into(), json!(hop.is_some()));
+            out.insert("ran".into(), json!(hop.is_some()));
+        }
+        "prepare" => {
+            let u = gate.updater();
+            let release = u.check()?;
+            match u.prepare_launcher(&release, &|_| {}) {
+                Ok(ready) => {
+                    out.insert("ready".into(), json!(ready));
+                }
+                Err(e) => {
+                    out.insert("error".into(), json!(e.to_string().replace(&gate.home.display().to_string(), "HOME")));
+                }
+            }
+            out.insert("staged".into(), json!(app_update::is_staged(&u, &release.version)));
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        "testerupdate" => {
+            let u = gate.updater();
+            let statuses = Mutex::new(Vec::new());
+            let result = tester_update::check(&u, &|m| statuses.lock().unwrap().push(m.to_string()), &|_| {});
+            if let Some(newest) = result.newest.as_ref().and_then(|n| n.get("version")).and_then(Value::as_str) {
+                out.insert("newest".into(), json!(newest));
+            }
+            out.insert("newer".into(), json!(result.newer));
+            out.insert("ready".into(), json!(result.ready));
+            if let Some(problem) = result.problem {
+                out.insert("problem".into(), json!(problem));
+            }
+            if let Some(v) = tester_update::ready_version() {
+                out.insert("readyVersion".into(), json!(v));
+            }
+            out.insert("statuses".into(), json!(*statuses.lock().unwrap()));
+        }
+        "ip" => instant_play_steps(gate, out)?,
+        "crashscan" => crash_scan(gate, out)?,
+        "launcherlog" => launcher_log(gate, out)?,
         "single" => {
             let env = gate.env();
             let message = s["message"].as_str().unwrap();
@@ -519,6 +604,166 @@ fn run(command: &str, gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Resu
             out.insert("got".into(), json!(guard.is_some()));
         }
         _ => anyhow::bail!("unknown command {command}"),
+    }
+    Ok(())
+}
+
+/// Instant Play with stand-in "games" (sleep processes), the twin of `SystemGate.instantPlay`.
+fn instant_play_steps(gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Result<()> {
+    let env = gate.env();
+    log::install(&env.root.join("logs"), "gate");
+    let instant = instant_play::InstantPlay::new(env.clone(), Box::new(|_, _| anyhow::bail!("gate: no real launch")));
+    let layout = velo_core::paths::Layout::new(&env.root);
+    let account = |name: &str| instant_play::Account {
+        session: velo_core::launch::Session { access_token: format!("token-{name}"), uuid: format!("uuid-{name}"), username: format!("Player{name}") },
+        too_short_for_game: false,
+    };
+    let instance = |id: &str| velo_core::store::load_instances(&layout).into_iter().find(|i| i.id.as_deref() == Some(id)).unwrap();
+    let log_file = env.root.join("logs/launcher.log");
+    let mut stand: Vec<Arc<process::GameProcess>> = Vec::new();
+    let mut signal: Option<PathBuf> = None;
+    let mut logged = 0usize;
+    let mut steps = Vec::new();
+    for step in gate.scenario["steps"].as_array().unwrap() {
+        let op = step["op"].as_str().unwrap();
+        let mut r = Map::new();
+        r.insert("op".into(), json!(op));
+        let id = step["id"].as_str().unwrap_or("");
+        let session = step["session"].as_str().unwrap_or("A");
+        match op {
+            "park" => {
+                let process = process::GameProcess::adopt(std::process::Command::new("sleep").arg("600").spawn()?);
+                stand.push(process.clone());
+                let run_id = format!("run{}", stand.len());
+                signal = Some(instant.park_signal(id, &run_id));
+                std::fs::create_dir_all(signal.as_ref().unwrap().parent().unwrap())?;
+                instant.gate_park(&instance(id), &account(session), process, &run_id, step["age"].as_i64().unwrap_or(0));
+            }
+            "tick" => instant.tick(Some(account(session)), velo_system::platform::now_millis())?,
+            "adopt" => {
+                let result = instant.adopt(&instance(id), &account(session), step["quick"].as_str(), false);
+                r.insert("adopted".into(), json!(result.is_some()));
+                if let Some(text) = signal.as_ref().and_then(|s| std::fs::read_to_string(s).ok()) {
+                    r.insert("signalText".into(), json!(text));
+                }
+            }
+            "release" => instant.release(id),
+            "shutdown" => instant.shutdown(),
+            "supported" => {
+                r.insert("supported".into(), json!(instant.unsupported_reason(&instance(id)).is_none()));
+            }
+            "try-park" => instant.park(&account(session))?,
+            "write" => {
+                let file = env.root.join(step["path"].as_str().unwrap());
+                std::fs::create_dir_all(file.parent().unwrap())?;
+                std::fs::write(&file, step["content"].as_str().unwrap())?;
+                let at = std::time::UNIX_EPOCH + Duration::from_millis(step["mtime"].as_u64().unwrap());
+                std::fs::File::options().write(true).open(&file)?.set_modified(at)?;
+            }
+            "rm" => {
+                let _ = std::fs::remove_file(env.root.join(step["path"].as_str().unwrap()));
+            }
+            other => anyhow::bail!("unknown step {other}"),
+        }
+        r.insert("parked".into(), json!(instant.has_waiting_game()));
+        r.insert("alive".into(), json!(stand.last().is_some_and(|p| p.is_alive())));
+        r.insert("signal".into(), json!(signal.as_ref().is_some_and(|s| s.exists())));
+        let text = std::fs::read_to_string(&log_file).unwrap_or_default();
+        let all: Vec<&str> = text.lines().collect();
+        let lines: Vec<String> = all[logged.min(all.len())..]
+            .iter()
+            .filter_map(|l| l.find("[instant-play]").map(|at| l[at..].to_string()))
+            .map(|l| {
+                let re_pid = l.find("pid ").map(|at| (at, l[at + 4..].find(|c: char| !c.is_ascii_digit()).map_or(l.len(), |e| at + 4 + e)));
+                match re_pid {
+                    Some((at, end)) => format!("{}pid N{}", &l[..at], &l[end..]),
+                    None => l,
+                }
+            })
+            .collect();
+        logged = all.len();
+        r.insert("log".into(), json!(lines));
+        steps.push(Value::Object(r));
+    }
+    out.insert("steps".into(), Value::Array(steps));
+    for p in stand {
+        p.destroy_forcibly();
+    }
+    Ok(())
+}
+
+/// The `[INFO]` / `[WARN]` lines of the log written so far, timestamps stripped, the home folder as HOME.
+fn log_lines(file: &Path, home: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| l.find("[INFO]").or_else(|| l.find("[WARN]")).map(|at| l[at..].replace(&home.display().to_string(), "HOME")))
+        .collect()
+}
+
+/// `NativeCrashCheck.scan` / `offer`, the twin of `SystemGate.crashScan`.
+fn crash_scan(gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Result<()> {
+    let env = gate.env();
+    let logs = env.root.join("logs");
+    log::install(&logs, "gate");
+    let mut shown = 0usize;
+    let mut steps = Vec::new();
+    for op in gate.scenario["steps"].as_array().unwrap() {
+        let op = op.as_str().unwrap();
+        let mut r = Map::new();
+        r.insert("op".into(), json!(op));
+        if op == "scan" {
+            native_crash::scan(&env);
+        } else {
+            native_crash::offer(&env);
+        }
+        let pending = native_crash::pending_for_gate();
+        // Java's Gson leaves a null out of the object
+        let mut put = |key: &str, value: Option<String>| {
+            if let Some(value) = value {
+                r.insert(key.into(), json!(value));
+            }
+        };
+        put("pending", pending.map(|p| p.strip_prefix(&gate.home).unwrap_or(&p).display().to_string()));
+        let read = |name: &str| std::fs::read_to_string(logs.join(name)).ok();
+        put("seen", read("reported-native-crashes.txt").map(|t| t.replace(&gate.home.display().to_string(), "HOME")));
+        put("safe", read("safe-graphics.txt"));
+        put("no3d", flags::get("velo.no3d"));
+        let lines = log_lines(&logs.join("launcher.log"), &gate.home);
+        drop(put);
+        r.insert("log".into(), json!(lines[shown.min(lines.len())..].to_vec()));
+        shown = lines.len();
+        steps.push(Value::Object(r));
+    }
+    out.insert("steps".into(), Value::Array(steps));
+    Ok(())
+}
+
+/// `LauncherLog`, the twin of `SystemGate.launcherLog`.
+fn launcher_log(gate: &Gate, out: &mut Map<String, Value>) -> anyhow::Result<()> {
+    let env = gate.env();
+    let logs = env.root.join("logs");
+    for op in gate.scenario["steps"].as_array().unwrap() {
+        match op.as_str().unwrap() {
+            "install" => log::install(&logs, "gate"),
+            "info" => log::info("an info line"),
+            "warn" => log::warn("a warning", None),
+            "print" => {}
+            other => anyhow::bail!("unknown step {other}"),
+        }
+    }
+    for name in ["launcher.log", "launcher.log.1"] {
+        let lines: Vec<String> = std::fs::read_to_string(logs.join(name))
+            .map(|t| {
+                t.lines()
+                    .map(|l| match l.find("] ") {
+                        Some(at) if l.starts_with('[') && l[1..at].chars().all(|c| c.is_ascii_digit() || c == ':' || c == '.') => l[at + 2..].to_string(),
+                        _ => l.to_string(),
+                    })
+                    .map(|l| if l.starts_with("==== Velo Client Launcher") { "BANNER".to_string() } else { l })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.insert(name.into(), json!(lines));
     }
     Ok(())
 }

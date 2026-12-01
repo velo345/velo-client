@@ -60,7 +60,7 @@ run_gate() { # name command
 	timeout 1800 bash -c "$cmd" > "$out/$name.out" 2>&1
 	echo $? > "$out/$name.code"
 	t1=$(date +%s.%N)
-	echo "$(echo "$t1 - $t0" | bc)" > "$out/$name.secs"
+	echo "$t1 - $t0" | LC_ALL=C bc > "$out/$name.secs"
 }
 
 rm -f "$out"/*.code "$out"/*.secs
@@ -89,7 +89,7 @@ bad=0
 for g in "${lane_n[@]}" "${lane_w[@]}"; do
 	name=${g%%|*}
 	code=$(cat "$out/$name.code" 2>/dev/null || echo 99)
-	secs=$(printf '%.0f' "$(cat "$out/$name.secs" 2>/dev/null || echo 0)")
+	secs=$(cat "$out/$name.secs" 2>/dev/null || echo 0); secs=${secs%%.*}; secs=${secs:-0}
 	# the result line: the last line that carries a verdict word or a number; refcache/cargo chatter is not in stdout
 	line=$(grep -v '^refcache hit\|^warning\|^$' "$out/$name.out" | tail -n 1 | cut -c1-110)
 	old=$(grep -m1 "^$name	" "$base" | cut -f2-)

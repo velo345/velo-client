@@ -41,6 +41,7 @@ import javax.net.ssl.SSLSession;
  */
 public class SystemGate {
 
+	static final java.io.PrintStream ORIG_OUT = System.out;
 	static final Gson GSON = new Gson();
 	static final String L = "net.veloclient.launcher.";
 	static final List<String> REQUESTS = new ArrayList<>();
@@ -70,7 +71,7 @@ public class SystemGate {
 		if (!REQUESTS.isEmpty()) {
 			out.add("requests", GSON.toJsonTree(REQUESTS));
 		}
-		System.out.println("@@" + GSON.toJson(out));
+		ORIG_OUT.println("\n@@" + GSON.toJson(out));   // LauncherLog.install() may have put a timestamp tee on System.out
 		System.exit(0);
 	}
 
@@ -79,17 +80,18 @@ public class SystemGate {
 	}
 
 	static Object call(Class<?> owner, Object target, String name, Object... args) throws Exception {
+		IllegalArgumentException lastMismatch = null;
 		for (Method m : owner.getDeclaredMethods()) {
 			if (m.getName().equals(name) && m.getParameterCount() == args.length) {
 				m.setAccessible(true);
 				try {
 					return m.invoke(target, args);
 				} catch (IllegalArgumentException wrongOverload) {
-					// next
+					lastMismatch = wrongOverload;
 				}
 			}
 		}
-		throw new NoSuchMethodException(name);
+		throw new NoSuchMethodException(name + (lastMismatch == null ? "" : " (" + lastMismatch.getMessage() + ")"));
 	}
 
 	static Object call(String cls, String name, Object... args) throws Exception {
@@ -339,7 +341,229 @@ public class SystemGate {
 				}
 				out.addProperty("got", got);
 			}
-			default -> throw new IllegalArgumentException(command);
+			case "ip" -> instantPlay(out);
+			case "crashscan" -> crashScan(out);
+			case "launcherlog" -> launcherLog(out);
+			case "appinstall" -> {
+				Path zip = Path.of(System.getProperty("user.home")).resolve(scenario.get("zip").getAsString());
+				String version = scenario.get("version").getAsString();
+				List<String> statuses = new ArrayList<>();
+				java.util.function.Consumer<String> status = statuses::add;
+				try {
+					call("launch.AppUpdate", "installZip", zip, version, status);
+					out.addProperty("result", true);
+				} catch (java.lang.reflect.InvocationTargetException e) {
+					out.addProperty("error", String.valueOf(e.getCause().getMessage()).replace(System.getProperty("user.home"), "HOME"));
+				}
+				out.add("statuses", GSON.toJsonTree(statuses));
+				out.addProperty("zipLeft", Files.exists(zip));
+				out.addProperty("staged", (boolean) call("launch.AppUpdate", "isStaged", version));
+			}
+			case "apphop" -> {
+				out.addProperty("hopped", (boolean) call("launch.AppUpdate", "hop", (Object) new String[0]));
+				Path ran = Path.of(System.getProperty("user.home"), "hop-ran.txt");
+				out.addProperty("ran", Files.exists(ran));
+				out.addProperty("hopProperty", System.getProperty("velo.appHop"));
+			}
+			case "prepare" -> {
+				fakeHttp("launch.UpdateService");
+				Object release = call("launch.UpdateService", "check");
+				java.util.function.Consumer<Object> progress = t -> { };
+				try {
+					out.addProperty("ready", (boolean) call("launch.UpdateService", "prepareLauncher", release, progress));
+				} catch (java.lang.reflect.InvocationTargetException e) {
+					out.addProperty("error", String.valueOf(e.getCause().getMessage()).replace(System.getProperty("user.home"), "HOME"));
+				}
+				out.addProperty("staged", (boolean) call("launch.AppUpdate", "isStaged", (String) read(release, "version")));
+				Thread.sleep(600); // the (refused) report thread
+			}
+			case "testerupdate" -> {
+				fakeHttp("social.TesterApi");
+				Field token = type("social.LauncherSocial").getDeclaredField("token");
+				token.setAccessible(true);
+				token.set(null, "tester-session");
+				List<String> statuses = new ArrayList<>();
+				java.util.function.Consumer<String> status = statuses::add;
+				java.util.function.Consumer<Double> progress = f -> { };
+				Object result = call("launch.TesterUpdate", "check", status, progress);
+				Object newest = read(result, "newest");
+				out.addProperty("newest", newest == null ? null : ((JsonObject) newest).get("version").getAsString());
+				out.addProperty("newer", (boolean) read(result, "newer"));
+				out.addProperty("ready", (boolean) read(result, "ready"));
+				out.addProperty("problem", ((String) read(result, "problem")));
+				out.addProperty("readyVersion", (String) call("launch.TesterUpdate", "readyVersion"));
+				out.add("statuses", GSON.toJsonTree(statuses));
+			}
+
+		}
+	}
+
+	/** Instant Play with stand-in "games" (sleep processes): the waiting game is a parked record set by reflection. */
+	static void instantPlay(JsonObject out) throws Exception {
+		java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+		System.setOut(new java.io.PrintStream(captured, true));   // LauncherLog writes through System.out / System.err
+		System.setErr(System.out);
+		Class<?> ip = type("launch.InstantPlay");
+		Path home = Path.of(System.getProperty("user.home"));
+		Class<?> parkedType = type("launch.InstantPlay$Parked");
+		java.lang.reflect.Constructor<?> parkedCtor = parkedType.getDeclaredConstructors()[0];
+		parkedCtor.setAccessible(true);
+		Field parkedField = ip.getDeclaredField("parked");
+		parkedField.setAccessible(true);
+		var sessionCtor = type("auth.MinecraftSession").getDeclaredConstructors()[0];
+		java.util.function.Function<String, Object> session = name -> {
+			try {
+				return sessionCtor.newInstance("token-" + name, System.currentTimeMillis() + 86_400_000L, "refresh", "uuid-" + name, "Player" + name);
+			} catch (Exception e) {
+				throw new RuntimeException(e);
+			}
+		};
+		java.util.function.Function<String, Object> instance = id -> {
+			try {
+				for (Object i : (List<?>) call(type("instance.InstanceStore"), null, "loadAll")) {
+					if (read(i, "id").equals(id)) {
+						return i;
+					}
+				}
+				return null;
+			} catch (Exception e) {
+				throw new RuntimeException(e);
+			}
+		};
+		List<Process> stand = new ArrayList<>();
+		Path[] signal = {null};
+		int[] logged = {0};
+		JsonArray steps = new JsonArray();
+		for (JsonElement element : scenario.getAsJsonArray("steps")) {
+			JsonObject step = element.getAsJsonObject();
+			String op = step.get("op").getAsString();
+			JsonObject r = new JsonObject();
+			r.addProperty("op", op);
+			switch (op) {
+				case "park" -> {
+					Process process = new ProcessBuilder("sleep", "600").start();
+					stand.add(process);
+					Object inst = instance.apply(step.get("id").getAsString());
+					String runId = "run" + stand.size();
+					Path sig = (Path) call("launch.GameLauncher", "parkSignal", step.get("id").getAsString(), runId);
+					Files.createDirectories(sig.getParent());
+					signal[0] = sig;
+					String fingerprint = (String) call(ip, null, "fingerprint", inst);
+					String options = (String) call(ip, null, "optionsStamp", inst);
+					long age = step.has("age") ? step.get("age").getAsLong() : 0;
+					parkedField.set(null, parkedCtor.newInstance(inst, session.apply(step.get("session").getAsString()), process, home.resolve("x.log"), runId, sig,
+							fingerprint, System.currentTimeMillis() - age, new java.util.concurrent.atomic.AtomicReference<>(options)));
+				}
+				case "tick" -> call(ip, null, "tick", session.apply(step.get("session").getAsString()));
+				case "adopt" -> {
+					Object result = call(ip, null, "adopt", instance.apply(step.get("id").getAsString()), session.apply(step.get("session").getAsString()),
+							step.has("quick") && !step.get("quick").isJsonNull() ? step.get("quick").getAsString() : null);
+					r.addProperty("adopted", result != null);
+					if (signal[0] != null && Files.exists(signal[0])) {
+						r.addProperty("signalText", Files.readString(signal[0]));
+					}
+				}
+				case "release" -> call(ip, null, "release", step.get("id").getAsString());
+				case "shutdown" -> call(ip, null, "shutdown");
+				case "supported" -> r.addProperty("supported", (boolean) call(ip, null, "supported", instance.apply(step.get("id").getAsString())));
+				case "try-park" -> call(ip, null, "park", session.apply(step.get("session").getAsString()));
+				case "write" -> {
+					Path file = home.resolve(".velo-client-dev").resolve(step.get("path").getAsString());
+					Files.createDirectories(file.getParent());
+					Files.writeString(file, step.get("content").getAsString());
+					Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(step.get("mtime").getAsLong()));
+				}
+				case "rm" -> Files.deleteIfExists(home.resolve(".velo-client-dev").resolve(step.get("path").getAsString()));
+				default -> throw new IllegalArgumentException(op);
+			}
+			r.addProperty("parked", parkedField.get(null) != null);
+			r.addProperty("alive", !stand.isEmpty() && stand.get(stand.size() - 1).isAlive());
+			r.addProperty("signal", signal[0] != null && Files.exists(signal[0]));
+			JsonArray lines = new JsonArray();
+			String text = captured.toString();
+			String fresh = text.substring(logged[0]);
+			logged[0] = text.length();
+			for (String line : fresh.split("\\R")) {
+				if (line.contains("[instant-play]")) {
+					lines.add(line.substring(line.indexOf("[instant-play]")).replaceAll("pid \\d+", "pid N"));
+				}
+			}
+			r.add("log", lines);
+			steps.add(r);
+		}
+		out.add("steps", steps);
+		for (Process p : stand) {
+			p.destroyForcibly();
+		}
+	}
+
+	/** NativeCrashCheck.scan / offer on a home with hs_err files (offer's dialog cannot open here: only its bookkeeping runs). */
+	static void crashScan(JsonObject out) throws Exception {
+		java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+		System.setOut(new java.io.PrintStream(captured, true));
+		System.setErr(System.out);
+		Path home = Path.of(System.getProperty("user.home"));
+		Path logs = home.resolve(".velo-client-dev/logs");
+		Class<?> check = type("NativeCrashCheck");
+		Field pending = check.getDeclaredField("pending");
+		pending.setAccessible(true);
+		int[] logged = {0};
+		JsonArray steps = new JsonArray();
+		for (JsonElement element : scenario.getAsJsonArray("steps")) {
+			String op = element.getAsString();
+			JsonObject r = new JsonObject();
+			r.addProperty("op", op);
+			if (op.equals("scan")) {
+				call(check, null, "scan");
+			} else {
+				call(check, null, "offer", (Object) null);
+			}
+			Path found = (Path) pending.get(null);
+			r.addProperty("pending", found == null ? null : home.relativize(found).toString());
+			Path seen = logs.resolve("reported-native-crashes.txt");
+			r.addProperty("seen", Files.exists(seen) ? Files.readString(seen).replace(home.toString(), "HOME") : null);
+			Path safe = logs.resolve("safe-graphics.txt");
+			r.addProperty("safe", Files.exists(safe) ? Files.readString(safe) : null);
+			r.addProperty("no3d", System.getProperty("velo.no3d"));
+			String text = captured.toString();
+			JsonArray lines = new JsonArray();
+			for (String line : text.substring(logged[0]).split("\\R")) {
+				if (!line.isEmpty() && !line.contains("Couldn't offer the native crash report")) {
+					lines.add(line.replace(home.toString(), "HOME"));
+				}
+			}
+			logged[0] = text.length();
+			r.add("log", lines);
+			steps.add(r);
+		}
+		out.add("steps", steps);
+	}
+
+	/** LauncherLog: install (rotation, banner), info, warn; the two files afterwards, timestamps stripped. */
+	static void launcherLog(JsonObject out) throws Exception {
+		Path logs = Path.of(System.getProperty("user.home"), ".velo-client-dev", "logs");
+		JsonArray steps = new JsonArray();
+		for (JsonElement element : scenario.getAsJsonArray("steps")) {
+			String op = element.getAsString();
+			switch (op) {
+				case "install" -> call("LauncherLog", "install");
+				case "info" -> call("LauncherLog", "info", "an info line");
+				case "warn" -> call("LauncherLog", "warn", "a warning", null);
+				case "print" -> System.out.print("raw print\n");
+				default -> throw new IllegalArgumentException(op);
+			}
+			steps.add(op);
+		}
+		for (String name : new String[] {"launcher.log", "launcher.log.1"}) {
+			JsonArray lines = new JsonArray();
+			Path file = logs.resolve(name);
+			if (Files.exists(file)) {
+				for (String line : Files.readAllLines(file)) {
+					line = line.replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d\\.\\d{3}\\] ", "");
+					lines.add(line.startsWith("==== Velo Client Launcher") ? "BANNER" : line);
+				}
+			}
+			out.add(name, lines);
 		}
 	}
 

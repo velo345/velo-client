@@ -19,6 +19,8 @@ struct State {
     recent: bool,
     active: bool,
     gated: Vec<AnimationId>,
+    /// slow decorations that are not paused by the gate (the ridgeline) but need no more than 30 frames a second
+    decorative: Vec<AnimationId>,
     paused: Vec<AnimationId>,
     last_scroll: Option<Instant>,
     listeners: Vec<Rc<dyn Fn(&mut Ui, bool)>>,
@@ -131,7 +133,16 @@ fn update(ui: &mut Ui) {
 
 /// Whether `a` is one of the decorative animations the gate pauses.
 pub(crate) fn is_gated(a: AnimationId) -> bool {
-    with(|s| s.gated.contains(&a))
+    with(|s| s.gated.contains(&a) || s.decorative.contains(&a))
+}
+
+/// `animation` is a slow decoration: while it is all that moves, the window is drawn at 30 frames a second.
+pub fn decorative(animation: AnimationId) {
+    with(|s| {
+        if !s.decorative.contains(&animation) {
+            s.decorative.push(animation);
+        }
+    });
 }
 
 pub fn active() -> bool {
@@ -164,6 +175,7 @@ pub fn gate(ui: &mut Ui, animation: AnimationId) -> AnimationId {
 pub fn ungate(animation: AnimationId) {
     with(|s| {
         s.gated.retain(|a| *a != animation);
+        s.decorative.retain(|a| *a != animation);
         s.paused.retain(|a| *a != animation);
     });
 }

@@ -297,6 +297,9 @@ def main():
         jreq = requests(jlog)
         jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and (flow.get('keep_background') or not BACKGROUND.match(e['request']))]
         dedupe = flow.get('dedupe')
+        if flow.get('ignore_requests'):    # quit-time requests the gate's Rust run never reaches (documented in the parity doc)
+            jmut = [m for m in jmut if not re.search(flow['ignore_requests'], m[0])]
+            rmut = [m for m in rmut if not re.search(flow['ignore_requests'], m[0])]
         ok = diff('mutating requests', collapse([f'{m[0]} {m[2]}' for m in jmut], dedupe), collapse([f'{m[0]} {m[2]}' for m in rmut], dedupe))
         ok = diff('mutating request headers', collapse([f'{m[0]} {m[1]}' for m in jmut], dedupe), collapse([f'{m[0]} {m[1]}' for m in rmut], dedupe)) and ok
         jget = sorted({norm(e['request']) for e in jreq if e['request'].startswith('GET ')})

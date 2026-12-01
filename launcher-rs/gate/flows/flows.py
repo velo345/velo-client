@@ -214,7 +214,8 @@ FLOWS['explore'] = dict(http=MODRINTH + BASE_RULES, script=[
 
 # ---- sign-in restore: an expired Minecraft token is renewed with the saved Microsoft refresh token at start ----
 MS_TOKEN = r'POST login\.microsoftonline\.com/consumers/oauth2/v2\.0/token'
-FLOWS['restore'] = dict(keep_background=True, tree=('config',), seed={
+# the gate's Rust run ends without the stop path: Java's quit-time session/end and window placement file are expected differences
+FLOWS['restore'] = dict(keep_background=True, tree=('config',), ignore_requests=r'/v1/session/end$', tree_ignore=r'launcher-window\.json$', seed={
     'config/account.json': json.dumps({'accounts': [{'minecraftAccessToken': 'old-token', 'accessTokenExpiresAtEpochMillis': 1000,
         'microsoftRefreshToken': 'fake-refresh', 'uuid': ME, 'username': 'TestPlayer'}], 'activeUuid': ME}, indent=2)},
     http=[

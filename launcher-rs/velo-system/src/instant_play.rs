@@ -167,6 +167,24 @@ impl InstantPlay {
         })
     }
 
+    /// Gate only (gate/system `ip`): the state right after a successful `park` - a stand-in process as the game, started
+    /// `age_ms` ago - without going through a launch.
+    #[doc(hidden)]
+    pub fn gate_park(&self, instance: &Instance, account: &Account, process: Arc<GameProcess>, run_id: &str, age_ms: i64) {
+        let entry = Parked {
+            signal: self.park_signal(instance.id.as_deref().unwrap_or(""), run_id),
+            instance: instance.clone(),
+            account: account.clone(),
+            process,
+            log_file: PathBuf::new(),
+            run_id: run_id.to_string(),
+            fingerprint: self.fingerprint_of(instance),
+            started_at: platform::now_millis() - age_ms,
+            options: Arc::new(Mutex::new(self.options_stamp(instance))),
+        };
+        self.state().parked = Some(entry);
+    }
+
     pub fn has_waiting_game(&self) -> bool {
         self.state().parked.is_some()
     }

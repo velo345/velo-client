@@ -15,11 +15,9 @@ use velo_core::env::Env;
 const MAX_AGE_MILLIS: i64 = 14 * 24 * 3600 * 1000;
 const MAX_CHARS: usize = 60_000;
 /// Native libraries that mean "the graphics stack crashed".
-const GRAPHICS_LIBS: [&str; 18] = [
+const GRAPHICS_LIBS: [&str; 15] = [
     "libprism_es2", "libprism_sw", "libglass", "libGL", "libEGL", "libGLX", "libnvidia", "nvidia_dri", "iris_dri", "radeonsi_dri", "swrast_dri",
     "libgallium", "libvulkan", "libgdk-3", "libgtk-3",
-    // Windows drivers (OpenGL / Vulkan / Direct3D)
-    "nvoglv64", "atio6axx", "igxelp",
 ];
 
 static PENDING: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -99,6 +97,12 @@ pub fn scan_in(env: &Env, folders: &[PathBuf]) -> bool {
         }
     }
     safe_graphics(env)
+}
+
+/// Gate only: the crash log `scan` found and `offer` has not taken yet (Java's `pending` field).
+#[doc(hidden)]
+pub fn pending_for_gate() -> Option<PathBuf> {
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Safe graphics mode is on for this launcher version. A new version gets a fresh try.

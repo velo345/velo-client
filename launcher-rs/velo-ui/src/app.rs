@@ -418,7 +418,8 @@ impl App {
                 smoke.shot = Some(smoke.frames);
             }
         }
-        shown.window.pre_present_notify();
+        // no `pre_present_notify`: on Wayland it asks for a frame callback that only comes after a buffer commit, and an
+        // unchanged frame commits nothing - winit would then hold back every later redraw. Frames are spaced by hand.
         raster.present(repaint);
         shown.last_frame = Some(Instant::now());
     }

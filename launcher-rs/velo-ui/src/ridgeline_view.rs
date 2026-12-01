@@ -284,6 +284,7 @@ impl RidgelineView {
             (std::mem::take(&mut s.animations), s.player, s.winter, s.winter_builder.clone())
         };
         for a in old {
+            crate::render_gate::ungate(a);
             ui.dispose_animation(a);
         }
         // the player is kept; everything else is made again
@@ -314,6 +315,9 @@ impl RidgelineView {
             }
         } else {
             self.build_night(ui, w, h, &mut animations);
+        }
+        for a in &animations {
+            crate::render_gate::decorative(*a);
         }
         self.0.borrow_mut().animations = animations;
         self.sync_running(ui);
