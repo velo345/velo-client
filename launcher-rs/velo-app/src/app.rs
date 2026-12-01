@@ -400,6 +400,8 @@ impl App {
             }
         }
         glass::apply_now(ui, node);
+        // the old page's views and pictures are garbage now: the next quiet check hands malloc's free pages back
+        self.want_trim();
         match scroll {
             Some(saved) => crate::shell::scroll_keeper::restore(ui, node, saved),
             None => {

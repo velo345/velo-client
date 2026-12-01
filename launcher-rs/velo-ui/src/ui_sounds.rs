@@ -1,12 +1,14 @@
-//! Port of `ui/UiSounds`: the interface sounds. Clips are decoded once off the UI thread; a sound that isn't ready
-//! yet (or a machine without audio) stays quiet.
+//! Port of `ui/UiSounds`: the interface sounds. Clips are decoded off the UI thread when first played; a machine
+//! without audio stays quiet. The audio device is let go after 30 s without a sound (no audio threads, buffers and
+//! decoded clips while nobody clicks) and opened again when the mouse moves over the window.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::OnceLock;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use velo_core::env::Env;
 
@@ -84,9 +86,17 @@ const GAIN: f32 = 0.354_813_4;
 enum Command {
     Play(&'static str),
     Startup,
+    /// The mouse moved: open the device now, so the next sound is not late.
+    Warm,
 }
 
 static AUDIO: OnceLock<mpsc::Sender<Command>> = OnceLock::new();
+/// The device is open (or opening): no `Warm` needed.
+static OPEN: AtomicBool = AtomicBool::new(true);
+/// Silence after which the device is let go.
+const CLOSE_AFTER: Duration = Duration::from_secs(30);
+/// A missing device is looked for again at most this often.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 thread_local! {
     static ENV: RefCell<Option<Env>> = const { RefCell::new(None) };
@@ -113,27 +123,59 @@ pub fn preload() {
     }
 }
 
+type Clip = rodio::source::Buffered<rodio::Decoder<std::io::Cursor<&'static [u8]>>>;
+
 fn audio_thread(receive: mpsc::Receiver<Command>) {
     use rodio::Source;
-    // no audio device: the launcher just stays quiet
-    let Ok((_stream, handle)) = rodio::OutputStream::try_default() else { return };
-    let mut clips: HashMap<&'static str, rodio::source::Buffered<rodio::Decoder<std::io::Cursor<&'static [u8]>>>> = HashMap::new();
-    for (name, bytes) in FILES {
-        if let Ok(decoder) = rodio::Decoder::new(std::io::Cursor::new(*bytes)) {
-            clips.insert(name, decoder.buffered());
+    let mut device: Option<(rodio::OutputStream, rodio::OutputStreamHandle)> = None;
+    let mut failed: Option<Instant> = None;
+    let mut open = |device: &mut Option<(rodio::OutputStream, rodio::OutputStreamHandle)>| {
+        if device.is_none() && failed.is_none_or(|t| t.elapsed() >= RETRY_AFTER) {
+            // no audio device: the launcher just stays quiet
+            match rodio::OutputStream::try_default() {
+                Ok(d) => {
+                    *device = Some(d);
+                    failed = None;
+                }
+                Err(_) => failed = Some(Instant::now()),
+            }
         }
-    }
+        OPEN.store(true, Ordering::Relaxed);
+    };
+    // open at once: the startup bloom follows right away
+    open(&mut device);
+    let mut clips: HashMap<&'static str, Clip> = HashMap::new();
     let mut playing: HashMap<&'static str, rodio::Sink> = HashMap::new();
     let mut last: HashMap<String, &'static str> = HashMap::new();
     let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as u64 | 1);
-    let loaded = Instant::now();
-    while let Ok(command) = receive.recv() {
+    loop {
+        let command = if device.is_some() {
+            match receive.recv_timeout(CLOSE_AFTER) {
+                Ok(c) => c,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    playing.retain(|_, sink| !sink.empty());
+                    if playing.is_empty() {
+                        clips.clear();
+                        device = None;
+                        OPEN.store(false, Ordering::Relaxed);
+                    }
+                    continue;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+        } else {
+            match receive.recv() {
+                Ok(c) => c,
+                Err(_) => return,
+            }
+        };
+        open(&mut device);
         let name = match command {
             Command::Play(name) => name,
-            // loading finished before the window was up, or just after: the opening bloom still plays
-            Command::Startup if loaded.elapsed().as_secs() < 4 => "launcher_start",
             Command::Startup => "launcher_start",
+            Command::Warm => continue,
         };
+        let Some((_, handle)) = device.as_ref() else { continue };
         // a different take each time, never the same twice in a row
         let mut all = takes(name);
         if let Some(previous) = last.get(name).filter(|_| all.len() > 1) {
@@ -147,12 +189,27 @@ fn audio_thread(receive: mpsc::Receiver<Command>) {
         seed ^= seed << 17;
         let take = all[(seed % all.len() as u64) as usize];
         last.insert(name.to_string(), take);
+        if !clips.contains_key(take) {
+            let Some(bytes) = FILES.iter().find(|f| f.0 == take).map(|f| f.1) else { continue };
+            let Ok(decoder) = rodio::Decoder::new(std::io::Cursor::new(bytes)) else { continue };
+            clips.insert(take, decoder.buffered());
+        }
         let Some(clip) = clips.get(take) else { continue };
-        if let Ok(sink) = rodio::Sink::try_new(&handle) {
+        if let Ok(sink) = rodio::Sink::try_new(handle) {
             sink.set_volume(GAIN);
             sink.append(clip.clone());
             // replacing a sink stops the old take, like Clip.stop()
             playing.insert(take, sink);
+        }
+    }
+}
+
+/// The mouse is over the window: a closed device opens now (off the UI thread), before the next hover or click sound.
+pub fn warm() {
+    if !OPEN.load(Ordering::Relaxed) && on() {
+        if let Some(audio) = AUDIO.get() {
+            OPEN.store(true, Ordering::Relaxed);
+            let _ = audio.send(Command::Warm);
         }
     }
 }
@@ -250,6 +307,7 @@ pub fn install(ui: &mut Ui, win: WindowId, env: Env) {
     let root = ui.window_root(win);
     let last_hover = Rc::new(Cell::new(None::<Instant>));
     let last_click = Rc::new(Cell::new(None::<Instant>));
+    ui.add_event_filter(root, EventType::MouseMoved, |_, _| warm());
     ui.add_event_filter(root, EventType::MouseEnteredTarget, move |ui, e| {
         let node = e.target;
         if ui.is_disabled(node) {

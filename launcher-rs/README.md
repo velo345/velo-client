@@ -96,6 +96,11 @@ sampling profiler (`prof.py <samples> <the same binary> --thread velo-launcher -
 you copied, cargo overwrites `target/perf/velo-launcher`). Nodes asking for repaints, layers and canvas pictures are counted in the
 `paint_requests` lines.
 
+`gate/perf/mtrace/run.sh <binary with symbols> [name]` traces every malloc of the C / C++ side too (GL driver, Skia, fontconfig, audio): an
+LD_PRELOAD library (`mtrace.c`) keeps live bytes per call stack and dumps them every 5 s while the perf tour idles on Home; `analyze.py <dump>`
+symbolises them and sums by owner (`GL_CALLERS=n` splits the driver's bytes by the first n frames in the binary, `GL_PREFIX=skia` etc. other owners).
+Never quote RSS from a traced run (the tracer's tables are resident too). The attribution is in the parity doc (Perf round 4).
+
 ## How it differs from Java on purpose
 
 * **One process, no JVM.** Start is the binary (under 10 ms to `main`); no runtime folder, no AppCDS, no `ClassPreloader`.
@@ -108,6 +113,9 @@ you copied, cargo overwrites `target/perf/velo-launcher`). Nodes asking for repa
   thumbnails and as the fallback (no GL 3.0 / ES 3.0, a shader that does not build, `VELO_3D_CPU=1`). `gate/ui/scene3d.sh`
   checks both against Java. The idle Home player is drawn at 30 frames a second while nothing touches it (60 while it waves,
   plays an emote or is dragged); Java's GPU path always runs 60.
+* **Pacing**: while only slow decorations move (ridgeline, the quiet 3D player) the loop keeps a 30 fps beat; a key frame action due between
+  two beats waits for the next one. Long Store grids are built over a few frames (`kit::fill`, about 10 ms in the click, 6 ms a frame after) with
+  the same stagger as Java's. The interface sounds' audio device is let go after 30 s without a sound and reopened when the mouse comes back.
 * **Window moves and maximise**: Wayland clients cannot place their own window, so maximise is the window manager's (no
   180 ms glide); dragging and resizing use the compositor's own (`NativeWindowDrag` is not needed).
 * **No Java-only machinery**: `RenderGate`'s JavaFX parts, `FxStallWatchdog`, `ClassPreloader`, the AWT clipboard

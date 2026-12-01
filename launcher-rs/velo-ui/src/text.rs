@@ -143,13 +143,18 @@ impl Library {
     fn new() -> Library {
         let mut lib = Library { mgr: FontMgr::new(), families: HashMap::new(), full: HashMap::new(), resolved: HashMap::new(), fallback: HashMap::new() };
         for (bytes, family, bold, full) in BUNDLED {
-            lib.add(bytes, family, *bold, full);
+            // SAFETY: the bundled fonts are in the binary (`'static`): Skia reads them in place instead of a 1.7 MB copy
+            lib.add_data(unsafe { Data::new_bytes(bytes) }, family, *bold, full);
         }
         lib
     }
 
     fn add(&mut self, bytes: &[u8], family: &str, bold: bool, full: &str) {
-        let Some(typeface) = self.mgr.new_from_data(Data::new_copy(bytes), None) else {
+        self.add_data(Data::new_copy(bytes), family, bold, full);
+    }
+
+    fn add_data(&mut self, data: Data, family: &str, bold: bool, full: &str) {
+        let Some(typeface) = self.mgr.new_from_data(data, None) else {
             return;
         };
         let face = Rc::new(Face::new(typeface, full));

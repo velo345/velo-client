@@ -124,6 +124,13 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
 /// Set when the window opened with something less than a hardware 3.3 core context: what was tried and what is in use.
 static TRIM_GPU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// For the perf log: what Skia's GPU resource cache held after the last frame (count, bytes).
+static GPU_CACHE: std::sync::Mutex<(usize, usize)> = std::sync::Mutex::new((0, 0));
+
+pub fn gpu_cache_usage() -> (usize, usize) {
+    *GPU_CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Asks the window loop to hand Skia's unused GPU resources back after the next frame (the quiet trim, idle mode).
 pub fn request_gpu_trim() {
     TRIM_GPU.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -484,6 +491,10 @@ impl App {
             skia_safe::graphics::purge_all_caches();
             gl.skia.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::AllResources);
         }
+        if crate::perf::enabled() {
+            let u = gl.skia.resource_cache_usage();
+            *GPU_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = (u.resource_count, u.resource_bytes);
+        }
         let paint_us = painted.elapsed().as_micros();
         if let Some(smoke) = &mut self.smoke {
             smoke.frames += 1;
@@ -698,6 +709,10 @@ impl ApplicationHandler<()> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, key: WinitId, event: WindowEvent) {
         if !matches!(event, WindowEvent::RedrawRequested) {
             self.event_seen = true;
+        }
+        if matches!(event, WindowEvent::Focused(true) | WindowEvent::CursorEntered { .. }) {
+            // the interface sounds' device, let go after a quiet while, opens before the first hover sound
+            crate::ui_sounds::warm();
         }
         let Some(shown) = self.windows.get_mut(&key) else { return };
         let id = shown.id;
@@ -941,7 +956,7 @@ impl ApplicationHandler<()> for App {
                 }
             }
         }
-        let slow = self.ui.wake_after().filter(|d| *d >= Duration::from_millis(30));
+        let slow = self.ui.wake_after().filter(|d| d.as_secs_f64() * 1000.0 >= crate::anim::SLOW_BEAT_MS);
         self.next_pulse = if active { slow.map(|d| now + d - Duration::from_millis(2)) } else { None };
         // the self-test wakes up on its own, without asking for frames
         let smoke_wake = self.smoke.as_ref().map(|_| now + Duration::from_millis(100));

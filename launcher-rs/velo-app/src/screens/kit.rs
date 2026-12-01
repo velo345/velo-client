@@ -147,6 +147,114 @@ pub fn stagger(ui: &mut Ui, parent: NodeId, max_items: usize) {
     }
 }
 
+/// One cell of a long grid, built when its turn comes (see [`fill`]).
+pub type GridCell = Box<dyn FnOnce(&mut Ui) -> Option<NodeId>>;
+
+struct FillJob {
+    parent: NodeId,
+    began: std::time::Instant,
+    added: usize,
+    stagger: usize,
+    cells: std::collections::VecDeque<GridCell>,
+}
+
+thread_local! {
+    static FILLS: std::cell::RefCell<std::collections::VecDeque<FillJob>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+    /// When this pulse's building began (cleared by a task that runs in the next pulse): every grid built in one pulse
+    /// shares one budget.
+    static FILL_PULSE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    static FILL_PUMPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Grids queued in this pulse: they go before older ones (a page being left builds last, if it still exists).
+    static FILL_FRESH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// UI work a page build may spend on grid cells in the pulse of the click, and per later pulse.
+const FILL_FIRST_MS: u128 = 10;
+const FILL_STEP_MS: u128 = 6;
+
+/// Fills `parent` with `cells` and staggers the first `stagger` in (`stagger_children`, 25 ms apart). In a window the
+/// cells are built over several pulses: as many as fit in about 10 ms of the click's pulse (shared by every grid of the
+/// page, in page order), the rest 6 ms a pulse after. Each cell still comes in at its own stagger moment, so the grid
+/// looks the same as when it was built at once - the Store's 46 cloak cards cost one 200 ms pulse before. The
+/// headless gate builds everything at once (pictures compared with Java).
+pub fn fill(ui: &mut Ui, parent: NodeId, cells: Vec<GridCell>, stagger: usize) {
+    if app().tour {
+        for cell in cells {
+            if let Some(node) = cell(ui) {
+                ui.add(parent, node);
+            }
+        }
+        self::stagger(ui, parent, stagger);
+        return;
+    }
+    let pulse = FILL_PULSE.with(|p| match p.get() {
+        Some(t) => t,
+        None => {
+            let now = std::time::Instant::now();
+            p.set(Some(now));
+            ui.run_later(|_| {
+                FILL_PULSE.with(|p| p.set(None));
+                FILL_FRESH.with(|f| f.set(0));
+            });
+            now
+        }
+    });
+    let mut job = FillJob { parent, began: std::time::Instant::now(), added: 0, stagger, cells: cells.into() };
+    // the first cell of every grid now, so no section starts empty
+    while job.added == 0 || pulse.elapsed().as_millis() < FILL_FIRST_MS {
+        if !fill_one(ui, &mut job) {
+            return;
+        }
+    }
+    let at = FILL_FRESH.with(|f| f.replace(f.get() + 1));
+    FILLS.with(|f| {
+        let mut f = f.borrow_mut();
+        let at = at.min(f.len());
+        f.insert(at, job);
+    });
+    if !FILL_PUMPING.with(|p| p.replace(true)) {
+        ui.run_later(fill_pump);
+    }
+}
+
+/// Builds the next cell of `job`; false when it has none left.
+fn fill_one(ui: &mut Ui, job: &mut FillJob) -> bool {
+    loop {
+        let Some(cell) = job.cells.pop_front() else { return false };
+        if let Some(node) = cell(ui) {
+            ui.add(job.parent, node);
+            if job.added < job.stagger && !app().tour {
+                let late = job.began.elapsed().as_secs_f64() * 1000.0;
+                velo_ui::ui_motion::stagger_child(ui, node, 25.0 * job.added as f64 - late);
+            }
+            job.added += 1;
+            return true;
+        }
+    }
+}
+
+fn fill_pump(ui: &mut Ui) {
+    let start = std::time::Instant::now();
+    loop {
+        let Some(mut job) = FILLS.with(|f| f.borrow_mut().pop_front()) else {
+            FILL_PUMPING.with(|p| p.set(false));
+            return;
+        };
+        if !ui.exists(job.parent) {
+            continue;
+        }
+        let mut more = true;
+        while more && start.elapsed().as_millis() < FILL_STEP_MS {
+            more = fill_one(ui, &mut job);
+        }
+        if more {
+            FILLS.with(|f| f.borrow_mut().push_front(job));
+            ui.run_later(fill_pump);
+            return;
+        }
+    }
+}
+
 /// A `ScrollPane` that fits its content's width (the way most pages wrap their column).
 pub fn page_scroll(ui: &mut Ui, content: NodeId) -> NodeId {
     let scroll = ui.scroll_pane(Some(content));
