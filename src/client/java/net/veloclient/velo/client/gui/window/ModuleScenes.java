@@ -24,7 +24,7 @@ import java.util.Set;
 public final class ModuleScenes {
 
 	/** Scenes drawn around your player. */
-	private static final Set<String> FIGURE = Set.of("hit-color", "damage-numbers", "health-indicator", "enemy-effects", "enemy-hunger",
+	private static final Set<String> FIGURE = Set.of("hit-color", "damage-numbers", "health-indicator", "enemy-effects", "enemy-hunger", "opponent-armor",
 			"own-name-tag", "nick-hider", "hit-particles", "particle-size", "particle-limiter", "low-health-warning", "hold-up-items",
 			"item-position", "kill-effects", "hitbox-visualizer");
 	/** Scenes without a figure. */
@@ -728,6 +728,7 @@ public final class ModuleScenes {
 						ex += 8;
 					}
 				}
+				case "opponent-armor" -> net.veloclient.velo.client.modules.pvp.OpponentArmorModule.drawPreview(context, cx, head - 4);
 				case "enemy-hunger" -> {
 					if (net.veloclient.velo.client.modules.pvp.EnemyHungerModule.preview(13f, 2.4f) instanceof Text line) {
 						MenuKit.text(context, tr, line, cx - MenuKit.width(tr, line) / 2, head - 12, 0xFFFFFFFF);

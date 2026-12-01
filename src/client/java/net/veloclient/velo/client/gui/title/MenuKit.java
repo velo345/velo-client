@@ -125,8 +125,37 @@ public final class MenuKit {
 
 	/** {@code text} (a vanilla button label, any language) in the given Velo font, keeping its words. */
 	public static Text restyle(Text text, boolean bold) {
-		return font(text.getString(), bold ? UI_BOLD : UI);
+		return font(plainLabel(text.getString(), ""), bold ? UI_BOLD : UI);
 	}
+
+	/**
+	 * A vanilla button label as plain words for Velo's own menus. Server resource packs re-word vanilla's buttons with
+	 * private-use characters that their pack draws as pictures (a logo above "Back to Game", info boxes under
+	 * "Disconnect"), placed for vanilla's layout - in Velo's menus they landed in the wrong places (VELO-185). Those
+	 * characters are dropped; when no words are left, {@code fallback} is used instead.
+	 */
+	public static String plainLabel(String label, String fallback) {
+		if (label == null) {
+			return fallback;
+		}
+		StringBuilder out = new StringBuilder(label.length());
+		boolean words = false;
+		for (int i = 0; i < label.length(); ) {
+			int cp = label.codePointAt(i);
+			i += Character.charCount(cp);
+			boolean privateUse = cp >= 0xE000 && cp <= 0xF8FF || cp >= 0xF0000;
+			if (privateUse || Character.getType(cp) == Character.FORMAT || Character.isISOControl(cp)) {
+				continue;
+			}
+			words |= Character.isLetterOrDigit(cp);
+			out.appendCodePoint(cp);
+		}
+		String plain = SPACES.matcher(out).replaceAll(" ").strip();
+		return words ? plain : fallback;
+	}
+
+	/** Runs of whitespace ({@link #plainLabel} runs for every button every frame: compiled once). */
+	private static final java.util.regex.Pattern SPACES = java.util.regex.Pattern.compile("\\s+");
 
 	/** {@code text} keeping its own colours and formatting, in Inter semibold - or Sora when {@code sora} (the HUD's fonts). */
 	//? if <26.1 {

@@ -28,7 +28,9 @@ public final class HudPosition {
 	private int autoScreenH;
 
 	/** Where an automatically placed element stacks. */
-	public enum Corner { TOP_LEFT, LEFT_SIDE, TOP_RIGHT, RIGHT_SIDE, BOTTOM_RIGHT, TOP_CENTER }
+	public enum Corner { TOP_LEFT, LEFT_SIDE, TOP_RIGHT, RIGHT_SIDE, BOTTOM_RIGHT, TOP_CENTER,
+		/** Just below-right of the crosshair (fight info you read while aiming); stacks downward. Explicit opt-in only. */
+		CROSSHAIR }
 
 	public HudPosition(float xFraction, float yFraction) {
 		this(xFraction, yFraction, cornerFor(xFraction, yFraction));

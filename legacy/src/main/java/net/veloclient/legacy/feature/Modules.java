@@ -39,6 +39,7 @@ public final class Modules {
 		ALL.add(new PvpFeatures.Freelook());
 		ALL.add(new PvpFeatures.HitColor());
 		ALL.add(new PvpFeatures.OldAnimations());
+		ALL.add(new OpponentArmor());
 		ALL.add(new LegacyFeatures.FpsDisplay());
 		ALL.add(new LegacyFeatures.CpsDisplay());
 		ALL.add(new LegacyFeatures.Keystrokes());

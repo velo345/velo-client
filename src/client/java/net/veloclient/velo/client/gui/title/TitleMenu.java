@@ -908,7 +908,7 @@ public final class TitleMenu {
 		int is = large ? 12 : 10;
 		int color = widget.active ? deckText(0xFFFFFFFF) : 0xFF6A6870;
 		MenuKit.icon(context, icon, x + (large ? 12 : 9), y + (h - is) / 2, is, color);
-		String words = widget instanceof HotspotButton ? fallback : widget.getMessage().getString();
+		String words = widget instanceof HotspotButton ? fallback : MenuKit.plainLabel(widget.getMessage().getString(), fallback);
 		Text label = MenuKit.fit(renderer, deckLabel(words), w - (large ? 52 : 42));
 		MenuKit.text(context, renderer, label, x + (large ? 12 : 9) + is + (large ? 8 : 6), deckTextY(y, h), color);
 		int cs = large ? 9 : 8;
@@ -927,7 +927,7 @@ public final class TitleMenu {
 		int hoverFill = quit ? 0x4DE0262E : 0x30FFFFFF;
 		VeloDraw.fillRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(0x1CFFFFFF, hoverFill, hover));
 		VeloDraw.strokeRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(0x2BFFFFFF, quit ? 0xCCE0262E : 0x66FFFFFF, hover));
-		String words = widget instanceof HotspotButton ? fallback : widget.getMessage().getString().replace("...", "").replace("…", "").strip();
+		String words = widget instanceof HotspotButton ? fallback : MenuKit.plainLabel(widget.getMessage().getString(), fallback).replace("...", "").replace("…", "").strip();
 		Text label = MenuKit.fit(renderer, deckLabel(words), w - 30);
 		int is = 9;
 		int cw = is + 5 + MenuKit.width(renderer, label);

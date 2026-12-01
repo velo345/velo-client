@@ -61,6 +61,9 @@ public abstract class TurboHudCanvasMixin {
 
 	@Inject(method = {"render"}, at = @At("HEAD"), require = 0)
 	private void velo$canvasFirst(CallbackInfo ci) {
+		if (net.veloclient.velo.client.devtools.HudCensus.ON && !HudCanvas.isCanvasRenderer(this)) {
+			net.veloclient.velo.client.devtools.HudCensus.onGuiRender();
+		}
 		HudCanvas.renderBefore((net.minecraft.client.gui.render.GuiRenderer) (Object) this, featureRenderDispatcher);
 	}
 

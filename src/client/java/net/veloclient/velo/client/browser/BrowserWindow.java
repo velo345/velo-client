@@ -121,7 +121,16 @@ public final class BrowserWindow {
 
 	/** {x, y, w, h} of the page inside the window. */
 	static int[] content(int[] r) {
-		return new int[] {r[0], r[1] + BAR, r[2], r[3] - BAR};
+		// the page stops above the window's rounded bottom corners - its square corners stuck out of them (VELO-130)
+		return new int[] {r[0], r[1] + BAR, r[2], Math.max(1, r[3] - BAR - radius())};
+	}
+
+	/** The window's corner radius: the glass menus' when Settings > Theme is Glass, so every Velo window looks alike. */
+	private static int radius() {
+		if (fullscreen) {
+			return 0;
+		}
+		return net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(14f)) : 8;
 	}
 
 	/** The small window while playing in the corner. */
@@ -153,8 +162,9 @@ public final class BrowserWindow {
 		context.getMatrices().scale(s, s);
 		context.getMatrices().translate(-cx, -cy);
 		int alpha = Math.round(255 * k);
-		int radius = fullscreen ? 0 : 8;
-		if (!fullscreen) {
+		int radius = radius();
+		boolean glass = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
+		if (!fullscreen && !glass) {   // glass: no drop shadow, like the other Velo windows
 			VeloDraw.shadow(context, r[0], r[1], r[2], r[3], radius, 18, 6, (Math.round(0x8C * k) << 24));
 		}
 		VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], radius, (Math.round(0xF7 * k) << 24) | 0x0C0A0A);
@@ -181,7 +191,10 @@ public final class BrowserWindow {
 		}
 		drawBar(context, tr, r, mouseX, mouseY, alpha);
 		if (!fullscreen) {
-			VeloDraw.strokeRounded(context, r[0], r[1], r[2], r[3], radius, (Math.round(0x18 * k) << 24) | 0xFFFFFF);
+			VeloDraw.strokeRounded(context, r[0], r[1], r[2], r[3], radius, (Math.round((glass ? 0x26 : 0x18) * k) << 24) | 0xFFFFFF);
+			if (glass && r[2] > radius * 2) {
+				context.fill(r[0] + radius, r[1], r[0] + r[2] - radius, r[1] + 1, (Math.round(0x33 * k) << 24) | 0xFFFFFF);   // light along the top
+			}
 			// resize grip
 			int gx = r[0] + r[2] - 9;
 			int gy = r[1] + r[3] - 9;

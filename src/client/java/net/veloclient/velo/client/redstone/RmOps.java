@@ -66,7 +66,10 @@ public final class RmOps {
 
 	private static boolean canEdit() {
 		if (!RedstoneMode.canEdit()) {
-			RmState.error(RmWorld.singleplayer() ? "Editing the world needs creative mode" : "Editing the world needs singleplayer creative");
+			String why = ServerPaste.blocker();
+			RmState.error(RmWorld.singleplayer() ? "Editing the world needs creative mode"
+					: why == null ? "On servers Redstone Mode can copy, paste, erase and undo (by command) - the other tools need singleplayer creative"
+					: why);
 			return false;
 		}
 		return true;
@@ -201,6 +204,11 @@ public final class RmOps {
 			RmState.error("Select an area first");
 			return;
 		}
+		if (ServerPaste.use()) {
+			// on a server: copied from what this client sees; cut = copy + erase by command
+			ServerPaste.copy(b, cut);
+			return;
+		}
 		if (!canEdit()) {
 			return;
 		}
@@ -224,6 +232,10 @@ public final class RmOps {
 			RmState.error("Select an area first");
 			return;
 		}
+		if (ServerPaste.use()) {
+			ServerPaste.erase(b);
+			return;
+		}
 		if (!canEdit()) {
 			return;
 		}
@@ -235,7 +247,14 @@ public final class RmOps {
 	}
 
 	public static void paste(Clip clip, int x, int y, int z) {
-		if (clip == null || !canEdit()) {
+		if (clip == null) {
+			return;
+		}
+		if (ServerPaste.use()) {
+			ServerPaste.paste(clip, x, y, z);
+			return;
+		}
+		if (!canEdit()) {
 			return;
 		}
 		RmWorld.onServer(level -> runJob(level, RmJobs.Source.of(clip), x, y, z, RmSettings.get().skipAir, "Pasting",
@@ -381,6 +400,10 @@ public final class RmOps {
 	}
 
 	public static void undo() {
+		if (ServerPaste.use()) {
+			ServerPaste.undo();
+			return;
+		}
 		Undo u;
 		synchronized (RmOps.class) {
 			u = UNDO.pollLast();
@@ -403,6 +426,10 @@ public final class RmOps {
 	}
 
 	public static void redo() {
+		if (ServerPaste.use()) {
+			RmState.error("Redo isn't available when pasting by command - paste again instead");
+			return;
+		}
 		Undo u;
 		synchronized (RmOps.class) {
 			u = REDO.pollLast();

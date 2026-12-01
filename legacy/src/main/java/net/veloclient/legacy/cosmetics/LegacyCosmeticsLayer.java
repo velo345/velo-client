@@ -14,6 +14,7 @@ import net.minecraft.resource.Identifier;
 import net.veloclient.legacy.VeloLegacy;
 import net.veloclient.velo.client.cosmetics.aura.AuraEffects;
 import net.veloclient.velo.client.cosmetics.render.MeshLod;
+import net.veloclient.velo.client.cosmetics.wear.HelmetFit;
 import net.veloclient.velo.client.cosmetics.wear.WearTint;
 import net.veloclient.velo.client.cosmetics.wings.WingAnimator;
 import net.veloclient.velo.client.cosmetics.wings.WingModel;
@@ -90,14 +91,14 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 		if (worn.wear.isEmpty()) {
 			return;
 		}
-		boolean helmet = player.inventory.armor[3] != null;
+		HelmetFit.Kind helmet = headKind(player.inventory.armor[3]);
 		boolean boots = player.inventory.armor[0] != null;
 		boolean slim = "slim".equals(player.getModelType());
 		PlayerModel model = renderer.getModel();
 		for (LegacyWorn.Item item : worn.wear) {
 			LegacyCatalog.Item entry = LegacyCatalog.item("wear_" + item.id());
-			if (entry == null || helmet && ("head".equals(entry.slot()) || "ears".equals(entry.slot()))
-					|| boots && "feet".equals(entry.slot())) {
+			// hats and ears sit on top of a helmet / pumpkin / skull (hidden only over something they can't sit on)
+			if (entry == null || HelmetFit.hides(helmet) && HelmetFit.moves(entry.slot()) || boots && "feet".equals(entry.slot())) {
 				continue;
 			}
 			Identifier texture = texture(entry, item.color());
@@ -126,6 +127,11 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 				if (item.offset() != 0 || item.depth() != 0) {
 					GlStateManager.translatef(0f, item.offset() / 64f, -item.depth() / 64f);
 				}
+				float[] fit = helmet == null || !HelmetFit.moves(entry.slot()) ? null : HelmetFit.transform(entry.slot(), HelmetFit.shell(helmet));
+				if (fit != null) {
+					GlStateManager.translatef(fit[0], fit[1], fit[2]);
+					GlStateManager.scalef(fit[3], fit[4], fit[5]);
+				}
 				GlStateManager.scalef(PX, PX, PX);
 				GlStateManager.enableRescaleNormal();
 				GlStateManager.disableCull();
@@ -134,6 +140,20 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 				GlStateManager.popMatrix();
 			}
 		}
+	}
+
+	/** What's on the head, as far as fitting a hat over it goes (null = nothing). */
+	private static HelmetFit.Kind headKind(net.minecraft.item.ItemStack stack) {
+		if (stack == null || stack.getItem() == null) {
+			return null;
+		}
+		if (stack.getItem() instanceof net.minecraft.item.ArmorItem) {
+			return HelmetFit.Kind.ARMOR;
+		}
+		Object key = net.minecraft.item.Item.REGISTRY.getKey(stack.getItem());
+		String path = key == null ? "" : key.toString().substring(key.toString().indexOf(':') + 1);
+		// 1.8.9's mob heads are one plain "skull" item (not a block item)
+		return HelmetFit.kind(path, stack.getItem() instanceof net.minecraft.item.BlockItem || "skull".equals(path));
 	}
 
 	private static Lists meshes(LegacyCatalog.Item entry) {

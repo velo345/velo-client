@@ -32,6 +32,8 @@ public final class RmSettings {
 		public int pasteSpeed = 20_000;
 		/** Pastes, moves and stacks leave the world's blocks where the copy has air (faster); off = air clears them. */
 		public boolean skipAir = true;
+		/** Pasting on a server (by /setblock and /fill): commands sent per tick at most. */
+		public int serverCommandsPerTick = 20;
 		/** Schematic placements show their water / lava (blue / orange) so it can be placed in the right spot. */
 		public boolean showFluids = false;
 		/** Schematic placement borders stay visible through blocks; off = hidden behind whatever is in front. */

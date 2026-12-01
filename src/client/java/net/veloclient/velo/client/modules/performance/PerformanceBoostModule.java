@@ -94,9 +94,11 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	/** Velo Turbo: Velo's HUD modules redraw at most 360 times a second, frames in between reuse the draw list. */
 	public static volatile boolean hudFrameCache = true;
 	/**
-	 * Velo Turbo HUD canvas: the HUD in its own texture, one quad per frame (26.2+, see HudCanvas). Off by default since
-	 * 1.6.1: HUD and crosshair blinked on some graphics drivers (VELO-215) - opt-in, under a new label so the "on" saved by
-	 * 1.6.0 doesn't carry over.
+	 * Velo Turbo HUD canvas: the HUD in its own texture, one quad per frame (see HudCanvas). Dev-only, no longer a setting
+	 * ({@code -Dvelo.hudCanvas=true}): the crosshair (inverting blend) and the vignette
+	 * (darkening blend) can't live in a transparent texture, so they were only drawn in the frames that re-recorded the
+	 * canvas - in every frame in between they were missing (crosshair blinking, edges flashing dark/light: VELO-215,
+	 * VELO-228, VELO-247). 1.6.1 made it opt-in; a player who switched it on still got exactly that flicker.
 	 */
 	public static volatile boolean hudCanvas = Boolean.getBoolean("velo.hudCanvas");
 	/**
@@ -649,9 +651,10 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 						v -> VideoOptions.setChunkFade(v ? 0.75 : 0.0)),
 				new ConfigField.HeaderField("Velo Engine"),
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
-				new ConfigField.ToggleField("HUD Caching (~20Hz overlay updates)", () -> hudCachingEnabled, v -> hudCachingEnabled = v),
-				new ConfigField.ToggleField("HUD Canvas (experimental, the HUD in one texture, 26.2+)", () -> hudCanvas, v -> {
-					hudCanvas = v;
+				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
+				// (Velo's HUD frame cache and Gnetum's HUD framebuffer included, see HudFrameCache.allowed / HudCacheTuner).
+				new ConfigField.ToggleField("HUD Caching (~20Hz overlay updates)", () -> hudCachingEnabled, v -> {
+					hudCachingEnabled = v;
 					net.veloclient.velo.client.hud.HudFrameCache.invalidate();
 				})
 ));

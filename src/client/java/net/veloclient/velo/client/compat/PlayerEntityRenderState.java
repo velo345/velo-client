@@ -21,6 +21,7 @@ public class PlayerEntityRenderState {
 	public double squaredDistanceToCamera;
 	public SkinTextures skinTextures;
 	public net.minecraft.item.ItemStack equippedChestStack = net.minecraft.item.ItemStack.EMPTY;
+	public net.minecraft.item.ItemStack equippedHeadStack = net.minecraft.item.ItemStack.EMPTY;
 
 	public static PlayerEntityRenderState of(AbstractClientPlayerEntity player, float tickDelta) {
 		PlayerEntityRenderState s = new PlayerEntityRenderState();
@@ -36,6 +37,7 @@ public class PlayerEntityRenderState {
 		s.squaredDistanceToCamera = camera == null ? 0 : player.squaredDistanceTo(camera.getPos());
 		s.skinTextures = player.getSkinTextures();
 		s.equippedChestStack = player.getEquippedStack(net.minecraft.entity.EquipmentSlot.CHEST);
+		s.equippedHeadStack = player.getEquippedStack(net.minecraft.entity.EquipmentSlot.HEAD);
 		return s;
 	}
 }

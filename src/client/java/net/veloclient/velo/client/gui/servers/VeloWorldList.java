@@ -39,6 +39,10 @@ public final class VeloWorldList extends ClickableWidget {
 
 	private final ClickableWidget vanilla;
 	private double scroll;
+	private int maxScroll;
+	private int barH;
+	private boolean barDrag;
+	private double barGrab;
 	private Object selected;
 	private long lastClickAt;
 	private Object lastClickOn;
@@ -84,7 +88,10 @@ public final class VeloWorldList extends ClickableWidget {
 		int w = cardW();
 		int top = getY();
 		int contentH = worlds.size() * (CARD_H + GAP) + 8;
-		int maxScroll = Math.max(0, contentH - getHeight());
+		maxScroll = Math.max(0, contentH - getHeight());
+		if (barDrag && !net.veloclient.velo.client.util.Keys.isMouseDown(net.veloclient.velo.client.util.Keys.MOUSE_LEFT)) {
+			barDrag = false;
+		}
 		scroll = Math.max(0, Math.min(maxScroll, scroll));
 		context.enableScissor(getX(), top, getX() + getWidth(), top + getHeight());
 		if (worlds.isEmpty()) {
@@ -106,9 +113,15 @@ public final class VeloWorldList extends ClickableWidget {
 		context.disableScissor();
 		if (maxScroll > 0) {
 			int areaH = getHeight();
-			int barH = Math.max(20, areaH * areaH / (areaH + maxScroll));
+			barH = Math.max(20, areaH * areaH / (areaH + maxScroll));
 			int barY = top + (int) ((areaH - barH) * (scroll / maxScroll));
-			VeloDraw.fillRounded(context, x + w + 6, barY, 3, barH, 1.5f, 0x40FFFFFF);
+			int bx = x + w + 6;
+			boolean overBar = mouseX >= bx - 5 && mouseX < bx + 9 && mouseY >= top && mouseY < top + areaH;
+			if (barDrag || overBar) {
+				VeloDraw.fillRounded(context, bx - 1, top, 5, areaH, 2.5f, 0x14FFFFFF);
+			}
+			int thumbW = barDrag ? 5 : overBar ? 4 : 3;
+			VeloDraw.fillRounded(context, bx + 2 - thumbW / 2, barY, thumbW, barH, thumbW / 2f, barDrag ? 0xA0FFFFFF : overBar ? 0x78FFFFFF : 0x40FFFFFF);
 		}
 	}
 
@@ -232,6 +245,13 @@ public final class VeloWorldList extends ClickableWidget {
 		double my = click.y();
 		int x = cardX();
 		int w = cardW();
+		if (maxScroll > 0 && mx >= x + w + 1 && mx < x + w + 15 && my >= getY() && my < getY() + getHeight()) {
+			int barY = getY() + (int) ((getHeight() - barH) * (scroll / maxScroll));
+			barGrab = my >= barY && my <= barY + barH ? my - barY : barH / 2.0;   // on the thumb: grab it; on the track: jump there
+			barDrag = true;
+			dragBar(my);
+			return;
+		}
 		int y = getY() + 4 - (int) scroll;
 		for (World world : worlds) {
 			if (mx >= x && mx < x + w && my >= y && my < y + CARD_H) {
@@ -247,6 +267,35 @@ public final class VeloWorldList extends ClickableWidget {
 				return;
 			}
 			y += CARD_H + GAP;
+		}
+	}
+
+	@Override
+	//? if <1.21.2 {
+	/*protected void onDrag(double mouseX, double mouseY, double offsetX, double offsetY) {
+		dragBar(mouseY);
+	}
+	*///?} else {
+	protected void onDrag(net.minecraft.client.gui.Click click, double offsetX, double offsetY) {
+		dragBar(click.y());
+	}
+	//?}
+
+	@Override
+	//? if <1.21.2 {
+	/*public void onRelease(double mouseX, double mouseY) {
+		barDrag = false;
+	}
+	*///?} else {
+	public void onRelease(net.minecraft.client.gui.Click click) {
+		barDrag = false;
+	}
+	//?}
+
+	private void dragBar(double my) {
+		double span = getHeight() - barH;
+		if (barDrag && span > 0) {
+			scroll = Math.max(0, Math.min(maxScroll, (my - getY() - barGrab) / span * maxScroll));
 		}
 	}
 

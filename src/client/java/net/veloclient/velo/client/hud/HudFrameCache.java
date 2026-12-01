@@ -90,6 +90,15 @@ public final class HudFrameCache {
 	private static int recordedWidth;
 	private static int recordedHeight;
 	private static int recordedScale;
+	/**
+	 * The recording holds the whole HUD (TurboHudWholeMixin) rather than only Velo's modules (HudManager). Both recordings
+	 * share this cache, and which one runs flips with Gnetum's cache (HudCacheTuner switches it every 3 s while it measures,
+	 * after every join). Replaying a modules-only list as the whole HUD dropped crosshair, vignette and hotbar for a few
+	 * frames; replaying a whole-HUD list inside the modules' slot under Gnetum drew crosshair and vignette twice (the
+	 * inverting crosshair cancels itself out, the edges went darker). A list is only ever replayed in the mode it was
+	 * recorded in.
+	 */
+	private static boolean recordedWhole;
 	private static boolean valid;
 	private static boolean recording;
 	/** The recording in progress goes through HudCanvas (26.2+). */
@@ -97,6 +106,8 @@ public final class HudFrameCache {
 	/** Profiling counters (RenderProfiler logs and resets them). */
 	public static int replays;
 	public static int records;
+	/** Dev (HudCensus): how the last HUD was built - 0 live, 1 replayed, 2 recorded. */
+	public static int lastPath;
 
 	//? if >=1.21.11 && <26.1 {
 	private static final Recorder RECORDER = new Recorder();
@@ -137,7 +148,10 @@ public final class HudFrameCache {
 			return false;
 		}
 		//?}
+		// The visible "HUD Caching" setting switches this off too (it only throttled a few overlays before, so players
+		// who turned it off against HUD flicker still had the frame cache).
 		return net.veloclient.velo.client.modules.performance.PerformanceBoostModule.hudFrameCache
+				&& net.veloclient.velo.client.modules.performance.PerformanceBoostModule.hudCachingEnabled
 				&& net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
 				&& !net.veloclient.velo.client.util.ModuleProfiler.enabled
 				&& net.veloclient.velo.client.util.ClientCompat.currentScreen() == null;
@@ -154,9 +168,10 @@ public final class HudFrameCache {
 		if (wholeHud() && HudCanvas.ready(width, height, scale) && System.nanoTime() - recordedAt < interval(System.nanoTime())) {
 			HudCanvas.addBlit(((net.veloclient.velo.client.mixin.TurboHudStateAccessor) (Object) context).velo$state());
 			replays++;
+			lastPath = 1;
 			return true;
 		}
-		if (!valid || width != recordedWidth || height != recordedHeight || scale != recordedScale
+		if (!valid || recordedWhole != wholeHud() || width != recordedWidth || height != recordedHeight || scale != recordedScale
 				|| System.nanoTime() - recordedAt >= interval(System.nanoTime())) {
 			return false;
 		}
@@ -178,6 +193,7 @@ public final class HudFrameCache {
 			}
 		}
 		replays++;
+		lastPath = 1;
 		return true;
 		//?} else if >=26.2 {
 		/*if (!allowed()) {
@@ -189,9 +205,10 @@ public final class HudFrameCache {
 				&& inputMask() == recordedInput) {
 			HudCanvas.addBlit(((net.veloclient.velo.client.mixin.TurboHudStateAccessor) (Object) context).velo$state());
 			replays++;
+			lastPath = 1;
 			return true;
 		}
-		if (!valid || width != recordedWidth || height != recordedHeight || scale != recordedScale
+		if (!valid || recordedWhole != wholeHud() || width != recordedWidth || height != recordedHeight || scale != recordedScale
 				|| System.nanoTime() - recordedAt >= interval(System.nanoTime())) {
 			return false;
 		}
@@ -213,6 +230,7 @@ public final class HudFrameCache {
 			}
 		}
 		replays++;
+		lastPath = 1;
 		return true;
 		*///?} else {
 		/*return false;
@@ -239,6 +257,8 @@ public final class HudFrameCache {
 		accessor.velo$setState(RECORDER);
 		recording = true;
 		records++;
+		lastPath = 2;
+		recordedWhole = wholeHud();
 		recordedWidth = width;
 		recordedHeight = height;
 		//?} else if >=26.2 {
@@ -259,6 +279,8 @@ public final class HudFrameCache {
 		accessor.velo$setState(RECORDER);
 		recording = true;
 		records++;
+		lastPath = 2;
+		recordedWhole = wholeHud();
 		recordedWidth = width;
 		recordedHeight = height;
 		*///?}

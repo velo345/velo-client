@@ -1193,6 +1193,219 @@ public final class ScreenshotTour {
 				*///?}
 			}
 			// wings against armor (2026-11-29): each of -Dvelo.tourWings=a,b on you, from behind and from the side
+			// Hats over helmets (2026-12-01): head bodywear on an iron helmet, a pumpkin, a skull, a turtle shell, front + side.
+			case "hatfit" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					serverCommands(client, "time set 6000", "weather clear", "setblock ~ 149 ~ barrier", "tp @s ~ 150 ~ 0 0",
+							"item replace entity @s armor.chest with minecraft:air", "item replace entity @s weapon.mainhand with minecraft:air");
+					ModuleRegistry.get("free-look").ifPresent(m -> m.setEnabled(true));
+					setHudHidden(client, true);
+					client.setScreen(null);
+				}});
+				String[][] looks = {{"santa_hat", "air"}, {"santa_hat", "iron_helmet"}, {"beanie", "iron_helmet"}, {"crown", "iron_helmet"},
+						{"cat_ears", "iron_helmet"}, {"santa_hat", "carved_pumpkin"}, {"santa_hat", "skeleton_skull"}, {"top_hat", "turtle_helmet"}};
+				for (int n = 0; n < looks.length; n++) {
+					String[] look = looks[n];
+					steps.add(new Object[] {10, (Runnable) () -> {
+						serverCommands(client, "item replace entity @s armor.head with minecraft:" + look[1]);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.clearPreview();
+						String slot = net.veloclient.velo.client.cosmetics.wear.WearManager.type(look[0]).map(t -> t.slot()).orElse("head");
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("head", null);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("ears", null);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("face", null);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview(slot, look[0]);
+						net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 0f, 2.2);
+					}});
+					steps.add(new Object[] {n == 0 ? 160 : 50, (Runnable) () -> shot(client, "hatfit-" + look[0] + "-" + look[1] + "-front")});
+					steps.add(new Object[] {2, (Runnable) () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 2.2)});
+					steps.add(new Object[] {25, (Runnable) () -> shot(client, "hatfit-" + look[0] + "-" + look[1] + "-side")});
+				}
+				steps.add(new Object[] {2, (Runnable) () -> {
+					net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(false, 0f);
+					net.veloclient.velo.client.cosmetics.wear.WearManager.clearPreview();
+				}});
+				yield steps;
+			}
+			// Redstone Mode pasting by command (run with -Dvelo.rmCommandPaste=true): a small redstone build is copied and
+			// pasted by /setblock + /fill against the integrated server (opened to LAN with cheats), compared, then undone.
+			case "cmdpaste" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				int[] base = new int[3];
+				steps.add(new Object[] {0, (Runnable) () -> {
+					int[] feet = net.veloclient.velo.client.redstone.RmWorld.playerBlock();
+					base[0] = feet[0] + 3;
+					base[1] = 150;
+					base[2] = feet[2] + 4;
+					int x = base[0];
+					int y = base[1];
+					int z = base[2];
+					//? if >=26.2 && <26.3 {
+					/*var server = client.getSingleplayerServer();
+					if (server != null) {
+						server.execute(() -> server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN,
+								net.minecraft.world.level.GameType.CREATIVE, true, net.minecraft.util.HttpUtil.getAvailablePort()));
+					}
+					*///?} else if >=26.3 {
+					/*var server = client.getSingleplayerServer();
+					if (server != null) {
+						server.execute(() -> server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, true,
+								net.minecraft.util.HttpUtil.getAvailablePort()));
+					}
+					*///?}
+					String p = " ";
+					serverCommands(client, "time set 6000", "weather clear", "gamemode creative @s",
+							"fill " + (x - 2) + " " + (y - 2) + " " + (z - 8) + " " + (x + 8) + " " + (y + 3) + " " + (z + 26) + " air",
+							"kill @e[type=!player,x=" + (x - 2) + ",y=" + (y - 2) + ",z=" + (z - 8) + ",dx=12,dy=6,dz=36]",
+							"setblock " + (x + 3) + " " + (y + 2) + " " + (z - 7) + " barrier",
+							"tp @s " + (x + 3) + " " + (y + 3) + " " + (z - 7) + " 0 35",
+							"fill " + x + p + (y - 1) + p + z + p + (x + 6) + p + (y - 1) + p + (z + 4) + " stone",
+							"setblock " + x + p + y + p + z + " lever[face=floor,facing=east,powered=true]",
+							"fill " + (x + 1) + p + y + p + z + p + (x + 3) + p + y + p + z + " redstone_wire[east=side,west=side]",
+							"setblock " + (x + 4) + p + y + p + z + " repeater[facing=west,delay=2]",
+							"setblock " + (x + 5) + p + y + p + z + " redstone_lamp",
+							"setblock " + (x + 6) + p + y + p + (z + 2) + " stone",
+							"setblock " + (x + 5) + p + y + p + (z + 2) + " redstone_wall_torch[facing=west]",
+							"setblock " + (x + 1) + p + y + p + (z + 2) + " observer[facing=east]",
+							"setblock " + (x + 2) + p + y + p + (z + 2) + " observer[facing=west]",
+							"setblock " + (x + 2) + p + y + p + (z + 4) + " oak_door[half=lower,facing=north]",
+							"setblock " + (x + 2) + p + (y + 1) + p + (z + 4) + " oak_door[half=upper,facing=north]",
+							"setblock " + (x + 4) + p + y + p + (z + 3) + " chest[facing=north]{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3},"
+									+ "{Slot:5b,id:\"minecraft:redstone\",count:64}]}",
+							"setblock " + x + p + y + p + (z + 3) + " oak_sign[rotation=8]{front_text:{messages:[\"Velo\",\"paste\",\"test\",\"\"]}}",
+							"setblock " + (x + 6) + p + y + p + (z + 4) + " stone",
+							"setblock " + (x + 6) + p + (y + 1) + p + (z + 4) + " sand",
+							// entities: an item frame on a wall, a 2-wide painting, an armor stand
+							"setblock " + (x + 6) + p + (y + 1) + p + (z + 2) + " stone",
+							"summon item_frame " + (x + 5.5) + " " + (y + 1.5) + " " + (z + 2.5) + " {Pos:[" + (x + 5.5) + "d," + (y + 1.5) + "d," + (z + 2.5)
+									+ "d],Facing:4b,block_pos:[I;" + (x + 5) + "," + (y + 1) + "," + (z + 2) + "],Item:{id:\"minecraft:diamond\",count:1}}",
+							"fill " + (x + 3) + p + (y + 1) + p + (z + 1) + p + (x + 4) + p + (y + 1) + p + (z + 1) + " stone",
+							"summon painting " + (x + 4.5) + " " + (y + 1.5) + " " + (z + 0.5) + " {Pos:[" + (x + 4.5) + "d," + (y + 1.5) + "d," + (z + 0.5)
+									+ "d],facing:2b,block_pos:[I;" + (x + 4) + "," + (y + 1) + "," + z + "],variant:\"minecraft:pool\"}",
+							"summon armor_stand " + (x + 1.5) + " " + y + " " + (z + 4.5) + " {Rotation:[30f,0f]}");
+				}});
+				steps.add(new Object[] {60, (Runnable) () -> {
+					setHudHidden(client, false);
+					net.veloclient.velo.client.redstone.RedstoneMode.enter();
+					net.veloclient.velo.client.redstone.RmState.cornerA = new int[] {base[0], base[1] - 1, base[2]};
+					net.veloclient.velo.client.redstone.RmState.cornerB = new int[] {base[0] + 6, base[1] + 1, base[2] + 4};
+					VeloClient.LOGGER.info("[cmdpaste] use={} blocker={} strict={}", net.veloclient.velo.client.redstone.ServerPaste.use(),
+							net.veloclient.velo.client.redstone.ServerPaste.blocker(),
+							net.veloclient.velo.client.redstone.RmWorld.hasCommand("setblock", "pos", "block", "strict"));
+					net.veloclient.velo.client.redstone.RmOps.copy(false);
+				}});
+				steps.add(new Object[] {10, (Runnable) () -> {
+					net.veloclient.velo.client.redstone.RmOps.paste(net.veloclient.velo.client.redstone.RmOps.clipboard(), base[0], base[1] - 1, base[2] + 8);
+					for (Object[] e : net.veloclient.velo.client.redstone.RmOps.clipboard().entities) {
+						VeloClient.LOGGER.info("[cmdpaste] entity at {} {} {}: /{}", e[0], e[1], e[2], net.veloclient.velo.client.redstone.PasteEntities.summon(
+								net.veloclient.velo.client.redstone.Clip.entity(e), base[0], base[1] - 1, base[2] + 8, "t"));
+					}
+					VeloClient.LOGGER.info("[cmdpaste] started: {}", net.veloclient.velo.client.redstone.RmState.message());
+				}});
+				steps.add(new Object[] {5, (Runnable) () -> shot(client, "cmdpaste-progress")});
+				steps.add(new Object[] {100, (Runnable) () -> {
+					VeloClient.LOGGER.info("[cmdpaste] after paste: running={} message={}", net.veloclient.velo.client.redstone.ServerPaste.running(),
+							net.veloclient.velo.client.redstone.RmState.message());
+					Object level = net.veloclient.velo.client.redstone.RmWorld.clientLevel();
+					int same = 0;
+					int differ = 0;
+					for (int dx = 0; dx <= 6; dx++) {
+						for (int dy = -1; dy <= 1; dy++) {
+							for (int dz = 0; dz <= 4; dz++) {
+								String a = net.veloclient.velo.client.redstone.RmWorld.toText(
+										net.veloclient.velo.client.redstone.RmWorld.state(level, base[0] + dx, base[1] + dy, base[2] + dz));
+								String b = net.veloclient.velo.client.redstone.RmWorld.toText(
+										net.veloclient.velo.client.redstone.RmWorld.state(level, base[0] + dx, base[1] + dy, base[2] + dz + 8));
+								if (a.equals(b)) {
+									same++;
+								} else {
+									differ++;
+									VeloClient.LOGGER.info("[cmdpaste] differs at +{},{},{}: original {} / pasted {}", dx, dy, dz, a, b);
+								}
+							}
+						}
+					}
+					VeloClient.LOGGER.info("[cmdpaste] compared: {} same, {} differ", same, differ);
+					//? if >=26.2 {
+					/*var server = client.getSingleplayerServer();
+					var dim = client.level.dimension();
+					server.execute(() -> {
+						var sl = server.getLevel(dim);
+						for (int[] d : new int[][] {{4, 0, 3}, {0, 0, 3}}) {
+							var orig = sl.getBlockEntity(new net.minecraft.core.BlockPos(base[0] + d[0], base[1] + d[1], base[2] + d[2]));
+							var copy = sl.getBlockEntity(new net.minecraft.core.BlockPos(base[0] + d[0], base[1] + d[1], base[2] + d[2] + 8));
+							VeloClient.LOGGER.info("[cmdpaste] server data original {} / pasted {}",
+									orig == null ? null : orig.saveWithoutMetadata(sl.registryAccess()), copy == null ? null : copy.saveWithoutMetadata(sl.registryAccess()));
+						}
+					});
+					*///?}
+				}});
+				steps.add(new Object[] {2, (Runnable) () -> shot(client, "cmdpaste-pasted")});
+				// the same build turned a quarter clockwise, further south
+				steps.add(new Object[] {2, (Runnable) () -> net.veloclient.velo.client.redstone.RmOps.paste(
+						net.veloclient.velo.client.redstone.RmOps.clipboard().transformed(1, false), base[0], base[1] - 1, base[2] + 16)});
+				steps.add(new Object[] {100, (Runnable) () -> {
+					VeloClient.LOGGER.info("[cmdpaste] after turned paste: {}", net.veloclient.velo.client.redstone.RmState.message());
+					//? if >=26.2 {
+					/*var server = client.getSingleplayerServer();
+					var dim = client.level.dimension();
+					server.execute(() -> {
+						var sl = server.getLevel(dim);
+						for (int area = 0; area < 3; area++) {
+							var box = new net.minecraft.world.phys.AABB(base[0] - 1, base[1] - 2, base[2] + area * 8 - 1, base[0] + 8, base[1] + 3, base[2] + area * 8 + 8);
+							for (var e : sl.getEntities((net.minecraft.world.entity.Entity) null, box, en -> !(en instanceof net.minecraft.world.entity.player.Player))) {
+								VeloClient.LOGGER.info("[cmdpaste] area {} entity {} rel {} {} {} facing {} yaw {} tags {}", area, e.getType().toShortString(),
+										e.blockPosition().getX() - base[0], e.blockPosition().getY() - base[1], e.blockPosition().getZ() - base[2] - area * 8,
+										e.getDirection(), e.getYRot(), e.entityTags());
+							}
+						}
+					});
+					*///?}
+				}});
+				steps.add(new Object[] {2, (Runnable) () -> shot(client, "cmdpaste-turned")});
+				steps.add(new Object[] {10, (Runnable) () -> net.veloclient.velo.client.redstone.RmOps.undo()});
+				steps.add(new Object[] {80, (Runnable) () -> net.veloclient.velo.client.redstone.RmOps.undo()});
+				steps.add(new Object[] {100, (Runnable) () -> {
+					Object level = net.veloclient.velo.client.redstone.RmWorld.clientLevel();
+					int left = 0;
+					for (int dx = 0; dx <= 6; dx++) {
+						for (int dy = -1; dy <= 1; dy++) {
+							for (int dz = 0; dz <= 4; dz++) {
+								if (!net.veloclient.velo.client.redstone.RmWorld.isAir(
+										net.veloclient.velo.client.redstone.RmWorld.state(level, base[0] + dx, base[1] + dy, base[2] + dz + 8))) {
+									left++;
+								}
+							}
+						}
+					}
+					VeloClient.LOGGER.info("[cmdpaste] after undo: {} blocks left in the pasted area, message={}", left,
+							net.veloclient.velo.client.redstone.RmState.message());
+					//? if >=26.2 {
+					/*var server = client.getSingleplayerServer();
+					var dim = client.level.dimension();
+					server.execute(() -> {
+						var sl = server.getLevel(dim);
+						var box = new net.minecraft.world.phys.AABB(base[0] - 1, base[1] - 2, base[2] + 7, base[0] + 8, base[1] + 3, base[2] + 26);
+						VeloClient.LOGGER.info("[cmdpaste] entities left in the pasted areas after undo: {}",
+								sl.getEntities((net.minecraft.world.entity.Entity) null, box, en -> !(en instanceof net.minecraft.world.entity.player.Player)).size());
+					});
+					*///?}
+					shot(client, "cmdpaste-undone");
+				}});
+				yield steps;
+			}
+			// Opponent Armor (2026-12-01): a client-side player in damaged armor (82/46/21/8 %, gold trim on the chestplate)
+			// in front of you - durability tint, above-head row and HUD element. 26.2+ only.
+			case "opparmor" -> {
+				int[] id = {Integer.MIN_VALUE};
+				yield List.of(
+						new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear")},
+						new Object[] {20, (Runnable) () -> id[0] = spawnArmoredDummy(client)},
+						new Object[] {5, (Runnable) () -> net.veloclient.velo.client.modules.pvp.OpponentArmorModule.tourTarget(id[0])},
+						new Object[] {40, (Runnable) () -> shot(client, "opparmor-front")},
+						new Object[] {2, (Runnable) () -> net.veloclient.velo.client.modules.pvp.OpponentArmorModule.tourTarget(id[0])},
+						new Object[] {9, (Runnable) () -> shot(client, "opparmor-flash")});
+			}
 			case "wingsfit" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
 				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear", "setblock ~ 149 ~ barrier",
@@ -1210,7 +1423,9 @@ public final class ScreenshotTour {
 						client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
 						client.player.setPitch(8);
 						client.player.setBodyYaw(client.player.getYaw());
+						//? if >=1.21.2 {
 						client.player.lastBodyYaw = client.player.getYaw();
+						//?}
 						//?}
 					}});
 					steps.add(new Object[] {50, (Runnable) () -> shot(client, "fit-" + wings + "-back")});
@@ -1220,7 +1435,9 @@ public final class ScreenshotTour {
 						client.player.yBodyRotO = client.player.getYRot() + 50;
 						*///?} else if <26.1 {
 						client.player.setBodyYaw(client.player.getYaw() + 70);
+						//? if >=1.21.2 {
 						client.player.lastBodyYaw = client.player.getYaw() + 70;
+						//?}
 						//?}
 					}});
 					steps.add(new Object[] {4, (Runnable) () -> shot(client, "fit-" + wings + "-side")});
@@ -1338,6 +1555,14 @@ public final class ScreenshotTour {
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
 					new Object[] {3, (Runnable) () -> shot(client, "pause-opening")},
 					new Object[] {30, (Runnable) () -> shot(client, "pause")});
+			// VELO-185: with a pack that puts picture characters into vanilla's button words, chat shows them (vanilla
+			// draws them), then the pause menu - which must show only the words.
+			case "packglyph" -> List.of(
+					new Object[] {0, (Runnable) () -> serverCommands(client, "tellraw @a {\"translate\":\"menu.returnToGame\"}",
+							"tellraw @a {\"translate\":\"menu.returnToMenu\"}")},
+					new Object[] {20, (Runnable) () -> shot(client, "packglyph-chat")},
+					new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
+					new Object[] {30, (Runnable) () -> shot(client, "packglyph-pause")});
 			case "packlib" -> List.of(
 					new Object[] {0, (Runnable) () -> net.veloclient.velo.client.gui.packs.PackTour.openPacks(client)},
 					new Object[] {40, (Runnable) () -> shot(client, "packlib-toolbar")},
@@ -1376,6 +1601,26 @@ public final class ScreenshotTour {
 					new Object[] {40, (Runnable) () -> shot(client, "code-json")},
 					new Object[] {2, (Runnable) () -> net.veloclient.velo.client.gui.packs.PackTour.openCode(client, "minecraft:shaders/core/terrain.fsh")},
 					new Object[] {40, (Runnable) () -> shot(client, "code-glsl")});
+			// Texture editor: Paint over frames (one stroke spread over frames) + Copy item / Copy texture buttons.
+			case "packanim" -> List.of(
+					new Object[] {0, (Runnable) () -> net.veloclient.velo.client.gui.packs.PackTour.openPacks(client)},
+					new Object[] {2, (Runnable) () -> net.veloclient.velo.client.gui.packs.PackTour.openBrowser(client, false)},
+					new Object[] {20, (Runnable) () -> net.veloclient.velo.client.gui.packs.PackTour.paintOverFrames(client)},
+					new Object[] {60, (Runnable) () -> shot(client, "editor-paint-over-frames")});
+			// Sound Volume module: the editor on the Weather group with a few changed sounds, then a search.
+			case "soundvolume" -> List.of(
+					new Object[] {0, (Runnable) () -> {
+						var screen = new net.veloclient.velo.client.sound.SoundVolumeScreen(null);
+						client.setScreen(screen);
+						screen.demoForTour();
+					}},
+					new Object[] {50, (Runnable) () -> shot(client, "sound-volume-weather")},
+					new Object[] {2, (Runnable) () -> {
+						if (net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.veloclient.velo.client.sound.SoundVolumeScreen s) {
+							s.searchForTour("creeper");
+						}
+					}},
+					new Object[] {30, (Runnable) () -> shot(client, "sound-volume-search")});
 			case "bugreport" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.BugReportScreen(null))},
 					new Object[] {30, (Runnable) () -> shot(client, "bugreport")});
@@ -1784,6 +2029,50 @@ public final class ScreenshotTour {
 				}
 			}});
 		}
+	}
+
+	/** Opponent Armor scene: a client-side player in damaged armor 2.6 blocks in front of you; its entity id (26.2+). */
+	private static int spawnArmoredDummy(MinecraftClient client) {
+		//? if >=26.2 {
+		/*if (client.player == null || client.level == null) {
+			return Integer.MIN_VALUE;
+		}
+		var me = client.player;
+		me.setYRot(0);
+		me.setXRot(12);
+		var dummy = new net.minecraft.client.player.RemotePlayer(client.level,
+				new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Opponent"));
+		dummy.setId(-90_000);
+		dummy.snapTo(me.getX(), me.getY(), me.getZ() + 2.6, 180f, 0f);
+		dummy.setYHeadRot(180f);
+		dummy.setYBodyRot(180f);
+		String[] ids = {"netherite_helmet", "diamond_chestplate", "diamond_leggings", "netherite_boots"};
+		var slots = new net.minecraft.world.entity.EquipmentSlot[] {net.minecraft.world.entity.EquipmentSlot.HEAD,
+				net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+		float[] left = {0.82f, 0.46f, 0.21f, 0.08f};
+		for (int i = 0; i < 4; i++) {
+			var stack = net.veloclient.velo.client.pvp.PvpCompat.itemStack("minecraft:" + ids[i]);
+			stack.setDamageValue(Math.round(stack.getMaxDamage() * (1 - left[i])));
+			if (i == 1) {
+				try {
+					var access = client.level.registryAccess();
+					var material = access.lookupOrThrow(net.minecraft.core.registries.Registries.TRIM_MATERIAL)
+							.getOrThrow(net.minecraft.world.item.equipment.trim.TrimMaterials.GOLD);
+					var pattern = access.lookupOrThrow(net.minecraft.core.registries.Registries.TRIM_PATTERN)
+							.getOrThrow(net.minecraft.world.item.equipment.trim.TrimPatterns.SENTRY);
+					stack.set(net.minecraft.core.component.DataComponents.TRIM, new net.minecraft.world.item.equipment.trim.ArmorTrim(material, pattern));
+				} catch (RuntimeException e) {
+					VeloClient.LOGGER.info("[opparmor] no trim: {}", e.toString());
+				}
+			}
+			dummy.setItemSlot(slots[i], stack);
+		}
+		client.level.addEntity(dummy);
+		VeloClient.LOGGER.info("[opparmor] dummy {} spawned", dummy.getId());
+		return dummy.getId();
+		*///?} else {
+		return Integer.MIN_VALUE;
+		//?}
 	}
 
 	/** Runs commands as the server (26.2 only, like {@link #hudSetup}). */

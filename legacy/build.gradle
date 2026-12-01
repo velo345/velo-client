@@ -31,6 +31,7 @@ def sharedCode = [
 	'net/veloclient/velo/client/cosmetics/killfx/KillFxEffects.java',
 	'net/veloclient/velo/client/cosmetics/wear/NeckSwing.java',
 	'net/veloclient/velo/client/cosmetics/wear/WearTint.java',
+	'net/veloclient/velo/client/cosmetics/wear/HelmetFit.java',
 	'net/veloclient/velo/client/cosmetics/render/MeshLod.java']
 def sharedDir = layout.buildDirectory.dir('shared-sources')
 def copyShared = tasks.register('copySharedSources', Copy) {

@@ -113,6 +113,7 @@ public final class PauseMenu {
 
 	public static List<ClickableWidget> createHotspots(Screen screen) {
 		openedAt = System.nanoTime();
+		GLASS_RECTS.clear();   // the panels of the last time it was open sit where the opening animation isn't yet
 		MinecraftClient client = MinecraftClient.getInstance();
 		veloMenu = new HotspotButton(Text.literal("Velo menu"), () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
 		store = new HotspotButton(Text.literal("Store"), () -> client.setScreen(new StoreScreen(screen)));
@@ -159,7 +160,17 @@ public final class PauseMenu {
 	 * open, panels known from the last frame) - the blur runs for real at most 60 times a second.
 	 */
 	public static boolean skipBlur() {
-		boolean steady = menuWasShown && net.veloclient.velo.client.gui.widget.VeloStyle.glass() && !GLASS_RECTS.isEmpty()
+		boolean velo = menuWasShown && net.veloclient.velo.client.gui.VeloScreens.pause() && net.veloclient.velo.client.gui.widget.VeloStyle.glass();
+		if (velo && !net.veloclient.velo.client.gui.glass.SharpFrame.blurActive()) {
+			// glass with Blur 0: no blur and no copies - and not vanilla's dark in-world backdrop either (the copy covered it
+			// before): the game stays clear under Velo's own dim
+			skippedBlur = true;
+			return true;
+		}
+		// only Velo's pause menu draws the blurred copy back: with vanilla's screen picked (Settings > Screens) the panels left
+		// over from before would have switched vanilla's blur off on most frames
+		boolean steady = menuWasShown && net.veloclient.velo.client.gui.VeloScreens.pause()
+				&& net.veloclient.velo.client.gui.widget.VeloStyle.glass() && !GLASS_RECTS.isEmpty()
 				&& System.nanoTime() - openedAt > 400_000_000L;
 		skippedBlur = steady && !BLUR_PACER.blurNow(false);
 		return skippedBlur;
@@ -185,9 +196,9 @@ public final class PauseMenu {
 			for (int[] r : glassRects) {
 				net.veloclient.velo.client.gui.glass.SharpFrame.drawBlurredInside(context, width, height, r[0], r[1], r[2], r[3], r.length > 4 ? r[4] : 0);
 			}
-		} else if (net.veloclient.velo.client.gui.widget.VeloStyle.glass() && !glassRects.isEmpty()
-				&& net.veloclient.velo.client.gui.glass.SharpFrame.prepareBoth()) {
-			// the game stays sharp; only behind the panels and buttons it's frosted (rects from the last frame)
+		} else if (net.veloclient.velo.client.gui.widget.VeloStyle.glass() && net.veloclient.velo.client.gui.glass.SharpFrame.prepareBoth()) {
+			// the game stays sharp; only behind the panels and buttons it's frosted (rects from the last frame - none yet on
+			// the first frame after opening: then all sharp, not one frame of frost over the whole game)
 			net.veloclient.velo.client.gui.glass.SharpFrame.drawSharpExcept(context, width, height, glassRects);
 		}
 		float open = Math.min(1f, (System.nanoTime() - openedAt) / 320_000_000f);
@@ -308,6 +319,7 @@ public final class PauseMenu {
 			String key = env.keyOf(widget);
 			if (key != null) {
 				byKey.put(key, widget);
+				KEY_OF.put(widget, key);
 				continue;
 			}
 			if (widget == ukulib) {
@@ -322,7 +334,7 @@ public final class PauseMenu {
 				}
 				continue;
 			}
-			String label = widget.getMessage().getString().strip();
+			String label = MenuKit.plainLabel(widget.getMessage().getString(), "");
 			String className = widget.getClass().getName();
 			// Essential builds its own pause panel around its widgets - never move or restyle them.
 			if (className.startsWith("gg.essential.") || label.startsWith("<") && label.endsWith(">")) {
@@ -577,8 +589,19 @@ public final class PauseMenu {
 	/** A row's words: the real button's label, also through a stand-in. */
 	private static String label(ClickableWidget widget) {
 		ClickableWidget real = widget instanceof HotspotButton hotspot && hotspot.forward() != null ? hotspot.forward() : widget;
-		return real.getMessage().getString();
+		// a server pack's picture characters are dropped (VELO-185); a label made only of them reads vanilla's English
+		String key = KEY_OF.get(real);   // null for Velo's own and mods' buttons - Map.ofEntries throws on a null key
+		return MenuKit.plainLabel(real.getMessage().getString(), key == null ? "" : ENGLISH.getOrDefault(key, ""));
 	}
+
+	/** Which vanilla key each of this frame's buttons has (for {@link #label}'s fallback). */
+	private static final Map<ClickableWidget, String> KEY_OF = new java.util.WeakHashMap<>();
+	private static final Map<String, String> ENGLISH = Map.ofEntries(
+			Map.entry("menu.returnToGame", "Back to Game"), Map.entry("gui.advancements", "Advancements"),
+			Map.entry("gui.stats", "Statistics"), Map.entry("menu.options", "Options..."),
+			Map.entry("menu.custom_options", "Custom Options..."), Map.entry("menu.server_links", "Server Links..."),
+			Map.entry("menu.quick_actions", "Quick Actions..."), Map.entry("menu.shareToLan", "Open to LAN"),
+			Map.entry("menu.returnToMenu", "Save and Quit to Title"), Map.entry("menu.disconnect", "Disconnect"));
 
 	/**
 	 * Essential: the real buttons stay as invisible, unclickable anchors (our proxies take the clicks), parked so

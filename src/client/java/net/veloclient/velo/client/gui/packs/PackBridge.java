@@ -427,6 +427,19 @@ public final class PackBridge {
 		}
 	}
 
+	/** Whether the pack with this id ("file/My Pack") is switched on in the game right now. */
+	public static boolean packEnabled(String packId) {
+		try {
+			//? if <26.1 {
+			return MinecraftClient.getInstance().options.resourcePacks.contains(packId);
+			//?} else {
+			/*return net.minecraft.client.Minecraft.getInstance().options.resourcePacks.contains(packId);
+			*///?}
+		} catch (RuntimeException e) {
+			return false;
+		}
+	}
+
 	/** Every loaded copy of an asset, lowest priority (vanilla) first - for files the game merges, like sounds.json. */
 	public static List<byte[]> readGameStack(String nsPath) {
 		List<byte[]> out = new ArrayList<>();

@@ -345,6 +345,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.EnemyEffectsModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.EnemyHungerModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.TargetHudModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.OpponentArmorModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.ComboCounterModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.ReachDisplayModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.PotCounterModule());
@@ -429,6 +430,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new SmallCapsModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.FriendsModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.EmojiChatModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.SoundVolumeModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.HideFoliageModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.NoBreakParticlesModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.AntiDeepslateModule());

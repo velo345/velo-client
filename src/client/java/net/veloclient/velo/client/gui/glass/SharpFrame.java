@@ -38,6 +38,8 @@ public final class SharpFrame {
 
 	private static Object tex;
 	private static Object blurredTex;
+	/** The blurred copy holds a real blurred frame of the current size (false right after the textures were (re)made). */
+	private static boolean blurredValid;
 
 	//? if >=1.21.11 && <26.1 {
 	private static final class Tex extends net.minecraft.client.texture.AbstractTexture {
@@ -92,6 +94,23 @@ public final class SharpFrame {
 	}
 	*///?}
 
+	/**
+	 * Whether the menu blur really runs this frame: vanilla skips it below a blurriness of 1 (Theme Blur 0, the player's own
+	 * menu blur 0) - then no copy is taken either, and drawing the copies painted an old frame of an earlier menu over the
+	 * game (frozen picture, wrong frost after a resize).
+	 */
+	public static boolean blurActive() {
+		try {
+			//? if <26.1 {
+			return MinecraftClient.getInstance().options.getMenuBackgroundBlurrinessValue() >= 1;
+			//?} else {
+			/*return net.minecraft.client.Minecraft.getInstance().options.getMenuBackgroundBlurriness() >= 1;
+			*///?}
+		} catch (RuntimeException e) {
+			return true;
+		}
+	}
+
 	//? if <1.21.2 {
 	/*public static boolean prepare() {
 		return false;
@@ -109,7 +128,7 @@ public final class SharpFrame {
 	*///?} else {
 	/** Called while a menu records its frame: makes sure the copy target matches the screen. False when not possible. */
 	public static boolean prepare() {
-		if (VULKANMOD) {
+		if (VULKANMOD || !blurActive()) {
 			return false;
 		}
 		try {
@@ -132,6 +151,7 @@ public final class SharpFrame {
 				Tex made2 = new Tex(gpu2);
 				MinecraftClient.getInstance().getTextureManager().registerTexture(BLURRED_ID, made2);
 				blurredTex = made2;
+				blurredValid = false;   // a new (empty) texture: nothing to reuse until the next blur fills it
 				texW = w;
 				texH = h;
 			}
@@ -162,6 +182,7 @@ public final class SharpFrame {
 			return;
 		}
 		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(main, ((Tex) blurredTex).gpu(), 0, 0, 0, 0, 0, texW, texH);
+		blurredValid = true;
 	}
 
 	/** GameRenderer, right before the menu blur: copy the frame as it is (sharp). */
@@ -222,7 +243,16 @@ public final class SharpFrame {
 
 	/** Whether a blurred copy from an earlier frame is there to reuse ({@link #drawBlurredInside}). */
 	public static boolean hasBlurred() {
-		return !VULKANMOD && blurredTex != null && texW > 0;
+		if (VULKANMOD || blurredTex == null || !blurredValid || texW <= 0 || !blurActive()) {
+			return false;
+		}
+		// after a resize the copy is the old size (stretched, stale): blur for real first
+		//? if >=1.21.2 {
+		var main = main();
+		return main != null && main.getWidth(0) == texW && main.getHeight(0) == texH;
+		//?} else {
+		/*return false;
+		*///?}
 	}
 
 	/**
@@ -357,7 +387,10 @@ public final class SharpFrame {
 		int rh = Math.round(gh * sy);
 		// the copied render target is stored bottom-up: sample it flipped. Drawn without blending: the frame's alpha isn't
 		// 1 everywhere (sky, fog, vignette, above all with server packs) and blending let the blurred frame show through there -
-		// the sky looked blurred and tinted behind Esc / R-Shift (reported 2026-11-26)
+		// the sky looked blurred and tinted behind Esc / R-Shift (reported 2026-11-26). Vanilla's opaque textured pipeline wasn't
+		// enough: its shader discards alpha-0 pixels, and the world clears to alpha 0 - wherever no sky disc or block covered
+		// it (toward the horizon, the far fog) the blurred frame stayed: frost in the distance (2026-12-01, 1.6.2). frame_copy
+		// takes the colour only.
 		//? if >=1.21.2 {
 		context.drawTexture(opaque(), id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
 		//?} else {
