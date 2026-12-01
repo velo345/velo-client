@@ -16,7 +16,7 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         ui.add(list, header);
     }
     for (index, target) in targets.iter().take(9).enumerate() {
-        let server = target.server_address.as_deref().map(|a| data::server_name_for(&app.env, a));
+        let server = target.server_address.as_deref().map(|a| data::saved_name_exact(&app.env, a));
         let name = widgets::label(ui, server.as_deref().unwrap_or_else(|| data::name_of(&target.instance)), &["t-strong"]);
         let about = match &server {
             Some(_) => format!("Server · via {}", data::name_of(&target.instance)),
@@ -178,7 +178,7 @@ pub fn show_notifications(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     for ri in running::running() {
         let describe = match &ri.server_address {
             None => "Singleplayer".to_string(),
-            Some(a) => data::server_name_for(&app.env, a),
+            Some(a) => data::saved_name_exact(&app.env, a),
         };
         let (a, r) = (app.clone(), ri.clone());
         let row = notification_row(ui, "play", "#3DDC97", &format!("{} is running", data::name_of(&ri.instance)), &format!("{describe} · view log"), move |ui| {

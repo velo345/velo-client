@@ -45,6 +45,11 @@ impl IdleMode {
         self.idle
     }
 
+    /// `trimWanted = true` (the Home arcade was dropped): the next quiet check hands memory back whatever the heap says.
+    pub fn want_trim(&mut self) {
+        self.trim_wanted = true;
+    }
+
     pub fn input(&mut self, now: Instant) {
         self.last_input = now;
     }
@@ -140,5 +145,17 @@ mod tests {
         assert_eq!(idle.tick(t0 + Duration::from_secs(18), 0), Some(Action::Trim)); // first trim is always wanted
         assert_eq!(idle.tick(t0 + Duration::from_secs(24), 1024), None); // little unused memory
         assert_eq!(idle.tick(t0 + Duration::from_secs(30), 49 * 1024 * 1024), Some(Action::Trim));
+    }
+
+    #[test]
+    fn dropping_the_arcade_wants_a_trim_at_the_next_quiet_check() {
+        // `disposeHomeArcade` sets trimWanted: the check after it trims although little memory sits unused
+        let t0 = Instant::now();
+        let mut idle = IdleMode::new(t0);
+        assert_eq!(idle.tick(t0 + Duration::from_secs(18), 0), Some(Action::Trim));
+        assert_eq!(idle.tick(t0 + Duration::from_secs(24), 0), None);
+        idle.want_trim();
+        assert_eq!(idle.tick(t0 + Duration::from_secs(30), 0), Some(Action::Trim));
+        assert_eq!(idle.tick(t0 + Duration::from_secs(36), 0), None);
     }
 }

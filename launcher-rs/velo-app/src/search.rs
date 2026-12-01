@@ -35,7 +35,8 @@ pub fn sidebar_icon(ui: &mut Ui, instance: Option<&velo_core::instance::Instance
     ui.set_preserve_ratio(view, true);
     ui.add(holder, view);
     let servers = data::servers(&app().env);
-    let known = data::saved_server(&servers, address);
+    // `s.address().equals(serverAddress)`: case matters here
+    let known = servers.iter().find(|s| s.address() == address);
     let (host, port) = known.map_or_else(|| (data::parse_host(address), data::parse_port(address)), |s| (s.host.clone(), s.port));
     widgets::load_favicon(ui, view, &host, port);
     holder

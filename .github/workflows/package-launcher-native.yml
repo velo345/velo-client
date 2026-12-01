@@ -1,0 +1,137 @@
+name: Package Native Launcher
+
+# The Rust launcher (launcher-rs/), built on each OS like package-launcher.yml builds the Java one. NOT wired into the
+# release yet: it runs by hand (workflow_dispatch) or on a "native-v*" tag, uploads only workflow artifacts, and never
+# touches the GitHub release of a "v*" tag, so the Java launcher stays what players get until the owner switches.
+# What it makes (launcher-rs/packaging/package-native.sh):
+#   velo-client-launcher-<v>-native-<platform>.zip    the installer-free update (launcher-rs/velo-system app_update.rs)
+#   velo-client-launcher-<v>-<platform>.tar.gz        first install on Linux / macOS (app + the game's Java runtime)
+#   Windows: Velo-Client-Setup-<v>.exe (Inno Setup, packaging/windows/velo-setup.iss) from the same folder
+#   macOS:   Velo-Client-<v>-macos-<cpu>.dmg from an ad-hoc signed .app around the same folder
+# Needs, before it can replace package-launcher.yml: see "Release pipeline" in docs/rust-launcher-parity.md.
+on:
+  workflow_dispatch:
+    inputs:
+      launcher_version:
+        description: "Launcher version for this build (e.g. 1.7.0-rc1)"
+        required: true
+      tester:
+        description: "Build the Velo Client Tester launcher (VELO_LAUNCHER_DEV=true, dev mod jars)"
+        required: false
+        default: "false"
+  push:
+    tags:
+      - "native-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        # one runner per CPU: the binary links Skia and cannot be cross-built from here
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      VELO_LAUNCHER_DEV: ${{ github.event.inputs.tester == 'true' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.launcher_version }}" ]; then v="${{ github.event.inputs.launcher_version }}"; else v="${GITHUB_REF_NAME#native-v}"; fi
+          echo "LAUNCHER_VERSION=$v" >> "$GITHUB_ENV"
+
+      # the mod jars the launcher bundles (gamejars/), exactly as package-launcher.yml builds them
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: "25"
+
+      - name: Build mod jars (all supported Minecraft versions)
+        shell: bash
+        run: |
+          dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true"
+          ./gradlew :1.21.1:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
+          (cd legacy && ./gradlew build $dev -q)
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher-rs
+
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # alsa: interface sounds (rodio); the rest: window + GL (winit, glutin), fonts (Skia), file dialogs go through the portal
+          sudo apt-get install -y libasound2-dev libfontconfig1-dev libfreetype-dev libegl1-mesa-dev libgl1-mesa-dev libx11-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcursor-dev libxi-dev libxrandr-dev libssl-dev pkg-config dpkg-dev
+
+      - name: Package (app zip + first-install archive)
+        shell: bash
+        run: ./launcher-rs/packaging/package-native.sh "$LAUNCHER_VERSION" --java-home "$JAVA_HOME"
+
+      # ---- Windows: the same Inno Setup wizard as the Java launcher, around the native folder ----
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          out="$PWD/launcher-rs/target/native-dist"
+          # the same token substitution as launcher/build.gradle's buildInnoSetup; the exe is velo-launcher.exe
+          python3 - "$out" "$PWD" "$LAUNCHER_VERSION" <<'PY'
+          import re, sys
+          out, repo, version = sys.argv[1:]
+          numeric = ".".join((re.findall(r"\d+", version) + ["0", "0", "0"])[:4])
+          iss = open(repo + "/packaging/windows/velo-setup.iss", encoding="utf-8").read()
+          for k, v in {"@APP_NAME@": "Velo Client", "@VERSION@": version, "@NUMERIC_VERSION@": numeric, "@EXE_NAME@": "velo-launcher.exe",
+                       "@APP_ID@": "6C1E9B4A-2D7F-4F3B-9A61-7E0C5B8D4A21}", "@OUTPUT_DIR@": out, "@OUTPUT_NAME@": "Velo-Client-Setup-" + version,
+                       "@ICON@": repo + "/Logo.ico", "@IMAGES@": repo + "/packaging/windows", "@SOURCE_DIR@": out + "/install-windows-x64",
+                       "@STYLE@": "modern dark"}.items():
+              iss = iss.replace(k, v)
+          open(out + "/velo-setup.generated.iss", "w", encoding="utf-8").write(iss)
+          PY
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "$(cygpath -w "$out/velo-setup.generated.iss")"
+
+      # ---- macOS: ad hoc signed .app (no Apple developer account), then the dmg ----
+      - name: macOS app bundle and dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          out=launcher-rs/target/native-dist
+          cpu=$(uname -m | sed 's/arm64/arm64/; s/x86_64/x64/')
+          app="$out/Velo Client.app"
+          rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp -r "$out/install-macos-$cpu/." "$app/Contents/MacOS/"
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>Velo Client</string>
+            <key>CFBundleIdentifier</key><string>net.veloclient.launcher</string>
+            <key>CFBundleExecutable</key><string>velo-launcher</string>
+            <key>CFBundleVersion</key><string>$LAUNCHER_VERSION</string>
+            <key>CFBundleShortVersionString</key><string>$LAUNCHER_VERSION</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --deep --sign - "$app"
+          hdiutil create -volname "Velo Client" -srcfolder "$app" -ov -format UDZO "$out/Velo-Client-$LAUNCHER_VERSION-macos-$cpu.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velo-client-native-${{ matrix.os }}
+          path: |
+            launcher-rs/target/native-dist/*.zip
+            launcher-rs/target/native-dist/*.tar.gz
+            launcher-rs/target/native-dist/*.exe
+            launcher-rs/target/native-dist/*.dmg
+          if-no-files-found: error

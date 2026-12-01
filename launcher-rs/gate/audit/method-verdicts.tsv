@@ -1,0 +1,263 @@
+# key	verdict	rust	note  (see methods_table.py)
+LauncherApp.java|showTesting|1365	same	app.rs navigate "testing"	TesterWindow.open + toFront
+LauncherApp.java|buildLaunchBar|1496	fixed	app.rs launch_bar::Host	openProfileOptions with no profile now creates one (Java), was the library page
+LauncherApp.java|refreshLaunchBarSocial|1611	same	launch_bar.set_social_line("")	
+LauncherApp.java|playMenuRow|1781	same	widgets::menu_row	
+LauncherApp.java|describeRunningTarget|1974	fixed	shell/menus.rs, data::saved_name_exact	address compare is case-sensitive in Java (was ignore-case)
+LauncherApp.java|installQuietTrim|2033	fixed	app.rs install_idle_mode, velo-system idle.rs	input filter now counts every mouse/key/scroll event (InputEvent.ANY)
+LauncherApp.java|enterIdle|2050	same	app.rs idle_action EnterIdle	
+LauncherApp.java|leaveIdle|2065	same	app.rs idle_action LeaveIdle	
+LauncherApp.java|homeSearchEntries|2150	same	search.rs home_entries	
+LauncherApp.java|globalSearchEntries|1431	same	search.rs global_entries	page list, order and keywords identical
+LauncherApp.java|orderedLaunchTargetsForHome|2206	same	data.rs ordered_launch_targets	
+LauncherApp.java|homeTargetServerName|2240	fixed	data.rs saved_name_exact	exact (case-sensitive) address match like Java; profile switcher uses it
+LauncherApp.java|checkSale|2265	differs	screens/store/sale.rs check, try_popup	sale pop-up opens (Java bails on layer count); documented in parity doc
+LauncherApp.java|maybeShowAdvent|2326	differs	screens/advent.rs	retry every 3 s up to 40 times when covered: same as Java; Java never opened it (guard bug), Rust does on purpose
+LauncherApp.java|showHome|2383	fixed	screens/home/mod.rs show	party lobby / party chat also with -Dvelo.tourParty and no session
+LauncherApp.java|addHomePartyChat|2561	same	home/mod.rs add_party_chat	
+LauncherApp.java|refreshHomeForAccount|2574	fixed	home/mod.rs refresh_for_account, home_player::account_changed	tourParty condition; stale skin of an earlier account switch is dropped (Java: session != now)
+LauncherApp.java|insertHomeSale|2648	same	store/sale.rs home_strip	
+LauncherApp.java|homeLaunchInto|2677	same	home/mod.rs launch_into, server_popover	
+LauncherApp.java|homeChip|2801	same	home/mod.rs chip	
+LauncherApp.java|homeNewsCard|2862	same	home/news.rs home_lead_card	
+LauncherApp.java|homePlayerStage|2879	same	home/mod.rs player_stage, home_player::attach	700 ms first-time delay, key cache, tour skin/name all present
+LauncherApp.java|playHomeEmote|3023	same	home_player::play_emote	
+LauncherApp.java|refreshHomeTag|3034	fixed	home/mod.rs refresh_tag, app.rs on_plus_change	was missing: a Velo+ change (badge, Name Style) now swaps the Home name tag, cross-faded 260 ms
+LauncherApp.java|refreshHomePlayer|3051	same	home_player::refresh	
+LauncherApp.java|playedLine|3501	dead		only the old Home hero called it
+LauncherApp.java|startHomeArcade|3756	same	home/arcade.rs start	
+LauncherApp.java|arcadePlayingChanged|3801	same	home/arcade.rs playing_changed	
+LauncherApp.java|arcadeFullscreen|3834	same	home/arcade.rs	
+LauncherApp.java|disposeHomeArcade|3921	fixed	home/arcade.rs dispose, app.rs want_trim	trimWanted = true after the arcade is dropped (was missing)
+LauncherApp.java|applyServerFavicon|4517	same	widgets::load_favicon / servers.rs ping_into	
+LauncherApp.java|serversAside|4253	same	servers.rs aside	
+LauncherApp.java|showServers|4160	same	servers.rs show	
+LauncherApp.java|buildServerRow|4271	same	servers.rs server_row	Join when signed out: Java shows the page again after sign-in, Rust re-runs the current page in refresh_for_account_change
+LauncherApp.java|createNewProfile|5873	same	instance_edit.rs create_new	
+LauncherApp.java|editInstance|5894	same	instance_edit.rs edit	
+LauncherApp.java|duplicateInstance|5942	same	profiles.rs duplicate	
+LauncherApp.java|exportInstance|5956	same	profiles.rs export	
+LauncherApp.java|importInstance|5987	same	profiles.rs import	
+LauncherApp.java|confirmDeleteInstance|6029	same	profiles.rs confirm_delete	
+LauncherApp.java|renderInstanceIcon|6043	same	widgets::instance_icon	
+LauncherApp.java|buildSidebarIcon|6059	fixed	search.rs sidebar_icon	exact address match for the saved server (was ignore-case)
+LauncherApp.java|launchFromCommandLine|6098	same	launch.rs from_command_line, wait_for_session	--ai-port above 65535 is accepted by Java, ignored by Rust (u16)
+LauncherApp.java|launchWithProgress|6166	fixed	launch.rs launch, start_game	game exit: launcher comes back before the Doctor runs; tester launch / session events (dev builds); a panic during the launch ends in the error dialog like Java Throwable
+LauncherApp.java|stackTraceOf|6430	same	launch.rs start_game details = {error:?}	
+LauncherApp.java|refreshPartyStrip|6516	same	app.rs party_changed	
+LauncherApp.java|showLibrary|6529	same	screens/library.rs show, profile_card	
+LauncherApp.java|redeemPendingReferralSoon|5838	same	app.rs on_signed_in	
+LauncherApp.java|startLauncher|252	same	app.rs start, main.rs	read in the earlier audit (GAPS.md)
+LauncherApp.java|runScreenshotTour|708	dev	gate_a.rs, gate_b.rs	Rust has its own tour gate
+LauncherApp.java|logStartup|1071	dev		startup probe text
+LauncherApp.java|startFpsLog|1104	dev		-Dvelo.launcherFps
+LauncherApp.java|runTourStep|1131	dev	gate_*.rs	
+LauncherApp.java|warmUp3d|1220	jvm	app.rs "warmUp3d invisible holder"	no JavaFX 3D to warm up
+LauncherApp.java|countNodes|1273	dev		tour self-check
+LauncherApp.java|runFriendsDemo|4799	dev	gate_*.rs	friends demo tour
+ui/VersionMigration.java|folderOf|629	same	version_migration.rs Kind::folder	
+ui/ErrorDialog.java|openInFileManager|155	same	error_dialog.rs (create_dir_all, open_external)	
+ui/CrashReportDialog.java|openFolder|434	same	crash_report.rs widgets::open_external	
+ui/CrashReportDialog.java|newest|91	same	crash_report.rs newest_since	ties: Java keeps the first of equal mtimes, Rust the last (directory order is unspecified anyway)
+ui/LauncherErrors.java|openFolder|217	same	launcher_errors.rs open_external	
+ui/LauncherErrors.java|stackTrace|201	same	launcher_errors.rs Failure.details (panic place + backtrace)	
+ui/RunningInstanceView.java|buildMods|488	same	running_instance.rs mods_list	
+ui/RunningInstanceView.java|updateItem|460	same	running_instance.rs log cell	
+ui/RunningInstanceView.java|openFolder|534	same	widgets::open_external	
+ui/SignInDialog.java|show|85	same	account/sign_in.rs begin, build	cancel cancels the flow, no "Sign-in failed" after a cancel, success hand-off on the UI thread
+ui/SignInDialog.java|tryAwtDesktop|289	jvm	sign_in.rs open_in_browser	Java tries the OS command first, AWT second; Rust has the OS command only
+ui/SignInDialog.java|tryOsCommand|301	same	sign_in.rs open_in_browser	
+ui/SignInDialog.java|copyToClipboard|319	same	ui.set_clipboard_text	
+ui/InstanceDetailView.java|removeButton|1208	same	instance/packs.rs trash_button	
+ui/InstanceDetailView.java|buildEnabledToggle|1217	same	packs.rs enabled_toggle, set_file_enabled	
+ui/InstanceDetailView.java|clearReadOnly|1256	fixed	packs.rs clear_read_only	was missing: read-only files (copied from other launchers) are made writable before a delete / rename on Windows
+ui/InstanceDetailView.java|buildKnownRow|1283	same	packs.rs known_row	
+ui/InstanceDetailView.java|buildUnknownRow|1357	same	packs.rs unknown_row	
+ui/InstanceDetailView.java|buildInstalledView|747	fixed	packs.rs installed_view	"Update all" now remembers each installed version as the newest (LATEST_CACHE), the refresh no longer asks Modrinth again (was an empty placeholder)
+ui/InstanceDetailView.java|builtInBadge|940	same	packs.rs builtin_badge	
+ui/InstanceDetailView.java|openInFileManager|2245	same	widgets::open_external	
+ui/InstanceDetailView.java|loadingLabel|2254	same	packs.rs	
+ui/LoaderPicker.java|open|54	same	instance/chips.rs loader popover	Fabric Loader and Fabric API lists, tags, toasts, 40 / 5 rows, "Applies on the next start"
+ui/CosmeticsView.java|currentExtras|435	same	locker/loadouts.rs Loadout::current	
+ui/CosmeticsView.java|putNonZero|439	same	loadouts.rs Loadout::current	
+ui/CosmeticsView.java|activeLoadoutFile|539	same	loadouts.rs	
+ui/CosmeticsView.java|activeLoadout|543	same	loadouts.rs STATE.active (per account)	
+ui/CosmeticsView.java|setActiveLoadout|555	same	loadouts.rs	
+ui/CosmeticsView.java|loadoutsFile|604	same	loadouts.rs	
+ui/CosmeticsView.java|saveLoadouts|621	same	loadouts.rs	
+ui/CosmeticsView.java|restoreHandles|912	layout	locker/view.rs	
+ui/CosmeticsView.java|removeEldestEntry|892	jvm		LinkedHashMap LRU hook
+ui/DoctorPanel.java|fixOne|382	same	doctor_panel.rs run	
+ui/AccountProfileView.java|withFreshSession|74	same	app.rs require_signed_in	
+ui/ReferralView.java|copyText|369	same	store/referral.rs web_code::copy	
+ui/ThemeEditorView.java|css6|455	same	theme_editor.rs	
+ui/UiImages.java|forgetWings|92	fixed	store/art.rs forget_wings	was missing: the wing previews are dropped when the catalog downloaded new art
+ui/UiImages.java|removeEldestEntry|22	jvm		LinkedHashMap LRU hook
+ui/ScrollKeeper.java|captureAll|51	same	shell/scroll_keeper.rs	read in the earlier audit
+ui/ScrollKeeper.java|restoreAll|56	same	shell/scroll_keeper.rs	read in the earlier audit
+ui/WindowPlacement.java|fitMinimumToScreen|139	same	velo-ui window_placement.rs restore (min size capped to the screen)	
+ui/WindowPlacement.java|screenUnderMouse|157	jvm		Wayland gives no pointer position before the window exists; the placement uses the primary screen
+ui/WindowChrome.java|animateTo|373	differs	window chrome (platform)	GAPS.md C: Rust asks the window manager, no 180 ms glide
+ui/WindowChrome.java|pointerX|84	jvm		AWT pointer position for the frame drag; winit drag_window
+ui/WindowChrome.java|pointerY|95	jvm		AWT pointer position for the frame drag; winit drag_window
+ui/WindowChrome.java|maximizedProperty|67	same	velo-ui window state Prop::Maximized	
+ui/WindowChrome.java|windowedBounds|76	same	velo-ui window state	
+ui/WindowChrome.java|apply|124	same	shell/window_chrome.rs	read in the earlier audit
+ui/UiSounds.java|pick|98	same	velo-ui ui_sounds.rs	read in the earlier audit (variant choice)
+ui/UiMotion.java|holds3d|257	same	velo-ui ui_motion.rs	
+ui/LauncherCaches.java|trimAll|35	same	res::trim	
+ui/TopBar.java|buildSidebar|178	shown-never		GAPS.md E: the old sidebar is built and never added; NavRail is the real one
+ui/TopBar.java|navRow|293	shown-never		old sidebar
+ui/TopBar.java|attachCount|308	shown-never		old sidebar
+ui/TopBar.java|fadeables|448	shown-never		old sidebar
+ui/TopBar.java|animateReveal|479	shown-never		old sidebar
+ui/TopBar.java|fadeSelection|550	shown-never		old sidebar
+ui/TopBar.java|setNewsCount|556	shown-never	nav_rail.rs set_dot("news")	Java also sets the NavRail dot (updateNewsBadge): same
+ui/TopBar.java|setFriendsCount|564	shown-never	nav_rail.rs set_dot("friends")	Java also sets the NavRail dot (refreshFriendsBadge): same
+ui/TopBar.java|searchField|502	dead		nothing calls it
+ui/DatapacksTabView.java|buildBrowseView|431	dead		GAPS.md E: openBrowse is never used
+ui/DatapacksTabView.java|buildDatapackCard|500	dead		GAPS.md E: openBrowse is never used
+ui/InstanceDetailView.java|buildSearchView|1502	dead		GAPS.md E: the "+ Add mods" button is created and never added
+ui/InstanceDetailView.java|buildSearchResultRow|1664	dead		GAPS.md E: the "+ Add mods" button is created and never added
+ui/InstanceDetailView.java|text0|1719	dead		GAPS.md E: the "+ Add mods" button is created and never added
+ui/InstanceDetailView.java|buildSearchResultCard|1776	dead		GAPS.md E: the "+ Add mods" button is created and never added
+ui/CustomizeView.java|menuSettings|532	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/CustomizeView.java|styleCard|565	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/CustomizeView.java|playMenu|647	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/CustomizeView.java|stepMenu|656	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/CustomizeView.java|drawWindow|735	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/CustomizeView.java|launcherSettings|916	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/CustomizeView.java|drawLauncher|1459	dead		GAPS.md E: the menu / launcher tabs are forced out (five tabs)
+ui/SkinsSection.java|currentCard|207	dead		GAPS.md E: SkinsSection.build is never called
+ui/SkinsSection.java|fill|137	dead		GAPS.md E: SkinsSection.build is never called
+ui/TestingView.java|load|59	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ui/TestingView.java|render|86	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ui/TestingView.java|buildCard|216	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ui/TestingView.java|testRow|280	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ui/TestingView.java|testersCard|357	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ui/TestingView.java|statChip|414	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ui/TestingView.java|section|439	dead		GAPS.md E: the page is unreachable (the nav row opens the Tester window)
+ClassPreloader.java|*|*	jvm	velo-system native_memory / render_gate	JavaFX / JVM only (GAPS.md C)
+ui/FxStallWatchdog.java|*|*	jvm	velo-system native_memory / render_gate	JavaFX / JVM only (GAPS.md C)
+ui/RenderGate.java|*|*	jvm	velo-system native_memory / render_gate	JavaFX / JVM only (GAPS.md C)
+ui/NativeWindowDrag.java|*|*	jvm	velo-system native_memory / render_gate	JavaFX / JVM only (GAPS.md C)
+NativeCrashCheck.java|*|*	jvm	velo-system native_memory / render_gate	JavaFX / JVM only (GAPS.md C)
+NativeMemory.java|*|*	jvm	velo-system native_memory / render_gate	JavaFX / JVM only (GAPS.md C)
+ui/Clipboards.java|*|*	jvm	widgets web_code::copy	AWT / clip.exe fallbacks (GAPS.md C); the engine has its own clipboard
+data/GifFrames.java|*|*	jvm	velo-ui gif decoder	ImageIO metadata walking (GAPS.md C)
+ui/PlayerSkin3DView.java|*|*	jvm	velo-ui skin3d	JavaFX TriangleMesh building; the engine has its own 3D (checked by eye + engine gate)
+ui/VersionArt.java|*|*	jvm	screens/version_art.rs	ray-traced fallback pictures; the Blender pictures are bundled for every version (GAPS.md C)
+ui/VoxelArt.java|*|*	jvm		ray tracer for the fallback pictures
+ui/ParticleBackground.java|*|*	dead		unused in Java
+ui/PromoCapture.java|*|*	dev		-Dvelo.promo
+ui/OwnerPreviews.java|*|*	jvm	owner/previews	thread / LRU plumbing of the owner panel previews
+ui/PetSheetView.java|*|*	layout	screens/pets (sheet viewer)	
+ui/FlatSkin.java|*|*	layout	velo-ui skin flat render	pixel code, compared by the Home / Store pictures
+ui/PlayerHeadView.java|*|*	layout	widgets::head	
+ui/AuraFx.java|*|*	layout	velo-ui aura_fx	aura stills compared by eye (parity doc)
+ui/Wings3D.java|*|*	layout	velo-ui wings3d	
+ui/glass/Backdrop.java|*|*	layout	velo-ui glass backdrop	
+ui/glass/Glass.java|*|*	layout	velo-ui glass	
+ui/RidgelineView.java|*|*	layout	screens/advent.rs, shell backdrop	
+ui/CoverImageView.java|*|*	layout	widgets::cover	
+ui/NamePreview.java|*|*	layout	locker/name_preview.rs	
+ui/VeloColorPicker.java|*|*	layout	screens/velo_color_picker.rs	picker pixels
+launch/AppUpdate.java|*|*	gate	velo-system updater	gate/system/run.py (90 scenarios)
+launch/UpdateService.java|*|*	gate	velo-system updater	gate/system/run.py (90 scenarios)
+launch/AssetInstaller.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/FabricApiInstaller.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/FabricMetaService.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/FirstRunOptions.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/ForeignClientJars.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/GameDataPaths.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/GameJars.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/GameLauncher.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/GameVersion.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/GraphicsApi.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/ImmediatelyFastConfig.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/LegacyOptions.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/LibraryResolver.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/LoaderVersions.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/MemoryPlanner.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/MetaCache.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/MojangVersionService.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/NativesExtractor.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/OsRules.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/PerformanceModsInstaller.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/PlusAddons.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/VerifiedFileIndex.java|*|*	gate	velo-core launch / velo-system	gate/launch.py: byte-identical command and files in mods/ on 11 cases
+launch/JavaRuntimeFallback.java|*|*	pending	velo-core java	the copy path is not run by the launch gate
+doctor/CrashAnalyzer.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+doctor/Doctor.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+doctor/FixRunner.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+doctor/ModScanner.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+doctor/Planner.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+doctor/Rules.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+doctor/Snapshot.java|*|*	gate	velo-doctor	gate/doctor/run.py: 337 synthetic + 201 replayed cases identical
+data/AuraCatalog.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/ClientImport.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/DatapackRegistry.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/EmoteCatalog.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/KillFxCatalog.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/LauncherSettings.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/OgBadgeSetting.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/PetsSetting.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/PlayTimeStore.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/PlusBadgeSetting.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/QuickLaunchStore.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/SavedServerStore.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/VeloPaths.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+data/WingsCatalog.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+theme/LauncherCustomThemeStore.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+theme/ThemeRadii.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+instance/BuiltinIcons.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+instance/ProfileArchive.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+AppVersion.java|*|*	gate	velo-core data	gate/data.sh, gate/datalayer.sh: 25 files byte for byte
+world/NbtReader.java|*|*	gate	velo-core world	worlds / NBT gate
+net/MotdText.java|*|*	gate	velo-net motd	net gate (MOTD)
+net/ServerPinger.java|*|*	gate	velo-net pinger	net gate (pinger)
+auth/MicrosoftAuth.java|*|*	gate	velo-net auth	gate/net: device-code flow against a fake server
+social/StoreApi.java|*|*	gate	velo-net store	gate/net/run.py
+social/TesterApi.java|*|*	gate	velo-net tester	gate/net/run.py
+sandbox/Arcade.java|*|*	gate	velo-world	gate/world: 2.8 million state lines, audio bit-identical, frames, controls, co-op
+sandbox/ChipAudio.java|*|*	gate	velo-world	gate/world: 2.8 million state lines, audio bit-identical, frames, controls, co-op
+sandbox/Coop.java|*|*	gate	velo-world	gate/world: 2.8 million state lines, audio bit-identical, frames, controls, co-op
+sandbox/Liquids.java|*|*	gate	velo-world	gate/world: 2.8 million state lines, audio bit-identical, frames, controls, co-op
+sandbox/SnakeGame.java|*|*	gate	velo-world	gate/world: 2.8 million state lines, audio bit-identical, frames, controls, co-op
+sandbox/WorldGame.java|*|*	gate	velo-world	gate/world: 2.8 million state lines, audio bit-identical, frames, controls, co-op
+modrinth/ModrinthClient.java|*|*	pending	velo-core modrinth	parity doc: Modrinth has no gate yet
+modpack/ModpackInstaller.java|*|*	pending	velo-core modpack	no gate
+ui/StoreView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/AuraDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/EmoteDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/KillFxDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/PetDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/WearDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/WingDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/StoreItemDetailView.java|*|*	layout	screens/store/*	page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins)
+ui/CustomizeView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/DatapacksTabView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/ModpacksTabView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/SchematicsTabView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/WorldsTabView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/MediaView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/ProjectDetailView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/NameStyleEditor.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/PerformanceSettingsView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/ClientImportView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/NewsView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/OwnerView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/OwnerPlayers.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/BugReportDialog.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/AdventCalendar.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/TesterWindow.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/AccountProfileView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/CosmeticUi.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/DressedPlayer.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/LaunchBar.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/RemoteIconLoader.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/glass/PartyChat.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/glass/PartyLobby.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/glass/PlayerEntrance.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/SkinsSection.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+ui/CosmeticsView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method

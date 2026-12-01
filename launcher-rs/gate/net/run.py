@@ -19,7 +19,7 @@ home = work / 'home'
 sys.path.insert(0, str(here))
 import scenarios as sc  # noqa: E402
 
-SORTED_OUT = {'skins', 'social', 'store'}
+SORTED_OUT = {'skins', 'social', 'store', 'clientimport'}
 TIMEOUT = {'social_errors': 120, 'auth': 120, 'auth_errors': 240, 'relaunch': 120}
 JEXC = re.compile(r'(?<=: )java\.[a-z.]*\w*(Exception|Error): ')
 SECRET = re.compile(r'fake-mc-token|fake-refresh|fake-session|mc-dev|mc-ref|rt=1|ABCD-EFGH|\b123456\b|fake-party-token|fresh-token|Bearer')
@@ -27,7 +27,13 @@ NS = re.compile(r'\b1[6-9]\d{11}\b')
 UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}')
 
 
+HASHES = re.compile(r'(\\"hashes\\":\[)([^\]]*)(\])')
+
+
 def norm(text):
+    # Java walks a HashMap for the hashes it sends to Modrinth, Rust a different one: same set, any order
+    text = HASHES.sub(lambda m: m.group(1) + ','.join(sorted(m.group(2).split(','))) + m.group(3), text)
+    text = re.sub(r'(Mods) \d+( / \d+  ·)', r'\1 N\2', text)   # which jar is n-th follows each side's own hash order
     return UUID.sub('<uuid>', NS.sub('<ms>', text))
 
 
@@ -112,7 +118,8 @@ def snapshot():
     files = {}
     for path in sorted(home.rglob('*')):
         rel = path.relative_to(home)
-        if not path.is_file() or rel.parts[0] in ('.java', '.cache', '.local', '.openjfx') or 'tools' in rel.parts:
+        # verified-files.tsv: Java saves that cache only after a game launch, Rust also after an import (a speed-up, nothing visible)
+        if not path.is_file() or rel.parts[0] in ('.java', '.cache', '.local', '.openjfx') or 'tools' in rel.parts or path.name == 'verified-files.tsv':
             continue
         data = path.read_bytes()
         try:

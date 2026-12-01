@@ -30,14 +30,14 @@ Rules for porting agents: `launcher-rs/AGENTS.md`.
 | Launch command (GameLauncher, MemoryPlanner, GraphicsApi) | verified: 11 cases identical | byte-identical command per profile and version |
 | Performance mods, Fabric API, Velo jar install, addons | verified (launch gate); add-on server sync not yet | same files in `mods/` |
 | Instant Play | built, tested with stand-in processes only (not with a real game) | same start / adopt / release behaviour |
-| Microsoft sign-in, tokens, skins (auth/*) | verified against a fake server (live sign-in never run); restore/refresh flow not compared | device-code flow, same account files |
+| Microsoft sign-in, tokens, skins (auth/*) | verified against a fake server (live sign-in never run); restore/refresh flow compared in the UI (gate/flows `restore`: 8 requests of the start equal, `account.json` equal) | device-code flow, same account files |
 | Doctor (doctor/*, incl. ClashResolver, learned rules) | verified (logic): 337 synthetic + 201 replayed cases identical to Java; UI dialogs not yet | saved crash reports give the same result |
 | Updater, app hop, repair, tester updates | verified on Linux decisions (90 scenarios); real install, Windows, macOS untested; release pipeline changes needed | old install updates itself |
-| Modrinth (search, install, modpacks, datapacks, schematics) | - | same files installed |
-| Client import (Lunar, Modrinth, CurseForge, NoRisk) | built; Modrinth lookups not verified | same imported set |
+| Modrinth (search, install, modpacks, datapacks, schematics) | part: mod search, versions, dependency, download and the sha1 lookup equal to Java through the UI (gate/flows `mods`, fake Modrinth, 2 POSTs / same jars; the recorded-assets file differs only through a Java race, see the flows section); modpack search is skipped in tour mode by Rust (Java asks); modpack install, datapacks, schematics not driven | same files installed |
+| Client import (Lunar, Modrinth, CurseForge, NoRisk) | built; Modrinth lookups verified (gate/net `clientimport`: identify + import against a fake Modrinth, same requests and files) | same imported set |
 | Server pinger, MOTD, worlds / NBT, world import | verified: pinger, MOTD, worlds / NBT / import | same parsed values |
 | Server API: social, friends, party, news, store, coins, tester, referrals | verified: requests identical to Java on a fake server; party controller not compared | same requests |
-| Discord / single instance / logs / crash check | part: single instance verified both ways, logs and crash check built | |
+| Discord / single instance / logs / crash check | part: single instance verified both ways, logs and crash check built; the Java launcher has no Discord presence (only the mod), nothing to port | |
 
 ## Screens (checked by screenshot + element positions)
 
@@ -57,7 +57,7 @@ Rules for porting agents: `launcher-rs/AGENTS.md`.
 | Media: clips, clip player, screenshots | built: with made-up clips and screenshots gallery 29/29 page boxes, screenshot viewer 19/19, AVI viewer with recap and trim bar 68/78 (playhead timing differs between the two drivers); FFmpeg player test (decode, seek, stop at trim end, silent clip); sound output, Clips Pro viewer UI, trimming / saving, share links, export, delete not run | gate/app 05f-clips, scripts/media.txt with VELO_GATE_MEDIA=1 |
 | Settings pages, theme editor, colour picker, customize screens | built, compared offline: settings page 347/352 (only live memory numbers differ), theme editor 151/151, switch page 59/59; customize page boxes: title 156/156, pause 163/163, loading 100/100, menus 132/132, server list 110/111 after a tab click on both sides (the one box is the clicked button, still hovered in Rust); screens.json / glass.json byte for byte after the same clicks; preview text looks heavier (engine); file pickers not driven (gate steps 03-settings, 08-themes, 03c-customize-*, scripts/customize*.txt) |
 | Sign-in, onboarding, client import, system check | part: sign-in dialog and account page built (account page 114/114 boxes; sign-in compared by eye); client import page 59/59; first-run guide frame 71/72, steps 333/338, 319/324, 327/332, steps 3-4 compared by eye; launcher tour first stop 18/21 frame boxes, page behind it 127/127, and by eye (step 41-launcher-tour; later stops not compared); system check built, not compared (gate steps 07-account, 07b-signin, 09-switch, 09b/09c-firstrun) |
-| Crash report, Doctor dialog and panel, repair, error, confirm, bug report, report questions | built: Doctor section on the profile page, confirm dialog 10/10, crash report dialog 50/50 and bug report dialog 43/44 boxes compared (steps 09-crash, 10d-bugreport); Doctor dialog before Play, repair, error, report questions and launcher error card built, not compared (a UI-thread panic after start still ends the program; a panic during start-up is caught and handed to the report form; a forced panic was caught and the launcher stayed up, the form window itself was not seen) |
+| Crash report, Doctor dialog and panel, repair, error, confirm, bug report, report questions | built: Doctor section on the profile page, confirm dialog 10/10, crash report dialog 50/50 and bug report dialog 43/44 boxes compared (steps 09-crash, 10d-bugreport); Doctor dialog before Play, repair, error, report questions and launcher error card built, not compared (a UI-thread panic after start is caught by the window loop (velo-ui `Guarded`, gate/flows/panic.sh: logged, card offered, all 24 pages still came up); a panic during start-up is caught and handed to the report form; a forced panic was caught and the launcher stayed up, the form window itself was not seen) |
 | Testing page and **tester window** (tester builds) | built: the Tester window (test plan, report form with files / drop / paste, My reports, Known issues, Logs, Results for owners) as its own window; boxes of the pages equal Java's except an invisible nav icon (plan 68/71, report 47/51, mine 31/34, known 31/34, logs 53/56 - gate/app/wincmp.py, offline with a made-up plan); the what's-new / update-ready cards and the start-up update check are built, not compared; sending reports, uploads, replies, downloads not run (they POST to the server); the in-launcher Testing page of Java is not reachable in Java either (the nav row opens the window) | gate/app steps tw-*, scripts/tester.txt |
 | Owner views (players, reports, previews, partners), Velo+ pages | built: panel with Cosmetics / Bundles (list, editor) / Collections / Players / Partner servers / Reports; page boxes 05h/08c 440/481, bundles 218/259, bundle editor 327/370 (nav rows 1 px taller in Java, date picker parts); aura / kill-effect thumbnails drawn; nothing that POSTs was run (save, give coins, bans); Velo+ page 228/228 (Store) | gate/app 05h-owner, 08c-08e |
 | Offline banner, toasts, skeletons, scroll keeping, popovers | built: offline banner boxes equal in every compare (top bar + banner 50/50); popovers compared (top bar row); **toasts** checked in code: all 68 Java `Toasts.show` calls against Rust (`gate/audit/toasts.py`: 10 had another icon / colour, so another sound, fixed; 0 differ now), no box compare (no toast appears offline in a script step); **scroll keeping** is now `shell/scroll_keeper.rs` = `ScrollKeeper` (pixels, horizontal too, follows growing content until a scroll / click / 2.5 s, "same page" = root type + first label), read side by side, no pixel gate (timing); skeletons mirrored, no stable frame to compare | gate/app (every offline compare), gate/audit |
@@ -118,3 +118,75 @@ page owner combo (4 px), VersionMigration's "Couldn't check the mods" path, wind
 | Linux build and run | part: `gate/app/smoke.sh` runs the whole launcher offscreen with motion on (53 steps) and in a real window inside a virtual KWin (24 pages), no panic, no error line. Debug builds draw 3D on the CPU and are slow; release build, packaging and a real desktop session not run |
 | Windows build (CI only from here) | untested until CI |
 | macOS build (CI only from here) | untested until CI |
+
+## Flows that send, panics, packaging (2026-12-01)
+
+**gate/flows** (`gate/flows/run.py <flow>...`, flows in `flows.py`): the same click / type script drives the Java launcher
+(virtual KWin) and the Rust launcher (offscreen) against the fake internet of gate/net (loopback only, the real session
+handshake runs, fake tokens, throwaway homes in `~/.cache/velo-rs-gate/app-flows`). Compared: every POST / PUT / DELETE in
+order (method, path, query, body, headers except content-length), the files left under `instances/` (or `config/`), and as
+information the GETs. The Rust side trusts the fake CA only in debug builds (`GATE_CA`, `velo_core::download::gate_tls`).
+
+| Flow | Result |
+|---|---|
+| store-item | same: wishlist on / off, gift (3 POSTs) |
+| coins | same: 9 POSTs: claim daily / quest, coin packs (checkout), owner tools (apply coins, give / remove item, give everything, look up) |
+| social | same: 5 POSTs: hide me, friend request, accept, message, party create |
+| news | same: poll editor (create poll) and post editor (publish), 2 POSTs |
+| owner | same: 6 POSTs: cosmetic save, feature collection, bundle turn off, collection save, player look up |
+| report | same: player report with category and text |
+| restore | same for the 8 requests of the start (expired Minecraft token renewed from the saved refresh token: MS token, XBL, XSTS, Minecraft login, profile, challenge / join / verify, heartbeat); `account.json` equal. Only the shutdown differs: Java sends `session/end` and saves the window placement, the gate's Rust run ends without the stop path |
+| mods | requests equal (search, versions, dependency, downloads, sha1 lookup) and the same jars installed; `installed-mods.json` differs because of a **Java bug** (below; timing-dependent, seen in one run, in which Java recorded only the dependency) |
+
+Not driven: both launchers run with `-Dvelo.launcherTour`, which turns on Java's `StoreApi.DEMO` / `NewsApi.DEMO` (canned store GETs, everything shown as owned, `redeemReferral`, `advent` and `openAdvent` answer locally without a request, `StoreApi.java:753,595,231,239`). So buying (no unowned item exists in that mode; the coins pill shows the demo 1,340, not the fake wallet's 500), referral redeem, advent doors and news voting send nothing on either side. Running without the tour flag is the next step (give FlowDump its own output property; mind the first-run screen chooser, `LauncherApp.java:436`). Also not driven: buying with coins from an item page (needs the
+buy dialog's own stock), Tebex checkout (opens a browser), referral redeem, claiming the advent door, voting, skin / cloak
+upload, tester window sends, bug report with files, report questions replies, share codes, party chat / friend chat typed
+into the real chat boxes (the message POST of friend chat is covered), profile code dialogs. The API calls behind them are
+already equal in gate/net (store 83 lines / 79 requests, news, tester, social, misc, share, services). Datapack and
+schematic installs were not driven: only mods, with a dependency, were.
+
+**Reference build**: the flows (and gate/net `clientimport`) ran against Java launcher **1.6.2.2**, because `launcher-app/1.6.1.5` no longer exists in `~/.velo-client-dev/` (set `VELO_GATE_APP`); AGENTS.md and the older gates still name 1.6.1.5.
+
+**Harness-only GET differences** (informational, not requests that matter): Rust's tour mode skips `report_questions::watch` (`!app.tour`, app.rs) and the library modpack search (`if tour`), so Java's `reports/questions` and modpack-search GETs have no Rust twin; the Rust run ends through `gate::run` without the stop path, so `session/end` and the window placement file are missing there (the real close path in `main.rs` calls `app::stop_social()` and `save_window_placement`). Unexplained and not chased: Java-only `cosmetics/catalog`, Rust-only `project/*/members` and `servers/profiles` in single runs.
+
+**Defects found**
+* Java and Rust (fixed in Rust, `velo-core` `installed_assets.rs`): `InstalledAssetStore.record` / `forget`
+  (`InstalledAssetStore.java:100-114`) is an unguarded read-modify-write, and `installWithDependencies`
+  (`InstanceDetailView.java:1976-1987`) installs the mod and its dependencies on two threads: the later save drops the
+  other's entry (gate: Java recorded only Fabric API, not Sodium). Rust now takes a process-wide lock.
+* Rust only, fixed: the Owner tools sent `itemId: ""` / `target: ""` for an empty box where Java sends `null`
+  (`admin_item_or_null`); "Feature" sent `collection: null` for "Newest" where Java sends `""`; the file-record
+  step collapsed duplicate checksums differently from Java's LinkedHashMap (three identical jars sent three identical hashes).
+* Rust writes `cache/verified-files.tsv` after a client import / modpack / profile share (Java only after a game
+  launch, `GameLauncher.java:402`). Harmless speed-up, left as is, ignored by the gates.
+
+**UI-thread panic** (`velo-ui/src/app.rs` `Guarded`): every call the window loop makes into the UI is wrapped in
+`catch_unwind`; a panic ends that call only, is logged, and (through `launcher_errors::install`) offers the "Something went
+wrong" card; more than 100 in 5 s gives up. `gate/flows/panic.sh` (real window in a virtual KWin, `-Dvelo.forcePanic=4000`):
+the panic was caught, then all 24 pages of the smoke run still came up. Start-up panics still go to the report form.
+
+**Core gaps checked** (gate/net `clientimport`: Java `ClientImport.identify` + `importInto` vs Rust, fake Modrinth): same
+3 lookups (`version_files`, `version_files/update`, `projects`), same download, same file in the profile, same lines
+(hash order and which jar is "n-th" follow each side's own HashMap order and are normalised). Search / versions / install of
+mods in the UI: see the `mods` flow. Modpack install and datapack / schematic installs not driven. Add-on server sync: the
+endpoints are equal in gate/net (store, services); the file sync into profiles was not run. Discord: the Java **launcher**
+has no Discord presence (only the mod, `DiscordPresenceModule`), so there is nothing to port. Party controller (invite pop-up, mod sync, follow launch), logs / crash check, datapack and schematic installs are not verified. Instant Play with a real
+game and file pickers (native / portal dialogs) cannot run in a headless gate: not verified. Updater: unchanged,
+system gate (90 scenarios).
+
+**Packaging** (written, not run in CI, not pushed): `launcher-rs/packaging/package-native.sh <version>` builds the
+binary, `resources/` (gamejars, modconfig, pets, store, wings) and `velo-launcher-app.json` (`kind native`, `platform`,
+`javaFeature`, `binary`, `files`) into `velo-client-launcher-<v>-native-<platform>.zip` (what `app_update.rs` unpacks into
+`launcher-native/<v>/`), plus a first-install tar.gz with a jlink runtime. Checked: a debug build of the zip is accepted by
+`install_zip` (71 files, staged, current.txt set; `velo-system/examples/native_zip_check.rs`) and rejected for a wrong
+platform, a wrong Java feature (manifest edited) and a missing manifest. `.github/workflows/package-launcher-native.yml`
+builds on the four runners (Linux deb-less tar.gz, Windows Inno Setup around the same folder, macOS ad-hoc signed .app and dmg);
+`cargo check --target` was not run: only `x86_64-unknown-linux-gnu` is installed.
+
+**Release pipeline changes still needed**: (1) the release job must upload the `-native-` zips next to the Java `-app-`
+zips (Rust launchers look for `velo-client-launcher-<v>-native-<platform>.zip`; Java ones keep `-app-`); (2) `packaging/aur`
+and the `.deb` need a Rust variant (the workflow only makes tar.gz / exe / dmg: no `.deb`, so Debian installs would fall
+back to nothing); (3) the Inno template's Java-specific bits (runtime folder, `jpackage` exe name) were only
+token-substituted, not test-compiled; (4) Linux runner packages (alsa, fontconfig, GL, X11 / Wayland dev) are listed from
+the crates' needs, unproven; (5) the tester workflow (`tester-build.yml`) has no native twin yet; (6) macOS notarisation
+stays ad hoc as before; (7) `VELO_LAUNCHER_VERSION` must equal the tag (the binary compares it with the release).

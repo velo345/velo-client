@@ -82,6 +82,7 @@ fn update(ui: &mut Ui) {
     if !changed {
         return;
     }
+    crate::perf::mark(format!("render_gate active={now}"));
     if now {
         for a in with(|s| std::mem::take(&mut s.paused)) {
             if ui.animation_status(a) == Status::Paused {

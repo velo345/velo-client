@@ -7,7 +7,6 @@ import os, sys, time
 
 comm, tag, out = sys.argv[1:4]
 tick = os.sysconf('SC_CLK_TCK')
-btime = next(int(l.split()[1]) for l in open('/proc/stat') if l.startswith('btime'))
 
 
 def find():
@@ -33,7 +32,8 @@ if pid is None:
     sys.exit(1)
 with open(out, 'w') as f:
     stat = open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()
-    f.write(f'start {int((btime + int(stat[19]) / tick) * 1000)}\n')
+    up = float(open('/proc/uptime').read().split()[0])
+    f.write(f'start {int((time.time() - up + int(stat[19]) / tick) * 1000)}\n')
     f.flush()
     while time.time() < deadline:
         try:
@@ -46,6 +46,16 @@ with open(out, 'w') as f:
                     pss = int(l.split()[1])
             f.write(f'{int(time.time() * 1000)} {rss} {pss} {int(stat[11]) + int(stat[12])} {stat[17]}\n')
             f.flush()
+            if os.environ.get('PERF_THREADS'):
+                with open(out + '.threads', 'a') as th:
+                    for t in os.listdir(f'/proc/{pid}/task'):
+                        try:
+                            ts = open(f'/proc/{pid}/task/{t}/stat').read()
+                            name = ts.split('(', 1)[1].rsplit(')', 1)[0]
+                            r = ts.rsplit(')', 1)[1].split()
+                            th.write(f'{int(time.time() * 1000)} {t} {name.replace(" ", "_")} {int(r[11]) + int(r[12])}\n')
+                        except OSError:
+                            pass
         except OSError:
             f.write(f'gone {int(time.time() * 1000)}\n')
             break

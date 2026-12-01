@@ -122,6 +122,12 @@ pub fn saved_server<'a>(servers: &'a [SavedServer], address: &str) -> Option<&'a
     servers.iter().find(|s| s.address().eq_ignore_ascii_case(address))
 }
 
+/// `homeTargetServerName` / `describeRunningTarget`: the saved name of this exact address (case matters here, unlike
+/// [`server_name_for`]), else the address itself.
+pub fn saved_name_exact(env: &Env, address: &str) -> String {
+    servers(env).iter().find(|s| s.address() == address).and_then(|s| s.name.clone()).unwrap_or_else(|| address.to_string())
+}
+
 /// `serverNameFor`.
 pub fn server_name_for(env: &Env, address: &str) -> String {
     saved_server(&servers(env), address).and_then(|s| s.name.clone()).unwrap_or_else(|| address.to_string())

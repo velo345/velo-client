@@ -8,10 +8,12 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 mode=${1:-rust}; kind=${2:-smoke}
 [ "$mode" = java ] && kind=${2:-idle}
+# the made-up home: smoke (default), empty, corrupt (broken JSON everywhere), data (Java-written data layer fixtures)
+seed=${SEED:-smoke}; [ "$mode" = rust ] && [ -z "${SEED:-}" ] && seed=$kind
 scratch=$HOME/.cache/velo-rs-gate/perf
 homes=$HOME/.cache/velo-rs-gate/app-perf        # (the fixture scripts only write below "velo-rs-gate/app*")
-out=$scratch/$mode-$kind
-home=$homes/home-$mode-$kind
+out=$scratch/$mode-$kind${SEED:+-$SEED}
+home=$homes/home-$mode-$kind${SEED:+-$SEED}
 res=$HOME/.cache/velo-rs-gate/app/resources
 bin=$here/../../target/release/velo-launcher
 JH=/usr/lib/jvm/java-25-amazon-corretto
@@ -20,7 +22,7 @@ hi=${HOME_IDLE:-60}; si=${STATIC_IDLE:-30}
 tag=perf$$
 rm -rf "$out"; mkdir -p "$out" "$homes" "$scratch/runtime"
 rm -rf "$home"
-case "$kind" in
+case "$seed" in
 	empty) mkdir -p "$home" ;;
 	corrupt)
 		"$here/../app/fixtures.py" "$home" >/dev/null && "$here/../app/smoke-seed.py" "$home"

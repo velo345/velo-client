@@ -590,9 +590,12 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
                             handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(bulk_progress, value));
                         };
                         install::download_and_record_alert(&env, &id, kind, &folder, newest, asset.filename.as_deref(), &sink);
+                        // what was just installed is the newest one: the refresh needn't ask Modrinth again
                         let key = cache_key(&id, &mc, kind, asset.project_id.as_deref().unwrap_or(""));
-                        LATEST_CACHE_PUT.with(|_| {});
-                        let _ = key;
+                        let newest = newest.clone();
+                        handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |_| {
+                            LATEST_CACHE.with(|c| c.borrow_mut().insert(key, (Some(newest), Instant::now())));
+                        });
                     }
                 },
                 move |ui, ()| {
@@ -672,10 +675,6 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     ui.set_margin(selection.bar(), (0.0, 0.0, 14.0, 0.0));
     selection.install_keys(ui, layered);
     (layered, refresh)
-}
-
-thread_local! {
-    static LATEST_CACHE_PUT: () = const { () };
 }
 
 fn cache_key(id: &str, mc: &str, kind: Kind, project: &str) -> String {
@@ -815,10 +814,25 @@ fn add_rows_in_batches(ui: &mut Ui, list: NodeId, rows: Vec<Box<dyn FnOnce(&mut 
     ui.run_later(move |ui| step(ui, list, generation, rest));
 }
 
+/// `clearReadOnly`: files copied over from other launchers are sometimes read-only on Windows, which stops a delete.
+fn clear_read_only(file: &Path) {
+    #[cfg(windows)]
+    if let Ok(meta) = std::fs::metadata(file) {
+        let mut permissions = meta.permissions();
+        if permissions.readonly() {
+            permissions.set_readonly(false);
+            let _ = std::fs::set_permissions(file, permissions);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = file;
+}
+
 fn set_file_enabled(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, enable: bool, refresh: &Refresh) {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let target = if enable { enabled_name(&name) } else if is_disabled(&name) { name.clone() } else { format!("{name}{DISABLED_SUFFIX}") };
     if target != name {
+        clear_read_only(file);
         if let Err(e) = std::fs::rename(file, file.with_file_name(&target)) {
             explain_file_problem(ui, &pack.instance, file, if enable { "turn on" } else { "turn off" }, &e);
         }
@@ -840,6 +854,7 @@ fn enabled_toggle(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, ref
 
 /// Deletes a mod/pack file, saying why when it can't.
 pub fn delete_file(ui: &mut Ui, instance: &Instance, file: &Path) -> bool {
+    clear_read_only(file);
     match std::fs::remove_file(file) {
         Ok(()) => true,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,

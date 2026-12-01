@@ -173,6 +173,21 @@ impl App {
         self.state.borrow_mut().current_page = Some(page);
     }
 
+    /// The page on screen right now, to ask later "still the same page?" (Java compares `currentPage` with what it was).
+    pub fn current_page_token(&self) -> Option<Rc<dyn Fn(&mut Ui)>> {
+        self.state.borrow().current_page.clone()
+    }
+
+    /// `if (currentPage == page) page.run()`: shows the page again only if nothing else was opened meanwhile.
+    pub fn rerun_if_still_on(&self, ui: &mut Ui, token: &Option<Rc<dyn Fn(&mut Ui)>>) {
+        let now = self.state.borrow().current_page.clone();
+        if let (Some(a), Some(b)) = (&now, token) {
+            if Rc::ptr_eq(a, b) {
+                a(ui);
+            }
+        }
+    }
+
     pub fn rerun_current_page(&self, ui: &mut Ui) {
         let page = self.state.borrow().current_page.clone();
         match page {
@@ -272,7 +287,8 @@ impl App {
                 Some(instance) => screens::instance::show(self, ui, &instance),
                 None => screens::library::show(self, ui),
             },
-            other => screens::not_ported::show(self, ui, other),
+            // `navigate`'s `default -> showHome()`
+            _ => home::show(self, ui),
         }
     }
 
@@ -664,6 +680,11 @@ impl App {
         shell.top_bar.set_notification_dot(ui, update || social || self.unread_news() > 0);
     }
 
+    /// `availableUpdate = null` (the Settings button's test channel starts a fresh check).
+    pub fn clear_available_update(&self) {
+        self.state.borrow_mut().available_update = None;
+    }
+
     pub fn available_update(&self) -> Option<Release> {
         self.state.borrow().available_update.clone()
     }
@@ -726,12 +747,7 @@ impl App {
                     let folder = app.updater.log_file().parent().map(std::path::Path::to_path_buf);
                     screens::error_dialog::show(ui, "Update didn't install", problem, None, folder);
                 }
-                {
-                    let mut s = app.state.borrow_mut();
-                    s.available_update = checked.available.clone();
-                    s.required_update = checked.required.clone().filter(|_| checked.available.is_some());
-                }
-                app.refresh_notification_dot(ui);
+                app.apply_update_check(ui, &checked);
                 if let (Some(policy), Some(release)) = (app.required_update(), checked.available.clone()) {
                     // a hotfix everyone needs: don't wait for the bell
                     screens::update_dialog::show(ui, release, Some(policy.message.unwrap_or_default()));
@@ -743,6 +759,16 @@ impl App {
                 }
             },
         );
+    }
+
+    /// What both `checkForUpdates` callers (start-up and Settings) do first: remember the release and policy, redraw the bell.
+    pub fn apply_update_check(&self, ui: &mut Ui, checked: &velo_system::update_flow::Checked) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.available_update = checked.available.clone();
+            s.required_update = checked.required.clone().filter(|_| checked.available.is_some());
+        }
+        self.refresh_notification_dot(ui);
     }
 
     pub fn required_update(&self) -> Option<velo_system::update_service::Policy> {
@@ -1043,6 +1069,13 @@ impl App {
         }
     }
 
+    /// `trimWanted = true`.
+    pub fn want_trim(&self) {
+        if let Some(i) = self.idle.borrow_mut().as_mut() {
+            i.want_trim();
+        }
+    }
+
     fn idle_action(self: &Rc<Self>, ui: &mut Ui, action: Option<idle::Action>) {
         match action {
             Some(idle::Action::EnterIdle) => {
@@ -1088,7 +1121,8 @@ impl App {
             });
         }
         let root = self.shell().layers;
-        for kind in [EventType::MousePressed, EventType::MouseMoved, EventType::KeyPressed, EventType::Scroll] {
+        // `InputEvent.ANY`: every mouse, key and scroll event counts as the player being there
+        for kind in [EventType::MousePressed, EventType::MouseReleased, EventType::MouseMoved, EventType::MouseDragged, EventType::KeyPressed, EventType::KeyReleased, EventType::KeyTyped, EventType::Scroll] {
             let app = self.clone();
             ui.add_event_filter(root, kind, move |_, _| {
                 if let Some(i) = app.idle.borrow_mut().as_mut() {
@@ -1367,7 +1401,9 @@ fn auto_launch(ui: &mut Ui, target: String, attempt: u32) {
 
 /// `startLauncher`: the window with the splash, the first profile, then the rest once the intro has played.
 pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
+    velo_ui::perf::mark("begin");
     let splash = build_splash(app, ui, offscreen);
+    velo_ui::perf::mark("splash_built");
     let first_start = {
         let alert = std::sync::Mutex::new(ui.handle());
         startup::ensure_default_profile(&app.env, app.net.server().as_ref(), move |name, why| {
@@ -1452,7 +1488,13 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
         // what you own decides which bodywear is shown on the 3D players
         velo_core::data::wear::LISTENERS.run();
     }));
-    app.net.store.on_plus_change(post(ui, |a, ui| a.apply_backdrop(ui)));
+    // only what Velo+ changes on Home: the name tag (badge, Name Style) and a member's own background
+    app.net.store.on_plus_change(post(ui, |a, ui| {
+        a.apply_backdrop(ui);
+        if a.active_page() == "home" {
+            home::refresh_tag(a, ui);
+        }
+    }));
     let heads = post(ui, |a, ui| a.refresh_account_badge(ui));
     app.net.heads.on_change(move |uuid| {
         let _ = uuid;

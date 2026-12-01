@@ -187,8 +187,10 @@ pub fn attach(app_: &Rc<App>, ui: &mut Ui, stage: NodeId, slot: NodeId, tag: Opt
 pub fn account_changed(ui: &mut Ui) {
     let Some(session) = app().session() else { return };
     cosmetic_ui::forget_skin();
-    cosmetic_ui::skin(ui, Some(session), |ui, skin| {
-        let Some(skin) = skin else { return };
+    let who = session.uuid.clone();
+    cosmetic_ui::skin(ui, Some(session), move |ui, skin| {
+        // the account changed again while the skin was on its way
+        let Some(skin) = skin.filter(|_| app().session().is_some_and(|s| s.uuid == who)) else { return };
         with(|s| s.skin = Some(skin));
         refresh(ui);
     });

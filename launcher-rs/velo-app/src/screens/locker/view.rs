@@ -178,9 +178,11 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_active_page(ui, "locker");
     // the server's wings catalog, and the page again if it changed
     let env = app_.env.clone();
-    widgets::background(ui, move || wings::refresh(&env), |ui, changed| {
-        if changed && app().active_page() == "locker" {
-            app().rerun_current_page(ui);
+    let page = app_.current_page_token();
+    widgets::background(ui, move || wings::refresh(&env), move |ui, changed| {
+        if changed {
+            super::super::store::art::forget_wings();
+            app().rerun_if_still_on(ui, &page);
         }
     });
     refresh_owned(ui);
@@ -197,6 +199,9 @@ pub fn refresh_owned(ui: &mut Ui) {
     let env = app().env.clone();
     let before = store.owned();
     let loaded_before = store.wallet_loaded();
+    // whatever page is open now (Java captures `currentPage`), not only the Locker: a wallet that arrives on connect
+    // also redraws the Store
+    let page = app().current_page_token();
     widgets::background(
         ui,
         move || {
@@ -211,9 +216,9 @@ pub fn refresh_owned(ui: &mut Ui) {
             }
             false
         },
-        |ui, changed| {
-            if changed && app().active_page() == "locker" {
-                app().rerun_current_page(ui);
+        move |ui, changed| {
+            if changed {
+                app().rerun_if_still_on(ui, &page);
             }
         },
     );

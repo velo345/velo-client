@@ -91,8 +91,13 @@ pub fn save_all(env: &Env, instance_id: &str, kind: Kind, assets: &[InstalledAss
     store::write(&file(env, instance_id, kind), assets)
 }
 
+/// One read-modify-write at a time. Java's `record` / `forget` have no such guard: an install and its dependencies run on
+/// two threads, and the second save then drops the first one's entry (seen in gate/flows `mods`). Not mirrored on purpose.
+static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Records/replaces one asset's metadata (matched by filename).
 pub fn record(env: &Env, instance_id: &str, kind: Kind, asset: InstalledAsset) -> io::Result<()> {
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut assets = load_all(env, instance_id, kind);
     assets.retain(|a| a.filename != asset.filename);
     assets.push(asset);
@@ -100,6 +105,7 @@ pub fn record(env: &Env, instance_id: &str, kind: Kind, asset: InstalledAsset) -
 }
 
 pub fn forget(env: &Env, instance_id: &str, kind: Kind, filename: &str) -> io::Result<()> {
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut assets = load_all(env, instance_id, kind);
     let before = assets.len();
     assets.retain(|a| a.filename.as_deref() != Some(filename));

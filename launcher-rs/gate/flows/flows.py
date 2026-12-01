@@ -209,3 +209,25 @@ FLOWS['explore'] = dict(http=MODRINTH + BASE_RULES, script=[
     'x2 type:field#1=sodium;enter;wait:2500',
     'x3 text:Add;wait:3000',
 ])
+
+
+# ---- sign-in restore: an expired Minecraft token is renewed with the saved Microsoft refresh token at start ----
+MS_TOKEN = r'POST login\.microsoftonline\.com/consumers/oauth2/v2\.0/token'
+FLOWS['restore'] = dict(keep_background=True, tree=('config',), seed={
+    'config/account.json': json.dumps({'accounts': [{'minecraftAccessToken': 'old-token', 'accessTokenExpiresAtEpochMillis': 1000,
+        'microsoftRefreshToken': 'fake-refresh', 'uuid': ME, 'username': 'TestPlayer'}], 'activeUuid': ME}, indent=2)},
+    http=[
+        r(MS_TOKEN, j({'access_token': 'ms-new', 'refresh_token': 'rt-new'}), body_has='refresh_token=fake-refresh'),
+        r(r'POST user\.auth\.xboxlive\.com/user/authenticate', j({'Token': 'xbl-1', 'DisplayClaims': {'xui': [{'uhs': 'uhs1'}]}})),
+        r(r'POST xsts\.auth\.xboxlive\.com/xsts/authorize', j({'Token': 'xsts-1', 'DisplayClaims': {'xui': [{'uhs': 'uhs2'}]}})),
+        r(r'POST api\.minecraftservices\.com/authentication/login_with_xbox', j({'access_token': 'mc-new', 'expires_in': 86400})),
+        r(r'GET api\.minecraftservices\.com/minecraft/profile', j({'id': ME, 'name': 'TestPlayer', 'skins': []})),
+    ] + BASE_RULES, script=['s-first wait:9000', 's0 wait:3000'])
+
+
+FLOWS['explore'] = dict(script=[
+    'x-first class:nav-item#3;wait:1500',
+    'x0 class:nav-item#3;wait:1500;text:Wings;wait:1500;class:tile#1;wait:1500',
+    'x1 class:nav-item#3;wait:1500;text:Cloaks;wait:1500;class:tile#0;wait:1500',
+    'x2 class:nav-item#3;wait:1500;text:Auras;wait:1500;class:tile#0;wait:1500',
+])

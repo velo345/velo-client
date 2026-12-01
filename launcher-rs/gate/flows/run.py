@@ -171,6 +171,15 @@ def show(e):
     return text, json.dumps(headers, sort_keys=True), body
 
 
+MISSES = re.compile(r'gate script: nothing matches[^\n]*|flow: no text field[^\n]*|\bException\b[^\n]*|panicked at[^\n]*')
+
+
+def misses(name, side):
+    """Steps that found nothing to press / type into, and exceptions: a flow that did nothing must not pass as 'same'."""
+    path = work / f'{side}-{name}.log'
+    return sorted({m.group(0)[:120] for m in MISSES.finditer(path.read_text(errors='replace'))}) if path.exists() else []
+
+
 def diff(title, a, b):
     lines = list(difflib.unified_diff(a, b, 'java', 'rust', lineterm='', n=1))
     if lines:
@@ -198,7 +207,7 @@ def main():
             rlog, code = run_rust(name, flow, rust_only)
         rtree = tree(homes / 'home-rust', flow.get('tree', ('instances',)))
         rreq = requests(rlog)
-        rmut = [show(e) for e in rreq if MUTATING.match(e['request']) and not BACKGROUND.match(e['request'])]
+        rmut = [show(e) for e in rreq if MUTATING.match(e['request']) and (flow.get('keep_background') or not BACKGROUND.match(e['request']))]
         if jlog is None:
             print(f'{name}: rust sent {len(rmut)} mutating requests (exit {code})')
             for r in rmut:
@@ -206,7 +215,7 @@ def main():
             continue
         jtree = tree(homes / 'home-java', flow.get('tree', ('instances',)))
         jreq = requests(jlog)
-        jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and not BACKGROUND.match(e['request'])]
+        jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and (flow.get('keep_background') or not BACKGROUND.match(e['request']))]
         ok = diff('mutating requests', [f'{m[0]} {m[2]}' for m in jmut], [f'{m[0]} {m[2]}' for m in rmut])
         ok = diff('mutating request headers', [f'{m[0]} {m[1]}' for m in jmut], [f'{m[0]} {m[1]}' for m in rmut]) and ok
         jget = sorted({norm(e['request']) for e in jreq if e['request'].startswith('GET ')})
@@ -216,6 +225,11 @@ def main():
         changed = sorted(set(jtree) | set(rtree))
         ok = diff('files left behind (new or changed against the start)', [f'{f}: {jtree[f]}' for f in changed if jtree.get(f) != seed_tree.get(f)],
                   [f'{f}: {rtree[f]}' for f in changed if rtree.get(f) != seed_tree.get(f)]) and ok
+        for side in ('java', 'rust'):
+            found = [m for m in misses(name, side) if not any(k in m for k in flow.get('allow_log', ()))]
+            if found:
+                print(f'  {side.upper()} LOG PROBLEMS: ' + ' | '.join(found[:6]))
+                ok = False
         ok = ok and code == 0 and (len(jmut) > 0 or flow.get('tree_only'))
         print(f'{"same" if ok else "FAILED"}: {name}  ({len(jmut)} java / {len(rmut)} rust mutating requests, rust exit {code})')
         bad += not ok

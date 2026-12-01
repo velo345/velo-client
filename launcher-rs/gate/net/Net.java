@@ -87,6 +87,7 @@ public class Net {
 			case "share" -> share();
 			case "services" -> services();
 			case "ipv6" -> call("partners", StoreApi::partners);
+			case "clientimport" -> clientImport();
 			default -> throw new IllegalArgumentException(scenario);
 		}
 		Platform.flush();
@@ -537,6 +538,23 @@ public class Net {
 			PartyModSync.restore(instance("mine"), s -> out("status", s));
 			return "ok";
 		});
+	}
+
+	/** ClientImport's Modrinth lookups (identify, the bulk "update" lookup, library checks) and what an import installs. */
+	static void clientImport() throws Exception {
+		Path home = Path.of(System.getProperty("user.home"));
+		Path ext = home.resolve("ext");
+		var source = new net.veloclient.launcher.data.ClientImport.Source("Other launchers", "Gate", ext, ext.resolve("mods"), "1.20.1", "forge", null, null);
+		List<Path> jars;
+		try (var files = Files.list(ext.resolve("mods"))) {
+			jars = files.sorted().toList();
+		}
+		var identified = net.veloclient.launcher.data.ClientImport.identify(jars);
+		jars.forEach(j -> out("identify", j.getFileName() + " " + (identified.get(j) == null ? "null" : identified.get(j).id() + " " + identified.get(j).title())));
+		String result = net.veloclient.launcher.data.ClientImport.importInto(source,
+				new net.veloclient.launcher.data.ClientImport.Options(false, false, true, false, false, false, false), "mine", "1.21.11", line -> out("progress", line), f -> { });
+		out("result", result);
+		tree("imported", "mine");
 	}
 
 	static void tree(String name, String id) throws Exception {

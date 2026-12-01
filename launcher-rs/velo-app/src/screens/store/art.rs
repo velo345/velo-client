@@ -15,11 +15,17 @@ use velo_ui::image::Image;
 use velo_ui::prelude::*;
 use velo_ui::render_gate;
 
+thread_local! {
+    static PREVIEWS: RefCell<HashMap<String, Image>> = RefCell::default();
+}
+
+/// `UiImages.forgetWings`: after the catalog downloaded new art.
+pub fn forget_wings() {
+    PREVIEWS.with(|p| p.borrow_mut().clear());
+}
+
 /// `UiImages.wingPreview`.
 pub fn wing_preview(id: &str) -> Option<Image> {
-    thread_local! {
-        static PREVIEWS: RefCell<HashMap<String, Image>> = RefCell::default();
-    }
     if let Some(i) = PREVIEWS.with(|p| p.borrow().get(id).cloned()) {
         return Some(i);
     }
@@ -28,7 +34,6 @@ pub fn wing_preview(id: &str) -> Option<Image> {
     Some(image)
 }
 
-/// `UiImages.forgetWings`.
 pub fn wing_image_view(ui: &mut Ui, id: &str, height: f64) -> NodeId {
     let picture = ui.image_view(wing_preview(id));
     ui.set_fit_height(picture, height);

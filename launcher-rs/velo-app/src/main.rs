@@ -96,6 +96,7 @@ fn main() {
         Startup::Run(started) => started,
         Startup::Exit => return,
     };
+    velo_ui::perf::mark("startup_done");
     let boot = app::Boot {
         env,
         net,
@@ -108,6 +109,7 @@ fn main() {
     let result = velo_ui::app::run(ui, move |ui| {
         app::start(ui, boot);
         // dev only (gate/flows/panic.sh): a handler that panics on the UI thread, N ms after the start
+        #[cfg(debug_assertions)]
         if let Some(ms) = flags::get("velo.forcePanic").and_then(|v| v.parse::<f64>().ok()) {
             widgets::later(ui, ms, |_| panic!("forced panic on the UI thread"));
         }

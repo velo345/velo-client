@@ -87,12 +87,14 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_active_page(ui, "store");
     // the server's wings catalog (new pairs, prices, what's for sale), then the page again if it changed
     let env = app_.env.clone();
+    let page = app_.current_page_token();
     widgets::background(
         ui,
         move || wings::refresh(&env),
-        |ui, changed| {
-            if changed && app().active_page() == "store" {
-                app().rerun_current_page(ui);
+        move |ui, changed| {
+            if changed {
+                art::forget_wings();
+                app().rerun_if_still_on(ui, &page);
             }
         },
     );

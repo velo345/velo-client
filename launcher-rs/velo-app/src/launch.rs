@@ -324,10 +324,18 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     let games = app.games.clone();
     let env = app.env.clone();
     let handle = ui.handle();
+    let tester = app.net.tester.clone();
     std::thread::spawn(move || {
         let handle = handle;
         let started_at = Instant::now();
-        match games.launch(&instance, &account(&session), &listener, server.as_deref()) {
+        // Java catches Throwable here ("an OutOfMemoryError / missing class used to leave Play pressed for good"): a panic
+        // in the launch is the same kind of thing
+        let launched = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| games.launch(&instance, &account(&session), &listener, server.as_deref())))
+            .unwrap_or_else(|payload| {
+                let text = payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned());
+                Err(anyhow::anyhow!("{}", text.unwrap_or_else(|| "the launch stopped unexpectedly".into())))
+            });
+        match launched {
             Ok(result) => {
                 let running = games.register(instance.clone(), &result, server.as_deref());
                 data::record_quick_launch(&env, &id, server.as_deref());
@@ -342,10 +350,33 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                         minimize_when_game_window_opens(ui, started);
                     }
                 });
+                if env.dev {
+                    // tester build: count the launch for the owner's tester overview
+                    let mut event = velo_net::social::TesterApi::event_of("launch", &env.app_version);
+                    event["mc"] = data::version_of(&instance).into();
+                    tester.event(event);
+                }
                 log::info(format!("[play] {name}: game process {} started", result.process.pid()));
                 let exit = result.process.wait();
                 let ran = started_at.elapsed();
                 log::info(format!("[play] {name}: game exited with {exit} after {} s", ran.as_secs()));
+                if env.dev {
+                    // ...and how long they played, with the Velo modules that were on
+                    let mut event = velo_net::social::TesterApi::event_of("session", &env.app_version);
+                    event["minutes"] = (ran.as_millis() as f64 / 60000.0).into();
+                    if let Some(modules) = crate::screens::bug_report::active_modules(&velo_core::instance::paths::game_dir(&env, &id)) {
+                        event["modules"] = modules.into();
+                    }
+                    tester.event(event);
+                }
+                // the game closed: the launcher comes back at once (it was minimized on launch), the Doctor takes its time
+                handle.run_later(move |ui| {
+                    let app = crate::app::app();
+                    app.check_account_skin(ui);
+                    if data::settings(&app.env).minimize_on_launch && running::running().is_empty() {
+                        ui.set_iconified(app.shell().win, false);
+                    }
+                });
                 let stopped = running.was_stopped();
                 let started_millis = velo_net::auth::session::now_millis() - ran.as_millis() as i64;
                 // the Doctor learns from every run: fixes that helped, crashes that came back
@@ -360,11 +391,6 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 }
                 let log_file = result.log_file.clone();
                 handle.run_later(move |ui| {
-                    let app = crate::app::app();
-                    app.check_account_skin(ui);
-                    if data::settings(&app.env).minimize_on_launch && running::running().is_empty() {
-                        ui.set_iconified(app.shell().win, false);
-                    }
                     // a non-zero exit after a deliberate Stop is expected - not a crash
                     if exit != 0 && !stopped {
                         crate::screens::crash_report::show(ui, instance.clone(), exit, started_millis, Some(log_file), Rc::new(relaunch_after_fix));

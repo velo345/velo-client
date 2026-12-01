@@ -64,6 +64,11 @@ fn show_advent(ui: &mut Ui) {
     crate::screens::advent::show_from_home(ui, true);
 }
 
+/// `session != null || System.getProperty("velo.tourParty") != null`: the party lobby and chat belong on Home.
+fn party_shown(signed_in: bool) -> bool {
+    signed_in || velo_system::flags::get("velo.tourParty").is_some()
+}
+
 fn footer_text(app: &App) -> String {
     let state = if app.session().is_none() { "SIGNED OUT" } else { "READY" };
     format!("VELO {}  ·  {state}", app.env.app_version.to_uppercase())
@@ -92,7 +97,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
 
     let (stage, tag_column) = player_stage(app, ui);
     // your party stands beside you
-    let lobby = if session.is_some() { party_lobby::wrap(ui, stage) } else { stage };
+    let lobby = if party_shown(session.is_some()) { party_lobby::wrap(ui, stage) } else { stage };
     ui.set_vgrow(lobby, Priority::Always);
 
     let below = match &target {
@@ -121,7 +126,6 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
 
     let center = ui.vbox(0.0, &[top_row, lobby, play_column]);
     ui.set_min_width(center, 0.0);
-    // (the sale strip in the top bar, `SaleUi.banner`, is not ported yet)
 
     let right = ui.vbox(12.0, &[]);
     ui.set_min_width(right, 300.0);
@@ -147,7 +151,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     );
     ui.add(right, friends);
     // party chat at the bottom of the column while you're in a party (hides itself otherwise)
-    let chat = session.is_some().then(|| add_party_chat(ui, right));
+    let chat = party_shown(session.is_some()).then(|| add_party_chat(ui, right));
 
     let right_scroll = ui.scroll_pane(Some(right));
     ui.set_fit_to_height(right_scroll, true);
@@ -284,7 +288,7 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
         let advent = advent_button(ui);
         ui.add(home.top_row, advent);
     }
-    let party = now.is_some();
+    let party = party_shown(now.is_some());
     match home.party_chat {
         None if party => {
             let (push, chat) = add_party_chat(ui, home.right);
@@ -326,6 +330,24 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
     home.tag_column = column;
     app.set_home(Some(home));
     true
+}
+
+/// `refreshHomeTag`: swaps Home's name tag for a fresh one (Velo+ badge / Name Style changed), cross-faded.
+pub fn refresh_tag(app: &Rc<App>, ui: &mut Ui) {
+    let Some(home) = app.home() else { return };
+    let Some(name) = app.session().map(|s| s.username).or_else(crate::screens::home_player::tour_name) else { return };
+    if app.active_page() != "home" || !ui.exists(home.tag_column) {
+        return;
+    }
+    let children = ui.children(home.tag_column);
+    // the first child is the player's slot when there is no tag (children: [tag, slot])
+    if children.len() < 2 {
+        return;
+    }
+    let fresh = widgets::name_tag(ui, &name, widgets::badge_id(app.net.store.is_plus_cached()));
+    ui.dispose(children[0]);
+    ui.insert(home.tag_column, 0, fresh);
+    fade_in(ui, fresh, 260.0);
 }
 
 fn fade_in(ui: &mut Ui, node: NodeId, ms: f64) {

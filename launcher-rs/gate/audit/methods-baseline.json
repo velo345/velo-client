@@ -1,0 +1,3726 @@
+{
+ "AppVersion.java": [
+  [
+   25,
+   "load",
+   "private static",
+   2
+  ],
+  [
+   41,
+   "loadDev",
+   "private static",
+   2
+  ]
+ ],
+ "ClassPreloader.java": [
+  [
+   20,
+   "start",
+   "static",
+   0
+  ],
+  [
+   46,
+   "classNames",
+   "private static",
+   0
+  ]
+ ],
+ "LauncherApp.java": [
+  [
+   252,
+   "startLauncher",
+   "private",
+   40
+  ],
+  [
+   708,
+   "runScreenshotTour",
+   "private",
+   40
+  ],
+  [
+   1071,
+   "logStartup",
+   "private",
+   40
+  ],
+  [
+   1104,
+   "startFpsLog",
+   "private static",
+   40
+  ],
+  [
+   1131,
+   "runTourStep",
+   "private",
+   40
+  ],
+  [
+   1220,
+   "warmUp3d",
+   "private",
+   40
+  ],
+  [
+   1273,
+   "countNodes",
+   "private static",
+   40
+  ],
+  [
+   1288,
+   "buildTopBar",
+   "private",
+   40
+  ],
+  [
+   1365,
+   "showTesting",
+   "private",
+   40
+  ],
+  [
+   1373,
+   "testerStartup",
+   "private",
+   40
+  ],
+  [
+   1431,
+   "globalSearchEntries",
+   "private",
+   40
+  ],
+  [
+   1496,
+   "buildLaunchBar",
+   "private",
+   40
+  ],
+  [
+   1611,
+   "refreshLaunchBarSocial",
+   "private",
+   40
+  ],
+  [
+   1781,
+   "playMenuRow",
+   "private",
+   40
+  ],
+  [
+   1974,
+   "describeRunningTarget",
+   "private",
+   40
+  ],
+  [
+   2033,
+   "installQuietTrim",
+   "private",
+   40
+  ],
+  [
+   2050,
+   "enterIdle",
+   "private",
+   40
+  ],
+  [
+   2065,
+   "leaveIdle",
+   "private",
+   40
+  ],
+  [
+   2150,
+   "homeSearchEntries",
+   "private",
+   40
+  ],
+  [
+   2206,
+   "orderedLaunchTargetsForHome",
+   "private",
+   40
+  ],
+  [
+   2240,
+   "homeTargetServerName",
+   "private",
+   40
+  ],
+  [
+   2249,
+   "safeWhatsNew",
+   "private",
+   40
+  ],
+  [
+   2265,
+   "checkSale",
+   "private",
+   40
+  ],
+  [
+   2326,
+   "maybeShowAdvent",
+   "private",
+   40
+  ],
+  [
+   2383,
+   "showHome",
+   "private",
+   40
+  ],
+  [
+   2561,
+   "addHomePartyChat",
+   "private",
+   40
+  ],
+  [
+   2574,
+   "refreshHomeForAccount",
+   "private",
+   40
+  ],
+  [
+   2648,
+   "insertHomeSale",
+   "private",
+   40
+  ],
+  [
+   2677,
+   "homeLaunchInto",
+   "private",
+   40
+  ],
+  [
+   2801,
+   "homeChip",
+   "private",
+   40
+  ],
+  [
+   2862,
+   "homeNewsCard",
+   "private",
+   40
+  ],
+  [
+   2879,
+   "homePlayerStage",
+   "private",
+   40
+  ],
+  [
+   3023,
+   "playHomeEmote",
+   "private",
+   40
+  ],
+  [
+   3034,
+   "refreshHomeTag",
+   "private",
+   40
+  ],
+  [
+   3051,
+   "refreshHomePlayer",
+   "private",
+   40
+  ],
+  [
+   3094,
+   "showCustomize",
+   "private",
+   40
+  ],
+  [
+   3160,
+   "homeBackgroundRow",
+   "private",
+   40
+  ],
+  [
+   3252,
+   "buildHomeHero",
+   "private",
+   40
+  ],
+  [
+   3375,
+   "heroStat",
+   "private",
+   40
+  ],
+  [
+   3406,
+   "fillVeloLiveStats",
+   "private",
+   40
+  ],
+  [
+   3433,
+   "showVeloLive",
+   "private static",
+   40
+  ],
+  [
+   3442,
+   "pingHomeStats",
+   "private",
+   40
+  ],
+  [
+   3469,
+   "homePartyLine",
+   "private",
+   40
+  ],
+  [
+   3501,
+   "playedLine",
+   "private",
+   40
+  ],
+  [
+   3511,
+   "pingHomePill",
+   "private",
+   40
+  ],
+  [
+   3533,
+   "homePartyPill",
+   "private",
+   40
+  ],
+  [
+   3548,
+   "buildHomeWhatsNew",
+   "private",
+   40
+  ],
+  [
+   3585,
+   "buildHomeRecent",
+   "private",
+   40
+  ],
+  [
+   3631,
+   "homeTargetTile",
+   "private",
+   40
+  ],
+  [
+   3687,
+   "fadeTo",
+   "private static",
+   40
+  ],
+  [
+   3698,
+   "webColor",
+   "private static",
+   40
+  ],
+  [
+   3756,
+   "startHomeArcade",
+   "private",
+   40
+  ],
+  [
+   3801,
+   "arcadePlayingChanged",
+   "private",
+   40
+  ],
+  [
+   3834,
+   "arcadeFullscreen",
+   "private",
+   40
+  ],
+  [
+   3921,
+   "disposeHomeArcade",
+   "private",
+   40
+  ],
+  [
+   3942,
+   "loadHomePlayerModel",
+   "private",
+   40
+  ],
+  [
+   3974,
+   "homeProfileIconImage",
+   "private",
+   40
+  ],
+  [
+   3992,
+   "homeDetailsLine",
+   "private",
+   40
+  ],
+  [
+   4005,
+   "profileMenuItems",
+   "private",
+   40
+  ],
+  [
+   4025,
+   "profileMenu",
+   "private",
+   40
+  ],
+  [
+   4103,
+   "showAccountProfile",
+   "private",
+   40
+  ],
+  [
+   4160,
+   "showServers",
+   "private",
+   40
+  ],
+  [
+   4253,
+   "serversAside",
+   "private",
+   40
+  ],
+  [
+   4271,
+   "buildServerRow",
+   "private",
+   40
+  ],
+  [
+   4517,
+   "applyServerFavicon",
+   "private",
+   40
+  ],
+  [
+   4734,
+   "showFriends",
+   "private",
+   40
+  ],
+  [
+   4789,
+   "clickFriendRow",
+   "private",
+   40
+  ],
+  [
+   4799,
+   "runFriendsDemo",
+   "private",
+   40
+  ],
+  [
+   4987,
+   "discoverJoiner",
+   "private",
+   40
+  ],
+  [
+   5126,
+   "newsHost",
+   "private",
+   40
+  ],
+  [
+   5184,
+   "showCosmetics",
+   "private",
+   40
+  ],
+  [
+   5248,
+   "refreshWingsCatalog",
+   "private",
+   40
+  ],
+  [
+   5264,
+   "showAuraDetail",
+   "private",
+   40
+  ],
+  [
+   5286,
+   "showKillFxDetail",
+   "private",
+   40
+  ],
+  [
+   5308,
+   "showPetDetail",
+   "private",
+   40
+  ],
+  [
+   5330,
+   "showWearDetail",
+   "private",
+   40
+  ],
+  [
+   5352,
+   "showEmoteDetail",
+   "private",
+   40
+  ],
+  [
+   5374,
+   "showOwner",
+   "private",
+   40
+  ],
+  [
+   5380,
+   "showCoins",
+   "private",
+   40
+  ],
+  [
+   5402,
+   "showStore",
+   "private",
+   40
+  ],
+  [
+   5487,
+   "showWingDetail",
+   "private",
+   40
+  ],
+  [
+   5507,
+   "showStoreItemDetail",
+   "private",
+   40
+  ],
+  [
+   5539,
+   "showThemeEditor",
+   "private",
+   40
+  ],
+  [
+   5587,
+   "iconActionButton",
+   "private",
+   40
+  ],
+  [
+   5599,
+   "showInstanceDetail",
+   "private",
+   40
+  ],
+  [
+   5643,
+   "aiAccessCard",
+   "private",
+   40
+  ],
+  [
+   5701,
+   "soundAndGuidesCard",
+   "private",
+   40
+  ],
+  [
+   5766,
+   "startLauncherTour",
+   "public",
+   40
+  ],
+  [
+   5799,
+   "onboardingHost",
+   "private",
+   40
+  ],
+  [
+   5838,
+   "redeemPendingReferralSoon",
+   "private",
+   40
+  ],
+  [
+   5855,
+   "offerClientImport",
+   "private",
+   40
+  ],
+  [
+   5866,
+   "showClientImport",
+   "private",
+   40
+  ],
+  [
+   5873,
+   "createNewProfile",
+   "private",
+   40
+  ],
+  [
+   5894,
+   "editInstance",
+   "private",
+   40
+  ],
+  [
+   5942,
+   "duplicateInstance",
+   "private",
+   40
+  ],
+  [
+   5956,
+   "exportInstance",
+   "private",
+   40
+  ],
+  [
+   5987,
+   "importInstance",
+   "private",
+   40
+  ],
+  [
+   6029,
+   "confirmDeleteInstance",
+   "private",
+   40
+  ],
+  [
+   6043,
+   "renderInstanceIcon",
+   "private",
+   40
+  ],
+  [
+   6059,
+   "buildSidebarIcon",
+   "private",
+   40
+  ],
+  [
+   6098,
+   "launchFromCommandLine",
+   "private",
+   40
+  ],
+  [
+   6153,
+   "launchInstance",
+   "private",
+   40
+  ],
+  [
+   6166,
+   "launchWithProgress",
+   "private",
+   40
+  ],
+  [
+   6430,
+   "stackTraceOf",
+   "private static",
+   40
+  ],
+  [
+   6516,
+   "refreshPartyStrip",
+   "private",
+   40
+  ],
+  [
+   6529,
+   "showLibrary",
+   "private",
+   40
+  ],
+  [
+   6755,
+   "filterChip",
+   "private",
+   40
+  ],
+  [
+   6768,
+   "iconTint",
+   "private",
+   40
+  ],
+  [
+   6780,
+   "libraryTile",
+   "private",
+   40
+  ],
+  [
+   6928,
+   "showReferrals",
+   "private",
+   40
+  ],
+  [
+   6938,
+   "showMedia",
+   "private",
+   40
+  ],
+  [
+   7140,
+   "updateActions",
+   "private",
+   40
+  ],
+  [
+   7223,
+   "showSettings",
+   "private",
+   40
+  ],
+  [
+   7621,
+   "settingsCard",
+   "private",
+   40
+  ],
+  [
+   7636,
+   "sectionBox",
+   "private",
+   40
+  ],
+  [
+   7645,
+   "wrapGlass",
+   "private",
+   40
+  ],
+  [
+   7652,
+   "sectionSubtitle",
+   "private",
+   40
+  ]
+ ],
+ "NativeCrashCheck.java": [
+  [
+   90,
+   "applySafeGraphics",
+   "private static",
+   1
+  ]
+ ],
+ "NativeMemory.java": [
+  [
+   20,
+   "find",
+   "private static",
+   1
+  ]
+ ],
+ "doctor/CrashAnalyzer.java": [
+  [
+   884,
+   "physicalMb",
+   "private static",
+   1
+  ]
+ ],
+ "doctor/Doctor.java": [
+  [
+   415,
+   "byFile",
+   "private static",
+   19
+  ]
+ ],
+ "doctor/FixRunner.java": [
+  [
+   111,
+   "clearFabricCache",
+   "private static",
+   1
+  ]
+ ],
+ "doctor/ModScanner.java": [
+  [
+   88,
+   "read",
+   "private static",
+   2
+  ]
+ ],
+ "doctor/Planner.java": [
+  [
+   109,
+   "alreadyChosen",
+   "private static",
+   1
+  ]
+ ],
+ "doctor/Rules.java": [
+  [
+   380,
+   "physicalMemoryMb",
+   "private static",
+   5
+  ]
+ ],
+ "doctor/Snapshot.java": [
+  [
+   139,
+   "normalizedMc",
+   "private",
+   9
+  ]
+ ],
+ "instance/BuiltinIcons.java": [
+  [
+   96,
+   "toRgba",
+   "private static",
+   3
+  ]
+ ],
+ "instance/ProfileArchive.java": [
+  [
+   62,
+   "addDirectoryIfPresent",
+   "private static",
+   2
+  ],
+  [
+   99,
+   "extractEntry",
+   "private static",
+   2
+  ]
+ ],
+ "data/AuraCatalog.java": [
+  [
+   110,
+   "read",
+   "private static",
+   1
+  ]
+ ],
+ "data/ClientImport.java": [
+  [
+   78,
+   "countWorlds",
+   "private",
+   1
+  ],
+  [
+   811,
+   "modrinthVersion",
+   "private static",
+   1
+  ]
+ ],
+ "data/DatapackRegistry.java": [
+  [
+   34,
+   "file",
+   "private static",
+   1
+  ]
+ ],
+ "data/EmoteCatalog.java": [
+  [
+   198,
+   "read",
+   "private static",
+   1
+  ]
+ ],
+ "data/GifFrames.java": [
+  [
+   170,
+   "normalizeDelay",
+   "private static",
+   1
+  ],
+  [
+   175,
+   "readScreenSize",
+   "private static",
+   1
+  ],
+  [
+   192,
+   "findChild",
+   "private static",
+   1
+  ],
+  [
+   200,
+   "intAttr",
+   "private static",
+   1
+  ],
+  [
+   215,
+   "deepCopy",
+   "private static",
+   1
+  ]
+ ],
+ "data/KillFxCatalog.java": [
+  [
+   144,
+   "read",
+   "private static",
+   1
+  ]
+ ],
+ "data/LauncherSettings.java": [
+  [
+   95,
+   "file",
+   "private static",
+   3
+  ],
+  [
+   122,
+   "copy",
+   "public static",
+   3
+  ]
+ ],
+ "data/OgBadgeSetting.java": [
+  [
+   21,
+   "file",
+   "private static",
+   1
+  ],
+  [
+   25,
+   "read",
+   "private static",
+   1
+  ],
+  [
+   41,
+   "write",
+   "private static synchronized",
+   1
+  ]
+ ],
+ "data/PetsSetting.java": [
+  [
+   23,
+   "inSeason",
+   "private static",
+   1
+  ]
+ ],
+ "data/PlayTimeStore.java": [
+  [
+   35,
+   "get",
+   "public static synchronized",
+   3
+  ]
+ ],
+ "data/PlusBadgeSetting.java": [
+  [
+   17,
+   "file",
+   "private static",
+   1
+  ],
+  [
+   33,
+   "set",
+   "public static",
+   1
+  ]
+ ],
+ "data/QuickLaunchStore.java": [
+  [
+   38,
+   "loadAll",
+   "public static",
+   3
+  ],
+  [
+   66,
+   "save",
+   "private static",
+   3
+  ]
+ ],
+ "data/SavedServerStore.java": [
+  [
+   33,
+   "loadAll",
+   "public static",
+   1
+  ],
+  [
+   50,
+   "seedForNewPlayer",
+   "private static",
+   1
+  ],
+  [
+   65,
+   "saveAll",
+   "public static",
+   1
+  ]
+ ],
+ "data/VeloPaths.java": [
+  [
+   21,
+   "resolveRoot",
+   "private static",
+   6
+  ]
+ ],
+ "data/WingsCatalog.java": [
+  [
+   80,
+   "loadBundled",
+   "private static synchronized",
+   2
+  ]
+ ],
+ "theme/LauncherCustomThemeStore.java": [
+  [
+   62,
+   "asMap",
+   "public static",
+   2
+  ],
+  [
+   75,
+   "create",
+   "public static",
+   2
+  ],
+  [
+   92,
+   "update",
+   "public static",
+   2
+  ],
+  [
+   103,
+   "delete",
+   "public static",
+   2
+  ]
+ ],
+ "theme/ThemeRadii.java": [
+  [
+   55,
+   "update",
+   "private static",
+   3
+  ]
+ ],
+ "modrinth/ModrinthClient.java": [
+  [
+   189,
+   "versionByFileSha1",
+   "public static",
+   4
+  ],
+  [
+   237,
+   "galleryOrEmpty",
+   "public",
+   4
+  ],
+  [
+   241,
+   "categoriesOrEmpty",
+   "public",
+   4
+  ],
+  [
+   254,
+   "singleFacet",
+   "private static",
+   4
+  ],
+  [
+   261,
+   "wrapArray",
+   "private static",
+   4
+  ],
+  [
+   303,
+   "postRaw",
+   "private static",
+   4
+  ],
+  [
+   343,
+   "versionsByFileSha1",
+   "public static",
+   4
+  ]
+ ],
+ "auth/MicrosoftAuth.java": [
+  [
+   311,
+   "parseSeconds",
+   "private static",
+   5
+  ],
+  [
+   328,
+   "urlEncode",
+   "private static",
+   5
+  ]
+ ],
+ "net/MotdText.java": [
+  [
+   145,
+   "legacyColorAt",
+   "private static",
+   1
+  ]
+ ],
+ "net/ServerPinger.java": [
+  [
+   105,
+   "resolveSrv",
+   "private static",
+   2
+  ]
+ ],
+ "sandbox/Arcade.java": [
+  [
+   178,
+   "layoutChildren",
+   "protected",
+   7
+  ],
+  [
+   863,
+   "onMouse",
+   "private",
+   7
+  ],
+  [
+   883,
+   "hudButton",
+   "private",
+   7
+  ],
+  [
+   970,
+   "buildMenuContent",
+   "private",
+   7
+  ],
+  [
+   1061,
+   "volumeRow",
+   "private",
+   7
+  ],
+  [
+   1101,
+   "gameTile",
+   "private",
+   7
+  ],
+  [
+   1200,
+   "openCrafting",
+   "",
+   7
+  ],
+  [
+   1224,
+   "buildInventory",
+   "private",
+   7
+  ]
+ ],
+ "sandbox/ChipAudio.java": [
+  [
+   101,
+   "mixLoop",
+   "private",
+   5
+  ]
+ ],
+ "sandbox/Coop.java": [
+  [
+   229,
+   "drop",
+   "",
+   1
+  ],
+  [
+   254,
+   "write",
+   "private static",
+   1
+  ],
+  [
+   274,
+   "closeQuietly",
+   "private static",
+   1
+  ]
+ ],
+ "sandbox/Liquids.java": [
+  [
+   46,
+   "ky",
+   "private static",
+   4
+  ]
+ ],
+ "sandbox/SnakeGame.java": [
+  [
+   78,
+   "copy",
+   "private static",
+   2
+  ]
+ ],
+ "sandbox/Sprites.java": [
+  [
+   180,
+   "flyer",
+   "private static",
+   2
+  ],
+  [
+   294,
+   "limb",
+   "private static",
+   2
+  ]
+ ],
+ "sandbox/WorldGame.java": [
+  [
+   231,
+   "levelById",
+   "",
+   10
+  ],
+  [
+   1787,
+   "giveTo",
+   "private",
+   10
+  ]
+ ],
+ "modpack/ModpackInstaller.java": [
+  [
+   96,
+   "extractOverrides",
+   "private static",
+   1
+  ]
+ ],
+ "social/StoreApi.java": [
+  [
+   689,
+   "wishlistFile",
+   "private static",
+   13
+  ],
+  [
+   693,
+   "loadWishlist",
+   "private static synchronized",
+   13
+  ]
+ ],
+ "social/TesterApi.java": [
+  [
+   215,
+   "enc",
+   "private static",
+   8
+  ]
+ ],
+ "launch/AppUpdate.java": [
+  [
+   192,
+   "writeRetry",
+   "private static",
+   1
+  ],
+  [
+   215,
+   "deleteRetry",
+   "private static",
+   1
+  ],
+  [
+   229,
+   "deleteTreeRetry",
+   "private static",
+   1
+  ],
+  [
+   306,
+   "installedDir",
+   "private static",
+   1
+  ],
+  [
+   315,
+   "installedJavaOptions",
+   "private static",
+   1
+  ],
+  [
+   438,
+   "loadClass",
+   "protected",
+   1
+  ],
+  [
+   494,
+   "parseInt",
+   "private static",
+   1
+  ]
+ ],
+ "launch/AssetInstaller.java": [
+  [
+   32,
+   "readAssetIndexInfo",
+   "public static",
+   1
+  ]
+ ],
+ "launch/FabricApiInstaller.java": [
+  [
+   88,
+   "isOslJar",
+   "private static",
+   1
+  ],
+  [
+   97,
+   "installInto",
+   "public static",
+   1
+  ],
+  [
+   150,
+   "newestFor",
+   "static",
+   1
+  ],
+  [
+   248,
+   "isFabricApiJar",
+   "private static",
+   1
+  ]
+ ],
+ "launch/FabricMetaService.java": [
+  [
+   22,
+   "fetchLoaderProfile",
+   "public static",
+   1
+  ],
+  [
+   27,
+   "fetchLoaderProfile",
+   "public static",
+   1
+  ],
+  [
+   32,
+   "fetchUncached",
+   "private static",
+   1
+  ],
+  [
+   57,
+   "addLibraryUpgrades",
+   "private static",
+   1
+  ]
+ ],
+ "launch/FirstRunOptions.java": [
+  [
+   34,
+   "apply",
+   "public static",
+   1
+  ]
+ ],
+ "launch/ForeignClientJars.java": [
+  [
+   45,
+   "disableIn",
+   "public static",
+   1
+  ]
+ ],
+ "launch/GameDataPaths.java": [
+  [
+   20,
+   "root",
+   "private static",
+   0
+  ],
+  [
+   24,
+   "versionDir",
+   "public static",
+   0
+  ],
+  [
+   28,
+   "versionProfileFile",
+   "public static",
+   0
+  ],
+  [
+   40,
+   "assetIndexes",
+   "public static",
+   0
+  ],
+  [
+   44,
+   "assetObjects",
+   "public static",
+   0
+  ],
+  [
+   52,
+   "ensureDirectories",
+   "public static",
+   0
+  ]
+ ],
+ "launch/GameJars.java": [
+  [
+   155,
+   "currentBytes",
+   "static",
+   2
+  ],
+  [
+   169,
+   "hasOwnVulkan",
+   "public static",
+   2
+  ],
+  [
+   189,
+   "cacheIsCurrent",
+   "private static",
+   2
+  ],
+  [
+   202,
+   "installAddons",
+   "private static",
+   2
+  ]
+ ],
+ "launch/GameLauncher.java": [
+  [
+   71,
+   "launchParked",
+   "static",
+   4
+  ],
+  [
+   200,
+   "downloadLibraries",
+   "private static",
+   4
+  ],
+  [
+   229,
+   "startProcess",
+   "private static",
+   4
+  ],
+  [
+   463,
+   "buildClasspath",
+   "private static",
+   4
+  ]
+ ],
+ "launch/GameVersion.java": [
+  [
+   38,
+   "fabricLoaderVersion",
+   "public",
+   18
+  ],
+  [
+   42,
+   "fabricApiVersion",
+   "public",
+   18
+  ]
+ ],
+ "launch/GraphicsApi.java": [
+  [
+   52,
+   "chosenInLauncher",
+   "private static",
+   2
+  ],
+  [
+   113,
+   "needsOpenGl",
+   "static",
+   2
+  ],
+  [
+   182,
+   "isOpenGl",
+   "public static",
+   2
+  ]
+ ],
+ "launch/ImmediatelyFastConfig.java": [
+  [
+   28,
+   "fixIn",
+   "public static",
+   1
+  ]
+ ],
+ "launch/JavaRuntimeFallback.java": [
+  [
+   51,
+   "ensureAvailable",
+   "public static",
+   0
+  ],
+  [
+   102,
+   "readMarker",
+   "private static",
+   0
+  ],
+  [
+   110,
+   "deleteRecursively",
+   "private static",
+   0
+  ],
+  [
+   121,
+   "copyRuntimeTree",
+   "private static",
+   0
+  ]
+ ],
+ "launch/LegacyOptions.java": [
+  [
+   29,
+   "apply",
+   "public static",
+   1
+  ]
+ ],
+ "launch/LibraryResolver.java": [
+  [
+   60,
+   "coordinateKey",
+   "private static",
+   1
+  ]
+ ],
+ "launch/LoaderVersions.java": [
+  [
+   43,
+   "forInstance",
+   "public static",
+   1
+  ],
+  [
+   59,
+   "set",
+   "public static",
+   1
+  ],
+  [
+   74,
+   "resolveFor",
+   "public static",
+   1
+  ],
+  [
+   124,
+   "compare",
+   "public static",
+   1
+  ]
+ ],
+ "launch/MemoryPlanner.java": [
+  [
+   252,
+   "roundUp256",
+   "private static",
+   1
+  ],
+  [
+   382,
+   "readRenderDistance",
+   "public static",
+   1
+  ],
+  [
+   407,
+   "countFiles",
+   "private static",
+   1
+  ],
+  [
+   423,
+   "totalSystemMb",
+   "public static",
+   1
+  ],
+  [
+   432,
+   "availableSystemMb",
+   "public static",
+   1
+  ]
+ ],
+ "launch/MetaCache.java": [
+  [
+   29,
+   "getOrFetch",
+   "static",
+   1
+  ]
+ ],
+ "launch/MojangVersionService.java": [
+  [
+   24,
+   "fetchVersionDetail",
+   "public static",
+   1
+  ],
+  [
+   33,
+   "fetchOrnitheVersionDetail",
+   "public static",
+   1
+  ],
+  [
+   38,
+   "fetchVersionDetailUncached",
+   "private static",
+   1
+  ]
+ ],
+ "launch/NativesExtractor.java": [
+  [
+   102,
+   "deleteRetrying",
+   "private static",
+   1
+  ],
+  [
+   124,
+   "cleanOldFallbacks",
+   "private static",
+   1
+  ],
+  [
+   144,
+   "extractAll",
+   "private static",
+   1
+  ],
+  [
+   176,
+   "extractJar",
+   "private static",
+   1
+  ]
+ ],
+ "launch/OsRules.java": [
+  [
+   37,
+   "ruleApplies",
+   "private static",
+   1
+  ],
+  [
+   59,
+   "currentOsName",
+   "public static",
+   1
+  ]
+ ],
+ "launch/PerformanceModsInstaller.java": [
+  [
+   214,
+   "installInto",
+   "public static",
+   2
+  ],
+  [
+   410,
+   "firstThatFits",
+   "private static",
+   2
+  ],
+  [
+   541,
+   "modIdOf",
+   "private static",
+   2
+  ],
+  [
+   675,
+   "installedModIds",
+   "private static",
+   2
+  ],
+  [
+   680,
+   "enabledModIds",
+   "private static",
+   2
+  ]
+ ],
+ "launch/PlusAddons.java": [
+  [
+   241,
+   "disableMismatched",
+   "static",
+   2
+  ]
+ ],
+ "launch/UpdateService.java": [
+  [
+   317,
+   "installModUpdatesTracked",
+   "public static",
+   2
+  ],
+  [
+   402,
+   "macArch",
+   "static",
+   2
+  ],
+  [
+   420,
+   "runInstallerTracked",
+   "public static",
+   2
+  ]
+ ],
+ "launch/VerifiedFileIndex.java": [
+  [
+   35,
+   "loadOnce",
+   "private static",
+   1
+  ],
+  [
+   79,
+   "save",
+   "static synchronized",
+   1
+  ]
+ ],
+ "world/NbtReader.java": [
+  [
+   51,
+   "readCompoundBody",
+   "private static",
+   2
+  ],
+  [
+   63,
+   "readPayload",
+   "private static",
+   2
+  ],
+  [
+   115,
+   "skipString",
+   "private static",
+   2
+  ]
+ ],
+ "ui/AccountProfileView.java": [
+  [
+   74,
+   "withFreshSession",
+   "default",
+   2
+  ],
+  [
+   81,
+   "openReferrals",
+   "default",
+   2
+  ],
+  [
+   430,
+   "buildMostPlayed",
+   "private static",
+   2
+  ],
+  [
+   490,
+   "countFiles",
+   "private static",
+   2
+  ]
+ ],
+ "ui/AdventCalendar.java": [
+  [
+   482,
+   "rootMessage",
+   "private static",
+   2
+  ]
+ ],
+ "ui/AuraDetailView.java": [
+  [
+   38,
+   "openCoins",
+   "default",
+   1
+  ],
+  [
+   92,
+   "settingsPanel",
+   "static",
+   1
+  ]
+ ],
+ "ui/AuraFx.java": [
+  [
+   197,
+   "diskStamp",
+   "private static",
+   4
+  ],
+  [
+   217,
+   "diskFile",
+   "private static",
+   4
+  ],
+  [
+   348,
+   "projectKill",
+   "private static",
+   4
+  ],
+  [
+   637,
+   "facingFor",
+   "private static",
+   4
+  ],
+  [
+   785,
+   "clipHalf",
+   "private static",
+   4
+  ]
+ ],
+ "ui/BugReportDialog.java": [
+  [
+   399,
+   "orEmpty",
+   "private static",
+   2
+  ]
+ ],
+ "ui/ClientImportView.java": [
+  [
+   559,
+   "segment",
+   "private static",
+   1
+  ]
+ ],
+ "ui/Clipboards.java": [
+  [
+   45,
+   "tryJavaFx",
+   "private static",
+   1
+  ],
+  [
+   60,
+   "tryAwt",
+   "private static",
+   1
+  ],
+  [
+   72,
+   "tryClipExe",
+   "private static",
+   1
+  ]
+ ],
+ "ui/CoinsView.java": [
+  [
+   645,
+   "sectionLabel",
+   "private static",
+   2
+  ]
+ ],
+ "ui/CosmeticUi.java": [
+  [
+   135,
+   "viewerFrames",
+   "public static",
+   2
+  ]
+ ],
+ "ui/CosmeticsView.java": [
+  [
+   71,
+   "openStore",
+   "default",
+   3
+  ],
+  [
+   75,
+   "withFreshSession",
+   "default",
+   3
+  ],
+  [
+   121,
+   "showWingsTab",
+   "public static",
+   3
+  ],
+  [
+   125,
+   "showAurasTab",
+   "public static",
+   3
+  ],
+  [
+   129,
+   "showSkinsTab",
+   "public static",
+   3
+  ],
+  [
+   133,
+   "showNameStyleTab",
+   "public static",
+   3
+  ],
+  [
+   137,
+   "showEmotesTab",
+   "public static",
+   3
+  ],
+  [
+   141,
+   "showWearTab",
+   "public static",
+   3
+  ],
+  [
+   145,
+   "showKillFxTab",
+   "public static",
+   3
+  ],
+  [
+   384,
+   "wingsThumb",
+   "private static",
+   3
+  ],
+  [
+   394,
+   "auraThumb",
+   "private static",
+   3
+  ],
+  [
+   435,
+   "currentExtras",
+   "private static",
+   3
+  ],
+  [
+   439,
+   "putNonZero",
+   "private static",
+   3
+  ],
+  [
+   539,
+   "activeLoadoutFile",
+   "private static",
+   3
+  ],
+  [
+   543,
+   "activeLoadout",
+   "private static",
+   3
+  ],
+  [
+   555,
+   "setActiveLoadout",
+   "private static",
+   3
+  ],
+  [
+   604,
+   "loadoutsFile",
+   "private static",
+   3
+  ],
+  [
+   621,
+   "saveLoadouts",
+   "private static",
+   3
+  ],
+  [
+   892,
+   "removeEldestEntry",
+   "protected",
+   3
+  ],
+  [
+   912,
+   "restoreHandles",
+   "private static",
+   3
+  ],
+  [
+   1123,
+   "showBadgeTab",
+   "public static",
+   3
+  ],
+  [
+   1219,
+   "monoTag",
+   "private static",
+   3
+  ],
+  [
+   1225,
+   "monoName",
+   "private static",
+   3
+  ]
+ ],
+ "ui/CoverImageView.java": [
+  [
+   27,
+   "layoutChildren",
+   "protected",
+   0
+  ]
+ ],
+ "ui/CrashReportDialog.java": [
+  [
+   91,
+   "newest",
+   "private static",
+   2
+  ],
+  [
+   434,
+   "openFolder",
+   "private static",
+   2
+  ]
+ ],
+ "ui/CustomizeView.java": [
+  [
+   532,
+   "menuSettings",
+   "private",
+   2
+  ],
+  [
+   565,
+   "styleCard",
+   "private",
+   2
+  ],
+  [
+   647,
+   "playMenu",
+   "private",
+   2
+  ],
+  [
+   656,
+   "stepMenu",
+   "private",
+   2
+  ],
+  [
+   735,
+   "drawWindow",
+   "private",
+   2
+  ],
+  [
+   916,
+   "launcherSettings",
+   "private",
+   2
+  ],
+  [
+   1062,
+   "sliderF",
+   "private",
+   2
+  ],
+  [
+   1253,
+   "alignX",
+   "private static",
+   2
+  ],
+  [
+   1262,
+   "place",
+   "private",
+   2
+  ],
+  [
+   1459,
+   "drawLauncher",
+   "private",
+   2
+  ],
+  [
+   1809,
+   "fnum",
+   "private static",
+   2
+  ]
+ ],
+ "ui/DatapacksTabView.java": [
+  [
+   241,
+   "buildWorldPicker",
+   "private static",
+   1
+  ],
+  [
+   262,
+   "buildWorldCard",
+   "private static",
+   1
+  ],
+  [
+   302,
+   "buildManageView",
+   "private static",
+   1
+  ],
+  [
+   390,
+   "buildFileRow",
+   "private static",
+   1
+  ],
+  [
+   431,
+   "buildBrowseView",
+   "private static",
+   1
+  ],
+  [
+   500,
+   "buildDatapackCard",
+   "private static",
+   1
+  ],
+  [
+   572,
+   "showDatapackDetail",
+   "private static",
+   1
+  ],
+  [
+   635,
+   "pickAndInstall",
+   "private static",
+   1
+  ]
+ ],
+ "ui/DoctorPanel.java": [
+  [
+   382,
+   "fixOne",
+   "private",
+   2
+  ]
+ ],
+ "ui/DressedPlayer.java": [
+  [
+   28,
+   "equippedCapeFrames",
+   "private static",
+   3
+  ],
+  [
+   130,
+   "createOther",
+   "private static",
+   3
+  ],
+  [
+   151,
+   "createIdle",
+   "private static",
+   3
+  ]
+ ],
+ "ui/EmoteDetailView.java": [
+  [
+   22,
+   "openCoins",
+   "default",
+   1
+  ]
+ ],
+ "ui/ErrorDialog.java": [
+  [
+   94,
+   "showLaunchFailure",
+   "public static",
+   1
+  ],
+  [
+   117,
+   "findLatestCrashReport",
+   "private static",
+   1
+  ],
+  [
+   129,
+   "lastModified",
+   "private static",
+   1
+  ],
+  [
+   146,
+   "readTail",
+   "private static",
+   1
+  ],
+  [
+   155,
+   "openInFileManager",
+   "private static",
+   1
+  ]
+ ],
+ "ui/FlatSkin.java": [
+  [
+   21,
+   "render",
+   "public static",
+   0
+  ],
+  [
+   103,
+   "blend",
+   "private static",
+   0
+  ],
+  [
+   114,
+   "premultiply",
+   "private static",
+   0
+  ]
+ ],
+ "ui/FriendsView.java": [
+  [
+   649,
+   "buildRight",
+   "private",
+   3
+  ],
+  [
+   677,
+   "segment",
+   "private",
+   3
+  ],
+  [
+   867,
+   "buildRequests",
+   "private",
+   3
+  ],
+  [
+   898,
+   "buildBlocked",
+   "private",
+   3
+  ],
+  [
+   916,
+   "personRow",
+   "private",
+   3
+  ],
+  [
+   1015,
+   "sectionLabel",
+   "private",
+   3
+  ],
+  [
+   1054,
+   "accent",
+   "private static",
+   3
+  ]
+ ],
+ "ui/FxStallWatchdog.java": [
+  [
+   22,
+   "start",
+   "public static",
+   0
+  ]
+ ],
+ "ui/IconColorExtractor.java": [
+  [
+   25,
+   "fromNode",
+   "public static",
+   0
+  ],
+  [
+   36,
+   "fromImage",
+   "public static",
+   0
+  ],
+  [
+   82,
+   "clamp",
+   "private static",
+   0
+  ]
+ ],
+ "ui/InstanceDetailView.java": [
+  [
+   349,
+   "profileAside",
+   "private static",
+   4
+  ],
+  [
+   456,
+   "lazyTab",
+   "private static",
+   4
+  ],
+  [
+   475,
+   "buildPackTab",
+   "private static",
+   4
+  ],
+  [
+   697,
+   "showProjectDetail",
+   "private static",
+   4
+  ],
+  [
+   747,
+   "buildInstalledView",
+   "private static",
+   4
+  ],
+  [
+   940,
+   "builtInBadge",
+   "static",
+   4
+  ],
+  [
+   960,
+   "modrinthMatches",
+   "private static",
+   4
+  ],
+  [
+   1208,
+   "removeButton",
+   "private static",
+   4
+  ],
+  [
+   1217,
+   "buildEnabledToggle",
+   "private static",
+   4
+  ],
+  [
+   1256,
+   "clearReadOnly",
+   "",
+   0
+  ],
+  [
+   1283,
+   "buildKnownRow",
+   "private static",
+   4
+  ],
+  [
+   1357,
+   "buildUnknownRow",
+   "private static",
+   4
+  ],
+  [
+   1502,
+   "buildSearchView",
+   "private static",
+   4
+  ],
+  [
+   1664,
+   "buildSearchResultRow",
+   "private static",
+   4
+  ],
+  [
+   1719,
+   "text0",
+   "private static",
+   4
+  ],
+  [
+   1776,
+   "buildSearchResultCard",
+   "private static",
+   4
+  ],
+  [
+   2245,
+   "openInFileManager",
+   "public static",
+   4
+  ],
+  [
+   2254,
+   "loadingLabel",
+   "static",
+   4
+  ]
+ ],
+ "ui/KillFxDetailView.java": [
+  [
+   27,
+   "openCoins",
+   "default",
+   1
+  ]
+ ],
+ "ui/LaunchBar.java": [
+  [
+   344,
+   "setPlayInsets",
+   "public",
+   2
+  ],
+  [
+   422,
+   "preparingProperty",
+   "public",
+   2
+  ]
+ ],
+ "ui/LauncherCaches.java": [
+  [
+   35,
+   "trimAll",
+   "public static",
+   4
+  ]
+ ],
+ "ui/LauncherErrors.java": [
+  [
+   201,
+   "stackTrace",
+   "private static",
+   1
+  ],
+  [
+   217,
+   "openFolder",
+   "private static",
+   1
+  ]
+ ],
+ "ui/LoaderPicker.java": [
+  [
+   54,
+   "open",
+   "private static",
+   1
+  ]
+ ],
+ "ui/MediaView.java": [
+  [
+   102,
+   "buildGallery",
+   "private",
+   2
+  ],
+  [
+   544,
+   "num",
+   "private static",
+   2
+  ],
+  [
+   548,
+   "dbl",
+   "private static",
+   2
+  ]
+ ],
+ "ui/ModpacksTabView.java": [
+  [
+   63,
+   "buildStatusView",
+   "private static",
+   1
+  ],
+  [
+   105,
+   "sectionSubtitleLike",
+   "private static",
+   1
+  ],
+  [
+   115,
+   "buildBrowseView",
+   "private static",
+   1
+  ],
+  [
+   228,
+   "buildModpackCard",
+   "private static",
+   1
+  ]
+ ],
+ "ui/NamePreview.java": [
+  [
+   71,
+   "loadFonts",
+   "private static synchronized",
+   2
+  ]
+ ],
+ "ui/NameStyleEditor.java": [
+  [
+   443,
+   "toHex",
+   "private static",
+   1
+  ],
+  [
+   491,
+   "valueLabel",
+   "private static",
+   1
+  ]
+ ],
+ "ui/NativeWindowDrag.java": [
+  [
+   75,
+   "gdkWindow",
+   "private static",
+   1
+  ],
+  [
+   97,
+   "nativeWindow",
+   "private static",
+   1
+  ]
+ ],
+ "ui/NewsView.java": [
+  [
+   88,
+   "newestPublished",
+   "private static",
+   4
+  ],
+  [
+   184,
+   "editorForTour",
+   "public static",
+   4
+  ]
+ ],
+ "ui/OwnerPlayers.java": [
+  [
+   59,
+   "root",
+   "private",
+   2
+  ]
+ ],
+ "ui/OwnerPreviews.java": [
+  [
+   25,
+   "removeEldestEntry",
+   "protected",
+   2
+  ],
+  [
+   44,
+   "onFxThreadSoon",
+   "private static",
+   2
+  ],
+  [
+   54,
+   "drainFx",
+   "private static",
+   2
+  ],
+  [
+   163,
+   "remember",
+   "private static",
+   2
+  ],
+  [
+   170,
+   "wingsPicture",
+   "private static",
+   2
+  ]
+ ],
+ "ui/OwnerView.java": [
+  [
+   358,
+   "statusPill",
+   "private static",
+   2
+  ]
+ ],
+ "ui/ParticleBackground.java": [
+  [
+   160,
+   "drawCube",
+   "private",
+   1
+  ]
+ ],
+ "ui/PerformanceSettingsView.java": [
+  [
+   246,
+   "menuKeyCard",
+   "private static",
+   1
+  ]
+ ],
+ "ui/PetDetailView.java": [
+  [
+   17,
+   "openCoins",
+   "default",
+   1
+  ]
+ ],
+ "ui/PetSheetView.java": [
+  [
+   31,
+   "removeEldestEntry",
+   "protected",
+   1
+  ],
+  [
+   95,
+   "loadStill",
+   "private",
+   1
+  ],
+  [
+   156,
+   "sheetKey",
+   "private",
+   1
+  ],
+  [
+   191,
+   "stopTimerIfIdle",
+   "private static",
+   1
+  ]
+ ],
+ "ui/PlayerHeadView.java": [
+  [
+   61,
+   "hasTransparency",
+   "private static",
+   1
+  ],
+  [
+   73,
+   "blitLayer",
+   "private static",
+   1
+  ]
+ ],
+ "ui/PlayerSkin3DView.java": [
+  [
+   128,
+   "supports3d",
+   "public static",
+   2
+  ],
+  [
+   816,
+   "smooth",
+   "private static",
+   2
+  ],
+  [
+   822,
+   "spawn",
+   "private static",
+   2
+  ],
+  [
+   989,
+   "buildLayerVoxels",
+   "private static",
+   2
+  ],
+  [
+   1063,
+   "paletteUv",
+   "private static",
+   2
+  ],
+  [
+   1077,
+   "paletteTexture",
+   "private static",
+   2
+  ],
+  [
+   1090,
+   "addLayerFace",
+   "private static",
+   2
+  ],
+  [
+   1152,
+   "facePoint",
+   "private static",
+   2
+  ],
+  [
+   1211,
+   "copyOf",
+   "private static",
+   2
+  ],
+  [
+   1301,
+   "compositeSkin",
+   "private static",
+   2
+  ],
+  [
+   1323,
+   "blendPart",
+   "private static",
+   2
+  ],
+  [
+   1338,
+   "faceRectsPx",
+   "private static",
+   2
+  ],
+  [
+   1405,
+   "buildBoxMesh",
+   "private static",
+   2
+  ],
+  [
+   1453,
+   "addFace",
+   "private static",
+   2
+  ],
+  [
+   1477,
+   "toFloatArray",
+   "private static",
+   2
+  ],
+  [
+   1485,
+   "toIntArray",
+   "private static",
+   2
+  ]
+ ],
+ "ui/ProjectDetailView.java": [
+  [
+   284,
+   "statLabel",
+   "private static",
+   1
+  ],
+  [
+   341,
+   "accent",
+   "private static",
+   1
+  ]
+ ],
+ "ui/PromoCapture.java": [
+  [
+   71,
+   "start",
+   "private",
+   0
+  ],
+  [
+   195,
+   "hideCoins",
+   "private",
+   0
+  ],
+  [
+   234,
+   "save",
+   "private",
+   0
+  ]
+ ],
+ "ui/ReferralView.java": [
+  [
+   369,
+   "copyText",
+   "private static",
+   2
+  ]
+ ],
+ "ui/RemoteIconLoader.java": [
+  [
+   46,
+   "load",
+   "public static",
+   1
+  ],
+  [
+   67,
+   "fetchAndDecode",
+   "private static",
+   1
+  ]
+ ],
+ "ui/RenderGate.java": [
+  [
+   121,
+   "computeVisible",
+   "private static",
+   2
+  ],
+  [
+   153,
+   "activeProperty",
+   "public static",
+   2
+  ]
+ ],
+ "ui/RidgelineView.java": [
+  [
+   144,
+   "watchWindow",
+   "private",
+   4
+  ],
+  [
+   192,
+   "buildWinter",
+   "private",
+   4
+  ]
+ ],
+ "ui/RunningInstanceView.java": [
+  [
+   460,
+   "updateItem",
+   "protected",
+   1
+  ],
+  [
+   488,
+   "buildMods",
+   "private static",
+   1
+  ],
+  [
+   534,
+   "openFolder",
+   "private static",
+   1
+  ]
+ ],
+ "ui/SchematicsTabView.java": [
+  [
+   108,
+   "buildLocalView",
+   "private static",
+   1
+  ],
+  [
+   238,
+   "buildFileRow",
+   "private static",
+   1
+  ],
+  [
+   302,
+   "buildDependencyBanner",
+   "private static",
+   1
+  ],
+  [
+   342,
+   "buildBrowseView",
+   "private static",
+   1
+  ],
+  [
+   413,
+   "buildSchematicCard",
+   "private static",
+   1
+  ],
+  [
+   468,
+   "importDownloadedFile",
+   "private static",
+   1
+  ]
+ ],
+ "ui/ScrollKeeper.java": [
+  [
+   51,
+   "captureAll",
+   "public static",
+   4
+  ],
+  [
+   56,
+   "restoreAll",
+   "public static",
+   4
+  ]
+ ],
+ "ui/SignInDialog.java": [
+  [
+   85,
+   "show",
+   "public static",
+   1
+  ],
+  [
+   289,
+   "tryAwtDesktop",
+   "private static",
+   1
+  ],
+  [
+   301,
+   "tryOsCommand",
+   "private static",
+   1
+  ],
+  [
+   319,
+   "copyToClipboard",
+   "private static",
+   1
+  ]
+ ],
+ "ui/SkinsSection.java": [
+  [
+   137,
+   "fill",
+   "private static",
+   1
+  ],
+  [
+   207,
+   "currentCard",
+   "private static",
+   1
+  ],
+  [
+   393,
+   "copy",
+   "private static",
+   1
+  ]
+ ],
+ "ui/StoreItemDetailView.java": [
+  [
+   32,
+   "openCoins",
+   "default",
+   1
+  ],
+  [
+   93,
+   "findLibraryIdFor",
+   "private static",
+   1
+  ]
+ ],
+ "ui/StoreView.java": [
+  [
+   66,
+   "openCoins",
+   "default",
+   1
+  ],
+  [
+   70,
+   "openWings",
+   "default",
+   1
+  ],
+  [
+   74,
+   "openCosmetics",
+   "default",
+   1
+  ],
+  [
+   78,
+   "openOwner",
+   "default",
+   1
+  ],
+  [
+   82,
+   "openPet",
+   "default",
+   1
+  ],
+  [
+   86,
+   "openAura",
+   "default",
+   1
+  ],
+  [
+   90,
+   "openEmote",
+   "default",
+   1
+  ],
+  [
+   94,
+   "openKillFx",
+   "default",
+   1
+  ],
+  [
+   98,
+   "openWear",
+   "default",
+   1
+  ],
+  [
+   110,
+   "showEmotesTab",
+   "public static",
+   1
+  ],
+  [
+   115,
+   "showAurasTab",
+   "public static",
+   1
+  ],
+  [
+   120,
+   "showPlusTab",
+   "public static",
+   1
+  ],
+  [
+   136,
+   "showFeaturedTab",
+   "public static",
+   1
+  ],
+  [
+   395,
+   "wishlistAndLockerMin",
+   "private static",
+   1
+  ]
+ ],
+ "ui/TesterWindow.java": [
+  [
+   188,
+   "styleNav",
+   "private static",
+   4
+  ],
+  [
+   423,
+   "buildNumber",
+   "private static",
+   4
+  ],
+  [
+   533,
+   "openReportDialog",
+   "private static",
+   4
+  ],
+  [
+   554,
+   "reportPage",
+   "private static",
+   4
+  ],
+  [
+   1213,
+   "stopLogs",
+   "private static",
+   4
+  ]
+ ],
+ "ui/TestingView.java": [
+  [
+   59,
+   "load",
+   "private static",
+   2
+  ],
+  [
+   86,
+   "render",
+   "private static",
+   2
+  ],
+  [
+   216,
+   "buildCard",
+   "private static",
+   2
+  ],
+  [
+   280,
+   "testRow",
+   "private static",
+   2
+  ],
+  [
+   357,
+   "testersCard",
+   "private static",
+   2
+  ],
+  [
+   414,
+   "statChip",
+   "private static",
+   2
+  ],
+  [
+   439,
+   "section",
+   "private static",
+   2
+  ]
+ ],
+ "ui/ThemeEditorView.java": [
+  [
+   350,
+   "colorField",
+   "private static",
+   1
+  ],
+  [
+   455,
+   "css6",
+   "private static",
+   1
+  ],
+  [
+   544,
+   "lift",
+   "private static",
+   1
+  ]
+ ],
+ "ui/TopBar.java": [
+  [
+   178,
+   "buildSidebar",
+   "private",
+   2
+  ],
+  [
+   293,
+   "navRow",
+   "private",
+   2
+  ],
+  [
+   308,
+   "attachCount",
+   "private static",
+   2
+  ],
+  [
+   448,
+   "fadeables",
+   "private",
+   2
+  ],
+  [
+   479,
+   "animateReveal",
+   "private",
+   2
+  ],
+  [
+   502,
+   "searchField",
+   "public",
+   2
+  ],
+  [
+   550,
+   "fadeSelection",
+   "private",
+   2
+  ],
+  [
+   556,
+   "setNewsCount",
+   "public",
+   2
+  ],
+  [
+   564,
+   "setFriendsCount",
+   "public",
+   2
+  ]
+ ],
+ "ui/UiImages.java": [
+  [
+   22,
+   "removeEldestEntry",
+   "protected",
+   2
+  ],
+  [
+   92,
+   "forgetWings",
+   "",
+   0
+  ]
+ ],
+ "ui/UiMotion.java": [
+  [
+   257,
+   "holds3d",
+   "private static",
+   5
+  ]
+ ],
+ "ui/UiSounds.java": [
+  [
+   98,
+   "pick",
+   "private static",
+   2
+  ]
+ ],
+ "ui/VeloColorPicker.java": [
+  [
+   173,
+   "pickSv",
+   "private",
+   2
+  ],
+  [
+   179,
+   "pickHue",
+   "private",
+   2
+  ],
+  [
+   228,
+   "drawSv",
+   "private",
+   2
+  ],
+  [
+   258,
+   "drawHueBar",
+   "private",
+   2
+  ]
+ ],
+ "ui/VersionArt.java": [
+  [
+   60,
+   "prewarm",
+   "public static",
+   1
+  ],
+  [
+   218,
+   "grassSide",
+   "",
+   1
+  ],
+  [
+   235,
+   "read",
+   "private",
+   1
+  ],
+  [
+   312,
+   "smooth",
+   "private static",
+   1
+  ],
+  [
+   316,
+   "block",
+   "private static",
+   1
+  ],
+  [
+   342,
+   "meadow",
+   "private static",
+   1
+  ],
+  [
+   397,
+   "beach",
+   "private static",
+   1
+  ],
+  [
+   452,
+   "sulfurCave",
+   "private static",
+   1
+  ],
+  [
+   521,
+   "poplarForest",
+   "private static",
+   1
+  ]
+ ],
+ "ui/VersionDropdown.java": [
+  [
+   156,
+   "versionsFor",
+   "static",
+   2
+  ]
+ ],
+ "ui/VersionMigration.java": [
+  [
+   629,
+   "folderOf",
+   "private static",
+   1
+  ]
+ ],
+ "ui/VoxelArt.java": [
+  [
+   118,
+   "set",
+   "",
+   1
+  ],
+  [
+   135,
+   "lin",
+   "static",
+   1
+  ],
+  [
+   161,
+   "traceVoxels",
+   "private static",
+   1
+  ],
+  [
+   286,
+   "traceSprites",
+   "private static",
+   1
+  ],
+  [
+   417,
+   "cosineDir",
+   "private static",
+   1
+  ],
+  [
+   485,
+   "render",
+   "static",
+   1
+  ],
+  [
+   624,
+   "aces",
+   "private static",
+   1
+  ],
+  [
+   636,
+   "toSrgb",
+   "private static",
+   1
+  ]
+ ],
+ "ui/VoxelSceneryView.java": [
+  [
+   222,
+   "layoutChildren",
+   "protected",
+   0
+  ],
+  [
+   229,
+   "set",
+   "private",
+   0
+  ],
+  [
+   238,
+   "get",
+   "private",
+   0
+  ],
+  [
+   249,
+   "noise",
+   "private static",
+   0
+  ],
+  [
+   362,
+   "occludes",
+   "private static",
+   0
+  ],
+  [
+   416,
+   "buildFaces",
+   "private",
+   0
+  ],
+  [
+   455,
+   "cornerOcclusion",
+   "private",
+   0
+  ],
+  [
+   497,
+   "faceVisible",
+   "private static",
+   0
+  ],
+  [
+   504,
+   "textureFor",
+   "private static",
+   0
+  ],
+  [
+   519,
+   "buildAtlas",
+   "private",
+   0
+  ],
+  [
+   577,
+   "waterFrames",
+   "private static",
+   0
+  ],
+  [
+   612,
+   "pick",
+   "private static",
+   0
+  ],
+  [
+   627,
+   "texture",
+   "private",
+   0
+  ]
+ ],
+ "ui/WearDetailView.java": [
+  [
+   24,
+   "openCoins",
+   "default",
+   1
+  ]
+ ],
+ "ui/WindowChrome.java": [
+  [
+   67,
+   "maximizedProperty",
+   "public",
+   3
+  ],
+  [
+   76,
+   "windowedBounds",
+   "public",
+   3
+  ],
+  [
+   84,
+   "pointerX",
+   "private",
+   3
+  ],
+  [
+   95,
+   "pointerY",
+   "private",
+   3
+  ],
+  [
+   124,
+   "apply",
+   "private",
+   3
+  ],
+  [
+   373,
+   "animateTo",
+   "private",
+   3
+  ],
+  [
+   398,
+   "startMaximized",
+   "public",
+   3
+  ]
+ ],
+ "ui/WindowPlacement.java": [
+  [
+   139,
+   "fitMinimumToScreen",
+   "public static",
+   2
+  ],
+  [
+   157,
+   "screenUnderMouse",
+   "private static",
+   2
+  ]
+ ],
+ "ui/WingDetailView.java": [
+  [
+   30,
+   "openCoins",
+   "default",
+   1
+  ]
+ ],
+ "ui/Wings3D.java": [
+  [
+   361,
+   "stepLiving",
+   "private",
+   8
+  ]
+ ],
+ "ui/WorldsTabView.java": [
+  [
+   149,
+   "fill",
+   "private static",
+   1
+  ]
+ ],
+ "ui/glass/Backdrop.java": [
+  [
+   143,
+   "pixelView",
+   "private static",
+   6
+  ],
+  [
+   160,
+   "frostedProperty",
+   "public",
+   6
+  ],
+  [
+   164,
+   "geometryProperty",
+   "public",
+   6
+  ],
+  [
+   168,
+   "tintProperty",
+   "public",
+   6
+  ],
+  [
+   488,
+   "boxV",
+   "private static",
+   6
+  ],
+  [
+   555,
+   "plainFrostImage",
+   "private static",
+   6
+  ]
+ ],
+ "ui/glass/FlowCard.java": [
+  [
+   145,
+   "asRegion",
+   "public",
+   1
+  ]
+ ],
+ "ui/glass/Glass.java": [
+  [
+   274,
+   "radiusOf",
+   "private static",
+   9
+  ]
+ ],
+ "ui/glass/PartyChat.java": [
+  [
+   52,
+   "build",
+   "private",
+   1
+  ]
+ ],
+ "ui/glass/PartyLobby.java": [
+  [
+   175,
+   "placeMembers",
+   "private",
+   2
+  ],
+  [
+   187,
+   "layoutMembers",
+   "private",
+   2
+  ],
+  [
+   371,
+   "finishSlot",
+   "private",
+   2
+  ]
+ ],
+ "ui/glass/PlayerEntrance.java": [
+  [
+   125,
+   "arriveWave",
+   "private static",
+   2
+  ]
+ ]
+}

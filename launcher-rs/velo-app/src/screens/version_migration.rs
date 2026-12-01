@@ -311,15 +311,40 @@ fn analyze_step(ui: &mut Ui, flow: &Rc<Flow>, target: String) {
         ui,
         move || {
             let sink = move |fraction: f64| handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(progress, fraction));
-            analyze(&env, &instance, &target, &sink)
+            checked(|| analyze(&env, &instance, &target, &sink))
         },
         move |ui, plan| {
             flow.busy.set(false);
-            if ui.exists(flow.card) {
-                review_step(ui, &flow, plan);
+            if !ui.exists(flow.card) {
+                return;
+            }
+            match plan {
+                Ok(plan) => review_step(ui, &flow, plan),
+                // `whenComplete` with no plan: the text and a Back button on the same card
+                Err(error) => {
+                    ui.set_text(status, &failed_text(Some(&error)));
+                    let back = ui.button("Back");
+                    let flow2 = flow.clone();
+                    ui.on_action(back, move |ui, _| pick_step(ui, &flow2));
+                    let row = buttons(ui, &[back]);
+                    ui.rebuild(flow.card, &[title, status, row]);
+                }
             }
         },
     );
+}
+
+/// What a failed check says (`error == null ? "unknown error" : error.getMessage()`).
+fn failed_text(error: Option<&str>) -> String {
+    format!("Couldn't check the mods ({}).", error.unwrap_or("unknown error"))
+}
+
+/// Java's `supplyAsync(...).whenComplete((plan, error) -> ...)`: whatever `analyze` throws ends up as the error text,
+/// where a panic on the worker would have left the card busy for good.
+fn checked<T>(work: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).map_err(|payload| {
+        payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default()
+    })
 }
 
 fn managed(name: &str) -> bool {
@@ -705,5 +730,24 @@ fn done_step(ui: &mut Ui, flow: &Rc<Flow>, result: &Instance, plan: &Plan) {
         ui.set_interpolator(rise, ui_motion::EASE_OUT);
         let both = ui.parallel(vec![pop, rise]);
         ui.play(both);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_check_says_why_and_never_hangs() {
+        assert_eq!(failed_text(Some("boom")), "Couldn't check the mods (boom).");
+        assert_eq!(failed_text(None), "Couldn't check the mods (unknown error).");
+        assert_eq!(checked(|| 7), Ok(7));
+        let hushed = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let text = checked(|| -> u8 { panic!("{}", "disk gone") });
+        let literal = checked(|| -> u8 { panic!("no files") });
+        std::panic::set_hook(hushed);
+        assert_eq!(text, Err("disk gone".to_string()));
+        assert_eq!(literal, Err("no files".to_string()));
     }
 }

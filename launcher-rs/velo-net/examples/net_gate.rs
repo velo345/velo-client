@@ -244,6 +244,7 @@ fn main() {
         "baseurl" => baseurl(&net),
         "share" => share(&net),
         "services" => services(&net),
+        "clientimport" => client_import(&net),
         "ipv6" => store_call!("partners", net.store.partners()),
         other => panic!("{other}"),
     }
@@ -714,6 +715,37 @@ fn party(net: &Net) {
             .map(|_| "ok".to_string())
             .map_err(|e| (0, e)),
     );
+}
+
+/// `Net.clientImport`.
+fn client_import(net: &Net) {
+    use velo_core::data::client_import::{self, Options, Source};
+    let home = PathBuf::from(std::env::var("HOME").unwrap());
+    let ext = home.join("ext");
+    let source = Source {
+        client: "Other launchers".into(),
+        name: "Gate".into(),
+        game_dir: Some(ext.clone()),
+        mods_dir: Some(ext.join("mods")),
+        mc_version: Some("1.20.1".into()),
+        loader: Some("forge".into()),
+        resource_packs_dir: None,
+        shader_packs_dir: None,
+    };
+    let mut jars: Vec<PathBuf> = std::fs::read_dir(ext.join("mods")).unwrap().map(|e| e.unwrap().path()).collect();
+    jars.sort();
+    let identified = client_import::identify(&jars);
+    for j in &jars {
+        let name = j.file_name().unwrap().to_string_lossy();
+        out("identify", match identified.get(j) {
+            None => format!("{name} null"),
+            Some(p) => format!("{name} {} {}", p.id, p.title),
+        });
+    }
+    let options = Options { settings: false, servers: false, mods: true, configs: false, resource_packs: false, shader_packs: false, worlds: false };
+    let result = client_import::import_into(&net.core.env, &source, &options, "mine", "1.21.11", &|l| out("progress", l), &|_| {});
+    out("result", result);
+    tree(net, "imported", "mine");
 }
 
 fn relaunch(net: &Net, ui: &Ui) {

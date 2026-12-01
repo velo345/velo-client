@@ -175,6 +175,7 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         let app = crate::app::app();
         if shift.replace(false) || app.updater.test_channel_file() {
             app.updater.test_channel.store(true, std::sync::atomic::Ordering::SeqCst);
+            app.clear_available_update();
             ui.set_text(status, "Update test channel on - checking...");
             manual_check(ui, status);
             return;
@@ -217,13 +218,8 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         let app = crate::app::app();
         let instant = app.games.instant_play.clone();
         if on {
-            let Some(account) = app.session().map(|s| crate::launch::account(&s)) else { return };
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(1000));
-                if let Err(e) = instant.tick(Some(account), velo_system::platform::now_millis()) {
-                    velo_system::log::info(format!("[instant-play] could not start the waiting game: {e}"));
-                }
-            });
+            // `InstantPlay.parkLater(session, 1_000)`
+            instant.park_later(app.session().map(|s| crate::launch::account(&s)), std::time::Duration::from_millis(1000));
         } else {
             std::thread::spawn(velo_system::instant_play::shutdown);
         }
@@ -303,6 +299,11 @@ fn manual_check(ui: &mut Ui, status: NodeId) {
         if let Some(problem) = &checked.didnt_install {
             let folder = crate::app::app().updater.log_file().parent().map(std::path::Path::to_path_buf);
             crate::screens::error_dialog::show(ui, "Update didn't install", problem, None, folder);
+        }
+        // Java sets availableUpdate / requiredUpdate and redraws the bell on a manual check too - but not when GitHub was
+        // unreachable (the exception path leaves them alone)
+        if checked.available.is_some() || checked.status.starts_with("You're up to date") {
+            crate::app::app().apply_update_check(ui, &checked);
         }
         if ui.exists(status) {
             ui.set_text(status, &checked.status);

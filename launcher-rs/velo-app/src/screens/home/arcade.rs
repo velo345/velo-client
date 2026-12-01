@@ -406,6 +406,7 @@ pub fn dispose(ui: &mut Ui) {
     if was_playing {
         playing_changed(ui, false);
     }
+    app().want_trim();
     // the launcher UI the fullscreen game had faded away comes back
     let shell = app().shell();
     if ui.opacity(shell.root) < 1.0 {

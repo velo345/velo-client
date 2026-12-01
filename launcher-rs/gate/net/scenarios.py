@@ -329,6 +329,26 @@ def scenarios():
         r(r'GET sessionserver.*', dict(status=204)),
     ])
 
+    ci_seed = {
+        root('instances/mine/instance.json'): instance('mine', 'Mine', '1.21.11'),
+        'ext/mods/known.jar': 'KNOWN-FORGE', 'ext/mods/other.jar': 'OTHER-JAR', 'ext/mods/lib.jar': 'LIB-JAR',
+    }
+
+    def mver(content, pid, fname, mc='1.21.11'):
+        return {'id': 'v-' + pid, 'project_id': pid, 'version_number': '2', 'name': fname, 'game_versions': [mc], 'loaders': ['fabric'],
+                'files': [{'url': 'https://cdn.modrinth.com/data/' + fname, 'filename': fname, 'primary': True, 'size': 5,
+                           'hashes': {'sha1': sha1(content + '-NEW'), 'sha512': 'x'}}], 'date_published': '2026-01-01T00:00:00Z', 'dependencies': [],
+                'version_type': 'release'}
+
+    known = mver('KNOWN-FORGE', 'PKNOWN', 'known-fabric.jar')
+    out['clientimport'] = dict(seed=ci_seed, unordered=True, http=[
+        r(r'POST api\.modrinth\.com/v2/version_files', j({sha1('KNOWN-FORGE'): dict(known, game_versions=['1.20.1'], loaders=['forge'])})),
+        r(r'POST api\.modrinth\.com/v2/version_files/update', j({sha1('KNOWN-FORGE'): known})),
+        r(r'GET api\.modrinth\.com/v2/projects\?ids=.*', j([{'id': 'PKNOWN', 'slug': 'known', 'title': 'Known Mod', 'description': 'd', 'icon_url': None,
+                                                                'project_type': 'mod', 'downloads': 1}])),
+        r(r'GET cdn\.modrinth\.com/data/known-fabric\.jar', j('KNOWN-FORGE-NEW')),
+    ])
+
     out['ipv6'] = dict(seed={root('config/network.json'): '{"serverUrl":"https://velo.test"}'},
                        http=[r(r'GET velo\.test/v1/partners', j({'partners': []}))])
     out['services'] = dict(unordered=True, http=[
