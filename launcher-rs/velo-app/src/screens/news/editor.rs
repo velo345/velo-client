@@ -157,14 +157,9 @@ fn rebuild_basics(ui: &mut Ui, ed: &Rc<Editor>) {
         set(ui, &e, "summary", Some(&v));
     });
 
-    // the editable ComboBox is a plain one here (velo-ui has no editable combo): the list plus the post's own tag
-    let current = text(&ed.post.borrow(), "tag").unwrap_or("Update").to_string();
-    let mut tags: Vec<&str> = TAGS.to_vec();
-    if !tags.contains(&current.as_str()) {
-        tags.push(&current);
-    }
-    let tag = ui.combo_box(&tags);
-    ui.set_combo_value(tag, &current);
+    let tag = ui.combo_box(&TAGS);
+    ui.set_combo_editable(tag, true);
+    ui.set_combo_value(tag, text(&ed.post.borrow(), "tag").unwrap_or("Update"));
     let e = ed.clone();
     ui.listen(tag, Prop::Value, move |ui, c| {
         if let Some(v) = ui.combo_value(c) {

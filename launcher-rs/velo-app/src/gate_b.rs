@@ -10,11 +10,33 @@ use velo_ui::prelude::*;
 pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
     // `-Dvelo.gateFriends` (with DumpFriends on the Java side): the Friends demo data of `runFriendsDemo`
     if velo_system::flags::get("velo.gateFriends").is_some() && !app.net.social.is_demo() {
-        load_friends_demo(app);
+        load_friends_demo(&app.net);
     }
     match name {
         "05-store" => app.navigate(ui, "store-featured"),
         "05k-plus" => app.navigate(ui, "plus"),
+        "05l-bundles" | "05m-bundle-page" => {
+            crate::screens::store::view::show_bundles_for_tour(name == "05m-bundle-page");
+            crate::screens::store::view::show(app, ui);
+        }
+        "05i-auras" => {
+            crate::screens::store::view::show_tab(crate::screens::store::view::Page::Auras);
+            crate::screens::store::view::show(app, ui);
+        }
+        "05j-aura" => {
+            let all = velo_core::data::auras::all(&app.env);
+            let id = velo_system::flags::get("velo.tourAura").unwrap_or_else(|| "storm".into());
+            let Some(aura) = all.iter().find(|a| a.id == id) else { return false };
+            crate::screens::store::item_pages::show_aura(app, ui, aura);
+        }
+        // the sale demo (-Dvelo.tourSale=true): the pop-up and the strip on Home, then the coin packs
+        "41-sale-home" => crate::screens::store::sale::check(app, ui),
+        "41b-sale-coins" => {
+            for child in ui.children(app.shell().layers).into_iter().skip(2) {
+                ui.dispose(child);
+            }
+            app.navigate(ui, "coins");
+        }
         "04-cosmetics" => app.navigate(ui, "locker"),
         "04g-badges" => locker_tab(app, ui, Slot::Badge),
         "04b-cosmetics-wings" => locker_tab(app, ui, Slot::Wings),
@@ -92,7 +114,7 @@ fn first_post(app: &Rc<App>) -> Option<serde_json::Value> {
     crate::screens::home::news::banner_posts(&feed).into_iter().next()
 }
 
-fn load_friends_demo(app: &Rc<App>) {
+pub fn load_friends_demo(net: &velo_net::Net) {
     use velo_net::social::{Friend, FriendRequest, Me, State};
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     let rows = [
@@ -118,7 +140,7 @@ fn load_friends_demo(app: &Rc<App>) {
         incoming: vec![FriendRequest { uuid: "7125ba8b1c864508b92bb5c042ccfe2b".into(), username: "KrisJelbring".into(), time: now - 300_000 }],
         ..Default::default()
     };
-    app.net.social.load_demo(state, Default::default());
+    net.social.load_demo(state, Default::default());
 }
 
 fn locker_tab(app: &Rc<App>, ui: &mut Ui, slot: Slot) {

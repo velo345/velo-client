@@ -1,6 +1,7 @@
 //! The determinism gate's view of the game state, in the exact format of gate/world/GameGate.java.
 
 use super::{Ctx, WorldGame};
+use crate::coop::CoopLink;
 use crate::shared::Shared;
 use crate::gate_fmt::{b, d, fnv, list};
 use crate::level::{Level, LevelId};
@@ -11,6 +12,20 @@ impl WorldGame {
         self.core.px = x;
         self.core.py = y;
         self.core.cam_ready = false;
+    }
+
+    /// The co-op gate: a connected link without the network (what `coopTick`'s connect thread hands over).
+    pub fn gate_set_link(&mut self, link: Box<dyn CoopLink>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send((link.is_host(), Ok(link)));
+        self.core.connecting = Some(rx);
+        self.core.coop_connecting = true;
+        self.apply_connection();
+    }
+
+    /// The co-op gate: never start a connect thread (its answer arrives at a moment the script can't control).
+    pub fn gate_no_connect(&mut self) {
+        self.core.coop_connecting = true;
     }
 
     pub fn gate_boss_hit(&mut self, sh: &mut Shared, damage: i32, times: i32) {
@@ -108,6 +123,28 @@ impl WorldGame {
             d(c.mote_clock),
             c.random.state()
         );
+        if c.coop.is_some() || c.joined {
+            let remotes = list(c.remotes.iter().map(|(k, r)| {
+                format!(
+                    "{k}|{}|{}|{},{}|{},{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    r.name,
+                    r.level,
+                    d(r.x),
+                    d(r.y),
+                    d(r.nx),
+                    d(r.ny),
+                    r.facing,
+                    d(r.walk),
+                    d(r.swing),
+                    r.held,
+                    r.armor,
+                    b(r.dead),
+                    d(r.front),
+                    d(r.hurt)
+                )
+            }));
+            let _ = writeln!(out, "O {} joined={} ff={} net={} {remotes}", c.coop_status, b(c.joined), b(c.friendly_fire), d(c.net_timer));
+        }
         let _ = writeln!(out, "I {}", list((0..super::SLOTS).map(|i| format!("{}x{}", c.ids[i], c.counts[i]))));
         let _ = writeln!(
             out,

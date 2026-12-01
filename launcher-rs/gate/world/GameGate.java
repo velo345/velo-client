@@ -139,6 +139,7 @@ public class GameGate {
 		dumpWorld((WorldGame) get(a, "world"));
 		dumpSnake((SnakeGame) get(a, "snake"));
 		dumpBlocks((BlockfallGame) get(a, "blocks"));
+		dumpSent();
 	}
 
 	static void dumpWorld(WorldGame w) throws Exception {
@@ -159,6 +160,17 @@ public class GameGate {
 		List<String> inv = new ArrayList<>();
 		for (int i = 0; i < WorldGame.SLOTS; i++) {
 			inv.add(w.ids[i] + "x" + w.counts[i]);
+		}
+		if (get(w, "coop") != null || (Boolean) get(w, "joined")) {
+			List<String> remotes = new ArrayList<>();
+			for (var e : ((Map<?, ?>) get(w, "remotes")).entrySet()) {
+				Object r = e.getValue();
+				remotes.add(e.getKey() + "|" + get(r, "name") + "|" + get(r, "level") + "|" + d(r, "x") + "," + d(r, "y") + "|" + d(r, "nx") + "," + d(r, "ny") + "|"
+						+ get(r, "facing") + "|" + d(r, "walk") + "|" + d(r, "swing") + "|" + get(r, "held") + "|" + get(r, "armor") + "|" + b(r, "dead") + "|"
+						+ d(r, "front") + "|" + d(r, "hurt"));
+			}
+			out.println("O " + get(w, "coopStatus") + " joined=" + b(w, "joined") + " ff=" + b(w, "friendlyFire") + " net=" + d(w, "netTimer") + " "
+					+ String.join(";", remotes));
 		}
 		out.println("I " + String.join(";", inv));
 		List<String> floaters = new ArrayList<>();
@@ -325,6 +337,188 @@ public class GameGate {
 		}
 		((MiniGame) get(arcade, "snake")).load(in);
 		((MiniGame) get(arcade, "blocks")).load(in);
+	}
+
+	// ------------------------------------------------------------------ the whole arcade, menus included
+
+	static javafx.scene.layout.StackPane shotRoot;
+
+	/** Lays the arcade out in a scene, with pops and fades run out. */
+	static void settle() throws Exception {
+		Canvas canvas = (Canvas) get(arcade, "canvas");
+		double w = canvas.getWidth();
+		double h = canvas.getHeight();
+		if (shotRoot == null) {
+			for (String f : new String[] {"Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold"}) {
+				javafx.scene.text.Font.loadFont(GameGate.class.getResourceAsStream("/net/veloclient/launcher/fonts/" + f + ".ttf"), 12);
+			}
+			shotRoot = new javafx.scene.layout.StackPane(arcade);
+			shotRoot.setStyle(net.veloclient.launcher.theme.ThemeTokens.style(net.veloclient.launcher.theme.LauncherThemePresets.VELO_DARK) + " "
+					+ net.veloclient.launcher.theme.ThemeTokens.glass(24, 10, 16, net.veloclient.launcher.data.LauncherSettings.get().glassDarkness));
+			new javafx.scene.Scene(shotRoot, w, h).getStylesheets()
+					.add(GameGate.class.getResource("/net/veloclient/launcher/launcher.css").toExternalForm());
+		}
+		shotRoot.resize(w, h);
+		shotRoot.applyCss();
+		shotRoot.layout();
+		// pops and fades have run out (transitions get no pulses while the script holds the UI thread)
+		((javafx.scene.Node) get(arcade, "hudButtons")).setOpacity((Boolean) get(arcade, "playing") ? 1 : 0);
+		for (String cardName : new String[] {"menuCard", "inventoryCard", "tradeFit"}) {
+			Object card = get(arcade, cardName);
+			if (card instanceof javafx.scene.Group g && !g.getChildren().isEmpty()) {
+				card = g.getChildren().get(0);
+			}
+			if (card instanceof javafx.scene.Node n) {
+				n.setOpacity(1);
+				n.setScaleX(1);
+				n.setScaleY(1);
+			}
+		}
+		for (String layerName : new String[] {"menuLayer", "inventoryLayer", "tradeLayer"}) {
+			if (get(arcade, layerName) instanceof javafx.scene.Node n) {
+				n.setOpacity(1);
+			}
+		}
+		shotRoot.applyCss();
+		shotRoot.layout();
+		// a click on a slider's track slides the thumb over with a timeline, which gets no pulses here: put it there
+		for (javafx.scene.Node n : shotRoot.lookupAll(".slider")) {
+			((javafx.scene.layout.Region) n).requestLayout();
+		}
+		shotRoot.layout();
+	}
+
+	static void shot(String name) throws Exception {
+		settle();
+		Canvas canvas = (Canvas) get(arcade, "canvas");
+		double w = canvas.getWidth();
+		double h = canvas.getHeight();
+		SnapshotParameters p = new SnapshotParameters();
+		p.setFill(Color.TRANSPARENT);
+		p.setViewport(new javafx.geometry.Rectangle2D(0, 0, w, h));
+		write(dir.resolve(name + ".java.argb"), arcade.snapshot(p, null));
+	}
+
+	// ------------------------------------------------------------------ real pointer events
+
+	static Object sceneListener;
+
+	/** What the window would deliver: JavaFX picks the node and runs the controls' own behaviour. */
+	static void pointer(String kind, double x, double y, String button) throws Exception {
+		settle();
+		var scene = shotRoot.getScene();
+		if (sceneListener == null) {
+			var constructor = Class.forName("javafx.scene.Scene$ScenePeerListener").getDeclaredConstructor(javafx.scene.Scene.class);
+			constructor.setAccessible(true);
+			sceneListener = constructor.newInstance(scene);
+		}
+		var event = sceneListener.getClass().getDeclaredMethod("mouseEvent", javafx.event.EventType.class, double.class, double.class, double.class,
+				double.class, MouseButton.class, boolean.class, boolean.class, boolean.class, boolean.class, boolean.class, boolean.class, boolean.class,
+				boolean.class, boolean.class, boolean.class, boolean.class);
+		event.setAccessible(true);
+		var type = switch (kind) {
+			case "moved" -> MouseEvent.MOUSE_MOVED;
+			case "pressed" -> MouseEvent.MOUSE_PRESSED;
+			case "released" -> MouseEvent.MOUSE_RELEASED;
+			case "dragged" -> MouseEvent.MOUSE_DRAGGED;
+			default -> throw new IllegalArgumentException(kind);
+		};
+		MouseButton b = switch (button) {
+			case "primary" -> MouseButton.PRIMARY;
+			case "secondary" -> MouseButton.SECONDARY;
+			default -> MouseButton.NONE;
+		};
+		boolean down = kind.equals("pressed") || kind.equals("dragged");
+		event.invoke(sceneListener, type, x, y, x, y, b, false, false, false, false, false, false, down && b == MouseButton.PRIMARY, false,
+				down && b == MouseButton.SECONDARY, false, false);
+	}
+
+	// ------------------------------------------------------------------ co-op without the network
+
+	static Object link;
+	static final java.util.TreeMap<String, java.io.ByteArrayOutputStream> sent = new java.util.TreeMap<>();
+
+	@SuppressWarnings("unchecked")
+	static java.util.Queue<JsonObject> inbox() throws Exception {
+		return (java.util.Queue<JsonObject>) get(link, "inbox");
+	}
+
+	static void social(String[] a) throws Exception {
+		Class<?> social = Class.forName("net.veloclient.launcher.social.LauncherSocial");
+		JsonObject party = null;
+		Object state = null;
+		if (!a[1].equals("-")) {
+			party = new JsonObject();
+			party.addProperty("leader", a[2]);
+			var members = new com.google.gson.JsonArray();
+			for (String uuid : a[4].split(",")) {
+				JsonObject member = new JsonObject();
+				member.addProperty("uuid", uuid);
+				members.add(member);
+				// party members' skins must not be looked up anywhere
+				var cache = field(RemoteSkins.class, "CACHE");
+				@SuppressWarnings("unchecked")
+				Map<String, byte[][]> skins = (Map<String, byte[][]>) cache.get(null);
+				skins.put(uuid.replace("-", ""), new byte[][] {new byte[0], {0}});
+			}
+			party.add("members", members);
+			var s = new net.veloclient.launcher.social.LauncherSocial.State();
+			s.me = new net.veloclient.launcher.social.LauncherSocial.Me();
+			s.me.uuid = a[1];
+			s.me.username = a[3];
+			state = s;
+		}
+		field(social, "party").set(null, party);
+		field(social, "state").set(null, state);
+		field(social, "token").set(null, a[1].equals("-") ? null : "gate-token");
+		set(world, "coopConnecting", true);
+	}
+
+	/** A real Coop object whose streams are in memory; then what the connect thread posts back to the UI thread. */
+	static void coopLink(boolean host) throws Exception {
+		var constructor = Class.forName("net.veloclient.launcher.sandbox.Coop").getDeclaredConstructor(boolean.class, String.class);
+		constructor.setAccessible(true);
+		link = constructor.newInstance(host, "gate-token");
+		sent.clear();
+		if (!host) {
+			addPeer("host", "host");
+		}
+		set(world, "coopConnecting", false);
+		set(world, "coop", link);
+		if (host) {
+			set(world, "coopStatus", "Hosting for your party");
+		} else {
+			JsonObject hello = new JsonObject();
+			hello.addProperty("t", "hello");
+			call(link, "send", new Class<?>[] {JsonObject.class}, hello);
+			set(world, "coopStatus", "Joining the leader's world...");
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	static void addPeer(String id, String name) throws Exception {
+		var out = sent.computeIfAbsent(id, k -> new java.io.ByteArrayOutputStream());
+		java.net.Socket socket = new java.net.Socket() {
+			@Override
+			public java.io.OutputStream getOutputStream() {
+				return out;
+			}
+		};
+		var constructor = Class.forName("net.veloclient.launcher.sandbox.Coop$Peer").getDeclaredConstructor(String.class, String.class,
+				java.net.Socket.class);
+		constructor.setAccessible(true);
+		((Map<String, Object>) get(link, "peers")).put(id, constructor.newInstance(id, name, socket));
+	}
+
+	static void dumpSent() {
+		for (var e : sent.entrySet()) {
+			for (String line : e.getValue().toString(java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+				if (!line.isEmpty()) {
+					out.println("N " + e.getKey() + " " + line);
+				}
+			}
+			e.getValue().reset();
+		}
 	}
 
 	/** Liquids use `new Random()`: give each level's flow a fixed one. */
@@ -561,6 +755,37 @@ public class GameGate {
 				dump(arcade);
 				snapshot(a[1]);
 			}
+			case "social" -> social(a);
+			case "coop" -> coopLink(a[1].equals("host"));
+			case "peer" -> {
+				addPeer(a[1], a[2]);
+				JsonObject joined = new JsonObject();
+				joined.addProperty("t", "_join");
+				joined.addProperty("_from", a[1]);
+				joined.addProperty("name", a[2]);
+				inbox().add(joined);
+			}
+			case "left" -> {
+				((Map<?, ?>) get(link, "peers")).remove(a[1]);
+				JsonObject left = new JsonObject();
+				left.addProperty("t", "_leave");
+				left.addProperty("_from", a[1]);
+				inbox().add(left);
+			}
+			case "recv" -> {
+				JsonObject msg = JsonParser.parseString(line.split(" ", 3)[2]).getAsJsonObject();
+				msg.addProperty("_from", a[1]);
+				inbox().add(msg);
+			}
+			case "ff" -> call(world, "setFriendlyFire", new Class<?>[] {boolean.class}, a[1].equals("1"));
+			case "noconnect" -> set(world, "coopConnecting", true);
+			case "shot" -> {
+				// one frame, then a picture of the whole arcade as the launcher shows it (canvas and menus)
+				frame();
+				dump(arcade);
+				shot(a[1]);
+			}
+			case "pointer" -> pointer(a[1], Double.parseDouble(a[2]), Double.parseDouble(a[3]), a[4]);
 			default -> throw new IllegalArgumentException(line);
 		}
 	}

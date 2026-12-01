@@ -140,6 +140,8 @@ fn refresh(ui: &mut Ui, field: NodeId, state: &Rc<RefCell<State>>, entries: fn(&
     let width = ui.width(field).max(280.0);
     ui.set_pref_viewport(scroll, width, count * 46.0 + 12.0);
     if open.is_none() {
+        // Ctrl+K shows the field and focuses it in one go: it has no place on screen until the next layout
+        ui.layout();
         if let Some(win) = ui.window_of(field) {
             let b = ui.bounds_in_scene(field);
             let options = PopupOptions { auto_hide: true, hide_on_escape: true, keep_inside: true, ..Default::default() };

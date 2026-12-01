@@ -6,7 +6,7 @@
 use super::loadouts::{self, Loadout};
 use super::{cape_import, name_preview, name_style_editor, skins_section};
 use crate::app::{app, App};
-use crate::screens::store::{art, item_pages, tiles};
+use crate::screens::store::{art, item_pages, kill_fx_sound, tiles};
 use crate::screens::{cosmetic_ui, kit, skeleton_more};
 use crate::shell::toasts;
 use crate::{res, widgets};
@@ -62,6 +62,9 @@ struct State {
     selected_wings: Option<String>,
     selected_aura: Option<String>,
     selected_killfx: Option<String>,
+    /// The next play of the preview has its sound, and the card on stage.
+    killfx_sound: bool,
+    killfx_card: Option<NodeId>,
     wear_slot: &'static str,
     selected_wear: Option<String>,
     selected_emote: Option<String>,
@@ -97,6 +100,8 @@ impl Default for State {
             selected_wings: None,
             selected_aura: None,
             selected_killfx: None,
+            killfx_sound: false,
+            killfx_card: None,
             wear_slot: "head",
             selected_wear: None,
             selected_emote: None,
@@ -1957,6 +1962,7 @@ fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
 fn kill_fx_stage(ui: &mut Ui) -> NodeId {
     let env = app().env.clone();
     let id = selected_kill_fx_id();
+    with(|s| s.killfx_card = None);
     if kill_fx::by_id(&env, &id).is_none() {
         let name = if id.is_empty() { "No kill effect".to_string() } else { kill_fx::name(&env, Some(&id)) };
         let line = widgets::label(ui, &name, &["t-strong"]);
@@ -1968,8 +1974,15 @@ fn kill_fx_stage(ui: &mut Ui) -> NodeId {
     }
     let Some(kind) = velo_ui::effects::killfx::kind(&id) else { return ui.region() };
     let env2 = env.clone();
-    // the sound ("Play with sound", `KillFxSound`) is not ported
-    aura_fx::kill_fx_card(ui, &env, kind, move || kill_fx::settings(&env2, &id), 340.0, 420.0, |_| {}, |_| {})
+    let sound = id.clone();
+    let on_start = move |_: &mut Ui| {
+        if with(|s| std::mem::take(&mut s.killfx_sound)) {
+            kill_fx_sound::play(&sound);
+        }
+    };
+    let card = aura_fx::kill_fx_card(ui, &env, kind, move || kill_fx::settings(&env2, &id), 340.0, 420.0, on_start, |_| kill_fx_sound::stop());
+    with(|s| s.killfx_card = Some(card));
+    card
 }
 
 fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
@@ -1991,7 +2004,12 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             art_node,
             CellSpec { accent: &accent, name: &name, equipped: is_equipped, picture_width },
             Rc::new(move |ui| {
-                with(|s| s.selected_killfx = Some(pick.clone()));
+                let heard = kill_fx::ids().any(|i| i == pick);
+                with(|s| {
+                    s.selected_killfx = Some(pick.clone());
+                    s.killfx_sound = heard;
+                });
+                kill_fx_sound::stop();
                 refresh(ui, page);
             }),
             None,
@@ -2020,9 +2038,16 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let volume = item_pages::kill_fx_volume(ui);
     ui.add_all(settings, &[title, volume]);
     if let Some(kind) = kill_fx::by_id(&env, &selected) {
-        // "Play with sound" needs the animation and `KillFxSound`: not offered
+        let replay = item_pages::kill_fx_replay(ui, |ui| {
+            if let Some(card) = with(|s| {
+                s.killfx_sound = true;
+                s.killfx_card
+            }) {
+                aura_fx::restart_kill_fx(ui, card);
+            }
+        });
         let colours = item_pages::kill_fx_colours(ui, &kind, Rc::new(|_| {}));
-        ui.add(settings, colours);
+        ui.add_all(settings, &[replay, colours]);
     } else if selected == "free_burst" || selected == "free_confetti" {
         let colours = free_colours(ui);
         ui.add(settings, colours);

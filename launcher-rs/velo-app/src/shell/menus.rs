@@ -64,8 +64,9 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_max_height(scroll, max);
-    ui.apply_css(list);
-    let height = ui.pref_height(list, 300.0).min(max);
+    // Java asks the list for its height before the popup gives its controls their skins: only the 34 px icons and the
+    // gaps count then (36 per row), so longer lists scroll a little
+    let height = (36.0 * targets.len().min(9) as f64).min(max);
     ui.set_pref_viewport(scroll, -1.0, height);
     ui.set_style(scroll, "-fx-background-color: transparent; -fx-background: transparent;");
     let switcher = ui.vbox(4.0, &[scroll, footer]);

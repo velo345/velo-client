@@ -299,14 +299,24 @@ impl App {
             if let Some(fade) = fade {
                 ui.dispose_animation(fade);
             }
+            self.release_page(ui, old);
             ui.dispose(old);
         }
         // the same page rebuilt (`ScrollKeeper.samePage`): it keeps its scroll position and does not animate in
         let page = self.state.borrow().active_page.clone();
+        if page != "home" {
+            screens::home::arcade::left_home(ui);
+        }
         let rebuilt = previous.is_some_and(|p| ui.property::<String>(p, "velo.page").is_some_and(|k| *k == page));
         let scroll = previous.filter(|_| rebuilt).map(|p| scroll_positions(ui, p));
         ui.put_property(node, "velo.page", page);
         self.state.borrow_mut().page_node = Some(node);
+        if previous.is_none() || rebuilt {
+            // `rebuild` frees what was there (a page that is only faded out keeps its parts until then)
+            for gone in ui.children(content).into_iter().filter(|c| *c != node) {
+                self.release_page(ui, gone);
+            }
+        }
         match previous {
             None => ui.rebuild(content, &[node]),
             Some(_) if rebuilt => ui.rebuild(content, &[node]),
@@ -323,6 +333,7 @@ impl App {
                     let app2 = app.clone();
                     ui.set_on_finished(out, move |ui| {
                         if app2.state.borrow().leaving.map(|l| l.0) == Some(leaving) {
+                            app2.release_page(ui, leaving);
                             ui.dispose(leaving);
                             app2.state.borrow_mut().leaving = None;
                         }
@@ -341,6 +352,13 @@ impl App {
             }
         }
         self.state.borrow_mut().nav_direction = 0;
+    }
+
+    /// What must outlive a page that is about to be freed (the Play card's parts).
+    fn release_page(&self, ui: &mut Ui, page: NodeId) {
+        if let Some(bar) = self.launch_bar() {
+            bar.take_back(ui, page);
+        }
     }
 
     // ---- launch targets and the Play card ----
@@ -951,6 +969,7 @@ impl App {
     fn idle_action(self: &Rc<Self>, ui: &mut Ui, action: Option<idle::Action>) {
         match action {
             Some(idle::Action::EnterIdle) => {
+                self.release_page(ui, self.content());
                 ui.rebuild(self.content(), &[]);
                 {
                     let mut s = self.state.borrow_mut();
@@ -966,6 +985,11 @@ impl App {
             }
             None => {}
         }
+    }
+
+    /// Dev (the smoke run): what idle mode does when it starts and ends (a window without a screen can't be minimized).
+    pub(crate) fn gate_idle(self: &Rc<Self>, ui: &mut Ui, enter: bool) {
+        self.idle_action(ui, Some(if enter { idle::Action::EnterIdle } else { idle::Action::LeaveIdle }));
     }
 
     fn install_idle_mode(self: &Rc<Self>, ui: &mut Ui) {
@@ -1050,6 +1074,12 @@ fn warm_up_holder(ui: &mut Ui, layers: NodeId) {
     ui.resize_relocate(holder, 0.0, 0.0, 4.0, 4.0);
     ui.add(layers, holder);
     widgets::later(ui, 25_000.0, move |ui| ui.dispose(holder));
+}
+
+/// `SHORTCUT_DOWN` (Cmd on macOS, Ctrl elsewhere), with Shift when asked.
+fn shortcut(shift: bool) -> Modifiers {
+    let mac = cfg!(target_os = "macos");
+    Modifiers { ctrl: !mac, meta: mac, shift, alt: false }
 }
 
 /// `startLauncher`: the window and its shell. Returns the splash that goes over it.
@@ -1181,7 +1211,7 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     let layers = shell.layers;
     glass::watch(ui, layers, move || Some(layers));
     let a = app.clone();
-    ui.add_accelerator(shell.win, KeyCode::K, Modifiers { ctrl: true, ..Default::default() }, move |ui| a.shell().top_bar.open_search(ui));
+    ui.add_accelerator(shell.win, KeyCode::K, shortcut(false), move |ui| a.shell().top_bar.open_search(ui));
     // our own window frame: the top bar is the title bar, with minimize / maximize / close on its right
     let chrome = WindowChrome::install(shell.win);
     chrome.drag_with(ui, shell.top_bar.node);
@@ -1388,7 +1418,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
         screens::launcher_errors::install(ui);
         screens::report_questions::watch(ui);
         // Ctrl+Shift+B: report a bug from anywhere
-        ui.add_accelerator(shell.win, KeyCode::B, Modifiers { ctrl: true, shift: true, ..Default::default() }, |ui| {
+        ui.add_accelerator(shell.win, KeyCode::B, shortcut(true), |ui| {
             screens::bug_report::show(ui, None, None, None)
         });
     }

@@ -1,5 +1,7 @@
 """The input scripts of the determinism gate (see GameGate.java for the commands)."""
+import json
 import random
+from pathlib import Path
 
 KEYS_WORLD = ["A", "D", "W", "S", "SPACE", "LEFT", "RIGHT"]
 
@@ -210,6 +212,114 @@ def blocks():
     return out
 
 
+def test_skin(w, h, seed):
+    """A made-up skin with a different colour per texel block (and see-through holes in the outer layers), so every
+    face, mirror and overlay of the rig shows up in a picture."""
+    import struct
+    import zlib
+    r = random.Random(seed)
+    blocks = [[(r.randint(20, 255), r.randint(20, 255), r.randint(20, 255)) for _ in range(w // 2)] for _ in range(h // 2)]
+    rows = b""
+    for y in range(h):
+        rows += b"\0"
+        for x in range(w):
+            c = blocks[y // 2][x // 2]
+            outer = x >= 32 and y < 16 or 16 <= y % 32 and y >= 32 or y >= 48 and (x < 16 or x >= 48)
+            alpha = 0 if outer and (x // 2 + y // 2) % 3 == 0 else 255
+            rows += bytes(((c[0] + x * 3) % 256, c[1], (c[2] + y * 5) % 256, alpha))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+    path = Path.home() / f".cache/velo-rs-gate/world/skin-{w}x{h}-{seed}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+    return path
+
+
+def skins():
+    """The player drawn with a modern, a slim and a legacy 64x32 skin: side on, facing you, with armour and items."""
+    out = ["size 960 540", "seed 42", "start", "tick 45", "health 30"] + stock()
+    for name, (w, h, seed), slim in [("classic", (64, 64, 1), "false"), ("slim", (64, 64, 2), "true"), ("legacy", (64, 32, 3), "false"), ("none", (0, 0, 0), "false")]:
+        out += [f"skin {test_skin(w, h, seed) if w else '-'} {slim}", "tour world", "health 30", "armor 0", "tick 20", f"frame {name}_run", "key D up",
+                "tick 20", f"frame {name}_stand", "key A down", "tick 7", f"frame {name}_left", "key A up", "armor 124", "select 1", "mouse pressed 560 270 primary",
+                "tick 6", f"frame {name}_swing", "mouse released 560 270 primary", "select 2", "mouse pressed 620 230 primary", "tick 20", f"frame {name}_bow",
+                "mouse released 620 230 primary", "rest", "tick 100", f"frame {name}_rest", "start", "tick 60"]
+    return out
+
+
+def menus():
+    """The controls over the game: HUD buttons, pause menu (card and fullscreen, each game), inventory with crafting, trade."""
+    out = head(42) + ["health 30"]
+    shot = lambda name: ["tick 30", f"shot {name}"]
+    out += ["tour world"] + shot("hud")
+    out += ["tour menu"] + shot("menu") + ["menu", "tick 5"]
+    out += stock() + ["give 4 40", "give 64 12", "tour inventory"] + shot("inventory_craft") + ["inv", "tick 5"]
+    out += ["tour inventory", "recipe 0", "recipe 1", "slot 0 0"] + shot("inventory_held") + ["slot 12 0", "inv", "tick 5"]
+    out += ["tour trade"] + shot("trade") + ["key ESCAPE down", "tick 5"]
+    out += ["traderoom"] + shot("trade2") + ["key ESCAPE down", "tick 5"]
+    out += ["switch snake", "tick 90", "menu"] + shot("menu_snake") + ["menu", "switch blocks", "tick 90", "menu"] + shot("menu_blocks") + ["menu"]
+    out += ["switch world", "tick 90", "size 1920 1080", "tick 5", "tour fullscreen", "menu"] + shot("menu_full") + ["menu", "tour inventory"] + shot("inventory_full")
+    out += ["inv", "size 560 300", "tick 5", "tour menu"] + shot("menu_small") + ["menu", "tour inventory"] + shot("inventory_small")
+    out += ["inv", "tour trade"] + shot("trade_small")
+    return out
+
+
+def clicks():
+    """Real pointer events on the controls, at 960x540: pause menu (tiles, buttons, sliders), inventory (slots, splitting,
+    dropping, recipes, scrolling) and the trader. JavaFX picks the nodes on its side."""
+    def move(x, y):
+        return [f"pointer moved {x} {y} none", "tick 2"]
+
+    def click(x, y, button="primary"):
+        return move(x, y) + [f"pointer pressed {x} {y} {button}", "tick 2", f"pointer released {x} {y} {button}", "tick 20"]
+
+    def drag(x0, y0, x1, y1):
+        out = move(x0, y0) + [f"pointer pressed {x0} {y0} primary", "tick 2"]
+        for i in range(1, 7):
+            out += [f"pointer dragged {x0 + (x1 - x0) * i / 6:.1f} {y0 + (y1 - y0) * i / 6:.1f} primary", "tick 2"]
+        return out + [f"pointer released {x1} {y1} primary", "tick 10"]
+
+    r = random.Random(12)
+    out = head(42) + ["health 30", "tour world", "tick 30", "shot start"]
+    # HUD pause button, then resume
+    out += click(931, 29) + ["shot menu_open"] + click(389, 314) + ["shot resumed"]
+    # volume sliders: click and drag
+    out += ["menu", "tick 20"] + click(300, 402) + click(405, 402) + drag(320, 402, 380, 402) + click(600, 402) + drag(590, 402, 700, 402) + ["shot volumes"]
+    # reset world asks twice
+    # (the new world's seed is the clock: pin it again before the first tick that shows it)
+    out += click(296, 359) + ["shot reset_asks"] + click(296, 359)[:-1] + ["seed 99", "tick 40", "shot reset_done"]
+    # fullscreen button, settings, back to the launcher
+    out += ["start", "menu", "tick 20"] + click(663, 314) + click(480, 359) + ["start", "menu", "tick 20"] + click(663, 359) + ["tick 90", "start", "tick 90"]
+    # game tiles
+    out += ["menu", "tick 20"] + click(479, 218) + ["tick 90", "shot snake_menu_pick", "menu", "tick 20"] + click(639, 218) + ["tick 90", "menu", "tick 20"] + click(320, 218)
+    out += ["tick 90"]
+    # inventory: pick up, put down, split with the right button, drop outside
+    out += stock() + ["give 4 40", "give 64 12", "key E down", "tick 20", "shot inv_open"]
+    slots = [(136 + i * 49, 150 + j * 49) for j in range(4) for i in range(9)]
+    out += click(*slots[3]) + click(*slots[20]) + click(*slots[20], "secondary") + click(*slots[21]) + click(*slots[4], "secondary") + click(*slots[5], "secondary")
+    out += ["shot inv_split"]
+    for _ in range(60):
+        out += click(*r.choice(slots[:22]), r.choice(["primary", "primary", "secondary"]))
+    out += click(30, 500) + click(30, 500, "secondary") + ["shot inv_dropped"]
+    # recipes and their scroll bar
+    for y in [180, 233, 288, 342, 396]:
+        out += click(706, y) + click(706, y)
+    out += ["shot inv_crafted"] + drag(840, 175, 840, 300) + ["shot inv_scrolled"] + click(840, 390) + click(706, 233) + click(706, 342) + click(840, 165)
+    out += ["scroll -40", "tick 5", "shot inv_end", "key ESCAPE down", "tick 20"]
+    # click outside with something in hand drops it, with an empty hand closes
+    out += ["key E down", "tick 20"] + click(*slots[0]) + click(480, 500) + ["shot inv_scrim_drop"] + click(480, 500) + ["shot inv_scrim_closed"]
+    # trader: buy and leave
+    out += ["tour trade", "give 4 30", "give 64 30", "give 3 30", "tick 20", "shot trade_open"]
+    for y in [120, 175, 285, 340, 395, 285, 120]:
+        out += click(640, y)
+    out += ["shot trade_bought"] + click(480, 450) + ["shot trade_left", "tick 30"]
+    # the trader's scrim closes the window too, and so does the pause menu's
+    out += ["tour trade", "tick 20"] + click(60, 300) + ["shot trade_scrim"] + ["menu", "tick 20"] + click(60, 300) + ["shot menu_scrim", "tick 20", "save"]
+    return out
+
+
 def shell():
     """Opening, resting after six idle seconds, switching, menus, gates, dying, big window."""
     out = head(42) + ["tick 500", "start", "tick 60", "menu", "tick 40", "menu", "tick 10", "key ESCAPE down", "tick 10", "key ESCAPE down", "key F down",
@@ -257,4 +367,122 @@ def frames():
     return out
 
 
-SCENARIOS = {f.__name__: f for f in [smoke, world_fuzz, world_places, world_mining, world_liquids, dungeons, bosses, items_shop, snake, blocks, shell, frames]}
+ME, GUEST, THIRD = "11111111-1111-4111-8111-111111111111", "22222222222242228222222222222222", "33333333-3333-4333-8333-333333333333"
+
+
+def me_msg(r, x, y, level="world", held=113, name=None, dead=0, swing=None):
+    return json.dumps({"t": "me", "l": level, "x": round(x, 3), "y": round(y, 3), "f": r.choice([1, -1]), "w": round(r.uniform(0, 9), 3),
+                       "s": round(r.uniform(0, 1), 3) if swing is None else swing, "h": held, "a": r.choice([0, 121, 122]), "d": dead,
+                       "fr": round(r.uniform(0, 1), 3), **({"name": name} if name else {})}, separators=(",", ":"))
+
+
+def coop_host():
+    """This launcher hosts: friends join, walk around, dig, build, shoot, fight a boss with us and leave."""
+    r = random.Random(10)
+    members = f"{ME},{GUEST},{THIRD}"
+    out = ["size 960 540", "seed 42", f"social {ME} {ME} Hosty {members}", "start", "coop host", "tick 45", "health 30"] + stock()
+    out += [f"peer {GUEST} Guesty", "tick 3", f"recv {GUEST} {{\"t\":\"hello\"}}", "tick 3", "frame joined"]
+    x, y = 1.5, 40.0
+
+    def friends(n, level="world", dx=3.0, third=False):
+        lines = []
+        nonlocal x, y
+        for i in range(n):
+            x += r.uniform(-0.8, 0.8)
+            y = 40.0 + r.uniform(-3, 2)
+            lines.append(f"recv {GUEST} {me_msg(r, x + dx, y, level)}")
+            if third:
+                lines.append(f"recv {THIRD} {me_msg(r, x - dx, y, level, held=117)}")
+            lines.append(f"tick {r.randint(1, 8)}")
+        return lines
+
+    out += friends(25) + ["frame friend"]
+    for i in range(40):
+        p = r.random()
+        bx, by = r.randint(-8, 8), r.randint(36, 46)
+        if p < 0.25:
+            out.append(f"recv {GUEST} {{\"t\":\"set\",\"l\":\"world\",\"x\":{bx},\"y\":{by},\"id\":{r.choice([0, 3, 6, 11, 21, 52])}}}")
+        elif p < 0.40:
+            out.append(f"recv {GUEST} {{\"t\":\"hit\",\"l\":\"world\",\"id\":{r.randint(1, 12)},\"dmg\":{r.randint(1, 9)},\"dir\":{r.choice([1.0, -1.0, 0.0])}}}")
+        elif p < 0.52:
+            out.append(f"recv {GUEST} {{\"t\":\"shoot\",\"l\":\"world\",\"p\":[{x + 3:.3f},{y - 1:.3f},{r.uniform(-18, 18):.3f},{r.uniform(-9, 3):.3f},6]}}")
+        elif p < 0.62:
+            out.append(f"recv {GUEST} {{\"t\":\"drop\",\"pid\":{r.randint(1, 10 ** 12)},\"l\":\"world\",\"id\":{r.choice([3, 6, 73, 250])},\"n\":{r.randint(1, 9)},\"x\":{r.uniform(-5, 5):.3f},\"y\":39.0,\"vx\":1.5,\"vy\":-4.0}}")
+        elif p < 0.68:
+            out.append(f"recv {GUEST} {{\"t\":\"pvp\",\"to\":\"{r.choice([ME, THIRD])}\",\"dmg\":3,\"x\":{x + 3:.3f}}}")
+        elif p < 0.74:
+            out.append(f"ff {r.randint(0, 1)}")
+        elif p < 0.82:
+            out += ["key Q down", "tick 3"]
+        elif p < 0.90:
+            out += ["select 0", "mouse pressed 520 330 primary", "tick 30", "mouse released 520 330 primary", "select 5", "mouse pressed 560 240 secondary",
+                    "tick 5", "mouse released 560 240 secondary"]
+        else:
+            out += ["recv " + GUEST + " {\"t\":\"unknown\"}", f"recv {GUEST} {{\"t\":\"set\"}}", f"recv {GUEST} {{\"x\":1}}"]
+        out += friends(2) + ["health 30"]
+    out += [f"peer {THIRD} Third", "tick 3"] + friends(20, third=True)
+    # walking while the others watch, then a fight in a dungeon with both of them there
+    out += ["key D down"] + friends(15, third=True) + ["key D up"]
+    for scene in ["dungeon", "boss"]:
+        out += [f"tour {scene}", "health 30", "armor 124"] + stock() + ["tick 5"]
+        out += friends(10, "dungeon0", third=True)
+        for i in range(25):
+            out += ["health 30", "arena " + str(r.choice([-4, -1.5, 2, 6])), f"recv {GUEST} {{\"t\":\"hit\",\"l\":\"dungeon0\",\"id\":{r.randint(1, 60)},\"dmg\":9,\"dir\":1.0}}"]
+            out += friends(3, "dungeon0", third=True)
+    out += ["bosshit 60 3", "tick 20"] + friends(5, "dungeon0", third=True) + ["bosshit 90 12", "tick 30"] + friends(20, "dungeon0", third=True)
+    # a friend deals the killing blows (loot goes to them, boss_dead to everyone); phases make bosses untouchable for a while
+    for round_ in range(5):
+        out += [f"recv {GUEST} {{\"t\":\"hit\",\"l\":\"dungeon0\",\"id\":{i},\"dmg\":900,\"dir\":{(-1) ** i}.0}}" for i in range(1, 80)]
+        out += friends(12, "dungeon0", third=True) + ["health 30"]
+    out += ["ff 1", f"recv {GUEST} {{\"t\":\"pvp\",\"to\":\"{THIRD}\",\"dmg\":4,\"x\":1.0}}", f"recv {GUEST} {{\"t\":\"pvp\",\"to\":\"{ME}\",\"dmg\":4,\"x\":1.0}}", "tick 3",
+            "select 1", "mouse pressed 520 280 primary", "tick 30", "mouse released 520 280 primary"]
+    out += ["save", f"left {THIRD}", "tick 5"] + friends(5)
+    # someone leaves the party: the host drops them too
+    out += [f"social {ME} {ME} Hosty {ME},{THIRD}", "tick 5", f"social {ME} {ME} Hosty {members}", f"peer {GUEST} Guesty", "tick 3"] + friends(5)
+    # the party ends
+    out += ["social -", "noconnect", "tick 30", "save"]
+    return out
+
+
+def coop_guest():
+    """This launcher joins: it gets exactly what the Java host of coop_host sent to the first guest."""
+    host = Path.home() / ".cache/velo-rs-gate/world/run/coop_host/java.txt"
+    members = f"{ME},{GUEST}"
+    r = random.Random(11)
+    out = ["size 960 540", "seed 7", f"social {GUEST} {ME} Guesty {members}", "start", "coop guest", "tick 20"] + stock()
+    batch, batches, welcomes = [], [], 0
+    with open(host, errors="replace") as f:
+        for line in f:
+            if line.startswith("A ") and batch:
+                batches.append(batch)
+                batch = []
+            if line.startswith(f"N {GUEST} "):
+                batch.append(line.split(" ", 2)[2].rstrip("\n"))
+    batches.append(batch)
+    # every message in order (a snapshot every few ticks is enough), with this player's own input in between
+    n = 0
+    for b in batches:
+        for message in b:
+            kind = json.loads(message).get("t")
+            n += 1
+            if kind in ("players", "sim") and n % 3:
+                continue
+            if kind == "welcome":
+                welcomes += 1
+                if welcomes > 2:
+                    continue
+            out.append(f"recv host {message}")
+        out.append("tick 2")
+        if n % 40 == 7:
+            k = r.choice(["A", "D", "W", "SPACE"])
+            out += [f"key {k} down", "tick 8", f"key {k} up", "health 30"]
+        if n % 90 == 11:
+            out += ["select 0", "mouse pressed 520 330 primary", "tick 25", "mouse released 520 330 primary", "select 5", "mouse pressed 560 240 secondary", "tick 5",
+                    "mouse released 560 240 secondary", "select 2", "mouse pressed 560 240 primary", "tick 20", "mouse released 560 240 primary", "select 1",
+                    "mouse pressed 500 280 primary", "tick 12", "mouse released 500 280 primary", "key Q down", "tick 4", "frame guest" + str(len(out))]
+    out += ["recv host {\"t\":\"loot\",\"items\":[6,3,113,1]}", "recv host {\"t\":\"say\",\"text\":\"hi there\"}", "recv host {\"t\":\"boss_dead\",\"d\":1}",
+            "tick 20", "save", "left host", "tick 10", "noconnect", "tick 60", "save"]
+    return out
+
+
+SCENARIOS = {f.__name__: f for f in [smoke, world_fuzz, world_places, world_mining, world_liquids, dungeons, bosses, items_shop, snake, blocks, shell, frames, skins, menus, clicks, coop_host, coop_guest]}

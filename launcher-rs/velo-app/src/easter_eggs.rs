@@ -80,7 +80,6 @@ pub fn confetti(ui: &mut Ui, layer: NodeId) {
     ui.set_mouse_transparent(canvas, true);
     ui.set_managed(canvas, false);
     ui.add(layer, canvas);
-    ui.resize(canvas, w, h);
     let mut random = Random::new();
     let palette = ["#ff4d5e", "#ffd34d", "#4dd2ff", "#7dff8f", "#c47dff", "#ffffff"].map(|c| {
         let c = Rgba::web(c);
@@ -155,7 +154,8 @@ pub fn confetti(ui: &mut Ui, layer: NodeId) {
 
 /// Between 3:00 and 3:59 at night (local time).
 pub fn late_night() -> bool {
-    chrono::Timelike::hour(&chrono::Local::now()) == 3
+    // (`-Dvelo.gateLateNight=true`: the gate's way to see the moon in daylight)
+    chrono::Timelike::hour(&chrono::Local::now()) == 3 || velo_system::flags::get("velo.gateLateNight").is_some_and(|v| v == "true")
 }
 
 /// Today is this player's Velo birthday (a whole number of years after their first start, at least one).

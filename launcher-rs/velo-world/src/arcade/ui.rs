@@ -153,6 +153,8 @@ pub struct Ui {
     over_canvas: bool,
     /// Dragging the recipe scroll bar: the grab offset inside the thumb.
     scroll_grab: Option<f64>,
+    /// A volume slider being dragged: on its thumb (pointer x and value at the press) or on its track.
+    slider_drag: Option<SliderDrag>,
     dragging_canvas: bool,
 }
 
@@ -260,8 +262,10 @@ fn text(g: &mut GraphicsContext, s: &str, x: f64, baseline: f64, font: Font, col
     g.fill_text(s, x, baseline);
 }
 
+/// An `ImageView`. JavaFX filters those linearly even with `setSmooth(false)` (it has no nearest filter for them),
+/// so the 16 px icons look soft in the menus; only the canvas drawings are pixel sharp.
 fn image(g: &mut GraphicsContext, img: &Image, x: f64, y: f64, size: f64) {
-    g.set_image_smoothing(false);
+    g.set_image_smoothing(true);
     g.draw_image_sized(img, x, y, size, size);
 }
 
@@ -441,6 +445,7 @@ impl Ui {
             pressed: None,
             over_canvas: false,
             scroll_grab: None,
+            slider_drag: None,
             dragging_canvas: false,
         }
     }
@@ -640,7 +645,8 @@ impl Ui {
             }
         }
         // the card's shadow reaches further down than up, so the card sits 18 px above the middle
-        let cx = ((w - cw) / 2.0).round() + cw / 2.0;
+        // snapped like JavaFX (`Math.round`: halves go up, also below zero)
+        let cx = crate::java::roundf((w - cw) / 2.0) + cw / 2.0;
         let cy = h / 2.0 - 18.0 * fit;
         (cx, cy, fit * pop_scale, opacity)
     }
@@ -657,9 +663,11 @@ impl Ui {
             return None;
         }
         if let Some(layer) = self.top() {
+            // a card is a Region with a drop shadow, picked by its bounds: those include the shadow (50 px to the
+            // sides, 32 above, 68 below), so a click in that halo does not reach the scrim
             let inside = |cw: f64, ch: f64| {
                 let (lx, ly) = self.local(layer, w, h, cw, ch, x, y);
-                (Rect::new(0.0, 0.0, cw, ch).contains(lx, ly), lx, ly)
+                (Rect::new(-50.0, -32.0, cw + 100.0, ch + 100.0).contains(lx, ly), lx, ly)
             };
             return Some(match layer {
                 Layer::Menu => {
@@ -742,15 +750,44 @@ impl Ui {
 }
 
 /// Slider value for a pointer x in card coordinates.
-fn slider_value(slider: Rect, x: f64) -> f32 {
-    (((x - slider.x - 4.0) / (slider.w - 8.0)).clamp(0.0, 1.0)) as f32
+#[derive(Debug, Clone, Copy)]
+enum SliderDrag {
+    Thumb { at: f64, from: f32 },
+    Track,
 }
 
-fn set_volume(a: &mut Arcade, id: Id, x: f64, y: f64) {
+/// A press or drag on a volume slider, as JavaFX's `SliderSkin` handles it: on the thumb it moves relative to where
+/// it was grabbed, on the track the value jumps to the pointer; elsewhere in the control nothing happens.
+fn slide(a: &mut Arcade, id: Id, x: f64, y: f64, press: bool) {
     let l = menu_layout(&a.ui.menu);
-    let (lx, _) = a.ui.local(Layer::Menu, a.width, a.height, l.w, l.h, x, y);
+    let (lx, ly) = a.ui.local(Layer::Menu, a.width, a.height, l.w, l.h, x, y);
     let music = id == Id::Music;
-    let v = slider_value(l.volumes[if music { 0 } else { 1 }].2, lx);
+    let slider = l.volumes[if music { 0 } else { 1 }].2;
+    let value = if music { a.sh.audio.music_volume() } else { a.sh.audio.sfx_volume() };
+    let length = slider.w - 8.0;
+    if press {
+        let thumb = slider.x + value.clamp(0.0, 1.0) as f64 * length;
+        a.ui.slider_drag = if lx >= thumb && lx < thumb + 8.0 && ly >= slider.y && ly < slider.y + 12.0 {
+            Some(SliderDrag::Thumb { at: lx, from: value })
+        } else if lx >= slider.x + 1.0 && lx < slider.x + slider.w - 1.0 && ly >= slider.y + 3.0 && ly < slider.y + 8.0 {
+            Some(SliderDrag::Track)
+        } else {
+            None
+        };
+        if matches!(a.ui.slider_drag, Some(SliderDrag::Thumb { .. })) {
+            return;
+        }
+    }
+    let v = match a.ui.slider_drag {
+        Some(SliderDrag::Thumb { at, from }) => from as f64 + (lx - at) / length,
+        // the track starts 1 px into the control; its x is divided by the length the thumb can travel
+        Some(SliderDrag::Track) => (lx - slider.x - 1.0) / length,
+        None => return,
+    };
+    let v = v.clamp(0.0, 1.0) as f32;
+    if v == value {
+        return;
+    }
     let audio = &a.sh.audio;
     if music {
         audio.set_music_volume(v);
@@ -763,6 +800,16 @@ fn set_volume(a: &mut Arcade, id: Id, x: f64, y: f64) {
 }
 
 /// Pointer handling of the controls; says whether the event is for the game canvas.
+/// The release closed what was under the pointer (Resume, Leave, a scrim): it is over the game now without having
+/// moved, and JavaFX tells the canvas the pointer entered.
+pub(super) fn entered_canvas(a: &mut Arcade, x: f64, y: f64) -> bool {
+    if a.ui.over_canvas || a.ui.hit(a.width, a.height, x, y).is_some() {
+        return false;
+    }
+    a.ui.over_canvas = true;
+    true
+}
+
 pub(super) fn route(a: &mut Arcade, e: MouseEvent) -> Route {
     let (w, h) = (a.width, a.height);
     // a drag that started on the game stays with it
@@ -790,7 +837,7 @@ pub(super) fn route(a: &mut Arcade, e: MouseEvent) -> Route {
                     return Route::Canvas;
                 }
                 Some(Id::Slot(i)) => a.click_slot(i, e.button == MouseButton::Secondary),
-                Some(id @ (Id::Music | Id::Sound)) => set_volume(a, id, e.x, e.y),
+                Some(id @ (Id::Music | Id::Sound)) => slide(a, id, e.x, e.y, true),
                 Some(Id::ScrollThumb) => {
                     let l = inventory_layout(&a.ui.inventory);
                     let (_, ly) = a.ui.local(Layer::Inventory, w, h, l.w, l.h, e.x, e.y);
@@ -811,7 +858,7 @@ pub(super) fn route(a: &mut Arcade, e: MouseEvent) -> Route {
             }
         }
         MouseKind::Dragged => match a.ui.pressed {
-            Some(id @ (Id::Music | Id::Sound)) => set_volume(a, id, e.x, e.y),
+            Some(id @ (Id::Music | Id::Sound)) => slide(a, id, e.x, e.y, false),
             Some(Id::ScrollThumb) => {
                 let l = inventory_layout(&a.ui.inventory);
                 let (_, ly) = a.ui.local(Layer::Inventory, w, h, l.w, l.h, e.x, e.y);
@@ -826,6 +873,7 @@ pub(super) fn route(a: &mut Arcade, e: MouseEvent) -> Route {
         MouseKind::Released => {
             let pressed = a.ui.pressed.take();
             a.ui.scroll_grab = None;
+            a.ui.slider_drag = None;
             if matches!(pressed, Some(Id::Music | Id::Sound)) {
                 a.sh.play1("click");
             }
@@ -1138,7 +1186,8 @@ fn draw_menu(a: &mut Arcade, target: &SkCanvas) {
         fill(target, Rect::new(slider.x + 1.0, slider.y + 3.0, slider.w - 2.0, 5.0), 3.0, Color::rgba(255, 255, 255, 0.14));
         let thumb = Rect::new(slider.x + value.clamp(0.0, 1.0) as f64 * (slider.w - 8.0), slider.y, 8.0, 12.0);
         let hovered = hover == Some(id) || a.ui.pressed == Some(id);
-        shadow(target, thumb, 4.0, a.ui.accent.derive_color(0.0, 1.0, 1.0, 0.35), 6.0, 0.4, 0.0);
+        // the later `.slider .thumb` rule of launcher.css wins over the arcade's: a dark drop shadow, no glow
+        shadow(target, thumb, 4.0, Color::rgba(0, 0, 0, 0.5), 6.0, 0.0, 1.0);
         fill(target, thumb, 4.0, if hovered { Color::web("#ff4b52") } else { a.ui.accent });
         let mut state = GState::default();
         let mut g = GraphicsContext::new(target, &mut state);

@@ -148,7 +148,7 @@ impl WorldGame {
     }
 
     /// The connect thread's answer (Java posts it back to the UI thread).
-    fn apply_connection(&mut self) {
+    pub(super) fn apply_connection(&mut self) {
         let c = &mut self.core;
         let Some(rx) = c.connecting.as_ref() else { return };
         let Ok((leader, result)) = rx.try_recv() else { return };

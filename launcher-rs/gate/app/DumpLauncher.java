@@ -193,6 +193,27 @@ public class DumpLauncher {
 			nth = Integer.parseInt(want.substring(hash + 1));
 			want = want.substring(0, hash);
 		}
+		// webcode:AB12CD - the website sign-in code dialog, as the server's event would open it
+		if (kind.equals("webcode")) {
+			for (Window w : windows) {
+				if (w instanceof javafx.stage.Stage st && st.getOwner() == null) {
+					net.veloclient.launcher.ui.WebCodeDialog.show(st, want);
+					return;
+				}
+			}
+			return;
+		}
+		// key:B - pressed and held, through the main window (its filters see it)
+		if (kind.equals("key")) {
+			for (Window w : windows) {
+				if (w instanceof javafx.stage.Stage st && st.getOwner() == null) {
+					javafx.event.Event.fireEvent(w.getScene().getRoot(), new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED,
+							"", "", javafx.scene.input.KeyCode.valueOf(want), false, false, false, false));
+					return;
+				}
+			}
+			return;
+		}
 		// item:Name - an entry of the open menu (its skin takes no synthetic click)
 		if (kind.equals("item")) {
 			for (Window w : windows) {

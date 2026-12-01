@@ -1,0 +1,4 @@
+# Account menu, notifications and profile switcher from Home. VELO_GATE_SCRIPT=$PWD/scripts/popovers.txt ./run.sh "01-home"
+pm1-account class:nav-account;wait:600
+pm2-bell close;wait:300;class:icon-button-flat;wait:600
+pm3-switcher close;wait:300;class:home-switcher;wait:600

@@ -1,11 +1,12 @@
-//! What the top bar's search finds (`globalSearchEntries`, `homeSearchEntries`). The catalog entries (wings, cloaks,
-//! effects, auras) belong to the Store and are not listed yet.
+//! What the top bar's search finds (`globalSearchEntries`, `homeSearchEntries`): profiles, servers, every page and
+//! common action, and everything the Store sells.
 
 use crate::app::app;
 use crate::shell::home_search::Entry;
 use crate::{data, widgets};
 use std::collections::HashSet;
 use std::rc::Rc;
+use velo_core::data::{auras, kill_fx, store_items, wings};
 use velo_ui::prelude::*;
 
 fn search_icon(ui: &mut Ui, icon: &str) -> NodeId {
@@ -121,7 +122,45 @@ pub fn global_entries(_ui: &mut Ui) -> Vec<Entry> {
         ("My profile", "Account", "account player stats", "account", "user"),
     ];
     for (title, subtitle, keywords, page, icon) in pages {
-        entries.push(entry(title, subtitle.into(), keywords.into(), move |ui| app().navigate(ui, page), move |ui| search_icon(ui, icon)));
+        // "My profile" signed out starts the sign-in
+        entries.push(entry(
+            title,
+            subtitle.into(),
+            keywords.into(),
+            move |ui| {
+                let a = app();
+                if page == "account" && a.session().is_none() {
+                    a.begin_sign_in(ui);
+                } else {
+                    a.navigate(ui, page);
+                }
+            },
+            move |ui| search_icon(ui, icon),
+        ));
     }
+    store_entries(&mut entries);
     entries
+}
+
+/// Store items: everything that's for sale opens its own page.
+fn store_entries(entries: &mut Vec<Entry>) {
+    use crate::screens::store::item_pages;
+    let env = &app().env;
+    for kind in wings::all(env).iter().filter(|w| w.in_store) {
+        let kind = kind.clone();
+        let name = kind.name.clone();
+        entries.push(entry(&name, "Store · Wings".into(), "wings store item".into(), move |ui| item_pages::show_wings(&app(), ui, &kind), |ui| search_icon(ui, "wings")));
+    }
+    for item in store_items::all(env).into_iter().filter(|c| c.in_store) {
+        let name = item.name.clone();
+        entries.push(entry(&name, "Store · Cloak".into(), "cloak store item".into(), move |ui| item_pages::show_cape(&app(), ui, &item), |ui| search_icon(ui, "cape")));
+    }
+    for effect in kill_fx::all(env).into_iter().filter(|e| e.in_store) {
+        let name = effect.name.clone();
+        entries.push(entry(&name, "Store · Kill effect".into(), "kill effect store item".into(), move |ui| item_pages::show_kill_fx(&app(), ui, &effect), |ui| search_icon(ui, "aura")));
+    }
+    for aura in auras::all(env).into_iter().filter(|a| a.in_store) {
+        let name = aura.name.clone();
+        entries.push(entry(&name, "Store · Aura".into(), "aura store item".into(), move |ui| item_pages::show_aura(&app(), ui, &aura), |ui| search_icon(ui, "aura")));
+    }
 }

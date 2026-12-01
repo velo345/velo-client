@@ -425,6 +425,22 @@ impl LaunchBar {
         self.flow(ui, profile_row, below)
     }
 
+    /// Before a page is freed: if the card's parts sit in it, the (never shown) bar takes them back. Java's nodes
+    /// outlive their Home; here a disposed page would free them and the next Home's card would stay empty.
+    pub fn take_back(&self, ui: &mut Ui, page: NodeId) {
+        if !ui.exists(page) {
+            return;
+        }
+        for part in [self.switcher, self.options, self.play_area] {
+            if ui.is_ancestor(page, part) {
+                if let Some(old) = ui.parent(part) {
+                    ui.remove(old, part);
+                }
+                ui.add(self.node, part);
+            }
+        }
+    }
+
     /// True while a launch prepares (the Play button shows its progress then).
     pub fn preparing_node(&self) -> NodeId {
         self.progress_view

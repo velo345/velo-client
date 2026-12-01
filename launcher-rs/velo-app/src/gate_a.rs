@@ -179,6 +179,17 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         return;
     }
     let Some((kind, want)) = action.split_once(':') else { return };
+    if kind == "webcode" {
+        crate::screens::store::web_code::show(ui, want);
+        return;
+    }
+    // key:B - pressed and held (a release would act on it)
+    if kind == "key" {
+        if want == "B" {
+            ui.key_event(win, KeyCode::B, true, Modifiers::default());
+        }
+        return;
+    }
     let (want, nth) = match want.rsplit_once('#') {
         Some((w, n)) => (w, n.parse().unwrap_or(0)),
         None => (want, 0usize),

@@ -16,11 +16,19 @@ import scripts  # noqa: E402
 # VELO_GATE_REUSE=1: keep the Java output of scenarios whose script did not change, run only Rust (Java is the slow side)
 REUSE = os.environ.get("VELO_GATE_REUSE") == "1"
 names = sys.argv[1:] or list(scripts.SCENARIOS)
-(W / "run").mkdir(parents=True, exist_ok=True)
+# the guest's script is made from what the Java host sent, so it runs after the others
+GUEST_LAST = "coop_guest" in names and len(names) > 1
+if GUEST_LAST:
+    names.remove("coop_guest")
+# VELO_GATE_INTRINSICS=1 runs the Java side like the shipping launcher (own folder, so the two references don't mix)
+RUN = "run-shipping" if os.environ.get("VELO_GATE_INTRINSICS") == "1" else "run"
+if RUN == "run-shipping":
+    os.environ.setdefault("JAVA_EXTRA", "-XX:TieredStopAtLevel=1")
+(W / RUN).mkdir(parents=True, exist_ok=True)
 inner = W / "game-inner.sh"
 lines = ["#!/bin/bash"]
 for n in names:
-    d = W / "run" / n
+    d = W / RUN / n
     d.mkdir(parents=True, exist_ok=True)
     text = "\n".join(scripts.SCENARIOS[n]()) + "\n"
     if REUSE and (d / "java.txt").exists() and (d / "script.txt").exists() and (d / "script.txt").read_text() == text:
@@ -29,7 +37,11 @@ for n in names:
         if old.is_file():
             old.unlink()
     (d / "script.txt").write_text(text)
-    lines.append(f"{HERE}/run-java.sh net.veloclient.launcher.sandbox.GameGate {d}/script.txt {d}; cp {W}/java.log {d}/java.log")
+    prefix = ""
+    if "\nsocial " in "\n" + text:
+        # a party scenario runs like a real launcher (the tour never joins one), from an empty save
+        prefix = f"rm -f {W}/home/.velo-client-dev/arcade.json {W}/home/.velo-client/arcade.json; VELO_GATE_NOTOUR=1 "
+    lines.append(f"{prefix}{HERE}/run-java.sh net.veloclient.launcher.sandbox.GameGate {d}/script.txt {d}; cp {W}/java.log {d}/java.log")
 inner.write_text("\n".join(lines) + "\n")
 inner.chmod(0o755)
 
@@ -50,7 +62,7 @@ def tail(path, n=4000):
 
 def compare(n):
     """-> (ok, text)"""
-    d = W / "run" / n
+    d = W / RUN / n
     r = subprocess.run([str(ROOT / f"target/{PROFILE}/examples/gate_game"), str(d / "script.txt"), str(d)], capture_output=True, text=True)
     java, rust = d / "java.txt", d / "rust.txt"
     if not java.exists():
@@ -96,4 +108,7 @@ for ok, text in results:
     print(text)
     bad += not ok
 print(f"{len(names) - bad} of {len(names)} scenarios the same")
+if GUEST_LAST:
+    sys.stdout.flush()
+    bad += subprocess.run([sys.executable, __file__, "coop_guest"]).returncode
 sys.exit(1 if bad else 0)

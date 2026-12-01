@@ -119,8 +119,21 @@ pub fn create(ui: &mut Ui) -> NodeId {
     card
 }
 
+/// Dev (screenshot tour, `-Dvelo.tourParty`): a short sample conversation.
+fn tour_party() -> Option<Value> {
+    velo_system::flags::get("velo.tourParty")?;
+    let sample = [
+        ("Notch", "069a79f444e94726a5befca90e38aaf5", "ready when you are"),
+        ("jeb_", "853c80ef3c3749fdaa49938b674adae6", "bring the sheep"),
+        ("", "me", "launching LuckySMP in 10s"),
+        ("Notch", "069a79f444e94726a5befca90e38aaf5", "gg let's go"),
+    ];
+    let chat: Vec<Value> = sample.iter().map(|(name, from, text)| serde_json::json!({"kind": "chat", "name": name, "from": from, "text": text})).collect();
+    Some(serde_json::json!({"id": "tour", "chat": chat}))
+}
+
 fn refresh(ui: &mut Ui, n: Nodes, state: &Rc<RefCell<State>>) {
-    let party = app().net.social.party();
+    let party = tour_party().or_else(|| app().net.social.party());
     ui.set_shown(n.card, party.is_some());
     let Some(party) = party else {
         ui.rebuild(n.lines, &[]);

@@ -5,9 +5,10 @@ use crate::app::app;
 use velo_ui::prelude::*;
 use velo_ui::ui_motion;
 
-/// Dev: `-Dvelo.noMotion=true` (the smoke run can go without while the engine's motion helpers are being fixed).
+/// Off in the headless gate (its pictures are taken long after the entrances ended); `-Dvelo.motion=true` keeps them
+/// on there too, for the smoke run.
 fn off() -> bool {
-    app().tour || velo_system::flags::get("velo.noMotion").is_some_and(|v| v == "true")
+    app().tour && !velo_system::flags::get("velo.motion").is_some_and(|v| v == "true")
 }
 
 pub fn page(ui: &mut Ui, node: NodeId, direction: i32) {

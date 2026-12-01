@@ -205,6 +205,7 @@ pub fn show(ui: &mut Ui, post: Option<&Value>, overline: &str, versions: &str, f
         let both = ui.parallel(vec![fade_in, grow]);
         ui.play(both);
     }
+    velo_ui::ui_sounds::tab();
     handle
 }
 

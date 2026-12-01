@@ -42,19 +42,197 @@ pub const PAGES: &[&str] = &[
 /// The gate steps of this file. False when `name` is not one of them.
 pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
     match name {
-        "99-smoke" => {
-            for page in PAGES {
-                app.navigate(ui, page);
-                for _ in 0..40 {
-                    ui.pulse(Some(16.0));
-                    std::thread::sleep(std::time::Duration::from_millis(2));
-                }
-                eprintln!("smoke: {page}");
-            }
+        "99-smoke" => smoke(app, ui),
+        // the Advent calendar on the gate's demo data, as the Java tour's steps of the same names
+        "40-advent-home" => app.navigate(ui, "home"),
+        "40b-advent-calendar" => {
+            app.navigate(ui, "home");
+            pulse(ui, 800);
+            crate::screens::advent::show_from_home(ui, true);
+        }
+        "40c-advent-present" => crate::screens::advent::tour_open_today(ui),
+        "40d-advent-reward" => crate::screens::advent::tour_click_gift(ui),
+        // the whole confetti run, caught half way
+        "50-konami" => {
+            app.navigate(ui, "library");
+            pulse(ui, 800);
+            konami(app, ui);
+        }
+        // Home in the arcade: a key press starts it (the real path through the window's filters)
+        "30-arcade-world" => {
+            app.navigate(ui, "home");
+            pulse(ui, 1500);
+            press(app, ui, KeyCode::D);
         }
         _ => return false,
     }
     true
+}
+
+fn pulse(ui: &mut Ui, ms: u32) {
+    for _ in 0..ms / 16 {
+        ui.pulse(Some(16.0));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+fn press(app: &Rc<App>, ui: &mut Ui, key: KeyCode) {
+    let win = app.shell().win;
+    ui.key_event(win, key, true, Modifiers::default());
+    ui.key_event(win, key, false, Modifiers::default());
+}
+
+fn konami(app: &Rc<App>, ui: &mut Ui) {
+    use KeyCode::*;
+    for key in [Up, Up, Down, Down, Left, Right, Left, Right, B, A] {
+        press(app, ui, key);
+    }
+}
+
+/// Home's Play card has its button (the card's parts are moved from Home to Home; a freed page must not take them).
+fn check_play_card(app: &Rc<App>, ui: &mut Ui, when: &str) {
+    let ok = app.launch_bar().is_some_and(|bar| {
+        let play = bar.play_button();
+        ui.exists(play) && ui.window_of(play).is_some() && ui.is_ancestor(app.content(), play)
+    });
+    if !ok {
+        panic!("smoke: Home has no Play button {when}");
+    }
+}
+
+/// Everything that can be reached without a pointer, with the animations running (`-Dvelo.motion=true`): a panic ends
+/// the process, which is what the smoke script looks for.
+fn smoke(app: &Rc<App>, ui: &mut Ui) {
+    let out = flags::get("velo.gateTour").map(PathBuf::from);
+    let shell = app.shell();
+    let count = Cell::new(0);
+    let step = |ui: &mut Ui, what: &str, ms: u32| {
+        let began = std::time::Instant::now();
+        eprintln!("smoke: {what}");
+        pulse(ui, ms);
+        count.set(count.get() + 1);
+        if let Some(out) = &out {
+            let name = format!("s{:02}-{}.png", count.get(), what.replace([' ', '+'], "-"));
+            let _ = ui.save_png(shell.win, &out.join(name));
+        }
+        if began.elapsed().as_secs() >= 5 {
+            eprintln!("slow: {what} took {} s for {ms} ms of launcher time", began.elapsed().as_secs());
+        }
+    };
+    for page in PAGES {
+        app.navigate(ui, page);
+        step(ui, page, 700);
+        if matches!(*page, "bug-report" | "new-profile") {
+            press(app, ui, KeyCode::Escape);
+            pulse(ui, 300);
+        }
+    }
+    // page changes faster than their animations: the leaving page is replaced while it still fades
+    for _ in 0..3 {
+        for page in ["library", "home", "store", "locker", "home", "settings", "home"] {
+            app.navigate(ui, page);
+            ui.pulse(Some(16.0));
+        }
+    }
+    step(ui, "rapid navigation", 1500);
+    app.navigate(ui, "home");
+    step(ui, "home again", 2500);
+    check_play_card(app, ui, "after page changes");
+    assert!(crate::screens::home_player::node(ui).is_some(), "smoke: no 3D player on Home");
+    {
+        crate::screens::home_player::play_emote(ui, "wave");
+        step(ui, "emote on home", 800);
+    }
+    // popovers
+    if let Some(bar) = app.launch_bar() {
+        crate::shell::menus::show_profile_switcher(app, ui, bar.play_button());
+        step(ui, "profile switcher", 500);
+        crate::shell::popover::hide_current(ui);
+    }
+    let rail = app.shell().nav_rail;
+    crate::shell::menus::show_account_menu(app, ui, rail.account());
+    step(ui, "account menu", 500);
+    crate::shell::popover::hide_current(ui);
+    let bar = app.shell().top_bar;
+    crate::shell::menus::show_notifications(app, ui, bar.bell());
+    step(ui, "notifications", 500);
+    crate::shell::popover::hide_current(ui);
+    bar.open_search(ui);
+    ui.text_typed(app.shell().win, "sur");
+    step(ui, "search", 600);
+    press(app, ui, KeyCode::Escape);
+    // (as in Java, a search field with text in it counts as typing: B and WASD stay with it until it is empty)
+    for _ in 0..3 {
+        press(app, ui, KeyCode::Backspace);
+    }
+    press(app, ui, KeyCode::Escape);
+    // out of the field, as a click elsewhere would (Up in a focused search field opens its list again)
+    ui.request_focus(app.content());
+    app.navigate(ui, "library");
+    step(ui, "after search", 600);
+    // the emote wheel (B held, released) and the Konami code
+    app.navigate(ui, "home");
+    pulse(ui, 900);
+    let win = app.shell().win;
+    ui.key_event(win, KeyCode::B, true, Modifiers::default());
+    step(ui, "emote wheel", 600);
+    ui.key_event(win, KeyCode::B, false, Modifiers::default());
+    step(ui, "emote wheel released", 600);
+    app.navigate(ui, "library");
+    pulse(ui, 600);
+    konami(app, ui);
+    step(ui, "konami + confetti", 4500);
+    // the arcade: start from a key, its menu, back, leave Home
+    app.navigate(ui, "home");
+    pulse(ui, 900);
+    press(app, ui, KeyCode::D);
+    step(ui, "arcade started", 2000);
+    assert!(crate::screens::home::arcade::playing(), "smoke: a key on Home did not start the arcade");
+    press(app, ui, KeyCode::Escape);
+    step(ui, "arcade menu", 600);
+    press(app, ui, KeyCode::Escape);
+    pulse(ui, 400);
+    app.navigate(ui, "library");
+    step(ui, "left the arcade", 1500);
+    assert!(!crate::screens::home::arcade::playing(), "smoke: leaving Home did not stop the arcade");
+    app.navigate(ui, "home");
+    pulse(ui, 900);
+    press(app, ui, KeyCode::Left);
+    step(ui, "arcade again", 800);
+    crate::screens::home::arcade::dispose(ui);
+    step(ui, "arcade disposed", 800);
+    // the Advent calendar: open today's door, the present, the reward
+    app.navigate(ui, "home");
+    pulse(ui, 600);
+    crate::screens::advent::show_from_home(ui, true);
+    step(ui, "advent calendar", 1500);
+    crate::screens::advent::tour_open_today(ui);
+    step(ui, "advent door", 2500);
+    crate::screens::advent::tour_click_gift(ui);
+    step(ui, "advent reward", 3500);
+    press(app, ui, KeyCode::Escape);
+    step(ui, "advent closed", 600);
+    // idle mode: after a while in the background the page is let go; back, it is built again, Play card and player included
+    app.navigate(ui, "home");
+    pulse(ui, 900);
+    app.gate_idle(ui, true);
+    step(ui, "idle", 1500);
+    assert!(ui.children(app.content()).is_empty(), "smoke: idle mode did not let the page go");
+    app.gate_idle(ui, false);
+    step(ui, "back from idle", 2500);
+    check_play_card(app, ui, "after idle mode");
+    assert!(crate::screens::home_player::node(ui).is_some(), "smoke: no 3D player after idle mode");
+    // every theme preset, on two pages
+    for theme in velo_core::theme::presets() {
+        let name = theme.name.clone();
+        app.set_theme(ui, theme);
+        app.navigate(ui, "settings");
+        pulse(ui, 250);
+        app.navigate(ui, "home");
+        step(ui, &format!("theme {name}"), 400);
+        check_play_card(app, ui, "after a theme change");
+    }
+    eprintln!("smoke: done");
 }
 
 /// `-Dvelo.smoke=<folder>`: once the launcher is up, one page after the other every second, a picture of each in
@@ -70,11 +248,13 @@ pub fn start_smoke(app: &Rc<App>, ui: &mut Ui, out: PathBuf) {
     let next = Rc::new(Cell::new(0usize));
     let waited = Rc::new(Cell::new(0u32));
     let app = app.clone();
+    let began = std::time::Instant::now();
     let tick = ui.timeline(vec![KeyFrame::new(900.0, vec![]).with_action(move |ui| {
         let shell = app.shell();
         // the splash first
         if ui.opacity(shell.root) < 1.0 {
             waited.set(waited.get() + 1);
+            eprintln!("smoke: waiting for the launcher, tick {} after {:.1} s", waited.get(), began.elapsed().as_secs_f64());
             if waited.get() > 40 {
                 eprintln!("smoke: the launcher never left the splash");
                 let _ = std::fs::write(out.join("smoke.txt"), "FAIL splash\n");
@@ -91,7 +271,11 @@ pub fn start_smoke(app: &Rc<App>, ui: &mut Ui, out: PathBuf) {
             ui.exit();
             return;
         }
-        eprintln!("smoke: {}", PAGES[i]);
+        // a dialog page's window goes away before the next one (in the picture above it was still open)
+        if i > 0 && matches!(PAGES[i - 1], "bug-report" | "new-profile") {
+            press(&app, ui, KeyCode::Escape);
+        }
+        eprintln!("smoke: {} (at {:.1} s)", PAGES[i], began.elapsed().as_secs_f64());
         app.navigate(ui, PAGES[i]);
         next.set(i + 1);
     })]);

@@ -258,7 +258,12 @@ struct Running {
     lazy: Option<Rc<dyn Fn(&Ui) -> Vec<KeyFrame>>>,
     resolved: Option<Vec<KeyFrame>>,
     begin: Vec<(u64, Value)>,
-    fired: Vec<i64>,
+    /// Key frames (by index) whose action has run in the current cycle.
+    fired: Vec<usize>,
+    /// The cycle the last pulse ended in (a pulse may cross several).
+    cycle_index: u64,
+    /// Bumped by `stop()`: actions of this animation still waiting to run are dropped then, as JavaFX stops calling.
+    stops: Rc<std::cell::Cell<u32>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -292,6 +297,7 @@ impl Running {
         self.elapsed = 0.0;
         self.begin.clear();
         self.fired.clear();
+        self.cycle_index = 0;
         self.resolved = None;
     }
 }
@@ -316,6 +322,8 @@ impl Ui {
             resolved: None,
             begin: Vec::new(),
             fired: Vec::new(),
+            cycle_index: 0,
+            stops: Default::default(),
         };
         if let Some(i) = self.anim.anims.iter().position(|a| a.is_none()) {
             self.anim.anims[i] = Some(r);
@@ -551,6 +559,10 @@ impl Ui {
     }
 
     fn reset_tree(&mut self, id: AnimationId) {
+        // a child may be disposed before its parent (`UiMotion`'s play-once frees the parts, then the whole)
+        if self.anim_ref(id).is_none() {
+            return;
+        }
         self.anim_mut(id).reset();
         for c in self.children_of(id) {
             self.reset_tree(c);
@@ -575,7 +587,9 @@ impl Ui {
         if self.anim_ref(id).is_none() {
             return;
         }
-        self.anim_mut(id).status = Status::Stopped;
+        let a = self.anim_mut(id);
+        a.status = Status::Stopped;
+        a.stops.set(a.stops.get().wrapping_add(1));
         self.reset_tree(id);
     }
 
@@ -681,30 +695,72 @@ impl Ui {
         }
         let total = if cycles < 0 { f64::INFINITY } else { cycle * cycles.max(1) as f64 };
         let done = time >= total;
+        // which cycle this pulse ends in, and where in it
+        let index = if cycle <= 0.0 {
+            0
+        } else if done {
+            cycles.max(1) as u64 - 1
+        } else {
+            (time / cycle).floor() as u64
+        };
+        let backwards = |index: u64| reverse && index % 2 == 1;
         let at = if cycle <= 0.0 {
             0.0
-        } else if done {
-            if reverse && cycles.max(1) % 2 == 0 {
-                0.0
-            } else {
-                cycle
-            }
         } else {
-            let c = (time / cycle).floor();
-            let t = time - c * cycle;
-            if reverse && (c as i64) % 2 == 1 {
+            let t = if done { cycle } else { time - index as f64 * cycle };
+            if backwards(index) {
                 cycle - t
             } else {
                 t
             }
         };
-        self.apply_at(id, &kind, at, finished);
+        let mut actions: Finished = Vec::new();
+        // like JavaFX, every cycle crossed is played to its end (its key frame actions run), also several in one pulse
+        let mut passed = self.anim_ref(id).map_or(0, |a| a.cycle_index);
+        while passed < index {
+            let end = if backwards(passed) { 0.0 } else { cycle };
+            self.apply_at(id, &kind, end, backwards(passed), &mut actions);
+            self.forget_fired(id);
+            passed += 1;
+            if reverse {
+                // turning round: what sits at the turning point has just run, it does not run again
+                let start = if backwards(passed) { cycle } else { 0.0 };
+                self.apply_at(id, &kind, start, backwards(passed), &mut Vec::new());
+            }
+        }
+        if let Some(Some(a)) = self.anim.anims.get_mut(id.0) {
+            a.cycle_index = index;
+        }
+        self.apply_at(id, &kind, at, backwards(index), &mut actions);
+        if let Some(a) = self.anim_ref(id) {
+            let (stops, as_of) = (a.stops.clone(), a.stops.get());
+            for action in actions {
+                let stops = stops.clone();
+                finished.push(Rc::new(move |ui: &mut Ui| {
+                    if stops.get() == as_of {
+                        action(ui);
+                    }
+                }));
+            }
+        }
         if done {
             self.finish_tree(id, finished);
         }
     }
 
+    fn forget_fired(&mut self, id: AnimationId) {
+        if let Some(Some(a)) = self.anim.anims.get_mut(id.0) {
+            a.fired.clear();
+        }
+        for c in self.children_of(id) {
+            self.forget_fired(c);
+        }
+    }
+
     fn finish_tree(&mut self, id: AnimationId, finished: &mut Finished) {
+        if self.anim_ref(id).is_none() {
+            return;
+        }
         let a = self.anim_mut(id);
         a.status = Status::Stopped;
         if let Some(f) = a.on_finished.clone() {
@@ -716,16 +772,16 @@ impl Ui {
         self.anim_mut(id).reset();
     }
 
-    fn apply_at(&mut self, id: AnimationId, kind: &Kind, t: f64, finished: &mut Finished) {
+    fn apply_at(&mut self, id: AnimationId, kind: &Kind, t: f64, backwards: bool, finished: &mut Finished) {
         match kind {
             Kind::Pause => {}
-            Kind::Timeline => self.apply_timeline(id, t, finished),
+            Kind::Timeline => self.apply_timeline(id, t, backwards, finished),
             Kind::Parallel(list) => {
                 for c in list {
                     let Some(a) = self.anim_ref(*c) else { continue };
                     let (cycle, delay, ck) = (a.cycle_ms, a.delay_ms, a.kind.clone());
                     if t >= delay {
-                        self.apply_at(*c, &ck, (t - delay).min(cycle), finished);
+                        self.apply_at(*c, &ck, (t - delay).min(cycle), backwards, finished);
                     }
                 }
             }
@@ -736,7 +792,7 @@ impl Ui {
                     let (cycle, delay, ck) = (a.cycle_ms, a.delay_ms, a.kind.clone());
                     let start = at + delay;
                     if t >= start {
-                        self.apply_at(*c, &ck, (t - start).min(cycle), finished);
+                        self.apply_at(*c, &ck, (t - start).min(cycle), backwards, finished);
                     }
                     at = start + cycle;
                 }
@@ -744,7 +800,7 @@ impl Ui {
         }
     }
 
-    fn apply_timeline(&mut self, id: AnimationId, t: f64, finished: &mut Finished) {
+    fn apply_timeline(&mut self, id: AnimationId, t: f64, backwards: bool, finished: &mut Finished) {
         let frames = self.resolve(id);
         // per target: the points in time order
         let mut targets: Vec<(u64, Target, Vec<(f64, Value, Interpolator)>)> = Vec::new();
@@ -786,14 +842,19 @@ impl Ui {
                 Value::Color(c) => target.set_color(self, c),
             }
         }
-        for f in &frames {
-            if let Some(action) = &f.on_finished {
-                let key = (f.time_ms * 1000.0) as i64;
-                let fired = self.anim_ref(id).is_some_and(|a| a.fired.contains(&key));
-                if t >= f.time_ms && !fired {
-                    self.anim_mut(id).fired.push(key);
-                    finished.push(action.clone());
-                }
+        // the actions passed on the way to `t`, in the order they were passed
+        let mut order: Vec<usize> = (0..frames.len()).filter(|i| frames[*i].on_finished.is_some()).collect();
+        order.sort_by(|a, b| frames[*a].time_ms.total_cmp(&frames[*b].time_ms));
+        if backwards {
+            order.reverse();
+        }
+        for index in order {
+            let f = &frames[index];
+            let reached = if backwards { t <= f.time_ms } else { t >= f.time_ms };
+            let fired = self.anim_ref(id).is_some_and(|a| a.fired.contains(&index));
+            if let Some(action) = f.on_finished.as_ref().filter(|_| reached && !fired) {
+                self.anim_mut(id).fired.push(index);
+                finished.push(action.clone());
             }
         }
     }
@@ -819,4 +880,136 @@ fn target_key(t: &Target) -> u64 {
         Target::Color(f, _) => (13, Rc::as_ptr(f) as *const () as usize).hash(&mut h),
     }
     h.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(ui: &mut Ui, ms: u32) {
+        for _ in 0..ms / 16 {
+            ui.pulse(Some(16.0));
+        }
+    }
+
+    /// The windowed launcher panicked here on the first page change: `UiMotion`'s play-once frees the parts of a
+    /// parallel transition and then the transition itself. The real entrances run with motion on.
+    #[test]
+    fn disposing_the_parts_before_the_whole() {
+        let mut ui = Ui::new();
+        let children: Vec<_> = (0..3).map(|_| ui.region()).collect();
+        let list = ui.vbox(0.0, &children);
+        let root = ui.stack(&[list]);
+        ui.offscreen(root, 200.0, 200.0);
+        crate::ui_motion::enter_from(&mut ui, list, 1);
+        crate::ui_motion::stagger_children(&mut ui, list, 8);
+        crate::ui_motion::enter(&mut ui, root);
+        run(&mut ui, 2000);
+        assert_eq!(ui.opacity(list), 1.0);
+        assert!(children.iter().all(|c| ui.opacity(*c) == 1.0));
+    }
+
+    /// What JavaFX 21 does, measured with `gate/app/TimelineProbe.java`: actions run once per cycle (also at the ends),
+    /// every cycle crossed by a single late pulse runs them, and a turning point of `autoReverse` runs once.
+    #[test]
+    fn actions_of_repeating_timelines() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let mut ui = Ui::new();
+        let log: Rc<RefCell<Vec<String>>> = Default::default();
+        let mut make = |ui: &mut Ui, name: &'static str, cycles: i32, reverse: bool, at: &[u32]| {
+            let mut frames: Vec<KeyFrame> = at
+                .iter()
+                .map(|ms| {
+                    let (log, ms) = (log.clone(), *ms);
+                    KeyFrame::new(ms as f64, vec![]).with_action(move |_| log.borrow_mut().push(format!("{name} {ms}")))
+                })
+                .collect();
+            if !at.contains(&1000) {
+                frames.push(KeyFrame::new(1000.0, vec![]));
+            }
+            let t = ui.timeline(frames);
+            ui.set_cycle_count(t, cycles);
+            ui.set_auto_reverse(t, reverse);
+            let log = log.clone();
+            ui.set_on_finished(t, move |_| log.borrow_mut().push(format!("{name} finished")));
+            ui.play(t);
+        };
+        make(&mut ui, "finite", 3, false, &[0, 500, 1000]);
+        make(&mut ui, "auto", 4, true, &[0, 300, 1000]);
+        make(&mut ui, "loop", INDEFINITE, false, &[0, 500, 1000]);
+        make(&mut ui, "end", INDEFINITE, false, &[1000]);
+        make(&mut ui, "autoloop", INDEFINITE, true, &[0, 300, 1000]);
+        let seen = |name: &str| -> Vec<String> {
+            let prefix = format!("{name} ");
+            log.borrow().iter().filter_map(|l| l.strip_prefix(&prefix).map(str::to_string)).collect()
+        };
+        let take = |ui: &mut Ui, ms: f64| {
+            ui.pulse(Some(ms));
+        };
+        let words = |s: &str| s.split(' ').filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+        let check = |expect: &[(&str, &str)]| {
+            for (name, list) in expect {
+                assert_eq!(seen(name), words(list), "{name}");
+            }
+            log.borrow_mut().clear();
+        };
+        take(&mut ui, 0.0);
+        check(&[("finite", "0"), ("auto", "0"), ("loop", "0"), ("end", ""), ("autoloop", "0")]);
+        take(&mut ui, 300.0);
+        take(&mut ui, 200.0);
+        check(&[("finite", "500"), ("auto", "300"), ("loop", "500"), ("end", ""), ("autoloop", "300")]);
+        take(&mut ui, 500.0);
+        check(&[("finite", "1000 0"), ("auto", "1000"), ("loop", "1000 0"), ("end", "1000"), ("autoloop", "1000")]);
+        take(&mut ui, 200.0);
+        check(&[("finite", ""), ("auto", ""), ("loop", ""), ("end", ""), ("autoloop", "")]);
+        // one late pulse over three and a half cycles
+        take(&mut ui, 3500.0);
+        check(&[
+            ("finite", "500 1000 0 500 1000 finished"),
+            ("auto", "300 0 300 1000 300 0 finished"),
+            ("loop", "500 1000 0 500 1000 0 500 1000 0 500"),
+            ("end", "1000 1000 1000"),
+            ("autoloop", "300 0 300 1000 300 0 300"),
+        ]);
+    }
+
+    /// A repeating timeline stopped by its own action runs no further actions, also within one late pulse.
+    #[test]
+    fn stop_inside_an_action() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let mut ui = Ui::new();
+        let runs = Rc::new(Cell::new(0));
+        let me: Rc<Cell<Option<AnimationId>>> = Default::default();
+        let (r, m) = (runs.clone(), me.clone());
+        let t = ui.timeline(vec![KeyFrame::new(100.0, vec![]).with_action(move |ui| {
+            r.set(r.get() + 1);
+            if let Some(t) = m.get() {
+                ui.stop_animation(t);
+            }
+        })]);
+        me.set(Some(t));
+        ui.set_cycle_count(t, INDEFINITE);
+        ui.play(t);
+        ui.pulse(Some(450.0));
+        ui.pulse(Some(450.0));
+        assert_eq!(runs.get(), 1);
+    }
+
+    /// A parent that is still running when one of its children is disposed finishes without it.
+    #[test]
+    fn disposing_a_child_of_a_running_parent() {
+        let mut ui = Ui::new();
+        let node = ui.region();
+        let a = ui.fade(100.0, node, Some(0.0), Some(1.0));
+        let b = ui.translate(200.0, node, (None, None), (Some(10.0), None));
+        let all = ui.parallel(vec![a, b]);
+        ui.play(all);
+        run(&mut ui, 32);
+        ui.dispose_animation(a);
+        run(&mut ui, 400);
+        assert_eq!(ui.animation_status(all), Status::Stopped);
+        ui.dispose_animation(all);
+    }
 }

@@ -4,6 +4,7 @@
 
 use super::tiles::{self, Rarity};
 use super::art;
+use super::kill_fx_sound;
 use crate::app::{app, App};
 use crate::screens::{cosmetic_ui, kit, velo_color_picker};
 use crate::shell::toasts;
@@ -936,11 +937,19 @@ pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
     let stage = kit::stage(ui, 420.0, 480.0);
     ui.set_style(stage, "-fx-background-color: transparent; -fx-border-color: transparent;");
     let current = Rc::new(Cell::new(kill_fx::settings(&app_.env, &kind.id)));
+    let sound = Rc::new(Cell::new(false));
+    let mut card = None;
     if let Some(k) = velo_ui::effects::killfx::kind(&kind.id) {
         let settings = current.clone();
-        // the sound ("Play with sound", `KillFxSound`) is not ported
-        let card = aura_fx::kill_fx_card(ui, &app_.env, k, move || settings.get(), 420.0, 480.0, |_| {}, |_| {});
-        ui.add(stage, card);
+        let (pending, id) = (sound.clone(), kind.id.clone());
+        let on_start = move |_: &mut Ui| {
+            if pending.replace(false) {
+                kill_fx_sound::play(&id);
+            }
+        };
+        let node = aura_fx::kill_fx_card(ui, &app_.env, k, move || settings.get(), 420.0, 480.0, on_start, |_| kill_fx_sound::stop());
+        ui.add(stage, node);
+        card = Some(node);
     }
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
@@ -960,10 +969,16 @@ pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
         noun: "kill effect",
         giftable: kind.in_store,
     };
-    // "Play with sound" needs the animation and `KillFxSound`: not ported, so it isn't offered
+    let replay = kill_fx_replay(ui, move |ui| {
+        // from the top, the sound starting with it
+        sound.set(true);
+        if let Some(card) = card {
+            aura_fx::restart_kill_fx(ui, card);
+        }
+    });
     let volume = kill_fx_volume(ui);
     let colours = kill_fx_colours(ui, kind, Rc::new(move |s| current.set(s)));
-    let extra = ui.vbox(8.0, &[volume, colours]);
+    let extra = ui.vbox(8.0, &[replay, volume, colours]);
     let page = item_page(
         ui,
         PageSpec {
@@ -982,6 +997,16 @@ pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
     );
     let again = kind.clone();
     present(app_, ui, page, Rc::new(move |ui| show_kill_fx(&app(), ui, &again)));
+}
+
+/// The "Play with sound" button: `again` starts the card over.
+pub fn kill_fx_replay(ui: &mut Ui, again: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let replay = widgets::button(ui, "Play with sound", &["secondary-button"]);
+    ui.on_action(replay, move |ui, _| {
+        kill_fx_sound::stop();
+        again(ui);
+    });
+    replay
 }
 
 // ---- bodywear ----

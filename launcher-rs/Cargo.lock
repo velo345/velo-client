@@ -3401,6 +3401,7 @@ dependencies = [
  "ureq",
  "velo-canvas",
  "velo-core",
+ "velo-ui",
 ]
 
 [[package]]

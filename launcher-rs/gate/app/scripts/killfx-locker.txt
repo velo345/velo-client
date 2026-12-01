@@ -1,0 +1,5 @@
+# the Locker's kill effect panel with a Store effect equipped (seed): "Play with sound" is on show, never clicked
+# No sound guard on the Java side (ref.sh keeps XDG_RUNTIME_DIR): never click a paid effect cell either, it plays.
+# Seed (VELO_GATE_SEED=<dir>): <dir>/.velo-client-dev/config/cosmetics-killfx.json = {"effectId": "phoenix"}
+kl0-first class:nav-item#2;wait:1500
+kl1-locker class:nav-item#2;wait:1500;text:Kill effect;wait:1500

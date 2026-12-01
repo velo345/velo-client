@@ -42,13 +42,29 @@ file about every hour and moves answered items to "Done".
 * `PetSheetView`: already in velo-app (`store/art.rs`), nothing engine-side missing.
 
 ## Requests
-* [app-c, 2026-12-01] **Crash in the real window loop**: `ui_motion::play_once` (ui_motion.rs ~l.201) disposes the parts
-  first, then `dispose_animation(all)`, whose `stop_animation` -> `reset_tree` hits a child that is gone
-  (`anim.rs:330 expect("animation")`): panic on the first page change in a windowed launcher (the offscreen gate has
-  motion off, so it never showed). Fix: dispose `all` first, or make `reset_tree` skip missing children.
-  Found by `gate/app/smoke.sh`. Same pattern may exist in other `play_once`-style helpers.
+* [app-b, 2026-12-01] **IMPORTANT - repeating timelines never run their actions**: `KeyFrame::new(1000.0, vec![])
+  .with_action(..)` with `set_cycle_count(INDEFINITE)` never fires (`anim.rs`: at a cycle's end `t` wraps to 0 before
+  `apply_timeline`, so the frame at `time == cycle` is never reached; `fired` is also only cleared by `reset`, so a
+  mid-cycle action would fire once only). JavaFX fires it every cycle. Seen: web sign-in code countdown stays empty,
+  sale strip's countdown stands still; the same pattern is used by ~20 places (launch bar clock, running games, Store
+  banner rotation, news carousel, sign-in code timer, onboarding poll, doctor watch...).
+  -> app-b, later: fixed in `anim.rs` (working tree, tests `anim::tests`); the web code countdown ticks (gate step wc1).
+* [app-b, 2026-12-01] **Glass over Home hides the Play card**: with `glass::install` on the emote wheel's disc (an
+  overlay in the window's layers, `screens/emote_wheel.rs`), the Play card below loses its contents in the headless
+  picture (profile row and Play button gone, nodes still visible in the dump); without the install call it draws.
+  Repro: `VELO_GATE_FLAGS=-Dvelo.tourSkin=<png> VELO_GATE_SCRIPT=$PWD/scripts/wheel.txt gate/app/run.sh --rust-only 01-home`.
+  -> app-b, later: no longer happens (same script, Play card draws); the disc glass looks brighter than Java's.
+* [world] `velo-canvas` (low priority, from `gate/world/frames.sh`, es2 reference): `fill_text` comes out about
+  0.3 px bolder than a JavaFX canvas (Skia's glyph mask gamma; filling the glyph outlines would likely match), and an
+  anti-aliased `fill_round_rect` on whole pixels covers its edge pixels fully where JavaFX gives them about 0.91.
+* [world -> Home screen] The Home arcade is ready to host: copy `HomeArcade` from
+  `velo-world/examples/home_host.rs` (key filter, Pane + canvas, timer, fullscreen move, text fade, suspend / save).
+  App wiring: `Options { root: VeloPaths.root(), tour: false, social: net.world_social(), .. }`, `set_skin` on every
+  skin change, `suspend()` on leaving Home / minimize, `save()` on exit, `OpenSettings` -> `show_settings`.
 
 ## Done
+* [app-c] Crash on page changes (`UiMotion`'s play-once disposes the parts, then the whole): `anim.rs` skips
+  disposed children (tests `anim::tests`).
 (2026-11-30, engine agent; checked against JavaFX with `gate/ui/run.sh requests`)
 * Full ring: `Geometry::Arc` with `length` ±360 draws. Drop the -359.99 workaround.
 * `MenuButton`: `set_graphic`, `graphic`, `set_text`, `get_text`, `set_graphic_text_gap`, `set_content_display` go to

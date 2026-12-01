@@ -180,7 +180,8 @@ fn ensure_node(app: &Rc<App>, ui: &mut Ui) {
         let arcade = arcade.clone();
         move |ui: &mut Ui| {
             let (w, h) = (ui.width(holder), ui.height(holder));
-            ui.resize(canvas, w.max(1.0), h.max(1.0));
+            // (a Canvas isn't resizable: `setWidth` / `setHeight`)
+            ui.set_shape_size(canvas, w.max(1.0), h.max(1.0));
             arcade.borrow_mut().resize(w, h);
             ui.repaint(canvas);
         }
@@ -416,4 +417,18 @@ pub fn card_holder(ui: &mut Ui) -> Option<NodeId> {
         ui.remove(parent, holder);
     }
     Some(holder)
+}
+
+/// `setContent` of another page: leaving Home stops the game right away (it is saved and stays for the next visit).
+pub fn left_home(ui: &mut Ui) {
+    if let Some(a) = arcade_rc() {
+        a.borrow_mut().suspend();
+        pump(ui);
+    }
+    // its node must not be freed with the old Home page
+    if let Some(holder) = HOST.with(|h| h.borrow().holder).filter(|h| ui.exists(*h)) {
+        if let Some(parent) = ui.parent(holder).filter(|p| *p != app().shell().layers) {
+            ui.remove(parent, holder);
+        }
+    }
 }

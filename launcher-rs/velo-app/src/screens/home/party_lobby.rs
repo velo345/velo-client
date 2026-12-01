@@ -1,12 +1,15 @@
-//! `ui/glass/PartyLobby`: your party stands beside you on Home. The engine has no 3D yet, so members show as Java
-//! shows a member without a skin model (their face); party emotes are not played.
+//! `ui/glass/PartyLobby`: your party stands beside you on Home, in 3D with what they wear, waving hello and goodbye and
+//! doing the emotes they do on their Home. Without a skin to be had, a member shows as their face.
 
 use crate::app::app;
+use crate::screens::{cosmetic_ui, player_entrance};
 use crate::widgets;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
+use velo_core::data::{auras, store_items, wings};
 use velo_ui::prelude::*;
+use velo_ui::skin3d;
 
 const SHOWN_3D: usize = 3;
 const STEPS: [f64; 3] = [1.0, -1.0, 1.75];
@@ -26,6 +29,15 @@ struct State {
 }
 
 fn others() -> Vec<Member> {
+    // dev (screenshot tour, signed out): -Dvelo.tourParty=Name:uuid,Name:uuid stands a party next to you
+    if let Some(tour) = velo_system::flags::get("velo.tourParty") {
+        return tour
+            .split(',')
+            .filter_map(|part| part.split_once(':'))
+            .enumerate()
+            .map(|(i, (name, uuid))| Member { uuid: uuid.into(), name: name.into(), online: true, leader: i == 0 })
+            .collect();
+    }
     let social = &app().net.social;
     let Some(party) = social.party() else { return Vec::new() };
     let mine = social.my_uuid().unwrap_or_default();
@@ -72,6 +84,7 @@ pub fn wrap(ui: &mut Ui, me: NodeId) -> NodeId {
     ui.set_vgrow(root, Priority::Always);
     let s = state.clone();
     app().watch_party(root, Rc::new(move |ui| refresh(ui, root, behind, &s)));
+    listen_for_emotes(ui, root);
     refresh(ui, root, behind, &state);
     root
 }
@@ -87,6 +100,10 @@ fn refresh(ui: &mut Ui, root: NodeId, behind: NodeId, state: &Rc<RefCell<State>>
     let step = step(ui, root);
     for (uuid, holder) in &before {
         if !shown.iter().any(|m| &m.uuid == uuid) {
+            GREETED.with(|g| g.borrow_mut().remove(uuid));
+            if let Some(viewer) = built(uuid) {
+                player_entrance::wave(ui, viewer);
+            }
             leave(ui, *holder);
         }
     }
@@ -151,11 +168,7 @@ fn member_slot(ui: &mut Ui, member: &Member, index: usize, arriving: bool) -> No
     ui.set_translate_y(column, 18.0 + index as f64 * 6.0);
     ui.set_opacity(column, if member.online { 1.0 } else { 0.55 });
     ui.set_view_order(column, 1.0 + index as f64);
-    let face = widgets::head(ui, &member.uuid, &member.name, 96.0);
-    let face = ui.stack(&[face]);
-    ui.set_alignment(face, Pos::BottomCenter);
-    ui.set_padding(face, (0.0, 0.0, 60.0, 0.0));
-    ui.add(model, face);
+    fill_model(ui, model, member);
     if arriving {
         ui.set_opacity(column, 0.0);
         ui.set_translate_x(column, if index % 2 == 0 { 40.0 } else { -40.0 });
@@ -167,6 +180,163 @@ fn member_slot(ui: &mut Ui, member: &Member, index: usize, arriving: bool) -> No
         ui.play(enter);
         let offline = if member.online { "" } else { " (offline)" };
         widgets::tooltip(ui, column, &format!("{}{offline}", member.name));
+        if let Some(viewer) = built(&member.uuid) {
+            let uuid = member.uuid.clone();
+            widgets::later(ui, 500.0, move |ui| greet(ui, &uuid, viewer));
+        }
     }
     column
+}
+
+thread_local! {
+    /// Built players by uuid, reused when Home is shown again (a 3D player costs a few ms to build).
+    static BUILT: RefCell<std::collections::HashMap<String, NodeId>> = RefCell::default();
+    /// Members who already waved hello: coming back to Home doesn't make the whole party wave again.
+    static GREETED: RefCell<std::collections::HashSet<String>> = RefCell::default();
+}
+
+static SKINS: std::sync::LazyLock<velo_net::sandbox::RemoteSkins> = std::sync::LazyLock::new(Default::default);
+
+fn built(uuid: &str) -> Option<NodeId> {
+    BUILT.with(|b| b.borrow().get(uuid).copied())
+}
+
+fn greet(ui: &mut Ui, uuid: &str, viewer: NodeId) {
+    if ui.exists(viewer) && GREETED.with(|g| g.borrow_mut().insert(uuid.to_string())) {
+        player_entrance::wave(ui, viewer);
+    }
+}
+
+/// A party member emoted on their Home: they do it here too.
+fn listen_for_emotes(ui: &mut Ui, root: NodeId) {
+    let handle = std::sync::Mutex::new(ui.handle());
+    let id = app().net.social.add_party_listener(move |event| {
+        if event.kind != "party_emote" {
+            return;
+        }
+        let text = |key: &str| event.data.get(key).and_then(Value::as_str).map(str::to_string);
+        let (Some(from), Some(name)) = (text("from"), text("name")) else { return };
+        handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
+            let from = from.replace('-', "").to_lowercase();
+            let viewers: Vec<NodeId> = BUILT.with(|b| b.borrow().iter().filter(|(u, _)| u.replace('-', "").to_lowercase() == from).map(|(_, n)| *n).collect());
+            for viewer in viewers {
+                crate::screens::emote_wheel::play(ui, viewer, &name);
+            }
+        });
+    });
+    ui.listen(root, Prop::Scene, move |ui, n| {
+        if ui.window_of(n).is_none() {
+            app().net.social.remove_party_listener(id);
+        }
+    });
+}
+
+/// Puts the member's built player into `model`, or builds it: their skin and what they wear, both fetched off the UI
+/// thread.
+fn fill_model(ui: &mut Ui, model: NodeId, member: &Member) {
+    if let Some(cached) = built(&member.uuid).filter(|n| ui.exists(*n)) {
+        if let Some(old) = ui.parent(cached) {
+            ui.remove(old, cached);
+        }
+        ui.rebuild(model, &[cached]);
+        return;
+    }
+    let placeholder = crate::screens::skeleton_more::player(ui);
+    ui.add(model, placeholder);
+    let member = member.clone();
+    let uuid = member.uuid.clone();
+    let cosmetics = app().net.cosmetics.clone();
+    widgets::background(
+        ui,
+        move || {
+            let look = std::thread::scope(|scope| {
+                let look = scope.spawn(|| cosmetics.of(&uuid));
+                // Mojang's skin server turns quick repeats away for a moment: one more try
+                let skin = SKINS.fetch(&uuid).or_else(|| {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    SKINS.fetch(&uuid)
+                });
+                (skin, look.join().ok().flatten())
+            });
+            look
+        },
+        move |ui, (skin, look)| {
+            if !ui.exists(model) {
+                return;
+            }
+            let Some(skin) = skin else { return show_viewer(ui, model, &member, None) };
+            let worn = |key: &str| look.as_ref().and_then(|l| l.get(key)).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+            build_other(ui, skin, worn("capeId"), worn("wingsId"), worn("auraId"), move |ui, viewer| show_viewer(ui, model, &member, viewer));
+        },
+    );
+}
+
+/// `DressedPlayer.buildOther`: their Store cloak, wings and aura in the default look (their own colour tweaks aren't
+/// known here; custom uploaded cloaks aren't shown).
+fn build_other(
+    ui: &mut Ui,
+    skin: velo_net::sandbox::RemoteSkin,
+    cape: Option<String>,
+    wing: Option<String>,
+    aura: Option<String>,
+    on_ready: impl FnOnce(&mut Ui, Option<NodeId>) + 'static,
+) {
+    let env = app().env.clone();
+    let wing = wing.filter(|w| wings::by_id(&env, w).is_some());
+    let aura = aura.filter(|a| auras::by_id(&env, a).is_some());
+    let item = cape.and_then(|id| store_items::by_id(&env, &id));
+    let create = move |ui: &mut Ui, frames: Option<cosmetic_ui::Frames>| {
+        let env = app().env.clone();
+        let cape = frames.as_ref().filter(|f| !f.is_empty()).map(|f| f.as_slice());
+        let decorate: Option<skin3d::Decorate> = wing.clone().map(|id| -> skin3d::Decorate {
+            let env = env.clone();
+            Box::new(move |ui, view, parent| {
+                let w = velo_ui::wings3d::Wings3D::new(ui, &env, view, parent);
+                w.settings(None);
+                w.show(ui, Some(&id));
+            })
+        });
+        let viewer = skin3d::create_idle_viewer(ui, &skin.png, skin.slim, cape, decorate);
+        if let (Some(viewer), Some(id)) = (viewer, aura) {
+            velo_ui::aura_fx::attach(ui, &env, viewer, move || velo_ui::aura_fx::Shown { id: Some(id.clone()), settings: Default::default() });
+        }
+        on_ready(ui, viewer);
+    };
+    match item {
+        Some(item) => cosmetic_ui::item_viewer_frames_async(ui, &item, move |ui, frames| create(ui, Some(frames))),
+        None => create(ui, None),
+    }
+}
+
+/// Puts a built player (or, without one, their face) into its slot, rising in.
+fn show_viewer(ui: &mut Ui, model: NodeId, member: &Member, viewer: Option<NodeId>) {
+    if !ui.exists(model) {
+        return;
+    }
+    let Some(viewer) = viewer else {
+        // no skin to be had (offline, default skin): their face instead
+        let head = widgets::head(ui, &member.uuid, &member.name, 96.0);
+        let face = ui.stack(&[head]);
+        ui.set_alignment(face, Pos::BottomCenter);
+        ui.set_padding(face, (0.0, 0.0, 60.0, 0.0));
+        return ui.rebuild(model, &[face]);
+    };
+    ui.set_min_size(viewer, 0.0, 0.0);
+    // the camera a step back: the slot is narrow, and a waving hand ran out of it
+    if let Some(v) = skin3d::viewer(ui, viewer) {
+        let z = v.camera_z();
+        v.set_camera_z(ui, z * 1.2);
+    }
+    BUILT.with(|b| b.borrow_mut().insert(member.uuid.clone(), viewer));
+    ui.rebuild(model, &[viewer]);
+    ui.set_opacity(viewer, 0.0);
+    ui.set_translate_y(viewer, 24.0);
+    let fade = ui.fade(360.0, viewer, None, Some(1.0));
+    let rise = ui.translate(520.0, viewer, (None, None), (None, Some(0.0)));
+    ui.set_interpolator(rise, Interpolator::Spline(0.2, 0.9, 0.2, 1.0));
+    let enter = ui.parallel(vec![fade, rise]);
+    let uuid = member.uuid.clone();
+    // a wave hello once they're there
+    ui.set_on_finished(enter, move |ui| greet(ui, &uuid, viewer));
+    ui.play(enter);
 }

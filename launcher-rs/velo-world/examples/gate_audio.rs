@@ -43,7 +43,51 @@ fn compare(label: &str, java: Option<Vec<f32>>, rust: Option<Vec<f32>>, worst: &
     }
 }
 
+/// `gate_audio mix script.txt java.raw`: the mixer, block by block, with the script's events (gate/world/MixGate.java).
+fn mix_gate(script: &str, java: &str) {
+    let script = std::fs::read_to_string(script).unwrap();
+    let java: Vec<i16> = std::fs::read(java).unwrap().chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    let audio = velo_world::audio::ChipAudio::new();
+    audio.start();
+    let mut rust: Vec<i16> = Vec::new();
+    let blocks = java.len() / 512;
+    for at in 0..blocks {
+        for line in script.lines() {
+            let p: Vec<&str> = line.split(' ').collect();
+            if p.len() < 2 || p[0].parse::<usize>().unwrap() != at {
+                continue;
+            }
+            match p[1] {
+                "play" => audio.play_with(p[2], p[3].parse().unwrap(), p[4].parse().unwrap()),
+                "music" => {
+                    if audio.track() != p[2] {
+                        audio.music_now(p[2]);
+                    }
+                }
+                "musicvolume" => audio.set_music_volume(p[2].parse().unwrap()),
+                "sfxvolume" => audio.set_sfx_volume(p[2].parse().unwrap()),
+                "musicon" => audio.set_music_on(p[2] == "1"),
+                "sfxon" => audio.set_sfx_on(p[2] == "1"),
+                "stop" => audio.stop(),
+                other => panic!("unknown {other}"),
+            }
+        }
+        let mut block = [0i16; 512];
+        audio.render(&mut block);
+        rust.extend_from_slice(&block);
+    }
+    let differ = java.iter().zip(&rust).filter(|(a, b)| a != b).count();
+    let max = java.iter().zip(&rust).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap_or(0);
+    let loud = java.iter().filter(|v| v.unsigned_abs() > 100).count();
+    println!("mixer: {blocks} blocks, {} samples ({loud} audible), {differ} differ, max difference {max}", java.len());
+    std::process::exit(if max <= 1 && blocks > 0 { 0 } else { 1 });
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("mix") {
+        let a: Vec<String> = std::env::args().skip(2).collect();
+        mix_gate(&a[0], &a[1]);
+    }
     let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("dir"));
     let (mut worst, mut bad) = (0f64, 0u32);
     for name in EFFECTS {

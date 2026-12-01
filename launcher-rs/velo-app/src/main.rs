@@ -77,6 +77,10 @@ fn main() {
     if let Some(out) = gate_out {
         // the Java tour skips the single-instance lock and never updates itself; neither does the gate
         let updater = Arc::new(velo_system::update_service::Updater::new(env.clone(), None, server.clone()));
+        // the Java side loads its Friends demo before the social thread starts, so it never goes offline
+        if flags::get("velo.gateFriends").is_some() {
+            gate_b::load_friends_demo(&net);
+        }
         let started = app::Boot { env, net, updater, instance_lock: None, safe_graphics: false, cli_launch: None };
         std::process::exit(gate::run(ui, started, &out));
     }

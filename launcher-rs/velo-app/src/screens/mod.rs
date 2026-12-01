@@ -24,6 +24,7 @@ pub mod tester;
 pub mod advent;
 pub mod emote_wheel;
 pub mod home_player;
+pub mod player_entrance;
 pub mod social;
 pub mod cosmetic_ui;
 pub mod backdrop_picker;

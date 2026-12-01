@@ -832,6 +832,10 @@ impl Arcade {
             ui::Route::LeftCanvas => self.canvas_mouse(MouseEvent { kind: MouseKind::Exited, button: MouseButton::None, ..e }),
             ui::Route::Handled => {}
         }
+        // a control that closed under the pointer (Resume, Leave): JavaFX tells the game the pointer entered it
+        if e.kind == MouseKind::Released && ui::entered_canvas(self, e.x, e.y) {
+            self.canvas_mouse(MouseEvent { kind: MouseKind::Other, ..e });
+        }
         self.after_call();
     }
 

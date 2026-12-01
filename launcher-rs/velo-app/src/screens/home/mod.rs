@@ -1,5 +1,5 @@
-//! Home: `LauncherApp.showHome` and what it builds (the glass Home of 2026-11-25). The 3D player is not drawn (the
-//! engine has no 3D yet), nor are the emote wheel, the Konami backflip and the Home arcade (`velo-world`).
+//! Home: `LauncherApp.showHome` and what it builds (the glass Home of 2026-11-25). The 3D player, its entrance and the
+//! emote wheel are in `home_player`; the Home arcade's host is `arcade`.
 
 pub mod arcade;
 pub mod flow_card;
@@ -212,21 +212,23 @@ fn player_stage(app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId) {
     let column = ui.vbox(4.0, &[]);
     ui.set_alignment(column, Pos::BottomCenter);
     ui.set_min_height(column, 0.0);
-    if let Some(session) = app.session() {
+    let tag_name = app.session().map(|s| s.username).or_else(crate::screens::home_player::tour_name);
+    let tag = tag_name.map(|name| {
         let badge = widgets::badge_id(app.net.store.is_plus_cached());
-        let tag = widgets::name_tag(ui, &session.username, badge);
+        let tag = widgets::name_tag(ui, &name, badge);
         ui.add(column, tag);
-    }
+        tag
+    });
     ui.set_vgrow(slot, Priority::Always);
     ui.add(column, slot);
     ui.add_all(stage, &[shadow, column]);
-    if chrono::Timelike::hour(&chrono::Local::now()) == 3 {
-        // 3 AM: a sleepy moon in the corner (easter egg)
-        let moon = ui.svg_path("M 9 0 A 9 9 0 1 0 17.6 11.7 A 8 8 0 0 1 9.6 0 Z");
+    if crate::easter_eggs::late_night() {
+        // 3 AM: a sleepy moon in the corner (easter egg): Circle(9, 9, 9) minus Circle(14, 5, 8)
+        let moon = ui.svg_path("M 7.678 0.098 A 9 9 0 1 0 17.394 12.244 A 8 8 0 0 1 7.678 0.098 Z");
         ui.set_shape_fill(moon, Some(Rgba::web("#ffe9a8").into()));
         ui.set_effect(
             moon,
-            Some(Effect::Shadow(Shadow { inner: false, color: Rgba::web("#ffe9a888"), radius: 12.0, spread: 0.0, dx: 0.0, dy: 0.0 })),
+            Some(Effect::Shadow(Shadow { inner: false, color: Rgba::web_a("#ffe9a8", 136.0 / 255.0), radius: 12.0, spread: 0.0, dx: 0.0, dy: 0.0 })),
         );
         let sleepy = widgets::label(ui, "Go to bed... one more game?", &["t-muted"]);
         let late = ui.hbox(8.0, &[moon, sleepy]);
@@ -263,13 +265,8 @@ fn player_stage(app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId) {
             ui.play(bob);
         }
     });
-    // the skin is fetched as in Java (it also refreshes the heads); the 3D model it feeds is missing
-    if let Some(session) = app.session() {
-        let skin = app.net.skin.clone();
-        std::thread::spawn(move || {
-            skin.fetch(&session);
-        });
-    }
+    // your 3D player (the skin fetch also refreshes the heads)
+    crate::screens::home_player::attach(app, ui, stage, slot, tag);
     (stage, column)
 }
 
@@ -314,6 +311,7 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
         ui.insert(home.tag_column, 0, tag);
         fade_in(ui, tag, 260.0);
         app.set_home(Some(home));
+        crate::screens::home_player::account_changed(ui);
         return true;
     }
     // signed in for the first time / signed out: swap only the stage in the middle
