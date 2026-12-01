@@ -34,6 +34,11 @@ fn main() -> anyhow::Result<()> {
     let server = option("--server");
     let opts = Options { quick_play: server.as_deref(), ..Default::default() };
     let command = launch::prepare(&env, &instance, &session, &settings, &opts, &Print)?;
+    // the heap floor raised by "Reserve memory up front" (Rust only): launch.py accepts that one -Xms difference
+    let raised = match command.heap_floor {
+        velo_core::memory::Reserve::Raised(mb) => Some(mb),
+        _ => None,
+    };
     println!(
         "{}",
         serde_json::json!({
@@ -41,6 +46,7 @@ fn main() -> anyhow::Result<()> {
             "args": command.args,
             "cwd": command.cwd,
             "env": command.env_defaults,
+            "reservedXms": raised,
         })
     );
     if let Some(seconds) = option("--start") {

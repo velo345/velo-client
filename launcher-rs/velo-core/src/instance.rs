@@ -36,7 +36,24 @@ impl Instance {
     pub fn with_settings(&self, ram_min_mb: Option<i32>, ram_max_mb: Option<i32>, extra_jvm_args: Option<String>) -> Instance {
         Instance { ram_min_mb, ram_max_mb, extra_jvm_args, ..self.clone() }
     }
+
+    /// "Reserve memory up front" (Rust only, not in Java): `None` = Automatic, `Some(false)` = off. Kept in the unknown
+    /// keys so an Automatic profile's file stays byte-for-byte what Java writes.
+    pub fn reserve_memory(&self) -> Option<bool> {
+        self.unknown.get(RESERVE_MEMORY_KEY).and_then(Value::as_bool)
+    }
+
+    pub fn with_reserve_memory(&self, value: Option<bool>) -> Instance {
+        let mut copy = self.clone();
+        match value {
+            Some(v) => copy.unknown.insert(RESERVE_MEMORY_KEY.to_string(), Value::Bool(v)),
+            None => copy.unknown.remove(RESERVE_MEMORY_KEY),
+        };
+        copy
+    }
 }
+
+const RESERVE_MEMORY_KEY: &str = "reserveMemory";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

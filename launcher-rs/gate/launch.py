@@ -106,6 +106,16 @@ for case in CASES:
         failed += 1
         print(f'ERROR {case}: {e}')
         continue
+    # intended difference (GAPS.md C, "Reserve memory up front"): Rust may raise -Xms where the PC has room. Accepted only when
+    # Rust says it raised it, and only that one argument in the same place
+    note = ''
+    raised = ours.get('reservedXms')
+    if raised:
+        mine = [i for i, a in enumerate(ours['args']) if a.startswith('-Xms')]
+        java_xms = [i for i, a in enumerate(theirs['args']) if a.startswith('-Xms')]
+        if mine == java_xms and len(mine) == 1 and ours['args'][mine[0]] == f'-Xms{raised}m':
+            note = f' (heap floor raised on purpose: {ours["args"][mine[0]]} vs Java {theirs["args"][mine[0]]})'
+            ours['args'][mine[0]] = theirs['args'][mine[0]]
     differences = [k for k in ('program', 'args', 'cwd', 'env') if ours[k] != theirs[k]]
     if differences:
         failed += 1
@@ -121,6 +131,6 @@ for case in CASES:
             else:
                 print('  java:', str(theirs[k])[:300], '\n  rust:', str(ours[k])[:300])
     else:
-        print(f'same {case}: {len(ours["args"])} arguments')
+        print(f'same {case}: {len(ours["args"])} arguments{note}')
 print('failed:', failed)
 sys.exit(1 if failed else 0)

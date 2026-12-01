@@ -125,6 +125,15 @@ throwaway home, no network, `scripts/shell.txt` / `scripts/toast.txt`.
   once-a-second checks on Home can run up to 33 ms late. JavaFX runs them on its own 60 Hz pulse (up to 16 ms late).
 * **The interface sounds' audio device is let go after 30 s without a sound** (`ui_sounds`, perf round 4) and opened again when the mouse
   enters / moves over the window or the window gets focus; clips are decoded on their first play. Java opens every `Clip` at start and keeps them.
+* **"Reserve memory up front (smoother FPS)"** (Rust only, owner 2026-12-01: "raise the minimum heap for users who have enough RAM,
+  otherwise not ... Velo must not use the whole PC's RAM"; `velo_core::memory::reserve_heap`): on G1 only, PCs with 12 GB+ (MemTotal
+  11 000+), free memory readable, no other game of this launcher running, no heap flag (`-Xms` / `-Xmx` / `-XX:*HeapSize=`) in the
+  profile's extra JVM args: `-Xms = min(Xmx, max(1024, Xmx / 2), 1.5 / 2 / 3 GB for 12 / 16 / 32 GB+ PCs)`, lowered (256 MB steps) so
+  that the floor + the game's native memory still leave 4 GB free right now; never below Java's floor, never above `-Xmx`. Java keeps
+  `min(max, max(1024, min(2048, max / 3)))`. Measured (2026-12-01 benchmark, 26.2 VK, Xmx 3 GB): -Xms2048m cut young GCs 32 -> 9 per
+  30 s, standing 1% low 311 -> 403, for ~560 MB RSS. Per profile, default Automatic, off = `"reserveMemory": false` in the profile
+  file (Automatic writes nothing, so the file stays Java's bytes); checkbox + live decision in the profile's RAM & JVM dialog. No new
+  GC flags (only `-Xms` was measured). `gate/launch.py` accepts this one `-Xms` difference when the `launch` example reports the raise.
 
 ## D. Open
 

@@ -263,6 +263,7 @@ fn start(
             None => String::new(),
         },
         already_running,
+        other_games: running::running().iter().filter(|r| r.is_alive()).count(),
         extra_jvm: extra("velo.gameJvmArgs"),
         extra_game: extra("velo.gameArgs"),
     };
