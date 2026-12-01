@@ -30,6 +30,13 @@ fn arcade_rc() -> Option<Rc<RefCell<Arcade>>> {
     HOST.with(|h| h.borrow().arcade.clone())
 }
 
+/// `homeArcade.save()` (`Application.stop`).
+pub fn save() {
+    if let Some(a) = arcade_rc() {
+        a.borrow_mut().save();
+    }
+}
+
 /// `homeArcade != null && homeArcade.playing()`.
 pub fn playing() -> bool {
     arcade_rc().is_some_and(|a| a.borrow().playing())

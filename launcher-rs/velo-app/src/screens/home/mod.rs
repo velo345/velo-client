@@ -334,9 +334,14 @@ fn fade_in(ui: &mut Ui, node: NodeId, ms: f64) {
     ui.play(fade);
 }
 
-/// `GameWindow.focus` is not ported: the game's log page opens instead (Java's fallback).
+/// `RunningHost.show`: `GameWindow.focus`, and the game's log page when nothing could bring the window up.
 fn show_running_window(ui: &mut Ui, running: std::sync::Arc<RunningInstance>) {
-    crate::app::app().show_running_instance(ui, running);
+    let process = running.process.clone();
+    widgets::background(ui, move || crate::shell::game_window::focus(&process), move |ui, ok| {
+        if !ok {
+            crate::app::app().show_running_instance(ui, running);
+        }
+    });
 }
 
 /// "LAUNCH INTO": one row of chips - the title screen, the servers you played last, and "More".

@@ -1,5 +1,6 @@
 //! The window around the pages: side nav, top bar, popovers, toasts, search, splash, the Play card's parts.
 
+pub mod game_window;
 pub mod home_search;
 pub mod launch_bar;
 pub mod menus;
@@ -9,5 +10,6 @@ pub mod offline_banner;
 pub mod popover;
 pub mod scroll_keeper;
 pub mod splash;
+pub mod tester_logging;
 pub mod toasts;
 pub mod top_bar;

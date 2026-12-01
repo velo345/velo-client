@@ -183,7 +183,7 @@ fn public_card(ui: &mut Ui, w: &Value, joiner: &Rc<Joiner>) -> NodeId {
                 },
                 move |ui, message| {
                     if let Some(report) = items.get().filter(|r| ui.exists(*r)) {
-                        crate::shell::toasts::show(ui, report, "info", "#5aa9ff", &message);
+                        crate::shell::toasts::show(ui, report, "check", "#3DDC97", &message);
                         ui.set_disable(report, true);
                     }
                 },
@@ -330,7 +330,7 @@ fn partner_card(ui: &mut Ui, p: &Value, join: NodeId) -> NodeId {
         let address = address.clone();
         ui.on_action(copy, move |ui, _| {
             ui.set_clipboard_text(&address);
-            crate::shell::toasts::show(ui, copy, "check", "#7dd3a0", "Address copied");
+            crate::shell::toasts::show(ui, copy, "check", "#3DDC97", "Address copied");
         });
     }
     let spacer = widgets::hspacer(ui);

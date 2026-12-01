@@ -666,12 +666,16 @@ impl Ui {
         self.dispatch(t, e);
     }
 
-    /// The files left the window without a drop: `DRAG_EXITED` where `files_hover` last put them.
+    /// The files left the window (or were dropped): `DRAG_EXITED` for every node that listens. Files dragged in from another
+    /// program send no pointer events, so there is no node to aim at.
     pub fn files_hover_cancelled(&mut self, win: WindowId) {
-        let Some(&(x, y)) = self.input.pointer.get(&win.0) else { return };
-        let Some(t) = self.pick(win, x, y) else { return };
-        let e = self.mouse_event(EventType::DragExited, t, win, x, y, MouseButton::None);
-        self.dispatch(t, e);
+        let (x, y) = self.input.pointer.get(&win.0).copied().unwrap_or((0.0, 0.0));
+        let root = self.window_root(win);
+        let listening = self.lookup_all_where(root, |ui, n| ui.get(n).is_some_and(|x| x.handlers.iter().any(|h| h.ty == EventType::DragExited)));
+        for t in listening {
+            let e = self.mouse_event(EventType::DragExited, t, win, x, y, MouseButton::None);
+            self.dispatch(t, e);
+        }
     }
 
     pub fn files_dropped(&mut self, win: WindowId, files: Vec<PathBuf>) -> bool {
@@ -696,7 +700,9 @@ impl Ui {
         let mut e = self.mouse_event(EventType::DragDropped, t, win, x, y, MouseButton::None);
         e.files = files;
         let e = self.dispatch(t, e);
-        e.completed.get()
+        let completed = e.completed.get();
+        self.files_hover_cancelled(win);
+        completed
     }
 
     // ---- focus ----

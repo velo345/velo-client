@@ -126,14 +126,14 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
                         return;
                     }
                     ui.hide_popup(popup);
-                    toasts::show(ui, chip_node, "info", "#5aa9ff", &format!("Getting Fabric API {}...", v.version_number.clone().unwrap_or_default()));
+                    toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Getting Fabric API {}...", v.version_number.clone().unwrap_or_default()));
                     let (v, dir, env) = (v.clone(), dir.clone(), crate::app::app().env.clone());
                     widgets::background(
                         ui,
                         move || change_fabric_api(&env, &v, &dir),
                         move |ui, result| match result {
-                            Ok(number) => toasts::show(ui, chip_node, "check", "#7dd3a0", &format!("Fabric API {number} - used from the next start")),
-                            Err(e) => toasts::show(ui, chip_node, "warning", "#ff9a9a", &format!("Couldn't change Fabric API: {e}")),
+                            Ok(number) => toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Fabric API {number} - used from the next start")),
+                            Err(e) => toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Couldn't change Fabric API: {e}")),
                         },
                     );
                 });
@@ -150,8 +150,11 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
                 return;
             }
             ui.rebuild(list, &[]);
+            // `builds == null ? "Couldn't reach Fabric - try again" : "No loader builds found"`
+            let builds_missing = builds.is_none();
             let Some(builds) = builds.filter(|b| !b.is_empty()) else {
-                let none = widgets::label(ui, "Couldn't reach Fabric - try again", &["t-muted"]);
+                let words = if builds_missing { "Couldn't reach Fabric - try again" } else { "No loader builds found" };
+                let none = widgets::label(ui, words, &["t-muted"]);
                 ui.add(list, none);
                 return;
             };
@@ -175,9 +178,9 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
                     match velo_core::meta::set_loader(&env, &instance_id, &version, Some(&number)) {
                         Ok(()) => {
                             ui.set_text(value, &number);
-                            toasts::show(ui, chip, "info", "#5aa9ff", &format!("Fabric Loader {number} - used from the next start"));
+                            toasts::show(ui, chip, "check", "#3DDC97", &format!("Fabric Loader {number} - used from the next start"));
                         }
-                        Err(e) => toasts::show(ui, chip, "warning", "#ff9a9a", &format!("Couldn't change the loader: {e}")),
+                        Err(e) => toasts::show(ui, chip, "check", "#3DDC97", &format!("Couldn't change the loader: {e}")),
                     }
                 });
                 ui.add(list, row);

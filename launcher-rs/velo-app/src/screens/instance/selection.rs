@@ -329,7 +329,7 @@ impl PackSelection {
             }
         }
         let what = if changed == 1 { self.singular().to_string() } else { self.inner.noun.to_string() };
-        toasts::show(ui, self.inner.bar, "check", "#7dd3a0", &format!("{} {changed} {what}", if on { "Enabled" } else { "Disabled" }));
+        toasts::show(ui, self.inner.bar, "check", "#3DDC97", &format!("{} {changed} {what}", if on { "Enabled" } else { "Disabled" }));
         let s = self.clone();
         crate::widgets::later(ui, 200.0, move |ui| s.refresh(ui));
     }
@@ -360,7 +360,7 @@ impl PackSelection {
                 }
                 s.inner.selected.borrow_mut().clear();
                 let what = if deleted == 1 { s.singular().to_string() } else { s.inner.noun.to_string() };
-                toasts::show(ui, s.inner.bar, "check", "#7dd3a0", &format!("Deleted {deleted} {what} - kept in backups"));
+                toasts::show(ui, s.inner.bar, "check", "#3DDC97", &format!("Deleted {deleted} {what} - kept in backups"));
                 s.refresh(ui);
             },
         );

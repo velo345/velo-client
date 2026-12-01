@@ -63,6 +63,11 @@ file about every hour and moves answered items to "Done".
   skin change, `suspend()` on leaving Home / minimize, `save()` on exit, `OpenSettings` -> `show_settings`.
 
 ## Done
+* [audit, 2026-12-01] Small engine additions made by the gap audit (checked: `cargo check --all-targets`, offscreen + windowed smoke):
+  `Ui::on_drag_exited` and `Ui::files_hover_cancelled` - **behaviour change**: `DRAG_EXITED` now fires (to every node that
+  listens, files from another program carry no pointer position) when files leave the window and **after** a drop, as JavaFX does
+  (the instance "Add" drop zone's `add-drop-hover` was never removed before); `Ui::simulate_maximized(win, on)` (offscreen gate only:
+  sets the maximized state and listeners); `Ui::prompt_text(node)` (`getPromptText`); `Ui::window_title(win)` (`getTitle`).
 * [app-c] Crash on page changes (`UiMotion`'s play-once disposes the parts, then the whole): `anim.rs` skips
   disposed children (tests `anim::tests`).
 (2026-11-30, engine agent; checked against JavaFX with `gate/ui/run.sh requests`)

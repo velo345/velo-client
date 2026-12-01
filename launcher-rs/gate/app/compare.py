@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares the two launchers' node boxes per region. usage: compare.py <java dir> <rust dir> [-v] [step]
 A node differs when its box or its label's text box is more than 1 px off, its visibility or its shown text differs."""
-import json, os, sys
+import collections, json, os, sys
 
 TOL = 1.0
 java, rust = sys.argv[1], sys.argv[2]
@@ -22,9 +22,20 @@ def load(path):
     nodes = json.load(open(path))
     # a dialog is a window of its own in Java (its box starts at 0,0); in Rust it is a layer of the main window with a
     # scrim behind it: the scrim goes and every popup root is moved to 0,0 (what a popup window's scene would show)
+    # a javafx.stage.Popup's scene root is a bare Pane ("root popup") around the card: the engine's popup root is the card
+    kids = collections.Counter(n['p'].rsplit('/', 1)[0] for n in nodes if n['p'].startswith('o') and '/' in n['p'])
+    wrappers = [n['p'] for n in nodes if n['p'].startswith('o') and '/' not in n['p'] and n['t'] == 'Pane' and n['c'] == ['root', 'popup']
+                and kids[n['p']] == 1]
+    if wrappers:
+        nodes = [n for n in nodes if n['p'] not in wrappers]
+        for n in nodes:
+            head, _, rest = n['p'].partition('/')
+            if head in wrappers:
+                # oK/0/x -> oK/x; the card itself (oK/0) becomes oK
+                n['p'] = head + ('/' + rest.partition('/')[2] if '/' in rest else '')
     scrims = [n['p'] for n in nodes if n['p'].startswith('o') and '/' not in n['p'] and 'modal-scrim' in n['c']]
     origins = {n['p']: (n['x'], n['y']) for n in nodes if n['p'].startswith('o') and '/' not in n['p']}
-    if scrims:
+    if scrims or origins:
         nodes = [n for n in nodes if n['p'].split('/')[0] not in scrims]
         for n in nodes:
             if n['p'].startswith('o'):

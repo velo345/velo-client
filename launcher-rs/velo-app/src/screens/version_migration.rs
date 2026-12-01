@@ -624,7 +624,7 @@ fn execute(env: &Env, source: &Instance, plan: &Plan, copy: bool, copy_worlds: b
                 // back to its enabled name so the update replaces it cleanly - and stays disabled afterwards
                 std::fs::rename(&item.file, item.file.with_file_name(&enabled))?;
             }
-            let _ = install::download_and_record(env, &target_id, item.kind, &folder, version, old.as_deref(), &|_| {});
+            install::download_and_record_alert(env, &target_id, item.kind, &folder, version, old.as_deref(), &|_| {});
             if item.disabled {
                 if let Some(f) = version.primary_file() {
                     let file = folder.join(&f.filename);
@@ -658,7 +658,7 @@ fn execute(env: &Env, source: &Instance, plan: &Plan, copy: bool, copy_worlds: b
     for dep in &plan.extra_dependencies {
         done += 1.0;
         status("Adding a dependency...".into(), 0.1 + 0.88 * done / total);
-        let _ = install::download_and_record(env, &target_id, Kind::Mod, &env.mods_dir(&target_id), dep, None, &|_| {});
+        install::download_and_record_alert(env, &target_id, Kind::Mod, &env.mods_dir(&target_id), dep, None, &|_| {});
     }
     if !copy {
         // the launcher's own jars for the old version go; the right ones are put in at the next start

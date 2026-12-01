@@ -77,7 +77,8 @@ pub fn init(ui: &mut Ui) {
     *ASK.lock().unwrap_or_else(|e| e.into_inner()) = Some(ui.handle());
 }
 
-/// `askForAccess`: asks (on the UI thread, waiting for the answer) whether Velo may get write access to `folder`.
+/// `askForAccess`: asks (on the UI thread, waiting for the answer) whether Velo may get write access to `folder`. Blocks the
+/// calling worker thread: `download_and_record` must never run on the UI thread (every caller is a `widgets::background` job).
 fn ask_for_access(folder: &Path, name: &str) -> bool {
     let Some(handle) = ASK.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return false };
     let (answer, wait) = std::sync::mpsc::channel::<bool>();
@@ -130,6 +131,29 @@ pub fn download_and_record(
     Ok(())
 }
 
+/// `downloadAndRecord` for the callers that have no bar of their own (dependencies, "Update all", a picked version, a profile's
+/// version change): Java shows "Couldn't install X" itself, from whatever thread.
+pub fn download_and_record_alert(
+    env: &Env,
+    instance_id: &str,
+    kind: Kind,
+    folder: &Path,
+    version: &ProjectVersion,
+    old_filename: Option<&str>,
+    on_progress: &(dyn Fn(f64) + Sync),
+) {
+    if let Err(why) = download_and_record(env, instance_id, kind, folder, version, old_filename, on_progress) {
+        let name = version.primary_file().map_or_else(|| version.version_number.clone().unwrap_or_default(), |f| f.filename.clone());
+        let handle = ASK.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(handle) = handle {
+            handle.run_later(move |ui| {
+                let title = format!("Couldn't install {name}");
+                kit::inform(ui, AlertType::Error, &title, Some(&title), &why);
+            });
+        }
+    }
+}
+
 fn progress_to(ui: &mut Ui, bar: NodeId) -> impl Fn(f64) + Send + Sync + 'static {
     let handle = Mutex::new(ui.handle());
     move |fraction| handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(bar, fraction))
@@ -179,7 +203,7 @@ pub fn install_with_dependencies(ui: &mut Ui, instance: &Instance, kind: Kind, f
         ui,
         move || {
             for dep in &plan.dependencies {
-                let _ = download_and_record(&env, &id, Kind::Mod, &mods, dep, None, &|_| {});
+                download_and_record_alert(&env, &id, Kind::Mod, &mods, dep, None, &|_| {});
             }
         },
         move |ui, ()| refresh(ui),
@@ -202,10 +226,10 @@ pub fn install_picked(ui: &mut Ui, instance: &Instance, kind: Kind, folder: Path
             } else {
                 Vec::new()
             };
-            let _ = download_and_record(&env, &id, kind, &folder, &version, Some(&old), &|_| {});
+            download_and_record_alert(&env, &id, kind, &folder, &version, Some(&old), &|_| {});
             let mods = env.mods_dir(&id);
             for dep in &deps {
-                let _ = download_and_record(&env, &id, Kind::Mod, &mods, dep, None, &|_| {});
+                download_and_record_alert(&env, &id, Kind::Mod, &mods, dep, None, &|_| {});
             }
             deps.len()
         },

@@ -136,6 +136,25 @@ exit $code
     return log, done.returncode
 
 
+def tree(home, roots=('instances',)):
+    """What a flow left on disk: every file under the profiles, as normalised text or a hash, by relative path."""
+    out = {}
+    base = home / '.velo-client-dev'
+    for root in roots:
+        for path in sorted((base / root).rglob('*')) if (base / root).exists() else []:
+            if not path.is_file() or path.suffix in ('.log', '.lock') or 'crash-reports' in path.parts:
+                continue
+            data = path.read_bytes()
+            try:
+                text = norm(data.decode())
+                if len(text) > 300:
+                    text = 'text sha1 ' + __import__('hashlib').sha1(text.encode()).hexdigest()
+            except UnicodeDecodeError:
+                text = 'binary sha1 ' + __import__('hashlib').sha1(data).hexdigest()
+            out[norm(str(path.relative_to(base)))] = text
+    return out
+
+
 def requests(log):
     entries = []
     for line in log.read_text().split('\n'):
@@ -147,7 +166,7 @@ def requests(log):
 
 def show(e):
     text = norm(e['request'])
-    headers = {k: v for k, v in e.get('headers', {}).items()}
+    headers = {k: v for k, v in e.get('headers', {}).items() if k != 'content-length'}   # the length follows the body
     body = norm(e.get('body', ''))
     return text, json.dumps(headers, sort_keys=True), body
 
@@ -167,13 +186,17 @@ def main():
     names = [a for a in args if not a.startswith('--')] or list(fl.FLOWS)
     work.mkdir(parents=True, exist_ok=True)
     homes.mkdir(parents=True, exist_ok=True)
-    classes, cp, fx = build()
+    classes, cp, fx = (None, None, None) if '--compare-only' in args else build()
     bad = 0
     for name in names:
         flow = fl.FLOWS[name]
-        flow.setdefault('http', fl.BASE_RULES)
-        jlog = None if rust_only else run_java(name, flow, classes, cp, fx)
-        rlog, code = run_rust(name, flow, rust_only)
+        flow['http'] = flow.get('http') or fl.BASE_RULES
+        if '--compare-only' in args:
+            jlog, rlog, code = work / f'java-{name}.requests', work / f'rust-{name}.requests', 0
+        else:
+            jlog = None if rust_only else run_java(name, flow, classes, cp, fx)
+            rlog, code = run_rust(name, flow, rust_only)
+        rtree = tree(homes / 'home-rust', flow.get('tree', ('instances',)))
         rreq = requests(rlog)
         rmut = [show(e) for e in rreq if MUTATING.match(e['request']) and not BACKGROUND.match(e['request'])]
         if jlog is None:
@@ -181,13 +204,19 @@ def main():
             for r in rmut:
                 print('   ', r[0], r[2][:200])
             continue
+        jtree = tree(homes / 'home-java', flow.get('tree', ('instances',)))
         jreq = requests(jlog)
         jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and not BACKGROUND.match(e['request'])]
-        ok = diff('mutating requests', ['\n'.join(m) for m in jmut], ['\n'.join(m) for m in rmut])
+        ok = diff('mutating requests', [f'{m[0]} {m[2]}' for m in jmut], [f'{m[0]} {m[2]}' for m in rmut])
+        ok = diff('mutating request headers', [f'{m[0]} {m[1]}' for m in jmut], [f'{m[0]} {m[1]}' for m in rmut]) and ok
         jget = sorted({norm(e['request']) for e in jreq if e['request'].startswith('GET ')})
         rget = sorted({norm(e['request']) for e in rreq if e['request'].startswith('GET ')})
         diff('GET paths (information)', jget, rget)
-        ok = ok and code == 0 and len(jmut) > 0
+        seed_tree = tree(seed_home('seed', flow), flow.get('tree', ('instances',)))
+        changed = sorted(set(jtree) | set(rtree))
+        ok = diff('files left behind (new or changed against the start)', [f'{f}: {jtree[f]}' for f in changed if jtree.get(f) != seed_tree.get(f)],
+                  [f'{f}: {rtree[f]}' for f in changed if rtree.get(f) != seed_tree.get(f)]) and ok
+        ok = ok and code == 0 and (len(jmut) > 0 or flow.get('tree_only'))
         print(f'{"same" if ok else "FAILED"}: {name}  ({len(jmut)} java / {len(rmut)} rust mutating requests, rust exit {code})')
         bad += not ok
     sys.exit(1 if bad else 0)

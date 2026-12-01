@@ -193,10 +193,11 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         crate::gate_flow::type_into(ui, win, want);
         return;
     }
-    // maximize: / restore: - what kwin gives the Java window (1920 x 1080 here), without a window manager
-    if kind == "maximize" || kind == "restore" {
+    // chromemax: / chromerestore: - the window button of Java's WindowChrome, which fills the screen's usable area (1920 x 1080 in
+    // the virtual KWin); here the maximized state is set without a window manager
+    if kind == "chromemax" || kind == "chromerestore" {
         thread_local!(static WINDOWED: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) });
-        let on = kind == "maximize";
+        let on = kind == "chromemax";
         if on {
             WINDOWED.with(|w| w.set(ui.window_size(win)));
         }

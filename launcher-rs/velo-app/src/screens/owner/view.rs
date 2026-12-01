@@ -302,13 +302,17 @@ fn cosmetics(ui: &mut Ui, data: &Value, rebuild: &Rebuild) -> NodeId {
     let featured_result = hint(ui, "");
     let save_featured = widgets::button(ui, "Feature", &["ghost-button"]);
     ui.on_action(save_featured, move |ui, _| {
-        let chosen = ui.combo_value(featured).map(|v| v.to_string()).unwrap_or_default();
+        // Java sends the box's value as it is: "" for the newest collection, null only when nothing is set at all
+        let chosen = ui.combo_value(featured).map(|v| v.to_string());
         let store = app().net.store.clone();
         let c = chosen.clone();
         kit::run(
             ui,
-            move || store.admin_featured(Some(&c).filter(|c| !c.trim().is_empty()).map(String::as_str)).map_err(|e| e.message),
-            move |ui, ()| toasts::show(ui, save_featured, "check", "#3DDC97", &format!("Store now features {}", if chosen.trim().is_empty() { "the newest collection" } else { &chosen })),
+            move || store.admin_featured(c.as_deref()).map_err(|e| e.message),
+            move |ui, ()| {
+                let name = chosen.as_deref().filter(|c| !c.trim().is_empty()).unwrap_or("the newest collection");
+                toasts::show(ui, save_featured, "check", "#3DDC97", &format!("Store now features {name}"))
+            },
             move |ui, e| ui.set_text(featured_result, &e),
         );
     });
@@ -549,7 +553,7 @@ fn bundle_card(ui: &mut Ui, data: &Value, bundle: &Value, rebuild: &Rebuild) -> 
         let mut change = b.clone();
         change["active"] = json!(!active);
         let r = r.clone();
-        call(ui, move |s| s.admin_bundle(change), move |ui, _| r(ui), move |ui, m| toasts::show(ui, toggle, "info", "#5aa9ff", &m));
+        call(ui, move |s| s.admin_bundle(change), move |ui, _| r(ui), move |ui, m| toasts::show(ui, toggle, "check", "#3DDC97", &m));
     });
     let actions = ui.hbox(8.0, &[edit, toggle]);
     let card = ui.vbox(10.0, &[thumbs, title_row, meta, price_row, actions]);

@@ -425,7 +425,7 @@ fn background_row(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
                         Ok(_) => p(ui, "custom"),
                         Err(e) => {
                             let content = crate::app::app().content();
-                            crate::shell::toasts::show(ui, content, "info", "#5aa9ff", &e.to_string());
+                            crate::shell::toasts::show(ui, content, "check", "#3DDC97", &e.to_string());
                         }
                     }
                 });
@@ -878,7 +878,7 @@ fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
             let Some(code) = code.filter(|c| c.len() >= 3) else {
                 ui.set_text(web_code, "");
                 let why = result.as_ref().err().cloned().unwrap_or_else(|| "Couldn't get a code - check your connection and try again".into());
-                crate::shell::toasts::show(ui, get, "info", "#5aa9ff", &why);
+                crate::shell::toasts::show(ui, get, "check", "#3DDC97", &why);
                 return;
             };
             // the code is always visible, so typing it works even when the clipboard doesn't
@@ -889,7 +889,7 @@ fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
                 ui,
                 get,
                 "check",
-                "#7dd3a0",
+                "#3DDC97",
                 if copied { "Copied - works for 5 minutes" } else { "Type the code shown - works for 5 minutes" },
             );
         });

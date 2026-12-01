@@ -203,11 +203,13 @@ public class DumpLauncher {
 			}
 			return;
 		}
-		// maximize: / restore: - the window manager's maximize, as the window button does
-		if (kind.equals("maximize") || kind.equals("restore")) {
+		// chromemax: / chromerestore: - the window's own maximize button (WindowChrome animates the bounds, no window manager)
+		if (kind.equals("chromemax") || kind.equals("chromerestore")) {
 			for (Window w : windows) {
-				if (w instanceof javafx.stage.Stage st && st.getOwner() == null) {
-					st.setMaximized(kind.equals("maximize"));
+				List<Node> found = new ArrayList<>();
+				find(w.getScene().getRoot(), "class", "window-button", found);
+				if (found.size() > 1) {
+					press(found.get(1));
 					return;
 				}
 			}

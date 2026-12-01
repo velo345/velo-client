@@ -1050,6 +1050,11 @@ impl Ui {
     }
 
     /// Scene size in logical pixels.
+    /// `stage.getTitle()`
+    pub fn window_title(&self, id: WindowId) -> String {
+        self.windows.get(id.0).map(|w| w.spec.title.clone()).unwrap_or_default()
+    }
+
     pub fn window_size(&self, id: WindowId) -> (f64, f64) {
         self.windows.get(id.0).map(|w| (w.width, w.height)).unwrap_or_default()
     }

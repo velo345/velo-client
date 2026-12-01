@@ -10,6 +10,7 @@ mod gate_c;
 mod gate_a;
 mod gate_flow;
 mod launch;
+mod perf;
 mod profiles;
 mod res;
 mod search;
@@ -65,6 +66,7 @@ fn environment(args: &[String]) -> (EnvRef, Option<velo_system::update_service::
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     flags::read_args(&args);
+    velo_ui::perf::mark("main");
     // dev only: pictures and node boxes of the pages without a window (gate/app)
     let gate_out = flags::get("velo.gateTour").map(PathBuf::from);
     if gate_out.is_some() || flags::get("velo.smoke").is_some() {
@@ -103,14 +105,23 @@ fn main() {
         cli_launch: started.cli_launch,
     };
     let config = boot.env.config();
-    let result = velo_ui::app::run(ui, move |ui| app::start(ui, boot));
+    let result = velo_ui::app::run(ui, move |ui| {
+        app::start(ui, boot);
+        // dev only (gate/flows/panic.sh): a handler that panics on the UI thread, N ms after the start
+        if let Some(ms) = flags::get("velo.forcePanic").and_then(|v| v.parse::<f64>().ok()) {
+            widgets::later(ui, ms, |_| panic!("forced panic on the UI thread"));
+        }
+    });
+    velo_ui::perf::mark("loop_ended");
     if let Err(e) = result {
         velo_system::log::info(format!("The window could not open: {e}"));
         std::process::exit(1);
     }
     // `Application.stop`
+    app::stop();
     app::save_window_placement(&config);
     velo_system::instant_play::shutdown();
+    app::stop_social();
     ui = Ui::bare();
     drop(ui);
 }

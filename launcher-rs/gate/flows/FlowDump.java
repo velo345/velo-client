@@ -72,6 +72,7 @@ public class FlowDump {
 				collect(w.getScene().getRoot(), fields);
 				if (fields.size() > nth) {
 					TextInputControl f = fields.get(nth);
+					if (!f.isEditable() || f.isDisabled()) return;   // a person cannot type into it either
 					f.requestFocus();
 					f.clear();
 					for (char c : text.toCharArray()) f.replaceSelection(String.valueOf(c));
@@ -94,6 +95,8 @@ public class FlowDump {
 			if (sp.getContent() != null) collect(sp.getContent(), out);
 		} else if (n instanceof Labeled l) {
 			if (l.getGraphic() != null) collect(l.getGraphic(), out);
+		} else if (n instanceof javafx.scene.control.Control) {
+			// a control's own parts (a combo box keeps a hidden editor) are not on the dump either
 		} else if (n instanceof Parent p) {
 			for (Node k : p.getChildrenUnmodifiable()) collect(k, out);
 		}

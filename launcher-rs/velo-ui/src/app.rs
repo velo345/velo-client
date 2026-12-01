@@ -84,8 +84,9 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
     }));
     setup(&mut ui);
     let smoke = std::env::var_os("VELO_UI_SMOKE").map(|dir| Smoke { dir: dir.into(), started: Instant::now(), frames: 0, shot: None });
-    let mut app = App { ui, gl: None, windows: HashMap::new(), error: None, deadline: None, smoke };
+    let mut app = Guarded(App { ui, gl: None, windows: HashMap::new(), error: None, deadline: None, smoke });
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
+    let app = app.0;
     match app.error {
         Some(e) => Err(e),
         None => Ok(()),
@@ -211,6 +212,7 @@ impl App {
         self.screens(&window);
         let key = window.id();
         window.set_visible(true);
+        crate::perf::mark("window_visible");
         let size: LogicalSize<f64> = window.inner_size().to_logical(scale);
         if size.width > 0.0 {
             self.ui.set_window_size(id, size.width, size.height);
@@ -259,9 +261,11 @@ impl App {
         canvas.clear(if transparent { skia_safe::Color::TRANSPARENT } else { skia_safe::Color::BLACK });
         canvas.scale((scale, scale));
         self.ui.frame_deadline.remove(&shown.id.0);
+        let painted = Instant::now();
         self.ui.paint_window(shown.id, canvas);
         canvas.restore();
         gl.skia.flush_and_submit();
+        let paint_us = painted.elapsed().as_micros();
         if let Some(smoke) = &mut self.smoke {
             smoke.frames += 1;
             if smoke.shot.is_none() && smoke.started.elapsed() > Duration::from_millis(1500) {
@@ -273,7 +277,11 @@ impl App {
             }
         }
         shown.window.pre_present_notify();
+        let swapped = Instant::now();
         let _ = shown.surface.swap_buffers(&gl.context);
+        if crate::perf::enabled() {
+            crate::perf::mark(format!("frame {paint_us} {}", swapped.elapsed().as_micros()));
+        }
     }
 
     /// Applies what the scene asked the window to do, cursor and input-method state.
@@ -657,5 +665,59 @@ impl ApplicationHandler<()> for App {
             }
             self.deadline = None;
         }
+    }
+}
+
+/// JavaFX keeps running when a handler throws: the exception goes to the thread's uncaught-exception handler (here the
+/// panic hook, which logs it and offers the "Something went wrong" card) and the next event is handled as usual.
+/// Every entry the window loop calls into the UI goes through here, so a panic in a click handler, a timer, a queued
+/// job or a repaint ends that one call, not the launcher.
+struct Guarded(App);
+
+/// How many panics in a row (within a few seconds) are survived before the program gives up: a handler that panics on
+/// every frame would otherwise spin forever.
+const PANIC_BURST: usize = 100;
+
+fn guard(what: &str, step: impl FnOnce()) -> bool {
+    thread_local! {
+        static RECENT: std::cell::RefCell<Vec<Instant>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(step)) else { return true };
+    let burst = RECENT.with(|r| {
+        let mut r = r.borrow_mut();
+        let now = Instant::now();
+        r.retain(|t| now.duration_since(*t) < Duration::from_secs(5));
+        r.push(now);
+        r.len()
+    });
+    eprintln!("[ui] a panic in {what} was caught; the launcher keeps running ({burst} in the last 5 s)");
+    if burst > PANIC_BURST {
+        std::panic::resume_unwind(payload);
+    }
+    false
+}
+
+impl ApplicationHandler<()> for Guarded {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        guard("resumed", || self.0.resumed(event_loop));
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ()) {
+        guard("user_event", || self.0.user_event(event_loop, event));
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, key: WinitId, event: WindowEvent) {
+        guard("window_event", || self.0.window_event(event_loop, key, event));
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if !guard("about_to_wait", || self.0.about_to_wait(event_loop)) {
+            // the rest of the step did not run: look again soon instead of waiting for input
+            event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
+        }
+    }
+
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
+        guard("new_events", || self.0.new_events(event_loop, cause));
     }
 }

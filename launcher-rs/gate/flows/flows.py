@@ -23,7 +23,11 @@ BASE_RULES = [
     r(r'POST sessionserver\.mojang\.com/session/minecraft/join', dict(status=204)),
     r('POST ' + API + '/v1/session/verify', j({'sessionToken': 'fake-session-1'})),
     r('POST ' + API + '/v1/heartbeat', j({'ogEligible': False})),
-    r('GET ' + API + '/v1/social/state', j({'me': {'uuid': ME, 'username': 'TestPlayer'}, 'friends': [], 'seq': 1})),
+    r('GET ' + API + '/v1/social/state', j({'me': {'uuid': ME, 'username': 'TestPlayer'}, 'seq': 1,
+        'friends': [{'uuid': '2' * 32, 'username': 'Bob', 'online': True, 'activity': {'kind': 'menu', 'detail': ''}, 'lastSeen': 5, 'unread': 0},
+                    {'uuid': '3' * 32, 'username': 'Cara', 'online': False, 'lastSeen': 5, 'unread': 0}],
+        'incoming': [{'uuid': '4' * 32, 'username': 'Dan', 'time': 3}], 'outgoing': []})),
+    r('GET ' + API + r'/v1/social/messages\?with=.*', j({'messages': []})),
     r('GET ' + API + r'/v1/social/poll.*', j({'seq': 1, 'events': []}, delay=30)),
     r('GET ' + API + '/v1/store/wallet', j({'balance': 500, 'owned': [], 'owner': False})),
     r('GET ' + API + '/v1/plus/status', j({'plus': False})),
@@ -40,12 +44,11 @@ FLOWS['explore'] = dict(script=[
     'e1 class:nav-item#3;wait:1500',
 ])
 
-FLOWS['explore'] = dict(script=[
-    'x0 class:nav-item#3;wait:1500',
-    'x1 class:coins-pill;wait:1500',
-    'x2 text:Invite friends;wait:1500',
-    'x3 class:nav-item#3;wait:1500;class:coins-pill;wait:1500;text:\u20ac4.99;wait:1500',
-    'x4 text:Browse the Store;wait:1500;text:Wings;wait:1500;class:tile#3;wait:1500',
+FLOWS['explore'] = dict(http=None, script=[
+    'x0 class:nav-item#1;wait:1500',
+    'x0b class:nav-item#1;wait:1500',
+    'x1 text:Survival;wait:2500',
+    'x2 text:Mods;wait:1500',
 ])
 
 FLOWS['store-item'] = dict(script=[
@@ -76,4 +79,133 @@ FLOWS['coins'] = dict(script=[
     'c11 text:Look up;wait:1500',
     'c12 text:Invite friends;wait:1500',
     'c13 type:field#0=GOOD1;text:Redeem;wait:1500',
+])
+
+FLOWS['social'] = dict(script=[
+    'f-first class:nav-item#4;wait:1500',
+    'f0 class:nav-item#4;wait:1500',
+    'f1 text:Hide me;wait:1000',
+    'f2 type:field#0=Eve;wait:300',
+    'f3 text:Add;wait:1500',
+    'f4 text:Accept;wait:1500',
+    'f5 text:Bob;wait:1500',
+    'f6 type:field#1=hello there;wait:300',
+    'f7 text:Send;wait:1500',
+    'f8 text:Block;wait:1500',
+    'f9 text:Start a party;wait:1500',
+])
+
+FLOWS['news'] = dict(script=[
+    'n-first class:nav-item#6;wait:1500',
+    'n0 class:nav-item#6;wait:1500',
+    'n1 text:+  Poll;wait:1500',
+    'n2 type:field#0=Best colour;type:field#2=Red;type:field#3=Blue;wait:300',
+    'n3 text:Create poll;wait:1500',
+    'n4 text:+  New post;wait:1500',
+    'n5 type:field#0=Hello world;type:field#1=A short summary;type:field#3=Body text of the post;wait:300',
+    'n6 text:Publish;wait:2000',
+])
+
+FLOWS['owner'] = dict(script=[
+    'o-first class:nav-item#3;wait:1500',
+    'o0 class:nav-item#3;wait:1500;class:glass-button#0;wait:1500',
+    'o1 text:Cosmetics;wait:1500',
+    'o2 text:Save;wait:1500',
+    'o3 text:Feature;wait:1500',
+    'o4 text:Bundles;wait:1500',
+    'o5 text:Turn off;wait:1500',
+    'o6 text:Collections;wait:1500',
+    'o7 type:field#0=spring;type:field#1=Spring;type:field#2=Fresh;wait:300',
+    'o8 text:Save;wait:1500',
+    'o9 text:Players;wait:1500',
+    'o10 type:field#0=Bob;text:Look up;wait:1500',
+    'o11 text:Partner servers;wait:1500',
+    'o12 text:Add partner server;wait:1000',
+    'o13 text:Save;wait:1500',
+    'o14 text:Reports;wait:1500',
+])
+
+FLOWS['report'] = dict(script=[
+    'r-first class:nav-item#4;wait:1500',
+    'r0 class:nav-item#4;wait:1500',
+    'r1 text:Bob;wait:1500',
+    'r2 text:Report;wait:1500',
+    'r3 text:Scam;wait:500',
+    'r4 type:field#1=he asked for my password;wait:300',
+    'r5 text:Send report;wait:1500',
+])
+
+
+# ---- a small Modrinth: two mods, a pack, one datapack ----
+import hashlib
+MR = r'api\.modrinth\.com/v2'
+CDN = r'cdn\.modrinth\.com/data'
+
+
+def sha1(text):
+    return hashlib.sha1(text.encode()).hexdigest()
+
+
+def hit(pid, slug, title, kind='mod'):
+    return {'project_id': pid, 'slug': slug, 'title': title, 'description': title + ' does things', 'author': 'someone', 'icon_url': None,
+            'downloads': 1234, 'project_type': kind, 'display_categories': ['optimization']}
+
+
+def version(vid, pid, number, filename, content, deps=(), kind='mod', mc='1.21.11', loaders=('fabric',)):
+    return {'id': vid, 'project_id': pid, 'version_number': number, 'name': title_of(pid) + ' ' + number, 'game_versions': [mc], 'loaders': list(loaders),
+            'files': [{'url': 'https://cdn.modrinth.com/data/' + filename, 'filename': filename, 'hashes': {'sha1': sha1(content), 'sha512': 'x' * 128},
+                       'primary': True, 'size': len(content)}], 'date_published': '2026-11-01T10:00:00Z',
+            'dependencies': [{'version_id': None, 'project_id': d, 'dependency_type': 'required'} for d in deps], 'version_type': 'release', 'changelog': 'Fixes.'}
+
+
+TITLES = {'AAA': 'Sodium', 'BBB': 'Fabric API', 'CCC': 'Dull Pack', 'DDD': 'More Loot'}
+
+
+def title_of(pid):
+    return TITLES[pid]
+
+
+def project(pid, slug, kind='mod'):
+    return {'id': pid, 'slug': slug, 'title': TITLES[pid], 'description': TITLES[pid] + ' does things', 'body': '# ' + TITLES[pid], 'project_type': kind,
+            'icon_url': None, 'downloads': 1234, 'followers': 5, 'categories': ['optimization'], 'gallery': [], 'team': 'team1',
+            'client_side': 'required', 'server_side': 'optional', 'license': {'id': 'MIT'}, 'source_url': None, 'issues_url': None, 'wiki_url': None,
+            'discord_url': None, 'donation_urls': [], 'game_versions': ['1.21.11'], 'loaders': ['fabric']}
+
+
+MODRINTH = [
+    r('GET ' + MR + r'/search\?.*project_type%3Amod.*', j({'hits': [hit('AAA', 'sodium', 'Sodium')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
+    r('GET ' + MR + r'/search\?.*project_type%3Amodpack.*', j({'hits': [hit('CCC', 'dull-pack', 'Dull Pack', 'modpack')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
+    r('GET ' + MR + r'/search\?.*project_type%3Adatapack.*', j({'hits': [hit('DDD', 'more-loot', 'More Loot', 'datapack')], 'offset': 0, 'limit': 20, 'total_hits': 1})),
+    r('GET ' + MR + r'/search\?.*', j({'hits': [], 'offset': 0, 'limit': 20, 'total_hits': 0})),
+    r('GET ' + MR + r'/project/AAA/version.*', j([version('v-aaa', 'AAA', '0.6.0', 'sodium-0.6.0.jar', 'SODIUM-JAR', deps=['BBB'])])),
+    r('GET ' + MR + r'/project/BBB/version.*', j([version('v-bbb', 'BBB', '0.100.0', 'fabric-api-0.100.0.jar', 'FABRIC-API-JAR')])),
+    r('GET ' + MR + r'/project/DDD/version.*', j([version('v-ddd', 'DDD', '1.2', 'more-loot-1.2.zip', 'DATAPACK-ZIP', kind='datapack')])),
+    r('GET ' + MR + r'/project/CCC/version.*', j([version('v-ccc', 'CCC', '3.0', 'dull-pack-3.0.mrpack', 'MRPACK-PLACEHOLDER', kind='modpack')])),
+    r('GET ' + MR + r'/project/AAA/members.*', j([{'role': 'Owner', 'user': {'username': 'someone'}}])),
+    r('GET ' + MR + r'/project/AAA', j(project('AAA', 'sodium'))),
+    r('GET ' + MR + r'/project/BBB', j(project('BBB', 'fabric-api'))),
+    r('GET ' + MR + r'/project/CCC', j(project('CCC', 'dull-pack', 'modpack'))),
+    r('GET ' + MR + r'/project/DDD', j(project('DDD', 'more-loot', 'datapack'))),
+    r('GET ' + MR + r'/version/v-bbb', j(version('v-bbb', 'BBB', '0.100.0', 'fabric-api-0.100.0.jar', 'FABRIC-API-JAR'))),
+    r('GET ' + CDN + r'/sodium-0\.6\.0\.jar', j('SODIUM-JAR')),
+    r('GET ' + CDN + r'/fabric-api-0\.100\.0\.jar', j('FABRIC-API-JAR')),
+    r('GET ' + CDN + r'/more-loot-1\.2\.zip', j('DATAPACK-ZIP')),
+]
+
+
+FLOWS['mods'] = dict(http=MODRINTH + BASE_RULES, tree_only=True, script=[
+    'm-first class:nav-item#1;wait:1500',
+    'm0 class:nav-item#1;wait:1500',
+    'm1 text:Survival;wait:2500',
+    'm2 type:field#1=sodium;enter;wait:2500',
+    'm3 text:Add;wait:2500',
+    'm4 text:Install;wait:5000',
+])
+
+FLOWS['explore'] = dict(http=MODRINTH + BASE_RULES, script=[
+    'x0 class:nav-item#1;wait:1500',
+    'x0b class:nav-item#1;wait:1500',
+    'x1 text:Survival;wait:2500',
+    'x2 type:field#1=sodium;enter;wait:2500',
+    'x3 text:Add;wait:3000',
 ])

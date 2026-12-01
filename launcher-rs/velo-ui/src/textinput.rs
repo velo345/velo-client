@@ -112,6 +112,14 @@ impl Ui {
         }
     }
 
+    /// `getPromptText()` (None for anything that is not a text input)
+    pub fn prompt_text(&self, id: NodeId) -> Option<String> {
+        match &self.get(id)?.kind {
+            Kind::TextInput(t) => Some(t.prompt.to_string()),
+            _ => None,
+        }
+    }
+
     pub fn set_prompt_text(&mut self, id: NodeId, text: &str) {
         if let Some(t) = self.ti_mut(id) {
             t.prompt = text.into();

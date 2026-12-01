@@ -913,7 +913,7 @@ impl App {
             |ui, error| {
                 if let Some(error) = error {
                     let layers = app().shell().layers;
-                    toasts::show(ui, layers, "info", "#5aa9ff", &format!("Friend's code: {error}"));
+                    toasts::show(ui, layers, "check", "#3DDC97", &format!("Friend's code: {error}"));
                 }
             },
         );
@@ -1300,6 +1300,19 @@ fn remember_window(ui: &mut Ui, win: WindowId) {
     }
 }
 
+/// `Application.stop`, first line: `homeArcade.save()`. `main` goes on with the window placement and Instant Play, then [`stop_social`].
+pub fn stop() {
+    screens::home::arcade::save();
+}
+
+/// `Application.stop`, last line: `LauncherSocial.shutdown()` tells the Velo server at once that the launcher went away
+/// (friends see it offline immediately). Blocking, so it comes after everything that must not be lost.
+pub fn stop_social() {
+    if let Some(app) = APP.with(|a| a.get().cloned()) {
+        app.net.social.shutdown();
+    }
+}
+
 /// `Application.stop`: `WindowPlacement.save(stage, windowChrome)`.
 pub fn save_window_placement(config: &std::path::Path) {
     if let Some((bounds, maximized)) = WINDOWED.with(Cell::get) {
@@ -1314,6 +1327,42 @@ pub fn start(ui: &mut Ui, boot: Boot) {
     if let Some(out) = velo_system::flags::get("velo.smoke") {
         crate::gate_c::start_smoke(&app, ui, out.into());
     }
+    crate::perf::start(ui);
+    // Dev-only (-Dvelo.tourPopover=<seconds>): opens the profile switcher that long after start, for a screenshot of the dropdown
+    if let Some(seconds) = velo_system::flags::get("velo.tourPopover").and_then(|s| s.trim().parse::<f64>().ok()) {
+        widgets::later(ui, seconds * 1000.0, |ui| {
+            let app = crate::app::app();
+            if let Some(bar) = app.launch_bar() {
+                crate::shell::menus::show_profile_switcher(&app, ui, bar.play_button());
+            }
+        });
+    }
+    if let Some(target) = velo_system::flags::get("velo.autoLaunch").filter(|t| !t.trim().is_empty()) {
+        auto_launch(ui, target, 0);
+    }
+}
+
+/// Dev-only (`-Dvelo.autoLaunch=<profile name or id>`): launches that profile as soon as the account has loaded, exactly
+/// like pressing Play.
+fn auto_launch(ui: &mut Ui, target: String, attempt: u32) {
+    widgets::later(ui, if attempt == 0 { 4000.0 } else { 2000.0 }, move |ui| {
+        let app = crate::app::app();
+        let found = data::instances(&app.env).into_iter().find(|i| data::id_of(i) == target || data::name_of(i).eq_ignore_ascii_case(&target));
+        let Some(instance) = found else {
+            velo_system::log::info(format!("Auto-launch: no profile called {target}"));
+            return;
+        };
+        if app.session().is_none() {
+            if attempt < 30 {
+                auto_launch(ui, target.clone(), attempt + 1);
+            } else {
+                velo_system::log::info("Auto-launch: not signed in".to_string());
+            }
+            return;
+        }
+        velo_system::log::info(format!("Auto-launch: {}", data::name_of(&instance)));
+        crate::launch::with_bar(&app, ui, instance, None);
+    });
 }
 
 /// `startLauncher`: the window with the splash, the first profile, then the rest once the intro has played.
@@ -1329,6 +1378,10 @@ pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
         })
     };
     app_update::started(&app.updater);
+    screens::instance::install::init(ui);
+    if crate::dev() {
+        crate::shell::tester_logging::install(ui, app.shell().win);
+    }
     let accounts = app.net.accounts.clone();
     app.games.instant_play.watch(move || accounts.load_cached().map(|s| crate::launch::account(&s)));
     let mut intro = splash;
@@ -1433,6 +1486,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     let shell = app.shell();
     let node = splash.node;
     splash.reveal(ui, shell.root, shell.column, move |ui| ui.dispose(node));
+    crate::perf::home_built();
     // `logStartup`: the opening sound plays with the first frame of the window
     ui.after_first_frame(|_| velo_ui::ui_sounds::startup());
     if first_start {

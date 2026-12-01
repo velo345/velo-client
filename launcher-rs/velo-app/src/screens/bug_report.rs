@@ -169,7 +169,8 @@ fn your_reports(ui: &mut Ui) -> NodeId {
         ui,
         move || {
             if tour {
-                return Err("Sign in to see your reports".to_string());
+                // Java's tour asks the (unreachable) server and gets a plain failure
+                return Err("Couldn't reach the server".to_string());
             }
             news.my_reports().map_err(|e| e.to_string())
         },

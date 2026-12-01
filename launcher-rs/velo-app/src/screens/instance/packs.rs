@@ -319,7 +319,9 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
     ui.on_drag_over(drop, move |ui, e| {
         if !e.files.is_empty() {
             e.accept_transfer();
-            ui.add_class(drop, "add-drop-hover");
+            if !ui.has_class(drop, "add-drop-hover") {
+                ui.add_class(drop, "add-drop-hover");
+            }
         }
         e.consume();
     });
@@ -587,7 +589,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
                             let value = (i as f64 + fraction) / total as f64;
                             handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(bulk_progress, value));
                         };
-                        let _ = install::download_and_record(&env, &id, kind, &folder, newest, asset.filename.as_deref(), &sink);
+                        install::download_and_record_alert(&env, &id, kind, &folder, newest, asset.filename.as_deref(), &sink);
                         let key = cache_key(&id, &mc, kind, asset.project_id.as_deref().unwrap_or(""));
                         LATEST_CACHE_PUT.with(|_| {});
                         let _ = key;
@@ -1064,7 +1066,11 @@ fn auto_identify(ui: &mut Ui, pack: &Rc<Pack>, files: Vec<PathBuf>, refresh: Ref
             let mut by_hash: Vec<(String, PathBuf)> = Vec::new();
             for file in &todo {
                 if let Ok(sha) = velo_core::download::sha1_of(file) {
-                    by_hash.push((sha, file.clone()));
+                    // Java's LinkedHashMap: one entry per checksum (the later file wins), in the order first seen
+                    match by_hash.iter_mut().find(|(h, _)| *h == sha) {
+                        Some(entry) => entry.1 = file.clone(),
+                        None => by_hash.push((sha, file.clone())),
+                    }
                 }
             }
             let hashes: Vec<String> = by_hash.iter().map(|(h, _)| h.clone()).collect();
@@ -1203,8 +1209,10 @@ fn open_version_dropdown(ui: &mut Ui, chip: NodeId, pack: &Rc<Pack>, asset: &Ins
                 return;
             }
             ui.rebuild(list, &[]);
+            let versions_missing = versions.is_none();
             let Some(versions) = versions.filter(|v| !v.is_empty()) else {
-                let none = widgets::label(ui, &format!("No versions for Minecraft {mc}"), &["t-muted"]);
+                let words = if versions_missing { "Couldn't reach Modrinth - try again".to_string() } else { format!("No versions for Minecraft {mc}") };
+                let none = widgets::label(ui, &words, &["t-muted"]);
                 ui.add(list, none);
                 return;
             };

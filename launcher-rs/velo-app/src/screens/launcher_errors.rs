@@ -52,8 +52,8 @@ pub fn guard_startup(step: impl FnOnce()) -> Result<(), Failure> {
     })
 }
 
-/// Catches panics on every thread from now on (they are still reported as before). A panic on the UI thread itself ends
-/// the program, as unwinding through the window loop can't be continued.
+/// Catches panics on every thread from now on (they are still reported as before). A panic on the UI thread is caught by
+/// the window loop like an exception in a JavaFX handler: the launcher stays up and offers the same card.
 pub fn install(ui: &mut Ui) {
     let handle = Mutex::new(ui.handle());
     let ui_thread = std::thread::current().id();
@@ -67,7 +67,8 @@ pub fn install(ui: &mut Ui) {
             .or_else(|| info.payload().downcast_ref::<String>().cloned());
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         velo_system::log::info(format!("Launcher panic at {place}: {}", message.as_deref().unwrap_or("")));
-        if std::thread::current().id() == ui_thread {
+        // the UI thread's own panics are caught by the window loop (velo-ui `Guarded`), but not while a start-up step runs
+        if std::thread::current().id() == ui_thread && STARTING.with(std::cell::Cell::get) {
             return;
         }
         let failure = Failure {

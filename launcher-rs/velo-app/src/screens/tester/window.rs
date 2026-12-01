@@ -87,6 +87,7 @@ pub fn open(app_: &Rc<App>, ui: &mut Ui) {
     ui.set_center(root, Some(content));
     let spec = WindowSpec { title: "Velo Client Tester - Testing".into(), width: 1120.0, height: 800.0, min_width: 860.0, min_height: 600.0, ..Default::default() };
     let win = ui.create_window(spec, root);
+    crate::shell::tester_logging::watch(ui, win);
     // closing only hides it: the launcher shows the same window again
     ui.set_on_close_request(win, move |ui| {
         ui.window_request(win, WindowRequest::Hide);
