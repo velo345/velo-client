@@ -122,6 +122,11 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 * shine, particles), auras draw fewer particles.
 	 */
 	public static volatile boolean lightCosmetics = false;
+	/**
+	 * Velo Turbo "Multi-Core Entity Prep" (26.x): mob render states are extracted on a few helper threads plus the render
+	 * thread (see ParallelExtract). Never active with fewer than 4 cores or little RAM; -Dvelo.noParallelExtract=true kills it.
+	 */
+	public static volatile boolean parallelExtract = true;
 
 	private static final List<String> PRESETS = List.of("Auto", "Default", "Max FPS", "Medium Quality", "High Quality");
 	/** Quality steps Auto moves through, best first. */
@@ -651,6 +656,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 						v -> VideoOptions.setChunkFade(v ? 0.75 : 0.0)),
 				new ConfigField.HeaderField("Velo Engine"),
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
+				new ConfigField.ToggleField("Multi-Core Entity Prep (26.x, 4+ cores)", () -> parallelExtract, v -> parallelExtract = v),
 				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
 				// (Velo's HUD frame cache and Gnetum's HUD framebuffer included, see HudFrameCache.allowed / HudCacheTuner).
 				new ConfigField.ToggleField("HUD Caching (~20Hz overlay updates)", () -> hudCachingEnabled, v -> {

@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 *///?}
 
 /**
- * Velo Turbo - no new block position per particle per frame (26.x).
+ * Velo Turbo - no new block position per particle per frame (26.x: getLightCoords, 1.21.x: getBrightness).
  *
  * <p>Every frame, every visible particle asks for its light with {@code BlockPos.containing(x, y, z)} - a fresh object
  * per particle per frame, even when the light itself is cached (the bundled particle mod caches the light value but not
@@ -54,7 +54,36 @@ public abstract class ParticleLightPosMixin {
 	}
 }
 *///?} else {
-@Mixin(net.minecraft.client.render.WorldRenderer.class)
+@Mixin(value = net.minecraft.client.particle.Particle.class, priority = 500)
 public abstract class ParticleLightPosMixin {
+
+	// 1.21.x: the same lookup lives in getBrightness (BlockPos.ofFloored per particle per frame)
+
+	@org.spongepowered.asm.mixin.Unique
+	private static final boolean VELO$ON = !Boolean.getBoolean("velo.noParticlePosReuse");
+	@org.spongepowered.asm.mixin.Unique
+	private static final net.minecraft.util.math.BlockPos.Mutable VELO$POS = new net.minecraft.util.math.BlockPos.Mutable();
+	@org.spongepowered.asm.mixin.Unique
+	private static volatile Thread velo$owner;
+
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "getBrightness", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/util/math/BlockPos;ofFloored(DDD)Lnet/minecraft/util/math/BlockPos;"), require = 0)
+	private net.minecraft.util.math.BlockPos velo$reusePos(double x, double y, double z) {
+		Thread me = Thread.currentThread();
+		Thread owner = velo$owner;
+		if (VELO$ON && (owner == me || owner == null && velo$claim(me))) {
+			return VELO$POS.set(net.minecraft.util.math.MathHelper.floor(x), net.minecraft.util.math.MathHelper.floor(y),
+					net.minecraft.util.math.MathHelper.floor(z));
+		}
+		return net.minecraft.util.math.BlockPos.ofFloored(x, y, z);
+	}
+
+	@org.spongepowered.asm.mixin.Unique
+	private static synchronized boolean velo$claim(Thread me) {
+		if (velo$owner == null && "Render thread".equals(me.getName())) {
+			velo$owner = me;
+		}
+		return velo$owner == me;
+	}
 }
 //?}

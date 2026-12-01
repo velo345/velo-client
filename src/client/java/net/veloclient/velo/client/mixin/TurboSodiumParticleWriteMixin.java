@@ -40,6 +40,9 @@ public abstract class TurboSodiumParticleWriteMixin {
 
 	@Unique
 	private static final boolean ON = !"false".equals(System.getProperty("velo.particleDirectWrite"));
+	// -Dvelo.particleLayerRedirect=false: vanilla's per-particle call goes through the @WrapMethod again (old path)
+	@Unique
+	private static final boolean LAYER_REDIRECT = !"false".equals(System.getProperty("velo.particleLayerRedirect"));
 	@Unique
 	private static final Quaternionf VELO$Q = new Quaternionf();
 	@Unique
@@ -90,16 +93,40 @@ public abstract class TurboSodiumParticleWriteMixin {
 		velo$flush();
 	}
 
+	// a mod calling the quad writer directly
 	@WrapMethod(method = "drawFace", require = 0)
 	private void velo$directWrite(VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
 			float u0, float u1, float v0, float v1, int color, int light, Operation<Void> original) {
+		if (!velo$write(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light)) {
+			original.call(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
+		}
+	}
+
+	// vanilla's own call for every particle (the layer lambda): a @Redirect allocates nothing, the @WrapMethod above
+	// made an Operation object per particle per frame (~1.5% of the render thread's garbage with particles on screen)
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "method_74753", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/particle/BillboardParticleSubmittable;drawFace(Lnet/minecraft/client/render/VertexConsumer;FFFFFFFFFFFFII)V"))
+	private void velo$directWriteLayer(net.minecraft.client.particle.BillboardParticleSubmittable self, VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
+			float u0, float u1, float v0, float v1, int color, int light) {
+		if (!LAYER_REDIRECT || !velo$write(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light)) {
+			this.drawFace(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
+		}
+	}
+
+	@org.spongepowered.asm.mixin.Shadow
+	protected abstract void drawFace(VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
+			float u0, float u1, float v0, float v1, int color, int light);
+
+	// True = written into the batch; false = not a Sodium-writable consumer / not the render thread (caller draws vanilla).
+	@Unique
+	private static boolean velo$write(VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
+			float u0, float u1, float v0, float v1, int color, int light) {
 		// by name: Sodium 0.9.3-beta.5 renamed tryOf/push (sodium$...) and calling the old one crashed every 26.3 player
 		Object writer = ON && net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
 				&& com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() ? net.veloclient.velo.client.util.SodiumWriter.tryOf(consumer) : null;
 		if (writer == null) {
 			velo$flush();
-			original.call(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
-			return;
+			return false;
 		}
 		if (velo$scratch == 0L) {
 			velo$scratch = MemoryUtil.nmemAlloc((long) BATCH_QUADS * 4L * ParticleVertex.STRIDE);
@@ -122,6 +149,7 @@ public abstract class TurboSodiumParticleWriteMixin {
 		if (!velo$inLayer || velo$batched == BATCH_QUADS) {
 			velo$flush();
 		}
+		return true;
 	}
 
 	@Unique
@@ -145,6 +173,9 @@ public abstract class TurboSodiumParticleWriteMixin {
 
 	@Unique
 	private static final boolean ON = !"false".equals(System.getProperty("velo.particleDirectWrite"));
+	// -Dvelo.particleLayerRedirect=false: vanilla's per-particle call goes through the @WrapMethod again (old path)
+	@Unique
+	private static final boolean LAYER_REDIRECT = !"false".equals(System.getProperty("velo.particleLayerRedirect"));
 	@Unique
 	private static final Quaternionf VELO$Q = new Quaternionf();
 	@Unique
@@ -183,16 +214,40 @@ public abstract class TurboSodiumParticleWriteMixin {
 		}
 	}
 
+	// a mod calling the quad writer directly
 	@WrapMethod(method = "renderRotatedQuad", require = 0)
 	private void velo$directWrite(VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
 			float u0, float u1, float v0, float v1, int color, int light, Operation<Void> original) {
+		if (!velo$write(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light)) {
+			original.call(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
+		}
+	}
+
+	// vanilla's own call for every particle (the layer lambda): a @Redirect allocates nothing, the @WrapMethod above
+	// made an Operation object per particle per frame (~1.5% of the render thread's garbage with particles on screen)
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "lambda$buildLayer$0", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/state/level/QuadParticleRenderState;renderRotatedQuad(Lcom/mojang/blaze3d/vertex/VertexConsumer;FFFFFFFFFFFFII)V"))
+	private void velo$directWriteLayer(net.minecraft.client.renderer.state.level.QuadParticleRenderState self, VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
+			float u0, float u1, float v0, float v1, int color, int light) {
+		if (!LAYER_REDIRECT || !velo$write(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light)) {
+			this.renderRotatedQuad(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
+		}
+	}
+
+	@org.spongepowered.asm.mixin.Shadow
+	protected abstract void renderRotatedQuad(VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
+			float u0, float u1, float v0, float v1, int color, int light);
+
+	// True = written into the batch; false = not a Sodium-writable consumer / not the render thread (caller draws vanilla).
+	@Unique
+	private static boolean velo$write(VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
+			float u0, float u1, float v0, float v1, int color, int light) {
 		// by name: Sodium 0.9.3-beta.5 renamed tryOf/push (sodium$...) and calling the old one crashed every 26.3 player
 		Object writer = ON && net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
 				&& com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() ? net.veloclient.velo.client.util.SodiumWriter.tryOf(consumer) : null;
 		if (writer == null) {
 			velo$flush();
-			original.call(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
-			return;
+			return false;
 		}
 		if (velo$scratch == 0L) {
 			velo$scratch = MemoryUtil.nmemAlloc((long) BATCH_QUADS * 4L * ParticleVertex.STRIDE);
@@ -215,6 +270,7 @@ public abstract class TurboSodiumParticleWriteMixin {
 		if (!velo$inLayer || velo$batched == BATCH_QUADS) {
 			velo$flush();
 		}
+		return true;
 	}
 
 	@Unique

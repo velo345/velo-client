@@ -109,7 +109,9 @@ public final class ScreenShareDetector {
 
 	private static boolean checkPipeWire() throws IOException, InterruptedException {
 		String json = run(2, "pw-dump");
-		if (json == null || json.isBlank()) {
+		// no video input stream at all (nearly always): skip building the whole JSON tree every 0.6 s - that tree was most
+		// of this thread's ~6 MB/s of garbage. Same answer: without such a node the walk below finds nothing.
+		if (json == null || json.isBlank() || !json.contains("Stream/Input/Video")) {
 			return false;
 		}
 		JsonElement root = JsonParser.parseString(json);

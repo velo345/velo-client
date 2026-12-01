@@ -209,11 +209,18 @@ public abstract class VulkanDrawStateMixin {
 		velo$changed[velo$changedCount++] = name;
 	}
 
+	// The hook itself stays tiny (it's inlined into every draw, so its CallbackInfo never reaches the heap); the work is
+	// in velo$pushChanged. Before, the CallbackInfo escaped into the big handler: one object per draw call.
 	@Inject(method = "pushDescriptors", at = @At("HEAD"), cancellable = true)
 	private void velo$pushChangedOnly(CallbackInfo ci) {
-		if (!anyDescriptorDirty || pipeline == null) {
-			return;
+		if (anyDescriptorDirty && pipeline != null && velo$pushChanged()) {
+			ci.cancel();
 		}
+	}
+
+	// True = only the changed bindings were pushed, vanilla's full push is skipped.
+	@Unique
+	private boolean velo$pushChanged() {
 		if (!PerformanceBoostModule.fastDrawPath || velo$needsFullPush || pipeline != velo$pushedPipeline
 				|| velo$changedCount == 0 || VulkanRenderPass.VALIDATION || !velo$pushPartial()) {
 			// Vanilla's full push runs next; it re-establishes every binding for this pipeline.
@@ -223,14 +230,14 @@ public abstract class VulkanDrawStateMixin {
 			velo$pushedPipeline = pipeline;
 			velo$needsFullPush = !PerformanceBoostModule.fastDrawPath;
 			velo$changedCount = 0;
-			return;
+			return false;
 		}
 		anyDescriptorDirty = false;
 		velo$changedCount = 0;
 		if (net.veloclient.velo.client.devtools.RenderProfiler.ENABLED) {
 			net.veloclient.velo.client.devtools.RenderProfiler.partialPushes++;
 		}
-		ci.cancel();
+		return true;
 	}
 
 	// Pushes just the changed uniform buffers. False (nothing pushed) when any of them isn't a plain uniform buffer.
@@ -404,11 +411,18 @@ public abstract class VulkanDrawStateMixin {
 		velo$changed[velo$changedCount++] = index;
 	}
 
+	// The hook itself stays tiny (it's inlined into every draw, so its CallbackInfo never reaches the heap); the work is
+	// in velo$pushChanged. Before, the CallbackInfo escaped into the big handler: one object per draw call.
 	@Inject(method = "pushDescriptors", at = @At("HEAD"), cancellable = true)
 	private void velo$pushChangedOnly(CallbackInfo ci) {
-		if (!anyDescriptorDirty || pipeline == null) {
-			return;
+		if (anyDescriptorDirty && pipeline != null && velo$pushChanged()) {
+			ci.cancel();
 		}
+	}
+
+	// True = only the changed bindings were pushed, vanilla's full push is skipped.
+	@Unique
+	private boolean velo$pushChanged() {
 		if (!PerformanceBoostModule.fastDrawPath || velo$needsFullPush || pipeline != velo$pushedPipeline
 				|| velo$changedCount == 0 || !velo$pushPartial()) {
 			// Vanilla's full push runs next; it re-establishes every binding for this pipeline.
@@ -418,14 +432,14 @@ public abstract class VulkanDrawStateMixin {
 			velo$pushedPipeline = pipeline;
 			velo$needsFullPush = !PerformanceBoostModule.fastDrawPath;
 			velo$changedCount = 0;
-			return;
+			return false;
 		}
 		anyDescriptorDirty = false;
 		velo$changedCount = 0;
 		if (net.veloclient.velo.client.devtools.RenderProfiler.ENABLED) {
 			net.veloclient.velo.client.devtools.RenderProfiler.partialPushes++;
 		}
-		ci.cancel();
+		return true;
 	}
 
 	// Pushes just the changed uniform buffers. False (nothing pushed) when any of them isn't a plain uniform buffer.
