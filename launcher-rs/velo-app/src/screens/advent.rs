@@ -1313,9 +1313,10 @@ pub fn maybe_show(ui: &mut Ui, attempt: u32) {
     if session.uuid.is_empty() || CHECKED_FOR.with(|c| *c.borrow() == session.uuid) {
         return;
     }
-    // something else is on top: look again in a few seconds. As in Java (`size() > 1`) - which counts the backdrop and
-    // the window itself, so the calendar never opens on its own there either (kept 1:1)
-    if ui.content_children(a.shell().layers).len() > 1 {
+    // something else is on top (splash, a dialog, the update pop-up, setup, a toast...): look again in a few seconds.
+    // Java asks for "more than 1" layer, but the window always has two (backdrop + the launcher), so its calendar never
+    // opened by itself; here it is "more than those two".
+    if a.covered(ui) {
         if attempt < 40 {
             widgets::later(ui, 3000.0, move |ui| maybe_show(ui, attempt + 1));
         }

@@ -192,7 +192,7 @@ pub fn show_skins(app_: &Rc<App>, ui: &mut Ui) {
 }
 
 /// Fetches what you own again and shows the page again if it changed and you're still on it.
-fn refresh_owned(ui: &mut Ui) {
+pub fn refresh_owned(ui: &mut Ui) {
     let store = app().net.store.clone();
     let env = app().env.clone();
     let before = store.owned();

@@ -252,7 +252,9 @@ fn mark_seen(id: &str) {
 pub fn maybe_popup(app: &Rc<App>, ui: &mut Ui, catalog: &Value) -> bool {
     let layers = app.shell().layers;
     let Some(sale) = sale(catalog).filter(|s| b(s, "active", false)) else { return false };
-    if ui.content_children(layers).len() > 1 {
+    // Java asks for "more than 1" layer, but the window always has two (backdrop + the launcher), so its pop-up never
+    // opened. Here: nothing on top of those two (splash, dialog, update pop-up, onboarding, the arcade all block).
+    if app.covered(ui) {
         return false;
     }
     let id = s(&sale, "id").to_string();
@@ -430,9 +432,23 @@ pub fn check(app: &Rc<App>, ui: &mut Ui) {
             if app.active_page() == "home" {
                 home_strip(&app, ui, &found, true);
             }
-            maybe_popup(&app, ui, &catalog);
+            try_popup(ui, catalog, 0);
         },
     );
+}
+
+/// The pop-up when the sale runs; something on top of the window (the splash while the launcher starts) makes it look
+/// again in a few seconds, like the Advent calendar's auto-open does.
+fn try_popup(ui: &mut Ui, catalog: Value, attempt: u32) {
+    let app = crate::app::app();
+    let covered = app.covered(ui);
+    if covered && sale(&catalog).is_some_and(|s| b(&s, "active", false)) {
+        if attempt < 40 {
+            widgets::later(ui, 3000.0, move |ui| try_popup(ui, catalog.clone(), attempt + 1));
+        }
+        return;
+    }
+    maybe_popup(&app, ui, &catalog);
 }
 
 /// `insertHomeSale`: the strip in the top bar while Home is shown.

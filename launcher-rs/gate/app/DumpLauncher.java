@@ -203,6 +203,16 @@ public class DumpLauncher {
 			}
 			return;
 		}
+		// maximize: / restore: - the window manager's maximize, as the window button does
+		if (kind.equals("maximize") || kind.equals("restore")) {
+			for (Window w : windows) {
+				if (w instanceof javafx.stage.Stage st && st.getOwner() == null) {
+					st.setMaximized(kind.equals("maximize"));
+					return;
+				}
+			}
+			return;
+		}
 		// key:B - pressed and held, through the main window (its filters see it)
 		if (kind.equals("key")) {
 			for (Window w : windows) {

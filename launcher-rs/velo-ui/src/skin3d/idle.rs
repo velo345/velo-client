@@ -102,9 +102,9 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     scene.add_child(rig, model);
     scene.add_transform(rig, x_rotate(-4.0));
     let yaw = scene.add_transform(rig, y_rotate(18.0));
-    let camera = scene.camera(22.0, 0.1, 1000.0);
+    let camera = scene.camera(CAMERA_FOV, 0.1, 1000.0);
     // room above the head for the idle bounce and the wave
-    scene.set_translate(camera, 0.0, -0.5, -93.0);
+    scene.set_translate(camera, 0.0, CAMERA_Y, -CAMERA_DISTANCE);
     let ambient = scene.ambient_light(Rgba::rgb(118, 112, 116));
     let light = |s: &mut Scene3D, c: Rgba, at: [f64; 3]| {
         let l = s.point_light(c);
@@ -117,6 +117,57 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let root = scene.group();
     scene.add_children(root, &[rig, camera, ambient, key, fill, rim]);
     IdleScene { scene, root, model, rig, camera, yaw, joints, on_body, bones }
+}
+
+/// The camera's height and its distance without anything extra on the player (the Java launcher's own values).
+const CAMERA_Y: f64 = -0.5;
+const CAMERA_DISTANCE: f64 = 93.0;
+const CAMERA_FOV: f64 = 22.0;
+
+/// Keeps everything drawn inside the viewer's box. The player sweeps a circle when it turns, the wings flap and the
+/// body bounces, so what has been seen is remembered (the camera only ever pulls back, eased) and measured a few times
+/// a second from the meshes themselves. Without extras it stays at Java's distance.
+#[derive(Default)]
+struct Fit {
+    seen: Option<crate::scene3d::Reach>,
+    measured_at: Option<u64>,
+    distance: f64,
+}
+
+impl Fit {
+    /// The distance to set now, when it changed.
+    fn step(&mut self, view: &crate::scene3d::SubScene, model: N3, now: u64, dt: f64, w: f64, h: f64) -> Option<f64> {
+        if w < 1.0 || h < 1.0 {
+            return None;
+        }
+        if self.distance == 0.0 {
+            self.distance = CAMERA_DISTANCE;
+        }
+        if self.measured_at.is_none_or(|at| now - at > 350_000_000) {
+            self.measured_at = Some(now);
+            if let Some(r) = view.state.borrow().scene.reach(model) {
+                let seen = self.seen.get_or_insert(r);
+                seen.radius = seen.radius.max(r.radius);
+                seen.top = seen.top.min(r.top);
+                seen.bottom = seen.bottom.max(r.bottom);
+            }
+        }
+        let tan = (CAMERA_FOV / 2.0).to_radians().tan();
+        let mut target = CAMERA_DISTANCE;
+        if let Some(r) = self.seen {
+            // the nearest part of the sweep is up to `radius` closer to the camera than the axis
+            let across = r.radius / (tan * (w / h)) + r.radius;
+            // (Java's 93 already has the room above the head for the bounce and the wave)
+            let up = (CAMERA_Y - r.top).max(r.bottom - CAMERA_Y);
+            let along = up / tan;
+            target = target.max(across).max(along);
+        }
+        if (target - self.distance).abs() < 0.01 {
+            return None;
+        }
+        self.distance += (target - self.distance) * (dt * 4.0).min(1.0).max(0.02);
+        Some(self.distance)
+    }
 }
 
 fn lerp(a: f64, b: f64, w: f64) -> f64 {
@@ -288,6 +339,7 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let mut last: Option<u64> = None;
     let mut touched: Option<u64> = None;
     let mut wave_start: Option<u64> = None;
+    let mut fit = Fit::default();
     let mut playing: Option<(Arc<Animation>, u64, Option<u64>)> = None;
     while_shown(ui, wrapper, move |ui, now| {
         let (mut want_wave, request, was_touched, pressed) = {
@@ -357,6 +409,11 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         me.set_yaw(ui, pose.yaw);
         let joints = &joints;
         view.update(ui, |s| apply_idle(s, joints, rig, &pose));
+        // wings, cloak, bodywear and the swing of it all must fit the box, whatever way the player turns
+        let (w, h) = (ui.width(wrapper), ui.height(wrapper));
+        if let Some(distance) = fit.step(&view, model, now, dt, w, h) {
+            view.update(ui, |s| s.set_translate(camera, 0.0, CAMERA_Y, -distance));
+        }
     });
     Some(wrapper)
 }

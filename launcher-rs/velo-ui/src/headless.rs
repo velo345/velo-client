@@ -62,17 +62,23 @@ impl Ui {
 
     /// Every node's style classes and scene bounds, in the same shape as the Java gate (`gate/ui/DumpUi.java`).
     pub fn dump_bounds(&mut self, win: WindowId) -> serde_json::Value {
-        self.layout();
-        let mut out = Vec::new();
-        let root = self.window_root(win);
-        self.dump_node(root, "0".into(), &mut out);
-        for (i, o) in self.windows.get(win.0).map(|w| w.overlays.clone()).unwrap_or_default().into_iter().enumerate() {
-            self.dump_node(o, format!("o{i}"), &mut out);
-        }
-        serde_json::Value::Array(out)
+        self.dump_bounds_ids(win).0
     }
 
-    fn dump_node(&mut self, id: NodeId, path: String, out: &mut Vec<serde_json::Value>) {
+    /// `dump_bounds`, and the node of every entry (same order): the gate scripts press a node without hitting it.
+    pub fn dump_bounds_ids(&mut self, win: WindowId) -> (serde_json::Value, Vec<NodeId>) {
+        self.layout();
+        let mut out = Vec::new();
+        let mut ids = Vec::new();
+        let root = self.window_root(win);
+        self.dump_node(root, "0".into(), &mut out, &mut ids);
+        for (i, o) in self.windows.get(win.0).map(|w| w.overlays.clone()).unwrap_or_default().into_iter().enumerate() {
+            self.dump_node(o, format!("o{i}"), &mut out, &mut ids);
+        }
+        (serde_json::Value::Array(out), ids)
+    }
+
+    fn dump_node(&mut self, id: NodeId, path: String, out: &mut Vec<serde_json::Value>, ids: &mut Vec<NodeId>) {
         use serde_json::{json, Map, Value};
         let b = self.bounds_in_scene(id);
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
@@ -121,8 +127,9 @@ impl Ui {
             _ => self.content_children(id),
         };
         out.push(Value::Object(o));
+        ids.push(id);
         for (i, k) in kids.into_iter().enumerate() {
-            self.dump_node(k, format!("{path}/{i}"), out);
+            self.dump_node(k, format!("{path}/{i}"), out, ids);
         }
     }
 }

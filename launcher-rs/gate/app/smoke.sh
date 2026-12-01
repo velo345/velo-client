@@ -30,8 +30,10 @@ check_logs() {	# $1 = run log
 
 # 1. offscreen, motion on
 "$here/fixtures.py" "$home" && "$here/smoke-seed.py" "$home" || exit 1
+# the offscreen run wears wings, a cloak, an aura and bodywear on Home
+owned=$("$here/look-seed.py" "$home" | tail -1)
 env -i HOME="$home" PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$work/runtime" JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto RUST_BACKTRACE=1 \
-	unshare -rn timeout 300 "$bin" -Dvelo.dev=true -Dvelo.motion=true "-Dvelo.gateTour=$out/offscreen" -Dvelo.gateSteps=99-smoke \
+	unshare -rn timeout 300 "$bin" -Dvelo.dev=true -Dvelo.motion=true "$owned" "-Dvelo.gateTour=$out/offscreen" -Dvelo.gateSteps=99-smoke \
 	"-Dvelo.launcherTour=$out/offscreen" "-Dvelo.resources=$work/resources" > "$out/offscreen.log" 2>&1
 code=$?
 [ $code = 0 ] || { echo "offscreen run ended with $code"; tail -15 "$out/offscreen.log"; fail=1; }

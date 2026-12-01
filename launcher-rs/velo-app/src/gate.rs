@@ -74,7 +74,8 @@ pub fn run(mut ui: Ui, boot: Boot, out: &Path) -> i32 {
                 }
             }
         }
-        pulse(&mut ui, 5100);
+        // (the look steps turn the player by hand: it eases back 4 s after the last touch, so they shoot early)
+        pulse(&mut ui, if step.starts_with("6") { 400 } else { 5100 });
         shoot(&mut ui, out, step);
         crate::shell::popover::hide_current(&mut ui);
     }

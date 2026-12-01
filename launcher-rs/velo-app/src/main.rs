@@ -8,6 +8,7 @@ mod gate;
 mod gate_b;
 mod gate_c;
 mod gate_a;
+mod gate_flow;
 mod launch;
 mod profiles;
 mod res;
@@ -68,6 +69,11 @@ fn main() {
     let gate_out = flags::get("velo.gateTour").map(PathBuf::from);
     if gate_out.is_some() || flags::get("velo.smoke").is_some() {
         std::env::set_var("VELO_UI_HEADLESS", "1");
+    }
+    // dev builds only (gate/flows): trust the fake internet's certificate authority
+    #[cfg(debug_assertions)]
+    if let Some(ca) = std::env::var_os("GATE_CA").and_then(|p| std::fs::read(p).ok()) {
+        velo_net::http::gate_trust(ca);
     }
     let (env, install) = environment(&args);
     let mut ui = Ui::new();

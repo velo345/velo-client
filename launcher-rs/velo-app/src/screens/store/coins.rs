@@ -740,8 +740,8 @@ fn owner_tools(ui: &mut Ui, _catalog: &Value, reload: Reload) -> NodeId {
     for (button, on) in [(grant, true), (revoke, false)] {
         ui.on_action(button, move |ui, _| {
             let who = ui.get_text(player).trim().to_string();
-            let what = ui.combo_value(item).map(|v| v.to_string()).unwrap_or_default();
-            admin(ui, result, None, move |s| s.admin_item(&who, &what, on).map_err(|e| e.to_string()));
+            let what = ui.combo_value(item).map(|v| v.to_string());
+            admin(ui, result, None, move |s| s.admin_item_or_null(&who, what.as_deref(), on).map_err(|e| e.to_string()));
         });
     }
     let all = widgets::button(ui, "Give everything", &["ghost-button"]);

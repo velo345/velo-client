@@ -137,16 +137,23 @@ pub fn show_notifications(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
             a.navigate(ui, page);
         }
     };
-    if let Some(release) = app.available_update() {
-        let (title, sub) = if app.launcher_update_ready() {
-            (format!("Launcher {} is ready", release.version), "Downloaded - click to restart and update".to_string())
-        } else {
-            ("Update ready".into(), format!("Velo Client {} - install now", release.version))
-        };
-        let a = app.clone();
-        let row = notification_row(ui, "download", "#3DDC97", &title, &sub, move |ui| {
+    app.set_background_nodes(None);
+    if app.background_updating() {
+        let row = download_notification(app, ui);
+        ui.add(list, row);
+    } else if let Some(ready) = app.ready_release() {
+        let row = notification_row(ui, "download", "#3DDC97", &format!("Launcher {} is ready", ready.version), "Downloaded - click to restart and update", move |ui| {
             popover::hide_current(ui);
-            install_update(&a, ui);
+            if !crate::screens::update_popup::is_open() {
+                crate::screens::update_popup::show_ready(ui, &ready);
+            }
+        });
+        ui.add(list, row);
+    } else if let Some(release) = app.available_update() {
+        let sub = format!("Velo Client {} - install now", release.version);
+        let row = notification_row(ui, "download", "#3DDC97", "Update ready", &sub, move |ui| {
+            popover::hide_current(ui);
+            crate::screens::update_dialog::show(ui, release.clone(), None);
         });
         ui.add(list, row);
     }
@@ -188,29 +195,26 @@ pub fn show_notifications(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     popover::show(ui, anchor, list, Side::BelowRight, 340.0);
 }
 
-/// What `UpdateDialog`'s "Update" does, without the dialog: progress in toasts, then restart or quit.
-fn install_update(app: &Rc<App>, ui: &mut Ui) {
-    let Some(release) = app.available_update() else { return };
-    crate::shell::toasts::show(ui, app.content(), "download", "#3DDC97", &format!("Updating to {}...", release.version));
-    let updater = app.updater.clone();
-    widgets::background(
-        ui,
-        move || velo_system::update_flow::run_update(&updater, &release, &|_| {}, &|_| {}).map_err(|e| format!("{e:#}")),
-        |ui, outcome| {
-            use velo_system::update_flow::Outcome;
-            let app = crate::app::app();
-            match outcome {
-                Ok(Outcome::Quit { status }) => {
-                    if let Some(status) = status {
-                        crate::shell::toasts::show(ui, app.content(), "check", "#3DDC97", &status);
-                    }
-                    widgets::later(ui, 800.0, |ui| ui.exit());
-                }
-                Ok(Outcome::Done { status }) => app.show_placeholder_alert(ui, "Update", &status),
-                Err(why) => app.show_placeholder_alert(ui, "Update didn't install", &why),
-            }
-        },
-    );
+/// `downloadNotification`: the bell's row while an update downloads in the background: title, live progress bar and speed.
+fn download_notification(app: &Rc<App>, ui: &mut Ui) -> NodeId {
+    let glyph = icons::icon(ui, "download", 16.0, Rgba::web("#3DDC97"));
+    let badge = ui.stack(&[glyph]);
+    ui.set_min_size(badge, 32.0, 32.0);
+    ui.set_max_size(badge, 32.0, 32.0);
+    ui.set_style(badge, "-fx-background-color: #3DDC9722; -fx-background-radius: 9;");
+    let (version, progress, status) = app.background_download();
+    let title = widgets::label(ui, &format!("Downloading Velo {}", version.unwrap_or_default()), &["t-strong"]);
+    let bar = ui.progress_bar(progress);
+    ui.set_max_width(bar, MAX);
+    ui.set_pref_height(bar, 6.0);
+    let detail = widgets::label(ui, &status, &["t-muted"]);
+    app.set_background_nodes(Some((bar, detail)));
+    let text = ui.vbox(5.0, &[title, bar, detail]);
+    ui.set_hgrow(text, Priority::Always);
+    let row = ui.hbox(12.0, &[badge, text]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_padding(row, (8.0, 10.0, 8.0, 10.0));
+    row
 }
 
 fn menu_row(ui: &mut Ui, icon: &str, text: &str, action: impl Fn(&mut Ui) + 'static) -> (NodeId, NodeId) {

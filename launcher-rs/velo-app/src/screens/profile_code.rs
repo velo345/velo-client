@@ -44,12 +44,12 @@ pub fn show_share(ui: &mut Ui, instance: Instance) {
             ui.set_text(code, &shared.code);
             ui.set_shown(code, true);
             ui.set_shown(copy, true);
-            ui.set_clipboard_text(&shared.code);
-            ui.set_text(copy, "Copied");
+            let copied = crate::screens::store::web_code::copy(ui, &shared.code);
+            ui.set_text(copy, if copied { "Copied" } else { "Copy" });
             let value = shared.code.clone();
             ui.on_action(copy, move |ui, _| {
-                ui.set_clipboard_text(&value);
-                ui.set_text(copy, "Copied");
+                let ok = crate::screens::store::web_code::copy(ui, &value);
+                ui.set_text(copy, if ok { "Copied" } else { "Copy failed" });
             });
             let skipped = match shared.skipped {
                 0 => String::new(),

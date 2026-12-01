@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""UI flows that send to the server: the Java launcher (virtual KWin) and the Rust launcher (offscreen) get the same
+click / type script against the same fake internet, and what they send must be the same.
+
+gate/flows/run.py [--rust-only] <flow> [flow ...]      flows are in flows.py
+
+Both sides run in their own network namespace that holds only loopback; the fake server answers for api.velo-client.com,
+sessionserver.mojang.com and the rest (gate/net/fake.py), so the real session handshake runs and nothing leaves the
+machine. Homes are throwaway folders under ~/.cache/velo-rs-gate/app-flows. Diffed: every POST/PUT/DELETE (order,
+method, path, query, headers, body) and, as information, the GETs the clicks cause.
+"""
+import difflib, json, os, re, shutil, subprocess, sys
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+rs = here.parent.parent
+net = here.parent / 'net'
+work = Path.home() / '.cache/velo-rs-gate/flows'
+homes = Path.home() / '.cache/velo-rs-gate/app-flows'
+resources = Path.home() / '.cache/velo-rs-gate/app/resources'
+app = Path(os.environ.get('VELO_GATE_APP') or Path.home() / '.velo-client-dev/launcher-app/1.6.2.2')
+jh = Path('/usr/lib/jvm/java-25-amazon-corretto')
+sys.path.insert(0, str(here))
+sys.path.insert(0, str(net))
+import flows as fl  # noqa: E402
+
+NS = re.compile(r'\b1[6-9]\d{11}\b')
+UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}')
+BACKGROUND = re.compile(r'^POST api\.velo-client\.com/v1/(heartbeat|session/.*)$|^POST sessionserver')
+MUTATING = re.compile(r'^(POST|PUT|DELETE|PATCH) ')
+
+
+def norm(text):
+    return UUID.sub('<uuid>', NS.sub('<ms>', text))
+
+
+def build():
+    classes = work / 'classes'
+    shutil.rmtree(classes, ignore_errors=True)
+    cp = f"{app}/launcher.jar:{app}/gson-2.11.0.jar:{app}/webp-imageio-0.1.6.jar"
+    fx = ':'.join(f'{app}/javafx-{m}-21.0.11-linux.jar' for m in ('base', 'graphics', 'controls', 'swing'))
+    subprocess.run([str(jh / 'bin/javac'), '-d', str(classes), '-cp', f'{cp}:{fx}', str(rs / 'gate/app/DumpLauncher.java'), str(here / 'FlowDump.java')], check=True)
+    subprocess.run(['cargo', 'build', '-q', '-p', 'velo-app'], cwd=rs, check=True,
+                   env=dict(os.environ, CARGO_BUILD_JOBS='4', CARGO_INCREMENTAL='0', PATH=os.path.expanduser('~/.cargo/bin') + ':' + os.environ['PATH']))
+    subprocess.run([str(net / 'certs.sh'), str(work / 'certs'), str(jh)], check=True)
+    return classes, cp, fx
+
+
+def seed_home(side, flow):
+    home = homes / f'home-{side}'
+    subprocess.run([str(rs / 'gate/app/fixtures.py'), str(home)], check=True, stdout=subprocess.DEVNULL)
+    root = home / '.velo-client-dev'
+    for rel, content in flow.get('seed', {}).items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content if isinstance(content, str) else json.dumps(content))
+    return home
+
+
+def server_preamble(flow, log):
+    """Shell lines that run inside the side's namespace: loopback up, the fake hosts, the fake server."""
+    certs = work / 'certs'
+    rules = work / 'rules.json'
+    rules.write_text(json.dumps(dict(http=flow['http'])))
+    ready = work / 'ready.txt'
+    return f"""set -e
+ip link set lo up
+mount --bind {certs}/hosts /etc/hosts
+mount --bind {certs}/resolv.conf /etc/resolv.conf
+: > {ready}
+python3 {net}/fake.py {rules} {log} {certs}/server.pem {certs}/server.key > {ready} &
+fake=$!
+for i in $(seq 100); do grep -q ready {ready} && break; sleep 0.1; done
+set +e
+"""
+
+
+def run_java(name, flow, classes, cp, fx):
+    home = seed_home('java', flow)
+    out = work / f'java-{name}'
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    log = work / f'java-{name}.requests'
+    log.write_text('')
+    script = work / f'{name}.script'
+    script.write_text('\n'.join(flow['script']) + '\n')
+    certs = work / 'certs'
+    mods = ':'.join(f'{app}/javafx-{m}-21.0.11-linux.jar' for m in ('base', 'graphics', 'controls', 'swing'))
+    inner = work / 'java-inner.sh'
+    inner.write_text('#!/bin/bash\nexec unshare -rnm bash -c ' + shlex_quote(
+        server_preamble(flow, log) + f"""timeout 240 {jh}/bin/java -Duser.home={home} -Djavax.net.ssl.trustStore={certs}/truststore.p12 -Djavax.net.ssl.trustStorePassword=gatepass -Djavax.net.ssl.trustStoreType=PKCS12 \
+ -Dvelo.launcherTour={out} -Dvelo.launcherTourOnly=01-home -Dvelo.flowScript={script} -Dvelo.launcherTourStay=150 {' '.join(flow.get('java_args', []))} \
+ --module-path {mods} --add-modules javafx.controls,javafx.graphics,javafx.swing --enable-native-access=ALL-UNNAMED \
+ --add-exports=javafx.graphics/com.sun.javafx.stage=ALL-UNNAMED --add-exports=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED --add-opens=javafx.graphics/com.sun.javafx.tk.quantum=ALL-UNNAMED \
+ -Xmx768m -XX:ErrorFile={work}/hs_err_pid%p.log -cp {classes}:{cp} FlowDump > {work}/java-{name}.log 2>&1
+code=$?
+kill $fake 2>/dev/null
+exit $code
+"""))
+    inner.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')}
+    subprocess.run(['flock', '/tmp/velo-gui.lock', 'dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland', '--no-lockscreen', '--width', '1920',
+                    '--height', '1080', '--exit-with-session', str(inner)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=400)
+    subprocess.run([os.path.expanduser('~/.cache/velo-bench/bench/cleanup.sh')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    shutil.rmtree(out, ignore_errors=True)
+    return log
+
+
+def shlex_quote(s):
+    import shlex
+    return shlex.quote(s)
+
+
+def run_rust(name, flow, keep=False):
+    home = seed_home('rust', flow)
+    out = work / f'rust-{name}'
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    log = work / f'rust-{name}.requests'
+    log.write_text('')
+    script = work / f'{name}.script'
+    script.write_text('\n'.join(flow['script']) + '\n')
+    certs = work / 'certs'
+    runtime = work / 'runtime'
+    runtime.mkdir(exist_ok=True)
+    binary = rs / 'target/debug/velo-launcher'
+    cmd = server_preamble(flow, log) + f"""timeout 300 {binary} -Dvelo.gateTour={out} -Dvelo.gateSteps=01-home -Dvelo.gateScript={script} -Dvelo.launcherTour={out} -Dvelo.dev=true -Dvelo.flows=true -Dvelo.resources={resources} {' '.join(flow.get('rust_args', []))} > {work}/rust-{name}.log 2>&1
+code=$?
+kill $fake 2>/dev/null
+exit $code
+"""
+    env = dict(HOME=str(home), PATH='/usr/bin:/bin', LANG='C.UTF-8', XDG_RUNTIME_DIR=str(runtime), JAVA_HOME=str(jh), GATE_CA=str(certs / 'ca.pem'), RUST_BACKTRACE='1')
+    done = subprocess.run(['unshare', '-rnm', 'bash', '-c', cmd], env=env, timeout=400)
+    if not keep:
+        shutil.rmtree(out, ignore_errors=True)
+    return log, done.returncode
+
+
+def requests(log):
+    entries = []
+    for line in log.read_text().split('\n'):
+        if line:
+            e = json.loads(line)
+            entries.append(e)
+    return entries
+
+
+def show(e):
+    text = norm(e['request'])
+    headers = {k: v for k, v in e.get('headers', {}).items()}
+    body = norm(e.get('body', ''))
+    return text, json.dumps(headers, sort_keys=True), body
+
+
+def diff(title, a, b):
+    lines = list(difflib.unified_diff(a, b, 'java', 'rust', lineterm='', n=1))
+    if lines:
+        print(f'  DIFFERENT {title}:')
+        for line in lines[:60]:
+            print('    ' + line[:500])
+    return not lines
+
+
+def main():
+    args = sys.argv[1:]
+    rust_only = '--rust-only' in args
+    names = [a for a in args if not a.startswith('--')] or list(fl.FLOWS)
+    work.mkdir(parents=True, exist_ok=True)
+    homes.mkdir(parents=True, exist_ok=True)
+    classes, cp, fx = build()
+    bad = 0
+    for name in names:
+        flow = fl.FLOWS[name]
+        flow.setdefault('http', fl.BASE_RULES)
+        jlog = None if rust_only else run_java(name, flow, classes, cp, fx)
+        rlog, code = run_rust(name, flow, rust_only)
+        rreq = requests(rlog)
+        rmut = [show(e) for e in rreq if MUTATING.match(e['request']) and not BACKGROUND.match(e['request'])]
+        if jlog is None:
+            print(f'{name}: rust sent {len(rmut)} mutating requests (exit {code})')
+            for r in rmut:
+                print('   ', r[0], r[2][:200])
+            continue
+        jreq = requests(jlog)
+        jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and not BACKGROUND.match(e['request'])]
+        ok = diff('mutating requests', ['\n'.join(m) for m in jmut], ['\n'.join(m) for m in rmut])
+        jget = sorted({norm(e['request']) for e in jreq if e['request'].startswith('GET ')})
+        rget = sorted({norm(e['request']) for e in rreq if e['request'].startswith('GET ')})
+        diff('GET paths (information)', jget, rget)
+        ok = ok and code == 0 and len(jmut) > 0
+        print(f'{"same" if ok else "FAILED"}: {name}  ({len(jmut)} java / {len(rmut)} rust mutating requests, rust exit {code})')
+        bad += not ok
+    sys.exit(1 if bad else 0)
+
+
+main()

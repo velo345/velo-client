@@ -265,6 +265,10 @@ impl Ui {
     pub fn on_drag_over(&mut self, id: NodeId, f: impl Fn(&mut Ui, &Event) + 'static) {
         self.set_on(id, EventType::DragOver, f);
     }
+    /// `setOnDragExited`
+    pub fn on_drag_exited(&mut self, id: NodeId, f: impl Fn(&mut Ui, &Event) + 'static) {
+        self.set_on(id, EventType::DragExited, f);
+    }
     pub fn on_drag_dropped(&mut self, id: NodeId, f: impl Fn(&mut Ui, &Event) + 'static) {
         self.set_on(id, EventType::DragDropped, f);
     }
@@ -659,6 +663,14 @@ impl Ui {
         let Some(t) = target else { return };
         let mut e = self.mouse_event(EventType::DragOver, t, win, x, y, MouseButton::None);
         e.files = files;
+        self.dispatch(t, e);
+    }
+
+    /// The files left the window without a drop: `DRAG_EXITED` where `files_hover` last put them.
+    pub fn files_hover_cancelled(&mut self, win: WindowId) {
+        let Some(&(x, y)) = self.input.pointer.get(&win.0) else { return };
+        let Some(t) = self.pick(win, x, y) else { return };
+        let e = self.mouse_event(EventType::DragExited, t, win, x, y, MouseButton::None);
         self.dispatch(t, e);
     }
 

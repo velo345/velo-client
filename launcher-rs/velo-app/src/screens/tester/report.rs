@@ -293,12 +293,16 @@ pub fn page(ui: &mut Ui, item: Option<(&str, &str)>, on_sent: Rc<dyn Fn(&mut Ui)
     let drop = ui.vbox(6.0, &[drop_title, drop_sub, file_buttons, chips]);
     ui.set_alignment(drop, Pos::Center);
     ui.add_class(drop, "tw-drop");
-    ui.on_drag_over(page, |_, e| {
+    ui.on_drag_over(page, move |ui, e| {
         if !e.files.is_empty() {
             e.accepted.set(true);
+            if !ui.has_class(drop, "tw-drop-hover") {
+                ui.add_class(drop, "tw-drop-hover");
+            }
         }
         e.consume();
     });
+    ui.on_drag_exited(page, move |ui, _| ui.remove_class(drop, "tw-drop-hover"));
     {
         let (files, changed) = (files.clone(), chips_changed.clone());
         ui.on_drag_dropped(page, move |ui, e| {
@@ -326,6 +330,7 @@ pub fn page(ui: &mut Ui, item: Option<(&str, &str)>, on_sent: Rc<dyn Fn(&mut Ui)
                     ui.set_text(drop_sub, &format!("{skipped} {what} (type not allowed or over 200 MB)"));
                 }
             }
+            ui.remove_class(drop, "tw-drop-hover");
             e.completed.set(ok);
             e.consume();
         });

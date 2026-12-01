@@ -884,8 +884,14 @@ fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
             // the code is always visible, so typing it works even when the clipboard doesn't
             ui.set_text(web_code, &format!("{} {}", &code[..3], &code[3..]));
             ui.set_text(get, "New code");
-            ui.set_clipboard_text(&code);
-            crate::shell::toasts::show(ui, get, "check", "#7dd3a0", "Copied - works for 5 minutes");
+            let copied = crate::screens::store::web_code::copy(ui, &code);
+            crate::shell::toasts::show(
+                ui,
+                get,
+                "check",
+                "#7dd3a0",
+                if copied { "Copied - works for 5 minutes" } else { "Type the code shown - works for 5 minutes" },
+            );
         });
     });
     row(

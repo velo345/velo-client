@@ -19,11 +19,11 @@ fn user_agent() -> &'static str {
     USER_AGENT.get_or_init(|| "Java-http-client/25".to_string())
 }
 
-#[cfg(feature = "gate-ca")]
+#[cfg(any(feature = "gate-ca", debug_assertions))]
 static GATE_CA: OnceLock<Vec<u8>> = OnceLock::new();
 
 /// gate/net only: trust the fake server.
-#[cfg(feature = "gate-ca")]
+#[cfg(any(feature = "gate-ca", debug_assertions))]
 pub fn gate_trust(pem: Vec<u8>) {
     let _ = GATE_CA.set(pem);
 }
@@ -203,7 +203,7 @@ impl Client {
             .user_agent(AutoHeaderValue::None)
             .accept(AutoHeaderValue::None)
             .accept_encoding(AutoHeaderValue::None);
-        #[cfg(feature = "gate-ca")]
+        #[cfg(any(feature = "gate-ca", debug_assertions))]
         let config = match GATE_CA.get().and_then(|pem| ureq::tls::Certificate::from_pem(pem).ok()) {
             Some(ca) => config.tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::new_with_certs(&[ca])).build()),
             None => config,

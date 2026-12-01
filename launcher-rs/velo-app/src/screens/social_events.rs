@@ -19,6 +19,8 @@ pub fn install(app_: &Rc<App>, ui: &mut Ui) {
             "web_code" => web_code::show(ui, &from),
             "staff_code" => web_code::show_staff(ui, &from),
             "connected" => {
+                // connected as this account (after start or a switch): its wallet decides what the Locker and Store unlock
+                crate::screens::locker::view::refresh_owned(ui);
                 sale::check(&app(), ui);
                 crate::screens::advent::maybe_show(ui, 0);
                 if app().env.dev {

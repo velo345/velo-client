@@ -20,17 +20,31 @@ pub fn set_java_version(version: &str) {
     let _ = USER_AGENT.set(format!("Java-http-client/{version}"));
 }
 
+/// Debug builds only (gate/flows, gate/net): `GATE_CA=<pem>` makes the fake internet's certificate authority the only
+/// one trusted. A release build has no such code.
+#[cfg(debug_assertions)]
+pub fn gate_tls() -> Option<ureq::tls::TlsConfig> {
+    static CA: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    let pem = CA.get_or_init(|| std::env::var_os("GATE_CA").and_then(|p| std::fs::read(p).ok())).as_ref()?;
+    let ca = ureq::tls::Certificate::from_pem(pem).ok()?;
+    Some(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::new_with_certs(&[ca])).build())
+}
+
 /// Requests go out with the headers Java's client sends: its User-Agent, no Accept, no Accept-Encoding.
 pub fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .user_agent(USER_AGENT.get_or_init(|| "Java-http-client/25".into()).as_str())
         .accept("")
         .accept_encoding("")
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .build()
-        .into()
+        .http_status_as_error(false);
+    #[cfg(debug_assertions)]
+    let config = match gate_tls() {
+        Some(tls) => config.tls_config(tls),
+        None => config,
+    };
+    config.build().into()
 }
 
 pub fn get_text(url: &str, timeout: Duration) -> Result<String> {

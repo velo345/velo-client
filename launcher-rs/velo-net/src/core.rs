@@ -17,6 +17,8 @@ pub struct Props {
     pub tour_not_owner: bool,
     pub tour_skin: Option<PathBuf>,
     pub tour_skin_slim: bool,
+    /// Dev: more items the tour's made-up wallet owns (`-Dvelo.tourOwned=wear_crown,wear_backpack`).
+    pub tour_owned: Vec<String>,
     pub advent_day: Option<String>,
     pub admin_token: Option<String>,
     pub arcade_relay: Option<String>,
@@ -38,6 +40,7 @@ impl Props {
                 "velo.tourNotOwner" => p.tour_not_owner = flag,
                 "velo.tourSkin" => p.tour_skin = Some(value.into()),
                 "velo.tourSkinSlim" => p.tour_skin_slim = flag,
+                "velo.tourOwned" => p.tour_owned = value.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect(),
                 "velo.adventDay" => p.advent_day = Some(value.into()),
                 "velo.adminToken" => p.admin_token = Some(value.into()),
                 "velo.arcadeRelay" => p.arcade_relay = Some(value.into()),

@@ -61,6 +61,14 @@ struct State {
     skin_checked: HashMap<String, Instant>,
     available_update: Option<Release>,
     launcher_update_ready: bool,
+    /// `backgroundUpdating`, `bgVersion`, `bgProgress` (-1 = unknown), `bgStatus` and `readyRelease`.
+    background_updating: bool,
+    bg_version: Option<String>,
+    bg_progress: f64,
+    bg_status: String,
+    ready_release: Option<Release>,
+    /// The bell's live download row (progress bar, detail line), while it is open.
+    bg_nodes: Option<(NodeId, NodeId)>,
     /// Set when the owner marked this version too old: Play asks to update first.
     required_update: Option<velo_system::update_service::Policy>,
     /// Every new version pops up once per start.
@@ -307,9 +315,8 @@ impl App {
         if page != "home" {
             screens::home::arcade::left_home(ui);
         }
-        let rebuilt = previous.is_some_and(|p| ui.property::<String>(p, "velo.page").is_some_and(|k| *k == page));
-        let scroll = previous.filter(|_| rebuilt).map(|p| scroll_positions(ui, p));
-        ui.put_property(node, "velo.page", page);
+        let rebuilt = crate::shell::scroll_keeper::same_page(ui, previous, node);
+        let scroll = previous.filter(|_| rebuilt).map(|p| crate::shell::scroll_keeper::capture(ui, p));
         self.state.borrow_mut().page_node = Some(node);
         if previous.is_none() || rebuilt {
             // `rebuild` frees what was there (a page that is only faded out keeps its parts until then)
@@ -345,13 +352,21 @@ impl App {
         }
         glass::apply_now(ui, node);
         match scroll {
-            Some(positions) => restore_scroll(ui, node, &positions),
+            Some(saved) => crate::shell::scroll_keeper::restore(ui, node, saved),
             None => {
                 let direction = self.state.borrow().nav_direction;
                 crate::shell::motion::page(ui, node, direction);
             }
         }
         self.state.borrow_mut().nav_direction = 0;
+    }
+
+    /// Something sits on top of the window's two base layers (backdrop and the launcher): the splash, a dialog drawn in
+    /// the window, the update pop-up, setup, a toast. (Java's own pop-ups count the 3D warm-up node too, for 25 s; it is
+    /// invisible and takes no clicks, so it does not count here.)
+    pub fn covered(&self, ui: &Ui) -> bool {
+        let shell = self.shell();
+        ui.content_children(shell.layers).into_iter().any(|l| l != shell.backdrop.node() && l != shell.root && !ui.has_class(l, "warm-up-holder"))
     }
 
     /// What must outlive a page that is about to be freed (the Play card's parts).
@@ -642,7 +657,10 @@ impl App {
     pub fn refresh_notification_dot(&self, ui: &mut Ui) {
         let Some(shell) = self.shell.get().cloned() else { return };
         let social = self.net.social.snapshot().is_some_and(|s| !s.incoming.is_empty() || s.friends.iter().any(|f| f.unread > 0));
-        let update = self.state.borrow().available_update.is_some();
+        let update = {
+            let s = self.state.borrow();
+            s.available_update.is_some() || s.background_updating || s.ready_release.is_some()
+        };
         shell.top_bar.set_notification_dot(ui, update || social || self.unread_news() > 0);
     }
 
@@ -652,6 +670,39 @@ impl App {
 
     pub fn launcher_update_ready(&self) -> bool {
         self.state.borrow().launcher_update_ready
+    }
+
+    pub fn background_updating(&self) -> bool {
+        self.state.borrow().background_updating
+    }
+
+    /// `readyRelease`: the launcher update that finished downloading in the background.
+    pub fn ready_release(&self) -> Option<Release> {
+        self.state.borrow().ready_release.clone()
+    }
+
+    /// `bgVersion`, `bgProgress`, `bgStatus` for the bell's download row.
+    pub fn background_download(&self) -> (Option<String>, f64, String) {
+        let s = self.state.borrow();
+        (s.bg_version.clone(), s.bg_progress, s.bg_status.clone())
+    }
+
+    pub fn set_background_nodes(&self, nodes: Option<(NodeId, NodeId)>) {
+        self.state.borrow_mut().bg_nodes = nodes;
+    }
+
+    /// `track` of `backgroundUpdate`: the bell's row follows the download.
+    fn set_background_progress(&self, ui: &mut Ui, fraction: f64, status: String) {
+        let nodes = {
+            let mut s = self.state.borrow_mut();
+            s.bg_progress = fraction;
+            s.bg_status = status.clone();
+            s.bg_nodes
+        };
+        if let Some((bar, detail)) = nodes.filter(|(bar, _)| ui.exists(*bar)) {
+            ui.set_progress(bar, fraction);
+            ui.set_text(detail, &status);
+        }
     }
 
     pub fn refresh_coins(&self, ui: &mut Ui) {
@@ -701,7 +752,7 @@ impl App {
     /// Every new version pops up once per start, not only a dot on the bell.
     fn offer_update(&self, ui: &mut Ui, release: &Release) {
         let automatic = data::settings(&self.env).auto_update && self.updater.packaged();
-        if self.launcher_update_ready() || automatic || screens::update_popup::is_open() {
+        if self.background_updating() || self.launcher_update_ready() || automatic || screens::update_popup::is_open() {
             return;
         }
         if self.state.borrow().popup_shown_for.as_deref() == Some(release.version.as_str()) {
@@ -724,17 +775,40 @@ impl App {
 
     /// `backgroundUpdate`: new mod builds install right away, the new launcher is prepared, then "Restart to update".
     pub fn background_update(&self, ui: &mut Ui, release: Release) {
+        {
+            let mut s = self.state.borrow_mut();
+            if s.background_updating {
+                return;
+            }
+            s.background_updating = true;
+            s.bg_version = Some(release.version.clone());
+            s.bg_progress = -1.0;
+            s.bg_status = "Starting the download...".into();
+        }
+        self.refresh_notification_dot(ui);
         let updater = self.updater.clone();
         let shown = release.clone();
+        let track = std::sync::Mutex::new(ui.handle());
         widgets::background(
             ui,
-            move || velo_system::update_flow::background_update(&updater, &release, &|_| {}),
+            move || {
+                let progress = |t: &velo_system::update_service::Transfer| {
+                    let (fraction, text) = (t.fraction(), velo_system::update_flow::describe(t));
+                    track.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| app().set_background_progress(ui, fraction, text));
+                };
+                velo_system::update_flow::background_update(&updater, &release, &progress)
+            },
             move |ui, outcome| {
                 use velo_system::update_flow::Background;
                 let app = app();
                 match outcome {
                     Background::LauncherReady => {
-                        app_state_ready(ui);
+                        {
+                            let mut s = app.state.borrow_mut();
+                            s.launcher_update_ready = true;
+                            s.ready_release = Some(shown.clone());
+                        }
+                        app.refresh_notification_dot(ui);
                         screens::update_popup::show_ready(ui, &shown);
                     }
                     Background::ModsInstalled => {
@@ -761,6 +835,9 @@ impl App {
                     }
                     Background::Nothing => {}
                 }
+                // the `finally`: whatever happened, the bell goes back to normal
+                app.state.borrow_mut().background_updating = false;
+                app.refresh_notification_dot(ui);
             },
         );
     }
@@ -1030,36 +1107,6 @@ impl App {
     }
 }
 
-fn app_state_ready(ui: &mut Ui) {
-    let app = app();
-    app.state.borrow_mut().launcher_update_ready = true;
-    app.refresh_notification_dot(ui);
-}
-
-fn scroll_positions(ui: &Ui, page: NodeId) -> Vec<f64> {
-    let mut panes = ui.lookup_all_where(page, |ui, n| ui.type_name(n) == "ScrollPane");
-    if ui.type_name(page) == "ScrollPane" && !panes.contains(&page) {
-        panes.insert(0, page);
-    }
-    panes.into_iter().map(|p| ui.vvalue(p)).collect()
-}
-
-fn restore_scroll(ui: &mut Ui, page: NodeId, positions: &[f64]) {
-    let positions = positions.to_vec();
-    ui.run_later(move |ui| {
-        if !ui.exists(page) {
-            return;
-        }
-        let mut panes = ui.lookup_all_where(page, |ui, n| ui.type_name(n) == "ScrollPane");
-        if ui.type_name(page) == "ScrollPane" && !panes.contains(&page) {
-            panes.insert(0, page);
-        }
-        for (pane, v) in panes.into_iter().zip(positions) {
-            ui.set_vvalue(pane, v);
-        }
-    });
-}
-
 /// `warmUp3d`'s invisible holder (kept so the window's layers are the same as Java's; there is no 3D to warm up).
 fn warm_up_holder(ui: &mut Ui, layers: NodeId) {
     let warm = ui.group(&[]);
@@ -1068,6 +1115,7 @@ fn warm_up_holder(ui: &mut Ui, layers: NodeId) {
     ui.set_style(glow, "-fx-background-color: -velo-accent; -fx-effect: dropshadow(gaussian, -velo-accent-glow, 18, 0.4, 0, 0);");
     ui.resize(glow, 2.0, 2.0);
     let holder = ui.pane(&[warm, glow]);
+    ui.add_class(holder, "warm-up-holder");
     ui.set_managed(holder, false);
     ui.set_mouse_transparent(holder, true);
     ui.set_opacity(holder, 0.02);
@@ -1346,7 +1394,11 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
         move || handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| f(&app_of_thread(), ui))
     }
     running::on_change(post(ui, |a, ui| a.running_changed(ui)));
-    app.net.store.on_wallet_changed(post(ui, |a, ui| a.refresh_coins(ui)));
+    app.net.store.on_wallet_changed(post(ui, |a, ui| {
+        a.refresh_coins(ui);
+        // what you own decides which bodywear is shown on the 3D players
+        velo_core::data::wear::LISTENERS.run();
+    }));
     app.net.store.on_plus_change(post(ui, |a, ui| a.apply_backdrop(ui)));
     let heads = post(ui, |a, ui| a.refresh_account_badge(ui));
     app.net.heads.on_change(move |uuid| {

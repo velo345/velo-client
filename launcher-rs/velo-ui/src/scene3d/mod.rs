@@ -103,6 +103,14 @@ pub struct Scene3D {
     free_materials: Vec<u32>,
 }
 
+/// What [`Scene3D::reach`] measures.
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    pub radius: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
 /// A rendered picture: premultiplied `0xAARRGGBB`.
 pub struct Frame {
     pub w: usize,
@@ -502,6 +510,41 @@ impl Scene3D {
             }
             _ => None,
         }
+    }
+
+    /// How far everything drawn under `root` reaches, in `root`'s own space (its own transform left out): the largest
+    /// distance from the vertical axis through the origin (what a turning figure sweeps), and the lowest / highest
+    /// point (y grows downwards). Corners of each mesh's box, so a little generous. `None` for nothing visible.
+    pub fn reach(&self, root: N3) -> Option<Reach> {
+        fn walk(s: &Scene3D, n: N3, m: Aff, out: &mut Option<Reach>) {
+            let node = &s.nodes[n.0 as usize];
+            if !node.visible {
+                return;
+            }
+            match &node.kind {
+                Kind::MeshView { mesh, .. } => {
+                    if let Some((lo, hi)) = s.meshes[mesh.0 as usize].bounds() {
+                        for i in 0..8 {
+                            let p = m.apply([if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }]);
+                            let r = (p[0] * p[0] + p[2] * p[2]).sqrt();
+                            let e = out.get_or_insert(Reach { radius: 0.0, top: f64::MAX, bottom: f64::MIN });
+                            e.radius = e.radius.max(r);
+                            e.top = e.top.min(p[1]);
+                            e.bottom = e.bottom.max(p[1]);
+                        }
+                    }
+                }
+                Kind::Group => {
+                    for &c in &node.children {
+                        walk(s, c, m.mul(&s.local_matrix(c)), out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = None;
+        walk(self, root, Aff::IDENTITY, &mut out);
+        out
     }
 
     /// `localToScene` as far as this scene's tree goes.

@@ -64,9 +64,48 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
             pulse(ui, 1500);
             press(app, ui, KeyCode::D);
         }
+        // the Home player turned by dragging it, as a hand would (`-Dvelo.gateLook`): front, side, back
+        "60-look-front" => look(app, ui, 0.0),
+        "61-look-side" => look(app, ui, 150.0),
+        "62-look-back" => look(app, ui, 150.0),
+        "63-look-other-side" => look(app, ui, 150.0),
         _ => return false,
     }
     true
+}
+
+/// Home with the 3D player, turned by `dx` pixels of dragging (0.6 degrees each) on top of what the earlier steps did.
+fn look(app: &Rc<App>, ui: &mut Ui, dx: f64) {
+    if app.active_page() != "home" || crate::screens::home_player::node(ui).is_none() {
+        app.navigate(ui, "home");
+        pulse(ui, 6000);
+    }
+    // the wallet (what the account owns) arrives on a connection the offline gate does not have: ask the demo for it
+    if !app.net.store.wallet_loaded() {
+        let _ = app.net.store.wallet();
+        pulse(ui, 4000);
+    }
+    let Some(node) = crate::screens::home_player::node(ui) else { return };
+    if dx == 0.0 {
+        return;
+    }
+    let win = app.shell().win;
+    let b = ui.bounds_in_scene(node);
+    let (x, y) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
+    ui.pointer_moved(win, Some((x, y)));
+    ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
+    for i in 1..=10 {
+        ui.pointer_moved(win, Some((x + dx * i as f64 / 10.0, y)));
+        ui.pulse(Some(16.0));
+    }
+    // held there for a second (each wiggle is a touch)
+    for i in 0..40 {
+        ui.pointer_moved(win, Some((x + dx + if i % 2 == 0 { 0.5 } else { -0.5 }, y)));
+        ui.pulse(Some(16.0));
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+    ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
+    ui.pointer_moved(win, Some((8.0, 8.0)));
 }
 
 fn pulse(ui: &mut Ui, ms: u32) {

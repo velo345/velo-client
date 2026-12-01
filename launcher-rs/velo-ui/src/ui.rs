@@ -932,6 +932,14 @@ impl Ui {
         self.window_request(id, if on { WindowRequest::Minimize } else { WindowRequest::Show });
     }
 
+    /// For the offscreen gate only: what the window manager's maximize leaves behind (state and listeners) without one.
+    pub fn simulate_maximized(&mut self, id: WindowId, on: bool) {
+        if self.windows[id.0].maximized != on {
+            self.windows[id.0].maximized = on;
+            self.notify_window(id, WindowProp::Maximized);
+        }
+    }
+
     pub fn set_maximized(&mut self, id: WindowId, on: bool) {
         self.window_request(id, WindowRequest::SetMaximized(on));
     }

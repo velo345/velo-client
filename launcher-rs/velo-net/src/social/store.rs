@@ -380,7 +380,12 @@ impl StoreApi {
     }
 
     pub fn admin_item(&self, target: &str, item_id: &str, grant: bool) -> Answer {
-        self.post("/v1/admin/store/item", object([("target", target.into()), ("itemId", item_id.into()), ("grant", grant.into())]))
+        self.admin_item_or_null(target, Some(item_id), grant)
+    }
+
+    /// `adminItem(target, null, grant)`: Gson writes the missing id as `null` (the Owner tools do that with an empty box).
+    pub fn admin_item_or_null(&self, target: &str, item_id: Option<&str>, grant: bool) -> Answer {
+        self.post("/v1/admin/store/item", object([("target", target.into()), ("itemId", item_id.map_or(Value::Null, Value::from)), ("grant", grant.into())]))
     }
 
     /// `plus, until, price, currency, monthlyCoins, periodDays, checkoutEnabled`.
@@ -732,7 +737,13 @@ impl StoreApi {
             "/v1/store/wallet" => demo::WALLET.to_string(),
             _ => demo::REWARDS.to_string(),
         };
-        serde_json::from_str(&text).unwrap_or(Value::Null)
+        let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        if path == "/v1/store/wallet" {
+            if let Some(owned) = value.get_mut("owned").and_then(Value::as_array_mut) {
+                owned.extend(self.core.props.tour_owned.iter().map(|id| Value::from(id.as_str())));
+            }
+        }
+        value
     }
 
     /// Tour only owner data: the bundled wings with mixed statuses and one bundle.

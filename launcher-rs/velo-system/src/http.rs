@@ -52,16 +52,20 @@ impl<R: Read> Read for Body<R> {
 
 impl Http for Ureq {
     fn get(&self, url: &str, headers: &[(&str, String)], timeout: Duration) -> io::Result<Response> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let config = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_recv_response(Some(timeout))
             .timeout_per_read(Some(STALL))
             .http_status_as_error(false)
             // byte ranges and sizes must be those of the file itself
             .accept_encoding(ureq::config::AutoHeaderValue::None)
-            .user_agent(ureq::config::AutoHeaderValue::None)
-            .build()
-            .into();
+            .user_agent(ureq::config::AutoHeaderValue::None);
+        #[cfg(debug_assertions)]
+        let config = match velo_core::download::gate_tls() {
+            Some(tls) => config.tls_config(tls),
+            None => config,
+        };
+        let agent: ureq::Agent = config.build().into();
         let mut request = agent.get(url);
         for (name, value) in headers {
             request = request.header(*name, value);

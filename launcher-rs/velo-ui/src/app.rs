@@ -548,7 +548,13 @@ impl ApplicationHandler<()> for App {
             WindowEvent::HoveredFile(path) => {
                 shown.hovered_files.push(path);
             }
-            WindowEvent::HoveredFileCancelled => shown.hovered_files.clear(),
+            WindowEvent::HoveredFileCancelled => {
+                let was_over = !shown.hovered_files.is_empty();
+                shown.hovered_files.clear();
+                if was_over {
+                    self.ui.files_hover_cancelled(id);
+                }
+            }
             WindowEvent::DroppedFile(path) => shown.dropped_files.push(path),
             _ => {}
         }

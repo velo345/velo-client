@@ -7,6 +7,7 @@ pub mod motion;
 pub mod nav_rail;
 pub mod offline_banner;
 pub mod popover;
+pub mod scroll_keeper;
 pub mod splash;
 pub mod toasts;
 pub mod top_bar;

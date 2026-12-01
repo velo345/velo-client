@@ -471,18 +471,5 @@ fn profile_check(ui: &mut Ui, instance: &Instance, open: Rc<dyn Fn(&mut Ui, &str
 
 /// `ScrollKeeper.setAll(container, view)`: the new view takes the old one's scroll positions.
 pub fn keep_scroll(ui: &mut Ui, container: NodeId, view: NodeId) {
-    let positions: Vec<f64> = ui.lookup_all_where(container, |ui, n| ui.type_name(n) == "ScrollPane").into_iter().map(|p| ui.vvalue(p)).collect();
-    ui.rebuild(container, &[view]);
-    if positions.iter().all(|v| *v == 0.0) {
-        return;
-    }
-    ui.run_later(move |ui| {
-        if !ui.exists(view) {
-            return;
-        }
-        let panes = ui.lookup_all_where(view, |ui, n| ui.type_name(n) == "ScrollPane");
-        for (pane, v) in panes.into_iter().zip(positions) {
-            ui.set_vvalue(pane, v);
-        }
-    });
+    crate::shell::scroll_keeper::set_all(ui, container, view);
 }

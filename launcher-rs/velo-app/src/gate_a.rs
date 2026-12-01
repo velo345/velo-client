@@ -178,9 +178,31 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         ui.key_event(win, KeyCode::Escape, false, Modifiers::default());
         return;
     }
+    if action == "enter" {
+        ui.key_event(win, KeyCode::Enter, true, Modifiers::default());
+        ui.key_event(win, KeyCode::Enter, false, Modifiers::default());
+        return;
+    }
     let Some((kind, want)) = action.split_once(':') else { return };
     if kind == "webcode" {
         crate::screens::store::web_code::show(ui, want);
+        return;
+    }
+    // type:field#n=text (gate/flows)
+    if kind == "type" {
+        crate::gate_flow::type_into(ui, win, want);
+        return;
+    }
+    // maximize: / restore: - what kwin gives the Java window (1920 x 1080 here), without a window manager
+    if kind == "maximize" || kind == "restore" {
+        thread_local!(static WINDOWED: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) });
+        let on = kind == "maximize";
+        if on {
+            WINDOWED.with(|w| w.set(ui.window_size(win)));
+        }
+        ui.simulate_maximized(win, on);
+        let (w, h) = if on { (1920.0, 1080.0) } else { WINDOWED.with(std::cell::Cell::get) };
+        ui.set_window_size(win, w, h);
         return;
     }
     // key:B - pressed and held (a release would act on it)
@@ -223,6 +245,10 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         eprintln!("gate script: nothing matches {action}");
         return;
     };
+    // gate/flows: a button is fired where it is, as Java's driver does (a click would miss one below the fold)
+    if velo_system::flags::get("velo.flows").is_some() && crate::gate_flow::press(ui, win, n["p"].as_str().unwrap_or("")) {
+        return;
+    }
     let at = |k: &str, size: &str| n[k].as_f64().unwrap_or(0.0) + n[size].as_f64().unwrap_or(0.0) / 2.0;
     let (x, y) = (at("x", "w"), at("y", "h"));
     ui.pointer_moved(win, Some((x, y)));
