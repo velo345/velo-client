@@ -863,7 +863,13 @@ fn decorations(canvas: &Canvas, layout: &crate::text::Layout, x: f64, y: f64, bo
     }
 }
 
-/// The surface properties text needs for LCD smoothing (horizontal RGB stripes, like JavaFX).
+const TEXT_CONTRAST: f32 = 0.0;
+// measured against JavaFX snapshots (gate/ui corpus 'text', white on dark): 1.25 gives the same mean text brightness at 1.0 and 1.25 scale
+const TEXT_GAMMA: f32 = 1.25;
+
+/// The surface properties text needs: LCD stripes (horizontal RGB, like JavaFX) and JavaFX's glyph blending.
 pub fn surface_props() -> skia_safe::SurfaceProps {
-    skia_safe::SurfaceProps::new(skia_safe::SurfacePropsFlags::empty(), skia_safe::PixelGeometry::RGBH)
+    // JavaFX (FreeType, Prism) blends glyph coverage linearly with the colour: no contrast boost, no gamma. Skia's
+    // defaults (contrast 0.5, gamma by luminance) make text look heavier, so both are switched off.
+    skia_safe::SurfaceProps::new_with_text_properties(skia_safe::SurfacePropsFlags::empty(), skia_safe::PixelGeometry::RGBH, TEXT_CONTRAST, TEXT_GAMMA)
 }

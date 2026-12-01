@@ -397,7 +397,7 @@ fn glyph_image(index: i32, rgb: i32) -> Rc<Picture> {
                     g.scale(-1.0, 1.0);
                     g.set_fill(Color::rgb((rgb >> 16) & 0xF0, (rgb >> 8) & 0xF0, rgb & 0xF0));
                     // the logical font "Monospaced"
-                    let font = Font::weighted("monospace", true, 12.0);
+                    let font = Font::weighted("Monospaced", true, 12.0);
                     let (ascent, descent) = font.metrics();
                     g.set_font(font);
                     g.set_text_align(TextAlignment::Center);

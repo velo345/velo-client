@@ -343,6 +343,33 @@ begin
   end;
 end;
 
+#ifdef Native
+// The native (Rust) launcher installs over the Java launcher's folder (same AppId, same shortcut names): jpackage's
+// files would stay behind, ~100 MB, and nothing ever starts them again. They are recognised by jpackage's own app
+// folder (app\launcher.jar), so a folder the player chose by hand (Change...) that holds something else is left alone,
+// and only these exact names go - never a wildcard on {app}. Player data lives in %APPDATA%\VeloClient, not here.
+// Not part of the Java launcher's own installer build (it never defines Native).
+procedure RemoveJavaLauncher();
+var
+  App: String;
+begin
+  App := ExpandConstant('{app}');
+  if not FileExists(App + '\app\launcher.jar') then
+    Exit;
+  Log('Removing the Java launcher files in ' + App);
+  DeleteFile(App + '\Velo Client Launcher.exe');
+  DeleteFile(App + '\Velo Client Launcher.ico');
+  DelTree(App + '\app', True, True, True);
+  DelTree(App + '\runtime', True, True, True);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    RemoveJavaLauncher();
+end;
+#endif
+
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
   if MaxProgress > 0 then

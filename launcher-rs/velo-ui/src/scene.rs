@@ -80,7 +80,8 @@ impl Ui {
     }
 
     fn image_size(&self, i: &ImageData) -> (f64, f64) {
-        let Some(img) = &i.image else { return (0.0, 0.0) };
+        // JavaFX: an ImageView without a picture still reports its fit size (measured: Backdrop's empty layers)
+        let Some(img) = &i.image else { return (i.fit_width.max(0.0), i.fit_height.max(0.0)) };
         let (iw, ih) = match i.viewport {
             Some(v) => (v.w, v.h),
             None => (img.width(), img.height()),

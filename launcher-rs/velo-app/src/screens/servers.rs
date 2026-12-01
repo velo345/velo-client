@@ -445,7 +445,6 @@ fn ping_into(ui: &mut Ui, server: &SavedServer, row: PingRow) {
 }
 
 /// Each MOTD segment as its own styled `Text` run, with Minecraft's quarter-brightness shadow.
-/// (Strikethrough is not drawn: velo-ui has no strikethrough yet.)
 fn motd_texts(ui: &mut Ui, segments: &[Segment]) -> Vec<NodeId> {
     segments
         .iter()
@@ -465,6 +464,7 @@ fn motd_texts(ui: &mut Ui, segments: &[Segment]) -> Vec<NodeId> {
             );
             ui.set_effect(text, Some(Effect::Shadow(Shadow { inner: false, color: Rgba::rgb(r >> 2, g >> 2, b >> 2), radius: 0.0, spread: 0.0, dx: 1.5, dy: 1.5 })));
             ui.set_underline(text, segment.underlined);
+            ui.set_strikethrough(text, segment.strikethrough);
             text
         })
         .collect()

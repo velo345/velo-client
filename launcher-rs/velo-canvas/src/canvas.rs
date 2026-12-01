@@ -35,7 +35,9 @@ impl Canvas {
         self.height = height;
         let (w, h) = (width.ceil() as i32, height.ceil() as i32);
         self.surface = if w > 0 && h > 0 {
-            surfaces::raster_n32_premul((w, h)).map(|mut s| {
+            // JavaFX's glyph blending (see velo-ui paint::surface_props): no contrast boost, gamma 1.25
+            let props = skia_safe::SurfaceProps::new_with_text_properties(skia_safe::SurfacePropsFlags::empty(), skia_safe::PixelGeometry::Unknown, 0.0, 1.25);
+            surfaces::raster(&ImageInfo::new_n32_premul((w, h), None), None, Some(&props)).map(|mut s| {
                 s.canvas().clear(skia_safe::Color::TRANSPARENT);
                 s
             })

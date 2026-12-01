@@ -193,17 +193,35 @@ carry some noise (+-20 ms on start). `gate/perf/run.sh rust|java`, `analyze.py`,
 | | Target | Rust | Java |
 |---|---|---|---|
 | Process start to `main` | - | 0-10 ms | JVM: main at about 480 ms |
-| Window on screen (splash with logo) | window with content < 200 ms | **133 ms** window shown, first frame 250 ms (the cold first paint takes 90 ms) | about 1150 ms |
-| First frame with Home | - | 665 ms (of which about 400 ms is the splash intro animation, as in Java) | 1600 ms |
-| Idle RSS on Home | < 120 MB | 213 MB while in use; **131 MB** after the 12 s idle trim (`IdleMode`); PSS 93 MB | 410 MB (steady; PSS 347 MB) |
-| RSS after visiting all 22 pages, 40 s still | < 120 MB | 247 MB (peak 358 MB) | 507 MB (peak 596 MB) |
-| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **1.6 %** of one core, 0 frames drawn in 45 s | 57-61 % (no pause seen in this session) |
-| CPU, Home in use (ridgeline, 3D player, play card moving) | - | 67 % of one core (60 fps window repaint; the 3D figure is CPU-rasterised at 30 fps: about 11 ms CPU a frame on up to 10 threads) | 57-61 % |
+| Window on screen (splash with logo) | window with content < 200 ms | **122 ms** window shown, first frame 227 ms (the cold first paint takes 90 ms); **empty home (first start): 107 ms** (was 486 ms offline, 2.7 s with the network: the default profile is now made on a thread while the splash plays) | about 1150 ms (empty home: window at 0.69 s) |
+| First frame with Home | - | 553 ms (of which about 400 ms is the splash intro animation, as in Java); empty home 527 ms | 1600 ms |
+| Idle RSS on Home | < 120 MB | **220-226 MB** (PSS 183-187 MB) in the 2026-12-01 afternoon runs, with or without the quiet trim; the 131 MB measured this morning is not reproduced - Home itself now holds about 72 MB of malloc'd memory (the mallinfo split is in the `mem` lines of the perf log) on top of about 84 MB GPU driver and 40 MB binary + libs | 410 MB (steady; PSS 347 MB) |
+| RSS after visiting all 22 pages, 40 s still | < 120 MB | **283 MB** (peak 419 MB; same run before this round: 294 MB, peak 461 MB) | 507 MB (peak 596 MB) |
+| Idle CPU, Home, window untouched 30 s (animations paused by `render_gate`) | 0 % | **2.1 %** of one core in the final run (1.2 % in the run before this round, same machine load class); the UI thread itself used 0.2 %, the rest is the audio output threads (`data-loop`, `cpal_alsa_out`) and the sampler | 57-61 % (no pause seen in this session) |
+| CPU, Home in use (ridgeline, 3D player, play card moving) | - | **86 %** in the final run vs 65 % in the run before this round: not improved, and the machine had load 7 from other builds both times, so the difference is not trusted either way (60 fps window repaint; the 3D figure is CPU-rasterised at 30 fps, one frame of the idle player is 27 ms of single-thread CPU) | 57-61 % |
 | CPU, Settings in use (only the ridgeline background moves, 10 fps) | - | 4 % | not measured |
-| Page switch, `navigate()` to first frame on screen, 22 visits, first visit of each | 1 frame (about 17 ms) | median 16 ms; 17 of 22 under 20 ms; Store 35, Friends 36, Locker 77, Skins 73 (they build 3D viewers) | build + CSS + layout before the first paint, warm: Home 38-55, Library 21-29, Store 18-28, Locker 5-24 (cold 100), Settings 83-110 ms |
+| Page switch, `navigate()` to first frame on screen, 22 visits, first visit of each | 1 frame (about 17 ms) | median 15 ms; 16 of 22 under 17 ms; Store 36, Friends 52, Locker 48 (was 82), Skins 74 | build + CSS + layout before the first paint, warm: Home 38-55, Library 21-29, Store 18-28, Locker 5-24 (cold 100), Settings 83-110 ms |
 | Quit | clean | window close: process gone in 167 ms, code 0; no leftover process | - |
 
-What changed because of these numbers (all in the working tree):
+Perf round two (2026-12-01 afternoon, one measurement batch, `PERF_SCRATCH`/`BIN` in `run.sh`, `MEM=1` and slow-job lines in `analyze.py`):
+* First start on an empty home: `ensure_default_profile` (jar copy, Addons check over the network) ran before the window opened (2.7 s with
+  the network). Now on a thread; Home waits for it after the splash intro (`start_when_profile_ready`). Window 486 -> 107 ms offline.
+* Wake-ups: `Animator::wake_interval` sleeps until the next key frame action or the end of a pause (at most 60 s; was capped at 200 ms, so a
+  3-hour timeline woke the loop 5 times a second); the clock of a pulse is no longer cut to 250 ms after a planned sleep and `play()` no
+  longer zeroes the time of the animations that already run; animation timers that do nothing while the render gate is closed
+  (`while_shown`, particles, name previews) are not counted then; the gate's 1 s clock check pauses once nothing can expire; the idle-mode
+  check is armed for its real deadline (6 s) instead of ticking every second.
+* Memory: `mallopt(M_ARENA_MAX, 2)`, 3D sample buffers (32 bytes a pixel) freed after 3 s without a frame, Skia cache limit 96 -> 64 MB and
+  `purge_unlocked_resources` on the quiet trim and idle mode, picture cache in `res.rs` bounded to 24 MB as well as 160 pictures, wing model /
+  living / arms caches bounded to 2-4 entries and dropped on trim, bodywear mesh cache bounded.
+* 3D raster: the per-pixel scan of a triangle's box is now one run per row computed with exact integer division, `floor` without a library
+  call, wrap without a division when inside the texture; 6 threads instead of 10; pixels unchanged (82 files of `gate/ui/scene3d.sh` bit-identical to
+  before, worst 0.004 % over 24 as before). A quiet scene (idle player, cloak, wings) is drawn at most every 28 ms, its timers pace at 33 ms.
+  `VELO_3D_THREADS` caps threads.
+* Tools: `slow_task` / `slow_timer` / `slow_anim_action` lines (job closure names) and `prepare3d` in the perf log, `mem` lines
+  (resident MB by kind of mapping + malloc), `-Dvelo.perfPages=a,b` to visit only some pages, `velo-ui/examples/figure_time.rs`.
+
+What changed in round one (all in the working tree):
 * `Ui::edit_geometry` set a shape's outline unconditionally, so Home's glass card (`FlowCard`, which sets its own outline in
   `layout_children`) laid itself out again on every pulse: the whole window repainted at 60 fps forever, even with
   `RenderGate` off. Now like a JavaFX property: no change, no request. Idle frames on Home after 30 s: 60/s -> 0.
@@ -214,16 +232,23 @@ What changed because of these numbers (all in the working tree):
   workers): raster wall time 4.9 -> 2.1 ms per frame, pixels unchanged (`gate/ui/scene3d.sh`: worst 0.004 %, as before).
 * The idle Home player is drawn at 30 fps while nothing touches it (waves, emotes and drags stay at 60).
 
-Not met, and why:
-* Memory < 120 MB: 131 MB right after start is about 90 MB of OpenGL driver and Skia floor (a one-window GL program is
-  about that here); after visiting pages the caches (pictures, 3D meshes, glass) keep 247 MB until the window is
-  minimised (`EnterIdle` drops them). A smaller cache budget is the lever.
-* Idle CPU 0 %: 1.6 % is the loop waking about 5 times a second for timers that return at once. Next lever: timers that
-  say "nothing to do until X".
-* Page switch 1 frame: Locker and Skins (about 40 ms of UI-thread build on the first visit: 3D viewers, card art), Store
-  (28 ms), Friends (36 ms present with a 0.3 ms build: first glass blur).
-* First start on an empty home blocks 2.7 s before the window opens (`ensure_default_profile`: Java 0.55 s); only the very first start.
-* Home in use costs more than Java's GPU path would: 3D is rasterised on the CPU.
+Not met, and why (after round two):
+* Memory < 120 MB: not met (226 MB on Home, 283 MB after the tour). Resident split on Home: GPU driver mappings 84, malloc'd 72-80 (unexplained
+  without an allocation profile), binary 25, other libs 16, anon 31. Pages add about 40 MB of heap; the Locker / Skins pages map up to 160 MB
+  of files (the cloak GIFs, returned when the page is left). Next: an allocation-site profile of the first 72 MB (a counting global allocator
+  with `VELO_PERF`), cloak GIFs decoded frame by frame instead of whole, the 4 MB backdrop layers dropped after upload.
+* Idle CPU 0 %: the UI thread is now at 0.2 % (was waking 5 times a second); the 2 % left in the measurement is the audio threads and the sampler. A run
+  without the audio device would show the real floor.
+* Home in use: the window still repaints at 60 fps. The 30 fps pacing in `about_to_wait` (`next_pulse`) is in the source, but the last run showed
+  60 frames a second anyway, so something else keeps asking (not found: `home-player-shadow` is still requested 120 times a second). The
+  rasteriser is flat (edge scan 30 %, shading 25 %, texture 20 %, resolve 15 %); the next lever is not drawing hidden voxel faces, which needs
+  its own pixel gate.
+* Page switch 1 frame: Locker (build 43 ms) and Skins (33 ms) still build their 3D viewers on the UI thread (`figure()` is 5 ms, `prepare` 2 ms,
+  so the build is mostly something else on those pages: the build needs its own timing marks), Store 27 ms. The Locker name previews
+  (`name_preview::create`, one blurred layer per letter on the CPU) take about 30 ms a tick while visible: with the in-view check and 30 fps
+  Locker went from 17 slow ticks in its first 600 ms to 1 (present 82 -> 48 ms), but on Skins the previews in view still cost 30 ms a tick and keep
+  drawing while the page fades out, which is what holds Friends (52 ms) back. Next: draw the previews once and only redraw on hover, or
+  render the glow with one blur per word instead of one per letter.
 
 ## Flows that send, panics, packaging (2026-12-01)
 

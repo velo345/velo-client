@@ -1166,7 +1166,8 @@ impl App {
 
 /// `warmUp3d`'s invisible holder (kept so the window's layers are the same as Java's; there is no 3D to warm up).
 fn warm_up_holder(ui: &mut Ui, layers: NodeId) {
-    let warm = ui.group(&[]);
+    // a 2x2 box like the SubScene (a Group would measure 0x0)
+    let warm = ui.pane(&[]);
     ui.resize(warm, 2.0, 2.0);
     let glow = ui.region();
     ui.set_style(glow, "-fx-background-color: -velo-accent; -fx-effect: dropshadow(gaussian, -velo-accent-glow, 18, 0.4, 0, 0);");

@@ -76,6 +76,10 @@ Java reference from `~/.velo-client-dev/launcher-app/current.txt`) in a virtual 
 `/proc/<pid>` once a second (`sample.py`; `PERF_THREADS=1` adds per-thread CPU), and `analyze.py <folder>` prints the
 numbers. In the Rust log (`VELO_PERF`): `frame <paint us> <swap us>` per drawn frame, `paint_requests` (which nodes
 asked for repaints) and `running` (which animations keep the loop awake) every 300 pulses.
+`BIN=<binary>` and `PERF_SCRATCH=<dir>` run another build (a thin-LTO one with symbols builds in 4 minutes with
+`CARGO_PROFILE_PERF_INHERITS=release CARGO_PROFILE_PERF_LTO=thin --profile perf`) into another folder; `MEM=1 analyze.py <folder>` prints resident MB by kind
+of mapping after every page; slow UI-thread jobs, timers and animation actions (> 3 ms, with the closure's name) are listed under each page switch;
+`-Dvelo.perfPages=locker,skins` visits only those pages; `VELO_3D_THREADS=n` caps the 3D rasteriser's threads.
 The numbers are in the Performance table of the parity doc.
 
 ## How it differs from Java on purpose

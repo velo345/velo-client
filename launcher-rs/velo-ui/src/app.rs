@@ -72,6 +72,10 @@ struct App {
     windows: HashMap<WinitId, Shown>,
     error: Option<String>,
     deadline: Option<Instant>,
+    /// Something other than a repaint reached the loop since it last looked (input, a result from a thread).
+    event_seen: bool,
+    /// When the next pulse is due while only slow decorations move (their frames are 33 ms apart, not a vsync).
+    next_pulse: Option<Instant>,
     smoke: Option<Smoke>,
 }
 
@@ -103,7 +107,7 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
     }));
     setup(&mut ui);
     let smoke = std::env::var_os("VELO_UI_SMOKE").map(|dir| Smoke { dir: dir.into(), started: Instant::now(), frames: 0, shot: None });
-    let mut app = Guarded(App { ui, gl: None, software: false, raster_context: None, windows: HashMap::new(), error: None, deadline: None, smoke });
+    let mut app = Guarded(App { ui, gl: None, software: false, raster_context: None, windows: HashMap::new(), error: None, deadline: None, event_seen: true, next_pulse: None, smoke });
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     let app = app.0;
     match app.error {
@@ -666,9 +670,14 @@ impl ApplicationHandler<()> for App {
         self.open_missing(event_loop);
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {}
+    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+        self.event_seen = true;
+    }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, key: WinitId, event: WindowEvent) {
+        if !matches!(event, WindowEvent::RedrawRequested) {
+            self.event_seen = true;
+        }
         let Some(shown) = self.windows.get_mut(&key) else { return };
         let id = shown.id;
         let scale = shown.window.scale_factor();
@@ -791,6 +800,20 @@ impl ApplicationHandler<()> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // only slow decorations move and nothing else happened: the next pulse is not due yet, so the loop does not
+        // spin on the vsync of a repaint nobody needs (30 pictures a second instead of 60)
+        if !std::mem::take(&mut self.event_seen) && self.smoke.is_none() {
+            let now = Instant::now();
+            if let Some(due) = self.next_pulse.filter(|t| *t > now) {
+                let waiting = self.ui.has_tasks()
+                    || self.deadline.is_some_and(|d| d <= now + Duration::from_millis(1))
+                    || self.windows.values().any(|w| self.ui.needs_paint(w.id));
+                if !waiting {
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(self.deadline.map_or(due, |d| d.min(due))));
+                    return;
+                }
+            }
+        }
         // one drop gesture arrives as one event per file
         let drags: Vec<(WindowId, Vec<PathBuf>, Vec<PathBuf>)> = self
             .windows
@@ -872,6 +895,8 @@ impl ApplicationHandler<()> for App {
                 }
             }
         }
+        let slow = self.ui.wake_after().filter(|d| *d >= Duration::from_millis(30));
+        self.next_pulse = if active { slow.map(|d| now + d - Duration::from_millis(2)) } else { None };
         // the self-test wakes up on its own, without asking for frames
         let smoke_wake = self.smoke.as_ref().map(|_| now + Duration::from_millis(100));
         event_loop.set_control_flow(if painting {

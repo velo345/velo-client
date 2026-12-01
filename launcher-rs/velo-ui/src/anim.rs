@@ -993,6 +993,34 @@ mod tests {
         }
     }
 
+    /// The loop sleeps until the next key frame action, not in 200 ms steps; anything that moves a value asks for frames,
+    /// a gated timer for none while the gate is closed.
+    #[test]
+    fn the_loop_sleeps_until_something_is_due() {
+        let mut ui = Ui::new();
+        let ms = |ui: &Ui, gate: bool| ui.anim.wake_interval(gate, &|_| false).map(|d| d.as_millis());
+        assert_eq!(ms(&ui, true), None);
+        let tick = ui.timeline(vec![KeyFrame::new(6000.0, vec![]).with_action(|_| {})]);
+        ui.set_cycle_count(tick, INDEFINITE);
+        ui.play(tick);
+        assert_eq!(ms(&ui, true), Some(6000));
+        ui.pulse(Some(2500.0));
+        assert_eq!(ms(&ui, true), Some(3500));
+        let pause = ui.pause_transition(25_000.0);
+        ui.play(pause);
+        assert_eq!(ms(&ui, true), Some(3500));
+        let node = ui.region();
+        let fade = ui.fade(1000.0, node, None, Some(0.5));
+        ui.play(fade);
+        assert_eq!(ms(&ui, true), Some(16));
+        ui.stop_animation(fade);
+        let timer = ui.animation_timer(|_, _| {});
+        ui.set_timer_gated(timer);
+        ui.start_timer(timer);
+        assert_eq!(ms(&ui, true), Some(16), "open gate: every frame");
+        assert_eq!(ms(&ui, false), Some(3500), "closed gate: the timer does not count");
+    }
+
     /// The windowed launcher panicked here on the first page change: `UiMotion`'s play-once frees the parts of a
     /// parallel transition and then the transition itself. The real entrances run with motion on.
     #[test]

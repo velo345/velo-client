@@ -56,6 +56,20 @@ impl Font {
                         return Some(t);
                     }
                     let style = if self.bold { skia_safe::FontStyle::bold() } else { skia_safe::FontStyle::normal() };
+                    // the logical font "Monospaced" (JavaFX asks fontconfig for "monospace": DejaVu Sans Mono on Linux);
+                    // DirectWrite and CoreText do not know the generic name, so their usual fixed fonts follow
+                    if matches!(self.family.to_lowercase().as_str(), "monospaced" | "monospace") {
+                        for name in ["monospace", "DejaVu Sans Mono", "Consolas", "Menlo", "Courier New"] {
+                            if name == "monospace" && cfg!(any(windows, target_os = "macos")) {
+                                continue;
+                            }
+                            if let Some(t) = mgr.match_family_style(name, style) {
+                                if name == "monospace" || t.family_name().eq_ignore_ascii_case(name) {
+                                    return Some(t);
+                                }
+                            }
+                        }
+                    }
                     mgr.match_family_style(&self.family, style).or_else(|| mgr.match_family_style("sans-serif", style))
                 })
                 .clone()
