@@ -78,9 +78,11 @@ public final class ServerHudPack {
 		boolean f;
 		boolean a;
 		try {
-			h = fromServer("hud/heart/full") || fromServer("hud/heart/container");
-			f = fromServer("hud/food_full") || fromServer("hud/food_empty");
-			a = fromServer("hud/armor_full") || fromServer("hud/armor_empty");
+			// without a server pack there is nothing to look for - and each look went through every pack on disk
+			boolean any = hasServerPack();
+			h = any && (fromServer("hud/heart/full") || fromServer("hud/heart/container"));
+			f = any && (fromServer("hud/food_full") || fromServer("hud/food_empty"));
+			a = any && (fromServer("hud/armor_full") || fromServer("hud/armor_empty"));
 		} catch (RuntimeException | LinkageError e) {
 			return; // keep the last answer, try again in a second
 		}
@@ -127,6 +129,15 @@ public final class ServerHudPack {
 	private static void log(String why, boolean h, boolean f) {
 		net.veloclient.velo.VeloClient.LOGGER.info("Velo server HUD: hearts {} / food {} by the server pack ({})",
 				h ? "taken over" : "not touched", f ? "taken over" : "not touched", why);
+	}
+
+	private static boolean hasServerPack() {
+		var manager = MinecraftClient.getInstance().getResourceManager();
+		//? if <26.1 {
+		return manager.streamResourcePacks().anyMatch(pack -> pack.getInfo().source() == net.minecraft.resource.ResourcePackSource.SERVER);
+		//?} else {
+		/*return manager.listPacks().anyMatch(pack -> pack.location().source() == net.minecraft.server.packs.repository.PackSource.SERVER);
+		*///?}
 	}
 
 	/** True if the sprite {@code textures/gui/sprites/<path>.png} comes from a server's resource pack. */

@@ -43,7 +43,8 @@ public final class HudManager {
 		var module = ModuleRegistry.get("custom-crosshair").orElse(null);
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (!(module instanceof net.veloclient.velo.client.modules.qol.CustomCrosshairModule) || !module.isEnabled()
-				|| !client.options.getPerspective().isFirstPerson()) {
+				|| !client.options.getPerspective().isFirstPerson()
+				|| net.veloclient.velo.client.crosshair.CrosshairManager.equipped().isEmpty()) {
 			return false;
 		}
 		boolean hit = client.targetedEntity instanceof net.minecraft.entity.LivingEntity && client.targetedEntity.isAlive();
@@ -80,7 +81,8 @@ public final class HudManager {
 			var module = ModuleRegistry.get("custom-crosshair").orElse(null);
 			MinecraftClient client = MinecraftClient.getInstance();
 			if (!(module instanceof net.veloclient.velo.client.modules.qol.CustomCrosshairModule) || !module.isEnabled()
-					|| !client.options.getPerspective().isFirstPerson()) {
+					|| !client.options.getPerspective().isFirstPerson()
+					|| net.veloclient.velo.client.crosshair.CrosshairManager.equipped().isEmpty()) {
 				vanilla.render(context, tickCounter);
 				return;
 			}
@@ -171,6 +173,7 @@ public final class HudManager {
 		net.veloclient.velo.client.waypoints.WaypointRenderer.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.modules.performance.AntiFarmLagModule.renderItemLabels(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.modules.qol.PartyPingModule.renderHud(context, screenWidth, screenHeight);
+		net.veloclient.velo.client.modules.pvp.OpponentArmorModule.renderAboveHead(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.redstone.RmAnalysis.renderOutside(context, screenWidth, screenHeight);
 		// Velo Turbo: the modules redraw at most 360 times a second; frames in between reuse what they drew. In whole-HUD
 		// mode the recording already wraps the entire HUD (TurboHudWholeMixin) - the modules just draw into it.

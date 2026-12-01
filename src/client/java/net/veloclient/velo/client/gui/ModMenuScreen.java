@@ -323,6 +323,11 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 			this.client.setScreen(new net.veloclient.velo.client.lyrics.LyricsStudioScreen(this));
 			return;
 		}
+		if (module.id().equals("sound-volume")) {
+			// one slider per sound needs its own list with search instead of a settings list
+			this.client.setScreen(new net.veloclient.velo.client.sound.SoundVolumeScreen(this));
+			return;
+		}
 		this.client.setScreen(module.id().equals("command-keybinds") ? new CommandKeybindsScreen(this) : new ModuleConfigScreen(module, this));
 	}
 

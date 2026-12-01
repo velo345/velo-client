@@ -376,6 +376,12 @@ public final class PerformanceModsInstaller {
 		if (chosen.isEmpty()) {
 			return Optional.empty();
 		}
+		// ...and the build must fit what's installed: step back to the newest one that does (or leave the mod out)
+		chosen = firstThatFits(slug, modId, modsDir, fitting, chosen.get());
+		if (chosen.isEmpty()) {
+			LauncherLog.info("Skipping " + slug + " - no build of it fits the installed mods");
+			return Optional.empty();
+		}
 		ModrinthClient.ProjectVersion projectVersion = chosen.get();
 		Set<String> loading = enabledModIds(modsDir);
 		boolean unmetDependency = projectVersion.requiredDependencies().stream()
@@ -399,6 +405,29 @@ public final class PerformanceModsInstaller {
 		presentModIds.add(modId);
 		LauncherLog.info("Installed performance mod " + file.filename() + " for " + version.id());
 		return Optional.of(file.filename());
+	}
+
+	private static Optional<ModrinthClient.ProjectVersion> firstThatFits(String slug, String modId, Path modsDir,
+			List<ModrinthClient.ProjectVersion> fitting, ModrinthClient.ProjectVersion preferred) throws IOException {
+		List<ModrinthClient.ProjectVersion> order = new java.util.ArrayList<>();
+		order.add(preferred);
+		int from = fitting.indexOf(preferred);
+		order.addAll(fitting.subList(from + 1, Math.min(fitting.size(), from + 9)));
+		for (ModrinthClient.ProjectVersion candidate : order) {
+			ModrinthClient.VersionFile f = candidate.primaryFile().orElse(null);
+			if (f == null || f.filename() == null || !f.filename().endsWith(".jar") || f.filename().contains("/")) {
+				continue;
+			}
+			Path cached = GameDataPaths.libraries().resolve("modrinth").resolve(slug).resolve(f.filename());
+			Downloader.ensure(URI.create(f.url()), cached, f.sha1(), f.size(), b -> { });
+			if (net.veloclient.launcher.doctor.ModRequirements.requirementsMet(cached, modsDir)
+					&& net.veloclient.launcher.doctor.ModRequirements.acceptsMod(modsDir, modId,
+							net.veloclient.launcher.doctor.ModRequirements.versionOf(cached) == null ? ""
+									: net.veloclient.launcher.doctor.ModRequirements.versionOf(cached))) {
+				return Optional.of(candidate);
+			}
+		}
+		return Optional.empty();
 	}
 
 	private static final String DH_SLUG = "distanthorizons";

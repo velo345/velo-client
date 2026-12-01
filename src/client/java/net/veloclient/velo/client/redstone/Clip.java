@@ -91,36 +91,32 @@ public final class Clip {
 			}
 		}
 		for (Object[] e : entities) {
-			double x = (double) e[0];
-			double z = (double) e[2];
-			float yaw = (float) e[3];
-			if (mirror) {
-				x = sx - x;
-				yaw = -yaw;
-			}
-			double nx;
-			double nz;
-			switch (turns) {
-				case 1 -> {
-					nx = sz - z;
-					nz = x;
-				}
-				case 2 -> {
-					nx = sx - x;
-					nz = sz - z;
-				}
-				case 3 -> {
-					nx = z;
-					nz = sx - x;
-				}
-				default -> {
-					nx = x;
-					nz = z;
-				}
-			}
-			out.entities.add(new Object[] {nx, e[1], nz, yaw + 90f * turns, e[4]});
+			// position, yaw, and for hanging entities their block and facing too
+			PasteEntities.Entity t = PasteEntities.transformed(entity(e), sx, sz, turns, mirror);
+			out.entities.add(new Object[] {t.x, t.y, t.z, t.yaw, e[4], t});
 		}
 		return out;
+	}
+
+	/**
+	 * An entity of {@link #entities} as placement data: {dx, dy, dz, yaw, tag}, plus (once the clip was turned) the turned
+	 * {@link PasteEntities.Entity} as a sixth element.
+	 */
+	public static PasteEntities.Entity entity(Object[] e) {
+		if (e.length > 5 && e[5] instanceof PasteEntities.Entity done) {
+			return done;
+		}
+		CommandPaste.Data data = RmWorld.commandData(e[4]);
+		java.util.Map<String, String> nbt = new java.util.LinkedHashMap<>();
+		if (data != null) {
+			for (int k = 0; k < data.keys().size(); k++) {
+				nbt.put(data.keys().get(k), data.values().get(k));
+			}
+		}
+		Object idTag = RmWorld.child(e[4], "id");
+		String id = idTag == null ? null : String.valueOf(idTag).replace("\"", "").replace("'", "");
+		return PasteEntities.fromNbt(id, nbt, ((Number) e[0]).doubleValue(), ((Number) e[1]).doubleValue(), ((Number) e[2]).doubleValue(),
+				((Number) e[3]).floatValue());
 	}
 
 	/** Non-air block count (for the overlay). */

@@ -117,6 +117,14 @@ public final class TextureEditorScreen extends VeloWindow {
 	private static int clipX;
 	private static int clipY;
 	private static final Deque<Integer> RECENTS = new ArrayDeque<>();
+	/**
+	 * "Paint over frames": while the mouse is held, the stroke moves on to the next frame every {@link #paintStep} pixels
+	 * (adding frames at the end when needed), so the animation shows it being drawn instead of all at once.
+	 */
+	private static boolean paintOverFrames;
+	private static int paintStep = 2;
+	private static final int[] PAINT_STEPS = {1, 2, 3, 4, 6, 8, 12, 16, 24};
+	private static final int MAX_STROKE_FRAMES = 200;
 
 	private final PackBrowserScreen browser;
 	private final Path packRoot;
@@ -191,6 +199,14 @@ public final class TextureEditorScreen extends VeloWindow {
 	private int strokeEndX = -1;
 	private int strokeEndY = -1;
 	private boolean[] touched;
+	/** Paint over frames: the dabs of the stroke so far (x, y, button), dabs since the last frame step, the last frame as it was. */
+	private List<int[]> strokePts;
+	private int strokeSince;
+	private int[] strokeTail;
+	/** Every frame as the file was when the editor opened (the fallback "original" for Copy item). */
+	private List<int[]> openedFrames = List.of();
+	private int openedW;
+	private int openedH;
 	private int curX;
 	private int curY;
 	private final List<Float> lassoPoints = new ArrayList<>();
@@ -282,6 +298,13 @@ public final class TextureEditorScreen extends VeloWindow {
 			loadError = "Couldn't open this texture: " + e.getMessage();
 			doc = TexDoc.blank(16, 16);
 		}
+		List<int[]> opened = new ArrayList<>();
+		for (int[] f : doc.frames) {
+			opened.add(f.clone());
+		}
+		openedFrames = opened;
+		openedW = doc.width;
+		openedH = doc.height;
 		hsv = PixelOps.hsv(primary);
 	}
 
@@ -935,6 +958,27 @@ public final class TextureEditorScreen extends VeloWindow {
 		if (VeloUi.inside(mouseX, mouseY, x, y + 22, 20, 20)) {
 			tooltip = List.of("Onion skin", "Shows the previous frame faintly under this one");
 		}
+		// Paint over frames: the stroke you paint while holding the mouse is drawn frame by frame.
+		int pofX = x + 26;
+		int pofW = 112;
+		hits.add(PackUi.button(context, pofX, y + 1, pofW, 18, "Paint over frames", paintOverFrames ? 1 : 0, true, mouseX, mouseY, () -> {
+			paintOverFrames = !paintOverFrames;
+			setStatus(paintOverFrames ? "Paint over frames: hold the mouse and paint - every " + paintStep + " px moves on to the next frame"
+					: "Paint over frames off - strokes go into this frame only");
+		}));
+		if (VeloUi.inside(mouseX, mouseY, pofX, y + 1, pofW, 18)) {
+			tooltip = List.of("Paint over frames", "While you hold the mouse, what you paint appears frame by frame:",
+					"every few pixels the stroke moves on to the next frame (new frames", "are added at the end), so it draws itself when the animation plays.",
+					"Turn on Smooth for soft blending between the frames.");
+		}
+		hits.add(PackUi.iconButton(context, pofX, y + 24, 16, "left", false, mouseX, mouseY, () -> stepPaint(-1)));
+		Text stepLabel = MenuKit.small("every " + paintStep + " px");
+		MenuKit.text(context, this.textRenderer, stepLabel, pofX + 18 + (pofW - 36 - this.textRenderer.getWidth(stepLabel)) / 2, y + 29,
+				paintOverFrames ? MenuKit.TEXT_2 : MenuKit.TEXT_3);
+		hits.add(PackUi.iconButton(context, pofX + pofW - 16, y + 24, 16, "right", false, mouseX, mouseY, () -> stepPaint(1)));
+		if (VeloUi.inside(mouseX, mouseY, pofX, y + 24, pofW, 16)) {
+			tooltip = List.of("Frame step", "How many painted pixels go into each frame - smaller is slower and smoother");
+		}
 		// Right controls.
 		int controlsW = 196;
 		int cx = tlX + tlW - controlsW - 6;
@@ -943,18 +987,24 @@ public final class TextureEditorScreen extends VeloWindow {
 			setStatus(doc.frames.size() == 2 ? "Now animated - saved with a .mcmeta file" : "Frame added");
 		}));
 		hits.add(PackUi.iconButton(context, cx + 22, y, 20, "copy", false, mouseX, mouseY, () -> doc.addFrame(true)));
-		hits.add(PackUi.iconButton(context, cx + 44, y, 20, "trash", false, mouseX, mouseY, doc::deleteFrame));
-		hits.add(PackUi.iconButton(context, cx + 66, y, 20, "left", false, mouseX, mouseY, () -> doc.moveFrame(-1)));
-		hits.add(PackUi.iconButton(context, cx + 88, y, 20, "right", false, mouseX, mouseY, () -> doc.moveFrame(1)));
-		if (VeloUi.inside(mouseX, mouseY, cx, y, 108, 20)) {
+		hits.add(PackUi.iconButton(context, cx + 44, y, 20, "image", false, mouseX, mouseY, this::addOriginalFrame));
+		hits.add(PackUi.iconButton(context, cx + 66, y, 20, "trash", false, mouseX, mouseY, doc::deleteFrame));
+		hits.add(PackUi.iconButton(context, cx + 88, y, 20, "left", false, mouseX, mouseY, () -> doc.moveFrame(-1)));
+		hits.add(PackUi.iconButton(context, cx + 110, y, 20, "right", false, mouseX, mouseY, () -> doc.moveFrame(1)));
+		if (VeloUi.inside(mouseX, mouseY, cx, y, 130, 20)) {
 			int which = (mouseX - cx) / 22;
-			String[] tips = {"New empty frame", "Duplicate frame", "Delete frame", "Move frame left", "Move frame right"};
-			tooltip = List.of(tips[Math.max(0, Math.min(4, which))]);
+			String[][] tips = {{"New empty frame"}, {"Duplicate frame (with your paint)", "Copies this frame as it is now"},
+					{"New frame from the original item (without paint)", "The game's own texture, e.g. the plain spear"}, {"Delete frame"},
+					{"Move frame left"}, {"Move frame right"}};
+			tooltip = List.of(tips[Math.max(0, Math.min(5, which))]);
 		}
-		hits.add(PackUi.button(context, cx + 112, y + 1, 84, 18, "Interpolate", doc.interpolate ? 1 : 0, doc.animated(), mouseX, mouseY, () -> {
+		hits.add(PackUi.button(context, cx + 134, y + 1, 62, 18, "Smooth", doc.interpolate ? 1 : 0, doc.animated(), mouseX, mouseY, () -> {
 			doc.interpolate = !doc.interpolate;
 			doc.changed();
 		}));
+		if (VeloUi.inside(mouseX, mouseY, cx + 134, y + 1, 62, 18)) {
+			tooltip = List.of("Smooth (interpolate)", "Blends each frame softly into the next while it plays", "- in the preview and in the game (.mcmeta)");
+		}
 		// Frame time.
 		int ft = doc.frametime;
 		hits.add(PackUi.iconButton(context, cx, y + 24, 16, "left", false, mouseX, mouseY, () -> setFrameTime(-1)));
@@ -968,7 +1018,7 @@ public final class TextureEditorScreen extends VeloWindow {
 		}
 
 		// Frames.
-		int stripX = x + 28;
+		int stripX = pofX + pofW + 8;
 		int stripW = cx - 10 - stripX;
 		int thumb = 38;
 		int count = doc.frames.size();
@@ -1417,7 +1467,31 @@ public final class TextureEditorScreen extends VeloWindow {
 			hits.add(PackUi.button(context, bx, by, i % 2 == 0 ? half : w - half - 4, 17, f.label, 0, true, mouseX, mouseY, () -> startFilter(f)));
 		}
 		cy += ((filters.length + 1) / 2) * 20 + 6;
-		PackUi.heading(context, "Quick", x, cy);
+		if (cy + 50 <= y + h) {
+			PackUi.heading(context, "Copy & paste" + (PixelOps.any(doc.selection) ? " selection" : ""), x, cy);
+			cy += 12;
+			hits.add(PackUi.button(context, x, cy, half, 17, "Copy texture", 0, true, mouseX, mouseY, () -> copySelection(false)));
+			hits.add(PackUi.button(context, x + half + 4, cy, w - half - 4, 17, "Copy item", 0, key != null || !openedFrames.isEmpty(), mouseX, mouseY,
+					this::copyOriginal));
+			if (VeloUi.inside(mouseX, mouseY, x, cy, w, 17)) {
+				tooltip = VeloUi.inside(mouseX, mouseY, x, cy, half, 17)
+						? List.of("Copy texture (with your paint)  Ctrl+C", "This frame as you see it now")
+						: List.of("Copy item (original, without paint)  Ctrl+Shift+C", "The game's own texture of this item - e.g. the plain",
+								"spear, without what you painted on it");
+			}
+			cy += 20;
+			hits.add(PackUi.button(context, x, cy, half, 17, "Paste", 0, clipPx != null, mouseX, mouseY, this::paste));
+			hits.add(PackUi.button(context, x + half + 4, cy, w - half - 4, 17, "Paste as frame", 0, clipPx != null, mouseX, mouseY, this::pasteAsFrame));
+			if (VeloUi.inside(mouseX, mouseY, x, cy, w, 17)) {
+				tooltip = VeloUi.inside(mouseX, mouseY, x, cy, half, 17)
+						? List.of("Paste  Ctrl+V", "Works for both copies - drag it, Enter drops it")
+						: List.of("Paste as a new frame  Ctrl+Shift+V", "Adds a frame after this one with the copy in it");
+			}
+			cy += 26;
+		}
+		if (cy + 12 + 17 <= y + h - 44) {
+			PackUi.heading(context, "Quick", x, cy);
+		}
 		cy += 12;
 		String[][] quick = {{"Invert", "invert"}, {"Grayscale", "gray"}, {"Sepia", "sepia"}, {"Blur", "blur"}, {"Outline", "outline"}, {"Flip H", "fliph"},
 				{"Flip V", "flipv"}, {"Rotate", "rotate"}, {"Offset", "offset"}, {"Clear", "clear"}};
@@ -1679,6 +1753,185 @@ public final class TextureEditorScreen extends VeloWindow {
 		}
 	}
 
+	/** One dab of a paint stroke - spread over the following frames when Paint over frames is on. */
+	private void paintAt(int x, int y, int button) {
+		if (strokePts == null) {
+			dab(x, y, button);
+			return;
+		}
+		strokePts.add(new int[] {x, y, button});
+		dab(x, y, button);
+		if (++strokeSince >= paintStep) {
+			strokeSince = 0;
+			advanceStrokeFrame();
+		}
+	}
+
+	/** Moves the stroke on to the next frame (adding one at the end if needed), which gets the whole stroke so far. */
+	private void advanceStrokeFrame() {
+		int next = doc.current + 1;
+		if (next >= doc.frames.size()) {
+			long pixels = (long) doc.width * doc.height * (doc.frames.size() + 1);
+			if (doc.frames.size() >= MAX_STROKE_FRAMES || pixels > 16_000_000L) {
+				return; // keeps painting into the last frame
+			}
+			doc.frames.add(strokeTail.clone());
+			doc.frameTimes.add(0);
+			doc.order = null;
+		}
+		doc.current = next;
+		replayStroke();
+		doc.changed();
+	}
+
+	/** Paints every dab of the stroke so far into the current frame (fresh opacity guard, like one continuous stroke). */
+	private void replayStroke() {
+		touched = new boolean[doc.width * doc.height];
+		for (int[] p : strokePts) {
+			dab(p[0], p[1], p[2]);
+		}
+	}
+
+	/** End of a Paint over frames stroke: the finished stroke stays drawn in the frames after it, up to the loop's end. */
+	private void finishStrokeOverFrames() {
+		if (strokePts == null) {
+			return;
+		}
+		int end = doc.current;
+		if (!strokePts.isEmpty()) {
+			for (int i = end + 1; i < doc.frames.size(); i++) {
+				doc.current = i;
+				replayStroke();
+			}
+			doc.current = end;
+			doc.changed();
+		}
+		strokePts = null;
+		strokeTail = null;
+		setStatus("Stroke drawn frame by frame up to frame " + (end + 1) + " of " + doc.frames.size() + " - press P to play it");
+	}
+
+	private void stepPaint(int by) {
+		int i = 0;
+		for (int k = 0; k < PAINT_STEPS.length; k++) {
+			if (PAINT_STEPS[k] == paintStep) {
+				i = k;
+			}
+		}
+		paintStep = PAINT_STEPS[Math.max(0, Math.min(PAINT_STEPS.length - 1, i + by))];
+	}
+
+	// ---- The original item (the game's texture without your paint) ----
+
+	/**
+	 * The texture as the game ships it (lowest resource pack layer = vanilla or the mod), scaled to this canvas, for the
+	 * frame shown now; falls back to the file as it was when the editor opened. [0] pixels, [1] a label for the status.
+	 */
+	private Object[] originalPixels() {
+		if (key != null) {
+			try {
+				List<byte[]> stack = PackBridge.readGameStack(key);
+				byte[] png = stack.isEmpty() ? null : stack.get(0);
+				// the lowest layer is this very pack only for a texture nothing else has (and only while the pack is on)
+				boolean ownLayer = stack.size() == 1 && packRoot != null && PackBridge.packEnabled("file/" + packRoot.getFileName()) && sameAsPackFile(png);
+				if (png != null && !ownLayer) {
+					List<byte[]> metas = PackBridge.readGameStack(key + ".mcmeta");
+					byte[] meta = metas.size() == stack.size() ? metas.get(0) : null;
+					java.awt.image.BufferedImage probe = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+					if (meta == null && probe != null && probe.getHeight() > probe.getWidth() && probe.getHeight() % probe.getWidth() == 0) {
+						meta = "{\"animation\":{}}".getBytes(java.nio.charset.StandardCharsets.UTF_8); // a strip without its .mcmeta
+					}
+					TexDoc original = TexDoc.read(png, meta);
+					int[] f = original.frames.get(Math.min(doc.current, original.frames.size() - 1));
+					return new Object[] {scaleTo(f, original.width, original.height), "the game's original"};
+				}
+			} catch (Exception ignored) {
+				// Fall back to the texture as opened.
+			}
+		}
+		if (openedFrames.isEmpty()) {
+			return null;
+		}
+		int[] f = openedFrames.get(Math.min(doc.current, openedFrames.size() - 1));
+		return new Object[] {scaleTo(f, openedW, openedH), "the texture as you opened it"};
+	}
+
+	private boolean sameAsPackFile(byte[] png) {
+		try {
+			return Files.isRegularFile(file) && java.util.Arrays.equals(Files.readAllBytes(file), png);
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	/** Nearest-neighbour scale of {@code px} (w x h) to the canvas size. */
+	private int[] scaleTo(int[] px, int w, int h) {
+		if (w == doc.width && h == doc.height) {
+			return px.clone();
+		}
+		int[] out = new int[doc.width * doc.height];
+		for (int y = 0; y < doc.height; y++) {
+			int sy = Math.min(h - 1, y * h / doc.height);
+			for (int x = 0; x < doc.width; x++) {
+				out[y * doc.width + x] = px[sy * w + Math.min(w - 1, x * w / doc.width)];
+			}
+		}
+		return out;
+	}
+
+	/** Copy item: the original item's pixels (selection or all) into the clipboard - your paint left out. */
+	private void copyOriginal() {
+		Object[] original = originalPixels();
+		if (original == null) {
+			setStatus("No original for this texture");
+			return;
+		}
+		int[] px = (int[]) original[0];
+		boolean[] mask = doc.selection;
+		int[] b = PixelOps.bounds(mask, doc.width, doc.height);
+		clipW = b[2] - b[0] + 1;
+		clipH = b[3] - b[1] + 1;
+		clipX = b[0];
+		clipY = b[1];
+		clipPx = new int[clipW * clipH];
+		clipMask = new boolean[clipW * clipH];
+		for (int y = 0; y < clipH; y++) {
+			for (int x = 0; x < clipW; x++) {
+				int i = (b[1] + y) * doc.width + b[0] + x;
+				boolean in = mask == null || mask[i];
+				clipMask[y * clipW + x] = in;
+				clipPx[y * clipW + x] = in ? px[i] : 0;
+			}
+		}
+		setStatus("Copied the item without your paint (" + original[1] + ") - Ctrl+V pastes, Ctrl+Shift+V as a new frame");
+	}
+
+	/** Paste as a new frame right after this one. */
+	private void pasteAsFrame() {
+		if (clipPx == null) {
+			setStatus("Nothing copied yet");
+			return;
+		}
+		dropFloating();
+		doc.addFrame(false);
+		paste();
+		setStatus("Pasted into a new frame - drag it into place, Enter drops it");
+	}
+
+	/** Timeline: a new frame holding the original item (without paint). */
+	private void addOriginalFrame() {
+		Object[] original = originalPixels();
+		if (original == null) {
+			setStatus("No original for this texture");
+			return;
+		}
+		dropFloating();
+		doc.addFrame(false);
+		System.arraycopy((int[]) original[0], 0, doc.frame(), 0, doc.frame().length);
+		doc.changed();
+		setStatus("New frame from " + original[1] + " - without your paint");
+	}
+
 	private List<int[]> mirrored(int x, int y) {
 		List<int[]> out = new ArrayList<>(4);
 		out.add(new int[] {x, y});
@@ -1873,7 +2126,7 @@ public final class TextureEditorScreen extends VeloWindow {
 			}
 			doc.changed();
 		}
-		setStatus((cut ? "Cut " : "Copied ") + clipW + " x " + clipH);
+		setStatus((cut ? "Cut " : "Copied the texture with your paint, ") + clipW + " x " + clipH);
 	}
 
 	private void paste() {
@@ -2017,12 +2270,20 @@ public final class TextureEditorScreen extends VeloWindow {
 			case PENCIL, BRUSH, ERASER, SHADE, DITHER -> {
 				doc.checkpoint(tool.label);
 				touched = new boolean[doc.width * doc.height];
+				if (paintOverFrames) {
+					strokePts = new ArrayList<>();
+					strokeSince = 0;
+					strokeTail = doc.frames.get(doc.frames.size() - 1).clone();
+				} else {
+					strokePts = null;   // a stroke whose release never reached us must not keep spreading over frames
+					strokeTail = null;
+				}
 				boolean shift = Keys.isKeyDown(Keys.LEFT_SHIFT) || Keys.isKeyDown(Keys.RIGHT_SHIFT);
 				if (shift && strokeEndX >= 0) {
 					int b = click.button();
-					PixelOps.line(strokeEndX, strokeEndY, x, y, (lx, ly) -> dab(lx, ly, b));
+					PixelOps.line(strokeEndX, strokeEndY, x, y, (lx, ly) -> paintAt(lx, ly, b));
 				} else {
-					dab(x, y, click.button());
+					paintAt(x, y, click.button());
 				}
 				lastX = x;
 				lastY = y;
@@ -2126,7 +2387,14 @@ public final class TextureEditorScreen extends VeloWindow {
 				int[] p = pixelAt(mx, my);
 				if (p[0] != lastX || p[1] != lastY) {
 					int b = dragButton;
-					PixelOps.line(lastX, lastY, p[0], p[1], (lx, ly) -> dab(lx, ly, b));
+					int fromX = lastX;
+					int fromY = lastY;
+					// the line's first point is the last dab - don't count it twice when painting over frames
+					PixelOps.line(lastX, lastY, p[0], p[1], (lx, ly) -> {
+						if (strokePts == null || lx != fromX || ly != fromY) {
+							paintAt(lx, ly, b);
+						}
+					});
 					lastX = p[0];
 					lastY = p[1];
 					doc.changed();
@@ -2181,6 +2449,7 @@ public final class TextureEditorScreen extends VeloWindow {
 			case PAINT -> {
 				strokeEndX = lastX;
 				strokeEndY = lastY;
+				finishStrokeOverFrames();
 				touched = null;
 				return true;
 			}
@@ -2314,7 +2583,11 @@ public final class TextureEditorScreen extends VeloWindow {
 				return true;
 			}
 			if (key == Keys.C) {
-				copySelection(false);
+				if (shift) {
+					copyOriginal();
+				} else {
+					copySelection(false);
+				}
 				return true;
 			}
 			if (key == Keys.letter('X')) {
@@ -2322,7 +2595,11 @@ public final class TextureEditorScreen extends VeloWindow {
 				return true;
 			}
 			if (key == Keys.V) {
-				paste();
+				if (shift) {
+					pasteAsFrame();
+				} else {
+					paste();
+				}
 				return true;
 			}
 			return super.keyPressed(input);
@@ -2388,6 +2665,29 @@ public final class TextureEditorScreen extends VeloWindow {
 			switchTab(1);
 			startFilter(Filter.COLORIZE);
 		}
+	}
+
+	/** Dev-only (screenshot tour): one Paint over frames stroke, then Copy item, the Adjust tab and a frame in the middle. */
+	public void paintOverFramesForTour() {
+		primary = 0xFFE3262B;
+		hsv = PixelOps.hsv(primary);
+		syncHex();
+		selectTool(Tool.PENCIL);
+		paintOverFrames = true;
+		paintStep = 3;
+		doc.checkpoint("Tour");
+		touched = new boolean[doc.width * doc.height];
+		strokePts = new ArrayList<>();
+		strokeSince = 0;
+		strokeTail = doc.frames.get(doc.frames.size() - 1).clone();
+		PixelOps.line(1, doc.height - 2, doc.width - 2, 1, (x, y) -> paintAt(x, y, Keys.MOUSE_LEFT));
+		finishStrokeOverFrames();
+		touched = null;
+		int painted = doc.frames.size();
+		copyOriginal();
+		doc.current = painted / 2;
+		switchTab(1);
+		System.out.println("[Velo tour] paint over frames: " + painted + " frames from one stroke, copy item " + clipW + "x" + clipH);
 	}
 
 	// ---- Dev-only (screenshot tour): drives the editor frame by frame for promo captures ----

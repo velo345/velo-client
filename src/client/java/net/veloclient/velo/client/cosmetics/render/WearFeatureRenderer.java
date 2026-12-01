@@ -9,7 +9,7 @@ import org.joml.Vector3f;
 /**
  * Draws bodywear ({@link WearManager}) on players: each item rides on its bone of the player model (head, body, an arm
  * or both legs), so it follows walking, sneaking and looking around. Yours show for you, other players' when they run
- * Velo Client (their choice comes with the online list). Hats and ears give way to a helmet, shoes to boots; on slim
+ * Velo Client (their choice comes with the online list). Hats and ears sit on top of a helmet, shoes give way to boots; on slim
  * skins arm items are squeezed to the thinner arm. Chains swing a little as you move; glasses, masks and back items can sit a little lower or higher, glasses and masks nearer or further.
  *
  * <p>Meshes are in the bone's space in skin pixels (y down, the face towards -z); each triangle goes out as a quad with
@@ -65,7 +65,8 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 		if (worn.isEmpty()) {
 			return;
 		}
-		boolean helmet = player != null && !player.getEquippedStack(net.minecraft.entity.EquipmentSlot.HEAD).isEmpty();
+		// what's drawn on the head (the render state's, so a preview with armor hidden counts as bare)
+		net.veloclient.velo.client.cosmetics.wear.HelmetFit.Kind helmet = velo$headKind(state.equippedHeadStack);
 		boolean boots = player != null && !player.getEquippedStack(net.minecraft.entity.EquipmentSlot.FEET).isEmpty();
 		boolean slim = state.skinTextures != null && state.skinTextures.model() == net.minecraft.entity.player.PlayerSkinType.SLIM;
 		var model = this.getContextModel();
@@ -99,12 +100,32 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 					// skin pixels: down, and out from the face (-z)
 					matrices.translate(0, item.offset() / 64f, -item.depth() / 64f);
 				}
+				float[] fit = velo$fit(type.slot(), helmet);
+				if (fit != null) {
+					// over a helmet: hats stretched onto it, ears lifted onto its top
+					matrices.translate(fit[0], fit[1], fit[2]);
+					matrices.scale(fit[3], fit[4], fit[5]);
+				}
 				if (swing != null && "neck".equals(type.slot())) {
 					swing(matrices.peek().getPositionMatrix(), matrices.peek().getNormalMatrix(), swing);
 				}
-				queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture), (entry, consumer) ->
-						emit(mesh, squeeze, entry.getPositionMatrix(), entry.getNormalMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, 0xFFFFFFFF, u, v,
-								net.minecraft.client.render.OverlayTexture.DEFAULT_UV, light, nx, ny, nz)));
+				var layer = net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture);
+				// On the GPU path yourself and nearby wearers always get the full mesh (as on 26.2)
+				EmoteProps.Mesh gpuMesh = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low() && art.lowMesh(side) != null
+						? art.lowMesh(side) : art.mesh(side, !lite);
+				queue.submitCustom(matrices, layer, (entry, consumer) -> {
+					// GPU path: the mesh is uploaded once and only its matrix goes out each frame - see GpuCosmetics.
+					if (GpuCosmetics.record(gpuMesh, MeshLod.quads(gpuMesh), gpuMesh.vertices(), 1f / 16f, squeeze, layer,
+							entry.getPositionMatrix(), light, net.minecraft.client.render.OverlayTexture.DEFAULT_UV)) {
+						return;
+					}
+					float[] mv = mesh.vertices();
+					if (!CosmeticVertexWriter.writeQuads(consumer, MeshLod.quads(mesh), mv.length / 8, mv, 8, 0, 3, mv, 8, 6, 1f / 16f, squeeze,
+							entry.getPositionMatrix(), entry.getNormalMatrix(), 0xFFFFFFFF, null, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, light)) {
+						emit(mesh, squeeze, entry.getPositionMatrix(), entry.getNormalMatrix(), (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z,
+								0xFFFFFFFF, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, light, nx, ny, nz));
+					}
+				});
 				matrices.pop();
 			}
 		}
@@ -149,7 +170,8 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 		if (worn.isEmpty()) {
 			return;
 		}
-		boolean helmet = player != null && !player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).isEmpty();
+		// what's drawn on the head (the render state's, so a preview with armor hidden counts as bare)
+		net.veloclient.velo.client.cosmetics.wear.HelmetFit.Kind helmet = velo$headKind(state.headEquipment);
 		boolean boots = player != null && !player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).isEmpty();
 		boolean slim = state.skin != null && state.skin.model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
 		var model = this.getParentModel();
@@ -185,6 +207,12 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 				if (item.offset() != 0 || item.depth() != 0) {
 					// skin pixels: down, and out from the face (-z)
 					matrices.translate(0, item.offset() / 64f, -item.depth() / 64f);
+				}
+				float[] fit = velo$fit(type.slot(), helmet);
+				if (fit != null) {
+					// over a helmet: hats stretched onto it, ears lifted onto its top
+					matrices.translate(fit[0], fit[1], fit[2]);
+					matrices.scale(fit[3], fit[4], fit[5]);
 				}
 				if (swing != null && "neck".equals(type.slot())) {
 					swing(matrices.last().pose(), matrices.last().normal(), swing);
@@ -227,9 +255,38 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 		*///?}
 	}
 
-	/** Hats and ears make way for a helmet, shoes for boots. */
-	private static boolean hidden(String slot, boolean helmet, boolean boots) {
-		return helmet && ("head".equals(slot) || "ears".equals(slot)) || boots && "feet".equals(slot);
+	/**
+	 * Shoes make way for boots. Hats and ears sit on top of a helmet, pumpkin or skull (see {@link #velo$fit}); only over
+	 * something they can't sit on (a dragon head, a flat item) they're hidden.
+	 */
+	private static boolean hidden(String slot, net.veloclient.velo.client.cosmetics.wear.HelmetFit.Kind helmet, boolean boots) {
+		return net.veloclient.velo.client.cosmetics.wear.HelmetFit.hides(helmet) && net.veloclient.velo.client.cosmetics.wear.HelmetFit.moves(slot)
+				|| boots && "feet".equals(slot);
+	}
+
+	/** The extra transform for an item in {@code slot} over what's worn on the head, or null (nothing worn / not a hat). */
+	private static float[] velo$fit(String slot, net.veloclient.velo.client.cosmetics.wear.HelmetFit.Kind helmet) {
+		if (helmet == null || !net.veloclient.velo.client.cosmetics.wear.HelmetFit.moves(slot)) {
+			return null;
+		}
+		return net.veloclient.velo.client.cosmetics.wear.HelmetFit.transform(slot, net.veloclient.velo.client.cosmetics.wear.HelmetFit.shell(helmet));
+	}
+
+	/** What kind of thing is on the head (null = nothing). */
+	private static net.veloclient.velo.client.cosmetics.wear.HelmetFit.Kind velo$headKind(Object stack) {
+		//? if <26.1 {
+		if (!(stack instanceof net.minecraft.item.ItemStack item) || item.isEmpty()) {
+			return null;
+		}
+		return net.veloclient.velo.client.cosmetics.wear.HelmetFit.kind(net.minecraft.registry.Registries.ITEM.getId(item.getItem()).getPath(),
+				item.getItem() instanceof net.minecraft.item.BlockItem);
+		//?} else {
+		/*if (!(stack instanceof net.minecraft.world.item.ItemStack item) || item.isEmpty()) {
+			return null;
+		}
+		return net.veloclient.velo.client.cosmetics.wear.HelmetFit.kind(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem()).getPath(),
+				item.getItem() instanceof net.minecraft.world.item.BlockItem);
+		*///?}
 	}
 
 	/**

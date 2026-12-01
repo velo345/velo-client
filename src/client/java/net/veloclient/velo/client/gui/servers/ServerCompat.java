@@ -128,6 +128,26 @@ public final class ServerCompat {
 		resetVanillaList(s);
 	}
 
+	/** Puts servers.dat in this order (an insertion done as swaps, then saved) and refreshes vanilla's hidden list. */
+	public static void reorder(Screen s, List<Server> order) {
+		net.minecraft.client.option.ServerList list = screen(s).getServerList();
+		if (list == null) {
+			return;
+		}
+		for (int i = 0; i < order.size() && i < list.size(); i++) {
+			for (int j = i; j < list.size(); j++) {
+				if (list.get(j) == order.get(i).info) {
+					if (j != i) {
+						list.swapEntries(i, j);
+					}
+					break;
+				}
+			}
+		}
+		list.saveFile();
+		resetVanillaList(s);
+	}
+
 	/** Starts a ping if this server hasn't been pinged yet. */
 	public static void pingIfNeeded(Screen s, Server server, Runnable changed) {
 		net.minecraft.client.network.ServerInfo info = server.info;
@@ -349,6 +369,25 @@ public final class ServerCompat {
 			return;
 		}
 		list.add(new net.minecraft.client.multiplayer.ServerData(name, address, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
+		list.save();
+		resetVanillaList(s);
+	}
+
+	public static void reorder(Screen s, List<Server> order) {
+		net.minecraft.client.multiplayer.ServerList list = screen(s).getServers();
+		if (list == null) {
+			return;
+		}
+		for (int i = 0; i < order.size() && i < list.size(); i++) {
+			for (int j = i; j < list.size(); j++) {
+				if (list.get(j) == order.get(i).info) {
+					if (j != i) {
+						list.swap(i, j);
+					}
+					break;
+				}
+			}
+		}
 		list.save();
 		resetVanillaList(s);
 	}

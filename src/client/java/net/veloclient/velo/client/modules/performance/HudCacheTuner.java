@@ -36,6 +36,8 @@ public final class HudCacheTuner {
 	private static final int[] fpsCount = new int[PHASES];
 	private static int hudKey;
 	private static boolean decidedOff;
+	/** Gnetum was switched off by a rule (blit-unsafe GPU or "HUD Caching" off), not by a measurement. */
+	private static boolean forcedOff;
 
 	private HudCacheTuner() {
 	}
@@ -70,13 +72,22 @@ public final class HudCacheTuner {
 		if (DISABLED || !PerformanceBoostModule.turbo || !gnetum()) {
 			return;
 		}
-		if (blitUnsafe()) {
+		// Off as well while the player switched "HUD Caching" off: that setting means no HUD cache at all, the whole HUD
+		// drawn live every frame - Gnetum's framebuffer included. Switched back on: measured again.
+		if (blitUnsafe() || !PerformanceBoostModule.hudCachingEnabled) {
 			if (!decidedOff || phase >= 0) {
 				decidedOff = true;
 				phase = -1;
 				set(false);
 			}
+			forcedOff = true;
 			return;
+		}
+		if (forcedOff) {
+			forcedOff = false;
+			decidedOff = false;
+			waitTicks = -1;
+			set(true);
 		}
 		boolean playing = client.player != null && net.veloclient.velo.client.util.ClientCompat.currentScreen() == null;
 		if (!playing || !uncapped(client)) {
@@ -220,9 +231,31 @@ public final class HudCacheTuner {
 
 	private static void set(boolean cache) {
 		try {
+			boolean was = gnetumCaching();
 			enabledFlag.getClass().getField("value").set(enabledFlag, cache ? on : off);
+			if (cache && !was) {
+				catchUp();
+			}
 		} catch (Throwable t) {
 			enabledFlag = null;   // something changed in Gnetum: stop touching it
+		}
+	}
+
+	/**
+	 * Switched back on, Gnetum's framebuffer still holds the HUD from when it was last on (seconds ago) and would be shown
+	 * until its next full cycle - a few frames of an old hotbar/chat. Its own reset marks the cache for catch-up: the HUD is
+	 * drawn live until a fresh cycle is complete.
+	 */
+	private static java.lang.reflect.Method reset;
+
+	private static void catchUp() {
+		try {
+			if (reset == null) {
+				reset = Class.forName("me.decce.gnetum.Gnetum").getMethod("reset");
+			}
+			reset.invoke(null);
+		} catch (Throwable t) {
+			// older/newer Gnetum without it: only the few stale frames, as before
 		}
 	}
 }

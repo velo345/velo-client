@@ -59,6 +59,20 @@ public final class StoreDatabase implements AutoCloseable {
 						source TEXT,
 						last_coins INTEGER NOT NULL DEFAULT 0,
 						started INTEGER NOT NULL)""");
+			// whether the account ever had Velo+ other than from an Advent door (those don't use up the free trial). Rows
+			// from before the column existed were all something else: the real calendar had not started yet.
+			try {
+				st.execute("ALTER TABLE plus ADD COLUMN beyond_calendar INTEGER NOT NULL DEFAULT 1");
+			} catch (SQLException ignored) {
+				// already there
+			}
+			// how much of the membership (milliseconds, at its end) is Advent calendar days: they stack on top of whatever
+			// is paid for, so a subscription renewal must not swallow them and they pay no monthly coins
+			try {
+				st.execute("ALTER TABLE plus ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0");
+			} catch (SQLException ignored) {
+				// already there
+			}
 			st.execute("""
 					CREATE TABLE IF NOT EXISTS plus_payments (
 						txn TEXT PRIMARY KEY,
@@ -201,7 +215,12 @@ public final class StoreDatabase implements AutoCloseable {
 
 	// ---- Velo+ ----
 
-	public record PlusRow(String uuid, long until, String source, long lastCoins, long started) {
+	/** {@code bonus}: the Advent calendar days at the end of the membership, in milliseconds. */
+	public record PlusRow(String uuid, long until, String source, long lastCoins, long started, long bonus) {
+		/** What of {@link #bonus} hasn't run out yet. */
+		public long bonusLeft(long now) {
+			return Math.max(0, Math.min(bonus, until - now));
+		}
 	}
 
 	public synchronized long plusUntil(String uuid) throws SQLException {
@@ -224,6 +243,9 @@ public final class StoreDatabase implements AutoCloseable {
 	/**
 	 * Like {@link #extendPlus(String, int, String, String, String)}; with {@code atLeast} > 0 the membership is set to
 	 * last until at least then instead of adding {@code days} (a subscription payment covering a calendar period).
+	 *
+	 * <p>Advent days ({@code source} "advent") stack: they're kept at the end of the membership, a payment covers its
+	 * period in front of them, and they leave a running membership's source (paid, trial, gift) as it is.
 	 */
 	public synchronized long extendPlus(String uuid, int days, String source, String txn, String reference, long atLeast) throws SQLException {
 		return inTransaction(() -> {
@@ -247,15 +269,25 @@ public final class StoreDatabase implements AutoCloseable {
 					ps.executeUpdate();
 				}
 			}
-			long current = plusUntil(uuid);
-			long until = atLeast > 0 ? Math.max(current, atLeast) : Math.max(now, current) + days * 86_400_000L;
+			PlusRow row = plusRow(uuid);
+			long current = row == null ? 0 : row.until();
+			boolean advent = "advent".equals(source);
+			long bonus = row == null ? 0 : row.bonusLeft(now);
+			long until = atLeast > 0 ? Math.max(current, atLeast + bonus) : Math.max(now, current) + days * 86_400_000L;
+			if (advent) {
+				bonus += days * 86_400_000L;
+			}
+			String kept = advent && current > now && row.source() != null ? row.source() : source;
 			try (PreparedStatement ps = connection.prepareStatement(
-					"INSERT INTO plus(uuid, until, source, last_coins, started) VALUES(?, ?, ?, 0, ?) "
-							+ "ON CONFLICT(uuid) DO UPDATE SET until = excluded.until, source = excluded.source")) {
+					"INSERT INTO plus(uuid, until, source, last_coins, started, beyond_calendar, bonus) VALUES(?, ?, ?, 0, ?, ?, ?) "
+							+ "ON CONFLICT(uuid) DO UPDATE SET until = excluded.until, source = excluded.source, "
+							+ "beyond_calendar = max(plus.beyond_calendar, excluded.beyond_calendar), bonus = excluded.bonus")) {
 				ps.setString(1, uuid);
 				ps.setLong(2, until);
-				ps.setString(3, source);
+				ps.setString(3, kept);
 				ps.setLong(4, now);
+				ps.setInt(5, advent ? 0 : 1);
+				ps.setLong(6, bonus);
 				ps.executeUpdate();
 			}
 			return until;
@@ -322,22 +354,32 @@ public final class StoreDatabase implements AutoCloseable {
 		}
 	}
 
-	public synchronized PlusRow plusRow(String uuid) throws SQLException {
-		try (PreparedStatement ps = connection.prepareStatement("SELECT uuid, until, source, last_coins, started FROM plus WHERE uuid = ?")) {
+	/** Had Velo+ in any form other than Advent calendar days. */
+	public synchronized boolean hadPlusBeyondCalendar(String uuid) throws SQLException {
+		try (PreparedStatement ps = connection.prepareStatement("SELECT beyond_calendar FROM plus WHERE uuid = ?")) {
 			ps.setString(1, uuid);
 			try (ResultSet rs = ps.executeQuery()) {
-				return rs.next() ? new PlusRow(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getLong(5)) : null;
+				return rs.next() && rs.getInt(1) != 0;
+			}
+		}
+	}
+
+	public synchronized PlusRow plusRow(String uuid) throws SQLException {
+		try (PreparedStatement ps = connection.prepareStatement("SELECT uuid, until, source, last_coins, started, bonus FROM plus WHERE uuid = ?")) {
+			ps.setString(1, uuid);
+			try (ResultSet rs = ps.executeQuery()) {
+				return rs.next() ? new PlusRow(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)) : null;
 			}
 		}
 	}
 
 	public synchronized List<PlusRow> activePlus(long now) throws SQLException {
 		List<PlusRow> out = new ArrayList<>();
-		try (PreparedStatement ps = connection.prepareStatement("SELECT uuid, until, source, last_coins, started FROM plus WHERE until > ?")) {
+		try (PreparedStatement ps = connection.prepareStatement("SELECT uuid, until, source, last_coins, started, bonus FROM plus WHERE until > ?")) {
 			ps.setLong(1, now);
 			try (ResultSet rs = ps.executeQuery()) {
 				while (rs.next()) {
-					out.add(new PlusRow(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getLong(5)));
+					out.add(new PlusRow(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)));
 				}
 			}
 		}

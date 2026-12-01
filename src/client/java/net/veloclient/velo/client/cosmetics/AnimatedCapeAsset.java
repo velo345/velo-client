@@ -151,6 +151,11 @@ public final class AnimatedCapeAsset {
 		return identifier;
 	}
 
+	/** The frame on screen now - to copy from, never to change. Render thread. */
+	NativeImage currentFrame() {
+		return frames.get(Math.max(frameIndex, 0)).image();
+	}
+
 	/** A texture of this cape's art laid out for elytra wings, kept in step with the animation. */
 	public synchronized Identifier elytraIdentifier() {
 		long now = System.nanoTime();

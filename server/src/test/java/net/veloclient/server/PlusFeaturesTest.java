@@ -62,11 +62,11 @@ class PlusFeaturesTest {
 		byte[] mp4 = new byte[4096];
 		System.arraycopy("\0\0\0\u0018ftypisom".getBytes(StandardCharsets.ISO_8859_1), 0, mp4, 0, 12);
 		var meta = new ClipShareService.Meta("<b>Ace</b>", 31.5, 1920, 1080, 60, "kill", null);
-		ClipShareService.Clip clip = clips.upload(ME, "Me", meta, new ByteArrayInputStream(mp4), mp4.length);
+		ClipShareService.Clip clip = clips.upload(ME, "Me", meta, new ByteArrayInputStream(mp4), mp4.length, true);
 		assertEquals(4096, clip.size());
 		assertTrue(Files.exists(clips.video(clip.id())));
 		assertThrows(ApiError.class, () -> clips.delete("f".repeat(32), clip.id(), false), "someone else's clip");
-		assertThrows(ApiError.class, () -> clips.upload(ME, "Me", meta, new ByteArrayInputStream("no".getBytes()), 2), "not an mp4");
+		assertThrows(ApiError.class, () -> clips.upload(ME, "Me", meta, new ByteArrayInputStream("no".getBytes()), 2, true), "not an mp4");
 		String html = PlusFeatureRoutes.ClipPage.render(clip, "https://velo-client.com");
 		assertTrue(html.contains("og:video\" content=\"https://velo-client.com/c/" + clip.id() + ".mp4"));
 		assertFalse(html.contains("<b>Ace</b>"), "titles are escaped");
@@ -83,9 +83,9 @@ class PlusFeaturesTest {
 		byte[] mp4 = new byte[6000];
 		System.arraycopy("\0\0\0\u0018ftypisom".getBytes(StandardCharsets.ISO_8859_1), 0, mp4, 0, 12);
 		var meta = new ClipShareService.Meta("a", 10, 1280, 720, 60, "key", null);
-		clips.upload(ME, "Me", meta, new ByteArrayInputStream(mp4), mp4.length);
+		clips.upload(ME, "Me", meta, new ByteArrayInputStream(mp4), mp4.length, true);
 		// The only clip is less than a day old, so it's protected: no room for a second one.
-		ApiError full = assertThrows(ApiError.class, () -> clips.upload(ME, "Me", meta, new ByteArrayInputStream(mp4), mp4.length));
+		ApiError full = assertThrows(ApiError.class, () -> clips.upload(ME, "Me", meta, new ByteArrayInputStream(mp4), mp4.length, true));
 		assertEquals(507, full.status);
 		assertTrue(clips.totalBytes() <= 10_000);
 	}

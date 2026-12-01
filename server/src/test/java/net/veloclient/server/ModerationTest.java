@@ -62,14 +62,14 @@ class ModerationTest {
 	void clipsExpireAfterRetentionAndUploadsAreCounted() throws Exception {
 		ClipShareService clips = new ClipShareService(dir, 1L << 40, 0, 60);
 		ClipShareService.Clip clip = clips.upload("u", "User", new ClipShareService.Meta("t", 5, 1280, 720, 60, null, null),
-				new ByteArrayInputStream(mp4()), 64);
+				new ByteArrayInputStream(mp4()), 64, true);
 		assertEquals(clip.createdAt() + 60L * 86_400_000L, clips.expiresAt(clip));
 		assertEquals(1, clips.stats().uploads);
 		assertEquals(0, clips.sweep(uuid -> true));
 		// One day of retention: a clip made two days ago goes.
 		ClipShareService shortLived = new ClipShareService(dir.resolve("b"), 1L << 40, 0, 1);
 		ClipShareService.Clip old = shortLived.upload("u", "User", new ClipShareService.Meta("t", 5, 1280, 720, 60, null, null),
-				new ByteArrayInputStream(mp4()), 64);
+				new ByteArrayInputStream(mp4()), 64, true);
 		Path index = dir.resolve("b").resolve("clips.json");
 		Files.writeString(index, Files.readString(index).replace(String.valueOf(old.createdAt()), String.valueOf(old.createdAt() - 2 * 86_400_000L)));
 		ClipShareService reloaded = new ClipShareService(dir.resolve("b"), 1L << 40, 0, 1);
@@ -82,7 +82,7 @@ class ModerationTest {
 	void staffRemovalDeletesTheClip() throws Exception {
 		ClipShareService clips = new ClipShareService(dir, 1L << 40, 0, 60);
 		ClipShareService.Clip clip = clips.upload("u", "User", new ClipShareService.Meta("t", 5, 1280, 720, 60, null, null),
-				new ByteArrayInputStream(mp4()), 64);
+				new ByteArrayInputStream(mp4()), 64, true);
 		clips.removeByStaff(clip.id());
 		assertNull(clips.get(clip.id()));
 		assertEquals(1, clips.stats().removedByStaff);

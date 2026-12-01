@@ -32,6 +32,9 @@ public final class HudEditScreen extends Screen {
 				continue;
 			}
 			int[] r = Modules.drawAt(minecraft, m, width, height, true);
+			if (r[2] <= 0 && r[3] <= 0) {
+				continue; // a module with its HUD part switched off (e.g. Opponent Armor's row)
+			}
 			int w = Math.max(r[2], 10);
 			int h = Math.max(r[3], 9);
 			rects.put(m, new int[] {r[0], r[1], w, h});

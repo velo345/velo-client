@@ -41,6 +41,7 @@ public final class SpikeRecorder {
 	}
 
 	private static final int MAX_FRAMES = 400_000;
+	private static final int STACK_DEPTH = 28;
 	private static volatile boolean recording;
 	private static volatile boolean analysing;
 	private static long endsAtMillis;
@@ -51,6 +52,17 @@ public final class SpikeRecorder {
 	private static long[] frameEnd = new long[0];
 	private static int frames;
 	private static Recording jfr;
+	/** What the game thread was doing in the middle of slow frames, taken by our own watcher (also inside driver calls). */
+	private record Seen(long atNanos, String stack) {
+	}
+
+	private static final List<Seen> SEEN = java.util.Collections.synchronizedList(new ArrayList<>());
+	/** Frame-end time -> what else was true in that slow frame (frame limit, focus, open screen). */
+	private static final Map<Long, String> CONTEXT = new java.util.concurrent.ConcurrentHashMap<>();
+	private static volatile long frameStartNano;
+	private static final int MAX_SEEN = 20_000;
+	/** The first seconds are the report screen closing and the recording starting, not the player's lag. */
+	private static final long SKIP_NANOS = 2_000_000_000L;
 	private static volatile Result last;
 
 	private SpikeRecorder() {
@@ -105,7 +117,11 @@ public final class SpikeRecorder {
 			jfr = null;
 		}
 		endsAtMillis = System.currentTimeMillis() + seconds * 1000L;
+		SEEN.clear();
+		CONTEXT.clear();
+		frameStartNano = System.nanoTime();
 		recording = true;
+		watch(Thread.currentThread());
 		toast("Recording lag spikes", "Keep playing like when it lags - " + seconds + " seconds. Velo tells you when it's done.");
 	}
 
@@ -113,6 +129,46 @@ public final class SpikeRecorder {
 	/** Dev: -Dvelo.frameLog=true logs every frame over 30 ms while recording (with the open screen). */
 	private static final boolean FRAME_LOG = Boolean.getBoolean("velo.frameLog");
 	private static final float FRAME_LOG_MS = Float.parseFloat(System.getProperty("velo.frameLogMs", "30"));
+
+	private static void watch(Thread game) {
+		Thread.ofPlatform().daemon().name("velo-spike-watch").start(() -> {
+			while (recording) {
+				try {
+					Thread.sleep(8);
+				} catch (InterruptedException e) {
+					return;
+				}
+				long late = System.nanoTime() - frameStartNano;
+				if (late < 25_000_000L || SEEN.size() >= MAX_SEEN) {
+					continue;
+				}
+				StringBuilder b = new StringBuilder();
+				StackTraceElement[] trace = game.getStackTrace();
+				for (int i = 0; i < trace.length && i < STACK_DEPTH; i++) {
+					b.append(trace[i].getClassName()).append('.').append(trace[i].getMethodName());
+					if (trace[i].getLineNumber() > 0) {
+						b.append(':').append(trace[i].getLineNumber());
+					}
+					b.append('\n');
+				}
+				long now = System.nanoTime();
+				SEEN.add(new Seen(baseEpochNanos + (now - baseNano), b.toString().strip()));
+			}
+		});
+	}
+
+	private static String context() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		//? if <26.1 {
+		boolean focused = client.isWindowFocused();
+		//?} else {
+		/*boolean focused = client.isWindowActive();
+		*///?}
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		int limit = net.veloclient.velo.client.util.FrameCaps.lastLimit();
+		return "frame limit " + (limit <= 0 || limit >= 260 ? "none" : limit) + (focused ? "" : ", window not focused")
+				+ (screen == null ? "" : ", menu open: " + screen.getClass().getSimpleName());
+	}
 
 	public static void frame() {
 		FreezeWatchdog.beat();
@@ -132,9 +188,13 @@ public final class SpikeRecorder {
 								: net.veloclient.velo.client.util.ClientCompat.currentScreen().getClass().getSimpleName());
 			}
 			frameEnd[frames] = baseEpochNanos + (now - baseNano);
+			if (frameMs[frames] >= 33f && CONTEXT.size() < 2000) {
+				CONTEXT.put(frameEnd[frames], context());
+			}
 			frames++;
 		}
 		lastFrameNano = now;
+		frameStartNano = now;
 		if (System.currentTimeMillis() >= endsAtMillis) {
 			finish();
 		}
@@ -226,8 +286,9 @@ public final class SpikeRecorder {
 				ms.length / (sum(ms) / 1000.0), median, 1000 / p99, p99, p999, max));
 		out.append(String.format(Locale.ROOT, "A spike = a frame over %.0f ms (3x the median, at least 33 ms)%n", threshold));
 		List<Spike> spikes = new ArrayList<>();
+		long firstFrame = ends[0] - (long) (ms[0] * 1_000_000L);
 		for (int i = 0; i < ms.length; i++) {
-			if (ms[i] >= threshold) {
+			if (ms[i] >= threshold && ends[i] - firstFrame >= SKIP_NANOS) {
 				spikes.add(new Spike(ends[i] - (long) (ms[i] * 1_000_000L), ends[i], ms[i], new HashMap<>(), new ArrayList<>()));
 			}
 		}
@@ -266,6 +327,10 @@ public final class SpikeRecorder {
 					}
 					case "jdk.ObjectAllocationSample" -> {
 						String frame = topFrame(e.getStackTrace(), true);
+						if (frame.startsWith(SpikeRecorder.class.getName())) {
+							// the sample taken while the recording starts carries everything allocated before it
+							break;
+						}
 						allocations.merge(frame, e.getLong("weight"), Long::sum);
 					}
 					case "jdk.ExecutionSample", "jdk.NativeMethodSample", "jdk.JavaMonitorEnter", "jdk.ThreadPark", "jdk.FileRead", "jdk.FileWrite",
@@ -297,7 +362,7 @@ public final class SpikeRecorder {
 				}
 				switch (type) {
 					case "jdk.ExecutionSample", "jdk.NativeMethodSample" -> {
-						String stack = stack(e.getStackTrace(), 10);
+						String stack = stack(e.getStackTrace(), STACK_DEPTH);
 						s.stacks.merge(stack, 1, Integer::sum);
 						allStacks.merge(stack, 1, Integer::sum);
 					}
@@ -312,6 +377,23 @@ public final class SpikeRecorder {
 					default -> s.causes.add(String.format(Locale.ROOT, "%s %.1f ms at %s", type.substring(4), (to - from) / 1e6,
 							topFrame(e.getStackTrace(), false)));
 				}
+			}
+		}
+		synchronized (SEEN) {
+			for (Seen seen : SEEN) {
+				for (Spike s : spikes) {
+					if (seen.atNanos >= s.fromNanos && seen.atNanos <= s.toNanos) {
+						s.stacks.merge(seen.stack, 1, Integer::sum);
+						allStacks.merge(seen.stack, 1, Integer::sum);
+						break;
+					}
+				}
+			}
+		}
+		for (Spike s : spikes) {
+			String context = CONTEXT.get(s.toNanos);
+			if (context != null) {
+				s.causes.add(0, context);
 			}
 		}
 		out.append(String.format(Locale.ROOT, "Garbage collection: %d runs, %.0f ms paused in total, longest pause %.1f ms%n", gcCount, gcTotal, gcMax));

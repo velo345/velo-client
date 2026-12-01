@@ -155,11 +155,32 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 							entry.getNormalMatrix(), wingColor, (x, y, z, color, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, color, u, v,
 									net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz)));
 		} else {
-			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture), (entry, consumer) -> {
+			var cutout = net.minecraft.client.render.RenderLayers.entityCutoutNoCull(texture);
+			int wearer = state.id;
+			queue.submitCustom(matrices, cutout, (entry, consumer) -> {
+				// GPU path: each half's posed shape is uploaded when it changes, each frame only the matrix goes out.
+				boolean gpu = true;
+				for (int h = 0; h < model.halves.length && gpu; h++) {
+					WingModel.Half half = model.halves[h];
+					gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry[h], MeshLod.quadIndices(half.triangles),
+							half.vertexCount(), geometry[h], 6, 0, 3, half.uv, 2, 0, null, wingColor, cutout, entry.getPositionMatrix(), drawLight,
+							net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+				}
+				if (gpu) {
+					return;
+				}
 				Matrix4f position = entry.getPositionMatrix();
 				Matrix3f normal = entry.getNormalMatrix();
-				emit(model, geometry, position, normal, (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, wingColor, u, v,
-						net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz));
+				boolean fast = true;
+				for (int h = 0; h < model.halves.length && fast; h++) {
+					WingModel.Half half = model.halves[h];
+					fast = CosmeticVertexWriter.writeQuads(consumer, MeshLod.quadIndices(half.triangles), half.vertexCount(), geometry[h], 6, 0, 3,
+							half.uv, 2, 0, 1f, 0f, position, normal, wingColor, null, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight);
+				}
+				if (!fast) {
+					emit(model, geometry, position, normal, (x, y, z, u, v, nx, ny, nz) -> consumer.vertex(x, y, z, wingColor, u, v,
+							net.minecraft.client.render.OverlayTexture.DEFAULT_UV, drawLight, nx, ny, nz));
+				}
 			});
 		}
 		if (model.shine != null && !plainWings) {
@@ -171,9 +192,17 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		if (model.effect != null && !plainWings) {
 			float seconds = pose.seconds();
 			float size = worn.settings().scale();
-			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", SHINE_TEXTURE)),
-					(entry, consumer) -> emitGlow(model, geometry, seconds, tint, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
-							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0)));
+			var glowType = net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", SHINE_TEXTURE));
+			int glowWearer = state.id;
+			queue.submitCustom(matrices, glowType, (entry, consumer) -> {
+				if (gpuGlow(model, geometry, seconds, tint, glowType, entry.getPositionMatrix(), glowWearer)) {
+					return;
+				}
+				if (!glowBulk(model, geometry, seconds, tint, entry.getPositionMatrix(), entry.getNormalMatrix(), consumer)) {
+					emitGlow(model, geometry, seconds, tint, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
+							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0));
+				}
+			});
 			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", PARTICLE_TEXTURE)),
 					(entry, consumer) -> emitParticles(model, geometry, seconds, size, tint, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
 							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0)));
@@ -457,9 +486,15 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 					net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)) {
 				return false;
 			}
-			*///?} else {
-			return false;
-			//?}
+			*///?} else if >=1.21.11 && <26.1 {
+			if (!GpuCosmetics.recordDynamic(java.util.List.of(wearer, "glow", h, model), colors, lit, half.vertexCount(), geometry[h], 6, 0, 3,
+					GLOW_UV, 0, 0, colors, 0xFFFFFFFF, (net.minecraft.client.render.RenderLayer) type, (Matrix4f) pose, 0xF000F0,
+					net.minecraft.client.render.OverlayTexture.DEFAULT_UV)) {
+				return false;
+			}
+			//?} else {
+			/*return false;
+			*///?}
 		}
 		return true;
 	}

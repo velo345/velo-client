@@ -233,7 +233,8 @@ public final class VeloNetwork {
 					continue;
 				}
 				uuid = uuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
-				entries.put(uuid, new VeloUsers.Entry(name, Json.string(user, "capeId"), Json.bool(user, "plus")));
+				entries.put(uuid, new VeloUsers.Entry(name, Json.string(user, "capeId"), Json.bool(user, "plus"),
+						Json.string(user, "wingsId"), Json.string(user, "auraId"), Json.string(user, "wear")));
 			}
 			VeloUsers.replaceAll(entries);
 		} catch (Exception e) {

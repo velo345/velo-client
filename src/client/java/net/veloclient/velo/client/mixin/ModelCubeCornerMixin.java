@@ -44,6 +44,26 @@ public abstract class ModelCubeCornerMixin {
 	private float[] velo$corners;
 	@Unique
 	private int[] velo$cornerOf;
+	// Flat copies for the direct writer (2026-12-01): each face vertex's u, v and each polygon's vertex count, so the hot
+	// loop reads two flat arrays instead of chasing polygon -> vertex records. velo$firstPolygon notices a replaced array.
+	@Unique
+	private float[] velo$uv;
+	@Unique
+	private int[] velo$polySize;
+	@Unique
+	private Object velo$firstPolygon;
+
+	// Scratch owned by the render thread: no float[] + Vector3f per cube per
+	// frame any more - those were ~18% of everything the 26.2 render thread allocated with a crowd in view. Any other
+	// thread allocates its own, exactly as before. -Dvelo.noCubeScratch=true always allocates.
+	@Unique
+	private static final boolean VELO$SCRATCH = !Boolean.getBoolean("velo.noCubeScratch");
+	@Unique
+	private static volatile Thread velo$scratchOwner;
+	@Unique
+	private static float[] velo$scratchCorners = new float[24];
+	@Unique
+	private static final Vector3f VELO$SCRATCH_VEC = new Vector3f();
 
 	@Inject(method = "compile", at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$compileSharedCorners(PoseStack.Pose pose, VertexConsumer builder, int lightCoords, int overlayCoords,
@@ -53,15 +73,26 @@ public abstract class ModelCubeCornerMixin {
 		}
 		int[] cornerOf = velo$cornerOf;
 		float[] corners = velo$corners;
-		if (cornerOf == null) {
+		if (cornerOf == null || velo$firstPolygon != (polygons.length > 0 ? polygons[0] : null)) {
 			velo$buildCorners();
 			cornerOf = velo$cornerOf;
 			corners = velo$corners;
 		}
 		int cornerCount = corners.length / 3;
 		Matrix4f matrix = pose.pose();
-		Vector3f scratch = new Vector3f();
-		float[] transformed = new float[corners.length];
+		Vector3f scratch;
+		float[] transformed;
+		Thread me = Thread.currentThread();
+		if (VELO$SCRATCH && (velo$scratchOwner == me || velo$scratchOwner == null && velo$claimScratch(me))) {
+			scratch = VELO$SCRATCH_VEC;
+			transformed = velo$scratchCorners;
+			if (transformed.length < corners.length) {
+				transformed = velo$scratchCorners = new float[corners.length];
+			}
+		} else {
+			scratch = new Vector3f();
+			transformed = new float[corners.length];
+		}
 		for (int i = 0; i < cornerCount; i++) {
 			int at = i * 3;
 			matrix.transformPosition(corners[at], corners[at + 1], corners[at + 2], scratch);
@@ -92,12 +123,60 @@ public abstract class ModelCubeCornerMixin {
 		ci.cancel();
 	}
 
+	@Unique
+	private static synchronized boolean velo$claimScratch(Thread me) {
+		// only the render thread owns the shared scratch; any other thread keeps allocating its own
+		if (velo$scratchOwner == null && "Render thread".equals(me.getName())) {
+			velo$scratchOwner = me;
+		}
+		return velo$scratchOwner == me;
+	}
+
 	// Writes every face vertex straight into reserved ENTITY-format memory, byte for byte what
 	// BufferBuilder's own entity fast path writes per vertex (26.2 only; see BulkVertexSink).
+	// The three normal bytes go out as one int (byte 35 is the format's padding, written as 0).
 	@Unique
 	private void velo$writeDirect(long pointer, PoseStack.Pose pose, float[] transformed, int[] cornerOf, int color,
 			int overlayCoords, int lightCoords, Vector3f scratch) {
 		int abgr = ARGB.toABGR(color);
+		if (!VELO$FLAT_WRITE) {
+			velo$writeDirectRecords(pointer, pose, transformed, cornerOf, abgr, overlayCoords, lightCoords, scratch);
+			return;
+		}
+		float[] uv = velo$uv;
+		int[] polySize = velo$polySize;
+		ModelPart.Polygon[] polys = polygons;
+		int k = 0;
+		for (int p = 0; p < polys.length; p++) {
+			Vector3f normal = pose.transformNormal(polys[p].normal(), scratch);
+			int packedNormal = (velo$normalByte(normal.x()) & 0xFF) | (velo$normalByte(normal.y()) & 0xFF) << 8
+					| (velo$normalByte(normal.z()) & 0xFF) << 16;
+			if (!VELO$LITTLE_ENDIAN) {
+				packedNormal = Integer.reverseBytes(packedNormal);
+			}
+			for (int end = k + polySize[p]; k < end; k++) {
+				int at = cornerOf[k] * 3;
+				MemoryUtil.memPutFloat(pointer, transformed[at]);
+				MemoryUtil.memPutFloat(pointer + 4L, transformed[at + 1]);
+				MemoryUtil.memPutFloat(pointer + 8L, transformed[at + 2]);
+				MemoryUtil.memPutInt(pointer + 12L, abgr);
+				MemoryUtil.memPutFloat(pointer + 16L, uv[k * 2]);
+				MemoryUtil.memPutFloat(pointer + 20L, uv[k * 2 + 1]);
+				MemoryUtil.memPutInt(pointer + 24L, overlayCoords);
+				MemoryUtil.memPutInt(pointer + 28L, lightCoords);
+				MemoryUtil.memPutInt(pointer + 32L, packedNormal);
+				pointer += BulkVertexSink.ENTITY_VERTEX_SIZE;
+			}
+		}
+	}
+
+	// The pre-2026-12-01 writer (per polygon / vertex record, three normal bytes): -Dvelo.noCubeFlatWrite=true.
+	@Unique
+	private static final boolean VELO$FLAT_WRITE = !Boolean.getBoolean("velo.noCubeFlatWrite");
+
+	@Unique
+	private void velo$writeDirectRecords(long pointer, PoseStack.Pose pose, float[] transformed, int[] cornerOf, int abgr,
+			int overlayCoords, int lightCoords, Vector3f scratch) {
 		int k = 0;
 		for (ModelPart.Polygon polygon : polygons) {
 			Vector3f normal = pose.transformNormal(polygon.normal(), scratch);
@@ -123,6 +202,9 @@ public abstract class ModelCubeCornerMixin {
 	}
 
 	@Unique
+	private static final boolean VELO$LITTLE_ENDIAN = java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN;
+
+	@Unique
 	private static byte velo$normalByte(float c) {
 		return (byte) ((int) (Mth.clamp(c, -1.0F, 1.0F) * 127.0F) & 0xFF);
 	}
@@ -135,6 +217,11 @@ public abstract class ModelCubeCornerMixin {
 		}
 		float[] unique = new float[vertexCount * 3];
 		int[] cornerOf = new int[vertexCount];
+		float[] uv = new float[vertexCount * 2];
+		int[] polySize = new int[polygons.length];
+		for (int p = 0; p < polygons.length; p++) {
+			polySize[p] = polygons[p].vertices().length;
+		}
 		int uniqueCount = 0;
 		int k = 0;
 		for (ModelPart.Polygon polygon : polygons) {
@@ -142,6 +229,8 @@ public abstract class ModelCubeCornerMixin {
 				float x = vertex.worldX();
 				float y = vertex.worldY();
 				float z = vertex.worldZ();
+				uv[k * 2] = vertex.u();
+				uv[k * 2 + 1] = vertex.v();
 				int found = -1;
 				for (int i = 0; i < uniqueCount; i++) {
 					int at = i * 3;
@@ -163,6 +252,9 @@ public abstract class ModelCubeCornerMixin {
 			}
 		}
 		velo$corners = java.util.Arrays.copyOf(unique, uniqueCount * 3);
+		velo$uv = uv;
+		velo$polySize = polySize;
+		velo$firstPolygon = polygons.length > 0 ? polygons[0] : null;
 		velo$cornerOf = cornerOf; // published last: a concurrent first call just builds it twice
 	}
 }

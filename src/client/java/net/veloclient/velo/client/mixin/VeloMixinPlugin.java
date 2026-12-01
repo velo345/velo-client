@@ -32,7 +32,8 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboFarmLightMixin", "TurboFarmMovingMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin",
 			"TurboFontPrepareMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",
 			"TurboHudStateAccessor", "TurboHudWholeMixin", "TurboHudCanvasMixin", "TurboHudVignetteMixin", "TurboSodiumParticleCullMixin",
-			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin");
+			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin",
+			"GpuCosmeticsMixin", "GpuCosmeticsLayerAccessor", "GpuCosmeticsSetupAccessor", "FenceBatchMixin", "FenceBatchFlipMixin");
 
 	private boolean hasVulkan;
 	private boolean renderPearl;
@@ -67,7 +68,13 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if (renderPearl && ONLY_26_2.contains(simpleName)) {
 			return false;
 		}
-		// GPU cosmetics: the Vulkan-era renderers (26.2 and 26.3) only.
+		// GPU cosmetics: the Vulkan-era renderers (26.2 and 26.3) and 1.21.11.
+		if (simpleName.startsWith("FenceBatch") && (!mc1211 || Boolean.getBoolean("velo.noFenceBatch"))) {
+			return false;
+		}
+		if ((simpleName.equals("GpuCosmeticsLayerAccessor") || simpleName.equals("GpuCosmeticsSetupAccessor")) && !mc1211) {
+			return false;
+		}
 		if (simpleName.startsWith("GpuCosmetics") && !hasVulkan) {
 			return false;
 		}

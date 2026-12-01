@@ -1,12 +1,16 @@
 package net.veloclient.legacy.dev;
 
+import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.entity.living.player.RemoteClientPlayerEntity;
 import net.minecraft.client.gui.screen.menu.TitleScreen;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.gen.WorldGeneratorType;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftClientEvents;
 import net.veloclient.legacy.VeloLegacy;
+
+import java.util.UUID;
 
 /**
  * Dev only ({@code VELO_LEGACY_TOUR=1} or {@code -Dvelo.legacyTour=true}): opens a flat creative world, takes
@@ -18,6 +22,7 @@ public final class LegacyTour {
 	public static volatile boolean forceTab;
 	private static int ticks;
 	private static boolean started;
+	private static RemoteClientPlayerEntity victim;
 
 	private LegacyTour() {
 	}
@@ -60,7 +65,42 @@ public final class LegacyTour {
 		if (ticks == 170) {
 			shot(mc, "tab");
 		}
-		if (ticks == 180) {
+		if (ticks == 181) {
+			// kill effects, five blocks ahead (-Dvelo.legacyTourKillFx=a,b)
+			mc.options.perspective = 0;
+			forceTab = false;
+			mc.player.pitch = 5;
+		}
+		String[] effects = System.getProperty("velo.legacyTourKillFx", "").split(",");
+		int slot = (ticks - 190) / 60;
+		if (ticks >= 190 && slot < effects.length && !effects[0].isEmpty()) {
+			int step = (ticks - 190) % 60;
+			if (step == 0) {
+				net.veloclient.legacy.cosmetics.LegacyKillFx.play(mc, effects[slot], mc.player.x, mc.player.y, mc.player.z + 6);
+			}
+			if (step == 18) {
+				shot(mc, "killfx-" + effects[slot]);
+			}
+			return;
+		}
+		if (Boolean.getBoolean("velo.legacyTourKillTest")) {
+			// the real trigger path: a stand-in player is hit, dies, and your equipped effect has to play there
+			if (ticks == 190) {
+				victim = new RemoteClientPlayerEntity(mc.world, new GameProfile(UUID.randomUUID(), "TourVictim"));
+				victim.setPosition(mc.player.x, mc.player.y, mc.player.z + 6);
+				mc.world.addEntity(victim);
+			} else if (ticks == 200) {
+				mc.interactionManager.attackEntity(mc.player, victim);
+			} else if (ticks == 210) {
+				victim.setHealth(0f);
+			} else if (ticks == 240) {
+				shot(mc, "killfx-real");
+			}
+			if (ticks < 245) {
+				return;
+			}
+		}
+		if (ticks >= (effects[0].isEmpty() ? 182 : 200 + 60 * effects.length)) {
 			VeloLegacy.LOGGER.info("Velo tour done");
 			mc.stop();
 		}

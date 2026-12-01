@@ -100,7 +100,8 @@ public record Diagnosis(List<Issue> issues, String crashSignature, String crashS
 			}
 
 			public String key() {
-				return "update:" + modId;
+				// a checked, exact version (ClashResolver) is its own fix: an earlier failed "update" doesn't hide it
+				return requirement != null && requirement.startsWith("id:") ? "update:" + modId + ":" + requirement : "update:" + modId;
 			}
 
 			public String target() {

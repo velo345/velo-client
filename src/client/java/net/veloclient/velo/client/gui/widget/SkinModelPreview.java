@@ -85,7 +85,7 @@ public final class SkinModelPreview {
 	/** {@code texture} returning null shows the skin your account has right now. */
 	public static ClickableWidget create(int width, int height, Supplier<Identifier> texture, BooleanSupplier slim) {
 		//? if <26.1 {
-		return new PlayerSkinWidget(width, height, MinecraftClient.getInstance().getLoadedEntityModels(), () -> {
+		return new PlayerSkinWidget(Math.max(1, width), Math.max(1, height), MinecraftClient.getInstance().getLoadedEntityModels(), () -> {
 			Identifier id = texture.get();
 			if (id == null) {
 				return currentSkin();
@@ -93,7 +93,7 @@ public final class SkinModelPreview {
 			return SkinTextures.create(new AssetInfo.TextureAssetInfo(id, id), null, null, slim.getAsBoolean() ? PlayerSkinType.SLIM : PlayerSkinType.WIDE);
 		});
 		//?} else {
-		/*return new PlayerSkinWidget(width, height, MinecraftClient.getInstance().getEntityModels(), () -> {
+		/*return new PlayerSkinWidget(Math.max(1, width), Math.max(1, height), MinecraftClient.getInstance().getEntityModels(), () -> {
 			Identifier id = texture.get();
 			if (id == null) {
 				return currentSkin();

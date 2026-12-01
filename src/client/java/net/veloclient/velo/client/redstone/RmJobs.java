@@ -289,7 +289,11 @@ public final class RmJobs {
 				}
 				case 3 -> {
 					for (Object[] e : src.entities) {
-						RmWorld.spawnEntity(level, e[4], job.x0 + (double) e[0], job.y0 + (double) e[1], job.z0 + (double) e[2], (float) e[3]);
+						// placed with its NBT moved to the paste: hanging entities by their (turned) block and facing
+						PasteEntities.Entity entity = Clip.entity(e);
+						Object tag = RmWorld.tagFromText(PasteEntities.snbt(entity, PasteEntities.placedNbt(entity, job.x0, job.y0, job.z0, null)));
+						double[] at = PasteEntities.spawnPos(entity, job.x0, job.y0, job.z0);
+						RmWorld.spawnEntity(level, tag != null ? tag : e[4], at[0], at[1], at[2], entity.yaw);
 					}
 					job.phase = 4;
 				}

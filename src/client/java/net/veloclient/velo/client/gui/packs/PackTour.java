@@ -104,6 +104,13 @@ public final class PackTour {
 		}
 	}
 
+	/** Paint over frames + Copy item on a fresh copy of the diamond sword. */
+	public static void paintOverFrames(MinecraftClient client) {
+		removeFile("minecraft:textures/item/diamond_sword.png");
+		openEditor(client, "minecraft:textures/item/diamond_sword.png", false, false);
+		editor.paintOverFramesForTour();
+	}
+
 	public static PackBrowserScreen browser() {
 		return browser;
 	}

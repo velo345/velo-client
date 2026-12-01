@@ -33,13 +33,15 @@ public final class UiPrefs {
 		return VeloPaths.config().resolve("interface.json");
 	}
 
+	private static long checkedAt;
+
 	private static Data data() {
-		long stamp;
-		try {
-			stamp = Files.exists(file()) ? Files.getLastModifiedTime(file()).toMillis() : -1;
-		} catch (Exception e) {
-			stamp = -1;
+		long now = System.currentTimeMillis();
+		if (data != null && now - checkedAt < 1000) {
+			return data; // asked every tick: the launcher's changes are seen within a second
 		}
+		checkedAt = now;
+		long stamp = net.veloclient.velo.client.util.FileStamps.stamp(file());
 		if (data == null || stamp != readStamp) {
 			readStamp = stamp;
 			Data read = null;

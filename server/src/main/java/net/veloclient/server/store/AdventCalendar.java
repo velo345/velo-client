@@ -127,7 +127,7 @@ public final class AdventCalendar {
 		boolean perfect = mode.today() == LAST_DAY && before.size() == LAST_DAY - 1;
 		JsonObject reward = describe(uuid, door(mode.today()), mode.preview());
 		if (perfect) {
-			reward.add("bonus", perfectBonus(uuid));
+			reward.add("bonus", perfectBonus(uuid, mode.preview()));
 		}
 		if (!db.claimAdvent(uuid, mode.year(), mode.today(), reward.toString())) {
 			throw new StoreService.StoreException(409, "You've already opened today's door - come back tomorrow");
@@ -160,8 +160,11 @@ public final class AdventCalendar {
 		return view(uuid, username, testDay);
 	}
 
-	/** What the door gives this player: an item they already own (or one the server doesn't know) turns into coins. */
-	private JsonObject describe(String uuid, StoreConfig.AdventDay door, boolean preview) throws Exception {
+	/**
+	 * What the door gives this player. A cosmetic they already own turns into coins worth its price (the client says
+	 * so, from {@code instead}); one the server doesn't know turns into the door's own coin amount.
+	 */
+	JsonObject describe(String uuid, StoreConfig.AdventDay door, boolean preview) throws Exception {
 		JsonObject reward = new JsonObject();
 		reward.addProperty("day", door.day());
 		String type = door.type() == null ? "coins" : door.type();
@@ -170,9 +173,10 @@ public final class AdventCalendar {
 				CosmeticsService.Item item = store.cosmetics() == null ? null : store.cosmetics().item(door.id());
 				boolean owned = item != null && !preview && store.database().owns(uuid, door.id());
 				if (item == null || owned) {
+					int coins = owned && item.price > 0 ? item.price : Math.max(100, door.amount());
 					reward.addProperty("type", "coins");
-					reward.addProperty("amount", Math.max(100, door.amount()));
-					reward.addProperty("name", Math.max(100, door.amount()) + " Coins");
+					reward.addProperty("amount", coins);
+					reward.addProperty("name", coins + " Coins");
 					if (item != null) {
 						reward.addProperty("instead", item.name);
 					}
@@ -212,19 +216,17 @@ public final class AdventCalendar {
 		return reward;
 	}
 
-	private JsonObject perfectBonus(String uuid) throws Exception {
+	/** The extra behind the last door for a calendar with no missed day: the item, or its price if already owned. */
+	JsonObject perfectBonus(String uuid, boolean preview) throws Exception {
 		StoreConfig.Advent advent = config();
 		CosmeticsService.Item item = advent.perfectItem == null || store.cosmetics() == null ? null : store.cosmetics().item(advent.perfectItem);
-		if (item != null && !store.database().owns(uuid, item.id)) {
-			JsonObject bonus = describe(uuid, new StoreConfig.AdventDay(LAST_DAY, "item", item.id, advent.perfectCoins, 0), false);
-			bonus.addProperty("perfect", true);
-			return bonus;
+		JsonObject bonus = describe(uuid, item != null
+				? new StoreConfig.AdventDay(LAST_DAY, "item", item.id, advent.perfectCoins, 0)
+				: new StoreConfig.AdventDay(LAST_DAY, "coins", null, advent.perfectCoins, 0), preview);
+		if (bonus.has("instead")) {
+			// the launcher shows only the bonus's name, so the reason goes in there
+			bonus.addProperty("name", bonus.get("name").getAsString() + " (you already own " + item.name + ")");
 		}
-		JsonObject bonus = new JsonObject();
-		bonus.addProperty("day", LAST_DAY);
-		bonus.addProperty("type", "coins");
-		bonus.addProperty("amount", advent.perfectCoins);
-		bonus.addProperty("name", advent.perfectCoins + " Coins");
 		bonus.addProperty("perfect", true);
 		return bonus;
 	}

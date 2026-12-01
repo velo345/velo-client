@@ -27,6 +27,58 @@
   {
    "id": "backflip",
    "name": "Backflip"
+  },
+  {
+   "id": "gangnam_style",
+   "name": "Gangnam Style"
+  },
+  {
+   "id": "macarena",
+   "name": "Macarena"
+  },
+  {
+   "id": "hiphop_groove",
+   "name": "Hip Hop Groove"
+  },
+  {
+   "id": "chicken_dance",
+   "name": "Chicken Dance"
+  },
+  {
+   "id": "twerk",
+   "name": "Twerk"
+  },
+  {
+   "id": "uprock",
+   "name": "Uprock"
+  },
+  {
+   "id": "soul_spin",
+   "name": "Soul Spin"
+  },
+  {
+   "id": "freestyle",
+   "name": "Freestyle"
+  },
+  {
+   "id": "swing_dance",
+   "name": "Swing Dance"
+  },
+  {
+   "id": "loser",
+   "name": "Loser"
+  },
+  {
+   "id": "pushups",
+   "name": "Push-Ups"
+  },
+  {
+   "id": "snow_angel",
+   "name": "Snow Angel"
+  },
+  {
+   "id": "shiver",
+   "name": "Brrr!"
   }
  ]
 }

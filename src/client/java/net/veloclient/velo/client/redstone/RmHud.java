@@ -216,6 +216,10 @@ public final class RmHud {
 	private static void message(DrawContext context, int w, int h) {
 		String text = RmState.message();
 		String job = RmJobs.status();
+		String commandJob = ServerPaste.status();
+		if (commandJob != null) {
+			job = commandJob;
+		}
 		String route = Wiring.progressText();
 		String line = route != null ? route : job != null ? job + "  (End stops)" : text;
 		if (line == null) {
@@ -229,6 +233,11 @@ public final class RmHud {
 		boolean error = route == null && job == null && RmState.messageIsError();
 		VeloDraw.fillRounded(context, x - 6, y - 3, tw + 12, 14, 4, 0xC0101016);
 		RmHud.text(context, shown, x, y, error ? 0xFFFF7070 : route != null || job != null ? 0xFFFFD84A : 0xFF8FE3A8);
+		if (route == null && commandJob != null) {
+			// progress of a paste going out by command
+			context.fill(x - 4, y + 13, x + tw + 4, y + 15, 0x80101016);
+			context.fill(x - 4, y + 13, x - 4 + (int) ((tw + 8) * ServerPaste.progress()), y + 15, 0xFFFFD84A);
+		}
 	}
 
 	private static long lookCheckedAt;
@@ -709,6 +718,10 @@ public final class RmHud {
 			if (Placements.following() != null) {
 				return "Aim where it goes  ·  Shift+scroll rotates  ·  left click locks it in place  ·  right click cancels";
 			}
+			if (tool == RmState.Tool.SELECT && ServerPaste.use()) {
+				return "Left click corner 1  ·  right click corner 2  ·  Ctrl+C copies, Ctrl+V pastes, Delete erases, Ctrl+Z undoes"
+						+ " (by command)";
+			}
 			if (tool == RmState.Tool.SELECT && !RedstoneMode.canEdit()) {
 				return "Select an area to save as a schematic  ·  left click corner 1  ·  right click corner 2  ·  Shift+scroll grows"
 						+ " the side you look at";
@@ -854,7 +867,8 @@ public final class RmHud {
 				// Build
 				cy = section(draw, context, x, cy, "BUILD");
 				int buildY = cy;
-				boolean single = RedstoneMode.canEdit();
+				boolean single = RedstoneMode.canPaste();
+				boolean byCommand = ServerPaste.use();
 				draw.add(() -> {
 					int mw = 72;
 					labelButton(context, x + 8, buildY, mw, "materials", "Materials", "What you need to build it",
@@ -865,14 +879,14 @@ public final class RmHud {
 					VeloDraw.fillRounded(context, px, buildY, pw, 26, 6, single ? (hover ? 0xFFD04040 : 0xFFB83030) : 0xFF2A2A33);
 					String label = single ? "Paste into world" : "Build by hand";
 					RmHud.text(context, label, px + (pw - RmHud.width(label)) / 2, buildY + 5, TEXT);
-					String note = single ? "Ctrl+Z undoes it" : "middle click picks blocks";
+					String note = byCommand ? "by /setblock + /fill  ·  Ctrl+Z undoes it" : single ? "Ctrl+Z undoes it" : "middle click picks blocks";
 					RmHud.text(context, VeloUi.trim(note, pw - 6), px + (pw - Math.min(RmHud.width(note), pw - 6)) / 2,
 							buildY + 15, single ? 0xFFFFD0D0 : MUTED);
 					hit(px, buildY, pw, 26, () -> {
-						if (RedstoneMode.canEdit()) {
+						if (RedstoneMode.canPaste()) {
 							RmOps.paste(p.view(), p.x, p.y, p.z);
 						} else {
-							RmState.error("Pasting needs singleplayer creative - build it by hand using the preview (middle click picks blocks)");
+							RmState.error(RedstoneMode.pasteBlocker() + " - build it by hand using the preview (middle click picks blocks)");
 						}
 					}, null);
 				});

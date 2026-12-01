@@ -6,7 +6,20 @@ public final class FrameCaps {
 	private FrameCaps() {
 	}
 
+	private static volatile int lastLimit;
+
+	/** The limit last applied (for the lag recorder's report). */
+	public static int lastLimit() {
+		return lastLimit;
+	}
+
 	public static int apply(int vanilla) {
+		int limit = limit(vanilla);
+		lastLimit = limit;
+		return limit;
+	}
+
+	private static int limit(int vanilla) {
 		if (ParkedGame.waiting()) {
 			return ParkedGame.frameCap(vanilla);
 		}

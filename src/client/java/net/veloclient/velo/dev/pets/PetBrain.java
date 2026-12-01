@@ -176,10 +176,8 @@ final class PetBrain {
 			yaw = playerA;
 			roll = 0;
 			loopT += dt;
-			sampleLoop(a, "idle", loopT);
-			sampleLoop(b, "move", loopT);
 			float k = smooth(((float) speed - 1f) / 4f);
-			a.blendTowards(b, k);
+			gait(k, dt);
 			frame.identity().rotateY(playerA).translate(rideX, rideLift, rideZ).scale(unit * ride);
 			fx.clear();
 			addFx("idle", loopFrame("idle"), 1 - k);
@@ -320,15 +318,14 @@ final class PetBrain {
 		// ---- this frame's pose ----
 		if (scene == null) {
 			loopT += dt;
-			sampleLoop(a, "idle", loopT);
-			sampleLoop(b, "move", loopT);
 			float k = model.flies() ? smooth((spPx - 22) / 40) : smooth((spPx - 6) / 18);
-			a.blendTowards(b, k);
+			gait(k, dt);
 			frame.identity().translate((float) (x - px), (float) (y - py), (float) (z - pz)).rotateY(yaw).rotateZ(roll).scale(unit);
 			fx.clear();
 			addFx("idle", loopFrame("idle"), 1 - k);
 			addFx("move", loopFrame("move"), k);
 		} else {
+			gaitAge = 1f; // the loops are sampled afresh once the scene is over
 			PetModel.Clip clip = model.clips.get(scene);
 			float length = clip.seconds(model.fps);
 			float t = sceneT;
@@ -473,6 +470,40 @@ final class PetBrain {
 		lastPy = py;
 		lastPz = pz;
 		lastYaw = headYaw;
+	}
+
+	private PetPose gaitPose;
+	private float gaitAge = 1f;
+	private float gaitMix;
+
+	/**
+	 * The idle and move loops mixed by {@code k}, into {@link #a}. Only the loops that show are sampled, and the skeleton
+	 * at most 120 times a second - at hundreds of FPS, sampling both every frame was the pet's biggest cost (a player's
+	 * recording, 2026-11-30: ~3% of the render thread). Where the pet stands still moves every frame.
+	 */
+	private void gait(float k, float dt) {
+		if (gaitPose == null) {
+			gaitPose = new PetPose(model);
+		}
+		gaitAge += dt;
+		if (gaitAge < 1f / 120f && Math.abs(k - gaitMix) < 0.05f) {
+			a.copyFrom(gaitPose);
+			return;
+		}
+		if (k < 1) {
+			sampleLoop(a, "idle", loopT);
+		}
+		if (k > 0) {
+			sampleLoop(b, "move", loopT);
+		}
+		if (k >= 1) {
+			a.copyFrom(b);
+		} else {
+			a.blendTowards(b, k);
+		}
+		gaitPose.copyFrom(a);
+		gaitAge = 0;
+		gaitMix = k;
 	}
 
 	private void sampleLoop(PetPose into, String name, float t) {

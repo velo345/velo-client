@@ -151,6 +151,11 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		x2 = Math.round(b.x);
 		y2 = Math.round(b.y);
 		//?}
+		// A HUD element scaled or squeezed to nothing (or a tiny window) gives an empty or inverted box; the picture-in-
+		// picture texture is made from it and a negative size crashes the game with OpenGL error 1281 (VELO-232).
+		if (x2 - x1 < 2 || y2 - y1 < 2) {
+			return;
+		}
 		boolean armor = hideArmor;
 		hideArmor = false;
 		try {
@@ -214,6 +219,9 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		x2 = Math.round(b.x);
 		y2 = Math.round(b.y);
 		//?}
+		if (x2 - x1 < 2 || y2 - y1 < 2) {
+			return;   // too small a window: an empty or inverted box would make a negative-size texture (VELO-232)
+		}
 
 		if (player == null) {
 			// No world yet (title screen): your skin and cosmetics on a bare render state.

@@ -58,6 +58,9 @@ public final class CrosshairManager {
 		EquipState state = ConfigManager.load("crosshair-equip", EquipState.class, new EquipState(null));
 		equippedId = fresh ? equippedId : state.equippedId();
 		seedCenteredPresets(fresh);
+		if (fresh && equippedId != null && state.equippedId() == null) {
+			equip(equippedId); // saved, or the first crosshair is gone again after a restart; never over a real choice
+		}
 	}
 
 	public static Map<String, CrosshairDefinition> library() {

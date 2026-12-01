@@ -43,12 +43,18 @@ public final class GpuCosmetics {
 		com.mojang.blaze3d.buffers.GpuBuffer buffer;
 		int quadCount;
 		Object version;
+		long usedFrame;
 	}
+
+	// frame counter, moved on after each frame's draws
+	private static long frame;
 
 	private static final java.util.LinkedHashMap<Object, Dynamic> DYNAMIC = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(java.util.Map.Entry<Object, Dynamic> eldest) {
-			if (size() > 96) {
+			// never a buffer queued for this frame: closing it would pull it out from under its draw (a crowd needs
+			// well over a hundred in one frame)
+			if (size() > 256 && eldest.getValue().usedFrame != frame) {
 				if (eldest.getValue().buffer != null) {
 					eldest.getValue().buffer.close();
 				}
@@ -96,6 +102,7 @@ public final class GpuCosmetics {
 		}
 		try {
 			Dynamic dyn = DYNAMIC.computeIfAbsent(key, k -> new Dynamic());
+			dyn.usedFrame = frame;
 			Runnable upload = null;
 			if (dyn.version != version || dyn.buffer == null || dyn.quadCount != quads.length / 4) {
 				int count = quads.length;
@@ -153,6 +160,7 @@ public final class GpuCosmetics {
 
 	// Whatever is left at the end of the feature pass (a phase without vanilla geometry of its own).
 	public static void flushAll() {
+		frame++; // everything recorded so far has been drawn: its buffers may be evicted again
 		if (PENDING.isEmpty()) {
 			return;
 		}
@@ -325,12 +333,18 @@ public final class GpuCosmetics {
 		com.mojang.renderpearl.api.buffers.GpuBuffer buffer;
 		int quadCount;
 		Object version;
+		long usedFrame;
 	}
+
+	// frame counter, moved on after each frame's draws
+	private static long frame;
 
 	private static final java.util.LinkedHashMap<Object, Dynamic> DYNAMIC = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(java.util.Map.Entry<Object, Dynamic> eldest) {
-			if (size() > 96) {
+			// never a buffer queued for this frame: closing it would pull it out from under its draw (a crowd needs
+			// well over a hundred in one frame)
+			if (size() > 256 && eldest.getValue().usedFrame != frame) {
 				if (eldest.getValue().buffer != null) {
 					eldest.getValue().buffer.close();
 				}
@@ -388,6 +402,7 @@ public final class GpuCosmetics {
 		}
 		try {
 			Dynamic dyn = DYNAMIC.computeIfAbsent(key, k -> new Dynamic());
+			dyn.usedFrame = frame;
 			int count = quads.length;
 			if (dyn.buffer == null || dyn.quadCount != count / 4) {
 				if (dyn.buffer != null) {
@@ -459,6 +474,7 @@ public final class GpuCosmetics {
 
 	// End of the feature pass: anything not drawn (no opaque custom group this frame) is dropped - it has no pass to go into.
 	public static void flushAll() {
+		frame++; // everything recorded so far has been drawn: its buffers may be evicted again
 		PENDING.clear();
 	}
 
@@ -506,8 +522,285 @@ public final class GpuCosmetics {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
 		}
 	}
-	*///?} else {
-	public static boolean record(Object meshIdentity, int[] quads, float[] data, float scale, float squeeze, Object type, Object pose,
+	*///?} else if >=1.21.11 && <26.1 {
+	private static final int STRIDE = 36; // VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL
+	private static volatile boolean failed = Boolean.getBoolean("velo.cpuCosmetics");
+	private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline glowPipeline;
+
+	private record GpuMesh(com.mojang.blaze3d.buffers.GpuBuffer vertices, int quadCount) {
+	}
+
+	private record Draw(GpuMesh mesh, net.minecraft.client.render.RenderLayer type, boolean blended, org.joml.Matrix4f pose, int light,
+			int overlay, int argb, Runnable upload) {
+	}
+
+	// A mesh whose shape changes (wings): one buffer per wearer and part, rewritten only when the shape object changes.
+	private static final class Dynamic {
+		com.mojang.blaze3d.buffers.GpuBuffer buffer;
+		int quadCount;
+		Object version;
+		long usedFrame;
+	}
+
+	// frame counter, moved on after each frame's draws
+	private static long frame;
+
+	private static final java.util.LinkedHashMap<Object, Dynamic> DYNAMIC = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(java.util.Map.Entry<Object, Dynamic> eldest) {
+			// never a buffer queued for this frame: closing it would pull it out from under its draw (a crowd needs
+			// well over a hundred in one frame)
+			if (size() > 256 && eldest.getValue().usedFrame != frame) {
+				if (eldest.getValue().buffer != null) {
+					eldest.getValue().buffer.close();
+				}
+				return true;
+			}
+			return false;
+		}
+	};
+
+	private record MeshKey(Object mesh, float squeeze) {
+	}
+
+	private static final java.util.Map<MeshKey, GpuMesh> MESHES = new java.util.HashMap<>();
+	private static final java.util.List<Draw> PENDING = new java.util.ArrayList<>();
+	// A shader pack through Iris draws entities its own way: cosmetics take the CPU path then.
+	private static final boolean IRIS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris");
+
+	// Notes a draw of a bodywear-style mesh (8 floats per vertex: position, normal, uv; {@code quads} = corner indices) for
+	// this frame. False when it can't go through the GPU path - then the caller writes the vertices as before.
+	public static boolean record(Object meshIdentity, int[] quads, float[] data, float scale, float squeeze,
+			net.minecraft.client.render.RenderLayer type, org.joml.Matrix4f pose, int light, int overlay) {
+		if (failed || !enabled || IRIS || quads.length == 0 || quads.length % 4 != 0 || offscreen() || !ready(type)) {
+			return false;
+		}
+		try {
+			MeshKey key = new MeshKey(meshIdentity, squeeze);
+			GpuMesh mesh = MESHES.get(key);
+			if (mesh == null) {
+				mesh = upload(quads, data, scale, squeeze);
+				MESHES.put(key, mesh);
+			}
+			PENDING.add(new Draw(mesh, type, type.getRenderPipeline().getBlendFunction().isPresent(), new org.joml.Matrix4f(pose), light,
+					overlay, 0xFFFFFFFF, null));
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// A changing mesh (wings and their glow): {@code version} is the shape object - a new one means new vertices.
+	public static boolean recordDynamic(Object key, Object version, int[] quads, int vertexCount, float[] data, int stride, int posOff, int nrmOff,
+			float[] uv, int uvStride, int uvOff, int[] colors, int argb, net.minecraft.client.render.RenderLayer type, org.joml.Matrix4f pose,
+			int light, int overlay) {
+		if (failed || !enabled || IRIS || quads.length == 0 || quads.length % 4 != 0 || offscreen() || !ready(type)) {
+			return false;
+		}
+		try {
+			Dynamic dyn = DYNAMIC.computeIfAbsent(key, k -> new Dynamic());
+			dyn.usedFrame = frame;
+			Runnable upload = null;
+			if (dyn.version != version || dyn.buffer == null || dyn.quadCount != quads.length / 4) {
+				int count = quads.length;
+				if (dyn.buffer == null || dyn.quadCount != count / 4) {
+					if (dyn.buffer != null) {
+						dyn.buffer.close();
+					}
+					dyn.buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo cosmetic (animated)",
+							com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, (long) count * STRIDE);
+					dyn.quadCount = count / 4;
+				}
+				dyn.version = version;
+				com.mojang.blaze3d.buffers.GpuBuffer target = dyn.buffer;
+				// written in flush, outside any render pass
+				upload = () -> {
+					java.nio.ByteBuffer bytes = org.lwjgl.system.MemoryUtil.memAlloc(count * STRIDE);
+					try {
+						fill(bytes, quads, data, stride, posOff, nrmOff, uv, uvStride, uvOff, colors, 1f, 0f);
+						bytes.flip();
+						com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(target.slice(), bytes);
+					} finally {
+						org.lwjgl.system.MemoryUtil.memFree(bytes);
+					}
+				};
+			}
+			PENDING.add(new Draw(new GpuMesh(dyn.buffer, dyn.quadCount), type, type.getRenderPipeline().getBlendFunction().isPresent(),
+					new org.joml.Matrix4f(pose), light, overlay, argb, upload));
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// Right after vanilla's render dispatcher built its entity geometry: the opaque cosmetics, then the glow over them.
+	public static void flush(boolean translucentPhase) {
+		flushAll();
+	}
+
+	public static void flushAll() {
+		frame++; // everything recorded so far has been drawn: its buffers may be evicted again
+		if (PENDING.isEmpty()) {
+			return;
+		}
+		if (failed || offscreen()) {
+			PENDING.clear();
+			return;
+		}
+		try {
+			for (Draw draw : PENDING) {
+				if (draw.upload() != null) {
+					draw.upload().run();
+				}
+			}
+			draw(false);
+			draw(true);
+		} catch (Throwable t) {
+			fail(t);
+		} finally {
+			PENDING.clear();
+		}
+	}
+
+	private static void draw(boolean blended) {
+		var system = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS);
+		org.joml.Matrix4f view = new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix());
+		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+		for (Draw draw : PENDING) {
+			if (draw.blended() != blended) {
+				continue;
+			}
+			int c = draw.argb();
+			int overlayU = draw.overlay() & 0xFFFF;
+			int overlayV = draw.overlay() >>> 16;
+			var transforms = uniforms.write(new org.joml.Matrix4f(view).mul(draw.pose()),
+					new org.joml.Vector4f((c >> 16 & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c & 0xFF) / 255f, (c >>> 24) / 255f),
+					new org.joml.Vector3f(draw.light() & 0xFFFF, draw.light() >>> 16, overlayU + overlayV * 16), draw.pose());
+			// the layer's own textures (and lightmap / overlay) and target, as vanilla's draw would bind them
+			net.minecraft.client.render.RenderSetup setup = ((net.veloclient.velo.client.mixin.GpuCosmeticsLayerAccessor) (Object) draw.type()).velo$setup();
+			var textures = setup.resolveTextures();
+			var target = ((net.veloclient.velo.client.mixin.GpuCosmeticsSetupAccessor) (Object) setup).velo$outputTarget().getFramebuffer();
+			int indexCount = draw.mesh().quadCount() * 6;
+			var indexBuffer = system.getIndexBuffer(indexCount);
+			try (var pass = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo cosmetics",
+					target.getColorAttachmentView(), java.util.OptionalInt.empty(),
+					target.useDepthAttachment ? target.getDepthAttachmentView() : null, java.util.OptionalDouble.empty())) {
+				pass.setPipeline(blended ? glowPipeline() : pipeline());
+				com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+				pass.setUniform("DynamicTransforms", transforms);
+				for (var texture : textures.entrySet()) {
+					pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
+				}
+				pass.setVertexBuffer(0, draw.mesh().vertices());
+				pass.setIndexBuffer(indexBuffer, system.getIndexType());
+				pass.drawIndexed(0, 0, indexCount, 1);
+			}
+		}
+	}
+
+	private static boolean offscreen() {
+		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
+				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
+	}
+
+	// Checked before anything is kept for the GPU: a pipeline that doesn't compile (a pack replacing core/entity, a mod
+	// changing shader loading) would draw nothing - the cosmetics must then take the CPU path. Compiled once, then a lookup.
+	private static boolean ready(net.minecraft.client.render.RenderLayer type) {
+		try {
+			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+			if (!device.precompilePipeline(type.getRenderPipeline().getBlendFunction().isPresent() ? glowPipeline() : pipeline()).isValid()) {
+				fail(new IllegalStateException("Velo cosmetic pipeline doesn't compile"));
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+		return !failed;
+	}
+
+	private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline() {
+		if (pipeline == null) {
+			// vanilla's entity_cutout_no_cull with the cosmetic vertex shader
+			pipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.minecraft.client.gl.RenderPipelines.ENTITY_SNIPPET)
+					.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/cosmetic_cutout"))
+					.withVertexShader(net.minecraft.util.Identifier.of("velo-client", "core/gpu_cosmetic_1211"))
+					.withShaderDefine("ALPHA_CUTOUT", 0.1f)
+					.withShaderDefine("PER_FACE_LIGHTING")
+					.withSampler("Sampler1")
+					.withCull(false)
+					.build();
+		}
+		return pipeline;
+	}
+
+	// vanilla's eyes pipeline (emissive, alpha-blended, no depth write) with the cosmetic vertex shader - wing glow
+	private static com.mojang.blaze3d.pipeline.RenderPipeline glowPipeline() {
+		if (glowPipeline == null) {
+			glowPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.minecraft.client.gl.RenderPipelines.TRANSFORMS_PROJECTION_FOG_SNIPPET)
+					.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/cosmetic_glow"))
+					.withVertexShader(net.minecraft.util.Identifier.of("velo-client", "core/gpu_cosmetic_1211"))
+					.withFragmentShader("core/entity")
+					.withShaderDefine("EMISSIVE")
+					.withShaderDefine("NO_OVERLAY")
+					.withShaderDefine("NO_CARDINAL_LIGHTING")
+					.withSampler("Sampler0")
+					.withBlend(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)
+					.withDepthWrite(false)
+					.withVertexFormat(net.minecraft.client.render.VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL,
+							com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS)
+					.build();
+		}
+		return glowPipeline;
+	}
+
+	// The mesh in its own space, scaled (and slim-arm squeezed) like the CPU path does it, one quad per 4 corners.
+	private static GpuMesh upload(int[] quads, float[] data, float scale, float squeeze) {
+		int count = quads.length;
+		java.nio.ByteBuffer bytes = org.lwjgl.system.MemoryUtil.memAlloc(count * STRIDE);
+		try {
+			fill(bytes, quads, data, 8, 0, 3, data, 8, 6, null, scale, squeeze); // EmoteProps layout: x y z, nx ny nz, u v
+			bytes.flip();
+			var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo cosmetic mesh",
+					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, bytes);
+			return new GpuMesh(buffer, count / 4);
+		} finally {
+			org.lwjgl.system.MemoryUtil.memFree(bytes);
+		}
+	}
+
+	// ENTITY-format vertices (36 bytes) for the corners in {@code quads}; light and overlay come from the draw's uniform.
+	private static void fill(java.nio.ByteBuffer bytes, int[] quads, float[] data, int stride, int posOff, int nrmOff, float[] uv, int uvStride,
+			int uvOff, int[] colors, float scale, float squeeze) {
+		for (int v : quads) {
+			int i = v * stride;
+			float x = data[i + posOff];
+			if (squeeze != 0) {
+				x = squeeze + (x - squeeze) * 0.75f;
+			}
+			bytes.putFloat(x * scale).putFloat(data[i + posOff + 1] * scale).putFloat(data[i + posOff + 2] * scale);
+			int c = colors == null ? 0xFFFFFFFF : colors[v];      // per-vertex colour (glow), else white; the draw's tint on top
+			bytes.putInt(c & 0xFF00FF00 | (c >> 16) & 0xFF | (c & 0xFF) << 16);
+			int iu = v * uvStride + uvOff;
+			bytes.putFloat(uv[iu]).putFloat(uv[iu + 1]);
+			bytes.putInt(0);
+			bytes.putInt(0);
+			float nx = data[i + nrmOff], ny = data[i + nrmOff + 1], nz = data[i + nrmOff + 2];
+			float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+			float inv = len > 1e-6f ? 127f / len : 0f;
+			bytes.put((byte) (int) (nx * inv)).put((byte) (int) (ny * inv)).put((byte) (int) (nz * inv)).put((byte) 0);
+		}
+	}
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
+		}
+	}
+	//?} else {
+	/*public static boolean record(Object meshIdentity, int[] quads, float[] data, float scale, float squeeze, Object type, Object pose,
 			int light, int overlay) {
 		return false;
 	}
@@ -522,5 +815,5 @@ public final class GpuCosmetics {
 
 	public static void flushAll() {
 	}
-	//?}
+	*///?}
 }

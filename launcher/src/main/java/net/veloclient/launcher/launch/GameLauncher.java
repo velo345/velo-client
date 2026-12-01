@@ -53,13 +53,18 @@ public final class GameLauncher {
 
 	/** @param quickPlayServerAddress nullable "host:port" - when present, launches straight into that server via Mojang's Quick Play Multiplayer feature instead of to the title screen. */
 	public static LaunchResult launch(Instance instance, MinecraftSession session, LaunchProgressListener progressListener, String quickPlayServerAddress) throws IOException {
-		// Instant Play: a hidden game of this exact profile is already waiting at its title screen - show it.
-		LaunchResult adopted = InstantPlay.adopt(instance, session, quickPlayServerAddress);
-		if (adopted != null) {
-			progressListener.onPhase("Starting Minecraft...");
-			return adopted;
+		InstantPlay.playStarting();   // no second, hidden game while this one is on its way
+		try {
+			// Instant Play: a hidden game of this exact profile is already waiting at its title screen - show it.
+			LaunchResult adopted = InstantPlay.adopt(instance, session, quickPlayServerAddress);
+			if (adopted != null) {
+				progressListener.onPhase("Starting Minecraft...");
+				return adopted;
+			}
+			return launch(instance, session, progressListener, quickPlayServerAddress, false);
+		} finally {
+			InstantPlay.playStarted();
 		}
-		return launch(instance, session, progressListener, quickPlayServerAddress, false);
 	}
 
 	/** Instant Play: starts the game hidden (no window, low priority) so a later Play only has to show it. */

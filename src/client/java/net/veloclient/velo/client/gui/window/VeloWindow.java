@@ -400,9 +400,19 @@ public abstract class VeloWindow extends Screen {
 			holeCorners(context, hole, surface);
 		}
 		if (style.equals("glass")) {
-			// a soft sheen across the top, like frosted glass catching light
-			context.fillGradient(windowX + 1, windowY + 1, windowX + windowWidth - 1, windowY + Math.min(windowHeight, 90),
-					VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x14 * openProgress)), 0x00FFFFFF);
+			// a soft sheen across the top, like frosted glass catching light - kept inside the rounded corners (a plain
+			// rectangle showed square corners over the round ones, VELO-130)
+			int sheenBottom = windowY + Math.min(windowHeight, 90);
+			int split = Math.min(sheenBottom, windowY + radius);
+			int top = Math.round(0x14 * openProgress);
+			int mid = Math.round(top * (1f - (split - windowY - 1) / (float) Math.max(1, sheenBottom - windowY - 1)));
+			if (split > windowY + 1 && windowWidth > radius * 2) {
+				context.fillGradient(windowX + radius, windowY + 1, windowX + windowWidth - radius, split,
+						VeloUi.withAlpha(0xFFFFFFFF, top), VeloUi.withAlpha(0xFFFFFFFF, mid));
+			}
+			if (sheenBottom > split) {
+				context.fillGradient(windowX + 1, split, windowX + windowWidth - 1, sheenBottom, VeloUi.withAlpha(0xFFFFFFFF, mid), 0x00FFFFFF);
+			}
 		} else if (style.equals("glow") || style.equals("neon")) {
 			// the accent rises from the header line
 			context.fillGradient(windowX + 1, windowY + 1, windowX + windowWidth - 1, windowY + HEADER_HEIGHT,

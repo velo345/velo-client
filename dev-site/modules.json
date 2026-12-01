@@ -624,6 +624,12 @@
   "category": "pvp"
  },
  {
+  "id": "opponent-armor",
+  "name": "Opponent Armor",
+  "description": "Tints other players' armor by durability (green to red, flashing when almost broken) and can show their armor % above their head or on your HUD.",
+  "category": "pvp"
+ },
+ {
   "id": "own-name-tag",
   "name": "Own Name Tag",
   "description": "See your own name tag - badge and name style included - in third person (F5).",
@@ -795,6 +801,12 @@
   "id": "small-caps",
   "name": "Small Caps",
   "description": "Renders chat, action bar and Velo's own HUD text in small capitals instead of normal case, each toggleable separately.",
+  "category": "qol"
+ },
+ {
+  "id": "sound-volume",
+  "name": "Sound Volume",
+  "description": "A volume slider for every single sound - lightning at 20 %, rain at 100 %. Search, groups and a preview button.",
   "category": "qol"
  },
  {

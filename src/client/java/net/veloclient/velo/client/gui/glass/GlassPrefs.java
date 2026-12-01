@@ -50,22 +50,14 @@ public final class GlassPrefs {
 			}
 			checkedAt = now;
 			long time;
-			try {
-				time = Files.exists(file()) ? Files.getLastModifiedTime(file()).toMillis() : -1;
-			} catch (Exception e) {
-				return;
-			}
+			time = net.veloclient.velo.client.util.FileStamps.stamp(file());
 			if (time == fileTime) {
 				return;
 			}
 		}
 		loaded = true;
 		checkedAt = System.currentTimeMillis();
-		try {
-			fileTime = Files.exists(file()) ? Files.getLastModifiedTime(file()).toMillis() : -1;
-		} catch (Exception e) {
-			fileTime = -1;
-		}
+		fileTime = net.veloclient.velo.client.util.FileStamps.stamp(file());
 		try {
 			if (Files.exists(file())) {
 				JsonObject o = new Gson().fromJson(Files.readString(file(), StandardCharsets.UTF_8), JsonObject.class);

@@ -1,0 +1,60 @@
+package net.veloclient.velo.client.mixin;
+
+import org.spongepowered.asm.mixin.Mixin;
+//? if >=26.1 {
+/*import net.minecraft.client.particle.Particle;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+*///?}
+
+/**
+ * Velo Turbo - no new block position per particle per frame (26.x).
+ *
+ * <p>Every frame, every visible particle asks for its light with {@code BlockPos.containing(x, y, z)} - a fresh object
+ * per particle per frame, even when the light itself is cached (the bundled particle mod caches the light value but not
+ * the position lookup in front of it). With fire or smoke on screen that was ~20% of all memory the 26.2 render thread
+ * allocated (profiled 2026-12-01), i.e. more frequent GC pauses = worse 1% lows. The position is only read (chunk loaded?
+ * light at?), never kept, so the render thread reuses one mutable position with the same floor()ed coordinates. Any other
+ * thread (async particle ticking) gets a fresh position exactly like vanilla. Off with {@code -Dvelo.noParticlePosReuse=true}.
+ */
+//? if >=26.1 {
+/*@Mixin(value = Particle.class, priority = 500)
+public abstract class ParticleLightPosMixin {
+
+	// priority 500: if another mod redirects the same call, its redirect wins and this one steps aside
+
+	@Unique
+	private static final boolean VELO$ON = !Boolean.getBoolean("velo.noParticlePosReuse");
+	@Unique
+	private static final BlockPos.Mutable VELO$POS = new BlockPos.Mutable();
+	@Unique
+	private static volatile Thread velo$owner;
+
+	@Redirect(method = "getLightCoords", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"), require = 0)
+	private BlockPos velo$reusePos(double x, double y, double z) {
+		Thread me = Thread.currentThread();
+		Thread owner = velo$owner;
+		if (VELO$ON && (owner == me || owner == null && velo$claim(me))) {
+			return VELO$POS.set(Mth.floor(x), Mth.floor(y), Mth.floor(z));
+		}
+		return BlockPos.containing(x, y, z);
+	}
+
+	@Unique
+	private static synchronized boolean velo$claim(Thread me) {
+		// only the render thread may own the shared position; particle ticking on another thread never claims it
+		if (velo$owner == null && "Render thread".equals(me.getName())) {
+			velo$owner = me;
+		}
+		return velo$owner == me;
+	}
+}
+*///?} else {
+@Mixin(net.minecraft.client.render.WorldRenderer.class)
+public abstract class ParticleLightPosMixin {
+}
+//?}

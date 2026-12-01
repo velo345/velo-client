@@ -1139,4 +1139,186 @@ public final class RmWorld {
 		return null;
 	}
 	*///?}
+
+	// ---- pasting by command on a server (see ServerPaste / CommandPaste) ----
+
+	/** Keys of block entity data that are never sent: where it is and what it is come with the command. */
+	private static final java.util.Set<String> POSITION_KEYS = java.util.Set.of("id", "x", "y", "z", "keepPacked");
+
+	//? if <26.1 {
+	/** Whether the server lets you run this command (node path from the root, e.g. "setblock", "pos", "block", "strict"). */
+	public static boolean hasCommand(String... path) {
+		var handler = net.minecraft.client.MinecraftClient.getInstance().getNetworkHandler();
+		if (handler == null) {
+			return false;
+		}
+		com.mojang.brigadier.tree.CommandNode<?> node = handler.getCommandDispatcher().getRoot().getChild(path[0]);
+		if (node == null) {
+			node = handler.getCommandDispatcher().getRoot().getChild("minecraft:" + path[0]);
+		}
+		for (int i = 1; i < path.length && node != null; i++) {
+			node = node.getChild(path[i]);
+		}
+		return node != null;
+	}
+
+	/** Sends a command (without the slash) to the server as if typed. */
+	public static void sendCommand(String command) {
+		var handler = net.minecraft.client.MinecraftClient.getInstance().getNetworkHandler();
+		if (handler != null) {
+			handler.sendChatCommand(command);
+		}
+	}
+
+	/** Whether this client has the chunk at block x / z loaded. */
+	public static boolean chunkLoaded(int x, int z) {
+		var world = net.minecraft.client.MinecraftClient.getInstance().world;
+		return world != null && world.getChunkManager().isChunkLoaded(x >> 4, z >> 4);
+	}
+
+	/** {lowest, highest} buildable y of the level you're in. */
+	public static int[] buildLimits() {
+		var world = net.minecraft.client.MinecraftClient.getInstance().world;
+		return world == null ? new int[] {-64, 319} : new int[] {world.getBottomY(), world.getBottomY() + world.getHeight() - 1};
+	}
+
+	public static boolean hasBlockEntity(Object level, int x, int y, int z) {
+		return w(level).getBlockEntity(pos(x, y, z)) != null;
+	}
+
+	/** A block entity with an inventory (the client never gets its items, so they can't be restored by command). */
+	public static boolean isContainer(Object level, int x, int y, int z) {
+		return w(level).getBlockEntity(pos(x, y, z)) instanceof net.minecraft.inventory.Inventory;
+	}
+
+	/** Block entity data as top-level keys with SNBT values (list entries split out), for commands; null when empty. */
+	public static CommandPaste.Data commandData(Object tag) {
+		if (!(tag instanceof net.minecraft.nbt.NbtCompound compound)) {
+			return null;
+		}
+		List<String> keys = new ArrayList<>();
+		List<String> values = new ArrayList<>();
+		List<List<String>> elements = new ArrayList<>();
+		for (String key : compound.getKeys()) {
+			if (POSITION_KEYS.contains(key)) {
+				continue;
+			}
+			var value = compound.get(key);
+			keys.add(key);
+			values.add(String.valueOf(value));
+			List<String> parts = null;
+			if (value instanceof net.minecraft.nbt.NbtList list) {
+				parts = new ArrayList<>();
+				for (Object element : (java.util.List<?>) list) {
+					parts.add(String.valueOf(element));
+				}
+			}
+			elements.add(parts);
+		}
+		return keys.isEmpty() ? null : new CommandPaste.Data(keys, values, elements);
+	}
+
+	/** Translation keys in a chat message and its parts (command feedback is matched by key, not by language). */
+	public static List<String> messageKeys(Object message) {
+		List<String> out = new ArrayList<>();
+		messageKeys(message, out, 0);
+		return out;
+	}
+
+	private static void messageKeys(Object message, List<String> out, int depth) {
+		if (!(message instanceof net.minecraft.text.Text part) || depth > 4) {
+			return;
+		}
+		if (part.getContent() instanceof net.minecraft.text.TranslatableTextContent translatable) {
+			out.add(translatable.getKey());
+		}
+		for (var sibling : part.getSiblings()) {
+			messageKeys(sibling, out, depth + 1);
+		}
+	}
+	//?} else {
+	/*public static boolean hasCommand(String... path) {
+		var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+		if (connection == null) {
+			return false;
+		}
+		com.mojang.brigadier.tree.CommandNode<?> node = connection.getCommands().getRoot().getChild(path[0]);
+		if (node == null) {
+			node = connection.getCommands().getRoot().getChild("minecraft:" + path[0]);
+		}
+		for (int i = 1; i < path.length && node != null; i++) {
+			node = node.getChild(path[i]);
+		}
+		return node != null;
+	}
+
+	public static void sendCommand(String command) {
+		var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+		if (connection != null) {
+			connection.sendCommand(command);
+		}
+	}
+
+	public static boolean chunkLoaded(int x, int z) {
+		var level = net.minecraft.client.Minecraft.getInstance().level;
+		return level != null && level.getChunkSource().hasChunk(x >> 4, z >> 4);
+	}
+
+	public static int[] buildLimits() {
+		var level = net.minecraft.client.Minecraft.getInstance().level;
+		return level == null ? new int[] {-64, 319} : new int[] {level.getMinY(), level.getMinY() + level.getHeight() - 1};
+	}
+
+	public static boolean hasBlockEntity(Object level, int x, int y, int z) {
+		return w(level).getBlockEntity(pos(x, y, z)) != null;
+	}
+
+	public static boolean isContainer(Object level, int x, int y, int z) {
+		return w(level).getBlockEntity(pos(x, y, z)) instanceof net.minecraft.world.Container;
+	}
+
+	public static CommandPaste.Data commandData(Object tag) {
+		if (!(tag instanceof net.minecraft.nbt.CompoundTag compound)) {
+			return null;
+		}
+		List<String> keys = new ArrayList<>();
+		List<String> values = new ArrayList<>();
+		List<List<String>> elements = new ArrayList<>();
+		for (String key : compound.keySet()) {
+			if (POSITION_KEYS.contains(key)) {
+				continue;
+			}
+			var value = compound.get(key);
+			keys.add(key);
+			values.add(String.valueOf(value));
+			List<String> parts = null;
+			if (value instanceof net.minecraft.nbt.ListTag list) {
+				parts = new ArrayList<>();
+				for (Object element : (java.util.List<?>) list) {
+					parts.add(String.valueOf(element));
+				}
+			}
+			elements.add(parts);
+		}
+		return keys.isEmpty() ? null : new CommandPaste.Data(keys, values, elements);
+	}
+
+	public static List<String> messageKeys(Object message) {
+		List<String> out = new ArrayList<>();
+		messageKeys(message, out, 0);
+		return out;
+	}
+
+	private static void messageKeys(Object message, List<String> out, int depth) {
+		if (!(message instanceof net.minecraft.network.chat.Component part) || depth > 4) {
+			return;
+		}
+		if (part.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents translatable) {
+			out.add(translatable.getKey());
+		}
+		for (var sibling : part.getSiblings()) {
+			messageKeys(sibling, out, depth + 1);
+		}
+	}
+	*///?}
 }

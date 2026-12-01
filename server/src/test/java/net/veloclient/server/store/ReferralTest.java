@@ -22,7 +22,7 @@ class ReferralTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		db = new StoreDatabase(dir.resolve("store.db"));
-		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null, null), Set.of(), null, null, query -> null);
+		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(), null, null, query -> null);
 	}
 
 	/** Plays {@code seconds} of in-game time today (heartbeats a minute apart). */

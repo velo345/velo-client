@@ -96,7 +96,7 @@ public final class VeloSkin {
 		}
 		if (isTitle(w)) {
 			var textRenderer = MinecraftClient.getInstance().textRenderer;
-			Text title = MenuKit.uiBold(w.getMessage().getString());   // never cut: labels are sized to vanilla's narrower font
+			Text title = MenuKit.uiBold(MenuKit.plainLabel(w.getMessage().getString(), ""));   // never cut: labels are sized to vanilla's narrower font
 			MenuKit.text(context, textRenderer, title, w.getX() + (w.getWidth() - MenuKit.width(textRenderer, title)) / 2,
 					w.getY() + (w.getHeight() - 8) / 2, MenuKit.TEXT);
 			return true;
@@ -114,7 +114,7 @@ public final class VeloSkin {
 				: net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0x26FFFFFF, (MenuKit.accent() & 0x00FFFFFF) | 0xCC000000, t));
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		// Velo's UI font like every other Velo menu (the label's own colours / formatting don't carry over)
-		Text label = MenuKit.fit(textRenderer, MenuKit.ui(w.getMessage().getString()), width - 10);
+		Text label = MenuKit.fit(textRenderer, MenuKit.ui(MenuKit.plainLabel(w.getMessage().getString(), "")), width - 10);
 		int color = !w.active ? MenuKit.TEXT_3 : MenuKit.TEXT;
 		MenuKit.text(context, textRenderer, label, x + (width - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, color);
 		return true;

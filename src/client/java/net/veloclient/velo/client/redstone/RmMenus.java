@@ -53,7 +53,10 @@ final class RmMenus {
 		}));
 		items.add(new RmHud.MenuItem("Clear selection", "Backspace", RmState::clearSelection, null));
 		items.add(SEPARATOR);
-		items.add(RmHud.MenuItem.of("Stop running paste", RmJobs::cancelCurrent));
+		items.add(RmHud.MenuItem.of("Stop running paste", () -> {
+			RmJobs.cancelCurrent();
+			ServerPaste.cancel();
+		}));
 		return items;
 	}
 
@@ -88,6 +91,8 @@ final class RmMenus {
 	}
 
 	private static final int[] SPEEDS = {1000, 5000, 20_000, 100_000, 0};
+	/** Commands per tick when pasting on a server: 20 is safe on most servers (plugins may kick for more). */
+	private static final int[] SERVER_SPEEDS = {5, 10, 20, 40, 80};
 
 	static List<RmHud.MenuItem> settings() {
 		RmSettings.Data s = RmSettings.get();
@@ -98,6 +103,14 @@ final class RmMenus {
 				i++;
 			}
 			s.pasteSpeed = SPEEDS[(i + 1) % SPEEDS.length];
+			RmSettings.save();
+		}, null));
+		items.add(new RmHud.MenuItem("Server paste speed", s.serverCommandsPerTick + " commands/tick", () -> {
+			int i = 0;
+			while (i < SERVER_SPEEDS.length && SERVER_SPEEDS[i] != s.serverCommandsPerTick) {
+				i++;
+			}
+			s.serverCommandsPerTick = SERVER_SPEEDS[(i + 1) % SERVER_SPEEDS.length];
 			RmSettings.save();
 		}, null));
 		items.add(new RmHud.MenuItem("Skip air when pasting / moving / stacking", null, () -> {

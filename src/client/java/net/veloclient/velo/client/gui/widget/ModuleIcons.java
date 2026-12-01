@@ -32,7 +32,7 @@ public final class ModuleIcons {
 			"time-weather-fog", "small-caps", "kill-effects", "input-sampler", "background-queue", "friends", "totem-counter", "shader-cache",
 			"hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "world-map",
 			"boss-bar", "shulker-preview", "better-f3", "spawn-radius", "simulation-distance",
-			"old-animations", "hit-color", "hit-particles", "cooldowns", "health-indicator", "enemy-effects", "enemy-hunger",
+			"old-animations", "hit-color", "hit-particles", "cooldowns", "health-indicator", "enemy-effects", "enemy-hunger", "opponent-armor",
 			"target-hud", "combo-counter", "reach-display", "pot-counter", "anti-farm-lag", "item-position",
 			"damage-numbers", "hit-sounds", "auto-gg", "height-limit", "speed-hud", "direction-hud", "arrow-counter",
 			"low-health-warning", "low-fire", "clips", "fight-recap", "party-ping", "server-overlays", "player-levels", "mode-presets", "chat-tweaks", "hopper-speed", "fast-grow", "hud-style", "wings-cosmetics", "aura-cosmetics",
@@ -40,7 +40,7 @@ public final class ModuleIcons {
 			"attack-indicator", "auto-reconnect", "chunk-load-profiler", "entity-detail", "fly-speed", "free-look",
 			"module-profiler", "nick-hider", "phantom", "render-culling", "velo-network", "screen-stretch",
 			"hide-foliage", "container-animations", "emoji-chat", "anti-coords-leak", "anti-deepslate", "velo-shaders",
-			"no-break-particles", "totem-pops", "emotes", "media-player", "lyrics", "tier-tagger");
+			"no-break-particles", "totem-pops", "emotes", "media-player", "lyrics", "tier-tagger", "sound-volume");
 
 	private ModuleIcons() {
 	}

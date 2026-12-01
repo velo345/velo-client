@@ -27,11 +27,18 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import author_dances  # noqa: E402
 import author_emotes  # noqa: E402
+import dance_kit  # noqa: E402
 import emote_specs  # noqa: E402
 
 # 2026-11-24 (owner): the unreleased emotes are gone for good - only what the Store sells is built
 RELEASED = {"wave", "cheer", "bow", "shrug", "heart", "facepalm", "backflip"}
+# 2026-11-28: the new dances, built one by one (status testing: only the owner hands them out until they are released)
+RELEASED |= {"gangnam_style", "macarena", "hiphop_groove", "chicken_dance", "twerk", "uprock", "soul_spin"}
+# 2026-11-30
+RELEASED |= {"freestyle", "swing_dance", "loser", "pushups"}
+RELEASED |= {"snow_angel", "shiver"}
 emote_specs.EMOTES = [e for e in emote_specs.EMOTES if e["id"] in RELEASED]
 import import_emotes as ie  # noqa: E402
 import make_sounds  # noqa: E402
@@ -68,8 +75,107 @@ def source_frames(src, clip_db, beat):
         a = int(round(start * FPS))
         b = len(frames) if end is None else min(len(frames), int(round(end * FPS)) + 1)
         return frames[a:b]
+    if kind == "mixamo":
+        gltf, accessor = ie.read_glb(HERE / "work/mixamo" / f"{src[1]}.glb")
+        frames = ie.retarget(ie.Clip(gltf, accessor, gltf["animations"][0]), bends=True)
+        a = int(round(src[2] * FPS)) if len(src) > 2 and src[2] else 0
+        b = int(round(src[3] * FPS)) + 1 if len(src) > 3 and src[3] else len(frames)
+        return frames[a:b]
+    if kind == "seq":
+        return sequence([source_frames(("mixamo", name), clip_db, beat) for name in src[1]])
+    if kind == "dance":
+        return dance_kit.render(author_dances.DANCES[src[1]](), FPS, ie.euler_continuous)
     fn, duration = author_emotes.AUTHORED[src[1]](beat or 0.45)
     return author_emotes.render(fn, duration, FPS, ie.euler_continuous)
+
+
+def sequence(parts, seconds=0.15):
+    """Mixamo clips played one after the other as one motion: each starts where the last one ended on the ground, the
+    angles stay on one branch across the joins, and the whole ends where it began."""
+    out = [list(map(list, f)) for f in parts[0]]
+    last_start = 0
+    for part in parts[1:]:
+        part = np.array(part, dtype=float)
+        here = np.array(out[-1], dtype=float)
+        # the feet's pivots (rows 4, 5) say where the player is; rows 6.. are elbows / knees, not positions
+        for column in (0, 2):
+            part[:, :6, column] += here[4:6, column].mean() - part[0, 4:6, column].mean()
+        previous = here
+        for frame in part:
+            for row in range(len(frame)):
+                frame[row, 3:] = ie.euler_continuous(euler_matrix(*frame[row, 3:]), previous[row, 3:])
+            previous = frame
+        last_start = len(out)
+        out, _ = crossfade(out, part.tolist(), seconds)
+        last_start = min(last_start, len(out) - len(part))
+    # walk the leftover distance back during the last clip, so he stands up on the spot he started from
+    out = np.array(out, dtype=float)
+    for column in (0, 2):
+        drift = out[-1, 4:6, column].mean() - out[0, 4:6, column].mean()
+        ramp = np.clip((np.arange(len(out)) - last_start) / max(1, len(out) - 1 - last_start), 0, 1)
+        out[:, :6, column] -= (drift * ramp)[:, None]
+    return np.round(out, 3).tolist()
+
+
+FLOOR = 24.0
+LIMB_OFFSETS = {2: (-3, -2, -2), 3: (-1, -2, -2), 4: (-2, 0, -2), 5: (-2, 0, -2)}
+
+
+def limb_points(frame, row):
+    """The corners of a bendy arm / leg (rows 2..5 with its elbow / knee row), in model pixels."""
+    pivot = np.array(frame[row][:3])
+    ox, oy, oz = LIMB_OFFSETS[row]
+    bend = frame[row + 4]
+    upper = euler_matrix(*bend[3:])
+    lower = upper @ euler_matrix(bend[0], 0.0, 0.0) @ euler_matrix(0.0, 0.0, bend[2])
+    joint = np.array([0.0, oy + 6, 0.0])
+    corners = [np.array([ox + 4 * i, oy + 6 * j, oz + 4 * k]) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+    return np.array([pivot + upper @ c for c in corners]
+                    + [pivot + upper @ joint + lower @ (c + [0, 6, 0] - joint) for c in corners])
+
+
+def tilt_frame(frame, pivot, angle):
+    """The whole figure turned about a left-right axis through {@code pivot}; positive raises the head end."""
+    turn = euler_matrix(-angle, 0.0, 0.0)
+    for row in range(len(frame)):
+        if row < 6:
+            frame[row, :3] = pivot + turn @ (frame[row, :3] - pivot)
+        frame[row, 3:] = ie.euler_continuous(turn @ euler_matrix(*frame[row, 3:]), frame[row, 3:])
+
+
+def hands_on_floor(frames):
+    """Push-ups: a Minecraft arm is longer than a real one, so the planted hands would go through the floor. The body is
+    inclined about the toes instead, as far as it takes for hands and feet to both rest on it."""
+    out = np.array(frames, dtype=float)
+    angles = np.zeros(len(out))
+    toes = []
+    for k, frame in enumerate(out):
+        legs = np.concatenate([limb_points(frame, 4), limb_points(frame, 5)])
+        hands = np.concatenate([limb_points(frame, 2), limb_points(frame, 3)])
+        low = legs[legs[:, 1] > legs[:, 1].max() - 1.5]
+        toe = np.array([0.0, low[:, 1].max(), low[:, 2].max()])
+        hand = hands[np.argmax(hands[:, 1])]
+        toes.append(toe)
+        depth = hand[1] - FLOOR
+        reach = toe[2] - hand[2]
+        if depth > 0 and reach > 6:
+            angles[k] = min(np.radians(32), np.arcsin(np.clip(depth / np.hypot(reach, depth), 0, 1)))
+    # eased over a few frames, so the incline comes and goes without a step
+    soft = np.convolve(np.pad(angles, 3, mode="edge"), np.ones(7) / 7, mode="valid")
+    for k, frame in enumerate(out):
+        tilt_frame(frame, toes[k], soft[k])
+        # what is still under the floor (while getting down and up) is lifted out
+        points = np.concatenate([limb_points(frame, row) for row in (2, 3, 4, 5)])
+        sink = points[:, 1].max() - FLOOR
+        angles[k] = max(0.0, sink - 0.5)
+    lift = np.convolve(np.pad(angles, 3, mode="edge"), np.ones(7) / 7, mode="valid")
+    out[:, :6, 1] -= lift[:, None]
+    return np.round(out, 3).tolist()
+
+
+def euler_matrix(x, y, z):
+    """Rz(z) Ry(y) Rx(x), the order ModelPart applies its angles."""
+    return author_emotes.rot((x, y, z))
 
 
 def crossfade(a, b, seconds=0.3):
@@ -162,7 +268,7 @@ def music_entry(emote_id, spec_music, loop_seconds, beats, duration):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(MUSIC_OUT / f"{emote_id}.ogg"), "-ac", "1", "-b:a", "80k",
                     str(WEB_MUSIC / f"{emote_id}.mp3")], check=True)
     make_sounds.update_sounds_json({f"emote.music.{emote_id}": {"sounds": [
-        {"name": f"velo-client:emote/music/{emote_id}", "stream": True, "attenuation_distance": 32}]}})
+        {"name": f"velo-client:emote/music/{emote_id}", "stream": False, "attenuation_distance": 32}]}})
     event = {"t": 0, "music": f"emote.music.{emote_id}", "volume": 1.0}
     if every:
         event["every"] = round(every, 4)
@@ -202,10 +308,12 @@ def build(spec, clip_db):
         else:
             frames, at = crossfade(frames, part)
             starts.append(at)
+    if spec.get("hands_on_floor"):
+        frames = hands_on_floor(frames)
     raw_frames = frames
     beats = None
     remap = None
-    authored = all(s[0] == "authored" for s in spec["src"])
+    authored = all(s[0] in ("authored", "dance") for s in spec["src"])
     if loop and beat and not authored:
         frames, beats, remap = ms.sync_loop(frames, FPS, beat)
     elif loop:
@@ -235,6 +343,10 @@ def build(spec, clip_db):
         events.insert(0, event)
     events = sorted((e for e in events if e["t"] <= duration + 1e-6), key=lambda e: e["t"])
     data = {"id": emote_id, "name": spec["name"], "fps": round(fps, 5), "loop": loop, "frames": frames, "events": events}
+    if frames and len(frames[0]) > 6:
+        # rows 6..9 are the elbows / knees (game: bendy limbs where supported, straight rows 0..5 everywhere else)
+        data["frames"] = [f[:6] for f in frames]
+        data["bends"] = [[v for r in f[6:10] for v in (r[0], r[2], r[3], r[4], r[5])] for f in frames]
     if credit:
         data["credit"] = credit
     return data
@@ -288,7 +400,7 @@ def upsert_seed(built):
         item = items.get(item_id)
         new = item is None
         if new:
-            item = {"id": item_id, "type": "emote", "status": "released", "rev": 1}
+            item = {"id": item_id, "type": "emote", "status": spec.get("status", "released"), "rev": 1}
             seed["items"].append(item)
             items[item_id] = item
         item.update({"name": spec["name"], "description": spec["desc"], "price": spec["price"],

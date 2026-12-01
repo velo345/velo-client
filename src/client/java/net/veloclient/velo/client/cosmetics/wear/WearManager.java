@@ -345,8 +345,11 @@ public final class WearManager {
 				EmoteProps.Mesh mesh = readMesh(type.files().get("mesh"));
 				EmoteProps.Mesh mirrored = type.mirrorBone() != null ? readMesh(type.files().get("mesh_l")) : null;
 				if (mesh != null && (type.mirrorBone() == null || mirrored != null)) {
+					// built before locking: simplifying takes tens of milliseconds per copy, and the render thread takes this
+					// lock every frame (a 177 ms freeze in a player's recording, 2026-11-30)
+					Model built = new Model(mesh, mirrored, lod(mesh), lod(mirrored), lowLod(mesh), lowLod(mirrored));
 					synchronized (WearManager.class) {
-						MODELS.put(id, new Model(mesh, mirrored, lod(mesh), lod(mirrored), lowLod(mesh), lowLod(mirrored)));
+						MODELS.put(id, built);
 					}
 				}
 			} catch (Exception e) {

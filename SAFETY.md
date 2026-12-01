@@ -54,6 +54,7 @@ grep -rn "sendPacket\|ClientPlayerEntity#setVelocity\|noClip" src/
 | Enemy Effects | PvP | Check Server Rules | Shows other players' potion effects from data the server already sends. Opponent information. |
 | Health Indicator | PvP | Check Server Rules | Shows other players' hearts from data the server already sends. Opponent information. |
 | Target HUD | PvP | Check Server Rules | Health, armor and distance of the player you're fighting, from data the server already sends. Opponent information. |
+| Opponent Armor | PvP | Check Server Rules | Tints other players' armor by the durability the server already sends with their equipment (like a durability resource pack), optionally with their armor % above their head or on the HUD. Shows "?" when a server hides it - never estimated. Opponent information. |
 | Damage Numbers | PvP | Check Server Rules | Shows damage other players take from their health changes. Opponent information. |
 | Reach Display | PvP | Check Server Rules | Draws your own attack range. It doesn't change reach, but some servers count range helpers as an advantage. |
 | Minimap | HUD | Check Server Rules | Draws the chunks your client already has loaded, nothing beyond render distance. Many servers still don't allow minimaps, so check first. |

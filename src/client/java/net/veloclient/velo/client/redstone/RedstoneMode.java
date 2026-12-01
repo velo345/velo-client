@@ -40,6 +40,7 @@ public final class RedstoneMode {
 				exit();
 			}
 			altRDown = altR;
+			ServerPaste.tick();
 			RmInput.tick();
 		});
 		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> RmRender.world());
@@ -49,6 +50,7 @@ public final class RedstoneMode {
 			Timeline.discardAll();
 			RmJobs.cancelAll();
 			RmOps.reset();
+			ServerPaste.reset();
 			TickControls.exit();
 			Placements.clear();
 			active = false;
@@ -86,8 +88,10 @@ public final class RedstoneMode {
 		toolSlot = true;
 		lastHotbarSlot = RmWorld.selectedSlot();
 		AxiomCompat.leaveToolSlot();
-		RmState.info(canEdit()
+		RmState.info(canEdit() && !ServerPaste.use()
 				? "Redstone Mode - tools are in slot 0 (press 0 or scroll past the hotbar), tap Alt for the menu"
+				: ServerPaste.use()
+				? "Redstone Mode - slot 0 selects; you're OP in creative, so schematics and Ctrl+V paste here by /setblock and /fill"
 				: "Redstone Mode - slot 0 selects an area to save as a schematic; editing tools need singleplayer creative");
 	}
 
@@ -107,6 +111,22 @@ public final class RedstoneMode {
 	 */
 	public static boolean canEdit() {
 		return RmWorld.singleplayer() && RmWorld.creative();
+	}
+
+	/**
+	 * Whether pasting (schematics, Ctrl+V), erasing and undoing them work: with editing rights directly, or on a server where
+	 * you're OP in creative by commands ({@link ServerPaste}).
+	 */
+	public static boolean canPaste() {
+		return canEdit() || ServerPaste.use();
+	}
+
+	/** Why pasting doesn't work here (null when it does). */
+	public static String pasteBlocker() {
+		if (canPaste()) {
+			return null;
+		}
+		return RmWorld.singleplayer() ? "Pasting needs creative mode" : ServerPaste.blocker();
 	}
 
 	public static boolean toolAllowed(RmState.Tool tool) {

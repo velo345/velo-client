@@ -41,7 +41,7 @@
 			"id": "emotes",
 			"name": "Emotes",
 			"tag": "EMOTE COLLECTION",
-			"description": "Wave, cheer, bow, backflip and more - every emote with its own effects and sounds. Hold B in game for your emote wheel; other Velo players see them too."
+			"description": "Dances with real music, trolls, celebrations - every emote with its own effects, sounds and props. Hold B in game for your emote wheel; other Velo players see and hear them too."
 		},
 		{
 			"id": "kill_effects",
@@ -274,7 +274,8 @@
 				"mesh": "wings/candycane.vmesh",
 				"texture": "wings/candycane.png",
 				"preview": "wings/candycane_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_snowdrift",
@@ -960,6 +961,42 @@
 			}
 		},
 		{
+			"id": "cape_snow_globe",
+			"type": "cape",
+			"name": "Snow Globe",
+			"description": "A glass snow globe with a snowman, a lamp-lit cottage and drifting snow, on a mahogany stand.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "yuletide",
+			"files": {
+				"gif": "capes/snow_globe.gif"
+			}
+		},
+		{
+			"id": "cape_evergreen",
+			"type": "cape",
+			"name": "Evergreen",
+			"description": "A decorated tree turning in 3D: glass baubles, chasing fairy lights, a gold star and presents.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "yuletide",
+			"files": {
+				"gif": "capes/evergreen.gif"
+			}
+		},
+		{
+			"id": "cape_hearth",
+			"type": "cape",
+			"name": "Cozy Hearth",
+			"description": "A crackling fireplace on Christmas Eve: stockings, candles, a wreath and fairy lights.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "yuletide",
+			"files": {
+				"gif": "capes/hearth.gif"
+			}
+		},
+		{
 			"id": "cape_velo_staff",
 			"rev": 2,
 			"type": "cape",
@@ -1142,14 +1179,15 @@
 				"mesh": "wings/ice_star.vmesh",
 				"texture": "wings/ice_star.png",
 				"preview": "wings/ice_star_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "emote_wave",
 			"type": "emote",
 			"name": "Wave",
 			"description": "A big friendly wave that leaves a trail of sparkles and chimes.",
-			"price": 250,
+			"price": 600,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#7cc8ff",
@@ -1163,7 +1201,7 @@
 			"type": "emote",
 			"name": "Cheer",
 			"description": "Both arms up - confetti blasts out of your hands.",
-			"price": 300,
+			"price": 900,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#ffcf5c",
@@ -1177,7 +1215,7 @@
 			"type": "emote",
 			"name": "Bow",
 			"description": "A formal bow inside a spiral of magic that bursts as you bend.",
-			"price": 250,
+			"price": 900,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#b98cff",
@@ -1191,7 +1229,7 @@
 			"type": "emote",
 			"name": "Shrug",
 			"description": "Who knows? A shrug, a puff of confusion and a big question mark.",
-			"price": 200,
+			"price": 500,
 			"status": "released",
 			"collection": "emotes",
 			"accent": "#b0b4c0",
@@ -1207,7 +1245,7 @@
 			"rev": 2,
 			"name": "Heart",
 			"description": "Make a big heart with your arms - and hearts rain down around you.",
-			"price": 300,
+			"price": 800,
 			"collection": "emotes",
 			"accent": "#ff4f7b",
 			"files": {
@@ -1221,7 +1259,7 @@
 			"rev": 2,
 			"name": "Facepalm",
 			"description": "When your teammate does THAT. Slap, sigh, sweat drop.",
-			"price": 200,
+			"price": 500,
 			"collection": "emotes",
 			"accent": "#9ab0c8",
 			"files": {
@@ -1235,7 +1273,7 @@
 			"rev": 2,
 			"name": "Backflip",
 			"description": "A clean backflip with a trail off your feet and a stuck landing.",
-			"price": 350,
+			"price": 1200,
 			"collection": "emotes",
 			"accent": "#cfe8ff",
 			"files": {
@@ -1655,8 +1693,8 @@
 		},
 		{
 			"id": "wear_sneakers",
-			"rev": 2,
-			"hash": "c797e72c317a6ffe",
+			"rev": 3,
+			"hash": "858870a9555f4121",
 			"type": "wear",
 			"name": "High-Tops",
 			"description": "Red high-top sneakers with white soles and laces.",
@@ -1725,8 +1763,8 @@
 		},
 		{
 			"id": "wear_beanie",
-			"rev": 3,
-			"hash": "6a2c6d6a90b3a0fd",
+			"rev": 4,
+			"hash": "0e602dbbb756f90d",
 			"type": "wear",
 			"name": "Knit Beanie",
 			"description": "A cosy knitted beanie with a fold-up cuff and a fluffy pompom on top.",
@@ -1747,8 +1785,8 @@
 		},
 		{
 			"id": "wear_cat_ears",
-			"rev": 2,
-			"hash": "84cda47b69383e7c",
+			"rev": 3,
+			"hash": "b851bfe7f5f26877",
 			"type": "wear",
 			"name": "Cat Ears",
 			"description": "Fluffy black cat ears with pink insides, on a thin headband.",
@@ -1769,8 +1807,8 @@
 		},
 		{
 			"id": "wear_bunny_ears",
-			"rev": 2,
-			"hash": "ecef60992ed3ad53",
+			"rev": 3,
+			"hash": "6a8261c557c05f1e",
 			"type": "wear",
 			"name": "Bunny Ears",
 			"description": "Tall soft bunny ears in white and pink.",
@@ -1791,8 +1829,8 @@
 		},
 		{
 			"id": "wear_round_glasses",
-			"rev": 3,
-			"hash": "a6ad4c890da788e3",
+			"rev": 4,
+			"hash": "1f18459bba75c0a1",
 			"type": "wear",
 			"name": "Round Glasses",
 			"description": "Thin round golden wire frames - instant study mode.",
@@ -1813,8 +1851,8 @@
 		},
 		{
 			"id": "wear_backpack",
-			"rev": 3,
-			"hash": "aaa96bf36b33ee6e",
+			"rev": 4,
+			"hash": "5af73aeed49f0c1d",
 			"type": "wear",
 			"name": "Adventure Pack",
 			"description": "A trusty green adventure backpack with a front pocket and buckles.",
@@ -1835,8 +1873,8 @@
 		},
 		{
 			"id": "wear_aviators",
-			"rev": 3,
-			"hash": "4424c520c7ccbf30",
+			"rev": 4,
+			"hash": "f792ecb11fc23625",
 			"type": "wear",
 			"name": "Aviators",
 			"description": "Gold-framed aviator sunglasses with dark lenses - recolour the frame.",
@@ -1879,8 +1917,8 @@
 		},
 		{
 			"id": "wear_combat_boots",
-			"rev": 2,
-			"hash": "19c01a1b4bc2e5c2",
+			"rev": 3,
+			"hash": "9623e493fffb1737",
 			"type": "wear",
 			"name": "Combat Boots",
 			"description": "Tall black leather boots with a chunky lug sole.",
@@ -1903,8 +1941,8 @@
 		},
 		{
 			"id": "wear_cowboy_hat",
-			"rev": 2,
-			"hash": "f74b1392eda23640",
+			"rev": 3,
+			"hash": "ebdb4f5d95a2fb51",
 			"type": "wear",
 			"name": "Cowboy Hat",
 			"description": "A leather cowboy hat with a curled brim and a pinched crown. Yeehaw.",
@@ -1925,8 +1963,8 @@
 		},
 		{
 			"id": "wear_crown",
-			"rev": 2,
-			"hash": "00d2e6a2c19f4f66",
+			"rev": 3,
+			"hash": "d8a313d8a062a8ae",
 			"type": "wear",
 			"name": "Royal Crown",
 			"description": "A golden crown with eight points and rubies and sapphires all the way round.",
@@ -1947,8 +1985,8 @@
 		},
 		{
 			"id": "wear_cyber_visor",
-			"rev": 3,
-			"hash": "6035f444011d8e62",
+			"rev": 4,
+			"hash": "aecf98ff532db67c",
 			"type": "wear",
 			"name": "Cyber Visor",
 			"description": "A wrap-around visor with a glowing cyan light strip.",
@@ -2013,8 +2051,8 @@
 		},
 		{
 			"id": "wear_diver_watch",
-			"rev": 2,
-			"hash": "5c37e0a3d6edc0eb",
+			"rev": 3,
+			"hash": "161f3313ddbd66d8",
 			"type": "wear",
 			"name": "Diver Watch",
 			"description": "A steel diver watch with a blue bezel and a deep blue dial.",
@@ -2059,8 +2097,8 @@
 		},
 		{
 			"id": "wear_fox_ears",
-			"rev": 2,
-			"hash": "cc582b2d5e598d7c",
+			"rev": 3,
+			"hash": "6f17adb8d04f82e6",
 			"type": "wear",
 			"name": "Fox Ears",
 			"description": "Orange fox ears with cream insides and dark tips.",
@@ -2081,8 +2119,8 @@
 		},
 		{
 			"id": "wear_gold_watch",
-			"rev": 2,
-			"hash": "3d438860c6ce7bd3",
+			"rev": 3,
+			"hash": "ab2779299edb61e3",
 			"type": "wear",
 			"name": "Gold Watch",
 			"description": "A solid gold watch with a champagne dial.",
@@ -2103,8 +2141,8 @@
 		},
 		{
 			"id": "wear_heart_glasses",
-			"rev": 3,
-			"hash": "4bb2cf3a5bec149a",
+			"rev": 4,
+			"hash": "e16baf671882ec39",
 			"type": "wear",
 			"name": "Heart Glasses",
 			"description": "Pink heart-shaped sunglasses. Love is in the air.",
@@ -2125,8 +2163,8 @@
 		},
 		{
 			"id": "wear_jetpack",
-			"rev": 2,
-			"hash": "dbe91182cfc91469",
+			"rev": 3,
+			"hash": "feef4bee80c4045d",
 			"type": "wear",
 			"name": "Jetpack",
 			"description": "Twin red rocket tanks with flames at the nozzles.",
@@ -2147,8 +2185,8 @@
 		},
 		{
 			"id": "wear_katana_back",
-			"rev": 2,
-			"hash": "bd2289a11ea83e74",
+			"rev": 3,
+			"hash": "b3304ef10b4e8b3f",
 			"type": "wear",
 			"name": "Katana",
 			"description": "A katana in a black lacquered sheath, worn across your back.",
@@ -2169,8 +2207,8 @@
 		},
 		{
 			"id": "wear_leather_watch",
-			"rev": 2,
-			"hash": "158aad989bccd32f",
+			"rev": 3,
+			"hash": "489d1f94363651b5",
 			"type": "wear",
 			"name": "Classic Watch",
 			"description": "A silver watch with a cream dial on a brown leather strap.",
@@ -2191,8 +2229,8 @@
 		},
 		{
 			"id": "wear_monocle",
-			"rev": 3,
-			"hash": "2c88ddf6dc414167",
+			"rev": 4,
+			"hash": "bee25fe0c1a908ee",
 			"type": "wear",
 			"name": "Monocle",
 			"description": "A golden monocle on a fine chain. Splendid.",
@@ -2213,8 +2251,8 @@
 		},
 		{
 			"id": "wear_quiver",
-			"rev": 3,
-			"hash": "6535f650bb56d7b9",
+			"rev": 4,
+			"hash": "d679b944cee3e02c",
 			"type": "wear",
 			"name": "Quiver",
 			"description": "A leather quiver full of arrows, slung across your back.",
@@ -2235,8 +2273,8 @@
 		},
 		{
 			"id": "wear_running_shoes",
-			"rev": 2,
-			"hash": "c1a93908979eb29b",
+			"rev": 3,
+			"hash": "ecd52d65ba8b10b7",
 			"type": "wear",
 			"name": "Runners",
 			"description": "Light mint running shoes with a thick foam sole.",
@@ -2281,8 +2319,8 @@
 		},
 		{
 			"id": "wear_snapback",
-			"rev": 2,
-			"hash": "be8911c704f71cba",
+			"rev": 3,
+			"hash": "746ddd698b3aa18e",
 			"type": "wear",
 			"name": "Snapback",
 			"description": "A black snapback with a flat red brim, a patch on the front and a strap at the back.",
@@ -2303,8 +2341,8 @@
 		},
 		{
 			"id": "wear_teddy_backpack",
-			"rev": 2,
-			"hash": "652740fa7752f842",
+			"rev": 3,
+			"hash": "0fd21de15eb2522f",
 			"type": "wear",
 			"name": "Teddy Pack",
 			"description": "A fluffy teddy bear riding on your back.",
@@ -2325,8 +2363,8 @@
 		},
 		{
 			"id": "wear_cuban_chain",
-			"rev": 1,
-			"hash": "567ea1e2be246c50",
+			"rev": 2,
+			"hash": "b79d21ba4bb9e9fc",
 			"type": "wear",
 			"name": "Cuban Link",
 			"description": "A thick, heavy gold Cuban link chain. Statement piece.",
@@ -2347,8 +2385,8 @@
 		},
 		{
 			"id": "wear_fine_chain",
-			"rev": 1,
-			"hash": "c6025f6b56e5a702",
+			"rev": 2,
+			"hash": "26cd7fc9a57e3ef9",
 			"type": "wear",
 			"name": "Fine Gold Chain",
 			"description": "A thin, delicate gold chain - subtle, it swings a little as you move.",
@@ -2369,8 +2407,8 @@
 		},
 		{
 			"id": "wear_iced_chain",
-			"rev": 1,
-			"hash": "030d1a396777bdee",
+			"rev": 2,
+			"hash": "d0d4044536abff5c",
 			"type": "wear",
 			"name": "Iced Cuban",
 			"description": "A heavy silver Cuban link set with stones all along the front.",
@@ -2391,8 +2429,8 @@
 		},
 		{
 			"id": "wear_medallion_chain",
-			"rev": 1,
-			"hash": "31dfce3c04ca5c68",
+			"rev": 2,
+			"hash": "1404cbe97b647323",
 			"type": "wear",
 			"name": "Gold Medallion",
 			"description": "A gold chain with a big round medallion on your chest.",
@@ -2413,8 +2451,8 @@
 		},
 		{
 			"id": "wear_rope_chain",
-			"rev": 1,
-			"hash": "e54082953ce1bde5",
+			"rev": 2,
+			"hash": "2e10b35fe3b8a79d",
 			"type": "wear",
 			"name": "Gold Cross Chain",
 			"description": "A gold chain with a small cross hanging at the bottom.",
@@ -2435,8 +2473,8 @@
 		},
 		{
 			"id": "wear_santa_hat",
-			"rev": 3,
-			"hash": "e5987717d27a8c41",
+			"rev": 4,
+			"hash": "b680b4ecfebbf727",
 			"type": "wear",
 			"name": "Santa Hat",
 			"description": "A floppy red Christmas hat with a fluffy white trim and a pompom.",
@@ -2457,8 +2495,8 @@
 		},
 		{
 			"id": "wear_scarf",
-			"rev": 2,
-			"hash": "8f3a6ed81232288c",
+			"rev": 3,
+			"hash": "18376d851278aa4b",
 			"type": "wear",
 			"name": "Knit Scarf",
 			"description": "A thick, cosy knit scarf wrapped round your neck, the ends hanging down.",
@@ -2479,8 +2517,8 @@
 		},
 		{
 			"id": "wear_witch_hat",
-			"rev": 2,
-			"hash": "71d78c69c423d244",
+			"rev": 3,
+			"hash": "bf65fe197af4626b",
 			"type": "wear",
 			"name": "Witch Hat",
 			"description": "A tall, crooked witch hat with a purple band and a gold buckle.",
@@ -2501,8 +2539,8 @@
 		},
 		{
 			"id": "wear_shades",
-			"rev": 1,
-			"hash": "81f2d9b9102db87e",
+			"rev": 2,
+			"hash": "0552834ae9962983",
 			"type": "wear",
 			"name": "Classic Shades",
 			"description": "Bold black-framed sunglasses - recolour the lenses.",
@@ -2523,8 +2561,8 @@
 		},
 		{
 			"id": "wear_duality_mask",
-			"rev": 4,
-			"hash": "3d4f0e825470f28e",
+			"rev": 5,
+			"hash": "53e25f7883a00852",
 			"type": "wear",
 			"name": "Duality Mask",
 			"description": "Half black, half white - a smile on one side, a frown on the other.",
@@ -2545,8 +2583,8 @@
 		},
 		{
 			"id": "wear_kitsune_mask",
-			"rev": 2,
-			"hash": "4ea85911d3e300c3",
+			"rev": 3,
+			"hash": "cd43dbbbed5d7075",
 			"type": "wear",
 			"name": "Kitsune Mask",
 			"description": "A white fox spirit mask with red markings and tall ears.",
@@ -2567,8 +2605,8 @@
 		},
 		{
 			"id": "wear_neon_respirator",
-			"rev": 2,
-			"hash": "3a780c52d4099fbf",
+			"rev": 3,
+			"hash": "8062248ce465124f",
 			"type": "wear",
 			"name": "Neon Respirator",
 			"description": "A black cyber respirator with glowing neon lines and twin filters.",
@@ -2589,8 +2627,8 @@
 		},
 		{
 			"id": "wear_oni_mask",
-			"rev": 2,
-			"hash": "c30d1aaae8a961e0",
+			"rev": 3,
+			"hash": "16b0c0b515681cb8",
 			"type": "wear",
 			"name": "Oni Mask",
 			"description": "A fierce red demon mask with golden horns, brows and fangs.",
@@ -2893,6 +2931,431 @@
 				"preview": "pets/reindeer_preview.jpg"
 			},
 			"rev": 1
+		},
+		{
+			"id": "emote_gangnam_style",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Gangnam Style",
+			"description": "Ride the invisible horse - the real thing, knees and all.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/gangnam_style.vemote.json"
+			}
+		},
+		{
+			"id": "emote_macarena",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Macarena",
+			"description": "Arms out, palms up, hands on the hips. Every move, in order.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/macarena.vemote.json"
+			}
+		},
+		{
+			"id": "emote_hiphop_groove",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Hip Hop Groove",
+			"description": "A loose hip hop groove with real bounce in the knees.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/hiphop_groove.vemote.json"
+			}
+		},
+		{
+			"id": "emote_chicken_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Chicken Dance",
+			"description": "Flap, wiggle, clap - the wedding classic.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/chicken_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_twerk",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Twerk",
+			"description": "You know what this is.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/twerk.vemote.json"
+			}
+		},
+		{
+			"id": "emote_uprock",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Uprock",
+			"description": "Breakdance uprock: jerks, burns and attitude.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/uprock.vemote.json"
+			}
+		},
+		{
+			"id": "emote_soul_spin",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Soul Spin",
+			"description": "A northern soul spin and drop - smooth footwork, full turn.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/soul_spin.vemote.json"
+			}
+		},
+		{
+			"id": "wings_obsidian_dragon",
+			"type": "wings",
+			"name": "Obsidian Dragon Wings",
+			"description": "Black dragon wings with bone struts - slow, heavy beats with the weight in the downstroke.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "shadows_angels",
+			"accent": "#ff4d4d",
+			"style": "bat",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/obsidian_dragon.vmesh",
+				"texture": "wings/obsidian_dragon.png",
+				"preview": "wings/obsidian_dragon_preview.png"
+			}
+		},
+		{
+			"id": "wings_pale_dragon",
+			"type": "wings",
+			"name": "Pale Dragon Wings",
+			"description": "White dragon wings that barely beat - long glides with the tips rising and sinking.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "shadows_angels",
+			"accent": "#ff4d4d",
+			"style": "bat",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/pale_dragon.vmesh",
+				"texture": "wings/pale_dragon.png",
+				"preview": "wings/pale_dragon_preview.png"
+			}
+		},
+		{
+			"id": "wings_azure",
+			"type": "wings",
+			"name": "Azure Wings",
+			"description": "Deep blue feathers with a light, quick flutter.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/azure.vmesh",
+				"texture": "wings/azure.png",
+				"preview": "wings/azure_preview.png"
+			}
+		},
+		{
+			"id": "wings_verdant",
+			"type": "wings",
+			"name": "Verdant Wings",
+			"description": "Leaf-green feathers swaying as if there were always a breeze.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/verdant.vmesh",
+				"texture": "wings/verdant.png",
+				"preview": "wings/verdant_preview.png"
+			}
+		},
+		{
+			"id": "wings_blossom",
+			"type": "wings",
+			"name": "Blossom Wings",
+			"description": "Petal-pink feathers - two soft beats, then a float.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/blossom.vmesh",
+				"texture": "wings/blossom.png",
+				"preview": "wings/blossom_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_amethyst",
+			"type": "wings",
+			"name": "Amethyst Wings",
+			"description": "Violet crystal feathers that hold stiff and snap.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/amethyst.vmesh",
+				"texture": "wings/amethyst.png",
+				"preview": "wings/amethyst_preview.png"
+			}
+		},
+		{
+			"id": "wings_crimson",
+			"type": "wings",
+			"name": "Crimson Wings",
+			"description": "Blood-red feathers with fast, powerful strokes.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/crimson.vmesh",
+				"texture": "wings/crimson.png",
+				"preview": "wings/crimson_preview.png"
+			}
+		},
+		{
+			"id": "wings_hellblade",
+			"type": "wings",
+			"name": "Hellblade Wings",
+			"description": "Blades of black steel and red glass, calm and wide.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/hellblade.vmesh",
+				"texture": "wings/hellblade.png",
+				"preview": "wings/hellblade_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_umbra",
+			"type": "wings",
+			"name": "Umbra Wings",
+			"description": "Feathers black as shadow, held low and creeping.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "shadows_angels",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/umbra.vmesh",
+				"texture": "wings/umbra.png",
+				"preview": "wings/umbra_preview.png"
+			}
+		},
+		{
+			"id": "wings_solar",
+			"type": "wings",
+			"name": "Solar Wings",
+			"description": "Golden wings held high and wide, breathing slowly.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4d4d",
+			"style": "feathered",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/solar.vmesh",
+				"texture": "wings/solar.png",
+				"preview": "wings/solar_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_voidcleaver",
+			"type": "wings",
+			"name": "Void Cleaver Wings",
+			"description": "Violet cleaver blades from the void, slow and sweeping.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/voidcleaver.vmesh",
+				"texture": "wings/voidcleaver.png",
+				"preview": "wings/voidcleaver_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "wings_emerald_reaper",
+			"type": "wings",
+			"name": "Emerald Reaper Wings",
+			"description": "Curved emerald scythes, swaying around your shoulders.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/emerald_reaper.vmesh",
+				"texture": "wings/emerald_reaper.png",
+				"preview": "wings/emerald_reaper_preview.png"
+			}
+		},
+		{
+			"id": "wings_eclipse",
+			"type": "wings",
+			"name": "Eclipse Wings",
+			"description": "Black and silver blades, hanging heavy like a closing eclipse.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/eclipse.vmesh",
+				"texture": "wings/eclipse.png",
+				"preview": "wings/eclipse_preview.png"
+			}
+		},
+		{
+			"id": "wings_frostblade",
+			"type": "wings",
+			"name": "Frostblade Wings",
+			"description": "Midnight steel with ice-blue edges, held proud and high.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "relics",
+			"accent": "#ff4d4d",
+			"style": "crystal",
+			"scale": 0.9,
+			"files": {
+				"mesh": "wings/frostblade.vmesh",
+				"texture": "wings/frostblade.png",
+				"preview": "wings/frostblade_preview.png"
+			},
+			"rev": 2
+		},
+		{
+			"id": "emote_freestyle",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Freestyle",
+			"description": "Loose, easy dancing with whatever comes to mind.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/freestyle.vemote.json"
+			}
+		},
+		{
+			"id": "emote_swing_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Swing Dance",
+			"description": "Kicks and swivels straight out of a swing night.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ffd24a",
+			"files": {
+				"anim": "emotes/swing_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_loser",
+			"type": "emote",
+			"status": "testing",
+			"rev": 6,
+			"name": "Loser",
+			"description": "An L on the forehead - and a neon one over your head, so nobody misses it.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ff2d55",
+			"files": {
+				"anim": "emotes/loser.vemote.json"
+			}
+		},
+		{
+			"id": "emote_pushups",
+			"type": "emote",
+			"status": "testing",
+			"rev": 2,
+			"name": "Push-Ups",
+			"description": "Drop down, three clean push-ups, back on your feet. Show-off.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#7dffb0",
+			"files": {
+				"anim": "emotes/pushups.vemote.json"
+			}
+		},
+		{
+			"id": "emote_snow_angel",
+			"type": "emote",
+			"status": "testing",
+			"rev": 4,
+			"name": "Snow Angel",
+			"description": "Flop back into the snow, sweep out an angel - and it stays there, glowing.",
+			"price": 1500,
+			"collection": "yuletide",
+			"accent": "#bfe6ff",
+			"files": {
+				"anim": "emotes/snow_angel.vemote.json"
+			}
+		},
+		{
+			"id": "emote_shiver",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Brrr!",
+			"description": "Too cold. Chattering teeth, breath clouds and one enormous sneeze.",
+			"price": 1200,
+			"collection": "yuletide",
+			"accent": "#8fd8ff",
+			"files": {
+				"anim": "emotes/shiver.vemote.json"
+			}
 		}
 	]
 }

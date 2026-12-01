@@ -84,6 +84,10 @@ vec3 capeBackground(vec2 P, float halo) {
 	float chim = max(abs(cq.x - 0.6) - 0.14, abs(cq.y - 1.55) - 0.35);
 	float cabin = min(min(body, roof), chim);
 	c = mix(c, vec3(0.006, 0.006, 0.008), 1.0 - smoothstep(-0.02, 0.02, cabin));
+	// snow lying thick along both slopes of the roof, with a soft uneven lower edge
+	float slope = abs(cq.x) * 0.75 + (cq.y - 0.7) - 1.05;
+	float snow = max(roof, -(slope + 0.34 + 0.07 * sin(cq.x * 9.0) + 0.04 * sin(cq.x * 23.0)));
+	c = mix(c, vec3(0.15, 0.19, 0.27) + vec3(0.02, 0.04, 0.02) * curtain, 1.0 - smoothstep(-0.02, 0.02, snow));
 	c += (1.0 - smoothstep(0.0, 0.06, abs(roof))) * step(0.68, cq.y) * vec3(0.12, 0.14, 0.17);
 	float flick = 0.85 + 0.15 * sin(t * 7.0) * sin(t * 3.0);
 	for (int i = 0; i < 2; i++) {

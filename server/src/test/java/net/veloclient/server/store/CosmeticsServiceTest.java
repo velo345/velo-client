@@ -26,7 +26,7 @@ class CosmeticsServiceTest {
 		cosmetics = new CosmeticsService(dir);
 		cosmetics.seedFromClasspath("/cosmetics-seed/", Map.of("wings_raven", 1234));
 		db = new StoreDatabase(dir.resolve("store.db"));
-		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null, null), Set.of(OWNER), null, null,
+		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null,
 				query -> new String[] {query, "Player"});
 		store.setCosmetics(cosmetics);
 	}

@@ -95,6 +95,7 @@ public final class RmInput {
 		}
 		while (RmKeys.CANCEL_JOB.wasPressed()) {
 			RmJobs.cancelCurrent();
+			ServerPaste.cancel();
 		}
 		toolKey(RmKeys.TOOL_SELECT, RmState.Tool.SELECT);
 		toolKey(RmKeys.TOOL_MOVE, RmState.Tool.MOVE);
@@ -159,8 +160,8 @@ public final class RmInput {
 	}
 
 	public static void startPaste() {
-		if (!RedstoneMode.canEdit()) {
-			RmState.error("Pasting needs singleplayer creative");
+		if (!RedstoneMode.canPaste()) {
+			RmState.error(RedstoneMode.pasteBlocker());
 			return;
 		}
 		if (RmOps.clipboard() == null) {

@@ -195,7 +195,8 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 		if (base == null) {
 			return;
 		}
-		Identifier texture = net.veloclient.velo.client.cosmetics.GazeCapes.texture(definition, state.id, base);
+		Identifier texture = net.veloclient.velo.client.cosmetics.SnowGlobeCapes.texture(definition, state.id,
+				net.veloclient.velo.client.cosmetics.GazeCapes.texture(definition, state.id, base));
 		// A chestplate: back and down a little, like vanilla's cape - else the cloak sits inside the armour.
 		boolean armour = !state.equippedChestStack.isEmpty();
 		if (!net.veloclient.velo.client.modules.cosmetics.CapeCosmeticsModule.clothPhysics() && this.classic != null) {
@@ -297,7 +298,8 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 		if (base == null) {
 			return;
 		}
-		Identifier texture = net.veloclient.velo.client.cosmetics.GazeCapes.texture(definition, state.id, base);
+		Identifier texture = net.veloclient.velo.client.cosmetics.SnowGlobeCapes.texture(definition, state.id,
+				net.veloclient.velo.client.cosmetics.GazeCapes.texture(definition, state.id, base));
 		// A chestplate: back and down a little, like vanilla's cape - else the cloak sits inside the armour.
 		boolean armour = !state.chestEquipment.isEmpty();
 		if (!net.veloclient.velo.client.modules.cosmetics.CapeCosmeticsModule.clothPhysics()) {
