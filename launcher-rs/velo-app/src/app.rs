@@ -1669,7 +1669,33 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
             screens::bug_report::show(ui, None, None, None)
         });
     }
+    install_token_refresher(app, ui);
     app.attempt_silent_sign_in(ui);
+}
+
+/// `LauncherSocial.setTokenRefresher` in `startLauncher`: the launcher stays open for days and the 24 h Minecraft token
+/// runs out (or Mojang refuses it) - the social connection swaps it for a fresh one instead of staying dead.
+fn install_token_refresher(app: &Rc<App>, ui: &mut Ui) {
+    let accounts = app.net.accounts.clone();
+    let handle = std::sync::Mutex::new(ui.handle());
+    app.net.social.set_token_refresher(move |expired| match velo_net::auth::flow::refresh(expired) {
+        Ok(fresh) => {
+            accounts.save(&fresh);
+            let shown = fresh.clone();
+            handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |_| {
+                let app = crate::app::app();
+                let mut state = app.state.borrow_mut();
+                if state.session.as_ref().is_some_and(|s| s.uuid == shown.uuid) {
+                    state.session = Some(shown);
+                }
+            });
+            Some(fresh)
+        }
+        Err(e) => {
+            velo_core::log::info(format!("Velo social: token refresh failed: {e}"));
+            None
+        }
+    });
 }
 
 fn install_relaunchers(app: &Rc<App>, ui: &mut Ui) {

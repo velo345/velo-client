@@ -218,11 +218,26 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         ui.set_window_size(win, w, h);
         return;
     }
-    // key:B - pressed and held (a release would act on it)
+    // key:B - pressed and held (a release would act on it); key:W - pressed and let go
     if kind == "key" {
         if want == "B" {
             ui.key_event(win, KeyCode::B, true, Modifiers::default());
+        } else if want == "W" {
+            ui.key_event(win, KeyCode::W, true, Modifiers::default());
+            ui.key_event(win, KeyCode::W, false, Modifiers::default());
         }
+        return;
+    }
+    // keys:text - typed into whatever has the focus, as the window's keyboard sends it (press, text, release); no focus
+    // is moved first, unlike type:
+    if kind == "keys" {
+        for c in want.chars() {
+            ui.key_event(win, KeyCode::Unknown, true, Modifiers::default());
+            ui.text_typed(win, &c.to_string());
+            ui.key_event(win, KeyCode::Unknown, false, Modifiers::default());
+        }
+        let focus = ui.focus_owner(win);
+        eprintln!("gate keys: focus {:?} {} text {:?}", focus, focus.map_or("-", |f| ui.type_name(f)), focus.map(|f| ui.get_text(f)));
         return;
     }
     let (want, nth) = match want.rsplit_once('#') {

@@ -53,14 +53,22 @@ pub fn ffmpeg() -> Option<PathBuf> {
 }
 
 /// Makes sure FFmpeg is there (downloads it once), off the UI thread; `done` gets it, or the problem.
-fn ensure_ffmpeg(ui: &mut Ui, done: impl FnOnce(&mut Ui, Result<PathBuf, String>) + 'static) {
+/// `message` gets "Getting FFmpeg..." only when it really has to be downloaded (the lookup runs FFmpeg once, which
+/// used to happen on the UI thread on every clip opened).
+fn ensure_ffmpeg(ui: &mut Ui, message: NodeId, done: impl FnOnce(&mut Ui, Result<PathBuf, String>) + 'static) {
     let tools = clip_tools::tools_dir(&app().env);
+    let handle = std::sync::Mutex::new(ui.handle());
     widgets::background(
         ui,
         move || {
             if let Some(found) = clip_tools::find_ffmpeg(&tools) {
                 return Ok(found);
             }
+            handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
+                if ui.exists(message) {
+                    ui.set_text(message, "Getting FFmpeg for the player (once)...");
+                }
+            });
             match clip_tools::download_ffmpeg(&tools) {
                 Ok(_) => clip_tools::find_ffmpeg(&tools).ok_or_else(|| "The downloaded FFmpeg doesn't run on this PC".to_string()),
                 Err(e) => {
@@ -287,11 +295,8 @@ impl ClipPlayerView {
         if app().tour {
             return;
         }
-        if ffmpeg().is_none() {
-            ui.set_text(message, "Getting FFmpeg for the player (once)...");
-        }
         let view = self.clone();
-        ensure_ffmpeg(ui, move |ui, found| {
+        ensure_ffmpeg(ui, message, move |ui, found| {
             let ffmpeg = match found {
                 Ok(f) => f,
                 Err(problem) => {
@@ -338,11 +343,9 @@ impl ClipPlayerView {
             let mut guard = s.player.borrow_mut();
             let Some(p) = guard.as_mut() else { return };
             let frame = p.frame();
-            let picture = frame.as_ref().and_then(|f| {
-                // BGRA bytes are ARGB words
-                let argb: Vec<u32> = f.data.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-                Image::from_argb_premul(p.width(), p.height(), &argb)
-            });
+            // the BGRA bytes go in as they are (Java's one `setPixels`): two full-frame copies and a per-pixel loop per
+            // frame used to eat the UI thread at 60 fps
+            let picture = frame.as_ref().and_then(|f| Image::from_bgra_premul_bytes(p.width(), p.height(), &f.data));
             if let Some(f) = frame {
                 p.recycle(f);
             }
