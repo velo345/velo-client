@@ -165,6 +165,16 @@ now); the icon cache of `RemoteIconLoader`; the 8-card skeleton while schematics
 least recently used; "Open folder" reports a failed start. Left alone in other agents' files: `velo-app/src/launch.rs` has the same `{:.1}` for the download size
 and speed.
 
+## Synced with Java 1.6.2 (2026-12-01, `git diff vulkan-1.21.11...release-1.6.2 -- launcher/`)
+
+Every launcher-side hunk of `release-1.6.2` (commits `54fc9fd`, `d684eea`, `86dff1d`, `f2fd3ee`) checked against the Rust port:
+
+- Already in Rust: `ClashResolver` + `Doctor.check` / `checkAfterCrash` wiring (`velo-doctor/clash_resolver.rs`, `doctor.rs`), `Diagnosis` "update:id:id:xyz" key, `FixRunner` "id:" requirement, `ModRequirements.requirementsMet` (`velo-core/modinfo.rs`), `PerformanceModsInstaller.firstThatFits` (`velo-core/mods.rs` `install_one`: preferred build + 8 older, "Skipping X - no build of it fits the installed mods"), `GameLauncher.launch` playStarting / playStarted, `LauncherApp` Play: Instant Play released only when `isCurrent` is false (`velo-system/game.rs` `prepare_play`).
+- Ported now: `ProfileArchive.safeDestination` (`velo-core/instance/archive.rs`: rejects empty, leading `/`, `:`, NUL, any `..` segment; must resolve into mods / resourcepacks / shaderpacks / config; unit test `safe_destination_stays_in_the_profile`). `GameJars.isCurrent` completed (`velo-system/game_jars.rs`: also false with another `velo-client-*.jar` beside the jar or any Addons jar; test extended).
+- Not in `launcher/` (nothing to port): the FancyMenu crash-at-start note (game mixin), Advent calendar rewards (owned items pay coins, Velo+ days stack), Christmas cloaks / emotes, Mixamo dances, bodywear triangle budget, wings fit: server, game and tools only.
+- Skipped (core-flows agent): `InstantPlay` changes of `86dff1d` / `f2fd3ee` (fingerprint without `options.txt` plus the 3-minute settle window `OPTIONS_SETTLE_MS`, `playBusy` / `playQuietUntil` 20 s hold and `playCount` "overtaken" discard, `unsupportedReason` with the VulkanMod "window can't be hidden" case and its once-only log line). `play_starting` / `play_started` themselves exist.
+- `launcher/build.gradle` version 1.6.1 -> 1.6.2: Java packaging only.
+
 ## Platforms
 
 | Platform | Status |

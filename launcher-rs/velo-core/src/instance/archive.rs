@@ -73,7 +73,7 @@ pub fn import_from(env: &Env, zip_file: &Path, name: &str, fallback_version: &st
             continue;
         }
         let name = entry.name().replace('\\', "/");
-        let Some(destination) = destination_for(env, &name, &id) else {
+        let Some(destination) = safe_destination(env, &name, &id) else {
             continue;
         };
         if let Some(parent) = destination.parent() {
@@ -96,6 +96,28 @@ pub fn import_from(env: &Env, zip_file: &Path, name: &str, fallback_version: &st
     };
     store::save(env, &instance)?;
     Ok(instance)
+}
+
+/// The only places an imported archive may write to.
+const ALLOWED_FOLDERS: [&str; 4] = ["mods", "resourcepacks", "shaderpacks", "config"];
+
+/// `destination_for`, refusing anything that would leave the profile: `mods/../../x`, an absolute path or a drive. Such
+/// an entry is skipped (the rest of the archive still imports). What's left must resolve to a file inside mods,
+/// resourcepacks, shaderpacks or config of the new profile.
+fn safe_destination(env: &Env, entry: &str, id: &str) -> Option<PathBuf> {
+    if entry.is_empty() || entry.starts_with('/') || entry.contains(':') || entry.contains('\0') || entry.split('/').any(|part| part == "..") {
+        return None;
+    }
+    let destination = destination_for(env, entry, id)?;
+    let game = paths::game_dir(env, id);
+    let normal = |path: &Path| -> Vec<std::ffi::OsString> {
+        path.components().filter(|c| !matches!(c, Component::CurDir)).map(|c| c.as_os_str().to_owned()).collect()
+    };
+    let (game, resolved) = (normal(&game), normal(&destination));
+    if !resolved.starts_with(&game) || resolved.len() < game.len() + 2 || !ALLOWED_FOLDERS.iter().any(|f| resolved[game.len()] == *f) {
+        return None;
+    }
+    Some(destination)
 }
 
 /// Where a zip entry belongs in the new profile. Unlike the Java code, an entry whose `..` would leave the profile
@@ -124,4 +146,30 @@ fn destination_for(env: &Env, entry: &str, id: &str) -> Option<PathBuf> {
         return Some(paths::mods_dir(env, id).join(entry.rsplit('/').next().unwrap_or(entry)));
     }
     entry.find("config/").and_then(|i| inside(&entry[i..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_destination_stays_in_the_profile() {
+        let env = Env {
+            app_version: "0".into(),
+            dev: false,
+            root: PathBuf::from("/tmp/velo-archive-test"),
+            shared_root: PathBuf::from("/tmp/velo-archive-test"),
+            resources: PathBuf::new(),
+            java_home: PathBuf::new(),
+            java_feature: 0,
+        };
+        for bad in ["mods/../../x.jar", "/etc/x", "C:/x.jar", "mods/a\0.jar", "../config/x", "", "x/../y.jar", "mods", "config/../mods/a"] {
+            assert!(safe_destination(&env, bad, "p").is_none(), "{bad}");
+        }
+        let game = paths::game_dir(&env, "p");
+        assert_eq!(safe_destination(&env, "mods/a.jar", "p"), Some(game.join("mods/a.jar")));
+        assert_eq!(safe_destination(&env, "other/b.jar", "p"), Some(paths::mods_dir(&env, "p").join("b.jar")));
+        assert_eq!(safe_destination(&env, "x/config/c.json", "p"), Some(game.join("config/c.json")));
+        assert!(safe_destination(&env, "readme.txt", "p").is_none());
+    }
 }

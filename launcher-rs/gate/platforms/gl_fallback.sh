@@ -4,8 +4,9 @@
 #   A. VELO_UI_GL_TIERS=1   the 3.3 core try is skipped -> the driver's default OpenGL context must carry the launcher through
 #                           the whole windowed smoke run (every page), and say so ("graphics fallback in use")
 #      VELO_UI_FORCE_OPAQUE=1  every window opens without alpha (the fallback of a pixel format that is not see-through)
-#   B. VELO_UI_GL_TIERS=3   every context try is skipped -> "No OpenGL context could be opened. Tried: ..." and exit code 1
-#                           (on Windows / macOS the message box shows that text)
+#   B. VELO_UI_GL_TIERS=3   every context try is skipped -> the launcher runs on the CPU (velo-ui present.rs, softbuffer): the
+#                           window self-test (VELO_UI_SMOKE) must photograph a frame and the log say "software rendering in use".
+#                           (The message box only shows when the software surface cannot open either.)
 # usage: gate/platforms/gl_fallback.sh   -> ~/.cache/velo-rs-gate/platforms2/gl/{run-a.log,run-b.log,smoke/}
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,7 +27,8 @@ cat > "$inner" <<INNER
 base="env -i HOME=$home PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=\$XDG_RUNTIME_DIR WAYLAND_DISPLAY=\$WAYLAND_DISPLAY JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto RUST_BACKTRACE=1 VELO_3D_ASYNC=1"
 \$base VELO_UI_GL_TIERS=1 VELO_UI_FORCE_OPAQUE=1 unshare -rn timeout 240 $bin -Dvelo.dev=true -Dvelo.smoke=$work/smoke -Dvelo.resources=$res > $work/run-a.log 2>&1
 echo \$? > $work/exit-a
-\$base VELO_UI_GL_TIERS=3 unshare -rn timeout 60 $bin -Dvelo.dev=true -Dvelo.resources=$res > $work/run-b.log 2>&1
+mkdir -p $work/smoke-b
+\$base VELO_UI_GL_TIERS=3 VELO_UI_SMOKE=$work/smoke-b unshare -rn timeout 60 $bin -Dvelo.dev=true -Dvelo.resources=$res > $work/run-b.log 2>&1
 echo \$? > $work/exit-b
 INNER
 chmod +x "$inner"
@@ -40,7 +42,7 @@ report=$(cat "$work/smoke/smoke.txt" 2>/dev/null || echo "no report")
 case "$report" in OK*) ok "A: windowed smoke run on the default-version context: $report" ;; *) bad "A: $report"; tail -8 "$work/run-a.log" ;; esac
 grep -q "graphics fallback in use: OpenGL (the driver's default version)" "$work/run-a.log" && ok "A: the fallback was taken and noted" || bad "A: no fallback note"
 grep -q "panicked at" "$work/run-a.log" && bad "A: a panic" || ok "A: no panic"
-[ "$(cat "$work/exit-b" 2>/dev/null)" = 1 ] && ok "B: exit code 1 when no context opens" || bad "B: exit code $(cat "$work/exit-b" 2>/dev/null)"
-grep -q "No OpenGL context could be opened. Tried: " "$work/run-b.log" || grep -rq "No OpenGL context could be opened" "$home/.velo-client-dev/logs" 2>/dev/null && ok "B: the message names every try" || { bad "B: no message"; tail -5 "$work/run-b.log"; }
+[ -s "$work/smoke-b/window.png" ] && ok "B: a frame was drawn on the CPU and presented" || { bad "B: no frame"; tail -5 "$work/run-b.log"; }
+grep -q "software rendering in use, no OpenGL" "$work/run-b.log" && ok "B: software rendering noted" || bad "B: no software note"
 rm -rf "$home" "$HOME/.cache/velo-rs-gate/app-platforms-gl"
 [ $fail = 0 ] && echo "gl fallback gate: all ok" || { echo "gl fallback gate: FAILED"; exit 1; }

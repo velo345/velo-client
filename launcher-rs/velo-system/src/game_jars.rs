@@ -27,10 +27,25 @@ pub fn install_into(env: &Env, server: &dyn Server, mods_dir: &Path, version: &G
     velo_core::mods::install_client_jar(env, mods_dir, version)
 }
 
-/// Whether the profile already has exactly the Velo jar this launcher would install.
+/// Whether `install_into` would leave this profile's mods folder exactly as it is: the Velo jar there is the one that
+/// would be installed, no older Velo jar sits beside it and there are no Addons (those can be switched on, off or
+/// replaced). Play asks this before ending an Instant Play game that waits for the profile.
 pub fn is_current(env: &Env, mods_dir: &Path, version: &GameVersion) -> bool {
+    let jar_name = format!("velo-client-{}.jar", version.id);
+    let Ok(files) = std::fs::read_dir(mods_dir) else {
+        return false;
+    };
+    for file in files {
+        let Ok(file) = file else {
+            return false;
+        };
+        let name = file.file_name().to_string_lossy().into_owned();
+        if crate::plus_addons::is_addons_jar(&name) || name.starts_with("velo-client-") && name.ends_with(".jar") && name != jar_name {
+            return false;
+        }
+    }
     match velo_core::mods::current_jar(env, version.id) {
-        Ok(Some(bundled)) => std::fs::read(mods_dir.join(format!("velo-client-{}.jar", version.id))).is_ok_and(|have| have == bundled),
+        Ok(Some(bundled)) => std::fs::read(mods_dir.join(&jar_name)).is_ok_and(|have| have == bundled),
         Ok(None) => true,
         Err(_) => false,
     }
@@ -123,6 +138,11 @@ mod tests {
         assert!(!is_current(&env, &mods, &version), "other build");
         std::fs::write(mods.join("velo-client-1.21.11.jar"), b"new").unwrap();
         assert!(is_current(&env, &mods, &version), "same build");
+        std::fs::write(mods.join("velo-client-1.21.10.jar"), b"new").unwrap();
+        assert!(!is_current(&env, &mods, &version), "older Velo jar beside it");
+        std::fs::remove_file(mods.join("velo-client-1.21.10.jar")).unwrap();
+        std::fs::write(mods.join("velo-addons-1.21.11.jar.disabled"), b"a").unwrap();
+        assert!(!is_current(&env, &mods, &version), "Addons present");
         std::fs::remove_dir_all(root).unwrap();
     }
 }

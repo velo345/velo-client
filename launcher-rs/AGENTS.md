@@ -1,3 +1,9 @@
+> **How to run gates fast (2026-12-01, see gate/README-fast.md):** the gate scripts now build through `gate/lib/cargo-fast`
+> (same arguments as cargo; it skips cargo - and its build lock - when the binary is up to date, otherwise runs real cargo).
+> Use it in your own scripts too: `gate/lib/cargo-fast build -q -p velo-app` / `run -q -p velo-ui --example X -- args`.
+> Build only the example you need (`--example X`), never `--examples`. Java reference outputs are cached
+> (see README-fast.md; `VELO_GATE_NOCACHE=1` runs Java for real). `GATE_NO_FAST=1` = plain cargo. Same command lines, same output files.
+
 # Rules for everyone porting the launcher (read fully before touching anything)
 
 Goal (from the owner): rewrite the Java launcher in Rust **1:1** - every screen, dialog, behaviour, detail, easter

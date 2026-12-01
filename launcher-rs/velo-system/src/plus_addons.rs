@@ -30,7 +30,7 @@ fn list(dir: &Path) -> std::io::Result<Vec<(String, PathBuf)>> {
     Ok(out)
 }
 
-fn is_addons_jar(name: &str) -> bool {
+pub(crate) fn is_addons_jar(name: &str) -> bool {
     name.starts_with("velo-addons-") && (name.ends_with(".jar") || name.ends_with(".jar.disabled") || name.ends_with(".jar.mismatch"))
 }
 
