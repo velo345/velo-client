@@ -342,6 +342,11 @@ fn mesh(points: Vec<f32>, uv: Vec<f32>, triangles: &[i32]) -> Mesh {
 
 /// A mesh of just the triangles (by first index) `pick`, with its own copy of the points they use.
 fn piece(points: &[f32], uv: &[f32], all: &[i32], pick: &[usize]) -> Mesh {
+    piece_mapped(points, uv, all, pick).0
+}
+
+/// [`piece`], and for each of its points the vertex of the half it was copied from.
+fn piece_mapped(points: &[f32], uv: &[f32], all: &[i32], pick: &[usize]) -> (Mesh, Vec<usize>) {
     let mut remap: HashMap<i32, i32> = HashMap::new();
     let mut order = Vec::new();
     let mut local = Vec::with_capacity(pick.len() * 3);
@@ -360,7 +365,7 @@ fn piece(points: &[f32], uv: &[f32], all: &[i32], pick: &[usize]) -> Mesh {
         p.extend_from_slice(&points[v * 3..v * 3 + 3]);
         t.extend_from_slice(&uv[v * 2..v * 2 + 2]);
     }
-    mesh(p, t, &local)
+    (mesh(p, t, &local), order)
 }
 
 /// The points a hair outside the wing, so an overlay doesn't fight it for depth.
@@ -458,6 +463,10 @@ struct Pair {
     sources: Vec<Vec<usize>>,
     shine: Option<(MaterialId, i32)>,
     gears: Vec<Gear>,
+    /// The meshes whose points follow the wingbeat (the outer part trailing the inner, the feathers rippling).
+    bent: Vec<Bent>,
+    profile: Profile,
+    ripple: bool,
     /// what to free when the pair goes
     views: Vec<N3>,
     meshes: Vec<MeshId>,
@@ -489,6 +498,34 @@ struct State {
 pub struct Wings3D {
     view: SubScene,
     state: Rc<RefCell<State>>,
+}
+
+/// Just a pair of wings, no player: seen from behind, beating in `motion`, framed to fill the node (the Store's and the
+/// Locker's tiles show one while the mouse is on them). `None` if the pair can't be read. Renders at the node's size.
+pub fn wings_view(ui: &mut Ui, env: &EnvRef, id: &str, motion: Motion) -> Option<(crate::node::NodeId, Wings3D)> {
+    load(env, id)?;
+    let mut scene = Scene3D::new();
+    let model = scene.group();
+    let turn = scene.group();
+    scene.add_child(turn, model);
+    scene.add_transform(turn, Transform::Rotate { angle: 180.0, pivot: [0.0; 3], axis: [0.0, 1.0, 0.0] });
+    let camera = scene.camera(30.0, 0.1, 1000.0);
+    let root = scene.group();
+    scene.add_children(root, &[turn, camera]);
+    crate::skin3d::model::viewer_lights(&mut scene, root);
+    let view = crate::scene3d::view::sub_scene(ui, scene, root, camera);
+    let wings = Wings3D::new(ui, env, &view, model);
+    wings.motion(motion);
+    wings.show(ui, Some(id));
+    // the pair at rest, with room for the beat (it opens wider and higher than it rests)
+    view.update(ui, |s| {
+        let Some(r) = s.reach(turn) else { return };
+        let middle = (r.top + r.bottom) / 2.0;
+        let extent = (2.0 * r.radius).max(r.bottom - r.top) * 1.15;
+        let distance = extent / 2.0 / (15f64).to_radians().tan();
+        s.set_translate(camera, 0.0, middle, -distance);
+    });
+    Some((view.wrapper(), wings))
 }
 
 impl Wings3D {
@@ -657,6 +694,7 @@ fn build(s: &mut Scene3D, st: &mut State, next: WingType, m: Arc<Model>) {
     let mut bones: Vec<Vec<Option<TransformId>>> = vec![Vec::new(); m.halves.len()];
     let mut living_halves = Vec::new();
     let mut gears = Vec::new();
+    let mut bent: Vec<Bent> = Vec::new();
     for (i, h) in m.halves.iter().enumerate() {
         let half_transform = s.new_transform(Transform::Affine(Aff::IDENTITY));
         transforms.push(half_transform);
@@ -687,7 +725,9 @@ fn build(s: &mut Scene3D, st: &mut State, next: WingType, m: Arc<Model>) {
             // a living pair: the crown with its own texture, the blades with the energy texture moved every frame
             let (crown_tris, blade_tris): (Vec<usize>, Vec<usize>) = (0..data.crown[i].len()).partition(|&t| data.crown[i][t]);
             let crown_tris: Vec<usize> = crown_tris.iter().map(|t| t * 3).collect();
-            let part = add_mesh(s, piece(&h.geometry, &h.uv, &h.triangles, &crown_tris));
+            let (crown_mesh, order) = piece_mapped(&h.geometry, &h.uv, &h.triangles, &crown_tris);
+            let part = add_mesh(s, crown_mesh);
+            bent.push(Bent { mesh: part, half: i, map: Some(order), lifted: false });
             views.push(view(s, part, crown_material, &[half_transform]));
             let corners: Vec<usize> = blade_tris.iter().flat_map(|&t| (0..3).map(move |k| (t, k))).map(|(t, k)| h.triangles[t * 3 + k] as usize).collect();
             let blades = add_mesh(
@@ -699,13 +739,16 @@ fn build(s: &mut Scene3D, st: &mut State, next: WingType, m: Arc<Model>) {
                     smoothing: Vec::new(),
                 },
             );
+            bent.push(Bent { mesh: blades, half: i, map: None, lifted: false });
             views.push(view(s, blades, energy, &[half_transform]));
             living_halves.push(LivingHalf { blades, corners, half: i });
         } else {
             let whole = add_mesh(s, mesh(h.geometry.clone(), h.uv.clone(), &h.triangles));
+            bent.push(Bent { mesh: whole, half: i, map: None, lifted: false });
             views.push(view(s, whole, material, &[half_transform]));
             if let (Some(g), Some(uv)) = (glow_material, &glow_uv) {
                 let over = add_mesh(s, mesh(lifted(&h.geometry), uv[i].clone(), &h.triangles));
+                bent.push(Bent { mesh: over, half: i, map: None, lifted: true });
                 overlays.push(view(s, over, g, &[half_transform]));
             }
         }
@@ -718,6 +761,7 @@ fn build(s: &mut Scene3D, st: &mut State, next: WingType, m: Arc<Model>) {
                 across[v * 2 + 1] = 0.5;
             }
             let over = add_mesh(s, mesh(points, across, &h.triangles));
+            bent.push(Bent { mesh: over, half: i, map: None, lifted: true });
             overlays.push(view(s, over, shine_material, &[half_transform]));
         }
         let Some(rig) = &rig else { continue };
@@ -787,6 +831,9 @@ fn build(s: &mut Scene3D, st: &mut State, next: WingType, m: Arc<Model>) {
         sources: particle_sources,
         shine,
         gears,
+        bent,
+        profile: profile(&id),
+        ripple: rigs::shine(&id).is_some(),
         views,
         meshes,
         materials,
@@ -810,15 +857,18 @@ impl State {
             Motion::Walk => (0.33, 0.43, 0.68, 0.05),
             Motion::Idle => (0.45, 0.24, 0.28, 0.05),
         };
+        let profile = pair.profile;
         let (amp_scale, speed_scale, flex): (f32, f32, f32) = match pair.kind.style.as_str() {
             "bat" => (1.1, 1.15, 0.6),
             "crystal" => (1.3, 0.9, 0.5),
             "tentacle" => (0.6, 0.8, 0.3),
             _ => (1.0, 1.0, 1.0),
         };
-        target_amp *= amp_scale * settings.flap_strength;
-        target_sweep += (settings.spread as f64).to_radians() as f32;
-        target_freq *= speed_scale * settings.flap_speed;
+        // each pair its own way of moving on top of the motion (the game's WingAnimator profiles)
+        target_amp *= amp_scale * profile.amplitude * settings.flap_strength;
+        target_sweep += (settings.spread as f64).to_radians() as f32 + profile.sweep;
+        let target_lift = target_lift + profile.lift;
+        target_freq *= speed_scale * profile.speed * settings.flap_speed;
         let k = 1.0 - ((-dt / 0.35) as f64).exp() as f32;
         self.sweep += (target_sweep - self.sweep) * k;
         self.amplitude += (target_amp - self.amplitude) * k;
@@ -826,10 +876,18 @@ impl State {
         self.lift += (target_lift - self.lift) * k;
         let tau = std::f64::consts::PI * 2.0;
         self.phase = (self.phase + (dt * self.frequency) as f64 * std::f64::consts::PI * 2.0) % tau;
-        let flap = (0.5 - 0.5 * self.phase.cos()) as f32;
+        self.fx_seconds = (self.fx_seconds + dt as f64) % 3400.0;
+        let seconds = self.fx_seconds;
+        // one beat in the pair's shape, and how fast it moves right now (the lift and the bend follow that)
+        let u = (self.phase / tau) as f32;
+        let flap = wave(profile.wave, u, seconds);
+        let e = 0.01f32;
+        let velocity = ((wave(profile.wave, u + e, seconds) - wave(profile.wave, u - e, seconds)) / (2.0 * e) / std::f32::consts::PI).clamp(-2.5, 2.5);
         let pose_sweep = self.sweep + self.amplitude * (flap - 0.35);
-        let pose_lift = self.lift - self.amplitude * 0.12 * self.phase.sin() as f32;
-        let bend = -self.amplitude * 0.25 * flex * self.phase.sin() as f32;
+        let pose_lift = self.lift - self.amplitude * 0.12 * velocity
+            + profile.eight * self.amplitude * (self.phase * 2.0).cos() as f32
+            + profile.bob * (seconds * profile.bob_hz as f64 * tau).sin() as f32;
+        let bend = -self.amplitude * 0.25 * flex * profile.flex * velocity;
 
         if let Some(arms) = &pair.arms {
             let speed: f32 = match self.motion {
@@ -877,7 +935,6 @@ impl State {
                 }
             }
         }
-        self.fx_seconds = (self.fx_seconds + dt as f64) % 3400.0;
         let fx = self.fx_seconds as f32;
         let tint = if pair.recolorable { rigs::tint_of(&pair.kind.id, settings.color, fx) } else { -1 };
         if pair.recolorable && tint != self.shown_tint {
@@ -972,7 +1029,9 @@ impl State {
             let side = half.side as f32;
             let l = -side * pose_lift;
             let (cos_l, sin_l) = ((l as f64).cos() as f32, (l as f64).sin() as f32);
-            let yaw = -side * (pose_sweep + bend * BEND_AT * BEND_AT);
+            // halves with arms bend as a whole; the others bend along the wing (their points, below)
+            let rigid = pair.arms.as_ref().is_some_and(|a| a.get(i).is_some_and(|h| h.is_some()));
+            let yaw = -side * (pose_sweep + if rigid { bend * BEND_AT * BEND_AT } else { 0.0 });
             let (cy, sy) = ((yaw as f64).cos() as f32, (yaw as f64).sin() as f32);
             // pixels = 16 * (RotY(yaw) * RotZ(lift) * size * p + shoulder) - (0, 8, 0)
             let px = 16.0 * size;
@@ -985,5 +1044,166 @@ impl State {
                 ]),
             );
         }
+        bend_points(s, pair, pose_lift, bend, if pair.ripple { fx } else { -1.0 });
+    }
+}
+
+/// The game's `WingAnimator.deform` on top of each half's rigid pose: the outer part turns further with the beat (by the
+/// square of how far out a point is, in the game's nine bands), feathers of shining pairs ripple (`seconds` < 0: not).
+/// In a half's own space: undo the lift, turn by the extra sweep, lift again - the half's transform does the rest.
+fn bend_points(s: &mut Scene3D, pair: &Pair, pose_lift: f32, bend: f32, seconds: f32) {
+    for (h, half) in pair.model.halves.iter().enumerate() {
+        let side = half.side as f32;
+        let l = -side * pose_lift;
+        let (cl, sl) = ((l as f64).cos() as f32, (l as f64).sin() as f32);
+        let mut cos_b = [1.0f32; 9];
+        let mut sin_b = [0.0f32; 9];
+        for b in 0..9 {
+            let w = b as f32 / 8.0;
+            let a = -side * bend * w * w;
+            cos_b[b] = (a as f64).cos() as f32;
+            sin_b[b] = (a as f64).sin() as f32;
+        }
+        let g = &half.geometry;
+        for bent in pair.bent.iter().filter(|b| b.half == h) {
+            let points = &mut s.mesh_mut(bent.mesh).points;
+            let n = points.len() / 3;
+            let grow = if bent.lifted { 1.004 } else { 1.0 };
+            for k in 0..n {
+                let v = bent.map.as_ref().map_or(k, |m| m[k]);
+                let w = half.weight[v];
+                let band = (w * 8.0).round().clamp(0.0, 8.0) as usize;
+                let (px, py) = (g[v * 3], g[v * 3 + 1]);
+                let mut pz = g[v * 3 + 2];
+                if seconds >= 0.0 {
+                    pz += rigs::ripple(px, py, w, seconds);
+                }
+                // lift, the band's extra sweep, lift back
+                let x = px * cl - py * sl;
+                let y = px * sl + py * cl;
+                let (c, sn) = (cos_b[band], sin_b[band]);
+                let x2 = x * c + pz * sn;
+                let z2 = -x * sn + pz * c;
+                points[k * 3] = (x2 * cl + y * sl) * grow;
+                points[k * 3 + 1] = (-x2 * sl + y * cl) * grow;
+                points[k * 3 + 2] = z2 * grow;
+            }
+        }
+    }
+}
+
+/// A mesh of a half whose points [`bend_points`] moves: `map` = for each point its vertex of the half (`None`: the same).
+struct Bent {
+    mesh: MeshId,
+    half: usize,
+    map: Option<Vec<usize>>,
+    lifted: bool,
+}
+
+/// The beat shapes of the game's `WingAnimator.Wave`.
+#[derive(Clone, Copy)]
+enum Wave {
+    Smooth,
+    Power,
+    Double,
+    Snap,
+    Flare,
+    Drift,
+}
+
+/// `WingAnimator.Profile`: how a pair moves on top of the shared motion.
+#[derive(Clone, Copy)]
+struct Profile {
+    wave: Wave,
+    speed: f32,
+    amplitude: f32,
+    flex: f32,
+    sweep: f32,
+    lift: f32,
+    bob: f32,
+    bob_hz: f32,
+    eight: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+const fn pr(wave: Wave, speed: f32, amplitude: f32, flex: f32, sweep: f32, lift: f32, bob: f32, bob_hz: f32, eight: f32) -> Profile {
+    Profile { wave, speed, amplitude, flex, sweep, lift, bob, bob_hz, eight }
+}
+
+/// `WingAnimator.profile(id)`, the game's table.
+fn profile(id: &str) -> Profile {
+    use Wave::*;
+    match id {
+        "obsidian_dragon" => pr(Power, 0.72, 1.45, 1.9, 0.02, 0.02, 0.015, 0.21, 0.05),
+        "pale_dragon" => pr(Double, 0.6, 1.1, 1.4, -0.04, 0.05, 0.06, 0.17, 0.02),
+        "azure" => pr(Smooth, 1.75, 0.55, 0.7, 0.04, 0.04, 0.01, 0.6, 0.08),
+        "verdant" => pr(Drift, 0.85, 0.9, 1.3, 0.0, 0.0, 0.045, 0.33, 0.12),
+        "blossom" => pr(Double, 1.1, 0.75, 1.1, -0.02, 0.07, 0.05, 0.42, 0.03),
+        "amethyst" => pr(Snap, 0.8, 1.15, 0.15, 0.03, 0.03, 0.0, 0.0, 0.0),
+        "crimson" => pr(Power, 1.3, 1.05, 1.2, 0.05, -0.02, 0.0, 0.0, 0.06),
+        "hellblade" => pr(Smooth, 0.7, 1.15, 0.6, -0.04, 0.05, 0.015, 0.2, 0.0),
+        "voidcleaver" => pr(Smooth, 0.6, 1.25, 0.7, -0.02, 0.04, 0.02, 0.17, 0.0),
+        "emerald_reaper" => pr(Smooth, 0.78, 1.0, 0.9, 0.0, 0.06, 0.02, 0.23, 0.03),
+        "eclipse" => pr(Smooth, 0.55, 1.1, 0.5, 0.06, -0.02, 0.012, 0.15, 0.0),
+        "frostblade" => pr(Smooth, 0.72, 1.2, 0.6, -0.06, 0.07, 0.015, 0.21, 0.0),
+        "umbra" => pr(Smooth, 0.55, 0.8, 1.5, 0.18, -0.08, 0.02, 0.14, 0.22),
+        "solar" => pr(Smooth, 0.45, 0.7, 0.8, -0.12, 0.1, 0.03, 0.2, 0.0),
+        _ => pr(Smooth, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+    }
+}
+
+fn ease(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// `WingAnimator.wave`: one beat at `u` (cycles), 0 folded .. 1 open.
+fn wave(wave: Wave, u: f32, seconds: f64) -> f32 {
+    let u = u - u.floor();
+    let cos = |x: f64| x.cos() as f32;
+    let tau = std::f64::consts::PI * 2.0;
+    match wave {
+        Wave::Power => {
+            if u < 0.7 {
+                ease(u / 0.7)
+            } else {
+                1.0 - ease((u - 0.7) / 0.3)
+            }
+        }
+        Wave::Double => {
+            if u < 0.25 {
+                0.5 - 0.5 * cos((u / 0.25) as f64 * tau)
+            } else if u < 0.5 {
+                0.7 * (0.5 - 0.5 * cos(((u - 0.25) / 0.25) as f64 * tau))
+            } else {
+                0.0
+            }
+        }
+        Wave::Snap => {
+            if u < 0.4 {
+                0.0
+            } else if u < 0.5 {
+                ease(ease((u - 0.4) / 0.1))
+            } else if u < 0.88 {
+                1.0
+            } else {
+                1.0 - ease(ease((u - 0.88) / 0.12))
+            }
+        }
+        Wave::Flare => {
+            if u < 0.45 {
+                ease(u / 0.45)
+            } else if u < 0.8 {
+                1.0 - 0.035 * (((u - 0.45) * 40.0) as f64).sin() as f32
+            } else {
+                1.0 - ease(ease((u - 0.8) / 0.2))
+            }
+        }
+        Wave::Drift => {
+            let w = 0.5 - 0.5 * cos(u as f64 * tau);
+            let wobble = 0.18 * ((u as f64 * std::f64::consts::PI * 4.0 + seconds * 0.7).sin() * (seconds * 0.31).sin()) as f32;
+            (w + wobble).clamp(0.0, 1.0)
+        }
+        Wave::Smooth => 0.5 - 0.5 * cos(u as f64 * tau),
     }
 }

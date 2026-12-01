@@ -1606,7 +1606,8 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let grid = tiles::grid(ui, 118.0, 10.0);
     install_hover_reset(ui, grid);
     for kind in &owned {
-        let picture = art::wing_image_view(ui, &kind.id, 92.0);
+        let still = art::wing_image_view(ui, &kind.id, 92.0);
+        let picture = ui.stack(&[still]);
         let (click, hover) = (kind.id.clone(), kind.id.clone());
         let node = cell(
             ui,
@@ -1626,6 +1627,7 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         // the viewer for the pair under the mouse is built 170 ms after it stops; its files are read meanwhile
         let warm = kind.id.clone();
         ui.on_mouse_entered(node, move |_, _| velo_ui::wings3d::prewarm_later(&app().env, &warm));
+        art::wings_on_hover(ui, picture, still, node, &kind.id);
         ui.add(grid, node);
     }
     let content = ui.vbox(16.0, &[grid]);
