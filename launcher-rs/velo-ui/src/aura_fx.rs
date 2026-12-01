@@ -29,6 +29,8 @@ const UNIT: f64 = 16.0;
 const FEET_Y: f64 = 10.0;
 /// Where the feet really are on a 3D player: its boxes hang down from their top edge.
 const VIEWER_FEET_Y: f64 = 16.0;
+/// A little air (model units) between an aura's ground circle and the bottom of the viewer's box.
+const GROUND_ROOM: f64 = 2.0;
 /// Code-rain characters the default font surely has.
 const GLYPHS: &str = "0123457ABCDEFHXZ";
 const MAX_SPRITES: usize = 700;
@@ -90,6 +92,8 @@ struct Projector {
     distance: f64,
     feet_y: f64,
     out: RefCell<Vec<Sprite>>,
+    /// The camera distance at which every point drawn below the camera stays inside the box (`|y| / tan(fov / 2) - rz`).
+    ground_need: Cell<f64>,
 }
 
 impl Projector {
@@ -101,6 +105,10 @@ impl Projector {
         let rx = mx * self.cos + mz * self.sin;
         let rz = -mx * self.sin + mz * self.cos;
         let d = rz + self.distance;
+        if my > 0.0 {
+            // below the camera (the ground circle, things at the feet): its nearest points must stay above the box's edge
+            self.ground_need.set(self.ground_need.get().max(my * self.focal / self.cy - rz));
+        }
         (d >= 5.0).then(|| [self.cx + rx * self.focal / d, self.cy + my * self.focal / d, rz, d])
     }
     fn push(&self, s: Sprite) {
@@ -229,9 +237,16 @@ impl Out for Projector {
 /// Whatever `draw` draws, on screen, far to near.
 #[allow(clippy::too_many_arguments)]
 fn project(draw: impl FnOnce(&dyn Out), cx: f64, cy: f64, focal: f64, distance: f64, angle: f64, feet_y: f64) -> Vec<Sprite> {
+    project_measured(draw, cx, cy, focal, distance, angle, feet_y).0
+}
+
+/// [`project`], plus the camera distance that keeps what is drawn below the camera inside a box of height `2 * cy`.
+#[allow(clippy::too_many_arguments)]
+fn project_measured(draw: impl FnOnce(&dyn Out), cx: f64, cy: f64, focal: f64, distance: f64, angle: f64, feet_y: f64) -> (Vec<Sprite>, f64) {
     let (sin, cos) = angle.sin_cos();
-    let projector = Projector { cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()) };
+    let projector = Projector { cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()), ground_need: Cell::new(0.0) };
     draw(&projector);
+    let need = projector.ground_need.get();
     let mut out = projector.out.into_inner();
     let far_first = |a: &Sprite, b: &Sprite| b.depth.total_cmp(&a.depth);
     if out.len() > MAX_SPRITES {
@@ -240,7 +255,7 @@ fn project(draw: impl FnOnce(&dyn Out), cx: f64, cy: f64, focal: f64, distance: 
         out.truncate(MAX_SPRITES);
     }
     out.sort_by(far_first);
-    out
+    (out, need)
 }
 
 // ---- cached pictures ----
@@ -670,7 +685,11 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
         let distance = -camera[2];
         let angle = viewer.yaw().to_radians();
         // the real 3D player's feet (and the camera's own height offset)
-        let sprites = project(|out| e.draw(settings, 0.0, 0.0, 0.0, out), w / 2.0, h / 2.0, focal, distance, angle, VIEWER_FEET_Y - camera[1]);
+        let (sprites, need) = project_measured(|out| e.draw(settings, 0.0, 0.0, 0.0, out), w / 2.0, h / 2.0, focal, distance, angle, VIEWER_FEET_Y - camera[1]);
+        // the idle viewer (Home) pulls its camera back until the ground circle's front edge is inside its box
+        if h > 1.0 {
+            viewer.need_distance(need + GROUND_ROOM);
+        }
         back.paint(ui, |g| draw(&env, g, &sprites, false, false));
         front.paint(ui, |g| draw(&env, g, &sprites, true, false));
     });

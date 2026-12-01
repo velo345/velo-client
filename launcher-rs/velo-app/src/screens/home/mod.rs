@@ -104,6 +104,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     // your party stands beside you
     let lobby = if party_shown(session.is_some()) { party_lobby::wrap(ui, stage) } else { stage };
     ui.set_vgrow(lobby, Priority::Always);
+    clear_of_dock(ui, lobby);
 
     let below = match &target {
         None => {
@@ -123,11 +124,11 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_max_width(play_card, 560.0);
     ui.set_pref_width(play_card, 560.0);
     let footer = widgets::label(ui, &footer_text(app), &["home-footer"]);
-    // no version line under the dock; the dock sits a little up, over the player's feet
+    // no version line under the dock; the dock sits a little up (the player's box ends above it: `clear_of_dock`)
     ui.set_shown(footer, false);
     let play_column = ui.vbox(10.0, &[play_card, footer]);
     ui.set_alignment(play_column, Pos::TopCenter);
-    ui.set_translate_y(play_column, -22.0);
+    ui.set_translate_y(play_column, -DOCK_LIFT);
 
     let center = ui.vbox(0.0, &[top_row, lobby, play_column]);
     ui.set_min_width(center, 0.0);
@@ -203,6 +204,15 @@ fn add_party_chat(ui: &mut Ui, right: NodeId) -> (NodeId, NodeId) {
     let chat = party_chat::create(ui);
     ui.add_all(right, &[push, chat]);
     (push, chat)
+}
+
+/// How far the Play dock is pulled up over the bottom of the player's stage.
+const DOCK_LIFT: f64 = 22.0;
+
+/// The player's stage ends where the lifted dock begins: Java lets the dock cover the feet, the owner wants the player,
+/// its aura ring and shadow never cut off (2026-12-01). The 3D fit then frames the player in the box that is seen.
+fn clear_of_dock(ui: &mut Ui, lobby: NodeId) {
+    ui.set_margin(lobby, (0.0, 0.0, DOCK_LIFT, 0.0));
 }
 
 /// Home's player: your name tag above the place of the 3D model, a soft shadow under it.
@@ -331,6 +341,7 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
     let (stage, column) = player_stage(app, ui);
     let lobby = if party { party_lobby::wrap(ui, stage) } else { stage };
     ui.set_vgrow(lobby, Priority::Always);
+    clear_of_dock(ui, lobby);
     let at = ui.index_of(home.center, home.lobby).unwrap_or(1);
     ui.dispose(home.lobby);
     ui.insert(home.center, at, lobby);
