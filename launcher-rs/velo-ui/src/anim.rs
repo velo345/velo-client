@@ -287,6 +287,23 @@ struct Timer {
 pub struct TimerId(usize);
 
 impl Animator {
+    /// For `VELO_PERF`: what keeps the loop awake (running animations with their cycle, running timers).
+    pub(crate) fn describe_running(&self) -> String {
+        let mut out = String::new();
+        for (i, a) in self.anims.iter().enumerate() {
+            if let Some(a) = a.as_ref().filter(|a| a.status == Status::Running && a.parent.is_none()) {
+                let moving = a.lazy.is_some() || a.given.iter().any(|k| !k.values.is_empty());
+                out += &format!(" anim#{i}(cycle {} ms, cycles {}, {})", a.cycle_ms, a.cycles, if moving { "values" } else { "actions only" });
+            }
+        }
+        for (i, t) in self.timers.iter().enumerate() {
+            if t.as_ref().is_some_and(|t| t.running) {
+                out += &format!(" timer#{i}");
+            }
+        }
+        out
+    }
+
     pub fn is_active(&self) -> bool {
         self.anims.iter().flatten().any(|a| a.status == Status::Running && a.parent.is_none()) || self.timers.iter().flatten().any(|t| t.running)
     }
@@ -670,6 +687,10 @@ impl Ui {
             if matches!(self.anim.anims.get(i), Some(Some(a)) if a.status == Status::Running && a.parent.is_none()) {
                 self.advance(AnimationId(i), dt, &mut finished);
             }
+        }
+        if crate::perf::enabled() && self.anim.frame % 300 == 0 {
+            crate::perf::mark(format!("running gate={} {}", crate::render_gate::active(), self.anim.describe_running().chars().take(300).collect::<String>()));
+            crate::perf::report_counts();
         }
         let timers: Vec<Rc<dyn Fn(&mut Ui, u64)>> = self.anim.timers.iter().flatten().filter(|t| t.running).map(|t| t.f.clone()).collect();
         let nanos = now.duration_since(epoch).as_nanos() as u64;

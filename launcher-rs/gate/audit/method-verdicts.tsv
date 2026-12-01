@@ -261,3 +261,124 @@ ui/glass/PartyLobby.java|*|*	layout	screens/*	page boxes in the parity doc; hand
 ui/glass/PlayerEntrance.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
 ui/SkinsSection.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
 ui/CosmeticsView.java|*|*	layout	screens/*	page boxes in the parity doc; handlers not read method by method
+LauncherApp.java|buildTopBar|1288	same	app.rs start_page_services, install_listeners	news, coins, update check now + every 3 h (not while a launcher update waits), badges; setPlus only fills the dead sidebar
+LauncherApp.java|testerStartup|1373	same	screens/tester/mod.rs startup	window each time, what-is-new marker, update check once
+LauncherApp.java|showCustomize|3094	same	screens/customize.rs show	host: theme editor, glass darkness (v - 0.15) / 0.7, Plus gate
+LauncherApp.java|homeBackgroundRow|3160	same	screens/settings.rs background_row	pick saves backdrop + backdropPicked, applies, re-runs the page; custom needs Velo+ (else the Plus page), file filter, cancel keeps an existing custom picture, error toast
+LauncherApp.java|profileMenuItems|4005	same	profiles.rs menu_items	same entries, order and separators; Memory & Java settings saves and re-runs the page
+LauncherApp.java|showAccountProfile|4103	layout	screens/account/profile.rs	page boxes 114/114; handlers not read
+LauncherApp.java|showFriends|4734	same	screens/social/friends.rs show	party column when wider than 980 px; Java sets friendsTabParty = null before the first layout, so showParty never forces it there (bug LauncherApp.java:4777-4783, harmless: the minimum window is 1240)
+LauncherApp.java|clickFriendRow|4789	dev		-Dvelo.friendsFlicker
+LauncherApp.java|discoverJoiner|4987	same	screens/servers.rs joiner	server join, hosted world, reward preview (aura / catalog / partner item)
+LauncherApp.java|newsHost|5126	same	screens/news/view.rs, app.rs set_news_feed	seen(feed) refreshes the badge
+LauncherApp.java|showCosmetics|5184	fixed	screens/locker/view.rs show, refresh_owned	refreshOwned now redraws whatever page is open (Java captures currentPage), not only the Locker; wing catalog refresh forgets the preview cache
+LauncherApp.java|refreshWingsCatalog|5248	fixed	locker/view.rs show, store/view.rs show	forgetWings + redraw only if the same page is still open (was: any "locker"/"store" active page, no cache drop)
+LauncherApp.java|showAuraDetail|5264	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showKillFxDetail|5286	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showPetDetail|5308	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showWearDetail|5330	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showEmoteDetail|5352	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showWingDetail|5487	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showStoreItemDetail|5507	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showOwner|5374	layout	screens/store/item_pages.rs	page boxes in the parity doc (aura 73/73, kill effect 75/75, cloak 51/51, bundle 123/126); Host callbacks goBack / openCoins -> store / coins
+LauncherApp.java|showCoins|5380	layout	screens/store/coins.rs	coins 195/195
+LauncherApp.java|showStore|5402	fixed	screens/store/view.rs show	wing catalog refresh: forgetWings and page identity (see refreshWingsCatalog); prices fetched once in the background
+LauncherApp.java|showThemeEditor|5539	layout	screens/theme_editor.rs	151/151
+LauncherApp.java|showInstanceDetail|5599	same	screens/instance/mod.rs show	back target, focusLaunchTarget, play handler, grey backdrop top 196; the played-time meta Java computes is never shown
+LauncherApp.java|aiAccessCard|5643	same	screens/settings.rs ai_card	texts, hidden toggle disabled without a hidden display, prompt with token
+LauncherApp.java|soundAndGuidesCard|5701	same	screens/settings.rs sound_card	
+LauncherApp.java|startLauncherTour|5766	layout	screens/launcher_tour.rs	first stop 18/21; later stops not compared
+LauncherApp.java|onboardingHost|5799	layout	screens/onboarding.rs	guide frame 71/72
+LauncherApp.java|offerClientImport|5855	layout	screens/onboarding.rs	
+LauncherApp.java|showClientImport|5866	layout	screens/client_import.rs	59/59
+LauncherApp.java|showReferrals|6928	layout	screens/store/referral.rs	142/143
+LauncherApp.java|showMedia|6938	layout	screens/media/view.rs	29/29
+LauncherApp.java|updateActions|7140	same	screens/update_popup.rs actions	Maybe later / Install in background (packaged or no launcher update) / Install now; ready: Full post, Install & Restart (game running check, relaunch on Linux, exit after 600 ms)
+LauncherApp.java|showSettings|7223	fixed	screens/settings.rs	manual update check now sets available / required update and redraws the bell (Java does, Rust only showed the dialog); test channel clears the pending update; Instant Play toggle uses park_later (was tick)
+LauncherApp.java|playedLine|3501	dead		only feeds Header.meta, which InstanceDetailView never reads
+ui/InstanceDetailView.java|profileAside|349	layout	screens/instance/*	tabs compared by page boxes (parity doc)
+ui/InstanceDetailView.java|buildPackTab|475	layout	screens/instance/*	tabs compared by page boxes (parity doc)
+ui/InstanceDetailView.java|showProjectDetail|697	layout	screens/instance/*	tabs compared by page boxes (parity doc)
+ui/ThemeEditorView.java|colorField|350	layout	screens/theme_editor.rs	
+ui/VersionDropdown.java|versionsFor|156	same	version_migration.rs newest_first	sorted by date, newest first
+modrinth/ModrinthClient.java|versionByFileSha1|189	same	velo-core modrinth.rs version_by_sha1	
+modrinth/ModrinthClient.java|galleryOrEmpty|237	same	Option<Vec>	
+modrinth/ModrinthClient.java|categoriesOrEmpty|241	same	Option<Vec>	
+modrinth/ModrinthClient.java|singleFacet|254	same	search facets built with serde_json	
+modrinth/ModrinthClient.java|wrapArray|261	same	get::<Vec<_>>	
+modrinth/ModrinthClient.java|postRaw|303	same	modrinth.rs send(body)	429 wait (X-Ratelimit-Reset / Retry-After, 1..20 s, 3 tries), HTTP >= 400 error text
+modrinth/ModrinthClient.java|versionsByFileSha1|343	same	modrinth.rs versions_by_sha1	
+modpack/ModpackInstaller.java|extractOverrides|96	pending	velo-core modpack	no gate, not read
+launch/JavaRuntimeFallback.java|ensureAvailable|51	pending	velo-core java	the copy path is not run by the launch gate, not read
+launch/JavaRuntimeFallback.java|readMarker|102	pending	velo-core java	the copy path is not run by the launch gate, not read
+launch/JavaRuntimeFallback.java|deleteRecursively|110	pending	velo-core java	the copy path is not run by the launch gate, not read
+launch/JavaRuntimeFallback.java|copyRuntimeTree|121	pending	velo-core java	the copy path is not run by the launch gate, not read
+modpack/ModpackInstaller.java|extractOverrides|96	same	velo-core modpack.rs extract_prefixed	overrides/ then client-overrides/ (wins), blank and escaping paths skipped
+launch/JavaRuntimeFallback.java|ensureAvailable|51	differs	velo-core java runtimes	copies the launcher's own bundled JVM; the Rust launcher has no JVM to copy, the Java choice per version is verified by the launch gate
+launch/JavaRuntimeFallback.java|readMarker|102	differs		part of the JVM copy
+launch/JavaRuntimeFallback.java|deleteRecursively|110	differs		part of the JVM copy
+launch/JavaRuntimeFallback.java|copyRuntimeTree|121	differs		part of the JVM copy
+data/ClientImport.java|modrinthVersion|811	pending	velo-core client_import	parity doc: client import built, Modrinth lookups not verified
+data/ClientImport.java|countWorlds|78	pending	velo-core client_import	client import is built, not compared with Java beyond the page boxes
+launch/GameLauncher.java|launchParked|71	pending	velo-system instant_play	Instant Play is tested with stand-in processes only (parity doc)
+launch/GameLauncher.java|startProcess|229	gate	velo-core launch, velo-system game	gate/launch.py compares the command line it builds; starting the real process is not run by a gate
+launch/UpdateService.java|macArch|402	pending	velo-system updater	macOS untested (parity doc)
+launch/UpdateService.java|runInstallerTracked|420	pending	velo-system updater	the system gate covers Linux decisions, not a real installer run
+launch/AppUpdate.java|loadClass|438	jvm		the JVM hop into launcher-app/<v> (class loading)
+launch/AppUpdate.java|installedJavaOptions|315	jvm		JVM options of the installed app folder (GAPS.md C: "needs another JavaFX")
+launch/AppUpdate.java|writeRetry|192	pending	velo-system updater	Windows file-lock retries; the system gate runs on Linux only
+launch/AppUpdate.java|deleteRetry|215	pending	velo-system updater	Windows file-lock retries; the system gate runs on Linux only
+launch/AppUpdate.java|deleteTreeRetry|229	pending	velo-system updater	Windows file-lock retries; the system gate runs on Linux only
+launch/NativesExtractor.java|deleteRetrying|102	pending	velo-core natives	Windows file-lock retry; not run on Linux
+launch/PlusAddons.java|disableMismatched|241	pending	velo-core plus_addons	parity doc: add-on server sync not verified
+theme/ThemeRadii.java|update|55	jvm		extra JavaFX stylesheet for corner sizes; the engine reads the radius directly (GAPS.md C)
+AppVersion.java|load|25	jvm	env.app_version	the version comes from the build, not a resource file
+AppVersion.java|loadDev|41	jvm	env.dev	
+instance/BuiltinIcons.java|toRgba|96	layout	widgets::instance_icon	icon pixels compared through the library / profile pages
+LauncherApp.java|refreshHomeForAccount|2574	fixed	home/mod.rs refresh_for_account, TAG_NAME, home_player::account_changed	tourParty condition; the name tag changes only when the user name differs (homeTagName); a stale skin of an earlier switch is dropped (Java: session != now)
+LauncherApp.java|showHome|2383	fixed	screens/home/mod.rs show	party lobby / party chat also with -Dvelo.tourParty and no session
+LauncherApp.java|showAccountProfile|4103	same	screens/account/profile.rs show, reload	goBack -> Home, openLocker -> Skins, openReferrals, signOut, withFreshSession; active page ""; signed out Java still builds the page, Rust shows Home (every entry to it signs in first)
+LauncherApp.java|showCoins|5380	same	screens/store/coins.rs	links: Store (featured tab), referrals, Plus; active page "store"
+LauncherApp.java|showAuraDetail|5264	same	screens/store/item_pages.rs present	sets the current page to itself, active page "store", back -> Store, openCoins -> coins
+LauncherApp.java|showKillFxDetail|5286	same	screens/store/item_pages.rs present	sets the current page to itself, active page "store", back -> Store, openCoins -> coins
+LauncherApp.java|showPetDetail|5308	same	screens/store/item_pages.rs present	sets the current page to itself, active page "store", back -> Store, openCoins -> coins
+LauncherApp.java|showWearDetail|5330	same	screens/store/item_pages.rs present	sets the current page to itself, active page "store", back -> Store, openCoins -> coins
+LauncherApp.java|showEmoteDetail|5352	same	screens/store/item_pages.rs present	sets the current page to itself, active page "store", back -> Store, openCoins -> coins
+LauncherApp.java|showWingDetail|5487	differs	screens/store/item_pages.rs present	Java leaves currentPage as the Store here, so a later redraw (wallet, wing catalog) throws the player back to the Store; Rust re-shows the detail page. Kept on purpose
+LauncherApp.java|showStoreItemDetail|5507	differs	screens/store/item_pages.rs present	Java leaves currentPage as the Store here, so a later redraw (wallet, wing catalog) throws the player back to the Store; Rust re-shows the detail page. Kept on purpose
+LauncherApp.java|showOwner|5374	same	screens/owner/view.rs show	current page itself, active page "store"
+LauncherApp.java|showThemeEditor|5539	same	screens/theme_editor.rs show	host: setActiveTheme saves + applies, glass darkness (v - 0.15) / 0.7
+LauncherApp.java|startLauncherTour|5766	same	screens/launcher_tour.rs steps, start	ten steps, same texts, nav targets, back to Home first
+LauncherApp.java|onboardingHost|5799	same	screens/onboarding.rs finished, sign-in	tour-pending marker, tour starts when Home is shown
+LauncherApp.java|offerClientImport|5855	same	screens/onboarding.rs offer	detect off the UI thread, then the card
+LauncherApp.java|showClientImport|5866	same	screens/client_import.rs show	active page "library", back -> Home, finished -> profile page
+LauncherApp.java|showReferrals|6928	same	screens/store/referral.rs show	signed out -> sign-in; active page ""
+LauncherApp.java|showMedia|6938	same	screens/media/view.rs show	active page "clips"
+ui/CosmeticsView.java|showWingsTab|121	same	locker/view.rs show_tab	tab setter
+ui/CosmeticsView.java|showAurasTab|125	same	locker/view.rs show_tab	tab setter
+ui/CosmeticsView.java|showSkinsTab|129	same	locker/view.rs show_tab	tab setter
+ui/CosmeticsView.java|showEmotesTab|137	same	locker/view.rs show_tab	tab setter
+ui/CosmeticsView.java|showWearTab|141	same	locker/view.rs show_tab	tab setter
+ui/CosmeticsView.java|showBadgeTab|1123	same	locker/view.rs show_tab	tab setter
+ui/CosmeticsView.java|openStore|71	same	app.rs navigate "store", require_signed_in	Host callback
+ui/CosmeticsView.java|withFreshSession|75	same	app.rs navigate "store", require_signed_in	Host callback
+ui/StoreView.java|openCoins|66	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openWings|70	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openCosmetics|74	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openOwner|78	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openPet|82	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openAura|86	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openEmote|90	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openKillFx|94	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|openWear|98	same	store/view.rs, item_pages.rs	Host default (empty); LauncherApp implements it (showCoins, show*Detail)
+ui/StoreView.java|showEmotesTab|110	same	store/view.rs show_tab	tab setter (closes an open bundle)
+ui/StoreView.java|showAurasTab|115	same	store/view.rs show_tab	tab setter (closes an open bundle)
+ui/StoreView.java|showPlusTab|120	same	store/view.rs show_tab	tab setter (closes an open bundle)
+ui/StoreView.java|showFeaturedTab|136	same	store/view.rs show_tab	tab setter (closes an open bundle)
+ui/AuraDetailView.java|openCoins|38	same	item_pages.rs	Host default; LauncherApp.showCoins
+ui/EmoteDetailView.java|openCoins|22	same	item_pages.rs	Host default; LauncherApp.showCoins
+ui/KillFxDetailView.java|openCoins|27	same	item_pages.rs	Host default; LauncherApp.showCoins
+ui/PetDetailView.java|openCoins|17	same	item_pages.rs	Host default; LauncherApp.showCoins
+ui/WearDetailView.java|openCoins|24	same	item_pages.rs	Host default; LauncherApp.showCoins
+ui/WingDetailView.java|openCoins|30	same	item_pages.rs	Host default; LauncherApp.showCoins
+ui/StoreItemDetailView.java|openCoins|32	same	item_pages.rs	Host default; LauncherApp.showCoins

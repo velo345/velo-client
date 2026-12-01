@@ -288,7 +288,10 @@ impl App {
                 None => screens::library::show(self, ui),
             },
             // `navigate`'s `default -> showHome()`
-            _ => home::show(self, ui),
+            other => {
+                velo_system::log::info(format!("navigate: no page called \"{other}\" - showing Home"));
+                home::show(self, ui)
+            }
         }
     }
 
@@ -732,7 +735,7 @@ impl App {
         shell.top_bar.set_coins(ui, if known { self.net.store.balance() } else { -1 });
     }
 
-    /// `checkForUpdates` and `backgroundUpdate`; the update pop-up and dialog are not ported (the bell offers it).
+    /// `checkForUpdates`: the start-up and periodic check (the pop-up is `offer_update`, the download `background_update`).
     pub fn check_for_updates(self: &Rc<Self>, ui: &mut Ui) {
         if self.tour {
             return;
@@ -1241,7 +1244,14 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
         ui,
         launch_bar::Host {
             open_profile_switcher: |ui, anchor| crate::shell::menus::show_profile_switcher(&crate::app::app(), ui, anchor),
-            open_profile_options: |ui| crate::app::app().navigate(ui, "profile"),
+            open_profile_options: |ui| {
+                // `openProfileOptions`: the profile page, or a new profile when there is none
+                let app = crate::app::app();
+                match app.current_profile() {
+                    Some(instance) => screens::instance::show(&app, ui, &instance),
+                    None => screens::instance_edit::create_new(ui),
+                }
+            },
             play: |ui, trigger, progress, status| crate::launch::play_current(&crate::app::app(), ui, trigger, progress, status),
             open_play_menu: |ui, anchor| crate::shell::menus::show_play_menu(&crate::app::app(), ui, anchor),
             relaunch: |ui| crate::app::app().relaunch_current(ui),

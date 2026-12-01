@@ -84,7 +84,11 @@ impl SubScene {
         }
         let handle = ui.handle();
         draw_thread(Box::new(move || {
+            let began = std::time::Instant::now();
             let image = job.raster().to_image();
+            if crate::perf::enabled() {
+                crate::perf::mark(format!("raster3d {}", began.elapsed().as_micros()));
+            }
             handle.run_later(move |ui| {
                 let Some(view) = ui.data::<SubScene>(wrapper).map(|v| (*v).clone()) else { return };
                 ui.set_canvas_image(canvas, image);

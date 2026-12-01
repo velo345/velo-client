@@ -103,7 +103,7 @@ impl StoreApi {
     }
 
     fn demo_mode(&self) -> bool {
-        self.core.props.launcher_tour
+        self.core.props.launcher_tour && !self.core.props.flow_real_store
     }
 
     /// True once the wallet (what you own) came from the server this run.

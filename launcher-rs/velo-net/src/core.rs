@@ -13,6 +13,8 @@ pub use velo_core::services::DEFAULT_SERVER_URL;
 pub struct Props {
     pub launcher_tour: bool,
     pub tour_real_news: bool,
+    /// Gate only (`-Dvelo.flowRealStore`, gate/flows): the tour's store answers are switched off, buying, referral and advent ask the server.
+    pub flow_real_store: bool,
     pub tour_sale: bool,
     pub tour_not_owner: bool,
     pub tour_skin: Option<PathBuf>,
@@ -36,6 +38,7 @@ impl Props {
             match key {
                 "velo.launcherTour" => p.launcher_tour = true,
                 "velo.tourRealNews" => p.tour_real_news = flag,
+                "velo.flowRealStore" => p.flow_real_store = true,
                 "velo.tourSale" => p.tour_sale = flag,
                 "velo.tourNotOwner" => p.tour_not_owner = flag,
                 "velo.tourSkin" => p.tour_skin = Some(value.into()),

@@ -32,6 +32,11 @@ pub struct HomeNodes {
     party_chat: Option<(NodeId, NodeId)>,
 }
 
+thread_local! {
+    /// `homeTagName`: the name on the tag above Home's player.
+    static TAG_NAME: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 fn christmas_home(app: &App) -> bool {
     use chrono::Datelike;
     if app.env.dev {
@@ -217,6 +222,7 @@ fn player_stage(app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId) {
     ui.set_alignment(column, Pos::BottomCenter);
     ui.set_min_height(column, 0.0);
     let tag_name = app.session().map(|s| s.username).or_else(crate::screens::home_player::tour_name);
+    TAG_NAME.with(|t| *t.borrow_mut() = tag_name.clone());
     let tag = tag_name.map(|name| {
         let badge = widgets::badge_id(app.net.store.is_plus_cached());
         let tag = widgets::name_tag(ui, &name, badge);
@@ -305,15 +311,18 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
         _ => {}
     }
     if let (true, Some(session)) = (had_account, now.as_ref()) {
-        // another account: same stage, new name tag
-        let badge = widgets::badge_id(app.net.store.is_plus_cached());
-        let tag = widgets::name_tag(ui, &session.username, badge);
-        let children = ui.children(home.tag_column);
-        if children.len() > 1 {
-            ui.dispose(children[0]);
+        // another account: same stage, new name tag (only when the name differs: `homeTagName`)
+        if TAG_NAME.with(|t| t.borrow().as_deref() != Some(session.username.as_str())) {
+            TAG_NAME.with(|t| *t.borrow_mut() = Some(session.username.clone()));
+            let badge = widgets::badge_id(app.net.store.is_plus_cached());
+            let tag = widgets::name_tag(ui, &session.username, badge);
+            let children = ui.children(home.tag_column);
+            if children.len() > 1 {
+                ui.dispose(children[0]);
+            }
+            ui.insert(home.tag_column, 0, tag);
+            fade_in(ui, tag, 260.0);
         }
-        ui.insert(home.tag_column, 0, tag);
-        fade_in(ui, tag, 260.0);
         app.set_home(Some(home));
         crate::screens::home_player::account_changed(ui);
         return true;
@@ -335,7 +344,7 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
 /// `refreshHomeTag`: swaps Home's name tag for a fresh one (Velo+ badge / Name Style changed), cross-faded.
 pub fn refresh_tag(app: &Rc<App>, ui: &mut Ui) {
     let Some(home) = app.home() else { return };
-    let Some(name) = app.session().map(|s| s.username).or_else(crate::screens::home_player::tour_name) else { return };
+    let Some(name) = TAG_NAME.with(|t| t.borrow().clone()) else { return };
     if app.active_page() != "home" || !ui.exists(home.tag_column) {
         return;
     }

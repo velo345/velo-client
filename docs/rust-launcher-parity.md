@@ -104,12 +104,20 @@ output; a real window (all pictures are offscreen); text is about 0.3 px bolder 
 ## Gap audit (2026-12-01, `gate/audit/`)
 
 `gate/audit/GAPS.md` lists every Java string (5563 user-facing literals: 352 had no Rust twin, all sorted: 46 dead Java code, 38 dev flags,
-71 log text, 59 JVM-only, 20 patterns, 118 with a verdict each, one open), key (301), method (570, name-based, not individually verified)
-and toast with no Rust counterpart, and the Java code nothing calls. `strings.py`, `keys.py`, `methods.py`, `deadcode.py`, `classify.py`, `toasts.py`, `counts.py`, `gaps.py`: no window, no network.
+71 log text, 59 JVM-only, 20 patterns, 118 with a verdict each, none open), key (301), method (570) and toast with no Rust counterpart, and the Java
+code nothing calls. `strings.py`, `keys.py`, `methods.py`, `deadcode.py`, `classify.py`, `toasts.py`, `counts.py`, `numbers.py`, `gaps.py`: no window, no network.
 Closed from it: bell update rows + download progress, `ScrollKeeper`, 13 toast icons / colours, `Clipboards.copy` fallbacks, the install permission
 dialog (`askForAccess`), `GameWindow.focus`, `Application.stop` (arcade save, `LauncherSocial.shutdown`), tester drop highlight + engine `DragExited`,
-`TesterLogging`, `-Dvelo.autoLaunch` / `tourPopover`, two empty / failed list texts, "Couldn't install X" for installs without a bar. Open: the coins
-page owner combo (4 px), VersionMigration's "Couldn't check the mods" path, window maximize glide (platform).
+`TesterLogging`, `-Dvelo.autoLaunch` / `tourPopover`, two empty / failed list texts, "Couldn't install X" for installs without a bar.
+
+**Method audit** (`gate/audit/METHODS.md`, generated from `method-verdicts.tsv`): the 570 Java methods without a name twin, one row each. 157 were read
+next to the Rust (140 equal, 17 differed and were fixed, 9 more differ on purpose), 117 are covered by a gate that runs the path (`launch.py`, `data.sh`,
+doctor, net, system, world), 107 are dead or built and never shown, 63 are JVM-only, 10 are dev flags, 97 are page builders compared by page boxes only
+(handlers not read), 10 stay pending (Windows retries, Instant Play, client import, add-on sync: no gate, not read). Fixed: VersionMigration's
+"Couldn't check the mods" path (and a panic in the check or in a launch no longer leaves a busy card), Home's name tag after a Velo+ change, a wallet /
+wing-catalog redraw of whatever page is open, the manual update check's state, Instant Play's toggle, game-exit order and tester launch / session
+events, the arcade's trim request, "Update all"'s cache, read-only files on Windows, and more (list in GAPS.md A). Open: the coins page owner combo (4 px),
+window maximize glide (platform), and the rows above.
 
 ## Platforms
 

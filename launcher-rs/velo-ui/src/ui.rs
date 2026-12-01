@@ -589,6 +589,16 @@ impl Ui {
     }
 
     pub fn request_paint(&mut self, id: NodeId) {
+        if crate::perf::enabled() {
+            let mut chain = String::new();
+            let mut at = Some(id);
+            for _ in 0..5 {
+                let Some(n) = at else { break };
+                chain += &format!("{}/", self.classes(n).join("."));
+                at = self.parent(n);
+            }
+            crate::perf::count(chain);
+        }
         match self.window_of(id) {
             Some(w) => self.windows[w.0].needs_paint = true,
             None => {}

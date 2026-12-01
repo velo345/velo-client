@@ -183,6 +183,11 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         ui.key_event(win, KeyCode::Enter, false, Modifiers::default());
         return;
     }
+    // gate/flows: the calendar's door and present (the same hooks Java's FlowDump calls)
+    if action == "advent-door" || action == "advent-gift" {
+        if action == "advent-door" { crate::screens::advent::tour_open_today(ui) } else { crate::screens::advent::tour_click_gift(ui) }
+        return;
+    }
     let Some((kind, want)) = action.split_once(':') else { return };
     if kind == "webcode" {
         crate::screens::store::web_code::show(ui, want);

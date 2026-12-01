@@ -14,17 +14,28 @@ class State:
         self.used = [0] * len(rules)
         self.log = open(log, 'a')
         self.lock = threading.Lock()
+        self.lines = []
 
     def write(self, entry):
         with self.lock:
             self.log.write(json.dumps(entry, sort_keys=True) + '\n')
             self.log.flush()
+            self.lines.append(entry['request'])
+
+    def saw(self, pattern):
+        with self.lock:
+            return any(re.search(pattern, l) for l in self.lines)
 
     def reply(self, line, body, auth):
         with self.lock:
             for i, rule in enumerate(self.rules):
+                # 'seen' / 'unseen': a request line (regex, searched) that came / did not come before this one - lets a
+                # flow script the server's state without counting calls (the party state after "respond")
+                earlier = self.lines   # includes this request: a pattern must not match its own line
                 if re.fullmatch(rule['match'], line) and rule.get('body_has', '') in body.decode('latin-1') \
-                        and rule.get('auth', '') in auth:
+                        and rule.get('auth', '') in auth \
+                        and (not rule.get('seen') or any(re.search(rule['seen'], l) for l in earlier)) \
+                        and (not rule.get('unseen') or not any(re.search(rule['unseen'], l) for l in earlier)):
                     replies = rule['replies']
                     answer = replies[min(self.used[i], len(replies) - 1)]
                     self.used[i] += 1
@@ -50,6 +61,11 @@ def handler(state):
                 entry['body'] = body.decode() if len(body) < 4000 and is_text(body) else 'sha256:' + hashlib.sha256(body).hexdigest()
             state.write(entry)
             answer = state.reply(line, body, headers.get('authorization', ''))
+            if answer.get('hold_until'):
+                # a long poll that answers when the flow has got far enough (a party event after the sync was applied)
+                end = time.time() + answer.get('hold_max', 35)
+                while time.time() < end and not state.saw(answer['hold_until']):
+                    time.sleep(0.1)
             if answer.get('delay'):
                 time.sleep(answer['delay'])
             if answer.get('drop'):

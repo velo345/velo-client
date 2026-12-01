@@ -13,9 +13,10 @@ nothing started).
 |---|---|---|
 | `strings.py` | every user-facing Java string literal (text blocks and format strings split at `%s`/`%d`) against every Rust string literal | 5563 literals, 5211 found, **352 missing** in 86 classes (3 of them were gaps, closed here) |
 | `keys.py` | identifier-like literals (JSON keys, style classes, -D names, paths) | 6393 literals, **301 missing** in 63 classes |
-| `methods.py` | Java methods against Rust names (snake_case) in the Rust files that name the Java class | 3825 methods, **570 without a twin** in 152 classes (not individually verified, see Appendix C) |
+| `methods.py` | Java methods against Rust names (snake_case) in the Rust files that name the Java class | 3825 methods, **570 without a twin** in 152 classes (then worked through one by one: `METHODS.md`, `methods_table.py`, `method-verdicts.tsv`; the frozen list is `methods-baseline.json`) |
 | `deadcode.py` | Java methods and classes nothing calls (private methods are counted inside their file only) | 4 dead classes, 124 dead methods, about 2,300 lines |
-| `classify.py` | sorts the missing strings: dead Java code, dev flags, log text, JVM only, date patterns, "user-visible candidate" | 118 candidates, each with a verdict (Appendix A): dead Java code, built-never-shown, N/A, ported under another name, closed here; **one open** (VersionMigration) |
+| `classify.py` | sorts the missing strings: dead Java code, dev flags, log text, JVM only, date patterns, "user-visible candidate" | 118 candidates, each with a verdict (Appendix A): dead Java code, built-never-shown, N/A, ported under another name, closed here; none open (VersionMigration's was closed by the method audit) |
+| `numbers.py` | numeric literals of the Java launcher (limits, timeouts, delays) with no equal literal in the Rust files that name the class | an indicator: the ones that look like behaviour (cache sizes, TTLs, poll intervals, retry delays, toast time) were read, none differed |
 | `toasts.py` | every `Toasts.show` against `toasts::show`: text, icon and colour (they also pick the sound) | 68 Java toasts; **10 differed, all fixed**; the rest match or are dead |
 | `counts.py` | per class: tooltips, context menus, drag and drop, timelines, key handling, window listeners, clipboard, file choosers (Java count / count in the Rust files that name the class) | an indicator only; it pointed at TesterWindow (drag hover) and MediaView |
 | `gate/app` scripts `shell.txt`, `toast.txt` | the shell items below, driven in both launchers (Java in a virtual KWin, Rust offscreen) and compared box by box | see B |
@@ -46,13 +47,22 @@ Things that exist **nowhere** in the Java: system tray, desktop notifications, d
 | 12 | `LoaderPicker`, `VersionDropdown` | "No loader builds found" (empty list) was shown as "Couldn't reach Fabric - try again"; the version dropdown had no "Couldn't reach Modrinth - try again" | `instance/chips.rs`, `instance/packs.rs` |
 | 13 | `downloadAndRecord` callers without a bar (dependencies, "Update all", a picked version, a profile's version change) | a failed install was swallowed; Java shows "Couldn't install X" | `instance/install.rs::download_and_record_alert` |
 
+Closed by the method audit (`METHODS.md`): some of them were Java methods the name audit could not match. VersionMigration's "Couldn't check the mods (...)" + Back
+(a panic in the analysis now ends in that card instead of a card that stays busy for good); Home's name tag follows a Velo+ change
+(`refreshHomeTag`, was missing); the Locker's / Store's wallet and wing-catalog refresh redraw the page that is open (Java compares `currentPage`), and
+forget the wing previews; a manual update check in Settings sets the update and redraws the bell; Instant Play's toggle uses `parkLater`; a game's exit
+brings the launcher back before the Doctor runs, and tester builds count launches and sessions; a launch that panics ends in the error dialog; the Home
+arcade's drop asks for a memory trim; "Update all" remembers what it installed; read-only files are cleared before a delete on Windows; the Modrinth owner
+lookup is cached; `navigate` falls back to Home like Java; the party lobby / chat show with `-Dvelo.tourParty`; exact (case-sensitive) address matches where
+Java compares exactly; the Play bar's profile button creates a profile when there is none.
+
 Gate tooling made on the way: `compare.py` strips JavaFX's popup wrapper pane and moves popovers to their own origin (popovers were
 never compared before: 0/51 -> 50/50); `DumpLauncher.java` + `gate_a.rs` got `chromemax:` / `chromerestore:` (the window's own maximize
 button on the Java side, the same state on the Rust side) so the maximized frame can be compared offscreen.
 
 ## B. Shell items (parity doc: "without a verified status")
 
-Java 1.6.2.2 (the 1.6.1.5 reference named in `AGENTS.md` is gone from `~/.velo-client-dev/launcher-app/`) against the Rust debug build,
+Java 1.6.2.2 (the 1.6.1.5 reference is gone from `~/.velo-client-dev/launcher-app/`; `AGENTS.md` and the gate scripts now default to 1.6.2.2) against the Rust debug build,
 throwaway home, no network, `scripts/shell.txt` / `scripts/toast.txt`.
 
 | Item | Result |
@@ -89,19 +99,27 @@ throwaway home, no network, `scripts/shell.txt` / `scripts/toast.txt`.
   `launcherTourScale`, `launcherTourExtra`, `noPreload`, `nativeDrag`, `noNativeDrag`, `versionArtNoCache`, `appHop` (set by the Java
   updater; Rust has `app_update`). Ported: `autoLaunch`, `tourPopover`, `launcherTour`, `tourSkin`, `tourSale`, `tourParty`,
   `gateLateNight`, `dev`, `resources`, `smoke`.
+* **Panics in background work** (`catch_unwind` in `version_migration::checked` and `launch::start_game`): a Java exception in a `CompletableFuture` only ends in
+  that future's `whenComplete` / `catch`; a Rust panic also reaches the global panic hook, which offers its own "Something went wrong" card next to the in-place
+  message. The busy state is cleared either way. These sites need the default `panic = "unwind"`: with `panic = "abort"` in a release profile they stop working.
+* **Detail pages of one wing / one cloak** keep their own page as the current page (Java leaves the Store there, so a later redraw throws the player
+  back to the Store).
+* `refresh_owned` redraws whatever page is open when the wallet arrives on connect (Java does: `refreshOwned` captures `currentPage`); on the first
+  connect of a start this rebuilds Home once, as in Java - not a new "weird refresh".
+* An unknown page id in `navigate` shows Home (Java's `default`) and writes a log line.
 
 ## D. Open
 
 | What | Why not closed |
 |---|---|
 | Coins page, owner panel: the cosmetic `ComboBox` is 168 px wide in Rust, 172 in Java (the next four buttons shift by 4 px) | the item list comes from `StoreCatalog.all()` (Java) vs `store_items::all` (Rust), so the widest id differs in the throwaway home. Owner-only row, needs the real catalog to compare |
-| VersionMigration: "Couldn't check the mods (...)" with a Back button when the analysis fails | Rust `analyze()` has no failure path (every lookup degrades); small |
 | Window maximize glide (C) | platform |
-| The 1.6.1.5 reference jar named in `AGENTS.md` is gone | gates now use `VELO_GATE_APP=~/.velo-client-dev/launcher-app/1.6.2.2`; `gate/app/*.sh` default to the removed folder |
+| `gate/system/run.py` still names `APP_VERSION = "1.6.1.5"` for its made-up releases | `APP` now defaults to the 1.6.2.2 folder (`VELO_GATE_APP`); whether the scenarios assume the launcher's own version is the flows agent's to check |
 | Sound output, Windows and macOS behaviour of the new code (`game_window`, `ask_for_access`, `tester_logging`) | untested here (Linux only); `game_window` needs `xdotool` or `wmctrl` installed, as in Java |
 
-Appendix C is **not** closed: its methods are only name-unmatched (Java helper names that have no snake_case twin), not verified one by
-one. The big UI classes in it were compared by page boxes (parity doc); a gap hiding in a private helper of a smaller class is possible.
+Appendix C was worked through in `METHODS.md` (generated by `methods_table.py` from `method-verdicts.tsv`): 570 methods - 157 read side by side with
+the Rust (140 equal, 17 differed and were fixed, 9 differ on purpose), 117 covered by a gate that runs the path, 107 dead or never shown (99 + 8),
+63 JVM-only, 10 dev flags, 97 page builders compared by page boxes only (handlers not read method by method), 10 pending (no gate, not read).
 
 ## E. Java leftovers and bugs seen (file:line)
 
@@ -122,3 +140,10 @@ one. The big UI classes in it were compared by page boxes (parity doc); a gap hi
 * `SkinsSection.build` (39-251) is never called (only its static helpers are used); `TestingView`'s page builder is unreachable
   (`showTesting` opens the Tester window).
 * `InstanceDetailView.java:2065`: the permission dialog says "Windows (or another program)" also on Linux and macOS.
+* `LauncherApp.java:4777-4783` (`showFriends`): `friendsTabParty = null;` runs right after the width listener is registered, so the listener never sees
+  `TRUE` and `showParty()` never forces the party column on a narrow page (harmless: the minimum window is 1240 px wide, the column shows above 980).
+  Rust remembers the flag, so it would force it.
+* `LauncherApp.java:3501` `playedLine` only feeds `InstanceDetailView.Header.meta`, which `InstanceDetailView` never reads.
+* `LauncherApp.java:6987-6989` (`checkForUpdates`, manual): sets `availableUpdate` / `requiredUpdate` and redraws the bell on success but not when
+  GitHub is unreachable; the same place keeps `availableUpdate` while the test channel starts a check only through the Shift branch in Settings.
+

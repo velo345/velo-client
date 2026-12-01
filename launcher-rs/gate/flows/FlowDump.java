@@ -17,11 +17,28 @@ import java.util.List;
  */
 public class FlowDump {
 	public static void main(String[] args) throws Exception {
+		if (System.getProperty("velo.flowRealStore") != null) {
+			realStore();
+		}
 		String script = System.getProperty("velo.flowScript");
 		Thread driver = new Thread(() -> drive(Path.of(script)));
 		driver.setDaemon(true);
 		driver.start();
 		DumpLauncher.main(args);
+	}
+
+	/**
+	 * -Dvelo.flowRealStore: -Dvelo.launcherTour makes StoreApi.DEMO true (canned store answers, no request for buying, referral
+	 * and advent). The flag is a static final read at class initialisation: initialise the class, then clear it, before the
+	 * launcher calls anything (nothing is compiled by then). Every other tour behaviour stays as it is.
+	 */
+	static void realStore() throws Exception {
+		Class<?> store = Class.forName("net.veloclient.launcher.social.StoreApi");
+		java.lang.reflect.Field demo = store.getDeclaredField("DEMO");
+		java.lang.reflect.Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+		unsafeField.setAccessible(true);
+		sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+		unsafe.putBoolean(unsafe.staticFieldBase(demo), unsafe.staticFieldOffset(demo), false);
 	}
 
 	static void drive(Path script) {
@@ -41,6 +58,8 @@ public class FlowDump {
 					Thread.sleep(900);
 				}
 				Thread.sleep(2600);
+				// what the step left on screen: the boxes and texts of every window (gate/flows/run.py compares the dialogs' texts)
+				DumpLauncher.onFx(() -> DumpLauncher.dump(Path.of(System.getProperty("velo.launcherTour")).resolve(name + ".json")));
 			}
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -80,6 +99,14 @@ public class FlowDump {
 				}
 			}
 			System.err.println("flow: no text field #" + nth);
+			return;
+		}
+		if (action.equals("advent-door")) {
+			net.veloclient.launcher.ui.AdventCalendar.tourOpenToday();
+			return;
+		}
+		if (action.equals("advent-gift")) {
+			net.veloclient.launcher.ui.AdventCalendar.tourClickGift();
 			return;
 		}
 		DumpLauncher.act(action);

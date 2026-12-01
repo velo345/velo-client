@@ -75,6 +75,21 @@ set +e
 """
 
 
+TEXTS = {}
+
+
+def collect_texts(side, name, out):
+    """The texts every step left in dialogs and popups (paths 'o...' of the step's box dump), per step name."""
+    steps = {}
+    for f in sorted(out.glob('*.json')):
+        try:
+            nodes = json.loads(f.read_text())
+        except ValueError:
+            continue
+        steps[f.stem] = sorted({n['text'] for n in nodes if str(n.get('p', '')).startswith('o') and (n.get('text') or '').strip()})
+    TEXTS[(side, name)] = steps
+
+
 def run_java(name, flow, classes, cp, fx):
     home = seed_home('java', flow)
     out = work / f'java-{name}'
@@ -102,6 +117,7 @@ exit $code
     subprocess.run(['flock', '/tmp/velo-gui.lock', 'dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland', '--no-lockscreen', '--width', '1920',
                     '--height', '1080', '--exit-with-session', str(inner)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=400)
     subprocess.run([os.path.expanduser('~/.cache/velo-bench/bench/cleanup.sh')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    collect_texts('java', name, out)
     shutil.rmtree(out, ignore_errors=True)
     return log
 
@@ -131,6 +147,7 @@ exit $code
 """
     env = dict(HOME=str(home), PATH='/usr/bin:/bin', LANG='C.UTF-8', XDG_RUNTIME_DIR=str(runtime), JAVA_HOME=str(jh), GATE_CA=str(certs / 'ca.pem'), RUST_BACKTRACE='1')
     done = subprocess.run(['unshare', '-rnm', 'bash', '-c', cmd], env=env, timeout=400)
+    collect_texts('rust', name, out)
     if not keep:
         shutil.rmtree(out, ignore_errors=True)
     return log, done.returncode
@@ -225,6 +242,13 @@ def main():
         changed = sorted(set(jtree) | set(rtree))
         ok = diff('files left behind (new or changed against the start)', [f'{f}: {jtree[f]}' for f in changed if jtree.get(f) != seed_tree.get(f)],
                   [f'{f}: {rtree[f]}' for f in changed if rtree.get(f) != seed_tree.get(f)]) and ok
+        for step in flow.get('texts', ()):
+            jt, rt = TEXTS.get(('java', name), {}).get(step), TEXTS.get(('rust', name), {}).get(step)
+            if jt is None or rt is None:
+                print(f'  TEXTS {step}: no dump (java {jt is not None}, rust {rt is not None})')
+                ok = False
+            else:
+                ok = diff(f'dialog texts after step {step} ({len(jt)} java / {len(rt)} rust)', jt, rt) and ok
         for side in ('java', 'rust'):
             found = [m for m in misses(name, side) if not any(k in m for k in flow.get('allow_log', ()))]
             if found:

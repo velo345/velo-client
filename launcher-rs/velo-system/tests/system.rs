@@ -377,6 +377,8 @@ fn a_hard_crash_is_found_once_and_a_graphics_crash_turns_safe_mode_on() {
     assert!(!root.join("logs/safe-graphics.txt").exists());
 }
 
+// the Linux handler (signal text, prctl); the Windows one has its own format, see PLATFORMS.md
+#[cfg(target_os = "linux")]
 #[test]
 fn a_native_crash_writes_its_own_log() {
     // the handler is process-wide: run a child of this test binary that crashes on purpose

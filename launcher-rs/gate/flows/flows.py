@@ -231,3 +231,58 @@ FLOWS['explore'] = dict(script=[
     'x1 class:nav-item#3;wait:1500;text:Cloaks;wait:1500;class:tile#0;wait:1500',
     'x2 class:nav-item#3;wait:1500;text:Auras;wait:1500;class:tile#0;wait:1500',
 ])
+
+
+# ---- party: invite pop-up, "use the leader's mods", launch together, restore after the party ended ----
+BOB = '2' * 32
+PARTY_MODS = {'party-a.jar': 'PARTY-MOD-A', 'party-c.jar': 'PARTY-MOD-C'}
+PARTY_SYNC = {'setAt': 1000, 'profile': 'Bob SMP', 'mcVersion': '1.21.4', 'mods': [
+    {'name': 'party-a.jar', 'file': 'party-a.jar', 'sha1': sha1('PARTY-MOD-A'), 'size': 11, 'url': 'https://cdn.modrinth.com/data/party-a.jar'},
+    {'name': 'party-b.jar', 'file': 'party-b.jar', 'sha1': sha1('PARTY-MOD-B'), 'size': 11},          # not on Modrinth
+    {'name': 'party-c.jar', 'file': 'party-c.jar', 'sha1': '0' * 40, 'size': 11, 'url': 'https://cdn.modrinth.com/data/party-c.jar'},   # wrong checksum
+    {'name': '../evil.jar', 'file': '../evil.jar', 'sha1': sha1('EVIL'), 'size': 4, 'url': 'https://cdn.modrinth.com/data/evil.jar'},  # skipped
+    {'name': 'party-d.jar', 'file': 'party-d.jar', 'sha1': sha1('PARTY-MOD-D'), 'size': 11, 'url': 'https://evil.example.com/party-d.jar'},   # not the CDN
+]}
+PARTY = {'id': 'p1', 'leader': BOB, 'members': [{'uuid': BOB, 'name': 'Bob', 'online': True, 'leader': True},
+                                              {'uuid': ME, 'name': 'TestPlayer', 'online': True}], 'invited': [], 'chat': []}
+INVITE = {'party': 'p1', 'from': BOB, 'fromName': 'Bob', 'leaderName': 'Bob', 'members': 2}
+PARTYAPI = API + '/v1/party'
+POLL = 'GET ' + API + r'/v1/social/poll.*'
+IDLE_POLL = j({'seq': 2, 'events': []}, delay=30)
+PARTY_RULES = [
+    r('GET ' + CDN + r'/party-a\.jar', j('PARTY-MOD-A')),
+    r('GET ' + CDN + r'/party-c\.jar', j('PARTY-MOD-C')),
+    r('POST ' + PARTYAPI + '/respond', j({})),
+]
+
+# invite -> join -> asked to use Bob's mods -> switched (a hidden dialog shows who is missing)
+FLOWS['party'] = dict(tree=('instances', 'cache/party-mods'), texts=['p0', 'p1', 'p2'], script=[
+    'p-first wait:3000',
+    'p0 wait:500',
+    'p1 text:Join party;wait:3500',
+    'p2 text:Switch my mods;wait:6000',
+    'p3 text:Close;wait:1000',
+], http=PARTY_RULES + [
+    r('GET ' + PARTYAPI + '/state', j({'party': None, 'invites': [INVITE]}), unseen='POST .*/v1/party/respond'),
+    r('GET ' + PARTYAPI + '/state', j({'party': dict(PARTY, sync=PARTY_SYNC), 'invites': []})),
+] + BASE_RULES)
+
+# the leader launches: the countdown dialog; "Not this time" sends nothing and starts nothing
+FLOWS['party-launch'] = dict(texts=['l0', 'l1'], tree=('instances',), script=[
+    'l-first wait:3000',
+    'l0 wait:500',
+    'l1 text:Not this time;wait:1500',
+], http=PARTY_RULES + [
+    r('GET ' + PARTYAPI + '/state', j({'party': dict(PARTY, sync=dict(PARTY_SYNC, setAt=1000)), 'invites': []})),
+    r('POST ' + PARTYAPI + '/sync', j({})),
+    r('GET ' + API + r'/v1/social/poll.*', j({'seq': 2, 'events': [{'type': 'party_launch', 'data': {'leaderName': 'Bob', 'server': 'play.example.net'}}]}),
+      IDLE_POLL),
+] + BASE_RULES)
+
+# a profile left on a party's mods (party-sync.json + party-backup/) while the party is gone: the own mods come back at start
+FLOWS['party-restore'] = dict(tree=('instances',), script=['r-first wait:3000', 'r0 wait:500'],
+    seed={'instances/p-survival/party-sync.json': json.dumps({'originalMcVersion': '1.21.11', 'leader': 'Bob', 'profile': 'Bob SMP', 'setAt': 1000,
+                                                              'appliedAt': 1796000000000}, indent=2),
+          'instances/p-survival/party-backup/mods/my-own.jar': 'MY-OWN-MOD',
+          'instances/p-survival/mods/party-a.jar': 'PARTY-MOD-A'},
+    http=[r('GET ' + PARTYAPI + '/state', j({'party': None, 'invites': []}))] + BASE_RULES)

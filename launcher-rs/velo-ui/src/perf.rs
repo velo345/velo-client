@@ -28,3 +28,21 @@ pub fn mark(what: impl AsRef<str>) {
         let _ = writeln!(f, "{ms:.3} {}", what.as_ref());
     }
 }
+
+thread_local! {
+    static COUNTS: std::cell::RefCell<std::collections::HashMap<String, u32>> = Default::default();
+}
+
+/// Counts one more repaint request from `who` (UI thread); `report_counts` prints the top ones and starts over.
+pub fn count(who: String) {
+    COUNTS.with(|c| *c.borrow_mut().entry(who).or_default() += 1);
+}
+
+pub fn report_counts() {
+    COUNTS.with(|c| {
+        let mut all: Vec<(String, u32)> = c.borrow_mut().drain().collect();
+        all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        let top: Vec<String> = all.iter().take(6).map(|(k, n)| format!("{n}x {k}")).collect();
+        mark(format!("paint_requests {}", top.join(" | ")));
+    });
+}

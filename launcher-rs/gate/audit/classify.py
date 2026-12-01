@@ -66,7 +66,7 @@ RULES = [
     ('ui/TopBar.java', 288, 590, 'dead: the old sidebar is built and never shown'),
     ('ui/UpdateDialog.java', 186, 186, 'ported: update_flow.rs describe'),
     ('ui/VersionDropdown.java', 72, 72, 'closed in this audit (packs.rs)'),
-    ('ui/VersionMigration.java', 289, 289, 'OPEN (small): Rust analyze() has no failure path, so no "Couldn\'t check the mods (...)" + Back'),
+    ('ui/VersionMigration.java', 289, 289, 'closed by the method audit: version_migration.rs `failed_text` / `checked` ("Couldn\'t check the mods (...)" + Back, a panic in the check ends there)'),
     ('ui/glass/Glass.java', 241, 241, 'internal style string'),
 ]
 

@@ -150,3 +150,35 @@ pub fn parse_port(address: &str) -> i32 {
 pub fn last_launched(entries: &[QuickLaunch], instance_id: &str) -> Option<i64> {
     entries.iter().filter(|e| e.instance_id.as_deref() == Some(instance_id)).map(|e| e.last_launched_epoch_millis).max()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env_in(root: &std::path::Path) -> Env {
+        Env {
+            app_version: "0".into(),
+            dev: false,
+            root: root.to_path_buf(),
+            shared_root: root.to_path_buf(),
+            resources: root.to_path_buf(),
+            java_home: root.to_path_buf(),
+            java_feature: 0,
+        }
+    }
+
+    #[test]
+    fn server_names_match_like_java() {
+        // inside the build folder (never /tmp), cleared before and after
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/velo-data-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let env = env_in(&dir);
+        velo_core::store::add_server(&layout(&env), "Lucky", "Play.Lucky.net", 25565, None).unwrap();
+        // `serverNameFor` compares ignoring case, `homeTargetServerName` / `describeRunningTarget` exactly
+        assert_eq!(server_name_for(&env, "play.lucky.net"), "Lucky");
+        assert_eq!(saved_name_exact(&env, "Play.Lucky.net"), "Lucky");
+        assert_eq!(saved_name_exact(&env, "play.lucky.net"), "play.lucky.net");
+        assert_eq!(saved_name_exact(&env, "other.net"), "other.net");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

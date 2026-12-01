@@ -240,6 +240,20 @@ pub fn projects(ids: &[String]) -> Result<Vec<Project>> {
 
 /// The project owner's user name, else the first member's; empty when unknown.
 pub fn owner(project: &str) -> String {
+    // `OWNERS.computeIfAbsent`: cached per project, an unknown owner ("") too
+    static OWNERS: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
+    if project.trim().is_empty() {
+        return String::new();
+    }
+    if let Some(known) = OWNERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(project)) {
+        return known.clone();
+    }
+    let found = fetch_owner(project);
+    OWNERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(project.to_string(), found.clone());
+    found
+}
+
+fn fetch_owner(project: &str) -> String {
     let Ok(members) = get::<Vec<Value>>(&format!("{API}/project/{}/members", encode(project))) else {
         return String::new();
     };

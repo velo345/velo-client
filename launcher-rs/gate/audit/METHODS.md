@@ -4,17 +4,17 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | verdict | methods | what it means |
 |---|---|---|
-| same | 76 | read side by side, equal |
-| fixed | 13 | differed, Rust fixed |
-| differs | 3 | differs on purpose |
-| gate | 133 | covered by a gate that runs the path |
-| jvm | 58 | JVM / JavaFX only |
-| dev | 9 | dev / tour flag |
+| same | 140 | read side by side, equal |
+| fixed | 17 | differed, Rust fixed |
+| differs | 9 | differs on purpose |
+| gate | 117 | covered by a gate that runs the path |
+| jvm | 63 | JVM / JavaFX only |
+| dev | 10 | dev / tour flag |
 | shown-never | 8 | built in Java, never shown |
 | dead | 99 | nothing calls it |
-| layout | 120 | layout compared by the page-box gate, behaviour not read |
+| layout | 97 | layout compared by the page-box gate, behaviour not read |
 | open | 0 | differs, not fixed |
-| pending | 51 | not reviewed yet |
+| pending | 10 | not reviewed yet |
 | **total** | **570** | |
 
 
@@ -29,9 +29,9 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `runTourStep`@1131 | 48 | dev | gate_*.rs |  |
 | `warmUp3d`@1220 | 22 | jvm | app.rs "warmUp3d invisible holder" | no JavaFX 3D to warm up |
 | `countNodes`@1273 | 9 | dev |  | tour self-check |
-| `buildTopBar`@1288 | 47 | pending |  |  |
+| `buildTopBar`@1288 | 47 | same | app.rs start_page_services, install_listeners | news, coins, update check now + every 3 h (not while a launcher update waits), badges; setPlus only fills the dead sidebar |
 | `showTesting`@1365 | 4 | same | app.rs navigate "testing" | TesterWindow.open + toFront |
-| `testerStartup`@1373 | 25 | pending |  |  |
+| `testerStartup`@1373 | 25 | same | screens/tester/mod.rs startup | window each time, what-is-new marker, update check once |
 | `globalSearchEntries`@1431 | 57 | same | search.rs global_entries | page list, order and keywords identical |
 | `buildLaunchBar`@1496 | 37 | fixed | app.rs launch_bar::Host | openProfileOptions with no profile now creates one (Java), was the library page |
 | `refreshLaunchBarSocial`@1611 | 6 | same | launch_bar.set_social_line("") |  |
@@ -48,7 +48,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `maybeShowAdvent`@2326 | 20 | differs | screens/advent.rs | retry every 3 s up to 40 times when covered: same as Java; Java never opened it (guard bug), Rust does on purpose |
 | `showHome`@2383 | 138 | fixed | screens/home/mod.rs show | party lobby / party chat also with -Dvelo.tourParty and no session |
 | `addHomePartyChat`@2561 | 7 | same | home/mod.rs add_party_chat |  |
-| `refreshHomeForAccount`@2574 | 72 | fixed | home/mod.rs refresh_for_account, home_player::account_changed | tourParty condition; stale skin of an earlier account switch is dropped (Java: session != now) |
+| `refreshHomeForAccount`@2574 | 72 | fixed | home/mod.rs refresh_for_account, TAG_NAME, home_player::account_changed | tourParty condition; the name tag changes only when the user name differs (homeTagName); a stale skin of an earlier switch is dropped (Java: session != now) |
 | `insertHomeSale`@2648 | 21 | same | store/sale.rs home_strip |  |
 | `homeLaunchInto`@2677 | 123 | same | home/mod.rs launch_into, server_popover |  |
 | `homeChip`@2801 | 40 | same | home/mod.rs chip |  |
@@ -57,15 +57,15 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `playHomeEmote`@3023 | 9 | same | home_player::play_emote |  |
 | `refreshHomeTag`@3034 | 15 | fixed | home/mod.rs refresh_tag, app.rs on_plus_change | was missing: a Velo+ change (badge, Name Style) now swaps the Home name tag, cross-faded 260 ms |
 | `refreshHomePlayer`@3051 | 31 | same | home_player::refresh |  |
-| `showCustomize`@3094 | 64 | pending |  |  |
-| `homeBackgroundRow`@3160 | 90 | pending |  |  |
+| `showCustomize`@3094 | 64 | same | screens/customize.rs show | host: theme editor, glass darkness (v - 0.15) / 0.7, Plus gate |
+| `homeBackgroundRow`@3160 | 90 | same | screens/settings.rs background_row | pick saves backdrop + backdropPicked, applies, re-runs the page; custom needs Velo+ (else the Plus page), file filter, cancel keeps an existing custom picture, error toast |
 | `buildHomeHero`@3252 | 121 | dead |  | deadcode.py: nothing calls it |
 | `heroStat`@3375 | 18 | dead |  | deadcode.py: nothing calls it |
 | `fillVeloLiveStats`@3406 | 26 | dead |  | deadcode.py: nothing calls it |
 | `showVeloLive`@3433 | 7 | dead |  | deadcode.py: nothing calls it |
 | `pingHomeStats`@3442 | 25 | dead |  | deadcode.py: nothing calls it |
 | `homePartyLine`@3469 | 31 | dead |  | deadcode.py: nothing calls it |
-| `playedLine`@3501 | 8 | dead |  | only the old Home hero called it |
+| `playedLine`@3501 | 8 | dead |  | only feeds Header.meta, which InstanceDetailView never reads |
 | `pingHomePill`@3511 | 20 | dead |  | deadcode.py: nothing calls it |
 | `homePartyPill`@3533 | 13 | dead |  | deadcode.py: nothing calls it |
 | `buildHomeWhatsNew`@3548 | 35 | dead |  | deadcode.py: nothing calls it |
@@ -80,40 +80,40 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `loadHomePlayerModel`@3942 | 30 | dead |  | deadcode.py: nothing calls it |
 | `homeProfileIconImage`@3974 | 16 | dead |  | deadcode.py: nothing calls it |
 | `homeDetailsLine`@3992 | 11 | dead |  | deadcode.py: nothing calls it |
-| `profileMenuItems`@4005 | 19 | pending |  |  |
+| `profileMenuItems`@4005 | 19 | same | profiles.rs menu_items | same entries, order and separators; Memory & Java settings saves and re-runs the page |
 | `profileMenu`@4025 | 10 | dead |  | deadcode.py: nothing calls it |
-| `showAccountProfile`@4103 | 56 | pending |  |  |
+| `showAccountProfile`@4103 | 56 | same | screens/account/profile.rs show, reload | goBack -> Home, openLocker -> Skins, openReferrals, signOut, withFreshSession; active page ""; signed out Java still builds the page, Rust shows Home (every entry to it signs in first) |
 | `showServers`@4160 | 91 | same | servers.rs show |  |
 | `serversAside`@4253 | 17 | same | servers.rs aside |  |
 | `buildServerRow`@4271 | 168 | same | servers.rs server_row | Join when signed out: Java shows the page again after sign-in, Rust re-runs the current page in refresh_for_account_change |
 | `applyServerFavicon`@4517 | 15 | same | widgets::load_favicon / servers.rs ping_into |  |
-| `showFriends`@4734 | 54 | pending |  |  |
-| `clickFriendRow`@4789 | 8 | pending |  |  |
+| `showFriends`@4734 | 54 | same | screens/social/friends.rs show | party column when wider than 980 px; Java sets friendsTabParty = null before the first layout, so showParty never forces it there (bug LauncherApp.java:4777-4783, harmless: the minimum window is 1240) |
+| `clickFriendRow`@4789 | 8 | dev |  | -Dvelo.friendsFlicker |
 | `runFriendsDemo`@4799 | 182 | dev | gate_*.rs | friends demo tour |
-| `discoverJoiner`@4987 | 46 | pending |  |  |
-| `newsHost`@5126 | 29 | pending |  |  |
-| `showCosmetics`@5184 | 32 | pending |  |  |
-| `refreshWingsCatalog`@5248 | 13 | pending |  |  |
-| `showAuraDetail`@5264 | 21 | pending |  |  |
-| `showKillFxDetail`@5286 | 21 | pending |  |  |
-| `showPetDetail`@5308 | 21 | pending |  |  |
-| `showWearDetail`@5330 | 21 | pending |  |  |
-| `showEmoteDetail`@5352 | 21 | pending |  |  |
-| `showOwner`@5374 | 5 | pending |  |  |
-| `showCoins`@5380 | 21 | pending |  |  |
-| `showStore`@5402 | 84 | pending |  |  |
-| `showWingDetail`@5487 | 19 | pending |  |  |
-| `showStoreItemDetail`@5507 | 29 | pending |  |  |
-| `showThemeEditor`@5539 | 36 | pending |  |  |
+| `discoverJoiner`@4987 | 46 | same | screens/servers.rs joiner | server join, hosted world, reward preview (aura / catalog / partner item) |
+| `newsHost`@5126 | 29 | same | screens/news/view.rs, app.rs set_news_feed | seen(feed) refreshes the badge |
+| `showCosmetics`@5184 | 32 | fixed | screens/locker/view.rs show, refresh_owned | refreshOwned now redraws whatever page is open (Java captures currentPage), not only the Locker; wing catalog refresh forgets the preview cache |
+| `refreshWingsCatalog`@5248 | 13 | fixed | locker/view.rs show, store/view.rs show | forgetWings + redraw only if the same page is still open (was: any "locker"/"store" active page, no cache drop) |
+| `showAuraDetail`@5264 | 21 | same | screens/store/item_pages.rs present | sets the current page to itself, active page "store", back -> Store, openCoins -> coins |
+| `showKillFxDetail`@5286 | 21 | same | screens/store/item_pages.rs present | sets the current page to itself, active page "store", back -> Store, openCoins -> coins |
+| `showPetDetail`@5308 | 21 | same | screens/store/item_pages.rs present | sets the current page to itself, active page "store", back -> Store, openCoins -> coins |
+| `showWearDetail`@5330 | 21 | same | screens/store/item_pages.rs present | sets the current page to itself, active page "store", back -> Store, openCoins -> coins |
+| `showEmoteDetail`@5352 | 21 | same | screens/store/item_pages.rs present | sets the current page to itself, active page "store", back -> Store, openCoins -> coins |
+| `showOwner`@5374 | 5 | same | screens/owner/view.rs show | current page itself, active page "store" |
+| `showCoins`@5380 | 21 | same | screens/store/coins.rs | links: Store (featured tab), referrals, Plus; active page "store" |
+| `showStore`@5402 | 84 | fixed | screens/store/view.rs show | wing catalog refresh: forgetWings and page identity (see refreshWingsCatalog); prices fetched once in the background |
+| `showWingDetail`@5487 | 19 | differs | screens/store/item_pages.rs present | Java leaves currentPage as the Store here, so a later redraw (wallet, wing catalog) throws the player back to the Store; Rust re-shows the detail page. Kept on purpose |
+| `showStoreItemDetail`@5507 | 29 | differs | screens/store/item_pages.rs present | Java leaves currentPage as the Store here, so a later redraw (wallet, wing catalog) throws the player back to the Store; Rust re-shows the detail page. Kept on purpose |
+| `showThemeEditor`@5539 | 36 | same | screens/theme_editor.rs show | host: setActiveTheme saves + applies, glass darkness (v - 0.15) / 0.7 |
 | `iconActionButton`@5587 | 11 | dead |  | deadcode.py: nothing calls it |
-| `showInstanceDetail`@5599 | 41 | pending |  |  |
-| `aiAccessCard`@5643 | 57 | pending |  |  |
-| `soundAndGuidesCard`@5701 | 36 | pending |  |  |
-| `startLauncherTour`@5766 | 32 | pending |  |  |
-| `onboardingHost`@5799 | 37 | pending |  |  |
+| `showInstanceDetail`@5599 | 41 | same | screens/instance/mod.rs show | back target, focusLaunchTarget, play handler, grey backdrop top 196; the played-time meta Java computes is never shown |
+| `aiAccessCard`@5643 | 57 | same | screens/settings.rs ai_card | texts, hidden toggle disabled without a hidden display, prompt with token |
+| `soundAndGuidesCard`@5701 | 36 | same | screens/settings.rs sound_card |  |
+| `startLauncherTour`@5766 | 32 | same | screens/launcher_tour.rs steps, start | ten steps, same texts, nav targets, back to Home first |
+| `onboardingHost`@5799 | 37 | same | screens/onboarding.rs finished, sign-in | tour-pending marker, tour starts when Home is shown |
 | `redeemPendingReferralSoon`@5838 | 15 | same | app.rs on_signed_in |  |
-| `offerClientImport`@5855 | 9 | pending |  |  |
-| `showClientImport`@5866 | 5 | pending |  |  |
+| `offerClientImport`@5855 | 9 | same | screens/onboarding.rs offer | detect off the UI thread, then the card |
+| `showClientImport`@5866 | 5 | same | screens/client_import.rs show | active page "library", back -> Home, finished -> profile page |
 | `createNewProfile`@5873 | 20 | same | instance_edit.rs create_new |  |
 | `editInstance`@5894 | 13 | same | instance_edit.rs edit |  |
 | `duplicateInstance`@5942 | 12 | same | profiles.rs duplicate |  |
@@ -131,10 +131,10 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `filterChip`@6755 | 9 | dead |  | deadcode.py: nothing calls it |
 | `iconTint`@6768 | 11 | dead |  | deadcode.py: nothing calls it |
 | `libraryTile`@6780 | 115 | dead |  | deadcode.py: nothing calls it |
-| `showReferrals`@6928 | 9 | pending |  |  |
-| `showMedia`@6938 | 5 | pending |  |  |
-| `updateActions`@7140 | 80 | pending |  |  |
-| `showSettings`@7223 | 311 | pending |  |  |
+| `showReferrals`@6928 | 9 | same | screens/store/referral.rs show | signed out -> sign-in; active page "" |
+| `showMedia`@6938 | 5 | same | screens/media/view.rs show | active page "clips" |
+| `updateActions`@7140 | 80 | same | screens/update_popup.rs actions | Maybe later / Install in background (packaged or no launcher update) / Install now; ready: Full post, Install & Restart (game running check, relaunch on Linux, exit after 600 ms) |
+| `showSettings`@7223 | 311 | fixed | screens/settings.rs | manual update check now sets available / required update and redraws the bell (Java does, Rust only showed the dialog); test channel clears the pending update; Instant Play toggle uses park_later (was tick) |
 | `settingsCard`@7621 | 12 | dead |  | deadcode.py: nothing calls it |
 | `sectionBox`@7636 | 8 | dead |  | deadcode.py: nothing calls it |
 | `wrapGlass`@7645 | 6 | dead |  | deadcode.py: nothing calls it |
@@ -159,7 +159,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@38 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@38 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 | `settingsPanel`@92 | 89 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
 
 ## ui/AuraFx.java
@@ -208,14 +208,14 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openStore`@71 | 2 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `withFreshSession`@75 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `showWingsTab`@121 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `showAurasTab`@125 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `showSkinsTab`@129 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `openStore`@71 | 2 | same | app.rs navigate "store", require_signed_in | Host callback |
+| `withFreshSession`@75 | 3 | same | app.rs navigate "store", require_signed_in | Host callback |
+| `showWingsTab`@121 | 3 | same | locker/view.rs show_tab | tab setter |
+| `showAurasTab`@125 | 3 | same | locker/view.rs show_tab | tab setter |
+| `showSkinsTab`@129 | 3 | same | locker/view.rs show_tab | tab setter |
 | `showNameStyleTab`@133 | 3 | dead |  | deadcode.py: nothing calls it |
-| `showEmotesTab`@137 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
-| `showWearTab`@141 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `showEmotesTab`@137 | 3 | same | locker/view.rs show_tab | tab setter |
+| `showWearTab`@141 | 3 | same | locker/view.rs show_tab | tab setter |
 | `showKillFxTab`@145 | 3 | dead |  | deadcode.py: nothing calls it |
 | `wingsThumb`@384 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
 | `auraThumb`@394 | 9 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
@@ -228,7 +228,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 | `saveLoadouts`@621 | 7 | same | loadouts.rs |  |
 | `removeEldestEntry`@892 | 3 | jvm |  | LinkedHashMap LRU hook |
 | `restoreHandles`@912 | 8 | layout | locker/view.rs |  |
-| `showBadgeTab`@1123 | 3 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
+| `showBadgeTab`@1123 | 3 | same | locker/view.rs show_tab | tab setter |
 | `monoTag`@1219 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
 | `monoName`@1225 | 5 | layout | screens/* | page boxes in the parity doc; handlers not read method by method |
 
@@ -292,7 +292,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@22 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@22 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 
 ## ui/ErrorDialog.java
 
@@ -342,10 +342,10 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `profileAside`@349 | 61 | pending |  |  |
+| `profileAside`@349 | 61 | layout | screens/instance/* | tabs compared by page boxes (parity doc) |
 | `lazyTab`@456 | 16 | dead |  | deadcode.py: nothing calls it |
-| `buildPackTab`@475 | 58 | pending |  |  |
-| `showProjectDetail`@697 | 49 | pending |  |  |
+| `buildPackTab`@475 | 58 | layout | screens/instance/* | tabs compared by page boxes (parity doc) |
+| `showProjectDetail`@697 | 49 | layout | screens/instance/* | tabs compared by page boxes (parity doc) |
 | `buildInstalledView`@747 | 191 | fixed | packs.rs installed_view | "Update all" now remembers each installed version as the newest (LATEST_CACHE), the refresh no longer asks Modrinth again (was an empty placeholder) |
 | `builtInBadge`@940 | 15 | same | packs.rs builtin_badge |  |
 | `modrinthMatches`@960 | 60 | dead |  | deadcode.py: nothing calls it |
@@ -365,7 +365,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@27 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@27 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 
 ## ui/LaunchBar.java
 
@@ -475,7 +475,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@17 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@17 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 
 ## ui/PetSheetView.java
 
@@ -603,26 +603,26 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@32 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@32 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 | `findLibraryIdFor`@93 | 6 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
 
 ## ui/StoreView.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@66 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openWings`@70 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openCosmetics`@74 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openOwner`@78 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openPet`@82 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openAura`@86 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openEmote`@90 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openKillFx`@94 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `openWear`@98 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `showEmotesTab`@110 | 4 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `showAurasTab`@115 | 4 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `showPlusTab`@120 | 4 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
-| `showFeaturedTab`@136 | 4 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@66 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openWings`@70 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openCosmetics`@74 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openOwner`@78 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openPet`@82 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openAura`@86 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openEmote`@90 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openKillFx`@94 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `openWear`@98 | 2 | same | store/view.rs, item_pages.rs | Host default (empty); LauncherApp implements it (showCoins, show*Detail) |
+| `showEmotesTab`@110 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
+| `showAurasTab`@115 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
+| `showPlusTab`@120 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
+| `showFeaturedTab`@136 | 4 | same | store/view.rs show_tab | tab setter (closes an open bundle) |
 | `wishlistAndLockerMin`@395 | 3 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
 
 ## ui/TesterWindow.java
@@ -651,7 +651,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `colorField`@350 | 9 | pending |  |  |
+| `colorField`@350 | 9 | layout | screens/theme_editor.rs |  |
 | `css6`@455 | 3 | same | theme_editor.rs |  |
 | `lift`@544 | 6 | dead |  | deadcode.py: nothing calls it |
 
@@ -715,7 +715,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `versionsFor`@156 | 4 | pending |  |  |
+| `versionsFor`@156 | 4 | same | version_migration.rs newest_first | sorted by date, newest first |
 
 ## ui/VersionMigration.java
 
@@ -758,7 +758,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@24 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@24 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 
 ## ui/WindowChrome.java
 
@@ -783,7 +783,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `openCoins`@30 | 2 | layout | screens/store/* | page boxes in the parity doc; the openX / openCoins methods are the Host callbacks LauncherApp implements (show*Detail, showCoins) |
+| `openCoins`@30 | 2 | same | item_pages.rs | Host default; LauncherApp.showCoins |
 
 ## ui/Wings3D.java
 
@@ -844,8 +844,8 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `load`@25 | 15 | gate | velo-core data | gate/data.sh, gate/datalayer.sh: 25 files byte for byte |
-| `loadDev`@41 | 12 | gate | velo-core data | gate/data.sh, gate/datalayer.sh: 25 files byte for byte |
+| `load`@25 | 15 | jvm | env.app_version | the version comes from the build, not a resource file |
+| `loadDev`@41 | 12 | jvm | env.dev |  |
 
 ## ClassPreloader.java
 
@@ -883,8 +883,8 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `countWorlds`@78 | 11 | gate | velo-core data | gate/data.sh, gate/datalayer.sh: 25 files byte for byte |
-| `modrinthVersion`@811 | 14 | gate | velo-core data | gate/data.sh, gate/datalayer.sh: 25 files byte for byte |
+| `countWorlds`@78 | 11 | pending | velo-core client_import | client import is built, not compared with Java beyond the page boxes |
+| `modrinthVersion`@811 | 14 | pending | velo-core client_import | parity doc: client import built, Modrinth lookups not verified |
 
 ## data/DatapackRegistry.java
 
@@ -1021,7 +1021,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `toRgba`@96 | 4 | gate | velo-core data | gate/data.sh, gate/datalayer.sh: 25 files byte for byte |
+| `toRgba`@96 | 4 | layout | widgets::instance_icon | icon pixels compared through the library / profile pages |
 
 ## instance/ProfileArchive.java
 
@@ -1034,12 +1034,12 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `writeRetry`@192 | 22 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
-| `deleteRetry`@215 | 13 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
-| `deleteTreeRetry`@229 | 13 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
+| `writeRetry`@192 | 22 | pending | velo-system updater | Windows file-lock retries; the system gate runs on Linux only |
+| `deleteRetry`@215 | 13 | pending | velo-system updater | Windows file-lock retries; the system gate runs on Linux only |
+| `deleteTreeRetry`@229 | 13 | pending | velo-system updater | Windows file-lock retries; the system gate runs on Linux only |
 | `installedDir`@306 | 7 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
-| `installedJavaOptions`@315 | 16 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
-| `loadClass`@438 | 20 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
+| `installedJavaOptions`@315 | 16 | jvm |  | JVM options of the installed app folder (GAPS.md C: "needs another JavaFX") |
+| `loadClass`@438 | 20 | jvm |  | the JVM hop into launcher-app/<v> (class loading) |
 | `parseInt`@494 | 7 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
 
 ## launch/AssetInstaller.java
@@ -1102,9 +1102,9 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `launchParked`@71 | 15 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
+| `launchParked`@71 | 15 | pending | velo-system instant_play | Instant Play is tested with stand-in processes only (parity doc) |
 | `downloadLibraries`@200 | 28 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
-| `startProcess`@229 | 233 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
+| `startProcess`@229 | 233 | gate | velo-core launch, velo-system game | gate/launch.py compares the command line it builds; starting the real process is not run by a gate |
 | `buildClasspath`@463 | 8 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
 
 ## launch/GameVersion.java
@@ -1132,10 +1132,10 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `ensureAvailable`@51 | 50 | pending | velo-core java | the copy path is not run by the launch gate |
-| `readMarker`@102 | 7 | pending | velo-core java | the copy path is not run by the launch gate |
-| `deleteRecursively`@110 | 10 | pending | velo-core java | the copy path is not run by the launch gate |
-| `copyRuntimeTree`@121 | 15 | pending | velo-core java | the copy path is not run by the launch gate |
+| `ensureAvailable`@51 | 50 | differs | velo-core java runtimes | copies the launcher's own bundled JVM; the Rust launcher has no JVM to copy, the Java choice per version is verified by the launch gate |
+| `readMarker`@102 | 7 | differs |  | part of the JVM copy |
+| `deleteRecursively`@110 | 10 | differs |  | part of the JVM copy |
+| `copyRuntimeTree`@121 | 15 | differs |  | part of the JVM copy |
 
 ## launch/LegacyOptions.java
 
@@ -1186,7 +1186,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `deleteRetrying`@102 | 20 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
+| `deleteRetrying`@102 | 20 | pending | velo-core natives | Windows file-lock retry; not run on Linux |
 | `cleanOldFallbacks`@124 | 19 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
 | `extractAll`@144 | 31 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
 | `extractJar`@176 | 19 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
@@ -1212,15 +1212,15 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `disableMismatched`@241 | 40 | gate | velo-core launch / velo-system | gate/launch.py: byte-identical command and files in mods/ on 11 cases |
+| `disableMismatched`@241 | 40 | pending | velo-core plus_addons | parity doc: add-on server sync not verified |
 
 ## launch/UpdateService.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
 | `installModUpdatesTracked`@317 | 23 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
-| `macArch`@402 | 4 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
-| `runInstallerTracked`@420 | 97 | gate | velo-system updater | gate/system/run.py (90 scenarios) |
+| `macArch`@402 | 4 | pending | velo-system updater | macOS untested (parity doc) |
+| `runInstallerTracked`@420 | 97 | pending | velo-system updater | the system gate covers Linux decisions, not a real installer run |
 
 ## launch/VerifiedFileIndex.java
 
@@ -1233,19 +1233,19 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `extractOverrides`@96 | 4 | pending | velo-core modpack | no gate |
+| `extractOverrides`@96 | 4 | same | velo-core modpack.rs extract_prefixed | overrides/ then client-overrides/ (wins), blank and escaping paths skipped |
 
 ## modrinth/ModrinthClient.java
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `versionByFileSha1`@189 | 9 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
-| `galleryOrEmpty`@237 | 3 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
-| `categoriesOrEmpty`@241 | 3 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
-| `singleFacet`@254 | 5 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
-| `wrapArray`@261 | 5 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
-| `postRaw`@303 | 4 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
-| `versionsByFileSha1`@343 | 14 | pending | velo-core modrinth | parity doc: Modrinth has no gate yet |
+| `versionByFileSha1`@189 | 9 | same | velo-core modrinth.rs version_by_sha1 |  |
+| `galleryOrEmpty`@237 | 3 | same | Option<Vec> |  |
+| `categoriesOrEmpty`@241 | 3 | same | Option<Vec> |  |
+| `singleFacet`@254 | 5 | same | search facets built with serde_json |  |
+| `wrapArray`@261 | 5 | same | get::<Vec<_>> |  |
+| `postRaw`@303 | 4 | same | modrinth.rs send(body) | 429 wait (X-Ratelimit-Reset / Retry-After, 1..20 s, 3 tries), HTTP >= 400 error text |
+| `versionsByFileSha1`@343 | 14 | same | modrinth.rs versions_by_sha1 |  |
 
 ## net/MotdText.java
 
@@ -1338,7 +1338,7 @@ Every Java method the name audit (`methods.py`) found without a snake_case twin,
 
 | Java | lines | verdict | Rust | note |
 |---|---|---|---|---|
-| `update`@55 | 13 | gate | velo-core data | gate/data.sh, gate/datalayer.sh: 25 files byte for byte |
+| `update`@55 | 13 | jvm |  | extra JavaFX stylesheet for corner sizes; the engine reads the radius directly (GAPS.md C) |
 
 ## world/NbtReader.java
 
