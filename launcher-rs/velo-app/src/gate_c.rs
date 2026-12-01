@@ -286,6 +286,7 @@ pub fn start_smoke(app: &Rc<App>, ui: &mut Ui, out: PathBuf) {
     let _ = std::fs::create_dir_all(&out);
     let next = Rc::new(Cell::new(0usize));
     let waited = Rc::new(Cell::new(0u32));
+    let held = Rc::new(Cell::new(0u32));
     let app = app.clone();
     let began = std::time::Instant::now();
     let tick = ui.timeline(vec![KeyFrame::new(900.0, vec![]).with_action(move |ui| {
@@ -302,6 +303,13 @@ pub fn start_smoke(app: &Rc<App>, ui: &mut Ui, out: PathBuf) {
             return;
         }
         let i = next.get();
+        // Home may play the player's entrance (the name tag drops in ~1 s after the player is built, the sparks go at
+        // 2.4 s): its picture waits two more ticks, else it caught the entrance halfway and showed no tag
+        if i > 0 && PAGES[i - 1] == "home" && held.get() < 2 {
+            held.set(held.get() + 1);
+            return;
+        }
+        held.set(0);
         if i > 0 {
             let _ = ui.save_png(shell.win, &out.join(format!("{:02}-{}.png", i - 1, PAGES[i - 1])));
         }

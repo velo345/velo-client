@@ -136,7 +136,10 @@ struct Fit {
 
 impl Fit {
     /// The distance to set now, when it changed.
-    fn step(&mut self, view: &crate::scene3d::SubScene, model: N3, now: u64, dt: f64, w: f64, h: f64) -> Option<f64> {
+    /// `extra`: the distance something drawn around the player asks for (an aura's ground circle, see
+    /// [`super::Viewer::need_distance`]).
+    #[allow(clippy::too_many_arguments)]
+    fn step(&mut self, view: &crate::scene3d::SubScene, model: N3, now: u64, dt: f64, w: f64, h: f64, extra: f64) -> Option<f64> {
         if w < 1.0 || h < 1.0 {
             return None;
         }
@@ -153,7 +156,7 @@ impl Fit {
             }
         }
         let tan = (CAMERA_FOV / 2.0).to_radians().tan();
-        let mut target = CAMERA_DISTANCE;
+        let mut target = CAMERA_DISTANCE.max(extra);
         if let Some(r) = self.seen {
             // the nearest part of the sweep is up to `radius` closer to the camera than the axis
             let across = r.radius / (tan * (w / h)) + r.radius;
@@ -426,7 +429,7 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         view.update(ui, |s| apply_idle(s, joints, rig, &pose));
         // wings, cloak, bodywear and the swing of it all must fit the box, whatever way the player turns
         let (w, h) = (ui.width(wrapper), ui.height(wrapper));
-        if let Some(distance) = fit.step(&view, model, now, dt, w, h) {
+        if let Some(distance) = fit.step(&view, model, now, dt, w, h, me.needed_distance()) {
             view.update(ui, |s| s.set_translate(camera, 0.0, CAMERA_Y, -distance));
         }
     });

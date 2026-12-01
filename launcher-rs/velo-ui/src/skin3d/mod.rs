@@ -40,11 +40,14 @@ pub struct Viewer {
     pub camera: N3,
     yaw: TransformId,
     yaw_angle: Rc<Cell<f64>>,
+    /// The camera distance what is drawn around the player (an aura's ground circle) needs to stay inside the box;
+    /// 0 = nothing asks. Shared by every clone of the viewer.
+    needs_distance: Rc<Cell<f64>>,
 }
 
 impl Viewer {
     pub(crate) fn new(view: SubScene, model: N3, rig: N3, camera: N3, yaw: TransformId, angle: f64) -> Viewer {
-        Viewer { view, model, rig, camera, yaw, yaw_angle: Rc::new(Cell::new(angle)) }
+        Viewer { view, model, rig, camera, yaw, yaw_angle: Rc::new(Cell::new(angle)), needs_distance: Rc::new(Cell::new(0.0)) }
     }
 
     pub fn node(&self) -> NodeId {
@@ -66,6 +69,17 @@ impl Viewer {
     pub fn camera(&self) -> (f64, [f64; 3]) {
         let s = self.view.state.borrow();
         (s.scene.camera_fov(self.camera), s.scene.translate_of(self.camera))
+    }
+
+    /// Asks the idle viewer's camera to stay at least `distance` away (only ever grows; other viewers ignore it).
+    pub fn need_distance(&self, distance: f64) {
+        if distance > self.needs_distance.get() {
+            self.needs_distance.set(distance);
+        }
+    }
+
+    pub(crate) fn needed_distance(&self) -> f64 {
+        self.needs_distance.get()
     }
 
     pub fn camera_z(&self) -> f64 {
