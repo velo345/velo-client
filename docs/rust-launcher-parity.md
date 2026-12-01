@@ -272,6 +272,44 @@ Not met, and why (after round two):
   drawing while the page fades out, which is what holds Friends (52 ms) back. Next: draw the previews once and only redraw on hover, or
   render the glow with one blur per word instead of one per letter.
 
+## Locker / Store lag (2026-12-01 evening, `gate/perf/lag`)
+
+The owner saw the Locker (emotes worst) and the Store lag on a real screen. Measured with scripted tours (tabs, hover, scroll, item pages;
+`gate/perf/lag/run.sh`, `lag.py`, `prof.py`; a sampling profiler `VELO_PROFILE` because `perf` is forbidden here), virtual KWin on the real GPU, the
+real public store catalog with every complete item owned. The PC carried other agents' benches (load 8-17) during the runs, so read the numbers as
+upper bounds; UI-thread work per second is the figure to compare, not wall clock.
+
+| Page | Before (UI thread) | After |
+|---|---|---|
+| Locker, every tab | UI thread saturated: 11-14 frames/s, paint 17-27 ms per frame | 60 frames/s, paint 3-5 ms, UI work 3-6 ms per frame (wings 11 -> 3.2 ms, killfx 8.4 -> 3.4) |
+| Locker tab switch, first visit, click's own work | wings 56 ms, auras 51, pets 89, kill fx 26, emotes 9 | wings 11, auras 6.5, pets 3.5, kill fx 8.6, emotes 14, cloaks 6, bodywear 6, skins 24; click to first painted frame 18-24 ms |
+| Locker wings hover (new pair) | 145 ms freeze when the viewer was built | the files are read on a thread when the mouse enters the cell and again before the build (the debounced build waits for them) |
+| Store (open, scroll, tabs) | paint 6.3 ms per frame, UI work 45 % | paint 3.2 ms, UI work 27 % (item pages 3-5 ms per frame) |
+
+Causes found, biggest first:
+* **A fontconfig manager built per text run** (`velo-canvas/font.rs`, `FontMgr::new()` for every glyph the primary face lacks): the name-style preview in
+  the Locker's tab column (visible on every tab, 30 fps) and the emote figures' sprite glyphs paid 3-4 ms each time: 60 % of the UI thread. One manager and
+  a per-character fallback cache per thread.
+* **Filtered nodes drawn as blurred offscreen layers every frame** (slider thumbs, the nav selection, the segmented toggle, scroll-bar arrows and the
+  warm-up holder): about 1 ms each, 7 ms on the Wings tab. `paint::PaintCache` keeps a picture of a filtered leaf node while it, its size and its place on
+  the pixel grid stay the same (key: repaint version, computed style, matrix); zero-size filtered boxes are skipped.
+* **A texture made and freed per canvas picture per frame** (emote figures, 3D viewers, name previews; `glDeleteTexture` is a stall): each canvas now has
+  one GPU texture that is updated in place.
+* **Twenty emote figures redrawn at 30 fps**: grid figures are stills until the mouse is over them (`emote_figure::create_still`).
+* **Decoding on the UI thread while a page builds** (38 wing PNGs, pet JPEGs, 30 aura stills, 15 kill-effect stills): one `velo-art` thread
+  (`widgets::art_task`), the cell is there at once, the picture arrives a few frames later; aura / kill-effect stills are cached for all threads.
+* **A Locker that rebuilt itself every second** when a Store cloak's file was missing (offline, failed download): `refresh_art` swapped the 1x1
+  placeholder into the library bundle, the library watcher saw a change and redrew the page, which did it again (Java has the same bug). Now the bytes must
+  match the server's hash first.
+
+Differences kept on purpose are in `gate/audit/GAPS.md` section C. Gates: `cargo check --workspace --all-targets` green; the uncached and cached render of
+the `sweep` corpus differ in about 700 of 2 million pixels by at most 2/255 (`VELO_NO_PAINT_CACHE=1` switches the cache off).
+
+Not done / left: 3D is still rasterised on the CPU (about 4 ms on 6 worker threads per 380x521 viewer, 10-15 % of a core on the Locker, never on the UI
+thread). A GPU path needs raw GL calls (no `gl`/`glow` crate in the tree), GLSL that reproduces JavaFX's ES2 Phong shading within the 0.004 % gate, and the
+CPU path stays for software mode anyway, so it was left. Store Cloaks tab: one 100-300 ms pulse on the first click under load (46 GIF cards; not profiled with a
+valid binary). Page builds are still on the UI thread (6-25 ms); wings model building (`Wings3D::build`) too. Idle Home and Friends were not touched.
+
 ## Flows that send, panics, packaging (2026-12-01)
 
 **gate/flows** (`gate/flows/run.py <flow>...`, flows in `flows.py`): the same click / type script drives the Java launcher
