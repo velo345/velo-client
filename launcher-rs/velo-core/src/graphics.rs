@@ -13,13 +13,43 @@ const KEY: &str = "preferredGraphicsBackend:";
 /// Mods that draw with OpenGL themselves: a profile that has one doesn't get Velo's Vulkan by default.
 const OPENGL_ONLY_MODS: [&str; 9] = ["iris", "canvas", "vulkanmod", "distanthorizons", "voxy", "nvidium", "flashback", "replaymod", "rrls"];
 
-/// Velo's own Vulkan renderer (1.21.11, in builds whose bundled jar carries it).
+/// Velo's own Vulkan renderer (1.21.11, in builds whose bundled jar carries it). Besides Java's marker file, the Velo jar
+/// this launcher installs is asked itself (`velo-vulkan.mixins.json`, what the build's marker stands for): resources copied
+/// without the marker must not lose the renderer.
 pub fn own_renderer(env: &Env, mc: &str) -> bool {
-    mc == "1.21.11" && env.resources.join("gamejars").join(format!("{mc}.vulkan")).exists()
+    mc == "1.21.11" && (env.resources.join("gamejars").join(format!("{mc}.vulkan")).exists() || jar_has_own_vulkan(env, mc))
 }
 
-pub fn via_vulkan_mod(env: &Env, mc: &str) -> bool {
-    mc == "1.21.11" && !own_renderer(env, mc)
+fn jar_has_own_vulkan(env: &Env, mc: &str) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<HashMap<PathBuf, (std::time::SystemTime, u64, bool)>>> = Mutex::new(None);
+    let Some(jar) = crate::mods::current_jar_path(env, mc) else {
+        return false;
+    };
+    let Ok(meta) = std::fs::metadata(&jar) else {
+        return false;
+    };
+    let stamp = (meta.modified().unwrap_or(std::time::UNIX_EPOCH), meta.len());
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = seen.get_or_insert_with(HashMap::new);
+    if let Some(&(m, l, has)) = seen.get(&jar) {
+        if (m, l) == stamp {
+            return has;
+        }
+    }
+    let has = std::fs::File::open(&jar)
+        .ok()
+        .and_then(|f| zip::ZipArchive::new(std::io::BufReader::new(f)).ok())
+        .is_some_and(|z| z.index_for_name("velo-vulkan.mixins.json").is_some());
+    seen.insert(jar, (stamp.0, stamp.1, has));
+    has
+}
+
+/// Velo's Vulkan choice on this version can really run: the game's own (26.2+) or Velo's renderer in the installed jar.
+/// (No version gets Vulkan through VulkanMod any more - 1.21.11 without the renderer runs OpenGL.)
+pub fn available(env: &Env, mc: &str) -> bool {
+    native_vulkan(mc) || own_renderer(env, mc)
 }
 
 /// The game's own Vulkan (26.2+).
@@ -69,6 +99,9 @@ pub fn read(env: &Env, id: &str) -> String {
 /// What the profile really runs.
 pub fn effective(env: &Env, id: &str, mc: &str) -> &'static str {
     let is_vulkan = |v: String| if v == VULKAN { VULKAN } else { OPENGL };
+    if mc == "1.21.11" && !own_renderer(env, mc) {
+        return OPENGL; // a jar without Velo's renderer: Vulkan isn't there (VulkanMod isn't installed for it any more)
+    }
     if own_renderer(env, mc) && launcher_choice(env, id) == DEFAULT {
         let needs_opengl = modinfo::scan(&env.mods_dir(id))
             .iter()
@@ -106,5 +139,46 @@ pub fn apply_pending(env: &Env, id: &str) {
         if write_options(env, id, value.trim()).is_ok() {
             let _ = std::fs::remove_file(file);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn jar(path: &std::path::Path, entries: &[&str]) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for e in entries {
+            zip.start_file(*e, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"{}").unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    /// 1.21.11: Vulkan only with Velo's renderer in the jar (marker or jar content), never through VulkanMod.
+    #[test]
+    fn vulkan_on_1_21_11_is_velos_own_or_none() {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let dir = home.join(".cache/velo-rs-gate/vulkan-fix").join(format!("graphics-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("res/gamejars")).unwrap();
+        let mut env = Env::new("1.6.2".into(), true, dir.join("res"), dir.join("nojava"));
+        env.root = dir.join("root");
+        let id = "p";
+        std::fs::create_dir_all(env.instance_dir(id)).unwrap();
+        std::fs::write(env.instance_dir(id).join("graphics-api.txt"), "vulkan").unwrap();
+        let bundled = dir.join("res/gamejars/1.21.11.jar");
+        jar(&bundled, &["fabric.mod.json"]);
+        assert!(!own_renderer(&env, "1.21.11") && !available(&env, "1.21.11"));
+        assert_eq!(effective(&env, id, "1.21.11"), OPENGL);
+        assert!(available(&env, "26.2") && !available(&env, "1.21.10"));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // a new mtime for the cache
+        jar(&bundled, &["fabric.mod.json", "velo-vulkan.mixins.json", "x/y.class"]);
+        assert!(own_renderer(&env, "1.21.11") && available(&env, "1.21.11"));
+        assert_eq!(effective(&env, id, "1.21.11"), VULKAN);
+        std::fs::write(env.instance_dir(id).join("graphics-api.txt"), "opengl").unwrap();
+        assert_eq!(effective(&env, id, "1.21.11"), OPENGL);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

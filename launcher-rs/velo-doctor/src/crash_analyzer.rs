@@ -112,7 +112,7 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     let other_api = |value: &str| Action::SetGraphicsApi { value: value.to_string() };
 
     fabric_resolution(snapshot, text, &mut issues);
-    native_crash(snapshot, text, log, &mut issues);
+    native_crash(ctx, snapshot, text, log, &mut issues);
     game_files(snapshot, text, &mut issues);
     loose_libraries(snapshot, text, &mut issues);
     windows_and_options(text, &mut issues);
@@ -242,7 +242,7 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
         ));
     } else if re!(OPENGL_DRIVER).is_match(text) {
         let mut fixes = Vec::new();
-        if graphics::supported(mc) && snapshot.graphics_api == graphics::OPENGL {
+        if graphics::available(&ctx.env, mc) && snapshot.graphics_api == graphics::OPENGL {
             fixes.push(Fix::new("Switch to Vulkan", None, vec![other_api(graphics::VULKAN)]));
         }
         issues.push(crash_issue(
@@ -661,7 +661,7 @@ pub fn errors_only(text: &str) -> String {
 }
 
 /// The JVM itself died (hs_err_pid*.log): usually the graphics driver or memory.
-fn native_crash(snapshot: &Snapshot, text: &str, log: Option<&str>, issues: &mut Vec<Issue>) {
+fn native_crash(ctx: &Context, snapshot: &Snapshot, text: &str, log: Option<&str>, issues: &mut Vec<Issue>) {
     if !text.contains("A fatal error has been detected by the Java Runtime Environment") && !text.contains("There is insufficient memory for the Java Runtime") {
         return;
     }
@@ -682,7 +682,9 @@ fn native_crash(snapshot: &Snapshot, text: &str, log: Option<&str>, issues: &mut
     // No Vulkan on this PC: "Switch to Vulkan" can't help.
     let no_vulkan = log.is_some_and(|l| l.contains("Failed to locate library: vulkan-1.dll") || l.contains("libvulkan.so.1: cannot open"));
     let other = if snapshot.graphics_api == graphics::OPENGL { graphics::VULKAN } else { graphics::OPENGL };
-    if graphics::supported(mc(&snapshot.instance)) && !(no_vulkan && other == graphics::VULKAN) {
+    // (1.21.11 has Vulkan only with Velo's own renderer in its jar)
+    let can_switch = graphics::supported(mc(&snapshot.instance)) && (other == graphics::OPENGL || graphics::available(&ctx.env, mc(&snapshot.instance)));
+    if can_switch && !(no_vulkan && other == graphics::VULKAN) {
         fixes.push(Fix::new(
             format!("Switch to {}", if other == graphics::OPENGL { "OpenGL" } else { "Vulkan" }),
             Some("The other graphics API often avoids the driver bug"),

@@ -108,8 +108,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
     if !opts.already_running {
         mods::install_client_jar(env, &mods_dir, &version)?;
         mods::install_fabric_api(env, &mods_dir, &version).with_context(|| format!("Failed to install Fabric API into {}", mods_dir.display()))?;
-        let vulkan_mod = graphics::via_vulkan_mod(env, version.id) && graphics::effective(env, id, version.id) == graphics::VULKAN;
-        listener.phase(if vulkan_mod { "Setting up Vulkan (VulkanMod)..." } else { "Checking recommended mods..." });
+        listener.phase("Checking recommended mods...");
         mods::install_performance_mods(env, id, &mods_dir, &version);
         options::disable_foreign_clients(&mods_dir);
         options::fix_immediately_fast(&env.instance_dir(id));

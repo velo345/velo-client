@@ -240,7 +240,8 @@ fn change_fabric_api(env: &velo_core::env::Env, v: &velo_core::modrinth::Project
 pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
     let app = crate::app::app();
     let mc = data::version_of(instance).to_string();
-    if !velo_core::graphics::supported(&mc) {
+    // 1.21.11 only where the installed Velo jar brings Velo's own renderer (no VulkanMod fallback any more)
+    if !velo_core::graphics::available(&app.env, &mc) {
         return None;
     }
     let id = data::id_of(instance).to_string();
@@ -290,8 +291,6 @@ pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
             paint(ui);
             if running {
                 toasts::show(ui, pill, "info", "#7dbbff", &format!("Switches to {} the next time you start this profile", if to_gl { "OpenGL" } else { "Vulkan" }));
-            } else if !to_gl && velo_core::graphics::via_vulkan_mod(&app.env, &mc) {
-                toasts::show(ui, pill, "info", "#7dbbff", "Vulkan through VulkanMod - Sodium and other OpenGL mods pause while it's on");
             }
         }
     };
@@ -312,12 +311,9 @@ fn segment(ui: &mut Ui, text: &str) -> NodeId {
 
 /// `GraphicsApi.vulkanNote`: how Vulkan gets in on this version.
 fn vulkan_note(env: &velo_core::env::Env, mc: &str) -> Option<String> {
-    if velo_core::graphics::own_renderer(env, mc) {
-        return Some(format!(
+    velo_core::graphics::own_renderer(env, mc).then(|| {
+        format!(
             "Vulkan on {mc} is Velo's own renderer (new), with Sodium, and the default. Shader packs (Iris) need OpenGL: profiles with Iris or another OpenGL-only mod start on OpenGL."
-        ));
-    }
-    velo_core::graphics::via_vulkan_mod(env, mc).then(|| {
-        format!("Vulkan on {mc} runs through VulkanMod (installed for you). Sodium, Iris and other OpenGL mods are set aside while it's on and come back when you pick OpenGL.")
+        )
     })
 }

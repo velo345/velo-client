@@ -669,6 +669,19 @@ tester("tester-already-unpacked", build_list(), seed=lambda side: {**unpacked(si
 tester("tester-last-matching-file-wins", lambda side, z, n: [{"body": json.dumps({"builds": [{"version": "1.6.9.1", "notes": "n", "files": [
     {"name": z.replace("1.6.9.1", "1.6.9.1-first"), "size": 3}, {"name": z, "size": n}]}]})}])
 
+# Steps where Rust differs from the 1.6.2 reference on purpose, with the exact Rust result. VulkanMod is gone (2026-12-01):
+# Vulkan on 1.21.11 is Velo's own renderer, whose window a waiting game hides like OpenGL's; this reference jar has no
+# renderer, so the choice there runs OpenGL - no reason to refuse. A VulkanMod jar the player put in still refuses.
+_IP_OK = {"op": "supported", "supported": True, "parked": False, "alive": False, "signal": False, "log": []}
+_IP_NO = dict(_IP_OK, supported=False)
+INTENDED = {
+    "ip-vulkan-managed-1-21-11": {3: ("Vulkan on 1.21.11 never means VulkanMod: the waiting game stays",
+                                      {"op": "tick", "parked": True, "alive": True, "signal": False, "log": []})},
+    "ip-supported-matrix": {8: ("Vulkan on 1.21.11 never means VulkanMod", _IP_OK),
+                            12: ("a VulkanMod jar the player put into a 1.21.11 profile runs - it isn't the launcher's to remove", _IP_NO)},
+}
+
+
 def main():
     wanted = sys.argv[1:]
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -690,11 +703,17 @@ def main():
         for side in ("java", "rust"):
             results[side] = cached_java(name, sc) if side == "java" else run_side(name, sc, side)
         a, b = results["java"], results["rust"]
+        note = ""
+        for i, (why, step) in INTENDED.get(name, {}).items():
+            # intended difference: only that step, only to exactly the expected Rust result
+            if isinstance(a.get("steps"), list) and i < len(a["steps"]) and isinstance(b.get("steps"), list) and i < len(b["steps"]) and b["steps"][i] == step:
+                a = dict(a, steps=a["steps"][:i] + [step] + a["steps"][i + 1:])
+                note = f" (intended: {why})"
         if os.environ.get("GATE_SHOW"):
             print(json.dumps({k: v for k, v in a.items() if k != "tree"}, ensure_ascii=False))
         if a == b and "crash" not in a:   # two identical failures to run are not a match
             passed += 1
-            print(f"same      {name}")
+            print(f"same      {name}{note}")
         else:
             failed += 1
             print(f"DIFFERENT {name}")
