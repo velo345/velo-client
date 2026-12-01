@@ -789,7 +789,47 @@ public final class RewindApi {
 		if (RewindPlayer.active() || mc.isIntegratedServerRunning()) {
 			return true;
 		}
-		return mc.player != null && mc.player.getPermissions().hasPermission(net.minecraft.command.DefaultPermissions.GAMEMASTERS);
+		if (mc.player != null && mc.player.getPermissions().hasPermission(net.minecraft.command.DefaultPermissions.GAMEMASTERS)) {
+			return true;
+		}
+		return mc.player != null && filmingServer(mc.getCurrentServerEntry() == null ? null : mc.getCurrentServerEntry().address);
+	}
+
+	// Dev builds only: -Dvelo.aiApiAllowServer=<host> lets the AI API play on exactly that server (filming with the owner's
+	// account on a partner server that asked for a video). Never active in release jars: they don't pack the DevBuild class.
+	private static final String FILM_SERVER = filmServer();
+	private static boolean filmLogged;
+
+	private static String filmServer() {
+		String host = System.getProperty("velo.aiApiAllowServer");
+		if (host == null || host.isBlank()) {
+			return null;
+		}
+		try {
+			Class.forName("net.veloclient.velo.devbuild.DevBuild", false, RewindApi.class.getClassLoader());
+		} catch (ClassNotFoundException | LinkageError e) {
+			return null;
+		}
+		return host.trim().toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private static boolean filmingServer(String address) {
+		if (FILM_SERVER == null || address == null) {
+			return false;
+		}
+		String host = address.trim().toLowerCase(java.util.Locale.ROOT);
+		int colon = host.lastIndexOf(':');
+		if (colon > 0 && host.indexOf(':') == colon) {
+			host = host.substring(0, colon);
+		}
+		if (!host.equals(FILM_SERVER)) {
+			return false;
+		}
+		if (!filmLogged) {
+			filmLogged = true;
+			net.veloclient.velo.VeloClient.LOGGER.warn("Velo AI API: dev-only filming override active for server {}", FILM_SERVER);
+		}
+		return true;
 	}
 
 	private static void requirePlay() {
@@ -2915,7 +2955,47 @@ public final class RewindApi {
 		if (RewindPlayer.active() || mc.hasSingleplayerServer()) {
 			return true;
 		}
-		return mc.player != null && mc.player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+		if (mc.player != null && mc.player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) {
+			return true;
+		}
+		return mc.player != null && filmingServer(mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip);
+	}
+
+	// Dev builds only: -Dvelo.aiApiAllowServer=<host> lets the AI API play on exactly that server (filming with the owner's
+	// account on a partner server that asked for a video). Never active in release jars: they don't pack the DevBuild class.
+	private static final String FILM_SERVER = filmServer();
+	private static boolean filmLogged;
+
+	private static String filmServer() {
+		String host = System.getProperty("velo.aiApiAllowServer");
+		if (host == null || host.isBlank()) {
+			return null;
+		}
+		try {
+			Class.forName("net.veloclient.velo.devbuild.DevBuild", false, RewindApi.class.getClassLoader());
+		} catch (ClassNotFoundException | LinkageError e) {
+			return null;
+		}
+		return host.trim().toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private static boolean filmingServer(String address) {
+		if (FILM_SERVER == null || address == null) {
+			return false;
+		}
+		String host = address.trim().toLowerCase(java.util.Locale.ROOT);
+		int colon = host.lastIndexOf(':');
+		if (colon > 0 && host.indexOf(':') == colon) {
+			host = host.substring(0, colon);
+		}
+		if (!host.equals(FILM_SERVER)) {
+			return false;
+		}
+		if (!filmLogged) {
+			filmLogged = true;
+			net.veloclient.velo.VeloClient.LOGGER.warn("Velo AI API: dev-only filming override active for server {}", FILM_SERVER);
+		}
+		return true;
 	}
 
 	private static void requirePlay() {
