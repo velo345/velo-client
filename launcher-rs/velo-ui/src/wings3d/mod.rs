@@ -144,10 +144,32 @@ fn texture_of(image: &Image) -> (Arc<Texture>, Vec<u32>, (usize, usize)) {
     (Texture::from_argb(w, h, &pixels), pixels, (w, h))
 }
 
+/// Drops the models, living files and arms nobody shows any more (the quiet trim, idle mode); what a viewer holds stays.
+pub fn trim_caches() {
+    lock(models()).clear();
+    lock(livings()).clear();
+    lock(arms_cache()).clear();
+}
+
+type ModelCache = Mutex<HashMap<(std::path::PathBuf, String), Arc<Model>>>;
+fn models() -> &'static ModelCache {
+    static MODELS: OnceLock<ModelCache> = OnceLock::new();
+    MODELS.get_or_init(Default::default)
+}
+type LivingCache = Mutex<HashMap<(std::path::PathBuf, String), Option<Arc<LivingData>>>>;
+fn livings() -> &'static LivingCache {
+    static LIVING: OnceLock<LivingCache> = OnceLock::new();
+    LIVING.get_or_init(Default::default)
+}
+type ArmsCache = Mutex<HashMap<String, Arc<Vec<Option<Arc<Arms>>>>>>;
+fn arms_cache() -> &'static ArmsCache {
+    static ARMS: OnceLock<ArmsCache> = OnceLock::new();
+    ARMS.get_or_init(Default::default)
+}
+
 fn load(env: &EnvRef, id: &str) -> Option<Arc<Model>> {
-    static MODELS: OnceLock<Mutex<HashMap<(std::path::PathBuf, String), Arc<Model>>>> = OnceLock::new();
     let key = (env.root.clone(), id.to_string());
-    let cache = MODELS.get_or_init(Default::default);
+    let cache = models();
     if let Some(m) = lock(cache).get(&key) {
         return Some(m.clone());
     }
@@ -157,15 +179,19 @@ fn load(env: &EnvRef, id: &str) -> Option<Arc<Model>> {
     let halves = parse_vmesh(&raw, kind.scale)?;
     let (texture, pixels, texture_size) = texture_of(&Image::from_bytes(&png)?);
     let model = Arc::new(Model { halves, texture, pixels, texture_size });
-    lock(cache).insert(key, model.clone());
+    let mut held = lock(cache);
+    // a wing model is tens of MB (mesh, texture, mips): the two last used stay, the pages that used the others are gone
+    if held.len() >= 2 {
+        held.clear();
+    }
+    held.insert(key, model.clone());
     Some(model)
 }
 
 /// The living files of pair `id` for `model`, or `None` when it has none or they don't fit.
 fn living(env: &EnvRef, id: &str, model: &Model) -> Option<Arc<LivingData>> {
-    static LIVING: OnceLock<Mutex<HashMap<(std::path::PathBuf, String), Option<Arc<LivingData>>>>> = OnceLock::new();
     let key = (env.resources.clone(), id.to_string());
-    let cache = LIVING.get_or_init(Default::default);
+    let cache = livings();
     if let Some(found) = lock(cache).get(&key) {
         return found.clone();
     }
@@ -193,19 +219,26 @@ fn living(env: &EnvRef, id: &str, model: &Model) -> Option<Arc<LivingData>> {
         Some(Arc::new(LivingData { along, row, crown: crown_triangles, energy: texture_of(&energy).0, crown2: texture_of(&crown).0 }))
     };
     let found = read();
-    lock(cache).insert(key, found.clone());
+    let mut held = lock(cache);
+    if held.len() >= 3 {
+        held.clear();
+    }
+    held.insert(key, found.clone());
     found
 }
 
 /// The arms of each half of pair `id`, found once.
 fn arms_of(id: &str, model: &Model, motion: rigs::Motion) -> Arc<Vec<Option<Arc<Arms>>>> {
-    static ARMS: OnceLock<Mutex<HashMap<String, Arc<Vec<Option<Arc<Arms>>>>>>> = OnceLock::new();
-    let cache = ARMS.get_or_init(Default::default);
+    let cache = arms_cache();
     if let Some(a) = lock(cache).get(id) {
         return a.clone();
     }
     let found = Arc::new(model.halves.iter().map(|h| rigs::arms(&h.geometry, 3, &h.triangles, motion).map(Arc::new)).collect());
-    lock(cache).insert(id.to_string(), Arc::clone(&found));
+    let mut held = lock(cache);
+    if held.len() >= 4 {
+        held.clear();
+    }
+    held.insert(id.to_string(), Arc::clone(&found));
     found
 }
 
@@ -437,7 +470,7 @@ impl Wings3D {
         };
         let me = Wings3D { view: view.clone(), state: Rc::new(RefCell::new(state)) };
         let wings = me.clone();
-        while_shown(ui, view.wrapper(), move |ui, now| wings.step(ui, now));
+        crate::scene3d::view::while_shown_paced(ui, view.wrapper(), Some(view.pace()), move |ui, now| wings.step(ui, now));
         me
     }
 

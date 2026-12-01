@@ -21,6 +21,9 @@ pub struct SceneState {
     /// a frame is being drawn on the 3D thread / the scene changed meanwhile
     drawing: bool,
     again: bool,
+    /// How often the things animating this scene ask for a frame (ms): above 20 = a quiet scene, drawn at about 30 fps
+    pace: Rc<Cell<f64>>,
+    last_render: Option<std::time::Instant>,
 }
 
 #[derive(Clone)]
@@ -34,6 +37,10 @@ impl SubScene {
     }
     pub fn canvas(&self) -> NodeId {
         self.state.borrow().canvas
+    }
+    /// What the scene's own timers pace themselves by (see [`while_shown_paced`]).
+    pub fn pace(&self) -> Rc<Cell<f64>> {
+        self.state.borrow().pace.clone()
     }
 
     /// Changes the scene and redraws it on the next pulse.
@@ -69,12 +76,17 @@ impl SubScene {
         let scale = ui.window_of(wrapper).map(|win| ui.window_scale(win)).unwrap_or(1.0);
         let job = {
             let mut s = self.state.borrow_mut();
+            // a quiet scene is drawn at most every 28 ms; its timers ask again
+            if s.pace.get() > 20.0 && s.last_render.is_some_and(|t| t.elapsed().as_millis() < 28) {
+                return;
+            }
             if s.drawing {
                 // draw again once the running frame is shown
                 s.again = true;
                 return;
             }
             s.drawing = !synchronous();
+            s.last_render = Some(std::time::Instant::now());
             let began = std::time::Instant::now();
             let job = s.scene.prepare(s.root, &RenderParams { width: w, height: h, scale, camera: s.camera, fill: s.fill, antialiasing: true });
             if crate::perf::enabled() {
@@ -150,7 +162,7 @@ pub fn sub_scene(ui: &mut Ui, scene: Scene3D, root: N3, camera: N3) -> SubScene 
     // SubScene(root, 10, 10, ...) until the wrapper is sized
     let canvas = ui.canvas(10.0, 10.0);
     let wrapper = ui.stack(&[canvas]);
-    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false })) };
+    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false, pace: Rc::new(Cell::new(16.0)), last_render: None })) };
     for prop in [Prop::Width, Prop::Height] {
         let v = view.clone();
         ui.listen(wrapper, prop, move |ui, wrapper| {
@@ -169,6 +181,11 @@ pub fn sub_scene(ui: &mut Ui, scene: Scene3D, root: N3, camera: N3) -> SubScene 
 /// An `AnimationTimer` that runs while `node` is in a window, and is freed once the node is disposed.
 /// `frame` gets the time in nanoseconds; it is not called while the node can't be seen (`RenderGate.visible`).
 pub fn while_shown(ui: &mut Ui, node: NodeId, frame: impl FnMut(&mut Ui, u64) + 'static) {
+    while_shown_paced(ui, node, None, frame)
+}
+
+/// [`while_shown`] whose frame asks the loop for a pulse only every `pace` ms (the cell may change between frames).
+pub fn while_shown_paced(ui: &mut Ui, node: NodeId, pace: Option<Rc<Cell<f64>>>, frame: impl FnMut(&mut Ui, u64) + 'static) {
     let frame = Rc::new(RefCell::new(frame));
     let id = Rc::new(Cell::new(None));
     let own = id.clone();
@@ -188,6 +205,9 @@ pub fn while_shown(ui: &mut Ui, node: NodeId, frame: impl FnMut(&mut Ui, u64) + 
     });
     id.set(Some(timer));
     ui.set_timer_gated(timer);
+    if let Some(pace) = pace {
+        ui.set_timer_pace(timer, pace);
+    }
     ui.listen(node, Prop::Scene, move |ui, n| {
         if ui.window_of(n).is_some() {
             ui.start_timer(timer);

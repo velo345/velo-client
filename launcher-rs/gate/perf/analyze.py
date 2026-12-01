@@ -62,6 +62,7 @@ if not os.path.exists(f'{d}/perf.log'):
 marks, frames = {}, []
 gate_marks = []
 mems = []
+slow = []
 pages = []
 for l in open(f'{d}/perf.log'):
     t, what = l.split(' ', 1)
@@ -75,6 +76,8 @@ for l in open(f'{d}/perf.log'):
         pages[-1][2] = t
     elif what.startswith('render_gate '):
         gate_marks.append((t, what.split()[1]))
+    elif what.startswith(('slow_task ', 'slow_timers ', 'slow_anim_action ')):
+        slow.append((t, what))
     elif what.startswith('mem '):
         mems.append(what[4:])
     elif what.startswith('running') or what.startswith('paint_requests') or what.startswith('raster3d'):
@@ -114,9 +117,12 @@ for i, (name, t0, t1) in enumerate(pages):
     f = first_frame_after(t1 or t0)
     present = (f[0] - t0) if f else float('nan')
     steady = frames_between(end - 1000, end)
-    slow = [p for (t, p, s) in frames if t0 <= t < t0 + 600]
-    print(f'  {name:15s} build {(t1 - t0) if t1 else float("nan"):6.1f} ms  present {present:6.1f} ms  max paint in 600 ms {max(slow, default=0)/1000:5.1f} ms  frames/s at the end {steady}')
+    paints = [p for (t, p, s) in frames if t0 <= t < t0 + 600]
+    print(f'  {name:15s} build {(t1 - t0) if t1 else float("nan"):6.1f} ms  present {present:6.1f} ms  max paint in 600 ms {max(paints, default=0)/1000:5.1f} ms  frames/s at the end {steady}')
     worst = max(worst, present)
+    for st, what in slow:
+        if t0 <= st < t0 + 600:
+            print(f'      +{st - t0:4.0f} ms  {what[:150]}')
 print(f'  slowest present {worst:.0f} ms')
 window_stats(marks['idle_home_end'], marks['tour_end'], 'tour (all pages)')
 a, b = marks['idle_static_start'], marks['idle_static_end']

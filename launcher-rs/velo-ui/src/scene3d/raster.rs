@@ -123,26 +123,36 @@ pub fn draw(t: &mut Target, tri: &Tri, material: &Material, lighting: &Lighting)
     });
     for y in min_y..=max_y {
         let row = [0, 1, 2].map(|i| base[i] + step_y[i] * y * 256 + step_x[i] * min_x * 256);
-        let mut e = row;
-        let mut entered = false;
-        for x in min_x..=max_x {
+        // the pixels of this row that can have a sample inside: each edge cuts the row at one place (exact integer
+        // division), what is left is one run - the same pixels the per-pixel test used to find
+        let (mut first, mut last) = (0i64, max_x - min_x);
+        for i in 0..3 {
+            let at_start = row[i] + reach[i];
+            let per_pixel = step_x[i] * 256;
+            if per_pixel == 0 {
+                if at_start < 0 {
+                    last = -1;
+                }
+            } else if per_pixel > 0 {
+                first = first.max(-at_start.div_euclid(per_pixel));
+            } else {
+                last = last.min(at_start.div_euclid(-per_pixel));
+            }
+        }
+        if first > last {
+            continue;
+        }
+        let mut e = [0, 1, 2].map(|i| row[i] + step_x[i] * 256 * first);
+        for x in (min_x + first)..=(min_x + last) {
             let here = e;
             for i in 0..3 {
                 e[i] += step_x[i] * 256;
-            }
-            if here[0] + reach[0] < 0 || here[1] + reach[1] < 0 || here[2] + reach[2] < 0 {
-                // a triangle covers one run of a row
-                if entered {
-                    break;
-                }
-                continue;
             }
             let mut pass = 0u8;
             let mut sample_depth = [0u32; SAMPLES];
             for s in 0..samples {
                 let v = [here[0] + offset[s][0], here[1] + offset[s][1], here[2] + offset[s][2]];
                 if (v[0] | v[1] | v[2]) >= 0 {
-                    entered = true;
                     let z = ((v[0] + bias[0]) as f64 * iz[0] + (v[1] + bias[1]) as f64 * iz[1] + (v[2] + bias[2]) as f64 * iz[2]) * inv_area;
                     let depth = (1.0 - t.near * z) * t.z_scale;
                     let q = (depth.max(0.0) * DEPTH_MAX as f64 + 0.5) as u32;

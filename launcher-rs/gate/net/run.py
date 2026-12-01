@@ -12,12 +12,14 @@ from pathlib import Path
 
 here = Path(__file__).resolve().parent
 rs = here.parent.parent
-work = Path.home() / '.cache/velo-rs-gate/net'
+work = Path(os.environ.get('VELO_GATE_NET_WORK') or Path.home() / '.cache/velo-rs-gate/net')
 app = Path(os.environ.get('VELO_GATE_APP') or Path.home() / '.velo-client-dev/launcher-app/1.6.2.2')
 java_home = Path('/usr/lib/jvm/java-25-amazon-corretto')
 home = work / 'home'
 sys.path.insert(0, str(here))
 import scenarios as sc  # noqa: E402
+sys.path.insert(0, str(here.parent / 'lib'))
+import refcache  # noqa: E402   (the Java side of a scenario only runs when its input changed; VELO_GATE_NOCACHE=1 = always run)
 
 SORTED_OUT = {'skins', 'social', 'store', 'clientimport'}
 TIMEOUT = {'social_errors': 120, 'auth': 120, 'auth_errors': 240, 'relaunch': 120}
@@ -39,10 +41,13 @@ def norm(text):
 
 def build():
     classes = work / 'classes'
-    shutil.rmtree(classes, ignore_errors=True)
     cp = f"{here}/stub:{app}/launcher.jar:{app}/gson-2.11.0.jar:" + ':'.join(str(p) for p in sorted(app.glob('javafx-*.jar')))
-    subprocess.run([str(java_home / 'bin/javac'), '-d', str(classes), '-cp', cp, str(here / 'stub/javafx/application/Platform.java'),
-                    str(here / 'Net.java')], check=True)
+    stamp = refcache.key_of(['j:', f'f:{here}/stub', f'f:{here}/Net.java'])
+    if not ((classes / '.stamp').exists() and (classes / '.stamp').read_text() == stamp and (classes / 'Net.class').exists()):
+        shutil.rmtree(classes, ignore_errors=True)
+        subprocess.run([str(java_home / 'bin/javac'), '-d', str(classes), '-cp', cp, str(here / 'stub/javafx/application/Platform.java'),
+                        str(here / 'Net.java')], check=True)
+        (classes / '.stamp').write_text(stamp)
     subprocess.run([str(here.parent / 'lib/cargo-fast'), 'build', '-q', '-p', 'velo-net', '--features', 'gate-ca', '--example', 'net_gate'],
                    check=True, cwd=rs, env=dict(os.environ, CARGO_BUILD_JOBS='4'))
     subprocess.run([str(here / 'certs.sh'), str(work / 'certs'), str(java_home)], check=True)
@@ -114,6 +119,21 @@ exit $code
     return done.returncode, out, requests, snapshot(), logs
 
 
+def cached_java(name, spec, classes, cp, extra):
+    """run_side('java', ...) or, when nothing it depends on changed, what the last run of it gave (gate/lib/refcache.py)."""
+    key = refcache.key_of(['j:', 't:', f's:net-java|{name}|{json.dumps(spec, sort_keys=True, default=repr)}|{extra}', f'f:{here}/Net.java', f'f:{here}/stub',
+                           f'f:{here}/fake.py'] + [f'f:{p}' for p in extra if os.path.exists(p)])
+    cache_file = work / f'java-{name}.result.json'
+    if refcache.fetch(key, [str(cache_file)]) == 0:
+        code, out, requests, files, logs = json.loads(cache_file.read_text())
+        return code, out, requests, files, logs
+    result = run_side('java', name, spec, classes, cp, extra)
+    if result[0] == 0:
+        cache_file.write_text(json.dumps(result))
+        refcache.store(key, [str(cache_file)])
+    return result
+
+
 def snapshot():
     files = {}
     for path in sorted(home.rglob('*')):
@@ -155,7 +175,7 @@ def main():
         results = {}
         for side in ('java', 'rust'):
             try:
-                results[side] = run_side(side, name, spec, classes, cp, extra_for.get(name, []))
+                results[side] = cached_java(name, spec, classes, cp, extra_for.get(name, [])) if side == 'java' else run_side(side, name, spec, classes, cp, extra_for.get(name, []))
             except subprocess.TimeoutExpired:
                 results[side] = (-1, 'TIMEOUT', [], {}, [])
         (jc, jo, jr, jf, jlog), (rc, ro, rr, rf, rlog) = results['java'], results['rust']

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Backdrop's frost (the real Java methods, in a virtual KWin) against velo-ui, byte for byte.
 here=$(cd "$(dirname "$0")" && pwd)
-work=$HOME/.cache/velo-rs-gate/ui
+work=${VELO_GATE_UI_WORK:-$HOME/.cache/velo-rs-gate/ui}
 "$here/kwin-java.sh" "$here/DumpBackdrop.java" "$work/backdrop-java.bin" || exit 1
 (cd "$here/../.." && CARGO_BUILD_JOBS=4 "$here/../lib/cargo-fast" run -q -p velo-ui --example backdrop -- "$work/backdrop-rust.bin" 2>/dev/null) || exit 1
 ls -l "$work"/backdrop-*.bin | awk '{print $5, $9}'

@@ -15,7 +15,12 @@ pass=0; fail=0
 check() { # kind file
 	[ -f "$2" ] || return 0
 	# a throwaway user.home: nothing the Java classes do can reach a real one
-	if cmp -s <("$JAVA/java" -Duser.home="$work/home" -cp "$work:$cp" Normalize "$1" "$2" 2>/dev/null) <("$rust" "$1" "$2" 2>/dev/null) \
+	# the Java answer for an unchanged file / Normalize.java / jar comes from the cache (gate/lib/refcache.py; VELO_GATE_NOCACHE=1 = ask Java)
+	local key; key=$(python3 "$here/lib/refcache.py" key "a:$app" "s:normalize|$1" "f:$2" "f:$here/Normalize.java") || key=
+	if [ -z "$key" ] || ! python3 "$here/lib/refcache.py" fetch "$key" "$work/jout" 2>/dev/null; then
+		"$JAVA/java" -Duser.home="$work/home" -cp "$work:$cp" Normalize "$1" "$2" > "$work/jout" 2>/dev/null && [ -n "$key" ] && python3 "$here/lib/refcache.py" store "$key" "$work/jout"
+	fi
+	if cmp -s "$work/jout" <("$rust" "$1" "$2" 2>/dev/null) \
 		&& [ -n "$("$rust" "$1" "$2" 2>/dev/null | head -c1)" ]; then
 		pass=$((pass+1))
 	else

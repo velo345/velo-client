@@ -7,6 +7,7 @@
 
 Specs:  f:<path>   content of a file, or of a whole folder tree
         s:<text>   a literal (script name, steps, env, ...)
+        a:<dir>    every jar in that launcher-app folder
         j:         the Java reference: launcher.jar + every jar next to it (VELO_GATE_APP) and the JDK's release file
         t:         the clock (date + hour; the launcher shows greetings, Advent, Easter by the time of day.
                    VELO_GATE_CACHE_GRAIN=day makes it the date only)
@@ -14,7 +15,7 @@ The key also holds the cache format. Everything lives in ~/.cache/velo-rs-gate/s
 recently used entries go first). VELO_GATE_NOCACHE=1: neither read nor written (Java runs for real, as before).
 A hit prints one line to stderr ("refcache hit <key8>"), so a run says what it skipped.
 """
-import hashlib, json, os, shutil, sys, time
+import hashlib, json, os, shutil, sys, threading, time
 from pathlib import Path
 
 ROOT = Path(os.environ.get('VELO_GATE_CACHE_DIR') or Path.home() / '.cache/velo-rs-gate/speed/refcache')
@@ -23,6 +24,7 @@ FORMAT = 'refcache-1'
 APP = Path(os.environ.get('VELO_GATE_APP') or Path.home() / '.velo-client-dev/launcher-app/1.6.2.2')
 MEMO = ROOT / 'memo.json'
 _memo = None
+_lock = threading.RLock()
 
 
 def memo():
@@ -39,24 +41,27 @@ def save_memo():
     if _memo is None:
         return
     try:
-        ROOT.mkdir(parents=True, exist_ok=True)
-        tmp = MEMO.with_suffix(f'.{os.getpid()}.tmp')
-        tmp.write_text(json.dumps(_memo))
-        os.replace(tmp, MEMO)
+        with _lock:
+            ROOT.mkdir(parents=True, exist_ok=True)
+            tmp = MEMO.with_suffix(f'.{os.getpid()}.{threading.get_ident()}.tmp')
+            tmp.write_text(json.dumps(_memo))
+            os.replace(tmp, MEMO)
     except OSError:
         pass
 
 
 def file_hash(path):
     st = os.stat(path)
-    ent = memo().get(str(path))
+    with _lock:
+        ent = memo().get(str(path))
     if ent and ent[0] == st.st_mtime_ns and ent[1] == st.st_size:
         return ent[2]
     h = hashlib.sha1()
     with open(path, 'rb') as f:
         for chunk in iter(lambda: f.read(1 << 20), b''):
             h.update(chunk)
-    memo()[str(path)] = [st.st_mtime_ns, st.st_size, h.hexdigest()]
+    with _lock:
+        memo()[str(path)] = [st.st_mtime_ns, st.st_size, h.hexdigest()]
     return h.hexdigest()
 
 
@@ -85,6 +90,8 @@ def key_of(specs):
             part = '|'.join(f'{p.name}={file_hash(p)}' for p in sorted(APP.glob('*.jar')))
             rel = Path('/usr/lib/jvm/java-25-amazon-corretto/release')
             part += '|' + (rel.read_text() if rel.exists() else '')
+        elif kind == 'a':
+            part = '|'.join(f'{p.name}={file_hash(p)}' for p in sorted(Path(val).glob('*.jar')))
         elif kind == 't':
             grain = '%Y%m%d' if os.environ.get('VELO_GATE_CACHE_GRAIN') == 'day' else '%Y%m%d%H'
             part = time.strftime(grain)

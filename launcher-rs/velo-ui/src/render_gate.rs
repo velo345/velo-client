@@ -129,6 +129,11 @@ fn update(ui: &mut Ui) {
     }
 }
 
+/// Whether `a` is one of the decorative animations the gate pauses.
+pub(crate) fn is_gated(a: AnimationId) -> bool {
+    with(|s| s.gated.contains(&a))
+}
+
 pub fn active() -> bool {
     with(|s| s.active)
 }

@@ -24,7 +24,9 @@ WORKSPACE = HERE.parent.parent
 JAVA_SOURCES = WORKSPACE.parent / "launcher/src/main/java/net/veloclient/launcher/doctor"
 APP = Path(os.environ.get("VELO_GATE_APP") or Path.home() / ".velo-client-dev/launcher-app/1.6.2.2")
 JDK = Path("/usr/lib/jvm/java-25-amazon-corretto/bin")
-CACHE = Path.home() / ".cache/velo-rs-gate/velo-doctor"
+CACHE = Path(os.environ.get("VELO_GATE_DOCTOR_CACHE") or Path.home() / ".cache/velo-rs-gate/velo-doctor")
+sys.path.insert(0, str(HERE.parent / "lib"))
+import refcache  # noqa: E402   (a case's Java side only runs when its input changed; VELO_GATE_NOCACHE=1 = always run)
 
 
 def sh(*args, **kw):
@@ -33,14 +35,19 @@ def sh(*args, **kw):
 
 def build():
     classes = CACHE / "cmp/classes"
-    shutil.rmtree(classes, ignore_errors=True)
-    classes.mkdir(parents=True)
+    launch = JAVA_SOURCES.parent / "launch"
+    stamp = refcache.key_of([f"a:{APP}", f"f:{JAVA_SOURCES}", f"f:{launch / 'GraphicsApi.java'}", f"f:{launch / 'GameJars.java'}", f"f:{HERE / 'DoctorDump.java'}"])
+    fresh = not ((classes / ".stamp").exists() and (classes / ".stamp").read_text() == stamp)
+    if fresh:
+        shutil.rmtree(classes, ignore_errors=True)
+        classes.mkdir(parents=True)
     classpath = ":".join(str(p) for p in [APP / "launcher.jar", *sorted(APP.glob("*.jar"))])
     # The reference jar (built from an older tree) lacks Velo's own Vulkan renderer in GraphicsApi / GameJars: those two come from
     # the source tree Rust is ported from, like the doctor package itself.
-    launch = JAVA_SOURCES.parent / "launch"
-    sh(JDK / "javac", "-nowarn", "-d", classes, "-cp", classpath, *sorted(JAVA_SOURCES.glob("*.java")),
-       launch / "GraphicsApi.java", launch / "GameJars.java", HERE / "DoctorDump.java")
+    if fresh:
+        sh(JDK / "javac", "-nowarn", "-d", classes, "-cp", classpath, *sorted(JAVA_SOURCES.glob("*.java")),
+           launch / "GraphicsApi.java", launch / "GameJars.java", HERE / "DoctorDump.java")
+        (classes / ".stamp").write_text(stamp)
     env = dict(os.environ, CARGO_BUILD_JOBS="4")
     sh(HERE.parent / "lib/cargo-fast", "build", "-q", "-p", "velo-doctor", "--example", "doctor_gate", cwd=WORKSPACE, env=env)
     tls = CACHE / "tls"
@@ -132,6 +139,22 @@ def run_side(side, case, work, classpath, rust, spec):
     return json.loads(normalize(done.stdout.decode().rsplit("@@DOCTOR@@\n", 1)[-1])), tree(home), done.stderr.decode(errors="replace")
 
 
+def java_side(case, work, classpath, rust, spec):
+    """run_side("java", ...) or what the last run with the same input gave."""
+    launch = JAVA_SOURCES.parent / "launch"
+    machine = spec.get("machine", {})
+    key = refcache.key_of([f"a:{APP}", "t:", f"f:{case}", f"f:{JAVA_SOURCES}", f"f:{launch / 'GraphicsApi.java'}", f"f:{launch / 'GameJars.java'}",
+                           f"f:{HERE / 'DoctorDump.java'}", f"f:{HERE / 'fake_modrinth.py'}", f"s:doctor-java|{machine.get('total_mb', total_mb())}|{machine.get('available_mb', 6144)}"])
+    cache_file = work / "java-result" / f"{case.name}.json"
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    if refcache.fetch(key, [str(cache_file)]) == 0:
+        return tuple(json.loads(cache_file.read_text()))
+    result = run_side("java", case, work, classpath, rust, spec)
+    cache_file.write_text(json.dumps(result))
+    refcache.store(key, [str(cache_file)])
+    return result
+
+
 def differences(a, b, path="", out=None):
     out = [] if out is None else out
     if len(out) >= 12:
@@ -174,7 +197,7 @@ def main():
     def one(case):
         spec = json.loads((case / "case.json").read_text())
         try:
-            jo, jt, je = run_side("java", case, work, classpath, rust, spec)
+            jo, jt, je = java_side(case, work, classpath, rust, spec)
             ro, rt, re_ = run_side("rust", case, work, classpath, rust, spec)
         except Exception as e:  # noqa: BLE001
             return case.name, [str(e)], ""

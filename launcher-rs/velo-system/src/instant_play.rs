@@ -17,6 +17,8 @@ const VERSIONS: [&str; 5] = ["1.21.1", "1.21.10", "1.21.11", "26.1", "26.2"];
 /// What a parked game holds at its title screen (a little over 1.5 GB).
 const PARKED_ESTIMATE_MB: i64 = 1536;
 const RETRY_AFTER_DEATH_MS: i64 = 10 * 60_000;
+/// After this long a changed options.txt is somebody else's change, not the game settling.
+pub const OPTIONS_SETTLE_MS: i64 = 3 * 60_000;
 
 /// The signed-in account (`auth/MinecraftSession`), as far as a launch needs it.
 #[derive(Clone, Debug)]
@@ -39,7 +41,11 @@ struct Parked {
     log_file: PathBuf,
     run_id: String,
     signal: PathBuf,
+    /// What the game was started with: launcher settings and the mods (see `fingerprint_of`).
     fingerprint: String,
+    started_at: i64,
+    /// The options.txt it was started with: a game writes it itself while it starts (see `matches`).
+    options: Arc<Mutex<String>>,
 }
 
 #[derive(Default)]
@@ -134,6 +140,33 @@ impl InstantPlay {
         self.settings().instant_play && !flags::is_true("velo.noInstantPlay")
     }
 
+    /// Why this profile can't have a waiting game, or None when it can (`InstantPlay.unsupportedReason`).
+    pub fn unsupported_reason(&self, instance: &Instance) -> Option<String> {
+        let mc = instance.mc_version.as_deref().unwrap_or("null");
+        let Ok(version) = GameVersion::by_id(mc) else {
+            return Some("its Minecraft version is unknown".into());
+        };
+        if version.ornithe || !VERSIONS.contains(&version.id) {
+            return Some(format!("Minecraft {} can't run as a waiting game", version.id));
+        }
+        // VulkanMod replaces the window code the hidden window hooks into: the game would open its window right away
+        // (where the launcher manages VulkanMod itself, 1.21.11, its choice decides - a left-over jar goes at the start)
+        let id = instance.id.as_deref().unwrap_or("");
+        let runs_vulkan_mod = if velo_core::graphics::via_vulkan_mod(&self.env, version.id) {
+            velo_core::graphics::effective(&self.env, id, version.id) == velo_core::graphics::VULKAN
+        } else {
+            self.has_vulkan_mod_jar(id)
+        };
+        runs_vulkan_mod.then(|| "it runs VulkanMod, whose window can't be hidden".to_string())
+    }
+
+    fn has_vulkan_mod_jar(&self, id: &str) -> bool {
+        std::fs::read_dir(self.env.mods_dir(id)).into_iter().flatten().flatten().any(|e| {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            name.starts_with("vulkanmod") && name.ends_with(".jar")
+        })
+    }
+
     pub fn has_waiting_game(&self) -> bool {
         self.state().parked.is_some()
     }
@@ -178,11 +211,11 @@ impl InstantPlay {
         let wanted = self.last_played();
         let stale = match &wanted {
             Some(wanted) => {
-                !supported(wanted)
+                self.unsupported_reason(wanted).is_some()
                     || *wanted != current.instance
                     || current.account.session.uuid != account.session.uuid
                     || current.account.session.access_token != account.session.access_token
-                    || current.fingerprint != self.fingerprint_of(wanted)
+                    || !self.matches(&current, wanted)
             }
             None => true,
         };
@@ -249,9 +282,17 @@ impl InstantPlay {
     }
 
     pub fn park(self: &Arc<Self>, account: &Account) -> anyhow::Result<()> {
-        let Some(instance) = self.last_played().filter(supported) else {
+        let Some(instance) = self.last_played() else {
             return Ok(());
         };
+        if let Some(unsupported) = self.unsupported_reason(&instance) {
+            let mut state = self.state();
+            if state.last_blocker.as_deref() != Some(&unsupported) {   // said once, not every ten seconds
+                log::info(format!("[instant-play] not starting a waiting game for {}: {unsupported}", instance.name.as_deref().unwrap_or("null")));
+                state.last_blocker = Some(unsupported);
+            }
+            return Ok(());
+        }
         if let Some(blocked) = self.blocker(account) {
             // said once per reason, not every ten seconds
             let mut state = self.state();
@@ -284,6 +325,7 @@ impl InstantPlay {
         ));
         let result = (self.parker)(&instance, account)?;
         let fingerprint = self.fingerprint_of(&instance);
+        let options = self.options_stamp(&instance);
         let entry = Parked {
             signal: self.park_signal(&id, &result.run_id),
             instance,
@@ -292,6 +334,8 @@ impl InstantPlay {
             log_file: result.log_file,
             run_id: result.run_id,
             fingerprint,
+            started_at: platform::now_millis(),
+            options: Arc::new(Mutex::new(options)),
         };
         let overtaken = {
             let mut state = self.state();
@@ -371,7 +415,7 @@ impl InstantPlay {
             && taken.account.session.uuid == account.session.uuid
             && taken.account.session.access_token == account.session.access_token
             && !ai_pending
-            && taken.fingerprint == self.fingerprint_of(instance);
+            && self.matches(&taken, instance);
         if same {
             match std::fs::write(&taken.signal, "show") {
                 Ok(()) => {
@@ -413,7 +457,7 @@ impl InstantPlay {
         }
     }
 
-    /// What the waiting game was started with that the launch command does not show: settings, mods, options.
+    /// What the waiting game was started with that the launch command does not show: launcher settings and the mods.
     pub fn fingerprint_of(&self, instance: &Instance) -> String {
         let id = instance.id.as_deref().unwrap_or("");
         let settings = self.settings();
@@ -436,13 +480,36 @@ impl InstantPlay {
                 out.push_str(&format!("{}:{size}:{modified};", name.to_string_lossy()));
             }
         }
-        let options = self.env.instance_dir(id).join("options.txt");
-        if options.is_file() {
-            if let Some((size, modified)) = stamp(&options) {
-                out.push_str(&format!("options:{size}:{modified}"));
-            }
-        }
         out
+    }
+
+    /// The options file as it is now (size and time), "none" without one.
+    fn options_stamp(&self, instance: &Instance) -> String {
+        let options = self.env.instance_dir(instance.id.as_deref().unwrap_or("")).join("options.txt");
+        let stamp = std::fs::metadata(&options).ok().filter(|m| m.is_file()).and_then(|meta| {
+            let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+            Some(format!("{}:{modified}", meta.len()))
+        });
+        stamp.unwrap_or_else(|| "none".into())
+    }
+
+    /// Whether the waiting game is still what a Play would start now. A game writes its own options.txt a few seconds
+    /// after it starts (and once more when it has loaded): within the first minutes a changed options file is taken as
+    /// the game's own and becomes the new baseline; later it counts.
+    fn matches(&self, parked: &Parked, wanted: &Instance) -> bool {
+        if parked.fingerprint != self.fingerprint_of(wanted) {
+            return false;
+        }
+        let now = self.options_stamp(wanted);
+        let mut baseline = parked.options.lock().unwrap_or_else(|e| e.into_inner());
+        if *baseline == now {
+            return true;
+        }
+        if platform::now_millis() - parked.started_at < OPTIONS_SETTLE_MS {
+            *baseline = now;
+            return true;
+        }
+        false
     }
 }
 

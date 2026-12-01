@@ -288,6 +288,8 @@ struct Timer {
     running: bool,
     /// Does nothing while the render gate is closed ([`Ui::set_timer_gated`]): no wake-ups for it then.
     gated: bool,
+    /// How often it wants to run while the gate is open (ms; default every frame): the quiet 3D player 30 fps.
+    pace: Option<Rc<std::cell::Cell<f64>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -315,19 +317,21 @@ impl Animator {
     /// the next key frame action (or the end of a pause) for running timelines that only have actions (the once-a-second
     /// checks), at most a minute. Animation timers that do nothing while the render gate is closed don't count then,
     /// the others wake every 200 ms. `None`: nothing runs.
-    pub fn wake_interval(&self, gate_active: bool) -> Option<std::time::Duration> {
+    pub fn wake_interval(&self, gate_active: bool, decorative: &dyn Fn(AnimationId) -> bool) -> Option<std::time::Duration> {
         use std::time::Duration;
         let mut wait: Option<f64> = None;
         let mut want = |ms: f64| wait = Some(wait.map_or(ms, |w: f64| w.min(ms)));
-        for a in self.anims.iter().flatten().filter(|a| a.status == Status::Running && a.parent.is_none()) {
+        for (i, a) in self.anims.iter().enumerate().filter_map(|(i, a)| a.as_ref().map(|a| (i, a))).filter(|(_, a)| a.status == Status::Running && a.parent.is_none()) {
             match a.next_stop_ms() {
                 Some(ms) => want(ms.clamp(4.0, 60_000.0)),
+                // slow decorations (the ridgeline, twinkles) need no more than 30 pictures a second
+                None if decorative(AnimationId(i)) => want(33.0),
                 None => want(16.0),
             }
         }
         for t in self.timers.iter().flatten().filter(|t| t.running) {
             if gate_active {
-                want(16.0);
+                want(t.pace.as_ref().map_or(16.0, |p| p.get()));
             } else if !t.gated {
                 want(200.0);
             }
@@ -680,7 +684,7 @@ impl Ui {
 
     /// `new AnimationTimer() { handle(now) }` (`now` in nanoseconds); run it with [`Ui::start_timer`].
     pub fn animation_timer(&mut self, handle: impl Fn(&mut Ui, u64) + 'static) -> TimerId {
-        let t = Timer { f: Rc::new(handle), running: false, gated: false };
+        let t = Timer { f: Rc::new(handle), running: false, gated: false, pace: None };
         if let Some(i) = self.anim.timers.iter().position(|t| t.is_none()) {
             self.anim.timers[i] = Some(t);
             TimerId(i)
@@ -693,6 +697,12 @@ impl Ui {
     pub fn set_timer_gated(&mut self, id: TimerId) {
         if let Some(Some(t)) = self.anim.timers.get_mut(id.0) {
             t.gated = true;
+        }
+    }
+    /// The timer asks for a pulse every `pace` ms (the cell is read on every pulse) instead of every frame.
+    pub fn set_timer_pace(&mut self, id: TimerId, pace: Rc<std::cell::Cell<f64>>) {
+        if let Some(Some(t)) = self.anim.timers.get_mut(id.0) {
+            t.pace = Some(pace);
         }
     }
     pub fn start_timer(&mut self, id: TimerId) {
@@ -754,11 +764,20 @@ impl Ui {
         }
         let timers: Vec<Rc<dyn Fn(&mut Ui, u64)>> = self.anim.timers.iter().flatten().filter(|t| t.running).map(|t| t.f.clone()).collect();
         let nanos = now.duration_since(epoch).as_nanos() as u64;
+        let began = std::time::Instant::now();
         for f in timers {
             f(self, nanos);
         }
+        let timers_took = began.elapsed();
         for f in finished {
+            let began = std::time::Instant::now();
             f(self);
+            if crate::perf::enabled() && began.elapsed().as_micros() > 3000 {
+                crate::perf::mark(format!("slow_anim_action {}", began.elapsed().as_micros()));
+            }
+        }
+        if crate::perf::enabled() && timers_took.as_micros() > 3000 {
+            crate::perf::mark(format!("slow_timers {}", timers_took.as_micros()));
         }
         // nodes whose values changed have asked for a repaint themselves
         self.anim.is_active()

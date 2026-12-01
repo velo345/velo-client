@@ -215,7 +215,11 @@ fn mesh(env: &EnvRef, sha: Option<&str>, bone: &str, slim: bool) -> Option<Mesh>
     }
     let file = wings::file(env, sha)?;
     let mesh = parse_mesh(&std::fs::read(file).ok()?, bone, slim)?;
-    cache.lock().ok()?.insert(key, mesh.clone());
+    let mut held = cache.lock().ok()?;
+    if held.len() >= 48 {
+        held.clear();
+    }
+    held.insert(key, mesh.clone());
     Some(mesh)
 }
 

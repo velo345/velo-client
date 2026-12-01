@@ -120,8 +120,9 @@ pub enum WindowProp {
     FocusOwner,
 }
 
-type Task = Box<dyn FnOnce(&mut Ui)>;
-type SendTask = Box<dyn FnOnce(&mut Ui) + Send>;
+/// A queued job and the name of its closure (for the perf log: which job held the thread up).
+type Task = (Box<dyn FnOnce(&mut Ui)>, &'static str);
+type SendTask = (Box<dyn FnOnce(&mut Ui) + Send>, &'static str);
 
 /// `Platform.runLater` from any thread.
 #[derive(Clone)]
@@ -131,8 +132,8 @@ pub struct UiHandle {
 }
 
 impl UiHandle {
-    pub fn run_later(&self, task: impl FnOnce(&mut Ui) + Send + 'static) {
-        if self.sender.send(Box::new(task)).is_ok() {
+    pub fn run_later<F: FnOnce(&mut Ui) + Send + 'static>(&self, task: F) {
+        if self.sender.send((Box::new(task), std::any::type_name::<F>())).is_ok() {
             if let Ok(waker) = self.waker.lock() {
                 if let Some(wake) = waker.as_ref() {
                     wake();
@@ -840,8 +841,8 @@ impl Ui {
     // ---- work queue ----
 
     /// `Platform.runLater` on the UI thread.
-    pub fn run_later(&mut self, task: impl FnOnce(&mut Ui) + 'static) {
-        self.tasks.push_back(Box::new(task));
+    pub fn run_later<F: FnOnce(&mut Ui) + 'static>(&mut self, task: F) {
+        self.tasks.push_back((Box::new(task), std::any::type_name::<F>()));
         self.wake();
     }
 
@@ -883,7 +884,7 @@ impl Ui {
         let active = self.tick(std::time::Instant::now(), dt_ms);
         self.tooltip_tick();
         self.layout();
-        self.wake_after.set(if self.has_tasks() { Some(std::time::Duration::ZERO) } else { self.anim.wake_interval(crate::render_gate::active()) });
+        self.wake_after.set(if self.has_tasks() { Some(std::time::Duration::ZERO) } else { self.anim.wake_interval(crate::render_gate::active(), &crate::render_gate::is_gated) });
         active || self.has_tasks()
     }
 
@@ -906,13 +907,22 @@ impl Ui {
 
     /// Runs queued work; tasks queued while running wait for the next call (like a new pulse).
     pub fn run_tasks(&mut self) {
-        while let Ok(task) = self.receiver.try_recv() {
-            self.tasks.push_back(task);
+        while let Ok((task, name)) = self.receiver.try_recv() {
+            self.tasks.push_back((task, name));
         }
         let count = self.tasks.len();
         for _ in 0..count {
-            if let Some(task) = self.tasks.pop_front() {
-                task(self);
+            if let Some((task, name)) = self.tasks.pop_front() {
+                if crate::perf::enabled() {
+                    let began = std::time::Instant::now();
+                    task(self);
+                    let took = began.elapsed();
+                    if took.as_micros() > 3000 {
+                        crate::perf::mark(format!("slow_task {} {name}", took.as_micros()));
+                    }
+                } else {
+                    task(self);
+                }
             }
         }
     }

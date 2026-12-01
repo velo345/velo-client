@@ -9,17 +9,20 @@ import base64, hashlib, io, json, os, re, shutil, subprocess, sys, time, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+import refcache  # noqa: E402
 RS = HERE.parent.parent
-CACHE = Path.home() / ".cache/velo-rs-gate/system"
-APP = Path(os.environ.get("VELO_GATE_APP") or Path.home() / ".velo-client-dev/launcher-app/1.6.2.2")
+CACHE = Path(os.environ.get("VELO_GATE_SYSTEM_CACHE") or Path.home() / ".cache/velo-rs-gate/system")
+APP = Path(os.environ.get("VELO_GATE_APP") or Path.home() / ".velo-client-dev/launcher-app/1.6.3.2")
 # one unpacked reference per reference build: a cached folder of an older build made both sides disagree on the game jars
 REF = CACHE / f"ref-{APP.name}"
-# The scenarios are written for an installed launcher older than the scripted releases (v1.6.2): both sides report this version
+# The scenarios are written for an installed launcher older than the scripted releases (v1.6.3): both sides report this version
 # whatever build the reference is (Java through a version.properties ahead of launcher.jar on the class path, Rust through REF).
-APP_VERSION = "1.6.1.5"
+APP_VERSION = re.search(r"version=(\S+)", (REF / "version.properties").read_text()).group(1)
 VERSION_SHIM = CACHE / f"version-shim-{APP.name}"
 JAVA = "/usr/lib/jvm/java-25-amazon-corretto/bin/java"
 JAVAC = "/usr/lib/jvm/java-25-amazon-corretto/bin/javac"
+REF = CACHE / ("ref-" + APP.name)   # per reference build: a stale unpack made Java and Rust disagree on the version
 GSON = next(APP.glob("gson-*.jar"))
 JARS = ":".join([str(VERSION_SHIM), str(APP / "launcher.jar"), str(GSON)] + [str(p) for p in sorted(APP.glob("javafx-*.jar"))])
 GATE_CLASSES = CACHE / "classes"
@@ -95,8 +98,8 @@ def pre_props(**extra):
 
 
 LATEST = [
-    release("v1.6.2", installers("1.6.2") + jar_assets("1.6.2"), body="Big update"),
-    release("v1.6.1", installers("1.6.1") + jar_assets("1.6.1", 200)),
+    release("v1.6.3", installers("1.6.3") + jar_assets("1.6.3"), body="Big update"),
+    release("v1.6.2", installers("1.6.2") + jar_assets("1.6.2", 200)),
     release("v9.9.9", installers("9.9.9"), draft=True),
     release("updatetest-2.0.0", installers("2.0.0")),
 ]
@@ -114,8 +117,8 @@ def scenario(name, command, **kw):
 
 
 # ---- pure decisions
-scenario("compare", "compare", data={"pairs": [["0.8.10", "0.8.9"], ["1.6.1.5", "1.6.1"], ["1.6.1", "1.6.1.0"], ["26.2+1.0", "26.2-1.0"], ["a.b", "0.0"],
-                                              ["1.2.3", "1.2.4"], ["1.10", "1.9"], ["", "0"], ["1.6.2", "1.6.1.9"]]})
+scenario("compare", "compare", data={"pairs": [["0.8.10", "0.8.9"], ["APPV", "1.6.2"], ["1.6.2", "1.6.2.0"], ["26.2+1.0", "26.2-1.0"], ["a.b", "0.0"],
+                                              ["1.2.3", "1.2.4"], ["1.10", "1.9"], ["", "0"], ["1.6.3", "1.6.2.9"]]})
 scenario("errors", "errors", data={"cases": [
     {"kind": "oom", "message": "Java heap space"},
     {"kind": "io", "message": "No space left on device"},
@@ -163,12 +166,12 @@ scenario("describe", "describe", data={"cases": [
     [0, 100_000_000, 0, 1], [12_345_678, 98_000_000, 4_404_019, 1], [1_000_000, 500_000_000, 1_000_000, 3], [5_000_000, -1, 2_000_000, 1],
     [100, 100, 100, 1], [10_000_000, 400_000_000, 10_000, 2], [1_572_864, 3_145_728, 524_288, 1]]})
 scenario("scripts", "scripts", data={"cases": [
-    {"installer": "/u/velo-client-launcher-1.6.2.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo Client Launcher.exe", "elevate": False, "pid": 4242,
+    {"installer": "/u/velo-client-launcher-1.6.3.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo Client Launcher.exe", "elevate": False, "pid": 4242,
      "script": "/u/run-update.cmd", "repair": False},
-    {"installer": "/u/velo-client-launcher-1.6.2.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo Client Launcher.exe", "elevate": True, "pid": 7,
+    {"installer": "/u/velo-client-launcher-1.6.3.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo Client Launcher.exe", "elevate": True, "pid": 7,
      "script": "/u/it's/run-update.cmd", "repair": True},
-    {"installer": "/u/Velo-Client-Setup-1.6.2.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo.exe", "elevate": False, "pid": 99, "script": "/u/r.cmd", "repair": True},
-    {"installer": "/u/Velo-Client-Setup-1.6.2.exe", "elevate": True, "pid": 1, "script": "/u/r.cmd", "repair": False},
+    {"installer": "/u/Velo-Client-Setup-1.6.3.exe", "dir": "/p/Velo", "exe": "/p/Velo/Velo.exe", "elevate": False, "pid": 99, "script": "/u/r.cmd", "repair": True},
+    {"installer": "/u/Velo-Client-Setup-1.6.3.exe", "elevate": True, "pid": 1, "script": "/u/r.cmd", "repair": False},
     {"installer": "/u/x.exe", "elevate": False, "pid": 1, "script": "/u/r.cmd", "repair": True},
 ]})
 
@@ -199,21 +202,21 @@ SAME = [release(f"v{APP_VERSION}", installers(APP_VERSION) + [
 ])]
 checkS("check-same-version-hotfix", ok(SAME), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
 checkS("check-same-downloaded-before", ok(SAME), {"jpackage.app-path": APPPATH, "os.name": "Linux"},
-       files={".velo-client-dev/updates/gamejars/cache.properties": f"version=1.6.1.5\nassets=301\\:{BUILT_AT + 3600_000},bad\n"})
+       files={".velo-client-dev/updates/gamejars/cache.properties": f"version=APPV\nassets=301\\:{BUILT_AT + 3600_000},bad\n"})
 checkS("check-older-release", ok([release("v1.6.0", installers("1.6.0") + jar_assets("1.6.0"))]), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
 checkS("check-mirror-after-403", {GITHUB: [{"status": 403, "body": "limit"}], MIRROR: [{"body": json.dumps(LATEST)}]},
        {"jpackage.app-path": APPPATH, "os.name": "Linux"})
 checkS("check-mirror-after-io", {GITHUB: [{"fail": "connection reset"}], MIRROR: [{"body": json.dumps(LATEST)}]}, {"jpackage.app-path": APPPATH, "os.name": "Linux"})
 checkS("check-both-down", {GITHUB: [{"status": 500}], MIRROR: [{"status": 502}]}, {"jpackage.app-path": APPPATH, "os.name": "Linux"})
 checkS("check-no-releases", ok([release("v1.0", [], draft=True)]), {"jpackage.app-path": APPPATH, "os.name": "Linux"})
-checkS("check-newest-wins", ok([release("v1.6.9", installers("1.6.9")), release("v1.6.10", installers("1.6.10")), release("v1.6.3", [])]),
+checkS("check-newest-wins", ok([release("v1.6.9", installers("1.6.9")), release("v1.6.20", installers("1.6.20")), release("v1.6.3", [])]),
        {"jpackage.app-path": APPPATH, "os.name": "Linux"})
 checkS("modupdate", ok(LATEST), {"jpackage.app-path": APPPATH, "os.name": "Linux"}, command="modupdate",
-       extra={}, routes_extra={f"https://velo-client.com/dl/v1/velo-client-1.6.2+{mc}.jar": [{"body": f"jar 1.6.2 {mc}"}] for mc in MC})
+       extra={}, routes_extra={f"https://velo-client.com/dl/v1/velo-client-1.6.3+{mc}.jar": [{"body": f"jar 1.6.3 {mc}"}] for mc in MC})
 scenario("policy-required", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": "1.7.0", "message": "Please update"})}]},
                                             "properties": pre_props()})
 scenario("policy-none", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": None})}]}, "properties": pre_props()})
-scenario("policy-old-enough", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": "1.6.1"})}]}, "properties": pre_props()})
+scenario("policy-old-enough", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"body": json.dumps({"minimum": "1.6.2"})}]}, "properties": pre_props()})
 scenario("policy-down", "policy", data={"routes": {f"{BASE}/v1/update-policy": [{"status": 500}]}, "properties": pre_props()})
 
 # ---- downloads
@@ -247,14 +250,14 @@ dl("download-github-url-only", {GH: [{"base64": b64(BODY)}], MR: [{"status": 404
 dl("download-five-fails", {MR: [{"fail": "boom"}], GH: [{"status": 500}]})
 
 # ---- after a restart
-def pending(to, frm="1.6.1.4"):
+def pending(to, frm="1.6.2.4"):
     return f"#Launcher update in progress\n#Mon Nov 30 10:00:00 UTC 2026\nfrom={frm}\nstartedAt={int(time.time() * 1000) - 5000}\nto={to}\n"
 
 
 UP = ".velo-client-dev/updates/"
-for n, to, exit_, extra in [("after-arrived", "1.6.1.5", "0", {}), ("after-arrived-newer-installed", "1.6.0", None, {}),
-                            ("after-cancelled", "1.6.2", "1602", {}), ("after-busy", "1.6.2", "1618", {}), ("after-zero", "1.6.2", "0", {}),
-                            ("after-other", "1.6.2", "5", {}), ("after-unknown", "1.6.2", None, {})]:
+for n, to, exit_, extra in [("after-arrived", "APPV", "0", {}), ("after-arrived-newer-installed", "1.6.0", None, {}),
+                            ("after-cancelled", "1.6.3", "1602", {}), ("after-busy", "1.6.3", "1618", {}), ("after-zero", "1.6.3", "0", {}),
+                            ("after-other", "1.6.3", "5", {}), ("after-unknown", "1.6.3", None, {})]:
     files = {UP + "pending-update.properties": pending(to), UP + "old.exe": "x", UP + "old.part": "x", UP + "keep.txt": "k", UP + "update.log": "hello\n"}
     if exit_ is not None:
         files[UP + "installer-exit.txt"] = exit_ + "\n"
@@ -267,8 +270,8 @@ def inst(name, routes, props, tools, files=None, extra=None, command="install"):
     scenario(name, command, data={"routes": routes, "properties": pre_props(**props), **(extra or {})}, tools=tools, files=files or {})
 
 
-DEB = f"https://github.com/velo345/velo-client/releases/download/v1/velo-client-launcher_1.6.2-1_amd64.deb"
-DEBMIRROR = "https://velo-client.com/dl/v1/velo-client-launcher_1.6.2-1_amd64.deb"
+DEB = f"https://github.com/velo345/velo-client/releases/download/v1/velo-client-launcher_1.6.3-1_amd64.deb"
+DEBMIRROR = "https://velo-client.com/dl/v1/velo-client-launcher_1.6.3-1_amd64.deb"
 LINUX = {"jpackage.app-path": APPPATH, "os.name": "Linux"}
 deb_routes = {**ok(LATEST), DEBMIRROR: [{"body": "deb" * 10}]}
 inst("install-apt", deb_routes, LINUX, ["dpkg", "apt", "pkexec"], extra={"relaunch": True})
@@ -280,16 +283,16 @@ inst("install-no-pkexec-xdg", deb_routes, LINUX, ["dpkg", "xdg-open"])
 inst("install-no-pkexec-mintinstall", deb_routes, LINUX, ["dpkg", "mintinstall", "xdg-open"])
 inst("install-nothing-at-all", deb_routes, LINUX, ["dpkg"])
 inst("install-already-downloaded", deb_routes, LINUX, ["dpkg", "apt", "pkexec"],
-     files={UP + "velo-client-launcher_1.6.2-1_amd64.deb": "deb" * 10})
-inst("install-no-installer", ok([release("v1.6.2", jar_assets("1.6.2"))]), LINUX, ["dpkg", "apt", "pkexec"])
-inst("install-mac", {**ok(LATEST), "https://velo-client.com/dl/v1/velo-client-launcher-1.6.2-macos-arm64.dmg": [{"body": "dmg"}]},
+     files={UP + "velo-client-launcher_1.6.3-1_amd64.deb": "deb" * 10})
+inst("install-no-installer", ok([release("v1.6.3", jar_assets("1.6.3"))]), LINUX, ["dpkg", "apt", "pkexec"])
+inst("install-mac", {**ok(LATEST), "https://velo-client.com/dl/v1/velo-client-launcher-1.6.3-macos-arm64.dmg": [{"body": "dmg"}]},
      {"jpackage.app-path": "/Applications/Velo", "os.name": "Mac OS X", "os.arch": "aarch64"}, ["open"])
-inst("repair-mods-only", {**ok(LATEST), **{f"https://velo-client.com/dl/v1/velo-client-1.6.2+{mc}.jar": [{"body": f"jar 1.6.2 {mc}"} for _ in [0]] for mc in MC}},
+inst("repair-mods-only", {**ok(LATEST), **{f"https://velo-client.com/dl/v1/velo-client-1.6.3+{mc}.jar": [{"body": f"jar 1.6.3 {mc}"} for _ in [0]] for mc in MC}},
      LINUX, ["dpkg", "apt", "pkexec"], extra={"repair": False}, files={})
 inst("repair-with-launcher-newer", deb_routes, LINUX, ["dpkg", "apt", "pkexec"], extra={"repair": True})
-inst("repair-with-launcher-same", {**ok([release("v1.6.1.5", installers("1.6.1.5"))]), "https://api.github.com/repos/velo345/velo-client/releases/tags/v1.6.1.5":
-     [{"body": json.dumps(release("v1.6.1.5", installers("1.6.1.5")))}],
-     "https://velo-client.com/dl/v1/velo-client-launcher_1.6.1.5-1_amd64.deb": [{"body": "deb" * 10}]},
+inst("repair-with-launcher-same", {**ok([release("vAPPV", installers("APPV"))]), "https://api.github.com/repos/velo345/velo-client/releases/tags/vAPPV":
+     [{"body": json.dumps(release("vAPPV", installers("APPV")))}],
+     "https://velo-client.com/dl/v1/velo-client-launcher_APPV-1_amd64.deb": [{"body": "deb" * 10}]},
      LINUX, ["dpkg", "apt", "pkexec"], extra={"repair": True})
 
 # ---- Addons
@@ -320,19 +323,19 @@ def addons(name, status, published, files=None, action="sync", mc="26.2", tools=
              files=files or {}, tools=list(tools), binary=True)
 
 
-AJ = addon_jar("c", "1.6.2+26.2")
+AJ = addon_jar("c", "1.6.3+26.2")
 published_jars = {"26.2": AJ}
-PUB = [{"mc": "26.2", "version": "1.6.2", "sha256": sha(AJ), "size": len(AJ)}]
+PUB = [{"mc": "26.2", "version": "1.6.3", "sha256": sha(AJ), "size": len(AJ)}]
 M = ".velo-client-dev/instances/p1/mods/"
-CJ = client_jar("1.6.2+26.2")
+CJ = client_jar("1.6.3+26.2")
 addons("addons-install", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ}, action="install")
 addons("addons-sync-not-added", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ})
-addons("addons-sync-update", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": addon_jar("x", "1.6.2+26.2", "0.9")})
+addons("addons-sync-update", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": addon_jar("x", "1.6.3+26.2", "0.9")})
 addons("addons-sync-same", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ})
 addons("addons-no-access", {"plus": True, "addons": False}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ}, action="install")
 addons("addons-signed-out", None, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar": AJ}, action="install")
 addons("addons-not-published", {"plus": True, "addons": True}, [], {M + "velo-client-26.2.jar": CJ}, action="install")
-addons("addons-disabled-stays", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar.disabled": addon_jar("x", "1.6.2+26.2", "0.9")})
+addons("addons-disabled-stays", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": CJ, M + "velo-addons-26.2.jar.disabled": addon_jar("x", "1.6.3+26.2", "0.9")})
 addons("addons-mismatch", {"plus": True, "addons": True}, PUB, {M + "velo-client-26.2.jar": client_jar("1.7.0+26.2"), M + "velo-addons-26.2.jar": AJ}, action="install")
 addons("addons-keep-local", {"plus": True, "addons": True}, [{"mc": "26.2", "version": "1.5.0", "sha256": sha(AJ), "size": 1}],
        {M + "velo-client-26.2.jar": client_jar("1.7.0+26.2"), M + "velo-addons-26.2.jar": addon_jar("x", "1.7.0+26.2", "dev")})
@@ -395,7 +398,10 @@ def main():
     GATE_CLASSES.mkdir(parents=True, exist_ok=True)
     # InstantPlay comes from the source tree Rust is ported from: the reference jar's fingerprint is older (no options.txt part)
     instant = HERE.parent.parent.parent / "launcher/src/main/java/net/veloclient/launcher/launch/InstantPlay.java"
-    subprocess.run([JAVAC, "-nowarn", "-d", str(GATE_CLASSES), "-cp", JARS, str(HERE / "SystemGate.java"), str(instant)], check=True, stderr=subprocess.DEVNULL)
+    stamp = refcache.key_of(["a:" + str(APP), f"f:{HERE}/SystemGate.java", f"f:{instant}", f"f:{VERSION_SHIM}"])
+    if not ((GATE_CLASSES / ".stamp").exists() and (GATE_CLASSES / ".stamp").read_text() == stamp and (GATE_CLASSES / "SystemGate.class").exists()):
+        subprocess.run([JAVAC, "-nowarn", "-d", str(GATE_CLASSES), "-cp", JARS, str(HERE / "SystemGate.java"), str(instant)], check=True, stderr=subprocess.DEVNULL)
+        (GATE_CLASSES / ".stamp").write_text(stamp)
     subprocess.run([str(HERE.parent / "lib/cargo-fast"), "build", "-q", "-p", "velo-system", "--example", "system_gate"], cwd=RS, check=True,
                    env={**os.environ, "CARGO_BUILD_JOBS": "4", "PATH": f"{Path.home()}/.cargo/bin:{os.environ['PATH']}"})
     passed = failed = 0
@@ -404,7 +410,7 @@ def main():
             continue
         results = {}
         for side in ("java", "rust"):
-            results[side] = run_side(name, sc, side)
+            results[side] = cached_java(name, sc) if side == "java" else run_side(name, sc, side)
         a, b = results["java"], results["rust"]
         if os.environ.get("GATE_SHOW"):
             print(json.dumps({k: v for k, v in a.items() if k != "tree"}, ensure_ascii=False))
@@ -511,6 +517,20 @@ def pinned(home, pin):
             lines.append("games=\"$games $!\"")
         lines.append("/usr/bin/sleep 0.3")
     return lines
+
+
+def cached_java(name, sc):
+    """The Java side of a scenario, or what the last identical run gave (gate/lib/refcache.py; VELO_GATE_NOCACHE=1 = always run)."""
+    instant = HERE.parent.parent.parent / "launcher/src/main/java/net/veloclient/launcher/launch/InstantPlay.java"
+    key = refcache.key_of(["a:" + str(APP), "t:", f"s:system-java|{name}|{json.dumps(sc, sort_keys=True, default=repr)}|{APP_VERSION}", f"f:{HERE}/SystemGate.java", f"f:{instant}"])
+    cache_file = CACHE / f"java-{name}.result.json"
+    if refcache.fetch(key, [str(cache_file)]) == 0:
+        return json.loads(cache_file.read_text())
+    result = run_side(name, sc, "java")
+    if "crash" not in result:
+        cache_file.write_text(json.dumps(result))
+        refcache.store(key, [str(cache_file)])
+    return result
 
 
 def run_side(name, sc, side):

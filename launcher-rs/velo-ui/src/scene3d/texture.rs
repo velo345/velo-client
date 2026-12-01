@@ -68,9 +68,9 @@ impl Texture {
         let l = &self.levels[level];
         let x = u * l.w as f64 - 0.5;
         let y = v * l.h as f64 - 0.5;
-        let (x0, y0) = (x.floor(), y.floor());
+        let (x0, y0) = (floor(x), floor(y));
         let (fx, fy) = ((x - x0) as f32, (y - y0) as f32);
-        let wrap = |i: i64, n: usize| i.rem_euclid(n as i64) as usize;
+        let wrap = |i: i64, n: usize| if (0..n as i64).contains(&i) { i as usize } else { i.rem_euclid(n as i64) as usize };
         let (xi, yi) = (x0 as i64, y0 as i64);
         let (xa, xb, ya, yb) = (wrap(xi, l.w), wrap(xi + 1, l.w), wrap(yi, l.h), wrap(yi + 1, l.h));
         let (p00, p10, p01, p11) = (l.px[ya * l.w + xa], l.px[ya * l.w + xb], l.px[yb * l.w + xa], l.px[yb * l.w + xb]);
@@ -87,7 +87,7 @@ impl Texture {
     pub fn sample(&self, u: f64, v: f64, lod: f64) -> [f32; 4] {
         let max = (self.levels.len() - 1) as f64;
         let lod = lod.clamp(0.0, max);
-        let l0 = lod.floor() as usize;
+        let l0 = lod as usize;
         let t = (lod - l0 as f64) as f32;
         let a = self.bilinear(l0, u, v);
         if t < 1e-4 || l0 + 1 >= self.levels.len() {
@@ -95,5 +95,16 @@ impl Texture {
         }
         let b = self.bilinear(l0 + 1, u, v);
         [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
+    }
+}
+
+/// `f64::floor` without the library call (the build has no SSE4.1): for the sizes a texture coordinate takes.
+#[inline(always)]
+fn floor(x: f64) -> f64 {
+    let t = x as i64 as f64;
+    if t > x {
+        t - 1.0
+    } else {
+        t
     }
 }

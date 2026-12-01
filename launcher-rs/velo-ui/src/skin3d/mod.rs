@@ -196,7 +196,7 @@ pub(crate) fn animate_cape(ui: &mut Ui, view: &SubScene, cape: &CapeModel, frame
     let mut index = 0usize;
     let mut frame_start: Option<u64> = None;
     let v = view.clone();
-    while_shown(ui, view.wrapper(), move |ui, now| {
+    crate::scene3d::view::while_shown_paced(ui, view.wrapper(), Some(view.pace()), move |ui, now| {
         let angle = CAPE_REST_ANGLE + (now as f64 / 9e8).sin() * 3.5 + (now as f64 / 3.7e8).sin() * 0.8;
         let mut switch = None;
         if frames.len() > 1 {

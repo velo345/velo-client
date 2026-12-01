@@ -3,7 +3,7 @@
 # usage: gate/ui/run.sh [corpus name ...]   (default: screens sweep; --rust-only reuses the Java dumps)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-work=$HOME/.cache/velo-rs-gate/ui
+work=${VELO_GATE_UI_WORK:-$HOME/.cache/velo-rs-gate/ui}
 rust_only=0
 [ "${1:-}" = "--rust-only" ] && { rust_only=1; shift; }
 corpora=("$@")

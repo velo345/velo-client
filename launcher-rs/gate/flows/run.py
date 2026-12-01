@@ -15,14 +15,16 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 rs = here.parent.parent
 net = here.parent / 'net'
-work = Path.home() / '.cache/velo-rs-gate/flows'
-homes = Path.home() / '.cache/velo-rs-gate/app-flows'
+work = Path(os.environ.get('VELO_GATE_FLOWS_WORK') or Path.home() / '.cache/velo-rs-gate/flows')   # VELO_GATE_FLOWS_WORK / _HOMES: a private copy of the work folders (parallel runs)
+homes = Path(os.environ.get('VELO_GATE_FLOWS_HOMES') or Path.home() / '.cache/velo-rs-gate/app-flows')
 resources = Path.home() / '.cache/velo-rs-gate/core/flow-resources'   # app/resources, but with the reference launcher's own bundled game jars
 app = Path(os.environ.get('VELO_GATE_APP') or Path.home() / '.velo-client-dev/launcher-app/1.6.2.2')
 jh = Path('/usr/lib/jvm/java-25-amazon-corretto')
 sys.path.insert(0, str(here))
 sys.path.insert(0, str(net))
 import flows as fl  # noqa: E402
+sys.path.insert(0, str(here.parent / 'lib'))
+import refcache  # noqa: E402   (the Java side of a flow only runs when its input changed; VELO_GATE_NOCACHE=1 = always run)
 
 NS = re.compile(r'\b1[6-9]\d{11}\b')
 UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}')
@@ -36,10 +38,16 @@ def norm(text):
 
 def build():
     classes = work / 'classes'
-    shutil.rmtree(classes, ignore_errors=True)
     cp = f"{app}/launcher.jar:{app}/gson-2.11.0.jar:{app}/webp-imageio-0.1.6.jar"
     fx = ':'.join(f'{app}/javafx-{m}-21.0.11-linux.jar' for m in ('base', 'graphics', 'controls', 'swing'))
-    subprocess.run([str(jh / 'bin/javac'), '-d', str(classes), '-cp', f'{cp}:{fx}', str(rs / 'gate/app/DumpLauncher.java'), str(here / 'FlowDump.java')], check=True, stderr=subprocess.DEVNULL)
+    # the harness is compiled again only when its sources or the reference jars changed
+    stamp = refcache.key_of(['j:', f'f:{rs}/gate/app/DumpLauncher.java', f'f:{here}/FlowDump.java'])
+    if (classes / '.stamp').exists() and (classes / '.stamp').read_text() == stamp and (classes / 'FlowDump.class').exists():
+        pass
+    else:
+        shutil.rmtree(classes, ignore_errors=True)
+        subprocess.run([str(jh / 'bin/javac'), '-d', str(classes), '-cp', f'{cp}:{fx}', str(rs / 'gate/app/DumpLauncher.java'), str(here / 'FlowDump.java')], check=True, stderr=subprocess.DEVNULL)
+        (classes / '.stamp').write_text(stamp)
     subprocess.run([str(here.parent / 'lib/cargo-fast'), 'build', '-q', '-p', 'velo-app'], cwd=rs, check=True,
                    env=dict(os.environ, CARGO_BUILD_JOBS='4', CARGO_INCREMENTAL='0', PATH=os.path.expanduser('~/.cargo/bin') + ':' + os.environ['PATH']))
     make_resources()
@@ -115,7 +123,21 @@ def collect_texts(side, name, out):
     TEXTS[(side, name)] = steps
 
 
+def java_cache_files(name):
+    return [work / f'java-{name}.requests', work / f'java-{name}.log', work / f'java-{name}.texts.json', work / f'java-{name}.tree.json']
+
+
+def java_cache_key(name, flow):
+    flow_text = json.dumps({k: v for k, v in flow.items() if k not in ('rust_args', 'rust_has', 'texts')}, sort_keys=True, default=repr)
+    return refcache.key_of(['j:', 't:', f's:flow|{name}|{flow_text}', f'f:{rs}/gate/app/DumpLauncher.java', f'f:{here}/FlowDump.java', f'f:{rs}/gate/app/fixtures.py',
+                            f'f:{net}/fake.py', f's:{os.environ.get("FLOW_KEEP", "")}'])
+
+
 def run_java(name, flow, classes, cp, fx):
+    key = None if os.environ.get('FLOW_KEEP') else java_cache_key(name, flow)
+    if key and refcache.fetch(key, [str(p) for p in java_cache_files(name)]) == 0:
+        TEXTS[('java', name)] = json.loads((work / f'java-{name}.texts.json').read_text())
+        return work / f'java-{name}.requests'
     home = seed_home('java', flow)
     out = work / f'java-{name}'
     shutil.rmtree(out, ignore_errors=True)
@@ -139,12 +161,16 @@ exit $code
 """))
     inner.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')}
-    subprocess.run(['flock', '/tmp/velo-gui.lock', 'dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland', '--no-lockscreen', '--width', '1920',
-                    '--height', '1080', '--exit-with-session', str(inner)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=400)
+    done = subprocess.run(['flock', '/tmp/velo-gui.lock', 'dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland', '--no-lockscreen', '--width', '1920',
+                           '--height', '1080', '--exit-with-session', str(inner)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=400)
     subprocess.run([os.path.expanduser('~/.cache/velo-bench/bench/cleanup.sh')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     collect_texts('java', name, out)
+    (work / f'java-{name}.texts.json').write_text(json.dumps(TEXTS[('java', name)]))
+    (work / f'java-{name}.tree.json').write_text(json.dumps(tree(home, flow.get('tree', ('instances',)))))
     if not os.environ.get('FLOW_KEEP'):
         shutil.rmtree(out, ignore_errors=True)
+    if key and done.returncode == 0 and not misses(name, 'java'):
+        refcache.store(key, [str(p) for p in java_cache_files(name)])
     return log
 
 
@@ -266,7 +292,8 @@ def main():
             for r in rmut:
                 print('   ', r[0], r[2][:200])
             continue
-        jtree = tree(homes / 'home-java', flow.get('tree', ('instances',)))
+        jtree_file = work / f'java-{name}.tree.json'
+        jtree = json.loads(jtree_file.read_text()) if jtree_file.exists() else tree(homes / 'home-java', flow.get('tree', ('instances',)))
         jreq = requests(jlog)
         jmut = [show(e) for e in jreq if MUTATING.match(e['request']) and (flow.get('keep_background') or not BACKGROUND.match(e['request']))]
         dedupe = flow.get('dedupe')

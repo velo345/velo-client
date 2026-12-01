@@ -171,7 +171,7 @@ impl Job {
         depth.resize(w * h * SAMPLES, 0);
         // many narrow bands taken in turn: the figure sits in the middle, equal slices would leave threads idle
         static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-        let cap = *CAP.get_or_init(|| std::env::var("VELO_3D_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(10));
+        let cap = *CAP.get_or_init(|| std::env::var("VELO_3D_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(6));
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(cap).min((h / 16).max(1)).max(1);
         let rows_per_band = (h / (threads * 6)).max(8);
         let mut argb = vec![0u32; w * h];

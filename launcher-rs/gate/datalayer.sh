@@ -7,7 +7,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 app=$1; shift
-work=$HOME/.cache/velo-rs-gate/data-layer
+work=${VELO_GATE_DATALAYER_WORK:-$HOME/.cache/velo-rs-gate/data-layer}
 mkdir -p "$work"
 cp="$app/launcher.jar:$(ls "$app"/gson-*.jar | head -1):$(ls "$app"/javafx-*.jar | tr '\n' ':')"
 JAVA=/usr/lib/jvm/java-25-amazon-corretto/bin

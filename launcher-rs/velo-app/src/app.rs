@@ -1090,11 +1090,13 @@ impl App {
                     s.leaving = None;
                 }
                 res::trim();
+                velo_ui::wings3d::trim_caches();
                 velo_ui::app::request_gpu_trim();
                 std::thread::spawn(velo_system::native_memory::trim);
             }
             Some(idle::Action::LeaveIdle) => self.rerun_current_page(ui),
             Some(idle::Action::Trim) => {
+                velo_ui::wings3d::trim_caches();
                 velo_ui::app::request_gpu_trim();
                 std::thread::spawn(velo_system::native_memory::trim);
             }

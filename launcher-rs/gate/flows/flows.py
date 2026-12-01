@@ -193,7 +193,8 @@ MODRINTH = [
 ]
 
 
-FLOWS['mods'] = dict(http=MODRINTH + BASE_RULES, tree_only=True, script=[
+FLOWS['mods'] = dict(http=MODRINTH + BASE_RULES, tree_only=True, tree_ignore=r'installed-mods\.json$',   # Java drops one record (race, parity doc); Rust's file is checked for both
+    rust_has={'instances/p-survival/installed-mods.json': ['"projectId": "AAA"', '"projectId": "BBB"']}, script=[
     'm-first class:nav-item#1;wait:1500',
     'm0 class:nav-item#1;wait:1500',
     'm1 text:Survival;wait:2500',

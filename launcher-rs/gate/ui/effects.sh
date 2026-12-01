@@ -3,7 +3,7 @@
 # translation (regenerated first), every draw call of every aura and kill effect.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-work=${HOME:?}/.cache/velo-rs-gate/ui/effects
+work=${VELO_GATE_UI_WORK:-${HOME:?}/.cache/velo-rs-gate/ui}/effects
 JH=/usr/lib/jvm/java-25-amazon-corretto
 mod=$here/../../../src/client/java/net/veloclient/velo/client/cosmetics
 mkdir -p "$work/classes"

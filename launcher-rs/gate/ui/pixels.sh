@@ -2,7 +2,7 @@
 # PixelScenes: all eight scenes, all layers, Java and Rust byte for byte (pure code, no window).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-work=$HOME/.cache/velo-rs-gate/ui
+work=${VELO_GATE_UI_WORK:-$HOME/.cache/velo-rs-gate/ui}
 APP=${VELO_REF_APP:-$(ls -d $HOME/.velo-client-dev/launcher-app/1.* | sort -V | tail -n 1)}
 JH=/usr/lib/jvm/java-25-amazon-corretto
 mkdir -p "$work/classes" "$work/home"
