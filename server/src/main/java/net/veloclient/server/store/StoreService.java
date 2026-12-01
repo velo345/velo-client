@@ -45,6 +45,8 @@ public final class StoreService {
 
 	private final StoreConfig config;
 	private final StoreDatabase db;
+	/** Where "now" comes from (UTC): the system clock, a fixed one in tests. Shared with the database. */
+	private volatile java.time.Clock clock = java.time.Clock.systemUTC();
 	private final TebexCheckout tebex;
 	private final Set<String> owners;
 	private final String publicUrl;
@@ -81,8 +83,18 @@ public final class StoreService {
 		this.resolver = resolver;
 	}
 
-	public static String today() {
-		return LocalDate.now(ZoneOffset.UTC).toString();
+	/** Sets the clock for this service and its database (tests freeze time with it). */
+	public void setClock(java.time.Clock clock) {
+		this.clock = clock;
+		db.setClock(clock);
+	}
+
+	public java.time.Clock clock() {
+		return clock;
+	}
+
+	public String today() {
+		return LocalDate.now(clock).toString();
 	}
 
 	public StoreConfig config() {
@@ -221,7 +233,7 @@ public final class StoreService {
 
 	private boolean saleRunning() {
 		StoreConfig.Sale sale = config.sale;
-		long now = System.currentTimeMillis();
+		long now = clock.millis();
 		return sale != null && sale.percent > 0 && now >= sale.from && now < sale.until;
 	}
 
@@ -253,14 +265,14 @@ public final class StoreService {
 			}
 			saleCoinsOk = coins;
 			salePlusOk = plus;
-			saleCheckedAt = System.currentTimeMillis();
+			saleCheckedAt = clock.millis();
 		} finally {
 			saleChecking.set(false);
 		}
 	}
 
 	private void refreshSaleSoon() {
-		if (saleRunning() && System.currentTimeMillis() - saleCheckedAt > 5 * 60_000L) {
+		if (saleRunning() && clock.millis() - saleCheckedAt > 5 * 60_000L) {
 			java.util.concurrent.CompletableFuture.runAsync(this::refreshSale);
 		}
 	}
@@ -283,7 +295,7 @@ public final class StoreService {
 	 */
 	public Map<String, Object> saleView() {
 		StoreConfig.Sale sale = config.sale;
-		long now = System.currentTimeMillis();
+		long now = clock.millis();
 		if (sale == null || sale.percent <= 0 || now < Math.min(sale.teaserFrom, sale.from) || now >= sale.until) {
 			return null;
 		}
@@ -314,7 +326,7 @@ public final class StoreService {
 		}
 		return new CatalogView(config.currency, packViews(), items, checkoutEnabled(), adsEnabled(),
 				// a pick taken off sale since this morning (made a Discord reward, hidden...) drops out right away
-				new DailyView(deals.items().stream().filter(id -> items.stream().anyMatch(i -> i.id().equals(id))).toList(), LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()),
+				new DailyView(deals.items().stream().filter(id -> items.stream().anyMatch(i -> i.id().equals(id))).toList(), LocalDate.now(clock).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()),
 				bundles(), plusOffer(), launchOffer(), partnerCodesLive() ? 0 : null, saleView());
 	}
 
@@ -563,7 +575,7 @@ public final class StoreService {
 			}
 		}
 		Long until = redeemUntil(uuid);
-		boolean canRedeem = mine == null && (until == null || System.currentTimeMillis() < until);
+		boolean canRedeem = mine == null && (until == null || clock.millis() < until);
 		return new ReferralView(code, REFERRAL_FRIEND_COINS, REFERRAL_PLAY_SECONDS, REFERRAL_LADDER, MAX_PAID_INVITES, paid, earned, referrerReward(paid), invites,
 				invitedBy, canRedeem, canRedeem ? until : null);
 	}
@@ -589,7 +601,7 @@ public final class StoreService {
 			throw new StoreException(409, "You already entered a friend's code");
 		}
 		Long until = redeemUntil(uuid);
-		if (until != null && System.currentTimeMillis() >= until) {
+		if (until != null && clock.millis() >= until) {
 			throw new StoreException(403, "Codes can only be entered in your first " + REFERRAL_WINDOW_DAYS + " days");
 		}
 		StoreDatabase.Referral theirs = db.referredBy(referrer);
@@ -639,7 +651,7 @@ public final class StoreService {
 	public void loadPlus() {
 		try {
 			Map<String, Long> fresh = new java.util.HashMap<>();
-			for (StoreDatabase.PlusRow row : db.activePlus(System.currentTimeMillis())) {
+			for (StoreDatabase.PlusRow row : db.activePlus(clock.millis())) {
 				fresh.put(row.uuid(), row.until());
 			}
 			plusCache.keySet().retainAll(fresh.keySet());
@@ -658,7 +670,7 @@ public final class StoreService {
 
 	public boolean isPlus(String uuid) {
 		Long until = plusCache.get(uuid);
-		return until != null && until > System.currentTimeMillis() || staffLookup.test(uuid);
+		return until != null && until > clock.millis() || staffLookup.test(uuid);
 	}
 
 	/** Whether {@code uuid} is a member now or was one at any point after {@code since} (keeps their cloud data for a while). */
@@ -677,8 +689,8 @@ public final class StoreService {
 	/** When the membership ends (0 if none or over); staff always show at least 30 days ahead. */
 	public long plusUntil(String uuid) {
 		Long until = plusCache.get(uuid);
-		long real = until != null && until > System.currentTimeMillis() ? until : 0;
-		return staffLookup.test(uuid) ? Math.max(real, System.currentTimeMillis() + 30L * 86_400_000L) : real;
+		long real = until != null && until > clock.millis() ? until : 0;
+		return staffLookup.test(uuid) ? Math.max(real, clock.millis() + 30L * 86_400_000L) : real;
 	}
 
 	/** Days a Tebex payment's membership runs past its billing period, so a renewal charged a little late leaves no gap. */
@@ -697,7 +709,7 @@ public final class StoreService {
 		long atLeast = 0;
 		if ("tebex".equals(source)) {
 			StoreDatabase.PlusRow current = db.plusRow(uuid);
-			long now = System.currentTimeMillis();
+			long now = clock.millis();
 			long from = current != null && "trial".equals(current.source()) ? Math.max(now, current.until() - current.bonusLeft(now)) : now;
 			java.time.ZonedDateTime start = java.time.Instant.ofEpochMilli(from).atZone(java.time.ZoneOffset.UTC);
 			atLeast = (days >= 300 ? start.plusYears(1) : start.plusMonths(1)).plusDays(RENEWAL_GRACE_DAYS).toInstant().toEpochMilli();
@@ -746,7 +758,7 @@ public final class StoreService {
 	/** Pays the monthly Velo Coins to every active member whose last payout is a month ago (or never) - run hourly and after a grant. */
 	public synchronized void plusSweep() {
 		try {
-			long now = System.currentTimeMillis();
+			long now = clock.millis();
 			long month = config.plus.periodDays * 86_400_000L;
 			for (StoreDatabase.PlusRow row : db.activePlus(now)) {
 				if ("trial".equals(row.source()) || "advent".equals(row.source())) {
@@ -800,7 +812,7 @@ public final class StoreService {
 	/** Whether the welcome gift is running and this account hasn't picked its free cosmetic yet. */
 	public boolean welcomeGiftAvailable(String uuid) {
 		StoreConfig.WelcomeGift gift = config.welcomeGift;
-		long now = System.currentTimeMillis();
+		long now = clock.millis();
 		if (uuid == null || gift == null || gift.from <= 0 || now < gift.from || now >= gift.until) {
 			return false;
 		}
@@ -831,7 +843,7 @@ public final class StoreService {
 	/** The welcome gift's window for the public catalog, or null when it isn't running. */
 	public Map<String, Object> welcomeGiftOffer() {
 		StoreConfig.WelcomeGift gift = config.welcomeGift;
-		long now = System.currentTimeMillis();
+		long now = clock.millis();
 		if (gift == null || gift.from <= 0 || now >= gift.until) {
 			return null;
 		}
@@ -841,7 +853,7 @@ public final class StoreService {
 	/** The launch offer for the public catalog (website / launcher), or null when there is none or it's over. */
 	public Map<String, Object> launchOffer() {
 		StoreConfig.LaunchBonus bonus = config.launchBonus;
-		if (bonus == null || bonus.coins <= 0 || bonus.until > 0 && System.currentTimeMillis() >= bonus.until) {
+		if (bonus == null || bonus.coins <= 0 || bonus.until > 0 && clock.millis() >= bonus.until) {
 			return null;
 		}
 		return Map.of("coins", bonus.coins, "from", bonus.from, "until", bonus.until);
@@ -893,7 +905,7 @@ public final class StoreService {
 						publicUrl + "/store/done?cancelled=1", publicUrl + "/store/done?plus=1", yearly, config.sale.tebexCoupon).checkoutUrl());
 			} catch (Exception e) {
 				salePlusOk = false;
-				saleCheckedAt = System.currentTimeMillis();
+				saleCheckedAt = clock.millis();
 				System.out.println("[store] Velo+ sale checkout failed: " + e.getMessage());
 				throw new StoreException(503, "The " + config.sale.name + " price couldn't be applied right now - try again in a minute");
 			}
@@ -1046,7 +1058,7 @@ public final class StoreService {
 			} catch (Exception e) {
 				db.flagOrder(orderId, "failed", null);
 				saleCoinsOk = false;
-				saleCheckedAt = System.currentTimeMillis();
+				saleCheckedAt = clock.millis();
 				System.out.println("[store] Sale checkout failed: " + e.getMessage());
 				throw new StoreException(503, "The " + sale.name + " price couldn't be applied right now - try again in a minute");
 			}
@@ -1338,7 +1350,7 @@ public final class StoreService {
 	/** Every game-session heartbeat (game, not launcher) counts towards today's in-game time. */
 	public void onGameHeartbeat(String uuid) {
 		try {
-			db.recordHeartbeat(uuid, today(), System.currentTimeMillis(), HEARTBEAT_MAX_GAP_MS);
+			db.recordHeartbeat(uuid, today(), clock.millis(), HEARTBEAT_MAX_GAP_MS);
 			loadPendingReferrals();
 			if (pendingReferrals.contains(uuid)) {
 				checkReferral(uuid);
@@ -1380,8 +1392,8 @@ public final class StoreService {
 			quests.add(new QuestView(q.id(), q.title(), Math.min(progress, q.target()), q.target(), q.coins(),
 					claimed.contains(q.id()), done && enoughTime && !claimed.contains(q.id()), hint));
 		}
-		long resetsIn = java.time.Duration.between(java.time.ZonedDateTime.now(ZoneOffset.UTC),
-				LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC)).getSeconds();
+		long resetsIn = java.time.Duration.between(java.time.ZonedDateTime.now(clock),
+				LocalDate.now(clock).plusDays(1).atStartOfDay(ZoneOffset.UTC)).getSeconds();
 		return new RewardsView(day, onlineMinutes, daily.loginClaimed(),
 				!daily.loginClaimed() && onlineMinutes >= r.loginMinOnlineMinutes, loginCoins, streak, quests,
 				daily.adsWatched(), r.adsPerDay, r.adCoins, adsEnabled(), db.balance(uuid), resetsIn, r.weeklyStreakBonus, weeklyToday);
@@ -1412,7 +1424,7 @@ public final class StoreService {
 	 * previous report (and counters only matter for today's quests anyway).
 	 */
 	public void reportProgress(String uuid, Map<String, Long> deltas) throws Exception {
-		long now = System.currentTimeMillis();
+		long now = clock.millis();
 		Long last = lastStatReport.put(uuid, now);
 		double minutes = last == null ? 1 : Math.min(5, Math.max(0.05, (now - last) / 60000.0));
 		String day = today();
@@ -1462,15 +1474,15 @@ public final class StoreService {
 		if (db.daily(uuid, today()).adsWatched() >= config.rewards.adsPerDay) {
 			throw new StoreException(409, "You've watched today's ads - more tomorrow");
 		}
-		adTokens.entrySet().removeIf(e -> e.getValue().expiresAt() < System.currentTimeMillis());
+		adTokens.entrySet().removeIf(e -> e.getValue().expiresAt() < clock.millis());
 		String token = randomHex(16);
-		adTokens.put(token, new AdToken(uuid, System.currentTimeMillis() + 60 * 60_000L));
+		adTokens.put(token, new AdToken(uuid, clock.millis() + 60 * 60_000L));
 		return new AdStartView(publicUrl + "/rewards/ad?t=" + token);
 	}
 
 	public boolean validAdToken(String token) {
 		AdToken t = token == null ? null : adTokens.get(token);
-		return t != null && t.expiresAt() > System.currentTimeMillis();
+		return t != null && t.expiresAt() > clock.millis();
 	}
 
 	public AdConfig adConfig() {
@@ -1480,7 +1492,7 @@ public final class StoreService {
 	/** The player behind an ad page link, or null once it expired. */
 	public String adTokenUuid(String token) {
 		AdToken t = token == null ? null : adTokens.get(token);
-		return t != null && t.expiresAt() > System.currentTimeMillis() ? t.uuid() : null;
+		return t != null && t.expiresAt() > clock.millis() ? t.uuid() : null;
 	}
 
 	public RewardsView adStatus(String token) throws Exception {

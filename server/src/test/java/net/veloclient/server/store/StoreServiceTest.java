@@ -24,6 +24,9 @@ class StoreServiceTest {
 	private static final String OTHER = "fedcba9876543210fedcba9876543210";
 	private static final String OWNER = "11111111111111111111111111111111";
 
+	/** A fixed "now" (a plain March day: no Advent, no sale, no leap day) so the tests don't depend on the date. */
+	private static final long NOW = java.time.Instant.parse("2027-03-10T12:00:00Z").toEpochMilli();
+
 	@TempDir
 	Path dir;
 	private StoreDatabase db;
@@ -36,6 +39,7 @@ class StoreServiceTest {
 		tebex = new TebexCheckout("key", "whsecret");
 		store = new StoreService(StoreConfig.load(dir), db, tebex, Set.of(OWNER), "https://example.test",
 				new StoreService.AdConfig("123", "velo_rewarded", "ayetkey"), query -> query.length() == 32 ? new String[] {query, "Player"} : new String[] {OTHER, query});
+		store.setClock(java.time.Clock.fixed(java.time.Instant.ofEpochMilli(NOW), java.time.ZoneOffset.UTC));
 	}
 
 	@Test
@@ -62,16 +66,16 @@ class StoreServiceTest {
 				+ "\"recurring_payment_reference\":\"sub-y1\",\"price_paid\":{\"amount\":99.99,\"currency\":\"EUR\"},"
 				+ "\"products\":[{\"custom\":{\"velo_plus\":true,\"velo_uuid\":\"" + ME + "\",\"velo_plus_period\":\"year\"}}]}}");
 		store.tebexWebhook(paid);
-		long left = store.plusUntil(ME) - System.currentTimeMillis();
-		assertTrue(left > 364L * 86_400_000L && left <= 365L * 86_400_000L, "a year");
+		// A yearly subscription bills on the same calendar day next year; the membership runs until then plus the renewal grace.
+		long aYear = java.time.Instant.ofEpochMilli(NOW).atZone(java.time.ZoneOffset.UTC).plusYears(1).plusDays(3).toInstant().toEpochMilli();
+		assertEquals(aYear, store.plusUntil(ME), "a year");
 		store.tebexWebhook(json("{\"id\":\"evt-y2\",\"type\":\"payment.completed\",\"subject\":{\"transaction_id\":\"tbx-y1-dup\","
 				+ "\"products\":[{\"custom\":{\"velo_plus\":true,\"velo_uuid\":\"" + ME + "\",\"velo_plus_period\":\"year\"}}]}}"));
-		assertTrue(store.plusUntil(ME) - System.currentTimeMillis() <= 365L * 86_400_000L, "a duplicate report adds nothing");
+		assertEquals(aYear, store.plusUntil(ME), "a duplicate report adds nothing");
 		db.endPlus(ME);
 		store.loadPlus();
 		store.tebexWebhook(json("{\"id\":\"evt-y3\",\"type\":\"recurring-payment.renewed\",\"subject\":{\"reference\":\"sub-y1\"}}"));
-		left = store.plusUntil(ME) - System.currentTimeMillis();
-		assertTrue(left > 364L * 86_400_000L, "the renewal of a yearly plan is a year again");
+		assertEquals(aYear, store.plusUntil(ME), "the renewal of a yearly plan is a year again");
 	}
 
 	@Test
@@ -107,15 +111,20 @@ class StoreServiceTest {
 
 	@Test
 	void buyingSpendsCoinsOnceAndNeverGoesNegative() throws Exception {
-		db.adjust(ME, 1000, "test", null, null);
+		// Prices come from the config, so a price change doesn't break the test.
+		int expensive = store.config().item("cape_red_lightning").price();
+		int cheap = store.config().item("cape_black_pattern").price();
+		assertTrue(cheap < expensive);
+		int balance = expensive - 1;
+		db.adjust(ME, balance, "test", null, null);
 		var error = assertThrows(StoreService.StoreException.class, () -> store.buy(ME, "Me", "cape_red_lightning"));
 		assertEquals(402, error.status);
-		assertEquals(1000, db.balance(ME));
+		assertEquals(balance, db.balance(ME));
 		store.buy(ME, "Me", "cape_black_pattern");
-		assertEquals(100, db.balance(ME));
+		assertEquals(balance - cheap, db.balance(ME));
 		assertTrue(db.owns(ME, "cape_black_pattern"));
 		assertEquals(409, assertThrows(StoreService.StoreException.class, () -> store.buy(ME, "Me", "cape_black_pattern")).status);
-		assertEquals(100, db.balance(ME));
+		assertEquals(balance - cheap, db.balance(ME));
 	}
 
 	@Test
@@ -157,7 +166,7 @@ class StoreServiceTest {
 	void questsNeedServerSeenPlayTime() throws Exception {
 		var quest = store.rewards(ME).quests().stream().filter(q -> !q.id().startsWith("play")).findFirst().orElseThrow();
 		StoreConfig.Quest def = new StoreConfig().quest(quest.id());
-		db.addStat(ME, StoreService.today(), def.stat(), def.target());
+		db.addStat(ME, store.today(), def.stat(), def.target());
 		var view = store.rewards(ME).quests().stream().filter(q -> q.id().equals(quest.id())).findFirst().orElseThrow();
 		assertFalse(view.claimable(), "counter alone must not pay without enough in-game time");
 		assertThrows(StoreService.StoreException.class, () -> store.claimQuest(ME, quest.id()));
@@ -166,7 +175,7 @@ class StoreServiceTest {
 
 	@Test
 	void seventhDayInARowPaysTheWeeklyBonus() throws Exception {
-		java.time.LocalDate today = java.time.LocalDate.parse(StoreService.today());
+		java.time.LocalDate today = java.time.LocalDate.parse(store.today());
 		StoreConfig.Rewards r = new StoreConfig().rewards;
 		for (int back = 6; back >= 1; back--) {
 			db.claimLogin(ME, today.minusDays(back).toString(), 0);
@@ -182,7 +191,7 @@ class StoreServiceTest {
 	@Test
 	void reportedProgressIsRateCapped() throws Exception {
 		store.reportProgress(ME, Map.of("mob_kills", 100_000L));
-		long kills = db.stats(ME, StoreService.today()).getOrDefault("mob_kills", 0L);
+		long kills = db.stats(ME, store.today()).getOrDefault("mob_kills", 0L);
 		assertTrue(kills <= 40, "got " + kills);
 	}
 

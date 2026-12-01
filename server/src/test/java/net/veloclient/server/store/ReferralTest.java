@@ -27,9 +27,9 @@ class ReferralTest {
 
 	/** Plays {@code seconds} of in-game time today (heartbeats a minute apart). */
 	private void play(String uuid, long seconds) throws Exception {
-		long t = System.currentTimeMillis() - seconds * 1000 - 60_000;
+		long t = store.clock().millis() - seconds * 1000 - 60_000;
 		for (long s = 0; s <= seconds; s += 60) {
-			db.recordHeartbeat(uuid, StoreService.today(), t + s * 1000, 3 * 60_000L);
+			db.recordHeartbeat(uuid, store.today(), t + s * 1000, 3 * 60_000L);
 		}
 	}
 

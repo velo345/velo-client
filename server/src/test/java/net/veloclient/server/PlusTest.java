@@ -26,6 +26,9 @@ class PlusTest {
 	private static final String ME = "0123456789abcdef0123456789abcdef";
 	private static final String OWNER = "11111111111111111111111111111111";
 
+	/** A fixed "now" (a plain March day: no Advent, no sale, no leap day) so the tests don't depend on the date. */
+	private static final long NOW = java.time.Instant.parse("2027-03-10T12:00:00Z").toEpochMilli();
+
 	@TempDir
 	Path dir;
 	private StoreService store;
@@ -38,6 +41,7 @@ class PlusTest {
 		db = new StoreDatabase(dir.resolve("store.db"));
 		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null, q -> new String[] {q, "Player"});
 		store.setCosmetics(cosmetics);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.ofEpochMilli(NOW), java.time.ZoneOffset.UTC));
 	}
 
 	@Test
@@ -45,7 +49,7 @@ class PlusTest {
 		assertFalse(store.isPlus(ME));
 		long until = store.grantPlus(ME, "Me", 30, "owner", null, null);
 		assertTrue(store.isPlus(ME));
-		assertTrue(until > System.currentTimeMillis() + 29L * 86_400_000L);
+		assertTrue(until > NOW + 29L * 86_400_000L);
 		assertEquals(store.config().plus.monthlyCoins, db.balance(ME), "the first month's coins come with the grant");
 		store.plusSweep();
 		store.plusSweep();
@@ -59,7 +63,7 @@ class PlusTest {
 	void freeTrialOnceWithoutCoinsThenPaidMonthsPayCoins() throws Exception {
 		assertTrue(store.trialAvailable(ME));
 		long until = store.startTrial(ME, "Me");
-		long left = until - System.currentTimeMillis();
+		long left = until - NOW;
 		assertTrue(store.isPlus(ME));
 		assertTrue(left > 6L * 86_400_000L && left <= 7L * 86_400_000L, "seven days");
 		store.plusSweep();
@@ -131,11 +135,11 @@ class PlusTest {
 		store.grantPlus(ME, "Me", 2, "tebex", "txn-1", null);
 		store.grantPlus(ME, "Me", 60, "advent", "advent:2026-12-06:" + ME, null);
 		long paidCoins = db.balance(ME);
-		db.markPlusCoins(ME, System.currentTimeMillis() - 31 * DAY);
+		db.markPlusCoins(ME, NOW - 31 * DAY);
 		// the subscription was cancelled: only calendar days are left past the paid month
 		try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("store.db"));
 				var st = c.createStatement()) {
-			st.execute("UPDATE plus SET until = bonus + " + (System.currentTimeMillis() - DAY));
+			st.execute("UPDATE plus SET until = bonus + " + (NOW - DAY));
 		}
 		store.plusSweep();
 		assertEquals(paidCoins, db.balance(ME));
@@ -167,7 +171,7 @@ class PlusTest {
 	@Test
 	void ownerCanGiveTemporaryPlusByDays() throws Exception {
 		store.adminPlus(OWNER, "Owner", ME, 7);
-		long left = store.plusUntil(ME) - System.currentTimeMillis();
+		long left = store.plusUntil(ME) - NOW;
 		assertTrue(left > 6L * 86_400_000L && left <= 7L * 86_400_000L);
 		assertThrows(StoreService.StoreException.class, () -> store.adminPlus(ME, "Me", ME, 7), "only owners");
 		store.adminPlus(OWNER, "Owner", ME, 0);
