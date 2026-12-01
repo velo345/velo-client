@@ -73,6 +73,8 @@ pub(crate) struct IdleScene {
     pub joints: Vec<Joint>,
     /// Rides on the body: cloak and wings.
     pub on_body: N3,
+    /// One group per joint (head, body, arms, legs) that turns with it, for bodywear.
+    pub bones: [N3; 6],
 }
 
 pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
@@ -89,6 +91,13 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let j = JOINTS[1];
     scene.add_transform(on_body, Transform::Translate([-j[0], -j[1], -j[2]]));
     scene.add_child(model, on_body);
+    let bones = std::array::from_fn(|i| {
+        let g = scene.group();
+        scene.share_transforms(g, &[joints[i].lift, joints[i].rotate[0], joints[i].rotate[1], joints[i].rotate[2]]);
+        scene.add_transform(g, Transform::Translate([-JOINTS[i][0], -JOINTS[i][1], -JOINTS[i][2]]));
+        scene.add_child(model, g);
+        g
+    });
     let rig = scene.group();
     scene.add_child(rig, model);
     scene.add_transform(rig, x_rotate(-4.0));
@@ -107,7 +116,7 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let rim = light(&mut scene, Rgba::rgb(255, 120, 110), [40.0, -60.0, 120.0]);
     let root = scene.group();
     scene.add_children(root, &[rig, camera, ambient, key, fill, rim]);
-    IdleScene { scene, root, model, rig, camera, yaw, joints, on_body }
+    IdleScene { scene, root, model, rig, camera, yaw, joints, on_body, bones }
 }
 
 fn lerp(a: f64, b: f64, w: f64) -> f64 {
@@ -231,7 +240,7 @@ impl IdleControl {
 pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
     let skin = Skin::from_png(skin_png)?;
     let hat = PARTY_HAT.with(Cell::get);
-    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, on_body } = idle_scene(&skin, slim, hat);
+    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, on_body, bones } = idle_scene(&skin, slim, hat);
     let cape_model = super::add_cape(&mut scene, on_body, cape);
     let view = sub_scene(ui, scene, root, camera);
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
@@ -243,6 +252,8 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     if let Some(decorate) = decorate {
         decorate(ui, &view, on_body);
     }
+    // what you wear (bodywear), each piece on its bone - Java's idle viewer has none, the owner wants it (2026-12-01)
+    super::wear3d::attach_bones(ui, &view, model, bones, slim);
     // the whole area turns the player (not just its pixels), at any time - also mid-animation
     ui.set_pick_on_bounds(wrapper, true);
     ui.set_cursor(wrapper, Cursor::OpenHand);

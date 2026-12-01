@@ -25,6 +25,8 @@ struct Holder {
     key: u64,
     view: SubScene,
     group: N3,
+    /// The idle player's joints (head, body, arms, legs): an item rides on its bone's group instead of `group`.
+    bones: Option<[N3; 6]>,
     slim: bool,
     /// (item id, mesh view) of what's on
     shown: Vec<(String, N3)>,
@@ -42,6 +44,7 @@ fn env() -> Option<EnvRef> {
 /// One mesh and its texture, as loaded off the UI thread.
 struct Piece {
     id: String,
+    bone: String,
     mesh: Mesh,
     texture: Arc<Texture>,
     offset: i32,
@@ -50,6 +53,27 @@ struct Piece {
 
 /// Adds the worn bodywear to `model` and keeps it up to date.
 pub fn attach(ui: &mut Ui, view: &SubScene, model: N3, slim: bool) {
+    attach_to(ui, view, model, None, slim);
+}
+
+/// Bodywear on the idle player: every item rides on its bone (`bones` = head, body, right / left arm, right / left
+/// leg, each a group that turns around its joint), so it bends and swings with the body.
+pub fn attach_bones(ui: &mut Ui, view: &SubScene, model: N3, bones: [N3; 6], slim: bool) {
+    attach_to(ui, view, model, Some(bones), slim);
+}
+
+fn bone_index(bone: &str) -> usize {
+    match bone {
+        "body" | "torso" => 1,
+        "rightArm" => 2,
+        "leftArm" => 3,
+        "rightLeg" => 4,
+        "leftLeg" => 5,
+        _ => 0,
+    }
+}
+
+fn attach_to(ui: &mut Ui, view: &SubScene, model: N3, bones: Option<[N3; 6]>, slim: bool) {
     if env().is_none() {
         return;
     }
@@ -60,7 +84,7 @@ pub fn attach(ui: &mut Ui, view: &SubScene, model: N3, slim: bool) {
     });
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let key = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    HOLDERS.with(|h| h.borrow_mut().push(Holder { key, view: view.clone(), group, slim, shown: Vec::new() }));
+    HOLDERS.with(|h| h.borrow_mut().push(Holder { key, view: view.clone(), group, bones, slim, shown: Vec::new() }));
     // one listener for all viewers: it only knows how to get back onto the UI thread
     static HANDLE: OnceLock<Mutex<Option<UiHandle>>> = OnceLock::new();
     static ONCE: Once = Once::new();
@@ -106,14 +130,14 @@ fn load(env: &EnvRef, slim: bool) -> Vec<Piece> {
             let bone = if side == 0 { kind.bone.as_str() } else { kind.mirror_bone.as_deref().unwrap_or("head") };
             let sha = kind.files.get(if side == 0 { "mesh" } else { "mesh_l" });
             let Some(mesh) = mesh(env, sha.map(String::as_str), bone, slim) else { continue };
-            out.push(Piece { id: worn.id.clone(), mesh, texture: texture.clone(), offset: worn.offset, depth: worn.depth });
+            out.push(Piece { id: worn.id.clone(), bone: bone.to_string(), mesh, texture: texture.clone(), offset: worn.offset, depth: worn.depth });
         }
     }
     out
 }
 
 fn apply(ui: &mut Ui, key: u64, pieces: Vec<Piece>) {
-    let Some((view, group)) = HOLDERS.with(|h| h.borrow().iter().find(|h| h.key == key).map(|h| (h.view.clone(), h.group))) else { return };
+    let Some((view, group, bones)) = HOLDERS.with(|h| h.borrow().iter().find(|h| h.key == key).map(|h| (h.view.clone(), h.group, h.bones))) else { return };
     if !ui.exists(view.wrapper()) {
         HOLDERS.with(|h| h.borrow_mut().retain(|h| h.key != key));
         return;
@@ -121,8 +145,10 @@ fn apply(ui: &mut Ui, key: u64, pieces: Vec<Piece>) {
     let mut shown = Vec::new();
     view.update(ui, |s| {
         // an item's two sides share a material: freeing it twice is harmless
-        for node in s.children(group).to_vec() {
-            s.free_view(node);
+        for parent in std::iter::once(group).chain(bones.into_iter().flatten()) {
+            for node in s.children(parent).to_vec() {
+                s.free_view(node);
+            }
         }
         for p in pieces {
             let mesh = s.add_mesh(p.mesh);
@@ -134,7 +160,7 @@ fn apply(ui: &mut Ui, key: u64, pieces: Vec<Piece>) {
             let node = s.mesh_view(mesh, material);
             s.set_cull_face(node, CullFace::None);
             place(s, node, p.offset, p.depth);
-            s.add_child(group, node);
+            s.add_child(bones.map_or(group, |b| b[bone_index(&p.bone)]), node);
             shown.push((p.id, node));
         }
     });

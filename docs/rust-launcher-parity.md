@@ -10,11 +10,11 @@ Status: `-` not started · `part` · `built` · `verified`
 Code: `launcher-rs/`. **No usable Rust launcher yet.** All crates build (`cargo check --all-targets`).
 
 - Done and compared with Java: game launch (`gate/launch.py`), data layer (`gate/data.sh`, `gate/datalayer.sh`), Doctor
-  logic (`gate/doctor/run.py`), accounts and server APIs (`gate/net/run.py`, 19 of 20: co-op messages), updater and
+  logic (`gate/doctor/run.py`), accounts and server APIs (`gate/net/run.py`; the co-op relay scenario now matches too, see Velo World), updater and
   system (`gate/system/run.py`, Linux only).
 - UI engine (`velo-ui`, `README.md` there): geometry gate against JavaFX in `gate/ui/run.sh`; next pixels, then 3D.
 - Screens (`velo-app`): Home, library, settings started and building; not compared with Java yet. All others missing.
-- Velo World / Snake / Blockfall (`velo-world`): written; Java determinism and frame comparison unfinished.
+- Velo World / Snake / Blockfall (`velo-world`): checked against the Java game by state, pixels, audio and co-op messages (table below); Home hosting is `velo-app/src/screens/home/arcade.rs`.
 
 Rules for porting agents: `launcher-rs/AGENTS.md`.
 
@@ -76,13 +76,30 @@ Rules for porting agents: `launcher-rs/AGENTS.md`.
 
 ## Velo World (arcade on Home)
 
-| Item | Status |
-|---|---|
-| WASD side-scroller: physics, biomes, liquids, items | - |
-| Dungeons, bosses (and boss art), villages, mobs | - |
-| Blockfall and Snake mini games | - |
-| Co-op through the party relay, remote skins | - |
-| Chip audio | - |
+Gates in `launcher-rs/gate/world/` (all inside a virtual KWin, nothing on the owner's screen; run everything with the
+`all.sh` pattern: `game.py`, `frames.sh frames menus skins`, `gen.sh`, `audio.sh`). The Java side is the real
+`launcher.jar` of the current app folder, driven through reflection (`GameGate.java`); the Rust side is
+`velo-world/examples/gate_game.rs`. Every tick both print the whole game state (doubles as raw bits, hashes of lists)
+and the two files must be byte for byte equal.
+
+| Item | Status | Numbers (2026-12-01) |
+|---|---|---|
+| World generation: noise, chunks, biomes, trees, structures, villages, gates, dungeons, textures, recipes | verified | `gen.sh`: 409 lines identical (5 seeds x 121 chunks x 2 modes, 3 dungeons per seed, every item / tile / mob / boss texture hashed) |
+| Simulation determinism: physics, mobs, bosses, items, liquids, mining, crafting, trading, save / reload | verified | 17 scripted scenarios, 101,601 ticks, 2.8 million state lines identical (smoke, world fuzz, places, mining, liquids, dungeons, bosses, shop, Snake, Blockfall, shell, frames, skins, menus, clicks, coop host, coop guest). Bugs found and fixed: villager home used integer division; boss tour scenes threw a Java ConcurrentModificationException the port swallowed |
+| Villages, outposts, dungeons, bosses and their art | verified | in the scenarios above (3 seeds x 3 bosses fought, 18 Java exceptions mirrored one for one) |
+| Blockfall and Snake | verified | 20,968 + 6,742 ticks identical (random play, game overs, restarts, save / reload, switching) |
+| Chip audio | verified | 53 effects + 14 music tracks: 100 % of over 13 M samples bit-identical; the real Java mixer thread (fake sound line) vs the Rust mixer: 2,713 blocks, 1.39 M samples, 0 differ (volumes, mutes, cross fades, 12 voice limit) |
+| Rendered frames | verified within anti-aliasing | against JavaFX's GPU pipeline (what players see; its software pipeline is one pixel off on 3x tiles): 79 world frames mean 0.47 % of pixels differ by more than 8, 0.18 % by more than 32 (worst 0.38 %); 13 menu frames 1.9 % / 1.05 % (text weight, round corners); 24 skin frames (classic, slim, legacy, none) 0.5 % / 0.16 %. Look at `png/` in the run folder |
+| Controls (HUD buttons, pause menu, volume sliders, inventory, crafting, scroll bar, trader) | verified | `clicks` scenario: real JavaFX pointer events into the real controls vs the Rust shell, 3,530 ticks identical (thumb grab / track jump on sliders, scrim click drop / close, halo of the card shadow) |
+| Co-op through the party relay | verified | host and guest games exchange messages through in-memory links: about 19,000 host messages + 491 guest messages byte equal, every message type (welcome, set, hit, shoot, drop, took, loot, pvp, rules, say, boss_dead, sim, players, me, proj); relay protocol + null fields against a fake relay: `gate/net/run.py coop` same (the "null-field" difference no longer shows; both sides print `{"t":"hello","n":null}`) |
+| Remote skins | part | the skin goes to the rig the same way (gate uses made-up skins, no Mojang lookups); the Mojang profile fetch is never run |
+| Home hosting (keys, mouse, clock, fullscreen move, text fade, suspend, save) | built | `velo-world/examples/home_host.rs` runs the same steps without a window (card -> fullscreen game -> card); the app's own copy is `screens/home/arcade.rs`; not compared with Java on a real window |
+
+Not verified: the Java reference runs with the JVM's `sin` / `cos` / `pow` intrinsics off (the port implements fdlibm;
+the shipping JVM's intrinsics can differ in the last bit, which shows in particles and motes after a few seconds -
+7 scripts compared under both: the shop script matches fully, the others diverge after 90 to 235 ticks); Windows and macOS; real sound
+output; a real window (all pictures are offscreen); text is about 0.3 px bolder than JavaFX's (engine request in
+`velo-ui/NOTES-for-screens.md`).
 
 ## Platforms
 
