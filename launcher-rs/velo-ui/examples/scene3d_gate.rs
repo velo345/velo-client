@@ -1,5 +1,6 @@
 //! 3D engine gate, Rust side: builds the scenes of gate/ui/corpus/scene3d.json (same file as Dump3D.java) and writes
 //! a PNG each. usage: scene3d_gate <corpus.json> <out dir> [scene name]
+//! `VELO_3D_GATE_GPU=1`: draw through the GPU path (`scene3d::gpu`) on a windowless EGL context instead of the CPU rasteriser.
 
 use std::sync::Arc;
 
@@ -137,7 +138,49 @@ fn build(s: &mut Scene3D, o: &Value, cam: &mut Option<N3>) -> N3 {
     n
 }
 
-fn builtin_present(out: &std::path::Path, name: &str, sc: &Value) {
+/// A windowless GL context (EGL device platform, no surface) with Skia on it, for the GPU path.
+struct Gpu {
+    ctx: velo_ui::skia::gpu::DirectContext,
+    _context: glutin::api::egl::context::PossiblyCurrentContext,
+}
+
+fn gpu() -> Option<Gpu> {
+    use glutin::api::egl;
+    use glutin::config::{ConfigSurfaceTypes, ConfigTemplateBuilder};
+    use glutin::context::{ContextApi, ContextAttributesBuilder, Version};
+    use glutin::prelude::*;
+    std::env::var_os("VELO_3D_GATE_GPU")?;
+    let device = egl::device::Device::query_devices().expect("EGL devices").next().expect("an EGL device");
+    // SAFETY: no native display handle is passed
+    let display = unsafe { egl::display::Display::with_device(&device, None) }.expect("EGL display");
+    // SAFETY: the display lives as long as the process
+    let config = unsafe { display.find_configs(ConfigTemplateBuilder::new().with_surface_type(ConfigSurfaceTypes::empty()).build()) }.expect("configs").next().expect("a config");
+    let attrs = ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3)))).build(None);
+    // SAFETY: as above
+    let context = unsafe { display.create_context(&config, &attrs) }.expect("context").make_current_surfaceless().expect("current");
+    let get = |name: &str| display.get_proc_address(&std::ffi::CString::new(name).unwrap());
+    let interface = velo_ui::skia::gpu::gl::Interface::new_load_with(|name| if name == "eglGetCurrentDisplay" { std::ptr::null() } else { get(name) }).expect("interface");
+    let ctx = velo_ui::skia::gpu::direct_contexts::make_gl(interface, None).expect("skia");
+    velo_ui::scene3d::gpu::init(&mut |name: &str| get(name));
+    eprintln!("3D through the GPU path");
+    Some(Gpu { ctx, _context: context })
+}
+
+fn render(gpu: &mut Option<Gpu>, s: &Scene3D, root: N3, p: &RenderParams) -> Frame {
+    let Some(g) = gpu else { return s.render(root, p) };
+    let job = s.prepare(root, p);
+    let (w, h) = job.size();
+    let mut surface = None;
+    let image = velo_ui::scene3d::gpu::render(&mut g.ctx, &job, &mut surface).expect("gpu frame");
+    g.ctx.reset(None);
+    let info = velo_ui::skia::ImageInfo::new((w as i32, h as i32), velo_ui::skia::ColorType::BGRA8888, velo_ui::skia::AlphaType::Premul, None);
+    let mut bytes = vec![0u8; w * h * 4];
+    assert!(image.read_pixels_with_context(&mut g.ctx, &info, &mut bytes, w * 4, (0, 0), velo_ui::skia::image::CachingHint::Disallow));
+    let argb = bytes.chunks_exact(4).map(|c| u32::from_be_bytes([c[3], c[2], c[1], c[0]])).collect();
+    Frame { w, h, argb }
+}
+
+fn builtin_present(gpu: &mut Option<Gpu>, out: &std::path::Path, name: &str, sc: &Value) {
     std::env::set_var("VELO_UI_HEADLESS", "1");
     let b = &sc["builtin"];
     let mut ui = velo_ui::prelude::Ui::new();
@@ -151,7 +194,7 @@ fn builtin_present(out: &std::path::Path, name: &str, sc: &Value) {
     let lid = vec3(&b["lid"]);
     present.set_lid(&mut ui, lid[0], lid[1], lid[2]);
     let s = present.view.state.borrow();
-    let frame = s.scene.render(s.root, &RenderParams { width: 320.0, height: 320.0, scale: 1.0, camera: s.camera, fill: Rgba::TRANSPARENT, antialiasing: true });
+    let frame = render(gpu, &s.scene, s.root, &RenderParams { width: 320.0, height: 320.0, scale: 1.0, camera: s.camera, fill: Rgba::TRANSPARENT, antialiasing: true });
     let raw: Vec<u8> = frame.argb.iter().flat_map(|p| p.to_be_bytes()).collect();
     std::fs::write(out.join(format!("{name}.raw")), raw).unwrap();
     std::fs::write(out.join(format!("{name}.png")), frame.to_image().unwrap().encode_png().unwrap()).unwrap();
@@ -176,6 +219,7 @@ fn main() {
     let corpus: Value = serde_json::from_slice(&std::fs::read(&a[1]).expect("corpus")).expect("json");
     let out = std::path::Path::new(&a[2]);
     std::fs::create_dir_all(out).unwrap();
+    let mut gpu = gpu();
     for sc in corpus["scenes"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
         if let Some(only) = a.get(3) {
@@ -184,7 +228,7 @@ fn main() {
             }
         }
         if sc["builtin"]["kind"] == "present" {
-            builtin_present(&out, name, sc);
+            builtin_present(&mut gpu, &out, name, sc);
             continue;
         }
         let mut s = Scene3D::new();
@@ -196,7 +240,9 @@ fn main() {
         }
         let fill = sc["fill"].as_str().map(color).unwrap_or(Rgba::TRANSPARENT);
         let t = std::time::Instant::now();
-        let frame = s.render(
+        let frame = render(
+            &mut gpu,
+            &s,
             root,
             &RenderParams { width: sc["w"].as_f64().unwrap(), height: sc["h"].as_f64().unwrap(), scale: 1.0, camera: cam.unwrap(), fill, antialiasing: sc["aa"].as_bool().unwrap_or(true) },
         );

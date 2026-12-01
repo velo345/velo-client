@@ -8,6 +8,10 @@ description = "The Velo Client launcher"
 name = "velo-launcher"
 path = "src/main.rs"
 
+[features]
+# perf builds: the sampling allocation profiler (`src/alloc_prof.rs`), written at the perf tour's `mem` points
+alloc-prof = []
+
 [dependencies]
 velo-core = { path = "../velo-core" }
 velo-ui = { path = "../velo-ui" }

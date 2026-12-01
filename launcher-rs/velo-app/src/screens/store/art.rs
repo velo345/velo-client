@@ -81,7 +81,7 @@ pub fn cape_art(ui: &mut Ui, item: &StoreItem, hover: Option<NodeId>, size: f64)
     let version = store_items::card_sha(&app().env, &item.id).unwrap_or_else(|| "null".into());
     let it = item.clone();
     let source: cosmetic_ui::FrameSource = Rc::new(move |ui, done| cosmetic_ui::item_frames_async(ui, &it, done));
-    cosmetic_ui::card_picture(ui, holder, hover, &format!("store:{}", item.id), &version, size, size, size - 8.0, source, true);
+    cosmetic_ui::card_picture(ui, holder, hover, &format!("store:{}", item.id), &version, size, size, size - 8.0, source, true, Some(cosmetic_ui::item_first_frame(item)));
     holder
 }
 

@@ -21,6 +21,21 @@ pub fn enabled() -> bool {
 }
 
 /// Appends `<epoch ms> <what>`.
+/// A `malloc <label> <MB in use>` line (glibc): where the heap grows during start.
+pub fn malloc_mark(label: &str) {
+    if !enabled() {
+        return;
+    }
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        // SAFETY: returns a plain struct
+        let m = unsafe { libc::mallinfo2() };
+        mark(format!("malloc {label} {:.1}", m.uordblks as f64 / 1048576.0));
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    let _ = label;
+}
+
 pub fn mark(what: impl AsRef<str>) {
     let Some(file) = sink() else { return };
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0);

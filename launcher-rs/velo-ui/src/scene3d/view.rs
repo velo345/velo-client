@@ -56,7 +56,13 @@ impl SubScene {
             return;
         }
         let me = self.clone();
-        ui.run_later(move |ui| me.render_now(ui));
+        if PULSED.get() {
+            // at the end of this (or the next) pulse, after layout: a queued task would cost a second pulse, which moves
+            // the animations again and draws a second frame (the idle Home player at 30 fps made the window draw at 60)
+            DIRTY.with(|d| d.borrow_mut().push(me));
+        } else {
+            ui.run_later(move |ui| me.render_now(ui));
+        }
     }
 
     pub fn render_now(&self, ui: &mut Ui) {
@@ -85,7 +91,7 @@ impl SubScene {
                 s.again = true;
                 return;
             }
-            s.drawing = !synchronous();
+            s.drawing = !synchronous() && !super::gpu::ready();
             s.last_render = Some(std::time::Instant::now());
             let began = std::time::Instant::now();
             let job = s.scene.prepare(s.root, &RenderParams { width: w, height: h, scale, camera: s.camera, fill: s.fill, antialiasing: true });
@@ -94,6 +100,11 @@ impl SubScene {
             }
             job
         };
+        if super::gpu::ready() {
+            // drawn by the window's GL context right before its next frame
+            super::gpu::queue(ui, canvas, job);
+            return;
+        }
         if synchronous() {
             let image = job.raster().to_image();
             ui.set_canvas_image(canvas, image);
@@ -126,6 +137,29 @@ impl SubScene {
         let s = self.state.borrow();
         let world = s.scene.world(of).apply(point);
         s.scene.project(s.camera, ui.width(s.wrapper), ui.height(s.wrapper), world)
+    }
+}
+
+thread_local! {
+    static PULSED: Cell<bool> = const { Cell::new(false) };
+    static DIRTY: RefCell<Vec<SubScene>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The window loop runs pulses: changed scenes are drawn at the end of the pulse (see [`SubScene::invalidate`]).
+pub(crate) fn draw_in_pulse() {
+    PULSED.set(true);
+}
+
+/// Draws the scenes changed since the last call (`Ui::pulse`, after layout).
+pub(crate) fn render_dirty(ui: &mut Ui) {
+    for _ in 0..4 {
+        let views = DIRTY.with(|d| std::mem::take(&mut *d.borrow_mut()));
+        if views.is_empty() {
+            return;
+        }
+        for v in views {
+            v.render_now(ui);
+        }
     }
 }
 

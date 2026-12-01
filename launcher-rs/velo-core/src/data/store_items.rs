@@ -90,10 +90,7 @@ pub fn by_id(env: &Env, id: &str) -> Option<StoreItem> {
 
 /// The sha256 of a cape's small "card" art on the server, or None when it has none.
 pub fn card_sha(env: &Env, id: &str) -> Option<String> {
-    wings::server_items(env, "cape")
-        .into_iter()
-        .filter(|o| o.text("id").as_deref() == Some(id))
-        .find_map(|o| o.get("files").and_then(|f| f.text("card")))
+    wings::server_item_file(env, "cape", id, "card")
 }
 
 /// The art a card shows: the card file when the server has one, else the full GIF.

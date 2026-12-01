@@ -32,6 +32,8 @@ tag=lag$$
 inner=$out/inner.sh
 cat > "$inner" <<INNER
 #!/bin/bash
+dbus-update-activation-environment DISPLAY=:99 WAYLAND_DISPLAY=velo-bench-no-display XDG_DESKTOP_PORTAL_DIR=\$HOME/.cache/velo-empty-portal
+# the line above: D-Bus-activated helpers (kwallet, desktop portal) of this nested session must not reach the real desktop
 xwininfo -root >/dev/null 2>&1; sleep 1
 env -i HOME=$home PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=\$XDG_RUNTIME_DIR WAYLAND_DISPLAY=\$WAYLAND_DISPLAY DISPLAY=\${DISPLAY:-} \\
 	JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto RUST_BACKTRACE=1 VELO_PERF=$out/perf.log ${PROFILE:+VELO_PROFILE=$out/prof.txt} \\

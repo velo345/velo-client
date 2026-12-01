@@ -105,10 +105,15 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
     ui.set_waker(Box::new(move || {
         let _ = proxy.send_event(());
     }));
+    crate::scene3d::view::draw_in_pulse();
+    // Skia's CPU-side cache (decoded / scaled pictures, blur masks): 32 MB by default, emptied on the quiet trim
+    skia_safe::graphics::set_resource_cache_total_bytes_limit(16 * 1024 * 1024);
     setup(&mut ui);
     let smoke = std::env::var_os("VELO_UI_SMOKE").map(|dir| Smoke { dir: dir.into(), started: Instant::now(), frames: 0, shot: None });
     let mut app = Guarded(App { ui, gl: None, software: false, raster_context: None, windows: HashMap::new(), error: None, deadline: None, event_seen: true, next_pulse: None, smoke });
-    event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
+    let ran = event_loop.run_app(&mut app).map_err(|e| e.to_string());
+    crate::scene3d::gpu::shutdown();
+    ran?;
     let app = app.0;
     match app.error {
         Some(e) => Err(e),
@@ -219,6 +224,8 @@ fn first_window(event_loop: &ActiveEventLoop, attributes: &WindowAttributes) -> 
                 continue;
             };
             skia.set_resource_cache_limit(64 * 1024 * 1024);
+            // the 3D previews draw with the same context (raw GL, `scene3d::gpu`)
+            crate::scene3d::gpu::init(&mut |name: &str| display.get_proc_address(&CString::new(name).expect("name")));
             crate::perf::mark("gl_ready");
             let transparent_ok = !force_opaque() && config.supports_transparency().unwrap_or(false);
             if !tried.is_empty() || api != "OpenGL 3.3 core" {
@@ -323,7 +330,12 @@ impl App {
                     gl.context.make_current(&surface).map_err(|e| e.to_string())?;
                     (std::sync::Arc::new(window), Some(surface), None)
                 }
-                None => match first_window(event_loop, &attributes) {
+                None => match {
+                    crate::perf::malloc_mark("before_gl");
+                    let first = first_window(event_loop, &attributes);
+                    crate::perf::malloc_mark("after_gl");
+                    first
+                } {
                     Ok((window, surface, gl)) => {
                         self.gl = Some(gl);
                         (std::sync::Arc::new(window), Some(surface), None)
@@ -399,6 +411,7 @@ impl App {
         let repaint = self.ui.needs_paint(shown.id) || !raster.has_size(size.width, size.height);
         if TRIM_GPU.swap(false, std::sync::atomic::Ordering::Relaxed) {
             self.ui.forget_paint_cache();
+            skia_safe::graphics::purge_all_caches();
         }
         if repaint {
             let Some(surface) = raster.target(size.width, size.height) else { return };
@@ -450,6 +463,8 @@ impl App {
             );
             shown.skia = gpu::surfaces::wrap_backend_render_target(&mut gl.skia, &target, SurfaceOrigin::BottomLeft, skia_safe::ColorType::RGBA8888, None, Some(&crate::paint::surface_props()));
         }
+        // the 3D viewers' frames, drawn by GL into their textures before Skia records this frame
+        crate::scene3d::gpu::render_pending(&mut self.ui, &mut gl.skia);
         let Some(surface) = shown.skia.as_mut() else { return };
         let scale = shown.window.scale_factor() as f32;
         let canvas = surface.canvas();
@@ -465,6 +480,8 @@ impl App {
         if TRIM_GPU.swap(false, std::sync::atomic::Ordering::Relaxed) {
             // the pictures kept between frames (shadows, canvases) are rebuilt by the next frame that needs them
             self.ui.forget_paint_cache();
+            crate::scene3d::gpu::release(&mut gl.skia);
+            skia_safe::graphics::purge_all_caches();
             gl.skia.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::AllResources);
         }
         let paint_us = painted.elapsed().as_micros();
@@ -675,7 +692,7 @@ impl ApplicationHandler<()> for App {
     }
 
     fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
-        self.event_seen = true;
+        // work from another thread (a 3D frame, a download): seen through `has_tasks`, run between pulses when the next one is not due
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, key: WinitId, event: WindowEvent) {
@@ -809,9 +826,30 @@ impl ApplicationHandler<()> for App {
         if !std::mem::take(&mut self.event_seen) && self.smoke.is_none() {
             let now = Instant::now();
             if let Some(due) = self.next_pulse.filter(|t| *t > now) {
-                let waiting = self.ui.has_tasks()
-                    || self.deadline.is_some_and(|d| d <= now + Duration::from_millis(1))
-                    || self.windows.values().any(|w| self.ui.needs_paint(w.id));
+                let mut waiting = self.deadline.is_some_and(|d| d <= now + Duration::from_millis(1)) || self.windows.values().any(|w| self.ui.needs_paint(w.id));
+                if !waiting && self.ui.has_tasks() {
+                    // only queued work while a paced decoration's pulse is close: run it without an animation step, draw what
+                    // it changed, keep the pulse's beat. Otherwise (a far pulse, software windows) a full pulse as before.
+                    let near = due <= now + Duration::from_millis(40);
+                    if !near || self.windows.values().any(|w| w.raster.is_some()) {
+                        waiting = true;
+                    } else {
+                        self.ui.run_between_pulses();
+                        self.open_missing(event_loop);
+                        self.sync(event_loop);
+                        if let Some(d) = self.ui.take_deadline() {
+                            self.deadline = Some(self.deadline.map_or(d, |old| old.min(d)));
+                        }
+                        waiting = self.ui.has_tasks() || self.deadline.is_some_and(|d| d <= now + Duration::from_millis(1));
+                    }
+                    if !waiting {
+                        for shown in self.windows.values() {
+                            if self.ui.needs_paint(shown.id) {
+                                shown.window.request_redraw();
+                            }
+                        }
+                    }
+                }
                 if !waiting {
                     event_loop.set_control_flow(ControlFlow::WaitUntil(self.deadline.map_or(due, |d| d.min(due))));
                     return;

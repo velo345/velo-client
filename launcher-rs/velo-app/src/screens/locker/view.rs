@@ -513,7 +513,7 @@ fn cape_thumb(ui: &mut Ui, cape: Option<&cape_library::CapeEntry>, size: f64) ->
     let Some(cape) = cape else { return icons::icon(ui, "cape", 22.0, Rgba::web("#5A5A63")) };
     let holder = ui.stack(&[]);
     let source = library_frames(cape);
-    cosmetic_ui::card_picture(ui, holder, holder, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, size, source, false);
+    cosmetic_ui::card_picture(ui, holder, holder, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, size, source, false, None);
     holder
 }
 
@@ -1545,7 +1545,7 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             Some(Rc::new(move |_| with(|s| s.preview_cape = Some(hover.clone())))),
         );
         let source = library_frames(cape);
-        cosmetic_ui::card_picture(ui, art_node, node, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, 96.0, source, cape.animated);
+        cosmetic_ui::card_picture(ui, art_node, node, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, 96.0, source, cape.animated, None);
         ui.add(grid, node);
     }
     let list = scroll(ui, grid);

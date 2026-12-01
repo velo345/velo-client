@@ -32,6 +32,8 @@ like Java's system properties (`velo_system::flags`); the ones that matter:
 | `-Dvelo.lagTour=<file>` + `VELO_PERF=<file>` | scripted use of the Locker / Store (tabs, hover, scroll, item pages) with per-step frame times (`gate/perf/lag`) |
 | `VELO_PROFILE=<file>` | Linux: a sampling profiler without `perf` (the kernel here forbids it); `gate/perf/lag/prof.py` resolves it |
 | `VELO_NO_PAINT_CACHE=1` | paint every filtered node and canvas from scratch each frame (the pictures kept between frames are off) |
+| `VELO_3D_CPU=1` | draw the 3D previews with the CPU rasteriser even in a GL window (the GPU path is the default there) |
+| `--features alloc-prof` (velo-app, perf builds) | sampling allocation profiler: live bytes by call site at the perf tour's `mem` points (`<VELO_PERF>.alloc-<page>.txt`) |
 
 **No window on the owner's screen, ever.** Everything with a window runs inside `kwin_wayland --virtual` (command in
 `AGENTS.md`; the gate scripts do it for you), then `~/.cache/velo-bench/bench/cleanup.sh`. Never start the installed
@@ -100,9 +102,12 @@ you copied, cargo overwrites `target/perf/velo-launcher`). Nodes asking for repa
 * **Window loop** (`velo-ui/src/app.rs`): draws only when something changed and sleeps otherwise. With only
   once-a-second timers left it wakes when the next one is due, not at 60 Hz. Java's `RenderGate` still exists as
   `render_gate`: after 30 s without input (or unfocused / minimised) the decorative animations pause and the loop sleeps.
-* **3D previews are rasterised on the CPU** (a small, exact port of JavaFX's output, checked pixel for pixel), on a thread
-  of their own, never on the UI thread. The idle Home player is drawn at 30 frames a second while nothing touches it
-  (60 while it waves, plays an emote or is dragged); Java's GPU path always runs 60.
+* **3D previews are drawn on the GPU** through the window's own OpenGL context (`scene3d::gpu`: the CPU-prepared triangles,
+  JavaFX's ES2 Phong shader as GLSL, 4x multisampling, resolved into a Skia texture right before the window's frame). The
+  CPU rasteriser (an exact port of JavaFX's output, checked pixel for pixel) stays for software windows, headless runs, card
+  thumbnails and as the fallback (no GL 3.0 / ES 3.0, a shader that does not build, `VELO_3D_CPU=1`). `gate/ui/scene3d.sh`
+  checks both against Java. The idle Home player is drawn at 30 frames a second while nothing touches it (60 while it waves,
+  plays an emote or is dragged); Java's GPU path always runs 60.
 * **Window moves and maximise**: Wayland clients cannot place their own window, so maximise is the window manager's (no
   180 ms glide); dragging and resizing use the compositor's own (`NativeWindowDrag` is not needed).
 * **No Java-only machinery**: `RenderGate`'s JavaFX parts, `FxStallWatchdog`, `ClassPreloader`, the AWT clipboard
@@ -114,7 +119,7 @@ you copied, cargo overwrites `target/perf/velo-launcher`). Nodes asking for repa
 
 ## Debug builds
 
-3D and glass are software-drawn, so unoptimised builds are about 10x too slow to judge. `velo-ui` is built with
+Glass (and 3D in headless runs) is software-drawn, so unoptimised builds are about 10x too slow to judge. `velo-ui` is built with
 `opt-level = 2` even in debug (root `Cargo.toml`); timing numbers always come from `--release`.
 Do not leave `target/debug/incremental` behind (use `CARGO_INCREMENTAL=0`) and delete `target/release` when the numbers
 are taken: the disk is small.

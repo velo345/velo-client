@@ -5,6 +5,8 @@
 // console next to the launcher (the Java launcher is started through javaw). Debug builds keep theirs for `cargo run`.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(feature = "alloc-prof")]
+mod alloc_prof;
 mod app;
 mod data;
 mod easter_eggs;
@@ -92,8 +94,14 @@ fn fatal_dialog(text: &str) {
     }
 }
 
+#[cfg(feature = "alloc-prof")]
+#[global_allocator]
+static ALLOC_PROF: alloc_prof::Prof = alloc_prof::Prof;
+
 fn main() {
     velo_system::native_memory::tune();
+    #[cfg(feature = "alloc-prof")]
+    alloc_prof::start();
     let args: Vec<String> = std::env::args().skip(1).collect();
     flags::read_args(&args);
     velo_ui::perf::mark("main");
