@@ -2,7 +2,7 @@ package net.veloclient.velo.client.devtools;
 
 /**
  * Dev-only: {@code -Dvelo.portSmoke=true} - the one-run check for a newly ported Minecraft version: title screen shot,
- * Create New World, then shots of the HUD, the R-Shift drawer and third person (cloak / wings), a Mixin audit (every
+ * Create New World, then shots of the HUD, the R-Shift drawer and third person (with a bundled cloak tried on), a Mixin audit (every
  * mixin target class loaded, so a mixin that doesn't apply shows in the log) and quit. Shots land in the run folder's
  * screenshots/ as smoke-*.png; the audit logs one "[PortSmoke]" line.
  */
@@ -58,12 +58,21 @@ public final class PortSmoke {
 			if (t == 110) {
 				client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen());
 			}
+			if (t == 120) {
+				// a bundled cloak as a Store try-on, so the third-person shot shows the cloak layer on this version
+				try (var gif = PortSmoke.class.getResourceAsStream("/assets/velo-client/textures/store/cape/cape_red_lightning.gif")) {
+					net.veloclient.velo.client.cosmetics.CapeManager.setPreviewOverride(net.veloclient.velo.client.cosmetics.CapeManager.previewDefinitionFor(
+							"cape_red_lightning", "Port smoke", gif, net.veloclient.velo.client.cosmetics.CapePhysicsPreset.defaults()));
+				} catch (Exception e) {
+					net.veloclient.velo.VeloClient.LOGGER.error("[PortSmoke] cloak try-on failed", e);
+				}
+			}
 			if (t == 160) {
 				shot(client, "smoke-rshift");
 			}
 			if (t == 170) {
 				client.setScreen(null);
-				client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_FRONT);
+				client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
 			}
 			if (t == 210) {
 				shot(client, "smoke-f5");
