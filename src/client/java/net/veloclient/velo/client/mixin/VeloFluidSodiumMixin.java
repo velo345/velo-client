@@ -42,7 +42,9 @@ public abstract class VeloFluidSodiumMixin {
 	}
 
 	// The flow Sodium samples for the top face: flowing water gets its direction (16 steps) in the code.
-	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render", at = @At(value = "INVOKE",
+	// method as an array: Stonecutter's PlayerListHud rule rewrites the plain form `method = "render", at = @At(value = "INVOKE",`
+	// into extractRenderState (the wrap then never applied - VerifyError under -Dmixin.debug.countInjections)
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = {"render"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/world/level/material/FluidState;getFlow(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/Vec3;"),
 			require = 0)
 	private net.minecraft.world.phys.Vec3 velo$flow(FluidState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos,

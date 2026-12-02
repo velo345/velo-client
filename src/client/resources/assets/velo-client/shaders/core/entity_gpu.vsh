@@ -16,7 +16,6 @@
 #if defined(PER_FACE_LIGHTING) || !defined(NO_CARDINAL_LIGHTING)
 #moj_import <minecraft:light.glsl>
 #endif
-#moj_import <minecraft:sample_lightmap.glsl>
 #endif
 #moj_import <minecraft:fog.glsl>
 #moj_import <minecraft:dynamictransforms.glsl>
@@ -67,6 +66,13 @@ out vec4 overlayColor;
 #endif
 #endif
 
+#if !defined(VELO_GLINT) && !defined(EMISSIVE)
+// vanilla's sample_lightmap (inlined: no dependency on a version-specific include)
+vec4 velo_sample_lightmap(sampler2D lightMap, ivec2 uv) {
+    return texture(lightMap, clamp((uv / 256.0) + 0.5 / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0)));
+}
+#endif
+
 void main() {
     int base = Batch.x + gl_InstanceID * UV1.y;
     int part = base + 3 + UV1.x * 3;
@@ -108,7 +114,7 @@ void main() {
 #endif
 
 #ifndef EMISSIVE
-    lightMapColor = sample_lightmap(Sampler2, ivec2(int(head.x), int(head.y)));
+    lightMapColor = velo_sample_lightmap(Sampler2, ivec2(int(head.x), int(head.y)));
 #endif
 
 #ifndef NO_OVERLAY
