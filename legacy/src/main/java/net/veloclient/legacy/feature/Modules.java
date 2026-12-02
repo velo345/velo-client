@@ -33,25 +33,58 @@ public final class Modules {
 	}
 
 	public static void register() {
-		ALL.add(new LegacyFeatures.ToggleSprint());
-		ALL.add(new LegacyFeatures.Fullbright());
-		ALL.add(new LegacyFeatures.Zoom());
-		ALL.add(new PvpFeatures.Freelook());
-		ALL.add(new PvpFeatures.HitColor());
-		ALL.add(new PvpFeatures.OldAnimations());
-		ALL.add(new OpponentArmor());
+		// HUD
+		ALL.add(new HudKit.HudStyle());
 		ALL.add(new LegacyFeatures.FpsDisplay());
 		ALL.add(new LegacyFeatures.CpsDisplay());
 		ALL.add(new LegacyFeatures.Keystrokes());
-		ALL.add(new LegacyFeatures.Coordinates());
 		ALL.add(new LegacyFeatures.PingDisplay());
+		ALL.add(new LegacyFeatures.Coordinates());
 		ALL.add(new LegacyFeatures.ArmorStatus());
 		ALL.add(new LegacyFeatures.PotionStatus());
+		ALL.add(new MoreModules.HeldItem());
 		ALL.add(new LegacyFeatures.Clock());
+		ALL.add(new MoreModules.ServerDisplay());
+		ALL.add(new MoreModules.ModuleList());
+		ALL.add(new MoreModules.CustomText());
+		ALL.add(new MoreModules.Scoreboard());
+		// PvP
+		ALL.add(new PvpModules.CustomCrosshair());
+		ALL.add(new PvpModules.ComboCounter());
+		ALL.add(new PvpModules.TargetHud());
 		ALL.add(new LegacyFeatures.ReachDisplay());
+		ALL.add(new OpponentArmor());
+		ALL.add(new PvpModules.PotCounter());
+		ALL.add(new PvpModules.ArrowCounter());
+		ALL.add(new PvpModules.Direction());
+		ALL.add(new PvpFeatures.HitColor());
+		ALL.add(new PvpModules.HitSounds());
+		ALL.add(new PvpFeatures.OldAnimations());
+		ALL.add(new PvpModules.LowHealthWarning());
+		ALL.add(new PvpModules.LowFire());
+		ALL.add(new PvpModules.Fov());
+		ALL.add(new PvpModules.AutoGg());
+		// Visuals
+		ALL.add(new LegacyFeatures.Fullbright());
+		ALL.add(new MoreModules.BlockOutline());
+		ALL.add(new MoreModules.TimeWeather());
+		ALL.add(new MoreModules.NoBreakParticles());
 		ALL.add(new net.veloclient.legacy.cosmetics.LegacyKillFx());
+		// Utility
+		ALL.add(new LegacyFeatures.ToggleSprint());
+		ALL.add(new PvpModules.ToggleSneak());
+		ALL.add(new LegacyFeatures.Zoom());
+		ALL.add(new PvpFeatures.Freelook());
+		ALL.add(new MoreModules.Chat());
+		ALL.add(new MoreModules.Speed());
+		ALL.add(new MoreModules.CopyCoordinates());
+		// Performance
 		ALL.add(new LegacyFeatures.DynamicFps());
 		ALL.add(new LegacyFeatures.FpsBoost());
+		ALL.add(new MoreModules.ParticleLimiter());
+		ALL.add(new MoreModules.MemoryMonitor());
+		// Advanced
+		ALL.add(new MoreModules.HitboxVisualizer());
 		load();
 	}
 
@@ -156,7 +189,17 @@ public final class Modules {
 		}
 	}
 
+	/** Zoom's mouse wheel (ZoomScrollMixin): true = handled, the hotbar stays. */
+	public static boolean zoomScroll(int wheel) {
+		return LegacyFeatures.Zoom.scrolled(wheel);
+	}
+
 	public static void tick(Minecraft mc) {
+		try {
+			Combat.tick(mc);
+		} catch (RuntimeException e) {
+			VeloLegacy.LOGGER.warn("Velo: fight tracking failed", e);
+		}
 		for (LegacyModule m : ALL) {
 			if (m.enabled) {
 				try {

@@ -206,8 +206,15 @@ final class LegacyFeatures {
 		private boolean wasLeft;
 		private boolean wasRight;
 
+		static CpsDisplay instance;
+
+		static int leftCps() {
+			return instance == null ? 0 : instance.left.size();
+		}
+
 		CpsDisplay() {
 			super("cps", "CPS", "Clicks per second (left | right).", 0.005f, 0.05f);
+			instance = this;
 			enabled = true;
 		}
 
