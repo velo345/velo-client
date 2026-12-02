@@ -1,59 +1,86 @@
 package net.veloclient.velo.client.modules.performance;
 
 /**
- * Velo Turbo - entity models (players first) kept on the GPU. Vanilla walks every model's part tree each frame and writes
- * every cube's vertices through the part's matrix on the CPU (ModelPart.render -> Cube.compile); on LuckySMP's spawn
- * (2026-11-21, ~55 players) that was ~11% of the frame, plus its share of the upload.
+ * Velo GPU Entities - entity models (players, armour, mobs) drawn from meshes that live on the graphics card.
  *
- * <p>Now a model's cubes are written once (by vanilla's own Cube.compile, in each part's own space, every vertex tagged
- * with its part) into a GPU buffer. Each frame vanilla still poses the model (setupAnim - emotes, Essential, everything
- * that moves parts runs as before) and the part tree is walked exactly like ModelPart.render walks it, but only the
- * parts' matrices are written ({@code velo-client:core/model_mesh}, vanilla's entity shader with the matrix per part; the
- * fragment shader is vanilla's). Translucent quads are sorted back to front per model, the models far to near (owner's
- * choice 2026-11-21, like GPU item meshes).
+ * <p>Vanilla rebuilds every entity every frame: it poses the model, walks its part tree and writes every vertex of every
+ * cube through the part's matrix on the CPU (ModelPart.render -> Cube.compile), then uploads all of it. Here a model's
+ * cubes are written once (by vanilla's own Cube.compile, in each part's own space, every vertex tagged with its part)
+ * into a GPU buffer. Each frame vanilla still poses the model (setupAnim - emotes, hit colours, everything that moves
+ * parts runs as before) and the part tree is walked exactly like ModelPart.render walks it, but only the parts'
+ * matrices plus light / hurt overlay / tint are written - a few hundred bytes per entity instead of ~10 KB of vertices.
+ * Entities that share a mesh and a texture (mobs, armour) are drawn as one instanced draw; translucent ones (player
+ * skins) one draw each, quads sorted back to front like vanilla sorts them.
  *
- * <p>Only vanilla's entity_translucent (player skins, heads); everything else - outlines, armour trims (atlas sprites),
- * breaking cracks, glint, mirrored parts, models with more than 64 parts, offscreen passes, resource packs with their
- * own entity shader - stays on vanilla's path. Part of the GPU Item Meshes module. OPT-IN: {@code -Dvelo.gpuModels=true}.
+ * <p>Drawn with twins of vanilla's own pipelines (same fragment shader, blend, depth, cull, defines; only the vertex
+ * shader is {@code velo-client:core/entity_gpu}), with vanilla's own uniforms and textures for the render type, so it
+ * looks the same. The glint and armour-trim layers (EQUAL depth test) go the same way, so their depth matches the base.
+ *
+ * <p>Falls back to vanilla's path per entity for: sprites other than atlas UVs, breaking cracks, render types whose
+ * pipeline isn't a core/entity or glint one, models that override renderToBuffer or use ModelPart subclasses, mirrored
+ * parts, models above 128 parts, offscreen passes (GUI previews, shadow maps), more than 64k texels per frame. For the
+ * whole session (logged once) when: -Dvelo.noGpuEntities=true, the Performance Boost switch is off, the GPU isn't a
+ * known dedicated card, a shader pack / resource pack replaces the entity shaders, a mod that renders entities itself is
+ * installed (Iris, EMF/ETF, NEA, Figura, Essential, 3D skin layers, animation libraries), an unknown mixin targets the
+ * model classes, a twin pipeline doesn't compile, or anything throws.
  */
 public final class GpuModelMeshes {
 
-	// Opt-in (-Dvelo.gpuModels=true): measured 2026-11-21 it saves ~4% of the CPU at a busy spawn, but FPS didn't move
-	// (singleplayer crowd A/B 763/760 off vs 736/770 on) - not worth the per-model sorting trade-off by default.
-	public static final boolean ON = Boolean.getBoolean("velo.gpuModels");
+	/** Kill switch for the whole feature (vanilla path everywhere). */
+	public static final boolean KILL = Boolean.getBoolean("velo.noGpuEntities");
+	/** Dev: skip the GPU / mod gate (still respects the kill switch). */
+	private static final boolean FORCE = Boolean.getBoolean("velo.gpuEntitiesForce");
+	/** Bench: cap instances per draw (1 = no instancing, the honest unique-skin case). */
+	private static final int MAX_INSTANCES = Integer.getInteger("velo.gpuEntitiesMaxInstances", 1 << 20);
 
 	private GpuModelMeshes() {
 	}
 
 	//? if >=26.2 && <26.3 {
-	/*private static final int MAX_PARTS = 64;
-	private static final int BLOCK_BYTES = MAX_PARTS * 2 * 64; // mat4 PartPose[64] + mat4 PartNormal[64], std140
-	private static final int STRIDE = 36; // DefaultVertexFormat.ENTITY
+	/*private static final int HEADER = 3;               // texels in front of the parts (light/overlay, tint, uv transform)
+	private static final int MAX_PARTS = 128;
+	private static final int MAX_TEXELS = 1 << 16;     // OpenGL's guaranteed minimum texel buffer size (1 MiB of RGBA32F)
+	private static final int STRIDE = 36;              // DefaultVertexFormat.ENTITY
+	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
+
 	private static volatile boolean failed;
-	private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline;
+	private static String gateReason;                  // null = not checked yet, "" = allowed
 	private static Boolean packShaders;
 
 	private static final class Mesh {
 		com.mojang.blaze3d.buffers.GpuBuffer vertices;
 		int quadCount;
 		int partCount;
+		int stride;
+		int id;
 		float[] centres;
 		int[] quadPart;
 	}
 
+	// one per vanilla render type we can draw: the twin pipeline and how it's ordered
+	private static final class Kind {
+		com.mojang.blaze3d.pipeline.RenderPipeline twin;
+		boolean blended;
+		boolean sorted;
+		int id;
+	}
+
 	private static final Mesh UNSUPPORTED = new Mesh();
+	private static final Kind NO_KIND = new Kind();
+	private static int nextMeshId = 1;
+	private static int nextKindId = 1;
 
 	// keyed by the model's root part: wrappers like Model.Simple are made new every frame around the same part tree.
 	// Bounded - an evicted mesh's buffer is closed, so a part tree that does change every frame can never pile up.
 	private static final java.util.LinkedHashMap<IdentityKey, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(java.util.Map.Entry<IdentityKey, Mesh> eldest) {
-			if (size() > 256) {
+			if (size() > 512) {
 				Mesh m = eldest.getValue();
-				if (m != null && m.vertices != null) {
+				if (m != null && m.vertices != null && !inFrame(m)) {
 					m.vertices.close();
+					return true;
 				}
-				return true;
 			}
 			return false;
 		}
@@ -78,48 +105,155 @@ public final class GpuModelMeshes {
 	}
 
 	private static final IdentityKey LOOKUP = new IdentityKey(null);
-	private static final java.util.Map<Object, Boolean> TYPE_OK = new java.util.IdentityHashMap<>();
-
-	private static final class Draw {
-		Mesh mesh;
-		final float[] parts = new float[MAX_PARTS * 32];
-		net.minecraft.client.renderer.rendertype.RenderType type;
-		int light;
-		int overlay;
-		int color;
-		float distance;
-		com.mojang.blaze3d.buffers.GpuBufferSlice transforms;
-	}
-
-	private static final java.util.ArrayList<Draw> PENDING = new java.util.ArrayList<>();
-	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static final java.util.Map<net.minecraft.client.renderer.rendertype.RenderType, Kind> KINDS = new java.util.IdentityHashMap<>();
+	private static final java.util.Map<com.mojang.blaze3d.pipeline.RenderPipeline, com.mojang.blaze3d.pipeline.RenderPipeline> TWINS = new java.util.IdentityHashMap<>();
+	private static final java.util.Map<Class<?>, Boolean> MODEL_OK = new java.util.IdentityHashMap<>();
 	private static final com.mojang.blaze3d.vertex.PoseStack POSE = new com.mojang.blaze3d.vertex.PoseStack();
 	private static final com.mojang.blaze3d.vertex.PoseStack IDENTITY = new com.mojang.blaze3d.vertex.PoseStack();
-	private static final org.joml.Matrix4f SCRATCH = new org.joml.Matrix4f();
-	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
-	private static long lastLog;
-	private static int drawn;
-	private static int built;
+
+	// ---------------------------------------------------------------- this frame's instances (parallel arrays)
+
+	private static float[] data = new float[1 << 16];  // 4 floats per texel, instances back to back in record order
+	private static int texels;
+	private static int count;
+	private static Mesh[] iMesh = new Mesh[256];
+	private static Kind[] iKind = new Kind[256];
+	private static net.minecraft.client.renderer.rendertype.RenderType[] iType = new net.minecraft.client.renderer.rendertype.RenderType[256];
+	private static int[] iTexel = new int[256];
+	private static float[] iDist = new float[256];
 	private static boolean mirrored;
+	private static int walkLimit;
+	private static boolean prepared;
+
+	// stats (renderProfile)
+	private static long lastLog;
+	private static int statInstances;
+	private static int statDraws;
+	private static int statFrames;
+	private static int built;
+	private static int statRecorded;
+	private static final int[] REJECTS = new int[8];
+	private static long lastRejectLog;
+
+	// renderProfile: why submits went to vanilla's path (0 off/offscreen, 1 render type, 2 pack shaders, 3 model class,
+	// 4 mesh unsupported, 5 texel budget, 6 part tree / mirrored)
+	private static boolean reject(int reason) {
+		if (PROFILE) {
+			REJECTS[reason]++;
+			long now = System.nanoTime();
+			if (now - lastRejectLog > 10_000_000_000L) {
+				lastRejectLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU entities: recorded {}, vanilla {} (reasons {})", statRecorded,
+						java.util.Arrays.stream(REJECTS).sum(), java.util.Arrays.toString(REJECTS));
+				java.util.Arrays.fill(REJECTS, 0);
+				statRecorded = 0;
+			}
+		}
+		return false;
+	}
+
+	private static boolean inFrame(Mesh m) {
+		for (int i = 0; i < count; i++) {
+			if (iMesh[i] == m) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Bench: in-run A/B - on in even, off in odd wall-clock periods of this many ms (0 = off).
+	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
+
+	public static boolean active() {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+			return false;
+		}
+		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
+			return false;
+		}
+		if (gateReason == null) {
+			gateReason = FORCE ? "" : gate();
+			if (gateReason.isEmpty()) {
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU entities on ({})", net.veloclient.velo.client.util.GpuInfo.describe());
+			} else {
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU entities off: {}", gateReason);
+			}
+		}
+		return gateReason.isEmpty();
+	}
+
+	// Mods that draw or pose entity models themselves (their own part trees, per-vertex animation, extra geometry hooked
+	// into the vanilla walk) - with any of them every entity stays on vanilla's path.
+	private static final String[] MODS = {"iris", "oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
+			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera"};
+	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
+	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium."};
+
+	private static String gate() {
+		try {
+			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+			for (String mod : MODS) {
+				if (loader.isModLoaded(mod)) {
+					return "mod " + mod + " renders entities itself";
+				}
+			}
+			var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
+			boolean discrete = info.type() == com.mojang.blaze3d.systems.DeviceType.DISCRETE || AutoVulkan.goodVulkanGpu(info.name());
+			if (!discrete || !AutoVulkan.goodVulkanGpu(info.name())) {
+				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
+				return "not a known dedicated GPU (" + info.name() + ", " + info.type() + ")";
+			}
+			for (String cls : new String[] {"net/minecraft/client/model/geom/ModelPart", "net/minecraft/client/model/geom/ModelPart$Cube",
+					"net/minecraft/client/model/Model", "net/minecraft/client/renderer/feature/ModelFeatureRenderer"}) {
+				var classInfo = org.spongepowered.asm.mixin.transformer.ClassInfo.forName(cls);
+				if (classInfo == null) {
+					continue;
+				}
+				for (var mixin : classInfo.getAppliedMixins()) {
+					String name = mixin.getClassName();
+					boolean safe = false;
+					for (String prefix : SAFE_MIXINS) {
+						safe |= name.startsWith(prefix);
+					}
+					if (!safe) {
+						return "mixin " + name + " on " + cls;
+					}
+				}
+			}
+			return "";
+		} catch (Throwable t) {
+			return "gate check failed: " + t;
+		}
+	}
 
 	// Vanilla's model writer for this submit (ModelFeatureRenderer.prepareModel) is skipped when this returns true.
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	public static boolean record(net.minecraft.client.renderer.feature.ModelFeatureRenderer.Submit<?> submit) {
-		if (!ON || failed || !GpuMeshesModule.active || submit.sprite() != null || submit.sheetedDecalPose() != null || offscreen()) {
-			return false;
+		if (!active() || submit.sheetedDecalPose() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+			return reject(0);
 		}
 		try {
 			var type = submit.renderType();
-			Boolean ok = TYPE_OK.get(type);
-			if (ok == null) {
-				ok = type.format() == com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY
-						&& type.prepare().pipeline() == net.minecraft.client.renderer.RenderPipelines.ENTITY_TRANSLUCENT;
-				TYPE_OK.put(type, ok);
+			Kind kind = KINDS.get(type);
+			if (kind == null) {
+				kind = kind(type);
+				KINDS.put(type, kind);
 			}
-			if (!ok || packShaders()) {
-				return false;
+			if (kind == NO_KIND || packShaders()) {
+				return reject(kind == NO_KIND ? 1 : 2);
 			}
+			@SuppressWarnings({"unchecked", "rawtypes"})
 			net.minecraft.client.model.Model model = submit.model();
+			Boolean ok = MODEL_OK.get(model.getClass());
+			if (ok == null) {
+				ok = model.getClass().getMethod("renderToBuffer", com.mojang.blaze3d.vertex.PoseStack.class, com.mojang.blaze3d.vertex.VertexConsumer.class,
+						int.class, int.class, int.class).getDeclaringClass() == net.minecraft.client.model.Model.class;
+				MODEL_OK.put(model.getClass(), ok);
+			}
+			if (!ok) {
+				return reject(3);
+			}
 			LOOKUP.ref = model.root();
 			Mesh mesh = MESHES.get(LOOKUP);
 			LOOKUP.ref = null;
@@ -127,33 +261,65 @@ public final class GpuModelMeshes {
 				mesh = build(model);
 				MESHES.put(new IdentityKey(model.root()), mesh);
 				built++;
-				if (PROFILE && built < 40) {
-					net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU model meshes: built {} ({}) for {}", model.getClass().getName(),
-							System.identityHashCode(model), type);
-				}
 			}
-			if (mesh == UNSUPPORTED) {
-				return false;
+			if (mesh == UNSUPPORTED || texels + mesh.stride > MAX_TEXELS) {
+				return reject(mesh == UNSUPPORTED ? 4 : 5);
+			}
+			if (data.length < (texels + mesh.stride) * 4) {
+				data = java.util.Arrays.copyOf(data, Math.max(data.length * 2, (texels + mesh.stride) * 4));
 			}
 			// pose it exactly like vanilla's prepareModel would before writing the vertices
 			model.setupAnim(submit.state());
-			Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+			int at = texels * 4;
+			int light = submit.lightCoords();
+			int overlay = submit.overlayCoords();
+			int c = submit.tintedColor();
+			float[] d = data;
+			d[at] = light & 0xFFFF;
+			d[at + 1] = light >>> 16;
+			d[at + 2] = overlay & 0xFFFF;
+			d[at + 3] = overlay >>> 16;
+			d[at + 4] = (c >> 16 & 0xFF) / 255f;
+			d[at + 5] = (c >> 8 & 0xFF) / 255f;
+			d[at + 6] = (c & 0xFF) / 255f;
+			d[at + 7] = (c >>> 24) / 255f;
+			var sprite = submit.sprite();
+			if (sprite != null) {
+				// TextureAtlasSprite.wrap: u -> u0 + (u1 - u0) * u
+				d[at + 8] = sprite.getU1() - sprite.getU0();
+				d[at + 9] = sprite.getV1() - sprite.getV0();
+				d[at + 10] = sprite.getU0();
+				d[at + 11] = sprite.getV0();
+			} else {
+				d[at + 8] = 1f;
+				d[at + 9] = 1f;
+				d[at + 10] = 0f;
+				d[at + 11] = 0f;
+			}
 			POSE.last().set(submit.pose());
 			mirrored = false;
-			int count = walk(model.root(), d.parts, 0, true);
-			if (count != mesh.partCount || mirrored) {
-				SPARE.add(d);
-				return false; // the part tree changed shape, or a mirrored part: vanilla draws it
+			walkLimit = mesh.partCount;
+			int parts = walk(model.root(), at + HEADER * 4, 0, true);
+			if (parts != mesh.partCount || mirrored) {
+				return reject(6); // the part tree changed shape, or a mirrored part: vanilla draws it
+			}
+			if (count == iMesh.length) {
+				int n = count * 2;
+				iMesh = java.util.Arrays.copyOf(iMesh, n);
+				iKind = java.util.Arrays.copyOf(iKind, n);
+				iType = java.util.Arrays.copyOf(iType, n);
+				iTexel = java.util.Arrays.copyOf(iTexel, n);
+				iDist = java.util.Arrays.copyOf(iDist, n);
 			}
 			var p = submit.pose().pose();
-			d.mesh = mesh;
-			d.type = type;
-			d.light = submit.lightCoords();
-			d.overlay = submit.overlayCoords();
-			d.color = submit.tintedColor();
-			d.distance = p.m30() * p.m30() + p.m31() * p.m31() + p.m32() * p.m32();
-			d.transforms = null;
-			PENDING.add(d);
+			iMesh[count] = mesh;
+			iKind[count] = kind;
+			iType[count] = type;
+			iTexel[count] = texels;
+			iDist[count] = p.m30() * p.m30() + p.m31() * p.m31() + p.m32() * p.m32();
+			count++;
+			texels += mesh.stride;
+			statRecorded++;
 			return true;
 		} catch (Throwable t) {
 			fail(t);
@@ -162,66 +328,77 @@ public final class GpuModelMeshes {
 	}
 
 	// ModelPart.render's walk: a part is entered when visible and it has cubes or children; skipDraw hides only its own
-	// cubes. Parts that aren't drawn get a zero matrix (their vertices collapse to a point outside nothing). Returns the
-	// next part index - the same depth-first order build() numbered the parts in.
-	private static int walk(net.minecraft.client.model.geom.ModelPart part, float[] out, int index, boolean parentEntered) {
+	// cubes. Parts that aren't drawn get a zero matrix (their vertices collapse to one point). Writes three rows per part
+	// at {@code base + index * 12}; returns the next part index - the same depth-first order build() numbered them in.
+	private static int walk(net.minecraft.client.model.geom.ModelPart part, int base, int index, boolean parentEntered) {
 		var access = (net.veloclient.velo.client.mixin.TurboEntityPartAccessor) (Object) part;
 		var cubes = access.velo$cubes();
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
-		if (enter) {
+		int o = base + my * 12;
+		if (my >= walkLimit) {
+			mirrored = true; // more parts than the mesh holds: let vanilla draw it
+		} else if (enter) {
 			POSE.pushPose();
 			part.translateAndRotate(POSE);
-			if (!part.skipDraw && my < MAX_PARTS) {
-				var last = POSE.last();
-				if (last.pose().determinant3x3() < 0f) {
+			if (!part.skipDraw) {
+				org.joml.Matrix4f m = POSE.last().pose();
+				if (m.determinant3x3() < 0f) {
 					mirrored = true;
 				}
-				last.pose().get(out, my * 16);
-				SCRATCH.set(last.normal());
-				SCRATCH.get(out, MAX_PARTS * 16 + my * 16);
-			} else if (my < MAX_PARTS) {
-				zero(out, my);
+				float[] d = data;
+				d[o] = m.m00();
+				d[o + 1] = m.m10();
+				d[o + 2] = m.m20();
+				d[o + 3] = m.m30();
+				d[o + 4] = m.m01();
+				d[o + 5] = m.m11();
+				d[o + 6] = m.m21();
+				d[o + 7] = m.m31();
+				d[o + 8] = m.m02();
+				d[o + 9] = m.m12();
+				d[o + 10] = m.m22();
+				d[o + 11] = m.m32();
+			} else {
+				java.util.Arrays.fill(data, o, o + 12, 0f);
 			}
-		} else if (my < MAX_PARTS) {
-			zero(out, my);
+		} else {
+			java.util.Arrays.fill(data, o, o + 12, 0f);
 		}
 		for (var child : children.values()) {
-			index = walk(child, out, index, enter);
+			index = walk(child, base, index, enter);
 		}
-		if (enter) {
+		if (enter && my < walkLimit) {
 			POSE.popPose();
 		}
 		return index;
 	}
 
-	private static void zero(float[] out, int part) {
-		java.util.Arrays.fill(out, part * 16, part * 16 + 16, 0f);
-		java.util.Arrays.fill(out, MAX_PARTS * 16 + part * 16, MAX_PARTS * 16 + part * 16 + 16, 0f);
-	}
-
-	private static int numberParts(net.minecraft.client.model.geom.ModelPart part, java.util.List<net.minecraft.client.model.geom.ModelPart> out) {
+	private static void numberParts(net.minecraft.client.model.geom.ModelPart part, java.util.List<net.minecraft.client.model.geom.ModelPart> out) {
 		out.add(part);
 		for (var child : ((net.veloclient.velo.client.mixin.TurboEntityPartAccessor) (Object) part).velo$children().values()) {
 			numberParts(child, out);
 		}
-		return out.size();
 	}
 
 	private static Mesh build(net.minecraft.client.model.Model<?> model) {
 		java.util.List<net.minecraft.client.model.geom.ModelPart> parts = new java.util.ArrayList<>();
 		numberParts(model.root(), parts);
-		if (parts.size() > MAX_PARTS || parts.size() == 0) {
+		if (parts.size() > MAX_PARTS || parts.isEmpty()) {
 			return UNSUPPORTED;
 		}
 		int cubes = 0;
 		for (var part : parts) {
+			if (part.getClass() != net.minecraft.client.model.geom.ModelPart.class) {
+				return UNSUPPORTED; // a mod's own part type may draw differently
+			}
 			cubes += ((net.veloclient.velo.client.mixin.TurboEntityPartAccessor) (Object) part).velo$cubes().size();
 		}
 		if (cubes == 0) {
 			return UNSUPPORTED;
 		}
+		int stride = HEADER + parts.size() * 3;
 		var bytes = new com.mojang.blaze3d.vertex.ByteBufferBuilder(cubes * 6 * 4 * STRIDE + 256);
 		try {
 			var builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes, com.mojang.blaze3d.PrimitiveTopology.QUADS,
@@ -229,12 +406,15 @@ public final class GpuModelMeshes {
 			var identity = IDENTITY.last();
 			for (int i = 0; i < parts.size(); i++) {
 				for (var cube : ((net.veloclient.velo.client.mixin.TurboEntityPartAccessor) (Object) parts.get(i)).velo$cubes()) {
-					// the part number rides in the overlay slot (u = part); the real overlay comes from the uniform
-					cube.compile(identity, builder, net.minecraft.util.LightCoordsUtil.FULL_BRIGHT, i, -1);
+					// the overlay slot carries (part, stride); light, overlay and tint come from the instance data
+					cube.compile(identity, builder, 0, i | stride << 16, -1);
 				}
 			}
-			try (var data = builder.buildOrThrow()) {
-				java.nio.ByteBuffer vb = data.vertexBuffer();
+			try (var built = builder.build()) {
+				if (built == null) {
+					return UNSUPPORTED;
+				}
+				java.nio.ByteBuffer vb = built.vertexBuffer();
 				int vertices = vb.remaining() / STRIDE;
 				if (vertices % 4 != 0 || vertices == 0) {
 					return UNSUPPORTED;
@@ -242,6 +422,8 @@ public final class GpuModelMeshes {
 				Mesh mesh = new Mesh();
 				mesh.quadCount = vertices / 4;
 				mesh.partCount = parts.size();
+				mesh.stride = stride;
+				mesh.id = nextMeshId++;
 				mesh.centres = new float[mesh.quadCount * 3];
 				mesh.quadPart = new int[mesh.quadCount];
 				int base = vb.position();
@@ -256,9 +438,9 @@ public final class GpuModelMeshes {
 					mesh.centres[q * 3] = cx / 4f;
 					mesh.centres[q * 3 + 1] = cy / 4f;
 					mesh.centres[q * 3 + 2] = cz / 4f;
-					mesh.quadPart[q] = Math.min(MAX_PARTS - 1, vb.getShort(base + q * 4 * STRIDE + 24) & 0xFFFF);
+					mesh.quadPart[q] = vb.getShort(base + q * 4 * STRIDE + 24) & 0xFFFF;
 				}
-				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo model mesh",
+				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo GPU entity mesh",
 						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, vb);
 				return mesh;
 			}
@@ -267,179 +449,464 @@ public final class GpuModelMeshes {
 		}
 	}
 
+	// ---------------------------------------------------------------- render types -> twin pipelines
+
+	private static final net.minecraft.resources.Identifier ENTITY_VSH = net.minecraft.resources.Identifier.withDefaultNamespace("core/entity");
+	private static final net.minecraft.resources.Identifier GLINT_VSH = net.minecraft.resources.Identifier.withDefaultNamespace("core/glint");
+	private static com.mojang.blaze3d.pipeline.BindGroupLayout veloLayout;
+
+	private static Kind kind(net.minecraft.client.renderer.rendertype.RenderType type) {
+		var vanilla = type.pipeline();
+		if (type.isOutline() || type.primitiveTopology() != com.mojang.blaze3d.PrimitiveTopology.QUADS) {
+			return noKind(type, "outline / topology");
+		}
+		boolean glint = GLINT_VSH.equals(vanilla.getVertexShader());
+		if (!glint && !(ENTITY_VSH.equals(vanilla.getVertexShader()) && type.format() == com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY)) {
+			return noKind(type, "shader " + vanilla.getVertexShader() + " / format " + type.format());
+		}
+		// the binding array has a slot per possible vertex buffer: only binding 0 may be used
+		var bindings = vanilla.getVertexFormatBindings();
+		for (int i = 1; i < bindings.length; i++) {
+			if (bindings[i] != null) {
+				return noKind(type, "extra vertex binding " + i);
+			}
+		}
+		var twin = TWINS.get(vanilla);
+		if (twin == null) {
+			twin = twin(vanilla, glint);
+			var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(twin);
+			if (compiled == null || !compiled.isValid()) {
+				throw new IllegalStateException("Velo GPU entity pipeline for " + vanilla.getLocation() + " doesn't compile");
+			}
+			TWINS.put(vanilla, twin);
+		}
+		Kind k = new Kind();
+		k.twin = twin;
+		k.blended = type.hasBlending();
+		k.sorted = type.sortOnUpload();
+		k.id = nextKindId++;
+		return k;
+	}
+
+	private static Kind noKind(net.minecraft.client.renderer.rendertype.RenderType type, String why) {
+		if (PROFILE) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU entities: {} stays vanilla ({})", type, why);
+		}
+		return NO_KIND;
+	}
+
+	private static com.mojang.blaze3d.pipeline.RenderPipeline twin(com.mojang.blaze3d.pipeline.RenderPipeline v, boolean glint) {
+		if (veloLayout == null) {
+			veloLayout = com.mojang.blaze3d.pipeline.BindGroupLayout.builder()
+					.withUniform("VeloBatch", com.mojang.blaze3d.shaders.UniformType.UNIFORM_BUFFER)
+					.withUniform("VeloInstances", com.mojang.blaze3d.shaders.UniformType.TEXEL_BUFFER, com.mojang.blaze3d.GpuFormat.RGBA32_FLOAT)
+					.build();
+		}
+		var loc = v.getLocation();
+		var b = com.mojang.blaze3d.pipeline.RenderPipeline.builder()
+				.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "pipeline/gpu_entity/" + loc.getNamespace() + "/" + loc.getPath()))
+				.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/entity_gpu"))
+				.withFragmentShader(v.getFragmentShader());
+		var defines = v.getShaderDefines();
+		for (var e : defines.values().entrySet()) {
+			String value = e.getValue();
+			try {
+				b.withShaderDefine(e.getKey(), Integer.parseInt(value));
+			} catch (NumberFormatException notInt) {
+				b.withShaderDefine(e.getKey(), Float.parseFloat(value));
+			}
+		}
+		for (String flag : defines.flags()) {
+			b.withShaderDefine(flag);
+		}
+		if (glint) {
+			b.withShaderDefine("VELO_GLINT");
+		}
+		for (var layout : v.getBindGroupLayouts()) {
+			b.withBindGroupLayout(layout);
+		}
+		b.withBindGroupLayout(veloLayout);
+		var targets = v.getColorTargetStates();
+		for (int i = 0; i < targets.length; i++) {
+			if (targets[i] != null) {
+				b.withColorTargetState(i, targets[i]);
+			} else {
+				b.withUnusedColorTargetState(i);
+			}
+		}
+		b.withDepthStencilState(java.util.Optional.ofNullable(v.getDepthStencilState()));
+		b.withPolygonMode(v.getPolygonMode());
+		b.withCull(v.isCull());
+		b.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY);
+		b.withPrimitiveTopology(com.mojang.blaze3d.PrimitiveTopology.QUADS);
+		return b.build();
+	}
+
 	// ---------------------------------------------------------------- drawing
 
-	private static com.mojang.blaze3d.buffers.GpuBuffer partsBuffer;
+	private static final class Draw {
+		Kind kind;
+		net.minecraft.client.renderer.rendertype.RenderType type;
+		Mesh mesh;
+		int base;          // first texel
+		int instances;
+		int firstIndex;    // sorted draws: into the sorted index buffer; -1 = sequential quads
+		int slot;          // VeloBatch slot
+		net.minecraft.client.renderer.rendertype.PreparedRenderType prepared;
+	}
+
+	private static final java.util.ArrayList<Draw> OPAQUE = new java.util.ArrayList<>();
+	private static final java.util.ArrayList<Draw> BLENDED = new java.util.ArrayList<>();
+	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static com.mojang.blaze3d.buffers.GpuBuffer instanceBuffer;
+	private static com.mojang.blaze3d.buffers.GpuBuffer batchBuffer;
 	private static com.mojang.blaze3d.buffers.GpuBuffer sortedIndices;
-	private static java.nio.ByteBuffer partBytes;
+	private static java.nio.ByteBuffer instanceBytes;
+	private static java.nio.ByteBuffer batchBytes;
 	private static java.nio.ByteBuffer indexBytes;
+	private static float[] ordered = new float[1 << 16];
+	private static long[] keys = new long[256];
 	private static int[] order = new int[1024];
 	private static int[] spare = new int[1024];
 	private static int[] bits = new int[1024];
 	private static final int[] COUNT = new int[2048];
+	private static com.mojang.blaze3d.buffers.GpuBuffer sequential;
+	private static com.mojang.blaze3d.IndexType sequentialType;
+	private static int align;
 
+	// Draws this frame's opaque (false) or blended (true) instances - after vanilla's model group of that phase.
 	public static void flush(boolean translucentPhase) {
-		if (PROFILE) {
-			long now = System.nanoTime();
-			if (now - lastLog > 10_000_000_000L) {
-				lastLog = now;
-				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU model meshes: {} draws, {} meshes built, {} kept, failed {}", drawn, built, MESHES.size(), failed);
-				drawn = 0;
-				built = 0;
-			}
-		}
-		if (PENDING.isEmpty() || !translucentPhase) {
-			return; // entity_translucent only: drawn with its translucent group
+		if (count == 0) {
+			return;
 		}
 		if (failed || offscreen()) {
-			recycleAll();
+			reset();
 			return;
 		}
 		try {
-			draw();
+			if (!prepared) {
+				prepareFrame();
+			}
+			drawList(OPAQUE);
+			if (translucentPhase) {
+				drawList(BLENDED);
+			}
 		} catch (Throwable t) {
 			fail(t);
-		} finally {
-			recycleAll();
+			reset();
 		}
 	}
 
+	// End of the feature pass: anything a phase didn't draw, then the next frame starts empty.
 	public static void flushAll() {
-		flush(true);
+		if (count > 0 && !failed && !offscreen()) {
+			try {
+				if (!prepared) {
+					prepareFrame();
+				}
+				drawList(OPAQUE);
+				drawList(BLENDED);
+			} catch (Throwable t) {
+				fail(t);
+			}
+		}
+		if (PROFILE && count > 0) {
+			statFrames++;
+			statInstances += count;
+			long now = System.nanoTime();
+			if (now - lastLog > 10_000_000_000L) {
+				lastLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU entities: {} instances / {} draws per frame, {} meshes ({} new), failed {}",
+						statInstances / Math.max(1, statFrames), statDraws / Math.max(1, statFrames), MESHES.size(), built, failed);
+				statFrames = 0;
+				statInstances = 0;
+				statDraws = 0;
+				built = 0;
+			}
+		}
+		reset();
 	}
 
-	private static void draw() {
-		java.util.List<Draw> list = new java.util.ArrayList<>(PENDING);
-		list.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+	private static void reset() {
+		for (Draw d : OPAQUE) {
+			recycle(d);
+		}
+		for (Draw d : BLENDED) {
+			recycle(d);
+		}
+		OPAQUE.clear();
+		BLENDED.clear();
+		java.util.Arrays.fill(iMesh, 0, count, null);
+		java.util.Arrays.fill(iKind, 0, count, null);
+		java.util.Arrays.fill(iType, 0, count, null);
+		count = 0;
+		texels = 0;
+		prepared = false;
+	}
+
+	private static void recycle(Draw d) {
+		d.kind = null;
+		d.type = null;
+		d.mesh = null;
+		d.prepared = null;
+		if (SPARE.size() < 1024) {
+			SPARE.add(d);
+		}
+	}
+
+	private static Draw draw() {
+		Draw d = SPARE.poll();
+		return d != null ? d : new Draw();
+	}
+
+	// Batches (same mesh + render type, unsorted) become one instanced draw over consecutive instance data; sorted
+	// (translucent) instances one draw each, far to near. Uploads the instance data, the batch slots and the sorted
+	// indices, and prepares every render type - all before any pass opens.
+	private static void prepareFrame() {
+		prepared = true;
 		var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
-		int align = Math.max(16, device.getDeviceInfo().limits().minUniformOffsetAlignment());
-		int stride = (BLOCK_BYTES + align - 1) / align * align;
-		long partTotal = (long) stride * list.size();
-		if (partsBuffer == null || partsBuffer.size() < partTotal) {
-			if (partsBuffer != null) {
-				partsBuffer.close();
+		if (align == 0) {
+			align = Math.max(16, device.getDeviceInfo().limits().minUniformOffsetAlignment());
+		}
+		if (keys.length < count) {
+			keys = new long[count * 2];
+		}
+		if (ordered.length < texels * 4) {
+			ordered = new float[Math.max(ordered.length * 2, texels * 4)];
+		}
+		int sortedCount = 0;
+		int plain = 0;
+		for (int i = 0; i < count; i++) {
+			if (iKind[i].sorted) {
+				sortedCount++;
+			} else {
+				// kind ids and mesh ids are small: (kind, mesh, record order) in one long
+				keys[plain++] = (long) iKind[i].id << 42 | (long) iMesh[i].id << 21 | i;
 			}
-			partsBuffer = device.createBuffer(() -> "Velo model parts", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_UNIFORM
-					| com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, Math.max(stride * 64L, Long.highestOneBit(partTotal) << 1));
 		}
-		if (partBytes == null || partBytes.capacity() < partTotal) {
-			if (partBytes != null) {
-				org.lwjgl.system.MemoryUtil.memFree(partBytes);
+		java.util.Arrays.sort(keys, 0, plain);
+		int cursor = 0;
+		int maxQuads = 0;
+		Draw current = null;
+		long currentKey = -1;
+		for (int k = 0; k < plain; k++) {
+			int i = (int) (keys[k] & 0x1FFFFF);
+			long key = keys[k] >>> 21;
+			Mesh mesh = iMesh[i];
+			if (current == null || key != currentKey || current.instances >= MAX_INSTANCES) {
+				current = draw();
+				current.kind = iKind[i];
+				current.type = iType[i];
+				current.mesh = mesh;
+				current.base = cursor;
+				current.instances = 0;
+				current.firstIndex = -1;
+				(current.kind.blended ? BLENDED : OPAQUE).add(current);
+				currentKey = key;
+				maxQuads = Math.max(maxQuads, mesh.quadCount);
 			}
-			partBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(stride * 64L, partTotal * 2));
+			System.arraycopy(data, iTexel[i] * 4, ordered, cursor * 4, mesh.stride * 4);
+			cursor += mesh.stride;
+			current.instances++;
 		}
-		partBytes.clear();
-		java.nio.FloatBuffer partFloats = partBytes.asFloatBuffer();
-		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
-		org.joml.Matrix4f view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
-		int totalQuads = 0;
-		for (int i = 0; i < list.size(); i++) {
-			Draw d = list.get(i);
-			int c = d.color;
-			int o = d.overlay;
-			d.transforms = uniforms.writeTransform(view, new org.joml.Vector4f((c >> 16 & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c & 0xFF) / 255f, (c >>> 24) / 255f),
-					new org.joml.Vector3f(d.light & 0xFFFF, d.light >>> 16, (o & 0xFFFF) + (o >>> 16) * 16), new org.joml.Matrix4f());
-			// only the parts this model has: poses at the block's start, normal matrices from PartNormal[0] on (bulk copies)
-			int n = d.mesh.partCount * 16;
-			partFloats.position(i * stride / 4);
-			partFloats.put(d.parts, 0, n);
-			partFloats.position((i * stride + MAX_PARTS * 64) / 4);
-			partFloats.put(d.parts, MAX_PARTS * 16, n);
-			totalQuads += d.mesh.quadCount;
+		if (sortedCount > 0) {
+			int[] idx = new int[sortedCount];
+			int n = 0;
+			for (int i = 0; i < count; i++) {
+				if (iKind[i].sorted) {
+					idx[n++] = i;
+				}
+			}
+			// far to near (insertion sort: a few dozen players)
+			for (int a = 1; a < n; a++) {
+				int v = idx[a];
+				float dv = iDist[v];
+				int b = a - 1;
+				while (b >= 0 && iDist[idx[b]] < dv) {
+					idx[b + 1] = idx[b];
+					b--;
+				}
+				idx[b + 1] = v;
+			}
+			int totalQuads = 0;
+			for (int a = 0; a < n; a++) {
+				totalQuads += iMesh[idx[a]].quadCount;
+			}
+			long bytes = (long) totalQuads * 6 * 4;
+			if (indexBytes == null || indexBytes.capacity() < bytes) {
+				if (indexBytes != null) {
+					org.lwjgl.system.MemoryUtil.memFree(indexBytes);
+				}
+				indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
+			}
+			indexBytes.clear();
+			int written = 0;
+			for (int a = 0; a < n; a++) {
+				int i = idx[a];
+				Mesh mesh = iMesh[i];
+				Draw d = draw();
+				d.kind = iKind[i];
+				d.type = iType[i];
+				d.mesh = mesh;
+				d.base = cursor;
+				d.instances = 1;
+				d.firstIndex = written;
+				(d.kind.blended ? BLENDED : OPAQUE).add(d);
+				System.arraycopy(data, iTexel[i] * 4, ordered, cursor * 4, mesh.stride * 4);
+				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4);
+				written += mesh.quadCount * 6;
+				cursor += mesh.stride;
+			}
+			indexBytes.flip();
+			if (sortedIndices == null || sortedIndices.size() < bytes) {
+				if (sortedIndices != null) {
+					sortedIndices.close();
+				}
+				sortedIndices = device.createBuffer(() -> "Velo GPU entity sorted quads", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX
+						| com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, Math.max(64 * 1024, Long.highestOneBit(Math.max(1, bytes - 1)) << 1));
+			}
+			device.createCommandEncoder().writeToBuffer(sortedIndices.slice(0, indexBytes.remaining()), indexBytes);
 		}
-		partBytes.position(0).limit((int) partTotal);
-		device.createCommandEncoder().writeToBuffer(partsBuffer.slice(0, partTotal), partBytes);
-		int[] firstIndex = writeSortedIndices(list, totalQuads);
-		// prepare() writes uniforms: all of it before the pass opens
-		net.minecraft.client.renderer.rendertype.PreparedRenderType[] prepared = new net.minecraft.client.renderer.rendertype.PreparedRenderType[list.size()];
-		for (int i = 0; i < list.size(); i++) {
-			prepared[i] = list.get(i).type.prepare();
+		// instance data (texel buffer, bound whole)
+		long instBytes = (long) cursor * 16;
+		if (instanceBuffer == null || instanceBuffer.size() < instBytes) {
+			if (instanceBuffer != null) {
+				instanceBuffer.close();
+			}
+			long size = Math.min((long) MAX_TEXELS * 16, Math.max(64 * 1024, Long.highestOneBit(Math.max(1, instBytes - 1)) << 1));
+			instanceBuffer = device.createBuffer(() -> "Velo GPU entity instances", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER
+					| com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
 		}
-		var encoder = device.createCommandEncoder();
+		if (instanceBytes == null || instanceBytes.capacity() < instBytes) {
+			if (instanceBytes != null) {
+				org.lwjgl.system.MemoryUtil.memFree(instanceBytes);
+			}
+			instanceBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, instBytes));
+		}
+		instanceBytes.clear();
+		instanceBytes.asFloatBuffer().put(ordered, 0, cursor * 4);
+		instanceBytes.limit((int) instBytes);
+		device.createCommandEncoder().writeToBuffer(instanceBuffer.slice(0, instBytes), instanceBytes);
+		// one VeloBatch slot per draw: the draw's first texel
+		int draws = OPAQUE.size() + BLENDED.size();
+		long slotBytes = (long) draws * align;
+		if (batchBuffer == null || batchBuffer.size() < slotBytes) {
+			if (batchBuffer != null) {
+				batchBuffer.close();
+			}
+			batchBuffer = device.createBuffer(() -> "Velo GPU entity batches", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_UNIFORM
+					| com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, Math.max(align * 64L, Long.highestOneBit(Math.max(1, slotBytes - 1)) << 1));
+		}
+		if (batchBytes == null || batchBytes.capacity() < slotBytes) {
+			if (batchBytes != null) {
+				org.lwjgl.system.MemoryUtil.memFree(batchBytes);
+			}
+			batchBytes = org.lwjgl.system.MemoryUtil.memCalloc((int) Math.max(align * 64L, slotBytes * 2));
+		}
+		batchBytes.clear();
+		int slot = 0;
+		for (var list : java.util.List.of(OPAQUE, BLENDED)) {
+			for (Draw d : list) {
+				d.slot = slot;
+				batchBytes.putInt(slot * align, d.base);
+				slot++;
+				// prepare() writes uniforms: all of it before a pass opens
+				d.prepared = d.type.prepare();
+			}
+		}
+		batchBytes.position(0).limit((int) slotBytes);
+		device.createCommandEncoder().writeToBuffer(batchBuffer.slice(0, slotBytes), batchBytes);
+		if (maxQuads > 0) {
+			var seq = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.PrimitiveTopology.QUADS);
+			sequential = seq.getBuffer(maxQuads * 6); // grown here, outside any pass
+			sequentialType = seq.type();
+		}
+	}
+
+	// Back-to-front quad order for one instance (each quad's centre through its part's rows, like vanilla sorts the
+	// posed vertices), appended to indexBytes.
+	private static void writeSortedQuads(Mesh m, int partsAt) {
+		int q = m.quadCount;
+		if (order.length < q) {
+			order = new int[q * 2];
+			spare = new int[q * 2];
+			bits = new int[q * 2];
+		}
+		float[] p = data;
+		for (int i = 0; i < q; i++) {
+			int o = partsAt + m.quadPart[i] * 12;
+			float x = m.centres[i * 3], y = m.centres[i * 3 + 1], z = m.centres[i * 3 + 2];
+			float wx = p[o] * x + p[o + 1] * y + p[o + 2] * z + p[o + 3];
+			float wy = p[o + 4] * x + p[o + 5] * y + p[o + 6] * z + p[o + 7];
+			float wz = p[o + 8] * x + p[o + 9] * y + p[o + 10] * z + p[o + 11];
+			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
+			order[i] = i;
+		}
+		radixSort(q);
+		for (int i = q - 1; i >= 0; i--) {
+			int v = order[i] * 4;
+			indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
+		}
+	}
+
+	private static void drawList(java.util.ArrayList<Draw> list) {
+		if (list.isEmpty()) {
+			return;
+		}
+		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
 		com.mojang.blaze3d.systems.RenderPass pass = null;
 		Object passTarget = null;
-		var pipe = pipeline();
+		com.mojang.blaze3d.pipeline.RenderPipeline pipe = null;
+		com.mojang.blaze3d.buffers.GpuBuffer indices = null;
 		try {
-			for (int i = 0; i < list.size(); i++) {
-				Draw d = list.get(i);
-				var target = prepared[i].outputTarget().getRenderTarget();
+			for (Draw d : list) {
+				var prepared = d.prepared;
+				var target = prepared.outputTarget().getRenderTarget();
 				if (pass == null || target != passTarget) {
 					if (pass != null) {
 						pass.close();
 					}
-					pass = encoder.createRenderPass(() -> "Velo model meshes", target.getColorTextureView(), java.util.Optional.empty(),
+					pass = encoder.createRenderPass(() -> "Velo GPU entities", target.getColorTextureView(), java.util.Optional.empty(),
 							target.useDepth ? target.getDepthTextureView() : null, java.util.OptionalDouble.empty());
-					pass.setPipeline(pipe);
 					com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
-					pass.setIndexBuffer(sortedIndices, com.mojang.blaze3d.IndexType.INT);
+					pass.setUniform("VeloInstances", instanceBuffer);
 					passTarget = target;
+					pipe = null;
+					indices = null;
 				}
-				for (var texture : prepared[i].textures()) {
+				if (pipe != d.kind.twin) {
+					pipe = d.kind.twin;
+					pass.setPipeline(pipe);
+				}
+				var scissor = prepared.scissorState();
+				if (scissor.enabled()) {
+					pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+				} else {
+					pass.disableScissor();
+				}
+				for (var texture : prepared.textures()) {
 					pass.bindTexture(texture.name(), texture.textureView(), texture.sampler());
 				}
-				pass.setUniform("DynamicTransforms", d.transforms);
-				pass.setUniform("VeloParts", partsBuffer.slice((long) i * stride, BLOCK_BYTES));
+				pass.setUniform("DynamicTransforms", prepared.dynamicTransforms());
+				pass.setUniform("VeloBatch", batchBuffer.slice((long) d.slot * align, 16));
 				pass.setVertexBuffer(0, d.mesh.vertices.slice());
-				pass.drawIndexed(d.mesh.quadCount * 6, 1, firstIndex[i], 0, 0);
-				drawn++;
+				var want = d.firstIndex < 0 ? sequential : sortedIndices;
+				if (indices != want) {
+					pass.setIndexBuffer(want, d.firstIndex < 0 ? sequentialType : com.mojang.blaze3d.IndexType.INT);
+					indices = want;
+				}
+				pass.drawIndexed(d.mesh.quadCount * 6, d.instances, Math.max(0, d.firstIndex), 0, 0);
+				statDraws++;
 			}
 		} finally {
 			if (pass != null) {
 				pass.close();
 			}
+			for (Draw d : list) {
+				recycle(d);
+			}
+			list.clear();
 		}
-	}
-
-	// Back-to-front quad order per model (distances after each quad's part matrix, like vanilla sorts the posed vertices).
-	private static int[] writeSortedIndices(java.util.List<Draw> list, int totalQuads) {
-		var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
-		long bytes = (long) totalQuads * 6 * 4;
-		if (sortedIndices == null || sortedIndices.size() < bytes) {
-			if (sortedIndices != null) {
-				sortedIndices.close();
-			}
-			sortedIndices = device.createBuffer(() -> "Velo model mesh order", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX
-					| com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, Math.max(64 * 1024, Long.highestOneBit(Math.max(1, bytes - 1)) << 1));
-		}
-		if (indexBytes == null || indexBytes.capacity() < bytes) {
-			if (indexBytes != null) {
-				org.lwjgl.system.MemoryUtil.memFree(indexBytes);
-			}
-			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
-		}
-		indexBytes.clear();
-		int[] first = new int[list.size()];
-		int written = 0;
-		for (int di = 0; di < list.size(); di++) {
-			Draw d = list.get(di);
-			Mesh m = d.mesh;
-			int q = m.quadCount;
-			if (order.length < q) {
-				order = new int[q * 2];
-				spare = new int[q * 2];
-				bits = new int[q * 2];
-			}
-			float[] p = d.parts;
-			for (int i = 0; i < q; i++) {
-				int o = m.quadPart[i] * 16;
-				float x = m.centres[i * 3], y = m.centres[i * 3 + 1], z = m.centres[i * 3 + 2];
-				float wx = p[o] * x + p[o + 4] * y + p[o + 8] * z + p[o + 12];
-				float wy = p[o + 1] * x + p[o + 5] * y + p[o + 9] * z + p[o + 13];
-				float wz = p[o + 2] * x + p[o + 6] * y + p[o + 10] * z + p[o + 14];
-				bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
-				order[i] = i;
-			}
-			radixSort(q);
-			first[di] = written;
-			for (int i = q - 1; i >= 0; i--) {
-				int v = order[i] * 4;
-				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-			}
-			written += q * 6;
-		}
-		indexBytes.flip();
-		device.createCommandEncoder().writeToBuffer(sortedIndices.slice(0, indexBytes.remaining()), indexBytes);
-		return first;
 	}
 
 	private static void radixSort(int n) {
@@ -483,54 +950,22 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static void recycleAll() {
-		for (Draw d : PENDING) {
-			d.mesh = null;
-			d.type = null;
-			d.transforms = null;
-			if (SPARE.size() < 256) {
-				SPARE.add(d);
-			}
-		}
-		PENDING.clear();
-	}
-
-	private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline() {
-		if (pipeline == null) {
-			var parts = com.mojang.blaze3d.pipeline.BindGroupLayout.builder()
-					.withUniform("VeloParts", com.mojang.blaze3d.shaders.UniformType.UNIFORM_BUFFER).build();
-			pipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.veloclient.velo.client.mixin.GpuCosmeticsPipelinesAccessor.velo$entityBase())
-					.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "pipeline/model_translucent"))
-					.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/model_mesh"))
-					.withShaderDefine("ALPHA_CUTOUT", 0.1f)
-					.withShaderDefine("PER_FACE_LIGHTING")
-					.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
-					.withBindGroupLayout(parts)
-					.withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT))
-					.withCull(false)
-					.build();
-		}
-		return pipeline;
-	}
-
-	// A resource pack with its own entity shader keeps vanilla's path (Velo's own shader pack is fine: model_mesh.vsh
-	// writes what its entity.fsh reads).
+	// A resource pack or shader pack with its own entity shaders keeps vanilla's path (the twins copy vanilla's
+	// fragment shader but bring their own vertex shader - a pack's vertex shader would be skipped).
 	private static boolean packShaders() {
 		if (packShaders == null) {
 			var manager = net.minecraft.client.Minecraft.getInstance().getResourceManager();
 			boolean replaced = false;
-			for (String file : new String[] {"shaders/core/entity.vsh", "shaders/core/entity.fsh"}) {
+			for (String file : new String[] {"shaders/core/entity.vsh", "shaders/core/entity.fsh", "shaders/core/glint.vsh", "shaders/core/glint.fsh",
+					"shaders/include/light.glsl", "shaders/include/fog.glsl"}) {
 				var resource = manager.getResource(net.minecraft.resources.Identifier.withDefaultNamespace(file));
-				if (resource.isPresent()) {
-					String id = resource.get().sourcePackId();
-					if (!"vanilla".equals(id) && !id.contains("velo_shaders")) {
-						replaced = true;
-					}
+				if (resource.isPresent() && !"vanilla".equals(resource.get().sourcePackId())) {
+					replaced = true;
 				}
 			}
 			packShaders = replaced;
 			if (replaced) {
-				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU model meshes: a resource pack replaces core/entity - models stay on the normal path");
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU entities: a pack replaces the entity shaders - entities stay on the normal path");
 			}
 		}
 		return packShaders;
@@ -541,25 +976,31 @@ public final class GpuModelMeshes {
 				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
 	}
 
+	// Resource reload: shaders/packs may have changed, meshes are rebuilt on demand.
 	public static void clear() {
+		reset();
 		for (Mesh mesh : MESHES.values()) {
 			if (mesh != null && mesh.vertices != null) {
 				mesh.vertices.close();
 			}
 		}
 		MESHES.clear();
-		TYPE_OK.clear();
+		KINDS.clear();
+		TWINS.clear();
 		packShaders = null;
-		recycleAll();
 	}
 
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
-			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU model meshes failed - back to the normal path for this session", t);
+			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}
 	*///?} else {
+	public static boolean active() {
+		return false;
+	}
+
 	public static void clear() {
 	}
 	//?}
