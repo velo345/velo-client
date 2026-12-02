@@ -48,7 +48,7 @@ public abstract class TurboEntityHeldDrawMixin {
 	private void velo$drawModelMeshes(net.minecraft.client.renderer.feature.FeatureFrameContext context, net.minecraft.client.renderer.oit.OitStage stage,
 			com.mojang.renderpearl.api.commands.RenderPass pass, int index, java.util.List<?> submits, boolean translucent, CallbackInfo ci) {
 		if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
-			net.veloclient.velo.client.modules.performance.GpuModelMeshes.draw(context, stage, pass, translucent);
+			net.veloclient.velo.client.modules.performance.GpuModelMeshes.draw(context, stage, pass, submits, translucent);
 		}
 	}
 

@@ -1738,8 +1738,13 @@ public final class GpuModelMeshes {
 	// After vanilla drew a model group into {@code pass}: the opaque instances once (solid phase), the blended ones once in
 	// the classic translucent phase, or once per OIT stage with that stage's twins.
 	public static void draw(Object context, net.minecraft.client.renderer.oit.OitStage stage, com.mojang.renderpearl.api.commands.RenderPass pass,
-			boolean translucentPhase) {
+			java.util.List<?> submits, boolean translucentPhase) {
 		if (context != owner || owner == null || failed) {
+			return;
+		}
+		// only a group of the main passes: outline and water-mask groups run in passes of their own (other targets)
+		if (!submits.isEmpty() && submits.get(0) instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer.Submit<?> first
+				&& (first.renderType().isOutline() || first.renderType() == net.minecraft.client.renderer.rendertype.RenderTypes.waterMask())) {
 			return;
 		}
 		try {
