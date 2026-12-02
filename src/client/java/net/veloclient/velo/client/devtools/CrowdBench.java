@@ -68,10 +68,30 @@ public final class CrowdBench {
 				if (i % 9 == 4) {
 					player.setGlowingTag(true); // outline layer stays on vanilla's path
 				}
+				if (i % 5 == 2) {
+					// enchanted shield with a banner pattern (special model renderer: base + pattern sprite layers + glint)
+					player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, benchShield(client));
+				}
+				if (i % 6 == 1) {
+					var trident = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TRIDENT);
+					trident.set(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+					player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, trident);
+				}
 				crowd[i] = player;
 				place(player, i, n, cx, cz, true);
 				client.level.addEntity(player);
 			}
+		}
+		if (ticks == 130 && FREEZE) {
+			// the bench player's own offhand shield (first-person hand pass)
+			client.player.connection.sendCommand("item replace entity @s weapon.offhand with minecraft:shield[minecraft:enchantment_glint_override=true,minecraft:base_color=blue]");
+		}
+		if (ticks == 250 && Boolean.getBoolean("velo.benchOpenInventory")) {
+			client.player.connection.sendCommand("gamemode survival"); // the survival inventory has the 3D player preview
+		}
+		if (ticks == 262 && Boolean.getBoolean("velo.benchOpenInventory")) {
+			// GUI entity preview (offscreen picture-in-picture) over the crowd
+			client.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player));
 		}
 		if (crowd != null && ticks > 120) {
 			for (int i = 0; i < crowd.length; i++) {
@@ -87,6 +107,20 @@ public final class CrowdBench {
 				}
 			}
 		}
+	}
+
+	private static net.minecraft.world.item.ItemStack benchShield(net.minecraft.client.Minecraft client) {
+		var shield = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD);
+		shield.set(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+		shield.set(net.minecraft.core.component.DataComponents.BASE_COLOR, net.minecraft.world.item.DyeColor.RED);
+		try {
+			var patterns = client.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN);
+			shield.set(net.minecraft.core.component.DataComponents.BANNER_PATTERNS, new net.minecraft.world.level.block.entity.BannerPatternLayers.Builder()
+					.add(patterns.getOrThrow(net.minecraft.world.level.block.entity.BannerPatterns.STRIPE_BOTTOM), net.minecraft.world.item.DyeColor.YELLOW).build());
+		} catch (RuntimeException e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("bench banner pattern failed", e);
+		}
+		return shield;
 	}
 
 	// rings of 10 around the centre, every ring walking its own direction at ~walking speed (0.2 block per tick)

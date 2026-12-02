@@ -39,7 +39,9 @@ public final class GpuModelMeshes {
 	//? if >=26.2 && <26.3 {
 	/*private static final int HEADER = 3;               // texels in front of the parts (light/overlay, tint, uv transform)
 	private static final int MAX_PARTS = 128;
-	private static final int MAX_TEXELS = 1 << 16;     // OpenGL's guaranteed minimum texel buffer size (1 MiB of RGBA32F)
+	// 16 MiB of RGBA32F: far below what every GPU that passes the gate supports, and big enough that a whole spawn (base,
+	// trim and glint layers of the same armour) never splits between the GPU and vanilla (EQUAL depth would speckle)
+	private static final int MAX_TEXELS = 1 << 20;
 	private static final int STRIDE = 36;              // DefaultVertexFormat.ENTITY
 	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
 
@@ -182,12 +184,41 @@ public final class GpuModelMeshes {
 		if (gateReason == null) {
 			gateReason = FORCE ? "" : gate();
 			if (gateReason.isEmpty()) {
+				warmUp();
+			}
+			if (gateReason.isEmpty()) {
 				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU entities on ({})", net.veloclient.velo.client.util.GpuInfo.describe());
 			} else {
 				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU entities off: {}", gateReason);
 			}
 		}
 		return gateReason.isEmpty();
+	}
+
+	// Compiles the twins of the common entity pipelines at once (first activation, usually while the world loads) instead of
+	// one ~25 ms hitch per new entity type mid-play; a twin that doesn't compile turns the feature off for the session.
+	private static void warmUp() {
+		if (!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+			return;
+		}
+		try {
+			for (var vanilla : new com.mojang.blaze3d.pipeline.RenderPipeline[] {net.minecraft.client.renderer.RenderPipelines.ENTITY_SOLID,
+					net.minecraft.client.renderer.RenderPipelines.ENTITY_CUTOUT, net.minecraft.client.renderer.RenderPipelines.ENTITY_CUTOUT_CULL,
+					net.minecraft.client.renderer.RenderPipelines.ENTITY_TRANSLUCENT, net.minecraft.client.renderer.RenderPipelines.ARMOR_CUTOUT_NO_CULL,
+					net.minecraft.client.renderer.RenderPipelines.ARMOR_DECAL_CUTOUT_NO_CULL, net.minecraft.client.renderer.RenderPipelines.GLINT}) {
+				if (!TWINS.containsKey(vanilla)) {
+					var twin = twin(vanilla, GLINT_VSH.equals(vanilla.getVertexShader()));
+					var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(twin);
+					if (compiled == null || !compiled.isValid()) {
+						gateReason = "pipeline twin for " + vanilla.getLocation() + " doesn't compile";
+						return;
+					}
+					TWINS.put(vanilla, twin);
+				}
+			}
+		} catch (Throwable t) {
+			gateReason = "pipeline warm-up failed: " + t;
+		}
 	}
 
 	// Mods that draw or pose entity models themselves (their own part trees, per-vertex animation, extra geometry hooked
@@ -207,6 +238,10 @@ public final class GpuModelMeshes {
 				}
 			}
 			var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
+			// measured a clear win (avg and lows) on Vulkan; on OpenGL the crowd result was mixed (2026-12-02) - opt-in there
+			if (!info.backendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && !Boolean.getBoolean("velo.gpuEntitiesGl")) {
+				return "OpenGL backend (opt-in: -Dvelo.gpuEntitiesGl=true)";
+			}
 			boolean discrete = info.type() == com.mojang.blaze3d.systems.DeviceType.DISCRETE || AutoVulkan.goodVulkanGpu(info.name());
 			if (!discrete || !AutoVulkan.goodVulkanGpu(info.name())) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
