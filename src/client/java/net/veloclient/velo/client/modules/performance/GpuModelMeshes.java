@@ -108,7 +108,6 @@ public final class GpuModelMeshes {
 	private static final java.util.Map<net.minecraft.client.renderer.rendertype.RenderType, Kind> KINDS = new java.util.IdentityHashMap<>();
 	private static final java.util.Map<com.mojang.blaze3d.pipeline.RenderPipeline, com.mojang.blaze3d.pipeline.RenderPipeline> TWINS = new java.util.IdentityHashMap<>();
 	private static final java.util.Map<Class<?>, Boolean> MODEL_OK = new java.util.IdentityHashMap<>();
-	private static final com.mojang.blaze3d.vertex.PoseStack POSE = new com.mojang.blaze3d.vertex.PoseStack();
 	private static final com.mojang.blaze3d.vertex.PoseStack IDENTITY = new com.mojang.blaze3d.vertex.PoseStack();
 
 	// ---------------------------------------------------------------- this frame's instances (parallel arrays)
@@ -123,6 +122,15 @@ public final class GpuModelMeshes {
 	private static float[] iDist = new float[256];
 	private static boolean mirrored;
 	private static int walkLimit;
+	// the part walk's matrix stack (depth <= part count <= MAX_PARTS)
+	private static final org.joml.Matrix4f[] STACK = new org.joml.Matrix4f[MAX_PARTS + 2];
+	private static int depth;
+
+	static {
+		for (int i = 0; i < STACK.length; i++) {
+			STACK[i] = new org.joml.Matrix4f();
+		}
+	}
 	private static boolean prepared;
 
 	// stats (renderProfile)
@@ -296,7 +304,8 @@ public final class GpuModelMeshes {
 				d[at + 10] = 0f;
 				d[at + 11] = 0f;
 			}
-			POSE.last().set(submit.pose());
+			STACK[0].set(submit.pose().pose());
+			depth = 0;
 			mirrored = false;
 			walkLimit = mesh.partCount;
 			int parts = walk(model.root(), at + HEADER * 4, 0, true);
@@ -340,10 +349,17 @@ public final class GpuModelMeshes {
 		if (my >= walkLimit) {
 			mirrored = true; // more parts than the mesh holds: let vanilla draw it
 		} else if (enter) {
-			POSE.pushPose();
-			part.translateAndRotate(POSE);
+			// ModelPart.translateAndRotate on the pose alone (the shader derives normals itself): translate, ZYX rotation,
+			// scale - the same operations, without the normal matrix and quaternion PoseStack would also compute
+			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
+			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
+			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
+				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
+			}
+			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
+				m.scale(part.xScale, part.yScale, part.zScale);
+			}
 			if (!part.skipDraw) {
-				org.joml.Matrix4f m = POSE.last().pose();
 				if (m.determinant3x3() < 0f) {
 					mirrored = true;
 				}
@@ -370,7 +386,7 @@ public final class GpuModelMeshes {
 			index = walk(child, base, index, enter);
 		}
 		if (enter && my < walkLimit) {
-			POSE.popPose();
+			depth--;
 		}
 		return index;
 	}
