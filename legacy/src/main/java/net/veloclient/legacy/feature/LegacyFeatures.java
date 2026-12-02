@@ -189,7 +189,7 @@ final class LegacyFeatures {
 
 	static final class FpsDisplay extends TextModule {
 		FpsDisplay() {
-			super("fps-counter", "FPS Counter", "Shows current frames per second.", 0.005f, 0.01f);
+			super("fps-counter", "FPS Counter", "Shows current frames per second.", 0.005f, 0.008f);
 			was("fps");
 			enabled = true;
 		}
@@ -213,7 +213,7 @@ final class LegacyFeatures {
 		}
 
 		CpsDisplay() {
-			super("cps", "CPS", "Clicks per second (left | right).", 0.005f, 0.05f);
+			super("cps", "CPS", "Clicks per second (left | right).", 0.005f, 0.072f);
 			instance = this;
 			enabled = true;
 		}
@@ -247,7 +247,7 @@ final class LegacyFeatures {
 
 	static final class Keystrokes extends LegacyModule {
 		Keystrokes() {
-			super("keystrokes", "Keystrokes", "HUD", "Shows W A S D, mouse buttons and space - pressed keys light up.", true, true, 0.005f, 0.12f);
+			super("keystrokes", "Keystrokes", "HUD", "Shows W A S D, mouse buttons and space - pressed keys light up.", true, true, 0.005f, 0.205f);
 		}
 
 		private static void key(Minecraft mc, String label, int x, int y, int w, int h, boolean down) {
@@ -276,7 +276,7 @@ final class LegacyFeatures {
 		private final Setting.Toggle facing = add(new Setting.Toggle("Show Direction", true));
 
 		Coordinates() {
-			super("coordinates", "Coordinates", "Where you are (X Y Z) and which way you face.", 0.005f, 0.30f);
+			super("coordinates", "Coordinates", "Where you are (X Y Z) and which way you face.", 0.005f, 0.80f);
 		}
 
 		@Override
@@ -296,7 +296,7 @@ final class LegacyFeatures {
 
 	static final class PingDisplay extends TextModule {
 		PingDisplay() {
-			super("ping-display", "Ping Display", "Shows your connection latency to the server.", 0.005f, 0.09f);
+			super("ping-display", "Ping Display", "Shows your connection latency to the server.", 0.005f, 0.136f);
 			was("ping");
 		}
 
@@ -329,7 +329,7 @@ final class LegacyFeatures {
 		private boolean wasDown;
 
 		ReachDisplay() {
-			super("reach-display", "Reach Display", "How far away your last hit landed (blocks).", 0.005f, 0.34f);
+			super("reach-display", "Reach Display", "How far away your last hit landed (blocks).", 0.005f, 0.555f);
 			category = "PvP";
 		}
 
@@ -357,7 +357,7 @@ final class LegacyFeatures {
 		private final Setting.Toggle showDurability = add(new Setting.Toggle("Show Durability", true));
 
 		ArmorStatus() {
-			super("armor-durability", "Armor & Durability", "HUD", "Shows each equipped armor piece's durability, and your held item.", true, true, 0.005f, 0.42f);
+			super("armor-durability", "Armor & Durability", "HUD", "Shows each equipped armor piece's durability, and your held item.", true, true, 0.925f, 0.02f);
 			was("armor-status");
 		}
 
@@ -404,7 +404,7 @@ final class LegacyFeatures {
 
 	static final class PotionStatus extends LegacyModule {
 		PotionStatus() {
-			super("potion-timers", "Potion Effect Timers", "HUD", "Shows active potion effects with icon and remaining duration.", true, true, 0.005f, 0.60f);
+			super("potion-timers", "Potion Effect Timers", "HUD", "Shows active potion effects with icon and remaining duration.", true, true, 0.005f, 0.625f);
 			was("potion-status");
 		}
 

@@ -37,7 +37,7 @@ public final class MoreModules {
 		final Setting.Toggle background = add(new Setting.Toggle("Show Background", true));
 
 		HeldItem() {
-			super("held-item", "Held Item", "HUD", "Shows the icon and count of the item in your hand.", true, false, 0.47f, 0.8f);
+			super("held-item", "Held Item", "HUD", "Shows the icon and count of the item in your hand.", true, false, 0.25f, 0.905f);
 		}
 
 		@Override
@@ -62,7 +62,7 @@ public final class MoreModules {
 		final Setting.Toggle background = add(new Setting.Toggle("Background", true));
 
 		ServerDisplay() {
-			super("server-display", "Server Display", "HUD", "Shows the server's IP on the HUD - great for videos and screenshots.", true, false, 0.005f, 0.2f);
+			super("server-display", "Server Display", "HUD", "Shows the server's IP on the HUD - great for videos and screenshots.", true, false, 0.25f, 0.06f);
 		}
 
 		@Override
@@ -89,7 +89,7 @@ public final class MoreModules {
 		final Setting.Toggle accentBar = add(new Setting.Toggle("Accent Bar", true));
 
 		ModuleList() {
-			super("module-list", "Module List", "HUD", "Lists the modules you have turned on, right on the HUD.", true, false, 0.86f, 0.01f);
+			super("module-list", "Module List", "HUD", "Lists the modules you have turned on, right on the HUD.", true, false, 0.80f, 0.25f);
 		}
 
 		@Override
@@ -136,7 +136,7 @@ public final class MoreModules {
 
 		CustomText() {
 			super("custom-text", "Custom Text", "HUD", "Your own text on the HUD with live placeholders: {fps} {ping} {cps} {x} {y} {z} {server} {time} {combo} {name}.",
-					true, false, 0.005f, 0.25f);
+					true, false, 0.25f, 0.11f);
 		}
 
 		@Override
@@ -179,7 +179,7 @@ public final class MoreModules {
 		private double speed;
 
 		Speed() {
-			super("speed-hud", "Speed", "Utility", "Shows how fast you're moving in blocks per second.", true, false, 0.005f, 0.46f);
+			super("speed-hud", "Speed", "Utility", "Shows how fast you're moving in blocks per second.", true, false, 0.005f, 0.86f);
 		}
 
 		@Override
@@ -215,7 +215,7 @@ public final class MoreModules {
 		private double rate;
 
 		MemoryMonitor() {
-			super("memory-monitor", "Memory & GC Monitor", "Performance", "Shows Java heap usage and how fast the game allocates memory.", true, false, 0.005f, 0.16f);
+			super("memory-monitor", "Memory & GC Monitor", "Performance", "Shows Java heap usage and how fast the game allocates memory.", true, false, 0.25f, 0.008f);
 		}
 
 		@Override

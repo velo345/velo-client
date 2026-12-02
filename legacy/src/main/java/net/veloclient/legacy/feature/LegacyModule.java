@@ -20,6 +20,9 @@ public abstract class LegacyModule {
 	public float hy;
 	/** HUD size (the corner handle in the editor), 0.5 - 3. */
 	public float scale = 1f;
+	/** Size drawn last frame (GUI units, scale applied): keeps the element on screen. */
+	int lastW;
+	int lastH;
 	final float defaultX;
 	final float defaultY;
 	/** Ids this module had in older 1.8.9 builds: their saved settings are still read. */

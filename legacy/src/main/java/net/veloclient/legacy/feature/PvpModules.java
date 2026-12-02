@@ -46,7 +46,7 @@ public final class PvpModules {
 		final Setting.Toggle background = add(new Setting.Toggle("Show Background", true));
 
 		ComboCounter() {
-			super("combo-counter", "Combo Counter", "PvP", "Counts the hits you land in a row without getting hit back.", true, false, 0.005f, 0.38f);
+			super("combo-counter", "Combo Counter", "PvP", "Counts the hits you land in a row without getting hit back.", true, false, 0.005f, 0.49f);
 		}
 
 		@Override
@@ -74,7 +74,7 @@ public final class PvpModules {
 		final Setting.Slider hold = add(new Setting.Slider("Keep Showing After Hit (s)", 1, 15, 1, 5, "s"));
 
 		TargetHud() {
-			super("target-hud", "Target HUD", "PvP", "Shows the player you're fighting: health, armor, distance and who's winning.", true, false, 0.55f, 0.6f);
+			super("target-hud", "Target HUD", "PvP", "Shows the player you're fighting: health, armor, distance and who's winning.", true, false, 0.58f, 0.56f);
 		}
 
 		@Override
@@ -190,7 +190,7 @@ public final class PvpModules {
 		private static final ItemStack ICON = new ItemStack(Items.POTION, 1, 16421);
 
 		PotCounter() {
-			super("pot-counter", "Pot Counter", "PvP", "Shows how many healing splash potions you have left.", true, false, 0.005f, 0.5f);
+			super("pot-counter", "Pot Counter", "PvP", "Shows how many healing splash potions you have left.", true, false, 0.70f, 0.905f);
 		}
 
 		@Override
@@ -230,7 +230,7 @@ public final class PvpModules {
 		private static final ItemStack ICON = new ItemStack(Items.ARROW);
 
 		ArrowCounter() {
-			super("arrow-counter", "Arrow Counter", "PvP", "Shows how many arrows you have left.", true, false, 0.005f, 0.55f);
+			super("arrow-counter", "Arrow Counter", "PvP", "Shows how many arrows you have left.", true, false, 0.78f, 0.905f);
 		}
 
 		@Override

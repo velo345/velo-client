@@ -241,8 +241,9 @@ public final class Modules {
 
 	/** Draws {@code m} at its saved place (kept on screen) and returns {x, y, w, h}. */
 	public static int[] drawAt(Minecraft mc, LegacyModule m, int sw, int sh, boolean preview) {
-		int x = Math.round(m.hx * sw);
-		int y = Math.round(m.hy * sh);
+		// kept on screen: a saved spot from a bigger window, or a default near the edge, never pushes it off
+		int x = Math.max(0, Math.min(Math.round(m.hx * sw), sw - m.lastW));
+		int y = Math.max(0, Math.min(Math.round(m.hy * sh), sh - m.lastH));
 		GlStateManager.enableBlend();
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
 		float s = m.scale;
@@ -260,7 +261,9 @@ public final class Modules {
 			GlStateManager.enableAlphaTest();
 			GlStateManager.color4f(1f, 1f, 1f, 1f);
 		}
-		return new int[] {x, y, Math.round(size[0] * s), Math.round(size[1] * s)};
+		m.lastW = Math.round(size[0] * s);
+		m.lastH = Math.round(size[1] * s);
+		return new int[] {x, y, m.lastW, m.lastH};
 	}
 
 	public static LegacyModule find(String id) {

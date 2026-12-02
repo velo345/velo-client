@@ -26,7 +26,8 @@
 		"FovModifierMixin",
 		"ChatGuiMixin",
 		"HitboxMixin",
-		"ZoomScrollMixin"
+		"ZoomScrollMixin",
+		"PauseMenuMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

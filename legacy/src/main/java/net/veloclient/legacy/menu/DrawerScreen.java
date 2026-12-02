@@ -37,8 +37,8 @@ public final class DrawerScreen extends Screen {
 	private static final float ROW = 26f;
 
 	// no blur on 1.8 - the glass is a little denser than the modern one so text stays readable over the world
-	private static final int GLASS = 0xB8141417;
-	private static final int GLASS_FULL = 0xD0141418;
+	private static final int GLASS = 0xE2141417;
+	private static final int GLASS_FULL = 0xEC141418;
 	private static final int WHITE = 0xFFFFFFFF;
 	private static final int TEXT_1 = 0xEBFFFFFF;
 	private static final int TEXT_2 = 0xB8FFFFFF;
@@ -293,7 +293,8 @@ public final class DrawerScreen extends Screen {
 		Gfx.dev = gs;
 		renderHud(mouseX, mouseY, hudAlpha);
 
-		// the drawer (own units)
+		// the drawer (own units) - over the HUD's item icons, which wrote depth
+		GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
 		hits.clear();
 		GlStateManager.pushMatrix();
 		float k = unitPx / gs;
@@ -1418,7 +1419,7 @@ public final class DrawerScreen extends Screen {
 		}
 		if (chr >= 32 && chr != 127 && search.length() < 40 && (open || expanded)) {
 			// the search is always focused: typing jumps back to Home (the panel) with results
-			if (search.length() == 0 && !expanded && page().kind() != Kind.HOME) {
+			if (search.length() == 0 && page().kind() != Kind.HOME && (!expanded || page().kind() == Kind.MODULE)) {
 				home();
 			}
 			search.append(chr);
@@ -1437,6 +1438,44 @@ public final class DrawerScreen extends Screen {
 				minecraft.openScreen(null);
 			}
 		}
+	}
+
+	// ---------------------------------------------------------------- dev tour (LegacyTour)
+
+	/** Dev tour: shows a category page, a module page, the full menu or selects a HUD element. */
+	public void tour(String what, String arg) {
+		switch (what) {
+			case "category" -> {
+				home();
+				for (Cat c : CATS) {
+					if (c.name().equals(arg)) {
+						go(new Page(Kind.CATEGORY, c, null));
+					}
+				}
+			}
+			case "module" -> {
+				LegacyModule m = Modules.find(arg);
+				if (m != null) {
+					home();
+					go(new Page(Kind.CATEGORY, catOf(m), null));
+					go(new Page(Kind.MODULE, catOf(m), m));
+				}
+			}
+			case "select" -> selected = Modules.find(arg);
+			case "full" -> setExpanded(true);
+			case "home" -> home();
+			case "panel" -> setExpanded(false);
+			case "search" -> {
+				search.setLength(0);
+				search.append(arg);
+				if (!arg.isEmpty() && page().kind() == Kind.MODULE) {
+					home();
+				}
+			}
+			default -> {
+			}
+		}
+		trans = 1f;
 	}
 
 	@Override
