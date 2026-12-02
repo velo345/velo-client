@@ -125,8 +125,10 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	/**
 	 * Velo Turbo "Multi-Core Entity Prep" (26.x): mob render states are extracted on a few helper threads plus the render
 	 * thread (see ParallelExtract). Never active with fewer than 4 cores or little RAM; -Dvelo.noParallelExtract=true kills it.
+	 * Opt-in (experimental) until a quiet-machine benchmark confirms the adaptive choice: forced on, a crowd while flying
+	 * measured slightly slower (2026-12-02). -Dvelo.parallelExtract=true turns it on for tests.
 	 */
-	public static volatile boolean parallelExtract = true;
+	public static volatile boolean parallelExtract = Boolean.getBoolean("velo.parallelExtract");
 	/**
 	 * Velo Turbo "GPU Entities" (26.2): entity models drawn from meshes kept on the graphics card, only part matrices
 	 * uploaded per frame (see GpuModelMeshes). Only on known dedicated GPUs and without mods that render entities
@@ -662,7 +664,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 						v -> VideoOptions.setChunkFade(v ? 0.75 : 0.0)),
 				new ConfigField.HeaderField("Velo Engine"),
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
-				new ConfigField.ToggleField("Multi-Core Entity Prep (26.x, 4+ cores)", () -> parallelExtract, v -> parallelExtract = v),
+				new ConfigField.ToggleField("Multi-Core Entity Prep (experimental, 26.x, 4+ cores)", () -> parallelExtract, v -> parallelExtract = v),
 				new ConfigField.ToggleField("GPU Entities (models drawn on the graphics card)", () -> gpuEntities, v -> gpuEntities = v),
 				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
 				// (Velo's HUD frame cache and Gnetum's HUD framebuffer included, see HudFrameCache.allowed / HudCacheTuner).
