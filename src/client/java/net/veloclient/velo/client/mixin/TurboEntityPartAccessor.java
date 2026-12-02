@@ -1,12 +1,12 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*import org.spongepowered.asm.mixin.gen.Accessor;
 *///?}
 
 /** A model part's own cubes and its children (private in Mojang's names) - GpuModelMeshes walks the part tree. */
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*@Mixin(net.minecraft.client.model.geom.ModelPart.class)
 public interface TurboEntityPartAccessor {
 
@@ -19,6 +19,6 @@ public interface TurboEntityPartAccessor {
 *///?} else {
 @Mixin(targets = "net.minecraft.client.Minecraft")
 public interface TurboEntityPartAccessor {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+	// 26.2+ only (VeloMixinPlugin skips it elsewhere).
 }
 //?}

@@ -199,10 +199,14 @@ tasks.named<ProcessResources>("processClientResources") {
 		exclude("assets/velo-client/shaders/core/held_mesh*.vsh")
 		exclude("assets/velo-client/shaders/core/model_mesh*.vsh")
 	}
-	// GPU entities (GpuModelMeshes) are 26.2-only: no other jar ships their vertex shader (an unused shader whose import
-	// is missing would fail the whole resource reload there)
+	// GPU entities (GpuModelMeshes) run on 26.2 and 26.3, each with its own vertex shader: no other jar ships one (an unused
+	// shader whose import is missing would fail the whole resource reload there)
 	if (sc.current.version != "26.2") {
-		exclude("assets/velo-client/shaders/core/entity_gpu*.vsh")
+		exclude("assets/velo-client/shaders/core/entity_gpu.vsh")
+	}
+	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
+	if (sc.current.version != "26.3") {
+		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
 	}
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {

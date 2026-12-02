@@ -6,11 +6,15 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+*///?} else if >=26.3 {
+/*import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 *///?}
 
 /**
  * Velo Turbo GPU item meshes, the drawing side: right after vanilla drew an item group (same phase, same targets), and
- * at the end of the feature pass for anything a group didn't draw. 26.2 (VeloMixinPlugin).
+ * at the end of the feature pass for anything a group didn't draw. 26.2; 26.3 draws GPU entities only (VeloMixinPlugin).
  */
 //? if >=26.2 && <26.3 {
 /*@Mixin(net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer.class)
@@ -32,6 +36,26 @@ public abstract class TurboEntityHeldDrawMixin {
 			GpuHeldMeshes.flushAll();
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		}
+	}
+}
+*///?} else if >=26.3 {
+/*// 26.3: vanilla hands each group the open pass (and the OIT stage); GPU entities draw into it. Held meshes stay CPU there.
+@Mixin(net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer.class)
+public abstract class TurboEntityHeldDrawMixin {
+
+	@Inject(method = "executeGroup", at = @At("TAIL"), require = 0)
+	private void velo$drawModelMeshes(net.minecraft.client.renderer.feature.FeatureFrameContext context, net.minecraft.client.renderer.oit.OitStage stage,
+			com.mojang.renderpearl.api.commands.RenderPass pass, int index, java.util.List<?> submits, boolean translucent, CallbackInfo ci) {
+		if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuModelMeshes.draw(context, stage, pass, translucent);
+		}
+	}
+
+	@Inject(method = "finishExecute", at = @At("TAIL"), require = 0)
+	private void velo$endModelMeshes(net.minecraft.client.renderer.feature.FeatureFrameContext context, CallbackInfo ci) {
+		if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuModelMeshes.finish(context);
 		}
 	}
 }

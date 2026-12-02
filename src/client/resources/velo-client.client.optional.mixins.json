@@ -160,6 +160,7 @@
 		"TurboEntityHeldMeshMixin",
 		"TurboEntityHeldDrawMixin",
 		"TurboEntityModelMeshMixin",
+		"TurboEntityFrameMixin",
 		"TurboEntityPartAccessor",
 		"TurboEntityNameMemoMixin",
 		"TurboEntityNameTagMixin",
