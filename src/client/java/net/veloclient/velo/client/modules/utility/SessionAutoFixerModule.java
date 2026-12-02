@@ -529,7 +529,7 @@ public final class SessionAutoFixerModule extends AbstractModule {
 	//? if <26.1 {
 	private void applyAndReconnect(MinecraftClient client, VeloAccountAuth.RefreshedSession refreshed) {
 		Session current = client.getSession();
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*Session newSession = new Session(refreshed.username(), parseUuid(refreshed.uuid()), refreshed.accessToken(), current.getXuid(), current.getClientId(), Session.AccountType.MSA);
 		*///?} else {
 		Session newSession = new Session(refreshed.username(), parseUuid(refreshed.uuid()), refreshed.accessToken(),

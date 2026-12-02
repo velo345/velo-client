@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.compat;
 
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*import net.minecraft.text.Style;
 import net.minecraft.util.Identifier;
 

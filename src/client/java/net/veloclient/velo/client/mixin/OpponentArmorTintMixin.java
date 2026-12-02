@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  * colour. "Blend With Armor": the colour is multiplied into the tint every armor, trim, glint and elytra layer is
  * submitted with.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: the armor layers' colour and texture arguments (trims and elytra keep their own look on 1.21.1).
 @Mixin(net.minecraft.client.render.entity.feature.ArmorFeatureRenderer.class)
 public abstract class OpponentArmorTintMixin {

@@ -32,7 +32,7 @@ public abstract class PlayerListHudMixin {
 	@Redirect(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)V",
 			ordinal = 0))
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private int velo$drawNameWithBadge(DrawContext context, TextRenderer textRenderer, Text text, int x, int y, int color) {
 		velo$drawName(context, textRenderer, text, x, y, color);
 		return x + textRenderer.getWidth(text);

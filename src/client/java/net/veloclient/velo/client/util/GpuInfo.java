@@ -17,7 +17,7 @@ public final class GpuInfo {
 			return cached.isEmpty() ? null : cached;
 		}
 		try {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*cached = com.mojang.blaze3d.platform.GlDebugInfo.getRenderer() + " (OpenGL " + com.mojang.blaze3d.platform.GlDebugInfo.getVersion() + ")";
 			if (true) {
 				return cached;
@@ -29,7 +29,7 @@ public final class GpuInfo {
 				return null;
 			}
 			//?}
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*// (set above)
 			*///?} else if <26.2 {
 			cached = device.getRenderer() + " (" + device.getBackendName() + " " + device.getVersion() + ")";

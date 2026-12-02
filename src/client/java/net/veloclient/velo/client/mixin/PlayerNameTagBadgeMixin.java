@@ -44,7 +44,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EntityRenderer.class)
 public abstract class PlayerNameTagBadgeMixin {
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@org.spongepowered.asm.mixin.injection.ModifyVariable(method = "renderLabelIfPresent", at = @At("HEAD"), argsOnly = true)
 	private Text velo$label(Text text, Entity entity, Text label, net.minecraft.client.util.math.MatrixStack matrices,
 			net.minecraft.client.render.VertexConsumerProvider consumers, int light, float tickDelta) {

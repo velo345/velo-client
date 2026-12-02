@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.render.gizmo;
 
-//? if >=1.21.2 && <1.21.11 {
+//? if >=1.21.5 && <1.21.11 {
 /*import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -44,7 +44,7 @@ final class VeloGizmoLayers {
 	}
 }
 *///?}
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderPhase;
 import net.minecraft.client.render.VertexFormat;

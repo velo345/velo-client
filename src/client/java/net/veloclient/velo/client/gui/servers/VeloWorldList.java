@@ -271,7 +271,7 @@ public final class VeloWorldList extends ClickableWidget {
 	}
 
 	@Override
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*protected void onDrag(double mouseX, double mouseY, double offsetX, double offsetY) {
 		dragBar(mouseY);
 	}
@@ -282,7 +282,7 @@ public final class VeloWorldList extends ClickableWidget {
 	//?}
 
 	@Override
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*public void onRelease(double mouseX, double mouseY) {
 		barDrag = false;
 	}

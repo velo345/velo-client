@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.mixin;
 
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 //?}
 import net.veloclient.velo.client.gui.VeloFonts;
@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * <p>Also: a borderless field (screens that draw their own box around it) puts its text at the
  * very top of the widget in vanilla; inside Velo menus it's shifted to the vertical center.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: this feature hooks a render system that came later - left out on 1.21.1.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class MenuInputFieldMixin {

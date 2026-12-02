@@ -22,7 +22,7 @@ public abstract class GpuUtilizationTimingMixin {
 				|| GpuUtilizationModule.showing && id.equals(net.minecraft.client.gui.components.debug.DebugScreenEntries.GPU_UTILIZATION);
 	}
 }
-*///?} else if >=1.21.2 {
+*///?} else if >=1.21.5 {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class GpuUtilizationTimingMixin {
 

@@ -1,12 +1,12 @@
 package net.veloclient.velo.client.gui.widget;
 
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 //?}
 import net.minecraft.client.gui.DrawContext;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*import net.minecraft.client.render.VertexConsumer;
 *///?} else if <26.1 {
 import net.minecraft.client.gl.RenderPipelines;
@@ -45,6 +45,20 @@ final class VeloShapeElement {
 			vertices.vertex(matrix, xy[v * 2], xy[v * 2 + 1], 0).color(colors[v]);
 		}
 		context.draw();
+	}
+}
+*///?} else if <1.21.5 {
+/*/^* 1.21.4: no GUI render states - the quads go into the GUI buffer with the current matrix. ^/
+final class VeloShapeElement {
+
+	static void submit(DrawContext context, float[] xy, int[] colors, int quadCount, int minX, int minY, int maxX, int maxY) {
+		org.joml.Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+		context.draw(consumers -> {
+			VertexConsumer vertices = consumers.getBuffer(net.minecraft.client.render.RenderLayer.getGui());
+			for (int v = 0; v < quadCount * 4; v++) {
+				vertices.vertex(matrix, xy[v * 2], xy[v * 2 + 1], 0).color(colors[v]);
+			}
+		});
 	}
 }
 *///?} else if <26.1 {

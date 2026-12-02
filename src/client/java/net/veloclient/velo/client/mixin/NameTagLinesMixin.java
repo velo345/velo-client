@@ -16,7 +16,7 @@ import java.util.List;
  * their own floating text, and these lines used to vanish along with the hidden tag. Without a
  * vanilla tag the lines sit higher ({@link NameTagLines#extraLines}) to clear the server's text.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(net.minecraft.client.render.entity.EntityRenderer.class)
 public abstract class NameTagLinesMixin {
 
