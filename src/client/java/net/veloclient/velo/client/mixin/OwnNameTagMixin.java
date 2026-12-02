@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(net.minecraft.client.render.entity.LivingEntityRenderer.class)
 public abstract class OwnNameTagMixin {
 
-	//? if <1.21.5 {
+	//? if <1.21.2 {
 	/*@Inject(method = "hasLabel(Lnet/minecraft/entity/LivingEntity;)Z", at = @At("RETURN"), cancellable = true)
 	private void velo$ownTag(net.minecraft.entity.LivingEntity entity, CallbackInfoReturnable<Boolean> cir) {
 	*///?} else {

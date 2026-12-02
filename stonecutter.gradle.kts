@@ -197,6 +197,8 @@ stonecutter parameters {
 				replace("getObfuscatedGlyphRenderer", "getObfuscatedBakedGlyph")
 				replace("net.minecraft.client.font.GlyphRenderer", "net.minecraft.client.font.BakedGlyph")
 				replace("RenderPhase.COLOR_PROGRAM", "RenderPhase.POSITION_COLOR_PROGRAM")
+				// SoundSystem.play returned nothing before 1.21.5.
+				replace("play(Lnet/minecraft/client/sound/SoundInstance;)Lnet/minecraft/client/sound/SoundSystem\$PlayResult;", "play(Lnet/minecraft/client/sound/SoundInstance;)V")
 			}
 			regex(true) { replace("public void render\\((?:net\\.minecraft\\.client\\.util\\.math\\.)?MatrixStack (\\w+), (?:[\\w.]*)OrderedRenderCommandQueue (\\w+), int (\\w+),(\\s*(?:[\\w.]*)PlayerEntityRenderState \\w+, float \\w+, float \\w+\\) \\{)",
 					"public void render(net.minecraft.client.util.math.MatrixStack $1, net.minecraft.client.render.VertexConsumerProvider veloConsumers, int $3,$4\n\t\tvar $2 = net.veloclient.velo.client.compat.OrderedRenderCommandQueue.of(veloConsumers);",
