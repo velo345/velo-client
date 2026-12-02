@@ -150,10 +150,10 @@ public final class LockerScreen extends Screen {
 			boolean hov = over(mouseX, mouseY, cx, cy, card, cardH) && mouseY >= top && mouseY < bottom;
 			fill(cx, cy, cx + card, cy + cardH, hov ? 0xFF1E1E26 : 0xFF17171D);
 			if (worn) {
-				fill(cx, cy, cx + card, cy + 1, VeloMenuScreen.ACCENT);
-				fill(cx, cy + cardH - 1, cx + card, cy + cardH, VeloMenuScreen.ACCENT);
-				fill(cx, cy, cx + 1, cy + cardH, VeloMenuScreen.ACCENT);
-				fill(cx + card - 1, cy, cx + card, cy + cardH, VeloMenuScreen.ACCENT);
+				fill(cx, cy, cx + card, cy + 1, 0xFFFFFFFF);
+				fill(cx, cy + cardH - 1, cx + card, cy + cardH, 0xFFFFFFFF);
+				fill(cx, cy, cx + 1, cy + cardH, 0xFFFFFFFF);
+				fill(cx + card - 1, cy, cx + card, cy + cardH, 0xFFFFFFFF);
 			}
 			// the front of the cloak, 10 x 16 cape pixels, drawn 3x
 			int artX = cx + (card - 30) / 2;

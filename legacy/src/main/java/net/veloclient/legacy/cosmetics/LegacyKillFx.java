@@ -52,7 +52,7 @@ public final class LegacyKillFx extends LegacyModule {
 	private static long readAt;
 
 	public LegacyKillFx() {
-		super("kill-effects", "Kill Effects", "Utility", "Plays the kill effect you equipped in the Locker where your victim dies.",
+		super("kill-effects", "Kill Effects", "Visuals", "Plays the kill effect you equipped in the Locker where your victim dies.",
 				false, true, 0, 0);
 	}
 

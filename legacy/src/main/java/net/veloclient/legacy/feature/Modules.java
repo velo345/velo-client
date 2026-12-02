@@ -67,24 +67,42 @@ public final class Modules {
 		}
 		for (LegacyModule m : ALL) {
 			JsonElement e = root.get(m.id);
+			for (int i = 0; (e == null || !e.isJsonObject()) && i < m.oldIds.length; i++) {
+				e = root.get(m.oldIds[i]);   // saved under the id an older 1.8.9 build used
+			}
 			if (e == null || !e.isJsonObject()) {
 				continue;
 			}
 			JsonObject o = e.getAsJsonObject();
-			if (o.has("hx")) {
-				m.hx = o.get("hx").getAsFloat();
-				m.hy = o.get("hy").getAsFloat();
-			}
-			for (Setting s : m.settings) {
-				JsonElement v = o.get(s.name);
-				if (v == null) {
-					continue;
+			try {
+				if (o.has("hx")) {
+					m.hx = o.get("hx").getAsFloat();
+					m.hy = o.get("hy").getAsFloat();
 				}
-				if (s instanceof Setting.Toggle t) {
-					t.value = v.getAsBoolean();
-				} else if (s instanceof Setting.Slider sl) {
-					sl.set(v.getAsDouble());
+				if (o.has("scale")) {
+					m.scale = Math.max(0.5f, Math.min(3f, o.get("scale").getAsFloat()));
 				}
+				for (Setting s : m.settings) {
+					JsonElement v = o.get(s.name);
+					if (v == null || v.isJsonNull()) {
+						continue;
+					}
+					if (s instanceof Setting.Toggle t) {
+						t.value = v.getAsBoolean();
+					} else if (s instanceof Setting.Slider sl) {
+						sl.set(v.getAsDouble());
+					} else if (s instanceof Setting.Choice c) {
+						c.set(v.getAsString());
+					} else if (s instanceof Setting.Color c) {
+						c.value = (int) v.getAsLong();
+					} else if (s instanceof Setting.Text t) {
+						t.value = v.getAsString();
+					} else if (s instanceof Setting.Key k) {
+						k.value = v.getAsInt();
+					}
+				}
+			} catch (RuntimeException ex) {
+				VeloLegacy.LOGGER.warn("Velo: settings of {} couldn't be read - defaults kept", m.id, ex);
 			}
 			boolean on = o.has("enabled") && o.get("enabled").getAsBoolean();
 			if (on != m.enabled) {
@@ -112,11 +130,20 @@ public final class Modules {
 			o.addProperty("enabled", m.enabled);
 			o.addProperty("hx", m.hx);
 			o.addProperty("hy", m.hy);
+			o.addProperty("scale", m.scale);
 			for (Setting s : m.settings) {
 				if (s instanceof Setting.Toggle t) {
 					o.addProperty(s.name, t.value);
 				} else if (s instanceof Setting.Slider sl) {
 					o.addProperty(s.name, sl.value);
+				} else if (s instanceof Setting.Choice c) {
+					o.addProperty(s.name, c.value);
+				} else if (s instanceof Setting.Color c) {
+					o.addProperty(s.name, c.value & 0xFFFFFFFFL);
+				} else if (s instanceof Setting.Text t) {
+					o.addProperty(s.name, t.value);
+				} else if (s instanceof Setting.Key k) {
+					o.addProperty(s.name, k.value);
 				}
 			}
 			root.add(m.id, o);
@@ -151,7 +178,7 @@ public final class Modules {
 		if (mc.options.hideGui || mc.options.debugEnabled) {
 			return;
 		}
-		boolean editing = mc.screen instanceof net.veloclient.legacy.menu.HudEditScreen;
+		boolean editing = mc.screen instanceof net.veloclient.legacy.menu.DrawerScreen;
 		Window window = new Window(mc);
 		for (LegacyModule m : ALL) {
 			if (!m.enabled) {
@@ -175,7 +202,35 @@ public final class Modules {
 		int y = Math.round(m.hy * sh);
 		GlStateManager.enableBlend();
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
-		int[] size = m.render(mc, x, y, preview);
-		return new int[] {x, y, size[0], size[1]};
+		float s = m.scale;
+		float devBefore = net.veloclient.legacy.ui.Gfx.dev;
+		net.veloclient.legacy.ui.Gfx.dev = new Window(mc).getScale() * s;
+		GlStateManager.pushMatrix();
+		GlStateManager.translatef(x, y, 0f);
+		GlStateManager.scalef(s, s, 1f);
+		int[] size;
+		try {
+			size = m.render(mc, 0, 0, preview);
+		} finally {
+			GlStateManager.popMatrix();
+			net.veloclient.legacy.ui.Gfx.dev = devBefore;
+			GlStateManager.enableAlphaTest();
+			GlStateManager.color4f(1f, 1f, 1f, 1f);
+		}
+		return new int[] {x, y, Math.round(size[0] * s), Math.round(size[1] * s)};
+	}
+
+	public static LegacyModule find(String id) {
+		for (LegacyModule m : ALL) {
+			if (m.id.equals(id)) {
+				return m;
+			}
+		}
+		return null;
+	}
+
+	public static boolean on(String id) {
+		LegacyModule m = find(id);
+		return m != null && m.enabled;
 	}
 }

@@ -44,6 +44,14 @@ tasks.matching { it.name == 'sourcesJar' || it.name == 'remapSourcesJar' }.confi
 
 processResources {
 	from('../src/client/resources') { include 'assets/velo-client/textures/cosmetics/aura/atlas.png', 'assets/velo-client/sounds/killfx/*.ogg' }
+	// the modern menus' look: Geist (menus), the HUD Style fonts, the line icons and the module icons
+	from('../src/client/resources') {
+		include 'assets/velo-client/font/geist_*.ttf', 'assets/velo-client/font/inter_medium.ttf', 'assets/velo-client/font/sora_semibold.ttf',
+				'assets/velo-client/font/space_grotesk_bold.ttf', 'assets/velo-client/font/poppins_regular.ttf',
+				'assets/velo-client/font/ibm_plex_sans_semibold.ttf', 'assets/velo-client/font/jetbrains_mono_medium.ttf',
+				'assets/velo-client/font/audiowide.ttf', 'assets/velo-client/textures/icon/nav/d_*.png',
+				'assets/velo-client/textures/icon/module/*.png', 'assets/velo-client/textures/icon/logo.png'
+	}
 	inputs.property 'version', version
 	filesMatching('fabric.mod.json') {
 		expand 'version': version
