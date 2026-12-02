@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: |
           dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true -PtesterVersion=$LAUNCHER_VERSION"
-          ./gradlew :1.21.1:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
+          ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
           (cd legacy && ./gradlew build $dev -q)
 
       - uses: dtolnay/rust-toolchain@stable
