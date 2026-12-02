@@ -238,9 +238,10 @@ public final class GpuModelMeshes {
 				}
 			}
 			var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
-			// measured a clear win (avg and lows) on Vulkan; on OpenGL the crowd result was mixed (2026-12-02) - opt-in there
-			if (!info.backendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && !Boolean.getBoolean("velo.gpuEntitiesGl")) {
-				return "OpenGL backend (opt-in: -Dvelo.gpuEntitiesGl=true)";
+			// measured a clear win on Vulkan and - re-measured on a quieter machine (2026-12-02, 4 crowd runs: avg +9..+24%,
+			// 1% low and p99 better in 3 of 4) - on OpenGL too; -Dvelo.noGpuEntitiesGl=true keeps OpenGL on vanilla's path
+			if (!info.backendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && Boolean.getBoolean("velo.noGpuEntitiesGl")) {
+				return "OpenGL backend (-Dvelo.noGpuEntitiesGl=true)";
 			}
 			boolean discrete = info.type() == com.mojang.blaze3d.systems.DeviceType.DISCRETE || AutoVulkan.goodVulkanGpu(info.name());
 			if (!discrete || !AutoVulkan.goodVulkanGpu(info.name())) {
@@ -612,6 +613,13 @@ public final class GpuModelMeshes {
 	private static com.mojang.blaze3d.buffers.GpuBuffer instanceBuffer;
 	private static com.mojang.blaze3d.buffers.GpuBuffer batchBuffer;
 	private static com.mojang.blaze3d.buffers.GpuBuffer sortedIndices;
+	// The per-frame buffers rotate over RING sets: a frame never rewrites a buffer the previous frames' draws may still be
+	// reading (on OpenGL a buffer update of an in-flight buffer can stall the driver or copy behind the scenes).
+	private static final int RING = Boolean.getBoolean("velo.gpuEntitiesNoRing") ? 1 : 4;
+	private static final com.mojang.blaze3d.buffers.GpuBuffer[][] RING_BUFFERS = new com.mojang.blaze3d.buffers.GpuBuffer[RING][3];
+	private static int ringAt;
+	private static long statUploadNs;
+	private static long statDrawNs;
 	private static java.nio.ByteBuffer instanceBytes;
 	private static java.nio.ByteBuffer batchBytes;
 	private static java.nio.ByteBuffer indexBytes;
@@ -667,8 +675,11 @@ public final class GpuModelMeshes {
 			long now = System.nanoTime();
 			if (now - lastLog > 10_000_000_000L) {
 				lastLog = now;
-				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU entities: {} instances / {} draws per frame, {} meshes ({} new), failed {}",
-						statInstances / Math.max(1, statFrames), statDraws / Math.max(1, statFrames), MESHES.size(), built, failed);
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU entities: {} instances / {} draws per frame, {} meshes ({} new), failed {}, upload {} us, draw {} us per frame",
+						statInstances / Math.max(1, statFrames), statDraws / Math.max(1, statFrames), MESHES.size(), built, failed,
+						statUploadNs / 1000 / Math.max(1, statFrames), statDrawNs / 1000 / Math.max(1, statFrames));
+				statUploadNs = 0;
+				statDrawNs = 0;
 				statFrames = 0;
 				statInstances = 0;
 				statDraws = 0;
@@ -715,7 +726,17 @@ public final class GpuModelMeshes {
 	// indices, and prepares every render type - all before any pass opens.
 	private static void prepareFrame() {
 		prepared = true;
+		long started = PROFILE ? System.nanoTime() : 0L;
 		var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+		if (RING > 1) {
+			RING_BUFFERS[ringAt][0] = instanceBuffer;
+			RING_BUFFERS[ringAt][1] = batchBuffer;
+			RING_BUFFERS[ringAt][2] = sortedIndices;
+			ringAt = (ringAt + 1) % RING;
+			instanceBuffer = RING_BUFFERS[ringAt][0];
+			batchBuffer = RING_BUFFERS[ringAt][1];
+			sortedIndices = RING_BUFFERS[ringAt][2];
+		}
 		if (align == 0) {
 			align = Math.max(16, device.getDeviceInfo().limits().minUniformOffsetAlignment());
 		}
@@ -872,6 +893,9 @@ public final class GpuModelMeshes {
 			sequential = seq.getBuffer(maxQuads * 6); // grown here, outside any pass
 			sequentialType = seq.type();
 		}
+		if (PROFILE) {
+			statUploadNs += System.nanoTime() - started;
+		}
 	}
 
 	// Back-to-front quad order for one instance (each quad's centre through its part's rows, like vanilla sorts the
@@ -904,6 +928,7 @@ public final class GpuModelMeshes {
 		if (list.isEmpty()) {
 			return;
 		}
+		long started = PROFILE ? System.nanoTime() : 0L;
 		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
 		com.mojang.blaze3d.systems.RenderPass pass = null;
 		Object passTarget = null;
@@ -957,6 +982,9 @@ public final class GpuModelMeshes {
 				recycle(d);
 			}
 			list.clear();
+			if (PROFILE) {
+				statDrawNs += System.nanoTime() - started;
+			}
 		}
 	}
 
