@@ -67,23 +67,29 @@ source set for 26.2 only (like `vulkan/` for 1.21.11). Production jars do not co
    and the pack's `shadow` program in Velo's shadow-map pass.
 3. Entities, hand, particles, sky, clouds, weather `gbuffers_*` through vanilla core-shader overrides.
 
-## Coverage (2026-12-03, phase 1)
+## Coverage (2026-12-03, phases 1 + 2a)
 
-Offline translation + compile with the game's exact shaderc settings (`CoverageTool`, overworld programs, default
-options, including programs the pack disables):
+What runs: screen passes (begin/prepare before the terrain, deferred before the water, composite + final after the
+level) and the terrain programs on Sodium (`gbuffers_terrain`/fallbacks for solid + cutout, `gbuffers_water` for
+translucent), with the pack's G-buffer targets, uniforms, custom uniforms, noise texture, depthtex0/1 and `mc_Entity` for
+the blocks Velo marks. What doesn't yet: entities, block entities, hand, sky, clouds, weather, particles and beacon
+programs (vanilla draws those), the pack's shadow pass (shadowtex reads as fully lit), custom textures, compute,
+geometry stages, image load/store, `sampler3D`, per-buffer scale, `dh_*`.
 
-| pack (local test copies, not shipped) | screen passes | gbuffers | shadow | status in the game |
-|---|---|---|---|---|
-| Velo test pack (ours, MIT) | 3/3 | - | - | READY - runs |
-| BSL 10.1.8 | 11/12 (shadowcomp = compute) | 17/17 | 1/1 | PARTIAL: composite reads colortex1/3 (G-buffer) |
-| Complementary Reimagined r5.10 | 9/10 (shadowcomp = compute) | 20/20 | 1/1 | PARTIAL: reads colortex3/4/6/12/13 |
-| MakeUp Ultra Fast 9.6b | 6/6 | 18/18 | 1/1 | PARTIAL: reads colortex2 |
-| Sildur's Vibrant 2.02 Extreme | 6/6 | 12/12 | 1/1 | PARTIAL: reads colortex1/2/4 |
+Offline (`CoverageTool`, overworld, default options): every screen pass of the four test packs translates and compiles
+with the game's shaderc settings except the two compute `shadowcomp` programs; all gbuffers/shadow programs compile;
+the wrapped Sodium terrain/water programs of all four compile.
 
-"Compiles" is not "looks right": every real pack lights the world in its `gbuffers_*` programs (albedo, normals,
-lightmap, material ids into colortex1+) and its `shadow` program, which phase 1 does not run. Those packs are refused by
-default with that reason; "Run Partial Packs" runs their screen passes anyway (expect wrong lighting).
+In game (26.2 Vulkan, RTX 3060, `ShaderBench` scenes lake/forest; screenshots in `~/.cache/velo-shaders-work/out/shots-packs2`):
 
-Not supported (reported, never attempted): compute programs (`shadowcomp`, `*.csh`), geometry stages, image
-load/store, `sampler3D`/1D/array textures (BSL's coloured light), custom textures from `shaders.properties`, per-buffer
-scale/size overrides, `dh_*` (distant horizons), blend modes of screen passes.
+| pack (local copies, never shipped) | status shown | what it looks like |
+|---|---|---|
+| Velo test pack (ours) | READY | correct (fog, grade, vignette, custom uniform) |
+| Sildur's Vibrant 2.02 Extreme | READY | terrain lighting, sky and clouds right and vivid; water drawn far too bright/white |
+| BSL 10.1.8 | PARTIAL | its terrain lighting, fog and screen-space water reflections show; colours hazy, no shadows |
+| MakeUp Ultra Fast 9.6b | READY | water with reflections right; terrain black (lighting input missing - not found yet) |
+| Complementary Reimagined r5.10 | PARTIAL | screen white - not usable |
+
+No pack crashed or logged a pipeline/compile failure; every failure path falls back to the normal picture with a toast.
+"READY" only means nothing the screen passes read is left unwritten - it does not promise the pack looks right, which is
+why the module stays dev-only/experimental.
