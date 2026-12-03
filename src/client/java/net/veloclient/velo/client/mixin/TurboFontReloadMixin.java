@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -35,6 +35,27 @@ public abstract class TurboFontReloadMixin {
 		net.veloclient.velo.client.modules.performance.FontPrepareMemo.clear();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear();
+	}
+}
+*///?} else if >=26.1 {
+/*// 26.1: only GPU entities keep anything that a reload replaces
+@Mixin(net.minecraft.client.gui.font.FontManager.class)
+public abstract class TurboFontReloadMixin {
+
+	@Inject(method = "apply", at = @At("HEAD"))
+	private void velo$dropPreparedText(CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
+	}
+}
+*///?} else if >=1.21.9 && <1.21.11 {
+/*// 1.21.10: only GPU entities keep anything that a reload replaces
+@Mixin(net.minecraft.client.font.FontManager.class)
+public abstract class TurboFontReloadMixin {
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "reload(Lnet/minecraft/client/font/FontManager$ProviderIndex;Lnet/minecraft/util/profiler/Profiler;)V",
+			at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
+	private void velo$dropPreparedText(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
 	}
 }
 *///?} else {

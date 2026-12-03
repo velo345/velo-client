@@ -59,9 +59,35 @@ public abstract class TurboEntityHeldDrawMixin {
 		}
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.Minecraft")
+*///?} else if >=1.21.9 && <26.1 {
+// 1.21.11: the dispatcher is done writing this run's models - draw the GPU entities before vanilla draws its buffered layers
+@Mixin(net.minecraft.client.render.command.RenderDispatcher.class)
 public abstract class TurboEntityHeldDrawMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render()V", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
+	private void velo$drawModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+	}
 }
-//?}
+//?} else if >=26.1 && <26.2 {
+/*// 26.1: a feature phase (solid, translucent) is done writing its models - draw its GPU entities before vanilla draws the
+// phase's buffers
+@Mixin(net.minecraft.client.renderer.feature.FeatureRenderDispatcher.class)
+public abstract class TurboEntityHeldDrawMixin {
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "renderSolidFeatures", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
+	private void velo$drawSolidModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+	}
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "renderTranslucentFeatures", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
+	private void velo$drawTranslucentModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+	}
+}
+*///?} else {
+/*@Mixin(targets = "net.minecraft.client.Minecraft")
+public abstract class TurboEntityHeldDrawMixin {
+	// 1.21.11, 26.1 and 26.2+ only (VeloMixinPlugin skips it elsewhere).
+}
+*///?}
