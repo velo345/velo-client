@@ -329,8 +329,10 @@ fn locker_stamp(file: &std::path::Path) -> i64 {
 }
 
 /// The game's Locker writes the same files: what you equip in game (or a cloak added there, or a bought one landing in
-/// the library) shows up here without reopening the page. Equip changes made while this window has focus came from this
-/// window itself - its own page already redrew - so only library changes redraw then.
+/// the library) shows up here without reopening the page. Changes are found by content (`locker_files`): this
+/// launcher's own writes are known, so only someone else's redraw. (It used to drop every equip change that arrived
+/// while this window had focus, taking it for its own - click back into the launcher within a second of equipping in
+/// game and the change was lost.)
 fn install_locker_watch(app_: &Rc<App>, ui: &mut Ui) {
     const FILES: [&str; 8] = [
         "cosmetics-cape.json",
@@ -343,41 +345,43 @@ fn install_locker_watch(app_: &Rc<App>, ui: &mut Ui) {
         "loadout-active.txt",
     ];
     let env = app_.env.clone();
-    let win = app_.shell().win;
     let handle = ui.handle();
     // the file checks run on their own thread: the UI thread only hears about real changes
     let _ = std::thread::Builder::new().name("velo-locker-watch".into()).spawn(move || {
-        let mut last: Option<(i64, i64, Option<String>)> = None;
+        let mut last: Option<(i64, Option<String>)> = None;
         loop {
-            let equip = FILES.iter().fold(0i64, |sum, name| sum.wrapping_mul(31).wrapping_add(locker_stamp(&velo_paths::account_config(&env, name))));
+            let account = velo_paths::account();
+            let fresh = last.as_ref().is_none_or(|(_, a)| *a != account);
+            let mut equip_changed = false;
+            for name in FILES {
+                let file = velo_paths::account_config(&env, name);
+                if fresh {
+                    velo_core::locker_files::baseline(&file);
+                } else {
+                    equip_changed |= velo_core::locker_files::changed(&file);
+                }
+            }
             let mut capes = 0i64;
             if let Ok(list) = std::fs::read_dir(velo_paths::capes(&env)) {
-                for path in list.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".velocape")) {
+                let mut paths: Vec<_> = list.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".velocape")).collect();
+                paths.sort();
+                for path in paths {
                     use std::hash::{Hash, Hasher};
                     let mut h = std::collections::hash_map::DefaultHasher::new();
                     path.file_name().hash(&mut h);
                     capes = capes.wrapping_mul(31).wrapping_add(h.finish() as i64).wrapping_add(locker_stamp(&path));
                 }
             }
-            let account = velo_paths::account();
-            let fresh = last.as_ref().is_none_or(|(_, _, a)| *a != account);
-            let library_changed = !fresh && last.as_ref().is_some_and(|l| l.1 != capes);
-            let equip_touched = !fresh && last.as_ref().is_some_and(|l| l.0 != equip);
-            last = Some((equip, capes, account));
-            if library_changed || equip_touched {
+            let library_changed = !fresh && last.as_ref().is_some_and(|l| l.0 != capes);
+            last = Some((capes, account));
+            if library_changed || equip_changed {
                 if velo_ui::perf::enabled() {
-                    velo_ui::perf::mark(format!("locker_watch library_changed={library_changed} equip_touched={equip_touched}"));
+                    velo_ui::perf::mark(format!("locker_watch library_changed={library_changed} equip_changed={equip_changed}"));
                 }
-                handle.run_later(move |ui| {
-                    let equip_changed = equip_touched && !ui.window_focused(win);
-                    if !(library_changed || equip_changed) {
-                        return;
-                    }
-                    match app().active_page().as_str() {
-                        "home" => refresh(ui),
-                        "locker" => app().rerun_current_page(ui),
-                        _ => {}
-                    }
+                handle.run_later(move |ui| match app().active_page().as_str() {
+                    "home" => refresh(ui),
+                    "locker" => app().rerun_current_page(ui),
+                    _ => {}
                 });
             }
             std::thread::sleep(std::time::Duration::from_secs(1));

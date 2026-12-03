@@ -315,8 +315,10 @@ pub(crate) struct EquipState {
 }
 
 pub fn equipped_cape_id(env: &Env) -> Option<String> {
-    let text = std::fs::read_to_string(velo_paths::account_config(env, EQUIP_STATE_FILE)).ok()?;
-    gson::from_str::<EquipState>(&text).ok()?.equipped_cape_id
+    // a file the game is writing right now is read again, not taken as "no cloak"
+    let mut value = crate::locker_files::read_object(&velo_paths::account_config(env, EQUIP_STATE_FILE));
+    gson::strip_nulls(&mut value);
+    serde_json::from_value::<EquipState>(value).ok()?.equipped_cape_id
 }
 
 /// Runs after the equipped cape changed.
@@ -333,7 +335,7 @@ pub fn unequip(env: &Env) -> Result<()> {
 fn save_equip_state(env: &Env, cape_id: Option<&str>) -> Result<()> {
     velo_paths::ensure_directories(env)?;
     let state = EquipState { equipped_cape_id: cape_id.map(str::to_string), unknown: Map::new() };
-    std::fs::write(velo_paths::account_config(env, EQUIP_STATE_FILE), gson::to_string(&state)?)
+    crate::locker_files::write(&velo_paths::account_config(env, EQUIP_STATE_FILE), gson::to_string(&state)?)
         .context("Failed to save cloak equip state")?;
     EQUIP_LISTENERS.run();
     Ok(())

@@ -3,7 +3,7 @@
 
 use crate::data::{velo_paths, wings};
 use crate::env::Env;
-use crate::files::{self, Listeners};
+use crate::files::Listeners;
 use crate::gson::{self, Tree};
 use crate::shared::wear_tint;
 use anyhow::{Context, Result};
@@ -138,7 +138,13 @@ fn path(env: &Env) -> PathBuf {
 }
 
 fn read_typed<T: DeserializeOwned + Default>(env: &Env) -> Option<T> {
-    gson::from_str(&std::fs::read_to_string(path(env)).ok()?).ok()
+    if !path(env).exists() {
+        return None;
+    }
+    // a file the game is writing right now is read again, not taken as empty
+    let mut value = crate::locker_files::read_object(&path(env));
+    gson::strip_nulls(&mut value);
+    serde_json::from_value(value).ok()
 }
 
 fn read(env: &Env) -> State {
@@ -152,9 +158,7 @@ fn write(env: &Env, mut state: State) -> Result<()> {
     state.offsets = hash_map_order(&state.offsets, state.copied[1]);
     state.depths = hash_map_order(&state.depths, state.copied[2]);
     let run = || -> Result<()> {
-        let temp = path(env).with_file_name("cosmetics-wear.json.tmp");
-        files::write_in(&temp, gson::to_string(&state)?)?;
-        std::fs::rename(&temp, path(env))?;
+        crate::locker_files::write(&path(env), gson::to_string(&state)?)?;
         Ok(())
     };
     run().context("Couldn't save your bodywear")?;
