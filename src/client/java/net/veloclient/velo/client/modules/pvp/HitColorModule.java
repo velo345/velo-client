@@ -129,12 +129,13 @@ public final class HitColorModule extends AbstractModule implements Configurable
 	@Override
 	public List<ConfigField> configFields() {
 		List<ConfigField> fields = new java.util.ArrayList<>();
+		// What flashes comes first, so armor can be switched off without scrolling past every category.
+		fields.add(new ConfigField.HeaderField("What Flashes"));
+		fields.add(new ConfigField.ToggleField("Tint Armor & Trims Too", () -> tintArmor, v -> tintArmor = v));
 		section(fields, "Other Players", PLAYER);
 		section(fields, "Hostile Mobs", HOSTILE);
 		section(fields, "Passive Mobs", PASSIVE);
 		section(fields, "Yourself (Third Person)", SELF);
-		fields.add(new ConfigField.HeaderField("Armor"));
-		fields.add(new ConfigField.ToggleField("Tint Armor & Trims Too", () -> tintArmor, v -> tintArmor = v));
 		return fields;
 	}
 }

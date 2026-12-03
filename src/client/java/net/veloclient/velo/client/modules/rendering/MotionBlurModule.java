@@ -53,10 +53,11 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 	private static NativeImageBackedTexture texture;
 	private static volatile boolean broken;
 
-	private double strength = 1.0;
-	private double trail = 0.45;
-	private double zoomBlur = 0.6;
-	private double maxBlur = 0.6;
+	// Defaults are a subtle effect (1.6.3: the old 100% / 45% trail / 60% zoom were far too strong for most players).
+	private double strength = 0.5;
+	private double trail = 0.15;
+	private double zoomBlur = 0.25;
+	private double maxBlur = 0.35;
 	private String quality = "Balanced";
 	private boolean whileStill = false;
 
