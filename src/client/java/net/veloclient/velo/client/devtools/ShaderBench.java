@@ -154,7 +154,26 @@ public final class ShaderBench {
 		return list;
 	}
 
+	// System properties a config set with "!key=value" (cleared again by the next config).
+	private static final java.util.List<String> setProps = new java.util.ArrayList<>();
+
 	private static void apply(String config, boolean[] on) {
+		// "<config>!velo.x=y!...": dev switches for this config only (in-run A/B of a -D flag the code reads per frame)
+		for (String k : setProps) {
+			System.clearProperty(k);
+		}
+		setProps.clear();
+		int bang = config.indexOf('!');
+		if (bang >= 0) {
+			for (String kv : config.substring(bang + 1).split("!")) {
+				int eq = kv.indexOf('=');
+				if (eq > 0) {
+					System.setProperty(kv.substring(0, eq), kv.substring(eq + 1));
+					setProps.add(kv.substring(0, eq));
+				}
+			}
+			config = config.substring(0, bang);
+		}
 		// "<config>#n": a fixed Velo Shaders A/B phase (cost split), see VeloShadersModule.forceAbPhase
 		int hash = config.indexOf('#');
 		net.veloclient.velo.client.modules.rendering.VeloShadersModule.forceAbPhase(hash < 0 ? -1 : Integer.parseInt(config.substring(hash + 1)));

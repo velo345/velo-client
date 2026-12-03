@@ -77,6 +77,10 @@ package net.veloclient.velo.client.modules.rendering;
 			return;
 		}
 		boolean low = VeloShadersModule.qualityLevel() == 0 && VeloShaderCompat.postChainLoaded(GRADE_CHAIN_LOW);
+		// Low: no bloom, so the grade is one draw straight into the frame (no chain, no blit back)
+		if (low && VeloDirectGrade.run(main)) {
+			return;
+		}
 		process(low ? GRADE_CHAIN_LOW : GRADE_CHAIN, main, pool);
 	}
 
