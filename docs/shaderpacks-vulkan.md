@@ -91,7 +91,7 @@ excluded):
 |---|---|---|---|
 | Velo test pack (ours) | READY | correct (fog, grade, vignette, custom uniform) | - |
 | Complementary Reimagined r5.10 | PARTIAL | right: lighting, shadows, light shafts, reflections, its sky/clouds, sunsets | 7.1 ms |
-| Sildur's Vibrant 2.02 Extreme | READY | land, sky, clouds, shadows and god rays right; water still pale/white (being traced: its sky-map reflection) | 4.8 ms |
+| Sildur's Vibrant 2.02 Extreme | READY | land, sky, clouds, shadows and god rays right; water still pale/white (open, see notes) | 4.8 ms |
 | MakeUp Ultra Fast 9.6b | READY | right: lighting, shadows, water reflections, sky | 4.1 ms |
 | BSL 10.1.8 | PARTIAL | lighting, shadows, fog and water reflections right; a little hazy | 6.6 ms |
 
@@ -141,3 +141,15 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
   and `dev.java.srcDir(shaderpack/java)` enabled for 26.3 in build.gradle.kts.
 - Compute (`shadowcomp`, `prepare` compute), geometry stages, image load/store, `sampler3D`, per-buffer `scale`/`size`,
   `dh_*`/voxel programs, `texture.*` raw (.dat) textures and resource-location textures.
+
+### State at the end of round 2 (2026-12-03 evening)
+
+- Pack shadows verified: same scenes with `-Dvelo.packNoShadow=true` lose tree/terrain shadows and light shafts
+  (`out/report/shadow_ab.png`, top row with, second row without). No "shadow pass failed" in any log.
+- Sildur's white water, traced so far: not the varying order, not attachment feedback (both fixed, still white).
+  `4@deferred1` (scene before water) is right; its deferred sky panorama `6@deferred` (what the water reflects, x3)
+  comes out dark navy with the sun disc, so the white is most likely its screen-space reflection (`funReflections`
+  in gbuffers_water reading colortex4/depth) - next: a copy of the pack that outputs `reflection.rgb`/`fresnel`.
+- Velo Shaders Low at lake_sunset (the old +0.97 ms scene): +0.84 ms (off 0.641 / Low 1.480 ms). Split: shaders inert
+  (module on, vanilla paths) +0.13, grade chain ~0.17, chunk lighting + water ~0.32, the rest (vertex work, sky) ~0.2.
+  The grade chain can't fold into the chunk shaders (Sodium's globals have no room for the grade settings).
