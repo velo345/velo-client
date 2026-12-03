@@ -73,6 +73,9 @@ public abstract class VeloWindow extends Screen {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (MinecraftClient.getInstance().world != null) {
+			if (VeloStyle.classic()) {
+				return;   // Classic: solid window, no blur - the dim below darkens the game instead
+			}
 			if (reuseBlur()) {
 				reusingBlur = true;
 				return;
@@ -91,6 +94,9 @@ public abstract class VeloWindow extends Screen {
 			return;
 		}
 		if (net.minecraft.client.Minecraft.getInstance().level != null) {
+			if (VeloStyle.classic()) {
+				return;   // Classic: solid window, no blur - the dim below darkens the game instead
+			}
 			if (reuseBlur()) {
 				reusingBlur = true;
 				return;
@@ -334,7 +340,8 @@ public abstract class VeloWindow extends Screen {
 		int alpha = (int) (255 * openProgress);
 		int radius = look.radius >= 0 ? look.radius : look.style.equals("minimal") ? 6 : glassLook() ? Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(14f)) : VeloStyle.RADIUS_WINDOW;
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
-		String style = glassLook() ? "velo" : look.style;   // glass: one clean edge, no coloured glow
+		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
+		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
 		switch (style) {
 			case "minimal" -> {
 				// flat: no shadow at all
@@ -351,7 +358,7 @@ public abstract class VeloWindow extends Screen {
 				VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 10, 0,
 						(Math.round(0xA0 * openProgress) << 24) | accentRgb);
 			}
-			case "solid" -> VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 24, 10,
+			case "solid", "classic" -> VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 24, 10,
 					VeloUi.withAlpha(0xFF000000, Math.round(0xB0 * openProgress)));
 			default -> {
 				// glass: no drop shadow (it shows through the translucent body as a dark band)
@@ -366,13 +373,14 @@ public abstract class VeloWindow extends Screen {
 		int glass = switch (style) {
 			case "glass" -> VeloAnim.lerpArgb(0xFF181620, theme.surface() | 0xFF000000, 0.25f);
 			case "solid" -> theme.surface() | 0xFF000000;
+			case "classic" -> VeloStyle.classicGround();
 			case "neon" -> 0xFF07060A;
 			case "glow" -> VeloAnim.lerpArgb(0xFF0C0A0A, 0xFF000000 | accentRgb, 0.05f);
 			default -> 0xFF141418;
 		};
 		int baseAlpha = switch (style) {
 			case "glass" -> 0xA8;
-			case "solid" -> 0xFF;
+			case "solid", "classic" -> 0xFF;
 			default -> 0xA4;   // frosted glass over the softly blurred game
 		};
 		if (glassLook()) {

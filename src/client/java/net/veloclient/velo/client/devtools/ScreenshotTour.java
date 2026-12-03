@@ -685,6 +685,43 @@ public final class ScreenshotTour {
 				}
 				yield steps;
 			}
+			// Glass vs Classic (2026-12-03): the same menus in both looks, for the launcher's choice pictures. "ml-<look>-full-matte"
+			// is the full menu over black (rect in vibe-log.txt) - cut out for the launcher. Never saves the look (override only).
+			case "menulook" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
+				for (String look : new String[] {"glass", "classic"}) {
+					String p = "ml-" + look + "-";
+					steps.add(new Object[] {0, (Runnable) () -> {
+						net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look);
+						drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full();
+						client.setScreen(drawer[0]);
+					}});
+					steps.add(new Object[] {45, (Runnable) () -> shot(client, p + "full")});
+					steps.add(new Object[] {0, (Runnable) () -> System.setProperty("velo.promoMatte", "1")});
+					steps.add(new Object[] {12, (Runnable) () -> {
+						logPromoRect(client, p + "full-matte", 0);
+						shot(client, p + "full-matte");
+					}});
+					steps.add(new Object[] {0, (Runnable) () -> System.clearProperty("velo.promoMatte")});
+					steps.add(new Object[] {0, (Runnable) () -> drawer[0].testModule("keystrokes")});
+					steps.add(new Object[] {35, (Runnable) () -> shot(client, p + "module")});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen();
+						client.setScreen(drawer[0]);
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "panel")});
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null))});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "settings")});
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "pause")});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> {
+					client.setScreen(null);
+					net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(null);
+				}});
+				yield steps;
+			}
 			case "rshift-menu" -> List.of(
 					new Object[] {0, (Runnable) () -> {
 						var menu = new net.veloclient.velo.client.gui.ModMenuScreen();
