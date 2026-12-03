@@ -211,6 +211,7 @@ function main() {
 			const still = shot(`${name}.webp`) || shot(`${name}.jpg`) || `/assets/shots/${fallback}.webp`;
 			tokens[`g3.${key}.still`] = still;
 			tokens[`g3.${key}.still800`] = shot(`${name}-800.webp`) || (still.includes("/g3-") ? still : `/assets/shots/${fallback}-800.webp`);
+			tokens[`g3.${key}.poster`] = shot(`${name}-poster.webp`) || tokens[`g3.${key}.still800`];
 			tokens[`g3.${key}.sources`] = [["webm", "video/webm"], ["mp4", "video/mp4"]].map(([ext, type]) => shot(`${name}.${ext}`) ? `<source data-src="/assets/shots/${name}.${ext}" type="${type}">` : "").join("");
 		}
 	}
