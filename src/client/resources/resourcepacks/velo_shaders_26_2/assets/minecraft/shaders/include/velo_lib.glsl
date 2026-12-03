@@ -230,7 +230,7 @@ vec3 velo_unshade(vec3 tint, vec3 n) {
 vec3 velo_sunlight() {
     float h = VeloSun.y;
     float warmth = velo_sun_warmth();
-    vec3 noon = vec3(1.0, 0.94, 0.84);
+    vec3 noon = vec3(1.0, 0.92, 0.78);
     vec3 golden = mix(noon, vec3(1.0, 0.68, 0.38), 0.5 + warmth * 0.5);
     vec3 horizon = mix(golden, vec3(1.0, 0.44, 0.17), warmth);
     vec3 sun = mix(horizon, golden, smoothstep(0.0, 0.18, h));
@@ -343,7 +343,7 @@ vec3 velo_fog(vec3 color, vec3 relPos, vec3 fogColor, float skyLight) {
         return color;
     }
     float dist = length(relPos);
-    float f = 1.0 - exp(-dist * density * (0.0022 + VeloSky.a * 0.004));
+    float f = 1.0 - exp(-dist * density * (0.0012 + VeloSky.a * 0.004));
     if (velo_flag(VELO_GROUND_FOG)) {
         float worldY = VeloCam.y + relPos.y;
         // Thickest in the lowlands, at dawn/dusk and at night.

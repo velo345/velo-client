@@ -9,6 +9,8 @@ package net.veloclient.velo.client.modules.rendering;
 /*public final class VeloShaderPasses {
 
 	private static final net.minecraft.resources.Identifier GRADE_CHAIN = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders");
+	// Low: the grade without the bloom passes
+	private static final net.minecraft.resources.Identifier GRADE_CHAIN_LOW = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_low");
 	// One light chain per quality (Low/Medium/High/Ultra): the buffers' resolutions live in the chain files.
 	private static final net.minecraft.resources.Identifier[] LIGHT_CHAINS = {
 			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_low"),
@@ -62,7 +64,8 @@ package net.veloclient.velo.client.modules.rendering;
 		if (failed || !VeloShadersModule.postActive()) {
 			return;
 		}
-		process(GRADE_CHAIN, main, pool);
+		boolean low = VeloShadersModule.qualityLevel() == 0 && VeloShaderCompat.postChainLoaded(GRADE_CHAIN_LOW);
+		process(low ? GRADE_CHAIN_LOW : GRADE_CHAIN, main, pool);
 	}
 
 	private static void process(net.minecraft.resources.Identifier id, com.mojang.blaze3d.pipeline.RenderTarget main,

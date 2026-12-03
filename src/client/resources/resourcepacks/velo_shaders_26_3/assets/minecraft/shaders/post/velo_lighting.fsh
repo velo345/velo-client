@@ -254,13 +254,14 @@ void main() {
         vec3 dir = world / max(length(world), 0.001);
         float midY = VeloCam.y + dir.y * d * 0.5;
         float dawn = 1.0 - smoothstep(0.05, 0.45, VeloSun.y);
-        float density = fogAmount * (0.0011 + velo_fog_density() * 0.0028 + rain * 0.006)
+        // subtle: distant hills keep their colour (the old density turned the far forest white)
+        float density = fogAmount * (0.0004 + velo_fog_density() * 0.0016 + rain * 0.006)
                 * exp(-max(midY - 63.0, 0.0) * 0.03) * (1.0 + dawn * 0.8);
         float transmittance = exp(-density * d);
         vec3 sunW = velo_light_dir();
         float phase = henyey_greenstein(dot(dir, sunW), 0.7) * 2.0;
         // aerial perspective: distant land fades into the sky's blue (not into grey), glowing towards the sun
-        vec3 horizon = mix(VeloSky.rgb, vec3(velo_luma(VeloSky.rgb)), 0.12) * 1.02 + vec3(0.01, 0.015, 0.03);
+        vec3 horizon = VeloSky.rgb * vec3(0.82, 0.93, 1.08);
         vec3 inscatter = horizon * mix(0.25, 1.0, day) + sun_light_color() * phase * mix(0.03, 0.12, day) * (1.0 - rain * 0.7);
         if (sky) {
             transmittance = mix(1.0, transmittance, 0.3);

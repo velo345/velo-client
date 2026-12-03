@@ -103,7 +103,8 @@ vec4 volumetric_clouds(vec3 rd, float sceneDist, float noise) {
     vec3 l = velo_light_dir();
     float day = VeloSun.w;
     float rain = VeloSky.a;
-    vec3 sunColor = sun_light_color() * mix(0.18, 0.95, day) * (1.0 - rain * 0.6);
+    // a little warmer than the light itself: sunlit cloud tops read golden-white, not grey
+    vec3 sunColor = sun_light_color() * vec3(1.05, 1.0, 0.92) * mix(0.18, 1.0, day) * (1.0 - rain * 0.6);
     vec3 ambient = mix(vec3(0.03, 0.04, 0.07), VeloSky.rgb * 0.6 + vec3(0.26), day) * mix(1.0, 0.6, rain);
     float phase = henyey_greenstein(dot(rd, l), 0.6) * 2.2 + 0.5;
     float transmittance = 1.0;

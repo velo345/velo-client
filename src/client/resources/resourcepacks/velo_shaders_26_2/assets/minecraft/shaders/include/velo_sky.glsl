@@ -198,8 +198,9 @@ vec3 velo_sky(vec3 dir, vec3 vanillaSky, vec3 fog) {
 
     // a deeper, more saturated zenith than vanilla's
     vec3 zenith = velo_tinted(vanillaSky, VeloPack3.x);
-    zenith = max(mix(vec3(velo_luma(zenith)), zenith, 1.3) * 0.86, 0.0);
-    vec3 horizon = velo_tinted(mix(fog, vanillaSky, 0.3), VeloPack3.y) * 0.9;
+    // deep, saturated blue overhead; a lighter but still blue horizon (it read white before)
+    zenith = max(mix(vec3(velo_luma(zenith)), zenith, 1.5) * 0.78, 0.0);
+    vec3 horizon = velo_tinted(mix(fog, vanillaSky, 0.55), VeloPack3.y) * 0.95;
     vec3 color = mix(horizon, zenith, pow(up, 0.45));
 
     // Sunrise/sunset: a warm band along the horizon, strongest towards the sun.
@@ -235,5 +236,5 @@ vec3 velo_sky(vec3 dir, vec3 vanillaSky, vec3 fog) {
     color += vec3(0.55, 0.65, 1.0) * (pow(moonHalo, 180.0) * 0.22 + pow(moonHalo, 24.0) * 0.06) * night * (1.0 - rain * 0.6);
 
     // Optionally let the horizon fade into the (vanilla) fog colour.
-    return mix(color, fog, velo_fog_sky_blend() * pow(1.0 - up, 6.0) * 0.6);
+    return mix(color, fog, velo_fog_sky_blend() * pow(1.0 - up, 8.0) * 0.5);
 }

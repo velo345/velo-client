@@ -68,9 +68,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	private double godRays = 0.8;
 	private double volumetricFog = 0.5;
 	// Fog
-	private double fogDensity = 0.25;
+	private double fogDensity = 0.12;
 	private boolean groundFog = true;
-	private double fogSkyBlend = 0.5;
+	private double fogSkyBlend = 0.25;
 	// Sky
 	private boolean sky = true;
 	private int zenithTint = 0x3F7BE0;
@@ -98,11 +98,11 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	private double bloom = 0.5;
 	private double exposure = 1.0;
 	private double contrast = 1.05;
-	private double saturation = 1.06;
+	private double saturation = 1.1;
 	/** Saturation that lifts dull colours more than already vivid ones. */
-	private double vibrance = 0.3;
+	private double vibrance = 0.45;
 	/** Filmic S-curve: deeper shadows, brighter highlights, richer mid-tones. */
-	private double filmCurve = 0.5;
+	private double filmCurve = 0.6;
 	private double vignette = 0.3;
 	private int tint = 0xFFF4E6;
 	private double tintAmount = 0.06;
@@ -210,7 +210,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	public static boolean lightActive() {
 		VeloShadersModule m = instance;
 		int ab = abPhase();
-		if (ab == 3 || ab == 5) {
+		if (ab == 3 || ab == 5 || qualityLevel() == 0) {
+			// Low: no light pass - the chunk shaders' own sun/sky light and face shading only (no cast shadows)
 			return false;
 		}
 		return active && m != null && (m.rtShadows > 0.01 || m.ambientOcclusion > 0.01 || m.coloredLights || m.handheldLights
@@ -381,7 +382,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		packs[1] = rgbA(m.blockLight, m.blockLightStrength);
 		packs[2] = rgbA(m.waterTint, m.waterClarity);
 		packs[3] = b(m.waveHeight / 2) | (b(m.reflections) << 8) | (b(m.fogDensity) << 16) | (flags << 24);
-		packs[4] = pack(m.bloom / 1.5, m.exposure / 2, m.contrast / 2, m.saturation / 2);
+		packs[4] = pack(qualityLevel() == 0 ? 0 : m.bloom / 1.5, m.exposure / 2, m.contrast / 2, m.saturation / 2);
 		packs[5] = open ? pack(m.vignette, m.sunSize, m.sunGlow, m.moonSize) : pack(m.vignette, 0, 0, 0);
 		packs[6] = open ? b(m.starBrightness) | (b(m.starDensity) << 8) | (b(m.aurora) << 16) | ((moonPhase & 7) << 24) : 0;
 		packs[7] = open ? b(m.fogSkyBlend) | (b(m.sunsetIntensity) << 8) | (b(m.tintAmount) << 16) : b(m.tintAmount) << 16;
@@ -394,7 +395,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		// taps, screen-space shadow steps | god ray steps, cloud steps, cloud flags (1 = entity shadows on clouds), level.
 		int q = qualityLevel();
 		VeloShadowMap.applyQuality(q);
-		int[][] counts = {{0, 4, 6, 12, 0, 0, 0}, {4, 6, 8, 16, 16, 14, 0}, {6, 8, 12, 24, 28, 22, 1}, {10, 12, 20, 32, 40, 32, 1}};
+		int[][] counts = {{0, 4, 6, 12, 0, 0, 0}, {4, 6, 8, 16, 16, 14, 0}, {6, 8, 12, 24, 28, 18, 1}, {10, 12, 20, 32, 40, 32, 1}};
 		int[] c = counts[q];
 		packs[13] = c[0] | (c[1] << 8) | (c[2] << 16) | (c[3] << 24);
 		packs[14] = c[4] | (c[5] << 8) | (c[6] << 16) | (q << 24);
@@ -458,9 +459,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		nightBrightness = 0.45;
 		blockLight = 0xFFC48A;
 		blockLightStrength = 0.7;
-		fogDensity = 0.25;
+		fogDensity = 0.12;
 		groundFog = true;
-		fogSkyBlend = 0.5;
+		fogSkyBlend = 0.25;
 		sky = true;
 		zenithTint = 0x3F7BE0;
 		zenithTintAmount = 0.35;
@@ -484,9 +485,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		bloom = 0.5;
 		exposure = 1.0;
 		contrast = 1.05;
-		saturation = 1.06;
-		vibrance = 0.3;
-		filmCurve = 0.5;
+		saturation = 1.1;
+		vibrance = 0.45;
+		filmCurve = 0.6;
 		vignette = 0.3;
 		tint = 0xFFF4E6;
 		tintAmount = 0.06;
