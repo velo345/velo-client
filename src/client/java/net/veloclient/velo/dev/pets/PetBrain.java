@@ -79,13 +79,16 @@ final class PetBrain {
 	private float crouch;
 
 	/**
-	 * The shoulder the shoulder scenes (perch, sleep, wake) are built round, in reel pixels (= player-model pixels): the
-	 * top of the arm where it meets the head's side. A pet on your shoulder is scaled about this point, so at any size it
-	 * keeps sitting on the shoulder and grows outwards, away from your head (it used to scale about your feet: tiny pets
-	 * sank into your chest, big ones floated over your shoulder).
+	 * The shoulder the shoulder scenes (perch, sleep, wake) are built round, in reel pixels (= player-model pixels): its
+	 * top, and how far out from your middle a pet's inner side has to stay - the head is 8 px wide, its hat layer half a
+	 * pixel more. A pet on your shoulder is scaled about its own inner side, pinned there: at any size it sits on the
+	 * shoulder and grows outwards, away from your head (it used to scale about your feet: tiny pets sank into your
+	 * chest, big ones floated over your shoulder - and boxy ones like the penguin sat half inside your head).
 	 */
-	private static final float SHOULDER_X = 4f;
 	private static final float SHOULDER_Y = 24f;
+	private static final float HEAD_CLEAR = 4.6f;
+	/** At most this far out (px) to clear the head, so a wide pet still sits on the shoulder rather than off its edge. */
+	private static final float MAX_PUSH = 1.4f;
 	/**
 	 * Sneaking lowers the shoulders: the arms' pivot drops 3.2 model pixels and the whole model 2/16 of a block
 	 * (vanilla's sneaking pose), in reel pixels.
@@ -405,10 +408,15 @@ final class PetBrain {
 			return;
 		}
 		float s = Math.max(0.05f, size);
-		// p' = shoulder / size + (p - shoulder): drawn at size, everything keeps its place relative to the shoulder.
-		// Every pet's perch is on the +x shoulder (a fixed side: the shark circles over your head through x = 0).
-		float k = 1f / s - 1f;
-		frame.translate(SHOULDER_X * k * up, (SHOULDER_Y * k - CROUCH_DROP * crouch / s) * up, 0);
+		// p' = pin / size + (p - pivot): drawn at size, the pivot lands on the pin and everything keeps its place round it.
+		// Sideways the pivot is the pet's inner side, pinned clear of the head; every pet perches on the +x shoulder (a
+		// fixed side: the shark circles over your head through x = 0).
+		float inner = model.perchInner();
+		if (Float.isNaN(inner)) {
+			inner = HEAD_CLEAR;
+		}
+		float pin = inner >= HEAD_CLEAR ? inner : Math.min(HEAD_CLEAR, inner + MAX_PUSH);
+		frame.translate((pin / s - inner) * up, (SHOULDER_Y * (1f / s - 1f) - CROUCH_DROP * crouch / s) * up, 0);
 	}
 
 	/** Effects fade, the root into player-relative space and the blend from the previous state. */

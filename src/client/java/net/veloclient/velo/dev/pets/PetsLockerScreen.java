@@ -103,14 +103,16 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	/** Top of the pinned size block (the pets scroll above it). */
 	private int settingsTop() {
-		return contentBottom() - SETTINGS_H;
+		// inside the catalog panel's padding (the same inset as its top: rightTop() - the frame's top)
+		stageX();
+		return contentBottom() - (CapeEquipScreen.rightTop() - contentY()) - SETTINGS_H;
 	}
 
 	@Override
 	protected void layoutContent() {
 		this.clearChildren();
 		int px = panelX();
-		int pw = contentX() + contentWidth() - px;
+		int pw = CapeEquipScreen.rightW();
 		addDrawableChild(new net.veloclient.velo.client.gui.widget.VeloSlider(px, settingsTop() + 16, pw, 20, "Size", PetsModule.SIZE_MIN,
 				PetsModule.SIZE_MAX, PetsModule::size, PetsModule::setSize, PetsModule::snapSize, PetsModule::sizeLabel));
 		Text reset = Text.literal("Reset");
@@ -162,7 +164,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		// Launcher layout: the heading and the pets right under the kind cards. One click wears a pet (or puts it away
 		// when it's the one you have out), a pet you don't own opens its Store page - no buttons.
 		int px = panelX();
-		int pw = contentX() + contentWidth() - px;
+		int pw = CapeEquipScreen.rightW();
 		int y = CapeEquipScreen.rightTop();
 		long owned = PetsModule.PETS.keySet().stream().filter(PetsModule::owns).count();
 		Text heading = MenuKit.display("Pets");
@@ -217,7 +219,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		int fx = x + (w - size) / 2;
 		int fy = floor - size;
 		if (PetPreviews.draw(context, selected, fx, fy, size)) {
-			int ring = Math.max(4, size / 6);
+			int ring = Math.max(4, size / 4);
 			for (int i = 0; i < ring; i++) {
 				float k = 1f - i / (float) ring;
 				VeloDraw.strokeRect(context, fx + i, fy + i, size - 2 * i, size - 2 * i, VeloUi.withAlpha(0xFF100D0D, Math.round(255 * k * k)));

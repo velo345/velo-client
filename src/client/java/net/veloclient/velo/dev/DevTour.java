@@ -34,7 +34,8 @@ public final class DevTour {
 			case "notesview" -> notesView(shot);
 			case "pets" -> pets(shot);
 			case "perch" -> perch(shot);
-			case "shoulder" -> shoulder(shot);
+			case "shoulder" -> shoulder(shot, true);
+			case "shoulderpenguin" -> shoulder(shot, false);
 			default -> List.of();
 		};
 	}
@@ -129,8 +130,11 @@ public final class DevTour {
 		return steps;
 	}
 
-	/** Pets on your shoulder: the penguin at every size, standing / sneaking / walking, old vs new; then every other pet. */
-	private static List<Object[]> shoulder(Consumer<String> shot) {
+	/**
+	 * Pets on your shoulder: the penguin at every size, standing / sneaking, old vs new; every other pet; walking with the
+	 * penguin (last: you may walk off a ledge); the Locker's size slider. Needs toggleCrouch:false in options.txt.
+	 */
+	private static List<Object[]> shoulder(Consumer<String> shot, boolean everyPet) {
 		List<Object[]> steps = new ArrayList<>();
 		steps.add(step(0, () -> {
 			tidyWorld();
@@ -151,16 +155,16 @@ public final class DevTour {
 		}));
 		steps.add(step(5, () -> {
 			turn(look()[0], 8f);
-			// on the ground in survival: shift has to crouch, not fly down
 			if (client().player != null) {
+				// creative: walking off a ledge at the end must not kill you (the death is saved into the world)
 				//? if <26.1 {
-				client().player.networkHandler.sendChatCommand("gamemode survival");
+				client().player.networkHandler.sendChatCommand("gamemode creative");
 				//?} else {
-				/*client().player.connection.sendCommand("gamemode survival");
+				/*client().player.connection.sendCommand("gamemode creative");
 				*///?}
 			}
 		}));
-		String[][] cams = {{"front", "150"}, {"side", "90"}, {"back", "20"}, {"side2", "270"}};
+		String[][] cams = {{"front", "180"}, {"side", "90"}, {"back", "0"}, {"side2", "270"}};
 		for (boolean old : new boolean[] {true, false}) {
 			for (double size : new double[] {0.5, 1.0, 1.5}) {
 				for (boolean sneak : new boolean[] {false, true}) {
@@ -176,6 +180,27 @@ public final class DevTour {
 							sneak(sneak);
 							shot.accept("shoulder-" + tag + "-" + cam[0]);
 						}));
+					}
+				}
+			}
+		}
+		// every other pet that sits on the shoulder: old at the extremes, new at all three sizes
+		for (String pet : !everyPet ? List.<String>of() : List.of("panda", "kitsune", "hedgehog", "tiger", "monkey", "mini", "reindeer", "owl", "toucan", "ember", "ghost", "jelly", "moon", "shark")) {
+			for (boolean old : new boolean[] {true, false}) {
+				for (double size : old ? new double[] {0.5, 1.5} : new double[] {0.5, 1.0, 1.5}) {
+					String tag = pet + "-" + (old ? "old" : "new") + "-" + Math.round(size * 100);
+					steps.add(step(4, () -> net.veloclient.velo.dev.pets.PetsModule.tourShoulder(pet, size, old)));
+					steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 180f, 2.6)));
+					steps.add(step(12, () -> shot.accept("shoulder-" + tag + "-front")));
+					if (!old && size == 1.0) {
+						steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 2.6)));
+						steps.add(step(10, () -> shot.accept("shoulder-" + tag + "-side")));
+						steps.add(step(2, () -> sneak(true)));
+						steps.add(step(10, () -> {
+							sneak(true);
+							shot.accept("shoulder-" + tag + "-sneak-side");
+						}));
+						steps.add(step(2, () -> sneak(false)));
 					}
 				}
 			}
@@ -199,27 +224,6 @@ public final class DevTour {
 		steps.add(step(30, () -> shot.accept("shoulder-penguin-new-100-walk-stopped")));
 		steps.add(step(2, net.veloclient.velo.dev.pets.PetsModule::tourPerchAgain));
 		steps.add(step(12, () -> shot.accept("shoulder-penguin-new-100-walk-perched-again")));
-		// every other pet that sits on the shoulder: old at the extremes, new at all three sizes
-		for (String pet : List.of("panda", "kitsune", "hedgehog", "tiger", "monkey", "mini", "reindeer", "owl", "toucan", "ember", "ghost", "jelly", "moon", "shark")) {
-			for (boolean old : new boolean[] {true, false}) {
-				for (double size : old ? new double[] {0.5, 1.5} : new double[] {0.5, 1.0, 1.5}) {
-					String tag = pet + "-" + (old ? "old" : "new") + "-" + Math.round(size * 100);
-					steps.add(step(4, () -> net.veloclient.velo.dev.pets.PetsModule.tourShoulder(pet, size, old)));
-					steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 150f, 2.6)));
-					steps.add(step(12, () -> shot.accept("shoulder-" + tag + "-front")));
-					if (!old && size == 1.0) {
-						steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 2.6)));
-						steps.add(step(10, () -> shot.accept("shoulder-" + tag + "-side")));
-						steps.add(step(2, () -> sneak(true)));
-						steps.add(step(10, () -> {
-							sneak(true);
-							shot.accept("shoulder-" + tag + "-sneak-side");
-						}));
-						steps.add(step(2, () -> sneak(false)));
-					}
-				}
-			}
-		}
 		steps.add(step(2, () -> {
 			sneak(false);
 			net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(false, 0f);
