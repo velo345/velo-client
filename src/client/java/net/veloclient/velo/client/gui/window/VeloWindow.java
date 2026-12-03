@@ -109,16 +109,28 @@ public abstract class VeloWindow extends Screen {
 	}
 	*///?}
 
-	// 1.21.1: vanilla's background blurs the world; Classic is a solid window over the game (the dim below darkens it)
-	//? if <1.21.2 {
-	/*@Override
+	// Before 1.21.5 vanilla draws the background (blur + darkening) from super.render - which a Velo window calls AFTER
+	// its content, so the blur frosted the window's own cards and section titles (seen on 1.21.4). The background is
+	// drawn first instead (renderBackgroundFirst), the later call does nothing; Classic has no blur at all in a world.
+	//? if <1.21.5 {
+	/*private boolean velo$backgroundDone;
+
+	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (VeloStyle.classic() && MinecraftClient.getInstance().world != null) {
+		if (velo$backgroundDone || VeloStyle.classic() && MinecraftClient.getInstance().world != null) {
 			return;
 		}
 		super.renderBackground(context, mouseX, mouseY, delta);
 	}
 	*///?}
+
+	private void renderBackgroundFirst(DrawContext context, int mouseX, int mouseY, float delta) {
+		//? if <1.21.5 {
+		/*velo$backgroundDone = false;
+		renderBackground(context, mouseX, mouseY, delta);
+		velo$backgroundDone = true;
+		*///?}
+	}
 
 	/** Set when this frame's background blurred the game (then only the window keeps it - see SharpFrame). */
 	private boolean blurredNow;
@@ -247,6 +259,7 @@ public abstract class VeloWindow extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		renderBackgroundFirst(context, mouseX, mouseY, delta);
 		float deltaSeconds = MinecraftClient.getInstance().getRenderTickCounter().getDynamicDeltaTicks() / 20f;
 		long frameNanos = System.nanoTime();
 		if (warming) {
