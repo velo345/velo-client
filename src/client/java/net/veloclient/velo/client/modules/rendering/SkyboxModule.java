@@ -68,7 +68,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	}
 
 	//? if <26.1 {
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private static final Object POOL = null;
 	*///?} else {
 	private static final net.minecraft.client.util.memory.ObjectPool POOL = new net.minecraft.client.util.memory.ObjectPool(3);
@@ -415,7 +415,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				NativeImageBackedTexture texture = skyTexture;
 				// the 32 MB RAM copy only exists while a new picture goes up (2026-11-29, RAM pass): a fresh full-size image
 				// into the same texture (the post chain holds on to it), uploaded, then freed again
-				//? if >=1.21.2 {
+				//? if >=1.21.5 {
 				//? if <26.1 {
 				texture.setImage(new NativeImage(W, H, false));
 				//?} else {
@@ -425,7 +425,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				NativeImage image = texture.getImage();
 				// one block copy (8.4 million pixels one by one on the render thread was a hitch on every preset change)
 				//? if <26.1 {
-				//? if <1.21.2 {
+				//? if <1.21.5 {
 				/*long pointer = net.veloclient.velo.client.compat.ImageCompat.pointer(image);
 				*///?} else {
 				long pointer = image.imageId();
@@ -453,7 +453,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				return;
 			}
 			//? if <26.1 {
-			//? if >=1.21.2 {
+			//? if >=1.21.5 {
 			processor.render(client.getFramebuffer(), POOL);
 			POOL.decrementLifespan();
 			//?}
@@ -471,7 +471,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	}
 
 	private static PostEffectProcessor load(MinecraftClient client, Identifier id) {
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		return client.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
 		//?} else {
 		/*return null;
@@ -752,7 +752,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 
 	@Override
 	public void onDisable() {
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		POOL.clear();
 		//?}
 	}

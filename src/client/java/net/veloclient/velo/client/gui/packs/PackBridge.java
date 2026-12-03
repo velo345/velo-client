@@ -503,7 +503,7 @@ public final class PackBridge {
 	public static float[] entityQuads(String layer) {
 		List<Float> out = new ArrayList<>();
 		try {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*if (true) {
 				return null; // 1.21.1 keeps a model's faces private: 2D editing only
 			}

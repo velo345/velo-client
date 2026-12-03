@@ -60,6 +60,9 @@ public final class RewindExport {
 	private static Thread writer;
 	private static final ArrayBlockingQueue<Object[]> QUEUE = new ArrayBlockingQueue<>(6);
 	private static int fps;
+	// Frames taller than this are scaled down on the GPU before the readback (26.2+); -Dvelo.rewindMaxHeight raises it
+	// for native 1440x2560 portrait exports. Default unchanged.
+	private static final int MAX_HEIGHT = Integer.getInteger("velo.rewindMaxHeight", 2160);
 	private static int outW;
 	private static int outH;
 	private static double aspect;
@@ -295,7 +298,7 @@ public final class RewindExport {
 			} catch (InterruptedException e) {
 				FrameCapture.release(rgba);
 			}
-		}, 2160);
+		}, MAX_HEIGHT);
 		if (exact && took) {
 			// this frame is in: the world moves on by exactly one frame, and its sound with it
 			virtualMs += 1000.0 / fps;
@@ -654,6 +657,9 @@ public final class RewindExport {
 	private static Thread writer;
 	private static final ArrayBlockingQueue<Object[]> QUEUE = new ArrayBlockingQueue<>(6);
 	private static int fps;
+	// Frames taller than this are scaled down on the GPU before the readback (26.2+); -Dvelo.rewindMaxHeight raises it
+	// for native 1440x2560 portrait exports. Default unchanged.
+	private static final int MAX_HEIGHT = Integer.getInteger("velo.rewindMaxHeight", 2160);
 	private static int outW;
 	private static int outH;
 	private static double aspect;
@@ -890,7 +896,7 @@ public final class RewindExport {
 			} catch (InterruptedException e) {
 				FrameCapture.release(rgba);
 			}
-		}, 2160);
+		}, MAX_HEIGHT);
 		if (exact && took) {
 			// this frame is in: the world moves on by exactly one frame, and its sound with it
 			virtualMs += 1000.0 / fps;

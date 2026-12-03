@@ -99,7 +99,7 @@ final class FrameGrabber {
 	}
 
 	private static GpuBuffer acquireGpu(long bytes) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return null;
 		*///?} else {
 		if (bytes != gpuBytes) {
@@ -159,7 +159,7 @@ final class FrameGrabber {
 	static boolean grab(Sink sink, int maxHeight) {
 		drainDone();
 		MinecraftClient client = MinecraftClient.getInstance();
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*// 1.21.1 is OpenGL only: read the frame straight back (rows come bottom first, as the sink wants them).
 		var fb = client.getFramebuffer();
 		int w121 = fb.textureWidth;

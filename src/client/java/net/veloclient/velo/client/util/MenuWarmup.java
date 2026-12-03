@@ -52,7 +52,7 @@ public final class MenuWarmup {
 	}
 
 	public static boolean isLoadingScreen(Screen screen) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return screen instanceof net.minecraft.client.gui.screen.world.LevelLoadingScreen
 				|| screen instanceof net.minecraft.client.gui.screen.DownloadingTerrainScreen;
 		*///?} else if <26.1 {

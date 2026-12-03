@@ -321,7 +321,7 @@ public final class ScreenshotTour {
 
 	private static void clickAt(MinecraftClient client, double x, double y) {
 		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*screen.mouseClicked(x, y, 0);
 		*///?} else if >=1.21.10 && <26.1 {
 		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
@@ -1460,7 +1460,7 @@ public final class ScreenshotTour {
 						client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
 						client.player.setPitch(8);
 						client.player.setBodyYaw(client.player.getYaw());
-						//? if >=1.21.2 {
+						//? if >=1.21.5 {
 						client.player.lastBodyYaw = client.player.getYaw();
 						//?}
 						//?}
@@ -1472,7 +1472,7 @@ public final class ScreenshotTour {
 						client.player.yBodyRotO = client.player.getYRot() + 50;
 						*///?} else if <26.1 {
 						client.player.setBodyYaw(client.player.getYaw() + 70);
-						//? if >=1.21.2 {
+						//? if >=1.21.5 {
 						client.player.lastBodyYaw = client.player.getYaw() + 70;
 						//?}
 						//?}
@@ -2125,7 +2125,7 @@ public final class ScreenshotTour {
 				}
 			});
 		}
-		*///?} else if >=1.21.2 && <26.1 {
+		*///?} else if >=1.21.5 && <26.1 {
 		var server = client.getServer();
 		if (server != null && client.player != null) {
 			String me = client.player.getName().getString();

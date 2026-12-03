@@ -29,7 +29,7 @@ import net.minecraft.item.consume.ApplyEffectsConsumeEffect;
 import net.minecraft.item.consume.ConsumeEffect;
 //?}
 import net.minecraft.particle.ParticleEffect;
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*import net.minecraft.particle.EntityEffectParticleEffect;
 *///?} else {
 import net.minecraft.particle.TintedParticleEffect;
@@ -39,7 +39,7 @@ import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// (no sprite text objects before 1.21.9)
 *///?} else {
 import net.minecraft.text.object.AtlasTextObjectContents;
@@ -916,7 +916,7 @@ public final class PvpCompat {
 	//? if <26.1 {
 	private static String particleKey(ParticleEffect particle) {
 		String type = String.valueOf(Registries.PARTICLE_TYPE.getId(particle.getType()));
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*if (particle instanceof EntityEffectParticleEffect tinted) {
 		*///?} else {
 		if (particle instanceof TintedParticleEffect tinted) {
@@ -1156,7 +1156,7 @@ public final class PvpCompat {
 	/** A GUI-atlas sprite drawn inline as one text glyph, e.g. "hud/heart/full" or "mob_effect/speed". */
 	//? if <26.1 {
 	public static MutableText sprite(String path) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return Text.literal(path.contains("heart") ? "\u2764" : path.startsWith("mob_effect") ? "\u2022" : "\u25A0"); // no inline sprites before 1.21.9
 		*///?} else {
 		return Text.object(new AtlasTextObjectContents(Identifier.of("minecraft", "gui"), Identifier.of("minecraft", path)));

@@ -205,7 +205,12 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 			if (armour) {
 				matrixStack.translate(0.0F, -0.053125F, 0.06875F);
 			}
+			//? if >=1.21.2 && <1.21.5 {
+			/*this.classic.setAngles(state);
+			queue.submitModel(this.classic, state, matrixStack, RenderLayers.entityCutoutNoCull(texture), light, OverlayTexture.DEFAULT_UV, 0, null);
+			*///?} else {
 			queue.submitModel(this.classic, state, matrixStack, RenderLayers.entityCutoutNoCull(texture), light, OverlayTexture.DEFAULT_UV, state.outlineColor, null);
+			//?}
 			matrixStack.pop();
 			return;
 		}

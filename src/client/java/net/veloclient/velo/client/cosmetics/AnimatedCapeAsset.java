@@ -128,7 +128,7 @@ public final class AnimatedCapeAsset {
 
 		/** A finished picture, sampled smoothly (painted art rather than pixel art). */
 		public SmoothTexture(java.util.function.Supplier<String> name, NativeImage image) {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*super(image);
 			*///?} else {
 			super(name, image);

@@ -322,7 +322,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	// The world stays visible: no blur or dimming from vanilla.
 	// Behind the full menu the game's own blur runs (no black overlay); 1.21.1 blurs at the start of render().
-	//? if >=1.21.2 && <26.1 {
+	//? if >=1.21.5 && <26.1 {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		blurFrame = decideBlurFrame();
@@ -916,6 +916,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		//? if <1.21.2 {
 		/*if (blurOn()) {
 			this.applyBlur(delta);
+		}
+		*///?} else if <1.21.5 {
+		/*if (blurOn()) {
+			this.applyBlur();
 		}
 		*///?}
 
@@ -3134,7 +3138,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	// (1.21.1 types through charTyped(char, int) at the bottom)
-	//? if >=1.21.2 && <26.1 {
+	//? if >=1.21.5 && <26.1 {
 	@Override
 	public boolean charTyped(net.minecraft.client.input.CharInput input) {
 		return typed(input.codepoint()) || super.charTyped(input);
@@ -3190,7 +3194,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	// ---- 1.21.1: vanilla input still comes as numbers; the screen uses 1.21.9's event objects ----
 	private boolean velo$superKeyPressed(net.minecraft.client.input.KeyInput c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.keyPressed(c.key(), c.scancode(), c.modifiers());
 		*///?} else {
 		return super.keyPressed(c);
@@ -3198,7 +3202,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private boolean velo$superKeyReleased(net.minecraft.client.input.KeyInput c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.keyReleased(c.key(), c.scancode(), c.modifiers());
 		*///?} else {
 		return super.keyReleased(c);
@@ -3206,7 +3210,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private boolean velo$superMouseClicked(net.minecraft.client.gui.Click c, boolean d) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseClicked(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseClicked(c, d);
@@ -3214,7 +3218,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private boolean velo$superMouseDragged(net.minecraft.client.gui.Click c, double dx, double dy) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseDragged(c.x(), c.y(), c.button(), dx, dy);
 		*///?} else {
 		return super.mouseDragged(c, dx, dy);
@@ -3222,14 +3226,14 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private boolean velo$superMouseReleased(net.minecraft.client.gui.Click c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseReleased(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseReleased(c);
 		//?}
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Override
 	public boolean mouseClicked(double x, double y, int button) {
 		return mouseClicked(new net.veloclient.velo.client.compat.Click(x, y, button), net.veloclient.velo.client.compat.Click.doubled(x, y, button));

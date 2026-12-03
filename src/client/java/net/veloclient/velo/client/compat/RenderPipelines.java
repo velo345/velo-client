@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.compat;
 
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*/^* 1.21.1 has no render pipelines: the names the GUI code passes, only telling {@link GuiCompat} how to blend. ^/
 public final class RenderPipelines {
 	public static final Object GUI_TEXTURED = "gui_textured";

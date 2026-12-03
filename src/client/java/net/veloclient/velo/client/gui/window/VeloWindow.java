@@ -69,7 +69,7 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	// 2026-11-24 glass: in a world, the game's own blur behind the window - not vanilla's dark gradient on top of it
-	//? if >=1.21.2 && <26.1 {
+	//? if >=1.21.5 && <26.1 {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (MinecraftClient.getInstance().world != null) {
@@ -1163,7 +1163,7 @@ public abstract class VeloWindow extends Screen {
 
 	// ---- 1.21.1: vanilla input still comes as numbers; the screens use 1.21.9's event objects ----
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*public boolean keyPressed(net.veloclient.velo.client.compat.KeyInput input) {
 		return super.keyPressed(input.key(), input.scancode(), input.modifiers());
 	}
@@ -1192,7 +1192,7 @@ public abstract class VeloWindow extends Screen {
 	}
 	*///?}
 	private boolean velo$superMouseClicked(net.minecraft.client.gui.Click c, boolean d) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseClicked(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseClicked(c, d);
@@ -1200,7 +1200,7 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	private boolean velo$superMouseDragged(net.minecraft.client.gui.Click c, double dx, double dy) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseDragged(c.x(), c.y(), c.button(), dx, dy);
 		*///?} else {
 		return super.mouseDragged(c, dx, dy);
@@ -1208,14 +1208,14 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	private boolean velo$superMouseReleased(net.minecraft.client.gui.Click c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseReleased(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseReleased(c);
 		//?}
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Override
 	public boolean mouseClicked(double x, double y, int button) {
 		return mouseClicked(new net.veloclient.velo.client.compat.Click(x, y, button), net.veloclient.velo.client.compat.Click.doubled(x, y, button));

@@ -7,7 +7,7 @@ import net.minecraft.util.Identifier;
 //? if >=26.3 {
 /*import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-*///?} else if >=1.21.2 {
+*///?} else if >=1.21.5 {
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 //?}
@@ -53,7 +53,7 @@ public final class SharpFrame {
 			return this.glTexture;
 		}
 	}
-	//?} else if >=1.21.2 && <1.21.11 {
+	//?} else if >=1.21.5 && <1.21.11 {
 	/*private static final class Tex extends net.minecraft.client.texture.AbstractTexture {
 		Tex(GpuTexture texture) {
 			this.glTexture = texture;
@@ -80,7 +80,7 @@ public final class SharpFrame {
 	}
 	*///?}
 
-	//? if >=1.21.2 && <26.1 {
+	//? if >=1.21.5 && <26.1 {
 	static GpuTexture main() {
 		return MinecraftClient.getInstance().getFramebuffer().getColorAttachment();
 	}
@@ -111,7 +111,7 @@ public final class SharpFrame {
 		}
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*public static boolean prepare() {
 		return false;
 	}
@@ -247,7 +247,7 @@ public final class SharpFrame {
 			return false;
 		}
 		// after a resize the copy is the old size (stretched, stale): blur for real first
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		var main = main();
 		return main != null && main.getWidth(0) == texW && main.getHeight(0) == texH;
 		//?} else {
@@ -279,7 +279,7 @@ public final class SharpFrame {
 	/** Runs the menu blur at this point of the GUI (everything drawn before gets blurred). */
 	public static void blurHere(DrawContext context) {
 		newLayer(context);
-		//? if >=1.21.2 && <26.1 {
+		//? if >=1.21.5 && <26.1 {
 		context.applyBlur();
 		//?} else if >=26.1 {
 		/*context.blurBeforeThisStratum();
@@ -291,7 +291,7 @@ public final class SharpFrame {
 	 * blurred (and be in the sharp copy) has to be drawn before this.
 	 */
 	public static void newLayer(DrawContext context) {
-		//? if >=1.21.2 && <26.1 {
+		//? if >=1.21.5 && <26.1 {
 		context.createNewRootLayer();
 		//?} else if >=26.1 {
 		/*context.nextStratum();
@@ -335,7 +335,7 @@ public final class SharpFrame {
 		}
 	}
 
-	//? if >=1.21.2 {
+	//? if >=1.21.5 {
 	private static com.mojang.blaze3d.pipeline.RenderPipeline copyPipeline;
 
 	/** The GUI's textured pipeline with a shader that takes the copy's colour only, so it replaces what's there. */
@@ -391,7 +391,7 @@ public final class SharpFrame {
 		// enough: its shader discards alpha-0 pixels, and the world clears to alpha 0 - wherever no sky disc or block covered
 		// it (toward the horizon, the far fog) the blurred frame stayed: frost in the distance (2026-12-01, 1.6.2). frame_copy
 		// takes the colour only.
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		context.drawTexture(opaque(), id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
 		//?} else {
 		/*context.drawTexture(RenderPipelines.GUI_TEXTURED, id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);

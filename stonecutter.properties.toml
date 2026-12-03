@@ -14,6 +14,11 @@ loomx.loom_version = "1.17-SNAPSHOT"
 deps.yarn_mappings = "1.21.1+build.3"
 deps.fabric_api = "0.116.17+1.21.1"
 
+["1.21.4"]
+# Yarn; last builds of both (meta.fabricmc.net / maven.fabricmc.net).
+deps.yarn_mappings = "1.21.4+build.8"
+deps.fabric_api = "0.119.4+1.21.4"
+
 ["1.21.10"]
 # Yarn like 1.21.11; the last build of both, verified against meta.fabricmc.net / maven.fabricmc.net.
 deps.yarn_mappings = "1.21.10+build.3"

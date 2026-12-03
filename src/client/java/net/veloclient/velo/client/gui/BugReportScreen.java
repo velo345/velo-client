@@ -81,7 +81,7 @@ public final class BugReportScreen extends VeloWindow {
 		int boxY = y + 24;
 		int boxH = Math.max(40, contentBottom() - 78 - boxY);   // room for the box's own character counter above the buttons
 		//? if <26.1 {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*net.minecraft.client.gui.widget.EditBoxWidget box = new net.minecraft.client.gui.widget.EditBoxWidget(this.textRenderer, x + 2, boxY + 2, w - 4, boxH - 4, Text.literal("What happened"), Text.empty());
 		*///?} else {
 		net.minecraft.client.gui.widget.EditBoxWidget box = net.minecraft.client.gui.widget.EditBoxWidget.builder().x(x + 2).y(boxY + 2)

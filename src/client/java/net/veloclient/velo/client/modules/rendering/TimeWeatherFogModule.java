@@ -96,6 +96,8 @@ public final class TimeWeatherFogModule extends AbstractModule implements Config
 		if (wantDisabled != vanillaFogCurrentlyDisabledByUs) {
 			//? if <1.21.2 {
 			/*// (1.21.1: vanilla fog stays)
+			*///?} else if <1.21.5 {
+			/*net.minecraft.client.render.BackgroundRenderer.toggleFog();
 			*///?} else {
 			FogRenderer.toggleFog();
 			//?}

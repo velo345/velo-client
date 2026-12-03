@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * through the player model - so during an emote the armour stayed in the walking pose (a chestplate floating where the
  * body used to be). This applies the same emote pose to those models; the player model itself is EmotePoseMixin's.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: armour is posed from the entity, not a render state - left out there.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class EmoteArmorPoseMixin {

@@ -26,7 +26,7 @@ TAG="v$V"
 NOTES="news/posts/$V/github-release.md"
 LEGACY=$(ls "$HOME"/.cache/velo-dl/v*/velo-client-1.2.0+mc1.8.9.jar 2>/dev/null | tail -1)
 SERVER_JAR=$(ls server/build/libs/*.jar 2>/dev/null | grep -v -- "-plain" | head -1 || true)
-VERSIONS=(1.21.1 1.21.10 1.21.11 26.1 26.2 26.3)
+VERSIONS=(1.21.1 1.21.4 1.21.10 1.21.11 26.1 26.2 26.3)
 
 # THE switch: java | both | native (tools/release/launcher-engine.json), read by the CI decide jobs and by this script
 ENGINE_FILE=tools/release/launcher-engine.json
