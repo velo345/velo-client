@@ -150,6 +150,7 @@ public final class Modules {
 	}
 
 	public static void saveSoon() {
+		net.veloclient.legacy.perf.HudCache.invalidate();
 		saveAt = System.currentTimeMillis() + 1000;
 	}
 
@@ -223,18 +224,45 @@ public final class Modules {
 		}
 		boolean editing = mc.screen instanceof net.veloclient.legacy.menu.DrawerScreen;
 		Window window = new Window(mc);
+		// input and live overlays every frame
 		for (LegacyModule m : ALL) {
 			if (!m.enabled) {
 				continue;
 			}
 			try {
 				m.frame(mc);
-				if (m.hud && !editing) {
-					drawAt(mc, m, window.getWidth(), window.getHeight(), false);
-				}
 			} catch (RuntimeException e) {
-				VeloLegacy.LOGGER.warn("Velo module {} failed while drawing - turned off", m.id, e);
+				VeloLegacy.LOGGER.warn("Velo module {} failed - turned off", m.id, e);
 				m.setEnabled(false);
+			}
+		}
+		if (editing) {
+			return;
+		}
+		boolean cached = net.veloclient.legacy.perf.HudCache.usable(mc);
+		if (cached && !net.veloclient.legacy.perf.HudCache.due(mc)) {
+			net.veloclient.legacy.perf.HudCache.draw(window.getWidth(), window.getHeight());
+			return;
+		}
+		if (cached) {
+			net.veloclient.legacy.perf.HudCache.beginCapture(mc);
+		}
+		try {
+			for (LegacyModule m : ALL) {
+				if (!m.enabled || !m.hud) {
+					continue;
+				}
+				try {
+					drawAt(mc, m, window.getWidth(), window.getHeight(), false);
+				} catch (RuntimeException e) {
+					VeloLegacy.LOGGER.warn("Velo module {} failed while drawing - turned off", m.id, e);
+					m.setEnabled(false);
+				}
+			}
+		} finally {
+			if (cached) {
+				net.veloclient.legacy.perf.HudCache.endCapture(mc);
+				net.veloclient.legacy.perf.HudCache.draw(window.getWidth(), window.getHeight());
 			}
 		}
 	}

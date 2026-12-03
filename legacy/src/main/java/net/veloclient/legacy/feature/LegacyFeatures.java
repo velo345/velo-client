@@ -471,7 +471,10 @@ final class LegacyFeatures {
 				before = mc.options.fpsLimit;
 				mc.options.fpsLimit = (int) unfocused.value;
 			} else if (!background && before >= 0) {
-				mc.options.fpsLimit = before;
+				// only undo our own cap: a limit changed meanwhile (options screen, another mod) is kept
+				if (mc.options.fpsLimit == (int) unfocused.value) {
+					mc.options.fpsLimit = before;
+				}
 				before = -1;
 			}
 		}
@@ -479,7 +482,10 @@ final class LegacyFeatures {
 		@Override
 		protected void onToggle(boolean on) {
 			if (!on && before >= 0) {
-				Minecraft.getInstance().options.fpsLimit = before;
+				Minecraft mc = Minecraft.getInstance();
+				if (mc.options.fpsLimit == (int) unfocused.value) {
+					mc.options.fpsLimit = before;
+				}
 				before = -1;
 			}
 		}

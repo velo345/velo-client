@@ -27,7 +27,9 @@
 		"ChatGuiMixin",
 		"HitboxMixin",
 		"ZoomScrollMixin",
-		"PauseMenuMixin"
+		"PauseMenuMixin",
+		"RenderTargetDirectMixin",
+		"ScreenshotDirectMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -59,6 +59,7 @@ public abstract class LegacyModule {
 	public void setEnabled(boolean on) {
 		if (on != enabled) {
 			enabled = on;
+			net.veloclient.legacy.perf.HudCache.invalidate();
 			onToggle(on);
 			Modules.saveSoon();
 		}

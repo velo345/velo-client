@@ -85,33 +85,55 @@ public final class Gfx {
 		b.nextVertex();
 	}
 
+	/** cos/sin of the n points of a quarter circle, per corner (start angles -90, 0, 90, 180 degrees). */
+	private static final float[][] CORNER_TABLES = new float[32][];
+
+	private static float[] table(int n) {
+		float[] t = CORNER_TABLES[n];
+		if (t == null) {
+			t = new float[4 * n * 2];
+			double[] start = {-Math.PI / 2, 0, Math.PI / 2, Math.PI};
+			int k = 0;
+			for (int c = 0; c < 4; c++) {
+				for (int i = 0; i < n; i++) {
+					double ang = start[c] + (Math.PI / 2) * i / (n - 1);
+					t[k++] = (float) Math.cos(ang);
+					t[k++] = (float) Math.sin(ang);
+				}
+			}
+			CORNER_TABLES[n] = t;
+		}
+		return t;
+	}
+
 	/** The outline of a rounded rect at inset {@code d} (positive = inwards), {@code n} points per corner. */
 	private static float[] outline(float x, float y, float w, float h, float r, float d, int n) {
-		float[] pts = new float[4 * n * 2];
+		float[] unit = table(n);
+		float[] pts = new float[unit.length];
 		float rr = Math.max(0f, r - d);
-		float[][] centers = {{x + w - r, y + r}, {x + w - r, y + h - r}, {x + r, y + h - r}, {x + r, y + r}};
-		double[] start = {-Math.PI / 2, 0, Math.PI / 2, Math.PI};
+		float[] cxs = {x + w - r, x + w - r, x + r, x + r};
+		float[] cys = {y + r, y + h - r, y + h - r, y + r};
 		int k = 0;
 		for (int c = 0; c < 4; c++) {
+			float cx = cxs[c], cy = cys[c];
 			for (int i = 0; i < n; i++) {
-				double ang = start[c] + (Math.PI / 2) * i / (n - 1);
-				// a corner without radius still moves its point inwards by d on both axes
-				float cx = centers[c][0], cy = centers[c][1];
-				float ox = (float) Math.cos(ang), oy = (float) Math.sin(ang);
+				float ox = unit[k], oy = unit[k + 1];
 				if (r <= 0f) {
-					pts[k++] = cx + Math.signum(Math.round(ox * 1000)) * -d;
-					pts[k++] = cy + Math.signum(Math.round(oy * 1000)) * -d;
+					// a corner without radius still moves its point inwards by d on both axes
+					pts[k] = cx - Math.signum(Math.round(ox * 1000)) * d;
+					pts[k + 1] = cy - Math.signum(Math.round(oy * 1000)) * d;
 				} else {
-					pts[k++] = cx + ox * rr;
-					pts[k++] = cy + oy * rr;
+					pts[k] = cx + ox * rr;
+					pts[k + 1] = cy + oy * rr;
 				}
+				k += 2;
 			}
 		}
 		return pts;
 	}
 
 	private static int segments(float r) {
-		return Math.max(2, Math.min(24, Math.round(r * dev / 2f) + 3));
+		return Math.max(2, Math.min(24, Math.round(r * dev / 3f) + 2));
 	}
 
 	/** A filled rounded rect with a one-pixel soft edge. */
