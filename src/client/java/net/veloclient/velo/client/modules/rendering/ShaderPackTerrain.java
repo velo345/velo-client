@@ -12,6 +12,9 @@ public final class ShaderPackTerrain {
 	/** Chunk meshes: face direction (+ block code) into the vertex alpha. Changing it needs a chunk rebuild. */
 	public static volatile boolean encodeFaces;
 
+	/** Dev tooling (ShaderBench): "loading", "preparing", "running", "refused" or null; set by the pack module. */
+	public static volatile String packState;
+
 	/** A running pack draws its own clouds (its shaders.properties says clouds=off): vanilla's stay hidden. */
 	public static volatile boolean hideClouds;
 

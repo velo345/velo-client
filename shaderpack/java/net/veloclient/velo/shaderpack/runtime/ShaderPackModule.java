@@ -168,6 +168,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	}
 
 	private void refuse(String why) {
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "refused";
 		status = "Not running: " + why;
 		VeloClient.LOGGER.warn("Shader packs: {}", status);
 		NotificationOverlay.show(new NotificationOverlay.Toast(null, null, "Shader pack not loaded",
@@ -189,11 +190,9 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		});
 		loaded = pack;
 		rendererFailed = false;
-		if (pack.geometryProgram(LoadedPack.TERRAIN_CHAIN.toArray(new String[0])) != null) {
-			// the pack's terrain program needs face directions and block codes in the chunk meshes
-			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = true;
-			net.veloclient.velo.client.modules.performance.PerformanceBoostModule.reloadRendering();
-		}
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "preparing";
+		// (face codes in the chunk meshes only once the pack runs: Sodium's own shader multiplies the vertex alpha in,
+		// cut-out blocks would vanish while the pack is still being compiled)
 		// the pack draws its own clouds (in a screen pass) when its properties turn the vanilla ones off
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hideClouds = "off".equalsIgnoreCase(pack.properties.getOrDefault("clouds", "").trim());
 		status = "Preparing " + pack.name + "...";
@@ -240,6 +239,12 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 				renderer = pending;
 				pending = null;
 				spirv().releaseMemory();
+				if (pack.geometryProgram(LoadedPack.TERRAIN_CHAIN.toArray(new String[0])) != null) {
+					// the pack's terrain program needs face directions and block codes in the chunk meshes
+					net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = true;
+					net.veloclient.velo.client.modules.performance.PerformanceBoostModule.reloadRendering();
+				}
+				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "running";
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = renderer.terrain();
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities = renderer.entities();
 				status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();

@@ -71,8 +71,16 @@ package net.veloclient.velo.client.modules.rendering;
 		process(VeloShaderCompat.postChainLoaded(chain) ? chain : LIGHT_CHAINS[2], main, pool);
 	}
 
+	// true while afterHand() is called from grade() (the hand inject didn't run this frame) - pack diagnostics
+	public static boolean afterHandFallback;
+
 	public static void grade(com.mojang.blaze3d.pipeline.RenderTarget main, com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {
-		afterHand(main);
+		afterHandFallback = true;
+		try {
+			afterHand(main);
+		} finally {
+			afterHandFallback = false;
+		}
 		if (failed || !VeloShadersModule.postActive()) {
 			return;
 		}

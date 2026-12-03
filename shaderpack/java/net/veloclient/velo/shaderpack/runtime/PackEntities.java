@@ -329,6 +329,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		}
 		if (hand) {
 			renderer.handDrawn();
+			handDraws++;
 		}
 		try {
 			draw(prepared, e, main, (GpuBuffer) vertexBufferObj, (GpuBuffer) indexBufferObj, (IndexType) indexTypeObj, baseVertex, firstIndex,
@@ -457,6 +458,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 			RenderPass pass = encoder.createRenderPass(descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj));
 			openPass = pass;
 			openEntry = e;
+			passesOpened++;
 			return pass;
 		} catch (RuntimeException ex) {
 			fail(ex);
@@ -525,8 +527,13 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		}
 	}
 
-	int drawsLastFrame() {
-		return drawsThisFrame;
+	private long handDraws;
+	private long passesOpened;
+
+	/** Diagnostics: draws claimed so far this frame, hand draws and weather/particle passes in total. */
+	String stats() {
+		return drawsThisFrame + " entity draws this frame, " + handDraws + " hand draws, " + passesOpened + " weather/particle passes so far"
+				+ (failed ? " (entity programs FAILED)" : "");
 	}
 
 	List<String> describe() {

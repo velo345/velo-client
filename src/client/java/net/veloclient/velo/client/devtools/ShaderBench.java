@@ -113,10 +113,14 @@ public final class ShaderBench {
 				list.add(() -> {
 					// the camera can drift (spectator momentum): put it back exactly
 					command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", scene.x(), scene.y(), scene.z(), scene.yaw(), scene.pitch()));
-					boolean toggles = config.equals("off") == on[0] || config.startsWith("pack=");
+					String bare = bare(config);
+					boolean toggles = bare.equals("off") == on[0] || bare.startsWith("pack=");
 					apply(config, on);
-					wait = toggles ? 240 : 70;
+					wait = bare.startsWith("pack=") ? 20 : toggles ? 240 : 70;
 				});
+				if (bare(config).startsWith("pack=")) {
+					list.add(waitForPack(200, null));
+				}
 				list.add(() -> {
 					shot(client, out.resolve(scene.name() + "-" + config.replace('/', '_') + ".png"));
 					wait = 10;
@@ -136,8 +140,18 @@ public final class ShaderBench {
 			});
 			for (int r = 0; r < rounds; r++) {
 				for (String config : perfConfigs) {
+					if (bare(config).startsWith("pack=")) {
+						list.add(() -> {
+							apply(config, on);
+							wait = 20;
+						});
+						// the segment starts once the pack runs (+8 s: chunk rebuild), like a module toggle's
+						list.add(waitForPack(secs * 20 + 160, () -> log("SBPHASE " + config + " " + (System.currentTimeMillis() + 8000))));
+						continue;
+					}
 					list.add(() -> {
-						boolean toggles = config.equals("off") == on[0] || config.startsWith("pack=");
+						String bare = bare(config);
+						boolean toggles = bare.equals("off") == on[0];
 						apply(config, on);
 						// a module toggle reloads the resource packs: give it time before the segment counts
 						log("SBPHASE " + config + " " + (System.currentTimeMillis() + (toggles ? 8000 : 0)));
@@ -152,6 +166,41 @@ public final class ShaderBench {
 			wait = 1_000_000;
 		});
 		return list;
+	}
+
+	// The config without its "!..." switches and "#n" A/B phase.
+	private static String bare(String config) {
+		int cut = config.length();
+		for (char c : new char[] {'!', '#'}) {
+			int i = config.indexOf(c);
+			if (i >= 0) {
+				cut = Math.min(cut, i);
+			}
+		}
+		return config.substring(0, cut);
+	}
+
+	// A step that repeats until the shader pack runs (or was refused), at most 120 s; then waits `settle` ticks.
+	private static Runnable waitForPack(int settle, Runnable whenReady) {
+		long[] start = {-1};
+		return () -> {
+			long now = System.currentTimeMillis();
+			if (start[0] < 0) {
+				start[0] = now;
+			}
+			String state = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState;
+			if (!"running".equals(state) && !"refused".equals(state) && now - start[0] < 120_000) {
+				step--;
+				wait = 5;
+				return;
+			}
+			log("pack " + state + " after " + (now - start[0]) + " ms");
+			start[0] = -1;
+			if (whenReady != null) {
+				whenReady.run();
+			}
+			wait = settle;
+		};
 	}
 
 	// System properties a config set with "!key=value" (cleared again by the next config).
@@ -192,6 +241,7 @@ public final class ShaderBench {
 			return;
 		}
 		if (config.startsWith("pack=")) {
+			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "loading";
 			// pack=<folder or zip in shaderpacks/>[+partial]: the experimental Shader Packs module instead of Velo Shaders
 			var packs = net.veloclient.velo.module.ModuleRegistry.get("shader-packs");
 			if (packs.isEmpty()) {

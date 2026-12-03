@@ -76,6 +76,7 @@ public final class PackRenderer implements AutoCloseable {
 	private boolean handPhase;
 	private boolean handDrawn;
 	private boolean compositePending;
+	private long afterHandFallbacks;
 	private RenderPipeline copyPipeline;
 	private RenderPipeline copyToMainPipeline;
 	private MappableRingBuffer depthUbo;
@@ -820,6 +821,13 @@ public final class PackRenderer implements AutoCloseable {
 		compositePending = false;
 		handPhase = false;
 		levelActive = false;
+		if (net.veloclient.velo.client.modules.rendering.VeloShaderPasses.afterHandFallback) {
+			afterHandFallbacks++;
+		}
+		if (frame == 400 || frame == 3000) {
+			VeloClient.LOGGER.info("Shader packs: frame {}: {}, composite after the hand from the hand hook {} times, from the fallback {}",
+					frame, entities == null ? "no entity programs" : entities.stats(), frame + 1 - afterHandFallbacks, afterHandFallbacks);
+		}
 		GpuDevice device = RenderSystem.getDevice();
 		CommandEncoder encoder = device.createCommandEncoder();
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
