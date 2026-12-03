@@ -13,6 +13,7 @@ pub mod graphics;
 pub mod gson;
 pub mod instance;
 pub mod launch;
+pub mod locker_files;
 pub mod libraries;
 pub mod log;
 pub mod media;

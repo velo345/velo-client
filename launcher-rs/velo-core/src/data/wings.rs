@@ -387,7 +387,8 @@ fn config_file(env: &Env) -> PathBuf {
 /// Writes a shared cosmetics file as the Java catalogs do (`GSON.toJson(JsonObject)`).
 pub(crate) fn write_config(env: &Env, file: &Path, value: &Value) -> anyhow::Result<()> {
     velo_paths::ensure_directories(env)?;
-    std::fs::write(file, gson::tree_to_string(value)?)?;
+    // in one rename: a running game reads these files (and took a half-written one as "nothing equipped")
+    crate::locker_files::write(file, gson::tree_to_string(value)?)?;
     Ok(())
 }
 
