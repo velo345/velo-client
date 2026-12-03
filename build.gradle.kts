@@ -213,6 +213,7 @@ tasks.named<ProcessResources>("processClientResources") {
 	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
 	if (sc.current.version != "26.3") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
+		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
 	}
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {

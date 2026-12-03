@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -9,9 +9,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Velo GPU block displays, the recording side: the display's block state is kept on its render state, and a display
- * GpuBlockDisplays takes is not submitted to vanilla's block model path this frame. 26.2 only (VeloMixinPlugin).
+ * GpuBlockDisplays takes is not submitted to vanilla's block model path this frame. 26.2 and 26.3 (VeloMixinPlugin).
  */
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*@Mixin(net.minecraft.client.renderer.entity.DisplayRenderer.BlockDisplayRenderer.class)
 public abstract class TurboEntityBlockDisplayMixin {
 
