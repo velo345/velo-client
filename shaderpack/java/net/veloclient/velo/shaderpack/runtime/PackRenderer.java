@@ -216,6 +216,39 @@ public final class PackRenderer implements AutoCloseable {
 		return buffer(index).format;
 	}
 
+	/**
+	 * Buffers the running geometry program both writes and samples (water reading the opaque scene it draws over):
+	 * Vulkan can't sample an attachment of the same pass, so they read a copy in the other texture of the pair.
+	 */
+	private final java.util.Set<Integer> geometryReadsCopy = new java.util.HashSet<>();
+
+	void prepareGeometryReads(CommandEncoder encoder, TranslatedProgram program) {
+		geometryReadsCopy.clear();
+		for (SamplerDecl s : program.samplers()) {
+			String c = s.canonicalName();
+			if (!c.startsWith("colortex")) {
+				continue;
+			}
+			int index = Integer.parseInt(c.substring(8));
+			if (index == 0 || geometryReadsCopy.contains(index)) {
+				continue;
+			}
+			for (int out : program.drawBuffers()) {
+				if (out == index) {
+					Buffer b = buffers.get(index);
+					if (b != null && b.tex[b.current] != null) {
+						encoder.copyTextureToTexture(b.tex[b.current], b.tex[1 - b.current], 0, 0, 0, 0, 0, width, height);
+						geometryReadsCopy.add(index);
+					}
+				}
+			}
+		}
+	}
+
+	void endGeometryReads() {
+		geometryReadsCopy.clear();
+	}
+
 	/** Geometry programs write the read side of a buffer (the screen passes read what they wrote). */
 	GpuTextureView writeViewForGeometry(int index) {
 		Buffer b = buffer(index);
@@ -697,13 +730,15 @@ public final class PackRenderer implements AutoCloseable {
 		GpuTextureView view;
 		GpuSampler sampler = linear;
 		if (c.startsWith("colortex")) {
-			Buffer b = buffers.get(Integer.parseInt(c.substring(8)));
-			view = b.view[b.current];
+			int index = Integer.parseInt(c.substring(8));
+			Buffer b = buffers.get(index);
+			view = stage.equals("gbuffers") && geometryReadsCopy.contains(index) ? b.view[1 - b.current] : b.view[b.current];
 			if (PackFormats.isInteger(b.format)) {
 				sampler = nearest;
 			}
 		} else if (c.startsWith("depthtex")) {
-			view = !c.equals("depthtex0") && depth1Frame == frame ? depth1View : depthView;
+			// during the geometry (water) every depthtex is the opaque depth of this frame; afterwards depthtex0 has it all
+			view = (stage.equals("gbuffers") || !c.equals("depthtex0")) && depth1Frame == frame ? depth1View : depthView;
 			sampler = nearest;
 		} else if (c.equals("noisetex")) {
 			view = noiseView;

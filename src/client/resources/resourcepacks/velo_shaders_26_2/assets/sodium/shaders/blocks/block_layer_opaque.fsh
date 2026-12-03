@@ -124,7 +124,9 @@ void main() {
 
     float sunShare = -1.0;
     if (velo_on() && !velo_ab_flat()) {
-        vec3 faceNormal = velo_face_normal(v_VeloPos);
+        // the face normal from screen derivatives only where something needs it (the per-vertex lit faces don't)
+        bool veloNeedsNormal = v_VeloShade.a < 0.0 || v_VeloWater > 0.5 || v_VeloLava > 0.5 || veloGlass || VeloSky.a > 0.01;
+        vec3 faceNormal = veloNeedsNormal ? velo_face_normal(v_VeloPos) : vec3(0.0, 1.0, 0.0);
         vec4 shaded;
         if (v_VeloShade.a >= 0.0) {
             // lit per vertex (axis-aligned faces; the tint already has vanilla's face shade divided out)

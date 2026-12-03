@@ -164,7 +164,9 @@ vec3 velo_wave(vec2 p, float t) {
         vec4(0.20, 0.98, 7.30, 0.04),
         vec4(-0.93, 0.37, 11.1, 0.025));
     vec3 r = vec3(0.0);
-    for (int i = 0; i < 6; i++) {
+    // Low: the four big waves only (the two finest add little at a distance and cost a third)
+    int n = velo_low() ? 4 : 6;
+    for (int i = 0; i < n; i++) {
         float f = W[i].z;
         float phase = dot(p, W[i].xy) * f + t * sqrt(f) * 1.7;
         r.x += sin(phase) * W[i].w;

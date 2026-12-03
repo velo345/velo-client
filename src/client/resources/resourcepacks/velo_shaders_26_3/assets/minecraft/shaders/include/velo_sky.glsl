@@ -120,10 +120,16 @@ vec3 velo_milky_way_glow(vec3 dir, float night) {
     if (strength <= 0.0 || night <= 0.0) {
         return vec3(0.0);
     }
+    if (strength * night < 0.004) {
+        return vec3(0.0);
+    }
     vec3 d = velo_sky_rotate(dir);
     // the band's plane, tilted against the sky's axis
     vec3 bandNormal = normalize(vec3(0.35, 0.25, 0.9));
     float h = dot(d, bandNormal);
+    if (h * h * 9.0 > 5.5) {
+        return vec3(0.0); // far off the band: its glow and stars are below 1 %
+    }
     vec3 t = normalize(cross(bandNormal, vec3(0.0, 1.0, 0.0)));
     vec2 uv = vec2(atan(dot(d, t), dot(d, cross(bandNormal, t))), h) * vec2(2.2, 7.0);
     float core = exp(-h * h * 40.0);
