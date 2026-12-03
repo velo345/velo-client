@@ -13,7 +13,7 @@ use velo_core::instance::Instance;
 use velo_core::settings::{GcMode, MemoryMode, Settings};
 use velo_core::version::GameVersion;
 
-const VERSIONS: [&str; 5] = ["1.21.1", "1.21.10", "1.21.11", "26.1", "26.2"];
+const VERSIONS: [&str; 6] = ["1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2"];
 /// What a parked game holds at its title screen (a little over 1.5 GB).
 const PARKED_ESTIMATE_MB: i64 = 1536;
 const RETRY_AFTER_DEATH_MS: i64 = 10 * 60_000;

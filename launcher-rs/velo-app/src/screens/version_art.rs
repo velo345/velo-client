@@ -20,7 +20,7 @@ macro_rules! art {
     };
 }
 
-art!("1.8.9", "1.9.4", "1.21.1", "1.21.10", "1.21.11", "26.1", "26.2", "26.3");
+art!("1.8.9", "1.9.4", "1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2", "26.3");
 
 thread_local! {
     static CACHE: RefCell<HashMap<String, Image>> = RefCell::default();
