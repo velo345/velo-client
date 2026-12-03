@@ -197,6 +197,7 @@ public final class Expr {
 		FUNCTIONS.put("vec2", a -> vec(a, 2));
 		FUNCTIONS.put("vec3", a -> vec(a, 3));
 		FUNCTIONS.put("vec4", a -> vec(a, 4));
+		FUNCTIONS.put("random", a -> s(Math.random()));
 		FUNCTIONS.put("float", a -> s(a[0][0]));
 		FUNCTIONS.put("int", a -> s((long) a[0][0]));
 	}
@@ -361,7 +362,22 @@ public final class Expr {
 		Node postfix(Node n) {
 			while (true) {
 				skip();
-				if (pos < s.length() && s.charAt(pos) == '.' && pos + 1 < s.length() && Character.isLetter(s.charAt(pos + 1))) {
+				if (pos < s.length() && s.charAt(pos) == '.' && pos + 1 < s.length() && Character.isDigit(s.charAt(pos + 1))) {
+					// matrix.column.row / vector.index (numeric selectors)
+					pos++;
+					int index = s.charAt(pos++) - '0';
+					Node base = n;
+					n = env -> {
+						double[] v = base.eval(env);
+						if (v.length == 16 || v.length == 9) {
+							int size = v.length == 16 ? 4 : 3;
+							double[] col = new double[size];
+							System.arraycopy(v, Math.min(index, size - 1) * size, col, 0, size);
+							return col;
+						}
+						return new double[] {v[Math.min(index, v.length - 1)]};
+					};
+				} else if (pos < s.length() && s.charAt(pos) == '.' && pos + 1 < s.length() && Character.isLetter(s.charAt(pos + 1))) {
 					pos++;
 					int start = pos;
 					while (pos < s.length() && Character.isLetter(s.charAt(pos))) {

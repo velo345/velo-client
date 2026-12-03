@@ -57,6 +57,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 	private final Map<String, Kind> kinds = new HashMap<>();
 	private boolean failed;
 	private long clearedFrame = -1;
+	private long translucentFrame = -1;
 
 	private static final class Kind {
 		final TranslatedProgram program;
@@ -128,10 +129,13 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		Kind k = kind((TerrainRenderPass) terrainPass);
 		int w = color.getWidth(0), h = color.getHeight(0);
 		try {
-			renderer.resizeTo(w, h);
 			if (clearedFrame != renderer.frameIndex()) {
 				clearedFrame = renderer.frameIndex();
-				renderer.clearBuffers(encoder);
+				renderer.beforeTerrain(encoder, w, h);
+			}
+			if (k.translucent && translucentFrame != renderer.frameIndex()) {
+				translucentFrame = renderer.frameIndex();
+				renderer.beforeTranslucent(encoder, color, depth);
 			}
 			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack terrain");
 			for (int b : k.program.drawBuffers()) {
@@ -240,7 +244,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		String name = (k.translucent ? "water" : cutout ? "cutout" : "solid");
 		String vertex = wrapVertex(tp.vertex());
 		Identifier vs = renderer.registerSource("terrain_" + name + "_v", vertex);
-		Identifier fs = renderer.registerSource("terrain_" + name + "_f", tp.fragment());
+		Identifier fs = renderer.registerSource("terrain_" + name + "_f", k.translucent ? tp.fragment() : TerrainWrapper.wrapFragmentAlphaTest(tp.fragment()));
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
 			layout.withSampler(s.name());

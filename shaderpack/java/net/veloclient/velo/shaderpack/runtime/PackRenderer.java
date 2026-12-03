@@ -69,6 +69,10 @@ public final class PackRenderer implements AutoCloseable {
 	private RenderPipeline copyPipeline;
 	private RenderPipeline copyToMainPipeline;
 	private MappableRingBuffer depthUbo;
+	private MappableRingBuffer depthUbo1;
+	private GpuTexture depth1Tex;
+	private GpuTextureView depth1View;
+	private long depth1Frame = -1;
 	private GpuTexture depthTex;
 	private GpuTextureView depthView;
 	private GpuTexture noise;
@@ -144,6 +148,7 @@ public final class PackRenderer implements AutoCloseable {
 		// internal passes: depth conversion and plain copies
 		depthPipeline = pipeline("velo_depth", INTERNAL_VERTEX, DEPTH_FRAGMENT, List.of("McDepth"), true, new GpuFormat[] {GpuFormat.R32_FLOAT});
 		depthUbo = new MappableRingBuffer(() -> "Velo shader pack depth", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
+		depthUbo1 = new MappableRingBuffer(() -> "Velo shader pack depth 1", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
 		for (LoadedPack.Pass p : pack.passes) {
 			TranslatedProgram tp = p.program();
 			boolean isFinal = p.name().equals("final");
@@ -389,6 +394,8 @@ public final class PackRenderer implements AutoCloseable {
 		height = h;
 		depthTex = device.createTexture("Velo shader pack depthtex", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
 		depthView = device.createTextureView(depthTex);
+		depth1Tex = device.createTexture("Velo shader pack depthtex1", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
+		depth1View = device.createTextureView(depth1Tex);
 		for (Buffer b : buffers.values()) {
 			allocate(b);
 		}
@@ -398,28 +405,82 @@ public final class PackRenderer implements AutoCloseable {
 		encoder.clearColorTexture(b.tex[i], new org.joml.Vector4f(b.clear[0], b.clear[1], b.clear[2], b.clear[3]));
 	}
 
-	/** One frame. main = the game's main target, with the level drawn (hand not yet). */
-	public void render(RenderTarget main) {
-		Minecraft mc = Minecraft.getInstance();
-		GpuDevice device = RenderSystem.getDevice();
+	private long valuesFrame = -1;
+	private long stagesFrame = -1;
+	private final java.util.Set<String> ranStages = new java.util.HashSet<>();
+
+	private void ensurePipelines(GpuDevice device) {
 		// after a resource reload the device's pipeline cache is empty: put ours back (a map lookup when present)
 		for (RenderPipeline p : allPipelines()) {
 			if (!device.precompilePipeline(p, shaderSource).isValid()) {
 				throw new IllegalStateException("pipeline " + p.getLocation() + " no longer compiles");
 			}
 		}
-		resize(main.width, main.height);
-		values.update(mc, width, height);
-		CommandEncoder encoder = device.createCommandEncoder();
-		if (clearedFrame != frame) {
-			// no terrain program cleared them before the level this frame
-			clearBuffers(encoder);
-		}
-		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+	}
 
-		// 1. depth in the pack's convention
-		try (GpuBufferSlice.MappedView view = depthUbo.currentBuffer().map(false, true)) {
+	private void beginFrameIfNeeded(int w, int h) {
+		resize(w, h);
+		if (valuesFrame != frame) {
+			valuesFrame = frame;
+			values.update(Minecraft.getInstance(), width, height);
+		}
+		if (stagesFrame != frame) {
+			stagesFrame = frame;
+			ranStages.clear();
+		}
+	}
+
+	/**
+	 * Before the first terrain pass of a frame (Sodium hasn't opened its pass yet): clear the G-buffer, run the
+	 * pack's begin/prepare passes - packs expect them before their geometry.
+	 */
+	void beforeTerrain(CommandEncoder encoder, int w, int h) {
+		GpuDevice device = RenderSystem.getDevice();
+		ensurePipelines(device);
+		beginFrameIfNeeded(w, h);
+		clearBuffers(encoder);
+		runStage(encoder, null, "begin", "prepare");
+	}
+
+	/**
+	 * Before the translucent terrain: depthtex1 = the depth without translucents, the pack's deferred passes on the
+	 * opaque world (colortex0 = the main target there and back again, so water draws over the deferred result).
+	 */
+	void beforeTranslucent(CommandEncoder encoder, GpuTextureView mainColor, GpuTextureView mainDepth) {
+		GpuDevice device = RenderSystem.getDevice();
+		beginFrameIfNeeded(mainColor.getWidth(0), mainColor.getHeight(0));
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+		convertDepth(encoder, device, mainDepth, depth1View, depthUbo1);
+		depth1Frame = frame;
+		if (!hasStage("deferred")) {
+			return;
+		}
+		Buffer color = buffers.get(0);
+		copy(encoder, copyPipeline, mainColor, color.view[color.current], nearest);
+		runStage(encoder, mainColor, "deferred");
+		copy(encoder, copyToMainPipeline, color.view[color.current], mainColor, nearest);
+	}
+
+	private boolean hasStage(String prefix) {
+		for (PassState ps : passes) {
+			if (ps.pass.name().startsWith(prefix)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void copy(CommandEncoder encoder, RenderPipeline pipeline, GpuTextureView from, GpuTextureView to, GpuSampler sampler) {
+		try (RenderPass pass = encoder.createRenderPass(descriptor("copy", to))) {
+			pass.setPipeline(pipeline);
+			pass.bindTexture("Src", from, sampler);
+			pass.draw(3, 1, 0, 0);
+		}
+	}
+
+	private void convertDepth(CommandEncoder encoder, GpuDevice device, GpuTextureView mcDepth, GpuTextureView out, MappableRingBuffer ubo) {
+		ubo.rotate();
+		try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
 			ByteBuffer data = view.data().order(ByteOrder.nativeOrder());
 			values.mcProjection.invert(new org.joml.Matrix4f()).get(0, data);
 			values.glProjection.get(64, data);
@@ -428,34 +489,42 @@ public final class PackRenderer implements AutoCloseable {
 			data.putFloat(128, reversed ? 1f : 0f);
 			data.putFloat(132, zeroToOne ? 1f : 0f);
 		}
-		try (RenderPass pass = encoder.createRenderPass(descriptor("depth", depthView))) {
+		try (RenderPass pass = encoder.createRenderPass(descriptor("depth", out))) {
 			pass.setPipeline(depthPipeline);
-			pass.setUniform("VeloDepthConv", depthUbo.currentBuffer());
-			pass.bindTexture("McDepth", main.getDepthTextureView(), nearest);
+			pass.setUniform("VeloDepthConv", ubo.currentBuffer());
+			pass.bindTexture("McDepth", mcDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.draw(3, 1, 0, 0);
 		}
-		depthUbo.rotate();
+	}
 
-		// 2. the frame into colortex0
-		Buffer color = buffers.get(0);
-		try (RenderPass pass = encoder.createRenderPass(descriptor("copy", color.view[color.current]))) {
-			pass.setPipeline(copyPipeline);
-			pass.bindTexture("Src", main.getColorTextureView(), nearest);
-			pass.draw(3, 1, 0, 0);
-		}
-
-		// 3. the pack's passes
+	/** Runs the passes whose names start with one of the prefixes and haven't run this frame (all when prefixes is empty). */
+	private void runStage(CommandEncoder encoder, GpuTextureView mainColor, String... prefixes) {
+		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 		for (PassState ps : passes) {
+			String name = ps.pass.name();
+			if (ranStages.contains(name)) {
+				continue;
+			}
+			boolean match = prefixes.length == 0;
+			for (String p : prefixes) {
+				match |= name.startsWith(p);
+			}
+			if (!match) {
+				continue;
+			}
+			ranStages.add(name);
 			TranslatedProgram tp = ps.pass.program();
 			if (ps.ubo != null) {
+				ps.ubo.rotate();
 				try (GpuBufferSlice.MappedView view = ps.ubo.currentBuffer().map(false, true)) {
 					writeUniforms(view.data().order(ByteOrder.nativeOrder()), tp.uniforms());
 				}
 			}
-			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + ps.pass.name());
+			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + name);
 			for (int out : ps.outputs) {
 				if (out < 0) {
-					d.withColorAttachment(main.getColorTextureView());
+					d.withColorAttachment(mainColor);
 				} else {
 					Buffer b = buffers.get(out);
 					d.withColorAttachment(b.view[1 - b.current]);
@@ -472,9 +541,6 @@ public final class PackRenderer implements AutoCloseable {
 				}
 				pass.draw(3, 1, 0, 0);
 			}
-			if (ps.ubo != null) {
-				ps.ubo.rotate();
-			}
 			for (int out : ps.outputs) {
 				if (out >= 0) {
 					Buffer b = buffers.get(out);
@@ -482,14 +548,26 @@ public final class PackRenderer implements AutoCloseable {
 				}
 			}
 		}
+	}
 
-		// 4. no final pass: colortex0 is the picture
+	/** One frame. main = the game's main target, with the level drawn (hand not yet). */
+	public void render(RenderTarget main) {
+		GpuDevice device = RenderSystem.getDevice();
+		ensurePipelines(device);
+		beginFrameIfNeeded(main.width, main.height);
+		CommandEncoder encoder = device.createCommandEncoder();
+		if (clearedFrame != frame) {
+			// no terrain program ran this frame: clear here
+			clearBuffers(encoder);
+		}
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+		// depthtex0: everything; depthtex1/2: before translucents when the terrain hook caught that moment
+		convertDepth(encoder, device, main.getDepthTextureView(), depthView, depthUbo);
+		Buffer color = buffers.get(0);
+		copy(encoder, copyPipeline, main.getColorTextureView(), color.view[color.current], nearest);
+		runStage(encoder, main.getColorTextureView());
 		if (!hasFinal) {
-			try (RenderPass pass = encoder.createRenderPass(descriptor("copy back", main.getColorTextureView()))) {
-				pass.setPipeline(copyToMainPipeline);
-				pass.bindTexture("Src", color.view[color.current], nearest);
-				pass.draw(3, 1, 0, 0);
-			}
+			copy(encoder, copyToMainPipeline, color.view[color.current], main.getColorTextureView(), nearest);
 		}
 		frame++;
 	}
@@ -510,7 +588,7 @@ public final class PackRenderer implements AutoCloseable {
 				sampler = nearest;
 			}
 		} else if (c.startsWith("depthtex")) {
-			view = depthView;
+			view = !c.equals("depthtex0") && depth1Frame == frame ? depth1View : depthView;
 			sampler = nearest;
 		} else if (c.equals("noisetex")) {
 			view = noiseView;
@@ -603,6 +681,9 @@ public final class PackRenderer implements AutoCloseable {
 			depthView.close();
 			depthTex.close();
 			depthView = null;
+			depth1View.close();
+			depth1Tex.close();
+			depth1View = null;
 		}
 		for (Buffer b : buffers.values()) {
 			for (int i = 0; i < 2; i++) {
@@ -628,6 +709,9 @@ public final class PackRenderer implements AutoCloseable {
 		}
 		if (depthUbo != null) {
 			depthUbo.close();
+		}
+		if (depthUbo1 != null) {
+			depthUbo1.close();
 		}
 		for (GpuTextureView v : new GpuTextureView[] {noiseView, whiteView, blackView, flatNormalView}) {
 			if (v != null) {

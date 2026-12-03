@@ -93,4 +93,20 @@ public final class TerrainWrapper {
 		}
 	}
 
+	private static final Pattern OUT0 = Pattern.compile("layout\\s*\\(\\s*location\\s*=\\s*0\\s*\\)\\s*out\\s+vec4\\s+(\\w+)\\s*;");
+
+	/**
+	 * The pack format's alpha test for cut-out terrain (the old fixed-function test the pack shaders rely on): after the
+	 * program, fragments whose first output is under 0.1 alpha are dropped - else the transparent texels of overlays
+	 * (grass block sides, leaves) overwrite what's behind them.
+	 */
+	public static String wrapFragmentAlphaTest(String fragment) {
+		Matcher m = OUT0.matcher(fragment);
+		int main = fragment.lastIndexOf("void main()");
+		if (!m.find() || main < 0) {
+			return fragment;
+		}
+		return fragment.substring(0, main) + "void velo_pack_frag()" + fragment.substring(main + "void main()".length())
+				+ "\nvoid main() {\n    velo_pack_frag();\n    if (" + m.group(1) + ".a < 0.1) {\n        discard;\n    }\n}\n";
+	}
 }
