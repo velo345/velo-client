@@ -1632,9 +1632,10 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     ui.after_first_frame(|_| velo_ui::ui_sounds::startup());
     if first_start {
         screens::onboarding::offer(ui);
-    } else if !app.tour && !screens::screen_style::chosen() {
-        // players from before the question existed: asked once whether they want Velo's or Minecraft's menus
-        widgets::later(ui, 5000.0, screens::screen_style::ask_once);
+    } else if !app.tour && (!screens::screen_style::chosen() || !screens::menu_theme::chosen()) {
+        // players from before the questions existed: asked once whether they want Velo's or Minecraft's menus, then (one
+        // dialog after the other) whether Velo's menus should be Glass or Classic
+        widgets::later(ui, 5000.0, |ui| screens::screen_style::ask_once_then(ui, |ui| screens::menu_theme::ask_once(ui)));
     }
     // screens.json from an older build: cleaned up now, not only when the Customize page is opened (VELO-202)
     screens::customize_file::migrate_at_start(&app.env);
