@@ -14,6 +14,9 @@ public abstract class HoldUpItemsPoseMixin {
 	@Inject(method = "setAngles(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;)V", at = @At("TAIL"), require = 0)
 	private void velo$holdUp(net.minecraft.client.render.entity.state.PlayerEntityRenderState state, CallbackInfo ci) {
 		var client = net.minecraft.client.MinecraftClient.getInstance();
+		if (!HoldUpItemsModule.wanted(state.id, client.player, client.player == null ? -1 : client.player.getId())) {
+			return;
+		}
 		if (client.world == null || !(client.world.getEntityById(state.id) instanceof net.minecraft.entity.player.PlayerEntity player)) {
 			return;
 		}
@@ -44,6 +47,9 @@ public abstract class HoldUpItemsPoseMixin {
 	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At("TAIL"), require = 0)
 	private void velo$holdUp(net.minecraft.client.renderer.entity.state.AvatarRenderState state, CallbackInfo ci) {
 		var client = net.minecraft.client.Minecraft.getInstance();
+		if (!HoldUpItemsModule.wanted(state.id, client.player, client.player == null ? -1 : client.player.getId())) {
+			return;
+		}
 		if (client.level == null || !(client.level.getEntity(state.id) instanceof net.minecraft.world.entity.player.Player player)) {
 			return;
 		}
@@ -75,6 +81,9 @@ public abstract class HoldUpItemsPoseMixin {
 	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At("TAIL"), require = 0)
 	private void velo$holdUp(net.minecraft.client.renderer.entity.state.AvatarRenderState state, CallbackInfo ci) {
 		var client = net.minecraft.client.Minecraft.getInstance();
+		if (!HoldUpItemsModule.wanted(state.id, client.player, client.player == null ? -1 : client.player.getId())) {
+			return;
+		}
 		if (client.level == null || !(client.level.getEntity(state.id) instanceof net.minecraft.world.entity.player.Player player)) {
 			return;
 		}
