@@ -1,7 +1,7 @@
 //! `ui/OnboardingView`, `onboardingHost` and `offerClientImport`: the setup card of the very first start (sign in, menus,
 //! bring your stuff over, a friend's code), and `maybeStartPendingTour` (the launcher tour once Home has settled).
 
-use crate::screens::{client_import, kit, screen_style};
+use crate::screens::{client_import, kit, menu_theme, screen_style};
 use crate::{res, widgets};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -14,6 +14,7 @@ enum Step {
     Welcome,
     SignIn,
     Screens,
+    Look,
     Import,
     Code,
     Done,
@@ -184,6 +185,7 @@ fn render(ui: &mut Ui, view: &Rc<View>, animate: bool) {
             Step::Welcome => "Welcome",
             Step::SignIn => "Sign in",
             Step::Screens => "Menus",
+            Step::Look => "Menu look",
             Step::Import => "Bring your stuff",
             Step::Code => "Friend's code",
             Step::Done => "Ready",
@@ -198,6 +200,7 @@ fn render(ui: &mut Ui, view: &Rc<View>, animate: bool) {
         Step::Welcome => welcome(ui, view),
         Step::SignIn => sign_in_step(ui, view),
         Step::Screens => screens_step(ui, view),
+        Step::Look => look_step(ui, view),
         Step::Import => import_step(ui, view),
         Step::Code => code_step(ui, view),
         Step::Done => done_step(ui, view),
@@ -277,6 +280,28 @@ fn screens_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
     let back = back_button(ui, view);
     let foot = footer(ui, view, Some(back), go_on);
     page(ui, "MENUS", "Velo menus or Minecraft's?", "How the title screen, server list, worlds and pause menu look in the game.", body, foot)
+}
+
+/// Glass or Classic for Velo's own in-game menus (R-Shift, Edit HUD, module settings): two real renders side by side.
+fn look_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
+    let cards = menu_theme::cards(ui, Rc::new(|_, _| {}));
+    let later = widgets::label(ui, "Same menus and buttons, only the style differs. Switch any time in the game: R-Shift > Settings > Menu look.", &["t-muted"]);
+    ui.set_wrap_text(later, true);
+    let body = ui.vbox(14.0, &[cards, later]);
+    let v = view.clone();
+    let go_on = primary(
+        ui,
+        "Continue",
+        Some(Rc::new(move |ui| {
+            if !menu_theme::chosen() {
+                menu_theme::save(false);
+            }
+            go(ui, &v, v.index.get() + 1);
+        })),
+    );
+    let back = back_button(ui, view);
+    let foot = footer(ui, view, Some(back), go_on);
+    page(ui, "MENU LOOK", "Glass or Classic?", "How Velo's R-Shift menu and its windows look in the game.", body, foot)
 }
 
 fn names(clients: &[String]) -> String {
@@ -533,7 +558,7 @@ fn summary(ui: &mut Ui, ok: bool, text: &str) -> NodeId {
 }
 
 fn make(ui: &mut Ui, sources: Vec<Source>) -> Rc<View> {
-    let mut steps = vec![Step::Welcome, Step::SignIn, Step::Screens];
+    let mut steps = vec![Step::Welcome, Step::SignIn, Step::Screens, Step::Look];
     if !sources.is_empty() {
         steps.push(Step::Import);
     }
