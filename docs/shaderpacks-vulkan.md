@@ -1,4 +1,4 @@
-# Shader packs on Vulkan (OptiFine/Iris format) - design
+# Shader packs on Vulkan - design
 
 Status: experimental, dev builds only, 26.2 only. This document is the plan and the honest coverage record.
 
@@ -8,7 +8,7 @@ Run existing shader packs (a `shaders/` folder with `gbuffers_*`, `deferred*`, `
 programs, `shaders.properties`, `block.properties`) on Minecraft 26.2's Vulkan renderer, where no existing loader runs.
 An unsupported pack must never crash the game: it falls back to the normal picture with a clear message.
 
-## Why not "just port Iris"
+## Why the GL-era pack format needs translating
 
 The pack format is defined by what the GL fixed-function era exposed. On 26.2:
 
@@ -17,7 +17,7 @@ The pack format is defined by what the GL fixed-function era exposed. On 26.2:
 | `#version 120/130/150/330 compatibility`, `gl_*` builtins, `texture2D`, `varying`, `gl_FragData` | shaderc with a Vulkan 1.2 target; no compatibility profile, no loose uniforms | source-to-source translator (`Translator`) to `#version 450` |
 | loose `uniform float x;` | only `layout(std140) uniform Block {}` and samplers | every known uniform lives in one std140 block `VeloPackUniforms`; translator deletes the loose declarations |
 | depth: 0 near .. 1 far, sky = 1, GL clip z -1..1 | reversed Z (near = 1, sky = 0), z range 0..1 | a conversion pass writes `depthtex0` in GL convention from MC's depth, and the pack gets a GL-style `gbufferProjection` |
-| `colortex0..15` with per-buffer formats (`RGBA16F` ...) and ping-pong flipping | blaze3d can create any `GpuFormat` texture and MRT render passes (up to 8 colour targets) | `PackTargets`: two textures per used buffer (main/alt), flipped like Iris after each pass that writes them |
+| `colortex0..15` with per-buffer formats (`RGBA16F` ...) and ping-pong flipping | blaze3d can create any `GpuFormat` texture and MRT render passes (up to 8 colour targets) | `PackTargets`: two textures per used buffer (main/alt), flipped after each pass that writes them, as packs expect |
 | `sampler2DShadow` + `shadow2D` | samplers must be plain 2D/cube | translator turns them into `sampler2D` + manual compare helpers |
 | gbuffers programs replace the fixed pipeline for terrain/entities/... | terrain comes from Sodium's own shaders, entities from vanilla core shaders, single colour attachment | phase 2 (see below) |
 | shadow pass with the pack's own (often distorted) projection | Velo already renders a sun shadow map through Sodium | phase 2: run the pack's `shadow` program in that pass |
@@ -32,7 +32,7 @@ source set for 26.2 only (like `vulkan/` for 1.21.11). Production jars do not co
    `uniform.<type>.<name> = <expr>` / `variable.*` custom uniforms, `sliders/screen` ignored, `#ifdef` blocks inside the
    properties evaluated against the pack's option defines.
 3. `Preprocessor` - `#include` (absolute from `shaders/`, relative to the file), option defaults collected from
-   `#define NAME value // [a b c]` lines, `MC_VERSION`, `MC_GL_RENDERER_*` style defines Iris sets, world defines.
+   `#define NAME value // [a b c]` lines, `MC_VERSION`, the environment defines packs test for.
 4. `Translator` - GLSL 1.20-4.x compatibility -> 4.50 core for Vulkan:
    - `attribute/varying/in/out` per stage, `gl_FragData[i]`/`gl_FragColor` -> `layout(location=i) out vec4`;
      `/* DRAWBUFFERS:xyz */` and `/* RENDERTARGETS: a,b */` decide which buffers the outputs go to;
