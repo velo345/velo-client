@@ -91,12 +91,17 @@ final class PackShadow {
 		}
 	}
 
+	/** A map from this frame (or the last one): after that the pack reads "lit everywhere" again. */
+	private boolean fresh() {
+		return drawnFrame >= 0 && renderer.frameIndex() - drawnFrame <= 1;
+	}
+
 	GpuTextureView depthView() {
-		return drawnFrame >= 0 ? depthView : null;
+		return fresh() ? depthView : null;
 	}
 
 	GpuTextureView colorView(int i) {
-		return drawnFrame >= 0 && i >= 0 && i < 2 ? colorView[i] : null;
+		return fresh() && i >= 0 && i < 2 ? colorView[i] : null;
 	}
 
 	private void allocate() {

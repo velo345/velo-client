@@ -646,12 +646,24 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	public void onEnable() {
 		active = true;
 		syncPack(true);
+		rebuildForFaceCodes();
 	}
 
 	@Override
 	public void onDisable() {
 		active = false;
 		syncPack(false);
+		rebuildForFaceCodes();
+	}
+
+	/** The chunk meshes carry face codes only while the shaders run (faceCodes): rebuild them when that changes. */
+	private static void rebuildForFaceCodes() {
+		//? if >=26.2 && <26.3 {
+		/*net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+		if (client != null && client.level != null) {
+			client.execute(net.veloclient.velo.client.modules.performance.PerformanceBoostModule::reloadRendering);
+		}
+		*///?}
 	}
 
 	/** Selects/deselects the built-in shader pack, reloading resources only if that changes anything. */

@@ -106,9 +106,13 @@ void main() {
         float clarity = velo_glass_clarity() * (1.0 - veloGlassFrame);
         if (veloPassTranslucent) {
             color.a *= 1.0 - clarity * 0.8;
-        } else if (velo_hash12(floor(local * 16.0) + 0.5) < clarity) {
+        }
+#ifdef ALPHA_CUTOUT
+        // (glass is never in the solid layer: no discard there, it would cost the solid pass its early depth test)
+        else if (velo_hash12(floor(local * 16.0) + 0.5) < clarity) {
             discard;
         }
+#endif
     }
 
 #ifdef ALPHA_CUTOUT
