@@ -103,9 +103,10 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	/** Top of the pinned size block (the pets scroll above it). */
 	private int settingsTop() {
-		// inside the catalog panel's padding (the same inset as its top: rightTop() - the frame's top)
+		// inside the catalog panel's padding: the slider's track sits 2.5 px above its bottom, so the block goes 2 px
+		// lower for the track to keep the same inset from the panel's edge as on the left and right
 		stageX();
-		return contentBottom() - (CapeEquipScreen.rightTop() - contentY()) - SETTINGS_H;
+		return contentBottom() - (CapeEquipScreen.rightTop() - contentY()) - SETTINGS_H + 2;
 	}
 
 	@Override
@@ -170,7 +171,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		Text heading = MenuKit.display("Pets");
 		MenuKit.text(context, this.textRenderer, heading, px, y + 1, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.small(owned + " OWNED"), px + this.textRenderer.getWidth(heading) + 8, y + 4, MenuKit.TEXT_3);
-		String hint = status.isEmpty() ? "Tricks and hit reactions: the Pets module" : status;
+		String hint = status.isEmpty() ? "Tricks: the Pets module" : status;
 		Text hintText = MenuKit.ui(hint);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, hintText, pw / 2), px + pw - Math.min(pw / 2, this.textRenderer.getWidth(hintText)),
 				y + 2, MenuKit.TEXT_3);
