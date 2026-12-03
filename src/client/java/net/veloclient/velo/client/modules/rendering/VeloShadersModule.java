@@ -152,6 +152,18 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		return active && m != null && m.glassReflections;
 	}
 
+	/**
+	 * Sodium's chunk meshes carry each quad's face in the vertex code (VeloFoliageSodiumMixin): the 26.2 chunk shaders
+	 * light axis-aligned faces per vertex with it. Changing it needs a chunk rebuild (the module toggle reloads).
+	 */
+	public static boolean faceCodes() {
+		//? if >=26.2 && <26.3 {
+		/*return active;
+		*///?} else {
+		return false;
+		//?}
+	}
+
 	public static boolean skyActive() {
 		VeloShadersModule m = instance;
 		return active && m != null && m.sky && dimension() == 0;
@@ -176,10 +188,21 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	// Dev: -Dvelo.shaderAB=true cycles through feature sets every 8 s (logged) to measure what each costs.
 	private static final boolean AB = Boolean.getBoolean("velo.shaderAB");
-	private static final String[] AB_NAMES = {"all", "no clouds", "no shadow map", "no light pass", "no bloom/grade", "chunk shaders only"};
+	private static final String[] AB_NAMES = {"all", "no clouds", "no shadow map", "no light pass", "no bloom/grade", "chunk shaders only",
+			"no shader sky", "no chunk lighting", "shaders inert"};
 	private static int abLogged = -1;
+	/** Dev (ShaderBench "config#n"): one fixed A/B phase instead of the 8 s cycle; -1 = off. */
+	private static volatile int forcedAb = -1;
+
+	public static void forceAbPhase(int phase) {
+		forcedAb = phase;
+	}
 
 	private static int abPhase() {
+		int forced = forcedAb;
+		if (forced >= 0) {
+			return forced;
+		}
 		if (!AB) {
 			return 0;
 		}
@@ -222,7 +245,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	public static boolean postActive() {
 		VeloShadersModule m = instance;
 		int ab = abPhase();
-		if (ab == 4 || ab == 5) {
+		if (ab == 4 || ab == 5 || ab == 8) {
 			return false;
 		}
 		return active && m != null && (m.bloom > 0.01 || Math.abs(m.exposure - 1) > 0.01 || Math.abs(m.contrast - 1) > 0.01
@@ -361,7 +384,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		floats[0] = sx;
 		floats[1] = sy;
 		// The sun moves in the x/y plane: z carries extra settings as an integer (velo_lib.glsl velo_extra()).
-		floats[2] = active && m != null ? (float) (b(m.glassClarity) | (b(m.redstoneGlow) << 8) | (dimension << 16)) : 0f;
+		floats[2] = active && m != null ? (float) (b(m.glassClarity) | (b(m.redstoneGlow) << 8) | (dimension << 16) | (abPhase() == 7 ? 1 << 20 : 0)
+				| (qualityLevel() == 0 ? 1 << 21 : 0)) : 0f;
 		floats[3] = smoothstep(-0.12f, 0.22f, sy);
 		floats[4] = (float) (cameraX - Math.floor(cameraX / 2048.0) * 2048.0);
 		floats[5] = (float) cameraY;
@@ -371,12 +395,14 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		floats[9] = ((skyColor >> 8) & 0xFF) / 255f;
 		floats[10] = (skyColor & 0xFF) / 255f;
 		floats[11] = rain;
-		if (!active || m == null) {
+		if (!active || m == null || abPhase() == 8) {
+			// (A/B "shaders inert": the module stays on, its shaders take their vanilla paths - what being on costs alone)
 			java.util.Arrays.fill(packs, 0);
 			return;
 		}
 		boolean open = dimension == 0;
-		int flags = (m.water ? 1 : 0) | (m.sky && open ? 2 : 0) | (m.groundFog && open ? 4 : 0) | (lightActive() && m.volumetricFog > 0.01 && open ? 8 : 0)
+		int ab = abPhase();
+		int flags = (m.water ? 1 : 0) | (m.sky && open && ab != 6 ? 2 : 0) | (m.groundFog && open ? 4 : 0) | (lightActive() && m.volumetricFog > 0.01 && open ? 8 : 0)
 				| ((int) Math.round(Math.max(0, Math.min(1, m.emissiveGlow)) * 7) << 5); // bits 5-7: emissive glow 0-7
 		packs[0] = pack(m.lighting / 1.5, m.sunWarmth, m.nightBrightness, m.wavingPlants);
 		packs[1] = rgbA(m.blockLight, m.blockLightStrength);

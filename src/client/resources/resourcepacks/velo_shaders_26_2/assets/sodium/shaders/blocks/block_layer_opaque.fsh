@@ -16,6 +16,7 @@ in vec4 v_VeloTint;
 in float v_VeloLava;
 in float v_VeloEmissive;
 in vec2 v_VeloFlow;
+in vec4 v_VeloShade;
 
 uniform sampler2D u_BlockTex; // The block texture
 
@@ -122,19 +123,24 @@ void main() {
     }
 
     float sunShare = -1.0;
-    if (velo_on()) {
+    if (velo_on() && !velo_ab_flat()) {
         vec3 faceNormal = velo_face_normal(v_VeloPos);
-        // Velo's own light model on the albedo (texture x biome tint x vanilla face shade/AO)
-        float veloNdl = dot(faceNormal, velo_light_dir());
-        if (v_VeloEmissive > 3.5) {
-            veloNdl = velo_foliage_ndl(veloNdl, v_VeloPos, v_VeloEmissive > 4.5 ? 0.75 : 1.0);
+        vec4 shaded;
+        if (v_VeloShade.a >= 0.0) {
+            // lit per vertex (axis-aligned faces; the tint already has vanilla's face shade divided out)
+            shaded = vec4(texel.rgb * v_VeloTint.rgb * v_VeloShade.rgb, v_VeloShade.a);
+        } else {
+            // Velo's own light model on the albedo (texture x biome tint x vanilla face shade/AO)
+            float veloNdl = dot(faceNormal, velo_light_dir());
+            if (v_VeloEmissive > 3.5) {
+                veloNdl = velo_foliage_ndl(veloNdl, v_VeloPos, v_VeloEmissive > 4.5 ? 0.75 : 1.0);
+            }
+            shaded = velo_shade(texel.rgb * velo_unshade(v_VeloTint.rgb, faceNormal), v_VeloLight, veloNdl);
         }
-        vec3 veloAlbedo = texel.rgb * velo_unshade(v_VeloTint.rgb, faceNormal);
-        vec4 shaded = velo_shade(veloAlbedo, v_VeloLight, veloNdl);
         float strength = velo_lighting();
         vec3 lit = mix(color.rgb, shaded.rgb, min(strength, 1.0)) * (1.0 + max(strength - 1.0, 0.0) * 0.25);
         if (v_VeloWater > 0.5) {
-            vec3 lightColor = velo_shade(vec3(1.0), v_VeloLight, dot(faceNormal, velo_light_dir())).rgb;
+            vec3 lightColor = v_VeloShade.a >= 0.0 ? v_VeloShade.rgb : velo_shade(vec3(1.0), v_VeloLight, dot(faceNormal, velo_light_dir())).rgb;
             color = velo_water(color.a, lightColor, v_VeloPos, faceNormal, v_VeloLight, u_FogColor.rgb, v_VeloFlow);
         } else if (v_VeloLava > 0.5) {
             color.rgb = velo_lava(v_VeloPos, faceNormal);

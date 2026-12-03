@@ -142,7 +142,9 @@ void main() {
             fragColor = vec4(vec3(ao), 1.0);
             return;
         }
-        color *= mix(1.0, ao, VeloLightInfo.z * 0.7 * near);
+        // softer than the raw buffer: the chunk meshes already carry vanilla's corner AO, and both together blackened
+        // the ground under trees
+        color *= mix(1.0, ao, VeloLightInfo.z * 0.5 * near);
 
         // Sun (or moon) and shade: ray-traced visibility, warm light vs. the sky's blue.
         // Shadows take away exactly the sunlight the chunk shader put in (its share is in alpha);
@@ -155,7 +157,7 @@ void main() {
         float sunShare = base.a < 0.97 ? clamp((base.a - 0.02) / 0.9, 0.0, 1.0) : 0.45;
         // a little past the sun's share: the tonemapped curve squeezes it, shadows read too light otherwise
         // shade keeps the sky's light (the chunk shader's ambient is blue): never below ~40 % of the lit colour
-        color *= 1.0 - min(sunShare * 1.2, 0.6) * (1.0 - lit) * VeloLightInfo.y;
+        color *= 1.0 - min(sunShare * 1.1, 0.52) * (1.0 - lit) * VeloLightInfo.y;
 
         if (debugView == 10) {
             fragColor = vec4(color, 1.0);

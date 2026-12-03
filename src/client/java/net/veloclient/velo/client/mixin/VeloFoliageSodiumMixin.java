@@ -103,7 +103,7 @@ public abstract class VeloFoliageSodiumMixin {
 			target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/material/Material;bits()I"),
 			require = 0)
 	private void velo$swayCodes(CallbackInfo ci) {
-		boolean faces = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces;
+		boolean faces = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces || VeloShadersModule.faceCodes();
 		if (!VeloShadersModule.active() && !faces) {
 			return;
 		}

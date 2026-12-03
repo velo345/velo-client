@@ -53,7 +53,24 @@ float velo_glass_clarity() {
 
 // Byte 2 of VeloSun.z: 0 overworld (sun & sky), 1 nether, 2 end - no sky there, so no sun or sky light either.
 uint velo_dimension() {
-    return (velo_extra() >> 16u) & 255u;
+    return (velo_extra() >> 16u) & 15u;
+}
+
+// Dev cost A/B ("no chunk lighting"): bit 20 of VeloSun.z skips Velo's terrain lighting.
+bool velo_ab_flat() {
+    return ((velo_extra() >> 20u) & 1u) != 0u;
+}
+
+// Bit 21 of VeloSun.z: the Low quality - cheaper water (one wave set instead of two).
+bool velo_low() {
+    return ((velo_extra() >> 21u) & 1u) != 0u;
+}
+
+// Sodium's chunk meshes carry each quad's face in bits 5-7 of the vertex code (1 down, 2 up, 3 north, 4 south,
+// 5 west, 6 east; 0 = not axis-aligned): the outward normal of it.
+vec3 velo_face_dir(int face) {
+    return face == 1 ? vec3(0.0, -1.0, 0.0) : face == 2 ? vec3(0.0, 1.0, 0.0) : face == 3 ? vec3(0.0, 0.0, -1.0)
+            : face == 4 ? vec3(0.0, 0.0, 1.0) : face == 5 ? vec3(-1.0, 0.0, 0.0) : vec3(1.0, 0.0, 0.0);
 }
 
 float velo_redstone_glow() {
@@ -244,7 +261,8 @@ vec3 velo_sunlight() {
 vec3 velo_skylight() {
     float day = VeloSun.w;
     float dusk = 1.0 - smoothstep(0.0, 0.3, abs(VeloSun.y));
-    vec3 dayAmbient = vec3(0.46, 0.62, 0.98);
+    // a soft sky blue: a stronger blue turned shaded foliage cold and dark next to vanilla
+    vec3 dayAmbient = vec3(0.52, 0.65, 0.92);
     vec3 duskAmbient = vec3(0.62, 0.50, 0.72);
     vec3 nightAmbient = vec3(0.13, 0.17, 0.32) * (0.55 + velo_night_brightness() * 0.9);
     vec3 ambient = mix(nightAmbient, mix(dayAmbient, duskAmbient, dusk * 0.7), day);
@@ -273,7 +291,9 @@ vec4 velo_shade(vec3 albedo, vec2 light, float ndl) {
     // By day most light is direct sun, so shade and cast shadows read clearly; at night the sky's
     // ambient keeps its share (nights stay readable).
     float day = VeloSun.w;
-    vec3 ambient = velo_skylight() * skyCurve * mix(0.62, 0.42, day) * (0.72 + 0.28 * velo_side_shading_soft(ndl));
+    // Daylight ambient strong enough that shade (under a canopy, the side away from the sun) stays close to vanilla's
+    // brightness - the sun on top is squeezed by the light curve anyway, so lit faces barely change.
+    vec3 ambient = velo_skylight() * skyCurve * mix(0.62, 0.56, day) * (0.76 + 0.24 * velo_side_shading_soft(ndl));
     vec3 sun = velo_sunlight() * skyCurve * skyCurve * max(ndl, 0.0) * mix(0.58, 0.88, day);
     uint dimension = velo_dimension();
     if (dimension != 0u) {
@@ -402,7 +422,7 @@ vec4 velo_water(float alpha, vec3 lightColor, vec3 relPos, vec3 n0, vec2 light, 
         // per-triangle normal jumped along their diagonal. Waves stream along Minecraft's flow.
         vec2 p = wp.xz - flow * t * 2.4;
         vec3 w = velo_wave(p, VeloCam.w);
-        vec3 detail = velo_wave(p * 2.7 + vec2(13.0, 7.0), VeloCam.w * 1.35);
+        vec3 detail = velo_low() ? vec3(0.0) : velo_wave(p * 2.7 + vec2(13.0, 7.0), VeloCam.w * 1.35);
         vec2 g = (w.yz + detail.yz * 0.35) * 0.055 * (0.35 + velo_waves());
         if (VeloSky.a > 0.05 && light.y > 0.5) {
             vec2 rp = wp.xz * 1.6;

@@ -100,7 +100,7 @@ void main() {
     }
 #endif
     float sunShare = -1.0;
-    if (velo_on()) {
+    if (velo_on() && !velo_ab_flat()) {
         vec3 faceNormal = velo_face_normal(veloPos);
         // Velo's own light model on the albedo (texture x biome tint x vanilla face shade/AO)
         vec4 shaded = velo_shade(texel.rgb * velo_unshade(veloTint.rgb, faceNormal), veloLight, dot(faceNormal, velo_light_dir()));
