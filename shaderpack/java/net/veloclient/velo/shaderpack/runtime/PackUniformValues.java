@@ -230,6 +230,13 @@ final class PackUniformValues {
 		eyeSkySmooth += (skyLight * 16 - eyeSkySmooth) * k;
 		put("eyeBrightnessSmooth", Math.round(eyeBlockSmooth), Math.round(eyeSkySmooth));
 		put("hideGUI", mc.gui.hud.isHidden() ? 1 : 0);
+		// Biome uniforms: no biome lookup yet. -1 = "no known biome", so a pack's in(biome, BIOME_X) tests (with
+		// BIOME_X unknown, i.e. 0) are false - with 0 Complementary believed it was in every nether biome at once.
+		put("biome", -1);
+		put("biome_category", -1);
+		put("biome_precipitation", 1);
+		put("temperature", 0.8);
+		put("rainfall", 0.4);
 		put("playerMood", 0);
 
 		// Focus depth for depth of field: the crosshair target's distance (no GPU read-back), GL depth, eased.
