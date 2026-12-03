@@ -14,18 +14,19 @@ const fn v(ordinal: usize, id: &'static str, fabric_loader: &'static str, fabric
     GameVersion { ordinal, id, fabric_loader, fabric_api, ornithe }
 }
 
-pub const ALL: [GameVersion; 8] = [
+pub const ALL: [GameVersion; 9] = [
     v(0, "1.8.9", "0.20.1", "0.23.1", true),
     v(1, "1.9.4", "0.20.1", "0.23.1", true),
     v(2, "1.21.1", "0.19.5", "0.116.17+1.21.1", false),
-    v(3, "1.21.10", "0.19.5", "0.138.4+1.21.10", false),
-    v(4, "1.21.11", "0.19.5", "0.141.6+1.21.11", false),
-    v(5, "26.1", "0.19.5", "0.145.1+26.1", false),
-    v(6, "26.2", "0.19.5", "0.161.0+26.2", false),
-    v(7, "26.3", "0.19.5", "0.165.2+26.3", false),
+    v(3, "1.21.4", "0.19.5", "0.119.4+1.21.4", false),
+    v(4, "1.21.10", "0.19.5", "0.138.4+1.21.10", false),
+    v(5, "1.21.11", "0.19.5", "0.141.6+1.21.11", false),
+    v(6, "26.1", "0.19.5", "0.145.1+26.1", false),
+    v(7, "26.2", "0.19.5", "0.161.0+26.2", false),
+    v(8, "26.3", "0.19.5", "0.165.2+26.3", false),
 ];
 
-pub const ORDINAL_1_21_11: usize = 4;
+pub const ORDINAL_1_21_11: usize = 5;
 
 impl GameVersion {
     pub fn by_id(id: &str) -> anyhow::Result<GameVersion> {
