@@ -139,6 +139,12 @@ public final class ShaderBench {
 	}
 
 	private static void apply(String config, boolean[] on) {
+		// "<config>#n": a fixed Velo Shaders A/B phase (cost split), see VeloShadersModule.forceAbPhase
+		int hash = config.indexOf('#');
+		net.veloclient.velo.client.modules.rendering.VeloShadersModule.forceAbPhase(hash < 0 ? -1 : Integer.parseInt(config.substring(hash + 1)));
+		if (hash >= 0) {
+			config = config.substring(0, hash);
+		}
 		var module = net.veloclient.velo.module.ModuleRegistry.get("velo-shaders");
 		if (module.isEmpty()) {
 			log("no velo-shaders module");
@@ -158,11 +164,18 @@ public final class ShaderBench {
 				return;
 			}
 			String[] p = config.substring(5).split("\\+");
+			// "+view=<buffer>@<pass>": show that colortex right after that pass (pack debugging, the runtime reads it)
+			System.clearProperty("velo.packView");
+			for (String part : p) {
+				if (part.startsWith("view=")) {
+					System.setProperty("velo.packView", part.substring(5));
+				}
+			}
 			module.get().setEnabled(false);
 			if (packs.get() instanceof net.veloclient.velo.module.Configurable configurable) {
 				for (var field : configurable.configFields()) {
 					if (field instanceof net.veloclient.velo.module.ConfigField.ToggleField t && t.label().equals("Run Partial Packs")) {
-						t.set().accept(p.length > 1 && p[1].equals("partial"));
+						t.set().accept(java.util.Arrays.asList(p).contains("partial"));
 					}
 				}
 			}

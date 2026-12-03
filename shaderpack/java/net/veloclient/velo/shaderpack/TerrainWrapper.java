@@ -22,6 +22,14 @@ public final class TerrainWrapper {
 	}
 
 	public static String wrapVertex(String translated, String globalsInclude, String chunkVertexInclude, String entityTable) {
+		return wrapVertex(translated, globalsInclude, chunkVertexInclude, entityTable, false);
+	}
+
+	/**
+	 * {@code shadow}: the pack's shadow program - its clip position stays the pack's own (shadow projection), only the
+	 * depth goes from GL's -1..1 to Vulkan's 0..1, so the map holds the GL-convention depth the pack compares against.
+	 */
+	public static String wrapVertex(String translated, String globalsInclude, String chunkVertexInclude, String entityTable, boolean shadow) {
 		String body = translated.replaceFirst("^#version[^\\n]*\\n", "");
 		Map<String, String> globals = new HashMap<>();
 		Matcher m = IN_DECL.matcher(body);
@@ -80,7 +88,11 @@ public final class TerrainWrapper {
 		assign(s, globals, "blockEntityId", "-1");
 		s.append("    velo_pack_entry();\n");
 		// the pack's (GL-style) clip position back to view space, then through Minecraft's own projection
-		s.append("    gl_Position = u_ProjectionMatrix * (VeloGlProjInv * gl_Position);\n");
+		if (shadow) {
+			s.append("    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n");
+		} else {
+			s.append("    gl_Position = u_ProjectionMatrix * (VeloGlProjInv * gl_Position);\n");
+		}
 		s.append("}\n");
 		return s.toString();
 	}

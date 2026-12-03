@@ -93,3 +93,21 @@ In game (26.2 Vulkan, RTX 3060, `ShaderBench` scenes lake/forest; screenshots in
 No pack crashed or logged a pipeline/compile failure; every failure path falls back to the normal picture with a toast.
 "READY" only means nothing the screen passes read is left unwritten - it does not promise the pack looks right, which is
 why the module stays dev-only/experimental.
+
+## Progress notes (successor: read this first)
+
+2026-12-03, round 2 (in progress):
+- Dev tooling: ShaderBench configs `pack=<name>[+partial][+view=<buf>@<point>]` show one buffer instead of the frame
+  (`<buf>` = colortex index, `m` = the game's colour target, `d0`/`d1` = converted depth; `<point>` = a pass name,
+  `gbuffers` = after the opaque terrain, `level` = before the first composite pass, `end`). `-Dvelo.packDumpUniforms=true`
+  logs every uniform value at frame 400. Velo Shaders configs take `#<n>` for a fixed cost A/B phase
+  (`VeloShadersModule.AB_NAMES`; 4 no grade, 6 no shader sky, 7 no chunk lighting, 8 shaders inert).
+- Uniforms: every standard name now has a real value (cloudHeight was 0 = clouds in the ground; dimension, heights,
+  player state, atlas size, eye position ...).
+- Translator: varyings get explicit locations by name (Vulkan matches stage interfaces by location, GL by name).
+- Pack shadow program: `PackShadow` + `ShaderPackTerrain.Hook.shadow*` + `VeloShadowSodiumMixin.velo$packShadowPass`
+  draw Sodium's solid/cutout meshes with the pack's `shadow` program into shadowtex0/shadowcolor0-1 (GL depth
+  convention, the pack's shadowDistance/shadowMapResolution), bound for screen passes and terrain programs.
+  `-Dvelo.packNoShadow=true` turns it off for A/B.
+- Probe pack (`~/.cache/velo-shaders-work/packs/Probe`, local only): terrain lightmap coords, colour, normals and the
+  lightmap texture (vertex and fragment stage) arrive correctly.

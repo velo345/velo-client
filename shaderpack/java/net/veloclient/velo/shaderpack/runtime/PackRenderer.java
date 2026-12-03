@@ -88,6 +88,10 @@ public final class PackRenderer implements AutoCloseable {
 	private long frame;
 	private long clearedFrame = -1;
 	private PackTerrain terrain;
+	/** Dev: -Dvelo.packView=<buffer>@<pass|gbuffers|end> shows that colortex as it was at that point (pack debugging). */
+	private GpuTexture viewTex;
+	private GpuTextureView viewTexView;
+	private boolean viewTaken;
 
 	/** One colortex buffer: two textures, read from {@code current}, written to the other one. */
 	private static final class Buffer {
@@ -418,6 +422,11 @@ public final class PackRenderer implements AutoCloseable {
 		}
 	}
 
+	/** This frame's sizes and uniform values (the shadow pass runs before anything else of the frame). */
+	void beginFrame(int w, int h) {
+		beginFrameIfNeeded(w, h);
+	}
+
 	private void beginFrameIfNeeded(int w, int h) {
 		resize(w, h);
 		if (valuesFrame != frame) {
@@ -427,6 +436,7 @@ public final class PackRenderer implements AutoCloseable {
 		if (stagesFrame != frame) {
 			stagesFrame = frame;
 			ranStages.clear();
+			viewTaken = false;
 		}
 	}
 
@@ -452,6 +462,7 @@ public final class PackRenderer implements AutoCloseable {
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 		convertDepth(encoder, device, mainDepth, depth1View, depthUbo1);
 		depth1Frame = frame;
+		debugPoint(encoder, "gbuffers", mainColor);
 		if (!hasStage("deferred")) {
 			return;
 		}
@@ -547,7 +558,53 @@ public final class PackRenderer implements AutoCloseable {
 					b.current = 1 - b.current;
 				}
 			}
+			debugPoint(encoder, name);
 		}
+	}
+
+	/** Dev view: copies the chosen buffer when the frame reaches the chosen point. */
+	private void debugPoint(CommandEncoder encoder, String point) {
+		debugPoint(encoder, point, null);
+	}
+
+	/** {@code main}: the game's colour target at that point ("m@..." views it - the terrain draws into it). */
+	private void debugPoint(CommandEncoder encoder, String point, GpuTextureView main) {
+		String spec = System.getProperty("velo.packView");
+		if (spec == null || viewTaken) {
+			return;
+		}
+		int at = spec.indexOf('@');
+		if (at < 0 || !spec.substring(at + 1).equals(point)) {
+			return;
+		}
+		String what = spec.substring(0, at);
+		GpuTextureView src;
+		if (what.equals("m")) {
+			if (main == null) {
+				return;
+			}
+			src = main;
+		} else if (what.startsWith("d")) {
+			src = what.equals("d0") || depth1Frame != frame ? depthView : depth1View;
+		} else {
+			Buffer b = buffers.get(Integer.parseInt(what));
+			if (b == null || b.tex[b.current] == null || PackFormats.isInteger(b.format)) {
+				return;
+			}
+			src = b.view[b.current];
+		}
+		if (viewTex == null || viewTex.getWidth(0) != width || viewTex.getHeight(0) != height) {
+			if (viewTex != null) {
+				viewTexView.close();
+				viewTex.close();
+			}
+			GpuDevice device = RenderSystem.getDevice();
+			viewTex = device.createTexture("Velo shader pack view", GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT,
+					mainFormat(), width, height, 1, 1);
+			viewTexView = device.createTextureView(viewTex);
+		}
+		copy(encoder, copyToMainPipeline, src, viewTexView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+		viewTaken = true;
 	}
 
 	/** One frame. main = the game's main target, with the level drawn (hand not yet). */
@@ -565,10 +622,19 @@ public final class PackRenderer implements AutoCloseable {
 		convertDepth(encoder, device, main.getDepthTextureView(), depthView, depthUbo);
 		Buffer color = buffers.get(0);
 		copy(encoder, copyPipeline, main.getColorTextureView(), color.view[color.current], nearest);
+		debugPoint(encoder, "level");
 		runStage(encoder, main.getColorTextureView());
+		debugPoint(encoder, "end");
+		if (frame == 400 && Boolean.getBoolean("velo.packDumpUniforms")) {
+			values.dump();
+		}
 		if (!hasFinal) {
 			copy(encoder, copyToMainPipeline, color.view[color.current], main.getColorTextureView(), nearest);
 		}
+		if (viewTaken && System.getProperty("velo.packView") != null) {
+			copy(encoder, copyToMainPipeline, viewTexView, main.getColorTextureView(), nearest);
+		}
+		viewTaken = false;
 		frame++;
 	}
 
@@ -593,6 +659,12 @@ public final class PackRenderer implements AutoCloseable {
 		} else if (c.equals("noisetex")) {
 			view = noiseView;
 			sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
+		} else if ((c.startsWith("shadowtex") || c.startsWith("shadowcolor")) && terrain != null && terrain.shadow() != null
+				&& terrain.shadow().depthView() != null) {
+			// the pack's own shadow map, drawn this frame by its shadow program
+			PackShadow sh = terrain.shadow();
+			view = c.startsWith("shadowtex") ? sh.depthView() : sh.colorView(c.endsWith("1") ? 1 : 0);
+			sampler = c.startsWith("shadowtex") ? nearest : linear;
 		} else if (c.startsWith("shadowtex") || c.startsWith("shadowcolor") || c.equals("lightmap")) {
 			// no pack shadow pass yet: depth 1 everywhere = fully lit, white shadow colour
 			view = whiteView;
@@ -702,6 +774,10 @@ public final class PackRenderer implements AutoCloseable {
 			terrain.close();
 		}
 		closeSized();
+		if (viewTex != null) {
+			viewTexView.close();
+			viewTex.close();
+		}
 		for (PassState p : passes) {
 			if (p.ubo != null) {
 				p.ubo.close();

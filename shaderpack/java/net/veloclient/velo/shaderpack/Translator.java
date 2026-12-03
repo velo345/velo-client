@@ -238,10 +238,81 @@ public final class Translator {
 
 		String vOut = v.emit(block.toString());
 		String fOut = f.emit(block.toString());
+		Map<String, Integer> locations = varyingLocations(v, f);
+		vOut = resolveLocations(vOut, locations);
+		fOut = resolveLocations(fOut, locations);
 
 		int[] drawBuffers = f.drawBuffers();
 		return new TranslatedProgram(name, kind, vOut, fOut, List.copyOf(decls), decls.isEmpty() ? 0 : size,
 				List.copyOf(ctx.samplers.values()), drawBuffers, Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings));
+	}
+
+	private static final Pattern LOCATION_MARK = Pattern.compile("@VLOC:(\\w+)@");
+
+	static String locationMark(String name) {
+		return "@VLOC:" + name + "@";
+	}
+
+	/** Interface slots a varying of this type takes (matrices one per column, arrays per element). */
+	static int slots(String type) {
+		int arr = 1;
+		int br = type.indexOf('[');
+		String base = type;
+		if (br >= 0) {
+			base = type.substring(0, br);
+			try {
+				arr = Math.max(1, Integer.parseInt(type.substring(br + 1, type.indexOf(']', br)).trim()));
+			} catch (RuntimeException e) {
+				arr = 1;
+			}
+		}
+		int per = 1;
+		Matcher m = Pattern.compile("d?mat(\\d)(?:x\\d)?").matcher(base);
+		if (m.matches()) {
+			per = Integer.parseInt(m.group(1));
+		}
+		if (base.startsWith("dvec3") || base.startsWith("dvec4")) {
+			per = 2;
+		}
+		return per * arr;
+	}
+
+	/** One location per varying name, the same in both stages: the fragment's inputs first, then outputs nothing reads. */
+	private static Map<String, Integer> varyingLocations(Stage v, Stage f) {
+		Map<String, String> types = new LinkedHashMap<>();
+		f.ioIn.forEach(types::putIfAbsent);
+		for (String b : f.builtinVaryings) types.putIfAbsent(b, builtinType(b, f.texCoordCount));
+		for (String b : v.builtinVaryings) types.putIfAbsent(b, builtinType(b, v.texCoordCount));
+		v.ioOut.forEach(types::putIfAbsent);
+		v.extraOut.forEach(types::putIfAbsent);
+		Map<String, Integer> loc = new HashMap<>();
+		int next = 0;
+		for (Map.Entry<String, String> e : types.entrySet()) {
+			loc.put(e.getKey(), next);
+			String other = v.ioOut.get(e.getKey());
+			next += Math.max(slots(e.getValue()), other == null ? 1 : slots(other));
+		}
+		return loc;
+	}
+
+	private static String builtinType(String b, int texCoords) {
+		return switch (b) {
+			case "velo_FogFragCoord" -> "float";
+			case "velo_TexCoord" -> "vec4[" + Math.max(1, texCoords) + "]";
+			default -> "vec4";
+		};
+	}
+
+	private static String resolveLocations(String src, Map<String, Integer> locations) {
+		Matcher m = LOCATION_MARK.matcher(src);
+		StringBuilder out = new StringBuilder();
+		int unknown = 1000;
+		while (m.find()) {
+			Integer l = locations.get(m.group(1));
+			m.appendReplacement(out, String.valueOf(l != null ? l : unknown++));
+		}
+		m.appendTail(out);
+		return out.toString();
 	}
 
 	/** Matches fragment inputs to vertex outputs by name and sizes the built-in varying replacements. */
@@ -719,10 +790,27 @@ public final class Translator {
 			replaceQualifier(from, typeIdx, "varying", in ? "in" : "out");
 			if (intType && !quals.contains("flat")) t(from).text = "flat " + t(from).text;
 			Map<String, String> io = in ? ioIn : ioOut;
+			StringBuilder located = new StringBuilder();
+			StringBuilder qualifiers = new StringBuilder();
+			for (int i = from; i < typeIdx; i++) {
+				qualifiers.append(t(i).text).append(' ');
+			}
 			for (int[] d : decls) {
 				int arr = declArray(d);
 				if (arr == 0 && typeArray != 0) arr = typeArray;
-				io.put(rename(t(d[0]).text), type + (arr != 0 ? "[" + arr + "]" : ""));
+				String n = rename(t(d[0]).text);
+				io.put(n, type + (arr != 0 ? "[" + arr + "]" : ""));
+				located.append("layout(location = ").append(locationMark(n)).append(") ").append(qualifiers).append(type).append(' ').append(n);
+				if (arr != 0) located.append('[').append(Math.max(arr, 1)).append(']');
+				located.append("; ");
+			}
+			// Vulkan matches stage interfaces by location, not by name (GL links by name): every varying gets the
+			// location of its name, worked out once both stages are known (link) - packs declare them in different
+			// orders and sets per stage, which shifted everything after the first difference.
+			if (layout == null) {
+				replaceStatement(from, semi, located.toString());
+			} else {
+				ctx.warn("varying with its own layout(...) keeps it: " + layout);
 			}
 		}
 
@@ -1028,10 +1116,11 @@ public final class Translator {
 		}
 
 		private String varyingDecl(String b, String dir) {
+			String at = "layout(location = " + locationMark(b) + ") ";
 			return switch (b) {
-				case "velo_FrontColor" -> dir + " vec4 velo_FrontColor;";
-				case "velo_FogFragCoord" -> dir + " float velo_FogFragCoord;";
-				case "velo_TexCoord" -> dir + " vec4 velo_TexCoord[" + Math.max(1, texCoordCount) + "];";
+				case "velo_FrontColor" -> at + dir + " vec4 velo_FrontColor;";
+				case "velo_FogFragCoord" -> at + dir + " float velo_FogFragCoord;";
+				case "velo_TexCoord" -> at + dir + " vec4 velo_TexCoord[" + Math.max(1, texCoordCount) + "];";
 				default -> "";
 			};
 		}
@@ -1045,7 +1134,7 @@ public final class Translator {
 				arr = type.substring(br);
 			}
 			boolean intType = base.startsWith("int") || base.startsWith("uint") || base.startsWith("ivec") || base.startsWith("uvec");
-			return (intType ? "flat " : "") + dir + " " + base + " " + name + arr + ";";
+			return "layout(location = " + locationMark(name) + ") " + (intType ? "flat " : "") + dir + " " + base + " " + name + arr + ";";
 		}
 
 		/** Definition of a fixed-function stand-in (null when it needs none here). */

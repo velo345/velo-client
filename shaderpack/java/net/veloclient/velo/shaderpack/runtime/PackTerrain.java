@@ -56,6 +56,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 	private final TranslatedProgram water;
 	private final Map<String, Kind> kinds = new HashMap<>();
 	private boolean failed;
+	private final PackShadow shadow;
 	private long clearedFrame = -1;
 	private long translucentFrame = -1;
 
@@ -77,6 +78,8 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		this.renderer = renderer;
 		this.pack = pack;
 		this.solid = pack.geometryProgram(LoadedPack.TERRAIN_CHAIN.toArray(new String[0]));
+		this.shadow = pack.geometryProgram("shadow") != null ? new PackShadow(renderer, pack, v -> TerrainWrapper.wrapVertex(v, include("globals.glsl"),
+				include("chunk_vertex.glsl"), entityTable(), true)) : null;
 		TranslatedProgram w = pack.geometryProgram("gbuffers_water");
 		this.water = w != null ? w : solid;
 		for (TranslatedProgram p : new TranslatedProgram[] {solid, water}) {
@@ -200,6 +203,58 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		}
 	}
 
+	// ---- the pack's shadow program ----
+
+	PackShadow shadow() {
+		return shadow != null && shadow.usable() ? shadow : null;
+	}
+
+	@Override
+	public boolean shadowWanted() {
+		return usable() && shadow != null && shadow.usable() && !Boolean.getBoolean("velo.packNoShadow");
+	}
+
+	@Override
+	public float shadowRadius() {
+		return shadow == null ? 0f : shadow.distance;
+	}
+
+	@Override
+	public void shadowBegin(Object encoder, org.joml.Matrix4f projection, org.joml.Matrix4f view) {
+		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		renderer.beginFrame(main.width, main.height);
+		shadow.begin((CommandEncoder) encoder, projection, view);
+	}
+
+	@Override
+	public Object shadowPipeline(Object terrainPass, Object original) {
+		try {
+			return shadow.pipeline((TerrainRenderPass) terrainPass, (RenderPipeline) original);
+		} catch (RuntimeException e) {
+			shadow.fail(e);
+			throw e;
+		}
+	}
+
+	@Override
+	public Object openShadowPass(Object encoder, Object terrainPass) {
+		return shadow.openPass((CommandEncoder) encoder);
+	}
+
+	@Override
+	public void bindShadow(Object renderPass, Object terrainPass, Object atlasView) {
+		shadow.bind((RenderPass) renderPass, (GpuTextureView) atlasView);
+	}
+
+	@Override
+	public void shadowEnd(boolean ok) {
+		if (ok) {
+			shadow.end();
+		} else {
+			shadow.fail(new IllegalStateException("shadow pass aborted"));
+		}
+	}
+
 	/** Fixed-function values the terrain program sees (the screen passes get the full-screen ones). */
 	private Map<String, double[]> geometryOverrides() {
 		Map<String, double[]> o = new HashMap<>();
@@ -279,6 +334,9 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 	}
 
 	void close() {
+		if (shadow != null) {
+			shadow.close();
+		}
 		for (Kind k : kinds.values()) {
 			if (k.ubo != null) {
 				k.ubo.close();

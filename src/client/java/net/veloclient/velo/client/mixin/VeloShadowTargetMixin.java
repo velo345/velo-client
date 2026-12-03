@@ -82,7 +82,7 @@ public abstract class VeloShadowTargetMixin {
 	@ModifyExpressionValue(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/blaze3d/textures/GpuSampler;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/buffers/GpuBuffer;)V", at = @At(value = "FIELD",
 			target = "Lnet/caffeinemc/mods/sodium/client/gui/SodiumOptions$PerformanceSettings;useBlockFaceCulling:Z"), require = 1)
 	private boolean velo$allFacesForShadows(boolean original) {
-		return original && !VeloShadersModule.shadowMapActive();
+		return original && !VeloShadersModule.shadowMapActive() && !net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering;
 	}
 
 	@WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/blaze3d/textures/GpuSampler;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/buffers/GpuBuffer;)V", at = @At(value = "INVOKE",
@@ -91,6 +91,13 @@ public abstract class VeloShadowTargetMixin {
 	private RenderPass velo$intoShadowMap(CommandEncoder encoder, Supplier<String> label, GpuTextureView color, Optional<?> clearColor,
 			GpuTextureView depth, OptionalDouble clearDepth, Operation<RenderPass> original,
 			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
+		var packHook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering && packHook != null) {
+			Object shadowPass = packHook.openShadowPass(encoder, terrainPass);
+			if (shadowPass != null) {
+				return (RenderPass) shadowPass;
+			}
+		}
 		if (VeloShadowMap.rendering) {
 			var target = VeloShadowMap.target();
 			return original.call(encoder, (Supplier<String>) () -> "Velo shadow map", target.getColorTextureView(), clearColor,
@@ -113,7 +120,9 @@ public abstract class VeloShadowTargetMixin {
 	private void velo$packPipeline(RenderPass pass, com.mojang.blaze3d.pipeline.RenderPipeline pipeline, Operation<Void> original,
 			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
 		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
-		if (hook != null && !VeloShadowMap.rendering) {
+		if (hook != null && net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering) {
+			pipeline = (com.mojang.blaze3d.pipeline.RenderPipeline) hook.shadowPipeline(terrainPass, pipeline);
+		} else if (hook != null && !VeloShadowMap.rendering) {
 			pipeline = (com.mojang.blaze3d.pipeline.RenderPipeline) hook.pipeline(terrainPass, pipeline);
 		}
 		original.call(pass, pipeline);
@@ -126,8 +135,12 @@ public abstract class VeloShadowTargetMixin {
 			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
 		original.call(pass, name, view, sampler);
 		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
-		if (hook != null && !VeloShadowMap.rendering && "u_BlockTex".equals(name)) {
-			hook.bind(pass, terrainPass, view);
+		if (hook != null && "u_BlockTex".equals(name)) {
+			if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering) {
+				hook.bindShadow(pass, terrainPass, view);
+			} else if (!VeloShadowMap.rendering) {
+				hook.bind(pass, terrainPass, view);
+			}
 		}
 	}
 }

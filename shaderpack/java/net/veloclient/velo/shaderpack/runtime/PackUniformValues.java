@@ -165,7 +165,7 @@ final class PackUniformValues {
 		Vector3f light = sunUp ? sunWorld : new Vector3f(sunWorld).negate();
 		Matrix4f shadowView = new Matrix4f().lookAt(new Vector3f(light).mul(100f), new Vector3f(), Math.abs(light.y) > 0.99f
 				? new Vector3f(0, 0, 1) : new Vector3f(0, 1, 0));
-		float half = 160f;
+		float half = (float) Math.max(16, Math.min(512, constant("shadowDistance", 160)));
 		Matrix4f shadowProj = new Matrix4f().setOrtho(-half, half, -half, half, 0.05f, 256f);
 		putMat("shadowModelView", shadowView);
 		putMat("shadowModelViewInverse", new Matrix4f(shadowView).invert());
@@ -239,6 +239,65 @@ final class PackUniformValues {
 		put("rainfall", 0.4);
 		put("playerMood", 0);
 
+		// World and player state packs read (a 0 here broke packs: cloudHeight 0 put the clouds into the ground).
+		boolean overworld = VeloShadersModule.dimension() == 0;
+		int dim = VeloShadersModule.dimension();
+		put("currentDimension", dim == 1 ? -1 : dim == 2 ? 1 : 0);
+		put("hasSkylight", level != null && level.dimensionType().hasSkyLight() ? 1 : 0);
+		put("hasCeiling", level != null && level.dimensionType().hasCeiling() ? 1 : 0);
+		put("bedrockLevel", level == null ? -64 : level.getMinY());
+		put("heightLimit", level == null ? 384 : level.getHeight());
+		put("logicalHeightLimit", level == null ? 384 : level.dimensionType().logicalHeight());
+		put("ambientLight", level == null ? 0 : level.dimensionType().ambientLight());
+		put("cloudHeight", overworld ? 192.33 : Double.NaN);
+		put("skyLightLevel", skyLight);
+		put("fogShape", 1);
+		put("fogMode", 9729);
+		put("alphaTestRef", 0.1);
+		put("constantMood", 0);
+		put("darknessLightFactor", 0);
+		put("endFlashIntensity", 0);
+		put("endFlashPosition", 0, 0, -100);
+		put("lightningBoltPosition", 0, 0, 0, 0);
+		put("entityColor", 0, 0, 0, 0);
+		put("entityId", -1);
+		put("blockEntityId", -1);
+		put("currentRenderedItemId", -1);
+		put("renderStage", 0);
+		var atlas = mc.getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+		if (atlas != null && atlas.getTexture() != null) {
+			put("atlasSize", atlas.getTexture().getWidth(0), atlas.getTexture().getHeight(0));
+			put("terrainTextureSize", atlas.getTexture().getWidth(0), atlas.getTexture().getHeight(0));
+		}
+		put("firstPersonCamera", mc.options.getCameraType().isFirstPerson() ? 1 : 0);
+		put("isRightHanded", mc.options.mainHand().get() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 1 : 0);
+		if (player != null) {
+			put("eyePosition", player.getX(), player.getEyeY(), player.getZ());
+			put("relativeEyePosition", cx - player.getX(), cy - player.getEyeY(), cz - player.getZ());
+			var look = player.getViewVector(partial);
+			put("playerLookVector", look.x, look.y, look.z);
+			double yaw = Math.toRadians(player.getVisualRotationYInDegrees());
+			put("playerBodyVector", -Math.sin(yaw), 0, Math.cos(yaw));
+			put("isSpectator", player.isSpectator() ? 1 : 0);
+			put("is_sneaking", player.isCrouching() ? 1 : 0);
+			put("is_sprinting", player.isSprinting() ? 1 : 0);
+			put("is_hurt", player.hurtTime > 0 ? 1 : 0);
+			put("is_burning", player.isOnFire() ? 1 : 0);
+			put("is_on_ground", player.onGround() ? 1 : 0);
+			put("is_invisible", player.isInvisible() ? 1 : 0);
+			put("invisible", player.isInvisible() ? 1 : 0);
+			put("currentPlayerHealth", player.getHealth());
+			put("maxPlayerHealth", player.getMaxHealth());
+			put("currentPlayerHunger", player.getFoodData().getFoodLevel());
+			put("maxPlayerHunger", 20);
+			put("currentPlayerAir", player.getAirSupply());
+			put("maxPlayerAir", player.getMaxAirSupply());
+			put("currentPlayerArmor", player.getArmorValue());
+			put("maxPlayerArmor", 20);
+		} else {
+			put("eyePosition", cx, cy, cz);
+		}
+
 		// Focus depth for depth of field: the crosshair target's distance (no GPU read-back), GL depth, eased.
 		double dist = far;
 		HitResult hit = mc.hitResult;
@@ -265,6 +324,19 @@ final class PackUniformValues {
 		prevX = cx;
 		prevY = cy;
 		prevZ = cz;
+	}
+
+	/** Dev (-Dvelo.packDumpUniforms): every value of this frame into the log. */
+	void dump() {
+		StringBuilder b = new StringBuilder("Shader packs: uniform values");
+		values.keySet().stream().sorted().forEach(k -> {
+			double[] v = values.get(k);
+			b.append("\n  ").append(k).append(" = ");
+			for (int i = 0; i < v.length; i++) {
+				b.append(i == 0 ? "" : ", ").append(String.format(java.util.Locale.ROOT, "%.4g", v[i]));
+			}
+		});
+		net.veloclient.velo.VeloClient.LOGGER.info(b.toString());
 	}
 
 	private double constant(String name, double fallback) {

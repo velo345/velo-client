@@ -24,7 +24,40 @@ public final class ShaderPackTerrain {
 
 		/** Binds the pack's extra textures and uniforms after Sodium bound its own (atlas = the block atlas view). */
 		void bind(Object renderPass, Object terrainPass, Object atlasView);
+
+		// ---- the pack's shadow program (VeloShadowSodiumMixin draws the chunk meshes once more for it) ----
+
+		/** Whether the pack draws its own shadow map this frame. */
+		default boolean shadowWanted() {
+			return false;
+		}
+
+		/** Half the shadowed area's size in blocks (which sections the shadow pass draws). */
+		default float shadowRadius() {
+			return 0f;
+		}
+
+		/** Start of the shadow pass: clears the pack's shadow targets and fills the matrices Sodium gets. */
+		default void shadowBegin(Object encoder, org.joml.Matrix4f projection, org.joml.Matrix4f view) {
+		}
+
+		default Object shadowPipeline(Object terrainPass, Object original) {
+			return original;
+		}
+
+		default Object openShadowPass(Object encoder, Object terrainPass) {
+			return null;
+		}
+
+		default void bindShadow(Object renderPass, Object terrainPass, Object atlasView) {
+		}
+
+		default void shadowEnd(boolean ok) {
+		}
 	}
+
+	/** Inside the pack's shadow pass (Sodium's draws go to the pack's shadow map, with the pack's shadow pipeline). */
+	public static volatile boolean shadowRendering;
 
 	/** Face index for the vertex alpha: 0 unknown/not axis-aligned, 1 down, 2 up, 3 north, 4 south, 5 west, 6 east. */
 	public static int face(float nx, float ny, float nz) {
