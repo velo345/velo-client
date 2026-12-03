@@ -91,6 +91,7 @@ public final class PetsSetting {
 	}
 
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "pets");
 		JsonObject json = new JsonObject();
 		json.addProperty("pet", id);
 		try {

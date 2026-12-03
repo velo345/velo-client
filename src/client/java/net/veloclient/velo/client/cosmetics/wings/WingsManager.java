@@ -387,6 +387,9 @@ public final class WingsManager {
 		}
 		equippedId = id;
 		save();
+		if (id != null) {
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("wings");   // equipped means visible: Wings + Show My Wings on
+		}
 		return true;
 	}
 

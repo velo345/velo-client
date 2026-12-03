@@ -221,6 +221,17 @@ public abstract class VeloWindow extends Screen {
 	/** Called on init and after every drag movement; (re)position all child widgets from {@link #contentX()}/{@link #contentY()}. */
 	protected abstract void layoutContent();
 
+	/**
+	 * What you wear changed outside this window (the launcher's Locker): Locker-type windows lay themselves out again
+	 * so "equipped" marks follow. Others ignore it.
+	 */
+	public void lockerChangedOutside() {
+		// the Emote / Kill Effects / Pets lockers (the main Locker overrides this)
+		if (getClass().getSimpleName().endsWith("LockerScreen")) {
+			layoutContent();
+		}
+	}
+
 	protected int contentX() {
 		return windowX + PADDING + shellInset();
 	}

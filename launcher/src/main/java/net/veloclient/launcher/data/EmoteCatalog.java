@@ -229,6 +229,7 @@ public final class EmoteCatalog {
 
 	/** Puts an emote on a slot (null clears it); it moves off any other slot. The game reads it on its next start. */
 	public static void setSlot(int index, String id) {
+		LockerFiles.requestShow(id == null ? null : "emotes");
 		JsonObject o = read();
 		String[] s = slots(o);
 		if (id != null) {

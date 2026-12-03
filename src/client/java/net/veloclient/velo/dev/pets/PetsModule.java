@@ -332,6 +332,9 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	/** Picks a pet ("" for none): saved for the launcher, and into the look you have on. */
 	static void setPet(String id) {
 		pet = id == null ? "" : id;
+		if (!pet.isEmpty()) {
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("pets");   // equipped means visible: Pets on
+		}
 		try {
 			com.google.gson.JsonObject json = new com.google.gson.JsonObject();
 			json.addProperty("pet", pet.isEmpty() ? null : pet);

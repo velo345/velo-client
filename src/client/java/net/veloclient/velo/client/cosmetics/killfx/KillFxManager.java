@@ -165,7 +165,7 @@ public final class KillFxManager {
 		equippedId = id;
 		save();
 		if (id != null) {
-			net.veloclient.velo.module.ModuleRegistry.get("kill-effects").ifPresent(m -> m.setEnabled(true));
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("killfx");   // on, and kept in the profile
 		}
 		return true;
 	}

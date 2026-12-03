@@ -91,6 +91,30 @@ public final class LockerFiles {
 		}
 	}
 
+	// ---- equipped means visible ----
+
+	/**
+	 * Something of {@code slot} (cape, wings, aura, killfx, pets, emotes; null = nothing) was equipped here: the game
+	 * switches that module (and its "Show Mine") on - now if it runs, else at its next start - so "equipped" always
+	 * means "visible". The launcher can't flip the game's modules itself; {@code locker-show.json} holds {slot: when},
+	 * the game remembers what it already applied (its {@code LockerVisibility}).
+	 */
+	public static void requestShow(String slot) {
+		if (slot == null) {
+			return;
+		}
+		Path file = VeloPaths.accountConfig("locker-show.json");
+		synchronized (LockerFiles.class) {
+			JsonObject o = readObject(file);
+			o.addProperty(slot, System.currentTimeMillis());
+			try {
+				write(file, o.toString());
+			} catch (IOException ignored) {
+				// read-only config: the equip itself still goes through
+			}
+		}
+	}
+
 	// ---- reading ----
 
 	/** A file that stayed broken through the retries (path -> modified^size): read as {} at once until it changes. */

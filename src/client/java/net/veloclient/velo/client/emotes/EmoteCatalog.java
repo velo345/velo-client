@@ -156,6 +156,9 @@ public final class EmoteCatalog {
 		}
 		s[index] = id;
 		save();
+		if (id != null) {
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("emotes");   // on the wheel means usable: Emotes on
+		}
 	}
 
 	/** Which slot holds this emote, or -1. */

@@ -132,6 +132,7 @@ public final class AuraCatalog {
 
 	/** Equips an aura (null takes it off) - the game picks it up the next time it starts. */
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "aura");
 		JsonObject o = read();
 		if (id == null) {
 			o.add("auraId", com.google.gson.JsonNull.INSTANCE);

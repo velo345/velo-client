@@ -203,6 +203,9 @@ public final class CapeManager {
 		net.veloclient.velo.client.network.VeloServerClient.syncSoon();
 		equippedCapeId = capeId;
 		net.veloclient.velo.config.ConfigManager.save("cosmetics-cape", new EquipState(capeId));
+		if (capeId != null) {
+			LockerVisibility.show("cape");   // equipped means visible: Cosmetic Cloaks on
+		}
 		Loadouts.changed();
 	}
 

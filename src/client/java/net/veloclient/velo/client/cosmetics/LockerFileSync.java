@@ -40,6 +40,8 @@ public final class LockerFileSync {
 		FILES.put("cosmetics-wear.json", net.veloclient.velo.client.cosmetics.wear.WearManager::reloadFromDisk);
 		FILES.put("cosmetics-killfx.json", net.veloclient.velo.client.cosmetics.killfx.KillFxManager::reloadFromDisk);
 		FILES.put("cosmetics-emotes.json", net.veloclient.velo.client.emotes.EmoteCatalog::reloadFromDisk);
+		// a launcher equipped something: its module goes on (equipped means visible)
+		FILES.put(LockerVisibility.FILE, LockerVisibility::applyRequests);
 	}
 
 	private LockerFileSync() {
@@ -65,6 +67,8 @@ public final class LockerFileSync {
 				STATE.baseline(VeloPaths.accountConfig(name));
 			}
 			capesStamp = capesStamp();
+			// equips a launcher made while this game wasn't running (or for this account) switch their modules on now
+			run(LockerVisibility::applyRequests);
 			if (switched) {
 				// Another account (switched in game): what's in memory is the old account's - read this one's files,
 				// or the next save would write the old account's look into the new account's folder.
@@ -111,6 +115,14 @@ public final class LockerFileSync {
 
 	private static void changedOutside() {
 		net.veloclient.velo.client.network.VeloServerClient.syncSoon();
+		// an open Locker (or other Locker-type window) redraws its "equipped" marks
+		if (net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.veloclient.velo.client.gui.window.VeloWindow window) {
+			try {
+				window.lockerChangedOutside();
+			} catch (RuntimeException e) {
+				net.veloclient.velo.VeloClient.LOGGER.debug("Locker redraw failed", e);
+			}
+		}
 		// Bought or granted in the launcher while the game runs: the wallet the game loaded at sign-in doesn't list it,
 		// and every "do you own it" check (what's drawn on you, what's sent to others) would hide it. At most every 3 s.
 		long time = System.currentTimeMillis();

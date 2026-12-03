@@ -314,6 +314,7 @@ public final class CapeLibrary {
 	public static final java.util.List<Runnable> EQUIP_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 	public static void equip(String capeId) {
+		LockerFiles.requestShow(capeId == null ? null : "cape");
 		saveEquipState(capeId);
 	}
 
