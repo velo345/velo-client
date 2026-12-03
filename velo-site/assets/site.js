@@ -22,24 +22,100 @@ function el(tag, attrs, ...children) {
 }
 window.velo = { el, $, $$ };
 
-// ---- Navigation ----
-const nav = $("#nav");
+// ---- One frame loop for the whole site ----
+// Scroll effects register with velo.onFrame(fn); they run in a single requestAnimationFrame after a scroll or resize.
 // The page height comes from a ResizeObserver (called after layout, so reading it there is free) - reading scrollHeight
 // in the scroll handler or a rAF forced a layout of its own (PageSpeed "forced reflow").
-let maxScroll = 0;
-const onScroll = () => {
-	const y = scrollY;
-	nav && nav.classList.toggle("scrolled", y > 8);
-	document.documentElement.style.setProperty("--p", maxScroll > 0 ? Math.min(1, y / maxScroll) : 0);
+const nav = $("#nav");
+const progress = $(".scroll-progress");
+const frameFns = [];
+let maxScroll = 0, dirty = true, raf = 0, worldOn = false, lastWorld = 0;
+const tick = () => {
+	raf = 0;
+	if (dirty) {
+		dirty = false;
+		const y = scrollY;
+		for (const fn of frameFns) fn(y);
+	}
+	if (worldOn && drawWorld) {
+		const now = performance.now();
+		if (now - lastWorld > 32) { lastWorld = now; drawWorld(); } // ~30 fps is plenty for a drifting grid
+		raf = requestAnimationFrame(tick);
+	}
 };
-addEventListener("scroll", onScroll, { passive: true });
+const kick = () => { dirty = true; if (!raf) raf = requestAnimationFrame(tick); };
+window.velo.onFrame = (fn) => { frameFns.push(fn); kick(); };
+window.velo.kick = kick;
+addEventListener("scroll", kick, { passive: true });
+addEventListener("resize", kick);
+let navScrolled = null;
+// The pill sits under the sale bar until the page scrolls; the bar wraps to more lines on phones.
+const saleBar = $(".sale-bar");
+if (saleBar && nav) {
+	const fit = () => nav.style.setProperty("--sale-h", `${saleBar.offsetHeight}px`);
+	fit();
+	addEventListener("resize", fit);
+}
+frameFns.push((y) => {
+	const s = y > 8;
+	if (nav && s !== navScrolled) { navScrolled = s; nav.classList.toggle("scrolled", s); }
+	if (progress) progress.style.transform = `scaleX(${maxScroll > 0 ? Math.min(1, y / maxScroll) : 0})`;
+});
 if ("ResizeObserver" in window) {
 	new ResizeObserver((entries) => {
 		const box = entries[0].borderBoxSize && entries[0].borderBoxSize[0];
 		maxScroll = (box ? box.blockSize : entries[0].contentRect.height) - innerHeight;
-		onScroll();
+		kick();
 	}).observe(document.body);
 }
+
+// ---- Backdrop on every page: a fine dot grid that drifts with the scroll, a slow soft light wave passing through it, and the
+// dots near the cursor brighten, grow a little and turn Velo red. One canvas (DPR <= 2), ~30 fps, nothing when hidden. ----
+let drawWorld = null;
+(() => {
+	const c = $("[data-px]");
+	if (!c || !c.getContext) return;
+	const x = c.getContext("2d");
+	const G = 26;
+	let W = 0, H = 0, T = 0, mx = -1e4, my = -1e4, tx = -1e4, ty = -1e4;
+	const size = () => {
+		const dpr = Math.min(2, devicePixelRatio || 1);
+		W = innerWidth; H = innerHeight;
+		c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+		x.setTransform(dpr, 0, 0, dpr, 0, 0);
+	};
+	if (finePointer) {
+		addEventListener("pointermove", (e) => { tx = e.clientX; ty = e.clientY; }, { passive: true });
+		document.addEventListener("pointerleave", () => { tx = ty = -1e4; });
+	}
+	drawWorld = () => {
+		mx += (tx - mx) * 0.18;
+		my += (ty - my) * 0.18;
+		if (Math.abs(tx - mx) > 4000) { mx = tx; my = ty; }
+		x.clearRect(0, 0, W, H);
+		const sy = scrollY, off = (sy * 0.3) % G, t = T * 0.012;
+		let last = "";
+		for (let y = -off; y < H + G; y += G) {
+			for (let i = G / 2; i < W; i += G) {
+				const wave = Math.pow(Math.max(0, Math.sin((i * 0.6 + y + sy * 0.3) * 0.004 - t)), 6) * 0.08;
+				const dx = i - mx, dy = y - my;
+				const n = dx * dx + dy * dy < 36100 ? Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / 190) : 0;
+				const a = (0.11 + wave + n * n * 0.6).toFixed(2);
+				const style = n > 0.02 ? `rgba(255,${Math.round(255 - n * 215)},${Math.round(255 - n * 212)},${a})` : `rgba(255,255,255,${a})`;
+				if (style !== last) { x.fillStyle = style; last = style; }
+				const s = 1.6 + n * 1.4;
+				x.fillRect(i - s / 2, y - s / 2, s, s);
+			}
+		}
+		if (!reduceMotion) T++;
+	};
+	size();
+	addEventListener("resize", () => { size(); drawWorld(); });
+	drawWorld();
+	if (reduceMotion) frameFns.push(() => drawWorld()); // still: follows the scroll only
+	else { worldOn = true; kick(); }
+})();
+
 const toggle = $(".nav-toggle");
 if (toggle) {
 	toggle.addEventListener("click", () => {
@@ -612,3 +688,162 @@ $$("[data-launch]").forEach((box) => {
 		if (!cat.launchBonus) boxes.forEach((b) => (b.hidden = true));
 	} catch (e) { /* offline: keep the static text */ }
 })();
+
+// ---- Closing CTA + footer wordmark: rise in with the scroll (transform/opacity only, geometry cached on resize) ----
+(() => {
+	const cta = $("[data-cta]");
+	const bg = $("[data-cta-bg]");
+	const inner = $("[data-cta-in]");
+	const word = $("[data-footer-word]");
+	// A red glow follows the pointer inside the letters.
+	if (word && finePointer) {
+		word.addEventListener("pointermove", (e) => {
+			const r = word.getBoundingClientRect();
+			word.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(0)}px`);
+			word.style.setProperty("--my", `${(e.clientY - r.top).toFixed(0)}px`);
+		}, { passive: true });
+		word.addEventListener("pointerleave", () => word.style.setProperty("--mx", "-999px"));
+	}
+	if (reduceMotion) { if (word) word.style.transform = "none"; return; }
+	let ctaTop = 0, ctaH = 1, wordTop = 0, docH = 0;
+	const measure = () => {
+		const y = scrollY;
+		if (cta) { const r = cta.getBoundingClientRect(); ctaTop = r.top + y; ctaH = r.height || 1; }
+		if (word) wordTop = word.parentNode.getBoundingClientRect().top + y;
+		docH = document.documentElement.scrollHeight;
+	};
+	measure();
+	if ("ResizeObserver" in window) new ResizeObserver(() => { measure(); kick(); }).observe(document.body);
+	else addEventListener("resize", measure);
+	const cl = (v) => Math.max(0, Math.min(1, v));
+	window.velo.onFrame((y) => {
+		const vh = innerHeight;
+		if (cta && ctaH > 1) {
+			const k = cl((y + vh - ctaTop) / (ctaH * 0.9));
+			if (bg) { bg.style.opacity = (0.15 + k * 0.6).toFixed(3); bg.style.transform = `scale(${(1.25 - k * 0.25).toFixed(4)})`; }
+			if (inner) inner.style.transform = `translate3d(0,${((1 - k) * 80).toFixed(1)}px,0)`;
+		}
+		if (word) {
+			const f = cl((y + vh - wordTop) / Math.max(1, Math.min(docH - wordTop, vh * 0.6)));
+			word.style.transform = `translate3d(0,${((1 - f) * 40).toFixed(1)}%,0)`;
+		}
+	});
+})();
+
+// ---- Download buttons that pick the visitor's system ([data-dl-auto]) ----
+(() => {
+	let ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
+	ua = ua.toLowerCase();
+	const os = /mac|iphone|ipad/.test(ua) ? "mac" : /linux|x11|cros/.test(ua) && !/android/.test(ua) ? "linux" : "win";
+	$$("[data-dl-auto]").forEach((a) => {
+		const href = a.getAttribute(`data-dl-${os}`);
+		if (href) a.href = href;
+		a.setAttribute("data-download", os === "win" ? "windows" : os);
+		const label = a.querySelector("[data-dl-label]");
+		if (label) label.textContent = `Download for ${os === "mac" ? "macOS" : os === "linux" ? "Linux" : "Windows"}`;
+	});
+})();
+
+// ---- Zoom: [data-zoom] screenshots fly from their card to a large view; a click, Esc or Enter flies them back ----
+(() => {
+	const items = $$("[data-zoom]");
+	if (!items.length) return;
+	let openBox = null;
+	const open = (item) => {
+		if (openBox) return;
+		const src = item.tagName === "IMG" ? item : $("img", item);
+		if (!src) return;
+		const from = (item.querySelector(".m-shot") || src).getBoundingClientRect();
+		const box = el("div", { class: "zoom", role: "dialog", "aria-modal": "true", "aria-label": src.alt || "Screenshot" });
+		const img = el("img", { src: src.currentSrc || src.src, alt: src.alt || "" });
+		const cap = item.querySelector("figcaption");
+		const text = cap ? [...cap.children].map((n) => n.textContent.trim().replace(/\.$/, "")).join(": ") : src.alt || "";
+		box.append(img, el("p", {}, text));
+		document.body.append(box);
+		window.velo.lockScroll(true);
+		const ar = src.naturalWidth && src.naturalHeight ? src.naturalWidth / src.naturalHeight : from.width / from.height;
+		const W = Math.min(innerWidth * 0.92, innerHeight * 0.84 * ar);
+		const H = W / ar;
+		const L = (innerWidth - W) / 2, T = (innerHeight - H) / 2 - 12;
+		Object.assign(img.style, { left: `${L}px`, top: `${T}px`, width: `${W}px`, height: `${H}px` });
+		const back = () => `translate(${from.left - L}px,${from.top - T}px) scale(${from.width / W},${from.height / H})`;
+		img.style.transform = back();
+		const full = item.getAttribute("data-full");
+		if (full) { const hi = new Image(); hi.onload = () => { img.src = full; }; hi.src = full; }
+		requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add("open"); img.style.transform = "none"; }));
+		const close = () => {
+			removeEventListener("keydown", key);
+			box.classList.remove("open");
+			img.style.transform = back();
+			window.velo.lockScroll(false);
+			setTimeout(() => { box.parentNode && box.parentNode.removeChild(box); openBox = null; item.focus({ preventScroll: true }); }, reduceMotion ? 0 : 480);
+		};
+		const key = (e) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); close(); } };
+		box.addEventListener("click", close);
+		setTimeout(() => addEventListener("keydown", key), 0); // not the keydown that opened it
+		openBox = box;
+	};
+	items.forEach((item) => {
+		item.tabIndex = 0;
+		item.setAttribute("role", "button");
+		const label = item.querySelector("h3") || $("img", item);
+		if (label) item.setAttribute("aria-label", `Enlarge: ${label.textContent || label.alt || "screenshot"}`);
+		item.addEventListener("click", () => { if (!item.closest(".dragging")) open(item); });
+		item.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !openBox) { e.preventDefault(); open(item); } });
+	});
+})();
+
+// ---- Smooth wheel scrolling (desktop mouse wheels only): each notch glides to its target with an expo-out curve (~1.1 s).
+// Trackpads and touch keep their own native momentum; reduced motion keeps the plain scroll. The page really scrolls
+// (window.scrollTo), so every scroll-linked effect reads the smoothed position in the same frame loop. ----
+(() => {
+	if (reduceMotion || !finePointer) return;
+	const DURATION = 1100;
+	let from = 0, to = 0, start = 0, running = false, lastSet = -1;
+	const maxY = () => document.documentElement.scrollHeight - innerHeight;
+	const ease = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+	const stop = () => { running = false; };
+	const step = (now) => {
+		if (!running) return;
+		if (lastSet >= 0 && Math.abs(scrollY - lastSet) > 3) { running = false; return; } // something else scrolled (keys, anchors)
+		const t = Math.min(1, (now - start) / DURATION);
+		const y = Math.round(from + (to - from) * ease(t));
+		if (y !== Math.round(scrollY)) window.scrollTo({ top: y, behavior: "instant" });
+		lastSet = scrollY;
+		if (t < 1) requestAnimationFrame(step); else running = false;
+	};
+	// A real mouse wheel: line mode, or big integer steps with nothing sideways. Trackpads send small fractional deltas.
+	const isWheel = (e) => e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+	// Anything under the pointer that scrolls by itself keeps the wheel (rails, dialogs, the video row's sideways wheel).
+	const scrollsItself = (node, dy) => {
+		for (let n = node; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+			if (n.matches && n.matches("[role=dialog], dialog, .zoom, .m-vbox, textarea, select, [data-native-scroll]")) return true;
+			const st = getComputedStyle(n);
+			if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) {
+				if ((dy > 0 && n.scrollTop < n.scrollHeight - n.clientHeight - 1) || (dy < 0 && n.scrollTop > 0)) return true;
+			}
+		}
+		return false;
+	};
+	addEventListener("wheel", (e) => {
+		if (e.defaultPrevented || e.ctrlKey || e.shiftKey || e.metaKey || !isWheel(e)) return;
+		if (document.documentElement.classList.contains("scroll-locked")) { e.preventDefault(); return; }
+		const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+		if (scrollsItself(e.target, dy)) return;
+		e.preventDefault();
+		const base = running ? to : scrollY;
+		to = Math.max(0, Math.min(maxY(), base + dy));
+		from = scrollY;
+		start = performance.now();
+		lastSet = scrollY;
+		if (!running) { running = true; requestAnimationFrame(step); }
+	}, { passive: false });
+	for (const ev of ["keydown", "pointerdown", "touchstart"]) addEventListener(ev, stop, { passive: true });
+})();
+
+// Lightboxes lock the page scroll while open (window.velo.lockScroll(true/false)).
+window.velo.lockScroll = (on) => {
+	const r = document.documentElement;
+	r.classList.toggle("scroll-locked", on);
+	r.style.overflow = on ? "hidden" : "";
+};

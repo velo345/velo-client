@@ -19,7 +19,7 @@ public final class CrowdBench {
 	private CrowdBench() {
 	}
 
-	//? if >=26.2 {
+	//? if >=26.1 {
 	/*private static net.minecraft.client.player.RemotePlayer[] crowd;
 	private static double groundY;
 
@@ -138,8 +138,139 @@ public final class CrowdBench {
 		}
 		p.setYHeadRot(yaw);
 	}
+	*///?} else if >=1.21.9 && <26.1 {
+	// the same plain crowd on 1.21.11
+	private static net.minecraft.client.network.OtherClientPlayerEntity[] crowd;
+	private static double groundY;
+
+	private static void plainTick(net.minecraft.client.MinecraftClient client, int n) {
+		double cx = Double.parseDouble(System.getProperty("velo.benchCrowdX", "24")), cz = Double.parseDouble(System.getProperty("velo.benchCrowdZ", "8.5"));
+		if (ticks == 120) {
+			String fixedY = System.getProperty("velo.benchCrowdY", "101");
+			if (!fixedY.isEmpty()) {
+				groundY = Double.parseDouble(fixedY);
+			} else {
+				int y = (int) client.player.getY();
+				while (y > client.world.getBottomY() && client.world.getBlockState(new net.minecraft.util.math.BlockPos((int) cx, y, (int) cz)).isAir()) {
+					y--;
+				}
+				groundY = y + 1;
+			}
+			crowd = new net.minecraft.client.network.OtherClientPlayerEntity[n];
+			for (int i = 0; i < n; i++) {
+				java.util.UUID id = new java.util.UUID(0x7e10c0de00000000L | i, i * 31L + 7);
+				var player = new net.minecraft.client.network.OtherClientPlayerEntity(client.world, new com.mojang.authlib.GameProfile(id, "Crowd" + i));
+				player.setId(-100_000 - i);
+				if (i % 3 == 0) {
+					player.equipStack(net.minecraft.entity.EquipmentSlot.HEAD, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_HELMET));
+					player.equipStack(net.minecraft.entity.EquipmentSlot.CHEST, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_CHESTPLATE));
+					player.equipStack(net.minecraft.entity.EquipmentSlot.LEGS, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_LEGGINGS));
+					player.equipStack(net.minecraft.entity.EquipmentSlot.FEET, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_BOOTS));
+					player.equipStack(net.minecraft.entity.EquipmentSlot.MAINHAND, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_SWORD));
+				} else if (i % 3 == 1) {
+					var chest = new net.minecraft.item.ItemStack(net.minecraft.item.Items.IRON_CHESTPLATE);
+					chest.set(net.minecraft.component.DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+					player.equipStack(net.minecraft.entity.EquipmentSlot.CHEST, chest);
+					var legs = new net.minecraft.item.ItemStack(net.minecraft.item.Items.IRON_LEGGINGS);
+					try {
+						var access = client.world.getRegistryManager();
+						legs.set(net.minecraft.component.DataComponentTypes.TRIM, new net.minecraft.item.equipment.trim.ArmorTrim(
+								access.getOrThrow(net.minecraft.registry.RegistryKeys.TRIM_MATERIAL).getOrThrow(net.minecraft.item.equipment.trim.ArmorTrimMaterials.GOLD),
+								access.getOrThrow(net.minecraft.registry.RegistryKeys.TRIM_PATTERN).getOrThrow(net.minecraft.item.equipment.trim.ArmorTrimPatterns.COAST)));
+					} catch (RuntimeException e) {
+						net.veloclient.velo.VeloClient.LOGGER.warn("bench trim failed", e);
+					}
+					player.equipStack(net.minecraft.entity.EquipmentSlot.LEGS, legs);
+				}
+				if (i % 9 == 4) {
+					player.setGlowing(true);
+				}
+				if (i % 5 == 2) {
+					player.equipStack(net.minecraft.entity.EquipmentSlot.OFFHAND, benchShield(client));
+				}
+				if (i % 6 == 1) {
+					var trident = new net.minecraft.item.ItemStack(net.minecraft.item.Items.TRIDENT);
+					trident.set(net.minecraft.component.DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+					player.equipStack(net.minecraft.entity.EquipmentSlot.MAINHAND, trident);
+				}
+				crowd[i] = player;
+				place(player, i, n, cx, cz, true);
+				client.world.addEntity(player);
+			}
+		}
+		if (ticks == 130 && FREEZE) {
+			client.player.networkHandler.sendChatCommand("item replace entity @s weapon.offhand with minecraft:shield[minecraft:enchantment_glint_override=true,minecraft:base_color=blue]");
+		}
+		if (ticks == 250 && Boolean.getBoolean("velo.benchOpenInventory")) {
+			client.player.networkHandler.sendChatCommand("gamemode survival");
+		}
+		if (ticks == 262 && Boolean.getBoolean("velo.benchOpenInventory")) {
+			client.setScreen(new net.minecraft.client.gui.screen.ingame.InventoryScreen(client.player));
+		}
+		if (crowd != null && ticks > 120) {
+			for (int i = 0; i < crowd.length; i++) {
+				if (i % 7 == 3) {
+					crowd[i].hurtTime = 10;
+				}
+				if (FREEZE) {
+					continue;
+				}
+				place(crowd[i], i, crowd.length, cx, cz, false);
+				if ((ticks + i * 7) % 40 == 0) {
+					crowd[i].swingHand(net.minecraft.util.Hand.MAIN_HAND);
+				}
+			}
+		}
+	}
+
+	private static net.minecraft.item.ItemStack benchShield(net.minecraft.client.MinecraftClient client) {
+		var shield = new net.minecraft.item.ItemStack(net.minecraft.item.Items.SHIELD);
+		shield.set(net.minecraft.component.DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+		shield.set(net.minecraft.component.DataComponentTypes.BASE_COLOR, net.minecraft.util.DyeColor.RED);
+		try {
+			var patterns = client.world.getRegistryManager().getOrThrow(net.minecraft.registry.RegistryKeys.BANNER_PATTERN);
+			shield.set(net.minecraft.component.DataComponentTypes.BANNER_PATTERNS, new net.minecraft.component.type.BannerPatternsComponent.Builder()
+					.add(patterns.getOrThrow(net.minecraft.block.entity.BannerPatterns.STRIPE_BOTTOM), net.minecraft.util.DyeColor.YELLOW).build());
+		} catch (RuntimeException e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("bench banner pattern failed", e);
+		}
+		return shield;
+	}
+
+	private static void place(net.minecraft.client.network.OtherClientPlayerEntity p, int i, int n, double cx, double cz, boolean snap) {
+		double ring = 1.5 + (i / 10) * 1.3;
+		double dir = (i / 10) % 2 == 0 ? 1 : -1;
+		double a = (i % 10) / 10.0 * Math.PI * 2 + dir * ticks * 0.2 / ring;
+		double x = cx + Math.cos(a) * ring, z = cz + Math.sin(a) * ring;
+		float yaw = (float) Math.toDegrees(a) + (dir > 0 ? 0f : 180f);
+		if (snap) {
+			p.refreshPositionAndAngles(x, groundY, z, yaw, 0f);
+		} else {
+			p.updateTrackedPositionAndAngles(new net.minecraft.util.math.Vec3d(x, groundY, z), yaw, 0f);
+		}
+		p.setHeadYaw(yaw);
+	}
+	//?} else {
+	/*private static void plainTick(Object client, int n) {
+	}
+	*///?}
+
+	//? if >=26.2 {
+	/*private static void benchShot(net.minecraft.client.Minecraft client) {
+		String shot = System.getProperty("velo.benchShot");
+		if (shot != null && ticks == 600) {
+			java.nio.file.Path file = java.nio.file.Path.of(shot);
+			net.minecraft.client.Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+				try (image) {
+					image.writeToFile(file);
+				} catch (Exception e) {
+					net.veloclient.velo.VeloClient.LOGGER.error("bench screenshot failed", e);
+				}
+			});
+		}
+	}
 	*///?} else {
-	private static void plainTick(Object client, int n) {
+	private static void benchShot(Object client) {
 	}
 	//?}
 
@@ -153,11 +284,15 @@ public final class CrowdBench {
 		String cape = System.getProperty("velo.benchCrowdCape", "cape_red_lightning");
 		String wear = System.getProperty("velo.benchCrowdWear", "top_hat,sneakers");
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			//? if >=1.21.11 && <26.1 {
+			//? if >=1.21.9 && <26.1 {
 			if (client.player == null || client.world == null) {
 				return;
 			}
 			ticks++;
+			if (PLAIN) {
+				plainTick(client, n);
+				return;
+			}
 			if (ticks == 60) {
 				net.minecraft.util.math.Vec3d at = client.player.getEntityPos();
 				for (int i = 0; i < n; i++) {
@@ -179,7 +314,7 @@ public final class CrowdBench {
 				}
 				net.veloclient.velo.client.network.VeloUserRegistry.replaceAll(entries);
 			}
-			//?} else if >=26.2 {
+			//?} else if >=26.1 {
 			/*if (client.player == null || client.level == null) {
 				return;
 			}
@@ -200,17 +335,7 @@ public final class CrowdBench {
 					client.level.addEntity(player);
 				}
 			}
-			String shot = System.getProperty("velo.benchShot");
-			if (shot != null && ticks == 600) {
-				java.nio.file.Path file = java.nio.file.Path.of(shot);
-				net.minecraft.client.Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
-					try (image) {
-						image.writeToFile(file);
-					} catch (Exception e) {
-						net.veloclient.velo.VeloClient.LOGGER.error("bench screenshot failed", e);
-					}
-				});
-			}
+			benchShot(client);
 			if (ticks >= 60 && ticks % 40 == 0) {
 				// keep them listed as Velo users (a poll from the network would replace the registry)
 				java.util.Map<String, net.veloclient.velo.client.network.VeloUserRegistry.Entry> entries = new java.util.HashMap<>();

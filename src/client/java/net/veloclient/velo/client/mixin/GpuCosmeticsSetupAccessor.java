@@ -9,6 +9,13 @@ public interface GpuCosmeticsSetupAccessor {
 
 	@org.spongepowered.asm.mixin.gen.Accessor("outputTarget")
 	net.minecraft.client.render.OutputTarget velo$outputTarget();
+
+	// GPU entities: the layer's texture matrix (glint scrolling) and view-offset layering, like RenderLayer.draw applies them
+	@org.spongepowered.asm.mixin.gen.Accessor("textureTransform")
+	net.minecraft.client.render.TextureTransform velo$texturing();
+
+	@org.spongepowered.asm.mixin.gen.Accessor("layeringTransform")
+	net.minecraft.client.render.LayeringTransform velo$layering();
 }
 //?} else {
 /*@Mixin(targets = "net.minecraft.client.Minecraft")

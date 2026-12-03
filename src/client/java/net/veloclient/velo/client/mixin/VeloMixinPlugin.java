@@ -33,12 +33,22 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboFontPrepareMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",
 			"TurboHudStateAccessor", "TurboHudWholeMixin", "TurboHudCanvasMixin", "TurboHudVignetteMixin", "TurboSodiumParticleCullMixin",
 			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin",
-			"GpuCosmeticsMixin", "GpuCosmeticsLayerAccessor", "GpuCosmeticsSetupAccessor", "FenceBatchMixin", "FenceBatchFlipMixin");
+			"GpuCosmeticsMixin", "GpuCosmeticsLayerAccessor", "GpuCosmeticsSetupAccessor", "FenceBatchMixin", "FenceBatchFlipMixin",
+			"TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityBlockDisplayMixin");
+	/** GPU entities on 1.21.10 (2026-12-03). */
+	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
+			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
+	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
+	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
+			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
+			"TurboEntityBlockDisplayStateMixin", "TurboEntityBlockDisplayCaptureMixin");
 
 	private boolean hasVulkan;
 	private boolean renderPearl;
 	private boolean sodium;
 	private boolean mc1211;
+	private boolean mc261;
+	private boolean mc12110;
 
 	@Override
 	public void onLoad(String mixinPackage) {
@@ -48,13 +58,24 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		sodium = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium");
 		mc1211 = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
 				.map(m -> m.getMetadata().getVersion().getFriendlyString().equals("1.21.11")).orElse(false);
+		mc12110 = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+				.map(m -> m.getMetadata().getVersion().getFriendlyString().equals("1.21.10")).orElse(false);
+		mc261 = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+				.map(m -> m.getMetadata().getVersion().getFriendlyString().equals("26.1")).orElse(false);
 	}
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
 		String simpleName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
 		// the Turbo rules below read "Vulkan era" - a mixin ported to 1.21.11 counts as that there
-		boolean hasVulkan = this.hasVulkan || mc1211 && PORTED_1_21_11.contains(simpleName);
+		boolean hasVulkan = this.hasVulkan || mc1211 && PORTED_1_21_11.contains(simpleName) || mc261 && PORTED_26_1.contains(simpleName)
+				|| mc12110 && PORTED_1_21_10.contains(simpleName);
+		if ((simpleName.equals("TurboEntityTypeAccessor") || simpleName.equals("TurboEntitySetupAccessor")) && !mc261) {
+			return false;
+		}
+		if ((simpleName.equals("TurboEntityPhasesAccessor") || simpleName.equals("TurboEntityTargetAccessor")) && !mc12110) {
+			return false;
+		}
 		if (sodium && VANILLA_TERRAIN.contains(simpleName)) {
 			return false;
 		}

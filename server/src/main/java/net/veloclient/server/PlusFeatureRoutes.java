@@ -379,6 +379,48 @@ final class PlusFeatureRoutes {
 		}));
 	}
 
+	/** GET /v1/videos (home page feed), GET /v1/videos/art/<videoId>, owner: GET/POST /v1/admin/videos {hidden:{ids,channels}}. */
+	static void registerVideos(HttpServer server, SessionRegistry registry, StoreService store, VideoService videos) {
+		server.createContext("/v1/videos", exchange -> VeloServerApp.handle(exchange, "GET", ex -> {
+			String path = ex.getRequestURI().getPath();
+			if (path.startsWith("/v1/videos/art/")) {
+				java.nio.file.Path jpg = videos.art(path.substring("/v1/videos/art/".length()));
+				if (jpg == null) {
+					JsonHttp.writeError(ex, 404, "No picture");
+					return;
+				}
+				ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+				JsonHttp.writeFile(ex, jpg, java.nio.file.Files.size(jpg), "image/jpeg", null, "public, max-age=604800");
+				return;
+			}
+			if (!path.equals("/v1/videos") && !path.equals("/v1/videos/")) {
+				JsonHttp.writeError(ex, 404, "Not found");
+				return;
+			}
+			ex.getResponseHeaders().set("Cache-Control", "public, max-age=300");
+			JsonHttp.writeJson(ex, 200, videos.view());
+		}));
+		server.createContext("/v1/admin/videos", exchange -> VeloServerApp.handle(exchange, exchange.getRequestMethod(), ex -> {
+			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(ex));
+			if (session == null) {
+				session = StoreRoutes.panelSession(ex);
+			}
+			if (session == null || !store.isOwner(session.uuid(), session.username())) {
+				JsonHttp.writeError(ex, 403, "Only the server owner can do that");
+				return;
+			}
+			if ("POST".equals(ex.getRequestMethod())) {
+				videos.setHidden(JsonHttp.readBody(ex, VideoHiddenBody.class).hidden());
+			}
+			Map<String, Object> out = new LinkedHashMap<>(videos.view());
+			out.put("hidden", videos.hidden());
+			JsonHttp.writeJson(ex, 200, out);
+		}));
+	}
+
+	record VideoHiddenBody(VideoService.Hidden hidden) {
+	}
+
 	private static WorldHostService.World mine(WorldHostService worlds, SessionRegistry.Session s) throws ApiError {
 		WorldHostService.World world = worlds.worldOf(s.uuid());
 		if (world == null) {

@@ -2,7 +2,7 @@
   "site": {
     "name": "Velo Client",
     "url": "https://velo-client.com",
-    "description": "Velo Client is a free Minecraft launcher and Fabric client for 1.21.1 to 26.3 and 1.8.9, on Windows, macOS and Linux: more FPS out of the box, 150+ free modules, a HUD you style yourself, friends and parties, and 3D wings, cloaks and auras.",
+    "description": "Velo Client is a free, open-source Minecraft launcher and Fabric client for 1.8.9 and 1.21.1 to 26.3, on Windows, macOS and Linux: more FPS out of the box, 160 free modules, a HUD you style yourself, friends and parties, and 3D wings, cloaks and auras.",
     "themeColor": "#0b0b0e",
     "twitter": ""
   },
@@ -17,6 +17,7 @@
     "version": "1.6.2",
     "channel": "Release",
     "launcherExe": "Velo.Client.Launcher-1.6.2.exe",
+    "installerExe": "Velo-Client-Setup-1.6.2.exe",
     "launcherDeb": "velo-client-launcher_1.6.2_amd64.deb",
     "launcherTar": "velo-client-launcher-1.6.2-linux-x64.tar.gz",
     "launcherTarRun": "./\"Velo Client Launcher/bin/Velo Client Launcher\"",
@@ -52,7 +53,9 @@
     "github": "https://github.com/velo345/velo-client",
     "releases": "https://github.com/velo345/velo-client/releases",
     "downloadMirror": "https://velo-client.com/dl",
-    "discord": "https://discord.gg/tGwn8RsMpv"
+    "discord": "https://discord.gg/tGwn8RsMpv",
+    "youtube": "https://www.youtube.com/@Velo.Client",
+    "tiktok": "https://www.tiktok.com/@velo.client"
   },
   "legal": {
     "_comment": "",
@@ -73,12 +76,12 @@
   "plus": {
     "_comment": "Shown before the live price loads (the server's /v1/plus/status is the real one).",
     "price": "€9.99",
-    "monthlyCoins": "2,000",
+    "monthlyCoins": "3,000",
     "trialDays": "7"
   },
   "counts": {
     "_comment": "Shown across the site - update when modules are added.",
-    "modules": "152",
+    "modules": "160",
     "categories": "8"
   },
   "seo": {

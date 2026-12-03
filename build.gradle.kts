@@ -203,10 +203,18 @@ tasks.named<ProcessResources>("processClientResources") {
 	// shader whose import is missing would fail the whole resource reload there)
 	if (sc.current.version != "26.2") {
 		exclude("assets/velo-client/shaders/core/entity_gpu.vsh")
+		// GPU block displays (GpuBlockDisplays): 26.2 only, imports 26.2's sample_lightmap include
+		exclude("assets/velo-client/shaders/core/block_display_gpu.vsh")
+	}
+	// the 26.1 variant (uniform-buffer windows): only its jar ships it
+	if (sc.current.version != "26.1") {
+		exclude("assets/velo-client/shaders/core/entity_gpu_261.vsh")
+		exclude("assets/velo-client/shaders/core/block_display_gpu_261.vsh")
 	}
 	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
 	if (sc.current.version != "26.3") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
+		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
 	}
 	// 1.21.4 reads every post chain at resource load, in its own (pre-1.21.5) format: Velo's would only log parse errors
 	// there, and the modules using them (Motion Blur, Color Grading, Skybox, Lyrics pulse) are off on 1.21.4.
@@ -217,6 +225,14 @@ tasks.named<ProcessResources>("processClientResources") {
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {
 		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")
+	}
+	// GPU block displays on 1.21.11 and 1.21.10 (same entity shader there)
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/block_display_gpu_1211.vsh")
+	}
+	// GPU entities on 1.21.10 / 1.21.11 (same entity shaders there)
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/entity_gpu_1211.vsh")
 	}
 }
 

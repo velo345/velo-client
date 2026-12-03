@@ -114,15 +114,23 @@ async function gifFrames(url) {
 	if ("ImageDecoder" in window) {
 		try {
 			const res = await fetch(url);
-			const decoder = new ImageDecoder({ data: res.body, type: "image/gif" });
+			// Whole file first: with a stream the track's frame count only covers what has arrived so far, so the loop
+			// used to cut off early and jump back.
+			const decoder = new ImageDecoder({ data: await res.arrayBuffer(), type: "image/gif" });
 			await decoder.tracks.ready;
+			if (decoder.completed) await decoder.completed;
 			const count = decoder.tracks.selectedTrack.frameCount;
 			const frames = [];
 			for (let i = 0; i < Math.min(count, 120); i++) {
 				const { image } = await decoder.decode({ frameIndex: i });
+				// The HD art is 2048 wide: uploading (and mipmapping) that every frame made the cloak hitch. 512 is more
+				// than the cloak ever covers on screen.
+				const k = Math.min(1, 512 / image.displayWidth);
 				const c = document.createElement("canvas");
-				c.width = image.displayWidth; c.height = image.displayHeight;
-				c.getContext("2d").drawImage(image, 0, 0);
+				c.width = Math.round(image.displayWidth * k); c.height = Math.round(image.displayHeight * k);
+				const g = c.getContext("2d");
+				g.imageSmoothingQuality = "high";
+				g.drawImage(image, 0, 0, c.width, c.height);
 				frames.push({ canvas: c, delay: Math.max(20, (image.duration || 100000) / 1000) });
 				image.close();
 			}
@@ -263,14 +271,20 @@ async function player3d(container, options) {
 		const hinge = new THREE.Group();
 		hinge.position.set(0, 24, -2.2);
 		hinge.add(mesh);
-		let index = 0, nextAt = 0;
+		// The frame comes from the clock (not "next frame when due"), so a slow render frame never stretches the loop.
+		const starts = [], total = frames.reduce((sum, f) => (starts.push(sum), sum + f.delay), 0);
+		let index = 0;
 		const tick = (t) => {
 			hinge.rotation.x = 0.16 + Math.sin(t / 900) * 0.06 + Math.sin(t / 370) * 0.015;
-			if (frames.length > 1 && t >= nextAt) {
-				index = (index + 1) % frames.length;
-				tex.image = frames[index].canvas;
-				tex.needsUpdate = true;
-				nextAt = t + frames[index].delay;
+			if (frames.length > 1) {
+				const at = t % total;
+				let i = frames.length - 1;
+				while (i > 0 && starts[i] > at) i--;
+				if (i !== index) {
+					index = i;
+					tex.image = frames[i].canvas;
+					tex.needsUpdate = true;
+				}
 			}
 		};
 		return { object: hinge, tick };
@@ -307,10 +321,12 @@ async function player3d(container, options) {
 			return pivot;
 		});
 		const tick = (t) => {
-			const flap = 0.28 + Math.sin(t / 420) * 0.32;
-			// Each wing turns about its shoulder hinge with its tip going backwards (-z, away from the body) - the other
-			// way round swung the tips forward through the player.
-			pivots.forEach((p) => { p.rotation.y = p.userData.side * flap; });
+			// Like the game: the beat opens and closes the pair (turn about the shoulder, tips backwards - the other way
+			// round swung them through the player) and lifts the tips on the way out, so it reads from behind too.
+			const ph = t / 420;
+			const sweep = 0.3 + Math.sin(ph) * 0.38;
+			const lift = 0.06 + Math.cos(ph) * 0.2;
+			pivots.forEach((p) => { p.rotation.set(0, p.userData.side * sweep, p.userData.side * lift, "YZX"); });
 		};
 		return { object: back, tick };
 	}
@@ -336,6 +352,9 @@ async function player3d(container, options) {
 		for (let i = 0; i < count; i++) index[i] = view.getInt32(o + i * 4);
 		return { pos, nrm, uv, index };
 	}
+	// Bodywear rides on its bone like in the game: every piece sits in a group that copies its limb's pivot and turn
+	// each frame, so a mask stays on the face while the head looks around (it used to hang in front of it).
+	const LIMB_OF = { head: "head", body: "body", rightArm: "rArm", leftArm: "lArm", rightLeg: "rLeg", leftLeg: "lLeg" };
 	async function buildWear(item) {
 		const group = new THREE.Group();
 		const texture = await new THREE.TextureLoader().loadAsync(options.fileUrl(item.files.texture));
@@ -345,18 +364,23 @@ async function player3d(container, options) {
 		const model = item.model || { bone: "head" };
 		const parts = [[model.bone, item.files.mesh]];
 		if (model.mirror && item.files.mesh_l) parts.push([model.mirror, item.files.mesh_l]);
+		const riders = [];
 		for (const [bone, sha] of parts) {
 			const m = await readVprop(options.fileUrl(sha));
 			const joint = WEAR_JOINTS[bone] || WEAR_JOINTS.head;
+			const limbKey = LIMB_OF[bone] || "head";
+			const limb = limbs[limbKey];
+			const rest = limb && limb.userData.rest ? limb.userData.rest : new THREE.Vector3(joint[0], joint[1], joint[2]);
 			// Slim arms are 3 wide: squeeze arm items towards the arm's inner edge, like the game.
 			const squeeze = currentSlim ? (bone === "leftArm" ? -1 : bone === "rightArm" ? 1 : 0) : 0;
 			const pos = new Float32Array(m.pos.length), nrm = new Float32Array(m.nrm.length);
 			for (let i = 0; i < m.pos.length; i += 3) {
 				let x = m.pos[i];
 				if (squeeze) x = squeeze + (x - squeeze) * 0.75;
-				pos[i] = joint[0] + x;
-				pos[i + 1] = joint[1] - m.pos[i + 1];
-				pos[i + 2] = joint[2] - m.pos[i + 2];
+				// model space (y up, front +z) relative to the limb's pivot
+				pos[i] = joint[0] + x - rest.x;
+				pos[i + 1] = joint[1] - m.pos[i + 1] - rest.y;
+				pos[i + 2] = joint[2] - m.pos[i + 2] - rest.z;
 				nrm[i] = m.nrm[i];
 				nrm[i + 1] = -m.nrm[i + 1];
 				nrm[i + 2] = -m.nrm[i + 2];
@@ -366,9 +390,22 @@ async function player3d(container, options) {
 			geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
 			geo.setAttribute("uv", new THREE.BufferAttribute(m.uv, 2));
 			geo.setIndex(new THREE.BufferAttribute(m.index, 1));
-			group.add(new THREE.Mesh(geo, mat));
+			const rider = new THREE.Group();
+			rider.position.copy(rest);
+			rider.add(new THREE.Mesh(geo, mat));
+			group.add(rider);
+			riders.push([rider, limbKey]);
 		}
-		return { object: group, tick: null };
+		const follow = () => {
+			for (const [rider, key] of riders) {
+				const limb = limbs[key];
+				if (!limb) continue;
+				rider.position.copy(limb.position);
+				rider.quaternion.copy(limb.quaternion);
+			}
+		};
+		follow();
+		return { object: group, tick: follow };
 	}
 
 	async function setItem(item) {
@@ -438,12 +475,19 @@ async function player3d(container, options) {
 	ro.observe(container);
 	resize();
 
+	let paused = false, turnTarget = null;
 	const frame = (t) => {
 		if (!running) return;
+		if (paused) { lastT = 0; return; }
 		if (!container.isConnected) { dispose(); return; }
 		const dt = lastT ? (t - lastT) / 1000 : 0;
 		lastT = t;
-		if (!dragging && !reduceMotion) yaw += dt * 0.35;
+		if (dragging) turnTarget = null;
+		if (turnTarget !== null) {
+			// ease towards the pose the page asked for, then sway gently around it
+			const goal = turnTarget + (reduceMotion ? 0 : Math.sin(t / 1600) * 0.35);
+			yaw += (goal - yaw) * Math.min(1, dt * 3);
+		} else if (!dragging && !reduceMotion) yaw += dt * 0.35;
 		root.rotation.y = yaw;
 		const walk = reduceMotion ? 0 : Math.sin(t / 380) * 0.35;
 		if (emote && limbs.rArm) {
@@ -537,6 +581,18 @@ async function player3d(container, options) {
 		ro.disconnect();
 		renderer.dispose();
 	}
+	/** Turns the player to face a yaw (0 = front, PI = back) by the nearest way round; null spins freely again. */
+	function turnTo(target) {
+		if (target === null || target === undefined) { turnTarget = null; return; }
+		const full = Math.PI * 2;
+		turnTarget = target + Math.round((yaw - target) / full) * full;
+	}
+	/** Stops drawing while the viewer is off screen (the home page's stage); false starts it again. */
+	function pause(on) {
+		if (on === paused) return;
+		paused = on;
+		if (!paused && running) requestAnimationFrame(frame);
+	}
 	/** Plays the emote from its start again (so its music, started now, is on the beat). */
 	function restartEmote() {
 		if (emote) { emote.start = performance.now(); emote.fired = -1; }
@@ -561,7 +617,7 @@ async function player3d(container, options) {
 			}
 		}
 	}
-	return { setItem, setItems, setSkin, restartEmote, dispose };
+	return { setItem, setItems, setSkin, restartEmote, dispose, pause, turnTo };
 }
 
 window.velo = window.velo || {};

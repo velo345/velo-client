@@ -693,28 +693,108 @@
 		} catch (x) { toast(x.message, "err"); }
 	});
 
+	// ---- Featured: the top of the Store. A live 3D player wears the featured collection (or, when that one has left the
+	// Store, the newest items), with a switcher, the price, Try on and Buy. ----
+	let featViewer = null;
 	function renderFeatured() {
 		const box = $("#featured");
-		const coll = (store.cosmetics.collections || []).find((c) => c.id === store.cosmetics.featured);
-		const items = coll ? store.cosmetics.items.filter((i) => i.collection === coll.id && i.inStore) : [];
-		if (!coll || !items.length) { box.hidden = true; return; }
-		const from = Math.min(...items.map((i) => (priceOf(i.id) || { price: 1e9 }).price));
-		const art = el("div", { class: "featured-art" }, items.slice(0, 3).map((i) => {
-			const a = el("button", { type: "button", style: "background:none;border:0;cursor:pointer;display:grid;place-items:center", "aria-label": i.name }, cosmeticArt(i, 9));
-			a.onclick = () => openItem(i);
-			return a;
-		}));
-		const anchor = items[0].type === "cape" ? "#capes" : items[0].type === "aura" ? "#auras" : items[0].type === "emote" ? "#emotes" : items[0].type === "killfx" ? "#killfx" : items[0].type === "wear" ? "#wear" : items[0].type === "pet" ? "#pets" : "#wings";
-		box.replaceChildren(el("div", { class: "featured reveal" },
-			el("div", {},
-				el("span", { class: "eyebrow" }, coll.tag || "Collection"),
-				el("h2", {}, coll.name),
-				el("p", {}, coll.description),
-				el("div", { style: "display:flex;flex-wrap:wrap;gap:14px;align-items:center" },
-					el("a", { class: "btn btn-primary magnetic", href: anchor }, "Shop the collection"),
-					from < 1e9 ? el("span", { class: "kind" }, "from ", el("b", { style: "color:#fff" }, coins(from)), " coins") : null)),
-			art));
-		observeReveals(box);
+		const all = store.cosmetics.items || [];
+		const live = (i) => i.inStore && priceOf(i.id);
+		const wearable = (i) => (i.type === "wings" && i.files && i.files.mesh && i.files.texture) || (i.type === "cape" && i.files && i.files.gif)
+			|| (i.type === "wear" && i.files && i.files.mesh && i.files.texture) || i.type === "aura" || (i.type === "emote" && i.files && i.files.anim);
+		let coll = (store.cosmetics.collections || []).find((c) => c.id === store.cosmetics.featured);
+		let items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
+		if (items.length < 2) {
+			// the featured collection is over: the collection of the newest item in the Store instead
+			const newest = all.filter((i) => live(i) && wearable(i)).pop();
+			coll = newest ? (store.cosmetics.collections || []).find((c) => c.id === newest.collection) || coll : coll;
+			items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
+		}
+		// newest first, at most eight
+		const shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
+		if (!shown.length) { box.hidden = true; return; }
+		const kindOf = (i) => i.type === "cape" ? "Cloak" : i.type === "wear" ? "Bodywear" : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
+		const stage = el("div", { class: "feat-stage" });
+		const pic = el("div", { class: "feat-pic" });
+		stage.append(pic, el("span", { class: "hint feat-hint" }, "Drag to turn"));
+		const name = el("h2", { class: "feat-name" });
+		const kind = el("span", { class: "feat-kind" });
+		const desc = el("p", { class: "feat-desc" });
+		const price = el("span", { class: "feat-price" });
+		const tryBtn = el("button", { class: "btn", type: "button" }, "Try on");
+		const buyBtn = el("button", { class: "btn btn-red feat-buy", type: "button" }, "Buy");
+		const rail = el("div", { class: "feat-rail", role: "listbox", "aria-label": "Items in this collection" });
+		let current = 0, auto = 0, touched = false;
+		const stop = () => { touched = true; clearInterval(auto); };
+		const show = async (k, user) => {
+			if (user) stop();
+			current = k;
+			const it = shown[k];
+			const p = priceOf(it.id);
+			rail.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-selected", String(j === k)));
+			name.textContent = it.name;
+			kind.textContent = kindOf(it);
+			desc.textContent = it.description || "";
+			price.replaceChildren(owns(it.id) ? "Owned" : p ? el("span", {}, el("i", { class: "coin-dot" }), " ", coins(p.price), p.full ? el("s", {}, " " + coins(p.full)) : null) : "");
+			buyBtn.textContent = owns(it.id) ? "Owned" : "Buy";
+			buyBtn.disabled = owns(it.id);
+			if (featViewer) {
+				stage.classList.add("swap");
+				await new Promise((r) => setTimeout(r, 200));
+				if (current !== k) return;
+				if (featViewer.turnTo) featViewer.turnTo(it.type === "cape" || it.type === "wings" ? Math.PI : 0.3);
+				if (it.type === "emote" || it.type === "aura") { await featViewer.setItems([]); await featViewer.setItem(it); if (it.type === "emote") featViewer.restartEmote(); }
+				else await featViewer.setItems([it]);
+				if (current === k) stage.classList.remove("swap");
+			} else {
+				pic.replaceChildren(cosmeticArt(it, 14, true));
+			}
+		};
+		shown.forEach((it, k) => {
+			const p = priceOf(it.id);
+			const b = el("button", { type: "button", role: "option", "aria-selected": "false" },
+				el("span", { class: "feat-thumb" }, cosmeticArt(it, 4)),
+				el("span", { class: "feat-rail-text" }, el("b", {}, it.name), el("small", {}, p ? coins(p.price) : kindOf(it))));
+			b.addEventListener("click", () => show(k, true));
+			rail.append(b);
+		});
+		tryBtn.addEventListener("click", () => openItem(shown[current]));
+		buyBtn.addEventListener("click", () => {
+			const it = shown[current];
+			if (!store.token) return openSignIn(() => openItem(it));
+			openItem(it);
+		});
+		const anchor = (t) => t === "cape" ? "#capes" : t === "aura" ? "#auras" : t === "emote" ? "#emotes" : t === "wear" ? "#wear" : "#wings";
+		box.replaceChildren(el("div", { class: "feat" },
+			stage,
+			el("div", { class: "feat-info" },
+				el("span", { class: "eyebrow" }, coll ? (coll.tag || "Featured collection") : "New in the Store"),
+				el("p", { class: "feat-coll" }, coll ? coll.name : "Newest"),
+				el("div", { class: "feat-now" }, name, kind),
+				desc,
+				el("div", { class: "feat-buyrow" }, price, el("div", { class: "feat-btns" }, tryBtn, buyBtn)),
+				rail,
+				el("a", { class: "feat-all", href: anchor(shown[0].type) }, "Shop the whole collection →"))));
+		show(0);
+		// The 3D player: loaded when the Store is open anyway (skin3d is already warming up), the item art until then.
+		(async () => {
+			try {
+				const c = document.createElement("canvas");
+				if (!(c.getContext("webgl2") || c.getContext("webgl"))) return;
+				await window.velo.loadSkin3d();
+				const meta = await window.velo.skinMeta(store.uuid || store.username || DEMO_SKIN);
+				if (!meta || !meta.hasSkin) return;
+				pic.replaceChildren();
+				featViewer = await window.velo.player3d(pic, { skin: window.velo.skinUrl(meta.uuid), slim: meta.slim, item: null,
+					fileUrl: window.velo.fileUrl, emoteAnim: window.velo.emoteAnim, emoteAnchor: window.velo.emoteAnchor,
+					emotePose: window.velo.emotePose, emoteGlyph: window.velo.emoteGlyph, auraUrl: (id, layer) => `/assets/auras/${id.replace(/^aura_/, "")}${layer ? "-" + layer : ""}.webp` });
+				stage.classList.add("is3d");
+				pic.addEventListener("pointerdown", stop);
+				new IntersectionObserver((es) => featViewer && featViewer.pause && featViewer.pause(!es.some((e) => e.isIntersecting))).observe(stage);
+				await show(current);
+				if (!touched && !matchMedia("(prefers-reduced-motion: reduce)").matches && shown.length > 1) auto = setInterval(() => { if (!document.hidden) show((current + 1) % shown.length); }, 4500);
+			} catch (e) { /* keeps the item art */ }
+		})();
 	}
 
 	function dailyCountdown() {
@@ -738,6 +818,7 @@
 		}
 	}, { rootMargin: "-30% 0px -60% 0px" });
 	$$(".store-section").forEach((s) => spy.observe(s));
+	if (tabs[0]) tabs[0].classList.add("on");
 
 	ui.search.addEventListener("input", () => render());
 	ui.sort.addEventListener("change", () => render());
