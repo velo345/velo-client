@@ -68,7 +68,11 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		BLOCK_TRANSLUCENT(PackOptions.RENDER_STAGES.get("BLOCK_ENTITIES"), "gbuffers_block_translucent", "gbuffers_block", "gbuffers_terrain",
 				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
 		EYES(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_spidereyes", "gbuffers_textured", "gbuffers_basic"),
-		GLINT(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_armor_glint", "gbuffers_textured", "gbuffers_basic");
+		GLINT(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_armor_glint", "gbuffers_textured", "gbuffers_basic"),
+		WEATHER(PackOptions.RENDER_STAGES.get("RAIN_SNOW"), "gbuffers_weather", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		PARTICLES(PackOptions.RENDER_STAGES.get("PARTICLES"), "gbuffers_particles", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		PARTICLES_TRANSLUCENT(PackOptions.RENDER_STAGES.get("PARTICLES"), "gbuffers_particles_translucent", "gbuffers_particles",
+				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic");
 
 		final int stage;
 		final String[] chain;
@@ -90,6 +94,9 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 			case "translucent_block" -> Family.BLOCK_TRANSLUCENT;
 			case "eyes" -> Family.EYES;
 			case "glint" -> Family.GLINT;
+			case "weather_depth_write", "weather_no_depth_write" -> Family.WEATHER;
+			case "opaque_particle" -> Family.PARTICLES;
+			case "translucent_particle" -> Family.PARTICLES_TRANSLUCENT;
 			default -> null;
 		};
 	}
@@ -147,7 +154,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				for (int b : tp.drawBuffers()) {
 					renderer.ensureBuffer(b);
 				}
-				entries.put(original, build(original, program));
+				entries.put(original, build(original, program, family == Family.PARTICLES || family == Family.PARTICLES_TRANSLUCENT
+						|| family == Family.WEATHER));
 			} catch (RuntimeException ex) {
 				broken.add(loc.getPath() + " (" + tp.name() + "): " + ex.getMessage());
 			}
@@ -200,7 +208,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		return false;
 	}
 
-	private Entry build(RenderPipeline original, Program program) {
+	private Entry build(RenderPipeline original, Program program, boolean alwaysAlphaTest) {
 		TranslatedProgram tp = program.tp;
 		VertexFormat format = original.getVertexFormatBinding(0);
 		Set<String> attributes = new java.util.HashSet<>();
@@ -211,7 +219,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		boolean overlay = attributes.contains("UV1") && BindGroupLayout.flattenSamplers(original.getBindGroupLayouts()).contains("Sampler1")
 				&& !defines.flags().contains("NO_OVERLAY");
 		boolean textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
-		boolean alphaTest = defines.values().containsKey("ALPHA_CUTOUT") || defines.flags().contains("ALPHA_CUTOUT");
+		boolean alphaTest = alwaysAlphaTest || defines.values().containsKey("ALPHA_CUTOUT") || defines.flags().contains("ALPHA_CUTOUT");
 		String name = original.getLocation().getPath().replace('/', '_');
 		Identifier vs = renderer.registerSource("entity_" + name + "_v", EntityWrapper.wrapVertex(tp.vertex(), attributes, overlay, textureMatrix));
 		Identifier fs = renderer.registerSource("entity_" + name + "_f", EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest));
@@ -297,6 +305,47 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		}
 		drawsThisFrame++;
 		Program p = e.program;
+		writeUniforms(p, frame);
+		if (p.selfReads) {
+			renderer.prepareGeometryReads(encoder, p.tp);
+		}
+		try (RenderPass pass = encoder.createRenderPass(descriptor(e, main.getColorTextureView(), main.useDepth ? main.getDepthTextureView() : null))) {
+			pass.setPipeline(e.pipeline);
+			var scissor = prepared.scissorState();
+			if (scissor.enabled()) {
+				pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+			}
+			RenderSystem.bindDefaultUniforms(pass);
+			pass.setUniform("DynamicTransforms", prepared.dynamicTransforms());
+			if (p.ubo != null) {
+				pass.setUniform(TranslatedProgram.BLOCK_NAME, p.ubo.currentBuffer());
+			}
+			pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+			pass.setVertexBuffer(0, vertexBuffer.slice());
+			GpuTextureView sampler0 = null;
+			GpuSampler sampler0Sampler = null;
+			GpuTextureView sampler1 = null;
+			GpuSampler sampler1Sampler = null;
+			for (PreparedRenderType.Texture t : prepared.textures()) {
+				if (t.name().equals("Sampler0")) {
+					sampler0 = t.textureView();
+					sampler0Sampler = t.sampler();
+				} else if (t.name().equals("Sampler1")) {
+					sampler1 = t.textureView();
+					sampler1Sampler = t.sampler();
+				}
+			}
+			bindTextures(pass, e, sampler0, sampler0Sampler, sampler1, sampler1Sampler);
+			pass.setIndexBuffer(indexBuffer, indexType);
+			pass.drawIndexed(indexCount, 1, firstIndex, baseVertex, 0);
+		}
+		if (p.selfReads) {
+			renderer.endGeometryReads();
+		}
+	}
+
+	/** This frame's values in the program's block (once per program and frame) and the shared extra block. */
+	private void writeUniforms(Program p, long frame) {
 		if (extraFrame != frame) {
 			extraFrame = frame;
 			extra.rotate();
@@ -315,54 +364,93 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				renderer.writeUniforms(data, p.tp.uniforms(), o);
 			}
 		}
-		if (p.selfReads) {
-			renderer.prepareGeometryReads(encoder, p.tp);
-		}
-		GpuTextureView color = main.getColorTextureView();
-		RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack entities");
+	}
+
+	/** Main colour (or the G-buffer the program writes instead) plus the program's other targets, main depth. */
+	private RenderPassDescriptor descriptor(Entry e, GpuTextureView color, GpuTextureView depth) {
+		RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + e.program.tp.name());
 		for (int b : e.outputs) {
 			d.withColorAttachment(b == 0 ? color : renderer.writeViewForGeometry(b));
 		}
-		if (main.useDepth) {
-			d.withDepthAttachment(main.getDepthTextureView());
+		if (depth != null) {
+			d.withDepthAttachment(depth);
 		}
 		d.withRenderArea(new RenderPass.RenderArea(0, 0, color.getWidth(0), color.getHeight(0)));
-		try (RenderPass pass = encoder.createRenderPass(d)) {
-			pass.setPipeline(e.pipeline);
-			var scissor = prepared.scissorState();
-			if (scissor.enabled()) {
-				pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
-			}
-			RenderSystem.bindDefaultUniforms(pass);
-			pass.setUniform("DynamicTransforms", prepared.dynamicTransforms());
+		return d;
+	}
+
+	// ---- passes the game opens itself (weather, particles): its pass becomes ours, its pipelines ours -------------
+
+	private RenderPass openPass;
+	private Entry openEntry;
+
+	@Override
+	public Object openPass(String kind, Object encoderObj, Object colorObj, Object depthObj) {
+		openPass = null;
+		openEntry = null;
+		if (failed || !renderer.levelActive() || RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null) {
+			return null;
+		}
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		if (colorObj != main.getColorTextureView()) {
+			return null;
+		}
+		RenderPipeline representative = switch (kind) {
+			case "weather" -> RenderPipelines.WEATHER_NO_DEPTH_WRITE;
+			case "particles" -> RenderPipelines.OPAQUE_PARTICLE;
+			case "particles_translucent" -> RenderPipelines.TRANSLUCENT_PARTICLE;
+			default -> null;
+		};
+		Entry e = representative == null ? null : entries.get(representative);
+		if (e == null) {
+			return null;
+		}
+		try {
+			CommandEncoder encoder = (CommandEncoder) encoderObj;
+			writeUniforms(e.program, renderer.frameIndex());
+			RenderPass pass = encoder.createRenderPass(descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj));
+			openPass = pass;
+			openEntry = e;
+			return pass;
+		} catch (RuntimeException ex) {
+			fail(ex);
+			return null;
+		}
+	}
+
+	@Override
+	public Object pipelineFor(Object pass, Object original) {
+		if (pass != openPass || openPass == null) {
+			return original;
+		}
+		Entry e = entries.get((RenderPipeline) original);
+		if (e != null && java.util.Arrays.equals(e.outputs, openEntry.outputs)) {
+			openEntry = e;
+		}
+		// same targets as the pass was opened with (a pipeline we don't know draws with the pass's own program)
+		return openEntry.pipeline;
+	}
+
+	@Override
+	public void textureBound(Object passObj, String name, Object view, Object sampler) {
+		if (passObj != openPass || openPass == null || !name.equals("Sampler0")) {
+			return;
+		}
+		try {
+			RenderPass pass = (RenderPass) passObj;
+			Program p = openEntry.program;
 			if (p.ubo != null) {
 				pass.setUniform(TranslatedProgram.BLOCK_NAME, p.ubo.currentBuffer());
 			}
 			pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
-			pass.setVertexBuffer(0, vertexBuffer.slice());
-			bindTextures(pass, prepared, e);
-			pass.setIndexBuffer(indexBuffer, indexType);
-			pass.drawIndexed(indexCount, 1, firstIndex, baseVertex, 0);
-		}
-		if (p.selfReads) {
-			renderer.endGeometryReads();
+			bindTextures(pass, openEntry, (GpuTextureView) view, (GpuSampler) sampler, null, null);
+		} catch (RuntimeException ex) {
+			fail(ex);
 		}
 	}
 
-	private void bindTextures(RenderPass pass, PreparedRenderType prepared, Entry e) {
-		GpuTextureView sampler0 = null;
-		GpuSampler sampler0Sampler = null;
-		GpuTextureView sampler1 = null;
-		GpuSampler sampler1Sampler = null;
-		for (PreparedRenderType.Texture t : prepared.textures()) {
-			if (t.name().equals("Sampler0")) {
-				sampler0 = t.textureView();
-				sampler0Sampler = t.sampler();
-			} else if (t.name().equals("Sampler1")) {
-				sampler1 = t.textureView();
-				sampler1Sampler = t.sampler();
-			}
-		}
+	private void bindTextures(RenderPass pass, Entry e, GpuTextureView sampler0, GpuSampler sampler0Sampler, GpuTextureView sampler1,
+			GpuSampler sampler1Sampler) {
 		var cache = RenderSystem.getSamplerCache();
 		GpuSampler nearest = cache.getClampToEdge(FilterMode.NEAREST);
 		if (e.overlay) {

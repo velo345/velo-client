@@ -34,6 +34,24 @@ public final class ShaderPackTerrain {
 		 */
 		boolean draw(Object preparedRenderType, Object vertexBuffer, Object indexBuffer, Object indexType, int baseVertex, int firstIndex,
 				int indexCount);
+
+		/**
+		 * A pass the game opens itself ({@code kind}: "weather", "particles", "particles_translucent"; a CommandEncoder and
+		 * the colour/depth views it would use): the pack's render pass (a RenderPass with its G-buffer targets), or null
+		 * for the game's own.
+		 */
+		default Object openPass(String kind, Object encoder, Object colorView, Object depthView) {
+			return null;
+		}
+
+		/** Inside a pass from {@link #openPass}: the pipeline to draw with instead of {@code original}. */
+		default Object pipelineFor(Object renderPass, Object original) {
+			return original;
+		}
+
+		/** Inside a pass from {@link #openPass}, after the game bound a texture: the pack's own textures and uniforms. */
+		default void textureBound(Object renderPass, String name, Object view, Object sampler) {
+		}
 	}
 
 	public interface Hook {

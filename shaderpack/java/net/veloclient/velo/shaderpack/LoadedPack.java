@@ -163,6 +163,17 @@ public final class LoadedPack {
 		return ids;
 	}
 
+	/** Geometry programs that run on Vulkan besides terrain and water (the game's own entities, block entities ...). */
+	public static final java.util.Set<String> RUNNING = java.util.Set.of("gbuffers_entities", "gbuffers_entities_translucent", "gbuffers_block",
+			"gbuffers_block_translucent", "gbuffers_armor_glint", "gbuffers_spidereyes", "gbuffers_weather", "gbuffers_particles",
+			"gbuffers_particles_translucent");
+	/**
+	 * Geometry programs that only draw when something of their kind is on screen (rain, lightning, outlines ...): a
+	 * buffer only they fill stays clear without them - what the pack itself sees when none is there.
+	 */
+	public static final java.util.Set<String> OCCASIONAL = java.util.Set.of("gbuffers_entities_glowing", "gbuffers_lightning", "gbuffers_beaconbeam",
+			"gbuffers_damagedblock", "gbuffers_line");
+
 	/** The programs the terrain is drawn with (the pack format's fallback order); these run on Vulkan. */
 	public static final List<String> TERRAIN_CHAIN = List.of("gbuffers_terrain", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic");
 
@@ -210,6 +221,8 @@ public final class LoadedPack {
 			Map<String, TranslatedProgram> geometryPrograms = new LinkedHashMap<>();
 			Map<String, String> constants = new LinkedHashMap<>();
 			TreeSet<Integer> geometryWrites = new TreeSet<>();
+			TreeSet<Integer> runningWrites = new TreeSet<>();
+			Map<Integer, TreeSet<String>> occasional = new java.util.TreeMap<>();
 			List<String> geometry = new ArrayList<>();
 			String unsupported = null;
 			for (String name : names) {
@@ -257,7 +270,13 @@ public final class LoadedPack {
 					}
 					if (name.startsWith("gbuffers_") && !TERRAIN_CHAIN.contains(name) && !name.equals("gbuffers_water")) {
 						for (int b : tp.drawBuffers()) {
-							geometryWrites.add(b);
+							if (RUNNING.contains(name)) {
+								runningWrites.add(b);
+							} else if (OCCASIONAL.contains(name)) {
+								occasional.computeIfAbsent(b, k -> new TreeSet<>()).add(name.substring(9));
+							} else {
+								geometryWrites.add(b);
+							}
 						}
 					}
 				}
@@ -274,7 +293,7 @@ public final class LoadedPack {
 			}
 			// What the screen passes read before any of them wrote it: if the geometry programs are the only writers,
 			// the pack needs the G-buffer (not available yet) and can't look right.
-			TreeSet<Integer> written = new TreeSet<>();
+			TreeSet<Integer> written = new TreeSet<>(runningWrites);
 			for (String t : TERRAIN_CHAIN) {
 				if (geometryPrograms.containsKey(t)) {
 					for (int b : geometryPrograms.get(t).drawBuffers()) {
@@ -289,6 +308,7 @@ public final class LoadedPack {
 				}
 			}
 			TreeSet<Integer> needsGeometry = new TreeSet<>();
+			java.util.Set<Integer> occasionalNoted = new java.util.HashSet<>();
 			for (Pass p : passes) {
 				for (SamplerDecl s : p.program().samplers()) {
 					String c = s.canonicalName();
@@ -296,6 +316,9 @@ public final class LoadedPack {
 						int index = Integer.parseInt(c.substring(8));
 						if (index != 0 && !written.contains(index) && geometryWrites.contains(index)) {
 							needsGeometry.add(index);
+						} else if (index != 0 && !written.contains(index) && occasional.containsKey(index) && occasionalNoted.add(index)) {
+							notes.add("colortex" + index + " is filled only by its " + occasional.get(index) + " program(s), which don't run on Vulkan "
+									+ "yet - it stays clear, as when none of those are on screen");
 						}
 					}
 				}
@@ -313,8 +336,8 @@ public final class LoadedPack {
 				reason = "no screen passes (deferred/composite/final) - only geometry programs";
 			} else if (!needsGeometry.isEmpty()) {
 				status = Status.PARTIAL;
-				reason = "its screen passes read colortex" + needsGeometry + ", which only the pack's entity/sky/hand/... programs "
-						+ "fill - only its terrain programs run on Vulkan so far";
+				reason = "its screen passes read colortex" + needsGeometry + ", which only the pack's sky/hand/... programs fill - those "
+						+ "don't run on Vulkan yet";
 			}
 			String blockFile = src.programPath("block", "properties", world);
 			Map<String, Integer> blockIds = parseBlockIds(blockFile == null ? null : src.read(blockFile));
@@ -330,8 +353,8 @@ public final class LoadedPack {
 
 	/** One line for the menu / log. */
 	public String summary() {
-		String terrain = geometryProgram(TERRAIN_CHAIN.toArray(new String[0])) != null ? ", terrain + water programs" : ", no terrain program";
-		return name + ": " + status + " (" + passes.size() + " screen passes" + terrain + "; entities, sky, hand, clouds, weather and shadows "
-				+ "are not the pack's yet)" + (reason == null ? "" : " - " + reason);
+		String terrain = geometryProgram(TERRAIN_CHAIN.toArray(new String[0])) != null ? ", terrain, water, entity, weather + particle programs" : ", no terrain program";
+		String shadow = geometryProgram("shadow") != null ? ", shadows" : "";
+		return name + ": " + status + " (" + passes.size() + " screen passes" + terrain + shadow + "; sky, hand and clouds are drawn by the game)" + (reason == null ? "" : " - " + reason);
 	}
 }
