@@ -20,9 +20,13 @@ import java.util.Set;
  */
 public final class VeloMixinPlugin implements IMixinConfigPlugin {
 
+	// Ported to 26.3 on 2026-12-03 (same bytecode in the new package): fence poll, staged pool, glyph bulk (in-run A/B on
+	// 26.3: +8% standing / +11% flying avg, 1% lows +35..55%). Threaded present and the third frame in flight stay 26.2-only:
+	// on 26.3 they left the average flat and made the 1% lows worse in both A/B runs. Outline skip isn't needed there (26.3's
+	// renderer skips empty outline frames itself).
 	private static final Set<String> ONLY_26_2 = Set.of("VulkanBarrierProbeMixin", "VulkanPassBarrierMixin", "VulkanSurfaceProfileMixin",
-			"VulkanThreadedSubmitMixin", "VulkanFramesInFlightMixin", "VulkanFencePollMixin", "TurboStagedPoolMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanThreadedQueueMixin", "VulkanThreadedSubmissionMixin", "VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin",
-			"TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor");
+			"VulkanThreadedSubmitMixin", "VulkanFramesInFlightMixin", "VulkanThreadedQueueMixin", "VulkanThreadedSubmissionMixin",
+			"VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin");
 	/** Patch vanilla's own terrain path, which Sodium replaces wholesale. */
 	private static final Set<String> VANILLA_TERRAIN = Set.of("ChunkSlicePrepMixin", "SectionMeshSlotsMixin", "UberBufferSlotsMixin");
 

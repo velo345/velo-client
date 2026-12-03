@@ -34,6 +34,7 @@ public final class ThreadedPresent {
 	private static final boolean ON = !"false".equals(MODE);
 	private static final boolean FORCE = "true".equals(MODE);
 	private static final boolean STATS = Boolean.getBoolean("velo.presentStats");
+	private static final boolean AB = net.veloclient.velo.client.util.PerfAB.listed("tpresent");
 	/** Set by the surface's configure hook: the swapchain really runs IMMEDIATE (VSync off and the driver offers it). */
 	public static volatile boolean immediate;
 	/** The frame's decision, taken once at its start so its submit and present take the same path. */
@@ -80,7 +81,8 @@ public final class ThreadedPresent {
 	/** Called at the start of every frame (before its acquire). */
 	public static void beginFrame() {
 		// Low Latency Mode's queue reduction waits in the submit: on the worker it would only block the worker
-		frameOn = ON && eligible() && (FORCE || gateOn) && !LowLatencyModule.queueReduction();
+		frameOn = ON && eligible() && (FORCE || gateOn) && !LowLatencyModule.queueReduction()
+				&& !(AB && net.veloclient.velo.client.util.PerfAB.offPhase);
 	}
 
 	/** Render thread time spent waiting for the GPU in the submit throttle. */
