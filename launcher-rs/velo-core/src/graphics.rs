@@ -13,11 +13,17 @@ const KEY: &str = "preferredGraphicsBackend:";
 /// Mods that draw with OpenGL themselves: a profile that has one doesn't get Velo's Vulkan by default.
 const OPENGL_ONLY_MODS: [&str; 9] = ["iris", "canvas", "vulkanmod", "distanthorizons", "voxy", "nvidium", "flashback", "replaymod", "rrls"];
 
-/// Velo's own Vulkan renderer (1.21.11, in builds whose bundled jar carries it). Besides Java's marker file, the Velo jar
-/// this launcher installs is asked itself (`velo-vulkan.mixins.json`, what the build's marker stands for): resources copied
-/// without the marker must not lose the renderer.
+/// The versions Velo's own Vulkan renderer exists for (1.21.11, and 26.1 through its GpuBackend list).
+pub fn own_renderer_version(mc: &str) -> bool {
+    mc == "1.21.11" || mc == "26.1"
+}
+
+/// Velo's own Vulkan renderer (1.21.11 / 26.1, in builds whose bundled jar carries it). Besides Java's marker file, the Velo
+/// jar this launcher installs is asked itself (`velo-vulkan.mixins.json`, what the build's marker stands for): resources
+/// copied without the marker must not lose the renderer. On 26.1 the game itself only takes it on a dedicated GPU and falls
+/// back to OpenGL in the same launch when it can't start.
 pub fn own_renderer(env: &Env, mc: &str) -> bool {
-    mc == "1.21.11" && (env.resources.join("gamejars").join(format!("{mc}.vulkan")).exists() || jar_has_own_vulkan(env, mc))
+    own_renderer_version(mc) && (env.resources.join("gamejars").join(format!("{mc}.vulkan")).exists() || jar_has_own_vulkan(env, mc))
 }
 
 fn jar_has_own_vulkan(env: &Env, mc: &str) -> bool {
@@ -69,7 +75,7 @@ pub fn native_vulkan(mc: &str) -> bool {
 }
 
 pub fn supported(mc: &str) -> bool {
-    native_vulkan(mc) || mc == "1.21.11"
+    native_vulkan(mc) || own_renderer_version(mc)
 }
 
 fn options_file(env: &Env, id: &str) -> PathBuf {
@@ -99,7 +105,7 @@ pub fn read(env: &Env, id: &str) -> String {
 /// What the profile really runs.
 pub fn effective(env: &Env, id: &str, mc: &str) -> &'static str {
     let is_vulkan = |v: String| if v == VULKAN { VULKAN } else { OPENGL };
-    if mc == "1.21.11" && !own_renderer(env, mc) {
+    if own_renderer_version(mc) && !own_renderer(env, mc) {
         return OPENGL; // a jar without Velo's renderer: Vulkan isn't there (VulkanMod isn't installed for it any more)
     }
     if own_renderer(env, mc) && launcher_choice(env, id) == DEFAULT {
@@ -108,7 +114,7 @@ pub fn effective(env: &Env, id: &str, mc: &str) -> &'static str {
             .any(|m| m.enabled && m.id.as_deref().is_some_and(|i| OPENGL_ONLY_MODS.contains(&i)));
         return if cfg!(target_os = "macos") || needs_opengl { OPENGL } else { VULKAN };
     }
-    if mc == "1.21.11" {
+    if own_renderer_version(mc) {
         return is_vulkan(launcher_choice(env, id));
     }
     is_vulkan(read(env, id))
@@ -173,6 +179,7 @@ mod tests {
         assert!(!own_renderer(&env, "1.21.11") && !available(&env, "1.21.11"));
         assert_eq!(effective(&env, id, "1.21.11"), OPENGL);
         assert!(available(&env, "26.2") && !available(&env, "1.21.10"));
+        assert!(supported("26.1") && !own_renderer(&env, "26.1"));
         std::thread::sleep(std::time::Duration::from_millis(20)); // a new mtime for the cache
         jar(&bundled, &["fabric.mod.json", "velo-vulkan.mixins.json", "x/y.class"]);
         assert!(own_renderer(&env, "1.21.11") && available(&env, "1.21.11"));

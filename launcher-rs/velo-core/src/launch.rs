@@ -119,7 +119,8 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let vanilla_libraries = list(&vanilla["libraries"]);
     let fabric_libraries = list(&fabric["libraries"]);
-    let libraries = libraries::resolve(env, &[&fabric_libraries, &vanilla_libraries]);
+    let mut libraries = libraries::resolve(env, &[&fabric_libraries, &vanilla_libraries]);
+    libraries::prefer_unsafe_lwjgl(&mut libraries, env);
 
     listener.phase("Downloading libraries...");
     let total: u64 = libraries.iter().map(|l| l.size.max(0) as u64).sum();

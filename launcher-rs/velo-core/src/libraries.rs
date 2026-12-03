@@ -66,6 +66,25 @@ fn one(env: &Env, library: &Value, parts: &[&str]) -> Option<Library> {
     Some(Library { path: env.libraries().join(&relative), url: format!("{base}{relative}"), sha1: sha1(library), size: size(library) })
 }
 
+/// LWJGL 3.4.1's core jar does every native memory access through the FFM API; the same release's `unsafe` build (what
+/// Mojang ships with 26.2) uses sun.misc.Unsafe. On 26.1 (which still lists the FFM one) that alone made the render thread
+/// ~3x slower once anything besides vanilla wrote through MemoryUtil (Velo's Vulkan renderer), and OpenGL +10% faster
+/// flying too (bench 2026-12-03) - so the core jar is swapped for the official unsafe one, byte-identical to 26.2's.
+pub fn prefer_unsafe_lwjgl(libraries: &mut [Library], env: &Env) {
+    const FFM: &str = "org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1.jar";
+    const UNSAFE: &str = "org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-unsafe.jar";
+    for library in libraries.iter_mut() {
+        if library.path == env.libraries().join(FFM) {
+            *library = Library {
+                path: env.libraries().join(UNSAFE),
+                url: format!("https://libraries.minecraft.net/{UNSAFE}"),
+                sha1: Some("129e06a04f93992cb2a45172435b21fc4b60dd7d".into()),
+                size: 1062128,
+            };
+        }
+    }
+}
+
 fn maven_path(parts: &[&str]) -> Option<String> {
     let (group, artifact, version) = (parts.first()?.replace('.', "/"), parts.get(1)?, parts.get(2)?);
     let classifier = parts.get(3).map(|c| format!("-{c}")).unwrap_or_default();
