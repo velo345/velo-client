@@ -113,10 +113,43 @@
   </div>
 </section>
 
+<section class="m-sec" id="safety" aria-labelledby="safe-h">
+  <div class="m-wrap">
+    <header class="m-head reveal">
+      <span class="m-num">04 / Safety</span>
+      <h2 id="safe-h">Safe to install. Check it yourself.</h2>
+    </header>
+    <div class="m-safe">
+      <a class="m-safe-card m-safe-gh reveal" href="{{links.github}}" rel="noopener" target="_blank">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        <h3>Open source</h3>
+        <p>Every line of the client and the launcher is public on GitHub, under the MIT licence.</p>
+        <span class="m-safe-link">github.com/velo345/velo-client ↗</span>
+      </a>
+      <div class="m-safe-card reveal">
+        <h3>Official Microsoft sign-in</h3>
+        <p>You sign in on Microsoft's own page with a one-time code. Velo never sees your Microsoft password.</p>
+      </div>
+      <a class="m-safe-card reveal" href="/privacy">
+        <h3>What the privacy policy says</h3>
+        <p>No advertising trackers, no analytics, no cookies on this website. Ads only if you pick "Watch an ad" for free coins.</p>
+        <span class="m-safe-link">Read the privacy policy →</span>
+      </a>
+      <div class="m-safe-card m-safe-vt reveal">
+        <h3>Scanned on VirusTotal</h3>
+        <ul class="vt-list">
+{{safety.rows}}
+        </ul>
+        <a class="m-safe-link" href="/download#verify">SHA-256 checksums →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="m-sec" id="cosmetics" aria-labelledby="cos-h" data-cos data-lazy-script="/assets/skin3d.js">
   <div class="m-wrap">
     <header class="m-head m-head-split reveal">
-      <div><span class="m-num">04 / Cosmetics</span><h2 id="cos-h">Wear something nobody else has.</h2></div>
+      <div><span class="m-num">05 / Cosmetics</span><h2 id="cos-h">Wear something nobody else has.</h2></div>
       <a class="btn" href="/store">Open the Store →</a>
     </header>
     <div class="m-cos reveal">
@@ -141,7 +174,7 @@
 <section class="m-sec" id="videos" aria-labelledby="vids-h">
   <div class="m-wrap">
     <header class="m-head m-head-split reveal">
-      <div><span class="m-num">05 / Videos</span><h2 id="vids-h">See it in action.</h2></div>
+      <div><span class="m-num">06 / Videos</span><h2 id="vids-h">See it in action.</h2></div>
       <div class="m-arrows">
         <span class="m-vprog" aria-hidden="true"><i data-vids-prog></i></span>
         <button type="button" class="m-arrow m-arrow-l" data-vids-prev aria-label="Previous videos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -168,7 +201,7 @@
 <section class="m-sec" id="features" aria-labelledby="feat-h">
   <div class="m-wrap">
     <header class="m-head m-head-split reveal">
-      <div><span class="m-num">06 / Modules</span><h2 id="feat-h">{{counts.modules}} modules. All free.</h2></div>
+      <div><span class="m-num">07 / Modules</span><h2 id="feat-h">{{counts.modules}} modules. All free.</h2></div>
       <a class="btn" href="/features">See every module →</a>
     </header>
     <div class="m-cats">
@@ -191,7 +224,7 @@
 <section class="m-sec" id="locker" aria-labelledby="locker-h">
   <div class="m-wrap m-split">
     <div class="reveal">
-      <span class="m-num">07 / Locker</span>
+      <span class="m-num">08 / Locker</span>
       <h2 id="locker-h">Seen by everyone on Velo.</h2>
       <p class="m-lead">Cloaks with cloth physics, wings, auras, emotes and bodywear. Equip them in the launcher or in game and every Velo player around you sees them.</p>
       <dl class="m-facts">
@@ -208,7 +241,7 @@
 <section class="m-sec m-plus" id="plus" aria-labelledby="plus-h">
   <div class="m-wrap m-split m-split-rev">
     <div class="reveal">
-      <span class="m-num">08 / Velo+</span>
+      <span class="m-num">09 / Velo+</span>
       <h2 id="plus-h">Host your world. Keep your setup.</h2>
       <p class="m-lead">Velo is free and stays free. Velo+ adds the things that cost us servers to run, and keeps Velo independent.</p>
       <ul class="m-tabs" role="tablist" aria-label="Velo+ features" data-tabs-control="plus">
@@ -238,7 +271,7 @@
 <section class="m-sec" aria-labelledby="news-h">
   <div class="m-wrap">
     <header class="m-head m-head-split reveal">
-      <div><span class="m-num">09 / News</span><h2 id="news-h">What's new.</h2></div>
+      <div><span class="m-num">10 / News</span><h2 id="news-h">What's new.</h2></div>
       <a class="btn" href="/news">All news →</a>
     </header>
     <div class="news-grid">
@@ -250,7 +283,7 @@
 <section class="m-sec" id="faq" aria-labelledby="faq-h">
   <div class="m-wrap m-faq-wrap">
     <header class="m-head reveal">
-      <span class="m-num">10 / FAQ</span>
+      <span class="m-num">11 / FAQ</span>
       <h2 id="faq-h">Questions, answered.</h2>
     </header>
     <div class="faq">

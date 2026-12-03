@@ -184,6 +184,23 @@ function main() {
 				+ "</ul></div>";
 		}).join("\n");
 	}
+	// VirusTotal results + SHA-256 per release file (assets/safety.json): the home Safety rows and the /download checksums.
+	{
+		const safetyFile = path.join(ROOT, "assets", "safety.json");
+		const files = fs.existsSync(safetyFile) ? (JSON.parse(fs.readFileSync(safetyFile, "utf8")).files || []) : [];
+		const scanned = (f) => f.url && Number.isFinite(f.total) && f.total > 0 && Number.isFinite(f.malicious);
+		const badge = (f) => scanned(f)
+			? `<span class="vt-badge${f.malicious ? " warn" : ""}">${f.malicious} / ${f.total} engines</span>`
+			: `<span class="vt-badge pending">Scan pending</span>`;
+		tokens["safety.rows"] = files.map((f) => {
+			const inner = `<span class="vt-name"><b>${esc(f.label || f.name)}</b><code>${esc(f.name)}</code></span>${badge(f)}`;
+			return scanned(f)
+				? `<li><a class="vt-row" href="${esc(f.url)}" rel="noopener" target="_blank">${inner}<span class="vt-go" aria-hidden="true">↗</span></a></li>`
+				: `<li><span class="vt-row">${inner}</span></li>`;
+		}).join("\n");
+		tokens["safety.checksums"] = files.map((f) => `<tr><th scope="row">${esc(f.name)}</th><td><code class="sha">${f.sha256 ? esc(f.sha256) : "published with the release"}</code></td>`
+			+ `<td>${scanned(f) ? `<a href="${esc(f.url)}" rel="noopener" target="_blank">VirusTotal: ${f.malicious} / ${f.total}</a>` : "Scan pending"}</td></tr>`).join("\n");
+	}
 	tokens["build.year"] = String(new Date().getFullYear());
 	// The sale bar/cards are in the HTML while the sale isn't over at build time (the pages hide it themselves after "until").
 	tokens["sale.on"] = config.sale && truthy(String(config.sale.enabled)) && Date.now() < Number(config.sale.until) ? "true" : "";

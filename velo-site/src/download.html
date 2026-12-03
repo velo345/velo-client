@@ -3,7 +3,7 @@
 	"description": "Download Velo Client for free: the launcher for Windows (.exe), macOS (Apple Silicon and Intel) and Linux (.deb, .tar.gz for Arch, Fedora and more), or the mod for Minecraft 1.21.1 to 26.3 and 1.8.9.",
 	"path": "/download",
 	"active": "download",
-	"bodyClass": "dl",
+	"bodyClass": "page-download",
 	"priority": "0.9",
 	"changefreq": "weekly",
 	"lastmod": "latest-post",
@@ -116,6 +116,15 @@
         <div><dt>Systems</dt><dd>Windows 10/11, macOS, Linux (x64)</dd></div>
       </dl>
     </div>
+  </div>
+  <div class="wrap reveal" id="verify" style="margin-top:28px">
+    <h2 class="verify-h">Verify your download</h2>
+    <div class="verify-table"><table>
+      <thead><tr><th scope="col">File</th><th scope="col">SHA-256</th><th scope="col">Scan</th></tr></thead>
+      <tbody>
+{{safety.checksums}}
+      </tbody>
+    </table></div>
   </div>
   <div class="wrap reveal" style="margin-top:16px">
     <div class="notice">Windows SmartScreen and macOS may ask before opening a new app the first time - on Windows choose <b>More info → Run anyway</b>. Every release is also published on <a href="{{links.releases}}" rel="noopener">GitHub</a>. Only download Velo from this site or GitHub.</div>

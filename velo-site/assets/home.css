@@ -98,13 +98,32 @@ html.intro-play .m-hero-bg img, html.intro-play .m-hero-shade, html.intro-play .
 .m-vers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .m-vers span { height: 34px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--glass); font: 500 13.5px var(--mono); color: #e6e6ea; }
 
+/* ---- Safety ---- */
+.m-safe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.m-safe-card { display: grid; align-content: start; gap: 10px; padding: 24px; border-radius: 22px; background: rgba(18, 18, 20, .6); border: 1px solid var(--line); color: var(--text); text-decoration: none;
+	-webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); transition: border-color .25s; }
+a.m-safe-card:hover { color: var(--text); border-color: rgba(255, 255, 255, .28); }
+.m-safe-card h3 { font-size: 19px; }
+.m-safe-card p { margin: 0; color: var(--text-3); font-size: 15px; }
+.m-safe-link { margin-top: 4px; font-size: 14px; font-weight: 600; color: #fff; }
+.m-safe-gh svg { margin-bottom: 4px; }
+.m-safe-vt { grid-column: 1 / -1; }
+.vt-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 8px; }
+.vt-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--text); text-decoration: none; }
+a.vt-row:hover { color: var(--text); border-color: rgba(255, 255, 255, .28); }
+.vt-name { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.vt-name b { font-size: 14.5px; font-weight: 600; }
+.vt-name code { background: none; padding: 0; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt-go { color: var(--text-3); }
+@media (max-width: 860px) { .m-safe { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---- Cosmetics: one glass stage with the live 3D player, a slim rail of the newest Store items ---- */
 .m-cos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 16px; align-items: stretch; }
 .m-cos-stage { position: relative; min-height: clamp(420px, 62vh, 620px); border-radius: 26px; overflow: hidden; border: 1px solid var(--line-2);
 	background: radial-gradient(60% 55% at 50% 58%, rgba(229, 38, 43, .16), transparent 70%), rgba(14, 14, 16, .55); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .m-cos-stage::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 9%; height: 7%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); pointer-events: none; }
 .m-cos-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .3s var(--ease); }
-.m-cos.live .m-cos-pic { object-fit: contain; padding: 8% 10% 16%; }
+.live .m-cos-pic { object-fit: contain; padding: 8% 10% 16%; }
 .m-cos-stage.is3d .m-cos-pic { display: none; }
 .m-cos-3d { position: absolute; inset: 0; transition: opacity .25s var(--ease), transform .35s var(--ease); }
 .m-cos-stage.swap .m-cos-3d, .m-cos-stage.swap .m-cos-pic { opacity: 0; transform: scale(.97); }

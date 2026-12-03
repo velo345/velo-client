@@ -66,7 +66,7 @@ code { font-family: var(--mono); font-size: .9em; background: rgba(255, 255, 255
 
 /* ---- Navigation: one floating glass pill ---- */
 .nav { position: fixed; z-index: 50; top: calc(14px + env(safe-area-inset-top, 0px)); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; transition: translate .35s var(--ease); view-transition-name: nav; }
-.sale-soon .nav:not(.scrolled), .sale-live .nav:not(.scrolled) { translate: 0 42px; }
+.sale-soon .nav:not(.scrolled), .sale-live .nav:not(.scrolled) { translate: 0 var(--sale-h, 42px); }
 .nav-inner { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 6px; max-width: calc(100vw - 32px); border-radius: 16px; background: rgba(18, 18, 20, .55); border: 1px solid var(--line-2);
 	-webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font: 900 17px Archivo, var(--display); font-stretch: 125%; letter-spacing: .02em; }
@@ -103,7 +103,6 @@ code { font-family: var(--mono); font-size: .9em; background: rgba(255, 255, 255
 }
 @media (max-width: 420px) { .nav-account span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 main { padding-top: 84px; }
-.sale-soon main, .sale-live main { padding-top: 40px; }
 body.home main { padding-top: 0; }
 
 /* ---- Buttons ---- */
@@ -548,7 +547,7 @@ dialog::backdrop { background: rgba(4, 4, 6, .72); backdrop-filter: blur(8px); }
 .m-opts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
 .m-opts a { font-size: 13px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); color: #d6d6da; text-decoration: none; background: rgba(255, 255, 255, .04); }
 .m-opts a:hover { color: #fff; border-color: rgba(255, 255, 255, .4); }
-body.dl .m-cta { display: none; }
+body.page-download .m-cta { display: none; }
 @media (max-width: 480px) { .m-go { height: 62px; font-size: 24px; } }
 
 /* ---- Footer ---- */
@@ -868,3 +867,16 @@ body { background: #000; }
 	.fade-up, [data-split] .word { opacity: 1 !important; animation: none !important; transform: none !important; }
 	.nav { transition: none; }
 }
+
+/* VirusTotal badges (home Safety) and the checksum table (/download) */
+.vt-badge { flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font: 600 12.5px Inter, sans-serif; color: #000; background: #fff; white-space: nowrap; }
+.vt-badge.pending { background: transparent; color: var(--text-3); border: 1px solid var(--line-2); }
+.vt-badge.warn { background: var(--red); color: #fff; }
+.verify-h { font-size: clamp(22px, 2.4vw, 30px); margin-bottom: 14px; }
+.verify-table { overflow-x: auto; border-radius: 18px; border: 1px solid var(--line); background: rgba(18, 18, 20, .6); }
+.verify-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.verify-table th, .verify-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.verify-table tr:last-child th, .verify-table tr:last-child td { border-bottom: 0; }
+.verify-table thead th { color: var(--text-3); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; }
+.verify-table tbody th { font-weight: 600; white-space: nowrap; }
+.verify-table code.sha { background: none; padding: 0; font-size: 12px; color: var(--text-2); word-break: break-all; }

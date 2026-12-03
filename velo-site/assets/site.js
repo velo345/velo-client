@@ -49,6 +49,13 @@ window.velo.kick = kick;
 addEventListener("scroll", kick, { passive: true });
 addEventListener("resize", kick);
 let navScrolled = null;
+// The pill sits under the sale bar until the page scrolls; the bar wraps to more lines on phones.
+const saleBar = $(".sale-bar");
+if (saleBar && nav) {
+	const fit = () => nav.style.setProperty("--sale-h", `${saleBar.offsetHeight}px`);
+	fit();
+	addEventListener("resize", fit);
+}
 frameFns.push((y) => {
 	const s = y > 8;
 	if (nav && s !== navScrolled) { navScrolled = s; nav.classList.toggle("scrolled", s); }
@@ -769,7 +776,7 @@ $$("[data-launch]").forEach((box) => {
 		};
 		const key = (e) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); close(); } };
 		box.addEventListener("click", close);
-		addEventListener("keydown", key);
+		setTimeout(() => addEventListener("keydown", key), 0); // not the keydown that opened it
 		openBox = box;
 	};
 	items.forEach((item) => {

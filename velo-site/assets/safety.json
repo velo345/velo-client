@@ -1,0 +1,10 @@
+{
+  "_comment": "VirusTotal results per release file (home Safety section + checksums on /download). Fill sha256 + url (the VirusTotal report link) + malicious/total (engine counts) after each release, then rebuild. Empty values show as 'scan pending'.",
+  "files": [
+    { "name": "Velo-Client-Setup-1.6.2.exe", "label": "Windows installer", "sha256": "", "url": "", "malicious": null, "total": null },
+    { "name": "Velo.Client.Launcher-1.6.2.exe", "label": "Windows launcher", "sha256": "", "url": "", "malicious": null, "total": null },
+    { "name": "velo-client-1.6.2+26.2.jar", "label": "Mod for 26.2", "sha256": "", "url": "", "malicious": null, "total": null },
+    { "name": "velo-client-1.6.2+1.21.11.jar", "label": "Mod for 1.21.11", "sha256": "", "url": "", "malicious": null, "total": null },
+    { "name": "velo-client-1.2.0+mc1.8.9.jar", "label": "Mod for 1.8.9", "sha256": "", "url": "", "malicious": null, "total": null }
+  ]
+}

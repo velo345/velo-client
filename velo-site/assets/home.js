@@ -376,7 +376,10 @@
 		const ok = (it) => it && it.inStore !== false && it.files && (
 			(it.type === "wings" && it.files.mesh && it.files.texture) || (it.type === "cape" && it.files.gif) || (it.type === "wear" && it.files.mesh && it.files.texture));
 		// The catalog lists items oldest first: the newest are at the end.
-		items = all.filter(ok).reverse().slice(0, 10);
+		const newest = all.filter(ok).reverse();
+		items = newest.slice(0, 12);
+		// the newest chains too, they sit a little further back in the list
+		newest.filter((it) => it.slot === "neck" && !items.includes(it)).slice(0, 2).forEach((it) => items.push(it));
 		emote = all.filter((it) => it.type === "emote" && it.files && it.files.anim).pop() || null;
 		if (!items.length) return;
 		rail.replaceChildren(...items.map((it, i) => {
