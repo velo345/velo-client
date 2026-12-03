@@ -116,7 +116,7 @@ public final class LockerFileSync {
 		long time = System.currentTimeMillis();
 		if (time - lastWalletAsk > 3_000 && net.veloclient.velo.client.network.VeloServerClient.sessionToken() != null) {
 			lastWalletAsk = time;
-			net.veloclient.velo.client.network.StoreClient.refresh(true, null);
+			net.veloclient.velo.client.network.StoreClient.refreshWallet();
 		}
 	}
 
