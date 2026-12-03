@@ -40,6 +40,8 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	private final HudPosition position = new HudPosition(0.99f, 0.30f);
 	private String style = "Popup";
 	private double popupSeconds = 5;
+	/** Off (default): the player stays on screen while something plays. On: it only pops up for a few seconds on a change. */
+	private boolean briefly = false;
 	private boolean onPause = true;
 	private boolean coverColor = true;
 	private boolean inMenu = true;
@@ -58,7 +60,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	private long textSwapAt;
 
 	public MediaPlayerModule() {
-		super(ID, "Media Player", "Shows what's playing (Spotify, YouTube, any player) with its cover when the song changes, "
+		super(ID, "Media Player", "Shows what's playing (Spotify, YouTube, any player) with its cover - always, or only briefly when the song changes - "
 				+ "and puts play, skip and volume controls in the Velo menu. Uses your system's media controls, so nothing to log into.",
 				ModuleCategory.HUD, SafetyTag.ALWAYS_SAFE, true);
 	}
@@ -111,6 +113,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	public List<ConfigField> configFields() {
 		return List.of(
 				new ConfigField.ChoiceField("Style", STYLES, () -> style, v -> style = STYLES.contains(v) ? v : "Popup"),
+				new ConfigField.ToggleField("Only show briefly", () -> briefly, v -> briefly = v),
 				new ConfigField.SliderField("Popup time", 2, 12, () -> popupSeconds, v -> popupSeconds = v, v -> Math.round(v) + " s"),
 				new ConfigField.ToggleField("Pop up on pause / resume", () -> onPause, v -> onPause = v),
 				new ConfigField.ToggleField("Colors from the cover", () -> coverColor, v -> coverColor = v),
@@ -157,7 +160,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 			want = true;
 		} else if (state == null) {
 			want = false;
-		} else if (style.equals("Popup")) {
+		} else if (briefly) {
 			want = now - shownAt < (long) (popupSeconds * 1_000_000_000L);
 		} else {
 			want = true;
