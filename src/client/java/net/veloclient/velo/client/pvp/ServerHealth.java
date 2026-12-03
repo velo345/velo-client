@@ -27,9 +27,10 @@ public final class ServerHealth {
 	private ServerHealth() {
 	}
 
-	// Name tags are drawn every frame, but the server's number changes a few times a second at most: each player's text
-	// is read at most every 100 ms, and not at all while neither module that uses it is on (it ran three regexes per
-	// player per frame before - ~1.5% of the frame on a 60-player spawn).
+	// Name tags are drawn every frame, but the server changes their text once per tick at most: each player's text is
+	// read once per client tick (Damage Numbers compares readings tick by tick, so no hit is merged away), and not at
+	// all while neither module that uses it is on (it ran three regexes per player per frame before - ~1.5% of the
+	// frame on a 60-player spawn).
 	private static volatile boolean active;
 	private static final it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap LAST_READ = new it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap();
 	private static final boolean AB = net.veloclient.velo.client.util.PerfAB.listed("health");
@@ -42,9 +43,8 @@ public final class ServerHealth {
 		if (!active) {
 			return false;
 		}
-		long now = System.currentTimeMillis();
-		long last = LAST_READ.get(entityId);
-		if (now - last < 100 && now >= last) {
+		long now = ticks + 1L; // 0 = never read (the map's default)
+		if (LAST_READ.get(entityId) == now) {
 			return false;
 		}
 		if (LAST_READ.size() > 4096) {
