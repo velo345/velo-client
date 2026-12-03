@@ -283,16 +283,20 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		boolean translucentBlend = blend.isPresent() && blend.get().equals(BlendFunction.TRANSLUCENT);
 		int[] outs = tp.drawBuffers();
 		for (int i = 0; i < outs.length; i++) {
-			if (outs[i] == 0) {
+			if (i == 0) {
+				// the program's colour (colortex0 = the main target, or the buffer the pack draws its colour into)
 				ColorTargetState main = original.getColorTargetState();
-				b.withColorTargetState(i, new ColorTargetState(main.blendFunction(), GpuFormat.RGBA8_UNORM, main.writeMask()));
+				GpuFormat format0 = outs[0] == 0 ? GpuFormat.RGBA8_UNORM : renderer.bufferFormat(outs[0]);
+				b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format0) ? Optional.empty() : main.blendFunction(), format0,
+						main.writeMask()));
 			} else {
 				// G-buffer data: written like the terrain's (translucents blend), never through an additive/odd blend
 				GpuFormat format1 = renderer.bufferFormat(outs[i]);
 				if (blend.isPresent() && !translucentBlend) {
 					b.withColorTargetState(i, new ColorTargetState(Optional.empty(), format1, ColorTargetState.WRITE_NONE));
 				} else {
-					b.withColorTargetState(i, new ColorTargetState(blend, format1, ColorTargetState.WRITE_ALL));
+					b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format1) ? Optional.empty() : blend, format1,
+							ColorTargetState.WRITE_ALL));
 				}
 			}
 		}
