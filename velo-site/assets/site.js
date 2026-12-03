@@ -735,12 +735,61 @@ $$("[data-launch]").forEach((box) => {
 	let ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
 	ua = ua.toLowerCase();
 	const os = /mac|iphone|ipad/.test(ua) ? "mac" : /linux|x11|cros/.test(ua) && !/android/.test(ua) ? "linux" : "win";
+	document.documentElement.dataset.os = os; // CSS hides the detected system from the "other systems" choices
 	$$("[data-dl-auto]").forEach((a) => {
 		const href = a.getAttribute(`data-dl-${os}`);
 		if (href) a.href = href;
 		a.setAttribute("data-download", os === "win" ? "windows" : os);
 		const label = a.querySelector("[data-dl-label]");
 		if (label) label.textContent = `Download for ${os === "mac" ? "macOS" : os === "linux" ? "Linux" : "Windows"}`;
+	});
+})();
+
+// ---- Windows download: the download starts as usual, and a short guide opens for when Smart App Control blocks the
+// installer (the owner's 16 s screen recording, muted, looping). Every link to a Windows .exe gets it. ----
+(() => {
+	let dlg = null;
+	const build = () => {
+		const video = el("video", { class: "sac-video", muted: true, loop: true, playsinline: true, controls: true, preload: "metadata",
+			poster: "/assets/guides/smart-app-control-poster.webp", width: "1280", height: "720", "aria-label": "Turning off Smart App Control in Windows Security" },
+		el("source", { src: "/assets/guides/smart-app-control.webm", type: "video/webm" }),
+		el("source", { src: "/assets/guides/smart-app-control.mp4", type: "video/mp4" }));
+		video.muted = true;
+		const again = el("a", { class: "btn btn-sm", href: "#" }, "Download again");
+		const close = () => dlg.close();
+		dlg = el("dialog", { class: "sac", "aria-labelledby": "sac-h" },
+			el("button", { type: "button", class: "sac-x", "aria-label": "Close", onclick: close }, "×"),
+			el("div", { class: "sac-copy" },
+				el("span", { class: "eyebrow" }, "Your download has started"),
+				el("h2", { id: "sac-h" }, "Windows blocked the installer?"),
+				el("p", {}, "Smart App Control on Windows 11 can stop new apps that aren't in Microsoft's list yet. If it blocks Velo Client, switch it off like in the video:"),
+				el("ol", { class: "sac-steps" },
+					el("li", {}, el("span", {}, "Open ", el("b", {}, "Windows Security"), " from the Start menu.")),
+					el("li", {}, el("span", {}, el("b", {}, "App & browser control"), " → ", el("b", {}, "Smart App Control settings"), ".")),
+					el("li", {}, el("span", {}, "Choose ", el("b", {}, "Off"), " and confirm with ", el("b", {}, "Yes"), ".")),
+					el("li", {}, el("span", {}, "Run the installer again."))),
+				el("p", { class: "sac-note" }, "Velo Client is open source and every release is scanned on ", el("a", { href: "/#safety" }, "VirusTotal"), "."),
+				el("div", { class: "sac-acts" }, el("button", { type: "button", class: "btn btn-primary btn-sm", onclick: close }, "Got it"), again)),
+			el("div", { class: "sac-media" }, video));
+		dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); }); // the backdrop
+		dlg.addEventListener("close", () => { video.pause(); document.documentElement.classList.remove("sac-open"); });
+		dlg._again = again;
+		dlg._video = video;
+		document.body.append(dlg);
+	};
+	document.addEventListener("click", (e) => {
+		const a = e.target.closest && e.target.closest("a[href]");
+		if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		if (!/\.exe(?:$|[?#])/i.test(a.href) || (dlg && dlg.contains(a))) return;
+		// let the navigation start the download first, then show the guide
+		setTimeout(() => {
+			if (!dlg) build();
+			dlg._again.href = a.href;
+			if (dlg.open) return;
+			dlg.showModal();
+			document.documentElement.classList.add("sac-open");
+			if (!reduceMotion) dlg._video.play().catch(() => {});
+		}, 120);
 	});
 })();
 
