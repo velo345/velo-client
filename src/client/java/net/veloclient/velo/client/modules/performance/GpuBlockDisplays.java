@@ -227,10 +227,20 @@ public final class GpuBlockDisplays {
 		if (state.outlineColor != 0) {
 			return reject(2);
 		}
+		// Velo Shaders brings its own entity/item shading (not measured with the twin): vanilla's path while it's on
+		if (net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
+			return reject(0);
+		}
 		// only the world's own storage (not Velo Shaders' shadow storage, GUI or another dispatcher), on the render thread
 		if (collector == null || collector.getClass() != net.minecraft.client.renderer.SubmitNodeStorage.class || offscreen()
-				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() || (storage != null && storage != collector)) {
+				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
 			return reject(1);
+		}
+		if (storage != null && storage != collector) {
+			if (uploaded) {
+				return reject(1); // another storage's frame is between prepare and close
+			}
+			reset(); // a storage that was never prepared (aborted frame, world change): its instances are stale
 		}
 		Object block = ((Keyed) state).velo$block();
 		if (block == null) {
