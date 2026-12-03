@@ -221,6 +221,12 @@ tasks.named<ProcessResources>("processClientResources") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
 		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
 	}
+	// 1.21.4 reads every post chain at resource load, in its own (pre-1.21.5) format: Velo's would only log parse errors
+	// there, and the modules using them (Motion Blur, Color Grading, Skybox, Lyrics pulse) are off on 1.21.4.
+	if (sc.current.version == "1.21.4") {
+		exclude("assets/velo-client/post_effect/**")
+		exclude("assets/velo-client/shaders/post/**")
+	}
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {
 		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")

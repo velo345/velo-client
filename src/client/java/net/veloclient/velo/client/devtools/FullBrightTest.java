@@ -25,7 +25,9 @@ public final class FullBrightTest {
 					if (m == 60 && client.currentScreen instanceof net.minecraft.client.gui.screen.TitleScreen title) {
 						//? if >=1.21.10 {
 						net.minecraft.client.gui.screen.world.CreateWorldScreen.show(client, () -> client.setScreen(title));
-						//?} else {
+						//?} else if >=1.21.2 {
+						/*net.minecraft.client.gui.screen.world.CreateWorldScreen.show(client, title);
+						*///?} else {
 						/*net.minecraft.client.gui.screen.world.CreateWorldScreen.create(client, title);
 						*///?}
 					}

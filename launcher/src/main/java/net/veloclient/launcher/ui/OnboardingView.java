@@ -52,7 +52,7 @@ public final class OnboardingView {
 		}
 	}
 
-	private enum Step { WELCOME, SIGN_IN, SCREENS, IMPORT, CODE, DONE }
+	private enum Step { WELCOME, SIGN_IN, SCREENS, LOOK, IMPORT, CODE, DONE }
 
 	private final StackPane layers;
 	private final Host host;
@@ -72,6 +72,7 @@ public final class OnboardingView {
 		steps.add(Step.WELCOME);
 		steps.add(Step.SIGN_IN);
 		steps.add(Step.SCREENS);
+		steps.add(Step.LOOK);
 		if (!sources.isEmpty()) {
 			steps.add(Step.IMPORT);
 		}
@@ -175,6 +176,7 @@ public final class OnboardingView {
 				case WELCOME -> "Welcome";
 				case SIGN_IN -> "Sign in";
 				case SCREENS -> "Menus";
+				case LOOK -> "Menu look";
 				case IMPORT -> "Bring your stuff";
 				case CODE -> "Friend's code";
 				case DONE -> "Ready";
@@ -190,6 +192,7 @@ public final class OnboardingView {
 			case WELCOME -> welcome();
 			case SIGN_IN -> signIn();
 			case SCREENS -> screensStep();
+			case LOOK -> lookStep();
 			case IMPORT -> importStep();
 			case CODE -> codeStep();
 			case DONE -> done();
@@ -255,6 +258,22 @@ public final class OnboardingView {
 				new VBox(14, cards, later), footer(back(), primary("Continue", () -> {
 					if (!ScreenStyleChoice.chosen()) {
 						ScreenStyleChoice.save(true);
+					}
+					go(index + 1);
+				})));
+	}
+
+	/** Glass or Classic for Velo's own in-game menus (R-Shift, Edit HUD, module settings): two real renders side by side. */
+	private Node lookStep() {
+		Node cards = MenuThemeChoice.cards(classic -> {
+		});
+		Label later = new Label("Same menus and buttons, only the style differs. Switch any time in the game: R-Shift > Settings > Menu look.");
+		later.getStyleClass().add("t-muted");
+		later.setWrapText(true);
+		return page("MENU LOOK", "Glass or Classic?", "How Velo's R-Shift menu and its windows look in the game.",
+				new VBox(14, cards, later), footer(back(), primary("Continue", () -> {
+					if (!MenuThemeChoice.chosen()) {
+						MenuThemeChoice.save(false);
 					}
 					go(index + 1);
 				})));

@@ -26,7 +26,7 @@ public final class LyricsPulse {
 	//?}
 	private static final Identifier PARAMS_ID = Identifier.of("velo-client", "textures/effect/lyrics_pulse_params.png");
 	//? if <26.1 {
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private static final Object POOL = null;
 	*///?} else {
 	private static final net.minecraft.client.util.memory.ObjectPool POOL = new net.minecraft.client.util.memory.ObjectPool(3);
@@ -113,7 +113,7 @@ public final class LyricsPulse {
 			upload(client, st.fxZoom ? Math.min(1f, e * 0.5f) : 0f, st.fxSplit ? Math.min(1f, e * 0.6f) : 0f, st.fxFlash ? Math.min(1f, e * 0.4f) : 0f,
 					st.fxGlitch ? Math.min(1f, e * 0.8f) : 0f, 0.5f, cy,
 					st.fxShake ? 0.5f + shakeX * e * wobble * 0.5f : 0.5f, st.fxShake ? 0.5f + shakeY * e * wobble * 0.5f : 0.5f, seed);
-			//? if >=1.21.2 {
+			//? if >=1.21.5 {
 			// Fetched every frame (vanilla caches it): a resource reload - e.g. a server resource pack - closes the old one.
 			if (net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
 				return; // never mid-reload (see ClientCompat.reloadingResources)
@@ -124,7 +124,7 @@ public final class LyricsPulse {
 				return;
 			}
 			//? if <26.1 {
-			//? if >=1.21.2 {
+			//? if >=1.21.5 {
 			processor.render(client.getFramebuffer(), POOL);
 			POOL.decrementLifespan();
 			//?}
@@ -162,7 +162,7 @@ public final class LyricsPulse {
 		return false;
 	}
 
-	//? if >=1.21.2 {
+	//? if >=1.21.5 {
 	private static PostEffectProcessor load(MinecraftClient client, Identifier id) {
 		return client.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
 	}

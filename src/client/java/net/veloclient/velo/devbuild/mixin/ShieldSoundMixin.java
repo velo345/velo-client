@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Shield Indicator: the shield-break sound tells which other player's shield an axe just disabled. */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class ShieldSoundMixin {
 }

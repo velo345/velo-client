@@ -13,7 +13,7 @@ import java.util.List;
  * Short-circuits vanilla's per-list "does anything here intersect the new element" scan when the
  * list's cell mask proves nothing can (see {@link GuiCellMaskList} for why that's exact).
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: hooks a render system that came later - left out on 1.21.1.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class GuiLayerIntersectMixin {

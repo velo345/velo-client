@@ -31,6 +31,8 @@ PY2
 mkdir -p dev-site/vendor
 cp velo-site/assets/skin3d.js dev-site/skin3d.js
 cp velo-site/assets/vendor/three.module.min.js dev-site/vendor/three.module.min.js
+# living wing pairs (energy waves) next to it - skin3d.js looks for wings-living/ beside itself
+mkdir -p dev-site/wings-living && cp velo-site/assets/wings-living/* dev-site/wings-living/
 ./gradlew :bridge:build -q
 mkdir -p dev-site/downloads
 cp bridge/build/libs/VeloBridge-*.jar dev-site/downloads/

@@ -3,7 +3,7 @@ package net.veloclient.velo.client.mixin;
 //? if <26.1 {
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.RenderTickCounter;
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.fog.AtmosphericFogModifier;
 import net.minecraft.client.render.fog.FogData;
 //?}
@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * own separate ones) since those represent a genuinely different medium the
  * player is standing in, not "the normal sky fog" this module customizes.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: fog came from BackgroundRenderer - the custom fog colour/distance is left out there.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class AtmosphericFogMixin {

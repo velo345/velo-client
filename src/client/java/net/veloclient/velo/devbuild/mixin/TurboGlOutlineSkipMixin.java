@@ -1,7 +1,7 @@
 package net.veloclient.velo.devbuild.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.2 && <26.2 {
+//? if >=1.21.5 && <26.2 {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.veloclient.velo.client.modules.performance.PerformanceBoostModule;
 import org.spongepowered.asm.mixin.Final;
@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * the clear and the blend run (the frame that gains a glowing entity clears first as usual). Entity collection still
  * uses the vanilla check, so detection is unchanged. 26.3 does this itself, 26.2 has its own mixin.
  */
-//? if >=1.21.2 && <26.1 {
+//? if >=1.21.5 && <26.1 {
 @Mixin(net.minecraft.client.render.WorldRenderer.class)
 public abstract class TurboGlOutlineSkipMixin {
 

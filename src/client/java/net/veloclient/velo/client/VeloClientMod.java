@@ -140,6 +140,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.devtools.DrawerTour.register();
 		net.veloclient.velo.client.devtools.DrawerBench.register();
 		net.veloclient.velo.client.devtools.FullBrightTest.register();
+		net.veloclient.velo.client.devtools.PortSmoke.register();
 		net.veloclient.velo.client.devtools.TierTagTest.register();
 		net.veloclient.velo.client.util.PerfTelemetry.register();
 		net.veloclient.velo.client.util.FontWarmup.register();
@@ -313,7 +314,7 @@ public final class VeloClientMod implements ClientModInitializer {
 				}
 				net.veloclient.velo.client.social.NotificationOverlay.renderOverScreen(s, context, mouseX, mouseY);
 			});
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((s, x, y, button) ->
 					!net.veloclient.velo.client.modules.qol.ShulkerPreview.click(s, x, y, button));
 			net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen).register((s, key, scancode, modifiers) ->

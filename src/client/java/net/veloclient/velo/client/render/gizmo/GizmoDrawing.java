@@ -148,6 +148,8 @@ public final class GizmoDrawing {
 		static void boxLines(MatrixStack m, VertexConsumer v, Box b, float[] c) {
 			//? if <1.21.2 {
 			/^net.minecraft.client.render.WorldRenderer.drawBox(m, v, b, c[0], c[1], c[2], c[3]);
+			^///?} else if <1.21.5 {
+			/^net.minecraft.client.render.VertexRendering.drawBox(m, v, b, c[0], c[1], c[2], c[3]);
 			^///?} else {
 			net.minecraft.client.render.VertexRendering.drawBox(m.peek(), v, b, c[0], c[1], c[2], c[3]);
 			//?}

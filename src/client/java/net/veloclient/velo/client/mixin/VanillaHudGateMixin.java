@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
  */
 @Mixin(net.minecraft.client.gui.hud.InGameHud.class)
 public abstract class VanillaHudGateMixin {
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@org.spongepowered.asm.mixin.injection.Inject(method = "renderStatusEffectOverlay", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true, require = 0)
 	private void velo$effects(net.minecraft.client.gui.DrawContext context, net.minecraft.client.render.RenderTickCounter tick,
 			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {

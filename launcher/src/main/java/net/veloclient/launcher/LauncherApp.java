@@ -433,10 +433,13 @@ public final class LauncherApp extends Application {
 		logStartup();
 		if (firstStart) {
 			offerClientImport();
-		} else if (System.getProperty("velo.launcherTour") == null && !net.veloclient.launcher.ui.ScreenStyleChoice.chosen()) {
-			// players from before the question existed: asked once whether they want Velo's or Minecraft's menus
+		} else if (System.getProperty("velo.launcherTour") == null && (!net.veloclient.launcher.ui.ScreenStyleChoice.chosen()
+				|| !net.veloclient.launcher.ui.MenuThemeChoice.chosen())) {
+			// players from before the questions existed: asked once whether they want Velo's or Minecraft's menus, then (one
+			// dialog after the other) whether Velo's menus should be Glass or Classic
 			javafx.animation.PauseTransition later = new javafx.animation.PauseTransition(Duration.seconds(5));
-			later.setOnFinished(e -> net.veloclient.launcher.ui.ScreenStyleChoice.askOnce(stage));
+			later.setOnFinished(e -> net.veloclient.launcher.ui.ScreenStyleChoice.askOnce(stage,
+					() -> net.veloclient.launcher.ui.MenuThemeChoice.askOnce(stage)));
 			later.play();
 		}
 		installIdleMode();
@@ -847,6 +850,11 @@ public final class LauncherApp extends Application {
 				net.veloclient.launcher.ui.OnboardingView.showAtStep(layers, onboardingHost(), found, index);
 			}});
 		}
+		steps.add(new Object[] {"09d-menu-look-dialog", (Runnable) () -> {
+			layers.getChildren().removeIf(n -> n.getStyleClass().contains("modal-scrim"));
+			showHome();
+			Platform.runLater(() -> net.veloclient.launcher.ui.MenuThemeChoice.askOnce(stage));
+		}});
 		steps.add(new Object[] {"10-dialog-profile", (Runnable) () -> Platform.runLater(() -> InstanceEditDialog.show(stage, theme, "New profile", "",
 				null, null))});
 		steps.add(new Object[] {"10b-dialog-server", (Runnable) () -> Platform.runLater(() -> ServerEditDialog.show(stage, "Add Server", "", "", 25565,

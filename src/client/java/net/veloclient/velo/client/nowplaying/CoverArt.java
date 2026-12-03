@@ -216,7 +216,7 @@ public final class CoverArt {
 	/** Covers are photos: sampled bilinearly they stay smooth at any HUD scale (nearest made them blocky). */
 	private static final class SmoothCover extends NativeImageBackedTexture {
 		SmoothCover(NativeImage image) {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*super(image);
 			*///?} else {
 			super(() -> "velo cover", image);

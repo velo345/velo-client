@@ -19,9 +19,28 @@ public final class VeloStyle {
 	private VeloStyle() {
 	}
 
-	/** Every menu look but Solid is glass (2026-11-24): translucent white surfaces over the blurred game. */
+	/**
+	 * Every menu look but Solid is glass (2026-11-24): translucent white surfaces over the blurred game. The Classic menu
+	 * theme (2026-12-03, {@link net.veloclient.velo.client.gui.glass.MenuTheme}) turns it off for everyone: solid panels,
+	 * the theme's red accent, no blur.
+	 */
 	public static boolean glass() {
-		return !"solid".equals(net.veloclient.velo.client.gui.title.ScreenLook.menu().style);
+		return !classic() && !"solid".equals(net.veloclient.velo.client.gui.title.ScreenLook.menu().style);
+	}
+
+	/** The Classic menu theme: the look from before the glass redesign, same layout. */
+	public static boolean classic() {
+		return net.veloclient.velo.client.gui.glass.MenuTheme.classic();
+	}
+
+	/** Classic: the window ground - the launcher's warm black with a touch of the theme, fully solid. */
+	public static int classicGround() {
+		return VeloAnim.lerpArgb(0xFF100D0E, theme().surface() | 0xFF000000, 0.06f);
+	}
+
+	/** Classic: the red of the theme (Velo red by default) - toggles, the selected pill, the Edit HUD card. */
+	public static int classicAccent() {
+		return theme().accentStart() | 0xFF000000;
 	}
 
 	/** {@code opaque} in the solid look, {@code glass} in the glass look. */

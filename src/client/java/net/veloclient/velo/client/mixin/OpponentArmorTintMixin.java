@@ -46,6 +46,27 @@ public abstract class OpponentArmorTintMixin {
 		}
 	}
 }
+*///?} else if <1.21.5 {
+/*// 1.21.4: the equipment renderer draws each armor layer itself (Model.render with the layer colour; trims keep theirs).
+@Mixin(net.minecraft.client.render.entity.equipment.EquipmentRenderer.class)
+public abstract class OpponentArmorTintMixin {
+
+	@ModifyArg(method = "render(Lnet/minecraft/client/render/entity/equipment/EquipmentModel$LayerType;Lnet/minecraft/registry/RegistryKey;Lnet/minecraft/client/model/Model;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/util/Identifier;)V",
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/Model;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;III)V"),
+			index = 4, require = 0)
+	private int velo$opponentArmorTint(int tint, @Local(argsOnly = true) net.minecraft.item.ItemStack stack) {
+		return net.veloclient.velo.client.modules.pvp.OpponentArmorModule.tint(tint, stack);
+	}
+
+	@ModifyArg(method = "render(Lnet/minecraft/client/render/entity/equipment/EquipmentModel$LayerType;Lnet/minecraft/registry/RegistryKey;Lnet/minecraft/client/model/Model;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/util/Identifier;)V",
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/RenderLayer;getArmorCutoutNoCull(Lnet/minecraft/util/Identifier;)Lnet/minecraft/client/render/RenderLayer;"),
+			index = 0, require = 0)
+	private net.minecraft.util.Identifier velo$opponentArmorLayer(net.minecraft.util.Identifier layer,
+			@Local(argsOnly = true) net.minecraft.client.render.entity.equipment.EquipmentModel.LayerType type, @Local(argsOnly = true) net.minecraft.item.ItemStack stack) {
+		String path = net.veloclient.velo.client.modules.pvp.OpponentArmorModule.solidLayer(type.name(), stack);
+		return path == null ? layer : net.minecraft.util.Identifier.ofVanilla(path);
+	}
+}
 *///?} else if <1.21.11 {
 /*@Mixin(net.minecraft.client.render.entity.equipment.EquipmentRenderer.class)
 public abstract class OpponentArmorTintMixin {

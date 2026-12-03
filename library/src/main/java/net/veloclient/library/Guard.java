@@ -33,7 +33,13 @@ final class Guard {
 	enum Category {
 		REQUEST(20, 120, 600, 0),
 		/** item icons: tiny, pre-rendered, mostly served from cache - pages show hundreds at once */
-		ICON(300, 1000, 2000, 0),
+		ICON(200, 700, 1400, 0),
+		/**
+		 * banner pattern masks, HUD sprites, block textures and faces (banner designer, pixel art, the 3D schematic
+		 * viewer): their own budget, so one heavy page doesn't use up the item icons (2026-12-03: 300 icons were split
+		 * into 200 icons + 120 textures)
+		 */
+		TEXTURE(120, 400, 800, 0),
 		RENDER(10, 60, 200, 6),
 		/** seed map tiles + structures: a map view loads a handful at a time, cached for a day */
 		MAP(60, 200, 500, 3),

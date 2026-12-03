@@ -127,6 +127,24 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
             app.navigate(ui, "home");
             crate::screens::onboarding::show_at_step(ui, tour_sources(&["Lunar Client", "Modrinth App"]), index);
         }
+        "09d-menu-look-dialog" => {
+            app.navigate(ui, "home");
+            crate::screens::menu_theme::ask_once(ui);
+        }
+        "09e-menu-look-chain" => {
+            app.navigate(ui, "home");
+            crate::screens::screen_style::ask_once_then(ui, |ui| {
+                crate::widgets::later(ui, 400.0, crate::screens::menu_theme::ask_once);
+            });
+        }
+        "09f-menu-look-chain-second" => {
+            // the menus question answered and closed: the look question follows on its own
+            app.navigate(ui, "home");
+            crate::screens::screen_style::save(true);
+            crate::screens::screen_style::ask_once_then(ui, |ui| {
+                crate::widgets::later(ui, 400.0, crate::screens::menu_theme::ask_once);
+            });
+        }
         "10c-dialog-confirm" => {
             // the Java tour shows the dialog over the page of the step before
             app.navigate(ui, "client-import");
