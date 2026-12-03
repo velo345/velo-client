@@ -443,7 +443,8 @@ vec4 velo_water(float alpha, vec3 lightColor, vec3 relPos, vec3 n0, vec2 light, 
     color = mix(color, lightColor * 0.95, foam * 0.85);
 
     float clarity = velo_water_clarity();
-    float a = mix(alpha * 0.92, alpha * 0.5, clarity);
+    // water reads as water: never clearer than this (the lake bottom showed through like glass)
+    float a = max(mix(alpha * 0.92, alpha * 0.5, clarity), mix(0.78, 0.5, clarity));
     a = mix(a, 1.0, max(fresnel * refl, foam * 0.6));
     a = clamp(a + velo_luma(glint) * refl, 0.0, 1.0);
     return vec4(color, a);

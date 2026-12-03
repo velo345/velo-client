@@ -19,8 +19,9 @@ void main() {
     vec3 c = texture(InSampler, texCoord + vec2(o.x, o.y)).rgb + texture(InSampler, texCoord + vec2(-o.x, o.y)).rgb
             + texture(InSampler, texCoord + vec2(o.x, -o.y)).rgb + texture(InSampler, texCoord + vec2(-o.x, -o.y)).rgb;
     c *= 0.25;
-    // soft knee: highlights from ~0.72 glow a little, the brightest (sun, glints, lamps) most
+    // soft knee: highlights from ~0.8 glow a little, the brightest (sun, glints, lamps) most - the bright sky
+    // itself stays out of it (it washed the area around the sun white)
     float peak = max(c.r, max(c.g, c.b));
-    float weight = clamp((peak - 0.72) / 0.28, 0.0, 1.0);
+    float weight = clamp((peak - 0.8) / 0.2, 0.0, 1.0);
     fragColor = vec4(c * weight * weight, 1.0);
 }
