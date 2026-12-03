@@ -218,8 +218,10 @@ public final class Modules {
 	}
 
 	/** The HUD pass (end of GameGui.render): every enabled HUD module at its place. */
+	private static final boolean BENCH_NO_HUD = Boolean.getBoolean("velo.benchNoHud");
+
 	public static void renderHud(Minecraft mc) {
-		if (mc.options.hideGui || mc.options.debugEnabled) {
+		if (BENCH_NO_HUD || mc.options.hideGui || mc.options.debugEnabled) {
 			return;
 		}
 		boolean editing = mc.screen instanceof net.veloclient.legacy.menu.DrawerScreen;
