@@ -155,6 +155,8 @@ public final class AuraManager {
 
 	/** Equips an aura you own (null takes it off); false if you don't own it. */
 	public static synchronized boolean equip(String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-aura.json");
 		load();
 		if (id != null && (!IDS.contains(id) || !owns(id))) {
 			return false;
@@ -171,6 +173,8 @@ public final class AuraManager {
 	}
 
 	public static synchronized void setSettings(String id, AuraEffects.Settings value) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-aura.json");
 		load();
 		if (id == null) {
 			return;
@@ -187,6 +191,7 @@ public final class AuraManager {
 	public static void setPreview(String id) {
 		previewId = id;
 		previewActive = true;
+		net.veloclient.velo.client.cosmetics.CosmeticPreviews.noteSet();
 	}
 
 	public static void clearPreview() {

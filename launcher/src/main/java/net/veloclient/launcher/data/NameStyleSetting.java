@@ -40,10 +40,7 @@ public final class NameStyleSetting {
 		json.addProperty("enabled", enabled);
 		json.addProperty("style", style.encode());
 		try {
-			Files.createDirectories(file().getParent());
-			Path temp = file().resolveSibling("name-style.json.tmp");
-			Files.writeString(temp, json.toString(), StandardCharsets.UTF_8);
-			Files.move(temp, file(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			LockerFiles.write(file(), json.toString());
 		} catch (IOException ignored) {
 			// Read-only config folder: nothing to do, the editor still shows it.
 		}

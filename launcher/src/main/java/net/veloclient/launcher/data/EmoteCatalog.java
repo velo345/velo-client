@@ -196,14 +196,8 @@ public final class EmoteCatalog {
 	}
 
 	private static JsonObject read() {
-		try {
-			if (Files.exists(file())) {
-				return JsonParser.parseString(Files.readString(file(), StandardCharsets.UTF_8)).getAsJsonObject();
-			}
-		} catch (Exception ignored) {
-			// start over
-		}
-		return new JsonObject();
+		// shared with a running game: a file it's writing right now is read again, not taken as {}
+		return LockerFiles.readObject(file());
 	}
 
 	private static String[] slots(JsonObject o) {
@@ -262,7 +256,7 @@ public final class EmoteCatalog {
 		o.add("known", known);
 		try {
 			VeloPaths.ensureDirectories();
-			Files.writeString(file(), GSON.toJson(o), StandardCharsets.UTF_8);
+			LockerFiles.write(file(), GSON.toJson(o));
 		} catch (Exception e) {
 			throw new RuntimeException("Couldn't save the emote wheel", e);
 		}

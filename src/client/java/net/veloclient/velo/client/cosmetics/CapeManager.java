@@ -173,6 +173,7 @@ public final class CapeManager {
 	/** Sets/clears the Store's temporary preview cape - see {@link #renderCape()}. */
 	public static void setPreviewOverride(CapeDefinition definition) {
 		previewOverride = definition;
+		CosmeticPreviews.noteSet();
 	}
 
 	public static void clearPreviewOverride() {

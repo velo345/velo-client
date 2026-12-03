@@ -101,7 +101,7 @@ public final class WearCatalog {
 
 	private static State read() {
 		try {
-			State s = GSON.fromJson(Files.readString(path(), StandardCharsets.UTF_8), State.class);
+			State s = GSON.fromJson(LockerFiles.readObject(path()), State.class);
 			return new State(s == null || s.slots() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(s.slots()),
 					s == null || s.colors() == null ? new HashMap<>() : new HashMap<>(s.colors()),
 					s == null || s.offsets() == null ? new HashMap<>() : new HashMap<>(s.offsets()),
@@ -113,10 +113,7 @@ public final class WearCatalog {
 
 	private static void write(State state) {
 		try {
-			Files.createDirectories(path().getParent());
-			Path tmp = path().resolveSibling("cosmetics-wear.json.tmp");
-			Files.writeString(tmp, GSON.toJson(state), StandardCharsets.UTF_8);
-			Files.move(tmp, path(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			LockerFiles.write(path(), GSON.toJson(state));
 		} catch (Exception e) {
 			throw new RuntimeException("Couldn't save your bodywear", e);
 		}

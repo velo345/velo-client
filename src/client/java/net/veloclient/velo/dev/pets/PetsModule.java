@@ -336,7 +336,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 			com.google.gson.JsonObject json = new com.google.gson.JsonObject();
 			json.addProperty("pet", pet.isEmpty() ? null : pet);
 			java.nio.file.Files.createDirectories(petFile().getParent());
-			java.nio.file.Files.writeString(petFile(), json.toString());
+			net.veloclient.velo.config.AtomicFiles.write(petFile(), json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
 			petStamp = java.nio.file.Files.getLastModifiedTime(petFile()).toMillis();
 		} catch (Exception ignored) {
 			// only this session has it

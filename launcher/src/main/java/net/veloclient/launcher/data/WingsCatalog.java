@@ -377,20 +377,14 @@ public final class WingsCatalog {
 	}
 
 	private static JsonObject read() {
-		try {
-			if (Files.exists(configFile())) {
-				return JsonParser.parseString(Files.readString(configFile(), StandardCharsets.UTF_8)).getAsJsonObject();
-			}
-		} catch (Exception ignored) {
-			// Start over.
-		}
-		return new JsonObject();
+		// shared with a running game: a file it's writing right now is read again, not taken as {}
+		return LockerFiles.readObject(configFile());
 	}
 
 	private static void write(JsonObject o) {
 		try {
 			VeloPaths.ensureDirectories();
-			Files.writeString(configFile(), GSON.toJson(o), StandardCharsets.UTF_8);
+			LockerFiles.write(configFile(), GSON.toJson(o));
 		} catch (Exception e) {
 			throw new RuntimeException("Couldn't save the wings settings", e);
 		}

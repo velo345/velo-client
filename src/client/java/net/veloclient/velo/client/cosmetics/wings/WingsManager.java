@@ -379,6 +379,8 @@ public final class WingsManager {
 
 	/** Equips a pair you own (or takes wings off with null); returns false if you don't own it. */
 	public static boolean equip(String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wings.json");
 		load();
 		if (id != null && (type(id).isEmpty() || !owns(id))) {
 			return false;
@@ -396,6 +398,8 @@ public final class WingsManager {
 	}
 
 	public static void setSettings(String id, Settings value) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wings.json");
 		load();
 		if (id == null) {
 			return;
@@ -445,6 +449,7 @@ public final class WingsManager {
 	public static void setPreview(String id) {
 		previewId = id;
 		previewActive = true;
+		net.veloclient.velo.client.cosmetics.CosmeticPreviews.noteSet();
 	}
 
 	public static void clearPreview() {
