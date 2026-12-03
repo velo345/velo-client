@@ -438,14 +438,19 @@ async function player3d(container, options) {
 	ro.observe(container);
 	resize();
 
-	let paused = false;
+	let paused = false, turnTarget = null;
 	const frame = (t) => {
 		if (!running) return;
 		if (paused) { lastT = 0; return; }
 		if (!container.isConnected) { dispose(); return; }
 		const dt = lastT ? (t - lastT) / 1000 : 0;
 		lastT = t;
-		if (!dragging && !reduceMotion) yaw += dt * 0.35;
+		if (dragging) turnTarget = null;
+		if (turnTarget !== null) {
+			// ease towards the pose the page asked for, then sway gently around it
+			const goal = turnTarget + (reduceMotion ? 0 : Math.sin(t / 1600) * 0.35);
+			yaw += (goal - yaw) * Math.min(1, dt * 3);
+		} else if (!dragging && !reduceMotion) yaw += dt * 0.35;
 		root.rotation.y = yaw;
 		const walk = reduceMotion ? 0 : Math.sin(t / 380) * 0.35;
 		if (emote && limbs.rArm) {
@@ -539,6 +544,12 @@ async function player3d(container, options) {
 		ro.disconnect();
 		renderer.dispose();
 	}
+	/** Turns the player to face a yaw (0 = front, PI = back) by the nearest way round; null spins freely again. */
+	function turnTo(target) {
+		if (target === null || target === undefined) { turnTarget = null; return; }
+		const full = Math.PI * 2;
+		turnTarget = target + Math.round((yaw - target) / full) * full;
+	}
 	/** Stops drawing while the viewer is off screen (the home page's stage); false starts it again. */
 	function pause(on) {
 		if (on === paused) return;
@@ -569,7 +580,7 @@ async function player3d(container, options) {
 			}
 		}
 	}
-	return { setItem, setItems, setSkin, restartEmote, dispose, pause };
+	return { setItem, setItems, setSkin, restartEmote, dispose, pause, turnTo };
 }
 
 window.velo = window.velo || {};

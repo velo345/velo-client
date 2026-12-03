@@ -739,6 +739,8 @@ $$("[data-launch]").forEach((box) => {
 		const href = a.getAttribute(`data-dl-${os}`);
 		if (href) a.href = href;
 		a.setAttribute("data-download", os === "win" ? "windows" : os);
+		const label = a.querySelector("[data-dl-label]");
+		if (label) label.textContent = `Download for ${os === "mac" ? "macOS" : os === "linux" ? "Linux" : "Windows"}`;
 	});
 })();
 

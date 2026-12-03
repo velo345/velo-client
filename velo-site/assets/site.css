@@ -73,30 +73,29 @@ code { font-family: var(--mono); font-size: .9em; background: rgba(255, 255, 255
 .brand:hover { color: #fff; }
 .nav .brand { padding: 0 8px 0 6px; }
 .nav .brand img { width: 28px; height: 28px; display: block; }
+.nav .brand span { font-size: 15px; letter-spacing: .06em; }
 .nav-links { display: flex; gap: 2px; }
 .nav-links a { position: relative; padding: 8px 11px; border-radius: 10px; color: #cfcfd4; font-weight: 500; font-size: 14px; text-decoration: none; white-space: nowrap; transition: color .2s, background .2s; }
 .nav-links a:hover { color: #fff; background: var(--glass); }
 .nav-links a[aria-current="page"] { color: #fff; background: var(--glass); }
 .nav-links a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--red); }
-.nav-links .nav-dl-link { display: none; }
 .nav-actions { display: flex; align-items: center; gap: 4px; margin-left: 2px; }
 .nav-account { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border-radius: 10px; color: #cfcfd4; font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .nav-account:hover { color: #fff; background: var(--glass); }
-.nav .nav-dl { min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+.nav .nav-dl { min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; gap: 7px; }
 .nav-toggle { display: none; width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--glass); cursor: pointer; position: relative; }
 .nav-toggle span { position: absolute; left: 10px; right: 10px; height: 1.6px; border-radius: 2px; background: var(--text); transition: transform .3s var(--ease), top .3s; }
 .nav-toggle span:first-child { top: 14px; }
 .nav-toggle span:last-child { top: 21px; }
 .nav-open .nav-toggle span:first-child { top: 17.5px; transform: rotate(45deg); }
 .nav-open .nav-toggle span:last-child { top: 17.5px; transform: rotate(-45deg); }
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
 	.nav-inner { position: relative; }
 	.nav-links { position: absolute; top: calc(100% + 8px); left: 0; right: 0; flex-direction: column; padding: 8px; border-radius: 16px; background: rgba(14, 14, 16, .92); border: 1px solid var(--line-2);
 		-webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); transform: translateY(-6px); opacity: 0; visibility: hidden; transition: opacity .25s, transform .3s var(--ease), visibility .25s; }
 	.nav-open .nav-links { opacity: 1; visibility: visible; transform: none; }
 	.nav-links a { font-size: 16px; padding: 12px 14px; }
 	.nav-links a[aria-current="page"]::after { left: auto; right: 14px; top: 50%; bottom: auto; margin: -2px 0 0; }
-	.nav-links .nav-dl-link { display: block; }
 	.nav-inner { min-width: min(340px, calc(100vw - 32px)); }
 	.nav-actions { margin-left: auto; }
 	.nav-toggle { display: inline-block; }
@@ -847,9 +846,8 @@ body { background: #000; }
 .news-card { background: var(--glass); border-color: var(--line); border-radius: 22px; }
 .news-card:hover { border-color: rgba(255, 255, 255, .28); box-shadow: none; }
 .news-title { font: 800 18px/1.2 var(--display); font-stretch: 112%; }
-.tag { color: #fff; background: var(--glass-2); }
-.tag-news, .tag-store { color: #fff; background: var(--glass-2); }
-.tag-release, .tag-update { color: #000; background: #fff; }
+.tag { color: #ff8a90; background: rgba(229, 38, 43, .16); }
+.tag-news, .tag-store { color: #c4b5fd; background: rgba(139, 92, 246, .18); }
 .faq details { background: var(--glass); border-color: var(--line); }
 .faq details[open] { background: var(--glass); border-color: rgba(255, 255, 255, .24); }
 .faq details[open] summary::after { border-color: #fff; }
@@ -871,7 +869,8 @@ body { background: #000; }
 /* VirusTotal badges (home Safety) and the checksum table (/download) */
 .vt-badge { flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font: 600 12.5px Inter, sans-serif; color: #000; background: #fff; white-space: nowrap; }
 .vt-badge.pending { background: transparent; color: var(--text-3); border: 1px solid var(--line-2); }
-.vt-badge.warn { background: var(--red); color: #fff; }
+.vt-badge.warn { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .5); }
+.vt-note { display: block; color: var(--text-3); font-size: 12px; line-height: 1.4; white-space: normal; }
 .verify-h { font-size: clamp(22px, 2.4vw, 30px); margin-bottom: 14px; }
 .verify-table { overflow-x: auto; border-radius: 18px; border: 1px solid var(--line); background: rgba(18, 18, 20, .6); }
 .verify-table table { width: 100%; border-collapse: collapse; font-size: 14px; }

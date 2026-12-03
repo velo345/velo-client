@@ -29,6 +29,8 @@
 		]}
 	]
 }-->
+<div class="m-intro" aria-hidden="true" data-intro><div class="m-intro-grid" data-intro-grid></div></div>
+
 <section class="m-hero" id="top" data-hero aria-labelledby="hero-h">
   <picture class="m-hero-bg">
     <source media="(max-width: 760px)" srcset="/assets/hero/hero-mobile.webp" width="810" height="1080">
@@ -40,13 +42,14 @@
     <a class="m-kicker" href="/news">v{{release.version}} · the new glass launcher →</a>
     <h1 id="hero-h">More frames.<br>Zero cost.</h1>
     <p>Free and open source for Minecraft 1.8.9 to 26.3. More FPS than Lunar in our tests, less than half the RAM, {{counts.modules}} modules.</p>
-    <div class="m-row">
-      <a class="btn btn-red" href="{{download.exe}}" data-download="windows">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM11 4.4 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg>
-        Download for Windows
+    <div class="m-cta-row">
+      <a class="m-dl" href="{{download.exe}}" data-dl-auto data-dl-win="{{download.exe}}" data-dl-mac="{{download.dmgArm}}" data-dl-linux="/download" data-download="windows">
+        <svg class="os-ico os-ico-windows" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM11 4.4 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg><svg class="os-ico os-ico-mac" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-4.1zM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg><svg class="os-ico os-ico-linux" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2 0-3 2-3 4.5 0 1.5-.5 3-1.5 4.5S5 15 5 17c0 2.5 3 4 7 4s7-1.5 7-4c0-2-1.5-3.5-2.5-5S15 9 15 7.5C15 5 14 3 12 3zM10 8h.01M14 8h.01M10.5 10.5h3"/></svg>
+        <span data-dl-label>Download for Windows</span>
       </a>
-      <a class="btn" href="#launcher">Take it apart</a>
+      <a class="m-dl2" href="/download">Linux &amp; mod jars</a>
     </div>
+    <div class="m-meta"><span>v{{release.version}}</span><span>Minecraft {{minecraft.version}}</span><span>Free forever</span><a href="#launcher">Take it apart ↓</a></div>
   </div>
 </section>
 
@@ -198,10 +201,22 @@
   </div>
 </section>
 
+<section class="m-sec" id="news" aria-labelledby="news-h">
+  <div class="m-wrap">
+    <header class="m-head m-head-split reveal">
+      <div><span class="m-num">07 / News</span><h2 id="news-h">What's new</h2></div>
+      <a class="m-more" href="/news">All news →</a>
+    </header>
+    <div class="news-grid">
+{{news.latest}}
+    </div>
+  </div>
+</section>
+
 <section class="m-sec" id="features" aria-labelledby="feat-h">
   <div class="m-wrap">
     <header class="m-head m-head-split reveal">
-      <div><span class="m-num">07 / Modules</span><h2 id="feat-h">{{counts.modules}} modules. All free.</h2></div>
+      <div><span class="m-num">08 / Modules</span><h2 id="feat-h">{{counts.modules}} modules. All free.</h2></div>
       <a class="btn" href="/features">See every module →</a>
     </header>
     <div class="m-cats">
@@ -224,7 +239,7 @@
 <section class="m-sec" id="locker" aria-labelledby="locker-h">
   <div class="m-wrap m-split">
     <div class="reveal">
-      <span class="m-num">08 / Locker</span>
+      <span class="m-num">09 / Locker</span>
       <h2 id="locker-h">Seen by everyone on Velo.</h2>
       <p class="m-lead">Cloaks with cloth physics, wings, auras, emotes and bodywear. Equip them in the launcher or in game and every Velo player around you sees them.</p>
       <dl class="m-facts">
@@ -241,7 +256,7 @@
 <section class="m-sec m-plus" id="plus" aria-labelledby="plus-h">
   <div class="m-wrap m-split m-split-rev">
     <div class="reveal">
-      <span class="m-num">09 / Velo+</span>
+      <span class="m-num">10 / Velo+</span>
       <h2 id="plus-h">Host your world. Keep your setup.</h2>
       <p class="m-lead">Velo is free and stays free. Velo+ adds the things that cost us servers to run, and keeps Velo independent.</p>
       <ul class="m-tabs" role="tablist" aria-label="Velo+ features" data-tabs-control="plus">
@@ -264,18 +279,6 @@
         <img data-pane="2" src="/assets/shots/g-cloud.webp" srcset="/assets/shots/g-cloud-800.webp 800w, /assets/shots/g-cloud.webp 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="Cloud Sync with restore points" loading="lazy" decoding="async">
         <img data-pane="3" src="/assets/shots/g-discover.webp" srcset="/assets/shots/g-discover-800.webp 800w, /assets/shots/g-discover.webp 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="Discover worlds to join" loading="lazy" decoding="async">
       </div>
-    </div>
-  </div>
-</section>
-
-<section class="m-sec" aria-labelledby="news-h">
-  <div class="m-wrap">
-    <header class="m-head m-head-split reveal">
-      <div><span class="m-num">10 / News</span><h2 id="news-h">What's new.</h2></div>
-      <a class="btn" href="/news">All news →</a>
-    </header>
-    <div class="news-grid">
-{{news.latest}}
     </div>
   </div>
 </section>

@@ -9,14 +9,15 @@
 	const root = document.documentElement;
 	const onFrame = (fn) => (window.velo && window.velo.onFrame ? window.velo.onFrame(fn) : addEventListener("scroll", () => fn(scrollY), { passive: true }));
 
-	// ---- Intro: once per session, VELO filled with the render, then the camera flies into the letters ----
+	// ---- Intro, once per session (~2.5 s): dark blocks break away in a wave, VELO filled with the render shows, then the
+	// camera flies into the letters. intro-gate.js (in <head>) sets intro-play before the first paint. ----
 	const word = $("[data-hero-word]");
 	const heroImg = $("[data-hero-img]");
 	const shade = $(".m-hero-shade");
 	const copy = $("[data-hero-copy]");
 	try { sessionStorage.setItem("velo.intro", "1"); } catch (e) { /* storage blocked */ }
 	if (root.classList.contains("intro-play") && word && !reduce) {
-		const D = 2200;
+		const D = 1500, FLY = 850; // the fly-in starts while the last blocks are still falling
 		const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 		const paint = (p) => {
 			word.style.transform = `scale(${(1 + Math.pow(p / 0.55, 3) * 14).toFixed(3)})`;
@@ -30,20 +31,45 @@
 			copy.style.transform = `translate3d(0,${((1 - c) * 30).toFixed(1)}px,0)`;
 		};
 		paint(0);
+		const intro = $("[data-intro]");
+		const grid = $("[data-intro-grid]");
+		if (grid) {
+			// Read the viewport once, before any style is written.
+			const vw = innerWidth, vh = innerHeight, cell = vw < 700 ? 54 : 80;
+			const cols = Math.ceil(vw / cell), rows = Math.ceil(vh / cell);
+			grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+			grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+			const ox = cols / 2, oy = rows / 2, far = Math.hypot(ox, oy);
+			const frag = document.createDocumentFragment();
+			for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+				const i = document.createElement("i");
+				i.style.setProperty("--t", `${((Math.hypot(x + 0.5 - ox, y + 0.5 - oy) / far) * 0.6 + Math.random() * 0.06).toFixed(3)}s`);
+				i.style.setProperty("--r", `${(Math.random() * 20 - 10).toFixed(1)}deg`);
+				i.style.setProperty("--fy", `${(Math.random() * 26).toFixed(0)}px`);
+				i.style.animationPlayState = "paused";
+				frag.append(i);
+			}
+			grid.append(frag);
+		}
 		const finish = () => {
 			root.classList.remove("intro-play");
+			if (intro && intro.parentNode) intro.parentNode.removeChild(intro);
 			for (const n of [word, heroImg, shade, copy]) { n.style.opacity = ""; n.style.transform = ""; }
 		};
 		let t0 = 0;
 		const run = (now) => {
-			if (!t0) t0 = now + 350;
+			if (!t0) t0 = now + FLY;
 			const t = cl((now - t0) / D);
 			paint(ease(t) * 0.9 + 0.1 * t);
 			if (t < 1) requestAnimationFrame(run); else finish();
 		};
 		// Start once the render is decoded (capped), so the letters never fly into a half-loaded picture.
 		const ready = heroImg.complete && heroImg.naturalWidth ? Promise.resolve() : new Promise((r) => { heroImg.addEventListener("load", r, { once: true }); heroImg.addEventListener("error", r, { once: true }); });
-		Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(run));
+		Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(() => {
+			if (intro) intro.classList.add("run");
+			if (grid) for (const i of grid.children) i.style.animationPlayState = "";
+			requestAnimationFrame(run);
+		}));
 	} else {
 		root.classList.remove("intro-play");
 	}
@@ -221,9 +247,8 @@
 		.then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
 		.then((data) => {
 			let list = ((data && data.videos) || []).filter((x) => x && x.id && /^[\w-]{6,20}$/.test(x.id));
-			// Our own channel first; creators' videos only when there are few of ours.
-			const own = list.filter((x) => x.own);
-			if (own.length >= 4) list = own;
+			// Our own channel, plus creators' videos only when their title is about Velo.
+			list = list.filter((x) => x.own || /velo/i.test(x.title || ""));
 			if (!list.length || !el) return;
 			box.replaceChildren(...list.map(card));
 			box.scrollLeft = 0;
@@ -352,6 +377,8 @@
 			stage.classList.add("swap");
 			await new Promise((r) => setTimeout(r, reduce ? 0 : 220));
 			if (current !== i) return;
+			// cloaks and wings are worn on the back: show the back; masks, chains and hats from the front
+			if (viewer.turnTo) viewer.turnTo(it.type === "cape" || it.type === "wings" || (it.type === "wear" && it.slot === "back") ? Math.PI : 0.3);
 			await viewer.setItems([it]);
 			if (current === i) stage.classList.remove("swap");
 		} else if (pic) {
@@ -412,6 +439,7 @@
 				if (!viewer) return;
 				emoting = !emoting;
 				emoteBtn.setAttribute("aria-pressed", String(emoting));
+				if (emoting && viewer.turnTo) viewer.turnTo(0.3);
 				await viewer.setItem(emoting ? emote : null);
 				if (emoting) viewer.restartEmote();
 			});

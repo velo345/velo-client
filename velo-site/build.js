@@ -193,13 +193,13 @@ function main() {
 			? `<span class="vt-badge${f.malicious ? " warn" : ""}">${f.malicious} / ${f.total} engines</span>`
 			: `<span class="vt-badge pending">Scan pending</span>`;
 		tokens["safety.rows"] = files.map((f) => {
-			const inner = `<span class="vt-name"><b>${esc(f.label || f.name)}</b><code>${esc(f.name)}</code></span>${badge(f)}`;
+			const inner = `<span class="vt-name"><b>${esc(f.label || f.name)}</b><code>${esc(f.name)}</code>${f.note ? `<small class="vt-note">${esc(f.note)}</small>` : ""}</span>${badge(f)}`;
 			return scanned(f)
 				? `<li><a class="vt-row" href="${esc(f.url)}" rel="noopener" target="_blank">${inner}<span class="vt-go" aria-hidden="true">↗</span></a></li>`
 				: `<li><span class="vt-row">${inner}</span></li>`;
 		}).join("\n");
 		tokens["safety.checksums"] = files.map((f) => `<tr><th scope="row">${esc(f.name)}</th><td><code class="sha">${f.sha256 ? esc(f.sha256) : "published with the release"}</code></td>`
-			+ `<td>${scanned(f) ? `<a href="${esc(f.url)}" rel="noopener" target="_blank">VirusTotal: ${f.malicious} / ${f.total}</a>` : "Scan pending"}</td></tr>`).join("\n");
+			+ `<td>${scanned(f) ? `<a href="${esc(f.url)}" rel="noopener" target="_blank">VirusTotal: ${f.malicious} / ${f.total}</a>${f.note ? `<br><small class="vt-note">${esc(f.note)}</small>` : ""}` : "Scan pending"}</td></tr>`).join("\n");
 	}
 	tokens["build.year"] = String(new Date().getFullYear());
 	// The sale bar/cards are in the HTML while the sale isn't over at build time (the pages hide it themselves after "until").
