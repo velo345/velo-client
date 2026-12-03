@@ -13,6 +13,7 @@
 		"RedirectTrenderScreenMixin",
 		"RedirectWindowMixin",
 		"VertexFormatAlignMixin",
+		"WindowFallbackMixin",
 		"sodium.GlContextInfoMixin",
 		"sodium.MappedStagingBufferMixin",
 		"sodium.RedirectGlBufferMixin",

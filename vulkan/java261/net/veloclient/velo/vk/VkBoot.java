@@ -128,7 +128,8 @@ public final class VkBoot {
 
 	private static boolean ffmLwjgl() {
 		try {
-			Class.forName("org.lwjgl.system.MemoryUtilTunables", false, VkBoot.class.getClassLoader());
+			// only the FFM build has it (META-INF/versions/25), the Unsafe build doesn't
+			Class.forName("org.lwjgl.system.JNI$JNIBindings", false, org.lwjgl.system.MemoryUtil.class.getClassLoader());
 			return true;
 		} catch (ClassNotFoundException e) {
 			return false;
@@ -174,11 +175,15 @@ public final class VkBoot {
 				mark();
 			}
 			try {
+				if ("true".equals(System.getProperty("velo.vulkan.testFail"))) {
+					throw new IllegalStateException("test failure (-Dvelo.vulkan.testFail)");
+				}
 				device = new VkGpuDevice(window, shaderSources, vsync, FabricLoader.getInstance().getGameDir().resolve("velo-vulkan"));
 			} catch (Throwable t) {
 				LOGGER.error("Velo's Vulkan renderer failed to start, continuing with OpenGL", t);
 				device = null;
 				failed(t.toString());
+				fallbackClose = true; // Minecraft closes this window next and opens an OpenGL one
 				throw sneaky(new BackendCreationException("Velo Vulkan: " + t));
 			}
 			LOGGER.info("Rendering with Velo's Vulkan renderer: {}", device.getImplementationInformation());
@@ -189,6 +194,15 @@ public final class VkBoot {
 	@SuppressWarnings("unchecked")
 	private static <T extends Throwable> RuntimeException sneaky(Throwable t) throws T {
 		throw (T) t;
+	}
+
+	private static boolean fallbackClose;
+
+	/** True once, for the window close right after the Vulkan backend failed (Minecraft then opens an OpenGL window). */
+	public static boolean takeFallbackClose() {
+		boolean was = fallbackClose;
+		fallbackClose = false;
+		return was;
 	}
 
 	/** This start falls back to OpenGL: later calls answer like an OpenGL start, and the next start skips Vulkan. */

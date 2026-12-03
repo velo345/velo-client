@@ -56,9 +56,26 @@ public final class VkGpuDevice implements GpuDeviceBackend {
 
 	public VkGpuDevice(long window, ShaderSource shaderSources, boolean vsync, Path cacheDir) {
 		core = new VkCore(window, vsync);
-		stream = new VkStream(core);
-		timers = new VkTimerPool(stream);
-		presenter = new VkPresenter(core, stream, timers);
+		VkPresenter started = null;
+		try {
+			stream = new VkStream(core);
+			timers = new VkTimerPool(stream);
+			presenter = started = new VkPresenter(core, stream, timers);
+			if ("late".equals(System.getProperty("velo.vulkan.testFail"))) {
+				throw new IllegalStateException("test failure after the device was made (-Dvelo.vulkan.testFail=late)");
+			}
+		} catch (RuntimeException | Error e) {
+			// 26.1 continues on OpenGL in the same launch (another window): give the device and the window's surface back
+			try {
+				if (started != null) {
+					started.close();
+				}
+				core.close();
+			} catch (Throwable suppressed) {
+				e.addSuppressed(suppressed);
+			}
+			throw e;
+		}
 		pipelines = new VkPipelines(core, this::slot, shaderSources, cacheDir);
 		stream.liveStats = pipelines::stats;
 		encoder = new VkCommandEncoderImpl(this);
