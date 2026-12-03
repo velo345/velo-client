@@ -91,6 +91,9 @@ public final class PackRenderer implements AutoCloseable {
 	private long frame;
 	private long clearedFrame = -1;
 	private PackTerrain terrain;
+	private PackEntities entities;
+	/** Between the first terrain pass and the end of the level: world draws of entities may use the pack's programs. */
+	private boolean levelActive;
 	/** Dev: -Dvelo.packView=<buffer>@<pass|gbuffers|end> shows that colortex as it was at that point (pack debugging). */
 	private GpuTexture viewTex;
 	private GpuTextureView viewTexView;
@@ -190,9 +193,34 @@ public final class PackRenderer implements AutoCloseable {
 		makeConstantTextures(device);
 		PackTerrain t = new PackTerrain(this, pack);
 		terrain = t.usable() ? t : null;
+		if (terrain != null && !Boolean.getBoolean("velo.packNoEntities")) {
+			PackEntities e = new PackEntities(this, pack, terrain);
+			if (e.usable()) {
+				entities = e;
+			} else {
+				e.close();
+			}
+		}
 		// the terrain draws before the first screen pass: give it this frame's values already
 		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		values.update(Minecraft.getInstance(), main.width, main.height);
+	}
+
+	/** The pack's entity programs (null: none usable). */
+	PackEntities entities() {
+		return entities;
+	}
+
+	boolean levelActive() {
+		return levelActive;
+	}
+
+	Identifier pipelineId(String name) {
+		return id(name);
+	}
+
+	GpuTextureView whiteView() {
+		return whiteView;
 	}
 
 	/** The pack's terrain programs on Sodium (null: the pack has none). */
@@ -524,6 +552,7 @@ public final class PackRenderer implements AutoCloseable {
 		beginFrameIfNeeded(w, h);
 		clearBuffers(encoder);
 		runStage(encoder, null, "begin", "prepare");
+		levelActive = true;
 	}
 
 	/**
@@ -684,6 +713,7 @@ public final class PackRenderer implements AutoCloseable {
 
 	/** One frame. main = the game's main target, with the level drawn (hand not yet). */
 	public void render(RenderTarget main) {
+		levelActive = false;
 		GpuDevice device = RenderSystem.getDevice();
 		ensurePipelines(device);
 		beginFrameIfNeeded(main.width, main.height);
@@ -854,6 +884,10 @@ public final class PackRenderer implements AutoCloseable {
 
 	@Override
 	public void close() {
+		levelActive = false;
+		if (entities != null) {
+			entities.close();
+		}
 		if (terrain != null) {
 			terrain.close();
 		}

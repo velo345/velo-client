@@ -55,6 +55,9 @@ public final class TerrainWrapper {
 		s.append("layout(push_constant) uniform PC {\n    vec3 u_RegionOffset;\n    int u_CurrentTime;\n    uint u_RegionID;\n};\n");
 		s.append("layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n};\n");
 		s.append(entityTable);
+		if (!shadow) {
+			s.append(clipDepthOut(translated));
+		}
 		s.append("const vec3 VELO_FACES[7] = vec3[7](vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, -1.0), "
 				+ "vec3(0.0, 0.0, 1.0), vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0));\n");
 		s.append(body).append("\n");
@@ -91,6 +94,7 @@ public final class TerrainWrapper {
 		if (shadow) {
 			s.append("    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n");
 		} else {
+			s.append(CLIP_DEPTH_ASSIGN);
 			s.append("    gl_Position = u_ProjectionMatrix * (VeloGlProjInv * gl_Position);\n");
 		}
 		s.append("}\n");
@@ -120,5 +124,48 @@ public final class TerrainWrapper {
 		}
 		return fragment.substring(0, main) + "void velo_pack_frag()" + fragment.substring(main + "void main()".length())
 				+ "\nvoid main() {\n    velo_pack_frag();\n    if (" + m.group(1) + ".a < 0.1) {\n        discard;\n    }\n}\n";
+	}
+
+	// ---- gl_FragCoord.z in the GL convention --------------------------------------------------------------------
+
+	private static final Pattern OUT_LOCATION = Pattern.compile("layout\\s*\\(\\s*location\\s*=\\s*(\\d+)\\s*\\)\\s*(?:flat\\s+|noperspective\\s+|smooth\\s+)?(?:out|in)\\b");
+
+	/** An interface location after every one the translated vertex stage uses (+k; matrices take up to 4). */
+	public static int extraLocation(String translatedVertex, int k) {
+		int max = -1;
+		Matcher m = OUT_LOCATION.matcher(translatedVertex);
+		while (m.find()) {
+			max = Math.max(max, Integer.parseInt(m.group(1)));
+		}
+		return max + 4 + k;
+	}
+
+	/** The pack's clip z/w (GL convention), per vertex - affine in the position, so interpolated exactly. */
+	public static String clipDepthOut(String translatedVertex) {
+		return "layout(location = " + extraLocation(translatedVertex, 2) + ") out vec2 velo_GlClipZW;\n";
+	}
+
+	/** In the wrapped vertex main, after the pack's program and before its clip position is converted. */
+	public static final String CLIP_DEPTH_ASSIGN = "    velo_GlClipZW = gl_Position.zw;\n";
+
+	private static final Pattern FRAG_COORD = Pattern.compile("\\bgl_FragCoord\\b");
+
+	/**
+	 * Geometry programs read gl_FragCoord.z as GL window depth (0 near .. 1 far); the game's is reversed Z. When the
+	 * program reads gl_FragCoord, it reads {@code velo_FragCoord} instead: same x/y/w, z from the pack's own clip
+	 * position (passed from the vertex stage, {@link #clipDepthOut}).
+	 */
+	public static String wrapFragmentDepth(String fragment, String translatedVertex) {
+		int main = fragment.lastIndexOf("void main()");
+		if (main < 0 || !FRAG_COORD.matcher(fragment).find()) {
+			return fragment;
+		}
+		String body = FRAG_COORD.matcher(fragment.substring(0, main) + "void velo_depth_main()" + fragment.substring(main + "void main()".length()))
+				.replaceAll("velo_FragCoord");
+		int nl = body.indexOf('\n');
+		String head = "layout(location = " + extraLocation(translatedVertex, 2) + ") in vec2 velo_GlClipZW;\nvec4 velo_FragCoord;\n";
+		return body.substring(0, nl + 1) + head + body.substring(nl + 1)
+				+ "\nvoid main() {\n    velo_FragCoord = vec4(gl_FragCoord.xy, velo_GlClipZW.x / velo_GlClipZW.y * 0.5 + 0.5, gl_FragCoord.w);\n"
+				+ "    velo_depth_main();\n}\n";
 	}
 }

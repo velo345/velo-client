@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
  * Dev-only Velo Shaders look and cost check ({@code -Dvelo.shaderBench=true}, singleplayer, on a COPY of a world):
  * <ul>
  * <li>{@code -Dvelo.sbScenes=name:x,y,z,yaw,pitch,time;...} - fixed camera spots (spectator, HUD hidden, FOV 70);</li>
+ * <li>{@code -Dvelo.sbSceneCmds.<scene>=cmd|cmd} - commands run at the camera after the scene's teleport (relative/local coordinates);</li>
  * <li>{@code -Dvelo.sbConfigs=off,Realistic,Cinematic/High,...} - for every scene one screenshot per config:
  * {@code off} = module off, else {@code <look preset>[/<quality>]};</li>
  * <li>{@code -Dvelo.sbOut=dir} - where the screenshots go ({@code <scene>-<config>.png});</li>
@@ -91,6 +92,13 @@ public final class ShaderBench {
 				log("scene " + scene.name());
 				command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", scene.x(), scene.y(), scene.z(), scene.yaw(), scene.pitch()),
 						"time set " + scene.time());
+				// -Dvelo.sbSceneCmds.<scene>=cmd|cmd: run at the camera (summon mobs, armor stands ... in view)
+				String cmds = prop("sbSceneCmds." + scene.name(), "");
+				if (!cmds.isBlank()) {
+					for (String c : cmds.split("\\|")) {
+						command(client, "execute as @s at @s run " + c.trim());
+					}
+				}
 				wait = settle;
 			});
 			for (String config : configs) {

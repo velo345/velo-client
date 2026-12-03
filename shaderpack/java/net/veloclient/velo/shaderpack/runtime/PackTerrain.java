@@ -257,7 +257,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 	}
 
 	/** Fixed-function values the terrain program sees (the screen passes get the full-screen ones). */
-	private Map<String, double[]> geometryOverrides() {
+	Map<String, double[]> geometryOverrides() {
 		Map<String, double[]> o = new HashMap<>();
 		double[] view = renderer.value("gbufferModelView");
 		double[] proj = renderer.value("gbufferProjection");
@@ -300,7 +300,8 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		String name = (k.translucent ? "water" : cutout ? "cutout" : "solid");
 		String vertex = wrapVertex(tp.vertex());
 		Identifier vs = renderer.registerSource("terrain_" + name + "_v", vertex);
-		Identifier fs = renderer.registerSource("terrain_" + name + "_f", k.translucent ? tp.fragment() : TerrainWrapper.wrapFragmentAlphaTest(tp.fragment()));
+		String fragment = Boolean.getBoolean("velo.packMcFragDepth") ? tp.fragment() : TerrainWrapper.wrapFragmentDepth(tp.fragment(), tp.vertex());
+		Identifier fs = renderer.registerSource("terrain_" + name + "_f", k.translucent ? fragment : TerrainWrapper.wrapFragmentAlphaTest(fragment));
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
 			layout.withSampler(s.name());

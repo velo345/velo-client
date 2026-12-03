@@ -129,6 +129,7 @@
 		"VeloShadowEntityStatesMixin",
 		"VeloShadowTriggerMixin",
 		"VeloShadersGlobalsMixin",
+		"VeloShadersPackEntityMixin",
 		"VeloShadersPostMixin",
 		"VeloShadersSkyMixin",
 		"VeloShadersSodiumMixin",

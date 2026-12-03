@@ -18,6 +18,18 @@ public final class ShaderPackTerrain {
 	/** Set by the pack runtime while its terrain program runs. */
 	public static volatile Hook hook;
 
+	/** Set by the pack runtime while its entity programs run (VeloShadersPackEntityMixin asks it for every world draw). */
+	public static volatile EntityHook entities;
+
+	public interface EntityHook {
+		/**
+		 * Draws one render-type draw (a PreparedRenderType with its GpuBuffers and IndexType) with the pack's program;
+		 * false: not claimed, the game draws it itself.
+		 */
+		boolean draw(Object preparedRenderType, Object vertexBuffer, Object indexBuffer, Object indexType, int baseVertex, int firstIndex,
+				int indexCount);
+	}
+
 	public interface Hook {
 		/** The pipeline to draw this Sodium terrain pass with (a RenderPipeline), or {@code original}. */
 		Object pipeline(Object terrainPass, Object original);

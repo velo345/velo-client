@@ -89,6 +89,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	/** Terrain back to Sodium's own shaders (and the chunk meshes without face codes). */
 	private static void stopTerrain() {
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = null;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities = null;
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hideClouds = false;
 		if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces) {
 			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = false;
@@ -183,6 +184,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 			if (renderer == null) {
 				renderer = PackRenderer.create(pack);
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = renderer.terrain();
+				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities = renderer.entities();
 			}
 			renderer.render(main);
 			return true;
