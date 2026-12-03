@@ -109,6 +109,17 @@ public abstract class VeloWindow extends Screen {
 	}
 	*///?}
 
+	// 1.21.1: vanilla's background blurs the world; Classic is a solid window over the game (the dim below darkens it)
+	//? if <1.21.2 {
+	/*@Override
+	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+		if (VeloStyle.classic() && MinecraftClient.getInstance().world != null) {
+			return;
+		}
+		super.renderBackground(context, mouseX, mouseY, delta);
+	}
+	*///?}
+
 	/** Set when this frame's background blurred the game (then only the window keeps it - see SharpFrame). */
 	private boolean blurredNow;
 	/** This frame skips the blur and shows the last blurred copy behind the window (SharpFrame.Pacer). */
