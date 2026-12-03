@@ -118,7 +118,14 @@ pub fn cards(ui: &mut Ui, on_pick: Rc<dyn Fn(&mut Ui, bool)>) -> NodeId {
 
 /// Once, for players who had Velo before the question existed. Closing it keeps Velo's menus.
 pub fn ask_once(ui: &mut Ui) {
+    ask_once_then(ui, |_| {});
+}
+
+/// [`ask_once`], then `then` once the dialog is closed (or right away when there is nothing to ask) - for the next
+/// one-time question, so two dialogs never stack.
+pub fn ask_once_then(ui: &mut Ui, then: impl FnOnce(&mut Ui) + 'static) {
     if chosen() {
+        then(ui);
         return;
     }
     let heading = widgets::label(ui, "New: Velo menus everywhere", &["error-dialog-title"]);
@@ -139,11 +146,12 @@ pub fn ask_once(ui: &mut Ui) {
     let h = handle.clone();
     ui.on_action(done, move |ui, _| h.close(ui));
     let closed = Cell::new(false);
-    handle.set_on_result(move |_, _| {
+    handle.set_on_result(move |ui, _| {
         // closed without picking: everything stays as it was
         if !closed.replace(true) && !chosen() {
             mark_chosen();
         }
+        then(ui);
     });
     ui.show_dialog(crate::app::app().shell().win, &handle);
 }
