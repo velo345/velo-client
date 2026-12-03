@@ -74,6 +74,23 @@ final class PetBrain {
 	private double stayZ;
 	/** Its owner's emote is playing: the pet does its trick along (again and again while it lasts). */
 	private boolean emoting;
+	/** Its owner is sneaking (the shoulders drop), eased 0..1 so a pet on the shoulder rides down with them. */
+	private boolean crouching;
+	private float crouch;
+
+	/**
+	 * The shoulder the shoulder scenes (perch, sleep, wake) are built round, in reel pixels (= player-model pixels): the
+	 * top of the arm where it meets the head's side. A pet on your shoulder is scaled about this point, so at any size it
+	 * keeps sitting on the shoulder and grows outwards, away from your head (it used to scale about your feet: tiny pets
+	 * sank into your chest, big ones floated over your shoulder).
+	 */
+	private static final float SHOULDER_X = 4f;
+	private static final float SHOULDER_Y = 24f;
+	/**
+	 * Sneaking lowers the shoulders: the arms' pivot drops 3.2 model pixels and the whole model 2/16 of a block
+	 * (vanilla's sneaking pose), in reel pixels.
+	 */
+	private static final float CROUCH_DROP = 3.2f + 2f / 0.9375f;
 
 	private final Matrix4f frame = new Matrix4f();
 	private final Matrix4f rel = new Matrix4f();
@@ -130,6 +147,24 @@ final class PetBrain {
 		front = on;
 	}
 
+	/** Dev-only (screenshot tour): the shoulder as it was before 2026-12-03 (scaled about your feet), for before/after shots. */
+	static volatile boolean tourOldShoulder;
+
+	/** Dev-only (screenshot tour): straight into {@code name}'s held part (on the shoulder now, no hop). */
+	void tourHold(String name) {
+		if (!model.clips.containsKey(name)) {
+			return;
+		}
+		startScene(name);
+		sceneT = model.clips.get(name).seconds(model.fps) + 0.5f;
+		fade = 1;
+	}
+
+	/** Its owner sneaks (or stands up again). */
+	void crouch(boolean on) {
+		crouching = on;
+	}
+
 	/** Its owner is (or stops) playing an emote: the pet joins in with its kill celebration. */
 	void emoting(boolean on) {
 		emoting = on;
@@ -162,6 +197,7 @@ final class PetBrain {
 	void update(float dt, double px, double py, double pz, float bodyYaw, float headYaw, float size, double ground, PetsSettings settings,
 			float ride) {
 		dt = Math.max(0.0005f, Math.min(0.1f, dt));
+		crouch += ((crouching ? 1f : 0f) - crouch) * (1 - (float) Math.exp(-dt * 25));
 		float playerA = (float) -Math.toRadians(bodyYaw);
 		trackPlayer(dt, px, py, pz, headYaw);
 		float unit = PIXEL * size;
@@ -349,10 +385,30 @@ final class PetBrain {
 				sampleScene(a, clip, t, length, holds ? ("perch".equals(scene) ? 2.6f : 2.0f) : -1);
 			}
 			frame.identity().rotateY(playerA).scale(unit);
+			if (!tourOldShoulder && ("perch".equals(scene) || "sleep".equals(scene) || "wake".equals(scene))) {
+				onShoulder(size);
+			}
 			fx.clear();
 			addFx(scene, (int) (t * model.fps), 1);
 		}
 		finishPose(dt);
+	}
+
+	/**
+	 * A shoulder scene moved so the pet is scaled about your shoulder instead of your feet, and lowered with your
+	 * shoulders while you sneak - into {@link #frame} (reel pixels at {@code size} x a player pixel), so its baked effects
+	 * (the sleep's Zzz) move along. Only as far as it's up there: on the way up or down the clip's ground part stays.
+	 */
+	private void onShoulder(float size) {
+		float up = smooth((a.rootP[1] - 8f) / 14f);
+		if (up <= 0) {
+			return;
+		}
+		float s = Math.max(0.05f, size);
+		// p' = shoulder / size + (p - shoulder): drawn at size, everything keeps its place relative to the shoulder.
+		// Every pet's perch is on the +x shoulder (a fixed side: the shark circles over your head through x = 0).
+		float k = 1f / s - 1f;
+		frame.translate(SHOULDER_X * k * up, (SHOULDER_Y * k - CROUCH_DROP * crouch / s) * up, 0);
 	}
 
 	/** Effects fade, the root into player-relative space and the blend from the previous state. */

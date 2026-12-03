@@ -17,8 +17,8 @@ import java.util.List;
 
 /**
  * Locker > Pets (dev build): pick the pet that follows you. The pick is saved where the dev launcher's Locker reads it
- * and goes into the look you have on, like every other slot. Its settings (size, tricks, hit reactions) are the Pets
- * module's.
+ * and goes into the look you have on, like every other slot. The size is right here (a slider pinned under the pets,
+ * the Pets module's own "Size" value); tricks and hit reactions are the module's.
  */
 public final class PetsLockerScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
 
@@ -30,6 +30,8 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	private static final int TILE = 64;
 	private static final int TILE_GAP = 8;
+	/** The size block pinned under the pets: its small heading and one slider row (like the Wings tab's settings). */
+	private static final int SETTINGS_H = 16 + 20;
 
 	/** This tab's index in the Locker (set when it registers). */
 	static int tabIndex = -1;
@@ -46,10 +48,14 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 	private String status = "";
 	private double scroll;
 
+	/** The size last saved: the profile is written only when it changed. */
+	private double savedSize;
+
 	public PetsLockerScreen(Screen parent) {
 		super(Text.literal("Locker"), 940, 580);
 		returnTo(parent);
 		selected = PetsModule.pet();
+		savedSize = PetsModule.size();
 	}
 
 	/** Adds the Pets tab to the Locker. */
@@ -95,9 +101,46 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		return CapeEquipScreen.rightX();
 	}
 
+	/** Top of the pinned size block (the pets scroll above it). */
+	private int settingsTop() {
+		return contentBottom() - SETTINGS_H;
+	}
+
 	@Override
 	protected void layoutContent() {
 		this.clearChildren();
+		int px = panelX();
+		int pw = contentX() + contentWidth() - px;
+		addDrawableChild(new net.veloclient.velo.client.gui.widget.VeloSlider(px, settingsTop() + 16, pw, 20, "Size", PetsModule.SIZE_MIN,
+				PetsModule.SIZE_MAX, PetsModule::size, PetsModule::setSize, PetsModule::snapSize, PetsModule::sizeLabel));
+		Text reset = Text.literal("Reset");
+		int resetW = this.textRenderer.getWidth(reset) + 20;
+		addDrawableChild(new net.veloclient.velo.client.gui.widget.VeloButton(px + pw - resetW, settingsTop() - 2, resetW, 14, reset,
+				b -> {
+					PetsModule.setSize(1.0);
+					saveSize();
+				}));
+	}
+
+	/** Saves the size into the profile (with the module's other settings) once it changed: on letting go of the slider. */
+	private void saveSize() {
+		if (PetsModule.size() != savedSize) {
+			savedSize = PetsModule.size();
+			net.veloclient.velo.client.profile.VeloProfileStore.saveActive();
+		}
+	}
+
+	@Override
+	public boolean mouseReleased(Click click) {
+		boolean handled = super.mouseReleased(click);
+		saveSize();
+		return handled;
+	}
+
+	@Override
+	public void removed() {
+		saveSize();
+		super.removed();
 	}
 
 	private static Identifier thumb(String id) {
@@ -125,11 +168,12 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		Text heading = MenuKit.display("Pets");
 		MenuKit.text(context, this.textRenderer, heading, px, y + 1, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.small(owned + " OWNED"), px + this.textRenderer.getWidth(heading) + 8, y + 4, MenuKit.TEXT_3);
-		String hint = status.isEmpty() ? "Size, tricks and hit reactions: the Pets module" : status;
+		String hint = status.isEmpty() ? "Tricks and hit reactions: the Pets module" : status;
 		Text hintText = MenuKit.ui(hint);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, hintText, pw / 2), px + pw - Math.min(pw / 2, this.textRenderer.getWidth(hintText)),
 				y + 2, MenuKit.TEXT_3);
 		renderGrid(context, px, pw, y + 20, mouseX, mouseY);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("HOW BIG YOUR PET IS"), px, settingsTop() + 1, MenuKit.TEXT_3);
 	}
 
 	/** One click: wear it (or put it away if it's out), or its Store page when you don't have it yet. */
@@ -163,14 +207,30 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 			MenuKit.text(context, this.textRenderer, MenuKit.ui(hint), x + (w - this.textRenderer.getWidth(MenuKit.ui(hint))) / 2, y + h / 2 + 14, MenuKit.TEXT_3);
 			return;
 		}
-		int size = Math.min(w - 20, h - 40);
-		// The turntable once its sheet is in (the still picture until then).
-		if (!PetPreviews.draw(context, selected, x + (w - size) / 2, y + (h - size) / 2 - 8, size)) {
-			MenuKit.texture(context, thumb(selected), x + (w - size) / 2, y + (h - size) / 2 - 8, size, 256);
+		// Drawn at the pet's size (the slider on the right): the largest size fills the stage, so you see it grow and shrink.
+		int full = Math.min(w - 20, h - 40);
+		shownSize += (float) (PetsModule.size() - shownSize) * 0.25f;
+		int size = Math.round(full * shownSize / (float) PetsModule.SIZE_MAX);
+		int floor = y + (h + full) / 2 - 8;   // it stands on the same spot at every size
+		// The turntable once its sheet is in (the still picture until then). The sheet's frames have their own lit
+		// background: its square edges fade into the stage, so a smaller pet doesn't sit in a visible box.
+		int fx = x + (w - size) / 2;
+		int fy = floor - size;
+		if (PetPreviews.draw(context, selected, fx, fy, size)) {
+			int ring = Math.max(4, size / 6);
+			for (int i = 0; i < ring; i++) {
+				float k = 1f - i / (float) ring;
+				VeloDraw.strokeRect(context, fx + i, fy + i, size - 2 * i, size - 2 * i, VeloUi.withAlpha(0xFF100D0D, Math.round(255 * k * k)));
+			}
+		} else {
+			MenuKit.texture(context, thumb(selected), fx, fy, size, 256);
 		}
 		String label = name(selected);
 		MenuKit.text(context, this.textRenderer, MenuKit.uiBold(label), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(label))) / 2, y + h - 22, MenuKit.TEXT);
 	}
+
+	/** The size the stage shows, easing after the slider. */
+	private float shownSize = (float) PetsModule.size();
 
 	/** The pet under the mouse: shown on the stage while hovered (launcher behaviour). */
 	private String hoveredId;
@@ -181,22 +241,23 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		ids.addAll(PetsModule.PETS.keySet());
 		int columns = Math.max(1, (pw + TILE_GAP) / (TILE + TILE_GAP));
 		int rows = (ids.size() + columns - 1) / columns;
-		int maxScroll = Math.max(0, rows * (TILE + 14 + TILE_GAP) - (contentBottom() - gy));
+		int bottom = settingsTop() - 10;
+		int maxScroll = Math.max(0, rows * (TILE + 14 + TILE_GAP) - TILE_GAP - (bottom - gy));
 		scroll = Math.max(0, Math.min(scroll, maxScroll));
-		context.enableScissor(px, gy, px + pw, contentBottom());
+		context.enableScissor(px, gy, px + pw, bottom);
 		for (int i = 0; i < ids.size(); i++) {
 			int tx = px + (i % columns) * (TILE + TILE_GAP);
 			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - (int) scroll;
-			if (ty + TILE + 14 < gy || ty > contentBottom()) {
+			if (ty + TILE + 14 < gy || ty > bottom) {
 				continue;
 			}
-			drawTile(context, ids.get(i), tx, ty, mouseX, mouseY, gy);
+			drawTile(context, ids.get(i), tx, ty, mouseX, mouseY, gy, bottom);
 		}
 		context.disableScissor();
 	}
 
-	private void drawTile(DrawContext context, String id, int x, int y, int mouseX, int mouseY, int clipTop) {
-		boolean hovered = mouseX >= x && mouseX < x + TILE && mouseY >= y && mouseY < y + TILE + 14 && mouseY >= clipTop;
+	private void drawTile(DrawContext context, String id, int x, int y, int mouseX, int mouseY, int clipTop, int clipBottom) {
+		boolean hovered = mouseX >= x && mouseX < x + TILE && mouseY >= y && mouseY < y + TILE + 14 && mouseY >= clipTop && mouseY < clipBottom;
 		if (hovered) {
 			hoveredId = id;
 		}
@@ -225,7 +286,8 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		String label = MenuKit.fit(this.textRenderer, MenuKit.ui(name(id)), TILE).getString();
 		context.drawTextWithShadow(this.textRenderer, label, x + (TILE - this.textRenderer.getWidth(label)) / 2, y + TILE + 3, 0xFFE8E8F0);
 		int top = Math.max(y, clipTop);
-		hits.add(new Hit(x, top, TILE, Math.max(0, y + TILE + 14 - top), () -> pick(id)));
+		int end = Math.min(y + TILE + 14, clipBottom);
+		hits.add(new Hit(x, top, TILE, Math.max(0, end - top), () -> pick(id)));
 	}
 
 	private void button(DrawContext context, int x, int y, int w, String label, int mouseX, int mouseY, Runnable action) {
@@ -258,7 +320,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-		if (mouseX >= panelX()) {
+		if (mouseX >= panelX() && mouseY < settingsTop() - 10) {
 			scroll -= vertical * 24;
 			return true;
 		}

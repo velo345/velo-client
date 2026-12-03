@@ -34,6 +34,7 @@ public final class DevTour {
 			case "notesview" -> notesView(shot);
 			case "pets" -> pets(shot);
 			case "perch" -> perch(shot);
+			case "shoulder" -> shoulder(shot);
 			default -> List.of();
 		};
 	}
@@ -126,6 +127,136 @@ public final class DevTour {
 			hud(false);
 		}));
 		return steps;
+	}
+
+	/** Pets on your shoulder: the penguin at every size, standing / sneaking / walking, old vs new; then every other pet. */
+	private static List<Object[]> shoulder(Consumer<String> shot) {
+		List<Object[]> steps = new ArrayList<>();
+		steps.add(step(0, () -> {
+			tidyWorld();
+			hud(true);
+			net.veloclient.velo.module.ModuleRegistry.get("free-look").ifPresent(m -> m.setEnabled(true));
+			net.veloclient.velo.client.cosmetics.wings.WingsManager.setPreview(null);
+			net.veloclient.velo.client.cosmetics.aura.AuraManager.setPreview(null);
+			if (client().player != null) {
+				//? if <26.1 {
+				client().player.networkHandler.sendChatCommand("clear @s");
+				//?} else {
+				/*client().player.connection.sendCommand("clear @s");
+				*///?}
+			}
+			//? if >=26.2 {
+			/*client().options.fov().set(55);
+			*///?}
+		}));
+		steps.add(step(5, () -> {
+			turn(look()[0], 8f);
+			// on the ground in survival: shift has to crouch, not fly down
+			if (client().player != null) {
+				//? if <26.1 {
+				client().player.networkHandler.sendChatCommand("gamemode survival");
+				//?} else {
+				/*client().player.connection.sendCommand("gamemode survival");
+				*///?}
+			}
+		}));
+		String[][] cams = {{"front", "150"}, {"side", "90"}, {"back", "20"}, {"side2", "270"}};
+		for (boolean old : new boolean[] {true, false}) {
+			for (double size : new double[] {0.5, 1.0, 1.5}) {
+				for (boolean sneak : new boolean[] {false, true}) {
+					String tag = "penguin-" + (old ? "old" : "new") + "-" + Math.round(size * 100) + (sneak ? "-sneak" : "");
+					steps.add(step(5, () -> {
+						net.veloclient.velo.dev.pets.PetsModule.tourShoulder("penguin", size, old);
+						sneak(sneak);
+					}));
+					for (int c = 0; c < (size == 1.0 && !sneak ? 4 : 3); c++) {
+						String[] cam = cams[c];
+						steps.add(step(c == 0 ? 14 : 2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, Float.parseFloat(cam[1]), 2.4)));
+						steps.add(step(10, () -> {
+							sneak(sneak);
+							shot.accept("shoulder-" + tag + "-" + cam[0]);
+						}));
+					}
+				}
+			}
+		}
+		// walking: it hops off and follows, back on the shoulder once you stop
+		steps.add(step(2, () -> {
+			sneak(false);
+			net.veloclient.velo.dev.pets.PetsModule.tourShoulder("penguin", 1.0, false);
+			net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 3.4);
+		}));
+		steps.add(step(10, () -> walk(true)));
+		steps.add(step(12, () -> {
+			walk(true);
+			shot.accept("shoulder-penguin-new-100-walk-a");
+		}));
+		steps.add(step(12, () -> {
+			walk(true);
+			shot.accept("shoulder-penguin-new-100-walk-b");
+		}));
+		steps.add(step(2, () -> walk(false)));
+		steps.add(step(30, () -> shot.accept("shoulder-penguin-new-100-walk-stopped")));
+		steps.add(step(2, net.veloclient.velo.dev.pets.PetsModule::tourPerchAgain));
+		steps.add(step(12, () -> shot.accept("shoulder-penguin-new-100-walk-perched-again")));
+		// every other pet that sits on the shoulder: old at the extremes, new at all three sizes
+		for (String pet : List.of("panda", "kitsune", "hedgehog", "tiger", "monkey", "mini", "reindeer", "owl", "toucan", "ember", "ghost", "jelly", "moon", "shark")) {
+			for (boolean old : new boolean[] {true, false}) {
+				for (double size : old ? new double[] {0.5, 1.5} : new double[] {0.5, 1.0, 1.5}) {
+					String tag = pet + "-" + (old ? "old" : "new") + "-" + Math.round(size * 100);
+					steps.add(step(4, () -> net.veloclient.velo.dev.pets.PetsModule.tourShoulder(pet, size, old)));
+					steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 150f, 2.6)));
+					steps.add(step(12, () -> shot.accept("shoulder-" + tag + "-front")));
+					if (!old && size == 1.0) {
+						steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 2.6)));
+						steps.add(step(10, () -> shot.accept("shoulder-" + tag + "-side")));
+						steps.add(step(2, () -> sneak(true)));
+						steps.add(step(10, () -> {
+							sneak(true);
+							shot.accept("shoulder-" + tag + "-sneak-side");
+						}));
+						steps.add(step(2, () -> sneak(false)));
+					}
+				}
+			}
+		}
+		steps.add(step(2, () -> {
+			sneak(false);
+			net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(false, 0f);
+			net.veloclient.velo.dev.pets.PetsModule.tourShoulder(null, 1.0, false);
+			hud(false);
+		}));
+		// the Locker's Pets tab with its size slider at 50 / 100 / 150 %
+		for (double size : new double[] {0.5, 1.0, 1.5}) {
+			steps.add(step(4, () -> {
+				net.veloclient.velo.dev.pets.PetsModule.tourLocker("penguin", size);
+				if (size == 0.5) {
+					client().setScreen(new net.veloclient.velo.dev.pets.PetsLockerScreen(null));
+				}
+			}));
+			steps.add(step(30, () -> shot.accept("locker-pets-size-" + Math.round(size * 100))));
+		}
+		steps.add(step(2, () -> {
+			net.veloclient.velo.dev.pets.PetsModule.tourLocker("", 1.0);
+			client().setScreen(null);
+		}));
+		return steps;
+	}
+
+	private static void sneak(boolean on) {
+		//? if <26.1 {
+		client().options.sneakKey.setPressed(on);
+		//?} else {
+		/*client().options.keyShift.setDown(on);
+		*///?}
+	}
+
+	private static void walk(boolean on) {
+		//? if <26.1 {
+		client().options.forwardKey.setPressed(on);
+		//?} else {
+		/*client().options.keyUp.setDown(on);
+		*///?}
 	}
 
 	// ---- Storage Memory ----
