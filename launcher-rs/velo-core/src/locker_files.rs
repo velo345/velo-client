@@ -92,6 +92,25 @@ fn note_written(file: &Path, bytes: &[u8]) {
     state().known.insert(file.to_path_buf(), Known { modified, size, hash: hash(bytes), exists: true });
 }
 
+// ---- equipped means visible ----
+
+/// Something of `slot` (cape, wings, aura, killfx, pets, emotes; None = nothing) was equipped here: the game switches
+/// that module (and its "Show Mine") on - now if it runs, else at its next start - so "equipped" always means
+/// "visible". The launcher can't flip the game's modules itself; `locker-show.json` holds {slot: millis}, the game
+/// remembers what it already applied (its `LockerVisibility`).
+pub fn request_show(env: &crate::env::Env, slot: Option<&str>) {
+    let Some(slot) = slot else {
+        return;
+    };
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let file = crate::data::velo_paths::account_config(env, "locker-show.json");
+    let mut o = read_object(&file);
+    o[slot] = serde_json::Value::from(millis(SystemTime::now()));
+    // read-only config: the equip itself still goes through
+    let _ = write(&file, o.to_string());
+}
+
 // ---- reading ----
 
 /// A whole JSON object (not cut off mid-write, not just truncated); any other kind of file is whole by definition.

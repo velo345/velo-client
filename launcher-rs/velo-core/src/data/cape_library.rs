@@ -325,6 +325,7 @@ pub fn equipped_cape_id(env: &Env) -> Option<String> {
 pub static EQUIP_LISTENERS: Listeners = Listeners::new();
 
 pub fn equip(env: &Env, cape_id: &str) -> Result<()> {
+    crate::locker_files::request_show(env, Some("cape"));
     save_equip_state(env, Some(cape_id))
 }
 

@@ -267,6 +267,7 @@ pub fn slot_of(env: &Env, id: &str) -> Option<usize> {
 
 /// Puts an emote on a slot (None clears it); it moves off any other slot.
 pub fn set_slot(env: &Env, index: usize, id: Option<&str>) -> Result<()> {
+    crate::locker_files::request_show(env, id.map(|_| "emotes"));
     anyhow::ensure!(index < SLOTS, "no such slot");
     let mut o = read_object(&file(env));
     let mut s = slots(&o);

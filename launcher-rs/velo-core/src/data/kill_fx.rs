@@ -162,6 +162,7 @@ pub fn equipped(env: &Env) -> Option<String> {
 
 /// Equips a kill effect - from the Store or a free one; None plays none.
 pub fn equip(env: &Env, id: Option<&str>) -> Result<()> {
+    crate::locker_files::request_show(env, id.map(|_| "killfx"));
     let mut o = read_object(&file(env));
     o["effectId"] = id.into();
     write(env, &o)

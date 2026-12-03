@@ -405,6 +405,7 @@ pub static SETTINGS_LISTENERS: Listeners = Listeners::new();
 
 /// Equips a pair (None takes them off) - the game picks it up the next time it starts.
 pub fn equip(env: &Env, id: Option<&str>) -> anyhow::Result<()> {
+    crate::locker_files::request_show(env, id.map(|_| "wings"));
     let mut o = read_object(&config_file(env));
     o["wingsId"] = id.into();
     write(env, &o)?;
