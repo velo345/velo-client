@@ -60,6 +60,7 @@ public abstract class TurboHudBarsMixin {
 		h = h * 31 + graphics.guiWidth();
 		h = h * 31 + graphics.guiHeight();
 		h = h * 31 + net.veloclient.velo.client.util.ClientCompat.guiScale();
+		h = h * 31 + net.veloclient.velo.client.modules.hud.HotbarLayoutModule.layoutKey();   // moved/scaled: never the old spot
 		return h;
 	}
 }

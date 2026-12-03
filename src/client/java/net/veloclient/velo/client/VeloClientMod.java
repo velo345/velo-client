@@ -406,6 +406,8 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.hud.ArmorBarModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.hud.XpBarModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.hud.HotbarModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.hud.HotbarLayoutModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.hud.ChatLayoutModule());
 		ModuleRegistry.register(new ActionBarLogModule());
 		ModuleRegistry.register(new SessionStatsModule());
 		ModuleRegistry.register(new WaypointsModule());

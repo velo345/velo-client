@@ -53,7 +53,7 @@ public final class ModuleTags {
 			Map.entry("low-health-warning", "PvP"), Map.entry("item-position", "PvP"), Map.entry("damage-numbers", "PvP"),
 			Map.entry("enemy-effects", "PvP"), Map.entry("enemy-hunger", "PvP"), Map.entry("health-indicator", "PvP"), Map.entry("opponent-armor", "PvP"),
 			Map.entry("hearts", "Look"), Map.entry("hunger", "Look"), Map.entry("armor-bar", "Look"), Map.entry("xp-bar", "Look"),
-			Map.entry("hotbar", "Look"), Map.entry("small-caps", "Look"), Map.entry("block-outline", "Look"),
+			Map.entry("hotbar", "Look"), Map.entry("hotbar-layout", "Everyday"), Map.entry("chat-layout", "Chat"), Map.entry("small-caps", "Look"), Map.entry("block-outline", "Look"),
 			Map.entry("performance-boost", "More FPS"), Map.entry("render-culling", "More FPS"), Map.entry("entity-detail", "More FPS"),
 			Map.entry("particle-limiter", "More FPS"), Map.entry("hide-foliage", "Clear view"), Map.entry("no-break-particles", "Clear view"), Map.entry("container-animations", "Style"),
 			Map.entry("emoji-chat", "Chat"), Map.entry("sound-volume", "Everyday"), Map.entry("shader-cache", "Faster start"), Map.entry("full-bright", "Caves"),

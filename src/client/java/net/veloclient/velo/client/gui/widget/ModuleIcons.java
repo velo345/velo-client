@@ -30,7 +30,7 @@ public final class ModuleIcons {
 			"resource-reload-hotkeys", "keybind-conflict-checker", "looking-at-inspector", "command-keybinds",
 			"scoreboard-hud", "custom-crosshair", "minimap", "session-auto-fixer", "tnt-timer", "block-outline",
 			"time-weather-fog", "small-caps", "kill-effects", "input-sampler", "background-queue", "friends", "totem-counter", "shader-cache",
-			"hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "world-map",
+			"hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "hotbar-layout", "chat-layout", "world-map",
 			"boss-bar", "shulker-preview", "better-f3", "spawn-radius", "simulation-distance",
 			"old-animations", "hit-color", "hit-particles", "cooldowns", "health-indicator", "enemy-effects", "enemy-hunger", "opponent-armor",
 			"target-hud", "combo-counter", "reach-display", "pot-counter", "anti-farm-lag", "item-position",

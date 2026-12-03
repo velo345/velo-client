@@ -358,6 +358,16 @@
 			"name": "Opponent Armor",
 			"group": "Core",
 			"path": "M8 3L3.5 5.5V10l2.5 1v10h12V11l2.5-1V5.5L16 3 M8 3c1 2 2.4 3 4 3s3-1 4-3 M13.5 10.5l-2.5 3 2.5 2-1.5 3.5"
+		},
+		"hotbar-layout": {
+			"name": "Hotbar Layout",
+			"group": "Core",
+			"path": "M2 15h20v6H2z M8.67 15v6 M15.33 15v6 M14 2h5v5 M19 2l-5 5 M10 12H5V7 M5 12l5-5"
+		},
+		"chat-layout": {
+			"name": "Chat Layout",
+			"group": "Core",
+			"path": "M14 10a2 2 0 0 1-2 2H6l-3 3V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z M18 12v10 M13 17h10 M16 14l2-2 2 2 M16 20l2 2 2-2 M15 15l-2 2 2 2 M21 15l2 2-2 2"
 		}
 	}
 }

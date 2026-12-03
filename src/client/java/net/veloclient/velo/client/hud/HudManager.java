@@ -111,6 +111,23 @@ public final class HudManager {
 				vanilla.render(context, tickCounter);
 			}
 		});
+		// Hotbar Layout: every vanilla part that sits on or above the hotbar draws under the hotbar's transform, so they
+		// move and scale together (1.21.1/1.21.4: HotbarLayoutMixin).
+		for (Identifier part : new Identifier[] {VanillaHudElements.HOTBAR, VanillaHudElements.SPECTATOR_MENU, VanillaHudElements.ARMOR_BAR,
+				VanillaHudElements.HEALTH_BAR, VanillaHudElements.FOOD_BAR, VanillaHudElements.AIR_BAR, VanillaHudElements.MOUNT_HEALTH,
+				VanillaHudElements.INFO_BAR, VanillaHudElements.EXPERIENCE_LEVEL, VanillaHudElements.HELD_ITEM_TOOLTIP,
+				VanillaHudElements.SPECTATOR_TOOLTIP, VanillaHudElements.OVERLAY_MESSAGE}) {
+			HudElementRegistry.replaceElement(part, vanilla -> (context, tickCounter) -> {
+				boolean moved = net.veloclient.velo.client.modules.hud.HotbarLayoutModule.push(context);
+				try {
+					vanilla.render(context, tickCounter);
+				} finally {
+					if (moved) {
+						net.veloclient.velo.client.modules.hud.HotbarLayoutModule.pop(context);
+					}
+				}
+			});
+		}
 		//?}
 	}
 
