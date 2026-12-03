@@ -136,9 +136,9 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 */
 	public static volatile boolean gpuEntities = !Boolean.getBoolean("velo.noGpuEntities");
 	/**
-	 * Velo Turbo "GPU Spawn Decorations" (26.2): block display entities (what server spawns are built from) drawn instanced
-	 * from meshes kept on the graphics card, only a matrix and a light per display uploaded per frame (see
-	 * GpuBlockDisplays). Same GPU gate as GPU Entities; -Dvelo.noGpuBlockDisplays=true kills it.
+	 * Velo Turbo "GPU Spawn Decorations" (26.2, 26.3, 1.21.11; opt-in on 26.1 and 1.21.10): block display entities (what
+	 * server spawns are built from) drawn instanced from meshes kept on the graphics card, only a matrix and a light per
+	 * display uploaded per frame (see GpuBlockDisplays). Same GPU gate as GPU Entities; -Dvelo.noGpuBlockDisplays=true kills it.
 	 */
 	public static volatile boolean gpuBlockDisplays = !Boolean.getBoolean("velo.noGpuBlockDisplays");
 

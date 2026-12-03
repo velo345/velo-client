@@ -42,7 +42,7 @@ public abstract class TurboFontReloadMixin {
 	}
 }
 *///?} else if >=26.1 {
-/*// 26.1: only GPU entities keep anything that a reload replaces
+/*// 26.1: only GPU entities and GPU block displays keep anything that a reload replaces
 @Mixin(net.minecraft.client.gui.font.FontManager.class)
 public abstract class TurboFontReloadMixin {
 
@@ -50,6 +50,7 @@ public abstract class TurboFontReloadMixin {
 	private void velo$dropPreparedText(CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
+		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
 	}
 }
 *///?} else if >=1.21.9 && <1.21.11 {
@@ -61,6 +62,7 @@ public abstract class TurboFontReloadMixin {
 			at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
 	private void velo$dropPreparedText(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
+		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
 	}
 }
 *///?} else {

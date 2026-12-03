@@ -76,9 +76,14 @@ public abstract class TurboEntityHeldDrawMixin {
 @Mixin(net.minecraft.client.renderer.feature.FeatureRenderDispatcher.class)
 public abstract class TurboEntityHeldDrawMixin {
 
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private net.minecraft.client.renderer.SubmitNodeStorage submitNodeStorage;
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "renderSolidFeatures", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
 	private void velo$drawSolidModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.flush(submitNodeStorage);
 	}
 
 	@org.spongepowered.asm.mixin.injection.Inject(method = "renderTranslucentFeatures", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)

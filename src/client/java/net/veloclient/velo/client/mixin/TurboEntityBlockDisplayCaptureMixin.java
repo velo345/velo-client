@@ -35,6 +35,26 @@ public abstract class TurboEntityBlockDisplayCaptureMixin<S extends net.minecraf
 		}
 	}
 }
+*///?} else if >=26.1 {
+/*// 26.1: the solid block-model pass (vanilla's loop and Fabric's mesh submits at its RETURN) over one collection of
+// Velo's own, into Velo's capture buffer source.
+@Mixin(net.minecraft.client.renderer.feature.BlockFeatureRenderer.class)
+public abstract class TurboEntityBlockDisplayCaptureMixin implements net.veloclient.velo.client.modules.performance.GpuBlockDisplays.BlockCapture {
+
+	@org.spongepowered.asm.mixin.Shadow
+	private void renderBlockModelSubmits(net.minecraft.client.renderer.SubmitNodeCollection nodeCollection,
+			net.minecraft.client.renderer.MultiBufferSource.BufferSource bufferSource, net.minecraft.client.renderer.OutlineBufferSource outlineBufferSource,
+			boolean translucent) {
+		throw new AssertionError();
+	}
+
+	@Override
+	public void velo$captureSolid(Object collection, Object bufferSource, Object outlineBufferSource) {
+		renderBlockModelSubmits((net.minecraft.client.renderer.SubmitNodeCollection) collection,
+				(net.minecraft.client.renderer.MultiBufferSource.BufferSource) bufferSource,
+				(net.minecraft.client.renderer.OutlineBufferSource) outlineBufferSource, false);
+	}
+}
 *///?} else {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboEntityBlockDisplayCaptureMixin {

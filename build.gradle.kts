@@ -209,6 +209,7 @@ tasks.named<ProcessResources>("processClientResources") {
 	// the 26.1 variant (uniform-buffer windows): only its jar ships it
 	if (sc.current.version != "26.1") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_261.vsh")
+		exclude("assets/velo-client/shaders/core/block_display_gpu_261.vsh")
 	}
 	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
 	if (sc.current.version != "26.3") {
@@ -219,8 +220,8 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "1.21.11") {
 		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")
 	}
-	// GPU block displays on 1.21.11
-	if (sc.current.version != "1.21.11") {
+	// GPU block displays on 1.21.11 and 1.21.10 (same entity shader there)
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
 		exclude("assets/velo-client/shaders/core/block_display_gpu_1211.vsh")
 	}
 	// GPU entities on 1.21.10 / 1.21.11 (same entity shaders there)

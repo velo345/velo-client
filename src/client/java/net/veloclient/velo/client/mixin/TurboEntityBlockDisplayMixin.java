@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -9,9 +9,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Velo GPU block displays, the recording side: the display's block state is kept on its render state, and a display
- * GpuBlockDisplays takes is not submitted to vanilla's block model path this frame. 26.2 and 26.3 (VeloMixinPlugin).
+ * GpuBlockDisplays takes is not submitted to vanilla's block model path this frame. 26.1, 26.2 and 26.3 (VeloMixinPlugin).
  */
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(net.minecraft.client.renderer.entity.DisplayRenderer.BlockDisplayRenderer.class)
 public abstract class TurboEntityBlockDisplayMixin {
 
@@ -32,8 +32,8 @@ public abstract class TurboEntityBlockDisplayMixin {
 		}
 	}
 }
-*///?} else if >=1.21.11 && <26.1 {
-// 1.21.11: block commands (block displays, TNT, minecart contents) are written by FallingBlockCommandRenderer - only the
+*///?} else if >=1.21.9 && <26.1 {
+// 1.21.11 / 1.21.10: block commands (block displays, TNT, minecart contents) are written by FallingBlockCommandRenderer - only the
 // first renderBlockAsEntity call (the block itself) is taken; a glowing block's outline copy stays vanilla's.
 @Mixin(net.minecraft.client.render.command.FallingBlockCommandRenderer.class)
 public abstract class TurboEntityBlockDisplayMixin {
@@ -53,6 +53,6 @@ public abstract class TurboEntityBlockDisplayMixin {
 //?} else {
 /*@Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboEntityBlockDisplayMixin {
-	// 26.2 and 1.21.11 only (VeloMixinPlugin skips it elsewhere).
+	// 26.2+, 26.1, 1.21.11 and 1.21.10 only (VeloMixinPlugin skips it elsewhere).
 }
 *///?}

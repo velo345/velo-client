@@ -37,10 +37,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityBlockDisplayMixin");
 	/** GPU entities on 1.21.10 (2026-12-03). */
 	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
-			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin");
-	/** GPU entities on 26.1 (2026-12-02): its mixins count as Vulkan-era there. */
+			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
+	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
 	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
-			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin");
+			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
+			"TurboEntityBlockDisplayStateMixin", "TurboEntityBlockDisplayCaptureMixin");
 
 	private boolean hasVulkan;
 	private boolean renderPearl;
