@@ -17,7 +17,7 @@
 	const copy = $("[data-hero-copy]");
 	try { sessionStorage.setItem("velo.intro", "1"); } catch (e) { /* storage blocked */ }
 	if (root.classList.contains("intro-play") && word && !reduce) {
-		const D = 1500, FLY = 850; // the fly-in starts while the last blocks are still falling
+		const D = 1500, FLY = 600; // the fly-in starts while the last blocks are still falling
 		const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 		const paint = (p) => {
 			word.style.transform = `scale(${(1 + Math.pow(p / 0.55, 3) * 14).toFixed(3)})`;
@@ -37,10 +37,13 @@
 			// Read the viewport once, before any style is written.
 			// Only the letters break in: the blocks cover just the word's box, black on the black hero, so the ones over
 			// empty space never show and the rest of the page is there at once.
+			// The band spans the full width (the web font may not be in yet, so the word's own width can't be trusted)
+			// and one block above and below the line box.
 			const box = word.firstElementChild.getBoundingClientRect();
 			const cell = Math.max(14, Math.round(box.height / 7));
-			const cols = Math.ceil(box.width / cell), rows = Math.ceil(box.height / cell);
-			Object.assign(grid.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${cols * cell}px`, height: `${rows * cell}px`, right: "auto", bottom: "auto" });
+			const cols = Math.ceil(innerWidth / cell), rows = Math.ceil(box.height / cell) + 2;
+			const top = box.top + box.height / 2 - (rows * cell) / 2, left = (innerWidth - cols * cell) / 2;
+			Object.assign(grid.style, { left: `${left}px`, top: `${top}px`, width: `${cols * cell}px`, height: `${rows * cell}px`, right: "auto", bottom: "auto" });
 			grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
 			grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
 			const ox = cols / 2, oy = rows / 2, far = Math.hypot(ox, oy);
@@ -67,9 +70,9 @@
 			paint(ease(t) * 0.9 + 0.1 * t);
 			if (t < 1) requestAnimationFrame(run); else finish();
 		};
-		// Start once the render is decoded (capped), so the letters never fly into a half-loaded picture.
+		// Start once the render and the display font are in (capped), so the letters never fly into a half-loaded picture or change width mid-ripple.
 		const ready = heroImg.complete && heroImg.naturalWidth ? Promise.resolve() : new Promise((r) => { heroImg.addEventListener("load", r, { once: true }); heroImg.addEventListener("error", r, { once: true }); });
-		Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(() => {
+		Promise.race([Promise.all([ready, document.fonts ? document.fonts.ready : null]), new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(() => {
 			if (intro) intro.classList.add("run");
 			if (grid) for (const i of grid.children) i.style.animationPlayState = "";
 			requestAnimationFrame(run);

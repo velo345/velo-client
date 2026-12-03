@@ -47,10 +47,9 @@ html.intro-play .m-intro { animation: m-intro-safety 0s linear 5s forwards; }
 @keyframes m-intro-safety { to { visibility: hidden; } }
 html.intro-play .m-intro.run { background: none; }
 .m-intro-grid { position: absolute; inset: 0; display: grid; }
-.m-intro-grid i { background: #000; animation: m-break .55s cubic-bezier(.6, 0, .3, 1) both; animation-delay: var(--t); }
+.m-intro-grid i { background: #000; box-shadow: 0 0 0 1px #000; animation: m-break .55s cubic-bezier(.6, 0, .3, 1) both; animation-delay: var(--t); }
 @keyframes m-break {
 	0% { transform: none; opacity: 1; }
-	40% { transform: scale(.92) rotate(var(--r)); opacity: 1; }
 	100% { transform: translateY(var(--fy)) scale(0) rotate(calc(var(--r) * 3)); opacity: 0; }
 }
 html.intro-play .m-word { opacity: 1; visibility: visible; }
