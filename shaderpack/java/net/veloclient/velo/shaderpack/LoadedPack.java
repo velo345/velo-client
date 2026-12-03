@@ -49,6 +49,56 @@ public final class LoadedPack {
 	public final Map<String, TranslatedProgram> geometry;
 	/** block.properties: plain block name ("oak_leaves") -> the pack's id (first one listed wins). */
 	public final Map<String, Integer> blockIds;
+	/**
+	 * Custom textures from shaders.properties: {@code "noise"} (texture.noise) and {@code "<stage>.<buffer>"}
+	 * (texture.deferred.colortex3, texture.gbuffers.colortex7 ...; buffer names canonical) -> the image. In that stage the
+	 * sampler reads the image instead of the buffer.
+	 */
+	public final Map<String, CustomTexture> textures = new java.util.LinkedHashMap<>();
+
+	/** A pack image (PNG bytes) and its .mcmeta filtering: blur = linear, clamp = clamp to edge (else repeat). */
+	public record CustomTexture(String path, byte[] png, boolean blur, boolean clamp) {
+	}
+
+	private static final Map<String, String> LEGACY_NAMES = Map.of("gcolor", "colortex0", "gdepth", "colortex1", "gnormal", "colortex2",
+			"composite", "colortex3", "gaux1", "colortex4", "gaux2", "colortex5", "gaux3", "colortex6", "gaux4", "colortex7");
+
+	private void loadTextures(PackSource src, Map<String, String> props, List<String> notes) {
+		for (Map.Entry<String, String> e : props.entrySet()) {
+			String key = e.getKey();
+			if (!key.startsWith("texture.")) {
+				continue;
+			}
+			String[] parts = key.split("\\.");
+			String slot;
+			if (parts.length == 2 && parts[1].equals("noise")) {
+				slot = "noise";
+			} else if (parts.length == 3) {
+				String buffer = LEGACY_NAMES.getOrDefault(parts[2], parts[2]);
+				slot = parts[1] + "." + buffer;
+			} else {
+				continue;
+			}
+			String value = e.getValue().trim();
+			if (value.contains(" ") || value.contains(":") || !value.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+				notes.add(key + ": only PNG files of the pack are supported (" + value + ") - not loaded");
+				continue;
+			}
+			String path = value.startsWith("/") ? value : "/" + value;
+			byte[] png = src.readBytes(path);
+			if (png == null) {
+				notes.add(key + ": " + value + " not found in the pack");
+				continue;
+			}
+			boolean blur = false, clamp = false;
+			String meta = src.read(path + ".mcmeta");
+			if (meta != null) {
+				blur = meta.replaceAll("\\s", "").contains("\"blur\":true");
+				clamp = meta.replaceAll("\\s", "").contains("\"clamp\":true");
+			}
+			textures.put(slot, new CustomTexture(path, png, blur, clamp));
+		}
+	}
 
 	private LoadedPack(String name, List<Pass> passes, Map<String, String> formats, Map<String, String> constants, List<Custom> custom,
 			Map<String, String> properties, Status status, String reason, List<String> notes, List<String> geometryPrograms,
@@ -268,8 +318,10 @@ public final class LoadedPack {
 			}
 			String blockFile = src.programPath("block", "properties", world);
 			Map<String, Integer> blockIds = parseBlockIds(blockFile == null ? null : src.read(blockFile));
-			return new LoadedPack(packName, List.copyOf(passes), formats, constants, custom, props.raw(), status, reason, notes, geometry,
-					geometryPrograms, blockIds);
+			LoadedPack loaded = new LoadedPack(packName, List.copyOf(passes), formats, constants, custom, props.raw(), status, reason, notes,
+					geometry, geometryPrograms, blockIds);
+			loaded.loadTextures(src, props.raw(), notes);
+			return loaded;
 		} catch (RuntimeException e) {
 			return new LoadedPack(packName, List.of(), Map.of(), Map.of(), List.of(), Map.of(), Status.UNSUPPORTED,
 					"can't read the pack: " + e, notes, List.of(), Map.of(), Map.of());

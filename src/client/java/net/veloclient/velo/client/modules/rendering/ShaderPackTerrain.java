@@ -12,6 +12,9 @@ public final class ShaderPackTerrain {
 	/** Chunk meshes: face direction (+ block code) into the vertex alpha. Changing it needs a chunk rebuild. */
 	public static volatile boolean encodeFaces;
 
+	/** A running pack draws its own clouds (its shaders.properties says clouds=off): vanilla's stay hidden. */
+	public static volatile boolean hideClouds;
+
 	/** Set by the pack runtime while its terrain program runs. */
 	public static volatile Hook hook;
 

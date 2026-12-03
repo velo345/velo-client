@@ -206,7 +206,7 @@ final class PackShadow {
 						RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 				case "normals" -> pass.bindTexture(s.name(), renderer.flatNormalView(), nearestMip);
 				case "specular" -> pass.bindTexture(s.name(), renderer.blackView(), nearestMip);
-				default -> renderer.bindForGeometry(pass, s);
+				default -> renderer.bindForGeometry(pass, s, "shadow");
 			}
 		}
 	}

@@ -89,6 +89,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	/** Terrain back to Sodium's own shaders (and the chunk meshes without face codes). */
 	private static void stopTerrain() {
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = null;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hideClouds = false;
 		if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces) {
 			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = false;
 			Minecraft.getInstance().execute(net.veloclient.velo.client.modules.performance.PerformanceBoostModule::reloadRendering);
@@ -166,6 +167,8 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = true;
 			net.veloclient.velo.client.modules.performance.PerformanceBoostModule.reloadRendering();
 		}
+		// the pack draws its own clouds (in a screen pass) when its properties turn the vanilla ones off
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hideClouds = "off".equalsIgnoreCase(pack.properties.getOrDefault("clouds", "").trim());
 		status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();
 		VeloShaderPasses.packHook = this::renderFrame;
 	}

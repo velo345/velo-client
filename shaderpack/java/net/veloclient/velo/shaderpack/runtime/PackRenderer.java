@@ -83,6 +83,9 @@ public final class PackRenderer implements AutoCloseable {
 	private GpuTextureView blackView;
 	private GpuTexture flatNormal;
 	private GpuTextureView flatNormalView;
+	/** The pack's custom textures (texture.noise, texture.<stage>.<buffer>) by slot. */
+	private final Map<String, GpuTexture> customTextures = new HashMap<>();
+	private final Map<String, GpuTextureView> customViews = new HashMap<>();
 	private int width = -1, height = -1;
 	private boolean hasFinal;
 	private long frame;
@@ -261,7 +264,34 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	void bindForGeometry(RenderPass pass, SamplerDecl s) {
-		bind(pass, s, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+		bindForGeometry(pass, s, "gbuffers");
+	}
+
+	void bindForGeometry(RenderPass pass, SamplerDecl s, String stage) {
+		bind(pass, s, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST), stage);
+	}
+
+	/** The pass's stage for custom textures: deferred, composite (final too), prepare, begin. */
+	private static String stageOf(String passName) {
+		if (passName.equals("final")) {
+			return "composite";
+		}
+		return passName.replaceAll("\\d+$", "");
+	}
+
+	/** A custom texture of the pack for this stage and canonical sampler name, bound with its .mcmeta filtering. */
+	private boolean bindCustom(RenderPass pass, SamplerDecl s, String stage) {
+		String c = s.canonicalName();
+		String slot = c.equals("noisetex") && !customViews.containsKey(stage + ".noisetex") ? "noise" : stage + "." + c;
+		GpuTextureView view = customViews.get(slot);
+		if (view == null) {
+			return false;
+		}
+		LoadedPack.CustomTexture t = pack.textures.get(slot);
+		FilterMode filter = t.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
+		GpuSampler sampler = t.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter);
+		pass.bindTexture(s.name(), view, sampler);
+		return true;
 	}
 
 	void writeUniforms(ByteBuffer data, List<UniformDecl> uniforms, Map<String, double[]> overrides) {
@@ -384,6 +414,17 @@ public final class PackRenderer implements AutoCloseable {
 				}
 			}
 			encoder.writeToTexture(noise, n);
+		}
+		for (Map.Entry<String, LoadedPack.CustomTexture> e : pack.textures.entrySet()) {
+			try (NativeImage image = NativeImage.read(e.getValue().png())) {
+				GpuTexture t = device.createTexture("Velo shader pack " + e.getValue().path(), usage, GpuFormat.RGBA8_UNORM, image.getWidth(),
+						image.getHeight(), 1, 1);
+				encoder.writeToTexture(t, image);
+				customTextures.put(e.getKey(), t);
+				customViews.put(e.getKey(), device.createTextureView(t));
+			} catch (java.io.IOException | RuntimeException ex) {
+				VeloClient.LOGGER.warn("Shader packs: custom texture {} ({}) couldn't be loaded: {}", e.getKey(), e.getValue().path(), ex.toString());
+			}
 		}
 	}
 
@@ -547,8 +588,9 @@ public final class PackRenderer implements AutoCloseable {
 				if (ps.ubo != null) {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, ps.ubo.currentBuffer());
 				}
+				String stage = stageOf(name);
 				for (SamplerDecl s : tp.samplers()) {
-					bind(pass, s, linear, nearest);
+					bind(pass, s, linear, nearest, stage);
 				}
 				pass.draw(3, 1, 0, 0);
 			}
@@ -643,8 +685,15 @@ public final class PackRenderer implements AutoCloseable {
 				.withRenderArea(new RenderPass.RenderArea(0, 0, target.getWidth(0), target.getHeight(0)));
 	}
 
-	private void bind(RenderPass pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest) {
+	private void bind(RenderPass pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
+		if (bindCustom(pass, s, stage)) {
+			return;
+		}
 		String c = s.canonicalName();
+		if (c.equals("gtexture") && !stage.equals("gbuffers") && !stage.equals("shadow")) {
+			// in a screen pass the texture sampler is the colour buffer (the pack format's convention)
+			c = "colortex0";
+		}
 		GpuTextureView view;
 		GpuSampler sampler = linear;
 		if (c.startsWith("colortex")) {
@@ -794,6 +843,8 @@ public final class PackRenderer implements AutoCloseable {
 				v.close();
 			}
 		}
+		customViews.values().forEach(GpuTextureView::close);
+		customTextures.values().forEach(GpuTexture::close);
 		for (GpuTexture t : new GpuTexture[] {noise, white, black, flatNormal}) {
 			if (t != null) {
 				t.close();

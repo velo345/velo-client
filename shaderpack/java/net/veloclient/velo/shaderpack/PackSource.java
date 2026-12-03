@@ -92,6 +92,17 @@ public final class PackSource implements AutoCloseable {
 		}
 	}
 
+	/** Reads a pack file's bytes by its absolute pack path; null if it does not exist. */
+	public byte[] readBytes(String absPath) {
+		Path p = resolve(absPath);
+		if (p == null || !Files.isRegularFile(p)) return null;
+		try {
+			return Files.readAllBytes(p);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
 	/** True when the absolute pack path names an existing file. */
 	public boolean exists(String absPath) {
 		Path p = resolve(absPath);

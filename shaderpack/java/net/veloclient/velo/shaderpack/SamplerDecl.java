@@ -13,7 +13,7 @@ package net.veloclient.velo.shaderpack;
 public record SamplerDecl(String name, String originalName, String glslType, boolean shadowCompare) {
 	/**
 	 * The texture this sampler reads, with the legacy aliases resolved: {@code gcolor/gdepth/gnormal/composite ->
-	 * colortex0-3}, {@code gaux1-4 -> colortex4-7}, {@code texture -> gtexture}, {@code shadow -> shadowtex0}
+	 * colortex0-3}, {@code gaux1-4 -> colortex4-7}, {@code texture/tex -> gtexture}, {@code shadow -> shadowtex0}
 	 * ({@code watershadow} also reads shadowtex0; when a program uses it, {@code shadow} means shadowtex1).
 	 * Everything else is returned unchanged.
 	 */
@@ -27,7 +27,7 @@ public record SamplerDecl(String name, String originalName, String glslType, boo
 			case "gaux2" -> "colortex5";
 			case "gaux3" -> "colortex6";
 			case "gaux4" -> "colortex7";
-			case "texture" -> "gtexture";
+			case "texture", "tex" -> "gtexture";
 			case "shadow", "watershadow" -> "shadowtex0";
 			default -> originalName;
 		};
