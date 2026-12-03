@@ -50,7 +50,8 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	private boolean soundArmed;
 	private EmoteSounds.Handle playing;
 	private String status = "";
-	private double scroll;
+	/** The effects list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
 
 	public KillFxLockerScreen(Screen parent) {
 		super(Text.literal("Locker"), 940, 580);
@@ -256,20 +257,22 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 				ids.add(t.id());
 			}
 		}
-		int columns = Math.max(1, (pw + TILE_GAP) / (TILE + TILE_GAP));
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, contentBottom() - gy);
+		int columns = list.columnsFor(TILE, TILE_GAP);
 		int rows = (ids.size() + columns - 1) / columns;
-		int maxScroll = Math.max(0, rows * (TILE + 14 + TILE_GAP) - (contentBottom() - gy));
-		scroll = Math.max(0, Math.min(scroll, maxScroll));
+		int contentH = rows * (TILE + 14 + TILE_GAP) - TILE_GAP;
+		int scroll = list.manualOffset(contentH);
 		context.enableScissor(px, gy, px + pw, contentBottom());
 		for (int i = 0; i < ids.size(); i++) {
 			int tx = px + (i % columns) * (TILE + TILE_GAP);
-			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - (int) scroll;
+			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - scroll;
 			if (ty + TILE + 14 < gy || ty > contentBottom()) {
 				continue;
 			}
 			drawTile(context, ids.get(i), tx, ty, mouseX, mouseY, gy);
 		}
 		context.disableScissor();
+		list.manualScrollbar(context, contentH);
 	}
 
 	private void drawTile(DrawContext context, String id, int x, int y, int mouseX, int mouseY, int clipTop) {
@@ -356,6 +359,10 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the list's scrollbar first: it sits beside the tiles, never under one
+		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -375,8 +382,8 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-		if (mouseX >= panelX()) {
-			scroll -= vertical * 24;
+		if (mouseX >= panelX() && list != null) {
+			list.wheel(vertical);   // anywhere over the panel, as before
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);

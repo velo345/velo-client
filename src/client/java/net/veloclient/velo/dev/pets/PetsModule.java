@@ -69,7 +69,10 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	/** The pet you picked ("" = none) - kept per account in config/accounts/<uuid>/pets.json, shared with the launcher's Locker. */
 	private static String pet = readPet();
 	private static long petStamp;
+	/** How big the pets are drawn (yours and others'), 50-150%: the module's "Size" and the Locker's slider are this one value. */
 	private double size = 1.0;
+	static final double SIZE_MIN = 0.5;
+	static final double SIZE_MAX = 1.5;
 	private String hitReaction = "Not In PvP Fights";
 	private boolean celebrateKills = true;
 	/** Hide every pet (yours and others') while you're fighting: a hit dealt or taken in the last 6 seconds. */
@@ -161,6 +164,60 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		m.showInFirstPerson = true;
 		m.shape = null;
 		m.brain = null;
+	}
+
+	/** The pet size (1 = as made) - shared by the module's settings and the Locker's slider. */
+	static double size() {
+		return instance == null ? 1.0 : instance.size;
+	}
+
+	/** Sets the pet size, snapped to 5% steps (the profile saves it with the module's other settings). */
+	static void setSize(double value) {
+		if (instance != null) {
+			instance.size = snapSize(value);
+		}
+	}
+
+	static double snapSize(double value) {
+		return Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(value * 20) / 20.0));
+	}
+
+	static String sizeLabel(double value) {
+		return Math.round(value * 100) + "%";
+	}
+
+	private static volatile boolean tourPerch;
+
+	/**
+	 * Dev-only (screenshot tour): shows {@code id} (null: none) at {@code size}, straight on your shoulder; {@code old}
+	 * draws the shoulder the way it was before the 2026-12-03 fix. Run with an isolated home.
+	 */
+	public static void tourShoulder(String id, double size, boolean old) {
+		PetsModule m = instance;
+		if (m == null) {
+			return;
+		}
+		preview = id;
+		m.setEnabled(id != null);
+		m.ride = false;
+		m.tricks = true;
+		m.sleepAfter = 180;
+		m.showInFirstPerson = true;
+		m.hideWhileFighting = false;
+		m.size = size;
+		PetBrain.tourOldShoulder = old;
+		tourPerch = id != null;
+	}
+
+	/** Dev-only (screenshot tour): picks {@code id} for the Locker and sets the size its slider shows. */
+	public static void tourLocker(String id, double size) {
+		setPet(id);
+		setSize(size);
+	}
+
+	/** Dev-only (screenshot tour): back onto the shoulder at once (after a walk). */
+	public static void tourPerchAgain() {
+		tourPerch = true;
 	}
 
 	/** Turns the Pets module on (after taking a pet out in the Store). */
@@ -263,6 +320,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 				}
 			}
 			brain.emoting(net.veloclient.velo.client.emotes.Emotes.playing(key));
+			brain.crouch(sneaking(other));
 			brain.update(dt, pos[0], pos[1], pos[2], bodyYaw(other), other.getYaw(), (float) m.size, ground, m, 0f);
 			out.add(new Frame(brain, pos[0], pos[1], pos[2], (float) (pos[0] - cam[0]), (float) (pos[1] - cam[1]), (float) (pos[2] - cam[2]),
 					id.equals("mini") ? skinTexture(other) : null));
@@ -500,6 +558,10 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 			}
 			m.brain = new PetBrain(model);
 		}
+		if (tourPerch) {
+			tourPerch = false;
+			m.brain.tourHold("perch");
+		}
 		long now = System.nanoTime();
 		// Hidden in first person (not riding): nobody sees the pose, it only has to keep following - 60 Hz is plenty
 		// (it used to run its whole animation every frame, ~2% of the render thread at high FPS).
@@ -540,6 +602,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		m.brain.stay(m.staying && !riding);
 		m.brain.front(false); // its normal spot beside/behind you, also in first person - ahead of you it got in the way
 		m.brain.emoting(m.emoteAlong && net.veloclient.velo.client.emotes.Emotes.localEmote() != null);
+		m.brain.crouch(sneaking(self));
 		m.brain.update(dt, pos[0], pos[1], pos[2], bodyYaw(self), self.getYaw(), (float) m.size, ground, m, riding ? m.rideScale : 0f);
 		double[] cam = PvpCompat.cameraPos();
 		if (!m.showInFirstPerson && firstPerson()) {
@@ -617,6 +680,15 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		*///?}
 	}
 
+	/** In the sneaking pose (the model's shoulders are lower). */
+	private static boolean sneaking(LivingEntity entity) {
+		//? if <26.1 {
+		return entity.isInSneakingPose();
+		//?} else {
+		/*return entity.isCrouching();
+		*///?}
+	}
+
 	private static float bodyYaw(LivingEntity entity) {
 		//? if <26.1 {
 		return entity.bodyYaw;
@@ -652,7 +724,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 				KeybindConfig.field("Sit & Stay / Come Back Key", STAY_KEY),
 				KeybindConfig.field("Trick Key", TRICK_KEY),
 				new ConfigField.ToggleField("Show Other Players' Pets", () -> showOthers, v -> showOthers = v),
-				new ConfigField.SliderField("Size", 0.5, 1.5, () -> size, v -> size = Math.round(v * 20) / 20.0, v -> Math.round(v * 100) + "%"),
+				new ConfigField.SliderField("Size", SIZE_MIN, SIZE_MAX, () -> size, v -> size = snapSize(v), PetsModule::sizeLabel),
 				new ConfigField.ChoiceField("React When You're Hit", HIT_OPTIONS, () -> hitReaction, v -> hitReaction = v),
 				new ConfigField.ToggleField("Celebrate Your Kills", () -> celebrateKills, v -> celebrateKills = v),
 				new ConfigField.ToggleField("Tricks, Shoulder Ride & Sleep When Idle", () -> tricks, v -> tricks = v),

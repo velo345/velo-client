@@ -112,7 +112,7 @@ final class PetDetailScreen extends VeloWindow {
 			context.drawTextWithShadow(this.textRenderer, lines.get(i), ix, y + 32 + i * 10, VeloStyle.textMuted());
 		}
 		List<String> how = VeloUi.wrap("Follows you everywhere, does tricks when you stand still, sits on your shoulder and celebrates your kills."
-				+ " Every Velo player around you sees it. Size and tricks: the Pets module.", iw);
+				+ " Every Velo player around you sees it. Size: Locker > Pets. Tricks: the Pets module.", iw);
 		for (int i = 0; i < Math.min(4, how.size()); i++) {
 			context.drawTextWithShadow(this.textRenderer, how.get(i), ix, y + 100 + i * 10, VeloStyle.textMuted());
 		}

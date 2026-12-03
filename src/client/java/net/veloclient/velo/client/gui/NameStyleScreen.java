@@ -47,7 +47,10 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	private NameStyle style;
 	private boolean enabled;
 	private final List<Hit> hits = new ArrayList<>();
-	private double scroll;
+	/** The editor's scrolling: wheel, a draggable scrollbar (the thumb used to be drawn only) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
+	/** Dev-only: an offset asked for before the editor was first drawn. */
+	private double tourScroll = -1;
 	private int contentHeight;
 	private int editorTop;
 	private int editorBottom;
@@ -88,7 +91,11 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 
 	/** Dev-only (screenshot tour): scroll the editor. */
 	public void scrollForTour(double amount) {
-		scroll = amount;
+		if (list != null) {
+			list.setScrollOffset(amount);
+		} else {
+			tourScroll = amount;
+		}
 	}
 
 	/** Dev-only (screenshot tour): picks preset {@code index}, as a click on its tile would. */
@@ -210,10 +217,15 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 		int w = editorWidth();
 		editorTop = CapeEquipScreen.rightTop();
 		editorBottom = contentBottom();
-		int maxScroll = Math.max(0, contentHeight - (editorBottom - editorTop));
-		scroll = Math.max(0, Math.min(maxScroll, scroll));
+		// the region's scrollbar strip is right of the editor, where its thumb always was
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, x, editorTop, w + 7, editorBottom - editorTop);
+		if (tourScroll >= 0) {
+			list.setScrollOffset(tourScroll);
+			tourScroll = -1;
+		}
+		int scroll = list.manualOffset(contentHeight);
 		context.enableScissor(x - 2, editorTop, x + w + 2, editorBottom);
-		int y = editorTop - (int) scroll;
+		int y = editorTop - scroll;
 		int start = y;
 
 		// On/off + Velo+.
@@ -244,12 +256,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 		y += 30;
 		contentHeight = y - start;
 		context.disableScissor();
-		if (maxScroll > 0) {
-			int trackH = editorBottom - editorTop;
-			int thumbH = Math.max(24, trackH * trackH / Math.max(1, contentHeight));
-			int thumbY = editorTop + (int) ((trackH - thumbH) * (scroll / maxScroll));
-			VeloDraw.fillRounded(context, x + w + 4, thumbY, 3, thumbH, 1, 0x40FFFFFF);
-		}
+		list.manualScrollbar(context, contentHeight);
 	}
 
 	private int header(DrawContext context, int x, int y, int w, int mouseX, int mouseY) {
@@ -619,6 +626,9 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -663,7 +673,9 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		if (mouseX >= editorX() - 4) {
-			scroll -= verticalAmount * 24;
+			if (list != null) {
+				list.scroll(Math.min(mouseX, editorX() + editorWidth()), mouseY, verticalAmount);
+			}
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
