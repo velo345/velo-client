@@ -87,6 +87,12 @@ public final class VkBoot {
 					&& Files.readString(marker()).equals(build())) {
 				return no("the last start with it didn't get to the screen (delete " + marker() + " to try again)");
 			}
+			// LWJGL 3.4.1's FFM build (what 26.1 lists) routes every MemoryUtil access through MethodHandles; with this
+			// renderer writing through MemoryUtil too the whole render thread got ~3x slower (bench 2026-12-03), slower
+			// than OpenGL. The Velo launcher runs 26.1 on the official Unsafe build (26.2's); anything else stays on OpenGL.
+			if (!Boolean.getBoolean("velo.vulkan.ffmOk") && ffmLwjgl()) {
+				return no("LWJGL's FFM core build is loaded (the Velo launcher uses the Unsafe build for Vulkan)");
+			}
 			biggerStack();
 			if (!GLFWVulkan.glfwVulkanSupported()) {
 				return no("no Vulkan loader on this system");
@@ -117,6 +123,15 @@ public final class VkBoot {
 			((ThreadLocal<MemoryStack>) field.get(null)).set(MemoryStack.create(512 * 1024));
 		} catch (ReflectiveOperationException e) {
 			LOGGER.warn("Couldn't enlarge the native stack: {}", e.toString());
+		}
+	}
+
+	private static boolean ffmLwjgl() {
+		try {
+			Class.forName("org.lwjgl.system.MemoryUtilTunables", false, VkBoot.class.getClassLoader());
+			return true;
+		} catch (ClassNotFoundException e) {
+			return false;
 		}
 	}
 
