@@ -22,10 +22,7 @@
 		const paint = (p) => {
 			word.style.transform = `scale(${(1 + Math.pow(p / 0.55, 3) * 14).toFixed(3)})`;
 			word.style.opacity = (1 - cl((p - 0.38) / 0.22)).toFixed(3);
-			const o = cl((p - 0.38) / 0.22);
-			heroImg.style.opacity = o.toFixed(3);
-			heroImg.style.transform = `scale(${(1.12 - o * 0.12).toFixed(4)})`;
-			shade.style.opacity = o.toFixed(3);
+			shade.style.opacity = cl((p - 0.38) / 0.22).toFixed(3);
 			const c = cl((p - 0.6) / 0.2);
 			copy.style.opacity = c.toFixed(3);
 			copy.style.transform = `translate3d(0,${((1 - c) * 30).toFixed(1)}px,0)`;
@@ -61,7 +58,7 @@
 		const finish = () => {
 			root.classList.remove("intro-play");
 			if (intro && intro.parentNode) intro.parentNode.removeChild(intro);
-			for (const n of [word, heroImg, shade, copy]) { n.style.opacity = ""; n.style.transform = ""; }
+			for (const n of [word, shade, copy]) { n.style.opacity = ""; n.style.transform = ""; }
 		};
 		let t0 = 0;
 		const run = (now) => {
