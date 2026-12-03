@@ -26,7 +26,7 @@ import java.util.concurrent.locks.LockSupport;
  *   <li>Any exception on a helper: that frame is extracted again serially on the render thread, the feature switches
  *       itself off for the session and logs once. A helper that doesn't finish within 200 ms (blocked) is abandoned
  *       the same way, so the frame can't hang.</li>
- *   <li>Off with fewer than 4 cores or a small heap / little RAM (no thread is ever started then), with
+ *   <li>Off with 4 cores or fewer or a small heap / little RAM (no thread is ever started then), with
  *       {@code -Dvelo.noParallelExtract=true}, or in Performance Boost (Multi-Core Entity Prep).</li>
  * </ul>
  */
@@ -46,6 +46,12 @@ public final class ParallelExtract {
 	private static final boolean FORCE = Boolean.getBoolean("velo.parallelExtractForce");
 	/** Below this many deferred entities in the previous frame, nothing is deferred (no overhead in normal scenes). */
 	private static final int MIN_ITEMS = Integer.getInteger("velo.parallelExtractMin", 12);
+	/**
+	 * Below this much serial extraction work per frame (estimated from the measured serial cost per entity), the frame stays
+	 * serial: waking the helpers costs a few microseconds each, and at high frame rates their spinning takes cores from
+	 * Sodium's chunk builders and the driver (measured: flying away from a crowd at ~1500 FPS was 4-6% slower in parallel).
+	 */
+	private static final long MIN_WORK_NS = Long.getLong("velo.parallelExtractMinNs", 150_000L);
 	private static final int CHUNK = 2;
 	private static final long SPIN_NANOS = 30_000L;
 	private static final long STUCK_NANOS = 200_000_000L;
@@ -294,6 +300,9 @@ public final class ParallelExtract {
 		if (n < MIN_ITEMS) {
 			return false;
 		}
+		if (!FORCE && serNs > 0 && n * serNs < MIN_WORK_NS && phase >= SAMPLE) {
+			return false; // too little work to pay for the hand-off (still sampled now and then to keep serNs current)
+		}
 		if (FORCE) {
 			return true;
 		}
@@ -344,7 +353,8 @@ public final class ParallelExtract {
 	private static void decide() {
 		workerCount = 0;
 		int cores = Runtime.getRuntime().availableProcessors();
-		if (cores < 4) {
+		if (cores <= 4) {
+			// 4 threads or fewer: the helpers would compete with the render, server and chunk threads (worse 1% lows measured)
 			offReason = cores + " cores";
 		} else if (Runtime.getRuntime().maxMemory() < (2L << 30)) {
 			offReason = "small heap";
