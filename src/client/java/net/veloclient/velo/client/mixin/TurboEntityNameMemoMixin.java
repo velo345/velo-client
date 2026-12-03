@@ -3,7 +3,7 @@ package net.veloclient.velo.client.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 //? if >=1.21.11 && <26.1 {
 import org.spongepowered.asm.mixin.Unique;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import org.spongepowered.asm.mixin.Unique;
 *///?}
 
@@ -25,7 +25,7 @@ public abstract class TurboEntityNameMemoMixin implements net.veloclient.velo.cl
 		velo$lastName = name;
 	}
 }
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*@Mixin(net.minecraft.world.entity.Entity.class)
 public abstract class TurboEntityNameMemoMixin implements net.veloclient.velo.client.util.StableName {
 

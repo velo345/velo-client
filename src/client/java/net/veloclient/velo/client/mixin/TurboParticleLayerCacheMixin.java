@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * HashMap (hash + equals per particle). Particles of one group come in long runs of the same layer, so the last layer and
  * its storage are kept and the map is only asked when the layer changes; cleared with the state each frame. Off with -Dvelo.particleReuse=false.
  */
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(net.minecraft.client.renderer.state.level.QuadParticleRenderState.class)
 public abstract class TurboParticleLayerCacheMixin {
 

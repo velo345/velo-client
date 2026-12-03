@@ -3,7 +3,7 @@ package net.veloclient.velo.client.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 //? if >=26.3 {
 /*import org.spongepowered.asm.mixin.gen.Accessor;
-*///?} else if >=26.2 {
+*///?} else if >=26.1 {
 /*import org.spongepowered.asm.mixin.gen.Accessor;
 *///?}
 
@@ -36,7 +36,7 @@ public interface TurboGlyphInfoAccessor {
 	@Accessor("down")
 	float velo$down();
 }
-*///?} else if >=26.2 {
+*///?} else if >=26.1 {
 /*@Mixin(net.minecraft.client.gui.font.glyphs.BakedSheetGlyph.class)
 public interface TurboGlyphInfoAccessor {
 

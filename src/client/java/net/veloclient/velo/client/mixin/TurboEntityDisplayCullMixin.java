@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.injection.At;
 import net.veloclient.velo.client.modules.performance.DisplayCulling;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.injection.At;
 import net.veloclient.velo.client.modules.performance.DisplayCulling;
@@ -42,7 +42,7 @@ public abstract class TurboEntityDisplayCullMixin {
 		return DisplayCulling.visible(display, frustum);
 	}
 }
-*///?} else if >=26.2 {
+*///?} else if >=26.1 {
 /*@Mixin(net.minecraft.client.renderer.entity.EntityRenderer.class)
 public abstract class TurboEntityDisplayCullMixin {
 

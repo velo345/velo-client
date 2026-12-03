@@ -87,8 +87,45 @@ public abstract class BufferBuilderBulkMixin implements BulkVertexSink {
 	}
 }
 *///?} else if >=26.1 {
-/*@Mixin(net.minecraft.client.renderer.LevelRenderer.class)
-public abstract class BufferBuilderBulkMixin {
+/*@Mixin(com.mojang.blaze3d.vertex.BufferBuilder.class)
+public abstract class BufferBuilderBulkMixin implements net.veloclient.velo.client.util.BulkVertexSink {
+
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private com.mojang.blaze3d.vertex.ByteBufferBuilder buffer;
+	@org.spongepowered.asm.mixin.Shadow
+	private long vertexPointer;
+	@org.spongepowered.asm.mixin.Shadow
+	private int vertices;
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private com.mojang.blaze3d.vertex.VertexFormat.Mode mode;
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private int vertexSize;
+	@org.spongepowered.asm.mixin.Shadow
+	private int elementsToFill;
+	@org.spongepowered.asm.mixin.Shadow
+	private boolean building;
+
+	// 26.1 (2026-12-03): only the raw reservation the bulk glyph path uses, for quads; entity/position-colour callers keep
+	// vanilla's per-vertex path here.
+	@Override
+	public long velo$reserveEntityVertices(int count) {
+		return -1L;
+	}
+
+	@Override
+	public long velo$reserveRawVertices(int count) {
+		if (count <= 0 || !building || elementsToFill != 0 || java.nio.ByteOrder.nativeOrder() != java.nio.ByteOrder.LITTLE_ENDIAN
+				|| mode != com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS || vertices + count > 16777215) {
+			return -1L;
+		}
+		long pointer = buffer.reserve(vertexSize * count);
+		vertices += count;
+		vertexPointer = pointer + (long) vertexSize * (count - 1);
+		return pointer;
+	}
 }
 *///?} else {
 @Mixin(net.minecraft.client.render.WorldRenderer.class)

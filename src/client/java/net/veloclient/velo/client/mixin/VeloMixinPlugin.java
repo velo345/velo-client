@@ -33,7 +33,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	/** Velo Turbo mixins with a 1.21.11 branch (2026-11-24): allowed there like on the Vulkan-era versions. */
 	private static final Set<String> PORTED_1_21_11 = Set.of("TurboSodiumCacheCleanupMixin",
 			"TurboSodiumRegionUpdateMixin", "TurboSodiumSpriteMarksMixin", "TurboSodiumFlatMovingMixin", "TurboFarmItemTickMixin",
-			"TurboFarmLightMixin", "TurboFarmMovingMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin",
+			"TurboFarmLightMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin",
 			"TurboFontPrepareMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",
 			"TurboHudStateAccessor", "TurboHudWholeMixin", "TurboHudCanvasMixin", "TurboHudVignetteMixin", "TurboSodiumParticleCullMixin",
 			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin",
@@ -45,7 +45,14 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
 	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
 			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
-			"TurboEntityBlockDisplayStateMixin", "TurboEntityBlockDisplayCaptureMixin");
+			"TurboEntityBlockDisplayStateMixin", "TurboEntityBlockDisplayCaptureMixin",
+			// 2026-12-03: the 26.2 Turbo CPU paths with the same Mojmap targets on 26.1 (entity visibility reuse, display cull, name memo,
+			// font prepare, bulk glyphs, packet pacing, farm items/light, particles, explosion merging); the HUD ones target 26.2's Hud class
+			"TurboEntityVisibilityMixin", "TurboEntityVisFieldsMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameMemoMixin",
+			"TurboEntityNameTagMixin", "TurboFontPrepareMixin", "TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
+			"TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboPacketHandleInvoker", "TurboFarmItemTickMixin",
+			"TurboFarmLightMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
+			"TurboExplosionMergeMixin");
 
 	private boolean hasVulkan;
 	private boolean renderPearl;
