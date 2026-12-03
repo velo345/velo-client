@@ -121,9 +121,46 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 - Probe pack (`~/.cache/velo-shaders-work/packs/Probe`, local only): terrain lightmap coords, colour, normals and the
   lightmap texture (vertex and fragment stage) arrive correctly.
 
+### Round 3 (2026-12-03 night) - what changed, where
+
+- **Entities, block entities, items, armor, glint, eyes** (`runtime/PackEntities`, `EntityWrapper`,
+  `VeloShadersPackEntityMixin`): not the core-shader-override plan below but the terrain route. Every world draw of
+  a render type ends in `PreparedRenderType.drawFromBuffer`; while the level is drawn (`PackRenderer.levelActive`,
+  main target, no output override) a known vanilla pipeline (`PackEntities.familyOf`) is drawn with our pipeline: the
+  pack's program wrapped for the game's vertex format (attributes by name: Position, Color, UV0, UV1, UV2, Normal),
+  the original's blend/depth/cull/topology, `ALPHA_CUTOUT` -> alpha test, MRT pass with the program's G-buffer
+  targets. Per-draw matrices: block members `velo_ModelViewMatrix`/`velo_NormalMatrix`/`modelViewMatrix`/... are
+  renamed and the names `#define`d to `DynamicTransforms.ModelViewMat`; `entityColor` comes from the overlay texture
+  per vertex. Text, lines, outlines, beams, end portal stay vanilla. Failure = only entities back to vanilla.
+  `-Dvelo.packNoEntities=true` for A/B.
+- **Weather + particles** (`VeloShadersPackWeatherMixin`, `VeloShadersPackParticleMixin`): the passes those
+  renderers open become the pack's (`EntityHook.openPass/pipelineFor/textureBound`).
+- **Hand**: composite/final now run after the hand (`VeloShaderPasses.afterHand`, injected after
+  `renderItemInHand`, `doEntityOutline` as fallback). The level's depth -> depthtex0 at level end, hand draws use
+  `gbuffers_hand`/`_water` (`PackEntities.handEntries`), hand depth merged into depthtex0/1 at MC_HAND_DEPTH
+  (`HAND_DEPTH_FRAGMENT`). `-Dvelo.packVanillaHand=true` for A/B.
+- **gl_FragCoord.z** in geometry programs was the game's reversed-Z depth - packs read it as GL window depth (fog,
+  view position, reflections). Now `TerrainWrapper.wrapFragmentDepth` replaces `gl_FragCoord` with `velo_FragCoord`
+  whose z comes from the pack's own clip z/w (smooth varying `velo_GlClipZW`, exact). All four packs read it in
+  terrain + water: this was the prime suspect for Sildur's white water. `-Dvelo.packMcFragDepth=true` = old.
+- **No freeze on pick** (`SpirvCache`, `VeloShadersSpirvCacheMixin`): sources are registered without compiling,
+  two worker threads compile them to SPIR-V with the game's shaderc options (disk cache `<velo>/cache/shaderpack-spirv`,
+  SHA-256 of the exact source incl. injected defines, 256 MB LRU), the game's `GlslCompiler.createIntermediary`
+  takes the cached SPIR-V, then `PackRenderer.finishCompile` creates pipelines <= 6 ms per frame. Vanilla picture
+  meanwhile + "Preparing" toast. Log line "ready after N ms (... longest render-thread step M ms)".
+  Terrain pipelines are still created lazily at the first terrain draw (sources pre-registered, so cache hits).
+- **Status**: `LoadedPack.RUNNING` (entity/weather/particle programs) count as writers; buffers only
+  `OCCASIONAL` programs fill (glowing outline, lightning, beacon, breaking, lines) no longer make a pack PARTIAL
+  (they stay clear - what the pack sees when none is on screen). All four test packs load READY.
+- Tooling: CoverageTool also compiles every entity-wrapped program (28/28 OK); ShaderBench `sbSceneCmds.<scene>=cmd|cmd`
+  (run at the camera, `!hud` shows the HUD for the hand), plans `~/.cache/velo-shaders-work/plan-e1/e2.properties`
+  (mobs, armor stand with glint, item, chest, campfire smoke, rain, hand).
+- Test runs: `e3ent`/`e3noent` (entities A/B), `e3fix`/`e3olddepth` (depth fix A/B) queued in `sess-183450.sh` -
+  results in the notes below once they ran.
+
 ### Not done yet, and how to do it
 
-- **Entity / hand / block-entity programs (phase 3).** Vanilla draws them with its `core/entity` pipelines: one colour
+- (superseded by round 3, kept for the record) **Entity / hand / block-entity programs (phase 3).** Vanilla draws them with its `core/entity` pipelines: one colour
   attachment, samplers Sampler0-2 only, uniform blocks DynamicTransforms/Projection/Fog/Globals/Lighting. Plan:
   (1) put the pack's uniform values into the tail of vanilla's Globals block (VeloShadersGlobalsMixin already grows it;
   append the program's `VeloPackUniforms` members at fixed offsets after Velo's data and have the translator emit them
