@@ -2466,7 +2466,9 @@ public final class GpuModelMeshes {
 	// true. Vanilla has posed the model (setAngles) already.
 	public static boolean record(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.ModelCommand<?> command,
 			net.minecraft.client.render.RenderLayer layer) {
-		if (!active() || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+		// a block being mined: vanilla draws its crack over the model in the same walk - keep the model there too (no
+		// GPU base under a CPU-placed crack)
+		if (!active() || command.crumblingOverlay() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
 			return reject(0);
 		}
 		try {
@@ -3488,7 +3490,9 @@ public final class GpuModelMeshes {
 	// true. Vanilla has posed the model (setupAnim) already.
 	public static boolean record(net.minecraft.client.renderer.SubmitNodeStorage.ModelSubmit<?> command,
 			net.minecraft.client.renderer.rendertype.RenderType layer) {
-		if (!active() || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+		// a block being mined: vanilla draws its crack over the model in the same walk - keep the model there too (no
+		// GPU base under a CPU-placed crack)
+		if (!active() || command.crumblingOverlay() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
 			return reject(0);
 		}
 		try {
