@@ -218,6 +218,10 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "1.21.11") {
 		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")
 	}
+	// GPU block displays on 1.21.11
+	if (sc.current.version != "1.21.11") {
+		exclude("assets/velo-client/shaders/core/block_display_gpu_1211.vsh")
+	}
 	// GPU entities on 1.21.10 / 1.21.11 (same entity shaders there)
 	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_1211.vsh")

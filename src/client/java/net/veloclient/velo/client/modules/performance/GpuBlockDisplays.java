@@ -858,8 +858,607 @@ public final class GpuBlockDisplays {
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}
-	*///?} else {
-	public static void clear() {
+	*///?} else if >=1.21.11 && <26.1 {
+	// 1.21.11: block displays (and every other "block as entity" command - TNT, minecart contents, carried blocks) are
+	// written by FallingBlockCommandRenderer through BlockRenderManager.renderBlockAsEntity while the RenderDispatcher runs.
+	// The same idea as 26.2: each block state's vertices are captured once through renderBlockAsEntity itself (identity
+	// matrix, light 0) and kept on the GPU; per command only its matrix and light are recorded, and the instances are drawn
+	// when the dispatcher is done (RenderDispatcher.render TAIL, with GPU entities), before vanilla draws its buffered layers.
+	// No float texel buffers here: the instances go to a uniform buffer and every draw reads one 64 KiB window of it.
+	// The outline copy of a glowing display stays vanilla's (only the first renderBlockAsEntity call is taken).
+	private static final boolean FORCE = Boolean.getBoolean("velo.gpuBlockDisplaysForce");
+	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
+	private static final long AB_MS = Long.getLong("velo.gpuBlockDisplaysAB", 0L);
+	private static final boolean PERF_AB = net.veloclient.velo.client.util.PerfAB.listed("blockdisplays");
+	private static final int TEXELS = 4;              // vec4s per instance: three rows of the pose, then the light
+	private static final int WINDOW = 4096;           // vec4s in VeloInstances (64 KiB): 1024 instances per draw
+	private static final int STRIDE = 36;             // POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL
+	private static final int MAX_INSTANCES = 1 << 16;
+	private static final int MAX_MESHES = 1024;
+	private static final int RING = 4;
+
+	private static volatile boolean failed;
+	private static String gateReason;
+	private static Boolean packShaders;
+
+	private static final class Mesh {
+		boolean ok;
+		int id;
+		com.mojang.blaze3d.buffers.GpuBuffer vertices;
+		int quadCount;
+		Object model;                                  // the block state's model when captured (a reload replaces it)
+		net.minecraft.client.render.RenderLayer layer;
+		Kind kind;
 	}
-	//?}
+
+	private static final class Kind {
+		com.mojang.blaze3d.pipeline.RenderPipeline twin;
+		net.minecraft.client.render.RenderLayer layer;
+		long frame = -1;
+		com.mojang.blaze3d.buffers.GpuBufferSlice transforms;
+		java.util.Map<String, net.minecraft.client.render.RenderSetup.Texture> textures;
+		net.minecraft.client.gl.Framebuffer target;
+	}
+
+	private static final java.util.IdentityHashMap<Object, Mesh> MESHES = new java.util.IdentityHashMap<>();
+	private static final java.util.Map<net.minecraft.client.render.RenderLayer, Kind> KINDS = new java.util.IdentityHashMap<>();
+	private static final java.util.Map<com.mojang.blaze3d.pipeline.RenderPipeline, com.mojang.blaze3d.pipeline.RenderPipeline> TWINS = new java.util.IdentityHashMap<>();
+	private static int nextMeshId = 1;
+	private static long frameNo;
+
+	private static float[] data = new float[TEXELS * 4 * 256];
+	private static Mesh[] iMesh = new Mesh[256];
+	private static int count;
+
+	private static long lastLog;
+	private static int statFrames;
+	private static int statInstances;
+	private static int statDraws;
+	private static int statCaptured;
+	private static long statUploadNs;
+	private static long statDrawNs;
+	private static final int[] REJECTS = new int[8];
+	private static int statRecorded;
+	private static long lastRejectLog;
+
+	// renderProfile: why a block command went to vanilla's path (0 off, 1 offscreen / thread, 2 overlay (flashing TNT),
+	// 3 translucent / render layer, 4 unsupported model, 5 reload, 6 too many)
+	private static boolean reject(int reason) {
+		if (PROFILE) {
+			REJECTS[reason]++;
+			long now = System.nanoTime();
+			if (now - lastRejectLog > 10_000_000_000L) {
+				lastRejectLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU block displays: recorded {}, vanilla {} (reasons {}), meshes {}", statRecorded,
+						java.util.Arrays.stream(REJECTS).sum(), java.util.Arrays.toString(REJECTS), MESHES.size());
+				java.util.Arrays.fill(REJECTS, 0);
+				statRecorded = 0;
+			}
+		}
+		return false;
+	}
+
+	public static boolean active() {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays) {
+			return false;
+		}
+		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
+			return false;
+		}
+		if (PERF_AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+			return false;
+		}
+		if (gateReason == null) {
+			gateReason = FORCE ? "" : gate();
+			if (gateReason.isEmpty()) {
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU block displays on ({})", net.veloclient.velo.client.util.GpuInfo.describe());
+			} else {
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU block displays off: {}", gateReason);
+			}
+		}
+		return gateReason.isEmpty();
+	}
+
+	private static final String[] MODS = {"iris", "oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
+	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.", "net.fabricmc.fabric."};
+
+	private static String gate() {
+		try {
+			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+			for (String mod : MODS) {
+				if (loader.isModLoaded(mod)) {
+					return "mod " + mod + " renders blocks itself";
+				}
+			}
+			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+			String name = device.getRenderer();
+			// Velo's own Vulkan renderer (1.21.11): not measured with this yet
+			if (device.getBackendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && !Boolean.getBoolean("velo.gpuBlockDisplaysVk")) {
+				return "Velo Vulkan renderer (opt-in: -Dvelo.gpuBlockDisplaysVk=true)";
+			}
+			if (!AutoVulkan.goodVulkanGpu(name)) {
+				// integrated / unknown / software GPUs: vanilla's path (never risk the low end)
+				return "not a known dedicated GPU (" + name + ")";
+			}
+			// class literals: the runtime (intermediary) names, which is what Mixin keeps its records under
+			for (Class<?> c : new Class<?>[] {net.minecraft.client.render.command.FallingBlockCommandRenderer.class,
+					net.minecraft.client.render.entity.DisplayEntityRenderer.BlockDisplayEntityRenderer.class,
+					net.minecraft.client.render.block.BlockRenderManager.class}) {
+				String cls = c.getName().replace('.', '/');
+				var classInfo = org.spongepowered.asm.mixin.transformer.ClassInfo.forName(cls);
+				if (classInfo == null) {
+					continue;
+				}
+				for (var mixin : classInfo.getAppliedMixins()) {
+					String mixinName = mixin.getClassName();
+					boolean safe = false;
+					for (String prefix : SAFE_MIXINS) {
+						safe |= mixinName.startsWith(prefix);
+					}
+					if (!safe) {
+						return "mixin " + mixinName + " on " + cls;
+					}
+				}
+			}
+			return "";
+		} catch (Throwable t) {
+			return "gate check failed: " + t;
+		}
+	}
+
+	// FallingBlockCommandRenderer's write of a block command (its main layer, not the outline copy) is skipped when this
+	// returns true.
+	public static boolean record(net.minecraft.block.BlockState state, net.minecraft.client.util.math.MatrixStack matrices, int light, int overlay) {
+		if (!active()) {
+			return reject(0);
+		}
+		if (offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+			return reject(1);
+		}
+		if (overlay != net.minecraft.client.render.OverlayTexture.DEFAULT_UV) {
+			return reject(2);
+		}
+		try {
+			if (packShaders()) {
+				return reject(3);
+			}
+			var manager = net.minecraft.client.MinecraftClient.getInstance().getBlockRenderManager();
+			Object model = manager.getModel(state);
+			Mesh mesh = MESHES.get(state);
+			if (mesh != null && mesh.model != model) {
+				return reject(5); // resource reload in between: clear() drops the meshes
+			}
+			if (mesh == null) {
+				if (MESHES.size() >= MAX_MESHES) {
+					return reject(6);
+				}
+				mesh = capture(state, model, manager);
+				MESHES.put(state, mesh);
+			}
+			if (!mesh.ok) {
+				return reject(4);
+			}
+			if (net.minecraft.client.render.BlockRenderLayers.getEntityBlockLayer(state) != mesh.layer) {
+				return reject(3); // leaves' layer follows a video setting
+			}
+			if (count >= MAX_INSTANCES) {
+				return reject(6);
+			}
+			if (count == iMesh.length) {
+				iMesh = java.util.Arrays.copyOf(iMesh, count * 2);
+				data = java.util.Arrays.copyOf(data, count * 2 * TEXELS * 4);
+			}
+			var m = matrices.peek().getPositionMatrix();
+			float[] d = data;
+			int o = count * TEXELS * 4;
+			d[o] = m.m00();
+			d[o + 1] = m.m10();
+			d[o + 2] = m.m20();
+			d[o + 3] = m.m30();
+			d[o + 4] = m.m01();
+			d[o + 5] = m.m11();
+			d[o + 6] = m.m21();
+			d[o + 7] = m.m31();
+			d[o + 8] = m.m02();
+			d[o + 9] = m.m12();
+			d[o + 10] = m.m22();
+			d[o + 11] = m.m32();
+			d[o + 12] = light & 0xFFFF;
+			d[o + 13] = light >>> 16 & 0xFFFF;
+			d[o + 14] = 0f;
+			d[o + 15] = 0f;
+			iMesh[count++] = mesh;
+			statRecorded++;
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// The block state's vertices as renderBlockAsEntity writes them (whatever renders it - vanilla, Fabric's or Sodium's
+	// renderer), with an identity matrix, light 0 (each vertex keeps only its own light: emission) and no overlay.
+	private static Mesh capture(net.minecraft.block.BlockState state, Object model, net.minecraft.client.render.block.BlockRenderManager manager) {
+		Mesh mesh = new Mesh();
+		mesh.model = model;
+		// only vanilla's plain block models: their geometry depends on the block state alone
+		if (model == null || !model.getClass().getName().startsWith("net.minecraft.")) {
+			return mesh;
+		}
+		var layer = net.minecraft.client.render.BlockRenderLayers.getEntityBlockLayer(state);
+		Kind kind = kind(layer);
+		if (kind == null) {
+			return mesh;
+		}
+		var bytes = new net.minecraft.client.util.BufferAllocator(16 * 1024);
+		try {
+			var builder = new net.minecraft.client.render.BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS,
+					net.minecraft.client.render.VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+			boolean[] other = {false};
+			manager.renderBlockAsEntity(state, new net.minecraft.client.util.math.MatrixStack(), l -> {
+				if (l != layer) {
+					other[0] = true;
+				}
+				return builder;
+			}, 0, net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+			try (var done = builder.endNullable()) {
+				if (done == null || other[0]) {
+					return mesh;
+				}
+				java.nio.ByteBuffer vb = done.getBuffer();
+				int vertices = vb.remaining() / STRIDE;
+				if (vertices % 4 != 0 || vertices == 0 || vb.remaining() % STRIDE != 0) {
+					return mesh;
+				}
+				mesh.quadCount = vertices / 4;
+				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo GPU block display mesh",
+						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, vb);
+				mesh.layer = layer;
+				mesh.kind = kind;
+				mesh.id = nextMeshId++;
+				mesh.ok = true;
+				statCaptured++;
+				return mesh;
+			}
+		} finally {
+			bytes.close();
+		}
+	}
+
+	private static final net.minecraft.util.Identifier ENTITY_VSH = net.minecraft.util.Identifier.ofVanilla("core/entity");
+
+	private static Kind kind(net.minecraft.client.render.RenderLayer layer) {
+		Kind k = KINDS.get(layer);
+		if (k != null || KINDS.containsKey(layer)) {
+			return k;
+		}
+		var vanilla = layer.getRenderPipeline();
+		if (layer.isOutline() || vanilla.getVertexFormatMode() != com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS
+				|| vanilla.getBlendFunction().isPresent() || !ENTITY_VSH.equals(vanilla.getVertexShader())
+				|| vanilla.getVertexFormat() != net.minecraft.client.render.VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL) {
+			KINDS.put(layer, null);
+			return null;
+		}
+		var twin = TWINS.get(vanilla);
+		if (twin == null) {
+			twin = twin(vanilla);
+			var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(twin);
+			if (compiled == null || !compiled.isValid()) {
+				throw new IllegalStateException("Velo GPU block display pipeline for " + vanilla.getLocation() + " doesn't compile");
+			}
+			TWINS.put(vanilla, twin);
+		}
+		k = new Kind();
+		k.twin = twin;
+		k.layer = layer;
+		KINDS.put(layer, k);
+		return k;
+	}
+
+	private static com.mojang.blaze3d.pipeline.RenderPipeline twin(com.mojang.blaze3d.pipeline.RenderPipeline v) {
+		var loc = v.getLocation();
+		var b = com.mojang.blaze3d.pipeline.RenderPipeline.builder()
+				.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/gpu_block_display/" + loc.getNamespace() + "/" + loc.getPath()))
+				.withVertexShader(net.minecraft.util.Identifier.of("velo-client", "core/block_display_gpu_1211"))
+				.withFragmentShader(v.getFragmentShader());
+		var defines = v.getShaderDefines();
+		for (var e : defines.values().entrySet()) {
+			String value = e.getValue();
+			try {
+				b.withShaderDefine(e.getKey(), Integer.parseInt(value));
+			} catch (NumberFormatException notInt) {
+				b.withShaderDefine(e.getKey(), Float.parseFloat(value));
+			}
+		}
+		for (String flag : defines.flags()) {
+			b.withShaderDefine(flag);
+		}
+		for (String sampler : v.getSamplers()) {
+			b.withSampler(sampler);
+		}
+		for (var uniform : v.getUniforms()) {
+			if (uniform.textureFormat() != null) {
+				b.withUniform(uniform.name(), uniform.type(), uniform.textureFormat());
+			} else {
+				b.withUniform(uniform.name(), uniform.type());
+			}
+		}
+		b.withUniform("VeloInstances", net.minecraft.client.gl.UniformType.UNIFORM_BUFFER);
+		v.getBlendFunction().ifPresent(b::withBlend);
+		b.withDepthTestFunction(v.getDepthTestFunction());
+		b.withPolygonMode(v.getPolygonMode());
+		b.withCull(v.isCull());
+		b.withColorWrite(v.isWriteColor(), v.isWriteAlpha());
+		b.withDepthWrite(v.isWriteDepth());
+		b.withColorLogic(v.getColorLogic());
+		b.withDepthBias(v.getDepthBiasScaleFactor(), v.getDepthBiasConstant());
+		b.withVertexFormat(net.minecraft.client.render.VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL,
+				com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS);
+		return b.build();
+	}
+
+	// ---------------------------------------------------------------- drawing (RenderDispatcher.render TAIL)
+
+	private static final class Draw {
+		Mesh mesh;
+		int base;          // first vec4 (aligned)
+		int instances;
+	}
+
+	private static final java.util.ArrayList<Draw> DRAWS = new java.util.ArrayList<>();
+	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static final com.mojang.blaze3d.buffers.GpuBuffer[] RING_BUFFERS = new com.mojang.blaze3d.buffers.GpuBuffer[RING];
+	private static int ringAt;
+	private static com.mojang.blaze3d.buffers.GpuBuffer instanceBuffer;
+	private static java.nio.ByteBuffer instanceBytes;
+	private static float[] ordered = new float[TEXELS * 4 * 256];
+	private static long[] keys = new long[256];
+	private static com.mojang.blaze3d.buffers.GpuBuffer sequential;
+	private static com.mojang.blaze3d.vertex.VertexFormat.IndexType sequentialType;
+	private static int alignTexels;
+
+	// The dispatcher is done: draw what it recorded (before vanilla draws its buffered layers), then start empty.
+	public static void flush() {
+		if (count == 0) {
+			return;
+		}
+		if (!failed && !offscreen()) {
+			try {
+				upload();
+				long started = PROFILE ? System.nanoTime() : 0L;
+				drawAll();
+				if (PROFILE) {
+					statDrawNs += System.nanoTime() - started;
+				}
+			} catch (Throwable t) {
+				fail(t);
+			}
+		}
+		if (PROFILE) {
+			statFrames++;
+			statInstances += count;
+			long now = System.nanoTime();
+			if (now - lastLog > 10_000_000_000L) {
+				lastLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU block displays: {} instances / {} draws per frame, {} meshes ({} captured), failed {}, upload {} us, draw {} us per frame",
+						statInstances / Math.max(1, statFrames), statDraws / Math.max(1, statFrames), MESHES.size(), statCaptured, failed,
+						statUploadNs / 1000 / Math.max(1, statFrames), statDrawNs / 1000 / Math.max(1, statFrames));
+				statFrames = 0;
+				statInstances = 0;
+				statDraws = 0;
+				statCaptured = 0;
+				statUploadNs = 0;
+				statDrawNs = 0;
+			}
+		}
+		reset();
+	}
+
+	private static void reset() {
+		for (Draw d : DRAWS) {
+			d.mesh = null;
+			if (SPARE.size() < 1024) {
+				SPARE.add(d);
+			}
+		}
+		DRAWS.clear();
+		java.util.Arrays.fill(iMesh, 0, count, null);
+		count = 0;
+	}
+
+	private static int alignUp(int texel) {
+		return (texel + alignTexels - 1) / alignTexels * alignTexels;
+	}
+
+	private static void upload() {
+		long started = PROFILE ? System.nanoTime() : 0L;
+		frameNo++;
+		var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+		if (alignTexels == 0) {
+			alignTexels = Math.max(1, Math.max(16, device.getUniformOffsetAlignment()) / 16);
+		}
+		RING_BUFFERS[ringAt] = instanceBuffer;
+		ringAt = (ringAt + 1) % RING;
+		instanceBuffer = RING_BUFFERS[ringAt];
+		if (keys.length < count) {
+			keys = new long[count * 2];
+		}
+		int room = count * TEXELS + (count + 1) * alignTexels;
+		if (ordered.length < room * 4) {
+			ordered = new float[Math.max(ordered.length * 2, room * 4)];
+		}
+		for (int i = 0; i < count; i++) {
+			keys[i] = (long) iMesh[i].id << 32 | i;
+		}
+		java.util.Arrays.sort(keys, 0, count);
+		int cursor = 0;
+		int maxQuads = 0;
+		Draw current = null;
+		for (int k = 0; k < count; k++) {
+			int i = (int) keys[k];
+			Mesh mesh = iMesh[i];
+			if (current == null || current.mesh != mesh || (current.instances + 1) * TEXELS > WINDOW) {
+				cursor = alignUp(cursor);
+				current = SPARE.poll();
+				if (current == null) {
+					current = new Draw();
+				}
+				current.mesh = mesh;
+				current.base = cursor;
+				current.instances = 0;
+				DRAWS.add(current);
+				maxQuads = Math.max(maxQuads, mesh.quadCount);
+			}
+			System.arraycopy(data, i * TEXELS * 4, ordered, cursor * 4, TEXELS * 4);
+			cursor += TEXELS;
+			current.instances++;
+		}
+		// every draw binds a whole 64 KiB window from its base, so the buffer has a window of room at the end
+		long instBytes = (long) cursor * 16;
+		long need = instBytes + WINDOW * 16L;
+		if (instanceBuffer == null || instanceBuffer.size() < need) {
+			if (instanceBuffer != null) {
+				instanceBuffer.close();
+			}
+			instanceBuffer = device.createBuffer(() -> "Velo GPU block display instances", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_UNIFORM
+					| com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, (int) Math.max(128 * 1024, Long.highestOneBit(Math.max(1, need - 1)) << 1));
+		}
+		if (instanceBytes == null || instanceBytes.capacity() < instBytes) {
+			if (instanceBytes != null) {
+				org.lwjgl.system.MemoryUtil.memFree(instanceBytes);
+			}
+			instanceBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(16 * 1024, instBytes * 2));
+		}
+		instanceBytes.clear();
+		instanceBytes.asFloatBuffer().put(ordered, 0, cursor * 4);
+		instanceBytes.limit((int) instBytes);
+		device.createCommandEncoder().writeToBuffer(instanceBuffer.slice(0, (int) instBytes), instanceBytes);
+		// each layer's DynamicTransforms (its layering and texture matrix, like RenderLayer.draw writes them), textures and target
+		for (Draw d : DRAWS) {
+			Kind k = d.mesh.kind;
+			if (k.frame != frameNo) {
+				k.frame = frameNo;
+				var setup = ((net.veloclient.velo.client.mixin.GpuCosmeticsLayerAccessor) (Object) k.layer).velo$setup();
+				var access = (net.veloclient.velo.client.mixin.GpuCosmeticsSetupAccessor) (Object) setup;
+				var stack = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
+				var layering = access.velo$layering().getTransform();
+				if (layering != null) {
+					stack.pushMatrix();
+					layering.accept(stack);
+				}
+				try {
+					k.transforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms().write(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix(),
+							new org.joml.Vector4f(1f, 1f, 1f, 1f), new org.joml.Vector3f(), access.velo$texturing().getTransformSupplier());
+				} finally {
+					if (layering != null) {
+						stack.popMatrix();
+					}
+				}
+				k.textures = setup.resolveTextures();
+				k.target = access.velo$outputTarget().getFramebuffer();
+			}
+		}
+		var seq = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS);
+		sequential = seq.getIndexBuffer(maxQuads * 6); // grown here, outside any pass
+		sequentialType = seq.getIndexType();
+		if (PROFILE) {
+			statUploadNs += System.nanoTime() - started;
+		}
+	}
+
+	private static void drawAll() {
+		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
+		var scissor = com.mojang.blaze3d.systems.RenderSystem.getScissorStateForRenderTypeDraws();
+		com.mojang.blaze3d.systems.RenderPass pass = null;
+		Object passTarget = null;
+		Kind bound = null;
+		try {
+			for (Draw d : DRAWS) {
+				Kind k = d.mesh.kind;
+				var target = k.target;
+				if (pass == null || target != passTarget) {
+					if (pass != null) {
+						pass.close();
+					}
+					pass = encoder.createRenderPass(() -> "Velo GPU block displays", target.getColorAttachmentView(), java.util.OptionalInt.empty(),
+							target.useDepthAttachment ? target.getDepthAttachmentView() : null, java.util.OptionalDouble.empty());
+					com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+					if (scissor.isEnabled()) {
+						pass.enableScissor(scissor.getX(), scissor.getY(), scissor.getWidth(), scissor.getHeight());
+					}
+					pass.setIndexBuffer(sequential, sequentialType);
+					passTarget = target;
+					bound = null;
+				}
+				if (bound != k) {
+					bound = k;
+					pass.setPipeline(k.twin);
+					pass.setUniform("DynamicTransforms", k.transforms);
+					for (var texture : k.textures.entrySet()) {
+						pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
+					}
+				}
+				pass.setUniform("VeloInstances", instanceBuffer.slice(d.base * 16, WINDOW * 16));
+				pass.setVertexBuffer(0, d.mesh.vertices);
+				pass.drawIndexed(0, 0, d.mesh.quadCount * 6, d.instances);
+				statDraws++;
+			}
+		} finally {
+			if (pass != null) {
+				pass.close();
+			}
+		}
+	}
+
+	private static boolean packShaders() {
+		if (packShaders == null) {
+			var manager = net.minecraft.client.MinecraftClient.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String file : new String[] {"shaders/core/entity.vsh", "shaders/core/entity.fsh", "shaders/include/light.glsl", "shaders/include/fog.glsl",
+					"shaders/include/dynamictransforms.glsl", "shaders/include/projection.glsl"}) {
+				var resource = manager.getResource(net.minecraft.util.Identifier.ofVanilla(file));
+				if (resource.isPresent() && !"vanilla".equals(resource.get().getPackId())) {
+					replaced = true;
+				}
+			}
+			packShaders = replaced;
+			if (replaced) {
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] GPU block displays: a pack replaces the entity shaders - block displays stay on the normal path");
+			}
+		}
+		return packShaders;
+	}
+
+	private static boolean offscreen() {
+		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
+				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
+	}
+
+	// Resource reload: shaders/packs/models may have changed, meshes are captured again on demand.
+	public static void clear() {
+		reset();
+		for (Mesh mesh : MESHES.values()) {
+			if (mesh.vertices != null) {
+				mesh.vertices.close();
+			}
+		}
+		MESHES.clear();
+		KINDS.clear();
+		TWINS.clear();
+		packShaders = null;
+	}
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
+		}
+	}
+	//?} else {
+	/*public static void clear() {
+	}
+
+	public static void flush() {
+	}
+	*///?}
 }

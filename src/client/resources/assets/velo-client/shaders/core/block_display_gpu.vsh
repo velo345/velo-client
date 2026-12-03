@@ -61,7 +61,9 @@ void main() {
     vec3 c2 = cross(m[0], m[1]);
     float det = dot(m[0], c0);
     vec3 normal = normalize(mat3(c0, c1, c2) * Normal * (det < 0.0 ? -1.0 : 1.0));
-    normal = trunc(clamp(normal, -1.0, 1.0) * 127.0) / 127.0;
+    // (a hair away from zero first: a GPU's normalize may land one ulp under 1.0 where the CPU's gives exactly 1.0)
+    vec3 q = clamp(normal, -1.0, 1.0) * 127.0;
+    normal = trunc(q + sign(q) * 0.002) / 127.0;
     if (det == 0.0) {
         // a flattened display (a scale of 0): vanilla's normal matrix is the inverse of a singular matrix, its normals
         // come out NaN and are stored as 0 - lit by the ambient term only

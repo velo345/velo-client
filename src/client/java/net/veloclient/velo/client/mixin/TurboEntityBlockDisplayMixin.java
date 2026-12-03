@@ -32,9 +32,27 @@ public abstract class TurboEntityBlockDisplayMixin {
 		}
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.MinecraftClient")
+*///?} else if >=1.21.11 && <26.1 {
+// 1.21.11: block commands (block displays, TNT, minecart contents) are written by FallingBlockCommandRenderer - only the
+// first renderBlockAsEntity call (the block itself) is taken; a glowing block's outline copy stays vanilla's.
+@Mixin(net.minecraft.client.render.command.FallingBlockCommandRenderer.class)
 public abstract class TurboEntityBlockDisplayMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render",
+			at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+					target = "Lnet/minecraft/client/render/block/BlockRenderManager;renderBlockAsEntity(Lnet/minecraft/block/BlockState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;II)V",
+					ordinal = 0), require = 0)
+	private void velo$onGpu(net.minecraft.client.render.block.BlockRenderManager manager, net.minecraft.block.BlockState state,
+			net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider consumers, int light, int overlay,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+		if (!net.veloclient.velo.client.modules.performance.GpuBlockDisplays.record(state, matrices, light, overlay)) {
+			original.call(manager, state, matrices, consumers, light, overlay);
+		}
+	}
 }
-//?}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.MinecraftClient")
+public abstract class TurboEntityBlockDisplayMixin {
+	// 26.2 and 1.21.11 only (VeloMixinPlugin skips it elsewhere).
+}
+*///?}
