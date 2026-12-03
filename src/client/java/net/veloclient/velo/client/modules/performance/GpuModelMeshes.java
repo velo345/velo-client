@@ -36,6 +36,30 @@ public final class GpuModelMeshes {
 	private GpuModelMeshes() {
 	}
 
+	private static final boolean ROTATE_FAST = !"false".equals(System.getProperty("velo.gpuEntitiesFastRotate"));
+	private static final boolean ROTATE_AB = net.veloclient.velo.client.util.PerfAB.listed("rotate");
+
+	// A part's ZYX rotation. Most animated parts turn about one axis only (arms and legs swing about X, a head often just
+	// yaws): that is one sin/cos pair instead of three, and the rotation itself is the same. Called with at least one
+	// angle non-zero.
+	static void velo$rotate(org.joml.Matrix4f m, float z, float y, float x) {
+		if (ROTATE_FAST && !(ROTATE_AB && net.veloclient.velo.client.util.PerfAB.offPhase)) {
+			if (y == 0f && z == 0f) {
+				m.rotateX(x);
+				return;
+			}
+			if (x == 0f && z == 0f) {
+				m.rotateY(y);
+				return;
+			}
+			if (x == 0f && y == 0f) {
+				m.rotateZ(z);
+				return;
+			}
+		}
+		m.rotateAffineZYX(z, y, x);
+	}
+
 	//? if >=26.2 && <26.3 {
 	/*private static final int HEADER = 3;               // texels in front of the parts (light/overlay, tint, uv transform)
 	private static final int MAX_PARTS = 128;
@@ -390,7 +414,7 @@ public final class GpuModelMeshes {
 			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
 			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
 			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
-				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
+				velo$rotate(m, part.zRot, part.yRot, part.xRot);
 			}
 			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
 				m.scale(part.xScale, part.yScale, part.zScale);
@@ -1479,7 +1503,7 @@ public final class GpuModelMeshes {
 			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
 			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
 			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
-				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
+				velo$rotate(m, part.zRot, part.yRot, part.xRot);
 			}
 			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
 				m.scale(part.xScale, part.yScale, part.zScale);
@@ -2572,7 +2596,7 @@ public final class GpuModelMeshes {
 			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
 			m.translate(part.originX / 16f, part.originY / 16f, part.originZ / 16f);
 			if (part.pitch != 0f || part.yaw != 0f || part.roll != 0f) {
-				m.rotateAffineZYX(part.roll, part.yaw, part.pitch);
+				velo$rotate(m, part.roll, part.yaw, part.pitch);
 			}
 			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
 				m.scale(part.xScale, part.yScale, part.zScale);
@@ -3596,7 +3620,7 @@ public final class GpuModelMeshes {
 			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
 			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
 			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
-				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
+				velo$rotate(m, part.zRot, part.yRot, part.xRot);
 			}
 			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
 				m.scale(part.xScale, part.yScale, part.zScale);

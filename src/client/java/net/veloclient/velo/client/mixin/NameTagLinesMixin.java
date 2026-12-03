@@ -36,7 +36,7 @@ public abstract class NameTagLinesMixin {
 			return;
 		}
 		boolean vanillaTag = hasLabel(entity);
-		net.veloclient.velo.client.pvp.ServerHealth.observe(player.getId(), vanillaTag ? player.getDisplayName().getString() : null,
+		if (net.veloclient.velo.client.pvp.ServerHealth.wants(player.getId())) net.veloclient.velo.client.pvp.ServerHealth.observe(player.getId(), vanillaTag ? player.getDisplayName().getString() : null,
 				player.getName().getString());
 		List<Object> lines = NameTagLines.lines(player.getId(), true);
 		if (lines.isEmpty()) {
@@ -83,7 +83,7 @@ public abstract class NameTagLinesMixin {
 			return;
 		}
 		boolean vanillaTag = state.displayName != null;
-		net.veloclient.velo.client.pvp.ServerHealth.observe(state.id, vanillaTag ? state.displayName.getString() : null,
+		if (net.veloclient.velo.client.pvp.ServerHealth.wants(state.id)) net.veloclient.velo.client.pvp.ServerHealth.observe(state.id, vanillaTag ? state.displayName.getString() : null,
 				state.playerName == null ? null : state.playerName.getString());
 		List<Object> lines = NameTagLines.lines(state.id, state.playerName != null);
 		if (lines.isEmpty()) {
@@ -111,7 +111,7 @@ public abstract class NameTagLinesMixin {
 			return;
 		}
 		boolean vanillaTag = state.nameTag != null;
-		net.veloclient.velo.client.pvp.ServerHealth.observe(state.id, vanillaTag ? state.nameTag.getString() : null,
+		if (net.veloclient.velo.client.pvp.ServerHealth.wants(state.id)) net.veloclient.velo.client.pvp.ServerHealth.observe(state.id, vanillaTag ? state.nameTag.getString() : null,
 				state.scoreText == null ? null : state.scoreText.getString());
 		List<Object> lines = NameTagLines.lines(state.id, state.scoreText != null);
 		if (lines.isEmpty()) {
@@ -139,7 +139,7 @@ public abstract class NameTagLinesMixin {
 			return;
 		}
 		boolean vanillaTag = state.nameTag != null;
-		net.veloclient.velo.client.pvp.ServerHealth.observe(state.id, vanillaTag ? state.nameTag.getString() : null,
+		if (net.veloclient.velo.client.pvp.ServerHealth.wants(state.id)) net.veloclient.velo.client.pvp.ServerHealth.observe(state.id, vanillaTag ? state.nameTag.getString() : null,
 				state.scoreText == null ? null : state.scoreText.getString());
 		List<Object> lines = NameTagLines.lines(state.id, state.scoreText != null);
 		if (lines.isEmpty()) {
