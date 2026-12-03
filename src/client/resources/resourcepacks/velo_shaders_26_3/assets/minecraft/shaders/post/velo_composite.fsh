@@ -33,13 +33,27 @@ void main() {
     float contrast = velo_byte(VeloPack2.x, 2) * 2.0;
     float saturation = velo_byte(VeloPack2.x, 3) * 2.0;
 
-    c += texture(BloomSampler, texCoord).rgb * bloom * 0.85;
+    float vibrance = velo_byte(VeloPack4.w, 0);
+    float film = velo_byte(VeloPack4.w, 1);
+
+    // bloom as a screen blend: it brightens what's dark around a light, never clips what's already bright
+    vec3 glow = texture(BloomSampler, texCoord).rgb * bloom * 0.85;
+    c = c + glow * (1.0 - c * 0.5);
     c = rolloff(c * exposure);
+    // Film curve: an S-curve per channel (deeper shadows, brighter highlights, richer mid-tones - per channel, so
+    // colours gain saturation where it shows), with a lifted toe so nights and caves keep their detail.
+    vec3 s = c * c * (3.0 - 2.0 * c);
+    vec3 toe = c * 0.08 / (c + 0.08) * 1.08;
+    c = mix(c, max(s, min(c, toe)), film * 0.55);
     // Contrast as a power curve around mid grey: blacks stay black instead of being crushed (a linear
     // curve around 0.5 took dark nights and caves down to nothing).
     c = clamp(pow(max(c, 0.0) / 0.45, vec3(contrast)) * 0.45, 0.0, 1.0);
     float l = velo_luma(c);
     c = max(mix(vec3(l), c, saturation), 0.0);
+    // Vibrance: muted colours (grass in shade, haze, water) gain the most, already vivid ones and skin tones little.
+    float hi = max(c.r, max(c.g, c.b));
+    float chroma = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3);
+    c = max(mix(vec3(velo_luma(c)), c, 1.0 + vibrance * 0.6 * (1.0 - chroma)), 0.0);
 
     // Filmic split tone: cool shadows, warm highlights (scaled with the grading strength).
     float grade = clamp(abs(contrast - 1.0) * 2.0 + abs(saturation - 1.0) * 2.0, 0.0, 1.0);

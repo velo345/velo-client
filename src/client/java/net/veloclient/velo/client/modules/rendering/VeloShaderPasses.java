@@ -9,7 +9,12 @@ package net.veloclient.velo.client.modules.rendering;
 /*public final class VeloShaderPasses {
 
 	private static final net.minecraft.resources.Identifier GRADE_CHAIN = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders");
-	private static final net.minecraft.resources.Identifier LIGHT_CHAIN = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light");
+	// One light chain per quality (Low/Medium/High/Ultra): the buffers' resolutions live in the chain files.
+	private static final net.minecraft.resources.Identifier[] LIGHT_CHAINS = {
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_low"),
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_medium"),
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light"),
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_ultra")};
 	private static boolean failed;
 	private static boolean missingLogged;
 	private static boolean entityShadowsFailed;
@@ -48,7 +53,9 @@ package net.veloclient.velo.client.modules.rendering;
 				net.veloclient.velo.VeloClient.LOGGER.error("Velo Shaders: entity shadows failed - off for this session", t);
 			}
 		}
-		process(LIGHT_CHAIN, main, pool);
+		net.minecraft.resources.Identifier chain = LIGHT_CHAINS[Math.min(VeloShadersModule.qualityLevel(), 3)];
+		// a pack from before the quality chains existed (only the High chain) still works
+		process(VeloShaderCompat.postChainLoaded(chain) ? chain : LIGHT_CHAINS[2], main, pool);
 	}
 
 	public static void grade(com.mojang.blaze3d.pipeline.RenderTarget main, com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {

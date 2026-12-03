@@ -206,6 +206,19 @@ vec3 velo_light_dir() {
 }
 
 
+// The chunk meshes carry vanilla's fixed face shading in their vertex colour (top 1.0, north/south 0.8, east/west 0.6,
+// bottom 0.5). Velo lights each face by the real sun, so that shade came on top and every side face ended up far too
+// dark (the "dull" look). Axis-aligned faces get it divided out again; ambient occlusion in the colour stays.
+// Plants (crossed quads, not axis-aligned) and the nether (vanilla shades it differently) are left alone.
+vec3 velo_unshade(vec3 tint, vec3 n) {
+    vec3 a = abs(n);
+    if (velo_dimension() == 1u || max(a.x, max(a.y, a.z)) < 0.97) {
+        return tint;
+    }
+    float shade = a.y > 0.97 ? (n.y > 0.0 ? 1.0 : 0.5) : a.z > 0.97 ? 0.8 : 0.6;
+    return min(tint / shade, vec3(1.0));
+}
+
 // ---- Velo light model --------------------------------------------------------------------------
 // The chunk shaders light every texel themselves (instead of vanilla's colourless lightmap):
 // ambient sky light + sunlight (moonlight) + block light, each with its own colour per time of day.
@@ -217,9 +230,9 @@ vec3 velo_light_dir() {
 vec3 velo_sunlight() {
     float h = VeloSun.y;
     float warmth = velo_sun_warmth();
-    vec3 noon = vec3(1.0, 0.93, 0.82);
-    vec3 golden = mix(noon, vec3(1.0, 0.70, 0.42), 0.5 + warmth * 0.5);
-    vec3 horizon = mix(golden, vec3(1.0, 0.46, 0.20), warmth);
+    vec3 noon = vec3(1.0, 0.94, 0.84);
+    vec3 golden = mix(noon, vec3(1.0, 0.68, 0.38), 0.5 + warmth * 0.5);
+    vec3 horizon = mix(golden, vec3(1.0, 0.44, 0.17), warmth);
     vec3 sun = mix(horizon, golden, smoothstep(0.0, 0.18, h));
     sun = mix(sun, noon, smoothstep(0.18, 0.55, h));
     vec3 moon = vec3(0.42, 0.55, 0.92) * (0.28 + velo_night_brightness() * 0.35);
@@ -231,8 +244,8 @@ vec3 velo_sunlight() {
 vec3 velo_skylight() {
     float day = VeloSun.w;
     float dusk = 1.0 - smoothstep(0.0, 0.3, abs(VeloSun.y));
-    vec3 dayAmbient = vec3(0.50, 0.62, 0.86);
-    vec3 duskAmbient = vec3(0.58, 0.50, 0.66);
+    vec3 dayAmbient = vec3(0.46, 0.62, 0.98);
+    vec3 duskAmbient = vec3(0.62, 0.50, 0.72);
     vec3 nightAmbient = vec3(0.13, 0.17, 0.32) * (0.55 + velo_night_brightness() * 0.9);
     vec3 ambient = mix(nightAmbient, mix(dayAmbient, duskAmbient, dusk * 0.7), day);
     return mix(ambient, vec3(velo_luma(ambient)) * 0.8, VeloSky.a * 0.6);
@@ -260,7 +273,7 @@ vec4 velo_shade(vec3 albedo, vec2 light, float ndl) {
     // By day most light is direct sun, so shade and cast shadows read clearly; at night the sky's
     // ambient keeps its share (nights stay readable).
     float day = VeloSun.w;
-    vec3 ambient = velo_skylight() * skyCurve * mix(0.62, 0.34, day) * (0.7 + 0.3 * velo_side_shading_soft(ndl));
+    vec3 ambient = velo_skylight() * skyCurve * mix(0.62, 0.42, day) * (0.72 + 0.28 * velo_side_shading_soft(ndl));
     vec3 sun = velo_sunlight() * skyCurve * skyCurve * max(ndl, 0.0) * mix(0.58, 0.88, day);
     uint dimension = velo_dimension();
     if (dimension != 0u) {
@@ -278,6 +291,16 @@ vec4 velo_shade(vec3 albedo, vec2 light, float ndl) {
     vec3 withoutSun = velo_light_curve(total - sun);
     float sunShare = clamp(1.0 - velo_luma(withoutSun) / max(velo_luma(mapped), 1e-4), 0.0, 1.0);
     return vec4(albedo * mapped, sunShare);
+}
+
+// Leaves and plants let sunlight through: seen against the sun they glow, and their faces turned away from it still
+// catch some of it. Folded into the sun term (the facing), so the light pass still takes it away in shadow.
+float velo_foliage_ndl(float ndl, vec3 relPos, float amount) {
+    vec3 toCamera = normalize(-relPos);
+    vec3 l = velo_light_dir();
+    float behind = pow(clamp(dot(-toCamera, l), 0.0, 1.0), 4.0);
+    float through = clamp(-ndl, 0.0, 1.0);
+    return max(ndl, (behind * 0.8 + through * 0.3) * amount);
 }
 
 #ifndef VELO_VERTEX
@@ -334,7 +357,11 @@ vec3 velo_fog(vec3 color, vec3 relPos, vec3 fogColor, float skyLight) {
 
 vec3 velo_sky_reflection(vec3 dir, vec3 fogColor) {
     float up = clamp(dir.y, 0.0, 1.0);
-    vec3 sky = mix(fogColor, VeloSky.rgb, smoothstep(0.0, 0.55, up));
+    // the horizon takes the fog colour (sunset glow), higher up the sky's own blue - a little deeper and more saturated
+    // than the sky itself, the way water and glass show it
+    vec3 horizon = mix(fogColor, VeloSky.rgb, 0.35);
+    vec3 sky = mix(horizon, VeloSky.rgb * 0.9, smoothstep(0.0, 0.4, up));
+    sky = max(mix(vec3(velo_luma(sky)), sky, 1.3), 0.0);
     // a soft sun halo in the reflection
     float mu = max(dot(dir, velo_sun_dir()), 0.0);
     sky += velo_sun_color() * pow(mu, 24.0) * 0.35 * VeloSun.w;
@@ -407,13 +434,16 @@ vec4 velo_water(float alpha, vec3 lightColor, vec3 relPos, vec3 n0, vec2 light, 
     float shine = pow(rl, 700.0) * 7.0 + pow(rl, 70.0) * 0.22;
     vec3 glint = mix(vec3(0.55, 0.65, 0.95) * 0.3, velo_sun_color(), day) * shine * light.y * light.y * (1.0 - VeloSky.a);
 
-    // body: the chosen water colour under the scene's light, deeper looking straight down
-    vec3 body = velo_water_color() * lightColor * mix(0.22, 0.42, 1.0 - ndv);
+    // body: the chosen water colour under the scene's light - brighter and more turquoise at grazing angles
+    vec3 tint = velo_water_color();
+    vec3 body = mix(tint, tint * vec3(0.55, 1.05, 1.0), 1.0 - ndv) * lightColor * mix(0.34, 0.58, 1.0 - ndv);
+    // the reflection takes a little of the water's own colour (it never mirrors the sky perfectly)
+    skyRef = mix(skyRef, skyRef * normalize(tint + 0.25) * 1.5, 0.3);
     vec3 color = mix(body, skyRef, fresnel * refl) + glint * refl;
     color = mix(color, lightColor * 0.95, foam * 0.85);
 
     float clarity = velo_water_clarity();
-    float a = mix(alpha * 0.85, alpha * 0.35, clarity);
+    float a = mix(alpha * 0.92, alpha * 0.5, clarity);
     a = mix(a, 1.0, max(fresnel * refl, foam * 0.6));
     a = clamp(a + velo_luma(glint) * refl, 0.0, 1.0);
     return vec4(color, a);

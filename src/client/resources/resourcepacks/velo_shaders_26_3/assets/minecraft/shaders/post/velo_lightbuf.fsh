@@ -34,9 +34,15 @@ float sun_visibility(vec3 p, vec3 n, vec3 l, float noise) {
     vec3 pos = p + n * (0.03 + dist * 0.002);
     float stepLen = 0.1 + dist * 0.004;
     pos += l * stepLen * noise;
-    for (int i = 0; i < 24; i++) {
+    // fewer steps on lower quality, growing faster so the ray still reaches about as far
+    int steps = max(velo_count(VeloPack4.y, 3), 4);
+    float grow = 1.0 + 0.18 * 24.0 / float(steps);
+    for (int i = 0; i < 40; i++) {
+        if (i >= steps) {
+            break;
+        }
         pos += l * stepLen;
-        stepLen *= 1.18;
+        stepLen *= grow;
         vec2 uv = project(pos);
         if (!on_screen(uv) || pos.z > -0.05) {
             break;
@@ -55,9 +61,17 @@ float ambient_occlusion(vec3 p, vec3 n, float noise) {
     vec3 b = cross(n, t);
     float radius = 0.7;
     float occlusion = 0.0;
-    for (int i = 0; i < 6; i++) {
+    int samples = velo_count(VeloPack4.y, 0);
+    if (samples <= 0) {
+        return 1.0;
+    }
+    float count = float(samples);
+    for (int i = 0; i < 16; i++) {
+        if (i >= samples) {
+            break;
+        }
         float a = (float(i) + noise) * 2.39996;      // golden angle spiral
-        float r = (float(i) + 0.5) / 6.0;
+        float r = (float(i) + 0.5) / count;
         vec3 dir = normalize(t * cos(a) * r + b * sin(a) * r + n * (1.0 - r * 0.7));
         vec3 s = p + dir * radius * mix(0.25, 1.0, r);
         vec2 uv = project(s);
@@ -68,7 +82,7 @@ float ambient_occlusion(vec3 p, vec3 n, float noise) {
         float range = smoothstep(0.0, 1.0, radius / max(abs(p.z - sceneZ), 0.001));
         occlusion += (sceneZ > s.z + 0.06 ? 1.0 : 0.0) * range;
     }
-    return 1.0 - occlusion / 6.0;
+    return 1.0 - occlusion / count;
 }
 
 // One sun shadow map: 1 = lit, 0 = shadowed, -1 = outside it. radius: its half-size in blocks.
@@ -90,8 +104,13 @@ float shadow_lookup(sampler2D map, mat4 shadowMat, float radius, float size, vec
     float angle = noise * 6.2831853;
     float blockers = 0.0;
     float blockerDepth = 0.0;
-    for (int i = 0; i < 8; i++) {
-        float r = sqrt((float(i) + 0.5) / 8.0) * 7.0;
+    int search = max(velo_count(VeloPack4.y, 1), 2);
+    int taps = max(velo_count(VeloPack4.y, 2), 2);
+    for (int i = 0; i < 16; i++) {
+        if (i >= search) {
+            break;
+        }
+        float r = sqrt((float(i) + 0.5) / float(search)) * 7.0;
         float a = float(i) * 2.39996 + angle;
         float d = texture(map, uv + vec2(cos(a), sin(a)) * r * texel).r;
         bool blocks = rev ? d > ref + bias : d < ref - bias;
@@ -108,13 +127,16 @@ float shadow_lookup(sampler2D map, mat4 shadowMat, float radius, float size, vec
     float gap = abs(blockerDepth - ref) * 256.0;
     float penumbra = clamp(gap * 0.018 / texelBlocks, 0.75, 9.0);
     float lit = 0.0;
-    for (int i = 0; i < 12; i++) {
-        float r = sqrt((float(i) + 0.5) / 12.0) * penumbra;
+    for (int i = 0; i < 24; i++) {
+        if (i >= taps) {
+            break;
+        }
+        float r = sqrt((float(i) + 0.5) / float(taps)) * penumbra;
         float a = float(i) * 2.39996 + angle;
         float d = texture(map, uv + vec2(cos(a), sin(a)) * r * texel).r;
         lit += rev ? (ref + bias >= d ? 1.0 : 0.0) : (ref - bias <= d ? 1.0 : 0.0);
     }
-    lit /= 12.0;
+    lit /= float(taps);
     // fade out towards the map's edge
     vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - uv);
     return mix(1.0, lit, edge.x * edge.y);
