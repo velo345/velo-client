@@ -651,35 +651,9 @@ $$(".tilt-big").forEach((frame) => {
 	host.addEventListener("pointerleave", () => { host.style.removeProperty("--try"); host.style.removeProperty("--trx"); });
 });
 
-// ---- Countdown to Velo Client 1.0 (out of beta) ----
-$$("[data-launch]").forEach((box) => {
-	const at = Date.parse(box.dataset.launch);
-	if (!at) return;
-	const set = (k, v) => { const n = box.querySelector(`[data-lc="${k}"]`); if (n) n.textContent = v; };
-	const tick = () => {
-		const left = at - Date.now();
-		if (left <= 0) {
-			box.classList.add("done");
-			box.querySelector("[data-lc-label]").textContent = "Velo Client 1.0 is here";
-			box.querySelector("[data-lc-units]").hidden = true;
-			box.querySelector("[data-lc-note]").textContent = "Out of beta - download it free.";
-			return false;
-		}
-		const s = Math.floor(left / 1000);
-		set("d", Math.floor(s / 86400));
-		set("h", String(Math.floor(s / 3600) % 24).padStart(2, "0"));
-		set("m", String(Math.floor(s / 60) % 60).padStart(2, "0"));
-		set("s", String(s % 60).padStart(2, "0"));
-		return true;
-	};
-	if (tick()) {
-		const id = setInterval(() => { if (!tick()) clearInterval(id); }, 1000);
-	}
-});
-
-// ---- Launch week gift: hidden once the server says the offer is over ----
+// ---- Welcome coins for new players: hidden once the server says the offer is over ----
 (async () => {
-	const boxes = $$("[data-launch-gift], .lc-gift");
+	const boxes = $$("[data-launch-gift]");
 	if (!boxes.length) return;
 	try {
 		const r = await fetch(`${API}/v1/store/catalog`);
