@@ -141,6 +141,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.devtools.DrawerBench.register();
 		net.veloclient.velo.client.devtools.FullBrightTest.register();
 		net.veloclient.velo.client.devtools.PortSmoke.register();
+		net.veloclient.velo.client.devtools.LockerSmoke.register();
 		net.veloclient.velo.client.devtools.TierTagTest.register();
 		net.veloclient.velo.client.util.PerfTelemetry.register();
 		net.veloclient.velo.client.util.FontWarmup.register();

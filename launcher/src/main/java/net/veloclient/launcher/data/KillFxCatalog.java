@@ -166,6 +166,7 @@ public final class KillFxCatalog {
 
 	/** Equips a kill effect - from the Store or a free one; null plays none. The game picks it up the next time it starts. */
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "killfx");
 		JsonObject o = read();
 		if (id == null) {
 			o.add("effectId", com.google.gson.JsonNull.INSTANCE);

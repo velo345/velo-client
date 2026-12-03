@@ -397,6 +397,7 @@ public final class WingsCatalog {
 
 	/** Equips a pair (null takes them off) - the game picks it up the next time it starts. */
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "wings");
 		JsonObject o = read();
 		if (id == null) {
 			o.add("wingsId", com.google.gson.JsonNull.INSTANCE);

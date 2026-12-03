@@ -145,6 +145,16 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		return wearTab ? WEAR_TAB : aurasTab ? 3 : wingsTab ? 2 : 1;
 	}
 
+	/** The launcher changed what you wear while this is open: picks follow the new equips, marks redraw. */
+	@Override
+	public void lockerChangedOutside() {
+		selectedId = null;
+		selectedWings = null;
+		selectedAura = null;
+		selectedWear = null;
+		layoutContent();
+	}
+
 	@Override
 	protected void selectHeaderTab(int index) {
 		if (index == 0 || index == 4 || index == EMOTES_TAB || index == KILLFX_TAB || index >= BUILT_IN_TABS) {

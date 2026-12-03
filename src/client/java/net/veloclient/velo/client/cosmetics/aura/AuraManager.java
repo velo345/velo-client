@@ -163,6 +163,9 @@ public final class AuraManager {
 		}
 		equippedId = id;
 		save();
+		if (id != null) {
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("aura");   // equipped means visible: Auras + Show My Aura on
+		}
 		return true;
 	}
 
