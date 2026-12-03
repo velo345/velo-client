@@ -32,7 +32,7 @@ import java.util.WeakHashMap;
  * The 0.9.7 pause menu over the blurred game: on the left "Paused", a big "Back to game", one glass panel with
  * every menu entry (Velo menu, Advancements, Statistics, Store, Options, Friends, Report a bug, then whatever the
  * server adds - custom options, server links, quick actions, LAN - and buttons other mods put into the menu), and
- * Disconnect at the bottom; on the right the server you're on (ping, session, FPS, players), your quick toggles,
+ * Disconnect right under the menu panel; on the right the server you're on (ping, session, FPS, players), your quick toggles,
  * your party and "Save the last seconds as a clip".
  *
  * <p>Other mods: as on the title screen, real buttons stay real widgets, only moved and painted. Buttons a mod
@@ -489,7 +489,8 @@ public final class PauseMenu {
 		}
 
 		if (leave != null) {
-			int ly = height - top - leaveH;
+			// right under the menu panel (anchored top-left with it), not at the bottom of the screen
+			int ly = Math.min(y + needed + 6, height - top - leaveH);
 			place(leave, colX, ly, colW, leaveH);
 			GLASS_RECTS.add(new int[] {colX + MenuKit.sinkOffsetX, ly, colW, leaveH, leaveH / 2});
 			float hover = MenuKit.hover(leave, hovered(mouseX, mouseY, leave));
