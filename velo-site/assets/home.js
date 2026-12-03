@@ -35,17 +35,21 @@
 		const grid = $("[data-intro-grid]");
 		if (grid) {
 			// Read the viewport once, before any style is written.
-			const vw = innerWidth, vh = innerHeight, cell = vw < 700 ? 54 : 80;
-			const cols = Math.ceil(vw / cell), rows = Math.ceil(vh / cell);
+			// Only the letters break in: the blocks cover just the word's box, black on the black hero, so the ones over
+			// empty space never show and the rest of the page is there at once.
+			const box = word.firstElementChild.getBoundingClientRect();
+			const cell = Math.max(14, Math.round(box.height / 7));
+			const cols = Math.ceil(box.width / cell), rows = Math.ceil(box.height / cell);
+			Object.assign(grid.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${cols * cell}px`, height: `${rows * cell}px`, right: "auto", bottom: "auto" });
 			grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
 			grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
 			const ox = cols / 2, oy = rows / 2, far = Math.hypot(ox, oy);
 			const frag = document.createDocumentFragment();
 			for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
 				const i = document.createElement("i");
-				i.style.setProperty("--t", `${((Math.hypot(x + 0.5 - ox, y + 0.5 - oy) / far) * 0.6 + Math.random() * 0.06).toFixed(3)}s`);
+				i.style.setProperty("--t", `${((Math.hypot(x + 0.5 - ox, y + 0.5 - oy) / far) * 0.5 + Math.random() * 0.08).toFixed(3)}s`);
 				i.style.setProperty("--r", `${(Math.random() * 20 - 10).toFixed(1)}deg`);
-				i.style.setProperty("--fy", `${(Math.random() * 26).toFixed(0)}px`);
+				i.style.setProperty("--fy", `${(Math.random() * cell * 0.4).toFixed(0)}px`);
 				i.style.animationPlayState = "paused";
 				frag.append(i);
 			}
