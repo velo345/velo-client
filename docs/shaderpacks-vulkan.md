@@ -88,7 +88,7 @@ In game (26.2 Vulkan, RTX 3060, `ShaderBench` scenes lake/forest; screenshots in
 | Sildur's Vibrant 2.02 Extreme | READY | terrain lighting, sky and clouds right and vivid; water drawn far too bright/white |
 | BSL 10.1.8 | PARTIAL | its terrain lighting, fog and screen-space water reflections show; colours hazy, no shadows |
 | MakeUp Ultra Fast 9.6b | READY | water with reflections right; terrain black (lighting input missing - not found yet) |
-| Complementary Reimagined r5.10 | PARTIAL | screen white - not usable |
+| Complementary Reimagined r5.10 | PARTIAL | after the biome-uniform fix: water with reflections and sky render, terrain grey in heavy fog; forest scene still white - not usable yet |
 
 No pack crashed or logged a pipeline/compile failure; every failure path falls back to the normal picture with a toast.
 "READY" only means nothing the screen passes read is left unwritten - it does not promise the pack looks right, which is
