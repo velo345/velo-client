@@ -172,10 +172,21 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 - **Sky, clouds, weather programs.** Same route as entities (`core/sky`, `core/clouds`, `core/rain_snow`), after it.
   Until then the pack's screen passes paint their own sky over vanilla's for sky pixels (Complementary, Sildur's,
   MakeUp do), and `clouds=off` hides vanilla's clouds.
-- **26.3.** The runtime is 26.2-only (blaze3d moved to `com.mojang.renderpearl` in 26.3, Sodium's 26.3 mixin branches
-  have no pack hooks yet). Port = a 26.3 copy of `shaderpack/java/.../runtime` with the 26.3 imports (Stonecutter does
-  not touch `shaderpack/`), the pack hooks added to the 26.3 branches of VeloShadowTargetMixin/VeloShadowSodiumMixin,
-  and `dev.java.srcDir(shaderpack/java)` enabled for 26.3 in build.gradle.kts.
+- **26.3.** The runtime is 26.2-only. Tried 2026-12-03 (round 3): a gradle `Sync` copy of `shaderpack/java` into
+  `build/generated/shaderpack263` with the package renames (blaze3d `buffers/GpuFormat/IndexType/PrimitiveTopology/
+  CompareOp/pipeline.*/shaders.*/systems.{CommandEncoder,RenderPass,RenderPassDescriptor,GpuDevice}/textures.*/vertex.*`
+  -> `com.mojang.renderpearl.api.{buffers,pipeline,commands,device,textures,vertex}`; RenderTarget, RenderSystem,
+  NativeImage stay) compiles the pure part but ~120 errors in the runtime remain, because the API itself changed:
+  `RenderPass.bindTexture` -> `setUniform(name, view, sampler)`; `setPipeline(CompiledRenderPipeline)`;
+  `BindGroupLayout.Builder` has no `withSampler` (samplers are uniforms of a sampler type); `GpuDevice.precompilePipeline`
+  -> `compilePipeline(pipeline, ShaderSource, Executor)` returning a future (async compile built in - SpirvCache can
+  go); `ShaderSource` is an AutoCloseable with `getShader` + `getInclude`; `RenderPassDescriptor` builder changed;
+  `RenderPipelines.getStaticPipelines`, `getColorTargetState`, `OutputTarget`, `RenderSystem.output*TextureOverride`,
+  `PreparedRenderType.outputTarget()` are gone (26.3 has its own render-type/output path), Sodium 26.3 renders in
+  prepare()/render() with OIT/multidraw. So the port = a thin GPU facade (bind texture, set pipeline, open MRT pass,
+  compile) with a 26.2 and a 26.3 implementation, the runtime written against the facade, the 26.3 entity hook on
+  its new render-type draw, and the pack hooks in the 26.3 branches of VeloShadowTargetMixin/VeloShadowSodiumMixin.
+  Estimate: a full day. Not started beyond the experiment (reverted).
 - Compute (`shadowcomp`, `prepare` compute), geometry stages, image load/store, `sampler3D`, per-buffer `scale`/`size`,
   `dh_*`/voxel programs, `texture.*` raw (.dat) textures and resource-location textures.
 
