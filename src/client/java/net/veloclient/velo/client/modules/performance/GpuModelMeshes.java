@@ -3684,6 +3684,10 @@ public final class GpuModelMeshes {
 			}
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			String name = device.getRenderer();
+			// Velo's own Vulkan renderer on 26.1: like on 1.21.11, opt-in until measured never worse there
+			if (device.getBackendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && !Boolean.getBoolean("velo.gpuEntitiesVk")) {
+				return "Velo Vulkan renderer (opt-in: -Dvelo.gpuEntitiesVk=true)";
+			}
 			if (!AutoVulkan.goodVulkanGpu(name)) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
 				return "not a known dedicated GPU (" + name + ")";

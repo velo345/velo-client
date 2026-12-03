@@ -75,25 +75,27 @@ val dev: SourceSet = sourceSets.create("dev") {
 	compileClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].compileClasspath
 	runtimeClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].runtimeClasspath
 }
-// Velo's own Vulkan renderer (vulkan/, 1.21.11 only, ships only in dev builds, off unless -Dvelo.vulkan=true).
-// Outside src/ on purpose: Stonecutter never rewrites it, and no other version compiles it.
-val veloVulkan = sc.current.version == "1.21.11"
+// Velo's own Vulkan renderer (vulkan/ for 1.21.11, vulkan/java261 for 26.1 - 26.1's pluggable GpuBackend; ships only in
+// dev builds). Outside src/ on purpose: Stonecutter never rewrites it, and no other version compiles it.
+val veloVulkan = sc.current.version == "1.21.11" || sc.current.version == "26.1"
 if (veloVulkan) {
-	dev.java.srcDir(rootProject.file("vulkan/java"))
-	dev.resources.srcDir(rootProject.file("vulkan/resources"))
+	val vk261 = sc.current.version == "26.1"
+	dev.java.srcDir(rootProject.file(if (vk261) "vulkan/java261" else "vulkan/java"))
+	dev.resources.srcDir(rootProject.file(if (vk261) "vulkan/resources261" else "vulkan/resources"))
+	// exactly the LWJGL the game ships (3.3.3 on 1.21.11, 3.4.1 on 26.1)
+	val lwjgl = if (vk261) "3.4.1" else "3.3.3"
 	dependencies {
-		// exactly the LWJGL the game ships
 		for (module in listOf("lwjgl-vulkan", "lwjgl-shaderc", "lwjgl-vma")) {
-			"devImplementation"("org.lwjgl:$module:3.3.3")
+			"devImplementation"("org.lwjgl:$module:$lwjgl")
 			if (veloDev) {
-				"include"("org.lwjgl:$module:3.3.3")
+				"include"("org.lwjgl:$module:$lwjgl")
 			}
 		}
 		for (module in listOf("lwjgl-shaderc", "lwjgl-vma")) {
 			for (platform in listOf("natives-linux", "natives-windows")) {
-				"devRuntimeOnly"("org.lwjgl:$module:3.3.3:$platform")
+				"devRuntimeOnly"("org.lwjgl:$module:$lwjgl:$platform")
 				if (veloDev) {
-					"include"("org.lwjgl:$module:3.3.3:$platform")
+					"include"("org.lwjgl:$module:$lwjgl:$platform")
 				}
 			}
 		}
@@ -154,6 +156,10 @@ dependencies {
 		// Velo Turbo's Sodium tweaks on 1.21.11 (the build the launcher installs there)
 		modCompileOnly("maven.modrinth:sodium:mc1.21.11-0.8.15-beta.1-fabric")
 	}
+	if (sc.current.version == "26.1") {
+		// What the launcher installs for 26.1 - Velo's own Vulkan renderer (vulkan/java261) drives its terrain.
+		modCompileOnly("maven.modrinth:sodium:mc26.1.1-0.8.9-fabric")
+	}
 	if (sc.current.version == "26.2") {
 		modCompileOnly("maven.modrinth:sodium:mc26.2-0.9.2-fabric")
 	}
@@ -178,7 +184,7 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 	inputs.property("javaVersion", javaVersion)
 	// The dev build's own mixins (src/dev/resources/velo-dev.mixins.json) are only listed in a dev jar.
 	var devMixins = if (veloDev && rootProject.file("src/dev/resources/velo-dev.mixins.json").exists()) ",\n\t\t\"velo-dev.mixins.json\"" else ""
-	if (veloDev && sc.current.version == "1.21.11") {
+	if (veloDev && (sc.current.version == "1.21.11" || sc.current.version == "26.1")) {
 		devMixins += ",\n\t\t\"velo-vulkan.mixins.json\""
 	}
 	inputs.property("devMixins", devMixins)
