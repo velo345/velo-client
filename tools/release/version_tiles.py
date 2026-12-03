@@ -796,7 +796,72 @@ def scene_263():
     post(bloom=0.45, threshold=1.0)
 
 
-SCENES = {"1.8.9": scene_189, "1.9.4": scene_194, "1.21.1": scene_1211, "1.21.10": scene_12110, "1.21.11": scene_12111,
+def scene_1214():
+    """1.21.4 - the Garden Awakens: a pale garden at dusk, pale oaks with hanging moss, a creaking heart glowing in its
+    trunk, open eyeblossoms and resin."""
+    moss = B("block/pale_moss_block", rough=1.0)
+    tops = island(0, 3, 11, 7, 5, moss, B("block/dirt"), B("block/stone"), seed=1214, rough=1.0)
+    log = B("block/pale_oak_log_top", "block/pale_oak_log", rough=0.85)
+    leaves = B("block/pale_oak_leaves", alpha=True)
+    heart = B("block/creaking_heart_top_active", "block/creaking_heart_active", emit=3.0, emit_mask=True, rough=0.8)
+
+    def pale_oak(x, y, h, with_heart=False):
+        zt = max(tops.get((x + dx, y + dy), 0) for dx in (0, 1) for dy in (0, 1))
+        for dx in (0, 1):
+            for dy in (0, 1):
+                for k in range(tops.get((x + dx, y + dy), zt) + 1, zt + h + 1):
+                    put(x + dx, y + dy, k, log)
+        if with_heart:
+            put(x, y, zt + 3, heart)
+            point((x + 0.5, y - 0.4, zt + 3.5), 0xFF8A2A, 160, 0.25)
+        top = zt + h
+        for dz in range(-1, 3):
+            r = 3 if dz < 1 else 2
+            for dx in range(-r, r + 2):
+                for dy in range(-r, r + 2):
+                    if abs(dx - 0.5) + abs(dy - 0.5) <= r + 1.2 - max(0, dz) and random.random() > 0.1:
+                        if (x + dx, y + dy, top + dz) not in WORLD:
+                            put(x + dx, y + dy, top + dz, leaves)
+        # moss hanging from the canopy's underside
+        for dx in range(-r - 1, r + 3):
+            for dy in range(-r - 1, r + 3):
+                if WORLD.get((x + dx, y + dy, top - 1)) is leaves and random.random() < 0.35:
+                    n = random.randint(1, 2)
+                    for k in range(n):
+                        cross(x + dx, y + dy, top - 2 - k, "block/pale_hanging_moss_tip" if k == n - 1 else "block/pale_hanging_moss", scale=0.9)
+
+    pale_oak(-7, 6, 7)
+    pale_oak(4, 7, 8, with_heart=True)
+    pale_oak(-2, 9, 6)
+    for (x, y), z in tops.items():
+        if WORLD.get((x, y, z + 1)):
+            continue
+        r = random.random()
+        if r < 0.08:
+            cross(x, y, z + 1, "block/open_eyeblossom", scale=0.8, emit=1.5)
+            if random.random() < 0.4:
+                point((x + 0.5, y + 0.5, z + 1.6), 0xFFA040, 6, 0.1)
+        elif r < 0.14:
+            cross(x, y, z + 1, "block/closed_eyeblossom", scale=0.8)
+        elif r < 0.28:
+            quad("pale_moss_carpet", [(x, y, z + 1.02), (x + 1, y, z + 1.02), (x + 1, y + 1, z + 1.02), (x, y + 1, z + 1.02)],
+                 mat("block/pale_moss_carpet", alpha=True, rough=1.0))
+    # resin: a small brick plinth with clumps on it
+    rb = B("block/resin_bricks", rough=0.5)
+    zt = tops.get((0, 1), 0)
+    put(0, 1, zt + 1, rb)
+    item("item/resin_clump", (0.5, 0.5, zt + 2.35), rot=(0, 0, 20), size=0.9, emit=0.6, rough=0.4)
+    item("item/resin_brick", (1.6, 0.0, tops.get((1, 0), 0) + 1.25), rot=(-15, 0, -30), size=0.7, rough=0.45)
+    build_world()
+    sky_gradient(0x2A3448, 0x8D96A8, ground=0x4A505A, strength=0.8, sun_dir=(-0.5, 0.8, 0.15), sun_glow=0x9AA6BE)
+    sun(14, -150, 2.6, 0xC8D2E8, angle=3.0)
+    area((-10, -18, 10), (0, 4, 2), 0xAFBCD6, 1700, size=14)
+    haze_box((0, 6, 3), (60, 44, 18), 0.005, 0xC9CFDA, anisotropy=0.4)
+    camera((-2.0, -18.0, 6.5), (0.6, 4.5, 4.4), lens=30, fstop=4.5)
+    post(bloom=0.6, threshold=0.8, exposure=0.5)
+
+
+SCENES = {"1.8.9": scene_189, "1.9.4": scene_194, "1.21.1": scene_1211, "1.21.4": scene_1214, "1.21.10": scene_12110, "1.21.11": scene_12111,
           "26.1": scene_261, "26.2": scene_262, "26.3": scene_263}
 SCENES[VERSION]()
 sc.render.filepath = OUT
