@@ -285,12 +285,14 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		prewarmCompiled = 0;
 		var global = net.minecraft.client.renderer.ShaderDefines.builder().define("gl_VertexID", "gl_VertexIndex")
 				.define("gl_InstanceID", "gl_InstanceIndex").build();
-		List<String[]> jobs = new ArrayList<>();
+		// one job per distinct source (many pipelines share a wrapped program)
+		Map<String, String[]> unique = new java.util.LinkedHashMap<>();
 		for (Map.Entry<net.minecraft.resources.Identifier, String> e : r.sources().entrySet()) {
 			String path = e.getKey().getPath();
-			jobs.add(new String[] {com.mojang.blaze3d.preprocessor.GlslPreprocessor.injectDefines(e.getValue(), global),
-					path.endsWith("_f") ? "f" : "v", e.getKey().toDebugFileName()});
+			String full = com.mojang.blaze3d.preprocessor.GlslPreprocessor.injectDefines(e.getValue(), global);
+			unique.putIfAbsent(full, new String[] {full, path.endsWith("_f") ? "f" : "v", e.getKey().toDebugFileName()});
 		}
+		List<String[]> jobs = new ArrayList<>(unique.values());
 		prewarmTotal = jobs.size();
 		var cache = spirv();
 		long uncached = jobs.stream().filter(j -> !cache.has(j[0])).count();

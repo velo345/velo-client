@@ -23,7 +23,7 @@ public final class EntityWrapper {
 	private static final Set<String> ATTRIBUTES = Set.of("velo_Vertex", "velo_Color", "velo_MultiTexCoord0", "velo_MultiTexCoord1",
 			"velo_MultiTexCoord2", "velo_Normal", "mc_Entity", "mc_midTexCoord", "at_tangent", "at_midBlock", "at_velocity",
 			"blockEntityId", "vaPosition", "vaColor", "vaUV0", "vaUV1", "vaUV2", "vaNormal");
-	private static final Pattern IN_DECL = Pattern.compile("(?m)^\\s*(?:layout\\s*\\([^)]*\\)\\s*)?(?:flat\\s+)?in\\s+(\\w+)\\s+(\\w+)\\s*;");
+	private static final Pattern IN_DECL = Pattern.compile("(?m)^[ \\t]*(?:layout[ \\t]*\\([^)\\n]*\\)[ \\t]*)?(?:flat[ \\t]+)?in[ \\t]+(\\w+)[ \\t]+(\\w+)[ \\t]*;");
 	private static final Pattern BLOCK = Pattern.compile("layout\\(std140\\) uniform " + TranslatedProgram.BLOCK_NAME + " \\{\\n(.*?)\\n\\};\\n",
 			Pattern.DOTALL);
 

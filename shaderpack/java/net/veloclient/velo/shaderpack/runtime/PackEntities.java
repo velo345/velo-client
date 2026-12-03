@@ -139,6 +139,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	/** The same vanilla pipelines while the hand is drawn (gbuffers_hand / _water). */
 	private final Map<RenderPipeline, Entry> handEntries = new IdentityHashMap<>();
 	private final Map<String, Program> programs = new HashMap<>();
+	private final Map<String, String> vertexWraps = new HashMap<>();
+	private final Map<String, String> fragmentWraps = new HashMap<>();
 	private final MappableRingBuffer extra;
 	private long extraFrame = -1;
 	private boolean failed;
@@ -252,8 +254,13 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		boolean textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
 		boolean alphaTest = alwaysAlphaTest || defines.values().containsKey("ALPHA_CUTOUT") || defines.flags().contains("ALPHA_CUTOUT");
 		String name = original.getLocation().getPath().replace('/', '_');
-		Identifier vs = renderer.registerSource(prefix + name + "_v", EntityWrapper.wrapVertex(tp.vertex(), attributes, overlay, textureMatrix));
-		Identifier fs = renderer.registerSource(prefix + name + "_f", EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest));
+		// many pipelines share a program and the same flags: wrap once (the sources are big - ~7 ms per wrap)
+		String vKey = tp.name() + "|" + new java.util.TreeSet<>(attributes) + "|" + overlay + "|" + textureMatrix;
+		String fKey = tp.name() + "|" + alphaTest;
+		Identifier vs = renderer.registerSource(prefix + name + "_v",
+				vertexWraps.computeIfAbsent(vKey, k -> EntityWrapper.wrapVertex(tp.vertex(), attributes, overlay, textureMatrix)));
+		Identifier fs = renderer.registerSource(prefix + name + "_f",
+				fragmentWraps.computeIfAbsent(fKey, k -> EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest)));
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
 			layout.withSampler(s.name());
