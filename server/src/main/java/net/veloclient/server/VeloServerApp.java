@@ -267,6 +267,9 @@ public final class VeloServerApp {
 		// Creators page: the list is the owner's, channel numbers/pictures/latest videos refresh themselves every 3 hours.
 		CreatorService creators = new CreatorService(dataDir, envOr("VELO_YTDLP", "yt-dlp"));
 		PlusFeatureRoutes.registerCreators(server, registry, store, creators);
+		// Home page video feed: Velo's own channel + the creators' Velo videos, refreshed right after the creators.
+		VideoService videos = new VideoService(dataDir, envOr("VELO_YTDLP", "yt-dlp"));
+		PlusFeatureRoutes.registerVideos(server, registry, store, videos);
 		Executors.newSingleThreadScheduledExecutor(r -> {
 			Thread t = new Thread(r, "velo-creators");
 			t.setDaemon(true);
@@ -276,6 +279,11 @@ public final class VeloServerApp {
 				creators.refreshAll();
 			} catch (RuntimeException e) {
 				System.err.println("[velo] creators refresh: " + e);
+			}
+			try {
+				videos.refresh(creators.channels());
+			} catch (RuntimeException e) {
+				System.err.println("[velo] videos refresh: " + e);
 			}
 		}, 20, 3 * 3600, TimeUnit.SECONDS);
 		SocialStatsService socials = new SocialStatsService(dataDir, envOr("VELO_YTDLP", "yt-dlp"), envOr("VELO_YOUTUBE_API_KEY", null));
