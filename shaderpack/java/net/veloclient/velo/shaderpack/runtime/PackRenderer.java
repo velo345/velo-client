@@ -66,6 +66,16 @@ public final class PackRenderer implements AutoCloseable {
 	private final Map<Integer, Buffer> buffers = new HashMap<>();
 
 	private RenderPipeline depthPipeline;
+	/** Hand depth (drawn after the level, depth cleared) merged into depthtex0/1 in the pack convention. */
+	private RenderPipeline handDepthPipeline;
+	private MappableRingBuffer handUbo;
+	private GpuTexture hand0Tex, hand1Tex;
+	private GpuTextureView hand0View, hand1View;
+	private long handMergedFrame = -1;
+	/** Between the end of the level and the composite passes: the hand is being drawn (gbuffers_hand). */
+	private boolean handPhase;
+	private boolean handDrawn;
+	private boolean compositePending;
 	private RenderPipeline copyPipeline;
 	private RenderPipeline copyToMainPipeline;
 	private MappableRingBuffer depthUbo;
@@ -159,6 +169,9 @@ public final class PackRenderer implements AutoCloseable {
 		depthPipeline = pipeline("velo_depth", INTERNAL_VERTEX, DEPTH_FRAGMENT, List.of("McDepth"), true, new GpuFormat[] {GpuFormat.R32_FLOAT});
 		depthUbo = new MappableRingBuffer(() -> "Velo shader pack depth", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
 		depthUbo1 = new MappableRingBuffer(() -> "Velo shader pack depth 1", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
+		handDepthPipeline = pipeline("velo_hand_depth", INTERNAL_VERTEX, HAND_DEPTH_FRAGMENT, List.of("WorldGl", "McHand"), true,
+				new GpuFormat[] {GpuFormat.R32_FLOAT});
+		handUbo = new MappableRingBuffer(() -> "Velo shader pack hand depth", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
 		for (LoadedPack.Pass p : pack.passes) {
 			TranslatedProgram tp = p.program();
 			boolean isFinal = p.name().equals("final");
@@ -414,6 +427,7 @@ public final class PackRenderer implements AutoCloseable {
 	private List<RenderPipeline> allPipelines() {
 		List<RenderPipeline> all = new ArrayList<>();
 		all.add(depthPipeline);
+		all.add(handDepthPipeline);
 		all.add(copyPipeline);
 		all.add(copyToMainPipeline);
 		for (PassState p : passes) {
@@ -436,7 +450,8 @@ public final class PackRenderer implements AutoCloseable {
 			layout.withSampler(s);
 		}
 		if (ubo) {
-			layout.withUniform(name.startsWith("velo_depth") ? "VeloDepthConv" : TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+			layout.withUniform(name.startsWith("velo_depth") ? "VeloDepthConv" : name.startsWith("velo_hand_depth") ? "VeloHandConv"
+					: TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
 		}
 		RenderPipeline.Builder b = RenderPipeline.builder()
 				.withLocation(id(name))
@@ -547,6 +562,10 @@ public final class PackRenderer implements AutoCloseable {
 		depthView = device.createTextureView(depthTex);
 		depth1Tex = device.createTexture("Velo shader pack depthtex1", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
 		depth1View = device.createTextureView(depth1Tex);
+		hand0Tex = device.createTexture("Velo shader pack depthtex0 + hand", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
+		hand0View = device.createTextureView(hand0Tex);
+		hand1Tex = device.createTexture("Velo shader pack depthtex1 + hand", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
+		hand1View = device.createTextureView(hand1Tex);
 		for (Buffer b : buffers.values()) {
 			allocate(b);
 		}
@@ -763,9 +782,12 @@ public final class PackRenderer implements AutoCloseable {
 		viewTaken = true;
 	}
 
-	/** One frame. main = the game's main target, with the level drawn (hand not yet). */
+	/**
+	 * End of the level (main = the game's main target, the level drawn, the hand not yet): depthtex0 from the level's
+	 * depth (it is cleared for the hand), then the hand is drawn with the pack's hand programs and {@link #afterHand}
+	 * runs the composite passes.
+	 */
 	public void render(RenderTarget main) {
-		levelActive = false;
 		GpuDevice device = RenderSystem.getDevice();
 		ensurePipelines(device);
 		beginFrameIfNeeded(main.width, main.height);
@@ -774,9 +796,36 @@ public final class PackRenderer implements AutoCloseable {
 			// no terrain program ran this frame: clear here
 			clearBuffers(encoder);
 		}
-		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 		// depthtex0: everything; depthtex1/2: before translucents when the terrain hook caught that moment
 		convertDepth(encoder, device, main.getDepthTextureView(), depthView, depthUbo);
+		handPhase = levelActive && entities != null && !Boolean.getBoolean("velo.packVanillaHand");
+		handDrawn = false;
+		compositePending = true;
+	}
+
+	/** Inside the hand: draws go through the pack's hand programs. */
+	boolean handPhase() {
+		return handPhase;
+	}
+
+	void handDrawn() {
+		handDrawn = true;
+	}
+
+	/** After the hand (or at the latest before the GUI): the hand's depth into depthtex0/1, then the screen passes. */
+	public void afterHand(RenderTarget main) {
+		if (!compositePending) {
+			return;
+		}
+		compositePending = false;
+		handPhase = false;
+		levelActive = false;
+		GpuDevice device = RenderSystem.getDevice();
+		CommandEncoder encoder = device.createCommandEncoder();
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+		if (handDrawn) {
+			mergeHandDepth(encoder, device, main.getDepthTextureView());
+		}
 		Buffer color = buffers.get(0);
 		copy(encoder, copyPipeline, main.getColorTextureView(), color.view[color.current], nearest);
 		debugPoint(encoder, "level");
@@ -793,6 +842,40 @@ public final class PackRenderer implements AutoCloseable {
 		}
 		viewTaken = false;
 		frame++;
+	}
+
+	/** Hand pixels (the game's depth after the hand, cleared before it) into copies of depthtex0/1, at MC_HAND_DEPTH. */
+	private void mergeHandDepth(CommandEncoder encoder, GpuDevice device, GpuTextureView mcDepth) {
+		var cam = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+		var win = Minecraft.getInstance().gameRenderer.gameRenderState().windowRenderState;
+		net.minecraft.client.renderer.Projection hud = new net.minecraft.client.renderer.Projection();
+		hud.setupPerspective(0.05F, 100.0F, cam.hudFov, win.width, win.height);
+		org.joml.Matrix4f handProj = hud.getMatrix(new org.joml.Matrix4f());
+		handUbo.rotate();
+		try (GpuBufferSlice.MappedView view = handUbo.currentBuffer().map(false, true)) {
+			ByteBuffer data = view.data().order(ByteOrder.nativeOrder());
+			handProj.invert(new org.joml.Matrix4f()).get(0, data);
+			values.glProjection.get(64, data);
+			data.putFloat(128, handProj.m22() > 0f || values.mcProjection.m22() > 0f ? 1f : 0f);
+			data.putFloat(132, device.getDeviceInfo().isZZeroToOne() ? 1f : 0f);
+			data.putFloat(136, 0.125f);
+		}
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+		boolean d1 = depth1Frame == frame;
+		for (int i = 0; i < (d1 ? 2 : 1); i++) {
+			try (RenderPass pass = encoder.createRenderPass(descriptor("hand depth", i == 0 ? hand0View : hand1View))) {
+				pass.setPipeline(handDepthPipeline);
+				pass.setUniform("VeloHandConv", handUbo.currentBuffer());
+				pass.bindTexture("WorldGl", i == 0 ? depthView : depth1View, nearest);
+				pass.bindTexture("McHand", mcDepth, nearest);
+				pass.draw(3, 1, 0, 0);
+			}
+		}
+		if (!d1) {
+			// no separate depthtex1 this frame: it reads depthtex0
+			encoder.copyTextureToTexture(hand0Tex, hand1Tex, 0, 0, 0, 0, 0, width, height);
+		}
+		handMergedFrame = frame;
 	}
 
 	private RenderPassDescriptor descriptor(String label, GpuTextureView target) {
@@ -821,6 +904,9 @@ public final class PackRenderer implements AutoCloseable {
 		} else if (c.startsWith("depthtex")) {
 			// during the geometry (water) every depthtex is the opaque depth of this frame; afterwards depthtex0 has it all
 			view = (stage.equals("gbuffers") || !c.equals("depthtex0")) && depth1Frame == frame ? depth1View : depthView;
+			if (handMergedFrame == frame && !stage.equals("gbuffers")) {
+				view = view == depth1View ? hand1View : hand0View;
+			}
 			sampler = nearest;
 		} else if (c.equals("noisetex")) {
 			view = noiseView;
@@ -921,6 +1007,10 @@ public final class PackRenderer implements AutoCloseable {
 			depthView = null;
 			depth1View.close();
 			depth1Tex.close();
+			hand0View.close();
+			hand0Tex.close();
+			hand1View.close();
+			hand1Tex.close();
 			depth1View = null;
 		}
 		for (Buffer b : buffers.values()) {
@@ -959,6 +1049,9 @@ public final class PackRenderer implements AutoCloseable {
 		if (depthUbo1 != null) {
 			depthUbo1.close();
 		}
+		if (handUbo != null) {
+			handUbo.close();
+		}
 		for (GpuTextureView v : new GpuTextureView[] {noiseView, whiteView, blackView, flatNormalView}) {
 			if (v != null) {
 				v.close();
@@ -992,6 +1085,35 @@ public final class PackRenderer implements AutoCloseable {
 			layout(location = 0) out vec4 color;
 			void main() {
 			    color = texture(Src, velo_uv);
+			}
+			""";
+
+	/** The hand's depth (its own projection) at the pack's hand depth range where the hand was drawn, else the level's. */
+	private static final String HAND_DEPTH_FRAGMENT = """
+			#version 450
+			layout(std140) uniform VeloHandConv {
+			    mat4 HandInvProj;
+			    mat4 GlProj;
+			    float Reversed;
+			    float ZeroToOne;
+			    float HandDepth;
+			};
+			uniform sampler2D WorldGl;
+			uniform sampler2D McHand;
+			layout(location = 0) in vec2 velo_uv;
+			layout(location = 0) out vec4 depth;
+			void main() {
+			    float d = texture(McHand, velo_uv).r;
+			    bool hand = Reversed > 0.5 ? d > 0.0 : d < 1.0;
+			    if (!hand) {
+			        depth = vec4(texture(WorldGl, velo_uv).r);
+			        return;
+			    }
+			    float z = ZeroToOne > 0.5 ? d : d * 2.0 - 1.0;
+			    vec4 v = HandInvProj * vec4(velo_uv * 2.0 - 1.0, z, 1.0);
+			    v /= v.w;
+			    vec4 c = GlProj * vec4(v.xyz, 1.0);
+			    depth = vec4(clamp(c.z / c.w * HandDepth * 0.5 + 0.5, 0.0, 0.999999));
 			}
 			""";
 

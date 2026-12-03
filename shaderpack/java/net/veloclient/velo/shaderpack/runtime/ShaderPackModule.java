@@ -197,7 +197,17 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		// the pack draws its own clouds (in a screen pass) when its properties turn the vanilla ones off
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hideClouds = "off".equalsIgnoreCase(pack.properties.getOrDefault("clouds", "").trim());
 		status = "Preparing " + pack.name + "...";
-		VeloShaderPasses.packHook = this::renderFrame;
+		VeloShaderPasses.packHook = new VeloShaderPasses.PackHook() {
+			@Override
+			public boolean render(RenderTarget main) {
+				return renderFrame(main);
+			}
+
+			@Override
+			public void afterHand(RenderTarget main) {
+				afterHandFrame(main);
+			}
+		};
 	}
 
 	/** Render thread, right after the level is drawn. */
@@ -247,6 +257,24 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 			closeRenderer();
 			refuse(pack.name + " failed while drawing: " + t.getMessage());
 			return false;
+		}
+	}
+
+	/** After the hand: the pack's composite passes (a no-op when they already ran this frame). */
+	private void afterHandFrame(RenderTarget main) {
+		LoadedPack pack = loaded;
+		if (renderer == null || pack == null || rendererFailed || !isEnabled()) {
+			return;
+		}
+		try {
+			renderer.afterHand(main);
+		} catch (Throwable t) {
+			rendererFailed = true;
+			VeloShaderPasses.packHook = null;
+			stopTerrain();
+			VeloClient.LOGGER.error("Shader packs: {} failed - back to the normal picture", pack.name, t);
+			closeRenderer();
+			refuse(pack.name + " failed while drawing: " + t.getMessage());
 		}
 	}
 

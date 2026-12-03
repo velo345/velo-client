@@ -72,7 +72,19 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		WEATHER(PackOptions.RENDER_STAGES.get("RAIN_SNOW"), "gbuffers_weather", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
 		PARTICLES(PackOptions.RENDER_STAGES.get("PARTICLES"), "gbuffers_particles", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
 		PARTICLES_TRANSLUCENT(PackOptions.RENDER_STAGES.get("PARTICLES"), "gbuffers_particles_translucent", "gbuffers_particles",
-				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic");
+				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		HAND(PackOptions.RENDER_STAGES.get("HAND_SOLID"), "gbuffers_hand", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		HAND_TRANSLUCENT(PackOptions.RENDER_STAGES.get("HAND_TRANSLUCENT"), "gbuffers_hand_water", "gbuffers_hand", "gbuffers_textured_lit",
+				"gbuffers_textured", "gbuffers_basic");
+
+		/** The family a pipeline's draws use while the hand is drawn (null: the same as elsewhere). */
+		Family hand() {
+			return switch (this) {
+				case ENTITIES, BLOCK, EYES -> HAND;
+				case ENTITIES_TRANSLUCENT, BLOCK_TRANSLUCENT -> HAND_TRANSLUCENT;
+				default -> null;
+			};
+		}
 
 		final int stage;
 		final String[] chain;
@@ -124,6 +136,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	private final PackRenderer renderer;
 	private final PackTerrain terrain;
 	private final Map<RenderPipeline, Entry> entries = new IdentityHashMap<>();
+	/** The same vanilla pipelines while the hand is drawn (gbuffers_hand / _water). */
+	private final Map<RenderPipeline, Entry> handEntries = new IdentityHashMap<>();
 	private final Map<String, Program> programs = new HashMap<>();
 	private final MappableRingBuffer extra;
 	private long extraFrame = -1;
@@ -154,8 +168,20 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				for (int b : tp.drawBuffers()) {
 					renderer.ensureBuffer(b);
 				}
-				entries.put(original, build(original, program, family == Family.PARTICLES || family == Family.PARTICLES_TRANSLUCENT
-						|| family == Family.WEATHER));
+				Entry entry = build(original, program, family == Family.PARTICLES || family == Family.PARTICLES_TRANSLUCENT
+						|| family == Family.WEATHER, "entity_");
+				entries.put(original, entry);
+				Family hand = family.hand();
+				TranslatedProgram htp = hand == null ? null : pack.geometryProgram(hand.chain);
+				if (htp != null) {
+					Program hp = programs.computeIfAbsent(htp.name() + "#" + hand.stage, k -> new Program(htp, hand.stage, selfReads(htp)));
+					for (int b : htp.drawBuffers()) {
+						renderer.ensureBuffer(b);
+					}
+					handEntries.put(original, build(original, hp, false, "hand_"));
+				} else if (family == Family.GLINT) {
+					handEntries.put(original, entry);
+				}
 			} catch (RuntimeException ex) {
 				broken.add(loc.getPath() + " (" + tp.name() + "): " + ex.getMessage());
 			}
@@ -167,15 +193,19 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 
 	/** Our pipelines (compiled by the renderer before the pack starts). */
 	List<RenderPipeline> pipelines() {
-		List<RenderPipeline> all = new ArrayList<>();
+		java.util.Set<RenderPipeline> all = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Entry e : entries.values()) {
 			all.add(e.pipeline);
 		}
-		return all;
+		for (Entry e : handEntries.values()) {
+			all.add(e.pipeline);
+		}
+		return new ArrayList<>(all);
 	}
 
 	/** A pipeline of ours that didn't compile: that vanilla pipeline stays vanilla. */
 	void drop(RenderPipeline ours) {
+		handEntries.values().removeIf(e -> e.pipeline == ours);
 		entries.values().removeIf(e -> {
 			if (e.pipeline == ours) {
 				VeloClient.LOGGER.warn("Shader packs: entity pipeline {} ({}) didn't compile - stays vanilla", ours.getLocation(), e.program.tp.name());
@@ -186,7 +216,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	}
 
 	void logReady() {
-		VeloClient.LOGGER.info("Shader packs: {} entity pipelines use the pack's programs", entries.size());
+		VeloClient.LOGGER.info("Shader packs: {} entity/weather/particle pipelines and {} hand pipelines use the pack's programs", entries.size(),
+				handEntries.size());
 	}
 
 	boolean usable() {
@@ -208,7 +239,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		return false;
 	}
 
-	private Entry build(RenderPipeline original, Program program, boolean alwaysAlphaTest) {
+	private Entry build(RenderPipeline original, Program program, boolean alwaysAlphaTest, String prefix) {
 		TranslatedProgram tp = program.tp;
 		VertexFormat format = original.getVertexFormatBinding(0);
 		Set<String> attributes = new java.util.HashSet<>();
@@ -221,8 +252,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		boolean textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
 		boolean alphaTest = alwaysAlphaTest || defines.values().containsKey("ALPHA_CUTOUT") || defines.flags().contains("ALPHA_CUTOUT");
 		String name = original.getLocation().getPath().replace('/', '_');
-		Identifier vs = renderer.registerSource("entity_" + name + "_v", EntityWrapper.wrapVertex(tp.vertex(), attributes, overlay, textureMatrix));
-		Identifier fs = renderer.registerSource("entity_" + name + "_f", EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest));
+		Identifier vs = renderer.registerSource(prefix + name + "_v", EntityWrapper.wrapVertex(tp.vertex(), attributes, overlay, textureMatrix));
+		Identifier fs = renderer.registerSource(prefix + name + "_f", EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest));
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
 			layout.withSampler(s.name());
@@ -237,7 +268,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		layout.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER);
 		layout.withUniform("Projection", UniformType.UNIFORM_BUFFER);
 		RenderPipeline.Builder b = RenderPipeline.builder()
-				.withLocation(renderer.pipelineId("entity_" + name))
+				.withLocation(renderer.pipelineId(prefix + name))
 				.withVertexShader(vs)
 				.withFragmentShader(fs)
 				.withBindGroupLayout(layout.build())
@@ -275,7 +306,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 			return false;
 		}
 		PreparedRenderType prepared = (PreparedRenderType) preparedObj;
-		Entry e = entries.get(prepared.pipeline());
+		boolean hand = renderer.handPhase();
+		Entry e = (hand ? handEntries : entries).get(prepared.pipeline());
 		if (e == null || RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null
 				|| prepared.outputTarget() == OutputTarget.OUTLINE_TARGET) {
 			return false;
@@ -283,6 +315,9 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		if (prepared.outputTarget().getRenderTarget() != main) {
 			return false;
+		}
+		if (hand) {
+			renderer.handDrawn();
 		}
 		try {
 			draw(prepared, e, main, (GpuBuffer) vertexBufferObj, (GpuBuffer) indexBufferObj, (IndexType) indexTypeObj, baseVertex, firstIndex,

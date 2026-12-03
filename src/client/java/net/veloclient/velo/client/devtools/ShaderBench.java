@@ -6,7 +6,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
  * Dev-only Velo Shaders look and cost check ({@code -Dvelo.shaderBench=true}, singleplayer, on a COPY of a world):
  * <ul>
  * <li>{@code -Dvelo.sbScenes=name:x,y,z,yaw,pitch,time;...} - fixed camera spots (spectator, HUD hidden, FOV 70);</li>
- * <li>{@code -Dvelo.sbSceneCmds.<scene>=cmd|cmd} - commands run at the camera after the scene's teleport (relative/local coordinates);</li>
+ * <li>{@code -Dvelo.sbSceneCmds.<scene>=cmd|cmd} - commands run at the camera after the scene's teleport (relative/local coordinates;
+ * {@code !hud} shows the HUD, which the hand needs);</li>
  * <li>{@code -Dvelo.sbConfigs=off,Realistic,Cinematic/High,...} - for every scene one screenshot per config:
  * {@code off} = module off, else {@code <look preset>[/<quality>]};</li>
  * <li>{@code -Dvelo.sbOut=dir} - where the screenshots go ({@code <scene>-<config>.png});</li>
@@ -96,6 +97,13 @@ public final class ShaderBench {
 				String cmds = prop("sbSceneCmds." + scene.name(), "");
 				if (!cmds.isBlank()) {
 					for (String c : cmds.split("\\|")) {
+						if (c.trim().equals("!hud")) {
+							// the hand is only drawn with the HUD on
+							if (client.gui.hud.isHidden()) {
+								client.gui.hud.toggle();
+							}
+							continue;
+						}
 						command(client, "execute as @s at @s run " + c.trim());
 					}
 				}

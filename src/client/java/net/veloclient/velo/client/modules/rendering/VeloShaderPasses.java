@@ -28,9 +28,20 @@ package net.veloclient.velo.client.modules.rendering;
 	public interface PackHook {
 		// true when the pack drew this frame
 		boolean render(com.mojang.blaze3d.pipeline.RenderTarget main);
+
+		// after the hand is drawn (the pack's composite passes run there); called again before the GUI, a no-op then
+		default void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		}
 	}
 
 	public static volatile PackHook packHook;
+
+	public static void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		PackHook hook = packHook;
+		if (hook != null) {
+			hook.afterHand(main);
+		}
+	}
 
 	public static void light(net.minecraft.client.renderer.feature.FeatureRenderDispatcher features,
 			net.minecraft.client.renderer.state.GameRenderState gameState, com.mojang.blaze3d.pipeline.RenderTarget main,
@@ -61,6 +72,7 @@ package net.veloclient.velo.client.modules.rendering;
 	}
 
 	public static void grade(com.mojang.blaze3d.pipeline.RenderTarget main, com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {
+		afterHand(main);
 		if (failed || !VeloShadersModule.postActive()) {
 			return;
 		}
