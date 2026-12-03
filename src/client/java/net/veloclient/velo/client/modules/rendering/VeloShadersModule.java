@@ -221,6 +221,11 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		return moonPhase;
 	}
 
+	/** Vanilla's sky colour of this frame (ARGB), captured from the sky renderer whether or not the shaders are on. */
+	public static int skyColorArgb() {
+		return skyColor;
+	}
+
 	public static float sunHeight() {
 		return (float) Math.cos(sunAngle);
 	}

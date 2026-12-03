@@ -1,0 +1,72 @@
+# Shader packs on Vulkan (OptiFine/Iris format) - design
+
+Status: experimental, dev builds only, 26.2 only. This document is the plan and the honest coverage record.
+
+## Goal
+
+Run existing shader packs (a `shaders/` folder with `gbuffers_*`, `deferred*`, `composite*`, `final`, `shadow`
+programs, `shaders.properties`, `block.properties`) on Minecraft 26.2's Vulkan renderer, where no existing loader runs.
+An unsupported pack must never crash the game: it falls back to the normal picture with a clear message.
+
+## Why not "just port Iris"
+
+The pack format is defined by what the GL fixed-function era exposed. On 26.2:
+
+| GL pack expectation | 26.2 Vulkan reality | what we do |
+|---|---|---|
+| `#version 120/130/150/330 compatibility`, `gl_*` builtins, `texture2D`, `varying`, `gl_FragData` | shaderc with a Vulkan 1.2 target; no compatibility profile, no loose uniforms | source-to-source translator (`Translator`) to `#version 450` |
+| loose `uniform float x;` | only `layout(std140) uniform Block {}` and samplers | every known uniform lives in one std140 block `VeloPackUniforms`; translator deletes the loose declarations |
+| depth: 0 near .. 1 far, sky = 1, GL clip z -1..1 | reversed Z (near = 1, sky = 0), z range 0..1 | a conversion pass writes `depthtex0` in GL convention from MC's depth, and the pack gets a GL-style `gbufferProjection` |
+| `colortex0..15` with per-buffer formats (`RGBA16F` ...) and ping-pong flipping | blaze3d can create any `GpuFormat` texture and MRT render passes (up to 8 colour targets) | `PackTargets`: two textures per used buffer (main/alt), flipped like Iris after each pass that writes them |
+| `sampler2DShadow` + `shadow2D` | samplers must be plain 2D/cube | translator turns them into `sampler2D` + manual compare helpers |
+| gbuffers programs replace the fixed pipeline for terrain/entities/... | terrain comes from Sodium's own shaders, entities from vanilla core shaders, single colour attachment | phase 2 (see below) |
+| shadow pass with the pack's own (often distorted) projection | Velo already renders a sun shadow map through Sodium | phase 2: run the pack's `shadow` program in that pass |
+
+## Pieces
+
+All new code lives in `shaderpack/java` (outside `src/`, so Stonecutter never rewrites it), compiled into the `dev`
+source set for 26.2 only (like `vulkan/` for 1.21.11). Production jars do not contain it.
+
+1. `PackSource` - reads a pack folder or zip from `<game dir>/shaderpacks/`, finds `shaders/` (packs nest it).
+2. `PackProperties` - `shaders.properties` subset: `program.X.enabled`, `blend`, `scale.X`, `size.buffer.X`,
+   `uniform.<type>.<name> = <expr>` / `variable.*` custom uniforms, `sliders/screen` ignored, `#ifdef` blocks inside the
+   properties evaluated against the pack's option defines.
+3. `Preprocessor` - `#include` (absolute from `shaders/`, relative to the file), option defaults collected from
+   `#define NAME value // [a b c]` lines, `MC_VERSION`, `MC_GL_RENDERER_*` style defines Iris sets, world defines.
+4. `Translator` - GLSL 1.20-4.x compatibility -> 4.50 core for Vulkan:
+   - `attribute/varying/in/out` per stage, `gl_FragData[i]`/`gl_FragColor` -> `layout(location=i) out vec4`;
+     `/* DRAWBUFFERS:xyz */` and `/* RENDERTARGETS: a,b */` decide which buffers the outputs go to;
+   - `texture2D/3D/Lod/Grad`, `shadow2D(Lod)`, `texture2DProj` -> `texture*`/helpers;
+   - fixed-function: `gl_Vertex`, `gl_MultiTexCoord0/1`, `gl_Color`, `gl_Normal`, `gl_ModelViewMatrix`,
+     `gl_ProjectionMatrix`, `gl_TextureMatrix[n]`, `gl_NormalMatrix`, `ftransform()`, `gl_Fog`;
+   - loose uniforms -> members of `VeloPackUniforms` (known) or constants with a logged warning (unknown);
+   - `const int colortexNFormat = RGBA16F;` and friends are read (target formats) and removed;
+   - samplers: `colortex0-15`, legacy names (`gcolor`, `gdepth`, `gnormal`, `composite`, `gaux1-4`), `depthtex0-2`,
+     `shadowtex0/1`, `shadowcolor0/1`, `noisetex`, `watershadow`.
+5. `PackCompiler` - runs the translated source through MC's own `GlslCompiler` path (`GpuDevice.precompilePipeline`
+   with our `ShaderSource`) and, offline, through LWJGL shaderc with the same options (coverage tool).
+6. `PackRuntime` (26.2) - after `LevelRenderer.render` (where Velo Shaders' light pass runs, before the hand):
+   copy main colour -> `colortex0`, convert depth -> `depthtex0/1`, run `deferred*`, `composite*` and `final` as
+   full-screen MRT passes, write the result back to the main target. One `VeloPackUniforms` buffer per frame.
+7. `ShaderPackModule` (dev) - picks a pack, shows its status line (running / partial / unsupported + reason) and turns
+   Velo Shaders off while a pack runs (both own the frame).
+
+## Fail-safe rules
+
+- Everything before the first frame (load, preprocess, translate, compile) runs in a try/catch; any failure = the pack is
+  rejected with the first error, nothing is installed.
+- A pass that throws at draw time disables the pack for the session (same rule as Velo Shaders' post passes).
+- Packs whose lighting needs G-buffer data we cannot provide yet (deferred/composite read `colortex1+` written only by
+  `gbuffers_*`) are reported as "partial"; the module only runs them when the user explicitly allows partial packs.
+
+## Phases
+
+1. Translator + coverage tool against real packs (offline, shaderc). Post programs on the runtime with a test pack.
+2. `gbuffers_terrain`/`gbuffers_water` through Sodium (extra colour attachments on Sodium's pass, pack vertex inputs
+   from Sodium's vertex format, `mc_Entity` from `block.properties` through the per-vertex code Velo already writes)
+   and the pack's `shadow` program in Velo's shadow-map pass.
+3. Entities, hand, particles, sky, clouds, weather `gbuffers_*` through vanilla core-shader overrides.
+
+## Coverage
+
+See the "Coverage" section at the end (kept up to date with each commit).

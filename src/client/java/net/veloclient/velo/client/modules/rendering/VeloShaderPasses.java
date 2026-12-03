@@ -17,9 +17,21 @@ package net.veloclient.velo.client.modules.rendering;
 	private VeloShaderPasses() {
 	}
 
+	// A shader pack's screen passes (dev-only Shader Packs module): runs instead of Velo Shaders' light pass when set.
+	public interface PackHook {
+		// true when the pack drew this frame
+		boolean render(com.mojang.blaze3d.pipeline.RenderTarget main);
+	}
+
+	public static volatile PackHook packHook;
+
 	public static void light(net.minecraft.client.renderer.feature.FeatureRenderDispatcher features,
 			net.minecraft.client.renderer.state.GameRenderState gameState, com.mojang.blaze3d.pipeline.RenderTarget main,
 			com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {
+		PackHook hook = packHook;
+		if (hook != null && hook.render(main)) {
+			return;
+		}
 		if (failed || !VeloShadersModule.lightActive()) {
 			return;
 		}

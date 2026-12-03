@@ -1,0 +1,247 @@
+package net.veloclient.velo.client.devtools;
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+
+/**
+ * Dev-only Velo Shaders look and cost check ({@code -Dvelo.shaderBench=true}, singleplayer, on a COPY of a world):
+ * <ul>
+ * <li>{@code -Dvelo.sbScenes=name:x,y,z,yaw,pitch,time;...} - fixed camera spots (spectator, HUD hidden, FOV 70);</li>
+ * <li>{@code -Dvelo.sbConfigs=off,Realistic,Cinematic/High,...} - for every scene one screenshot per config:
+ * {@code off} = module off, else {@code <look preset>[/<quality>]};</li>
+ * <li>{@code -Dvelo.sbOut=dir} - where the screenshots go ({@code <scene>-<config>.png});</li>
+ * <li>{@code -Dvelo.sbPerf=cfg,cfg,...} - afterwards an in-run cost A/B at the first scene: the configs take turns,
+ * {@code -Dvelo.sbPerfSecs} (4) seconds each, {@code -Dvelo.sbPerfRounds} (4) rounds; every switch is logged as
+ * {@code SBPHASE <config> <epoch ms>} so the frame probe's times can be split per config.</li>
+ * </ul>
+ * Every value can also come from {@code -Dvelo.sbPlan=file} (properties, keys without "velo.").
+ * Logs {@code PHASE end} when done (the bench scripts stop the game on it).
+ */
+public final class ShaderBench {
+
+	private static int ticks;
+	private static int wait;
+	private static int step;
+	private static java.util.List<Runnable> steps;
+
+	private ShaderBench() {
+	}
+
+	public static void register() {
+		if (!Boolean.getBoolean("velo.shaderBench")) {
+			return;
+		}
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			//? if >=26.2 {
+			/*if (client.player == null || client.getSingleplayerServer() == null) {
+				return;
+			}
+			ticks++;
+			if (ticks < 40) {
+				return;
+			}
+			if (steps == null) {
+				steps = plan(client);
+			}
+			if (wait > 0) {
+				wait--;
+				return;
+			}
+			if (step < steps.size()) {
+				steps.get(step++).run();
+			}
+			*///?}
+		});
+	}
+
+	//? if >=26.2 {
+	/*private record Scene(String name, double x, double y, double z, float yaw, float pitch, int time) {
+	}
+
+	private static java.util.List<Runnable> plan(net.minecraft.client.Minecraft client) {
+		java.util.List<Runnable> list = new java.util.ArrayList<>();
+		java.util.List<Scene> scenes = new java.util.ArrayList<>();
+		for (String s : prop("sbScenes", "here:0,0,0,0,0,6000").split(";")) {
+			if (s.isBlank()) {
+				continue;
+			}
+			String[] nv = s.split(":", 2);
+			String[] v = nv[1].split(",");
+			scenes.add(new Scene(nv[0], Double.parseDouble(v[0]), Double.parseDouble(v[1]), Double.parseDouble(v[2]),
+					Float.parseFloat(v[3]), Float.parseFloat(v[4]), Integer.parseInt(v[5].trim())));
+		}
+		String[] configs = prop("sbConfigs", "off,Realistic").split(",");
+		java.nio.file.Path out = java.nio.file.Path.of(prop("sbOut", "shaderbench"));
+		boolean[] on = {false};
+		list.add(() -> {
+			command(client, "gamemode spectator @s", "gamerule doDaylightCycle false", "gamerule doWeatherCycle false", "weather clear",
+					"gamerule doMobSpawning false");
+			if (!client.gui.hud.isHidden()) {
+				client.gui.hud.toggle();
+			}
+			client.options.fov().set(70);
+			client.options.framerateLimit().set(260);
+			client.options.enableVsync().set(false);
+			wait = 20;
+		});
+		boolean first = true;
+		for (Scene scene : scenes) {
+			int settle = first ? 400 : 220;
+			first = false;
+			list.add(() -> {
+				log("scene " + scene.name());
+				command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", scene.x(), scene.y(), scene.z(), scene.yaw(), scene.pitch()),
+						"time set " + scene.time());
+				wait = settle;
+			});
+			for (String config : configs) {
+				list.add(() -> {
+					// the camera can drift (spectator momentum): put it back exactly
+					command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", scene.x(), scene.y(), scene.z(), scene.yaw(), scene.pitch()));
+					boolean toggles = config.equals("off") == on[0] || config.startsWith("pack=");
+					apply(config, on);
+					wait = toggles ? 240 : 70;
+				});
+				list.add(() -> {
+					shot(client, out.resolve(scene.name() + "-" + config.replace('/', '_') + ".png"));
+					wait = 10;
+				});
+			}
+		}
+		String perf = prop("sbPerf", "");
+		if (!perf.isBlank() && !scenes.isEmpty()) {
+			Scene scene = scenes.get(0);
+			String[] perfConfigs = perf.split(",");
+			int secs = Integer.parseInt(prop("sbPerfSecs", "4"));
+			int rounds = Integer.parseInt(prop("sbPerfRounds", "4"));
+			list.add(() -> {
+				command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", scene.x(), scene.y(), scene.z(), scene.yaw(), scene.pitch()),
+						"time set " + scene.time());
+				wait = 60;
+			});
+			for (int r = 0; r < rounds; r++) {
+				for (String config : perfConfigs) {
+					list.add(() -> {
+						boolean toggles = config.equals("off") == on[0] || config.startsWith("pack=");
+						apply(config, on);
+						// a module toggle reloads the resource packs: give it time before the segment counts
+						log("SBPHASE " + config + " " + (System.currentTimeMillis() + (toggles ? 8000 : 0)));
+						wait = secs * 20 + (toggles ? 160 : 0);
+					});
+				}
+			}
+			list.add(() -> log("SBPHASE done " + System.currentTimeMillis()));
+		}
+		list.add(() -> {
+			log("PHASE end");
+			wait = 1_000_000;
+		});
+		return list;
+	}
+
+	private static void apply(String config, boolean[] on) {
+		var module = net.veloclient.velo.module.ModuleRegistry.get("velo-shaders");
+		if (module.isEmpty()) {
+			log("no velo-shaders module");
+			return;
+		}
+		if (config.equals("off")) {
+			module.get().setEnabled(false);
+			net.veloclient.velo.module.ModuleRegistry.get("shader-packs").ifPresent(m -> m.setEnabled(false));
+			on[0] = false;
+			return;
+		}
+		if (config.startsWith("pack=")) {
+			// pack=<folder or zip in shaderpacks/>[+partial]: the experimental Shader Packs module instead of Velo Shaders
+			var packs = net.veloclient.velo.module.ModuleRegistry.get("shader-packs");
+			if (packs.isEmpty()) {
+				log("no shader-packs module (not a dev build?)");
+				return;
+			}
+			String[] p = config.substring(5).split("\\+");
+			module.get().setEnabled(false);
+			if (packs.get() instanceof net.veloclient.velo.module.Configurable configurable) {
+				for (var field : configurable.configFields()) {
+					if (field instanceof net.veloclient.velo.module.ConfigField.ToggleField t && t.label().equals("Run Partial Packs")) {
+						t.set().accept(p.length > 1 && p[1].equals("partial"));
+					}
+				}
+			}
+			choice(packs.get(), "Pack", p[0]);
+			packs.get().setEnabled(true);
+			on[0] = true;
+			return;
+		}
+		String[] parts = config.split("/");
+		choice(module.get(), "Preset", parts[0]);
+		if (parts.length > 1) {
+			choice(module.get(), "Quality", parts[1]);
+		}
+		if (!on[0]) {
+			module.get().setEnabled(true);
+			on[0] = true;
+		}
+	}
+
+	private static void choice(net.veloclient.velo.module.Module module, String label, String value) {
+		if (module instanceof net.veloclient.velo.module.Configurable configurable) {
+			for (var field : configurable.configFields()) {
+				if (field instanceof net.veloclient.velo.module.ConfigField.ChoiceField c && c.label().equals(label)) {
+					c.set().accept(value);
+				}
+			}
+		}
+	}
+
+	private static void command(net.minecraft.client.Minecraft client, String... commands) {
+		var server = client.getSingleplayerServer();
+		String me = client.player.getGameProfile().name();
+		server.execute(() -> {
+			for (String command : commands) {
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command.replace("@s", me));
+			}
+		});
+	}
+
+	private static void shot(net.minecraft.client.Minecraft client, java.nio.file.Path file) {
+		try {
+			java.nio.file.Files.createDirectories(file.getParent());
+		} catch (java.io.IOException e) {
+			log("can't create " + file.getParent());
+		}
+		net.minecraft.client.Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+			try (image) {
+				image.writeToFile(file);
+				log("shot " + file);
+			} catch (Exception e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("shader bench screenshot failed", e);
+			}
+		});
+	}
+	*///?}
+
+	private static java.util.Properties plan;
+
+	/** -Dvelo.sb* or, from -Dvelo.sbPlan=file (a properties file: scene lists hold ':' and ',' that bench scripts mangle), sb*. */
+	private static String prop(String key, String def) {
+		String v = System.getProperty("velo." + key);
+		if (v != null) {
+			return v;
+		}
+		if (plan == null) {
+			plan = new java.util.Properties();
+			String file = System.getProperty("velo.sbPlan");
+			if (file != null) {
+				try (var in = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of(file))) {
+					plan.load(in);
+				} catch (java.io.IOException e) {
+					log("can't read plan " + file);
+				}
+			}
+		}
+		return plan.getProperty(key, def);
+	}
+
+	private static void log(String message) {
+		net.veloclient.velo.VeloClient.LOGGER.info("[shaderbench] {}", message);
+	}
+}

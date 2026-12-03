@@ -99,6 +99,11 @@ if (veloVulkan) {
 		}
 	}
 }
+// Shader packs on Vulkan (shaderpack/, experimental, 26.2 only): like vulkan/ outside src/ so Stonecutter never rewrites it,
+// and part of the dev source set, so only dev builds contain it. docs/shaderpacks-vulkan.md has the design.
+if (sc.current.version == "26.2") {
+	dev.java.srcDir(rootProject.file("shaderpack/java"))
+}
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }
 	// Dev client runs (screenshot tours of dev features) need the dev classes too.

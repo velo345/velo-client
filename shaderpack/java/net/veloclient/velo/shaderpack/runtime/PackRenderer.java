@@ -1,0 +1,575 @@
+package net.veloclient.velo.shaderpack.runtime;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.PrimitiveTopology;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.pipeline.BindGroupLayout;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.shaders.ShaderSource;
+import com.mojang.blaze3d.shaders.ShaderType;
+import com.mojang.blaze3d.shaders.UniformType;
+import com.mojang.blaze3d.systems.CommandEncoder;
+import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.systems.RenderPassDescriptor;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.resources.Identifier;
+import net.veloclient.velo.VeloClient;
+import net.veloclient.velo.shaderpack.LoadedPack;
+import net.veloclient.velo.shaderpack.SamplerDecl;
+import net.veloclient.velo.shaderpack.Std140;
+import net.veloclient.velo.shaderpack.TranslatedProgram;
+import net.veloclient.velo.shaderpack.UniformDecl;
+
+/**
+ * Runs a pack's screen passes (begin/prepare/deferred/composite/final) on 26.2's Vulkan renderer, right after the
+ * level is drawn (before the hand). Built on blaze3d's own API - pipelines from our translated GLSL through
+ * {@link GpuDevice#precompilePipeline(RenderPipeline, ShaderSource)}, multi-target render passes into our own colour
+ * buffers - so the game's Vulkan backend does all the Vulkan work (barriers, descriptor sets, SPIR-V).
+ *
+ * <p>Per frame: convert Minecraft's reversed-Z depth into the GL convention packs expect ({@code depthtex0..2}),
+ * copy the frame into {@code colortex0}, run every pass with its {@code VeloPackUniforms} block, write the final
+ * pass (or {@code colortex0}) back into the main target. Buffers are double-buffered and flipped after a pass writes
+ * them, the way packs expect ("ping-pong").
+ *
+ * <p>Everything that can fail does so in {@link #create} or throws out of {@link #render}; the caller turns the pack
+ * off on the first exception.
+ */
+public final class PackRenderer implements AutoCloseable {
+
+	private static int generation;
+
+	private final LoadedPack pack;
+	private final String prefix;
+	private final Map<Identifier, String> sources = new HashMap<>();
+	private final ShaderSource shaderSource = (id, type) -> sources.get(id);
+	private final List<PassState> passes = new ArrayList<>();
+	private final PackUniformValues values;
+	private final Map<Integer, Buffer> buffers = new HashMap<>();
+
+	private RenderPipeline depthPipeline;
+	private RenderPipeline copyPipeline;
+	private RenderPipeline copyToMainPipeline;
+	private MappableRingBuffer depthUbo;
+	private GpuTexture depthTex;
+	private GpuTextureView depthView;
+	private GpuTexture noise;
+	private GpuTextureView noiseView;
+	private GpuTexture white;
+	private GpuTextureView whiteView;
+	private GpuTexture black;
+	private GpuTextureView blackView;
+	private int width = -1, height = -1;
+	private boolean hasFinal;
+
+	/** One colortex buffer: two textures, read from {@code current}, written to the other one. */
+	private static final class Buffer {
+		final int index;
+		final GpuFormat format;
+		final float[] clear;
+		final boolean clearEachFrame;
+		final GpuTexture[] tex = new GpuTexture[2];
+		final GpuTextureView[] view = new GpuTextureView[2];
+		int current;
+
+		Buffer(int index, GpuFormat format, float[] clear, boolean clearEachFrame) {
+			this.index = index;
+			this.format = format;
+			this.clear = clear;
+			this.clearEachFrame = clearEachFrame;
+		}
+	}
+
+	private static final class PassState {
+		final LoadedPack.Pass pass;
+		final RenderPipeline pipeline;
+		final MappableRingBuffer ubo;
+		final int[] outputs;
+
+		PassState(LoadedPack.Pass pass, RenderPipeline pipeline, MappableRingBuffer ubo, int[] outputs) {
+			this.pass = pass;
+			this.pipeline = pipeline;
+			this.ubo = ubo;
+			this.outputs = outputs;
+		}
+	}
+
+	private PackRenderer(LoadedPack pack) {
+		this.pack = pack;
+		this.prefix = "shaderpack/g" + (++generation) + "/";
+		this.values = new PackUniformValues(pack);
+	}
+
+	/** Builds and compiles everything (render thread). Throws with a readable message if any pipeline doesn't compile. */
+	public static PackRenderer create(LoadedPack pack) {
+		PackRenderer r = new PackRenderer(pack);
+		try {
+			r.build();
+		} catch (RuntimeException e) {
+			r.close();
+			throw e;
+		}
+		return r;
+	}
+
+	private Identifier id(String path) {
+		return Identifier.fromNamespaceAndPath("velo-client", prefix + path.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9/._-]", "_"));
+	}
+
+	private void build() {
+		GpuDevice device = RenderSystem.getDevice();
+		// internal passes: depth conversion and plain copies
+		depthPipeline = pipeline("velo_depth", INTERNAL_VERTEX, DEPTH_FRAGMENT, List.of("McDepth"), true, new GpuFormat[] {GpuFormat.R32_FLOAT});
+		depthUbo = new MappableRingBuffer(() -> "Velo shader pack depth", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
+		for (LoadedPack.Pass p : pack.passes) {
+			TranslatedProgram tp = p.program();
+			boolean isFinal = p.name().equals("final");
+			hasFinal |= isFinal;
+			int[] outs = isFinal ? new int[] {-1} : tp.drawBuffers();
+			GpuFormat[] formats = new GpuFormat[outs.length];
+			for (int i = 0; i < outs.length; i++) {
+				formats[i] = outs[i] < 0 ? mainFormat() : buffer(outs[i]).format;
+			}
+			List<String> samplerNames = new ArrayList<>();
+			for (SamplerDecl s : tp.samplers()) {
+				samplerNames.add(s.name());
+				String c = s.canonicalName();
+				if (c.startsWith("colortex")) {
+					buffer(Integer.parseInt(c.substring(8)));
+				}
+			}
+			RenderPipeline pipeline = pipeline(p.name(), tp.vertex(), tp.fragment(), samplerNames, tp.uniformBlockSize() > 0, formats);
+			MappableRingBuffer ubo = tp.uniformBlockSize() > 0 ? new MappableRingBuffer(() -> "Velo shader pack " + p.name(),
+					GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, Std140.roundUp(tp.uniformBlockSize(), 16)) : null;
+			passes.add(new PassState(p, pipeline, ubo, outs));
+		}
+		buffer(0);
+		copyPipeline = pipeline("velo_copy", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {buffer(0).format});
+		copyToMainPipeline = pipeline("velo_copy_main", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
+		// every pipeline must compile now - a broken one would draw nothing at all later
+		for (RenderPipeline p : allPipelines()) {
+			if (!device.precompilePipeline(p, shaderSource).isValid()) {
+				throw new IllegalStateException("pipeline " + p.getLocation() + " doesn't compile (see the log above)");
+			}
+		}
+		makeConstantTextures(device);
+	}
+
+	private List<RenderPipeline> allPipelines() {
+		List<RenderPipeline> all = new ArrayList<>();
+		all.add(depthPipeline);
+		all.add(copyPipeline);
+		all.add(copyToMainPipeline);
+		for (PassState p : passes) {
+			all.add(p.pipeline);
+		}
+		return all;
+	}
+
+	private static GpuFormat mainFormat() {
+		return Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture().getFormat();
+	}
+
+	private RenderPipeline pipeline(String name, String vertex, String fragment, List<String> samplers, boolean ubo, GpuFormat[] outputs) {
+		Identifier vs = id(name + "_v");
+		Identifier fs = id(name + "_f");
+		sources.put(vs, vertex);
+		sources.put(fs, fragment);
+		BindGroupLayout.Builder layout = BindGroupLayout.builder();
+		for (String s : samplers) {
+			layout.withSampler(s);
+		}
+		if (ubo) {
+			layout.withUniform(name.startsWith("velo_depth") ? "VeloDepthConv" : TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+		}
+		RenderPipeline.Builder b = RenderPipeline.builder()
+				.withLocation(id(name))
+				.withVertexShader(vs)
+				.withFragmentShader(fs)
+				.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+				.withCull(false)
+				.withBindGroupLayout(layout.build());
+		for (int i = 0; i < outputs.length; i++) {
+			b.withColorTargetState(i, new ColorTargetState(Optional.empty(), outputs[i], ColorTargetState.WRITE_ALL));
+		}
+		return b.build();
+	}
+
+	private Buffer buffer(int index) {
+		return buffers.computeIfAbsent(index, i -> {
+			String formatName = pack.formats.get("colortex" + i);
+			GpuFormat format = PackFormats.gpuFormat(formatName);
+			String clearConst = pack.constants.get("colortex" + i + "Clear");
+			boolean clearEachFrame = clearConst == null || !clearConst.trim().equals("false");
+			// the pack conventions: colortex1 (gdepth) starts at 1.0, everything else at 0
+			float[] clear = PackFormats.clearColor(pack.constants.get("colortex" + i + "ClearColor"), i == 1 ? 1f : 0f);
+			return new Buffer(i, format, clear, clearEachFrame);
+		});
+	}
+
+	private void makeConstantTextures(GpuDevice device) {
+		int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
+		CommandEncoder encoder = device.createCommandEncoder();
+		white = device.createTexture("Velo shader pack white", usage, GpuFormat.RGBA8_UNORM, 1, 1, 1, 1);
+		whiteView = device.createTextureView(white);
+		black = device.createTexture("Velo shader pack black", usage, GpuFormat.RGBA8_UNORM, 1, 1, 1, 1);
+		blackView = device.createTextureView(black);
+		try (NativeImage w = new NativeImage(1, 1, false); NativeImage k = new NativeImage(1, 1, false)) {
+			w.setPixel(0, 0, 0xFFFFFFFF);
+			k.setPixel(0, 0, 0xFF000000);
+			encoder.writeToTexture(white, w);
+			encoder.writeToTexture(black, k);
+		}
+		int size = 256;
+		try {
+			String c = pack.constants.get("noiseTextureResolution");
+			if (c != null) {
+				size = Math.max(16, Math.min(2048, Integer.parseInt(c.trim())));
+			}
+		} catch (NumberFormatException ignored) {
+			// default size
+		}
+		noise = device.createTexture("Velo shader pack noise", usage, GpuFormat.RGBA8_UNORM, size, size, 1, 1);
+		noiseView = device.createTextureView(noise);
+		java.util.Random random = new java.util.Random(0x5eed);
+		try (NativeImage n = new NativeImage(size, size, false)) {
+			for (int y = 0; y < size; y++) {
+				for (int x = 0; x < size; x++) {
+					n.setPixel(x, y, random.nextInt());
+				}
+			}
+			encoder.writeToTexture(noise, n);
+		}
+	}
+
+	private void resize(int w, int h) {
+		if (w == width && h == height) {
+			return;
+		}
+		GpuDevice device = RenderSystem.getDevice();
+		int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC;
+		closeSized();
+		width = w;
+		height = h;
+		depthTex = device.createTexture("Velo shader pack depthtex", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
+		depthView = device.createTextureView(depthTex);
+		for (Buffer b : buffers.values()) {
+			for (int i = 0; i < 2; i++) {
+				b.tex[i] = device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, w, h, 1, 1);
+				b.view[i] = device.createTextureView(b.tex[i]);
+				clear(device.createCommandEncoder(), b, i);
+			}
+		}
+	}
+
+	private static void clear(CommandEncoder encoder, Buffer b, int i) {
+		encoder.clearColorTexture(b.tex[i], new org.joml.Vector4f(b.clear[0], b.clear[1], b.clear[2], b.clear[3]));
+	}
+
+	/** One frame. main = the game's main target, with the level drawn (hand not yet). */
+	public void render(RenderTarget main) {
+		Minecraft mc = Minecraft.getInstance();
+		GpuDevice device = RenderSystem.getDevice();
+		// after a resource reload the device's pipeline cache is empty: put ours back (a map lookup when present)
+		for (RenderPipeline p : allPipelines()) {
+			if (!device.precompilePipeline(p, shaderSource).isValid()) {
+				throw new IllegalStateException("pipeline " + p.getLocation() + " no longer compiles");
+			}
+		}
+		resize(main.width, main.height);
+		values.update(mc, width, height);
+		CommandEncoder encoder = device.createCommandEncoder();
+		for (Buffer b : buffers.values()) {
+			if (b.clearEachFrame && b.index != 0) {
+				clear(encoder, b, b.current);
+			}
+		}
+		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+
+		// 1. depth in the pack's convention
+		try (GpuBufferSlice.MappedView view = depthUbo.currentBuffer().map(false, true)) {
+			ByteBuffer data = view.data().order(ByteOrder.nativeOrder());
+			values.mcProjection.invert(new org.joml.Matrix4f()).get(0, data);
+			values.glProjection.get(64, data);
+			boolean reversed = values.mcProjection.m22() > 0f;
+			boolean zeroToOne = device.getDeviceInfo().isZZeroToOne();
+			data.putFloat(128, reversed ? 1f : 0f);
+			data.putFloat(132, zeroToOne ? 1f : 0f);
+		}
+		try (RenderPass pass = encoder.createRenderPass(descriptor("depth", depthView))) {
+			pass.setPipeline(depthPipeline);
+			pass.setUniform("VeloDepthConv", depthUbo.currentBuffer());
+			pass.bindTexture("McDepth", main.getDepthTextureView(), nearest);
+			pass.draw(3, 1, 0, 0);
+		}
+		depthUbo.rotate();
+
+		// 2. the frame into colortex0
+		Buffer color = buffers.get(0);
+		try (RenderPass pass = encoder.createRenderPass(descriptor("copy", color.view[color.current]))) {
+			pass.setPipeline(copyPipeline);
+			pass.bindTexture("Src", main.getColorTextureView(), nearest);
+			pass.draw(3, 1, 0, 0);
+		}
+
+		// 3. the pack's passes
+		for (PassState ps : passes) {
+			TranslatedProgram tp = ps.pass.program();
+			if (ps.ubo != null) {
+				try (GpuBufferSlice.MappedView view = ps.ubo.currentBuffer().map(false, true)) {
+					writeUniforms(view.data().order(ByteOrder.nativeOrder()), tp.uniforms());
+				}
+			}
+			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + ps.pass.name());
+			for (int out : ps.outputs) {
+				if (out < 0) {
+					d.withColorAttachment(main.getColorTextureView());
+				} else {
+					Buffer b = buffers.get(out);
+					d.withColorAttachment(b.view[1 - b.current]);
+				}
+			}
+			d.withRenderArea(new RenderPass.RenderArea(0, 0, width, height));
+			try (RenderPass pass = encoder.createRenderPass(d)) {
+				pass.setPipeline(ps.pipeline);
+				if (ps.ubo != null) {
+					pass.setUniform(TranslatedProgram.BLOCK_NAME, ps.ubo.currentBuffer());
+				}
+				for (SamplerDecl s : tp.samplers()) {
+					bind(pass, s, linear, nearest);
+				}
+				pass.draw(3, 1, 0, 0);
+			}
+			if (ps.ubo != null) {
+				ps.ubo.rotate();
+			}
+			for (int out : ps.outputs) {
+				if (out >= 0) {
+					Buffer b = buffers.get(out);
+					b.current = 1 - b.current;
+				}
+			}
+		}
+
+		// 4. no final pass: colortex0 is the picture
+		if (!hasFinal) {
+			try (RenderPass pass = encoder.createRenderPass(descriptor("copy back", main.getColorTextureView()))) {
+				pass.setPipeline(copyToMainPipeline);
+				pass.bindTexture("Src", color.view[color.current], nearest);
+				pass.draw(3, 1, 0, 0);
+			}
+		}
+	}
+
+	private RenderPassDescriptor descriptor(String label, GpuTextureView target) {
+		return RenderPassDescriptor.create(() -> "Velo shader pack " + label).withColorAttachment(target)
+				.withRenderArea(new RenderPass.RenderArea(0, 0, target.getWidth(0), target.getHeight(0)));
+	}
+
+	private void bind(RenderPass pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest) {
+		String c = s.canonicalName();
+		GpuTextureView view;
+		GpuSampler sampler = linear;
+		if (c.startsWith("colortex")) {
+			Buffer b = buffers.get(Integer.parseInt(c.substring(8)));
+			view = b.view[b.current];
+			if (PackFormats.isInteger(b.format)) {
+				sampler = nearest;
+			}
+		} else if (c.startsWith("depthtex")) {
+			view = depthView;
+			sampler = nearest;
+		} else if (c.equals("noisetex")) {
+			view = noiseView;
+			sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
+		} else if (c.startsWith("shadowtex") || c.startsWith("shadowcolor") || c.equals("lightmap")) {
+			// no pack shadow pass yet: depth 1 everywhere = fully lit, white shadow colour
+			view = whiteView;
+			sampler = nearest;
+		} else {
+			view = blackView;
+		}
+		if (s.shadowCompare()) {
+			sampler = nearest;
+		}
+		pass.bindTexture(s.name(), view, sampler);
+	}
+
+	private void writeUniforms(ByteBuffer data, List<UniformDecl> uniforms) {
+		for (UniformDecl u : uniforms) {
+			double[] v = values.get(u.name());
+			String t = u.glslType();
+			int off = u.offset();
+			int n = Math.max(1, u.arrayLength());
+			int stride = u.arrayLength() > 0 ? Std140.arrayStride(t) : 0;
+			for (int e = 0; e < n; e++) {
+				write(data, off + e * stride, t, v, e);
+			}
+		}
+	}
+
+	/** One value of a declared type; {@code v} may be null (zero), shorter, or of another kind (converted). */
+	private static void write(ByteBuffer data, int off, String type, double[] v, int element) {
+		int comps;
+		boolean integer = type.startsWith("i") || type.startsWith("u") || type.startsWith("b") || type.equals("int");
+		switch (type) {
+			case "float", "int", "uint", "bool" -> comps = 1;
+			case "vec2", "ivec2", "uvec2", "bvec2" -> comps = 2;
+			case "vec3", "ivec3", "uvec3", "bvec3" -> comps = 3;
+			case "vec4", "ivec4", "uvec4", "bvec4" -> comps = 4;
+			case "mat4" -> {
+				for (int i = 0; i < 16; i++) {
+					data.putFloat(off + i * 4, (float) at(v, element * 16 + i, i % 5 == 0 ? 1 : 0));
+				}
+				return;
+			}
+			case "mat3" -> {
+				// three columns of vec3, each padded to 16 bytes; a mat4 value gives its upper-left 3x3
+				for (int col = 0; col < 3; col++) {
+					for (int row = 0; row < 3; row++) {
+						double x = v != null && v.length == 16 ? v[col * 4 + row] : at(v, col * 3 + row, col == row ? 1 : 0);
+						data.putFloat(off + col * 16 + row * 4, (float) x);
+					}
+				}
+				return;
+			}
+			case "mat2" -> {
+				for (int col = 0; col < 2; col++) {
+					for (int row = 0; row < 2; row++) {
+						data.putFloat(off + col * 16 + row * 4, (float) at(v, col * 2 + row, col == row ? 1 : 0));
+					}
+				}
+				return;
+			}
+			default -> {
+				return;
+			}
+		}
+		for (int i = 0; i < comps; i++) {
+			double x = at(v, element * comps + i, 0);
+			if (integer) {
+				data.putInt(off + i * 4, (int) Math.round(x));
+			} else {
+				data.putFloat(off + i * 4, (float) x);
+			}
+		}
+	}
+
+	private static double at(double[] v, int i, double fallback) {
+		if (v == null || v.length == 0) {
+			return fallback;
+		}
+		if (v.length == 1) {
+			return v[0];
+		}
+		return i < v.length ? v[i] : fallback;
+	}
+
+	private void closeSized() {
+		if (depthView != null) {
+			depthView.close();
+			depthTex.close();
+			depthView = null;
+		}
+		for (Buffer b : buffers.values()) {
+			for (int i = 0; i < 2; i++) {
+				if (b.view[i] != null) {
+					b.view[i].close();
+					b.tex[i].close();
+					b.view[i] = null;
+				}
+			}
+		}
+	}
+
+	@Override
+	public void close() {
+		closeSized();
+		for (PassState p : passes) {
+			if (p.ubo != null) {
+				p.ubo.close();
+			}
+		}
+		if (depthUbo != null) {
+			depthUbo.close();
+		}
+		for (GpuTextureView v : new GpuTextureView[] {noiseView, whiteView, blackView}) {
+			if (v != null) {
+				v.close();
+			}
+		}
+		for (GpuTexture t : new GpuTexture[] {noise, white, black}) {
+			if (t != null) {
+				t.close();
+			}
+		}
+	}
+
+	// ---- internal shaders -----------------------------------------------------------------------------------
+
+	private static final String INTERNAL_VERTEX = """
+			#version 450
+			layout(location = 0) out vec2 velo_uv;
+			void main() {
+			    vec2 uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+			    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+			    velo_uv = uv;
+			}
+			""";
+
+	private static final String COPY_FRAGMENT = """
+			#version 450
+			uniform sampler2D Src;
+			layout(location = 0) in vec2 velo_uv;
+			layout(location = 0) out vec4 color;
+			void main() {
+			    color = texture(Src, velo_uv);
+			}
+			""";
+
+	/** Minecraft's depth (reversed Z on Vulkan) -> view position -> the pack's GL projection, 0 near .. 1 sky. */
+	private static final String DEPTH_FRAGMENT = """
+			#version 450
+			layout(std140) uniform VeloDepthConv {
+			    mat4 McInvProj;
+			    mat4 GlProj;
+			    float Reversed;
+			    float ZeroToOne;
+			};
+			uniform sampler2D McDepth;
+			layout(location = 0) in vec2 velo_uv;
+			layout(location = 0) out vec4 depth;
+			void main() {
+			    float d = texture(McDepth, velo_uv).r;
+			    bool sky = Reversed > 0.5 ? d <= 0.0 : d >= 1.0;
+			    if (sky) {
+			        depth = vec4(1.0);
+			        return;
+			    }
+			    float z = ZeroToOne > 0.5 ? d : d * 2.0 - 1.0;
+			    vec4 v = McInvProj * vec4(velo_uv * 2.0 - 1.0, z, 1.0);
+			    v /= v.w;
+			    vec4 c = GlProj * vec4(v.xyz, 1.0);
+			    depth = vec4(clamp(c.z / c.w * 0.5 + 0.5, 0.0, 0.999999));
+			}
+			""";
+}
