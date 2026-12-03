@@ -18,7 +18,35 @@ $$(".nav-links a").forEach((a) => a.addEventListener("click", () => document.bod
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("ready")));
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("on"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -6% 0px" });
 $$(".reveal").forEach((n) => (n.getBoundingClientRect().top < innerHeight ? n.classList.add("on") : io.observe(n)));
-setTimeout(() => $$(".reveal").forEach((n) => n.classList.add("on")), 4000);
+
+// ── Dot grid drift + scroll progress (CSS variables - the CSP here allows no inline styles, CSSOM is fine) ──
+{
+	const root = document.documentElement;
+	let queued = false;
+	const onScroll = () => {
+		queued = false;
+		const max = root.scrollHeight - innerHeight;
+		root.style.setProperty("--sy", (reduce ? 0 : scrollY) + "px");
+		root.style.setProperty("--progress", max > 0 ? (scrollY / max).toFixed(4) : "0");
+	};
+	addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
+	onScroll();
+}
+
+// ── On-this-page tabs: the section in view is marked ──
+{
+	const links = $$("[data-subnav] a");
+	const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+	const seen = new Map();
+	const spy = new IntersectionObserver((es) => {
+		es.forEach((e) => seen.set(e.target.id, e.isIntersecting));
+		const id = [...byId.keys()].find((k) => seen.get(k));
+		const on = byId.get(id);
+		links.forEach((a) => a.classList.toggle("on", a === on));
+		if (on) on.parentElement.scrollTo({ left: on.offsetLeft - 40, behavior: reduce ? "auto" : "smooth" });
+	}, { rootMargin: "-140px 0px -55% 0px" });
+	byId.forEach((a, id) => { const s = document.getElementById(id); if (s) spy.observe(s); });
+}
 
 // ── Copy ──
 async function copy(text, button, done = "Copied") {
