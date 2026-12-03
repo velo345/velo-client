@@ -76,6 +76,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			CapeManager.clearPreviewOverride();
 			net.veloclient.velo.client.cosmetics.wings.WingsManager.clearPreview();
 			net.veloclient.velo.client.cosmetics.aura.AuraManager.clearPreview();
+			// (the bodywear try-on was left on you after closing the Locker on its Bodywear tab)
+			net.veloclient.velo.client.cosmetics.wear.WearManager.clearPreview();
 		});
 	}
 

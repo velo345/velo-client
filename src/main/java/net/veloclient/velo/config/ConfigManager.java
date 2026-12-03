@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,10 +46,28 @@ public final class ConfigManager {
 
 	public static <T> void save(String moduleId, T value) {
 		VeloPaths.ensureDirectories();
-		try (Writer writer = Files.newBufferedWriter(fileFor(moduleId), StandardCharsets.UTF_8)) {
-			GSON.toJson(value, writer);
+		Path file = fileFor(moduleId);
+		byte[] bytes = GSON.toJson(value).getBytes(StandardCharsets.UTF_8);
+		try {
+			// in one rename: the launcher's Locker reads these files while the game runs (and the game reads its writes)
+			AtomicFiles.write(file, bytes);
 		} catch (IOException e) {
 			throw new RuntimeException("Failed to save config for module " + moduleId, e);
+		}
+		if (PER_ACCOUNT.contains(moduleId)) {
+			SHARED_FILES.noteWritten(file, bytes);
+		}
+	}
+
+	/** The Locker files as this game last read or wrote them - see {@code LockerFileSync}. */
+	public static final SharedFileState SHARED_FILES = new SharedFileState(ConfigManager::isJson);
+
+	/** A whole JSON object (not one cut off mid-write, not an empty file a writer just truncated). */
+	public static boolean isJson(byte[] bytes) {
+		try {
+			return bytes.length > 0 && com.google.gson.JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).isJsonObject();
+		} catch (RuntimeException e) {
+			return false;
 		}
 	}
 }

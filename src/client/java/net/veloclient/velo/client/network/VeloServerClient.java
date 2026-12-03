@@ -255,7 +255,9 @@ public final class VeloServerClient {
 
 	/** Store capes publish their catalog id; a custom cape publishes {@code custom:<hash>} after uploading it once. */
 	private static String publishedCapeId(String base, String token) {
-		Optional<CapeDefinition> equipped = CapeManager.equipped();
+		// Cosmetic Cloaks off = no cloak for others either. (Switching it off used to unequip the cloak for good - a
+		// profile or server auto-profile with the module off wiped the Locker's choice on every load.)
+		Optional<CapeDefinition> equipped = CapeManager.moduleOn("cape-cosmetics") ? CapeManager.equipped() : Optional.empty();
 		if (equipped.isEmpty()) {
 			return null;
 		}

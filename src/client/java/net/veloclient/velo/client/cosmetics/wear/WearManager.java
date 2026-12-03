@@ -189,6 +189,8 @@ public final class WearManager {
 
 	/** Puts an owned item on in its slot (replacing what was there), or empties {@code slot} with null. */
 	public static synchronized boolean equip(String slot, String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		if (id == null) {
 			SLOTS_WORN.remove(slot);
@@ -209,6 +211,8 @@ public final class WearManager {
 
 	/** Sets an item's colour code ({@link WearTint}; 0 = its own colour). */
 	public static synchronized void setColor(String id, int code) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		if (code <= 0 || !WearTint.valid(code)) {
 			COLORS.remove(id);
@@ -225,6 +229,8 @@ public final class WearManager {
 	}
 
 	public static synchronized void setOffset(String id, int offset) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		int o = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, offset));
 		if (o == 0) {
@@ -242,6 +248,8 @@ public final class WearManager {
 	}
 
 	public static synchronized void setDepth(String id, int depth) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		int d = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, depth));
 		if (d == 0) {
@@ -255,6 +263,7 @@ public final class WearManager {
 	/** Locker try-on: shows {@code id} (null = nothing) in {@code slot} on you until {@link #clearPreview()}. */
 	public static synchronized void setPreview(String slot, String id) {
 		PREVIEW.put(slot, id);
+		net.veloclient.velo.client.cosmetics.CosmeticPreviews.noteSet();
 	}
 
 	public static synchronized void clearPreview() {

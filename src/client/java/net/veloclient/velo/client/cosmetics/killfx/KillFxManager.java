@@ -156,6 +156,8 @@ public final class KillFxManager {
 	 * the Kill Effects module on; false if you don't own it.
 	 */
 	public static synchronized boolean equip(String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		if (id != null && !FREE.containsKey(id) && (!IDS.contains(id) || !owns(id))) {
 			return false;
@@ -175,6 +177,8 @@ public final class KillFxManager {
 	}
 
 	public static synchronized void setVolume(float value) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		volume = Math.max(0, Math.min(1.5f, value));
 		save();
@@ -187,6 +191,8 @@ public final class KillFxManager {
 	}
 
 	public static synchronized void setFreeColor(int argb) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		freeColor = argb;
 		save();
@@ -215,6 +221,8 @@ public final class KillFxManager {
 	}
 
 	public static synchronized void setColor(String id, int color) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		if (color == 0) {
 			COLORS.remove(id);

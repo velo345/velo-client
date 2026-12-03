@@ -4585,32 +4585,38 @@ public final class LauncherApp extends Application {
 			return t;
 		});
 		watcher.scheduleWithFixedDelay(() -> {
-			long equip = 0;
+			String account = net.veloclient.launcher.data.VeloPaths.account();
+			boolean fresh = last[0] == Long.MIN_VALUE || !java.util.Objects.equals(account, lastAccount[0]);
+			// By content (LockerFiles): the launcher's own writes are known, so only the game's (or another launcher's)
+			// count. This used to skip every equip change that arrived while this window had focus - click back into
+			// the launcher within a second of equipping in game and the change was lost until the page was reopened.
+			boolean equipChanged = false;
 			for (String name : files) {
-				equip = equip * 31 + lockerStamp(net.veloclient.launcher.data.VeloPaths.accountConfig(name));
+				java.nio.file.Path file = net.veloclient.launcher.data.VeloPaths.accountConfig(name);
+				if (fresh) {
+					net.veloclient.launcher.data.LockerFiles.baseline(file);
+				} else {
+					equipChanged |= net.veloclient.launcher.data.LockerFiles.changed(file);
+				}
 			}
 			long capes = 0;
 			try (var list = java.nio.file.Files.list(VeloPaths.capes())) {
-				for (java.nio.file.Path p : list.filter(p -> p.toString().endsWith(".velocape")).toList()) {
+				for (java.nio.file.Path p : list.filter(p -> p.toString().endsWith(".velocape")).sorted().toList()) {
 					capes = capes * 31 + p.getFileName().hashCode() + lockerStamp(p);
 				}
 			} catch (Exception ignored) {
 				// No library yet.
 			}
-			String account = net.veloclient.launcher.data.VeloPaths.account();
-			boolean fresh = last[0] == Long.MIN_VALUE || !java.util.Objects.equals(account, lastAccount[0]);
 			boolean libraryChanged = !fresh && capes != last[1];
-			boolean equipTouched = !fresh && equip != last[0];
-			last[0] = equip;
+			last[0] = 0;
 			last[1] = capes;
 			lastAccount[0] = account;
-			if (libraryChanged || equipTouched) {
+			if (libraryChanged || equipChanged) {
 				Platform.runLater(() -> {
-					boolean equipChanged = equipTouched && !stage.isFocused();
-					if ((libraryChanged || equipChanged) && "home".equals(activePage)) {
+					if ("home".equals(activePage)) {
 						// only the 3D player changes - swapped in place
 						refreshHomePlayer();
-					} else if ((libraryChanged || equipChanged) && currentPage != null && "locker".equals(activePage)) {
+					} else if (currentPage != null && "locker".equals(activePage)) {
 						currentPage.run();
 					}
 				});

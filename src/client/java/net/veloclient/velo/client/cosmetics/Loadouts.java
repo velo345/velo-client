@@ -166,7 +166,7 @@ public final class Loadouts {
 		cached = new ArrayList<>(list);
 		try {
 			Files.createDirectories(file().getParent());
-			Files.writeString(file(), GSON.toJson(list), StandardCharsets.UTF_8);
+			net.veloclient.velo.config.AtomicFiles.write(file(), GSON.toJson(list).getBytes(StandardCharsets.UTF_8));
 			cachedStamp = Files.getLastModifiedTime(file()).toMillis();
 		} catch (Exception ignored) {
 			// Not fatal: it just isn't kept.
@@ -351,7 +351,7 @@ public final class Loadouts {
 	private static void setActive(String name) {
 		try {
 			Files.createDirectories(activeFile().getParent());
-			Files.writeString(activeFile(), name == null ? "" : name, StandardCharsets.UTF_8);
+			net.veloclient.velo.config.AtomicFiles.write(activeFile(), (name == null ? "" : name).getBytes(StandardCharsets.UTF_8));
 		} catch (Exception ignored) {
 			// Only the launcher's live sync misses it.
 		}
