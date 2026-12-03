@@ -1635,7 +1635,12 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     } else if !app.tour && (!screens::screen_style::chosen() || !screens::menu_theme::chosen()) {
         // players from before the questions existed: asked once whether they want Velo's or Minecraft's menus, then (one
         // dialog after the other) whether Velo's menus should be Glass or Classic
-        widgets::later(ui, 5000.0, |ui| screens::screen_style::ask_once_then(ui, |ui| screens::menu_theme::ask_once(ui)));
+        widgets::later(ui, 5000.0, |ui| {
+            // the second question a moment after the first one is gone (its popup and backdrop fully closed)
+            screens::screen_style::ask_once_then(ui, |ui| {
+                widgets::later(ui, 400.0, screens::menu_theme::ask_once);
+            })
+        });
     }
     // screens.json from an older build: cleaned up now, not only when the Customize page is opened (VELO-202)
     screens::customize_file::migrate_at_start(&app.env);
