@@ -51,7 +51,12 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 		int width = contentWidth() - CARD_PAD * 2;
 		int y = contentY() + 12 - settingsScroll;
 
-		y = section("Appearance", y, 1);
+		y = section("Appearance", y, 2);
+		// Glass (frosted, the default) or Classic (the solid look from before the glass redesign) - same menus either way
+		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Menu look"), VeloValueRow.Kind.CHOICE,
+				net.veloclient.velo.client.gui.glass.MenuTheme::name, null,
+				b -> net.veloclient.velo.client.gui.glass.MenuTheme.set(!net.veloclient.velo.client.gui.glass.MenuTheme.classic())));
+		y += ROW_HEIGHT;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Theme"), VeloValueRow.Kind.LINK,
 				() -> net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? net.veloclient.velo.client.gui.glass.GlassPrefs.accentName()
 						: net.veloclient.velo.client.theme.ThemeManager.active().name(), null,

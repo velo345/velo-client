@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.hud;
 
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 //?}
@@ -57,7 +57,7 @@ public final class HudManager {
 	}
 
 	public static void register() {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(HudManager::onHudRender);
 		*///?} else {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, HUD_LAYER_ID, HudManager::onHudRender);

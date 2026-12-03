@@ -5,14 +5,14 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.ClickableWidget;
 //? if <26.1 {
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.entity.EntityRenderManager;
 //?}
 import net.minecraft.client.render.entity.EntityRenderer;
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.entity.state.EntityRenderState;
 //?}
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.entity.state.LivingEntityRenderState;
 //?}
 import net.minecraft.entity.EntityPose;
@@ -141,7 +141,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		if (player == null) {
 			return;
 		}
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		var pose = context.getMatrices();
 		org.joml.Vector2f a = pose.transformPosition(x1, y1, new org.joml.Vector2f());
 		org.joml.Vector2f b = pose.transformPosition(x2, y2, new org.joml.Vector2f());
@@ -209,7 +209,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		int size = Math.round(Math.min(getWidth(), getHeight()) * 2 / 5f * zoom);
 		// The entity is drawn as its own picture-in-picture element, which ignores the GUI pose: map the box (dense Velo
 		// windows, the window open animation) by hand.
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		var pose = context.getMatrices();
 		org.joml.Vector2f a = pose.transformPosition(x1, y1, new org.joml.Vector2f());
 		org.joml.Vector2f b = pose.transformPosition(x2, y2, new org.joml.Vector2f());
@@ -234,7 +234,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*// 1.21.1 draws the entity itself inside the GUI pose; turned by setting its yaw for the one draw.
 	private static void drawRotatableEntity(DrawContext context, int x1, int y1, int x2, int y2, int size, float yawDegrees, net.minecraft.entity.LivingEntity entity,
 			net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag wingsTag, boolean tagged) {
@@ -451,7 +451,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 	}
 	*///?}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Override
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double offsetX, double offsetY) {
 		if (dragging) {

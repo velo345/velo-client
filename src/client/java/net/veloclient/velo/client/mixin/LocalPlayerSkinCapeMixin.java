@@ -4,7 +4,7 @@ package net.veloclient.velo.client.mixin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.player.SkinTextures;
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// (no AssetInfo before 1.21.9)
 *///?} else {
 import net.minecraft.util.AssetInfo;
@@ -47,7 +47,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * same per-player-skin mechanism this mixin hooks for the cape), so there's
  * nothing Wavey-Capes-specific about it at all.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(AbstractClientPlayerEntity.class)
 public abstract class LocalPlayerSkinCapeMixin {
 

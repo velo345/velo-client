@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * that entity is submitted its model asks for vanilla's translucent layer and gets the alpha in its color - exactly how
  * vanilla shows invisible mobs to spectators. Layers (saddle, armor) keep drawing normally.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: this feature hooks a render system that came later - left out on 1.21.1.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class RideableAlphaRenderMixin {

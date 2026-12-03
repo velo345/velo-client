@@ -21,7 +21,7 @@ public abstract class OldAnimationsHandMixin {
 	private void velo$begin(net.minecraft.client.network.AbstractClientPlayerEntity player, float tickProgress, float pitch,
 			net.minecraft.util.Hand hand, float swingProgress, net.minecraft.item.ItemStack item, float equipProgress,
 			net.minecraft.client.util.math.MatrixStack matrices,
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*net.minecraft.client.render.VertexConsumerProvider queue,
 			*///?} else {
 			net.minecraft.client.render.command.OrderedRenderCommandQueue queue,

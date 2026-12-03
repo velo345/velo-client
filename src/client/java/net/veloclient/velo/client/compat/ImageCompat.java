@@ -35,4 +35,27 @@ public final class ImageCompat {
 		image.setColor(x, y, swap(argb));
 	}
 }
+*///?} else if <1.21.5 {
+/*import net.minecraft.client.texture.NativeImage;
+
+/^* 1.21.4: NativeImage has the ARGB accessors, but its native pixel address is still private. ^/
+public final class ImageCompat {
+
+	private ImageCompat() {
+	}
+
+	/^* The native pixel address (the first long field). ^/
+	public static long pointer(NativeImage image) {
+		try {
+			for (var f : NativeImage.class.getDeclaredFields()) {
+				if (f.getType() == long.class && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+					f.setAccessible(true);
+					return f.getLong(image);
+				}
+			}
+		} catch (ReflectiveOperationException ignored) {
+		}
+		return 0;
+	}
+}
 *///?}

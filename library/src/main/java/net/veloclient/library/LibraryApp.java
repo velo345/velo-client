@@ -205,10 +205,9 @@ public final class LibraryApp {
 					return;
 				}
 			}
-			guard.charge(h.identity, Guard.Category.REQUEST);
-			if (cat != Guard.Category.REQUEST) {
-				guard.charge(h.identity, cat);
-			}
+			// Each call counts against its own category only. Charging every icon, mask and map tile to "requests" as well
+			// (20 a minute without a key) broke any page showing more than 20 new pictures a minute.
+			guard.charge(h.identity, cat);
 			ex.getResponseHeaders().set("X-RateLimit-Remaining", String.valueOf(guard.remaining(h.identity, cat)));
 			ex.getResponseHeaders().set("X-RateLimit-Tier", h.identity.tier().name().toLowerCase(java.util.Locale.ROOT));
 			Out out = guard.slot(cat, () -> route(root, h));
@@ -247,11 +246,11 @@ public final class LibraryApp {
 		return k.toString();
 	}
 
-	private static Guard.Category category(String root, Http h) {
+	static Guard.Category category(String root, Http h) {
 		return switch (root) {
 			case "item", "items" -> Guard.Category.ICON;
 			case "render", "head", "banner", "motd" -> Guard.Category.RENDER;
-			case "mcbanner", "sprite", "blockfaces", "blocktex" -> Guard.Category.ICON;
+			case "mcbanner", "sprite", "blockfaces", "blocktex" -> Guard.Category.TEXTURE;
 			case "seed" -> Guard.Category.MAP;
 			case "server" -> Guard.Category.PING;
 			case "spark", "plugins" -> Guard.Category.HEAVY;

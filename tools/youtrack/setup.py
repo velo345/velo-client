@@ -20,7 +20,7 @@ COLUMNS = [["New"], ["Confirmed"], ["In Progress"], ["Needs Info"], ["Testing"],
 AREAS = ["Launcher", "Game", "Title Screen", "HUD & Modules", "Cosmetics", "Velo+", "Performance", "Clips & Rewind",
          "Friends & Party", "Store", "Velo World", "Installer & Updates", "Server", "Website"]
 PLATFORMS = ["Windows", "macOS", "Linux"]
-MINECRAFT = ["1.8.9", "1.21.1", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"]
+MINECRAFT = ["1.8.9", "1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"]
 SOURCES = ["Tester Window", "Test Plan", "In-Game", "Launcher", "Crash Telemetry", "Discord"]
 # Tags, in four families (colour per family): where it came from, what's attached, the player's setup (set by the
 # server from logs / mod lists) and triage (set by hand).

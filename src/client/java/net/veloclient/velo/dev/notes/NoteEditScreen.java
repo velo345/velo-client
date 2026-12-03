@@ -192,7 +192,7 @@ public final class NoteEditScreen extends VeloWindow {
 			int top = y + kindBar();
 			int boxY = top + 54;
 			int boxH = 70;
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*net.minecraft.client.gui.widget.EditBoxWidget box = new net.minecraft.client.gui.widget.EditBoxWidget(this.textRenderer, x + 2, boxY + 2, w - 4, boxH - 4,
 					Text.literal("Write something... @name pings them"), Text.empty());
 			*///?} else if <26.1 {

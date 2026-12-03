@@ -83,7 +83,7 @@ public final class GuiCellMaskList<E> extends ArrayList<E> {
 	}
 
 	private void include(Object element) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*// 1.21.1: no GUI render state elements to mask
 		*///?} else if <26.1 {
 		if (element instanceof net.minecraft.client.gui.render.state.GuiElementRenderState state) {

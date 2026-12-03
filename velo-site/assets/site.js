@@ -651,35 +651,9 @@ $$(".tilt-big").forEach((frame) => {
 	host.addEventListener("pointerleave", () => { host.style.removeProperty("--try"); host.style.removeProperty("--trx"); });
 });
 
-// ---- Countdown to Velo Client 1.0 (out of beta) ----
-$$("[data-launch]").forEach((box) => {
-	const at = Date.parse(box.dataset.launch);
-	if (!at) return;
-	const set = (k, v) => { const n = box.querySelector(`[data-lc="${k}"]`); if (n) n.textContent = v; };
-	const tick = () => {
-		const left = at - Date.now();
-		if (left <= 0) {
-			box.classList.add("done");
-			box.querySelector("[data-lc-label]").textContent = "Velo Client 1.0 is here";
-			box.querySelector("[data-lc-units]").hidden = true;
-			box.querySelector("[data-lc-note]").textContent = "Out of beta - download it free.";
-			return false;
-		}
-		const s = Math.floor(left / 1000);
-		set("d", Math.floor(s / 86400));
-		set("h", String(Math.floor(s / 3600) % 24).padStart(2, "0"));
-		set("m", String(Math.floor(s / 60) % 60).padStart(2, "0"));
-		set("s", String(s % 60).padStart(2, "0"));
-		return true;
-	};
-	if (tick()) {
-		const id = setInterval(() => { if (!tick()) clearInterval(id); }, 1000);
-	}
-});
-
-// ---- Launch week gift: hidden once the server says the offer is over ----
+// ---- Welcome coins for new players: hidden once the server says the offer is over ----
 (async () => {
-	const boxes = $$("[data-launch-gift], .lc-gift");
+	const boxes = $$("[data-launch-gift]");
 	if (!boxes.length) return;
 	try {
 		const r = await fetch(`${API}/v1/store/catalog`);
@@ -735,12 +709,61 @@ $$("[data-launch]").forEach((box) => {
 	let ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
 	ua = ua.toLowerCase();
 	const os = /mac|iphone|ipad/.test(ua) ? "mac" : /linux|x11|cros/.test(ua) && !/android/.test(ua) ? "linux" : "win";
+	document.documentElement.dataset.os = os; // CSS hides the detected system from the "other systems" choices
 	$$("[data-dl-auto]").forEach((a) => {
 		const href = a.getAttribute(`data-dl-${os}`);
 		if (href) a.href = href;
 		a.setAttribute("data-download", os === "win" ? "windows" : os);
 		const label = a.querySelector("[data-dl-label]");
 		if (label) label.textContent = `Download for ${os === "mac" ? "macOS" : os === "linux" ? "Linux" : "Windows"}`;
+	});
+})();
+
+// ---- Windows download: the download starts as usual, and a short guide opens for when Smart App Control blocks the
+// installer (the owner's 16 s screen recording, muted, looping). Every link to a Windows .exe gets it. ----
+(() => {
+	let dlg = null;
+	const build = () => {
+		const video = el("video", { class: "sac-video", muted: true, loop: true, playsinline: true, controls: true, preload: "metadata",
+			poster: "/assets/guides/smart-app-control-poster.webp", width: "1280", height: "720", "aria-label": "Turning off Smart App Control in Windows Security" },
+		el("source", { src: "/assets/guides/smart-app-control.webm", type: "video/webm" }),
+		el("source", { src: "/assets/guides/smart-app-control.mp4", type: "video/mp4" }));
+		video.muted = true;
+		const again = el("a", { class: "btn btn-sm", href: "#" }, "Download again");
+		const close = () => dlg.close();
+		dlg = el("dialog", { class: "sac", "aria-labelledby": "sac-h" },
+			el("button", { type: "button", class: "sac-x", "aria-label": "Close", onclick: close }, "×"),
+			el("div", { class: "sac-copy" },
+				el("span", { class: "eyebrow" }, "Your download has started"),
+				el("h2", { id: "sac-h" }, "Windows blocked the installer?"),
+				el("p", {}, "Smart App Control on Windows 11 can stop new apps that aren't in Microsoft's list yet. If it blocks Velo Client, switch it off like in the video:"),
+				el("ol", { class: "sac-steps" },
+					el("li", {}, el("span", {}, "Open ", el("b", {}, "Windows Security"), " from the Start menu.")),
+					el("li", {}, el("span", {}, el("b", {}, "App & browser control"), " → ", el("b", {}, "Smart App Control settings"), ".")),
+					el("li", {}, el("span", {}, "Choose ", el("b", {}, "Off"), " and confirm with ", el("b", {}, "Yes"), ".")),
+					el("li", {}, el("span", {}, "Run the installer again."))),
+				el("p", { class: "sac-note" }, "Velo Client is open source and every release is scanned on ", el("a", { href: "/#safety" }, "VirusTotal"), "."),
+				el("div", { class: "sac-acts" }, el("button", { type: "button", class: "btn btn-primary btn-sm", onclick: close }, "Got it"), again)),
+			el("div", { class: "sac-media" }, video));
+		dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); }); // the backdrop
+		dlg.addEventListener("close", () => { video.pause(); document.documentElement.classList.remove("sac-open"); });
+		dlg._again = again;
+		dlg._video = video;
+		document.body.append(dlg);
+	};
+	document.addEventListener("click", (e) => {
+		const a = e.target.closest && e.target.closest("a[href]");
+		if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		if (!/\.exe(?:$|[?#])/i.test(a.href) || (dlg && dlg.contains(a))) return;
+		// let the navigation start the download first, then show the guide
+		setTimeout(() => {
+			if (!dlg) build();
+			dlg._again.href = a.href;
+			if (dlg.open) return;
+			dlg.showModal();
+			document.documentElement.classList.add("sac-open");
+			if (!reduceMotion) dlg._video.play().catch(() => {});
+		}, 120);
 	});
 })();
 

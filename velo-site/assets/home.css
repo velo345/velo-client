@@ -35,11 +35,18 @@
 .m-dl2 { display: inline-flex; align-items: center; height: 62px; padding: 0 24px; border-radius: 16px; border: 1px solid var(--line-2); background: rgba(14, 14, 16, .7); color: #fff; font: 600 16px Inter, sans-serif; text-decoration: none;
 	-webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .m-dl2:hover { color: #fff; border-color: rgba(255, 255, 255, .3); background: rgba(24, 24, 28, .8); }
+/* the other systems next to the big detected button (site.js sets html[data-os]) */
+.m-os { display: flex; gap: 6px; padding: 5px; border-radius: 18px; border: 1px solid var(--line-2); background: rgba(14, 14, 16, .7); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.m-os-btn { display: inline-flex; align-items: center; gap: 8px; height: 50px; padding: 0 16px; border-radius: 12px; color: #e4e4e8; font: 600 15px Inter, sans-serif; text-decoration: none; transition: background .2s, color .2s; }
+.m-os-btn:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.m-os-btn[data-os-only] { display: none; }
+html[data-os="win"] .m-os-btn[data-os="windows"], html[data-os="mac"] .m-os-btn[data-os="mac"], html[data-os="linux"] .m-os-btn[data-os="linux"] { display: none; }
+html[data-os="mac"] .m-os-btn[data-os-only="mac"] { display: inline-flex; }
 .m-meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 18px; font: 500 13px var(--mono); color: #c9c9cf; }
 .m-meta span + span::before { content: "·"; margin-right: 20px; color: var(--text-3); }
 .m-meta a { color: var(--text-3); text-decoration: none; }
 .m-meta a:hover { color: #fff; }
-@media (max-width: 480px) { .m-dl { width: 100%; justify-content: center; height: 58px; padding: 0 20px; font-size: 17px; } .m-dl2 { width: 100%; justify-content: center; height: 52px; } .m-meta a { display: none; } }
+@media (max-width: 480px) { .m-dl { width: 100%; justify-content: center; height: 58px; padding: 0 20px; font-size: 17px; } .m-dl2 { width: 100%; justify-content: center; height: 52px; } .m-os { width: 100%; } .m-os-btn { flex: 1; justify-content: center; padding: 0 10px; height: 46px; } .m-meta a { display: none; } }
 /* Entry: VELO breaks in block by block from the middle (blocks only over the word); then the camera flies into the letters */
 .m-intro { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: none; }
 html.intro-play .m-intro { display: block; background: #050506; }

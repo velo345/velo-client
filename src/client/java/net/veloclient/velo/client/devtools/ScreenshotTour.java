@@ -321,7 +321,7 @@ public final class ScreenshotTour {
 
 	private static void clickAt(MinecraftClient client, double x, double y) {
 		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*screen.mouseClicked(x, y, 0);
 		*///?} else if >=1.21.10 && <26.1 {
 		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
@@ -683,6 +683,43 @@ public final class ScreenshotTour {
 							client.setScreen(new net.veloclient.velo.client.gui.window.ModuleConfigScreen(m, new net.veloclient.velo.client.gui.ModMenuScreen())))});
 					steps.add(new Object[] {35, (Runnable) () -> shot(client, "module-" + id)});
 				}
+				yield steps;
+			}
+			// Glass vs Classic (2026-12-03): the same menus in both looks, for the launcher's choice pictures. "ml-<look>-full-matte"
+			// is the full menu over black (rect in vibe-log.txt) - cut out for the launcher. Never saves the look (override only).
+			case "menulook" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
+				for (String look : new String[] {"glass", "classic"}) {
+					String p = "ml-" + look + "-";
+					steps.add(new Object[] {0, (Runnable) () -> {
+						net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look);
+						drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full();
+						client.setScreen(drawer[0]);
+					}});
+					steps.add(new Object[] {45, (Runnable) () -> shot(client, p + "full")});
+					steps.add(new Object[] {0, (Runnable) () -> System.setProperty("velo.promoMatte", "1")});
+					steps.add(new Object[] {12, (Runnable) () -> {
+						logPromoRect(client, p + "full-matte", 0);
+						shot(client, p + "full-matte");
+					}});
+					steps.add(new Object[] {0, (Runnable) () -> System.clearProperty("velo.promoMatte")});
+					steps.add(new Object[] {0, (Runnable) () -> drawer[0].testModule("keystrokes")});
+					steps.add(new Object[] {35, (Runnable) () -> shot(client, p + "module")});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen();
+						client.setScreen(drawer[0]);
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "panel")});
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null))});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "settings")});
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "pause")});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> {
+					client.setScreen(null);
+					net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(null);
+				}});
 				yield steps;
 			}
 			case "rshift-menu" -> List.of(
@@ -1423,7 +1460,7 @@ public final class ScreenshotTour {
 						client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
 						client.player.setPitch(8);
 						client.player.setBodyYaw(client.player.getYaw());
-						//? if >=1.21.2 {
+						//? if >=1.21.5 {
 						client.player.lastBodyYaw = client.player.getYaw();
 						//?}
 						//?}
@@ -1435,7 +1472,7 @@ public final class ScreenshotTour {
 						client.player.yBodyRotO = client.player.getYRot() + 50;
 						*///?} else if <26.1 {
 						client.player.setBodyYaw(client.player.getYaw() + 70);
-						//? if >=1.21.2 {
+						//? if >=1.21.5 {
 						client.player.lastBodyYaw = client.player.getYaw() + 70;
 						//?}
 						//?}
@@ -2088,7 +2125,7 @@ public final class ScreenshotTour {
 				}
 			});
 		}
-		*///?} else if >=1.21.2 && <26.1 {
+		*///?} else if >=1.21.5 && <26.1 {
 		var server = client.getServer();
 		if (server != null && client.player != null) {
 			String me = client.player.getName().getString();

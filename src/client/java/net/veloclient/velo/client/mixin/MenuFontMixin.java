@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * the font id here moves Velo menus onto Inter without touching any call site - see
  * {@link VeloFonts} for the scope and the per-GUI-scale font trick.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: every glyph lookup asks getFontStorage(Identifier) for the font.
 @Mixin(net.minecraft.client.font.TextRenderer.class)
 public abstract class MenuFontMixin {

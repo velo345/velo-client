@@ -39,7 +39,7 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 	private static final Identifier PARAMS_ID = Identifier.of("velo-client", "textures/effect/motion_params.png");
 	private static final List<String> QUALITY = List.of("Fast", "Balanced", "Smooth", "Ultra");
 	//? if <26.1 {
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private static final Object POOL = null; // 1.21.1: no post effects
 	*///?} else {
 	private static final net.minecraft.client.util.memory.ObjectPool POOL = new net.minecraft.client.util.memory.ObjectPool(3);
@@ -171,7 +171,7 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 
 		try {
 			uploadParams(client, dirX / 0.25, dirY / 0.25, zoom, trailNow / 0.95, samples);
-			//? if >=1.21.2 {
+			//? if >=1.21.5 {
 			// Fetched every frame (vanilla caches it): a resource reload - e.g. a server resource pack - closes the old one.
 			if (net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
 				return; // never mid-reload (see ClientCompat.reloadingResources)
@@ -182,7 +182,7 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 				return;
 			}
 			//? if <26.1 {
-			//? if >=1.21.2 {
+			//? if >=1.21.5 {
 			processor.render(client.getFramebuffer(), POOL);
 			POOL.decrementLifespan();
 			//?}
@@ -199,7 +199,7 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 		}
 	}
 
-	//? if >=1.21.2 {
+	//? if >=1.21.5 {
 	private static PostEffectProcessor load(MinecraftClient client, Identifier id) {
 		return client.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
 	}
@@ -252,7 +252,7 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 	@Override
 	public void onDisable() {
 		havePrevious = false;
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		POOL.clear();
 		//?}
 	}
