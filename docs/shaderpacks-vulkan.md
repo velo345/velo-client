@@ -67,32 +67,41 @@ source set for 26.2 only (like `vulkan/` for 1.21.11). Production jars do not co
    and the pack's `shadow` program in Velo's shadow-map pass.
 3. Entities, hand, particles, sky, clouds, weather `gbuffers_*` through vanilla core-shader overrides.
 
-## Coverage (2026-12-03, phases 1 + 2a)
+## Coverage (2026-12-03 evening, phases 1 + 2)
 
 What runs: screen passes (begin/prepare before the terrain, deferred before the water, composite + final after the
-level) and the terrain programs on Sodium (`gbuffers_terrain`/fallbacks for solid + cutout, `gbuffers_water` for
-translucent), with the pack's G-buffer targets, uniforms, custom uniforms, noise texture, depthtex0/1 and `mc_Entity` for
-the blocks Velo marks. What doesn't yet: entities, block entities, hand, sky, clouds, weather, particles and beacon
-programs (vanilla draws those), the pack's shadow pass (shadowtex reads as fully lit), custom textures, compute,
-geometry stages, image load/store, `sampler3D`, per-buffer scale, `dh_*`.
+level), the terrain programs on Sodium (`gbuffers_terrain`/fallbacks for solid + cutout, `gbuffers_water` for
+translucent) and the pack's `shadow` program in its own Sodium shadow pass (shadowtex0/1, shadowcolor0/1), with the
+pack's G-buffer targets, every standard uniform, custom uniforms, custom textures (`texture.noise`,
+`texture.<stage>.<buffer>` PNGs), depthtex0/1, `mc_Entity` for the blocks Velo marks and `clouds=off`. What doesn't
+yet: entity, block-entity, hand, sky, cloud, weather, particle and beacon programs (vanilla draws those - entities
+look vanilla-lit inside the pack's picture), compute, geometry stages, image load/store, `sampler3D`, per-buffer
+scale, `dh_*`, raw (.dat) textures, 26.3. Pipelines compile synchronously when a pack is picked (Complementary:
+~9 s freeze once).
 
 Offline (`CoverageTool`, overworld, default options): every screen pass of the four test packs translates and compiles
-with the game's shaderc settings except the two compute `shadowcomp` programs; all gbuffers/shadow programs compile;
-the wrapped Sodium terrain/water programs of all four compile.
+with the game's shaderc settings except the compute `shadowcomp` programs; all gbuffers/shadow programs compile; the
+wrapped Sodium terrain/water/shadow programs of all four compile.
 
-In game (26.2 Vulkan, RTX 3060, `ShaderBench` scenes lake/forest; screenshots in `~/.cache/velo-shaders-work/out/shots-packs2`):
+In game (26.2 Vulkan, RTX 3060, 1920x1080, `ShaderBench` scenes lake noon/sunset, forest, overlook; contact sheet
+`~/.cache/velo-shaders-work/out/report/packs_s5_all.png`; frame time = median at the lake, the first-use compile
+excluded):
 
-| pack (local copies, never shipped) | status shown | what it looks like |
-|---|---|---|
-| Velo test pack (ours) | READY | correct (fog, grade, vignette, custom uniform) |
-| Sildur's Vibrant 2.02 Extreme | READY | terrain lighting, sky and clouds right and vivid; water drawn far too bright/white |
-| BSL 10.1.8 | PARTIAL | its terrain lighting, fog and screen-space water reflections show; colours hazy, no shadows |
-| MakeUp Ultra Fast 9.6b | READY | water with reflections right; terrain black (lighting input missing - not found yet) |
-| Complementary Reimagined r5.10 | PARTIAL | after the biome-uniform fix: water with reflections and sky render, terrain grey in heavy fog; forest scene still white - not usable yet |
+| pack (local copies, never shipped) | status shown | what it looks like | frame |
+|---|---|---|---|
+| Velo test pack (ours) | READY | correct (fog, grade, vignette, custom uniform) | - |
+| Complementary Reimagined r5.10 | PARTIAL | right: lighting, shadows, light shafts, reflections, its sky/clouds, sunsets | 7.1 ms |
+| Sildur's Vibrant 2.02 Extreme | READY | land, sky, clouds, shadows and god rays right; water still pale/white (being traced: its sky-map reflection) | 4.8 ms |
+| MakeUp Ultra Fast 9.6b | READY | right: lighting, shadows, water reflections, sky | 4.1 ms |
+| BSL 10.1.8 | PARTIAL | lighting, shadows, fog and water reflections right; a little hazy | 6.6 ms |
 
-No pack crashed or logged a pipeline/compile failure; every failure path falls back to the normal picture with a toast.
-"READY" only means nothing the screen passes read is left unwritten - it does not promise the pack looks right, which is
-why the module stays dev-only/experimental.
+(vanilla at the same spot: 0.62 ms.) "PARTIAL" = its screen passes read a buffer only the entity/weather programs
+fill; it runs with "Run Partial Packs". No pack crashed or logged a pipeline/compile failure; every failure path falls
+back to the normal picture with a toast. The module stays dev-only/experimental.
+
+What fixed the big errors (round 2): the `tex` sampler (modern name of the block atlas) read a black placeholder -
+MakeUp's and Complementary's terrain were black silhouettes; custom textures (Complementary's cloud map, noise);
+cloudHeight was 0; varyings are matched by name; water read the attachment it draws into.
 
 ## Progress notes (successor: read this first)
 
@@ -111,3 +120,24 @@ why the module stays dev-only/experimental.
   `-Dvelo.packNoShadow=true` turns it off for A/B.
 - Probe pack (`~/.cache/velo-shaders-work/packs/Probe`, local only): terrain lightmap coords, colour, normals and the
   lightmap texture (vertex and fragment stage) arrive correctly.
+
+### Not done yet, and how to do it
+
+- **Entity / hand / block-entity programs (phase 3).** Vanilla draws them with its `core/entity` pipelines: one colour
+  attachment, samplers Sampler0-2 only, uniform blocks DynamicTransforms/Projection/Fog/Globals/Lighting. Plan:
+  (1) put the pack's uniform values into the tail of vanilla's Globals block (VeloShadersGlobalsMixin already grows it;
+  append the program's `VeloPackUniforms` members at fixed offsets after Velo's data and have the translator emit them
+  as members of `Globals`), (2) serve translated `gbuffers_entities`/`gbuffers_hand` sources for `minecraft:core/entity`
+  through a ShaderManager source hook while a pack runs and clear the pipeline cache on start/stop, (3) wrap the vertex
+  stage for vanilla's entity format (Position, Color, UV0, UV1 overlay, UV2 light, Normal) like TerrainWrapper does for
+  Sodium, (4) only location 0 has an attachment: the other outputs are dropped, samplers beyond the atlas/lightmap
+  (shadowtex, colortex) read constants. Entities then get the pack's lighting; their G-buffer data stays the terrain's.
+- **Sky, clouds, weather programs.** Same route as entities (`core/sky`, `core/clouds`, `core/rain_snow`), after it.
+  Until then the pack's screen passes paint their own sky over vanilla's for sky pixels (Complementary, Sildur's,
+  MakeUp do), and `clouds=off` hides vanilla's clouds.
+- **26.3.** The runtime is 26.2-only (blaze3d moved to `com.mojang.renderpearl` in 26.3, Sodium's 26.3 mixin branches
+  have no pack hooks yet). Port = a 26.3 copy of `shaderpack/java/.../runtime` with the 26.3 imports (Stonecutter does
+  not touch `shaderpack/`), the pack hooks added to the 26.3 branches of VeloShadowTargetMixin/VeloShadowSodiumMixin,
+  and `dev.java.srcDir(shaderpack/java)` enabled for 26.3 in build.gradle.kts.
+- Compute (`shadowcomp`, `prepare` compute), geometry stages, image load/store, `sampler3D`, per-buffer `scale`/`size`,
+  `dh_*`/voxel programs, `texture.*` raw (.dat) textures and resource-location textures.
