@@ -438,8 +438,10 @@ async function player3d(container, options) {
 	ro.observe(container);
 	resize();
 
+	let paused = false;
 	const frame = (t) => {
 		if (!running) return;
+		if (paused) { lastT = 0; return; }
 		if (!container.isConnected) { dispose(); return; }
 		const dt = lastT ? (t - lastT) / 1000 : 0;
 		lastT = t;
@@ -537,6 +539,12 @@ async function player3d(container, options) {
 		ro.disconnect();
 		renderer.dispose();
 	}
+	/** Stops drawing while the viewer is off screen (the home page's stage); false starts it again. */
+	function pause(on) {
+		if (on === paused) return;
+		paused = on;
+		if (!paused && running) requestAnimationFrame(frame);
+	}
 	/** Plays the emote from its start again (so its music, started now, is on the beat). */
 	function restartEmote() {
 		if (emote) { emote.start = performance.now(); emote.fired = -1; }
@@ -561,7 +569,7 @@ async function player3d(container, options) {
 			}
 		}
 	}
-	return { setItem, setItems, setSkin, restartEmote, dispose };
+	return { setItem, setItems, setSkin, restartEmote, dispose, pause };
 }
 
 window.velo = window.velo || {};
