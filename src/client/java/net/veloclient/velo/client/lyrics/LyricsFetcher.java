@@ -145,6 +145,86 @@ final class LyricsFetcher {
 		return result;
 	}
 
+	/**
+	 * A romaji version of a Japanese song (someone uploaded the lyrics in Latin letters): kanji need a dictionary to read,
+	 * so for songs with kanji this is better than leaving those lines as they are. Same timing as the original (lines
+	 * line up within a second), and real romaji, not an English translation. Empty = none; cached like the lyrics.
+	 * Blocks (network) - call from a worker thread.
+	 */
+	static List<Line> romaji(String title, String artist, long lengthMs, List<Line> original) {
+		String[] meta = fromVideo(title, artist);
+		String cleanTitle = clean(meta[0]);
+		String cleanArtist = meta[1].split(",|&| feat\\.| ft\\.| x ")[0].trim();
+		Path cache = cacheFile(cleanTitle + " #romaji", cleanArtist);
+		try {
+			if (Files.isRegularFile(cache)) {
+				Lyrics l = parseCached(Files.readString(cache, StandardCharsets.UTF_8));
+				return l.found() ? l.lines() : List.of();
+			}
+		} catch (Exception ignored) {
+			// look again
+		}
+		List<Line> best = List.of();
+		try {
+			double bestScore = 0;
+			for (String q : new String[] {cleanArtist + " " + cleanTitle + " romaji", cleanArtist + " " + cleanTitle}) {
+				HttpResponse<String> r = get("https://lrclib.net/api/search?q=" + enc(q.trim()));
+				if (r.statusCode() != 200) {
+					continue;
+				}
+				for (JsonElement e : JsonParser.parseString(r.body()).getAsJsonArray()) {
+					JsonObject o = e.getAsJsonObject();
+					if (!has(o, "syncedLyrics")) {
+						continue;
+					}
+					if (lengthMs > 0 && o.has("duration") && !o.get("duration").isJsonNull()
+							&& Math.abs(o.get("duration").getAsDouble() - lengthMs / 1000.0) > 4) {
+						continue;
+					}
+					List<Line> lines = parseLrc(o.get("syncedLyrics").getAsString());
+					List<String> texts = new ArrayList<>();
+					for (Line l : lines) {
+						texts.add(l.text());
+					}
+					if (Romanizer.needed(String.join(" ", texts)) || !Romanizer.looksRomaji(texts)) {
+						continue;
+					}
+					double score = timingMatch(lines, original);
+					if (score > 0.6 && score > bestScore) {
+						bestScore = score;
+						best = lines;
+					}
+				}
+				if (!best.isEmpty()) {
+					break;
+				}
+			}
+			Files.createDirectories(cache.getParent());
+			Files.writeString(cache, toCache(best.isEmpty() ? Lyrics.NONE : new Lyrics(best, true, false)), StandardCharsets.UTF_8);
+		} catch (Exception e) {
+			VeloClient.LOGGER.debug("Romaji lookup failed for {} - {}", title, artist, e);
+		}
+		return best;
+	}
+
+	/** Share of text lines in {@code a} that start within a second of a text line in {@code b}. */
+	private static double timingMatch(List<Line> a, List<Line> b) {
+		int lines = 0, matched = 0;
+		for (Line x : a) {
+			if (x.text().isEmpty()) {
+				continue;
+			}
+			lines++;
+			for (Line y : b) {
+				if (!y.text().isEmpty() && Math.abs(x.startMs() - y.startMs()) <= 1000) {
+					matched++;
+					break;
+				}
+			}
+		}
+		return lines < 5 ? 0 : matched / (double) lines;
+	}
+
 	private static HttpResponse<String> get(String url) throws Exception {
 		return HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(12)).header("User-Agent", AGENT).GET().build(),
 				HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

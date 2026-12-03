@@ -171,6 +171,7 @@ public final class LyricsStudioScreen extends Screen {
 		y = header(context, textRenderer, "Look", x, y + 4);
 		y = choice(context, textRenderer, "Font", LyricsStyle.FONTS, () -> st.font, v -> st.font = v, x, y, w, mouseX, mouseY, top, bottom);
 		y = choice(context, textRenderer, "Letters", LyricsStyle.CASES, () -> st.textCase, v -> st.textCase = v, x, y, w, mouseX, mouseY, top, bottom);
+		y = choice(context, textRenderer, "Lyrics script", LyricsStyle.SCRIPTS, () -> st.script, v -> st.script = v, x, y, w, mouseX, mouseY, top, bottom);
 		y = slider(context, textRenderer, "Letter spacing", 0, 4, () -> st.spacing, v -> st.spacing = Math.round(v * 10) / 10.0, v -> String.format(Locale.ROOT, "%.1f", v), x, y, w, mouseX, mouseY, top, bottom);
 		y = choice(context, textRenderer, "Colours", LyricsStyle.SIMPLE_COLOR_MODES, () -> st.colorMode, v -> st.colorMode = v, x, y, w, mouseX, mouseY, top, bottom);
 		if (!"Rainbow".equals(st.colorMode)) {
