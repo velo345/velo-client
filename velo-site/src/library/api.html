@@ -19,9 +19,9 @@
     <div class="lib-main">
       <h2>Rate limits</h2>
       <div class="lib-scroll lib-box"><table class="lib-table"><thead><tr><th>Tier</th><th>Requests</th><th>Item icons</th><th>Renders</th><th>Server pings</th><th>Heavy (spark, plugins)</th><th>Seed map</th></tr></thead><tbody>
-        <tr><td><b>No key</b> (per IP)</td><td>30 / min</td><td>300 / min</td><td>15 / min</td><td>5 / min</td><td>2 / min</td><td>60 / min</td></tr>
-        <tr><td><b>Free key</b></td><td>300 / min</td><td>1500 / min</td><td>100 / min</td><td>30 / min</td><td>10 / min</td><td>300 / min</td></tr>
-        <tr><td><b>Velo+</b></td><td>1500 / min</td><td>5000 / min</td><td>500 / min</td><td>150 / min</td><td>30 / min</td><td>1000 / min</td></tr>
+        <tr><td><b>No key</b> (per IP)</td><td>20 / min</td><td>300 / min</td><td>10 / min</td><td>5 / min</td><td>2 / min</td><td>60 / min</td></tr>
+        <tr><td><b>Free key</b></td><td>120 / min</td><td>1000 / min</td><td>60 / min</td><td>20 / min</td><td>6 / min</td><td>200 / min</td></tr>
+        <tr><td><b>Velo+</b></td><td>600 / min</td><td>2000 / min</td><td>200 / min</td><td>60 / min</td><td>15 / min</td><td>500 / min</td></tr>
       </tbody></table></div>
       <p class="lib-muted" style="margin:0">Cached answers don't count. Answers carry <code>X-RateLimit-Remaining</code> and <code>X-RateLimit-Tier</code>; over the limit you get <code>429</code> with <code>Retry-After</code>. Send a key as <code>Authorization: Bearer velo_…</code> or <code>?key=velo_…</code>. When the Library is paused or busy it answers <code>503</code> - try again later.</p>
       <h2 style="margin-top:24px">Endpoints</h2>

@@ -29,17 +29,17 @@ final class Guard {
 	record Identity(String id, Tier tier, String ownerUuid) {
 	}
 
-	/** Categories (halved 2026-11-09): limits per minute for ANON / KEY / PLUS, and how many may run at once (0 = unlimited). */
+	/** Categories (halved 2026-11-09, lowered again 2026-12-03): limits per minute for ANON / KEY / PLUS, and how many may run at once (0 = unlimited). */
 	enum Category {
-		REQUEST(30, 300, 1500, 0),
+		REQUEST(20, 120, 600, 0),
 		/** item icons: tiny, pre-rendered, mostly served from cache - pages show hundreds at once */
-		ICON(300, 1500, 5000, 0),
-		RENDER(15, 100, 500, 6),
+		ICON(300, 1000, 2000, 0),
+		RENDER(10, 60, 200, 6),
 		/** seed map tiles + structures: a map view loads a handful at a time, cached for a day */
-		MAP(60, 300, 1000, 3),
-		PING(5, 30, 150, 12),
-		HEAVY(2, 10, 30, 2),
-		WRITE(3, 15, 60, 4);
+		MAP(60, 200, 500, 3),
+		PING(5, 20, 60, 12),
+		HEAVY(2, 6, 15, 2),
+		WRITE(3, 10, 30, 4);
 
 		final int[] perMinute;
 		final int concurrent;
