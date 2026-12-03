@@ -244,11 +244,27 @@ final class PackShadow {
 		return o;
 	}
 
-	private RenderPipeline build(RenderPipeline original, boolean cutout) {
+	/** Registers the shadow programs' sources up front (the SPIR-V is compiled off-thread before the first frame). */
+	void registerSources() {
+		if (program != null) {
+			registerSources(false);
+			registerSources(true);
+		}
+	}
+
+	private Identifier[] registerSources(boolean cutout) {
 		String name = cutout ? "shadow_cutout" : "shadow_solid";
 		String vertex = wrapVertex.apply(program.vertex());
 		Identifier vs = renderer.registerSource("terrain_" + name + "_v", vertex);
 		Identifier fs = renderer.registerSource("terrain_" + name + "_f", cutout ? TerrainWrapper.wrapFragmentAlphaTest(program.fragment()) : program.fragment());
+		return new Identifier[] {vs, fs};
+	}
+
+	private RenderPipeline build(RenderPipeline original, boolean cutout) {
+		String name = cutout ? "shadow_cutout" : "shadow_solid";
+		Identifier[] ids = registerSources(cutout);
+		Identifier vs = ids[0];
+		Identifier fs = ids[1];
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : program.samplers()) {
 			layout.withSampler(s.name());

@@ -184,15 +184,12 @@ public final class PackRenderer implements AutoCloseable {
 		buffer(0);
 		copyPipeline = pipeline("velo_copy", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {buffer(0).format});
 		copyToMainPipeline = pipeline("velo_copy_main", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
-		// every pipeline must compile now - a broken one would draw nothing at all later
-		for (RenderPipeline p : allPipelines()) {
-			if (!device.precompilePipeline(p, shaderSource).isValid()) {
-				throw new IllegalStateException("pipeline " + p.getLocation() + " doesn't compile (see the log above)");
-			}
-		}
 		makeConstantTextures(device);
 		PackTerrain t = new PackTerrain(this, pack);
 		terrain = t.usable() ? t : null;
+		if (terrain != null) {
+			terrain.registerSources();
+		}
 		if (terrain != null && !Boolean.getBoolean("velo.packNoEntities")) {
 			PackEntities e = new PackEntities(this, pack, terrain);
 			if (e.usable()) {
@@ -201,9 +198,57 @@ public final class PackRenderer implements AutoCloseable {
 				e.close();
 			}
 		}
+		// compiled later: finishCompile() (the SPIR-V is made off-thread first, see ShaderPackModule)
+		toCompile.addAll(allPipelines());
+		if (entities != null) {
+			entityPipelines.addAll(entities.pipelines());
+			toCompile.addAll(entityPipelines);
+		}
 		// the terrain draws before the first screen pass: give it this frame's values already
 		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		values.update(Minecraft.getInstance(), main.width, main.height);
+	}
+
+	private final java.util.ArrayDeque<RenderPipeline> toCompile = new java.util.ArrayDeque<>();
+	private final java.util.Set<RenderPipeline> entityPipelines = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+	/** Every source of this pack's pipelines by id ({@code ..._v} vertex, {@code ..._f} fragment) - for the off-thread compile. */
+	public Map<Identifier, String> sources() {
+		return Map.copyOf(sources);
+	}
+
+	/**
+	 * Creates the pipelines (render thread), at most {@code budgetNanos} of work per call; true when all are done. A
+	 * screen pass that doesn't compile throws (the pack can't run); an entity pipeline that doesn't stays vanilla.
+	 */
+	public boolean finishCompile(long budgetNanos) {
+		GpuDevice device = RenderSystem.getDevice();
+		long start = System.nanoTime();
+		while (!toCompile.isEmpty()) {
+			RenderPipeline p = toCompile.poll();
+			if (!device.precompilePipeline(p, shaderSource).isValid()) {
+				if (entityPipelines.contains(p) && entities != null) {
+					entities.drop(p);
+				} else {
+					throw new IllegalStateException("pipeline " + p.getLocation() + " doesn't compile (see the log above)");
+				}
+			}
+			if (System.nanoTime() - start > budgetNanos) {
+				break;
+			}
+		}
+		if (toCompile.isEmpty() && entities != null) {
+			entities.logReady();
+			if (!entities.usable()) {
+				entities.close();
+				entities = null;
+			}
+		}
+		return toCompile.isEmpty();
+	}
+
+	public int pipelinesLeft() {
+		return toCompile.size();
 	}
 
 	/** The pack's entity programs (null: none usable). */
@@ -520,6 +565,13 @@ public final class PackRenderer implements AutoCloseable {
 		for (RenderPipeline p : allPipelines()) {
 			if (!device.precompilePipeline(p, shaderSource).isValid()) {
 				throw new IllegalStateException("pipeline " + p.getLocation() + " no longer compiles");
+			}
+		}
+		if (entities != null) {
+			for (RenderPipeline p : entities.pipelines()) {
+				if (!device.precompilePipeline(p, shaderSource).isValid()) {
+					entities.drop(p);
+				}
 			}
 		}
 	}

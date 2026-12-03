@@ -128,7 +128,6 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		this.renderer = renderer;
 		this.terrain = terrain;
 		this.extra = new MappableRingBuffer(() -> "Velo shader pack entities extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
-		GpuDevice device = RenderSystem.getDevice();
 		List<String> broken = new ArrayList<>();
 		for (RenderPipeline original : RenderPipelines.getStaticPipelines()) {
 			Identifier loc = original.getLocation();
@@ -148,19 +147,37 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				for (int b : tp.drawBuffers()) {
 					renderer.ensureBuffer(b);
 				}
-				Entry e = build(original, program);
-				if (!device.precompilePipeline(e.pipeline, renderer.shaderSource()).isValid()) {
-					broken.add(loc.getPath() + " (" + tp.name() + ")");
-					continue;
-				}
-				entries.put(original, e);
+				entries.put(original, build(original, program));
 			} catch (RuntimeException ex) {
 				broken.add(loc.getPath() + " (" + tp.name() + "): " + ex.getMessage());
 			}
 		}
 		if (!broken.isEmpty()) {
-			VeloClient.LOGGER.warn("Shader packs: these entity pipelines stay vanilla (didn't compile): {}", broken);
+			VeloClient.LOGGER.warn("Shader packs: these entity pipelines stay vanilla: {}", broken);
 		}
+	}
+
+	/** Our pipelines (compiled by the renderer before the pack starts). */
+	List<RenderPipeline> pipelines() {
+		List<RenderPipeline> all = new ArrayList<>();
+		for (Entry e : entries.values()) {
+			all.add(e.pipeline);
+		}
+		return all;
+	}
+
+	/** A pipeline of ours that didn't compile: that vanilla pipeline stays vanilla. */
+	void drop(RenderPipeline ours) {
+		entries.values().removeIf(e -> {
+			if (e.pipeline == ours) {
+				VeloClient.LOGGER.warn("Shader packs: entity pipeline {} ({}) didn't compile - stays vanilla", ours.getLocation(), e.program.tp.name());
+				return true;
+			}
+			return false;
+		});
+	}
+
+	void logReady() {
 		VeloClient.LOGGER.info("Shader packs: {} entity pipelines use the pack's programs", entries.size());
 	}
 

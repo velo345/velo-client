@@ -37,8 +37,17 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	private volatile LoadedPack loaded;
 	private volatile String status = "No pack selected";
 	private PackRenderer renderer;
+	/** Created, its SPIR-V being compiled off-thread / its pipelines being created a few per frame. */
+	private PackRenderer pending;
+	private long pendingStart;
+	private long longestStepNanos;
+	private volatile boolean prewarmDone;
+	private volatile int prewarmTotal;
+	private final java.util.concurrent.atomic.AtomicInteger prewarmCount = new java.util.concurrent.atomic.AtomicInteger();
+	private volatile int prewarmCompiled;
+	private static net.veloclient.velo.shaderpack.SpirvCache spirv;
 	private boolean rendererFailed;
-	private int loadToken;
+	private volatile int loadToken;
 
 	public ShaderPackModule() {
 		super("shader-packs", "Shader Packs (Experimental)",
@@ -74,11 +83,20 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 
 	@Override
 	public void onEnable() {
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.spirvCache = spirv()::lookup;
 		load();
+	}
+
+	static synchronized net.veloclient.velo.shaderpack.SpirvCache spirv() {
+		if (spirv == null) {
+			spirv = new net.veloclient.velo.shaderpack.SpirvCache(net.veloclient.velo.config.VeloPaths.root().resolve("cache").resolve("shaderpack-spirv"));
+		}
+		return spirv;
 	}
 
 	@Override
 	public void onDisable() {
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.spirvCache = null;
 		loadToken++;
 		loaded = null;
 		VeloShaderPasses.packHook = null;
@@ -98,6 +116,14 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	}
 
 	private void closeRenderer() {
+		if (pending != null) {
+			try {
+				pending.close();
+			} catch (RuntimeException e) {
+				VeloClient.LOGGER.warn("Shader packs: closing the renderer failed", e);
+			}
+			pending = null;
+		}
 		if (renderer != null) {
 			try {
 				renderer.close();
@@ -170,7 +196,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		}
 		// the pack draws its own clouds (in a screen pass) when its properties turn the vanilla ones off
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hideClouds = "off".equalsIgnoreCase(pack.properties.getOrDefault("clouds", "").trim());
-		status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();
+		status = "Preparing " + pack.name + "...";
 		VeloShaderPasses.packHook = this::renderFrame;
 	}
 
@@ -182,9 +208,34 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		}
 		try {
 			if (renderer == null) {
-				renderer = PackRenderer.create(pack);
+				// the normal picture keeps going until the pack is compiled: SPIR-V off-thread, then the pipelines a few per frame
+				if (pending == null) {
+					pendingStart = System.nanoTime();
+					long t = System.nanoTime();
+					pending = PackRenderer.create(pack);
+					longestStepNanos = System.nanoTime() - t;
+					startPrewarm(pending, pack, loadToken);
+					return false;
+				}
+				if (!prewarmDone) {
+					return false;
+				}
+				long t = System.nanoTime();
+				boolean done = pending.finishCompile(6_000_000L);
+				longestStepNanos = Math.max(longestStepNanos, System.nanoTime() - t);
+				if (!done) {
+					status = "Preparing " + pack.name + ": " + pending.pipelinesLeft() + " pipelines left";
+					return false;
+				}
+				renderer = pending;
+				pending = null;
+				spirv().releaseMemory();
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = renderer.terrain();
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities = renderer.entities();
+				status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();
+				VeloClient.LOGGER.info("Shader packs: {} ready after {} ms ({} of {} programs compiled now, the rest from the cache; longest "
+						+ "render-thread step {} ms)", pack.name, (System.nanoTime() - pendingStart) / 1_000_000, prewarmCompiled, prewarmTotal,
+						longestStepNanos / 1_000_000);
 			}
 			renderer.render(main);
 			return true;
@@ -196,6 +247,65 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 			closeRenderer();
 			refuse(pack.name + " failed while drawing: " + t.getMessage());
 			return false;
+		}
+	}
+
+	/** GLSL -> SPIR-V for every source of the pack, on two worker threads (cached on disk for the next time). */
+	private void startPrewarm(PackRenderer r, LoadedPack pack, int token) {
+		prewarmDone = false;
+		prewarmCount.set(0);
+		prewarmCompiled = 0;
+		var global = net.minecraft.client.renderer.ShaderDefines.builder().define("gl_VertexID", "gl_VertexIndex")
+				.define("gl_InstanceID", "gl_InstanceIndex").build();
+		List<String[]> jobs = new ArrayList<>();
+		for (Map.Entry<net.minecraft.resources.Identifier, String> e : r.sources().entrySet()) {
+			String path = e.getKey().getPath();
+			jobs.add(new String[] {com.mojang.blaze3d.preprocessor.GlslPreprocessor.injectDefines(e.getValue(), global),
+					path.endsWith("_f") ? "f" : "v", e.getKey().toDebugFileName()});
+		}
+		prewarmTotal = jobs.size();
+		var cache = spirv();
+		long uncached = jobs.stream().filter(j -> !cache.has(j[0])).count();
+		if (uncached > 4) {
+			NotificationOverlay.show(new NotificationOverlay.Toast(null, null, "Preparing " + pack.name,
+					"Compiling its shaders - the normal picture stays until it's ready.", 6000, null, null, null));
+		}
+		java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
+		java.util.concurrent.atomic.AtomicInteger compiled = new java.util.concurrent.atomic.AtomicInteger();
+		int threads = 2;
+		java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger(threads);
+		for (int t = 0; t < threads; t++) {
+			Thread worker = new Thread(() -> {
+				try (var compiler = new net.veloclient.velo.shaderpack.SpirvCache.Compiler()) {
+					int i;
+					while ((i = next.getAndIncrement()) < jobs.size() && token == loadToken) {
+						String[] j = jobs.get(i);
+						if (!cache.has(j[0])) {
+							cache.compile(compiler, j[0], j[1].equals("f"), j[2]);
+							compiled.incrementAndGet();
+						} else {
+							cache.touch(j[0]);
+						}
+						int n = prewarmCount.incrementAndGet();
+						if (token == loadToken) {
+							status = "Compiling " + pack.name + ": " + n + "/" + jobs.size() + " programs";
+						}
+					}
+				} catch (Throwable ex) {
+					VeloClient.LOGGER.warn("Shader packs: off-thread compile stopped ({}) - the rest compiles on the render thread", ex.toString());
+				} finally {
+					if (running.decrementAndGet() == 0) {
+						cache.trim();
+						prewarmCompiled = compiled.get();
+						if (token == loadToken) {
+							prewarmDone = true;
+						}
+					}
+				}
+			}, "Velo shader pack compile " + t);
+			worker.setDaemon(true);
+			worker.setPriority(Thread.MIN_PRIORITY);
+			worker.start();
 		}
 	}
 

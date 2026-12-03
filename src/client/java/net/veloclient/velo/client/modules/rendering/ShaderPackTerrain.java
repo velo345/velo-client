@@ -18,6 +18,12 @@ public final class ShaderPackTerrain {
 	/** Set by the pack runtime while its terrain program runs. */
 	public static volatile Hook hook;
 
+	/**
+	 * Set while the shader pack module is on: SPIR-V for a GLSL source exactly as the game hands it to shaderc, or null
+	 * (VeloShadersSpirvCacheMixin; the pack's programs are compiled off-thread before they're needed).
+	 */
+	public static volatile java.util.function.Function<String, byte[]> spirvCache;
+
 	/** Set by the pack runtime while its entity programs run (VeloShadersPackEntityMixin asks it for every world draw). */
 	public static volatile EntityHook entities;
 

@@ -298,10 +298,9 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 	private RenderPipeline build(Kind k, RenderPipeline original, boolean cutout) {
 		TranslatedProgram tp = k.program;
 		String name = (k.translucent ? "water" : cutout ? "cutout" : "solid");
-		String vertex = wrapVertex(tp.vertex());
-		Identifier vs = renderer.registerSource("terrain_" + name + "_v", vertex);
-		String fragment = Boolean.getBoolean("velo.packMcFragDepth") ? tp.fragment() : TerrainWrapper.wrapFragmentDepth(tp.fragment(), tp.vertex());
-		Identifier fs = renderer.registerSource("terrain_" + name + "_f", k.translucent ? fragment : TerrainWrapper.wrapFragmentAlphaTest(fragment));
+		Identifier[] ids = registerSources(tp, name, k.translucent);
+		Identifier vs = ids[0];
+		Identifier fs = ids[1];
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
 			layout.withSampler(s.name());
@@ -333,6 +332,28 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		k.ubo = new MappableRingBuffer(() -> "Velo shader pack terrain " + name, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, size);
 		k.extra = new MappableRingBuffer(() -> "Velo shader pack terrain extra " + name, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
 		return b.build();
+	}
+
+	/** The sources of a terrain kind ("solid", "cutout", "water"), registered under their pipeline's names. */
+	private Identifier[] registerSources(TranslatedProgram tp, String name, boolean translucent) {
+		Identifier vs = renderer.registerSource("terrain_" + name + "_v", wrapVertex(tp.vertex()));
+		String fragment = Boolean.getBoolean("velo.packMcFragDepth") ? tp.fragment() : TerrainWrapper.wrapFragmentDepth(tp.fragment(), tp.vertex());
+		Identifier fs = renderer.registerSource("terrain_" + name + "_f", translucent ? fragment : TerrainWrapper.wrapFragmentAlphaTest(fragment));
+		return new Identifier[] {vs, fs};
+	}
+
+	/** Every terrain/shadow source up front, so the off-thread compile covers them before the first frame. */
+	void registerSources() {
+		if (solid != null) {
+			registerSources(solid, "solid", false);
+			registerSources(solid, "cutout", false);
+		}
+		if (water != null) {
+			registerSources(water, "water", true);
+		}
+		if (shadow != null) {
+			shadow.registerSources();
+		}
 	}
 
 	void close() {
