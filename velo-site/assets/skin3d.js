@@ -109,6 +109,80 @@ function parseVmesh(buffer) {
 	return halves;
 }
 
+/**
+ * "Living" wing pairs (the game's LivingWings): energy waves run out through the blades while the chrome crown at the root
+ * keeps the pair's texture with a glint passing over it. The data is the game's own (tools/cosmetics/living_wings.py:
+ * <id>_living.bin "VLW5" - per half and vertex how far along its blade, its gloss row and its glint phase, per triangle
+ * crown or blade), next to this file in wings-living/. Null when the pair isn't living or anything doesn't fit the mesh -
+ * then it simply stays still (also on dev.velo-client.com, which has no wings-living/).
+ */
+const LIVING_WINGS = new Set(["hellblade", "voidcleaver", "emerald_reaper", "eclipse", "frostblade"]);
+async function loadLivingWings(itemId, halves) {
+	const id = String(itemId || "").replace(/^wings_/, "");
+	if (!LIVING_WINGS.has(id)) return null;
+	try {
+		const base = new URL("wings-living/" + id, import.meta.url).href;
+		const [buf, energyImg, crownImg] = await Promise.all([
+			fetch(base + "_living.bin").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status)))),
+			loadImage(base + "_energy.webp"), loadImage(base + "_crown.webp")]);
+		const dv = new DataView(buf);
+		if (dv.getInt32(0) !== 0x564c5735 || dv.getInt32(4) !== halves.length) return null;
+		let o = 8;
+		const floats = (n) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) { a[i] = dv.getFloat32(o); o += 4; } return a; };
+		const out = [];
+		for (let h = 0; h < halves.length; h++) {
+			const vertices = dv.getInt32(o), triangles = dv.getInt32(o + 4); o += 8;
+			const hf = halves[h];
+			if (vertices !== hf.pos.length / 3 || triangles * 3 !== hf.idx.length) return null; // made for another mesh
+			const along = floats(vertices), row = floats(vertices), glint = floats(vertices);
+			const crown = [], blade = [];
+			for (let t = 0; t < triangles; t++) {
+				const list = dv.getUint8(o++) ? crown : blade;
+				list.push(hf.idx[t * 3], hf.idx[t * 3 + 1], hf.idx[t * 3 + 2]);
+			}
+			const uv = new Float32Array(vertices * 2);
+			for (let v = 0; v < vertices; v++) uv[v * 2 + 1] = row[v];
+			out.push({ along, glint, crownIdx: new Uint32Array(crown), bladeIdx: new Uint32Array(blade),
+				bladeUv: new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage),
+				glintColor: new THREE.BufferAttribute(new Float32Array(vertices * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage) });
+		}
+		const texture = (img, repeat) => {
+			const t = new THREE.Texture(img);
+			t.flipY = false;
+			t.colorSpace = THREE.SRGBColorSpace;
+			if (repeat) t.wrapS = THREE.RepeatWrapping; // the energy strip holds 3 identical tiles: whole-tile shifts look the same
+			t.anisotropy = 4;
+			t.needsUpdate = true;
+			return t;
+		};
+		const TILES = 3;
+		return {
+			halves: out,
+			crownMat: new THREE.MeshLambertMaterial({ map: texture(crownImg), vertexColors: true, side: THREE.DoubleSide }),
+			bladeMat: new THREE.MeshLambertMaterial({ map: texture(energyImg, true), side: THREE.DoubleSide }),
+			tick(seconds) {
+				// where the waves are (in tiles): always forward, faster and slower in surges - the game's phase()
+				let phase = 1.6 * seconds + 0.35 * Math.sin(1.1 * seconds) + 0.12 * Math.sin(2.3 * seconds);
+				phase -= Math.floor(phase);
+				for (const L of out) {
+					const uv = L.bladeUv.array, col = L.glintColor.array;
+					for (let v = 0; v < L.along.length; v++) {
+						uv[v * 2] = (phase - L.along[v]) / TILES;
+						let s = L.glint[v] - seconds * 0.35;
+						s = s - Math.floor(s) - 0.5;
+						const shine = 0.85 + 0.15 * Math.exp(-s * s * 60);
+						col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = shine;
+					}
+					L.bladeUv.needsUpdate = true;
+					L.glintColor.needsUpdate = true;
+				}
+			},
+		};
+	} catch (e) {
+		return null;
+	}
+}
+
 /** Frames of an animated GIF as canvases + delays (ImageDecoder where the browser has it; else the first frame). */
 async function gifFrames(url) {
 	if ("ImageDecoder" in window) {
@@ -296,6 +370,7 @@ async function player3d(container, options) {
 			loadImage(options.fileUrl(item.files.texture)),
 		]);
 		const halves = parseVmesh(buf);
+		const living = await loadLivingWings(item.id, halves);
 		const tex = new THREE.Texture(img);
 		tex.flipY = false;
 		tex.colorSpace = THREE.SRGBColorSpace;
@@ -305,17 +380,28 @@ async function player3d(container, options) {
 		const scale = (13 * (item.scale || 1)) / span;
 		const back = new THREE.Group();
 		back.position.set(0, 21 + (item.offsetY || 0) * 16, -2.6);
-		const pivots = halves.map((hf) => {
-			const geo = new THREE.BufferGeometry();
-			geo.setAttribute("position", new THREE.BufferAttribute(hf.pos, 3));
-			geo.setAttribute("normal", new THREE.BufferAttribute(hf.nrm, 3));
-			geo.setAttribute("uv", new THREE.BufferAttribute(hf.uv, 2));
-			geo.setIndex(new THREE.BufferAttribute(hf.idx, 1));
-			const mesh = new THREE.Mesh(geo, mat);
-			mesh.scale.setScalar(scale);
+		const pivots = halves.map((hf, h) => {
 			const pivot = new THREE.Group();
 			pivot.position.x = hf.side * 0.6;
-			pivot.add(mesh);
+			const pos = new THREE.BufferAttribute(hf.pos, 3), nrm = new THREE.BufferAttribute(hf.nrm, 3);
+			const part = (uv, idx, material, color) => {
+				const geo = new THREE.BufferGeometry();
+				geo.setAttribute("position", pos);
+				geo.setAttribute("normal", nrm);
+				geo.setAttribute("uv", uv);
+				if (color) geo.setAttribute("color", color);
+				geo.setIndex(new THREE.BufferAttribute(idx, 1));
+				const mesh = new THREE.Mesh(geo, material);
+				mesh.scale.setScalar(scale);
+				pivot.add(mesh);
+			};
+			if (living) {
+				// A living pair, like the game: the crown keeps the pair's own texture with a glint passing over it, the
+				// blades show the energy texture with their coordinates moved every frame.
+				const L = living.halves[h];
+				part(new THREE.BufferAttribute(hf.uv, 2), L.crownIdx, living.crownMat, L.glintColor);
+				part(L.bladeUv, L.bladeIdx, living.bladeMat);
+			} else part(new THREE.BufferAttribute(hf.uv, 2), hf.idx, mat);
 			pivot.userData.side = hf.side;
 			back.add(pivot);
 			return pivot;
@@ -327,6 +413,7 @@ async function player3d(container, options) {
 			const sweep = 0.3 + Math.sin(ph) * 0.38;
 			const lift = 0.06 + Math.cos(ph) * 0.2;
 			pivots.forEach((p) => { p.rotation.set(0, p.userData.side * sweep, p.userData.side * lift, "YZX"); });
+			if (living) living.tick(t / 1000);
 		};
 		return { object: back, tick };
 	}
