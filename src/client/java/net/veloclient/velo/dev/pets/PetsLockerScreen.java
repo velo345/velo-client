@@ -46,7 +46,8 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 	/** The pet on the stage ("" = none). */
 	private String selected;
 	private String status = "";
-	private double scroll;
+	/** The pets list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
 
 	/** The size last saved: the profile is written only when it changed. */
 	private double savedSize;
@@ -242,21 +243,23 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		List<String> ids = new ArrayList<>();
 		ids.add("");
 		ids.addAll(PetsModule.PETS.keySet());
-		int columns = Math.max(1, (pw + TILE_GAP) / (TILE + TILE_GAP));
-		int rows = (ids.size() + columns - 1) / columns;
 		int bottom = settingsTop() - 10;
-		int maxScroll = Math.max(0, rows * (TILE + 14 + TILE_GAP) - TILE_GAP - (bottom - gy));
-		scroll = Math.max(0, Math.min(scroll, maxScroll));
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, bottom - gy);
+		int columns = list.columnsFor(TILE, TILE_GAP);
+		int rows = (ids.size() + columns - 1) / columns;
+		int contentH = rows * (TILE + 14 + TILE_GAP) - TILE_GAP;
+		int scroll = list.manualOffset(contentH);
 		context.enableScissor(px, gy, px + pw, bottom);
 		for (int i = 0; i < ids.size(); i++) {
 			int tx = px + (i % columns) * (TILE + TILE_GAP);
-			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - (int) scroll;
+			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - scroll;
 			if (ty + TILE + 14 < gy || ty > bottom) {
 				continue;
 			}
 			drawTile(context, ids.get(i), tx, ty, mouseX, mouseY, gy, bottom);
 		}
 		context.disableScissor();
+		list.manualScrollbar(context, contentH);
 	}
 
 	private void drawTile(DrawContext context, String id, int x, int y, int mouseX, int mouseY, int clipTop, int clipBottom) {
@@ -304,6 +307,10 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the list's scrollbar first: it sits beside the tiles, never under one
+		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -323,8 +330,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-		if (mouseX >= panelX() && mouseY < settingsTop() - 10) {
-			scroll -= vertical * 24;
+		if (list != null && list.scroll(mouseX, mouseY, vertical)) {
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);

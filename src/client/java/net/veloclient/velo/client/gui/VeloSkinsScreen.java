@@ -48,7 +48,8 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	private boolean slimImport;
 	private String status = "Equip changes your skin on your Minecraft account. Rejoin a server to see it there.";
 	private boolean busy;
-	private float scroll;
+	/** The skins list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
 	/** Skin shown in the 3D preview (clicked card); hovering a card previews it temporarily. */
 	private String selectedId;
 	private SkinLibrary.Skin hoveredSkin;
@@ -299,16 +300,19 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		String equipped = SkinLibrary.equippedId();
 		int top = ty + 34;
 		int bottom = contentBottom() - 16;
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, x, top, width, bottom - top);
 		int columns = Math.max(3, (width + CARD_GAP) / (112 + CARD_GAP));
-		int cardW = (width - (columns - 1) * CARD_GAP) / columns;
 		int rows = (skins.size() + columns - 1) / columns;
-		float max = Math.max(0, rows * (CARD_H + CARD_GAP) - CARD_GAP - (bottom - top));
-		scroll = Math.clamp(scroll, 0, max);
+		int contentH = rows * (CARD_H + CARD_GAP) - CARD_GAP;
+		// the cards fill the row - and leave the scrollbar its strip once there's something to scroll
+		int cardsW = contentH > bottom - top ? list.viewportWidth() : width;
+		int cardW = (cardsW - (columns - 1) * CARD_GAP) / columns;
+		int scroll = list.manualOffset(contentH);
 		context.enableScissor(x, top, x + width, bottom);
 		for (int i = 0; i < skins.size(); i++) {
 			SkinLibrary.Skin skin = skins.get(i);
 			int cx = x + (i % columns) * (cardW + CARD_GAP);
-			int cy = top + (i / columns) * (CARD_H + CARD_GAP) - Math.round(scroll);
+			int cy = top + (i / columns) * (CARD_H + CARD_GAP) - scroll;
 			if (cy + CARD_H < top || cy > bottom) {
 				continue;
 			}
@@ -374,6 +378,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> selectedId = skin.id()));
 		}
 		context.disableScissor();
+		list.manualScrollbar(context, contentH);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), width), x, contentBottom() - 9, MenuKit.TEXT_3);
 	}
 
@@ -558,6 +563,10 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the list's scrollbar first: it sits beside the cards, never under one
+		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -591,7 +600,9 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			// Over the stage: zoom the preview.
 			return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 		}
-		scroll -= (float) verticalAmount * 30;
+		if (list != null) {
+			list.scroll(mouseX, mouseY, verticalAmount);
+		}
 		return true;
 	}
 }
