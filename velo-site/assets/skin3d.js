@@ -114,15 +114,23 @@ async function gifFrames(url) {
 	if ("ImageDecoder" in window) {
 		try {
 			const res = await fetch(url);
-			const decoder = new ImageDecoder({ data: res.body, type: "image/gif" });
+			// Whole file first: with a stream the track's frame count only covers what has arrived so far, so the loop
+			// used to cut off early and jump back.
+			const decoder = new ImageDecoder({ data: await res.arrayBuffer(), type: "image/gif" });
 			await decoder.tracks.ready;
+			if (decoder.completed) await decoder.completed;
 			const count = decoder.tracks.selectedTrack.frameCount;
 			const frames = [];
 			for (let i = 0; i < Math.min(count, 120); i++) {
 				const { image } = await decoder.decode({ frameIndex: i });
+				// The HD art is 2048 wide: uploading (and mipmapping) that every frame made the cloak hitch. 512 is more
+				// than the cloak ever covers on screen.
+				const k = Math.min(1, 512 / image.displayWidth);
 				const c = document.createElement("canvas");
-				c.width = image.displayWidth; c.height = image.displayHeight;
-				c.getContext("2d").drawImage(image, 0, 0);
+				c.width = Math.round(image.displayWidth * k); c.height = Math.round(image.displayHeight * k);
+				const g = c.getContext("2d");
+				g.imageSmoothingQuality = "high";
+				g.drawImage(image, 0, 0, c.width, c.height);
 				frames.push({ canvas: c, delay: Math.max(20, (image.duration || 100000) / 1000) });
 				image.close();
 			}
@@ -263,14 +271,20 @@ async function player3d(container, options) {
 		const hinge = new THREE.Group();
 		hinge.position.set(0, 24, -2.2);
 		hinge.add(mesh);
-		let index = 0, nextAt = 0;
+		// The frame comes from the clock (not "next frame when due"), so a slow render frame never stretches the loop.
+		const starts = [], total = frames.reduce((sum, f) => (starts.push(sum), sum + f.delay), 0);
+		let index = 0;
 		const tick = (t) => {
 			hinge.rotation.x = 0.16 + Math.sin(t / 900) * 0.06 + Math.sin(t / 370) * 0.015;
-			if (frames.length > 1 && t >= nextAt) {
-				index = (index + 1) % frames.length;
-				tex.image = frames[index].canvas;
-				tex.needsUpdate = true;
-				nextAt = t + frames[index].delay;
+			if (frames.length > 1) {
+				const at = t % total;
+				let i = frames.length - 1;
+				while (i > 0 && starts[i] > at) i--;
+				if (i !== index) {
+					index = i;
+					tex.image = frames[i].canvas;
+					tex.needsUpdate = true;
+				}
 			}
 		};
 		return { object: hinge, tick };
@@ -307,10 +321,12 @@ async function player3d(container, options) {
 			return pivot;
 		});
 		const tick = (t) => {
-			const flap = 0.28 + Math.sin(t / 420) * 0.32;
-			// Each wing turns about its shoulder hinge with its tip going backwards (-z, away from the body) - the other
-			// way round swung the tips forward through the player.
-			pivots.forEach((p) => { p.rotation.y = p.userData.side * flap; });
+			// Like the game: the beat opens and closes the pair (turn about the shoulder, tips backwards - the other way
+			// round swung them through the player) and lifts the tips on the way out, so it reads from behind too.
+			const ph = t / 420;
+			const sweep = 0.3 + Math.sin(ph) * 0.38;
+			const lift = 0.06 + Math.cos(ph) * 0.2;
+			pivots.forEach((p) => { p.rotation.set(0, p.userData.side * sweep, p.userData.side * lift, "YZX"); });
 		};
 		return { object: back, tick };
 	}
