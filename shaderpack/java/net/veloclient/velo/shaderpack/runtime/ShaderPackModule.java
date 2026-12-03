@@ -82,7 +82,17 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		loadToken++;
 		loaded = null;
 		VeloShaderPasses.packHook = null;
+		stopTerrain();
 		Minecraft.getInstance().execute(this::closeRenderer);
+	}
+
+	/** Terrain back to Sodium's own shaders (and the chunk meshes without face codes). */
+	private static void stopTerrain() {
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = null;
+		if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces) {
+			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = false;
+			Minecraft.getInstance().execute(net.veloclient.velo.client.modules.performance.PerformanceBoostModule::reloadRendering);
+		}
 	}
 
 	private void closeRenderer() {
@@ -101,6 +111,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		int token = ++loadToken;
 		loaded = null;
 		VeloShaderPasses.packHook = null;
+		stopTerrain();
 		Minecraft.getInstance().execute(this::closeRenderer);
 		if (NONE.equals(packName)) {
 			status = "No pack selected - put packs into " + folder();
@@ -150,6 +161,11 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		});
 		loaded = pack;
 		rendererFailed = false;
+		if (pack.geometryProgram(LoadedPack.TERRAIN_CHAIN.toArray(new String[0])) != null) {
+			// the pack's terrain program needs face directions and block codes in the chunk meshes
+			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = true;
+			net.veloclient.velo.client.modules.performance.PerformanceBoostModule.reloadRendering();
+		}
 		status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();
 		VeloShaderPasses.packHook = this::renderFrame;
 	}
@@ -163,12 +179,14 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		try {
 			if (renderer == null) {
 				renderer = PackRenderer.create(pack);
+				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = renderer.terrain();
 			}
 			renderer.render(main);
 			return true;
 		} catch (Throwable t) {
 			rendererFailed = true;
 			VeloShaderPasses.packHook = null;
+			stopTerrain();
 			VeloClient.LOGGER.error("Shader packs: {} failed - back to the normal picture", pack.name, t);
 			closeRenderer();
 			refuse(pack.name + " failed while drawing: " + t.getMessage());

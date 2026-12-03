@@ -77,8 +77,13 @@ public final class PackRenderer implements AutoCloseable {
 	private GpuTextureView whiteView;
 	private GpuTexture black;
 	private GpuTextureView blackView;
+	private GpuTexture flatNormal;
+	private GpuTextureView flatNormalView;
 	private int width = -1, height = -1;
 	private boolean hasFinal;
+	private long frame;
+	private long clearedFrame = -1;
+	private PackTerrain terrain;
 
 	/** One colortex buffer: two textures, read from {@code current}, written to the other one. */
 	private static final class Buffer {
@@ -171,6 +176,94 @@ public final class PackRenderer implements AutoCloseable {
 			}
 		}
 		makeConstantTextures(device);
+		PackTerrain t = new PackTerrain(this, pack);
+		terrain = t.usable() ? t : null;
+		// the terrain draws before the first screen pass: give it this frame's values already
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		values.update(Minecraft.getInstance(), main.width, main.height);
+	}
+
+	/** The pack's terrain programs on Sodium (null: the pack has none). */
+	PackTerrain terrain() {
+		return terrain;
+	}
+
+	long frameIndex() {
+		return frame;
+	}
+
+	void ensureBuffer(int index) {
+		buffer(index);
+	}
+
+	void resizeTo(int w, int h) {
+		resize(w, h);
+	}
+
+	GpuFormat bufferFormat(int index) {
+		return buffer(index).format;
+	}
+
+	/** Geometry programs write the read side of a buffer (the screen passes read what they wrote). */
+	GpuTextureView writeViewForGeometry(int index) {
+		Buffer b = buffer(index);
+		return b.view[b.current];
+	}
+
+	/** Clears this frame's buffers before the first geometry pass (the screen passes then don't clear them again). */
+	void clearBuffers(CommandEncoder encoder) {
+		for (Buffer b : buffers.values()) {
+			if (b.clearEachFrame && b.index != 0 && b.tex[b.current] != null) {
+				clear(encoder, b, b.current);
+			}
+		}
+		clearedFrame = frame;
+	}
+
+	org.joml.Matrix4f glProjection() {
+		return values.glProjection;
+	}
+
+	double[] value(String name) {
+		double[] v = values.get(name);
+		return v == null ? new double[16] : v;
+	}
+
+	GpuTextureView flatNormalView() {
+		return flatNormalView;
+	}
+
+	GpuTextureView blackView() {
+		return blackView;
+	}
+
+	ShaderSource shaderSource() {
+		return shaderSource;
+	}
+
+	String generationPath() {
+		return prefix.substring("shaderpack/".length());
+	}
+
+	Identifier registerSource(String name, String source) {
+		Identifier i = id(name);
+		sources.put(i, source);
+		return i;
+	}
+
+	void bindForGeometry(RenderPass pass, SamplerDecl s) {
+		bind(pass, s, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+	}
+
+	void writeUniforms(ByteBuffer data, List<UniformDecl> uniforms, Map<String, double[]> overrides) {
+		for (UniformDecl u : uniforms) {
+			double[] v = overrides.containsKey(u.name()) ? overrides.get(u.name()) : values.get(u.name());
+			int n = Math.max(1, u.arrayLength());
+			int stride = u.arrayLength() > 0 ? Std140.arrayStride(u.glslType()) : 0;
+			for (int e = 0; e < n; e++) {
+				write(data, u.offset() + e * stride, u.glslType(), v, e);
+			}
+		}
 	}
 
 	private List<RenderPipeline> allPipelines() {
@@ -214,7 +307,11 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private Buffer buffer(int index) {
-		return buffers.computeIfAbsent(index, i -> {
+		Buffer existing = buffers.get(index);
+		if (existing != null) {
+			return existing;
+		}
+		Buffer created = buffers.computeIfAbsent(index, i -> {
 			String formatName = pack.formats.get("colortex" + i);
 			GpuFormat format = PackFormats.gpuFormat(formatName);
 			String clearConst = pack.constants.get("colortex" + i + "Clear");
@@ -223,6 +320,21 @@ public final class PackRenderer implements AutoCloseable {
 			float[] clear = PackFormats.clearColor(pack.constants.get("colortex" + i + "ClearColor"), i == 1 ? 1f : 0f);
 			return new Buffer(i, format, clear, clearEachFrame);
 		});
+		if (width > 0) {
+			// a buffer first used after the textures exist (the terrain program's targets)
+			allocate(created);
+		}
+		return created;
+	}
+
+	private void allocate(Buffer b) {
+		GpuDevice device = RenderSystem.getDevice();
+		int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC;
+		for (int i = 0; i < 2; i++) {
+			b.tex[i] = device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, width, height, 1, 1);
+			b.view[i] = device.createTextureView(b.tex[i]);
+			clear(device.createCommandEncoder(), b, i);
+		}
 	}
 
 	private void makeConstantTextures(GpuDevice device) {
@@ -246,6 +358,12 @@ public final class PackRenderer implements AutoCloseable {
 			}
 		} catch (NumberFormatException ignored) {
 			// default size
+		}
+		flatNormal = device.createTexture("Velo shader pack flat normal", usage, GpuFormat.RGBA8_UNORM, 1, 1, 1, 1);
+		flatNormalView = device.createTextureView(flatNormal);
+		try (NativeImage f = new NativeImage(1, 1, false)) {
+			f.setPixel(0, 0, 0xFFFF8080); // ARGB: normal (0.5, 0.5, 1), no height
+			encoder.writeToTexture(flatNormal, f);
 		}
 		noise = device.createTexture("Velo shader pack noise", usage, GpuFormat.RGBA8_UNORM, size, size, 1, 1);
 		noiseView = device.createTextureView(noise);
@@ -272,11 +390,7 @@ public final class PackRenderer implements AutoCloseable {
 		depthTex = device.createTexture("Velo shader pack depthtex", usage, GpuFormat.R32_FLOAT, w, h, 1, 1);
 		depthView = device.createTextureView(depthTex);
 		for (Buffer b : buffers.values()) {
-			for (int i = 0; i < 2; i++) {
-				b.tex[i] = device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, w, h, 1, 1);
-				b.view[i] = device.createTextureView(b.tex[i]);
-				clear(device.createCommandEncoder(), b, i);
-			}
+			allocate(b);
 		}
 	}
 
@@ -297,10 +411,9 @@ public final class PackRenderer implements AutoCloseable {
 		resize(main.width, main.height);
 		values.update(mc, width, height);
 		CommandEncoder encoder = device.createCommandEncoder();
-		for (Buffer b : buffers.values()) {
-			if (b.clearEachFrame && b.index != 0) {
-				clear(encoder, b, b.current);
-			}
+		if (clearedFrame != frame) {
+			// no terrain program cleared them before the level this frame
+			clearBuffers(encoder);
 		}
 		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
@@ -378,6 +491,7 @@ public final class PackRenderer implements AutoCloseable {
 				pass.draw(3, 1, 0, 0);
 			}
 		}
+		frame++;
 	}
 
 	private RenderPassDescriptor descriptor(String label, GpuTextureView target) {
@@ -503,6 +617,9 @@ public final class PackRenderer implements AutoCloseable {
 
 	@Override
 	public void close() {
+		if (terrain != null) {
+			terrain.close();
+		}
 		closeSized();
 		for (PassState p : passes) {
 			if (p.ubo != null) {
@@ -512,12 +629,12 @@ public final class PackRenderer implements AutoCloseable {
 		if (depthUbo != null) {
 			depthUbo.close();
 		}
-		for (GpuTextureView v : new GpuTextureView[] {noiseView, whiteView, blackView}) {
+		for (GpuTextureView v : new GpuTextureView[] {noiseView, whiteView, blackView, flatNormalView}) {
 			if (v != null) {
 				v.close();
 			}
 		}
-		for (GpuTexture t : new GpuTexture[] {noise, white, black}) {
+		for (GpuTexture t : new GpuTexture[] {noise, white, black, flatNormal}) {
 			if (t != null) {
 				t.close();
 			}

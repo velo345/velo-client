@@ -43,11 +43,16 @@ public final class LoadedPack {
 	public final String reason;
 	/** Everything worth logging (translation warnings, skipped programs). */
 	public final List<String> notes;
-	/** Geometry programs present in the pack (they don't run yet) - for the status line. */
+	/** Geometry programs present in the pack - for the status line. */
 	public final List<String> geometryPrograms;
+	/** The translated geometry programs (gbuffers_*, shadow) that compiled offline-clean, by name. */
+	public final Map<String, TranslatedProgram> geometry;
+	/** block.properties: plain block name ("oak_leaves") -> the pack's id (first one listed wins). */
+	public final Map<String, Integer> blockIds;
 
 	private LoadedPack(String name, List<Pass> passes, Map<String, String> formats, Map<String, String> constants, List<Custom> custom,
-			Map<String, String> properties, Status status, String reason, List<String> notes, List<String> geometryPrograms) {
+			Map<String, String> properties, Status status, String reason, List<String> notes, List<String> geometryPrograms,
+			Map<String, TranslatedProgram> geometry, Map<String, Integer> blockIds) {
 		this.name = name;
 		this.passes = passes;
 		this.formats = formats;
@@ -58,7 +63,58 @@ public final class LoadedPack {
 		this.reason = reason;
 		this.notes = notes;
 		this.geometryPrograms = geometryPrograms;
+		this.geometry = geometry;
+		this.blockIds = blockIds;
 	}
+
+	/** The program a geometry pass falls back to when the pack doesn't have it (the pack format's fallback chain). */
+	public TranslatedProgram geometryProgram(String... chain) {
+		for (String name : chain) {
+			TranslatedProgram p = geometry.get(name);
+			if (p != null) {
+				return p;
+			}
+		}
+		return null;
+	}
+
+	static Map<String, Integer> parseBlockIds(String text) {
+		Map<String, Integer> ids = new LinkedHashMap<>();
+		if (text == null) {
+			return ids;
+		}
+		String joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+		for (String line : joined.split("\\r?\\n")) {
+			line = line.trim();
+			if (!line.startsWith("block.") || !line.contains("=")) {
+				continue;
+			}
+			int eq = line.indexOf('=');
+			int id;
+			try {
+				id = Integer.parseInt(line.substring(6, eq).trim());
+			} catch (NumberFormatException e) {
+				continue;
+			}
+			for (String token : line.substring(eq + 1).trim().split("\\s+")) {
+				String name = token;
+				if (name.startsWith("minecraft:")) {
+					name = name.substring(10);
+				}
+				int colon = name.indexOf(':');
+				if (colon >= 0) {
+					name = name.substring(0, colon);
+				}
+				if (!name.isEmpty()) {
+					ids.putIfAbsent(name, id);
+				}
+			}
+		}
+		return ids;
+	}
+
+	/** The programs the terrain is drawn with (the pack format's fallback order); these run on Vulkan. */
+	public static final List<String> TERRAIN_CHAIN = List.of("gbuffers_terrain", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic");
 
 	private static final Pattern NUMBERED = Pattern.compile("(prepare|deferred|composite|begin)(\\d*)");
 
@@ -101,6 +157,7 @@ public final class LoadedPack {
 			names.removeIf(n -> order(n) < 0 && !n.startsWith("gbuffers_") && !n.startsWith("shadow"));
 			List<Pass> passes = new ArrayList<>();
 			Map<String, String> formats = new LinkedHashMap<>();
+			Map<String, TranslatedProgram> geometryPrograms = new LinkedHashMap<>();
 			Map<String, String> constants = new LinkedHashMap<>();
 			TreeSet<Integer> geometryWrites = new TreeSet<>();
 			List<String> geometry = new ArrayList<>();
@@ -145,7 +202,10 @@ public final class LoadedPack {
 					passes.add(new Pass(name, tp));
 				} else {
 					geometry.add(name);
-					if (name.startsWith("gbuffers_")) {
+					if (tp.supported() && src.programPath(name, "gsh", world) == null) {
+						geometryPrograms.put(name, tp);
+					}
+					if (name.startsWith("gbuffers_") && !TERRAIN_CHAIN.contains(name) && !name.equals("gbuffers_water")) {
 						for (int b : tp.drawBuffers()) {
 							geometryWrites.add(b);
 						}
@@ -165,6 +225,19 @@ public final class LoadedPack {
 			// What the screen passes read before any of them wrote it: if the geometry programs are the only writers,
 			// the pack needs the G-buffer (not available yet) and can't look right.
 			TreeSet<Integer> written = new TreeSet<>();
+			for (String t : TERRAIN_CHAIN) {
+				if (geometryPrograms.containsKey(t)) {
+					for (int b : geometryPrograms.get(t).drawBuffers()) {
+						written.add(b);
+					}
+					break;
+				}
+			}
+			if (geometryPrograms.containsKey("gbuffers_water")) {
+				for (int b : geometryPrograms.get("gbuffers_water").drawBuffers()) {
+					written.add(b);
+				}
+			}
 			TreeSet<Integer> needsGeometry = new TreeSet<>();
 			for (Pass p : passes) {
 				for (SamplerDecl s : p.program().samplers()) {
@@ -190,19 +263,23 @@ public final class LoadedPack {
 				reason = "no screen passes (deferred/composite/final) - only geometry programs";
 			} else if (!needsGeometry.isEmpty()) {
 				status = Status.PARTIAL;
-				reason = "its screen passes read colortex" + needsGeometry + ", which only the pack's geometry programs ("
-						+ geometry.size() + " gbuffers/shadow programs) fill - those don't run on Vulkan yet";
+				reason = "its screen passes read colortex" + needsGeometry + ", which only the pack's entity/sky/hand/... programs "
+						+ "fill - only its terrain programs run on Vulkan so far";
 			}
-			return new LoadedPack(packName, List.copyOf(passes), formats, constants, custom, props.raw(), status, reason, notes, geometry);
+			String blockFile = src.programPath("block", "properties", world);
+			Map<String, Integer> blockIds = parseBlockIds(blockFile == null ? null : src.read(blockFile));
+			return new LoadedPack(packName, List.copyOf(passes), formats, constants, custom, props.raw(), status, reason, notes, geometry,
+					geometryPrograms, blockIds);
 		} catch (RuntimeException e) {
 			return new LoadedPack(packName, List.of(), Map.of(), Map.of(), List.of(), Map.of(), Status.UNSUPPORTED,
-					"can't read the pack: " + e, notes, List.of());
+					"can't read the pack: " + e, notes, List.of(), Map.of(), Map.of());
 		}
 	}
 
 	/** One line for the menu / log. */
 	public String summary() {
-		return name + ": " + status + " (" + passes.size() + " screen passes" + (geometryPrograms.isEmpty() ? "" : ", "
-				+ geometryPrograms.size() + " geometry programs not run") + ")" + (reason == null ? "" : " - " + reason);
+		String terrain = geometryProgram(TERRAIN_CHAIN.toArray(new String[0])) != null ? ", terrain + water programs" : ", no terrain program";
+		return name + ": " + status + " (" + passes.size() + " screen passes" + terrain + "; entities, sky, hand, clouds, weather and shadows "
+				+ "are not the pack's yet)" + (reason == null ? "" : " - " + reason);
 	}
 }

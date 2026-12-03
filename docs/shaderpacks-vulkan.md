@@ -67,6 +67,23 @@ source set for 26.2 only (like `vulkan/` for 1.21.11). Production jars do not co
    and the pack's `shadow` program in Velo's shadow-map pass.
 3. Entities, hand, particles, sky, clouds, weather `gbuffers_*` through vanilla core-shader overrides.
 
-## Coverage
+## Coverage (2026-12-03, phase 1)
 
-See the "Coverage" section at the end (kept up to date with each commit).
+Offline translation + compile with the game's exact shaderc settings (`CoverageTool`, overworld programs, default
+options, including programs the pack disables):
+
+| pack (local test copies, not shipped) | screen passes | gbuffers | shadow | status in the game |
+|---|---|---|---|---|
+| Velo test pack (ours, MIT) | 3/3 | - | - | READY - runs |
+| BSL 10.1.8 | 11/12 (shadowcomp = compute) | 17/17 | 1/1 | PARTIAL: composite reads colortex1/3 (G-buffer) |
+| Complementary Reimagined r5.10 | 9/10 (shadowcomp = compute) | 20/20 | 1/1 | PARTIAL: reads colortex3/4/6/12/13 |
+| MakeUp Ultra Fast 9.6b | 6/6 | 18/18 | 1/1 | PARTIAL: reads colortex2 |
+| Sildur's Vibrant 2.02 Extreme | 6/6 | 12/12 | 1/1 | PARTIAL: reads colortex1/2/4 |
+
+"Compiles" is not "looks right": every real pack lights the world in its `gbuffers_*` programs (albedo, normals,
+lightmap, material ids into colortex1+) and its `shadow` program, which phase 1 does not run. Those packs are refused by
+default with that reason; "Run Partial Packs" runs their screen passes anyway (expect wrong lighting).
+
+Not supported (reported, never attempted): compute programs (`shadowcomp`, `*.csh`), geometry stages, image
+load/store, `sampler3D`/1D/array textures (BSL's coloured light), custom textures from `shaders.properties`, per-buffer
+scale/size overrides, `dh_*` (distant horizons), blend modes of screen passes.

@@ -1,0 +1,96 @@
+package net.veloclient.velo.shaderpack;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Wraps a translated terrain (gbuffers) vertex program for Sodium's chunk vertex format: the program's attributes become
+ * globals filled from Sodium's decoded vertex, its main() runs, and its GL-style clip position is turned back into
+ * Minecraft's projection. No game code here, so the offline checks compile the result too.
+ */
+public final class TerrainWrapper {
+
+	private static final Set<String> ATTRIBUTES = Set.of("velo_Vertex", "velo_Color", "velo_MultiTexCoord0", "velo_MultiTexCoord1",
+			"velo_MultiTexCoord2", "velo_Normal", "mc_Entity", "mc_midTexCoord", "at_tangent", "at_midBlock", "at_velocity",
+			"blockEntityId", "vaPosition", "vaColor", "vaUV0", "vaUV1", "vaUV2", "vaNormal");
+	private static final Pattern IN_DECL = Pattern.compile("(?m)^\\s*(?:layout\\s*\\([^)]*\\)\\s*)?(?:flat\\s+)?in\\s+(\\w+)\\s+(\\w+)\\s*;");
+
+	private TerrainWrapper() {
+	}
+
+	public static String wrapVertex(String translated, String globalsInclude, String chunkVertexInclude, String entityTable) {
+		String body = translated.replaceFirst("^#version[^\\n]*\\n", "");
+		Map<String, String> globals = new HashMap<>();
+		Matcher m = IN_DECL.matcher(body);
+		StringBuilder out = new StringBuilder();
+		while (m.find()) {
+			if (ATTRIBUTES.contains(m.group(2))) {
+				globals.put(m.group(2), m.group(1));
+				m.appendReplacement(out, Matcher.quoteReplacement("\n" + m.group(1) + " " + m.group(2) + ";"));
+			} else {
+				m.appendReplacement(out, Matcher.quoteReplacement(m.group()));
+			}
+		}
+		m.appendTail(out);
+		body = out.toString();
+		int main = body.lastIndexOf("void main()");
+		if (main < 0) {
+			throw new IllegalStateException("translated terrain program has no main()");
+		}
+		body = body.substring(0, main) + "void velo_pack_entry()" + body.substring(main + "void main()".length());
+		StringBuilder s = new StringBuilder("#version 450\n#define USE_VERTEX_COMPRESSION\n");
+		s.append(globalsInclude).append("\n");
+		s.append(chunkVertexInclude).append("\n");
+		s.append("layout(push_constant) uniform PC {\n    vec3 u_RegionOffset;\n    int u_CurrentTime;\n    uint u_RegionID;\n};\n");
+		s.append("layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n};\n");
+		s.append(entityTable);
+		s.append("const vec3 VELO_FACES[7] = vec3[7](vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, -1.0), "
+				+ "vec3(0.0, 0.0, 1.0), vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0));\n");
+		s.append(body).append("\n");
+		s.append("void main() {\n");
+		s.append("    _vert_init();\n");
+		s.append("    vec3 veloRel = vec3((uvec3(_draw_id) >> uvec3(5u, 0u, 2u)) & uvec3(7u, 3u, 7u)) * 16.0;\n");
+		s.append("    vec3 veloPos = _vert_position + u_RegionOffset + veloRel;\n");
+		s.append("    int veloRaw = int(255.0 - floor(_vert_color.a * 255.0 + 0.5));\n");
+		s.append("    int veloCode = veloRaw & 31;\n");
+		s.append("    vec3 veloN = VELO_FACES[clamp(veloRaw >> 5, 0, 6)];\n");
+		s.append("    vec2 veloUv = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;\n");
+		s.append("    vec4 veloColor = vec4(_vert_color.rgb, 1.0);\n");
+		s.append("    vec2 veloLight = _vert_tex_light_coord * 256.0;\n");
+		assign(s, globals, "velo_Vertex", "vec4(veloPos, 1.0)");
+		assign(s, globals, "vaPosition", "veloPos");
+		assign(s, globals, "velo_Color", "veloColor");
+		assign(s, globals, "vaColor", "veloColor");
+		assign(s, globals, "velo_MultiTexCoord0", "vec4(veloUv, 0.0, 1.0)");
+		assign(s, globals, "vaUV0", "veloUv");
+		assign(s, globals, "velo_MultiTexCoord1", "vec4(veloLight, 0.0, 1.0)");
+		assign(s, globals, "vaUV2", "ivec2(veloLight)");
+		assign(s, globals, "velo_MultiTexCoord2", "vec4(veloLight, 0.0, 1.0)");
+		assign(s, globals, "vaUV1", "ivec2(0, 10)");
+		assign(s, globals, "velo_Normal", "veloN");
+		assign(s, globals, "vaNormal", "veloN");
+		assign(s, globals, "mc_Entity", "vec4(float(VELO_ENTITY_IDS[veloCode]), -1.0, 0.0, 0.0)");
+		assign(s, globals, "mc_midTexCoord", "vec4(veloUv.x, veloUv.y + (veloCode == 3 ? 0.0001 : -0.0001), 0.0, 0.0)");
+		assign(s, globals, "at_tangent", "vec4(abs(veloN.x) > 0.5 ? vec3(0.0, 0.0, veloN.x) : vec3(1.0, 0.0, 0.0), 1.0)");
+		assign(s, globals, "at_midBlock", "vec4(0.0)");
+		assign(s, globals, "at_velocity", "vec3(0.0)");
+		assign(s, globals, "blockEntityId", "-1");
+		s.append("    velo_pack_entry();\n");
+		// the pack's (GL-style) clip position back to view space, then through Minecraft's own projection
+		s.append("    gl_Position = u_ProjectionMatrix * (VeloGlProjInv * gl_Position);\n");
+		s.append("}\n");
+		return s.toString();
+	}
+
+	// in the type the pack declared (mc_Entity is vec2/3/4 depending on the pack)
+	private static void assign(StringBuilder s, Map<String, String> globals, String name, String expr) {
+		String type = globals.get(name);
+		if (type != null) {
+			s.append("    ").append(name).append(" = ").append(type).append("(").append(expr).append(");\n");
+		}
+	}
+
+}

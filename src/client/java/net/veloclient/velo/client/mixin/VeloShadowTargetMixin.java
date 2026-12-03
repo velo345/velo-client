@@ -89,13 +89,46 @@ public abstract class VeloShadowTargetMixin {
 			target = "Lcom/mojang/blaze3d/systems/CommandEncoder;createRenderPass(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/textures/GpuTextureView;Ljava/util/Optional;Lcom/mojang/blaze3d/textures/GpuTextureView;Ljava/util/OptionalDouble;)Lcom/mojang/blaze3d/systems/RenderPass;"),
 			require = 1)
 	private RenderPass velo$intoShadowMap(CommandEncoder encoder, Supplier<String> label, GpuTextureView color, Optional<?> clearColor,
-			GpuTextureView depth, OptionalDouble clearDepth, Operation<RenderPass> original) {
+			GpuTextureView depth, OptionalDouble clearDepth, Operation<RenderPass> original,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
 		if (VeloShadowMap.rendering) {
 			var target = VeloShadowMap.target();
 			return original.call(encoder, (Supplier<String>) () -> "Velo shadow map", target.getColorTextureView(), clearColor,
 					target.getDepthTextureView(), clearDepth);
 		}
+		// a running shader pack draws the terrain into its G-buffer (several colour targets)
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (hook != null) {
+			Object pass = hook.openPass(encoder, terrainPass, color, depth);
+			if (pass != null) {
+				return (RenderPass) pass;
+			}
+		}
 		return original.call(encoder, label, color, clearColor, depth, clearDepth);
+	}
+
+	// The pack's terrain pipeline instead of Sodium's (same vertex format, same push constants).
+	@WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/blaze3d/textures/GpuSampler;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/buffers/GpuBuffer;)V", at = @At(value = "INVOKE",
+			target = "Lcom/mojang/blaze3d/systems/RenderPass;setPipeline(Lcom/mojang/blaze3d/pipeline/RenderPipeline;)V"), require = 0)
+	private void velo$packPipeline(RenderPass pass, com.mojang.blaze3d.pipeline.RenderPipeline pipeline, Operation<Void> original,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (hook != null && !VeloShadowMap.rendering) {
+			pipeline = (com.mojang.blaze3d.pipeline.RenderPipeline) hook.pipeline(terrainPass, pipeline);
+		}
+		original.call(pass, pipeline);
+	}
+
+	// After Sodium bound the block atlas: the pack's own textures and uniforms.
+	@WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/blaze3d/textures/GpuSampler;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/buffers/GpuBuffer;)V", at = @At(value = "INVOKE",
+			target = "Lcom/mojang/blaze3d/systems/RenderPass;bindTexture(Ljava/lang/String;Lcom/mojang/blaze3d/textures/GpuTextureView;Lcom/mojang/blaze3d/textures/GpuSampler;)V"), require = 0)
+	private void velo$packTextures(RenderPass pass, String name, GpuTextureView view, com.mojang.blaze3d.textures.GpuSampler sampler, Operation<Void> original,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
+		original.call(pass, name, view, sampler);
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (hook != null && !VeloShadowMap.rendering && "u_BlockTex".equals(name)) {
+			hook.bind(pass, terrainPass, view);
+		}
 	}
 }
 *///?} else {
