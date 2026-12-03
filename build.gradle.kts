@@ -203,6 +203,8 @@ tasks.named<ProcessResources>("processClientResources") {
 	// shader whose import is missing would fail the whole resource reload there)
 	if (sc.current.version != "26.2") {
 		exclude("assets/velo-client/shaders/core/entity_gpu.vsh")
+		// GPU block displays (GpuBlockDisplays): 26.2 only, imports 26.2's sample_lightmap include
+		exclude("assets/velo-client/shaders/core/block_display_gpu.vsh")
 	}
 	// the 26.1 variant (uniform-buffer windows): only its jar ships it
 	if (sc.current.version != "26.1") {

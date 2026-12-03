@@ -22,7 +22,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 
 	private static final Set<String> ONLY_26_2 = Set.of("VulkanBarrierProbeMixin", "VulkanPassBarrierMixin", "VulkanSurfaceProfileMixin",
 			"VulkanThreadedSubmitMixin", "VulkanFramesInFlightMixin", "VulkanFencePollMixin", "TurboStagedPoolMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanThreadedQueueMixin", "VulkanThreadedSubmissionMixin", "VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin",
-			"TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor");
+			"TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
+			// GPU block displays: 26.2 only so far
+			"TurboEntityBlockDisplayMixin", "TurboEntityBlockDisplayStateMixin", "TurboEntityBlockDisplayFrameMixin", "TurboEntityBlockDisplayDrawMixin",
+			"TurboEntityBlockDisplayCaptureMixin");
 	/** Patch vanilla's own terrain path, which Sodium replaces wholesale. */
 	private static final Set<String> VANILLA_TERRAIN = Set.of("ChunkSlicePrepMixin", "SectionMeshSlotsMixin", "UberBufferSlotsMixin");
 
