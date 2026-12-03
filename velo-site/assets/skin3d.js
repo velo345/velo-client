@@ -336,6 +336,9 @@ async function player3d(container, options) {
 		for (let i = 0; i < count; i++) index[i] = view.getInt32(o + i * 4);
 		return { pos, nrm, uv, index };
 	}
+	// Bodywear rides on its bone like in the game: every piece sits in a group that copies its limb's pivot and turn
+	// each frame, so a mask stays on the face while the head looks around (it used to hang in front of it).
+	const LIMB_OF = { head: "head", body: "body", rightArm: "rArm", leftArm: "lArm", rightLeg: "rLeg", leftLeg: "lLeg" };
 	async function buildWear(item) {
 		const group = new THREE.Group();
 		const texture = await new THREE.TextureLoader().loadAsync(options.fileUrl(item.files.texture));
@@ -345,18 +348,23 @@ async function player3d(container, options) {
 		const model = item.model || { bone: "head" };
 		const parts = [[model.bone, item.files.mesh]];
 		if (model.mirror && item.files.mesh_l) parts.push([model.mirror, item.files.mesh_l]);
+		const riders = [];
 		for (const [bone, sha] of parts) {
 			const m = await readVprop(options.fileUrl(sha));
 			const joint = WEAR_JOINTS[bone] || WEAR_JOINTS.head;
+			const limbKey = LIMB_OF[bone] || "head";
+			const limb = limbs[limbKey];
+			const rest = limb && limb.userData.rest ? limb.userData.rest : new THREE.Vector3(joint[0], joint[1], joint[2]);
 			// Slim arms are 3 wide: squeeze arm items towards the arm's inner edge, like the game.
 			const squeeze = currentSlim ? (bone === "leftArm" ? -1 : bone === "rightArm" ? 1 : 0) : 0;
 			const pos = new Float32Array(m.pos.length), nrm = new Float32Array(m.nrm.length);
 			for (let i = 0; i < m.pos.length; i += 3) {
 				let x = m.pos[i];
 				if (squeeze) x = squeeze + (x - squeeze) * 0.75;
-				pos[i] = joint[0] + x;
-				pos[i + 1] = joint[1] - m.pos[i + 1];
-				pos[i + 2] = joint[2] - m.pos[i + 2];
+				// model space (y up, front +z) relative to the limb's pivot
+				pos[i] = joint[0] + x - rest.x;
+				pos[i + 1] = joint[1] - m.pos[i + 1] - rest.y;
+				pos[i + 2] = joint[2] - m.pos[i + 2] - rest.z;
 				nrm[i] = m.nrm[i];
 				nrm[i + 1] = -m.nrm[i + 1];
 				nrm[i + 2] = -m.nrm[i + 2];
@@ -366,9 +374,22 @@ async function player3d(container, options) {
 			geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
 			geo.setAttribute("uv", new THREE.BufferAttribute(m.uv, 2));
 			geo.setIndex(new THREE.BufferAttribute(m.index, 1));
-			group.add(new THREE.Mesh(geo, mat));
+			const rider = new THREE.Group();
+			rider.position.copy(rest);
+			rider.add(new THREE.Mesh(geo, mat));
+			group.add(rider);
+			riders.push([rider, limbKey]);
 		}
-		return { object: group, tick: null };
+		const follow = () => {
+			for (const [rider, key] of riders) {
+				const limb = limbs[key];
+				if (!limb) continue;
+				rider.position.copy(limb.position);
+				rider.quaternion.copy(limb.quaternion);
+			}
+		};
+		follow();
+		return { object: group, tick: follow };
 	}
 
 	async function setItem(item) {

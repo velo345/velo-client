@@ -10,15 +10,6 @@
       "total": 56
     },
     {
-      "name": "Velo.Client.Launcher-1.6.2.exe",
-      "label": "Windows launcher",
-      "sha256": "aa3fd553b8d202c3ddae08f1dc08c8ee0b1dd6645bf05371431992b86b54b41e",
-      "url": "https://www.virustotal.com/gui/file/aa3fd553b8d202c3ddae08f1dc08c8ee0b1dd6645bf05371431992b86b54b41e",
-      "malicious": 2,
-      "total": 59,
-      "note": "2 heuristic false positives (Gridinsoft, VBA32) on the large unsigned exe - reported"
-    },
-    {
       "name": "velo-client-1.6.2+26.2.jar",
       "label": "Mod for 26.2",
       "sha256": "bb087052c45f19420a35c221f32bb7df805df1b5f4791c9b47f7cb5860035bbd",
@@ -41,6 +32,15 @@
       "url": "https://www.virustotal.com/gui/file/850ef2b476f3caf21c656e7caaf8101e91f4eabd25e637272bc6888efe8f4627",
       "malicious": 0,
       "total": 65
+    },
+    {
+      "name": "Velo.Client.Launcher-1.6.2.exe",
+      "label": "Windows launcher (standalone)",
+      "sha256": "aa3fd553b8d202c3ddae08f1dc08c8ee0b1dd6645bf05371431992b86b54b41e",
+      "url": "https://www.virustotal.com/gui/file/aa3fd553b8d202c3ddae08f1dc08c8ee0b1dd6645bf05371431992b86b54b41e",
+      "malicious": 2,
+      "total": 59,
+      "note": "2 heuristic flags (Gridinsoft, VBA32) on the large unsigned exe, no major engine detects anything"
     }
   ]
 }

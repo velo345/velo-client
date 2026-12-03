@@ -760,6 +760,7 @@ $$("[data-launch]").forEach((box) => {
 		const text = cap ? [...cap.children].map((n) => n.textContent.trim().replace(/\.$/, "")).join(": ") : src.alt || "";
 		box.append(img, el("p", {}, text));
 		document.body.append(box);
+		window.velo.lockScroll(true);
 		const ar = src.naturalWidth && src.naturalHeight ? src.naturalWidth / src.naturalHeight : from.width / from.height;
 		const W = Math.min(innerWidth * 0.92, innerHeight * 0.84 * ar);
 		const H = W / ar;
@@ -774,6 +775,7 @@ $$("[data-launch]").forEach((box) => {
 			removeEventListener("keydown", key);
 			box.classList.remove("open");
 			img.style.transform = back();
+			window.velo.lockScroll(false);
 			setTimeout(() => { box.parentNode && box.parentNode.removeChild(box); openBox = null; item.focus({ preventScroll: true }); }, reduceMotion ? 0 : 480);
 		};
 		const key = (e) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); close(); } };
@@ -790,3 +792,58 @@ $$("[data-launch]").forEach((box) => {
 		item.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !openBox) { e.preventDefault(); open(item); } });
 	});
 })();
+
+// ---- Smooth wheel scrolling (desktop mouse wheels only): each notch glides to its target with an expo-out curve (~1.1 s).
+// Trackpads and touch keep their own native momentum; reduced motion keeps the plain scroll. The page really scrolls
+// (window.scrollTo), so every scroll-linked effect reads the smoothed position in the same frame loop. ----
+(() => {
+	if (reduceMotion || !finePointer) return;
+	const DURATION = 1100;
+	let from = 0, to = 0, start = 0, running = false, lastSet = -1;
+	const maxY = () => document.documentElement.scrollHeight - innerHeight;
+	const ease = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+	const stop = () => { running = false; };
+	const step = (now) => {
+		if (!running) return;
+		if (lastSet >= 0 && Math.abs(scrollY - lastSet) > 3) { running = false; return; } // something else scrolled (keys, anchors)
+		const t = Math.min(1, (now - start) / DURATION);
+		const y = Math.round(from + (to - from) * ease(t));
+		if (y !== Math.round(scrollY)) window.scrollTo({ top: y, behavior: "instant" });
+		lastSet = scrollY;
+		if (t < 1) requestAnimationFrame(step); else running = false;
+	};
+	// A real mouse wheel: line mode, or big integer steps with nothing sideways. Trackpads send small fractional deltas.
+	const isWheel = (e) => e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+	// Anything under the pointer that scrolls by itself keeps the wheel (rails, dialogs, the video row's sideways wheel).
+	const scrollsItself = (node, dy) => {
+		for (let n = node; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+			if (n.matches && n.matches("[role=dialog], dialog, .zoom, .m-vbox, textarea, select, [data-native-scroll]")) return true;
+			const st = getComputedStyle(n);
+			if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) {
+				if ((dy > 0 && n.scrollTop < n.scrollHeight - n.clientHeight - 1) || (dy < 0 && n.scrollTop > 0)) return true;
+			}
+		}
+		return false;
+	};
+	addEventListener("wheel", (e) => {
+		if (e.defaultPrevented || e.ctrlKey || e.shiftKey || e.metaKey || !isWheel(e)) return;
+		if (document.documentElement.classList.contains("scroll-locked")) { e.preventDefault(); return; }
+		const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+		if (scrollsItself(e.target, dy)) return;
+		e.preventDefault();
+		const base = running ? to : scrollY;
+		to = Math.max(0, Math.min(maxY(), base + dy));
+		from = scrollY;
+		start = performance.now();
+		lastSet = scrollY;
+		if (!running) { running = true; requestAnimationFrame(step); }
+	}, { passive: false });
+	for (const ev of ["keydown", "pointerdown", "touchstart"]) addEventListener(ev, stop, { passive: true });
+})();
+
+// Lightboxes lock the page scroll while open (window.velo.lockScroll(true/false)).
+window.velo.lockScroll = (on) => {
+	const r = document.documentElement;
+	r.classList.toggle("scroll-locked", on);
+	r.style.overflow = on ? "hidden" : "";
+};

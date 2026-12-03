@@ -201,6 +201,19 @@ function main() {
 		tokens["safety.checksums"] = files.map((f) => `<tr><th scope="row">${esc(f.name)}</th><td><code class="sha">${f.sha256 ? esc(f.sha256) : "published with the release"}</code></td>`
 			+ `<td>${scanned(f) ? `<a href="${esc(f.url)}" rel="noopener" target="_blank">VirusTotal: ${f.malicious} / ${f.total}</a>${f.note ? `<br><small class="vt-note">${esc(f.note)}</small>` : ""}` : "Scan pending"}</td></tr>`).join("\n");
 	}
+	// Fresh in-game captures (assets/shots/g3-*: a still + WebM/MP4 loop each). Until a file is there, the older still stands in.
+	{
+		const shot = (f) => fs.existsSync(path.join(ROOT, "assets", "shots", f)) ? `/assets/shots/${f}` : null;
+		for (const [key, name, fallback] of [["rshift_open", "g3-rshift-open", "g-rshift"], ["rshift_search", "g3-rshift-search", "g-rshift"],
+			["hud_editor", "g3-hud-editor", "g-rshift"], ["title", "g3-title", "title-velo-dark"],
+			["host", "g3-host", "g-host"], ["discover", "g3-discover", "g-discover"], ["cloudsync", "g3-cloudsync", "g-cloud"],
+			["namestyle", "g3-namestyle", "g-namestyle"], ["clips", "g3-clips", "l-clips"], ["plus", "g3-plus", "l-plus"]]) {
+			const still = shot(`${name}.webp`) || shot(`${name}.jpg`) || `/assets/shots/${fallback}.webp`;
+			tokens[`g3.${key}.still`] = still;
+			tokens[`g3.${key}.still800`] = shot(`${name}-800.webp`) || (still.includes("/g3-") ? still : `/assets/shots/${fallback}-800.webp`);
+			tokens[`g3.${key}.sources`] = [["webm", "video/webm"], ["mp4", "video/mp4"]].map(([ext, type]) => shot(`${name}.${ext}`) ? `<source data-src="/assets/shots/${name}.${ext}" type="${type}">` : "").join("");
+		}
+	}
 	tokens["build.year"] = String(new Date().getFullYear());
 	// The sale bar/cards are in the HTML while the sale isn't over at build time (the pages hide it themselves after "until").
 	tokens["sale.on"] = config.sale && truthy(String(config.sale.enabled)) && Date.now() < Number(config.sale.until) ? "true" : "";
@@ -215,6 +228,8 @@ function main() {
 	// by deploy.sh) - GitHub's release downloads time out for signed-out users now and then. Empty = straight from GitHub.
 	const dl = (file) => config.links.downloadMirror ? `${config.links.downloadMirror}/v${rel.version}/${file}` : `${config.links.releases}/download/v${rel.version}/${file}`;
 	tokens["download.exe"] = dl(rel.launcherExe);
+	// The Windows installer (Velo-Client-Setup) is what most people should get; the bare launcher exe stays for /download.
+	tokens["download.setup"] = rel.installerExe ? dl(rel.installerExe) : tokens["download.exe"];
 	tokens["download.deb"] = dl(rel.launcherDeb);
 	tokens["download.tar"] = dl(rel.launcherTar);
 	tokens["download.dmgArm"] = dl(rel.launcherDmgArm);

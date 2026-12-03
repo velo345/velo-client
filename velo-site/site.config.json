@@ -17,6 +17,7 @@
     "version": "1.6.2",
     "channel": "Release",
     "launcherExe": "Velo.Client.Launcher-1.6.2.exe",
+    "installerExe": "Velo-Client-Setup-1.6.2.exe",
     "launcherDeb": "velo-client-launcher_1.6.2_amd64.deb",
     "launcherTar": "velo-client-launcher-1.6.2-linux-x64.tar.gz",
     "launcherTarRun": "./\"Velo Client Launcher/bin/Velo Client Launcher\"",
@@ -75,7 +76,7 @@
   "plus": {
     "_comment": "Shown before the live price loads (the server's /v1/plus/status is the real one).",
     "price": "€9.99",
-    "monthlyCoins": "2,000",
+    "monthlyCoins": "3,000",
     "trialDays": "7"
   },
   "counts": {

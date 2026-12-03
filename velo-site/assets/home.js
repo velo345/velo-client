@@ -84,6 +84,7 @@
 	const cards = $$(".m-card", track || document);
 	const cols = cards.map((c) => $(".m-col", c));
 	if (reduce) {
+		document.querySelectorAll("[data-rs-steps] li, [data-rs-cats] li").forEach((l) => l.classList.add("on"));
 		lbls.forEach((l) => l.classList.add("on"));
 		cols.forEach((c) => c && (c.style.opacity = "1"));
 		return;
@@ -142,7 +143,55 @@
 			if (cols[k]) cols[k].style.opacity = cl(1 - Math.abs(d) * 2.2).toFixed(2);
 		});
 	};
-	onFrame((y) => { exFrame(y); hzFrame(y); });
+	// ---- Right Shift: the clip (open, search, HUD editor), its step and one category at a time follow the scroll ----
+	const rs = $("[data-rs]");
+	const rsClips = $$("[data-rs-clip]");
+	const rsSteps = $$("[data-rs-steps] li");
+	const rsCats = $$("[data-rs-cats] li");
+	const rsCount = $("[data-rs-count]");
+	const rsTotal = rsCount ? Number(rsCount.textContent) || 0 : 0;
+	let rsTop = 0, rsH = 1, rsStep = -1, rsCat = -1, rsNear = false, rsShown = -1;
+	const rsMeasure = () => { if (rs) { const r = rs.getBoundingClientRect(); rsTop = r.top + scrollY; rsH = r.height; } };
+	rsMeasure();
+	if ("ResizeObserver" in window && rs) new ResizeObserver(rsMeasure).observe(document.body);
+	// A clip's video loads when its step comes up and plays only while it is the one on screen.
+	const rsPlay = () => {
+		rsClips.forEach((c, k) => {
+			const v = c.querySelector("video");
+			if (!v || !v.querySelector("source")) return;
+			if (k === rsStep && rsNear) {
+				if (!v.dataset.loaded) {
+					v.dataset.loaded = "1";
+					v.querySelectorAll("source[data-src]").forEach((src) => { src.src = src.dataset.src; });
+					v.load();
+					v.addEventListener("playing", () => v.setAttribute("data-ready", ""), { once: true });
+				}
+				const pr = v.play();
+				if (pr && pr.catch) pr.catch(() => {});
+			} else if (!v.paused) v.pause();
+		});
+	};
+	const rsFrame = (y) => {
+		if (!rs) return;
+		const near = y + vh > rsTop - vh * 0.5 && y < rsTop + rsH + vh * 0.5;
+		if (near !== rsNear) { rsNear = near; rsPlay(); }
+		if (!near) return;
+		const e = prog(rsTop, rsH, y);
+		if (rsCount) {
+			const n = Math.round(rsTotal * cl(e / 0.12 + 0.05));
+			if (n !== rsShown) { rsShown = n; rsCount.textContent = String(n); }
+		}
+		const step = Math.min(rsClips.length - 1, Math.floor(e * rsClips.length));
+		if (step !== rsStep) {
+			rsStep = step;
+			rsClips.forEach((c, k) => c.classList.toggle("on", k === step));
+			rsSteps.forEach((c, k) => c.classList.toggle("on", k === step));
+			rsPlay();
+		}
+		const cat = Math.min(rsCats.length - 1, Math.floor(cl(e * 1.05) * rsCats.length));
+		if (cat !== rsCat) { rsCat = cat; rsCats.forEach((c, k) => c.classList.toggle("on", k === cat)); }
+	};
+	onFrame((y) => { exFrame(y); hzFrame(y); rsFrame(y); });
 
 })();
 
@@ -314,10 +363,12 @@
 		x.textContent = "×";
 		z.append(f, x);
 		document.body.append(z);
+		if (window.velo.lockScroll) window.velo.lockScroll(true);
 		requestAnimationFrame(() => z.classList.add("open"));
 		x.focus();
 		const close = () => {
 			z.classList.remove("open");
+			if (window.velo.lockScroll) window.velo.lockScroll(false);
 			removeEventListener("keydown", esc);
 			setTimeout(() => { if (z.parentNode) z.parentNode.removeChild(z); a.focus({ preventScroll: true }); }, reduce ? 0 : 300);
 		};
