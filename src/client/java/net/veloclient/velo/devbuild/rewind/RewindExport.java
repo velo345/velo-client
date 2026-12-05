@@ -589,7 +589,7 @@ public final class RewindExport {
 		mc.execute(() -> setHud(mc, hudWasHidden));
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindExport {
 
 	private RewindExport() {
@@ -746,7 +746,7 @@ public final class RewindExport {
 				liveHud = hud;
 				liveNanos = (long) (Math.max(1, Math.min(300, seconds)) * 1e9);
 				liveStart = System.nanoTime();
-				hudWasHidden = mc.gui.hud.isHidden();
+				hudWasHidden = RewindCompat.hudHidden(mc);
 				setHud(mc, !hud);
 				frames = 0;
 				nextFrameNanos = 0;
@@ -816,7 +816,7 @@ public final class RewindExport {
 				if (p.paused()) {
 					p.togglePause();
 				}
-				hudWasHidden = mc.gui.hud.isHidden();
+				hudWasHidden = RewindCompat.hudHidden(mc);
 				setHud(mc, true);
 				if (!preGui()) {
 					mc.setScreen(null); // frames include the GUI: nothing may be open
@@ -840,12 +840,7 @@ public final class RewindExport {
 	}
 
 	static void setHud(Minecraft mc, boolean hidden) {
-		try {
-			var f = mc.gui.hud.getClass().getDeclaredField("isHidden");
-			f.setAccessible(true);
-			f.setBoolean(mc.gui.hud, hidden);
-		} catch (ReflectiveOperationException ignored) {
-		}
+		RewindCompat.hudHidden(mc, hidden);
 	}
 
 	// every rendered frame while exporting
@@ -1082,7 +1077,7 @@ public final class RewindExport {
 			if (p != null && !p.paused()) {
 				p.togglePause();
 			}
-			if (!(mc.gui.screen() instanceof RewindEditorScreen)) {
+			if (!(RewindCompat.screen(mc) instanceof RewindEditorScreen)) {
 				mc.setScreen(new RewindEditorScreen(true));
 			}
 		}

@@ -424,7 +424,7 @@ public final class RewindSound {
 		return new float[] {(float) (Math.cos(angle) * Math.sqrt(2)) * fade * 0.85f, (float) (Math.sin(angle) * Math.sqrt(2)) * fade * 0.85f};
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindSound {
 
 	private RewindSound() {
@@ -649,7 +649,7 @@ public final class RewindSound {
 			}
 			tr.gain = g;
 		}
-		var cam = mc.gameRenderer.mainCamera();
+		var cam = RewindCompat.camera(mc);
 		camX = cam.position().x;
 		camY = cam.position().y;
 		camZ = cam.position().z;

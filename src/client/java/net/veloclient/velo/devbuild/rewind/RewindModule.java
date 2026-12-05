@@ -12,7 +12,7 @@ import net.veloclient.velo.module.SafetyTag;
 /**
  * Velo Rewind: records what happens around you as a 3D replay (not a video) - start / stop with F6, pause / resume with
  * its own key (unbound by default) or from the pause menu. Recordings land in {@code velo-rewind/} as {@code .vrewind}.
- * 26.2+ (see {@link RewindRecorder}).
+ * 1.21.11 and 26.1+ (see {@link RewindRecorder}).
  */
 public final class RewindModule extends AbstractModule implements net.veloclient.velo.module.Configurable {
 

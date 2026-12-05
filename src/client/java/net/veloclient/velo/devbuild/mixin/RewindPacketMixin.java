@@ -25,7 +25,7 @@ public abstract class RewindPacketMixin {
 		}
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class RewindPacketMixin {
 }
