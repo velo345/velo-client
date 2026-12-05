@@ -87,7 +87,8 @@ public final class VoiceIndicators {
 			uuid = names().get(PvpCompat.name(entity).toLowerCase(Locale.ROOT));
 		}
 		String glyph = glyphOf(uuid);
-		return glyph == null ? null : glyph(glyph);
+		// full-bright and see-through: readable at night and behind blocks
+		return glyph == null ? null : NameTagLines.bright(glyph(glyph));
 	}
 
 	/** Party member names (lower case) to uuids, refreshed twice a second. */
