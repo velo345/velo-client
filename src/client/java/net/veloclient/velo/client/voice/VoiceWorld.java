@@ -91,7 +91,7 @@ public final class VoiceWorld {
 	}
 
 	private static List<String> memberList() {
-		var party = net.veloclient.velo.client.network.SocialClient.party();
+		var party = VoiceGame.party();
 		if (party == null || !party.has("members")) {
 			return List.of();
 		}

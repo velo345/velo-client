@@ -156,7 +156,26 @@ public final class VoiceChat {
 	}
 
 	public static Link link() {
-		return link;
+		return demoParty != null ? Link.CONNECTED : link;
+	}
+
+	// ---- dev only: the screenshot tour's "voice" scene shows the indicators with a fake party, no network ----
+
+	private static volatile JsonObject demoParty;
+	private static volatile String demoSpeaker;
+
+	/** A fake party (null = off) with {@code speaker} (uuid without dashes) talking; never connects anywhere. */
+	public static void demo(JsonObject party, String speaker) {
+		demoParty = party;
+		demoSpeaker = speaker;
+	}
+
+	static JsonObject demoParty() {
+		return demoParty;
+	}
+
+	static String demoSpeaker() {
+		return demoSpeaker;
 	}
 
 	public static String lastError() {
@@ -277,7 +296,7 @@ public final class VoiceChat {
 		VoiceConfig config = VoiceConfig.get();
 		long now = System.currentTimeMillis();
 		List<String> members = e == null ? List.of() : e.partyMembers();
-		boolean want = e != null && config.enabled && e.token() != null && e.apiBase() != null && members.size() >= 2;
+		boolean want = e != null && config.enabled && e.token() != null && e.apiBase() != null && members.size() >= 2 && demoParty == null;
 		VoiceConnection c = connection;
 
 		if (c != null && (!want || !c.isOpen())) {

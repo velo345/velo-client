@@ -33,12 +33,16 @@ public final class VoiceGame {
 			@Override
 			public String selfUuid() {
 				String uuid = SocialClient.myUuidPublic();
+				if (uuid == null && VoiceChat.demoParty() != null && net.veloclient.velo.client.pvp.PvpCompat.localPlayer() != null) {
+					java.util.UUID id = net.veloclient.velo.client.pvp.PvpCompat.uuid(net.veloclient.velo.client.pvp.PvpCompat.localPlayer());
+					uuid = id == null ? null : id.toString();
+				}
 				return uuid == null ? null : uuid.replace("-", "").toLowerCase();
 			}
 
 			@Override
 			public List<String> partyMembers() {
-				JsonObject party = SocialClient.party();
+				JsonObject party = VoiceGame.party();
 				if (party == null || !party.has("members") || !party.get("members").isJsonArray()) {
 					return List.of();
 				}
@@ -63,9 +67,15 @@ public final class VoiceGame {
 		VoiceIndicators.register();
 	}
 
+	/** The party view (the dev demo's while the screenshot tour shows voice). */
+	public static JsonObject party() {
+		JsonObject demo = VoiceChat.demoParty();
+		return demo != null ? demo : SocialClient.party();
+	}
+
 	/** The party member's entry from the party view (uuid without dashes), or null. */
 	public static JsonObject member(String uuid) {
-		JsonObject party = SocialClient.party();
+		JsonObject party = VoiceGame.party();
 		if (party == null || !party.has("members") || !party.get("members").isJsonArray()) {
 			return null;
 		}

@@ -13,7 +13,6 @@ import net.minecraft.util.Identifier;
 import net.veloclient.velo.client.gui.PlayerHeads;
 import net.veloclient.velo.client.pvp.NameTagLines;
 import net.veloclient.velo.client.pvp.PvpCompat;
-import net.veloclient.velo.client.network.SocialClient;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -97,7 +96,7 @@ public final class VoiceIndicators {
 		if (now - namesAt > 500) {
 			namesAt = now;
 			Map<String, String> map = new HashMap<>();
-			JsonObject party = SocialClient.party();
+			JsonObject party = VoiceGame.party();
 			if (party != null && party.has("members") && party.get("members").isJsonArray()) {
 				for (JsonElement e : party.getAsJsonArray("members")) {
 					if (!e.isJsonObject()) {

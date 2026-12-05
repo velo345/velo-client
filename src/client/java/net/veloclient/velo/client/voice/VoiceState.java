@@ -53,6 +53,9 @@ public final class VoiceState {
 
 	public static boolean isSpeaking(String uuid) {
 		String k = key(uuid);
+		if (k.equals(VoiceChat.demoSpeaker())) {
+			return true;
+		}
 		if (k.equals(VoiceChat.selfUuid())) {
 			return VoiceChat.selfSpeaking() && (active() || VoiceChat.micTest());
 		}

@@ -667,6 +667,26 @@ public final class ScreenshotTour {
 				steps.add(new Object[] {1, off});
 				yield steps;
 			}
+			// Party voice (2026-12-05): a fake party (VoiceBot talking in front of you behind a team that hides name tags,
+			// you muted) - HUD speaking list, the icon above the head, the tab list, the voice settings tabs, the report.
+			case "voice" -> {
+				String bot = "7e10c0de0000000000000000000000b7";
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, true)});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "voice-world")});
+				steps.add(new Object[] {0, (Runnable) () -> client.options.playerListKey.setPressed(true)});
+				steps.add(new Object[] {10, (Runnable) () -> shot(client, "voice-tab")});
+				steps.add(new Object[] {0, (Runnable) () -> client.options.playerListKey.setPressed(false)});
+				for (int tab = 0; tab < 3; tab++) {
+					int index = tab;
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceSettingsScreen(null).tab(index))});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-settings-" + index)});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceReportScreen(null, bot, "VoiceBot"))});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-report")});
+				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, false)});
+				yield steps;
+			}
 			// what the menu key opens (the glass drawer, 2026-11-24): the panel, then the full menu
 			case "rshift" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())},
@@ -4247,6 +4267,50 @@ public final class ScreenshotTour {
 		long direct = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean.class)
 				.stream().mapToLong(java.lang.management.BufferPoolMXBean::getMemoryUsed).sum();
 		VeloClient.LOGGER.info("[tourmem] {}: heap {} MB | direct {} MB | rss {} MB", label, (rt.totalMemory() - rt.freeMemory()) >> 20, direct >> 20, rss);
+	}
+
+	/** The "voice" scene's fake party: on = VoiceBot (talking) spawned 3 blocks ahead with its name tag hidden by a team. */
+	private static void voiceDemo(MinecraftClient client, String bot, boolean on) {
+		var config = net.veloclient.velo.client.voice.VoiceConfig.get();
+		if (!on) {
+			net.veloclient.velo.client.voice.VoiceChat.demo(null, null);
+			config.muted = false;
+			client.setScreen(null);
+			return;
+		}
+		var self = net.veloclient.velo.client.pvp.PvpCompat.localPlayer();
+		String selfId = net.veloclient.velo.client.pvp.PvpCompat.uuid(self).toString().replace("-", "");
+		com.google.gson.JsonObject party = new com.google.gson.JsonObject();
+		com.google.gson.JsonArray members = new com.google.gson.JsonArray();
+		for (String[] m : new String[][] {{selfId, net.veloclient.velo.client.pvp.PvpCompat.name(self), "true"}, {bot, "VoiceBot", "false"}}) {
+			com.google.gson.JsonObject member = new com.google.gson.JsonObject();
+			member.addProperty("uuid", m[0]);
+			member.addProperty("name", m[1]);
+			com.google.gson.JsonObject state = new com.google.gson.JsonObject();
+			state.addProperty("connected", true);
+			state.addProperty("muted", Boolean.parseBoolean(m[2]));
+			member.add("voiceState", state);
+			members.add(member);
+		}
+		party.add("members", members);
+		config.muted = true; // not saved: the tour never writes the player's settings
+		net.veloclient.velo.client.voice.VoiceChat.demo(party, bot);
+		//? if >=1.21.9 && <26.1 {
+		java.util.UUID id = new java.util.UUID(Long.parseUnsignedLong(bot.substring(0, 16), 16), Long.parseUnsignedLong(bot.substring(16), 16));
+		var player = new net.minecraft.client.network.OtherClientPlayerEntity(client.world, new com.mojang.authlib.GameProfile(id, "VoiceBot"));
+		player.setId(-200_001);
+		var look = client.player.getRotationVector();
+		double x = client.player.getX() + look.x * 3, z = client.player.getZ() + look.z * 3;
+		player.refreshPositionAndAngles(x, client.player.getY(), z, client.player.getYaw() + 180f, 0f);
+		client.world.addEntity(player);
+		var scoreboard = client.world.getScoreboard();
+		var team = scoreboard.getTeam("velo_voice_test");
+		if (team == null) {
+			team = scoreboard.addTeam("velo_voice_test");
+		}
+		team.setNameTagVisibilityRule(net.minecraft.scoreboard.AbstractTeam.VisibilityRule.NEVER);
+		scoreboard.addScoreHolderToTeam("VoiceBot", team);
+		//?}
 	}
 
 	private static void shot(MinecraftClient client, String name) {

@@ -63,6 +63,12 @@ public final class VoiceSettingsScreen extends VeloWindow {
 		return tab;
 	}
 
+	/** Opens on tab {@code index} (0 Voice, 1 Audio, 2 Players). */
+	public VoiceSettingsScreen tab(int index) {
+		selectHeaderTab(index);
+		return this;
+	}
+
 	@Override
 	protected void selectHeaderTab(int index) {
 		tab = index;
@@ -287,7 +293,7 @@ public final class VoiceSettingsScreen extends VeloWindow {
 
 	private void playersTab(DrawContext context, int x, int y, int w, int mouseX, int mouseY) {
 		VoiceConfig c = VoiceConfig.get();
-		JsonObject party = SocialClient.party();
+		JsonObject party = VoiceGame.party();
 		String self = VoiceChat.selfUuid();
 		List<String[]> members = new ArrayList<>();
 		if (party != null && party.has("members")) {
