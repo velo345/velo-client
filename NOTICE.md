@@ -80,3 +80,14 @@ Unicode, Inc., used under the [Unicode License v3](https://www.unicode.org/licen
 Copyright (c) 2016 Logan Stromberg, the Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B.
 Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding and Erik de Castro Lopo, licensed under the 3-clause BSD license.
 Party voice's noise suppression and echo cancellation (`voice/dsp/`) are Velo's own code.
+
+## DB-IP IP to Country Lite (server country statistics)
+
+The Velo server downloads the monthly [DB-IP](https://db-ip.com) "IP to Country Lite" database to turn client
+addresses into country codes for the owner panel's per-country counts. IP geolocation by DB-IP, licensed under
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+
+## Natural Earth (owner panel world map)
+
+`panel/src/main/resources/web/world.json` (built by `tools/server/world_map.py`) is derived from the
+[Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m admin-0 country data, which is in the public domain.
