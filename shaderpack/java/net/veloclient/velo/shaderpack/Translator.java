@@ -239,8 +239,8 @@ public final class Translator {
 		String vOut = v.emit(block.toString());
 		String fOut = f.emit(block.toString());
 		Map<String, Integer> locations = varyingLocations(v, f);
-		vOut = resolveLocations(vOut, locations);
-		fOut = resolveLocations(fOut, locations);
+		vOut = splitMultiSlotVaryings(resolveLocations(vOut, locations), true);
+		fOut = splitMultiSlotVaryings(resolveLocations(fOut, locations), false);
 
 		int[] drawBuffers = f.drawBuffers();
 		return new TranslatedProgram(name, kind, vOut, fOut, List.copyOf(decls), decls.isEmpty() ? 0 : size,
@@ -293,6 +293,67 @@ public final class Translator {
 			next += Math.max(slots(e.getValue()), other == null ? 1 : slots(other));
 		}
 		return loc;
+	}
+
+	private static final Pattern MULTI_SLOT_DECL = Pattern.compile(
+			"layout\\(location = (\\d+)\\) ((?:[a-z]+ )*?)(in|out) ((?:d?mat\\d(?:x\\d)?)|\\w+) (\\w+)(\\[(\\d+)\\])?;");
+
+	/**
+	 * The game gives every vertex output (and fragment input) ONE location, in reflection order, whatever its size
+	 * (IntermediaryShaderModule): a {@code mat3} or {@code vec4[2]} varying then overlaps the next one and both read
+	 * garbage (Sildur's water normals). Such varyings become one plain varying per column / element; the original
+	 * name stays a global, copied out at the end of the vertex main and rebuilt at the start of the fragment main.
+	 */
+	static String splitMultiSlotVaryings(String src, boolean vertex) {
+		Matcher m = MULTI_SLOT_DECL.matcher(src);
+		StringBuilder out = new StringBuilder();
+		StringBuilder copy = new StringBuilder();
+		boolean any = false;
+		while (m.find()) {
+			String type = m.group(4);
+			String name = m.group(5);
+			int arr = m.group(7) == null ? 0 : Integer.parseInt(m.group(7));
+			Matcher mat = Pattern.compile("d?mat(\\d)(?:x(\\d))?").matcher(type);
+			boolean matrix = mat.matches();
+			// only the stage interface: vertex outputs, fragment inputs (not attributes or fragment outputs)
+			if ((!matrix && arr <= 1) || (matrix && arr > 0) || !m.group(3).equals(vertex ? "out" : "in")) {
+				m.appendReplacement(out, Matcher.quoteReplacement(m.group()));
+				continue;
+			}
+			any = true;
+			int loc = Integer.parseInt(m.group(1));
+			int n = matrix ? Integer.parseInt(mat.group(1)) : arr;
+			String part = matrix ? (type.startsWith("d") ? "dvec" : "vec") + (mat.group(2) != null ? mat.group(2) : mat.group(1)) : type;
+			StringBuilder decl = new StringBuilder(type).append(' ').append(name).append(arr > 0 ? "[" + arr + "]" : "").append("; ");
+			StringBuilder ctor = new StringBuilder();
+			for (int k = 0; k < n; k++) {
+				String col = "velo_slot_" + name + "_" + k;
+				decl.append("layout(location = ").append(loc + k).append(") ").append(m.group(2)).append(m.group(3)).append(' ').append(part)
+						.append(' ').append(col).append("; ");
+				if (vertex) {
+					copy.append("\t").append(col).append(" = ").append(name).append('[').append(k).append("];\n");
+				} else if (matrix) {
+					ctor.append(k > 0 ? ", " : "").append(col);
+				} else {
+					copy.append("\t").append(name).append('[').append(k).append("] = ").append(col).append(";\n");
+				}
+			}
+			if (!vertex && matrix) {
+				copy.append("\t").append(name).append(" = ").append(type).append('(').append(ctor).append(");\n");
+			}
+			m.appendReplacement(out, Matcher.quoteReplacement(decl.toString()));
+		}
+		m.appendTail(out);
+		if (!any) {
+			return src;
+		}
+		String body = out.toString();
+		int main = body.lastIndexOf("void main()");
+		if (main < 0) {
+			return src;
+		}
+		String renamed = body.substring(0, main) + "void velo_slot_main()" + body.substring(main + "void main()".length());
+		return renamed + "\nvoid main() {\n" + (vertex ? "\tvelo_slot_main();\n" + copy : copy + "\tvelo_slot_main();\n") + "}\n";
 	}
 
 	private static String builtinType(String b, int texCoords) {
