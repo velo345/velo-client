@@ -118,6 +118,10 @@ public final class VeloClientMod implements ClientModInitializer {
 				});
 		// The launcher's Stop / Relaunch asks the game to close instead of killing it (saves the world).
 		net.veloclient.velo.client.util.CloseRequest.register();
+		// Velo party voice: join a party and you're in voice (encrypted, through the Velo relay).
+		net.veloclient.velo.client.voice.VoiceGame.init();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
+				client -> net.veloclient.velo.client.voice.VoiceChat.shutdown());
 		// Your real ping (tab list row, Ping HUD) - servers often send fake per-player pings.
 		net.veloclient.velo.client.util.OwnPing.register();
 		// Before any profile loads: saved keybinds convert between GLFW (<26.3) and SDL (26.3+) codes.
@@ -365,6 +369,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.pvp.FightRecapModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.ClipsModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.PartyPingModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.voice.VoiceChatModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.ChatTweaksModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.redstone.HopperSpeedModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.redstone.FastGrowModule());

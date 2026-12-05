@@ -47,11 +47,13 @@ public abstract class PlayerListHudMixin {
 		int room = net.veloclient.velo.client.gui.TabNames.room(x);
 		if (row == null) {
 			net.veloclient.velo.client.gui.TabNames.draw(context, textRenderer, text, x, y, color, room);
+			net.veloclient.velo.client.voice.VoiceIndicators.tabRow(context, textRenderer, text, x, y, room);
 			return;
 		}
 		text = (Text) row[0];
 		if (!(Boolean) row[1]) {
 			net.veloclient.velo.client.gui.TabNames.draw(context, textRenderer, text, x, y, color, room);
+			net.veloclient.velo.client.voice.VoiceIndicators.tabRow(context, textRenderer, text, x, y, room);
 			return;
 		}
 		// Before the name (like Lunar/NoRisk), not after it - the name is shifted right by the badge's width plus a gap
@@ -61,5 +63,6 @@ public abstract class PlayerListHudMixin {
 		int badgeY = y + (textRenderer.fontHeight - VeloBadge.SIZE) / 2;
 		VeloBadge.draw(context, x, badgeY, kind);
 		net.veloclient.velo.client.gui.TabNames.draw(context, textRenderer, text, x + shift, y, color, room - shift);
+		net.veloclient.velo.client.voice.VoiceIndicators.tabRow(context, textRenderer, text, x + shift, y, room == Integer.MAX_VALUE ? room : room - shift);
 	}
 }
