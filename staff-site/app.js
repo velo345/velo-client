@@ -1414,7 +1414,7 @@ RENDER.chat = async (root) => {
 		if (!root.isConnected) return;
 		subtitle(reports.length + (status === "open" ? " open chat reports" : " chat reports"));
 		const filter = seg([["open", "Open"], ["all", "All"]], status, (x) => { status = x; draw(); });
-		body.replaceChildren(card("Chat reports", "Friends messages and party chat that players reported", filter,
+		body.replaceChildren(card("Chat reports", "Friends messages, party chat and party voice that players reported", filter,
 			table(["When", "Reported", "By", "Category", "Reason", "Status"], reports.map((r) => [
 				when(r.at), h("b", {}, r.targetName || r.target), r.reporterName || "–", reasonPill(r.category),
 				h("span", { class: "small" }, (r.reason || "").slice(0, 120)),
@@ -1423,15 +1423,33 @@ RENDER.chat = async (root) => {
 	await draw();
 };
 
+/** The minute of party voice attached to a voice report: everyone mixed, or one speaker at a time. */
+function voiceClipView(r) {
+	if (!r.voiceClip) return h("p", { class: "muted" }, r.status === "open" ? "The reporter didn't attach the voice." : "No voice kept (handled reports lose their clip).");
+	const base = "/v1/staff/voice/clip?id=" + encodeURIComponent(r.voiceClip);
+	const audio = h("audio", { controls: true, preload: "none", src: base });
+	const speakers = Object.entries(r.voiceSpeakers || {});
+	const pick = (src, btn) => { audio.src = src; audio.play().catch(() => {}); for (const b of picks) b.classList.toggle("on", b === btn); };
+	const all = h("button", { class: "btn small on", type: "button" }, "Everyone");
+	const picks = [all, ...speakers.map(([uuid, name]) => h("button", { class: "btn small", type: "button" }, name + (uuid === r.target ? " (reported)" : "")))];
+	all.onclick = () => pick(base, all);
+	speakers.forEach(([uuid], i) => { picks[i + 1].onclick = () => pick(base + "&speaker=" + uuid, picks[i + 1]); });
+	return h("div", { class: "notice" },
+		h("div", {}, h("b", {}, "Party voice"), h("span", { class: "muted small" }, " · last " + (r.voiceSeconds || 60) + " s before the report, kept until handled (max 30 days)")),
+		h("div", { class: "row shrink" }, picks), audio);
+}
+
 function openChatReport(r, reload) {
 	const days = h("select", { "aria-label": "Ban length" }, [[1, "1 day"], [7, "7 days"], [30, "30 days"], [0, "Permanent"]].map(([d, l]) => h("option", { value: d, selected: d === 7 }, l)));
 	const note = h("input", { placeholder: "Note (only staff see it)", "aria-label": "Note" });
 	const dismiss = h("button", { class: "btn", type: "button" }, "Dismiss");
-	const action = h("button", { class: "btn danger", type: "button" }, "Ban from friends & parties");
+	const voice = r.context === "voice";
+	const action = h("button", { class: "btn danger", type: "button" }, voice ? "Ban from voice chat" : "Ban from friends & parties");
 	const player = h("button", { class: "btn ghost", type: "button", hidden: rank() < 1 }, "Open player");
 	const resolve = (btn, ban) => busy(btn, async () => {
 		await velo("staff/reports/resolve", { body: { id: r.id, status: ban ? "actioned" : "dismissed", note: note.value,
-			ban: ban ? { services: ["friends", "parties"], days: Number(days.value), reason: "Reported chat" + (r.category ? " (" + r.category + ")" : "") } : null } });
+			ban: ban ? { services: voice ? ["voice"] : ["friends", "parties"], days: Number(days.value),
+				reason: (voice ? "Reported in party voice" : "Reported chat") + (r.category ? " (" + r.category + ")" : "") } : null } });
 		toast(ban ? "Report actioned, player banned" : "Report dismissed");
 		dlg.close();
 		reload();
@@ -1441,10 +1459,10 @@ function openChatReport(r, reload) {
 	player.onclick = () => { dlg.close(); location.hash = "#/players?q=" + encodeURIComponent(r.targetName || r.target); };
 	const dlg = dialog("Report against " + (r.targetName || r.target), [
 		h("div", { class: "row" }, h("div", {}, h("span", { class: "muted small" }, "Reported by"), h("div", {}, h("b", {}, r.reporterName || "–"))),
-			h("div", {}, h("span", { class: "muted small" }, "Where"), h("div", {}, r.context === "party" ? "Party chat" : "Direct messages")),
+			h("div", {}, h("span", { class: "muted small" }, "Where"), h("div", {}, r.context === "party" ? "Party chat" : voice ? "Party voice" : "Direct messages")),
 			h("div", {}, h("span", { class: "muted small" }, "When"), h("div", {}, when(r.at)))),
 		r.reason ? h("div", { class: "notice" }, h("b", {}, (r.category || "Reason") + ": "), r.reason) : null,
-		(r.messages || []).length ? h("div", { class: "msgs flat" }, r.messages.map((m) => h("div", { class: "msg" + (m.fromName === r.targetName ? " flagged" : "") },
+		voice ? voiceClipView(r) : (r.messages || []).length ? h("div", { class: "msgs flat" }, r.messages.map((m) => h("div", { class: "msg" + (m.fromName === r.targetName ? " flagged" : "") },
 			h("div", { class: "msg-body" }, h("div", { class: "msg-head" }, h("b", {}, m.fromName || "?"), h("span", { class: "muted small" }, when(m.time))), h("div", { class: "msg-text" }, m.text || "")))))
 			: h("p", { class: "muted" }, "The reporter didn't attach the chat."),
 		r.status === "open" ? h("div", { class: "row" }, note, days) : h("div", { class: "notice" }, "Handled by " + (r.handledBy || "?") + " · " + when(r.handledAt) + " · " + r.status),
@@ -1588,7 +1606,7 @@ function playerCard(p, refresh) {
 }
 
 function banDialog(p, refresh) {
-	const services = [["friends", "Friends & messages"], ["parties", "Parties"], ["capes", "Custom cloaks"], ["network", "Whole Velo Network (sign-in refused)"]];
+	const services = [["friends", "Friends & messages"], ["parties", "Parties"], ["voice", "Party voice chat"], ["capes", "Custom cloaks"], ["network", "Whole Velo Network (sign-in refused)"]];
 	const checks = services.map(([v, l]) => h("label", { class: "check" }, h("input", { type: "checkbox", value: v, checked: v !== "network" && v !== "capes" }), l));
 	const days = h("select", {}, [[1, "1 day"], [3, "3 days"], [7, "7 days"], [30, "30 days"], [0, "Permanent"]].map(([d, l]) => h("option", { value: d, selected: d === 7 }, l)));
 	const reason = h("input", { placeholder: "Reason (the player sees it)", maxlength: 200 });

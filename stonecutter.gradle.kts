@@ -942,6 +942,8 @@ stonecutter parameters {
 			// Shields for real Mojmap packet class names that contain "Text" - without these the
 			// bare "Text" -> "Component" rule below mangles them (BackgroundQueue's GhostPackets).
 			replace("ClientboundSetActionBarTextPacket", "ClientboundSetActionBarTextPacket")
+			// DirectConnectLabelMixin's 26.x target (GuiGraphicsExtractor#centeredText) - the bare Text rule would mangle it.
+			replace("GuiGraphicsExtractor;centeredText(", "GuiGraphicsExtractor;centeredText(")
 			// Mojmap's EditBox (26.x blocks, Velo Rewind's save screen) - the bare Box rule would make it "EditAABB".
 			replace("components.EditBox", "components.EditBox")
 			// GuiRenderState$Node#addText (GuiLayerListMixin's method list) - the

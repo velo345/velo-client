@@ -91,6 +91,14 @@ public final class PauseMenu {
 	private static HotspotButton allModules;
 	private static HotspotButton clip;
 	private static final List<HotspotButton> toggles = new ArrayList<>();
+	/** The people card: one click target per row (opens the chat / party) and per row's pill (Invite / Join). */
+	private static final List<HotspotButton> peopleRows = new ArrayList<>();
+	private static final List<HotspotButton> peoplePills = new ArrayList<>();
+	private static final List<Runnable> rowActions = new ArrayList<>();
+	private static final List<Runnable> pillActions = new ArrayList<>();
+	private static final int PEOPLE_MAX = 8;
+	private static String peopleNote;
+	private static long peopleNoteAt;
 	/**
 	 * With Essential: stand-ins for vanilla's pause buttons (and ukulib's). Essential hangs its character left of
 	 * "Back to Game" and its panel right of the button column, so the real buttons stay - invisible - in a narrow column
@@ -134,6 +142,24 @@ public final class PauseMenu {
 		}
 		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, tabFavorites, tabRecent, allModules, clip));
 		all.addAll(toggles);
+		peopleRows.clear();
+		peoplePills.clear();
+		for (int i = 0; i < PEOPLE_MAX; i++) {
+			int index = i;
+			peoplePills.add(new HotspotButton(Text.literal("Invite"), () -> {
+				if (index < pillActions.size() && pillActions.get(index) != null) {
+					pillActions.get(index).run();
+				}
+			}));
+			peopleRows.add(new HotspotButton(Text.literal("Player"), () -> {
+				if (index < rowActions.size() && rowActions.get(index) != null) {
+					rowActions.get(index).run();
+				}
+			}));
+		}
+		// pills first: the screen hands a click to the first widget under the mouse, and a pill sits on its row
+		all.addAll(peoplePills);
+		all.addAll(peopleRows);
 		PROXIES.clear();
 		List<String> proxied = new ArrayList<>(List.of("menu.returnToGame", "menu.disconnect", "menu.returnToMenu", UKULIB));
 		proxied.addAll(MAIN);
@@ -550,7 +576,9 @@ public final class PauseMenu {
 		cy = serverCard(context, renderer, cardX, cy, cardW);
 		cy += 8;
 		int beforeToggles = cy;
-		cy = togglesCard(context, renderer, cardX, cy, cardW, mouseX, mouseY, height - top);
+		// the people card below keeps room for its heading and a row: the toggles give up a row or two for it
+		int peopleRoom = peopleWanted() ? 58 : 0;
+		cy = togglesCard(context, renderer, cardX, cy, cardW, mouseX, mouseY, height - top - peopleRoom);
 		if (cy < beforeToggles && !recordWidgets.isEmpty()) {
 			// No room for the toggles: the recording buttons get a slim card of their own.
 			cy = beforeToggles;
@@ -560,11 +588,9 @@ public final class PauseMenu {
 		} else if (cy < beforeToggles) {
 			cy = beforeToggles - 8;
 		}
-		JsonObject party = SocialClient.party();
-		if (party != null && party.has("members") && party.getAsJsonArray("members").size() > 1 && cy + 60 < height - top - 26) {
-			cy += 8;
-			cy = partyCard(context, renderer, cardX, cy, cardW, party);
-		}
+		// your party (heads + what they're doing), invites to you, then online friends - under the toggles, never into
+		// the clip button's spot at the bottom
+		cy = peopleCard(context, renderer, cardX, cy + 8, cardW, mouseX, mouseY, height - top - (ClipRecorder.active() ? 30 : 0));
 		if (ClipRecorder.active() && cy + 30 < height - top) {
 			int ch = 22;
 			int clipY = Math.max(cy + 8, height - top - ch);
@@ -636,6 +662,14 @@ public final class PauseMenu {
 		}
 		for (HotspotButton toggle : toggles) {
 			toggle.place(0, 0, 0, 0, false);
+		}
+		hidePeople(0);
+	}
+
+	private static void hidePeople(int from) {
+		for (int i = from; i < peopleRows.size(); i++) {
+			peopleRows.get(i).place(0, 0, 0, 0, false);
+			peoplePills.get(i).place(0, 0, 0, 0, false);
 		}
 	}
 
@@ -800,30 +834,203 @@ public final class PauseMenu {
 		}
 	}
 
-	private static int partyCard(DrawContext context, TextRenderer renderer, int x, int y, int w, JsonObject party) {
-		var members = party.getAsJsonArray("members");
-		int shown = Math.min(4, members.size());
-		int h = 22 + shown * 18 + 4;
-		MenuKit.panel(context, x, y, w, h, 9);
-		MenuKit.text(context, renderer, MenuKit.uiBold("Party · " + members.size()), x + 8, y + 8, MenuKit.TEXT);
-		String me = SocialClient.myUuidPublic();
-		int my = y + 22;
-		int n = 0;
-		for (JsonElement element : members) {
-			if (n++ >= shown) {
-				break;
-			}
-			JsonObject member = element.getAsJsonObject();
-			String uuid = member.has("uuid") ? member.get("uuid").getAsString() : "";
-			String name = member.has("name") ? member.get("name").getAsString() : "?";
-			boolean online = member.has("online") && member.get("online").getAsBoolean();
-			PlayerHeads.draw(context, uuid, name, x + 8, my + 1, 14);
-			MenuKit.text(context, renderer, MenuKit.uiBold(uuid.equals(me) ? "You" : name), x + 28, my + 4, MenuKit.TEXT);
-			Text status = MenuKit.ui(online ? "online" : "offline");
-			MenuKit.text(context, renderer, status, x + w - 8 - MenuKit.width(renderer, status), my + 4, online ? MenuKit.GREEN : MenuKit.TEXT_3);
-			my += 18;
+	/** Anyone for the people card: a party, an invite to one, or a friend online. */
+	private static boolean peopleWanted() {
+		if (SocialClient.party() != null || !SocialClient.partyInvites().isEmpty()) {
+			return true;
 		}
+		for (SocialClient.Friend friend : SocialClient.friends()) {
+			if (friend.online) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** One row of the people card. */
+	private record Person(String uuid, String name, String status, int dot, String pill, Runnable open, Runnable act) {
+	}
+
+	/**
+	 * Your party and your friends, at a glance from the pause menu (2026-12-05): party members first (head, online dot,
+	 * what they're doing), invites to you (Join), then friends online (Invite - it starts a party when you have none).
+	 * A row opens the party / the chat with that friend. Rows only as many as fit above {@code maxBottom}; nothing at all
+	 * without the social connection or anyone to show. Returns the card's bottom ({@code y - 8} when nothing is drawn).
+	 */
+	private static int peopleCard(DrawContext context, TextRenderer renderer, int x, int y, int w, int mouseX, int mouseY, int maxBottom) {
+		rowActions.clear();
+		pillActions.clear();
+		JsonObject party = SocialClient.party();
+		String me = SocialClient.myUuidPublic();
+		List<Person> inParty = new ArrayList<>();
+		java.util.Set<String> taken = new java.util.HashSet<>();
+		if (party != null) {
+			for (String key : List.of("members", "invited")) {
+				if (!party.has(key)) {
+					continue;
+				}
+				boolean invited = key.equals("invited");
+				for (JsonElement element : party.getAsJsonArray(key)) {
+					JsonObject member = element.getAsJsonObject();
+					String uuid = member.has("uuid") ? member.get("uuid").getAsString() : "";
+					taken.add(uuid);
+					String name = member.has("name") ? member.get("name").getAsString() : "?";
+					boolean online = member.has("online") && member.get("online").getAsBoolean();
+					String status = invited ? "Invited" : !online ? "Offline" : activity(member);
+					inParty.add(new Person(uuid, uuid.equals(me) ? "You" : name, status, invited ? 0 : online ? 0xFF43D17A : 0xFF7A7A80,
+							null, FriendsScreen::openParty, null));
+				}
+			}
+		}
+		List<Person> others = new ArrayList<>();
+		for (JsonObject invite : SocialClient.partyInvites()) {
+			String partyId = invite.has("party") ? invite.get("party").getAsString() : "";
+			String from = invite.has("fromName") ? invite.get("fromName").getAsString() : "?";
+			others.add(new Person(invite.has("from") ? invite.get("from").getAsString() : "", from, "Invited you to a party", 0xFFF2C14E, "Join",
+					FriendsScreen::openParty, () -> note(SocialClient.partyRespond(partyId, true), "You joined " + from + "'s party")));
+		}
+		boolean canInvite = party == null || SocialClient.isPartyLeader();
+		int onlineFriends = 0;
+		for (SocialClient.Friend friend : SocialClient.friends()) {
+			if (!friend.online || taken.contains(friend.uuid)) {
+				continue;
+			}
+			onlineFriends++;
+			String uuid = friend.uuid;
+			String name = friend.username;
+			Runnable invite = !canInvite ? null : () -> note(SocialClient.party() != null ? SocialClient.partyInvite(uuid)
+					: SocialClient.partyCreate().thenCompose(error -> error != null ? java.util.concurrent.CompletableFuture.completedFuture(error)
+							: SocialClient.partyInvite(uuid)), "Invited " + name + " to your party");
+			others.add(new Person(uuid, name, net.veloclient.velo.client.social.FriendStatus.describe(friend),
+					net.veloclient.velo.client.social.FriendStatus.dotColor(friend), invite == null ? null : "Invite", () -> FriendsScreen.openChat(uuid), invite));
+		}
+		if (inParty.isEmpty() && others.isEmpty()) {
+			hidePeople(0);
+			return y - 8;
+		}
+		// what fits: a heading per section (16) and rows of 24, at least one row
+		int rowH = 24;
+		int room = maxBottom - y - 8;
+		int partyHead = inParty.isEmpty() ? 0 : 16;
+		int othersHead = others.isEmpty() ? 0 : 16;
+		int rows = Math.max(0, (room - partyHead - othersHead - (inParty.isEmpty() || others.isEmpty() ? 0 : 6)) / rowH);
+		if (rows < 2 && !inParty.isEmpty() && !others.isEmpty()) {
+			// room for one section only: the party
+			others.clear();
+			othersHead = 0;
+			rows = Math.max(0, (room - partyHead) / rowH);
+		}
+		rows = Math.min(rows, PEOPLE_MAX);
+		if (rows < 1) {
+			hidePeople(0);
+			return y - 8;
+		}
+		int partyShown = Math.min(inParty.size(), others.isEmpty() ? rows : Math.max(1, Math.min(inParty.size(), rows - 1)));
+		int othersShown = Math.min(others.size(), rows - partyShown);
+		if (othersShown == 0) {
+			othersHead = 0;
+		}
+		int h = 6 + partyHead + partyShown * rowH + (partyShown > 0 && othersShown > 0 ? 6 : 0) + othersHead + othersShown * rowH + 4;
+		MenuKit.panel(context, x, y, w, h, 9);
+		int ry = y + 6;
+		int slot = 0;
+		if (partyShown > 0) {
+			ry = sectionHead(context, renderer, x, ry, w, "Party", party == null ? 0 : party.getAsJsonArray("members").size());
+			for (int i = 0; i < partyShown; i++) {
+				personRow(context, renderer, inParty.get(i), slot++, x, ry, w, rowH, mouseX, mouseY);
+				ry += rowH;
+			}
+			if (othersShown > 0) {
+				MenuKit.hairline(context, x + 8, ry + 2, w - 16);
+				ry += 6;
+			}
+		}
+		if (othersShown > 0) {
+			ry = sectionHead(context, renderer, x, ry, w, onlineFriends > 0 ? "Friends online" : "Invites", onlineFriends > 0 ? onlineFriends : others.size());
+			for (int i = 0; i < othersShown; i++) {
+				personRow(context, renderer, others.get(i), slot++, x, ry, w, rowH, mouseX, mouseY);
+				ry += rowH;
+			}
+		}
+		hidePeople(slot);
 		return y + h;
+	}
+
+	private static int sectionHead(DrawContext context, TextRenderer renderer, int x, int y, int w, String title, int count) {
+		Text head = MenuKit.uiBold(title);
+		MenuKit.text(context, renderer, head, x + 10, y + 3, MenuKit.TEXT);
+		if (count > 0) {
+			MenuKit.text(context, renderer, MenuKit.ui(String.valueOf(count)), x + 16 + MenuKit.width(renderer, head), y + 3, MenuKit.TEXT_3);
+		}
+		boolean recent = peopleNote != null && System.currentTimeMillis() - peopleNoteAt < 3000;
+		if (recent && title.equals("Friends online")) {
+			Text note = MenuKit.fit(renderer, MenuKit.ui(peopleNote), w - 30 - MenuKit.width(renderer, head));
+			MenuKit.text(context, renderer, note, x + w - 10 - MenuKit.width(renderer, note), y + 3, MenuKit.GREEN);
+		}
+		return y + 16;
+	}
+
+	private static void personRow(DrawContext context, TextRenderer renderer, Person p, int slot, int x, int y, int w, int h, int mouseX, int mouseY) {
+		HotspotButton row = peopleRows.get(slot);
+		HotspotButton pill = peoplePills.get(slot);
+		rowActions.add(p.open());
+		pillActions.add(p.act());
+		row.place(x + 4, y, w - 8, h, true);
+		boolean over = hovered(mouseX, mouseY, row);
+		float hover = MenuKit.hover(row, over);
+		if (hover > 0.01f) {
+			VeloDraw.fillRounded(context, x + 4, y, w - 8, h, 6, (Math.round(0x14 * hover) << 24) | 0xFFFFFF);
+		}
+		PlayerHeads.draw(context, p.uuid(), p.name(), x + 9, y + 4, 16);
+		net.veloclient.velo.client.social.VoiceRing.draw(context, p.uuid(), x + 9, y + 4, 16);
+		if (p.dot() != 0) {
+			VeloDraw.fillCircle(context, x + 24, y + 19, 3f, 0xFF101014);
+			VeloDraw.fillCircle(context, x + 24, y + 19, 2f, p.dot());
+		}
+		int textX = x + 31;
+		// the action pill, as wide as its word, while the row is pointed at (always for an invite to you)
+		int right = x + w - 9;
+		boolean pillShown = p.pill() != null && (over || hovered(mouseX, mouseY, pill) || "Join".equals(p.pill()));
+		if (pillShown) {
+			Text word = MenuKit.uiBold(p.pill());
+			int pw = MenuKit.width(renderer, word) + 14;
+			int px = right - pw;
+			int py = y + (h - 14) / 2;
+			pill.place(px, py, pw, 14, true);
+			float ph = MenuKit.hover(pill, hovered(mouseX, mouseY, pill));
+			int accent = MenuKit.accent();
+			VeloDraw.fillRounded(context, px, py, pw, 14, 7, VeloAnim.lerpArgb(accent, VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.15f), ph));
+			MenuKit.text(context, renderer, word, px + 7, py + 3, MenuKit.onAccent() | 0xFF000000);
+			right = px - 6;
+		} else {
+			pill.place(0, 0, 0, 0, false);
+		}
+		int maxW = right - textX;
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(p.name()), maxW), textX, y + 3, MenuKit.TEXT);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(p.status()), maxW), textX, y + 13, MenuKit.TEXT_2);
+	}
+
+	/** What a party member is doing, in words (like the launcher's party page). */
+	private static String activity(JsonObject member) {
+		String kind = member.has("activity") && member.get("activity").isJsonPrimitive() ? member.get("activity").getAsString() : null;
+		String detail = member.has("detail") && member.get("detail").isJsonPrimitive() ? member.get("detail").getAsString() : null;
+		if (kind == null) {
+			return "Online";
+		}
+		return switch (kind) {
+			case "launcher" -> "In the launcher";
+			case "menu" -> "In the menus";
+			case "server" -> detail == null || detail.isBlank() ? "Playing online" : "Playing on " + detail;
+			case "singleplayer" -> "In singleplayer";
+			default -> detail == null || detail.isBlank() ? "Online" : detail;
+		};
+	}
+
+	private static void note(java.util.concurrent.CompletableFuture<String> future, String success) {
+		future.thenAccept(error -> {
+			peopleNote = error == null ? success : error;
+			peopleNoteAt = System.currentTimeMillis();
+		});
 	}
 
 	private static void saveClip() {

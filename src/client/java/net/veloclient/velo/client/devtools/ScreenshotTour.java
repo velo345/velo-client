@@ -348,6 +348,16 @@ public final class ScreenshotTour {
 		VeloClient.LOGGER.info("[servers test] no button '{}'", label);
 	}
 
+	/** Types into the open screen's address field (the direct-connect preview test). */
+	private static void typeDirect(MinecraftClient client, String address) {
+		for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+			if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
+				field.setText(address);
+				return;
+			}
+		}
+	}
+
 	private static void logServers(String when) {
 		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
 		int lists = 0;
@@ -657,6 +667,23 @@ public final class ScreenshotTour {
 				steps.add(new Object[] {1, off});
 				yield steps;
 			}
+			// Party voice (2026-12-05): a fake party (VoiceBot talking in front of you behind a team that hides name tags,
+			// you muted) - HUD speaking list, the icon above the head, the voice settings tabs, the report.
+			case "voice" -> {
+				String bot = "7e10c0de0000000000000000000000b7";
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, true)});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "voice-world")});
+				for (int tab = 0; tab < 3; tab++) {
+					int index = tab;
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceSettingsScreen(null).tab(index))});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-settings-" + index)});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceReportScreen(null, bot, "VoiceBot"))});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-report")});
+				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, false)});
+				yield steps;
+			}
 			// what the menu key opens (the glass drawer, 2026-11-24): the panel, then the full menu
 			case "rshift" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())},
@@ -958,6 +985,16 @@ public final class ScreenshotTour {
 			case "friends" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.FriendsScreen())},
 					new Object[] {30, (Runnable) () -> shot(client, "friends")});
+			// Party UI (2026-12-05): a demo party (you lead; one in game, one offline, one invited) on the Friends screen's
+			// party page and on the pause menu's people card
+			case "party" -> List.of(
+					new Object[] {0, (Runnable) () -> {
+						loadDemoParty(client);
+						net.veloclient.velo.client.gui.FriendsScreen.openParty();
+					}},
+					new Object[] {30, (Runnable) () -> shot(client, "party")},
+					new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
+					new Object[] {40, (Runnable) () -> shot(client, "pause-people-" + sizeTag())});
 			case "locker" -> List.of(
 					new Object[] {0, (Runnable) () -> {
 						lockerForTour = new net.veloclient.velo.client.gui.CapeEquipScreen(null);
@@ -1189,6 +1226,14 @@ public final class ScreenshotTour {
 								new net.minecraft.client.network.ServerInfo("LuckySMP", "luckysmp.net", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
 						*///?}
 						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen(title, b -> client.setScreen(title),
+								new net.minecraft.client.network.ServerInfo("", "", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "luckysmp.net")},
+						new Object[] {100, (Runnable) () -> shot(client, "directconnect")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "nosuchhost.invalid")},
+						new Object[] {60, (Runnable) () -> shot(client, "directconnect-unknown")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "")},
+						new Object[] {10, (Runnable) () -> shot(client, "directconnect-empty")},
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen(title))},
 						new Object[] {100, (Runnable) () -> addTestLan()},
 						new Object[] {10, (Runnable) () -> clickFirstCard(client)},
@@ -1216,6 +1261,14 @@ public final class ScreenshotTour {
 								net.minecraft.network.chat.Component.literal("Edit Server Info"), b -> client.setScreen(title),
 								new net.minecraft.client.multiplayer.ServerData("LuckySMP", "luckysmp.net", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
 						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.DirectJoinServerScreen(title, b -> client.setScreen(title),
+								new net.minecraft.client.multiplayer.ServerData("", "", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "luckysmp.net")},
+						new Object[] {100, (Runnable) () -> shot(client, "directconnect")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "nosuchhost.invalid")},
+						new Object[] {60, (Runnable) () -> shot(client, "directconnect-unknown")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "")},
+						new Object[] {10, (Runnable) () -> shot(client, "directconnect-empty")},
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title))},
 						new Object[] {100, (Runnable) () -> addTestLan()},
 						new Object[] {10, (Runnable) () -> clickFirstCard(client)},
@@ -3474,6 +3527,50 @@ public final class ScreenshotTour {
 			{"e6b5c088068044df9e1b9bf11792291b", "Grumm", null, null},
 	};
 
+	private static void loadDemoParty(MinecraftClient client) {
+		String me = client.player.getUuid().toString().replace("-", "");
+		com.google.gson.JsonObject party = new com.google.gson.JsonObject();
+		party.addProperty("id", "tour");
+		party.addProperty("leader", me);
+		com.google.gson.JsonArray members = new com.google.gson.JsonArray();
+		String[][] rows = {{me, client.player.getName().getString(), "true", "server", "luckysmp.net"},
+				{DEMO_FRIENDS[0][0], "Notch", "true", "server", "play.hypixel.net - Bedwars Solo queue"},
+				{"e6b5c088068044df9e1b9bf11792291b", "Grumm", "false", null, null}};
+		for (String[] row : rows) {
+			com.google.gson.JsonObject m = new com.google.gson.JsonObject();
+			m.addProperty("uuid", row[0]);
+			m.addProperty("name", row[1]);
+			m.addProperty("online", Boolean.parseBoolean(row[2]));
+			m.addProperty("leader", row[0].equals(me));
+			if (row[3] != null) {
+				m.addProperty("activity", row[3]);
+				m.addProperty("detail", row[4]);
+			}
+			members.add(m);
+		}
+		party.add("members", members);
+		com.google.gson.JsonArray invited = new com.google.gson.JsonArray();
+		com.google.gson.JsonObject inv = new com.google.gson.JsonObject();
+		inv.addProperty("uuid", "61699b2ed3274a019f1e0ea8c3f06bc6");
+		inv.addProperty("name", "Dinnerbone");
+		invited.add(inv);
+		party.add("invited", invited);
+		com.google.gson.JsonArray chat = new com.google.gson.JsonArray();
+		String[][] lines = {{"system", "", "", "Notch joined the party"}, {"chat", DEMO_FRIENDS[0][0], "Notch", "ready when you are"},
+				{"chat", me, client.player.getName().getString(), "two minutes, finishing my farm"}, {"chat", DEMO_FRIENDS[0][0], "Notch", "gg let's go"}};
+		for (String[] line : lines) {
+			com.google.gson.JsonObject l = new com.google.gson.JsonObject();
+			l.addProperty("kind", line[0]);
+			l.addProperty("from", line[1]);
+			l.addProperty("name", line[2]);
+			l.addProperty("text", line[3]);
+			l.addProperty("time", System.currentTimeMillis());
+			chat.add(l);
+		}
+		party.add("chat", chat);
+		SocialClient.loadDemoParty(party);
+	}
+
 	private static void prepare(MinecraftClient client) {
 		// Demo friends.
 		SocialClient.State state = new SocialClient.State();
@@ -4167,6 +4264,50 @@ public final class ScreenshotTour {
 		long direct = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean.class)
 				.stream().mapToLong(java.lang.management.BufferPoolMXBean::getMemoryUsed).sum();
 		VeloClient.LOGGER.info("[tourmem] {}: heap {} MB | direct {} MB | rss {} MB", label, (rt.totalMemory() - rt.freeMemory()) >> 20, direct >> 20, rss);
+	}
+
+	/** The "voice" scene's fake party: on = VoiceBot (talking) spawned 3 blocks ahead with its name tag hidden by a team. */
+	private static void voiceDemo(MinecraftClient client, String bot, boolean on) {
+		var config = net.veloclient.velo.client.voice.VoiceConfig.get();
+		if (!on) {
+			net.veloclient.velo.client.voice.VoiceChat.demo(null, null);
+			config.muted = false;
+			client.setScreen(null);
+			return;
+		}
+		var self = net.veloclient.velo.client.pvp.PvpCompat.localPlayer();
+		String selfId = net.veloclient.velo.client.pvp.PvpCompat.uuid(self).toString().replace("-", "");
+		com.google.gson.JsonObject party = new com.google.gson.JsonObject();
+		com.google.gson.JsonArray members = new com.google.gson.JsonArray();
+		for (String[] m : new String[][] {{selfId, net.veloclient.velo.client.pvp.PvpCompat.name(self), "true"}, {bot, "VoiceBot", "false"}}) {
+			com.google.gson.JsonObject member = new com.google.gson.JsonObject();
+			member.addProperty("uuid", m[0]);
+			member.addProperty("name", m[1]);
+			com.google.gson.JsonObject state = new com.google.gson.JsonObject();
+			state.addProperty("connected", true);
+			state.addProperty("muted", Boolean.parseBoolean(m[2]));
+			member.add("voiceState", state);
+			members.add(member);
+		}
+		party.add("members", members);
+		config.muted = true; // not saved: the tour never writes the player's settings
+		net.veloclient.velo.client.voice.VoiceChat.demo(party, bot);
+		//? if >=1.21.9 && <26.1 {
+		java.util.UUID id = new java.util.UUID(Long.parseUnsignedLong(bot.substring(0, 16), 16), Long.parseUnsignedLong(bot.substring(16), 16));
+		var player = new net.minecraft.client.network.OtherClientPlayerEntity(client.world, new com.mojang.authlib.GameProfile(id, "VoiceBot"));
+		player.setId(-200_001);
+		var look = client.player.getRotationVector();
+		double x = client.player.getX() + look.x * 3, z = client.player.getZ() + look.z * 3;
+		player.refreshPositionAndAngles(x, client.player.getY(), z, client.player.getYaw() + 180f, 0f);
+		client.world.addEntity(player);
+		var scoreboard = client.world.getScoreboard();
+		var team = scoreboard.getTeam("velo_voice_test");
+		if (team == null) {
+			team = scoreboard.addTeam("velo_voice_test");
+		}
+		team.setNameTagVisibilityRule(net.minecraft.scoreboard.AbstractTeam.VisibilityRule.NEVER);
+		scoreboard.addScoreHolderToTeam("VoiceBot", team);
+		//?}
 	}
 
 	private static void shot(MinecraftClient client, String name) {

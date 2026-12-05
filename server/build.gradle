@@ -22,6 +22,8 @@ dependencies {
 	// Store wallets, owned items, orders and the coin ledger live in one SQLite file in the data
 	// directory - real transactions (no half-applied purchases), nothing extra to install or run.
 	implementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+	// Party voice reports: staff hear the attached minute (Opus decoded with Concentus, pure Java, BSD).
+	implementation files(rootProject.file('libs/concentus-1.0.2.jar'))
 
 	testImplementation platform('org.junit:junit-bom:5.10.2')
 	testImplementation 'org.junit.jupiter:junit-jupiter'

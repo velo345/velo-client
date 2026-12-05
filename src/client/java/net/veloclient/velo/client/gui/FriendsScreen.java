@@ -596,31 +596,38 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		boolean leader = SocialClient.isPartyLeader();
 		String leaderUuid = str(party, "leader");
 		var members = party.getAsJsonArray("members");
-		context.drawTextWithShadow(this.textRenderer, "PARTY  " + members.size() + "/8", x + 10, y + 2, VeloUi.muted());
-		hits.add(VeloUi.pill(context, x + width - 58, y - 2, 50, 14, "Leave", 3, mouseX, mouseY,
+		// header: the title on the left, Leave on the same line at the right
+		int leaveW = VeloUi.pillWidth("Leave party", 3);
+		context.drawTextWithShadow(this.textRenderer, "PARTY  " + members.size() + "/8", x + 10, y + 3, theme.text());
+		// left of the panel's close cross (top right), never under it
+		hits.add(VeloUi.pill(context, x + width - 36 - leaveW, y + 1, leaveW, 16, "Leave party", 3, mouseX, mouseY,
 				() -> report(SocialClient.partyLeave(), "You left the party")));
-		// Opt-in extras, off for every new party: your live position on the party's maps, and (leader) asking everyone to follow you.
-		int toggleX = x + width - 58 - 4;
-		if (leader) {
-			boolean follow = net.veloclient.velo.client.social.PartyFollow.requesting();
-			toggleX -= 62;
-			hits.add(VeloUi.pill(context, toggleX, y - 2, 58, 14, "Follow me", follow ? 1 : 0, mouseX, mouseY,
-					() -> net.veloclient.velo.client.social.PartyFollow.setRequesting(!net.veloclient.velo.client.social.PartyFollow.requesting())));
-			toggleX -= 4;
-		}
+		y += 22;
+		// Opt-in extras, off for every new party (your live position on the party's maps, voice, and - leader - asking
+		// everyone to follow you): a row of their own, each pill as wide as its words, wrapping when the panel is narrow
+		java.util.List<Object[]> toggles = new java.util.ArrayList<>();
+		toggles.add(new Object[] {"Share location", net.veloclient.velo.client.worldmap.PartyLocator.sharing(),
+				(Runnable) () -> net.veloclient.velo.client.worldmap.PartyLocator.setSharing(!net.veloclient.velo.client.worldmap.PartyLocator.sharing())});
 		if (net.veloclient.velo.client.social.PartyVoice.available()) {
-			boolean voiceOn = SocialSettings.voiceGroup();
-			toggleX -= 76;
-			hits.add(VeloUi.pill(context, toggleX, y - 2, 72, 14, "Voice group", voiceOn ? 1 : 0, mouseX, mouseY,
-					() -> SocialSettings.setVoiceGroup(!SocialSettings.voiceGroup())));
-			toggleX -= 4;
+			toggles.add(new Object[] {"Voice group", SocialSettings.voiceGroup(), (Runnable) () -> SocialSettings.setVoiceGroup(!SocialSettings.voiceGroup())});
 		}
-		boolean sharing = net.veloclient.velo.client.worldmap.PartyLocator.sharing();
-		toggleX -= 86;
-		hits.add(VeloUi.pill(context, toggleX, y - 2, 82, 14, "Share location", sharing ? 1 : 0, mouseX, mouseY,
-				() -> net.veloclient.velo.client.worldmap.PartyLocator.setSharing(!net.veloclient.velo.client.worldmap.PartyLocator.sharing())));
-		y += 16;
-		int slot = 44;
+		if (leader) {
+			toggles.add(new Object[] {"Follow me", net.veloclient.velo.client.social.PartyFollow.requesting(),
+					(Runnable) () -> net.veloclient.velo.client.social.PartyFollow.setRequesting(!net.veloclient.velo.client.social.PartyFollow.requesting())});
+		}
+		int tx = x + 10;
+		for (Object[] toggle : toggles) {
+			String label = (String) toggle[0];
+			int tw = VeloUi.pillWidth(label, 1);
+			if (tx + tw > x + width - 8 && tx > x + 10) {
+				tx = x + 10;
+				y += 20;
+			}
+			hits.add(VeloUi.pill(context, tx, y, tw, 16, label, (Boolean) toggle[1] ? 1 : 0, mouseX, mouseY, (Runnable) toggle[2]));
+			tx += tw + 4;
+		}
+		y += 30;
+		int slot = 58;
 		int hx = x + 10;
 		for (var element : members) {
 			var member = element.getAsJsonObject();
@@ -632,12 +639,13 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 				VeloDraw.fillRounded(context, hx - 2, y - 2, slot - 2, 42, 5, VeloUi.withAlpha(0xFFFFFFFF, uuid.equals(partyMember) ? 0x22 : 0x12));
 			}
 			PlayerHeads.draw(context, uuid, name, hx + (slot - 4 - 22) / 2, y + 2, 22);
+			net.veloclient.velo.client.social.VoiceRing.draw(context, uuid, hx + (slot - 4 - 22) / 2, y + 2, 22);
 			VeloDraw.fillCircle(context, hx + (slot - 4) / 2 + 10, y + 23, 3, 0xFF101010);
 			VeloDraw.fillCircle(context, hx + (slot - 4) / 2 + 10, y + 23, 2, online ? 0xFF43D17A : 0xFF7A7A80);
 			if (uuid.equals(leaderUuid)) {
 				context.drawTextWithShadow(this.textRenderer, "\u265B", hx + (slot - 4) / 2 - 3, y - 7, 0xFFFFC53D);
 			}
-			String shown = VeloUi.trim(uuid.equals(me) ? "You" : name, slot - 2);
+			String shown = VeloUi.trim(uuid.equals(me) ? "You" : name, slot - 6);
 			context.drawTextWithShadow(this.textRenderer, shown, hx + (slot - 4 - this.textRenderer.getWidth(shown)) / 2, y + 28,
 					online ? theme.text() : VeloUi.muted());
 			if (leader && !uuid.equals(me)) {
@@ -645,10 +653,12 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 			}
 			hx += slot;
 			if (hx + slot > x + width) {
-				break;
+				// next row (eight members don't fit one line of a narrow panel): never cut off
+				hx = x + 10;
+				y += 50;
 			}
 		}
-		y += 44;
+		y += hx == x + 10 ? 6 : 50;
 		String[] voice = net.veloclient.velo.client.social.PartyVoice.current();
 		if (voice != null) {
 			String line = "Voice chat group: " + voice[0] + "   password: " + voice[1];
@@ -659,11 +669,13 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		}
 		if (leader && partyMember != null) {
 			String target = partyMember;
-			hits.add(VeloUi.pill(context, x + 10, y, 90, 16, "Make leader", 1, mouseX, mouseY, () -> {
+			int promoteW = VeloUi.pillWidth("Make leader", 1);
+			int removeW = VeloUi.pillWidth("Remove", 3);
+			hits.add(VeloUi.pill(context, x + 10, y, promoteW, 16, "Make leader", 1, mouseX, mouseY, () -> {
 				partyMember = null;
 				report(SocialClient.partyTransfer(target), "Leadership handed over");
 			}));
-			hits.add(VeloUi.pill(context, x + 106, y, 70, 16, "Remove", 3, mouseX, mouseY, () -> {
+			hits.add(VeloUi.pill(context, x + 14 + promoteW, y, removeW, 16, "Remove", 3, mouseX, mouseY, () -> {
 				partyMember = null;
 				report(SocialClient.partyKick(target), "Removed from the party");
 			}));
@@ -679,14 +691,16 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		for (int i = chat.size() - 1; i >= 0 && lineY > chatTop - 200; i--) {
 			var line = chat.get(i).getAsJsonObject();
 			boolean system = "system".equals(str(line, "kind"));
+			boolean mine = str(line, "from").equals(me);
+			int nameColor = mine ? net.veloclient.velo.client.gui.title.MenuKit.accentText() : 0xFF7FD8FF;
 			String text = system ? str(line, "text") : str(line, "name") + ": " + str(line, "text");
 			List<String> wrapped = VeloUi.wrap(text, width - 24);
 			for (int w = wrapped.size() - 1; w >= 0; w--) {
 				lineY -= 10;
-				int color = system ? VeloUi.muted() : w == 0 ? 0xFF7FD8FF : theme.text();
+				int color = system ? VeloUi.muted() : w == 0 ? nameColor : theme.text();
 				if (!system && w == 0) {
 					String name = str(line, "name") + ":";
-					context.drawTextWithShadow(this.textRenderer, name, x + 12, lineY, 0xFF7FD8FF);
+					context.drawTextWithShadow(this.textRenderer, name, x + 12, lineY, nameColor);
 					context.drawTextWithShadow(this.textRenderer, wrapped.get(0).substring(Math.min(wrapped.get(0).length(), name.length())),
 							x + 12 + this.textRenderer.getWidth(name), lineY, theme.text());
 				} else {
@@ -709,7 +723,8 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 			}
 		}
 		if (!others.isEmpty()) {
-			hits.add(VeloUi.pill(context, x + width - 58, chatTop + 2, 50, 14, "Report", 3, mouseX, mouseY,
+			int reportW = VeloUi.pillWidth("Report", 3);
+			hits.add(VeloUi.pill(context, x + width - 8 - reportW, chatTop + 2, reportW, 14, "Report", 3, mouseX, mouseY,
 					() -> this.client.setScreen(ReportScreen.party(this, others))));
 		}
 	}

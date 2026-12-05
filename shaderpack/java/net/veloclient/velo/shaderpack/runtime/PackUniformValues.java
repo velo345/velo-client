@@ -63,7 +63,12 @@ final class PackUniformValues {
 		this.env = new Expr.Env() {
 			@Override
 			public double[] lookup(String name) {
-				return values.get(name);
+				double[] v = values.get(name);
+				if (v == null && (name.startsWith("BIOME_") || name.startsWith("PPT_"))) {
+					String c = net.veloclient.velo.shaderpack.PackOptions.ENVIRONMENT.get(name);
+					return c == null ? null : new double[] { Double.parseDouble(c) };
+				}
+				return v;
 			}
 
 			@Override
@@ -232,10 +237,21 @@ final class PackUniformValues {
 		put("hideGUI", mc.gui.hud.isHidden() ? 1 : 0);
 		// Biome uniforms: no biome lookup yet. -1 = "no known biome", so a pack's in(biome, BIOME_X) tests (with
 		// BIOME_X unknown, i.e. 0) are false - with 0 Complementary believed it was in every nether biome at once.
-		put("biome", -1);
+		int biomeId = -1;
+		int precipitation = 1;
+		double temperature = 0.8;
+		if (level != null) {
+			BlockPos at = BlockPos.containing(cx, cy, cz);
+			var biome = level.getBiome(at);
+			biomeId = biome.unwrapKey().map(bk -> net.veloclient.velo.shaderpack.PackOptions.BIOME_IDS
+					.getOrDefault(bk.identifier().getPath().toUpperCase(java.util.Locale.ROOT), -1)).orElse(-1);
+			precipitation = biome.value().getPrecipitationAt(at, level.getSeaLevel()).ordinal();
+			temperature = biome.value().getBaseTemperature();
+		}
+		put("biome", biomeId);
 		put("biome_category", -1);
-		put("biome_precipitation", 1);
-		put("temperature", 0.8);
+		put("biome_precipitation", precipitation);
+		put("temperature", temperature);
 		put("rainfall", 0.4);
 		put("playerMood", 0);
 

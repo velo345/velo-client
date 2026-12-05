@@ -44,6 +44,14 @@ public final class VeloServerApp {
 	/** Installs, daily actives and online samples for the owner panel. */
 	private static StatsService stats;
 	private static OgBadge og;
+
+	/** A website sign-in / visit by a signed-in player: counts as "web" activity (and its country) for the day. */
+	static void webActive(String uuid, String ip) {
+		StatsService s = stats;
+		if (s != null && uuid != null) {
+			s.active(uuid, SessionRegistry.KIND_WEB, ip);
+		}
+	}
 	private static PartnerPlayRewards partnerRewards;
 
 	public static void main(String[] args) throws IOException {
@@ -125,6 +133,15 @@ public final class VeloServerApp {
 		SocialRoutes.register(server, registry, social);
 		PartyService parties = new PartyService(social);
 		PartyRoutes.register(server, registry, social, parties);
+		// Party voice: encrypted Opus over UDP (VELO_VOICE_PORT, default 25600/udp), keys exchanged over this HTTPS API.
+		VoiceService voice = new VoiceService(social, parties, staff, dataDir, envOr("VELO_VOICE_HOST", envOr("VELO_RELAY_HOST", "api.velo-client.com")),
+				Integer.parseInt(envOr("VELO_VOICE_PORT", "25600")));
+		VoiceRoutes.register(server, registry, social, voice);
+		try {
+			new VoiceRelay(voice, Integer.parseInt(envOr("VELO_VOICE_PORT", "25600"))).start();
+		} catch (IOException e) {
+			System.out.println("[voice] Couldn't start the party voice relay: " + e.getMessage());
+		}
 		ReportService reportService = new ReportService(dataDir);
 		store.setPartnerCodes(new net.veloclient.server.store.PartnerCodes(dataDir));
 		StoreRoutes.register(server, registry, store, dataDir);
@@ -158,6 +175,8 @@ public final class VeloServerApp {
 		store.setStaffLookup(uuid -> staff.isStaff(uuid) || rolePlus.has(uuid));
 		registry.setPlusLookup(store::isPlus);
 		StaffRoutes.register(server, registry, staff, social, parties, capes, store, cosmetics, discordLinks, announcer, adminToken);
+		StaffRoutes.voiceClips = voice.clips();
+		StaffRoutes.registerVoice(server, registry, staff, social, store, announcer, voice);
 		StaffRoutes.registerRolePlus(server, discordLinks, rolePlus, adminToken);
 		PlusTokens plusTokens = new PlusTokens(envOr("VELO_PLUS_SIGNING_KEY", null));
 		AddonStore addonStore = new AddonStore(dataDir);
@@ -257,6 +276,17 @@ public final class VeloServerApp {
 		SchematicRoutes.register(server, registry, schematics, store);
 		server.createContext("/v1/admin/cape/remove", exchange -> handle(exchange, "POST", ex -> handleAdminCapeRemove(ex, capes, adminToken)));
 		PanelRoutes.register(server, registry, stats, store, adminToken);
+		// Countries page: DB-IP Country Lite (offline, monthly). The table on disk is read now so the first heartbeats count;
+		// the monthly download runs in the background and is checked once a day.
+		GeoIpCountry geoIp = new GeoIpCountry(dataDir);
+		geoIp.loadLocal();
+		stats.geo(geoIp);
+		PanelRoutes.registerCountries(server, stats, adminToken);
+		Executors.newSingleThreadScheduledExecutor(r -> {
+			Thread t = new Thread(r, "velo-geoip");
+			t.setDaemon(true);
+			return t;
+		}).scheduleAtFixedRate(geoIp::refresh, 10, 24 * 3600, TimeUnit.SECONDS);
 		try {
 			new PerfService(dataDir).register(server, adminToken);
 			new TierService().register(server);
@@ -302,6 +332,7 @@ public final class VeloServerApp {
 		}).scheduleAtFixedRate(() -> {
 			int[] live = registry.countsByKind();
 			stats.sample(live[0], live[1], live[2]);
+			stats.sampleCountries(registry.liveUuidKinds());
 		}, 1, 5, TimeUnit.MINUTES);
 
 		// Expired sessions/challenges are already ignored by every lookup
@@ -512,7 +543,7 @@ public final class VeloServerApp {
 		}
 		String token = registry.createSession(uuid, challenge.username(), challenge.kind());
 		social.onAuthenticated(uuid, challenge.username());
-		stats.signedIn(uuid, challenge.username(), challenge.kind());
+		stats.signedIn(uuid, challenge.username(), challenge.kind(), WebRoutes.clientIp(exchange));
 		if (store != null) {
 			store.launchBonus(uuid, challenge.username(), stats.firstSeen(uuid));
 		}
@@ -627,7 +658,7 @@ public final class VeloServerApp {
 		String nameStyle = session != null && store.isPlus(session.uuid()) ? request.nameStyle() : null;
 		SessionRegistry.Session refreshed = registry.heartbeat(request.sessionToken(), capeId, ownCustomHash, wingsId, auraId, nameStyle);
 		if (refreshed != null) {
-			stats.active(refreshed.uuid(), refreshed.kind());
+			stats.active(refreshed.uuid(), refreshed.kind(), WebRoutes.clientIp(exchange));
 		}
 		if (refreshed != null && "game".equals(refreshed.kind())) {
 			store.onGameHeartbeat(refreshed.uuid());

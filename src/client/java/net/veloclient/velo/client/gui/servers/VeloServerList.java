@@ -428,30 +428,30 @@ public final class VeloServerList extends ClickableWidget {
 		MenuKit.text(context, textRenderer, MenuKit.ui(lan.address()), textX, y + 29, MenuKit.TEXT_3);
 	}
 
-	private static void drawPing(DrawContext context, int x, int y, ServerCompat.State state, long ping) {
+	static void drawPing(DrawContext context, int x, int y, ServerCompat.State state, long ping) {
+		// four 2 px bars (3 px pitch) in the same 11 px box; offline / incompatible = every bar a dim red, no strike line
 		int bars;
 		int color;
+		int empty = 0x33FFFFFF;
 		if (state == ServerCompat.State.OFFLINE || state == ServerCompat.State.INCOMPATIBLE) {
 			bars = 0;
-			color = 0xFFE5484D;
+			color = 0;
+			empty = 0x99E5484D;
 		} else if (state != ServerCompat.State.ONLINE) {
-			bars = (int) (System.currentTimeMillis() / 150 % 6);
+			bars = (int) (System.currentTimeMillis() / 180 % 5);
 			color = 0xFF8E8384;
 		} else {
-			bars = ping < 0 ? 0 : ping < 150 ? 5 : ping < 300 ? 4 : ping < 600 ? 3 : ping < 1000 ? 2 : 1;
-			color = bars >= 4 ? 0xFF4ADE80 : bars == 3 ? 0xFFFACC15 : 0xFFF97316;
+			bars = ping < 0 ? 0 : ping < 150 ? 4 : ping < 300 ? 3 : ping < 600 ? 2 : 1;
+			color = bars >= 3 ? 0xFF4ADE80 : bars == 2 ? 0xFFFACC15 : 0xFFF97316;
 		}
-		for (int i = 0; i < 5; i++) {
-			int h = 2 + (int) (i * 1.5f);
-			context.fill(x + i * 2, y + 8 - h, x + i * 2 + 1, y + 8, i < bars ? color : 0x33FFFFFF);
-		}
-		if (state == ServerCompat.State.OFFLINE) {
-			context.fill(x + 2, y + 3, x + 8, y + 4, color);
+		for (int i = 0; i < 4; i++) {
+			int h = 3 + i * 2;
+			context.fill(x - 1 + i * 3, y + 9 - h, x + 1 + i * 3, y + 9, i < bars ? color : empty);
 		}
 	}
 
 	/** The server's own icon (uploaded when it changes), or vanilla's unknown-server picture. */
-	private static Identifier icon(ServerCompat.Server s) {
+	static Identifier icon(ServerCompat.Server s) {
 		byte[] bytes = s.favicon();
 		Icon icon = ICONS.get(s.raw());
 		if (bytes == null) {

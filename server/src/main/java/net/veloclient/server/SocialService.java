@@ -393,6 +393,16 @@ final class SocialService {
 		limit(uuid, action, windows);
 	}
 
+	/** Party voice: either of the two blocked the other. */
+	boolean blockedEitherWay(String a, String b) {
+		lock.lock();
+		try {
+			return hasBlocked(a, b) || hasBlocked(b, a);
+		} finally {
+			lock.unlock();
+		}
+	}
+
 	/** Username or uuid -> player, for other services (e.g. the store's owner tools). */
 	PlayerRef resolvePlayer(String query) throws SocialException {
 		return resolve(query);

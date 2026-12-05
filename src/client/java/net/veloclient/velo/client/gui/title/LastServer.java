@@ -321,7 +321,9 @@ public final class LastServer {
 			icon = null;
 			try {
 				byte[] png = Base64.getDecoder().decode(entry.favicon());
-				RemoteTextureLoader.fromBytes("last_server_" + Integer.toHexString(entry.address().hashCode()), png, id -> icon = id);
+				// not releasable: the 30-second release frees menu textures while playing, and this field would keep
+				// pointing at the freed id (the missing-texture checkerboard on Continue / Jump back in)
+				RemoteTextureLoader.fromBytes("last_server_" + Integer.toHexString(entry.address().hashCode()), png, false, id -> icon = id);
 			} catch (IllegalArgumentException ignored) {
 				// Broken icon: the logo stands in.
 			}

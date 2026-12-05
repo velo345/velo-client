@@ -41,10 +41,29 @@ public final class NameTagLines {
 		PROVIDERS.sort(Comparator.comparingInt(Provider::order));
 	}
 
+	/** Lines of the current {@link #lines} call drawn full-bright and see-through (identity, cleared every call). */
+	private static final java.util.Set<Object> BRIGHT = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+	/**
+	 * For a provider: draw this line full-bright (light 0xF000F0) and see-through even when the player sneaks - the
+	 * party voice icon must read at night and behind blocks. Returns the line.
+	 */
+	public static synchronized Object bright(Object line) {
+		if (line != null) {
+			BRIGHT.add(line);
+		}
+		return line;
+	}
+
+	public static synchronized boolean isBright(Object line) {
+		return BRIGHT.contains(line);
+	}
+
 	/** Entities whose lines must not show (Velo Rewind: name tags hidden in a replay). */
 	public static volatile java.util.function.IntPredicate hidden = id -> false;
 
 	public static synchronized List<Object> lines(int entityId, boolean hasScoreLine) {
+		BRIGHT.clear();
 		if (hidden.test(entityId)) {
 			return List.of();
 		}

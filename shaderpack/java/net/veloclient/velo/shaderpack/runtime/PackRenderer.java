@@ -78,6 +78,7 @@ public final class PackRenderer implements AutoCloseable {
 	private long afterHandFallbacks;
 	private RenderPipeline copyPipeline;
 	private RenderPipeline copyToMainPipeline;
+	private RenderPipeline copyAlphaPipeline;
 	private MappableRingBuffer depthUbo;
 	private MappableRingBuffer depthUbo1;
 	private GpuTexture depth1Tex;
@@ -119,6 +120,9 @@ public final class PackRenderer implements AutoCloseable {
 		final GpuTexture[] tex = new GpuTexture[2];
 		final GpuTextureView[] view = new GpuTextureView[2];
 		int current;
+		/** Its size: the screen's unless the pack sets size.buffer.colortex<n> (pixels, or a scale with a '.'). */
+		int w;
+		int h;
 
 		Buffer(int index, GpuFormat format, float[] clear, boolean clearEachFrame) {
 			this.index = index;
@@ -133,6 +137,9 @@ public final class PackRenderer implements AutoCloseable {
 		final RenderPipeline pipeline;
 		final MappableRingBuffer ubo;
 		final int[] outputs;
+		/** A compute program: created on its first dispatch (render thread); failed = never again. */
+		PackCompute compute;
+		boolean computeFailed;
 
 		PassState(LoadedPack.Pass pass, RenderPipeline pipeline, MappableRingBuffer ubo, int[] outputs) {
 			this.pass = pass;
@@ -142,8 +149,18 @@ public final class PackRenderer implements AutoCloseable {
 		}
 	}
 
+	/** colortex buffers some program uses as colorimg<n> (storage images). */
+	private final java.util.Set<Integer> storageBuffers = new java.util.HashSet<>();
+	private final PackImages images;
+	private final PackStorageBuffers storage;
+
 	private PackRenderer(LoadedPack pack) {
 		this.pack = pack;
+		this.storage = new PackStorageBuffers(pack);
+		this.images = new PackImages(pack, i -> {
+			Buffer b = buffer(i);
+			return b.view[b.current];
+		});
 		this.prefix = "shaderpack/g" + (++generation) + "/";
 		this.values = new PackUniformValues(pack);
 	}
@@ -175,6 +192,17 @@ public final class PackRenderer implements AutoCloseable {
 		handUbo = new MappableRingBuffer(() -> "Velo shader pack hand depth", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
 		for (LoadedPack.Pass p : pack.passes) {
 			TranslatedProgram tp = p.program();
+			for (SamplerDecl s : tp.samplers()) {
+				if (s.originalName().startsWith("colorimg")) {
+					storageBuffers.add(Integer.parseInt(s.originalName().substring(8)));
+				}
+			}
+			if (p.compute() != null) {
+				MappableRingBuffer ubo = tp.uniformBlockSize() > 0 ? new MappableRingBuffer(() -> "Velo shader pack " + p.name(),
+						GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, Std140.roundUp(tp.uniformBlockSize(), 16)) : null;
+				passes.add(new PassState(p, null, ubo, new int[0]));
+				continue;
+			}
 			boolean isFinal = p.name().equals("final");
 			hasFinal |= isFinal;
 			int[] outs = isFinal ? new int[] {-1} : tp.drawBuffers();
@@ -190,7 +218,7 @@ public final class PackRenderer implements AutoCloseable {
 					buffer(Integer.parseInt(c.substring(8)));
 				}
 			}
-			RenderPipeline pipeline = pipeline(p.name(), tp.vertex(), tp.fragment(), samplerNames, tp.uniformBlockSize() > 0, formats);
+			RenderPipeline pipeline = pipeline(p.name(), tp.vertex(), tp.fragment(), samplerNames, tp.uniformBlockSize() > 0, formats, tp);
 			MappableRingBuffer ubo = tp.uniformBlockSize() > 0 ? new MappableRingBuffer(() -> "Velo shader pack " + p.name(),
 					GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, Std140.roundUp(tp.uniformBlockSize(), 16)) : null;
 			passes.add(new PassState(p, pipeline, ubo, outs));
@@ -198,6 +226,9 @@ public final class PackRenderer implements AutoCloseable {
 		buffer(0);
 		copyPipeline = pipeline("velo_copy", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {buffer(0).format});
 		copyToMainPipeline = pipeline("velo_copy_main", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
+		if (System.getProperty("velo.packView") != null) {
+			copyAlphaPipeline = pipeline("velo_copy_alpha", INTERNAL_VERTEX, COPY_ALPHA_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
+		}
 		makeConstantTextures(device);
 		PackTerrain t = PackGpu.GEOMETRY ? new PackTerrain(this, pack) : null;
 		terrain = t != null && t.usable() ? t : null;
@@ -345,7 +376,7 @@ public final class PackRenderer implements AutoCloseable {
 				if (out == index) {
 					Buffer b = buffers.get(index);
 					if (b != null && b.tex[b.current] != null) {
-						encoder.copyTextureToTexture(b.tex[b.current], b.tex[1 - b.current], 0, 0, 0, 0, 0, width, height);
+						encoder.copyTextureToTexture(b.tex[b.current], b.tex[1 - b.current], 0, 0, 0, 0, 0, b.w, b.h);
 						geometryReadsCopy.add(index);
 					}
 				}
@@ -383,6 +414,20 @@ public final class PackRenderer implements AutoCloseable {
 		return v == null ? new double[16] : v;
 	}
 
+	private GpuTexture emptyVolume;
+	private GpuTextureView emptyVolumeView;
+
+	private GpuTextureView emptyVolumeView() {
+		if (emptyVolume == null) {
+			emptyVolume = PackVk.createTexture("Velo shader pack empty volume", GpuFormat.RGBA8_UNORM, 1, 1, 2, false, 0);
+			emptyVolumeView = RenderSystem.getDevice().createTextureView(emptyVolume);
+			java.nio.ByteBuffer zero = org.lwjgl.system.MemoryUtil.memCalloc(8);
+			PackVk.upload(emptyVolume, zero, 1, 1, 2);
+			org.lwjgl.system.MemoryUtil.memFree(zero);
+		}
+		return emptyVolumeView;
+	}
+
 	GpuTextureView flatNormalView() {
 		return flatNormalView;
 	}
@@ -397,6 +442,25 @@ public final class PackRenderer implements AutoCloseable {
 
 	String generationPath() {
 		return prefix.substring("shaderpack/".length());
+	}
+
+	/** vec4(width, height, 0, 0) at that offset (VeloTerrainExtra.VeloScreen). */
+	void writeScreen(java.nio.ByteBuffer data, int offset) {
+		data.putFloat(offset, width).putFloat(offset + 4, height).putFloat(offset + 8, 0f).putFloat(offset + 12, 0f);
+	}
+
+	PackStorageBuffers storage() {
+		return storage;
+	}
+
+	private final List<String> geometryLocations = new ArrayList<>();
+
+	/** A pipeline built from a program with a geometry stage gets it (VeloShadersVkGeometryMixin, by location). */
+	void registerGeometry(Identifier location, TranslatedProgram tp) {
+		if (tp.geometry() != null) {
+			net.veloclient.velo.client.modules.rendering.PackVulkan.GEOMETRY.put(location.toString(), tp.geometry());
+			geometryLocations.add(location.toString());
+		}
 	}
 
 	Identifier registerSource(String name, String source) {
@@ -415,16 +479,22 @@ public final class PackRenderer implements AutoCloseable {
 
 	/** The pass's stage for custom textures: deferred, composite (final too), prepare, begin. */
 	private static String stageOf(String passName) {
-		if (passName.equals("final")) {
-			return "composite";
-		}
-		return passName.replaceAll("\\d+$", "");
+		String base = passName.replaceAll("(\\d*)(_[a-z])?(\\.csh)?$", "");
+		return base.equals("final") ? "composite" : base;
 	}
 
 	/** A custom texture of the pack for this stage and canonical sampler name, bound with its .mcmeta filtering. */
-	private boolean bindCustom(RenderPass pass, SamplerDecl s, String stage) {
+	/** Where a resolved texture goes: a render pass, or a compute dispatch's descriptor list. */
+	interface BindTarget {
+		void bindTexture(String name, GpuTextureView view, GpuSampler sampler);
+	}
+
+	private boolean bindCustom(BindTarget pass, SamplerDecl s, String stage) {
 		String c = s.canonicalName();
 		String slot = c.equals("noisetex") && !customViews.containsKey(stage + ".noisetex") ? "noise" : stage + "." + c;
+		if (!customViews.containsKey(slot) && customViews.containsKey("custom." + s.originalName())) {
+			slot = "custom." + s.originalName();
+		}
 		GpuTextureView view = customViews.get(slot);
 		if (view == null) {
 			return false;
@@ -432,7 +502,7 @@ public final class PackRenderer implements AutoCloseable {
 		LoadedPack.CustomTexture t = pack.textures.get(slot);
 		FilterMode filter = t.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
 		GpuSampler sampler = t.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter);
-		PackGpu.bindTexture(pass, s.name(), view, sampler);
+		pass.bindTexture(s.name(), view, sampler);
 		return true;
 	}
 
@@ -453,8 +523,13 @@ public final class PackRenderer implements AutoCloseable {
 		all.add(handDepthPipeline);
 		all.add(copyPipeline);
 		all.add(copyToMainPipeline);
+		if (copyAlphaPipeline != null) {
+			all.add(copyAlphaPipeline);
+		}
 		for (PassState p : passes) {
-			all.add(p.pipeline);
+			if (p.pipeline != null) {
+				all.add(p.pipeline);
+			}
 		}
 		return all;
 	}
@@ -464,6 +539,11 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private RenderPipeline pipeline(String name, String vertex, String fragment, List<String> samplers, boolean ubo, GpuFormat[] outputs) {
+		return pipeline(name, vertex, fragment, samplers, ubo, outputs, null);
+	}
+
+	private RenderPipeline pipeline(String name, String vertex, String fragment, List<String> samplers, boolean ubo, GpuFormat[] outputs,
+			TranslatedProgram tp) {
 		Identifier vs = id(name + "_v");
 		Identifier fs = id(name + "_f");
 		sources.put(vs, vertex);
@@ -475,6 +555,10 @@ public final class PackRenderer implements AutoCloseable {
 		if (ubo) {
 			layout.withUniform(name.startsWith("velo_depth") ? "VeloDepthConv" : name.startsWith("velo_hand_depth") ? "VeloHandConv"
 					: TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+		}
+		if (tp != null) {
+			PackStorageBuffers.declare(layout, tp);
+			registerGeometry(id(name), tp);
 		}
 		RenderPipeline.Builder b = RenderPipeline.builder()
 				.withLocation(id(name))
@@ -513,8 +597,25 @@ public final class PackRenderer implements AutoCloseable {
 	private void allocate(Buffer b) {
 		GpuDevice device = RenderSystem.getDevice();
 		int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC;
+		b.w = width;
+		b.h = height;
+		String size = pack.properties.get("size.buffer.colortex" + b.index);
+		if (size != null && !Boolean.getBoolean("velo.packNoSizeBuffer")) {
+			String[] v = size.trim().split("\\s+");
+			try {
+				boolean scale = v[0].contains(".") || v[1].contains(".");
+				b.w = Math.max(1, scale ? Math.round(width * Float.parseFloat(v[0])) : Integer.parseInt(v[0]));
+				b.h = Math.max(1, scale ? Math.round(height * Float.parseFloat(v[1])) : Integer.parseInt(v[1]));
+			} catch (RuntimeException e) {
+				b.w = width;
+				b.h = height;
+			}
+		}
 		for (int i = 0; i < 2; i++) {
-			b.tex[i] = device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, width, height, 1, 1);
+			// colorimg<n>: the buffer is also a storage image
+			b.tex[i] = storageBuffers.contains(b.index)
+					? PackVk.createTexture("Velo shader pack colortex" + b.index, b.format, b.w, b.h, 1, true, GpuTexture.USAGE_RENDER_ATTACHMENT)
+					: device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, b.w, b.h, 1, 1);
 			b.view[i] = device.createTextureView(b.tex[i]);
 			clear(device.createCommandEncoder(), b, i);
 		}
@@ -560,8 +661,28 @@ public final class PackRenderer implements AutoCloseable {
 			encoder.writeToTexture(noise, n);
 		}
 		for (Map.Entry<String, LoadedPack.CustomTexture> e : pack.textures.entrySet()) {
-			try (NativeImage image = NativeImage.read(e.getValue().png())) {
-				GpuTexture t = device.createTexture("Velo shader pack " + e.getValue().path(), usage, GpuFormat.RGBA8_UNORM, image.getWidth(),
+			LoadedPack.CustomTexture ct = e.getValue();
+			if (ct.raw() != null) {
+				try {
+					GpuTexture t = PackTextures.uploadRaw("Velo shader pack " + ct.path(), ct.raw());
+					customTextures.put(e.getKey(), t);
+					customViews.put(e.getKey(), device.createTextureView(t));
+				} catch (RuntimeException ex) {
+					VeloClient.LOGGER.warn("Shader packs: raw texture {} ({}) couldn't be loaded: {}", e.getKey(), ct.path(), ex.toString());
+				}
+				continue;
+			}
+			byte[] png = ct.png();
+			if (ct.resource() != null) {
+				try (var in = Minecraft.getInstance().getResourceManager().open(Identifier.parse(ct.resource()))) {
+					png = in.readAllBytes();
+				} catch (java.io.IOException | RuntimeException ex) {
+					VeloClient.LOGGER.warn("Shader packs: game texture {} ({}) couldn't be loaded: {}", e.getKey(), ct.resource(), ex.toString());
+					continue;
+				}
+			}
+			try (NativeImage image = NativeImage.read(png)) {
+				GpuTexture t = device.createTexture("Velo shader pack " + ct.path(), usage, GpuFormat.RGBA8_UNORM, image.getWidth(),
 						image.getHeight(), 1, 1);
 				encoder.writeToTexture(t, image);
 				customTextures.put(e.getKey(), t);
@@ -625,6 +746,10 @@ public final class PackRenderer implements AutoCloseable {
 
 	private void beginFrameIfNeeded(int w, int h) {
 		resize(w, h);
+		if (images.any()) {
+			images.ensure(width, height);
+		}
+		storage.ensure(width, height);
 		if (valuesFrame != frame) {
 			valuesFrame = frame;
 			values.update(Minecraft.getInstance(), width, height);
@@ -632,6 +757,9 @@ public final class PackRenderer implements AutoCloseable {
 		if (stagesFrame != frame) {
 			stagesFrame = frame;
 			ranStages.clear();
+			if (images.any()) {
+				images.clearForFrame();
+			}
 			viewTaken = false;
 		}
 	}
@@ -650,7 +778,7 @@ public final class PackRenderer implements AutoCloseable {
 		ensurePipelines(device);
 		beginFrameIfNeeded(w, h);
 		clearBuffers(encoder);
-		runStage(encoder, null, "begin", "prepare");
+		runStage(encoder, null, "begin", "shadowcomp", "prepare");
 		levelActive = true;
 	}
 
@@ -742,6 +870,10 @@ public final class PackRenderer implements AutoCloseable {
 			}
 			ranStages.add(name);
 			TranslatedProgram tp = ps.pass.program();
+			if (ps.pass.compute() != null) {
+				runCompute(ps, tp);
+				continue;
+			}
 			if (ps.ubo != null) {
 				ps.ubo.rotate();
 				try (GpuBufferSlice.MappedView view = ps.ubo.currentBuffer().map(false, true)) {
@@ -749,25 +881,31 @@ public final class PackRenderer implements AutoCloseable {
 				}
 			}
 			PackGpu.Desc d = PackGpu.desc(() -> "Velo shader pack " + name);
+			int areaW = width;
+			int areaH = height;
 			for (int out : ps.outputs) {
 				if (out < 0) {
 					d.withColorAttachment(mainColor);
 				} else {
 					Buffer b = buffers.get(out);
 					d.withColorAttachment(b.view[1 - b.current]);
+					// a pass drawing into sized buffers covers their size (all its targets must hold the area)
+					areaW = Math.min(areaW, b.w);
+					areaH = Math.min(areaH, b.h);
 				}
 			}
-			d.withRenderArea(new RenderPass.RenderArea(0, 0, width, height));
+			d.withRenderArea(new RenderPass.RenderArea(0, 0, areaW, areaH));
 			try (RenderPass pass = d.open(encoder)) {
 				PackGpu.setPipeline(pass, ps.pipeline);
 				if (ps.ubo != null) {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, ps.ubo.currentBuffer());
 				}
+				storage.bind(pass, tp);
 				String stage = stageOf(name);
 				for (SamplerDecl s : tp.samplers()) {
 					bind(pass, s, linear, nearest, stage);
 				}
-				pass.draw(3, 1, 0, 0);
+				pass.draw(Boolean.getBoolean("velo.packTriangle") ? 3 : 6, 1, 0, 0); // velo_quadUV: two triangles
 			}
 			for (int out : ps.outputs) {
 				if (out >= 0) {
@@ -775,8 +913,55 @@ public final class PackRenderer implements AutoCloseable {
 					b.current = 1 - b.current;
 				}
 			}
+			// flip.<pass>.colortex<n> = true: the pack swaps a buffer it did not draw into
+			for (Buffer b : buffers.values()) {
+				if ("true".equals(pack.properties.get("flip." + name + ".colortex" + b.index)) && !contains(ps.outputs, b.index)) {
+					b.current = 1 - b.current;
+				}
+			}
 			trace("ran " + name);
 			debugPoint(encoder, name);
+		}
+	}
+
+	private static boolean contains(int[] a, int v) {
+		for (int x : a) {
+			if (x == v) return true;
+		}
+		return false;
+	}
+
+	/** A compute program of the stage: its uniforms, samplers and images, one dispatch. */
+	private void runCompute(PassState ps, TranslatedProgram tp) {
+		if (ps.computeFailed) {
+			return;
+		}
+		try {
+			if (ps.compute == null) {
+				ps.compute = PackCompute.create(ps.pass.name(), tp, ps.pass.compute());
+			}
+			if (ps.ubo != null) {
+				ps.ubo.rotate();
+				try (GpuBufferSlice.MappedView view = ps.ubo.currentBuffer().map(false, true)) {
+					writeUniforms(view.data().order(ByteOrder.nativeOrder()), tp.uniforms());
+				}
+			}
+			Map<String, GpuTextureView> views = new HashMap<>();
+			Map<String, GpuSampler> samplers = new HashMap<>();
+			GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+			GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+			String stage = stageOf(ps.pass.name());
+			for (SamplerDecl s : tp.samplers()) {
+				bind((n, v, smp) -> {
+					views.put(n, v);
+					samplers.put(n, smp);
+				}, s, linear, nearest, stage);
+			}
+			ps.compute.dispatch(views, samplers, ps.ubo == null ? null : ps.ubo.currentBuffer(), storage.byName(tp), width, height);
+			trace("ran " + ps.pass.name());
+		} catch (RuntimeException e) {
+			ps.computeFailed = true;
+			VeloClient.LOGGER.error("Shader packs: compute program {} failed - skipped from now on", ps.pass.name(), e);
 		}
 	}
 
@@ -796,6 +981,11 @@ public final class PackRenderer implements AutoCloseable {
 			return;
 		}
 		String what = spec.substring(0, at);
+		// "<n>a@...": the buffer's alpha as grey
+		boolean alpha = what.length() > 1 && what.endsWith("a") && copyAlphaPipeline != null;
+		if (alpha) {
+			what = what.substring(0, what.length() - 1);
+		}
 		GpuTextureView src;
 		if (what.equals("m")) {
 			if (main == null) {
@@ -821,7 +1011,7 @@ public final class PackRenderer implements AutoCloseable {
 					mainFormat(), width, height, 1, 1);
 			viewTexView = device.createTextureView(viewTex);
 		}
-		copy(encoder, copyToMainPipeline, src, viewTexView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+		copy(encoder, alpha ? copyAlphaPipeline : copyToMainPipeline, src, viewTexView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 		viewTaken = true;
 	}
 
@@ -940,7 +1130,26 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private void bind(RenderPass pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
+		bind((BindTarget) (n, v, smp) -> PackGpu.bindTexture(pass, n, v, smp), s, linear, nearest, stage);
+	}
+
+	void bind(BindTarget pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
+		if (s.glslType().contains("image")) {
+			// a storage image (Translator.STORAGE_PREFIX): a custom image or colorimg<n> = colortex<n>
+			pass.bindTexture(s.name(), images.storageView(s.originalName()), nearest);
+			return;
+		}
 		if (bindCustom(pass, s, stage)) {
+			return;
+		}
+		GpuTextureView imageSampler = images.samplerView(s.originalName());
+		if (imageSampler != null) {
+			pass.bindTexture(s.name(), imageSampler, PackFormats.isInteger(images.samplerFormat(s.originalName())) ? nearest : linear);
+			return;
+		}
+		if (s.glslType().endsWith("3D")) {
+			// a 3D sampler without its texture (not loaded): an empty 1x1x1 volume, never a 2D buffer
+			pass.bindTexture(s.name(), emptyVolumeView(), nearest);
 			return;
 		}
 		String c = s.canonicalName();
@@ -986,7 +1195,7 @@ public final class PackRenderer implements AutoCloseable {
 		if (s.shadowCompare()) {
 			sampler = nearest;
 		}
-		PackGpu.bindTexture(pass, s.name(), view, sampler);
+		pass.bindTexture(s.name(), view, sampler);
 	}
 
 	private void writeUniforms(ByteBuffer data, List<UniformDecl> uniforms) {
@@ -1098,9 +1307,17 @@ public final class PackRenderer implements AutoCloseable {
 			viewTexView.close();
 			viewTex.close();
 		}
+		images.close();
+		storage.close();
+		for (String loc : geometryLocations) {
+			net.veloclient.velo.client.modules.rendering.PackVulkan.GEOMETRY.remove(loc);
+		}
 		for (PassState p : passes) {
 			if (p.ubo != null) {
 				p.ubo.close();
+			}
+			if (p.compute != null) {
+				p.compute.close();
 			}
 		}
 		if (depthUbo != null) {
@@ -1119,6 +1336,11 @@ public final class PackRenderer implements AutoCloseable {
 		}
 		customViews.values().forEach(GpuTextureView::close);
 		customTextures.values().forEach(GpuTexture::close);
+		if (emptyVolume != null) {
+			emptyVolumeView.close();
+			emptyVolume.close();
+			emptyVolume = null;
+		}
 		for (GpuTexture t : new GpuTexture[] {noise, white, black, flatNormal}) {
 			if (t != null) {
 				t.close();
@@ -1145,6 +1367,16 @@ public final class PackRenderer implements AutoCloseable {
 			layout(location = 0) out vec4 color;
 			void main() {
 			    color = texture(Src, velo_uv);
+			}
+			""";
+
+	private static final String COPY_ALPHA_FRAGMENT = """
+			#version 450
+			uniform sampler2D Src;
+			layout(location = 0) in vec2 velo_uv;
+			layout(location = 0) out vec4 color;
+			void main() {
+			    color = vec4(vec3(texture(Src, velo_uv).a), 1.0);
 			}
 			""";
 

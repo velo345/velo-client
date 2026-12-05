@@ -86,6 +86,7 @@ final class WebRoutes {
 			}
 			String token = registry.createSession(profile.uuid(), profile.username(), SessionRegistry.KIND_WEB);
 			System.out.println("[web-ms] " + profile.username() + " signed in on the website");
+			VeloServerApp.webActive(profile.uuid(), clientIp(ex));
 			JsonHttp.writeJson(ex, 200, Map.of("token", token, "uuid", profile.uuid(), "username", profile.username(),
 					"returnTo", done.getValue(), "expiresInSeconds", SessionRegistry.WEB_SESSION_TTL_MILLIS / 1000));
 		}));
@@ -209,6 +210,7 @@ final class WebRoutes {
 				JsonHttp.writeError(ex, 401, "That code is wrong or expired - get a new one in the launcher");
 				return;
 			}
+			VeloServerApp.webActive(result[1], clientIp(ex));
 			JsonHttp.writeJson(ex, 200, Map.of("token", result[0], "uuid", result[1], "username", result[2],
 					"expiresInSeconds", SessionRegistry.WEB_SESSION_TTL_MILLIS / 1000));
 		}));
@@ -218,6 +220,7 @@ final class WebRoutes {
 				JsonHttp.writeError(ex, 401, "Signed out");
 				return;
 			}
+			VeloServerApp.webActive(session.uuid(), clientIp(ex));
 			JsonHttp.writeJson(ex, 200, Map.of("uuid", session.uuid(), "username", session.username()));
 		}));
 		server.createContext("/v1/web/logout", exchange -> VeloServerApp.handle(exchange, "POST", ex -> {

@@ -42,7 +42,8 @@ final class PartyService {
 	record LaunchCall(String server, String mcVersion, long at) {
 	}
 
-	record MemberView(String uuid, String name, boolean leader, boolean online, String activity, String detail) {
+	/** {@code voiceState}: the member's Velo party voice ({@link VoiceService.StateView}), null when not in voice. */
+	record MemberView(String uuid, String name, boolean leader, boolean online, String activity, String detail, Object voiceState) {
 	}
 
 	record InviteView(String party, String from, String fromName, String leaderName, int members, long expires) {
@@ -103,6 +104,9 @@ final class PartyService {
 	private final Map<String, String> partyOf = new HashMap<>();
 	private long chatIds = System.currentTimeMillis();
 
+	/** Set by {@link VoiceService}: a member's voice state for the party view. */
+	volatile java.util.function.Function<String, Object> voiceStates;
+
 	PartyService(SocialService social) {
 		this.social = social;
 	}
@@ -141,8 +145,9 @@ final class PartyService {
 
 	private MemberView member(String uuid, boolean leader) {
 		SocialService.Activity activity = social.activityOf(uuid);
+		java.util.function.Function<String, Object> voice = voiceStates;
 		return new MemberView(uuid, social.usernameOf(uuid), leader, activity != null,
-				activity == null ? null : activity.kind(), activity == null ? null : activity.detail());
+				activity == null ? null : activity.kind(), activity == null ? null : activity.detail(), voice == null ? null : voice.apply(uuid));
 	}
 
 	/** The other members of {@code uuid}'s party (empty when not in one) - World Hosting invites the whole party. */
@@ -540,6 +545,14 @@ final class PartyService {
 
 	private void system(Party party, String text) {
 		add(party, new ChatLine(++chatIds, null, null, text, System.currentTimeMillis(), "system"));
+	}
+
+	/** Pushes {@code uuid}'s party view to its members again (their voice state changed). */
+	synchronized void refresh(String uuid) {
+		Party party = party(uuid);
+		if (party != null) {
+			broadcast(party);
+		}
 	}
 
 	private void broadcast(Party party) {

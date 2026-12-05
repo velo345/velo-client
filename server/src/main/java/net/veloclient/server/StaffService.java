@@ -38,7 +38,7 @@ final class StaffService {
 	static final String ADMIN = "admin";
 	static final String MANAGER = "manager";
 	/** "network" locks the account out of the whole Velo Network (sign-in refused), the others one feature each. */
-	static final Set<String> SERVICES = Set.of("friends", "capes", "parties", "network");
+	static final Set<String> SERVICES = Set.of("friends", "capes", "parties", "network", "voice");
 	static final Set<String> CATEGORIES = Set.of("spam", "scam", "insult", "harassment", "inappropriate", "other");
 	static final String STAFF_CAPE = "cape_velo_staff";
 	/** The staff cloak and its colour versions (owner 2026-11-22) - every staff member owns all of them. */
@@ -75,8 +75,13 @@ final class StaffService {
 		String targetName;
 		String category;
 		String reason;
-		/** "dm" or "party". */
+		/** "dm", "party" or "voice". */
 		String context;
+		/** Voice reports: the attached minute of party voice (VoiceClips, keyed by this report's id), or null. */
+		String voiceClip;
+		int voiceSeconds;
+		/** uuid -> name of everyone audible in the clip. */
+		Map<String, String> voiceSpeakers;
 		List<Line> messages = new ArrayList<>();
 		String status = "open";
 		String handledBy;
@@ -249,6 +254,7 @@ final class StaffService {
 				case "friends" -> "the friends system";
 				case "capes" -> "custom cloaks";
 				case "network" -> "the Velo Network";
+				case "voice" -> "voice chat";
 				default -> "parties";
 			};
 			String until = ban.until > 0 ? " until " + java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(ban.until), java.time.ZoneOffset.UTC) : "";
@@ -329,6 +335,11 @@ final class StaffService {
 		}
 		save();
 		return report;
+	}
+
+	/** Saves after a report was changed in place (a voice clip attached). */
+	synchronized void touch() {
+		save();
 	}
 
 	synchronized List<Report> reports(String status) {

@@ -52,6 +52,9 @@ public abstract class NameTagLinesMixin {
 		int background = (int) (net.minecraft.client.MinecraftClient.getInstance().options.getTextBackgroundOpacity(0.25f) * 255f) << 24;
 		for (int i = 0; i < lines.size(); i++) {
 			var text = (net.minecraft.text.Text) lines.get(i);
+			boolean bright = NameTagLines.isBright(text);
+			boolean through = seeThrough || bright;
+			int lineLight = bright ? 0xF000F0 : light;
 			matrices.push();
 			matrices.translate(anchor.x, anchor.y + 0.5, anchor.z);
 			matrices.multiply(dispatcher.getRotation());
@@ -60,10 +63,10 @@ public abstract class NameTagLinesMixin {
 			float x = -font.getWidth(text) / 2f;
 			float y = -Math.round((base + i) * 10.35f);
 			font.draw(text, x, y, 0x20FFFFFF, false, matrix, consumers,
-					seeThrough ? net.minecraft.client.font.TextRenderer.TextLayerType.SEE_THROUGH : net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL,
-					background, light);
-			if (seeThrough) {
-				font.draw(text, x, y, -1, false, matrix, consumers, net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL, 0, light);
+					through ? net.minecraft.client.font.TextRenderer.TextLayerType.SEE_THROUGH : net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL,
+					background, lineLight);
+			if (through) {
+				font.draw(text, x, y, -1, false, matrix, consumers, net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL, 0, lineLight);
 			}
 			matrices.pop();
 		}
@@ -100,6 +103,9 @@ public abstract class NameTagLinesMixin {
 		int background = (int) (net.minecraft.client.MinecraftClient.getInstance().options.getTextBackgroundOpacity(0.25f) * 255f) << 24;
 		for (int i = 0; i < lines.size(); i++) {
 			var text = (net.minecraft.text.Text) lines.get(i);
+			boolean bright = NameTagLines.isBright(text);
+			boolean through = seeThrough || bright;
+			int lineLight = bright ? 0xF000F0 : light;
 			matrices.push();
 			matrices.translate(anchor.x, anchor.y + 0.5, anchor.z);
 			matrices.multiply(dispatcher.getRotation());
@@ -108,10 +114,10 @@ public abstract class NameTagLinesMixin {
 			float x = -font.getWidth(text) / 2f;
 			float y = -Math.round((base + i) * 10.35f);
 			font.draw(text, x, y, 0x20FFFFFF, false, matrix, consumers,
-					seeThrough ? net.minecraft.client.font.TextRenderer.TextLayerType.SEE_THROUGH : net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL,
-					background, light);
-			if (seeThrough) {
-				font.draw(text, x, y, -1, false, matrix, consumers, net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL, 0, light);
+					through ? net.minecraft.client.font.TextRenderer.TextLayerType.SEE_THROUGH : net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL,
+					background, lineLight);
+			if (through) {
+				font.draw(text, x, y, -1, false, matrix, consumers, net.minecraft.client.font.TextRenderer.TextLayerType.NORMAL, 0, lineLight);
 			}
 			matrices.pop();
 		}
@@ -140,8 +146,9 @@ public abstract class NameTagLinesMixin {
 		var anchor = state.nameLabelPos != null ? state.nameLabelPos : new net.minecraft.util.math.Vec3d(0, state.height, 0);
 		int base = (vanillaTag ? 1 : NameTagLines.extraLines()) + (state.playerName != null ? 1 : 0);
 		for (int i = 0; i < lines.size(); i++) {
+			boolean bright = NameTagLines.isBright(lines.get(i));
 			queue.submitLabel(matrices, anchor, -Math.round((base + i) * 10.35f), (net.minecraft.text.Text) lines.get(i),
-					!state.sneaking, state.light, state.squaredDistanceToCamera, camera);
+					!state.sneaking || bright, bright ? 0xF000F0 : state.light, state.squaredDistanceToCamera, camera);
 		}
 	}
 }
@@ -168,8 +175,9 @@ public abstract class NameTagLinesMixin {
 		var anchor = state.nameTagAttachment != null ? state.nameTagAttachment : new net.minecraft.world.phys.Vec3(0, state.boundingBoxHeight, 0);
 		int base = (vanillaTag ? 1 : NameTagLines.extraLines()) + (state.scoreText != null ? 1 : 0);
 		for (int i = 0; i < lines.size(); i++) {
+			boolean bright = NameTagLines.isBright(lines.get(i));
 			collector.submitNameTag(pose, anchor, -Math.round((base + i) * 10.35f),
-					(net.minecraft.network.chat.Component) lines.get(i), !state.isDiscrete, state.lightCoords, state.distanceToCameraSq, camera);
+					(net.minecraft.network.chat.Component) lines.get(i), !state.isDiscrete || bright, bright ? 0xF000F0 : state.lightCoords, state.distanceToCameraSq, camera);
 		}
 	}
 }
@@ -196,8 +204,9 @@ public abstract class NameTagLinesMixin {
 		var anchor = state.nameTagAttachment != null ? state.nameTagAttachment : new net.minecraft.world.phys.Vec3(0, state.boundingBoxHeight, 0);
 		int base = (vanillaTag ? 1 : NameTagLines.extraLines()) + (state.scoreText != null ? 1 : 0);
 		for (int i = 0; i < lines.size(); i++) {
+			boolean bright = NameTagLines.isBright(lines.get(i));
 			collector.submitNameTag(pose, anchor, -Math.round((base + i) * 10.35f),
-					(net.minecraft.network.chat.Component) lines.get(i), !state.isDiscrete, state.lightCoords, camera);
+					(net.minecraft.network.chat.Component) lines.get(i), !state.isDiscrete || bright, bright ? 0xF000F0 : state.lightCoords, camera);
 		}
 	}
 }
