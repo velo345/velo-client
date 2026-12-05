@@ -23,6 +23,57 @@ final class VkFormats {
 	}
 
 	/**
+	 * Velo's own colour formats by their OpenGL names (as shader packs give them): {vulkan format, bytes per texel},
+	 * or null for a name this doesn't know.
+	 */
+	static int[] named(String name) {
+		return switch (name) {
+			case "R8" -> new int[] {VK_FORMAT_R8_UNORM, 1};
+			case "RG8" -> new int[] {VK_FORMAT_R8G8_UNORM, 2};
+			case "RGB8", "RGBA8", "RGBA" -> new int[] {VK_FORMAT_R8G8B8A8_UNORM, 4};
+			case "R8_SNORM" -> new int[] {VK_FORMAT_R8_SNORM, 1};
+			case "RG8_SNORM" -> new int[] {VK_FORMAT_R8G8_SNORM, 2};
+			case "RGB8_SNORM", "RGBA8_SNORM" -> new int[] {VK_FORMAT_R8G8B8A8_SNORM, 4};
+			case "R16" -> new int[] {VK_FORMAT_R16_UNORM, 2};
+			case "RG16" -> new int[] {VK_FORMAT_R16G16_UNORM, 4};
+			case "RGB16", "RGBA16" -> new int[] {VK_FORMAT_R16G16B16A16_UNORM, 8};
+			case "R16_SNORM" -> new int[] {VK_FORMAT_R16_SNORM, 2};
+			case "RG16_SNORM" -> new int[] {VK_FORMAT_R16G16_SNORM, 4};
+			case "RGB16_SNORM", "RGBA16_SNORM" -> new int[] {VK_FORMAT_R16G16B16A16_SNORM, 8};
+			case "R16F" -> new int[] {VK_FORMAT_R16_SFLOAT, 2};
+			case "RG16F" -> new int[] {VK_FORMAT_R16G16_SFLOAT, 4};
+			case "RGB16F", "RGBA16F" -> new int[] {VK_FORMAT_R16G16B16A16_SFLOAT, 8};
+			case "R32F" -> new int[] {VK_FORMAT_R32_SFLOAT, 4};
+			case "RG32F" -> new int[] {VK_FORMAT_R32G32_SFLOAT, 8};
+			case "RGB32F", "RGBA32F" -> new int[] {VK_FORMAT_R32G32B32A32_SFLOAT, 16};
+			case "R11F_G11F_B10F" -> new int[] {VK_FORMAT_B10G11R11_UFLOAT_PACK32, 4};
+			case "RGB10_A2" -> new int[] {VK_FORMAT_A2B10G10R10_UNORM_PACK32, 4};
+			case "R8I" -> new int[] {VK_FORMAT_R8_SINT, 1};
+			case "R8UI" -> new int[] {VK_FORMAT_R8_UINT, 1};
+			case "R16I" -> new int[] {VK_FORMAT_R16_SINT, 2};
+			case "R16UI" -> new int[] {VK_FORMAT_R16_UINT, 2};
+			case "R32I" -> new int[] {VK_FORMAT_R32_SINT, 4};
+			case "R32UI" -> new int[] {VK_FORMAT_R32_UINT, 4};
+			case "RG32UI" -> new int[] {VK_FORMAT_R32G32_UINT, 8};
+			case "RGBA8UI" -> new int[] {VK_FORMAT_R8G8B8A8_UINT, 4};
+			case "RGBA16UI" -> new int[] {VK_FORMAT_R16G16B16A16_UINT, 8};
+			case "RGBA32UI" -> new int[] {VK_FORMAT_R32G32B32A32_UINT, 16};
+			case "DEPTH32" -> new int[] {VK_FORMAT_D32_SFLOAT, 4};
+			default -> null;
+		};
+	}
+
+	/** Integer formats: cleared and read with integer values. */
+	static boolean isInteger(int format) {
+		return switch (format) {
+			case VK_FORMAT_R8_SINT, VK_FORMAT_R8_UINT, VK_FORMAT_R16_SINT, VK_FORMAT_R16_UINT, VK_FORMAT_R32_SINT,
+					VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R8G8B8A8_UINT, VK_FORMAT_R16G16B16A16_UINT,
+					VK_FORMAT_R32G32B32A32_UINT -> true;
+			default -> false;
+		};
+	}
+
+	/**
 	 * Mirrors how the OpenGL backend sets attributes up. {@code room}: bytes left in the vertex from this attribute on;
 	 * {@code floatInput}: the shader reads it as floating point.
 	 */

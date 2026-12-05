@@ -143,9 +143,22 @@ public final class VkGpuDevice implements GpuDevice {
 		return createTexture(label == null ? null : label.get(), usage, format, width, height, depthOrLayers, mipLevels);
 	}
 
+	VkCommandEncoderImpl commandEncoder() {
+		return encoder;
+	}
+
 	@Override
 	public GpuTexture createTexture(String label, int usage, TextureFormat format, int width, int height, int depthOrLayers,
 			int mipLevels) {
+		return createTexture(label, usage, format, VkFormats.of(format), format.pixelSize(), width, height, depthOrLayers, mipLevels);
+	}
+
+	/**
+	 * A texture in any Vulkan format: the game sees {@code nominal} as its format, {@code vkFormat} is what the image
+	 * really holds (Velo's own float and multi-channel targets, see {@link VeloVkExtras}).
+	 */
+	VkGpuTexture createTexture(String label, int usage, TextureFormat format, int vkFormat, int texelSize, int width, int height,
+			int depthOrLayers, int mipLevels) {
 		if (mipLevels < 1 || depthOrLayers < 1) {
 			throw new IllegalArgumentException("A texture needs at least one level and layer");
 		}
@@ -154,7 +167,6 @@ public final class VkGpuDevice implements GpuDevice {
 			throw new UnsupportedOperationException("Only plain and cube textures are supported");
 		}
 		boolean depth = format.hasDepthAspect();
-		int vkFormat = VkFormats.of(format);
 		int imageUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 		if (depth) {
 			imageUsage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
@@ -181,8 +193,10 @@ public final class VkGpuDevice implements GpuDevice {
 			}
 		}
 		stream.transferBarrier();
-		return new VkGpuTexture(stream, image, aspect, usage, label == null ? "texture" : label, format, width, height, depthOrLayers,
-				mipLevels);
+		VkGpuTexture texture = new VkGpuTexture(stream, image, aspect, usage, label == null ? "texture" : label, format, width, height,
+				depthOrLayers, mipLevels);
+		texture.texelSize = texelSize;
+		return texture;
 	}
 
 	@Override

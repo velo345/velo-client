@@ -165,6 +165,10 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 				refuse(pack.summary());
 				return;
 			}
+			if (!PackGpu.available()) {
+				refuse(PackGpu.UNAVAILABLE);
+				return;
+			}
 			// this version runs only the screen passes (PackGpu.GEOMETRY): a pack with terrain programs is partial here
 			if (!PackGpu.GEOMETRY && !pack.geometryPrograms.isEmpty() && !allowPartial) {
 				refuse(pack.name + ": " + PackGpu.LIMITS);

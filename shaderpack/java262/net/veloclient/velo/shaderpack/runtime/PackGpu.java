@@ -32,6 +32,14 @@ public final class PackGpu {
 	private PackGpu() {
 	}
 
+	/** Whether this start can run shader packs at all (always: the game's own Vulkan renderer). */
+	public static boolean available() {
+		return true;
+	}
+
+	/** Why not, when {@link #available()} is false. */
+	public static final String UNAVAILABLE = "";
+
 	static ShaderSource source(Function<Identifier, String> sources) {
 		return (id, type) -> sources.apply(id);
 	}
@@ -61,6 +69,11 @@ public final class PackGpu {
 	/** A pipeline drawn by Sodium's terrain renderer (the pack's terrain, water and shadow programs). */
 	static void sodiumTerrain(RenderPipeline.Builder b) {
 		// Sodium's pipeline-layout mixin adds the push constants for the "sodium" namespace on 26.2
+	}
+
+	/** The format of the game's main colour target. */
+	static com.mojang.blaze3d.GpuFormat mainFormat() {
+		return net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture().getFormat();
 	}
 
 	static void setPipeline(RenderPass pass, RenderPipeline pipeline) {

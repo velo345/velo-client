@@ -32,10 +32,32 @@ final class VkRenderPassImpl implements RenderPass {
 	private final UniformUploader uploader = this::setUniform;
 	private boolean closed;
 
+	/** Colour attachments 1.. of a multi-target pass, null for a plain one. */
+	final VkGpuTextureView[] extra;
+	/** All colour formats of a multi-target pass, and their variant key. */
+	final int[] targetFormats;
+	final int targetKey;
+
 	VkRenderPassImpl(VkCommandEncoderImpl encoder, VkGpuTextureView color, VkGpuTextureView depth) {
+		this(encoder, color, null, depth);
+	}
+
+	VkRenderPassImpl(VkCommandEncoderImpl encoder, VkGpuTextureView color, VkGpuTextureView[] extra, VkGpuTextureView depth) {
 		this.encoder = encoder;
 		this.color = color;
 		this.depth = depth;
+		this.extra = extra == null || extra.length == 0 ? null : extra;
+		if (this.extra == null) {
+			targetFormats = null;
+			targetKey = 0;
+		} else {
+			targetFormats = new int[1 + this.extra.length];
+			targetFormats[0] = color.texture().image.format();
+			for (int i = 0; i < this.extra.length; i++) {
+				targetFormats[i + 1] = this.extra[i].texture().image.format();
+			}
+			targetKey = VkPipelines.targetKey(targetFormats);
+		}
 	}
 
 	private void checkOpen() {

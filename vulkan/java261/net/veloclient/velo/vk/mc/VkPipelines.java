@@ -91,13 +91,22 @@ final class VkPipelines {
 		 * while the game runs (Gnetum, to keep alpha in its HUD cache), and OpenGL applies whatever it says then.
 		 */
 		long variant(int colorFormat, int depthFormat) {
+			return variant(colorFormat, null, depthFormat);
+		}
+
+		/**
+		 * {@code targets}: all colour formats of a multi-target pass (see {@link #targetKey}), {@code colorKey} then is
+		 * that tuple's key; null for a plain one-target pass.
+		 */
+		long variant(int colorKey, int[] targets, int depthFormat) {
+			int colorFormat = colorKey;
 			long key = (long) colorFormat << 40 | (long) depthFormat << 20 | blendCode(info);
 			for (int i = 0; i < variantCount; i++) {
 				if (variantKeys[i] == key) {
 					return variants[i];
 				}
 			}
-			long pipeline = createVariant(this, colorFormat, depthFormat);
+			long pipeline = createVariant(this, targets == null ? new int[] {colorFormat} : targets, depthFormat);
 			if (variantCount == variants.length) {
 				variantKeys = java.util.Arrays.copyOf(variantKeys, variantCount * 2);
 				variants = java.util.Arrays.copyOf(variants, variantCount * 2);
@@ -373,7 +382,22 @@ final class VkPipelines {
 		};
 	}
 
-	private long createVariant(Compiled compiled, int colorFormat, int depthFormat) {
+	/** Colour format tuples of multi-target passes, each with its own key (above any single format's bits). */
+	private static final Map<java.util.List<Integer>, Integer> TARGET_KEYS = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** The variant key of these colour formats together. */
+	static int targetKey(int[] formats) {
+		java.util.List<Integer> list = new java.util.ArrayList<>(formats.length);
+		for (int f : formats) {
+			list.add(f);
+		}
+		return TARGET_KEYS.computeIfAbsent(list, k -> 0x800000 | TARGET_KEYS.size());
+	}
+
+	/** Per pipeline: colour attachments (bit i) that never blend, though the pipeline blends (packs' blend.<program>.<buffer>=off). */
+	final Map<RenderPipeline, Integer> blendOff = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+	private long createVariant(Compiled compiled, int[] colorFormats, int depthFormat) {
 		RenderPipeline pipeline = compiled.info;
 		try (MemoryStack stack = stackPush()) {
 			VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
@@ -421,24 +445,28 @@ final class VkPipelines {
 					.depthCompareOp(test ? VkFormats.compare(depthState.depthTest()) : VK_COMPARE_OP_ALWAYS);
 
 			ColorTargetState color = pipeline.getColorTargetState();
-			VkPipelineColorBlendAttachmentState.Buffer attachment = VkPipelineColorBlendAttachmentState.calloc(1, stack);
-			attachment.get(0).colorWriteMask((color.writeRed() ? VK_COLOR_COMPONENT_R_BIT : 0) | (color.writeGreen() ? VK_COLOR_COMPONENT_G_BIT : 0)
-					| (color.writeBlue() ? VK_COLOR_COMPONENT_B_BIT : 0) | (color.writeAlpha() ? VK_COLOR_COMPONENT_A_BIT : 0));
-			if (color.blendFunction().isPresent()) {
-				BlendFunction blend = color.blendFunction().get();
-				attachment.get(0).blendEnable(true)
-						.srcColorBlendFactor(VkFormats.factor(blend.sourceColor().name()))
-						.dstColorBlendFactor(VkFormats.factor(blend.destColor().name()))
-						.srcAlphaBlendFactor(VkFormats.factor(blend.sourceAlpha().name()))
-						.dstAlphaBlendFactor(VkFormats.factor(blend.destAlpha().name()))
-						.colorBlendOp(VK_BLEND_OP_ADD).alphaBlendOp(VK_BLEND_OP_ADD);
+			int targets = colorFormats.length;
+			Integer off = blendOff.get(pipeline);
+			VkPipelineColorBlendAttachmentState.Buffer attachment = VkPipelineColorBlendAttachmentState.calloc(targets, stack);
+			for (int t = 0; t < targets; t++) {
+				attachment.get(t).colorWriteMask((color.writeRed() ? VK_COLOR_COMPONENT_R_BIT : 0) | (color.writeGreen() ? VK_COLOR_COMPONENT_G_BIT : 0)
+						| (color.writeBlue() ? VK_COLOR_COMPONENT_B_BIT : 0) | (color.writeAlpha() ? VK_COLOR_COMPONENT_A_BIT : 0));
+				if (color.blendFunction().isPresent() && (off == null || (off >> t & 1) == 0)) {
+					BlendFunction blend = color.blendFunction().get();
+					attachment.get(t).blendEnable(true)
+							.srcColorBlendFactor(VkFormats.factor(blend.sourceColor().name()))
+							.dstColorBlendFactor(VkFormats.factor(blend.destColor().name()))
+							.srcAlphaBlendFactor(VkFormats.factor(blend.sourceAlpha().name()))
+							.dstAlphaBlendFactor(VkFormats.factor(blend.destAlpha().name()))
+							.colorBlendOp(VK_BLEND_OP_ADD).alphaBlendOp(VK_BLEND_OP_ADD);
+				}
 			}
 			VkPipelineColorBlendStateCreateInfo colorBlend = VkPipelineColorBlendStateCreateInfo.calloc(stack).sType$Default()
 					.pAttachments(attachment);
 			VkPipelineDynamicStateCreateInfo dynamic = VkPipelineDynamicStateCreateInfo.calloc(stack).sType$Default()
 					.pDynamicStates(stack.ints(VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR));
 			VkPipelineRenderingCreateInfo rendering = VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
-					.colorAttachmentCount(1).pColorAttachmentFormats(stack.ints(colorFormat)).depthAttachmentFormat(depthFormat);
+					.colorAttachmentCount(targets).pColorAttachmentFormats(stack.ints(colorFormats)).depthAttachmentFormat(depthFormat);
 
 			VkGraphicsPipelineCreateInfo.Buffer info = VkGraphicsPipelineCreateInfo.calloc(1, stack);
 			info.get(0).sType$Default().pNext(rendering.address()).pStages(stages).pVertexInputState(vertexInput)
