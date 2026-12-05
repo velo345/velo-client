@@ -65,15 +65,16 @@ pub fn session_keys(mine: KeyPair, server_public: &[u8], session: u64) -> Option
         return None;
     }
     let peer = UnparsedPublicKey::new(&X25519, server_public);
+    agreement::agree_ephemeral(mine.private, &peer, |shared| keys_from_shared(shared, session)).ok().flatten()
+}
+
+/// `VoiceCrypto.sessionKeys`: HKDF-SHA256 (salt = the session id) from the X25519 secret; None for an all-zero secret.
+pub fn keys_from_shared(shared: &[u8], session: u64) -> Option<([u8; 32], [u8; 32])> {
+    if shared.iter().all(|b| *b == 0) {
+        return None;
+    }
     let salt = session.to_be_bytes();
-    agreement::agree_ephemeral(mine.private, &peer, |shared| {
-        if shared.iter().all(|b| *b == 0) {
-            return None;
-        }
-        Some((hkdf32(&salt, shared, "velo-voice v1 c2s")?, hkdf32(&salt, shared, "velo-voice v1 s2c")?))
-    })
-    .ok()
-    .flatten()
+    Some((hkdf32(&salt, shared, "velo-voice v1 c2s")?, hkdf32(&salt, shared, "velo-voice v1 s2c")?))
 }
 
 fn nonce(salt: u32, counter: u64) -> Nonce {
@@ -169,6 +170,75 @@ impl Opener {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    }
+
+    // Produced by the Java VoiceCrypto (server and game share it), checked there too by VoiceCryptoVectorsTest:
+    // RFC 7748 6.1 shared secret, session 0x0123456789abcdef.
+    const SHARED: &str = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
+    const SESSION: u64 = 0x0123_4567_89ab_cdef;
+    const C2S: &str = "f347eae3217281559f4c63835191d71b895b7ada65bf0a85af02097d8badea81";
+    const S2C: &str = "878c2d296980bc1de130369b50fd9ff168f3970191d034a384b66ba30f5af5c6";
+    const C2S_1: &str = "560101000123456789abcdef000000000000000110283c9588694dcfc135721e5e4c6f3852f7ec1e676ce5577743";
+    const C2S_2: &str = "560101000123456789abcdef00000000000000027cc8c1d75e743835a49ed86536b1963c07c9dfea281a694da645";
+    const S2C_1: &str = "560181000123456789abcdef0000000000000001f157304c85d42a070ffaed194d06f6d392e2a439b874f341267e2c3672a76f22269121f4cbe1e42f55";
+    const PONG: &str = "560182000123456789abcdef0000000000000002971a6d968a638453f1670b65619d4951";
+
+    fn keys() -> ([u8; 32], [u8; 32]) {
+        keys_from_shared(&hex(SHARED), SESSION).unwrap()
+    }
+
+    #[test]
+    fn session_keys_match_java() {
+        let (c2s, s2c) = keys();
+        assert_eq!(c2s.to_vec(), hex(C2S));
+        assert_eq!(s2c.to_vec(), hex(S2C));
+        assert!(keys_from_shared(&[0u8; 32], SESSION).is_none(), "all-zero secret refused");
+    }
+
+    #[test]
+    fn sealing_matches_java_byte_for_byte() {
+        let (c2s, _) = keys();
+        let mut sealer = Sealer::new(&c2s, SALT_C2S, SESSION).unwrap();
+        assert_eq!(sealer.seal(AUDIO, b"velo voice"), hex(C2S_1));
+        assert_eq!(sealer.seal(AUDIO, b"velo voice"), hex(C2S_2));
+    }
+
+    #[test]
+    fn opens_java_packets_with_replay_protection() {
+        let (c2s, s2c) = keys();
+        let mut opener = Opener::new(&s2c, SALT_S2C).unwrap();
+        let audio: Vec<u8> = (0u8..25).collect();
+        assert_eq!(opener.open(&hex(S2C_1)), Some(audio));
+        assert_eq!(opener.open(&hex(PONG)), Some(Vec::new()));
+        assert!(opener.open(&hex(S2C_1)).is_none(), "replay");
+        let mut tampered = hex(PONG);
+        tampered[5] ^= 1; // header is authenticated too
+        assert!(Opener::new(&s2c, SALT_S2C).unwrap().open(&tampered).is_none());
+        // out of order inside the window is fine, each packet once
+        let mut server_side = Opener::new(&c2s, SALT_C2S).unwrap();
+        assert!(server_side.open(&hex(C2S_2)).is_some());
+        assert!(server_side.open(&hex(C2S_1)).is_some());
+        assert!(server_side.open(&hex(C2S_1)).is_none());
+        // the other direction's key/nonce space never opens it
+        assert!(Opener::new(&s2c, SALT_S2C).unwrap().open(&hex(C2S_1)).is_none());
+    }
+
+    #[test]
+    fn window_drops_packets_older_than_128() {
+        let key = [9u8; 32];
+        let mut sealer = Sealer::new(&key, SALT_C2S, 1).unwrap();
+        let old = sealer.seal(PING, &[0]);
+        for _ in 0..200 {
+            sealer.seal(PING, &[0]);
+        }
+        let newest = sealer.seal(PING, &[0]);
+        let mut opener = Opener::new(&key, SALT_C2S).unwrap();
+        assert!(opener.open(&newest).is_some());
+        assert!(opener.open(&old).is_none(), "too old");
+    }
 
     #[test]
     fn seals_opens_and_refuses_replays_and_tampering() {
