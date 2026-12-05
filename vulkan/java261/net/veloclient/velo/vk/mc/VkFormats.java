@@ -58,6 +58,14 @@ final class VkFormats {
 			case "RGBA8UI" -> new int[] {VK_FORMAT_R8G8B8A8_UINT, 4};
 			case "RGBA16UI" -> new int[] {VK_FORMAT_R16G16B16A16_UINT, 8};
 			case "RGBA32UI" -> new int[] {VK_FORMAT_R32G32B32A32_UINT, 16};
+			case "RG8UI" -> new int[] {VK_FORMAT_R8G8_UINT, 2};
+			case "RG8I" -> new int[] {VK_FORMAT_R8G8_SINT, 2};
+			case "RGBA8I" -> new int[] {VK_FORMAT_R8G8B8A8_SINT, 4};
+			case "RG16UI" -> new int[] {VK_FORMAT_R16G16_UINT, 4};
+			case "RG16I" -> new int[] {VK_FORMAT_R16G16_SINT, 4};
+			case "RGBA16I" -> new int[] {VK_FORMAT_R16G16B16A16_SINT, 8};
+			case "RG32I" -> new int[] {VK_FORMAT_R32G32_SINT, 8};
+			case "RGBA32I" -> new int[] {VK_FORMAT_R32G32B32A32_SINT, 16};
 			case "DEPTH32" -> new int[] {VK_FORMAT_D32_SFLOAT, 4};
 			default -> null;
 		};
@@ -68,7 +76,9 @@ final class VkFormats {
 		return switch (format) {
 			case VK_FORMAT_R8_SINT, VK_FORMAT_R8_UINT, VK_FORMAT_R16_SINT, VK_FORMAT_R16_UINT, VK_FORMAT_R32_SINT,
 					VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R8G8B8A8_UINT, VK_FORMAT_R16G16B16A16_UINT,
-					VK_FORMAT_R32G32B32A32_UINT -> true;
+					VK_FORMAT_R32G32B32A32_UINT, VK_FORMAT_R8G8_UINT, VK_FORMAT_R8G8_SINT, VK_FORMAT_R8G8B8A8_SINT,
+					VK_FORMAT_R16G16_UINT, VK_FORMAT_R16G16_SINT, VK_FORMAT_R16G16B16A16_SINT, VK_FORMAT_R32G32_SINT,
+					VK_FORMAT_R32G32B32A32_SINT -> true;
 			default -> false;
 		};
 	}

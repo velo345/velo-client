@@ -47,7 +47,7 @@ public final class GpuDevice {
 		return real.createTexture(label, usage, fallback, width, height, depthOrLayers, mipLevels);
 	}
 
-	/** A buffer with its first contents (Velo's Vulkan has no storage buffers: packs' bufferObjects are uniform buffers here). */
+	/** A buffer with its first contents (Velo's Vulkan makes every buffer usable as a storage buffer: packs' bufferObjects). */
 	public com.mojang.blaze3d.buffers.GpuBuffer createBuffer(java.util.function.Supplier<String> label, int usage, java.nio.ByteBuffer data) {
 		return real.createBuffer(label, usage, data);
 	}

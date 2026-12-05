@@ -54,6 +54,8 @@ public final class VkCore implements AutoCloseable {
 	public final long commandPool;
 	public final String deviceName;
 	public final boolean multiDrawIndirect;
+	/** Shader packs' .gsh programs. */
+	public final boolean geometryShader;
 	public final boolean logicOp;
 	public final boolean fillModeNonSolid;
 	public final boolean samplerAnisotropy;
@@ -183,10 +185,12 @@ public final class VkCore implements AutoCloseable {
 					.drawIndirectFirstInstance(supported.drawIndirectFirstInstance())
 					.fullDrawIndexUint32(supported.fullDrawIndexUint32())
 					// shader packs: image and storage buffer writes from the fragment (and vertex) stage
+					.geometryShader(supported.geometryShader())
 					.fragmentStoresAndAtomics(supported.fragmentStoresAndAtomics())
 					.vertexPipelineStoresAndAtomics(supported.vertexPipelineStoresAndAtomics())
 					.shaderStorageImageExtendedFormats(supported.shaderStorageImageExtendedFormats());
 			multiDrawIndirect = supported.multiDrawIndirect();
+			geometryShader = supported.geometryShader();
 			logicOp = supported.logicOp();
 			fillModeNonSolid = supported.fillModeNonSolid();
 			samplerAnisotropy = supported.samplerAnisotropy();

@@ -54,7 +54,7 @@ public final class SodiumTerrain {
 	 */
 	public interface PackPrograms {
 		/**
-		 * {vertex, fragment} for this pass (the shadow pass's program when {@code shadow}), or null to keep Sodium's (in the
+		 * {vertex, fragment} or {vertex, fragment, geometry} for this pass (the shadow pass's program when {@code shadow}), or null to keep Sodium's (in the
 		 * shadow pass: draw nothing). Asked again after {@link #overrideGeneration} changes.
 		 */
 		String[] sources(TerrainRenderPass pass, boolean shadow);
@@ -330,7 +330,8 @@ public final class SodiumTerrain {
 		try {
 			String[] sources = o.sources(pass, shadowPass);
 			if (sources != null) {
-				terrain.packs[slot] = compile(pass, vertexType, sources[0], sources[1], shadowPass ? "shader pack shadow" : "shader pack terrain");
+				terrain.packs[slot] = compile(pass, vertexType, sources[0], sources.length > 2 ? sources[2] : null, sources[1],
+						shadowPass ? "shader pack shadow" : "shader pack terrain");
 			}
 		} catch (RuntimeException e) {
 			o.failed(pass, e);
@@ -341,7 +342,7 @@ public final class SodiumTerrain {
 		ShaderConstants constants = new ChunkShaderOptions(ChunkFogMode.SMOOTH, pass, vertexType).constants();
 		String vertex = source("blocks/block_layer_opaque.vsh", constants);
 		String fragment = source("blocks/block_layer_opaque.fsh", constants);
-		return compile(pass, vertexType, vertex, fragment, "sodium terrain");
+		return compile(pass, vertexType, vertex, null, fragment, "sodium terrain");
 	}
 
 	/** Sodium's include ("chunk_vertex.glsl", "chunk_matrices.glsl", ...) with Sodium's #version/#import lines left out. */
@@ -350,11 +351,12 @@ public final class SodiumTerrain {
 				.filter(l -> !l.startsWith("#version") && !l.startsWith("#import")).reduce("", (a, l) -> a + l + "\n");
 	}
 
-	private Terrain compile(TerrainRenderPass pass, ChunkVertexType vertexType, String vertex, String fragment, String label) {
+	private Terrain compile(TerrainRenderPass pass, ChunkVertexType vertexType, String vertex, String geometry, String fragment,
+			String label) {
 
 		// loose uniforms can't exist in Vulkan: the per-region ones become push constants, the rest one block
 		Map<String, String> members = new LinkedHashMap<>();
-		for (String source : new String[] {vertex, fragment}) {
+		for (String source : geometry == null ? new String[] {vertex, fragment} : new String[] {vertex, geometry, fragment}) {
 			for (Matcher m = LOOSE.matcher(source); m.find(); ) {
 				if (!m.group(2).equals("u_RegionOffset") && !m.group(2).equals("u_CurrentTime")) {
 					members.putIfAbsent(m.group(2), m.group(1));
@@ -395,7 +397,7 @@ public final class SodiumTerrain {
 			attributes.add(new VkPipelines.Attribute(binding.getIndex(), format(binding), binding.getPointer()));
 		}
 		terrain.pipeline = device.pipelines.custom(pass.getPipeline(), declare(vertex, block.toString()),
-				declare(fragment, block.toString()), INPUTS, attributes.toArray(VkPipelines.Attribute[]::new), stride, PUSH_BYTES,
+				geometry == null ? null : declare(geometry, block.toString()), declare(fragment, block.toString()), INPUTS, attributes.toArray(VkPipelines.Attribute[]::new), stride, PUSH_BYTES,
 				label);
 		return terrain;
 	}
