@@ -24,6 +24,7 @@ mod search;
 mod screens;
 mod shell;
 mod skeleton;
+mod voice;
 mod widgets;
 
 use std::path::PathBuf;

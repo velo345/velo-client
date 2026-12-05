@@ -23,6 +23,8 @@ struct View {
     rings: RefCell<HashMap<String, (NodeId, String)>>,
     /// Who speaks right now, from `GET /v1/voice/party` (uuids without dashes).
     speaking: RefCell<HashSet<String>>,
+    /// Your own voice line ("In voice - 2 others - 38 ms"), kept across rebuilds and refreshed by the voice poll.
+    voice_status: NodeId,
 }
 
 type Handle = Rc<View>;
@@ -31,9 +33,12 @@ pub fn build(ui: &mut Ui) -> NodeId {
     let root = ui.vbox(14.0, &[]);
     let feedback = widgets::label(ui, "", &["settings-row-hint"]);
     ui.set_wrap_text(feedback, true);
+    let voice_status = widgets::label(ui, &voice_status_text(), &["settings-row-hint"]);
+    ui.set_wrap_text(voice_status, true);
     let view: Handle = Rc::new(View {
         root,
         feedback,
+        voice_status,
         arrange: RefCell::new(None),
         rings: RefCell::new(HashMap::new()),
         speaking: RefCell::new(HashSet::new()),
@@ -318,6 +323,8 @@ fn members_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     ui.set_min_width(column, 300.0);
     let heading = widgets::label(ui, "Members", &["settings-card-title"]);
     ui.add(column, heading);
+    let voice = voice_card(ui, view);
+    ui.add(column, voice);
     for member in array(party, "members") {
         let row = member_row(ui, view, &member, leader, &me, false);
         ui.add(column, row);
@@ -449,7 +456,18 @@ fn poll_voice(ui: &mut Ui, root: NodeId, alive: Arc<AtomicBool>) {
     let social = app().net.social.clone();
     let spawned = std::thread::Builder::new().name("party-voice-poll".into()).spawn(move || {
         let mut last: Option<HashSet<String>> = None;
+        let mut last_status = String::new();
         while alive.load(Ordering::Relaxed) {
+            let status = voice_status_text();
+            if status != last_status {
+                last_status = status.clone();
+                handle.run_later(move |ui| {
+                    let Some(view) = ui.data::<Handle>(root) else { return };
+                    if ui.exists(view.voice_status) {
+                        ui.set_text(view.voice_status, &status);
+                    }
+                });
+            }
             let anyone = social.party().is_some_and(|p| {
                 array(&p, "members").iter().any(|m| m.get("voiceState").and_then(|v| v.get("connected")).and_then(Value::as_bool) == Some(true))
             });
@@ -481,12 +499,96 @@ fn poll_voice(ui: &mut Ui, root: NodeId, alive: Arc<AtomicBool>) {
                     }
                 });
             }
-            std::thread::sleep(std::time::Duration::from_millis(if anyone { 400 } else { 1500 }));
+            let fast = anyone || crate::voice::engine().is_some_and(|e| e.connected());
+            std::thread::sleep(std::time::Duration::from_millis(if fast { 400 } else { 1000 }));
         }
     });
     if let Err(e) = spawned {
         eprintln!("party voice poll: {e}");
     }
+}
+
+fn voice_status_text() -> String {
+    crate::voice::engine().map(|e| e.status()).unwrap_or_else(|| "Voice chat isn't running".into())
+}
+
+/// Talking from the launcher (always 2D - you have no position): on/off, mute, deafen, microphone and speakers.
+fn voice_card(ui: &mut Ui, view: &Handle) -> NodeId {
+    let card = ui.vbox(6.0, &[]);
+    let title = widgets::label(ui, "Voice chat", &["settings-card-title"]);
+    ui.add(card, title);
+    if let Some(parent) = ui.parent(view.voice_status) {
+        ui.remove(parent, view.voice_status);
+    }
+    ui.add(card, view.voice_status);
+    let Some(engine) = crate::voice::engine() else {
+        return card;
+    };
+    let c = engine.config();
+    let toggles = ui.hbox(14.0, &[]);
+    for (text, on, which) in [("Voice chat", c.enabled, 0), ("Mute microphone", c.muted, 1), ("Deafen", c.deafened, 2)] {
+        let check = ui.check_box(text);
+        ui.set_selected(check, on);
+        let e = engine.clone();
+        ui.on_action(check, move |ui, _| {
+            let on = ui.is_selected(check);
+            e.update(|c| match which {
+                0 => c.enabled = on,
+                1 => c.muted = on,
+                _ => c.deafened = on,
+            });
+        });
+        ui.add(toggles, check);
+    }
+    ui.add(card, toggles);
+    let devices = ui.hbox(10.0, &[]);
+    for input in [true, false] {
+        let label = widgets::label(ui, if input { "Microphone" } else { "Speakers" }, &["settings-row-hint"]);
+        let combo = ui.combo_box(&["System default"]);
+        ui.set_pref_width(combo, 170.0);
+        ui.set_min_width(combo, 0.0);
+        let current = if input { c.input_device.clone() } else { c.output_device.clone() };
+        ui.set_combo_value(combo, current.as_deref().unwrap_or("System default"));
+        // listing devices can take a moment (ALSA): off the UI thread
+        widgets::background(
+            ui,
+            move || if input { crate::voice::input_devices() } else { crate::voice::output_devices() },
+            move |ui, names: Vec<String>| {
+                if !ui.exists(combo) {
+                    return;
+                }
+                let mut items: Vec<&str> = vec!["System default"];
+                items.extend(names.iter().map(String::as_str));
+                ui.set_items(combo, &items);
+                ui.set_combo_value(combo, current.as_deref().unwrap_or("System default"));
+            },
+        );
+        let e = engine.clone();
+        ui.on_action(combo, move |ui, _| {
+            let Some(v) = ui.combo_value(combo) else { return };
+            let pick = (&*v != "System default").then(|| v.to_string());
+            e.update(|c| {
+                if input {
+                    c.input_device = pick;
+                } else {
+                    c.output_device = pick;
+                }
+            });
+        });
+        let pair = ui.vbox(2.0, &[label, combo]);
+        ui.set_hgrow(pair, Priority::Always);
+        ui.add(devices, pair);
+    }
+    ui.add(card, devices);
+    let note = widgets::label(
+        ui,
+        "In the launcher you hear the whole party (2D). Reports can include the last 60 seconds of party voice.",
+        &["settings-row-hint"],
+    );
+    ui.set_wrap_text(note, true);
+    ui.add(card, note);
+    ui.add_class(card, "settings-row");
+    card
 }
 
 /// A square icon-only button with a tooltip (row actions that must never be cut off).

@@ -18,6 +18,7 @@ pub mod promise;
 pub mod sandbox;
 pub mod services;
 pub mod social;
+pub mod voice;
 
 use std::sync::Arc;
 use velo_core::env::EnvRef;

@@ -1422,6 +1422,7 @@ pub fn stop() {
 /// `Application.stop`, last line: `LauncherSocial.shutdown()` tells the Velo server at once that the launcher went away
 /// (friends see it offline immediately). Blocking, so it comes after everything that must not be lost.
 pub fn stop_social() {
+    crate::voice::shutdown();
     if let Some(app) = APP.with(|a| a.get().cloned()) {
         app.net.social.shutdown();
     }
@@ -1609,6 +1610,9 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
     let social = post(ui, |a, ui| a.refresh_friends_badge(ui));
     app.net.social.add_listener(move |_| social());
     screens::social_events::install(app, ui);
+    if !app.tour {
+        crate::voice::start(app.net.social.clone(), velo_core::paths::Layout::new(app.env.root.clone()).config());
+    }
 }
 
 fn app_of_thread() -> Rc<App> {

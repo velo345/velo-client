@@ -29,3 +29,6 @@ anyhow = "1"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
+# party voice chat from the launcher (src/voice.rs): the same cpal rodio uses, libopus built from source (BSD)
+cpal = "0.15"
+opus = "0.4"
