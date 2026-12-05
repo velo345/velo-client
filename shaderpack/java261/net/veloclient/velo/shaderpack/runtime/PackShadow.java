@@ -177,6 +177,7 @@ final class PackShadow {
 			recorder.setUniform(TranslatedProgram.BLOCK_NAME, ubo.currentBuffer());
 		}
 		recorder.setUniform("VeloTerrainExtra", extra.currentBuffer());
+		renderer.storage().bind(recorder, program);
 		var nearestMip = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
 		for (SamplerDecl s : program.samplers()) {
 			switch (s.canonicalName()) {

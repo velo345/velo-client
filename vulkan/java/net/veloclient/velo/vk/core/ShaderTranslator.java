@@ -29,7 +29,13 @@ public final class ShaderTranslator {
 	 * buffers; {@code texelBuffers} names the ones that are texel buffers, {@code cubeSamplers} the cube maps.
 	 */
 	public record Program(String vertex, String fragment, Map<String, Integer> uniformBlocks, Map<String, Integer> samplers,
-			Set<String> texelBuffers, Set<String> cubeSamplers, Map<String, Integer> vertexInputs, Set<String> floatInputs) {
+			Set<String> texelBuffers, Set<String> cubeSamplers, Map<String, Integer> vertexInputs, Set<String> floatInputs,
+			Set<String> storageImages, Set<String> storageBuffers, Set<String> volumeSamplers) {
+	}
+
+	/** A compute shader (shader packs): {@code samplers} also holds its storage images, {@code uniformBlocks} its storage blocks. */
+	public record Compute(String source, Map<String, Integer> uniformBlocks, Map<String, Integer> samplers, Set<String> storageImages,
+			Set<String> storageBuffers, Set<String> volumeSamplers, Set<String> cubeSamplers) {
 	}
 
 	private static final Pattern IMPORT = Pattern.compile("(?m)^[ \\t]*#moj_import[ \\t]*<([a-z0-9_.-]+):([^>]+)>.*$");
@@ -42,6 +48,13 @@ public final class ShaderTranslator {
 	/** {@code uniform sampler2D a, b;} (shader packs): one declaration per sampler, so each gets its binding. */
 	private static final Pattern SAMPLER_LIST = Pattern.compile(
 			"(?m)^([ \\t]*uniform[ \\t]+(?:(?:lowp|mediump|highp)[ \\t]+)?[iu]?sampler\\w+)[ \\t]+(\\w+(?:[ \\t]*,[ \\t]*\\w+)+)[ \\t]*;");
+
+	/** {@code layout(rgba16f) writeonly uniform image2D name;} (shader packs' storage images; several may share a line). */
+	private static final Pattern IMAGE = Pattern.compile(
+			"(?:layout[ \\t]*\\(([^)]*)\\)[ \\t]*)?((?:(?:readonly|writeonly|coherent|volatile|restrict)[ \\t]+)*)uniform[ \\t]+"
+					+ "((?:(?:readonly|writeonly|coherent|volatile|restrict|lowp|mediump|highp)[ \\t]+)*)([iu]?image\\w+)[ \\t]+(\\w+)[ \\t]*;");
+	/** {@code layout(std430) [qualifiers] buffer Name} (shader packs' storage buffers). */
+	private static final Pattern STORAGE_BLOCK = Pattern.compile("layout[ \\t]*\\([ \\t]*std430[ \\t]*\\)([^;{]*?)\\bbuffer[ \\t]+(\\w+)");
 
 	private ShaderTranslator() {
 	}
@@ -59,19 +72,12 @@ public final class ShaderTranslator {
 		Map<String, Integer> samplers = new LinkedHashMap<>();
 		Set<String> texelBuffers = new HashSet<>();
 		Set<String> cubeSamplers = new HashSet<>();
+		Set<String> images = new HashSet<>();
+		Set<String> storage = new HashSet<>();
+		Set<String> volumes = new HashSet<>();
 		int[] binding = {0};
 		for (String source : new String[] {vs, fs}) {
-			for (Matcher m = BLOCK.matcher(source); m.find(); ) {
-				blocks.computeIfAbsent(m.group(1), k -> binding[0]++);
-			}
-			for (Matcher m = SAMPLER.matcher(source); m.find(); ) {
-				samplers.computeIfAbsent(m.group(2), k -> binding[0]++);
-				if (m.group(1).endsWith("samplerBuffer")) {
-					texelBuffers.add(m.group(2));
-				} else if (m.group(1).contains("samplerCube")) {
-					cubeSamplers.add(m.group(2));
-				}
-			}
+			collect(source, binding, blocks, samplers, texelBuffers, cubeSamplers, images, storage, volumes);
 		}
 		Map<String, Integer> inputs = new LinkedHashMap<>();
 		for (int i = 0; i < vertexInputs.size(); i++) {
@@ -91,7 +97,47 @@ public final class ShaderTranslator {
 		fs = bind(fs, blocks, samplers);
 		vs = vs.replaceFirst("void[ \\t\\r\\n]+main[ \\t\\r\\n]*\\([ \\t\\r\\n]*(?:void)?[ \\t\\r\\n]*\\)", "void velo_vk_main()")
 				+ "\nvoid main() {\n    velo_vk_main();\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";
-		return new Program(header(defines) + vs, header(defines) + fs, blocks, samplers, texelBuffers, cubeSamplers, inputs, floatInputs);
+		return new Program(header(defines) + vs, header(defines) + fs, blocks, samplers, texelBuffers, cubeSamplers, inputs, floatInputs,
+				images, storage, volumes);
+	}
+
+	/** A shader pack's compute program: bindings numbered by name like {@link #translate}'s, set 0. */
+	public static Compute translateCompute(String source) {
+		String cs = splitSamplers(VERSION.matcher(source).replaceAll(""));
+		Map<String, Integer> blocks = new LinkedHashMap<>();
+		Map<String, Integer> samplers = new LinkedHashMap<>();
+		Set<String> cubes = new HashSet<>();
+		Set<String> images = new HashSet<>();
+		Set<String> storage = new HashSet<>();
+		Set<String> volumes = new HashSet<>();
+		collect(cs, new int[] {0}, blocks, samplers, new HashSet<>(), cubes, images, storage, volumes);
+		cs = bind(cs, blocks, samplers);
+		return new Compute("#version 450\n#define sampler velo_sampler\n" + cs, blocks, samplers, images, storage, volumes, cubes);
+	}
+
+	private static void collect(String source, int[] binding, Map<String, Integer> blocks, Map<String, Integer> samplers, Set<String> texelBuffers,
+			Set<String> cubeSamplers, Set<String> images, Set<String> storage, Set<String> volumes) {
+		for (Matcher m = BLOCK.matcher(source); m.find(); ) {
+			blocks.computeIfAbsent(m.group(1), k -> binding[0]++);
+		}
+		for (Matcher m = STORAGE_BLOCK.matcher(source); m.find(); ) {
+			blocks.computeIfAbsent(m.group(2), k -> binding[0]++);
+			storage.add(m.group(2));
+		}
+		for (Matcher m = SAMPLER.matcher(source); m.find(); ) {
+			samplers.computeIfAbsent(m.group(2), k -> binding[0]++);
+			if (m.group(1).endsWith("samplerBuffer")) {
+				texelBuffers.add(m.group(2));
+			} else if (m.group(1).contains("samplerCube")) {
+				cubeSamplers.add(m.group(2));
+			} else if (m.group(1).contains("3D")) {
+				volumes.add(m.group(2));
+			}
+		}
+		for (Matcher m = IMAGE.matcher(source); m.find(); ) {
+			samplers.computeIfAbsent(m.group(5), k -> binding[0]++);
+			images.add(m.group(5));
+		}
 	}
 
 	private static String header(Map<String, String> defines) {
@@ -213,6 +259,20 @@ public final class ShaderTranslator {
 			m.appendReplacement(out2, "layout(set = 0, binding = " + samplers.get(m.group(2)) + ") uniform " + m.group(1) + " " + m.group(2) + ";");
 		}
 		m.appendTail(out2);
-		return out2.toString();
+		m = STORAGE_BLOCK.matcher(out2.toString());
+		StringBuilder out3 = new StringBuilder();
+		while (m.find()) {
+			m.appendReplacement(out3, Matcher.quoteReplacement("layout(std430, set = 0, binding = " + blocks.get(m.group(2)) + ")" + m.group(1) + "buffer " + m.group(2)));
+		}
+		m.appendTail(out3);
+		m = IMAGE.matcher(out3.toString());
+		StringBuilder out4 = new StringBuilder();
+		while (m.find()) {
+			String format = m.group(1) == null || m.group(1).isBlank() ? "" : m.group(1).trim() + ", ";
+			m.appendReplacement(out4, Matcher.quoteReplacement("layout(" + format + "set = 0, binding = " + samplers.get(m.group(5)) + ") "
+					+ m.group(2) + "uniform " + m.group(3) + m.group(4) + " " + m.group(5) + ";"));
+		}
+		m.appendTail(out4);
+		return out4.toString();
 	}
 }

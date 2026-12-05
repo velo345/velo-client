@@ -456,6 +456,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook, VeloVkExtras.P
 				pass.setUniform(TranslatedProgram.BLOCK_NAME, e.program.ubo.currentBuffer().buffer());
 			}
 			pass.setUniform("VeloTerrainExtra", extra.currentBuffer().buffer());
+			renderer.storage().byName(e.program.tp).forEach(pass::setUniform);
 			GpuTextureView[] colors = swapColors.get(e.outputs);
 			boolean same = colors != null;
 			for (int i = 0; same && i < colors.length; i++) {
