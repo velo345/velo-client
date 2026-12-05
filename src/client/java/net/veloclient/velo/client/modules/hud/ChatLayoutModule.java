@@ -183,28 +183,34 @@ public final class ChatLayoutModule extends AbstractModule implements AnchoredHu
 	public void anchor(int screenWidth, int screenHeight) {
 		if (!position.placed()) {
 			int[] area = chatArea();
-			position.setAuto(0, Math.round(screenHeight - 40 - area[1] * position.scale()), screenWidth, screenHeight);
+			position.setAuto(0, Math.round(screenHeight - 40 - HotbarLayoutModule.chatLift() - area[1] * position.scale()), screenWidth, screenHeight);
 		}
 	}
 
 	/**
 	 * {left, top, scale, vanillaLeft, vanillaTop} for a screen of this size, or null when the chat stays where vanilla
-	 * draws it (module off, or not dragged and 100%).
+	 * draws it (not dragged, 100%, and no enlarged hotbar under it - also with this module off).
 	 */
 	public static float[] transform(int screenWidth, int screenHeight) {
 		ChatLayoutModule m = on();
+		// Hotbar Layout made the hotbar bigger at its own spot: the chat's own spot moves up with its hearts row
+		int lift = HotbarLayoutModule.chatLift();
 		if (m == null) {
-			return null;
+			if (lift == 0) {
+				return null;
+			}
+			int vanillaTop = screenHeight - 40 - chatArea()[1];
+			return new float[] {0, vanillaTop - lift, 1f, 0, vanillaTop};
 		}
 		float s = m.position.scale();
-		if (!m.position.placed() && Math.abs(s - 1f) < 0.001f) {
+		if (!m.position.placed() && Math.abs(s - 1f) < 0.001f && lift == 0) {
 			return null;
 		}
 		int[] area = chatArea();
 		int vanillaTop = screenHeight - 40 - area[1];
 		if (!m.position.placed()) {
 			// scaled around its bottom-left corner: it grows up and to the right, like vanilla's own chat
-			return new float[] {0, screenHeight - 40 - area[1] * s, s, 0, vanillaTop};
+			return new float[] {0, screenHeight - 40 - lift - area[1] * s, s, 0, vanillaTop};
 		}
 		int w = Math.round(area[0] * s);
 		int h = Math.round(area[1] * s);
@@ -213,8 +219,7 @@ public final class ChatLayoutModule extends AbstractModule implements AnchoredHu
 
 	/** {@link #transform} for the current window. */
 	public static float[] transform(int screenHeight) {
-		ChatLayoutModule m = on();
-		if (m == null) {
+		if (on() == null && HotbarLayoutModule.chatLift() == 0) {
 			return null;
 		}
 		return transform(MinecraftClient.getInstance().getWindow().getScaledWidth(), screenHeight);

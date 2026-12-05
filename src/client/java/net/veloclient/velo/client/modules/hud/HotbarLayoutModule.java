@@ -29,8 +29,15 @@ public final class HotbarLayoutModule extends AbstractModule implements Anchored
 
 	/** Hotbar (182) plus room for the offhand slot or attack indicator on either side (29 each). */
 	public static final int BOX_W = 240;
-	/** From the top of the hearts row (39 above the bottom) to the bottom of the hotbar. */
-	public static final int BOX_H = 39;
+	/** From the top of the armor row (49 above the bottom) to the bottom of the hotbar - the Edit HUD box holds all of it. */
+	public static final int BOX_H = 49;
+	/** From the top of the hearts row to the bottom of the hotbar: what the chat has to stay clear of. */
+	private static final int HEARTS_H = 39;
+	/**
+	 * How far (vanilla pixels) the parts vanilla draws above the bars - action bar, held item name - go down when the hotbar
+	 * sits in the upper half of the screen: right under the hotbar instead of off the top edge.
+	 */
+	private static final int BELOW_DY = 76;
 
 	private static HotbarLayoutModule instance;
 
@@ -90,6 +97,18 @@ public final class HotbarLayoutModule extends AbstractModule implements Anchored
 	 * (then {@link #pop} after the element).
 	 */
 	public static boolean push(DrawContext context) {
+		return push(context, false);
+	}
+
+	/**
+	 * {@link #push} for the parts vanilla draws above the bars (action bar, held item name): with the hotbar in the upper
+	 * half of the screen they go under it, so they never leave the screen.
+	 */
+	public static boolean pushAbove(DrawContext context) {
+		return push(context, true);
+	}
+
+	private static boolean push(DrawContext context, boolean above) {
 		HotbarLayoutModule m = instance;
 		if (m == null || !m.isEnabled()) {
 			return false;
@@ -101,8 +120,22 @@ public final class HotbarLayoutModule extends AbstractModule implements Anchored
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(t[0], t[1]);
 		context.getMatrices().scale(t[2], t[2]);
-		context.getMatrices().translate(-t[3], -t[4]);
+		boolean below = above && t[1] + BOX_H * t[2] / 2f < context.getScaledWindowHeight() / 2f;
+		context.getMatrices().translate(-t[3], -t[4] + (below ? BELOW_DY : 0));
 		return true;
+	}
+
+	/**
+	 * How far the chat's own spot goes up so it stays clear of an enlarged hotbar left at the bottom - vanilla keeps the
+	 * chat just above the hearts. 0 when the hotbar is off, moved, or not larger than vanilla's.
+	 */
+	public static int chatLift() {
+		HotbarLayoutModule m = instance;
+		if (m == null || !m.isEnabled() || m.position.placed()) {
+			return 0;
+		}
+		float s = m.position.scale();
+		return s > 1.001f ? (int) Math.ceil(HEARTS_H * (s - 1f)) : 0;
 	}
 
 	public static void pop(DrawContext context) {
@@ -131,6 +164,10 @@ public final class HotbarLayoutModule extends AbstractModule implements Anchored
 			return;
 		}
 		int bx = x + (BOX_W - 182) / 2;
+		for (int i = 0; i < 10; i++) {
+			sprite(context, i < 6 ? "hud/armor_full" : "hud/armor_empty", bx + i * 8, y, 9, 9);
+		}
+		y += 10;
 		for (int i = 0; i < 10; i++) {
 			sprite(context, "hud/heart/container", bx + i * 8, y, 9, 9);
 			sprite(context, i < 8 ? "hud/heart/full" : i == 8 ? "hud/heart/half" : "hud/heart/container", bx + i * 8, y, 9, 9);

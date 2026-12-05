@@ -117,8 +117,12 @@ public final class HudManager {
 				VanillaHudElements.HEALTH_BAR, VanillaHudElements.FOOD_BAR, VanillaHudElements.AIR_BAR, VanillaHudElements.MOUNT_HEALTH,
 				VanillaHudElements.INFO_BAR, VanillaHudElements.EXPERIENCE_LEVEL, VanillaHudElements.HELD_ITEM_TOOLTIP,
 				VanillaHudElements.SPECTATOR_TOOLTIP, VanillaHudElements.OVERLAY_MESSAGE}) {
+			// (the texts vanilla puts above the bars go under a hotbar that sits high on the screen)
+			boolean above = part.equals(VanillaHudElements.HELD_ITEM_TOOLTIP) || part.equals(VanillaHudElements.SPECTATOR_TOOLTIP)
+					|| part.equals(VanillaHudElements.OVERLAY_MESSAGE);
 			HudElementRegistry.replaceElement(part, vanilla -> (context, tickCounter) -> {
-				boolean moved = net.veloclient.velo.client.modules.hud.HotbarLayoutModule.push(context);
+				boolean moved = above ? net.veloclient.velo.client.modules.hud.HotbarLayoutModule.pushAbove(context)
+						: net.veloclient.velo.client.modules.hud.HotbarLayoutModule.push(context);
 				try {
 					vanilla.render(context, tickCounter);
 				} finally {

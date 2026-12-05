@@ -39,7 +39,7 @@ public abstract class HotbarLayoutMixin {
 	@com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "renderOverlayMessage", require = 0)
 	private void velo$actionBar(net.minecraft.client.gui.DrawContext context, net.minecraft.client.render.RenderTickCounter tick,
 			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
-		boolean moved = net.veloclient.velo.client.modules.hud.HotbarLayoutModule.push(context);
+		boolean moved = net.veloclient.velo.client.modules.hud.HotbarLayoutModule.pushAbove(context);
 		try {
 			original.call(context, tick);
 		} finally {
