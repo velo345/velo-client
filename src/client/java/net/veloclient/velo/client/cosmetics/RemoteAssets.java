@@ -7,7 +7,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
-import net.veloclient.velo.client.VeloClient;
+import net.veloclient.velo.VeloClient;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
