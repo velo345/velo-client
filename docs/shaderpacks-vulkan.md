@@ -130,6 +130,16 @@ How the shared code reaches 26.3 (so translator/runtime work on 26.2 carries ove
   (the terrain/entity wrappers would have to assign them - part of the 26.3 geometry work). gl_VertexID/InstanceID defines are
   injected by PackGpu (26.3's compiler doesn't).
 
+Merging shaders-r5 (checked 2026-12-05: merges without text conflicts, but breaks `:26.3:compileDevJava`):
+- r5 adds raw-Vulkan files on 26.2's `blaze3d.vulkan` internals (PackVk, PackCompute, PackImages, PackStorageBuffers,
+  PackTextures) and PackRenderer now creates its colour buffers through `PackVk.createTexture`. The renamed classes exist in
+  26.3 (`renderpearl.backend.vulkan.Vulkan*`), but their internals and the VeloShadersVk* accessor mixins are 26.2-only.
+  Either port PackVk for 26.3 (java263 twin) or exclude those files on 26.3 with stand-ins (PackVk.createTexture -> the
+  device's createTexture; compute/images/storage buffers off) and keep PackGpu.GEOMETRY-style flags for what's missing.
+- Rule for runtime code: never call `pass.bindTexture` / `pass.setPipeline` / `precompilePipeline` / `RenderPassDescriptor` /
+  `layout.withSampler` directly (r5's new `pass::bindTexture` and three `pass.bindTexture` calls) - use `PackGpu.*`.
+- Verify with `:26.2:compileDevJava :26.3:compileDevJava` after every merge (both compile the shared tree).
+
 Why not more (blockers):
 - 26.3 terrain: 26.3's Sodium draws into the pass the frame graph already opened (`renderLayer(..., RenderPass, OitStage)`), so a
   G-buffer pass of our own can't be opened there; replacing that pass's attachments breaks every other pipeline drawn into it

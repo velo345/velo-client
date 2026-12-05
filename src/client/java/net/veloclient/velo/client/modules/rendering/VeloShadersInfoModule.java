@@ -21,7 +21,13 @@ public final class VeloShadersInfoModule extends AbstractModule implements Confi
 			+ "also not in Velo's Vulkan mode or with VulkanMod.";
 
 	public VeloShadersInfoModule() {
-		super("velo-shaders", "Velo Shaders", NOTE, ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
+		super("velo-shaders-info", "Velo Shaders", NOTE, ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
+	}
+
+	// its own id and never restored: a saved "Velo Shaders on" from a 26.2 profile must not be switched off here
+	@Override
+	public boolean restoreEnabledStateOnLoad() {
+		return false;
 	}
 
 	@Override

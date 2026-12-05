@@ -61,6 +61,9 @@ public final class ModuleIcons {
 		if (moduleId.equals("low-latency")) {
 			return texture("input-sampler"); // same subject: input lag
 		}
+		if (moduleId.equals("velo-shaders-info")) {
+			return texture("velo-shaders"); // the note shown instead of Velo Shaders on versions without them
+		}
 		// by what really exists (core first, then the add-on jar): a stale id list once showed the missing-texture pattern
 		return RESOLVED.computeIfAbsent(moduleId, id -> {
 			try {
