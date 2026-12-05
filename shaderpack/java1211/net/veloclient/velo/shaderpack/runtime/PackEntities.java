@@ -156,7 +156,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook, VeloVkExtras.P
 	PackEntities(PackRenderer renderer, LoadedPack pack, PackTerrain terrain) {
 		this.renderer = renderer;
 		this.terrain = terrain;
-		this.extra = new MappableRingBuffer(() -> "Velo shader pack entities extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
+		this.extra = new MappableRingBuffer(() -> "Velo shader pack entities extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 80);
 		if (!VeloVkExtras.active()) {
 			return;
 		}
@@ -497,7 +497,9 @@ final class PackEntities implements ShaderPackTerrain.EntityHook, VeloVkExtras.P
 			extraFrame = frame;
 			extra.rotate();
 			try (GpuBufferSlice.MappedView view = extra.currentBuffer().map(false, true)) {
-				renderer.glProjection().invert(new org.joml.Matrix4f()).get(0, view.data().order(ByteOrder.nativeOrder()));
+				ByteBuffer extraData = view.data().order(ByteOrder.nativeOrder());
+				renderer.glProjection().invert(new org.joml.Matrix4f()).get(0, extraData);
+				renderer.writeScreen(extraData, 64);
 			}
 		}
 	}

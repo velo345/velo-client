@@ -168,7 +168,11 @@ Below 1.21.11 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) expl
   `shaderpack/java261/.../PackEntities` (Mojmap) are twins - change both. Fabulous graphics: entities draw into the
   entity target, not the main one - nothing is swapped there (vanilla look). With -Dvelo.packSky every game pass's label
   is looked up (string per pass on 1.21.11) - opt-in only. Offline: CoverageTool + a Velo-VK translate/shaderc step
-  (scratch copy, 512 KB LWJGL stack as in game): 76/76 wrapped entity/particle/weather/sky pairs of 6 packs compile.
+  (scratch copy, 512 KB LWJGL stack as in game), after the r5 merge: 80/80 wrapped entity/particle/weather/sky pairs and
+  83/83 screen passes of 6 packs (Complementary, BSL, Bliss, MakeUp, AstraLex, Kappa) compile. Not on 26.1/1.21.11 (PackVk/
+  PackCompute stand-ins in shaderpack/java261, PackGpu.LIMITS says so): compute programs (Complementary, BSL, Bliss, Photon,
+  Solas, Unbound, RVoxels, SDV have .csh), 3D/raw textures (Kappa, Photon), image and storage buffers - those passes are
+  skipped. VeloTerrainExtra is 80 bytes there too (VeloScreen after the matrix, as r5 made it).
 - 1.21.11 (shaders-allvk3): `build/generated/shaderpack1211` = shaderpack/java (minus PackEntities/PackTerrain/PackShadow) +
   shaderpack/java261's PackTerrain/PackShadow/PackEntities, renamed by `shaderpack/renames-1.21.11.txt` (26.1's compat renames,
   then Mojang -> Yarn: game classes, uniform-source calls such as `player.getAirSupply()` -> `getAir()`), plus

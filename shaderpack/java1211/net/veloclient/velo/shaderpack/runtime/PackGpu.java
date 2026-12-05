@@ -30,7 +30,7 @@ public final class PackGpu {
 	public static final boolean GEOMETRY = true;
 	/** Velo's Vulkan device compiles (and caches) the pipelines itself. */
 	public static final boolean SPIRV_CACHE = false;
-	public static final String LIMITS = "";
+	public static final String LIMITS = "on 1.21.11 (Velo's Vulkan) compute programs, 3D and raw textures, image and storage buffers need 26.2 (those passes are skipped)";
 
 	private PackGpu() {
 	}
