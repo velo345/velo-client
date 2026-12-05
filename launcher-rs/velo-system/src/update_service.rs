@@ -542,14 +542,14 @@ impl Updater {
         }
         let jars: Vec<(&str, &str, &Asset)> = release.mod_assets.iter().map(|(k, a)| (k.as_str(), release.version.as_str(), a)).collect();
         // `version` too: what launchers without per-jar versions read
-        self.record_game_jars(&jars, Some(&release.version))
+        self.record_game_jars(&jars, Some(&release.version), true)
     }
 
-    /// Notes downloaded jars in cache.properties: `jar.<key>` (its release), `jar.<key>.launcher` (this launcher took it
-    /// as its current one) and the asset ids; `all_version` replaces the shared `version` older launchers read. Jars
+    /// Notes downloaded jars in cache.properties: `jar.<key>` (its release), `jar.<key>.launcher` (with `settled`: this
+    /// launcher took it as its current one) and the asset ids; `all_version` replaces the shared `version` older launchers read. Jars
     /// without an entry of their own (written by older launchers) keep the shared version they had. Call holding
     /// [`crate::game_jars::lock`].
-    pub(crate) fn record_game_jars(&self, jars: &[(&str, &str, &Asset)], all_version: Option<&str>) -> Result<()> {
+    pub(crate) fn record_game_jars(&self, jars: &[(&str, &str, &Asset)], all_version: Option<&str>, settled: bool) -> Result<()> {
         let dir = self.game_jars_dir();
         let file = dir.join("cache.properties");
         let mut props = properties::load(&file).unwrap_or_default();
@@ -563,7 +563,9 @@ impl Updater {
         let mut ids = self.downloaded_asset_ids();
         for (key, version, asset) in jars {
             props.insert(format!("jar.{key}"), version.to_string());
-            props.insert(format!("jar.{key}.launcher"), self.env.app_version.clone());
+            if settled {
+                props.insert(format!("jar.{key}.launcher"), self.env.app_version.clone());
+            }
             let id = format!("{}:{}", asset.id, asset.updated_at);
             if !ids.contains(&id) {
                 ids.push(id);
@@ -598,9 +600,35 @@ impl Updater {
     }
 
     /// The Velo jar for Minecraft `key` to download: from the newest release at least as new as this launcher, else
-    /// (a launcher newer than every release) the newest there is. With its release version. None: no release has one.
-    pub fn game_jar_asset(&self, key: &str) -> Result<Option<(String, Asset)>> {
-        let list: Value = serde_json::from_str(&self.jar_release_list()?)?;
+    /// (a launcher newer than every release) the newest there is. With its release version and whether that is settled:
+    /// false when an older jar was taken without GitHub confirming there is no newer one (then the next Play asks again).
+    /// None: no release has one.
+    pub fn game_jar_asset(&self, key: &str) -> Result<Option<(String, Asset, bool)>> {
+        let (newer, older) = self.pick_game_jar(&self.jar_release_list()?, key)?;
+        if let Some((version, asset)) = newer {
+            return Ok(Some((version, asset, true)));
+        }
+        // the mirror is copied only after CI: on release day its list can lack this launcher's own release - GitHub has it
+        match self.github_releases().and_then(|body| self.pick_game_jar(&body, key)) {
+            Ok((Some((version, asset)), _)) => Ok(Some((version, asset, true))),
+            Ok((None, github_older)) => {
+                let best = match (older, github_older) {
+                    (Some(a), Some(b)) => Some(if compare(&b.0, &a.0).is_gt() { b } else { a }),
+                    (a, b) => a.or(b),
+                };
+                Ok(best.map(|(version, asset)| (version, asset, true)))
+            }
+            Err(e) => {
+                self.log(&format!("GitHub release list unavailable for a game jar ({e}) - taking the newest the Velo server lists"));
+                Ok(older.map(|(version, asset)| (version, asset, false)))
+            }
+        }
+    }
+
+    /// The newest jar for `key` in a release list at least as new as this launcher, and the newest older one.
+    #[allow(clippy::type_complexity)]
+    fn pick_game_jar(&self, body: &str, key: &str) -> Result<(Option<(String, Asset)>, Option<(String, Asset)>)> {
+        let list: Value = serde_json::from_str(body)?;
         let (mut newer, mut older): (Option<(String, Asset)>, Option<(String, Asset)>) = (None, None);
         for release in list.as_array().context("not a release list")? {
             if release.get("draft").and_then(Value::as_bool).unwrap_or(false) || text(release, "tag_name").unwrap_or("").starts_with(TEST_TAG) {
@@ -622,7 +650,7 @@ impl Updater {
                 }
             }
         }
-        Ok(newer.or(older))
+        Ok((newer, older))
     }
 
     /// Background launcher update: the installer-free one is unpacked and made next in line; only when that

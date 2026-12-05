@@ -31,7 +31,7 @@ pub fn ensure(updater: &Updater, version: &GameVersion, phase: &dyn Fn(&str), pr
     if !velo_core::mods::needs_download(env, version.id) {
         return Ok(false); // a prefetch got it while this waited
     }
-    let Some((release, asset)) = updater.game_jar_asset(version.id)? else {
+    let Some((release, asset, settled)) = updater.game_jar_asset(version.id)? else {
         if version.ordinal < ORDINAL_1_21_11 {
             log::info(format!("No release has a velo-client jar for Minecraft {} - launching without it", version.id));
             return Ok(false);
@@ -41,7 +41,7 @@ pub fn ensure(updater: &Updater, version: &GameVersion, phase: &dyn Fn(&str), pr
     updater.log(&format!("Game jar for {}: {} from release {release} ({} bytes)", version.id, asset.name, asset.size));
     std::fs::create_dir_all(updater.game_jars_dir())?;
     updater.download_asset(&asset, &updater.game_jars_dir().join(format!("{}.jar", version.id)), progress)?;
-    updater.record_game_jars(&[(version.id, release.as_str(), &asset)], None)?;
+    updater.record_game_jars(&[(version.id, release.as_str(), &asset)], None, settled)?;
     Ok(true)
 }
 
@@ -259,6 +259,7 @@ mod tests {
         let mirror = Arc::new(Mirror {
             files: vec![
                 (format!("{MIRROR}releases.json"), releases.to_string().into_bytes()),
+                ("https://api.github.test/releases".into(), releases.to_string().into_bytes()),
                 (format!("{MIRROR}v1.6.2/velo-client-1.6.2+26.2.jar"), old),
                 (format!("{MIRROR}v1.7.0/velo-client-1.7.0+26.2.jar"), new),
                 (format!("{MIRROR}v1.6.2/velo-client-1.2.0+mc1.8.9.jar"), legacy),
@@ -283,8 +284,8 @@ mod tests {
         let (u, mirror) = updater(&root, "1.7.0");
         let v26 = GameVersion::by_id("26.2").unwrap();
         // the right asset: newest release >= the launcher, no draft, no test tag, no sources jar; 1.8.9 by its own name
-        assert_eq!(u.game_jar_asset("26.2").unwrap().map(|(v, a)| (v, a.name)), Some(("1.7.0".into(), "velo-client-1.7.0+26.2.jar".into())));
-        assert_eq!(u.game_jar_asset("1.8.9").unwrap().map(|(_, a)| a.name), Some("velo-client-1.2.0+mc1.8.9.jar".into()));
+        assert_eq!(u.game_jar_asset("26.2").unwrap().map(|(v, a, _)| (v, a.name)), Some(("1.7.0".into(), "velo-client-1.7.0+26.2.jar".into())));
+        assert_eq!(u.game_jar_asset("1.8.9").unwrap().map(|(_, a, _)| a.name), Some("velo-client-1.2.0+mc1.8.9.jar".into()));
         assert_eq!(u.game_jar_asset("1.21.11").unwrap(), None);
         // an older launcher's cache: one shared version for every jar; a stale 1.21.11 jar must stay stale
         let dir = u.game_jars_dir();
@@ -344,6 +345,36 @@ mod tests {
         std::fs::remove_file(mods.join("velo-client-1.21.10.jar")).unwrap();
         std::fs::write(mods.join("velo-addons-1.21.11.jar.disabled"), b"a").unwrap();
         assert!(!is_current(&env, &mods, &version), "Addons present");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_mirror_without_the_new_release_does_not_pin_the_old_jar() {
+        let root = std::env::temp_dir().join(format!("velo-jar-lag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (mut u, _) = updater(&root, "1.7.0");
+        let (old, new) = (b"old 26.2 jar".to_vec(), b"the new 26.2 jar from 1.7.0".to_vec());
+        let mirror_list = serde_json::json!([{"tag_name": "v1.6.2", "draft": false, "assets": [asset("velo-client-1.6.2+26.2.jar", "1.6.2", &old)]}]);
+        let github_list = serde_json::json!([
+            {"tag_name": "v1.6.2", "draft": false, "assets": [asset("velo-client-1.6.2+26.2.jar", "1.6.2", &old)]},
+            {"tag_name": "v1.7.0", "draft": false, "assets": [asset("velo-client-1.7.0+26.2.jar", "1.7.0", &new)]}
+        ]);
+        let mut files = vec![
+            (format!("{MIRROR}releases.json"), mirror_list.to_string().into_bytes()),
+            (format!("{MIRROR}v1.6.2/velo-client-1.6.2+26.2.jar"), old.clone()),
+            (format!("{MIRROR}v1.7.0/velo-client-1.7.0+26.2.jar"), new.clone()),
+        ];
+        files.push(("https://api.github.test/releases".into(), github_list.to_string().into_bytes()));
+        u.http = Arc::new(Mirror { files: files.clone(), asked: Mutex::new(Vec::new()) });
+        let v26 = GameVersion::by_id("26.2").unwrap();
+        assert_eq!(u.game_jar_asset("26.2").unwrap().map(|(v, _, settled)| (v, settled)), Some(("1.7.0".into(), true)));
+        // GitHub unreachable too: the old jar is used, but not settled - the next Play asks again
+        let (mut lagging, _) = updater(&root.join("b"), "1.7.0");
+        files.pop();
+        lagging.http = Arc::new(Mirror { files, asked: Mutex::new(Vec::new()) });
+        assert!(ensure(&lagging, &v26, &|_| {}, &|_| {}).unwrap());
+        assert_eq!(std::fs::read(lagging.game_jars_dir().join("26.2.jar")).unwrap(), old);
+        assert!(velo_core::mods::needs_download(&lagging.env, "26.2"), "an unconfirmed older jar stays open for the next Play");
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -17,8 +17,9 @@ real Windows / macOS), the server flag (the kill switch, flipped only after the 
 The native launcher downloads a version's jar on its first Play (`velo-system game_jars::ensure`: mirror `releases.json` first,
 GitHub after, resumable, SHA-256 checked, into `updates/gamejars`, one version per `jar.<mc>` entry in `cache.properties`) and
 prefetches the last played version 8 s after every start. So every release MUST attach `velo-client-<v>+<mc>.jar` for every
-version in `versions/` and run `mirror_release.sh`. In mode `native` the Java app zip is built with `-PgameJars=legacy` (the bridge
-needs none); a Java fallback after a failed hop only has the jars its background update downloaded. Tester builds bundle everything.
+version in `versions/` and run `mirror_release.sh`. The Java app zip still bundles all jars (~360 MB): `-PgameJars=legacy`
+(slim-updates branch) would make it ~30 MB, but the Java launcher can't download a missing jar and players run Java until the
+engine flag flips, so it is the owner's call (e.g. flip the flag right at release). Tester builds bundle everything.
 
 ## 1. The switch
 
