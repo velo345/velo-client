@@ -89,6 +89,10 @@ pub fn list_all(env: &Env) -> Vec<CapeEntry> {
             let Some(item) = source_item_id(entry) else {
                 return true;
             };
+            if item.starts_with("custom:") {
+                // a Community cloak, worn by reference (the server checks it may be shown)
+                return true;
+            }
             if !services.wallet_loaded() {
                 return Some(entry.id.as_str()) == equipped.as_deref();
             }
@@ -188,6 +192,26 @@ pub fn import_png(env: &Env, name: &str, png_file: &Path, preset: CapePhysicsPre
 
 /// Imports a texture already in the 64 x 32 layout (a square one is a cloak on top and its elytra below).
 pub fn import_texture(env: &Env, name: &str, texture: &RgbaImage, preset: CapePhysicsPresetData) -> Result<CapeEntry> {
+    import_texture_as(env, name, texture, preset, None)
+}
+
+/// A Community cloak (another player's approved upload) into the library: `reference` is its `custom:<hash>`, kept as
+/// the bundle's sourceItemId - wearing it publishes that reference, no upload of our own.
+pub fn import_community(env: &Env, name: &str, bytes: &[u8], animated: bool, reference: &str) -> Result<CapeEntry> {
+    if animated {
+        return import_animated_gif(env, name, bytes, CapePhysicsPresetData::default(), Some(reference));
+    }
+    let image = image::load_from_memory(bytes).map_err(|e| anyhow!("Not a readable cloak: {e}"))?.to_rgba8();
+    import_texture_as(env, name, &image, CapePhysicsPresetData::default(), Some(reference))
+}
+
+fn import_texture_as(
+    env: &Env,
+    name: &str,
+    texture: &RgbaImage,
+    preset: CapePhysicsPresetData,
+    source_item_id: Option<&str>,
+) -> Result<CapeEntry> {
     let (width, height) = texture.dimensions();
     let combined = height == width;
     if width < TEXTURE_WIDTH || width > MAX_TEXTURE_WIDTH || width % TEXTURE_WIDTH != 0 || (!combined && height * 2 != width) {
@@ -200,7 +224,7 @@ pub fn import_texture(env: &Env, name: &str, texture: &RgbaImage, preset: CapePh
     if let Some(bottom) = &bottom {
         entries.push(("elytra.png", bottom));
     }
-    let (id, bundle) = write_bundle(env, name, &entries, preset, None, false)?;
+    let (id, bundle) = write_bundle(env, name, &entries, preset, source_item_id, false)?;
     Ok(CapeEntry { id, name: name.to_string(), bundle_file: bundle, physics_preset: preset, animated: false })
 }
 
@@ -262,6 +286,40 @@ pub fn replace_gif(entry: &CapeEntry, gif: &[u8]) -> Result<()> {
             }
             zip.start_file(e.name().to_string(), SimpleFileOptions::default())?;
             std::io::copy(&mut e, &mut zip)?;
+        }
+        zip.finish()?;
+        Ok(())
+    };
+    if let Err(e) = run() {
+        let _ = files::delete_if_exists(&temp);
+        return Err(e);
+    }
+    std::fs::rename(&temp, file)?;
+    Ok(())
+}
+
+/// Renames a cloak in place: only meta.json's name changes (art, physics and id stay).
+pub fn rename(entry: &CapeEntry, name: &str) -> Result<()> {
+    let file = &entry.bundle_file;
+    let temp = file.with_file_name(format!("{}.tmp", files::name(file)));
+    let run = || -> Result<()> {
+        let mut old = open_zip(file)?;
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&temp)?);
+        for i in 0..old.len() {
+            let mut e = old.by_index(i)?;
+            let entry_name = e.name().to_string();
+            zip.start_file(entry_name.clone(), SimpleFileOptions::default())?;
+            if entry_name == "meta.json" {
+                let mut text = String::new();
+                e.read_to_string(&mut text)?;
+                let mut meta: Value = serde_json::from_str(&text).unwrap_or_else(|_| Value::Object(Map::new()));
+                if let Some(object) = meta.as_object_mut() {
+                    object.insert("name".into(), Value::String(name.to_string()));
+                }
+                zip.write_all(gson::to_string(&meta)?.as_bytes())?;
+            } else {
+                std::io::copy(&mut e, &mut zip)?;
+            }
         }
         zip.finish()?;
         Ok(())

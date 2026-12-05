@@ -7,6 +7,7 @@ pub mod auras;
 pub mod badges;
 pub mod builtins;
 pub mod cape_library;
+pub mod cloak_uploads;
 pub mod client_import;
 pub mod datapacks;
 pub mod emotes;

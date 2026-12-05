@@ -13,7 +13,7 @@ use crate::{res, widgets};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
-use velo_core::data::{auras, cape_library, emotes, kill_fx, name_style_setting, pets, skin_library, store_items, wear, wings};
+use velo_core::data::{auras, cape_library, cloak_uploads, emotes, kill_fx, name_style_setting, pets, skin_library, store_items, wear, wings};
 use velo_core::shared::fx_colors;
 use velo_ui::glass::glass;
 use velo_ui::prelude::*;
@@ -71,6 +71,18 @@ struct State {
     wheel_slot: usize,
     selected_skin: Option<String>,
     cape_filter: usize,
+    /// 0 Velo Cloaks, 1 My Uploads, 2 Community.
+    cape_tab: usize,
+    /// Your uploads from the server (None = load them), and Community for "sort|query".
+    uploads: Option<Vec<cloak_uploads::Upload>>,
+    uploads_loading: bool,
+    community: Option<(String, Vec<cloak_uploads::Community>)>,
+    community_loading: bool,
+    community_error: Option<String>,
+    community_sort: &'static str,
+    community_query: String,
+    search_field: Option<NodeId>,
+    search_focus: bool,
     motion: usize,
     full_look: bool,
     /// The last few 3D previews (access order), so a rebuild doesn't drop back to the placeholder.
@@ -108,6 +120,16 @@ impl Default for State {
             wheel_slot: 0,
             selected_skin: None,
             cape_filter: 0,
+            cape_tab: 0,
+            uploads: None,
+            uploads_loading: false,
+            community: None,
+            community_loading: false,
+            community_error: None,
+            community_sort: "new",
+            community_query: String::new(),
+            search_field: None,
+            search_focus: false,
             motion: 0,
             full_look: true,
             viewers: Vec::new(),
@@ -1360,6 +1382,11 @@ fn refresh_viewer(ui: &mut Ui) {
 /// The item that was just clicked is the selected one in this build: a left click wears it (unless it's worn
 /// already), a right click opens its menu. Returns an empty placeholder.
 fn action_bar(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, delete: Option<Action>) -> NodeId {
+    action_bar_with(ui, name, equipped, toggle, delete, Vec::new())
+}
+
+/// Same, with more entries in the menu before Delete (My Uploads: rename, visible to others).
+fn action_bar_with(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, delete: Option<Action>, extras: Vec<MenuItem>) -> NodeId {
     if with(|s| std::mem::take(&mut s.equip_now)) && !equipped {
         let toggle = toggle.clone();
         ui.run_later(move |ui| toggle(ui));
@@ -1374,6 +1401,7 @@ fn action_bar(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, delete: O
                 // the item is selected now: its settings are open in the panel
                 items.push(MenuItem::new("Edit properties"));
             }
+            items.extend(extras.iter().cloned());
             if let Some(delete) = delete.clone() {
                 items.push(MenuItem::separator());
                 let mut remove = MenuItem::new("Delete").action(move |ui| delete(ui));
@@ -1453,7 +1481,12 @@ fn upload_cape(ui: &mut Ui, page: NodeId) {
             },
             move |ui, done| match done {
                 Ok(()) => {
-                    toasts::show(ui, page, "check", "#3DDC97", &format!("\"{name}\" added to your cloaks"));
+                    toasts::show(ui, page, "check", "#3DDC97", &format!("\"{name}\" added - it's in review for Community"));
+                    // My Uploads sends it to the server (review) on its next sync
+                    with(|s| {
+                        s.cape_tab = 1;
+                        s.uploads = None;
+                    });
                     refresh(ui, page);
                 }
                 Err(message) => error(ui, "Upload failed", &message),
@@ -1462,11 +1495,281 @@ fn upload_cape(ui: &mut Ui, page: NodeId) {
     });
 }
 
+const CAPE_TABS: [&str; 3] = ["Velo Cloaks", "My Uploads", "Community"];
+
+/// Loads (and syncs) your uploads once per Locker visit; the page redraws when they're in.
+fn ensure_uploads(ui: &mut Ui, page: NodeId) {
+    if with(|s| s.uploads.is_some() || s.uploads_loading) || app().session().is_none() {
+        return;
+    }
+    with(|s| s.uploads_loading = true);
+    let env = app().env.clone();
+    let plus = app().net.store.is_plus_cached();
+    widgets::background(ui, move || cloak_uploads::sync(&env, plus, true).ok(), move |ui, list| {
+        with(|s| {
+            s.uploads_loading = false;
+            s.uploads = Some(list.unwrap_or_default());
+        });
+        refresh(ui, page);
+    });
+}
+
+/// Loads a Community page for the current sort + search (again only when they change).
+fn ensure_community(ui: &mut Ui, page: NodeId) {
+    let key = with(|s| format!("{}|{}", s.community_sort, s.community_query.trim()));
+    if with(|s| s.community_loading || s.community.as_ref().is_some_and(|(k, _)| *k == key)) {
+        return;
+    }
+    with(|s| s.community_loading = true);
+    let env = app().env.clone();
+    let (sort, query) = with(|s| (s.community_sort, s.community_query.clone()));
+    widgets::background(ui, move || cloak_uploads::community(&env, sort, &query).map_err(|e| e.to_string()), move |ui, result| {
+        with(|s| {
+            s.community_loading = false;
+            match result {
+                Ok(list) => {
+                    s.community = Some((key, list));
+                    s.community_error = None;
+                }
+                Err(e) => {
+                    s.community = Some((key, Vec::new()));
+                    s.community_error = Some(e);
+                }
+            }
+        });
+        let focus = with(|s| s.search_focus);
+        refresh(ui, page);
+        if focus {
+            if let Some(field) = with(|s| s.search_field) {
+                if ui.exists(field) {
+                    ui.request_focus(field);
+                    let n = ui.get_text(field).chars().count();
+                    ui.position_caret(field, n);
+                }
+            }
+        }
+    });
+}
+
+/// The segmented switch under the title: Velo Cloaks N | My Uploads N | Community.
+fn cape_switch(ui: &mut Ui, page: NodeId, tab: usize, counts: [usize; 2]) -> NodeId {
+    let bar = ui.hbox(0.0, &[]);
+    ui.add_class(bar, "segment-bar");
+    ui.set_max_width(bar, USE_PREF_SIZE);
+    for (i, name) in CAPE_TABS.into_iter().enumerate() {
+        let label = if i < 2 { format!("{name}  {}", counts[i]) } else { name.to_string() };
+        let b = widgets::button(ui, &label, &["segmented-button"]);
+        if i == tab {
+            ui.add_class(b, "segmented-button-active");
+        }
+        ui.on_action(b, move |ui, _| {
+            with(|s| {
+                s.cape_tab = i;
+                s.equip_requested = false;
+                s.menu_requested = None;
+            });
+            refresh(ui, page);
+        });
+        ui.add(bar, b);
+    }
+    bar
+}
+
+fn chip(ui: &mut Ui, text: &str, active: bool, on: Action) -> NodeId {
+    let chip = ui.button(text);
+    ui.set_classes(chip, &["button", "fchip"]);
+    if active {
+        ui.add_class(chip, "fchip-active");
+    }
+    ui.on_action(chip, move |ui, _| on(ui));
+    chip
+}
+
+/// A small pill on a cloak picture (review state, or the ✦ of an animated cloak).
+fn pill(ui: &mut Ui, text: &str, color: &str) -> NodeId {
+    let label = ui.label(text);
+    ui.set_style(
+        label,
+        &format!("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: {color}; -fx-background-color: {color}26; -fx-border-color: {color}80; -fx-background-radius: 999; -fx-border-radius: 999; -fx-padding: 1 7 1 7;"),
+    );
+    ui.set_mouse_transparent(label, true);
+    label
+}
+
+/// Puts the marks on a cell's picture: status top left, ✦ top right, and for a locked animated cloak a veil with a
+/// lock and "Velo+ shows animated cloaks".
+fn mark(ui: &mut Ui, art: NodeId, status: Option<(&str, &str)>, animated: bool, locked: bool) {
+    if locked {
+        let lock = icons::icon(ui, "lock", 18.0, Rgba::web("#E4E4EA"));
+        let text = ui.label("Velo+ shows animated cloaks");
+        ui.set_style(text, "-fx-font-size: 10px; -fx-text-fill: #E4E4EA;");
+        ui.set_wrap_text(text, true);
+        ui.set_text_alignment(text, TextAlignment::Center);
+        let veil = ui.vbox(4.0, &[lock, text]);
+        ui.set_alignment(veil, Pos::Center);
+        ui.set_style(veil, "-fx-background-color: rgba(11,11,16,0.62); -fx-background-radius: 8; -fx-padding: 6;");
+        ui.set_mouse_transparent(veil, true);
+        ui.add(art, veil);
+    }
+    if let Some((text, color)) = status {
+        let p = pill(ui, text, color);
+        ui.add(art, p);
+        ui.set_child_alignment(p, Pos::TopLeft);
+        ui.set_margin(p, (6.0, 0.0, 0.0, 6.0));
+    }
+    if animated {
+        let p = pill(ui, "✦", if locked { "#E9C65A" } else { "#E9D27A" });
+        ui.add(art, p);
+        ui.set_child_alignment(p, Pos::TopRight);
+        ui.set_margin(p, (6.0, 6.0, 0.0, 0.0));
+    }
+}
+
+fn rename_dialog(ui: &mut Ui, page: NodeId, cape: cape_library::CapeEntry, upload: Option<cloak_uploads::Upload>) {
+    let field = ui.text_field(&cape.name);
+    let dialog = Dialog {
+        alert_type: AlertType::Confirmation,
+        title: "Rename cloak".into(),
+        header_text: Some(if upload.as_ref().is_some_and(|u| u.approved()) {
+            "The name shows in Community too - a new name is reviewed again".into()
+        } else {
+            "Give your cloak a name".into()
+        }),
+        content: Some(field),
+        buttons: vec![ButtonType::ok(), ButtonType::cancel()],
+        ..Default::default()
+    };
+    let handle = ui.build_dialog(dialog);
+    handle.set_on_result(move |ui, result| {
+        let name: String = ui.get_text(field).trim().chars().take(32).collect();
+        if !result.is_some_and(|b| b == ButtonType::ok()) || name.is_empty() || name == cape.name {
+            return;
+        }
+        let env = app().env.clone();
+        let (cape, upload, n) = (cape.clone(), upload.clone(), name.clone());
+        widgets::background(
+            ui,
+            move || -> Result<(), String> {
+                cape_library::rename(&cape, &n).map_err(|e| e.to_string())?;
+                if let Some(u) = upload {
+                    let _ = cloak_uploads::rename(&env, &u.hash, &n);
+                }
+                Ok(())
+            },
+            move |ui, done| {
+                match done {
+                    Ok(()) => toasts::show(ui, page, "check", "#3DDC97", &format!("Renamed to \"{name}\"")),
+                    Err(e) => error(ui, "Rename failed", &e),
+                }
+                with(|s| s.uploads = None);
+                refresh(ui, page);
+            },
+        );
+    });
+    ui.show_dialog(app().shell().win, &handle);
+    ui.request_focus(field);
+}
+
+/// Wears a Community cloak: downloads it into the library once, then it's an ordinary equip.
+fn wear_community(ui: &mut Ui, page: NodeId, cloak: cloak_uploads::Community) {
+    if cloak.animated && !app().net.store.is_plus_cached() {
+        toasts::show(ui, page, "info", "#E9C65A", "Animated Community cloaks are part of Velo+");
+        app().navigate(ui, "plus");
+        return;
+    }
+    toasts::show(ui, page, "check", "#3DDC97", &format!("Getting \"{}\"...", cloak.name));
+    let env = app().env.clone();
+    let name = cloak.name.clone();
+    widgets::background(
+        ui,
+        move || {
+            let entry = cloak_uploads::fetch_community(&env, &cloak).map_err(|e| e.to_string())?;
+            cape_library::equip(&env, &entry.id).map_err(|e| e.to_string())?;
+            Ok::<String, String>(entry.id)
+        },
+        move |ui, done| match done {
+            Ok(id) => {
+                with(|s| s.selected_cape = Some(id));
+                toasts::show(ui, page, "check", "#3DDC97", &format!("Wearing \"{name}\""));
+                refresh(ui, page);
+            }
+            Err(e) => error(ui, "Couldn't wear it", &e),
+        },
+    );
+}
+
+fn report_community(ui: &mut Ui, page: NodeId, cloak: cloak_uploads::Community) {
+    let text = format!("Report \"{}\" to the Velo team? Staff look at it again and take it down if it breaks the rules.", cloak.name);
+    kit::confirm(ui, "Report cloak", &text, move |ui| {
+        let env = app().env.clone();
+        let hash = cloak.hash.clone();
+        widgets::background(ui, move || cloak_uploads::report(&env, &hash, "Reported from the launcher Locker").map_err(|e| e.to_string()), move |ui, done| {
+            match done {
+                Ok(()) => toasts::show(ui, page, "check", "#3DDC97", "Reported - thanks"),
+                Err(e) => error(ui, "Report failed", &e),
+            }
+        });
+    });
+}
+
+fn community_cell(ui: &mut Ui, page: NodeId, cloak: &cloak_uploads::Community, worn: bool, locked: bool) -> NodeId {
+    let spin = kit::spinner(ui, 20.0);
+    let art_node = ui.stack(&[spin]);
+    let (click, right) = (cloak.clone(), cloak.clone());
+    let node = cell(
+        ui,
+        art_node,
+        CellSpec { accent: if locked { "#E9C65A" } else { "#a78bfa" }, name: &cloak.name, equipped: worn, picture_width: None },
+        Rc::new(move |ui| {
+            // right click: wear / report; left click: wear
+            if let Some((x, y)) = with(|s| s.menu_requested.take()) {
+                with(|s| s.equip_requested = false);
+                let c = click.clone();
+                let r = right.clone();
+                let mut items = vec![MenuItem::new(if locked { "Get Velo+ to wear it" } else { "Wear" }).action(move |ui| wear_community(ui, page, c.clone()))];
+                items.push(MenuItem::separator());
+                let mut report = MenuItem::new("Report").action(move |ui| report_community(ui, page, r.clone()));
+                report.style_classes.push("menu-item-danger".into());
+                items.push(report);
+                ui.show_context_menu(app().shell().win, &items, x, y);
+                return;
+            }
+            with(|s| s.equip_requested = false);
+            wear_community(ui, page, click.clone());
+        }),
+        None,
+    );
+    let by = if cloak.uploader.is_empty() { format!("{} worn", cloak.worn) } else { format!("by {} · {} worn", cloak.uploader, cloak.worn) };
+    widgets::tooltip(ui, node, &by);
+    // the server's front still (100 x 160) - never the full GIF in a grid
+    let env = app().env.clone();
+    let hash = cloak.hash.clone();
+    widgets::background(ui, move || cloak_uploads::thumbnail(&env, &hash).ok(), move |ui, bytes| {
+        if !ui.exists(art_node) {
+            return;
+        }
+        let Some(image) = bytes.as_deref().and_then(Image::from_bytes) else { return };
+        let view = ui.image_view(Some(image));
+        ui.set_fit_height(view, 96.0);
+        ui.set_preserve_ratio(view, true);
+        ui.set_smooth(view, false);
+        ui.rebuild(art_node, &[view]);
+    });
+    if let Some(art_box) = ui.children(node).first().copied() {
+        mark(ui, art_box, None, cloak.animated, locked);
+    }
+    node
+}
+
 fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let env = app().env.clone();
-    let capes = cape_library::list_all(&env);
+    let all = cape_library::list_all(&env);
     let equipped = cape_library::equipped_cape_id(&env);
     let selected = selected_cape_id();
+    let plus = app().net.store.is_plus_cached();
+    let tab = with(|s| s.cape_tab);
+    let velo: Vec<_> = all.iter().filter(|c| !cloak_uploads::is_own(c) && !cloak_uploads::is_community(c)).cloned().collect();
+    let own: Vec<_> = all.iter().filter(|c| cloak_uploads::is_own(c)).cloned().collect();
     let import = ui.button("Upload");
     let glyph = icons::icon(ui, "upload", 14.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(import, Some(glyph));
@@ -1474,83 +1777,173 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     widgets::tooltip(ui, import, "Upload your own cloak: a cloak texture, or any picture or GIF");
     ui.on_action(import, move |ui, _| upload_cape(ui, page));
     let more = store_link(ui, "Get more");
-    let panel = panel_shell(ui, "Cloaks", capes.len(), &[import, more]);
+    let panel = panel_shell(ui, "Cloaks", velo.len() + own.len(), &[import, more]);
+    let switch = cape_switch(ui, page, tab, [velo.len(), own.len()]);
     let filters = ui.hbox(6.0, &[]);
     let filter = with(|s| s.cape_filter);
     for (i, name) in ["All", "Animated", "Static"].into_iter().enumerate() {
-        let chip = ui.button(name);
-        ui.set_classes(chip, &["button", "fchip"]);
-        if filter == i {
-            ui.add_class(chip, "fchip-active");
-        }
-        ui.on_action(chip, move |ui, _| {
-            with(|s| s.cape_filter = i);
-            refresh(ui, page);
-        });
-        ui.add(filters, chip);
-    }
-    let grid = tiles::grid(ui, 118.0, 10.0);
-    // your own cloak, up front
-    let hint = ui.label("Any picture or GIF");
-    ui.set_style(hint, "-fx-font-size: 10px; -fx-text-fill: #8A8A96;");
-    let arrow = icons::icon(ui, "upload", 26.0, Rgba::web("#5ac8ff"));
-    let upload_art = ui.vbox(6.0, &[arrow, hint]);
-    ui.set_alignment(upload_art, Pos::Center);
-    let own = cell(
-        ui,
-        upload_art,
-        CellSpec { accent: "#5ac8ff", name: "Your own cloak", equipped: false, picture_width: None },
-        Rc::new(move |ui| upload_cape(ui, page)),
-        None,
-    );
-    ui.add(grid, own);
-    let x = cross(ui);
-    let none = cell(
-        ui,
-        x,
-        CellSpec { accent: "#000000", name: "No cloak", equipped: equipped.is_none(), picture_width: None },
-        Rc::new(move |ui| {
-            with(|s| {
-                s.equip_requested = false;
-                s.menu_requested = None;
-                s.selected_cape = None;
-            });
-            let _ = cape_library::unequip(&app().env);
-            refresh(ui, page);
-        }),
-        Some(Rc::new(|_| with(|s| s.preview_cape = Some(String::new())))),
-    );
-    ui.add(grid, none);
-    install_hover_reset(ui, grid);
-    for cape in &capes {
-        if filter == 1 && !cape.animated || filter == 2 && cape.animated {
-            continue;
-        }
-        let spin = kit::spinner(ui, 20.0);
-        let art_node = ui.stack(&[spin]);
-        let (click, hover) = (cape.id.clone(), cape.id.clone());
-        let node = cell(
+        let c = chip(
             ui,
-            art_node,
-            CellSpec {
-                accent: "#5ac8ff",
-                name: &cape.name,
-                equipped: equipped.as_ref() == Some(&cape.id),
-                picture_width: None,
-            },
+            name,
+            filter == i,
             Rc::new(move |ui| {
-                with(|s| s.selected_cape = Some(click.clone()));
+                with(|s| s.cape_filter = i);
                 refresh(ui, page);
             }),
-            Some(Rc::new(move |_| with(|s| s.preview_cape = Some(hover.clone())))),
         );
-        let source = library_frames(cape);
-        cosmetic_ui::card_picture(ui, art_node, node, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, 96.0, source, cape.animated, None);
-        ui.add(grid, node);
+        ui.add(filters, c);
+    }
+    let show = move |animated: bool| !(filter == 1 && !animated || filter == 2 && animated);
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    install_hover_reset(ui, grid);
+    let mut uploads_now: Vec<cloak_uploads::Upload> = Vec::new();
+    match tab {
+        1 => {
+            ensure_uploads(ui, page);
+            uploads_now = with(|s| s.uploads.clone()).unwrap_or_default();
+            // the Upload tile always first
+            let hint = ui.label("Any picture or GIF");
+            ui.set_style(hint, "-fx-font-size: 10px; -fx-text-fill: #8A8A96;");
+            let arrow = icons::icon(ui, "upload", 26.0, Rgba::web("#5ac8ff"));
+            let upload_art = ui.vbox(6.0, &[arrow, hint]);
+            ui.set_alignment(upload_art, Pos::Center);
+            let own_cell = cell(
+                ui,
+                upload_art,
+                CellSpec { accent: "#5ac8ff", name: "Upload", equipped: false, picture_width: None },
+                Rc::new(move |ui| {
+                    with(|s| {
+                        s.equip_requested = false;
+                        s.menu_requested = None;
+                    });
+                    upload_cape(ui, page)
+                }),
+                None,
+            );
+            ui.add(grid, own_cell);
+            let loaded = with(|s| s.uploads.is_some());
+            for cape in own.iter().filter(|c| show(c.animated)) {
+                let status = cloak_uploads::status_of(cape, &uploads_now).map(|u| {
+                    if u.approved() {
+                        ("Approved", "#3DDC97")
+                    } else if u.rejected() {
+                        ("Rejected", "#FF6B6B")
+                    } else {
+                        ("In review", "#E9B949")
+                    }
+                });
+                let status = status.or_else(|| (loaded && app().session().is_some() && (!cape.animated || plus)).then_some(("Uploading", "#9A9AA6")));
+                let node = library_cell(ui, page, cape, equipped.as_ref() == Some(&cape.id), "#5ac8ff");
+                if let Some(art) = ui.children(node).first().copied() {
+                    mark(ui, art, status, cape.animated, cape.animated && !plus);
+                }
+                if let Some(u) = cloak_uploads::status_of(cape, &uploads_now).filter(|u| u.rejected()) {
+                    widgets::tooltip(ui, node, &format!("Rejected: {}", u.reason.clone().unwrap_or_else(|| "not for Community".into())));
+                }
+                ui.add(grid, node);
+            }
+        }
+        2 => {
+            ensure_community(ui, page);
+            let worn_ref = equipped.as_ref().and_then(|id| all.iter().find(|c| &c.id == id)).and_then(cape_library::source_item_id);
+            let (list, error_text, loading) =
+                with(|s| (s.community.as_ref().map(|(_, l)| l.clone()).unwrap_or_default(), s.community_error.clone(), s.community_loading));
+            for cloak in list.iter().filter(|c| show(c.animated)) {
+                let node = community_cell(ui, page, cloak, worn_ref.as_deref() == Some(cloak.cape_id.as_str()), cloak.animated && !plus);
+                ui.add(grid, node);
+            }
+            if list.is_empty() {
+                let text = if loading {
+                    "Loading Community cloaks...".to_string()
+                } else if let Some(e) = error_text {
+                    e
+                } else if with(|s| s.community_query.trim().is_empty()) {
+                    "No Community cloaks yet - approved uploads that players share show up here".to_string()
+                } else {
+                    "Nothing found".to_string()
+                };
+                let note = muted(ui, &text);
+                ui.set_wrap_text(note, true);
+                ui.add(grid, note);
+            }
+        }
+        _ => {
+            let x = cross(ui);
+            let none = cell(
+                ui,
+                x,
+                CellSpec { accent: "#000000", name: "No cloak", equipped: equipped.is_none(), picture_width: None },
+                Rc::new(move |ui| {
+                    with(|s| {
+                        s.equip_requested = false;
+                        s.menu_requested = None;
+                        s.selected_cape = None;
+                    });
+                    let _ = cape_library::unequip(&app().env);
+                    refresh(ui, page);
+                }),
+                Some(Rc::new(|_| with(|s| s.preview_cape = Some(String::new())))),
+            );
+            ui.add(grid, none);
+            for cape in velo.iter().filter(|c| show(c.animated)) {
+                let node = library_cell(ui, page, cape, equipped.as_ref() == Some(&cape.id), "#5ac8ff");
+                ui.add(grid, node);
+            }
+        }
     }
     let list = scroll(ui, grid);
-    ui.add_all(panel, &[filters, list]);
-    if let Some(chosen) = capes.iter().find(|c| selected.as_ref() == Some(&c.id)).cloned() {
+    let controls = ui.hbox(8.0, &[filters]);
+    ui.set_alignment(controls, Pos::CenterLeft);
+    if tab == 2 {
+        let sort = with(|s| s.community_sort);
+        let newest = chip(
+            ui,
+            "Newest",
+            sort == "new",
+            Rc::new(move |ui| {
+                with(|s| s.community_sort = "new");
+                refresh(ui, page);
+            }),
+        );
+        let popular = chip(
+            ui,
+            "Popular",
+            sort == "popular",
+            Rc::new(move |ui| {
+                with(|s| s.community_sort = "popular");
+                refresh(ui, page);
+            }),
+        );
+        let spacer = widgets::hspacer(ui);
+        let search = ui.text_field(&with(|s| s.community_query.clone()));
+        ui.set_prompt_text(search, "Search cloaks or players");
+        ui.set_pref_width(search, 180.0);
+        with(|s| s.search_field = Some(search));
+        ui.listen(search, Prop::Focused, |ui, f| {
+            let focused = ui.is_focused(f);
+            with(|s| s.search_focus = focused);
+        });
+        let pause = ui.pause_transition(350.0);
+        ui.set_on_finished(pause, move |ui| {
+            if let Some(field) = with(|s| s.search_field) {
+                if ui.exists(field) {
+                    let typed: String = ui.get_text(field).chars().take(40).collect();
+                    with(|s| s.community_query = typed);
+                    ensure_community(ui, page);
+                }
+            }
+        });
+        ui.listen(search, Prop::Text, move |ui, _| ui.play_from_start(pause));
+        ui.add_all(controls, &[newest, popular, spacer, search]);
+    }
+    ui.add_all(panel, &[switch, controls, list]);
+    // the selected cloak's actions (wear / take off, menu) - own and Velo cloaks
+    let pool: Vec<cape_library::CapeEntry> = match tab {
+        0 => velo.clone(),
+        1 => own.clone(),
+        _ => Vec::new(),
+    };
+    if let Some(chosen) = pool.iter().find(|c| selected.as_ref() == Some(&c.id)).cloned() {
         let is_equipped = equipped.as_ref() == Some(&chosen.id);
         let c = chosen.clone();
         let toggle: Action = Rc::new(move |ui| {
@@ -1563,18 +1956,99 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             }
             refresh(ui, page);
         });
+        let upload = if tab == 1 { cloak_uploads::status_of(&chosen, &uploads_now).cloned() } else { None };
         let c = chosen.clone();
-        let delete: Action = Rc::new(move |ui| match cape_library::delete(&app().env, &c) {
-            Ok(()) => {
-                with(|s| s.selected_cape = None);
-                refresh(ui, page);
-            }
-            Err(e) => error(ui, "Delete failed", &e.to_string()),
+        let u = upload.clone();
+        let delete: Action = Rc::new(move |ui| {
+            let (c, u) = (c.clone(), u.clone());
+            let text = if u.is_some() { "It's removed from your uploads and from Community too." } else { "It's removed from your cloak library." };
+            kit::confirm(ui, &format!("Delete \"{}\"?", c.name), text, move |ui| match cape_library::delete(&app().env, &c) {
+                Ok(()) => {
+                    if let Some(u) = u {
+                        let env = app().env.clone();
+                        widgets::background(ui, move || cloak_uploads::delete(&env, &u.hash).ok(), |_, _| {});
+                    }
+                    with(|s| {
+                        s.selected_cape = None;
+                        s.uploads = None;
+                    });
+                    refresh(ui, page);
+                }
+                Err(e) => error(ui, "Delete failed", &e.to_string()),
+            });
         });
-        let bar = action_bar(ui, &chosen.name, is_equipped, toggle, Some(delete));
+        let extras: Vec<MenuItem> = if tab == 1 {
+            let mut extra = Vec::new();
+            let (c, u) = (chosen.clone(), upload.clone());
+            extra.push(MenuItem::new("Rename").action(move |ui| rename_dialog(ui, page, c.clone(), u.clone())));
+            if let Some(u) = upload.clone() {
+                let words = if u.shared { "Visible to others: On" } else { "Visible to others: Off" };
+                extra.push(MenuItem::new(words).action(move |ui| {
+                    let env = app().env.clone();
+                    let (hash, next) = (u.hash.clone(), !u.shared);
+                    let message = if !next {
+                        "Only you share it now"
+                    } else if u.approved() {
+                        "Others can wear it from Community"
+                    } else {
+                        "Others can wear it once it's approved"
+                    };
+                    toasts::show(ui, page, "check", "#3DDC97", message);
+                    widgets::background(ui, move || cloak_uploads::set_shared(&env, &hash, next).ok(), move |ui, _| {
+                        with(|s| s.uploads = None);
+                        refresh(ui, page);
+                    });
+                }));
+            }
+            if chosen.animated && !plus {
+                extra.push(MenuItem::new("Get Velo+ (animated cloaks)").action(|ui| app().navigate(ui, "plus")));
+            }
+            extra
+        } else {
+            Vec::new()
+        };
+        let bar = action_bar_with(ui, &chosen.name, is_equipped, toggle, Some(delete), extras);
         ui.add(panel, bar);
+        if let Some(u) = upload {
+            let line = if u.rejected() {
+                format!("Rejected: {}", u.reason.clone().unwrap_or_else(|| "not for Community".into()))
+            } else if u.approved() {
+                if u.shared {
+                    format!("Approved - in Community{}", if u.worn > 0 { format!(", worn by {}", u.worn) } else { String::new() })
+                } else {
+                    "Approved - not shared with others".into()
+                }
+            } else {
+                "In review - Community shows it once it's approved".into()
+            };
+            let note = muted(ui, &line);
+            if u.rejected() {
+                ui.set_style(note, "-fx-text-fill: #FF8A8A;");
+            }
+            ui.add(panel, note);
+        }
     }
     panel
+}
+
+/// A library cloak cell: click picks it (and wears it), hover previews it.
+fn library_cell(ui: &mut Ui, page: NodeId, cape: &cape_library::CapeEntry, worn: bool, accent: &str) -> NodeId {
+    let spin = kit::spinner(ui, 20.0);
+    let art_node = ui.stack(&[spin]);
+    let (click, hover) = (cape.id.clone(), cape.id.clone());
+    let node = cell(
+        ui,
+        art_node,
+        CellSpec { accent, name: &cape.name, equipped: worn, picture_width: None },
+        Rc::new(move |ui| {
+            with(|s| s.selected_cape = Some(click.clone()));
+            refresh(ui, page);
+        }),
+        Some(Rc::new(move |_| with(|s| s.preview_cape = Some(hover.clone())))),
+    );
+    let source = library_frames(cape);
+    cosmetic_ui::card_picture(ui, art_node, node, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, 96.0, source, cape.animated, None);
+    node
 }
 
 // wings
