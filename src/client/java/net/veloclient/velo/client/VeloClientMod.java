@@ -203,6 +203,8 @@ public final class VeloClientMod implements ClientModInitializer {
 			net.veloclient.velo.client.social.PartyVoice.tick();
 		});
 		net.veloclient.velo.client.profile.VeloProfileStore.loadActiveDeferred();
+		// shader packs: this profile's pack from Video Settings > Shader Packs (or none), after the module profile above
+		net.veloclient.velo.client.gui.shaders.ShaderPackSelection.restoreOnFirstTick();
 		// Previously only loaded lazily the first time the Crosshair select
 		// screen was opened, so the persisted "equipped" crosshair never
 		// actually rendered on a fresh launch - CustomCrosshairModule reads
@@ -310,6 +312,7 @@ public final class VeloClientMod implements ClientModInitializer {
 			net.veloclient.velo.client.gui.packs.VeloPacksScreen.maybeReplace(client, screen);
 			net.veloclient.velo.client.gui.servers.VeloServers.afterInit(client, screen);
 			addSkinsButton(screen, scaledWidth);
+			net.veloclient.velo.client.gui.shaders.ShaderPacksScreen.addVideoButton(screen, scaledWidth);
 			offerCrashReport(client, screen);
 		});
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
@@ -452,7 +455,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		//? if >=26.2 {
 		/*ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersModule());
 		net.veloclient.velo.client.modules.rendering.VeloShadersModule.registerPack();
-		// Shader packs on Vulkan (experimental): only dev builds for 26.2 contain it (shaderpack/java)
+		// Shader packs on Vulkan (experimental, shaderpack/java): Video Settings > Shader Packs... picks one
 		try {
 			ModuleRegistry.register((net.veloclient.velo.module.Module) Class.forName("net.veloclient.velo.shaderpack.runtime.ShaderPackModule")
 					.getDeclaredConstructor().newInstance());

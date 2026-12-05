@@ -674,6 +674,8 @@ public final class ScreenshotTour {
 				List<Object[]> steps = new java.util.ArrayList<>();
 				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, true)});
 				steps.add(new Object[] {40, (Runnable) () -> shot(client, "voice-world")});
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceQuickPanel(0))});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-quick")});
 				for (int tab = 0; tab < 3; tab++) {
 					int index = tab;
 					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceSettingsScreen(null).tab(index))});
@@ -1225,7 +1227,7 @@ public final class ScreenshotTour {
 								b -> client.setScreen(title),
 								new net.minecraft.client.network.ServerInfo("LuckySMP", "luckysmp.net", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
 						*///?}
-						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {100, (Runnable) () -> shot(client, "addserver")},
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen(title, b -> client.setScreen(title),
 								new net.minecraft.client.network.ServerInfo("", "", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
 						new Object[] {2, (Runnable) () -> typeDirect(client, "luckysmp.net")},
@@ -1260,7 +1262,7 @@ public final class ScreenshotTour {
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.ManageServerScreen(title,
 								net.minecraft.network.chat.Component.literal("Edit Server Info"), b -> client.setScreen(title),
 								new net.minecraft.client.multiplayer.ServerData("LuckySMP", "luckysmp.net", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
-						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {100, (Runnable) () -> shot(client, "addserver")},
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.DirectJoinServerScreen(title, b -> client.setScreen(title),
 								new net.minecraft.client.multiplayer.ServerData("", "", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
 						new Object[] {2, (Runnable) () -> typeDirect(client, "luckysmp.net")},
@@ -1772,6 +1774,9 @@ public final class ScreenshotTour {
 						client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true));
 					}},
 					new Object[] {30, (Runnable) () -> shot(client, "velo-pause")});
+			case "shaderpacks" -> List.of(
+					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.shaders.ShaderPacksScreen(null))},
+					new Object[] {30, (Runnable) () -> shot(client, "shaderpacks")});
 			case "settings" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null))},
 					new Object[] {30, (Runnable) () -> shot(client, "settings")});
