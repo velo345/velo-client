@@ -1588,10 +1588,49 @@ public final class ScreenshotTour {
 					new Object[] {20, (Runnable) () -> client.reloadResources()},
 					new Object[] {200, (Runnable) () -> shot(client, "gfx-reloaded-twice")});
 			//?}
+			// (shot names carry the GUI scale and window size, so "guiscale:4,pause,window:854x480,pause" keeps every shot)
 			case "pause" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
-					new Object[] {3, (Runnable) () -> shot(client, "pause-opening")},
-					new Object[] {30, (Runnable) () -> shot(client, "pause")});
+					new Object[] {3, (Runnable) () -> shot(client, "pause-opening-" + sizeTag())},
+					new Object[] {30, (Runnable) () -> shot(client, "pause-" + sizeTag())});
+			// Media Player (2026-12-05): stays on screen while something plays ("Only show briefly" off) - a shot right after
+			// the track shows up and one 12 s later (past the 5 s popup time). Needs an MPRIS player on the session bus.
+			case "mediaplayer" -> List.of(
+					new Object[] {0, (Runnable) () -> ModuleRegistry.get("media-player").ifPresent(m -> m.setEnabled(true))},
+					new Object[] {60, (Runnable) () -> {
+						var state = net.veloclient.velo.client.nowplaying.NowPlaying.state();
+						VeloClient.LOGGER.info("[mediaplayer] now playing: {}", state == null ? "nothing" : state.title() + " / " + state.player());
+						shot(client, "media-1-start");
+					}},
+					new Object[] {240, (Runnable) () -> shot(client, "media-2-after-12s")});
+			// Clips on for ~15 s, then off again (no clip saved): logs whether the recorder ran and buffered footage.
+			case "clipsonoff" -> List.of(
+					new Object[] {0, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(true))},
+					new Object[] {300, (Runnable) () -> {
+						VeloClient.LOGGER.info("[clipsonoff] recording {} | buffered {} s", net.veloclient.velo.client.clips.ClipRecorder.active(),
+								Math.round(net.veloclient.velo.client.clips.ClipRecorder.bufferedSeconds()));
+						tourMem("clips on");
+						ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(false));
+					}},
+					new Object[] {100, (Runnable) () -> {
+						VeloClient.LOGGER.info("[clipsonoff] after off: recording {}", net.veloclient.velo.client.clips.ClipRecorder.active());
+						tourMem("clips off");
+					}});
+			// The full R-Shift menu left open for 150 s, memory logged every 10 s (video memory leaked there once on 1.21.11).
+			case "menuhold" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					tourMem("menu closed");
+					client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full());
+				}});
+				for (int i = 1; i <= 15; i++) {
+					int s = i * 10;
+					steps.add(new Object[] {200, (Runnable) () -> tourMem("menu open " + s + " s")});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(null)});
+				steps.add(new Object[] {200, (Runnable) () -> tourMem("menu closed again")});
+				yield steps;
+			}
 			// VELO-185: with a pack that puts picture characters into vanilla's button words, chat shows them (vanilla
 			// draws them), then the pause menu - which must show only the words.
 			case "packglyph" -> List.of(
@@ -1736,11 +1775,20 @@ public final class ScreenshotTour {
 			// Hotbar Layout + Chat Layout (2026-12-03): vanilla spot, both at 150%, both moved and scaled (with a real click on
 			// a chat link at its moved spot and one at vanilla's spot), the open chat, then dragging/resizing in Edit HUD.
 			case "hudlayout" -> List.of(
-					new Object[] {0, (Runnable) () -> layoutSetup(client)},
-					new Object[] {40, (Runnable) () -> {
+					new Object[] {0, (Runnable) () -> {
+						layoutSetup(client);
 						layoutActionBar(client, "Action bar - stays with the hotbar");
+					}},
+					new Object[] {40, (Runnable) () -> {
 						shot(client, "hl-1-vanilla-spot");
 					}},
+					// control: chat at its default spot - clicking where vanilla draws the link must hit it
+					new Object[] {2, (Runnable) () -> {
+						layoutLink(client);   // again: the newest line (an advancement message may have come in meanwhile)
+						client.setScreen(layoutChatScreen());
+					}},
+					new Object[] {10, (Runnable) () -> layoutClickTest(client, false)},
+					new Object[] {2, (Runnable) () -> client.setScreen(null)},
 					new Object[] {2, (Runnable) () -> {
 						layoutModule("hotbar-layout").position().setScale(1.5f);
 						layoutModule("chat-layout").position().setScale(1.5f);
@@ -1760,13 +1808,8 @@ public final class ScreenshotTour {
 					}},
 					new Object[] {20, (Runnable) () -> shot(client, "hl-3-moved")},
 					new Object[] {2, (Runnable) () -> {
-						//? if <1.21.5 {
-						/*client.setScreen(new net.minecraft.client.gui.screen.ChatScreen(""));
-						*///?} else if <26.1 {
-						client.setScreen(new net.minecraft.client.gui.screen.ChatScreen("", false));
-						//?} else {
-						/*client.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
-						*///?}
+						layoutLink(client);   // again: the newest line (an advancement message may have come in meanwhile)
+						client.setScreen(layoutChatScreen());
 					}},
 					new Object[] {15, (Runnable) () -> {
 						shot(client, "hl-4-chat-open-moved");
@@ -1898,6 +1941,29 @@ public final class ScreenshotTour {
 			case "shadercosm" -> shaderCosmetics(client);
 			case "spikes" -> spikeRun(client);
 			default -> {
+				// "guiscale:4" / "window:854x480" change the GUI scale / window size for the scenes after it.
+				if (name.startsWith("guiscale:")) {
+					int scale = Integer.parseInt(name.substring(9));
+					yield List.<Object[]>of(new Object[] {0, (Runnable) () -> {
+						//? if <26.1 {
+						client.options.getGuiScale().setValue(scale);
+						client.onResolutionChanged();
+						//?} else {
+						/*client.options.guiScale().set(scale);
+						client.resizeGui();
+						*///?}
+					}}, new Object[] {10, (Runnable) () -> { }});
+				}
+				if (name.startsWith("window:")) {
+					String[] wh = name.substring(7).split("x");
+					int w = Integer.parseInt(wh[0]);
+					int h = Integer.parseInt(wh[1]);
+					//? if <26.1 {
+					yield List.<Object[]>of(new Object[] {0, (Runnable) () -> client.getWindow().setWindowedSize(w, h)}, new Object[] {20, (Runnable) () -> { }});
+					//?} else {
+					/*yield List.<Object[]>of(new Object[] {0, (Runnable) () -> client.getWindow().setWindowed(w, h)}, new Object[] {20, (Runnable) () -> { }});
+					*///?}
+				}
 				// "theme:Velo_Dark" switches the menu theme for the scenes after it (saves theme.json - use -Duser.home=<temp>).
 				if (name.startsWith("theme:")) {
 					var preset = net.veloclient.velo.client.theme.ThemePresets.all().get(name.substring(6).replace('_', ' '));
@@ -3707,6 +3773,16 @@ public final class ScreenshotTour {
 		layoutLink(client);
 	}
 
+	private static net.minecraft.client.gui.screen.Screen layoutChatScreen() {
+		//? if <1.21.5 {
+		/*return new net.minecraft.client.gui.screen.ChatScreen("");
+		*///?} else if <26.1 {
+		return new net.minecraft.client.gui.screen.ChatScreen("", false);
+		//?} else {
+		/*return new net.minecraft.client.gui.screens.ChatScreen("", false);
+		*///?}
+	}
+
 	/** The newest chat line: a link that fills the typing line with /velo-hit-ok when it's clicked. */
 	private static void layoutLink(MinecraftClient client) {
 		//? if <1.21.5 {
@@ -3979,6 +4055,30 @@ public final class ScreenshotTour {
 		}});
 	}
 	//?}
+
+	/** "g2-1600x900": GUI scale and window size, for shot names. */
+	private static String sizeTag() {
+		return "g" + net.veloclient.velo.client.util.ClientCompat.guiScale() + "-" + net.veloclient.velo.client.util.ClientCompat.framebufferWidth()
+				+ "x" + net.veloclient.velo.client.util.ClientCompat.framebufferHeight();
+	}
+
+	/** One "[tourmem]" line: Java heap in use, direct buffers and the process RSS (Linux). */
+	private static void tourMem(String label) {
+		long rss = 0;
+		try {
+			for (String line : Files.readAllLines(java.nio.file.Path.of("/proc/self/status"))) {
+				if (line.startsWith("VmRSS")) {
+					rss = Long.parseLong(line.replaceAll("[^0-9]", "")) / 1024;
+				}
+			}
+		} catch (java.io.IOException | RuntimeException ignored) {
+			// not Linux
+		}
+		Runtime rt = Runtime.getRuntime();
+		long direct = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean.class)
+				.stream().mapToLong(java.lang.management.BufferPoolMXBean::getMemoryUsed).sum();
+		VeloClient.LOGGER.info("[tourmem] {}: heap {} MB | direct {} MB | rss {} MB", label, (rt.totalMemory() - rt.freeMemory()) >> 20, direct >> 20, rss);
+	}
 
 	private static void shot(MinecraftClient client, String name) {
 		//? if >=26.2 {
