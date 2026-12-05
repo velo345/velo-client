@@ -175,7 +175,9 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		// Velo Shaders replace the entity shaders the GPU path compiles against (their inputs don't match): the normal path then
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -1324,7 +1326,9 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		// Velo Shaders replace the entity shaders the GPU path compiles against (their inputs don't match): the normal path then
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -2522,7 +2526,7 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -3625,7 +3629,7 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
