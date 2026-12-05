@@ -128,7 +128,7 @@ if (sc.current.version == "26.3") {
 // 26.1 has no Vulkan of its own: the packs run on Velo's Vulkan device (vulkan/java261, VeloVkExtras for float targets and
 // several targets per pass). The shared tree is compiled from a copy whose 26.2-only types (GpuFormat, BindGroupLayout,
 // ColorTargetState, the pipeline builder, pass/encoder/device calls) point at stand-ins in shaderpack/java261/.../compat,
-// per shaderpack/renames-26.1.txt. Terrain, shadow and entity programs have stand-ins there too (not wired yet).
+// per shaderpack/renames-26.1.txt. Terrain/shadow (SodiumTerrain) and entity programs (VeloVkExtras.passHook) run on Velo's Vulkan.
 if (sc.current.version == "26.1") {
 	val renameFile = rootProject.file("shaderpack/renames-26.1.txt")
 	val shaderpack261 = tasks.register<Sync>("shaderpackSources261") {

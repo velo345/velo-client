@@ -110,7 +110,7 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 |---|---|---|---|
 | 26.2 | vanilla Vulkan | yes | everything in this doc |
 | 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water, shadow (shaders-allvk2), entity/block-entity/hand and weather programs (shaders-allvk3); none run in game yet. Sky (opt-in on 26.2 too) and particle programs not yet; OIT (Fabulous) translucent draws stay the game's |
-| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | screen passes only (shaders-allvk3): grade/bloom and the light chain without the sun shadow map; also on OpenGL | screen passes + terrain, water and shadow programs through Velo-VK's SodiumTerrain (shaders-allvk3, not run in game yet); entity/hand/sky/weather programs not yet (the game draws those). Refused without Velo's Vulkan |
+| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | screen passes only (shaders-allvk3): grade/bloom and the light chain without the sun shadow map; also on OpenGL | screen passes + terrain, water and shadow programs through Velo-VK's SodiumTerrain + entity/block entity/hand/particle/weather programs (and the sky, opt-in -Dvelo.packSky as on 26.2) through `VeloVkExtras.passHook` (shaders-allvk3, not run in game yet). Refused without Velo's Vulkan |
 | 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | screen passes only, as on 26.1 (also on OpenGL) | as on 26.1 (shaders-allvk3, Yarn copy of the runtime; not run in game yet); not with VulkanMod (refused) |
 | 1.21.1-1.21.10 | VulkanMod mode only | no | no |
 
@@ -155,6 +155,20 @@ Below 1.21.11 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) expl
   ShaderTranslator -> shaderc) over 14 packs: terrain/water 30/39, shadow 12/12; the 9 failures are already in the pack
   translator's output (Bliss `FlatNormals` and SDV `noisetex` declarations missing, Nostalgia/VanillaPlus `textureGather` on a
   plain sampler2D) - translator-side, same on 26.2.
+- Entity programs on 26.1 and 1.21.11 (shaders-allvk3): no PreparedRenderType hook there - Velo-VK itself has the hook.
+  `VeloVkExtras.passHook` (vulkan/java and vulkan/java261): `opening()` runs before a game pass without clears opens (no
+  pass open: the pack maps its uniform blocks there once per frame, and the sky's first pass runs the frame's G-buffer
+  clear/begin passes); `pipeline()` sees every `setPipeline` of a game pass and may return a `Swap` (our pipeline + the
+  colour targets: main colour or the program's first buffer, then the G-buffer targets) - `VkRenderPassImpl` then draws
+  that pipeline into those targets (rendering is begun per draw with the pass's targets, so a swap mid-pass works);
+  `textureBound()` follows Sampler0 (also right after the swap) for gtexture. Pipelines are built with each version's own
+  builder (1.21.11: blend/colour write/depth function/bias; 26.1: ColorTargetState/DepthStencilState), one blend for all
+  targets plus `blendOff` for integer targets; additive/odd blends draw only the colour target. Programs that sample a
+  buffer they also write stay vanilla (no copy inside a game pass). `shaderpack/java1211/.../PackEntities` (Yarn) and
+  `shaderpack/java261/.../PackEntities` (Mojmap) are twins - change both. Fabulous graphics: entities draw into the
+  entity target, not the main one - nothing is swapped there (vanilla look). With -Dvelo.packSky every game pass's label
+  is looked up (string per pass on 1.21.11) - opt-in only. Offline: CoverageTool + a Velo-VK translate/shaderc step
+  (scratch copy, 512 KB LWJGL stack as in game): 76/76 wrapped entity/particle/weather/sky pairs of 6 packs compile.
 - 1.21.11 (shaders-allvk3): `build/generated/shaderpack1211` = shaderpack/java (minus PackEntities/PackTerrain/PackShadow) +
   shaderpack/java261's PackTerrain/PackShadow/PackEntities, renamed by `shaderpack/renames-1.21.11.txt` (26.1's compat renames,
   then Mojang -> Yarn: game classes, uniform-source calls such as `player.getAirSupply()` -> `getAir()`), plus

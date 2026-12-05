@@ -21,6 +21,11 @@ public final class RenderPipeline {
 		this.real = real;
 	}
 
+	/** A pipeline built with 1.21.11's own builder (the entity programs: vertex formats, depth and blend of the game's). */
+	public static RenderPipeline of(com.mojang.blaze3d.pipeline.RenderPipeline real) {
+		return new RenderPipeline(real);
+	}
+
 	public com.mojang.blaze3d.pipeline.RenderPipeline real() {
 		return real;
 	}
