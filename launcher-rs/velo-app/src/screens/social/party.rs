@@ -6,7 +6,10 @@ use crate::screens::kit;
 use crate::{data, widgets};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use velo_core::instance::Instance;
 use velo_net::social::Friend;
 use velo_ui::prelude::*;
@@ -16,6 +19,10 @@ struct View {
     feedback: NodeId,
     /// The width arranger of the current columns.
     arrange: RefCell<Option<Rc<dyn Fn(&mut Ui)>>>,
+    /// Voice rings of the shown members (uuid without dashes -> ring, colour), lit while they speak.
+    rings: RefCell<HashMap<String, (NodeId, String)>>,
+    /// Who speaks right now, from `GET /v1/voice/party` (uuids without dashes).
+    speaking: RefCell<HashSet<String>>,
 }
 
 type Handle = Rc<View>;
@@ -24,7 +31,13 @@ pub fn build(ui: &mut Ui) -> NodeId {
     let root = ui.vbox(14.0, &[]);
     let feedback = widgets::label(ui, "", &["settings-row-hint"]);
     ui.set_wrap_text(feedback, true);
-    let view: Handle = Rc::new(View { root, feedback, arrange: RefCell::new(None) });
+    let view: Handle = Rc::new(View {
+        root,
+        feedback,
+        arrange: RefCell::new(None),
+        rings: RefCell::new(HashMap::new()),
+        speaking: RefCell::new(HashSet::new()),
+    });
     ui.set_data(root, view.clone());
     let handle = std::sync::Mutex::new(ui.handle());
     let listener = app().net.social.add_party_listener(move |_| {
@@ -35,12 +48,15 @@ pub fn build(ui: &mut Ui) -> NodeId {
             }
         });
     });
+    let alive = Arc::new(AtomicBool::new(true));
+    poll_voice(ui, root, alive.clone());
     let seen = Cell::new(false);
     ui.listen(root, Prop::Scene, move |ui, n| {
         if ui.window_of(n).is_some() {
             seen.set(true);
         } else if seen.get() {
             app().net.social.remove_party_listener(listener);
+            alive.store(false, Ordering::Relaxed);
         }
     });
     let v = view.clone();
@@ -73,6 +89,7 @@ fn rebuild(ui: &mut Ui, view: &Handle) {
     let social = app().net.social.clone();
     let party = social.party();
     *view.arrange.borrow_mut() = None;
+    view.rings.borrow_mut().clear();
     // one header row: the title on the left, Leave on the same line at the right
     let top = ui.hbox(10.0, &[]);
     ui.set_alignment(top, Pos::CenterLeft);
@@ -343,7 +360,7 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
     ui.set_hgrow(text, Priority::Always);
     let face = widgets::head(ui, &uuid, &name, 34.0);
     let head = ui.stack(&[face]);
-    if let Some(ring) = voice_ring(ui, member) {
+    if let Some(ring) = voice_ring(ui, view, member) {
         ui.add(head, ring);
     }
     if !invited {
@@ -389,7 +406,7 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
 
 /// The voice-chat ring around a member's head, from the party's `voiceState` (absent: no voice, no ring): green when
 /// connected, glowing while they speak, red when muted / deafened, grey without a microphone.
-fn voice_ring(ui: &mut Ui, member: &Value) -> Option<NodeId> {
+fn voice_ring(ui: &mut Ui, view: &Handle, member: &Value) -> Option<NodeId> {
     let voice = member.get("voiceState").filter(|v| v.is_object())?;
     let flag = |key: &str| voice.get(key).and_then(Value::as_bool).unwrap_or(false);
     if !flag("connected") {
@@ -407,11 +424,69 @@ fn voice_ring(ui: &mut Ui, member: &Value) -> Option<NodeId> {
     ui.set_max_size(ring, 38.0, 38.0);
     ui.set_style(ring, &format!("-fx-border-color: {color}; -fx-border-width: 2; -fx-border-radius: 9; -fx-background-color: transparent;"));
     ui.set_mouse_transparent(ring, true);
-    if flag("speaking") {
-        let glow = Rgba::web(color);
-        ui.set_effect(ring, Some(Effect::Shadow(velo_ui::value::Shadow { inner: false, color: glow, radius: 8.0, spread: 0.35, dx: 0.0, dy: 0.0 })));
-    }
+    let key = voice_key(&str_of(member, "uuid"));
+    let speaking = flag("speaking") || view.speaking.borrow().contains(&key);
+    set_glow(ui, ring, color, speaking);
+    view.rings.borrow_mut().insert(key, (ring, color.to_string()));
     Some(ring)
+}
+
+fn set_glow(ui: &mut Ui, ring: NodeId, color: &str, on: bool) {
+    let effect = on.then(|| {
+        Effect::Shadow(velo_ui::value::Shadow { inner: false, color: Rgba::web(color), radius: 8.0, spread: 0.35, dx: 0.0, dy: 0.0 })
+    });
+    ui.set_effect(ring, effect);
+}
+
+fn voice_key(uuid: &str) -> String {
+    uuid.replace('-', "").to_lowercase()
+}
+
+/// While the party page is open: who speaks, from `GET /v1/voice/party` every 400 ms when someone in the party is in
+/// voice (the party view itself only changes when someone joins, mutes or deafens). Only the rings' glow changes.
+fn poll_voice(ui: &mut Ui, root: NodeId, alive: Arc<AtomicBool>) {
+    let handle = ui.handle();
+    let social = app().net.social.clone();
+    let spawned = std::thread::Builder::new().name("party-voice-poll".into()).spawn(move || {
+        let mut last: Option<HashSet<String>> = None;
+        while alive.load(Ordering::Relaxed) {
+            let anyone = social.party().is_some_and(|p| {
+                array(&p, "members").iter().any(|m| m.get("voiceState").and_then(|v| v.get("connected")).and_then(Value::as_bool) == Some(true))
+            });
+            let now: HashSet<String> = if anyone {
+                social
+                    .voice_party()
+                    .and_then(|v| v.get("speaking").and_then(Value::as_array).cloned())
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(voice_key)
+                    .collect()
+            } else {
+                HashSet::new()
+            };
+            if last.as_ref() != Some(&now) {
+                last = Some(now.clone());
+                handle.run_later(move |ui| {
+                    let Some(view) = ui.data::<Handle>(root) else { return };
+                    let view = (*view).clone();
+                    *view.speaking.borrow_mut() = now;
+                    let rings: Vec<(String, NodeId, String)> =
+                        view.rings.borrow().iter().map(|(k, (n, c))| (k.clone(), *n, c.clone())).collect();
+                    for (key, ring, color) in rings {
+                        if ui.exists(ring) {
+                            let on = view.speaking.borrow().contains(&key);
+                            set_glow(ui, ring, &color, on);
+                        }
+                    }
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_millis(if anyone { 400 } else { 1500 }));
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("party voice poll: {e}");
+    }
 }
 
 /// A square icon-only button with a tooltip (row actions that must never be cut off).

@@ -623,6 +623,15 @@ impl LauncherSocial {
         self.lock().party.clone()
     }
 
+    /// `GET /v1/voice/party`: `{speaking: [uuid], states: {uuid: voiceState}}` for your party right now (party voice
+    /// chat). Polled while the party page is open and someone is in voice; None when off, signed out or in the demo.
+    pub fn voice_party(&self) -> Option<Value> {
+        if self.is_demo() {
+            return None;
+        }
+        self.get_json("/v1/voice/party", 4).ok()
+    }
+
     pub fn party_invites(&self) -> Vec<Value> {
         self.lock().party_invites.clone()
     }
