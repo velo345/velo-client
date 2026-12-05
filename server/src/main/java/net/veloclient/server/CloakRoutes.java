@@ -172,7 +172,10 @@ final class CloakRoutes {
 				query = query.substring(0, 40);
 			}
 			List<CloakUploads.CommunityView> page = uploads.community(q.getOrDefault("sort", "new"), query, parseInt(q.get("offset"), 0),
-					parseInt(q.get("limit"), 48), social::usernameOf, owner -> staff != null && staff.banFor(owner, "capes") != null);
+					parseInt(q.get("limit"), 48), uuid -> {
+						String name = social.usernameOf(uuid);
+						return name == null || name.equalsIgnoreCase(uuid) ? null : name;   // no bare uuids in the gallery
+					}, owner -> staff != null && staff.banFor(owner, "capes") != null);
 			ex.getResponseHeaders().set("Cache-Control", "no-store");
 			JsonHttp.writeJson(ex, 200, Map.of("cloaks", page, "total", uploads.communityCount()));
 		}));
