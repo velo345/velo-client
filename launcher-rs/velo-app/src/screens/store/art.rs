@@ -210,7 +210,7 @@ fn load_catalog_image(ui: &mut Ui, view: NodeId, sha: Option<String>, limit: f64
     widgets::background(
         ui,
         move || {
-            let file = wings::file(&env, Some(&sha))?;
+            let file = wings::file_or_preview(&env, Some(&sha))?;
             let image = Image::from_path(&file)?;
             Some(if limit > 0.0 && (image.width() > limit || image.height() > limit) { res::scaled(&image, limit, limit) } else { image })
         },
@@ -317,7 +317,7 @@ impl PetSheet {
             widgets::background(
                 ui,
                 move || {
-                    let image = Image::from_path(&wings::file(&env, Some(&sha))?)?;
+                    let image = Image::from_path(&wings::file_or_preview(&env, Some(&sha))?)?;
                     Some(res::scaled(&image, size * 2.0, size * 2.0))
                 },
                 move |ui, image| {
@@ -335,7 +335,7 @@ impl PetSheet {
             // on disk for the hover later
             let env = app().env.clone();
             std::thread::spawn(move || {
-                wings::file(&env, Some(&sha));
+                wings::file_or_preview(&env, Some(&sha));
             });
         }
         if always_play {
@@ -377,7 +377,7 @@ impl PetSheet {
         widgets::background(
             ui,
             move || {
-                let image = Image::from_path(&wings::file(&env, Some(&sha))?)?;
+                let image = Image::from_path(&wings::file_or_preview(&env, Some(&sha))?)?;
                 Some(res::scaled(&image, frame * COLUMNS as f64, frame * ROWS as f64))
             },
             move |ui, image| {
