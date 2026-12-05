@@ -19,6 +19,7 @@
 		"AntiFarmLagSectionMixin",
 		"AntiFarmLagSodiumMixin",
 		"AntiFarmLagSoundMixin",
+		"ScreenshotFolderMixin",
 		"SoundVolumeMixin",
 		"AntiFarmLagVolumeMixin",
 		"AutoClipTitleMixin",
