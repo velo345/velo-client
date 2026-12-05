@@ -81,6 +81,8 @@ public final class VeloServerList extends ClickableWidget {
 	private int maxScroll;
 	private int barH;
 	private boolean barDrag;
+	/** Favourites as last laid out (servers.dat ones and starred partners), in the player's own order. */
+	private List<ServerCompat.Server> shownFavourites = List.of();
 	private double lastMouseY;
 	private double barGrab;
 
@@ -142,6 +144,8 @@ public final class VeloServerList extends ClickableWidget {
 				favourites.add(s);
 			}
 		}
+		favourites.sort(java.util.Comparator.comparingInt(s -> ServerPrefs.favouriteIndex(s.address())));
+		shownFavourites = List.copyOf(favourites);
 		y = section(FAVOURITES, favourites, false, y, "Star a server to pin it here");
 		y = lanSection(ServerCompat.lan(screen), y);
 		y = section(ALL, all, false, y, "No servers yet - add one below");
@@ -533,7 +537,7 @@ public final class VeloServerList extends ClickableWidget {
 				ServerCompat.join(screen, s);
 				return;
 			}
-			if ((FAVOURITES.equals(row.section) || ALL.equals(row.section)) && ServerCompat.servers(screen).stream().anyMatch(o -> o.raw() == s.raw())) {
+			if (FAVOURITES.equals(row.section) || ALL.equals(row.section) && ServerCompat.servers(screen).stream().anyMatch(o -> o.raw() == s.raw())) {
 				pressRow = row;   // may turn into a drag once the pointer moves
 				pressY = my;
 			}
@@ -622,23 +626,12 @@ public final class VeloServerList extends ClickableWidget {
 		int top = getY();
 		double mouseY = lastMouseY;
 		try {
-			List<ServerCompat.Server> all = ServerCompat.servers(screen);
-			List<ServerCompat.Server> desired;
 			if (ALL.equals(section)) {
-				desired = preview(all);
+				ServerCompat.reorder(screen, preview(ServerCompat.servers(screen)));
 			} else {
-				// the favourites' own order: they take the slots favourites held in servers.dat, in the new order
-				List<ServerCompat.Server> favourites = all.stream().filter(s -> ServerPrefs.favourite(s.address())).toList();
-				List<ServerCompat.Server> moved = preview(favourites);
-				desired = new ArrayList<>(all);
-				int k = 0;
-				for (int i = 0; i < desired.size(); i++) {
-					if (ServerPrefs.favourite(desired.get(i).address())) {
-						desired.set(i, moved.get(k++));
-					}
-				}
+				// the Favourites keep their own order (velo-servers.json): All servers stays as servers.dat has it
+				ServerPrefs.orderFavourites(preview(shownFavourites).stream().map(ServerCompat.Server::address).toList());
 			}
-			ServerCompat.reorder(screen, desired);
 			reselect();
 		} catch (RuntimeException e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Couldn't save the new server order", e);

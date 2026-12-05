@@ -9,8 +9,8 @@ import net.minecraft.util.Identifier;
 import net.veloclient.velo.client.util.Keys;
 
 /**
- * Party voice hotkeys (Controls &gt; Velo Voice Chat, all rebindable): push to talk (B), toggle mute (N), toggle
- * deafen and switch 3D/2D (unbound by default).
+ * Party voice hotkeys (Controls &gt; Velo Voice Chat, all rebindable): the quick panel (V), push to talk (B), toggle
+ * mute (N), toggle deafen and switch 3D/2D (unbound by default).
  */
 public final class VoiceKeys {
 
@@ -20,6 +20,7 @@ public final class VoiceKeys {
 	public static final KeyBinding TOGGLE_MUTE = key("voice_toggle_mute", Keys.letter('N'));
 	public static final KeyBinding TOGGLE_DEAFEN = key("voice_toggle_deafen", Keys.UNKNOWN);
 	public static final KeyBinding SWITCH_MODE = key("voice_switch_mode", Keys.UNKNOWN);
+	public static final KeyBinding QUICK_PANEL = key("voice_quick_panel", Keys.letter('V'));
 
 	private VoiceKeys() {
 	}
@@ -43,6 +44,11 @@ public final class VoiceKeys {
 			boolean deaf = !VoiceChat.deafened();
 			VoiceChat.setDeafened(deaf);
 			VoiceHud.flash(deaf ? "Deafened" : "Undeafened");
+		}
+		while (QUICK_PANEL.wasPressed()) {
+			if (VoiceConfig.get().enabled && client.player != null && net.veloclient.velo.client.util.ClientCompat.currentScreen() == null) {
+				client.setScreen(new VoiceQuickPanel(net.veloclient.velo.client.keybind.KeybindConfig.currentKeyCode(QUICK_PANEL)));
+			}
 		}
 		while (SWITCH_MODE.wasPressed()) {
 			boolean proximity = !VoiceChat.proximity();

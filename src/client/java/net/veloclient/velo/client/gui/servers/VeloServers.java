@@ -38,7 +38,9 @@ public final class VeloServers {
 			if (VeloScreens.dialogs() && isDialog(screen)) {
 				VeloSkin.skin(screen);
 				if (isDirectConnect(screen)) {
-					DirectPreview.install(screen, widgets(screen));   // one card with the live server preview
+					DirectPreview.install(screen, widgets(screen), false);   // one card with the live server preview
+				} else if (isManageServer(screen)) {
+					DirectPreview.install(screen, widgets(screen), true);   // Add / Edit Server: the same card, with the name
 				}
 			}
 		} catch (RuntimeException | LinkageError e) {
@@ -90,6 +92,14 @@ public final class VeloServers {
 		return screen instanceof net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen;
 		//?} else {
 		/*return screen instanceof net.minecraft.client.gui.screens.DirectJoinServerScreen;
+		*///?}
+	}
+
+	private static boolean isManageServer(Screen screen) {
+		//? if <26.1 {
+		return screen instanceof net.minecraft.client.gui.screen.multiplayer.AddServerScreen;
+		//?} else {
+		/*return screen instanceof net.minecraft.client.gui.screens.ManageServerScreen;
 		*///?}
 	}
 

@@ -5,11 +5,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
- * Direct Connect with Velo's live preview card: vanilla's own title and "Server Address" line are drawn inside the card
+ * Direct Connect and Add / Edit Server with Velo's live preview card: vanilla's own title and field labels are drawn inside the card
  * by {@link net.veloclient.velo.client.gui.servers.DirectPreview}, so vanilla draws them empty.
  */
 //? if <26.1 {
-@Mixin(net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen.class)
+@Mixin({net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen.class, net.minecraft.client.gui.screen.multiplayer.AddServerScreen.class})
 public abstract class DirectConnectLabelMixin {
 
 	@ModifyArg(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", require = 0, index = 1, at = @At(value = "INVOKE",
@@ -30,7 +30,7 @@ public abstract class DirectConnectLabelMixin {
 	}
 }
 //?} else {
-/*@Mixin(net.minecraft.client.gui.screens.DirectJoinServerScreen.class)
+/*@Mixin({net.minecraft.client.gui.screens.DirectJoinServerScreen.class, net.minecraft.client.gui.screens.ManageServerScreen.class})
 public abstract class DirectConnectLabelMixin {
 
 	@ModifyArg(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", require = 0, index = 1, at = @At(value = "INVOKE",

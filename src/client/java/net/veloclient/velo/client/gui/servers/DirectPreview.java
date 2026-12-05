@@ -29,6 +29,9 @@ import java.util.WeakHashMap;
  * <p>Pings are vanilla's status handshake (never a bare connect: anti-bot proxies block those), started only once the
  * address stopped changing for {@link #DEBOUNCE_MS}; a newer address closes the older ping's connection, and a result
  * is kept for a little while so retyping the same address doesn't ping again.
+ *
+ * <p>Add / Edit Server gets the same card: Server Name, Server Address, the live preview, the server resource pack
+ * choice, then Done / Cancel.
  */
 public final class DirectPreview extends ClickableWidget {
 
@@ -60,44 +63,55 @@ public final class DirectPreview extends ClickableWidget {
 
 	private final Screen screen;
 	private final TextFieldWidget field;
+	/** Add / Edit Server only: the name field (Direct Connect has none). */
+	private final TextFieldWidget nameField;
 	private int panelX;
 	private int panelY;
 	private int panelW;
 	private int panelH;
 	private int entryY;
+	private int nameLabelY;
+	private int addressLabelY;
 	private String typed;
 	private long changedAt;
 	private Result shown;
 	private final long openedAt = System.nanoTime();
 
-	private DirectPreview(Screen screen, TextFieldWidget field) {
-		super(0, 0, screen.width, screen.height, Text.translatable("selectServer.direct"));
+	private DirectPreview(Screen screen, TextFieldWidget nameField, TextFieldWidget field) {
+		super(0, 0, screen.width, screen.height, screen.getTitle());
 		this.screen = screen;
 		this.field = field;
+		this.nameField = nameField;
 		this.active = false;   // never takes clicks or focus: the field and buttons on top do
 		this.typed = key(field.getText());
 		this.changedAt = System.currentTimeMillis() - DEBOUNCE_MS + 120;   // the remembered address pings right away
 	}
 
-	/** Lays the direct-connect screen out as one card with the live preview (after {@link VeloSkin#skin(Screen)}). */
-	static void install(Screen screen, java.util.List<ClickableWidget> widgets) {
-		TextFieldWidget field = null;
+	/**
+	 * Lays the direct-connect screen (one field: the address; Join, Cancel) or the add / edit server screen (name and
+	 * address fields; the resource pack choice, Done, Cancel) out as one card with the live preview (after
+	 * {@link VeloSkin#skin(Screen)}).
+	 */
+	static void install(Screen screen, java.util.List<ClickableWidget> widgets, boolean manage) {
+		java.util.List<TextFieldWidget> fields = new java.util.ArrayList<>();
 		java.util.List<ClickableWidget> buttons = new java.util.ArrayList<>();
 		for (var child : screen.children()) {
-			if (child instanceof TextFieldWidget f && field == null) {
-				field = f;
+			if (child instanceof TextFieldWidget f) {
+				fields.add(f);
 			} else if (VeloSkin.isButton(child)) {
 				buttons.add((ClickableWidget) child);
 			}
 		}
-		if (field == null || buttons.size() < 2) {
+		if (fields.size() < (manage ? 2 : 1) || buttons.size() < (manage ? 3 : 2)) {
 			return;
 		}
 		widgets.removeIf(w -> w instanceof DirectPreview);
-		DirectPreview preview = new DirectPreview(screen, field);
-		preview.layout(buttons.get(0), buttons.get(1));
-		widgets.add(0, preview);   // first in the draw order: the card goes under the field and buttons
-		VeloSkin.primary(buttons.get(0));
+		DirectPreview preview = manage ? new DirectPreview(screen, fields.get(0), fields.get(1)) : new DirectPreview(screen, null, fields.get(0));
+		ClickableWidget extra = manage ? buttons.get(0) : null;
+		ClickableWidget primary = buttons.get(manage ? 1 : 0);
+		preview.layout(extra, primary, buttons.get(manage ? 2 : 1));
+		widgets.add(0, preview);   // first in the draw order: the card goes under the fields and buttons
+		VeloSkin.primary(primary);
 		ACTIVE.add(screen);
 		if (HOOKED.add(screen)) {
 			net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.remove(screen).register(removed -> {
@@ -114,19 +128,35 @@ public final class DirectPreview extends ClickableWidget {
 		return screen instanceof Screen s && ACTIVE.contains(s);
 	}
 
-	private void layout(ClickableWidget join, ClickableWidget cancel) {
+	private void layout(ClickableWidget extra, ClickableWidget join, ClickableWidget cancel) {
 		panelW = Math.min(CARD_W, screen.width - 24);
 		int pad = 12;
-		// title 10, gap 8, label 8, gap 5, field 20, gap 10, entry, gap 12, buttons 20
-		panelH = pad + 10 + 8 + 8 + 5 + 20 + 10 + ENTRY_H + 12 + 20 + pad;
+		// title 10, gap 8, [label 8, gap 5, name field 20, gap 8,] label 8, gap 5, field 20, gap 10, entry, gap 10,
+		// [resource packs 20, gap 8,] buttons 20 - one gap less where the screen is short
+		int nameBlock = nameField != null ? 8 + 5 + 20 + 8 : 0;
+		int extraBlock = extra != null ? 20 + 8 : 0;
+		panelH = pad + 10 + 8 + nameBlock + 8 + 5 + 20 + 10 + ENTRY_H + (extra != null ? 10 : 12) + extraBlock + 20 + pad;
 		panelX = (screen.width - panelW) / 2;
 		panelY = Math.max(4, (screen.height - panelH) / 2);
 		int inner = panelX + pad;
 		int innerW = panelW - pad * 2;
-		int fieldY = panelY + pad + 10 + 8 + 8 + 5;
+		int y = panelY + pad + 10 + 8;
+		if (nameField != null) {
+			nameLabelY = y;
+			VeloSkin.place(nameField, inner, y + 8 + 5, innerW);
+			y += nameBlock;
+		}
+		addressLabelY = y;
+		int fieldY = y + 8 + 5;
 		VeloSkin.place(field, inner, fieldY, innerW);
 		entryY = fieldY + 20 + 10;
-		int buttonY = entryY + ENTRY_H + 12;
+		int buttonY = entryY + ENTRY_H + (extra != null ? 10 : 12);
+		if (extra != null) {
+			extra.setX(inner);
+			extra.setY(buttonY);
+			extra.setWidth(innerW);
+			buttonY += extraBlock;
+		}
 		int half = (innerW - 6) / 2;
 		join.setX(inner);
 		join.setY(buttonY);
@@ -204,7 +234,10 @@ public final class DirectPreview extends ClickableWidget {
 		int innerW = panelW - 24;
 		Text title = MenuKit.uiBold(screen.getTitle().getString());
 		MenuKit.text(context, textRenderer, title, panelX + (panelW - MenuKit.width(textRenderer, title)) / 2, panelY + 13, MenuKit.TEXT);
-		MenuKit.text(context, textRenderer, MenuKit.ui(Text.translatableWithFallback("manageServer.enterIp", "Server Address").getString()), inner + 1, panelY + 12 + 10 + 8, MenuKit.TEXT_3);
+		if (nameField != null) {
+			MenuKit.text(context, textRenderer, MenuKit.ui(Text.translatableWithFallback("manageServer.enterName", "Server Name").getString()), inner + 1, nameLabelY, MenuKit.TEXT_3);
+		}
+		MenuKit.text(context, textRenderer, MenuKit.ui(Text.translatableWithFallback("manageServer.enterIp", "Server Address").getString()), inner + 1, addressLabelY, MenuKit.TEXT_3);
 		drawEntry(context, textRenderer, inner, entryY, innerW);
 	}
 
@@ -245,7 +278,8 @@ public final class DirectPreview extends ClickableWidget {
 			MenuKit.text(context, textRenderer, status, right - 14 - MenuKit.width(textRenderer, status), y + 8,
 					incompatible ? 0xFFFF6B6E : MenuKit.TEXT_2);
 		}
-		Text name = MenuKit.fit(textRenderer, MenuKit.uiBold(field.getText().trim()), Math.max(20, right - 16 - statusW - textX));
+		String label = nameField != null && !nameField.getText().isBlank() ? nameField.getText().trim() : field.getText().trim();
+		Text name = MenuKit.fit(textRenderer, MenuKit.uiBold(label), Math.max(20, right - 16 - statusW - textX));
 		MenuKit.text(context, textRenderer, name, textX, y + 8, MenuKit.TEXT);
 		if (waiting) {
 			MenuKit.text(context, textRenderer, MenuKit.ui("Pinging..."), textX, y + 20, MenuKit.TEXT_3);

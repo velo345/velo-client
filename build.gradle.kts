@@ -101,15 +101,17 @@ if (veloVulkan) {
 		}
 	}
 }
-// Shader packs on Vulkan (shaderpack/, experimental, 26.2 only): like vulkan/ outside src/ so Stonecutter never rewrites it,
-// and part of the dev source set, so only dev builds contain it. docs/shaderpacks-vulkan.md has the design.
+// Shader packs on Vulkan (shaderpack/, experimental): like vulkan/ outside src/ so Stonecutter never rewrites it.
+// 26.2 / 26.3 run them on the game's own Vulkan: part of the client source set, every build has them (Video Settings >
+// Shader Packs...). 26.1 needs Velo's own Vulkan renderer (dev builds only), so there it stays in the dev source set.
+// docs/shaderpacks-vulkan.md has the design.
 // The runtime is written against 26.2's blaze3d API; the few calls whose shape differs per version go through
 // shaderpack/java<ver>/.../runtime/PackGpu. 26.3 moved the render API to com.mojang.renderpearl: there the shared tree is
 // compiled from a copy with the package names from shaderpack/renames-26.3.txt (exact class names, longest first), so new
 // files in shaderpack/java carry over without a second copy in the repo.
 if (sc.current.version == "26.2") {
-	dev.java.srcDir(rootProject.file("shaderpack/java"))
-	dev.java.srcDir(rootProject.file("shaderpack/java262"))
+	sourceSets["client"].java.srcDir(rootProject.file("shaderpack/java"))
+	sourceSets["client"].java.srcDir(rootProject.file("shaderpack/java262"))
 }
 if (sc.current.version == "26.3") {
 	val renameFile = rootProject.file("shaderpack/renames-26.3.txt")
@@ -122,8 +124,8 @@ if (sc.current.version == "26.3") {
 				.map { Regex(Regex.escape(it[0]) + "(?![A-Za-z0-9_])") to it[1] }
 		filter { line: String -> renames.fold(line) { acc, (from, to) -> if (acc.contains("com.mojang.blaze3d")) from.replace(acc, to) else acc } }
 	}
-	dev.java.srcDir(shaderpack263)
-	dev.java.srcDir(rootProject.file("shaderpack/java263"))
+	sourceSets["client"].java.srcDir(shaderpack263)
+	sourceSets["client"].java.srcDir(rootProject.file("shaderpack/java263"))
 }
 // 26.1 has no Vulkan of its own: the packs run on Velo's Vulkan device (vulkan/java261, VeloVkExtras for float targets and
 // several targets per pass). The shared tree is compiled from a copy whose 26.2-only types (GpuFormat, BindGroupLayout,

@@ -48,6 +48,10 @@ public final class VoiceChatModule extends AbstractModule implements Configurabl
 	public List<ConfigField> configFields() {
 		VoiceConfig c = VoiceConfig.get();
 		return List.of(
+				new ConfigField.ActionButtonField("Open quick panel (" + net.veloclient.velo.client.keybind.BindingAccess.keyText(VoiceKeys.QUICK_PANEL) + ")", () -> {
+					MinecraftClient client = MinecraftClient.getInstance();
+					client.setScreen(new VoiceQuickPanel(0));
+				}),
 				new ConfigField.ActionButtonField("Open voice settings", () -> {
 					MinecraftClient client = MinecraftClient.getInstance();
 					client.setScreen(new VoiceSettingsScreen(net.veloclient.velo.client.util.ClientCompat.currentScreen()));
