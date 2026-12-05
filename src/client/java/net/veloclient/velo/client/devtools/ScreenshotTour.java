@@ -499,7 +499,9 @@ public final class ScreenshotTour {
 				}
 				// the horizon: far terrain, water and clouds against the sky, playing and paused
 				steps.add(new Object[] {0, (Runnable) () -> {
-					ModuleRegistry.get("custom-skybox").ifPresent(m -> m.setEnabled(false));
+					for (String id : List.of("custom-skybox", "time-weather-fog")) {
+				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
 					serverCommands(client, "setblock ~ 99 ~ barrier", "tp @s ~ 100 ~");
 					//? if <26.1 {
 					client.player.setPitch(6);
@@ -1536,6 +1538,7 @@ public final class ScreenshotTour {
 						statusBarsSetup(client);
 					}},
 					new Object[] {40, (Runnable) () -> shot(client, "hud-default")});
+			case "mediahud" -> mediaHud(client);
 			case "recipebook" -> List.of(
 					new Object[] {0, (Runnable) () -> statusBarsSetup(client)},
 					new Object[] {30, (Runnable) () -> openInventory(client)},
@@ -3738,6 +3741,92 @@ public final class ScreenshotTour {
 	}
 
 	/** Hotbar/Chat Layout scene: both modules on at vanilla's spot, survival bars, a few chat lines - the newest one a link. */
+	/**
+	 * Media Player HUD look check (2026-12-05): every style at GUI scale 2 and 3, over a bright day sky and a dark night
+	 * sky, with HUD sample content on (the element's own example song) and every other HUD element off.
+	 */
+	private static List<Object[]> mediaHud(MinecraftClient client) {
+		List<Object[]> steps = new ArrayList<>();
+		steps.add(new Object[] {0, (Runnable) () -> {
+			client.setScreen(null);
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass");
+			net.veloclient.velo.client.hud.HudSample.begin();
+			for (var module : ModuleRegistry.all()) {
+				if (module instanceof net.veloclient.velo.client.hud.HudModule && !module.id().equals("media-player")) {
+					module.setEnabled(false);
+				}
+			}
+			for (String id : List.of("custom-skybox", "time-weather-fog", "small-caps")) {
+				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
+			ModuleRegistry.get("media-player").ifPresent(m -> {
+				m.setEnabled(true);
+				var hud = (net.veloclient.velo.client.hud.HudModule) m;
+				hud.position().set(0.70f, 0.30f);
+				hud.position().setPlaced(true);
+			});
+			serverCommands(client, "gamemode creative @s", "effect clear @s", "weather clear", "gamerule doDaylightCycle false",
+					"gamerule advance_time false", "time set 6000", "tp @s ~ ~ ~ 0 0");
+		}});
+		for (int scale : new int[] {2, 3}) {
+			steps.add(new Object[] {scale == 2 ? 40 : 5, (Runnable) () -> mediaHudScale(client, scale)});
+			for (String time : List.of("bright", "dark")) {
+				// bright: noon, looking down at a snow field high above the trees (the hardest backdrop for white text);
+				// dark: the night sky
+				steps.add(new Object[] {20, (Runnable) () -> serverCommands(client, time.equals("bright")
+						? new String[] {"time set 6000", "tp @s ~ 250 ~", "execute at @s run fill ~-30 ~-6 ~-30 ~30 ~-6 ~30 minecraft:snow_block"}
+						: new String[] {"time set 18000"})});
+				steps.add(new Object[] {10, (Runnable) () -> mediaHudLook(client, time.equals("bright") ? 90f : -60f)});
+				for (String style : List.of("Popup", "Widget", "Pill")) {
+					steps.add(new Object[] {5, (Runnable) () -> mediaHudStyle(style)});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "media-" + style.toLowerCase(java.util.Locale.ROOT) + "-s" + scale + "-" + time)});
+				}
+			}
+		}
+		// the Classic menu look (solid panel, theme red) at scale 3
+		steps.add(new Object[] {5, (Runnable) () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("classic")});
+		for (String time : List.of("bright", "dark")) {
+			steps.add(new Object[] {10, (Runnable) () -> serverCommands(client, "time set " + (time.equals("bright") ? 6000 : 18000))});
+			steps.add(new Object[] {10, (Runnable) () -> mediaHudLook(client, time.equals("bright") ? 90f : -60f)});
+			for (String style : List.of("Popup", "Widget", "Pill")) {
+				steps.add(new Object[] {5, (Runnable) () -> mediaHudStyle(style)});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "media-" + style.toLowerCase(java.util.Locale.ROOT) + "-s3-" + time + "-classic")});
+			}
+		}
+		steps.add(new Object[] {5, (Runnable) () -> {
+			mediaHudStyle("Popup");
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(null);
+			net.veloclient.velo.client.hud.HudSample.end();
+		}});
+		return steps;
+	}
+
+	private static void mediaHudStyle(String style) {
+		ModuleRegistry.get("media-player").ifPresent(m -> {
+			for (var field : ((net.veloclient.velo.module.Configurable) m).configFields()) {
+				if (field instanceof net.veloclient.velo.module.ConfigField.ChoiceField choice && choice.label().equals("Style")) {
+					choice.set().accept(style);
+				}
+			}
+		});
+	}
+
+	private static void mediaHudLook(MinecraftClient client, float pitch) {
+		//? if <26.1 {
+		if (client.player != null) {
+			client.player.setYaw(0f);
+			client.player.setPitch(pitch);
+		}
+		//?}
+	}
+
+	private static void mediaHudScale(MinecraftClient client, int scale) {
+		//? if <26.1 {
+		client.options.getGuiScale().setValue(scale);
+		client.onResolutionChanged();
+		//?}
+	}
+
 	private static void layoutSetup(MinecraftClient client) {
 		client.setScreen(null);
 		for (String id : List.of("hotbar-layout", "chat-layout")) {
