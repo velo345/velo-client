@@ -48,6 +48,10 @@ public final class HudAutoLayout {
 	public static void update(int screenW, int screenH) {
 		Map<HudPosition.Corner, List<HudModule>> groups = new EnumMap<>(HudPosition.Corner.class);
 		for (Module module : ModuleRegistry.all()) {
+			if (module instanceof AnchoredHud anchored && anchored.isEnabled()) {
+				anchored.anchor(screenW, screenH);   // vanilla's spot until dragged - never stacked into a corner
+				continue;
+			}
 			if (module instanceof HudModule hud && hud.isEnabled() && !hud.position().placed()) {
 				groups.computeIfAbsent(hud.position().corner(), c -> new ArrayList<>()).add(hud);
 			}

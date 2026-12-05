@@ -72,9 +72,11 @@ public final class ModulePreview {
 	public static void drawHud(DrawContext context, HudModule hud, int x, int y, int w, int h, float delta) {
 		// sample content (like the HUD editor): empty elements show an example of what they do
 		net.veloclient.velo.client.hud.HudSample.begin();
+		net.veloclient.velo.client.hud.HudSample.beginOffScreen();
 		try {
 			drawHudSampled(context, hud, x, y, w, h, delta);
 		} finally {
+			net.veloclient.velo.client.hud.HudSample.endOffScreen();
 			net.veloclient.velo.client.hud.HudSample.end();
 		}
 	}

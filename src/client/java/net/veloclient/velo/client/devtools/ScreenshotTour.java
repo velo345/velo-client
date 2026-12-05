@@ -1733,6 +1733,70 @@ public final class ScreenshotTour {
 					}},
 					new Object[] {15, (Runnable) () -> shot(client, "shulker-edit-took")},
 					new Object[] {2, (Runnable) () -> restoreCreative(client)});
+			// Hotbar Layout + Chat Layout (2026-12-03): vanilla spot, both at 150%, both moved and scaled (with a real click on
+			// a chat link at its moved spot and one at vanilla's spot), the open chat, then dragging/resizing in Edit HUD.
+			case "hudlayout" -> List.of(
+					new Object[] {0, (Runnable) () -> layoutSetup(client)},
+					new Object[] {40, (Runnable) () -> {
+						layoutActionBar(client, "Action bar - stays with the hotbar");
+						shot(client, "hl-1-vanilla-spot");
+					}},
+					new Object[] {2, (Runnable) () -> {
+						layoutModule("hotbar-layout").position().setScale(1.5f);
+						layoutModule("chat-layout").position().setScale(1.5f);
+						layoutActionBar(client, "Action bar - stays with the hotbar");
+					}},
+					new Object[] {20, (Runnable) () -> shot(client, "hl-2-both-150")},
+					new Object[] {2, (Runnable) () -> {
+						var hotbar = layoutModule("hotbar-layout").position();
+						hotbar.setScale(0.75f);
+						hotbar.set(0.5f, 0.04f);
+						hotbar.setPlaced(true);
+						var chat = layoutModule("chat-layout").position();
+						chat.setScale(0.8f);
+						chat.set(0.97f, 0.55f);
+						chat.setPlaced(true);
+						layoutActionBar(client, "Action bar - stays with the hotbar");
+					}},
+					new Object[] {20, (Runnable) () -> shot(client, "hl-3-moved")},
+					new Object[] {2, (Runnable) () -> {
+						//? if <26.1 {
+						client.setScreen(new net.minecraft.client.gui.screen.ChatScreen("", false));
+						//?} else {
+						/*client.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
+						*///?}
+					}},
+					new Object[] {15, (Runnable) () -> {
+						shot(client, "hl-4-chat-open-moved");
+						layoutClickTest(client, true);
+					}},
+					new Object[] {5, (Runnable) () -> layoutClickTest(client, false)},
+					new Object[] {5, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.HudEditScreen(null))},
+					new Object[] {10, (Runnable) () -> {
+						var screen = (net.veloclient.velo.client.gui.HudEditScreen) net.veloclient.velo.client.util.ClientCompat.currentScreen();
+						screen.dragForTour(layoutModule("hotbar-layout"), 30, 90);
+					}},
+					new Object[] {15, (Runnable) () -> shot(client, "hl-5-edit-drag-hotbar")},
+					new Object[] {2, (Runnable) () -> {
+						var screen = (net.veloclient.velo.client.gui.HudEditScreen) net.veloclient.velo.client.util.ClientCompat.currentScreen();
+						screen.dragForTour(null, 0, 0);
+						screen.resizeForTour(layoutModule("chat-layout"), 1.25f);
+					}},
+					new Object[] {15, (Runnable) () -> {
+						shot(client, "hl-6-edit-resize-chat");
+						var screen = (net.veloclient.velo.client.gui.HudEditScreen) net.veloclient.velo.client.util.ClientCompat.currentScreen();
+						screen.resizeForTour(null, 1f);
+						int[] h = screen.areaForTour(layoutModule("hotbar-layout"));
+						int[] c = screen.areaForTour(layoutModule("chat-layout"));
+						VeloClient.LOGGER.info("[hudlayout] edit boxes: hotbar {},{} {}x{}  chat {},{} {}x{}", h[0], h[1], h[2], h[3], c[0], c[1], c[2], c[3]);
+					}},
+					new Object[] {5, (Runnable) () -> {
+						client.setScreen(null);
+						for (String id : List.of("hotbar-layout", "chat-layout")) {
+							layoutModule(id).position().resetToDefault();
+							layoutModule(id).setEnabled(false);
+						}
+					}});
 			case "f3edit" -> List.of(
 					new Object[] {0, (Runnable) () -> {
 						ModuleRegistry.get("better-f3").ifPresent(m -> m.setEnabled(true));
@@ -3599,6 +3663,133 @@ public final class ScreenshotTour {
 			});
 		}
 		*///?}
+	}
+
+	private static net.veloclient.velo.client.hud.HudModule layoutModule(String id) {
+		return (net.veloclient.velo.client.hud.HudModule) ModuleRegistry.get(id).orElseThrow();
+	}
+
+	/** Hotbar/Chat Layout scene: both modules on at vanilla's spot, survival bars, a few chat lines - the newest one a link. */
+	private static void layoutSetup(MinecraftClient client) {
+		client.setScreen(null);
+		for (String id : List.of("hotbar-layout", "chat-layout")) {
+			layoutModule(id).position().resetToDefault();
+			layoutModule(id).setEnabled(true);
+		}
+		//? if <26.1 {
+		var server = client.getServer();
+		var uuid = client.player.getUuid();
+		if (server != null) {
+			server.execute(() -> {
+				var player = server.getPlayerManager().getPlayer(uuid);
+				if (player != null) {
+					player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
+					player.setHealth(13f);
+					player.getHungerManager().setFoodLevel(13);
+					player.equipStack(net.minecraft.entity.EquipmentSlot.CHEST, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_CHESTPLATE));
+					player.addExperienceLevels(7);
+				}
+			});
+		}
+		String[] lines = {"<Steve> anyone up for bed wars?", "<Alex> gg, that was close", "[Server] Welcome back!"};
+		for (String line : lines) {
+			client.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(line));
+		}
+		//?} else {
+		/*statusBarsSetup(client);
+		String[] lines = {"<Steve> anyone up for bed wars?", "<Alex> gg, that was close", "[Server] Welcome back!"};
+		for (String line : lines) {
+			client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(line));
+		}
+		*///?}
+		layoutLink(client);
+	}
+
+	/** The newest chat line: a link that fills the typing line with /velo-hit-ok when it's clicked. */
+	private static void layoutLink(MinecraftClient client) {
+		//? if <1.21.5 {
+		/*client.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("[Click here to test the link]").styled(style -> style.withClickEvent(
+				new net.minecraft.text.ClickEvent(net.minecraft.text.ClickEvent.Action.SUGGEST_COMMAND, "/velo-hit-ok"))));
+		*///?} else if <26.1 {
+		client.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("[Click here to test the link]").styled(style -> style.withClickEvent(
+				new net.minecraft.text.ClickEvent.SuggestCommand("/velo-hit-ok"))));
+		//?} else {
+		/*client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Click here to test the link]").withStyle(style -> style.withClickEvent(
+				new net.minecraft.network.chat.ClickEvent.SuggestCommand("/velo-hit-ok"))));
+		*///?}
+	}
+
+	private static void layoutActionBar(MinecraftClient client, String message) {
+		//? if <26.1 {
+		client.inGameHud.setOverlayMessage(net.minecraft.text.Text.literal(message), false);
+		//?} else if <26.2 {
+		/*client.gui.setOverlayMessage(net.minecraft.network.chat.Component.literal(message), false);
+		*///?} else {
+		/*client.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal(message), false);
+		*///?}
+	}
+
+	/**
+	 * Clicks the newest chat line (a SuggestCommand link) where Chat Layout drew it ({@code moved}) or where vanilla would
+	 * have, then logs what the typing line holds: the link only fills it when the click hit the drawn line.
+	 */
+	private static void layoutClickTest(MinecraftClient client, boolean moved) {
+		int h = client.getWindow().getScaledHeight();
+		//? if <26.1 {
+		double f = client.options.getChatScale().getValue();
+		//?} else {
+		/*double f = client.options.chatScale().get();
+		*///?}
+		double vx = 4 * f + 8;
+		double vy = h - 40 - 4.5 * f;
+		double x = vx;
+		double y = vy;
+		float[] t = net.veloclient.velo.client.modules.hud.ChatLayoutModule.transform(h);
+		if (moved && t != null) {
+			x = t[0] + t[2] * (vx - t[3]);
+			y = t[1] + t[2] * (vy - t[4]);
+		}
+		String before = layoutTyped();
+		clickAt(client, x, y);
+		String after = layoutTyped();
+		VeloClient.LOGGER.info("[hudlayout] click {} at {},{}: typing line '{}' -> '{}' => {}", moved ? "moved spot" : "vanilla spot",
+				Math.round(x), Math.round(y), before, after, after.contains("velo-hit-ok") ? "LINK HIT" : "no link");
+		layoutClearTyped();
+	}
+
+	private static String layoutTyped() {
+		var s = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		if (s != null) {
+			for (var child : s.children()) {
+				//? if <26.1 {
+				if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
+					return field.getText();
+				}
+				//?} else {
+				/*if (child instanceof net.minecraft.client.gui.components.EditBox field) {
+					return field.getValue();
+				}
+				*///?}
+			}
+		}
+		return "";
+	}
+
+	private static void layoutClearTyped() {
+		var s = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		if (s != null) {
+			for (var child : s.children()) {
+				//? if <26.1 {
+				if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
+					field.setText("");
+				}
+				//?} else {
+				/*if (child instanceof net.minecraft.client.gui.components.EditBox field) {
+					field.setValue("");
+				}
+				*///?}
+			}
+		}
 	}
 
 	private static void restoreCreative(MinecraftClient client) {

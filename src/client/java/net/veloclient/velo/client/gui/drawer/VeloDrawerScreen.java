@@ -2449,9 +2449,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			ModuleScenes.push(c);
 			ModuleScenes.move(c, gx - cx, gy - cy);
 			net.veloclient.velo.client.hud.HudSample.begin();   // dragged out of the drawer: show what it looks like
+			net.veloclient.velo.client.hud.HudSample.beginOffScreen();
 			try {
 				HudManager.renderScaled(c, hud, this.width, this.height, lastDelta);
 			} finally {
+				net.veloclient.velo.client.hud.HudSample.endOffScreen();
 				net.veloclient.velo.client.hud.HudSample.end();
 			}
 			ModuleScenes.pop(c);

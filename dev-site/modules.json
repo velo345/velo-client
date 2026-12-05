@@ -138,6 +138,12 @@
   "category": "hud"
  },
  {
+  "id": "chat-layout",
+  "name": "Chat Layout",
+  "description": "Scale the chat, move it anywhere, and give it its own size and background.",
+  "category": "hud"
+ },
+ {
   "id": "chunk-animator",
   "name": "Chunk Animator",
   "description": "New chunks glide into place instead of popping in. Needs Sodium (comes with the launcher).",
@@ -471,6 +477,12 @@
   "id": "hotbar",
   "name": "Hotbar Colors",
   "description": "Color your hotbar's slots and the outline of the selected slot.",
+  "category": "hud"
+ },
+ {
+  "id": "hotbar-layout",
+  "name": "Hotbar Layout",
+  "description": "Scale the hotbar and move it anywhere - hearts, hunger, XP and the action bar stay with it.",
   "category": "hud"
  },
  {
