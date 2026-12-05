@@ -474,7 +474,13 @@ public final class LoadedPack {
 					if (!tp.supported() && unsupported == null) {
 						unsupported = name + ": " + tp.warnings().stream().filter(w -> w.startsWith("unsupported: ")).findFirst().orElse("unsupported");
 					}
-					passes.add(new Pass(name, tp));
+					if (name.startsWith("shadowcomp")) {
+						// a fragment shadowcomp pass draws into the shadow buffers (shadowcolor<n>), not the colour buffers:
+						// not wired yet - skipped rather than overwriting colortex<n>
+						notes.add(name + ": fragment shadowcomp pass skipped (draws into the shadow buffers, not supported yet)");
+					} else {
+						passes.add(new Pass(name, tp));
+					}
 				} else {
 					geometry.add(name);
 					if (tp.supported()) {

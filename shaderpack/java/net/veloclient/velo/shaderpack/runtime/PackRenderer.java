@@ -120,6 +120,9 @@ public final class PackRenderer implements AutoCloseable {
 		final GpuTexture[] tex = new GpuTexture[2];
 		final GpuTextureView[] view = new GpuTextureView[2];
 		int current;
+		/** Its size: the screen's unless the pack sets size.buffer.colortex<n> (pixels, or a scale with a '.'). */
+		int w;
+		int h;
 
 		Buffer(int index, GpuFormat format, float[] clear, boolean clearEachFrame) {
 			this.index = index;
@@ -373,7 +376,7 @@ public final class PackRenderer implements AutoCloseable {
 				if (out == index) {
 					Buffer b = buffers.get(index);
 					if (b != null && b.tex[b.current] != null) {
-						encoder.copyTextureToTexture(b.tex[b.current], b.tex[1 - b.current], 0, 0, 0, 0, 0, width, height);
+						encoder.copyTextureToTexture(b.tex[b.current], b.tex[1 - b.current], 0, 0, 0, 0, 0, b.w, b.h);
 						geometryReadsCopy.add(index);
 					}
 				}
@@ -499,7 +502,7 @@ public final class PackRenderer implements AutoCloseable {
 		LoadedPack.CustomTexture t = pack.textures.get(slot);
 		FilterMode filter = t.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
 		GpuSampler sampler = t.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter);
-		PackGpu.bindTexture(pass, s.name(), view, sampler);
+		pass.bindTexture(s.name(), view, sampler);
 		return true;
 	}
 
@@ -594,11 +597,25 @@ public final class PackRenderer implements AutoCloseable {
 	private void allocate(Buffer b) {
 		GpuDevice device = RenderSystem.getDevice();
 		int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC;
+		b.w = width;
+		b.h = height;
+		String size = pack.properties.get("size.buffer.colortex" + b.index);
+		if (size != null) {
+			String[] v = size.trim().split("\\s+");
+			try {
+				boolean scale = v[0].contains(".") || v[1].contains(".");
+				b.w = Math.max(1, scale ? Math.round(width * Float.parseFloat(v[0])) : Integer.parseInt(v[0]));
+				b.h = Math.max(1, scale ? Math.round(height * Float.parseFloat(v[1])) : Integer.parseInt(v[1]));
+			} catch (RuntimeException e) {
+				b.w = width;
+				b.h = height;
+			}
+		}
 		for (int i = 0; i < 2; i++) {
 			// colorimg<n>: the buffer is also a storage image
 			b.tex[i] = storageBuffers.contains(b.index)
-					? PackVk.createTexture("Velo shader pack colortex" + b.index, b.format, width, height, 1, true, GpuTexture.USAGE_RENDER_ATTACHMENT)
-					: device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, width, height, 1, 1);
+					? PackVk.createTexture("Velo shader pack colortex" + b.index, b.format, b.w, b.h, 1, true, GpuTexture.USAGE_RENDER_ATTACHMENT)
+					: device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, b.w, b.h, 1, 1);
 			b.view[i] = device.createTextureView(b.tex[i]);
 			clear(device.createCommandEncoder(), b, i);
 		}
@@ -864,15 +881,20 @@ public final class PackRenderer implements AutoCloseable {
 				}
 			}
 			PackGpu.Desc d = PackGpu.desc(() -> "Velo shader pack " + name);
+			int areaW = width;
+			int areaH = height;
 			for (int out : ps.outputs) {
 				if (out < 0) {
 					d.withColorAttachment(mainColor);
 				} else {
 					Buffer b = buffers.get(out);
 					d.withColorAttachment(b.view[1 - b.current]);
+					// a pass drawing into sized buffers covers their size (all its targets must hold the area)
+					areaW = Math.min(areaW, b.w);
+					areaH = Math.min(areaH, b.h);
 				}
 			}
-			d.withRenderArea(new RenderPass.RenderArea(0, 0, width, height));
+			d.withRenderArea(new RenderPass.RenderArea(0, 0, areaW, areaH));
 			try (RenderPass pass = d.open(encoder)) {
 				PackGpu.setPipeline(pass, ps.pipeline);
 				if (ps.ubo != null) {
@@ -891,9 +913,22 @@ public final class PackRenderer implements AutoCloseable {
 					b.current = 1 - b.current;
 				}
 			}
+			// flip.<pass>.colortex<n> = true: the pack swaps a buffer it did not draw into
+			for (Buffer b : buffers.values()) {
+				if ("true".equals(pack.properties.get("flip." + name + ".colortex" + b.index)) && !contains(ps.outputs, b.index)) {
+					b.current = 1 - b.current;
+				}
+			}
 			trace("ran " + name);
 			debugPoint(encoder, name);
 		}
+	}
+
+	private static boolean contains(int[] a, int v) {
+		for (int x : a) {
+			if (x == v) return true;
+		}
+		return false;
 	}
 
 	/** A compute program of the stage: its uniforms, samplers and images, one dispatch. */
@@ -1089,7 +1124,7 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private void bind(RenderPass pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
-		bind((BindTarget) pass::bindTexture, s, linear, nearest, stage);
+		bind((BindTarget) (n, v, smp) -> PackGpu.bindTexture(pass, n, v, smp), s, linear, nearest, stage);
 	}
 
 	void bind(BindTarget pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
@@ -1154,7 +1189,7 @@ public final class PackRenderer implements AutoCloseable {
 		if (s.shadowCompare()) {
 			sampler = nearest;
 		}
-		PackGpu.bindTexture(pass, s.name(), view, sampler);
+		pass.bindTexture(s.name(), view, sampler);
 	}
 
 	private void writeUniforms(ByteBuffer data, List<UniformDecl> uniforms) {
