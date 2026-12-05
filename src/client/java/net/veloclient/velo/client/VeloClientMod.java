@@ -456,7 +456,10 @@ public final class VeloClientMod implements ClientModInitializer {
 		} catch (ReflectiveOperationException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
 		}
-		*///?}
+		*///?} else {
+		// no Vulkan renderer that can host them: an entry that says so instead of a missing module
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());
+		//?}
 
 		// Rendering
 		ModuleRegistry.register(new TntTimerModule());

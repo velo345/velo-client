@@ -1,0 +1,216 @@
+package net.veloclient.velo.shaderpack.runtime;
+
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.resources.Identifier;
+import net.veloclient.velo.VeloClient;
+
+/**
+ * 26.3 (com.mojang.renderpearl) side of the render-API calls that differ from 26.2 (shaderpack/java262): textures are
+ * uniforms of a sampler type, passes take compiled pipelines, pipelines compile asynchronously (compilePipeline returns
+ * a future - the pack's pipelines compile on the background executor while the normal picture keeps going), pass
+ * descriptors have a builder. The compiled pipelines are kept here (vanilla's pipeline cache only knows resource-pack
+ * shaders).
+ *
+ * <p>Not wired on 26.3 yet: the pack's terrain/water/shadow programs (26.3's Sodium draws into the pass the frame graph
+ * opened - a G-buffer pass of our own needs a different hook) and its entity programs (26.3 has no
+ * PreparedRenderType.drawFromBuffer); only the screen passes (deferred, composite, final) run.
+ */
+public final class PackGpu {
+
+	public static final boolean GEOMETRY = false;
+	public static final boolean SPIRV_CACHE = false;
+	public static final String LIMITS = "on 26.3 only its screen passes run (no terrain, shadow or entity programs yet)";
+
+	private PackGpu() {
+	}
+
+	/** One pipeline of a pack: its source set, the running compile, the result. Render thread only. */
+	private static final class Slot {
+		final ShaderSource source;
+		CompletableFuture<CompiledRenderPipeline.Pending> future;
+		CompiledRenderPipeline compiled;
+		boolean failed;
+
+		Slot(ShaderSource source) {
+			this.source = source;
+		}
+	}
+
+	private static final Map<RenderPipeline, Slot> SLOTS = new IdentityHashMap<>();
+
+	static ShaderSource source(Function<Identifier, String> sources) {
+		return new ShaderSource() {
+			@Override
+			public String getShader(Identifier id, ShaderType type) {
+				String s = sources.apply(id);
+				return s == null ? null : vulkanBuiltins(s);
+			}
+
+			@Override
+			public ShaderSource.CachedIncludeSource getInclude(Identifier id) {
+				// translated pack sources are preprocessed already
+				return ShaderSource.CachedIncludeSource.createError("shader pack sources have no includes (" + id + ")");
+			}
+
+			@Override
+			public void close() {
+			}
+		};
+	}
+
+	/** 26.2's compiler defined these for every shader; 26.3's doesn't (packs use the GL names). */
+	private static String vulkanBuiltins(String glsl) {
+		if (!glsl.contains("gl_VertexID") && !glsl.contains("gl_InstanceID")) {
+			return glsl;
+		}
+		int v = glsl.indexOf("#version");
+		int nl = v < 0 ? -1 : glsl.indexOf('\n', v);
+		String defines = "#define gl_VertexID gl_VertexIndex\n#define gl_InstanceID gl_InstanceIndex\n";
+		return nl < 0 ? defines + glsl : glsl.substring(0, nl + 1) + defines + glsl.substring(nl + 1);
+	}
+
+	private static Slot start(RenderPipeline pipeline, ShaderSource source) {
+		Slot s = SLOTS.get(pipeline);
+		if (s == null) {
+			s = new Slot(source);
+			SLOTS.put(pipeline, s);
+		}
+		if (s.future == null && s.compiled == null && !s.failed) {
+			s.future = RenderSystem.getDevice().compilePipeline(pipeline, source, net.minecraft.util.Util.backgroundExecutor());
+		}
+		return s;
+	}
+
+	/** True when the pipeline compiled (waits for a compile still running). */
+	static boolean compile(RenderPipeline pipeline, ShaderSource source) {
+		Slot s = start(pipeline, source);
+		if (s.compiled != null && !s.compiled.isClosed()) {
+			return true;
+		}
+		if (s.failed) {
+			return false;
+		}
+		try {
+			CompiledRenderPipeline c = s.future.join().finishCompile();
+			s.future = null;
+			if (c == null) {
+				s.failed = true;
+				return false;
+			}
+			s.compiled = c;
+			return true;
+		} catch (RuntimeException e) {
+			s.future = null;
+			s.failed = true;
+			VeloClient.LOGGER.warn("Shader packs: pipeline {} doesn't compile: {}", pipeline.getLocation(), e.toString());
+			return false;
+		}
+	}
+
+	static void startAll(Collection<RenderPipeline> pipelines, ShaderSource source) {
+		for (RenderPipeline p : pipelines) {
+			start(p, source);
+		}
+	}
+
+	static boolean ready(RenderPipeline pipeline) {
+		Slot s = SLOTS.get(pipeline);
+		return s == null || s.future == null || s.future.isDone();
+	}
+
+	static void release(ShaderSource source) {
+		for (Iterator<Slot> it = SLOTS.values().iterator(); it.hasNext(); ) {
+			Slot s = it.next();
+			if (s.source != source) {
+				continue;
+			}
+			it.remove();
+			try {
+				if (s.compiled == null && s.future != null && s.future.isDone()) {
+					s.compiled = s.future.join().finishCompile();
+				}
+				if (s.compiled != null && !s.compiled.isClosed()) {
+					s.compiled.close();
+				}
+			} catch (RuntimeException e) {
+				VeloClient.LOGGER.debug("Shader packs: releasing a pipeline failed", e);
+			}
+		}
+	}
+
+	static String injectDefines(String source, ShaderDefines defines) {
+		return source; // only for the SPIR-V prewarm, which 26.3 doesn't use
+	}
+
+	static void setPipeline(RenderPass pass, RenderPipeline pipeline) {
+		Slot s = SLOTS.get(pipeline);
+		if (s == null) {
+			// not one of ours (compiled through the game's own cache)
+			pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+			return;
+		}
+		if (!compile(pipeline, s.source)) {
+			throw new IllegalStateException("pipeline " + pipeline.getLocation() + " doesn't compile");
+		}
+		pass.setPipeline(s.compiled);
+	}
+
+	static void bindTexture(RenderPass pass, String name, GpuTextureView view, GpuSampler sampler) {
+		pass.setUniform(name, view, sampler);
+	}
+
+	static void withSampler(BindGroupLayout.Builder layout, String name) {
+		layout.withUniform(name, UniformType.COMBINED_IMAGE_SAMPLER);
+	}
+
+	static Desc desc(Supplier<String> label) {
+		return new Desc(RenderPassDescriptor.builder(label));
+	}
+
+	static final class Desc {
+		private final RenderPassDescriptor.Builder b;
+
+		private Desc(RenderPassDescriptor.Builder b) {
+			this.b = b;
+		}
+
+		Desc withColorAttachment(GpuTextureView view) {
+			b.withColorAttachment(view);
+			return this;
+		}
+
+		Desc withDepthAttachment(GpuTextureView view) {
+			b.withDepthAttachment(view);
+			return this;
+		}
+
+		Desc withRenderArea(RenderPass.RenderArea area) {
+			b.withRenderArea(area);
+			return this;
+		}
+
+		RenderPass open(CommandEncoder encoder) {
+			return encoder.createRenderPass(b.build());
+		}
+	}
+}
