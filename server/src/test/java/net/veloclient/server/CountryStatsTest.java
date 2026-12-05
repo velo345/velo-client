@@ -170,10 +170,22 @@ class CountryStatsTest {
 		String yesterday = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1).toString();
 		stats.storeEstimates(Map.of(yesterday, Map.of("DE", 40, "US", 10), today, Map.of("DE", 99)));
 		stats.active("a", "game", "81.0.0.1");
+		stats.active("b", "game", "200.0.0.1");
 		Map<String, Object> out = stats.countries();
-		assertEquals(List.of(yesterday), out.get("estimatedDays"));
+		assertEquals(List.of(yesterday, today), out.get("estimatedDays"), "the estimate saw more today (counting started mid-day)");
+		assertEquals(today, out.get("liveSince"));
 		Map<String, Map<String, Object>> byCountry = byCountry(out);
-		assertEquals(1L, byCountry.get("DE").get("today"), "live beats the estimate on the same day");
+		assertEquals(99L, byCountry.get("DE").get("today"));
+		assertEquals(139L, byCountry.get("DE").get("d7"));
+		assertNull(byCountry.get("BR"), "one source per day, never both");
+
+		stats.storeEstimates(Map.of(today, Map.of("US", 1)));
+		out = stats.countries();
+		assertEquals(List.of(yesterday), out.get("estimatedDays"));
+		byCountry = byCountry(out);
+		assertEquals(1L, byCountry.get("DE").get("today"), "live beats a smaller estimate on the same day");
+		assertEquals(1L, byCountry.get("BR").get("today"));
+		assertEquals(0L, byCountry.get("US").get("today"));
 		assertEquals(41L, byCountry.get("DE").get("d7"));
 		assertEquals(40L, byCountry.get("DE").get("est30"));
 		assertEquals(10L, byCountry.get("US").get("d30"));

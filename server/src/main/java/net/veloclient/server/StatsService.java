@@ -298,16 +298,35 @@ final class StatsService {
 			return r;
 		});
 		Set<String> liveDays = new java.util.TreeSet<>();
+		Set<String> countedDays = new java.util.TreeSet<>();
 		List<String> estimatedDays = new ArrayList<>();
 		try (Statement st = connection.createStatement()) {
-			try (ResultSet rs = st.executeQuery("SELECT DISTINCT day FROM country_days")) {
+			// Per day one source: the live counts, unless the log estimate saw more (the day counting started on only
+			// counts players who hadn't shown up yet that day).
+			Map<String, Long> liveTotal = new java.util.HashMap<>();
+			Map<String, Long> estTotal = new java.util.HashMap<>();
+			try (ResultSet rs = st.executeQuery("SELECT day, SUM(players) FROM country_days WHERE app = 'all' GROUP BY day")) {
 				while (rs.next()) {
-					liveDays.add(rs.getString(1));
+					liveTotal.put(rs.getString(1), rs.getLong(2));
+					countedDays.add(rs.getString(1));
 				}
 			}
+			try (ResultSet rs = st.executeQuery("SELECT day, SUM(players) FROM country_estimates GROUP BY day")) {
+				while (rs.next()) {
+					estTotal.put(rs.getString(1), rs.getLong(2));
+				}
+			}
+			liveTotal.forEach((day, n) -> {
+				if (n >= estTotal.getOrDefault(day, 0L)) {
+					liveDays.add(day);
+				}
+			});
 			try (ResultSet rs = st.executeQuery("SELECT day, country, app, players, new_players FROM country_days")) {
 				while (rs.next()) {
 					String day = rs.getString(1);
+					if (!liveDays.contains(day)) {
+						continue; // the estimate wins this day
+					}
 					String app = rs.getString(3);
 					long players = rs.getLong(4);
 					Map<String, Long> r = row.apply(rs.getString(2));
@@ -368,7 +387,7 @@ final class StatsService {
 		});
 		Map<String, Object> out = new LinkedHashMap<>();
 		out.put("today", t);
-		out.put("liveSince", liveDays.isEmpty() ? null : liveDays.iterator().next());
+		out.put("liveSince", countedDays.isEmpty() ? null : countedDays.iterator().next());
 		out.put("estimatedDays", estimatedDays);
 		GeoIpCountry g = geo;
 		out.put("geoipLoaded", g != null && g.loaded());
