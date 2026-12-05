@@ -125,6 +125,12 @@ public final class TabNames {
 	}
 
 	/** Draws {@code text} at x/y, cut with "…" to {@code room} pixels. */
+	/** The tab list's own name draw call (PlayerListHudMixin passes the wrapped original through this). */
+	@FunctionalInterface
+	public interface NameDraw {
+		void draw(net.minecraft.client.gui.DrawContext context, Text text, int x, int y, int color);
+	}
+
 	public static void draw(net.minecraft.client.gui.DrawContext context, TextRenderer textRenderer, Text text, int x, int y, int color, int room) {
 		if (room == Integer.MAX_VALUE || textRenderer.getWidth(text) <= room) {
 			context.drawTextWithShadow(textRenderer, text, x, y, color);
