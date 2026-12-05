@@ -64,6 +64,25 @@ public final class VeloCapeTile extends ClickableWidget {
 		this.onDelete = onDelete;
 	}
 
+	private String statusText;
+	private int statusColor;
+	private boolean animatedBadge;
+	private boolean lockedBadge;
+
+	/** A review state on the picture ("In review", "Approved", "Rejected") - My Uploads. */
+	public VeloCapeTile status(String text, int color) {
+		this.statusText = text;
+		this.statusColor = color;
+		return this;
+	}
+
+	/** The animated mark; {@code locked}: without Velo+ others don't see it move ("Velo+ shows animated cloaks"). */
+	public VeloCapeTile animated(boolean locked) {
+		this.animatedBadge = true;
+		this.lockedBadge = locked;
+		return this;
+	}
+
 	/** Outlines the tile as the one currently shown in the preview. */
 	public VeloCapeTile selected(boolean selected) {
 		this.selected = selected;
@@ -114,6 +133,7 @@ public final class VeloCapeTile extends ClickableWidget {
 		}
 
 		TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+		drawBadges(context, textRenderer, x, y, w, area, statusText, statusColor, animatedBadge, lockedBadge);
 		int textY = y + h - NAME_H + 4;
 		int right = x + w - 7;
 		if (equipped) {
@@ -129,6 +149,47 @@ public final class VeloCapeTile extends ClickableWidget {
 		}
 		Text name = net.veloclient.velo.client.gui.title.MenuKit.fit(textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(definition.name()), right - (x + 7));
 		net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, name, x + 7, textY, 0xFFF4F4F6);
+	}
+
+	/**
+	 * The marks on a cloak picture (also used by the Community tiles): a status pill top left, the animated sparkle top
+	 * right, and for a locked animated cloak a dim veil with a lock and "Velo+ shows animated cloaks".
+	 */
+	public static void drawBadges(DrawContext context, TextRenderer font, int x, int y, int w, int area, String status, int statusColor,
+			boolean animated, boolean locked) {
+		if (locked) {
+			VeloDraw.fillRounded(context, x + 3, y + 3, w - 6, area, 5, 0x8C0B0B10);
+			int cx = x + w / 2;
+			int cy = y + 3 + area / 2 - 10;
+			drawLock(context, cx, cy, 0xFFE4E4EA);
+			Text line1 = net.veloclient.velo.client.gui.title.MenuKit.small("VELO+ SHOWS");
+			Text line2 = net.veloclient.velo.client.gui.title.MenuKit.small("ANIMATED CLOAKS");
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, font, line1, cx - font.getWidth(line1) / 2, cy + 12, 0xFFF4F4F6);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, font, line2, cx - font.getWidth(line2) / 2, cy + 21, 0xFFF4F4F6);
+		}
+		if (status != null && !status.isEmpty()) {
+			Text label = net.veloclient.velo.client.gui.title.MenuKit.small(status.toUpperCase(java.util.Locale.ROOT));
+			int lw = font.getWidth(label) + 8;
+			VeloDraw.fillRounded(context, x + 6, y + 6, lw, 11, 5, VeloUi.withAlpha(statusColor, 0x30));
+			VeloDraw.strokeRounded(context, x + 6, y + 6, lw, 11, 5, VeloUi.withAlpha(statusColor, 0x80));
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, font, label, x + 10, y + 8, statusColor | 0xFF000000);
+		}
+		if (animated) {
+			int bx = x + w - 6 - 13;
+			VeloDraw.fillRounded(context, bx, y + 6, 13, 11, 5, locked ? 0xC0E0B040 : 0xB0101016);
+			net.veloclient.velo.client.gui.title.MenuKit.icon(context, "d_sparkles", bx + 2, y + 7, 9, locked ? 0xFF1A1206 : 0xFFE9D27A);
+		}
+	}
+
+	/** A small padlock centred on {@code cx}, top at {@code cy} (10 px tall). */
+	public static void drawLock(DrawContext context, int cx, int cy, int color) {
+		// shackle
+		context.fill(cx - 3, cy, cx + 3, cy + 1, color);
+		context.fill(cx - 4, cy + 1, cx - 2, cy + 5, color);
+		context.fill(cx + 2, cy + 1, cx + 4, cy + 5, color);
+		// body with a keyhole
+		context.fill(cx - 5, cy + 4, cx + 5, cy + 10, color);
+		context.fill(cx - 1, cy + 6, cx + 1, cy + 8, 0xFF16161C);
 	}
 
 	/** The shared cape "stage": a card with an accent glow rising from the floor. */

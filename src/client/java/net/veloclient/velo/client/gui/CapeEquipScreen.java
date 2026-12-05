@@ -15,6 +15,7 @@ import net.veloclient.velo.client.gui.widget.VeloStyle;
 import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.widget.VeloCapeTile;
 import net.veloclient.velo.client.gui.widget.VeloScrollRegion;
+import net.veloclient.velo.client.network.CloakLibraryClient;
 import net.veloclient.velo.client.gui.window.VeloWindow;
 import net.veloclient.velo.client.theme.Theme;
 import net.veloclient.velo.client.theme.ThemeManager;
@@ -571,6 +572,9 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				}
 			}
 		}
+		if (click.button() == 0 && cloakControlsClick(click.x(), click.y())) {
+			return true;
+		}
 		if (loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			// Show the look just put on, not what was being browsed.
 			selectedId = null;
@@ -1028,10 +1032,10 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int showcaseX = showcaseX();
 		addDrawableChild(new EntityPreviewWidget(showcaseX + 6, contentY() + 6, SHOWCASE_WIDTH - 12, stageBottom() - contentY() - 12).noStage().zoom(1.35f));
 
-		// Right: the collection.
+		// Right: the collection - Velo Cloaks | My Uploads | Community, the All / Animated / Static chips on every tab.
 		int gridX = rightX();
 		int listWidth = rightW();
-		int gridTop = rightTop() + 20;
+		int gridTop = rightTop() + (cloakTab == 2 ? CLOAK_GRID_TOP_COMMUNITY : CLOAK_GRID_TOP);
 		int gridHeight = contentBottom() - gridTop - 14;
 		gridColumns = Math.max(3, (listWidth + TILE_GAP) / (104 + TILE_GAP));
 		int capeTileW = (listWidth - 6 - (gridColumns - 1) * TILE_GAP) / gridColumns;
@@ -1040,8 +1044,30 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		regionTileW = capeTileW;
 		regionTileH = capeIconH + VeloCapeTile.NAME_H;
 		addTabs(gridX);
+		boolean plus = net.veloclient.velo.client.namestyle.NameStyles.plus();
+		seenCloakChanges = CloakLibraryClient.changes();
+		cloakCounts[0] = cloaksOf(0).size();
+		cloakCounts[1] = cloaksOf(1).size();
+		if (cloakTab == 1 && !mineRequested) {
+			mineRequested = true;
+			CloakLibraryClient.refreshMine();   // review states, and sends own cloaks the server doesn't have yet
+		}
 
-		for (CapeDefinition definition : CapeManager.library().values()) {
+		if (cloakTab == 2) {
+			layoutCommunity(gridX, listWidth, capeTileW, plus, equippedId);
+			scrollRegion.layoutGrid(gridColumns, regionTileW, regionTileH, TILE_GAP);
+			return;
+		}
+		if (cloakTab == 1) {
+			// your own uploads: the Upload tile always first
+			VeloButton importTile = new VeloButton(0, 0, capeTileW, regionTileH, Text.literal("+ Upload"), b -> pickFile());
+			addSelectableChild(importTile);
+			scrollRegion.addRow(importTile);
+		}
+		for (CapeDefinition definition : cloaksOf(cloakTab)) {
+			if (cloakFilter == 1 && !definition.animated() || cloakFilter == 2 && definition.animated()) {
+				continue;
+			}
 			boolean equipped = definition.id().equals(equippedId);
 			VeloCapeTile tile = new VeloCapeTile(0, 0, capeTileW, capeIconH, definition, equipped,
 					() -> this.client.setScreen(new CapeEditScreen(this, definition)),
@@ -1054,35 +1080,305 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 						layoutContent();
 					},
 					this::confirmDelete).selected(definition.id().equals(selectedId));
+			CloakLibraryClient.Upload upload = cloakTab == 1 ? CloakLibraryClient.statusFor(definition) : null;
+			if (cloakTab == 1) {
+				if (upload != null) {
+					tile.status(upload.approved() ? "Approved" : upload.rejected() ? "Rejected" : "In review",
+							upload.approved() ? 0xFF3DDC97 : upload.rejected() ? 0xFFFF6B6B : 0xFFE9B949);
+				} else if (CloakLibraryClient.signedIn() && CloakLibraryClient.mineLoaded() && !(definition.animated() && !plus)) {
+					tile.status("Uploading", 0xFF9A9AA6);
+				}
+			}
+			if (definition.animated()) {
+				tile.animated(!plus);
+			}
+			addSelectableChild(tile);
+			scrollRegion.addRow(tile);
+			menus.put(tile, () -> cloakMenu(definition, equipped, upload, plus));
+		}
+		if (cloakTab == 0 && scrollRegion.rowsSnapshot().isEmpty()) {
+			VeloButton get = new VeloButton(0, 0, capeTileW, regionTileH, Text.literal("Get cloaks"),
+					b -> this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this)));
+			addSelectableChild(get);
+			scrollRegion.addRow(get);
+		}
+
+		scrollRegion.layoutGrid(gridColumns, regionTileW, regionTileH, TILE_GAP);
+	}
+
+	// ---- Cloak tabs (2026-12): Velo Cloaks | My Uploads | Community ----
+
+	/** 0 Velo Cloaks (bought, event), 1 My Uploads, 2 Community - kept while the game runs. */
+	private static int cloakTab;
+	/** 0 All, 1 Animated, 2 Static (every tab). */
+	private static int cloakFilter;
+	private static String communitySort = "new";
+	private static String communityQuery = "";
+	private static final int CLOAK_GRID_TOP = 42;
+	private static final int CLOAK_GRID_TOP_COMMUNITY = 64;
+	private static final String[] CLOAK_TABS = {"Velo Cloaks", "My Uploads", "Community"};
+	private static final String[] CLOAK_FILTERS = {"All", "Animated", "Static"};
+	private net.minecraft.client.gui.widget.TextFieldWidget communitySearch;
+	private long seenCloakChanges = -1;
+	/** Velo Cloaks / My Uploads counts for the switch (counted at layout, drawn every frame). */
+	private final int[] cloakCounts = new int[2];
+	private boolean mineRequested;
+	private long searchTypedAt;
+
+	/** The cloaks of a tab from the library: Velo (bought / event) or your own uploads; Community comes from the server. */
+	private static java.util.List<CapeDefinition> cloaksOf(int tab) {
+		java.util.List<CapeDefinition> out = new java.util.ArrayList<>();
+		for (CapeDefinition def : CapeManager.library().values()) {
+			boolean own = CloakLibraryClient.isOwnUpload(def);
+			boolean community = CloakLibraryClient.isCommunity(def);
+			if (tab == 0 && !own && !community || tab == 1 && own) {
+				out.add(def);
+			}
+		}
+		return out;
+	}
+
+	private java.util.List<net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry> cloakMenu(CapeDefinition definition, boolean equipped,
+			CloakLibraryClient.Upload upload, boolean plus) {
+		java.util.List<net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry> entries = new java.util.ArrayList<>();
+		entries.add(new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry(equipped ? "Take it off" : "Equip", false, () -> {
+			if (equipped) {
+				CapeManager.unequip();
+				status = Text.literal("Unequipped \"" + definition.name() + "\"");
+			} else {
+				CapeManager.equip(definition.id());
+				status = Text.literal("Equipped \"" + definition.name() + "\"");
+			}
+			selectedId = definition.id();
+			layoutContent();
+		}));
+		entries.add(new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry(cloakTab == 1 ? "Rename & physics" : "Edit name & physics", false,
+				() -> this.client.setScreen(new CapeEditScreen(this, definition))));
+		if (upload != null) {
+			entries.add(new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry(upload.shared() ? "Visible to others: On" : "Visible to others: Off", false, () -> {
+				status = Text.literal(upload.shared() ? "Only you see it now" : upload.approved() ? "Others can wear it from Community"
+						: "Others can wear it once it's approved");
+				CloakLibraryClient.setShared(upload, !upload.shared(), this::layoutContent);
+			}));
+		}
+		if (definition.animated() && !plus) {
+			entries.add(new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry("Get Velo+ (animated cloaks)", false, () -> {
+				net.veloclient.velo.client.gui.store.StoreScreen.showPlus();
+				this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
+			}));
+		}
+		entries.add(new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry("Delete", true, () -> confirmDelete(definition)));
+		return entries;
+	}
+
+	private void layoutCommunity(int gridX, int listWidth, int tileW, boolean plus, String equippedId) {
+		boolean hadFocus = communitySearch != null && communitySearch.isFocused();
+		int rowY = rightTop() + 40;
+		int searchW = Math.max(80, listWidth - 120);
+		if (communitySearch == null) {
+			communitySearch = new net.minecraft.client.gui.widget.TextFieldWidget(this.textRenderer, gridX + listWidth - searchW, rowY, searchW, 16, Text.literal("Search"));
+			communitySearch.setPlaceholder(VeloUi.placeholder("Search cloaks or players..."));
+			communitySearch.setMaxLength(40);
+			communitySearch.setText(communityQuery);
+		} else {
+			communitySearch.setX(gridX + listWidth - searchW);
+			communitySearch.setY(rowY);
+			communitySearch.setWidth(searchW);
+		}
+		addDrawableChild(communitySearch);
+		if (hadFocus) {
+			setFocused(communitySearch);
+		}
+		CloakLibraryClient.loadCommunity(communitySort, communityQuery, false);
+		CapeDefinition worn = equippedId == null ? null : CapeManager.library().get(equippedId);
+		String wornRef = worn == null ? null : worn.sourceItemId();
+		int tileH = tileW * 5 / 4 + VeloCapeTile.NAME_H + 9;
+		regionTileH = tileH;
+		for (CloakLibraryClient.Community cloak : CloakLibraryClient.community()) {
+			if (cloakFilter == 1 && !cloak.animated() || cloakFilter == 2 && cloak.animated()) {
+				continue;
+			}
+			boolean locked = cloak.animated() && !plus;
+			var tile = new net.veloclient.velo.client.gui.widget.VeloCommunityCloakTile(tileW, tileH, cloak, cloak.capeId().equals(wornRef), locked,
+					() -> wearCommunity(cloak, locked));
 			addSelectableChild(tile);
 			scrollRegion.addRow(tile);
 			menus.put(tile, () -> java.util.List.of(
-					new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry(equipped ? "Take it off" : "Equip", false, () -> {
-						if (equipped) {
-							CapeManager.unequip();
-							status = Text.literal("Unequipped \"" + definition.name() + "\"");
-						} else {
-							CapeManager.equip(definition.id());
-							status = Text.literal("Equipped \"" + definition.name() + "\"");
-						}
-						selectedId = definition.id();
-						layoutContent();
-					}),
-					new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry("Edit name & physics", false, () -> this.client.setScreen(new CapeEditScreen(this, definition))),
-					new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry("Delete", true, () -> confirmDelete(definition))));
+					new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry(locked ? "Get Velo+ to wear it" : "Wear", false, () -> wearCommunity(cloak, locked)),
+					new net.veloclient.velo.client.gui.widget.VeloContextMenu.Entry("Report", true, () -> reportCommunity(cloak))));
 		}
+	}
 
-		VeloButton importTile = new VeloButton(0, 0, capeTileW, regionTileH, Text.literal("+ Your own cloak"), b -> pickFile());
-		addSelectableChild(importTile);
-		scrollRegion.addRow(importTile);
+	private void wearCommunity(CloakLibraryClient.Community cloak, boolean locked) {
+		if (locked) {
+			status = Text.literal("Animated Community cloaks are part of Velo+");
+			net.veloclient.velo.client.gui.store.StoreScreen.showPlus();
+			this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
+			return;
+		}
+		status = Text.literal("Getting \"" + cloak.name() + "\"...");
+		CloakLibraryClient.wear(cloak, definition -> {
+			CapeManager.equip(definition.id());
+			selectedId = definition.id();
+			status = Text.literal("Wearing \"" + cloak.name() + "\"" + (cloak.uploader().isEmpty() ? "" : " by " + cloak.uploader()));
+			layoutContent();
+		}, error -> status = Text.literal(error));
+	}
 
-		scrollRegion.layoutGrid(gridColumns, regionTileW, regionTileH, TILE_GAP);
+	private void reportCommunity(CloakLibraryClient.Community cloak) {
+		this.client.setScreen(new VeloConfirmScreen(this, "Report cloak",
+				"Report \"" + cloak.name() + "\" to the Velo team? Staff look at it again and take it down if it breaks the rules.", "Report",
+				() -> CloakLibraryClient.report(cloak, "Reported from the Locker", error -> status = Text.literal(error == null ? "Reported - thanks" : error))));
+	}
+
+	/** The switch row (tabs + chips) and Community's sort pills: returns true when a click hit one of them. */
+	private boolean cloakControlsClick(double mouseX, double mouseY) {
+		if (aurasTab || wingsTab || wearTab) {
+			return false;
+		}
+		for (int i = 0; i < CLOAK_TABS.length; i++) {
+			int[] box = cloakTabBox(i);
+			if (MenuKit.inside((int) mouseX, (int) mouseY, box[0], box[1], box[2], box[3])) {
+				if (cloakTab != i) {
+					cloakTab = i;
+					selectedId = null;
+					layoutContent();
+				}
+				return true;
+			}
+		}
+		for (int i = 0; i < CLOAK_FILTERS.length; i++) {
+			int[] box = cloakFilterBox(i);
+			if (MenuKit.inside((int) mouseX, (int) mouseY, box[0], box[1], box[2], box[3])) {
+				if (cloakFilter != i) {
+					cloakFilter = i;
+					layoutContent();
+				}
+				return true;
+			}
+		}
+		if (cloakTab == 2) {
+			for (int i = 0; i < 2; i++) {
+				int[] box = sortBox(i);
+				if (MenuKit.inside((int) mouseX, (int) mouseY, box[0], box[1], box[2], box[3])) {
+					String sort = i == 0 ? "new" : "popular";
+					if (!sort.equals(communitySort)) {
+						communitySort = sort;
+						CloakLibraryClient.loadCommunity(communitySort, communityQuery, true);
+					}
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private String cloakTabLabel(int i) {
+		return i == 2 ? CLOAK_TABS[i] : CLOAK_TABS[i] + "  " + cloakCounts[i];
+	}
+
+	/** The segmented switch under the title: one pill track, three equal-padded segments. */
+	private int[] cloakTabBox(int i) {
+		int x = rightX() + 3;
+		for (int k = 0; k < i; k++) {
+			x += this.textRenderer.getWidth(MenuKit.ui(cloakTabLabel(k))) + 16;
+		}
+		return new int[] {x, rightTop() + 21, this.textRenderer.getWidth(MenuKit.ui(cloakTabLabel(i))) + 16, 14};
+	}
+
+	private int[] cloakFilterBox(int i) {
+		int right = rightX() + rightW();
+		for (int k = CLOAK_FILTERS.length - 1; k > i; k--) {
+			right -= this.textRenderer.getWidth(MenuKit.ui(CLOAK_FILTERS[k])) + 14 + 4;
+		}
+		int w = this.textRenderer.getWidth(MenuKit.ui(CLOAK_FILTERS[i])) + 14;
+		return new int[] {right - w, rightTop() + 21, w, 14};
+	}
+
+	private int[] sortBox(int i) {
+		int x = rightX();
+		if (i == 1) {
+			x += this.textRenderer.getWidth(MenuKit.ui("Newest")) + 14 + 4;
+		}
+		return new int[] {x, rightTop() + 41, this.textRenderer.getWidth(MenuKit.ui(i == 0 ? "Newest" : "Popular")) + 14, 14};
+	}
+
+	private void renderCloakControls(DrawContext context, int mouseX, int mouseY) {
+		// the switch: a dark pill track with the active segment lifted
+		int[] first = cloakTabBox(0);
+		int[] last = cloakTabBox(CLOAK_TABS.length - 1);
+		VeloDraw.fillRounded(context, first[0] - 3, first[1] - 3, last[0] + last[2] - first[0] + 6, first[3] + 6, 10, 0x40000000);
+		VeloDraw.strokeRounded(context, first[0] - 3, first[1] - 3, last[0] + last[2] - first[0] + 6, first[3] + 6, 10, 0x14FFFFFF);
+		for (int i = 0; i < CLOAK_TABS.length; i++) {
+			int[] b = cloakTabBox(i);
+			boolean active = cloakTab == i;
+			boolean hovered = MenuKit.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]);
+			if (active) {
+				VeloDraw.fillRounded(context, b[0], b[1], b[2], b[3], 7, 0x26FFFFFF);
+			} else if (hovered) {
+				VeloDraw.fillRounded(context, b[0], b[1], b[2], b[3], 7, 0x0FFFFFFF);
+			}
+			Text label = MenuKit.ui(cloakTabLabel(i));
+			MenuKit.text(context, this.textRenderer, label, b[0] + 8, b[1] + 3, active ? MenuKit.TEXT : hovered ? MenuKit.TEXT_2 : MenuKit.TEXT_3);
+		}
+		for (int i = 0; i < CLOAK_FILTERS.length; i++) {
+			chip(context, cloakFilterBox(i), CLOAK_FILTERS[i], cloakFilter == i, mouseX, mouseY);
+		}
+		if (cloakTab == 2) {
+			chip(context, sortBox(0), "Newest", "new".equals(communitySort), mouseX, mouseY);
+			chip(context, sortBox(1), "Popular", "popular".equals(communitySort), mouseX, mouseY);
+			if (CloakLibraryClient.community().isEmpty()) {
+				String note = CloakLibraryClient.communityLoading() ? "Loading Community cloaks..."
+						: CloakLibraryClient.communityError() != null ? CloakLibraryClient.communityError()
+						: communityQuery.isBlank() ? "No Community cloaks yet - approved uploads others share show up here" : "Nothing found";
+				Text t = MenuKit.fit(this.textRenderer, MenuKit.ui(note), rightW() - 10);
+				MenuKit.text(context, this.textRenderer, t, rightX() + (rightW() - this.textRenderer.getWidth(t)) / 2, rightTop() + CLOAK_GRID_TOP_COMMUNITY + 30, MenuKit.TEXT_3);
+			}
+		} else if (cloakTab == 1 && !CloakLibraryClient.signedIn()) {
+			Text t = MenuKit.fit(this.textRenderer, MenuKit.ui("Sign in to Velo Network to see the review state of your uploads"), rightW() - 10);
+			MenuKit.text(context, this.textRenderer, t, rightX(), contentBottom() - 12, MenuKit.TEXT_3);
+		}
+	}
+
+	private void chip(DrawContext context, int[] b, String text, boolean active, int mouseX, int mouseY) {
+		boolean hovered = MenuKit.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]);
+		VeloDraw.fillRounded(context, b[0], b[1], b[2], b[3], 7, active ? 0x2EFFFFFF : hovered ? 0x14FFFFFF : 0x0AFFFFFF);
+		VeloDraw.strokeRounded(context, b[0], b[1], b[2], b[3], 7, active ? 0x4DFFFFFF : 0x17FFFFFF);
+		MenuKit.text(context, this.textRenderer, MenuKit.ui(text), b[0] + 7, b[1] + 3, active ? MenuKit.TEXT : MenuKit.TEXT_2);
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (aurasTab || wingsTab || wearTab) {
+			return;
+		}
+		if (communitySearch != null && cloakTab == 2) {
+			String typed = communitySearch.getText();
+			long now = System.currentTimeMillis();
+			if (!typed.equals(communityQuery)) {
+				if (searchTypedAt == 0) {
+					searchTypedAt = now;
+				} else if (now - searchTypedAt > 350) {
+					communityQuery = typed;
+					searchTypedAt = 0;
+					CloakLibraryClient.loadCommunity(communitySort, communityQuery, true);
+				}
+			}
+		}
+		if (CloakLibraryClient.changes() != seenCloakChanges && (cloakTab != 0)) {
+			layoutContent();
+		}
 	}
 
 	private void confirmDelete(CapeDefinition definition) {
 		this.client.setScreen(new VeloConfirmScreen(this, "Delete cloak",
 				"Delete \"" + definition.name() + "\" from your cloak library?", "Delete", () -> {
+					CloakLibraryClient.Upload upload = CloakLibraryClient.isOwnUpload(definition) ? CloakLibraryClient.statusFor(definition) : null;
 					CapeManager.delete(definition.id());
+					if (upload != null) {
+						CloakLibraryClient.deleteUpload(upload);   // out of your uploads and Community too
+					}
 					status = Text.literal("Deleted \"" + definition.name() + "\"");
 				}));
 	}
@@ -1112,12 +1408,17 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				}
 				MinecraftClient.getInstance().execute(() -> {
 					try {
+						CapeDefinition made;
 						if (prepared.gif() != null) {
-							CapeManager.importAnimatedGif(name, new java.io.ByteArrayInputStream(prepared.gif()), CapePhysicsPreset.defaults());
+							made = CapeManager.importAnimatedGif(name, new java.io.ByteArrayInputStream(prepared.gif()), CapePhysicsPreset.defaults());
 						} else {
-							CapeManager.importCape(name, prepared.png(), CapePhysicsPreset.defaults());
+							made = CapeManager.importCape(name, prepared.png(), CapePhysicsPreset.defaults());
 							java.nio.file.Files.deleteIfExists(prepared.png());
 						}
+						// it's one of your uploads now: sent for review (Community only shows it once staff approved it)
+						CloakLibraryClient.uploadSoon(made);
+						cloakTab = 1;
+						selectedId = made.id();
 						status = Text.literal(prepared.message());
 						layoutContent();
 					} catch (IOException e) {
@@ -1152,7 +1453,11 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		String name = aurasTab ? "Auras" : wingsTab ? "Wings" : "Cloaks";
 		int count = aurasTab ? (int) net.veloclient.velo.client.cosmetics.aura.AuraManager.catalog().stream()
 				.filter(t -> net.veloclient.velo.client.cosmetics.aura.AuraManager.owns(t.id())).count()
-				: wingsTab ? net.veloclient.velo.client.cosmetics.wings.WingsManager.owned().size() : CapeManager.library().size();
+				: wingsTab ? net.veloclient.velo.client.cosmetics.wings.WingsManager.owned().size()
+				: (int) CapeManager.library().values().stream().filter(d -> !CloakLibraryClient.isCommunity(d)).count();
+		if (!aurasTab && !wingsTab && !wearTab) {
+			renderCloakControls(context, mouseX, mouseY);
+		}
 		Text heading = MenuKit.display(name);
 		MenuKit.text(context, this.textRenderer, heading, gridX, rightTop() + 1, MenuKit.TEXT);
 		Text countText = MenuKit.small(count + " OWNED");
@@ -1161,7 +1466,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (wingsTab && selectedWings != null && !selectedWings.isEmpty()) {
 			MenuKit.text(context, this.textRenderer, MenuKit.small("HOW YOU WEAR THIS PAIR"), gridX, contentBottom() - settingsHeight() + 1, MenuKit.TEXT_3);
 		}
-		String hint = aurasTab || wingsTab || wearTab ? "click to wear  ·  right-click for more" : "click to wear  ·  right-click: edit, delete";
+		String hint = aurasTab || wingsTab || wearTab ? "click to wear  ·  right-click for more"
+				: cloakTab == 2 ? "click to wear  ·  right-click: report" : "click to wear  ·  right-click for more";
 		Text hintText = MenuKit.ui(hint);
 		int right = rightX() + rightW();
 		if (hx + this.textRenderer.getWidth(countText) + 16 + this.textRenderer.getWidth(hintText) <= right) {
@@ -1172,6 +1478,14 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			if (selected != null) {
 				MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(selected.name()), SHOWCASE_WIDTH - 16),
 						showcaseX() + 8, stageBottom() - 70, MenuKit.TEXT);
+				CloakLibraryClient.Upload upload = CloakLibraryClient.isOwnUpload(selected) ? CloakLibraryClient.statusFor(selected) : null;
+				if (upload != null) {
+					String line = upload.rejected() ? "Rejected: " + (upload.reason() == null ? "not for Community" : upload.reason())
+							: upload.approved() ? (upload.shared() ? "Approved - in Community" + (upload.worn() > 0 ? ", worn by " + upload.worn() : "") : "Approved - not shared with others")
+							: "In review - Community shows it once it's approved";
+					MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), SHOWCASE_WIDTH - 16),
+							showcaseX() + 8, stageBottom() - 56, upload.rejected() ? 0xFFFF8A8A : MenuKit.TEXT_3);
+				}
 			}
 		}
 		if (!status.getString().isEmpty()) {

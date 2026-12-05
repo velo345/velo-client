@@ -155,6 +155,9 @@ public final class CapeManager {
 		if (item == null || item.isBlank()) {
 			return true; // the player's own uploaded pictures work on every account
 		}
+		if (item.startsWith("custom:")) {
+			return true; // a Community cloak (worn by reference; the server checks it may be shown)
+		}
 		if (!net.veloclient.velo.client.network.StoreClient.walletLoaded()) {
 			return def.id().equals(equippedCapeId); // until the wallet answers, only what this account had on
 		}
@@ -262,6 +265,27 @@ public final class CapeManager {
 	 * {@value #MAX_TEXTURE_WIDTH}.
 	 */
 	public static CapeDefinition importCape(String name, Path pngFile, CapePhysicsPreset preset) throws IOException {
+		return importCape(name, pngFile, preset, null);
+	}
+
+	/**
+	 * A Community cloak (another player's approved upload) into the library: {@code ref} is its {@code custom:<hash>}, kept
+	 * as the bundle's {@code sourceItemId} so wearing it publishes that reference - no upload of our own.
+	 */
+	public static CapeDefinition importCommunity(String name, byte[] bytes, boolean animated, String ref) throws IOException {
+		if (animated) {
+			return importAnimatedGif(name, new java.io.ByteArrayInputStream(bytes), CapePhysicsPreset.defaults(), ref);
+		}
+		Path temp = Files.createTempFile("velo-community-cloak", ".png");
+		try {
+			Files.write(temp, bytes);
+			return importCape(name, temp, CapePhysicsPreset.defaults(), ref);
+		} finally {
+			Files.deleteIfExists(temp);
+		}
+	}
+
+	private static CapeDefinition importCape(String name, Path pngFile, CapePhysicsPreset preset, String sourceItemId) throws IOException {
 		VeloPaths.ensureDirectories();
 		String id = UUID.randomUUID().toString();
 		Path bundleFile = VeloPaths.capes().resolve(sanitize(name) + "-" + id.substring(0, 8) + ".velocape");
@@ -295,13 +319,13 @@ public final class CapeManager {
 				zip.closeEntry();
 
 				zip.putNextEntry(new ZipEntry("meta.json"));
-				zip.write(GSON.toJson(new Meta(id, name, null)).getBytes(StandardCharsets.UTF_8));
+				zip.write(GSON.toJson(new Meta(id, name, sourceItemId)).getBytes(StandardCharsets.UTF_8));
 				zip.closeEntry();
 			}
 		} finally {
 			source.close();
 		}
-		CapeDefinition definition = new CapeDefinition(id, name, bundleFile, preset, combined, false, null);
+		CapeDefinition definition = new CapeDefinition(id, name, bundleFile, preset, combined, false, sourceItemId);
 		LIBRARY.put(id, definition);
 		return definition;
 	}

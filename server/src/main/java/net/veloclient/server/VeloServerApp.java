@@ -53,6 +53,8 @@ public final class VeloServerApp {
 		}
 	}
 	private static PartnerPlayRewards partnerRewards;
+	/** Every player's uploaded cloaks and the Community gallery (the Locker's cloak tabs). */
+	static CloakUploads cloakUploads;
 
 	public static void main(String[] args) throws IOException {
 		int port = resolvePort();
@@ -60,6 +62,7 @@ public final class VeloServerApp {
 		OnlineFeed onlineFeed = new OnlineFeed(registry);
 		Path dataDir = Path.of(envOr("VELO_DATA_DIR", "data")).toAbsolutePath();
 		CapeStore capes = new CapeStore(dataDir);
+		cloakUploads = new CloakUploads(dataDir, capes);
 		social = new SocialService(dataDir, registry);
 		String adminToken = envOr("VELO_ADMIN_TOKEN", null);
 		try {
@@ -266,6 +269,9 @@ public final class VeloServerApp {
 				uuid -> store.isOwner(uuid, social.usernameOf(uuid)) ? StaffService.MANAGER : staff.level(uuid));
 		ModerationRoutes.register(server, registry, moderation, staff, social, store, clipShares, worlds, capes, reportService,
 				envOr("VELO_SITE_URL", "https://velo-client.com"));
+		// Locker cloak tabs: My Uploads + Community, and their staff review list.
+		cloakUploads.importReviewed(moderation::capeReviewed);
+		CloakRoutes.register(server, registry, capes, cloakUploads, store, social, moderation, staff);
 		NewsRoutes.register(server, registry, new NewsService(dataDir), reportService, store, adminToken);
 		new DoctorService(dataDir).register(server, registry, reportService, adminToken);
 		new ProfileShareService(dataDir).register(server, registry);
@@ -603,8 +609,8 @@ public final class VeloServerApp {
 			}
 			String cape = look.capeId();
 			if (cape != null && cape.startsWith(CapeStore.CUSTOM_PREFIX)) {
-				String hash = capes.hashFor(uuid, store.isPlus(uuid));
-				cape = capes.isRedacted(uuid) ? CapeStore.REDACTED_CAPE : hash != null && cape.equals(CapeStore.CUSTOM_PREFIX + hash) ? cape : null;
+				String hash = mayShowCustom(uuid, cape, capes);
+				cape = capes.isRedacted(uuid) ? CapeStore.REDACTED_CAPE : hash != null ? cape : null;
 			} else if (cape != null && !CapeStore.REDACTED_CAPE.equals(cape) && !store.mayDisplayCape(uuid, cape)) {
 				cape = null;
 			}
@@ -620,9 +626,9 @@ public final class VeloServerApp {
 			return;
 		}
 		SessionRegistry.Session session = registry.session(request.sessionToken());
-		// A player banned from custom capes shows none (their upload is ignored).
-		String ownCustomHash = session == null || staff != null && staff.banFor(session.uuid(), "capes") != null ? null
-				: capes.hashFor(session.uuid(), store.isPlus(session.uuid()));
+		// A player banned from custom capes shows none (their upload is ignored). Otherwise custom:<hash> is their own
+		// upload or a Community cloak they may wear (see CloakUploads.mayWear).
+		String ownCustomHash = session == null ? null : mayShowCustom(session.uuid(), request.capeId(), capes);
 		// Store capes are only shown for players who actually own them (server-side ownership).
 		String capeId = session != null && !store.mayDisplayCape(session.uuid(), request.capeId()) ? null : request.capeId();
 		// Staff removed this player's custom cloak: everyone sees the black "REDACTED" cloak instead, while the player
@@ -657,6 +663,10 @@ public final class VeloServerApp {
 		// Name styles are a Velo+ perk.
 		String nameStyle = session != null && store.isPlus(session.uuid()) ? request.nameStyle() : null;
 		SessionRegistry.Session refreshed = registry.heartbeat(request.sessionToken(), capeId, ownCustomHash, wingsId, auraId, nameStyle);
+		if (refreshed != null && ownCustomHash != null && "game".equals(refreshed.kind())
+				&& (CapeStore.CUSTOM_PREFIX + ownCustomHash).equals(refreshed.capeId())) {
+			cloakUploads.noteWorn(refreshed.uuid(), ownCustomHash);   // "Popular" in Community counts each wearer once
+		}
 		if (refreshed != null) {
 			stats.active(refreshed.uuid(), refreshed.kind(), WebRoutes.clientIp(exchange));
 		}
@@ -788,20 +798,33 @@ public final class VeloServerApp {
 	private record CapeUploadResponse(String capeId) {
 	}
 
-	/** Raw PNG/GIF body, authenticated with the session token as {@code Authorization: Bearer}. */
+	/**
+	 * Raw PNG/GIF body, authenticated with the session token as {@code Authorization: Bearer}. Adds it to the player's
+	 * uploads (see {@link CloakRoutes#upload}); without {@code ?library=1} it's also the cloak they show.
+	 */
 	private static void handleCapeUpload(HttpExchange exchange, SessionRegistry registry, CapeStore capes) throws Exception {
-		SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(exchange));
-		if (session == null) {
-			JsonHttp.writeError(exchange, 401, "Unknown or expired session - re-authenticate");
-			return;
+		CloakRoutes.upload(exchange, registry, capes, cloakUploads, store, staff);
+	}
+
+	/**
+	 * The hash in {@code custom:<hash>} when {@code uuid} may show it: the cloak they uploaded (animated only while Velo+),
+	 * or a Community cloak (approved + shared; animated ones need the wearer's Velo+). Null otherwise, also for players
+	 * banned from custom cloaks.
+	 */
+	static String mayShowCustom(String uuid, String capeId, CapeStore capes) {
+		if (capeId == null || !capeId.trim().startsWith(CapeStore.CUSTOM_PREFIX)
+				|| staff != null && staff.banFor(uuid, "capes") != null) {
+			return null;
 		}
-		if (staff != null && staff.banFor(session.uuid(), "capes") != null) {
-			JsonHttp.writeError(exchange, 403, "You're banned from custom cloaks: " + staff.banFor(session.uuid(), "capes").reason);
-			return;
+		String hash = capeId.trim().substring(CapeStore.CUSTOM_PREFIX.length()).trim();
+		if (!hash.matches("[0-9a-f]{64}")) {
+			return null;
 		}
-		byte[] bytes = JsonHttp.readRawBody(exchange, CapeStore.MAX_UPLOAD_BYTES);
-		String hash = capes.store(session.uuid(), bytes, store.isPlus(session.uuid()));
-		JsonHttp.writeJson(exchange, 200, new CapeUploadResponse(CapeStore.CUSTOM_PREFIX + hash));
+		boolean plus = store.isPlus(uuid);
+		if (hash.equals(capes.hashFor(uuid, plus))) {
+			return hash;
+		}
+		return cloakUploads != null && cloakUploads.mayWear(uuid, hash, plus) ? hash : null;
 	}
 
 	private record OkResponse(boolean ok) {
