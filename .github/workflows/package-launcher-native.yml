@@ -90,6 +90,22 @@ jobs:
         with:
           workspaces: launcher-rs
 
+      # Party voice chat (velo-app/src/voice.rs): the opus crate builds libopus from source with CMake (opusic-sys,
+      # static). The hosted images ship CMake; this installs it on an image without it (Windows: choco, macOS: brew).
+      - name: CMake (libopus for voice chat)
+        shell: bash
+        run: |
+          if ! command -v cmake >/dev/null 2>&1; then
+            case "$RUNNER_OS" in
+              Windows)
+                choco install cmake --installargs 'ADD_CMAKE_TO_PATH=System' -y
+                echo "C:\\Program Files\\CMake\\bin" >> "$GITHUB_PATH" ;;
+              macOS) brew install cmake ;;
+              Linux) sudo apt-get update && sudo apt-get install -y cmake ;;
+            esac
+          fi
+          cmake --version || echo "cmake is on PATH from the next step on"
+
       - name: System packages (Linux)
         if: runner.os == 'Linux'
         run: |
