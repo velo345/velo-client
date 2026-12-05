@@ -561,6 +561,10 @@ public final class GpuModelMeshes {
 			twin = twin(vanilla, glint);
 			var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(twin);
 			if (compiled == null || !compiled.isValid()) {
+				if (veloShadersLoaded()) {
+					// Velo Shaders' entity shaders are loaded (the module is switching): the normal path until the next reload
+					return noKind(type, "Velo Shaders' entity shaders");
+				}
 				throw new IllegalStateException("Velo GPU entity pipeline for " + vanilla.getLocation() + " doesn't compile");
 			}
 			TWINS.put(vanilla, twin);
@@ -571,6 +575,16 @@ public final class GpuModelMeshes {
 		k.sorted = type.sortOnUpload();
 		k.id = nextKindId++;
 		return k;
+	}
+
+	// The built-in Velo Shaders pack is part of the loaded resources (its entity shaders replace the ones the twins compile against)
+	private static boolean veloShadersLoaded() {
+		try {
+			return net.veloclient.velo.client.modules.rendering.VeloShaderCompat.postChainLoaded(
+					net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders"));
+		} catch (RuntimeException e) {
+			return false;
+		}
 	}
 
 	private static Kind noKind(net.minecraft.client.renderer.rendertype.RenderType type, String why) {
@@ -1724,6 +1738,10 @@ public final class GpuModelMeshes {
 		}
 		var twin = twinOf(vanilla);
 		if (twin == null) {
+			if (veloShadersLoaded()) {
+				// Velo Shaders' entity shaders are loaded (the module is switching): the normal path until the next reload
+				return noKind(type, "Velo Shaders' entity shaders");
+			}
 			throw new IllegalStateException("Velo GPU entity pipeline for " + vanilla.getLocation() + " doesn't compile");
 		}
 		Kind k = new Kind();
@@ -1760,6 +1778,16 @@ public final class GpuModelMeshes {
 			TWINS.put(vanilla, twin);
 		}
 		return twin;
+	}
+
+	// The built-in Velo Shaders pack is part of the loaded resources (its entity shaders replace the ones the twins compile against)
+	private static boolean veloShadersLoaded() {
+		try {
+			return net.veloclient.velo.client.modules.rendering.VeloShaderCompat.postChainLoaded(
+					net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders"));
+		} catch (RuntimeException e) {
+			return false;
+		}
 	}
 
 	private static Kind noKind(net.minecraft.client.renderer.rendertype.RenderType type, String why) {
