@@ -39,6 +39,12 @@ public final class DecoupledPresent {
 		if (!PerformanceBoostModule.decoupledPresent || MAC) {
 			return false;
 		}
+		// Vulkan only. On the OpenGL backend (26.2+ on old Intel graphics) an acquire never waits, so there's nothing to
+		// gain - and the late acquire before the blit could take the surface the moment the window came back from
+		// minimized (alt-tab), skipping vanilla's resize and blitting into a window Intel's driver then crashed in.
+		if (net.veloclient.velo.client.util.GpuInfo.openGl()) {
+			return false;
+		}
 		net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
 		return client.options != null && !client.options.getEnableVsync().getValue();
 	}
