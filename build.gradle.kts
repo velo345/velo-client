@@ -402,7 +402,8 @@ java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
 	// if it is present.
 	// If you remove this line, sources will not be generated.
-	withSourcesJar()
+	// Not on CI: remapping seven sources jars ran the hosted runners out of heap (tester 1.6.3.2/1.6.3.3), and no build ships them.
+	if (System.getenv("CI") == null) withSourcesJar()
 
 	sourceCompatibility = requiredJava
 	targetCompatibility = requiredJava

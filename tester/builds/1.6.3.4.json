@@ -1,5 +1,5 @@
 {
- "title": "Velo 1.6.3.3: voice chat, shader packs everywhere, new launcher",
+ "title": "Velo 1.6.3.4: voice chat, shader packs everywhere, new launcher",
  "summary": "Big build: party voice chat, Vulkan on 1.21.11 and 26.1, shader packs, the new launcher, 1.21.4 and lots of new modules. Work through the list from the top (groups: Voice, Vulkan, Shaders, Launcher, Menus, Modules, Cosmetics, Versions) and press Works / Broken / Skip. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip. Skip what you cannot test.",
  "changes": [
   "Party voice chat: 2D/3D, speaking rings above heads, tab list, pause screen and launcher; V quick panel; encrypted",

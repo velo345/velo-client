@@ -83,7 +83,7 @@ jobs:
         run: |
           dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true -PtesterVersion=$LAUNCHER_VERSION"
           if [ "$VELO_LAUNCHER_DEV" = true ]; then
-            ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -x remapSourcesJar -x sourcesJar -x test --max-workers=2 -q || ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -x remapSourcesJar -x sourcesJar -x test --max-workers=2 -q
+            ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -x test --max-workers=2 -q || ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -x test --max-workers=2 -q
           fi
           (cd legacy && ./gradlew build $dev -q)
 
