@@ -73,14 +73,24 @@ fn rebuild(ui: &mut Ui, view: &Handle) {
     let social = app().net.social.clone();
     let party = social.party();
     *view.arrange.borrow_mut() = None;
-    let spacer = widgets::hspacer(ui);
-    let top = ui.hbox(10.0, &[spacer]);
+    // one header row: the title on the left, Leave on the same line at the right
+    let top = ui.hbox(10.0, &[]);
     ui.set_alignment(top, Pos::CenterLeft);
-    if party.is_some() {
+    if let Some(p) = &party {
+        let count = array(p, "members").len();
+        let title = widgets::label(ui, &format!("Your party \u{b7} {count}/8"), &["settings-card-title"]);
+        ui.set_min_width(title, 0.0);
+        let spacer = widgets::hspacer(ui);
         let leave = widgets::button(ui, "Leave party", &["danger-ghost-button"]);
+        ui.set_min_width(leave, USE_PREF_SIZE);
+        let glyph = icons::icon_width(ui, "logout", 12.0, Rgba::web("#FF8A8F"), 2.2);
+        ui.set_graphic(leave, Some(glyph));
         let v = view.clone();
         ui.on_action(leave, move |ui, _| act(ui, &v, |s| s.party_leave(), "You left the party".into()));
-        ui.add(top, leave);
+        ui.add_all(top, &[title, spacer, leave]);
+    } else {
+        ui.set_shown(top, false);
+        ui.set_managed(top, false);
     }
 
     let content = ui.vbox(14.0, &[]);
@@ -202,7 +212,7 @@ fn invite_card(ui: &mut Ui, view: &Handle, invite: &Value) -> NodeId {
 /// Online friends first, as clickable heads - one click invites.
 fn invite_row(ui: &mut Ui, view: &Handle) -> NodeId {
     let label = widgets::label(ui, "Invite friends", &["settings-row-hint"]);
-    let heads = ui.flow(8.0, 8.0, &[]);
+    let mut chips = Vec::new();
     let social = app().net.social.clone();
     let state = social.snapshot();
     let mut taken = std::collections::HashSet::new();
@@ -217,16 +227,26 @@ fn invite_row(ui: &mut Ui, view: &Handle) -> NodeId {
         let mut friends: Vec<&Friend> = state.friends.iter().filter(|f| !taken.contains(&f.uuid)).collect();
         friends.sort_by_key(|f| (!f.online, f.username.to_lowercase()));
         for friend in friends.into_iter().take(24) {
-            let chip = invite_chip(ui, view, friend);
-            ui.add(heads, chip);
+            chips.push(invite_chip(ui, view, friend));
         }
     }
-    if ui.children(heads).is_empty() {
+    if chips.is_empty() {
         let none = state.as_ref().is_none_or(|s| s.friends.is_empty());
         ui.set_text(label, if none { "Add friends on the Friends tab to invite them" } else { "Everyone's already invited" });
     }
-    ui.vbox(6.0, &[label, heads])
+    let grid = ui.vbox(8.0, &[]);
+    for row in chips.chunks(INVITE_COLUMNS) {
+        let line = ui.hbox(8.0, row);
+        ui.set_alignment(line, Pos::TopLeft);
+        ui.set_min_height(line, USE_PREF_SIZE);
+        ui.add(grid, line);
+    }
+    ui.vbox(8.0, &[label, grid])
 }
+
+/// Invite chips per row: four fit the narrowest members column (300 px).
+const INVITE_COLUMNS: usize = 4;
+const CHIP_W: f64 = 68.0;
 
 fn status_dot(ui: &mut Ui, online: bool) -> NodeId {
     let dot = ui.circle(5.0);
@@ -244,12 +264,18 @@ fn invite_chip(ui: &mut Ui, view: &Handle, friend: &Friend) -> NodeId {
     ui.add(head, dot);
     let name = ui.label(&friend.username);
     // a real colour: without one the label fell back to JavaFX's dark default
-    let color = if friend.online { "#f2eeee" } else { "#a7a2a6" };
+    let color = if friend.online { "#f2eeee" } else { "#b9b3b6" };
     ui.set_style(name, &format!("-fx-font-size: 11px; -fx-text-fill: {color};"));
-    ui.set_max_width(name, 64.0);
-    let chip = ui.vbox(3.0, &[head, name]);
-    ui.set_alignment(chip, Pos::Center);
-    ui.set_padding(chip, 6.0);
+    // the chip's full width, ellipsized past it (the tooltip names them in full)
+    ui.set_max_width(name, CHIP_W - 8.0);
+    ui.set_text_overrun(name, Overrun::Ellipsis);
+    let chip = ui.vbox(4.0, &[head, name]);
+    ui.set_alignment(chip, Pos::TopCenter);
+    ui.set_padding(chip, (6.0, 4.0, 6.0, 4.0));
+    ui.set_min_width(chip, CHIP_W);
+    ui.set_pref_width(chip, CHIP_W);
+    ui.set_max_width(chip, CHIP_W);
+    ui.set_min_height(chip, USE_PREF_SIZE);
     let idle = "-fx-background-radius: 10; -fx-cursor: hand;";
     ui.set_style(chip, idle);
     ui.on_mouse_entered(chip, move |ui, _| {
@@ -307,25 +333,38 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
         activity_text(member.get("activity").and_then(Value::as_str), member.get("detail").and_then(Value::as_str))
     };
     let sub = widgets::label(ui, &activity, &["settings-row-hint"]);
+    ui.set_wrap_text(sub, true);
+    ui.set_min_width(sub, 0.0);
+    widgets::tooltip(ui, sub, &activity);
+    ui.set_min_width(name_label, 0.0);
+    ui.set_text_overrun(name_label, Overrun::Ellipsis);
     let text = ui.vbox(2.0, &[name_label, sub]);
+    ui.set_min_width(text, 0.0);
+    ui.set_hgrow(text, Priority::Always);
     let face = widgets::head(ui, &uuid, &name, 34.0);
     let head = ui.stack(&[face]);
+    if let Some(ring) = voice_ring(ui, member) {
+        ui.add(head, ring);
+    }
     if !invited {
         let dot = status_dot(ui, online);
         ui.add(head, dot);
     }
+    ui.set_min_size(head, 34.0, 34.0);
+    if is_leader {
+        // the leader's crown sits on the head (the row's text keeps its width)
+        let crown = icons::icon(ui, "crown", 13.0, Rgba::web("#FFC53D"));
+        ui.set_child_alignment(crown, Pos::TopLeft);
+        ui.set_translate_x(crown, -4.0);
+        ui.set_translate_y(crown, -7.0);
+        ui.add(head, crown);
+        widgets::tooltip(ui, head, &format!("{name} leads the party"));
+    }
     let row = ui.hbox(10.0, &[head, text]);
     ui.set_alignment(row, Pos::CenterLeft);
-    if is_leader {
-        let crown = ui.label("\u{265b} Leader");
-        ui.set_style(crown, "-fx-text-fill: #ffc53d; -fx-font-weight: bold;");
-        ui.add(row, crown);
-    }
-    let spacer = widgets::hspacer(ui);
-    ui.add(row, spacer);
     if i_am_leader && uuid != me {
         if !invited {
-            let promote = widgets::button(ui, "Make leader", &["glass-button"]);
+            let promote = icon_button(ui, "crown", "#FFC53D", &format!("Make {name} the party leader"));
             let (v, uuid, name) = (view.clone(), uuid.clone(), name.clone());
             ui.on_action(promote, move |ui, _| {
                 let uuid = uuid.clone();
@@ -333,7 +372,8 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
             });
             ui.add(row, promote);
         }
-        let kick = widgets::button(ui, if invited { "Cancel" } else { "Remove" }, &["danger-ghost-button"]);
+        let tip = if invited { format!("Cancel {name}'s invite") } else { format!("Remove {name} from the party") };
+        let kick = icon_button(ui, "close", "#FF8A8F", &tip);
         let (v, uuid, name) = (view.clone(), uuid.clone(), name.clone());
         ui.on_action(kick, move |ui, _| {
             let uuid = uuid.clone();
@@ -345,6 +385,51 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
     ui.add_class(row, "settings-row");
     ui.set_opacity(row, if invited { 0.65 } else { 1.0 });
     row
+}
+
+/// The voice-chat ring around a member's head, from the party's `voiceState` (absent: no voice, no ring): green when
+/// connected, glowing while they speak, red when muted / deafened, grey without a microphone.
+fn voice_ring(ui: &mut Ui, member: &Value) -> Option<NodeId> {
+    let voice = member.get("voiceState").filter(|v| v.is_object())?;
+    let flag = |key: &str| voice.get(key).and_then(Value::as_bool).unwrap_or(false);
+    if !flag("connected") {
+        return None;
+    }
+    let color = if flag("muted") || flag("deafened") {
+        "#FF6B6F"
+    } else if flag("noMic") {
+        "#8A8486"
+    } else {
+        "#3ECF6E"
+    };
+    let ring = widgets::region(ui, &[]);
+    ui.set_min_size(ring, 38.0, 38.0);
+    ui.set_max_size(ring, 38.0, 38.0);
+    ui.set_style(ring, &format!("-fx-border-color: {color}; -fx-border-width: 2; -fx-border-radius: 9; -fx-background-color: transparent;"));
+    ui.set_mouse_transparent(ring, true);
+    if flag("speaking") {
+        let glow = Rgba::web(color);
+        ui.set_effect(ring, Some(Effect::Shadow(velo_ui::value::Shadow { inner: false, color: glow, radius: 8.0, spread: 0.35, dx: 0.0, dy: 0.0 })));
+    }
+    Some(ring)
+}
+
+/// A square icon-only button with a tooltip (row actions that must never be cut off).
+fn icon_button(ui: &mut Ui, icon: &str, color: &str, tip: &str) -> NodeId {
+    let button = ui.button("");
+    let glyph = icons::icon(ui, icon, 14.0, Rgba::web(color));
+    ui.set_graphic(button, Some(glyph));
+    ui.add_classes(button, &["icon-button", "icon-button-flat"]);
+    ui.set_min_width(button, USE_PREF_SIZE);
+    widgets::tooltip(ui, button, tip);
+    button
+}
+
+/// The theme's accent lifted towards white, readable as text on the dark panels.
+fn accent_text() -> String {
+    let a = app().theme().accent_start;
+    let lift = |c: i32| (c + (255 - c) * 2 / 5).clamp(0, 255);
+    format!("#{:02X}{:02X}{:02X}", lift((a >> 16) & 0xFF), lift((a >> 8) & 0xFF), lift(a & 0xFF))
 }
 
 fn activity_text(kind: Option<&str>, detail: Option<&str>) -> String {
@@ -516,18 +601,20 @@ fn chat_line(ui: &mut Ui, line: &Value) -> NodeId {
         .unwrap_or_default();
     if kind == "system" {
         let system = ui.label(&format!("{when}  {text}"));
-        ui.set_style(system, "-fx-text-fill: #9aa0b0; -fx-font-style: italic;");
+        ui.set_style(system, "-fx-text-fill: #B4B9C6; -fx-font-style: italic;");
         ui.set_wrap_text(system, true);
         return system;
     }
     let name = str_of(line, "name");
-    let who = ui.label(&name);
-    ui.set_style(who, "-fx-font-weight: bold;");
+    let from = str_of(line, "from");
+    let mine = from == "me" || app().net.social.my_uuid().is_some_and(|me| me == from);
+    let who = ui.label(if mine { "You" } else { &name });
+    let name_color = if mine { accent_text() } else { "#F2EEEE".to_string() };
+    ui.set_style(who, &format!("-fx-font-weight: bold; -fx-text-fill: {name_color};"));
     let body = ui.label(&text);
     ui.set_wrap_text(body, true);
-    if kind == "waypoint" {
-        ui.set_style(body, "-fx-text-fill: #8fb8ff;");
-    }
+    ui.set_min_width(body, 0.0);
+    ui.set_style(body, if kind == "waypoint" { "-fx-text-fill: #8fb8ff;" } else { "-fx-text-fill: #ECE8E8;" });
     let time = widgets::label(ui, &when, &["settings-row-hint"]);
     let head_line = ui.hbox(6.0, &[who, time]);
     let text_box = ui.vbox(1.0, &[head_line, body]);
