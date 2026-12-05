@@ -3690,7 +3690,7 @@ public final class ScreenshotTour {
 					module.setEnabled(false);
 				}
 			}
-			for (String id : List.of("custom-skybox", "time-weather-fog")) {
+			for (String id : List.of("custom-skybox", "time-weather-fog", "small-caps")) {
 				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
 			}
 			ModuleRegistry.get("media-player").ifPresent(m -> {
