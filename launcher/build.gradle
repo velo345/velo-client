@@ -53,6 +53,12 @@ test {
 def gameVersions = ["1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"]
 // Dev build (./build-dev.sh / -PveloDev=true): bundles the dev client jars (with src/dev) and runs on its own data folder.
 def veloDev = (findProperty("veloDev") ?: "false").toString().toBoolean()
+// -PgameJars=legacy: only the 0.7 MB 1.8.9 jar goes into the launcher, so the Java app zip is ~30 MB instead of ~360. Only for a
+// Java launcher that is nothing but the bridge to the native one: the Java launcher itself never downloads a missing jar (Play
+// fails for versions its updater didn't fetch), so NOT wired into CI while players run Java 1.7 until the server engine flag
+// flips (release checklist 2.2 -> 2.6). To use it: add -PgameJars=legacy to package-launcher.yml's jpackageDist call and skip
+// its mod builds. Tester builds always bundle every jar.
+def bundleAllGameJars = veloDev || (findProperty("gameJars") ?: "all").toString() != "legacy"
 // Resolved eagerly at configuration time (plain java.io.File, not a live
 // Project reference) so the doLast below stays configuration-cache-safe.
 def libsDirs = gameVersions.collectEntries { v -> [(v): rootProject.file("versions/${v}/build/libs")] }
@@ -78,14 +84,19 @@ tasks.register("bundleGameJars") {
 	// Selects and copies a sibling project's build output after it builds -
 	// not something the configuration cache can track precisely.
 	notCompatibleWithConfigurationCache("Copies a sibling project's build output jar, resolved after that project builds")
-	gameVersions.each { v -> dependsOn(":${v}:build") }
+	if (bundleAllGameJars) {
+		gameVersions.each { v -> dependsOn(":${v}:build") }
+	}
 	dependsOn("buildLegacyJar")
 	inputs.dir(legacyLibs)
-	gameVersions.each { v ->
-		inputs.files(fileTree(libsDirs[v]) { include "velo-client-*.jar", "velo-addons-*.jar"; exclude "*-sources.jar" })
+	if (bundleAllGameJars) {
+		gameVersions.each { v ->
+			inputs.files(fileTree(libsDirs[v]) { include "velo-client-*.jar", "velo-addons-*.jar"; exclude "*-sources.jar" })
+		}
 	}
 	// which flavour gets bundled is part of the output (dev and release jars sit side by side in libs/)
 	inputs.property("dev", veloDev)
+	inputs.property("all", bundleAllGameJars)
 	outputs.dir(gameJarsOutputDir)
 	doLast {
 		def outDir = gameJarsOutputDir.get().asFile
@@ -93,7 +104,10 @@ tasks.register("bundleGameJars") {
 		// never ship leftovers: an older build step put the private Velo+ Addons here (*-addons.jar) - they come from the
 		// server only, and a tester launcher goes out to many people
 		outDir.listFiles()?.each { if (it.name.endsWith("-addons.jar")) it.delete() }
-		gameVersions.each { v ->
+		if (!bundleAllGameJars) {
+			outDir.listFiles()?.each { if (it.name != "1.8.9.jar") it.delete() }
+		}
+		(bundleAllGameJars ? gameVersions : []).each { v ->
 			def libsDir = libsDirs[v]
 			def matches = libsDir.listFiles({ f -> f.name.startsWith("velo-client-") && f.name.endsWith(".jar") && !f.name.contains("-sources")
 					&& f.name.contains("-dev+") == veloDev } as FileFilter)
@@ -106,7 +120,7 @@ tasks.register("bundleGameJars") {
 			new File(outDir, "${v}.jar").bytes = newest(matches).bytes
 		}
 		// marks the jars that carry Velo's own Vulkan renderer (GameJars.hasOwnVulkan)
-		gameVersions.each { v ->
+		(bundleAllGameJars ? gameVersions : []).each { v ->
 			def marker = new File(outDir, "${v}.vulkan")
 			boolean own = new java.util.zip.ZipFile(new File(outDir, "${v}.jar")).withCloseable { it.getEntry("velo-vulkan.mixins.json") != null }
 			if (own) {
