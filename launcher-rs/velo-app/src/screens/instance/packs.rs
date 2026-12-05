@@ -23,6 +23,49 @@ const LATEST_TTL_SECS: u64 = 600;
 thread_local! {
     static LATEST_CACHE: RefCell<HashMap<String, (Option<ProjectVersion>, Instant)>> = RefCell::default();
     static AUTHORS: RefCell<HashMap<String, String>> = RefCell::default();
+    /// per pack folder: the folder stamp its installed list last showed, the view (to know it is still alive) and its refresh
+    static LIVE: RefCell<HashMap<PathBuf, (u64, Option<(NodeId, Refresh)>)>> = RefCell::default();
+    /// per pack folder: the profile rail's count, recounted whenever the list is
+    static COUNT_BADGES: RefCell<HashMap<PathBuf, Rc<dyn Fn(&mut Ui)>>> = RefCell::default();
+}
+
+/// What's in a folder right now (names, sizes, times; order-free): cheap enough to poll each second.
+pub fn folder_stamp(folder: &Path) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let Ok(dir) = std::fs::read_dir(folder) else { return 0 };
+    dir.flatten().fold(1u64, |acc, e| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        e.file_name().hash(&mut h);
+        if let Ok(m) = e.metadata() {
+            m.len().hash(&mut h);
+            m.modified().ok().hash(&mut h);
+        }
+        acc.wrapping_add(h.finish())
+    })
+}
+
+/// The profile rail registers its count here: every list refresh recounts it.
+pub fn on_folder_count(folder: PathBuf, recount: Rc<dyn Fn(&mut Ui)>) {
+    COUNT_BADGES.with(|m| m.borrow_mut().insert(folder, recount));
+}
+
+/// The folder changed under the page (an add from elsewhere, a file dropped in by hand, the game): the installed list
+/// refreshes unless it already shows exactly this.
+pub fn folder_changed(ui: &mut Ui, folder: &Path, stamp: u64) {
+    let live = LIVE.with(|m| m.borrow().get(folder).cloned());
+    if let Some((seen, Some((node, refresh)))) = live {
+        if seen != stamp && ui.exists(node) {
+            refresh(ui);
+        }
+    }
+}
+
+fn list_shown(ui: &mut Ui, folder: &Path) {
+    let stamp = folder_stamp(folder);
+    LIVE.with(|m| m.borrow_mut().entry(folder.to_path_buf()).or_insert((0, None)).0 = stamp);
+    if let Some(recount) = COUNT_BADGES.with(|m| m.borrow().get(folder).cloned()) {
+        recount(ui);
+    }
 }
 
 pub fn is_disabled(name: &str) -> bool {
@@ -179,6 +222,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, kind: Kind, overlay_host: NodeId)
             }
         })
     };
+    LIVE.with(|m| m.borrow_mut().entry(pack.folder.clone()).or_insert((0, None)).1 = Some((container, installed_refresh.clone())));
     let add = add_panel(ui, &pack, installed_refresh);
     let both = ui.hbox(14.0, &[main, add]);
     ui.put_property(both, "velo.ownGlass", true);
@@ -718,6 +762,7 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
     files.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
     let noun = noun(kind);
     ui.set_text(count, &format!("{} {}", files.len(), if files.len() == 1 { singular(noun) } else { noun }));
+    list_shown(ui, folder);
     if files.is_empty() {
         let empty = widgets::label(ui, "Nothing installed yet. Click \"Add\" to browse Modrinth, or \"Import file\" for a file you downloaded.", &["empty-state"]);
         ui.set_wrap_text(empty, true);
@@ -856,12 +901,34 @@ fn enabled_toggle(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, ref
 pub fn delete_file(ui: &mut Ui, instance: &Instance, file: &Path) -> bool {
     clear_read_only(file);
     match std::fs::remove_file(file) {
-        Ok(()) => true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Ok(()) => {
+            forget_shader_selection(file);
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            forget_shader_selection(file);
+            true
+        }
         Err(e) => {
             explain_file_problem(ui, instance, file, "remove", &e);
             false
         }
+    }
+}
+
+/// The game's Video Settings > Shader Packs remembers one pack per profile (`<profile>/config/velo-shaderpack.json`,
+/// `{"pack": "<file name>"}`): removing that pack here sets it back to Off, so the game never looks for it.
+fn forget_shader_selection(file: &Path) {
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name().map(|n| n.to_string_lossy().into_owned())) else { return };
+    if folder.file_name().is_none_or(|f| f != "shaderpacks") {
+        return;
+    }
+    let Some(profile) = folder.parent() else { return };
+    let saved = profile.join("config").join("velo-shaderpack.json");
+    let Ok(text) = std::fs::read_to_string(&saved) else { return };
+    let selected = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("pack").and_then(|p| p.as_str()).map(str::to_string));
+    if selected.as_deref() == Some(name.as_str()) || selected.as_deref() == Some(enabled_name(&name).as_str()) {
+        let _ = std::fs::write(&saved, r#"{"pack":""}"#);
     }
 }
 
