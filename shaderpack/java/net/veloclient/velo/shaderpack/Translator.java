@@ -46,7 +46,9 @@ public final class Translator {
 		/** gbuffers_*: world geometry (phase 2). */
 		GBUFFERS,
 		/** shadow*: the shadow pass (phase 2). */
-		SHADOW
+		SHADOW,
+		/** *.csh: a compute program (dispatched before the screen pass of its name). */
+		COMPUTE
 	}
 
 	/** Thrown when a program cannot be translated at all (an active {@code #error}, broken conditionals). */
@@ -58,7 +60,18 @@ public final class Translator {
 		}
 	}
 
+	/** Storage images are renamed to this prefix (the runtime's Vulkan bindings recognise them by it). */
+	public static final String STORAGE_PREFIX = "velo_img_";
+
 	private final Set<String> customUniforms;
+	/** Storage image name -> GLSL format qualifier ("r8ui", "rgba16f"), for declarations that don't name one. */
+	private final Map<String, String> imageFormats = new HashMap<>();
+
+	/** Custom images (image.<name> in shaders.properties) and colorimg<n> formats, for image declarations without a format. */
+	public Translator imageFormats(Map<String, String> formats) {
+		imageFormats.putAll(formats);
+		return this;
+	}
 
 	/** Translator that only knows the standard uniforms. */
 	public Translator() {
@@ -102,6 +115,7 @@ public final class Translator {
 			"velo_shadowTexture", "textureLod", "velo_shadowTextureLod", "textureOffset", "velo_shadowTextureOffset", "textureGrad",
 			"velo_shadowTextureGrad", "textureProj", "velo_shadow2DProj", "velo_shadow2DProj", "velo_shadow2DProj", "textureGather",
 			"velo_shadowGather");
+	private static final Pattern OWN_GL_MACRO = Pattern.compile("\\b(GL_(?!ARB_|EXT_|KHR_|NV_|NVX_|AMD_|OES_|GOOGLE_|INTEL_|ES\\b)[A-Z][A-Z0-9_]*)\\b");
 	/** Built-in functions of GLSL 1.30-4.50 that older pack code defines itself. */
 	private static final Set<String> NEWER_BUILTINS = Set.of("fma", "tanh", "sinh", "cosh", "asinh", "acosh", "atanh", "round", "trunc",
 			"roundEven", "isnan", "isinf", "modf", "frexp", "ldexp", "bitfieldExtract", "bitfieldInsert", "bitfieldReverse", "bitCount",
@@ -238,9 +252,11 @@ public final class Translator {
 
 		String vOut = v.emit(uniformBlock(decls, v.ownGlobals));
 		String fOut = f.emit(uniformBlock(decls, f.ownGlobals));
-		Map<String, Integer> locations = varyingLocations(v, f);
-		vOut = splitMultiSlotVaryings(resolveLocations(vOut, locations), true);
-		fOut = splitMultiSlotVaryings(resolveLocations(fOut, locations), false);
+		Map<String, List<String[]>> structs = structs(vOut);
+		structs.putAll(structs(fOut));
+		Map<String, Integer> locations = varyingLocations(v, f, structs);
+		vOut = splitMultiSlotVaryings(resolveLocations(vOut, locations), true, structs);
+		fOut = splitMultiSlotVaryings(resolveLocations(fOut, locations), false, structs);
 
 		int[] drawBuffers = f.drawBuffers();
 		return new TranslatedProgram(name, kind, vOut, fOut, List.copyOf(decls), decls.isEmpty() ? 0 : size,
@@ -251,6 +267,30 @@ public final class Translator {
 	 * The std140 block for one stage. A member the stage declares itself as a const or plain global (a header that
 	 * is a uniform in one stage and a const in the other) gets another name there - members are placed by offset.
 	 */
+	/** Translates a compute program ({@code .csh}): one stage, the uniform block, samplers and storage images. */
+	public TranslatedProgram translateCompute(String name, String srcExpanded, Map<String, String> defines) {
+		Ctx ctx = new Ctx(Kind.COMPUTE, defines == null ? Map.of() : defines);
+		Stage c = new Stage(ctx, false, srcExpanded);
+		c.prepare();
+		ctx.uniforms.keySet().removeIf(u -> !ctx.forced.contains(u) && c.count(u) == 0);
+		registerFixedFunction(ctx, c);
+		List<UniformDecl> decls = new ArrayList<>();
+		int end = 0;
+		for (Map.Entry<String, Uniform> e : ctx.uniforms.entrySet()) {
+			Uniform u = e.getValue();
+			if (!Std140.supported(u.type)) {
+				ctx.warn("unsupported: uniform " + e.getKey() + " of type " + u.type);
+				continue;
+			}
+			int off = Std140.place(end, u.type, u.array);
+			decls.add(new UniformDecl(e.getKey(), u.type, u.array, off));
+			end = off + Std140.size(u.type, u.array);
+		}
+		String out = c.emit(uniformBlock(decls, c.ownGlobals));
+		return new TranslatedProgram(name, Kind.COMPUTE, null, out, List.copyOf(decls), decls.isEmpty() ? 0 : Std140.roundUp(end, 16),
+				List.copyOf(ctx.samplers.values()), new int[0], Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings));
+	}
+
 	private static String uniformBlock(List<UniformDecl> decls, Set<String> ownGlobals) {
 		if (decls.isEmpty()) return "";
 		StringBuilder block = new StringBuilder();
@@ -271,6 +311,40 @@ public final class Translator {
 	}
 
 	/** Interface slots a varying of this type takes (matrices one per column, arrays per element). */
+	private static final Pattern STRUCT = Pattern.compile("struct\\s+(\\w+)\\s*\\{([^}]*)\\}");
+
+	/** Struct definitions of a source: name -> members {type, name} (plain members; arrays keep their [n]). */
+	static Map<String, List<String[]>> structs(String src) {
+		Map<String, List<String[]>> out = new HashMap<>();
+		Matcher m = STRUCT.matcher(src);
+		while (m.find()) {
+			List<String[]> members = new ArrayList<>();
+			for (String decl : m.group(2).split(";")) {
+				String d = decl.replaceAll("//[^\n]*", "").trim();
+				if (d.isEmpty()) continue;
+				String[] parts = d.split("\\s+", 2);
+				if (parts.length < 2) continue;
+				for (String n : parts[1].split(",")) {
+					members.add(new String[] {parts[0], n.trim()});
+				}
+			}
+			out.put(m.group(1), members);
+		}
+		return out;
+	}
+
+	static int slots(String type, Map<String, List<String[]>> structs) {
+		List<String[]> members = structs.get(type.contains("[") ? type.substring(0, type.indexOf('[')) : type);
+		if (members == null) {
+			return slots(type);
+		}
+		int n = 0;
+		for (String[] mem : members) {
+			n += slots(mem[0] + (mem[1].contains("[") ? mem[1].substring(mem[1].indexOf('[')) : ""));
+		}
+		return Math.max(1, n);
+	}
+
 	static int slots(String type) {
 		int arr = 1;
 		int br = type.indexOf('[');
@@ -295,7 +369,7 @@ public final class Translator {
 	}
 
 	/** One location per varying name, the same in both stages: the fragment's inputs first, then outputs nothing reads. */
-	private static Map<String, Integer> varyingLocations(Stage v, Stage f) {
+	private static Map<String, Integer> varyingLocations(Stage v, Stage f, Map<String, List<String[]>> structs) {
 		Map<String, String> types = new LinkedHashMap<>();
 		f.ioIn.forEach(types::putIfAbsent);
 		for (String b : f.builtinVaryings) types.putIfAbsent(b, builtinType(b, f.texCoordCount));
@@ -307,7 +381,7 @@ public final class Translator {
 		for (Map.Entry<String, String> e : types.entrySet()) {
 			loc.put(e.getKey(), next);
 			String other = v.ioOut.get(e.getKey());
-			next += Math.max(slots(e.getValue()), other == null ? 1 : slots(other));
+			next += Math.max(slots(e.getValue(), structs), other == null ? 1 : slots(other, structs));
 		}
 		return loc;
 	}
@@ -322,6 +396,10 @@ public final class Translator {
 	 * name stays a global, copied out at the end of the vertex main and rebuilt at the start of the fragment main.
 	 */
 	static String splitMultiSlotVaryings(String src, boolean vertex) {
+		return splitMultiSlotVaryings(src, vertex, Map.of());
+	}
+
+	static String splitMultiSlotVaryings(String src, boolean vertex, Map<String, List<String[]>> structs) {
 		Matcher m = MULTI_SLOT_DECL.matcher(src);
 		StringBuilder out = new StringBuilder();
 		StringBuilder copy = new StringBuilder();
@@ -330,6 +408,23 @@ public final class Translator {
 			String type = m.group(4);
 			String name = m.group(5);
 			int arr = m.group(7) == null ? 0 : Integer.parseInt(m.group(7));
+			List<String[]> members = structs.get(type);
+			if (members != null && arr == 0 && m.group(3).equals(vertex ? "out" : "in")) {
+				// a struct varying: one varying per member (every member a single slot; Vulkan counts locations per member)
+				any = true;
+				int loc = Integer.parseInt(m.group(1));
+				StringBuilder decl = new StringBuilder(type).append(' ').append(name).append("; ");
+				int k = 0;
+				for (String[] mem : members) {
+					String slot = "velo_slot_" + name + "_" + mem[1];
+					decl.append("layout(location = ").append(loc + k).append(") ").append(m.group(2)).append(m.group(3)).append(' ').append(mem[0])
+							.append(' ').append(slot).append("; ");
+					copy.append('\t').append(vertex ? slot + " = " + name + "." + mem[1] : name + "." + mem[1] + " = " + slot).append(";\n");
+					k += slots(mem[0]);
+				}
+				m.appendReplacement(out, Matcher.quoteReplacement(decl.toString()));
+				continue;
+			}
 			Matcher mat = Pattern.compile("d?mat(\\d)(?:x(\\d))?").matcher(type);
 			boolean matrix = mat.matches();
 			// only the stage interface: vertex outputs, fragment inputs (not attributes or fragment outputs)
@@ -453,8 +548,11 @@ public final class Translator {
 		}
 
 		/** A sampler declaration statement; registered only for the names the code really uses. */
-		private record SamplerStmt(int from, int semi, String type, String newType, List<String> names, List<Integer> arrays) {
+		private record SamplerStmt(int from, int semi, String type, String newType, List<String> names, List<Integer> arrays, String prefix) {
 		}
+
+		/** Storage images the stage declares (renamed to PackVulkan's prefix everywhere). */
+		final Set<String> storageNames = new HashSet<>();
 
 		final List<SamplerStmt> samplerStmts = new ArrayList<>();
 		final Set<String> declared = new HashSet<>();
@@ -475,6 +573,8 @@ public final class Translator {
 				ctx.warn(stageName() + " preprocessor: " + e);
 			}
 			text = stripDirectives(r.text());
+			// pack macros named GL_* (GL drivers accept them, GLSL reserves the prefix) - extension names stay
+			text = OWN_GL_MACRO.matcher(text).replaceAll("velo_$1");
 			scanSettings();
 			toks = GlslTokens.lex(text);
 			parseGlobals();
@@ -674,7 +774,7 @@ public final class Translator {
 				return;
 			}
 			if (quals.contains("shared")) {
-				ctx.warn("unsupported: shared variables (compute)");
+				if (ctx.kind != Kind.COMPUTE) ctx.warn("unsupported: shared variables outside a compute program");
 				return;
 			}
 			if (!(quals.contains("uniform") || quals.contains("attribute") || quals.contains("varying") || quals.contains("in")
@@ -783,7 +883,17 @@ public final class Translator {
 					arrays.add(declArray(d));
 				}
 				boolean shadow = type.equals("sampler2DShadow");
-				samplerStmts.add(new SamplerStmt(from, semi, type, shadow ? "sampler2D" : type, names, arrays));
+				String prefix = "";
+				if (isImage(type)) {
+					// layout(format) and memory qualifiers stay
+					StringBuilder q = new StringBuilder();
+					for (int i = from; i < semi && !t(i).is(type); i++) {
+						if (!t(i).is("uniform")) q.append(t(i).text).append(' ');
+					}
+					prefix = q.toString().trim();
+					storageNames.addAll(names);
+				}
+				samplerStmts.add(new SamplerStmt(from, semi, type, shadow ? "sampler2D" : type, names, arrays, prefix));
 				return;
 			}
 			StringBuilder repl = new StringBuilder();
@@ -917,8 +1027,10 @@ public final class Translator {
 					if (count(n) <= 1) continue; // only the declaration itself
 					keep.add(n + (st.arrays().get(i) != 0 ? "[" + Math.max(st.arrays().get(i), 1) + "]" : ""));
 					String type = st.type();
-					if (type.startsWith("image") || type.startsWith("iimage") || type.startsWith("uimage") || type.equals("atomic_uint")) {
+					if (type.equals("atomic_uint") || isImage(type) && !type.endsWith("2D") && !type.endsWith("3D")) {
 						ctx.warn("unsupported: " + type + " " + orig + " (image load/store)");
+					} else if (isImage(type)) {
+						// declared on its own below
 					} else if (!(st.newType().equals("sampler2D") || st.newType().equals("samplerCube") || st.newType().equals("isampler2D")
 							|| st.newType().equals("usampler2D") || st.newType().equals("sampler3D") || st.newType().equals("isampler3D")
 							|| st.newType().equals("usampler3D"))) {
@@ -926,6 +1038,23 @@ public final class Translator {
 					}
 					if (st.arrays().get(i) != 0) ctx.warn("unsupported: sampler array " + orig);
 					ctx.samplers.putIfAbsent(n, new SamplerDecl(n, orig, st.newType(), type.equals("sampler2DShadow")));
+				}
+				if (isImage(st.type())) {
+					StringBuilder d = new StringBuilder();
+					for (int i = 0; i < st.names().size(); i++) {
+						String orig = st.names().get(i);
+						String n = rename(orig);
+						if (count(n) <= 1) continue;
+						String prefix = st.prefix();
+						if (!prefix.contains("layout")) {
+							String f = imageFormats.get(orig);
+							if (f != null) prefix = "layout(" + f + ") " + prefix;
+							else ctx.warn("storage image " + orig + " without a format");
+						}
+						d.append(prefix).append(" uniform ").append(st.type()).append(' ').append(n).append("; ");
+					}
+					replaceStatement(st.from(), st.semi(), d.toString());
+					continue;
 				}
 				if (keep.size() == st.names().size()) continue;
 				replaceStatement(st.from(), st.semi(), keep.isEmpty() ? "" : "uniform " + st.newType() + " " + String.join(", ", keep) + ";");
@@ -971,6 +1100,7 @@ public final class Translator {
 			if (n.equals("texture") && samplerNamedTexture) return "velo_texture";
 			if (version < 400 && RESERVED_450.contains(n)) return "velo_" + n;
 			if (n.equals("sampler") || n.equals("samplerShadow")) return "velo_" + n;
+			if (storageNames.contains(n)) return STORAGE_PREFIX + n;
 			return n;
 		}
 
@@ -995,6 +1125,10 @@ public final class Translator {
 				if (k.kind != GlslTokens.IDENT) continue;
 				if (k.is("texture") && samplerNamedTexture) {
 					k.text = "velo_texture";
+					continue;
+				}
+				if (storageNames.contains(k.text)) {
+					k.text = STORAGE_PREFIX + k.text;
 					continue;
 				}
 				if (ownBuiltins.contains(k.text)) {
@@ -1172,7 +1306,7 @@ public final class Translator {
 
 		String emit(String block) {
 			Kind kind = ctx.kind;
-			boolean fs = kind == Kind.FULLSCREEN;
+			boolean fs = kind == Kind.FULLSCREEN || kind == Kind.COMPUTE;
 			StringBuilder h = new StringBuilder("#version 450\n");
 			// fixed-function uniforms live in the block (non-fullscreen); register before the block is written
 			h.append(block);
@@ -1302,7 +1436,7 @@ public final class Translator {
 
 	/** Registers block members the fixed-function stand-ins need (called after both stages are parsed). */
 	private static void registerFixedFunction(Ctx ctx, Stage s) {
-		boolean fs = ctx.kind == Kind.FULLSCREEN;
+		boolean fs = ctx.kind == Kind.FULLSCREEN || ctx.kind == Kind.COMPUTE;
 		for (String g : s.usedGl) {
 			if (g.startsWith("gl_Fog.")) {
 				switch (g.substring(7)) {
@@ -1333,6 +1467,10 @@ public final class Translator {
 				}
 			}
 		}
+	}
+
+	private static boolean isImage(String type) {
+		return type.startsWith("image") || type.startsWith("iimage") || type.startsWith("uimage");
 	}
 
 	private static boolean isOpaque(String type) {

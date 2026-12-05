@@ -79,7 +79,14 @@ public final class CoverageTool {
 				}
 				sets.forEach(options::set);
 				PackProperties props = PackProperties.load(src, options);
-				Translator translator = new Translator(props.customUniforms().keySet());
+				Map<String, String> imageFormats = new LinkedHashMap<>();
+				for (LoadedPack.Image im : LoadedPack.parseImages(props.raw(), new ArrayList<>())) {
+					imageFormats.put(im.name(), im.internalFormat());
+				}
+				for (int i = 0; i < 16; i++) {
+					imageFormats.putIfAbsent("colorimg" + i, "rgba16f");
+				}
+				Translator translator = new Translator(props.customUniforms().keySet()).imageFormats(imageFormats);
 				Preprocessor pre = new Preprocessor(options);
 				String world = worldArg != null ? (src.hasFolder(worldArg) ? worldArg : "") : src.hasFolder("world0") ? "world0" : "";
 				Map<String, Tally> tallies = new LinkedHashMap<>();
@@ -98,11 +105,36 @@ public final class CoverageTool {
 					String vshPath = src.programPath(name, "vsh", world);
 					String fshPath = src.programPath(name, "fsh", world);
 					boolean gsh = src.programPath(name, "gsh", world) != null;
+					String cshPath = src.programPath(name, "csh", world);
+					if (cshPath != null) {
+						tally.total++;
+						try {
+							TranslatedProgram cp = translator.translateCompute(name + ".csh", pre.expand(src, cshPath), PackOptions.ENVIRONMENT);
+							if (dump != null) {
+								Path dir = dump.resolve(src.name());
+								Files.createDirectories(dir);
+								Files.writeString(dir.resolve(name + ".csh"), cp.fragment());
+							}
+							String cerr = compile(compiler, opts, cp.fragment(), Shaderc.shaderc_glsl_compute_shader, name + ".csh");
+							List<String> cu = new ArrayList<>();
+							for (String w : cp.warnings()) {
+								if (w.startsWith("unsupported: ")) cu.add(w.substring(13));
+							}
+							if (cerr != null) {
+								System.out.println(String.format("  %-34s", name + ".csh") + "FAIL compute: " + cerr);
+							} else if (!cu.isEmpty()) {
+								System.out.println(String.format("  %-34s", name + ".csh") + "UNSUP " + String.join("; ", cu));
+							} else {
+								tally.ok++;
+								System.out.println(String.format("  %-34s", name + ".csh") + "OK  " + LoadedPack.dispatch(cp.fragment()));
+							}
+						} catch (RuntimeException e) {
+							System.out.println(String.format("  %-34s", name + ".csh") + "FAIL translate: " + e.getMessage());
+						}
+					}
 					if (vshPath == null || fshPath == null) {
-						boolean csh = src.programPath(name, "csh", world) != null;
-						if (csh) {
-							tally.total++;
-							System.out.println(label + "UNSUP compute program");
+						if (cshPath != null) {
+							continue;
 						} else {
 							System.out.println(label + "SKIP missing " + (vshPath == null ? "vsh" : "fsh"));
 						}
@@ -193,7 +225,7 @@ public final class CoverageTool {
 	private static String category(String name) {
 		if (name.startsWith("dh_") || name.startsWith("voxy") || name.startsWith("clrwl")) return "not planned";
 		return switch (Translator.kindOf(name)) {
-			case FULLSCREEN -> "fullscreen";
+			case FULLSCREEN, COMPUTE -> "fullscreen";
 			case SHADOW -> "shadow";
 			case GBUFFERS -> name.startsWith("gbuffers_") ? "gbuffers" : "not planned";
 		};

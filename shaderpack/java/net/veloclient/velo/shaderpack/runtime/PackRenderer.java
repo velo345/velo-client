@@ -135,6 +135,9 @@ public final class PackRenderer implements AutoCloseable {
 		final RenderPipeline pipeline;
 		final MappableRingBuffer ubo;
 		final int[] outputs;
+		/** A compute program: created on its first dispatch (render thread); failed = never again. */
+		PackCompute compute;
+		boolean computeFailed;
 
 		PassState(LoadedPack.Pass pass, RenderPipeline pipeline, MappableRingBuffer ubo, int[] outputs) {
 			this.pass = pass;
@@ -144,8 +147,16 @@ public final class PackRenderer implements AutoCloseable {
 		}
 	}
 
+	/** colortex buffers some program uses as colorimg<n> (storage images). */
+	private final java.util.Set<Integer> storageBuffers = new java.util.HashSet<>();
+	private final PackImages images;
+
 	private PackRenderer(LoadedPack pack) {
 		this.pack = pack;
+		this.images = new PackImages(pack, i -> {
+			Buffer b = buffer(i);
+			return b.view[b.current];
+		});
 		this.prefix = "shaderpack/g" + (++generation) + "/";
 		this.values = new PackUniformValues(pack);
 	}
@@ -177,6 +188,17 @@ public final class PackRenderer implements AutoCloseable {
 		handUbo = new MappableRingBuffer(() -> "Velo shader pack hand depth", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
 		for (LoadedPack.Pass p : pack.passes) {
 			TranslatedProgram tp = p.program();
+			for (SamplerDecl s : tp.samplers()) {
+				if (s.originalName().startsWith("colorimg")) {
+					storageBuffers.add(Integer.parseInt(s.originalName().substring(8)));
+				}
+			}
+			if (p.compute() != null) {
+				MappableRingBuffer ubo = tp.uniformBlockSize() > 0 ? new MappableRingBuffer(() -> "Velo shader pack " + p.name(),
+						GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, Std140.roundUp(tp.uniformBlockSize(), 16)) : null;
+				passes.add(new PassState(p, null, ubo, new int[0]));
+				continue;
+			}
 			boolean isFinal = p.name().equals("final");
 			hasFinal |= isFinal;
 			int[] outs = isFinal ? new int[] {-1} : tp.drawBuffers();
@@ -429,14 +451,17 @@ public final class PackRenderer implements AutoCloseable {
 
 	/** The pass's stage for custom textures: deferred, composite (final too), prepare, begin. */
 	private static String stageOf(String passName) {
-		if (passName.equals("final")) {
-			return "composite";
-		}
-		return passName.replaceAll("\\d+$", "");
+		String base = passName.replaceAll("(\\d*)(_[a-z])?(\\.csh)?$", "");
+		return base.equals("final") ? "composite" : base;
 	}
 
 	/** A custom texture of the pack for this stage and canonical sampler name, bound with its .mcmeta filtering. */
-	private boolean bindCustom(RenderPass pass, SamplerDecl s, String stage) {
+	/** Where a resolved texture goes: a render pass, or a compute dispatch's descriptor list. */
+	interface BindTarget {
+		void bindTexture(String name, GpuTextureView view, GpuSampler sampler);
+	}
+
+	private boolean bindCustom(BindTarget pass, SamplerDecl s, String stage) {
 		String c = s.canonicalName();
 		String slot = c.equals("noisetex") && !customViews.containsKey(stage + ".noisetex") ? "noise" : stage + "." + c;
 		if (!customViews.containsKey(slot) && customViews.containsKey("custom." + s.originalName())) {
@@ -534,7 +559,10 @@ public final class PackRenderer implements AutoCloseable {
 		GpuDevice device = RenderSystem.getDevice();
 		int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC;
 		for (int i = 0; i < 2; i++) {
-			b.tex[i] = device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, width, height, 1, 1);
+			// colorimg<n>: the buffer is also a storage image
+			b.tex[i] = storageBuffers.contains(b.index)
+					? PackVk.createTexture("Velo shader pack colortex" + b.index, b.format, width, height, 1, true, GpuTexture.USAGE_RENDER_ATTACHMENT)
+					: device.createTexture("Velo shader pack colortex" + b.index, usage, b.format, width, height, 1, 1);
 			b.view[i] = device.createTextureView(b.tex[i]);
 			clear(device.createCommandEncoder(), b, i);
 		}
@@ -665,6 +693,9 @@ public final class PackRenderer implements AutoCloseable {
 
 	private void beginFrameIfNeeded(int w, int h) {
 		resize(w, h);
+		if (images.any()) {
+			images.ensure(width, height);
+		}
 		if (valuesFrame != frame) {
 			valuesFrame = frame;
 			values.update(Minecraft.getInstance(), width, height);
@@ -672,6 +703,9 @@ public final class PackRenderer implements AutoCloseable {
 		if (stagesFrame != frame) {
 			stagesFrame = frame;
 			ranStages.clear();
+			if (images.any()) {
+				images.clearForFrame();
+			}
 			viewTaken = false;
 		}
 	}
@@ -690,7 +724,7 @@ public final class PackRenderer implements AutoCloseable {
 		ensurePipelines(device);
 		beginFrameIfNeeded(w, h);
 		clearBuffers(encoder);
-		runStage(encoder, null, "begin", "prepare");
+		runStage(encoder, null, "begin", "shadowcomp", "prepare");
 		levelActive = true;
 	}
 
@@ -782,6 +816,10 @@ public final class PackRenderer implements AutoCloseable {
 			}
 			ranStages.add(name);
 			TranslatedProgram tp = ps.pass.program();
+			if (ps.pass.compute() != null) {
+				runCompute(ps, tp);
+				continue;
+			}
 			if (ps.ubo != null) {
 				ps.ubo.rotate();
 				try (GpuBufferSlice.MappedView view = ps.ubo.currentBuffer().map(false, true)) {
@@ -817,6 +855,40 @@ public final class PackRenderer implements AutoCloseable {
 			}
 			trace("ran " + name);
 			debugPoint(encoder, name);
+		}
+	}
+
+	/** A compute program of the stage: its uniforms, samplers and images, one dispatch. */
+	private void runCompute(PassState ps, TranslatedProgram tp) {
+		if (ps.computeFailed) {
+			return;
+		}
+		try {
+			if (ps.compute == null) {
+				ps.compute = PackCompute.create(ps.pass.name(), tp, ps.pass.compute());
+			}
+			if (ps.ubo != null) {
+				ps.ubo.rotate();
+				try (GpuBufferSlice.MappedView view = ps.ubo.currentBuffer().map(false, true)) {
+					writeUniforms(view.data().order(ByteOrder.nativeOrder()), tp.uniforms());
+				}
+			}
+			Map<String, GpuTextureView> views = new HashMap<>();
+			Map<String, GpuSampler> samplers = new HashMap<>();
+			GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+			GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+			String stage = stageOf(ps.pass.name());
+			for (SamplerDecl s : tp.samplers()) {
+				bind((n, v, smp) -> {
+					views.put(n, v);
+					samplers.put(n, smp);
+				}, s, linear, nearest, stage);
+			}
+			ps.compute.dispatch(views, samplers, ps.ubo == null ? null : ps.ubo.currentBuffer(), width, height);
+			trace("ran " + ps.pass.name());
+		} catch (RuntimeException e) {
+			ps.computeFailed = true;
+			VeloClient.LOGGER.error("Shader packs: compute program {} failed - skipped from now on", ps.pass.name(), e);
 		}
 	}
 
@@ -979,7 +1051,21 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private void bind(RenderPass pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
+		bind((BindTarget) pass::bindTexture, s, linear, nearest, stage);
+	}
+
+	void bind(BindTarget pass, SamplerDecl s, GpuSampler linear, GpuSampler nearest, String stage) {
+		if (s.glslType().contains("image")) {
+			// a storage image (Translator.STORAGE_PREFIX): a custom image or colorimg<n> = colortex<n>
+			pass.bindTexture(s.name(), images.storageView(s.originalName()), nearest);
+			return;
+		}
 		if (bindCustom(pass, s, stage)) {
+			return;
+		}
+		GpuTextureView imageSampler = images.samplerView(s.originalName());
+		if (imageSampler != null) {
+			pass.bindTexture(s.name(), imageSampler, PackFormats.isInteger(images.samplerFormat(s.originalName())) ? nearest : linear);
 			return;
 		}
 		if (s.glslType().endsWith("3D")) {
@@ -1141,9 +1227,13 @@ public final class PackRenderer implements AutoCloseable {
 			viewTexView.close();
 			viewTex.close();
 		}
+		images.close();
 		for (PassState p : passes) {
 			if (p.ubo != null) {
 				p.ubo.close();
+			}
+			if (p.compute != null) {
+				p.compute.close();
 			}
 		}
 		if (depthUbo != null) {
