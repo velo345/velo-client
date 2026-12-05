@@ -135,23 +135,39 @@ public final class CosmeticsCatalog {
 				for (Item item : items.values()) {
 					prefetch(item);
 				}
+				// the art that left the jar (RemoteAssets): the title/menu pictures for everyone, the rest of what you own
+				RemoteAssets.prefetchPublic("textures/gui/title/");
+				RemoteAssets.prefetchPublic("textures/skybox/preview/");
+				RemoteAssets.prefetchPublic("textures/pets/thumb/");
+				RemoteAssets.prefetchOwned();
 			} catch (Exception e) {
 				VeloClient.LOGGER.debug("Couldn't load the cosmetics catalog: {}", e.toString());
 			}
 		});
 	}
 
+	/** Store art of every item (cards, previews: public); everything else only of what you own - the server gives the
+	 * rest only to its owners and to players who see it worn ({@code /v1/assets/file}), so asking for it would only be
+	 * refused or answered with a small watermarked picture. */
 	private static void prefetch(Item item) {
 		java.util.Map<String, String> files = item.files();
 		if (files == null) {
 			return;
 		}
+		boolean owned = net.veloclient.velo.client.network.StoreClient.owns(item.id());
+		if (owned) {
+			files.values().forEach(CosmeticsCatalog::dropPreview); // bought since: the whole file now, not the watermarked stand-in
+		}
 		boolean cardOnly = "cape".equals(item.type()) && files.containsKey("card");
 		files.forEach((role, sha) -> {
-			if (!cardOnly || "card".equals(role)) {
+			boolean storeArt = "card".equals(role) || "preview".equals(role) || "sheet".equals(role) || "thumb".equals(role);
+			if (storeArt || owned && (!cardOnly || "card".equals(role))) {
 				file(sha);
 			}
 		});
+		if (owned) {
+			RemoteAssets.prefetchItem(item.id());
+		}
 	}
 
 	/** Looks up an item that isn't in your catalog (someone else wears it); arrives later via {@link #version()}. */
@@ -177,34 +193,82 @@ public final class CosmeticsCatalog {
 		});
 	}
 
-	/** The cached file for a hash, or null (then it's downloaded in the background - ask again later). */
+	/** How long a watermarked preview (art you don't own) is used before the full file is asked for again. */
+	private static final long PREVIEW_MILLIS = 5 * 60_000;
+
+	/**
+	 * The cached file for a hash, or null (then it's downloaded in the background - ask again later). Content-addressed and
+	 * shared with the launcher: {@code <velo root>/cache/cosmetics/files/<sha256>}. Art the server only shows you as a
+	 * small watermarked picture (a cosmetic you don't own, nobody near you wears) is {@code <sha256>.preview} - never taken
+	 * for the file itself, asked for again after a few minutes (bought meanwhile?). Check {@link #isPreview}.
+	 */
+	/** Forgets the watermarked stand-in of a file (the item is yours now): the next ask downloads the file itself. */
+	static void dropPreview(String sha256) {
+		if (sha256 == null || HAVE.containsKey(sha256) || !sha256.matches("[0-9a-f]{64}")) {
+			return;
+		}
+		try {
+			if (Files.deleteIfExists(cacheDir().resolve("files").resolve(sha256 + ".preview"))) {
+				pending.remove(sha256);
+			}
+		} catch (java.io.IOException ignored) {
+		}
+	}
+
+	/** Files known to be in the cache (content-addressed, so they never change). */
+	private static final java.util.Map<String, Path> HAVE = new java.util.concurrent.ConcurrentHashMap<>();
+
 	public static Path file(String sha256) {
+		Path file = file(sha256, false);
+		return isPreview(file) ? null : file;
+	}
+
+	/** {@link #file(String)}, but with {@code allowPreview} the watermarked stand-in counts (textures only - it's a small PNG). */
+	public static Path file(String sha256, boolean allowPreview) {
+		Path have = sha256 == null ? null : HAVE.get(sha256);
+		if (have != null) {
+			return have; // asked every frame for every drawn texture: no file check once it's there
+		}
 		if (sha256 == null || !sha256.matches("[0-9a-f]{64}")) {
 			return null;
 		}
 		Path path = cacheDir().resolve("files").resolve(sha256);
 		if (Files.exists(path)) {
+			HAVE.put(sha256, path);
 			return path;
 		}
+		Path preview = cacheDir().resolve("files").resolve(sha256 + ".preview");
+		long previewAge = previewAge(preview);
 		Long since = pending.get(sha256);
-		if (since != null && (since == 0L || System.currentTimeMillis() - since < RETRY_MILLIS) || VeloServerClient.serverBaseUrl() == null) {
-			return null;
+		if (since != null && (since == 0L || System.currentTimeMillis() - since < RETRY_MILLIS) || VeloServerClient.serverBaseUrl() == null
+				|| previewAge >= 0 && previewAge < PREVIEW_MILLIS) {
+			return allowPreview && previewAge >= 0 ? preview : null;
 		}
 		pending.put(sha256, 0L);
 		IO.execute(() -> {
 			try {
-				HttpResponse<byte[]> response = VeloServerClient.HTTP.send(HttpRequest.newBuilder(
-						URI.create(VeloServerClient.serverBaseUrl() + "/v1/cosmetics/file/" + sha256)).timeout(Duration.ofSeconds(60)).GET().build(),
-						HttpResponse.BodyHandlers.ofByteArray());
+				// /v1/assets/file: public art for anyone, a cosmetic's own art with the session (AssetRoutes on the server)
+				HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(VeloServerClient.serverBaseUrl() + "/v1/assets/file/" + sha256))
+						.timeout(Duration.ofSeconds(60)).GET();
+				String token = VeloServerClient.sessionToken();
+				if (token != null) {
+					request.header("Authorization", "Bearer " + token);
+				}
+				HttpResponse<byte[]> response = VeloServerClient.HTTP.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
 				byte[] bytes = response.body();
+				boolean lowRes = response.statusCode() == 200 && response.headers().firstValue("X-Velo-Preview").isPresent();
 				if (response.statusCode() != 200 || bytes.length > MAX_FILE_BYTES
-						|| !HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(sha256)) {
+						|| !lowRes && !HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(sha256)) {
 					throw new java.io.IOException("bad download (HTTP " + response.statusCode() + ")");
 				}
-				Files.createDirectories(path.getParent());
-				Path tmp = Files.createTempFile(path.getParent(), "dl", ".tmp");
+				Path target = lowRes ? preview : path;
+				Files.createDirectories(target.getParent());
+				Path tmp = Files.createTempFile(target.getParent(), "dl", ".tmp");
 				Files.write(tmp, bytes);
-				Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+				Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+				if (!lowRes) {
+					Files.deleteIfExists(preview);
+				}
 				pending.remove(sha256);
 				version++;
 				// An owned server-only cape can be put in the library now.
@@ -214,7 +278,20 @@ public final class CosmeticsCatalog {
 				VeloClient.LOGGER.debug("Couldn't download cosmetic file {}: {}", sha256, e.toString());
 			}
 		});
-		return null;
+		return allowPreview && previewAge >= 0 ? preview : null;
+	}
+
+	/** Whether {@link #file} gave the watermarked stand-in rather than the file itself. */
+	public static boolean isPreview(Path file) {
+		return file != null && file.getFileName().toString().endsWith(".preview");
+	}
+
+	private static long previewAge(Path preview) {
+		try {
+			return System.currentTimeMillis() - Files.getLastModifiedTime(preview).toMillis();
+		} catch (java.io.IOException e) {
+			return -1;
+		}
 	}
 
 	// ---- Parsing ----

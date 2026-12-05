@@ -53,11 +53,9 @@ test {
 def gameVersions = ["1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"]
 // Dev build (./build-dev.sh / -PveloDev=true): bundles the dev client jars (with src/dev) and runs on its own data folder.
 def veloDev = (findProperty("veloDev") ?: "false").toString().toBoolean()
-// -PgameJars=legacy: only the 0.7 MB 1.8.9 jar goes into the launcher, so the Java app zip is ~30 MB instead of ~360. Only for a
-// Java launcher that is nothing but the bridge to the native one: the Java launcher itself never downloads a missing jar (Play
-// fails for versions its updater didn't fetch), so NOT wired into CI while players run Java 1.7 until the server engine flag
-// flips (release checklist 2.2 -> 2.6). To use it: add -PgameJars=legacy to package-launcher.yml's jpackageDist call and skip
-// its mod builds. Tester builds always bundle every jar.
+// -PgameJars=legacy: only the 0.7 MB 1.8.9 jar goes into the launcher, so the Java app zip is ~30 MB instead of ~360. Used by
+// package-launcher.yml in launcher-engine mode native, where the Java launcher is only the bridge to the native one (the Java
+// launcher can't download a missing jar: the server engine flag must flip to native at release time). Tester builds bundle all.
 def bundleAllGameJars = veloDev || (findProperty("gameJars") ?: "all").toString() != "legacy"
 // Resolved eagerly at configuration time (plain java.io.File, not a live
 // Project reference) so the doLast below stays configuration-cache-safe.

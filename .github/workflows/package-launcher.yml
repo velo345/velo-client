@@ -77,13 +77,19 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install innosetup -y
 
-      - name: Build mod jars (all 3 supported Minecraft versions)
+      # mode native: the Java app zip is only the bridge to the native launcher - no game jars in it (1.8.9 aside): the one
+      # update every Java player takes is ~30 MB instead of ~360 MB. HARD REQUIREMENT: the server engine flag goes to native
+      # at release time (docs/rust-launcher-release-checklist.md 2.6) - a Java 1.7 can't download a missing jar
+      - name: Build mod jars (all supported Minecraft versions)
+        if: needs.decide.outputs.release != 'native'
         shell: bash
         run: ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build -q
 
       - name: Build launcher installer
         shell: bash
-        run: ./gradlew :launcher:jpackageDist -q ${{ github.event.inputs.launcher_version != '' && format('-PlauncherVersion={0}', github.event.inputs.launcher_version) || '' }}
+        env:
+          GAME_JARS: ${{ needs.decide.outputs.release == 'native' && '-PgameJars=legacy' || '' }}
+        run: ./gradlew :launcher:jpackageDist -q $GAME_JARS ${{ github.event.inputs.launcher_version != '' && format('-PlauncherVersion={0}', github.event.inputs.launcher_version) || '' }}
 
       - uses: actions/upload-artifact@v4
         with:

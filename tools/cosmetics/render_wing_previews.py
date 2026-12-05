@@ -86,8 +86,9 @@ def render(mesh_path, texture_path, scale, out_path):
 
 
 def render_client(wid, scale):
-    render(ASSETS / f"cosmetics/wings/{wid}.vmesh", ASSETS / f"textures/cosmetics/wings/{wid}.png", scale,
-           ASSETS / f"textures/cosmetics/wings/{wid}_preview.png")
+    remote = SEED / "assets"  # remote assets (tools/assets/remote_assets.py)
+    render(remote / f"cosmetics/wings/{wid}.vmesh", remote / f"textures/cosmetics/wings/{wid}.png", scale,
+           remote / f"textures/cosmetics/wings/{wid}_preview.png")
 
 
 def render_seed(item):

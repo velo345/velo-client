@@ -9,7 +9,7 @@ it shows the seams. Instead every blade vertex gets two numbers - how far out al
 moving the vertices' texture coordinates each frame (the GPU does the rest, smooth at any distance, no texture uploads).
 The chrome crown at the root keeps the pair's own texture, sharp, with a glint passing over it (vertex colour).
 
-Writes into src/client/resources/assets/velo-client/textures/cosmetics/wings/living/:
+Writes into server/cosmetics-seed/assets/textures/cosmetics/wings/living/ (then run tools/assets/remote_assets.py):
 
     <id>_energy.png  the energy texture: 3 identical tiles side by side (so the scroll never needs texture repeat) x the
                      gloss axis (top: the dark blade body, bottom: the bright edge); waves with a sharp front, veins inside
@@ -30,7 +30,7 @@ from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "src/client/resources/assets/velo-client/textures/cosmetics/wings/living"
+OUT = ROOT / "server/cosmetics-seed/assets/textures/cosmetics/wings/living"  # remote asset (tools/assets/remote_assets.py): published to the server, not the jar
 WAVES_PER_BLADE = 2.6    # how many waves fit along a blade at once
 TILE_W, TILE_H = 1024, 256
 CROWN_SIZE = 2048

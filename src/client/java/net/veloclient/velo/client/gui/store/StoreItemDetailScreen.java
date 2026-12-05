@@ -49,12 +49,12 @@ public final class StoreItemDetailScreen extends VeloWindow {
 
 	/** Shows the cape on you; a server-only cape's art may still be downloading - this is tried again every frame until it's there. */
 	private void trySetPreview() {
-		if (previewSet || !StoreAssets.ready(item)) {
+		if (previewSet || !StoreAssets.readyToTry(item)) {
 			return;
 		}
 		try {
 			CapeManager.setPreviewOverride(
-					CapeManager.previewDefinitionFor(item.id(), item.name(), StoreAssets.openGif(item), CapePhysicsPreset.defaults()));
+					CapeManager.previewDefinitionFor(item.id(), item.name(), StoreAssets.openToTry(item), CapePhysicsPreset.defaults()));
 			previewSet = true;
 		} catch (java.io.IOException | RuntimeException e) {
 			previewSet = true; // don't retry a broken file every frame

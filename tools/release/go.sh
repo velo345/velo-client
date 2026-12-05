@@ -51,6 +51,9 @@ check() {
 	for m in $(grep -oE 'https://velo-client\.com/dl/media/[^ )>]+' "news/posts/$V/discord.md" 2>/dev/null || true); do
 		curl -sfI "$m" >/dev/null || { echo "media link is down: $m"; bad=1; }
 	done
+	# art that left the jars (wings, pets, emotes, title, skyboxes): manifests current, nothing bundled, all on the live server
+	python3 tools/assets/remote_assets.py --check || bad=1
+	python3 tools/assets/remote_assets.py --live https://api.velo-client.com || bad=1
 	for u in https://api.velo-client.com/v1/update-policy; do curl -sf "$u" >/dev/null || { echo "$u is down"; bad=1; }; done
 	# the Java zips are named after launcher/build.gradle's launcherAppVersion, the native ones after the tag: they must be the same
 	LV=$(grep -E '^def launcherAppVersion' launcher/build.gradle | sed -E 's/.*\?: "([^"]+)".*/\1/')

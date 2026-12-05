@@ -328,6 +328,13 @@ tasks.named<ProcessResources>("processClientResources") {
 			into("resourcepacks/velo_shaders_post")
 		}
 	}
+	// Velo Shaders' built-in pack: each jar ships only the one VeloShadersModule.PACK_NAME registers (26_3 on 26.3+, 26_2
+	// below) - both were in every jar (~0.9 MB each, cloud_noise.png twice)
+	if (sc.current.parsed >= "26.3") {
+		exclude("resourcepacks/velo_shaders_26_2/**")
+	} else {
+		exclude("resourcepacks/velo_shaders_26_3/**")
+	}
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {
 		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")

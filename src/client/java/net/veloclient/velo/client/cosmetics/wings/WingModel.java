@@ -212,12 +212,18 @@ public final class WingModel {
 		return new WingModel(out);
 	}
 
+	/**
+	 * Where {@link #load} reads from: the jar here; the modern client sets RemoteAssets (the jar's copy, else the download
+	 * from the Velo server). A hook rather than a call so this file stays version-free (1.8.9 compiles it too).
+	 */
+	public static java.util.function.Function<String, InputStream> opener = WingModel.class::getResourceAsStream;
+
 	/** Reads {@code /assets/velo-client/cosmetics/wings/<id>.vmesh}, scaled to blocks. */
 	public static WingModel load(String id, float scale) throws IOException {
 		String path = "/assets/velo-client/cosmetics/wings/" + id + ".vmesh";
-		try (InputStream raw = WingModel.class.getResourceAsStream(path)) {
+		try (InputStream raw = opener.apply(path)) {
 			if (raw == null) {
-				throw new IOException("Missing " + path);
+				throw new IOException("Not downloaded yet: " + path);
 			}
 			return read(raw, path, scale);
 		}

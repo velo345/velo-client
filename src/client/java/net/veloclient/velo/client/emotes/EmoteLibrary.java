@@ -118,11 +118,14 @@ public final class EmoteLibrary {
 		}
 		Emote bundled = BUNDLED.get(id);
 		if (bundled == null && bundledIds().contains(id) && LOADING.add("bundled:" + id)) {
-			IO.execute(() -> {
+			Thread.ofVirtual().start(() -> { // may wait for its download
 				Emote e = loadBundled(id);
 				if (e != null) {
 					BUNDLED.put(id, e);
 					version++;
+				} else if (net.veloclient.velo.client.cosmetics.RemoteAssets.file("emotes/" + id + ".vemote.json") == null
+						&& net.veloclient.velo.client.cosmetics.RemoteAssets.remote("emotes/" + id + ".vemote.json")) {
+					LOADING.remove("bundled:" + id); // not downloaded (offline): asked again on the next play
 				}
 			});
 		}
@@ -189,7 +192,18 @@ public final class EmoteLibrary {
 	}
 
 	private static Emote loadBundled(String id) {
-		try (InputStream in = EmoteLibrary.class.getResourceAsStream("/assets/velo-client/emotes/" + id + ".vemote.json")) {
+		// the moves come from the Velo server (RemoteAssets): this runs in the background, so wait for the download (30 s)
+		String path = "emotes/" + id + ".vemote.json";
+		InputStream opened = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+		for (int i = 0; opened == null && i < 60 && net.veloclient.velo.client.cosmetics.RemoteAssets.remote(path); i++) {
+			try {
+				Thread.sleep(500);
+			} catch (InterruptedException e) {
+				return null;
+			}
+			opened = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+		}
+		try (InputStream in = opened) {
 			return in == null ? null : parse(id, JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject());
 		} catch (Exception e) {
 			VeloClient.LOGGER.warn("Couldn't load emote {}", id, e);

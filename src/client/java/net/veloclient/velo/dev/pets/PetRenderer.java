@@ -448,6 +448,15 @@ public final class PetRenderer {
 		}
 	}
 
+	/** Every picture of the pet registered (RemoteAssets: downloaded from the Velo server; the fx sprites stay in the jar). */
+	private static boolean texturesReady(PetModel model) {
+		boolean ready = true;
+		for (String texture : model.textures) {
+			ready &= net.veloclient.velo.client.cosmetics.RemoteAssets.texture(texture, false) != null;
+		}
+		return ready;
+	}
+
 	// ---------------------------------------------------------------- per version
 
 	//? if <26.1 {
@@ -470,6 +479,9 @@ public final class PetRenderer {
 	private static void submitOne(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue,
 			PetsModule.Frame frame) {
 		PetModel model = frame.brain().model;
+		if (!texturesReady(model)) {
+			return; // its pictures are still coming from the Velo server
+		}
 		PetPose pose = frame.brain().out;
 		int light = light(frame.x(), frame.y(), frame.z());
 		var overlay = net.minecraft.client.render.OverlayTexture.DEFAULT_UV;
@@ -535,6 +547,9 @@ public final class PetRenderer {
 	private static void submitOne(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue,
 			PetsModule.Frame frame) {
 		PetModel model = frame.brain().model;
+		if (!texturesReady(model)) {
+			return; // its pictures are still coming from the Velo server
+		}
 		PetPose pose = frame.brain().out;
 		int light = light(frame.x(), frame.y(), frame.z());
 		int overlay = net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY;

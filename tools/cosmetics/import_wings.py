@@ -165,9 +165,11 @@ def main():
     texture = texture.resize((TEXTURE_SIZE, TEXTURE_SIZE), Image.LANCZOS)
 
     if args.dest == "client":
-        mesh_path = ASSETS / "cosmetics/wings" / f"{args.id}.vmesh"
-        tex_path = ASSETS / "textures/cosmetics/wings" / f"{args.id}.png"
-        preview_path = ASSETS / "textures/cosmetics/wings" / f"{args.id}_preview.png"
+        # the files are remote assets (published to the server, tools/assets/remote_assets.py); wings.json stays in the jar
+        remote = SEED / "assets"
+        mesh_path = remote / "cosmetics/wings" / f"{args.id}.vmesh"
+        tex_path = remote / "textures/cosmetics/wings" / f"{args.id}.png"
+        preview_path = remote / "textures/cosmetics/wings" / f"{args.id}_preview.png"
         files = {"mesh": f"client/wings/{args.id}.vmesh", "texture": f"client/wings/textures/{args.id}.png",
                  "preview": f"client/wings/textures/{args.id}_preview.png"}
     else:
