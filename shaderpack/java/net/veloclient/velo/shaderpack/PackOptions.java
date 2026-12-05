@@ -46,6 +46,9 @@ public final class PackOptions {
 	/** Render stage name (without the {@code MC_RENDER_STAGE_} prefix) -> value of the {@code renderStage} uniform. */
 	public static final Map<String, Integer> RENDER_STAGES;
 
+	/** Vanilla biome (Biomes field name, i.e. the id path upper-cased) -> the number of its BIOME_ constant. */
+	public static final Map<String, Integer> BIOME_IDS;
+
 	static {
 		Map<String, String> env = new LinkedHashMap<>();
 		env.put("MC_VERSION", "12111");
@@ -56,6 +59,9 @@ public final class PackOptions {
 		env.put("MC_RENDER_QUALITY", "1.0");
 		env.put("MC_SHADOW_QUALITY", "1.0");
 		env.put("MC_HAND_DEPTH", "0.125");
+		// normal and specular maps are always "on" (flat normal / black specular textures when the resource pack has none)
+		env.put("MC_NORMAL_MAP", "");
+		env.put("MC_SPECULAR_MAP", "");
 		env.put(MODERN_LOADER_DEFINE, "");
 		Map<String, Integer> stages = new LinkedHashMap<>();
 		String[] names = { "NONE", "SKY", "SUNSET", "CUSTOM_SKY", "SUN", "MOON", "STARS", "VOID", "TERRAIN_SOLID", "TERRAIN_CUTOUT_MIPPED",
@@ -66,6 +72,24 @@ public final class PackOptions {
 			env.put("MC_RENDER_STAGE_" + names[i], String.valueOf(i));
 		}
 		RENDER_STAGES = Collections.unmodifiableMap(stages);
+		// biome constants for in(biome, BIOME_X) and #if biome tests: the vanilla biomes, numbered in declaration order
+		// (the biome uniform uses the same numbers), plus the precipitation values of biome_precipitation
+		Map<String, Integer> biomes = new LinkedHashMap<>();
+		try {
+			// the keys' values, not the field names: field names are obfuscated on older versions
+			for (java.lang.reflect.Field f : net.minecraft.world.level.biome.Biomes.class.getFields()) {
+				if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.get(null) instanceof net.minecraft.resources.ResourceKey<?> key) {
+					biomes.putIfAbsent(key.identifier().getPath().toUpperCase(Locale.ROOT), biomes.size());
+				}
+			}
+		} catch (ReflectiveOperationException | LinkageError e) {
+			// offline tools without the game on the class path: no biome constants
+		}
+		biomes.forEach((name, id) -> env.put("BIOME_" + name, String.valueOf(id)));
+		BIOME_IDS = Collections.unmodifiableMap(biomes);
+		env.put("PPT_NONE", "0");
+		env.put("PPT_RAIN", "1");
+		env.put("PPT_SNOW", "2");
 		ENVIRONMENT = Collections.unmodifiableMap(env);
 	}
 

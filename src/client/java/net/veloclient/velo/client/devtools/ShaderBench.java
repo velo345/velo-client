@@ -20,6 +20,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
  */
 public final class ShaderBench {
 
+	private static final java.util.List<String> SYS_SET = new java.util.ArrayList<>();
+
 	private static int ticks;
 	private static int wait;
 	private static int step;
@@ -274,9 +276,17 @@ public final class ShaderBench {
 			String[] p = config.substring(5).split("\\+");
 			// "+view=<buffer>@<pass>": show that colortex right after that pass (pack debugging, the runtime reads it)
 			System.clearProperty("velo.packView");
+			// "+sys=<property>": that system property is true for this config only (A/B switches)
+			for (String prop : SYS_SET) {
+				System.clearProperty(prop);
+			}
+			SYS_SET.clear();
 			for (String part : p) {
 				if (part.startsWith("view=")) {
 					System.setProperty("velo.packView", part.substring(5));
+				} else if (part.startsWith("sys=")) {
+					System.setProperty(part.substring(4), "true");
+					SYS_SET.add(part.substring(4));
 				}
 			}
 			module.get().setEnabled(false);
