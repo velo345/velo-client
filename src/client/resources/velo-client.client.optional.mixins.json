@@ -125,6 +125,7 @@
 		"VeloFluidSodiumMixin",
 		"VeloFoliageSodiumMixin",
 		"VeloShadersCloudMixin",
+		"VeloShadersDepthKeepMixin",
 		"VeloShadersBlobShadowMixin",
 		"VeloShadowEntityStatesMixin",
 		"VeloShadowTriggerMixin",
