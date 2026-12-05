@@ -204,7 +204,7 @@ public final class DirectPreview extends ClickableWidget {
 		int innerW = panelW - 24;
 		Text title = MenuKit.uiBold(screen.getTitle().getString());
 		MenuKit.text(context, textRenderer, title, panelX + (panelW - MenuKit.width(textRenderer, title)) / 2, panelY + 13, MenuKit.TEXT);
-		MenuKit.text(context, textRenderer, MenuKit.ui(Text.translatable("addServer.enterIp").getString()), inner + 1, panelY + 12 + 10 + 8, MenuKit.TEXT_3);
+		MenuKit.text(context, textRenderer, MenuKit.ui(Text.translatableWithFallback("manageServer.enterIp", "Server Address").getString()), inner + 1, panelY + 12 + 10 + 8, MenuKit.TEXT_3);
 		drawEntry(context, textRenderer, inner, entryY, innerW);
 	}
 
