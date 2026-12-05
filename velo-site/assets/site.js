@@ -639,6 +639,21 @@ window.velo.headUrl = (who) => `${API}/v1/skins/${encodeURIComponent(who)}/head.
 window.velo.skinUrl = (who) => `${API}/v1/skins/${encodeURIComponent(who)}/skin.png`;
 window.velo.skinMeta = (who) => fetch(`${API}/v1/skins/${encodeURIComponent(who)}/meta`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
+// ---- Signing in with Microsoft (Store, Advent calendar, Library) ----
+// The server makes the Microsoft link (state + PKCE stay on the server); this tab keeps the state so the callback page can
+// tell the answer is for a sign-in it started itself. Microsoft sends the browser back to /auth/microsoft/callback.
+window.velo.microsoftEnabled = () => fetch(`${API}/v1/web/microsoft/config`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { enabled: false }))
+	.then((c) => !!c.enabled).catch(() => false);
+window.velo.signInMicrosoft = async (returnTo) => {
+	const back = returnTo || location.pathname + location.search + location.hash;
+	const res = await fetch(`${API}/v1/web/microsoft/start`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+		body: JSON.stringify({ returnTo: back.replace(/#signin$/, "") }), credentials: "omit", cache: "no-store" });
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok || !data.url) throw new Error(data.error || "Microsoft sign-in isn't available right now - try again in a moment.");
+	try { sessionStorage.setItem("velo.ms.state", data.state); } catch (e) { /* the callback then asks to start again */ }
+	location.assign(data.url);
+};
+
 // ---- R-Shift showcase leans towards the pointer ----
 $$(".tilt-big").forEach((frame) => {
 	if (!finePointer || reduceMotion) return;

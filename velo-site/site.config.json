@@ -65,12 +65,12 @@
     "country": "Germany",
     "email": "support@velo-client.com",
     "responsiblePersonName": "David Seibert",
-    "lastUpdated": "2026-10-29",
+    "lastUpdated": "2026-12-05",
     "hostingProvider": "24fire GmbH, Kronenstraße 4, 68723 Schwetzingen, Germany",
     "hostingLocation": "Germany"
   },
   "api": {
-    "_comment": "The Velo server. The web Store reads the catalog from here and signs in with a code from the launcher.",
+    "_comment": "The Velo server. The web Store reads the catalog from here and signs in with Microsoft (or a code from the launcher).",
     "url": "https://api.velo-client.com"
   },
   "plus": {
@@ -87,6 +87,10 @@
   "seo": {
     "_comment": "IndexNow tells Bing, Yandex, Seznam and others about new pages right after a deploy (deploy.sh pings it).",
     "indexNowKey": "a75aae4b980def6cd4e3c3da0e0887cc"
+  },
+  "advent": {
+    "_comment": "The Advent calendar page (/advent) is always built; this shows its link in the navigation - switch off after Christmas.",
+    "nav": "true"
   },
   "sale": {
     "_comment": "Black Friday: the bar on every page + the sale card on Home and the Store are built into the HTML (no layout shift). The server's catalog still decides whether prices are live; past 'until' the pages hide it by themselves.",

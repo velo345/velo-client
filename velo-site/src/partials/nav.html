@@ -9,7 +9,8 @@
       <a href="/features" {{nav.features}}>Features</a>
       <a href="/features#plus" class="nav-plus" {{nav.plus}}>Velo+</a>
       <a href="/store" {{nav.store}}>Store</a>
-      <a href="/library" {{nav.library}}>Library</a>
+{{#if advent.nav}}      <a href="/advent" class="nav-advent" {{nav.advent}}>Advent</a>
+{{/if}}      <a href="/library" {{nav.library}}>Library</a>
       <a href="/news" {{nav.news}}>News</a>
       <a href="/partners" {{nav.partners}}>Partners</a>
       <a href="/creators" {{nav.creators}}>Creators</a>

@@ -255,6 +255,9 @@ function main() {
 			bodyClass: meta.bodyClass || "",
 			published: meta.published || "",
 			// Page-only stylesheet/script ("css": "home.css", "js": "home.js" in assets/), cache-busted like site.css.
+			// "referrer": "no-referrer" - pages whose address carries something private (the Microsoft sign-in callback);
+			// first in <head>, before anything is fetched.
+			referrerMeta: meta.referrer ? `<meta name="referrer" content="${esc(meta.referrer)}">` : "",
 			extraHead: [
 				meta.css ? `<link rel="stylesheet" href="/assets/${meta.css}?v=${hashOf(path.join(ROOT, "assets", meta.css))}">` : "",
 				meta.js ? `<script src="/assets/${meta.js}?v=${hashOf(path.join(ROOT, "assets", meta.js))}" defer></script>` : "",
@@ -269,7 +272,7 @@ function main() {
 		};
 		const pageTokens = { ...tokens };
 		for (const [k, v] of Object.entries(page)) pageTokens[`page.${k}`] = v;
-		for (const id of ["home", "features", "plus", "store", "news", "download", "partners", "creators", "library"]) pageTokens[`nav.${id}`] = page.active === id ? "aria-current=\"page\"" : "";
+		for (const id of ["home", "features", "plus", "store", "advent", "news", "download", "partners", "creators", "library"]) pageTokens[`nav.${id}`] = page.active === id ? "aria-current=\"page\"" : "";
 		const html = render(layout.replace("{{page.body}}", body), pageTokens, file);
 		const out = path.join(DIST, relPath);
 		fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -285,14 +288,18 @@ function main() {
 		if (meta.lastmod === "latest-post" && posts[0]) meta.lastmod = posts[0].date;
 		writePage(file, meta, body, file);
 	}
-	// Sub-pages in folders (src/library/player.html -> /library/player).
-	for (const dir of fs.readdirSync(SRC, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "partials")) {
-		for (const file of fs.readdirSync(path.join(SRC, dir.name)).filter((f) => f.endsWith(".html") && !f.startsWith("_"))) {
-			const rel = `${dir.name}/${file}`;
-			const [meta, body] = frontMatter(fs.readFileSync(path.join(SRC, rel), "utf8"), rel);
-			writePage(rel, meta, body, rel);
+	// Sub-pages in folders, any depth (src/library/player.html -> /library/player, src/auth/microsoft/callback.html).
+	const subPages = (dir) => {
+		for (const e of fs.readdirSync(path.join(SRC, dir), { withFileTypes: true })) {
+			const rel = `${dir}/${e.name}`;
+			if (e.isDirectory()) subPages(rel);
+			else if (e.name.endsWith(".html") && !e.name.startsWith("_")) {
+				const [meta, body] = frontMatter(fs.readFileSync(path.join(SRC, rel), "utf8"), rel);
+				writePage(rel, meta, body, rel);
+			}
 		}
-	}
+	};
+	for (const dir of fs.readdirSync(SRC, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "partials")) subPages(dir.name);
 
 	// One page per news post, with its images next to it.
 	const template = fs.readFileSync(path.join(SRC, "_news-post.html"), "utf8");
@@ -343,7 +350,7 @@ function main() {
 		+ sitemap.map((u) => `  <url><loc>${xmlEsc(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority>`
 			+ u.images.map((i) => `<image:image><image:loc>${xmlEsc(i)}</image:loc></image:image>`).join("") + "</url>").join("\n")
 		+ "\n</urlset>\n");
-	fs.writeFileSync(path.join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /v1/\nDisallow: /store/done\nDisallow: /rewards/\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
+	fs.writeFileSync(path.join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /v1/\nDisallow: /auth/\nDisallow: /store/done\nDisallow: /rewards/\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
 	fs.writeFileSync(path.join(DIST, "site.webmanifest"), JSON.stringify({
 		name: "Velo Client", short_name: "Velo", description: config.site.description, start_url: "/", scope: "/", display: "standalone",
 		background_color: "#0b0b0e", theme_color: config.site.themeColor, categories: ["games", "utilities"],

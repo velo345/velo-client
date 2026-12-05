@@ -1,0 +1,32 @@
+<!--page {
+	"title": "Signing in · Velo Client",
+	"description": "Finishing your Microsoft sign-in on velo-client.com.",
+	"path": "/auth/microsoft/callback",
+	"noindex": true,
+	"referrer": "no-referrer",
+	"js": "auth.js"
+}-->
+<section class="wrap auth-page" id="auth" aria-live="polite">
+  <div class="auth-card">
+    <div class="auth-state" data-auth-busy>
+      <span class="auth-spin" aria-hidden="true"></span>
+      <h1>Signing you in…</h1>
+      <p>Checking your Minecraft account with Microsoft and Mojang. This takes a few seconds.</p>
+    </div>
+    <div class="auth-state" data-auth-done hidden>
+      <img class="auth-head" data-auth-head src="data:," alt="" width="72" height="72">
+      <h1 data-auth-name>Signed in</h1>
+      <p>Taking you back…</p>
+    </div>
+    <div class="auth-state" data-auth-error hidden>
+      <span class="auth-mark" aria-hidden="true">!</span>
+      <h1 data-auth-title>That didn't work</h1>
+      <p data-auth-message>Something went wrong.</p>
+      <div class="auth-actions">
+        <button class="btn btn-primary" type="button" data-auth-retry>Try again</button>
+        <a class="btn" href="/store#signin" data-auth-launcher>Sign in with the launcher instead</a>
+      </div>
+    </div>
+    <noscript><p class="notice">Signing in needs JavaScript.</p></noscript>
+  </div>
+</section>

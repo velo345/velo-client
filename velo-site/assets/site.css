@@ -930,3 +930,22 @@ body { background: #000; }
 .sac-media { display: grid; align-items: center; padding: 14px; background: rgba(0, 0, 0, .5); border-left: 1px solid var(--line); }
 .sac-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 14px; background: #000; }
 @media (max-width: 820px) { .sac { grid-template-columns: 1fr; } .sac-media { order: -1; border-left: 0; border-bottom: 1px solid var(--line); } }
+
+/* ---- Sign in with Microsoft (Store dialog) + the /auth/microsoft/callback page ---- */
+.signin-ms { display: grid; gap: 10px; }
+.signin-ms p { margin: 0; color: var(--text-2); }
+.ms-btn { width: 100%; gap: 12px; color: #fff; background: rgba(255, 255, 255, .06); border-color: var(--line-2); }
+.ms-btn:hover { background: rgba(255, 255, 255, .11); }
+.signin-launcher { display: grid; gap: 12px; }
+.link-btn { justify-self: center; padding: 6px 4px; border: 0; background: none; color: var(--text-3); font: 500 13.5px Inter; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link-btn:hover { color: #fff; }
+.auth-page { min-height: 60vh; display: grid; place-items: center; padding-top: 40px; padding-bottom: 60px; }
+.auth-card { width: min(460px, 100%); padding: 36px 30px; border-radius: 26px; border: 1px solid var(--line-2); background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015)); text-align: center; }
+.auth-state { display: grid; gap: 12px; justify-items: center; }
+.auth-state[hidden] { display: none; }
+.auth-state h1 { font-size: clamp(1.5rem, 3.4vw, 1.9rem); }
+.auth-state p { margin: 0; color: var(--text-2); }
+.auth-spin { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, .18); border-top-color: var(--red-hi); border-radius: 50%; animation: spin .8s linear infinite; }
+.auth-head { border-radius: 12px; image-rendering: pixelated; background: var(--glass); }
+.auth-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(240, 53, 61, .14); border: 1px solid rgba(240, 53, 61, .45); color: var(--red-soft); font: 900 22px var(--display); }
+.auth-actions { display: grid; gap: 10px; width: 100%; margin-top: 6px; }

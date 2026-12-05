@@ -58,7 +58,7 @@
 		container.replaceChildren(...options.map(([k, l]) => pill(l, k === current, () => onPick(k))));
 	}
 	const signedIn = () => !!token();
-	const signInLink = () => el("a", { class: "lib-btn red", href: "/store#signin" }, "Sign in with your launcher code");
+	const signInLink = () => el("a", { class: "lib-btn red", href: "/store#signin" }, "Sign in");
 	const fmtDate = (ms) => ms ? new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
 	const ago = (ms) => {
 		const s = (Date.now() - ms) / 1000;

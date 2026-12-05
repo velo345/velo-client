@@ -1,4 +1,4 @@
-/* The web Store: sign in with a code from the launcher, buy with Velo Coins, coin packs and Velo+ through Tebex. */
+/* The web Store: sign in with Microsoft (or a code from the launcher), buy with Velo Coins, coin packs and Velo+ through Tebex. */
 "use strict";
 (() => {
 	const { el, $, $$, cosmeticArt, observeReveals } = window.velo;
@@ -47,7 +47,7 @@
 		const data = await res.json().catch(() => ({}));
 		if (res.status === 401 && store.token && opts.auth !== false) {
 			signOut(true);
-			throw new Error("You were signed out - sign in again with a new code.");
+			throw new Error("You were signed out - please sign in again.");
 		}
 		if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong (HTTP " + res.status + ")"), { status: res.status });
 		return data;
@@ -108,9 +108,17 @@
 		throw new Error("The security check didn't finish - reload the page.");
 	}
 
+	function msLogo() {
+		const sq = (x, y, c) => { const r = document.createElementNS("http://www.w3.org/2000/svg", "rect"); r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", "9"); r.setAttribute("height", "9"); r.setAttribute("fill", c); return r; };
+		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		svg.setAttribute("width", "18"); svg.setAttribute("height", "18"); svg.setAttribute("viewBox", "0 0 19 19"); svg.setAttribute("aria-hidden", "true");
+		svg.append(sq(0, 0, "#f25022"), sq(10, 0, "#7fba00"), sq(0, 10, "#00a4ef"), sq(10, 10, "#ffb900"));
+		return svg;
+	}
+
 	function openSignIn(then) {
-		let pow = solveChallenge().catch(() => null);
-		const proof = async () => (await pow) || (await solveChallenge());
+		let pow = null;
+		const proof = async () => (await (pow || (pow = solveChallenge().catch(() => null)))) || (await solveChallenge());
 		const name = el("input", { class: "field-input", placeholder: "Your Minecraft name", autocomplete: "username", maxlength: "16", value: recall(LAST) || "", "aria-label": "Minecraft name" });
 		const send = el("button", { class: "btn btn-primary", type: "submit" }, "Send code to my launcher");
 		const sent = el("div", { class: "notice", hidden: true });
@@ -118,18 +126,42 @@
 		const err = el("div", { class: "error", hidden: true });
 		const submit = el("button", { class: "btn btn-primary btn-lg", type: "submit" }, "Sign in");
 		const sendForm = el("form", { class: "send-row" }, el("span", { class: "send-head" }, name.value ? head(name.value, 36) : el("span", { class: "avatar", style: "width:36px;height:36px" }, "?")), name, send);
-		const codeForm = el("form", { style: "display:grid;gap:12px" }, el("label", { class: "field" }, "The 6-digit code from your launcher", input), err, submit);
-		const box = el("div", { class: "dlg-pad" },
-			el("h2", {}, "Sign in with the launcher"),
-			el("p", {}, "Purchases go to the Minecraft account you play with. No password is ever typed here."),
+		const codeForm = el("form", { style: "display:grid;gap:12px" }, el("label", { class: "field" }, "The 6-digit code from your launcher", input), submit);
+		const launcherBox = el("div", { class: "signin-launcher", hidden: true },
 			el("div", { class: "signin-step" }, el("b", {}, "1 · Get a code"),
 				el("p", { class: "small" }, "Open the Velo launcher (or keep it open) and send the code there - it pops up right away."),
 				sendForm, sent,
 				el("p", { class: "mono", style: "font-size:12px" }, "Or in the launcher: Settings › Account › Website sign-in › Get a code.")),
-			el("div", { class: "signin-step" }, el("b", {}, "2 · Type it here"), codeForm),
-			el("p", { class: "mono", style: "font-size:12px" }, "You stay signed in on this browser for 14 days. An invisible bot check runs in your browser - no cookies, no tracking."));
+			el("div", { class: "signin-step" }, el("b", {}, "2 · Type it here"), codeForm));
+		const msButton = el("button", { class: "btn btn-lg ms-btn", type: "button" }, msLogo(), "Sign in with Microsoft");
+		const msBox = el("div", { class: "signin-ms" }, msButton,
+			el("p", { class: "small" }, "Use the Microsoft account you play Minecraft with. You sign in on Microsoft's own page - Velo never sees your password."));
+		const toLauncher = el("button", { class: "link-btn", type: "button" }, "Sign in with the launcher instead");
+		const showLauncher = () => {
+			launcherBox.hidden = false;
+			msBox.hidden = true;
+			toLauncher.hidden = true;
+			if (!pow) pow = solveChallenge().catch(() => null);
+			setTimeout(() => (name.value ? input : name).focus(), 30);
+		};
+		toLauncher.addEventListener("click", showLauncher);
+		msButton.addEventListener("click", async () => {
+			err.hidden = true;
+			try {
+				await busy(msButton, () => window.velo.signInMicrosoft(location.pathname + location.search));
+			} catch (x) {
+				err.textContent = x.message;
+				err.hidden = false;
+			}
+		});
+		const box = el("div", { class: "dlg-pad" },
+			el("h2", {}, "Sign in"),
+			el("p", {}, "Purchases and Advent calendar rewards go to the Minecraft account you play with."),
+			msBox, launcherBox, err, toLauncher,
+			el("p", { class: "mono", style: "font-size:12px" }, "You stay signed in on this browser for 14 days. No cookies, no tracking."));
+		window.velo.microsoftEnabled().then((on) => { if (!on) showLauncher(); });
 		const d = dialog(box, true);
-		setTimeout(() => (name.value ? input : name).focus(), 50);
+		setTimeout(() => msButton.focus(), 50);
 		let headTimer = 0;
 		name.addEventListener("input", () => {
 			clearTimeout(headTimer);
