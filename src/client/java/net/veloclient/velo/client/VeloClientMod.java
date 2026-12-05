@@ -215,6 +215,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.devtools.ShaderBench.register();
 		net.veloclient.velo.client.devtools.ServerBench.register();
 		net.veloclient.velo.client.devtools.MoveBench.register();
+		net.veloclient.velo.client.devtools.ModuleABBench.register();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				net.veloclient.velo.client.modules.performance.HudCacheTuner::tick);
 		net.veloclient.velo.client.devtools.FarmBench.register();
@@ -488,6 +489,8 @@ public final class VeloClientMod implements ClientModInitializer {
 			ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.SkyboxModule());
 		}
 		ModuleRegistry.register(new FullBrightModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.NoTextureModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.NoLightModule());
 		ModuleRegistry.register(new FovModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.ScreenStretchModule());
 		ModuleRegistry.register(new InputSamplerModule());

@@ -244,6 +244,16 @@
 			"group": "Core",
 			"path": "M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7 12 12l8.7-5M12 22V12"
 		},
+		"no-texture": {
+			"name": "No Texture",
+			"group": "Core",
+			"path": "M4 4h16v16H4z M4 8h8 M4 12h8 M8 4v8 M12 4v8 M15 15l3 3 M18 15l-3 3"
+		},
+		"no-light": {
+			"name": "No Light",
+			"group": "Core",
+			"path": "M16.8 11.2c.8-.9 1.2-2 1.2-3.2a6 6 0 0 0-9.3-5 M2 2l20 20 M6.3 6.3a4.67 4.67 0 0 0 1.2 5.2c.7.7 1.3 1.5 1.5 2.5 M9 18h6 M10 22h4"
+		},
 		"hold-up-items": {
 			"name": "Hold Up Items",
 			"group": "Core",

@@ -618,6 +618,18 @@
   "category": "rendering"
  },
  {
+  "id": "no-light",
+  "name": "No Light",
+  "description": "Skips all lighting: no smooth lighting, shadows or light updates - every block is flat and fully bright, and chunks build faster. For weak PCs.",
+  "category": "performance"
+ },
+ {
+  "id": "no-texture",
+  "name": "No Texture",
+  "description": "Every block becomes one flat colour (its own average) - less for the GPU to sample, no animated or mipmapped textures. Can also flatten items and mobs. For weak PCs.",
+  "category": "performance"
+ },
+ {
   "id": "no-totem-pop",
   "name": "No Totem Pop",
   "description": "No totem flying into your face when one pops - you still hear it. Turn off the particles and the sound too if you like.",
