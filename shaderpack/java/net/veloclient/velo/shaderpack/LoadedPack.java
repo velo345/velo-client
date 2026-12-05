@@ -56,37 +56,66 @@ public final class LoadedPack {
 	 */
 	public final Map<String, CustomTexture> textures = new java.util.LinkedHashMap<>();
 
-	/** A pack image (PNG bytes) and its .mcmeta filtering: blur = linear, clamp = clamp to edge (else repeat). */
-	public record CustomTexture(String path, byte[] png, boolean blur, boolean clamp) {
+	/**
+	 * A pack texture: a PNG of the pack ({@code png}), a game texture ({@code resource}, "minecraft:textures/...") or raw
+	 * texel data ({@code raw}: a .dat file with its layout), and its filtering: blur = linear, clamp = clamp to edge.
+	 */
+	public record CustomTexture(String path, byte[] png, boolean blur, boolean clamp, Raw raw, String resource) {
+	}
+
+	/** Raw texel data from shaders.properties: {@code <file> TEXTURE_2D|TEXTURE_3D <internal> <w> <h> [<d>] <format> <type>}. */
+	public record Raw(int dims, String internalFormat, int width, int height, int depth, String pixelFormat, String pixelType, byte[] data) {
 	}
 
 	private static final Map<String, String> LEGACY_NAMES = Map.of("gcolor", "colortex0", "gdepth", "colortex1", "gnormal", "colortex2",
 			"composite", "colortex3", "gaux1", "colortex4", "gaux2", "colortex5", "gaux3", "colortex6", "gaux4", "colortex7");
 
+	private static Raw parseRaw(String[] v, byte[] data) {
+		try {
+			String type = v[1];
+			if (type.equals("TEXTURE_3D") && v.length >= 8) {
+				return new Raw(3, v[2], Integer.parseInt(v[3]), Integer.parseInt(v[4]), Integer.parseInt(v[5]), v[6], v[7], data);
+			}
+			if ((type.equals("TEXTURE_2D") || type.equals("TEXTURE_RECTANGLE")) && v.length >= 7) {
+				return new Raw(2, v[2], Integer.parseInt(v[3]), Integer.parseInt(v[4]), 1, v[5], v[6], data);
+			}
+			if (type.equals("TEXTURE_1D") && v.length >= 6) {
+				return new Raw(1, v[2], Integer.parseInt(v[3]), 1, 1, v[4], v[5], data);
+			}
+		} catch (NumberFormatException ignored) {
+			// not understood
+		}
+		return null;
+	}
+
 	private void loadTextures(PackSource src, Map<String, String> props, List<String> notes) {
 		for (Map.Entry<String, String> e : props.entrySet()) {
 			String key = e.getKey();
-			if (!key.startsWith("texture.")) {
-				continue;
-			}
 			String[] parts = key.split("\\.");
 			String slot;
-			if (parts.length == 2 && parts[1].equals("noise")) {
+			if (key.startsWith("customTexture.") && parts.length == 2) {
+				// a sampler of that name in every program
+				slot = "custom." + parts[1];
+			} else if (!key.startsWith("texture.")) {
+				continue;
+			} else if (parts.length == 2 && parts[1].equals("noise")) {
 				slot = "noise";
-			} else if (parts.length == 3) {
+			} else if (parts.length == 3 || parts.length == 4) {
+				// texture.<stage>.<buffer>[.1]: the ".1" form names the alternate side - one texture for both here
 				String buffer = LEGACY_NAMES.getOrDefault(parts[2], parts[2]);
 				slot = parts[1] + "." + buffer;
 			} else {
 				continue;
 			}
-			String value = e.getValue().trim();
-			if (value.contains(" ") || value.contains(":") || !value.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
-				notes.add(key + ": only PNG files of the pack are supported (" + value + ") - not loaded");
+			String[] v = e.getValue().trim().split("\\s+");
+			String value = v[0];
+			if (value.contains(":")) {
+				textures.put(slot, new CustomTexture(value, null, false, false, null, value));
 				continue;
 			}
 			String path = value.startsWith("/") ? value : "/" + value;
-			byte[] png = src.readBytes(path);
-			if (png == null) {
+			byte[] bytes = src.readBytes(path);
+			if (bytes == null) {
 				notes.add(key + ": " + value + " not found in the pack");
 				continue;
 			}
@@ -96,7 +125,21 @@ public final class LoadedPack {
 				blur = meta.replaceAll("\\s", "").contains("\"blur\":true");
 				clamp = meta.replaceAll("\\s", "").contains("\"clamp\":true");
 			}
-			textures.put(slot, new CustomTexture(path, png, blur, clamp));
+			if (v.length > 1) {
+				Raw raw = parseRaw(v, bytes);
+				if (raw == null) {
+					notes.add(key + ": raw texture layout not understood (" + e.getValue().trim() + ") - not loaded");
+					continue;
+				}
+				// raw textures filter linearly and repeat unless an .mcmeta says otherwise
+				textures.put(slot, new CustomTexture(path, null, meta == null || blur, clamp, raw, null));
+				continue;
+			}
+			if (!value.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+				notes.add(key + ": " + value + " is no PNG - not loaded");
+				continue;
+			}
+			textures.put(slot, new CustomTexture(path, bytes, blur, clamp, null, null));
 		}
 	}
 

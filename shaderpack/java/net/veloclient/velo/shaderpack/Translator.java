@@ -920,7 +920,8 @@ public final class Translator {
 					if (type.startsWith("image") || type.startsWith("iimage") || type.startsWith("uimage") || type.equals("atomic_uint")) {
 						ctx.warn("unsupported: " + type + " " + orig + " (image load/store)");
 					} else if (!(st.newType().equals("sampler2D") || st.newType().equals("samplerCube") || st.newType().equals("isampler2D")
-							|| st.newType().equals("usampler2D"))) {
+							|| st.newType().equals("usampler2D") || st.newType().equals("sampler3D") || st.newType().equals("isampler3D")
+							|| st.newType().equals("usampler3D"))) {
 						ctx.warn("unsupported: " + type + " " + orig + " (only 2D and cube samplers)");
 					}
 					if (st.arrays().get(i) != 0) ctx.warn("unsupported: sampler array " + orig);

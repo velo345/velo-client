@@ -383,6 +383,20 @@ public final class PackRenderer implements AutoCloseable {
 		return v == null ? new double[16] : v;
 	}
 
+	private GpuTexture emptyVolume;
+	private GpuTextureView emptyVolumeView;
+
+	private GpuTextureView emptyVolumeView() {
+		if (emptyVolume == null) {
+			emptyVolume = PackVk.createTexture("Velo shader pack empty volume", GpuFormat.RGBA8_UNORM, 1, 1, 2, false, 0);
+			emptyVolumeView = RenderSystem.getDevice().createTextureView(emptyVolume);
+			java.nio.ByteBuffer zero = org.lwjgl.system.MemoryUtil.memCalloc(8);
+			PackVk.upload(emptyVolume, zero, 1, 1, 2);
+			org.lwjgl.system.MemoryUtil.memFree(zero);
+		}
+		return emptyVolumeView;
+	}
+
 	GpuTextureView flatNormalView() {
 		return flatNormalView;
 	}
@@ -425,6 +439,9 @@ public final class PackRenderer implements AutoCloseable {
 	private boolean bindCustom(RenderPass pass, SamplerDecl s, String stage) {
 		String c = s.canonicalName();
 		String slot = c.equals("noisetex") && !customViews.containsKey(stage + ".noisetex") ? "noise" : stage + "." + c;
+		if (!customViews.containsKey(slot) && customViews.containsKey("custom." + s.originalName())) {
+			slot = "custom." + s.originalName();
+		}
 		GpuTextureView view = customViews.get(slot);
 		if (view == null) {
 			return false;
@@ -563,8 +580,28 @@ public final class PackRenderer implements AutoCloseable {
 			encoder.writeToTexture(noise, n);
 		}
 		for (Map.Entry<String, LoadedPack.CustomTexture> e : pack.textures.entrySet()) {
-			try (NativeImage image = NativeImage.read(e.getValue().png())) {
-				GpuTexture t = device.createTexture("Velo shader pack " + e.getValue().path(), usage, GpuFormat.RGBA8_UNORM, image.getWidth(),
+			LoadedPack.CustomTexture ct = e.getValue();
+			if (ct.raw() != null) {
+				try {
+					GpuTexture t = PackTextures.uploadRaw("Velo shader pack " + ct.path(), ct.raw());
+					customTextures.put(e.getKey(), t);
+					customViews.put(e.getKey(), device.createTextureView(t));
+				} catch (RuntimeException ex) {
+					VeloClient.LOGGER.warn("Shader packs: raw texture {} ({}) couldn't be loaded: {}", e.getKey(), ct.path(), ex.toString());
+				}
+				continue;
+			}
+			byte[] png = ct.png();
+			if (ct.resource() != null) {
+				try (var in = Minecraft.getInstance().getResourceManager().open(Identifier.parse(ct.resource()))) {
+					png = in.readAllBytes();
+				} catch (java.io.IOException | RuntimeException ex) {
+					VeloClient.LOGGER.warn("Shader packs: game texture {} ({}) couldn't be loaded: {}", e.getKey(), ct.resource(), ex.toString());
+					continue;
+				}
+			}
+			try (NativeImage image = NativeImage.read(png)) {
+				GpuTexture t = device.createTexture("Velo shader pack " + ct.path(), usage, GpuFormat.RGBA8_UNORM, image.getWidth(),
 						image.getHeight(), 1, 1);
 				encoder.writeToTexture(t, image);
 				customTextures.put(e.getKey(), t);
@@ -945,6 +982,11 @@ public final class PackRenderer implements AutoCloseable {
 		if (bindCustom(pass, s, stage)) {
 			return;
 		}
+		if (s.glslType().endsWith("3D")) {
+			// a 3D sampler without its texture (not loaded): an empty 1x1x1 volume, never a 2D buffer
+			pass.bindTexture(s.name(), emptyVolumeView(), nearest);
+			return;
+		}
 		String c = s.canonicalName();
 		if (c.equals("gtexture") && !stage.equals("gbuffers") && !stage.equals("shadow")) {
 			// in a screen pass the texture sampler is the colour buffer (the pack format's convention)
@@ -1120,6 +1162,11 @@ public final class PackRenderer implements AutoCloseable {
 		}
 		customViews.values().forEach(GpuTextureView::close);
 		customTextures.values().forEach(GpuTexture::close);
+		if (emptyVolume != null) {
+			emptyVolumeView.close();
+			emptyVolume.close();
+			emptyVolume = null;
+		}
 		for (GpuTexture t : new GpuTexture[] {noise, white, black, flatNormal}) {
 			if (t != null) {
 				t.close();

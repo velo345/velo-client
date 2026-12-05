@@ -84,6 +84,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 
 	@Override
 	public void onEnable() {
+		net.veloclient.velo.client.modules.rendering.PackVulkan.active = true;
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.spirvCache = spirv()::lookup;
 		load();
 	}
@@ -97,6 +98,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 
 	@Override
 	public void onDisable() {
+		net.veloclient.velo.client.modules.rendering.PackVulkan.active = false;
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.spirvCache = null;
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = null;
 		loadToken++;
