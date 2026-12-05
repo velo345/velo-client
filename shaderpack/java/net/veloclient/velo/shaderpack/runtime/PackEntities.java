@@ -168,8 +168,11 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	private int drawsThisFrame;
 	private long countedFrame = -1;
 
+	private final LoadedPack pack;
+
 	PackEntities(PackRenderer renderer, LoadedPack pack, PackTerrain terrain) {
 		this.renderer = renderer;
+		this.pack = pack;
 		this.terrain = terrain;
 		this.extra = new MappableRingBuffer(() -> "Velo shader pack entities extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 80);
 		List<String> broken = new ArrayList<>();
@@ -341,12 +344,19 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		boolean translucentBlend = blend.isPresent() && blend.get().equals(BlendFunction.TRANSLUCENT);
 		int[] outs = tp.drawBuffers();
 		for (int i = 0; i < outs.length; i++) {
+			// blend.<program>[.colortex<n>] from the pack wins (packs turn it off where they pack data into a buffer)
+			Optional<BlendFunction> packBlend = PackBlend.override(pack, tp.name(), outs[i]);
 			if (i == 0) {
 				// the program's colour (colortex0 = the main target, or the buffer the pack draws its colour into)
 				ColorTargetState main = original.getColorTargetState();
 				GpuFormat format0 = outs[0] == 0 ? GpuFormat.RGBA8_UNORM : renderer.bufferFormat(outs[0]);
-				b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format0) ? Optional.empty() : main.blendFunction(), format0,
+				Optional<BlendFunction> blend0 = packBlend != null ? packBlend : main.blendFunction();
+				b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format0) ? Optional.empty() : blend0, format0,
 						main.writeMask()));
+			} else if (packBlend != null) {
+				GpuFormat format1 = renderer.bufferFormat(outs[i]);
+				b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format1) ? Optional.empty() : packBlend, format1,
+						ColorTargetState.WRITE_ALL));
 			} else {
 				// G-buffer data: written like the terrain's (translucents blend), never through an additive/odd blend
 				GpuFormat format1 = renderer.bufferFormat(outs[i]);
