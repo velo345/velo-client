@@ -1,5 +1,5 @@
 {
- "title": "Velo 1.6.3.1: voice chat, shader packs everywhere, new launcher",
+ "title": "Velo 1.6.3.2: voice chat, shader packs everywhere, new launcher",
  "summary": "Party voice chat, shader packs on every version (also Vulkan), the new launcher, live server previews, cloak tabs, Distant Detail, the Alt+Tab crash fix and faster updates. The new points are at the top; what you already answered stays answered. Something broken? Press \"Broken - report it\" and attach a clip.",
  "changes": [
   "Party voice chat: 2D/3D, speaking rings above heads, tab list, pause screen and launcher; V quick panel; encrypted",
@@ -14,6 +14,7 @@
   "Alt+Tab crash on old Intel graphics fixed",
   "Lag spike report always shows the heaviest parts",
   "Much smaller launcher updates",
+  "No more mod clashes from replaced game calls: works next to Lunar and other mods that change the same code",
   "Velo on Lunar no longer crashes",
   "Advent calendar: duplicates pay their price in coins, Velo+ days stack",
   "Cloaks Snow Globe (snow on jumps), Cozy Hearth, Evergreen; emotes Snow Angel and Brrr!",
@@ -23,100 +24,100 @@
  ],
  "test": [
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-voice",
    "title": "Party voice chat",
    "how": "Join a party with a friend (launcher or in game). Talk: does the ring light up above heads, in the tab list, on the pause screen and in the launcher party page? Press V for the quick panel (mute, deafen, 2D/3D). Settings: microphone/speaker pickers, sensitivity, noise suppression, echo cancellation."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-voice-report",
    "title": "Voice report with the last minute",
    "how": "In a party call, report a player and attach the voice clip. Does the report go through?"
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-shaderpacks",
    "title": "Shader Packs in Video Settings",
    "how": "Add packs in the launcher (Shaders tab, the counter updates right away). In game: Options > Video Settings > Shader Packs... - select Complementary, BSL, Bliss, Solas, Photon, Rethinking Voxels. Does it apply, does the choice stay after a restart? Remove the selected pack in the launcher - the game must start with shaders off, no error."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-shaders-vk",
    "title": "Shaders on Vulkan (1.21.11, 26.1, 26.2, 26.3)",
    "how": "Same packs on Vulkan. Note which pack looks broken (black, missing entities/hand/sky) and on which version. 1.21.11 and 26.1 still skip a few pack effects (compute/3D textures) - say how it looks."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-rust",
    "title": "New launcher",
    "how": "Is everything there and fast? Clicking text fields, sign in, Play, mods/packs pages, party page, Doctor."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-direct-connect",
    "title": "Direct Connect / Add Server preview",
    "how": "Type a server address: icon, MOTD, players and ping show while typing (in game and in the launcher)."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-serverlist",
    "title": "Server list",
    "how": "Ping bars look right, favourites can be dragged into a new order, Continue button shows the real server icon."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-pause",
    "title": "Pause screen party/friends",
    "how": "Press Esc in a world: party and online friends on the right."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-cloak-tabs",
    "title": "Locker cloak tabs",
    "how": "Locker > Cloaks: Velo Cloaks / My Uploads / Community. Only approved uploads show in Community. Animated ones only with Velo+."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-distant",
    "title": "Distant Detail module",
    "how": "Turn on Distant Detail with a big render distance: more FPS, far terrain simpler, close terrain unchanged?"
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-alt-tab",
    "title": "Alt+Tab on old Intel graphics",
    "how": "If you have old Intel HD graphics: fullscreen, Alt+Tab out and back several times. No crash?"
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-lag-report",
    "title": "Lag spike report",
    "how": "Record lag spikes for a minute: the report always shows what costs the most, even without big spikes."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-screenshots",
    "title": "Screenshots folder",
    "how": "F2 saves into .minecraft/screenshots by default."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-rewind-261",
    "title": "Velo Rewind on 26.1",
    "how": "Rewind works on 26.1."
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-downloads",
    "title": "Faster updates",
    "how": "Updating the launcher is much smaller now; the game jar downloads on first Play of a version. Does the first start of each version work?"
   },
   {
-   "group": "New in 1.6.3.1",
+   "group": "New in 1.6.3.2",
    "id": "v631-lunar",
    "title": "Velo on Lunar",
-   "how": "If you use Lunar with Velo: does it start (the tab list crash is fixed)?"
+   "how": "If you use Lunar (or other clients/mods) with Velo: does it start and work? Velo no longer replaces game calls other mods also change (no more mixin redirect clashes)."
   },
   {
    "group": "New in 1.6.2.3",

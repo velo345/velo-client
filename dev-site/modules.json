@@ -102,12 +102,6 @@
   "category": "rendering"
  },
  {
-  "id": "distant-detail",
-  "name": "Distant Detail",
-  "description": "Everything past a distance is drawn in low quality: far terrain without grass, flowers and torches, with fast leaves, flat water and flat shading; far mobs, item frames and dropped items hidden; far signs without writing; no far particles; fast clouds. Presets Balanced and Max FPS.",
-  "category": "performance"
- },
- {
   "id": "looking-at-inspector",
   "name": "Block/Entity Inspector",
   "description": "Shows extended info (registry id, NBT, UUID) for the block or entity you're looking at.",
@@ -292,6 +286,12 @@
   "name": "Discord Rich Presence",
   "description": "Shows \"Playing Velo Client\" on Discord with where you are - the menus, a world or the server.",
   "category": "qol"
+ },
+ {
+  "id": "distant-detail",
+  "name": "Distant Detail",
+  "description": "Everything past a distance is drawn in low quality: far terrain without grass, flowers and torches, with fast leaves, flat water and flat shading; far mobs, item frames and dropped items hidden; far signs without writing; no far particles; fast clouds. Presets Balanced and Max FPS.",
+  "category": "performance"
  },
  {
   "id": "emoji-chat",
@@ -936,15 +936,15 @@
   "category": "qol"
  },
  {
-  "id": "velo-shaders",
-  "name": "Velo Shaders",
-  "description": "Beta: custom Vulkan shaders, still in development. Shaders that run on Vulkan, fully customizable: presets, waving water with reflections, warm light, nicer fog, a custom sky with sun, moon, stars and aurora, bloom and colour grading - at a fraction of the usual shader cost.",
-  "category": "rendering"
- },
- {
   "id": "youtube",
   "name": "Video Player",
   "description": "Watch YouTube, Shorts, Twitch, any video link or your own video files in a window over the game - movable, resizable, fullscreen, picture-in-picture.",
+  "category": "qol"
+ },
+ {
+  "id": "voice-chat",
+  "name": "Voice Chat",
+  "description": "Party voice: join a party and you're in voice - 3D proximity or the whole party, encrypted through Velo.",
   "category": "qol"
  },
  {
