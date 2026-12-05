@@ -149,7 +149,7 @@
 		const runCountdown = () => {
 			const draw = () => { countdown.textContent = clock(untilMidnight()); };
 			draw();
-			tick = setInterval(() => { if (untilMidnight() >= 86399) refresh(); draw(); }, 1000);
+			countdownOn = draw;
 		};
 		if (!c.running) {
 			const p = berlinNow();
@@ -160,6 +160,9 @@
 			return;
 		}
 		const parts = [];
+		// at midnight (German time) the next door becomes today's - whatever this panel shows, redraw from the server
+		let countdownOn = null;
+		tick = setInterval(() => { if (untilMidnight() >= 86398) refresh(); else if (countdownOn) countdownOn(); }, 1000);
 		if (c.signedOut) {
 			parts.push(el("b", { class: "adv-big" }, `Door ${c.today} is open today`),
 				el("p", {}, "Sign in with the Microsoft account you play Minecraft with to open it."), signInButton(),

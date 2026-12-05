@@ -10,7 +10,11 @@
 	// the code is one-time, but it still has no business in the history, a bookmark or a screenshot
 	history.replaceState(null, "", location.pathname);
 	let mine = null;
-	try { mine = sessionStorage.getItem("velo.ms.state"); sessionStorage.removeItem("velo.ms.state"); } catch (e) { /* storage blocked */ }
+	try {
+		const kept = JSON.parse(localStorage.getItem("velo.ms.state") || "null");
+		if (kept && kept.until > Date.now()) mine = kept.state;
+		localStorage.removeItem("velo.ms.state");
+	} catch (e) { /* storage blocked */ }
 
 	const TITLES = {
 		cancelled: "Sign-in cancelled",
@@ -52,7 +56,7 @@
 	}
 	if (!code || !state) return fail("expired", "This page only works right after signing in with Microsoft. Start again from the Store.");
 	// A callback this tab didn't start (someone sent you a link): never sign in with somebody else's code.
-	if (!mine || mine !== state) return fail("expired", "This sign-in wasn't started in this browser tab. Please start again.");
+	if (!mine || mine !== state) return fail("expired", "This sign-in wasn't started in this browser. Please start again.");
 
 	(async () => {
 		let data = {};

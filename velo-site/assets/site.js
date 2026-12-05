@@ -640,7 +640,7 @@ window.velo.skinUrl = (who) => `${API}/v1/skins/${encodeURIComponent(who)}/skin.
 window.velo.skinMeta = (who) => fetch(`${API}/v1/skins/${encodeURIComponent(who)}/meta`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 // ---- Signing in with Microsoft (Store, Advent calendar, Library) ----
-// The server makes the Microsoft link (state + PKCE stay on the server); this tab keeps the state so the callback page can
+// The server makes the Microsoft link (state + PKCE stay on the server); this browser keeps the state so the callback page can
 // tell the answer is for a sign-in it started itself. Microsoft sends the browser back to /auth/microsoft/callback.
 window.velo.microsoftEnabled = () => fetch(`${API}/v1/web/microsoft/config`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { enabled: false }))
 	.then((c) => !!c.enabled).catch(() => false);
@@ -650,7 +650,8 @@ window.velo.signInMicrosoft = async (returnTo) => {
 		body: JSON.stringify({ returnTo: back.replace(/#signin$/, "") }), credentials: "omit", cache: "no-store" });
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok || !data.url) throw new Error(data.error || "Microsoft sign-in isn't available right now - try again in a moment.");
-	try { sessionStorage.setItem("velo.ms.state", data.state); } catch (e) { /* the callback then asks to start again */ }
+	// localStorage (not sessionStorage): phones sometimes come back from Microsoft in a new tab. Ten minutes, like the server's.
+	try { localStorage.setItem("velo.ms.state", JSON.stringify({ state: data.state, until: Date.now() + 600000 })); } catch (e) { /* the callback then asks to start again */ }
 	location.assign(data.url);
 };
 
