@@ -14,7 +14,6 @@ import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.nio.IntBuffer;
 *///?}
@@ -51,14 +50,15 @@ public abstract class VulkanDecoupledAcquireMixin {
 	@Shadow
 	private int currentAcquireSemaphore;
 
-	@Redirect(method = "acquireNextTexture", at = @At(value = "INVOKE",
+	@WrapOperation(method = "acquireNextTexture", at = @At(value = "INVOKE",
 			target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkAcquireNextImageKHR(Lorg/lwjgl/vulkan/VkDevice;JJJJLjava/nio/IntBuffer;)I"))
-	private int velo$acquireWithoutWaiting(VkDevice device, long swapchain, long timeout, long semaphore, long fence, IntBuffer imageIndex) {
+	private int velo$acquireWithoutWaiting(VkDevice device, long swapchain, long timeout, long semaphore, long fence, IntBuffer imageIndex,
+			Operation<Integer> original) {
 		if (!DecoupledPresent.active()) {
 			DecoupledPresent.missed = false;
-			return KHRSwapchain.vkAcquireNextImageKHR(device, swapchain, timeout, semaphore, fence, imageIndex);
+			return original.call(device, swapchain, timeout, semaphore, fence, imageIndex);
 		}
-		int result = KHRSwapchain.vkAcquireNextImageKHR(device, swapchain, 0L, semaphore, fence, imageIndex);
+		int result = original.call(device, swapchain, 0L, semaphore, fence, imageIndex);
 		if (result == VK10.VK_NOT_READY || result == VK10.VK_TIMEOUT) {
 			DecoupledPresent.missed = true;
 			imageIndex.put(0, -1);

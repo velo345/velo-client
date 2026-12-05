@@ -7,7 +7,8 @@ import net.veloclient.velo.client.gui.VeloFonts;
 import net.veloclient.velo.client.gui.widget.VeloStyle;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 /**
  * Inside Velo menus, input fields get the Velo look (recessed rounded box, accent ring when
@@ -26,15 +27,15 @@ public abstract class MenuInputFieldMixin {
 @Mixin(net.minecraft.client.gui.widget.TextFieldWidget.class)
 public abstract class MenuInputFieldMixin {
 
-	@Redirect(method = "renderWidget", at = @At(value = "INVOKE",
+	@WrapOperation(method = "renderWidget", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/util/Identifier;IIII)V"))
 	private void velo$menuField(net.minecraft.client.gui.DrawContext context, RenderPipeline pipeline,
-			net.minecraft.util.Identifier sprite, int x, int y, int width, int height) {
+			net.minecraft.util.Identifier sprite, int x, int y, int width, int height, Operation<Void> original) {
 		var self = (net.minecraft.client.gui.widget.ClickableWidget) (Object) this;
 		if (VeloFonts.menuScope()) {
 			VeloStyle.drawInputField(context, x, y, width, height, self.isFocused(), self.isHovered());
 		} else {
-			context.drawGuiTexture(pipeline, sprite, x, y, width, height);
+			original.call(context, pipeline, sprite, x, y, width, height);
 		}
 	}
 
@@ -65,15 +66,15 @@ public abstract class MenuInputFieldMixin {
 /*@Mixin(net.minecraft.client.gui.components.EditBox.class)
 public abstract class MenuInputFieldMixin {
 
-	@Redirect(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
+	@WrapOperation(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
 	private void velo$menuField(net.minecraft.client.gui.GuiGraphicsExtractor context, RenderPipeline pipeline,
-			net.minecraft.resources.Identifier sprite, int x, int y, int width, int height) {
+			net.minecraft.resources.Identifier sprite, int x, int y, int width, int height, Operation<Void> original) {
 		var self = (net.minecraft.client.gui.components.AbstractWidget) (Object) this;
 		if (VeloFonts.menuScope()) {
 			VeloStyle.drawInputField(context, x, y, width, height, self.isFocused(), self.isHovered());
 		} else {
-			context.blitSprite(pipeline, sprite, x, y, width, height);
+			original.call(context, pipeline, sprite, x, y, width, height);
 		}
 	}
 
@@ -104,15 +105,15 @@ public abstract class MenuInputFieldMixin {
 /*@Mixin(net.minecraft.client.gui.components.EditBox.class)
 public abstract class MenuInputFieldMixin {
 
-	@Redirect(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
+	@WrapOperation(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
 	private void velo$menuField(net.minecraft.client.gui.GuiGraphicsExtractor context, RenderPipeline pipeline,
-			net.minecraft.resources.Identifier sprite, int x, int y, int width, int height) {
+			net.minecraft.resources.Identifier sprite, int x, int y, int width, int height, Operation<Void> original) {
 		var self = (net.minecraft.client.gui.components.AbstractWidget) (Object) this;
 		if (VeloFonts.menuScope()) {
 			VeloStyle.drawInputField(context, x, y, width, height, self.isFocused(), self.isHovered());
 		} else {
-			context.blitSprite(pipeline, sprite, x, y, width, height);
+			original.call(context, pipeline, sprite, x, y, width, height);
 		}
 	}
 

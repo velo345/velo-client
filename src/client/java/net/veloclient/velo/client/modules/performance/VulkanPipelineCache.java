@@ -56,11 +56,12 @@ public final class VulkanPipelineCache {
 	private VulkanPipelineCache() {
 	}
 
-	// Replaces vanilla's {@code vkCreateGraphicsPipelines(device, 0L, ...)} - same call, plus our cache.
+	// Replaces vanilla's {@code vkCreateGraphicsPipelines(device, 0L, ...)} - same call, plus our cache. {@code create} is the
+	// wrapped vanilla call (VulkanPipelineCacheMixin), so another mod wrapping it still runs.
 	public static int createGraphicsPipelines(VkDevice vkDevice, long ignoredCache, VkGraphicsPipelineCreateInfo.Buffer info,
-			VkAllocationCallbacks allocator, LongBuffer pipelines) {
+			VkAllocationCallbacks allocator, LongBuffer pipelines, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Integer> create) {
 		if (!ShaderCache.enabled) {
-			return VK12.vkCreateGraphicsPipelines(vkDevice, 0L, info, allocator, pipelines);
+			return create.call(vkDevice, 0L, info, allocator, pipelines);
 		}
 		if (device != vkDevice || cache == 0L) {
 			LOCK.writeLock().lock();
@@ -76,7 +77,7 @@ public final class VulkanPipelineCache {
 		LOCK.readLock().lock();
 		try {
 			handle = device == vkDevice ? cache : 0L;
-			result = VK12.vkCreateGraphicsPipelines(vkDevice, handle, info, allocator, pipelines);
+			result = create.call(vkDevice, handle, info, allocator, pipelines);
 		} finally {
 			LOCK.readLock().unlock();
 		}

@@ -4,11 +4,13 @@ import org.spongepowered.asm.mixin.Mixin;
 //? if >=1.21.11 && <26.1 {
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 //?} else if >=26.2 {
 /*import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 *///?}
 
 /**
@@ -23,13 +25,14 @@ public abstract class TurboSodiumCacheCleanupMixin {
 	@Unique
 	private long velo$lastCleanup;
 
-	@Redirect(method = "cleanupAndFlip", at = @At(value = "INVOKE",
+	@WrapOperation(method = "cleanupAndFlip", at = @At(value = "INVOKE",
 			target = "Lnet/caffeinemc/mods/sodium/client/world/cloned/ClonedChunkSectionCache;cleanup()V"), require = 0)
-	private void velo$cleanupRarely(net.caffeinemc.mods.sodium.client.world.cloned.ClonedChunkSectionCache cache) {
+	private void velo$cleanupRarely(net.caffeinemc.mods.sodium.client.world.cloned.ClonedChunkSectionCache cache,
+			Operation<Void> original) {
 		long now = System.nanoTime();
 		if (now - velo$lastCleanup >= 250_000_000L || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo) {
 			velo$lastCleanup = now;
-			cache.cleanup();
+			original.call(cache);
 		}
 	}
 }
@@ -40,13 +43,14 @@ public abstract class TurboSodiumCacheCleanupMixin {
 	@Unique
 	private long velo$lastCleanup;
 
-	@Redirect(method = "cleanupAndFlip", at = @At(value = "INVOKE",
+	@WrapOperation(method = "cleanupAndFlip", at = @At(value = "INVOKE",
 			target = "Lnet/caffeinemc/mods/sodium/client/world/cloned/ClonedChunkSectionCache;cleanup()V"), require = 0)
-	private void velo$cleanupRarely(net.caffeinemc.mods.sodium.client.world.cloned.ClonedChunkSectionCache cache) {
+	private void velo$cleanupRarely(net.caffeinemc.mods.sodium.client.world.cloned.ClonedChunkSectionCache cache,
+			Operation<Void> original) {
 		long now = System.nanoTime();
 		if (now - velo$lastCleanup >= 250_000_000L || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo) {
 			velo$lastCleanup = now;
-			cache.cleanup();
+			original.call(cache);
 		}
 	}
 }

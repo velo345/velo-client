@@ -102,14 +102,14 @@ public abstract class TurboSodiumParticleWriteMixin {
 		}
 	}
 
-	// vanilla's own call for every particle (the layer lambda): a @Redirect allocates nothing, the @WrapMethod above
-	// made an Operation object per particle per frame (~1.5% of the render thread's garbage with particles on screen)
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "method_74753", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+	// vanilla's own call for every particle (the layer lambda), wrapped at the call site: Velo's direct write skips the
+	// call; off or not writable, original (and any other mod's wrap of this call) draws it
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "method_74753", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lnet/minecraft/client/particle/BillboardParticleSubmittable;drawFace(Lnet/minecraft/client/render/VertexConsumer;FFFFFFFFFFFFII)V"))
 	private void velo$directWriteLayer(net.minecraft.client.particle.BillboardParticleSubmittable self, VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
-			float u0, float u1, float v0, float v1, int color, int light) {
+			float u0, float u1, float v0, float v1, int color, int light, Operation<Void> original) {
 		if (!LAYER_REDIRECT || !velo$write(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light)) {
-			this.drawFace(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
+			original.call(self, consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
 		}
 	}
 
@@ -223,14 +223,14 @@ public abstract class TurboSodiumParticleWriteMixin {
 		}
 	}
 
-	// vanilla's own call for every particle (the layer lambda): a @Redirect allocates nothing, the @WrapMethod above
-	// made an Operation object per particle per frame (~1.5% of the render thread's garbage with particles on screen)
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "lambda$buildLayer$0", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+	// vanilla's own call for every particle (the layer lambda), wrapped at the call site: Velo's direct write skips the
+	// call; off or not writable, original (and any other mod's wrap of this call) draws it
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "lambda$buildLayer$0", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/state/level/QuadParticleRenderState;renderRotatedQuad(Lcom/mojang/blaze3d/vertex/VertexConsumer;FFFFFFFFFFFFII)V"))
 	private void velo$directWriteLayer(net.minecraft.client.renderer.state.level.QuadParticleRenderState self, VertexConsumer consumer, float x, float y, float z, float qx, float qy, float qz, float qw, float size,
-			float u0, float u1, float v0, float v1, int color, int light) {
+			float u0, float u1, float v0, float v1, int color, int light, Operation<Void> original) {
 		if (!LAYER_REDIRECT || !velo$write(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light)) {
-			this.renderRotatedQuad(consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
+			original.call(self, consumer, x, y, z, qx, qy, qz, qw, size, u0, u1, v0, v1, color, light);
 		}
 	}
 

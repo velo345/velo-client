@@ -2,7 +2,9 @@ package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
 //? if >=26.1 {
-/*import org.spongepowered.asm.mixin.Unique;
+/*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -24,14 +26,15 @@ public abstract class TurboParticleLayerCacheMixin {
 	@Unique
 	private Object velo$lastStorage;
 
-	// @Redirect, not @WrapOperation: Operation.call put the arguments into a new Object[] for every particle in every frame
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "add", at = @At(value = "INVOKE", target = "Ljava/util/Map;computeIfAbsent(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;"),
+	// WrapOperation (chains with other mods): the map (via original) is only asked when the layer changes
+	@WrapOperation(method = "add", at = @At(value = "INVOKE", target = "Ljava/util/Map;computeIfAbsent(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;"),
 			require = 0)
-	private Object velo$lastLayerStorage(java.util.Map<Object, Object> map, Object layer, java.util.function.Function<Object, Object> create) {
+	private Object velo$lastLayerStorage(java.util.Map<Object, Object> map, Object layer, java.util.function.Function<Object, Object> create,
+			Operation<Object> original) {
 		if (ON && layer == velo$lastLayer && velo$lastStorage != null) {
 			return velo$lastStorage;
 		}
-		Object storage = map.computeIfAbsent(layer, create);
+		Object storage = original.call(map, layer, create);
 		velo$lastLayer = layer;
 		velo$lastStorage = storage;
 		return storage;

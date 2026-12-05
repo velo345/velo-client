@@ -10,7 +10,8 @@ import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.nio.ByteBuffer;
@@ -60,9 +61,10 @@ public abstract class VulkanShaderCacheMixin {
 		VELO_STARTED.set(System.nanoTime());
 	}
 
-	@Redirect(method = "createIntermediary", at = @At(value = "INVOKE",
+	@WrapOperation(method = "createIntermediary", at = @At(value = "INVOKE",
 			target = "Lcom/mojang/blaze3d/vulkan/glsl/IntermediaryShaderModule;createFromSpirv(Ljava/lang/String;Ljava/nio/ByteBuffer;)Lcom/mojang/blaze3d/vulkan/glsl/IntermediaryShaderModule;"))
-	private IntermediaryShaderModule velo$storeCompiledSpirv(String filename, ByteBuffer spirv) throws ShaderCompileException {
+	private IntermediaryShaderModule velo$storeCompiledSpirv(String filename, ByteBuffer spirv, Operation<IntermediaryShaderModule> original)
+			throws ShaderCompileException {
 		String key = VELO_PENDING_KEY.get();
 		if (key != null) {
 			VELO_PENDING_KEY.remove();
@@ -72,7 +74,7 @@ public abstract class VulkanShaderCacheMixin {
 			spirv.duplicate().get(bytes);
 			ShaderCache.writeSpirv(key, bytes);
 		}
-		return IntermediaryShaderModule.createFromSpirv(filename, spirv);
+		return original.call(filename, spirv);
 	}
 }
 *///?} else if >=26.3 {
