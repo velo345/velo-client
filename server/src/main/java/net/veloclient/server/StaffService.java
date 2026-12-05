@@ -75,8 +75,13 @@ final class StaffService {
 		String targetName;
 		String category;
 		String reason;
-		/** "dm" or "party". */
+		/** "dm", "party" or "voice". */
 		String context;
+		/** Voice reports: the attached minute of party voice (VoiceClips, keyed by this report's id), or null. */
+		String voiceClip;
+		int voiceSeconds;
+		/** uuid -> name of everyone audible in the clip. */
+		Map<String, String> voiceSpeakers;
 		List<Line> messages = new ArrayList<>();
 		String status = "open";
 		String handledBy;
@@ -330,6 +335,11 @@ final class StaffService {
 		}
 		save();
 		return report;
+	}
+
+	/** Saves after a report was changed in place (a voice clip attached). */
+	synchronized void touch() {
+		save();
 	}
 
 	synchronized List<Report> reports(String status) {

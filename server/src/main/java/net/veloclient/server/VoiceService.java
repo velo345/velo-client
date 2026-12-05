@@ -154,6 +154,8 @@ final class VoiceService {
 	private volatile Out out = (to, data) -> {
 	};
 	private Data data = new Data();
+	private final VoiceClips clips;
+	private int banChecks;
 
 	VoiceService(SocialService social, PartyService parties, StaffService staff, Path dataDir, String host, int port) {
 		this.social = social;
@@ -162,6 +164,7 @@ final class VoiceService {
 		this.file = dataDir == null ? null : dataDir.resolve("voice.json");
 		this.host = host;
 		this.port = port;
+		this.clips = new VoiceClips(dataDir);
 		load();
 		parties.voiceStates = this::stateOf;
 	}
@@ -505,8 +508,15 @@ final class VoiceService {
 		});
 	}
 
-	/** Once a second: voice bans take effect on live sessions too. */
+	VoiceClips clips() {
+		return clips;
+	}
+
+	/** Once a second: voice bans take effect on live sessions too (and hourly: expired report clips go). */
 	void checkBans() {
+		if (++banChecks % 3600 == 1) {
+			clips.sweep();
+		}
 		if (staff == null) {
 			return;
 		}

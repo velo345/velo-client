@@ -167,6 +167,8 @@ public final class VeloServerApp {
 		store.setStaffLookup(uuid -> staff.isStaff(uuid) || rolePlus.has(uuid));
 		registry.setPlusLookup(store::isPlus);
 		StaffRoutes.register(server, registry, staff, social, parties, capes, store, cosmetics, discordLinks, announcer, adminToken);
+		StaffRoutes.voiceClips = voice.clips();
+		StaffRoutes.registerVoice(server, registry, staff, social, store, announcer, voice);
 		StaffRoutes.registerRolePlus(server, discordLinks, rolePlus, adminToken);
 		PlusTokens plusTokens = new PlusTokens(envOr("VELO_PLUS_SIGNING_KEY", null));
 		AddonStore addonStore = new AddonStore(dataDir);

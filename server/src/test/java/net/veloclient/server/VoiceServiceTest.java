@@ -278,4 +278,50 @@ class VoiceServiceTest {
 			assertFalse(voice.stateOf(ALICE).speaking(), "muted members aren't relayed");
 		}
 	}
+
+	@Test
+	void reportClipKeepsTheMinuteAndPlaysAsWav() throws Exception {
+		io.github.jaredmdobson.concentus.OpusEncoder encoder = new io.github.jaredmdobson.concentus.OpusEncoder(48000, 1,
+				io.github.jaredmdobson.concentus.OpusApplication.OPUS_APPLICATION_VOIP);
+		short[] pcm = new short[960];
+		byte[] packet = new byte[1275];
+		try (Client alice = new Client(ALICE, VoiceService.GAME, 0); Client bob = new Client(BOB, VoiceService.GAME, 0)) {
+			alice.ping(0);
+			alice.receive();
+			bob.ping(0);
+			bob.receive();
+			for (int f = 0; f < 50; f++) {
+				for (int i = 0; i < pcm.length; i++) {
+					pcm[i] = (short) (8000 * Math.sin(2 * Math.PI * 440 * (f * 960 + i) / 48000.0));
+				}
+				int n = encoder.encode(pcm, 0, 960, packet, 0, packet.length);
+				alice.talk(Arrays.copyOf(packet, n));
+			}
+			for (int i = 0; i < 50 && voice.lastMinute(BOB).size() < 50; i++) {
+				Thread.sleep(20);
+			}
+			List<VoiceService.Frame> minute = voice.lastMinute(BOB);
+			assertEquals(50, minute.size());
+			VoiceClips clips = voice.clips();
+			assertTrue(clips.save("r1", minute) >= 1);
+			List<VoiceService.Frame> loaded = clips.load("r1");
+			assertEquals(50, loaded.size());
+			assertEquals(ALICE, loaded.get(0).speaker());
+			byte[] wav = VoiceClips.wav(loaded, null);
+			assertTrue(wav.length > 44 + 50 * 960 * 2 - 4000, "about a second of audio");
+			long energy = 0;
+			for (int i = 44 + 9600; i + 1 < wav.length; i += 2) {
+				short s = (short) ((wav[i] & 0xFF) | (wav[i + 1] << 8));
+				energy += Math.abs(s);
+			}
+			assertTrue(energy > 1_000_000, "the tone decodes");
+			byte[] bobOnly = VoiceClips.wav(loaded, BOB);
+			for (int i = 44; i < bobOnly.length; i++) {
+				assertEquals(0, bobOnly[i], "Bob never spoke: his track is silent");
+			}
+			clips.delete("r1");
+			assertTrue(clips.load("r1").isEmpty());
+			assertNull(clips.load("../etc/passwd").isEmpty() ? null : "x", "ids can't escape the folder");
+		}
+	}
 }
