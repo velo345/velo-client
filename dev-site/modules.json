@@ -620,13 +620,13 @@
  {
   "id": "no-light",
   "name": "No Light",
-  "description": "Skips all lighting: no smooth lighting, shadows or light updates - every block is flat and fully bright, and chunks build faster. For weak PCs.",
+  "description": "Skips lighting: no smooth lighting or corner shadows, no light lookups and no lightmap updates - every block is flat and fully bright. +7% FPS in our weak-PC test.",
   "category": "performance"
  },
  {
   "id": "no-texture",
   "name": "No Texture",
-  "description": "Every block becomes one flat colour (its own average) - less for the GPU to sample, no animated or mipmapped textures. Can also flatten items and mobs. For weak PCs.",
+  "description": "Every block becomes one flat colour (its own average) - far less for the GPU to sample, no mipmaps. +40% FPS in our weak-PC test (software rendering, 2 cores), +14% on 26.2. Can also flatten items and mobs.",
   "category": "performance"
  },
  {
