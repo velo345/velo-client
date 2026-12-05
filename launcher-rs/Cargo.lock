@@ -3426,9 +3426,11 @@ name = "velo-net"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "sha1",
+ "sha2",
  "sysinfo",
  "ureq",
  "velo-core",

@@ -1,5 +1,7 @@
-//! `auth/MicrosoftAuth`: device code -> Xbox Live -> XSTS -> Minecraft Services.
+//! `auth/MicrosoftAuth`: browser (authorization code + PKCE on a loopback redirect) or device code -> Xbox Live ->
+//! XSTS -> Minecraft Services.
 
+use super::loopback::{self, Callback, Loopback};
 use super::session::{now_millis, AuthError, DeviceCodeInfo, MinecraftSession};
 use crate::http::{Body, Client, Redirect, Request};
 use crate::json::{self, as_int, as_string, compact, object};
@@ -33,7 +35,7 @@ impl Cancel {
         *self.0 .0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn sleep(&self, millis: u64) -> Result<(), AuthError> {
+    pub(crate) fn sleep(&self, millis: u64) -> Result<(), AuthError> {
         let flag = self.0 .0.lock().unwrap_or_else(|e| e.into_inner());
         let (flag, _) = self
             .0
@@ -79,6 +81,60 @@ impl MicrosoftAuth {
         on_code_ready(&device_code);
         let (access, refresh) = self.poll_for_microsoft_token(&device_code)?;
         self.complete_chain(&access, refresh)
+    }
+
+    /// The browser sign-in: listens on `http://localhost:<free port>`, hands `on_url` the Microsoft address (the
+    /// caller opens the browser and shows it), waits up to 5 minutes for the redirect, then finishes the chain and
+    /// answers the browser with a page saying how it went. Blocks; call from a background thread.
+    pub fn sign_in_with_browser(&self, on_url: impl FnOnce(&str)) -> Result<MinecraftSession, AuthError> {
+        let server = Loopback::bind().map_err(|e| AuthError {
+            no_loopback: true,
+            ..AuthError::new(format!("Couldn't start the browser sign-in on this PC: {e}"))
+        })?;
+        let redirect = loopback::redirect_uri(server.port);
+        let token = |what: &str| loopback::random_token().map_err(|e| AuthError::new(format!("No randomness for the {what}: {e}")));
+        let (verifier, state) = (token("sign-in key")?, token("sign-in state")?);
+        on_url(&loopback::authorize_url(&self.client_id, SCOPE, &redirect, &state, &loopback::challenge(&verifier)));
+        let (callback, browser) = server.wait(&state, &self.cancel, now_millis() + loopback::TIMEOUT_MILLIS)?;
+        drop(server);
+        let result = match callback {
+            Callback::Error(error, description) => {
+                let cancelled = error == "access_denied";
+                Err(AuthError { cancelled, ..AuthError::new(loopback::error_message(&error, &description)) })
+            }
+            Callback::Code(code) => self.redeem_code(&code, &redirect, &verifier).and_then(|(access, refresh)| self.complete_chain(&access, refresh)),
+        };
+        browser.answer(&match &result {
+            Ok(session) => loopback::page(
+                true,
+                "You're signed in",
+                &format!("Signed in as {}. You can close this tab and go back to Velo.", session.username),
+            ),
+            Err(e) if e.cancelled => loopback::page(false, "Sign-in cancelled", "Nothing was changed. You can close this tab and try again in Velo."),
+            Err(e) => loopback::page(false, "Sign-in failed", &format!("{} You can close this tab - Velo shows the same.", e.message)),
+        });
+        result
+    }
+
+    fn redeem_code(&self, code: &str, redirect: &str, verifier: &str) -> Result<(String, Option<String>), AuthError> {
+        let form = format!(
+            "grant_type=authorization_code&client_id={}&code={}&redirect_uri={}&code_verifier={}&scope={}",
+            encode(&self.client_id),
+            encode(code),
+            encode(redirect),
+            encode(verifier),
+            encode(SCOPE)
+        );
+        let response = self.post_form(TOKEN_URL, &form)?;
+        if response.get("access_token").is_none() {
+            let error = json::str_of(&response, "error").unwrap_or_else(|| "unknown_error".into());
+            let description = json::str_of(&response, "error_description").unwrap_or_default();
+            return Err(AuthError::new(match error.as_str() {
+                "invalid_grant" => "The sign-in from the browser expired or was already used - please sign in again.".to_string(),
+                _ => loopback::error_message(&error, &description),
+            }));
+        }
+        Ok((text(&response, "access_token")?, json::str_of(&response, "refresh_token")))
     }
 
     /// Re-authenticates with a stored Microsoft refresh token, without asking the player.

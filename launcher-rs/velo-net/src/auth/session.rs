@@ -61,11 +61,13 @@ pub struct AuthError {
     /// Seconds a 429 / 503 asked to wait (Retry-After), or -1.
     pub(crate) retry_after_seconds: i32,
     pub cancelled: bool,
+    /// The browser sign-in couldn't listen on this PC: the dialog switches to the code instead.
+    pub no_loopback: bool,
 }
 
 impl AuthError {
     pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into(), cause: None, retry_after_seconds: -1, cancelled: false }
+        Self { message: message.into(), cause: None, retry_after_seconds: -1, cancelled: false, no_loopback: false }
     }
 
     pub(crate) fn interrupted() -> Self {
