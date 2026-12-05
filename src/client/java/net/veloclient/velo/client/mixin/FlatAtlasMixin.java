@@ -34,9 +34,13 @@ public abstract class FlatAtlasMixin {
 			NoTextureModule.builtWith();
 		}
 		if (NoTextureModule.flattensAtlas(path)) {
+			int flat = 0;
 			for (var sprite : sprites) {
-				((FlatSprite) (Object) sprite).velo$flatten();
+				if (((FlatSprite) (Object) sprite).velo$flatten()) {
+					flat++;
+				}
 			}
+			net.veloclient.velo.VeloClient.LOGGER.info("No Texture: {} of {} sprites flattened in {}", flat, sprites.size(), path);
 		}
 	}
 
@@ -61,9 +65,13 @@ public abstract class FlatAtlasMixin {
 			NoTextureModule.builtWith();
 		}
 		if (NoTextureModule.flattensAtlas(path)) {
+			int flat = 0;
 			for (var sprite : sprites) {
-				((FlatSprite) (Object) sprite).velo$flatten();
+				if (((FlatSprite) (Object) sprite).velo$flatten()) {
+					flat++;
+				}
 			}
+			net.veloclient.velo.VeloClient.LOGGER.info("No Texture: {} of {} sprites flattened in {}", flat, sprites.size(), path);
 		}
 	}
 

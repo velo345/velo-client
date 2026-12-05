@@ -5,14 +5,11 @@ import net.veloclient.velo.client.modules.performance.NoTextureModule;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * No Texture: a sprite of a flattened atlas is filled with its average colour (before the atlas makes its mipmaps) and
- * then reports no animation - all its frames look the same, so the per-tick frame uploads would be wasted work.
+ * No Texture: a sprite of a flattened atlas is filled with its average colour (before the atlas makes its mipmaps).
+ * Animated sprites keep their animation (every frame is the same colour now): 26.2 uploads a whole animated strip as
+ * the first frame when the animation is taken away, and the reload fails.
  */
 //? if <26.1 {
 @Mixin(net.minecraft.client.texture.SpriteContents.class)
@@ -26,31 +23,24 @@ public abstract class FlatSpriteMixin implements FlatSprite {
 	@Final
 	private net.minecraft.util.Identifier id;
 
-	@Unique
-	private boolean velo$flat;
+	@Shadow
+	net.minecraft.client.texture.NativeImage[] mipmapLevelsImages;
 
 	@Override
-	public void velo$flatten() {
+	public boolean velo$flatten() {
 		if (!NoTextureModule.flattensSprite(id.getPath())) {
-			return;
+			return false;
 		}
-		NoTextureModule.flatten(image);
-		velo$flat = true;
-	}
-
-	// isAnimated (1.21.5+; Sodium's animation marks read it) - not there on 1.21.1/1.21.4
-	@Inject(method = "isAnimated", at = @At("HEAD"), cancellable = true, require = 0)
-	private void velo$still(CallbackInfoReturnable<Boolean> cir) {
-		if (velo$flat) {
-			cir.setReturnValue(false);
+		boolean flat = NoTextureModule.flatten(image);
+		// mip images made before this reload's stitch (none normally: they are made right after)
+		if (mipmapLevelsImages != null) {
+			for (var level : mipmapLevelsImages) {
+				if (level != null && level != image) {
+					NoTextureModule.flatten(level);
+				}
+			}
 		}
-	}
-
-	@Inject(method = "createAnimator", at = @At("HEAD"), cancellable = true, require = 0)
-	private void velo$noAnimator(CallbackInfoReturnable<Object> cir) {
-		if (velo$flat) {
-			cir.setReturnValue(null);
-		}
+		return flat;
 	}
 }
 //?} else {
@@ -65,30 +55,24 @@ public abstract class FlatSpriteMixin implements FlatSprite {
 	@Final
 	private net.minecraft.resources.Identifier name;
 
-	@Unique
-	private boolean velo$flat;
+	@Shadow
+	private com.mojang.blaze3d.platform.NativeImage[] byMipLevel;
 
 	@Override
-	public void velo$flatten() {
+	public boolean velo$flatten() {
 		if (!NoTextureModule.flattensSprite(name.getPath())) {
-			return;
+			return false;
 		}
-		NoTextureModule.flatten(originalImage);
-		velo$flat = true;
-	}
-
-	@Inject(method = "isAnimated", at = @At("HEAD"), cancellable = true, require = 0)
-	private void velo$still(CallbackInfoReturnable<Boolean> cir) {
-		if (velo$flat) {
-			cir.setReturnValue(false);
+		boolean flat = NoTextureModule.flatten(originalImage);
+		// mip images made before this reload's stitch (none normally: they are made right after)
+		if (byMipLevel != null) {
+			for (var level : byMipLevel) {
+				if (level != null && level != originalImage) {
+					NoTextureModule.flatten(level);
+				}
+			}
 		}
-	}
-
-	@Inject(method = "createAnimationState", at = @At("HEAD"), cancellable = true, require = 0)
-	private void velo$noAnimator(CallbackInfoReturnable<Object> cir) {
-		if (velo$flat) {
-			cir.setReturnValue(null);
-		}
+		return flat;
 	}
 }
 *///?}

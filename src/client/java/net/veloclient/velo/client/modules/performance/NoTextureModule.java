@@ -15,8 +15,7 @@ import java.util.List;
  * No Texture: every sprite of the block atlas (optionally also items, particles, chests/signs/beds and mob textures) is
  * filled with its own average colour when the atlases are built (FlatAtlasMixin, FlatEntityTextureMixin) - nothing runs
  * per frame. Alpha stays per pixel, so leaves, glass and plants keep their cut-out shapes and Sodium/vanilla sort them
- * the same way. Flat sprites need no animation uploads (water, lava, fire, portals ...) and no mipmaps, so both are
- * dropped for the flattened atlases. Turning it on or off (or changing a setting) reloads the resources once.
+ * the same way. Flat sprites need no mipmaps, so a flattened atlas gets none (option). Turning it on or off (or changing a setting) reloads the resources once.
  */
 public final class NoTextureModule extends AbstractModule implements Configurable {
 
@@ -32,10 +31,11 @@ public final class NoTextureModule extends AbstractModule implements Configurabl
 	/** The settings a reload was last started for - never twice for the same (no loop if a reload can't apply them). */
 	private static int requested = -1;
 	private static int quietTicks;
+	private static boolean warned;
 
 	public NoTextureModule() {
 		super("no-texture", "No Texture",
-				"Every block becomes one flat colour (its own average) - less for the GPU to sample, no animated or mipmapped textures. Can also flatten items and mobs. For weak PCs.",
+				"Every block becomes one flat colour (its own average) - less for the GPU to sample, no mipmaps. Can also flatten items and mobs. For weak PCs.",
 				ModuleCategory.PERFORMANCE, SafetyTag.CHECK_SERVER_RULES, false);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
 	}
@@ -91,7 +91,7 @@ public final class NoTextureModule extends AbstractModule implements Configurabl
 	 * Fills the image with its alpha-weighted average colour. Alpha stays per pixel (cut-outs, glass), and fully clear
 	 * pixels get the colour too so nothing dark bleeds in at the edges. Not an RGBA image: left alone.
 	 */
-	public static void flatten(NativeImage image) {
+	public static boolean flatten(NativeImage image) {
 		try {
 			int w = image.getWidth();
 			int h = image.getHeight();
@@ -113,7 +113,7 @@ public final class NoTextureModule extends AbstractModule implements Configurabl
 				}
 			}
 			if (weight == 0) {
-				return;
+				return false;
 			}
 			int rgb = (int) (r / weight) << 16 | (int) (g / weight) << 8 | (int) (b / weight);
 			for (int y = 0; y < h; y++) {
@@ -121,8 +121,14 @@ public final class NoTextureModule extends AbstractModule implements Configurabl
 					image.setColorArgb(x, y, image.getColorArgb(x, y) & 0xFF000000 | rgb);
 				}
 			}
-		} catch (RuntimeException ignored) {
+			return true;
+		} catch (RuntimeException e) {
 			// not RGBA (or already closed): stays as it is
+			if (!warned) {
+				warned = true;
+				net.veloclient.velo.VeloClient.LOGGER.warn("No Texture: a texture could not be flattened", e);
+			}
+			return false;
 		}
 	}
 

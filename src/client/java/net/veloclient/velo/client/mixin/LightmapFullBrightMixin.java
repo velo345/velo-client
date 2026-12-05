@@ -20,14 +20,27 @@ public abstract class LightmapFullBrightMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private static long velo$whiteAt;
 
-	// No Light: the lightmap is already white - skip vanilla's extraction and the lightmap pass (vanilla asks for one every tick)
+	// the extractor's own "redraw on the next frame" flag (vanilla sets it every tick; BadOptimizations only when the sky changed)
+	@org.spongepowered.asm.mixin.Shadow
+	private boolean needsUpdate;
+
+	// No Light: the lightmap is already white - skip vanilla's extraction and the lightmap pass (vanilla asks for one every
+	// tick). Switching Full Bright / No Light on or off (and No Light's once-a-second refresh) forces a real extraction,
+	// else mods that only redraw on sky changes (BadOptimizations) never let the white through.
 	@org.spongepowered.asm.mixin.injection.Inject(method = "extract", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true)
 	private void velo$noLight(net.minecraft.client.renderer.state.LightmapRenderState state, float partialTick,
 			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-		if (net.veloclient.velo.client.modules.performance.NoLightModule.active() && velo$wasFullBright
-				&& System.nanoTime() - velo$whiteAt < 1_000_000_000L) {
-			state.needsUpdate = false;
-			ci.cancel();
+		boolean noLight = net.veloclient.velo.client.modules.performance.NoLightModule.active();
+		boolean on = noLight || net.veloclient.velo.client.modules.performance.FullBrightModule.isActive();
+		if (on != velo$wasFullBright) {
+			needsUpdate = true;
+		} else if (noLight) {
+			if (System.nanoTime() - velo$whiteAt < 1_000_000_000L) {
+				state.needsUpdate = false;
+				ci.cancel();
+				return;
+			}
+			needsUpdate = true;
 		}
 	}
 
