@@ -48,7 +48,8 @@ float velo_fbm_n(vec2 p, int octaves) {
         p = p * 2.03 + vec2(1.7, 9.2);
         a *= 0.5;
     }
-    return v;
+    // Same range as the full 5 octaves, so fewer octaves (Low) keep the sky's brightness.
+    return v * (0.96875 / (1.0 - exp2(-float(min(octaves, 5)))));
 }
 
 float velo_fbm(vec2 p) {
