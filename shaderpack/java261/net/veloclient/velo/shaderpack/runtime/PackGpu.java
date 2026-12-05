@@ -26,11 +26,11 @@ import net.veloclient.velo.vk.mc.VeloVkExtras;
  */
 public final class PackGpu {
 
-	/** Terrain, shadow and entity programs aren't wired to Velo's Vulkan terrain yet. */
-	public static final boolean GEOMETRY = false;
+	/** Terrain and water programs run on Velo's Vulkan terrain (SodiumTerrain.Override); shadow and entity programs not yet. */
+	public static final boolean GEOMETRY = true;
 	/** Velo's Vulkan device compiles (and caches) the pipelines itself. */
 	public static final boolean SPIRV_CACHE = false;
-	public static final String LIMITS = "on 26.1 (Velo's Vulkan) only the composite and final programs run yet";
+	public static final String LIMITS = "on 26.1 (Velo's Vulkan) the shadow, entity and sky programs don't run yet";
 
 	private PackGpu() {
 	}

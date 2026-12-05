@@ -110,7 +110,7 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 |---|---|---|---|
 | 26.2 | vanilla Vulkan | yes | everything in this doc |
 | 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water and shadow programs (shaders-allvk2, not run in game yet); entity/hand/sky/weather/particle programs not yet (the game draws those) |
-| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | screen passes only (composite/deferred/final, shaders-allvk2, not run in game yet). Terrain/shadow/entity programs aren't wired, so a real pack is refused unless Run Partial Packs is on, and then its G-buffer inputs are empty. Refused without Velo's Vulkan |
+| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | screen passes + terrain, water and shadow programs through Velo-VK's SodiumTerrain (shaders-allvk3, not run in game yet); entity/hand/sky/weather programs not yet (the game draws those). Refused without Velo's Vulkan |
 | 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | no | no (Velo-VK has the MRT/float extension; the runtime isn't ported - Yarn names) |
 | 1.21.1-1.21.10 | VulkanMod mode only | no | no |
 
@@ -134,16 +134,28 @@ Below 26.2 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) explain
   types (GpuFormat, BindGroupLayout, ColorTargetState, RenderPipeline builder, GpuDevice/RenderSystem/CommandEncoder/
   RenderPass calls, MappableRingBuffer mapping) point at stand-ins in `shaderpack/java261/.../runtime/compat` that run on
   26.1's API + VeloVkExtras; three 26.1 call renames are in the same file. PackTerrain/PackShadow/PackEntities are stand-ins
-  there (PackGpu.GEOMETRY = false). Frame hooks: `VkPackFramesMixin` (26.1 only) calls VeloShaderPasses' 26.1 branch
+  there (PackEntities still is; PackGpu.GEOMETRY = true since shaders-allvk3). Frame hooks: `VkPackFramesMixin` (26.1 only) calls VeloShaderPasses' 26.1 branch
   (light after the level, afterHand, catch-up before the outline) and captures the sky state for the sun uniforms.
   `PackGpu.available()/UNAVAILABLE`: a pack is refused without Velo's Vulkan renderer.
 - For shaders-r5: new shared-code rules - `PackGpu.mainFormat()` instead of the main target's `getFormat()`;
   `PackGpu.available()` is checked before install. New 26.2 API in shared runtime files needs a compat stand-in (or a
   PackGpu call) for 26.1, and `:26.1:compileDevJava` joins the merge check. r5's raw-Vulkan files (PackVk & co) would need
   Velo-VK's VkCore on 26.1 - exclude them there with stand-ins like on 26.3.
-- Next steps: terrain via Velo-VK's SodiumTerrain (it already draws Sodium 0.8's meshes with its own pipelines - a pack
-  G-buffer pass = `openPass` + the pack's wrapped terrain program as SodiumTerrain's pipeline), then the shadow pass the same
-  way; Velo Shaders (built-in pack of 26.2 core shaders) needs its own 26.1 resource pack. 1.21.11: same compat approach plus
+- Terrain/water/shadow on 26.1 (shaders-allvk3): `SodiumTerrain.PackPrograms` (vulkan/java261) - the pack runtime hands
+  Velo-VK's Sodium 0.8 terrain {vertex, fragment} per pass (26.2's TerrainWrapper over Sodium 0.8's own `chunk_vertex.glsl`
+  + `chunk_matrices.glsl`, `#define USE_VERTEX_COMPRESSION`; region offset/time stay loose uniforms, SodiumTerrain makes
+  them push constants), the colour targets per pass (main colour + G-buffer, several attachments in one dynamic rendering)
+  and its samplers/blocks by name (recorded through compat `RenderPass.recorder`). Shadow: `VeloShadowSodiumMixin`'s 26.1
+  branch (RenderSectionManager.renderLayer HEAD, solid layer) redraws Sodium's meshes from `VeloShadowLists` (26.1 branch)
+  with the pack's shadow matrices while `SodiumTerrain.shadowPass` is set: the shadow program draws into shadowcolor0/1 +
+  shadowtex0 (the wrapper's z remap is dropped - Velo-VK remaps GL depth itself), nothing else is drawn in that pass.
+  `VeloShadowTargetMixin` 26.1 branch: own batches, no block-face culling in the shadow pass. Face/material codes: the
+  Sodium vertex mixins (VeloFoliage/VeloFluid/VeloBlockRenderContextAccessor) now apply on 26.1 too (Sodium 0.8 has the
+  same BlockRenderer/DefaultFluidRenderer shape). Offline (`VKT`: wrapper -> SodiumTerrain's loose-to-block -> Velo-VK
+  ShaderTranslator -> shaderc) over 14 packs: terrain/water 30/39, shadow 12/12; the 9 failures are already in the pack
+  translator's output (Bliss `FlatNormals` and SDV `noisetex` declarations missing, Nostalgia/VanillaPlus `textureGather` on a
+  plain sampler2D) - translator-side, same on 26.2.
+- Next: Velo Shaders (built-in pack of 26.2 core shaders) needs its own 26.1 resource pack. 1.21.11: same compat approach plus
   Yarn renames for the net.minecraft names.
 
 How the shared code reaches 26.3 (so translator/runtime work on 26.2 carries over without a second copy):

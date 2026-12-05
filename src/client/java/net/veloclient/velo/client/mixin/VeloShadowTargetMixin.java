@@ -197,6 +197,31 @@ public abstract class VeloShadowTargetMixin {
 		}
 	}
 }
+*///?} else if >=26.1 {
+/*@Mixin(value = net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer.class, remap = false)
+public abstract class VeloShadowTargetMixin {
+
+	// 26.1 (Sodium 0.8): the shadow pass draws its own section list, so it must not use (or refill) the camera's batches;
+	// Velo's Vulkan terrain picks the shadow targets and program itself (SodiumTerrain.shadowPass).
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/gl/device/CommandList;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/blaze3d/textures/GpuSampler;)V", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/region/RenderRegion;getCachedBatch(Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;)Lnet/caffeinemc/mods/sodium/client/gl/device/MultiDrawBatch;"),
+			require = 1)
+	private net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch velo$shadowBatch(
+			net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion region,
+			net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass pass,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch> original) {
+		if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering) {
+			return net.veloclient.velo.client.modules.rendering.VeloShadowLists.INSTANCE.batch(region, pass);
+		}
+		return original.call(region, pass);
+	}
+
+	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/gl/device/CommandList;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/blaze3d/textures/GpuSampler;)V", at = @org.spongepowered.asm.mixin.injection.At(value = "FIELD",
+			target = "Lnet/caffeinemc/mods/sodium/client/gui/SodiumOptions$PerformanceSettings;useBlockFaceCulling:Z"), require = 1)
+	private boolean velo$allFacesForShadows(boolean original) {
+		return original && !net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering;
+	}
+}
 *///?} else {
 @Mixin(targets = "net.minecraft.client.Minecraft")
 public abstract class VeloShadowTargetMixin {

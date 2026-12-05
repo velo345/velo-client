@@ -52,7 +52,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboEntityNameTagMixin", "TurboFontPrepareMixin", "TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
 			"TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboPacketHandleInvoker", "TurboFarmItemTickMixin",
 			"TurboFarmLightMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
-			"TurboExplosionMergeMixin");
+			"TurboExplosionMergeMixin",
+			// 2026-12-05: shader packs on 26.1 need the face codes in Sodium 0.8's vertices (same BlockRenderer/DefaultFluidRenderer shape)
+			"VeloFoliageSodiumMixin", "VeloFluidSodiumMixin", "VeloBlockRenderContextAccessor",
+			// and its shadow program: Sodium 0.8's meshes once more (RenderSectionManager.renderLayer, DefaultChunkRenderer batches)
+			"VeloShadowSodiumMixin", "VeloShadowTargetMixin");
 
 	private boolean hasVulkan;
 	private boolean renderPearl;

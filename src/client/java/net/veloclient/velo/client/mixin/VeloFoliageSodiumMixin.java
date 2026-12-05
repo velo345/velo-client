@@ -2,7 +2,7 @@ package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.Material;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
@@ -37,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Clear glass also moves to the translucent pass, so the whole pane - not just its streaks - can reflect the sky.
  */
 @Pseudo
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(value = BlockRenderer.class, remap = false)
 public abstract class VeloFoliageSodiumMixin {
 

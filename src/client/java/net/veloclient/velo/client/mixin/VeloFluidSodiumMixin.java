@@ -2,7 +2,7 @@ package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.DefaultFluidRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
 import net.minecraft.tags.FluidTags;
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * lava get their own procedural look, and flowing water streams the way Minecraft says it flows.
  */
 @Pseudo
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(value = DefaultFluidRenderer.class, remap = false)
 public abstract class VeloFluidSodiumMixin {
 
