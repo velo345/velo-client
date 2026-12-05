@@ -125,6 +125,15 @@ public final class VeloServerApp {
 		SocialRoutes.register(server, registry, social);
 		PartyService parties = new PartyService(social);
 		PartyRoutes.register(server, registry, social, parties);
+		// Party voice: encrypted Opus over UDP (VELO_VOICE_PORT, default 25600/udp), keys exchanged over this HTTPS API.
+		VoiceService voice = new VoiceService(social, parties, staff, dataDir, envOr("VELO_VOICE_HOST", envOr("VELO_RELAY_HOST", "api.velo-client.com")),
+				Integer.parseInt(envOr("VELO_VOICE_PORT", "25600")));
+		VoiceRoutes.register(server, registry, social, voice);
+		try {
+			new VoiceRelay(voice, Integer.parseInt(envOr("VELO_VOICE_PORT", "25600"))).start();
+		} catch (IOException e) {
+			System.out.println("[voice] Couldn't start the party voice relay: " + e.getMessage());
+		}
 		ReportService reportService = new ReportService(dataDir);
 		store.setPartnerCodes(new net.veloclient.server.store.PartnerCodes(dataDir));
 		StoreRoutes.register(server, registry, store, dataDir);

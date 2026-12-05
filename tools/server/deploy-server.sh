@@ -59,6 +59,7 @@ echo "health:   $(curl -fsS http://127.0.0.1:8787/v1/health)"
 echo "partners: $(curl -fsS http://127.0.0.1:8787/v1/partners)"
 echo "worlds:   $(curl -fsS http://127.0.0.1:8787/v1/worlds/public)"
 ss -ltn | grep -q ':25600 ' && echo "relay:    listening on 25600" || echo "relay:    NOT listening"
+ss -lun | grep -q ':25600 ' && echo "voice:    listening on 25600/udp" || echo "voice:    NOT listening"
 tail -n 5 /var/log/nginx/error.log 2>/dev/null || true
 rm -f /tmp/velo-server.jar /tmp/velo.conf /tmp/firewall.nft /tmp/clip.js /tmp/velo-library.conf /tmp/velo-library-proxy.conf
 REMOTE

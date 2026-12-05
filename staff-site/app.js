@@ -1588,7 +1588,7 @@ function playerCard(p, refresh) {
 }
 
 function banDialog(p, refresh) {
-	const services = [["friends", "Friends & messages"], ["parties", "Parties"], ["capes", "Custom cloaks"], ["network", "Whole Velo Network (sign-in refused)"]];
+	const services = [["friends", "Friends & messages"], ["parties", "Parties"], ["voice", "Party voice chat"], ["capes", "Custom cloaks"], ["network", "Whole Velo Network (sign-in refused)"]];
 	const checks = services.map(([v, l]) => h("label", { class: "check" }, h("input", { type: "checkbox", value: v, checked: v !== "network" && v !== "capes" }), l));
 	const days = h("select", {}, [[1, "1 day"], [3, "3 days"], [7, "7 days"], [30, "30 days"], [0, "Permanent"]].map(([d, l]) => h("option", { value: d, selected: d === 7 }, l)));
 	const reason = h("input", { placeholder: "Reason (the player sees it)", maxlength: 200 });
