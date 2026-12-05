@@ -114,10 +114,69 @@ package net.veloclient.velo.client.modules.rendering;
 		}
 	}
 }
-*///?} else {
+*///?} else if >=26.1 {
+/*// 26.1: Velo Shaders' screen passes (VeloShaderPasses) ask whether a chain is loaded, as on 26.2
 public final class VeloShaderCompat {
 
 	private VeloShaderCompat() {
 	}
+
+	private static java.lang.reflect.Field cacheField;
+	private static java.lang.reflect.Field configsField;
+	private static boolean reflectionFailed;
+
+	public static boolean postChainLoaded(net.minecraft.resources.Identifier id) {
+		if (reflectionFailed) {
+			return !net.veloclient.velo.client.util.ClientCompat.reloadingResources();
+		}
+		try {
+			Object shaders = net.minecraft.client.Minecraft.getInstance().getShaderManager();
+			if (cacheField == null) {
+				cacheField = net.minecraft.client.renderer.ShaderManager.class.getDeclaredField("compilationCache");
+				cacheField.setAccessible(true);
+			}
+			Object cache = cacheField.get(shaders);
+			if (cache == null) {
+				return false;
+			}
+			if (configsField == null) {
+				configsField = cache.getClass().getDeclaredField("configs");
+				configsField.setAccessible(true);
+			}
+			var configs = (net.minecraft.client.renderer.ShaderManager.Configs) configsField.get(cache);
+			return configs != null && configs.postChains().containsKey(id);
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			reflectionFailed = true;
+			net.veloclient.velo.VeloClient.LOGGER.warn("Velo Shaders: can't read the shader manager's state", e);
+			return !net.veloclient.velo.client.util.ClientCompat.reloadingResources();
+		}
+	}
 }
-//?}
+*///?} else if >=1.21.11 {
+// 1.21.11: the shader loader's names are obfuscated at runtime - a chain counts as loaded when Velo Shaders' pack is
+// selected and no reload runs (the pack's chains load with it)
+public final class VeloShaderCompat {
+
+	private VeloShaderCompat() {
+	}
+
+	public static boolean postChainLoaded(net.minecraft.util.Identifier id) {
+		var client = net.minecraft.client.MinecraftClient.getInstance();
+		if (client == null || client.getResourcePackManager() == null || net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
+			return false;
+		}
+		for (String pack : client.getResourcePackManager().getEnabledIds()) {
+			if (pack.contains(VeloShadersModule.PACK_NAME)) {
+				return true;
+			}
+		}
+		return false;
+	}
+}
+//?} else {
+/*public final class VeloShaderCompat {
+
+	private VeloShaderCompat() {
+	}
+}
+*///?}

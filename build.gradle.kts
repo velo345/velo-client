@@ -114,10 +114,7 @@ if (sc.current.version == "26.2") {
 if (sc.current.version == "26.3") {
 	val renameFile = rootProject.file("shaderpack/renames-26.3.txt")
 	val shaderpack263 = tasks.register<Sync>("shaderpackSources263") {
-		from(rootProject.file("shaderpack/java")) {
-			// 26.2-only hooks with a stand-in in shaderpack/java263
-			exclude("**/runtime/PackEntities.java")
-		}
+		from(rootProject.file("shaderpack/java"))
 		into(layout.buildDirectory.dir("generated/shaderpack263"))
 		inputs.file(renameFile)
 		val renames = renameFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
@@ -131,7 +128,7 @@ if (sc.current.version == "26.3") {
 // 26.1 has no Vulkan of its own: the packs run on Velo's Vulkan device (vulkan/java261, VeloVkExtras for float targets and
 // several targets per pass). The shared tree is compiled from a copy whose 26.2-only types (GpuFormat, BindGroupLayout,
 // ColorTargetState, the pipeline builder, pass/encoder/device calls) point at stand-ins in shaderpack/java261/.../compat,
-// per shaderpack/renames-26.1.txt. Terrain, shadow and entity programs have stand-ins there too (not wired yet).
+// per shaderpack/renames-26.1.txt. Terrain/shadow (SodiumTerrain) and entity programs (VeloVkExtras.passHook) run on Velo's Vulkan.
 if (sc.current.version == "26.1") {
 	val renameFile = rootProject.file("shaderpack/renames-26.1.txt")
 	val shaderpack261 = tasks.register<Sync>("shaderpackSources261") {
@@ -147,6 +144,39 @@ if (sc.current.version == "26.1") {
 	}
 	dev.java.srcDir(shaderpack261)
 	dev.java.srcDir(rootProject.file("shaderpack/java261"))
+}
+// 1.21.11 (Yarn names, Velo's Vulkan in vulkan/java): the shared tree plus 26.1's stand-ins (shaderpack/java261: terrain and
+// shadow on SodiumTerrain) renamed by shaderpack/renames-1.21.11.txt (26.1's compat renames, then Mojang -> Yarn names for
+// the game's classes and calls), and 1.21.11's own stand-ins written in Yarn (shaderpack/java1211, not renamed; a file
+// there replaces the one of the same name).
+if (sc.current.version == "1.21.11") {
+	val renameFile = rootProject.file("shaderpack/renames-1.21.11.txt")
+	val own1211 = rootProject.file("shaderpack/java1211")
+	val shaderpack1211 = tasks.register<Sync>("shaderpackSources1211") {
+		val renames = renameFile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.trim().split(Regex("\\s+")) }
+				.sortedByDescending { it[0].length }
+				.map {
+					val word = { c: Char -> c.isLetterOrDigit() || c == '_' }
+					Regex((if (word(it[0].first())) "(?<![A-Za-z0-9_])" else "") + Regex.escape(it[0])
+							+ (if (word(it[0].last())) "(?![A-Za-z0-9_])" else "")) to it[1]
+				}
+		val replaced = own1211.walkTopDown().filter { it.isFile }.map { it.relativeTo(own1211).invariantSeparatorsPath }.toSet()
+		from(rootProject.file("shaderpack/java")) {
+			exclude("**/runtime/PackEntities.java", "**/runtime/PackTerrain.java", "**/runtime/PackShadow.java")
+			exclude { it.relativePath.pathString in replaced }
+			filter { line: String -> renames.fold(line) { acc, (from, to) -> from.replace(acc, to) } }
+		}
+		from(rootProject.file("shaderpack/java261")) {
+			exclude("**/runtime/compat/**")
+			exclude { it.relativePath.pathString in replaced }
+			filter { line: String -> renames.fold(line) { acc, (from, to) -> from.replace(acc, to) } }
+		}
+		from(own1211)
+		into(layout.buildDirectory.dir("generated/shaderpack1211"))
+		inputs.file(renameFile)
+		inputs.dir(own1211)
+	}
+	dev.java.srcDir(shaderpack1211)
 }
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }
@@ -276,6 +306,25 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version == "1.21.4") {
 		exclude("assets/velo-client/post_effect/**")
 		exclude("assets/velo-client/shaders/post/**")
+	}
+	// Velo Shaders on 26.1 and 1.21.11: the screen passes only (grade, and the light chain without shadow maps) - post chains,
+	// post shaders and includes are the same there as on 26.2 - as their own built-in pack, without the 26.2 pack's core and
+	// Sodium shader overrides (written for 26.2's shader interfaces)
+	if (sc.current.version == "26.1" || sc.current.version == "1.21.11") {
+		val packFormat = if (sc.current.version == "26.1") "84" else "75"
+		inputs.property("veloShadersPostFormat", packFormat)
+		from(rootProject.file("src/client/resources/resourcepacks/velo_shaders_26_2")) {
+			include("assets/minecraft/post_effect/**", "assets/minecraft/shaders/post/**", "assets/velo-client/textures/effect/**", "pack.mcmeta")
+			include(listOf("globals", "velo_lib", "velo_post", "velo_depth").map { "assets/minecraft/shaders/include/$it.glsl" })
+			filesMatching("pack.mcmeta") {
+				filter { line: String -> line.replace(Regex("\"(min|max)_format\": \\d+"), "\"$1_format\": $packFormat") }
+			}
+			into("resourcepacks/velo_shaders_post")
+		}
+		// 1x1 stand-ins for the sun shadow maps the light chain names (no shadow map here: the chain reads it as unused)
+		from(rootProject.file("shaderpack/velo_shaders_post")) {
+			into("resourcepacks/velo_shaders_post")
+		}
 	}
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {
