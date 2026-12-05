@@ -141,6 +141,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 				renderer.beforeTranslucent(encoder, color, depth);
 			}
 			renderer.prepareGeometryReads(encoder, k.program);
+			renderer.trace("terrain pass " + (k.translucent ? "translucent " : "opaque ") + k.program.name());
 			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack terrain");
 			for (int b : k.program.drawBuffers()) {
 				d.withColorAttachment(b == 0 ? color : renderer.writeViewForGeometry(b));

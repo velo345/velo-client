@@ -166,7 +166,7 @@ public final class LoadedPack {
 	/** Geometry programs that run on Vulkan besides terrain and water (the game's own entities, block entities ...). */
 	public static final java.util.Set<String> RUNNING = java.util.Set.of("gbuffers_entities", "gbuffers_entities_translucent", "gbuffers_block",
 			"gbuffers_block_translucent", "gbuffers_armor_glint", "gbuffers_spidereyes", "gbuffers_weather", "gbuffers_particles",
-			"gbuffers_particles_translucent");
+			"gbuffers_particles_translucent", "gbuffers_skybasic", "gbuffers_skytextured");
 	/**
 	 * Geometry programs that only draw when something of their kind is on screen (rain, lightning, outlines ...): a
 	 * buffer only they fill stays clear without them - what the pack itself sees when none is there.
@@ -353,8 +353,8 @@ public final class LoadedPack {
 
 	/** One line for the menu / log. */
 	public String summary() {
-		String terrain = geometryProgram(TERRAIN_CHAIN.toArray(new String[0])) != null ? ", terrain, water, entity, weather + particle programs" : ", no terrain program";
+		String terrain = geometryProgram(TERRAIN_CHAIN.toArray(new String[0])) != null ? ", terrain, water, entity, hand, sky, weather + particle programs" : ", no terrain program";
 		String shadow = geometryProgram("shadow") != null ? ", shadows" : "";
-		return name + ": " + status + " (" + passes.size() + " screen passes" + terrain + shadow + "; sky, hand and clouds are drawn by the game)" + (reason == null ? "" : " - " + reason);
+		return name + ": " + status + " (" + passes.size() + " screen passes" + terrain + shadow + "; clouds are drawn by the game)" + (reason == null ? "" : " - " + reason);
 	}
 }

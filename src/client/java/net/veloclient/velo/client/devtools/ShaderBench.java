@@ -104,6 +104,20 @@ public final class ShaderBench {
 							}
 							continue;
 						}
+						if (c.trim().startsWith("!waypoint:")) {
+							// !waypoint:<dx>:<dz> - a Velo waypoint (beam drawn through walls = the always-on-top pass, VELO-253)
+							String[] a = c.trim().split(":");
+							var p = client.player;
+							String world = net.veloclient.velo.client.waypoints.WaypointManager.currentWorldKey();
+							String dim = net.veloclient.velo.client.util.ClientCompat.dimensionId();
+							if (p != null && world != null && dim != null) {
+								net.veloclient.velo.client.waypoints.WaypointManager.add(new net.veloclient.velo.client.waypoints.Waypoint("Bench",
+										world, dim, Math.floor(p.getX() + Double.parseDouble(a[1])) + 0.5, Math.floor(p.getY()),
+										Math.floor(p.getZ() + Double.parseDouble(a[2])) + 0.5, 0xFF55CCFF,
+										net.veloclient.velo.client.waypoints.WaypointIcons.NONE));
+							}
+							continue;
+						}
 						command(client, "execute as @s at @s run " + c.trim());
 					}
 				}
@@ -167,6 +181,8 @@ public final class ShaderBench {
 		});
 		return list;
 	}
+
+	private static String lastPack;
 
 	// The config without its "!..." switches and "#n" A/B phase.
 	private static String bare(String config) {
@@ -235,13 +251,20 @@ public final class ShaderBench {
 			return;
 		}
 		if (config.equals("off")) {
+			lastPack = null;
 			module.get().setEnabled(false);
 			net.veloclient.velo.module.ModuleRegistry.get("shader-packs").ifPresent(m -> m.setEnabled(false));
 			on[0] = false;
 			return;
 		}
 		if (config.startsWith("pack=")) {
-			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "loading";
+			String packName = config.substring(5).split("\\+")[0];
+			boolean partial = java.util.Arrays.asList(config.substring(5).split("\\+")).contains("partial");
+			// re-picking the running pack (only the view changes) doesn't reload it
+			if (!(packName + partial).equals(lastPack) || !"running".equals(net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState)) {
+				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "loading";
+			}
+			lastPack = packName + partial;
 			// pack=<folder or zip in shaderpacks/>[+partial]: the experimental Shader Packs module instead of Velo Shaders
 			var packs = net.veloclient.velo.module.ModuleRegistry.get("shader-packs");
 			if (packs.isEmpty()) {
@@ -266,7 +289,8 @@ public final class ShaderBench {
 			}
 			choice(packs.get(), "Pack", p[0]);
 			packs.get().setEnabled(true);
-			on[0] = true;
+			// on[0] = Velo Shaders on: a Velo config after a pack turns them on again (which turns the pack off)
+			on[0] = false;
 			return;
 		}
 		String[] parts = config.split("/");

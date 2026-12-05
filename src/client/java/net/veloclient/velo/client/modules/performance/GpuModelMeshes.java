@@ -175,7 +175,9 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		// Velo Shaders replace the entity shaders the GPU path compiles against (their inputs don't match): the normal path then
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -559,6 +561,10 @@ public final class GpuModelMeshes {
 			twin = twin(vanilla, glint);
 			var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(twin);
 			if (compiled == null || !compiled.isValid()) {
+				if (veloShadersLoaded()) {
+					// Velo Shaders' entity shaders are loaded (the module is switching): the normal path until the next reload
+					return noKind(type, "Velo Shaders' entity shaders");
+				}
 				throw new IllegalStateException("Velo GPU entity pipeline for " + vanilla.getLocation() + " doesn't compile");
 			}
 			TWINS.put(vanilla, twin);
@@ -569,6 +575,16 @@ public final class GpuModelMeshes {
 		k.sorted = type.sortOnUpload();
 		k.id = nextKindId++;
 		return k;
+	}
+
+	// The built-in Velo Shaders pack is part of the loaded resources (its entity shaders replace the ones the twins compile against)
+	private static boolean veloShadersLoaded() {
+		try {
+			return net.veloclient.velo.client.modules.rendering.VeloShaderCompat.postChainLoaded(
+					net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders"));
+		} catch (RuntimeException e) {
+			return false;
+		}
 	}
 
 	private static Kind noKind(net.minecraft.client.renderer.rendertype.RenderType type, String why) {
@@ -1324,7 +1340,9 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		// Velo Shaders replace the entity shaders the GPU path compiles against (their inputs don't match): the normal path then
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -1720,6 +1738,10 @@ public final class GpuModelMeshes {
 		}
 		var twin = twinOf(vanilla);
 		if (twin == null) {
+			if (veloShadersLoaded()) {
+				// Velo Shaders' entity shaders are loaded (the module is switching): the normal path until the next reload
+				return noKind(type, "Velo Shaders' entity shaders");
+			}
 			throw new IllegalStateException("Velo GPU entity pipeline for " + vanilla.getLocation() + " doesn't compile");
 		}
 		Kind k = new Kind();
@@ -1756,6 +1778,16 @@ public final class GpuModelMeshes {
 			TWINS.put(vanilla, twin);
 		}
 		return twin;
+	}
+
+	// The built-in Velo Shaders pack is part of the loaded resources (its entity shaders replace the ones the twins compile against)
+	private static boolean veloShadersLoaded() {
+		try {
+			return net.veloclient.velo.client.modules.rendering.VeloShaderCompat.postChainLoaded(
+					net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders"));
+		} catch (RuntimeException e) {
+			return false;
+		}
 	}
 
 	private static Kind noKind(net.minecraft.client.renderer.rendertype.RenderType type, String why) {
@@ -2522,7 +2554,7 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -3625,7 +3657,7 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities) {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {

@@ -36,6 +36,15 @@ package net.veloclient.velo.client.modules.rendering;
 
 	public static volatile PackHook packHook;
 
+	// VELO-253 (26.2): the level's depth, copied right before the always-on-top gizmo pass clears it (VeloShadersDepthKeepMixin)
+	public static com.mojang.blaze3d.pipeline.RenderTarget keptDepth;
+	public static boolean depthKept;
+
+	// true while a screen pass reads the level's depth after the level is drawn (Velo Shaders' light pass or a pack)
+	public static boolean needsLevelDepth() {
+		return packHook != null || (!failed && VeloShadersModule.lightActive());
+	}
+
 	public static void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
 		PackHook hook = packHook;
 		if (hook != null) {
@@ -46,6 +55,15 @@ package net.veloclient.velo.client.modules.rendering;
 	public static void light(net.minecraft.client.renderer.feature.FeatureRenderDispatcher features,
 			net.minecraft.client.renderer.state.GameRenderState gameState, com.mojang.blaze3d.pipeline.RenderTarget main,
 			com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {
+		if (depthKept) {
+			// gizmos drawn through walls cleared the depth: the screen passes get the level's depth back
+			depthKept = false;
+			try {
+				main.copyDepthFrom(keptDepth);
+			} catch (RuntimeException e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("Velo Shaders: restoring the level depth failed", e);
+			}
+		}
 		PackHook hook = packHook;
 		if (hook != null && hook.render(main)) {
 			return;

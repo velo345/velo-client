@@ -645,6 +645,12 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	@Override
 	public void onEnable() {
 		active = true;
+		// Velo Shaders and a shader pack can't both own the frame: the pack steps aside (dev builds only have one)
+		net.veloclient.velo.module.ModuleRegistry.get("shader-packs").ifPresent(m -> {
+			if (m.isEnabled()) {
+				m.setEnabled(false);
+			}
+		});
 		syncPack(true);
 		rebuildForFaceCodes();
 	}

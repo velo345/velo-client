@@ -41,6 +41,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	private PackRenderer pending;
 	private long pendingStart;
 	private long longestStepNanos;
+	private long createNanos;
 	private volatile boolean prewarmDone;
 	private volatile int prewarmTotal;
 	private final java.util.concurrent.atomic.AtomicInteger prewarmCount = new java.util.concurrent.atomic.AtomicInteger();
@@ -97,6 +98,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 	@Override
 	public void onDisable() {
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.spirvCache = null;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = null;
 		loadToken++;
 		loaded = null;
 		VeloShaderPasses.packHook = null;
@@ -222,7 +224,8 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 					pendingStart = System.nanoTime();
 					long t = System.nanoTime();
 					pending = PackRenderer.create(pack);
-					longestStepNanos = System.nanoTime() - t;
+					createNanos = System.nanoTime() - t;
+					longestStepNanos = 0;
 					startPrewarm(pending, pack, loadToken);
 					return false;
 				}
@@ -236,6 +239,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 					status = "Preparing " + pack.name + ": " + pending.pipelinesLeft() + " pipelines left";
 					return false;
 				}
+				String slowest = pending.slowestPipeline();
 				renderer = pending;
 				pending = null;
 				spirv().releaseMemory();
@@ -248,9 +252,9 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = renderer.terrain();
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities = renderer.entities();
 				status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();
-				VeloClient.LOGGER.info("Shader packs: {} ready after {} ms ({} of {} programs compiled now, the rest from the cache; longest "
-						+ "render-thread step {} ms)", pack.name, (System.nanoTime() - pendingStart) / 1_000_000, prewarmCompiled, prewarmTotal,
-						longestStepNanos / 1_000_000);
+				VeloClient.LOGGER.info("Shader packs: {} ready after {} ms ({} of {} programs compiled now, the rest from the cache; render "
+						+ "thread: creating it {} ms, longest pipeline step {} ms, slowest pipeline {})", pack.name, (System.nanoTime() - pendingStart) / 1_000_000,
+						prewarmCompiled, prewarmTotal, createNanos / 1_000_000, longestStepNanos / 1_000_000, slowest);
 			}
 			renderer.render(main);
 			return true;

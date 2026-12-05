@@ -127,7 +127,7 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -954,7 +954,7 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -1760,7 +1760,7 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -2405,7 +2405,7 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {

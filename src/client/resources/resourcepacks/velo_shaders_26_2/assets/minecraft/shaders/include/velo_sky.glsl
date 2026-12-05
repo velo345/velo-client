@@ -37,15 +37,23 @@ float velo_noise(vec2 p) {
             mix(velo_hash2(i + vec2(0.0, 1.0)), velo_hash2(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-float velo_fbm(vec2 p) {
+float velo_fbm_n(vec2 p, int octaves) {
     float v = 0.0;
     float a = 0.5;
     for (int i = 0; i < 5; i++) {
+        if (i >= octaves) {
+            break;
+        }
         v += velo_noise(p) * a;
         p = p * 2.03 + vec2(1.7, 9.2);
         a *= 0.5;
     }
-    return v;
+    // Same range as the full 5 octaves, so fewer octaves (Low) keep the sky's brightness.
+    return v * (0.96875 / (1.0 - exp2(-float(min(octaves, 5)))));
+}
+
+float velo_fbm(vec2 p) {
+    return velo_fbm_n(p, 5);
 }
 
 // The night sky turns with the sun (Minecraft's stars rotate about the Z axis).
@@ -133,9 +141,11 @@ vec3 velo_milky_way_glow(vec3 dir, float night) {
     vec2 uv = vec2(atan(dot(d, t), dot(d, cross(bandNormal, t))), h) * vec2(2.2, 7.0);
     float core = exp(-h * h * 40.0);
     float wide = exp(-h * h * 9.0);
-    float clouds = velo_fbm(uv * 1.3 + 4.0);
-    float dust = smoothstep(0.45, 0.75, velo_fbm(uv * 2.6 + 17.0)) * exp(-h * h * 60.0);
-    vec3 nebula = mix(vec3(0.26, 0.36, 0.78), vec3(0.62, 0.42, 0.78), velo_fbm(uv * 0.8 + 9.0) * 0.7);
+    // Low: three octaves instead of five (the finest two are a few % of the glow; the band is most of the sky cost)
+    int octaves = velo_low() ? 3 : 5;
+    float clouds = velo_fbm_n(uv * 1.3 + 4.0, octaves);
+    float dust = smoothstep(0.45, 0.75, velo_fbm_n(uv * 2.6 + 17.0, octaves)) * exp(-h * h * 60.0);
+    vec3 nebula = mix(vec3(0.26, 0.36, 0.78), vec3(0.62, 0.42, 0.78), velo_fbm_n(uv * 0.8 + 9.0, octaves) * 0.7);
     nebula = mix(nebula, vec3(1.0, 0.82, 0.62), core * 0.5);
     vec3 glow = nebula * (wide * 0.35 + core * 0.9) * (0.4 + clouds * 1.1) * (1.0 - dust * 0.85);
     // dense faint stars inside the band

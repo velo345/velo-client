@@ -105,6 +105,7 @@ public final class PackRenderer implements AutoCloseable {
 	private PackEntities entities;
 	/** Between the first terrain pass and the end of the level: world draws of entities may use the pack's programs. */
 	private boolean levelActive;
+	private long begunFrame = -1;
 	/** Dev: -Dvelo.packView=<buffer>@<pass|gbuffers|end> shows that colortex as it was at that point (pack debugging). */
 	private GpuTexture viewTex;
 	private GpuTextureView viewTexView;
@@ -240,7 +241,15 @@ public final class PackRenderer implements AutoCloseable {
 		long start = System.nanoTime();
 		while (!toCompile.isEmpty()) {
 			RenderPipeline p = toCompile.poll();
-			if (!device.precompilePipeline(p, shaderSource).isValid()) {
+			long t = System.nanoTime();
+			boolean valid = device.precompilePipeline(p, shaderSource).isValid();
+			t = System.nanoTime() - t;
+			if (t > slowestPipelineNanos) {
+				// diagnostics: the slowest single pipeline (the first pick of a big pack in a session: one ~1-2 s step)
+				slowestPipelineNanos = t;
+				slowestPipeline = p.getLocation().getPath();
+			}
+			if (!valid) {
 				if (entityPipelines.contains(p) && entities != null) {
 					entities.drop(p);
 				} else {
@@ -259,6 +268,14 @@ public final class PackRenderer implements AutoCloseable {
 			}
 		}
 		return toCompile.isEmpty();
+	}
+
+	private long slowestPipelineNanos;
+	private String slowestPipeline = "-";
+
+	/** Diagnostics for the ready log: the slowest pipeline and how long it took. */
+	public String slowestPipeline() {
+		return slowestPipeline + " " + slowestPipelineNanos / 1_000_000 + " ms";
 	}
 
 	public int pipelinesLeft() {
@@ -344,6 +361,7 @@ public final class PackRenderer implements AutoCloseable {
 
 	/** Clears this frame's buffers before the first geometry pass (the screen passes then don't clear them again). */
 	void clearBuffers(CommandEncoder encoder) {
+		trace("clearBuffers");
 		for (Buffer b : buffers.values()) {
 			if (b.clearEachFrame && b.index != 0 && b.tex[b.current] != null) {
 				clear(encoder, b, b.current);
@@ -619,6 +637,11 @@ public final class PackRenderer implements AutoCloseable {
 	 * pack's begin/prepare passes - packs expect them before their geometry.
 	 */
 	void beforeTerrain(CommandEncoder encoder, int w, int h) {
+		// once per frame: the pack's sky programs (before the terrain) or the first terrain pass, whichever comes first
+		if (begunFrame == frame) {
+			return;
+		}
+		begunFrame = frame;
 		GpuDevice device = RenderSystem.getDevice();
 		ensurePipelines(device);
 		beginFrameIfNeeded(w, h);
@@ -632,6 +655,7 @@ public final class PackRenderer implements AutoCloseable {
 	 * opaque world (colortex0 = the main target there and back again, so water draws over the deferred result).
 	 */
 	void beforeTranslucent(CommandEncoder encoder, GpuTextureView mainColor, GpuTextureView mainDepth) {
+		trace("beforeTranslucent");
 		GpuDevice device = RenderSystem.getDevice();
 		beginFrameIfNeeded(mainColor.getWidth(0), mainColor.getHeight(0));
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
@@ -680,6 +704,19 @@ public final class PackRenderer implements AutoCloseable {
 			pass.setUniform("VeloDepthConv", ubo.currentBuffer());
 			pass.bindTexture("McDepth", mcDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.draw(3, 1, 0, 0);
+		}
+	}
+
+	// Dev: -Dvelo.packTrace=true logs the order of one frame (300): stages, buffer sides, geometry reads
+	private static final boolean TRACE = Boolean.getBoolean("velo.packTrace");
+
+	void trace(String what) {
+		if (TRACE && frame == 300) {
+			StringBuilder sides = new StringBuilder();
+			for (Buffer b : buffers.values()) {
+				sides.append(' ').append(b.index).append(':').append(b.current);
+			}
+			VeloClient.LOGGER.info("Shader packs trace: {} |{}", what, sides);
 		}
 	}
 
@@ -734,6 +771,7 @@ public final class PackRenderer implements AutoCloseable {
 					b.current = 1 - b.current;
 				}
 			}
+			trace("ran " + name);
 			debugPoint(encoder, name);
 		}
 	}
@@ -906,6 +944,9 @@ public final class PackRenderer implements AutoCloseable {
 			int index = Integer.parseInt(c.substring(8));
 			Buffer b = buffers.get(index);
 			view = stage.equals("gbuffers") && geometryReadsCopy.contains(index) ? b.view[1 - b.current] : b.view[b.current];
+			if (stage.equals("gbuffers")) {
+				trace("geometry reads " + s.name() + " = colortex" + index + " side " + (view == b.view[0] ? 0 : 1));
+			}
 			if (PackFormats.isInteger(b.format)) {
 				sampler = nearest;
 			}
