@@ -201,6 +201,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook, SodiumTerrain.PackPro
 			recorder.setUniform(TranslatedProgram.BLOCK_NAME, k.ubo.currentBuffer());
 		}
 		recorder.setUniform("VeloTerrainExtra", k.extra.currentBuffer());
+		renderer.storage().bind(recorder, tp);
 		var nearestMip = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
 		for (SamplerDecl s : tp.samplers()) {
 			switch (s.canonicalName()) {

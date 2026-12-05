@@ -34,7 +34,7 @@ public final class VkGpuDevice implements GpuDevice {
 
 	private static final int BUFFER_USAGE = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
 			| VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT
-			| VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+			| VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
 	final VkCore core;
 	final VkStream stream;
@@ -52,6 +52,9 @@ public final class VkGpuDevice implements GpuDevice {
 	final GpuBufferSlice zeroUniform;
 	final VkRenderPassImpl.Texture blank;
 	final VkRenderPassImpl.Texture blankCube;
+	/** Shader packs: a 3D sampler and a storage image nothing was bound to. */
+	final VkRenderPassImpl.Texture blankVolume;
+	final VkGpuTextureView blankStorage;
 	final long maxUniformRange;
 
 	public VkGpuDevice(long window, ShaderSourceGetter shaderSources, boolean vsync, Path cacheDir) {
@@ -75,6 +78,10 @@ public final class VkGpuDevice implements GpuDevice {
 				1, 1, 1, 1)), sampler);
 		blankCube = new VkRenderPassImpl.Texture(whole(createTexture("Velo blank cube",
 				GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_CUBEMAP_COMPATIBLE, TextureFormat.RGBA8, 1, 1, 6, 1)), sampler);
+		blankVolume = new VkRenderPassImpl.Texture(whole(createTexture("Velo blank volume", GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8,
+				VK_FORMAT_R8G8B8A8_UNORM, 4, 1, 1, 2, 1, 1, false)), sampler);
+		blankStorage = whole(createTexture("Velo blank storage", GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8,
+				VK_FORMAT_R8G8B8A8_UNORM, 4, 1, 1, 1, 1, 1, true));
 	}
 
 	private VkGpuTextureView whole(GpuTexture texture) {
@@ -159,6 +166,12 @@ public final class VkGpuDevice implements GpuDevice {
 	 */
 	VkGpuTexture createTexture(String label, int usage, TextureFormat format, int vkFormat, int texelSize, int width, int height,
 			int depthOrLayers, int mipLevels) {
+		return createTexture(label, usage, format, vkFormat, texelSize, width, height, 1, depthOrLayers, mipLevels, false);
+	}
+
+	/** {@code volumeDepth} > 1: a 3D image; {@code storage}: also a storage image (shader packs). */
+	VkGpuTexture createTexture(String label, int usage, TextureFormat format, int vkFormat, int texelSize, int width, int height,
+			int volumeDepth, int depthOrLayers, int mipLevels, boolean storage) {
 		if (mipLevels < 1 || depthOrLayers < 1) {
 			throw new IllegalArgumentException("A texture needs at least one level and layer");
 		}
@@ -173,11 +186,14 @@ public final class VkGpuDevice implements GpuDevice {
 		} else if ((usage & GpuTexture.USAGE_RENDER_ATTACHMENT) != 0) {
 			imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 		}
+		if (storage) {
+			imageUsage |= VK_IMAGE_USAGE_STORAGE_BIT;
+		}
 		int aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 		int layers = cube ? 6 : 1;
 		// OpenGL accepts more levels than the size has (the extra ones are empty); Vulkan doesn't
-		int levels = Math.min(mipLevels, 32 - Integer.numberOfLeadingZeros(Math.max(width, height)));
-		VkCore.Image image = core.createImage(width, height, vkFormat, imageUsage, levels, layers, cube);
+		int levels = volumeDepth > 1 ? 1 : Math.min(mipLevels, 32 - Integer.numberOfLeadingZeros(Math.max(width, height)));
+		VkCore.Image image = core.createImage(width, height, volumeDepth, vkFormat, imageUsage, levels, layers, cube);
 
 		// into the GENERAL layout, zeroed (contents are undefined in OpenGL; drivers there hand out zeros)
 		VkCommandBuffer commands = stream.beforeTransfer();

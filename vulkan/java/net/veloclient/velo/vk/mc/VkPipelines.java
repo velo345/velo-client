@@ -47,7 +47,7 @@ final class VkPipelines {
 	static final int DESCRIPTOR_STRIDE = 24;
 
 	enum Kind {
-		UNIFORM, TEXEL, SAMPLER
+		UNIFORM, TEXEL, SAMPLER, STORAGE_IMAGE, STORAGE_BUFFER
 	}
 
 	/** One vertex attribute of binding 0. */
@@ -55,7 +55,91 @@ final class VkPipelines {
 	}
 
 	/** What goes into binding {@code index}: looked up by {@code name} at draw time. */
-	record Binding(String name, Kind kind, int texelFormat, boolean cube, VkSlot slot) {
+	record Binding(String name, Kind kind, int texelFormat, boolean cube, VkSlot slot, boolean volume) {
+
+		Binding(String name, Kind kind, int texelFormat, boolean cube, VkSlot slot) {
+			this(name, kind, texelFormat, cube, slot, false);
+		}
+	}
+
+	/** A shader pack's compute program: its pipeline and bindings (looked up by name in the device's slots). */
+	final class ComputeCompiled {
+		Binding[] bindings = new Binding[0];
+		long setLayout;
+		long layout;
+		long template;
+		long pipeline;
+		long module;
+
+		void destroy() {
+			VkDevice device = core.device;
+			vkDestroyPipeline(device, pipeline, null);
+			if (template != 0) {
+				vkDestroyDescriptorUpdateTemplate(device, template, null);
+			}
+			vkDestroyPipelineLayout(device, layout, null);
+			vkDestroyDescriptorSetLayout(device, setLayout, null);
+			vkDestroyShaderModule(device, module, null);
+		}
+	}
+
+	/** Compiles a compute program (Vulkan GLSL from a pack, bindings numbered here); throws with the compiler's message. */
+	ComputeCompiled compute(String source, String name) {
+		ShaderTranslator.Compute program = ShaderTranslator.translateCompute(source);
+		ComputeCompiled compiled = new ComputeCompiled();
+		ByteBuffer code = compiler.compileCompute(program.source(), name);
+		try (MemoryStack stack = stackPush()) {
+			LongBuffer p = stack.mallocLong(1);
+			check(vkCreateShaderModule(core.device, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code), null, p),
+					"compute module " + name);
+			compiled.module = p.get(0);
+		} finally {
+			MemoryUtil.memFree(code);
+		}
+		int count = program.uniformBlocks().size() + program.samplers().size();
+		Binding[] bindings = new Binding[count];
+		program.uniformBlocks().forEach((n, index) -> bindings[index] = new Binding(n,
+				program.storageBuffers().contains(n) ? Kind.STORAGE_BUFFER : Kind.UNIFORM, 0, false, slots.apply(n)));
+		program.samplers().forEach((n, index) -> bindings[index] = new Binding(n,
+				program.storageImages().contains(n) ? Kind.STORAGE_IMAGE : Kind.SAMPLER, 0, program.cubeSamplers().contains(n), slots.apply(n),
+				program.volumeSamplers().contains(n)));
+		compiled.bindings = bindings;
+		try (MemoryStack stack = stackPush()) {
+			LongBuffer p = stack.mallocLong(1);
+			VkDescriptorSetLayoutCreateInfo info = VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+					.flags(VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR);
+			if (count > 0) {
+				VkDescriptorSetLayoutBinding.Buffer entries = VkDescriptorSetLayoutBinding.calloc(count, stack);
+				for (int i = 0; i < count; i++) {
+					entries.get(i).binding(i).descriptorType(type(bindings[i].kind())).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+				}
+				info.pBindings(entries);
+			}
+			check(vkCreateDescriptorSetLayout(core.device, info, null, p), "compute set layout");
+			compiled.setLayout = p.get(0);
+			check(vkCreatePipelineLayout(core.device, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
+					.pSetLayouts(stack.longs(compiled.setLayout)), null, p), "compute pipeline layout");
+			compiled.layout = p.get(0);
+			if (count > 0) {
+				VkDescriptorUpdateTemplateEntry.Buffer entries = VkDescriptorUpdateTemplateEntry.calloc(count, stack);
+				for (int i = 0; i < count; i++) {
+					entries.get(i).dstBinding(i).descriptorCount(1).descriptorType(type(bindings[i].kind()))
+							.offset((long) i * DESCRIPTOR_STRIDE).stride(DESCRIPTOR_STRIDE);
+				}
+				check(vkCreateDescriptorUpdateTemplate(core.device, VkDescriptorUpdateTemplateCreateInfo.calloc(stack).sType$Default()
+						.pDescriptorUpdateEntries(entries)
+						.templateType(org.lwjgl.vulkan.KHRPushDescriptor.VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_PUSH_DESCRIPTORS_KHR)
+						.pipelineBindPoint(VK_PIPELINE_BIND_POINT_COMPUTE).pipelineLayout(compiled.layout).set(0), null, p),
+						"compute update template");
+				compiled.template = p.get(0);
+			}
+			VkComputePipelineCreateInfo.Buffer pipeline = VkComputePipelineCreateInfo.calloc(1, stack);
+			pipeline.get(0).sType$Default().layout(compiled.layout).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT)
+					.module(compiled.module).pName(stack.UTF8("main"));
+			check(vkCreateComputePipelines(core.device, pipelineCache, pipeline, null, p), "compute pipeline " + name);
+			compiled.pipeline = p.get(0);
+		}
+		return compiled;
 	}
 
 	final class Compiled implements CompiledRenderPipeline {
@@ -316,7 +400,8 @@ final class VkPipelines {
 	private void createLayout(Compiled compiled, ShaderTranslator.Program program) {
 		int count = program.uniformBlocks().size() + program.samplers().size();
 		Binding[] bindings = new Binding[count];
-		program.uniformBlocks().forEach((name, index) -> bindings[index] = new Binding(name, Kind.UNIFORM, 0, false, slots.apply(name)));
+		program.uniformBlocks().forEach((name, index) -> bindings[index] = new Binding(name,
+				program.storageBuffers().contains(name) ? Kind.STORAGE_BUFFER : Kind.UNIFORM, 0, false, slots.apply(name)));
 		program.samplers().forEach((name, index) -> {
 			if (program.texelBuffers().contains(name)) {
 				int format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -326,8 +411,11 @@ final class VkPipelines {
 					}
 				}
 				bindings[index] = new Binding(name, Kind.TEXEL, format, false, slots.apply(name));
+			} else if (program.storageImages().contains(name)) {
+				bindings[index] = new Binding(name, Kind.STORAGE_IMAGE, 0, false, slots.apply(name));
 			} else {
-				bindings[index] = new Binding(name, Kind.SAMPLER, 0, program.cubeSamplers().contains(name), slots.apply(name));
+				bindings[index] = new Binding(name, Kind.SAMPLER, 0, program.cubeSamplers().contains(name), slots.apply(name),
+						program.volumeSamplers().contains(name));
 			}
 		});
 		compiled.bindings = bindings;
@@ -378,6 +466,8 @@ final class VkPipelines {
 			case UNIFORM -> VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 			case TEXEL -> VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
 			case SAMPLER -> VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			case STORAGE_IMAGE -> VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+			case STORAGE_BUFFER -> VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 		};
 	}
 

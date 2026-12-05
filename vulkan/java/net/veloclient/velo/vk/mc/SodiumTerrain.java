@@ -516,12 +516,22 @@ public final class SodiumTerrain {
 				case "u_LightTex" -> texture(at, terrain.light);
 				default -> {
 					Object bound = packOverride == null ? null : packOverride.binding(bindings[i].name());
-					if (bound instanceof Object[] pair && bindings[i].kind() == VkPipelines.Kind.SAMPLER) {
+					VkPipelines.Kind kind = bindings[i].kind();
+					if (bound instanceof Object[] pair && kind == VkPipelines.Kind.SAMPLER) {
 						texture(at, new VkRenderPassImpl.Texture((VkGpuTextureView) pair[0], (VkGpuSampler) pair[1]));
-					} else if (bound instanceof VkGpuBuffer ubo && bindings[i].kind() == VkPipelines.Kind.UNIFORM) {
+					} else if (bound instanceof Object[] pair && kind == VkPipelines.Kind.STORAGE_IMAGE) {
+						buffer(at, 0, ((VkGpuTextureView) pair[0]).sampled, VK_IMAGE_LAYOUT_GENERAL);
+					} else if (bound instanceof VkGpuBuffer ubo && kind == VkPipelines.Kind.UNIFORM) {
 						buffer(at, ubo.handle(), ubo.offset(), Math.min(device.maxUniformRange, ubo.size()));
-					} else if (bindings[i].kind() == VkPipelines.Kind.SAMPLER) {
-						texture(at, device.blank);
+					} else if (bound instanceof VkGpuBuffer ssbo && kind == VkPipelines.Kind.STORAGE_BUFFER) {
+						buffer(at, ssbo.handle(), ssbo.offset(), ssbo.size());
+					} else if (kind == VkPipelines.Kind.SAMPLER) {
+						texture(at, bindings[i].volume() ? device.blankVolume : bindings[i].cube() ? device.blankCube : device.blank);
+					} else if (kind == VkPipelines.Kind.STORAGE_IMAGE) {
+						buffer(at, 0, device.blankStorage.sampled, VK_IMAGE_LAYOUT_GENERAL);
+					} else if (kind == VkPipelines.Kind.STORAGE_BUFFER) {
+						VkGpuBuffer zero = (VkGpuBuffer) device.zeroUniform.buffer();
+						buffer(at, zero.handle(), zero.offset() + device.zeroUniform.offset(), device.zeroUniform.length());
 					} else {
 						buffer(at, ((VkGpuBuffer) device.zeroUniform.buffer()).handle(), 0, device.maxUniformRange);
 					}
