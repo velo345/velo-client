@@ -77,6 +77,7 @@ const ICONS = {
 	clips: "M4 6h12v12H4z M16 10l5-3v10l-5-3",
 	worlds: "M12 3a9 9 0 1 0 .01 0 M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9 M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9",
 	capes: "M7 3h10l2 18-7-4-7 4z",
+	uploads: "M7 3h10l2 18-7-4-7 4z M12 7v6 M9.5 9.5L12 7l2.5 2.5",
 	updates: "M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7 M12 8v5l3 2",
 	codes: "M3 12V4h8l10 10-8 8z M7.5 7.5h.01",
 	partners: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2 20c0-3 2.7-5 6-5s6 2 6 5 M14 15.3c.6-.2 1.3-.3 2-.3 3.3 0 6 2 6 5",
@@ -593,7 +594,7 @@ function deviceName() {
 
 const PAGES = [
 	["Velo", [["overview", "Overview"], ["perf", "Performance"], ["players", "Players"], ["store", "Store"], ["countries", "Countries"], ["socials", "Socials"]]],
-	["Moderation", [["monitor", "Monitoring"], ["clips", "Clips"], ["worlds", "Public worlds"], ["notes", "World notes"], ["capes", "Custom capes"], ["stafflog", "Staff log"]]],
+	["Moderation", [["monitor", "Monitoring"], ["clips", "Clips"], ["worlds", "Public worlds"], ["notes", "World notes"], ["uploads", "Cloak uploads"], ["capes", "Custom capes"], ["stafflog", "Staff log"]]],
 	["Owner tools", [["cosmetics", "Cosmetics"], ["news", "News"], ["reports", "Reports"], ["doctor", "Launcher Doctor"], ["serverrules", "Server mod rules"], ["bridge", "Velo Bridge servers"], ["partners", "Partner servers"], ["codes", "Partner codes"], ["updates", "Required update"], ["addons", "Addons"]]],
 	["Machine", [["server", "Server"], ["files", "Files"], ["activity", "Activity log"]]],
 	["", [["account", "Account"]]],
@@ -2266,6 +2267,79 @@ RENDER.capes = async (root) => {
 	};
 	await draw();
 };
+
+/**
+ * Cloak uploads (the Locker's My Uploads / Community): every upload waits here until staff approve it - only then can
+ * it show up in Community (and only while its uploader shares it). Reject keeps it out of Community (the player sees
+ * the reason); Take down removes it for everyone and bans that exact image.
+ */
+function cloakUploadsPage(root, capeBase) {
+	let filter = "pending";
+	const body = h("div");
+	root.append(body);
+	const REASONS = ["Inappropriate or offensive", "Copyrighted logo or artwork", "Real person's photo", "Low effort or blank", "Advertising"];
+	const rejectDialog = (c) => new Promise((resolve) => {
+		const pick = h("select", { "aria-label": "Reason" }, REASONS.map((r) => h("option", { value: r }, r)), h("option", { value: "" }, "Other (write it below)"));
+		const text = h("input", { type: "text", maxlength: "200", placeholder: "Reason the player sees", value: REASONS[0] });
+		pick.onchange = () => { text.value = pick.value; text.focus(); };
+		const ok = h("button", { class: "btn danger", type: "button" }, "Reject");
+		const cancel = h("button", { class: "btn ghost", type: "button" }, "Cancel");
+		const dlg = dialog("Reject \"" + c.name + "\"?", h("div", { class: "stack" },
+			h("p", { style: "margin:0;color:var(--text-2)" }, "It stays out of Community. " + c.username + " keeps wearing it and sees this reason in the Locker."), pick, text), [cancel, ok]);
+		let answer = null;
+		ok.onclick = () => { if (!text.value.trim()) { text.focus(); return; } answer = text.value.trim(); dlg.close(); };
+		cancel.onclick = () => dlg.close();
+		dlg.addEventListener("close", () => resolve(answer));
+	});
+	const statusPill = (c) => c.status === "approved" ? h("span", { class: "pill good" }, "Approved")
+		: c.status === "rejected" ? h("span", { class: "pill bad", title: c.reason || "" }, "Rejected")
+		: h("span", { class: "pill warn" }, "In review");
+	const draw = async () => {
+		const data = await velo("staff/cloaks?filter=" + filter);
+		if (!root.isConnected) return;
+		subtitle(`${fmt(data.pending)} to review · ${fmt(data.reported)} reported · ${fmt(data.approved)} approved · ${fmt(data.total)} uploads`);
+		const pick = seg([["pending", "To review"], ["reported", "Reported"], ["approved", "Approved"], ["rejected", "Rejected"], ["animated", "Animated"], ["all", "All"]], filter, (f) => { filter = f; draw(); });
+		body.replaceChildren(card("Cloak uploads", "Nothing is in Community before it's approved here. Reject = not in Community (the player still wears it); Take down = gone for everyone and that image is banned.", pick,
+			h("div", { class: "upload-grid" }, data.cloaks.length ? data.cloaks.map((c) => {
+				const art = capeBase + c.hash;
+				const approve = h("button", { class: "btn small primary", type: "button" }, "Approve");
+				const reject = h("button", { class: "btn small", type: "button" }, "Reject");
+				const dismiss = h("button", { class: "btn small", type: "button" }, "Dismiss reports");
+				const down = h("button", { class: "btn small danger", type: "button" }, "Take down");
+				const review = (button, action, reason, done) => busy(button, async () => {
+					await velo("staff/cloaks/review", { body: { uuid: c.uuid, hash: c.hash, action, reason } });
+					toast(done);
+					draw();
+				});
+				approve.onclick = () => review(approve, "approve", null, "Approved - it's in Community while " + c.username + " shares it");
+				reject.onclick = async () => { const why = await rejectDialog(c); if (why) review(reject, "reject", why, "Rejected"); };
+				dismiss.onclick = () => review(dismiss, "dismiss", null, "Reports dismissed");
+				down.onclick = async () => {
+					if (!(await confirmBox("Take down \"" + c.name + "\"?", "It's removed from " + c.username + "'s uploads and from everyone wearing it, and that exact image can't be uploaded again.", "Take down"))) return;
+					review(down, "takedown", "Taken down", "Taken down");
+				};
+				const buttons = [c.status !== "approved" ? approve : null, c.status !== "rejected" ? reject : null, c.reports ? dismiss : null, down];
+				const zoom = () => capeZoom(art, c.name + " · " + c.username, h("div", { class: "stack" },
+					c.animated ? h("img", { class: "upload-anim", src: art, alt: "Animated preview" }) : null,
+					h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, statusPill(c), ...buttons.filter(Boolean).map(proxy))));
+				return h("div", { class: "clip-card upload-card" },
+					h("div", { class: "upload-art" },
+						// the front as players see it (big, crisp), the whole texture (animated when it's a GIF) beside it
+						h("img", { class: "upload-front", src: capeBase + "thumb/" + c.hash, alt: "Front of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom }),
+						h("img", { class: "upload-sheet", src: art, alt: "Texture of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom })),
+					h("div", { class: "clip-meta" },
+						h("div", { class: "row", style: "gap:6px;align-items:center" }, h("b", {}, c.name), c.animated ? h("span", { class: "pill aqua", title: "Animated (Velo+)" }, "✦ Animated") : null, statusPill(c)),
+						h("span", { class: "muted small" }, "by " + c.username + " · " + ago(c.at) + " · " + bytes(c.size) + (c.shared ? " · shared" : " · not shared") + (c.worn ? " · worn by " + fmt(c.worn) : "")),
+						c.status === "rejected" && c.reason ? h("span", { class: "muted small" }, "Reason: " + c.reason) : null,
+						c.reports ? h("div", { class: "notice" }, c.reports + (c.reports === 1 ? " report" : " reports") + (c.reportReasons.filter(Boolean).length ? ": " + c.reportReasons.filter(Boolean).slice(-3).join(" · ") : "")) : null,
+						c.reviewedBy ? h("span", { class: "muted small" }, "Reviewed by " + c.reviewedBy) : null,
+						h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, buttons)));
+			}) : h("p", { class: "muted" }, filter === "pending" ? "Nothing to review - all caught up" : "Nothing here"))));
+	};
+	return draw();
+}
+
+RENDER.uploads = (root) => cloakUploadsPage(root, "/api/velo/cape/");
 
 // Partner codes: players enter one in the Store and pay less for coin packs (never Velo+); every paid order counts for the code.
 function editCode(c, partners, reload) {

@@ -127,13 +127,35 @@ final class CapeStore {
 
 	/** Validates, normalizes, stores and assigns {@code bytes} as {@code uuid}'s custom cape; returns its hash. */
 	synchronized String store(String uuid, byte[] bytes, boolean plus) throws RejectedUpload, IOException {
+		throttle(uuid);
+		StoredCape cape = writeNormalized(bytes, plus);
+		assign(uuid, cape);
+		return cape.hash();
+	}
+
+	/** Once per {@link #MIN_UPLOAD_INTERVAL_MILLIS} per account (and per NPC). */
+	synchronized void throttle(String uuid) throws RejectedUpload {
 		long now = System.currentTimeMillis();
 		Long last = lastUploadMillis.get(uuid);
 		if (last != null && now - last < MIN_UPLOAD_INTERVAL_MILLIS) {
 			throw new RejectedUpload(429, "Uploading too fast - wait a few seconds");
 		}
 		lastUploadMillis.put(uuid, now);
+	}
 
+	/** Makes {@code cape} (already on disk) what {@code uuid} shows - the one-cloak-per-account record old clients rely on. */
+	synchronized void assign(String uuid, StoredCape cape) throws IOException {
+		StoredCape previous = byUuid.put(uuid, cape);
+		saveIndex();
+		setRedacted(uuid, false);   // a new, accepted cloak replaces the redacted one
+		if (previous != null && !previous.hash().equals(cape.hash())) {
+			deleteIfUnreferenced(previous);
+		}
+	}
+
+	/** Checks, normalizes (a PNG is re-encoded) and writes an upload to disk; nothing is assigned to anyone yet. */
+	synchronized StoredCape writeNormalized(byte[] bytes, boolean plus) throws RejectedUpload, IOException {
+		long now = System.currentTimeMillis();
 		StoredCape cape;
 		byte[] normalized;
 		if (isGif(bytes)) {
@@ -159,13 +181,38 @@ final class CapeStore {
 			Files.write(temp, normalized);
 			Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 		}
-		StoredCape previous = byUuid.put(uuid, cape);
-		saveIndex();
-		setRedacted(uuid, false);   // a new, accepted cloak replaces the redacted one
-		if (previous != null && !previous.hash().equals(cape.hash())) {
-			deleteIfUnreferenced(previous);
+		return cape;
+	}
+
+	/** The account's legacy custom cloak record (what {@link #store} assigned), or null. */
+	StoredCape assigned(String uuid) {
+		return byUuid.get(uuid);
+	}
+
+	Path file(StoredCape cape) {
+		return directory.resolve(cape.fileName());
+	}
+
+	/** Player uploads (see {@link CloakUploads}) that keep files alive and may be served; set once at start. */
+	private volatile CloakUploads uploads;
+
+	void uploads(CloakUploads uploads) {
+		this.uploads = uploads;
+	}
+
+	/** Bans an exact image (a takedown from the upload review): it can't be uploaded or shown again. */
+	synchronized void ban(String hash) throws IOException {
+		if (!bannedHashes.add(hash)) {
+			return;
 		}
-		return cape.hash();
+		Path temp = Files.createTempFile(bannedFile.getParent(), "banned-", ".json.tmp");
+		Files.writeString(temp, GSON.toJson(bannedHashes), StandardCharsets.UTF_8);
+		Files.move(temp, bannedFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+	}
+
+	/** Deletes a file nobody uses any more (no account shows it, no upload record keeps it). */
+	synchronized void release(StoredCape cape) throws IOException {
+		deleteIfUnreferenced(cape);
 	}
 
 	/** Moderation removal: also bans the exact image so the same file can't simply be uploaded again. */
@@ -246,8 +293,18 @@ final class CapeStore {
 	}
 
 	FileRef locate(String hash, java.util.function.Predicate<String> plusLookup) {
-		if (hash == null || !hash.matches("[0-9a-f]{64}")) {
+		if (hash == null || !hash.matches("[0-9a-f]{64}") || bannedHashes.contains(hash)) {
 			return null;
+		}
+		CloakUploads library = uploads;
+		if (library != null) {
+			StoredCape uploaded = library.servable(hash, plusLookup);
+			if (uploaded != null) {
+				Path file = directory.resolve(uploaded.fileName());
+				if (Files.exists(file)) {
+					return new FileRef(file, uploaded.contentType());
+				}
+			}
 		}
 		for (Map.Entry<String, StoredCape> entry : byUuid.entrySet()) {
 			StoredCape cape = entry.getValue();
@@ -260,7 +317,9 @@ final class CapeStore {
 	}
 
 	private void deleteIfUnreferenced(StoredCape cape) throws IOException {
-		boolean stillUsed = byUuid.values().stream().anyMatch(c -> c.hash().equals(cape.hash()));
+		CloakUploads library = uploads;
+		boolean stillUsed = byUuid.values().stream().anyMatch(c -> c.hash().equals(cape.hash()))
+				|| library != null && library.references(cape.hash());
 		if (!stillUsed) {
 			Files.deleteIfExists(directory.resolve(cape.fileName()));
 		}

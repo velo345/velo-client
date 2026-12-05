@@ -41,6 +41,7 @@ const ICONS = {
 	tickets: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z M10 5v12",
 	chat: "M4 5h16v11H9l-5 4z M8 9h8 M8 12h5",
 	cloaks: "M7 3h10l2 18-7-4-7 4z",
+	uploads: "M7 3h10l2 18-7-4-7 4z M12 7v6 M9.5 9.5L12 7l2.5 2.5",
 	punishments: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z M9 12l2 2 4-4",
 	team: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5 M16 3.5a4 4 0 0 1 0 7.5 M18.5 14.5c2 .7 3.5 2.6 3.5 6.5",
 	phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2",
@@ -794,6 +795,79 @@ RENDER.cloaks = async (root) => {
 	await draw();
 };
 
+/**
+ * Cloak uploads (the Locker's My Uploads / Community): every upload waits here until staff approve it - only then can
+ * it show up in Community (and only while its uploader shares it). Reject keeps it out of Community (the player sees
+ * the reason); Take down removes it for everyone and bans that exact image.
+ */
+function cloakUploadsPage(root, capeBase) {
+	let filter = "pending";
+	const body = h("div");
+	root.append(body);
+	const REASONS = ["Inappropriate or offensive", "Copyrighted logo or artwork", "Real person's photo", "Low effort or blank", "Advertising"];
+	const rejectDialog = (c) => new Promise((resolve) => {
+		const pick = h("select", { "aria-label": "Reason" }, REASONS.map((r) => h("option", { value: r }, r)), h("option", { value: "" }, "Other (write it below)"));
+		const text = h("input", { type: "text", maxlength: "200", placeholder: "Reason the player sees", value: REASONS[0] });
+		pick.onchange = () => { text.value = pick.value; text.focus(); };
+		const ok = h("button", { class: "btn danger", type: "button" }, "Reject");
+		const cancel = h("button", { class: "btn ghost", type: "button" }, "Cancel");
+		const dlg = dialog("Reject \"" + c.name + "\"?", h("div", { class: "stack" },
+			h("p", { style: "margin:0;color:var(--text-2)" }, "It stays out of Community. " + c.username + " keeps wearing it and sees this reason in the Locker."), pick, text), [cancel, ok]);
+		let answer = null;
+		ok.onclick = () => { if (!text.value.trim()) { text.focus(); return; } answer = text.value.trim(); dlg.close(); };
+		cancel.onclick = () => dlg.close();
+		dlg.addEventListener("close", () => resolve(answer));
+	});
+	const statusPill = (c) => c.status === "approved" ? h("span", { class: "pill good" }, "Approved")
+		: c.status === "rejected" ? h("span", { class: "pill bad", title: c.reason || "" }, "Rejected")
+		: h("span", { class: "pill warn" }, "In review");
+	const draw = async () => {
+		const data = await velo("staff/cloaks?filter=" + filter);
+		if (!root.isConnected) return;
+		subtitle(`${fmt(data.pending)} to review · ${fmt(data.reported)} reported · ${fmt(data.approved)} approved · ${fmt(data.total)} uploads`);
+		const pick = seg([["pending", "To review"], ["reported", "Reported"], ["approved", "Approved"], ["rejected", "Rejected"], ["animated", "Animated"], ["all", "All"]], filter, (f) => { filter = f; draw(); });
+		body.replaceChildren(card("Cloak uploads", "Nothing is in Community before it's approved here. Reject = not in Community (the player still wears it); Take down = gone for everyone and that image is banned.", pick,
+			h("div", { class: "upload-grid" }, data.cloaks.length ? data.cloaks.map((c) => {
+				const art = capeBase + c.hash;
+				const approve = h("button", { class: "btn small primary", type: "button" }, "Approve");
+				const reject = h("button", { class: "btn small", type: "button" }, "Reject");
+				const dismiss = h("button", { class: "btn small", type: "button" }, "Dismiss reports");
+				const down = h("button", { class: "btn small danger", type: "button" }, "Take down");
+				const review = (button, action, reason, done) => busy(button, async () => {
+					await velo("staff/cloaks/review", { body: { uuid: c.uuid, hash: c.hash, action, reason } });
+					toast(done);
+					draw();
+				});
+				approve.onclick = () => review(approve, "approve", null, "Approved - it's in Community while " + c.username + " shares it");
+				reject.onclick = async () => { const why = await rejectDialog(c); if (why) review(reject, "reject", why, "Rejected"); };
+				dismiss.onclick = () => review(dismiss, "dismiss", null, "Reports dismissed");
+				down.onclick = async () => {
+					if (!(await confirmBox("Take down \"" + c.name + "\"?", "It's removed from " + c.username + "'s uploads and from everyone wearing it, and that exact image can't be uploaded again.", "Take down"))) return;
+					review(down, "takedown", "Taken down", "Taken down");
+				};
+				const buttons = [c.status !== "approved" ? approve : null, c.status !== "rejected" ? reject : null, c.reports ? dismiss : null, down];
+				const zoom = () => capeZoom(art, c.name + " · " + c.username, h("div", { class: "stack" },
+					c.animated ? h("img", { class: "upload-anim", src: art, alt: "Animated preview" }) : null,
+					h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, statusPill(c), ...buttons.filter(Boolean).map(proxy))));
+				return h("div", { class: "clip-card upload-card" },
+					h("div", { class: "upload-art" },
+						// the front as players see it (big, crisp), the whole texture (animated when it's a GIF) beside it
+						h("img", { class: "upload-front", src: capeBase + "thumb/" + c.hash, alt: "Front of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom }),
+						h("img", { class: "upload-sheet", src: art, alt: "Texture of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom })),
+					h("div", { class: "clip-meta" },
+						h("div", { class: "row", style: "gap:6px;align-items:center" }, h("b", {}, c.name), c.animated ? h("span", { class: "pill aqua", title: "Animated (Velo+)" }, "✦ Animated") : null, statusPill(c)),
+						h("span", { class: "muted small" }, "by " + c.username + " · " + ago(c.at) + " · " + bytes(c.size) + (c.shared ? " · shared" : " · not shared") + (c.worn ? " · worn by " + fmt(c.worn) : "")),
+						c.status === "rejected" && c.reason ? h("span", { class: "muted small" }, "Reason: " + c.reason) : null,
+						c.reports ? h("div", { class: "notice" }, c.reports + (c.reports === 1 ? " report" : " reports") + (c.reportReasons.filter(Boolean).length ? ": " + c.reportReasons.filter(Boolean).slice(-3).join(" · ") : "")) : null,
+						c.reviewedBy ? h("span", { class: "muted small" }, "Reviewed by " + c.reviewedBy) : null,
+						h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, buttons)));
+			}) : h("p", { class: "muted" }, filter === "pending" ? "Nothing to review - all caught up" : "Nothing here"))));
+	};
+	return draw();
+}
+
+RENDER.uploads = (root) => cloakUploadsPage(root, "/v1/cape/");
+
 
 // ---- Velo Staff: sign-in, setup, pages ----
 
@@ -1186,7 +1260,7 @@ function installHint() {
 
 const PAGES = [
 	["", [["overview", "Overview", 0], ["tickets", "Tickets", 0]]],
-	["Reports", [["chat", "Chat reports", 2], ["clips", "Clips", 0], ["worlds", "Public worlds", 0], ["notes", "World notes", 0], ["cloaks", "Custom cloaks", 0], ["bugs", "Bug reports", 1]]],
+	["Reports", [["chat", "Chat reports", 2], ["clips", "Clips", 0], ["worlds", "Public worlds", 0], ["notes", "World notes", 0], ["uploads", "Cloak uploads", 0], ["cloaks", "Custom cloaks", 0], ["bugs", "Bug reports", 1]]],
 	["Players", [["players", "Look up a player", 1], ["punishments", "Punishments", 3], ["stafflog", "Staff log", 2]]],
 	["Team", [["team", "Team", 3], ["account", "My account", 0]]],
 ];
@@ -1239,6 +1313,7 @@ async function refreshBadges() {
 		set("worlds", o.reports.worlds);
 		set("notes", o.reports.notes || 0);
 		set("cloaks", o.capes.unreviewed);
+		set("uploads", (o.capes.pending || 0) + (o.capes.reported || 0));
 		if (rank() >= 1) set("bugs", o.reports.bugs || 0);
 		const t = await velo("staff/tickets").catch(() => null);
 		if (t) set("tickets", t.tickets.filter((x) => !x.claimedBy).length);
