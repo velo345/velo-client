@@ -212,6 +212,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.devtools.CosmeticsBench.register();
 		net.veloclient.velo.client.devtools.CrowdBench.register();
 		net.veloclient.velo.client.devtools.SpawnBench.register();
+		net.veloclient.velo.client.devtools.ShaderBench.register();
 		net.veloclient.velo.client.devtools.ServerBench.register();
 		net.veloclient.velo.client.devtools.MoveBench.register();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
@@ -445,6 +446,15 @@ public final class VeloClientMod implements ClientModInitializer {
 		//? if >=26.2 {
 		/*ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersModule());
 		net.veloclient.velo.client.modules.rendering.VeloShadersModule.registerPack();
+		// Shader packs on Vulkan (experimental): only dev builds for 26.2 contain it (shaderpack/java)
+		try {
+			ModuleRegistry.register((net.veloclient.velo.module.Module) Class.forName("net.veloclient.velo.shaderpack.runtime.ShaderPackModule")
+					.getDeclaredConstructor().newInstance());
+		} catch (ClassNotFoundException ignored) {
+			// release build or another version
+		} catch (ReflectiveOperationException | LinkageError e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
+		}
 		*///?}
 
 		// Rendering

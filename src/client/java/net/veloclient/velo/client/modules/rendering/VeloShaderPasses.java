@@ -9,7 +9,14 @@ package net.veloclient.velo.client.modules.rendering;
 /*public final class VeloShaderPasses {
 
 	private static final net.minecraft.resources.Identifier GRADE_CHAIN = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders");
-	private static final net.minecraft.resources.Identifier LIGHT_CHAIN = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light");
+	// Low: the grade without the bloom passes
+	private static final net.minecraft.resources.Identifier GRADE_CHAIN_LOW = net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_low");
+	// One light chain per quality (Low/Medium/High/Ultra): the buffers' resolutions live in the chain files.
+	private static final net.minecraft.resources.Identifier[] LIGHT_CHAINS = {
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_low"),
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_medium"),
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light"),
+			net.minecraft.resources.Identifier.withDefaultNamespace("velo_shaders_light_ultra")};
 	private static boolean failed;
 	private static boolean missingLogged;
 	private static boolean entityShadowsFailed;
@@ -17,9 +24,32 @@ package net.veloclient.velo.client.modules.rendering;
 	private VeloShaderPasses() {
 	}
 
+	// A shader pack's screen passes (dev-only Shader Packs module): runs instead of Velo Shaders' light pass when set.
+	public interface PackHook {
+		// true when the pack drew this frame
+		boolean render(com.mojang.blaze3d.pipeline.RenderTarget main);
+
+		// after the hand is drawn (the pack's composite passes run there); called again before the GUI, a no-op then
+		default void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		}
+	}
+
+	public static volatile PackHook packHook;
+
+	public static void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		PackHook hook = packHook;
+		if (hook != null) {
+			hook.afterHand(main);
+		}
+	}
+
 	public static void light(net.minecraft.client.renderer.feature.FeatureRenderDispatcher features,
 			net.minecraft.client.renderer.state.GameRenderState gameState, com.mojang.blaze3d.pipeline.RenderTarget main,
 			com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {
+		PackHook hook = packHook;
+		if (hook != null && hook.render(main)) {
+			return;
+		}
 		if (failed || !VeloShadersModule.lightActive()) {
 			return;
 		}
@@ -36,14 +66,30 @@ package net.veloclient.velo.client.modules.rendering;
 				net.veloclient.velo.VeloClient.LOGGER.error("Velo Shaders: entity shadows failed - off for this session", t);
 			}
 		}
-		process(LIGHT_CHAIN, main, pool);
+		net.minecraft.resources.Identifier chain = LIGHT_CHAINS[Math.min(VeloShadersModule.qualityLevel(), 3)];
+		// a pack from before the quality chains existed (only the High chain) still works
+		process(VeloShaderCompat.postChainLoaded(chain) ? chain : LIGHT_CHAINS[2], main, pool);
 	}
 
+	// true while afterHand() is called from grade() (the hand inject didn't run this frame) - pack diagnostics
+	public static boolean afterHandFallback;
+
 	public static void grade(com.mojang.blaze3d.pipeline.RenderTarget main, com.mojang.blaze3d.resource.CrossFrameResourcePool pool) {
+		afterHandFallback = true;
+		try {
+			afterHand(main);
+		} finally {
+			afterHandFallback = false;
+		}
 		if (failed || !VeloShadersModule.postActive()) {
 			return;
 		}
-		process(GRADE_CHAIN, main, pool);
+		boolean low = VeloShadersModule.qualityLevel() == 0 && VeloShaderCompat.postChainLoaded(GRADE_CHAIN_LOW);
+		// Low: no bloom, so the grade is one draw straight into the frame (no chain, no blit back)
+		if (low && VeloDirectGrade.run(main)) {
+			return;
+		}
+		process(low ? GRADE_CHAIN_LOW : GRADE_CHAIN, main, pool);
 	}
 
 	private static void process(net.minecraft.resources.Identifier id, com.mojang.blaze3d.pipeline.RenderTarget main,

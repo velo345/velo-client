@@ -103,25 +103,36 @@ public abstract class VeloFoliageSodiumMixin {
 			target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/material/Material;bits()I"),
 			require = 0)
 	private void velo$swayCodes(CallbackInfo ci) {
-		if (!VeloShadersModule.active()) {
+		boolean faces = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces || VeloShadersModule.faceCodes();
+		if (!VeloShadersModule.active() && !faces) {
 			return;
 		}
 		BlockState state = ((VeloBlockRenderContextAccessor) this).velo$state();
 		if (state == null) {
 			return;
 		}
+		// a running shader pack also needs each quad's face (Sodium's vertices carry no normal): + 32 x face in the code
+		int faceBits = 0;
+		if (faces && vertices.length >= 3) {
+			float ax = vertices[1].x - vertices[0].x, ay = vertices[1].y - vertices[0].y, az = vertices[1].z - vertices[0].z;
+			float bx = vertices[2].x - vertices[0].x, by = vertices[2].y - vertices[0].y, bz = vertices[2].z - vertices[0].z;
+			faceBits = 32 * net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.face(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+			for (ChunkVertexEncoder.Vertex v : vertices) {
+				v.color = (v.color & 0x00FFFFFF) | ((255 - faceBits) << 24);
+			}
+		}
 		Block block = state.getBlock();
 		int whole = velo$redstoneOn(state) ? REDSTONE : velo$glass(block) ? GLASS : 0;
 		if (whole != 0) {
 			for (ChunkVertexEncoder.Vertex v : vertices) {
-				v.color = (v.color & 0x00FFFFFF) | ((255 - whole) << 24);
+				v.color = (v.color & 0x00FFFFFF) | ((255 - whole - faceBits) << 24);
 			}
 			return;
 		}
 		if (state.getLightEmission() > 0) {
 			// a light source: the chunk shader lets its bright texels glow (code 7 = alpha 248)
 			for (ChunkVertexEncoder.Vertex v : vertices) {
-				v.color = (v.color & 0x00FFFFFF) | ((255 - 7) << 24);
+				v.color = (v.color & 0x00FFFFFF) | ((255 - 7 - faceBits) << 24);
 			}
 			return;
 		}
@@ -156,7 +167,7 @@ public abstract class VeloFoliageSodiumMixin {
 				}
 			}
 			if (code != 0) {
-				v.color = (v.color & 0x00FFFFFF) | ((255 - code) << 24);
+				v.color = (v.color & 0x00FFFFFF) | ((255 - code - faceBits) << 24);
 			}
 		}
 	}

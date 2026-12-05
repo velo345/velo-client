@@ -97,30 +97,35 @@ vec4 volumetric_clouds(vec3 rd, float sceneDist, float noise) {
     if (t1 <= t0) {
         return vec4(0.0, 0.0, 0.0, 1.0);
     }
-    const int STEPS = 24;
-    float stepLen = (t1 - t0) / float(STEPS);
+    int steps = max(velo_count(VeloPack4.z, 1), 6);
+    bool entityShadows = (velo_count(VeloPack4.z, 2) & 1) != 0;
+    float stepLen = (t1 - t0) / float(steps);
     vec3 l = velo_light_dir();
     float day = VeloSun.w;
     float rain = VeloSky.a;
-    vec3 sunColor = sun_light_color() * mix(0.18, 0.95, day) * (1.0 - rain * 0.6);
+    // a little warmer than the light itself: sunlit cloud tops read golden-white, not grey
+    vec3 sunColor = sun_light_color() * vec3(1.05, 1.0, 0.92) * mix(0.18, 1.0, day) * (1.0 - rain * 0.6);
     vec3 ambient = mix(vec3(0.03, 0.04, 0.07), VeloSky.rgb * 0.6 + vec3(0.26), day) * mix(1.0, 0.6, rain);
     float phase = henyey_greenstein(dot(rd, l), 0.6) * 2.2 + 0.5;
     float transmittance = 1.0;
     vec3 color = vec3(0.0);
     float t = t0 + stepLen * noise;
-    for (int i = 0; i < STEPS; i++) {
+    for (int i = 0; i < 48; i++) {
+        if (i >= steps) {
+            break;
+        }
         vec3 pos = rd * t;
         vec3 wp = vec3(pos.x + VeloCam.x, camY + pos.y, pos.z + VeloCam.z);
         float density = cloud_density(wp, true);
         if (density > 0.005) {
             float toward = cloud_density(wp + l * 6.0, true) + cloud_density(wp + l * 18.0, false) * 0.8;
             // multiple scattering: light still soaks softly through dense cloud (bright undersides)
-            float lightT = max(exp(-toward * 2.4), exp(-toward * 0.6) * 0.45) * (1.0 - entity_shadow(pos, l, false) * 0.9);
+            float lightT = max(exp(-toward * 2.4), exp(-toward * 0.6) * 0.45) * (entityShadows ? 1.0 - entity_shadow(pos, l, false) * 0.9 : 1.0);
             // powder: dark edges where little light scatters back
             float powder = 1.0 - exp(-density * 4.0);
             float h01 = clamp((wp.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM), 0.0, 1.0);
             vec3 scatter = sunColor * lightT * phase * mix(0.55, 1.0, powder) + ambient * mix(0.75, 1.1, h01);
-            float alpha = 1.0 - exp(-density * min(stepLen, 10.0) * 0.22);
+            float alpha = 1.0 - exp(-density * min(stepLen, 240.0 / float(steps)) * 0.22);
             color += transmittance * alpha * scatter;
             transmittance *= 1.0 - alpha;
             if (transmittance < 0.02) {

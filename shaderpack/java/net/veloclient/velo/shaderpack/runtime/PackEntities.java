@@ -1,0 +1,555 @@
+package net.veloclient.velo.shaderpack.runtime;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.IndexType;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.pipeline.BindGroupLayout;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.shaders.UniformType;
+import com.mojang.blaze3d.systems.CommandEncoder;
+import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.systems.RenderPassDescriptor;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.OutputTarget;
+import net.minecraft.client.renderer.rendertype.PreparedRenderType;
+import net.minecraft.resources.Identifier;
+import net.veloclient.velo.VeloClient;
+import net.veloclient.velo.client.modules.rendering.ShaderPackTerrain;
+import net.veloclient.velo.shaderpack.EntityWrapper;
+import net.veloclient.velo.shaderpack.LoadedPack;
+import net.veloclient.velo.shaderpack.PackOptions;
+import net.veloclient.velo.shaderpack.SamplerDecl;
+import net.veloclient.velo.shaderpack.Std140;
+import net.veloclient.velo.shaderpack.TranslatedProgram;
+
+/**
+ * The pack's entity programs ({@code gbuffers_entities}, {@code _block}, {@code _armor_glint}, {@code _spidereyes} and
+ * their fallbacks) for the game's own geometry: every world draw of a render type (mobs, players, items, armor, block
+ * entities) passes through {@code PreparedRenderType.drawFromBuffer}; while the level is drawn, the ones whose pipeline
+ * is known here are drawn instead with a pipeline of ours - the pack's program wrapped for the game's vertex format
+ * ({@link EntityWrapper}), the original's blend/depth/cull, the main colour plus the pack's G-buffer targets as
+ * attachments. Everything not claimed (text, lines, outlines, beams, GUI) stays vanilla.
+ *
+ * <p>A failure turns only this part off; the pack keeps running with vanilla-drawn entities.
+ */
+final class PackEntities implements ShaderPackTerrain.EntityHook {
+
+	/** Which program family a vanilla pipeline is drawn with. */
+	private enum Family {
+		ENTITIES(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_entities", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		ENTITIES_TRANSLUCENT(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_entities_translucent", "gbuffers_entities",
+				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		BLOCK(PackOptions.RENDER_STAGES.get("BLOCK_ENTITIES"), "gbuffers_block", "gbuffers_terrain", "gbuffers_textured_lit", "gbuffers_textured",
+				"gbuffers_basic"),
+		BLOCK_TRANSLUCENT(PackOptions.RENDER_STAGES.get("BLOCK_ENTITIES"), "gbuffers_block_translucent", "gbuffers_block", "gbuffers_terrain",
+				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		EYES(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_spidereyes", "gbuffers_textured", "gbuffers_basic"),
+		GLINT(PackOptions.RENDER_STAGES.get("ENTITIES"), "gbuffers_armor_glint", "gbuffers_textured", "gbuffers_basic"),
+		WEATHER(PackOptions.RENDER_STAGES.get("RAIN_SNOW"), "gbuffers_weather", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		PARTICLES(PackOptions.RENDER_STAGES.get("PARTICLES"), "gbuffers_particles", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		PARTICLES_TRANSLUCENT(PackOptions.RENDER_STAGES.get("PARTICLES"), "gbuffers_particles_translucent", "gbuffers_particles",
+				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		HAND(PackOptions.RENDER_STAGES.get("HAND_SOLID"), "gbuffers_hand", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
+		HAND_TRANSLUCENT(PackOptions.RENDER_STAGES.get("HAND_TRANSLUCENT"), "gbuffers_hand_water", "gbuffers_hand", "gbuffers_textured_lit",
+				"gbuffers_textured", "gbuffers_basic");
+
+		/** The family a pipeline's draws use while the hand is drawn (null: the same as elsewhere). */
+		Family hand() {
+			return switch (this) {
+				case ENTITIES, BLOCK, EYES -> HAND;
+				case ENTITIES_TRANSLUCENT, BLOCK_TRANSLUCENT -> HAND_TRANSLUCENT;
+				default -> null;
+			};
+		}
+
+		final int stage;
+		final String[] chain;
+
+		Family(int stage, String... chain) {
+			this.stage = stage;
+			this.chain = chain;
+		}
+	}
+
+	/** vanilla pipeline path (after "pipeline/") -> family; anything else stays vanilla. */
+	private static Family familyOf(String path) {
+		return switch (path) {
+			case "entity_solid", "entity_solid_z_offset_forward", "entity_cutout_cull", "entity_cutout", "entity_cutout_z_offset",
+					"entity_cutout_dissolve", "armor_cutout_no_cull", "armor_decal_cutout_no_cull", "item_cutout", "banner_pattern" -> Family.ENTITIES;
+			case "entity_translucent", "entity_translucent_cull", "entity_translucent_emissive", "armor_translucent", "item_translucent",
+					"breeze_wind", "energy_swirl" -> Family.ENTITIES_TRANSLUCENT;
+			case "solid_block", "cutout_block" -> Family.BLOCK;
+			case "translucent_block" -> Family.BLOCK_TRANSLUCENT;
+			case "eyes" -> Family.EYES;
+			case "glint" -> Family.GLINT;
+			case "weather_depth_write", "weather_no_depth_write" -> Family.WEATHER;
+			case "opaque_particle" -> Family.PARTICLES;
+			case "translucent_particle" -> Family.PARTICLES_TRANSLUCENT;
+			default -> null;
+		};
+	}
+
+	/** One pack program as used by this family: its uniform block is written once per frame. */
+	private static final class Program {
+		final TranslatedProgram tp;
+		final int stage;
+		final MappableRingBuffer ubo;
+		final boolean selfReads;
+		long writtenFrame = -1;
+
+		Program(TranslatedProgram tp, int stage, boolean selfReads) {
+			this.tp = tp;
+			this.stage = stage;
+			this.selfReads = selfReads;
+			this.ubo = tp.uniformBlockSize() > 0 ? new MappableRingBuffer(() -> "Velo shader pack entities " + tp.name(),
+					GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, Math.max(16, Std140.roundUp(tp.uniformBlockSize(), 16))) : null;
+		}
+	}
+
+	private record Entry(RenderPipeline pipeline, Program program, boolean overlay, int[] outputs) {
+	}
+
+	private final PackRenderer renderer;
+	private final PackTerrain terrain;
+	private final Map<RenderPipeline, Entry> entries = new IdentityHashMap<>();
+	/** The same vanilla pipelines while the hand is drawn (gbuffers_hand / _water). */
+	private final Map<RenderPipeline, Entry> handEntries = new IdentityHashMap<>();
+	private final Map<String, Program> programs = new HashMap<>();
+	private final Map<String, String> vertexWraps = new HashMap<>();
+	private final Map<String, String> fragmentWraps = new HashMap<>();
+	private final MappableRingBuffer extra;
+	private long extraFrame = -1;
+	private boolean failed;
+	private int drawsThisFrame;
+	private long countedFrame = -1;
+
+	PackEntities(PackRenderer renderer, LoadedPack pack, PackTerrain terrain) {
+		this.renderer = renderer;
+		this.terrain = terrain;
+		this.extra = new MappableRingBuffer(() -> "Velo shader pack entities extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
+		List<String> broken = new ArrayList<>();
+		for (RenderPipeline original : RenderPipelines.getStaticPipelines()) {
+			Identifier loc = original.getLocation();
+			if (!loc.getNamespace().equals("minecraft") || !loc.getPath().startsWith("pipeline/")) {
+				continue;
+			}
+			Family family = familyOf(loc.getPath().substring("pipeline/".length()));
+			if (family == null) {
+				continue;
+			}
+			TranslatedProgram tp = pack.geometryProgram(family.chain);
+			if (tp == null) {
+				continue;
+			}
+			try {
+				Program program = programs.computeIfAbsent(tp.name() + "#" + family.stage, k -> new Program(tp, family.stage, selfReads(tp)));
+				for (int b : tp.drawBuffers()) {
+					renderer.ensureBuffer(b);
+				}
+				Entry entry = build(original, program, family == Family.PARTICLES || family == Family.PARTICLES_TRANSLUCENT
+						|| family == Family.WEATHER, "entity_");
+				entries.put(original, entry);
+				Family hand = family.hand();
+				TranslatedProgram htp = hand == null ? null : pack.geometryProgram(hand.chain);
+				if (htp != null) {
+					Program hp = programs.computeIfAbsent(htp.name() + "#" + hand.stage, k -> new Program(htp, hand.stage, selfReads(htp)));
+					for (int b : htp.drawBuffers()) {
+						renderer.ensureBuffer(b);
+					}
+					handEntries.put(original, build(original, hp, false, "hand_"));
+				} else if (family == Family.GLINT) {
+					handEntries.put(original, entry);
+				}
+			} catch (RuntimeException ex) {
+				broken.add(loc.getPath() + " (" + tp.name() + "): " + ex.getMessage());
+			}
+		}
+		if (!broken.isEmpty()) {
+			VeloClient.LOGGER.warn("Shader packs: these entity pipelines stay vanilla: {}", broken);
+		}
+	}
+
+	/** Our pipelines (compiled by the renderer before the pack starts). */
+	List<RenderPipeline> pipelines() {
+		java.util.Set<RenderPipeline> all = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Entry e : entries.values()) {
+			all.add(e.pipeline);
+		}
+		for (Entry e : handEntries.values()) {
+			all.add(e.pipeline);
+		}
+		return new ArrayList<>(all);
+	}
+
+	/** A pipeline of ours that didn't compile: that vanilla pipeline stays vanilla. */
+	void drop(RenderPipeline ours) {
+		handEntries.values().removeIf(e -> e.pipeline == ours);
+		entries.values().removeIf(e -> {
+			if (e.pipeline == ours) {
+				VeloClient.LOGGER.warn("Shader packs: entity pipeline {} ({}) didn't compile - stays vanilla", ours.getLocation(), e.program.tp.name());
+				return true;
+			}
+			return false;
+		});
+	}
+
+	void logReady() {
+		VeloClient.LOGGER.info("Shader packs: {} entity/weather/particle pipelines and {} hand pipelines use the pack's programs", entries.size(),
+				handEntries.size());
+	}
+
+	boolean usable() {
+		return !failed && !entries.isEmpty();
+	}
+
+	/** Program samples a colortex it also writes (needs a copy to read from, Vulkan can't sample an attachment). */
+	private static boolean selfReads(TranslatedProgram tp) {
+		Set<Integer> writes = new TreeSet<>();
+		for (int b : tp.drawBuffers()) {
+			writes.add(b);
+		}
+		for (SamplerDecl s : tp.samplers()) {
+			String c = s.canonicalName();
+			if (c.startsWith("colortex") && !c.equals("colortex0") && writes.contains(Integer.parseInt(c.substring(8)))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private Entry build(RenderPipeline original, Program program, boolean alwaysAlphaTest, String prefix) {
+		TranslatedProgram tp = program.tp;
+		VertexFormat format = original.getVertexFormatBinding(0);
+		Set<String> attributes = new java.util.HashSet<>();
+		for (VertexFormatElement el : format.getElements()) {
+			attributes.add(el.name());
+		}
+		var defines = original.getShaderDefines();
+		boolean overlay = attributes.contains("UV1") && BindGroupLayout.flattenSamplers(original.getBindGroupLayouts()).contains("Sampler1")
+				&& !defines.flags().contains("NO_OVERLAY");
+		boolean textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
+		boolean alphaTest = alwaysAlphaTest || defines.values().containsKey("ALPHA_CUTOUT") || defines.flags().contains("ALPHA_CUTOUT");
+		String name = original.getLocation().getPath().replace('/', '_');
+		// many pipelines share a program and the same flags: wrap once (the sources are big - ~7 ms per wrap)
+		String vKey = tp.name() + "|" + new java.util.TreeSet<>(attributes) + "|" + overlay + "|" + textureMatrix;
+		String fKey = tp.name() + "|" + alphaTest;
+		Identifier vs = renderer.registerSource(prefix + name + "_v",
+				vertexWraps.computeIfAbsent(vKey, k -> EntityWrapper.wrapVertex(tp.vertex(), attributes, overlay, textureMatrix)));
+		Identifier fs = renderer.registerSource(prefix + name + "_f",
+				fragmentWraps.computeIfAbsent(fKey, k -> EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest)));
+		BindGroupLayout.Builder layout = BindGroupLayout.builder();
+		for (SamplerDecl s : tp.samplers()) {
+			layout.withSampler(s.name());
+		}
+		if (overlay) {
+			layout.withSampler("Sampler1");
+		}
+		if (tp.uniformBlockSize() > 0) {
+			layout.withUniform(TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+		}
+		layout.withUniform("VeloTerrainExtra", UniformType.UNIFORM_BUFFER);
+		layout.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER);
+		layout.withUniform("Projection", UniformType.UNIFORM_BUFFER);
+		RenderPipeline.Builder b = RenderPipeline.builder()
+				.withLocation(renderer.pipelineId(prefix + name))
+				.withVertexShader(vs)
+				.withFragmentShader(fs)
+				.withBindGroupLayout(layout.build())
+				.withCull(original.isCull())
+				.withPolygonMode(original.getPolygonMode())
+				.withPrimitiveTopology(original.getPrimitiveTopology())
+				.withVertexBinding(0, format);
+		if (original.getDepthStencilState() != null) {
+			b.withDepthStencilState(original.getDepthStencilState());
+		}
+		Optional<BlendFunction> blend = original.getColorTargetState().blendFunction();
+		boolean translucentBlend = blend.isPresent() && blend.get().equals(BlendFunction.TRANSLUCENT);
+		int[] outs = tp.drawBuffers();
+		for (int i = 0; i < outs.length; i++) {
+			if (i == 0) {
+				// the program's colour (colortex0 = the main target, or the buffer the pack draws its colour into)
+				ColorTargetState main = original.getColorTargetState();
+				GpuFormat format0 = outs[0] == 0 ? GpuFormat.RGBA8_UNORM : renderer.bufferFormat(outs[0]);
+				b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format0) ? Optional.empty() : main.blendFunction(), format0,
+						main.writeMask()));
+			} else {
+				// G-buffer data: written like the terrain's (translucents blend), never through an additive/odd blend
+				GpuFormat format1 = renderer.bufferFormat(outs[i]);
+				if (blend.isPresent() && !translucentBlend) {
+					b.withColorTargetState(i, new ColorTargetState(Optional.empty(), format1, ColorTargetState.WRITE_NONE));
+				} else {
+					b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format1) ? Optional.empty() : blend, format1,
+							ColorTargetState.WRITE_ALL));
+				}
+			}
+		}
+		return new Entry(b.build(), program, overlay, outs);
+	}
+
+	@Override
+	public boolean draw(Object preparedObj, Object vertexBufferObj, Object indexBufferObj, Object indexTypeObj, int baseVertex, int firstIndex,
+			int indexCount) {
+		if (failed || !renderer.levelActive()) {
+			return false;
+		}
+		PreparedRenderType prepared = (PreparedRenderType) preparedObj;
+		boolean hand = renderer.handPhase();
+		Entry e = (hand ? handEntries : entries).get(prepared.pipeline());
+		if (e == null || RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null
+				|| prepared.outputTarget() == OutputTarget.OUTLINE_TARGET) {
+			return false;
+		}
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		if (prepared.outputTarget().getRenderTarget() != main) {
+			return false;
+		}
+		if (hand) {
+			renderer.handDrawn();
+			handDraws++;
+		}
+		try {
+			draw(prepared, e, main, (GpuBuffer) vertexBufferObj, (GpuBuffer) indexBufferObj, (IndexType) indexTypeObj, baseVertex, firstIndex,
+					indexCount);
+			return true;
+		} catch (RuntimeException ex) {
+			fail(ex);
+			return false;
+		}
+	}
+
+	private void draw(PreparedRenderType prepared, Entry e, RenderTarget main, GpuBuffer vertexBuffer, GpuBuffer indexBuffer, IndexType indexType,
+			int baseVertex, int firstIndex, int indexCount) {
+		GpuDevice device = RenderSystem.getDevice();
+		CommandEncoder encoder = device.createCommandEncoder();
+		long frame = renderer.frameIndex();
+		if (countedFrame != frame) {
+			countedFrame = frame;
+			drawsThisFrame = 0;
+		}
+		drawsThisFrame++;
+		Program p = e.program;
+		writeUniforms(p, frame);
+		if (p.selfReads) {
+			renderer.prepareGeometryReads(encoder, p.tp);
+		}
+		try (RenderPass pass = encoder.createRenderPass(descriptor(e, main.getColorTextureView(), main.useDepth ? main.getDepthTextureView() : null))) {
+			pass.setPipeline(e.pipeline);
+			var scissor = prepared.scissorState();
+			if (scissor.enabled()) {
+				pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+			}
+			RenderSystem.bindDefaultUniforms(pass);
+			pass.setUniform("DynamicTransforms", prepared.dynamicTransforms());
+			if (p.ubo != null) {
+				pass.setUniform(TranslatedProgram.BLOCK_NAME, p.ubo.currentBuffer());
+			}
+			pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+			pass.setVertexBuffer(0, vertexBuffer.slice());
+			GpuTextureView sampler0 = null;
+			GpuSampler sampler0Sampler = null;
+			GpuTextureView sampler1 = null;
+			GpuSampler sampler1Sampler = null;
+			for (PreparedRenderType.Texture t : prepared.textures()) {
+				if (t.name().equals("Sampler0")) {
+					sampler0 = t.textureView();
+					sampler0Sampler = t.sampler();
+				} else if (t.name().equals("Sampler1")) {
+					sampler1 = t.textureView();
+					sampler1Sampler = t.sampler();
+				}
+			}
+			bindTextures(pass, e, sampler0, sampler0Sampler, sampler1, sampler1Sampler);
+			pass.setIndexBuffer(indexBuffer, indexType);
+			pass.drawIndexed(indexCount, 1, firstIndex, baseVertex, 0);
+		}
+		if (p.selfReads) {
+			renderer.endGeometryReads();
+		}
+	}
+
+	/** This frame's values in the program's block (once per program and frame) and the shared extra block. */
+	private void writeUniforms(Program p, long frame) {
+		if (extraFrame != frame) {
+			extraFrame = frame;
+			extra.rotate();
+			try (GpuBufferSlice.MappedView view = extra.currentBuffer().map(false, true)) {
+				renderer.glProjection().invert(new org.joml.Matrix4f()).get(0, view.data().order(ByteOrder.nativeOrder()));
+			}
+		}
+		if (p.ubo != null && p.writtenFrame != frame) {
+			p.writtenFrame = frame;
+			p.ubo.rotate();
+			Map<String, double[]> o = terrain.geometryOverrides();
+			o.put("renderStage", new double[] {p.stage});
+			o.put("entityId", new double[] {0});
+			try (GpuBufferSlice.MappedView view = p.ubo.currentBuffer().map(false, true)) {
+				ByteBuffer data = view.data().order(ByteOrder.nativeOrder());
+				renderer.writeUniforms(data, p.tp.uniforms(), o);
+			}
+		}
+	}
+
+	/** Main colour (or the G-buffer the program writes instead) plus the program's other targets, main depth. */
+	private RenderPassDescriptor descriptor(Entry e, GpuTextureView color, GpuTextureView depth) {
+		RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + e.program.tp.name());
+		for (int b : e.outputs) {
+			d.withColorAttachment(b == 0 ? color : renderer.writeViewForGeometry(b));
+		}
+		if (depth != null) {
+			d.withDepthAttachment(depth);
+		}
+		d.withRenderArea(new RenderPass.RenderArea(0, 0, color.getWidth(0), color.getHeight(0)));
+		return d;
+	}
+
+	// ---- passes the game opens itself (weather, particles): its pass becomes ours, its pipelines ours -------------
+
+	private RenderPass openPass;
+	private Entry openEntry;
+
+	@Override
+	public Object openPass(String kind, Object encoderObj, Object colorObj, Object depthObj) {
+		openPass = null;
+		openEntry = null;
+		if (failed || !renderer.levelActive() || RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null) {
+			return null;
+		}
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		if (colorObj != main.getColorTextureView()) {
+			return null;
+		}
+		RenderPipeline representative = switch (kind) {
+			case "weather" -> RenderPipelines.WEATHER_NO_DEPTH_WRITE;
+			case "particles" -> RenderPipelines.OPAQUE_PARTICLE;
+			case "particles_translucent" -> RenderPipelines.TRANSLUCENT_PARTICLE;
+			default -> null;
+		};
+		Entry e = representative == null ? null : entries.get(representative);
+		if (e == null) {
+			return null;
+		}
+		try {
+			CommandEncoder encoder = (CommandEncoder) encoderObj;
+			writeUniforms(e.program, renderer.frameIndex());
+			RenderPass pass = encoder.createRenderPass(descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj));
+			openPass = pass;
+			openEntry = e;
+			passesOpened++;
+			return pass;
+		} catch (RuntimeException ex) {
+			fail(ex);
+			return null;
+		}
+	}
+
+	@Override
+	public Object pipelineFor(Object pass, Object original) {
+		if (pass != openPass || openPass == null) {
+			return original;
+		}
+		Entry e = entries.get((RenderPipeline) original);
+		if (e != null && java.util.Arrays.equals(e.outputs, openEntry.outputs)) {
+			openEntry = e;
+		}
+		// same targets as the pass was opened with (a pipeline we don't know draws with the pass's own program)
+		return openEntry.pipeline;
+	}
+
+	@Override
+	public void textureBound(Object passObj, String name, Object view, Object sampler) {
+		if (passObj != openPass || openPass == null || !name.equals("Sampler0")) {
+			return;
+		}
+		try {
+			RenderPass pass = (RenderPass) passObj;
+			Program p = openEntry.program;
+			if (p.ubo != null) {
+				pass.setUniform(TranslatedProgram.BLOCK_NAME, p.ubo.currentBuffer());
+			}
+			pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+			bindTextures(pass, openEntry, (GpuTextureView) view, (GpuSampler) sampler, null, null);
+		} catch (RuntimeException ex) {
+			fail(ex);
+		}
+	}
+
+	private void bindTextures(RenderPass pass, Entry e, GpuTextureView sampler0, GpuSampler sampler0Sampler, GpuTextureView sampler1,
+			GpuSampler sampler1Sampler) {
+		var cache = RenderSystem.getSamplerCache();
+		GpuSampler nearest = cache.getClampToEdge(FilterMode.NEAREST);
+		if (e.overlay) {
+			if (sampler1 == null) {
+				sampler1 = Minecraft.getInstance().gameRenderer.overlayTexture().getTextureView();
+				sampler1Sampler = nearest;
+			}
+			pass.bindTexture("Sampler1", sampler1, sampler1Sampler);
+		}
+		for (SamplerDecl s : e.program.tp.samplers()) {
+			switch (s.canonicalName()) {
+				case "gtexture" -> pass.bindTexture(s.name(), sampler0 != null ? sampler0 : renderer.whiteView(),
+						sampler0Sampler != null ? sampler0Sampler : nearest);
+				case "lightmap" -> pass.bindTexture(s.name(), Minecraft.getInstance().gameRenderer.lightmap(), cache.getClampToEdge(FilterMode.LINEAR));
+				case "normals" -> pass.bindTexture(s.name(), renderer.flatNormalView(), nearest);
+				case "specular" -> pass.bindTexture(s.name(), renderer.blackView(), nearest);
+				default -> renderer.bindForGeometry(pass, s);
+			}
+		}
+	}
+
+	private void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			VeloClient.LOGGER.error("Shader packs: the pack's entity programs failed - entities back to the normal look", t);
+		}
+	}
+
+	private long handDraws;
+	private long passesOpened;
+
+	/** Diagnostics: draws claimed so far this frame, hand draws and weather/particle passes in total. */
+	String stats() {
+		return drawsThisFrame + " entity draws this frame, " + handDraws + " hand draws, " + passesOpened + " weather/particle passes so far"
+				+ (failed ? " (entity programs FAILED)" : "");
+	}
+
+	List<String> describe() {
+		Set<String> names = new TreeSet<>();
+		for (Entry e : entries.values()) {
+			names.add(e.program.tp.name());
+		}
+		return List.of("entities: " + entries.size() + " pipelines via " + names);
+	}
+
+	void close() {
+		extra.close();
+		for (Program p : programs.values()) {
+			if (p.ubo != null) {
+				p.ubo.close();
+			}
+		}
+	}
+}

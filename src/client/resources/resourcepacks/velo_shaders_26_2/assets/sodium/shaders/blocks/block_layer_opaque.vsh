@@ -21,6 +21,9 @@ out vec4 v_VeloTint;
 out float v_VeloLava;
 out float v_VeloEmissive;
 out vec2 v_VeloFlow;
+// Velo's light of an axis-aligned face, worked out per vertex (rgb light, a: sunlight share); a < 0: the fragment
+// shader lights it (plants and other quads that aren't axis-aligned, or meshes without face codes)
+out vec4 v_VeloShade;
 
 uniform isamplerBuffer u_SectionTimeInfo;
 
@@ -55,10 +58,15 @@ void main() {
     vec3 position = _vert_position + translation;
 
     // Sway code in the colour's alpha (255 = rigid): decode, then back to opaque.
-    int veloCode = int(255.0 - floor(_vert_color.a * 255.0 + 0.5));
+    int veloRaw = int(255.0 - floor(_vert_color.a * 255.0 + 0.5));
+    int veloCode = veloRaw & 31;
+    int veloFace = veloRaw >> 5;
+    if (veloFace > 0) {
+        _vert_color.a = 1.0;
+    }
     v_VeloLava = veloCode == 6 ? 1.0 : 0.0;
-    // material: 1 light source, 2 powered redstone, 3 glass
-    v_VeloEmissive = veloCode >= 7 && veloCode <= 9 ? float(veloCode - 6) : 0.0;
+    // material: 1 light source, 2 powered redstone, 3 glass, 4 leaves, 5 plants (light shines through those two)
+    v_VeloEmissive = veloCode >= 7 && veloCode <= 9 ? float(veloCode - 6) : veloCode == 2 ? 4.0 : veloCode == 3 || veloCode == 4 ? 5.0 : 0.0;
     // 16..31: flowing water, direction (veloCode - 16) / 16 of a turn
     bool veloFlowing = veloCode >= 16 && veloCode <= 31;
     float flowAngle = float(veloCode - 16) / 16.0 * 6.2831853;
@@ -101,4 +109,16 @@ void main() {
     v_VeloPos = position;
     v_VeloLight = clamp(_vert_tex_light_coord * (256.0 / 240.0), 0.0, 1.0);
     v_VeloTint = _vert_color;
+    v_VeloShade = vec4(0.0, 0.0, 0.0, -1.0);
+    if (veloFace > 0 && velo_on() && !velo_ab_flat()) {
+        // The light only depends on the face, the light levels and the sun: per vertex instead of per pixel (cheaper,
+        // and the light levels interpolate across the face just the same).
+        vec3 n = velo_face_dir(veloFace);
+        float ndl = dot(n, velo_light_dir());
+        if (v_VeloEmissive > 3.5) {
+            ndl = velo_foliage_ndl(ndl, position, v_VeloEmissive > 4.5 ? 0.75 : 1.0);
+        }
+        v_VeloShade = velo_shade(vec3(1.0), v_VeloLight, ndl);
+        v_VeloTint.rgb = velo_unshade(_vert_color.rgb, n);
+    }
 }

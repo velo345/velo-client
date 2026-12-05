@@ -12,9 +12,10 @@ package net.veloclient.velo.client.modules.rendering;
  */
 public final class VeloShadowMap {
 
-	public static final int SIZE = 2048;
-	/** Half-size of the shadowed area around the player, in blocks. */
-	public static final float RADIUS = 96f;
+	/** Texels per side - follows the Velo Shaders quality (Medium 1024, High 2048, Ultra 3072). */
+	public static int SIZE = 2048;
+	/** Half-size of the shadowed area around the player, in blocks (Medium 80, High 96, Ultra 128). */
+	public static float RADIUS = 96f;
 	private static final float DEPTH = 256f;
 	/** How far the sun moves before the shadow camera turns with it (radians, 0.4 degrees). */
 	private static final double SUN_STEP = Math.toRadians(0.4);
@@ -64,6 +65,14 @@ public final class VeloShadowMap {
 
 	// Creates the shadow map (render thread) and registers it as TEXTURE_ID.
 	public static com.mojang.blaze3d.pipeline.TextureTarget target() {
+		if (target != null && target.width != SIZE) {
+			// quality changed: same registered texture object, new depth texture behind it
+			var old = target;
+			target = VeloShaderCompat.newTarget("Velo shadow map", SIZE);
+			TEXTURE.set(target);
+			old.destroyBuffers();
+			valid = false;
+		}
 		if (target == null) {
 			target = VeloShaderCompat.newTarget("Velo shadow map", SIZE);
 			TEXTURE.set(target);
@@ -87,6 +96,20 @@ public final class VeloShadowMap {
 	 * Builds this frame's sun camera around the player. {@code lightDir}: direction to the light
 	 * (world); camera position for texel snapping. False when the light is too low to cast.
 	 */
+	/** Map size and reach for the shader quality (0 Low .. 3 Ultra); Low has no map at all. */
+	public static void applyQuality(int quality) {
+		int size = quality >= 3 ? 3072 : quality == 1 ? 1024 : 2048;
+		float radius = quality >= 3 ? 128f : quality == 1 ? 80f : 96f;
+		if (size != SIZE || radius != RADIUS) {
+			SIZE = size;
+			RADIUS = radius;
+			valid = false;
+		}
+		refreshQuality = quality;
+	}
+
+	private static int refreshQuality = 2;
+
 	public static boolean update(float lx, float ly, float lz, double camX, double camY, double camZ, boolean zZeroToOne, int fps) {
 		if (ly < 0.05f) {
 			valid = false;
@@ -112,7 +135,9 @@ public final class VeloShadowMap {
 		org.joml.Vector3f upOrtho = new org.joml.Vector3f(dir).cross(right).normalize();
 		build(NEAR_VIEW, NEAR_PROJECTION, NEAR_RADIUS, NEAR_SIZE, dir, right, upOrtho, camX, camY, camZ, zZeroToOne);
 		NEAR_SHADOW.set(NEAR_PROJECTION).mul(NEAR_VIEW);
-		renderThisFrame = !valid || fps < 120 || (frames & 1) == 0;
+		// High re-draws the map every other frame above 120 FPS, Medium above 60, Ultra every frame
+		int everyOtherAbove = refreshQuality >= 3 ? Integer.MAX_VALUE : refreshQuality <= 1 ? 60 : 120;
+		renderThisFrame = !valid || fps < everyOtherAbove || (frames & 1) == 0;
 		if (!renderThisFrame) {
 			// Reuse last frame's map: shift its matrix by how far the camera moved (camera-relative space).
 			SHADER.set(SHADOW).translate((float) (camX - mapCamX), (float) (camY - mapCamY), (float) (camZ - mapCamZ));

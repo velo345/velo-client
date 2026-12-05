@@ -149,6 +149,9 @@ public abstract class VeloShadowSodiumMixin {
 	@Inject(method = "renderLayer", at = @At("HEAD"), require = 0)
 	private void velo$shadowPass(ChunkRenderMatrices matrices, TerrainRenderPass pass, double x, double y, double z,
 			FogParameters fog, GpuSampler sampler, CallbackInfo ci) {
+		if (pass == DefaultTerrainRenderPasses.SOLID) {
+			velo$packShadowPass(x, y, z, fog, sampler);
+		}
 		if (pass != DefaultTerrainRenderPasses.SOLID || VeloShadowMap.rendering || velo$failed
 				|| !VeloShadersModule.shadowMapActive() || !VeloShadowMap.valid || !VeloShadowMap.renderThisFrame || renderSectionManager == null) {
 			return;
@@ -176,6 +179,46 @@ public abstract class VeloShadowSodiumMixin {
 		} finally {
 			VeloShadowMap.rendering = false;
 			((VeloSodiumUniformsAccessor) uniformBufferManager).velo$setUpdatedThisFrame(false);
+		}
+	}
+
+	@Unique
+	private static boolean velo$packShadowFailed;
+
+	// A running shader pack's shadow program: the same meshes once more, with the pack's shadow matrices and pipeline,
+	// into the pack's own shadow map (ShaderPackTerrain.Hook does the pack side).
+	@Unique
+	private void velo$packShadowPass(double x, double y, double z, FogParameters fog, GpuSampler sampler) {
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (hook == null || velo$packShadowFailed || VeloShadowMap.rendering || renderSectionManager == null || !hook.shadowWanted()) {
+			return;
+		}
+		boolean ok = false;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering = true;
+		VeloShadowMap.rendering = true;
+		try {
+			org.joml.Matrix4f projection = new org.joml.Matrix4f();
+			org.joml.Matrix4f view = new org.joml.Matrix4f();
+			hook.shadowBegin(RenderSystem.getDevice().createCommandEncoder(), projection, view);
+			var shadow = new ChunkRenderMatrices(projection, view);
+			((VeloSodiumUniformsAccessor) uniformBufferManager).velo$setUpdatedThisFrame(false);
+			uniformBufferManager.update(shadow, fog);
+			var renderer = renderSectionManager.getChunkRenderer();
+			var camera = new CameraTransform(x, y, z);
+			VeloShadowLists.INSTANCE.rebuild(renderSectionManager.regions, x, y, z, hook.shadowRadius() + 8f);
+			for (TerrainRenderPass layer : new TerrainRenderPass[] {DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT}) {
+				renderer.render(shadow, VeloShadowLists.INSTANCE, layer, camera, fog, useTranslucencySorting, sampler,
+						uniformBufferManager.getUniformBuffer(), uniformBufferManager.getSectionTimeInfo());
+			}
+			ok = true;
+		} catch (Throwable t) {
+			velo$packShadowFailed = true;
+			VeloClient.LOGGER.error("Shader packs: the pack's shadow pass failed - no pack shadows this session", t);
+		} finally {
+			VeloShadowMap.rendering = false;
+			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering = false;
+			((VeloSodiumUniformsAccessor) uniformBufferManager).velo$setUpdatedThisFrame(false);
+			hook.shadowEnd(ok);
 		}
 	}
 }
