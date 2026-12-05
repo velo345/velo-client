@@ -623,6 +623,33 @@ impl LauncherSocial {
         self.lock().party.clone()
     }
 
+    /// `GET /v1/voice/party`: `{speaking: [uuid], states: {uuid: voiceState}}` for your party right now (party voice
+    /// chat). Polled while the party page is open and someone is in voice; None when off, signed out or in the demo.
+    pub fn voice_party(&self) -> Option<Value> {
+        if self.is_demo() {
+            return None;
+        }
+        self.get_json("/v1/voice/party", 4).ok()
+    }
+
+    /// `POST /v1/voice/join {key, kind, flags}` (the voice key exchange, over HTTPS with the session): the answer
+    /// (`session, key, host, port, keepalive, timeout`), or `(HTTP status or 0, message)`.
+    pub fn voice_join(&self, body: &Value) -> Result<Value, (u16, String)> {
+        if self.is_demo() {
+            return Err((0, "Voice chat isn't available in the demo".into()));
+        }
+        let token = self.core.session_token().ok_or((0, "Not connected to the Velo server".to_string()))?;
+        self.post_json("/v1/voice/join", body, Some(&token)).map_err(|e| match &e {
+            Failure::Status { code, .. } => (*code, error_text(&e)),
+            _ => (0, error_text(&e)),
+        })
+    }
+
+    /// `POST /v1/voice/leave {kind}`: you left party voice from here.
+    pub fn voice_leave(&self, kind: &str) {
+        let _ = self.action("/v1/voice/leave", object([("kind", kind.into())]));
+    }
+
     pub fn party_invites(&self) -> Vec<Value> {
         self.lock().party_invites.clone()
     }

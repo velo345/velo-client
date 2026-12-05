@@ -32,6 +32,10 @@ const MIXIN_APPLY_FAILED: &str = r"Mixin \[[\w\-.]+:[\w.$]+ from mod ([a-z0-9_\-
 /// Two mods redirecting the same call: the loser's failure is printed under a WARN (e.g. Velo's parallel block-state
 /// warm-up), the crash report only shows "Could not initialize class" afterwards.
 const MIXIN_CRITICAL: &str = r"Critical injection failure:[^\n]*? from mod ([a-z0-9_\-]+) failed injection check";
+/// `java.lang.VerifyError: ...` then "Location:" and the method on the next line.
+const VERIFY_LOCATION: &str = r"VerifyError[^\n]*\n(?:[^\n]*\n){0,3}?\s*Location:\s*\n\s*[\w/$]+\.([\w$<>\-]+)\(";
+/// Hydrogen's dynamic resolution shrinks the world target; the hand pass then pairs it with the full-size depth.
+const DEPTH_SIZE_MISMATCH: &str = "Depth texture: size does not match expected attachment size";
 const MISSING_CLASS: &str = r"(?:NoClassDefFoundError|ClassNotFoundException): ([\w/$.]+)";
 const CLASS_VERSION: &str = r"([\w/$.]+) has been compiled by a more recent version of the Java Runtime \(class file version (\d+)";
 const VULKAN: &str = r"(?i)(VK_ERROR_\w+|vkCreate\w+ failed|Vulkan (?:device|instance|initiali[sz]ation) (?:lost|failed)|VulkanException)";
@@ -287,6 +291,13 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     if culprit.is_none() {
         culprit = re!(MIXIN_MOD).captures_iter(&trace).find_map(|c| snapshot.enabled_by_id(group(&c, 1)).cloned());
     }
+    // A VerifyError names the broken method under "Location:", not as a frame: a mixin handler there carries its mod's
+    // id ("DefaultFluidRenderer.modifyReturnValue$enl000$meteor-client$..." - VELO-251 blamed Sodium).
+    if culprit.is_none() {
+        culprit = re!(VERIFY_LOCATION).captures(&trace).and_then(|c| {
+            re!(MIXIN_HANDLER).captures(group(&c, 1)).and_then(|h| snapshot.enabled_by_id(group(&h, 1)).filter(|m| !managed_id(m.id.as_deref())).cloned())
+        });
+    }
     if culprit.as_deref().is_none_or(|m| is_velo(m) && crash.is_some() && log.is_some()) {
         // the crash report may only show the aftermath: a mixin that failed to apply earlier is in the log
         let both = match (crash, log) {
@@ -303,6 +314,20 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     }
     if culprit.is_none() {
         culprit = stack_culprit(&trace, &by_package, snapshot);
+    }
+    // VELO-269: Hydrogen's dynamic resolution ("resolution scaling engaged, world drawn at 1805x1015") leaves the depth
+    // texture at window size and the next render pass refuses the pair. The stack shows whoever drew next (Gnetum's
+    // hand wrapper, vanilla), and Dynamic FPS got blamed and turned off for nothing.
+    if text.contains(DEPTH_SIZE_MISMATCH) {
+        if let Some(hydrogen) = snapshot.enabled_by_id("hydrogen") {
+            culprit = None;
+            issues.push(crash_issue(
+                "hydrogen-resolution",
+                format!("{}'s resolution scaling crashed the game", hydrogen.display_name()),
+                "It draws the world at a lower resolution when frames get slow, and Minecraft's own passes then get textures of two different sizes. Turn it off.",
+                vec![rules::off(hydrogen)],
+            ));
+        }
     }
     if text.contains("java.lang.OutOfMemoryError") || text.contains("inotify instances") {
         culprit = None; // whatever happened to run when memory (or file-watch slots) ran out isn't the cause
@@ -675,13 +700,65 @@ fn native_crash(ctx: &Context, snapshot: &Snapshot, text: &str, log: Option<&str
         return;
     }
     let lib = re!(r"Problematic frame:\s*\R#\s*\S+\s+\[([^+\]]+)").captures(text).map(|c| group(&c, 1).to_lowercase()).unwrap_or_default();
+    // Java itself died reading the class-sharing archive the launcher keeps per profile (velo-cds-*.jsa,
+    // -XX:+AutoCreateSharedArchive): VELO-270, SIGSEGV in LambdaProxyClassDictionary::find_lambda_proxy_class while
+    // Velo's class warm-up linked lambdas. A fresh archive is written on the next start.
+    if re!(r"^(?:lib)?jvm\.(?:so|dll|dylib)\z").is_match(&lib)
+        && re!(r"(?m)^#?\s*V\s+\[(?:lib)?jvm[^\]]*\]\s+(?:LambdaProxyClassDictionary|LambdaProxyClassArchive|SystemDictionaryShared|DynamicArchive|FileMapInfo|AOTMetaspace|MetaspaceShared|ArchiveHeapLoader)")
+            .is_match(text)
+    {
+        issues.push(crash_issue(
+            "cds-archive-crash",
+            "Java crashed loading the start-up cache",
+            "Java keeps a start-up cache for this profile so the game starts faster. It crashed reading it - deleting the cache fixes \
+             this; the next start builds a new one.",
+            vec![Fix::new("Rebuild the start-up cache", Some("The next start takes a few seconds longer"), vec![Action::ClearStartupCache])],
+        ));
+        return;
+    }
     if !cause::is_gpu_library(&lib) {
         return;
     }
     let mut fixes = Vec::new();
     // No Vulkan on this PC: "Switch to Vulkan" can't help.
-    let no_vulkan = log.is_some_and(|l| l.contains("Failed to locate library: vulkan-1.dll") || l.contains("libvulkan.so.1: cannot open"));
-    let other = if snapshot.graphics_api == graphics::OPENGL { graphics::VULKAN } else { graphics::OPENGL };
+    let no_vulkan = log.is_some_and(|l| {
+        l.contains("Failed to locate library: vulkan-1.dll") || l.contains("libvulkan.so.1: cannot open") || l.contains("Failed to load Vulkan loader")
+    });
+    if intel_minimized_blit(&lib, text) {
+        // Old Intel OpenGL drivers (ig7/ig8/ig9icd64.dll) crash in glBlitFramebuffer / the buffer swap when the window got
+        // minimized while the frame rendered - alt-tab out of (exclusive) fullscreen. The mod skips the blit then (from 1.6.3,
+        // VulkanEraGlMinimizedMixin); before that borderless fullscreen avoids the minimize. Real cases: VELO-113 (6 crashes,
+        // Intel HD 5500 on 26.3 and HD 4600 on 26.2, all at the same driver address in glBlitFramebuffer).
+        let mc = mc(&snapshot.instance);
+        fixes.push(if velo_core::mods::compare_versions(mc, "26.3").is_ge() {
+            Fix::new(
+                "Use borderless fullscreen",
+                Some("Exclusive Fullscreen off - Alt+Tab no longer minimizes the game"),
+                vec![Action::SetOption { option: "exclusiveFullscreen".into(), value: "false".into() }],
+            )
+        } else {
+            Fix::new(
+                "Start in a window",
+                Some("Fullscreen off - Alt+Tab no longer minimizes the game"),
+                vec![Action::SetOption { option: "fullscreen".into(), value: "false".into() }],
+            )
+        });
+        if !no_vulkan && graphics::supported(mc) && snapshot.graphics_api == graphics::OPENGL && graphics::available(&ctx.env, mc) {
+            fixes.push(Fix::new("Switch to Vulkan", Some("Vulkan doesn't have this driver bug"), vec![Action::SetGraphicsApi { value: graphics::VULKAN.into() }]));
+        }
+        issues.push(crash_issue(
+            "intel-minimized-crash",
+            "The Intel graphics driver crashed on Alt+Tab",
+            format!(
+                "The crash happened inside {lib} while the game window was being minimized (Alt+Tab or the Windows key out of fullscreen) - \
+                 a known bug in older Intel graphics drivers. The next Velo update avoids it; until then play in borderless fullscreen. \
+                 Updating the Intel graphics driver helps too."
+            ),
+            fixes,
+        ));
+        return;
+    }
+    let other =if snapshot.graphics_api == graphics::OPENGL { graphics::VULKAN } else { graphics::OPENGL };
     // (1.21.11 has Vulkan only with Velo's own renderer in its jar)
     let can_switch = graphics::supported(mc(&snapshot.instance)) && (other == graphics::OPENGL || graphics::available(&ctx.env, mc(&snapshot.instance)));
     if can_switch && !(no_vulkan && other == graphics::VULKAN) {
@@ -697,6 +774,13 @@ fn native_crash(ctx: &Context, snapshot: &Snapshot, text: &str, log: Option<&str
         format!("The crash happened inside {lib} - updating the graphics driver (NVIDIA / AMD / Intel website) fixes this almost always."),
         fixes,
     ));
+}
+
+/// An Intel OpenGL driver (ig7icd64.dll, ig8icd64.dll, ig9icd64.dll ...) died while showing a frame - the blit to the
+/// window or the buffer swap. That's the minimized-window bug (alt-tab), not a random driver crash.
+fn intel_minimized_blit(lib: &str, text: &str) -> bool {
+    re!(r"^ig\w*icd(?:32|64)\.dll\z").is_match(lib)
+        && re!(r"(?m)^[Jj]\s.*(?:glBlitFramebuffer|blitFromTexture|blitToScreen|glfwSwapBuffers|SDL_GL_SwapWindow|GlSurface\.present)").is_match(text)
 }
 
 /// Libraries sitting loose in the mods folder, usually copied in from another client's unpacked dependencies.

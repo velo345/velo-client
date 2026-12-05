@@ -12,6 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use velo_core::data::screenshot_folder;
 use velo_core::files::java_fixed;
 use velo_core::instance::paths;
 use velo_core::media::{clip_tools, mjpeg_avi};
@@ -84,6 +85,9 @@ pub fn build(ui: &mut Ui) -> NodeId {
     }
     let mut names = vec!["All profiles".to_string()];
     names.extend(data::instances(&app().env).iter().map(|i| data::name_of(i).to_string()));
+    if screenshot_folder::use_minecraft_folder(&app().env) {
+        names.push(MINECRAFT_FOLDER.to_string());
+    }
     let filter = ui.combo_box(&names.iter().map(String::as_str).collect::<Vec<_>>());
     ui.set_combo_value(filter, "All profiles");
     let v = view.clone();
@@ -110,6 +114,9 @@ pub fn build(ui: &mut Ui) -> NodeId {
     view.load(ui);
     root
 }
+
+/// The "profile" of screenshots in the normal Minecraft folder.
+const MINECRAFT_FOLDER: &str = "Minecraft folder";
 
 fn scan(dir: &Path, clip: bool, profile: &str) -> Vec<Item> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
@@ -261,6 +268,10 @@ impl View {
                     let game = paths::game_dir(&env, data::id_of(&instance));
                     found.extend(scan(&game.join("velo-clips"), true, data::name_of(&instance)));
                     found.extend(scan(&game.join("screenshots"), false, data::name_of(&instance)));
+                }
+                // F2 saves into the normal Minecraft folder by default (the game's Screenshots Folder setting)
+                if let Some(minecraft) = screenshot_folder::minecraft_screenshots(&env) {
+                    found.extend(scan(&minecraft, false, MINECRAFT_FOLDER));
                 }
                 found.sort_by_key(|i| std::cmp::Reverse(i.modified));
                 found

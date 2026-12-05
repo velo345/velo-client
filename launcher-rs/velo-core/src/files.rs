@@ -204,12 +204,9 @@ pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
 }
 
 /// A file's JSON object, or an empty one (the "start over" behaviour of the settings the game shares).
+/// These files are shared with a running game: one it is writing right now is read again for a moment, not taken as {}.
 pub fn read_object(file: &Path) -> serde_json::Value {
-    fs::read_to_string(file)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::Value::Object(Default::default()))
+    crate::locker_files::read_object(file)
 }
 
 /// `String.format("%.<decimals>f", value)`: half-up on the value's shortest decimal digits.

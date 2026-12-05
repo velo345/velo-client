@@ -28,8 +28,6 @@ pub fn save(env: &Env, style: &NameStyle, enabled: bool) {
     let Ok(text) = gson::compact(&json!({"enabled": enabled, "style": style.encode()})) else {
         return;
     };
-    let file = file(env);
-    let temp = file.with_file_name("name-style.json.tmp");
     // read-only config folder: nothing to do, the editor still shows it
-    let _ = crate::files::write_in(&temp, text).and_then(|_| std::fs::rename(&temp, &file));
+    let _ = crate::locker_files::write(&file(env), text);
 }

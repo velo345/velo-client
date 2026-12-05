@@ -84,6 +84,14 @@ fn apply(ctx: &Context, instance: &mut Instance, action: &Action) -> Result<()> 
         Action::DisableShaders => disable_shaders(&game_dir)?,
         Action::ClearFabricCache => clear_folder(&game_dir.join(".fabric"))?,
         Action::ClearEssentialCache => clear_folder(&game_dir.join("essential"))?,
+        Action::ClearStartupCache => {
+            for entry in std::fs::read_dir(&game_dir).into_iter().flatten().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with("velo-cds-") && name.ends_with(".jsa") {
+                    clear_folder(&entry.path())?;
+                }
+            }
+        }
         Action::LowerRenderDistance { max } => lower_render_distance(&game_dir, *max)?,
         Action::SetOption { option, value } => set_option(&game_dir, option, value)?,
         Action::SetLoader { version } => {

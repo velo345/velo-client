@@ -188,6 +188,7 @@ fn line(ui: &mut Ui, m: &Value) -> NodeId {
     let text = field(m, "text");
     if field(m, "kind") == "system" {
         let system = widgets::label(ui, text, &["party-chat-system"]);
+        ui.set_style(system, "-fx-text-fill: rgba(255,255,255,0.62);");
         ui.set_wrap_text(system, true);
         return system;
     }
@@ -197,13 +198,28 @@ fn line(ui: &mut Ui, m: &Value) -> NodeId {
     ui.set_wrap_text(body, true);
     ui.add_class(body, if mine { "party-bubble-mine" } else { "party-bubble" });
     ui.set_max_width(body, 200.0);
+    // readable in every theme: the same bright text as everyone else's (the accent fill under on-accent text came out
+    // as dim grey on grey), the accent only as a tint and edge
+    let tint = {
+        let a = app().theme().accent_start;
+        format!("rgba({},{},{},", (a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF)
+    };
+    let text_style = "-fx-text-fill: #F4F1F1; -fx-font-size: 12.5px; -fx-background-radius: 12; -fx-padding: 6 10 6 10;";
     if mine {
-        let row = ui.hbox(0.0, &[body]);
+        ui.set_style(body, &format!("{text_style} -fx-background-color: {tint}0.30); -fx-border-color: {tint}0.55); -fx-border-radius: 12;"));
+        let you = widgets::label(ui, "You", &["party-chat-name"]);
+        ui.set_style(you, "-fx-text-fill: rgba(255,255,255,0.78);");
+        let words = ui.vbox(2.0, &[you, body]);
+        ui.set_alignment(words, Pos::TopRight);
+        ui.set_min_width(words, 0.0);
+        let row = ui.hbox(0.0, &[words]);
         ui.set_alignment(row, Pos::CenterRight);
         return row;
     }
+    ui.set_style(body, &format!("{text_style} -fx-background-color: rgba(255,255,255,0.10);"));
     let name = field(m, "name");
     let who = widgets::label(ui, name, &["party-chat-name"]);
+    ui.set_style(who, "-fx-text-fill: rgba(255,255,255,0.78);");
     let words = ui.vbox(2.0, &[who, body]);
     ui.set_min_width(words, 0.0);
     let head = widgets::head(ui, from, name, 22.0);

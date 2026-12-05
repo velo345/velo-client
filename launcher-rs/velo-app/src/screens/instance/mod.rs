@@ -272,6 +272,51 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>, hea
         nav_buttons.push((name.to_string(), button, badge));
     }
     let nav_buttons = Rc::new(nav_buttons);
+    // the rail counts stay live: every list refresh recounts, and a watch catches what changes the folders from elsewhere
+    let watched: Vec<(std::path::PathBuf, NodeId, bool)> = {
+        let badge = |name: &str| nav_buttons.iter().find(|(n, ..)| n == name).and_then(|(.., b)| *b);
+        let mut w = Vec::new();
+        for (name, folder, pack) in [
+            ("Mods", velo_core::instance::paths::mods_dir(&app.env, &id), true),
+            ("Resource packs", velo_core::instance::paths::resource_packs_dir(&app.env, &id), true),
+            ("Shaders", velo_core::instance::paths::shader_packs_dir(&app.env, &id), true),
+            ("Worlds", velo_core::instance::paths::saves_dir(&app.env, &id), false),
+        ] {
+            if let Some(b) = badge(name) {
+                w.push((folder, b, pack));
+            }
+        }
+        w
+    };
+    for (folder, badge, pack) in &watched {
+        if *pack {
+            let (folder2, badge) = (folder.clone(), *badge);
+            packs::on_folder_count(folder.clone(), Rc::new(move |ui| set_count_badge(ui, badge, user_file_count(&folder2))));
+        }
+    }
+    {
+        let stamps: Vec<std::cell::Cell<u64>> = watched.iter().map(|(f, ..)| std::cell::Cell::new(packs::folder_stamp(f))).collect();
+        let watch = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(move |ui| {
+            for ((folder, badge, pack), last) in watched.iter().zip(&stamps) {
+                let now = packs::folder_stamp(folder);
+                if now == last.replace(now) {
+                    continue;
+                }
+                set_count_badge(ui, *badge, if *pack { user_file_count(folder) } else { folder_count(folder) });
+                if *pack {
+                    packs::folder_changed(ui, folder, now);
+                }
+            }
+        })]);
+        ui.set_cycle_count(watch, INDEFINITE);
+        ui.listen(nav, Prop::Scene, move |ui, s| {
+            if ui.window_of(s).is_some() {
+                ui.play(watch);
+            } else {
+                ui.stop_animation(watch);
+            }
+        });
+    }
     // the section builders
     let doctor_badge: Rc<RefCell<Option<NodeId>>> = Rc::new(RefCell::new(nav_buttons.iter().find(|(n, ..)| n == "Doctor").and_then(|(.., b)| *b)));
     let build_section: Rc<dyn Fn(&mut Ui, &str) -> NodeId> = {
@@ -406,6 +451,12 @@ fn nav_button(ui: &mut Ui, name: &str, count: Option<usize>) -> (NodeId, Option<
         ui.set_pref_width(content, w);
     });
     (button, Some(badge))
+}
+
+fn set_count_badge(ui: &mut Ui, badge: NodeId, count: usize) {
+    if ui.exists(badge) {
+        ui.set_text(badge, &count.to_string());
+    }
 }
 
 /// The Doctor's count on its rail row: a red number, or a green tick.

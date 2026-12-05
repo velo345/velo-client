@@ -71,17 +71,20 @@ jobs:
           if [ -n "${{ inputs.launcher_version }}" ]; then v="${{ inputs.launcher_version }}"; else v="${GITHUB_REF_NAME#$prefix}"; fi
           echo "LAUNCHER_VERSION=$v" >> "$GITHUB_ENV"
 
-      # the mod jars the launcher bundles (gamejars/), exactly as package-launcher.yml builds them
+      # the mod jars the launcher bundles (gamejars/): the tester flavour carries all (its dev jars exist nowhere else), a
+      # release only the small 1.8.9 one - Play downloads each version's jar from the release (package-native.sh)
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
           java-version: "25"
 
-      - name: Build mod jars (all supported Minecraft versions)
+      - name: Build mod jars
         shell: bash
         run: |
           dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true -PtesterVersion=$LAUNCHER_VERSION"
-          ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
+          if [ "$VELO_LAUNCHER_DEV" = true ]; then
+            ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
+          fi
           (cd legacy && ./gradlew build $dev -q)
 
       - uses: dtolnay/rust-toolchain@stable
@@ -89,6 +92,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: launcher-rs
+
+      # Party voice chat (velo-app/src/voice.rs): the opus crate builds libopus from source with CMake (opusic-sys,
+      # static). The hosted images ship CMake; this installs it on an image without it (Windows: choco, macOS: brew).
+      - name: CMake (libopus for voice chat)
+        shell: bash
+        run: |
+          if ! command -v cmake >/dev/null 2>&1; then
+            case "$RUNNER_OS" in
+              Windows)
+                choco install cmake --installargs 'ADD_CMAKE_TO_PATH=System' -y
+                echo "C:\\Program Files\\CMake\\bin" >> "$GITHUB_PATH" ;;
+              macOS) brew install cmake ;;
+              Linux) sudo apt-get update && sudo apt-get install -y cmake ;;
+            esac
+          fi
+          cmake --version || echo "cmake is on PATH from the next step on"
 
       - name: System packages (Linux)
         if: runner.os == 'Linux'

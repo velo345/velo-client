@@ -16,7 +16,7 @@ pub const SITE: &str = "https://velo-client.com";
 /// `LauncherApp.showReferrals`.
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     if app.session().is_none() {
-        app.begin_sign_in(ui);
+        app.ask_sign_in(ui, "Sign in to invite friends.");
         return;
     }
     app.set_current_page(show);

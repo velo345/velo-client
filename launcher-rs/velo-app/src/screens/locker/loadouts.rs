@@ -110,7 +110,8 @@ struct State {
     /// The skin a loadout asked for while its upload runs (or was refused - it stays the loadout's skin).
     wanted_skin: Option<String>,
     /// The loadout being worn, per account.
-    active: Option<(Option<String>, String)>,
+    /// (account, the file's modified time + size, name): read again when the game wore a loadout meanwhile
+    active: Option<(Option<String>, Option<(std::time::SystemTime, u64)>, String)>,
 }
 
 thread_local! {
@@ -273,22 +274,28 @@ fn active_file() -> std::path::PathBuf {
     velo_paths::account_config(&app().env, "loadout-active.txt")
 }
 
+fn active_stamp() -> Option<(std::time::SystemTime, u64)> {
+    std::fs::metadata(active_file()).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
+}
+
 fn active() -> String {
     let account = velo_paths::account();
-    if let Some((owner, name)) = STATE.with(|s| s.borrow().active.clone()) {
-        if owner == account {
+    let stamp = active_stamp();
+    if let Some((owner, seen, name)) = STATE.with(|s| s.borrow().active.clone()) {
+        // the game writes the same file: a kept copy showed the old loadout after you wore another in game
+        if owner == account && seen == stamp {
             return name;
         }
     }
     let name = std::fs::read_to_string(active_file()).map(|t| t.trim().to_string()).unwrap_or_default();
-    STATE.with(|s| s.borrow_mut().active = Some((account, name.clone())));
+    STATE.with(|s| s.borrow_mut().active = Some((account, stamp, name.clone())));
     name
 }
 
 pub fn set_active(name: &str) {
-    STATE.with(|s| s.borrow_mut().active = Some((velo_paths::account(), name.to_string())));
     // only the live sync misses it after a restart
-    let _ = std::fs::write(active_file(), name);
+    let _ = velo_core::locker_files::write(&active_file(), name);
+    STATE.with(|s| s.borrow_mut().active = Some((velo_paths::account(), active_stamp(), name.to_string())));
 }
 
 /// Something you wear changed: the loadout you're wearing takes it straight away.

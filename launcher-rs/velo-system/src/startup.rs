@@ -228,12 +228,14 @@ fn instant_now() -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", seconds / 3600, seconds / 60 % 60, seconds % 60, day % 1000)
 }
 
-/// Eight seconds after the start, in the background: every idle profile gets this launcher's Velo jar.
-/// (The Doctor's warm-up that follows in Java belongs to velo-doctor.)
-pub fn refresh_profiles_later(env: EnvRef) {
+/// Eight seconds after the start, in the background: every idle profile gets this launcher's Velo jar. First the last
+/// played profile's jar is downloaded when this launcher has none for it (release zips carry no game jars), so Play
+/// after an update starts at once. (The Doctor's warm-up that follows in Java belongs to velo-doctor.)
+pub fn refresh_profiles_later(env: EnvRef, server: std::sync::Arc<dyn crate::server::Server>) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(8));
         if flags::get("velo.launcherTour").is_none() {
+            crate::game_jars::prefetch_last_played(&env, server);
             crate::game_jars::refresh_profiles(&env);
         }
     });

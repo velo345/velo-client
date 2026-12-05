@@ -86,6 +86,8 @@ pub enum Action {
     ClearFabricCache,
     /// Deletes the profile's `essential` folder.
     ClearEssentialCache,
+    /// Deletes the profile's class-sharing archives (`velo-cds-*.jsa`); the next start writes a fresh one.
+    ClearStartupCache,
     /// Launcher-wide: the G1 garbage collector instead of ZGC.
     UseG1,
     /// Turns shaders off in Iris (the shader pack stays installed).
@@ -119,6 +121,7 @@ impl Action {
             Action::SetLoader { version } => format!("loader:{}", version.as_deref().unwrap_or("null")),
             Action::ClearFabricCache => "fabric-cache:clear".into(),
             Action::ClearEssentialCache => "essential-cache:clear".into(),
+            Action::ClearStartupCache => "cds:clear".into(),
             Action::UseG1 => "gc:g1".into(),
             Action::DisableShaders => "shaders:off".into(),
         }
@@ -136,6 +139,7 @@ impl Action {
             Action::SetLoader { .. } => "loader".into(),
             Action::ClearFabricCache => "fabric-cache".into(),
             Action::ClearEssentialCache => "essential-cache".into(),
+            Action::ClearStartupCache => "cds".into(),
             Action::UseG1 => "gc".into(),
             Action::DisableShaders => "shaders".into(),
         }

@@ -109,9 +109,10 @@ pub fn equipped(env: &Env) -> Option<String> {
 }
 
 pub fn equip(env: &Env, id: Option<&str>) {
+    crate::locker_files::request_show(env, id.map(|_| "pets"));
     // stays as it was if it can't be written
     if let Ok(text) = gson::compact(&json!({"pet": id})) {
-        let _ = files::write_in(&file(env), text);
+        let _ = crate::locker_files::write(&file(env), text);
     }
     LISTENERS.run();
 }

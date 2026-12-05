@@ -327,27 +327,71 @@ fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The cached file for a hash, downloading it first if needed (blocking); None if that fails.
+/// A watermarked stand-in (`<sha>.preview`) is asked for again after this long (the item may be yours by then).
+const PREVIEW_SECS: u64 = 300;
+
+/// The cached file for a hash, downloading it first if needed (blocking); None if that fails. Cosmetic art comes from
+/// `/v1/assets/file` with the session: the server sends it whole when you own the item (or someone online wears it),
+/// else a small watermarked picture (`X-Velo-Preview`), kept as `<sha>.preview` - the game shares this cache and reads it
+/// the same way. Older servers without that route answer 404: then the public `/v1/cosmetics/file`.
 pub fn file(env: &Env, sha: Option<&str>) -> Option<PathBuf> {
+    fetch(env, sha, false)
+}
+
+/// [`file`], but the watermarked stand-in of an item you don't own counts too (pictures only: the Store's art).
+pub fn file_or_preview(env: &Env, sha: Option<&str>) -> Option<PathBuf> {
+    fetch(env, sha, true)
+}
+
+fn fetch(env: &Env, sha: Option<&str>, allow_preview: bool) -> Option<PathBuf> {
     let sha = sha.filter(|s| is_sha256(s))?;
     let path = cache_dir(env).join("files").join(sha);
     if path.exists() {
         return Some(path);
     }
+    let preview = cache_dir(env).join("files").join(format!("{sha}.preview"));
+    let fresh_preview = std::fs::metadata(&preview)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age.as_secs() < PREVIEW_SECS);
+    if fresh_preview {
+        return allow_preview.then_some(preview);
+    }
     let base = services::base_url(env)?;
-    let run = || -> anyhow::Result<()> {
-        let mut response = download::agent(Duration::from_secs(60)).get(format!("{base}/v1/cosmetics/file/{sha}")).call()?;
-        anyhow::ensure!(response.status().as_u16() == 200, "not there");
-        let bytes = response.body_mut().with_config().limit(256 * 1024 * 1024).read_to_vec()?;
-        anyhow::ensure!(sha256_hex(&bytes) == sha, "wrong checksum");
-        let parent = path.parent().unwrap_or(Path::new("."));
+    let token = services::get().session_token();
+    let fetch = |url: String| -> anyhow::Result<(u16, bool, Vec<u8>)> {
+        let mut request = download::agent(Duration::from_secs(60)).get(url);
+        if let Some(token) = &token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let mut response = request.call()?;
+        let status = response.status().as_u16();
+        let low_res = response.headers().contains_key("X-Velo-Preview");
+        let bytes = if status == 200 { response.body_mut().with_config().limit(256 * 1024 * 1024).read_to_vec()? } else { Vec::new() };
+        Ok((status, low_res, bytes))
+    };
+    let run = || -> anyhow::Result<PathBuf> {
+        let (mut status, mut low_res, mut bytes) = fetch(format!("{base}/v1/assets/file/{sha}"))?;
+        if status == 404 {
+            (status, _, bytes) = fetch(format!("{base}/v1/cosmetics/file/{sha}"))?;
+            low_res = false; // the old route never sends a stand-in
+        }
+        anyhow::ensure!(status == 200, "not there (HTTP {status})");
+        anyhow::ensure!(low_res || sha256_hex(&bytes) == sha, "wrong checksum");
+        let target = if low_res { &preview } else { &path };
+        let parent = target.parent().unwrap_or(Path::new("."));
         std::fs::create_dir_all(parent)?;
         let temp = parent.join(format!("dl{}.tmp", files::uuid()));
         std::fs::write(&temp, bytes)?;
-        std::fs::rename(&temp, &path)?;
-        Ok(())
+        std::fs::rename(&temp, target)?;
+        if !low_res {
+            let _ = std::fs::remove_file(&preview);
+        }
+        Ok(target.clone())
     };
-    run().ok().map(|_| path)
+    let got = run().ok().or_else(|| preview.exists().then(|| preview.clone())); // an old stand-in beats nothing (offline)
+    got.filter(|p| allow_preview || *p == path)
 }
 
 /// A pair's art by its bundled path - `<id>.vmesh`, `textures/<id>.png` or `textures/<id>_preview.png` - from the
@@ -365,12 +409,14 @@ pub fn open(env: &Env, path: &str) -> Option<Vec<u8>> {
         ("texture", name.strip_suffix(".png")?)
     };
     let kind = by_id(env, id)?;
-    std::fs::read(file(env, kind.files.get(role).map(String::as_str))?).ok()
+    let sha = kind.files.get(role).map(String::as_str);
+    // a pair you don't own shows with the server's small watermarked picture (the model itself comes whole)
+    std::fs::read(if role == "mesh" { file(env, sha)? } else { file_or_preview(env, sha)? }).ok()
 }
 
 /// A server file by hash (downloaded if needed), or a transparent placeholder.
 pub fn open_file(env: &Env, sha: Option<&str>) -> Vec<u8> {
-    file(env, sha).and_then(|f| std::fs::read(f).ok()).unwrap_or_else(|| PLACEHOLDER_PNG.to_vec())
+    file_or_preview(env, sha).and_then(|f| std::fs::read(f).ok()).unwrap_or_else(|| PLACEHOLDER_PNG.to_vec())
 }
 
 /// A pair's still picture, or a transparent placeholder.
@@ -387,7 +433,8 @@ fn config_file(env: &Env) -> PathBuf {
 /// Writes a shared cosmetics file as the Java catalogs do (`GSON.toJson(JsonObject)`).
 pub(crate) fn write_config(env: &Env, file: &Path, value: &Value) -> anyhow::Result<()> {
     velo_paths::ensure_directories(env)?;
-    std::fs::write(file, gson::tree_to_string(value)?)?;
+    // in one rename: a running game reads these files (and took a half-written one as "nothing equipped")
+    crate::locker_files::write(file, gson::tree_to_string(value)?)?;
     Ok(())
 }
 
@@ -404,6 +451,7 @@ pub static SETTINGS_LISTENERS: Listeners = Listeners::new();
 
 /// Equips a pair (None takes them off) - the game picks it up the next time it starts.
 pub fn equip(env: &Env, id: Option<&str>) -> anyhow::Result<()> {
+    crate::locker_files::request_show(env, id.map(|_| "wings"));
     let mut o = read_object(&config_file(env));
     o["wingsId"] = id.into();
     write(env, &o)?;

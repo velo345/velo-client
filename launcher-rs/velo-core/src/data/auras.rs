@@ -131,6 +131,7 @@ pub static SETTINGS_LISTENERS: Listeners = Listeners::new();
 
 /// Equips an aura (None takes it off) - the game picks it up the next time it starts.
 pub fn equip(env: &Env, id: Option<&str>) -> Result<()> {
+    crate::locker_files::request_show(env, id.map(|_| "aura"));
     let mut o = read_object(&file(env));
     o["auraId"] = id.into();
     write(env, &o)?;

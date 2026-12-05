@@ -142,6 +142,8 @@ pub struct Updater {
     pub pause_scale: f64,
     relaunched: AtomicBool,
     repair_mode: AtomicBool,
+    /// The release list Play's jar downloads looked at last, for a few minutes.
+    jar_releases: Mutex<Option<(Instant, String)>>,
 }
 
 #[derive(Debug)]
@@ -314,6 +316,7 @@ impl Updater {
             pause_scale: 1.0,
             relaunched: AtomicBool::new(false),
             repair_mode: AtomicBool::new(false),
+            jar_releases: Mutex::new(None),
         }
     }
 
@@ -474,6 +477,10 @@ impl Updater {
                 // the Addons aren't released on GitHub: they're for Velo+ members, from the server
                 let name = format!("velo-client-{version}+{}.jar", game.id);
                 let key = game.id.to_string();
+                // no jar here for this version at all (release launchers carry none): Play downloads it when it's played
+                if velo_core::mods::current_jar_path(&self.env, &key).is_none() && velo_core::mods::stale_jar_path(&self.env, &key).is_none() {
+                    continue;
+                }
                 for asset in assets {
                     if asset.name != name || downloaded.contains(&format!("{}:{}", asset.id, asset.updated_at)) {
                         continue;
@@ -526,19 +533,124 @@ impl Updater {
         self.log(&format!("Mod update to {}: [{}]", release.version, keys.join(", ")));
         let dir = self.game_jars_dir();
         std::fs::create_dir_all(&dir)?;
+        let _jars = crate::game_jars::lock();
         for (done, (key, asset)) in release.mod_assets.iter().enumerate() {
             status(&format!("Downloading {} ({}/{})", asset.name, done + 1, release.mod_assets.len()));
             let tmp = dir.join(format!("{key}.jar.part"));
             self.download(asset, &tmp, progress)?;
             std::fs::rename(&tmp, dir.join(format!("{key}.jar")))?;
         }
+        let jars: Vec<(&str, &str, &Asset)> = release.mod_assets.iter().map(|(k, a)| (k.as_str(), release.version.as_str(), a)).collect();
+        // `version` too: what launchers without per-jar versions read
+        self.record_game_jars(&jars, Some(&release.version), true)
+    }
+
+    /// Notes downloaded jars in cache.properties: `jar.<key>` (its release), `jar.<key>.launcher` (with `settled`: this
+    /// launcher took it as its current one) and the asset ids; `all_version` replaces the shared `version` older launchers read. Jars
+    /// without an entry of their own (written by older launchers) keep the shared version they had. Call holding
+    /// [`crate::game_jars::lock`].
+    pub(crate) fn record_game_jars(&self, jars: &[(&str, &str, &Asset)], all_version: Option<&str>, settled: bool) -> Result<()> {
+        let dir = self.game_jars_dir();
+        let file = dir.join("cache.properties");
+        let mut props = properties::load(&file).unwrap_or_default();
+        let shared = props.get("version").cloned().unwrap_or_else(|| "0".into());
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let Some(key) = name.strip_suffix(".jar") {
+                props.entry(format!("jar.{key}")).or_insert_with(|| shared.clone());
+            }
+        }
         let mut ids = self.downloaded_asset_ids();
-        ids.extend(release.mod_assets.iter().map(|(_, a)| format!("{}:{}", a.id, a.updated_at)));
-        let mut props = Properties::new();
-        props.insert("version".into(), release.version.clone());
+        for (key, version, asset) in jars {
+            props.insert(format!("jar.{key}"), version.to_string());
+            if settled {
+                props.insert(format!("jar.{key}.launcher"), self.env.app_version.clone());
+            }
+            let id = format!("{}:{}", asset.id, asset.updated_at);
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if let Some(version) = all_version {
+            props.insert("version".into(), version.to_string());
+        }
         props.insert("assets".into(), ids.join(","));
-        properties::store(&dir.join("cache.properties"), &props, "Velo Client mod jars downloaded by the launcher updater")?;
+        properties::store(&file, &props, "Velo Client mod jars downloaded by the launcher updater")?;
         Ok(())
+    }
+
+    /// The release list for Play's jar downloads: the Velo server's releases.json first (no GitHub rate limit), GitHub
+    /// when that fails; kept for 10 minutes.
+    fn jar_release_list(&self) -> Result<String> {
+        let mut cached = self.jar_releases.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, body)) = cached.as_ref() {
+            if at.elapsed() < Duration::from_secs(600) {
+                return Ok(body.clone());
+            }
+        }
+        let body = match self.mirror_releases() {
+            Ok(body) => body,
+            Err(e) => {
+                self.log(&format!("Velo server release list unavailable for a game jar ({e}) - asking GitHub"));
+                self.github_releases()?
+            }
+        };
+        *cached = Some((Instant::now(), body.clone()));
+        Ok(body)
+    }
+
+    /// The Velo jar for Minecraft `key` to download: from the newest release at least as new as this launcher, else
+    /// (a launcher newer than every release) the newest there is. With its release version and whether that is settled:
+    /// false when an older jar was taken without GitHub confirming there is no newer one (then the next Play asks again).
+    /// None: no release has one.
+    pub fn game_jar_asset(&self, key: &str) -> Result<Option<(String, Asset, bool)>> {
+        let (newer, older) = self.pick_game_jar(&self.jar_release_list()?, key)?;
+        if let Some((version, asset)) = newer {
+            return Ok(Some((version, asset, true)));
+        }
+        // the mirror is copied only after CI: on release day its list can lack this launcher's own release - GitHub has it
+        match self.github_releases().and_then(|body| self.pick_game_jar(&body, key)) {
+            Ok((Some((version, asset)), _)) => Ok(Some((version, asset, true))),
+            Ok((None, github_older)) => {
+                let best = match (older, github_older) {
+                    (Some(a), Some(b)) => Some(if compare(&b.0, &a.0).is_gt() { b } else { a }),
+                    (a, b) => a.or(b),
+                };
+                Ok(best.map(|(version, asset)| (version, asset, true)))
+            }
+            Err(e) => {
+                self.log(&format!("GitHub release list unavailable for a game jar ({e}) - taking the newest the Velo server lists"));
+                Ok(older.map(|(version, asset)| (version, asset, false)))
+            }
+        }
+    }
+
+    /// The newest jar for `key` in a release list at least as new as this launcher, and the newest older one.
+    #[allow(clippy::type_complexity)]
+    fn pick_game_jar(&self, body: &str, key: &str) -> Result<(Option<(String, Asset)>, Option<(String, Asset)>)> {
+        let list: Value = serde_json::from_str(body)?;
+        let (mut newer, mut older): (Option<(String, Asset)>, Option<(String, Asset)>) = (None, None);
+        for release in list.as_array().context("not a release list")? {
+            if release.get("draft").and_then(Value::as_bool).unwrap_or(false) || text(release, "tag_name").unwrap_or("").starts_with(TEST_TAG) {
+                continue;
+            }
+            let version = tag(release);
+            let wanted = format!("velo-client-{version}+{key}.jar");
+            for a in release.get("assets").and_then(Value::as_array).into_iter().flatten() {
+                let name = text(a, "name").unwrap_or("");
+                // 1.8.9 is its own build with its own version: velo-client-1.2.0+mc1.8.9.jar
+                let fits = name == wanted || key == "1.8.9" && name.starts_with("velo-client-") && name.ends_with("+mc1.8.9.jar");
+                if !fits {
+                    continue;
+                }
+                let asset = asset_of(a, true)?;
+                let slot = if compare(&version, &self.env.app_version).is_ge() { &mut newer } else { &mut older };
+                if slot.as_ref().is_none_or(|(v, _)| compare(&version, v).is_gt()) {
+                    *slot = Some((version.clone(), asset));
+                }
+            }
+        }
+        Ok((newer, older))
     }
 
     /// Background launcher update: the installer-free one is unpacked and made next in line; only when that
@@ -804,6 +916,7 @@ impl Updater {
         status("Clearing downloaded mod builds...");
         let jars = self.game_jars_dir();
         if jars.is_dir() {
+            let _jars = crate::game_jars::lock();
             for entry in std::fs::read_dir(&jars)? {
                 std::fs::remove_file(entry?.path())?;
             }
@@ -850,6 +963,22 @@ impl Updater {
         });
         if let Err(e) = fetched {
             self.log(&format!("Repair: release check failed (the mod built into this launcher is used): {e}"));
+        }
+        // a launcher without bundled jars: the versions the profiles use come back now, the rest when they're played
+        let mut used: Vec<String> = Vec::new();
+        for instance in velo_core::store::load_instances(&velo_core::paths::Layout::new(&self.env.root)) {
+            if let Some(mc) = instance.mc_version.filter(|mc| !used.contains(mc)) {
+                used.push(mc);
+            }
+        }
+        for mc in used {
+            let Ok(version) = version::GameVersion::by_id(&mc) else { continue };
+            if velo_core::mods::needs_download(&self.env, version.id) {
+                status(&format!("Downloading Velo Client for Minecraft {mc}..."));
+                if let Err(e) = crate::game_jars::ensure(self, &version, &|_| {}, progress) {
+                    self.log(&format!("Repair: Velo jar for {mc} not downloaded (Play tries again): {e:#}"));
+                }
+            }
         }
         if !launcher_too || !self.packaged() {
             status(&format!(

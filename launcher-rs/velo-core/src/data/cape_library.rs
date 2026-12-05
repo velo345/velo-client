@@ -89,6 +89,10 @@ pub fn list_all(env: &Env) -> Vec<CapeEntry> {
             let Some(item) = source_item_id(entry) else {
                 return true;
             };
+            if item.starts_with("custom:") {
+                // a Community cloak, worn by reference (the server checks it may be shown)
+                return true;
+            }
             if !services.wallet_loaded() {
                 return Some(entry.id.as_str()) == equipped.as_deref();
             }
@@ -188,6 +192,26 @@ pub fn import_png(env: &Env, name: &str, png_file: &Path, preset: CapePhysicsPre
 
 /// Imports a texture already in the 64 x 32 layout (a square one is a cloak on top and its elytra below).
 pub fn import_texture(env: &Env, name: &str, texture: &RgbaImage, preset: CapePhysicsPresetData) -> Result<CapeEntry> {
+    import_texture_as(env, name, texture, preset, None)
+}
+
+/// A Community cloak (another player's approved upload) into the library: `reference` is its `custom:<hash>`, kept as
+/// the bundle's sourceItemId - wearing it publishes that reference, no upload of our own.
+pub fn import_community(env: &Env, name: &str, bytes: &[u8], animated: bool, reference: &str) -> Result<CapeEntry> {
+    if animated {
+        return import_animated_gif(env, name, bytes, CapePhysicsPresetData::default(), Some(reference));
+    }
+    let image = image::load_from_memory(bytes).map_err(|e| anyhow!("Not a readable cloak: {e}"))?.to_rgba8();
+    import_texture_as(env, name, &image, CapePhysicsPresetData::default(), Some(reference))
+}
+
+fn import_texture_as(
+    env: &Env,
+    name: &str,
+    texture: &RgbaImage,
+    preset: CapePhysicsPresetData,
+    source_item_id: Option<&str>,
+) -> Result<CapeEntry> {
     let (width, height) = texture.dimensions();
     let combined = height == width;
     if width < TEXTURE_WIDTH || width > MAX_TEXTURE_WIDTH || width % TEXTURE_WIDTH != 0 || (!combined && height * 2 != width) {
@@ -200,7 +224,7 @@ pub fn import_texture(env: &Env, name: &str, texture: &RgbaImage, preset: CapePh
     if let Some(bottom) = &bottom {
         entries.push(("elytra.png", bottom));
     }
-    let (id, bundle) = write_bundle(env, name, &entries, preset, None, false)?;
+    let (id, bundle) = write_bundle(env, name, &entries, preset, source_item_id, false)?;
     Ok(CapeEntry { id, name: name.to_string(), bundle_file: bundle, physics_preset: preset, animated: false })
 }
 
@@ -274,6 +298,40 @@ pub fn replace_gif(entry: &CapeEntry, gif: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Renames a cloak in place: only meta.json's name changes (art, physics and id stay).
+pub fn rename(entry: &CapeEntry, name: &str) -> Result<()> {
+    let file = &entry.bundle_file;
+    let temp = file.with_file_name(format!("{}.tmp", files::name(file)));
+    let run = || -> Result<()> {
+        let mut old = open_zip(file)?;
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&temp)?);
+        for i in 0..old.len() {
+            let mut e = old.by_index(i)?;
+            let entry_name = e.name().to_string();
+            zip.start_file(entry_name.clone(), SimpleFileOptions::default())?;
+            if entry_name == "meta.json" {
+                let mut text = String::new();
+                e.read_to_string(&mut text)?;
+                let mut meta: Value = serde_json::from_str(&text).unwrap_or_else(|_| Value::Object(Map::new()));
+                if let Some(object) = meta.as_object_mut() {
+                    object.insert("name".into(), Value::String(name.to_string()));
+                }
+                zip.write_all(gson::to_string(&meta)?.as_bytes())?;
+            } else {
+                std::io::copy(&mut e, &mut zip)?;
+            }
+        }
+        zip.finish()?;
+        Ok(())
+    };
+    if let Err(e) = run() {
+        let _ = files::delete_if_exists(&temp);
+        return Err(e);
+    }
+    std::fs::rename(&temp, file)?;
+    Ok(())
+}
+
 pub fn export_bundle(entry: &CapeEntry, destination: &Path) -> Result<()> {
     if entry.animated {
         bail!("Animated cloaks are Velo Store items and can't be exported");
@@ -315,14 +373,17 @@ pub(crate) struct EquipState {
 }
 
 pub fn equipped_cape_id(env: &Env) -> Option<String> {
-    let text = std::fs::read_to_string(velo_paths::account_config(env, EQUIP_STATE_FILE)).ok()?;
-    gson::from_str::<EquipState>(&text).ok()?.equipped_cape_id
+    // a file the game is writing right now is read again, not taken as "no cloak"
+    let mut value = crate::locker_files::read_object(&velo_paths::account_config(env, EQUIP_STATE_FILE));
+    gson::strip_nulls(&mut value);
+    serde_json::from_value::<EquipState>(value).ok()?.equipped_cape_id
 }
 
 /// Runs after the equipped cape changed.
 pub static EQUIP_LISTENERS: Listeners = Listeners::new();
 
 pub fn equip(env: &Env, cape_id: &str) -> Result<()> {
+    crate::locker_files::request_show(env, Some("cape"));
     save_equip_state(env, Some(cape_id))
 }
 
@@ -333,7 +394,7 @@ pub fn unequip(env: &Env) -> Result<()> {
 fn save_equip_state(env: &Env, cape_id: Option<&str>) -> Result<()> {
     velo_paths::ensure_directories(env)?;
     let state = EquipState { equipped_cape_id: cape_id.map(str::to_string), unknown: Map::new() };
-    std::fs::write(velo_paths::account_config(env, EQUIP_STATE_FILE), gson::to_string(&state)?)
+    crate::locker_files::write(&velo_paths::account_config(env, EQUIP_STATE_FILE), gson::to_string(&state)?)
         .context("Failed to save cloak equip state")?;
     EQUIP_LISTENERS.run();
     Ok(())

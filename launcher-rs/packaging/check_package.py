@@ -166,12 +166,12 @@ def check_data(data, runtime, stand_in, mac):
     for need in ("modconfig", "gamejars"):
         if not os.path.isdir(os.path.join(res, need)):
             fail(f"resources/{need} missing in {data}")
+    # release builds carry at most the small 1.8.9 jar (Play downloads the others per version, velo-system
+    # game_jars::ensure); whatever is bundled needs its build.properties
     jars = os.path.join(res, "gamejars")
     if os.path.isdir(jars):
         names = os.listdir(jars)
-        if not any(n.endswith(".jar") for n in names):
-            fail("resources/gamejars has no game jar")
-        if "build.properties" not in names:
+        if any(n.endswith(".jar") for n in names) and "build.properties" not in names:
             fail("resources/gamejars/build.properties missing")
     if runtime:
         java = os.path.join(data, "runtime", "bin", "java.exe" if os.path.isfile(os.path.join(data, "runtime", "bin", "java.exe")) else "java")

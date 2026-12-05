@@ -185,6 +185,14 @@ impl Games {
 
     /// `GameLauncher.launch`: shows the waiting game when it fits, else starts one.
     pub fn launch(&self, instance: &Instance, account: &Account, listener: &dyn Listener, quick_play: Option<&str>) -> Result<LaunchResult> {
+        // release launchers carry no game jars: the first Play of a version downloads its Velo jar (with progress)
+        if let (Some(id), Some(mc)) = (instance.id.as_deref(), instance.mc_version.as_deref()) {
+            let version = GameVersion::by_id(mc)?;
+            if velo_core::mods::needs_download(&self.env, version.id) {
+                let updater = crate::update_service::Updater::new(self.env.clone(), None, self.server.clone());
+                crate::game_jars::fetch_for_play(&updater, self.server.as_ref(), &self.env.mods_dir(id), &version, listener)?;
+            }
+        }
         self.instant_play.play_starting(); // no second, hidden game while this one is on its way
         let id = instance.id.as_deref().unwrap_or("");
         let result = match self.instant_play.adopt(instance, account, quick_play, ai_pending(id)) {
@@ -207,7 +215,8 @@ impl Games {
         };
         let mods_dir = self.env.mods_dir(id);
         let installed = GameVersion::by_id(mc).and_then(|version| {
-            if !crate::game_jars::is_current(&self.env, &mods_dir, &version) {
+            // its jar is downloaded by the launch that follows: a waiting game has the old one
+            if velo_core::mods::needs_download(&self.env, version.id) || !crate::game_jars::is_current(&self.env, &mods_dir, &version) {
                 self.instant_play.release(id);
             }
             crate::game_jars::install_into(&self.env, self.server.as_ref(), &mods_dir, &version)

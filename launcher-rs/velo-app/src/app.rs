@@ -1038,15 +1038,20 @@ impl App {
         );
     }
 
-    /// `beginSignIn`.
+    /// `beginSignIn`: the player pressed a sign-in button - the browser opens at once.
     pub fn begin_sign_in(self: &Rc<Self>, ui: &mut Ui) {
         screens::account::sign_in::begin(self, ui);
+    }
+
+    /// The launcher needs an account for something the player did: the sign-in dialog asks first (one button).
+    pub fn ask_sign_in(self: &Rc<Self>, ui: &mut Ui, why: &str) {
+        screens::account::sign_in::ask(self, ui, why);
     }
 
     /// `requireSignedIn`: a session good for a game, refreshed when needed.
     pub fn require_signed_in(self: &Rc<Self>, ui: &mut Ui, action: Rc<dyn Fn(&mut Ui, MinecraftSession)>) {
         let Some(session) = self.session() else {
-            self.begin_sign_in(ui);
+            self.ask_sign_in(ui, "Sign in to play.");
             return;
         };
         if !session.too_short_for_game() {
@@ -1076,7 +1081,7 @@ impl App {
                         if retry {
                             app.require_signed_in(ui, action);
                         } else {
-                            app.begin_sign_in(ui);
+                            app.ask_sign_in(ui, "Your sign-in expired - sign in again.");
                         }
                     }
                 }
@@ -1417,6 +1422,7 @@ pub fn stop() {
 /// `Application.stop`, last line: `LauncherSocial.shutdown()` tells the Velo server at once that the launcher went away
 /// (friends see it offline immediately). Blocking, so it comes after everything that must not be lost.
 pub fn stop_social() {
+    crate::voice::shutdown();
     if let Some(app) = APP.with(|a| a.get().cloned()) {
         app.net.social.shutdown();
     }
@@ -1604,6 +1610,9 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
     let social = post(ui, |a, ui| a.refresh_friends_badge(ui));
     app.net.social.add_listener(move |_| social());
     screens::social_events::install(app, ui);
+    if !app.tour {
+        crate::voice::start(app.net.social.clone(), velo_core::paths::Layout::new(app.env.root.clone()).config());
+    }
 }
 
 fn app_of_thread() -> Rc<App> {
@@ -1661,7 +1670,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
         crate::launch::from_command_line(app, ui, &request);
     }
     velo_system::instant_play::install_exit_hook();
-    startup::refresh_profiles_later(app.env.clone());
+    startup::refresh_profiles_later(app.env.clone(), app.games.server.clone());
     if let Some(report) = velo_system::native_crash::offer(&app.env) {
         screens::bug_report::show(ui, Some(&report.title), Some(report.context), None);
     }

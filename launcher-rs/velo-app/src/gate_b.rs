@@ -64,6 +64,24 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
                 let _ = ui.save_png(win, &std::path::Path::new(&out).join("07b-signin-window.png"));
             }
         }
+        "07d-signin-ask" => {
+            let win = crate::screens::account::sign_in::demo_browser(app, ui, false);
+            for _ in 0..90 {
+                ui.pulse(Some(16.0));
+            }
+            if let Some(out) = velo_system::flags::get("velo.gateTour") {
+                let _ = ui.save_png(win, &std::path::Path::new(&out).join("07d-signin-ask-window.png"));
+            }
+        }
+        "07c-signin-browser" => {
+            let win = crate::screens::account::sign_in::demo_browser(app, ui, true);
+            for _ in 0..90 {
+                ui.pulse(Some(16.0));
+            }
+            if let Some(out) = velo_system::flags::get("velo.gateTour") {
+                let _ = ui.save_png(win, &std::path::Path::new(&out).join("07c-signin-browser-window.png"));
+            }
+        }
         "05c-friends" => app.navigate(ui, "friends"),
         "05g-party" => app.navigate(ui, "party"),
         "05f-clips" => app.navigate(ui, "clips"),

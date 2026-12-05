@@ -2,6 +2,7 @@
 
 pub mod auth_session;
 pub mod flow;
+pub mod loopback;
 pub mod microsoft;
 pub mod session;
 pub mod skin;

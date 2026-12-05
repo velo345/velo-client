@@ -131,7 +131,7 @@ pub fn global_entries(_ui: &mut Ui) -> Vec<Entry> {
             move |ui| {
                 let a = app();
                 if page == "account" && a.session().is_none() {
-                    a.begin_sign_in(ui);
+                    a.ask_sign_in(ui, "Sign in to see your profile.");
                 } else {
                     a.navigate(ui, page);
                 }

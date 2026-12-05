@@ -13,6 +13,14 @@ release (mode native) for the same result. The safety net moves from "a release 
 real Windows / macOS), the server flag (the kill switch, flipped only after the release is verified), the Java launcher's start watching (instant crash and
 90 s boot markers) and the parked Java installers (`dl/java/`).
 
+**Game jars (2026-12-05):** release zips and installers no longer carry the seven ~55 MB Velo mod jars (only the 0.7 MB 1.8.9 one).
+The native launcher downloads a version's jar on its first Play (`velo-system game_jars::ensure`: mirror `releases.json` first,
+GitHub after, resumable, SHA-256 checked, into `updates/gamejars`, one version per `jar.<mc>` entry in `cache.properties`) and
+prefetches the last played version 8 s after every start. So every release MUST attach `velo-client-<v>+<mc>.jar` for every
+version in `versions/` and run `mirror_release.sh`. The Java app zip still bundles all jars (~360 MB): `-PgameJars=legacy`
+(slim-updates branch) would make it ~30 MB, but the Java launcher can't download a missing jar and players run Java until the
+engine flag flips, so it is the owner's call (e.g. flip the flag right at release). Tester builds bundle everything.
+
 ## 1. The switch
 
 One committed file, `tools/release/launcher-engine.json`:
