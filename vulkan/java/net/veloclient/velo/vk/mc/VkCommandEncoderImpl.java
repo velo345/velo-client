@@ -101,6 +101,49 @@ final class VkCommandEncoderImpl implements CommandEncoder {
 		return new VkRenderPassImpl(this, colorView, depthView);
 	}
 
+	/**
+	 * Velo's multi-target pass: {@code colors[0]} is attachment 0 and so on. {@code clears[i]}: RGBA to clear that
+	 * attachment to first (null: keep it); the clears run before, as transfers.
+	 */
+	VkRenderPassImpl createMultiPass(VkGpuTextureView[] colors, float[][] clears, VkGpuTextureView depth, OptionalDouble clearDepth) {
+		checkNoPass();
+		for (int i = 0; i < colors.length; i++) {
+			if (colors[i].isClosed() || depth != null && depth.isClosed()) {
+				throw new IllegalStateException("Render pass attachment is closed");
+			}
+			if (clears != null && clears[i] != null) {
+				clearColor(colors[i].texture(), clears[i]);
+			}
+		}
+		if (depth != null && clearDepth.isPresent()) {
+			clearDepthTexture(depth.texture(), clearDepth.getAsDouble());
+		}
+		passOpen = true;
+		return new VkRenderPassImpl(this, colors[0], java.util.Arrays.copyOfRange(colors, 1, colors.length), depth);
+	}
+
+	/** Clears level 0 to these values: float formats keep them as they are, integer formats get them rounded. */
+	void clearColor(VkGpuTexture target, float[] rgba) {
+		checkNoPass();
+		VkCommandBuffer commands = stream.beforeTransfer();
+		try (MemoryStack stack = stackPush()) {
+			VkClearColorValue color = VkClearColorValue.calloc(stack);
+			boolean integer = VkFormats.isInteger(target.image.format());
+			for (int c = 0; c < 4; c++) {
+				float v = c < rgba.length ? rgba[c] : c == 3 ? 1f : 0f;
+				if (integer) {
+					color.int32(c, Math.round(v));
+				} else {
+					color.float32(c, v);
+				}
+			}
+			VkImageSubresourceRange.Buffer range = VkImageSubresourceRange.calloc(1, stack);
+			range.get(0).set(VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
+			vkCmdClearColorImage(commands, target.image.handle(), VK_IMAGE_LAYOUT_GENERAL, color, range);
+		}
+		stream.transferBarrier();
+	}
+
 	void closePass() {
 		passOpen = false;
 	}
@@ -112,7 +155,7 @@ final class VkCommandEncoderImpl implements CommandEncoder {
 		}
 		VkGpuTextureView color = pass.color;
 		VkGpuTextureView depth = pass.depth;
-		VkCommandBuffer commands = stream.beginRendering(color, depth, false, 0, false, 1f);
+		VkCommandBuffer commands = stream.beginRendering(color, pass.extra, depth, false, 0, false, 1f);
 		stream.statDraws++;
 		if (epoch != stream.epoch || stream.boundBy != this) {
 			epoch = stream.epoch;
@@ -125,7 +168,9 @@ final class VkCommandEncoderImpl implements CommandEncoder {
 			scissorWidth = -1;
 			pushedValid = false;
 		}
-		long handle = pipeline.variant(color.texture().image.format(), depth == null ? 0 : depth.texture().image.format());
+		long handle = pass.extra == null
+				? pipeline.variant(color.texture().image.format(), depth == null ? 0 : depth.texture().image.format())
+				: pipeline.variant(pass.targetKey, pass.targetFormats, depth == null ? 0 : depth.texture().image.format());
 		if (handle != boundPipeline) {
 			vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, handle);
 			boundPipeline = handle;
@@ -453,7 +498,7 @@ final class VkCommandEncoderImpl implements CommandEncoder {
 		if (width <= 0 || height <= 0 || mip >= target.image.mipLevels()) {
 			return;
 		}
-		int texel = target.getFormat().pixelSize();
+		int texel = target.texelSize;
 		VkStream.Slice staging = stream.allocate((long) width * height * texel);
 		long to = staging.address;
 		for (int row = 0; row < height; row++) {
@@ -514,7 +559,7 @@ final class VkCommandEncoderImpl implements CommandEncoder {
 		checkNoPass();
 		VkGpuTexture texture = (VkGpuTexture) source;
 		VkGpuBuffer buffer = (VkGpuBuffer) target;
-		if (texture.isClosed() || buffer.isClosed() || offset + (long) width * height * source.getFormat().pixelSize() > target.size()) {
+		if (texture.isClosed() || buffer.isClosed() || offset + (long) width * height * texture.texelSize > target.size()) {
 			throw new IllegalArgumentException("Can't copy that texture into that buffer");
 		}
 		VkCommandBuffer commands = stream.beforeTransfer();

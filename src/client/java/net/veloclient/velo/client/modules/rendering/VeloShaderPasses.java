@@ -132,6 +132,52 @@ package net.veloclient.velo.client.modules.rendering;
 		}
 	}
 }
+*///?} else if >=26.1 {
+/*// 26.1: no Velo Shaders chains yet, only a shader pack's screen passes on Velo's Vulkan renderer (VkPackFramesMixin)
+public final class VeloShaderPasses {
+
+	private VeloShaderPasses() {
+	}
+
+	public interface PackHook {
+		boolean render(com.mojang.blaze3d.pipeline.RenderTarget main);
+
+		default void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		}
+	}
+
+	public static volatile PackHook packHook;
+	public static boolean afterHandFallback;
+
+	public static boolean needsLevelDepth() {
+		return packHook != null;
+	}
+
+	// right after the level (before the hand)
+	public static void light(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		PackHook hook = packHook;
+		if (hook != null) {
+			hook.render(main);
+		}
+	}
+
+	public static void afterHand(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		PackHook hook = packHook;
+		if (hook != null) {
+			hook.afterHand(main);
+		}
+	}
+
+	// before the entity outline and the GUI: catches a frame whose hand hook didn't run
+	public static void grade(com.mojang.blaze3d.pipeline.RenderTarget main) {
+		afterHandFallback = true;
+		try {
+			afterHand(main);
+		} finally {
+			afterHandFallback = false;
+		}
+	}
+}
 *///?} else {
 public final class VeloShaderPasses {
 

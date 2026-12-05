@@ -14,6 +14,8 @@ final class VkGpuTexture extends GpuTexture {
 	private boolean closed;
 	/** The device's own view of all levels, for clears and drawing: it goes with the texture. */
 	VkGpuTextureView wholeView;
+	/** Bytes per texel of the real image: Velo's float targets report RGBA8 to the game. */
+	int texelSize;
 
 	VkGpuTexture(VkStream stream, VkCore.Image image, int aspect, int usage, String label, TextureFormat format, int width, int height,
 			int depthOrLayers, int mipLevels) {
@@ -21,6 +23,7 @@ final class VkGpuTexture extends GpuTexture {
 		this.stream = stream;
 		this.image = image;
 		this.aspect = aspect;
+		this.texelSize = format.pixelSize();
 	}
 
 	void addView() {

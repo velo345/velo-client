@@ -128,6 +128,26 @@ if (sc.current.version == "26.3") {
 	dev.java.srcDir(shaderpack263)
 	dev.java.srcDir(rootProject.file("shaderpack/java263"))
 }
+// 26.1 has no Vulkan of its own: the packs run on Velo's Vulkan device (vulkan/java261, VeloVkExtras for float targets and
+// several targets per pass). The shared tree is compiled from a copy whose 26.2-only types (GpuFormat, BindGroupLayout,
+// ColorTargetState, the pipeline builder, pass/encoder/device calls) point at stand-ins in shaderpack/java261/.../compat,
+// per shaderpack/renames-26.1.txt. Terrain, shadow and entity programs have stand-ins there too (not wired yet).
+if (sc.current.version == "26.1") {
+	val renameFile = rootProject.file("shaderpack/renames-26.1.txt")
+	val shaderpack261 = tasks.register<Sync>("shaderpackSources261") {
+		from(rootProject.file("shaderpack/java")) {
+			exclude("**/runtime/PackEntities.java", "**/runtime/PackTerrain.java", "**/runtime/PackShadow.java")
+		}
+		into(layout.buildDirectory.dir("generated/shaderpack261"))
+		inputs.file(renameFile)
+		val renames = renameFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
+				.sortedByDescending { it[0].length }
+				.map { Regex(Regex.escape(it[0]) + "(?![A-Za-z0-9_])") to it[1] }
+		filter { line: String -> renames.fold(line) { acc, (from, to) -> from.replace(acc, to) } }
+	}
+	dev.java.srcDir(shaderpack261)
+	dev.java.srcDir(rootProject.file("shaderpack/java261"))
+}
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }
 	// Dev client runs (screenshot tours of dev features) need the dev classes too.

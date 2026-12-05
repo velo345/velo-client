@@ -460,7 +460,7 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private static GpuFormat mainFormat() {
-		return Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture().getFormat();
+		return PackGpu.mainFormat();
 	}
 
 	private RenderPipeline pipeline(String name, String vertex, String fragment, List<String> samplers, boolean ubo, GpuFormat[] outputs) {

@@ -35,9 +35,13 @@ public final class ShaderTranslator {
 	private static final Pattern IMPORT = Pattern.compile("(?m)^[ \\t]*#moj_import[ \\t]*<([a-z0-9_.-]+):([^>]+)>.*$");
 	private static final Pattern VERSION = Pattern.compile("(?m)^[ \\t]*#version[ \\t].*$");
 	private static final Pattern IN_OUT = Pattern.compile(
-			"(?m)^[ \\t]*(?:layout[ \\t]*\\([^)]*\\)[ \\t]*)?((?:(?:flat|smooth|noperspective|centroid)[ \\t]+)*)(in|out)[ \\t]+(\\w+)[ \\t]+(\\w+)[ \\t]*;");
+			"(?m)^[ \\t]*(?:layout[ \\t]*\\(([^)]*)\\)[ \\t]*)?((?:(?:flat|smooth|noperspective|centroid)[ \\t]+)*)(in|out)[ \\t]+(\\w+)[ \\t]+(\\w+)[ \\t]*;");
+	private static final Pattern EXPLICIT_LOCATION = Pattern.compile("location[ \\t]*=[ \\t]*(\\d+)");
 	private static final Pattern BLOCK = Pattern.compile("(?m)^[ \\t]*layout[ \\t]*\\([ \\t]*std140[ \\t]*\\)[ \\t]*uniform[ \\t]+(\\w+)");
-	private static final Pattern SAMPLER = Pattern.compile("(?m)^[ \\t]*uniform[ \\t]+([iu]?sampler\\w+)[ \\t]+(\\w+)[ \\t]*;");
+	private static final Pattern SAMPLER = Pattern.compile("(?m)^[ \\t]*uniform[ \\t]+(?:(?:lowp|mediump|highp)[ \\t]+)?([iu]?sampler\\w+)[ \\t]+(\\w+)[ \\t]*;");
+	/** {@code uniform sampler2D a, b;} (shader packs): one declaration per sampler, so each gets its binding. */
+	private static final Pattern SAMPLER_LIST = Pattern.compile(
+			"(?m)^([ \\t]*uniform[ \\t]+(?:(?:lowp|mediump|highp)[ \\t]+)?[iu]?sampler\\w+)[ \\t]+(\\w+(?:[ \\t]*,[ \\t]*\\w+)+)[ \\t]*;");
 
 	private ShaderTranslator() {
 	}
@@ -49,8 +53,8 @@ public final class ShaderTranslator {
 	 */
 	public static Program translate(String vertex, String fragment, Function<String, String> includes, Map<String, String> defines,
 			List<String> vertexInputs) {
-		String vs = expand(vertex, includes, new HashSet<>());
-		String fs = expand(fragment, includes, new HashSet<>());
+		String vs = splitSamplers(expand(vertex, includes, new HashSet<>()));
+		String fs = splitSamplers(expand(fragment, includes, new HashSet<>()));
 		Map<String, Integer> blocks = new LinkedHashMap<>();
 		Map<String, Integer> samplers = new LinkedHashMap<>();
 		Set<String> texelBuffers = new HashSet<>();
@@ -77,16 +81,16 @@ public final class ShaderTranslator {
 		// inputs the shader reads as floating point (an integer vertex attribute then has to be converted)
 		Set<String> floatInputs = new HashSet<>();
 		for (Matcher m = IN_OUT.matcher(vs); m.find(); ) {
-			if (m.group(2).equals("in") && (m.group(3).equals("float") || m.group(3).startsWith("vec"))) {
-				floatInputs.add(m.group(4));
+			if (m.group(3).equals("in") && (m.group(4).equals("float") || m.group(4).startsWith("vec"))) {
+				floatInputs.add(m.group(5));
 			}
 		}
 		vs = numberVaryings(vs, true, inputs, varyings);
 		fs = numberVaryings(fs, false, inputs, varyings);
 		vs = bind(vs, blocks, samplers);
 		fs = bind(fs, blocks, samplers);
-		vs = vs.replaceFirst("void[ \\t\\r\\n]+main[ \\t\\r\\n]*\\([ \\t\\r\\n]*(?:void)?[ \\t\\r\\n]*\\)", "void velo_main()")
-				+ "\nvoid main() {\n    velo_main();\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";
+		vs = vs.replaceFirst("void[ \\t\\r\\n]+main[ \\t\\r\\n]*\\([ \\t\\r\\n]*(?:void)?[ \\t\\r\\n]*\\)", "void velo_vk_main()")
+				+ "\nvoid main() {\n    velo_vk_main();\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";
 		return new Program(header(defines) + vs, header(defines) + fs, blocks, samplers, texelBuffers, cubeSamplers, inputs, floatInputs);
 	}
 
@@ -96,6 +100,24 @@ public final class ShaderTranslator {
 				+ "#define gl_VertexID gl_VertexIndex\n#define gl_InstanceID gl_InstanceIndex\n#define sampler velo_sampler\n");
 		defines.forEach((k, v) -> b.append("#define ").append(k).append(' ').append(v).append('\n'));
 		return b.toString();
+	}
+
+	private static String splitSamplers(String source) {
+		Matcher m = SAMPLER_LIST.matcher(source);
+		if (!m.find()) {
+			return source;
+		}
+		m.reset();
+		StringBuilder out = new StringBuilder();
+		while (m.find()) {
+			StringBuilder each = new StringBuilder();
+			for (String name : m.group(2).split("[ \\t]*,[ \\t]*")) {
+				each.append(m.group(1)).append(' ').append(name.trim()).append(";\n");
+			}
+			m.appendReplacement(out, Matcher.quoteReplacement(each.toString()));
+		}
+		m.appendTail(out);
+		return out.toString();
 	}
 
 	private static String expand(String source, Function<String, String> includes, Set<String> seen) {
@@ -123,7 +145,7 @@ public final class ShaderTranslator {
 		StringBuilder out = new StringBuilder();
 		List<String> fragmentOutputs = new ArrayList<>();
 		while (m.find()) {
-			String qualifiers = m.group(1), direction = m.group(2), type = m.group(3), name = m.group(4);
+			String layout = m.group(1), qualifiers = m.group(2), direction = m.group(3), type = m.group(4), name = m.group(5);
 			int location;
 			if (isVertex && direction.equals("in")) {
 				Integer known = inputs.get(name);
@@ -133,12 +155,21 @@ public final class ShaderTranslator {
 					continue;
 				}
 				location = known;
-			} else if (isVertex) {
-				location = varyings.computeIfAbsent(name, k -> nextLocation(varyings));
-			} else if (direction.equals("in")) {
-				location = varyings.computeIfAbsent(name, k -> nextLocation(varyings));
+			} else if (isVertex || direction.equals("in")) {
+				// a varying that says where it goes (shader packs' translated sources) keeps that place in both stages
+				Matcher given = layout == null ? null : EXPLICIT_LOCATION.matcher(layout);
+				if (given != null && given.find()) {
+					location = Integer.parseInt(given.group(1));
+					varyings.putIfAbsent(name, location);
+				} else {
+					location = varyings.computeIfAbsent(name, k -> nextLocation(varyings));
+				}
+				int end = location + slots(type);
+				varyings.merge(END, end, Math::max);
 			} else {
-				location = fragmentOutputs.size();
+				// a fragment output that says where it goes (shader packs' multiple targets) keeps that place
+				Matcher given = layout == null ? null : EXPLICIT_LOCATION.matcher(layout);
+				location = given != null && given.find() ? Integer.parseInt(given.group(1)) : fragmentOutputs.size();
 				fragmentOutputs.add(name);
 			}
 			m.appendReplacement(out, Matcher.quoteReplacement(
@@ -152,8 +183,21 @@ public final class ShaderTranslator {
 		return type.endsWith("vec4") ? type + "(0, 0, 0, 1)" : type + "(0)";
 	}
 
+	/** Key in the varyings map: the first location after every varying so far. */
+	private static final String END = " end";
+
 	private static int nextLocation(Map<String, Integer> used) {
-		return used.size();
+		return used.getOrDefault(END, 0);
+	}
+
+	/** Locations a varying of this type takes. */
+	private static int slots(String type) {
+		return switch (type) {
+			case "mat2", "mat2x2", "mat2x3", "mat2x4", "dvec3", "dvec4" -> 2;
+			case "mat3", "mat3x2", "mat3x3", "mat3x4" -> 3;
+			case "mat4", "mat4x2", "mat4x3", "mat4x4" -> 4;
+			default -> 1;
+		};
 	}
 
 	private static String bind(String source, Map<String, Integer> blocks, Map<String, Integer> samplers) {

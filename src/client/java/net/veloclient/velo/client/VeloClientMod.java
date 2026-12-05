@@ -461,6 +461,17 @@ public final class VeloClientMod implements ClientModInitializer {
 		} catch (ReflectiveOperationException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
 		}
+		*///?} else if >=26.1 {
+		/*ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());
+		// Shader packs on Velo's own Vulkan renderer (dev builds: shaderpack/java261); it refuses packs without that renderer
+		try {
+			ModuleRegistry.register((net.veloclient.velo.module.Module) Class.forName("net.veloclient.velo.shaderpack.runtime.ShaderPackModule")
+					.getDeclaredConstructor().newInstance());
+		} catch (ClassNotFoundException ignored) {
+			// release build
+		} catch (ReflectiveOperationException | LinkageError e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
+		}
 		*///?} else {
 		// no Vulkan renderer that can host them: an entry that says so instead of a missing module
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());

@@ -70,6 +70,8 @@ final class VkStream {
 	private boolean rendering;
 	private VkGpuTextureView renderColor;
 	private VkGpuTextureView renderDepth;
+	/** Colour attachments 1.. of a multi-target pass (Velo's own extension), null for a plain pass. */
+	private VkGpuTextureView[] renderExtra;
 	/** Counts rendering instances and command buffers, so bound state is known to be gone. */
 	long epoch = 1;
 	/** Who bound the graphics state last: others must bind theirs again. */
@@ -212,8 +214,20 @@ final class VkStream {
 	}
 
 	boolean isAttachment(VkGpuTexture texture) {
-		return rendering && (renderColor != null && renderColor.texture() == texture
-				|| renderDepth != null && renderDepth.texture() == texture);
+		if (!rendering) {
+			return false;
+		}
+		if (renderColor != null && renderColor.texture() == texture || renderDepth != null && renderDepth.texture() == texture) {
+			return true;
+		}
+		if (renderExtra != null) {
+			for (VkGpuTextureView view : renderExtra) {
+				if (view.texture() == texture) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -222,7 +236,13 @@ final class VkStream {
 	 */
 	VkCommandBuffer beginRendering(VkGpuTextureView color, VkGpuTextureView depth, boolean clearColor, int argb,
 			boolean clearDepth, float depthValue) {
-		if (rendering && sameTarget(renderColor, color) && sameTarget(renderDepth, depth)) {
+		return beginRendering(color, null, depth, clearColor, argb, clearDepth, depthValue);
+	}
+
+	/** {@code extra}: colour attachments 1.. of a multi-target pass (one array per pass), or null. */
+	VkCommandBuffer beginRendering(VkGpuTextureView color, VkGpuTextureView[] extra, VkGpuTextureView depth, boolean clearColor,
+			int argb, boolean clearDepth, float depthValue) {
+		if (rendering && renderExtra == extra && sameTarget(renderColor, color) && sameTarget(renderDepth, depth)) {
 			VkCommandBuffer commands = current.buffer;
 			if (clearColor || clearDepth) {
 				clearInside(commands, color, clearColor, argb, depth != null && clearDepth, depthValue, 0, 0,
@@ -238,7 +258,12 @@ final class VkStream {
 		try (MemoryStack stack = stackPush()) {
 			VkRenderingInfo info = VkRenderingInfo.calloc(stack).sType$Default().layerCount(1);
 			info.renderArea().extent().set(color.getWidth(0), color.getHeight(0));
-			VkRenderingAttachmentInfo.Buffer colors = VkRenderingAttachmentInfo.calloc(1, stack);
+			int count = 1 + (extra == null ? 0 : extra.length);
+			VkRenderingAttachmentInfo.Buffer colors = VkRenderingAttachmentInfo.calloc(count, stack);
+			for (int i = 1; i < count; i++) {
+				colors.get(i).sType$Default().imageView(extra[i - 1].attachmentView()).imageLayout(VK_IMAGE_LAYOUT_GENERAL)
+						.loadOp(VK_ATTACHMENT_LOAD_OP_LOAD).storeOp(VK_ATTACHMENT_STORE_OP_STORE);
+			}
 			colors.get(0).sType$Default().imageView(color.attachmentView()).imageLayout(VK_IMAGE_LAYOUT_GENERAL)
 					.loadOp(clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD)
 					.storeOp(VK_ATTACHMENT_STORE_OP_STORE);
@@ -260,6 +285,7 @@ final class VkStream {
 		rendering = true;
 		renderColor = color;
 		renderDepth = depth;
+		renderExtra = extra;
 		drawsSinceTransferBarrier = true;
 		epoch++;
 		return commands;
@@ -310,6 +336,7 @@ final class VkStream {
 			rendering = false;
 			renderColor = null;
 			renderDepth = null;
+			renderExtra = null;
 			epoch++;
 		}
 	}

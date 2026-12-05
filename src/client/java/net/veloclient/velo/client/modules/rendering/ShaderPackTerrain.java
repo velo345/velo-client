@@ -67,6 +67,14 @@ public final class ShaderPackTerrain {
 		/** Binds the pack's extra textures and uniforms after Sodium bound its own (atlas = the block atlas view). */
 		void bind(Object renderPass, Object terrainPass, Object atlasView);
 
+		/**
+		 * 26.3: Sodium sets a compiled pipeline on a pass the game opened - sets the pack's pipeline for this terrain pass
+		 * (shadow or camera) on {@code renderPass} instead of {@code original} (Sodium's RenderPipeline); false = not ours.
+		 */
+		default boolean bindPipeline(Object renderPass, Object terrainPass, Object original) {
+			return false;
+		}
+
 		// ---- the pack's shadow program (VeloShadowSodiumMixin draws the chunk meshes once more for it) ----
 
 		/** Whether the pack draws its own shadow map this frame. */
@@ -100,6 +108,15 @@ public final class ShaderPackTerrain {
 
 	/** Inside the pack's shadow pass (Sodium's draws go to the pack's shadow map, with the pack's shadow pipeline). */
 	public static volatile boolean shadowRendering;
+
+	/**
+	 * 26.3: the pack drew this frame's opaque terrain into its own G-buffer pass before the game's main pass opened
+	 * (VeloShadowPackTerrainMixin), so Sodium's own opaque and translucent draws are skipped (the pack's water follows
+	 * after the main pass). Render thread only.
+	 */
+	public static boolean terrainReplaced;
+	/** 26.3: inside one of the pack's own terrain passes (Sodium's draw must go through). */
+	public static boolean packDrawing;
 
 	/** Face index for the vertex alpha: 0 unknown/not axis-aligned, 1 down, 2 up, 3 north, 4 south, 5 west, 6 east. */
 	public static int face(float nx, float ny, float nz) {

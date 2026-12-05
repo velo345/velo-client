@@ -1,0 +1,14 @@
+com.mojang.blaze3d.GpuFormat net.veloclient.velo.shaderpack.runtime.compat.GpuFormat
+com.mojang.blaze3d.PrimitiveTopology net.veloclient.velo.shaderpack.runtime.compat.PrimitiveTopology
+com.mojang.blaze3d.pipeline.BindGroupLayout net.veloclient.velo.shaderpack.runtime.compat.BindGroupLayout
+com.mojang.blaze3d.pipeline.ColorTargetState net.veloclient.velo.shaderpack.runtime.compat.ColorTargetState
+com.mojang.blaze3d.pipeline.RenderPipeline net.veloclient.velo.shaderpack.runtime.compat.RenderPipeline
+com.mojang.blaze3d.buffers.GpuBufferSlice net.veloclient.velo.shaderpack.runtime.compat.GpuBufferSlice
+com.mojang.blaze3d.systems.GpuDevice net.veloclient.velo.shaderpack.runtime.compat.GpuDevice
+com.mojang.blaze3d.systems.RenderSystem net.veloclient.velo.shaderpack.runtime.compat.RenderSystem
+com.mojang.blaze3d.systems.CommandEncoder net.veloclient.velo.shaderpack.runtime.compat.CommandEncoder
+com.mojang.blaze3d.systems.RenderPass net.veloclient.velo.shaderpack.runtime.compat.RenderPass
+net.minecraft.client.renderer.MappableRingBuffer net.veloclient.velo.shaderpack.runtime.compat.MappableRingBuffer
+gameRenderer.mainRenderTarget() getMainRenderTarget()
+gameRenderer.gameRenderState() gameRenderer.getGameRenderState()
+mc.gui.hud.isHidden() mc.options.hideGui

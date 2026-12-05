@@ -101,6 +101,17 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 	}
 
 	@Override
+	public boolean bindPipeline(Object renderPass, Object terrainPass, Object original) {
+		Object p = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering ? shadowPipeline(terrainPass, original)
+				: pipeline(terrainPass, original);
+		if (p == original) {
+			return false;
+		}
+		PackGpu.setPipeline((RenderPass) renderPass, (RenderPipeline) p);
+		return true;
+	}
+
+	@Override
 	public Object pipeline(Object terrainPass, Object original) {
 		if (!usable()) {
 			return original;
@@ -319,6 +330,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 				.withCull(original.isCull())
 				.withPrimitiveTopology(original.getPrimitiveTopology())
 				.withVertexBinding(0, original.getVertexFormatBinding(0));
+		PackGpu.sodiumTerrain(b);
 		if (original.getDepthStencilState() != null) {
 			b.withDepthStencilState(original.getDepthStencilState());
 		}

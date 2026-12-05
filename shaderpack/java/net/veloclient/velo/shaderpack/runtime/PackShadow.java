@@ -282,6 +282,7 @@ final class PackShadow {
 				.withPrimitiveTopology(original.getPrimitiveTopology())
 				.withVertexBinding(0, original.getVertexFormatBinding(0))
 				.withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true));
+		PackGpu.sodiumTerrain(b);
 		int[] outs = outputs();
 		for (int i = 0; i < outs.length; i++) {
 			b.withColorTargetState(i, new ColorTargetState(Optional.empty(), colorFormats[outs[i]], ColorTargetState.WRITE_ALL));

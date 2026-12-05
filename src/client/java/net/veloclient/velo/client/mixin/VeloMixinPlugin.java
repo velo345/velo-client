@@ -84,6 +84,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if ((simpleName.equals("TurboEntityTypeAccessor") || simpleName.equals("TurboEntitySetupAccessor")) && !mc261) {
 			return false;
 		}
+		// Shader packs' screen passes on 26.1's Velo Vulkan renderer
+		if (simpleName.equals("VkPackFramesMixin") && !mc261) {
+			return false;
+		}
 		if ((simpleName.equals("TurboEntityPhasesAccessor") || simpleName.equals("TurboEntityTargetAccessor")) && !mc12110) {
 			return false;
 		}

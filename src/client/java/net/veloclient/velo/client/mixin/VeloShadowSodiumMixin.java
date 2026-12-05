@@ -131,6 +131,77 @@ public abstract class VeloShadowSodiumMixin implements net.veloclient.velo.clien
 			}
 		}
 	}
+
+	// A running shader pack drew the terrain into its own passes this frame (VeloShadowPackTerrainMixin): the game's own
+	// opaque and translucent terrain draws are skipped (also the OIT stages' translucent ones).
+	@org.spongepowered.asm.mixin.injection.Inject(method = "drawChunkLayer", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true, require = 0)
+	private void velo$packReplacesTerrain(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.terrainReplaced
+				&& !net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packDrawing) {
+			ci.cancel();
+		}
+	}
+
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$packShadowFailed;
+
+	// The pack's shadow program (26.3): the same meshes once more, with the pack's shadow matrices and pipeline, into the
+	// pack's own shadow map - before the frame graph runs, like Velo Shaders' shadow map above.
+	@Override
+	public void velo$packShadowPass(double x, double y, double z) {
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (hook == null || velo$packShadowFailed || net.veloclient.velo.client.modules.rendering.VeloShadowMap.rendering || renderSectionManager == null
+				|| uniformBufferManager == null || lastFogParameters == null || !hook.shadowWanted()) {
+			return;
+		}
+		var renderer = renderSectionManager.getChunkRenderer();
+		boolean[] cameraFlags = renderer instanceof net.veloclient.velo.client.modules.rendering.VeloShouldDrawAccess access
+				? access.velo$shouldDraw().clone() : null;
+		boolean ok = false;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering = true;
+		net.veloclient.velo.client.modules.rendering.VeloShadowMap.rendering = true;
+		try {
+			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+			org.joml.Matrix4f projection = new org.joml.Matrix4f();
+			org.joml.Matrix4f view = new org.joml.Matrix4f();
+			hook.shadowBegin(device.createCommandEncoder(), projection, view);
+			var shadow = new net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices(projection, view);
+			((VeloSodiumUniformsAccessor) uniformBufferManager).velo$setUpdatedThisFrame(false);
+			var camera = new net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform(x, y, z);
+			velo$update(uniformBufferManager, shadow, lastFogParameters, camera);
+			net.veloclient.velo.client.modules.rendering.VeloShadowLists.INSTANCE.rebuild(renderSectionManager.regions, x, y, z, hook.shadowRadius() + 8f);
+			renderer.prepare(net.veloclient.velo.client.modules.rendering.VeloShadowLists.INSTANCE, camera, useTranslucencySorting);
+			var sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
+					.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
+			var pass = (com.mojang.renderpearl.api.commands.RenderPass) hook.openShadowPass(device.createCommandEncoder(),
+					net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.SOLID);
+			if (pass != null) {
+				try {
+					for (var layer : new net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass[] {
+							net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.SOLID,
+							net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.CUTOUT}) {
+						renderer.render(shadow, net.veloclient.velo.client.modules.rendering.VeloShadowLists.INSTANCE, layer, camera, lastFogParameters,
+								useTranslucencySorting, pass, sampler, uniformBufferManager.getUniformBuffer(), uniformBufferManager.getSectionTimeInfo(), null);
+					}
+					ok = true;
+				} finally {
+					pass.close();
+				}
+			}
+		} catch (Throwable t) {
+			velo$packShadowFailed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Shader packs: the pack's shadow pass failed - no pack shadows this session", t);
+		} finally {
+			net.veloclient.velo.client.modules.rendering.VeloShadowMap.rendering = false;
+			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering = false;
+			((VeloSodiumUniformsAccessor) uniformBufferManager).velo$setUpdatedThisFrame(false);
+			if (cameraFlags != null) {
+				System.arraycopy(cameraFlags, 0, ((net.veloclient.velo.client.modules.rendering.VeloShouldDrawAccess) renderer).velo$shouldDraw(), 0,
+						cameraFlags.length);
+			}
+			hook.shadowEnd(ok);
+		}
+	}
 }
 *///?} else if >=26.2 {
 /*@Mixin(value = SodiumWorldRenderer.class, remap = false)
