@@ -14,7 +14,7 @@ import java.util.Set;
 /**
  * Dev-only in-run A/B for modules whose effect is baked into chunk meshes or atlases (No Texture, No Light - a per-second
  * flag flip can't measure those): {@code -Dvelo.mab=off,no-texture,no-light,no-texture+no-light} takes the configs in
- * turns ({@code -Dvelo.mabRounds}, default 3), each one:
+ * turns ({@code -Dvelo.mabRounds}, default 3; the order turned by one each round, after an uncounted "warmup" phase), each one:
  * <ol>
  * <li>switches the listed modules on and every other listed module off, waits for a resource reload it causes;</li>
  * <li>rebuilds all chunks and logs how long that took ({@code MABREBUILD <config> <ms>});</li>
@@ -49,11 +49,16 @@ public final class ModuleABBench {
 		}
 		configs = new ArrayList<>();
 		ids = new LinkedHashSet<>();
+		String[] plan = PLAN.split(",");
+		// a first "warmup" phase (everything off, not counted: the first seconds after joining run slower) and the order
+		// turned by one config each round, so no config always follows the same one
+		configs.add("warmup");
 		for (int r = 0; r < ROUNDS; r++) {
-			for (String c : PLAN.split(",")) {
-				configs.add(c.trim());
-				if (r == 0 && !c.trim().equals("off")) {
-					ids.addAll(List.of(c.trim().split("\\+")));
+			for (int i = 0; i < plan.length; i++) {
+				String c = plan[(i + r) % plan.length].trim();
+				configs.add(c);
+				if (!c.equals("off")) {
+					ids.addAll(List.of(c.split("\\+")));
 				}
 			}
 		}
@@ -112,7 +117,7 @@ public final class ModuleABBench {
 					wait = SECS * 10;
 				}
 				case 4 -> {
-					if (SHOTS != null && step < configs.size() / ROUNDS) {
+					if (SHOTS != null && step >= 1 && step <= plan().length) {
 						shot(client, SHOTS + "/" + config + ".png");
 					}
 					stage = 5;
@@ -125,6 +130,10 @@ public final class ModuleABBench {
 				}
 			}
 		});
+	}
+
+	private static String[] plan() {
+		return PLAN.split(",");
 	}
 
 	private static void log(String line) {

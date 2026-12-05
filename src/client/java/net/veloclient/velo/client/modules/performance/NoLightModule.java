@@ -24,7 +24,7 @@ public final class NoLightModule extends AbstractModule {
 
 	public NoLightModule() {
 		super("no-light", "No Light",
-				"Skips lighting: no smooth lighting or corner shadows, no light lookups and no lightmap updates - every block is flat and fully bright. +7% FPS in our weak-PC test.",
+				"Skips lighting work: no smooth lighting or corner shadows, no light lookups while chunks are built and no lightmap updates - every block is flat and fully bright.",
 				ModuleCategory.PERFORMANCE, SafetyTag.CHECK_SERVER_RULES, false);
 	}
 

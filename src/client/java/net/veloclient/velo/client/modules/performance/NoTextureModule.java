@@ -35,7 +35,7 @@ public final class NoTextureModule extends AbstractModule implements Configurabl
 
 	public NoTextureModule() {
 		super("no-texture", "No Texture",
-				"Every block becomes one flat colour (its own average) - far less for the GPU to sample, no mipmaps. +40% FPS in our weak-PC test (software rendering, 2 cores), +14% on 26.2. Can also flatten items and mobs.",
+				"Every block becomes one flat colour (its own average) - far less for the GPU to sample, no mipmaps. +30% FPS in our weak-PC test (software rendering, 2 cores), +12% on 26.2. Can also flatten items and mobs.",
 				ModuleCategory.PERFORMANCE, SafetyTag.CHECK_SERVER_RULES, false);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
 	}
