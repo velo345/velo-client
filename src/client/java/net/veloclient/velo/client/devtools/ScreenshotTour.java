@@ -1760,7 +1760,9 @@ public final class ScreenshotTour {
 					}},
 					new Object[] {20, (Runnable) () -> shot(client, "hl-3-moved")},
 					new Object[] {2, (Runnable) () -> {
-						//? if <26.1 {
+						//? if <1.21.5 {
+						/*client.setScreen(new net.minecraft.client.gui.screen.ChatScreen(""));
+						*///?} else if <26.1 {
 						client.setScreen(new net.minecraft.client.gui.screen.ChatScreen("", false));
 						//?} else {
 						/*client.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
