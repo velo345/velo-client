@@ -342,7 +342,26 @@ public final class DrawerScreen extends Screen {
 			}
 			int[] r;
 			try {
-				r = Modules.drawAt(minecraft, m, width, height, true);
+				// Measure first (nothing drawn), so an element sitting where the open drawer is (Target HUD's default
+				// spot) can be shown just left of it while you edit instead of hidden behind the panel. Only the
+				// preview moves; dragging it from there places it where you drop it.
+				GlStateManager.colorMask(false, false, false, false);
+				GlStateManager.depthMask(false);
+				try {
+					r = Modules.drawAt(minecraft, m, width, height, true);
+				} finally {
+					GlStateManager.colorMask(true, true, true, true);
+					GlStateManager.depthMask(true);
+				}
+				int dx = m == moving ? 0 : drawerDodge(r);
+				GlStateManager.pushMatrix();
+				GlStateManager.translatef(dx, 0f, 0f);
+				try {
+					Modules.drawAt(minecraft, m, width, height, true);
+				} finally {
+					GlStateManager.popMatrix();
+				}
+				r = new int[] {r[0] + dx, r[1], r[2], r[3]};
 			} catch (RuntimeException e) {
 				continue;
 			}
@@ -370,15 +389,35 @@ public final class DrawerScreen extends Screen {
 				Gfx.round(r[0] + r[2] - 1, r[1] + r[3] - 1, 4, 4, 1f, Gfx.alpha(0xFFFFFFFF, a));
 			}
 			if (sel) {
-				VFont f = VFont.of(VFont.GEIST_BOLD, 7f);
-				String name = m.name + "  " + Math.round(m.scale * 100) + "%";
-				float tw = f.width(name) + 8f;
-				float ly = r[1] - 15 < 0 ? r[1] + r[3] + 4 : r[1] - 15;
-				Gfx.round(r[0] - 2, ly, tw, 11, 5.5f, Gfx.alpha(0xF0FFFFFF, a));
-				f.draw(name, r[0] + 2, ly + (11 - f.capHeight()) / 2f, Gfx.alpha(0xFF141416, a));
+				selectionLabel(m, r, a);
 			}
 		}
 	}
+
+	/** How far (GUI px, <= 0) to shift an element's editing preview so it clears the open drawer. */
+	private int drawerDodge(int[] r) {
+		if (openAnim <= 0.01f || expandAnim > 0.5f) {
+			return 0;
+		}
+		Window window = new Window(minecraft);
+		float drawerLeft = (W() - M - DW) * unitPx / window.getScale();
+		float over = r[0] + r[2] + 6 - drawerLeft;
+		if (over <= 0) {
+			return 0;
+		}
+		float shift = Math.min(over, Math.max(0, r[0] - 4));
+		return -Math.round(shift * easeInOut(openAnim));
+	}
+
+	private void selectionLabel(LegacyModule m, int[] r, float a) {
+		VFont f = VFont.of(VFont.GEIST_BOLD, 7f);
+		String name = m.name + "  " + Math.round(m.scale * 100) + "%";
+		float tw = f.width(name) + 8f;
+		float ly = r[1] - 15 < 0 ? r[1] + r[3] + 4 : r[1] - 15;
+		Gfx.round(r[0] - 2, ly, tw, 11, 5.5f, Gfx.alpha(0xF0FFFFFF, a));
+		f.draw(name, r[0] + 2, ly + (11 - f.capHeight()) / 2f, Gfx.alpha(0xFF141416, a));
+	}
+
 
 	private boolean hudPress(int mouseX, int mouseY) {
 		if (expandAnim > 0.5f) {
