@@ -474,7 +474,7 @@ public final class LoadedPack {
 					if (!tp.supported() && unsupported == null) {
 						unsupported = name + ": " + tp.warnings().stream().filter(w -> w.startsWith("unsupported: ")).findFirst().orElse("unsupported");
 					}
-					if (name.startsWith("shadowcomp")) {
+					if (name.startsWith("shadowcomp") && !Boolean.getBoolean("velo.packShadowcompAsScreen")) {
 						// a fragment shadowcomp pass draws into the shadow buffers (shadowcolor<n>), not the colour buffers:
 						// not wired yet - skipped rather than overwriting colortex<n>
 						notes.add(name + ": fragment shadowcomp pass skipped (draws into the shadow buffers, not supported yet)");

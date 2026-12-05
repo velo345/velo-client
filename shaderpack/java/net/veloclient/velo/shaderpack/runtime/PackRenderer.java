@@ -600,7 +600,7 @@ public final class PackRenderer implements AutoCloseable {
 		b.w = width;
 		b.h = height;
 		String size = pack.properties.get("size.buffer.colortex" + b.index);
-		if (size != null) {
+		if (size != null && !Boolean.getBoolean("velo.packNoSizeBuffer")) {
 			String[] v = size.trim().split("\\s+");
 			try {
 				boolean scale = v[0].contains(".") || v[1].contains(".");
@@ -905,7 +905,7 @@ public final class PackRenderer implements AutoCloseable {
 				for (SamplerDecl s : tp.samplers()) {
 					bind(pass, s, linear, nearest, stage);
 				}
-				pass.draw(3, 1, 0, 0);
+				pass.draw(Boolean.getBoolean("velo.packTriangle") ? 3 : 6, 1, 0, 0); // velo_quadUV: two triangles
 			}
 			for (int out : ps.outputs) {
 				if (out >= 0) {

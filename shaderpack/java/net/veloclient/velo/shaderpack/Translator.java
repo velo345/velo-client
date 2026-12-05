@@ -1471,7 +1471,12 @@ public final class Translator {
 			h.append(block);
 			StringBuilder p = new StringBuilder();
 			if (vertex && fs) {
-				p.append("vec2 velo_quadUV() { return vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2); }\n");
+				// a real quad (two triangles over 0..1), not one oversized triangle: packs that shrink the quad in their
+				// vertex stage (render scale, sub-rect passes) need its corners where GL's quad has them
+				p.append(Boolean.getBoolean("velo.packTriangle")
+						? "vec2 velo_quadUV() { return vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2); }\n"
+						: "vec2 velo_quadUV() { int i = gl_VertexIndex > 2 ? 6 - gl_VertexIndex : gl_VertexIndex; "
+						+ "return vec2(i == 1 || i == 3 ? 1.0 : 0.0, i >= 2 ? 1.0 : 0.0); }\n");
 			}
 			for (String g : usedGl) {
 				String def = fixedFunction(g, fs);

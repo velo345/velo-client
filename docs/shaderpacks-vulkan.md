@@ -130,14 +130,13 @@ How the shared code reaches 26.3 (so translator/runtime work on 26.2 carries ove
   (the terrain/entity wrappers would have to assign them - part of the 26.3 geometry work). gl_VertexID/InstanceID defines are
   injected by PackGpu (26.3's compiler doesn't).
 
-Merging shaders-r5 (checked 2026-12-05: merges without text conflicts, but breaks `:26.3:compileDevJava`):
-- r5 adds raw-Vulkan files on 26.2's `blaze3d.vulkan` internals (PackVk, PackCompute, PackImages, PackStorageBuffers,
-  PackTextures) and PackRenderer now creates its colour buffers through `PackVk.createTexture`. The renamed classes exist in
-  26.3 (`renderpearl.backend.vulkan.Vulkan*`), but their internals and the VeloShadersVk* accessor mixins are 26.2-only.
-  Either port PackVk for 26.3 (java263 twin) or exclude those files on 26.3 with stand-ins (PackVk.createTexture -> the
-  device's createTexture; compute/images/storage buffers off) and keep PackGpu.GEOMETRY-style flags for what's missing.
-- Rule for runtime code: never call `pass.bindTexture` / `pass.setPipeline` / `precompilePipeline` / `RenderPassDescriptor` /
-  `layout.withSampler` directly (r5's new `pass::bindTexture` and three `pass.bindTexture` calls) - use `PackGpu.*`.
+Merged with shaders-r5 (2026-12-05, round 5): the raw-Vulkan helpers `PackVk` and `PackCompute` live in
+`shaderpack/java262`; `shaderpack/java263` has stand-ins (plain 2D textures through the device; compute, storage images,
+3D/raw clears and uploads throw - a pack that needs them fails to load on 26.3 with the usual fallback). Storage buffers,
+geometry stages and compute passes are 26.2-only (their mixins are `>=26.2 <26.3`).
+- Rule for runtime code: never call `pass.setPipeline` / `precompilePipeline` / `RenderPassDescriptor` /
+  `layout.withSampler` directly - use `PackGpu.*`. `pass.bindTexture` is fine only where `pass` is a `BindTarget`
+  (PackRenderer.bind/bindCustom); on a real RenderPass use `PackGpu.bindTexture`.
 - Verify with `:26.2:compileDevJava :26.3:compileDevJava` after every merge (both compile the shared tree).
 
 Why not more (blockers):
@@ -169,6 +168,66 @@ Why not more (blockers):
   `-Dvelo.packNoShadow=true` turns it off for A/B.
 - Probe pack (`~/.cache/velo-shaders-work/packs/Probe`, local only): terrain lightmap coords, colour, normals and the
   lightmap texture (vertex and fragment stage) arrive correctly.
+
+### Round 5 (2026-12-05) - more packs: compute, images, SSBOs, geometry stages
+
+Worktree `velo-shaders2`, branch `shaders-r5` (merged with merge-dec1 incl. shaders-allvk). Runs `r5a`..`r5i` in
+`~/.cache/velo-shaders-work/out` (plans `plan-r5*.properties`). Packs: official Modrinth files only (Chocapic13 has none -
+skipped); `tools/cov.sh PACK...` = offline coverage (every program compiles with the game's shaderc).
+
+What changed (all generic, no per-pack code):
+- **Complementary water (root cause, fixed)**: Complementary computes `ivec2 texelCoord = ivec2(gl_FragCoord.xy)` as a
+  *global initializer* (lib/common.glsl). Global initializers run at the start of the SPIR-V entry point - before our
+  wrapper `main` had set `velo_FragCoord` - so the water read gaux2 at garbage coordinates and its cloud test discarded it.
+  `velo_FragCoord` is now a global initializer itself (TerrainWrapper.wrapFragmentDepth). The round-4 "gaux2.a ~0.3"
+  readings were this garbage; the y-flip theory of r5b-d was wrong (reverted). Same trap for every wrapper that assigns
+  in its own `main` (vertex attributes in TerrainWrapper/EntityWrapper, split multi-slot varyings): fine as long as no
+  pack reads those in a global initializer - make them initializers too if one does.
+- **Fullscreen passes draw a real quad** (two triangles over 0..1, `pass.draw(6, ...)`), not one oversized triangle:
+  packs that shrink the quad in their vertex stage (render scale / sub-rect passes, RRe36's `VertexDownscaling`) got a
+  diagonal edge. `-Dvelo.packTriangle=true` = old triangle for A/B.
+- **Compute passes** (`*.csh`, `X_a..X_z`, `setup`/`begin`/`prepare`/`deferred`/`composite` compute, `workGroups` /
+  `workGroupsRender`) through own Vulkan compute pipelines (`java262/PackCompute`); **storage images** (`image.<name>`,
+  `colorimgN` = colortexN) incl. 3D, cleared below the game's API (`PackVk.clear`, they are no attachments);
+  **storage buffers** (`bufferObject.N = bytes [relative sx sy]`, `layout(std430) buffer`) as game uniform buffers whose
+  descriptor type the VeloShadersVk* mixins turn into STORAGE_BUFFER; **geometry stages** (`.gsh`) compiled by the game's
+  shaderc and spliced into the game's pipeline (VeloShadersVkGeometryMixin / VeloShadersVkStagesMixin, geometryShader
+  device feature); `sampler3D` in bind groups.
+- Preprocessor: `##` token pasting and function-like macro arguments pre-expanded (SDV); uniforms named by an
+  object-like macro (`uniform sampler2D BUFFER_SET;`) resolved for samplers.
+- `size.buffer.colortexN` (ints = pixels, a '.' = scale; the pass renders the smallest output's area),
+  `flip.<pass>.colortexN`, struct varyings split into slots, shadowcomp ordering. Fragment `shadowcomp` passes (they
+  draw into shadowcolorN) are skipped with a note - not wired yet (`-Dvelo.packShadowcompAsScreen=true` = old behaviour,
+  for A/B). `-Dvelo.packNoSizeBuffer=true` ignores size.buffer (A/B).
+- Biome uniforms: `biome` / `biome_precipitation` / `temperature` from the camera's biome, `BIOME_<NAME>` and `PPT_*`
+  constants as defines and in custom-uniform expressions (numbers = declaration order of `Biomes`; was a fixed "rain").
+- ShaderBench: `+sys=<property>` sets that system property for one config (A/B in one game session).
+- Bench scripts: `vrun.sh` never starts next to another Minecraft (the owner's game) and aborts if one appears; one plan
+  with several scenes (`sbScenes=a:...;b:...`) instead of a second JVM (the second JVM of a session kept hitting the
+  6 GB floor).
+
+Per-pack state after round 5 (26.2, `r5i` + `r5h`; mobs/lake scene and a rain scene):
+
+| pack | loads | picture | open |
+|---|---|---|---|
+| Complementary Reimagined r5.x | READY | right, **water back** | rain streaks faint (they are drawn: colortex12 has them); own sky programs off |
+| Complementary Unbound | READY | right, water | - |
+| BSL 10.1.x | READY | right | rain faint |
+| Sildur's Vibrant | READY | right | - |
+| MakeUp Ultra Fast | READY | right | - |
+| Solas | READY (partial) | right, water, compute passes run | - |
+| Rethinking Voxels | READY (partial) | right, water; SSBOs + geometry-shader shadow pass run without errors | voxel lighting not checked closely |
+| Super Duper Vanilla | READY (partial) | right | a coloured speckle patch bottom-left |
+| AstraLex | READY | loads, hazy/washed out | look not compared with the reference |
+| Nostalgia (RRe36) | READY | **red screen** (was right in r5c) | regression since r5c: size.buffer / shadowcomp skip / quad suspected - A/B switches in place, not run yet |
+| Vanilla Plus (RRe36) | READY | **grey fog only** (was right in r5c) | same as Nostalgia |
+| Kappa (RRe36) | READY | white / pink | same family; deferred12 is right (75 % render scale area) |
+| Photon | READY (partial) | **black** | sky map (colortex4) is right; deferred4 (shading) outputs black - next: views of colortex1/3 and the SH compute (subgroup ops) |
+| Bliss | READY | blue leaves, black mobs | the SSS (subsurface) path: leaves and entities are its SSS materials |
+| Chocapic13 | - | - | no official Modrinth file, skipped |
+
+Not verified in game yet (the owner started playing, the session was stopped): biome uniforms, the 26.3 2D raw-texture
+upload, and the Nostalgia/Vanilla Plus/Kappa A/B (`plan-r5j`: `pack=Nostalgia+sys=velo.packNoSizeBuffer` etc.).
 
 ### Round 4 (2026-12-05) - what changed, what the bench showed
 

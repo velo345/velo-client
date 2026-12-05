@@ -7,8 +7,8 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 
 /**
- * 26.3 stand-in for the 26.2 raw-Vulkan helper: plain 2D textures through the device; 3D images, storage images and raw
- * uploads are 26.2-only (packs that need them fail with a readable message instead).
+ * 26.3 stand-in for the 26.2 raw-Vulkan helper: plain 1D/2D textures and uploads through the device; 3D images and storage
+ * images are 26.2-only (packs that need them fail with a readable message instead).
  */
 final class PackVk {
 	private PackVk() {
@@ -30,6 +30,10 @@ final class PackVk {
 	}
 
 	static void upload(GpuTexture texture, ByteBuffer data, int w, int h, int d) {
-		throw new UnsupportedOperationException("raw pack textures need Minecraft 26.2");
+		if (d > 1) {
+			throw new UnsupportedOperationException("3D pack textures need Minecraft 26.2");
+		}
+		// 1D/2D raw textures: the game's own upload (the texture's format, tightly packed rows)
+		RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, data, 0, 0, 0, 0, w, h);
 	}
 }
