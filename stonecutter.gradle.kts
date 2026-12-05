@@ -990,6 +990,8 @@ stonecutter parameters {
 			replace("shouldRenderLayers", "shouldRenderLayers")
 			// World Notes draw their text like signs do: SubmitNodeCollector#submitText + Component#getVisualOrderText (real Mojmap).
 			replace("submitText(", "submitText(")
+			// Distant Detail's sign hook (AbstractSignRenderer#submitSignText, SignText) - real Mojmap names.
+			replace("SignText", "SignText")
 			replace("getVisualOrderText", "getVisualOrderText")
 			// Tab list width cache (TabListCacheMixin): Font#width(FormattedText) - real Mojmap type.
 			replace("FormattedText", "FormattedText")
