@@ -29,7 +29,7 @@ public final class ModuleScenes {
 			"item-position", "kill-effects", "hitbox-visualizer");
 	/** Scenes without a figure. */
 	private static final Set<String> PLAIN = Set.of("hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "hud-style", "small-caps",
-			"block-outline", "tnt-timer", "anti-deepslate", "hide-foliage", "full-bright", "no-texture", "no-light", "no-break-particles", "container-animations",
+			"block-outline", "tnt-timer", "anti-deepslate", "hide-foliage", "full-bright", "no-texture", "no-light", "distant-detail", "no-break-particles", "container-animations",
 			"waypoints", "better-tab-list", "chat-heads", "block-break-progress", "glint-colorizer", "item-physics", "chunk-animator", "phantom",
 			"motion-blur", "input-sampler", "color-grading", "chunk-border-overlay", "world-border-visualizer", "light-level-overlay",
 			"old-animations", "low-fire", "potion-timers", "scoreboard-hud");
@@ -327,6 +327,42 @@ public final class ModuleScenes {
 						block(context, "grass_block_side", cx - 2 * s + i * s, cy, s, 0xFFFFFFFF);
 						if (!on) {
 							block(context, i % 2 == 0 ? "short_grass" : "fern", cx - 2 * s + i * s, cy - s, s, 0xFF7CBD6B);
+						}
+					}
+				}
+				case "distant-detail" -> {
+					// near (big blocks, left): always full detail; far (small blocks, right of the line): on = no plants,
+					// opaque leaves, flat shading
+					int s = 30;
+					int ground = cy + 10;
+					int nearX = x + 8;
+					for (int i = 0; i < 2; i++) {
+						block(context, "grass_block_side", nearX + i * s, ground, s, 0xFFFFFFFF);
+						block(context, i == 0 ? "short_grass" : "poppy", nearX + i * s, ground - s, s, i == 0 ? 0xFF7CBD6B : 0xFFFFFFFF);
+					}
+					block(context, "oak_leaves", nearX + s, ground - 2 * s, s, 0xFF59AE30);
+					int line = nearX + 2 * s + 8;
+					for (int yy = y + 6; yy < y + h - 6; yy += 6) {
+						context.fill(line, yy, line + 1, yy + 3, 0x66FFFFFF);
+					}
+					int f = 14;
+					int farX = line + 8;
+					int cols = Math.max(1, (x + w - 6 - farX) / f);
+					for (int i = 0; i < cols; i++) {
+						int bx = farX + i * f;
+						block(context, "grass_block_side", bx, ground + s - f, f, on ? 0xFFD8D8D8 : 0xFFFFFFFF);
+						if (i % 3 == 1) {
+							// a small tree: leaves over a trunk
+							block(context, "oak_log", bx, ground + s - 2 * f, f, 0xFFFFFFFF);
+							if (on) {
+								context.fill(bx - f, ground + s - 3 * f, bx + 2 * f, ground + s - 2 * f, 0xFF3F6E2A);
+							} else {
+								for (int k = -1; k <= 1; k++) {
+									block(context, "oak_leaves", bx + k * f, ground + s - 3 * f, f, 0xFF59AE30);
+								}
+							}
+						} else if (!on) {
+							block(context, i % 3 == 0 ? "short_grass" : "dandelion", bx, ground + s - 2 * f, f, i % 3 == 0 ? 0xFF7CBD6B : 0xFFFFFFFF);
 						}
 					}
 				}

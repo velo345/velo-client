@@ -29,7 +29,8 @@ public abstract class NoLightSodiumMixin {
 
 	@Inject(method = "getLighter", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
 	private void velo$flatOnly(CallbackInfoReturnable<Object> cir) {
-		if (!NoLightModule.active()) {
+		// No Light everywhere; Distant Detail's flat shading in far sections
+		if (!NoLightModule.active() && !net.veloclient.velo.client.modules.performance.DistantDetailModule.farFlatShading()) {
 			return;
 		}
 		Object flat = velo$flat;

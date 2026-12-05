@@ -15,7 +15,8 @@ public abstract class NoLightBlockMixin {
 
 	@Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;isAmbientOcclusionEnabled()Z"), require = 0)
 	private boolean velo$noSmooth() {
-		return !NoLightModule.active() && net.minecraft.client.MinecraftClient.isAmbientOcclusionEnabled();
+		return !NoLightModule.active() && !net.veloclient.velo.client.modules.performance.DistantDetailModule.farFlatShading()
+				&& net.minecraft.client.MinecraftClient.isAmbientOcclusionEnabled();
 	}
 }
 //?} else {
@@ -29,7 +30,7 @@ public abstract class NoLightBlockMixin {
 	@Redirect(method = "tesselateBlock", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/block/ModelBlockRenderer;ambientOcclusion:Z",
 			opcode = org.objectweb.asm.Opcodes.GETFIELD), require = 0)
 	private boolean velo$noSmooth(net.minecraft.client.renderer.block.ModelBlockRenderer self) {
-		return !NoLightModule.active() && ambientOcclusion;
+		return !NoLightModule.active() && !net.veloclient.velo.client.modules.performance.DistantDetailModule.farFlatShading() && ambientOcclusion;
 	}
 }
 *///?}

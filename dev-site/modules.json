@@ -102,6 +102,12 @@
   "category": "rendering"
  },
  {
+  "id": "distant-detail",
+  "name": "Distant Detail",
+  "description": "Everything past a distance is drawn in low quality: far terrain without grass, flowers and torches, with fast leaves, flat water and flat shading; far mobs, item frames and dropped items hidden; far signs without writing; no far particles; fast clouds. Presets Balanced and Max FPS.",
+  "category": "performance"
+ },
+ {
   "id": "looking-at-inspector",
   "name": "Block/Entity Inspector",
   "description": "Shows extended info (registry id, NBT, UUID) for the block or entity you're looking at.",

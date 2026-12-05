@@ -510,6 +510,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new FullBrightModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.NoTextureModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.NoLightModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.DistantDetailModule());
 		ModuleRegistry.register(new FovModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.ScreenStretchModule());
 		ModuleRegistry.register(new InputSamplerModule());
