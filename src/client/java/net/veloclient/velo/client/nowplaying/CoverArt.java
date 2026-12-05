@@ -47,7 +47,14 @@ public final class CoverArt {
 	static void want(String art) {
 		String key = art == null ? "" : art;
 		if (key.equals(wanted)) {
-			return;
+			// a failed load (file still being written, a network hiccup) is tried again a few times, not given up for
+			// the whole song - that left Windows players without a cover now and then
+			if (!failedKey.equals(key) || failures >= 5 || System.nanoTime() < retryAt) {
+				return;
+			}
+		} else {
+			failedKey = "";
+			failures = 0;
 		}
 		wanted = key;
 		if (art == null) {
@@ -62,6 +69,7 @@ public final class CoverArt {
 					HttpResponse<byte[]> response = HTTP.send(HttpRequest.newBuilder(URI.create(art)).timeout(Duration.ofSeconds(10)).GET().build(),
 							HttpResponse.BodyHandlers.ofByteArray());
 					if (response.statusCode() >= 400) {
+						failed(art, mine);
 						return;
 					}
 					bytes = response.body();
@@ -70,6 +78,7 @@ public final class CoverArt {
 				}
 				BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
 				if (image == null) {
+					failed(art, mine);
 					return;
 				}
 				BufferedImage square = square(image);
@@ -84,9 +93,29 @@ public final class CoverArt {
 					MinecraftClient.getInstance().getTextureManager().registerTexture(id, new SmoothCover(nativeImage));
 					swap(id, color);
 				});
-			} catch (Exception ignored) {
-				// No cover then: the popup shows its placeholder note.
+			} catch (Exception e) {
+				// No cover for now: the popup shows its placeholder note, and want() tries again shortly.
+				failed(art, mine);
 			}
+		});
+	}
+
+	private static String failedKey = "";
+	private static int failures;
+	private static long retryAt;
+
+	/** Any thread: marks this load as failed so the next want() for the same cover retries after a short pause. */
+	private static void failed(String art, int mine) {
+		MinecraftClient.getInstance().execute(() -> {
+			if (mine != serial) {
+				return;
+			}
+			if (!failedKey.equals(art)) {
+				failedKey = art;
+				failures = 0;
+			}
+			failures++;
+			retryAt = System.nanoTime() + 600_000_000L * failures;
 		});
 	}
 

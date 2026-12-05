@@ -143,6 +143,9 @@ if (-not $manager) {
 }
 $stdout.WriteLine('ready')
 
+# covers left behind by earlier sessions (a crash, a killed game)
+Get-ChildItem -Path $env:TEMP -Filter 'velo-cover-*' -ErrorAction SilentlyContinue |
+	Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -ErrorAction SilentlyContinue
 $lastKey = $null
 $lastProps = $null
 $artPath = $null
@@ -150,9 +153,15 @@ $thumbTries = 0
 $volumeAt = [DateTime]::MinValue
 $volume = -1
 
-function Save-Thumbnail($props, $key) {
-	if ($script:artPath -and (Test-Path $script:artPath)) { Remove-Item $script:artPath -ErrorAction SilentlyContinue }
-	$script:artPath = $null
+# Covers go to a new file each time the picture changes (never rewritten in place, never deleted while the game may
+# still be reading it): the game only reloads when the path changes, and a half-written or vanished file made it give up
+# on that song's cover for good. The two files before the current one are kept, older ones are removed.
+$artHash = $null
+$artSerial = 0
+$oldArt = New-Object System.Collections.Generic.List[string]
+$md5 = [System.Security.Cryptography.MD5]::Create()
+
+function Save-Thumbnail($props) {
 	if (-not $props.Thumbnail) { return }
 	try {
 		$stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
@@ -163,9 +172,21 @@ function Save-Thumbnail($props, $key) {
 		$bytes = New-Object byte[] $size
 		$reader.ReadBytes($bytes)
 		$reader.Dispose()
-		$path = Join-Path $env:TEMP ('velo-cover-' + [Math]::Abs($key.GetHashCode()) + '.img')
-		[System.IO.File]::WriteAllBytes($path, $bytes)
+		$hash = [BitConverter]::ToString($script:md5.ComputeHash($bytes))
+		if ($hash -eq $script:artHash -and $script:artPath -and (Test-Path $script:artPath)) { return }
+		$script:artSerial++
+		$path = Join-Path $env:TEMP ('velo-cover-' + $PID + '-' + $script:artSerial + '.img')
+		$tmp = $path + '.part'
+		[System.IO.File]::WriteAllBytes($tmp, $bytes)
+		if (Test-Path $path) { Remove-Item $path -ErrorAction SilentlyContinue }
+		[System.IO.File]::Move($tmp, $path)
+		if ($script:artPath) { $script:oldArt.Add($script:artPath) }
 		$script:artPath = $path
+		$script:artHash = $hash
+		while ($script:oldArt.Count -gt 2) {
+			Remove-Item $script:oldArt[0] -ErrorAction SilentlyContinue
+			$script:oldArt.RemoveAt(0)
+		}
 	} catch { }
 }
 
@@ -190,11 +211,17 @@ function Emit {
 	if ($key -ne $script:lastKey) {
 		$script:lastKey = $key
 		$script:thumbTries = 0
-		Save-Thumbnail $props $key
-	} elseif (-not $script:artPath -and $script:thumbTries -lt 6) {
-		# Spotify hands the cover over a moment after the title.
+		# a new song: no cover until its own arrives (the last song's must not stay)
+		if ($script:artPath) { $script:oldArt.Add($script:artPath) }
+		$script:artPath = $null
+		$script:artHash = $null
+		Save-Thumbnail $props
+	} elseif ($script:thumbTries -lt 40) {
+		# Players hand the cover over late (Spotify a moment after the title) and browsers sometimes first send the
+		# last song's picture or a blank one and replace it: keep looking for the first ~20 s of a song. A changed
+		# picture gets a new file; an unchanged one costs one small read.
 		$script:thumbTries++
-		Save-Thumbnail $props $key
+		Save-Thumbnail $props
 	}
 	$playing = $info.PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing
 	$position = $timeline.Position.TotalMilliseconds
