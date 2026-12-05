@@ -38,7 +38,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboHudStateAccessor", "TurboHudWholeMixin", "TurboHudCanvasMixin", "TurboHudVignetteMixin", "TurboSodiumParticleCullMixin",
 			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin",
 			"GpuCosmeticsMixin", "GpuCosmeticsLayerAccessor", "GpuCosmeticsSetupAccessor", "FenceBatchMixin", "FenceBatchFlipMixin",
-			"TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityBlockDisplayMixin");
+			"TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityBlockDisplayMixin",
+			// 2026-12-05: shader packs on Velo's Vulkan (Sodium 0.8.15): face codes and the pack's shadow pass, as on 26.1
+			"VeloFoliageSodiumMixin", "VeloFluidSodiumMixin", "VeloBlockRenderContextAccessor", "VeloShadowSodiumMixin", "VeloShadowTargetMixin",
+			// Velo Shaders' screen passes: the extended Globals block
+			"VeloShadersGlobalsMixin");
 	/** GPU entities on 1.21.10 (2026-12-03). */
 	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
 			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
@@ -56,7 +60,9 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			// 2026-12-05: shader packs on 26.1 need the face codes in Sodium 0.8's vertices (same BlockRenderer/DefaultFluidRenderer shape)
 			"VeloFoliageSodiumMixin", "VeloFluidSodiumMixin", "VeloBlockRenderContextAccessor",
 			// and its shadow program: Sodium 0.8's meshes once more (RenderSectionManager.renderLayer, DefaultChunkRenderer batches)
-			"VeloShadowSodiumMixin", "VeloShadowTargetMixin");
+			"VeloShadowSodiumMixin", "VeloShadowTargetMixin",
+			// Velo Shaders' screen passes: the extended Globals block
+			"VeloShadersGlobalsMixin");
 
 	private boolean hasVulkan;
 	private boolean renderPearl;
@@ -88,8 +94,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if ((simpleName.equals("TurboEntityTypeAccessor") || simpleName.equals("TurboEntitySetupAccessor")) && !mc261) {
 			return false;
 		}
-		// Shader packs' screen passes on 26.1's Velo Vulkan renderer
-		if (simpleName.equals("VkPackFramesMixin") && !mc261) {
+		// Shader packs' screen passes on Velo's Vulkan renderer (26.1, 1.21.11)
+		if (simpleName.equals("VkPackFramesMixin") && !mc261 && !mc1211) {
+			return false;
+		}
+		if (simpleName.equals("VkPackSkyMixin") && !mc1211) {
 			return false;
 		}
 		if ((simpleName.equals("TurboEntityPhasesAccessor") || simpleName.equals("TurboEntityTargetAccessor")) && !mc12110) {

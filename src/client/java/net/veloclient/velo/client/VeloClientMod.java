@@ -457,7 +457,9 @@ public final class VeloClientMod implements ClientModInitializer {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
 		}
 		*///?} else if >=26.1 {
-		/*ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());
+		/*// Velo Shaders' screen passes (VeloShadersModule.SCREEN_PASSES_ONLY)
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersModule());
+		net.veloclient.velo.client.modules.rendering.VeloShadersModule.registerPack();
 		// Shader packs on Velo's own Vulkan renderer (dev builds: shaderpack/java261); it refuses packs without that renderer
 		try {
 			ModuleRegistry.register((net.veloclient.velo.module.Module) Class.forName("net.veloclient.velo.shaderpack.runtime.ShaderPackModule")
@@ -467,10 +469,23 @@ public final class VeloClientMod implements ClientModInitializer {
 		} catch (ReflectiveOperationException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
 		}
-		*///?} else {
-		// no Vulkan renderer that can host them: an entry that says so instead of a missing module
+		*///?} else if >=1.21.11 {
+		// Velo Shaders' screen passes (VeloShadersModule.SCREEN_PASSES_ONLY)
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersModule());
+		net.veloclient.velo.client.modules.rendering.VeloShadersModule.registerPack();
+		// Shader packs on Velo's own Vulkan renderer (dev builds: shaderpack/java + java261, Yarn-renamed); refused without it
+		try {
+			ModuleRegistry.register((net.veloclient.velo.module.Module) Class.forName("net.veloclient.velo.shaderpack.runtime.ShaderPackModule")
+					.getDeclaredConstructor().newInstance());
+		} catch (ClassNotFoundException ignored) {
+			// release build
+		} catch (ReflectiveOperationException | LinkageError e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs module unavailable", e);
+		}
+		//?} else {
+		/*// no Vulkan renderer that can host them: an entry that says so instead of a missing module
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());
-		//?}
+		*///?}
 
 		// Rendering
 		ModuleRegistry.register(new TntTimerModule());

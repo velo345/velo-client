@@ -110,11 +110,11 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 |---|---|---|---|
 | 26.2 | vanilla Vulkan | yes | everything in this doc |
 | 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water, shadow (shaders-allvk2), entity/block-entity/hand and weather programs (shaders-allvk3); none run in game yet. Sky (opt-in on 26.2 too) and particle programs not yet; OIT (Fabulous) translucent draws stay the game's |
-| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | screen passes + terrain, water and shadow programs through Velo-VK's SodiumTerrain (shaders-allvk3, not run in game yet); entity/hand/sky/weather programs not yet (the game draws those). Refused without Velo's Vulkan |
-| 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | no | no (Velo-VK has the MRT/float extension; the runtime isn't ported - Yarn names) |
+| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | screen passes only (shaders-allvk3): grade/bloom and the light chain without the sun shadow map; also on OpenGL | screen passes + terrain, water and shadow programs through Velo-VK's SodiumTerrain (shaders-allvk3, not run in game yet); entity/hand/sky/weather programs not yet (the game draws those). Refused without Velo's Vulkan |
+| 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | screen passes only, as on 26.1 (also on OpenGL) | as on 26.1 (shaders-allvk3, Yarn copy of the runtime; not run in game yet); not with VulkanMod (refused) |
 | 1.21.1-1.21.10 | VulkanMod mode only | no | no |
 
-Below 26.2 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) explains it in the R-Shift menu and never turns on.
+Below 1.21.11 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) explains it in the R-Shift menu and never turns on.
 
 26.1 / 1.21.11 on Velo's own Vulkan (shaders-allvk2):
 - Velo-VK device extension `vulkan/java*/.../mc/VeloVkExtras` (public): `createTexture(label, usage, glFormatName, w, h, mips)`
@@ -155,8 +155,32 @@ Below 26.2 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) explain
   ShaderTranslator -> shaderc) over 14 packs: terrain/water 30/39, shadow 12/12; the 9 failures are already in the pack
   translator's output (Bliss `FlatNormals` and SDV `noisetex` declarations missing, Nostalgia/VanillaPlus `textureGather` on a
   plain sampler2D) - translator-side, same on 26.2.
-- Next: Velo Shaders (built-in pack of 26.2 core shaders) needs its own 26.1 resource pack. 1.21.11: same compat approach plus
-  Yarn renames for the net.minecraft names.
+- 1.21.11 (shaders-allvk3): `build/generated/shaderpack1211` = shaderpack/java (minus PackEntities/PackTerrain/PackShadow) +
+  shaderpack/java261's PackTerrain/PackShadow/PackEntities, renamed by `shaderpack/renames-1.21.11.txt` (26.1's compat renames,
+  then Mojang -> Yarn: game classes, uniform-source calls such as `player.getAirSupply()` -> `getAir()`), plus
+  `shaderpack/java1211` unrenamed (Yarn stand-ins: compat types on 1.21.11's render API - its pipeline builder has
+  withBlend/withColorWrite/withDepthTestFunction instead of colour/depth states, `SamplerCache.get/getRepeated`,
+  `MappableRingBuffer.getBlocking`; `GameRenderState` = 26.x's extracted camera/window state rebuilt from the camera and
+  what `VkPackFramesMixin` captures at `WorldRenderer.render` (view rotation, basic projection, fog colour -> `VkPackFrame`);
+  `Projection`; its own `PackGpu`). A file in java1211 replaces the one of the same name. Rename keys match whole tokens
+  (a key starting with a word character needs a non-word character before it). Frame hooks: `VkPackFramesMixin`'s
+  1.21.11 branch (renderWorld after `WorldRenderer.render`, after `renderHand`, render() at `drawEntityOutlinesFramebuffer`),
+  `VkPackSkyMixin` (SkyRendering.updateRenderState) for the sun. Terrain/water/shadow: vulkan/java's SodiumTerrain got the
+  same PackPrograms hook as 26.1 (Sodium 0.8.15); the Sodium vertex/shadow mixins have 1.21.11 branches (Sodium mixins
+  don't remap: the game's types in their targets are intermediary names, e.g. `class_11515` = BlockRenderLayer,
+  `class_1058` = Sprite). Fog start/end on 1.21.11 are vanilla's render-distance fog worked out from the view distance.
+- Velo Shaders on 26.1 and 1.21.11 (shaders-allvk3): the screen passes only (`VeloShadersModule.SCREEN_PASSES_ONLY`): the
+  grade chain (bloom, exposure, contrast, saturation, tint, vignette) and the light chain (AO, sunlight, clouds, god rays,
+  fog; no sun shadow map - `shadowMapActive()` is false, 1x1 stand-ins for the two shadow textures). Post chain format,
+  post shaders and the Globals block are the same as 26.2's, so `build.gradle.kts` builds a built-in pack
+  `resourcepacks/velo_shaders_post` from the 26.2 pack (post chains, post shaders, four includes, effect textures; pack
+  format 84 / 75) plus `shaderpack/velo_shaders_post` (the stand-ins). Globals: `VeloShadersGlobalsMixin` 26.1 branch
+  (GlobalSettingsUniform, as 26.2 without the shadow map, GL clip depth) and 1.21.11 branch (GlobalSettings.set; view from
+  the camera's rotation, projection = the last level draw's from VkPackFrame - one frame old when the FOV changes). Chains
+  run from `VkPackFramesMixin` (light after the level, grade before the entity outline); on OpenGL too. Loaded-chain
+  check: 26.1 reads the shader manager like 26.2; 1.21.11 (obfuscated names) treats the chains as loaded while the pack is
+  selected and no reload runs. Not on these versions: terrain/water/sky/entity shaders, waving plants, shadows, coloured
+  point lights (VeloShaderLights is 26.2+).
 
 Entities, hand and weather on 26.3 (shaders-allvk3): 26.3 draws render types into the pass the game opened for the whole
 phase (`PreparedRenderType.drawFromBuffer(ExecuteInfo, RenderPass)`), so a pack's G-buffer pass can't replace it there.

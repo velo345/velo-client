@@ -350,9 +350,66 @@ public abstract class VeloShadowSodiumMixin {
 		}
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.Minecraft")
+*///?} else if >=1.21.11 {
+@Mixin(value = net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager.class, remap = false)
+public abstract class VeloShadowSodiumMixin {
+
+	@org.spongepowered.asm.mixin.Shadow(remap = false)
+	@org.spongepowered.asm.mixin.Final
+	private net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegionManager regions;
+	@org.spongepowered.asm.mixin.Shadow(remap = false)
+	@org.spongepowered.asm.mixin.Final
+	private net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderer chunkRenderer;
+
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$packShadowFailed;
+
+	// 26.1 (Sodium 0.8 on Velo's Vulkan): before the solid layer, the pack's shadow program - Sodium's meshes once more with
+	// the pack's shadow matrices; Velo's Vulkan terrain (SodiumTerrain.shadowPass) draws them into the pack's shadow map.
+	@org.spongepowered.asm.mixin.injection.Inject(method = "renderLayer", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), require = 0)
+	private void velo$packShadowPass(net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices matrices,
+			net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass pass, double x, double y, double z,
+			net.caffeinemc.mods.sodium.client.util.FogParameters fog, net.minecraft.client.gl.GpuSampler sampler,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (pass != net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.SOLID || hook == null || velo$packShadowFailed
+				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering || regions == null || chunkRenderer == null
+				|| !hook.shadowWanted()) {
+			return;
+		}
+		boolean ok = false;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering = true;
+		try {
+			org.joml.Matrix4f projection = new org.joml.Matrix4f();
+			org.joml.Matrix4f view = new org.joml.Matrix4f();
+			hook.shadowBegin(null, projection, view);
+			var shadow = new net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices(projection, view);
+			net.veloclient.velo.client.modules.rendering.VeloShadowLists.INSTANCE.rebuild(regions, x, y, z, hook.shadowRadius() + 8f);
+			var camera = new net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform(x, y, z);
+			var commands = net.caffeinemc.mods.sodium.client.gl.device.RenderDevice.INSTANCE.createCommandList();
+			try {
+				for (var layer : new net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass[] {
+						net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.SOLID,
+						net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.CUTOUT}) {
+					chunkRenderer.render(shadow, commands, net.veloclient.velo.client.modules.rendering.VeloShadowLists.INSTANCE, layer, camera, fog,
+							false, sampler);
+				}
+			} finally {
+				commands.flush();
+			}
+			ok = true;
+		} catch (Throwable t) {
+			velo$packShadowFailed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Shader packs: the pack's shadow pass failed - no pack shadows this session", t);
+		} finally {
+			net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering = false;
+			hook.shadowEnd(ok);
+		}
+	}
+}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.Minecraft")
 public abstract class VeloShadowSodiumMixin {
 	// Velo Shaders' shadow pass: 26.2 with Sodium only (VeloMixinPlugin skips it elsewhere).
 }
-//?}
+*///?}

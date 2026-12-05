@@ -145,6 +145,7 @@
 		"VeloShadersPackWeatherMixin",
 		"VeloShadersPostMixin",
 		"VkPackFramesMixin",
+		"VkPackSkyMixin",
 		"VeloShadersSpirvCacheMixin",
 		"VeloShadersSkyMixin",
 		"VeloShadersSodiumMixin",
