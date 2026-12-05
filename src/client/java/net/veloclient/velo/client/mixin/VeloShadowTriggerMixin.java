@@ -18,11 +18,19 @@ public abstract class VeloShadowTriggerMixin {
 	private void velo$shadowPass(com.mojang.blaze3d.resource.GraphicsResourceAllocator allocator, boolean outline,
 			net.minecraft.client.renderer.state.level.CameraRenderState camera, com.mojang.renderpearl.api.buffers.GpuBufferSlice fog,
 			org.joml.Vector4f fogColor, boolean sky, boolean consistentDepth, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-		if (camera == null || camera.pos == null || !net.veloclient.velo.client.modules.rendering.VeloShadersModule.shadowMapActive()) {
+		if (camera == null || camera.pos == null) {
 			return;
 		}
-		if (net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer.instanceNullable() instanceof net.veloclient.velo.client.modules.rendering.VeloShadowPassHook hook) {
-			hook.velo$shadowPass(camera.pos.x, camera.pos.y, camera.pos.z);
+		boolean velo = net.veloclient.velo.client.modules.rendering.VeloShadersModule.shadowMapActive();
+		boolean pack = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook != null;
+		if ((velo || pack)
+				&& net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer.instanceNullable() instanceof net.veloclient.velo.client.modules.rendering.VeloShadowPassHook hook) {
+			if (velo) {
+				hook.velo$shadowPass(camera.pos.x, camera.pos.y, camera.pos.z);
+			}
+			if (pack) {
+				hook.velo$packShadowPass(camera.pos.x, camera.pos.y, camera.pos.z);
+			}
 		}
 	}
 }

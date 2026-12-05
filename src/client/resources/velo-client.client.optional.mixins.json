@@ -148,6 +148,7 @@
 		"VeloShadersSkyMixin",
 		"VeloShadersSodiumMixin",
 		"VeloShadowSodiumMixin",
+		"VeloShadowPackTerrainMixin",
 		"VeloShadowTargetMixin",
 		"VeloSodiumUniformsAccessor",
 		"VulkanBarrierProbeMixin",

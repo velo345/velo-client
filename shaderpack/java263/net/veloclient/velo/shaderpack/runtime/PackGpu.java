@@ -31,15 +31,15 @@ import net.veloclient.velo.VeloClient;
  * descriptors have a builder. The compiled pipelines are kept here (vanilla's pipeline cache only knows resource-pack
  * shaders).
  *
- * <p>Not wired on 26.3 yet: the pack's terrain/water/shadow programs (26.3's Sodium draws into the pass the frame graph
- * opened - a G-buffer pass of our own needs a different hook) and its entity programs (26.3 has no
- * PreparedRenderType.drawFromBuffer); only the screen passes (deferred, composite, final) run.
+ * <p>Terrain, water and shadow programs run through VeloShadowPackTerrainMixin / VeloShadowSodiumMixin (passes of our own
+ * around the game's main pass). Not wired on 26.3 yet: entity, hand, sky, weather and particle programs (26.3 draws all
+ * features in one shared pass, without 26.2's PreparedRenderType.drawFromBuffer).
  */
 public final class PackGpu {
 
-	public static final boolean GEOMETRY = false;
+	public static final boolean GEOMETRY = true;
 	public static final boolean SPIRV_CACHE = false;
-	public static final String LIMITS = "on 26.3 only its screen passes run (no terrain, shadow or entity programs yet)";
+	public static final String LIMITS = "on 26.3 its entity, hand, sky, weather and particle programs don't run yet (the game draws those)";
 
 	private PackGpu() {
 	}
@@ -160,6 +160,11 @@ public final class PackGpu {
 
 	static String injectDefines(String source, ShaderDefines defines) {
 		return source; // only for the SPIR-V prewarm, which 26.3 doesn't use
+	}
+
+	/** A pipeline drawn by Sodium's terrain renderer (the pack's terrain, water and shadow programs). */
+	static void sodiumTerrain(RenderPipeline.Builder b) {
+		b.withPushConstantSize(20); // Sodium's region offset, time and region id (26.3 declares them per pipeline)
 	}
 
 	static void setPipeline(RenderPass pass, RenderPipeline pipeline) {

@@ -58,6 +58,11 @@ public final class PackGpu {
 		return com.mojang.blaze3d.preprocessor.GlslPreprocessor.injectDefines(source, defines);
 	}
 
+	/** A pipeline drawn by Sodium's terrain renderer (the pack's terrain, water and shadow programs). */
+	static void sodiumTerrain(RenderPipeline.Builder b) {
+		// Sodium's pipeline-layout mixin adds the push constants for the "sodium" namespace on 26.2
+	}
+
 	static void setPipeline(RenderPass pass, RenderPipeline pipeline) {
 		pass.setPipeline(pipeline);
 	}

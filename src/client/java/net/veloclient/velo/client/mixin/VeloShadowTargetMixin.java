@@ -60,6 +60,59 @@ public abstract class VeloShadowTargetMixin implements net.veloclient.velo.clien
 	private boolean velo$allFacesForShadows(boolean original) {
 		return original && !net.veloclient.velo.client.modules.rendering.VeloShadowMap.rendering;
 	}
+
+	// ---- a running shader pack (26.3): its pipeline and textures on the pass Sodium draws into ----
+
+	@org.spongepowered.asm.mixin.Unique
+	private com.mojang.renderpearl.api.pipeline.RenderPipeline velo$program;
+
+	// Sodium's RenderPipeline for this pass (26.3 passes take the compiled one, so the original is caught here)
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lcom/mojang/renderpearl/api/buffers/GpuBuffer;Lnet/minecraft/client/renderer/oit/OitStage;)V",
+			at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+					target = "Lcom/mojang/blaze3d/systems/RenderSystem;getCompiledPipeline(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;)Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline;"),
+			require = 0)
+	private com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline velo$catchProgram(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline> original) {
+		velo$program = pipeline;
+		return original.call(pipeline);
+	}
+
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lcom/mojang/renderpearl/api/buffers/GpuBuffer;Lnet/minecraft/client/renderer/oit/OitStage;)V",
+			at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+					target = "Lcom/mojang/renderpearl/api/commands/RenderPass;setPipeline(Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline;)V"),
+			require = 0)
+	private void velo$packPipeline(com.mojang.renderpearl.api.commands.RenderPass pass, com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline compiled,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		boolean ours = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering
+				|| (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packDrawing
+						&& !net.veloclient.velo.client.modules.rendering.VeloShadowMap.rendering);
+		if (hook != null && ours && velo$program != null && hook.bindPipeline(pass, terrainPass, velo$program)) {
+			return;
+		}
+		original.call(pass, compiled);
+	}
+
+	// After Sodium bound the block atlas: the pack's own textures and uniforms.
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/ChunkRenderListIterable;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;Lnet/caffeinemc/mods/sodium/client/render/viewport/CameraTransform;Lnet/caffeinemc/mods/sodium/client/util/FogParameters;ZLcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lcom/mojang/renderpearl/api/buffers/GpuBuffer;Lnet/minecraft/client/renderer/oit/OitStage;)V",
+			at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+					target = "Lcom/mojang/renderpearl/api/commands/RenderPass;setUniform(Ljava/lang/String;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;)V"),
+			require = 0)
+	private void velo$packTextures(com.mojang.renderpearl.api.commands.RenderPass pass, String name, com.mojang.renderpearl.api.textures.GpuTextureView view,
+			com.mojang.renderpearl.api.textures.GpuSampler sampler, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass terrainPass) {
+		original.call(pass, name, view, sampler);
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
+		if (hook != null && "u_BlockTex".equals(name)) {
+			if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.shadowRendering) {
+				hook.bindShadow(pass, terrainPass, view);
+			} else if (net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packDrawing
+					&& !net.veloclient.velo.client.modules.rendering.VeloShadowMap.rendering) {
+				hook.bind(pass, terrainPass, view);
+			}
+		}
+	}
 }
 *///?} else if >=26.2 {
 /*@Mixin(value = DefaultChunkRenderer.class, remap = false)

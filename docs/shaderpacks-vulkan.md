@@ -109,7 +109,7 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 | version | Vulkan path | Velo Shaders | shader packs |
 |---|---|---|---|
 | 26.2 | vanilla Vulkan | yes | everything in this doc |
-| 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes (begin/prepare/deferred/composite/final) only; terrain, water, shadow, entity, sky programs not wired - packs that have them load only with "Run Partial Packs" |
+| 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water and shadow programs (shaders-allvk2, not run in game yet); entity/hand/sky/weather/particle programs not yet (the game draws those) |
 | 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | no |
 | 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | no | no |
 | 1.21.1-1.21.10 | VulkanMod mode only | no | no |
@@ -139,6 +139,18 @@ Merging shaders-r5 (checked 2026-12-05: merges without text conflicts, but break
 - Rule for runtime code: never call `pass.bindTexture` / `pass.setPipeline` / `precompilePipeline` / `RenderPassDescriptor` /
   `layout.withSampler` directly (r5's new `pass::bindTexture` and three `pass.bindTexture` calls) - use `PackGpu.*`.
 - Verify with `:26.2:compileDevJava :26.3:compileDevJava` after every merge (both compile the shared tree).
+
+26.3 terrain (shaders-allvk2): `VeloShadowPackTerrainMixin` wraps the createRenderPass of LevelRenderer's main pass
+(`lambda$addMainPass$0`): right before it, `hook.openPass` opens the pack's G-buffer pass (main colour + buffers + main depth)
+and `ChunkSectionsToRender.renderGroup(OPAQUE)` draws Sodium's solid + cutout into it (`ShaderPackTerrain.packDrawing`);
+`ShaderPackTerrain.terrainReplaced` then cancels the game's own `SodiumWorldRenderer.drawChunkLayer` (opaque and translucent,
+OIT stages too). The water is drawn the same way before `executeOutline`. Inside Sodium's `DefaultChunkRenderer.render`
+(VeloShadowTargetMixin 26.3 branch) the RenderPipeline is caught at `RenderSystem.getCompiledPipeline`, `setPipeline` goes
+through `Hook.bindPipeline` (PackGpu.setPipeline with our compiled one) and `u_BlockTex` triggers `Hook.bind`. Pack shadow:
+`VeloShadowSodiumMixin.velo$packShadowPass` from VeloShadowTriggerMixin before the frame graph. Our terrain pipelines need
+`withPushConstantSize(20)` on 26.3 (`PackGpu.sodiumTerrain`). Wrapped terrain/water/shadow programs of the four test packs
+compile with 26.3's shaderc options and 26.3 Sodium's includes (only explicit locations differ from 26.2).
+Known order difference: translucent features/particles are drawn before the pack's water on 26.3.
 
 Why not more (blockers):
 - 26.3 terrain: 26.3's Sodium draws into the pass the frame graph already opened (`renderLayer(..., RenderPass, OitStage)`), so a
