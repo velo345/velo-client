@@ -264,6 +264,37 @@ final class VkCommandEncoderImpl implements CommandEncoderBackend {
 		if (bindings.length == 0) {
 			return;
 		}
+		fillDescriptors(bindings);
+		long size = (long) bindings.length * VkPipelines.DESCRIPTOR_STRIDE;
+		if (pushedValid && boundLayout == pipeline.layout && same(descriptors, pushed, size)) {
+			return;
+		}
+		vkCmdPushDescriptorSetWithTemplateKHR(commands, pipeline.template, pipeline.layout, 0, descriptors);
+		MemoryUtil.memCopy(descriptors, pushed, size);
+		boundLayout = pipeline.layout;
+		pushedValid = true;
+	}
+
+	/**
+	 * A shader pack's compute program over {@code groups} work groups, its bindings from the device's slots. Outside any
+	 * pass; everything before is visible to it, everything it writes to what comes after.
+	 */
+	void dispatch(VkPipelines.ComputeCompiled program, int x, int y, int z) {
+		checkNoPass();
+		VkCommandBuffer commands = stream.beforeTransfer();
+		stream.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+				VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+		vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, program.pipeline);
+		if (program.bindings.length > 0) {
+			fillDescriptors(program.bindings);
+			vkCmdPushDescriptorSetWithTemplateKHR(commands, program.template, program.layout, 0, descriptors);
+		}
+		vkCmdDispatch(commands, Math.max(1, x), Math.max(1, y), Math.max(1, z));
+		stream.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+				VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+	}
+
+	private void fillDescriptors(VkPipelines.Binding[] bindings) {
 		for (int i = 0; i < bindings.length; i++) {
 			VkPipelines.Binding binding = bindings[i];
 			long at = descriptors + (long) i * VkPipelines.DESCRIPTOR_STRIDE;
@@ -278,10 +309,27 @@ final class VkCommandEncoderImpl implements CommandEncoderBackend {
 					MemoryUtil.memPutLong(at + 8, buffer.offset() + slice.offset());
 					MemoryUtil.memPutLong(at + 16, Math.min(slice.length(), device.maxUniformRange));
 				}
+				case STORAGE_BUFFER -> {
+					GpuBufferSlice slice = binding.slot().slice;
+					if (slice == null || slice.buffer().isClosed()) {
+						slice = device.zeroUniform;
+					}
+					VkGpuBuffer buffer = (VkGpuBuffer) slice.buffer();
+					MemoryUtil.memPutLong(at, buffer.handle());
+					MemoryUtil.memPutLong(at + 8, buffer.offset() + slice.offset());
+					MemoryUtil.memPutLong(at + 16, slice.length());
+				}
+				case STORAGE_IMAGE -> {
+					VkRenderPassImpl.Texture texture = binding.slot().texture;
+					long view = texture == null || texture.view().isClosed() ? device.blankStorage.sampled : texture.view().sampled;
+					MemoryUtil.memPutLong(at, 0);
+					MemoryUtil.memPutLong(at + 8, view);
+					MemoryUtil.memPutLong(at + 16, VK_IMAGE_LAYOUT_GENERAL);
+				}
 				case SAMPLER -> {
 					VkRenderPassImpl.Texture texture = binding.slot().texture;
 					if (texture == null || texture.view().isClosed() || texture.sampler().isClosed()) {
-						texture = binding.cube() ? device.blankCube : device.blank;
+						texture = binding.cube() ? device.blankCube : binding.volume() ? device.blankVolume : device.blank;
 					}
 					MemoryUtil.memPutLong(at, texture.sampler().handle);
 					MemoryUtil.memPutLong(at + 8, texture.view().sampled);
@@ -300,14 +348,6 @@ final class VkCommandEncoderImpl implements CommandEncoderBackend {
 				}
 			}
 		}
-		long size = (long) bindings.length * VkPipelines.DESCRIPTOR_STRIDE;
-		if (pushedValid && boundLayout == pipeline.layout && same(descriptors, pushed, size)) {
-			return;
-		}
-		vkCmdPushDescriptorSetWithTemplateKHR(commands, pipeline.template, pipeline.layout, 0, descriptors);
-		MemoryUtil.memCopy(descriptors, pushed, size);
-		boundLayout = pipeline.layout;
-		pushedValid = true;
 	}
 
 	private static boolean same(long a, long b, long size) {
@@ -545,6 +585,37 @@ final class VkCommandEncoderImpl implements CommandEncoderBackend {
 			region.get(0).imageExtent().set(width, height, 1);
 			vkCmdCopyBufferToImage(commands, staging.buffer, target.image.handle(), VK_IMAGE_LAYOUT_GENERAL, region);
 		}
+	}
+
+	/** Shader packs: everything recorded before is visible to everything after (outside passes). */
+	void fullBarrier() {
+		checkNoPass();
+		stream.beforeTransfer();
+		stream.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+				VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+	}
+
+	/** Shader packs: tightly packed texels (already in the texture's format) into all of level 0, 2D or 3D. */
+	void uploadRaw(VkGpuTexture target, ByteBuffer data, int width, int height, int depth) {
+		long size = Math.min(data.remaining(), (long) width * height * Math.max(1, depth) * target.texelSize);
+		if (size <= 0) {
+			return;
+		}
+		fullBarrier();
+		VkStream.Slice staging = stream.allocate(size);
+		long buffer = staging.buffer;
+		long offset = staging.offset;
+		MemoryUtil.memCopy(MemoryUtil.memAddress(data), staging.address, size);
+		VkCommandBuffer commands = stream.beforeTransfer();
+		try (MemoryStack stack = stackPush()) {
+			VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
+			region.get(0).bufferOffset(offset);
+			region.get(0).imageSubresource().set(target.aspect, 0, 0, 1);
+			region.get(0).imageOffset().set(0, 0, 0);
+			region.get(0).imageExtent().set(width, height, Math.max(1, depth));
+			vkCmdCopyBufferToImage(commands, buffer, target.image.handle(), VK_IMAGE_LAYOUT_GENERAL, region);
+		}
+		fullBarrier();
 	}
 
 	/** Transfers don't order themselves: a barrier when a write lands on something written since the last one. */

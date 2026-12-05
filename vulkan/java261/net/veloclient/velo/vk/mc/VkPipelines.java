@@ -48,7 +48,7 @@ final class VkPipelines {
 	static final int DESCRIPTOR_STRIDE = 24;
 
 	enum Kind {
-		UNIFORM, TEXEL, SAMPLER
+		UNIFORM, TEXEL, SAMPLER, STORAGE_IMAGE, STORAGE_BUFFER
 	}
 
 	/** One vertex attribute of binding 0. */
@@ -56,7 +56,91 @@ final class VkPipelines {
 	}
 
 	/** What goes into binding {@code index}: looked up by {@code name} at draw time. */
-	record Binding(String name, Kind kind, int texelFormat, boolean cube, VkSlot slot) {
+	record Binding(String name, Kind kind, int texelFormat, boolean cube, VkSlot slot, boolean volume) {
+
+		Binding(String name, Kind kind, int texelFormat, boolean cube, VkSlot slot) {
+			this(name, kind, texelFormat, cube, slot, false);
+		}
+	}
+
+	/** A shader pack's compute program: its pipeline and bindings (looked up by name in the device's slots). */
+	final class ComputeCompiled {
+		Binding[] bindings = new Binding[0];
+		long setLayout;
+		long layout;
+		long template;
+		long pipeline;
+		long module;
+
+		void destroy() {
+			VkDevice device = core.device;
+			vkDestroyPipeline(device, pipeline, null);
+			if (template != 0) {
+				vkDestroyDescriptorUpdateTemplate(device, template, null);
+			}
+			vkDestroyPipelineLayout(device, layout, null);
+			vkDestroyDescriptorSetLayout(device, setLayout, null);
+			vkDestroyShaderModule(device, module, null);
+		}
+	}
+
+	/** Compiles a compute program (Vulkan GLSL from a pack, bindings numbered here); throws with the compiler's message. */
+	ComputeCompiled compute(String source, String name) {
+		ShaderTranslator.Compute program = ShaderTranslator.translateCompute(source);
+		ComputeCompiled compiled = new ComputeCompiled();
+		ByteBuffer code = compiler.compileCompute(program.source(), name);
+		try (MemoryStack stack = stackPush()) {
+			LongBuffer p = stack.mallocLong(1);
+			check(vkCreateShaderModule(core.device, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code), null, p),
+					"compute module " + name);
+			compiled.module = p.get(0);
+		} finally {
+			MemoryUtil.memFree(code);
+		}
+		int count = program.uniformBlocks().size() + program.samplers().size();
+		Binding[] bindings = new Binding[count];
+		program.uniformBlocks().forEach((n, index) -> bindings[index] = new Binding(n,
+				program.storageBuffers().contains(n) ? Kind.STORAGE_BUFFER : Kind.UNIFORM, 0, false, slots.apply(n)));
+		program.samplers().forEach((n, index) -> bindings[index] = new Binding(n,
+				program.storageImages().contains(n) ? Kind.STORAGE_IMAGE : Kind.SAMPLER, 0, program.cubeSamplers().contains(n), slots.apply(n),
+				program.volumeSamplers().contains(n)));
+		compiled.bindings = bindings;
+		try (MemoryStack stack = stackPush()) {
+			LongBuffer p = stack.mallocLong(1);
+			VkDescriptorSetLayoutCreateInfo info = VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+					.flags(VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR);
+			if (count > 0) {
+				VkDescriptorSetLayoutBinding.Buffer entries = VkDescriptorSetLayoutBinding.calloc(count, stack);
+				for (int i = 0; i < count; i++) {
+					entries.get(i).binding(i).descriptorType(type(bindings[i].kind())).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+				}
+				info.pBindings(entries);
+			}
+			check(vkCreateDescriptorSetLayout(core.device, info, null, p), "compute set layout");
+			compiled.setLayout = p.get(0);
+			check(vkCreatePipelineLayout(core.device, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
+					.pSetLayouts(stack.longs(compiled.setLayout)), null, p), "compute pipeline layout");
+			compiled.layout = p.get(0);
+			if (count > 0) {
+				VkDescriptorUpdateTemplateEntry.Buffer entries = VkDescriptorUpdateTemplateEntry.calloc(count, stack);
+				for (int i = 0; i < count; i++) {
+					entries.get(i).dstBinding(i).descriptorCount(1).descriptorType(type(bindings[i].kind()))
+							.offset((long) i * DESCRIPTOR_STRIDE).stride(DESCRIPTOR_STRIDE);
+				}
+				check(vkCreateDescriptorUpdateTemplate(core.device, VkDescriptorUpdateTemplateCreateInfo.calloc(stack).sType$Default()
+						.pDescriptorUpdateEntries(entries)
+						.templateType(org.lwjgl.vulkan.KHRPushDescriptor.VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_PUSH_DESCRIPTORS_KHR)
+						.pipelineBindPoint(VK_PIPELINE_BIND_POINT_COMPUTE).pipelineLayout(compiled.layout).set(0), null, p),
+						"compute update template");
+				compiled.template = p.get(0);
+			}
+			VkComputePipelineCreateInfo.Buffer pipeline = VkComputePipelineCreateInfo.calloc(1, stack);
+			pipeline.get(0).sType$Default().layout(compiled.layout).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT)
+					.module(compiled.module).pName(stack.UTF8("main"));
+			check(vkCreateComputePipelines(core.device, pipelineCache, pipeline, null, p), "compute pipeline " + name);
+			compiled.pipeline = p.get(0);
+		}
+		return compiled;
 	}
 
 	final class Compiled implements CompiledRenderPipeline {
@@ -72,6 +156,8 @@ final class VkPipelines {
 		private int pushBytes;
 		private long vertexModule;
 		private long fragmentModule;
+		/** Shader packs' geometry stage, or 0. */
+		private long geometryModule;
 		// the one or two target formats a pipeline is actually used with
 		private long[] variantKeys = new long[2];
 		private long[] variants = new long[2];
@@ -257,10 +343,22 @@ final class VkPipelines {
 	 */
 	Compiled custom(RenderPipeline state, String vertex, String fragment, List<String> inputs, Attribute[] attributes, int stride,
 			int pushBytes, String name) {
+		return custom(state, vertex, null, fragment, inputs, attributes, stride, pushBytes, name);
+	}
+
+	/** With a geometry stage ({@code geometry} may be null; shader packs' .gsh). */
+	Compiled custom(RenderPipeline state, String vertex, String geometry, String fragment, List<String> inputs, Attribute[] attributes,
+			int stride, int pushBytes, String name) {
+		if (geometry != null && !core.geometryShader) {
+			throw new IllegalStateException("This graphics card has no geometry shaders (" + name + ")");
+		}
 		Compiled compiled = new Compiled(state);
-		ShaderTranslator.Program program = ShaderTranslator.translate(vertex, fragment, id -> null, Map.of(), inputs);
+		ShaderTranslator.Program program = ShaderTranslator.translate(vertex, geometry, fragment, id -> null, Map.of(), inputs);
 		compiled.vertexModule = module(program.vertex(), true, name + ".vsh");
 		compiled.fragmentModule = module(program.fragment(), false, name + ".fsh");
+		if (program.geometry() != null) {
+			compiled.geometryModule = module(program.geometry(), 2, name + ".gsh");
+		}
 		compiled.attributes = attributes;
 		compiled.stride = stride;
 		compiled.pushBytes = pushBytes;
@@ -270,7 +368,12 @@ final class VkPipelines {
 	}
 
 	private long module(String glsl, boolean vertex, String name) {
-		String key = hash((vertex ? "v" : "f") + glsl);
+		return module(glsl, vertex ? 0 : 1, name);
+	}
+
+	/** {@code stage}: 0 vertex, 1 fragment, 2 geometry. */
+	private long module(String glsl, int stage, String name) {
+		String key = hash((stage == 0 ? "v" : stage == 1 ? "f" : "g") + glsl);
 		Long known = modules.get(key);
 		if (known != null) {
 			return known;
@@ -287,7 +390,7 @@ final class VkPipelines {
 		} catch (IOException ignored) {
 		}
 		if (code == null) {
-			code = compiler.compile(glsl, vertex, name);
+			code = stage == 2 ? compiler.compileGeometry(glsl, name) : compiler.compile(glsl, stage == 0, name);
 			try {
 				byte[] bytes = new byte[code.remaining()];
 				code.duplicate().get(bytes);
@@ -317,7 +420,8 @@ final class VkPipelines {
 	private void createLayout(Compiled compiled, ShaderTranslator.Program program) {
 		int count = program.uniformBlocks().size() + program.samplers().size();
 		Binding[] bindings = new Binding[count];
-		program.uniformBlocks().forEach((name, index) -> bindings[index] = new Binding(name, Kind.UNIFORM, 0, false, slots.apply(name)));
+		program.uniformBlocks().forEach((name, index) -> bindings[index] = new Binding(name,
+				program.storageBuffers().contains(name) ? Kind.STORAGE_BUFFER : Kind.UNIFORM, 0, false, slots.apply(name)));
 		program.samplers().forEach((name, index) -> {
 			if (program.texelBuffers().contains(name)) {
 				int format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -327,8 +431,11 @@ final class VkPipelines {
 					}
 				}
 				bindings[index] = new Binding(name, Kind.TEXEL, format, false, slots.apply(name));
+			} else if (program.storageImages().contains(name)) {
+				bindings[index] = new Binding(name, Kind.STORAGE_IMAGE, 0, false, slots.apply(name));
 			} else {
-				bindings[index] = new Binding(name, Kind.SAMPLER, 0, program.cubeSamplers().contains(name), slots.apply(name));
+				bindings[index] = new Binding(name, Kind.SAMPLER, 0, program.cubeSamplers().contains(name), slots.apply(name),
+						program.volumeSamplers().contains(name));
 			}
 		});
 		compiled.bindings = bindings;
@@ -342,7 +449,8 @@ final class VkPipelines {
 				VkDescriptorSetLayoutBinding.Buffer entries = VkDescriptorSetLayoutBinding.calloc(count, stack);
 				for (int i = 0; i < count; i++) {
 					entries.get(i).binding(i).descriptorType(type(bindings[i].kind())).descriptorCount(1)
-							.stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
+							.stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+									| (compiled.geometryModule != 0 ? VK_SHADER_STAGE_GEOMETRY_BIT : 0));
 				}
 				info.pBindings(entries);
 			}
@@ -379,6 +487,8 @@ final class VkPipelines {
 			case UNIFORM -> VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 			case TEXEL -> VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
 			case SAMPLER -> VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			case STORAGE_IMAGE -> VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+			case STORAGE_BUFFER -> VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 		};
 	}
 
@@ -400,10 +510,13 @@ final class VkPipelines {
 	private long createVariant(Compiled compiled, int[] colorFormats, int depthFormat) {
 		RenderPipeline pipeline = compiled.info;
 		try (MemoryStack stack = stackPush()) {
-			VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
+			VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(compiled.geometryModule != 0 ? 3 : 2, stack);
 			ByteBuffer main = stack.UTF8("main");
 			stages.get(0).sType$Default().stage(VK_SHADER_STAGE_VERTEX_BIT).module(compiled.vertexModule).pName(main);
 			stages.get(1).sType$Default().stage(VK_SHADER_STAGE_FRAGMENT_BIT).module(compiled.fragmentModule).pName(main);
+			if (compiled.geometryModule != 0) {
+				stages.get(2).sType$Default().stage(VK_SHADER_STAGE_GEOMETRY_BIT).module(compiled.geometryModule).pName(main);
+			}
 
 			VkPipelineVertexInputStateCreateInfo vertexInput = VkPipelineVertexInputStateCreateInfo.calloc(stack).sType$Default();
 			if (compiled.attributes.length > 0) {

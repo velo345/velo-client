@@ -169,9 +169,18 @@ Below 1.21.11 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) expl
   entity target, not the main one - nothing is swapped there (vanilla look). With -Dvelo.packSky every game pass's label
   is looked up (string per pass on 1.21.11) - opt-in only. Offline: CoverageTool + a Velo-VK translate/shaderc step
   (scratch copy, 512 KB LWJGL stack as in game), after the r5 merge: 80/80 wrapped entity/particle/weather/sky pairs and
-  83/83 screen passes of 6 packs (Complementary, BSL, Bliss, MakeUp, AstraLex, Kappa) compile. Not on 26.1/1.21.11 (PackVk/
-  PackCompute stand-ins in shaderpack/java261, PackGpu.LIMITS says so): compute programs (Complementary, BSL, Bliss, Photon,
-  Solas, Unbound, RVoxels, SDV have .csh), 3D/raw textures (Kappa, Photon), image and storage buffers - those passes are
+  83/83 screen passes of 6 packs (Complementary, BSL, Bliss, MakeUp, AstraLex, Kappa) compile.
+- Everything else on 26.1/1.21.11 (shaders-allvk3, 2026-12-05): Velo-VK (vulkan/java + vulkan/java261, same edits) has
+  compute pipelines (`VeloVkExtras.compute/dispatch`, push descriptors by name from the device slots, full barriers around
+  the dispatch), STORAGE_IMAGE / STORAGE_BUFFER descriptor kinds (graphics, compute and SodiumTerrain; every buffer gets
+  STORAGE usage, so packs' bufferObjects are real storage buffers), 3D images/views (`createTexture(..., depth, mips,
+  storage)`, blank 3D/storage fallbacks), raw uploads (`VeloVkExtras.upload`), and a geometry stage (ShaderTranslator
+  translate(vertex, geometry, fragment): the .gsh keeps the pack translator's explicit locations and maps the clip depth at
+  every EmitVertex; terrain pipeline only, i.e. the shadow program - RVoxels). shaderpack/java261 PackVk/PackCompute are
+  real now (also renamed into 1.21.11); PackGpu.LIMITS is empty. Offline over 15 packs through Velo-VK: entity 177/177,
+  screen 193/194, compute 13/13, RVoxels shadow vsh+gsh+fsh OK (the two left are pack-translator errors:
+  physics_ocean_shadow, clrwl_shadow_distort.csh). Device features: geometryShader, fragment/vertex stores, extended
+  storage formats when the card has them (a .gsh on a card without geometry shaders fails that program only).
   skipped. VeloTerrainExtra is 80 bytes there too (VeloScreen after the matrix, as r5 made it).
 - 1.21.11 (shaders-allvk3): `build/generated/shaderpack1211` = shaderpack/java (minus PackEntities/PackTerrain/PackShadow) +
   shaderpack/java261's PackTerrain/PackShadow/PackEntities, renamed by `shaderpack/renames-1.21.11.txt` (26.1's compat renames,

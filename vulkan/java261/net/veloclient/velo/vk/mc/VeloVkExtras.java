@@ -147,6 +147,79 @@ public final class VeloVkExtras {
 		}
 	}
 
+	// ---------------------------------------------------------------- shader packs: 3D / storage images, compute
+
+	/**
+	 * A texture in a named format (see {@link #createTexture(String, int, String, int, int, int)}): {@code depth} > 1 makes
+	 * it a 3D texture, {@code storage} also a storage image (shader packs' images).
+	 */
+	public static GpuTexture createTexture(String label, int usage, String format, int width, int height, int depth, int mipLevels,
+			boolean storage) {
+		int[] f = VkFormats.named(format);
+		if (f == null) {
+			throw new IllegalArgumentException("Unknown texture format " + format);
+		}
+		TextureFormat nominal = f[0] == VK_FORMAT_D32_SFLOAT ? TextureFormat.DEPTH32 : TextureFormat.RGBA8;
+		return device().createTexture(label, usage, nominal, f[0], f[1], width, height, Math.max(1, depth), 1, mipLevels, storage);
+	}
+
+	/** Tightly packed texels (already in the texture's format) into all of level 0, 2D or 3D; ordered with everything else. */
+	public static void upload(GpuTexture texture, java.nio.ByteBuffer data, int width, int height, int depth) {
+		device().commandEncoder().uploadRaw((VkGpuTexture) texture, data, width, height, depth);
+	}
+
+	/** Everything recorded before is visible to everything after (outside passes). */
+	public static void barrier() {
+		device().commandEncoder().fullBarrier();
+	}
+
+	/** A compiled compute program of a shader pack. */
+	public static final class Compute implements AutoCloseable {
+		private final VkPipelines.ComputeCompiled compiled;
+		private boolean closed;
+
+		private Compute(VkPipelines.ComputeCompiled compiled) {
+			this.compiled = compiled;
+		}
+
+		@Override
+		public void close() {
+			if (!closed) {
+				closed = true;
+				VkGpuDevice device = device();
+				device.stream.defer(compiled::destroy);
+			}
+		}
+	}
+
+	/** Compiles a compute shader (Vulkan GLSL 450, bindings numbered here); throws with the compiler's message. */
+	public static Compute compute(String source, String name) {
+		return new Compute(device().pipelines.compute(source, name));
+	}
+
+	/**
+	 * Binds by name (samplers and storage images from {@code views}/{@code samplers}, uniform and storage blocks from
+	 * {@code buffers}; what is missing keeps what was bound last under that name) and dispatches {@code x*y*z} groups.
+	 */
+	public static void dispatch(Compute program, java.util.Map<String, GpuTextureView> views, java.util.Map<String, com.mojang.blaze3d.textures.GpuSampler> samplers,
+			java.util.Map<String, com.mojang.blaze3d.buffers.GpuBuffer> buffers, int x, int y, int z) {
+		VkGpuDevice device = device();
+		for (VkPipelines.Binding binding : program.compiled.bindings) {
+			String name = binding.name();
+			GpuTextureView view = views.get(name);
+			if (view != null) {
+				com.mojang.blaze3d.textures.GpuSampler sampler = samplers.get(name);
+				binding.slot().texture = new VkRenderPassImpl.Texture((VkGpuTextureView) view,
+						(VkGpuSampler) (sampler != null ? sampler : device.blank.sampler()));
+			}
+			com.mojang.blaze3d.buffers.GpuBuffer buffer = buffers.get(name);
+			if (buffer != null) {
+				binding.slot().slice = buffer.slice();
+			}
+		}
+		device.commandEncoder().dispatch(program.compiled, x, y, z);
+	}
+
 	/** Whether the texture really holds floating point values (a float target made by {@link #createTexture}). */
 	public static boolean isFloat(GpuTexture texture) {
 		int format = ((VkGpuTexture) texture).image.format();

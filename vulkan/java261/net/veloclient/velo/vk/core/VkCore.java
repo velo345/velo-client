@@ -36,7 +36,7 @@ public final class VkCore implements AutoCloseable {
 	}
 
 	/** An image and its memory. */
-	public record Image(long handle, long allocation, int format, int width, int height, int mipLevels, int layers) {
+	public record Image(long handle, long allocation, int format, int width, int height, int mipLevels, int layers, int depth) {
 	}
 
 	public final VkInstance instance;
@@ -54,6 +54,8 @@ public final class VkCore implements AutoCloseable {
 	public final long commandPool;
 	public final String deviceName;
 	public final boolean multiDrawIndirect;
+	/** Shader packs' .gsh programs. */
+	public final boolean geometryShader;
 	public final boolean logicOp;
 	public final boolean fillModeNonSolid;
 	public final boolean samplerAnisotropy;
@@ -181,8 +183,14 @@ public final class VkCore implements AutoCloseable {
 					.logicOp(supported.logicOp())
 					.independentBlend(supported.independentBlend())
 					.drawIndirectFirstInstance(supported.drawIndirectFirstInstance())
-					.fullDrawIndexUint32(supported.fullDrawIndexUint32());
+					.fullDrawIndexUint32(supported.fullDrawIndexUint32())
+					// shader packs: image and storage buffer writes from the fragment (and vertex) stage
+					.geometryShader(supported.geometryShader())
+					.fragmentStoresAndAtomics(supported.fragmentStoresAndAtomics())
+					.vertexPipelineStoresAndAtomics(supported.vertexPipelineStoresAndAtomics())
+					.shaderStorageImageExtendedFormats(supported.shaderStorageImageExtendedFormats());
 			multiDrawIndirect = supported.multiDrawIndirect();
+			geometryShader = supported.geometryShader();
 			logicOp = supported.logicOp();
 			fillModeNonSolid = supported.fillModeNonSolid();
 			samplerAnisotropy = supported.samplerAnisotropy();
@@ -417,18 +425,23 @@ public final class VkCore implements AutoCloseable {
 	}
 
 	public Image createImage(int width, int height, int format, int usage, int mipLevels, int layers, boolean cube) {
+		return createImage(width, height, 1, format, usage, mipLevels, layers, cube);
+	}
+
+	/** {@code depth} > 1: a 3D image (one layer, no cube). */
+	public Image createImage(int width, int height, int depth, int format, int usage, int mipLevels, int layers, boolean cube) {
 		try (MemoryStack stack = stackPush()) {
 			VkImageCreateInfo info = VkImageCreateInfo.calloc(stack).sType$Default()
-					.imageType(VK_IMAGE_TYPE_2D).format(format).mipLevels(mipLevels).arrayLayers(layers)
+					.imageType(depth > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D).format(format).mipLevels(mipLevels).arrayLayers(layers)
 					.samples(VK_SAMPLE_COUNT_1_BIT).tiling(VK_IMAGE_TILING_OPTIMAL).usage(usage)
 					.sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED)
 					.flags(cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0);
-			info.extent().set(width, height, 1);
+			info.extent().set(width, height, Math.max(1, depth));
 			VmaAllocationCreateInfo alloc = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO);
 			LongBuffer pImage = stack.mallocLong(1);
 			PointerBuffer pAlloc = stack.mallocPointer(1);
 			check(Vma.vmaCreateImage(allocator, info, alloc, pImage, pAlloc, null), "image " + width + "x" + height);
-			return new Image(pImage.get(0), pAlloc.get(0), format, width, height, mipLevels, layers);
+			return new Image(pImage.get(0), pAlloc.get(0), format, width, height, mipLevels, layers, Math.max(1, depth));
 		}
 	}
 
@@ -439,7 +452,8 @@ public final class VkCore implements AutoCloseable {
 	public long createView(Image image, int aspect, int baseMip, int mips, boolean cube) {
 		try (MemoryStack stack = stackPush()) {
 			VkImageViewCreateInfo info = VkImageViewCreateInfo.calloc(stack).sType$Default()
-					.image(image.handle()).viewType(cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D).format(image.format());
+					.image(image.handle()).viewType(cube ? VK_IMAGE_VIEW_TYPE_CUBE : image.depth() > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D)
+					.format(image.format());
 			info.subresourceRange().set(aspect, baseMip, mips, 0, cube ? 6 : 1);
 			LongBuffer p = stack.mallocLong(1);
 			check(vkCreateImageView(device, info, null, p), "image view");
