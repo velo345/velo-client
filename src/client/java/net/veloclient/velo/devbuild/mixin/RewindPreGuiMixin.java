@@ -28,9 +28,20 @@ public abstract class RewindPreGuiMixin {
 		}
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class RewindPreGuiMixin {
+}
+*///?} else if <26.2 {
+/*@Mixin(net.minecraft.client.renderer.GameRenderer.class)
+public abstract class RewindPreGuiMixin {
+
+	// 26.1's GuiRenderer.render still takes the fog buffer slice
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V"))
+	private void velo$rewindBeforeGui(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.devbuild.rewind.RewindExport.beforeGui();
+	}
 }
 *///?} else {
 /*@Mixin(net.minecraft.client.renderer.GameRenderer.class)

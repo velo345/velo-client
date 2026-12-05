@@ -495,7 +495,7 @@ public final class AccountSwitcher {
 		return URLEncoder.encode(s, StandardCharsets.UTF_8);
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class AccountSwitcher {
 
 	private AccountSwitcher() {
@@ -608,19 +608,19 @@ public final class AccountSwitcher {
 			// self test: the open list on the title screen, a screenshot, quit
 			int[] ticks = {0};
 			net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-				if (client.gui.screen() == null) {
+				if (net.veloclient.velo.devbuild.rewind.RewindCompat.screen(client) == null) {
 					return; // still loading
 				}
 				ticks[0]++;
-				if (ticks[0] == 40 && !(client.gui.screen() instanceof TitleScreen)) {
-					LOG.info("Account switcher test: on {}, opening the title screen", client.gui.screen());
+				if (ticks[0] == 40 && !(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(client) instanceof TitleScreen)) {
+					LOG.info("Account switcher test: on {}, opening the title screen", net.veloclient.velo.devbuild.rewind.RewindCompat.screen(client));
 					client.setScreen(new TitleScreen());
 				}
 				if (ticks[0] == 60) {
 					open = true;
 				}
 				if (ticks[0] == 90) {
-					net.minecraft.client.Screenshot.grab(client.gameDirectory, "account-switcher.png", client.gameRenderer.mainRenderTarget(), 1, m -> { });
+					net.minecraft.client.Screenshot.grab(client.gameDirectory, "account-switcher.png", net.veloclient.velo.devbuild.rewind.RewindCompat.renderTarget(client), 1, m -> { });
 				}
 				if (ticks[0] == 110) {
 					client.stop();
@@ -797,7 +797,7 @@ public final class AccountSwitcher {
 
 	private static void openRewind() {
 		Minecraft mc = Minecraft.getInstance();
-		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(mc.gui.screen()));
+		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(mc)));
 	}
 
 	// ---- switching ----

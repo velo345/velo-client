@@ -2258,7 +2258,7 @@ public final class RewindEditorScreen extends Screen {
 		return super.keyPressed(event);
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindEditorScreen {
 
 	private RewindEditorScreen() {
@@ -2388,7 +2388,7 @@ public final class RewindEditorScreen extends Screen {
 			shown = 0;
 			return;
 		}
-		Screen screen = mc.gui.screen();
+		Screen screen = RewindCompat.screen(mc);
 		// a replay opens in the viewport (fly around and watch); Esc opens the editor
 		if (screen instanceof PauseScreen && !RewindExport.busy()) {
 			mc.setScreen(new RewindEditorScreen());
@@ -2427,11 +2427,11 @@ public final class RewindEditorScreen extends Screen {
 	// Selected tab has its options. Runs before the game sees the click (a spectator click would do nothing useful).
 	static void viewportSelect() {
 		Minecraft mc = Minecraft.getInstance();
-		if (RewindPlayer.current() == null || mc.player == null || mc.gui.screen() != null || RewindExport.busy()) {
+		if (RewindPlayer.current() == null || mc.player == null || RewindCompat.screen(mc) != null || RewindExport.busy()) {
 			return;
 		}
 		while (mc.options.keyAttack.consumeClick()) {
-			var cam = mc.gameRenderer.mainCamera();
+			var cam = RewindCompat.camera(mc);
 			Vec3 from = cam.position();
 			Vec3 dir = new Vec3(cam.forwardVector());
 			double reach = 96;
@@ -2470,9 +2470,9 @@ public final class RewindEditorScreen extends Screen {
 		RewindPlayer p = RewindPlayer.current();
 		Minecraft mc = Minecraft.getInstance();
 		if (Boolean.getBoolean("velo.rewindBarDebug") && barLogs++ % 60 == 0) {
-			org.slf4j.LoggerFactory.getLogger("Velo Rewind").info("bar: player {} screen {} shown {}", p != null, mc.gui.screen(), barShown);
+			org.slf4j.LoggerFactory.getLogger("Velo Rewind").info("bar: player {} screen {} shown {}", p != null, RewindCompat.screen(mc), barShown);
 		}
-		boolean want = p != null && mc.gui.screen() == null && !RewindExport.busy();
+		boolean want = p != null && RewindCompat.screen(mc) == null && !RewindExport.busy();
 		barShown = VeloAnim.step(barShown, want ? 1f : 0f, 1 / 60f * 3f);
 		if (p == null || barShown < 0.02f) {
 			return;
@@ -3412,7 +3412,7 @@ public final class RewindEditorScreen extends Screen {
 
 	private static double currentValue(String id, RewindEdits.Property prop) {
 		Minecraft mc = Minecraft.getInstance();
-		var cam = mc.gameRenderer.mainCamera();
+		var cam = RewindCompat.camera(mc);
 		return switch (id) {
 			case "cam_x" -> cam.position().x;
 			case "cam_y" -> cam.position().y;
@@ -4073,7 +4073,7 @@ public final class RewindEditorScreen extends Screen {
 
 	// The camera as it is now: x, y, z, yaw, pitch (and roll / FOV where they already have a track) at the playhead.
 	private void keyCamera(RewindPlayer p) {
-		var cam = Minecraft.getInstance().gameRenderer.mainCamera();
+		var cam = RewindCompat.camera(Minecraft.getInstance());
 		addKey(p, "cam_x", cam.position().x);
 		addKey(p, "cam_y", cam.position().y);
 		addKey(p, "cam_z", cam.position().z);
@@ -4116,7 +4116,7 @@ public final class RewindEditorScreen extends Screen {
 		if (mc.level == null) {
 			return null;
 		}
-		var cam = mc.gameRenderer.mainCamera();
+		var cam = RewindCompat.camera(mc);
 		java.util.function.Supplier<Float> fovOf = cam::getFov;
 		double fov = Math.toRadians(fovOf.get());
 		double ndcX = (2 * mx / width - 1);
