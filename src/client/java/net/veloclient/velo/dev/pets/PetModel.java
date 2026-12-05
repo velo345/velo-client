@@ -280,13 +280,30 @@ public final class PetModel {
 
 	private static final Map<String, PetModel> CACHE = new HashMap<>();
 
-	/** The bundled pet {@code id}, loaded once; null if it isn't there or won't parse. */
+	/** Pets still downloading: id -> when it was last looked for (asked every frame, looked for once a second). */
+	private static final Map<String, Long> WAITING = new HashMap<>();
+
+	/**
+	 * The pet {@code id}, loaded once; null if it isn't there or won't parse - and while its model is still coming from the
+	 * Velo server (RemoteAssets; asked again later, so the pet shows up once it's here).
+	 */
 	public static synchronized PetModel load(String id) {
 		if (CACHE.containsKey(id)) {
 			return CACHE.get(id);
 		}
+		Long waited = WAITING.get(id);
+		if (waited != null && System.currentTimeMillis() - waited < 1000) {
+			return null;
+		}
+		String path = "pets/" + id + ".json.gz";
+		InputStream opened = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+		if (opened == null && net.veloclient.velo.client.cosmetics.RemoteAssets.remote(path)) {
+			WAITING.put(id, System.currentTimeMillis());
+			return null;
+		}
+		WAITING.remove(id);
 		PetModel model = null;
-		try (InputStream raw = PetModel.class.getResourceAsStream("/assets/velo-client/pets/" + id + ".json.gz")) {
+		try (InputStream raw = opened) {
 			if (raw != null) {
 				try (var reader = new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8)) {
 					model = new PetModel(JsonParser.parseReader(reader).getAsJsonObject());

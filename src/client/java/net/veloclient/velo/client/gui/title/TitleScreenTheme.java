@@ -433,6 +433,9 @@ public final class TitleScreenTheme {
 			} else {
 				TITLE_PICTURE.release();
 			}
+			if (!panoramaReady()) {
+				return false; // the art comes from the Velo server on the first start: Minecraft's panorama until it's here
+			}
 			drawPanorama(context, screenWidth, screenHeight);
 			return true;
 		} catch (RuntimeException | LinkageError e) {
@@ -440,6 +443,15 @@ public final class TitleScreenTheme {
 			org.slf4j.LoggerFactory.getLogger("velo-client").error("Velo title background failed - using Minecraft's for this session", e);
 			return false;
 		}
+	}
+
+	/** All four panorama pictures registered (RemoteAssets downloads them, smooth like their old .mcmeta blur). */
+	private static boolean panoramaReady() {
+		boolean ready = true;
+		for (Identifier id : new Identifier[] {PANO_BASE, PANO_GLOW, DUEL_BASE, DUEL_GLOW}) {
+			ready &= net.veloclient.velo.client.cosmetics.RemoteAssets.texture(id, true) != null;
+		}
+		return ready;
 	}
 
 	public static void drawPanorama(DrawContext context, int screenWidth, int screenHeight) {

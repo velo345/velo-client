@@ -76,6 +76,8 @@ public final class VeloServerApp {
 		java.util.Map<String, Integer> oldPrices = new java.util.HashMap<>();
 		store.config().items.forEach(i -> oldPrices.put(i.id(), i.price()));
 		cosmetics.seedFromClasspath("/cosmetics-seed/", oldPrices);
+		// the art the game and the launcher no longer carry (tools/assets/remote_assets.py), served by AssetRoutes
+		cosmetics.seedAssets("/cosmetics-seed/");
 		store.setCosmetics(cosmetics);
 
 		try {
@@ -140,6 +142,7 @@ public final class VeloServerApp {
 		StoreRoutes.setPanelOwner(store.firstOwnerUuid());
 		WebRoutes.register(server, registry, social, new SkinService(dataDir));
 		CosmeticsRoutes.register(server, registry, store, cosmetics, adminToken);
+		AssetRoutes.register(server, registry, store, staff, cosmetics);
 		// Discord: linking (unlocks the Velo Neon cape) and announcements through channel webhooks.
 		DiscordLinks discordLinks = new DiscordLinks(dataDir, store);
 		partnerRewards = new PartnerPlayRewards(dataDir, store);

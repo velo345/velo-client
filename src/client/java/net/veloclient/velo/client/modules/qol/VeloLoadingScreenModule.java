@@ -140,7 +140,7 @@ public final class VeloLoadingScreenModule extends AbstractModule {
 		if (backgroundReady && !customBackground) {
 			return; // the panorama is already up
 		}
-		try (InputStream in = VeloLoadingScreenModule.class.getResourceAsStream("/assets/velo-client/textures/gui/title/pano_base.png")) {
+		try (InputStream in = net.veloclient.velo.client.cosmetics.RemoteAssets.open("textures/gui/title/pano_base.png")) { // null on the very first start (downloading)
 			if (in == null) {
 				return;
 			}

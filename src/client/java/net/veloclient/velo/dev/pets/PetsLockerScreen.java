@@ -148,7 +148,8 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 	}
 
 	private static Identifier thumb(String id) {
-		return Identifier.of("velo-client", "textures/pets/thumb/" + id + ".png");
+		// from the Velo server (RemoteAssets): null - an empty tile - while it downloads
+		return net.veloclient.velo.client.cosmetics.RemoteAssets.texture("textures/pets/thumb/" + id + ".png", false);
 	}
 
 	private static String name(String id) {
@@ -227,7 +228,10 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 				VeloDraw.strokeRect(context, fx + i, fy + i, size - 2 * i, size - 2 * i, VeloUi.withAlpha(0xFF100D0D, Math.round(255 * k * k)));
 			}
 		} else {
-			MenuKit.texture(context, thumb(selected), fx, fy, size, 256);
+			Identifier picture = thumb(selected);
+			if (picture != null) {
+				MenuKit.texture(context, picture, fx, fy, size, 256);
+			}
 		}
 		String label = name(selected);
 		MenuKit.text(context, this.textRenderer, MenuKit.uiBold(label), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(label))) / 2, y + h - 22, MenuKit.TEXT);
@@ -274,7 +278,10 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		if (id.isEmpty()) {
 			MenuKit.icon(context, "close", x + TILE / 2 - 9, y + TILE / 2 - 9, 18, MenuKit.TEXT_3);
 		} else {
-			MenuKit.texture(context, thumb(id), x + 2, y + 2, TILE - 4, 256);
+			Identifier picture = thumb(id);
+			if (picture != null) {
+				MenuKit.texture(context, picture, x + 2, y + 2, TILE - 4, 256);
+			}
 		}
 		VeloDraw.strokeRounded(context, x, y, TILE, TILE, 8, active ? VeloUi.withAlpha(accent, 0xC0) : 0x17FFFFFF);
 		if (worn) {

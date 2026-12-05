@@ -150,6 +150,11 @@ public final class WingsManager {
 	private static String previewId;
 	private static boolean previewActive;
 
+	static {
+		// the pairs' meshes left the jar: the downloaded copy (null - "not downloaded yet" - while it's on its way)
+		WingModel.opener = net.veloclient.velo.client.cosmetics.RemoteAssets::open;
+	}
+
 	private WingsManager() {
 	}
 
@@ -473,6 +478,10 @@ public final class WingsManager {
 	private static WingModel buildModel(String id, WingType type) throws Exception {
 		WingModel model;
 		if (type.bundled()) {
+			// the "bundled" pairs' files left the jar too (RemoteAssets): still downloading = not ready, not failed
+			if (net.veloclient.velo.client.cosmetics.RemoteAssets.remote("cosmetics/wings/" + id + ".vmesh") && net.veloclient.velo.client.cosmetics.RemoteAssets.file("cosmetics/wings/" + id + ".vmesh") == null) {
+				return null;
+			}
 			model = WingModel.load(id, type.scale());
 		} else {
 			java.nio.file.Path file = net.veloclient.velo.client.cosmetics.CosmeticsCatalog.file(type.mesh());
@@ -487,7 +496,7 @@ public final class WingsManager {
 		WingRigs.Sampler texture = null;
 		if (effect != null && effect.glow() != null) {
 			texture = sampler(id, type);
-			if (texture == null && !type.bundled()) {
+			if (texture == null && (!type.bundled() || net.veloclient.velo.client.cosmetics.RemoteAssets.remote("textures/cosmetics/wings/" + id + ".png"))) {
 				return null; // its glow is picked out of the texture, still downloading
 			}
 		}
@@ -518,7 +527,7 @@ public final class WingsManager {
 
 	/** The pair's texture as pixels, to pick out the parts that glow; null if it can't be read (yet). */
 	private static WingRigs.Sampler sampler(String id, WingType type) {
-		try (InputStream in = type.bundled() ? WingsManager.class.getResourceAsStream("/assets/velo-client/textures/cosmetics/wings/" + id + ".png")
+		try (InputStream in = type.bundled() ? net.veloclient.velo.client.cosmetics.RemoteAssets.open("textures/cosmetics/wings/" + id + ".png")
 				: openDownloaded(type.texture())) {
 			if (in == null) {
 				return null;
@@ -554,7 +563,7 @@ public final class WingsManager {
 			return null;
 		}
 		if (type.bundled()) {
-			return Identifier.of("velo-client", "textures/cosmetics/wings/" + id + ".png");
+			return net.veloclient.velo.client.cosmetics.RemoteAssets.texture(Identifier.of("velo-client", "textures/cosmetics/wings/" + id + ".png"), true);
 		}
 		return downloaded(type.texture(), "wings " + id, true);   // painted art: sampled smoothly, never pixelated
 	}
@@ -566,7 +575,7 @@ public final class WingsManager {
 			return null;
 		}
 		if (type.bundled()) {
-			return Identifier.of("velo-client", "textures/cosmetics/wings/" + id + "_preview.png");
+			return net.veloclient.velo.client.cosmetics.RemoteAssets.texture(Identifier.of("velo-client", "textures/cosmetics/wings/" + id + "_preview.png"), false);
 		}
 		return downloaded(type.preview(), "wings preview " + id, false);
 	}
@@ -575,17 +584,19 @@ public final class WingsManager {
 		if (sha == null) {
 			return null;
 		}
-		Identifier known = TEXTURES.get(sha);
-		if (known != null || failedRecently(sha)) {
-			return known;
+		// a cosmetic you don't own may come as the server's small watermarked picture first: replaced once the file is here
+		java.nio.file.Path file = net.veloclient.velo.client.cosmetics.CosmeticsCatalog.file(sha, true);
+		String key = file == null ? sha : file.getFileName().toString();
+		Identifier known = TEXTURES.get(key);
+		if (known != null || failedRecently(key)) {
+			return known != null ? known : TEXTURES.get(sha + ".preview");
 		}
-		java.nio.file.Path file = net.veloclient.velo.client.cosmetics.CosmeticsCatalog.file(sha);
 		if (file == null) {
 			return null;
 		}
 		try {
 			// decoded on a worker; registered here (render thread) once it's ready
-			net.minecraft.client.texture.NativeImage image = net.veloclient.velo.client.cosmetics.AsyncLoad.poll("wingtex:" + sha, () -> {
+			net.minecraft.client.texture.NativeImage image = net.veloclient.velo.client.cosmetics.AsyncLoad.poll("wingtex:" + key, () -> {
 				try (InputStream in = java.nio.file.Files.newInputStream(file)) {
 					return net.minecraft.client.texture.NativeImage.read(in);
 				}
@@ -594,10 +605,10 @@ public final class WingsManager {
 				return null;
 			}
 			Identifier id = net.veloclient.velo.client.cosmetics.CapeManager.registerPreloadedTexture("wingtex_" + sha.substring(0, 24), image, label, smooth);
-			TEXTURES.put(sha, id);
+			TEXTURES.put(key, id);
 			return id;
 		} catch (Exception e) {
-			FAILED.put(sha, System.currentTimeMillis());
+			FAILED.put(key, System.currentTimeMillis());
 			VeloClient.LOGGER.warn("Couldn't load {}", label, e);
 			return null;
 		}

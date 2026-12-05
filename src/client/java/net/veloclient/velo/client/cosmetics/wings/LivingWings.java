@@ -65,6 +65,13 @@ public final class LivingWings {
 		}
 		Data data = LOADED.get(id);
 		if (data == null) {
+			// the files come from the Velo server (RemoteAssets): not here yet = still for now, not failed
+			for (String part : new String[] {"_living.bin", "_energy.png", "_crown.png"}) {
+				String path = DIR + id + part;
+				if (net.veloclient.velo.client.cosmetics.RemoteAssets.remote(path) && net.veloclient.velo.client.cosmetics.RemoteAssets.file(path) == null) {
+					return null;
+				}
+			}
 			try {
 				data = load(id, model);
 				LOADED.put(id, data);
@@ -154,7 +161,7 @@ public final class LivingWings {
 	}
 
 	private static InputStream open(String path) {
-		InputStream in = LivingWings.class.getResourceAsStream("/assets/velo-client/" + path);
+		InputStream in = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
 		if (in == null) {
 			throw new IllegalStateException("missing " + path);
 		}

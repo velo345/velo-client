@@ -23,7 +23,7 @@ from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "src/client/resources/assets/velo-client"
+ASSETS = ROOT / "server/cosmetics-seed/assets"  # pets are remote assets (tools/assets/remote_assets.py)
 SS = 3
 FRAMES = 48
 

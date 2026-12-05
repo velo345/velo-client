@@ -17,7 +17,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = ROOT / "server/cosmetics-seed/wings"
-LIVING = ROOT / "src/client/resources/assets/velo-client/textures/cosmetics/wings/living"
+LIVING = ROOT / "server/cosmetics-seed/assets/textures/cosmetics/wings/living"
 OUT = ROOT / "tools/cosmetics/work/living"
 
 

@@ -7,7 +7,7 @@ For each emote: its animation (Meshy clips retargeted by import_emotes.py, or ha
 sources are cross-faded into one), put on the beat of its music (music_sync.py) - the music's loop is cut from the
 track and written as a sound - then its effect track, and out go
 
-    src/client/resources/assets/velo-client/emotes/<id>.vemote.json      (+ emotes.json, the bundled list)
+    server/cosmetics-seed/assets/emotes/<id>.vemote.json (remote asset; + emotes.json in the jar, the bundled list)
     src/client/resources/assets/velo-client/sounds/emote/music/<id>.ogg  (+ sounds.json entries; an .mp3 for the website)
     server/cosmetics-seed/emotes/<id>.vemote.json + the Store items in seed.json (rev bumped when the file changed)
 
@@ -46,7 +46,8 @@ import music_sync as ms  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-OUT = ROOT / "src/client/resources/assets/velo-client/emotes"
+OUT = ROOT / "src/client/resources/assets/velo-client/emotes"  # emotes.json only (the bundled list)
+REMOTE = ROOT / "server/cosmetics-seed/assets/emotes"  # remote asset (tools/assets/remote_assets.py): published to the server, not the jar
 MUSIC_OUT = ROOT / "src/client/resources/assets/velo-client/sounds/emote/music"
 WEB_MUSIC = ROOT / "velo-site/assets/emotes/music"  # the website's Store plays it next to the 3D try-on
 SEED = ROOT / "server/cosmetics-seed"
@@ -363,7 +364,8 @@ def main():
             continue
         data = build(spec, clip_db)
         text = json.dumps(data, separators=(",", ":"))
-        (OUT / f"{spec['id']}.vemote.json").write_text(text)
+        REMOTE.mkdir(parents=True, exist_ok=True)
+        (REMOTE / f"{spec['id']}.vemote.json").write_text(text)
         (SEED / "emotes" / f"{spec['id']}.vemote.json").write_text(text)
         built[spec["id"]] = hashlib.sha256(text.encode()).hexdigest()
         print(f"{spec['id']:15s} {len(data['frames']):4d} frames {data['fps']:7.3f} fps  {'loop' if data['loop'] else '    '} "

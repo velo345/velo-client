@@ -391,6 +391,9 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				String name = sky;
 				Thread.ofVirtual().start(() -> {
 					int[] argb = decode(name);
+					if (argb == null && PRESETS.containsKey(name) && key.equals(loadedSky)) {
+						loadedSky = null; // not downloaded yet (offline): try again on the next apply
+					}
 					if (argb != null && starsNow > 0) {
 						bakeStars(argb, starsNow);
 					}
@@ -620,8 +623,15 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			BufferedImage src;
 			String preset = PRESETS.get(name);
 			if (preset != null) {
-				try (var in = SkyboxModule.class.getResourceAsStream("/assets/velo-client/textures/skybox/" + preset + ".jpg")) {
-					src = in == null ? null : javax.imageio.ImageIO.read(in);
+				// the presets come from the Velo server (RemoteAssets): off the render thread here, so wait for the download (1 min)
+				String path = "textures/skybox/" + preset + ".jpg";
+				var in = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+				for (int i = 0; in == null && i < 120 && net.veloclient.velo.client.cosmetics.RemoteAssets.remote(path); i++) {
+					Thread.sleep(500);
+					in = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+				}
+				try (var stream = in) {
+					src = stream == null ? null : javax.imageio.ImageIO.read(stream);
 				}
 			} else {
 				Path file = folder().resolve(name + ".png");
@@ -768,7 +778,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 		/*var parent = client.gui.screen();
 		*///?}
 		var picker = new net.veloclient.velo.client.gui.SkyboxPickerScreen(options,
-				name -> PRESETS.containsKey(name) ? Identifier.of("velo-client", "textures/skybox/preview/" + PRESETS.get(name) + ".png") : null,
+				name -> PRESETS.containsKey(name) ? net.veloclient.velo.client.cosmetics.RemoteAssets.texture("textures/skybox/preview/" + PRESETS.get(name) + ".png", true) : null,
 				SkyboxModule::thumbnailPng, () -> sky, name -> sky = name);
 		picker.returnTo(parent);
 		client.setScreen(picker);
