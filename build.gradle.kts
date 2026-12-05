@@ -103,8 +103,30 @@ if (veloVulkan) {
 }
 // Shader packs on Vulkan (shaderpack/, experimental, 26.2 only): like vulkan/ outside src/ so Stonecutter never rewrites it,
 // and part of the dev source set, so only dev builds contain it. docs/shaderpacks-vulkan.md has the design.
+// The runtime is written against 26.2's blaze3d API; the few calls whose shape differs per version go through
+// shaderpack/java<ver>/.../runtime/PackGpu. 26.3 moved the render API to com.mojang.renderpearl: there the shared tree is
+// compiled from a copy with the package names from shaderpack/renames-26.3.txt (exact class names, longest first), so new
+// files in shaderpack/java carry over without a second copy in the repo.
 if (sc.current.version == "26.2") {
 	dev.java.srcDir(rootProject.file("shaderpack/java"))
+	dev.java.srcDir(rootProject.file("shaderpack/java262"))
+}
+if (sc.current.version == "26.3") {
+	val renameFile = rootProject.file("shaderpack/renames-26.3.txt")
+	val shaderpack263 = tasks.register<Sync>("shaderpackSources263") {
+		from(rootProject.file("shaderpack/java")) {
+			// 26.2-only hooks with a stand-in in shaderpack/java263
+			exclude("**/runtime/PackEntities.java")
+		}
+		into(layout.buildDirectory.dir("generated/shaderpack263"))
+		inputs.file(renameFile)
+		val renames = renameFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
+				.sortedByDescending { it[0].length }
+				.map { Regex(Regex.escape(it[0]) + "(?![A-Za-z0-9_])") to it[1] }
+		filter { line: String -> renames.fold(line) { acc, (from, to) -> if (acc.contains("com.mojang.blaze3d")) from.replace(acc, to) else acc } }
+	}
+	dev.java.srcDir(shaderpack263)
+	dev.java.srcDir(rootProject.file("shaderpack/java263"))
 }
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }

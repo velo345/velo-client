@@ -23,7 +23,6 @@ import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.systems.RenderPassDescriptor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuSampler;
@@ -60,7 +59,7 @@ public final class PackRenderer implements AutoCloseable {
 	private final LoadedPack pack;
 	private final String prefix;
 	private final Map<Identifier, String> sources = new HashMap<>();
-	private final ShaderSource shaderSource = (id, type) -> sources.get(id);
+	private final ShaderSource shaderSource = PackGpu.source(sources::get);
 	private final List<PassState> passes = new ArrayList<>();
 	private final PackUniformValues values;
 	private final Map<Integer, Buffer> buffers = new HashMap<>();
@@ -228,8 +227,8 @@ public final class PackRenderer implements AutoCloseable {
 			copyAlphaPipeline = pipeline("velo_copy_alpha", INTERNAL_VERTEX, COPY_ALPHA_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
 		}
 		makeConstantTextures(device);
-		PackTerrain t = new PackTerrain(this, pack);
-		terrain = t.usable() ? t : null;
+		PackTerrain t = PackGpu.GEOMETRY ? new PackTerrain(this, pack) : null;
+		terrain = t != null && t.usable() ? t : null;
 		if (terrain != null) {
 			terrain.registerSources();
 		}
@@ -267,10 +266,15 @@ public final class PackRenderer implements AutoCloseable {
 	public boolean finishCompile(long budgetNanos) {
 		GpuDevice device = RenderSystem.getDevice();
 		long start = System.nanoTime();
+		PackGpu.startAll(toCompile, shaderSource);
 		while (!toCompile.isEmpty()) {
 			RenderPipeline p = toCompile.poll();
+			if (!PackGpu.ready(p)) {
+				toCompile.addFirst(p);
+				break;
+			}
 			long t = System.nanoTime();
-			boolean valid = device.precompilePipeline(p, shaderSource).isValid();
+			boolean valid = PackGpu.compile(p, shaderSource);
 			t = System.nanoTime() - t;
 			if (t > slowestPipelineNanos) {
 				// diagnostics: the slowest single pipeline (the first pick of a big pack in a session: one ~1-2 s step)
@@ -495,7 +499,7 @@ public final class PackRenderer implements AutoCloseable {
 		LoadedPack.CustomTexture t = pack.textures.get(slot);
 		FilterMode filter = t.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
 		GpuSampler sampler = t.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter);
-		pass.bindTexture(s.name(), view, sampler);
+		PackGpu.bindTexture(pass, s.name(), view, sampler);
 		return true;
 	}
 
@@ -543,7 +547,7 @@ public final class PackRenderer implements AutoCloseable {
 		sources.put(fs, fragment);
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (String s : samplers) {
-			layout.withSampler(s);
+			PackGpu.withSampler(layout, s);
 		}
 		if (ubo) {
 			layout.withUniform(name.startsWith("velo_depth") ? "VeloDepthConv" : name.startsWith("velo_hand_depth") ? "VeloHandConv"
@@ -705,13 +709,13 @@ public final class PackRenderer implements AutoCloseable {
 	private void ensurePipelines(GpuDevice device) {
 		// after a resource reload the device's pipeline cache is empty: put ours back (a map lookup when present)
 		for (RenderPipeline p : allPipelines()) {
-			if (!device.precompilePipeline(p, shaderSource).isValid()) {
+			if (!PackGpu.compile(p, shaderSource)) {
 				throw new IllegalStateException("pipeline " + p.getLocation() + " no longer compiles");
 			}
 		}
 		if (entities != null) {
 			for (RenderPipeline p : entities.pipelines()) {
-				if (!device.precompilePipeline(p, shaderSource).isValid()) {
+				if (!PackGpu.compile(p, shaderSource)) {
 					entities.drop(p);
 				}
 			}
@@ -792,9 +796,9 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private void copy(CommandEncoder encoder, RenderPipeline pipeline, GpuTextureView from, GpuTextureView to, GpuSampler sampler) {
-		try (RenderPass pass = encoder.createRenderPass(descriptor("copy", to))) {
-			pass.setPipeline(pipeline);
-			pass.bindTexture("Src", from, sampler);
+		try (RenderPass pass = descriptor("copy", to).open(encoder)) {
+			PackGpu.setPipeline(pass, pipeline);
+			PackGpu.bindTexture(pass, "Src", from, sampler);
 			pass.draw(3, 1, 0, 0);
 		}
 	}
@@ -810,10 +814,10 @@ public final class PackRenderer implements AutoCloseable {
 			data.putFloat(128, reversed ? 1f : 0f);
 			data.putFloat(132, zeroToOne ? 1f : 0f);
 		}
-		try (RenderPass pass = encoder.createRenderPass(descriptor("depth", out))) {
-			pass.setPipeline(depthPipeline);
+		try (RenderPass pass = descriptor("depth", out).open(encoder)) {
+			PackGpu.setPipeline(pass, depthPipeline);
 			pass.setUniform("VeloDepthConv", ubo.currentBuffer());
-			pass.bindTexture("McDepth", mcDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			PackGpu.bindTexture(pass, "McDepth", mcDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.draw(3, 1, 0, 0);
 		}
 	}
@@ -859,7 +863,7 @@ public final class PackRenderer implements AutoCloseable {
 					writeUniforms(view.data().order(ByteOrder.nativeOrder()), tp.uniforms());
 				}
 			}
-			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + name);
+			PackGpu.Desc d = PackGpu.desc(() -> "Velo shader pack " + name);
 			for (int out : ps.outputs) {
 				if (out < 0) {
 					d.withColorAttachment(mainColor);
@@ -869,8 +873,8 @@ public final class PackRenderer implements AutoCloseable {
 				}
 			}
 			d.withRenderArea(new RenderPass.RenderArea(0, 0, width, height));
-			try (RenderPass pass = encoder.createRenderPass(d)) {
-				pass.setPipeline(ps.pipeline);
+			try (RenderPass pass = d.open(encoder)) {
+				PackGpu.setPipeline(pass, ps.pipeline);
 				if (ps.ubo != null) {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, ps.ubo.currentBuffer());
 				}
@@ -1064,11 +1068,11 @@ public final class PackRenderer implements AutoCloseable {
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 		boolean d1 = depth1Frame == frame;
 		for (int i = 0; i < (d1 ? 2 : 1); i++) {
-			try (RenderPass pass = encoder.createRenderPass(descriptor("hand depth", i == 0 ? hand0View : hand1View))) {
-				pass.setPipeline(handDepthPipeline);
+			try (RenderPass pass = descriptor("hand depth", i == 0 ? hand0View : hand1View).open(encoder)) {
+				PackGpu.setPipeline(pass, handDepthPipeline);
 				pass.setUniform("VeloHandConv", handUbo.currentBuffer());
-				pass.bindTexture("WorldGl", i == 0 ? depthView : depth1View, nearest);
-				pass.bindTexture("McHand", mcDepth, nearest);
+				PackGpu.bindTexture(pass, "WorldGl", i == 0 ? depthView : depth1View, nearest);
+				PackGpu.bindTexture(pass, "McHand", mcDepth, nearest);
 				pass.draw(3, 1, 0, 0);
 			}
 		}
@@ -1079,8 +1083,8 @@ public final class PackRenderer implements AutoCloseable {
 		handMergedFrame = frame;
 	}
 
-	private RenderPassDescriptor descriptor(String label, GpuTextureView target) {
-		return RenderPassDescriptor.create(() -> "Velo shader pack " + label).withColorAttachment(target)
+	private PackGpu.Desc descriptor(String label, GpuTextureView target) {
+		return PackGpu.desc(() -> "Velo shader pack " + label).withColorAttachment(target)
 				.withRenderArea(new RenderPass.RenderArea(0, 0, target.getWidth(0), target.getHeight(0)));
 	}
 
@@ -1150,7 +1154,7 @@ public final class PackRenderer implements AutoCloseable {
 		if (s.shadowCompare()) {
 			sampler = nearest;
 		}
-		pass.bindTexture(s.name(), view, sampler);
+		PackGpu.bindTexture(pass, s.name(), view, sampler);
 	}
 
 	private void writeUniforms(ByteBuffer data, List<UniformDecl> uniforms) {
@@ -1250,6 +1254,7 @@ public final class PackRenderer implements AutoCloseable {
 	@Override
 	public void close() {
 		levelActive = false;
+		PackGpu.release(shaderSource);
 		if (entities != null) {
 			entities.close();
 		}

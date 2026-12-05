@@ -1,6 +1,6 @@
 # Shader packs on Vulkan - design
 
-Status: experimental, dev builds only, 26.2 only. This document is the plan and the honest coverage record.
+Status: experimental, dev builds only, 26.2 (everything) and 26.3 (screen passes only, see "Versions"). This document is the plan and the honest coverage record.
 Latest state: "Round 4" in the progress notes (2026-12-05).
 
 ## Goal
@@ -103,6 +103,54 @@ back to the normal picture with a toast. The module stays dev-only/experimental.
 What fixed the big errors (round 2): the `tex` sampler (modern name of the block atlas) read a black placeholder -
 MakeUp's and Complementary's terrain were black silhouettes; custom textures (Complementary's cloud map, noise);
 cloudHeight was 0; varyings are matched by name; water read the attachment it draws into.
+
+## Versions (2026-12-05, branch shaders-allvk)
+
+| version | Vulkan path | Velo Shaders | shader packs |
+|---|---|---|---|
+| 26.2 | vanilla Vulkan | yes | everything in this doc |
+| 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes (begin/prepare/deferred/composite/final) only; terrain, water, shadow, entity, sky programs not wired - packs that have them load only with "Run Partial Packs" |
+| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | no |
+| 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | no | no |
+| 1.21.1-1.21.10 | VulkanMod mode only | no | no |
+
+Below 26.2 a stand-in module `velo-shaders` (VeloShadersInfoModule) explains it in the R-Shift menu and never turns on.
+
+How the shared code reaches 26.3 (so translator/runtime work on 26.2 carries over without a second copy):
+- `shaderpack/java` stays written against 26.2's API. For 26.3 gradle Syncs it into `build/generated/shaderpack263` with the
+  class renames in `shaderpack/renames-26.3.txt` (exact FQNs blaze3d -> renderpearl, generated from a diff of the two jars).
+- Calls whose shape changed go through `runtime/PackGpu` - one per version: `shaderpack/java262` and `shaderpack/java263`
+  (bind texture = `setUniform` on 26.3, `setPipeline` takes a compiled pipeline, `compilePipeline` is a future - 26.3 compiles a
+  pack's pipelines on the background executor, `PackGpu.startAll/ready` in `finishCompile`; descriptor builder; samplers are
+  `COMBINED_IMAGE_SAMPLER` uniforms; no SPIR-V prewarm). `PackGpu.GEOMETRY` = terrain/shadow/entity programs run on this version.
+- `runtime/PackEntities.java` is 26.2-only (PreparedRenderType.drawFromBuffer, OutputTarget, output overrides): 26.3 compiles the
+  stand-in in `shaderpack/java263` instead. New package-private methods PackRenderer calls on it need a stub there too.
+- 26.3's shaderc has no auto_map_locations: every in/out needs a location. Screen passes of Complementary/MakeUp/BSL/Sildur's
+  compile with 26.3's options (29/29, CoverageTool with auto-map off); gbuffers programs fail on unlocated vertex inputs
+  (the terrain/entity wrappers would have to assign them - part of the 26.3 geometry work). gl_VertexID/InstanceID defines are
+  injected by PackGpu (26.3's compiler doesn't).
+
+Merging shaders-r5 (checked 2026-12-05: merges without text conflicts, but breaks `:26.3:compileDevJava`):
+- r5 adds raw-Vulkan files on 26.2's `blaze3d.vulkan` internals (PackVk, PackCompute, PackImages, PackStorageBuffers,
+  PackTextures) and PackRenderer now creates its colour buffers through `PackVk.createTexture`. The renamed classes exist in
+  26.3 (`renderpearl.backend.vulkan.Vulkan*`), but their internals and the VeloShadersVk* accessor mixins are 26.2-only.
+  Either port PackVk for 26.3 (java263 twin) or exclude those files on 26.3 with stand-ins (PackVk.createTexture -> the
+  device's createTexture; compute/images/storage buffers off) and keep PackGpu.GEOMETRY-style flags for what's missing.
+- Rule for runtime code: never call `pass.bindTexture` / `pass.setPipeline` / `precompilePipeline` / `RenderPassDescriptor` /
+  `layout.withSampler` directly (r5's new `pass::bindTexture` and three `pass.bindTexture` calls) - use `PackGpu.*`.
+- Verify with `:26.2:compileDevJava :26.3:compileDevJava` after every merge (both compile the shared tree).
+
+Why not more (blockers):
+- 26.3 terrain: 26.3's Sodium draws into the pass the frame graph already opened (`renderLayer(..., RenderPass, OitStage)`), so a
+  G-buffer pass of our own can't be opened there; replacing that pass's attachments breaks every other pipeline drawn into it
+  (attachment count/format must match). Needs a hook where 26.3 opens the solid phase pass, or drawing Sodium's meshes a second
+  time into our own pass (like the 26.3 shadow map does, before the frame graph). Entities: no drawFromBuffer on 26.3.
+- 26.1 / 1.21.11: their render API (also under Velo's own Vulkan, which implements it) has one colour attachment per pass and
+  only RGBA8/RED8/RED8I/DEPTH32 textures - packs need MRT + float buffers. Velo-VK keeps GL conventions (forward Z, GL clip
+  depth remapped in the vertex shader, bottom-up rows) and re-translates GL shaders; Sodium 0.8 there is redirected to Velo-VK's
+  own terrain (SodiumTerrain), not Sodium 0.9's renderer Velo Shaders hooks. A port = Velo Shaders' terrain/shadow hooks in
+  SodiumTerrain + an MRT/float extension in Velo-VK's device, i.e. a new feature, not plumbing.
+- VulkanMod mode: VulkanMod replaces the device and Sodium is parked - nothing to hook.
 
 ## Progress notes (successor: read this first)
 

@@ -17,7 +17,6 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.systems.RenderPassDescriptor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTextureView;
@@ -111,7 +110,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 			if (k.pipeline == null) {
 				k.pipeline = build(k, (RenderPipeline) original, ((TerrainRenderPass) terrainPass).supportsFragmentDiscard());
 			}
-			if (!RenderSystem.getDevice().precompilePipeline(k.pipeline, renderer.shaderSource()).isValid()) {
+			if (!PackGpu.compile(k.pipeline, renderer.shaderSource())) {
 				throw new IllegalStateException("terrain pipeline " + k.pipeline.getLocation() + " doesn't compile (see the log)");
 			}
 			return k.pipeline;
@@ -142,7 +141,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 			}
 			renderer.prepareGeometryReads(encoder, k.program);
 			renderer.trace("terrain pass " + (k.translucent ? "translucent " : "opaque ") + k.program.name());
-			RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack terrain");
+			PackGpu.Desc d = PackGpu.desc(() -> "Velo shader pack terrain");
 			for (int b : k.program.drawBuffers()) {
 				d.withColorAttachment(b == 0 ? color : renderer.writeViewForGeometry(b));
 			}
@@ -150,7 +149,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 				d.withDepthAttachment(depth);
 			}
 			d.withRenderArea(new RenderPass.RenderArea(0, 0, w, h));
-			return encoder.createRenderPass(d);
+			return d.open(encoder);
 		} catch (RuntimeException e) {
 			fail(e);
 			return null;
@@ -194,11 +193,11 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 			for (SamplerDecl s : tp.samplers()) {
 				String c = s.canonicalName();
 				switch (c) {
-					case "gtexture" -> pass.bindTexture(s.name(), (GpuTextureView) atlasObj, nearestMip);
-					case "lightmap" -> pass.bindTexture(s.name(), Minecraft.getInstance().gameRenderer.lightmap(),
+					case "gtexture" -> PackGpu.bindTexture(pass, s.name(), (GpuTextureView) atlasObj, nearestMip);
+					case "lightmap" -> PackGpu.bindTexture(pass, s.name(), Minecraft.getInstance().gameRenderer.lightmap(),
 							RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-					case "normals" -> pass.bindTexture(s.name(), renderer.flatNormalView(), nearestMip);
-					case "specular" -> pass.bindTexture(s.name(), renderer.blackView(), nearestMip);
+					case "normals" -> PackGpu.bindTexture(pass, s.name(), renderer.flatNormalView(), nearestMip);
+					case "specular" -> PackGpu.bindTexture(pass, s.name(), renderer.blackView(), nearestMip);
 					default -> renderer.bindForGeometry(pass, s);
 				}
 			}
@@ -306,7 +305,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		Identifier fs = ids[1];
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
-			layout.withSampler(s.name());
+			PackGpu.withSampler(layout, s.name());
 		}
 		if (tp.uniformBlockSize() > 0) {
 			layout.withUniform(TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);

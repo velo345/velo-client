@@ -18,7 +18,6 @@ import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.systems.RenderPassDescriptor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
@@ -147,21 +146,21 @@ final class PackShadow {
 			p = build(original, cutout);
 			pipelines.put(key, p);
 		}
-		if (!RenderSystem.getDevice().precompilePipeline(p, renderer.shaderSource()).isValid()) {
+		if (!PackGpu.compile(p, renderer.shaderSource())) {
 			throw new IllegalStateException("shadow pipeline " + p.getLocation() + " doesn't compile (see the log)");
 		}
 		return p;
 	}
 
 	RenderPass openPass(CommandEncoder encoder) {
-		RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack shadow");
+		PackGpu.Desc d = PackGpu.desc(() -> "Velo shader pack shadow");
 		int[] outs = outputs();
 		for (int b : outs) {
 			d.withColorAttachment(colorView[b]);
 		}
 		d.withDepthAttachment(depthView);
 		d.withRenderArea(new RenderPass.RenderArea(0, 0, size, size));
-		return encoder.createRenderPass(d);
+		return d.open(encoder);
 	}
 
 	/** shadowcolor0/1 the program writes (at least shadowcolor0: a pass needs a colour target). */
@@ -207,11 +206,11 @@ final class PackShadow {
 		var nearestMip = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
 		for (SamplerDecl s : program.samplers()) {
 			switch (s.canonicalName()) {
-				case "gtexture" -> pass.bindTexture(s.name(), atlas, nearestMip);
-				case "lightmap" -> pass.bindTexture(s.name(), net.minecraft.client.Minecraft.getInstance().gameRenderer.lightmap(),
+				case "gtexture" -> PackGpu.bindTexture(pass, s.name(), atlas, nearestMip);
+				case "lightmap" -> PackGpu.bindTexture(pass, s.name(), net.minecraft.client.Minecraft.getInstance().gameRenderer.lightmap(),
 						RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-				case "normals" -> pass.bindTexture(s.name(), renderer.flatNormalView(), nearestMip);
-				case "specular" -> pass.bindTexture(s.name(), renderer.blackView(), nearestMip);
+				case "normals" -> PackGpu.bindTexture(pass, s.name(), renderer.flatNormalView(), nearestMip);
+				case "specular" -> PackGpu.bindTexture(pass, s.name(), renderer.blackView(), nearestMip);
 				default -> renderer.bindForGeometry(pass, s, "shadow");
 			}
 		}
@@ -268,7 +267,7 @@ final class PackShadow {
 		Identifier fs = ids[1];
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : program.samplers()) {
-			layout.withSampler(s.name());
+			PackGpu.withSampler(layout, s.name());
 		}
 		if (program.uniformBlockSize() > 0) {
 			layout.withUniform(TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
