@@ -105,6 +105,7 @@ public final class PackRenderer implements AutoCloseable {
 	private PackEntities entities;
 	/** Between the first terrain pass and the end of the level: world draws of entities may use the pack's programs. */
 	private boolean levelActive;
+	private long begunFrame = -1;
 	/** Dev: -Dvelo.packView=<buffer>@<pass|gbuffers|end> shows that colortex as it was at that point (pack debugging). */
 	private GpuTexture viewTex;
 	private GpuTextureView viewTexView;
@@ -619,6 +620,11 @@ public final class PackRenderer implements AutoCloseable {
 	 * pack's begin/prepare passes - packs expect them before their geometry.
 	 */
 	void beforeTerrain(CommandEncoder encoder, int w, int h) {
+		// once per frame: the pack's sky programs (before the terrain) or the first terrain pass, whichever comes first
+		if (begunFrame == frame) {
+			return;
+		}
+		begunFrame = frame;
 		GpuDevice device = RenderSystem.getDevice();
 		ensurePipelines(device);
 		beginFrameIfNeeded(w, h);

@@ -143,14 +143,17 @@ public final class CoverageTool {
 						System.out.println(label + "OK  (" + tp.uniforms().size() + " uniforms, " + tp.uniformBlockSize() + " B, "
 								+ tp.samplers().size() + " samplers, drawBuffers " + java.util.Arrays.toString(tp.drawBuffers()) + ")");
 					}
-					if (err == null && ENTITY_PROGRAMS.contains(name)) {
-						// the same program wrapped for the game's entity vertex format (what the runtime draws entities with)
-						java.util.Set<String> attrs = java.util.Set.of("Position", "Color", "UV0", "UV1", "UV2", "Normal");
-						String wv = EntityWrapper.wrapVertex(tp.vertex(), attrs, true, name.contains("glint"));
+					java.util.List<java.util.Set<String>> formats = err == null ? WRAP_FORMATS.getOrDefault(name, ENTITY_PROGRAMS.contains(name)
+							? java.util.List.of(java.util.Set.of("Position", "Color", "UV0", "UV1", "UV2", "Normal")) : java.util.List.of())
+							: java.util.List.of();
+					for (java.util.Set<String> attrs : formats) {
+						// the same program wrapped for one of the game's vertex formats (what the runtime draws entities / the sky with)
+						boolean overlay = attrs.contains("UV1");
+						String wv = EntityWrapper.wrapVertex(tp.vertex(), attrs, overlay, name.contains("glint"));
 						String wf = EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), true);
 						String werr = compile(compiler, opts, wv, Shaderc.shaderc_glsl_vertex_shader, name + "_entity.vsh");
 						if (werr == null) werr = compile(compiler, opts, wf, Shaderc.shaderc_glsl_fragment_shader, name + "_entity.fsh");
-						System.out.println("      entity-wrapped: " + (werr == null ? "OK" : "FAIL " + werr));
+						System.out.println("      wrapped " + new java.util.TreeSet<>(attrs) + ": " + (werr == null ? "OK" : "FAIL " + werr));
 						if (dump != null) {
 							Path dir = dump.resolve(src.name());
 							Files.writeString(dir.resolve(name + "_entity.vsh"), gameSource(wv));
@@ -181,6 +184,11 @@ public final class CoverageTool {
 	private static final java.util.Set<String> ENTITY_PROGRAMS = java.util.Set.of("gbuffers_entities", "gbuffers_entities_translucent",
 			"gbuffers_block", "gbuffers_block_translucent", "gbuffers_hand", "gbuffers_hand_water", "gbuffers_armor_glint", "gbuffers_spidereyes",
 			"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic");
+
+	/** The sky's vertex formats (sky disc / stars: position; sunset: + colour; sun, moon: + texture; end sky: all three). */
+	private static final java.util.Map<String, java.util.List<java.util.Set<String>>> WRAP_FORMATS = java.util.Map.of(
+			"gbuffers_skybasic", java.util.List.of(java.util.Set.of("Position"), java.util.Set.of("Position", "Color")),
+			"gbuffers_skytextured", java.util.List.of(java.util.Set.of("Position", "UV0"), java.util.Set.of("Position", "UV0", "Color")));
 
 	private static String category(String name) {
 		if (name.startsWith("dh_") || name.startsWith("voxy") || name.startsWith("clrwl")) return "not planned";

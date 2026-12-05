@@ -132,6 +132,7 @@
 		"VeloShadersGlobalsMixin",
 		"VeloShadersPackEntityMixin",
 		"VeloShadersPackParticleMixin",
+		"VeloShadersPackSkyMixin",
 		"VeloShadersPackWeatherMixin",
 		"VeloShadersPostMixin",
 		"VeloShadersSpirvCacheMixin",

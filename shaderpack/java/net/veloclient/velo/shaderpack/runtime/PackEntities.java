@@ -75,7 +75,14 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				"gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
 		HAND(PackOptions.RENDER_STAGES.get("HAND_SOLID"), "gbuffers_hand", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic"),
 		HAND_TRANSLUCENT(PackOptions.RENDER_STAGES.get("HAND_TRANSLUCENT"), "gbuffers_hand_water", "gbuffers_hand", "gbuffers_textured_lit",
-				"gbuffers_textured", "gbuffers_basic");
+				"gbuffers_textured", "gbuffers_basic"),
+		// the sky: passes the sky renderer opens itself, one per element (see SKY_PASSES)
+		SKY(PackOptions.RENDER_STAGES.get("SKY"), "gbuffers_skybasic", "gbuffers_basic"),
+		SUNSET(PackOptions.RENDER_STAGES.get("SUNSET"), "gbuffers_skybasic", "gbuffers_basic"),
+		STARS(PackOptions.RENDER_STAGES.get("STARS"), "gbuffers_skybasic", "gbuffers_basic"),
+		SUN(PackOptions.RENDER_STAGES.get("SUN"), "gbuffers_skytextured", "gbuffers_textured", "gbuffers_basic"),
+		MOON(PackOptions.RENDER_STAGES.get("MOON"), "gbuffers_skytextured", "gbuffers_textured", "gbuffers_basic"),
+		CUSTOM_SKY(PackOptions.RENDER_STAGES.get("CUSTOM_SKY"), "gbuffers_skytextured", "gbuffers_textured", "gbuffers_basic");
 
 		/** The family a pipeline's draws use while the hand is drawn (null: the same as elsewhere). */
 		Family hand() {
@@ -113,6 +120,19 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		};
 	}
 
+	/**
+	 * The sky renderer's passes by their label: the vanilla pipeline it draws with and the family (render stage) the
+	 * pack's program sees. The sun and the moon share a pipeline, so they are told apart by the pass, not the pipeline.
+	 */
+	private static final Object[][] SKY_PASSES = {
+			{"Sky disc", RenderPipelines.SKY, Family.SKY},
+			{"Sky dark", RenderPipelines.SKY, Family.SKY},
+			{"Sunrise sunset", RenderPipelines.SUNRISE_SUNSET, Family.SUNSET},
+			{"Stars", RenderPipelines.STARS, Family.STARS},
+			{"Sky sun", RenderPipelines.CELESTIAL, Family.SUN},
+			{"Sky moon", RenderPipelines.CELESTIAL, Family.MOON},
+			{"End sky", RenderPipelines.END_SKY, Family.CUSTOM_SKY}};
+
 	/** One pack program as used by this family: its uniform block is written once per frame. */
 	private static final class Program {
 		final TranslatedProgram tp;
@@ -138,6 +158,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	private final Map<RenderPipeline, Entry> entries = new IdentityHashMap<>();
 	/** The same vanilla pipelines while the hand is drawn (gbuffers_hand / _water). */
 	private final Map<RenderPipeline, Entry> handEntries = new IdentityHashMap<>();
+	private final Map<String, Entry> skyEntries = new HashMap<>();
 	private final Map<String, Program> programs = new HashMap<>();
 	private final Map<String, String> vertexWraps = new HashMap<>();
 	private final Map<String, String> fragmentWraps = new HashMap<>();
@@ -188,6 +209,30 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				broken.add(loc.getPath() + " (" + tp.name() + "): " + ex.getMessage());
 			}
 		}
+		// the sky's programs (skybasic / skytextured): one pipeline per element, its render stage in its own uniform block
+		Map<String, Entry> byFamily = new HashMap<>();
+		for (Object[] sp : SKY_PASSES) {
+			Family family = (Family) sp[2];
+			RenderPipeline original = (RenderPipeline) sp[1];
+			TranslatedProgram tp = pack.geometryProgram(family.chain);
+			if (tp == null) {
+				continue;
+			}
+			try {
+				Entry entry = byFamily.get(family.name());
+				if (entry == null) {
+					Program program = programs.computeIfAbsent(tp.name() + "#" + family.stage, k -> new Program(tp, family.stage, selfReads(tp)));
+					for (int b : tp.drawBuffers()) {
+						renderer.ensureBuffer(b);
+					}
+					entry = build(original, program, false, "sky_" + family.name().toLowerCase(java.util.Locale.ROOT) + "_");
+					byFamily.put(family.name(), entry);
+				}
+				skyEntries.put((String) sp[0], entry);
+			} catch (RuntimeException ex) {
+				broken.add(original.getLocation().getPath() + " (" + tp.name() + "): " + ex.getMessage());
+			}
+		}
 		if (!broken.isEmpty()) {
 			VeloClient.LOGGER.warn("Shader packs: these entity pipelines stay vanilla: {}", broken);
 		}
@@ -202,12 +247,16 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		for (Entry e : handEntries.values()) {
 			all.add(e.pipeline);
 		}
+		for (Entry e : skyEntries.values()) {
+			all.add(e.pipeline);
+		}
 		return new ArrayList<>(all);
 	}
 
 	/** A pipeline of ours that didn't compile: that vanilla pipeline stays vanilla. */
 	void drop(RenderPipeline ours) {
 		handEntries.values().removeIf(e -> e.pipeline == ours);
+		skyEntries.values().removeIf(e -> e.pipeline == ours);
 		entries.values().removeIf(e -> {
 			if (e.pipeline == ours) {
 				VeloClient.LOGGER.warn("Shader packs: entity pipeline {} ({}) didn't compile - stays vanilla", ours.getLocation(), e.program.tp.name());
@@ -218,8 +267,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	}
 
 	void logReady() {
-		VeloClient.LOGGER.info("Shader packs: {} entity/weather/particle pipelines and {} hand pipelines use the pack's programs", entries.size(),
-				handEntries.size());
+		VeloClient.LOGGER.info("Shader packs: {} entity/weather/particle pipelines, {} hand pipelines and {} sky passes use the pack's programs",
+				entries.size(), handEntries.size(), skyEntries.size());
 	}
 
 	boolean usable() {
@@ -435,12 +484,40 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	public Object openPass(String kind, Object encoderObj, Object colorObj, Object depthObj) {
 		openPass = null;
 		openEntry = null;
-		if (failed || !renderer.levelActive() || RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null) {
+		boolean sky = kind.startsWith("sky:");
+		if (failed || (!sky && !renderer.levelActive()) || RenderSystem.outputColorTextureOverride != null
+				|| RenderSystem.outputDepthTextureOverride != null) {
 			return null;
 		}
 		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		if (colorObj != main.getColorTextureView()) {
 			return null;
+		}
+		if (sky) {
+			// the sky comes before the terrain: the frame's G-buffer clear and begin/prepare passes run first
+			Entry e = skyEntries.get(kind.substring(4));
+			if (e == null) {
+				return null;
+			}
+			try {
+				CommandEncoder encoder = (CommandEncoder) encoderObj;
+				renderer.beforeTerrain(encoder, main.width, main.height);
+				writeUniforms(e.program, renderer.frameIndex());
+				RenderPass pass = encoder.createRenderPass(descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj));
+				// the sky disc, stars and the sunset bind no texture: the program's block and samplers go on here
+				if (e.program.ubo != null) {
+					pass.setUniform(TranslatedProgram.BLOCK_NAME, e.program.ubo.currentBuffer());
+				}
+				pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+				bindTextures(pass, e, null, null, null, null);
+				openPass = pass;
+				openEntry = e;
+				skyPasses++;
+				return pass;
+			} catch (RuntimeException ex) {
+				fail(ex);
+				return null;
+			}
 		}
 		RenderPipeline representative = switch (kind) {
 			case "weather" -> RenderPipelines.WEATHER_NO_DEPTH_WRITE;
@@ -529,10 +606,12 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 
 	private long handDraws;
 	private long passesOpened;
+	private long skyPasses;
 
 	/** Diagnostics: draws claimed so far this frame, hand draws and weather/particle passes in total. */
 	String stats() {
-		return drawsThisFrame + " entity draws this frame, " + handDraws + " hand draws, " + passesOpened + " weather/particle passes so far"
+		return drawsThisFrame + " entity draws this frame, " + handDraws + " hand draws, " + passesOpened + " weather/particle passes, "
+				+ skyPasses + " sky passes so far"
 				+ (failed ? " (entity programs FAILED)" : "");
 	}
 
