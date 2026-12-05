@@ -217,6 +217,7 @@
 		"GpuCosmeticsLayerAccessor",
 		"GpuCosmeticsSetupAccessor",
 		"MenuWidgetDrawMixin",
+		"DirectConnectLabelMixin",
 		"GpuCosmeticsPipelinesAccessor",
 		"VulkanDrawStateMixin",
 		"VulkanFrameProfileMixin",

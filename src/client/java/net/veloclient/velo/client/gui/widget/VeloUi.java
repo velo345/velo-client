@@ -77,6 +77,12 @@ public final class VeloUi {
 		return new Hit(x, y, width, height, action);
 	}
 
+	/** The width a {@link #pill} needs to show {@code label} whole (never cut: pills are sized to their words). */
+	public static int pillWidth(String label, int tone) {
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		return MenuKit.width(textRenderer, tone == 0 ? MenuKit.ui(label) : MenuKit.uiBold(label)) + 14;
+	}
+
 	/** Opens a web page in the player's browser (checkout, ads) - plain OS command, works on every version. */
 	public static void openUrl(String url) {
 		try {
