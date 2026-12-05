@@ -41,7 +41,35 @@ pub fn cause_of(crash: Option<&str>, log: Option<&str>) -> Option<String> {
             return Some(description.to_string());
         }
     }
-    java::lines(log?).into_iter().rev().find(|l| re!(r"^(?:[\w.$]+(Exception|Error)(: .*)?)\z").is_match(l)).map(shorten)
+    let log = log?;
+    let last_error = java::lines(log).into_iter().rev().find(|l| re!(r"^(?:[\w.$]+(Exception|Error)(: .*)?)\z").is_match(l));
+    if let Some(froze) = freeze(log, last_error) {
+        return Some(froze);
+    }
+    last_error.map(shorten)
+}
+
+/// A game that froze and was closed ("Not responding", exit -805306369) leaves no exception behind - the log's last
+/// exception is some harmless ERROR from earlier (a pack's metadata, a font file) and became the title and the
+/// grouping of the report (VELO-267/273/275 were all the same freeze). Velo's freeze watchdog dumps every thread when
+/// nothing was drawn for 10 s, render thread first: when that dump is the log's last word, say where it hung.
+fn freeze(log: &str, last_error: Option<&str>) -> Option<String> {
+    let dump = log.rfind("Velo freeze watchdog:")?;
+    if let Some(error) = last_error {
+        if log.rfind(error).is_some_and(|at| at > dump) {
+            return None;
+        }
+    }
+    let render = dump + log[dump..].find("\"Render thread\"")?;
+    let block = &log[render..];
+    let block = &block[..block[1..].find("\n\"").map_or(block.len(), |end| end + 1)];
+    let frame = re!(r"(?m)^\s+at (?:[\w.\-]*/+)?([\w.$]+)\.([\w$<>\-]+)\(")
+        .captures_iter(block)
+        .find(|c| {
+            let class = &c[1];
+            !["java.", "jdk.", "sun.", "org.lwjgl.system.", "it.unimi."].iter().any(|p| class.starts_with(p)) && !class.contains("$$Lambda")
+        })?;
+    Some(format!("The game froze (not responding) in {}.{}", &frame[1], &frame[2]))
 }
 
 /// `lib.matches(".*(nvoglv|...).*")`, `lib` already lower case.

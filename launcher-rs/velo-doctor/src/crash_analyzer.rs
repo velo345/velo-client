@@ -32,6 +32,10 @@ const MIXIN_APPLY_FAILED: &str = r"Mixin \[[\w\-.]+:[\w.$]+ from mod ([a-z0-9_\-
 /// Two mods redirecting the same call: the loser's failure is printed under a WARN (e.g. Velo's parallel block-state
 /// warm-up), the crash report only shows "Could not initialize class" afterwards.
 const MIXIN_CRITICAL: &str = r"Critical injection failure:[^\n]*? from mod ([a-z0-9_\-]+) failed injection check";
+/// `java.lang.VerifyError: ...` then "Location:" and the method on the next line.
+const VERIFY_LOCATION: &str = r"VerifyError[^\n]*\n(?:[^\n]*\n){0,3}?\s*Location:\s*\n\s*[\w/$]+\.([\w$<>\-]+)\(";
+/// Hydrogen's dynamic resolution shrinks the world target; the hand pass then pairs it with the full-size depth.
+const DEPTH_SIZE_MISMATCH: &str = "Depth texture: size does not match expected attachment size";
 const MISSING_CLASS: &str = r"(?:NoClassDefFoundError|ClassNotFoundException): ([\w/$.]+)";
 const CLASS_VERSION: &str = r"([\w/$.]+) has been compiled by a more recent version of the Java Runtime \(class file version (\d+)";
 const VULKAN: &str = r"(?i)(VK_ERROR_\w+|vkCreate\w+ failed|Vulkan (?:device|instance|initiali[sz]ation) (?:lost|failed)|VulkanException)";
@@ -287,6 +291,13 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     if culprit.is_none() {
         culprit = re!(MIXIN_MOD).captures_iter(&trace).find_map(|c| snapshot.enabled_by_id(group(&c, 1)).cloned());
     }
+    // A VerifyError names the broken method under "Location:", not as a frame: a mixin handler there carries its mod's
+    // id ("DefaultFluidRenderer.modifyReturnValue$enl000$meteor-client$..." - VELO-251 blamed Sodium).
+    if culprit.is_none() {
+        culprit = re!(VERIFY_LOCATION).captures(&trace).and_then(|c| {
+            re!(MIXIN_HANDLER).captures(group(&c, 1)).and_then(|h| snapshot.enabled_by_id(group(&h, 1)).filter(|m| !managed_id(m.id.as_deref())).cloned())
+        });
+    }
     if culprit.as_deref().is_none_or(|m| is_velo(m) && crash.is_some() && log.is_some()) {
         // the crash report may only show the aftermath: a mixin that failed to apply earlier is in the log
         let both = match (crash, log) {
@@ -303,6 +314,20 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     }
     if culprit.is_none() {
         culprit = stack_culprit(&trace, &by_package, snapshot);
+    }
+    // VELO-269: Hydrogen's dynamic resolution ("resolution scaling engaged, world drawn at 1805x1015") leaves the depth
+    // texture at window size and the next render pass refuses the pair. The stack shows whoever drew next (Gnetum's
+    // hand wrapper, vanilla), and Dynamic FPS got blamed and turned off for nothing.
+    if text.contains(DEPTH_SIZE_MISMATCH) {
+        if let Some(hydrogen) = snapshot.enabled_by_id("hydrogen") {
+            culprit = None;
+            issues.push(crash_issue(
+                "hydrogen-resolution",
+                format!("{}'s resolution scaling crashed the game", hydrogen.display_name()),
+                "It draws the world at a lower resolution when frames get slow, and Minecraft's own passes then get textures of two different sizes. Turn it off.",
+                vec![rules::off(hydrogen)],
+            ));
+        }
     }
     if text.contains("java.lang.OutOfMemoryError") || text.contains("inotify instances") {
         culprit = None; // whatever happened to run when memory (or file-watch slots) ran out isn't the cause
