@@ -668,15 +668,12 @@ public final class ScreenshotTour {
 				yield steps;
 			}
 			// Party voice (2026-12-05): a fake party (VoiceBot talking in front of you behind a team that hides name tags,
-			// you muted) - HUD speaking list, the icon above the head, the tab list, the voice settings tabs, the report.
+			// you muted) - HUD speaking list, the icon above the head, the voice settings tabs, the report.
 			case "voice" -> {
 				String bot = "7e10c0de0000000000000000000000b7";
 				List<Object[]> steps = new java.util.ArrayList<>();
 				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, true)});
 				steps.add(new Object[] {40, (Runnable) () -> shot(client, "voice-world")});
-				steps.add(new Object[] {0, (Runnable) () -> client.options.playerListKey.setPressed(true)});
-				steps.add(new Object[] {10, (Runnable) () -> shot(client, "voice-tab")});
-				steps.add(new Object[] {0, (Runnable) () -> client.options.playerListKey.setPressed(false)});
 				for (int tab = 0; tab < 3; tab++) {
 					int index = tab;
 					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceSettingsScreen(null).tab(index))});

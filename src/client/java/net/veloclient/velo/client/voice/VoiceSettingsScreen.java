@@ -119,10 +119,8 @@ public final class VoiceSettingsScreen extends VeloWindow {
 
 	private int toggle(DrawContext context, int x, int y, int w, String name, boolean on, int mouseX, int mouseY, Runnable flip) {
 		label(context, name, x, y + 3, text());
-		int tx = x + w - 28;
-		int track = on ? VeloStyle.accent() : VeloUi.withAlpha(0xFFFFFFFF, 0x22);
-		VeloDraw.fillRounded(context, tx, y + 1, 28, 14, 7, track);
-		VeloDraw.fillCircle(context, on ? tx + 21 : tx + 7, y + 8, 5, 0xFFFFFFFF);
+		// the shared switch: on the white glass accent its knob turns dark (a white knob vanished there)
+		net.veloclient.velo.client.gui.widget.VeloToggle.drawSwitch(context, x + w - 28, y + 1, 28, 14, on ? 1f : 0f, 0f);
 		hits.add(new VeloUi.Hit(x, y - 2, w, 18, flip));
 		return y + 20;
 	}
@@ -336,7 +334,7 @@ public final class VoiceSettingsScreen extends VeloWindow {
 				break;
 			}
 		}
-		label(context, VeloUi.trim("Mute: you never hear them, in any party (they aren't told). Block them in Friends to stop parties together.", w),
+		label(context, VeloUi.trim("Mute: you never hear them, in any party - they aren't told.", w),
 				x, contentBottom() - 24, VeloUi.muted());
 	}
 
