@@ -25,6 +25,8 @@ table inet velo_host {
 		tcp dport { 80, 443, 25565, 8192 } accept
 		# Velo World Hosting relay (raw TCP, not behind Caddy/nginx).
 		tcp dport 25600 accept
+		# Velo party voice relay (encrypted Opus over UDP; the server never answers unauthenticated packets).
+		udp dport 25600 accept
 		udp dport { 443, 19132, 25565 } accept
 	}
 }

@@ -72,3 +72,11 @@ The HUD Style font choices `src/client/resources/assets/velo-client/font/space_g
 Latin letters, built by `tools/lyrics/make_pinyin.py`) is derived from the kMandarin field of the
 [Unicode Han Database (Unihan)](https://www.unicode.org/charts/unihan.html), Copyright (c) 1991-2026
 Unicode, Inc., used under the [Unicode License v3](https://www.unicode.org/license.txt).
+
+## Concentus (Opus codec, party voice)
+
+`libs/concentus-1.0.2.jar` (`io.github.jaredmdobson:concentus`, bundled into the mod jar and the Velo server) is
+[Concentus](https://github.com/lostromb/concentus), a pure-Java port of the Opus audio codec by Logan Stromberg,
+Copyright (c) 2016 Logan Stromberg, the Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B.
+Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding and Erik de Castro Lopo, licensed under the 3-clause BSD license.
+Party voice's noise suppression and echo cancellation (`voice/dsp/`) are Velo's own code.

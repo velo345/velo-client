@@ -28,6 +28,9 @@ final class StaffRoutes {
 	private StaffRoutes() {
 	}
 
+	/** Set by VeloServerApp: where voice report clips live (deleted when their report is resolved). */
+	static volatile VoiceClips voiceClips;
+
 	private record TargetRequest(String target) {
 	}
 
@@ -125,6 +128,10 @@ final class StaffRoutes {
 			StaffService.Report report = staff.resolve(r.id(), status, social.usernameOf(me), r.note());
 			if (report == null) {
 				throw new SocialService.SocialException(404, "No such report");
+			}
+			if (report.voiceClip != null && voiceClips != null) {
+				// handled: the attached voice isn't kept any longer
+				voiceClips.delete(report.voiceClip);
 			}
 			if (r.ban() != null && r.ban().services() != null && !r.ban().services().isEmpty()) {
 				staff.setBan(report.target, r.ban().services(), r.ban().days(), r.ban().reason(), social.usernameOf(me));
@@ -342,6 +349,74 @@ final class StaffRoutes {
 		out.put("days", boosts * DAYS_PER_BOOST);
 		out.put("plusUntil", until);
 		out.put("newCape", cape);
+	}
+
+	private record VoiceReportRequest(String target, String category, String reason, boolean attachVoice) {
+	}
+
+	/**
+	 * Party voice reports: {@code POST /v1/voice/report} (any player; the last minute of the reporter's party voice is
+	 * attached only if they ticked it) and {@code GET /v1/staff/voice/clip?id=<report>[&speaker=<uuid>]} (admins: the
+	 * clip as WAV). Resolving the report deletes the clip.
+	 */
+	static void registerVoice(HttpServer server, SessionRegistry registry, StaffService staff, SocialService social, StoreService store,
+			DiscordAnnouncer announcer, VoiceService voice) {
+		java.util.function.Function<String, String> levelOf = uuid -> store.isOwner(uuid, social.usernameOf(uuid)) ? StaffService.MANAGER : staff.level(uuid);
+		SocialRoutes.route(server, registry, "/v1/voice/report", "POST", (ex, me) -> {
+			VoiceReportRequest r = JsonHttp.readBody(ex, VoiceReportRequest.class);
+			if (staff.recentReportsBy(me, 3_600_000L) >= 6) {
+				throw new SocialService.SocialException(429, "You've sent a lot of reports - try again in a while");
+			}
+			SocialService.PlayerRef ref = social.resolvePlayer(r.target());
+			if (ref.uuid().equals(me)) {
+				throw new SocialService.SocialException(400, "You can't report yourself");
+			}
+			// copy the minute out of RAM first, so it's the minute before the report
+			List<VoiceService.Frame> frames = r.attachVoice() ? voice.lastMinute(me) : List.of();
+			StaffService.Report report = new StaffService.Report();
+			report.reporter = me;
+			report.reporterName = social.usernameOf(me);
+			report.target = ref.uuid();
+			report.targetName = ref.username();
+			report.category = r.category();
+			String reason = r.reason() == null ? "" : r.reason().strip();
+			report.reason = reason.substring(0, Math.min(500, reason.length()));
+			report.context = "voice";
+			staff.addReport(report);
+			if (!frames.isEmpty()) {
+				try {
+					int seconds = voice.clips().save(report.id, frames);
+					if (seconds > 0) {
+						report.voiceClip = report.id;
+						report.voiceSeconds = seconds;
+						report.voiceSpeakers = new LinkedHashMap<>();
+						for (String uuid : VoiceClips.speakers(frames).keySet()) {
+							report.voiceSpeakers.put(uuid, social.usernameOf(uuid));
+						}
+						staff.touch();
+					}
+				} catch (java.io.IOException e) {
+					System.out.println("[voice] could not store a report clip: " + e.getMessage());
+				}
+			}
+			announcer.playerReport(report);
+			Map<String, Object> out = new LinkedHashMap<>();
+			out.put("ok", true);
+			out.put("id", report.id);
+			out.put("voiceSeconds", report.voiceSeconds);
+			JsonHttp.writeJson(ex, 200, out);
+		});
+		SocialRoutes.route(server, registry, "/v1/staff/voice/clip", "GET", (ex, me) -> {
+			require(levelOf.apply(me), StaffService.ADMIN);
+			Map<String, String> q = StoreRoutes.query(ex);
+			String id = q.get("id");
+			String speaker = q.get("speaker") == null ? null : SocialRoutes.requireUuid(q.get("speaker"));
+			List<VoiceService.Frame> frames = voice.clips().load(id);
+			if (frames.isEmpty()) {
+				throw new SocialService.SocialException(404, "No voice clip for that report (handled or expired)");
+			}
+			JsonHttp.writeBytes(ex, 200, "audio/wav", VoiceClips.wav(frames, speaker), "private, no-store");
+		});
 	}
 
 	private static void require(String level, String needed) throws SocialService.SocialException {
