@@ -2688,9 +2688,9 @@ RENDER.countries = async (root) => {
 	const range = seg(RANGES, countriesRange, (r) => { countriesRange = r; draw(); });
 	root.append(kpis,
 		card("Where players are", "Bubbles: players per country · colour: share of the total", range, mapBox, note),
-		h("div", { class: "grid cols-2" },
+		h("div", { class: "stack" },
 			card("Where a CDN or second server would help", "Share of player-days in the last 30 days by region · main server: Germany (EU)", null, regions),
-			card("Countries", "Sorted by players in the chosen range", null, tableBox)),
+			card("Countries", "Sorted by players in the chosen range · apps and new players over the last 30 days", null, tableBox)),
 		h("p", { class: "muted attribution" }, "IP geolocation by ", h("a", { href: "https://db-ip.com", target: "_blank", rel: "noopener noreferrer" }, "DB-IP"),
 			" (CC BY 4.0) · map: Natural Earth (public domain) · only per-country counts are stored, never addresses"));
 	let data = null;
