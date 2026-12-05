@@ -10,7 +10,7 @@ public abstract class LegacyModule {
 
 	public final String id;
 	public final String name;
-	public final String category;
+	public String category;
 	public final String description;
 	public final boolean hud;
 	public final List<Setting> settings = new ArrayList<>();
@@ -18,6 +18,15 @@ public abstract class LegacyModule {
 	/** HUD position as fractions of the screen (top-left corner). */
 	public float hx;
 	public float hy;
+	/** HUD size (the corner handle in the editor), 0.5 - 3. */
+	public float scale = 1f;
+	/** Size drawn last frame (GUI units, scale applied): keeps the element on screen. */
+	int lastW;
+	int lastH;
+	final float defaultX;
+	final float defaultY;
+	/** Ids this module had in older 1.8.9 builds: their saved settings are still read. */
+	String[] oldIds = {};
 
 	protected LegacyModule(String id, String name, String category, String description, boolean hud, boolean enabledByDefault, float hx, float hy) {
 		this.id = id;
@@ -28,6 +37,19 @@ public abstract class LegacyModule {
 		this.enabled = enabledByDefault;
 		this.hx = hx;
 		this.hy = hy;
+		this.defaultX = hx;
+		this.defaultY = hy;
+	}
+
+	protected void was(String... ids) {
+		this.oldIds = ids;
+	}
+
+	public void resetPosition() {
+		hx = defaultX;
+		hy = defaultY;
+		scale = 1f;
+		Modules.saveSoon();
 	}
 
 	public boolean enabled() {
@@ -37,6 +59,7 @@ public abstract class LegacyModule {
 	public void setEnabled(boolean on) {
 		if (on != enabled) {
 			enabled = on;
+			net.veloclient.legacy.perf.HudCache.invalidate();
 			onToggle(on);
 			Modules.saveSoon();
 		}

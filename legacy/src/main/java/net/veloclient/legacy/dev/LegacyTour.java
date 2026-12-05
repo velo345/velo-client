@@ -39,6 +39,10 @@ public final class LegacyTour {
 	}
 
 	private static void tick(Minecraft mc) {
+		if (Boolean.getBoolean("velo.legacyTourMenu")) {
+			MenuTour.tick(mc);
+			return;
+		}
 		if (!started) {
 			if (mc.screen instanceof TitleScreen) {
 				started = true;
@@ -106,7 +110,7 @@ public final class LegacyTour {
 		}
 	}
 
-	private static void shot(Minecraft mc, String name) {
+	static void shot(Minecraft mc, String name) {
 		Screenshot.take(mc.gameDir, "velo-tour-" + name + ".png", mc.width, mc.height, mc.getRenderTarget());
 		VeloLegacy.LOGGER.info("Velo tour screenshot {}", name);
 	}

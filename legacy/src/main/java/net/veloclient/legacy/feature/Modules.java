@@ -33,25 +33,58 @@ public final class Modules {
 	}
 
 	public static void register() {
-		ALL.add(new LegacyFeatures.ToggleSprint());
-		ALL.add(new LegacyFeatures.Fullbright());
-		ALL.add(new LegacyFeatures.Zoom());
-		ALL.add(new PvpFeatures.Freelook());
-		ALL.add(new PvpFeatures.HitColor());
-		ALL.add(new PvpFeatures.OldAnimations());
-		ALL.add(new OpponentArmor());
+		// HUD
+		ALL.add(new HudKit.HudStyle());
 		ALL.add(new LegacyFeatures.FpsDisplay());
 		ALL.add(new LegacyFeatures.CpsDisplay());
 		ALL.add(new LegacyFeatures.Keystrokes());
-		ALL.add(new LegacyFeatures.Coordinates());
 		ALL.add(new LegacyFeatures.PingDisplay());
+		ALL.add(new LegacyFeatures.Coordinates());
 		ALL.add(new LegacyFeatures.ArmorStatus());
 		ALL.add(new LegacyFeatures.PotionStatus());
+		ALL.add(new MoreModules.HeldItem());
 		ALL.add(new LegacyFeatures.Clock());
+		ALL.add(new MoreModules.ServerDisplay());
+		ALL.add(new MoreModules.ModuleList());
+		ALL.add(new MoreModules.CustomText());
+		ALL.add(new MoreModules.Scoreboard());
+		// PvP
+		ALL.add(new PvpModules.CustomCrosshair());
+		ALL.add(new PvpModules.ComboCounter());
+		ALL.add(new PvpModules.TargetHud());
 		ALL.add(new LegacyFeatures.ReachDisplay());
+		ALL.add(new OpponentArmor());
+		ALL.add(new PvpModules.PotCounter());
+		ALL.add(new PvpModules.ArrowCounter());
+		ALL.add(new PvpModules.Direction());
+		ALL.add(new PvpFeatures.HitColor());
+		ALL.add(new PvpModules.HitSounds());
+		ALL.add(new PvpFeatures.OldAnimations());
+		ALL.add(new PvpModules.LowHealthWarning());
+		ALL.add(new PvpModules.LowFire());
+		ALL.add(new PvpModules.Fov());
+		ALL.add(new PvpModules.AutoGg());
+		// Visuals
+		ALL.add(new LegacyFeatures.Fullbright());
+		ALL.add(new MoreModules.BlockOutline());
+		ALL.add(new MoreModules.TimeWeather());
+		ALL.add(new MoreModules.NoBreakParticles());
 		ALL.add(new net.veloclient.legacy.cosmetics.LegacyKillFx());
+		// Utility
+		ALL.add(new LegacyFeatures.ToggleSprint());
+		ALL.add(new PvpModules.ToggleSneak());
+		ALL.add(new LegacyFeatures.Zoom());
+		ALL.add(new PvpFeatures.Freelook());
+		ALL.add(new MoreModules.Chat());
+		ALL.add(new MoreModules.Speed());
+		ALL.add(new MoreModules.CopyCoordinates());
+		// Performance
 		ALL.add(new LegacyFeatures.DynamicFps());
 		ALL.add(new LegacyFeatures.FpsBoost());
+		ALL.add(new MoreModules.ParticleLimiter());
+		ALL.add(new MoreModules.MemoryMonitor());
+		// Advanced
+		ALL.add(new MoreModules.HitboxVisualizer());
 		load();
 	}
 
@@ -67,24 +100,42 @@ public final class Modules {
 		}
 		for (LegacyModule m : ALL) {
 			JsonElement e = root.get(m.id);
+			for (int i = 0; (e == null || !e.isJsonObject()) && i < m.oldIds.length; i++) {
+				e = root.get(m.oldIds[i]);   // saved under the id an older 1.8.9 build used
+			}
 			if (e == null || !e.isJsonObject()) {
 				continue;
 			}
 			JsonObject o = e.getAsJsonObject();
-			if (o.has("hx")) {
-				m.hx = o.get("hx").getAsFloat();
-				m.hy = o.get("hy").getAsFloat();
-			}
-			for (Setting s : m.settings) {
-				JsonElement v = o.get(s.name);
-				if (v == null) {
-					continue;
+			try {
+				if (o.has("hx")) {
+					m.hx = o.get("hx").getAsFloat();
+					m.hy = o.get("hy").getAsFloat();
 				}
-				if (s instanceof Setting.Toggle t) {
-					t.value = v.getAsBoolean();
-				} else if (s instanceof Setting.Slider sl) {
-					sl.set(v.getAsDouble());
+				if (o.has("scale")) {
+					m.scale = Math.max(0.5f, Math.min(3f, o.get("scale").getAsFloat()));
 				}
+				for (Setting s : m.settings) {
+					JsonElement v = o.get(s.name);
+					if (v == null || v.isJsonNull()) {
+						continue;
+					}
+					if (s instanceof Setting.Toggle t) {
+						t.value = v.getAsBoolean();
+					} else if (s instanceof Setting.Slider sl) {
+						sl.set(v.getAsDouble());
+					} else if (s instanceof Setting.Choice c) {
+						c.set(v.getAsString());
+					} else if (s instanceof Setting.Color c) {
+						c.value = (int) v.getAsLong();
+					} else if (s instanceof Setting.Text t) {
+						t.value = v.getAsString();
+					} else if (s instanceof Setting.Key k) {
+						k.value = v.getAsInt();
+					}
+				}
+			} catch (RuntimeException ex) {
+				VeloLegacy.LOGGER.warn("Velo: settings of {} couldn't be read - defaults kept", m.id, ex);
 			}
 			boolean on = o.has("enabled") && o.get("enabled").getAsBoolean();
 			if (on != m.enabled) {
@@ -99,6 +150,7 @@ public final class Modules {
 	}
 
 	public static void saveSoon() {
+		net.veloclient.legacy.perf.HudCache.invalidate();
 		saveAt = System.currentTimeMillis() + 1000;
 	}
 
@@ -112,11 +164,20 @@ public final class Modules {
 			o.addProperty("enabled", m.enabled);
 			o.addProperty("hx", m.hx);
 			o.addProperty("hy", m.hy);
+			o.addProperty("scale", m.scale);
 			for (Setting s : m.settings) {
 				if (s instanceof Setting.Toggle t) {
 					o.addProperty(s.name, t.value);
 				} else if (s instanceof Setting.Slider sl) {
 					o.addProperty(s.name, sl.value);
+				} else if (s instanceof Setting.Choice c) {
+					o.addProperty(s.name, c.value);
+				} else if (s instanceof Setting.Color c) {
+					o.addProperty(s.name, c.value & 0xFFFFFFFFL);
+				} else if (s instanceof Setting.Text t) {
+					o.addProperty(s.name, t.value);
+				} else if (s instanceof Setting.Key k) {
+					o.addProperty(s.name, k.value);
 				}
 			}
 			root.add(m.id, o);
@@ -129,7 +190,17 @@ public final class Modules {
 		}
 	}
 
+	/** Zoom's mouse wheel (ZoomScrollMixin): true = handled, the hotbar stays. */
+	public static boolean zoomScroll(int wheel) {
+		return LegacyFeatures.Zoom.scrolled(wheel);
+	}
+
 	public static void tick(Minecraft mc) {
+		try {
+			Combat.tick(mc);
+		} catch (RuntimeException e) {
+			VeloLegacy.LOGGER.warn("Velo: fight tracking failed", e);
+		}
 		for (LegacyModule m : ALL) {
 			if (m.enabled) {
 				try {
@@ -147,35 +218,95 @@ public final class Modules {
 	}
 
 	/** The HUD pass (end of GameGui.render): every enabled HUD module at its place. */
+	private static final boolean BENCH_NO_HUD = Boolean.getBoolean("velo.benchNoHud");
+
 	public static void renderHud(Minecraft mc) {
-		if (mc.options.hideGui || mc.options.debugEnabled) {
+		if (BENCH_NO_HUD || mc.options.hideGui || mc.options.debugEnabled) {
 			return;
 		}
-		boolean editing = mc.screen instanceof net.veloclient.legacy.menu.HudEditScreen;
+		boolean editing = mc.screen instanceof net.veloclient.legacy.menu.DrawerScreen;
 		Window window = new Window(mc);
+		// input and live overlays every frame
 		for (LegacyModule m : ALL) {
 			if (!m.enabled) {
 				continue;
 			}
 			try {
 				m.frame(mc);
-				if (m.hud && !editing) {
-					drawAt(mc, m, window.getWidth(), window.getHeight(), false);
-				}
 			} catch (RuntimeException e) {
-				VeloLegacy.LOGGER.warn("Velo module {} failed while drawing - turned off", m.id, e);
+				VeloLegacy.LOGGER.warn("Velo module {} failed - turned off", m.id, e);
 				m.setEnabled(false);
+			}
+		}
+		if (editing) {
+			return;
+		}
+		boolean cached = net.veloclient.legacy.perf.HudCache.usable(mc);
+		if (cached && !net.veloclient.legacy.perf.HudCache.due(mc)) {
+			net.veloclient.legacy.perf.HudCache.draw(window.getWidth(), window.getHeight());
+			return;
+		}
+		if (cached) {
+			net.veloclient.legacy.perf.HudCache.beginCapture(mc);
+		}
+		try {
+			for (LegacyModule m : ALL) {
+				if (!m.enabled || !m.hud) {
+					continue;
+				}
+				try {
+					drawAt(mc, m, window.getWidth(), window.getHeight(), false);
+				} catch (RuntimeException e) {
+					VeloLegacy.LOGGER.warn("Velo module {} failed while drawing - turned off", m.id, e);
+					m.setEnabled(false);
+				}
+			}
+		} finally {
+			if (cached) {
+				net.veloclient.legacy.perf.HudCache.endCapture(mc);
+				net.veloclient.legacy.perf.HudCache.draw(window.getWidth(), window.getHeight());
 			}
 		}
 	}
 
 	/** Draws {@code m} at its saved place (kept on screen) and returns {x, y, w, h}. */
 	public static int[] drawAt(Minecraft mc, LegacyModule m, int sw, int sh, boolean preview) {
-		int x = Math.round(m.hx * sw);
-		int y = Math.round(m.hy * sh);
+		// kept on screen: a saved spot from a bigger window, or a default near the edge, never pushes it off
+		int x = Math.max(0, Math.min(Math.round(m.hx * sw), sw - m.lastW));
+		int y = Math.max(0, Math.min(Math.round(m.hy * sh), sh - m.lastH));
 		GlStateManager.enableBlend();
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
-		int[] size = m.render(mc, x, y, preview);
-		return new int[] {x, y, size[0], size[1]};
+		float s = m.scale;
+		float devBefore = net.veloclient.legacy.ui.Gfx.dev;
+		net.veloclient.legacy.ui.Gfx.dev = new Window(mc).getScale() * s;
+		GlStateManager.pushMatrix();
+		GlStateManager.translatef(x, y, 0f);
+		GlStateManager.scalef(s, s, 1f);
+		int[] size;
+		try {
+			size = m.render(mc, 0, 0, preview);
+		} finally {
+			GlStateManager.popMatrix();
+			net.veloclient.legacy.ui.Gfx.dev = devBefore;
+			GlStateManager.enableAlphaTest();
+			GlStateManager.color4f(1f, 1f, 1f, 1f);
+		}
+		m.lastW = Math.round(size[0] * s);
+		m.lastH = Math.round(size[1] * s);
+		return new int[] {x, y, m.lastW, m.lastH};
+	}
+
+	public static LegacyModule find(String id) {
+		for (LegacyModule m : ALL) {
+			if (m.id.equals(id)) {
+				return m;
+			}
+		}
+		return null;
+	}
+
+	public static boolean on(String id) {
+		LegacyModule m = find(id);
+		return m != null && m.enabled;
 	}
 }

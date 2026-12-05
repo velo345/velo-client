@@ -15,6 +15,7 @@ public final class PvpFeatures {
 		static Freelook instance;
 		final Setting.Toggle toggleMode = add(new Setting.Toggle("Toggle Instead Of Hold", false));
 		final Setting.Toggle invert = add(new Setting.Toggle("Invert Up/Down", false));
+		final Setting.Key key = add(new Setting.Key("Free Look Key", Keyboard.KEY_LMENU));
 		/** Freelook is on right now: the camera turns, the player keeps looking where they were. */
 		public static boolean active;
 		public static float yaw;
@@ -23,13 +24,14 @@ public final class PvpFeatures {
 		private boolean keyWas;
 
 		Freelook() {
-			super("freelook", "Freelook", "PvP", "Hold Left Alt to look around your player without turning.", false, false, 0, 0);
+			super("free-look", "Free Look", "Utility", "Hold the free look key (Left Alt) to orbit the camera around your player without turning.", false, false, 0, 0);
+			was("freelook");
 			instance = this;
 		}
 
 		@Override
 		public void tick(Minecraft mc) {
-			boolean down = mc.screen == null && mc.player != null && Keyboard.isKeyDown(Keyboard.KEY_LMENU);
+			boolean down = mc.screen == null && mc.player != null && key.down();
 			boolean want = toggleMode.value ? active ^ (down && !keyWas) : down;
 			keyWas = down;
 			if (want != active) {
@@ -104,7 +106,7 @@ public final class PvpFeatures {
 		public static float tickDelta;
 
 		OldAnimations() {
-			super("old-animations", "1.7 Animations", "PvP", "The 1.7 feel: swing while blocking (block-hitting) and armour flashing red on hits.", false, false, 0, 0);
+			super("old-animations", "Old Animations", "PvP", "The 1.7 feel: swing while blocking (block-hitting) and armour flashing red on hits.", false, false, 0, 0);
 			instance = this;
 		}
 

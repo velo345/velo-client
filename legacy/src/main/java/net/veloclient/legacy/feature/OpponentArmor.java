@@ -38,7 +38,7 @@ public final class OpponentArmor extends LegacyModule {
 	OpponentArmor() {
 		super("opponent-armor", "Opponent Armor", "PvP",
 				"Tints other players' armor by durability (green to red, flashing when almost broken); optional HUD row with their armor.",
-				true, false, 0.52f, 0.53f);
+				true, false, 0.30f, 0.56f);
 		instance = this;
 	}
 

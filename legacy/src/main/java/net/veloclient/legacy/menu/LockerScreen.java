@@ -1,5 +1,9 @@
 package net.veloclient.legacy.menu;
 
+import net.veloclient.legacy.ui.Gfx;
+import net.veloclient.legacy.ui.Icons;
+import net.veloclient.legacy.ui.VFont;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiElement;
@@ -104,25 +108,32 @@ public final class LockerScreen extends Screen {
 	public void render(int mouseX, int mouseY, float tickDelta) {
 		boxes.clear();
 		clicks.clear();
-		fill(0, 0, width, height, 0x80000000);
+		// the menus' glass look (same tokens as the R-Shift drawer), no black overlay
+		Gfx.dev = new net.minecraft.client.render.Window(minecraft).getScale();
+		GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);   // over the HUD's item icons
+		Gfx.rect(0, 0, width, height, 0x30000000);
 		int pw = Math.min(420, width - 20);
 		int ph = Math.min(270, height - 20);
 		int px = (width - pw) / 2;
 		int py = (height - ph) / 2;
-		fill(px, py, px + pw, py + ph, 0xF0101016);
-		fill(px, py, px + pw, py + 1, 0x30FFFFFF);
-		textRenderer.drawWithShadow("Locker", px + 10, py + 9, 0xFFFFFFFF);
-		textRenderer.drawWithShadow("Cloaks", px + 14 + textRenderer.getWidth("Locker"), py + 9, 0xFF8A8A95);
+		Gfx.round(px, py, pw, ph, 12f, 0xEC141418);
+		Gfx.stroke(px, py, pw, ph, 12f, 1f / Gfx.dev, 0x24FFFFFF);
+		VFont title = VFont.of(VFont.GEIST_BOLD, 9f);
+		VFont small = VFont.of(VFont.GEIST, 7f);
+		Icons.nav("d_shirt", px + 10, py + 8, 10f, 0xFFFFFFFF);
+		float tw = title.draw("Locker", px + 24, py + 13 - title.capHeight() / 2f, 0xFFFFFFFF);
+		small.draw("Cloaks", px + 30 + tw, py + 13 - small.capHeight() / 2f, 0x80FFFFFF);
 		String back = "Back";
-		int bw = textRenderer.getWidth(back) + 14;
+		int bw = (int) small.width(back) + 22;
 		boolean bh = over(mouseX, mouseY, px + pw - bw - 8, py + 5, bw, 16);
-		fill(px + pw - bw - 8, py + 5, px + pw - 8, py + 21, bh ? 0x40FFFFFF : 0x20FFFFFF);
-		textRenderer.drawWithShadow(back, px + pw - bw - 1, py + 9, 0xFFFFFFFF);
+		Gfx.round(px + pw - bw - 8, py + 5, bw, 16, 8f, bh ? 0x2EFFFFFF : 0x1AFFFFFF);
+		Icons.nav("d_chev_l", px + pw - bw - 4, py + 8, 10f, 0xB8FFFFFF);
+		small.draw(back, px + pw - bw + 6, py + 13 - small.capHeight() / 2f, 0xFFFFFFFF);
 		hit(px + pw - bw - 8, py + 5, bw, 16, () -> minecraft.openScreen(parent));
 
 		String uuid = Capes.ownUuid();
 		if (uuid == null) {
-			textRenderer.drawWithShadow("Sign in with a Minecraft account to wear cloaks.", px + 10, py + 40, 0xFFB4B4C0);
+			small.draw("Sign in with a Minecraft account to wear cloaks.", px + 10, py + 40, 0xB8FFFFFF);
 			return;
 		}
 		String equipped = LocalCape.equippedId(uuid);
@@ -148,19 +159,14 @@ public final class LockerScreen extends Screen {
 			LocalCape.Bundle b = i == 0 ? null : list.get(i - 1);
 			boolean worn = b == null ? equipped == null : b.id().equals(equipped);
 			boolean hov = over(mouseX, mouseY, cx, cy, card, cardH) && mouseY >= top && mouseY < bottom;
-			fill(cx, cy, cx + card, cy + cardH, hov ? 0xFF1E1E26 : 0xFF17171D);
-			if (worn) {
-				fill(cx, cy, cx + card, cy + 1, VeloMenuScreen.ACCENT);
-				fill(cx, cy + cardH - 1, cx + card, cy + cardH, VeloMenuScreen.ACCENT);
-				fill(cx, cy, cx + 1, cy + cardH, VeloMenuScreen.ACCENT);
-				fill(cx + card - 1, cy, cx + card, cy + cardH, VeloMenuScreen.ACCENT);
-			}
+			Gfx.round(cx, cy, card, cardH, 8f, worn ? 0x2BFFFFFF : hov ? 0x1FFFFFFF : 0x12FFFFFF);
+			Gfx.stroke(cx, cy, card, cardH, 8f, worn ? 1f : 1f / Gfx.dev, worn ? 0xE6FFFFFF : 0x17FFFFFF);
 			// the front of the cloak, 10 x 16 cape pixels, drawn 3x
 			int artX = cx + (card - 30) / 2;
 			int artY = cy + 6;
 			if (b == null) {
-				fill(artX, artY, artX + 30, artY + 48, 0xFF24242C);
-				textRenderer.drawWithShadow("-", artX + 13, artY + 20, 0xFF8A8A95);
+				Gfx.round(artX, artY, 30, 48, 4f, 0x14FFFFFF);
+				Icons.nav("d_x", artX + 9, artY + 18, 12f, 0x80FFFFFF);
 			} else {
 				LocalCape.Bundle bundle = b;
 				Identifier tex = CapeTextures.get("local:" + b.id() + "@" + b.file().toFile().lastModified(), () -> LocalCape.art(bundle));
@@ -170,14 +176,15 @@ public final class LockerScreen extends Screen {
 					GlStateManager.color4f(1f, 1f, 1f, 1f);
 					GuiElement.drawTexture(artX, artY, 1.0F, 1.0F, 10, 16, 30, 48, 64.0F, 32.0F);
 				} else {
-					fill(artX, artY, artX + 30, artY + 48, 0xFF24242C);
+					Gfx.round(artX, artY, 30, 48, 4f, 0x14FFFFFF);
 				}
 			}
 			String name = b == null ? "None" : LocalCape.name(b);
-			String shown = textRenderer.trim(name, card - 6);
-			textRenderer.drawWithShadow(shown, cx + (card - textRenderer.getWidth(shown)) / 2, cy + 60, worn ? 0xFFFFFFFF : 0xFFB4B4C0);
+			String shown = small.fit(name, card - 6);
+			small.draw(shown, cx + (card - small.width(shown)) / 2f, cy + 60, worn ? 0xFFFFFFFF : 0xB8FFFFFF);
 			if (worn) {
-				textRenderer.draw("worn", cx + (card - textRenderer.getWidth("worn")) / 2, cy + 70, 0xFF6A90FF, false);
+				VFont mono = VFont.of(VFont.MONO, 6f);
+				mono.draw("WORN", cx + (card - mono.width("WORN")) / 2f, cy + 71, 0x80FFFFFF);
 			}
 			if (cy >= top && cy + cardH <= bottom) {
 				String id = b == null ? null : b.id();
@@ -186,7 +193,7 @@ public final class LockerScreen extends Screen {
 		}
 		disableScissor();
 		String hint = owned == null && loading ? "Loading your Store cloaks..." : "Get more cloaks in the Store (launcher or modern Minecraft).";
-		textRenderer.draw(hint, px + 10, py + ph - 14, 0xFF8A8A95, false);
+		small.draw(hint, px + 10, py + ph - 13, 0x80FFFFFF);
 	}
 
 	@Override

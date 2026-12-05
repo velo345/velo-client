@@ -32,14 +32,13 @@ final class LegacyFeatures {
 	// ---------------------------------------------------------------- drawing helpers
 
 	static int line(Minecraft mc, String text, int x, int y, int color, boolean background) {
-		TextRenderer tr = mc.textRenderer;
-		int w = tr.getWidth(text);
-		if (background) {
-			GuiElement.fill(x, y, x + w + 6, y + 13, PANEL);
-			tr.drawWithShadow(text, x + 3, y + 3, color);
-			return w + 6;
+		int w = HudKit.width(mc, text);
+		if (background && HudKit.hasBackground()) {
+			HudKit.panel(x, y, w + 8, 15);
+			HudKit.text(mc, text, x + 4, y + 4, color);
+			return w + 8;
 		}
-		tr.drawWithShadow(text, x, y, color);
+		HudKit.text(mc, text, x, y, color);
 		return w;
 	}
 
@@ -60,7 +59,7 @@ final class LegacyFeatures {
 				return new int[] {0, 0};
 			}
 			int w = line(mc, t, x, y, TEXT, background.value);
-			return new int[] {w, background.value ? 13 : 9};
+			return new int[] {w, background.value && HudKit.hasBackground() ? 15 : 9};
 		}
 	}
 
@@ -70,7 +69,7 @@ final class LegacyFeatures {
 		private final Setting.Toggle showText = add(new Setting.Toggle("Show On HUD", true));
 
 		ToggleSprint() {
-			super("toggle-sprint", "Toggle Sprint", "PvP", "Always sprint while you walk forward - no holding Ctrl.", true, true, 0.005f, 0.94f);
+			super("toggle-sprint", "Toggle Sprint", "Utility", "Always sprint while you walk forward - no holding Ctrl.", true, true, 0.005f, 0.94f);
 		}
 
 		@Override
@@ -101,7 +100,8 @@ final class LegacyFeatures {
 		private float before = -1;
 
 		Fullbright() {
-			super("fullbright", "Fullbright", "Utility", "See in caves and at night without torches.", false, false, 0, 0);
+			super("full-bright", "Full Bright", "Visuals", "Everything as bright as daylight - caves, nights, every corner.", false, false, 0, 0);
+			was("fullbright");
 		}
 
 		@Override
@@ -126,16 +126,33 @@ final class LegacyFeatures {
 	static final class Zoom extends LegacyModule {
 		final Setting.Slider factor = add(new Setting.Slider("Zoom Amount", 2, 10, 0.5, 4, "x"));
 		final Setting.Toggle smooth = add(new Setting.Toggle("Smooth Camera", true));
+		final Setting.Toggle scroll = add(new Setting.Toggle("Scroll To Zoom", true));
+		final Setting.Key key = add(new Setting.Key("Zoom Key", org.lwjgl.input.Keyboard.KEY_C));
 		static boolean zooming;
+		static float extra = 1f;
 		private boolean smoothBefore;
 
 		Zoom() {
-			super("zoom", "Zoom", "Utility", "Hold C to zoom in, like OptiFine.", false, true, 0, 0);
+			super("zoom", "Zoom", "Utility", "Hold the zoom key (C) to narrow your view - scroll while zoomed to zoom further.", false, true, 0, 0);
+		}
+
+		/** Mouse wheel while zooming (GameMouseScrollMixin): true = the hotbar must not scroll. */
+		public static boolean scrolled(int wheel) {
+			for (LegacyModule m : Modules.all()) {
+				if (m instanceof Zoom z && z.enabled && zooming && z.scroll.value) {
+					extra = Math.max(0.5f, Math.min(4f, extra * (wheel > 0 ? 1.25f : 0.8f)));
+					return true;
+				}
+			}
+			return false;
 		}
 
 		@Override
 		public void frame(Minecraft mc) {
-			boolean down = mc.screen == null && org.lwjgl.input.Keyboard.isKeyDown(org.lwjgl.input.Keyboard.KEY_C);
+			boolean down = mc.screen == null && key.down();
+			if (!down) {
+				extra = 1f;
+			}
 			if (down != zooming) {
 				zooming = down;
 				if (smooth.value) {
@@ -161,7 +178,7 @@ final class LegacyFeatures {
 		static float fov(float fov) {
 			for (LegacyModule m : Modules.all()) {
 				if (m instanceof Zoom z && z.enabled && zooming) {
-					return (float) (fov / z.factor.value);
+					return (float) (fov / (z.factor.value * extra));
 				}
 			}
 			return fov;
@@ -172,7 +189,8 @@ final class LegacyFeatures {
 
 	static final class FpsDisplay extends TextModule {
 		FpsDisplay() {
-			super("fps", "FPS", "Your frames per second.", 0.005f, 0.01f);
+			super("fps-counter", "FPS Counter", "Shows current frames per second.", 0.005f, 0.008f);
+			was("fps");
 			enabled = true;
 		}
 
@@ -188,8 +206,15 @@ final class LegacyFeatures {
 		private boolean wasLeft;
 		private boolean wasRight;
 
+		static CpsDisplay instance;
+
+		static int leftCps() {
+			return instance == null ? 0 : instance.left.size();
+		}
+
 		CpsDisplay() {
-			super("cps", "CPS", "Clicks per second (left | right).", 0.005f, 0.05f);
+			super("cps", "CPS", "Clicks per second (left | right).", 0.005f, 0.072f);
+			instance = this;
 			enabled = true;
 		}
 
@@ -222,13 +247,13 @@ final class LegacyFeatures {
 
 	static final class Keystrokes extends LegacyModule {
 		Keystrokes() {
-			super("keystrokes", "Keystrokes", "HUD", "W A S D, mouse buttons and space on screen.", true, true, 0.005f, 0.12f);
+			super("keystrokes", "Keystrokes", "HUD", "Shows W A S D, mouse buttons and space - pressed keys light up.", true, true, 0.005f, 0.205f);
 		}
 
 		private static void key(Minecraft mc, String label, int x, int y, int w, int h, boolean down) {
-			GuiElement.fill(x, y, x + w, y + h, down ? 0xC0FFFFFF : PANEL);
-			TextRenderer tr = mc.textRenderer;
-			tr.draw(label, x + (w - tr.getWidth(label)) / 2, y + (h - 8) / 2, down ? 0xFF101014 : TEXT, !down);
+			HudKit.cap(x, y, w, h, down);
+			int tw = HudKit.width(mc, label);
+			HudKit.text(mc, label, x + (w - tw) / 2f, y + (h - 7) / 2f, down ? 0xFF101014 : TEXT, !down && HudKit.shadow());
 		}
 
 		@Override
@@ -242,7 +267,7 @@ final class LegacyFeatures {
 			int half = (3 * s + 2 * g - g) / 2;
 			key(mc, "LMB", x, y + 2 * (s + g), half, s - 4, mc.options.attackKey.isPressed());
 			key(mc, "RMB", x + half + g, y + 2 * (s + g), 3 * s + 2 * g - half - g, s - 4, mc.options.useKey.isPressed());
-			GuiElement.fill(x, y + 3 * (s + g) - 4, x + 3 * s + 2 * g, y + 3 * (s + g) + 6 - 4, mc.options.jumpKey.isPressed() ? 0xC0FFFFFF : PANEL);
+			HudKit.cap(x, y + 3 * (s + g) - 4, 3 * s + 2 * g, 10, mc.options.jumpKey.isPressed());
 			return new int[] {3 * s + 2 * g, 3 * (s + g) + 2};
 		}
 	}
@@ -251,7 +276,7 @@ final class LegacyFeatures {
 		private final Setting.Toggle facing = add(new Setting.Toggle("Show Direction", true));
 
 		Coordinates() {
-			super("coordinates", "Coordinates", "Where you are (X Y Z) and which way you face.", 0.005f, 0.30f);
+			super("coordinates", "Coordinates", "Where you are (X Y Z) and which way you face.", 0.005f, 0.80f);
 		}
 
 		@Override
@@ -271,7 +296,8 @@ final class LegacyFeatures {
 
 	static final class PingDisplay extends TextModule {
 		PingDisplay() {
-			super("ping", "Ping", "Your connection's delay to the server.", 0.005f, 0.09f);
+			super("ping-display", "Ping Display", "Shows your connection latency to the server.", 0.005f, 0.136f);
+			was("ping");
 		}
 
 		@Override
@@ -288,7 +314,7 @@ final class LegacyFeatures {
 		private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
 		Clock() {
-			super("clock", "Clock", "The real time.", 0.94f, 0.94f);
+			super("clock", "Clock", "Displays the current real-world time.", 0.94f, 0.94f);
 		}
 
 		@Override
@@ -303,7 +329,8 @@ final class LegacyFeatures {
 		private boolean wasDown;
 
 		ReachDisplay() {
-			super("reach-display", "Reach Display", "How far away your last hit landed (blocks).", 0.005f, 0.34f);
+			super("reach-display", "Reach Display", "How far away your last hit landed (blocks).", 0.005f, 0.555f);
+			category = "PvP";
 		}
 
 		@Override
@@ -330,7 +357,8 @@ final class LegacyFeatures {
 		private final Setting.Toggle showDurability = add(new Setting.Toggle("Show Durability", true));
 
 		ArmorStatus() {
-			super("armor-status", "Armor Status", "HUD", "Your armour and held item with durability.", true, true, 0.005f, 0.42f);
+			super("armor-durability", "Armor & Durability", "HUD", "Shows each equipped armor piece's durability, and your held item.", true, true, 0.925f, 0.02f);
+			was("armor-status");
 		}
 
 		@Override
@@ -367,8 +395,7 @@ final class LegacyFeatures {
 					float f = left / (float) s.getMaxDamage();
 					int color = f > 0.5f ? 0xFF6FE39A : f > 0.2f ? 0xFFFFD56A : 0xFFFF6A6A;
 					String t = String.valueOf(left);
-					mc.textRenderer.drawWithShadow(t, x + 19, y + i * 17 + 5, color);
-					w = Math.max(w, 20 + mc.textRenderer.getWidth(t));
+					w = Math.max(w, 20 + HudKit.text(mc, t, x + 19, y + i * 17 + 5, color));
 				}
 			}
 			return new int[] {w, Math.max(17, items.size() * 17)};
@@ -377,12 +404,17 @@ final class LegacyFeatures {
 
 	static final class PotionStatus extends LegacyModule {
 		PotionStatus() {
-			super("potion-status", "Potion Status", "HUD", "Active potion effects and how long they last.", true, true, 0.005f, 0.60f);
+			super("potion-timers", "Potion Effect Timers", "HUD", "Shows active potion effects with icon and remaining duration.", true, true, 0.005f, 0.625f);
+			was("potion-status");
 		}
+
+		private final Setting.Toggle icons = add(new Setting.Toggle("Show Icons", true));
+		private static final net.minecraft.resource.Identifier INVENTORY = new net.minecraft.resource.Identifier("textures/gui/container/inventory.png");
 
 		@Override
 		public int[] render(Minecraft mc, int x, int y, boolean preview) {
 			List<String> lines = new ArrayList<>();
+			List<Integer> iconIdx = new ArrayList<>();
 			if (mc.player != null) {
 				Collection<StatusEffectInstance> effects = mc.player.getStatusEffects();
 				for (StatusEffectInstance e : effects) {
@@ -394,18 +426,31 @@ final class LegacyFeatures {
 					if (e.getAmplifier() > 0) {
 						name += " " + (e.getAmplifier() + 1);
 					}
-					lines.add(name + "  §7" + StatusEffect.getDurationString(e));
+					lines.add(name + "  \u00a77" + StatusEffect.getDurationString(e));
+					iconIdx.add(type.hasIcon() ? type.getIconIndex() : -1);
 				}
 			}
 			if (lines.isEmpty() && preview) {
-				lines.add("Speed 2  §71:30");
-				lines.add("Strength  §70:45");
+				lines.add("Speed 2  \u00a771:30");
+				iconIdx.add(0);
+				lines.add("Strength  \u00a770:45");
+				iconIdx.add(4);
 			}
+			int rowH = icons.value ? 20 : 11;
+			int tx = icons.value ? 21 : 0;
 			int w = 0;
 			for (int i = 0; i < lines.size(); i++) {
-				w = Math.max(w, line(mc, lines.get(i), x, y + i * 11, TEXT, false));
+				int ry = y + i * rowH;
+				if (icons.value && iconIdx.get(i) >= 0) {
+					int idx = iconIdx.get(i);
+					GlStateManager.enableBlend();
+					GlStateManager.color4f(1f, 1f, 1f, 1f);
+					mc.getTextureManager().bind(INVENTORY);
+					GuiElement.drawTexture(x, ry, (idx % 8) * 18, 198 + (idx / 8) * 18, 18, 18, 256f, 256f);
+				}
+				w = Math.max(w, tx + line(mc, lines.get(i), x + tx, ry + (icons.value ? 5 : 0), TEXT, false));
 			}
-			return new int[] {Math.max(w, 10), Math.max(9, lines.size() * 11)};
+			return new int[] {Math.max(w, 10), Math.max(9, lines.size() * rowH)};
 		}
 	}
 
@@ -426,7 +471,10 @@ final class LegacyFeatures {
 				before = mc.options.fpsLimit;
 				mc.options.fpsLimit = (int) unfocused.value;
 			} else if (!background && before >= 0) {
-				mc.options.fpsLimit = before;
+				// only undo our own cap: a limit changed meanwhile (options screen, another mod) is kept
+				if (mc.options.fpsLimit == (int) unfocused.value) {
+					mc.options.fpsLimit = before;
+				}
 				before = -1;
 			}
 		}
@@ -434,7 +482,10 @@ final class LegacyFeatures {
 		@Override
 		protected void onToggle(boolean on) {
 			if (!on && before >= 0) {
-				Minecraft.getInstance().options.fpsLimit = before;
+				Minecraft mc = Minecraft.getInstance();
+				if (mc.options.fpsLimit == (int) unfocused.value) {
+					mc.options.fpsLimit = before;
+				}
 				before = -1;
 			}
 		}
@@ -442,9 +493,10 @@ final class LegacyFeatures {
 
 	static final class FpsBoost extends LegacyModule {
 		FpsBoost() {
-			super("fps-boost", "FPS Boost", "Performance",
+			super("performance-boost", "Performance Boost", "Performance",
 					"Turns on the video settings that cost the most FPS in PvP: fast graphics, no clouds, no entity shadows, VBOs on, smooth lighting low.",
 					false, false, 0, 0);
+			was("fps-boost");
 		}
 
 		@Override

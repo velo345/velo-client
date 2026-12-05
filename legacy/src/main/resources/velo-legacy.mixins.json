@@ -17,7 +17,19 @@
 		"ArmorLayerTintMixin",
 		"ItemInHandBlockHitMixin",
 		"FreelookMixins",
-		"GameRendererFreelookMixin"
+		"GameRendererFreelookMixin",
+		"GameGuiPvpMixin",
+		"WorldRendererOutlineMixin",
+		"ParticleManagerMixin",
+		"LowFireMixin",
+		"WorldTimeMixin",
+		"FovModifierMixin",
+		"ChatGuiMixin",
+		"HitboxMixin",
+		"ZoomScrollMixin",
+		"PauseMenuMixin",
+		"RenderTargetDirectMixin",
+		"ScreenshotDirectMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
