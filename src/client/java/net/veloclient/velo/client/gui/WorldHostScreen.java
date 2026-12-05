@@ -47,7 +47,8 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 
 	private static final String[][] REPORT_REASONS = {{"inappropriate", "Inappropriate"}, {"harassment", "Harassment"}, {"cheating", "Cheating"},
 			{"scam", "Scam"}, {"spam", "Spam"}, {"other", "Other"}};
-	private static final Map<String, Identifier> ICONS = new ConcurrentHashMap<>();
+	// per screen: the loader releases its textures 30 s after the last menu closes, a static map would keep dead ids
+	private final Map<String, Identifier> ICONS = new ConcurrentHashMap<>();
 
 	private final List<Hit> hits = new ArrayList<>();
 	private boolean joinTab;

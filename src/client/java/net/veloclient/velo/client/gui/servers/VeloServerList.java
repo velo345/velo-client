@@ -428,7 +428,7 @@ public final class VeloServerList extends ClickableWidget {
 		MenuKit.text(context, textRenderer, MenuKit.ui(lan.address()), textX, y + 29, MenuKit.TEXT_3);
 	}
 
-	private static void drawPing(DrawContext context, int x, int y, ServerCompat.State state, long ping) {
+	static void drawPing(DrawContext context, int x, int y, ServerCompat.State state, long ping) {
 		int bars;
 		int color;
 		if (state == ServerCompat.State.OFFLINE || state == ServerCompat.State.INCOMPATIBLE) {
@@ -451,7 +451,7 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	/** The server's own icon (uploaded when it changes), or vanilla's unknown-server picture. */
-	private static Identifier icon(ServerCompat.Server s) {
+	static Identifier icon(ServerCompat.Server s) {
 		byte[] bytes = s.favicon();
 		Icon icon = ICONS.get(s.raw());
 		if (bytes == null) {

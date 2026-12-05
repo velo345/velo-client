@@ -59,7 +59,7 @@ public final class VeloSkin {
 		}
 	}
 
-	private static boolean isButton(Object widget) {
+	static boolean isButton(Object widget) {
 		//? if <26.1 {
 		return widget instanceof net.minecraft.client.gui.widget.PressableWidget;
 		//?} else {
@@ -78,6 +78,23 @@ public final class VeloSkin {
 
 	public static void skin(ClickableWidget widget) {
 		SKINNED.add(widget);
+	}
+
+	/** Buttons drawn as the screen's main action (filled with the accent). */
+	private static final Set<ClickableWidget> PRIMARY = Collections.newSetFromMap(new WeakHashMap<>());
+
+	public static void primary(ClickableWidget widget) {
+		SKINNED.add(widget);
+		PRIMARY.add(widget);
+	}
+
+	/** Puts a skinned text field so that Velo's field around it fills {@code x, y, w, 20} (call after {@link #skin(Screen)}). */
+	public static void place(TextFieldWidget field, int x, int y, int w) {
+		field.setX(x + 7);
+		field.setY(y + 6);
+		field.setWidth(w - 14);
+		field.setHeight(14);
+		FIELDS.put(field, new int[] {field.getX(), field.getY()});
 	}
 
 	/** True when Velo drew {@code widget} itself (vanilla must not); text boxes get their field drawn and vanilla draws the text. */
@@ -108,14 +125,20 @@ public final class VeloSkin {
 		int width = w.getWidth();
 		int height = w.getHeight();
 		float r = Math.min(height / 2f, 7f);
-		int fill = !w.active ? 0x400E0E12 : net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0x8C141418, 0xB2262630, t);
+		boolean primary = PRIMARY.contains(w) && w.active;
+		int fill = !w.active ? 0x400E0E12 : primary
+				? net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb((MenuKit.accent() & 0x00FFFFFF) | 0xD9000000, MenuKit.accent() | 0xFF000000, t)
+				: net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0x8C141418, 0xB2262630, t);
 		VeloDraw.fillRounded(context, x, y, width, height, r, fill);
-		VeloDraw.strokeRounded(context, x, y, width, height, r, 1f, !w.active ? 0x14FFFFFF
-				: net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0x26FFFFFF, (MenuKit.accent() & 0x00FFFFFF) | 0xCC000000, t));
+		if (!primary) {
+			VeloDraw.strokeRounded(context, x, y, width, height, r, 1f, !w.active ? 0x14FFFFFF
+					: net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0x26FFFFFF, (MenuKit.accent() & 0x00FFFFFF) | 0xCC000000, t));
+		}
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		// Velo's UI font like every other Velo menu (the label's own colours / formatting don't carry over)
-		Text label = MenuKit.fit(textRenderer, MenuKit.ui(MenuKit.plainLabel(w.getMessage().getString(), "")), width - 10);
-		int color = !w.active ? MenuKit.TEXT_3 : MenuKit.TEXT;
+		Text label = MenuKit.fit(textRenderer, primary ? MenuKit.uiBold(MenuKit.plainLabel(w.getMessage().getString(), ""))
+				: MenuKit.ui(MenuKit.plainLabel(w.getMessage().getString(), "")), width - 10);
+		int color = !w.active ? MenuKit.TEXT_3 : primary ? MenuKit.onAccent() | 0xFF000000 : MenuKit.TEXT;
 		MenuKit.text(context, textRenderer, label, x + (width - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, color);
 		return true;
 	}
