@@ -151,6 +151,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		}
 		Path path = folder().resolve(packName);
 		status = "Loading " + packName + "...";
+		registerBiomes();
 		CompletableFuture.supplyAsync(() -> LoadedPack.load(path, Map.of())).whenComplete((pack, error) -> Minecraft.getInstance().execute(() -> {
 			if (token != loadToken || !isEnabled()) {
 				return;
@@ -397,5 +398,23 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 			}
 		}));
 		return fields;
+	}
+
+	/** BIOME_ constants: the vanilla biome keys' paths (their values - field names are obfuscated on older versions). */
+	private static void registerBiomes() {
+		if (!net.veloclient.velo.shaderpack.PackOptions.BIOME_IDS.isEmpty()) {
+			return;
+		}
+		java.util.List<String> paths = new java.util.ArrayList<>();
+		try {
+			for (java.lang.reflect.Field f : net.minecraft.world.level.biome.Biomes.class.getFields()) {
+				if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.get(null) instanceof net.minecraft.resources.ResourceKey<?> key) {
+					paths.add(key.identifier().getPath());
+				}
+			}
+		} catch (ReflectiveOperationException e) {
+			return;
+		}
+		net.veloclient.velo.shaderpack.PackOptions.registerBiomes(paths);
 	}
 }
