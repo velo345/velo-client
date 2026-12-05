@@ -25,7 +25,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Tester reports in YouTrack (velo-client.youtrack.cloud, project VELO - set up by tools/youtrack/setup.py): every report
+ * Tester reports in YouTrack (youtrack.velo-client.com: bugs and crashes in project VELO, suggestions and feature
+ * requests in IDEA - both set up by tools/youtrack/setup.py): every report
  * from the Tester window becomes an issue with its screenshots, videos and logs attached; its state and public comments
  * come back to the tester's window, and their replies go in as comments. The token (YOUTRACK_TOKEN) stays on this
  * server - the launcher never sees it.
@@ -37,6 +38,11 @@ final class YouTrack {
 	/** What people open (links in the owner's Results): the API may go to a local address on the same machine. */
 	private static final String PUBLIC = envOr("YOUTRACK_PUBLIC_URL", BASE).replaceAll("/+$", "");
 	private static final String PROJECT = envOr("YOUTRACK_PROJECT", "VELO");
+	/**
+	 * Suggestions and feature requests go to their own project (IDEA, same Velo fields - tools/youtrack/setup.py); bugs
+	 * and crashes stay in {@link #PROJECT}. Set YOUTRACK_IDEA_PROJECT to the bug project to keep everything in one.
+	 */
+	private static final String IDEAS = envOr("YOUTRACK_IDEA_PROJECT", "IDEA");
 	/** Everything is assigned to the owner (login), so it all shows up in "Assigned to me". */
 	private static final String ASSIGNEE = envOr("YOUTRACK_ASSIGNEE", "admin");
 
@@ -51,7 +57,7 @@ final class YouTrack {
 	}
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 
-	private static volatile String projectId;
+	private static final Map<String, String> PROJECT_IDS = new ConcurrentHashMap<>();
 	private static final Map<String, String> TAGS = new ConcurrentHashMap<>();
 
 	private YouTrack() {
@@ -82,7 +88,7 @@ final class YouTrack {
 			throws IOException {
 		JsonObject body = new JsonObject();
 		JsonObject project = new JsonObject();
-		project.addProperty("id", projectId());
+		project.addProperty("id", projectId(projectFor(enums.get("Type"))));
 		body.add("project", project);
 		body.addProperty("summary", summary);
 		body.addProperty("description", description);
@@ -170,7 +176,13 @@ final class YouTrack {
 	static String createRaw(String summary, String description, List<JsonObject> fieldList, List<String> tags) throws IOException {
 		JsonObject body = new JsonObject();
 		JsonObject project = new JsonObject();
-		project.addProperty("id", projectId());
+		String type = null;
+		for (JsonObject f : fieldList) {
+			if ("Type".equals(f.get("name").getAsString()) && f.has("value") && f.get("value").isJsonObject()) {
+				type = f.getAsJsonObject("value").get("name").getAsString();
+			}
+		}
+		project.addProperty("id", projectId(projectFor(type)));
 		body.add("project", project);
 		body.addProperty("summary", summary.length() > 250 ? summary.substring(0, 250) : summary);
 		body.addProperty("description", description);
@@ -402,7 +414,8 @@ final class YouTrack {
 		if (System.currentTimeMillis() - openCachedAt < 120_000) {
 			return openCache;
 		}
-		String q = URLEncoder.encode("project: " + PROJECT + " #Unresolved sort by: updated desc", StandardCharsets.UTF_8);
+		String projects = IDEAS.equals(PROJECT) ? PROJECT : PROJECT + ", " + IDEAS;
+		String q = URLEncoder.encode("project: " + projects + " #Unresolved sort by: updated desc", StandardCharsets.UTF_8);
 		List<OpenIssue> out = new ArrayList<>();
 		for (JsonElement el : call("GET", "issues?fields=idReadable,summary,updated,customFields(name,value(name))&$top=1000&query=" + q, null)
 				.getAsJsonArray()) {
@@ -431,18 +444,26 @@ final class YouTrack {
 	/** First line of a tester's comment (so it reads as theirs in YouTrack and can be told apart here). */
 	static final String TESTER_MARK = "🧪 ";
 
-	private static String projectId() throws IOException {
-		String id = projectId;
+	/** The project a new issue of this Type goes to: suggestions / feature requests to IDEA, everything else to VELO. */
+	static String projectFor(String type) {
+		return "Suggestion".equals(type) || "Feature Request".equals(type) ? IDEAS : PROJECT;
+	}
+
+	private static String projectId(String shortName) throws IOException {
+		String id = PROJECT_IDS.get(shortName);
 		if (id == null) {
 			for (JsonElement p : call("GET", "admin/projects?fields=id,shortName&$top=100", null).getAsJsonArray()) {
-				if (PROJECT.equals(p.getAsJsonObject().get("shortName").getAsString())) {
+				if (shortName.equals(p.getAsJsonObject().get("shortName").getAsString())) {
 					id = p.getAsJsonObject().get("id").getAsString();
 				}
 			}
 			if (id == null) {
-				throw new IOException("YouTrack project " + PROJECT + " not found");
+				if (!shortName.equals(PROJECT)) {
+					return projectId(PROJECT); // no suggestions project (yet): keep them with the bugs
+				}
+				throw new IOException("YouTrack project " + shortName + " not found");
 			}
-			projectId = id;
+			PROJECT_IDS.put(shortName, id);
 		}
 		return id;
 	}

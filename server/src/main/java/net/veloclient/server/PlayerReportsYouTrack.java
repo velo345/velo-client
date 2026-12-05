@@ -224,14 +224,31 @@ final class PlayerReportsYouTrack {
 	 * The player's setup as tags: graphics API from the log, Sodium / Iris / Essential / other mods from the mod list,
 	 * crash telemetry. Lets YouTrack filter e.g. "tag: vulkan Type: Crash".
 	 */
+	/**
+	 * "vulkan" / "opengl" from what the game itself says it renders with - never from any mention of the word: "Failed
+	 * to load Vulkan loader" or a VulkanMod mixin target in the log of an OpenGL game tagged Intel HD crashes "vulkan"
+	 * (VELO-113). Null when the report doesn't say.
+	 */
+	static String backend(String log, String sys) {
+		if (log.contains("backend Vulkan") || java.util.regex.Pattern.compile("Initializing ImmediatelyFast .* with Vulkan ").matcher(log).find()
+				|| sys.contains("(Vulkan") || log.contains("VulkanMod ==")) {
+			return "vulkan";
+		}
+		if (log.contains("OpenGL Renderer:") || java.util.regex.Pattern.compile("Initializing ImmediatelyFast .* with OpenGL ").matcher(log).find()
+				|| java.util.regex.Pattern.compile("Backend API: .* GL version ").matcher(log).find() || sys.contains("(OpenGL")
+				|| log.contains("Problematic frame:") && java.util.regex.Pattern.compile("\\[(ig\\w*icd|nvoglv|atio6|atig6|opengl32)").matcher(log).find()) {
+			return "opengl";
+		}
+		return null;
+	}
+
 	private static List<String> setupTags(ReportService.Report r) {
 		List<String> tags = new ArrayList<>();
 		String log = (r.log == null ? "" : r.log) + "\n" + (r.crash == null ? "" : r.crash);
 		String sys = r.system == null ? "" : r.system.toString();
-		if (log.contains("Vulkan") || sys.contains("Vulkan") || log.contains("vulkan")) {
-			tags.add("vulkan");
-		} else if (log.contains("OpenGL") || sys.contains("OpenGL") || log.contains("GL version")) {
-			tags.add("opengl");
+		String backend = backend(log, sys);
+		if (backend != null) {
+			tags.add(backend);
 		}
 		List<String> mods = r.mods == null ? List.of() : r.mods;
 		String all = String.join("\n", mods).toLowerCase(java.util.Locale.ROOT) + "\n" + log.toLowerCase(java.util.Locale.ROOT);
