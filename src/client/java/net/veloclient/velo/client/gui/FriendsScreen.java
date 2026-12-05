@@ -599,7 +599,8 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		// header: the title on the left, Leave on the same line at the right
 		int leaveW = VeloUi.pillWidth("Leave party", 3);
 		context.drawTextWithShadow(this.textRenderer, "PARTY  " + members.size() + "/8", x + 10, y + 3, theme.text());
-		hits.add(VeloUi.pill(context, x + width - 8 - leaveW, y, leaveW, 16, "Leave party", 3, mouseX, mouseY,
+		// left of the panel's close cross (top right), never under it
+		hits.add(VeloUi.pill(context, x + width - 36 - leaveW, y + 1, leaveW, 16, "Leave party", 3, mouseX, mouseY,
 				() -> report(SocialClient.partyLeave(), "You left the party")));
 		y += 22;
 		// Opt-in extras, off for every new party (your live position on the party's maps, voice, and - leader - asking

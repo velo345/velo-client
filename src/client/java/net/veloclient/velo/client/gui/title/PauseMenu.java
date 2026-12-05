@@ -576,7 +576,9 @@ public final class PauseMenu {
 		cy = serverCard(context, renderer, cardX, cy, cardW);
 		cy += 8;
 		int beforeToggles = cy;
-		cy = togglesCard(context, renderer, cardX, cy, cardW, mouseX, mouseY, height - top);
+		// the people card below keeps room for its heading and a row: the toggles give up a row or two for it
+		int peopleRoom = peopleWanted() ? 58 : 0;
+		cy = togglesCard(context, renderer, cardX, cy, cardW, mouseX, mouseY, height - top - peopleRoom);
 		if (cy < beforeToggles && !recordWidgets.isEmpty()) {
 			// No room for the toggles: the recording buttons get a slim card of their own.
 			cy = beforeToggles;
@@ -832,6 +834,19 @@ public final class PauseMenu {
 		}
 	}
 
+	/** Anyone for the people card: a party, an invite to one, or a friend online. */
+	private static boolean peopleWanted() {
+		if (SocialClient.party() != null || !SocialClient.partyInvites().isEmpty()) {
+			return true;
+		}
+		for (SocialClient.Friend friend : SocialClient.friends()) {
+			if (friend.online) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** One row of the people card. */
 	private record Person(String uuid, String name, String status, int dot, String pill, Runnable open, Runnable act) {
 	}
@@ -899,6 +914,12 @@ public final class PauseMenu {
 		int partyHead = inParty.isEmpty() ? 0 : 16;
 		int othersHead = others.isEmpty() ? 0 : 16;
 		int rows = Math.max(0, (room - partyHead - othersHead - (inParty.isEmpty() || others.isEmpty() ? 0 : 6)) / rowH);
+		if (rows < 2 && !inParty.isEmpty() && !others.isEmpty()) {
+			// room for one section only: the party
+			others.clear();
+			othersHead = 0;
+			rows = Math.max(0, (room - partyHead) / rowH);
+		}
 		rows = Math.min(rows, PEOPLE_MAX);
 		if (rows < 1) {
 			hidePeople(0);
