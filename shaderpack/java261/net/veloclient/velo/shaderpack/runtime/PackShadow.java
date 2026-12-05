@@ -130,7 +130,9 @@ final class PackShadow {
 	String[] sources(String wrappedVertex, boolean cutout) {
 		// the pack's clip position is GL's: Velo's Vulkan maps GL depth itself, so the wrapper's own remap goes
 		String vertex = wrappedVertex.replace("    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n", "");
-		return new String[] {vertex, cutout ? TerrainWrapper.wrapFragmentAlphaTest(program.fragment()) : program.fragment()};
+		String fragment = cutout ? TerrainWrapper.wrapFragmentAlphaTest(program.fragment()) : program.fragment();
+		// a geometry stage (.gsh) between them: Velo's Vulkan terrain runs all three
+		return program.geometry() == null ? new String[] {vertex, fragment} : new String[] {vertex, fragment, program.geometry()};
 	}
 
 	TranslatedProgram program() {

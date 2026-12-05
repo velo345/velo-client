@@ -20,6 +20,11 @@ public final class ShaderCompiler implements AutoCloseable {
 		return compile(glsl, vertex ? Shaderc.shaderc_vertex_shader : Shaderc.shaderc_fragment_shader, name);
 	}
 
+	/** A geometry shader's SPIR-V (shader packs' .gsh). */
+	public ByteBuffer compileGeometry(String glsl, String name) {
+		return compile(glsl, Shaderc.shaderc_geometry_shader, name);
+	}
+
 	/** A compute shader's SPIR-V (shader packs' compute programs). */
 	public ByteBuffer compileCompute(String glsl, String name) {
 		return compile(glsl, Shaderc.shaderc_compute_shader, name);

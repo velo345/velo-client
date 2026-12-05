@@ -155,6 +155,8 @@ final class VkPipelines {
 		private int pushBytes;
 		private long vertexModule;
 		private long fragmentModule;
+		/** Shader packs' geometry stage, or 0. */
+		private long geometryModule;
 		// the one or two target formats a pipeline is actually used with
 		private long[] variantKeys = new long[2];
 		private long[] variants = new long[2];
@@ -340,10 +342,22 @@ final class VkPipelines {
 	 */
 	Compiled custom(RenderPipeline state, String vertex, String fragment, List<String> inputs, Attribute[] attributes, int stride,
 			int pushBytes, String name) {
+		return custom(state, vertex, null, fragment, inputs, attributes, stride, pushBytes, name);
+	}
+
+	/** With a geometry stage ({@code geometry} may be null; shader packs' .gsh). */
+	Compiled custom(RenderPipeline state, String vertex, String geometry, String fragment, List<String> inputs, Attribute[] attributes,
+			int stride, int pushBytes, String name) {
+		if (geometry != null && !core.geometryShader) {
+			throw new IllegalStateException("This graphics card has no geometry shaders (" + name + ")");
+		}
 		Compiled compiled = new Compiled(state);
-		ShaderTranslator.Program program = ShaderTranslator.translate(vertex, fragment, id -> null, Map.of(), inputs);
+		ShaderTranslator.Program program = ShaderTranslator.translate(vertex, geometry, fragment, id -> null, Map.of(), inputs);
 		compiled.vertexModule = module(program.vertex(), true, name + ".vsh");
 		compiled.fragmentModule = module(program.fragment(), false, name + ".fsh");
+		if (program.geometry() != null) {
+			compiled.geometryModule = module(program.geometry(), 2, name + ".gsh");
+		}
 		compiled.attributes = attributes;
 		compiled.stride = stride;
 		compiled.pushBytes = pushBytes;
@@ -353,7 +367,12 @@ final class VkPipelines {
 	}
 
 	private long module(String glsl, boolean vertex, String name) {
-		String key = hash((vertex ? "v" : "f") + glsl);
+		return module(glsl, vertex ? 0 : 1, name);
+	}
+
+	/** {@code stage}: 0 vertex, 1 fragment, 2 geometry. */
+	private long module(String glsl, int stage, String name) {
+		String key = hash((stage == 0 ? "v" : stage == 1 ? "f" : "g") + glsl);
 		Long known = modules.get(key);
 		if (known != null) {
 			return known;
@@ -370,7 +389,7 @@ final class VkPipelines {
 		} catch (IOException ignored) {
 		}
 		if (code == null) {
-			code = compiler.compile(glsl, vertex, name);
+			code = stage == 2 ? compiler.compileGeometry(glsl, name) : compiler.compile(glsl, stage == 0, name);
 			try {
 				byte[] bytes = new byte[code.remaining()];
 				code.duplicate().get(bytes);
@@ -429,7 +448,8 @@ final class VkPipelines {
 				VkDescriptorSetLayoutBinding.Buffer entries = VkDescriptorSetLayoutBinding.calloc(count, stack);
 				for (int i = 0; i < count; i++) {
 					entries.get(i).binding(i).descriptorType(type(bindings[i].kind())).descriptorCount(1)
-							.stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
+							.stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+									| (compiled.geometryModule != 0 ? VK_SHADER_STAGE_GEOMETRY_BIT : 0));
 				}
 				info.pBindings(entries);
 			}
@@ -489,10 +509,13 @@ final class VkPipelines {
 	private long createVariant(Compiled compiled, int[] colorFormats, int depthFormat) {
 		RenderPipeline pipeline = compiled.info;
 		try (MemoryStack stack = stackPush()) {
-			VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
+			VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(compiled.geometryModule != 0 ? 3 : 2, stack);
 			ByteBuffer main = stack.UTF8("main");
 			stages.get(0).sType$Default().stage(VK_SHADER_STAGE_VERTEX_BIT).module(compiled.vertexModule).pName(main);
 			stages.get(1).sType$Default().stage(VK_SHADER_STAGE_FRAGMENT_BIT).module(compiled.fragmentModule).pName(main);
+			if (compiled.geometryModule != 0) {
+				stages.get(2).sType$Default().stage(VK_SHADER_STAGE_GEOMETRY_BIT).module(compiled.geometryModule).pName(main);
+			}
 
 			VkPipelineVertexInputStateCreateInfo vertexInput = VkPipelineVertexInputStateCreateInfo.calloc(stack).sType$Default();
 			if (compiled.attributes.length > 0) {

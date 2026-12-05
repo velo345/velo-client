@@ -30,7 +30,7 @@ public final class ShaderTranslator {
 	 */
 	public record Program(String vertex, String fragment, Map<String, Integer> uniformBlocks, Map<String, Integer> samplers,
 			Set<String> texelBuffers, Set<String> cubeSamplers, Map<String, Integer> vertexInputs, Set<String> floatInputs,
-			Set<String> storageImages, Set<String> storageBuffers, Set<String> volumeSamplers) {
+			Set<String> storageImages, Set<String> storageBuffers, Set<String> volumeSamplers, String geometry) {
 	}
 
 	/** A compute shader (shader packs): {@code samplers} also holds its storage images, {@code uniformBlocks} its storage blocks. */
@@ -66,7 +66,17 @@ public final class ShaderTranslator {
 	 */
 	public static Program translate(String vertex, String fragment, Function<String, String> includes, Map<String, String> defines,
 			List<String> vertexInputs) {
+		return translate(vertex, null, fragment, includes, defines, vertexInputs);
+	}
+
+	/**
+	 * With a geometry stage between ({@code geometry} may be null): its interfaces keep the locations they give (shader
+	 * packs' translated sources), and it, not the vertex stage, maps the clip depth to Vulkan's.
+	 */
+	public static Program translate(String vertex, String geometry, String fragment, Function<String, String> includes,
+			Map<String, String> defines, List<String> vertexInputs) {
 		String vs = splitSamplers(expand(vertex, includes, new HashSet<>()));
+		String gs = geometry == null ? null : splitSamplers(VERSION.matcher(expand(geometry, includes, new HashSet<>())).replaceAll(""));
 		String fs = splitSamplers(expand(fragment, includes, new HashSet<>()));
 		Map<String, Integer> blocks = new LinkedHashMap<>();
 		Map<String, Integer> samplers = new LinkedHashMap<>();
@@ -76,7 +86,7 @@ public final class ShaderTranslator {
 		Set<String> storage = new HashSet<>();
 		Set<String> volumes = new HashSet<>();
 		int[] binding = {0};
-		for (String source : new String[] {vs, fs}) {
+		for (String source : gs == null ? new String[] {vs, fs} : new String[] {vs, gs, fs}) {
 			collect(source, binding, blocks, samplers, texelBuffers, cubeSamplers, images, storage, volumes);
 		}
 		Map<String, Integer> inputs = new LinkedHashMap<>();
@@ -95,11 +105,20 @@ public final class ShaderTranslator {
 		fs = numberVaryings(fs, false, inputs, varyings);
 		vs = bind(vs, blocks, samplers);
 		fs = bind(fs, blocks, samplers);
+		if (gs != null) {
+			gs = header(defines) + GEOMETRY_EMIT + bind(gs, blocks, samplers);
+			return new Program(header(defines) + vs, header(defines) + fs, blocks, samplers, texelBuffers, cubeSamplers, inputs, floatInputs,
+					images, storage, volumes, gs);
+		}
 		vs = vs.replaceFirst("void[ \\t\\r\\n]+main[ \\t\\r\\n]*\\([ \\t\\r\\n]*(?:void)?[ \\t\\r\\n]*\\)", "void velo_vk_main()")
 				+ "\nvoid main() {\n    velo_vk_main();\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";
 		return new Program(header(defines) + vs, header(defines) + fs, blocks, samplers, texelBuffers, cubeSamplers, inputs, floatInputs,
-				images, storage, volumes);
+				images, storage, volumes, null);
 	}
+
+	/** Every vertex a geometry stage emits gets Vulkan's clip depth (0..w), as the vertex stage does without one. */
+	private static final String GEOMETRY_EMIT = "void velo_vk_emit() {\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n"
+			+ "    EmitVertex();\n}\n#define EmitVertex() velo_vk_emit()\n";
 
 	/** A shader pack's compute program: bindings numbered by name like {@link #translate}'s, set 0. */
 	public static Compute translateCompute(String source) {
