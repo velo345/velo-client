@@ -46,8 +46,28 @@ public final class PackOptions {
 	/** Render stage name (without the {@code MC_RENDER_STAGE_} prefix) -> value of the {@code renderStage} uniform. */
 	public static final Map<String, Integer> RENDER_STAGES;
 
-	/** Vanilla biome (Biomes field name, i.e. the id path upper-cased) -> the number of its BIOME_ constant. */
+	/** Vanilla biome (its id path upper-cased) -> the number of its BIOME_ constant; filled by {@link #registerBiomes}. */
 	public static final Map<String, Integer> BIOME_IDS;
+	private static final Map<String, Integer> BIOMES = new java.util.concurrent.ConcurrentHashMap<>();
+	private static Map<String, String> ENV;
+
+	/**
+	 * Biome constants for in(biome, BIOME_X) and #if biome tests: the runtime passes the vanilla biome id paths once, numbered
+	 * in that order (the biome uniform uses the same numbers). This class stays free of game classes (offline tools).
+	 */
+	public static synchronized void registerBiomes(List<String> paths) {
+		if (!BIOMES.isEmpty()) {
+			return;
+		}
+		for (String path : paths) {
+			String name = path.toUpperCase(Locale.ROOT);
+			if (!BIOMES.containsKey(name)) {
+				int id = BIOMES.size();
+				BIOMES.put(name, id);
+				ENV.put("BIOME_" + name, String.valueOf(id));
+			}
+		}
+	}
 
 	static {
 		Map<String, String> env = new LinkedHashMap<>();
@@ -72,24 +92,12 @@ public final class PackOptions {
 			env.put("MC_RENDER_STAGE_" + names[i], String.valueOf(i));
 		}
 		RENDER_STAGES = Collections.unmodifiableMap(stages);
-		// biome constants for in(biome, BIOME_X) and #if biome tests: the vanilla biomes, numbered in declaration order
-		// (the biome uniform uses the same numbers), plus the precipitation values of biome_precipitation
-		Map<String, Integer> biomes = new LinkedHashMap<>();
-		try {
-			// the keys' values, not the field names: field names are obfuscated on older versions
-			for (java.lang.reflect.Field f : net.minecraft.world.level.biome.Biomes.class.getFields()) {
-				if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.get(null) instanceof net.minecraft.resources.ResourceKey<?> key) {
-					biomes.putIfAbsent(key.identifier().getPath().toUpperCase(Locale.ROOT), biomes.size());
-				}
-			}
-		} catch (ReflectiveOperationException | LinkageError e) {
-			// offline tools without the game on the class path: no biome constants
-		}
-		biomes.forEach((name, id) -> env.put("BIOME_" + name, String.valueOf(id)));
-		BIOME_IDS = Collections.unmodifiableMap(biomes);
 		env.put("PPT_NONE", "0");
 		env.put("PPT_RAIN", "1");
 		env.put("PPT_SNOW", "2");
+		ENV = env;
+		BIOME_IDS = Collections.unmodifiableMap(BIOMES);
+		// a view: biome constants registered later (registerBiomes) show up in it
 		ENVIRONMENT = Collections.unmodifiableMap(env);
 	}
 

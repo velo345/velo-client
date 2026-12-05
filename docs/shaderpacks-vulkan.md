@@ -226,8 +226,18 @@ Per-pack state after round 5 (26.2, `r5i` + `r5h`; mobs/lake scene and a rain sc
 | Bliss | READY | blue leaves, black mobs | the SSS (subsurface) path: leaves and entities are its SSS materials |
 | Chocapic13 | - | - | no official Modrinth file, skipped |
 
-Not verified in game yet (the owner started playing, the session was stopped): biome uniforms, the 26.3 2D raw-texture
-upload, and the Nostalgia/Vanilla Plus/Kappa A/B (`plan-r5j`: `pack=Nostalgia+sys=velo.packNoSizeBuffer` etc.).
+RRe36 regression (Nostalgia red, Vanilla Plus grey, Kappa white; `r5j`): **not** size.buffer, the shadowcomp skip or the
+quad - each switch alone gives the same picture (`plan-r5j`, `pack=Nostalgia+sys=velo.packNoSizeBuffer` etc.). The
+translator is not it either: CoverageTool `--dump` of Nostalgia with the r5c-era translator (d8c8ef44) and HEAD differs
+only in the quad, the PPT_ defines and velo_FragCoord. So it is in the runtime between r5c and r5i (storage-buffer /
+geometry plumbing, the VeloShadersVk* mixins, the PackGpu merge). Both packs bind `texture.<stage>.colortexN =
+minecraft:textures/environment/clouds.png` (resource-location textures) - a first thing to look at. Next: bisect with
+jars from b7cfcfb5 / 22b3c9f5 / ea646b83 in one session (`multi.sh` takes several jars).
+Photon (`r5j`, view 3@deferred4): deferred4's second output (colortex3) holds a lit sky and terrain, so the black comes
+later (colortex0 path / exposure in composite4) - next view: 0@composite1, 5@composite4.
+
+Not verified in game yet: biome uniforms (registered from the runtime, `PackOptions.registerBiomes`; the class stays free
+of game classes for the offline tools) and the 26.3 2D raw-texture upload.
 
 ### Round 4 (2026-12-05) - what changed, what the bench showed
 
