@@ -1150,6 +1150,22 @@
 	-fx-font-weight: bold;
 }
 
+.button.signin-switch, .button.signin-switch:hover, .button.signin-switch:pressed, .button.signin-switch:focused {
+	-fx-background-color: transparent;
+	-fx-border-color: transparent;
+	-fx-border-width: 0;
+	-fx-effect: null;
+	-fx-text-fill: derive(-velo-text, -35%);
+	-fx-font-size: 12px;
+	-fx-padding: 2 6 2 6;
+	-fx-cursor: hand;
+}
+
+.button.signin-switch:hover {
+	-fx-text-fill: -velo-text;
+	-fx-underline: true;
+}
+
 /* ---- Profile workspace: pack tabs ---- */
 
 .pack-toolbar {

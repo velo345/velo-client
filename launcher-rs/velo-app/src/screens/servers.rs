@@ -253,7 +253,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
                 return;
             };
             if app.session().is_none() {
-                app.begin_sign_in(ui);
+                app.ask_sign_in(ui, "Sign in to join servers.");
                 return;
             }
             crate::launch::launch(&app, ui, instance, Some(server.address()), crate::launch::Widgets { trigger: connect, progress, status });

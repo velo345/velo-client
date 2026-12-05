@@ -1038,15 +1038,20 @@ impl App {
         );
     }
 
-    /// `beginSignIn`.
+    /// `beginSignIn`: the player pressed a sign-in button - the browser opens at once.
     pub fn begin_sign_in(self: &Rc<Self>, ui: &mut Ui) {
         screens::account::sign_in::begin(self, ui);
+    }
+
+    /// The launcher needs an account for something the player did: the sign-in dialog asks first (one button).
+    pub fn ask_sign_in(self: &Rc<Self>, ui: &mut Ui, why: &str) {
+        screens::account::sign_in::ask(self, ui, why);
     }
 
     /// `requireSignedIn`: a session good for a game, refreshed when needed.
     pub fn require_signed_in(self: &Rc<Self>, ui: &mut Ui, action: Rc<dyn Fn(&mut Ui, MinecraftSession)>) {
         let Some(session) = self.session() else {
-            self.begin_sign_in(ui);
+            self.ask_sign_in(ui, "Sign in to play.");
             return;
         };
         if !session.too_short_for_game() {
@@ -1076,7 +1081,7 @@ impl App {
                         if retry {
                             app.require_signed_in(ui, action);
                         } else {
-                            app.begin_sign_in(ui);
+                            app.ask_sign_in(ui, "Your sign-in expired - sign in again.");
                         }
                     }
                 }

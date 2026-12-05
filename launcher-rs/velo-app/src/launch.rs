@@ -69,7 +69,7 @@ pub fn play_current(app: &Rc<App>, ui: &mut Ui, trigger: NodeId, progress: NodeI
         return;
     };
     if app.session().is_none() {
-        app.begin_sign_in(ui);
+        app.ask_sign_in(ui, "Sign in to play.");
         return;
     }
     let server = app.home_server_for(&target);
