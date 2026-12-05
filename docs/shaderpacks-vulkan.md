@@ -110,7 +110,7 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 |---|---|---|---|
 | 26.2 | vanilla Vulkan | yes | everything in this doc |
 | 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water and shadow programs (shaders-allvk2, not run in game yet); entity/hand/sky/weather/particle programs not yet (the game draws those) |
-| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | screen passes (composite/deferred/final, shaders-allvk2, not run in game yet); refused without Velo's Vulkan; terrain/shadow/entity programs not wired |
+| 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | screen passes only (composite/deferred/final, shaders-allvk2, not run in game yet). Terrain/shadow/entity programs aren't wired, so a real pack is refused unless Run Partial Packs is on, and then its G-buffer inputs are empty. Refused without Velo's Vulkan |
 | 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | no | no (Velo-VK has the MRT/float extension; the runtime isn't ported - Yarn names) |
 | 1.21.1-1.21.10 | VulkanMod mode only | no | no |
 
@@ -126,7 +126,10 @@ Below 26.2 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) explain
   sources), sizes matrix varyings, splits `uniform sampler2D a, b;`, and its main wrapper is `velo_vk_main` (packs already
   have a `velo_main`). Screen passes of 11 packs through ShaderTranslator + Velo-VK's shaderc options: 131/137 compile; the
   6 failures are translator-side (Bliss sunVec redefinition / precision overload, Photon struct varyings overlapping
-  locations, Nostalgia textureGather on a shadow sampler, SDV composite11 texCoord) and fail on 26.2's path too.
+  locations, Nostalgia textureGather on a shadow sampler, SDV composite11 texCoord): the current CoverageTool (26.2 path)
+  fails on the same 6 with the same errors (checked 2026-12-05; the cov-*.txt files in velo-shaders-work/out are older).
+  Vanilla 26.1 + Sodium 0.8 + Velo core shaders: old vs new ShaderTranslator output identical apart from the main rename
+  (32 pairs). Pack screen passes declare at most 18 descriptors (push-descriptor limit is usually 32).
 - 26.1 runtime = the shared tree Synced into `build/generated/shaderpack261` with `shaderpack/renames-26.1.txt`: 26.2-only
   types (GpuFormat, BindGroupLayout, ColorTargetState, RenderPipeline builder, GpuDevice/RenderSystem/CommandEncoder/
   RenderPass calls, MappableRingBuffer mapping) point at stand-ins in `shaderpack/java261/.../runtime/compat` that run on
