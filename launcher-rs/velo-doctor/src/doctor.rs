@@ -125,6 +125,8 @@ fn is_static(issue: &Issue) -> bool {
                 | "since-last-good"
                 | "sudden-exit"
                 | "gpu-driver-crash"
+                | "intel-minimized-crash"
+                | "cds-archive-crash"
                 | "native-oom"
                 | "fabric-cache"
                 | "mod-file-gone"
