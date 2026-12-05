@@ -795,8 +795,10 @@ public abstract class VeloWindow extends Screen {
 
 	/** Glass header: the Velo icon, the title in Geist, and the tabs as pills (the active one white, gliding over). */
 	private void renderGlassHeader(DrawContext context, int mouseX, int mouseY, int alpha, String[] tabs) {
+		// logo, title capitals and tab pills share one centre line: the header's middle (measured on screen 2026-12-05 -
+		// the capitals sat 3.5 px above the logo's centre)
 		int logo = 14;
-		int ly = windowY + (HEADER_HEIGHT - logo) / 2 + 1;
+		int ly = windowY + (HEADER_HEIGHT - logo) / 2;
 		int gs = net.veloclient.velo.client.util.ClientCompat.guiScale();
 		Identifier tex = net.veloclient.velo.client.gui.drawer.CrispIcons.get(LOGO, logo * gs);
 		if (tex != null) {
@@ -810,9 +812,14 @@ public abstract class VeloWindow extends Screen {
 		Text title = net.veloclient.velo.client.gui.title.MenuKit.title13(this.title.getString());
 		int tx = windowX + PADDING + logo + 7;
 		int titleY = windowY + (HEADER_HEIGHT - 10) / 2 + 1;
+		// Geist 13's capitals sit high in the line: 2.5 px down, snapped to whole screen pixels so the text stays crisp
+		float drop = Math.round(2.5f * gs) / (float) gs;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(0f, drop);
 		net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
 				net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, title, windowWidth - PADDING * 2 - 60), tx, titleY,
 				VeloUi.withAlpha(0xFFFFFFFF, alpha));
+		context.getMatrices().popMatrix();
 		if (tabs == null || tabs.length == 0) {
 			tabX = new int[0];
 			return;

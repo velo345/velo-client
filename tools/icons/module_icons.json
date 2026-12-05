@@ -378,6 +378,11 @@
 			"name": "Chat Layout",
 			"group": "Core",
 			"path": "M14 10a2 2 0 0 1-2 2H6l-3 3V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z M18 12v10 M13 17h10 M16 14l2-2 2 2 M16 20l2 2 2-2 M15 15l-2 2 2 2 M21 15l2 2-2 2"
+		},
+		"voice-chat": {
+			"name": "Voice Chat",
+			"group": "Core",
+			"path": "M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z M3 11a9 9 0 1 1 18 0 M21 11v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z M21 16v2a4 4 0 0 1-4 4h-5"
 		}
 	}
 }
