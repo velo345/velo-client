@@ -151,14 +151,16 @@ Worktree `velo-shaders2`, branch `shaders-r4` (from merge-dec1). Runs `r4a`..`r4
 - **Complementary water missing since round 3 (OPEN)**: its water is discarded by the volumetric-cloud test
   `pow2(gaux2.a) * far < lViewPos`. With the old reversed-Z `gl_FragCoord.z` (`-Dvelo.packMcFragDepth=true`) lViewPos
   was ~0, so the test never fired - the water "worked" by accident; with the correct GL depth it fires because the
-  water reads `gaux2.a` ~0.2-0.5 although deferred1 writes 1.0 there. Facts so far: deferred1 really computes 1.0
-  (debug copy writing it to colortex0); a copy whose deferred1 writes a constant 0.75 into gaux2.a still reads
-  ~0.35-0.46 in the water (= what composite1 writes into gaux2.a, `vlFactorM`); `-Dvelo.packTrace=true` (frame 300
-  order log) shows deferred1 running before the water and the water binding the side deferred1 wrote;
-  `-Dvelo.fullPassBarriers=true` changes nothing; offline reflection (`tools/reflect/ReflectOrder.java` in the work
-  dir) shows deferred1's outputs in location order. Next: make `view=<buf>@<pass>` able to show alpha and look at
-  colortex5's alpha after deferred1 and at the water; check the "level" view really shows the water's own output
-  (one debug run showed a B channel the debug shader never wrote - the water may not draw at all).
+  water seems to read `gaux2.a` ~0.2-0.5 although deferred1 writes 1.0 there. Facts: deferred1 really computes 1.0
+  (debug copy writing it to colortex0); the water does draw (a debug copy painted its colour over the whole lake);
+  `-Dvelo.packTrace=true` (frame 300 order log) shows deferred1 running before the water and the water binding the
+  side deferred1 wrote; `-Dvelo.fullPassBarriers=true` changes nothing; offline reflection
+  (`tools/reflect/ReflectOrder.java` in the work dir) shows deferred1's outputs in location order. Unexplained, and
+  maybe a bad measurement: a copy whose deferred1 writes a constant 0.75 seemed to read ~0.35-0.46 in the water, but
+  that pixel's G and B channels do not match what the debug shader writes there, so it may not be the water's output.
+  Next, first verify the measurement: a debug water output with a constant, unmistakable colour, and make
+  `view=<buf>@<pass>` show alpha (colortex5's alpha after deferred1 and at the water). Do not hunt a binding bug the
+  trace already rules out.
 - **Velo Shaders <-> packs**: turning Velo Shaders on turns a running pack off (the pack used to keep the frame);
   ShaderBench now really re-enables Velo Shaders after a pack config. Toggle test (item 8, `r4f`): Velo Shaders ->
   4 packs -> Velo Shaders -> off gives the same picture as before each switch (face codes rebuilt correctly).
