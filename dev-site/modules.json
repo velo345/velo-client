@@ -618,6 +618,18 @@
   "category": "rendering"
  },
  {
+  "id": "no-light",
+  "name": "No Light",
+  "description": "Skips lighting work: no smooth lighting or corner shadows, no light lookups while chunks are built and no lightmap updates - every block is flat and fully bright.",
+  "category": "performance"
+ },
+ {
+  "id": "no-texture",
+  "name": "No Texture",
+  "description": "Every block becomes one flat colour (its own average) - far less for the GPU to sample, no mipmaps. +30% FPS in our weak-PC test (software rendering, 2 cores), +12% on 26.2. Can also flatten items and mobs.",
+  "category": "performance"
+ },
+ {
   "id": "no-totem-pop",
   "name": "No Totem Pop",
   "description": "No totem flying into your face when one pops - you still hear it. Turn off the particles and the sound too if you like.",

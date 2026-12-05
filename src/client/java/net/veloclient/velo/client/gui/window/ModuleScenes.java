@@ -29,7 +29,7 @@ public final class ModuleScenes {
 			"item-position", "kill-effects", "hitbox-visualizer");
 	/** Scenes without a figure. */
 	private static final Set<String> PLAIN = Set.of("hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "hud-style", "small-caps",
-			"block-outline", "tnt-timer", "anti-deepslate", "hide-foliage", "full-bright", "no-break-particles", "container-animations",
+			"block-outline", "tnt-timer", "anti-deepslate", "hide-foliage", "full-bright", "no-texture", "no-light", "no-break-particles", "container-animations",
 			"waypoints", "better-tab-list", "chat-heads", "block-break-progress", "glint-colorizer", "item-physics", "chunk-animator", "phantom",
 			"motion-blur", "input-sampler", "color-grading", "chunk-border-overlay", "world-border-visualizer", "light-level-overlay",
 			"old-animations", "low-fire", "potion-timers", "scoreboard-hud");
@@ -339,6 +339,45 @@ public final class ModuleScenes {
 					}
 					if (!on) {
 						context.fill(x, y, x + w, y + h, 0xC0000000);
+					}
+				}
+				case "no-texture" -> {
+					// on: each block in its own average colour (what the atlas becomes)
+					String[] tex = {"stone", "dirt", "oak_planks", "cobblestone", "bricks", "sand"};
+					int[] avg = {0xFF7E7E7E, 0xFF866043, 0xFFA2834F, 0xFF7A7A7A, 0xFF976253, 0xFFDBCFA3};
+					int s = 30;
+					for (int i = 0; i < 5; i++) {
+						for (int j = 0; j < 4; j++) {
+							int k = (i + j * 2) % tex.length;
+							int bx = x + 4 + i * s;
+							int by = y + 4 + j * s;
+							if (on) {
+								context.fill(bx, by, bx + s, by + s, avg[k]);
+							} else {
+								block(context, tex[k], bx, by, s, 0xFFFFFFFF);
+							}
+						}
+					}
+				}
+				case "no-light" -> {
+					// off: torch-lit falloff and dark corners (ambient occlusion); on: everything flat and fully bright
+					int s = 30;
+					for (int i = 0; i < 5; i++) {
+						for (int j = 0; j < 4; j++) {
+							int bx = x + 4 + i * s;
+							int by = y + 4 + j * s;
+							int level = on ? 255 : Math.max(40, 235 - (int) (Math.hypot(i - 1, j - 1) * 55));
+							block(context, j == 3 ? "cobblestone" : "stone", bx, by, s, 0xFF000000 | level << 16 | level << 8 | level);
+							if (!on && j == 3) {
+								context.fill(bx, by, bx + s, by + 6, 0x66000000);
+							}
+							if (!on && i == 0) {
+								context.fill(bx, by, bx + 6, by + s, 0x55000000);
+							}
+						}
+					}
+					if (!on) {
+						block(context, "torch", x + 4 + s, y + 4 + s, s, 0xFFFFFFFF);
 					}
 				}
 				case "no-break-particles" -> {

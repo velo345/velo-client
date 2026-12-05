@@ -55,7 +55,7 @@ public final class ModuleTags {
 			Map.entry("hearts", "Look"), Map.entry("hunger", "Look"), Map.entry("armor-bar", "Look"), Map.entry("xp-bar", "Look"),
 			Map.entry("hotbar", "Look"), Map.entry("hotbar-layout", "Everyday"), Map.entry("chat-layout", "Chat"), Map.entry("small-caps", "Look"), Map.entry("block-outline", "Look"),
 			Map.entry("performance-boost", "More FPS"), Map.entry("render-culling", "More FPS"), Map.entry("entity-detail", "More FPS"),
-			Map.entry("particle-limiter", "More FPS"), Map.entry("hide-foliage", "Clear view"), Map.entry("no-break-particles", "Clear view"), Map.entry("container-animations", "Style"),
+			Map.entry("particle-limiter", "More FPS"), Map.entry("hide-foliage", "Clear view"), Map.entry("no-texture", "More FPS"), Map.entry("no-light", "More FPS"), Map.entry("no-break-particles", "Clear view"), Map.entry("container-animations", "Style"),
 			Map.entry("emoji-chat", "Chat"), Map.entry("sound-volume", "Everyday"), Map.entry("shader-cache", "Faster start"), Map.entry("full-bright", "Caves"),
 			Map.entry("tnt-timer", "TNT"), Map.entry("velo-network", "Social"), Map.entry("cape-cosmetics", "Look"),
 			Map.entry("kill-effects", "Look"), Map.entry("hud-style", "Look"), Map.entry("wings-cosmetics", "Look"), Map.entry("aura-cosmetics", "Look"));
