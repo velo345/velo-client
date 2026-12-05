@@ -4,7 +4,8 @@ import org.spongepowered.asm.mixin.Mixin;
 
 /**
  * Shader packs (dev builds, 26.2), while a pack runs: SPIR-V reflection lists storage images with the sampled images
- * (so the pipeline gets bindings for them, see VeloShadersVkBindMixin), and 3D samplers pass the dimension check.
+ * and storage buffers with the uniform buffers (so the pipeline gets bindings for them, see VeloShadersVkBindMixin),
+ * and 3D samplers pass the dimension check.
  */
 //? if >=26.2 && <26.3 {
 /*@Mixin(com.mojang.blaze3d.vulkan.glsl.IntermediaryShaderModule.class)
@@ -19,13 +20,22 @@ public abstract class VeloShadersVkReflectMixin {
 	private static int velo$storageImages(long resources, int type, org.lwjgl.PointerBuffer list, org.lwjgl.PointerBuffer count,
 			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Integer> original) {
 		int r = original.call(resources, type, list, count);
-		if (type != org.lwjgl.util.spvc.Spvc.SPVC_RESOURCE_TYPE_SAMPLED_IMAGE || r != 0 || !net.veloclient.velo.client.modules.rendering.PackVulkan.active) {
+		if (r != 0 || !net.veloclient.velo.client.modules.rendering.PackVulkan.active) {
+			return r;
+		}
+		// storage images join the sampled images, storage buffers the uniform buffers
+		int extra;
+		if (type == org.lwjgl.util.spvc.Spvc.SPVC_RESOURCE_TYPE_SAMPLED_IMAGE) {
+			extra = org.lwjgl.util.spvc.Spvc.SPVC_RESOURCE_TYPE_STORAGE_IMAGE;
+		} else if (type == org.lwjgl.util.spvc.Spvc.SPVC_RESOURCE_TYPE_UNIFORM_BUFFER) {
+			extra = org.lwjgl.util.spvc.Spvc.SPVC_RESOURCE_TYPE_STORAGE_BUFFER;
+		} else {
 			return r;
 		}
 		try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
 			org.lwjgl.PointerBuffer list2 = stack.callocPointer(1);
 			org.lwjgl.PointerBuffer count2 = stack.callocPointer(1);
-			if (original.call(resources, org.lwjgl.util.spvc.Spvc.SPVC_RESOURCE_TYPE_STORAGE_IMAGE, list2, count2) != 0 || count2.get(0) == 0) {
+			if (original.call(resources, extra, list2, count2) != 0 || count2.get(0) == 0) {
 				return r;
 			}
 			long n = count.get(0);

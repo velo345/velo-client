@@ -27,7 +27,8 @@ public abstract class VeloShadersVkFeaturesMixin {
 				new com.mojang.blaze3d.vulkan.init.VulkanFeature(s, "vertexPipelineStoresAndAtomics", org.lwjgl.vulkan.VkPhysicalDeviceFeatures.VERTEXPIPELINESTORESANDATOMICS),
 				new com.mojang.blaze3d.vulkan.init.VulkanFeature(s, "fragmentStoresAndAtomics", org.lwjgl.vulkan.VkPhysicalDeviceFeatures.FRAGMENTSTORESANDATOMICS),
 				new com.mojang.blaze3d.vulkan.init.VulkanFeature(s, "shaderStorageImageWriteWithoutFormat", org.lwjgl.vulkan.VkPhysicalDeviceFeatures.SHADERSTORAGEIMAGEWRITEWITHOUTFORMAT),
-				new com.mojang.blaze3d.vulkan.init.VulkanFeature(s, "shaderStorageImageExtendedFormats", org.lwjgl.vulkan.VkPhysicalDeviceFeatures.SHADERSTORAGEIMAGEEXTENDEDFORMATS))) {
+				new com.mojang.blaze3d.vulkan.init.VulkanFeature(s, "shaderStorageImageExtendedFormats", org.lwjgl.vulkan.VkPhysicalDeviceFeatures.SHADERSTORAGEIMAGEEXTENDEDFORMATS),
+				new com.mojang.blaze3d.vulkan.init.VulkanFeature(s, "geometryShader", org.lwjgl.vulkan.VkPhysicalDeviceFeatures.GEOMETRYSHADER))) {
 			if (isFeatureSupported(physical.vkPhysicalDevice(), f)) {
 				out.add(f);
 			}

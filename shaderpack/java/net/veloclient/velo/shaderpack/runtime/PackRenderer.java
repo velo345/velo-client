@@ -150,9 +150,11 @@ public final class PackRenderer implements AutoCloseable {
 	/** colortex buffers some program uses as colorimg<n> (storage images). */
 	private final java.util.Set<Integer> storageBuffers = new java.util.HashSet<>();
 	private final PackImages images;
+	private final PackStorageBuffers storage;
 
 	private PackRenderer(LoadedPack pack) {
 		this.pack = pack;
+		this.storage = new PackStorageBuffers(pack);
 		this.images = new PackImages(pack, i -> {
 			Buffer b = buffer(i);
 			return b.view[b.current];
@@ -214,7 +216,7 @@ public final class PackRenderer implements AutoCloseable {
 					buffer(Integer.parseInt(c.substring(8)));
 				}
 			}
-			RenderPipeline pipeline = pipeline(p.name(), tp.vertex(), tp.fragment(), samplerNames, tp.uniformBlockSize() > 0, formats);
+			RenderPipeline pipeline = pipeline(p.name(), tp.vertex(), tp.fragment(), samplerNames, tp.uniformBlockSize() > 0, formats, tp);
 			MappableRingBuffer ubo = tp.uniformBlockSize() > 0 ? new MappableRingBuffer(() -> "Velo shader pack " + p.name(),
 					GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, Std140.roundUp(tp.uniformBlockSize(), 16)) : null;
 			passes.add(new PassState(p, pipeline, ubo, outs));
@@ -435,6 +437,20 @@ public final class PackRenderer implements AutoCloseable {
 		return prefix.substring("shaderpack/".length());
 	}
 
+	PackStorageBuffers storage() {
+		return storage;
+	}
+
+	private final List<String> geometryLocations = new ArrayList<>();
+
+	/** A pipeline built from a program with a geometry stage gets it (VeloShadersVkGeometryMixin, by location). */
+	void registerGeometry(Identifier location, TranslatedProgram tp) {
+		if (tp.geometry() != null) {
+			net.veloclient.velo.client.modules.rendering.PackVulkan.GEOMETRY.put(location.toString(), tp.geometry());
+			geometryLocations.add(location.toString());
+		}
+	}
+
 	Identifier registerSource(String name, String source) {
 		Identifier i = id(name);
 		sources.put(i, source);
@@ -499,7 +515,9 @@ public final class PackRenderer implements AutoCloseable {
 			all.add(copyAlphaPipeline);
 		}
 		for (PassState p : passes) {
-			all.add(p.pipeline);
+			if (p.pipeline != null) {
+				all.add(p.pipeline);
+			}
 		}
 		return all;
 	}
@@ -509,6 +527,11 @@ public final class PackRenderer implements AutoCloseable {
 	}
 
 	private RenderPipeline pipeline(String name, String vertex, String fragment, List<String> samplers, boolean ubo, GpuFormat[] outputs) {
+		return pipeline(name, vertex, fragment, samplers, ubo, outputs, null);
+	}
+
+	private RenderPipeline pipeline(String name, String vertex, String fragment, List<String> samplers, boolean ubo, GpuFormat[] outputs,
+			TranslatedProgram tp) {
 		Identifier vs = id(name + "_v");
 		Identifier fs = id(name + "_f");
 		sources.put(vs, vertex);
@@ -520,6 +543,10 @@ public final class PackRenderer implements AutoCloseable {
 		if (ubo) {
 			layout.withUniform(name.startsWith("velo_depth") ? "VeloDepthConv" : name.startsWith("velo_hand_depth") ? "VeloHandConv"
 					: TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+		}
+		if (tp != null) {
+			PackStorageBuffers.declare(layout, tp);
+			registerGeometry(id(name), tp);
 		}
 		RenderPipeline.Builder b = RenderPipeline.builder()
 				.withLocation(id(name))
@@ -696,6 +723,7 @@ public final class PackRenderer implements AutoCloseable {
 		if (images.any()) {
 			images.ensure(width, height);
 		}
+		storage.ensure(width, height);
 		if (valuesFrame != frame) {
 			valuesFrame = frame;
 			values.update(Minecraft.getInstance(), width, height);
@@ -841,6 +869,7 @@ public final class PackRenderer implements AutoCloseable {
 				if (ps.ubo != null) {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, ps.ubo.currentBuffer());
 				}
+				storage.bind(pass, tp);
 				String stage = stageOf(name);
 				for (SamplerDecl s : tp.samplers()) {
 					bind(pass, s, linear, nearest, stage);
@@ -884,7 +913,7 @@ public final class PackRenderer implements AutoCloseable {
 					samplers.put(n, smp);
 				}, s, linear, nearest, stage);
 			}
-			ps.compute.dispatch(views, samplers, ps.ubo == null ? null : ps.ubo.currentBuffer(), width, height);
+			ps.compute.dispatch(views, samplers, ps.ubo == null ? null : ps.ubo.currentBuffer(), storage.byName(tp), width, height);
 			trace("ran " + ps.pass.name());
 		} catch (RuntimeException e) {
 			ps.computeFailed = true;
@@ -1228,6 +1257,10 @@ public final class PackRenderer implements AutoCloseable {
 			viewTex.close();
 		}
 		images.close();
+		storage.close();
+		for (String loc : geometryLocations) {
+			net.veloclient.velo.client.modules.rendering.PackVulkan.GEOMETRY.remove(loc);
+		}
 		for (PassState p : passes) {
 			if (p.ubo != null) {
 				p.ubo.close();

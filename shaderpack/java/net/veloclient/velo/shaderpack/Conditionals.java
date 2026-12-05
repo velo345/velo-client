@@ -244,7 +244,7 @@ final class Conditionals {
 				i = j;
 			} else {
 				String two = i + 1 < s.length() ? s.substring(i, i + 2) : "";
-				if (List.of("||", "&&", "==", "!=", "<=", ">=", "<<", ">>").contains(two)) {
+				if (List.of("||", "&&", "==", "!=", "<=", ">=", "<<", ">>", "##").contains(two)) {
 					out.add(two);
 					i += 2;
 				} else {
@@ -317,10 +317,25 @@ final class Conditionals {
 			}
 			if (!cur.isEmpty() || !args.isEmpty()) args.add(cur);
 			List<String> body = new ArrayList<>();
-			for (String b : tokenize(m.body())) {
+			List<String> bodyToks = tokenize(m.body());
+			for (int k = 0; k < bodyToks.size(); k++) {
+				String b = bodyToks.get(k);
 				int idx = m.params().indexOf(b);
-				if (idx >= 0 && idx < args.size()) body.addAll(args.get(idx));
-				else body.add(b);
+				if (idx >= 0 && idx < args.size()) {
+					boolean pasted = (k > 0 && bodyToks.get(k - 1).equals("##")) || (k + 1 < bodyToks.size() && bodyToks.get(k + 1).equals("##"));
+					// arguments are macro-expanded first, except the operands of ## (C preprocessor rules)
+					body.addAll(pasted ? args.get(idx) : expand(resolveDefined(args.get(idx), macros), macros, hide, depth + 1));
+				} else {
+					body.add(b);
+				}
+			}
+			for (int k = body.indexOf("##"); k >= 0; k = body.indexOf("##")) {
+				String left = k > 0 ? body.get(k - 1) : "";
+				String right = k + 1 < body.size() ? body.get(k + 1) : "";
+				int from = Math.max(0, k - 1);
+				int to = Math.min(body.size(), k + 2);
+				body.subList(from, to).clear();
+				body.add(from, left + right);
 			}
 			out.addAll(expand(resolveDefined(body, macros), macros, h, depth + 1));
 			i = j;

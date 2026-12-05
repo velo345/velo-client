@@ -104,7 +104,7 @@ public final class CoverageTool {
 					Tally tally = tallies.get(category);
 					String vshPath = src.programPath(name, "vsh", world);
 					String fshPath = src.programPath(name, "fsh", world);
-					boolean gsh = src.programPath(name, "gsh", world) != null;
+					String gshPath = src.programPath(name, "gsh", world);
 					String cshPath = src.programPath(name, "csh", world);
 					if (cshPath != null) {
 						tally.total++;
@@ -143,8 +143,8 @@ public final class CoverageTool {
 					tally.total++;
 					TranslatedProgram tp;
 					try {
-						tp = translator.translate(name, pre.expand(src, vshPath), pre.expand(src, fshPath), Translator.kindOf(name),
-								PackOptions.ENVIRONMENT);
+						tp = translator.translate(name, pre.expand(src, vshPath), gshPath == null ? null : pre.expand(src, gshPath),
+								pre.expand(src, fshPath), Translator.kindOf(name), PackOptions.ENVIRONMENT);
 					} catch (RuntimeException e) {
 						System.out.println(label + "FAIL translate: " + e.getMessage());
 						continue;
@@ -154,9 +154,14 @@ public final class CoverageTool {
 						Files.createDirectories(dir);
 						Files.writeString(dir.resolve(name + ".vsh"), gameSource(tp.vertex()));
 						Files.writeString(dir.resolve(name + ".fsh"), gameSource(tp.fragment()));
+						if (tp.geometry() != null) Files.writeString(dir.resolve(name + ".gsh"), gameSource(tp.geometry()));
 					}
 					String err = compile(compiler, opts, tp.vertex(), Shaderc.shaderc_glsl_vertex_shader, name + ".vsh");
 					String stage = "vertex";
+					if (err == null && tp.geometry() != null) {
+						err = compile(compiler, opts, tp.geometry(), Shaderc.shaderc_glsl_geometry_shader, name + ".gsh");
+						stage = "geometry";
+					}
 					if (err == null) {
 						err = compile(compiler, opts, tp.fragment(), Shaderc.shaderc_glsl_fragment_shader, name + ".fsh");
 						stage = "fragment";
@@ -165,7 +170,6 @@ public final class CoverageTool {
 					for (String w : tp.warnings()) {
 						if (w.startsWith("unsupported: ")) unsupported.add(w.substring(13));
 					}
-					if (gsh) unsupported.add("geometry stage");
 					if (err != null) {
 						System.out.println(label + "FAIL " + stage + ": " + err);
 					} else if (!unsupported.isEmpty()) {

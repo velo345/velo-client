@@ -101,7 +101,8 @@ final class PackCompute implements AutoCloseable {
 	 * Binds and dispatches. {@code textures} resolves the program's samplers and storage images (by binding name),
 	 * {@code ubo} is its uniform block (or null).
 	 */
-	void dispatch(Map<String, GpuTextureView> views, Map<String, GpuSampler> samplers, GpuBuffer ubo, int screenW, int screenH) {
+	void dispatch(Map<String, GpuTextureView> views, Map<String, GpuSampler> samplers, GpuBuffer ubo, Map<String, GpuBuffer> storage,
+			int screenW, int screenH) {
 		int gx, gy, gz;
 		if (dispatch.render()) {
 			gx = (int) Math.ceil(Math.ceil(screenW * dispatch.rx()) / dispatch.lx());
@@ -125,6 +126,12 @@ final class PackCompute implements AutoCloseable {
 						continue;
 					}
 					w.pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack).buffer(((VulkanGpuBuffer) ubo).vkBuffer()).offset(0).range(ubo.size()));
+				} else if (b.type == VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+					GpuBuffer sb = storage.get(b.name);
+					if (sb == null) {
+						continue;
+					}
+					w.pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack).buffer(((VulkanGpuBuffer) sb).vkBuffer()).offset(0).range(sb.size()));
 				} else {
 					GpuTextureView v = views.get(b.name);
 					if (v == null) {
@@ -217,7 +224,8 @@ final class PackCompute implements AutoCloseable {
 				long resources = p.get(0);
 				int[][] kinds = { { Spvc.SPVC_RESOURCE_TYPE_UNIFORM_BUFFER, VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER },
 						{ Spvc.SPVC_RESOURCE_TYPE_SAMPLED_IMAGE, VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER },
-						{ Spvc.SPVC_RESOURCE_TYPE_STORAGE_IMAGE, VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } };
+						{ Spvc.SPVC_RESOURCE_TYPE_STORAGE_IMAGE, VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+						{ Spvc.SPVC_RESOURCE_TYPE_STORAGE_BUFFER, VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER } };
 				Map<Integer, Boolean> seen = new HashMap<>();
 				for (int[] k : kinds) {
 					PointerBuffer list = stack.mallocPointer(1);

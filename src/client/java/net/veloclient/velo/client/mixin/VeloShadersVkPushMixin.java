@@ -10,7 +10,9 @@ public abstract class VeloShadersVkPushMixin {
 	@org.spongepowered.asm.mixin.injection.ModifyArg(method = "pushDescriptors", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lorg/lwjgl/vulkan/VkWriteDescriptorSet;descriptorType(I)Lorg/lwjgl/vulkan/VkWriteDescriptorSet;"), require = 0)
 	private int velo$storageType(int type, @com.llamalad7.mixinextras.sugar.Local com.mojang.blaze3d.vulkan.VulkanBindGroupLayout.Entry binding) {
-		return type == 1 && net.veloclient.velo.client.modules.rendering.PackVulkan.isStorage(binding.name()) ? 3 : type;
+		if (type == 1 && net.veloclient.velo.client.modules.rendering.PackVulkan.isStorage(binding.name())) return 3;
+		if (type == 6 && net.veloclient.velo.client.modules.rendering.PackVulkan.isStorageBuffer(binding.name())) return 7;
+		return type;
 	}
 }
 *///?} else {

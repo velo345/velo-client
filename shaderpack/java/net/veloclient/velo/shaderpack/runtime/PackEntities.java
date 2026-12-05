@@ -323,6 +323,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		layout.withUniform("VeloTerrainExtra", UniformType.UNIFORM_BUFFER);
 		layout.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER);
 		layout.withUniform("Projection", UniformType.UNIFORM_BUFFER);
+		PackStorageBuffers.declare(layout, tp);
+		renderer.registerGeometry(renderer.pipelineId(prefix + name), tp);
 		RenderPipeline.Builder b = RenderPipeline.builder()
 				.withLocation(renderer.pipelineId(prefix + name))
 				.withVertexShader(vs)
@@ -417,6 +419,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				pass.setUniform(TranslatedProgram.BLOCK_NAME, p.ubo.currentBuffer());
 			}
 			pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+			renderer.storage().bind(pass, p.tp);
 			pass.setVertexBuffer(0, vertexBuffer.slice());
 			GpuTextureView sampler0 = null;
 			GpuSampler sampler0Sampler = null;
@@ -514,6 +517,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, e.program.ubo.currentBuffer());
 				}
 				pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+				renderer.storage().bind(pass, e.program.tp);
 				bindTextures(pass, e, null, null, null, null);
 				openPass = pass;
 				openEntry = e;
@@ -573,6 +577,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				pass.setUniform(TranslatedProgram.BLOCK_NAME, p.ubo.currentBuffer());
 			}
 			pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+			renderer.storage().bind(pass, p.tp);
 			bindTextures(pass, openEntry, (GpuTextureView) view, (GpuSampler) sampler, null, null);
 		} catch (RuntimeException ex) {
 			fail(ex);

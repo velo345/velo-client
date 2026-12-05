@@ -20,10 +20,23 @@ public final class PackVulkan {
 	public static final java.util.Set<Object> VOLUMES = java.util.Collections.synchronizedSet(
 			java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
 
+	/** Storage buffer blocks (bufferObject.N) are renamed to this prefix: their bindings become STORAGE_BUFFER descriptors. */
+	public static final String STORAGE_BUFFER_PREFIX = "velo_ssbo_";
+
+	/** Geometry stage GLSL by pipeline location (Identifier string): those pipelines get a third shader stage. */
+	public static final java.util.Map<String, String> GEOMETRY = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** While a pipeline with a geometry stage is being built: its VkShaderModule (set by the compiler mixin). */
+	public static final ThreadLocal<Long> PENDING_GEOMETRY = new ThreadLocal<>();
+
 	/** True while a pack runs: SPIR-V reflection also lists storage images, sampler checks accept 3D. */
 	public static volatile boolean active;
 
 	private PackVulkan() {
+	}
+
+	public static boolean isStorageBuffer(String name) {
+		return name != null && name.startsWith(STORAGE_BUFFER_PREFIX);
 	}
 
 	public static boolean isStorage(String name) {

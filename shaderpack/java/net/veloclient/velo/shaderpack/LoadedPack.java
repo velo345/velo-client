@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,6 +47,36 @@ public final class LoadedPack {
 
 	/** The pack's custom images. */
 	public final List<Image> images = new ArrayList<>();
+	/** The pack's storage buffers (bufferObject.N), by index. */
+	public final Map<Integer, BufferObject> bufferObjects = new TreeMap<>();
+
+	/**
+	 * bufferObject.N = bytes [relative scaleX scaleY]: a zeroed storage buffer, screen-relative ones bytes per pixel of
+	 * the scaled screen.
+	 */
+	public record BufferObject(int index, long bytes, boolean relative, float scaleX, float scaleY) {
+		public long size(int screenW, int screenH) {
+			if (!relative) return Math.max(16, bytes);
+			return Math.max(16, bytes * Math.max(1, Math.round(screenW * scaleX)) * Math.max(1, Math.round(screenH * scaleY)));
+		}
+	}
+
+	static Map<Integer, BufferObject> parseBufferObjects(Map<String, String> props, List<String> notes) {
+		Map<Integer, BufferObject> out = new TreeMap<>();
+		for (Map.Entry<String, String> e : props.entrySet()) {
+			if (!e.getKey().startsWith("bufferObject.")) continue;
+			String[] v = e.getValue().trim().split("\\s+");
+			try {
+				int index = Integer.parseInt(e.getKey().substring(13).trim());
+				boolean relative = v.length >= 4 && Boolean.parseBoolean(v[1]);
+				out.put(index, new BufferObject(index, Long.parseLong(v[0]), relative, relative ? Float.parseFloat(v[2]) : 1f,
+						relative ? Float.parseFloat(v[3]) : 1f));
+			} catch (RuntimeException ex) {
+				notes.add(e.getKey() + ": buffer layout not understood (" + e.getValue().trim() + ")");
+			}
+		}
+		return out;
+	}
 
 	/** A custom uniform from shaders.properties (or a variable: computed, never bound). */
 	public record Custom(String name, String type, Expr expr, boolean variable) {
@@ -347,9 +378,10 @@ public final class LoadedPack {
 		};
 		String v = fix.apply(tp.vertex());
 		String f = fix.apply(tp.fragment());
-		if (v == tp.vertex() && f == tp.fragment()) return tp;
+		String g = fix.apply(tp.geometry());
+		if (v == tp.vertex() && f == tp.fragment() && g == tp.geometry()) return tp;
 		return new TranslatedProgram(tp.name(), tp.kind(), v, f, tp.uniforms(), tp.uniformBlockSize(), tp.samplers(), tp.drawBuffers(),
-				tp.bufferFormats(), tp.constants(), tp.warnings());
+				tp.bufferFormats(), tp.constants(), tp.warnings(), g, tp.storageBuffers());
 	}
 
 	/**
@@ -366,6 +398,7 @@ public final class LoadedPack {
 			overrides.forEach(options::set);
 			PackProperties props = PackProperties.load(src, options);
 			List<Image> images = parseImages(props.raw(), notes);
+			Map<Integer, BufferObject> bufferObjects = parseBufferObjects(props.raw(), notes);
 			Map<String, String> imageFormats = new LinkedHashMap<>();
 			for (Image im : images) {
 				imageFormats.put(im.name(), im.internalFormat());
@@ -420,7 +453,11 @@ public final class LoadedPack {
 				}
 				TranslatedProgram tp;
 				try {
-					tp = translator.translate(name, pre.expand(src, vsh), pre.expand(src, fsh), Translator.kindOf(name), PackOptions.ENVIRONMENT);
+					String gsh = src.programPath(name, "gsh", world);
+					tp = gsh == null
+							? translator.translate(name, pre.expand(src, vsh), pre.expand(src, fsh), Translator.kindOf(name), PackOptions.ENVIRONMENT)
+							: translator.translate(name, pre.expand(src, vsh), pre.expand(src, gsh), pre.expand(src, fsh), Translator.kindOf(name),
+									PackOptions.ENVIRONMENT);
 				} catch (RuntimeException e) {
 					if (screen && unsupported == null) {
 						unsupported = name + ": " + e.getMessage();
@@ -437,13 +474,10 @@ public final class LoadedPack {
 					if (!tp.supported() && unsupported == null) {
 						unsupported = name + ": " + tp.warnings().stream().filter(w -> w.startsWith("unsupported: ")).findFirst().orElse("unsupported");
 					}
-					if (src.programPath(name, "gsh", world) != null && unsupported == null) {
-						unsupported = name + ": geometry stage";
-					}
 					passes.add(new Pass(name, tp));
 				} else {
 					geometry.add(name);
-					if (tp.supported() && src.programPath(name, "gsh", world) == null) {
+					if (tp.supported()) {
 						geometryPrograms.put(name, tp);
 					}
 					if (name.startsWith("gbuffers_") && !TERRAIN_CHAIN.contains(name) && !name.equals("gbuffers_water")) {
@@ -525,6 +559,7 @@ public final class LoadedPack {
 					geometry, geometryPrograms, blockIds);
 			loaded.loadTextures(src, props.raw(), notes);
 			loaded.images.addAll(images);
+			loaded.bufferObjects.putAll(bufferObjects);
 			return loaded;
 		} catch (RuntimeException e) {
 			return new LoadedPack(packName, List.of(), Map.of(), Map.of(), List.of(), Map.of(), Status.UNSUPPORTED,

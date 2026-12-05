@@ -203,6 +203,7 @@ final class PackShadow {
 			pass.setUniform(TranslatedProgram.BLOCK_NAME, ubo.currentBuffer());
 		}
 		pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+		renderer.storage().bind(pass, program);
 		var nearestMip = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
 		for (SamplerDecl s : program.samplers()) {
 			switch (s.canonicalName()) {
@@ -273,8 +274,11 @@ final class PackShadow {
 			layout.withUniform(TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
 		}
 		layout.withUniform("VeloTerrainExtra", UniformType.UNIFORM_BUFFER);
+		PackStorageBuffers.declare(layout, program);
+		Identifier location = Identifier.fromNamespaceAndPath("sodium", "velo_pack/" + renderer.generationPath() + "terrain_" + name);
+		renderer.registerGeometry(location, program);
 		RenderPipeline.Builder b = RenderPipeline.builder()
-				.withLocation(Identifier.fromNamespaceAndPath("sodium", "velo_pack/" + renderer.generationPath() + "terrain_" + name))
+				.withLocation(location)
 				.withVertexShader(vs)
 				.withFragmentShader(fs)
 				.withBindGroupLayout(ShaderChunkRenderer.BIND_GROUP)

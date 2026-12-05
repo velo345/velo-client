@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -185,6 +186,8 @@ public final class Translator {
 		final Map<String, String> constants = new LinkedHashMap<>();
 		/** Block members added by the translator itself (never pruned). */
 		final Set<String> forced = new HashSet<>();
+		/** bufferObject indices of the storage buffer blocks the program declares. */
+		final Set<Integer> storageBuffers = new TreeSet<>();
 
 		Ctx(Kind kind, Map<String, String> defines) {
 			this.kind = kind;
@@ -260,7 +263,95 @@ public final class Translator {
 
 		int[] drawBuffers = f.drawBuffers();
 		return new TranslatedProgram(name, kind, vOut, fOut, List.copyOf(decls), decls.isEmpty() ? 0 : size,
-				List.copyOf(ctx.samplers.values()), drawBuffers, Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings));
+				List.copyOf(ctx.samplers.values()), drawBuffers, Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings),
+				null, List.copyOf(ctx.storageBuffers));
+	}
+
+	/**
+	 * A program with a geometry stage ({@code .gsh}) between vertex and fragment. Two interfaces get their own
+	 * locations from 0: vertex outputs / geometry inputs (per-vertex arrays) and geometry outputs / fragment inputs.
+	 */
+	public TranslatedProgram translate(String name, String vertexSrcExpanded, String geometrySrcExpanded, String fragmentSrcExpanded,
+			Kind kind, Map<String, String> defines) {
+		if (geometrySrcExpanded == null) return translate(name, vertexSrcExpanded, fragmentSrcExpanded, kind, defines);
+		Ctx ctx = new Ctx(kind, defines == null ? Map.of() : defines);
+		Stage v = new Stage(ctx, true, vertexSrcExpanded);
+		Stage g = new Stage(ctx, false, geometrySrcExpanded);
+		g.geometry = true;
+		Stage f = new Stage(ctx, false, fragmentSrcExpanded);
+		v.prepare();
+		g.prepare();
+		f.prepare();
+		ctx.uniforms.keySet().removeIf(u -> !ctx.forced.contains(u) && v.count(u) == 0 && g.count(u) == 0 && f.count(u) == 0);
+		int texCoords = Math.max(v.texCoordCount, f.texCoordCount);
+		v.texCoordCount = texCoords;
+		f.texCoordCount = texCoords;
+		if (!f.builtinVaryings.isEmpty()) ctx.warn("fragment built-in varyings " + f.builtinVaryings + " behind a geometry stage are not fed");
+		for (Map.Entry<String, String> in : g.ioIn.entrySet()) {
+			String type = stripArray(in.getValue());
+			if (!v.ioOut.containsKey(in.getKey())) {
+				ctx.warn("geometry input " + in.getKey() + " has no vertex output; fed with zero");
+				v.extraOut.put(in.getKey(), type);
+			}
+		}
+		for (String in : f.ioIn.keySet()) {
+			if (!g.ioOut.containsKey(in)) ctx.warn("fragment input " + in + " has no geometry output");
+		}
+		registerFixedFunction(ctx, v);
+		registerFixedFunction(ctx, g);
+		registerFixedFunction(ctx, f);
+		List<UniformDecl> decls = new ArrayList<>();
+		int end = 0;
+		for (Map.Entry<String, Uniform> e : ctx.uniforms.entrySet()) {
+			Uniform u = e.getValue();
+			if (!Std140.supported(u.type)) {
+				ctx.warn("unsupported: uniform " + e.getKey() + " of type " + u.type);
+				continue;
+			}
+			int off = Std140.place(end, u.type, u.array);
+			decls.add(new UniformDecl(e.getKey(), u.type, u.array, off));
+			end = off + Std140.size(u.type, u.array);
+		}
+		int size = Std140.roundUp(end, 16);
+		String vOut = v.emit(uniformBlock(decls, v.ownGlobals));
+		String gOut = g.emit(uniformBlock(decls, g.ownGlobals));
+		String fOut = f.emit(uniformBlock(decls, f.ownGlobals));
+		Map<String, List<String[]>> structs = structs(vOut);
+		structs.putAll(structs(fOut));
+		// interface 1: geometry inputs first (their order), then what only the vertex stage writes
+		Map<String, String> first = new LinkedHashMap<>();
+		g.ioIn.forEach((k, t) -> first.putIfAbsent(k, stripArray(t)));
+		for (String b : v.builtinVaryings) first.putIfAbsent(b, builtinType(b, v.texCoordCount));
+		v.ioOut.forEach(first::putIfAbsent);
+		v.extraOut.forEach(first::putIfAbsent);
+		Map<String, Integer> loc1 = consecutive(first, structs);
+		Map<String, String> second = new LinkedHashMap<>();
+		f.ioIn.forEach(second::putIfAbsent);
+		g.ioOut.forEach(second::putIfAbsent);
+		Map<String, Integer> loc2 = consecutive(second, structs);
+		Map<String, Integer> both = new HashMap<>(loc1);
+		both.putAll(loc2);
+		vOut = splitMultiSlotVaryings(resolveLocations(vOut, loc1), true, structs);
+		gOut = resolveLocations(gOut, both);
+		fOut = splitMultiSlotVaryings(resolveLocations(fOut, loc2), false, structs);
+		return new TranslatedProgram(name, kind, vOut, fOut, List.copyOf(decls), decls.isEmpty() ? 0 : size,
+				List.copyOf(ctx.samplers.values()), f.drawBuffers(), Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings),
+				gOut, List.copyOf(ctx.storageBuffers));
+	}
+
+	private static String stripArray(String type) {
+		int br = type.lastIndexOf('[');
+		return br > 0 ? type.substring(0, br) : type;
+	}
+
+	private static Map<String, Integer> consecutive(Map<String, String> types, Map<String, List<String[]>> structs) {
+		Map<String, Integer> loc = new HashMap<>();
+		int next = 0;
+		for (Map.Entry<String, String> e : types.entrySet()) {
+			loc.put(e.getKey(), next);
+			next += slots(e.getValue(), structs);
+		}
+		return loc;
 	}
 
 	/**
@@ -288,7 +379,8 @@ public final class Translator {
 		}
 		String out = c.emit(uniformBlock(decls, c.ownGlobals));
 		return new TranslatedProgram(name, Kind.COMPUTE, null, out, List.copyOf(decls), decls.isEmpty() ? 0 : Std140.roundUp(end, 16),
-				List.copyOf(ctx.samplers.values()), new int[0], Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings));
+				List.copyOf(ctx.samplers.values()), new int[0], Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings),
+				null, List.copyOf(ctx.storageBuffers));
 	}
 
 	private static String uniformBlock(List<UniformDecl> decls, Set<String> ownGlobals) {
@@ -516,6 +608,8 @@ public final class Translator {
 	private final class Stage {
 		final Ctx ctx;
 		final boolean vertex;
+		/** A geometry stage (vertex == false): its outputs are varyings, its inputs per-vertex arrays. */
+		boolean geometry;
 		String text;
 		int version = 110;
 		Map<String, Conditionals.Macro> macros;
@@ -544,7 +638,7 @@ public final class Translator {
 		}
 
 		String stageName() {
-			return vertex ? "vertex" : "fragment";
+			return vertex ? "vertex" : geometry ? "geometry" : "fragment";
 		}
 
 		/** A sampler declaration statement; registered only for the names the code really uses. */
@@ -732,6 +826,7 @@ public final class Translator {
 
 		/** Statement {@code [from, semi]}; {@code semi} is the index of the ';'. */
 		private void handleDeclaration(int from, int semi) {
+			if (storageBufferBlock(from, semi)) return;
 			int p = from;
 			Set<String> quals = new HashSet<>();
 			String layout = null;
@@ -952,7 +1047,7 @@ public final class Translator {
 				replaceQualifier(from, typeIdx, "attribute", "in");
 				return;
 			}
-			if (!vertex && !in) {
+			if (!vertex && !geometry && !in) {
 				// fragment output
 				int loc = -1;
 				if (layout != null) {
@@ -995,7 +1090,7 @@ public final class Translator {
 				String n = rename(t(d[0]).text);
 				io.put(n, type + (arr != 0 ? "[" + arr + "]" : ""));
 				located.append("layout(location = ").append(locationMark(n)).append(") ").append(qualifiers).append(type).append(' ').append(n);
-				if (arr != 0) located.append('[').append(Math.max(arr, 1)).append(']');
+				if (arr != 0) located.append('[').append(geometry && in && arr < 0 ? "" : String.valueOf(Math.max(arr, 1))).append(']');
 				located.append("; ");
 			}
 			// Vulkan matches stage interfaces by location, not by name (GL links by name): every varying gets the
@@ -1006,6 +1101,57 @@ public final class Translator {
 			} else {
 				ctx.warn("varying with its own layout(...) keeps it: " + layout);
 			}
+		}
+
+		/**
+		 * {@code layout(std430, binding = N) buffer Name { ... };} - the pack's bufferObject.N. The block is renamed
+		 * {@code velo_ssbo_N} (the runtime binds the buffer by that name); binding and members stay.
+		 */
+		private boolean storageBufferBlock(int from, int semi) {
+			int buf = -1;
+			for (int i = from; i < semi; i++) {
+				if (t(i).is("{")) break;
+				if (t(i).is("buffer")) {
+					buf = i;
+					break;
+				}
+			}
+			if (buf < 0 || buf + 2 >= semi || t(buf + 1).kind != GlslTokens.IDENT || !t(buf + 2).is("{")) return false;
+			Matcher m = Pattern.compile("binding\\s*=\\s*(\\w+)").matcher(rangeText(from, buf));
+			int index;
+			try {
+				index = m.find() ? (int) Conditionals.eval(m.group(1), macros) : -1;
+			} catch (RuntimeException e) {
+				index = -1;
+			}
+			if (index < 0) {
+				ctx.warn("unsupported: storage buffer block " + t(buf + 1).text + " without a binding");
+				return true;
+			}
+			t(buf + 1).text = TranslatedProgram.storageBufferName(index);
+			// the binding is the game's (or the compute pipeline's) to number: keep only the memory layout
+			for (int i = from; i < buf; i++) {
+				if (t(i).is("layout") && i + 1 < buf && t(i + 1).is("(")) {
+					int close = matching(i + 1, buf, "(", ")");
+					t(i).text = "layout(std430)";
+					for (int j = i + 1; j <= close; j++) t(j).text = "";
+					break;
+				}
+			}
+			ctx.storageBuffers.add(index);
+			int close = matching(buf + 2, semi, "{", "}");
+			// members are globals of the program (never uniforms / renamed)
+			for (int i = buf + 3; i < close; i++) {
+				if (t(i).is(";") && i - 1 > buf + 2) {
+					int n = i - 1;
+					if (t(n).is("]")) {
+						while (n > buf + 2 && !t(n).is("[")) n--;
+						n--;
+					}
+					if (t(n).kind == GlslTokens.IDENT) declared.add(t(n).text);
+				}
+			}
+			return true;
 		}
 
 		private void replaceQualifier(int from, int typeIdx, String old, String now) {

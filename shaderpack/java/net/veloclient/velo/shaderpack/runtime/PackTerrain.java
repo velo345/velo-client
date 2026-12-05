@@ -187,6 +187,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, k.ubo.currentBuffer());
 				}
 				pass.setUniform("VeloTerrainExtra", k.extra.currentBuffer());
+				renderer.storage().bind(pass, tp);
 			}
 			var nearestMip = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
 			for (SamplerDecl s : tp.samplers()) {
@@ -310,9 +311,12 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 			layout.withUniform(TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
 		}
 		layout.withUniform("VeloTerrainExtra", UniformType.UNIFORM_BUFFER);
+		PackStorageBuffers.declare(layout, tp);
+		// "sodium" in the namespace: Sodium's pipeline-layout mixin then adds its push constants
+		Identifier location = Identifier.fromNamespaceAndPath("sodium", "velo_pack/" + renderer.generationPath() + "terrain_" + name);
+		renderer.registerGeometry(location, tp);
 		RenderPipeline.Builder b = RenderPipeline.builder()
-				// "sodium" in the namespace: Sodium's pipeline-layout mixin then adds its push constants
-				.withLocation(Identifier.fromNamespaceAndPath("sodium", "velo_pack/" + renderer.generationPath() + "terrain_" + name))
+				.withLocation(location)
 				.withVertexShader(vs)
 				.withFragmentShader(fs)
 				.withBindGroupLayout(ShaderChunkRenderer.BIND_GROUP)
