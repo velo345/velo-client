@@ -114,7 +114,8 @@ public final class VoiceQuickPanel extends Screen {
 		panelX = (this.width - W) / 2;
 		panelY = Math.max(6, (this.height - panelH) / 2);
 		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(0f, Math.round((1f - ease) * 8f));
+		float slide = Math.round((1f - ease) * 8f);
+		context.getMatrices().translate(0f, slide);
 		MenuKit.panel(context, panelX, panelY, W, panelH, 10);
 		int x = panelX + PAD;
 		int w = W - PAD * 2;
@@ -364,7 +365,7 @@ public final class VoiceQuickPanel extends Screen {
 			this.close();
 			return true;
 		}
-		return super.mouseClicked(click, doubled);
+		return velo$superMouseClicked(click, doubled);
 	}
 
 	@Override
@@ -379,7 +380,7 @@ public final class VoiceQuickPanel extends Screen {
 			dragging.drag(click.x());
 			return true;
 		}
-		return super.mouseDragged(click, offsetX, offsetY);
+		return velo$superMouseDragged(click, offsetX, offsetY);
 	}
 
 	@Override
@@ -389,6 +390,47 @@ public final class VoiceQuickPanel extends Screen {
 			VoiceConfig.get().save();
 			return true;
 		}
-		return super.mouseReleased(click);
+		return velo$superMouseReleased(click);
 	}
+
+	private boolean velo$superMouseClicked(net.minecraft.client.gui.Click c, boolean d) {
+		//? if <1.21.5 {
+		/*return super.mouseClicked(c.x(), c.y(), c.button());
+		*///?} else {
+		return super.mouseClicked(c, d);
+		//?}
+	}
+
+	private boolean velo$superMouseDragged(net.minecraft.client.gui.Click c, double dx, double dy) {
+		//? if <1.21.5 {
+		/*return super.mouseDragged(c.x(), c.y(), c.button(), dx, dy);
+		*///?} else {
+		return super.mouseDragged(c, dx, dy);
+		//?}
+	}
+
+	private boolean velo$superMouseReleased(net.minecraft.client.gui.Click c) {
+		//? if <1.21.5 {
+		/*return super.mouseReleased(c.x(), c.y(), c.button());
+		*///?} else {
+		return super.mouseReleased(c);
+		//?}
+	}
+
+	//? if <1.21.5 {
+	/*@Override
+	public boolean mouseClicked(double x, double y, int button) {
+		return mouseClicked(new net.veloclient.velo.client.compat.Click(x, y, button), net.veloclient.velo.client.compat.Click.doubled(x, y, button));
+	}
+
+	@Override
+	public boolean mouseReleased(double x, double y, int button) {
+		return mouseReleased(new net.veloclient.velo.client.compat.Click(x, y, button));
+	}
+
+	@Override
+	public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+		return mouseDragged(new net.veloclient.velo.client.compat.Click(x, y, button), dx, dy);
+	}
+	*///?}
 }
