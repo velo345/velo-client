@@ -363,7 +363,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook, VeloVkExtras.P
 	private final RenderPass recorder = RenderPass.recorder(bindings);
 
 	private static RenderTarget main() {
-		return Minecraft.getInstance().getRenderTarget();
+		return Minecraft.getInstance().getMainRenderTarget();
 	}
 
 	private static boolean outputOverridden() {

@@ -84,3 +84,11 @@ net.minecraft.world.phys.HitResult net.minecraft.util.hit.HitResult
 hit.getLocation().distanceToSqr hit.getPos().squaredDistanceTo
 .setPixel( .setColorArgb(
 level.getMinY() level.getBottomY()
+Identifier.parse( Identifier.of(
+net.minecraft.world.level.biome.Biomes net.minecraft.world.biome.BiomeKeys
+net.minecraft.resources.ResourceKey net.minecraft.registry.RegistryKey
+key.identifier() key.getValue()
+biome.unwrapKey() biome.getKey()
+bk.identifier() bk.getValue()
+.getPrecipitationAt( .getPrecipitation(
+.getBaseTemperature() .getTemperature()
