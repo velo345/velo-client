@@ -55,6 +55,18 @@ public final class ShaderPackTerrain {
 		/** Inside a pass from {@link #openPass}, after the game bound a texture: the pack's own textures and uniforms. */
 		default void textureBound(Object renderPass, String name, Object view, Object sampler) {
 		}
+
+		/** 26.3: draws the pack's entity draws held back while the game's pass was open (outside any pass). */
+		default void flushDeferred() {
+		}
+
+		/**
+		 * 26.3: a stand-in RenderPass that records what the game draws ({@code kind}: "weather") for the pack to draw with its
+		 * program after the game's pass, or null for the game's own drawing.
+		 */
+		default Object recordPass(String kind) {
+			return null;
+		}
 	}
 
 	public interface Hook {
@@ -117,6 +129,8 @@ public final class ShaderPackTerrain {
 	public static boolean terrainReplaced;
 	/** 26.3: inside one of the pack's own terrain passes (Sodium's draw must go through). */
 	public static boolean packDrawing;
+	/** 26.3: the game's main level pass is open (its render-type draws are the pack's to take). Render thread only. */
+	public static boolean mainPassOpen;
 
 	/** Face index for the vertex alpha: 0 unknown/not axis-aligned, 1 down, 2 up, 3 north, 4 south, 5 west, 6 east. */
 	public static int face(float nx, float ny, float nz) {

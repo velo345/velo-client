@@ -6,7 +6,37 @@ import org.spongepowered.asm.mixin.Mixin;
  * Experimental shader packs (dev builds, 26.2): rain and snow are drawn in a render pass the weather renderer opens itself. While a pack runs, the pass becomes the pack's (its G-buffer
  * targets), the pipelines its {@code gbuffers_weather} program ({@code ShaderPackTerrain.entities}); otherwise untouched.
  */
-//? if >=26.2 && <26.3 {
+//? if >=26.3 {
+/*@Mixin(net.minecraft.client.renderer.WeatherEffectRenderer.class)
+public abstract class VeloShadersPackWeatherMixin {
+
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$recording;
+
+	// 26.3: rain and snow go into the game's open main pass - drawn into a recording stand-in instead, which the pack
+	// replays with its gbuffers_weather program once that pass is closed (PackEntities.recordPass). OIT weather stays vanilla.
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;)V",
+			at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true, require = 0)
+	private void velo$packWeather(net.minecraft.client.renderer.state.level.WeatherRenderState state, com.mojang.renderpearl.api.commands.RenderPass pass,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities;
+		if (hook == null || velo$recording) {
+			return;
+		}
+		Object recorder = hook.recordPass("weather");
+		if (recorder == null) {
+			return;
+		}
+		velo$recording = true;
+		try {
+			((net.minecraft.client.renderer.WeatherEffectRenderer) (Object) this).render(state, (com.mojang.renderpearl.api.commands.RenderPass) recorder);
+			ci.cancel();
+		} finally {
+			velo$recording = false;
+		}
+	}
+}
+*///?} else if >=26.2 {
 /*@Mixin(net.minecraft.client.renderer.WeatherEffectRenderer.class)
 public abstract class VeloShadersPackWeatherMixin {
 

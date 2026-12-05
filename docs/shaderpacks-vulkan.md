@@ -109,7 +109,7 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
 | version | Vulkan path | Velo Shaders | shader packs |
 |---|---|---|---|
 | 26.2 | vanilla Vulkan | yes | everything in this doc |
-| 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water and shadow programs (shaders-allvk2, not run in game yet); entity/hand/sky/weather/particle programs not yet (the game draws those) |
+| 26.3 | vanilla Vulkan (renderpearl) | yes | screen passes + terrain, water, shadow (shaders-allvk2), entity/block-entity/hand and weather programs (shaders-allvk3); none run in game yet. Sky (opt-in on 26.2 too) and particle programs not yet; OIT (Fabulous) translucent draws stay the game's |
 | 26.1 | Velo's own Vulkan (vulkan/java261, -Dvelo.vulkan) | no | screen passes + terrain, water and shadow programs through Velo-VK's SodiumTerrain (shaders-allvk3, not run in game yet); entity/hand/sky/weather programs not yet (the game draws those). Refused without Velo's Vulkan |
 | 1.21.11 | Velo's own Vulkan (vulkan/java) or VulkanMod mode | no | no (Velo-VK has the MRT/float extension; the runtime isn't ported - Yarn names) |
 | 1.21.1-1.21.10 | VulkanMod mode only | no | no |
@@ -157,6 +157,17 @@ Below 26.2 a stand-in module `velo-shaders-info` (VeloShadersInfoModule) explain
   plain sampler2D) - translator-side, same on 26.2.
 - Next: Velo Shaders (built-in pack of 26.2 core shaders) needs its own 26.1 resource pack. 1.21.11: same compat approach plus
   Yarn renames for the net.minecraft names.
+
+Entities, hand and weather on 26.3 (shaders-allvk3): 26.3 draws render types into the pass the game opened for the whole
+phase (`PreparedRenderType.drawFromBuffer(ExecuteInfo, RenderPass)`), so a pack's G-buffer pass can't replace it there.
+The shared PackEntities (no 26.3 stand-in any more) holds claimed draws back (`PackGpu.DEFER_DRAWS`) and draws them into
+its own passes at `flushDeferred()`: after the main pass, before the pack's water (VeloShadowPackTerrainMixin, which also
+marks `ShaderPackTerrain.mainPassOpen` - only draws inside it, or the hand phase, are claimed), at the end of the level and
+before the hand's depth merge in `afterHand`. The staged vertex buffers and dynamic transforms live until the frame ends,
+so the late draws read valid data. Weather: `WeatherEffectRenderer.render(state, pass)` is run into a recording stand-in
+RenderPass (`EntityHook.recordPass`, a java.lang.reflect.Proxy) whose calls are replayed into the pack's pass with its
+gbuffers_weather pipeline. Version differences in PackEntities go through PackGpu (staticPipelines, colorTarget,
+hasSampler, outputOverridden, mainWorldDraw, depthOf, WEATHER_PIPELINE).
 
 How the shared code reaches 26.3 (so translator/runtime work on 26.2 carries over without a second copy):
 - `shaderpack/java` stays written against 26.2's API. For 26.3 gradle Syncs it into `build/generated/shaderpack263` with the

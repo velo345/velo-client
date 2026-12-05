@@ -24,7 +24,6 @@ import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.systems.RenderPassDescriptor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuSampler;
@@ -34,7 +33,6 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.resources.Identifier;
 import net.veloclient.velo.VeloClient;
@@ -105,7 +103,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	/** vanilla pipeline path (after "pipeline/") -> family; anything else stays vanilla. */
 	private static Family familyOf(String path) {
 		return switch (path) {
-			case "entity_solid", "entity_solid_z_offset_forward", "entity_cutout_cull", "entity_cutout", "entity_cutout_z_offset",
+			case "entity_solid", "entity_solid_z_offset_forward", "entity_solid_offset_forward", "entity_cutout_cull", "entity_cutout", "entity_cutout_z_offset",
 					"entity_cutout_dissolve", "armor_cutout_no_cull", "armor_decal_cutout_no_cull", "item_cutout", "banner_pattern" -> Family.ENTITIES;
 			case "entity_translucent", "entity_translucent_cull", "entity_translucent_emissive", "armor_translucent", "item_translucent",
 					"breeze_wind", "energy_swirl" -> Family.ENTITIES_TRANSLUCENT;
@@ -113,7 +111,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 			case "translucent_block" -> Family.BLOCK_TRANSLUCENT;
 			case "eyes" -> Family.EYES;
 			case "glint" -> Family.GLINT;
-			case "weather_depth_write", "weather_no_depth_write" -> Family.WEATHER;
+			case "weather_depth_write", "weather_no_depth_write", "weather" -> Family.WEATHER;
 			case "opaque_particle" -> Family.PARTICLES;
 			case "translucent_particle" -> Family.PARTICLES_TRANSLUCENT;
 			default -> null;
@@ -173,7 +171,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		this.terrain = terrain;
 		this.extra = new MappableRingBuffer(() -> "Velo shader pack entities extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
 		List<String> broken = new ArrayList<>();
-		for (RenderPipeline original : RenderPipelines.getStaticPipelines()) {
+		for (RenderPipeline original : PackGpu.staticPipelines()) {
 			Identifier loc = original.getLocation();
 			if (!loc.getNamespace().equals("minecraft") || !loc.getPath().startsWith("pipeline/")) {
 				continue;
@@ -298,7 +296,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 			attributes.add(el.name());
 		}
 		var defines = original.getShaderDefines();
-		boolean overlay = attributes.contains("UV1") && BindGroupLayout.flattenSamplers(original.getBindGroupLayouts()).contains("Sampler1")
+		boolean overlay = attributes.contains("UV1") && PackGpu.hasSampler(original, "Sampler1")
 				&& !defines.flags().contains("NO_OVERLAY");
 		boolean textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
 		boolean alphaTest = alwaysAlphaTest || defines.values().containsKey("ALPHA_CUTOUT") || defines.flags().contains("ALPHA_CUTOUT");
@@ -312,10 +310,10 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				fragmentWraps.computeIfAbsent(fKey, k -> EntityWrapper.wrapFragment(tp.fragment(), tp.vertex(), alphaTest)));
 		BindGroupLayout.Builder layout = BindGroupLayout.builder();
 		for (SamplerDecl s : tp.samplers()) {
-			layout.withSampler(s.name());
+			PackGpu.withSampler(layout, s.name());
 		}
 		if (overlay) {
-			layout.withSampler("Sampler1");
+			PackGpu.withSampler(layout, "Sampler1");
 		}
 		if (tp.uniformBlockSize() > 0) {
 			layout.withUniform(TranslatedProgram.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
@@ -335,13 +333,13 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		if (original.getDepthStencilState() != null) {
 			b.withDepthStencilState(original.getDepthStencilState());
 		}
-		Optional<BlendFunction> blend = original.getColorTargetState().blendFunction();
+		Optional<BlendFunction> blend = PackGpu.colorTarget(original).blendFunction();
 		boolean translucentBlend = blend.isPresent() && blend.get().equals(BlendFunction.TRANSLUCENT);
 		int[] outs = tp.drawBuffers();
 		for (int i = 0; i < outs.length; i++) {
 			if (i == 0) {
 				// the program's colour (colortex0 = the main target, or the buffer the pack draws its colour into)
-				ColorTargetState main = original.getColorTargetState();
+				ColorTargetState main = PackGpu.colorTarget(original);
 				GpuFormat format0 = outs[0] == 0 ? GpuFormat.RGBA8_UNORM : renderer.bufferFormat(outs[0]);
 				b.withColorTargetState(i, new ColorTargetState(PackFormats.isInteger(format0) ? Optional.empty() : main.blendFunction(), format0,
 						main.writeMask()));
@@ -368,25 +366,52 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		PreparedRenderType prepared = (PreparedRenderType) preparedObj;
 		boolean hand = renderer.handPhase();
 		Entry e = (hand ? handEntries : entries).get(prepared.pipeline());
-		if (e == null || RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null
-				|| prepared.outputTarget() == OutputTarget.OUTLINE_TARGET) {
+		if (e == null || PackGpu.outputOverridden() || !PackGpu.mainWorldDraw(prepared, hand)) {
 			return false;
 		}
 		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-		if (prepared.outputTarget().getRenderTarget() != main) {
-			return false;
-		}
 		if (hand) {
 			renderer.handDrawn();
 			handDraws++;
 		}
 		try {
+			if (PackGpu.DEFER_DRAWS) {
+				// the game's own pass is open (26.3): drawn into the pack's targets once it is closed (flushDeferred)
+				GpuBuffer vb = (GpuBuffer) vertexBufferObj;
+				GpuBuffer ib = (GpuBuffer) indexBufferObj;
+				IndexType it = (IndexType) indexTypeObj;
+				deferred.add(() -> draw(prepared, e, main, vb, ib, it, baseVertex, firstIndex, indexCount));
+				return true;
+			}
 			draw(prepared, e, main, (GpuBuffer) vertexBufferObj, (GpuBuffer) indexBufferObj, (IndexType) indexTypeObj, baseVertex, firstIndex,
 					indexCount);
 			return true;
 		} catch (RuntimeException ex) {
 			fail(ex);
 			return false;
+		}
+	}
+
+	/** Draws held back while the game's pass was open (26.3), in their order. */
+	private final List<Runnable> deferred = new ArrayList<>();
+
+	/** Draws the held-back draws (26.3: after the game's main pass, before the hand's depth is merged). */
+	@Override
+	public void flushDeferred() {
+		if (deferred.isEmpty()) {
+			return;
+		}
+		List<Runnable> draws = new ArrayList<>(deferred);
+		deferred.clear();
+		if (failed) {
+			return;
+		}
+		try {
+			for (Runnable r : draws) {
+				r.run();
+			}
+		} catch (RuntimeException ex) {
+			fail(ex);
 		}
 	}
 
@@ -405,8 +430,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		if (p.selfReads) {
 			renderer.prepareGeometryReads(encoder, p.tp);
 		}
-		try (RenderPass pass = encoder.createRenderPass(descriptor(e, main.getColorTextureView(), main.useDepth ? main.getDepthTextureView() : null))) {
-			pass.setPipeline(e.pipeline);
+		try (RenderPass pass = descriptor(e, main.getColorTextureView(), PackGpu.depthOf(main)).open(encoder)) {
+			PackGpu.setPipeline(pass, e.pipeline);
 			var scissor = prepared.scissorState();
 			if (scissor.enabled()) {
 				pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
@@ -463,8 +488,8 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	}
 
 	/** Main colour (or the G-buffer the program writes instead) plus the program's other targets, main depth. */
-	private RenderPassDescriptor descriptor(Entry e, GpuTextureView color, GpuTextureView depth) {
-		RenderPassDescriptor d = RenderPassDescriptor.create(() -> "Velo shader pack " + e.program.tp.name());
+	private PackGpu.Desc descriptor(Entry e, GpuTextureView color, GpuTextureView depth) {
+		PackGpu.Desc d = PackGpu.desc(() -> "Velo shader pack " + e.program.tp.name());
 		for (int b : e.outputs) {
 			d.withColorAttachment(b == 0 ? color : renderer.writeViewForGeometry(b));
 		}
@@ -485,8 +510,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		openPass = null;
 		openEntry = null;
 		boolean sky = kind.startsWith("sky:");
-		if (failed || (!sky && !renderer.levelActive()) || RenderSystem.outputColorTextureOverride != null
-				|| RenderSystem.outputDepthTextureOverride != null) {
+		if (failed || (!sky && !renderer.levelActive()) || PackGpu.outputOverridden()) {
 			return null;
 		}
 		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
@@ -508,7 +532,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				CommandEncoder encoder = (CommandEncoder) encoderObj;
 				renderer.beforeTerrain(encoder, main.width, main.height);
 				writeUniforms(e.program, renderer.frameIndex());
-				RenderPass pass = encoder.createRenderPass(descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj));
+				RenderPass pass = descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj).open(encoder);
 				// the sky disc, stars and the sunset bind no texture: the program's block and samplers go on here
 				if (e.program.ubo != null) {
 					pass.setUniform(TranslatedProgram.BLOCK_NAME, e.program.ubo.currentBuffer());
@@ -525,7 +549,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 			}
 		}
 		RenderPipeline representative = switch (kind) {
-			case "weather" -> RenderPipelines.WEATHER_NO_DEPTH_WRITE;
+			case "weather" -> PackGpu.WEATHER_PIPELINE;
 			case "particles" -> RenderPipelines.OPAQUE_PARTICLE;
 			case "particles_translucent" -> RenderPipelines.TRANSLUCENT_PARTICLE;
 			default -> null;
@@ -537,7 +561,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		try {
 			CommandEncoder encoder = (CommandEncoder) encoderObj;
 			writeUniforms(e.program, renderer.frameIndex());
-			RenderPass pass = encoder.createRenderPass(descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj));
+			RenderPass pass = descriptor(e, (GpuTextureView) colorObj, (GpuTextureView) depthObj).open(encoder);
 			openPass = pass;
 			openEntry = e;
 			passesOpened++;
@@ -545,6 +569,70 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		} catch (RuntimeException ex) {
 			fail(ex);
 			return null;
+		}
+	}
+
+	/**
+	 * 26.3: a pass the game draws into but this hook can't replace (weather into the open main pass): a stand-in pass
+	 * that records the calls, replayed with the pack's pipeline into its own pass at {@link #flushDeferred}. Null: the
+	 * game draws it itself.
+	 */
+	@Override
+	public Object recordPass(String kind) {
+		if (!PackGpu.DEFER_DRAWS || failed || !renderer.levelActive() || !kind.equals("weather")) {
+			return null;
+		}
+		Entry e = entries.get(PackGpu.WEATHER_PIPELINE);
+		if (e == null) {
+			return null;
+		}
+		List<Object[]> calls = new ArrayList<>();
+		Object recorder = java.lang.reflect.Proxy.newProxyInstance(RenderPass.class.getClassLoader(), new Class<?>[] {RenderPass.class},
+				(proxy, method, args) -> switch (method.getName()) {
+					case "hashCode" -> System.identityHashCode(proxy);
+					case "equals" -> proxy == args[0];
+					case "toString" -> "Velo recorded pass (" + kind + ")";
+					default -> {
+						calls.add(new Object[] {method, args});
+						yield null;
+					}
+				});
+		deferred.add(() -> replay(e, calls));
+		passesOpened++;
+		return recorder;
+	}
+
+	private void replay(Entry e, List<Object[]> calls) {
+		if (calls.isEmpty()) {
+			return;
+		}
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		writeUniforms(e.program, renderer.frameIndex());
+		try (RenderPass pass = descriptor(e, main.getColorTextureView(), PackGpu.depthOf(main)).open(encoder)) {
+			for (Object[] call : calls) {
+				java.lang.reflect.Method m = (java.lang.reflect.Method) call[0];
+				Object[] args = (Object[]) call[1];
+				switch (m.getName()) {
+					case "close" -> {
+					}
+					case "setPipeline" -> PackGpu.setPipeline(pass, e.pipeline);
+					default -> {
+						try {
+							m.invoke(pass, args);
+						} catch (ReflectiveOperationException ex) {
+							throw new IllegalStateException("replaying " + m.getName(), ex);
+						}
+						if (m.getName().equals("setUniform") && args.length == 3 && "Sampler0".equals(args[0])) {
+							if (e.program.ubo != null) {
+								pass.setUniform(TranslatedProgram.BLOCK_NAME, e.program.ubo.currentBuffer());
+							}
+							pass.setUniform("VeloTerrainExtra", extra.currentBuffer());
+							bindTextures(pass, e, (GpuTextureView) args[1], (GpuSampler) args[2], null, null);
+						}
+					}
+				}
+			}
 		}
 	}
 
@@ -588,15 +676,15 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 				sampler1 = Minecraft.getInstance().gameRenderer.overlayTexture().getTextureView();
 				sampler1Sampler = nearest;
 			}
-			pass.bindTexture("Sampler1", sampler1, sampler1Sampler);
+			PackGpu.bindTexture(pass, "Sampler1", sampler1, sampler1Sampler);
 		}
 		for (SamplerDecl s : e.program.tp.samplers()) {
 			switch (s.canonicalName()) {
-				case "gtexture" -> pass.bindTexture(s.name(), sampler0 != null ? sampler0 : renderer.whiteView(),
+				case "gtexture" -> PackGpu.bindTexture(pass, s.name(), sampler0 != null ? sampler0 : renderer.whiteView(),
 						sampler0Sampler != null ? sampler0Sampler : nearest);
-				case "lightmap" -> pass.bindTexture(s.name(), Minecraft.getInstance().gameRenderer.lightmap(), cache.getClampToEdge(FilterMode.LINEAR));
-				case "normals" -> pass.bindTexture(s.name(), renderer.flatNormalView(), nearest);
-				case "specular" -> pass.bindTexture(s.name(), renderer.blackView(), nearest);
+				case "lightmap" -> PackGpu.bindTexture(pass, s.name(), Minecraft.getInstance().gameRenderer.lightmap(), cache.getClampToEdge(FilterMode.LINEAR));
+				case "normals" -> PackGpu.bindTexture(pass, s.name(), renderer.flatNormalView(), nearest);
+				case "specular" -> PackGpu.bindTexture(pass, s.name(), renderer.blackView(), nearest);
 				default -> renderer.bindForGeometry(pass, s);
 			}
 		}
@@ -629,6 +717,7 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 	}
 
 	void close() {
+		deferred.clear();
 		extra.close();
 		for (Program p : programs.values()) {
 			if (p.ubo != null) {

@@ -114,10 +114,7 @@ if (sc.current.version == "26.2") {
 if (sc.current.version == "26.3") {
 	val renameFile = rootProject.file("shaderpack/renames-26.3.txt")
 	val shaderpack263 = tasks.register<Sync>("shaderpackSources263") {
-		from(rootProject.file("shaderpack/java")) {
-			// 26.2-only hooks with a stand-in in shaderpack/java263
-			exclude("**/runtime/PackEntities.java")
-		}
+		from(rootProject.file("shaderpack/java"))
 		into(layout.buildDirectory.dir("generated/shaderpack263"))
 		inputs.file(renameFile)
 		val renames = renameFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
