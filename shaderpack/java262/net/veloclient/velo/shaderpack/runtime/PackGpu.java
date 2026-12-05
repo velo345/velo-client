@@ -119,4 +119,38 @@ public final class PackGpu {
 			return encoder.createRenderPass(d);
 		}
 	}
+
+	// ---- entity programs (PackEntities) ----
+
+	/** 26.2 draws a render type in a pass of its own: the pack's draw replaces it right there. */
+	static final boolean DEFER_DRAWS = false;
+	static final RenderPipeline WEATHER_PIPELINE = net.minecraft.client.renderer.RenderPipelines.WEATHER_NO_DEPTH_WRITE;
+
+	static java.util.List<RenderPipeline> staticPipelines() {
+		return net.minecraft.client.renderer.RenderPipelines.getStaticPipelines();
+	}
+
+	static com.mojang.blaze3d.pipeline.ColorTargetState colorTarget(RenderPipeline pipeline) {
+		return pipeline.getColorTargetState();
+	}
+
+	static boolean hasSampler(RenderPipeline pipeline, String name) {
+		return BindGroupLayout.flattenSamplers(pipeline.getBindGroupLayouts()).contains(name);
+	}
+
+	static boolean outputOverridden() {
+		return RenderSystem.outputColorTextureOverride != null || RenderSystem.outputDepthTextureOverride != null;
+	}
+
+	/** A world draw into the main target (not the outline target, not another target). */
+	static boolean mainWorldDraw(Object prepared, boolean hand) {
+		var p = (net.minecraft.client.renderer.rendertype.PreparedRenderType) prepared;
+		return p.outputTarget() != net.minecraft.client.renderer.rendertype.OutputTarget.OUTLINE_TARGET
+				&& p.outputTarget().getRenderTarget() == net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget();
+	}
+
+	/** A target's depth view, or null when it has none. */
+	static GpuTextureView depthOf(com.mojang.blaze3d.pipeline.RenderTarget target) {
+		return target.useDepth ? target.getDepthTextureView() : null;
+	}
 }

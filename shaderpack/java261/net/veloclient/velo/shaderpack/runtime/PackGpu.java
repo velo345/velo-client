@@ -26,11 +26,11 @@ import net.veloclient.velo.vk.mc.VeloVkExtras;
  */
 public final class PackGpu {
 
-	/** Terrain, shadow and entity programs aren't wired to Velo's Vulkan terrain yet. */
-	public static final boolean GEOMETRY = false;
+	/** Terrain, water and shadow programs on Velo's Vulkan terrain (SodiumTerrain.PackPrograms), entity/hand/weather/particle/sky programs through VeloVkExtras.passHook (PackEntities). */
+	public static final boolean GEOMETRY = true;
 	/** Velo's Vulkan device compiles (and caches) the pipelines itself. */
 	public static final boolean SPIRV_CACHE = false;
-	public static final String LIMITS = "on 26.1 (Velo's Vulkan) only the composite and final programs run yet";
+	public static final String LIMITS = "on 26.1 (Velo's Vulkan) compute programs, 3D and raw textures, image and storage buffers need 26.2 (those passes are skipped)";
 
 	private PackGpu() {
 	}

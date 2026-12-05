@@ -18,13 +18,9 @@ import net.veloclient.velo.module.SafetyTag;
  */
 public final class VeloShadersInfoModule extends AbstractModule implements Configurable {
 
-	//? if >=26.1 {
-	/*static final String NOTE = "Velo Shaders need Minecraft 26.2 or 26.3 (Vulkan). Shader packs run here with Velo's Vulkan renderer "
-			+ "(Shader Packs module, composite and final programs so far).";
-	*///?} else {
-	static final String NOTE = "Velo Shaders and shader packs need Minecraft 26.2 or 26.3 (Vulkan). This version doesn't have them yet - "
-			+ "also not in Velo's Vulkan mode or with VulkanMod.";
-	//?}
+	// registered on versions older than 1.21.11 only (1.21.11 and newer have VeloShadersModule)
+	static final String NOTE = "Velo Shaders need Minecraft 1.21.11 or newer, shader packs Velo's Vulkan renderer on 1.21.11 or 26.1, "
+			+ "or Minecraft 26.2 or 26.3. This version doesn't have them - also not with VulkanMod.";
 
 	public VeloShadersInfoModule() {
 		super("velo-shaders-info", "Velo Shaders", NOTE, ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);

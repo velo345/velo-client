@@ -11,6 +11,15 @@ public final class GpuInfo {
 	private GpuInfo() {
 	}
 
+	/**
+	 * True when the game renders through OpenGL (26.2+ can run either backend: old Intel graphics without Vulkan falls
+	 * back to OpenGL). False when unknown or Vulkan. Cheap after the device exists (cached by {@link #describe()}).
+	 */
+	public static boolean openGl() {
+		String d = describe();
+		return d != null && d.contains("(OpenGL");
+	}
+
 	/** e.g. "NVIDIA GeForce RTX 3070 (Vulkan, 580.95)", or null when unknown. */
 	public static String describe() {
 		if (cached != null) {

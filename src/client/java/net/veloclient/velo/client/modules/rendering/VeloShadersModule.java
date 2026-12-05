@@ -113,10 +113,14 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	private static volatile int moonPhase;
 	private static final long START = System.nanoTime();
 
+	//? if >=26.2 {
+	/*private static final String DESCRIPTION = "Beta: custom Vulkan shaders, still in development. Shaders that run on Vulkan, fully customizable: presets, waving water with reflections, warm light, nicer fog, a custom sky with sun, moon, stars and aurora, bloom and colour grading - at a fraction of the usual shader cost.";
+	*///?} else {
+	private static final String DESCRIPTION = "Beta: custom shaders, still in development. On this Minecraft version the screen effects: bloom, colour grading, ambient occlusion, sunlight, coloured light, clouds, god rays and fog. Shadows, water, sky and waving plants need Minecraft 26.2 or 26.3. Shader packs: the Shader Packs module (Velo's Vulkan renderer).";
+	//?}
+
 	public VeloShadersModule() {
-		super("velo-shaders", "Velo Shaders",
-				"Beta: custom Vulkan shaders, still in development. Shaders that run on Vulkan, fully customizable: presets, waving water with reflections, warm light, nicer fog, a custom sky with sun, moon, stars and aurora, bloom and colour grading - at a fraction of the usual shader cost.",
-				ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
+		super("velo-shaders", "Velo Shaders", DESCRIPTION, ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
 		instance = this;
 		applyPreset(preset);
 	}
@@ -216,6 +220,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	/** Whether Sodium's terrain is drawn into the sun shadow map this frame. */
 	public static boolean shadowMapActive() {
+		if (SCREEN_PASSES_ONLY) {
+			return false;
+		}
 		VeloShadersModule m = instance;
 		int ab = abPhase();
 		return lightActive() && m.shadowMap && m.rtShadows > 0.01 && SODIUM && ab != 2 && dimension() == 0 && qualityLevel() >= 1;
@@ -228,6 +235,16 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	}
 
 	private static final boolean SODIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium");
+
+	/**
+	 * 26.1 and 1.21.11: Velo Shaders' screen passes only (grade and bloom; the light pass's AO, sunlight, coloured light,
+	 * clouds, rays and fog without the sun shadow map) - the terrain, water, sky and entity shaders and the shadow map are 26.2+.
+	 */
+	//? if >=26.2 {
+	/*public static final boolean SCREEN_PASSES_ONLY = false;
+	*///?} else {
+	public static final boolean SCREEN_PASSES_ONLY = true;
+	//?}
 
 	/** Whether the light pass (shadows, AO, coloured light) has anything to do this frame. */
 	public static boolean lightActive() {
@@ -355,14 +372,19 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	/** Called every client tick (rescans light-emitting blocks now and then). */
 	public static void clientTick() {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*if (!packChecked && net.minecraft.client.Minecraft.getInstance().getResourcePackRepository() != null) {
 			// Once after startup: the pack selection (options.txt) follows the module, so shaders that are off
 			// leave nothing loaded - even when options and profile disagree (profile switch, Cloud Sync).
 			packChecked = true;
 			syncPack(active);
 		}
-		*///?}
+		*///?} else if >=1.21.11 {
+		if (!packChecked && net.minecraft.client.MinecraftClient.getInstance().getResourcePackManager() != null) {
+			packChecked = true;
+			syncPack(active);
+		}
+		//?}
 		VeloShaderLights.tick();
 	}
 
@@ -674,7 +696,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	/** Selects/deselects the built-in shader pack, reloading resources only if that changes anything. */
 	private static void syncPack(boolean on) {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*try {
 			net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
 			if (client == null || client.getResourcePackRepository() == null) {
@@ -701,12 +723,39 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		} catch (RuntimeException e) {
 			VeloClient.LOGGER.error("Velo Shaders: couldn't switch the shader pack", e);
 		}
-		*///?}
+		*///?} else if >=1.21.11 {
+		try {
+			net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+			if (client == null || client.getResourcePackManager() == null) {
+				return;
+			}
+			client.execute(() -> {
+				var manager = client.getResourcePackManager();
+				String id = manager.getIds().stream().filter(p -> p.contains(PACK_NAME)).findFirst().orElse(null);
+				if (id == null) {
+					VeloClient.LOGGER.warn("Velo Shaders: built-in pack {} not found", PACK_NAME);
+					return;
+				}
+				boolean selected = manager.getEnabledIds().contains(id);
+				if (selected == on) {
+					return;
+				}
+				if (on) {
+					manager.enable(id);
+				} else {
+					manager.disable(id);
+				}
+				client.options.refreshResourcePacks(manager);
+			});
+		} catch (RuntimeException e) {
+			VeloClient.LOGGER.error("Velo Shaders: couldn't switch the shader pack", e);
+		}
+		//?}
 	}
 
 	/** Registers the built-in shader pack ("Velo Shaders" in the pack list; this module selects it) and the light scanner's tick. */
 	public static void registerPack() {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*// Some launchers load mods so that Fabric can't name the mod's root folder ("Failed to obtain root directory for mod
 		// 'velo-client'"): the whole client start failed on it (report 2026-11-28). Then there's just no Velo Shaders pack.
 		try {
@@ -719,13 +768,27 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 			VeloClient.LOGGER.warn("Velo Shaders: the built-in shader pack can't be registered on this launcher ({})", e.getMessage());
 		}
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> clientTick());
-		*///?}
+		*///?} else if >=1.21.11 {
+		try {
+			net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("velo-client").ifPresent(container ->
+					net.fabricmc.fabric.api.resource.ResourceManagerHelper.registerBuiltinResourcePack(
+							net.minecraft.util.Identifier.of("velo-client", PACK_NAME), container,
+							net.minecraft.text.Text.literal("Velo Shaders"),
+							net.fabricmc.fabric.api.resource.ResourcePackActivationType.NORMAL));
+		} catch (RuntimeException e) {
+			VeloClient.LOGGER.warn("Velo Shaders: the built-in shader pack can't be registered on this launcher ({})", e.getMessage());
+		}
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> clientTick());
+		//?}
 	}
 
 	//? if >=26.3 {
 	/*public static final String PACK_NAME = "velo_shaders_26_3";
+	*///?} else if >=26.2 {
+	/*public static final String PACK_NAME = "velo_shaders_26_2";
 	*///?} else {
-	public static final String PACK_NAME = "velo_shaders_26_2";
+	// 26.1 and 1.21.11: the screen passes' chains and shaders only (build.gradle.kts makes the pack from the 26.2 one)
+	public static final String PACK_NAME = "velo_shaders_post";
 	//?}
 
 	private static ConfigField percent(String label, double max, java.util.function.DoubleSupplier get, java.util.function.DoubleConsumer set) {

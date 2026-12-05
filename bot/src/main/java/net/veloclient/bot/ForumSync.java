@@ -575,6 +575,13 @@ final class ForumSync extends ListenerAdapter {
 			}
 			try {
 				YouTrackClient.Status st = yt.status(link.issue);
+				if (!st.id().equals(link.issue)) {
+					// moved to another project (suggestions went to IDEA): the old id still opens it, but the quick
+					// "changed since" check lists the new one
+					System.out.println("[forums] " + link.issue + " is now " + st.id());
+					link.issue = st.id();
+					save();
+				}
 				ThreadChannel thread = jda.getThreadChannelById(threadId);
 				if (thread == null) {
 					continue; // archived and not cached: picked up when it's active again

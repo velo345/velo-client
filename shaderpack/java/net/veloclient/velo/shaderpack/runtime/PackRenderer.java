@@ -1024,6 +1024,9 @@ public final class PackRenderer implements AutoCloseable {
 		GpuDevice device = RenderSystem.getDevice();
 		ensurePipelines(device);
 		beginFrameIfNeeded(main.width, main.height);
+		if (entities != null) {
+			entities.flushDeferred();
+		}
 		CommandEncoder encoder = device.createCommandEncoder();
 		if (clearedFrame != frame) {
 			// no terrain program ran this frame: clear here
@@ -1051,6 +1054,9 @@ public final class PackRenderer implements AutoCloseable {
 			return;
 		}
 		compositePending = false;
+		if (entities != null) {
+			entities.flushDeferred(); // 26.3: the hand's draws
+		}
 		handPhase = false;
 		levelActive = false;
 		if (net.veloclient.velo.client.modules.rendering.VeloShaderPasses.afterHandFallback) {

@@ -1,6 +1,7 @@
 package net.veloclient.velo.vk.mc;
 
 import java.util.OptionalDouble;
+import java.util.function.Supplier;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderPass;
@@ -25,6 +26,30 @@ public final class VeloVkExtras {
 
 	public static boolean active() {
 		return VkBoot.device() != null;
+	}
+
+	/**
+	 * Shader packs: sees the passes the game opens itself and the pipelines it sets in them, and may draw a pipeline's
+	 * draws with a pipeline of its own into more colour targets (the pack's G-buffer). Null: no hook.
+	 */
+	public static volatile PassHook passHook;
+
+	/** See {@link #passHook}. Called on the render thread, never for the passes opened through {@link #openPass}. */
+	public interface PassHook {
+		/** A game pass without clears is about to open on these targets: no pass is open yet, own work may run here. */
+		void opening(Supplier<String> label, GpuTextureView color, GpuTextureView depth);
+
+		/**
+		 * The game sets {@code pipeline} in {@code pass}: null draws it as it is, a swap draws with the swap's pipeline
+		 * into its colours ({@code colors[0]} instead of the pass's colour, the others as targets 1..).
+		 */
+		Swap pipeline(RenderPass pass, GpuTextureView color, GpuTextureView depth, RenderPipeline pipeline);
+
+		/** A texture bound in a pass whose pipeline is swapped (also the pass's Sampler0 right after the swap). */
+		void textureBound(RenderPass pass, String name, GpuTextureView view, net.minecraft.client.gl.GpuSampler sampler);
+	}
+
+	public record Swap(RenderPipeline pipeline, GpuTextureView[] colors) {
 	}
 
 	private static VkGpuDevice device() {

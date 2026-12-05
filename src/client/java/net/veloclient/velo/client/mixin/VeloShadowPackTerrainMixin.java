@@ -35,7 +35,10 @@ public abstract class VeloShadowPackTerrainMixin {
 			velo$draw(hook, encoder, net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses.SOLID,
 					net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.OPAQUE, sections, color, depth);
 		}
-		return original.call(encoder, label, color, clearColor, depth, clearDepth);
+		var pass = original.call(encoder, label, color, clearColor, depth, clearDepth);
+		// the pack's entity programs take this pass's render-type draws and draw them once it is closed
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.mainPassOpen = true;
+		return pass;
 	}
 
 	// The pack's water: after the main pass and the OIT stages, before the entity outline.
@@ -44,6 +47,11 @@ public abstract class VeloShadowPackTerrainMixin {
 			require = 0)
 	private void velo$packWater(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci,
 			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.minecraft.client.renderer.chunk.ChunkSectionsToRender sections) {
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.mainPassOpen = false;
+		var entities = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities;
+		if (entities != null) {
+			entities.flushDeferred(); // the entities before the pack's water
+		}
 		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
 		if (hook == null || !net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.terrainReplaced || velo$failed || sections == null) {
 			return;
@@ -57,6 +65,7 @@ public abstract class VeloShadowPackTerrainMixin {
 	@org.spongepowered.asm.mixin.injection.Inject(method = "lambda$addMainPass$0", at = @org.spongepowered.asm.mixin.injection.At("RETURN"), require = 0)
 	private void velo$packTerrainDone(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.terrainReplaced = false;
+		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.mainPassOpen = false;
 	}
 
 	@org.spongepowered.asm.mixin.Unique

@@ -48,6 +48,40 @@ import static org.lwjgl.vulkan.VK13.*;
  */
 public final class SodiumTerrain {
 
+	/**
+	 * A shader pack's terrain programs in place of Sodium's (the pack runtime on 26.1 sets it). Sources are Sodium-style
+	 * GLSL (Sodium's includes inlined, loose uniforms for its matrices) plus the pack's own blocks and samplers.
+	 */
+	public interface PackPrograms {
+		/**
+		 * {vertex, fragment} for this pass (the shadow pass's program when {@code shadow}), or null to keep Sodium's (in the
+		 * shadow pass: draw nothing). Asked again after {@link #overrideGeneration} changes.
+		 */
+		String[] sources(TerrainRenderPass pass, boolean shadow);
+
+		/**
+		 * Before a pass's draws: the colour targets to draw into ({@code color}/{@code depth} are Sodium's), or null to draw
+		 * Sodium's own way this time. In the shadow pass the depth target follows the colour targets (last element), and
+		 * null draws nothing. Called outside any render pass.
+		 */
+		GpuTextureView[] begin(TerrainRenderPass pass, GpuTextureView color, GpuTextureView depth, boolean shadow);
+
+		/** What the pack's program binds as {@code name}: {GpuTextureView, GpuSampler}, a GpuBuffer (uniform block), or null. */
+		Object binding(String name);
+
+		/** The pack's program for a pass couldn't be built: Sodium's is used from now on. */
+		void failed(TerrainRenderPass pass, Throwable t);
+	}
+
+	public static volatile PackPrograms override;
+	/**
+	 * Inside a shadow pass (render thread): Sodium's draws go to the targets {@link PackPrograms#begin} gives for the
+	 * shadow, with the shadow program - or nowhere.
+	 */
+	public static boolean shadowPass;
+	/** Bumped when {@link #override} or its sources change. */
+	public static volatile int overrideGeneration;
+
 	private static final String BLOCK = "VeloTerrain";
 	private static final int PUSH_BYTES = 16;
 	private static final Pattern LOOSE = Pattern.compile(
@@ -88,6 +122,17 @@ public final class SodiumTerrain {
 		VkRenderPassImpl.Texture blocks;
 		VkRenderPassImpl.Texture light;
 		GlBuffer chunkData;
+		/** The pack's programs for this pass ([0] camera, [1] shadow; null: none) and the sources' generations. */
+		final Terrain[] packs = new Terrain[2];
+		final int[] packGenerations = {-1, -1};
+		/** What this pass draws with now (set up by setupState; null: Sodium's way), its targets and (shadow) depth. */
+		Terrain drawPack;
+		VkGpuTextureView packDepth;
+		VkGpuTextureView[] packTargets;
+		VkGpuTextureView[] packExtra;
+		int packKey;
+		int[] packFormats;
+		TerrainRenderPass terrainPass;
 
 		@Override
 		public void setupState(TerrainRenderPass pass, FogParameters fog, GpuSampler blockSampler) {
@@ -110,6 +155,34 @@ public final class SodiumTerrain {
 			put4("u_FogColor", fog.red(), fog.green(), fog.blue(), fog.alpha());
 			put2("u_EnvironmentFog", fog.environmentalStart(), fog.environmentalEnd());
 			put2("u_RenderFog", fog.renderStart(), fog.renderEnd());
+			packTargets = null;
+			packDepth = null;
+			drawPack = null;
+			PackPrograms o = override;
+			int slot = shadowPass ? 1 : 0;
+			Terrain pack = packs[slot];
+			if (pack != null && o != null) {
+				pack.setupState(pass, fog, blockSampler);
+				try {
+					GpuTextureView[] targets = o.begin(pass, color, depth, shadowPass);
+					int colors = targets == null ? 0 : shadowPass ? targets.length - 1 : targets.length;
+					if (colors > 0) {
+						packTargets = new VkGpuTextureView[colors];
+						packFormats = new int[colors];
+						for (int i = 0; i < colors; i++) {
+							packTargets[i] = (VkGpuTextureView) targets[i];
+							packFormats[i] = packTargets[i].texture().image.format();
+						}
+						packKey = colors > 1 ? VkPipelines.targetKey(packFormats) : packFormats[0];
+						packDepth = shadowPass ? (VkGpuTextureView) targets[colors] : null;
+						drawPack = pack;
+					}
+				} catch (RuntimeException e) {
+					packs[slot] = null;
+					device.stream.defer(pack::destroy);
+					o.failed(pass, e);
+				}
+			}
 		}
 
 		@Override
@@ -119,11 +192,17 @@ public final class SodiumTerrain {
 		@Override
 		public void setProjectionMatrix(Matrix4fc matrix) {
 			matrix("u_ProjectionMatrix", matrix);
+			if (drawPack != null) {
+				drawPack.setProjectionMatrix(matrix);
+			}
 		}
 
 		@Override
 		public void setModelViewMatrix(Matrix4fc matrix) {
 			matrix("u_ModelViewMatrix", matrix);
+			if (drawPack != null) {
+				drawPack.setModelViewMatrix(matrix);
+			}
 		}
 
 		@Override
@@ -131,12 +210,18 @@ public final class SodiumTerrain {
 			MemoryUtil.memPutFloat(push, x);
 			MemoryUtil.memPutFloat(push + 4, y);
 			MemoryUtil.memPutFloat(push + 8, z);
+			if (drawPack != null) {
+				drawPack.setRegionOffset(x, y, z);
+			}
 		}
 
 		@Override
 		public void setChunkData(GlBuffer buffer, int time) {
 			chunkData = buffer;
 			MemoryUtil.memPutInt(push + 12, time);
+			if (drawPack != null) {
+				drawPack.setChunkData(buffer, time);
+			}
 		}
 
 		private void matrix(String name, Matrix4fc matrix) {
@@ -180,6 +265,12 @@ public final class SodiumTerrain {
 		}
 
 		void destroy() {
+			for (int i = 0; i < packs.length; i++) {
+				if (packs[i] != null) {
+					packs[i].destroy();
+					packs[i] = null;
+				}
+			}
 			pipeline.destroy();
 			MemoryUtil.memFree(data);
 			MemoryUtil.nmemFree(push);
@@ -214,13 +305,52 @@ public final class SodiumTerrain {
 			programs.put(pass, program);
 		}
 		active = program.terrain;
+		updatePack(program.terrain, pass, vertexType);
 		return program;
+	}
+
+	/** Builds (or drops) the pack's program for this pass when the override or its sources changed. */
+	private void updatePack(Terrain terrain, TerrainRenderPass pass, ChunkVertexType vertexType) {
+		PackPrograms o = override;
+		int generation = overrideGeneration;
+		int slot = shadowPass ? 1 : 0;
+		terrain.terrainPass = pass;
+		if (terrain.packGenerations[slot] == generation) {
+			return;
+		}
+		terrain.packGenerations[slot] = generation;
+		if (terrain.packs[slot] != null) {
+			Terrain old = terrain.packs[slot];
+			terrain.packs[slot] = null;
+			device.stream.defer(old::destroy);
+		}
+		if (o == null) {
+			return;
+		}
+		try {
+			String[] sources = o.sources(pass, shadowPass);
+			if (sources != null) {
+				terrain.packs[slot] = compile(pass, vertexType, sources[0], sources[1], shadowPass ? "shader pack shadow" : "shader pack terrain");
+			}
+		} catch (RuntimeException e) {
+			o.failed(pass, e);
+		}
 	}
 
 	private Terrain compile(TerrainRenderPass pass, ChunkVertexType vertexType) {
 		ShaderConstants constants = new ChunkShaderOptions(ChunkFogMode.SMOOTH, pass, vertexType).constants();
 		String vertex = source("blocks/block_layer_opaque.vsh", constants);
 		String fragment = source("blocks/block_layer_opaque.fsh", constants);
+		return compile(pass, vertexType, vertex, fragment, "sodium terrain");
+	}
+
+	/** Sodium's include ("chunk_vertex.glsl", "chunk_matrices.glsl", ...) with Sodium's #version/#import lines left out. */
+	public static String include(String name) {
+		return ShaderLoader.getShaderSource(Identifier.of("sodium", "include/" + name)).lines()
+				.filter(l -> !l.startsWith("#version") && !l.startsWith("#import")).reduce("", (a, l) -> a + l + "\n");
+	}
+
+	private Terrain compile(TerrainRenderPass pass, ChunkVertexType vertexType, String vertex, String fragment, String label) {
 
 		// loose uniforms can't exist in Vulkan: the per-region ones become push constants, the rest one block
 		Map<String, String> members = new LinkedHashMap<>();
@@ -266,7 +396,7 @@ public final class SodiumTerrain {
 		}
 		terrain.pipeline = device.pipelines.custom(pass.getPipeline(), declare(vertex, block.toString()),
 				declare(fragment, block.toString()), INPUTS, attributes.toArray(VkPipelines.Attribute[]::new), stride, PUSH_BYTES,
-				"sodium terrain");
+				label);
 		return terrain;
 	}
 
@@ -319,7 +449,30 @@ public final class SodiumTerrain {
 		VkStream stream = device.stream;
 		VkGpuTextureView color = terrain.color;
 		VkGpuTextureView depth = terrain.depth;
-		VkCommandBuffer commands = stream.beginRendering(color, depth, false, 0, false, 1f);
+		VkGpuTextureView[] extra = null;
+		int colorKey;
+		int[] formats = null;
+		PackPrograms packOverride = override;
+		if (shadowPass && (terrain.drawPack == null || !terrain.drawPack.pipeline.valid || packOverride == null)) {
+			return; // a shadow pass without the pack's shadow program draws nothing
+		}
+		if (terrain.drawPack != null && terrain.packTargets != null && terrain.drawPack.pipeline.valid && packOverride != null) {
+			VkGpuTextureView[] targets = terrain.packTargets;
+			color = targets[0];
+			if (terrain.packDepth != null) {
+				depth = terrain.packDepth;
+			}
+			extra = targets.length > 1 ? (terrain.packExtra != null && terrain.packExtra.length == targets.length - 1
+					&& sameViews(terrain.packExtra, targets) ? terrain.packExtra
+					: (terrain.packExtra = java.util.Arrays.copyOfRange(targets, 1, targets.length))) : null;
+			colorKey = terrain.packKey;
+			formats = targets.length > 1 ? terrain.packFormats : null;
+			terrain = terrain.drawPack;
+		} else {
+			packOverride = null;
+			colorKey = color.texture().image.format();
+		}
+		VkCommandBuffer commands = stream.beginRendering(color, extra, depth, false, 0, false, 1f);
 		stream.statDraws++;
 		if (epoch != stream.epoch || stream.boundBy != this) {
 			epoch = stream.epoch;
@@ -336,7 +489,7 @@ public final class SodiumTerrain {
 				vkCmdSetScissor(commands, 0, scissor);
 			}
 		}
-		long pipeline = terrain.pipeline.variant(color.texture().image.format(), depth == null ? 0 : depth.texture().image.format());
+		long pipeline = terrain.pipeline.variant(colorKey, formats, depth == null ? 0 : depth.texture().image.format());
 		if (pipeline != boundPipeline) {
 			vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 			boundPipeline = pipeline;
@@ -362,7 +515,12 @@ public final class SodiumTerrain {
 				case "u_BlockTex" -> texture(at, terrain.blocks);
 				case "u_LightTex" -> texture(at, terrain.light);
 				default -> {
-					if (bindings[i].kind() == VkPipelines.Kind.SAMPLER) {
+					Object bound = packOverride == null ? null : packOverride.binding(bindings[i].name());
+					if (bound instanceof Object[] pair && bindings[i].kind() == VkPipelines.Kind.SAMPLER) {
+						texture(at, new VkRenderPassImpl.Texture((VkGpuTextureView) pair[0], (VkGpuSampler) pair[1]));
+					} else if (bound instanceof VkGpuBuffer ubo && bindings[i].kind() == VkPipelines.Kind.UNIFORM) {
+						buffer(at, ubo.handle(), ubo.offset(), Math.min(device.maxUniformRange, ubo.size()));
+					} else if (bindings[i].kind() == VkPipelines.Kind.SAMPLER) {
 						texture(at, device.blank);
 					} else {
 						buffer(at, ((VkGpuBuffer) device.zeroUniform.buffer()).handle(), 0, device.maxUniformRange);
@@ -410,6 +568,16 @@ public final class SodiumTerrain {
 				vkCmdDrawIndexedIndirect(commands, indirect.buffer, indirect.offset + i * 20L, 1, 20);
 			}
 		}
+	}
+
+	/** Whether {@code extra} holds targets 1.. (the array object stays the same while they do: the rendering instance continues). */
+	private static boolean sameViews(VkGpuTextureView[] extra, VkGpuTextureView[] targets) {
+		for (int i = 0; i < extra.length; i++) {
+			if (extra[i] != targets[i + 1]) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static void buffer(long at, long buffer, long offset, long range) {

@@ -39,7 +39,7 @@ public final class PackGpu {
 
 	public static final boolean GEOMETRY = true;
 	public static final boolean SPIRV_CACHE = false;
-	public static final String LIMITS = "on 26.3 its entity, hand, sky, weather and particle programs don't run yet (the game draws those)";
+	public static final String LIMITS = "on 26.3 its sky and particle programs don't run yet (the game draws those)";
 
 	private PackGpu() {
 	}
@@ -230,5 +230,47 @@ public final class PackGpu {
 		RenderPass open(CommandEncoder encoder) {
 			return encoder.createRenderPass(b.build());
 		}
+	}
+
+	// ---- entity programs (PackEntities) ----
+
+	/**
+	 * 26.3 draws render types into the pass the game opened for the whole phase (one colour attachment): the pack's
+	 * draws are held back and drawn into its own passes once that pass is closed (PackEntities.flushDeferred).
+	 */
+	static final boolean DEFER_DRAWS = true;
+	static final RenderPipeline WEATHER_PIPELINE = net.minecraft.client.renderer.RenderPipelines.WEATHER;
+
+	static java.util.List<RenderPipeline> staticPipelines() {
+		java.util.List<RenderPipeline> all = new java.util.ArrayList<>(net.minecraft.client.renderer.RenderPipelines.requiredPipelines());
+		all.addAll(net.minecraft.client.renderer.RenderPipelines.optionalPipelines());
+		return all;
+	}
+
+	static com.mojang.renderpearl.api.pipeline.ColorTargetState colorTarget(RenderPipeline pipeline) {
+		return pipeline.getColorTargetStates().get(0);
+	}
+
+	static boolean hasSampler(RenderPipeline pipeline, String name) {
+		for (BindGroupLayout.UniformDescription u : BindGroupLayout.flattenUniforms(pipeline.getBindGroupLayouts())) {
+			if (u.name().equals(name)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static boolean outputOverridden() {
+		return false;
+	}
+
+	/** A draw inside the game's main level pass (VeloShadowPackTerrainMixin marks it) or the hand. */
+	static boolean mainWorldDraw(Object prepared, boolean hand) {
+		return hand || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.mainPassOpen;
+	}
+
+	/** A target's depth view, or null when it has none. */
+	static GpuTextureView depthOf(com.mojang.blaze3d.pipeline.RenderTarget target) {
+		return target.getDepthTextureView();
 	}
 }
