@@ -65,3 +65,10 @@ The HUD Style font choices `src/client/resources/assets/velo-client/font/space_g
 `ibm_plex_sans_semibold.ttf` ([IBM Plex Sans](https://github.com/IBM/plex) by IBM) are licensed under the
 [SIL Open Font License 1.1](https://openfontlicense.org/); the license texts sit next to the fonts
 (`OFL-SpaceGrotesk.txt`, `OFL-Poppins.txt`, `OFL-IBMPlexSans.txt`).
+
+## Unihan (pinyin table)
+
+`src/client/resources/assets/velo-client/lyrics/pinyin.bin` (Mandarin readings for the Lyrics module's
+Latin letters, built by `tools/lyrics/make_pinyin.py`) is derived from the kMandarin field of the
+[Unicode Han Database (Unihan)](https://www.unicode.org/charts/unihan.html), Copyright (c) 1991-2026
+Unicode, Inc., used under the [Unicode License v3](https://www.unicode.org/license.txt).

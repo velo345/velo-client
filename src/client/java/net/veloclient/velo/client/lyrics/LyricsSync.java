@@ -15,6 +15,8 @@ final class LyricsSync {
 
 	private static String trackKey;
 	private static volatile LyricsFetcher.Lyrics lyrics;
+	/** The same lines in Latin letters (romanized, or a romaji upload for Japanese with kanji); null = already Latin. */
+	private static volatile List<LyricsFetcher.Line> latin;
 	private static volatile Status status = Status.NOTHING_PLAYING;
 	private static long retryAt;
 	private static long songStartedAt;
@@ -49,6 +51,7 @@ final class LyricsSync {
 		if (!key.equals(trackKey)) {
 			trackKey = key;
 			lyrics = null;
+			latin = null;
 			title = s.title();
 			artist = s.artist() == null ? "" : s.artist();
 			songStartedAt = System.currentTimeMillis();
@@ -71,9 +74,42 @@ final class LyricsSync {
 				retryAt = System.currentTimeMillis() + 30_000;
 				return;
 			}
+			List<LyricsFetcher.Line> inLatin = found.found() ? latinOf(found.lines(), s) : null;
+			if (!key.equals(trackKey)) {
+				return;
+			}
+			latin = inLatin;
 			lyrics = found;
 			status = found.found() ? Status.FOUND : Status.NOT_FOUND;
 		});
+	}
+
+	/** Romanized lines (Romanizer), once per song; null when nothing changes. Never throws - lyrics show either way. */
+	private static List<LyricsFetcher.Line> latinOf(List<LyricsFetcher.Line> lines, MediaState s) {
+		try {
+			List<String> texts = new java.util.ArrayList<>(lines.size());
+			for (LyricsFetcher.Line l : lines) {
+				texts.add(l.text());
+			}
+			if (Romanizer.kanjiLeft(texts)) {
+				List<LyricsFetcher.Line> romaji = LyricsFetcher.romaji(s.title(), s.artist(), s.lengthMs(), lines);
+				if (!romaji.isEmpty()) {
+					return romaji;
+				}
+			}
+			List<String> out = Romanizer.song(texts);
+			if (out.equals(texts)) {
+				return null;
+			}
+			List<LyricsFetcher.Line> result = new java.util.ArrayList<>(lines.size());
+			for (int i = 0; i < lines.size(); i++) {
+				result.add(new LyricsFetcher.Line(lines.get(i).startMs(), out.get(i)));
+			}
+			return result;
+		} catch (RuntimeException e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("Lyrics: romanizing failed", e);
+			return null;
+		}
 	}
 
 	static Status status() {
@@ -102,7 +138,8 @@ final class LyricsSync {
 	static List<LyricsFetcher.Line> lines(boolean demo) {
 		LyricsFetcher.Lyrics l = lyrics;
 		if (l != null && l.found()) {
-			return l.lines();
+			List<LyricsFetcher.Line> lat = latin;
+			return lat != null && LyricsModule.style.latinLetters() ? lat : l.lines();
 		}
 		return demo ? DEMO : null;
 	}
