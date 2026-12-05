@@ -186,13 +186,24 @@ final class SessionRegistry {
 		// session, only a repeat of the same kind replaces the old one.
 		String normalizedKind = normalizeKind(kind);
 		// Web sessions are one per browser, so signing in on a phone doesn't sign the PC out.
+		// Two games on one account (two versions open, a test instance) each keep their session: replacing the other
+		// one made them kick each other every few seconds (401 -> re-auth -> the other's 401, Friends "HTTP 401").
+		// Only the oldest beyond MAX_SAME_KIND go; the online list shows each account once (onlineUsers).
 		if (!KIND_WEB.equals(normalizedKind)) {
-			sessionsByToken.values().removeIf(s -> s.uuid().equals(uuid) && s.kind().equals(normalizedKind));
+			java.util.List<java.util.Map.Entry<String, Session>> same = sessionsByToken.entrySet().stream()
+					.filter(e -> e.getValue().uuid().equals(uuid) && e.getValue().kind().equals(normalizedKind))
+					.sorted(java.util.Comparator.comparingLong(e -> e.getValue().expiresAtMillis())).toList();
+			for (int i = 0; i <= same.size() - MAX_SAME_KIND; i++) {
+				sessionsByToken.remove(same.get(i).getKey());
+			}
 		}
 		String token = randomHex(32);
 		sessionsByToken.put(token, new Session(uuid, username, normalizedKind, null, null, null, null, System.currentTimeMillis() + ttl(normalizedKind)));
 		return token;
 	}
+
+	/** Sessions of one kind one account may hold at once (game: e.g. 1.21.11 and 26.2 open side by side). */
+	static final int MAX_SAME_KIND = 3;
 
 	private static long ttl(String kind) {
 		return KIND_WEB.equals(kind) ? WEB_SESSION_TTL_MILLIS : SESSION_TTL_MILLIS;
@@ -371,6 +382,10 @@ final class SessionRegistry {
 		long now = System.currentTimeMillis();
 		return sessionsByToken.values().stream()
 				.filter(s -> s.expiresAtMillis() >= now && s.kind().equals(KIND_GAME))
+				// one row per account even with two games open (newest session's looks)
+				.collect(java.util.stream.Collectors.toMap(Session::uuid, x -> x, (a, b) -> a.expiresAtMillis() >= b.expiresAtMillis() ? a : b,
+						java.util.LinkedHashMap::new))
+				.values().stream()
 				.map(s -> new OnlineUser(s.uuid(), s.username(), s.capeId(), s.wingsId(), s.auraId(), plusLookup.test(s.uuid()) && !plusHidden.contains(s.uuid()),
 						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid())))
 				.toList();
