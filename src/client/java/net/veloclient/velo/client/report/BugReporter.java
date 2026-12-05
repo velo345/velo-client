@@ -154,9 +154,26 @@ public final class BugReporter {
 					bytes = in.readNBytes(8_000_000);
 				}
 				List<String> lines = new String(bytes, StandardCharsets.UTF_8).lines().toList();
-				String text = String.join("\n", lines.subList(Math.max(0, lines.size() - 600), lines.size()));
-				out.append("\n\n==== Previous game log (").append(previous.getFileName()).append(") ====\n")
-						.append(text.length() > 90_000 ? text.substring(text.length() - 90_000) : text);
+				int from = Math.max(0, lines.size() - 600);
+				String text = String.join("\n", lines.subList(from, lines.size()));
+				if (text.length() > 90_000) {
+					text = text.substring(text.length() - 90_000);
+				}
+				// A game that froze and was closed ends in the freeze watchdog's dump: the render thread comes first and
+				// 600 lines of idle threads after it pushed it (the one line that matters) out of the excerpt.
+				int dump = -1;
+				for (int i = lines.size() - 1; i >= Math.max(0, lines.size() - 5000); i--) {
+					if (lines.get(i).contains("Velo freeze watchdog:")) {
+						dump = i;
+						break;
+					}
+				}
+				if (dump >= 0 && dump < from) {
+					int headEnd = Math.min(dump + 120, from);
+					text = String.join("\n", lines.subList(Math.max(0, dump - 40), headEnd))
+							+ "\n[... " + (from - headEnd) + " lines left out ...]\n" + text;
+				}
+				out.append("\n\n==== Previous game log (").append(previous.getFileName()).append(") ====\n").append(text);
 			}
 			int added = 0;
 			for (Path crash : newest(gameDir().resolve("crash-reports"), ".txt", 3)) {

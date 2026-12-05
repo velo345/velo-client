@@ -391,6 +391,10 @@ final class ReportService {
 	 */
 	static String[] signature(Report r) {
 		String text = r.crash != null ? r.crash : "crash".equals(r.kind) ? r.log : null;
+		String[] froze = r.crash == null ? freezeSignature(text) : null;
+		if (froze != null) {
+			return froze;
+		}
 		if (text != null) {
 			String exception = null;
 			List<String> frames = new java.util.ArrayList<>();
@@ -429,6 +433,50 @@ final class ReportService {
 		String normalized = title.toLowerCase(java.util.Locale.ROOT).replaceAll("0x[0-9a-f]+|\\d+", "#").replaceAll("\\s+", " ").strip();
 		String label = title.length() > 80 ? title.substring(0, 80) + "..." : title;
 		return new String[] {hash(r.kind + "|" + normalized), label.isBlank() ? "(no title)" : label};
+	}
+
+	/**
+	 * A game that froze and was closed (exit -805306369) has no crash report, and its log's last exception is some
+	 * harmless ERROR from earlier (pack metadata, a font file) - that grouped one freeze under many titles (VELO-267,
+	 * 273, 275). When the Velo freeze watchdog's dump comes after every exception, group by the render thread's frames.
+	 */
+	static String[] freezeSignature(String log) {
+		if (log == null) {
+			return null;
+		}
+		int dump = log.lastIndexOf("Velo freeze watchdog:");
+		if (dump < 0) {
+			return null;
+		}
+		String[] after = log.substring(dump).split("\\R");
+		List<String> frames = new java.util.ArrayList<>();
+		boolean render = false;
+		for (String raw : after) {
+			String line = raw.strip();
+			if (EXCEPTION.matcher(line).matches()) {
+				return null; // something threw after the freeze: that's the better story
+			}
+			if (line.startsWith("\"")) {
+				render = line.startsWith("\"Render thread\"");
+				continue;
+			}
+			var frame = FRAME.matcher(raw);
+			if (render && frames.size() < 3 && frame.find()) {
+				if (frame.group(1).contains("$$Lambda")) {
+					continue;
+				}
+				String method = frame.group(1).replaceAll("^.*/", "");
+				if (method.startsWith("java.") || method.startsWith("jdk.") || method.startsWith("sun.") || method.startsWith("org.lwjgl.system.")
+						|| method.startsWith("it.unimi.")) {
+					continue;
+				}
+				frames.add(method.replaceAll("\\$\\d+", "\\$"));
+			}
+		}
+		if (frames.isEmpty()) {
+			return null;
+		}
+		return new String[] {hash("freeze|" + String.join("|", frames)), "Freeze in " + shortName(frames.get(0))};
 	}
 
 	/** "net.veloclient.velo.client.Foo.bar" -> "Foo.bar". */
