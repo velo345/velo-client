@@ -1,6 +1,7 @@
 # Shader packs on Vulkan - design
 
 Status: experimental, dev builds only, 26.2 only. This document is the plan and the honest coverage record.
+Latest state: "Round 4" in the progress notes (2026-12-05).
 
 ## Goal
 
@@ -120,6 +121,69 @@ cloudHeight was 0; varyings are matched by name; water read the attachment it dr
   `-Dvelo.packNoShadow=true` turns it off for A/B.
 - Probe pack (`~/.cache/velo-shaders-work/packs/Probe`, local only): terrain lightmap coords, colour, normals and the
   lightmap texture (vertex and fragment stage) arrive correctly.
+
+### Round 4 (2026-12-05) - what changed, what the bench showed
+
+Worktree `velo-shaders2`, branch `shaders-r4` (from merge-dec1). Runs `r4a`..`r4h` in `~/.cache/velo-shaders-work/out`
+(plans `plan-r4*.properties`), contact sheets in the session scratchpad / report below.
+
+- **GPU entities vs packs**: Velo Turbo's GPU entities (`GpuModelMeshes`) and block displays drew past the pack's
+  entity programs - mobs vanished in MakeUp/Sildur's and left lake-bed holes (their depth without the pack's colour).
+  Both now step aside while `ShaderPackTerrain.entities` is set. They also skip while Velo Shaders run (Velo's entity
+  shaders don't match the GPU path's inputs: it failed once and stayed off for the session), and a twin that fails to
+  compile while the Velo Shaders pack is still loaded (module switching) is no longer a session-long failure.
+- **VELO-253 (Velo Shaders clouds over every block)**: reproduced with a waypoint beam (`!waypoint:<dx>:<dz>` scene
+  command). 26.2's level renderer clears the main depth before its always-on-top gizmo pass (waypoint beams, Redstone
+  Mode boxes, debug renderers); the light pass then saw sky everywhere. `VeloShadersDepthKeepMixin` copies the depth
+  right before that pass and `VeloShaderPasses.light` puts it back (26.3: asks the level renderer for its separate
+  always-on-top depth). `-Dvelo.noDepthKeep=true` = old behaviour for A/B (`r4f` beam scene shows both).
+- **Sky programs**: the sky renderer's passes (disc, dark disc, sunset, stars, sun, moon, end sky) can run the pack's
+  `gbuffers_skybasic`/`_skytextured` (`VeloShadersPackSkyMixin`, pass label -> render stage; G-buffer clear + begin/
+  prepare now run once per frame before the sky). Result: MakeUp/Sildur's/BSL look the same as with the game's sky,
+  **Complementary's sky went black** (its skybasic output; not understood yet) -> the sky programs are OFF by default,
+  `-Dvelo.packSky=true` turns them on. Clouds programs: not done (the game's clouds are an instanced cell shader, no
+  vertex format to wrap; every test pack draws its own clouds in a screen pass anyway).
+- **Multi-slot varyings (Sildur's white water, root cause)**: the game gives every vertex output / fragment input ONE
+  location in reflection order (`IntermediaryShaderModule`), whatever its size. A `mat3`/`vec4[2]` varying overlapped
+  the next ones: Sildur's water `tbnMatrix`/`vReflData` were garbage -> wrong normals, fresnel 1, fog everywhere =
+  white. `Translator.splitMultiSlotVaryings` turns them into one varying per column/element (Sildur's water, MakeUp's
+  composite were affected).
+- **Complementary water missing since round 3 (OPEN)**: its water is discarded by the volumetric-cloud test
+  `pow2(gaux2.a) * far < lViewPos`. With the old reversed-Z `gl_FragCoord.z` (`-Dvelo.packMcFragDepth=true`) lViewPos
+  was ~0, so the test never fired - the water "worked" by accident; with the correct GL depth it fires because the
+  water reads `gaux2.a` ~0.2-0.5 although deferred1 writes 1.0 there. Facts so far: deferred1 really computes 1.0
+  (debug copy writing it to colortex0); a copy whose deferred1 writes a constant 0.75 into gaux2.a still reads
+  ~0.35-0.46 in the water (= what composite1 writes into gaux2.a, `vlFactorM`); `-Dvelo.packTrace=true` (frame 300
+  order log) shows deferred1 running before the water and the water binding the side deferred1 wrote;
+  `-Dvelo.fullPassBarriers=true` changes nothing; offline reflection (`tools/reflect/ReflectOrder.java` in the work
+  dir) shows deferred1's outputs in location order. Next: make `view=<buf>@<pass>` able to show alpha and look at
+  colortex5's alpha after deferred1 and at the water; check the "level" view really shows the water's own output
+  (one debug run showed a B channel the debug shader never wrote - the water may not draw at all).
+- **Velo Shaders <-> packs**: turning Velo Shaders on turns a running pack off (the pack used to keep the frame);
+  ShaderBench now really re-enables Velo Shaders after a pack config. Toggle test (item 8, `r4f`): Velo Shaders ->
+  4 packs -> Velo Shaders -> off gives the same picture as before each switch (face codes rebuilt correctly).
+- **Compile hitch**: cold first pick of Complementary in a session: SPIR-V off-thread 9-16 s with the normal picture,
+  then pipeline creation with one ~0.8-2 s render-thread step (the driver; the log now names the slowest pipeline).
+  Warm (SPIR-V on disk): ready in 0.4-0.6 s, longest step <= 15 ms, renderer creation ~110 ms.
+- **Velo Shaders Low**: lake_sunset off 0.642 ms, Low 1.407 ms = **+0.765 ms** (was +0.82). Split: grade 0.155,
+  shader sky 0.166 (was 0.222 - the Milky Way's fbm uses 3 octaves on Low), chunk lighting ~0.3, inert ~0.13.
+- **26.3 port: not started this round** (the facade plan under "Not done yet" stands; a full day).
+- Report sheets: `~/.cache/velo-shaders-work/out/report/r4_*.png` (velo253_beam, toggle, mobs, lake_sunset, forest,
+  rain, night, sildurs_water, sky_ab).
+
+Per-pack state after round 4 (26.2, RTX 3060, `r4h`):
+
+| pack | loads | terrain/shadows | entities/hand | water | sky | weather |
+|---|---|---|---|---|---|---|
+| Complementary r5.10 | READY, cold 10-16 s off-thread + one ~1-2 s step, warm 0.4 s | right | right | **missing** (see above) | right (game's sky; its own sky programs black) | its rain not visible |
+| BSL 10.1.8 | READY, 1.7 s cold | right | right | right | right | rain faint |
+| Sildur's Vibrant 2.02 | READY, 0.5 s | right | right | **right now** (was white) | right | right |
+| MakeUp 9.6b | READY, 2.6 s cold | right | right | right | right | right |
+
+Can packs leave dev-only? **Not yet** (2026-12-05): Complementary - the most used pack - has no water, sky programs
+are opt-in, clouds programs and 26.3 are missing, and a cold first pick still has a 1-2 s render-thread step. Nothing
+crashed in ~10 sessions and every failure falls back to the normal picture with a toast, so the fallback rule holds.
+Proposal: fix Complementary's water, then a tester-only switch on 26.2 (not a release) with the four packs.
 
 ### Round 3 (2026-12-03 night) - what changed, where
 

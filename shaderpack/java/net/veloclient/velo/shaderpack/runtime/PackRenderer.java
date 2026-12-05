@@ -361,6 +361,7 @@ public final class PackRenderer implements AutoCloseable {
 
 	/** Clears this frame's buffers before the first geometry pass (the screen passes then don't clear them again). */
 	void clearBuffers(CommandEncoder encoder) {
+		trace("clearBuffers");
 		for (Buffer b : buffers.values()) {
 			if (b.clearEachFrame && b.index != 0 && b.tex[b.current] != null) {
 				clear(encoder, b, b.current);
@@ -654,6 +655,7 @@ public final class PackRenderer implements AutoCloseable {
 	 * opaque world (colortex0 = the main target there and back again, so water draws over the deferred result).
 	 */
 	void beforeTranslucent(CommandEncoder encoder, GpuTextureView mainColor, GpuTextureView mainDepth) {
+		trace("beforeTranslucent");
 		GpuDevice device = RenderSystem.getDevice();
 		beginFrameIfNeeded(mainColor.getWidth(0), mainColor.getHeight(0));
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
@@ -702,6 +704,19 @@ public final class PackRenderer implements AutoCloseable {
 			pass.setUniform("VeloDepthConv", ubo.currentBuffer());
 			pass.bindTexture("McDepth", mcDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.draw(3, 1, 0, 0);
+		}
+	}
+
+	// Dev: -Dvelo.packTrace=true logs the order of one frame (300): stages, buffer sides, geometry reads
+	private static final boolean TRACE = Boolean.getBoolean("velo.packTrace");
+
+	void trace(String what) {
+		if (TRACE && frame == 300) {
+			StringBuilder sides = new StringBuilder();
+			for (Buffer b : buffers.values()) {
+				sides.append(' ').append(b.index).append(':').append(b.current);
+			}
+			VeloClient.LOGGER.info("Shader packs trace: {} |{}", what, sides);
 		}
 	}
 
@@ -756,6 +771,7 @@ public final class PackRenderer implements AutoCloseable {
 					b.current = 1 - b.current;
 				}
 			}
+			trace("ran " + name);
 			debugPoint(encoder, name);
 		}
 	}
@@ -928,6 +944,9 @@ public final class PackRenderer implements AutoCloseable {
 			int index = Integer.parseInt(c.substring(8));
 			Buffer b = buffers.get(index);
 			view = stage.equals("gbuffers") && geometryReadsCopy.contains(index) ? b.view[1 - b.current] : b.view[b.current];
+			if (stage.equals("gbuffers")) {
+				trace("geometry reads " + s.name() + " = colortex" + index + " side " + (view == b.view[0] ? 0 : 1));
+			}
 			if (PackFormats.isInteger(b.format)) {
 				sampler = nearest;
 			}
