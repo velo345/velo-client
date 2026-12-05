@@ -489,8 +489,9 @@ public final class PauseMenu {
 		}
 
 		if (leave != null) {
-			// right under the menu panel (anchored top-left with it), not at the bottom of the screen
-			int ly = Math.min(y + needed + 6, height - top - leaveH);
+			// right under the menu panel (anchored top-left with it), not at the bottom of the screen - the same 8 gap as
+			// between Back to Game and the panel (the panel already leaves leaveH + 8 for it)
+			int ly = Math.min(y + needed + 8, height - top - leaveH);
 			place(leave, colX, ly, colW, leaveH);
 			GLASS_RECTS.add(new int[] {colX + MenuKit.sinkOffsetX, ly, colW, leaveH, leaveH / 2});
 			float hover = MenuKit.hover(leave, hovered(mouseX, mouseY, leave));
