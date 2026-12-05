@@ -462,9 +462,12 @@ final class ReportService {
 			}
 			var frame = FRAME.matcher(raw);
 			if (render && frames.size() < 3 && frame.find()) {
+				if (frame.group(1).contains("$$Lambda")) {
+					continue;
+				}
 				String method = frame.group(1).replaceAll("^.*/", "");
 				if (method.startsWith("java.") || method.startsWith("jdk.") || method.startsWith("sun.") || method.startsWith("org.lwjgl.system.")
-						|| method.startsWith("it.unimi.") || method.contains("$$Lambda")) {
+						|| method.startsWith("it.unimi.")) {
 					continue;
 				}
 				frames.add(method.replaceAll("\\$\\d+", "\\$"));
