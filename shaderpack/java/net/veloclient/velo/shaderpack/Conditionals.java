@@ -219,6 +219,11 @@ final class Conditionals {
 		return v;
 	}
 
+	/** The tokens a text expands to with these macros (directive-free text). */
+	static List<String> expandTokens(String text, Map<String, Macro> macros) {
+		return expand(resolveDefined(tokenize(text), macros), macros, new HashSet<>(), 0);
+	}
+
 	static List<String> tokenize(String s) {
 		List<String> out = new ArrayList<>();
 		int i = 0;

@@ -5,8 +5,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntFunction;
 
-import org.joml.Vector4f;
-
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTexture;
@@ -63,7 +61,7 @@ final class PackImages {
 			int d = Math.max(1, im.depth());
 			GpuTexture t = PackVk.createTexture("Velo shader pack image " + im.name(), format, w, h, d, true, 0);
 			GpuTextureView v = RenderSystem.getDevice().createTextureView(t);
-			RenderSystem.getDevice().createCommandEncoder().clearColorTexture(t, new Vector4f(0f));
+			PackVk.clear(t);
 			Entry e = new Entry(im, format, t, v);
 			byName.put(im.name(), e);
 			bySampler.put(im.sampler(), e);
@@ -74,7 +72,7 @@ final class PackImages {
 	void clearForFrame() {
 		for (Entry e : byName.values()) {
 			if (e.def.clear()) {
-				RenderSystem.getDevice().createCommandEncoder().clearColorTexture(e.texture, new Vector4f(0f));
+				PackVk.clear(e.texture);
 			}
 		}
 	}

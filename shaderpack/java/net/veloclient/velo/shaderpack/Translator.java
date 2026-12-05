@@ -968,6 +968,19 @@ public final class Translator {
 		}
 
 		private void handleUniform(int from, int semi, String type, int typeArray, List<int[]> decls) {
+			// "#define BUFFER_SET colortex3 ... uniform sampler2D BUFFER_SET;": the real name is the macro's
+			for (int[] d : decls) {
+				if (!isOpaque(type)) break;
+				String n = t(d[0]).text;
+				Conditionals.Macro m = macros.get(n);
+				List<String> body = m == null || m.params() != null ? List.of() : Conditionals.expandTokens(n, macros);
+				if (body.size() == 1 && body.get(0).matches("[A-Za-z_]\\w*") && !body.get(0).equals(n)) {
+					String real = body.get(0);
+					for (Tok k : toks) {
+						if (!k.dir && k.kind == GlslTokens.IDENT && k.text.equals(n)) k.text = real;
+					}
+				}
+			}
 			if (isOpaque(type)) {
 				List<String> names = new ArrayList<>();
 				List<Integer> arrays = new ArrayList<>();

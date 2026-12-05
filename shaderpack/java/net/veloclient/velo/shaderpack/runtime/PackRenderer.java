@@ -437,6 +437,11 @@ public final class PackRenderer implements AutoCloseable {
 		return prefix.substring("shaderpack/".length());
 	}
 
+	/** vec4(width, height, 0, 0) at that offset (VeloTerrainExtra.VeloScreen). */
+	void writeScreen(java.nio.ByteBuffer data, int offset) {
+		data.putFloat(offset, width).putFloat(offset + 4, height).putFloat(offset + 8, 0f).putFloat(offset + 12, 0f);
+	}
+
 	PackStorageBuffers storage() {
 		return storage;
 	}

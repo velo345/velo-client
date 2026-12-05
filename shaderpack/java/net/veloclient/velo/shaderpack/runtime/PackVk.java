@@ -68,6 +68,18 @@ final class PackVk {
 		}
 	}
 
+	/** Zeroes the whole image (2D or 3D, any format; the game's clear needs a render attachment). */
+	static void clear(GpuTexture texture) {
+		barrier();
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			org.lwjgl.vulkan.VkImageSubresourceRange.Buffer range = org.lwjgl.vulkan.VkImageSubresourceRange.calloc(1, stack)
+					.aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).baseMipLevel(0).levelCount(1).baseArrayLayer(0).layerCount(1);
+			VK12.vkCmdClearColorImage(commandBuffer(), ((VulkanGpuTexture) texture).vkImage(), VK12.VK_IMAGE_LAYOUT_GENERAL,
+					org.lwjgl.vulkan.VkClearColorValue.calloc(stack), range);
+		}
+		barrier();
+	}
+
 	/** Tightly packed texel data (already in the texture's format) into the whole texture, 2D or 3D. */
 	static void upload(GpuTexture texture, ByteBuffer data, int w, int h, int d) {
 		GpuDevice device = RenderSystem.getDevice();

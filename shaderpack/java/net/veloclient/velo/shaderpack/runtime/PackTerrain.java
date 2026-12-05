@@ -181,6 +181,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 					try (GpuBufferSlice.MappedView view = k.extra.currentBuffer().map(false, true)) {
 						ByteBuffer data = view.data().order(ByteOrder.nativeOrder());
 						renderer.glProjection().invert(new org.joml.Matrix4f()).get(0, data);
+						renderer.writeScreen(data, 64);
 					}
 				}
 				if (tp.uniformBlockSize() > 0) {
@@ -335,7 +336,7 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		}
 		int size = Math.max(16, Std140.roundUp(tp.uniformBlockSize(), 16));
 		k.ubo = new MappableRingBuffer(() -> "Velo shader pack terrain " + name, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, size);
-		k.extra = new MappableRingBuffer(() -> "Velo shader pack terrain extra " + name, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
+		k.extra = new MappableRingBuffer(() -> "Velo shader pack terrain extra " + name, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 80);
 		return b.build();
 	}
 

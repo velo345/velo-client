@@ -294,7 +294,7 @@ final class PackShadow {
 		if (ubo == null) {
 			int sizeBytes = Math.max(16, Std140.roundUp(program.uniformBlockSize(), 16));
 			ubo = new MappableRingBuffer(() -> "Velo shader pack shadow", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, sizeBytes);
-			extra = new MappableRingBuffer(() -> "Velo shader pack shadow extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
+			extra = new MappableRingBuffer(() -> "Velo shader pack shadow extra", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 80);
 		}
 		return b.build();
 	}

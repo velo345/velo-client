@@ -79,7 +79,7 @@ public final class EntityWrapper {
 		StringBuilder s = new StringBuilder("#version 450\n");
 		s.append(TRANSFORMS);
 		s.append("layout(std140) uniform Projection {\n    mat4 ProjMat;\n};\n");
-		s.append("layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n};\n");
+		s.append("layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n    vec4 VeloScreen;\n};\n");
 		boolean hasOverlay = overlay && attributes.contains("UV1");
 		if (hasOverlay) {
 			s.append("uniform sampler2D Sampler1;\n");
