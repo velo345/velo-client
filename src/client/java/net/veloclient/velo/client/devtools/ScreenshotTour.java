@@ -499,7 +499,9 @@ public final class ScreenshotTour {
 				}
 				// the horizon: far terrain, water and clouds against the sky, playing and paused
 				steps.add(new Object[] {0, (Runnable) () -> {
-					ModuleRegistry.get("custom-skybox").ifPresent(m -> m.setEnabled(false));
+					for (String id : List.of("custom-skybox", "time-weather-fog")) {
+				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
 					serverCommands(client, "setblock ~ 99 ~ barrier", "tp @s ~ 100 ~");
 					//? if <26.1 {
 					client.player.setPitch(6);
@@ -3681,11 +3683,15 @@ public final class ScreenshotTour {
 		List<Object[]> steps = new ArrayList<>();
 		steps.add(new Object[] {0, (Runnable) () -> {
 			client.setScreen(null);
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass");
 			net.veloclient.velo.client.hud.HudSample.begin();
 			for (var module : ModuleRegistry.all()) {
 				if (module instanceof net.veloclient.velo.client.hud.HudModule && !module.id().equals("media-player")) {
 					module.setEnabled(false);
 				}
+			}
+			for (String id : List.of("custom-skybox", "time-weather-fog")) {
+				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
 			}
 			ModuleRegistry.get("media-player").ifPresent(m -> {
 				m.setEnabled(true);
@@ -3694,20 +3700,36 @@ public final class ScreenshotTour {
 				hud.position().setPlaced(true);
 			});
 			serverCommands(client, "gamemode creative @s", "effect clear @s", "weather clear", "gamerule doDaylightCycle false",
-					"gamerule advance_time false", "time set 6000", "tp @s ~ ~ ~ 0 -35");
+					"gamerule advance_time false", "time set 6000", "tp @s ~ ~ ~ 0 0");
 		}});
 		for (int scale : new int[] {2, 3}) {
 			steps.add(new Object[] {scale == 2 ? 40 : 5, (Runnable) () -> mediaHudScale(client, scale)});
 			for (String time : List.of("bright", "dark")) {
-				steps.add(new Object[] {20, (Runnable) () -> serverCommands(client, "time set " + (time.equals("bright") ? 6000 : 18000))});
+				// bright: noon, looking down at a snow field high above the trees (the hardest backdrop for white text);
+				// dark: the night sky
+				steps.add(new Object[] {20, (Runnable) () -> serverCommands(client, time.equals("bright")
+						? new String[] {"time set 6000", "tp @s ~ 250 ~", "execute at @s run fill ~-30 ~-6 ~-30 ~30 ~-6 ~30 minecraft:snow_block"}
+						: new String[] {"time set 18000"})});
+				steps.add(new Object[] {10, (Runnable) () -> mediaHudLook(client, time.equals("bright") ? 90f : -60f)});
 				for (String style : List.of("Popup", "Widget", "Pill")) {
 					steps.add(new Object[] {5, (Runnable) () -> mediaHudStyle(style)});
 					steps.add(new Object[] {30, (Runnable) () -> shot(client, "media-" + style.toLowerCase(java.util.Locale.ROOT) + "-s" + scale + "-" + time)});
 				}
 			}
 		}
+		// the Classic menu look (solid panel, theme red) at scale 3
+		steps.add(new Object[] {5, (Runnable) () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("classic")});
+		for (String time : List.of("bright", "dark")) {
+			steps.add(new Object[] {10, (Runnable) () -> serverCommands(client, "time set " + (time.equals("bright") ? 6000 : 18000))});
+			steps.add(new Object[] {10, (Runnable) () -> mediaHudLook(client, time.equals("bright") ? 90f : -60f)});
+			for (String style : List.of("Popup", "Widget", "Pill")) {
+				steps.add(new Object[] {5, (Runnable) () -> mediaHudStyle(style)});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "media-" + style.toLowerCase(java.util.Locale.ROOT) + "-s3-" + time + "-classic")});
+			}
+		}
 		steps.add(new Object[] {5, (Runnable) () -> {
 			mediaHudStyle("Popup");
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(null);
 			net.veloclient.velo.client.hud.HudSample.end();
 		}});
 		return steps;
@@ -3721,6 +3743,15 @@ public final class ScreenshotTour {
 				}
 			}
 		});
+	}
+
+	private static void mediaHudLook(MinecraftClient client, float pitch) {
+		//? if <26.1 {
+		if (client.player != null) {
+			client.player.setYaw(0f);
+			client.player.setPitch(pitch);
+		}
+		//?}
 	}
 
 	private static void mediaHudScale(MinecraftClient client, int scale) {

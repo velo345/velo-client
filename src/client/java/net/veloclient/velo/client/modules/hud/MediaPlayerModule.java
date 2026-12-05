@@ -6,10 +6,12 @@ import net.minecraft.text.Text;
 import net.veloclient.velo.client.gui.title.MenuKit;
 import net.veloclient.velo.client.gui.widget.VeloAnim;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
+import net.veloclient.velo.client.gui.widget.VeloStyle;
 import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.hud.HudLook;
 import net.veloclient.velo.client.hud.HudModule;
 import net.veloclient.velo.client.hud.HudPosition;
+import net.veloclient.velo.client.hud.HudSample;
 import net.veloclient.velo.client.nowplaying.CoverArt;
 import net.veloclient.velo.client.nowplaying.MediaGlyphs;
 import net.veloclient.velo.client.nowplaying.MediaState;
@@ -20,22 +22,50 @@ import net.veloclient.velo.module.Configurable;
 import net.veloclient.velo.module.ModuleCategory;
 import net.veloclient.velo.module.SafetyTag;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Media Player: whatever plays on this computer (Spotify, a browser tab, VLC...) through the OS media controls - a card
  * that slides in on every song change (or stays as a widget), and play/pause/skip/volume in the Velo menu. Never talks
  * to Spotify or any other service itself; covers come from the player, the same image the OS media flyout shows.
+ *
+ * <p>Look (2026-12-05): one family for the three styles - a rounded cover (a circle in the Pill), title over artist, a
+ * thin time line, the player's icon, and a dimmed cover with pause bars while paused. Glass: the card is the cover's own
+ * colours blurred all the way out (four corner colours baked when the cover loads, no texture work per frame). Classic
+ * menu look: the solid dark panel with the theme's red.
  */
 public final class MediaPlayerModule extends AbstractModule implements HudModule, Configurable {
 
 	public static final String ID = "media-player";
 	private static final List<String> STYLES = List.of("Popup", "Widget", "Pill");
-	private static final int CARD_W = 176;
-	private static final int CARD_H = 60;
-	private static final int PILL_W = 136;
-	private static final int PILL_H = 18;
-	private static final int PANEL = 0xE80D0D11;
+
+	// Every size in GUI units. One padding all around the cards; text columns and rows are fixed, so nothing moves
+	// when a title, an artist or a time changes.
+	private static final int PAD = 8;
+	private static final int POPUP_W = 184;
+	private static final int POPUP_H = 56;
+	private static final int POPUP_COVER = 40;
+	private static final int WIDGET_W = 184;
+	private static final int WIDGET_H = 78;
+	private static final int WIDGET_COVER = 48;
+	private static final int PILL_W = 148;
+	private static final int PILL_H = 20;
+	private static final int PILL_COVER = 12;
+	private static final int CARD_RADIUS = 10;
+	private static final int ICON = 8;
+
+	private static final int NEUTRAL = 0xFF16161B;
+	private static final int TITLE = 0xFFF5F5F7;
+	private static final int ARTIST = 0xB8FFFFFF;
+	private static final int MUTED = 0x8CFFFFFF;
+
+	private static final int SRC_NONE = 0;
+	private static final int SRC_SPOTIFY = 1;
+	private static final int SRC_YOUTUBE = 2;
+	private static final int SRC_BROWSER = 3;
+	private static final int SRC_OTHER = 4;
 
 	private final HudPosition position = new HudPosition(0.99f, 0.30f);
 	private String style = "Popup";
@@ -51,13 +81,14 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	private int seenPlayState = -1;
 	private long shownAt = Long.MIN_VALUE;
 	private float visible;
-	private float energy;
+	private float paused;
 	private long lastFrame;
 	private String shownTitle = "";
 	private String shownArtist = "";
 	private String oldTitle = "";
 	private String oldArtist = "";
 	private long textSwapAt;
+	private final int[] mood = new int[4];
 
 	public MediaPlayerModule() {
 		super(ID, "Media Player", "Shows what's playing (Spotify, YouTube, any player) with its cover - always, or only briefly when the song changes - "
@@ -101,12 +132,20 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 
 	@Override
 	public int width() {
-		return style.equals("Pill") ? PILL_W : CARD_W;
+		return switch (style) {
+			case "Pill" -> PILL_W;
+			case "Widget" -> WIDGET_W;
+			default -> POPUP_W;
+		};
 	}
 
 	@Override
 	public int height() {
-		return style.equals("Pill") ? PILL_H : CARD_H;
+		return switch (style) {
+			case "Pill" -> PILL_H;
+			case "Widget" -> WIDGET_H;
+			default -> POPUP_H;
+		};
 	}
 
 	@Override
@@ -122,29 +161,36 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 
 	// ---- Drawing ----
 
+	/** What one frame draws: the song (real or the sample) and the look's colours. */
+	private record Frame(MediaState state, boolean sample, int source, int accent, float alpha, long now) {
+	}
+
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		long now = System.nanoTime();
 		float dt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1_000_000_000f);
 		lastFrame = now;
 		NowPlaying.syncCover();
-		MediaState state = NowPlaying.state();
-		boolean editing = net.veloclient.velo.client.hud.HudSample.active();
+		MediaState live = NowPlaying.state();
+		boolean editing = HudSample.active();
+		// The HUD editor and previews show an example song (with a drawn cover) instead of an empty card.
+		boolean sample = live == null && editing;
+		MediaState state = sample ? sampleState(now) : live;
 
 		if (NowPlaying.trackSerial() != seenTrack) {
 			seenTrack = NowPlaying.trackSerial();
 			seenPlayState = NowPlaying.playStateSerial();
-			if (state != null) {
+			if (live != null) {
 				shownAt = now;
 			}
 		} else if (NowPlaying.playStateSerial() != seenPlayState) {
 			seenPlayState = NowPlaying.playStateSerial();
-			if (onPause && state != null) {
+			if (onPause && live != null) {
 				shownAt = now;
 			}
 		}
-		String title = state != null ? state.title() : editing ? "Nothing playing" : shownTitle;
-		String artist = state != null ? nz(state.artist()) : editing ? "Play something in Spotify or a browser" : shownArtist;
+		String title = state != null ? nz(state.title()) : shownTitle;
+		String artist = state != null ? nz(state.artist()) : shownArtist;
 		if (!title.equals(shownTitle)) {
 			oldTitle = shownTitle;
 			oldArtist = shownArtist;
@@ -158,136 +204,353 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		boolean want;
 		if (editing) {
 			want = true;
-		} else if (state == null) {
+		} else if (live == null) {
 			want = false;
 		} else if (briefly) {
 			want = now - shownAt < (long) (popupSeconds * 1_000_000_000L);
 		} else {
 			want = true;
 		}
-		// Linear time (0.45 s in, 0.35 s out) shaped by the easing below - exponential steps can't overshoot nicely.
-		visible = want ? Math.min(1f, visible + dt / 0.45f) : Math.max(0f, visible - dt / 0.35f);
-		energy = VeloAnim.step(energy, state != null && state.playing() ? 1f : 0f, dt * 0.35f);
+		// In 0.32 s, out 0.24 s: a short slide from the screen edge it sits at, and a fade.
+		visible = want ? Math.min(1f, visible + dt / 0.32f) : Math.max(0f, visible - dt / 0.24f);
+		paused = VeloAnim.step(paused, state != null && !state.playing() ? 1f : 0f, dt * 1.2f);
 		if (visible < 0.01f) {
 			return;
 		}
-		// In: a slide with a little overshoot. Out: slide back and fade.
-		float ease = want ? backOut(visible) : visible * visible;
+		float ease = want ? 1f - (1f - visible) * (1f - visible) * (1f - visible) : visible * visible * visible;
 		boolean rightSide = x + width() / 2 > context.getScaledWindowWidth() / 2;
-		float slide = (1f - ease) * (width() * 0.6f) * (rightSide ? 1 : -1);
+		float slide = Math.round((1f - ease) * 14f * (rightSide ? 1 : -1) * 4f) / 4f;
+		Frame f = new Frame(state, sample, source(state, sample), accent(sample), ease, now);
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(slide, 0f);
 		try {
-			if (style.equals("Pill")) {
-				drawPill(context, x, y, state, Math.min(1f, visible * 1.4f), now);
-			} else {
-				drawCard(context, x, y, state, Math.min(1f, visible * 1.4f), now);
+			switch (style) {
+				case "Pill" -> drawPill(context, x, y, f);
+				case "Widget" -> drawWidget(context, x, y, f);
+				default -> drawPopup(context, x, y, f);
 			}
 		} finally {
 			context.getMatrices().popMatrix();
 		}
 	}
 
+	/** The example song for the editor: playing, a third in, a title long enough to show the marquee. */
+	private static MediaState sampleState(long now) {
+		return new MediaState("spotify", "Midnight City Lights (Extended Mix)", "Velo Sessions", "", null, 214_000, 83_000, now, true, 0.8,
+				true, true, true);
+	}
+
+	/** The look's accent: the theme's red in Classic, the cover's colour, or the Velo accent. */
+	private int accent(boolean sample) {
+		if (VeloStyle.classic()) {
+			return VeloStyle.classicAccent();
+		}
+		int accent = MenuKit.accent();
+		if (!coverColor) {
+			return accent;
+		}
+		return sample ? CoverArt.sampleColor() : CoverArt.color(accent);
+	}
+
+	/** The card itself: the cover's colours as glass, or a solid panel in the Classic / Solid menu look. */
+	private void panel(DrawContext context, int x, int y, int w, int h, int radius, Frame f) {
+		VeloDraw.shadow(context, x, y, w, h, radius, 8, 2, a(0x55000000, f.alpha()));
+		if (!VeloStyle.glass()) {
+			int ground = VeloStyle.classic() ? VeloStyle.classicGround() : VeloStyle.base();
+			VeloDraw.fillRounded(context, x, y, w, h, radius, a(ground | 0xFF000000, f.alpha()));
+			VeloDraw.strokeRounded(context, x, y, w, h, radius, a(VeloStyle.border(), f.alpha()));
+			return;
+		}
+		if (!coverColor) {
+			java.util.Arrays.fill(mood, NEUTRAL);
+		} else if (f.sample()) {
+			CoverArt.sampleMood(mood);
+		} else {
+			CoverArt.mood(mood, NEUTRAL);
+		}
+		int alpha = Math.round(0xDC * f.alpha());
+		VeloDraw.fillRounded4(context, x, y, w, h, radius, VeloUi.withAlpha(mood[0], alpha), VeloUi.withAlpha(mood[1], alpha),
+				VeloUi.withAlpha(mood[2], alpha), VeloUi.withAlpha(mood[3], alpha));
+		VeloDraw.strokeRounded(context, x, y, w, h, radius, a(0x1AFFFFFF, f.alpha()));
+	}
+
 	/**
-	 * One calm surface: cover, title and artist, the transport row, and a full-width time line. The colour comes only
-	 * from the cover (pause button and progress); no glow, gradient, border or header line competing with the text.
+	 * The cover (rounded square, or a circle) with a soft shadow; dimmed with pause bars on it while paused. No cover
+	 * yet: a quiet tile with a note.
 	 */
-	private void drawCard(DrawContext context, int x, int y, MediaState state, float alpha, long now) {
-		int tint = tint();
-		int w = CARD_W;
-		int h = CARD_H;
-		VeloDraw.shadow(context, x, y, w, h, 7, 8, 2, VeloUi.withAlpha(0xFF000000, Math.round(0x50 * alpha)));
-		VeloDraw.fillRounded(context, x, y, w, h, 7, VeloUi.withAlpha(PANEL, Math.round(0xC8 * alpha)));
-
-		// Cover, with a soft pop on every song change.
-		int size = 36;
-		int cx = x + 6;
-		int cy = y + 6;
-		float pop = pop(now - textSwapAt);
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(cx + size / 2f, cy + size / 2f);
-		context.getMatrices().scale(pop, pop);
-		context.getMatrices().translate(-(cx + size / 2f), -(cy + size / 2f));
-		if (CoverArt.has()) {
-			CoverArt.draw(context, cx, cy, size, alpha);
-		} else {
-			VeloDraw.fillRounded(context, cx, cy, size, size, 4, VeloUi.withAlpha(0xFF1E1E26, Math.round(0xFF * alpha)));
-			MediaGlyphs.note(context, cx + size / 2f, cy + size / 2f, 16, VeloUi.withAlpha(tint, Math.round(0xD0 * alpha)));
+	private void cover(DrawContext context, int x, int y, int size, boolean round, Frame f) {
+		float alpha = f.alpha();
+		int radius = round ? size / 2 : Math.max(2, Math.round(size * 0.11f));
+		if (!round) {
+			VeloDraw.shadow(context, x, y, size, size, radius, 4, 1, a(0x40000000, alpha));
 		}
-		context.getMatrices().popMatrix();
+		if (f.sample()) {
+			CoverArt.drawSample(context, x, y, size, alpha, round);
+		} else if (CoverArt.has()) {
+			CoverArt.draw(context, x, y, size, alpha, round);
+		} else {
+			VeloDraw.fillRounded(context, x, y, size, size, radius, a(0x1FFFFFFF, alpha));
+			MediaGlyphs.note(context, x + size / 2f, y + size / 2f, size * 0.42f, a(MUTED, alpha));
+		}
+		if (paused > 0.01f) {
+			VeloDraw.fillRounded(context, x, y, size, size, radius, a(0x8C000000, alpha * paused));
+			MediaGlyphs.pause(context, x + size / 2f, y + size / 2f, Math.max(5f, Math.round(size * 0.3f)), a(0xF0FFFFFF, alpha * paused));
+		}
+	}
 
-		int tx = x + 48;
-		int tw = w - 48 - 8;
-		// Title and artist: the old pair slides up and out while the new one comes in.
-		float swap = Math.min(1f, (now - textSwapAt) / 380_000_000f);
-		float e = 1f - (1f - swap) * (1f - swap) * (1f - swap);
-		context.enableScissor(tx, y + 4, tx + tw, y + 27);
+	/** Compact card: cover, title and artist, the time line under them. */
+	private void drawPopup(DrawContext context, int x, int y, Frame f) {
+		int w = POPUP_W;
+		int h = POPUP_H;
+		panel(context, x, y, w, h, CARD_RADIUS, f);
+		cover(context, x + PAD, y + PAD, POPUP_COVER, false, f);
+		int tx = x + PAD + POPUP_COVER + PAD;
+		int right = x + w - PAD;
+		int iconW = f.source() != SRC_NONE ? ICON + 5 : 0;
+		// the title's caps start on the cover's top line, the icon's top too
+		textPairs(context, tx, y + PAD, right - tx, iconW, f);
+		if (iconW > 0) {
+			sourceIcon(context, right - ICON / 2f, y + PAD + ICON / 2f, f.source(), f.alpha());
+		}
+		// times on the cover's bottom line: the digits end where the cover ends
+		timeRow(context, tx, y + PAD + POPUP_COVER - 7, right, f);
+	}
+
+	/** The bigger card: cover, title, artist, the player and its state, and the time line across the whole card. */
+	private void drawWidget(DrawContext context, int x, int y, Frame f) {
+		int w = WIDGET_W;
+		int h = WIDGET_H;
+		panel(context, x, y, w, h, CARD_RADIUS, f);
+		cover(context, x + PAD, y + PAD, WIDGET_COVER, false, f);
+		int tx = x + PAD + WIDGET_COVER + PAD;
+		int right = x + w - PAD;
+		textPairs(context, tx, y + PAD, right - tx, 0, f);
+		// The player and what it's doing, on the cover's bottom line.
+		int rowY = y + PAD + WIDGET_COVER - 7;
+		int lx = tx;
+		if (f.source() != SRC_NONE) {
+			sourceIcon(context, tx + ICON / 2f, rowY + 4, f.source(), f.alpha());
+			lx += ICON + 5;
+		}
+		String status = sourceName(f) + "  ·  " + (f.state() != null && f.state().playing() ? "Playing" : "Paused");
+		drawText(context, label(status), lx, rowY, a(MUTED, f.alpha()));
+		timeRow(context, x + PAD, y + h - PAD - 7, right, f);
+	}
+
+	/** One line: a round cover ringed by the song's progress, title and artist, the player's icon at the end. */
+	private void drawPill(DrawContext context, int x, int y, Frame f) {
+		int w = PILL_W;
+		int h = PILL_H;
+		int radius = h / 2;
+		panel(context, x, y, w, h, radius, f);
+		int inset = (h - PILL_COVER) / 2;
+		float cx = x + radius;
+		float cy = y + h / 2f;
+		cover(context, Math.round(cx - PILL_COVER / 2f), y + inset, PILL_COVER, true, f);
+		// Progress as a thin ring around the cover, starting at 12 o'clock.
+		MediaState s = f.state();
+		float ringR = PILL_COVER / 2f + 1.75f;
+		VeloDraw.strokeArc(context, cx, cy, ringR, 1f, 0f, 360f, a(0x2EFFFFFF, f.alpha()));
+		if (s != null && s.lengthMs() > 0) {
+			float progress = Math.max(0f, Math.min(1f, s.positionNow() / (float) s.lengthMs()));
+			VeloDraw.strokeArc(context, cx, cy, ringR, 1f, 0f, 360f * progress, a(f.accent(), f.alpha()));
+		}
+		int tx = x + h + 2;
+		// the icon sits in the right end cap, centred like the cover in the left one
+		int right = f.source() != SRC_NONE ? x + w - radius - ICON / 2 - 5 : x + w - radius;
+		if (f.source() != SRC_NONE) {
+			sourceIcon(context, x + w - radius, cy, f.source(), f.alpha());
+		}
+		int textW = right - tx;
+		// caps (6.3 units tall, starting 0.7 under the line's top) centred in the pill
+		int ty = y + 6;
+		float swap = swapProgress(f.now());
 		if (swap < 1f && !oldTitle.isEmpty()) {
-			int oy = Math.round(-e * 10);
-			textPair(context, tx, y + 6 + oy, tw, oldTitle, oldArtist, alpha * (1f - e), now);
+			pillLine(context, oldTitle, oldArtist, tx, ty, textW, f.alpha() * (1f - swap), f.now());
 		}
-		textPair(context, tx, y + 6 + Math.round((1f - e) * 10), tw, shownTitle, shownArtist, alpha * (oldTitle.isEmpty() ? 1f : e), now);
-		context.disableScissor();
-
-		// Transport row: shows the state; the working buttons are in the Velo menu.
-		float mid = tx + tw / 2f;
-		float row = y + 35;
-		int soft = VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x70 * alpha));
-		MediaGlyphs.skip(context, mid - 19, row, 7, -1, soft);
-		MediaGlyphs.skip(context, mid + 19, row, 7, 1, soft);
-		VeloDraw.fillCircle(context, mid, row, 7.5f, VeloUi.withAlpha(tint, Math.round(0xFF * alpha)));
-		int glyph = VeloUi.withAlpha(0xFF101014, Math.round(0xFF * alpha));
-		if (state != null && state.playing()) {
-			MediaGlyphs.pause(context, mid, row, 7, glyph);
-		} else {
-			MediaGlyphs.play(context, mid, row, 7, glyph);
-		}
-
-		// Time line across the whole card.
-		int by = y + h - 9;
-		long length = state == null ? 0 : state.lengthMs();
-		long position = state == null ? 0 : Math.max(0, Math.min(length, state.positionNow()));
-		Text from = HudLook.label(clock(position));
-		Text to = HudLook.label(clock(length));
-		int timeColor = VeloUi.withAlpha(0xFFA9A9B3, Math.round(0xFF * alpha));
-		int fromW = HudLook.width(from);
-		int toW = HudLook.width(to);
-		HudLook.text(context, from, x + 6, by - 3, timeColor);
-		HudLook.text(context, to, x + w - 6 - toW, by - 3, timeColor);
-		int bx = x + 6 + fromW + 5;
-		int bw = w - 12 - fromW - toW - 10;
-		VeloDraw.fillRounded(context, bx, by, bw, 2, 1, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x26 * alpha)));
-		if (length > 0) {
-			int pw = Math.max(2, Math.round(bw * (position / (float) length)));
-			VeloDraw.fillRounded(context, bx, by, pw, 2, 1, VeloUi.withAlpha(tint, Math.round(0xFF * alpha)));
-			VeloDraw.fillCircle(context, bx + pw, by + 1f, 2f, VeloUi.withAlpha(tint, Math.round(0xFF * alpha)));
-		}
+		pillLine(context, shownTitle, shownArtist, tx, ty, textW, f.alpha() * (oldTitle.isEmpty() ? 1f : swap), f.now());
 	}
 
-	/** 3:07 or 1:02:07. */
-	private static String clock(long ms) {
-		long seconds = ms / 1000;
-		long hours = seconds / 3600;
-		return hours > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, seconds / 60 % 60, seconds % 60)
-				: String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-	}
-
-	private void textPair(DrawContext context, int x, int y, int w, String title, String artist, float alpha, long now) {
+	private void pillLine(DrawContext context, String title, String artist, int x, int y, int w, float alpha, long now) {
 		if (alpha < 0.03f) {
 			return;
 		}
-		marquee(context, HudLook.value(title), x, y, w, VeloUi.withAlpha(MenuKit.TEXT, Math.round(0xFF * alpha)), now);
+		Text second = artist.isEmpty() ? null : label("  ·  " + artist);
+		marquee(context, value(title), a(TITLE, alpha), second, a(ARTIST, alpha), x, y, w, now);
+	}
+
+	/** Title over artist; on a song change the old pair slides up and out while the new one comes in from below. */
+	private void textPairs(DrawContext context, int x, int y, int w, int titleInset, Frame f) {
+		float swap = swapProgress(f.now());
+		context.enableScissor(x, y - 2, x + w, y + 21);
+		if (swap < 1f && !oldTitle.isEmpty()) {
+			textPair(context, x, y - Math.round(swap * 8), w, titleInset, oldTitle, oldArtist, f.alpha() * (1f - swap), f.now());
+		}
+		textPair(context, x, y + Math.round((1f - swap) * 8), w, titleInset, shownTitle, shownArtist,
+				f.alpha() * (oldTitle.isEmpty() ? 1f : swap), f.now());
+		context.disableScissor();
+	}
+
+	private float swapProgress(long now) {
+		float t = Math.min(1f, (now - textSwapAt) / 360_000_000f);
+		return 1f - (1f - t) * (1f - t) * (1f - t);
+	}
+
+	private void textPair(DrawContext context, int x, int y, int w, int titleInset, String title, String artist, float alpha, long now) {
+		if (alpha < 0.03f) {
+			return;
+		}
+		marquee(context, value(title), a(TITLE, alpha), null, 0, x, y, w - titleInset, now);
 		if (!artist.isEmpty()) {
-			marquee(context, HudLook.label(artist), x, y + 11, w, VeloUi.withAlpha(0xFFA9A9B3, Math.round(0xFF * alpha)), now);
+			marquee(context, label(artist), a(ARTIST, alpha), null, 0, x, y + 11, w, now);
 		}
 	}
 
-	/** Text that doesn't fit drifts left and back, pausing at each end. */
-	private static void marquee(DrawContext context, Text text, int x, int y, int w, int color, long now) {
-		int tw = HudLook.width(text);
+	/**
+	 * Elapsed time, the line, total time. The line runs between two slots as wide as the total time, so its ends stay put
+	 * while the seconds tick.
+	 */
+	private void timeRow(DrawContext context, int x, int y, int right, Frame f) {
+		MediaState s = f.state();
+		long length = s == null ? 0 : s.lengthMs();
+		long pos = s == null ? 0 : Math.max(0, length > 0 ? Math.min(length, s.positionNow()) : s.positionNow());
+		Text from = label(clock(pos));
+		Text to = label(clock(length));
+		// both slots as wide as the total: the line's ends never move while the elapsed time ticks
+		int slot = HudLook.width(to);
+		int color = a(MUTED, f.alpha());
+		drawText(context, from, x, y, color);
+		drawText(context, to, right - slot, y, color);
+		int bx = x + slot + 6;
+		int bw = right - slot - 6 - bx;
+		// centred on the digits, snapped to whole screen pixels so the 2-unit line stays sharp at every scale
+		float scale = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		float by = Math.round((y + 2.5f) * scale) / scale;
+		VeloDraw.fillRounded(context, (float) bx, by, (float) bw, 2f, 1f, a(0x2EFFFFFF, f.alpha()));
+		if (length > 0 && bw > 0) {
+			float pw = Math.max(2f, bw * (pos / (float) length));
+			VeloDraw.fillRounded(context, (float) bx, by, pw, 2f, 1f, a(f.accent(), f.alpha()));
+		}
+	}
+
+	// ---- The player's icon ----
+
+	private static int source(MediaState state, boolean sample) {
+		if (sample) {
+			return SRC_SPOTIFY;
+		}
+		if (state == null) {
+			return SRC_NONE;
+		}
+		String p = nz(state.player()).toLowerCase(java.util.Locale.ROOT);
+		String art = nz(state.art()).toLowerCase(java.util.Locale.ROOT);
+		if (p.contains("spotify")) {
+			return SRC_SPOTIFY;
+		}
+		if (p.contains("youtube") || art.contains("ytimg.com") || art.contains("youtube.com") || nz(state.title()).endsWith(" - YouTube")) {
+			return SRC_YOUTUBE;
+		}
+		for (String browser : List.of("firefox", "chrom", "brave", "edge", "opera", "vivaldi", "librewolf", "zen", "safari", "floorp", "waterfox")) {
+			if (p.contains(browser)) {
+				return SRC_BROWSER;
+			}
+		}
+		return SRC_OTHER;
+	}
+
+	private static String sourceName(Frame f) {
+		if (f.sample() || f.source() == SRC_SPOTIFY) {
+			return "Spotify";
+		}
+		if (f.source() == SRC_YOUTUBE) {
+			return "YouTube";
+		}
+		return f.state() == null ? "Media" : f.state().playerLabel();
+	}
+
+	/** Small player marks drawn as shapes (crisp at every GUI scale), centred on (cx, cy), {@link #ICON} units across. */
+	private static void sourceIcon(DrawContext context, float cx, float cy, int source, float alpha) {
+		float s = ICON;
+		switch (source) {
+			case SRC_SPOTIFY -> {
+				VeloDraw.fillCircle(context, cx, cy, s / 2f, a(0xFF1ED760, alpha));
+				// three flat arcs, widest on top, all bent around one point far below the middle
+				int dark = a(0xFF0E1A12, alpha);
+				float base = cy + s;
+				float[] radius = {1.22f, 1.03f, 0.84f};
+				float[] halfWidth = {0.33f, 0.28f, 0.22f};
+				float[] thickness = {0.11f, 0.1f, 0.09f};
+				for (int i = 0; i < 3; i++) {
+					float sweep = (float) Math.toDegrees(2 * Math.asin(halfWidth[i] / radius[i]));
+					VeloDraw.strokeArc(context, cx, base, s * radius[i], s * thickness[i], 360f - sweep / 2f, sweep, dark);
+				}
+			}
+			case SRC_YOUTUBE -> {
+				VeloDraw.fillRounded(context, cx - s * 0.6f, cy - s * 0.42f, s * 1.2f, s * 0.84f, s * 0.24f, a(0xFFFF1E3C, alpha));
+				MediaGlyphs.play(context, cx + s * 0.04f, cy, s * 0.42f, a(0xFFFFFFFF, alpha));
+			}
+			case SRC_BROWSER -> {
+				int c = a(MUTED, alpha);
+				float t = Math.max(0.75f, s * 0.1f);
+				VeloDraw.strokeArc(context, cx, cy, s / 2f - t / 2f, t, 0f, 360f, c);
+				VeloDraw.strokeRounded(context, cx - s * 0.2f, cy - s / 2f + t / 2f, s * 0.4f, s - t, s * 0.2f, t, c);
+				VeloDraw.fillRounded(context, cx - s / 2f + t, cy - t / 2f, s - t * 2, t, t / 2f, c);
+			}
+			case SRC_OTHER -> MediaGlyphs.note(context, cx, cy, s, a(MUTED, alpha));
+			default -> {
+			}
+		}
+	}
+
+	// ---- Text ----
+
+	private final Map<String, Text> boldTexts = new HashMap<>();
+	private final Map<String, Text> plainTexts = new HashMap<>();
+	private String textFont = "";
+
+	/**
+	 * Velo's Inter unless HUD Style picks a font: the HUD Style off must not mean the Minecraft pixel font here. Texts
+	 * are kept per string (titles and times repeat every frame).
+	 */
+	private Text text(String s, boolean bold) {
+		String font = HudLook.on() ? HudLook.font() : "";
+		if (!font.equals(textFont) || boldTexts.size() + plainTexts.size() > 96) {
+			boldTexts.clear();
+			plainTexts.clear();
+			textFont = font;
+		}
+		if (HudLook.on()) {
+			return bold ? HudLook.value(s) : HudLook.label(s);
+		}
+		return (bold ? boldTexts : plainTexts).computeIfAbsent(s, k -> bold ? MenuKit.uiBold(k) : MenuKit.ui(k));
+	}
+
+	private Text value(String s) {
+		return text(s, true);
+	}
+
+	private Text label(String s) {
+		return text(s, false);
+	}
+
+	/** No drop shadow, even when HUD Style adds one: the card is the backdrop, and a shadow on it only blurs the letters. */
+	private static void drawText(DrawContext context, Text text, int x, int y, int color) {
+		if ((color >>> 24) < 8) {
+			return;   // vanilla draws alpha 0..3 fully opaque
+		}
+		MenuKit.text(context, MinecraftClient.getInstance().textRenderer, text, x, y, color);
+	}
+
+	/** Text that doesn't fit drifts left and back, pausing at each end. {@code second} follows {@code first} in its own colour. */
+	private static void marquee(DrawContext context, Text first, int firstColor, Text second, int secondColor, int x, int y, int w, long now) {
+		int fw = HudLook.width(first);
+		int tw = fw + (second == null ? 0 : HudLook.width(second));
 		int over = tw - w;
 		if (over <= 0) {
-			HudLook.text(context, text, x, y, color);
+			drawText(context, first, x, y, firstColor);
+			if (second != null) {
+				drawText(context, second, x + fw, y, secondColor);
+			}
 			return;
 		}
 		double period = 2.4 + over / 22.0;
@@ -302,28 +565,26 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		} else {
 			shift = (1 - smooth((t - 3.0 - period) / period)) * over;
 		}
+		int sx = x - (int) Math.round(shift);
 		context.enableScissor(x, y - 2, x + w, y + 10);
-		HudLook.text(context, text, x - (int) Math.round(shift), y, color);
+		drawText(context, first, sx, y, firstColor);
+		if (second != null) {
+			drawText(context, second, sx + fw, y, secondColor);
+		}
 		context.disableScissor();
 	}
 
-	private void drawPill(DrawContext context, int x, int y, MediaState state, float alpha, long now) {
-		int tint = tint();
-		int w = PILL_W;
-		int h = PILL_H;
-		VeloDraw.shadow(context, x, y, w, h, h / 2, 8, 2, VeloUi.withAlpha(0xFF000000, Math.round(0x70 * alpha)));
-		VeloDraw.fillRounded(context, x, y, w, h, h / 2, VeloUi.withAlpha(PANEL, Math.round(0xE0 * alpha)));
-		int size = 12;
-		if (CoverArt.has()) {
-			CoverArt.draw(context, x + 3, y + 3, size, alpha);
-		} else {
-			MediaGlyphs.note(context, x + 3 + size / 2f, y + h / 2f, 9, VeloUi.withAlpha(tint, Math.round(0xE0 * alpha)));
-		}
-		float eqW = MediaGlyphs.equalizer(context, x + w - 13, y + 12, 6, energy, VeloUi.withAlpha(tint, Math.round(0xFF * alpha)));
-		int tx = x + 19;
-		int tw = w - 19 - (int) eqW - 10;
-		String line = shownArtist.isEmpty() ? shownTitle : shownTitle + "  ·  " + shownArtist;
-		marquee(context, HudLook.value(line), tx, y + 5, tw, VeloUi.withAlpha(MenuKit.TEXT, Math.round(0xFF * alpha)), now);
+	/** 3:07 or 1:02:07. */
+	private static String clock(long ms) {
+		long seconds = ms / 1000;
+		long hours = seconds / 3600;
+		return hours > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, seconds / 60 % 60, seconds % 60)
+				: String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+	}
+
+	/** {@code argb} with its alpha scaled by {@code alpha} (0..1). */
+	private static int a(int argb, float alpha) {
+		return VeloUi.withAlpha(argb, Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, alpha))));
 	}
 
 	private static String nz(String s) {
@@ -333,21 +594,5 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	private static double smooth(double t) {
 		t = Math.max(0, Math.min(1, t));
 		return t * t * (3 - 2 * t);
-	}
-
-	/** 0..1 with a small overshoot near the end. */
-	private static float backOut(float t) {
-		float c = 1.4f;
-		float u = t - 1f;
-		return 1f + (c + 1f) * u * u * u + c * u * u;
-	}
-
-	/** A quick 0.92 -> 1.04 -> 1 bump over 0.45 s after a song change. */
-	private static float pop(long sinceNanos) {
-		float t = sinceNanos / 450_000_000f;
-		if (t >= 1f) {
-			return 1f;
-		}
-		return 0.92f + 0.08f * backOut(t);
 	}
 }

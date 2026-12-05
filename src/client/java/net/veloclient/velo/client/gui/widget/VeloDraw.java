@@ -311,6 +311,44 @@ public final class VeloDraw {
 		submit(context);
 	}
 
+	/**
+	 * Rounded fill with its own colour at each corner (top-left, top-right, bottom-left, bottom-right), blended across
+	 * the shape from the centre - a soft wash of several colours (the Media Player's cover palette) in one shape.
+	 */
+	public static void fillRounded4(DrawContext context, int x, int y, int width, int height, int radius,
+			int topLeft, int topRight, int bottomLeft, int bottomRight) {
+		if (width <= 0 || height <= 0) {
+			return;
+		}
+		begin();
+		float r = Math.max(0, Math.min(radius, Math.min(width, height) / 2f));
+		float half = Math.min(pixel() / 2f, Math.min(width, height) / 2f);
+		int segments = segmentsFor(r);
+		int n = ring(RINGS[0], x, y, width, height, r, true, half, segments);
+		ring(RINGS[1], x, y, width, height, r, true, -half, segments);
+		float[] in = RINGS[0];
+		float[] out = RINGS[1];
+		float cx = x + width / 2f;
+		float cy = y + height / 2f;
+		int center = corners(cx, cy, x, y, width, height, topLeft, topRight, bottomLeft, bottomRight);
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1) % n;
+			int ci = corners(in[i * 2], in[i * 2 + 1], x, y, width, height, topLeft, topRight, bottomLeft, bottomRight);
+			int cj = corners(in[j * 2], in[j * 2 + 1], x, y, width, height, topLeft, topRight, bottomLeft, bottomRight);
+			quad(cx, cy, center, in[i * 2], in[i * 2 + 1], ci, in[j * 2], in[j * 2 + 1], cj, in[j * 2], in[j * 2 + 1], cj);
+			quad(in[i * 2], in[i * 2 + 1], ci, out[i * 2], out[i * 2 + 1], transparent(ci),
+					out[j * 2], out[j * 2 + 1], transparent(cj), in[j * 2], in[j * 2 + 1], cj);
+		}
+		submit(context);
+	}
+
+	/** The bilinear mix of four corner colours at (px, py) inside the box. */
+	private static int corners(float px, float py, float x, float y, float w, float h, int tl, int tr, int bl, int br) {
+		float u = Math.max(0f, Math.min(1f, (px - x) / w));
+		float v = Math.max(0f, Math.min(1f, (py - y) / h));
+		return VeloAnim.lerpArgb(VeloAnim.lerpArgb(tl, tr, u), VeloAnim.lerpArgb(bl, br, u), v);
+	}
+
 	public static void fillRoundedBounds(DrawContext context, int x1, int y1, int x2, int y2, int radius, int color) {
 		fillRounded(context, x1, y1, x2 - x1, y2 - y1, radius, color);
 	}
