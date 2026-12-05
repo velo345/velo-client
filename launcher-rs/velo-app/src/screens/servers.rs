@@ -388,6 +388,23 @@ fn paint_ping_bars(ui: &mut Ui, bars: NodeId, lit: usize, color: &str) {
 }
 
 fn ping_into(ui: &mut Ui, server: &SavedServer, row: PingRow) {
+    ping_address(ui, server.host.clone(), u16::try_from(server.port).unwrap_or(25565), row, || true);
+}
+
+/// Why a ping found nothing, in the player's words.
+fn ping_failure(e: &std::io::Error) -> &'static str {
+    let text = e.to_string().to_ascii_lowercase();
+    if text.contains("lookup") || text.contains("unresolved") || text.contains("resolve") || text.contains("name or service") {
+        "Unknown host - check the address"
+    } else if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) {
+        "No answer from the server (timed out)"
+    } else {
+        "Can't connect to server"
+    }
+}
+
+/// Pings `host:port` into `row`; the answer is dropped when `current()` says it's stale by then.
+fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: impl Fn() -> bool + 'static) {
     ui.set_text(row.players, "\u{2026}");
     ui.set_text(row.ping, "\u{2026}");
     for class in ["server-ping-good", "server-ping-ok", "server-ping-bad", "server-dim"] {
@@ -395,13 +412,13 @@ fn ping_into(ui: &mut Ui, server: &SavedServer, row: PingRow) {
     }
     ui.remove_class(row.players, "server-dim");
     paint_ping_bars(ui, row.bars, 0, "");
-    let (host, port) = (server.host.clone(), u16::try_from(server.port).unwrap_or(25565));
-    widgets::background(ui, move || velo_net::net::pinger::ping(&host, port).ok(), move |ui, result| {
-        if !ui.exists(row.motd) {
+    ui.set_opacity(row.icon, 1.0);
+    widgets::background(ui, move || velo_net::net::pinger::ping(&host, port).map_err(|e| ping_failure(&e)), move |ui, result| {
+        if !ui.exists(row.motd) || !current() {
             return;
         }
         match result {
-            Some(p) => {
+            Ok(p) => {
                 let has = !motd::plain_text(&p.motd).trim().is_empty();
                 let texts = if has { motd_texts(ui, &p.motd) } else { Vec::new() };
                 ui.rebuild(row.motd, &texts);
@@ -425,12 +442,11 @@ fn ping_into(ui: &mut Ui, server: &SavedServer, row: PingRow) {
                 paint_ping_bars(ui, row.bars, lit, color);
                 ui.set_text(row.version, &p.version_name);
                 // favicons are 64 px pixel art: decoded at full size, scaled without smoothing
-                if let Some(image) = p.favicon_png_base64.and_then(|b| widgets::decode_base64(&b)).and_then(|b| Image::from_bytes(&b)) {
-                    ui.set_image(row.icon, Some(image));
-                }
+                let image = p.favicon_png_base64.and_then(|b| widgets::decode_base64(&b)).and_then(|b| Image::from_bytes(&b));
+                ui.set_image(row.icon, image.or_else(widgets::fallback_server_icon));
             }
-            None => {
-                let offline = ui.text("Can't connect to server");
+            Err(why) => {
+                let offline = ui.text(why);
                 ui.set_shape_fill(offline, Some(Paint::Color(Rgba::web("#AA0000"))));
                 ui.set_style(offline, "-fx-font-family: 'Monocraft'; -fx-font-size: 13px;");
                 ui.rebuild(row.motd, &[offline]);
@@ -511,7 +527,8 @@ pub fn edit_dialog(ui: &mut Ui, title: &str, name: &str, host: &str, port: i32, 
     ui.set_max_width(instance_box, MAX);
     let name_col = labeled(ui, "Name", name_field);
     let with_col = labeled(ui, "Launch with", instance_box);
-    let content = ui.vbox(18.0, &[name_col, address, with_col]);
+    let preview = live_preview(ui, host_field, port_field);
+    let content = ui.vbox(18.0, &[name_col, address, preview, with_col]);
     ui.set_padding(content, (4.0, 0.0, 4.0, 0.0));
     ui.set_pref_width(content, 440.0);
     let confirm = ButtonType::new(if host.trim().is_empty() { "Add server" } else { "Save" }, 'O');
@@ -542,6 +559,135 @@ pub fn edit_dialog(ui: &mut Ui, title: &str, name: &str, host: &str, port: i32, 
         }
     });
     ui.show_dialog(app.shell().win, &handle);
+}
+
+/// The server as the list will show it, filled in live while the address is typed: icon, name, version, MOTD in its
+/// own colours, players and ping. Pinged (the normal status handshake) only once the address stopped changing for
+/// 400 ms; an answer for an address that has since changed is dropped.
+fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
+    let icon = ui.image_view(widgets::fallback_server_icon());
+    ui.set_fit_width(icon, 48.0);
+    ui.set_fit_height(icon, 48.0);
+    ui.set_smooth(icon, false);
+    let icon_holder = ui.stack(&[icon]);
+    ui.add_class(icon_holder, "server-icon");
+    ui.set_min_size(icon_holder, 48.0, 48.0);
+    ui.set_max_size(icon_holder, 48.0, 48.0);
+    widgets::round_clip(ui, icon_holder, 48.0, 48.0, 10.0);
+
+    let name = widgets::label(ui, "", &["server-name"]);
+    ui.set_min_width(name, 0.0);
+    let version = widgets::label(ui, "", &["server-version"]);
+    ui.set_min_width(version, 0.0);
+    let title_row = ui.hbox(10.0, &[name, version]);
+    ui.set_alignment(title_row, Pos::CenterLeft);
+    let motd_flow = ui.text_flow(&[]);
+    ui.add_class(motd_flow, "server-motd");
+    ui.set_max_width(motd_flow, MAX);
+    ui.set_max_height(motd_flow, 40.0);
+    ui.set_line_spacing(motd_flow, 1.0);
+    let info = ui.vbox(6.0, &[title_row, motd_flow]);
+    ui.set_hgrow(info, Priority::Always);
+    ui.set_min_width(info, 0.0);
+
+    let players = ui.label("");
+    let ping = ui.label("");
+    let bars = ui.hbox(2.0, &[]);
+    ui.set_alignment(bars, Pos::BottomLeft);
+    for h in [3.0, 5.0, 8.0, 11.0] {
+        let bar = widgets::region(ui, &["ping-bar"]);
+        ui.set_min_size(bar, 2.0, h);
+        ui.set_max_size(bar, 2.0, h);
+        ui.add(bars, bar);
+    }
+    let user = icons::icon_width(ui, "user", 11.0, Rgba::web("#8A8486"), 2.2);
+    let players_box = server_stat(ui, "PLAYERS", user, players, 92.0);
+    let ping_box = server_stat(ui, "PING", bars, ping, 76.0);
+    let stats = ui.hbox(6.0, &[players_box, ping_box]);
+
+    let row = ui.hbox(14.0, &[icon_holder, info, stats]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    let card = ui.vbox(0.0, &[row]);
+    ui.add_class(card, "server-card");
+    let preview_row = PingRow { motd: motd_flow, players, ping, bars, version, icon };
+
+    // host[:port] as typed (the port box wins when the host has none)
+    let address = move |ui: &mut Ui| -> Option<(String, u16)> {
+        let typed = ui.get_text(host_field).trim().to_string();
+        let port = ui.get_text(port_field).trim().parse::<u16>().unwrap_or(25565);
+        if typed.is_empty() || typed.contains(char::is_whitespace) {
+            return None;
+        }
+        match typed.rsplit_once(':') {
+            Some((h, p)) if !h.contains(':') && !h.is_empty() => p.parse::<u16>().ok().map(|p| (h.to_string(), p)),
+            _ => Some((typed, port)),
+        }
+    };
+    // what the card shows before an answer: a hint, or "Pinging..."
+    let idle = move |ui: &mut Ui, hint: Option<&str>, shown: &str| {
+        ui.set_text(name, shown);
+        ui.set_text(version, "");
+        let line = match hint {
+            Some(h) => {
+                let t = ui.text(h);
+                ui.set_shape_fill(t, Some(Paint::Color(widgets::argb(crate::app::app().theme().text))));
+                ui.set_opacity(t, 0.6);
+                t
+            }
+            None => pinging_text(ui),
+        };
+        ui.rebuild(motd_flow, &[line]);
+        ui.set_shown(motd_flow, true);
+        ui.set_text(players, "\u{2013}");
+        ui.set_graphic(players, None);
+        ui.set_text(ping, "\u{2013}");
+        paint_ping_bars(ui, bars, 0, "");
+        ui.set_image(icon, widgets::fallback_server_icon());
+        ui.set_opacity(icon, 0.45);
+    };
+    let generation: Rc<std::cell::Cell<u64>> = Rc::default();
+    let pause = ui.pause_transition(400.0);
+    {
+        let generation = generation.clone();
+        ui.set_on_finished(pause, move |ui| {
+            if !ui.exists(motd_flow) {
+                return;
+            }
+            let Some((host, port)) = address(ui) else {
+                return;
+            };
+            let mine = generation.get();
+            let generation = generation.clone();
+            ping_address(ui, host, port, preview_row, move || generation.get() == mine);
+        });
+    }
+    let typed = {
+        let generation = generation.clone();
+        move |ui: &mut Ui| {
+            // a new address: any answer still on its way is stale now
+            generation.set(generation.get() + 1);
+            ui.stop_animation(pause);
+            match address(ui) {
+                None if ui.get_text(host_field).trim().is_empty() => idle(ui, Some("Type an address to see the server here"), "New server"),
+                None => {
+                    let shown = ui.get_text(host_field).trim().to_string();
+                    idle(ui, Some("That isn't a valid address"), &shown);
+                }
+                Some((host, port)) => {
+                    let shown = if port == 25565 { host } else { format!("{host}:{port}") };
+                    idle(ui, None, &shown);
+                    ui.play_from_start(pause);
+                }
+            }
+        }
+    };
+    let typed = Rc::new(typed);
+    for field in [host_field, port_field] {
+        let typed = typed.clone();
+        ui.listen(field, Prop::Text, move |ui, _| typed(ui));
+    }
+    typed(ui);
+    card
 }
 
 // ---- joining from Discover and friends ----
