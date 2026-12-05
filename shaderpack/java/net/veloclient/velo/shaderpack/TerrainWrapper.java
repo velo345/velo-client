@@ -53,7 +53,7 @@ public final class TerrainWrapper {
 		s.append(globalsInclude).append("\n");
 		s.append(chunkVertexInclude).append("\n");
 		s.append("layout(push_constant) uniform PC {\n    vec3 u_RegionOffset;\n    int u_CurrentTime;\n    uint u_RegionID;\n};\n");
-		s.append("layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n};\n");
+		s.append("layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n    vec4 VeloScreen;\n};\n");
 		s.append(entityTable);
 		if (!shadow) {
 			s.append(clipDepthOut(translated));
@@ -163,9 +163,12 @@ public final class TerrainWrapper {
 		String body = FRAG_COORD.matcher(fragment.substring(0, main) + "void velo_depth_main()" + fragment.substring(main + "void main()".length()))
 				.replaceAll("velo_FragCoord");
 		int nl = body.indexOf('\n');
-		String head = "layout(location = " + extraLocation(translatedVertex, 2) + ") in vec2 velo_GlClipZW;\nvec4 velo_FragCoord;\n";
+		String head = "layout(location = " + extraLocation(translatedVertex, 2) + ") in vec2 velo_GlClipZW;\n"
+				// a global initializer, not set in main: packs read gl_FragCoord in their own global initializers
+				// (Complementary's texelCoord), which run before main
+				+ "vec4 velo_FragCoord = vec4(gl_FragCoord.xy, velo_GlClipZW.x / velo_GlClipZW.y * 0.5 + 0.5, gl_FragCoord.w);\n"
+				+ "layout(std140) uniform VeloTerrainExtra {\n    mat4 VeloGlProjInv;\n    vec4 VeloScreen;\n};\n";
 		return body.substring(0, nl + 1) + head + body.substring(nl + 1)
-				+ "\nvoid main() {\n    velo_FragCoord = vec4(gl_FragCoord.xy, velo_GlClipZW.x / velo_GlClipZW.y * 0.5 + 0.5, gl_FragCoord.w);\n"
-				+ "    velo_depth_main();\n}\n";
+				+ "\nvoid main() {\n    velo_depth_main();\n}\n";
 	}
 }

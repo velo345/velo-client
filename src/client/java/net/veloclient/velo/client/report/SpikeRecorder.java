@@ -242,7 +242,7 @@ public final class SpikeRecorder {
 			MinecraftClient.getInstance().execute(() -> {
 				last = result;
 				analysing = false;
-				toast("Lag spike report ready", result.spikes() == 0 ? "No lag spikes in these 60 seconds - open Report a bug to send it anyway."
+				toast("Performance report ready", result.spikes() == 0 ? "No big spikes - it still shows what costs the most. Open Report a bug to send it."
 						: result.spikes() + " lag spikes found - open Report a bug (pause menu) and send it.");
 			});
 		});
@@ -293,6 +293,24 @@ public final class SpikeRecorder {
 			}
 		}
 		out.append("Spikes: ").append(spikes.size()).append('\n');
+		int realSpikes = spikes.size();
+		if (spikes.isEmpty()) {
+			// nothing over the threshold: the slowest frames still show what costs the most on this PC
+			Integer[] order = new Integer[ms.length];
+			for (int i = 0; i < ms.length; i++) {
+				order[i] = i;
+			}
+			Arrays.sort(order, (a, b) -> Float.compare(ms[b], ms[a]));
+			for (Integer i : order) {
+				if (spikes.size() >= 40) {
+					break;
+				}
+				if (ends[i] - firstFrame >= SKIP_NANOS) {
+					spikes.add(new Spike(ends[i] - (long) (ms[i] * 1_000_000L), ends[i], ms[i], new HashMap<>(), new ArrayList<>()));
+				}
+			}
+			out.append("No frame over the threshold - the ").append(spikes.size()).append(" slowest frames are analysed instead\n");
+		}
 		// when in the recording they happened (seconds from the start), to see a rhythm (e.g. every 10 s)
 		if (!spikes.isEmpty()) {
 			long t0 = ends[0] - (long) (ms[0] * 1_000_000L);
@@ -304,9 +322,13 @@ public final class SpikeRecorder {
 		}
 		if (file == null) {
 			out.append("(No Flight Recorder on this Java - frame times only.)\n");
-			return new Analysis(out.toString(), spikes.size());
+			return new Analysis(out.toString(), realSpikes);
 		}
 		Map<String, Integer> allStacks = new HashMap<>();
+		// the whole recording, not only spikes: where the render thread spends its time, by stack and by method
+		Map<String, Integer> wholeStacks = new HashMap<>();
+		Map<String, Integer> wholeMethods = new HashMap<>();
+		int wholeSamples = 0;
 		Map<String, Long> allocations = new HashMap<>();
 		long gcCount = 0;
 		double gcTotal = 0;
@@ -356,6 +378,11 @@ public final class SpikeRecorder {
 			long from = nanos(e.getStartTime());
 			long to = nanos(e.getEndTime());
 			String type = e.getEventType().getName();
+			if (type.equals("jdk.ExecutionSample") || type.equals("jdk.NativeMethodSample")) {
+				wholeSamples++;
+				wholeStacks.merge(stack(e.getStackTrace(), 14), 1, Integer::sum);
+				wholeMethods.merge(topFrame(e.getStackTrace(), false), 1, Integer::sum);
+			}
 			for (Spike s : spikes) {
 				if (to < s.fromNanos - 2_000_000L || from > s.toNanos + 2_000_000L) {
 					continue;
@@ -402,7 +429,15 @@ public final class SpikeRecorder {
 		if (renderThread == null) {
 			out.append("(The render thread wasn't seen in the samples.)\n");
 		}
-		out.append("\n---- What the render thread did during the spikes (all spikes together) ----\n");
+		out.append(String.format(Locale.ROOT, "%n---- Where the render thread spends its time (whole recording, %d samples) ----%n", wholeSamples));
+		if (wholeSamples > 0) {
+			int totalSamples = wholeSamples;
+			wholeMethods.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(25)
+					.forEach(en -> out.append(String.format(Locale.ROOT, "%5.1f%%  %s%n", 100.0 * en.getValue() / totalSamples, en.getKey())));
+			out.append("\n---- Hottest render thread stacks (whole recording) ----\n");
+			appendTop(out, wholeStacks, 10);
+		}
+		out.append("\n---- What the render thread did during the ").append(realSpikes > 0 ? "spikes" : "slowest frames").append(" (all together) ----\n");
 		appendTop(out, allStacks, 12);
 		out.append("\n---- The worst spikes ----\n");
 		List<Spike> worst = new ArrayList<>(spikes);
@@ -417,7 +452,7 @@ public final class SpikeRecorder {
 		allocations.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(10)
 				.forEach(en -> out.append(String.format(Locale.ROOT, "%8.1f MB  %s%n", en.getValue() / 1048576.0, en.getKey())));
 		String text = out.length() > 120_000 ? out.substring(0, 120_000) + "\n[... cut ...]\n" : out.toString();
-		return new Analysis(text, spikes.size());
+		return new Analysis(text, realSpikes);
 	}
 
 	private static void appendTop(StringBuilder out, Map<String, Integer> stacks, int count) {

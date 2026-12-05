@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,8 +23,59 @@ public final class LoadedPack {
 
 	public enum Status { READY, PARTIAL, UNSUPPORTED }
 
-	/** One screen pass in frame order. */
-	public record Pass(String name, TranslatedProgram program) {
+	/** One screen pass in frame order; {@code compute} is set for a compute program (name ends in ".csh"). */
+	public record Pass(String name, TranslatedProgram program, Compute compute) {
+		public Pass(String name, TranslatedProgram program) {
+			this(name, program, null);
+		}
+	}
+
+	/**
+	 * How a compute program is dispatched: fixed work groups ({@code x, y, z}), or ({@code render}) enough groups of the
+	 * local size to cover the screen scaled by {@code rx, ry}.
+	 */
+	public record Compute(int x, int y, int z, boolean render, float rx, float ry, int lx, int ly, int lz) {
+	}
+
+	/**
+	 * A custom image (image.<name> in shaders.properties): read as {@code sampler}, written as {@code name}; 3D when
+	 * {@code depth > 0}; {@code relative}: width/height are screen scales.
+	 */
+	public record Image(String name, String sampler, String pixelFormat, String internalFormat, String pixelType, boolean clear,
+			boolean relative, float width, float height, int depth) {
+	}
+
+	/** The pack's custom images. */
+	public final List<Image> images = new ArrayList<>();
+	/** The pack's storage buffers (bufferObject.N), by index. */
+	public final Map<Integer, BufferObject> bufferObjects = new TreeMap<>();
+
+	/**
+	 * bufferObject.N = bytes [relative scaleX scaleY]: a zeroed storage buffer, screen-relative ones bytes per pixel of
+	 * the scaled screen.
+	 */
+	public record BufferObject(int index, long bytes, boolean relative, float scaleX, float scaleY) {
+		public long size(int screenW, int screenH) {
+			if (!relative) return Math.max(16, bytes);
+			return Math.max(16, bytes * Math.max(1, Math.round(screenW * scaleX)) * Math.max(1, Math.round(screenH * scaleY)));
+		}
+	}
+
+	static Map<Integer, BufferObject> parseBufferObjects(Map<String, String> props, List<String> notes) {
+		Map<Integer, BufferObject> out = new TreeMap<>();
+		for (Map.Entry<String, String> e : props.entrySet()) {
+			if (!e.getKey().startsWith("bufferObject.")) continue;
+			String[] v = e.getValue().trim().split("\\s+");
+			try {
+				int index = Integer.parseInt(e.getKey().substring(13).trim());
+				boolean relative = v.length >= 4 && Boolean.parseBoolean(v[1]);
+				out.put(index, new BufferObject(index, Long.parseLong(v[0]), relative, relative ? Float.parseFloat(v[2]) : 1f,
+						relative ? Float.parseFloat(v[3]) : 1f));
+			} catch (RuntimeException ex) {
+				notes.add(e.getKey() + ": buffer layout not understood (" + e.getValue().trim() + ")");
+			}
+		}
+		return out;
 	}
 
 	/** A custom uniform from shaders.properties (or a variable: computed, never bound). */
@@ -56,37 +108,66 @@ public final class LoadedPack {
 	 */
 	public final Map<String, CustomTexture> textures = new java.util.LinkedHashMap<>();
 
-	/** A pack image (PNG bytes) and its .mcmeta filtering: blur = linear, clamp = clamp to edge (else repeat). */
-	public record CustomTexture(String path, byte[] png, boolean blur, boolean clamp) {
+	/**
+	 * A pack texture: a PNG of the pack ({@code png}), a game texture ({@code resource}, "minecraft:textures/...") or raw
+	 * texel data ({@code raw}: a .dat file with its layout), and its filtering: blur = linear, clamp = clamp to edge.
+	 */
+	public record CustomTexture(String path, byte[] png, boolean blur, boolean clamp, Raw raw, String resource) {
+	}
+
+	/** Raw texel data from shaders.properties: {@code <file> TEXTURE_2D|TEXTURE_3D <internal> <w> <h> [<d>] <format> <type>}. */
+	public record Raw(int dims, String internalFormat, int width, int height, int depth, String pixelFormat, String pixelType, byte[] data) {
 	}
 
 	private static final Map<String, String> LEGACY_NAMES = Map.of("gcolor", "colortex0", "gdepth", "colortex1", "gnormal", "colortex2",
 			"composite", "colortex3", "gaux1", "colortex4", "gaux2", "colortex5", "gaux3", "colortex6", "gaux4", "colortex7");
 
+	private static Raw parseRaw(String[] v, byte[] data) {
+		try {
+			String type = v[1];
+			if (type.equals("TEXTURE_3D") && v.length >= 8) {
+				return new Raw(3, v[2], Integer.parseInt(v[3]), Integer.parseInt(v[4]), Integer.parseInt(v[5]), v[6], v[7], data);
+			}
+			if ((type.equals("TEXTURE_2D") || type.equals("TEXTURE_RECTANGLE")) && v.length >= 7) {
+				return new Raw(2, v[2], Integer.parseInt(v[3]), Integer.parseInt(v[4]), 1, v[5], v[6], data);
+			}
+			if (type.equals("TEXTURE_1D") && v.length >= 6) {
+				return new Raw(1, v[2], Integer.parseInt(v[3]), 1, 1, v[4], v[5], data);
+			}
+		} catch (NumberFormatException ignored) {
+			// not understood
+		}
+		return null;
+	}
+
 	private void loadTextures(PackSource src, Map<String, String> props, List<String> notes) {
 		for (Map.Entry<String, String> e : props.entrySet()) {
 			String key = e.getKey();
-			if (!key.startsWith("texture.")) {
-				continue;
-			}
 			String[] parts = key.split("\\.");
 			String slot;
-			if (parts.length == 2 && parts[1].equals("noise")) {
+			if (key.startsWith("customTexture.") && parts.length == 2) {
+				// a sampler of that name in every program
+				slot = "custom." + parts[1];
+			} else if (!key.startsWith("texture.")) {
+				continue;
+			} else if (parts.length == 2 && parts[1].equals("noise")) {
 				slot = "noise";
-			} else if (parts.length == 3) {
+			} else if (parts.length == 3 || parts.length == 4) {
+				// texture.<stage>.<buffer>[.1]: the ".1" form names the alternate side - one texture for both here
 				String buffer = LEGACY_NAMES.getOrDefault(parts[2], parts[2]);
 				slot = parts[1] + "." + buffer;
 			} else {
 				continue;
 			}
-			String value = e.getValue().trim();
-			if (value.contains(" ") || value.contains(":") || !value.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
-				notes.add(key + ": only PNG files of the pack are supported (" + value + ") - not loaded");
+			String[] v = e.getValue().trim().split("\\s+");
+			String value = v[0];
+			if (value.contains(":")) {
+				textures.put(slot, new CustomTexture(value, null, false, false, null, value));
 				continue;
 			}
 			String path = value.startsWith("/") ? value : "/" + value;
-			byte[] png = src.readBytes(path);
-			if (png == null) {
+			byte[] bytes = src.readBytes(path);
+			if (bytes == null) {
 				notes.add(key + ": " + value + " not found in the pack");
 				continue;
 			}
@@ -96,7 +177,21 @@ public final class LoadedPack {
 				blur = meta.replaceAll("\\s", "").contains("\"blur\":true");
 				clamp = meta.replaceAll("\\s", "").contains("\"clamp\":true");
 			}
-			textures.put(slot, new CustomTexture(path, png, blur, clamp));
+			if (v.length > 1) {
+				Raw raw = parseRaw(v, bytes);
+				if (raw == null) {
+					notes.add(key + ": raw texture layout not understood (" + e.getValue().trim() + ") - not loaded");
+					continue;
+				}
+				// raw textures filter linearly and repeat unless an .mcmeta says otherwise
+				textures.put(slot, new CustomTexture(path, null, meta == null || blur, clamp, raw, null));
+				continue;
+			}
+			if (!value.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+				notes.add(key + ": " + value + " is no PNG - not loaded");
+				continue;
+			}
+			textures.put(slot, new CustomTexture(path, bytes, blur, clamp, null, null));
 		}
 	}
 
@@ -177,25 +272,116 @@ public final class LoadedPack {
 	/** The programs the terrain is drawn with (the pack format's fallback order); these run on Vulkan. */
 	public static final List<String> TERRAIN_CHAIN = List.of("gbuffers_terrain", "gbuffers_textured_lit", "gbuffers_textured", "gbuffers_basic");
 
-	private static final Pattern NUMBERED = Pattern.compile("(prepare|deferred|composite|begin)(\\d*)");
+	private static final Pattern NUMBERED = Pattern.compile("(prepare|deferred|composite|begin|shadowcomp)(\\d*)(?:_([a-z]))?");
 
-	/** Frame order: begin, prepare, deferred, composite (each by number), then final. */
-	private static int order(String name) {
-		if (name.equals("final")) {
-			return 4_000;
+	/**
+	 * Frame order: begin, shadowcomp, prepare, deferred, composite (each by number), then final; a pass's compute
+	 * programs (X.csh, X_a.csh ... X_z.csh) right before its screen pass. -1: not a screen pass.
+	 */
+	static int order(String name) {
+		boolean compute = name.endsWith(".csh");
+		String base = compute ? name.substring(0, name.length() - 4) : name;
+		if (base.equals("final")) {
+			return 5_000 * 32 + (compute ? 0 : 31);
 		}
-		Matcher m = NUMBERED.matcher(name);
-		if (!m.matches()) {
+		Matcher m = NUMBERED.matcher(base);
+		if (!m.matches() || !compute && m.group(3) != null) {
 			return -1;
 		}
 		int n = m.group(2).isEmpty() ? 0 : Integer.parseInt(m.group(2));
 		int stage = switch (m.group(1)) {
 			case "begin" -> 0;
-			case "prepare" -> 1;
-			case "deferred" -> 2;
-			default -> 3;
+			case "shadowcomp" -> 1;
+			case "prepare" -> 2;
+			case "deferred" -> 3;
+			default -> 4;
 		};
-		return stage * 1000 + n;
+		int slot = !compute ? 31 : m.group(3) == null ? 0 : 1 + (m.group(3).charAt(0) - 'a');
+		return (stage * 1000 + n) * 32 + slot;
+	}
+
+	private static final Pattern LOCAL_SIZE = Pattern.compile("layout\\s*\\(([^)]*local_size[^)]*)\\)\\s*in\\s*;");
+	private static final Pattern WORK_GROUPS = Pattern.compile(
+			"const\\s+ivec3\\s+workGroups\\s*=\\s*ivec3\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)");
+	private static final Pattern WORK_GROUPS_RENDER = Pattern.compile(
+			"const\\s+vec2\\s+workGroupsRender\\s*=\\s*vec2\\s*\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*\\)");
+
+	/** Dispatch size of a translated compute program (its local size and workGroups / workGroupsRender). */
+	static Compute dispatch(String src) {
+		int lx = 1, ly = 1, lz = 1;
+		Matcher l = LOCAL_SIZE.matcher(src);
+		if (l.find()) {
+			for (String kv : l.group(1).split(",")) {
+				String[] p = kv.split("=");
+				if (p.length != 2) continue;
+				int v = Integer.parseInt(p[1].trim());
+				switch (p[0].trim()) {
+					case "local_size_x" -> lx = v;
+					case "local_size_y" -> ly = v;
+					case "local_size_z" -> lz = v;
+					default -> {
+					}
+				}
+			}
+		}
+		Matcher w = WORK_GROUPS.matcher(src);
+		if (w.find()) {
+			return new Compute(Integer.parseInt(w.group(1)), Integer.parseInt(w.group(2)), Integer.parseInt(w.group(3)), false, 1f, 1f, lx, ly, lz);
+		}
+		Matcher r = WORK_GROUPS_RENDER.matcher(src);
+		if (r.find()) {
+			return new Compute(1, 1, 1, true, Float.parseFloat(r.group(1)), Float.parseFloat(r.group(2)), lx, ly, lz);
+		}
+		return new Compute(1, 1, 1, true, 1f, 1f, lx, ly, lz);
+	}
+
+	/** image.<name> entries of shaders.properties. */
+	static List<Image> parseImages(Map<String, String> props, List<String> notes) {
+		List<Image> out = new ArrayList<>();
+		for (Map.Entry<String, String> e : props.entrySet()) {
+			if (!e.getKey().startsWith("image.")) continue;
+			String name = e.getKey().substring(6);
+			String[] v = e.getValue().trim().split("\\s+");
+			try {
+				boolean relative = Boolean.parseBoolean(v[5]);
+				int depth = !relative && v.length >= 9 ? Integer.parseInt(v[8]) : 0;
+				out.add(new Image(name, v[0], v[1].toUpperCase(java.util.Locale.ROOT), v[2].toLowerCase(java.util.Locale.ROOT),
+						v[3].toUpperCase(java.util.Locale.ROOT), Boolean.parseBoolean(v[4]), relative, Float.parseFloat(v[6]), Float.parseFloat(v[7]), depth));
+			} catch (RuntimeException ex) {
+				notes.add(e.getKey() + ": image layout not understood (" + e.getValue().trim() + ")");
+			}
+		}
+		return out;
+	}
+
+	/** GLSL image format qualifier for a buffer format name ("RGBA16F" -> "rgba16f"; three-channel ones get alpha). */
+	static String imageFormat(String format) {
+		String f = format == null ? "RGBA8" : format.toUpperCase(java.util.Locale.ROOT);
+		f = switch (f) {
+			case "RGB8" -> "RGBA8";
+			case "RGB16" -> "RGBA16";
+			case "RGB16F" -> "RGBA16F";
+			case "RGB32F" -> "RGBA32F";
+			case "RGB8_SNORM" -> "RGBA8_SNORM";
+			default -> f;
+		};
+		return f.toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private static final Pattern FORMAT_MARK = Pattern.compile("@VFMT:(colortex\\d+)@");
+
+	/** colorimg<n> declarations without a format get the buffer's format, known once every program is read. */
+	private static TranslatedProgram resolveImageFormats(TranslatedProgram tp, Map<String, String> formats) {
+		java.util.function.UnaryOperator<String> fix = src -> {
+			if (src == null || !src.contains("@VFMT:")) return src;
+			return FORMAT_MARK.matcher(src).replaceAll(m -> imageFormat(formats.get(m.group(1))));
+		};
+		String v = fix.apply(tp.vertex());
+		String f = fix.apply(tp.fragment());
+		String g = fix.apply(tp.geometry());
+		if (v == tp.vertex() && f == tp.fragment() && g == tp.geometry()) return tp;
+		return new TranslatedProgram(tp.name(), tp.kind(), v, f, tp.uniforms(), tp.uniformBlockSize(), tp.samplers(), tp.drawBuffers(),
+				tp.bufferFormats(), tp.constants(), tp.warnings(), g, tp.storageBuffers());
 	}
 
 	/**
@@ -211,11 +397,20 @@ public final class LoadedPack {
 			PackOptions options = PackOptions.collect(src);
 			overrides.forEach(options::set);
 			PackProperties props = PackProperties.load(src, options);
-			Translator translator = new Translator(props.customUniforms().keySet());
+			List<Image> images = parseImages(props.raw(), notes);
+			Map<Integer, BufferObject> bufferObjects = parseBufferObjects(props.raw(), notes);
+			Map<String, String> imageFormats = new LinkedHashMap<>();
+			for (Image im : images) {
+				imageFormats.put(im.name(), im.internalFormat());
+			}
+			for (int i = 0; i < 16; i++) {
+				imageFormats.put("colorimg" + i, "@VFMT:colortex" + i + "@");
+			}
+			Translator translator = new Translator(props.customUniforms().keySet()).imageFormats(imageFormats);
 			Preprocessor pre = new Preprocessor(options);
 			String world = src.hasFolder("world0") ? "world0" : "";
 			List<String> names = new ArrayList<>(src.programNames(world));
-			names.removeIf(n -> order(n) < 0 && !n.startsWith("gbuffers_") && !n.startsWith("shadow"));
+			names.removeIf(n -> order(n) < 0 && order(n + ".csh") < 0 && !n.startsWith("gbuffers_") && !n.startsWith("shadow"));
 			List<Pass> passes = new ArrayList<>();
 			Map<String, String> formats = new LinkedHashMap<>();
 			Map<String, TranslatedProgram> geometryPrograms = new LinkedHashMap<>();
@@ -233,16 +428,36 @@ public final class LoadedPack {
 				}
 				String vsh = src.programPath(name, "vsh", world);
 				String fsh = src.programPath(name, "fsh", world);
+				String csh = src.programPath(name, "csh", world);
 				boolean screen = order(name) >= 0;
-				if (vsh == null || fsh == null) {
-					if (src.programPath(name, "csh", world) != null && screen) {
-						notes.add(name + ": compute program - not supported, skipped");
+				if (csh != null && order(name + ".csh") >= 0) {
+					try {
+						TranslatedProgram cp = translator.translateCompute(name + ".csh", pre.expand(src, csh), PackOptions.ENVIRONMENT);
+						for (String w : cp.warnings()) {
+							notes.add(name + ".csh: " + w);
+						}
+						if (!cp.supported()) {
+							if (unsupported == null) {
+								unsupported = name + ".csh: " + cp.warnings().stream().filter(w -> w.startsWith("unsupported: ")).findFirst().orElse("unsupported");
+							}
+						} else {
+							passes.add(new Pass(name + ".csh", cp, dispatch(cp.fragment())));
+						}
+					} catch (RuntimeException e) {
+						if (unsupported == null) unsupported = name + ".csh: " + e.getMessage();
+						notes.add(name + ".csh: translation failed - " + e.getMessage());
 					}
+				}
+				if (vsh == null || fsh == null) {
 					continue;
 				}
 				TranslatedProgram tp;
 				try {
-					tp = translator.translate(name, pre.expand(src, vsh), pre.expand(src, fsh), Translator.kindOf(name), PackOptions.ENVIRONMENT);
+					String gsh = src.programPath(name, "gsh", world);
+					tp = gsh == null
+							? translator.translate(name, pre.expand(src, vsh), pre.expand(src, fsh), Translator.kindOf(name), PackOptions.ENVIRONMENT)
+							: translator.translate(name, pre.expand(src, vsh), pre.expand(src, gsh), pre.expand(src, fsh), Translator.kindOf(name),
+									PackOptions.ENVIRONMENT);
 				} catch (RuntimeException e) {
 					if (screen && unsupported == null) {
 						unsupported = name + ": " + e.getMessage();
@@ -259,13 +474,16 @@ public final class LoadedPack {
 					if (!tp.supported() && unsupported == null) {
 						unsupported = name + ": " + tp.warnings().stream().filter(w -> w.startsWith("unsupported: ")).findFirst().orElse("unsupported");
 					}
-					if (src.programPath(name, "gsh", world) != null && unsupported == null) {
-						unsupported = name + ": geometry stage";
+					if (name.startsWith("shadowcomp") && !Boolean.getBoolean("velo.packShadowcompAsScreen")) {
+						// a fragment shadowcomp pass draws into the shadow buffers (shadowcolor<n>), not the colour buffers:
+						// not wired yet - skipped rather than overwriting colortex<n>
+						notes.add(name + ": fragment shadowcomp pass skipped (draws into the shadow buffers, not supported yet)");
+					} else {
+						passes.add(new Pass(name, tp));
 					}
-					passes.add(new Pass(name, tp));
 				} else {
 					geometry.add(name);
-					if (tp.supported() && src.programPath(name, "gsh", world) == null) {
+					if (tp.supported()) {
 						geometryPrograms.put(name, tp);
 					}
 					if (name.startsWith("gbuffers_") && !TERRAIN_CHAIN.contains(name) && !name.equals("gbuffers_water")) {
@@ -282,6 +500,8 @@ public final class LoadedPack {
 				}
 			}
 			passes.sort((a, b) -> Integer.compare(order(a.name()), order(b.name())));
+			passes.replaceAll(p -> new Pass(p.name(), resolveImageFormats(p.program(), formats), p.compute()));
+			geometryPrograms.replaceAll((k, tp) -> resolveImageFormats(tp, formats));
 			List<Custom> custom = new ArrayList<>();
 			for (PackProperties.CustomUniform c : props.custom()) {
 				try {
@@ -344,6 +564,8 @@ public final class LoadedPack {
 			LoadedPack loaded = new LoadedPack(packName, List.copyOf(passes), formats, constants, custom, props.raw(), status, reason, notes,
 					geometry, geometryPrograms, blockIds);
 			loaded.loadTextures(src, props.raw(), notes);
+			loaded.images.addAll(images);
+			loaded.bufferObjects.putAll(bufferObjects);
 			return loaded;
 		} catch (RuntimeException e) {
 			return new LoadedPack(packName, List.of(), Map.of(), Map.of(), List.of(), Map.of(), Status.UNSUPPORTED,
