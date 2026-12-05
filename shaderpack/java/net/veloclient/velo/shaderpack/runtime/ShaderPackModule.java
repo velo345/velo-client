@@ -165,6 +165,11 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 				refuse(pack.summary());
 				return;
 			}
+			// this version runs only the screen passes (PackGpu.GEOMETRY): a pack with terrain programs is partial here
+			if (!PackGpu.GEOMETRY && !pack.geometryPrograms.isEmpty() && !allowPartial) {
+				refuse(pack.name + ": " + PackGpu.LIMITS);
+				return;
+			}
 			install(pack);
 		}));
 	}
@@ -243,7 +248,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 				renderer = pending;
 				pending = null;
 				spirv().releaseMemory();
-				if (pack.geometryProgram(LoadedPack.TERRAIN_CHAIN.toArray(new String[0])) != null) {
+				if (renderer.terrain() != null && pack.geometryProgram(LoadedPack.TERRAIN_CHAIN.toArray(new String[0])) != null) {
 					// the pack's terrain program needs face directions and block codes in the chunk meshes
 					net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.encodeFaces = true;
 					net.veloclient.velo.client.modules.performance.PerformanceBoostModule.reloadRendering();
@@ -251,7 +256,8 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.packState = "running";
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook = renderer.terrain();
 				net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities = renderer.entities();
-				status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary();
+				status = (pack.status == LoadedPack.Status.PARTIAL ? "Running (partial): " : "Running: ") + pack.summary()
+						+ (PackGpu.GEOMETRY ? "" : " - " + PackGpu.LIMITS);
 				VeloClient.LOGGER.info("Shader packs: {} ready after {} ms ({} of {} programs compiled now, the rest from the cache; render "
 						+ "thread: creating it {} ms, longest pipeline step {} ms, slowest pipeline {})", pack.name, (System.nanoTime() - pendingStart) / 1_000_000,
 						prewarmCompiled, prewarmTotal, createNanos / 1_000_000, longestStepNanos / 1_000_000, slowest);
@@ -292,13 +298,18 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		prewarmDone = false;
 		prewarmCount.set(0);
 		prewarmCompiled = 0;
+		if (!PackGpu.SPIRV_CACHE) {
+			// this version compiles the pipelines asynchronously itself (PackGpu.startAll)
+			prewarmDone = true;
+			return;
+		}
 		var global = net.minecraft.client.renderer.ShaderDefines.builder().define("gl_VertexID", "gl_VertexIndex")
 				.define("gl_InstanceID", "gl_InstanceIndex").build();
 		// one job per distinct source (many pipelines share a wrapped program)
 		Map<String, String[]> unique = new java.util.LinkedHashMap<>();
 		for (Map.Entry<net.minecraft.resources.Identifier, String> e : r.sources().entrySet()) {
 			String path = e.getKey().getPath();
-			String full = com.mojang.blaze3d.preprocessor.GlslPreprocessor.injectDefines(e.getValue(), global);
+			String full = PackGpu.injectDefines(e.getValue(), global);
 			unique.putIfAbsent(full, new String[] {full, path.endsWith("_f") ? "f" : "v", e.getKey().toDebugFileName()});
 		}
 		List<String[]> jobs = new ArrayList<>(unique.values());
@@ -374,7 +385,7 @@ public final class ShaderPackModule extends AbstractModule implements Configurab
 		fields.add(new ConfigField.ActionButtonField("Open Shader Packs Folder", () -> {
 			try {
 				Files.createDirectories(folder());
-				net.minecraft.util.Util.getPlatform().openPath(folder());
+				net.veloclient.velo.client.gui.FileManagerOpener.open(folder().toFile(), msg -> { });
 			} catch (Exception e) {
 				VeloClient.LOGGER.warn("Shader packs: can't open the folder", e);
 			}
