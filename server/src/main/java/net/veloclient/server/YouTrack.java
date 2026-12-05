@@ -176,13 +176,13 @@ final class YouTrack {
 	static String createRaw(String summary, String description, List<JsonObject> fieldList, List<String> tags) throws IOException {
 		JsonObject body = new JsonObject();
 		JsonObject project = new JsonObject();
-		String type = null;
+		String issueType = null;
 		for (JsonObject f : fieldList) {
 			if ("Type".equals(f.get("name").getAsString()) && f.has("value") && f.get("value").isJsonObject()) {
-				type = f.getAsJsonObject("value").get("name").getAsString();
+				issueType = f.getAsJsonObject("value").get("name").getAsString();
 			}
 		}
-		project.addProperty("id", projectId(projectFor(type)));
+		project.addProperty("id", projectId(projectFor(issueType)));
 		body.add("project", project);
 		body.addProperty("summary", summary.length() > 250 ? summary.substring(0, 250) : summary);
 		body.addProperty("description", description);
