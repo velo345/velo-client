@@ -26,7 +26,10 @@
 #                  assembly CI runs, with stand-in executables, and check_package.py inspects the result. Signing is skipped
 #                  unless this runs on macOS.
 # env: VELO_LAUNCHER_DEV=true builds the "Velo Client Tester" launcher; CARGO=<cargo>; GAMEJARS=<folder of <mc>.jar files>
-#      (default: versions/*/build/libs, legacy/build/libs as the Gradle build of the mod produces them);
+#      (default: versions/*/build/libs, legacy/build/libs as the Gradle build of the mod produces them; a release build
+#      bundles only the 0.7 MB 1.8.9 jar - Play downloads each version's jar from the release (velo-system
+#      game_jars::ensure), which keeps the update zip ~40 MB instead of ~400; VELO_BUNDLE_GAMEJARS=all bundles every one,
+#      e.g. for an offline install; the tester flavour always bundles all: its dev jars exist nowhere else);
 #      VELO_CODESIGN_IDENTITY=<Developer ID Application: ...> (macOS; default "-" = ad hoc), VELO_ENTITLEMENTS=<plist>.
 set -euo pipefail
 
@@ -142,7 +145,9 @@ if [ -n "${GAMEJARS:-}" ]; then
 	cp "$GAMEJARS"/*.jar "$GAMEJARS"/*.vulkan "$GAMEJARS"/build.properties "$data/resources/gamejars/" 2>/dev/null || true
 else
 	dev=false; [ "${VELO_LAUNCHER_DEV:-}" = true ] && dev=true
+	all=$dev; [ "${VELO_BUNDLE_GAMEJARS:-}" = all ] && all=true
 	for dir in "$repo"/versions/*/; do
+		[ $all = true ] || break   # release: no per-version jars in the zip
 		v=$(basename "$dir")
 		jar=$(ls -t "$dir"build/libs/velo-client-*.jar 2>/dev/null | grep -v -- '-sources' | { if [ $dev = true ]; then grep -- '-dev+'; else grep -v -- '-dev+'; fi; } | head -1 || true)
 		[ -n "$jar" ] || { echo "no built velo-client jar for $v (run the Gradle mod builds first)" >&2; exit 1; }
@@ -203,7 +208,7 @@ check_package "$stage" "${check_args[@]}"
 zipname=$file_prefix-$version-native-$platform.zip
 (cd "$stage" && rm -f "$out/$zipname" && "$py" - "$out/$zipname" <<'PY'
 import os, sys, zipfile
-with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:   # 9: ~1.6 MB smaller than 1 on the binary; plain deflate, the Java NativeHop bridge unzips it too
     z.write("velo-launcher-app.json")
     for root, _, names in os.walk("."):
         for n in sorted(names):

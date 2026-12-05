@@ -71,17 +71,20 @@ jobs:
           if [ -n "${{ inputs.launcher_version }}" ]; then v="${{ inputs.launcher_version }}"; else v="${GITHUB_REF_NAME#$prefix}"; fi
           echo "LAUNCHER_VERSION=$v" >> "$GITHUB_ENV"
 
-      # the mod jars the launcher bundles (gamejars/), exactly as package-launcher.yml builds them
+      # the mod jars the launcher bundles (gamejars/): the tester flavour carries all (its dev jars exist nowhere else), a
+      # release only the small 1.8.9 one - Play downloads each version's jar from the release (package-native.sh)
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
           java-version: "25"
 
-      - name: Build mod jars (all supported Minecraft versions)
+      - name: Build mod jars
         shell: bash
         run: |
           dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true -PtesterVersion=$LAUNCHER_VERSION"
-          ./gradlew :1.21.1:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
+          if [ "$VELO_LAUNCHER_DEV" = true ]; then
+            ./gradlew :1.21.1:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build $dev -q
+          fi
           (cd legacy && ./gradlew build $dev -q)
 
       - uses: dtolnay/rust-toolchain@stable

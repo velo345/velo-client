@@ -1670,7 +1670,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
         crate::launch::from_command_line(app, ui, &request);
     }
     velo_system::instant_play::install_exit_hook();
-    startup::refresh_profiles_later(app.env.clone());
+    startup::refresh_profiles_later(app.env.clone(), app.games.server.clone());
     if let Some(report) = velo_system::native_crash::offer(&app.env) {
         screens::bug_report::show(ui, Some(&report.title), Some(report.context), None);
     }

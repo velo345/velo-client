@@ -70,17 +70,55 @@ pub fn current_jar(env: &Env, key: &str) -> Result<Option<Vec<u8>>> {
 
 /// Where [`current_jar`] reads from (None: no jar for `key`).
 pub fn current_jar_path(env: &Env, key: &str) -> Option<std::path::PathBuf> {
-    let updates = env.root.join("updates").join("gamejars");
-    let cached = updates.join(format!("{key}.jar"));
-    let current = std::fs::read_to_string(updates.join("cache.properties")).is_ok_and(|text| {
-        let version = text.lines().find_map(|l| l.strip_prefix("version=")).unwrap_or("0");
-        compare_versions(version.trim(), &env.app_version).is_ge()
-    });
-    if !env.dev && cached.exists() && current {
+    let cached = game_jars_dir(env).join(format!("{key}.jar"));
+    if !env.dev && cached.exists() && cached_is_current(env, key) {
         return Some(cached);
     }
     let bundled = env.resources.join("gamejars").join(format!("{key}.jar"));
     bundled.exists().then_some(bundled)
+}
+
+/// `updates/gamejars`: mod jars the updater downloaded, and since release zips stopped carrying them, the jars Play
+/// fetches for the versions a player really uses.
+pub fn game_jars_dir(env: &Env) -> PathBuf {
+    env.root.join("updates").join("gamejars")
+}
+
+/// The plain `key=value` lines of `updates/gamejars/cache.properties` (the keys written there need no escaping).
+fn cache_properties(env: &Env) -> Vec<(String, String)> {
+    std::fs::read_to_string(game_jars_dir(env).join("cache.properties"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.starts_with('!'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .collect()
+}
+
+/// Whether the downloaded `<key>.jar` is meant for this launcher. Each jar has its own release version
+/// (`jar.<key>`), because Play fetches one version at a time; `jar.<key>.launcher` marks the newest jar there was when
+/// this launcher fetched it (a launcher built after its release, a 4-part hotfix version). Files written by older
+/// launchers only have the one `version` for every jar.
+pub fn cached_is_current(env: &Env, key: &str) -> bool {
+    let props = cache_properties(env);
+    let get = |name: &str| props.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+    if get(&format!("jar.{key}.launcher")) == Some(env.app_version.as_str()) {
+        return true;
+    }
+    let version = get(&format!("jar.{key}")).or_else(|| get("version")).unwrap_or("0");
+    compare_versions(version, &env.app_version).is_ge()
+}
+
+/// Play has to download the Velo jar for `key` first: nothing bundled, nothing downloaded for this launcher. Tester
+/// builds never download (their jars are dev builds that only come bundled).
+pub fn needs_download(env: &Env, key: &str) -> bool {
+    !env.dev && current_jar_path(env, key).is_none()
+}
+
+/// A downloaded jar for `key` from an older release, the best there is when Play couldn't download the current one.
+pub fn stale_jar_path(env: &Env, key: &str) -> Option<PathBuf> {
+    let cached = game_jars_dir(env).join(format!("{key}.jar"));
+    (!env.dev && cached.exists()).then_some(cached)
 }
 
 pub fn install_client_jar(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
@@ -94,6 +132,11 @@ fn client_jar(env: &Env, mods_dir: &Path, version: &GameVersion) -> Result<()> {
     let Some(bundled) = current_jar(env, version.id)? else {
         if version.ordinal < ORDINAL_1_21_11 {
             log::info(format!("No velo-client jar for Minecraft {} yet - launching without it", version.id));
+            return Ok(());
+        }
+        if needs_download(env, version.id) {
+            // release launchers carry no game jars: Play downloads this version's (velo-system game_jars::ensure)
+            log::info(format!("No velo-client jar for Minecraft {} here yet - Play downloads it", version.id));
             return Ok(());
         }
         return Err(anyhow!("No bundled velo-client jar for Minecraft {} (was the launcher built with its game jars?)", version.id));
