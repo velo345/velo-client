@@ -70,8 +70,14 @@ public abstract class TitleScreenMixin {
 	}
 
 	/** The Play Deck shows the versions itself (bottom right): vanilla's "Minecraft x (n Mods)" line goes. */
+	// Full descriptor: without one the target can't be remapped (no refmap) and the injector fails at start on 1.21.11
+	//? if <1.21.6 {
+	/*@org.spongepowered.asm.mixin.injection.ModifyArg(method = "render", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Ljava/lang/String;III)I"), index = 1, require = 0)
+	*///?} else {
 	@org.spongepowered.asm.mixin.injection.ModifyArg(method = "render", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow"), index = 1, require = 0)
+			target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Ljava/lang/String;III)V"), index = 1, require = 0)
+	//?}
 	private String velo$hideVersionLine(String text) {
 		return net.veloclient.velo.client.gui.VeloScreens.title()
 				&& TitleMenu.deck(net.veloclient.velo.client.gui.title.ScreenLook.title()) ? "" : text;
