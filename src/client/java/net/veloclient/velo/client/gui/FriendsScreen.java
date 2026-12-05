@@ -638,6 +638,7 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 				VeloDraw.fillRounded(context, hx - 2, y - 2, slot - 2, 42, 5, VeloUi.withAlpha(0xFFFFFFFF, uuid.equals(partyMember) ? 0x22 : 0x12));
 			}
 			PlayerHeads.draw(context, uuid, name, hx + (slot - 4 - 22) / 2, y + 2, 22);
+			net.veloclient.velo.client.social.VoiceRing.draw(context, uuid, hx + (slot - 4 - 22) / 2, y + 2, 22);
 			VeloDraw.fillCircle(context, hx + (slot - 4) / 2 + 10, y + 23, 3, 0xFF101010);
 			VeloDraw.fillCircle(context, hx + (slot - 4) / 2 + 10, y + 23, 2, online ? 0xFF43D17A : 0xFF7A7A80);
 			if (uuid.equals(leaderUuid)) {

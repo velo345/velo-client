@@ -961,6 +961,7 @@ public final class PauseMenu {
 			VeloDraw.fillRounded(context, x + 4, y, w - 8, h, 6, (Math.round(0x14 * hover) << 24) | 0xFFFFFF);
 		}
 		PlayerHeads.draw(context, p.uuid(), p.name(), x + 9, y + 4, 16);
+		net.veloclient.velo.client.social.VoiceRing.draw(context, p.uuid(), x + 9, y + 4, 16);
 		if (p.dot() != 0) {
 			VeloDraw.fillCircle(context, x + 24, y + 19, 3f, 0xFF101014);
 			VeloDraw.fillCircle(context, x + 24, y + 19, 2f, p.dot());
