@@ -25,19 +25,19 @@ public abstract class GlyphMatrixMixin {
 	private static volatile Thread velo$owner;
 
 	//? if <26.1 {
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "setupVertices", require = 0,
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "setupVertices", require = 0,
 			at = @org.spongepowered.asm.mixin.injection.At(value = "NEW", target = "()Lorg/joml/Matrix4f;"))
 	//?} else {
-	/*@org.spongepowered.asm.mixin.injection.Redirect(method = "buildVertices", require = 0,
+	/*@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "buildVertices", require = 0,
 			at = @org.spongepowered.asm.mixin.injection.At(value = "NEW", target = "()Lorg/joml/Matrix4f;"))
 	*///?}
-	private org.joml.Matrix4f velo$scratchMatrix() {
+	private org.joml.Matrix4f velo$scratchMatrix(com.llamalad7.mixinextras.injector.wrapoperation.Operation<org.joml.Matrix4f> original) {
 		Thread me = Thread.currentThread();
 		Thread owner = velo$owner;
 		if (VELO$ON && (owner == me || owner == null && velo$claim(me))) {
 			return VELO$MATRIX.identity();
 		}
-		return new org.joml.Matrix4f();
+		return original.call();
 	}
 
 	@org.spongepowered.asm.mixin.Unique

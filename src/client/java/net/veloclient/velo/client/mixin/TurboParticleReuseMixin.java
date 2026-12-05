@@ -22,12 +22,12 @@ public abstract class TurboParticleReuseMixin {
 	@Unique
 	private static final Quaternionf VELO$SCRATCH = new Quaternionf();
 
-	// @Redirect, not @WrapOperation: no Operation object per particle per frame
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "extract", at = @At(value = "NEW", target = "()Lorg/joml/Quaternionf;"), require = 0)
-	private Quaternionf velo$scratchRotation() {
+	// WrapOperation (chains with other mods): off or off the render thread, original makes the fresh one
+	@WrapOperation(method = "extract", at = @At(value = "NEW", target = "()Lorg/joml/Quaternionf;"), require = 0)
+	private Quaternionf velo$scratchRotation(Operation<Quaternionf> original) {
 		// extraction runs on the render thread only; anything else (another thread, a mod calling in) gets a fresh one
 		if (!ON || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
-			return new Quaternionf();
+			return original.call();
 		}
 		return VELO$SCRATCH.identity();
 	}

@@ -21,9 +21,10 @@ public abstract class ItemQuadCopyMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private static final boolean VELO$ON = !Boolean.getBoolean("velo.noQuadCopy");
 
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "update", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "update", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Ljava/util/List;addAll(Ljava/util/Collection;)Z"))
-	private boolean velo$appendQuads(java.util.List<Object> target, java.util.Collection<?> quads) {
+	private boolean velo$appendQuads(java.util.List<Object> target, java.util.Collection<?> quads,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
 		if (VELO$ON && target instanceof java.util.ArrayList<Object> list && quads instanceof java.util.List<?> source
 				&& quads instanceof java.util.RandomAccess) {
 			int n = source.size();
@@ -33,7 +34,7 @@ public abstract class ItemQuadCopyMixin {
 			}
 			return n > 0;
 		}
-		return target.addAll(quads);
+		return original.call(target, quads);
 	}
 	//?}
 }

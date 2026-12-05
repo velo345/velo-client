@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 *///?}
@@ -41,16 +42,18 @@ public abstract class VulkanThreadedSurfaceMixin {
 	@Shadow
 	private SurfaceException eatenException;
 
-	@Redirect(method = "present", at = @At(value = "INVOKE",
+	@WrapOperation(method = "present", at = @At(value = "INVOKE",
 			target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkQueuePresentKHR(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkPresentInfoKHR;)I"))
-	private int velo$presentOnPresentThread(VkQueue queue, VkPresentInfoKHR info) {
+	private int velo$presentOnPresentThread(VkQueue queue, VkPresentInfoKHR info, Operation<Integer> original) {
 		if (!ThreadedPresent.enabled()) {
 			ThreadedPresent.drain();
-			return KHRSwapchain.vkQueuePresentKHR(queue, info);
+			return original.call(queue, info);
 		}
 		long waitSemaphore = info.pWaitSemaphores().get(0);
 		long swapchain = info.pSwapchains().get(0);
 		int image = info.pImageIndices().get(0);
+		// the hand-off runs on the present thread after this returns and makes the present call itself (original is
+		// only valid inside this call), so on this path another mod's wrap of vkQueuePresentKHR is skipped
 		ThreadedPresent.handOff(() -> {
 			try (MemoryStack stack = MemoryStack.stackPush()) {
 				VkPresentInfoKHR present = VkPresentInfoKHR.calloc(stack).sType$Default();

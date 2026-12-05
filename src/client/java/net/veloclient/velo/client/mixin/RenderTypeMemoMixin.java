@@ -32,19 +32,20 @@ public abstract class RenderTypeMemoMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private static volatile Thread velo$owner;
 
-	@org.spongepowered.asm.mixin.injection.Redirect(method = {"entityCutout", "entityCutoutCull", "entityCutoutZOffset", "entitySolid",
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = {"entityCutout", "entityCutoutCull", "entityCutoutZOffset", "entitySolid",
 			"entityTranslucent", "entityTranslucentEmissive", "armorCutoutNoCull", "entityShadow", "eyes", "outline",
 			"itemCutout", "itemTranslucent", "entityCutoutDissolve", "entitySolidZOffsetForward"}, require = 0,
 			at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE", target = "Ljava/util/function/BiFunction;apply(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
-	private static Object velo$memo2(java.util.function.BiFunction<Object, Object, Object> fn, Object a, Object b) {
+	private static Object velo$memo2(java.util.function.BiFunction<Object, Object, Object> fn, Object a, Object b,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> original) {
 		if (!VELO$ON || !velo$mine()) {
-			return fn.apply(a, b);
+			return original.call(fn, a, b);
 		}
 		int i = (System.identityHashCode(fn) * 31 + System.identityHashCode(a) * 17 + System.identityHashCode(b)) & (VELO$SIZE - 1);
 		if (VELO$FN[i] == fn && VELO$A[i] == a && VELO$B[i] == b) {
 			return VELO$VALUE[i];
 		}
-		Object value = fn.apply(a, b);
+		Object value = original.call(fn, a, b);
 		VELO$FN[i] = fn;
 		VELO$A[i] = a;
 		VELO$B[i] = b;
@@ -52,20 +53,21 @@ public abstract class RenderTypeMemoMixin {
 		return value;
 	}
 
-	@org.spongepowered.asm.mixin.injection.Redirect(method = {"entityCutout", "entityCutoutCull", "entityCutoutZOffset", "entitySolid",
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = {"entityCutout", "entityCutoutCull", "entityCutoutZOffset", "entitySolid",
 			"entityTranslucent", "entityTranslucentEmissive", "armorCutoutNoCull", "entityShadow", "eyes", "outline",
 			"itemCutout", "itemTranslucent", "entityCutoutDissolve", "entitySolidZOffsetForward", "text", "textSeeThrough",
 			"textPolygonOffset"}, require = 0,
 			at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE", target = "Ljava/util/function/Function;apply(Ljava/lang/Object;)Ljava/lang/Object;"))
-	private static Object velo$memo1(java.util.function.Function<Object, Object> fn, Object a) {
+	private static Object velo$memo1(java.util.function.Function<Object, Object> fn, Object a,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> original) {
 		if (!VELO$ON || !velo$mine()) {
-			return fn.apply(a);
+			return original.call(fn, a);
 		}
 		int i = (System.identityHashCode(fn) * 31 + System.identityHashCode(a) * 17) & (VELO$SIZE - 1);
 		if (VELO$FN[i] == fn && VELO$A[i] == a && VELO$B[i] == VELO$FN) {
 			return VELO$VALUE[i];
 		}
-		Object value = fn.apply(a);
+		Object value = original.call(fn, a);
 		VELO$FN[i] = fn;
 		VELO$A[i] = a;
 		VELO$B[i] = VELO$FN;   // marks a one-argument entry

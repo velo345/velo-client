@@ -7,7 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 *///?}
 
 /**
@@ -24,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /*@Mixin(value = Particle.class, priority = 500)
 public abstract class ParticleLightPosMixin {
 
-	// priority 500: if another mod redirects the same call, its redirect wins and this one steps aside
+	// WrapOperation: chains with any other mod hooking the same call; off / other threads go through original
 
 	@Unique
 	private static final boolean VELO$ON = !Boolean.getBoolean("velo.noParticlePosReuse");
@@ -33,15 +34,15 @@ public abstract class ParticleLightPosMixin {
 	@Unique
 	private static volatile Thread velo$owner;
 
-	@Redirect(method = "getLightCoords", at = @At(value = "INVOKE",
+	@WrapOperation(method = "getLightCoords", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"), require = 0)
-	private BlockPos velo$reusePos(double x, double y, double z) {
+	private BlockPos velo$reusePos(double x, double y, double z, Operation<BlockPos> original) {
 		Thread me = Thread.currentThread();
 		Thread owner = velo$owner;
 		if (VELO$ON && (owner == me || owner == null && velo$claim(me))) {
 			return VELO$POS.set(Mth.floor(x), Mth.floor(y), Mth.floor(z));
 		}
-		return BlockPos.containing(x, y, z);
+		return original.call(x, y, z);
 	}
 
 	@Unique
@@ -66,16 +67,17 @@ public abstract class ParticleLightPosMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private static volatile Thread velo$owner;
 
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "getBrightness", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "getBrightness", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lnet/minecraft/util/math/BlockPos;ofFloored(DDD)Lnet/minecraft/util/math/BlockPos;"), require = 0)
-	private net.minecraft.util.math.BlockPos velo$reusePos(double x, double y, double z) {
+	private net.minecraft.util.math.BlockPos velo$reusePos(double x, double y, double z,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.minecraft.util.math.BlockPos> original) {
 		Thread me = Thread.currentThread();
 		Thread owner = velo$owner;
 		if (VELO$ON && (owner == me || owner == null && velo$claim(me))) {
 			return VELO$POS.set(net.minecraft.util.math.MathHelper.floor(x), net.minecraft.util.math.MathHelper.floor(y),
 					net.minecraft.util.math.MathHelper.floor(z));
 		}
-		return net.minecraft.util.math.BlockPos.ofFloored(x, y, z);
+		return original.call(x, y, z);
 	}
 
 	@org.spongepowered.asm.mixin.Unique

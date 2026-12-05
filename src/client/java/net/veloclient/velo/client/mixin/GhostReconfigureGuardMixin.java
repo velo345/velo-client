@@ -9,10 +9,11 @@ import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 *///?}
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.veloclient.velo.client.modules.queue.BackgroundQueueManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
  * When a proxy moves a backgrounded connection to another backend (typically: the queue popped),
@@ -25,15 +26,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(ClientPlayNetworkHandler.class)
 public abstract class GhostReconfigureGuardMixin {
 
-	@Redirect(method = "onEnterReconfiguration", at = @At(value = "INVOKE",
+	@WrapOperation(method = "onEnterReconfiguration", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/MinecraftClient;enterReconfiguration(Lnet/minecraft/client/gui/screen/Screen;)V"))
-	private void velo$keepForegroundWorld(MinecraftClient client, Screen screen) {
+	private void velo$keepForegroundWorld(MinecraftClient client, Screen screen, Operation<Void> original) {
 		ClientPlayNetworkHandler self = (ClientPlayNetworkHandler) (Object) this;
 		if (BackgroundQueueManager.isGhost(self)) {
 			self.clearWorld();
 			BackgroundQueueManager.onGhostReconfiguring(self);
 		} else {
-			client.enterReconfiguration(screen);
+			original.call(client, screen);
 		}
 	}
 }
@@ -41,15 +42,15 @@ public abstract class GhostReconfigureGuardMixin {
 /*@Mixin(ClientPacketListener.class)
 public abstract class GhostReconfigureGuardMixin {
 
-	@Redirect(method = "handleConfigurationStart", at = @At(value = "INVOKE",
+	@WrapOperation(method = "handleConfigurationStart", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/Minecraft;clearClientLevel(Lnet/minecraft/client/gui/screens/Screen;)V"))
-	private void velo$keepForegroundWorld(Minecraft client, Screen screen) {
+	private void velo$keepForegroundWorld(Minecraft client, Screen screen, Operation<Void> original) {
 		ClientPacketListener self = (ClientPacketListener) (Object) this;
 		if (BackgroundQueueManager.isGhost(self)) {
 			self.clearLevel();
 			BackgroundQueueManager.onGhostReconfiguring(self);
 		} else {
-			client.clearClientLevel(screen);
+			original.call(client, screen);
 		}
 	}
 }

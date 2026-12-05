@@ -57,13 +57,13 @@ public abstract class TurboEntityVisibilityMixin {
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
-	// @Redirect, not @WrapOperation: Operation.call boxed 3 doubles + a float into an Object[] for every entity in every
-	// frame the camera moved (profiled 2026-11-21: ~3% of the render thread's garbage). require = 0: if another mod
-	// redirects the same call, theirs wins and this cache simply stays off.
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "fillEntityRenderStates", require = 0, at = @At(value = "INVOKE",
+	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
+	// original, which boxes the arguments (as a Redirect this was ~3% less render-thread garbage while moving, profiled
+	// 2026-11-21) - the price of not breaking another mod's Redirect/WrapOperation on the same call.
+	@WrapOperation(method = "fillEntityRenderStates", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/render/entity/EntityRenderManager;shouldRender(Lnet/minecraft/entity/Entity;Lnet/minecraft/client/render/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.render.entity.EntityRenderManager dispatcher, net.minecraft.entity.Entity entity,
-			net.minecraft.client.render.Frustum frustum, double camX, double camY, double camZ) {
+			net.minecraft.client.render.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
 		if ((entity instanceof net.minecraft.entity.ItemEntity || entity instanceof net.minecraft.entity.ExperienceOrbEntity)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -85,13 +85,13 @@ public abstract class TurboEntityVisibilityMixin {
 					return velo$itemAnswer(entity, false);
 				}
 				// the drawn one gets the full check (frustum, EntityCulling's occlusion), so no label shows through walls
-				boolean shown = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+				boolean shown = original.call(dispatcher, entity, frustum, camX, camY, camZ);
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.render.Camera camera = net.minecraft.client.MinecraftClient.getInstance().gameRenderer.getCamera();
 		float xRot = camera.getPitch();
@@ -105,7 +105,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -148,13 +148,14 @@ public abstract class TurboEntityVisibilityMixin {
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
-	// @Redirect, not @WrapOperation: Operation.call boxed 3 doubles + a float into an Object[] for every entity in every
-	// frame the camera moved (profiled 2026-11-21: ~3% of the render thread's garbage). require = 0: if another mod
-	// redirects the same call, theirs wins and this cache simply stays off.
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
+	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
+	// original, which boxes the arguments (as a Redirect this was ~3% less render-thread garbage while moving, profiled
+	// 2026-11-21) - the price of not breaking another mod's Redirect/WrapOperation on the same call.
+	@WrapOperation(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDF)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick,
+			Operation<Boolean> original) {
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -176,13 +177,13 @@ public abstract class TurboEntityVisibilityMixin {
 					return velo$itemAnswer(entity, false);
 				}
 				// the drawn one gets the full check (frustum, EntityCulling's occlusion), so no label shows through walls
-				boolean shown = dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
+				boolean shown = original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
+			return original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		float xRot = camera.xRot();
@@ -196,7 +197,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
+		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -239,13 +240,13 @@ public abstract class TurboEntityVisibilityMixin {
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
-	// @Redirect, not @WrapOperation: Operation.call boxed 3 doubles + a float into an Object[] for every entity in every
-	// frame the camera moved (profiled 2026-11-21: ~3% of the render thread's garbage). require = 0: if another mod
-	// redirects the same call, theirs wins and this cache simply stays off.
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
+	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
+	// original, which boxes the arguments (as a Redirect this was ~3% less render-thread garbage while moving, profiled
+	// 2026-11-21) - the price of not breaking another mod's Redirect/WrapOperation on the same call.
+	@WrapOperation(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -267,13 +268,13 @@ public abstract class TurboEntityVisibilityMixin {
 					return velo$itemAnswer(entity, false);
 				}
 				// the drawn one gets the full check (frustum, EntityCulling's occlusion), so no label shows through walls
-				boolean shown = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+				boolean shown = original.call(dispatcher, entity, frustum, camX, camY, camZ);
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		float xRot = camera.xRot();
@@ -287,7 +288,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -332,13 +333,13 @@ public abstract class TurboEntityVisibilityMixin {
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
-	// @Redirect, not @WrapOperation: Operation.call boxed 3 doubles + a float into an Object[] for every entity in every
-	// frame the camera moved (profiled 2026-11-21: ~3% of the render thread's garbage). require = 0: if another mod
-	// redirects the same call, theirs wins and this cache simply stays off.
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
+	// original, which boxes the arguments (as a Redirect this was ~3% less render-thread garbage while moving, profiled
+	// 2026-11-21) - the price of not breaking another mod's Redirect/WrapOperation on the same call.
+	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -360,13 +361,13 @@ public abstract class TurboEntityVisibilityMixin {
 					return velo$itemAnswer(entity, false);
 				}
 				// the drawn one gets the full check (frustum, EntityCulling's occlusion), so no label shows through walls
-				boolean shown = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+				boolean shown = original.call(dispatcher, entity, frustum, camX, camY, camZ);
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
 		float xRot = camera.xRot();
@@ -380,7 +381,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}

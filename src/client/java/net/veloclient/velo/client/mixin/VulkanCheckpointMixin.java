@@ -5,12 +5,14 @@ import org.spongepowered.asm.mixin.Mixin;
 /*import com.mojang.blaze3d.vulkan.VulkanBackend;
 import com.mojang.blaze3d.vulkan.VulkanPhysicalDevice;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 *///?}
 //? if >=26.3 {
 /*import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 import java.util.Set;
 *///?}
@@ -28,27 +30,27 @@ import java.util.Set;
 /*@Mixin(VulkanBackend.class)
 public abstract class VulkanCheckpointMixin {
 
-	@Redirect(method = "createDevice", at = @At(value = "INVOKE",
+	@WrapOperation(method = "createDevice", at = @At(value = "INVOKE",
 			target = "Lcom/mojang/blaze3d/vulkan/VulkanPhysicalDevice;hasDeviceExtension(Ljava/lang/String;)Z"), require = 0)
-	private boolean velo$noCheckpoints(VulkanPhysicalDevice device, String extension) {
+	private boolean velo$noCheckpoints(VulkanPhysicalDevice device, String extension, Operation<Boolean> original) {
 		if (!Boolean.getBoolean("velo.gpuCheckpoints")
 				&& ("VK_AMD_buffer_marker".equals(extension) || "VK_NV_device_diagnostic_checkpoints".equals(extension))) {
 			return false;
 		}
-		return device.hasDeviceExtension(extension);
+		return original.call(device, extension);
 	}
 }
 *///?} else if >=26.3 {
 /*@Mixin(com.mojang.renderpearl.backend.vulkan.VulkanBackend.class)
 public abstract class VulkanCheckpointMixin {
 
-	@Redirect(method = "createDevice", at = @At(value = "INVOKE", target = "Ljava/util/Set;contains(Ljava/lang/Object;)Z"), require = 0)
-	private boolean velo$noCheckpoints(Set<?> enabled, Object featureSet) {
+	@WrapOperation(method = "createDevice", at = @At(value = "INVOKE", target = "Ljava/util/Set;contains(Ljava/lang/Object;)Z"), require = 0)
+	private boolean velo$noCheckpoints(Set<?> enabled, Object featureSet, Operation<Boolean> original) {
 		if (!Boolean.getBoolean("velo.gpuCheckpoints")
 				&& (featureSet == VulkanFeatureSets.AMD_BUFFER_MARKER_FEATURESET || featureSet == VulkanFeatureSets.NV_DIAGNOSTIC_CHECKPOINT_FEATURESET)) {
 			return false;
 		}
-		return enabled.contains(featureSet);
+		return original.call(enabled, featureSet);
 	}
 }
 *///?} else {

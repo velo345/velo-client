@@ -35,11 +35,12 @@ public abstract class VanillaHudGateMixin {
 		}
 	}
 
-	@org.spongepowered.asm.mixin.injection.Redirect(method = "method_55808", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "method_55808", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/hud/BossBarHud;render(Lnet/minecraft/client/gui/DrawContext;)V"), require = 0)
-	private void velo$bossBar(net.minecraft.client.gui.hud.BossBarHud bars, net.minecraft.client.gui.DrawContext context) {
+	private void velo$bossBar(net.minecraft.client.gui.hud.BossBarHud bars, net.minecraft.client.gui.DrawContext context,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
 		if (!net.veloclient.velo.client.hud.HudManager.hidesVanillaBossBar()) {
-			bars.render(context);
+			original.call(bars, context);
 		}
 	}
 	*///?}
