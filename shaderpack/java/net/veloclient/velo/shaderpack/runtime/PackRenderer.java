@@ -241,7 +241,15 @@ public final class PackRenderer implements AutoCloseable {
 		long start = System.nanoTime();
 		while (!toCompile.isEmpty()) {
 			RenderPipeline p = toCompile.poll();
-			if (!device.precompilePipeline(p, shaderSource).isValid()) {
+			long t = System.nanoTime();
+			boolean valid = device.precompilePipeline(p, shaderSource).isValid();
+			t = System.nanoTime() - t;
+			if (t > slowestPipelineNanos) {
+				// diagnostics: the slowest single pipeline (the first pick of a big pack in a session: one ~1-2 s step)
+				slowestPipelineNanos = t;
+				slowestPipeline = p.getLocation().getPath();
+			}
+			if (!valid) {
 				if (entityPipelines.contains(p) && entities != null) {
 					entities.drop(p);
 				} else {
@@ -260,6 +268,14 @@ public final class PackRenderer implements AutoCloseable {
 			}
 		}
 		return toCompile.isEmpty();
+	}
+
+	private long slowestPipelineNanos;
+	private String slowestPipeline = "-";
+
+	/** Diagnostics for the ready log: the slowest pipeline and how long it took. */
+	public String slowestPipeline() {
+		return slowestPipeline + " " + slowestPipelineNanos / 1_000_000 + " ms";
 	}
 
 	public int pipelinesLeft() {

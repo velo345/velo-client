@@ -493,6 +493,11 @@ final class PackEntities implements ShaderPackTerrain.EntityHook {
 		if (colorObj != main.getColorTextureView()) {
 			return null;
 		}
+		if (sky && !Boolean.getBoolean("velo.packSky")) {
+			// the pack's sky programs are opt-in (-Dvelo.packSky=true): Complementary's skybasic comes out black here,
+			// the other test packs look the same either way (they paint their sky in a screen pass)
+			return null;
+		}
 		if (sky) {
 			// the sky comes before the terrain: the frame's G-buffer clear and begin/prepare passes run first
 			Entry e = skyEntries.get(kind.substring(4));

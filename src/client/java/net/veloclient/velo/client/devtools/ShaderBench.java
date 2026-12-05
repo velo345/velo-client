@@ -289,7 +289,8 @@ public final class ShaderBench {
 			}
 			choice(packs.get(), "Pack", p[0]);
 			packs.get().setEnabled(true);
-			on[0] = true;
+			// on[0] = Velo Shaders on: a Velo config after a pack turns them on again (which turns the pack off)
+			on[0] = false;
 			return;
 		}
 		String[] parts = config.split("/");
