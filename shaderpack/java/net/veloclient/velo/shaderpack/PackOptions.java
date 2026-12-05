@@ -56,6 +56,9 @@ public final class PackOptions {
 		env.put("MC_RENDER_QUALITY", "1.0");
 		env.put("MC_SHADOW_QUALITY", "1.0");
 		env.put("MC_HAND_DEPTH", "0.125");
+		// normal and specular maps are always "on" (flat normal / black specular textures when the resource pack has none)
+		env.put("MC_NORMAL_MAP", "");
+		env.put("MC_SPECULAR_MAP", "");
 		env.put(MODERN_LOADER_DEFINE, "");
 		Map<String, Integer> stages = new LinkedHashMap<>();
 		String[] names = { "NONE", "SKY", "SUNSET", "CUSTOM_SKY", "SUN", "MOON", "STARS", "VOID", "TERRAIN_SOLID", "TERRAIN_CUTOUT_MIPPED",

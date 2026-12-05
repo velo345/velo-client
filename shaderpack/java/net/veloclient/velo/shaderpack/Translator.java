@@ -100,7 +100,17 @@ public final class Translator {
 	/** Calls that sample a sampler2DShadow, mapped to the compare helper. */
 	private static final Map<String, String> SHADOW_CALLS = Map.of("shadow2D", "velo_shadow2D", "shadow2DLod", "velo_shadow2DLod", "texture",
 			"velo_shadowTexture", "textureLod", "velo_shadowTextureLod", "textureOffset", "velo_shadowTextureOffset", "textureGrad",
-			"velo_shadowTextureGrad", "textureProj", "velo_shadow2DProj", "velo_shadow2DProj", "velo_shadow2DProj");
+			"velo_shadowTextureGrad", "textureProj", "velo_shadow2DProj", "velo_shadow2DProj", "velo_shadow2DProj", "textureGather",
+			"velo_shadowGather");
+	/** Built-in functions of GLSL 1.30-4.50 that older pack code defines itself. */
+	private static final Set<String> NEWER_BUILTINS = Set.of("fma", "tanh", "sinh", "cosh", "asinh", "acosh", "atanh", "round", "trunc",
+			"roundEven", "isnan", "isinf", "modf", "frexp", "ldexp", "bitfieldExtract", "bitfieldInsert", "bitfieldReverse", "bitCount",
+			"findLSB", "findMSB", "packUnorm2x16", "unpackUnorm2x16", "packSnorm2x16", "unpackSnorm2x16", "packUnorm4x8", "unpackUnorm4x8",
+			"packSnorm4x8", "unpackSnorm4x8", "packHalf2x16", "unpackHalf2x16", "floatBitsToInt", "floatBitsToUint", "intBitsToFloat",
+			"uintBitsToFloat", "inverse", "determinant", "outerProduct", "transpose");
+	/** Types of Vulkan GLSL that GL GLSL code may use as names ("sampler2D sampler"): renamed when not followed by a word. */
+	private static final Set<String> VULKAN_TYPES = Set.of("sampler", "samplerShadow", "subpassInput", "isubpassInput",
+			"usubpassInput", "texture2DArray", "texture2DMS");
 
 	/**
 	 * Words that are keywords or reserved in GLSL 4.50 but plain identifiers in the old versions packs use. Renamed to
@@ -225,19 +235,9 @@ public final class Translator {
 			end = off + Std140.size(u.type, u.array);
 		}
 		int size = Std140.roundUp(end, 16);
-		StringBuilder block = new StringBuilder();
-		if (!decls.isEmpty()) {
-			block.append("layout(std140) uniform ").append(TranslatedProgram.BLOCK_NAME).append(" {\n");
-			for (UniformDecl d : decls) {
-				block.append("\tlayout(offset = ").append(d.offset()).append(") ").append(d.glslType()).append(' ').append(d.name());
-				if (d.arrayLength() > 0) block.append('[').append(d.arrayLength()).append(']');
-				block.append(";\n");
-			}
-			block.append("};\n");
-		}
 
-		String vOut = v.emit(block.toString());
-		String fOut = f.emit(block.toString());
+		String vOut = v.emit(uniformBlock(decls, v.ownGlobals));
+		String fOut = f.emit(uniformBlock(decls, f.ownGlobals));
 		Map<String, Integer> locations = varyingLocations(v, f);
 		vOut = splitMultiSlotVaryings(resolveLocations(vOut, locations), true);
 		fOut = splitMultiSlotVaryings(resolveLocations(fOut, locations), false);
@@ -245,6 +245,23 @@ public final class Translator {
 		int[] drawBuffers = f.drawBuffers();
 		return new TranslatedProgram(name, kind, vOut, fOut, List.copyOf(decls), decls.isEmpty() ? 0 : size,
 				List.copyOf(ctx.samplers.values()), drawBuffers, Map.copyOf(ctx.formats), Map.copyOf(ctx.constants), List.copyOf(ctx.warnings));
+	}
+
+	/**
+	 * The std140 block for one stage. A member the stage declares itself as a const or plain global (a header that
+	 * is a uniform in one stage and a const in the other) gets another name there - members are placed by offset.
+	 */
+	private static String uniformBlock(List<UniformDecl> decls, Set<String> ownGlobals) {
+		if (decls.isEmpty()) return "";
+		StringBuilder block = new StringBuilder();
+		block.append("layout(std140) uniform ").append(TranslatedProgram.BLOCK_NAME).append(" {\n");
+		for (UniformDecl d : decls) {
+			String n = ownGlobals.contains(d.name()) ? "velo_shadowed_" + d.name() : d.name();
+			block.append("\tlayout(offset = ").append(d.offset()).append(") ").append(d.glslType()).append(' ').append(n);
+			if (d.arrayLength() > 0) block.append('[').append(d.arrayLength()).append(']');
+			block.append(";\n");
+		}
+		return block.append("};\n").toString();
 	}
 
 	private static final Pattern LOCATION_MARK = Pattern.compile("@VLOC:(\\w+)@");
@@ -441,6 +458,8 @@ public final class Translator {
 
 		final List<SamplerStmt> samplerStmts = new ArrayList<>();
 		final Set<String> declared = new HashSet<>();
+		/** Globals this stage declares as const or plain variables (not uniforms / interface variables). */
+		final Set<String> ownGlobals = new HashSet<>();
 		final Map<String, Integer> identCounts = new HashMap<>();
 
 		int count(String ident) {
@@ -660,7 +679,10 @@ public final class Translator {
 			}
 			if (!(quals.contains("uniform") || quals.contains("attribute") || quals.contains("varying") || quals.contains("in")
 					|| quals.contains("out") || quals.contains("const"))) {
-				if (p < semi) declared.add(t(p).text);
+				if (p < semi) {
+					declared.add(t(p).text);
+					ownGlobals.add(t(p).text);
+				}
 				return;
 			}
 			int typeArray = 0;
@@ -674,6 +696,7 @@ public final class Translator {
 			if (quals.contains("uniform")) {
 				handleUniform(from, semi, type, typeArray, decls);
 			} else if (quals.contains("const")) {
+				for (int[] d : decls) ownGlobals.add(t(d[0]).text);
 				handleConst(from, semi, decls);
 			} else {
 				handleIo(from, semi, quals, layout, type, typeIdx, typeArray, decls);
@@ -946,11 +969,25 @@ public final class Translator {
 		String rename(String n) {
 			if (n.equals("texture") && samplerNamedTexture) return "velo_texture";
 			if (version < 400 && RESERVED_450.contains(n)) return "velo_" + n;
+			if (n.equals("sampler") || n.equals("samplerShadow")) return "velo_" + n;
 			return n;
 		}
 
 		private void rewriteTokens() {
 			boolean old = version < 400;
+			// 0. functions the pack defines itself under a name that is a built-in in 4.50 (old code's own fma, tanh, ...)
+			Set<String> ownBuiltins = new HashSet<>();
+			int depth0 = 0;
+			for (int i = 0; i < toks.size(); i++) {
+				Tok k = toks.get(i);
+				if (k.is("{")) depth0++;
+				else if (k.is("}")) depth0--;
+				else if (old && depth0 == 0 && k.kind == GlslTokens.IDENT && NEWER_BUILTINS.contains(k.text)) {
+					int prev = prevSig(i);
+					int open = nextSig(i);
+					if (prev >= 0 && toks.get(prev).kind == GlslTokens.IDENT && open >= 0 && toks.get(open).is("(")) ownBuiltins.add(k.text);
+				}
+			}
 			// 1. identifiers that are reserved in 4.50, and a sampler called "texture"
 			for (int i = 0; i < toks.size(); i++) {
 				Tok k = toks.get(i);
@@ -959,7 +996,14 @@ public final class Translator {
 					k.text = "velo_texture";
 					continue;
 				}
-				if (old && RESERVED_450.contains(k.text)) {
+				if (ownBuiltins.contains(k.text)) {
+					k.text = "velo_" + k.text;
+					continue;
+				}
+				if (VULKAN_TYPES.contains(k.text)) {
+					int n = nextSig(i);
+					if (n < 0 || toks.get(n).kind != GlslTokens.IDENT) k.text = "velo_" + k.text;
+				} else if (old && RESERVED_450.contains(k.text)) {
 					// followed by a word it is used as a qualifier or type ("sample in vec2 x", "writeonly uniform ..."): keep
 					int n = nextSig(i);
 					if (n < 0 || toks.get(n).kind != GlslTokens.IDENT) k.text = "velo_" + k.text;
@@ -1351,6 +1395,7 @@ public final class Translator {
 			float velo_shadowTexture(sampler2D s, vec3 c, float bias) { return velo_shadowCompare(s, c); }
 			float velo_shadowTextureLod(sampler2D s, vec3 c, float lod) { return velo_shadowCompare(s, c); }
 			float velo_shadowTextureGrad(sampler2D s, vec3 c, vec2 dx, vec2 dy) { return velo_shadowCompare(s, c); }
+			vec4 velo_shadowGather(sampler2D s, vec2 p, float ref) { return step(vec4(ref), textureGather(s, p, 0)); }
 			float velo_shadowTextureOffset(sampler2D s, vec3 c, ivec2 o) {
 				return velo_shadowCompare(s, vec3(c.xy + vec2(o) / vec2(textureSize(s, 0)), c.z));
 			}

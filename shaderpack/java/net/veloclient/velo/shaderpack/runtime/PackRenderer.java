@@ -79,6 +79,7 @@ public final class PackRenderer implements AutoCloseable {
 	private long afterHandFallbacks;
 	private RenderPipeline copyPipeline;
 	private RenderPipeline copyToMainPipeline;
+	private RenderPipeline copyAlphaPipeline;
 	private MappableRingBuffer depthUbo;
 	private MappableRingBuffer depthUbo1;
 	private GpuTexture depth1Tex;
@@ -199,6 +200,9 @@ public final class PackRenderer implements AutoCloseable {
 		buffer(0);
 		copyPipeline = pipeline("velo_copy", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {buffer(0).format});
 		copyToMainPipeline = pipeline("velo_copy_main", INTERNAL_VERTEX, COPY_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
+		if (System.getProperty("velo.packView") != null) {
+			copyAlphaPipeline = pipeline("velo_copy_alpha", INTERNAL_VERTEX, COPY_ALPHA_FRAGMENT, List.of("Src"), false, new GpuFormat[] {mainFormat()});
+		}
 		makeConstantTextures(device);
 		PackTerrain t = new PackTerrain(this, pack);
 		terrain = t.usable() ? t : null;
@@ -449,6 +453,9 @@ public final class PackRenderer implements AutoCloseable {
 		all.add(handDepthPipeline);
 		all.add(copyPipeline);
 		all.add(copyToMainPipeline);
+		if (copyAlphaPipeline != null) {
+			all.add(copyAlphaPipeline);
+		}
 		for (PassState p : passes) {
 			all.add(p.pipeline);
 		}
@@ -792,6 +799,11 @@ public final class PackRenderer implements AutoCloseable {
 			return;
 		}
 		String what = spec.substring(0, at);
+		// "<n>a@...": the buffer's alpha as grey
+		boolean alpha = what.length() > 1 && what.endsWith("a") && copyAlphaPipeline != null;
+		if (alpha) {
+			what = what.substring(0, what.length() - 1);
+		}
 		GpuTextureView src;
 		if (what.equals("m")) {
 			if (main == null) {
@@ -817,7 +829,7 @@ public final class PackRenderer implements AutoCloseable {
 					mainFormat(), width, height, 1, 1);
 			viewTexView = device.createTextureView(viewTex);
 		}
-		copy(encoder, copyToMainPipeline, src, viewTexView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+		copy(encoder, alpha ? copyAlphaPipeline : copyToMainPipeline, src, viewTexView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 		viewTaken = true;
 	}
 
@@ -1134,6 +1146,16 @@ public final class PackRenderer implements AutoCloseable {
 			layout(location = 0) out vec4 color;
 			void main() {
 			    color = texture(Src, velo_uv);
+			}
+			""";
+
+	private static final String COPY_ALPHA_FRAGMENT = """
+			#version 450
+			uniform sampler2D Src;
+			layout(location = 0) in vec2 velo_uv;
+			layout(location = 0) out vec4 color;
+			void main() {
+			    color = vec4(vec3(texture(Src, velo_uv).a), 1.0);
 			}
 			""";
 
