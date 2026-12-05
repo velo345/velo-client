@@ -211,7 +211,7 @@ public final class RewindSaveScreen extends Screen {
 		client.setScreen(parent);
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindSaveScreen {
 
 	private RewindSaveScreen() {
@@ -262,7 +262,7 @@ public final class RewindSaveScreen extends Screen {
 			return;
 		}
 		Minecraft mc = Minecraft.getInstance();
-		Screen screen = mc.gui.screen();
+		Screen screen = RewindCompat.screen(mc);
 		boolean inGame = mc.level != null && mc.player != null;
 		boolean settled = inGame ? screen == null || screen instanceof net.minecraft.client.gui.screens.PauseScreen
 				: screen instanceof net.minecraft.client.gui.screens.TitleScreen

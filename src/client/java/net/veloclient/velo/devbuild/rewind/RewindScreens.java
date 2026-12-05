@@ -57,7 +57,7 @@ public final class RewindScreens {
 		});
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindScreens {
 
 	private RewindScreens() {
@@ -89,7 +89,7 @@ public final class RewindScreens {
 			if (screen instanceof TitleScreen && RewindModule.recovered > 0) {
 				int n = RewindModule.recovered;
 				RewindModule.recovered = 0;
-				net.minecraft.client.gui.components.toasts.SystemToast.add(client.gui.toastManager(),
+				net.minecraft.client.gui.components.toasts.SystemToast.add(RewindCompat.toasts(client),
 						net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION, Component.literal("Velo Rewind"),
 						Component.literal(n == 1 ? "Recovered a recording the last crash interrupted" : "Recovered " + n + " recordings a crash interrupted"));
 			}

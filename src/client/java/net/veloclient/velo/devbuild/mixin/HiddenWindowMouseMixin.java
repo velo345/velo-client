@@ -3,7 +3,7 @@ package net.veloclient.velo.devbuild.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 
 // AI runs with a hidden window (-Dvelo.hiddenWindow): the game never captures the mouse - on Windows a hidden window still trapped the cursor.
-//? if <26.2 {
+//? if <26.1 {
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class HiddenWindowMouseMixin {
 }

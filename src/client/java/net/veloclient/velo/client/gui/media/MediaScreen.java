@@ -2,7 +2,6 @@ package net.veloclient.velo.client.gui.media;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -129,7 +128,17 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 
 	private void reload() {
 		clips = scan(ClipRecorder.clipsDir(), true);
-		screenshots = scan(FabricLoader.getInstance().getGameDir().resolve("screenshots"), false);
+		screenshots = scanScreenshots();
+	}
+
+	/** F2's folder (the Minecraft folder by default) plus the instance's own, newest first. */
+	public static List<Item> scanScreenshots() {
+		List<Item> all = new java.util.ArrayList<>();
+		for (Path folder : net.veloclient.velo.client.util.ScreenshotFolder.listFolders()) {
+			all.addAll(scan(folder, false));
+		}
+		all.sort(Comparator.comparingLong(Item::modified).reversed());
+		return all;
 	}
 
 	private void view(Item item) {
@@ -302,15 +311,23 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 			clipsTab = false;
 			scroll = 0;
 		}));
-		Path folder = clipsTab ? ClipRecorder.clipsDir() : FabricLoader.getInstance().getGameDir().resolve("screenshots");
-		hits.add(VeloUi.pill(context, x + width - 100, y, 100, 20, "Open folder", 0, mouseX, mouseY, () -> openFolder(folder)));
+		hits.add(VeloUi.pill(context, x + width - 100, y, 100, 20, "Open folder", 0, mouseX, mouseY,
+				() -> openFolder(clipsTab ? ClipRecorder.clipsDir() : net.veloclient.velo.client.util.ScreenshotFolder.dir())));
+		if (!clipsTab) {
+			// Where F2 saves: the normal Minecraft folder (default) or this Velo instance.
+			boolean mcFolder = net.veloclient.velo.client.util.ScreenshotFolder.useMinecraftFolder();
+			hits.add(VeloUi.pill(context, x + width - 236, y, 130, 20, mcFolder ? "Save to: Minecraft" : "Save to: Velo", 0, mouseX, mouseY, () -> {
+				net.veloclient.velo.client.util.ScreenshotFolder.setUseMinecraftFolder(!mcFolder);
+				reload();
+			}));
+		}
 		String hint = clipsTab
 				? (!net.veloclient.velo.client.clips.ProClipRecorder.status().isEmpty() ? net.veloclient.velo.client.clips.ProClipRecorder.status()
 						: ClipRecorder.active() ? String.format(Locale.ROOT, "%s - %.0fs buffered. Save with the Clips key.",
 								net.veloclient.velo.client.clips.ProClipRecorder.active() ? "Clips Pro recording" : "Recording", ClipRecorder.bufferedSeconds())
 						: "Turn on the Clips module to keep the last 30 seconds ready to save.")
 				: "F2 takes a screenshot.";
-		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(hint, width - 360), x + 256, y + 6, VeloUi.muted());
+		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(hint, width - (clipsTab ? 360 : 496)), x + 256, y + 6, VeloUi.muted());
 
 		List<Item> items = clipsTab ? clips : screenshots;
 		int top = y + 30;

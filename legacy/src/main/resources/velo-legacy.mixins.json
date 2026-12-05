@@ -29,7 +29,8 @@
 		"ZoomScrollMixin",
 		"PauseMenuMixin",
 		"RenderTargetDirectMixin",
-		"ScreenshotDirectMixin"
+		"ScreenshotDirectMixin",
+		"ScreenshotFolderMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

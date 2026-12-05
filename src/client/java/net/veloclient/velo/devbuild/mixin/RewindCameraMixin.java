@@ -32,7 +32,7 @@ public abstract class RewindCameraMixin {
 		return roll + net.veloclient.velo.devbuild.rewind.RewindApply.rollRadians();
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class RewindCameraMixin {
 }
