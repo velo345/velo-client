@@ -155,7 +155,7 @@ public final class VeloCapeTile extends ClickableWidget {
 	 * The marks on a cloak picture (also used by the Community tiles): a status pill top left, the animated sparkle top
 	 * right, and for a locked animated cloak a dim veil with a lock and "Velo+ shows animated cloaks".
 	 */
-	public static void drawBadges(DrawContext context, TextRenderer font, int x, int y, int w, int area, String status, int statusColor,
+	public static void drawBadges(DrawContext context, TextRenderer textRenderer, int x, int y, int w, int area, String status, int statusColor,
 			boolean animated, boolean locked) {
 		if (locked) {
 			VeloDraw.fillRounded(context, x + 3, y + 3, w - 6, area, 5, 0x8C0B0B10);
@@ -164,15 +164,15 @@ public final class VeloCapeTile extends ClickableWidget {
 			drawLock(context, cx, cy, 0xFFE4E4EA);
 			Text line1 = net.veloclient.velo.client.gui.title.MenuKit.small("VELO+ SHOWS");
 			Text line2 = net.veloclient.velo.client.gui.title.MenuKit.small("ANIMATED CLOAKS");
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, font, line1, cx - font.getWidth(line1) / 2, cy + 12, 0xFFF4F4F6);
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, font, line2, cx - font.getWidth(line2) / 2, cy + 21, 0xFFF4F4F6);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, line1, cx - textRenderer.getWidth(line1) / 2, cy + 12, 0xFFF4F4F6);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, line2, cx - textRenderer.getWidth(line2) / 2, cy + 21, 0xFFF4F4F6);
 		}
 		if (status != null && !status.isEmpty()) {
 			Text label = net.veloclient.velo.client.gui.title.MenuKit.small(status.toUpperCase(java.util.Locale.ROOT));
-			int lw = font.getWidth(label) + 8;
+			int lw = textRenderer.getWidth(label) + 8;
 			VeloDraw.fillRounded(context, x + 6, y + 6, lw, 11, 5, VeloUi.withAlpha(statusColor, 0x30));
 			VeloDraw.strokeRounded(context, x + 6, y + 6, lw, 11, 5, VeloUi.withAlpha(statusColor, 0x80));
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, font, label, x + 10, y + 8, statusColor | 0xFF000000);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, label, x + 10, y + 8, statusColor | 0xFF000000);
 		}
 		if (animated) {
 			int bx = x + w - 6 - 13;
