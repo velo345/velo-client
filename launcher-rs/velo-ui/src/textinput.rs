@@ -615,6 +615,10 @@ impl Ui {
                 if self.n(id).children.iter().any(|c| matches!(self.n(*c).kind, Kind::ScrollBar(_)) && self.is_ancestor(*c, e.target)) {
                     return;
                 }
+                // the press is consumed below, so the generic focus-follows-press never runs for a text input
+                if !self.is_disabled(id) {
+                    self.request_focus(id);
+                }
                 let at = self.hit(id, e.x, e.y);
                 if e.click_count >= 3 {
                     let (a, b) = self.line_bounds(&t.text, at, t.multiline);
