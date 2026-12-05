@@ -420,6 +420,18 @@ final class SessionRegistry {
 	}
 
 	/** Live sessions per app: {game, launcher, web}. */
+	/** uuid + kind of every live session (the Countries page buckets them by the country last seen for each uuid). */
+	List<String[]> liveUuidKinds() {
+		long now = System.currentTimeMillis();
+		List<String[]> out = new java.util.ArrayList<>();
+		for (Session s : sessionsByToken.values()) {
+			if (s.expiresAtMillis() >= now) {
+				out.add(new String[] {s.uuid(), s.kind()});
+			}
+		}
+		return out;
+	}
+
 	int[] countsByKind() {
 		long now = System.currentTimeMillis();
 		int[] counts = new int[3];

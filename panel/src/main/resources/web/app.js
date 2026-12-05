@@ -44,6 +44,7 @@ const ICONS = {
 	players: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5 M16 3.5a4 4 0 0 1 0 7.5 M18.5 14.5c2 .8 3.5 3 3.5 6.5",
 	store: "M3 7h18l-1.5 12.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5z M8 7V5a4 4 0 0 1 8 0v2",
 	cosmetics: "M12 3l2.4 5.1 5.6.7-4.1 3.9 1 5.5L12 15.6l-4.9 2.6 1-5.5L4 8.8l5.6-.7z",
+	countries: "M12 3a9 9 0 1 0 .01 0 M3.6 9h16.8 M3.6 15h16.8 M12 3c2.3 2.5 3.5 5.5 3.5 9s-1.2 6.5-3.5 9 M12 3c-2.3 2.5-3.5 5.5-3.5 9s1.2 6.5 3.5 9",
 	socials: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M10 9.5v5l4.5-2.5z",
 	tiktok: "M14 3v10.5a3.5 3.5 0 1 1-3.5-3.5 M14 3c.4 2.6 2.1 4.2 5 4.5",
 	instagram: "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z M17.2 6.8h.01",
@@ -591,7 +592,7 @@ function deviceName() {
 // ---- Shell & routing ----
 
 const PAGES = [
-	["Velo", [["overview", "Overview"], ["perf", "Performance"], ["players", "Players"], ["store", "Store"], ["socials", "Socials"]]],
+	["Velo", [["overview", "Overview"], ["perf", "Performance"], ["players", "Players"], ["store", "Store"], ["countries", "Countries"], ["socials", "Socials"]]],
 	["Moderation", [["monitor", "Monitoring"], ["clips", "Clips"], ["worlds", "Public worlds"], ["notes", "World notes"], ["capes", "Custom capes"], ["stafflog", "Staff log"]]],
 	["Owner tools", [["cosmetics", "Cosmetics"], ["news", "News"], ["reports", "Reports"], ["doctor", "Launcher Doctor"], ["serverrules", "Server mod rules"], ["bridge", "Velo Bridge servers"], ["partners", "Partner servers"], ["codes", "Partner codes"], ["updates", "Required update"], ["addons", "Addons"]]],
 	["Machine", [["server", "Server"], ["files", "Files"], ["activity", "Activity log"]]],
@@ -2651,4 +2652,182 @@ RENDER.socials = async (root) => {
 	refreshBtn.onclick = () => busy(refreshBtn, async () => { draw(await velo("admin/panel/socials/edit", { body: { refresh: true } })); toast("Measuring - give it a minute"); });
 	await load();
 	state.timers.push(setInterval(() => load().catch(() => {}), 60_000));
+};
+
+// ---- Countries (where players are, for picking server / CDN locations) ----
+
+/** Regions a server or CDN edge would serve. NA can't be split East/West: only countries are known (no city, no coordinates). */
+const REGIONS = [
+	["eu", "Europe", "AD AL AM AT AX AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM TR UA VA XK"],
+	["na", "North America", "AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PM PR SV SX TC TT US VC VG VI"],
+	["sa", "South America", "AR BO BR CL CO EC FK GF GY PE PY SR UY VE"],
+	["as", "Asia / India / Middle East", ""],
+	["oc", "Oceania", "AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU WF WS"],
+	["af", "Africa", "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW"],
+];
+const REGION_OF = {};
+for (const [id, , list] of REGIONS) for (const cc of list.split(" ").filter(Boolean)) REGION_OF[cc] = id;
+const regionOf = (cc) => (cc === "XX" ? null : REGION_OF[cc] || "as");
+const flag = (cc) => (/^[A-Z]{2}$/.test(cc) && cc !== "XX" ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "\u{1F310}");
+let worldMap = null;
+let countriesRange = "d30";
+
+function daysAgo(day, n) {
+	const d = new Date(day + "T00:00:00Z");
+	d.setUTCDate(d.getUTCDate() - n);
+	return d.toISOString().slice(0, 10);
+}
+
+RENDER.countries = async (root) => {
+	const RANGES = [["today", "Today"], ["d7", "7 days"], ["d30", "30 days"], ["all", "All"]];
+	const kpis = h("div", { class: "grid kpis" }, [0, 1, 2, 3].map(() => h("div", { class: "card skeleton", style: "height:116px" })));
+	const mapBox = h("div", { class: "worldmap" }, h("div", { class: "empty" }, "Loading the map…"));
+	const note = h("p", { class: "muted map-note" });
+	const regions = h("div", { class: "regions" });
+	const tableBox = h("div");
+	const range = seg(RANGES, countriesRange, (r) => { countriesRange = r; draw(); });
+	root.append(kpis,
+		card("Where players are", "Bubbles: players per country · colour: share of the total", range, mapBox, note),
+		h("div", { class: "grid cols-2" },
+			card("Where a CDN or second server would help", "Share of player-days in the last 30 days by region · main server: Germany (EU)", null, regions),
+			card("Countries", "Sorted by players in the chosen range", null, tableBox)),
+		h("p", { class: "muted attribution" }, "IP geolocation by ", h("a", { href: "https://db-ip.com", target: "_blank", rel: "noopener noreferrer" }, "DB-IP"),
+			" (CC BY 4.0) · map: Natural Earth (public domain) · only per-country counts are stored, never addresses"));
+	let data = null;
+	if (!worldMap) worldMap = await api("/world.json");
+	const W = worldMap.w, H = worldMap.h;
+	const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "World map of players by country" });
+	const shapes = {};
+	const land = s("g", { class: "land" });
+	for (const [cc, , d] of worldMap.shapes) {
+		const p = s("path", { d, "data-cc": cc });
+		(shapes[cc] = shapes[cc] || []).push(p);
+		land.append(p);
+	}
+	const bubbles = s("g", { class: "bubbles" });
+	svg.append(land, bubbles);
+	const tip = h("div", { class: "tip", hidden: true });
+	mapBox.replaceChildren(svg, tip);
+	const nameOf = (cc) => (cc === "XX" ? "Unknown" : worldMap.names[cc] || cc);
+	const rangeLabel = () => RANGES.find((x) => x[0] === countriesRange)[1].toLowerCase();
+
+	const showTip = (cc, ev) => {
+		const r = data && data.byCc[cc];
+		const v = r ? r[countriesRange] : 0;
+		const avg = (n, days) => (n ? ` · ${fmt(n / days)}/day` : "");
+		tip.replaceChildren(
+			h("b", {}, flag(cc) + " " + nameOf(cc)),
+			h("span", {}, h("em", {}, "Players today"), h("strong", {}, fmt(r ? r.today : 0))),
+			h("span", {}, h("em", {}, "7 days"), h("strong", {}, fmt(r ? r.d7 : 0) + avg(r && r.d7, 7))),
+			h("span", {}, h("em", {}, "30 days"), h("strong", {}, fmt(r ? r.d30 : 0) + avg(r && r.d30, 30))),
+			h("span", {}, h("em", {}, "Online now"), h("strong", {}, fmt(r ? r.online : 0))),
+			h("span", {}, h("em", {}, "Share (" + rangeLabel() + ")"), h("strong", {}, data && data.total ? ((v / data.total) * 100).toFixed(1) + "%" : "–")));
+		tip.hidden = false;
+		const box = mapBox.getBoundingClientRect();
+		tip.style.left = Math.max(100, Math.min(box.width - 100, ev.clientX - box.left)) + "px";
+		tip.style.top = ev.clientY - box.top + "px";
+	};
+	svg.addEventListener("pointermove", (ev) => {
+		const cc = ev.target.dataset && ev.target.dataset.cc;
+		if (cc) showTip(cc, ev);
+		else tip.hidden = true;
+	});
+	svg.addEventListener("pointerleave", () => { tip.hidden = true; });
+
+	function draw() {
+		if (!data) return;
+		const key = countriesRange;
+		const rows = data.countries.filter((r) => r[key] > 0 || r.online > 0).sort((a, b) => b[key] - a[key] || b.online - a.online);
+		const total = rows.reduce((a, r) => a + r[key], 0);
+		data.total = total;
+		const max = Math.max(1, ...rows.filter((r) => r.country !== "XX").map((r) => r[key]));
+		// Choropleth: share on a square-root scale so small countries still show.
+		for (const [cc, paths] of Object.entries(shapes)) {
+			const r = data.byCc[cc];
+			const t = r && r[key] ? Math.min(1, Math.sqrt(r[key] / max)) : 0;
+			for (const p of paths) {
+				p.style.fill = t ? `rgba(224, 38, 46, ${(0.14 + 0.5 * t).toFixed(3)})` : "";
+				p.classList.toggle("has", t > 0);
+			}
+		}
+		bubbles.replaceChildren(...rows.filter((r) => r[key] > 0 && worldMap.points[r.country]).map((r) => {
+			const [x, y] = worldMap.points[r.country];
+			const rad = 2.5 + Math.sqrt(r[key] / max) * 26;
+			return s("circle", { cx: x, cy: y, r: rad.toFixed(1), "data-cc": r.country, class: r.online > 0 ? "on" : null });
+		}));
+		const from = key === "today" ? data.today : key === "d7" ? daysAgo(data.today, 6) : key === "d30" ? daysAgo(data.today, 29) : "";
+		const est = data.estimatedDays.filter((d) => d >= from);
+		note.textContent = (key === "today" ? "Unique players today per country (UTC days). " : "Player-days: each day's unique players added up (someone playing on 5 days counts 5 times). ")
+			+ (est.length ? `${est.length} day${est.length > 1 ? "s" : ""} in this range (${est[0]}${est.length > 1 ? " – " + est[est.length - 1] : ""}) are estimated from the server logs (unique addresses of Velo apps, not accounts). ` : "")
+			+ (data.liveSince ? `Live counting since ${data.liveSince}.` : "Live counting starts with the next sign-ins.")
+			+ (data.geoipLoaded ? "" : " The country table isn't loaded yet.");
+
+		tableBox.replaceChildren(rows.length ? table(["Country", "num:" + (key === "today" ? "Players" : "Player-days"), "num:Share", "num:Online", "num:New (30d)", "Apps (30d)"],
+			rows.slice(0, 80).map((r) => {
+				const share = total ? (r[key] / total) * 100 : 0;
+				const bar = h("i");
+				bar.style.width = Math.max(2, share) + "%";
+				return [
+					h("span", { class: "cc" }, h("span", { class: "flag" }, flag(r.country)), nameOf(r.country)),
+					fmt(r[key]),
+					h("span", { class: "share" }, h("span", { class: "share-bar" }, bar), share.toFixed(1) + "%"),
+					r.online ? fmt(r.online) : "–",
+					r.new30 ? fmt(r.new30) : "–",
+					h("span", { class: "muted" }, !r.game30 && !r.launcher30 && !r.web30 ? (r.est30 ? "estimated" : "–")
+						: `game ${fmt(r.game30)} · launcher ${fmt(r.launcher30)} · web ${fmt(r.web30)}`),
+				];
+			})) : h("div", { class: "empty" }, "No players in this range yet."));
+	}
+
+	function drawRegions() {
+		const sums = Object.fromEntries(REGIONS.map(([id]) => [id, 0]));
+		let unknown = 0;
+		for (const r of data.countries) {
+			const reg = regionOf(r.country);
+			if (reg) sums[reg] += r.d30;
+			else unknown += r.d30;
+		}
+		const known = Object.values(sums).reduce((a, b) => a + b, 0);
+		const verdict = (id, share) => {
+			if (id === "eu") return ["good", "main server"];
+			if (share >= 15) return ["red", "worth a second server"];
+			if (share >= 5) return ["warn", "a CDN edge would help"];
+			return ["", "not needed yet"];
+		};
+		regions.replaceChildren(...REGIONS.map(([id, label]) => [id, label, known ? (sums[id] / known) * 100 : 0])
+			.sort((a, b) => b[2] - a[2])
+			.map(([id, label, share]) => {
+				const [cls, text] = verdict(id, share);
+				const fill = h("i");
+				fill.style.width = Math.max(0.5, share) + "%";
+				return h("div", { class: "region" },
+					h("div", { class: "region-head" }, h("b", {}, label), h("span", { class: "pill " + cls }, text), h("strong", {}, share.toFixed(1) + "%")),
+					h("div", { class: "meter" }, fill),
+					h("small", { class: "muted" }, fmt(sums[id]) + " player-days"));
+			}),
+			h("p", { class: "muted region-note" }, "North America isn't split into East / West: only the country is known, never a city or coordinates."
+				+ (unknown ? ` ${fmt(unknown)} player-days had no known country.` : "")));
+	}
+
+	async function load() {
+		const res = await velo("admin/panel/countries");
+		if (!root.isConnected) return;
+		res.byCc = Object.fromEntries(res.countries.map((r) => [r.country, r]));
+		data = res;
+		const sum = (k) => res.countries.reduce((a, r) => a + r[k], 0);
+		const top = [...res.countries].filter((r) => r.country !== "XX").sort((a, b) => b.d30 - a.d30)[0];
+		const values = [
+			["Countries", "countries", res.countries.filter((r) => r.d30 > 0 && r.country !== "XX").length, fmt, "with players in the last 30 days"],
+			["Players today", "players", sum("today"), fmt, "unique per country, all apps"],
+			["Online now", "online", sum("online"), fmt, `in ${fmt(res.countries.filter((r) => r.online > 0).length)} countries`],
+			["Top country", "trend", top ? top.d30 : 0, fmt, top ? flag(top.country) + " " + nameOf(top.country) + " · 30-day player-days" : "–"],
+		];
+		if (kpis.querySelector(".skeleton")) kpis.replaceChildren(...values.map((v) => kpi(...v)));
+		else [...kpis.children].forEach((el, i) => el.set(values[i][2], values[i][4]));
+		setLive(true, "Live · " + fmt(sum("online")) + " online");
+		draw();
+		drawRegions();
+	}
+	await load();
+	every(60_000, () => load().catch(() => {}));
 };
