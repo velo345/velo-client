@@ -97,7 +97,7 @@ public final class FontPrepareMemo {
 		java.util.Arrays.fill(FONT, null);
 		java.util.Arrays.fill(VALUE, null);
 	}
-		//?} else if >=26.2 {
+		//?} else if >=26.1 {
 	/*private static final int SIZE = 4096;
 	private static final Object[] TEXT = new Object[SIZE];
 	private static final Object[] FONT = new Object[SIZE];

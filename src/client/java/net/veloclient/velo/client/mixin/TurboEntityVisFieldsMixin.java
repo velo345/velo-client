@@ -4,7 +4,7 @@ import org.spongepowered.asm.mixin.Mixin;
 //? if >=1.21.11 && <26.1 {
 import net.veloclient.velo.client.modules.performance.EntityVisCache;
 import org.spongepowered.asm.mixin.Unique;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import net.veloclient.velo.client.modules.performance.EntityVisCache;
 import org.spongepowered.asm.mixin.Unique;
 *///?}
@@ -69,7 +69,7 @@ public abstract class TurboEntityVisFieldsMixin implements EntityVisCache {
 		velo$result = result;
 	}
 }
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*@Mixin(net.minecraft.world.entity.Entity.class)
 public abstract class TurboEntityVisFieldsMixin implements EntityVisCache {
 

@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 /*import org.spongepowered.asm.mixin.gen.Accessor;
 *///?}
 
-/** Field access for {@link TurboBlockModelCacheMixin} (26.2+) and GpuBlockDisplays (26.1+). */
+/** Field access for {@link TurboBlockModelCacheMixin} (26.1+) and GpuBlockDisplays (26.1+). */
 //? if >=26.1 {
 /*@Mixin(net.minecraft.client.renderer.block.BlockModelRenderState.class)
 public interface TurboBlockModelStateAccessor {

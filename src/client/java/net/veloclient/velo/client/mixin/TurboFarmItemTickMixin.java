@@ -6,7 +6,7 @@ import net.veloclient.velo.client.modules.performance.AntiFarmLagModule;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import net.veloclient.velo.client.modules.performance.AntiFarmLagModule;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -44,7 +44,7 @@ public abstract class TurboFarmItemTickMixin {
 		ci.cancel();
 	}
 }
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*@Mixin(net.minecraft.world.entity.item.ItemEntity.class)
 public abstract class TurboFarmItemTickMixin {
 

@@ -111,7 +111,7 @@ public final class DisplayCulling {
 		}
 		return best;
 	}
-	//?} else if >=26.2 {
+	//?} else if >=26.1 {
 	/*private static final org.joml.Vector3f CORNER = new org.joml.Vector3f();
 
 	// False only when the display certainly can't be seen; render thread.

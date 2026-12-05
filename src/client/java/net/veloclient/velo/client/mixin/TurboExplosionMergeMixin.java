@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.veloclient.velo.client.modules.performance.ExplosionMerge;
@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * explosion packet whether its emitter particle, its explosion effects and its sound are drawn; the knockback and the
  * rest of the packet are left alone.
  */
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(net.minecraft.client.multiplayer.ClientPacketListener.class)
 public abstract class TurboExplosionMergeMixin {
 

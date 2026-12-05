@@ -843,6 +843,7 @@ public final class GpuModelMeshes {
 				indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
 			}
 			indexBytes.clear();
+			warmBegin();
 			int written = 0;
 			for (int a = 0; a < n; a++) {
 				int i = idx[a];
@@ -856,7 +857,7 @@ public final class GpuModelMeshes {
 				d.firstIndex = written;
 				(d.kind.blended ? BLENDED : OPAQUE).add(d);
 				System.arraycopy(data, iTexel[i] * 4, ordered, cursor * 4, mesh.stride * 4);
-				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4);
+				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4, iDist[i]);
 				written += mesh.quadCount * 6;
 				cursor += mesh.stride;
 			}
@@ -931,12 +932,65 @@ public final class GpuModelMeshes {
 
 	// Back-to-front quad order for one instance (each quad's centre through its part's rows, like vanilla sorts the
 	// posed vertices), appended to indexBytes.
-	private static void writeSortedQuads(Mesh m, int partsAt) {
+	// Warm start for the per-quad sort: last frame's quad order of the instance with the same mesh at the closest camera
+	// distance. A player turns or walks only a little from one frame to the next, so the insertion sort then moves
+	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
+	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
+	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
+	private static Mesh[] warmMesh = new Mesh[64];
+	private static Mesh[] warmMeshPrev = new Mesh[64];
+	private static float[] warmDist = new float[64];
+	private static float[] warmDistPrev = new float[64];
+	private static int[] warmAt = new int[64];
+	private static int[] warmAtPrev = new int[64];
+	private static int[] warmOrders = new int[8192];
+	private static int[] warmOrdersPrev = new int[8192];
+	private static int warmN;
+	private static int warmNPrev;
+	private static int warmUsed;
+
+	// this frame's sorted instances become the next frame's starting orders
+	private static void warmBegin() {
+		Mesh[] mm = warmMeshPrev;
+		warmMeshPrev = warmMesh;
+		warmMesh = mm;
+		java.util.Arrays.fill(warmMesh, 0, Math.min(warmNPrev, warmMesh.length), null);
+		float[] dd = warmDistPrev;
+		warmDistPrev = warmDist;
+		warmDist = dd;
+		int[] aa = warmAtPrev;
+		warmAtPrev = warmAt;
+		warmAt = aa;
+		int[] oo = warmOrdersPrev;
+		warmOrdersPrev = warmOrders;
+		warmOrders = oo;
+		warmNPrev = warmN;
+		warmN = 0;
+		warmUsed = 0;
+	}
+
+	private static void writeSortedQuads(Mesh m, int partsAt, float dist) {
 		int q = m.quadCount;
 		if (order.length < q) {
 			order = new int[q * 2];
 			spare = new int[q * 2];
 			bits = new int[q * 2];
+		}
+		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
+		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
+		int from = -1;
+		if (warm) {
+			float best = Float.MAX_VALUE;
+			for (int j = 0; j < warmNPrev; j++) {
+				if (warmMeshPrev[j] == m) {
+					float dd = Math.abs(warmDistPrev[j] - dist);
+					if (dd < best) {
+						best = dd;
+						from = warmAtPrev[j];
+					}
+				}
+			}
 		}
 		float[] p = data;
 		for (int i = 0; i < q; i++) {
@@ -948,7 +1002,27 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
+		if (from >= 0) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
 		radixSort(q);
+		if (warm) {
+			if (warmN == warmMesh.length) {
+				int n = warmN * 2;
+				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
+				warmDist = java.util.Arrays.copyOf(warmDist, n);
+				warmAt = java.util.Arrays.copyOf(warmAt, n);
+			}
+			if (warmUsed + q > warmOrders.length) {
+				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
+			}
+			warmMesh[warmN] = m;
+			warmDist[warmN] = dist;
+			warmAt[warmN] = warmUsed;
+			System.arraycopy(order, 0, warmOrders, warmUsed, q);
+			warmUsed += q;
+			warmN++;
+		}
 		for (int i = q - 1; i >= 0; i--) {
 			int v = order[i] * 4;
 			indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
@@ -1993,6 +2067,7 @@ public final class GpuModelMeshes {
 				indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
 			}
 			indexBytes.clear();
+			warmBegin();
 			int written = 0;
 			for (int a = 0; a < n; a++) {
 				int i = idx[a];
@@ -2006,7 +2081,7 @@ public final class GpuModelMeshes {
 				d.firstIndex = written;
 				(d.kind.blended ? BLENDED : OPAQUE).add(d);
 				System.arraycopy(data, iTexel[i] * 4, ordered, cursor * 4, mesh.stride * 4);
-				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4);
+				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4, iDist[i]);
 				written += mesh.quadCount * 6;
 				cursor += mesh.stride;
 			}
@@ -2078,12 +2153,65 @@ public final class GpuModelMeshes {
 
 	// Back-to-front quad order for one instance (each quad's centre through its part's rows, like vanilla sorts the
 	// posed vertices), appended to indexBytes.
-	private static void writeSortedQuads(Mesh m, int partsAt) {
+	// Warm start for the per-quad sort: last frame's quad order of the instance with the same mesh at the closest camera
+	// distance. A player turns or walks only a little from one frame to the next, so the insertion sort then moves
+	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
+	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
+	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
+	private static Mesh[] warmMesh = new Mesh[64];
+	private static Mesh[] warmMeshPrev = new Mesh[64];
+	private static float[] warmDist = new float[64];
+	private static float[] warmDistPrev = new float[64];
+	private static int[] warmAt = new int[64];
+	private static int[] warmAtPrev = new int[64];
+	private static int[] warmOrders = new int[8192];
+	private static int[] warmOrdersPrev = new int[8192];
+	private static int warmN;
+	private static int warmNPrev;
+	private static int warmUsed;
+
+	// this frame's sorted instances become the next frame's starting orders
+	private static void warmBegin() {
+		Mesh[] mm = warmMeshPrev;
+		warmMeshPrev = warmMesh;
+		warmMesh = mm;
+		java.util.Arrays.fill(warmMesh, 0, Math.min(warmNPrev, warmMesh.length), null);
+		float[] dd = warmDistPrev;
+		warmDistPrev = warmDist;
+		warmDist = dd;
+		int[] aa = warmAtPrev;
+		warmAtPrev = warmAt;
+		warmAt = aa;
+		int[] oo = warmOrdersPrev;
+		warmOrdersPrev = warmOrders;
+		warmOrders = oo;
+		warmNPrev = warmN;
+		warmN = 0;
+		warmUsed = 0;
+	}
+
+	private static void writeSortedQuads(Mesh m, int partsAt, float dist) {
 		int q = m.quadCount;
 		if (order.length < q) {
 			order = new int[q * 2];
 			spare = new int[q * 2];
 			bits = new int[q * 2];
+		}
+		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
+		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
+		int from = -1;
+		if (warm) {
+			float best = Float.MAX_VALUE;
+			for (int j = 0; j < warmNPrev; j++) {
+				if (warmMeshPrev[j] == m) {
+					float dd = Math.abs(warmDistPrev[j] - dist);
+					if (dd < best) {
+						best = dd;
+						from = warmAtPrev[j];
+					}
+				}
+			}
 		}
 		float[] p = data;
 		for (int i = 0; i < q; i++) {
@@ -2095,7 +2223,27 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
+		if (from >= 0) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
 		radixSort(q);
+		if (warm) {
+			if (warmN == warmMesh.length) {
+				int n = warmN * 2;
+				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
+				warmDist = java.util.Arrays.copyOf(warmDist, n);
+				warmAt = java.util.Arrays.copyOf(warmAt, n);
+			}
+			if (warmUsed + q > warmOrders.length) {
+				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
+			}
+			warmMesh[warmN] = m;
+			warmDist[warmN] = dist;
+			warmAt[warmN] = warmUsed;
+			System.arraycopy(order, 0, warmOrders, warmUsed, q);
+			warmUsed += q;
+			warmN++;
+		}
 		for (int i = q - 1; i >= 0; i--) {
 			int v = order[i] * 4;
 			indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
@@ -2990,6 +3138,7 @@ public final class GpuModelMeshes {
 				indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
 			}
 			indexBytes.clear();
+			warmBegin();
 			int written = 0;
 			for (int a = 0; a < n; a++) {
 				int i = idx[a];
@@ -3003,7 +3152,7 @@ public final class GpuModelMeshes {
 				d.firstIndex = written;
 				(d.kind.blended ? BLENDED : OPAQUE).add(d);
 				System.arraycopy(data, iTexel[i] * 4, ordered, cursor * 4, mesh.stride * 4);
-				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4);
+				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4, iDist[i]);
 				written += mesh.quadCount * 6;
 				cursor += mesh.stride;
 			}
@@ -3091,12 +3240,65 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static void writeSortedQuads(Mesh m, int partsAt) {
+	// Warm start for the per-quad sort: last frame's quad order of the instance with the same mesh at the closest camera
+	// distance. A player turns or walks only a little from one frame to the next, so the insertion sort then moves
+	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
+	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
+	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
+	private static Mesh[] warmMesh = new Mesh[64];
+	private static Mesh[] warmMeshPrev = new Mesh[64];
+	private static float[] warmDist = new float[64];
+	private static float[] warmDistPrev = new float[64];
+	private static int[] warmAt = new int[64];
+	private static int[] warmAtPrev = new int[64];
+	private static int[] warmOrders = new int[8192];
+	private static int[] warmOrdersPrev = new int[8192];
+	private static int warmN;
+	private static int warmNPrev;
+	private static int warmUsed;
+
+	// this frame's sorted instances become the next frame's starting orders
+	private static void warmBegin() {
+		Mesh[] mm = warmMeshPrev;
+		warmMeshPrev = warmMesh;
+		warmMesh = mm;
+		java.util.Arrays.fill(warmMesh, 0, Math.min(warmNPrev, warmMesh.length), null);
+		float[] dd = warmDistPrev;
+		warmDistPrev = warmDist;
+		warmDist = dd;
+		int[] aa = warmAtPrev;
+		warmAtPrev = warmAt;
+		warmAt = aa;
+		int[] oo = warmOrdersPrev;
+		warmOrdersPrev = warmOrders;
+		warmOrders = oo;
+		warmNPrev = warmN;
+		warmN = 0;
+		warmUsed = 0;
+	}
+
+	private static void writeSortedQuads(Mesh m, int partsAt, float dist) {
 		int q = m.quadCount;
 		if (order.length < q) {
 			order = new int[q * 2];
 			spare = new int[q * 2];
 			bits = new int[q * 2];
+		}
+		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
+		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
+		int from = -1;
+		if (warm) {
+			float best = Float.MAX_VALUE;
+			for (int j = 0; j < warmNPrev; j++) {
+				if (warmMeshPrev[j] == m) {
+					float dd = Math.abs(warmDistPrev[j] - dist);
+					if (dd < best) {
+						best = dd;
+						from = warmAtPrev[j];
+					}
+				}
+			}
 		}
 		float[] p = data;
 		for (int i = 0; i < q; i++) {
@@ -3108,7 +3310,27 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
+		if (from >= 0) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
 		radixSort(q);
+		if (warm) {
+			if (warmN == warmMesh.length) {
+				int n = warmN * 2;
+				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
+				warmDist = java.util.Arrays.copyOf(warmDist, n);
+				warmAt = java.util.Arrays.copyOf(warmAt, n);
+			}
+			if (warmUsed + q > warmOrders.length) {
+				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
+			}
+			warmMesh[warmN] = m;
+			warmDist[warmN] = dist;
+			warmAt[warmN] = warmUsed;
+			System.arraycopy(order, 0, warmOrders, warmUsed, q);
+			warmUsed += q;
+			warmN++;
+		}
 		for (int i = q - 1; i >= 0; i--) {
 			int v = order[i] * 4;
 			indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
@@ -3462,6 +3684,10 @@ public final class GpuModelMeshes {
 			}
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			String name = device.getRenderer();
+			// Velo's own Vulkan renderer on 26.1: like on 1.21.11, opt-in until measured never worse there
+			if (device.getBackendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && !Boolean.getBoolean("velo.gpuEntitiesVk")) {
+				return "Velo Vulkan renderer (opt-in: -Dvelo.gpuEntitiesVk=true)";
+			}
 			if (!AutoVulkan.goodVulkanGpu(name)) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
 				return "not a known dedicated GPU (" + name + ")";
@@ -4009,6 +4235,7 @@ public final class GpuModelMeshes {
 				indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
 			}
 			indexBytes.clear();
+			warmBegin();
 			int written = 0;
 			for (int a = 0; a < n; a++) {
 				int i = idx[a];
@@ -4022,7 +4249,7 @@ public final class GpuModelMeshes {
 				d.firstIndex = written;
 				(d.kind.blended ? BLENDED : OPAQUE).add(d);
 				System.arraycopy(data, iTexel[i] * 4, ordered, cursor * 4, mesh.stride * 4);
-				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4);
+				writeSortedQuads(mesh, iTexel[i] * 4 + HEADER * 4, iDist[i]);
 				written += mesh.quadCount * 6;
 				cursor += mesh.stride;
 			}
@@ -4093,12 +4320,65 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static void writeSortedQuads(Mesh m, int partsAt) {
+	// Warm start for the per-quad sort: last frame's quad order of the instance with the same mesh at the closest camera
+	// distance. A player turns or walks only a little from one frame to the next, so the insertion sort then moves
+	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
+	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
+	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
+	private static Mesh[] warmMesh = new Mesh[64];
+	private static Mesh[] warmMeshPrev = new Mesh[64];
+	private static float[] warmDist = new float[64];
+	private static float[] warmDistPrev = new float[64];
+	private static int[] warmAt = new int[64];
+	private static int[] warmAtPrev = new int[64];
+	private static int[] warmOrders = new int[8192];
+	private static int[] warmOrdersPrev = new int[8192];
+	private static int warmN;
+	private static int warmNPrev;
+	private static int warmUsed;
+
+	// this frame's sorted instances become the next frame's starting orders
+	private static void warmBegin() {
+		Mesh[] mm = warmMeshPrev;
+		warmMeshPrev = warmMesh;
+		warmMesh = mm;
+		java.util.Arrays.fill(warmMesh, 0, Math.min(warmNPrev, warmMesh.length), null);
+		float[] dd = warmDistPrev;
+		warmDistPrev = warmDist;
+		warmDist = dd;
+		int[] aa = warmAtPrev;
+		warmAtPrev = warmAt;
+		warmAt = aa;
+		int[] oo = warmOrdersPrev;
+		warmOrdersPrev = warmOrders;
+		warmOrders = oo;
+		warmNPrev = warmN;
+		warmN = 0;
+		warmUsed = 0;
+	}
+
+	private static void writeSortedQuads(Mesh m, int partsAt, float dist) {
 		int q = m.quadCount;
 		if (order.length < q) {
 			order = new int[q * 2];
 			spare = new int[q * 2];
 			bits = new int[q * 2];
+		}
+		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
+		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
+		int from = -1;
+		if (warm) {
+			float best = Float.MAX_VALUE;
+			for (int j = 0; j < warmNPrev; j++) {
+				if (warmMeshPrev[j] == m) {
+					float dd = Math.abs(warmDistPrev[j] - dist);
+					if (dd < best) {
+						best = dd;
+						from = warmAtPrev[j];
+					}
+				}
+			}
 		}
 		float[] p = data;
 		for (int i = 0; i < q; i++) {
@@ -4110,7 +4390,27 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
+		if (from >= 0) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
 		radixSort(q);
+		if (warm) {
+			if (warmN == warmMesh.length) {
+				int n = warmN * 2;
+				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
+				warmDist = java.util.Arrays.copyOf(warmDist, n);
+				warmAt = java.util.Arrays.copyOf(warmAt, n);
+			}
+			if (warmUsed + q > warmOrders.length) {
+				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
+			}
+			warmMesh[warmN] = m;
+			warmDist[warmN] = dist;
+			warmAt[warmN] = warmUsed;
+			System.arraycopy(order, 0, warmOrders, warmUsed, q);
+			warmUsed += q;
+			warmN++;
+		}
 		for (int i = q - 1; i >= 0; i--) {
 			int v = order[i] * 4;
 			indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);

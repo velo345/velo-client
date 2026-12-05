@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.joml.Quaternionf;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * Velo Turbo - particle extract reuse: every visible particle, every frame, allocated a fresh rotation quaternion (only
  * its four floats are handed on, nothing keeps it) - a render-thread scratch is reused instead. Off with -Dvelo.particleReuse=false.
  */
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(net.minecraft.client.particle.SingleQuadParticle.class)
 public abstract class TurboParticleReuseMixin {
 

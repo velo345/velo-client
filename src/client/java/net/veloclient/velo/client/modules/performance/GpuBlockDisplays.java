@@ -2441,6 +2441,10 @@ public final class GpuBlockDisplays {
 			if (!Boolean.getBoolean("velo.gpuBlockDisplays261")) {
 				return "26.1 (opt-in: -Dvelo.gpuBlockDisplays261=true)";
 			}
+			if (com.mojang.blaze3d.systems.RenderSystem.getDevice().getBackendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan")
+					&& !Boolean.getBoolean("velo.gpuBlockDisplaysVk")) {
+				return "Velo Vulkan renderer (opt-in: -Dvelo.gpuBlockDisplaysVk=true)";
+			}
 			String name = com.mojang.blaze3d.systems.RenderSystem.getDevice().getRenderer();
 			if (!AutoVulkan.goodVulkanGpu(name)) {
 				// integrated / unknown / software GPUs: vanilla's path (never risk the low end)
