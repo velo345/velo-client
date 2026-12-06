@@ -110,15 +110,19 @@ final class PackTerrain implements ShaderPackTerrain.Hook, SodiumTerrain.PackPro
 		}
 		Kind k = kind(pass);
 		String vertex = TerrainWrapper.wrapVertex(k.program.vertex(), globals(), chunkVertex(), entityTable());
-		// Sodium 0.8's region offset and time are push constants of Velo's terrain (SodiumTerrain adds the block)
-		vertex = vertex.replace("layout(push_constant) uniform PC {\n    vec3 u_RegionOffset;\n    int u_CurrentTime;\n    uint u_RegionID;\n};\n",
-				"uniform vec3 u_RegionOffset;\nuniform int u_CurrentTime;\n");
+		vertex = loosePush(vertex);
 		String fragment = Boolean.getBoolean("velo.packMcFragDepth") ? k.program.fragment()
 				: TerrainWrapper.wrapFragmentDepth(k.program.fragment(), k.program.vertex());
 		if (!k.translucent) {
 			fragment = TerrainWrapper.wrapFragmentAlphaTest(fragment);
 		}
 		return new String[] {vertex, fragment};
+	}
+
+	/** Sodium 0.8's region offset and time are push constants of Velo's terrain (SodiumTerrain adds that block): the wrapper's own goes. */
+	static String loosePush(String vertex) {
+		return vertex.replace("layout(push_constant) uniform PC {\n    vec3 u_RegionOffset;\n    int u_CurrentTime;\n    uint u_RegionID;\n};\n",
+				"uniform vec3 u_RegionOffset;\nuniform int u_CurrentTime;\n");
 	}
 
 	/** Sodium 0.8's vertex decoding (its compressed format is the only one it has: its own shaders get the define from Sodium). */

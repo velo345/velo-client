@@ -183,7 +183,14 @@ if (sc.current.version == "1.21.11") {
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }
 	// Dev client runs (screenshot tours of dev features) need the dev classes too.
-	tasks.named<JavaExec>("runClient") { classpath(dev.output) }
+	tasks.named<JavaExec>("runClient") {
+		classpath(dev.output)
+		// Velo's Vulkan (1.21.11/26.1): its LWJGL modules are jar-in-jar in a dev jar, so a dev run needs them on the classpath
+		if (veloVulkan) {
+			classpath(configurations["devRuntimeClasspath"].filter { f ->
+				listOf("lwjgl-vulkan-", "lwjgl-shaderc-", "lwjgl-vma-").any { f.name.startsWith(it) } })
+		}
+	}
 	// ...and its resources (pet textures, note art) as part of the mod, not just loose classpath files.
 	loom.mods.named("velo-client") { sourceSet(dev) }
 }

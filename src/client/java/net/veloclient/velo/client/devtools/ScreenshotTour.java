@@ -632,6 +632,47 @@ public final class ScreenshotTour {
 				yield steps;
 			}
 			// Full Bright check (2026-11-26): night outside and a closed stone box (light 0), off / on, frame sequences for flicker
+			// Shader packs (dev, 2026-12-05): every pack of -Dvelo.tourPacks=A,B,... in turn (partial packs allowed), noon and
+			// dusk shots after -Dvelo.tourPackTicks (900) ticks each; each switch is logged as TOURPACK <name>.
+			case "packrun" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				int wait = Integer.getInteger("velo.tourPackTicks", 900);
+				steps.add(new Object[] {0, (Runnable) () -> {
+					respawnIfDead(client);
+					serverCommands(client, "gamemode spectator @s", "effect clear @s", "weather clear", "time set 6000",
+							"gamerule doDaylightCycle false", "gamerule doWeatherCycle false");
+					setHudHidden(client, true);
+				}});
+				for (String pack : System.getProperty("velo.tourPacks", "").split(",")) {
+					if (pack.isBlank()) {
+						continue;
+					}
+					steps.add(new Object[] {20, (Runnable) () -> {
+						serverCommands(client, "time set 6000");
+						ModuleRegistry.get("shader-packs").ifPresent(m -> {
+							if (m instanceof net.veloclient.velo.module.Configurable configurable) {
+								for (var field : configurable.configFields()) {
+									if (field instanceof net.veloclient.velo.module.ConfigField.ToggleField toggle
+											&& toggle.label().equals("Run Partial Packs")) {
+										toggle.set().accept(true);
+									}
+								}
+							}
+							m.setEnabled(true);
+						});
+						setChoice("shader-packs", "Pack", pack.trim());
+						VeloClient.LOGGER.info("TOURPACK {}", pack.trim());
+					}});
+					steps.add(new Object[] {wait, (Runnable) () -> shot(client, "pack-" + pack.trim() + "-noon")});
+					steps.add(new Object[] {1, (Runnable) () -> serverCommands(client, "time set 12600")});
+					steps.add(new Object[] {80, (Runnable) () -> shot(client, "pack-" + pack.trim() + "-dusk")});
+				}
+				steps.add(new Object[] {1, (Runnable) () -> {
+					setChoice("shader-packs", "Pack", "None");
+					VeloClient.LOGGER.info("TOURPACK end");
+				}});
+				yield steps;
+			}
 			case "fullbright" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
 				Runnable on = () -> ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(true));
