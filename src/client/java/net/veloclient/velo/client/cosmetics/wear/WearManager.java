@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Bodywear: hats, ears, glasses, masks, chains, watches, shoes and backpacks - one item per {@link #SLOTS slot}, every slot worn at
+ * Bodywear: hats, ears, glasses, masks, chains, watches, shoes, foot effects and backpacks - one item per {@link #SLOTS slot}, every slot worn at
  * once, each optionally recoloured. Items are Velo Store items ({@code wear_<id>}) from the server catalog: a mesh in
  * the bone's own space (skin pixels from the bone's pivot, y down, the face towards -z; made by
  * tools/cosmetics/wear/blender_wear.py), the bone it rides on ({@code model.bone}, feet also {@code model.mirror} with a
@@ -28,6 +28,21 @@ public final class WearManager {
 	public static final String ITEM_PREFIX = "wear_";
 	/** The slots, in the order the Locker lists them. */
 	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "ankle", "back");
+
+	/**
+	 * The slots the Store and the Locker show under Headwear; every other slot is Bodywear. Display only: ids, slots,
+	 * saved equips and the catalog stay as they are.
+	 */
+	public static final List<String> HEAD_SLOTS = List.of("head", "ears", "face", "mask", "headband");
+
+	public static boolean headwear(String slot) {
+		return HEAD_SLOTS.contains(slot);
+	}
+
+	/** "Headwear" or "Bodywear": the tab a slot's items are listed under. */
+	public static String groupName(String slot) {
+		return headwear(slot) ? "Headwear" : "Bodywear";
+	}
 
 	/** A bodywear item from the catalog (its id without the prefix). */
 	public record WearType(String id, String name, String description, String slot, String bone, String mirrorBone, int price, boolean inStore,
