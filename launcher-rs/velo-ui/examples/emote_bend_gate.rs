@@ -22,6 +22,7 @@ fn main() {
         let id = Path::new(file).file_name().unwrap().to_str().unwrap().split('.').next().unwrap().to_string();
         let anim = velo_core::data::emotes::parse(&id, &json).unwrap();
         println!("{id}: {} frames, bends {}", anim.frame_count, !anim.bends.is_empty());
+        live(&skin, &anim, out, &id);
         for (k, f) in [0.0, 0.25, 0.5, 0.75].into_iter().enumerate() {
             let t = anim.duration() * f;
             for (name, yaw) in [("a", 20.0), ("b", 160.0)] {
@@ -36,4 +37,31 @@ fn main() {
             std::fs::write(out.join(format!("{id}_{k}flat.png")), image.encode_png().unwrap()).unwrap();
         }
     }
+}
+
+/// The real viewers (their timers, not a hand-made still): the emote viewer of the Store / Locker and the idle viewer of
+/// Home playing the emote, pulsed for a few seconds; a frame of each is saved.
+fn live(skin: &[u8], anim: &velo_core::data::emotes::Animation, out: &Path, id: &str) {
+    use std::sync::Arc;
+    use velo_ui::prelude::*;
+    let anim = Arc::new(anim.clone());
+    let mut ui = Ui::new();
+    let a = anim.clone();
+    let viewer = velo_ui::skin3d::create_emote_viewer(&mut ui, skin, false, move || Some(a.clone())).unwrap();
+    let idle = velo_ui::skin3d::create_idle_viewer(&mut ui, skin, false, None, None).unwrap();
+    velo_ui::skin3d::IdleControl::of(&ui, idle).unwrap().play_emote(anim.clone());
+    for n in [viewer, idle] {
+        ui.set_style(n, "-fx-pref-width: 340; -fx-pref-height: 460; -fx-min-width: 340; -fx-min-height: 460;");
+    }
+    let root = ui.hbox(0.0, &[viewer, idle]);
+    let win = ui.offscreen(root, 700.0, 460.0);
+    let start = std::time::Instant::now();
+    for k in 0..4 {
+        for _ in 0..30 {
+            ui.pulse(Some(16.0));
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        ui.save_png(win, &out.join(format!("{id}_live{k}.png"))).unwrap();
+    }
+    println!("{id}: live viewers ran {:.1} s", start.elapsed().as_secs_f64());
 }
