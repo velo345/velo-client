@@ -76,19 +76,31 @@ pub fn decode(text: Option<&str>) -> i32 {
 pub fn colorize(argb: &mut [u32], mask: &[i32], rgb: i32) {
     let lum = |p: u32| (0.3f32 * ((p >> 16) & 0xFF) as f32 + 0.59 * ((p >> 8) & 0xFF) as f32 + 0.11 * (p & 0xFF) as f32) / 255.0;
     let channel = |v: f32| round(v * 255.0).clamp(0, 255) as u32;
-    let mut sum = 0f64;
+    // The reference brightness is the MEDIAN of the masked pixels (weighted by the mask), not the mean: a black hat with a light
+    // band then gets exactly the picked colour on the material that covers most of it.
+    let mut bins = [0f64; 256];
     let mut weight = 0f64;
     for (i, &p) in argb.iter().enumerate() {
         if mask[i] > 5 {
             let w = mask[i] as f64 / 255.0;
-            sum += lum(p) as f64 * w;
+            bins[((lum(p) * 255.0) as usize).min(255)] += w;
             weight += w;
         }
     }
     if weight <= 0.0 {
         return;
     }
-    let base = (sum / weight).max(0.03) as f32;
+    let half = weight / 2.0;
+    let mut seen = 0f64;
+    let mut median = 0usize;
+    for (b, bin) in bins.iter().enumerate() {
+        seen += bin;
+        if seen >= half {
+            median = b;
+            break;
+        }
+    }
+    let base = ((median as f64 + 0.5) / 255.0).max(0.006) as f32;
     let tr = ((rgb >> 16) & 0xFF) as f32 / 255.0;
     let tg = ((rgb >> 8) & 0xFF) as f32 / 255.0;
     let tb = (rgb & 0xFF) as f32 / 255.0;
@@ -102,7 +114,7 @@ pub fn colorize(argb: &mut [u32], mask: &[i32], rgb: i32) {
             (tr * ratio, tg * ratio, tb * ratio)
         } else {
             // lighter than average: towards white, gently, so a highlight stays a highlight
-            let lift = ((ratio - 1.0) * 0.45).min(1.0);
+            let lift = ((ratio - 1.0) * 0.45).min(0.6);
             (tr + (1.0 - tr) * lift, tg + (1.0 - tg) * lift, tb + (1.0 - tb) * lift)
         };
         let amount = mask[i] as f32 / 255.0;

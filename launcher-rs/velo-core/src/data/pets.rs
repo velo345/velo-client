@@ -49,7 +49,6 @@ const EVERY: &[Pet] = &[
     Pet { id: "dolphin", name: "Echo the Dolphin", accent: "#5aa8e6" },
     Pet { id: "hamster", name: "Peanut the Hamster", accent: "#f2a94e" },
     Pet { id: "chameleon", name: "Kiwi the Chameleon", accent: "#7fdc4e" },
-    Pet { id: "seal", name: "Mochi the Seal Pup", accent: "#bfe3ff" },
 ];
 
 /// The local month, 1-12.

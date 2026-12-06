@@ -267,7 +267,15 @@ pub fn server_items(env: &Env, kind: &str) -> Vec<Value> {
     let Some(server) = with_state(env, |s| s.server.clone()) else {
         return Vec::new();
     };
-    server.array("items").into_iter().flatten().filter(|o| o.str_or("type", "") == kind).cloned().collect()
+    // hidden items (taken out of the Store by the owner) only show on whoever owns them
+    server
+        .array("items")
+        .into_iter()
+        .flatten()
+        .filter(|o| o.str_or("type", "") == kind)
+        .filter(|o| o.str_or("status", "") != "hidden" || o.text("id").is_some_and(|id| crate::data::store_items::owns(&id)))
+        .cloned()
+        .collect()
 }
 
 /// The `files.<file>` hash of the server item `id` of `kind`, without copying the catalog (a Store grid asks once per card).
