@@ -1203,18 +1203,19 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
         }
     });
     let back = kind.slot == "back";
-    if kind.is_fx() {
-        let picture = art::wear_art(ui, kind, 400.0);
-        ui.rebuild(stage, &[picture]);
-    } else {
-        cosmetic_ui::skin(ui, app_.session(), move |ui, skin| {
-            let Some(skin) = skin.filter(|_| ui.exists(stage)) else { return };
-            let options = skin3d::Options { cape: None, interactive: true, initial_yaw: if back { 160.0 } else { 25.0 }, auto_spin: true, decorate: None };
-            if let Some(viewer) = skin3d::create_viewer_with(ui, &skin.png_bytes, skin.slim, options) {
-                ui.rebuild(stage, &[viewer]);
+    // a hand or foot effect is drawn live on the arms or legs of the player
+    let fx = velo_ui::effects::limb::effect(&format!("fx_{}", kind.id.trim_start_matches("fx_"))).filter(|_| kind.is_fx());
+    let fx_id = kind.id.clone();
+    cosmetic_ui::skin(ui, app_.session(), move |ui, skin| {
+        let Some(skin) = skin.filter(|_| ui.exists(stage)) else { return };
+        let options = skin3d::Options { cape: None, interactive: true, initial_yaw: if back { 160.0 } else { 25.0 }, auto_spin: true, decorate: None };
+        if let Some(viewer) = skin3d::create_viewer_with(ui, &skin.png_bytes, skin.slim, options) {
+            if let Some(fx) = fx {
+                aura_fx::attach_limbs(ui, &app().env, viewer, move || vec![(fx.to_string(), wear_tint::rgb(wear::color(&app().env, &fx_id)))]);
             }
-        });
-    }
+            ui.rebuild(stage, &[viewer]);
+        }
+    });
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
     let (owned, equipped, equip) = (kind.id.clone(), (kind.slot.clone(), kind.id.clone()), (kind.slot.clone(), kind.id.clone()));

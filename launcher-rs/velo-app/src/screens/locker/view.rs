@@ -773,10 +773,6 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
     } else if current == Slot::KillFx {
         let node = kill_fx_stage(ui);
         ui.rebuild(viewer_box, &[node]);
-    } else if let Some(kind) = selected_wear_fx().filter(|_| current == Slot::Wear) {
-        // a hand or foot effect is drawn by the game's code, so its picture stands in for the 3D player
-        let node = fx_stage(ui, &kind);
-        ui.rebuild(viewer_box, &[node]);
     } else if current == Slot::Emotes {
         // you, doing the emote you picked (with its particles)
         let env = app().env.clone();
@@ -847,6 +843,7 @@ fn skin_viewer(ui: &mut Ui, boxed: NodeId, yaw: f64) {
         let Some(data) = data.filter(|_| ui.exists(boxed)) else { return };
         let options = skin3d::Options { cape: None, interactive: true, initial_yaw: yaw, auto_spin: false, decorate: None };
         if let Some(viewer) = skin3d::create_viewer_with(ui, &data.png_bytes, data.slim, options) {
+            aura_fx::attach_limbs(ui, &app().env, viewer, || worn_limb_fx(&app().env));
             ui.rebuild(boxed, &[viewer]);
         }
     });
@@ -933,8 +930,9 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
         .filter(|_| current == Slot::Skin)
         .and_then(|id| skin_library::all(&env).into_iter().find(|s| s.id.as_ref() == Some(&id)));
     let session = app().session();
+    let limb_fx = worn_limb_fx(&env);
     let key = format!(
-        "outfit:{cape_id:?}:{wings_id:?}:{aura_id:?}:{}:{}",
+        "outfit:{cape_id:?}:{wings_id:?}:{aura_id:?}:{limb_fx:?}:{}:{}",
         library_skin.as_ref().and_then(|s| s.id.clone()).unwrap_or_default(),
         session.as_ref().map(|s| s.uuid.clone()).unwrap_or_default()
     );
@@ -999,6 +997,10 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
                 with(|s| s.aura_live = Some(live.clone()));
                 let id = aura.clone();
                 aura_fx::attach(ui, &env, viewer, move || aura_fx::Shown { id: Some(id.clone()), settings: live.get() });
+            }
+            {
+                let env2 = env.clone();
+                aura_fx::attach_limbs(ui, &env, viewer, move || worn_limb_fx(&env2));
             }
             put_in_box(ui, boxed, viewer);
             remember_viewer(ui, &key, viewer);
@@ -2548,22 +2550,13 @@ fn shields_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     panel
 }
 
-/// The hand or foot effect that is open in the Bodywear tab (the one picked, else the one worn in that slot).
-fn selected_wear_fx() -> Option<wear::WearType> {
-    let env = app().env.clone();
-    let (slot, selected) = with(|s| (s.wear_slot, s.selected_wear.clone()));
-    let id = selected.unwrap_or_else(|| wear::equipped(&env, slot).unwrap_or_default());
-    wear::by_id(&env, &id).filter(|k| k.is_fx() && k.slot == slot)
-}
-
-fn fx_stage(ui: &mut Ui, kind: &wear::WearType) -> NodeId {
-    let picture = art::wear_art(ui, kind, 330.0);
-    let name = widgets::label(ui, &kind.name, &["t-heading"]);
-    let hint = muted(ui, &format!("{} \u{b7} drawn live by the game on your {}", kind.category(), if kind.slot == "ankle" { "legs" } else { "arms" }));
-    ui.set_wrap_text(hint, true);
-    let boxed = ui.vbox(8.0, &[picture, name, hint]);
-    ui.set_alignment(boxed, Pos::Center);
-    boxed
+/// The hand and foot effects you wear (id without "wear_", colour or -1): drawn live on the 3D player.
+pub(crate) fn worn_limb_fx(env: &velo_core::env::EnvRef) -> Vec<(String, i32)> {
+    ["wrist", "ankle"]
+        .into_iter()
+        .filter_map(|slot| wear::equipped(env, slot))
+        .filter_map(|id| velo_ui::effects::limb::effect(&id).map(|fx| (fx.to_string(), velo_core::shared::wear_tint::rgb(wear::color(env, &id)))))
+        .collect()
 }
 
 fn kill_fx_stage(ui: &mut Ui) -> NodeId {
