@@ -22,7 +22,9 @@ fn main() {
         let id = Path::new(file).file_name().unwrap().to_str().unwrap().split('.').next().unwrap().to_string();
         let anim = velo_core::data::emotes::parse(&id, &json).unwrap();
         println!("{id}: {} frames, bends {}", anim.frame_count, !anim.bends.is_empty());
-        live(&skin, &anim, out, &id);
+        if std::env::var_os("EMOTE_LIVE").is_some() {
+            live(&skin, &anim, out, &id);
+        }
         for (k, f) in [0.0, 0.25, 0.5, 0.75].into_iter().enumerate() {
             let t = anim.duration() * f;
             for (name, yaw) in [("a", 20.0), ("b", 160.0)] {

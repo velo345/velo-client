@@ -39,6 +39,12 @@ fn main() {
             }
             ui.save_png(win, &out.join(format!("{name}_{k}.png"))).expect("png");
         }
+        // a long run: the colours must still be the effect's own at the end (the palette is rebuilt every frame)
+        for _ in 0..300 {
+            ui.pulse(Some(16.0));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        ui.save_png(win, &out.join(format!("{name}_late.png"))).expect("png");
         println!("{name}: ticks {}", ticks.get());
     }
 }

@@ -16,8 +16,8 @@ use crate::ui::Ui;
 use super::model::JOINTS;
 
 const FRAME_NANOS: u64 = 25_000_000;
-const CELL: usize = 8;
-const COLUMNS: usize = 16;
+const CELL: usize = 4;
+const COLUMNS: usize = 32;
 const SIZE: usize = CELL * COLUMNS;
 /// Alpha steps of the palette (fading puffs).
 const ALPHA_STEPS: f32 = 8.0;
@@ -37,12 +37,12 @@ impl Out for Collect {
     }
 }
 
-/// Solid colour cells (with their alpha) of the quads, grown as new colours appear.
+/// Solid colour cells (with their alpha) of one frame's quads. The box shading is part of a quad's colour and the boxes
+/// turn, so nearly every quad has a new colour every frame: the palette starts empty each frame.
 #[derive(Default)]
 struct Palette {
     slots: HashMap<(i32, i32), usize>,
     argb: Vec<u32>,
-    dirty: bool,
 }
 
 impl Palette {
@@ -57,7 +57,6 @@ impl Palette {
         }
         self.slots.insert((rgb, a), next);
         self.argb.push(((a as f32 / ALPHA_STEPS * 255.0).round() as u32) << 24 | (rgb as u32 & 0xFF_FFFF));
-        self.dirty = true;
         next
     }
 
@@ -92,7 +91,6 @@ pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(Strin
         s.add_child(viewer.model, node);
         (mesh, material, node)
     });
-    let mut palette = Palette::default();
     let mut shown: Vec<(String, i32)> = Vec::new();
     let mut last: Option<u64> = None;
     let mut start: Option<u64> = None;
@@ -121,6 +119,7 @@ pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(Strin
                 }
             }
         }
+        let mut palette = Palette::default();
         let mut data = Mesh::new();
         for (c, rgb, alpha, slot) in quads.iter_mut() {
             if *alpha < 0.5 / ALPHA_STEPS {
@@ -137,10 +136,7 @@ pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(Strin
             }
         }
         let visible = !data.faces.is_empty();
-        let maps = palette.dirty.then(|| {
-            palette.dirty = false;
-            palette.textures()
-        });
+        let maps = visible.then(|| palette.textures());
         view.update(ui, |s| {
             *s.mesh_mut(mesh) = data;
             s.set_visible(node, visible);
@@ -173,5 +169,27 @@ mod tests {
             println!("{id}: {} quads, {min:?} .. {max:?}", quads.len());
             assert!(!quads.is_empty(), "{id} draws nothing");
         }
+    }
+
+    /// One frame never needs more colour cells than the palette has, even with a hand and a foot effect on both limbs.
+    #[test]
+    fn a_frame_fits_the_palette() {
+        let mut worst = 0;
+        for step in 0..300 {
+            let time = step as f32 * 0.137;
+            let mut palette = Palette::default();
+            for id in ["shards", "anklet", "sparks", "heelwings", "runes", "dust"] {
+                for left in [false, true] {
+                    let out = Collect::default();
+                    limb::draw(id, left, time, 0.0, 0.0, -1, &out);
+                    for (_, rgb, alpha) in out.quads.borrow().iter() {
+                        palette.slot(*rgb, *alpha);
+                    }
+                }
+            }
+            worst = worst.max(palette.argb.len());
+        }
+        println!("most colour cells in a frame, all six effects on both sides: {worst} of {}", COLUMNS * COLUMNS);
+        assert!(worst < COLUMNS * COLUMNS);
     }
 }
