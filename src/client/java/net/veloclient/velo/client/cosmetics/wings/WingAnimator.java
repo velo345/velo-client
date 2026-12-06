@@ -100,14 +100,12 @@ public final class WingAnimator {
 			Map.entry("solar", new Profile(Wave.SMOOTH, 0.45f, 0.7f, 0.8f, -0.12f, 0.1f, 0.03f, 0.2f, 0.0f)),
 			// the block-built pairs (jointed, see WingModel.Bones): the joints do the folding, the profile sets the beat
 			Map.entry("shade", new Profile(Wave.POWER, 0.9f, 1.25f, 1f, 0.0f, 0.02f, 0.012f, 0.2f, 0.05f)),
-			Map.entry("royal", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
 			Map.entry("seraph", new Profile(Wave.SMOOTH, 0.8f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.22f, 0.04f)),
 			Map.entry("fallen", new Profile(Wave.SMOOTH, 0.6f, 0.8f, 1f, 0.12f, -0.05f, 0.02f, 0.15f, 0.1f)),
 			Map.entry("skeletal", new Profile(Wave.DOUBLE, 0.8f, 1.0f, 1f, 0.02f, 0.02f, 0.03f, 0.25f, 0.03f)),
 			Map.entry("wyvern", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
 			Map.entry("pixie", new Profile(Wave.SMOOTH, 1.7f, 0.6f, 1f, -0.04f, 0.06f, 0.02f, 0.5f, 0.05f)),
 			Map.entry("falcon", new Profile(Wave.SMOOTH, 0.85f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.22f, 0.04f)),
-			Map.entry("luna", new Profile(Wave.SMOOTH, 1.2f, 0.7f, 1f, -0.04f, 0.06f, 0.02f, 0.4f, 0.05f)),
 			Map.entry("firebird", new Profile(Wave.SMOOTH, 0.9f, 1.15f, 1f, -0.03f, 0.06f, 0.02f, 0.3f, 0.05f)));
 
 	static Profile profile(String wingId) {

@@ -1,4 +1,4 @@
-"""The ten block wings, built the way the owner's own Blockbench wings are (Fast Client: dragon_ember, bat_black):
+"""The block wings, built the way the owner's own Blockbench wings are (Fast Client: dragon_ember, bat_black):
   - one group per wing, pivot on the shoulder; the whole wing swings on it
   - the FRAME is chunky cuboids all centred on one plane: a square shoulder block, upper arm and forearm in two
     tapering pieces each, square elbow and wrist blocks, fingers in tapering pieces with a knuckle block, pale claws
@@ -62,7 +62,7 @@ def rags(a, b, depth, towards, teeth=4):
     return pts
 
 
-def bar_skin(length, t, d, mat, tipward=0.0):
+def bar_skin(length, t, d, mat, tipward=0.0, trim=None):
     """A frame block: lit top, shaded underside, a dark line at each end like the reference's bone pieces."""
     def face(f, tw, th):
         c = Canvas(tw, th)
@@ -73,13 +73,18 @@ def bar_skin(length, t, d, mat, tipward=0.0):
             c.put(full, 0, v + grad)
             if tw > 3:
                 c.set(full & ((c.X == 0) | (c.X == tw - 1)), 0.0)
+            if trim and th > 2:
+                # a fine gold line along the leading edge: bright on top, one darker texel under it at intervals
+                c.put(full & (c.Y == 0), 1, 0.72 + 0.2 * np.cos(c.X * 0.9) ** 2)
+        elif f == "up" and trim:
+            c.put(full, 1, 0.55 + 0.35 * np.cos(c.X * 0.9) ** 2)
         elif f == "up":
             c.put(full, 0, 0.92 + grad)
         elif f == "down":
             c.put(full, 0, 0.18)
         else:
             c.put(full, 0, 0.42)
-        return c.render([mat], outline=False)
+        return c.render([mat] + ([trim] if trim else []), outline=False)
     return skin(length, t, d, face)
 
 
@@ -88,6 +93,7 @@ class Wing:
 
     def __init__(self, m, hinge, elbow, wrist):
         self.m, self.hinge, self.elbow, self.wrist = m, hinge, elbow, wrist
+        self.trim = None
         self.n = 0
 
     def u(self, p):
@@ -99,7 +105,7 @@ class Wing:
         length = math.hypot(bx - ax, by - ay) + over
         ang = math.degrees(math.atan2(by - ay, bx - ax))
         self.n += 1
-        self.m.box("root", (ax, ay - t / 2, ZC + dz - d / 2), (ax + length, ay + t / 2, ZC + dz + d / 2), bar_skin(length, t, d, mat, tipward),
+        self.m.box("root", (ax, ay - t / 2, ZC + dz - d / 2), (ax + length, ay + t / 2, ZC + dz + d / 2), bar_skin(length, t, d, mat, tipward, self.trim),
                    rot=(0, 0, ang), origin=(ax, ay, ZC + dz), name=f"bar{self.n}")
 
     def taper(self, a, b, sizes, mat, tipward=0.0):
@@ -111,7 +117,7 @@ class Wing:
     def block(self, p, size, mat, turn=0.0, dz=0.0):
         x, y = self.u(p)
         self.n += 1
-        self.m.box("root", (x - size / 2, y - size / 2, ZC + dz - size / 2), (x + size / 2, y + size / 2, ZC + dz + size / 2), bar_skin(size, size, size, mat),
+        self.m.box("root", (x - size / 2, y - size / 2, ZC + dz - size / 2), (x + size / 2, y + size / 2, ZC + dz + size / 2), bar_skin(size, size, size, mat, trim=self.trim),
                    rot=(0, 0, turn), origin=(x, y, ZC + dz), name=f"block{self.n}")
 
     def spike(self, p, direction, length, t, mat):
@@ -264,14 +270,6 @@ def shade():
                    g["hinge"], g["elbow"], g["wrist"], g["fingers"], g["inner"], [5.0, 4.5, 4.0, 3.5], veins=1, k=0.6, v=(0.08, 1.0), canvas=(48, 44))
 
 
-# 3. royal: the dragon's skeleton in ivory with gold joints and claws, a sapphire skin from navy to bright blue
-def royal():
-    g = on(DRAGON, (3, 26))
-    return skinned("royal", "Royal Wings", "Sapphire skin, navy at the arm and bright at the edge, on an ivory frame with gold joints and claws.", "#f2cc5c",
-                   ["#0a1038", "#0e1a56", "#142676", "#1c3696", "#2a4ab4", "#3e64d0", "#5c84e6", "#86a8f4"], ["#8a8478", "#b8b2a2", "#e0dccc", "#fbf8ec"], GOLD,
-                   g["hinge"], g["elbow"], g["wrist"], g["fingers"], g["inner"], [4.5, 4.5, 4.0], veins=1, k=0.9, v=(0.08, 1.0), joint_ramp=GOLD, canvas=(52, 54))
-
-
 # 4. wyvern: the dragon's arm with four fingers, deeper scallops, a moss-green skin, horns on elbow and wrist
 def wyvern():
     g = on(DRAGON, (3, 26), fingers=[[(17.8, 11.6), (25.6, 8.2)], [(17.6, 5.6), (24.8, -1.6)], [(15.0, 0.6), (20.0, -9.6)], [(11.8, -1.8), (12.4, -14.0)]])
@@ -316,7 +314,7 @@ def plumage(c, arm, keys, n, frac=1.0, width=1.0, v=(0.7, 0.95), shape="vane", s
 
 
 def feathered(id, name, description, accent, ramp, outline, frame_ramp, joint_ramp, hinge, elbow, wrist, hand, keys, canvas, counts=(15, 13, 12, 11),
-              v=(0.62, 0.92), cv=((0.72, 0.96), (0.8, 1.0), (0.86, 1.0)), shape="vane", jitter=0.04, k=0.7, bars=None):
+              v=(0.62, 0.92), cv=((0.72, 0.96), (0.8, 1.0), (0.86, 1.0)), shape="vane", jitter=0.04, k=0.7, bars=None, trim=None):
     """A feathered wing: long primaries fanning from the hand, medium secondaries along the forearm, short ones at
     the shoulder; three rows of coverts, each on its own plane a little in front of the last and tucked under the
     one above; the slim cuboid arm runs along the leading edge."""
@@ -334,6 +332,12 @@ def feathered(id, name, description, accent, ramp, outline, frame_ramp, joint_ra
     t2.add(Canvas.shift(t3.opaque(), 0, 2) | Canvas.shift(t3.opaque(), 0, 1), -0.16)
     t1.add(Canvas.shift(t2.opaque(), 0, 2) | Canvas.shift(t2.opaque(), 0, 1), -0.16)
     w.surface([(t1, 0.0), (t2, 0.35), (t3, 0.7)], mats)
+    if trim:
+        # no joint blocks: the joints are as thick as the arm, a gold line runs along its leading edge
+        w.trim = Mat(trim, None, dither=0.0)
+        w.arm(FR, FR, k, blocks=(2.7, 2.3, 1.95))
+        w.taper(wrist, hand, (1.8 * k, 1.4 * k), FR)
+        return m
     w.arm(FR, JO, k)
     w.taper(wrist, hand, (1.8 * k, 1.4 * k), FR)
     w.block(hand, 1.9 * k, JO)
@@ -346,13 +350,13 @@ def bird(hinge, reach=1.0):
     return hinge, ref(hinge, 4.2 * reach, 4.6 * reach), ref(hinge, 9.0 * reach, 7.6 * reach), ref(hinge, 15.2 * reach, 4.6 * reach)
 
 
-# 5. angel: arm out and a little up, long primaries sweeping down and out from the hand, the bulk beside the shoulders
+# 5. angel: a clean white arm with a gold line, out and a little up, long primaries sweeping down and out from the hand, the bulk beside the shoulders
 def seraph():
-    return feathered("seraph", "Seraph Wings", "White flight feathers laid like roof tiles under three rows of coverts, a gold block on every joint.", "#f2d27a",
+    return feathered("seraph", "Seraph Wings", "White flight feathers laid like roof tiles under three rows of coverts, a fine gold line along the arm.", "#f2d27a",
                      ["#6878b4", "#8f9fd2", "#b4c1ea", "#d6dff6", "#eef2fc", "#ffffff"], "#5a6aa6", ["#8f93a8", "#bfc4d6", "#e6e9f2", "#ffffff"], GOLD,
                      *bird((3, 17)),
                      [(0.0, 36, 26, 5.4), (0.2, 56, 27, 5.6), (0.4, 77, 26, 5.6), (0.6, 89, 23, 5.4), (0.78, 95, 20, 5.2), (1.0, 101, 15, 4.6)],
-                     canvas=(54, 36))
+                     canvas=(54, 36), trim=GOLD)
 
 
 # 6. fallen: the same arm held lower, slim pointed quills hanging long, near-black with a steel-blue sheen
@@ -422,21 +426,4 @@ def pixie():
                   [(h, ref(h, 19.5, 12.5), 17.0, "teardrop", 0.06), ((h[0] + 1, h[1] + 1), ref(h, 11.5, -10.5), 14.0, "petal", -0.04)], canvas=(44, 54), flutter=(0.16, 3.2))
 
 
-# 10. luna: a moth - broad pale-green upper wing with a plum leading edge and an eye spot, a rounder lower wing
-def luna():
-    h = (3, 28)
-
-    def marks(c, n, mk, t, s, base, tip):
-        if n == 0:
-            c.put(mk & (s > 0.5) & (t > 0.08), 1, 0.3 + 0.3 * t)
-        e = lerp(base, tip, 0.56 if n == 0 else 0.42)
-        c.put(c.ellipse(e[0], e[1], 3.2) & c.erode(mk, 2), 1, 0.3)
-        c.put(c.ellipse(e[0], e[1], 2.2) & c.erode(mk, 2), 1, 0.95)
-        c.put(c.ellipse(e[0], e[1], 1.0) & mk, 1, 0.0)
-    marks.ramp = ["#2a0e26", "#5e2050", "#96407c", "#c878a8", "#f0c8d8", "#fff4e0"]
-    return insect("luna", "Luna Wings", "A moon moth: broad pale-green wings with a plum leading edge and one eye spot each.", "#b4f0a0",
-                  ["#3c7a4c", "#56985c", "#74b470", "#94cc88", "#b4e0a2", "#d2f0c0", "#effce0"], "#2c5a3a", ["#2c5a3a", "#3c7a4c", "#56985c", "#74b470"],
-                  [(h, ref(h, 22.0, 10.0), 20.0, "teardrop", 0.1), ((h[0] + 1, h[1] + 1), ref(h, 13.0, -12.0), 17.0, "teardrop", -0.06)], canvas=(46, 54), marks=marks, flutter=(0.12, 1.6))
-
-
-ALL = [seraph, fallen, falcon, firebird, skeletal, shade, royal, wyvern, pixie, luna]
+ALL = [seraph, fallen, falcon, firebird, skeletal, shade, wyvern, pixie]

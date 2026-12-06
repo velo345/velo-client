@@ -89,7 +89,7 @@
 			"id": "blockcraft",
 			"name": "Blockcraft",
 			"tag": "HANDCRAFTED COLLECTION",
-			"description": "Ten natural wings built block by block: bird, bat, dragon and moth, each on a frame of real cuboids."
+			"description": "Natural wings built block by block: bird, bat, dragon and fairy, each on a frame of real cuboids."
 		}
 	],
 	"items": [
@@ -3921,7 +3921,7 @@
 			"id": "wings_seraph",
 			"type": "wings",
 			"name": "Seraph Wings",
-			"description": "White flight feathers laid like roof tiles under three rows of coverts, a gold block on every joint.",
+			"description": "White flight feathers laid like roof tiles under three rows of coverts, a fine gold line along the arm.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
@@ -4020,23 +4020,6 @@
 			}
 		},
 		{
-			"id": "wings_royal",
-			"type": "wings",
-			"name": "Royal Wings",
-			"description": "Sapphire skin, navy at the arm and bright at the edge, on an ivory frame with gold joints and claws.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#f2cc5c",
-			"style": "bat",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/royal.vmesh",
-				"texture": "wings/royal.png",
-				"preview": "wings/royal_preview.png"
-			}
-		},
-		{
 			"id": "wings_falcon",
 			"type": "wings",
 			"name": "Falcon Wings",
@@ -4068,23 +4051,6 @@
 				"mesh": "wings/wyvern.vmesh",
 				"texture": "wings/wyvern.png",
 				"preview": "wings/wyvern_preview.png"
-			}
-		},
-		{
-			"id": "wings_luna",
-			"type": "wings",
-			"name": "Luna Wings",
-			"description": "A moon moth: broad pale-green wings with a plum leading edge and one eye spot each.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#b4f0a0",
-			"style": "feathered",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/luna.vmesh",
-				"texture": "wings/luna.png",
-				"preview": "wings/luna_preview.png"
 			}
 		},
 		{
