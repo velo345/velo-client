@@ -38,12 +38,12 @@ pub mod aura {
             "lucky" => Kind::LUCKY,
             "payday" => Kind::PAYDAY,
             "cosmos" => Kind::COSMOS,
-            "lovebit" => Kind::LOVEBIT,
-            "thunderhead" => Kind::THUNDER,
             "runes" => Kind::RUNES,
-            "firecrown" => Kind::FIRECROWN,
-            "chiptune" => Kind::CHIPTUNE,
             "toxic" => Kind::TOXIC,
+            "stacker" => Kind::STACKER,
+            "satellite" => Kind::SATELLITE,
+            "cranes" => Kind::CRANES,
+            "isles" => Kind::ISLES,
             _ => return None,
         })
     }

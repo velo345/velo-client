@@ -82,12 +82,12 @@ const AURAS: [(&str, [i32; 2]); 37] = [
     ("lucky", [0xFFD23F, 0xC9B0FF]),
     ("payday", [0xA6EE9A, 0x3FBF5F]),
     ("cosmos", [0xFFE9A8, 0x8C7BFF]),
-    ("lovebit", [0xFF8FC0, 0xFF2D55]),
-    ("thunderhead", [0xF2F6FF, 0x5C8CFF]),
     ("runes", [0x9CFBFF, 0xC77DFF]),
-    ("firecrown", [0xFFD23F, 0xFF5A1A]),
-    ("chiptune", [0x3FF0FF, 0xFF4FD8]),
     ("toxic", [0xB6FF4D, 0x3FBF2E]),
+    ("stacker", [0x35D6F2, 0xF7D038]),
+    ("satellite", [0x7FE3FF, 0x2F6BD9]),
+    ("cranes", [0xFFFFFF, 0xFFC2D9]),
+    ("isles", [0x6CC24A, 0x3F9E3A]),
 ];
 
 const KILL_FX: [(&str, [i32; 2]); 15] = [

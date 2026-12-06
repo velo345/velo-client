@@ -24,7 +24,7 @@ public final class AuraManager {
 	public static final List<String> IDS = List.of("orbit", "ember", "frost", "void", "storm", "matrix", "inferno", "bloom", "heartbeat", "aurora", "hologram", "festive",
 			"seraph", "sakura", "galaxy", "crystal", "soul", "butterfly", "bass", "firework", "dragon", "ribbon",
 			"raincloud", "koi", "blades", "lantern", "chrono", "pyjama", "lucky",
-			"payday", "cosmos", "lovebit", "thunderhead", "runes", "firecrown", "chiptune", "toxic");
+			"payday", "cosmos", "runes", "toxic", "stacker", "satellite", "cranes", "isles");
 
 	public record AuraType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -74,12 +74,12 @@ public final class AuraManager {
 			Map.entry("lucky", new String[] {"Lucky", "LuckySMP's lucky blocks circle you and pop in showers of spinning gold coins, gold dust rising over a golden glow."}),
 			Map.entry("payday", new String[] {"Payday", "Banknotes flutter down around you, turning over as they fall, while a few more wind round you - chunky pixel bills, nothing else."}),
 			Map.entry("cosmos", new String[] {"Pixel Cosmos", "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a ringed planet passes overhead."}),
-			Map.entry("lovebit", new String[] {"8-Bit Love", "Pixel hearts wind up around you, beating, and pop into little blocks over your head."}),
-			Map.entry("thunderhead", new String[] {"Thunderhead", "A small dark storm cloud built of slabs hangs over your head, thin rain falls from it and now and then a little bolt flashes down onto your head."}),
 			Map.entry("runes", new String[] {"Arcane Runes", "Four runes circle you at chest height, motes of light stream in from all around and a rune circle lights up at your feet, sign after sign."}),
-			Map.entry("firecrown", new String[] {"Fire Crown", "A crown of pixel flames burns on a band of gold blocks round your head, ember cubes tumble up and small fires dance at your feet."}),
-			Map.entry("chiptune", new String[] {"Chiptune", "A record wobbles over your head, pixel notes hop down around you and a ring of little equalizer blocks jumps at your feet."}),
-			Map.entry("toxic", new String[] {"Toxic Slime", "Little slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles that bubble."}));
+			Map.entry("toxic", new String[] {"Toxic Slime", "Little slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles behind."}),
+			Map.entry("stacker", new String[] {"Stacker", "Pieces of four blocks wind round you, turning in quarter steps - one after another they come apart into their blocks and snap back together."}),
+			Map.entry("satellite", new String[] {"Satellite", "A little satellite built of blocks circles you on a tilted orbit, solar panels out and a light blinking, while a small probe goes the other way - both leave a dotted trail."}),
+			Map.entry("cranes", new String[] {"Paper Cranes", "Folded paper cranes glide round you at different heights, two each way, their wings beating."}),
+			Map.entry("isles", new String[] {"Sky Isles", "Tiny floating islands bob round your feet - grass on earth on a tip of stone, with trees, flowers and a boulder - and crumbs of earth fall from them."}));
 
 	private static boolean loaded;
 	private static String equippedId;
