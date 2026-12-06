@@ -30,6 +30,7 @@ DELAY_MS = 60
 SCENES = [
     "alpine_dawn", "moon_pagoda", "neon_alley", "coral_deep", "ember_peak",
     "aurora_cabin", "oasis_night", "sky_isles", "lantern_path", "orbital_view",
+    "viaduct_express", "wizard_tower", "canyon_bridge", "savanna_gold", "ice_cave",
 ]
 
 

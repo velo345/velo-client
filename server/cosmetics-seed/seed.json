@@ -35,7 +35,7 @@
 			"id": "pixel_worlds",
 			"name": "Pixel Worlds",
 			"tag": "CLOAK COLLECTION",
-			"description": "Ten small worlds in hand-set pixel art, each one alive: water shimmers, lanterns flicker, snow, petals and embers fall."
+			"description": "Fifteen small worlds in hand-set pixel art, each one alive: water shimmers, lanterns flicker, snow, petals and embers fall."
 		},
 		{
 			"id": "pixel_classics",
@@ -1934,6 +1934,71 @@
 			}
 		},
 		{
+			"id": "cape_viaduct_express",
+			"type": "cape",
+			"name": "Viaduct Express",
+			"description": "A red steam train crossing a stone viaduct high over a river valley - smoke trailing, wheels turning, snow peaks behind.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#d8483c",
+			"files": {
+				"gif": "capes/viaduct_express.gif"
+			}
+		},
+		{
+			"id": "cape_wizard_tower",
+			"type": "cape",
+			"name": "Wizard Tower",
+			"description": "A crooked tower on a hill under a sky that draws its own constellation - green smoke from the chimney, lanterns, an owl, fireflies.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#7fe0a0",
+			"files": {
+				"gif": "capes/wizard_tower.gif"
+			}
+		},
+		{
+			"id": "cape_canyon_bridge",
+			"type": "cape",
+			"name": "Canyon Bridge",
+			"description": "A rope bridge between red rock walls at sunset - a traveller with a lamp crosses, an eagle circles, the river glints far below.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#f08a3c",
+			"files": {
+				"gif": "capes/canyon_bridge.gif"
+			}
+		},
+		{
+			"id": "cape_savanna_gold",
+			"type": "cape",
+			"name": "Savanna Gold",
+			"description": "Golden hour on the savanna: a huge low sun behind an acacia, giraffes walking past, birds drifting, grass moving in the wind.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#f7b53a",
+			"files": {
+				"gif": "capes/savanna_gold.gif"
+			}
+		},
+		{
+			"id": "cape_ice_cave",
+			"type": "cape",
+			"name": "Ice Cave",
+			"description": "Looking out of an ice cave over a frozen lake - icicles drip, crystals glint, an explorer's lamp mirrors in the ice.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#7fd6f2",
+			"files": {
+				"gif": "capes/ice_cave.gif"
+			}
+		},
+		{
 			"id": "cape_velo_starfield",
 			"type": "cape",
 			"name": "Velo Starfield",
@@ -2061,6 +2126,45 @@
 			"accent": "#bfeee0",
 			"files": {
 				"gif": "capes/classic_summit.gif"
+			}
+		},
+		{
+			"id": "cape_classic_anchor",
+			"type": "cape",
+			"name": "Anchor",
+			"description": "Classic low-res style: a pale steel anchor on deep navy - it swings on its chain, bubbles rise, a glint runs over it.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#c9d3ea",
+			"files": {
+				"gif": "capes/classic_anchor.gif"
+			}
+		},
+		{
+			"id": "cape_classic_key",
+			"type": "cape",
+			"name": "Key",
+			"description": "Classic low-res style: a golden key on dark plum - it floats up and down, a sparkle opens at the bow, dust drifts past.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#f7c088",
+			"files": {
+				"gif": "capes/classic_key.gif"
+			}
+		},
+		{
+			"id": "cape_classic_leaf",
+			"type": "cape",
+			"name": "Leaf",
+			"description": "Classic low-res style: a bright green leaf on dark earth - it rocks gently, a dew drop runs down the midrib and falls.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#a6f070",
+			"files": {
+				"gif": "capes/classic_leaf.gif"
 			}
 		},
 		{

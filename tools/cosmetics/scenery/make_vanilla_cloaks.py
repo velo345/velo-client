@@ -221,7 +221,78 @@ def summit(t, f):
     return trim(img, cfg, t)
 
 
-CLOAKS = {"classic_compass": compass, "classic_ember": ember, "classic_tide": tide, "classic_crescent": crescent, "classic_summit": summit}
+def sweep(img, full, t, turns=2, slope=1.0):
+    """A white glint that crosses the emblem."""
+    s_ = -6 + ((t * turns) % 1) * 46
+    img[full & (np.abs(XX * slope + YY - s_) < 1.3)] = hx("#ffffff")
+
+
+def anchor(t, f):
+    cfg = dict(bg=["#08080f", "#10101c", "#1a1a2c"], band=["#3a3f66", "#6a72a8"])
+    sym, m = grid(["..ooo..", "..o.o..", "..ooo..", ".wwwww.", "...w...", "w..w..w", "ww.w.ww", ".wwwww."],
+                  {"o": "#a8b8d0", "w": "#e4ecf6"})
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 9.5, 14, "#a8c0ff", 9.5 + 1.5 * pulse, 0.22 + 0.24 * pulse)
+    img = motes(img, t, "#cfe0ff", 9, 41)                              # bubbles rising
+    x0 = 3 + int(round(0.9 * math.sin(TAU * t)))                       # it hangs and swings one pixel either way
+    full = stamp(img, sym, m, x0, 6, 1 + 0.05 * pulse)
+    for dx, dy in ((0, 17), (13, 17)):                                 # darker flukes' undersides (fine pixels)
+        img[dy + 6 - 6 + 0, min(W - 2, x0 + dx)] = hx("#8fa0bc")
+    for y in range(1, 6):                                              # the chain it hangs from
+        img[y, x0 + 6 + (y % 2)] = hx("#8fa0bc")
+    sweep(img, full, t)
+    return trim(img, cfg, t)
+
+
+def key(t, f):
+    cfg = dict(bg=["#120510", "#200a1a", "#321026"], band=["#6a1e4a", "#b03a78"])
+    sym, m = grid([".ggg.", "g...g", "g...g", ".ggg.", "..g..", "..g..", "..gd.", "..g..", "..gd."],
+                  {"g": "#ffc890", "d": "#c8824a"})
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 9.5, 9, "#ff9ac0", 8.5 + 1.5 * pulse, 0.26 + 0.26 * pulse)
+    img = motes(img, t, "#ffd0e4", 7, 52, down=True)
+    y0 = 4 + int(round(0.9 * math.sin(TAU * t * 2)))                   # floats up and down
+    full = stamp(img, sym, m, 5, y0, 1 + 0.06 * pulse)
+    for x, y in ((6, 1), (13, 1), (7, 6), (12, 6)):                    # fine pixels: the bow's inner shade
+        img[y0 + y, x] = hx("#c8824a")
+    sweep(img, full, t)
+    # a sparkle at the bow that opens into a cross on its beat
+    u = (t * 2 + 0.3) % 1
+    if u < 0.3:
+        b = math.sin(math.pi * u / 0.3)
+        img[y0 + 1, 15] = hx("#ffffff")
+        if b > 0.5:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                img[y0 + 1 + dy, 15 + dx] = img[y0 + 1 + dy, 15 + dx] * 0.4 + hx("#ffd0e4") * 0.6
+    return trim(img, cfg, t)
+
+
+def leaf(t, f):
+    cfg = dict(bg=["#0a0a04", "#141408", "#20200c"], band=["#4a3a14", "#8a6e24"])
+    lean = (0, 1, 0, -1)[(f // 12) % 4]
+    sym, m = grid(["....llll", "..llLLLl", ".lLLLLsl", ".lLLLsLl", "lLLLsLLl", "lLLsLLl.", "lLsLll..", "ssll...."],
+                  {"l": "#3f9a34", "L": "#a8f070", "s": "#2f7a2c"})
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 9.5, 13, "#c8ff8a", 9.5 + 1.5 * pulse, 0.24 + 0.24 * pulse)
+    img = motes(img, t, "#e8ffb0", 9, 63)
+    x0, y0 = 2, 5
+    x0 += lean                                                         # the whole leaf rocks one pixel either way
+    full = stamp(img, sym, m, x0, y0, 1 + 0.06 * pulse)
+    for k in range(3):                                                 # side veins, fine pixels
+        img[y0 + 4 + k * 3, x0 + 9 - k * 2] = hx("#3f9a34")
+        img[y0 + 8 + k * 2, x0 + 13 - k * 3] = hx("#3f9a34")
+    # a dew drop runs down the midrib and falls from the stalk
+    u = (t * 2) % 1
+    if u < 0.6:
+        k = u / 0.6
+        img[int(round(y0 + 5 + k * 9)), int(round(x0 + 12 - k * 9))] = hx("#ffffff")
+    elif u < 0.9:
+        img[min(24, y0 + 16 + int((u - 0.6) / 0.3 * 7)), x0 + 1] = hx("#d8fff0")
+    return trim(img, cfg, t)
+
+
+CLOAKS = {"classic_compass": compass, "classic_ember": ember, "classic_tide": tide, "classic_crescent": crescent, "classic_summit": summit,
+          "classic_anchor": anchor, "classic_key": key, "classic_leaf": leaf}
 
 
 def render(name):
