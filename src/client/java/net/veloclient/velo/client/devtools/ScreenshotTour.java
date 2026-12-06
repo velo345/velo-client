@@ -92,6 +92,7 @@ public final class ScreenshotTour {
 	}
 
 	private static int menuTicks;
+	private static int promptTicks;
 
 	/** Runs while whatever screen it opened is up (the title-screen check in {@link #bootTick} no longer holds). */
 	private static void bootMenus(MinecraftClient client) {
@@ -130,6 +131,17 @@ public final class ScreenshotTour {
 		if (BOOT && !bootDone && client.player == null) {
 			bootTick(client);
 			return;
+		}
+		if (BOOT && bootDone && client.player == null && ++promptTicks % 40 == 0 && net.veloclient.velo.client.util.ClientCompat.currentScreen() != null) {
+			// an older world on a newer game asks for a backup first, then whether to join after the upgrade (26.1 opening
+			// the 1.21.11 bench world): skip the backup, join
+			for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+				if (child instanceof net.minecraft.client.gui.widget.ClickableWidget w
+						&& (w.getMessage().getString().equals("I know what I'm doing!") || w.getMessage().getString().equals("Yes"))) {
+					clickButton(client, w.getMessage().getString());
+					break;
+				}
+			}
 		}
 		if (client.player == null || client.world == null) {
 			return;
@@ -325,7 +337,7 @@ public final class ScreenshotTour {
 		/*screen.mouseClicked(x, y, 0);
 		*///?} else if >=1.21.10 && <26.1 {
 		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
-		//?} else if >=26.2 {
+		//?} else if >=26.1 {
 		/*screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
 		*///?}
 	}
@@ -663,9 +675,17 @@ public final class ScreenshotTour {
 						setChoice("shader-packs", "Pack", pack.trim());
 						VeloClient.LOGGER.info("TOURPACK {}", pack.trim());
 					}});
-					steps.add(new Object[] {wait, (Runnable) () -> shot(client, "pack-" + pack.trim() + "-noon")});
+					steps.add(new Object[] {wait, (Runnable) () -> {
+						// below 26.2 the tour can't capture: the session script shoots the screen on this line
+						VeloClient.LOGGER.info("TOURSHOT pack-{}-noon", pack.trim());
+						shot(client, "pack-" + pack.trim() + "-noon");
+					}});
 					steps.add(new Object[] {1, (Runnable) () -> serverCommands(client, "time set 12600")});
-					steps.add(new Object[] {80, (Runnable) () -> shot(client, "pack-" + pack.trim() + "-dusk")});
+					steps.add(new Object[] {80, (Runnable) () -> {
+						// below 26.2 the tour can't capture: the session script shoots the screen on this line
+						VeloClient.LOGGER.info("TOURSHOT pack-{}-dusk", pack.trim());
+						shot(client, "pack-" + pack.trim() + "-dusk");
+					}});
 				}
 				steps.add(new Object[] {1, (Runnable) () -> {
 					setChoice("shader-packs", "Pack", "None");
