@@ -25,19 +25,19 @@ SEED = bb2vmesh.SEED
 def card(id, name, quads, out, scale):
     halves, mode = render.load(SEED / "wings" / f"{id}.vmesh", scale)
     tex = np.array(Image.open(SEED / "wings" / f"{id}.png").convert("RGBA"))
-    back, _ = render.draw(halves, mode, tex, size=(560, 560), yaw=0, pitch=6, zoom=190, centre=(0, 0.5), seconds=1.0)
-    side, _ = render.draw(halves, mode, tex, size=(440, 560), yaw=42, pitch=12, zoom=190, centre=(0, 0.5), seconds=1.0)
-    flap, _ = render.draw(halves, mode, tex, size=(440, 560), yaw=-28, pitch=10, zoom=175, centre=(0, 0.5), seconds=2.3,
-                          sweep=0.7, lift=0.12, bend=0.14, writhe=0.6)
-    sheet = Image.new("RGB", (560 + 440 + 440, 600), (17, 18, 24))
+    back, _ = render.draw(halves, mode, tex, size=(520, 560), yaw=0, pitch=6, zoom=230, centre=(0, 0.5), seconds=1.0)
+    side, _ = render.draw(halves, mode, tex, size=(460, 560), yaw=48, pitch=14, zoom=230, centre=(0, 0.5), seconds=1.0)
+    # close from the side and above: the frame's thickness
+    flap, _ = render.draw(halves, mode, tex, size=(460, 560), yaw=66, pitch=30, zoom=330, centre=(0.05, 0.38), seconds=1.0, sweep=0.6)
+    sheet = Image.new("RGB", (520 + 460 + 460, 600), (17, 18, 24))
     sheet.paste(back, (0, 40))
-    sheet.paste(side, (560, 40))
-    sheet.paste(flap, (1000, 40))
+    sheet.paste(side, (520, 40))
+    sheet.paste(flap, (980, 40))
     d = ImageDraw.Draw(sheet)
-    d.text((16, 12), f"{name}   -   {quads} quads   -   back / three-quarter / mid-flap", fill=(230, 232, 240))
+    d.text((16, 12), f"{name}   -   {quads} quads   -   back / three-quarter / close side view", fill=(230, 232, 240))
     sheet.save(out / f"{id}.png")
     # the catalog thumbnail: 3/4 from behind, no figure, see-through background
-    img, a = render.draw(halves, mode, tex, size=(384, 288), yaw=28, pitch=12, zoom=150, centre=(0, 0.42), seconds=1.0, figure=False,
+    img, a = render.draw(halves, mode, tex, size=(384, 288), yaw=28, pitch=12, zoom=190, centre=(0, 0.42), seconds=1.0, figure=False,
                          background=(0, 0, 0), glow_boost=False)
     img.putalpha(a)
     img.save(SEED / "wings" / f"{id}_preview.png", optimize=True)
@@ -53,9 +53,9 @@ def main():
     MODELS.mkdir(exist_ok=True)
     cards = []
     for make in designs.ALL:
-        if args and make.__name__ not in args:
-            continue
         m = make()
+        if args and m.id not in args:
+            continue
         if "--no-models" not in sys.argv:
             m.write(MODELS)
         halves, mode, texture, rig = bb2vmesh.convert(MODELS / f"{m.id}.bbmodel")
@@ -67,12 +67,12 @@ def main():
         cards.append(card(m.id, m.name, quads, out, rig.get("scale", 1.0)))
         print(f"{m.id}: {quads} quads")
     if not args and cards:
-        thumbs = [c.crop((0, 0, 1000, 600)).resize((700, 420), Image.LANCZOS) for c in cards]
+        thumbs = [c.resize((960, 400), Image.LANCZOS) for c in cards]
         cols = 2
         rows = (len(thumbs) + cols - 1) // cols
-        sheet = Image.new("RGB", (cols * 700, rows * 420), (17, 18, 24))
+        sheet = Image.new("RGB", (cols * 960, rows * 400), (17, 18, 24))
         for i, t in enumerate(thumbs):
-            sheet.paste(t, (i % cols * 700, i // cols * 420))
+            sheet.paste(t, (i % cols * 960, i // cols * 400))
         sheet.save(out / "contact_sheet.png")
 
 

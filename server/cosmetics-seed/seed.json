@@ -77,7 +77,7 @@
 			"id": "blockcraft",
 			"name": "Blockcraft",
 			"tag": "HANDCRAFTED COLLECTION",
-			"description": "Ten pairs built block by block and painted pixel by pixel - folding wing joints, trailing tips and glowing accents."
+			"description": "Ten kinds of wing built block by block: a frame of real bone, branch or steel with skin, feathers or leaves stretched over it, folding at the elbow and the wrist."
 		}
 	],
 	"items": [
@@ -779,7 +779,7 @@
 			"id": "aura_thunderhead",
 			"type": "aura",
 			"name": "Thunderhead",
-			"description": "A storm cloud built of blocks hangs over your head, raining little blocks - and every few seconds a pixel lightning bolt strikes beside you.",
+			"description": "A dark storm cloud built of blocks hangs over your head, thin rain falls from it and now and then a forked pixel bolt flashes down around your head.",
 			"price": 2100,
 			"status": "testing",
 			"collection": "auras",
@@ -823,7 +823,7 @@
 			"id": "aura_toxic",
 			"type": "aura",
 			"name": "Toxic Slime",
-			"description": "Slime cubes hop around you and squash flat where they land, goo drips from above your head and bubbles rise from the puddles.",
+			"description": "Slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles that bubble.",
 			"price": 1800,
 			"status": "testing",
 			"collection": "auras",
@@ -3452,33 +3452,50 @@
 			}
 		},
 		{
-			"id": "wings_fiend",
+			"id": "wings_hellbat",
 			"type": "wings",
-			"name": "Fiend Wings",
-			"description": "Torn crimson membrane stretched over charcoal bone, ember veins still burning.",
+			"name": "Hellbat Wings",
+			"description": "Three long fingers of black bone, blood-red skin torn deep between them.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
-			"accent": "#ff5a2a",
+			"accent": "#c22a2a",
 			"style": "bat",
-			"scale": 0.74,
+			"scale": 0.64,
 			"files": {
-				"mesh": "wings/fiend.vmesh",
-				"texture": "wings/fiend.png",
-				"preview": "wings/fiend_preview.png"
+				"mesh": "wings/hellbat.vmesh",
+				"texture": "wings/hellbat.png",
+				"preview": "wings/hellbat_preview.png"
+			}
+		},
+		{
+			"id": "wings_drake",
+			"type": "wings",
+			"name": "Drake Wings",
+			"description": "A broad amber sail on a thick scaled arm, horns all along it.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#e8a23a",
+			"style": "bat",
+			"scale": 0.64,
+			"files": {
+				"mesh": "wings/drake.vmesh",
+				"texture": "wings/drake.png",
+				"preview": "wings/drake_preview.png"
 			}
 		},
 		{
 			"id": "wings_seraph",
 			"type": "wings",
 			"name": "Seraph Wings",
-			"description": "Row over row of white feathers under a band of gold that never stops shining.",
+			"description": "Clean white flight feathers under two rows of coverts on a white-and-gold arm.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
-			"accent": "#ffd66b",
+			"accent": "#f2d27a",
 			"style": "feathered",
-			"scale": 0.74,
+			"scale": 0.64,
 			"files": {
 				"mesh": "wings/seraph.vmesh",
 				"texture": "wings/seraph.png",
@@ -3486,139 +3503,122 @@
 			}
 		},
 		{
-			"id": "wings_afterburner",
+			"id": "wings_fallen",
 			"type": "wings",
-			"name": "Afterburner Wings",
-			"description": "White armour plates fanning off a thruster hub, cyan burn in every seam.",
+			"name": "Fallen Wings",
+			"description": "Black feathers hanging heavy from a low shoulder, the tips ragged and uneven.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
-			"accent": "#4fe3ff",
-			"style": "crystal",
-			"scale": 0.74,
-			"files": {
-				"mesh": "wings/afterburner.vmesh",
-				"texture": "wings/afterburner.png",
-				"preview": "wings/afterburner_preview.png"
-			}
-		},
-		{
-			"id": "wings_prism",
-			"type": "wings",
-			"name": "Prism Wings",
-			"description": "Cut crystal fanned out from a single core, light running along every ridge.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#9f7bff",
-			"style": "crystal",
-			"scale": 0.74,
-			"files": {
-				"mesh": "wings/prism.vmesh",
-				"texture": "wings/prism.png",
-				"preview": "wings/prism_preview.png"
-			}
-		},
-		{
-			"id": "wings_wyvern",
-			"type": "wings",
-			"name": "Wyvern Wings",
-			"description": "An amber sail on emerald scale, a horn at the end of every spar.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#f0b040",
-			"style": "bat",
-			"scale": 0.74,
-			"files": {
-				"mesh": "wings/wyvern.vmesh",
-				"texture": "wings/wyvern.png",
-				"preview": "wings/wyvern_preview.png"
-			}
-		},
-		{
-			"id": "wings_glimmer",
-			"type": "wings",
-			"name": "Glimmer Wings",
-			"description": "Fae glass in a dark frame - violet at the root, mint at the rim, a row of lights on the edge.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#7ff0d8",
+			"accent": "#5a5f78",
 			"style": "feathered",
-			"scale": 0.74,
+			"scale": 0.64,
 			"files": {
-				"mesh": "wings/glimmer.vmesh",
-				"texture": "wings/glimmer.png",
-				"preview": "wings/glimmer_preview.png"
+				"mesh": "wings/fallen.vmesh",
+				"texture": "wings/fallen.png",
+				"preview": "wings/fallen_preview.png"
 			}
 		},
 		{
-			"id": "wings_fracture",
+			"id": "wings_skeletal",
 			"type": "wings",
-			"name": "Fracture Wings",
-			"description": "A wing that broke and never fell: void slabs adrift around a rift, light bleeding through the cracks.",
+			"name": "Skeletal Wings",
+			"description": "What is left of a wing: bleached bone and a few grey rags of skin.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
-			"accent": "#c04bff",
-			"style": "crystal",
-			"scale": 0.74,
+			"accent": "#d8d2c0",
+			"style": "bat",
+			"scale": 0.64,
 			"files": {
-				"mesh": "wings/fracture.vmesh",
-				"texture": "wings/fracture.png",
-				"preview": "wings/fracture_preview.png"
+				"mesh": "wings/skeletal.vmesh",
+				"texture": "wings/skeletal.png",
+				"preview": "wings/skeletal_preview.png"
 			}
 		},
 		{
-			"id": "wings_inferno",
+			"id": "wings_ironclad",
 			"type": "wings",
-			"name": "Inferno Wings",
-			"description": "A charred arm and nothing on it but fire - every tongue burning from white heart to red edge.",
+			"name": "Ironclad Wings",
+			"description": "Steel struts, four riveted blades and one orange stripe. Built, not grown.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#ff8a2a",
+			"style": "crystal",
+			"scale": 0.64,
+			"files": {
+				"mesh": "wings/ironclad.vmesh",
+				"texture": "wings/ironclad.png",
+				"preview": "wings/ironclad_preview.png"
+			}
+		},
+		{
+			"id": "wings_pixie",
+			"type": "wings",
+			"name": "Pixie Wings",
+			"description": "Two soft lobes a side, thin as breath, on a single fine vein each.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#b8f0e0",
+			"style": "feathered",
+			"scale": 0.64,
+			"files": {
+				"mesh": "wings/pixie.vmesh",
+				"texture": "wings/pixie.png",
+				"preview": "wings/pixie_preview.png"
+			}
+		},
+		{
+			"id": "wings_rime",
+			"type": "wings",
+			"name": "Rime Wings",
+			"description": "Straight spars of frost and panes of cut ice between them. Not one curve.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#8fd8ff",
+			"style": "crystal",
+			"scale": 0.64,
+			"files": {
+				"mesh": "wings/rime.vmesh",
+				"texture": "wings/rime.png",
+				"preview": "wings/rime_preview.png"
+			}
+		},
+		{
+			"id": "wings_grove",
+			"type": "wings",
+			"name": "Grove Wings",
+			"description": "A bent branch, a handful of twigs and a leaf on every one.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#6fcf5a",
+			"style": "feathered",
+			"scale": 0.64,
+			"files": {
+				"mesh": "wings/grove.vmesh",
+				"texture": "wings/grove.png",
+				"preview": "wings/grove_preview.png"
+			}
+		},
+		{
+			"id": "wings_firebird",
+			"type": "wings",
+			"name": "Firebird Wings",
+			"description": "Feathers the colour of a fire from heart to edge, swept up high with two long plumes trailing.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
 			"accent": "#ff8a1a",
 			"style": "feathered",
-			"scale": 0.74,
+			"scale": 0.64,
 			"files": {
-				"mesh": "wings/inferno.vmesh",
-				"texture": "wings/inferno.png",
-				"preview": "wings/inferno_preview.png"
-			}
-		},
-		{
-			"id": "wings_bumble",
-			"type": "wings",
-			"name": "Bumble Wings",
-			"description": "Two glassy panes a side on a fuzzy striped pack. They never stop buzzing.",
-			"price": 2250,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#ffc928",
-			"style": "feathered",
-			"scale": 0.74,
-			"files": {
-				"mesh": "wings/bumble.vmesh",
-				"texture": "wings/bumble.png",
-				"preview": "wings/bumble_preview.png"
-			}
-		},
-		{
-			"id": "wings_shogun",
-			"type": "wings",
-			"name": "Shogun Wings",
-			"description": "A lacquered war fan a side, opening and closing with every beat, the rising sun in gold across its pleats.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#e8b23c",
-			"style": "crystal",
-			"scale": 0.74,
-			"files": {
-				"mesh": "wings/shogun.vmesh",
-				"texture": "wings/shogun.png",
-				"preview": "wings/shogun_preview.png"
+				"mesh": "wings/firebird.vmesh",
+				"texture": "wings/firebird.png",
+				"preview": "wings/firebird_preview.png"
 			}
 		}
 	]

@@ -99,16 +99,16 @@ public final class WingAnimator {
 			// a sun: held wide open and high, slow breathing
 			Map.entry("solar", new Profile(Wave.SMOOTH, 0.45f, 0.7f, 0.8f, -0.12f, 0.1f, 0.03f, 0.2f, 0.0f)),
 			// the block-built pairs (jointed, see WingModel.Bones): the joints do the folding, the profile sets the beat
-			Map.entry("fiend", new Profile(Wave.POWER, 0.9f, 1.25f, 1f, 0.0f, 0.02f, 0.012f, 0.2f, 0.05f)),
+			Map.entry("hellbat", new Profile(Wave.POWER, 0.9f, 1.25f, 1f, 0.0f, 0.02f, 0.012f, 0.2f, 0.05f)),
+			Map.entry("drake", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
 			Map.entry("seraph", new Profile(Wave.SMOOTH, 0.8f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.22f, 0.04f)),
-			Map.entry("afterburner", new Profile(Wave.SNAP, 0.7f, 0.9f, 1f, -0.03f, 0.05f, 0.0f, 0f, 0f)),
-			Map.entry("prism", new Profile(Wave.FLARE, 0.6f, 0.9f, 1f, -0.02f, 0.04f, 0.015f, 0.2f, 0f)),
-			Map.entry("wyvern", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
-			Map.entry("glimmer", new Profile(Wave.DOUBLE, 1.35f, 1.2f, 1f, 0.0f, 0.04f, 0.03f, 0.4f, 0.03f)),
-			Map.entry("fracture", new Profile(Wave.DRIFT, 0.5f, 0.8f, 1f, 0.0f, 0.03f, 0.02f, 0.15f, 0f)),
-			Map.entry("inferno", new Profile(Wave.SMOOTH, 0.9f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.3f, 0.05f)),
-			Map.entry("bumble", new Profile(Wave.SMOOTH, 1.6f, 0.45f, 1f, -0.05f, 0.08f, 0.02f, 0.5f, 0f)),
-			Map.entry("shogun", new Profile(Wave.FLARE, 0.55f, 0.85f, 1f, -0.02f, 0.02f, 0.0f, 0f, 0f)));
+			Map.entry("fallen", new Profile(Wave.SMOOTH, 0.6f, 0.8f, 1f, 0.12f, -0.05f, 0.02f, 0.15f, 0.1f)),
+			Map.entry("skeletal", new Profile(Wave.DOUBLE, 0.8f, 1.0f, 1f, 0.02f, 0.02f, 0.03f, 0.25f, 0.03f)),
+			Map.entry("ironclad", new Profile(Wave.SNAP, 0.7f, 0.9f, 1f, -0.03f, 0.04f, 0.0f, 0f, 0f)),
+			Map.entry("pixie", new Profile(Wave.SMOOTH, 1.7f, 0.6f, 1f, -0.04f, 0.06f, 0.02f, 0.5f, 0.05f)),
+			Map.entry("rime", new Profile(Wave.SNAP, 0.8f, 1.05f, 1f, -0.03f, 0.05f, 0.0f, 0f, 0f)),
+			Map.entry("grove", new Profile(Wave.DRIFT, 0.8f, 0.9f, 1f, 0.0f, 0.02f, 0.04f, 0.3f, 0.1f)),
+			Map.entry("firebird", new Profile(Wave.SMOOTH, 0.9f, 1.15f, 1f, -0.03f, 0.06f, 0.02f, 0.3f, 0.05f)));
 
 	static Profile profile(String wingId) {
 		return wingId == null ? DEFAULT : PROFILES.getOrDefault(wingId, DEFAULT);

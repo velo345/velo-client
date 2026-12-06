@@ -1,0 +1,21 @@
+{
+	"name": "Rime Wings",
+	"description": "Straight spars of frost and panes of cut ice between them. Not one curve.",
+	"price": 2500,
+	"accent": "#8fd8ff",
+	"style": "crystal",
+	"glow": "none",
+	"scale": 0.64,
+	"bones": {
+		"fore": {
+			"axis": "y",
+			"bend": 1.6
+		},
+		"hand": {
+			"axis": "y",
+			"bend": 2.4,
+			"amp": 0.03,
+			"hz": 0.5
+		}
+	}
+}

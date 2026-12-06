@@ -1,0 +1,21 @@
+{
+	"name": "Drake Wings",
+	"description": "A broad amber sail on a thick scaled arm, horns all along it.",
+	"price": 2500,
+	"accent": "#e8a23a",
+	"style": "bat",
+	"glow": "none",
+	"scale": 0.64,
+	"bones": {
+		"fore": {
+			"axis": "y",
+			"bend": 1.6
+		},
+		"hand": {
+			"axis": "y",
+			"bend": 2.4,
+			"amp": 0.03,
+			"hz": 0.5
+		}
+	}
+}
