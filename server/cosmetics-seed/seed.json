@@ -32,6 +32,18 @@
 			"description": "Animated auras that live around you - stars, embers, snow, a void rift, lightning, code rain, fire, nature, hearts, northern lights, a halo and feathers, sakura, a galaxy, crystals, soul flames, butterflies, a bass drop, fireworks, yin and yang dragons, silk ribbons, a rain cloud, a koi pond, spirit blades, sky lanterns and a clock. Pick a colour, size and speed."
 		},
 		{
+			"id": "pixel_worlds",
+			"name": "Pixel Worlds",
+			"tag": "CLOAK COLLECTION",
+			"description": "Ten small worlds in hand-set pixel art, each one alive: water shimmers, lanterns flicker, snow, petals and embers fall."
+		},
+		{
+			"id": "pixel_classics",
+			"name": "Pixel Classics",
+			"tag": "CLOAK COLLECTION",
+			"description": "Low-res cloaks in the classic style: one bold emblem on a plain field, with a small animation of its own."
+		},
+		{
 			"id": "velo_originals",
 			"name": "Velo Originals",
 			"tag": "CAPE COLLECTION",
@@ -1783,6 +1795,266 @@
 			"accent": "#7aa8ff",
 			"files": {
 				"gif": "capes/supernova.gif"
+			}
+		},
+		{
+			"id": "cape_alpine_dawn",
+			"type": "cape",
+			"name": "Alpine Dawn",
+			"description": "The sun comes up between two snow peaks over a still lake - firs on the shore, a rowing boat at the jetty, birds crossing the first light.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#f0935f",
+			"files": {
+				"gif": "capes/alpine_dawn.gif"
+			}
+		},
+		{
+			"id": "cape_moon_pagoda",
+			"type": "cape",
+			"name": "Moonlit Pagoda",
+			"description": "A three-storey pagoda at the top of mossy steps under a cherry tree in bloom - paper lanterns sway, petals fall past a huge pale moon.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#f092b0",
+			"files": {
+				"gif": "capes/moon_pagoda.gif"
+			}
+		},
+		{
+			"id": "cape_neon_alley",
+			"type": "cape",
+			"name": "Neon Alley",
+			"description": "A narrow street in the rain: stacked neon signs, a noodle stall glowing under its awning and wet asphalt throwing every light back.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#ff6ac1",
+			"files": {
+				"gif": "capes/neon_alley.gif"
+			}
+		},
+		{
+			"id": "cape_coral_deep",
+			"type": "cape",
+			"name": "Coral Deep",
+			"description": "A reef under shafts of sunlight - kelp swaying in the swell, a shoal passing, a turtle gliding through the blue.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#3aa6c4",
+			"files": {
+				"gif": "capes/coral_deep.gif"
+			}
+		},
+		{
+			"id": "cape_ember_peak",
+			"type": "cape",
+			"name": "Ember Peak",
+			"description": "A volcano at night: the crater pulses, lava runs down the cone into a lake of fire, smoke climbs and embers fly.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#ff7a1a",
+			"files": {
+				"gif": "capes/ember_peak.gif"
+			}
+		},
+		{
+			"id": "cape_aurora_cabin",
+			"type": "cape",
+			"name": "Aurora Cabin",
+			"description": "Northern lights fold and sway over a snowed-in log cabin - a warm window, chimney smoke, firs heavy with snow.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#7df0a8",
+			"files": {
+				"gif": "capes/aurora_cabin.gif"
+			}
+		},
+		{
+			"id": "cape_oasis_night",
+			"type": "cape",
+			"name": "Oasis Night",
+			"description": "Dunes under the Milky Way: palms leaning over a still pool, a tent and a campfire, the crescent moon in the water.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#b97a66",
+			"files": {
+				"gif": "capes/oasis_night.gif"
+			}
+		},
+		{
+			"id": "cape_sky_isles",
+			"type": "cape",
+			"name": "Sky Isles",
+			"description": "Floating islands in a bright sky - a windmill turning, waterfalls pouring into the clouds, a small airship crossing.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#72b4f4",
+			"files": {
+				"gif": "capes/sky_isles.gif"
+			}
+		},
+		{
+			"id": "cape_lantern_path",
+			"type": "cape",
+			"name": "Lantern Path",
+			"description": "An autumn wood at dusk: a path winds between old trunks to the last light, one lantern burns at the bend, leaves spin down.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#f29a2a",
+			"files": {
+				"gif": "capes/lantern_path.gif"
+			}
+		},
+		{
+			"id": "cape_orbital_view",
+			"type": "cape",
+			"name": "Orbital View",
+			"description": "A station window over a blue planet - clouds and continents turning past, a shuttle coming in to dock, console lights blinking.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_worlds",
+			"accent": "#3f9ae6",
+			"files": {
+				"gif": "capes/orbital_view.gif"
+			}
+		},
+		{
+			"id": "cape_velo_starfield",
+			"type": "cape",
+			"name": "Velo Starfield",
+			"description": "The Velo logo in ice blue among twinkling stars, a small moon circling it on its orbit.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#6f96f4",
+			"files": {
+				"gif": "capes/velo_starfield.gif"
+			}
+		},
+		{
+			"id": "cape_velo_pixel_rain",
+			"type": "cape",
+			"name": "Velo Pixel Rain",
+			"description": "The Velo logo in red while pixel rain runs down the cloth behind it.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4658",
+			"files": {
+				"gif": "capes/velo_pixel_rain.gif"
+			}
+		},
+		{
+			"id": "cape_velo_aurora",
+			"type": "cape",
+			"name": "Velo Aurora",
+			"description": "The Velo logo in mint, framed by two curtains of northern lights.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#44c890",
+			"files": {
+				"gif": "capes/velo_aurora.gif"
+			}
+		},
+		{
+			"id": "cape_velo_embers",
+			"type": "cape",
+			"name": "Velo Embers",
+			"description": "The Velo logo in molten gold over a glowing hem, embers rising past it.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff8f1e",
+			"files": {
+				"gif": "capes/velo_embers.gif"
+			}
+		},
+		{
+			"id": "cape_velo_grid",
+			"type": "cape",
+			"name": "Velo Grid",
+			"description": "The Velo logo in pink over a neon grid that rolls towards you and mirrors it.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff3b8a",
+			"files": {
+				"gif": "capes/velo_grid.gif"
+			}
+		},
+		{
+			"id": "cape_classic_compass",
+			"type": "cape",
+			"name": "Compass Star",
+			"description": "Classic low-res style: a golden compass star on navy, a shimmer sweeping across it.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#ffd24a",
+			"files": {
+				"gif": "capes/classic_compass.gif"
+			}
+		},
+		{
+			"id": "cape_classic_ember",
+			"type": "cape",
+			"name": "Ember",
+			"description": "Classic low-res style: a flame that flickers on a dark red field, sparks rising.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#ff7a1e",
+			"files": {
+				"gif": "capes/classic_ember.gif"
+			}
+		},
+		{
+			"id": "cape_classic_tide",
+			"type": "cape",
+			"name": "Tide",
+			"description": "Classic low-res style: a swell rolling under a pale sun on deep teal.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#6fd0e6",
+			"files": {
+				"gif": "capes/classic_tide.gif"
+			}
+		},
+		{
+			"id": "cape_classic_crescent",
+			"type": "cape",
+			"name": "Crescent",
+			"description": "Classic low-res style: a crescent moon on violet, stars twinkling one after another.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#c8b4ff",
+			"files": {
+				"gif": "capes/classic_crescent.gif"
+			}
+		},
+		{
+			"id": "cape_classic_fox",
+			"type": "cape",
+			"name": "Fox",
+			"description": "Classic low-res style: a fox face on dark green - it blinks and twitches an ear.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "pixel_classics",
+			"accent": "#f08a2a",
+			"files": {
+				"gif": "capes/classic_fox.gif"
 			}
 		},
 		{

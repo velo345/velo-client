@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Renders the vanilla-style cloaks: low resolution like a classic cape, one bold emblem on a plain field.
+
+    python3 tools/cosmetics/scenery/make_vanilla_cloaks.py [name ...]     (all when none given)
+
+The outside is 20 x 32 pixels (twice the vanilla cape density); the emblem itself is drawn in vanilla-size
+pixels (2 x 2). Each cloak: a dark field in three dithered tones, a one-pixel frame, a trim band at the hem,
+the emblem with a one-pixel drop shadow, a soft glow that breathes, and a small animation of its own.
+Written to server/cosmetics-seed/capes/<name>.gif (1024 x 512, NEAREST), previews in build/cape-previews/scenery/.
+"""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import pixkit  # noqa: E402
+
+ROOT = HERE.parents[2]
+OUT = ROOT / "server/cosmetics-seed/capes"
+PREVIEW = ROOT / "build/cape-previews/scenery"
+W, H = 20, 32
+FRAMES = 96
+DELAY_MS = 60
+TAU = math.tau
+BAY = pixkit.BAYER
+YY, XX = np.mgrid[0:H, 0:W]
+
+
+def hx(h):
+    return np.array(pixkit.col(h), float)
+
+
+def grid(rows, pal, k=2):
+    """ASCII emblem -> (rgb, mask), every cell k x k pixels."""
+    a = np.zeros((len(rows) * k, len(rows[0]) * k, 3))
+    m = np.zeros(a.shape[:2], bool)
+    for y, r in enumerate(rows):
+        for x, ch in enumerate(r):
+            if ch != ".":
+                a[y * k:(y + 1) * k, x * k:(x + 1) * k] = hx(pal[ch])
+                m[y * k:(y + 1) * k, x * k:(x + 1) * k] = True
+    return a, m
+
+
+def field(cfg):
+    bg = np.array([hx(c) for c in cfg["bg"]])
+    v = np.clip(YY / (H - 1) * 2.2 + BAY[YY % 4, XX % 4] - 0.5, 0, 2).astype(int)
+    return bg[v]
+
+
+def glow(img, cx, cy, colour, radius, strength):
+    r = np.hypot(XX - cx, (YY - cy) * 0.9)
+    g = (np.clip(1 - r / radius, 0, 1) ** 1.6 * strength)[..., None]
+    return img * (1 - g * 0.6) + hx(colour) * g * 0.6
+
+
+def stamp(img, sym, m, x0, y0, gain=1.0, shadow=True):
+    sh, sw = m.shape
+    full = np.zeros((H, W), bool)
+    full[y0:y0 + sh, x0:x0 + sw] = m
+    if shadow:
+        sm = np.zeros((H, W), bool)
+        sm[y0 + 1:y0 + sh + 1, x0 + 1:x0 + sw + 1] = m[:H - y0 - 1, :W - x0 - 1]
+        img[sm & ~full] *= 0.45
+    reg = img[y0:y0 + sh, x0:x0 + sw]
+    reg[m] = np.clip(sym[m] * gain, 0, 255)
+    return full
+
+
+def trim(img, cfg, t):
+    """Hem band (a zigzag in two tones) and the frame."""
+    b0, b1 = hx(cfg["band"][0]), hx(cfg["band"][1])
+    for y in range(26, 31):
+        for x in range(1, W - 1):
+            zig = (x + (0, 1, 2, 1, 0)[y - 26]) % 4 < 2
+            img[y, x] = b1 if (y == 26 or (zig and y < 30)) else b0
+    img[25] *= 0.6
+    edge = b0 * 0.55
+    img[0, :] = edge; img[-1, :] = edge; img[:, 0] = edge; img[:, -1] = edge
+    return img
+
+
+def motes(img, t, colour, n, seed, down=False):
+    """Soft specks drifting through the field (they fade in and out; sub-pixel, blended)."""
+    rng = np.random.default_rng(seed)
+    acc = np.zeros((H, W))
+    for _ in range(n):
+        x0, ph, sp = rng.uniform(2.5, W - 3.5), rng.random(), rng.integers(1, 3)
+        u = (t * sp + ph) % 1
+        py = (3.5 + u * 21) if down else (24.5 - u * 21)
+        px = x0 + 1.2 * math.sin(TAU * (u + ph))
+        a = math.sin(math.pi * u) ** 2 * 0.9
+        ix, iy = int(px), int(py)
+        fx, fy = px - ix, py - iy
+        for dy, wy in ((0, 1 - fy), (1, fy)):
+            for dx, wx in ((0, 1 - fx), (1, fx)):
+                if 1 <= iy + dy < 25 and 1 <= ix + dx < W - 1:
+                    acc[iy + dy, ix + dx] += a * wx * wy
+    acc = np.clip(acc, 0, 1)[..., None]
+    return img * (1 - acc) + hx(colour) * acc
+
+
+# ---- the five cloaks ----
+
+def compass(t, f):
+    cfg = dict(bg=["#060a1c", "#0a1230", "#101c46"], band=["#1c2f78", "#3556c0"])
+    sym, m = grid(["...y...", "...y...", "..yyo..", "yyywooo", "..yoo..", "...o...", "...o..."],
+                  {"y": "#ffe27a", "o": "#d99a1e", "w": "#fff8dc"})
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 9.5, 13.5, "#ffd24a", 9 + 1.5 * pulse, 0.28 + 0.26 * pulse)
+    img = motes(img, t, "#ffe9a0", 7, 3)
+    x0, y0 = 3, 7
+    full = stamp(img, sym, m, x0, y0, 1 + 0.08 * pulse)
+    # small diagonal points between the arms (fine pixels) and a shimmer that sweeps the star once a loop
+    for dx, dy in ((-3, -3), (3, -3), (-3, 3), (3, 3)):
+        img[13 + dy + (dy > 0), 9 + dx + (dx > 0)] = hx("#b07a18")
+    s = -6 + (t * 2 % 1) * 46
+    band = full & (np.abs(XX + YY - s) < 1.6)
+    img[band] = hx("#ffffff")
+    return trim(img, cfg, t)
+
+
+FLAMES = [
+    ["..o...", "..oo..", ".ooo..", ".oyoo.", "ooyyo.", "oyywoo", "oyywyo", ".oyyo."],
+    ["...o..", "..oo..", "..ooo.", ".ooyo.", ".oyyoo", "ooywyo", "oywyyo", ".oyyo."],
+    ["......", "..o...", ".ooo..", ".oyo..", "ooyyo.", "oywyoo", "oyywyo", ".oyyo."],
+]
+
+
+def ember(t, f):
+    cfg = dict(bg=["#120606", "#200a08", "#32100a"], band=["#6a1e0c", "#c2481a"])
+    k = (f // 6) % 4
+    sym, m = grid(FLAMES[(0, 1, 0, 2)[k]], {"o": "#f0541e", "y": "#ffb02e", "w": "#fff2a8"})
+    pulse = 0.5 + 0.5 * math.sin(TAU * t * 4) * 0.6 + 0.2 * ((0, 1, 0, 1)[k])
+    img = glow(field(cfg), 9.5, 15, "#ff7a1e", 9.5 + 1.2 * pulse, 0.3 + 0.24 * pulse)
+    img = motes(img, t, "#ffc24a", 10, 8)
+    stamp(img, sym, m, 4, 6, 1 + 0.06 * pulse)
+    return trim(img, cfg, t)
+
+
+def tide(t, f):
+    cfg = dict(bg=["#04121c", "#06202e", "#0a3040"], band=["#0e4a6a", "#1c8ab0"])
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 13.5, 6.5, "#bff4ff", 7 + pulse, 0.22 + 0.2 * pulse)
+    # a low sun/moon disc over the water
+    disc, dm = grid([".ww.", "wwww", "wwwl", ".ll."], {"w": "#f2fdff", "l": "#a8dcee"})
+    stamp(img, disc, dm, 10, 3, 1.0)
+    # the swell: one wave profile, eight cells long, rolling one cell at a time
+    prof = [0, 1, 2, 3, 3, 1, 0, 0]
+    shift_ = (f * 8) // FRAMES
+    cols = {"w": hx("#f2fdff"), "l": hx("#6fd0e6"), "m": hx("#2496b8"), "d": hx("#0f5f80")}
+    for cx in range(-1, 10):
+        hgt = prof[(cx + shift_) % 8]
+        hgt2 = prof[(cx + shift_ + 3) % 8]
+        for k in range(hgt + 3):
+            y0 = 24 - (k + 1) * 2
+            c = cols["w"] if k == hgt + 2 else (cols["l"] if k == hgt + 1 else (cols["m"] if k >= 2 else cols["d"]))
+            x0 = 1 + cx * 2
+            img[y0:y0 + 2, max(1, x0):max(1, min(W - 1, x0 + 2))] = c
+        if hgt2 >= 3:                                     # a second, nearer crest
+            x0 = 1 + cx * 2
+            img[22:24, max(1, x0):max(1, min(W - 1, x0 + 2))] = cols["l"]
+    img[24] = cols["d"]
+    # glints on the water (fine pixels)
+    for i in range(5):
+        if (f // 8 + i * 3) % 5 < 2:
+            img[20 + i % 3 * 2 - 1, 3 + i * 3] = hx("#f2fdff")
+    return trim(img, cfg, t)
+
+
+def crescent(t, f):
+    cfg = dict(bg=["#0a0618", "#140c2c", "#201446"], band=["#3a2478", "#6a4ac8"])
+    sym, m = grid(["..yyy..", ".yyy...", "yyy....", "yyl....", "yyl....", "yyyl...", ".yyyll.", "..yyy.."],
+                  {"y": "#fff3c8", "l": "#d8c08a"})
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 9, 13.5, "#c8b4ff", 10 + 1.5 * pulse, 0.3 + 0.28 * pulse)
+    img = motes(img, t, "#d8ccff", 6, 12, down=True)
+    stamp(img, sym, m, 3, 6, 1 + 0.06 * pulse)
+    # stars: each one swells to a small cross on its own beat
+    for i, (x, y) in enumerate(((14, 8), (15, 15), (12, 19), (5, 23), (16, 4))):
+        u = (t * 2 + i * 0.23) % 1
+        b = math.sin(math.pi * min(1.0, u / 0.35)) if u < 0.35 else 0.0
+        img[y, x] = hx("#fff8e0") * (0.55 + 0.45 * b) + img[y, x] * (0.45 - 0.45 * b)
+        if b > 0.5 and i != 3:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                img[y + dy, x + dx] = img[y + dy, x + dx] * 0.45 + hx("#c8b4ff") * 0.55
+    return trim(img, cfg, t)
+
+
+def fox(t, f):
+    cfg = dict(bg=["#04120f", "#082019", "#0d3026"], band=["#7a3a10", "#d0702a"])
+    blink = (f % 48) in (20, 21, 22)
+    twitch = (f % 96) in (60, 61, 62, 63)
+    rows = ["o......o", "oo....oo", "oooooooo", "okooooko", "wwooooww", ".wwkkww.", "..wwww.."]
+    if blink:
+        rows[3] = "oOooooOo"
+    if twitch:
+        rows[0] = "o......."
+        rows[1] = "oo....o."
+        rows[2] = "ooooooo."
+        rows[1] = "oo....oo"
+        rows[0] = "o.....o."
+    sym, m = grid(rows, {"o": "#f08a2a", "O": "#b8601a", "k": "#1c1210", "w": "#fff0dc"})
+    pulse = 0.5 - 0.5 * math.cos(TAU * t)
+    img = glow(field(cfg), 9.5, 13.5, "#ffa64a", 9.5 + 1.2 * pulse, 0.24 + 0.22 * pulse)
+    img = motes(img, t, "#9cffb8", 8, 21)
+    full = stamp(img, sym, m, 2, 7, 1 + 0.05 * pulse)
+    # fine-pixel touches: ear tips darker, a glint in each eye, cheek shading
+    for x, y in ((2, 7), (17 if not twitch else 15, 7)):
+        img[y, x] = hx("#7a3a10")
+    if not blink:
+        img[13, 5] = hx("#ffffff"); img[13, 15] = hx("#ffffff")
+    img[15:17, 2] = hx("#e6d2b8"); img[15:17, 17] = hx("#e6d2b8")
+    return trim(img, cfg, t)
+
+
+CLOAKS = {"classic_compass": compass, "classic_ember": ember, "classic_tide": tide, "classic_crescent": crescent, "classic_fox": fox}
+
+
+def render(name):
+    fn = CLOAKS[name]
+    faces = [np.clip(fn(f / FRAMES, f), 0, 255).astype(np.uint8) for f in range(FRAMES)]
+    tex = [pixkit.to_texture(a, 2) for a in faces]                        # 128 x 64
+    strip = Image.fromarray(np.concatenate(tex, axis=0))
+    try:
+        q = strip.quantize(colors=256, method=Image.Quantize.LIBIMAGEQUANT, dither=Image.Dither.NONE)
+    except Exception:
+        q = strip.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    th = tex[0].shape[0]
+    ims = [q.crop((0, i * th, q.width, (i + 1) * th)).resize((1024, 512), Image.NEAREST) for i in range(FRAMES)]
+    OUT.mkdir(parents=True, exist_ok=True)
+    PREVIEW.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"{name}.gif"
+    ims[0].save(path, save_all=True, append_images=ims[1:], duration=DELAY_MS, loop=0, disposal=1, optimize=False)
+    prev = [im.crop((16, 16, 176, 272)).resize((240, 384), Image.NEAREST) for im in ims]
+    prev[0].save(PREVIEW / f"{name}.gif", save_all=True, append_images=prev[1:], duration=DELAY_MS, loop=0, disposal=1, optimize=False)
+    seam = np.abs(faces[0].astype(int) - faces[-1].astype(int)).mean()
+    print(f"{name}: {path.relative_to(ROOT)} ({path.stat().st_size // 1024} KB, seam {seam:.2f})")
+    return [np.asarray(p.convert("RGB")) for p in prev]
+
+
+def contact(done):
+    pad = 10
+    names = list(done)
+    fw, fh = 240, 384
+    sw, sh = 120, 192
+    width = max(len(names) * (fw + pad) + pad, 10 * (sw + 6) + 2 * pad)
+    sheet = np.full((fh + 2 * pad + len(names) * (sh + pad) + pad, width, 3), 22, np.uint8)
+    for i, n in enumerate(names):
+        sheet[pad:pad + fh, pad + i * (fw + pad):pad + i * (fw + pad) + fw] = done[n][0]
+    for i, n in enumerate(names):
+        y = fh + 2 * pad + i * (sh + pad)
+        for j in range(10):
+            sheet[y:y + sh, pad + j * (sw + 6):pad + j * (sw + 6) + sw] = done[n][j * FRAMES // 10][::2, ::2]
+    path = PREVIEW / "contact_sheet_vanilla.png"
+    Image.fromarray(sheet).save(path)
+    print("contact sheet:", path)
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    done = {n: render(n) for n in (args or CLOAKS)}
+    if not args:
+        contact(done)
