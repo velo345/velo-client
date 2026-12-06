@@ -6,6 +6,7 @@
 
 pub mod model;
 pub(crate) mod bend;
+pub(crate) mod limb_fx;
 pub mod wear3d;
 
 mod emote;

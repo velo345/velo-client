@@ -11,7 +11,7 @@ use velo_canvas::{BlendMode, Canvas, Color, Font, GraphicsContext, Image as Pict
 use velo_core::env::EnvRef;
 
 use crate::effects::java::{Arr, Out, Settings};
-use crate::effects::{aura, killfx, limb};
+use crate::effects::{aura, killfx};
 use crate::image::Image;
 use crate::node::NodeId;
 use crate::scene3d::view::while_shown;
@@ -705,100 +705,14 @@ impl Layer {
 
 // ---- hand and foot effects on the 3D player ----
 
-/// A limb effect's quads (limb pixels / 16, y down from the pivot) moved to the limb's place on the player and into the
-/// projector's body space (y up from the feet, in blocks).
-struct LimbOut<'a> {
-    inner: &'a Projector,
-    /// the limb's pivot in the viewer's model space (pixels, y down)
-    pivot: [f32; 3],
-}
-
-impl Out for LimbOut<'_> {
-    fn sprite(&self, _: f32, _: f32, _: f32, _: f32, _: i32, _: f32, _: i32) {}
-    fn beam(&self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: i32, _: f32) {}
-    fn panel(&self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: i32, _: i32, _: f32) {}
-    fn quad(&self, c: Arr<f32>, cell: i32, rgb: i32, alpha: f32) {
-        let p = |i: i32| {
-            let k = i * 3;
-            // model px -> blocks above the feet: the mirror of y turns the corners' winding round, so the one-sided
-            // boxes are listed the other way round (still facing outwards)
-            [(c.get(k) * 16.0 + self.pivot[0]) / 16.0, (VIEWER_FEET_Y as f32 - (c.get(k + 1) * 16.0 + self.pivot[1])) / 16.0, (c.get(k + 2) * 16.0 + self.pivot[2]) / 16.0]
-        };
-        let corners = [p(0), p(3), p(2), p(1)];
-        self.inner.quad(Arr::of(corners.iter().flatten().copied().collect()), cell, rgb, alpha);
-    }
-}
-
-/// The pivots of the arms and legs in the viewer's model space: right arm, left arm, right leg, left leg.
-const LIMB_PIVOTS: [[f32; 3]; 4] = [[-5.0, -6.0, 0.0], [5.0, -6.0, 0.0], [-1.9, 4.0, 0.0], [1.9, 4.0, 0.0]];
-
 /// Draws the hand and foot effects `effects` (ids like "shards", with a colour or -1) on both arms or both legs of the
-/// 3D player of a viewer, live, turning with it. Does nothing in performance mode.
+/// 3D player of a viewer, live, turning with it (real geometry in its scene: `skin3d::limb_fx`). Does nothing in
+/// performance mode.
 pub fn attach_limbs(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, effects: impl Fn() -> Vec<(String, i32)> + 'static) {
     if velo_core::store::load_settings(&velo_core::paths::Layout::new(env.root.clone())).performance_mode {
         return;
     }
-    let Some(viewer) = crate::skin3d::viewer(ui, viewer_node) else { return };
-    let mut back = Layer::new(ui, 0.0, 0.0);
-    let mut front = Layer::new(ui, 0.0, 0.0);
-    let (back_node, front_node) = (back.node, front.node);
-    for node in [back_node, front_node] {
-        ui.set_mouse_transparent(node, true);
-        ui.set_managed(node, false);
-    }
-    ui.insert(viewer_node, 0, back_node);
-    ui.add(viewer_node, front_node);
-    let size = move |ui: &mut Ui, wrapper: NodeId| {
-        let (w, h) = (ui.width(wrapper), ui.height(wrapper));
-        ui.set_shape_size(back_node, w, h);
-        ui.set_shape_size(front_node, w, h);
-    };
-    for prop in [crate::node::Prop::Width, crate::node::Prop::Height] {
-        ui.listen(viewer_node, prop, size);
-    }
-    size(ui, viewer_node);
-    let env = env.clone();
-    let mut last: Option<u64> = None;
-    let mut start: Option<u64> = None;
-    let mut shown: Vec<(String, i32)> = Vec::new();
-    let mut frames = 0u32;
-    while_shown(ui, viewer_node, move |ui, now| {
-        if last.is_some_and(|l| now - l < FRAME_NANOS) {
-            return;
-        }
-        last = Some(now);
-        // what is worn (and its colour) is read a few times a second, not every frame
-        if frames % 6 == 0 {
-            shown = effects();
-        }
-        frames = frames.wrapping_add(1);
-        let effects = &shown;
-        let time = (now - *start.get_or_insert(now)) as f32 / 1e9;
-        let (w, h) = (ui.width(viewer_node), ui.height(viewer_node));
-        let (fov, camera) = viewer.camera();
-        let focal = (h / 2.0) / (fov / 2.0).to_radians().tan();
-        let distance = -camera[2];
-        let angle = viewer.yaw().to_radians();
-        let (sprites, _) = project_with(
-            |projector| {
-                for (id, rgb) in effects {
-                    let (first, count) = if limb::is_hand(id) { (0, 2) } else { (2, 2) };
-                    for k in first..first + count {
-                        let limb = LimbOut { inner: projector, pivot: LIMB_PIVOTS[k] };
-                        limb::draw(id, k % 2 == 1, time, 0.0, 0.0, *rgb, &limb);
-                    }
-                }
-            },
-            w / 2.0,
-            h / 2.0,
-            focal,
-            distance,
-            angle,
-            VIEWER_FEET_Y - camera[1],
-        );
-        back.paint(ui, |g| draw(&env, g, &sprites, false, false));
-        front.paint(ui, |g| draw(&env, g, &sprites, true, false));
-    });
+    crate::skin3d::limb_fx::attach(ui, viewer_node, effects);
 }
 
 /// `attach`: shows `shown` (re-read every frame) around the player of a viewer made by `skin3d`. Does nothing for
