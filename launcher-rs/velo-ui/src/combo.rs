@@ -730,7 +730,7 @@ impl Ui {
                 let max = (total - self.n(id).height + self.snapped_insets(id).vertical()).max(0.0);
                 let glide = self.list_wheel_glides(e);
                 let from = self.list_glide_target(id).filter(|_| glide).unwrap_or(scroll);
-                let next = (from - e.delta_y).clamp(0.0, max);
+                let next = (from - e.delta_y * if e.precise { 1.0 } else { crate::scroll::NOTCH_SCALE }).clamp(0.0, max);
                 if next != from {
                     if glide {
                         self.list_glide_to(id, next);

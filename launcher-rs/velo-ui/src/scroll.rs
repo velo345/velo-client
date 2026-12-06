@@ -19,10 +19,13 @@ impl Custom for FixedContent {
 }
 
 /// A wheel step glides to its place, easing out: every frame the content covers the same share of the way left (time
-/// constant 55 ms like the in-game lists (`VeloAnim.step`, 12 * 1.5 per second): 90 % after ~125 ms, there after ~210
-/// ms). A new notch only moves the target further, so a fast spin keeps flowing instead of jumping in 40 px steps - at
+/// constant 32 ms: 90 % after ~74 ms, there after ~120 ms; the in-game lists take ~128 ms for 90 %). A new notch only moves the target further, so a fast spin keeps flowing instead of jumping in 40 px steps - at
 /// any frame rate.
-const GLIDE_TAU_MS: f64 = 55.0;
+const GLIDE_TAU_MS: f64 = 32.0;
+
+/// A wheel notch (40 units) moves the content 80 px, whatever its length - JavaFX scaled it by the content's size, which
+/// made long pages crawl (22 px a notch). A touchpad's pixel deltas are used as they come.
+pub(crate) const NOTCH_SCALE: f64 = 2.0;
 
 /// A ScrollPane's (h, v values) or a ListView's (0, pixels) way to the wheel's target; kept in the node's data.
 #[derive(Default)]
@@ -919,10 +922,9 @@ impl Ui {
                 let mut moved = false;
                 // per pixel: the wheel as JavaFX (range / content size); a touchpad's pixels move the content as far
                 let per_px = |range: f64, node: f64, view: f64| {
-                    if e.precise && node > view {
-                        range / (node - view)
-                    } else if node > 0.0 {
-                        range / node
+                    if node > view {
+                        // pixels of content per pixel of delta: a notch is NOTCH_SCALE times as far
+                        range / (node - view) * if e.precise { 1.0 } else { NOTCH_SCALE }
                     } else {
                         0.0
                     }

@@ -219,6 +219,33 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         }
         return;
     }
+    // wheelmeasure:x,y,dy - one notch (dy = -120 is 3 notches of 40), then the first pane under the pointer is sampled every
+    // 16 ms of real time: prints the pixels it moved, and when it passed 90 % of where it ended up
+    if kind == "wheelmeasure" {
+        let v: Vec<f64> = want.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+        let [x, y, dy] = v[..] else { return };
+        let (nodes, ids) = ui.dump_bounds_ids(win);
+        let pane = nodes.as_array().into_iter().flatten().zip(ids).find(|(n, _)| n["t"].as_str() == Some("ScrollPane") && n["v"].as_bool() == Some(true) && n["h"].as_f64().unwrap_or(0.0) > 300.0).map(|(_, id)| id);
+        let Some(pane) = pane else { return };
+        let range = |ui: &Ui| {
+            let c = ui.content(pane).map_or(0.0, |c| ui.layout_bounds(c).h);
+            (c - ui.viewport_bounds(pane).h).max(1.0)
+        };
+        let before = ui.vvalue(pane) * range(ui);
+        ui.pointer_moved(win, Some((x, y)));
+        let start = std::time::Instant::now();
+        ui.pointer_scroll_with(win, 0.0, dy, Modifiers::default(), false);
+        let mut samples = Vec::new();
+        for _ in 0..40 {
+            ui.pulse(Some(16.0));
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            samples.push((start.elapsed().as_secs_f64() * 1000.0, ui.vvalue(pane) * range(ui) - before));
+        }
+        let end = samples.last().map_or(0.0, |s| s.1);
+        let at90 = samples.iter().find(|s| s.1 >= end * 0.9).map_or(-1.0, |s| s.0);
+        eprintln!("gate wheelmeasure: moved {end:.1} px, 90% after {at90:.0} ms, samples {:?}", samples.iter().take(8).map(|s| (s.0.round(), s.1.round())).collect::<Vec<_>>());
+        return;
+    }
     if kind == "scrolls" {
         let (nodes, ids) = ui.dump_bounds_ids(win);
         let mut line = String::new();
