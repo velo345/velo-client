@@ -16,7 +16,7 @@ import net.veloclient.velo.client.cosmetics.wear.WearManager;
  */
 public final class VeloWearCard extends ClickableWidget {
 
-	private static final String[] SLOT_NAMES = {"Hat", "Ears", "Glasses", "Mask", "Headband", "Neck", "Hands", "Shoes", "Back"};
+	private static final String[] SLOT_NAMES = {"Hat", "Ears", "Glasses", "Mask", "Headband", "Neck", "Hands", "Shoes", "Foot FX", "Back"};
 
 	private final WearManager.WearType type;
 	private final Runnable onOpen;

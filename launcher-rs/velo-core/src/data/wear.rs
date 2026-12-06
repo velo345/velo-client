@@ -15,10 +15,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const ITEM_PREFIX: &str = "wear_";
-pub const SLOTS: [&str; 9] = ["head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "back"];
-pub const SLOT_NAMES: [&str; 9] = ["Hats", "Ears", "Glasses", "Masks", "Headbands", "Neck", "Hands", "Shoes", "Back"];
+pub const SLOTS: [&str; 10] = ["head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "ankle", "back"];
+pub const SLOT_NAMES: [&str; 10] = ["Hats", "Ears", "Glasses", "Masks", "Headbands", "Neck", "Hands", "Shoes", "Foot FX", "Back"];
 /// Each slot's tab icon (`Icons`).
-pub const SLOT_ICONS: [&str; 9] = ["hat", "ears", "glasses", "mask", "headband", "necklace", "watch", "shoe", "backpack"];
+pub const SLOT_ICONS: [&str; 10] = ["hat", "ears", "glasses", "mask", "headband", "necklace", "watch", "shoe", "shoe", "backpack"];
 pub const MAX_OFFSET: i32 = 8;
 
 /// The slots the Store and the Locker show under Headwear; every other slot is Bodywear. Display only: ids, slots,
@@ -64,7 +64,8 @@ impl WearType {
     }
 
     pub fn tintable(&self) -> bool {
-        self.files.contains_key("mask")
+        // hand / foot effects (fx_<id>) are drawn by code and take any colour
+        self.files.contains_key("mask") || self.id.starts_with("fx_")
     }
 }
 

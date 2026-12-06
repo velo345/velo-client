@@ -27,7 +27,7 @@ public final class WearManager {
 
 	public static final String ITEM_PREFIX = "wear_";
 	/** The slots, in the order the Locker lists them. */
-	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "back");
+	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "ankle", "back");
 
 	/** A bodywear item from the catalog (its id without the prefix). */
 	public record WearType(String id, String name, String description, String slot, String bone, String mirrorBone, int price, boolean inStore,
@@ -37,7 +37,12 @@ public final class WearManager {
 		}
 
 		public boolean tintable() {
-			return files.containsKey("mask");
+			return files.containsKey("mask") || effect() != null;
+		}
+
+		/** A hand / foot effect drawn by code ({@code fx_<id>}, see LimbEffects) instead of a mesh, or null. */
+		public String effect() {
+			return net.veloclient.velo.client.cosmetics.aura.LimbEffects.effect(id);
 		}
 	}
 
@@ -346,7 +351,7 @@ public final class WearManager {
 			return model;
 		}
 		WearType type = type(id).orElse(null);
-		if (type == null || !LOADING.add(id)) {
+		if (type == null || type.effect() != null || !LOADING.add(id)) {
 			return null;
 		}
 		Thread.ofVirtual().name("velo-wear-mesh").start(() -> {
@@ -399,7 +404,7 @@ public final class WearManager {
 	 */
 	public static synchronized Identifier texture(String id, int code) {
 		WearType type = type(id).orElse(null);
-		if (type == null) {
+		if (type == null || type.effect() != null) {
 			return null;
 		}
 		if (type.files().containsKey("anim")) {

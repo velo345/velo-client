@@ -21,7 +21,7 @@ import java.util.List;
 public final class WearDetailScreen extends VeloWindow {
 
 	private static final int PREVIEW_WIDTH = 230;
-	private static final String[] SLOT_NAMES = {"HAT", "EARS", "GLASSES", "MASK", "HEADBAND", "NECK", "HANDS", "SHOES", "BACK"};
+	private static final String[] SLOT_NAMES = {"HAT", "EARS", "GLASSES", "MASK", "HEADBAND", "NECK", "HANDS", "SHOES", "FOOT FX", "BACK"};
 
 	private final WearManager.WearType type;
 	private String status = "";

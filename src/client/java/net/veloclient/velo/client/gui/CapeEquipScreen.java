@@ -669,7 +669,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		// The slots as chips across the top.
 		int chipX = gridX;
 		int y = rightTop() + 20;
-		String[] labels = {"Head", "Ears", "Face", "Masks", "Headbands", "Neck", "Hands", "Feet", "Back"};
+		String[] labels = {"Head", "Ears", "Face", "Masks", "Headbands", "Neck", "Hands", "Feet", "Foot FX", "Back"};
 		for (int i = 0; i < labels.length; i++) {
 			String slot = net.veloclient.velo.client.cosmetics.wear.WearManager.SLOTS.get(i);
 			if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(slot) != headwearTab) {

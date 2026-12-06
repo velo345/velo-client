@@ -2624,6 +2624,114 @@
 			}
 		},
 		{
+			"id": "wear_fx_shards",
+			"type": "wear",
+			"name": "Shard Bracer",
+			"description": "Crystal shards circle both forearms in two rings turning against each other, each one slowly tumbling.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#7fe3ff",
+			"slot": "wrist",
+			"model": {
+				"bone": "rightArm",
+				"mirror": "leftArm"
+			},
+			"files": {
+				"preview": "wear/fx_shards_preview.png"
+			}
+		},
+		{
+			"id": "wear_fx_sparks",
+			"type": "wear",
+			"name": "Static Grip",
+			"description": "Little arcs of blocky lightning jump round both fists, thrown anew several times a second, and now and then a spark flies off.",
+			"price": 1200,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#ffe85c",
+			"slot": "wrist",
+			"model": {
+				"bone": "rightArm",
+				"mirror": "leftArm"
+			},
+			"files": {
+				"preview": "wear/fx_sparks_preview.png"
+			}
+		},
+		{
+			"id": "wear_fx_runes",
+			"type": "wear",
+			"name": "Rune Cuff",
+			"description": "A cuff of rune tiles circles each wrist and lights up tile after tile, with a smaller ring turning the other way above it.",
+			"price": 1200,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#b06bff",
+			"slot": "wrist",
+			"model": {
+				"bone": "rightArm",
+				"mirror": "leftArm"
+			},
+			"files": {
+				"preview": "wear/fx_runes_preview.png"
+			}
+		},
+		{
+			"id": "wear_fx_dust",
+			"type": "wear",
+			"name": "Step Dust",
+			"description": "Every step kicks up a puff of little blocks behind your heel; standing still, a mote or two hangs at your ankles.",
+			"price": 900,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#d8cdb8",
+			"slot": "ankle",
+			"model": {
+				"bone": "rightLeg",
+				"mirror": "leftLeg"
+			},
+			"files": {
+				"preview": "wear/fx_dust_preview.png"
+			}
+		},
+		{
+			"id": "wear_fx_anklet",
+			"type": "wear",
+			"name": "Orbit Anklet",
+			"description": "A ring of shards circles each ankle in a slow wave and spins up as you walk.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#5cff9a",
+			"slot": "ankle",
+			"model": {
+				"bone": "rightLeg",
+				"mirror": "leftLeg"
+			},
+			"files": {
+				"preview": "wear/fx_anklet_preview.png"
+			}
+		},
+		{
+			"id": "wear_fx_heelwings",
+			"type": "wear",
+			"name": "Heel Wings",
+			"description": "Three little feathers fan out behind each ankle and beat - faster when you are on the move.",
+			"price": 1200,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#bfe3ff",
+			"slot": "ankle",
+			"model": {
+				"bone": "rightLeg",
+				"mirror": "leftLeg"
+			},
+			"files": {
+				"preview": "wear/fx_heelwings_preview.png"
+			}
+		},
+		{
 			"id": "wear_digital_watch",
 			"rev": 2,
 			"hash": "737727fc1f14b88f",
