@@ -36,6 +36,7 @@ def find_skin():
 
 SKIN, SLIM = find_skin()
 BG = (26, 26, 30)
+GIFS = "--gifs" in sys.argv
 POSE = dict(sweep=0.42, lift=0.07)      # the reference's rest pose: 24 degrees back, 4 up
 
 
@@ -48,11 +49,35 @@ def static(halves, mode, tex):
     return out
 
 
+def preview_gif(halves, mode, tex, path, frames=40, ms=90):
+    """The moving preview, like the reference's: front and back side by side, the wings beating twice a loop while
+    the view sways once."""
+    import math
+    shots = []
+    for f in range(frames):
+        p = f / frames
+        turn = 32 * math.sin(p * 2 * math.pi)
+        kw = dict(skin=SKIN, slim=SLIM, seconds=p * frames * ms / 1000, background=BG, size=(360, 360), zoom=100, pitch=4, ss=1,
+                  sweep=POSE["sweep"] + 0.28 * math.sin(p * 4 * math.pi), lift=POSE["lift"])
+        shot = Image.new("RGB", (720, 360), BG)
+        shot.paste(render.draw(halves, mode, tex, yaw=180 + turn, centre=(0, 0.48), **kw)[0], (0, 0))
+        shot.paste(render.draw(halves, mode, tex, yaw=turn, centre=(0, 0.48), **kw)[0], (360, 0))
+        shots.append(shot)
+    pal = Image.new("RGB", (720, 360 * 4))
+    for i in range(4):
+        pal.paste(shots[i * frames // 4], (0, 360 * i))
+    pal = pal.quantize(96, dither=Image.Dither.NONE)
+    shots = [s.quantize(palette=pal, dither=Image.Dither.NONE) for s in shots]
+    shots[0].save(path, save_all=True, append_images=shots[1:], duration=ms, loop=0, optimize=True, disposal=1)
+
+
 def card(id, name, quads, out, scale):
     halves, mode = render.load(SEED / "wings" / f"{id}.vmesh", scale)
     tex = np.array(Image.open(SEED / "wings" / f"{id}.png").convert("RGBA"))
     st = static(halves, mode, tex)
     st.save(out / f"{id}_static.png")
+    if GIFS:
+        preview_gif(halves, mode, tex, out / f"{id}_preview.gif")
     kw = dict(skin=SKIN, slim=SLIM, seconds=1.0, background=BG, **POSE)
     views = [("three-quarter", render.draw(halves, mode, tex, size=(400, 360), yaw=50, pitch=14, zoom=100, centre=(0, 0.45), **kw)[0]),
              ("side", render.draw(halves, mode, tex, size=(300, 360), yaw=90, pitch=0, zoom=150, centre=(0.3, 0.45), **kw)[0]),
