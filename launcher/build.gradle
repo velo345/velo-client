@@ -181,7 +181,9 @@ def launcherAppVersion = (project.findProperty("launcherVersion") ?: "1.6.3").to
 // for a newer version did nothing visible because Windows had no way to
 // tell it apart from "already installed". MUST NEVER CHANGE, or every
 // future version breaks upgrading again the exact same way.
-def launcherWindowsUpgradeUuid = "2AC3F105-4C66-4B28-8ABE-B8FF7CCD58EF"
+// The Tester build is its own app: with the release's upgrade UUID, installing "Velo Client Tester" on Windows
+// uninstalled the normal Velo Client (2026-12-06 report). Data folders were always separate (VeloClient / VeloClientDev).
+def launcherWindowsUpgradeUuid = veloDev ? "7E1D9C42-5B3A-4F8E-9C61-3A2B8D4E0F17" : "2AC3F105-4C66-4B28-8ABE-B8FF7CCD58EF"
 def launcherVersionResourceRoot = layout.buildDirectory.dir("generated/launcherversion")
 
 tasks.register("writeLauncherVersion") {
