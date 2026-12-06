@@ -500,6 +500,12 @@ public final class PackRenderer implements AutoCloseable {
 			return false;
 		}
 		LoadedPack.CustomTexture t = pack.textures.get(slot);
+		// a 3D texture only for a sampler3D, a 2D one never for it (Photon: texture.composite.colortex0 is a 3D noise, while the
+		// stage's sampler2D colortex0 still wants the colour buffer) - a mismatched view reads black on Vulkan
+		boolean volume = t.raw() != null && t.raw().dims() == 3;
+		if (volume != s.glslType().endsWith("3D")) {
+			return false;
+		}
 		FilterMode filter = t.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
 		GpuSampler sampler = t.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter);
 		pass.bindTexture(s.name(), view, sampler);
