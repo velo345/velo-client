@@ -44,12 +44,6 @@
 			"description": "Low-res cloaks in the classic style: one bold emblem on a plain field, with a small animation of its own."
 		},
 		{
-			"id": "monochrome",
-			"name": "Monochrome",
-			"tag": "CLOAK COLLECTION",
-			"description": "Black and white, one motif each, finely drawn and always moving: a moon, a rose, six signs, an hourglass and a figure of circles."
-		},
-		{
 			"id": "velo_originals",
 			"name": "Velo Originals",
 			"tag": "CAPE COLLECTION",
@@ -2067,71 +2061,6 @@
 			"accent": "#bfeee0",
 			"files": {
 				"gif": "capes/classic_summit.gif"
-			}
-		},
-		{
-			"id": "cape_bw_moon",
-			"type": "cape",
-			"name": "Lunar Cycle",
-			"description": "A cratered moon runs through all its phases, the light creeping over rims and seas - the whole cycle marked in a row beneath it.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "monochrome",
-			"accent": "#e8e8e8",
-			"files": {
-				"gif": "capes/bw_moon.gif"
-			}
-		},
-		{
-			"id": "cape_bw_rose",
-			"type": "cape",
-			"name": "White Rose",
-			"description": "A white rose in engraved greys opens petal by petal to full bloom and closes again, turning gently on its stem.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "monochrome",
-			"accent": "#f0f0f0",
-			"files": {
-				"gif": "capes/bw_rose.gif"
-			}
-		},
-		{
-			"id": "cape_bw_sigils",
-			"type": "cape",
-			"name": "Sigils",
-			"description": "Six plain signs - ring, triangle, diamond, hexagon, star, crescent - each flowing into the next inside a slowly turning dial.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "monochrome",
-			"accent": "#ffffff",
-			"files": {
-				"gif": "capes/bw_sigils.gif"
-			}
-		},
-		{
-			"id": "cape_bw_hourglass",
-			"type": "cape",
-			"name": "Hourglass",
-			"description": "Black ink on white: the sand runs through grain by grain, then the glass turns over and it starts again.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "monochrome",
-			"accent": "#111111",
-			"files": {
-				"gif": "capes/bw_hourglass.gif"
-			}
-		},
-		{
-			"id": "cape_bw_geometry",
-			"type": "cape",
-			"name": "Sacred Geometry",
-			"description": "Black ink on white: circles, a hexagram and a hexagon turn as one figure while the pen keeps running along every line.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "monochrome",
-			"accent": "#111111",
-			"files": {
-				"gif": "capes/bw_geometry.gif"
 			}
 		},
 		{
