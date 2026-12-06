@@ -3002,7 +3002,7 @@ public final class AuraEffects {
 		 * A real box (half sizes hx, hy, hz) turned by {@code yaw} about the vertical and tipped by {@code tilt}, every side
 		 * showing {@code shape}, shaded like a block: top bright, sides dimmer.
 		 */
-		private static void cube(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int shape, int rgb, float alpha) {
+		public static void cube(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int shape, int rgb, float alpha) {
 			if (alpha <= 0.01f) {
 				return;
 			}

@@ -56,6 +56,7 @@ public final class KillFxRenderer {
 			return List.of();
 		}
 		long now = System.nanoTime();
+		double[] cam = net.veloclient.velo.client.pvp.PvpCompat.cameraPos();
 		List<Object[]> out = new ArrayList<>();
 		for (int i = ACTIVE.size() - 1; i >= 0; i--) {
 			Active a = ACTIVE.get(i);
@@ -67,6 +68,11 @@ public final class KillFxRenderer {
 				continue;
 			}
 			AuraFeatureRenderer.Mesh mesh = new AuraFeatureRenderer.Mesh();
+			// The viewer from the victim's feet: which sides of a box show, and which box is in front (the voxel effects).
+			mesh.camX = (float) (cam[0] - a.x);
+			mesh.camY = (float) (cam[1] - a.y);
+			mesh.camZ = (float) (cam[2] - a.z);
+			a.burst.viewer(cam[0] - a.x, cam[1] - a.y, cam[2] - a.z);
 			a.burst.draw(a.settings, mesh);
 			if (mesh.size > 0) {
 				out.add(new Object[] {java.util.Arrays.copyOf(mesh.data, mesh.size), a});

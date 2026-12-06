@@ -90,7 +90,7 @@ const AURAS: [(&str, [i32; 2]); 37] = [
     ("isles", [0x6CC24A, 0x3F9E3A]),
 ];
 
-const KILL_FX: [(&str, [i32; 2]); 15] = [
+const KILL_FX: [(&str, [i32; 2]); 20] = [
     ("shatter", [0xE6F7FF, 0x5CC8FF]),
     ("orbital", [0xF0FBFF, 0xFF4D3D]),
     ("blackhole", [0xE2B8FF, 0x7A2BFF]),
@@ -106,6 +106,11 @@ const KILL_FX: [(&str, [i32; 2]); 15] = [
     ("shadow", [0x2A1638, 0xFF2A4A]),
     ("katana", [0xFFFFFF, 0xFF7FB3]),
     ("jackpot", [0xFFF1A8, 0xFFB52E]),
+    ("voxelbreak", [0xDFFFF4, 0x25C7A0]),
+    ("lineclear", [0x35D6F2, 0xA85CF0]),
+    ("cuberocket", [0xFFE86B, 0xFF4FA0]),
+    ("gg", [0xFFF27A, 0xFFA21F]),
+    ("vortex", [0xD7B8FF, 0x6A35E8]),
 ];
 
 pub fn mix(a: i32, b: i32, t: f32) -> i32 {

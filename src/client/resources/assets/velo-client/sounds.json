@@ -188,6 +188,41 @@
       }
     ]
   },
+  "killfx.voxelbreak": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/voxelbreak"
+      }
+    ]
+  },
+  "killfx.lineclear": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/lineclear"
+      }
+    ]
+  },
+  "killfx.cuberocket": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/cuberocket"
+      }
+    ]
+  },
+  "killfx.gg": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/gg"
+      }
+    ]
+  },
+  "killfx.vortex": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/vortex"
+      }
+    ]
+  },
   "music.title_ambient": {
     "sounds": [
       {

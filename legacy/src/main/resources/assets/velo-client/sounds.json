@@ -5,10 +5,22 @@
    "velo-client:killfx/blackhole"
   ]
  },
+ "killfx.cuberocket": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/cuberocket"
+  ]
+ },
  "killfx.frostbite": {
   "category": "player",
   "sounds": [
    "velo-client:killfx/frostbite"
+  ]
+ },
+ "killfx.gg": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/gg"
   ]
  },
  "killfx.glitch": {
@@ -33,6 +45,12 @@
   "category": "player",
   "sounds": [
    "velo-client:killfx/katana"
+  ]
+ },
+ "killfx.lineclear": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/lineclear"
   ]
  },
  "killfx.meteor": {
@@ -87,6 +105,18 @@
   "category": "player",
   "sounds": [
    "velo-client:killfx/tornado"
+  ]
+ },
+ "killfx.vortex": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/vortex"
+  ]
+ },
+ "killfx.voxelbreak": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/voxelbreak"
   ]
  }
 }

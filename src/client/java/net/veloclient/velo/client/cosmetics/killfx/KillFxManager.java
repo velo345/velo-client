@@ -20,7 +20,7 @@ public final class KillFxManager {
 
 	/** The kill effects, in the order the Store shows them. */
 	public static final List<String> IDS = List.of("shatter", "orbital", "blackhole", "phoenix", "reaper", "glitch", "supernova", "frostbite",
-			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot");
+			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex");
 
 	public record KillFxType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -64,7 +64,12 @@ public final class KillFxManager {
 			Map.entry("thunder", new String[] {"Thunder God", "Three forked lightning bolts strike and arcs crawl over the ground."}),
 			Map.entry("shadow", new String[] {"Shadow", "Shadow tendrils burst out of the ground and drag them down into dark smoke, red eyes watching."}),
 			Map.entry("katana", new String[] {"Katana", "Three katana slashes cross in a flash and the body bursts into cherry blossoms."}),
-			Map.entry("jackpot", new String[] {"Jackpot", "7-7-7 pops up and a fountain of coins rains down."}));
+			Map.entry("jackpot", new String[] {"Jackpot", "7-7-7 pops up and a fountain of coins rains down."}),
+			Map.entry("voxelbreak", new String[] {"Voxel Break", "Your victim breaks into chunky cubes that burst apart, bounce over the ground and blink out."}),
+			Map.entry("lineclear", new String[] {"Line Clear", "Three block pieces drop into place where they fell, the rows flash and clear one by one."}),
+			Map.entry("cuberocket", new String[] {"Block Rocket", "A cube ducks, shoots up on a dotted trail and bursts into a square of cubes."}),
+			Map.entry("gg", new String[] {"GG", "A blocky GG spins up out of the ground, swings to a stop and comes apart square by square."}),
+			Map.entry("vortex", new String[] {"Cube Vortex", "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight."}));
 
 	private static boolean loaded;
 	private static String equippedId;

@@ -29,6 +29,11 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("shadow", "Shadow", "Shadow tendrils burst out of the ground and drag them down into dark smoke, red eyes watching."),
     ("katana", "Katana", "Three katana slashes cross in a flash and the body bursts into cherry blossoms."),
     ("jackpot", "Jackpot", "7-7-7 pops up and a fountain of coins rains down."),
+    ("voxelbreak", "Voxel Break", "Your victim breaks into chunky cubes that burst apart, bounce over the ground and blink out."),
+    ("lineclear", "Line Clear", "Three block pieces drop into place where they fell, the rows flash and clear one by one."),
+    ("cuberocket", "Block Rocket", "A cube ducks, shoots up on a dotted trail and bursts into a square of cubes."),
+    ("gg", "GG", "A blocky GG spins up out of the ground, swings to a stop and comes apart square by square."),
+    ("vortex", "Cube Vortex", "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight."),
 ];
 
 /// The free kill effects, played by the game's Kill Effects module: (id, name). Always yours.

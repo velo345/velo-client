@@ -18,7 +18,7 @@ macro_rules! sounds {
 
 sounds!(
     "blackhole", "frostbite", "glitch", "grave", "jackpot", "katana", "meteor", "orbital", "phoenix", "reaper", "shadow", "shatter",
-    "supernova", "thunder", "tornado"
+    "supernova", "thunder", "tornado", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex"
 );
 
 /// Bumped by every play / stop: the sound of an older number ends.

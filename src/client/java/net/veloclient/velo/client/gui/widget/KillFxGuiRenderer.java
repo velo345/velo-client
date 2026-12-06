@@ -95,7 +95,7 @@ public final class KillFxGuiRenderer {
 						return;
 					}
 					int a = Math.round(Math.min(1, alpha) * 255);
-					pieces.add(new Piece(depth, new Matrix3x2f(ux, uy, vx, vy, ox, oy), cell, (a << 24) | (rgb & 0xFFFFFF)));
+					pieces.add(new Piece(depth, new Matrix3x2f(ux, uy, vx, vy, ox, oy), cell & 0xFFFF, (a << 24) | (rgb & 0xFFFFFF)));
 				}
 
 				@Override
@@ -146,6 +146,14 @@ public final class KillFxGuiRenderer {
 
 				@Override
 				public void quad(float[] q, int cell, int rgb, float alpha) {
+					if ((cell & AuraEffects.ONE_SIDED) != 0) {
+						// A side of a box (the voxel effects): only the sides turned to the viewer.
+						float ex = q[3] - q[0], ey = q[4] - q[1], ez = q[5] - q[2];
+						float fx = q[9] - q[0], fy = q[10] - q[1], fz = q[11] - q[2];
+						if ((ey * fz - ez * fy) * cp * sin + (ez * fx - ex * fz) * sp + (ex * fy - ey * fx) * cp * cos <= 0) {
+							return;
+						}
+					}
 					float[] c0 = project(q[0], q[1], q[2]);
 					float[] c1 = project(q[3], q[4], q[5]);
 					float[] c3 = project(q[9], q[10], q[11]);
@@ -166,8 +174,8 @@ public final class KillFxGuiRenderer {
 			context.getMatrices().pushMatrix();
 			context.getMatrices().mul(p.map);
 			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ATLAS, 0, 0,
-					(p.cell % AuraEffects.ATLAS_COLUMNS) * (float) CELL + 0.5f, (p.cell / AuraEffects.ATLAS_COLUMNS) * (float) CELL + 0.5f, 1, 1,
-					CELL - 1, CELL - 1, ATLAS_W, ATLAS_H, p.argb);
+					AuraEffects.cellX(p.cell) + 0.5f, AuraEffects.cellY(p.cell) + 0.5f, 1, 1,
+					AuraEffects.cellSize(p.cell) - 1, AuraEffects.cellSize(p.cell) - 1, ATLAS_W, ATLAS_H, p.argb);
 			context.getMatrices().popMatrix();
 		}
 		if (!figureDrawn) {

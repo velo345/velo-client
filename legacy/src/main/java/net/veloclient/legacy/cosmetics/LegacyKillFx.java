@@ -190,6 +190,11 @@ public final class LegacyKillFx extends LegacyModule {
 				MESH.faceX = (float) (dx / length);
 				MESH.faceZ = (float) (dz / length);
 			}
+			// The viewer from the victim's feet: which sides of a box show, and which box is in front (the voxel effects).
+			MESH.camX = (float) dx;
+			MESH.camY = (float) (cy - a.y);
+			MESH.camZ = (float) dz;
+			a.burst.viewer(dx, cy - a.y, dz);
 			a.burst.draw(a.settings, MESH);
 			GlStateManager.pushMatrix();
 			GlStateManager.translatef((float) (a.x - cx), (float) (a.y - cy), (float) (a.z - cz));

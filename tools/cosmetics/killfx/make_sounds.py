@@ -301,9 +301,83 @@ def jackpot():
     return reverb(mixdown(dings, jingle, coins), 1.4, 0.28, 9000)
 
 
+# ---------------------------------------------------------------- the voxel effects: short, blocky, a little chip
+
+def blip(f, d=0.06, level=0.5):
+    """A short square-wave note, softened."""
+    return lp(square(f, d), 5000) * env(d, 0.002, d * 0.7) * level
+
+
+def clack(f=900, level=0.5):
+    """A wooden block knocking on the ground."""
+    return mixdown(bandpass(noise(0.03), f, 5) * env(0.03, 0.0005, 0.02) * 3, sine(f * 0.5, 0.04) * env(0.04, 0.0005, 0.03) * 0.5) * level
+
+
+def voxelbreak():
+    # A quick wind-up, the pop at 0.16 s, then the cubes clattering down and settling.
+    windup = mixdown(*[at(blip(330 * 1.26 ** i, 0.035, 0.3), 0.03 * i) for i in range(5)])
+    pop = mixdown(thump(0.35, 170, 60, 0.2) * 0.8, crack(0.05, 1800) * 0.8)
+    clatter = np.zeros(int(1.5 * SR))
+    for _ in range(34):
+        when = 0.3 + (RNG.random() ** 1.3) * 0.95
+        clatter = mixdown(clatter, at(clack(600 + 900 * RNG.random(), (0.25 + 0.5 * RNG.random()) * np.exp(-when * 0.9)), when))
+    return reverb(mixdown(windup, at(pop, 0.16), at(clatter, 0.16)), 0.9, 0.18, 7000)
+
+
+def lineclear():
+    # Three pieces thud into place (0.26, 0.46, 0.66 s), the rows flash, then clear one by one (0.94, 1.20, 1.46 s).
+    lands = mixdown(*[at(mixdown(thump(0.22, 130 + 20 * i, 55, 0.12) * 0.8, clack(500, 0.6), blip(196 * 1.12 ** i, 0.05, 0.25)), 0.26 + 0.2 * i) for i in range(3)])
+    flash = mixdown(*[at(blip(1568, 0.03, 0.2), 0.7 + 0.045 * i) for i in range(4)])
+    clears = np.zeros(int(2.0 * SR))
+    for row, base in enumerate([523, 659, 784]):
+        run = mixdown(*[at(blip(base * m, 0.07, 0.42), 0.035 * k) for k, m in enumerate([1, 1.25, 1.5, 2])])
+        clears = mixdown(clears, at(mixdown(run, crack(0.03, 3000) * 0.3), 0.94 + 0.26 * row))
+    return reverb(mixdown(lands, flash, clears), 1.0, 0.2, 8000)
+
+
+def cuberocket():
+    # Ducks, whistles up (0.18 - 0.6 s) and bursts into a square: a pop and a bright chip chord, a few ticks as it fades.
+    d = 0.42
+    t = t_(d)
+    rise = lp(square(300 * (4.2 ** (t / d)), d), 4500) * env(d, 0.01, d) * 0.3
+    air = bandpass(noise(d), 1500 + 4000 * t / d, 3) * env(d, 0.02, d) * 0.5
+    burst = mixdown(thump(0.3, 150, 50, 0.18) * 0.7, crack(0.06, 2200) * 0.9,
+                    *[at(mixdown(blip(f, 0.16, 0.3), bell(f, 0.5, 1.2) * 0.25), 0.012 * k) for k, f in enumerate([784, 988, 1175, 1568])])
+    ticks = mixdown(*[at(blip(2093 + 300 * (k % 3), 0.025, 0.14), 1.0 + 0.09 * k + 0.03 * RNG.random()) for k in range(8)])
+    return reverb(mixdown(blip(180, 0.1, 0.35), at(mixdown(rise, air), 0.18), at(burst, 0.6), ticks), 1.2, 0.24, 8500)
+
+
+def gg():
+    # Pops up with two cheeky notes (G - G), swings to a stop, then the squares tick away (from 1.3 s).
+    up = mixdown(swish(0.14, 800, 3000) * 0.5, at(pop_note(784), 0.06), at(pop_note(784), 0.24), at(pop_note(1175, 0.22), 0.4))
+    ticks = np.zeros(int(1.0 * SR))
+    for k in range(14):
+        ticks = mixdown(ticks, at(blip(1319 * 1.06 ** (k % 7), 0.03, 0.17), 0.06 * k))
+    return reverb(mixdown(up, at(ticks, 1.3)), 1.0, 0.2, 8500)
+
+
+def pop_note(f, d=0.14):
+    return mixdown(blip(f, d, 0.4), bell(f, d * 2.5, 1.0) * 0.25)
+
+
+def vortex():
+    # The cubes are drawn in (a whirl winding up), the middle cube squeezes (1.36 s) and pops (1.58 s).
+    d = 1.3
+    t = t_(d)
+    whirl = bandpass(noise(d), 300 * (9 ** (t / d)), 3) * (0.3 + 0.7 * t / d) * (0.75 + 0.25 * np.sin(2 * np.pi * (3 + 7 * t / d) * t)) * env(d, 0.08, d) * 1.4
+    tone = sine(110 * (3.2 ** (t / d)), d) * env(d, 0.1, d) * 0.3 * (t / d)
+    gulps = mixdown(*[at(blip(220 + 60 * k, 0.03, 0.16), 0.55 + 0.085 * k) for k in range(9)])
+    ds = 0.2
+    ts = t_(ds)
+    squeeze = lp(square(400 * (5 ** (ts / ds)), ds), 5000) * env(ds, 0.01, ds) * 0.3
+    pop = mixdown(thump(0.4, 160, 45, 0.22), crack(0.05, 2000) * 0.9, *[at(blip(f, 0.08, 0.25), 0.02 * k) for k, f in enumerate([988, 740, 494])])
+    return reverb(mixdown(at(mixdown(whirl, tone), 0.1), gulps, at(squeeze, 1.38), at(pop, 1.58)), 1.2, 0.24, 8000)
+
+
 SOUNDS = {"shatter": shatter, "orbital": orbital, "blackhole": blackhole, "phoenix": phoenix, "reaper": reaper,
           "glitch": glitch, "supernova": supernova, "frostbite": frostbite, "meteor": meteor, "tornado": tornado,
-          "grave": grave, "thunder": thunder, "shadow": shadow, "katana": katana, "jackpot": jackpot}
+          "grave": grave, "thunder": thunder, "shadow": shadow, "katana": katana, "jackpot": jackpot,
+          "voxelbreak": voxelbreak, "lineclear": lineclear, "cuberocket": cuberocket, "gg": gg, "vortex": vortex}
 
 
 def write_mp3(ogg, path):

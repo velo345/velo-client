@@ -1558,6 +1558,61 @@
 			"files": {}
 		},
 		{
+			"id": "killfx_voxelbreak",
+			"type": "killfx",
+			"name": "Voxel Break",
+			"description": "Your victim breaks into chunky cubes that burst apart, bounce over the ground and blink out.",
+			"price": 1500,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#25c7a0",
+			"files": {}
+		},
+		{
+			"id": "killfx_lineclear",
+			"type": "killfx",
+			"name": "Line Clear",
+			"description": "Three block pieces drop into place where they fell, the rows flash and clear one by one.",
+			"price": 1600,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#a85cf0",
+			"files": {}
+		},
+		{
+			"id": "killfx_cuberocket",
+			"type": "killfx",
+			"name": "Block Rocket",
+			"description": "A cube ducks, shoots up on a dotted trail and bursts into a square of cubes.",
+			"price": 1500,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#ff4fa0",
+			"files": {}
+		},
+		{
+			"id": "killfx_gg",
+			"type": "killfx",
+			"name": "GG",
+			"description": "A blocky GG spins up out of the ground, swings to a stop and comes apart square by square.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#ffa21f",
+			"files": {}
+		},
+		{
+			"id": "killfx_vortex",
+			"type": "killfx",
+			"name": "Cube Vortex",
+			"description": "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight.",
+			"price": 1600,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#6a35e8",
+			"files": {}
+		},
+		{
 			"id": "wings_gold",
 			"type": "wings",
 			"name": "Golden Wings",
