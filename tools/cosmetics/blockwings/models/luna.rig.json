@@ -1,0 +1,16 @@
+{
+	"name": "Luna Wings",
+	"description": "A moon moth: broad pale-green wings with a plum leading edge and one eye spot each.",
+	"price": 2500,
+	"accent": "#b4f0a0",
+	"style": "feathered",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {
+		"root": {
+			"axis": "y",
+			"amp": 0.12,
+			"hz": 1.6
+		}
+	}
+}

@@ -89,7 +89,7 @@
 			"id": "blockcraft",
 			"name": "Blockcraft",
 			"tag": "HANDCRAFTED COLLECTION",
-			"description": "Ten kinds of wing built block by block: a chunky frame of bone, branch or steel with square joints, and skin, feathers or leaves stretched over it."
+			"description": "Ten natural wings built block by block: bird, bat, dragon and moth, each on a frame of real cuboids."
 		}
 	],
 	"items": [
@@ -3938,7 +3938,7 @@
 			"id": "wings_fallen",
 			"type": "wings",
 			"name": "Fallen Wings",
-			"description": "Slim dark quills hanging heavy from a low shoulder, no two the same length.",
+			"description": "Slim black feathers with a steel-blue sheen, hanging long from a low arm.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
@@ -3969,27 +3969,10 @@
 			}
 		},
 		{
-			"id": "wings_ironclad",
-			"type": "wings",
-			"name": "Ironclad Wings",
-			"description": "Steel struts, five riveted blades and one orange stripe. Built, not grown.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#ff8a2a",
-			"style": "crystal",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/ironclad.vmesh",
-				"texture": "wings/ironclad.png",
-				"preview": "wings/ironclad_preview.png"
-			}
-		},
-		{
 			"id": "wings_pixie",
 			"type": "wings",
 			"name": "Pixie Wings",
-			"description": "Two long glassy lobes a side, each on a single fine vein. They never quite hold still.",
+			"description": "A clear teardrop wing above, a small round one below, fine veins running out to the rim.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
@@ -4003,44 +3986,10 @@
 			}
 		},
 		{
-			"id": "wings_rime",
-			"type": "wings",
-			"name": "Rime Wings",
-			"description": "Straight spars of frost and panes of cut ice between them. Not one curve.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#8fd8ff",
-			"style": "crystal",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/rime.vmesh",
-				"texture": "wings/rime.png",
-				"preview": "wings/rime_preview.png"
-			}
-		},
-		{
-			"id": "wings_grove",
-			"type": "wings",
-			"name": "Grove Wings",
-			"description": "A bent branch, a handful of twigs and a leaf on every one.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#6fcf5a",
-			"style": "feathered",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/grove.vmesh",
-				"texture": "wings/grove.png",
-				"preview": "wings/grove_preview.png"
-			}
-		},
-		{
 			"id": "wings_firebird",
 			"type": "wings",
 			"name": "Firebird Wings",
-			"description": "Feathers that run from yellow at the root to red at the tip, swept up high with two long plumes trailing.",
+			"description": "Pointed feathers that run from yellow at the root to deep red at the tip.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
@@ -4057,11 +4006,11 @@
 			"id": "wings_shade",
 			"type": "wings",
 			"name": "Shade Wings",
-			"description": "Smoke-grey cloth on a thin dark frame, torn into streamers that hang long past the fingers.",
+			"description": "Dusk-violet skin on four thin dark fingers, paling towards the scalloped edge.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
-			"accent": "#6a5a9c",
+			"accent": "#8a78c8",
 			"style": "bat",
 			"scale": 1.0,
 			"files": {
@@ -4074,7 +4023,7 @@
 			"id": "wings_royal",
 			"type": "wings",
 			"name": "Royal Wings",
-			"description": "Sapphire skin pulled taut between three long fingers, hemmed in gold, on a white frame with a gold block at every joint.",
+			"description": "Sapphire skin, navy at the arm and bright at the edge, on an ivory frame with gold joints and claws.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
@@ -4085,6 +4034,57 @@
 				"mesh": "wings/royal.vmesh",
 				"texture": "wings/royal.png",
 				"preview": "wings/royal_preview.png"
+			}
+		},
+		{
+			"id": "wings_falcon",
+			"type": "wings",
+			"name": "Falcon Wings",
+			"description": "Broad brown flight feathers barred with cream, soft tawny coverts over them.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#c89a5a",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/falcon.vmesh",
+				"texture": "wings/falcon.png",
+				"preview": "wings/falcon_preview.png"
+			}
+		},
+		{
+			"id": "wings_wyvern",
+			"type": "wings",
+			"name": "Wyvern Wings",
+			"description": "Moss-green skin on four dark fingers, a horn on the elbow and one on the wrist.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#8fd04a",
+			"style": "bat",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/wyvern.vmesh",
+				"texture": "wings/wyvern.png",
+				"preview": "wings/wyvern_preview.png"
+			}
+		},
+		{
+			"id": "wings_luna",
+			"type": "wings",
+			"name": "Luna Wings",
+			"description": "A moon moth: broad pale-green wings with a plum leading edge and one eye spot each.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#b4f0a0",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/luna.vmesh",
+				"texture": "wings/luna.png",
+				"preview": "wings/luna_preview.png"
 			}
 		},
 		{

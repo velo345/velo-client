@@ -1,0 +1,10 @@
+{
+	"name": "Wyvern Wings",
+	"description": "Moss-green skin on four dark fingers, a horn on the elbow and one on the wrist.",
+	"price": 2500,
+	"accent": "#8fd04a",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}
