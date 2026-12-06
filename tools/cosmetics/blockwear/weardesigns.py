@@ -432,23 +432,63 @@ def strap(m, mat, y0, y1, v=0.4, front=-4.6, name="strap"):
     m.cube((-4.95, y0, 4.6), (4.95, y1, 4.95), F(mat, v), skip=("north",), name=name + "_back")
 
 
-def bandana():
-    CLOTH, DOT = 0, 1
-    m = WearModel("bandana", "Bandana", "mask", "head", mats(RED, WHITE), tint=[CLOTH], price=700, accent="#d83a34",
-                  description="A dotted bandana over nose and mouth, knotted at the back.")
+def cell(c, x, y, mat, v):
+    """One painted chunk, ignored outside the face."""
+    if 0 <= x < c.w and 0 <= y < c.h:
+        c.put(c.rect(x, y, x + 1, y + 1), mat, v)
 
-    def dots(c):
-        c.put(R(c, 0, -1, 0, 0), CLOTH, 0.3)
-        for row, y in enumerate(range(1, c.h - 1, 2)):
-            for x in range(1 + (row % 2) * 2, c.w - 1, 4):
-                c.put(c.rect(x, y, x + 1, y + 1), DOT, 0.8)
-    m.cube((-4.95, 1.25, -5.3), (4.95, 4.25, -4.6), F(CLOTH, 0.5, north=dots), name="front")
-    m.cube((-3.25, 0.6, -5.3), (3.25, 1.25, -4.6), F(CLOTH, 0.44, north=lambda c: c.put(R(c, 0, -1, 0, 0), CLOTH, 0.3)), skip=("up",), name="drape")
-    m.cube((-1.5, 0.1, -5.3), (1.5, 0.6, -4.6), F(CLOTH, 0.4, north=lambda c: c.put(R(c, 2, 0, -2, 1), DOT, 0.8)), skip=("up",), name="tip")
-    strap(m, CLOTH, 2.25, 4.25, 0.44, name="band")
-    m.cube((-1.0, 2.25, 4.95), (1.0, 4.25, 5.75), F(CLOTH, 0.56), skip=("north",), name="knot")
-    m.cube((-2.25, 0.4, 4.95), (-0.75, 2.25, 5.5), F(CLOTH, 0.46, south=lambda c: c.put(c.rect(1, 1, 2, 2), DOT, 0.8)), skip=("north",), name="tail_l")
-    m.cube((0.75, 0.9, 4.95), (2.0, 2.25, 5.5), F(CLOTH, 0.42), skip=("north",), name="tail_r")
+
+def bandana():
+    CLOTH, MOTIF, HEM = 0, 1, 2
+    m = WearModel("bandana", "Bandana", "mask", "head", mats(BLACK, BLACK, BLACK), tint=[CLOTH, MOTIF, HEM], price=700, accent="#4a4c5a",
+                  description="A black bandana pulled over nose and mouth, a fine diamond print, stitched hem, knotted at the back.")
+
+    def pattern(cx, cy):
+        """The print in global chunk coordinates (half skin pixels): a lattice of small diamonds."""
+        px, py = cx % 4, cy % 4
+        if (px, py) == (1, 1) or (px, py) == (3, 3):
+            return MOTIF, 0.92
+        if (px, py) in ((0, 1), (2, 1), (1, 0), (1, 2), (2, 3), (4 % 4, 3), (3, 2), (3, 0)):
+            return MOTIF, 0.58
+        return CLOTH, 0.2
+
+    def band(xa, xb, ya, yb, hem_top=False, hem_bottom=False, fold=0.0):
+        """A front cloth row: the print continues from one row to the next."""
+        def north(c):
+            for j in range(c.h):
+                for i in range(c.w):
+                    cx, cy = int(round((xa + i * 0.5) * 2)), int(round((yb - (j + 1) * 0.5) * 2))
+                    mat, v = pattern(cx, cy)
+                    c.put(c.rect(i, j, i + 1, j + 1), mat, v + fold)
+            if hem_top:                                 # a stitched hem along the top edge
+                for i in range(c.w):
+                    c.put(c.rect(i, 0, i + 1, 1), HEM, 0.8 if i % 2 == 0 else 0.5)
+            if hem_bottom:
+                for i in range(c.w):
+                    c.put(c.rect(i, c.h - 1, i + 1, c.h), CLOTH, 0.16)
+        return north
+
+    rows = [(-4.95, 4.95, 2.0, 2.5, True), (-4.95, 4.95, 1.5, 2.0, False), (-3.95, 3.95, 1.0, 1.5, False),
+            (-2.7, 2.7, 0.5, 1.0, False), (-1.25, 1.25, 0.0, 0.5, False)]
+    for k, (xa, xb, ya, yb, hem) in enumerate(rows):
+        m.cube((xa, ya, -5.2), (xb, yb, -4.6), F(CLOTH, 0.3, top=0.12, bottom=-0.1, side=-0.06, north=band(xa, xb, ya, yb, hem, k == len(rows) - 1)),
+               skip=("up",) if k else (), name=f"front{k}")
+    m.cube((-1.25, 2.5, -5.2), (1.25, 3.0, -4.6), F(CLOTH, 0.3, top=0.12, side=-0.06, north=band(-1.25, 1.25, 2.5, 3.0, True)), skip=("down",), name="bridge")
+
+    def strap_art(c, f):
+        for i in range(c.w):
+            c.put(c.rect(i, 0, i + 1, 1), HEM, 0.5 if i % 2 == 0 else 0.34)
+    m.cube((4.6, 1.5, -4.6), (4.95, 2.5, 4.6), F(CLOTH, 0.28, side=-0.06, sides=strap_art), mirror=True, skip=("west",), name="band_side")
+    m.cube((-4.95, 1.5, 4.6), (4.95, 2.5, 4.95), F(CLOTH, 0.28, side=-0.06, sides=strap_art), skip=("north",), name="band_back")
+    # the knot and two tails
+    m.cube((-1.0, 1.5, 4.95), (1.0, 2.5, 5.7), F(CLOTH, 0.4, top=0.12, side=-0.08, south=lambda c: [c.put(c.rect(x, 0, x + 1, c.h), CLOTH, 0.22) for x in (c.w // 2 - 1, c.w // 2)]),
+           skip=("north",), name="knot")
+    for sgn, (xa, xb, ya) in ((-1, (-2.25, -0.75, 0.0)), (1, (0.75, 2.25, 0.5))):
+        lo, hi = (xa, xb) if sgn < 0 else (xa, xb)
+        m.cube((lo, ya + 0.5, 4.95), (hi, 1.5, 5.45), F(CLOTH, 0.34, side=-0.08, south=lambda c: [cell(c, i, j, MOTIF, 0.5) for i in range(c.w) for j in range(c.h) if (i + j) % 3 == 0]),
+               skip=("north", "up"), name=f"tail{sgn}_a")
+        m.cube((lo + 0.25, ya, 4.95), (hi - 0.25, ya + 0.5, 5.45), F(CLOTH, 0.3, side=-0.08, south=lambda c: [cell(c, i, 0, HEM, 0.5) for i in range(0, c.w, 2)]),
+               skip=("north", "up"), name=f"tail{sgn}_b")
     return m
 
 
@@ -566,52 +606,131 @@ def welding_mask():
 FOOT, LEG_X = -24.0, 1.9
 
 
+def fx(c, f, x):
+    """x counted from the toe on a side face (the east face runs back to front, the west face front to back)."""
+    return x if f == "west" else c.w - 1 - x
+
+
 def court_sneakers():
-    UPPER, TAB, SOLE = 0, 1, 2
-    m = WearModel("court_sneakers", "Court Sneakers", "feet", "rightLeg", mats(WHITE, RED, WHITE), tint=[TAB], price=800, accent="#d83a34",
-                  mirror="leftLeg", description="Clean white low-tops with a coloured stripe and heel tab.")
+    UPPER, TAB, LINE = 0, 1, 2
+    m = WearModel("court_sneakers", "Court Sneakers", "feet", "rightLeg", mats(WHITE, RED, IRON), tint=[TAB], price=800, accent="#d83a34",
+                  mirror="leftLeg", description="Clean white court low-tops: a thick gum sole, a toe cap, laces and a coloured side stripe and heel tab.")
     x0, x1 = LEG_X - 2.3, LEG_X + 2.6
+    ux0, ux1 = x0, x1 - 0.1
 
-    def side(c, f):
-        if f in ("east", "west"):                   # two slanted bars in the middle of each side
-            for k in (0, 3):
-                x = c.w // 2 - 2 + k
-                c.put(c.rect(x, 1, x + 2, 3), TAB, 0.5)
-                c.put(c.rect(x + (1 if f == "west" else -1), 3, x + 2 + (1 if f == "west" else -1), 4), TAB, 0.5)
+    def sole(c, f):                                 # white midsole above, grey outsole below, a dark line under it
+        if f in SIDES:
+            c.put(R(c, 0, 0, 0, 1), UPPER, 0.78)
+            c.put(R(c, 0, 1, 0, 0), LINE, 0.55)
+            c.put(R(c, 0, -1, 0, 0), LINE, 0.3)
+        if f == "down":
+            c.put(R(c, 0, 0, 0, 0), LINE, 0.42)
+            for y in range(1, c.h - 1, 2):
+                c.put(R(c, 1, y, -1, y + 1), LINE, 0.3)
+
+    def quarter(c, f):                              # heel and ankle: a rising stripe, padded collar
+        if f in ("east", "west"):
+            c.put(R(c, 0, 0, 0, 1), LINE, 0.5)
+            c.put(R(c, 0, 1, 0, 2), UPPER, 0.62)
+            for k in range(4):
+                x = fx(c, f, 1 + k)
+                c.put(c.rect(x, 4 - k, x + 1, 6 - k), TAB, 0.5)
+            c.put(R(c, 0, -1, 0, 0), UPPER, 0.5)
         if f == "south":
-            c.put(c.rect(c.w // 2 - 2, 0, c.w // 2 + 2, 3), TAB, 0.5)
-        c.put(R(c, 0, 0, 0, 1), UPPER, 0.5)
+            c.put(R(c, 0, 0, 0, 1), LINE, 0.5)
+            c.put(c.rect(c.w // 2 - 2, 2, c.w // 2 + 2, c.h - 1), TAB, 0.5)
+            c.put(c.rect(c.w // 2 - 2, c.h - 1, c.w // 2 + 2, c.h), TAB, 0.36)
 
-    def laces(c):
-        for y in range(0, c.h, 2):
-            c.put(c.rect(0, y, c.w, y + 1), UPPER, 0.95)
-    m.cube((x0, FOOT - 0.4, -4.25), (x1, FOOT + 0.6, 2.6), F(SOLE, 0.9, bottom=-0.5, sides=lambda c, f: c.put(R(c, 0, -1, 0, 0), SOLE, 0.45)), name="sole")
-    m.cube((x0, FOOT + 0.6, -2.4), (x1, FOOT + 2.75, 2.6), F(UPPER, 0.7, sides=side), skip=("down",), name="heel")
-    m.cube((x0, FOOT + 0.6, -4.25), (x1, FOOT + 1.85, -2.4), F(UPPER, 0.74, north=lambda c: c.put(R(c, 0, 0, 0, 1), UPPER, 0.9)), skip=("down", "south"), name="toe")
-    m.cube((LEG_X - 1.25, FOOT + 1.85, -3.6), (LEG_X + 1.25, FOOT + 2.4, -2.4), F(UPPER, 0.5, up=laces), skip=("down", "south"), name="laces")
+    def vamp(c, f):
+        if f in ("east", "west"):
+            c.put(R(c, 0, -1, 0, 0), UPPER, 0.5)
+            c.put(c.rect(fx(c, f, 0), 0, fx(c, f, 0) + 1, c.h), LINE, 0.55)       # seam between the vamp and the toe cap
+        if f == "up":
+            for y in range(0, c.h, 2):
+                c.put(R(c, 2, y, -2, y + 1), UPPER, 1.0)
+                c.put(R(c, 2, y + 1, -2, y + 2), LINE, 0.55) if y + 1 < c.h else None
+            c.put(c.rect(0, 0, 2, c.h), UPPER, 0.8), c.put(c.rect(c.w - 2, 0, c.w, c.h), UPPER, 0.8)
+
+    def toe(c, f):
+        if f == "north":
+            c.put(R(c, 0, 0, 0, 1), UPPER, 0.9)
+            c.put(R(c, 0, -1, 0, 0), UPPER, 0.5)
+        if f in ("east", "west"):
+            c.put(R(c, 0, -1, 0, 0), UPPER, 0.5)
+        if f == "up":
+            c.put(c.rect(0, c.h - 1, c.w, c.h), LINE, 0.55)
+
+    def tongue(c, f):
+        if f in SIDES:
+            c.put(R(c, 0, 0, 0, 1), TAB, 0.5)
+        if f == "up":
+            c.put(R(c, 0, 0, 0, 1), TAB, 0.5)
+
+    m.cube((x0, FOOT - 0.5, -4.5), (x1, FOOT - 0.5 + 1.0, 2.5), F(UPPER, 0.74, bottom=-0.3, sides=sole, down=lambda c: sole(c, "down")), name="sole")
+    m.cube((ux0, FOOT - 0.5 + 1.0, -1.0), (ux1, FOOT - 0.5 + 4.0, 2.5), F(UPPER, 0.74, sides=quarter), skip=("down",), name="quarter")
+    m.cube((ux0, FOOT - 0.5 + 1.0, -3.0), (ux1, FOOT - 0.5 + 3.0, -1.0), F(UPPER, 0.7, sides=vamp, up=lambda c: vamp(c, "up")), skip=("down", "south"), name="vamp")
+    m.cube((ux0 + 0.25, FOOT - 0.5 + 1.0, -4.25), (ux1 - 0.25, FOOT - 0.5 + 2.0, -3.0), F(UPPER, 0.86, sides=toe, up=lambda c: toe(c, "up")), skip=("down", "south"), name="toe")
+    m.cube((LEG_X - 1.0, FOOT - 0.5 + 3.0, -2.6), (LEG_X + 1.4, FOOT - 0.5 + 4.0, -2.0), F(UPPER, 0.62, sides=tongue, up=lambda c: tongue(c, "up")), skip=("down", "south"), name="tongue")
     return m
 
 
 def work_boots():
     HIDE, DARK, LACE, SOLE = 0, 1, 2, 3
     m = WearModel("work_boots", "Work Boots", "feet", "rightLeg", mats(TAN, LEATHER, STRAW, BLACK), tint=[HIDE], price=900, accent="#d1994c",
-                  mirror="leftLeg", description="Sturdy tan leather boots with a padded collar and a thick sole.")
-    x0, x1 = LEG_X - 2.3, LEG_X + 2.6
+                  mirror="leftLeg", description="Sturdy tan work boots: a lugged black sole, a heel block, a stitched toe cap, laces up the front and a dark padded collar.")
+    x0, x1 = LEG_X - 2.3, LEG_X + 2.55
+    ux0, ux1 = x0, x1 - 0.1
 
-    def laced(c):
+    def sole(c, f):
+        if f in SIDES:
+            c.put(R(c, 0, 0, 0, 1), DARK, 0.2)                  # the welt, a thin dark leather line
+            for x in range(0, c.w, 2):
+                c.put(c.rect(x, c.h - 1, x + 1, c.h), SOLE, 0.1)    # lugs
+        if f == "down":
+            c.put(R(c, 0, 0, 0, 0), SOLE, 0.05)
+            for y in range(1, c.h - 1, 2):
+                c.put(R(c, 1, y, -1, y + 1), SOLE, 0.22)
+
+    def shaft(c, f):
+        if f in ("east", "west"):
+            c.put(R(c, 0, 0, 0, 1), DARK, 0.62)                 # collar
+            c.put(R(c, 0, 1, 0, 2), DARK, 0.4)
+            for k in range(0, c.w, 2):                          # stitching along the welt
+                c.put(c.rect(k, c.h - 1, k + 1, c.h), LACE, 0.55)
+        if f == "south":
+            c.put(R(c, 0, 0, 0, 2), DARK, 0.55)
+            c.put(c.rect(c.w // 2 - 1, 2, c.w // 2 + 1, c.h - 1), DARK, 0.5)     # pull tab
+            for k in range(0, c.w, 2):
+                c.put(c.rect(k, c.h - 1, k + 1, c.h), LACE, 0.55)
+
+    def front(c):                                          # the lace panel
+        c.put(R(c, 0, 0, 0, 2), DARK, 0.6)
+        c.put(R(c, 0, 2, 0, 3), DARK, 0.4)
         mid = c.w // 2
-        c.put(c.rect(mid - 2, 0, mid + 2, c.h), HIDE, 0.3)
-        for y in range(1, c.h, 2):
-            c.put(c.rect(mid - 2, y, mid + 2, y + 1), LACE, 0.7)
+        c.put(c.rect(mid - 2, 2, mid + 2, c.h), DARK, 0.35)
+        for y in range(3, c.h - 1, 2):
+            c.put(c.rect(mid - 2, y, mid + 2, y + 1), LACE, 0.8)
 
-    def stitch(c, f):
-        c.put(R(c, 0, -1, 0, 0), HIDE, 0.34)
-    m.cube((x0, FOOT - 0.4, -4.3), (x1, FOOT + 0.75, 2.7), F(SOLE, 0.3, bottom=-0.1, sides=lambda c, f: c.put(R(c, 0, 0, 0, 1), SOLE, 0.62)), name="sole")
-    m.cube((x0, FOOT + 0.75, -2.45), (x1, FOOT + 5.0, 2.6), F(HIDE, 0.5, sides=stitch, north=laced), skip=("down",), name="shaft")
-    m.cube((x0, FOOT + 0.75, -4.25), (x1, FOOT + 2.5, -2.45), F(HIDE, 0.56, sides=stitch,
-           up=lambda c: (c.put(c.rect(c.w // 2 - 2, c.h - 2, c.w // 2 + 2, c.h), HIDE, 0.3), c.put(c.rect(c.w // 2 - 2, c.h - 1, c.w // 2 + 2, c.h), LACE, 0.7))),
-           skip=("down", "south"), name="toe")
-    m.cube((x0, FOOT + 5.0, -2.6), (x1 + 0.1, FOOT + 5.9, 2.7), F(DARK, 0.42), skip=("down",), name="collar")
+    def laceup(c):
+        mid = c.w // 2
+        c.put(c.rect(mid - 2, 0, mid + 2, c.h), DARK, 0.35)
+        for y in range(0, c.h, 2):
+            c.put(c.rect(mid - 2, y, mid + 2, y + 1), LACE, 0.8)
+
+    def toecap(c, f):
+        if f in ("east", "west"):
+            c.put(R(c, 0, -1, 0, 0), HIDE, 0.34)
+            c.put(c.rect(fx(c, f, 3), 0, fx(c, f, 3) + 1, c.h - 1), DARK, 0.45)   # stitched seam behind the cap
+        if f == "north":
+            c.put(R(c, 0, 0, 0, 1), HIDE, 0.7)
+        if f == "up":
+            c.put(c.rect(0, c.h - 1, c.w, c.h), DARK, 0.45)
+
+    m.cube((x0, FOOT - 0.5, -4.5), (x1, FOOT - 0.5 + 1.0, 2.7), F(SOLE, 0.3, bottom=-0.1, sides=sole, down=lambda c: sole(c, "down")), name="sole")
+    m.cube((ux0, FOOT - 0.5 + 1.0, 1.0), (ux1 + 0.0, FOOT - 0.5 + 1.6, 2.7), F(DARK, 0.3, side=-0.04), skip=("up", "down"), name="heel")
+    m.cube((ux0, FOOT - 0.5 + 1.0, -2.45), (ux1, FOOT - 0.5 + 5.0, 2.6), F(HIDE, 0.5, sides=shaft, north=front), skip=("down",), name="shaft")
+    m.cube((ux0, FOOT - 0.5 + 1.0, -4.25), (ux1, FOOT - 0.5 + 2.5, -2.45), F(HIDE, 0.58, sides=toecap, up=laceup), skip=("down", "south"), name="toe")
+    m.cube((ux0, FOOT - 0.5 + 5.0, -2.6), (ux1 + 0.1, FOOT - 0.5 + 5.5, 2.7), F(DARK, 0.45), skip=("down",), name="collar")
     return m
 
 
@@ -635,17 +754,22 @@ VELO_LOGO = ["######.......#.###",
 
 def velo_backpack():
     BODYM, TRIM, PATCH, BASE = 0, 1, 2, 3
-    m = WearModel("velo_backpack", "Velo Backpack", "back", "body", mats(BLACK, RED, WHITE, IRON), tint=[BODYM], price=1100, accent="#d83a34",
-                  description="A sturdy backpack with the Velo logo on a white patch - recolour the bag, the logo stays.")
+    m = WearModel("velo_backpack", "Velo Backpack", "back", "body", mats(BLACK, RED, IRON, IRON), tint=[BODYM], price=1100, accent="#d83a34",
+                  description="A sturdy backpack with the Velo logo on a dark stitched patch - recolour the bag, the logo stays.")
 
     def logo(c):
-        c.put(c.rect(0, 0, c.w, c.h), TRIM, 0.3)
-        c.put(c.rect(1, 1, c.w - 1, c.h - 1), PATCH, 0.9)
+        c.put(c.rect(0, 0, c.w, c.h), PATCH, 0.12)                              # a dark patch sewn on, no light slab
+        for x in range(1, c.w - 1):                                              # red running stitches round it
+            if x % 2:
+                c.put(c.rect(x, 1, x + 1, 2), TRIM, 0.55), c.put(c.rect(x, c.h - 2, x + 1, c.h - 1), TRIM, 0.55)
+        for y in range(1, c.h - 1):
+            if y % 2:
+                c.put(c.rect(1, y, 2, y + 1), TRIM, 0.55), c.put(c.rect(c.w - 2, y, c.w - 1, y + 1), TRIM, 0.55)
         ox, oy = (c.w - 18) // 2, (c.h - 14) // 2
         for y, row in enumerate(VELO_LOGO):
             for x, ch in enumerate(row):
                 if ch == "#":
-                    c.put(c.rect(ox + x, oy + y, ox + x + 1, oy + y + 1), TRIM, 0.62 - 0.02 * y)
+                    c.put(c.rect(ox + x, oy + y, ox + x + 1, oy + y + 1), TRIM, 0.72 - 0.02 * y)
 
     def piping(c, f):
         c.put(R(c, 0, -1, 0, 0), TRIM, 0.5)
@@ -653,11 +777,11 @@ def velo_backpack():
     def zip_(c):
         c.put(R(c, 0, -1, 0, 0), TRIM, 0.5)
         c.put(R(c, 2, -3, -2, -2), BASE, 0.2)
-        c.put(R(c, -4, -3, -3, -1), PATCH, 0.85)
+        c.put(R(c, -4, -3, -3, -1), TRIM, 0.7)
     m.cube((-4.0, -11.0, 2.3), (4.0, -2.3, 6.0), F(BODYM, 0.5), skip=("north", "up", "down"), name="main")
     m.cube((-4.25, -11.75, 2.3), (4.25, -10.25, 6.35), F(BASE, 0.3, sides=lambda c, f: c.put(R(c, 0, 0, 0, 1), BASE, 0.6)), skip=("north",), name="base")
     m.cube((-4.25, -4.25, 2.3), (4.25, -1.9, 6.5), F(BODYM, 0.6, sides=piping, south=zip_), skip=("north",), name="lid")
-    m.cube((-2.75, -9.25, 6.0), (2.75, -4.75, 6.5), F(PATCH, 0.8, south=logo), skip=("north",), name="logo", chunk=0.25)
+    m.cube((-2.75, -9.25, 6.0), (2.75, -4.75, 6.5), F(PATCH, 0.2, south=logo), skip=("north",), name="logo", chunk=0.25)
     m.cube((4.0, -10.25, 3.1), (5.2, -6.0, 5.5), F(BODYM, 0.42, sides=lambda c, f: c.put(R(c, 0, 0, 0, 1), TRIM, 0.5)), mirror=True, skip=("west",), name="pocket")
     m.cube((-1.75, -1.9, 3.75), (-1.25, -1.45, 4.5), F(BASE, 0.4), mirror=True, skip=("down",), name="handle_post")
     m.cube((-1.75, -1.45, 3.75), (1.75, -1.05, 4.5), F(BASE, 0.5), name="handle")

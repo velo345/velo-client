@@ -2262,19 +2262,6 @@
 			}
 		},
 		{
-			"id": "cape_wine_silk",
-			"type": "cape",
-			"name": "Wine Silk",
-			"description": "Watered silk in deep red - soft folds wander across the cloth and the moire marks swim through the sheen.",
-			"price": 1350,
-			"status": "testing",
-			"collection": "velo_originals",
-			"accent": "#e2364e",
-			"files": {
-				"gif": "capes/wine_silk.gif"
-			}
-		},
-		{
 			"id": "cape_facets",
 			"type": "cape",
 			"name": "Facets",
@@ -3863,22 +3850,6 @@
 			"rev": 1
 		},
 		{
-			"id": "pet_seal",
-			"type": "pet",
-			"name": "Mochi the Seal Pup",
-			"description": "A fluffy white block seal pup with big dark eyes. Flops along behind you on its flippers and curls up on your shoulder.",
-			"price": 1900,
-			"status": "testing",
-			"collection": "pets",
-			"accent": "#bfe3ff",
-			"files": {
-				"sheet": "pets/seal_sheet.jpg",
-				"sheet_hd": "pets/seal_sheet_hd.jpg",
-				"preview": "pets/seal_preview.jpg"
-			},
-			"rev": 1
-		},
-		{
 			"id": "emote_gangnam_style",
 			"type": "emote",
 			"status": "testing",
@@ -5145,15 +5116,15 @@
 		},
 		{
 			"id": "wear_bandana",
-			"rev": 1,
-			"hash": "bfc4ac4353df02ff",
+			"rev": 2,
+			"hash": "eda4b9dcab479d3a",
 			"type": "wear",
 			"name": "Bandana",
-			"description": "A dotted bandana over nose and mouth, knotted at the back.",
+			"description": "A black bandana pulled over nose and mouth, a fine diamond print, stitched hem, knotted at the back.",
 			"price": 700,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#d83a34",
+			"accent": "#4a4c5a",
 			"slot": "mask",
 			"model": {
 				"bone": "head"
@@ -5255,11 +5226,11 @@
 		},
 		{
 			"id": "wear_court_sneakers",
-			"rev": 1,
-			"hash": "a6ec8f92ac891fb0",
+			"rev": 2,
+			"hash": "6c33f22ede6a592a",
 			"type": "wear",
 			"name": "Court Sneakers",
-			"description": "Clean white low-tops with a coloured stripe and heel tab.",
+			"description": "Clean white court low-tops: a thick gum sole, a toe cap, laces and a coloured side stripe and heel tab.",
 			"price": 800,
 			"status": "testing",
 			"collection": "wardrobe",
@@ -5279,11 +5250,11 @@
 		},
 		{
 			"id": "wear_work_boots",
-			"rev": 1,
-			"hash": "fa05c1c1243fe142",
+			"rev": 2,
+			"hash": "5dfe1fd1c0a139a2",
 			"type": "wear",
 			"name": "Work Boots",
-			"description": "Sturdy tan leather boots with a padded collar and a thick sole.",
+			"description": "Sturdy tan work boots: a lugged black sole, a heel block, a stitched toe cap, laces up the front and a dark padded collar.",
 			"price": 900,
 			"status": "testing",
 			"collection": "wardrobe",
@@ -5303,11 +5274,11 @@
 		},
 		{
 			"id": "wear_velo_backpack",
-			"rev": 1,
-			"hash": "2347ed9bbb495162",
+			"rev": 2,
+			"hash": "a62406cedc98f32b",
 			"type": "wear",
 			"name": "Velo Backpack",
-			"description": "A sturdy backpack with the Velo logo on a white patch - recolour the bag, the logo stays.",
+			"description": "A sturdy backpack with the Velo logo on a dark stitched patch - recolour the bag, the logo stays.",
 			"price": 1100,
 			"status": "testing",
 			"collection": "wardrobe",
