@@ -17,8 +17,8 @@ sync "3 Cloaks" "$REPO/build/cape-previews/scenery"
 sync "4 Headwear + Back items" "$REPO/tools/cosmetics/blockwear/preview"
 sync "5 Pets" "$REPO/tools/cosmetics/blockpets/preview"
 sync "6 Shields" "$REPO/tools/cosmetics/shields/preview"
-for d in "$REPO/tools/cosmetics/emotes/work/pv" "$REPO/tools/cosmetics/emotes/preview" "$REPO/build/emote-previews" "$HOME/.cache/velo-trailer-work/emote-previews"; do
-	[ -d "$d" ] && sync "7 Emotes" "$d"
+for d in "$REPO/tools/cosmetics/emotes/work/pv" "$REPO/tools/cosmetics/emotes/preview"; do
+	if [ -d "$d" ]; then sync "7 Emotes" "$d"; fi
 done
 {
 	echo "Pixel collection - previews of the new cosmetics (all still 'testing', nothing is live)"
