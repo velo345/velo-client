@@ -72,6 +72,12 @@
 			"name": "Velo Pets",
 			"tag": "PETS",
 			"description": "Companions that follow you everywhere - they walk and fly with you, do tricks, ride on your shoulder and celebrate your kills. Everyone with Velo sees them."
+		},
+		{
+			"id": "blockcraft",
+			"name": "Blockcraft",
+			"tag": "HANDCRAFTED COLLECTION",
+			"description": "Ten pairs built block by block and painted pixel by pixel - folding wing joints, trailing tips and glowing accents."
 		}
 	],
 	"items": [
@@ -734,6 +740,94 @@
 			"status": "released",
 			"collection": "auras",
 			"accent": "#ffc531",
+			"files": {}
+		},
+		{
+			"id": "aura_payday",
+			"type": "aura",
+			"name": "Payday",
+			"description": "Banknotes flutter down around you and circle you in two bands while wrapped bundles of cash tumble past - all in chunky pixel art.",
+			"price": 2100,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#55c267",
+			"files": {}
+		},
+		{
+			"id": "aura_cosmos",
+			"type": "aura",
+			"name": "Pixel Cosmos",
+			"description": "A pixel galaxy turns at your feet while a ringed planet and its moon orbit you, cube stars tumble round and square stars twinkle.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#8c7bff",
+			"files": {}
+		},
+		{
+			"id": "aura_lovebit",
+			"type": "aura",
+			"name": "8-Bit Love",
+			"description": "Pixel hearts wind up around you and pop into little blocks overhead, and two big hearts circle you, beating.",
+			"price": 1800,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ff4d7a",
+			"files": {}
+		},
+		{
+			"id": "aura_thunderhead",
+			"type": "aura",
+			"name": "Thunderhead",
+			"description": "A storm cloud built of blocks hangs over your head, raining little blocks - and every few seconds a pixel lightning bolt strikes beside you.",
+			"price": 2100,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ffe98a",
+			"files": {}
+		},
+		{
+			"id": "aura_runes",
+			"type": "aura",
+			"name": "Arcane Runes",
+			"description": "Glowing rune blocks circle you while runes stream in from all around and a rune circle lights up at your feet, sign after sign.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#9cfbff",
+			"files": {}
+		},
+		{
+			"id": "aura_firecrown",
+			"type": "aura",
+			"name": "Fire Crown",
+			"description": "A crown of pixel flames burns on a band of gold blocks round your head, ember cubes tumble up and small fires dance at your feet.",
+			"price": 1950,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ff8a1f",
+			"files": {}
+		},
+		{
+			"id": "aura_chiptune",
+			"type": "aura",
+			"name": "Chiptune",
+			"description": "A record wobbles over your head, pixel notes hop down around you and a ring of equalizer blocks jumps at your feet.",
+			"price": 1950,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ff4fd8",
+			"files": {}
+		},
+		{
+			"id": "aura_toxic",
+			"type": "aura",
+			"name": "Toxic Slime",
+			"description": "Slime cubes hop around you and squash flat where they land, goo drips from above your head and bubbles rise from the puddles.",
+			"price": 1800,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#9be33c",
 			"files": {}
 		},
 		{
@@ -3355,6 +3449,176 @@
 			"accent": "#8fd8ff",
 			"files": {
 				"anim": "emotes/shiver.vemote.json"
+			}
+		},
+		{
+			"id": "wings_fiend",
+			"type": "wings",
+			"name": "Fiend Wings",
+			"description": "Torn crimson membrane stretched over charcoal bone, ember veins still burning.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#ff5a2a",
+			"style": "bat",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/fiend.vmesh",
+				"texture": "wings/fiend.png",
+				"preview": "wings/fiend_preview.png"
+			}
+		},
+		{
+			"id": "wings_seraph",
+			"type": "wings",
+			"name": "Seraph Wings",
+			"description": "Row over row of white feathers under a band of gold that never stops shining.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#ffd66b",
+			"style": "feathered",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/seraph.vmesh",
+				"texture": "wings/seraph.png",
+				"preview": "wings/seraph_preview.png"
+			}
+		},
+		{
+			"id": "wings_afterburner",
+			"type": "wings",
+			"name": "Afterburner Wings",
+			"description": "White armour plates fanning off a thruster hub, cyan burn in every seam.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#4fe3ff",
+			"style": "crystal",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/afterburner.vmesh",
+				"texture": "wings/afterburner.png",
+				"preview": "wings/afterburner_preview.png"
+			}
+		},
+		{
+			"id": "wings_prism",
+			"type": "wings",
+			"name": "Prism Wings",
+			"description": "Cut crystal fanned out from a single core, light running along every ridge.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#9f7bff",
+			"style": "crystal",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/prism.vmesh",
+				"texture": "wings/prism.png",
+				"preview": "wings/prism_preview.png"
+			}
+		},
+		{
+			"id": "wings_wyvern",
+			"type": "wings",
+			"name": "Wyvern Wings",
+			"description": "An amber sail on emerald scale, a horn at the end of every spar.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#f0b040",
+			"style": "bat",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/wyvern.vmesh",
+				"texture": "wings/wyvern.png",
+				"preview": "wings/wyvern_preview.png"
+			}
+		},
+		{
+			"id": "wings_glimmer",
+			"type": "wings",
+			"name": "Glimmer Wings",
+			"description": "Fae glass in a dark frame - violet at the root, mint at the rim, a row of lights on the edge.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#7ff0d8",
+			"style": "feathered",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/glimmer.vmesh",
+				"texture": "wings/glimmer.png",
+				"preview": "wings/glimmer_preview.png"
+			}
+		},
+		{
+			"id": "wings_fracture",
+			"type": "wings",
+			"name": "Fracture Wings",
+			"description": "A wing that broke and never fell: void slabs adrift around a rift, light bleeding through the cracks.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#c04bff",
+			"style": "crystal",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/fracture.vmesh",
+				"texture": "wings/fracture.png",
+				"preview": "wings/fracture_preview.png"
+			}
+		},
+		{
+			"id": "wings_inferno",
+			"type": "wings",
+			"name": "Inferno Wings",
+			"description": "A charred arm and nothing on it but fire - every tongue burning from white heart to red edge.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#ff8a1a",
+			"style": "feathered",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/inferno.vmesh",
+				"texture": "wings/inferno.png",
+				"preview": "wings/inferno_preview.png"
+			}
+		},
+		{
+			"id": "wings_bumble",
+			"type": "wings",
+			"name": "Bumble Wings",
+			"description": "Two glassy panes a side on a fuzzy striped pack. They never stop buzzing.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#ffc928",
+			"style": "feathered",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/bumble.vmesh",
+				"texture": "wings/bumble.png",
+				"preview": "wings/bumble_preview.png"
+			}
+		},
+		{
+			"id": "wings_shogun",
+			"type": "wings",
+			"name": "Shogun Wings",
+			"description": "A lacquered war fan a side, opening and closing with every beat, the rising sun in gold across its pleats.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#e8b23c",
+			"style": "crystal",
+			"scale": 0.74,
+			"files": {
+				"mesh": "wings/shogun.vmesh",
+				"texture": "wings/shogun.png",
+				"preview": "wings/shogun_preview.png"
 			}
 		}
 	]

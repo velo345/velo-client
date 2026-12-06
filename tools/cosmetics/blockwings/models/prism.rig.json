@@ -1,0 +1,63 @@
+{
+	"name": "Prism Wings",
+	"description": "Cut crystal fanned out from a single core, light running along every ridge.",
+	"price": 2500,
+	"accent": "#9f7bff",
+	"style": "crystal",
+	"glow": "chase",
+	"scale": 0.74,
+	"bones": {
+		"fan": {
+			"axis": "y",
+			"bend": 1.6
+		},
+		"shard0": {
+			"axis": "z",
+			"bend": -1.75,
+			"amp": 0.02,
+			"hz": 0.3,
+			"phase": 0.0,
+			"bob": 0.012
+		},
+		"shard1": {
+			"axis": "z",
+			"bend": -1.0499999999999998,
+			"amp": 0.02,
+			"hz": 0.3,
+			"phase": 0.17,
+			"bob": 0.012
+		},
+		"shard2": {
+			"axis": "z",
+			"bend": -0.35,
+			"amp": 0.02,
+			"hz": 0.3,
+			"phase": 0.34,
+			"bob": 0.012
+		},
+		"shard3": {
+			"axis": "z",
+			"bend": 0.35,
+			"amp": 0.02,
+			"hz": 0.3,
+			"phase": 0.51,
+			"bob": 0.012
+		},
+		"shard4": {
+			"axis": "z",
+			"bend": 1.0499999999999998,
+			"amp": 0.02,
+			"hz": 0.3,
+			"phase": 0.68,
+			"bob": 0.012
+		},
+		"shard5": {
+			"axis": "z",
+			"bend": 1.75,
+			"amp": 0.02,
+			"hz": 0.3,
+			"phase": 0.8500000000000001,
+			"bob": 0.012
+		}
+	}
+}

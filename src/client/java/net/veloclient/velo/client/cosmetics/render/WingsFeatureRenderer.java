@@ -189,6 +189,13 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 					(entry, consumer) -> emitShine(model, geometry, seconds, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
 							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0)));
 		}
+		if (model.blockGlowMode >= 0 && !net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
+			// a block-built pair's glow layer: the lower half of its own texture, full bright over the same faces
+			float seconds = pose.seconds();
+			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(texture), (entry, consumer) ->
+					emitBlockGlow(model, geometry, seconds, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
+							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0)));
+		}
 		if (model.effect != null && !plainWings) {
 			float seconds = pose.seconds();
 			float size = worn.settings().scale();
@@ -343,6 +350,13 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 					(pose2, consumer) -> emitShine(model, geometry, seconds, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) ->
 							consumer.addVertex(x, y, z, color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0xF000F0, 0, 1, 0)));
 		}
+		if (model.blockGlowMode >= 0 && !net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
+			// a block-built pair's glow layer: the lower half of its own texture, full bright over the same faces
+			float seconds = pose.seconds();
+			queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture), (pose2, consumer) ->
+					emitBlockGlow(model, geometry, seconds, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) ->
+							consumer.addVertex(x, y, z, color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0xF000F0, 0, 1, 0)));
+		}
 		if (model.effect != null && !plainWings) {
 			float seconds = pose.seconds();
 			float size = worn.settings().scale();
@@ -367,6 +381,51 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	}
 
 	*///?}
+
+	/**
+	 * The glow layer of a block-built pair ({@link WingModel#blockGlowMode}): the faces that have glow pixels again, a hair
+	 * in front of themselves, reading the lower half of the pair's texture; how bright follows the mode.
+	 */
+	private static void emitBlockGlow(WingModel model, float[][] geometry, float seconds, Matrix4f position, ShineSink sink) {
+		Vector3f p = new Vector3f();
+		for (int h = 0; h < model.halves.length; h++) {
+			WingModel.Half half = model.halves[h];
+			if (half.blockGlow == null) {
+				continue;
+			}
+			float[] g = geometry[h];
+			int[] quads = MeshLod.quadIndices(half.triangles);
+			for (int q = 0; q + 3 < quads.length; q += 4) {
+				if (half.blockGlow[quads[q]] == 0) {
+					continue;
+				}
+				for (int corner = 0; corner < 4; corner++) {
+					int v = quads[q + corner];
+					int i = v * 6;
+					float a = blockGlow(model.blockGlowMode, ((half.blockGlow[v] & 0xFF) - 1) / 254f, seconds);
+					position.transformPosition(g[i] + g[i + 3] * 0.002f, g[i + 1] + g[i + 4] * 0.002f, g[i + 2] + g[i + 5] * 0.002f, p);
+					sink.accept(p.x, p.y, p.z, Math.round(Math.max(0f, Math.min(1f, a)) * 255) << 24 | 0xFFFFFF, half.uv[v * 2], half.uv[v * 2 + 1] + 0.5f);
+				}
+			}
+		}
+	}
+
+	/** How strong a block-built pair's glow is (0..1) at {@code reach} (0 shoulder .. 1 tip): steady, breathing, flicker or running outwards. */
+	private static float blockGlow(int mode, float reach, float seconds) {
+		switch (mode) {
+			case 1:
+				return 0.72f + 0.28f * (float) Math.sin(seconds * 2.2 - reach * 2.0);
+			case 2:
+				return 0.62f + 0.38f * (float) (Math.sin(seconds * 11.0 + reach * 23.0) * Math.sin(seconds * 6.3 + reach * 9.0));
+			case 3: {
+				float d = reach * 1.3f - seconds * 0.7f;
+				d -= (float) Math.floor(d);
+				return 0.45f + 0.55f * Math.max(0f, 1f - 3f * Math.min(d, 1f - d));
+			}
+			default:
+				return 1f;
+		}
+	}
 
 	/** White on the left half (the glints are vertex colour only), a four-pointed star on the right. */
 	private static final String SHINE_TEXTURE = "textures/cosmetics/shine.png";

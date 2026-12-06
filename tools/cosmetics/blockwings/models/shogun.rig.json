@@ -1,0 +1,45 @@
+{
+	"name": "Shogun Wings",
+	"description": "A lacquered war fan a side, opening and closing with every beat, the rising sun in gold across its pleats.",
+	"price": 2500,
+	"accent": "#e8b23c",
+	"style": "crystal",
+	"glow": "breathe",
+	"scale": 0.74,
+	"bones": {
+		"slat0": {
+			"axis": "z",
+			"bend": 1.2000000000000002
+		},
+		"slat1": {
+			"axis": "z",
+			"bend": 0.8
+		},
+		"slat2": {
+			"axis": "z",
+			"bend": 0.4
+		},
+		"slat3": {
+			"axis": "z",
+			"bend": 0.0
+		},
+		"slat4": {
+			"axis": "z",
+			"bend": -0.4
+		},
+		"slat5": {
+			"axis": "z",
+			"bend": -0.8
+		},
+		"slat6": {
+			"axis": "z",
+			"bend": -1.2000000000000002
+		},
+		"tassel": {
+			"axis": "z",
+			"bend": 3.0,
+			"amp": 0.12,
+			"hz": 0.55
+		}
+	}
+}

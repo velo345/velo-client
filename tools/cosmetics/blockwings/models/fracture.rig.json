@@ -1,0 +1,107 @@
+{
+	"name": "Fracture Wings",
+	"description": "A wing that broke and never fell: void shards adrift in the shape it had, light bleeding through the cracks.",
+	"price": 2500,
+	"accent": "#c04bff",
+	"style": "crystal",
+	"glow": "breathe",
+	"scale": 0.74,
+	"bones": {
+		"inner": {
+			"axis": "y",
+			"bend": 1.4
+		},
+		"outer": {
+			"axis": "y",
+			"bend": 2.4
+		},
+		"slab0": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.035,
+			"hz": 0.22,
+			"phase": 0.0,
+			"bob": 0.014
+		},
+		"slab1": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.047,
+			"hz": 0.27,
+			"phase": 0.29,
+			"bob": 0.02
+		},
+		"slab2": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.059000000000000004,
+			"hz": 0.32,
+			"phase": 0.58,
+			"bob": 0.026000000000000002
+		},
+		"slab3": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.035,
+			"hz": 0.37,
+			"phase": 0.8699999999999999,
+			"bob": 0.014
+		},
+		"slab4": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.047,
+			"hz": 0.22,
+			"phase": 1.16,
+			"bob": 0.02
+		},
+		"slab5": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.059000000000000004,
+			"hz": 0.27,
+			"phase": 1.45,
+			"bob": 0.026000000000000002
+		},
+		"slab6": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.035,
+			"hz": 0.32,
+			"phase": 1.7399999999999998,
+			"bob": 0.014
+		},
+		"slab7": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.047,
+			"hz": 0.37,
+			"phase": 2.03,
+			"bob": 0.02
+		},
+		"slab8": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.059000000000000004,
+			"hz": 0.22,
+			"phase": 2.32,
+			"bob": 0.026000000000000002
+		},
+		"slab9": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.035,
+			"hz": 0.27,
+			"phase": 2.61,
+			"bob": 0.014
+		},
+		"slab10": {
+			"axis": "z",
+			"bend": 0.5,
+			"amp": 0.047,
+			"hz": 0.32,
+			"phase": 2.9,
+			"bob": 0.02
+		}
+	}
+}

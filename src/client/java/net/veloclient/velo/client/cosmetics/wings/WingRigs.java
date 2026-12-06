@@ -233,6 +233,13 @@ public final class WingRigs {
 			case "nebula" -> new Effect(Motion.FLOAT, 0, glow(Pattern.SWIRL, -1, 0, 0, 0, 0xA060FF, 0x4A8CFF, 0.55f), Source.ANY,
 					new Particles(Kind.GLITTER, 0xE0D0FF, 10));
 			case "katana" -> new Effect(Motion.FAN, 0, null, Source.TIPS, new Particles(Kind.SPARK, 0xFFFFFF, 3));
+			// block-built pairs: their joints and their glow layer are in the model, only the particles come from here
+			case "fiend" -> new Effect(null, 0, null, Source.TIPS, new Particles(Kind.EMBER, 0xFF7A2A, 4));
+			case "seraph" -> new Effect(null, 0, null, Source.ANY, new Particles(Kind.FEATHER, 0xFFFFFF, 3));
+			case "inferno" -> new Effect(null, 0, null, Source.TIPS, new Particles(Kind.EMBER, 0xFF9A30, 8));
+			case "prism" -> new Effect(null, 0, null, Source.TIPS, new Particles(Kind.GLITTER, 0xD6C4FF, 5));
+			case "glimmer" -> new Effect(null, 0, null, Source.TIPS, new Particles(Kind.GLITTER, 0xBFFFF0, 5));
+			case "afterburner" -> new Effect(null, 0, null, Source.TIPS, new Particles(Kind.SPARK, 0x5CE8FF, 3));
 			default -> null;
 		};
 	}

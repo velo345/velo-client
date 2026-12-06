@@ -1,0 +1,21 @@
+{
+	"name": "Seraph Wings",
+	"description": "Long flight feathers swept back under three rows of coverts, the leading edge bound in gold.",
+	"price": 2500,
+	"accent": "#ffd66b",
+	"style": "feathered",
+	"glow": "breathe",
+	"scale": 0.74,
+	"bones": {
+		"mid": {
+			"axis": "y",
+			"bend": 1.8
+		},
+		"tip": {
+			"axis": "y",
+			"bend": 2.6,
+			"amp": 0.035,
+			"hz": 0.5
+		}
+	}
+}
