@@ -771,8 +771,6 @@ EMOTES += [
          desc="Down on your knees, a sad trombone, one fist into the floor. Why?!", tags=["troll"]),
     dict(id="handstand", name="Handstand", src=[move("handstand")], events=handstand, price=1400, accent="#7dffb0",
          status="testing", desc="Tip over onto your hands, scissor the legs, step back down."),
-    dict(id="sit", name="Take a Seat", src=[move("sit")], loop=True, events=silent, price=1000, accent="#c8b79a", status="testing",
-         desc="Sit down, lean back on your hands and watch the world. Until you move."),
     dict(id="tpose", name="T-Pose", src=[move("tpose")], loop=True, events=tpose, price=1200, accent="#ffffff", status="testing",
          desc="Arms out. Dead still. Slowly turning, a little above the ground.", tags=["troll"]),
     dict(id="zen", name="Zen", src=[move("zen")], loop=True, events=zen, price=1500, accent="#9fe6ff", status="testing",

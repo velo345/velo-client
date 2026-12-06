@@ -1,0 +1,10 @@
+{
+	"name": "Onyx Wings",
+	"description": "Black bat wings on a chunky dark frame, pale claws at every finger.",
+	"price": 2500,
+	"accent": "#3a3a44",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

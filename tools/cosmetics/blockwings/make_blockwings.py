@@ -36,6 +36,7 @@ def find_skin():
 
 SKIN, SLIM = find_skin()
 BG = (26, 26, 30)
+IMPORTED = [("onyx", "Onyx Wings"), ("ivory", "Ivory Wings")]
 GIFS = "--gifs" in sys.argv
 POSE = dict(sweep=0.42, lift=0.07)      # the reference's rest pose: 24 degrees back, 4 up
 
@@ -133,6 +134,8 @@ def main():
             if p.exists():
                 tiles.append(("REFERENCE  " + r, Image.open(p).convert("RGB")))
         tiles += [(mm, Image.open(out / f"{i}_static.png")) for i, mm in built]
+        # the owner's own wings taken in as they are (import_owner_wings.py)
+        tiles += [(mm, Image.open(out / f"{i}_static.png")) for i, mm in IMPORTED if (out / f"{i}_static.png").exists()]
         cols = 3
         rows = (len(tiles) + cols - 1) // cols
         sheet = Image.new("RGB", (cols * 720, rows * 384), BG)

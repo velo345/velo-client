@@ -196,26 +196,6 @@ def handstand(beat=None):
 
 # ---------------------------------------------------------------- poses (loop until you move)
 
-def sit(beat=None):
-    """Sat on the ground, leaning back on the hands, one knee up - looking about, a foot tapping now and then."""
-    length = 6.0
-
-    def layer(t, p):
-        look = wave(t, length)
-        tap = max(0.0, wave(t, length, 0.3)) ** 2 * max(0.0, wave(t, 0.5))
-        p["pelvis"][:] = [-0.3, 0.0, 0.0]
-        p["chest"][:] = [-0.62 + 0.02 * wave(t, 3.0), 0.05 * look, 0.0]
-        p["head"][:] = [0.42 + 0.05 * wave(t, 3.0, 0.2), 0.42 * look, 0.05 * wave(t, length, 0.25)]
-        p["rarm"][:] = [0.8, 0.0, 0.2]
-        p["larm"][:] = [0.8, 0.0, -0.2]
-        p["relbow"][0] = p["lelbow"][0] = 0.08
-        p["rleg"][:] = [-1.95 - 0.02 * wave(t, 3.0), 0.0, 0.14]
-        p["rknee"][0] = 1.95
-        p["lleg"][:] = [-1.27 + 0.1 * tap, 0.0, -0.2]
-        p["lknee"][0] = 0.06
-    return Move([K(0.0)], length, loop=True, ground="touch", layers=[layer])
-
-
 def tpose(beat=None):
     """Arms out, dead still, turning slowly a little above the ground."""
     length = 6.0
@@ -341,5 +321,5 @@ def jumping_jacks(beat):
     return Move([K(0.0)], 4, unit=beat, loop=True, layers=[layer], ground="touch", ground_parts="legs")
 
 
-MOVES = {"applause": applause, "point_laugh": point_laugh, "defeat": defeat, "handstand": handstand, "sit": sit, "tpose": tpose,
+MOVES = {"applause": applause, "point_laugh": point_laugh, "defeat": defeat, "handstand": handstand, "tpose": tpose,
          "zen": zen, "air_guitar": air_guitar, "hype": hype, "jumping_jacks": jumping_jacks}

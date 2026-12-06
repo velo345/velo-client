@@ -375,16 +375,6 @@ def fallen():
                      canvas=(50, 46), counts=(14, 12, 11, 10), v=(0.95, 0.4), cv=((1.0, 0.55), (1.0, 0.7), (1.0, 0.8)), jitter=0.03)
 
 
-# 7. falcon: broad and compact, rounded brown feathers barred with cream
-def falcon():
-    return feathered("falcon", "Falcon Wings", "Broad brown flight feathers barred with cream, soft tawny coverts over them.", "#c89a5a",
-                     ["#2c1a10", "#44291a", "#5e3b24", "#7c5232", "#9c6e44", "#bc8e5c", "#dcb884", "#f4e2b8"], "#5e3b24", ["#3a2a1c", "#5a4430", "#7c6248", "#a08464"],
-                     ["#8a7a5a", "#b8a682", "#dccfa8", "#f6eed0"],
-                     *bird((3, 16), 0.95),
-                     [(0.0, 30, 25, 6.2), (0.2, 50, 26, 6.4), (0.4, 74, 25, 6.4), (0.6, 88, 22, 6.2), (0.78, 95, 19, 6.0), (1.0, 101, 14, 5.0)],
-                     canvas=(54, 36), counts=(13, 12, 11, 10), v=(0.5, 0.86), cv=((0.6, 0.9), (0.66, 0.94), (0.7, 0.96)), bars=(6.5, 0.15))
-
-
 # 8. firebird: the same bird wing a little more open, pointed feathers yellow at the root and red at the tip
 def firebird():
     return feathered("firebird", "Firebird Wings", "Pointed feathers that run from yellow at the root to deep red at the tip.", "#ff8a1a",
@@ -395,4 +385,4 @@ def firebird():
                      canvas=(56, 40), counts=(15, 12, 11, 10), v=(0.95, 0.22), cv=((1.0, 0.45), (1.0, 0.62), (1.0, 0.75)), shape="quill", jitter=0.05)
 
 
-ALL = [seraph, fallen, falcon, firebird, skeletal, shade, wyvern]
+ALL = [seraph, fallen, firebird, skeletal, shade, wyvern]

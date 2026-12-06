@@ -1,0 +1,10 @@
+{
+	"name": "Ivory Wings",
+	"description": "White bat wings on a pale frame, soft grey shading towards the arm.",
+	"price": 2500,
+	"accent": "#e8e8f0",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

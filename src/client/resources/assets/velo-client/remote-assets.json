@@ -189,11 +189,6 @@
   "sha256": "2a8bddc1f3f3cfe5157355639bc45f9547bd4ce652bc77d59cc5fb0962d4a34f",
   "size": 9269
  },
- "emotes/sit.vemote.json": {
-  "item": "emote_sit",
-  "sha256": "0159582bbdfe317fd466937cc1200aea50fedac35d96b27fb471342a169e2cf6",
-  "size": 41070
- },
  "emotes/snow_angel.vemote.json": {
   "item": "emote_snow_angel",
   "sha256": "9b317b577d8272f2147a7366fb4ae77b171d0896e636958c971ecd71c5052fac",
