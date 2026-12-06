@@ -6,9 +6,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use velo_core::data::emotes::Animation;
+use velo_core::data::emotes::{Animation, Folds};
 use velo_core::data::gif_frames;
 
+use super::bend::BendLimb;
 use super::emote::{jointed_model, Joint};
 use super::model::*;
 use super::{animate_cape, Decorate, Viewer};
@@ -71,6 +72,7 @@ pub(crate) struct IdleScene {
     pub camera: N3,
     pub yaw: TransformId,
     pub joints: Vec<Joint>,
+    pub limbs: Vec<BendLimb>,
     /// Rides on the body: cloak and wings.
     pub on_body: N3,
     /// One group per joint (head, body, arms, legs) that turns with it, for bodywear.
@@ -79,7 +81,7 @@ pub(crate) struct IdleScene {
 
 pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let mut scene = Scene3D::new();
-    let (model, joints) = jointed_model(&mut scene, skin, slim, |s, i, group, local| {
+    let (model, joints, limbs) = jointed_model(&mut scene, skin, slim, |s, i, group, local| {
         if i == 0 && hat {
             let h = party_hat(s, local.cy - local.h / 2.0 - 0.02);
             s.add_child(group, h);
@@ -116,7 +118,7 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let rim = light(&mut scene, Rgba::rgb(255, 120, 110), [40.0, -60.0, 120.0]);
     let root = scene.group();
     scene.add_children(root, &[rig, camera, ambient, key, fill, rim]);
-    IdleScene { scene, root, model, rig, camera, yaw, joints, on_body, bones }
+    IdleScene { scene, root, model, rig, camera, yaw, joints, limbs, on_body, bones }
 }
 
 /// The camera's height and its distance without anything extra on the player (the Java launcher's own values).
@@ -199,6 +201,8 @@ pub struct IdlePose {
     pub angles: [[f64; 3]; 6],
     pub yaw: f64,
     pub rig: [f64; 2],
+    /// Elbows and knees (right arm, left arm, right leg, left leg: `[bx, bz]` in radians); zero unless an emote bends them.
+    pub folds: [[f32; 2]; 4],
 }
 
 /// The layered idle at `t` seconds with `wave` (0..1) at `wave_t` seconds into a wave and the viewer's drag yaw.
@@ -241,11 +245,11 @@ pub fn idle_pose(t: f64, wave: f64, wave_t: f64, user_yaw: f64) -> IdlePose {
     a[5][2] = shift.max(0.0) * -7.0 + bounce * -4.0;
     a[4][0] = 1.5 + shift * 1.2;
     a[5][0] = -1.5 + shift * 1.2;
-    IdlePose { lifts, angles: a, yaw, rig: [shift * 0.35, (t * 1.3 + 0.6).sin() * 0.3 - bounce * 1.2] }
+    IdlePose { lifts, angles: a, yaw, rig: [shift * 0.35, (t * 1.3 + 0.6).sin() * 0.3 - bounce * 1.2], folds: [[0.0; 2]; 4] }
 }
 
 /// Blends an emote's pose over the idle one with weight `w`.
-pub fn blend_emote(pose: &mut IdlePose, emote: &[f32], w: f64, user_yaw: f64) {
+pub fn blend_emote(pose: &mut IdlePose, emote: &[f32], folds: Option<&Folds>, w: f64, user_yaw: f64) {
     for i in 0..6 {
         let o = i * 6;
         let at = [emote[o] as f64, emote[o + 1] as f64 - 8.0, emote[o + 2] as f64];
@@ -254,6 +258,11 @@ pub fn blend_emote(pose: &mut IdlePose, emote: &[f32], w: f64, user_yaw: f64) {
         }
         for (k, src) in [o + 5, o + 4, o + 3].into_iter().enumerate() {
             pose.angles[i][k] = blend_angle(pose.angles[i][k], (emote[src] as f64).to_degrees(), w);
+        }
+    }
+    if let Some(folds) = folds {
+        for (own, fold) in pose.folds.iter_mut().zip(folds) {
+            *own = [fold[0] * w as f32, fold[1] * w as f32];
         }
     }
     // emotes face you; the body stands still under them
@@ -294,7 +303,7 @@ impl IdleControl {
 pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
     let skin = Skin::from_png(skin_png)?;
     let hat = PARTY_HAT.with(Cell::get);
-    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, on_body, bones } = idle_scene(&skin, slim, hat);
+    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, mut limbs, on_body, bones } = idle_scene(&skin, slim, hat);
     let cape_model = super::add_cape(&mut scene, on_body, cape);
     let view = sub_scene(ui, scene, root, camera);
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
@@ -420,13 +429,13 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
                 let w = smooth(et / 0.22) * if et > end { 1.0 - smooth((et - end) / 0.3) } else { 1.0 };
                 let local = if a.looping { et % a.duration().max(0.05) } else { et.min(a.duration()) };
                 let mut e = emote_figure::REST;
-                a.pose(local * a.fps, &mut e);
-                blend_emote(&mut pose, &e, w, user_yaw.get());
+                let folds = a.pose_bent(local * a.fps, &mut e);
+                blend_emote(&mut pose, &e, folds.as_ref(), w, user_yaw.get());
             }
         }
         me.set_yaw(ui, pose.yaw);
         let joints = &joints;
-        view.update(ui, |s| apply_idle(s, joints, rig, &pose));
+        view.update(ui, |s| apply_idle(s, joints, &mut limbs, rig, &pose));
         // wings, cloak, bodywear and the swing of it all must fit the box, whatever way the player turns
         let (w, h) = (ui.width(wrapper), ui.height(wrapper));
         if let Some(distance) = fit.step(&view, model, now, dt, w, h, me.needed_distance()) {
@@ -436,7 +445,10 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     Some(wrapper)
 }
 
-pub(crate) fn apply_idle(s: &mut Scene3D, joints: &[Joint], rig: N3, pose: &IdlePose) {
+pub(crate) fn apply_idle(s: &mut Scene3D, joints: &[Joint], limbs: &mut [BendLimb], rig: N3, pose: &IdlePose) {
+    for (limb, [bx, bz]) in limbs.iter_mut().zip(pose.folds) {
+        limb.set(s, bx, bz);
+    }
     for (i, joint) in joints.iter().enumerate() {
         joint.set(s, pose.lifts[i], pose.angles[i]);
     }

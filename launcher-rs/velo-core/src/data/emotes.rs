@@ -15,6 +15,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const ITEM_PREFIX: &str = "emote_";
 pub const SLOTS: usize = 8;
 pub const FLOATS_PER_FRAME: usize = 36;
+/// Elbows and knees per frame (`bends` in the file): right arm, left arm, right leg, left leg, each `[bx, bz, ux, uy, uz]`.
+pub const BEND_FLOATS: usize = 20;
+/// The folds of the four limbs `[bx, bz]` (right arm, left arm, right leg, left leg) of one pose.
+pub type Folds = [[f32; 2]; 4];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EmoteType {
@@ -55,6 +59,8 @@ pub struct Animation {
     pub looping: bool,
     pub frame_count: i32,
     pub frames: Vec<f32>,
+    /// `BEND_FLOATS` per frame, or empty when the emote has no elbows and knees.
+    pub bends: Vec<f32>,
     pub events: Vec<Event>,
 }
 
@@ -81,6 +87,33 @@ impl Animation {
             }
             *value = va + d * f;
         }
+    }
+
+    /// `Emotes.poseAt` with the bends and `BendyLimbs.prepare`: the pose at a frame into `out`, and - when the emote has
+    /// elbows and knees - the four limbs' rotation rows replaced by their upper halves' rotation (pivots stay) and
+    /// the folds returned (`bx`, `bz` per right arm, left arm, right leg, left leg).
+    pub fn pose_bent(&self, frame: f64, out: &mut [f32; FLOATS_PER_FRAME]) -> Option<Folds> {
+        self.pose(frame, out);
+        if self.bends.len() != self.frame_count as usize * BEND_FLOATS || self.bends.is_empty() {
+            return None;
+        }
+        let a = (frame as i32).min(self.frame_count - 1).max(0) as usize;
+        let b = (a + 1).min((self.frame_count - 1).max(0) as usize);
+        let f = (frame - a as f64) as f32;
+        let mut bends = [0f32; BEND_FLOATS];
+        for (i, value) in bends.iter_mut().enumerate() {
+            let va = self.bends[a * BEND_FLOATS + i];
+            let d = ieee_remainder((self.bends[b * BEND_FLOATS + i] - va) as f64, std::f64::consts::PI * 2.0) as f32;
+            *value = va + d * f;
+        }
+        let mut folds = [[0f32; 2]; 4];
+        for k in 0..4 {
+            let row = &bends[k * 5..k * 5 + 5];
+            let o = (2 + k) * 6;
+            out[o + 3..o + 6].copy_from_slice(&row[2..5]);
+            folds[k] = [row[0], row[1]];
+        }
+        Some(folds)
     }
 }
 
@@ -232,12 +265,26 @@ pub fn parse(id: &str, json: &Value) -> Result<Animation> {
             text: e.text("text"),
         });
     }
+    // elbows and knees: only when there is one row per frame; short rows are padded with zeros
+    let bends = match json.array("bends") {
+        Some(rows) if rows.len() == frames.len() => {
+            let mut out = vec![0f32; rows.len() * BEND_FLOATS];
+            for (r, row) in rows.iter().enumerate() {
+                for (k, v) in row.as_array().into_iter().flatten().take(BEND_FLOATS).enumerate() {
+                    out[r * BEND_FLOATS + k] = gson::as_double(v).unwrap_or(0.0) as f32;
+                }
+            }
+            out
+        }
+        _ => Vec::new(),
+    };
     Ok(Animation {
         id: id.to_string(),
         fps: json.double("fps").context("fps")?,
         looping: json.flag("loop"),
         frame_count: frames.len() as i32,
         frames: data,
+        bends,
         events,
     })
 }

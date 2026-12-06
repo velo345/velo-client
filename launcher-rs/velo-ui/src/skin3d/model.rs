@@ -8,7 +8,7 @@ use velo_core::data::gif_frames;
 
 use crate::color::Rgba;
 use crate::image::Image;
-use crate::scene3d::{CullFace, Material, MaterialId, Mesh, Scene3D, Texture, Transform, TransformId, N3};
+use crate::scene3d::{CullFace, Material, MaterialId, Mesh, MeshId, Scene3D, Texture, Transform, TransformId, N3};
 
 /// Power-of-two texture size (8x a 64px skin lands exactly on 512).
 const UPSCALE_FACTOR: usize = 8;
@@ -174,13 +174,13 @@ impl MeshBuilder {
 type P3 = [f64; 3];
 
 /// The eight corners (vanilla's `vertex` .. `vertex8`), centred on x/z with y from 0 down to h.
-fn corners(w: f64, h: f64, d: f64) -> [P3; 8] {
+pub(super) fn corners(w: f64, h: f64, d: f64) -> [P3; 8] {
     let (x0, x1, y0, y1, z0, z1) = (-w / 2.0, w / 2.0, 0.0, h, -d / 2.0, d / 2.0);
     [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]
 }
 
 /// The six faces of vanilla's `ModelPart.Cuboid`: corner order and UV rectangle `(u1, v1, u2, v2)`.
-fn cuboid_faces(u: f64, v: f64, w: f64, h: f64, d: f64) -> [([usize; 4], [f64; 4]); 6] {
+pub(super) fn cuboid_faces(u: f64, v: f64, w: f64, h: f64, d: f64) -> [([usize; 4], [f64; 4]); 6] {
     let (j, k, l, m, n, o) = (u, u + d, u + d + w, u + d + w + w, u + d + w + d, u + d + w + d + w);
     let (p, q, r) = (v, v + d, v + d + h);
     [
@@ -223,6 +223,11 @@ pub fn add_part(scene: &mut Scene3D, parent: N3, material: MaterialId, part: &Pa
 
 /// `buildLayerVoxels`: one mesh with a small block for every opaque overlay pixel of the parts (`None` if none).
 pub fn layer_voxels(scene: &mut Scene3D, skin: &Skin, parts: &[Part]) -> Option<N3> {
+    layer_voxels_with_mesh(scene, skin, parts).map(|(view, _)| view)
+}
+
+/// [`layer_voxels`] and its mesh (limbs bend theirs).
+pub fn layer_voxels_with_mesh(scene: &mut Scene3D, skin: &Skin, parts: &[Part]) -> Option<(N3, MeshId)> {
     let scale = skin.scale();
     let mut list = MeshBuilder::default();
     let mut order: Vec<u32> = Vec::new();
@@ -305,7 +310,7 @@ pub fn layer_voxels(scene: &mut Scene3D, skin: &Skin, parts: &[Part]) -> Option<
     let material = scene.add_material(Material { diffuse_map: Some(Texture::from_argb(PALETTE_SIZE, PALETTE_SIZE, &palette)), ..Default::default() });
     let view = scene.mesh_view(mesh, material);
     scene.set_cull_face(view, CullFace::None);
-    Some(view)
+    Some((view, mesh))
 }
 
 /// A quad sampling one texel; when `normal` is given, wound to face along it.

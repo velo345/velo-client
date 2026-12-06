@@ -6,8 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use velo_canvas::{Canvas, Color, Font};
-use velo_core::data::emotes::{Animation, Event};
+use velo_core::data::emotes::{Animation, Event, Folds};
 
+use super::bend::{self, BendLimb};
 use super::model::*;
 use super::Viewer;
 use crate::emote_figure::{self, random};
@@ -41,24 +42,30 @@ impl Joint {
     }
 }
 
-/// Model, its six part groups (with their overlay voxels) and joints. `extra` may add to a part's group.
-pub(crate) fn jointed_model(s: &mut Scene3D, skin: &Skin, slim: bool, mut extra: impl FnMut(&mut Scene3D, usize, N3, &Part)) -> (N3, Vec<Joint>) {
+/// Model, its six part groups (with their overlay voxels), joints and the four limbs that can fold (elbows and knees,
+/// for emotes with bends). `extra` may add to a part's group.
+pub(crate) fn jointed_model(s: &mut Scene3D, skin: &Skin, slim: bool, mut extra: impl FnMut(&mut Scene3D, usize, N3, &Part)) -> (N3, Vec<Joint>, Vec<BendLimb>) {
     let material = s.add_material(Material { diffuse_map: Some(skin.texture()), ..Default::default() });
     let model = s.group();
     let mut joints = Vec::with_capacity(6);
+    let mut limbs = Vec::with_capacity(4);
     for (i, p) in parts(slim).into_iter().enumerate() {
         let group = s.group();
         let j = JOINTS[i];
         let local = Part { cx: p.cx - j[0], cy: p.cy - j[1], cz: p.cz - j[2], ..p };
-        add_part(s, group, material, &local);
-        if let Some(layer) = layer_voxels(s, skin, &[local]) {
-            s.add_child(group, layer);
+        if i >= 2 {
+            limbs.push(bend::add_limb(s, group, material, skin, &local));
+        } else {
+            add_part(s, group, material, &local);
+            if let Some(layer) = layer_voxels(s, skin, &[local]) {
+                s.add_child(group, layer);
+            }
         }
         extra(s, i, group, &local);
         joints.push(Joint::new(s, group, j));
         s.add_child(model, group);
     }
-    (model, joints)
+    (model, joints, limbs)
 }
 
 /// The scene of the emote viewer and what moves in it.
@@ -71,11 +78,12 @@ pub(crate) struct EmoteScene {
     pub yaw: TransformId,
     pub particles: N3,
     pub joints: Vec<Joint>,
+    pub limbs: Vec<BendLimb>,
 }
 
 pub(crate) fn emote_scene(skin: &Skin, slim: bool) -> EmoteScene {
     let mut scene = Scene3D::new();
-    let (model, joints) = jointed_model(&mut scene, skin, slim, |_, _, _, _| {});
+    let (model, joints, limbs) = jointed_model(&mut scene, skin, slim, |_, _, _, _| {});
     let rig = scene.group();
     scene.add_child(rig, model);
     // a little turned, front towards the viewer
@@ -86,11 +94,16 @@ pub(crate) fn emote_scene(skin: &Skin, slim: bool) -> EmoteScene {
     let root = scene.group();
     scene.add_children(root, &[rig, particles, camera]);
     viewer_lights(&mut scene, root);
-    EmoteScene { scene, root, model, rig, camera, yaw, particles, joints }
+    EmoteScene { scene, root, model, rig, camera, yaw, particles, joints, limbs }
 }
 
-/// Poses the six joints from a 36-float pose.
-pub(crate) fn apply_pose(s: &mut Scene3D, joints: &[Joint], pose: &[f32]) {
+/// Poses the six joints from a 36-float pose and folds the elbows and knees (`folds`: right arm, left arm, right leg,
+/// left leg; None = straight).
+pub(crate) fn apply_pose(s: &mut Scene3D, joints: &[Joint], limbs: &mut [BendLimb], pose: &[f32], folds: Option<&Folds>) {
+    for (k, limb) in limbs.iter_mut().enumerate() {
+        let [bx, bz] = folds.map_or([0.0, 0.0], |f| f[k]);
+        limb.set(s, bx, bz);
+    }
     for (i, joint) in joints.iter().enumerate() {
         let o = i * 6;
         let deg = |v: f32| (v as f64).to_degrees();
@@ -180,7 +193,7 @@ fn spawn(s: &mut Scene3D, group: N3, list: &mut Vec<Particle>, e: &Event, point:
 /// `animation` supplies what to play (`None` = standing). `None` if the skin can't be read.
 pub fn create_emote_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, animation: impl Fn() -> Option<Arc<Animation>> + 'static) -> Option<NodeId> {
     let skin = Skin::from_png(skin_png)?;
-    let EmoteScene { scene, root, model, rig, camera, yaw, particles, joints } = emote_scene(&skin, slim);
+    let EmoteScene { scene, root, model, rig, camera, yaw, particles, joints, mut limbs } = emote_scene(&skin, slim);
     let view = sub_scene(ui, scene, root, camera);
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 20.0);
     let wrapper = view.wrapper();
@@ -215,12 +228,13 @@ pub fn create_emote_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, animation: 
         }
         let t = (now - start) as f64 / 1e9;
         let mut pose = emote_figure::REST;
+        let mut folds = None;
         let mut due: Vec<(Event, [f64; 3])> = Vec::new();
         if let Some(a) = &a {
             let cycle = a.duration() + if a.looping { 0.0 } else { 0.6 };
             let local = t % cycle;
             if local <= a.duration() {
-                a.pose(local * a.fps, &mut pose);
+                folds = a.pose_bent(local * a.fps, &mut pose);
             }
             let from = (fired.max(0.0) / cycle).floor() as i64;
             let to = (t / cycle).floor() as i64;
@@ -241,7 +255,7 @@ pub fn create_emote_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, animation: 
             for (e, point) in due {
                 spawn(s, particles, flying, &e, point, turn, now);
             }
-            apply_pose(s, joints, &pose);
+            apply_pose(s, joints, &mut limbs, &pose, folds.as_ref());
             // particles rise and fade
             flying.retain(|p| {
                 let age = now.saturating_sub(p.born) as f64 / 1e9;
@@ -257,4 +271,22 @@ pub fn create_emote_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, animation: 
         });
     });
     Some(wrapper)
+}
+
+/// One frame of an emote on a skin, drawn offscreen (gates): `t` seconds into the animation, `yaw` degrees. Returns
+/// width, height and premultiplied ARGB.
+pub fn emote_still(skin_png: &[u8], slim: bool, a: &Animation, t: f64, yaw: f64, (w, h): (f64, f64)) -> Option<(usize, usize, Vec<u32>)> {
+    let skin = Skin::from_png(skin_png)?;
+    let EmoteScene { mut scene, root, rig, camera, yaw: yaw_t, joints, mut limbs, .. } = emote_scene(&skin, slim);
+    let _ = rig;
+    scene.set_transform(yaw_t, y_rotate(yaw));
+    let mut pose = emote_figure::REST;
+    let local = if a.looping { t % a.duration().max(0.05) } else { t.min(a.duration()) };
+    let folds = a.pose_bent(local * a.fps, &mut pose);
+    apply_pose(&mut scene, &joints, &mut limbs, &pose, folds.as_ref());
+    let frame = scene.render(
+        root,
+        &crate::scene3d::RenderParams { width: w, height: h, scale: 1.0, camera, fill: crate::color::Rgba::rgb(36, 38, 48), antialiasing: true },
+    );
+    Some((frame.w, frame.h, frame.argb))
 }

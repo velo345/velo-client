@@ -5,12 +5,13 @@
 //! `velo.no3d`'s flat stand-in is not needed: the 3D here is drawn in software.
 
 pub mod model;
+pub(crate) mod bend;
 pub mod wear3d;
 
 mod emote;
 mod idle;
 
-pub use emote::create_emote_viewer;
+pub use emote::{create_emote_viewer, emote_still};
 pub use idle::{create_idle_viewer, set_party_hat, IdleControl};
 
 use std::cell::{Cell, RefCell};

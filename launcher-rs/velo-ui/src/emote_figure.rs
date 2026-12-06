@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use velo_canvas::{ArcType, Canvas, Color, Font, GraphicsContext, TextAlignment};
-use velo_core::data::emotes::{self, Animation, EmoteType, Event, FLOATS_PER_FRAME};
+use velo_core::data::emotes::{self, Animation, EmoteType, Event, Folds, FLOATS_PER_FRAME};
 use velo_core::env::EnvRef;
 
 use crate::image::Image;
 use crate::node::NodeId;
+use crate::skin3d::bend::{Fold, Limb};
 use crate::ui::Ui;
 
 const REST_SECONDS: f64 = 0.9;
@@ -65,6 +66,26 @@ fn corners(pose: &[f32], part: usize) -> [[f64; 3]; 8] {
         for j in 0..2 {
             for l in 0..2 {
                 out[k] = transform(pose, part, (b[0] + b[3] * i as f32) as f64, (b[1] + b[4] * j as f32) as f64, (b[2] + b[5] * l as f32) as f64);
+                k += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The corners of a limb's upper (`lower` false) or lower half folded by `fold`, in model space: the box's own corners
+/// with the joint plane in the middle, moved by [`Limb::map`](crate::skin3d::bend::Limb::map).
+fn half_corners(pose: &[f32], part: usize, fold: &Fold, lower: bool) -> [[f64; 3]; 8] {
+    let b = BOXES[part];
+    let limb = Limb { cx: (b[0] + b[3] / 2.0) as f64, top: b[1] as f64, cz: (b[2] + b[5] / 2.0) as f64 };
+    let (y0, y1) = if lower { (limb.joint(), limb.top + 12.0) } else { (limb.top, limb.joint()) };
+    let mut out = [[0.0; 3]; 8];
+    let mut k = 0;
+    for i in 0..2 {
+        for j in 0..2 {
+            for l in 0..2 {
+                let p = limb.map(fold, [(b[0] + b[3] * i as f32) as f64, if j == 0 { y0 } else { y1 }, (b[2] + b[5] * l as f32) as f64]);
+                out[k] = transform(pose, part, p[0], p[1], p[2]);
                 k += 1;
             }
         }
@@ -140,21 +161,36 @@ pub fn glyph(e: &Event) -> (String, Color) {
 }
 
 /// The posed boxes, shaded, back to front (model pixels: y down, the player faces the viewer).
-pub fn draw_pose(g: &mut GraphicsContext, pose: &[f32], cx: f64, foot_y: f64, scale: f64, yaw: f64, accent: Color) {
+#[allow(clippy::too_many_arguments)]
+pub fn draw_pose(g: &mut GraphicsContext, pose: &[f32], folds: Option<&Folds>, cx: f64, foot_y: f64, scale: f64, yaw: f64, accent: Color) {
     let (sin, cos) = yaw.sin_cos();
     let skin = Color::web("#e3b08e");
     let pants = Color::web("#3d3f86");
     let colors = [skin, accent, skin, skin, pants, pants];
     let mut faces: Vec<(f64, [f64; 4], [f64; 4], Color)> = Vec::new();
+    // every box to draw: its corners, its colour and the joint-plane face to leave out (an elbow or a knee is two boxes)
+    let mut boxes: Vec<([[f64; 3]; 8], Color, Option<usize>)> = Vec::new();
     for (part, base) in colors.iter().enumerate() {
-        let mut c = corners(pose, part);
+        match folds.map(|f| f[part.saturating_sub(2)]).filter(|[bx, bz]| part >= 2 && !Fold::is_straight(*bx, *bz)) {
+            Some([bx, bz]) => {
+                let fold = Fold::new(bx as f64, bz as f64);
+                boxes.push((half_corners(pose, part, &fold, false), *base, Some(3)));
+                boxes.push((half_corners(pose, part, &fold, true), *base, Some(2)));
+            }
+            None => boxes.push((corners(pose, part), *base, None)),
+        }
+    }
+    for (mut c, base, skip) in boxes {
         for p in c.iter_mut() {
             let (x, z) = (p[0], p[2]);
             p[0] = x * cos + z * sin;
             p[2] = -x * sin + z * cos;
         }
         let mean = [0, 1, 2].map(|k| c.iter().map(|p| p[k] / 8.0).sum::<f64>());
-        for f in FACES {
+        for (face, f) in FACES.into_iter().enumerate() {
+            if skip == Some(face) {
+                continue;
+            }
             let (a, b, d, e) = (c[f[0]], c[f[1]], c[f[3]], c[f[2]]);
             let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
             let v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
@@ -220,15 +256,16 @@ pub fn draw(g: &mut GraphicsContext, w: f64, h: f64, a: Option<&Animation>, acce
     let cx = w / 2.0;
     let foot_y = h - 6.0;
     let mut pose = REST;
+    let mut folds = None;
     if let Some(a) = a {
         let cycle = a.duration() + if a.looping { 0.0 } else { REST_SECONDS };
         let local = t % cycle;
         if local <= a.duration() {
-            a.pose(local * a.fps, &mut pose);
+            folds = a.pose_bent(local * a.fps, &mut pose);
         }
         fire(a, t, cycle, &pose, [cx, foot_y, scale], sprites);
     }
-    draw_pose(g, &pose, cx, foot_y, scale, (28.0 + (t * 0.6).sin() * 12.0).to_radians(), accent);
+    draw_pose(g, &pose, folds.as_ref(), cx, foot_y, scale, (28.0 + (t * 0.6).sin() * 12.0).to_radians(), accent);
     sprites.list.retain(|s| t - s.born <= s.life);
     g.set_text_align(TextAlignment::Center);
     g.set_font(Font::weighted("System", true, (scale * 3.2).max(9.0)));
