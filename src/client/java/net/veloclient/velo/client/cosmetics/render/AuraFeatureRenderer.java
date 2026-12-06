@@ -297,11 +297,11 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 	private static final Vector3f LIMB_POINT = new Vector3f();
 
 	/** What a hand / foot effect shows at this distance: 1 full, less for far away wearers and for Cosmetics Quality's Medium and Low. */
-	private static float limbDetail(boolean self, double distSq) {
+	private static float limbDetail(int wearer, boolean self, double distSq) {
 		float detail = self ? 1f : distSq > 28 * 28 ? 0f : distSq > 16 * 16 ? 0.3f : distSq > 8 * 8 ? 0.6f : 1f;
 		if (net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
-			detail = Math.min(detail, 0.3f);
-		} else if (!self && net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.lite(-1, false, distSq)) {
+			detail = Math.min(detail, self ? 0.6f : 0.3f);
+		} else if (!self && net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.lite(wearer, false, distSq)) {
 			detail = Math.min(detail, 0.6f);
 		}
 		return detail;
@@ -420,7 +420,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		velo$limbs(matrices, queue, self ? net.veloclient.velo.client.cosmetics.wear.WearManager.wornByLocalPlayer()
 				: net.veloclient.velo.client.cosmetics.wear.WearManager.parseNetworkValue(
 						net.veloclient.velo.client.network.VeloUserRegistry.wearFor(player.getUuid(), player.getGameProfile().name())), limbAngle, limbDistance,
-				state.skinTextures != null && ((Enum<?>) state.skinTextures.model()).name().equals("SLIM"), self,
+				state.skinTextures != null && ((Enum<?>) state.skinTextures.model()).name().equals("SLIM"), state.id, self,
 				self || player == null || client.player == null ? 0 : player.squaredDistanceTo(client.player));
 		AuraManager.Worn worn = self ? AuraManager.wornByLocalPlayer()
 				: AuraManager.parseNetworkValue(net.veloclient.velo.client.network.VeloUserRegistry.auraIdFor(player.getUuid(), player.getGameProfile().name()));
@@ -473,8 +473,8 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	/** Hand and foot effects (bodywear items drawn by code): on both arms or both legs, in each limb's own space. */
 	private void velo$limbs(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue,
-			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance, boolean slim, boolean self, double distSq) {
-		float detail = limbDetail(self, distSq);
+			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance, boolean slim, int wearer, boolean self, double distSq) {
+		float detail = limbDetail(wearer, self, distSq);
 		if (detail <= 0f || worn.isEmpty()) {
 			return;
 		}
@@ -582,7 +582,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		velo$limbs(matrices, queue, self ? net.veloclient.velo.client.cosmetics.wear.WearManager.wornByLocalPlayer()
 				: net.veloclient.velo.client.cosmetics.wear.WearManager.parseNetworkValue(
 						net.veloclient.velo.client.network.VeloUserRegistry.wearFor(player.getUUID(), player.getGameProfile().name())), limbAngle, limbDistance,
-				state.skin != null && ((Enum<?>) state.skin.model()).name().equals("SLIM"), self,
+				state.skin != null && ((Enum<?>) state.skin.model()).name().equals("SLIM"), state.id, self,
 				self || player == null || client.player == null ? 0 : player.distanceToSqr(client.player));
 		AuraManager.Worn worn = self ? AuraManager.wornByLocalPlayer()
 				: AuraManager.parseNetworkValue(net.veloclient.velo.client.network.VeloUserRegistry.auraIdFor(player.getUUID(), player.getGameProfile().name()));
@@ -635,8 +635,8 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	// Hand and foot effects (bodywear items drawn by code): on both arms or both legs, in each limb's own space.
 	private void velo$limbs(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue,
-			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance, boolean slim, boolean self, double distSq) {
-		float detail = limbDetail(self, distSq);
+			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance, boolean slim, int wearer, boolean self, double distSq) {
+		float detail = limbDetail(wearer, self, distSq);
 		if (detail <= 0f || worn.isEmpty()) {
 			return;
 		}
