@@ -118,7 +118,8 @@ final class VoicePlayback {
 				failure = "No audio system";
 				return;
 			}
-			String name = device == null || device.isEmpty() ? null : device;
+			String resolved = AudioIo.resolve(device, AudioIo.outputDevices());
+			String name = resolved.isEmpty() ? null : resolved;
 			dev = ALC10.alcOpenDevice(name);
 			if (dev == 0 && name != null) {
 				dev = ALC10.alcOpenDevice((CharSequence) null);
@@ -209,23 +210,27 @@ final class VoicePlayback {
 			AL10.alSourcef(source.id, AL10.AL_ROLLOFF_FACTOR, 1f);
 			distanceGain = linear(rel, config.range);
 		}
-		AL10.alSourcef(source.id, AL10.AL_GAIN, rel != null && rel.length == 0 ? 0f : gain);
+		// the volume is applied (and limited) on the samples; OpenAL only does the distance fade
+		AL10.alSourcef(source.id, AL10.AL_GAIN, rel != null && rel.length == 0 ? 0f : 1f);
 		if (rel == null) {
 			AL10.alSourcef(source.id, AL10.AL_ROLLOFF_FACTOR, 0f);
 		}
 		while (source.queued < TARGET_QUEUED && !source.free.isEmpty() && speaker.next(pcm)) {
 			int buffer = source.free.poll();
+			float total = gain * distanceGain;
+			if (total > 0.001f && farEnd != null) {
+				for (int i = 0; i < pcm.length; i++) {
+					ref[i] = pcm[i] / 32768f;
+				}
+			}
+			VoiceMixer.apply(pcm, pcm.length, gain, config.limiter);
 			AL10.alBufferData(buffer, AL10.AL_FORMAT_MONO16, pcm, AudioIo.RATE);
 			// when this frame will be heard: after what's still queued ahead of it
 			int offset = AL10.alGetSourcei(source.id, AL11.AL_SAMPLE_OFFSET);
 			long ahead = Math.max(0, (long) source.queued * VoiceProcessor.FRAME - offset);
 			AL10.alSourceQueueBuffers(source.id, buffer);
 			source.queued++;
-			float total = gain * distanceGain;
 			if (total > 0.001f && farEnd != null) {
-				for (int i = 0; i < pcm.length; i++) {
-					ref[i] = pcm[i] / 32768f;
-				}
 				farEnd.write(now + ahead * 1_000_000_000L / AudioIo.RATE, ref, pcm.length, total);
 			}
 		}
@@ -294,7 +299,7 @@ final class VoicePlayback {
 		long next = System.nanoTime();
 		while (running) {
 			VoiceConfig config = VoiceConfig.get();
-			int[] mix = new int[VoiceProcessor.FRAME];
+			float[] mix = new float[VoiceProcessor.FRAME];
 			for (VoiceSpeaker speaker : speakers.values()) {
 				if (speaker.next(pcm)) {
 					float g = gainOf(speaker.uuid, config);
@@ -303,12 +308,12 @@ final class VoicePlayback {
 						g *= rel.length == 0 ? 0f : linear(rel, config.range);
 					}
 					for (int i = 0; i < pcm.length; i++) {
-						mix[i] += Math.round(pcm[i] * g);
+						mix[i] += pcm[i] / 32768f * g;
 					}
 				}
 			}
 			for (int i = 0; i < mix.length && recorded < recording.length; i++) {
-				recording[recorded++] = (short) Math.max(-32768, Math.min(32767, mix[i]));
+				recording[recorded++] = (short) Math.round(VoiceMixer.soft(mix[i], config.limiter) * 32767f);
 			}
 			next += 20_000_000L;
 			long wait = next - System.nanoTime();

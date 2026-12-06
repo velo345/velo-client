@@ -255,12 +255,23 @@ public final class VoiceSettingsScreen extends VeloWindow {
 			}
 			c.save();
 		});
-		y = toggle(context, x, y, w, "Noise suppression", c.noiseSuppression, mouseX, mouseY, () -> {
+		int colW = (w - 16) / 2;
+		int rowY = y;
+		toggle(context, x, rowY, colW, "Noise suppression", c.noiseSuppression, mouseX, mouseY, () -> {
 			c.noiseSuppression = !c.noiseSuppression;
 			c.save();
 		});
-		y = toggle(context, x, y, w, "Echo cancellation", c.echoCancellation, mouseX, mouseY, () -> {
+		y = toggle(context, x + colW + 16, rowY, colW, "Echo cancellation", c.echoCancellation, mouseX, mouseY, () -> {
 			c.echoCancellation = !c.echoCancellation;
+			c.save();
+		});
+		rowY = y;
+		toggle(context, x, rowY, colW, "Hum filter (90 Hz)", c.highPass, mouseX, mouseY, () -> {
+			c.highPass = !c.highPass;
+			c.save();
+		});
+		y = toggle(context, x + colW + 16, rowY, colW, "Volume limiter", c.limiter, mouseX, mouseY, () -> {
+			c.limiter = !c.limiter;
 			c.save();
 		});
 		y += 4;
@@ -275,7 +286,7 @@ public final class VoiceSettingsScreen extends VeloWindow {
 	private int devicePicker(DrawContext context, int x, int y, int w, String name, String current, List<String> devices, int mouseX, int mouseY,
 			java.util.function.Consumer<String> pick) {
 		List<String> all = AudioIo.withDefault(devices);
-		int index = Math.max(0, all.indexOf(current == null ? "" : current));
+		int index = Math.max(0, all.indexOf(AudioIo.resolve(current, devices)));
 		label(context, name, x, y, text());
 		int by = y + 12;
 		VeloDraw.fillRounded(context, x, by, w, 20, 6, VeloUi.withAlpha(0xFFFFFFFF, 0x0D));

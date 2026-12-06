@@ -143,12 +143,24 @@ public final class EchoCanceller {
 		private final float[] ring = new float[SIZE];
 		private final long origin = System.nanoTime();
 		private long readUpTo = -1;
+		/** Wall clock of the last read: while the microphone isn't being read (muted, no mic) nothing is kept. */
+		private long lastReadWall;
+
+		/** Forget everything (the microphone just (re)opened). */
+		public synchronized void clear() {
+			java.util.Arrays.fill(ring, 0f);
+			readUpTo = -1;
+			lastReadWall = 0;
+		}
 
 		private long index(long nanos) {
 			return (nanos - origin) * 48 / 1_000_000;
 		}
 
 		public synchronized void write(long playNanos, float[] pcm, int length, float gain) {
+			if (System.nanoTime() - lastReadWall > 1_500_000_000L) {
+				return; // nobody reads: the ring would pile up copies of old speech on itself and feed junk to the filter later
+			}
 			long start = index(playNanos);
 			for (int i = 0; i < length; i++) {
 				long at = start + i;
@@ -160,6 +172,7 @@ public final class EchoCanceller {
 		}
 
 		public synchronized void read(long recordedNanos, float[] out, int offset, int length) {
+			lastReadWall = System.nanoTime();
 			long start = index(recordedNanos);
 			for (int i = 0; i < length; i++) {
 				long at = start + i;

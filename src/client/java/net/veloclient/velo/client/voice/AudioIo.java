@@ -96,6 +96,33 @@ public final class AudioIo {
 		}
 	}
 
+	/**
+	 * The device from {@code available} that a saved name means, or "" for the system default. Names come from two
+	 * audio APIs (OpenAL's "OpenAL Soft on Headset (USB)" here, cpal's plain "Headset (USB)" in the launcher's settings),
+	 * so the match is loose: exact, then without the prefix and case, then one contains the other.
+	 */
+	public static String resolve(String wanted, List<String> available) {
+		if (wanted == null || wanted.isBlank()) {
+			return "";
+		}
+		if (available.contains(wanted)) {
+			return wanted;
+		}
+		String w = displayName(wanted).trim().toLowerCase(java.util.Locale.ROOT);
+		for (String d : available) {
+			if (displayName(d).trim().toLowerCase(java.util.Locale.ROOT).equals(w)) {
+				return d;
+			}
+		}
+		for (String d : available) {
+			String n = displayName(d).trim().toLowerCase(java.util.Locale.ROOT);
+			if (!n.isEmpty() && (n.contains(w) || w.contains(n))) {
+				return d;
+			}
+		}
+		return "";
+	}
+
 	/** "OpenAL Soft on Headset (USB)" -> "Headset (USB)". */
 	public static String displayName(String device) {
 		if (device == null || device.isEmpty()) {
@@ -130,9 +157,11 @@ public final class AudioIo {
 			if (!ensureAlc()) {
 				return false;
 			}
+			String resolved = resolve(device, inputDevices());
+			String wanted = resolved.isEmpty() ? null : resolved;
 			try {
-				handle = ALC11.alcCaptureOpenDevice(device, RATE, AL10.AL_FORMAT_MONO16, RATE / 4);
-				if (handle == 0 && device != null) {
+				handle = ALC11.alcCaptureOpenDevice(wanted, RATE, AL10.AL_FORMAT_MONO16, RATE / 4);
+				if (handle == 0 && wanted != null) {
 					handle = ALC11.alcCaptureOpenDevice((CharSequence) null, RATE, AL10.AL_FORMAT_MONO16, RATE / 4);
 				}
 				if (handle == 0) {

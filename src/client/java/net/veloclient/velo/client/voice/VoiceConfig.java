@@ -32,6 +32,10 @@ public final class VoiceConfig {
 	public boolean autoSensitivity = true;
 	public boolean noiseSuppression = true;
 	public boolean echoCancellation = true;
+	/** 90 Hz high-pass on the microphone (DC, rumble, mains hum). */
+	public boolean highPass = true;
+	/** Soft limiter on playback so loud volume settings never hard-clip. */
+	public boolean limiter = true;
 	public boolean muted = false;
 	public boolean deafened = false;
 	/** Show the small speaking list on the HUD. */
@@ -58,6 +62,7 @@ public final class VoiceConfig {
 				loaded.localMuted = new LinkedHashMap<>();
 			}
 			instance = loaded;
+			diskStamp = stamp();
 		}
 		return instance;
 	}
@@ -70,9 +75,73 @@ public final class VoiceConfig {
 	public void save() {
 		try {
 			ConfigManager.save(CONFIG_ID, this);
+			diskStamp = stamp();
 		} catch (RuntimeException | LinkageError e) {
 			// the offline harness has no config folder
 		}
+	}
+
+	/** Size and mtime of voice.json as this instance last read or wrote it (0 = no file / unknown). */
+	private static long diskStamp;
+
+	private static long stamp() {
+		try {
+			java.nio.file.Path file = net.veloclient.velo.config.VeloPaths.config().resolve(CONFIG_ID + ".json");
+			return java.nio.file.Files.exists(file) ? java.nio.file.Files.getLastModifiedTime(file).toMillis() * 31 + java.nio.file.Files.size(file) : 0;
+		} catch (java.io.IOException | RuntimeException | LinkageError e) {
+			return 0;
+		}
+	}
+
+	/**
+	 * Picks up edits somebody else made to voice.json while the game runs - the launcher's Voice Chat settings
+	 * (launcher-rs/VOICE_SETTINGS.md) - into this very instance, so every reader sees them on the next frame and a
+	 * changed device reopens. Called by the voice supervisor several times a second; one stat call when nothing changed.
+	 */
+	public static synchronized void refreshFromDisk() {
+		if (instance == null) {
+			return;
+		}
+		long now = stamp();
+		if (now == 0 || now == diskStamp) {
+			return;
+		}
+		diskStamp = now;
+		VoiceConfig fresh;
+		try {
+			fresh = ConfigManager.load(CONFIG_ID, VoiceConfig.class, null);
+		} catch (RuntimeException | LinkageError e) {
+			return;
+		}
+		if (fresh == null) {
+			return;
+		}
+		for (java.lang.reflect.Field f : VoiceConfig.class.getDeclaredFields()) {
+			int mod = f.getModifiers();
+			if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isFinal(mod)) {
+				continue;
+			}
+			try {
+				f.set(instance, f.get(fresh));
+			} catch (IllegalAccessException ignored) {
+				// public fields only
+			}
+		}
+		if (instance.inputDevice == null) {
+			instance.inputDevice = "";
+		}
+		if (instance.outputDevice == null) {
+			instance.outputDevice = "";
+		}
+		if (instance.playerVolume == null) {
+			instance.playerVolume = new LinkedHashMap<>();
+		}
+		if (instance.localMuted == null) {
+			instance.localMuted = new LinkedHashMap<>();
+		}
+		instance.inputVolume = Math.max(0f, Math.min(2f, instance.inputVolume));
+		instance.outputVolume = Math.max(0f, Math.min(2f, instance.outputVolume));
+		instance.threshold = Math.max(-80f, Math.min(0f, instance.threshold));
 	}
 
 	public float volumeOf(String uuid) {

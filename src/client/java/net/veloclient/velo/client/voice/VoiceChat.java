@@ -293,6 +293,7 @@ public final class VoiceChat {
 
 	private static void step() {
 		Env e = env;
+		VoiceConfig.refreshFromDisk();
 		VoiceConfig config = VoiceConfig.get();
 		long now = System.currentTimeMillis();
 		List<String> members = e == null ? List.of() : e.partyMembers();
