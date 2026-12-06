@@ -705,14 +705,14 @@ impl Layer {
 
 // ---- hand and foot effects on the 3D player ----
 
-/// Draws the hand and foot effects `effects` (ids like "shards", with a colour or -1) on both arms or both legs of the
-/// 3D player of a viewer, live, turning with it (real geometry in its scene: `skin3d::limb_fx`). Does nothing in
+/// Draws the hand and foot effects `effects` (ids like "flamegloves", with a colour or -1) on both arms or both legs of the
+/// 3D player of a viewer (`slim`: it has slim arms), live, turning with it (real geometry in its scene: `skin3d::limb_fx`). Does nothing in
 /// performance mode.
-pub fn attach_limbs(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, effects: impl Fn() -> Vec<(String, i32)> + 'static) {
+pub fn attach_limbs(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, slim: bool, effects: impl Fn() -> Vec<(String, i32)> + 'static) {
     if velo_core::store::load_settings(&velo_core::paths::Layout::new(env.root.clone())).performance_mode {
         return;
     }
-    crate::skin3d::limb_fx::attach(ui, viewer_node, effects);
+    crate::skin3d::limb_fx::attach(ui, env, viewer_node, slim, effects);
 }
 
 /// `attach`: shows `shown` (re-read every frame) around the player of a viewer made by `skin3d`. Does nothing for

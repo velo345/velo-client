@@ -2611,124 +2611,124 @@
 			}
 		},
 		{
-			"id": "wear_fx_shards",
+			"id": "wear_fx_flamegloves",
 			"type": "wear",
-			"name": "Shard Bracer",
-			"description": "Crystal shards circle both forearms in two rings turning against each other, each one slowly tumbling.",
-			"price": 1100,
+			"name": "Flame Gloves",
+			"description": "Real pixel-art flames wrap both hands and lick up your wrists, layered from a dark rim to a white-hot core, each tongue flickering on its own beat while sparks rise off the tips. Pick any colour and the whole fire turns that hue.",
+			"price": 1500,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#7fe3ff",
+			"accent": "#ff7a14",
 			"slot": "wrist",
 			"model": {
 				"bone": "rightArm",
 				"mirror": "leftArm"
 			},
 			"files": {
-				"preview": "wear/fx_shards_preview.png"
+				"preview": "wear/fx_flamegloves_preview.png"
 			},
-			"rev": 2,
-			"hash": "5bf38fbd1173f1c4"
+			"rev": 1,
+			"hash": "7b96cd2ff96a2baa"
 		},
 		{
-			"id": "wear_fx_sparks",
+			"id": "wear_fx_frostgloves",
 			"type": "wear",
-			"name": "Static Grip",
-			"description": "Little arcs of blocky lightning jump round both fists, thrown anew several times a second, and now and then a spark flies off.",
-			"price": 1200,
+			"name": "Frost Gloves",
+			"description": "A crown of faceted ice crystals grows up each wrist, icicles hang off the fists, cold mist sinks away and little snowflakes twinkle around them. Takes any colour.",
+			"price": 1400,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#ffe85c",
+			"accent": "#8fdcff",
 			"slot": "wrist",
 			"model": {
 				"bone": "rightArm",
 				"mirror": "leftArm"
 			},
 			"files": {
-				"preview": "wear/fx_sparks_preview.png"
+				"preview": "wear/fx_frostgloves_preview.png"
 			},
-			"rev": 2,
-			"hash": "0ee8cf6e400bdb2b"
+			"rev": 1,
+			"hash": "c3bdb5e8fbb03bc6"
 		},
 		{
-			"id": "wear_fx_runes",
+			"id": "wear_fx_voltgloves",
 			"type": "wear",
-			"name": "Rune Cuff",
-			"description": "A cuff of rune tiles circles each wrist and lights up tile after tile, with a smaller ring turning the other way above it.",
-			"price": 1200,
+			"name": "Volt Gloves",
+			"description": "Arcs of crackling lightning crawl over both fists and jump clear of them, thrown anew about ten times a second, the glow flickering with every strike. Takes any colour.",
+			"price": 1400,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#b06bff",
+			"accent": "#62b6ff",
 			"slot": "wrist",
 			"model": {
 				"bone": "rightArm",
 				"mirror": "leftArm"
 			},
 			"files": {
-				"preview": "wear/fx_runes_preview.png"
+				"preview": "wear/fx_voltgloves_preview.png"
 			},
-			"rev": 2,
-			"hash": "a82748dd0e41e4ae"
+			"rev": 1,
+			"hash": "beff7e0044f8ca96"
 		},
 		{
-			"id": "wear_fx_dust",
+			"id": "wear_fx_flameboots",
 			"type": "wear",
-			"name": "Step Dust",
-			"description": "Every step kicks up a puff of little blocks behind your heel; standing still, a mote or two hangs at your ankles.",
-			"price": 900,
+			"name": "Flame Boots",
+			"description": "Layered pixel-art flames burn round both boots: they lean back and rise higher when you run, and embers drift up off the fire. Pick any colour and the whole fire turns that hue.",
+			"price": 1500,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#d8cdb8",
+			"accent": "#ff7a14",
 			"slot": "ankle",
 			"model": {
 				"bone": "rightLeg",
 				"mirror": "leftLeg"
 			},
 			"files": {
-				"preview": "wear/fx_dust_preview.png"
+				"preview": "wear/fx_flameboots_preview.png"
 			},
 			"rev": 2,
-			"hash": "351b9c6d29ae2b9e"
+			"hash": "dce072e2b874c9de"
 		},
 		{
-			"id": "wear_fx_anklet",
+			"id": "wear_fx_voidboots",
 			"type": "wear",
-			"name": "Orbit Anklet",
-			"description": "A ring of shards circles each ankle in a slow wave and spins up as you walk.",
-			"price": 1100,
+			"name": "Void Boots",
+			"description": "Dark flames with a glowing rim rise round your boots over a vortex turning on the ground, shedding sparks as you go. Takes any colour.",
+			"price": 1500,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#5cff9a",
+			"accent": "#8e4bff",
 			"slot": "ankle",
 			"model": {
 				"bone": "rightLeg",
 				"mirror": "leftLeg"
 			},
 			"files": {
-				"preview": "wear/fx_anklet_preview.png"
+				"preview": "wear/fx_voidboots_preview.png"
 			},
 			"rev": 2,
-			"hash": "a98e062b9ca618b2"
+			"hash": "e571ca1dffe0882d"
 		},
 		{
-			"id": "wear_fx_heelwings",
+			"id": "wear_fx_galeboots",
 			"type": "wear",
-			"name": "Heel Wings",
-			"description": "Three little feathers fan out behind each ankle and beat - faster when you are on the move.",
-			"price": 1200,
+			"name": "Gale Boots",
+			"description": "Streaks of wind spiral up your legs with leaves caught in them, and a ring of wind turns at your feet; faster when you are on the move. Takes any colour.",
+			"price": 1400,
 			"status": "testing",
 			"collection": "wardrobe",
-			"accent": "#bfe3ff",
+			"accent": "#5ce070",
 			"slot": "ankle",
 			"model": {
 				"bone": "rightLeg",
 				"mirror": "leftLeg"
 			},
 			"files": {
-				"preview": "wear/fx_heelwings_preview.png"
+				"preview": "wear/fx_galeboots_preview.png"
 			},
 			"rev": 2,
-			"hash": "b0a44394aed8c45d"
+			"hash": "e4b35c502a381ea8"
 		},
 		{
 			"id": "wear_digital_watch",

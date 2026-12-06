@@ -843,7 +843,7 @@ fn skin_viewer(ui: &mut Ui, boxed: NodeId, yaw: f64) {
         let Some(data) = data.filter(|_| ui.exists(boxed)) else { return };
         let options = skin3d::Options { cape: None, interactive: true, initial_yaw: yaw, auto_spin: false, decorate: None };
         if let Some(viewer) = skin3d::create_viewer_with(ui, &data.png_bytes, data.slim, options) {
-            aura_fx::attach_limbs(ui, &app().env, viewer, || worn_limb_fx(&app().env));
+            aura_fx::attach_limbs(ui, &app().env, viewer, data.slim, || worn_limb_fx(&app().env));
             ui.rebuild(boxed, &[viewer]);
         }
     });
@@ -1000,7 +1000,7 @@ fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
             }
             {
                 let env2 = env.clone();
-                aura_fx::attach_limbs(ui, &env, viewer, move || worn_limb_fx(&env2));
+                aura_fx::attach_limbs(ui, &env, viewer, slim, move || worn_limb_fx(&env2));
             }
             put_in_box(ui, boxed, viewer);
             remember_viewer(ui, &key, viewer);

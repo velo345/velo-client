@@ -1211,7 +1211,7 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
         let options = skin3d::Options { cape: None, interactive: true, initial_yaw: if back { 160.0 } else { 25.0 }, auto_spin: true, decorate: None };
         if let Some(viewer) = skin3d::create_viewer_with(ui, &skin.png_bytes, skin.slim, options) {
             if let Some(fx) = fx {
-                aura_fx::attach_limbs(ui, &app().env, viewer, move || vec![(fx.to_string(), wear_tint::rgb(wear::color(&app().env, &fx_id)))]);
+                aura_fx::attach_limbs(ui, &app().env, viewer, skin.slim, move || vec![(fx.to_string(), wear_tint::rgb(wear::color(&app().env, &fx_id)))]);
             }
             ui.rebuild(stage, &[viewer]);
         }

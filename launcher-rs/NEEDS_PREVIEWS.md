@@ -32,11 +32,11 @@ follows `rev`/`hash`).
 
 ## 3. Previews
 
-- Hand and foot effects (`wear_fx_shards`, `_sparks`, `_runes`, `_dust`, `_anklet`, `_heelwings`) have no mesh and no
-  texture: their only catalog file is `preview` (`wear/fx_<id>_preview.png`, 384 x 288, transparent background,
-  regenerated from the real effect code). Show that picture in the Locker / Store / 3D preview slot for these ids; there
-  is nothing to render. They are still tintable (game draws them in the picked colour); the launcher can only show the
-  preview picture untinted.
+- Hand and foot effects (`wear_fx_flamegloves`, `_frostgloves`, `_voltgloves`, `_flameboots`, `_voidboots`, `_galeboots`) have
+  no mesh and no texture: their only catalog file is `preview` (`wear/fx_<id>_preview.png`, 384 x 288, transparent
+  background, rendered from the launcher's own 3D player by `velo-ui/examples/limb_fx_gate` and cut by
+  `tools/cosmetics/blockwear/fx_previews.py`). The Locker and the Store page draw them live on the 3D player in the picked
+  colour (`skin3d::limb_fx`); the picture is only the card art.
 - Headbands: the launcher and the website show `files.texture` (frame 0, the still). In game the strip
   `files.anim` plays. If the launcher wants to animate them: the strip is `frames` (40) frames of the texture's size
   stacked vertically, `frametime` ms each, sampled smoothly when `model.smooth` is true. Headbands are not tintable

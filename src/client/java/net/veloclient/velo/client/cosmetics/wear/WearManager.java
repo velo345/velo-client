@@ -320,12 +320,27 @@ public final class WearManager {
 		return parts.isEmpty() ? null : String.join(",", parts);
 	}
 
-	/** Reads another player's value. */
+	private static final java.util.concurrent.ConcurrentHashMap<String, List<Worn>> PARSED = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** Reads another player's value: the parsed list (read-only, shared: other players' values are parsed every frame, so repeats come from a small cache). */
 	public static List<Worn> parseNetworkValue(String value) {
-		List<Worn> out = new ArrayList<>();
 		if (value == null || value.isBlank()) {
-			return out;
+			return List.of();
 		}
+		List<Worn> cached = PARSED.get(value);
+		if (cached != null) {
+			return cached;
+		}
+		if (PARSED.size() > 512) {
+			PARSED.clear();
+		}
+		List<Worn> parsed = parseNetworkValueUncached(value);
+		PARSED.put(value, parsed);
+		return parsed;
+	}
+
+	private static List<Worn> parseNetworkValueUncached(String value) {
+		List<Worn> out = new ArrayList<>();
 		for (String part : value.split(",")) {
 			String[] bits = part.split(":", 4);
 			if (!bits[0].matches("[a-z0-9_-]{1,40}")) {
@@ -333,7 +348,7 @@ public final class WearManager {
 			}
 			out.add(new Worn(bits[0], bits.length > 1 ? WearTint.decode(bits[1]) : 0, bits.length > 2 ? quarter(bits[2]) : 0, bits.length > 3 ? quarter(bits[3]) : 0));
 		}
-		return out;
+		return List.copyOf(out);
 	}
 
 	private static int quarter(String text) {

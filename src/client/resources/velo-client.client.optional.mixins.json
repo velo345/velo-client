@@ -90,6 +90,7 @@
 		"ItemCooldownsAccessor",
 		"ItemPositionSwapMixin",
 		"ItemPositionArmMixin",
+		"FirstPersonLimbFxMixin",
 		"LowFireEntityMixin",
 		"HoldUpItemsPoseMixin",
 		"LightningFlashMixin",

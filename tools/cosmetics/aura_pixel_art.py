@@ -375,8 +375,22 @@ class Grey:
 
 SPRITES = [block, spark, bill_small, cash_face, planet_small, moonlet, spiral] + [lambda i=i: rune_small(i) for i in range(6)] \
           + [lambda i=i: rune_face(i) for i in range(4)] + [slime_small, drip, splat_small, lambda: Grey(bill_small())]
+# sub-cells 21.. : the hand and foot effects' sprites (limb_fx_art.py; they're plain 16 x 16 arrays, wrapped to look like an Art)
+import limb_fx_art  # noqa: E402
+
+
+class _Raw:
+    def __init__(self, px):
+        self.art = Art(16)
+        self.art.px = px
+
+    def image(self):
+        return self.art.image()
+
+
+SPRITES += [lambda make=make: _Raw(make()) for make in limb_fx_art.sprites()]
 # sub-cells that earlier sets used and that are empty now
-CLEARED = 40
+CLEARED = 56
 
 
 def paint(atlas):

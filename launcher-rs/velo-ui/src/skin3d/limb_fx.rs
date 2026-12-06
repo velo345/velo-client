@@ -1,11 +1,19 @@
 //! The hand and foot effects (`cosmetics/aura/LimbEffects`, bodywear `wear_fx_<id>`) as real geometry in a 3D player's
-//! scene: every frame the effect code is run for the arms or legs, its little shaded boxes are collected in limb space
-//! (blocks, y down from the pivot) and put into one mesh next to the player's own boxes - so they turn with the viewer,
-//! hide behind the body and stay on the arms and legs.
+//! scene: every frame the effect code is run for the arms or legs, the cards it draws (pixel-art sprites of the aura
+//! atlas, tinted) are collected in limb space (blocks, y down from the pivot) and put into one mesh next to the player's
+//! own boxes - so they turn with the viewer, hide behind the body and stay on the arms and legs.
+//!
+//! The scene has one texture per material and no per-quad tint, so every sprite a card needs, tinted its colour, is
+//! drawn into a sheet of small tiles (kept between frames, grown as new colours turn up) and the card's four corners
+//! point at its tile.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use velo_core::env::EnvRef;
+
+use crate::effects::aura;
 use crate::effects::java::{Arr, Out};
 use crate::effects::limb;
 use crate::node::NodeId;
@@ -13,73 +21,108 @@ use crate::scene3d::view::while_shown;
 use crate::scene3d::{CullFace, Material, Mesh, Texture};
 use crate::ui::Ui;
 
-use super::model::JOINTS;
+use super::model::{parts, JOINTS};
 
 const FRAME_NANOS: u64 = 25_000_000;
-const CELL: usize = 4;
-const COLUMNS: usize = 32;
+/// A sprite's tile (pixels), the edge pixels repeated this far round it so the filtering and the mip levels never reach the next tile.
+const TILE: usize = 32;
+const PAD: usize = 3;
+const CELL: usize = TILE + 2 * PAD;
+const COLUMNS: usize = 14;
+const SLOTS: usize = COLUMNS * COLUMNS;
 const SIZE: usize = CELL * COLUMNS;
-/// Alpha steps of the palette (fading puffs).
-const ALPHA_STEPS: f32 = 8.0;
+/// Alpha steps of a card (fading sparks).
+const ALPHA_STEPS: f32 = 10.0;
 
-/// Collects the quads an effect draws: four corners (blocks), colour, alpha.
+type Quad = ([f32; 12], i32, i32, f32);
+
+/// Collects the quads an effect draws: four corners (blocks), atlas cell, colour, alpha.
 #[derive(Default)]
 struct Collect {
-    quads: RefCell<Vec<([f32; 12], i32, f32)>>,
+    quads: RefCell<Vec<Quad>>,
 }
 
 impl Out for Collect {
     fn sprite(&self, _: f32, _: f32, _: f32, _: f32, _: i32, _: f32, _: i32) {}
     fn beam(&self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: i32, _: f32) {}
     fn panel(&self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: i32, _: i32, _: f32) {}
-    fn quad(&self, c: Arr<f32>, _cell: i32, rgb: i32, alpha: f32) {
-        self.quads.borrow_mut().push((std::array::from_fn(|i| c.get(i as i32)), rgb, alpha));
+    fn quad(&self, c: Arr<f32>, cell: i32, rgb: i32, alpha: f32) {
+        self.quads.borrow_mut().push((std::array::from_fn(|i| c.get(i as i32)), cell & 0xFFFF, rgb, alpha));
     }
 }
 
-/// Solid colour cells (with their alpha) of one frame's quads. The box shading is part of a quad's colour and the boxes
-/// turn, so nearly every quad has a new colour every frame: the palette starts empty each frame.
-#[derive(Default)]
-struct Palette {
-    slots: HashMap<(i32, i32), usize>,
-    argb: Vec<u32>,
+/// The tinted sprites of the quads drawn so far, as tiles of one sheet.
+struct Sheet {
+    atlas: Arc<(usize, Vec<u32>)>,
+    slots: HashMap<(i32, i32, i32), usize>,
+    /// Black, only the alpha counts (the scene's diffuse map).
+    diffuse: Vec<u32>,
+    /// The premultiplied colour (the self-lit map).
+    illum: Vec<u32>,
+    dirty: bool,
 }
 
-impl Palette {
-    fn slot(&mut self, rgb: i32, alpha: f32) -> usize {
-        let a = (alpha.clamp(0.0, 1.0) * ALPHA_STEPS).round() as i32;
-        let next = self.argb.len();
-        if let Some(&slot) = self.slots.get(&(rgb, a)) {
-            return slot;
-        }
-        if next >= COLUMNS * COLUMNS {
-            return 0;
-        }
-        self.slots.insert((rgb, a), next);
-        self.argb.push(((a as f32 / ALPHA_STEPS * 255.0).round() as u32) << 24 | (rgb as u32 & 0xFF_FFFF));
-        next
+impl Sheet {
+    fn new(atlas: Arc<(usize, Vec<u32>)>) -> Sheet {
+        Sheet { atlas, slots: HashMap::new(), diffuse: vec![0; SIZE * SIZE], illum: vec![0xFF00_0000; SIZE * SIZE], dirty: true }
     }
 
-    /// The diffuse map (black, only its alpha counts) and the self-lit colour (premultiplied: the box shading is in it).
-    fn textures(&self) -> (std::sync::Arc<Texture>, std::sync::Arc<Texture>) {
-        let mut diffuse = vec![0u32; SIZE * SIZE];
-        let mut illum = vec![0u32; SIZE * SIZE];
-        for (i, argb) in self.argb.iter().enumerate() {
-            let (x0, y0) = ((i % COLUMNS) * CELL, (i / COLUMNS) * CELL);
-            let a = argb >> 24;
-            let c = |sh: u32| ((argb >> sh) & 255) * a / 255;
-            for y in y0..y0 + CELL {
-                diffuse[y * SIZE + x0..y * SIZE + x0 + CELL].fill(a << 24);
-                illum[y * SIZE + x0..y * SIZE + x0 + CELL].fill(0xFF00_0000 | c(16) << 16 | c(8) << 8 | c(0));
+    /// The tile of `cell` tinted `rgb` at `alpha` (None: the atlas is missing, or the sheet is full).
+    fn slot(&mut self, cell: i32, rgb: i32, alpha: f32) -> Option<usize> {
+        let step = (alpha.clamp(0.0, 1.0) * ALPHA_STEPS).round() as i32;
+        if step == 0 || self.atlas.1.is_empty() {
+            return None;
+        }
+        let key = (cell, rgb & 0xFF_FFFF, step);
+        if let Some(&slot) = self.slots.get(&key) {
+            return Some(slot);
+        }
+        let slot = self.slots.len();
+        if slot >= SLOTS {
+            return None;
+        }
+        self.slots.insert(key, slot);
+        self.paint(slot, key);
+        self.dirty = true;
+        Some(slot)
+    }
+
+    fn paint(&mut self, slot: usize, (cell, rgb, step): (i32, i32, i32)) {
+        let (width, pixels) = (self.atlas.0, &self.atlas.1);
+        let (cx, cy, size) = (aura::cell_x(cell) as usize, aura::cell_y(cell) as usize, aura::cell_size(cell) as usize);
+        let (x0, y0) = ((slot % COLUMNS) * CELL, (slot / COLUMNS) * CELL);
+        let alpha = step as f32 / ALPHA_STEPS;
+        let tint = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
+        for py in 0..CELL {
+            for px in 0..CELL {
+                // the tile's own pixel, the edge pixel in the padding
+                let (tx, ty) = (px.saturating_sub(PAD).min(TILE - 1), py.saturating_sub(PAD).min(TILE - 1));
+                let (sx, sy) = (cx + (tx * size + size / 2) / TILE, cy + (ty * size + size / 2) / TILE);
+                let texel = pixels.get(sy * width + sx).copied().unwrap_or(0);
+                let a = ((texel >> 24) & 255) as f32 / 255.0 * alpha;
+                let channel = |sh: u32, tint: i32| (((texel >> sh) & 255) as f32 * tint as f32 / 255.0) * a;
+                let at = (y0 + py) * SIZE + x0 + px;
+                self.diffuse[at] = ((a * 255.0).round() as u32) << 24;
+                self.illum[at] = 0xFF00_0000 | (channel(16, tint[0]).round() as u32) << 16 | (channel(8, tint[1]).round() as u32) << 8 | channel(0, tint[2]).round() as u32;
             }
         }
-        (Texture::from_argb(SIZE, SIZE, &diffuse), Texture::from_argb(SIZE, SIZE, &illum))
+    }
+
+    /// The tile's corners in the sheet (u0, v0, u1, v1).
+    fn uv(slot: usize) -> [f32; 4] {
+        let (x0, y0) = ((slot % COLUMNS) * CELL + PAD, (slot / COLUMNS) * CELL + PAD);
+        let s = SIZE as f32;
+        [x0 as f32 / s, y0 as f32 / s, (x0 + TILE) as f32 / s, (y0 + TILE) as f32 / s]
+    }
+
+    fn textures(&self) -> (Arc<Texture>, Arc<Texture>) {
+        (Texture::from_argb(SIZE, SIZE, &self.diffuse), Texture::from_argb(SIZE, SIZE, &self.illum))
     }
 }
 
-/// Draws the hand and foot effects `effects` (ids like "shards", with a colour or -1) on both arms or both legs of the
-/// 3D player of the viewer `viewer_node`, live. `effects` is asked a few times a second.
-pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(String, i32)> + 'static) {
+/// Draws the hand and foot effects `effects` (ids like "flamegloves", with a colour or -1) on both arms or both legs of the
+/// 3D player of the viewer `viewer_node`, live. `effects` is asked a few times a second. `slim`: the player has slim arms.
+pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, slim: bool, effects: impl Fn() -> Vec<(String, i32)> + 'static) {
     let Some(viewer) = super::viewer(ui, viewer_node) else { return };
     let view = viewer.view.clone();
     let (mesh, material, node) = view.update(ui, |s| {
@@ -91,6 +134,8 @@ pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(Strin
         s.add_child(viewer.model, node);
         (mesh, material, node)
     });
+    let mut sheet = Sheet::new(crate::wings3d::atlas(env));
+    let body = parts(slim);
     let mut shown: Vec<(String, i32)> = Vec::new();
     let mut last: Option<u64> = None;
     let mut start: Option<u64> = None;
@@ -107,36 +152,47 @@ pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(Strin
         frames = frames.wrapping_add(1);
         let time = (now - *start.get_or_insert(now)) as f32 / 1e9;
         let collect = Collect::default();
-        let mut quads: Vec<([f32; 12], i32, f32, usize)> = Vec::new();
+        let mut quads: Vec<([f32; 12], i32, i32, f32)> = Vec::new();
         for (id, rgb) in &shown {
-            let (first, count) = if limb::is_hand(id) { (0, 2) } else { (2, 2) };
+            let hand = limb::is_hand(id);
+            let (first, count) = if hand { (0, 2) } else { (2, 2) };
             for k in first..first + count {
-                limb::draw(id, k % 2 == 1, time, 0.0, 0.0, *rgb, &collect);
-                let pivot = JOINTS[2 + k];
-                for (c, rgb, alpha) in collect.quads.borrow_mut().drain(..) {
-                    let moved: [f32; 12] = std::array::from_fn(|i| c[i] * 16.0 + pivot[i % 3] as f32);
-                    quads.push((moved, rgb, alpha, 0));
+                let half = if hand && slim { 1.5 } else { 2.0 };
+                limb::draw_with(id, k % 2 == 1, time, 0.0, 0.0, *rgb, half, [0.0, -1.0, 0.0], 1.0, &collect);
+                // the limb's origin: its joint, the box's middle a little to the side of it
+                let joint = JOINTS[2 + k];
+                let origin = [joint[0] as f32 + (body[2 + k].cx - joint[0]) as f32, joint[1] as f32, joint[2] as f32];
+                for (c, cell, rgb, alpha) in collect.quads.borrow_mut().drain(..) {
+                    let moved: [f32; 12] = std::array::from_fn(|i| c[i] * 16.0 + origin[i % 3]);
+                    quads.push((moved, cell, rgb, alpha));
                 }
             }
         }
-        let mut palette = Palette::default();
+        // soft sprites (glows, sparks: the atlas' big cells) last: the scene writes depth for every pixel it blends, so a glow drawn
+        // first would hide what is behind its plane
+        let (mut solid, soft): (Vec<Quad>, Vec<Quad>) = quads.into_iter().partition(|q| q.1 >= aura::PIXEL_CELLS);
+        solid.extend(soft);
+        if sheet.slots.len() + solid.len() > SLOTS {
+            sheet = Sheet::new(sheet.atlas.clone());
+        }
         let mut data = Mesh::new();
-        for (c, rgb, alpha, slot) in quads.iter_mut() {
-            if *alpha < 0.5 / ALPHA_STEPS {
-                continue;
-            }
-            *slot = palette.slot(*rgb, *alpha);
+        for (c, cell, rgb, alpha) in &solid {
+            let Some(slot) = sheet.slot(*cell, *rgb, *alpha) else { continue };
+            let uv = Sheet::uv(slot);
             let p_base = (data.points.len() / 3) as i32;
             data.points.extend_from_slice(c);
             let t = (data.tex_coords.len() / 2) as i32;
-            let (u, v) = (((*slot % COLUMNS) * CELL + CELL / 2) as f32 / SIZE as f32, ((*slot / COLUMNS) * CELL + CELL / 2) as f32 / SIZE as f32);
-            data.tex_coords.extend_from_slice(&[u, v]);
+            // the corners are top-left, bottom-left, bottom-right, top-right of the sprite
+            data.tex_coords.extend_from_slice(&[uv[0], uv[1], uv[0], uv[3], uv[2], uv[3], uv[2], uv[1]]);
             for k in [0, 1, 2, 0, 2, 3] {
-                data.faces.extend_from_slice(&[p_base + k, t]);
+                data.faces.extend_from_slice(&[p_base + k, t + k]);
             }
         }
         let visible = !data.faces.is_empty();
-        let maps = visible.then(|| palette.textures());
+        let maps = (visible && sheet.dirty).then(|| {
+            sheet.dirty = false;
+            sheet.textures()
+        });
         view.update(ui, |s| {
             *s.mesh_mut(mesh) = data;
             s.set_visible(node, visible);
@@ -153,43 +209,51 @@ pub fn attach(ui: &mut Ui, viewer_node: NodeId, effects: impl Fn() -> Vec<(Strin
 mod tests {
     use super::*;
 
+    fn quads_of(id: &str, left: bool, time: f32, rgb: i32, half: f32, detail: f32) -> Vec<Quad> {
+        let out = Collect::default();
+        limb::draw_with(id, left, time, 0.0, 0.0, rgb, half, [0.0, -1.0, 0.0], detail, &out);
+        out.quads.into_inner()
+    }
+
     #[test]
     fn every_effect_draws_something() {
         for id in limb::HANDS.iter().chain(limb::FEET.iter()) {
-            let out = Collect::default();
-            limb::draw(id, false, 1.3, 0.0, 0.0, -1, &out);
-            let quads = out.quads.borrow();
-            let (min, max) = quads.iter().fold(([9e9f32; 3], [-9e9f32; 3]), |(mut lo, mut hi), (c, _, _)| {
-                for k in 0..12 {
-                    lo[k % 3] = lo[k % 3].min(c[k] * 16.0);
-                    hi[k % 3] = hi[k % 3].max(c[k] * 16.0);
-                }
-                (lo, hi)
-            });
-            println!("{id}: {} quads, {min:?} .. {max:?}", quads.len());
-            assert!(!quads.is_empty(), "{id} draws nothing");
+            for detail in [1.0, 0.5, 0.2] {
+                let quads = quads_of(id, false, 1.3, -1, 2.0, detail);
+                println!("{id} detail {detail}: {} quads", quads.len());
+                assert!(!quads.is_empty(), "{id} draws nothing at detail {detail}");
+            }
         }
     }
 
-    /// One frame never needs more colour cells than the palette has, even with a hand and a foot effect on both limbs.
+    /// One frame never needs more tiles than the sheet has, even with a hand and a foot effect on both limbs, in many colours.
     #[test]
-    fn a_frame_fits_the_palette() {
+    fn a_frame_fits_the_sheet() {
         let mut worst = 0;
         for step in 0..300 {
             let time = step as f32 * 0.137;
-            let mut palette = Palette::default();
-            for id in ["shards", "anklet", "sparks", "heelwings", "runes", "dust"] {
+            let mut keys = std::collections::HashSet::new();
+            for id in limb::HANDS.iter().chain(limb::FEET.iter()) {
                 for left in [false, true] {
-                    let out = Collect::default();
-                    limb::draw(id, left, time, 0.0, 0.0, -1, &out);
-                    for (_, rgb, alpha) in out.quads.borrow().iter() {
-                        palette.slot(*rgb, *alpha);
+                    for (cell, rgb, alpha) in quads_of(id, left, time, -1, 2.0, 1.0).into_iter().map(|q| (q.1, q.2, q.3)) {
+                        keys.insert((cell, rgb, (alpha * ALPHA_STEPS).round() as i32));
                     }
                 }
             }
-            worst = worst.max(palette.argb.len());
+            worst = worst.max(keys.len());
         }
-        println!("most colour cells in a frame, all six effects on both sides: {worst} of {}", COLUMNS * COLUMNS);
-        assert!(worst < COLUMNS * COLUMNS);
+        println!("most tiles in a frame, every effect on both sides: {worst} of {SLOTS}");
+        assert!(worst < SLOTS);
+    }
+
+    /// Numbers to compare with the Java effect code (`LimbDump`): the quad count and the sum of every coordinate in pixels.
+    #[test]
+    fn dump_for_parity() {
+        for (id, left, time, rgb) in [("flamegloves", false, 1.0, -1), ("frostgloves", true, 2.5, 0x3FA0FF), ("voltgloves", false, 3.1, -1), ("flameboots", true, 4.2, -1), ("voidboots", false, 5.3, -1), ("galeboots", true, 6.4, 0x55AA33)] {
+            let quads = quads_of(id, left, time, rgb, 2.0, 1.0);
+            let sum: f64 = quads.iter().flat_map(|q| q.0.iter()).map(|v| *v as f64 * 16.0).sum();
+            let cells: i64 = quads.iter().map(|q| q.1 as i64).sum();
+            println!("PARITY {id} {} {sum:.3} {cells}", quads.len());
+        }
     }
 }

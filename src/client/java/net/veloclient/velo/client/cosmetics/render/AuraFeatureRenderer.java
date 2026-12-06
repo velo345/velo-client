@@ -281,20 +281,75 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	private static final long LIMB_EPOCH = System.nanoTime();
 
+	/** One limb's effect geometry (x y z u v colour per vertex) waiting for the render queue to draw it. */
+	private static final class LimbGeo {
+		float[] data = new float[6 * 8 * 96];
+		int size;
+		long stamp;
+	}
+
+	/**
+	 * A ring of limb geometries reused frame after frame: the queue draws one a little after it was built (and may draw it more
+	 * than once, e.g. for a shadow pass), so a slot is only handed out again once it is older than a frame or two.
+	 */
+	private static final LimbGeo[] LIMB_RING = new LimbGeo[256];
+	private static int limbNext;
+	private static final Vector3f LIMB_POINT = new Vector3f();
+
+	/** What a hand / foot effect shows at this distance: 1 full, less for far away wearers and for Cosmetics Quality's Medium and Low. */
+	private static float limbDetail(boolean self, double distSq) {
+		float detail = self ? 1f : distSq > 28 * 28 ? 0f : distSq > 16 * 16 ? 0.3f : distSq > 8 * 8 ? 0.6f : 1f;
+		if (net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
+			detail = Math.min(detail, 0.3f);
+		} else if (!self && net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.lite(-1, false, distSq)) {
+			detail = Math.min(detail, 0.6f);
+		}
+		return detail;
+	}
+
 	/**
 	 * One limb's hand / foot effect ({@link net.veloclient.velo.client.cosmetics.aura.LimbEffects}) in the limb's own space,
-	 * {@code pose} being the pose with the limb's transform applied. The viewer, for the boxes' one-sided faces, is the
-	 * point that pose sends to the eye: the origin in the world, far out towards the screen in a GUI preview (scaled to pixels).
+	 * {@code pose} being the pose with the limb's transform applied, or null if there is nothing to draw. The effect rises along the
+	 * world's up: the pose's rotation turned back (a GUI preview, scaled up to pixels, keeps the limb's own up).
 	 */
-	private static float[] limbGeometry(String fx, boolean left, float swing, float amount, int rgb, Matrix4f pose) {
+	private static LimbGeo limbGeometry(String fx, boolean left, float swing, float amount, int rgb, Matrix4f pose, float half, float detail) {
 		Mesh mesh = SCRATCH.reset();
 		float scale = (float) Math.sqrt(pose.m00() * pose.m00() + pose.m01() * pose.m01() + pose.m02() * pose.m02());
-		Vector3f eye = new Matrix4f(pose).invert().transformPosition(new Vector3f(0, 0, scale > 4 ? 10000f : 0f));
-		mesh.camX = eye.x;
-		mesh.camY = eye.y;
-		mesh.camZ = eye.z;
-		net.veloclient.velo.client.cosmetics.aura.LimbEffects.draw(fx, left, (System.nanoTime() - LIMB_EPOCH) / 1e9f, swing, amount, rgb, mesh);
-		return java.util.Arrays.copyOf(mesh.data, mesh.size);
+		float ux = 0;
+		float uy = -1;
+		float uz = 0;
+		if (scale <= 4) {
+			ux = pose.m01();
+			uy = pose.m11();
+			uz = pose.m21();
+		}
+		net.veloclient.velo.client.cosmetics.aura.LimbEffects.draw(fx, left, (System.nanoTime() - LIMB_EPOCH) / 1e9f, swing, amount, rgb, half, ux, uy, uz, detail, mesh);
+		if (mesh.size == 0) {
+			return null;
+		}
+		long now = System.nanoTime();
+		LimbGeo g = LIMB_RING[limbNext];
+		if (g == null || now - g.stamp < 60_000_000L) {
+			g = new LimbGeo();
+			LIMB_RING[limbNext] = g;
+		}
+		limbNext = (limbNext + 1) % LIMB_RING.length;
+		g.stamp = now;
+		if (g.data.length < mesh.size) {
+			g.data = new float[mesh.size + 1024];
+		}
+		System.arraycopy(mesh.data, 0, g.data, 0, mesh.size);
+		g.size = mesh.size;
+		return g;
+	}
+
+	private static void emitLimb(LimbGeo g, Matrix4f pose, Sink sink) {
+		float[] d = g.data;
+		Vector3f p = LIMB_POINT;
+		for (int i = 0; i < g.size; i += 6) {
+			pose.transformPosition(d[i], d[i + 1], d[i + 2], p);
+			sink.accept(p.x, p.y, p.z, Float.floatToRawIntBits(d[i + 5]), d[i + 3], d[i + 4]);
+		}
 	}
 
 	static void emit(float[] g, Matrix4f pose, Sink sink) {
@@ -364,7 +419,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		boolean self = menu || player == client.player;
 		velo$limbs(matrices, queue, self ? net.veloclient.velo.client.cosmetics.wear.WearManager.wornByLocalPlayer()
 				: net.veloclient.velo.client.cosmetics.wear.WearManager.parseNetworkValue(
-						net.veloclient.velo.client.network.VeloUserRegistry.wearFor(player.getUuid(), player.getGameProfile().name())), limbAngle, limbDistance);
+						net.veloclient.velo.client.network.VeloUserRegistry.wearFor(player.getUuid(), player.getGameProfile().name())), limbAngle, limbDistance,
+				state.skinTextures != null && ((Enum<?>) state.skinTextures.model()).name().equals("SLIM"), self,
+				self || player == null || client.player == null ? 0 : player.squaredDistanceTo(client.player));
 		AuraManager.Worn worn = self ? AuraManager.wornByLocalPlayer()
 				: AuraManager.parseNetworkValue(net.veloclient.velo.client.network.VeloUserRegistry.auraIdFor(player.getUuid(), player.getGameProfile().name()));
 		// Auras module: hidden for you or for others (previews always show); calmer particles on others if asked.
@@ -416,7 +473,11 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	/** Hand and foot effects (bodywear items drawn by code): on both arms or both legs, in each limb's own space. */
 	private void velo$limbs(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue,
-			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance) {
+			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance, boolean slim, boolean self, double distSq) {
+		float detail = limbDetail(self, distSq);
+		if (detail <= 0f || worn.isEmpty()) {
+			return;
+		}
 		for (net.veloclient.velo.client.cosmetics.wear.WearManager.Worn item : worn) {
 			String fx = net.veloclient.velo.client.cosmetics.aura.LimbEffects.effect(item.id());
 			if (fx == null || net.veloclient.velo.client.devtools.CosmeticsBench.hideWear) {
@@ -425,22 +486,61 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			boolean feet = net.veloclient.velo.client.cosmetics.aura.LimbEffects.FEET.contains(fx);
 			var model = this.getContextModel();
 			var layer = net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", TEXTURE_PATH));
+			int rgb = net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color());
 			for (int side = 0; side < 2; side++) {
 				net.minecraft.client.model.ModelPart bone = feet ? (side == 0 ? model.rightLeg : model.leftLeg) : (side == 0 ? model.rightArm : model.leftArm);
 				matrices.push();
 				bone.applyTransform(matrices);
 				if (!feet) {
-					// an arm's box sits a pixel off its pivot, to the outside
-					matrices.translate(side == 0 ? -1f / 16f : 1f / 16f, 0, 0);
+					// an arm's box sits a pixel (a slim one half a pixel) off its pivot, to the outside
+					float off = slim ? 0.5f / 16f : 1f / 16f;
+					matrices.translate(side == 0 ? -off : off, 0, 0);
 				}
-				float[] geometry = limbGeometry(fx, side == 1, limbAngle, limbDistance, net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color()),
-						matrices.peek().getPositionMatrix());
-				if (geometry.length > 0) {
-					queue.submitCustom(matrices, layer, (entry, consumer) -> emit(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
+				LimbGeo geometry = limbGeometry(fx, side == 1, limbAngle, limbDistance, rgb, matrices.peek().getPositionMatrix(), !feet && slim ? 1.5f : 2f, detail);
+				if (geometry != null) {
+					queue.submitCustom(matrices, layer, (entry, consumer) -> emitLimb(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
 							net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0)));
 				}
 				matrices.pop();
 			}
+		}
+	}
+
+	/**
+	 * Your own hand effect in first person: called after vanilla drew the bare arm ({@code PlayerEntityRenderer.renderRightArm / renderLeftArm}),
+	 * with the matrices still where the arm was drawn. Only hand effects, a little calmer (no halo), rising along the screen's up.
+	 */
+	public static void firstPersonHand(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue,
+			net.minecraft.client.model.ModelPart arm, boolean left) {
+		var client = net.minecraft.client.MinecraftClient.getInstance();
+		if (client.player == null) {
+			return;
+		}
+		var worn = net.veloclient.velo.client.cosmetics.wear.WearManager.wornByLocalPlayer();
+		if (worn.isEmpty() || net.veloclient.velo.client.devtools.CosmeticsBench.hideWear) {
+			return;
+		}
+		//? if >=1.21.10 {
+		boolean slim = ((Enum<?>) client.player.getSkin().model()).name().equals("SLIM");
+		//?} else {
+		/*boolean slim = ((Enum<?>) client.player.getSkinTextures().model()).name().equals("SLIM");
+		*///?}
+		for (net.veloclient.velo.client.cosmetics.wear.WearManager.Worn item : worn) {
+			String fx = net.veloclient.velo.client.cosmetics.aura.LimbEffects.effect(item.id());
+			if (fx == null || net.veloclient.velo.client.cosmetics.aura.LimbEffects.FEET.contains(fx)) {
+				continue;
+			}
+			var layer = net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", TEXTURE_PATH));
+			matrices.push();
+			arm.applyTransform(matrices);
+			float off = slim ? 0.5f / 16f : 1f / 16f;
+			matrices.translate(left ? off : -off, 0, 0);
+			LimbGeo geometry = limbGeometry(fx, left, 0f, 0f, net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color()), matrices.peek().getPositionMatrix(), slim ? 1.5f : 2f, 0.6f);
+			if (geometry != null) {
+				queue.submitCustom(matrices, layer, (entry, consumer) -> emitLimb(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
+						net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0)));
+			}
+			matrices.pop();
 		}
 	}
 
@@ -481,7 +581,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		boolean self = menu || player == client.player;
 		velo$limbs(matrices, queue, self ? net.veloclient.velo.client.cosmetics.wear.WearManager.wornByLocalPlayer()
 				: net.veloclient.velo.client.cosmetics.wear.WearManager.parseNetworkValue(
-						net.veloclient.velo.client.network.VeloUserRegistry.wearFor(player.getUUID(), player.getGameProfile().name())), limbAngle, limbDistance);
+						net.veloclient.velo.client.network.VeloUserRegistry.wearFor(player.getUUID(), player.getGameProfile().name())), limbAngle, limbDistance,
+				state.skin != null && ((Enum<?>) state.skin.model()).name().equals("SLIM"), self,
+				self || player == null || client.player == null ? 0 : player.distanceToSqr(client.player));
 		AuraManager.Worn worn = self ? AuraManager.wornByLocalPlayer()
 				: AuraManager.parseNetworkValue(net.veloclient.velo.client.network.VeloUserRegistry.auraIdFor(player.getUUID(), player.getGameProfile().name()));
 		// Auras module: hidden for you or for others (previews always show); calmer particles on others if asked.
@@ -533,7 +635,11 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	// Hand and foot effects (bodywear items drawn by code): on both arms or both legs, in each limb's own space.
 	private void velo$limbs(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue,
-			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance) {
+			java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.Worn> worn, float limbAngle, float limbDistance, boolean slim, boolean self, double distSq) {
+		float detail = limbDetail(self, distSq);
+		if (detail <= 0f || worn.isEmpty()) {
+			return;
+		}
 		for (net.veloclient.velo.client.cosmetics.wear.WearManager.Worn item : worn) {
 			String fx = net.veloclient.velo.client.cosmetics.aura.LimbEffects.effect(item.id());
 			if (fx == null || net.veloclient.velo.client.devtools.CosmeticsBench.hideWear) {
@@ -542,22 +648,55 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			boolean feet = net.veloclient.velo.client.cosmetics.aura.LimbEffects.FEET.contains(fx);
 			var model = this.getParentModel();
 			var layer = net.minecraft.client.renderer.rendertype.RenderTypes.eyes(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", TEXTURE_PATH));
+			int rgb = net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color());
 			for (int side = 0; side < 2; side++) {
 				net.minecraft.client.model.geom.ModelPart bone = feet ? (side == 0 ? model.rightLeg : model.leftLeg) : (side == 0 ? model.rightArm : model.leftArm);
 				matrices.pushPose();
 				bone.translateAndRotate(matrices);
 				if (!feet) {
-					// an arm's box sits a pixel off its pivot, to the outside
-					matrices.translate(side == 0 ? -1f / 16f : 1f / 16f, 0, 0);
+					// an arm's box sits a pixel (a slim one half a pixel) off its pivot, to the outside
+					float off = slim ? 0.5f / 16f : 1f / 16f;
+					matrices.translate(side == 0 ? -off : off, 0, 0);
 				}
-				float[] geometry = limbGeometry(fx, side == 1, limbAngle, limbDistance, net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color()),
-						new Matrix4f(matrices.last().pose()));
-				if (geometry.length > 0) {
-					queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emit(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z,
+				LimbGeo geometry = limbGeometry(fx, side == 1, limbAngle, limbDistance, rgb, new Matrix4f(matrices.last().pose()), !feet && slim ? 1.5f : 2f, detail);
+				if (geometry != null) {
+					queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emitLimb(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z,
 							color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0)));
 				}
 				matrices.popPose();
 			}
+		}
+	}
+
+	// Your own hand effect in first person: called after vanilla drew the bare arm (AvatarRenderer.renderRightHand / renderLeftHand), with the
+	// matrices still where the arm was drawn. Only hand effects, a little calmer (no halo), rising along the screen's up.
+	public static void firstPersonHand(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue,
+			net.minecraft.client.model.geom.ModelPart arm, boolean left) {
+		var client = net.minecraft.client.Minecraft.getInstance();
+		if (client.player == null) {
+			return;
+		}
+		var worn = net.veloclient.velo.client.cosmetics.wear.WearManager.wornByLocalPlayer();
+		if (worn.isEmpty() || net.veloclient.velo.client.devtools.CosmeticsBench.hideWear) {
+			return;
+		}
+		boolean slim = ((Enum<?>) client.player.getSkin().model()).name().equals("SLIM");
+		for (net.veloclient.velo.client.cosmetics.wear.WearManager.Worn item : worn) {
+			String fx = net.veloclient.velo.client.cosmetics.aura.LimbEffects.effect(item.id());
+			if (fx == null || net.veloclient.velo.client.cosmetics.aura.LimbEffects.FEET.contains(fx)) {
+				continue;
+			}
+			var layer = net.minecraft.client.renderer.rendertype.RenderTypes.eyes(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", TEXTURE_PATH));
+			matrices.pushPose();
+			arm.translateAndRotate(matrices);
+			float off = slim ? 0.5f / 16f : 1f / 16f;
+			matrices.translate(left ? off : -off, 0, 0);
+			LimbGeo geometry = limbGeometry(fx, left, 0f, 0f, net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color()), new Matrix4f(matrices.last().pose()), slim ? 1.5f : 2f, 0.6f);
+			if (geometry != null) {
+				queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emitLimb(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z,
+						color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0)));
+			}
+			matrices.popPose();
 		}
 	}
 
