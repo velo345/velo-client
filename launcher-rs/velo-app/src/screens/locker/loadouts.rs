@@ -5,7 +5,7 @@ use crate::app::app;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use velo_core::data::{auras, cape_library, kill_fx, name_style_setting, pets, skin_library, velo_paths, wear, wings};
+use velo_core::data::{auras, cape_library, kill_fx, name_style_setting, pets, shields, skin_library, velo_paths, wear, wings};
 use velo_core::shared::fx_colors;
 use velo_core::shared::name_style::NameStyle;
 use velo_ui::prelude::*;
@@ -138,6 +138,11 @@ fn current_pet() -> String {
     pets::equipped(&app().env).unwrap_or_default()
 }
 
+/// The shield skin equipped, "" for none.
+fn current_shield() -> String {
+    shields::equipped(&app().env).unwrap_or_default()
+}
+
 impl Loadout {
     pub fn current(name: &str) -> Loadout {
         let env = app().env.clone();
@@ -167,7 +172,7 @@ impl Loadout {
             wear_depths: Some(depths),
             kill_fx: Some(kill_fx::equipped(&env).unwrap_or_default()),
             skin: current_skin(),
-            extras: Some(BTreeMap::from([("pet".to_string(), current_pet())])),
+            extras: Some(BTreeMap::from([("pet".to_string(), current_pet()), ("shield".to_string(), current_shield())])),
         }
     }
 
@@ -201,6 +206,7 @@ impl Loadout {
             && self.kill_fx.as_ref().is_none_or(|k| *k == kill_fx::equipped(&env).unwrap_or_default())
             && self.skin.as_ref().is_none_or(|s| Some(s) == current_skin().as_ref())
             && self.extras.as_ref().and_then(|e| e.get("pet")).is_none_or(|p| *p == current_pet())
+            && self.extras.as_ref().and_then(|e| e.get("shield")).is_none_or(|s| *s == current_shield())
     }
 
     pub fn wear(&self, ui: &mut Ui) {
@@ -243,6 +249,9 @@ impl Loadout {
         }
         if let Some(pet) = self.extras.as_ref().and_then(|e| e.get("pet")) {
             pets::equip(&env, (!pet.is_empty()).then_some(pet.as_str()));
+        }
+        if let Some(shield) = self.extras.as_ref().and_then(|e| e.get("shield")) {
+            let _ = shields::equip(&env, (!shield.is_empty()).then_some(shield.as_str()));
         }
         if let Some(skin) = &self.skin {
             if Some(skin) != skin_library::equipped_id(&env).as_ref() && app().session().is_some() {

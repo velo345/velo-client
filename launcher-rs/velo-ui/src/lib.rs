@@ -37,6 +37,7 @@ pub mod prelude;
 pub mod scene;
 pub mod scene3d;
 pub mod scroll;
+pub mod shield3d;
 pub mod skin3d;
 pub mod style;
 pub mod text;

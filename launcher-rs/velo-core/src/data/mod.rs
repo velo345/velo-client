@@ -24,6 +24,7 @@ pub mod profile_share;
 pub mod profiles;
 pub mod screenshot_folder;
 pub mod server_profiles;
+pub mod shields;
 pub mod skin_library;
 pub mod sqlite_reader;
 pub mod store_items;

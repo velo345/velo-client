@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use velo_core::data::store_items::{self, StoreItem};
-use velo_core::data::{auras, badges, emotes, kill_fx, pets, wear, wings};
+use velo_core::data::{auras, badges, emotes, kill_fx, pets, shields, wear, wings};
 use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 
@@ -24,12 +24,13 @@ pub enum Page {
     KillFx,
     Wear,
     Pets,
+    Shields,
     Bundles,
     Plus,
     Wishlist,
 }
 
-const PAGES: [(Page, &str); 10] = [
+const PAGES: [(Page, &str); 11] = [
     (Page::Featured, "Featured"),
     (Page::Wings, "Wings"),
     (Page::Capes, "Cloaks"),
@@ -38,6 +39,7 @@ const PAGES: [(Page, &str); 10] = [
     (Page::KillFx, "Kill FX"),
     (Page::Wear, "Bodywear"),
     (Page::Pets, "Pets"),
+    (Page::Shields, "Shields"),
     (Page::Bundles, "Bundles"),
     (Page::Plus, "Velo+"),
 ];
@@ -240,6 +242,7 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
             Page::KillFx => build_kill_fx(ui, body),
             Page::Wear => build_wear(ui, body),
             Page::Pets => build_pets(ui, body),
+            Page::Shields => build_shields(ui, body),
             Page::Bundles => build_bundles(ui, body),
             Page::Plus => {
                 let node = plus_page(ui);
@@ -381,7 +384,7 @@ fn build_featured_rest(ui: &mut Ui, body: NodeId) {
 /// "Browse": one horizontal card per kind (icon, name, how many) that opens its tab.
 fn browse_categories(ui: &mut Ui) -> NodeId {
     let env = app().env.clone();
-    let kinds: [(Page, &str, &str, i64); 8] = [
+    let kinds: [(Page, &str, &str, i64); 9] = [
         (Page::Wings, "Wings", "wings", wings::for_sale(&env).len() as i64),
         (Page::Capes, "Cloaks", "cape", store_items::all(&env).iter().filter(|i| i.in_store).count() as i64),
         (Page::Auras, "Auras", "aura", auras::for_sale(&env).len() as i64),
@@ -389,6 +392,7 @@ fn browse_categories(ui: &mut Ui) -> NodeId {
         (Page::KillFx, "Kill effects", "skull", kill_fx::for_sale(&env).len() as i64),
         (Page::Wear, "Bodywear", "hat", wear::all(&env).len() as i64),
         (Page::Pets, "Pets", "heart", -1),
+        (Page::Shields, "Shields", "shield", shields::for_sale(&env).len() as i64),
         (Page::Bundles, "Bundles", "gift", bundles().len() as i64),
     ];
     let grid = ui.grid();
@@ -859,6 +863,22 @@ fn build_pets(ui: &mut Ui, body: NodeId) {
     });
     kit::fill(ui, grid, cells, 24);
     let s = section(ui, "Pets", Some("They follow you everywhere, do tricks and ride on your shoulder \u{b7} hover to see them move"), None, grid);
+    ui.add(body, s);
+}
+
+fn build_shields(ui: &mut Ui, body: NodeId) {
+    let owner = app().net.store.is_owner();
+    let list: Vec<_> = shields::all(&app().env).into_iter().filter(|s| s.in_store || shields::owns(&s.id) || owner).collect();
+    if list.is_empty() {
+        return empty_note(ui, body, "No shields in the Store right now - check back soon.");
+    }
+    let grid = tiles::grid(ui, 200.0, 16.0);
+    let cells = cells(list, |ui, s| {
+        let again = s.clone();
+        art::shield_tile(ui, s, move |ui| item_pages::show_shield(&app(), ui, &again))
+    });
+    kit::fill(ui, grid, cells, 24);
+    let s = section(ui, "Shields", Some("A new look for the shield you hold and block with \u{b7} hover to see both sides"), None, grid);
     ui.add(body, s);
 }
 

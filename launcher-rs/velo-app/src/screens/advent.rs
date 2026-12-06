@@ -8,7 +8,7 @@ use crate::widgets;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use velo_core::data::{auras, kill_fx, pets, store_items, wear, wings};
+use velo_core::data::{auras, kill_fx, pets, shields, store_items, wear, wings};
 use velo_ui::christmas_scene;
 use velo_ui::image::Image;
 use velo_ui::present3d::Present3D;
@@ -1135,6 +1135,11 @@ pub fn reward_art(ui: &mut Ui, reward: &Value, size: f64) -> NodeId {
                 return art::PetSheet::new(ui, p, size, true).view;
             }
         }
+        "shield" => {
+            if let Some(s) = shields::all(&env).iter().find(|s| s.item_id() == id) {
+                return art::shield_art(ui, s, size);
+            }
+        }
         _ => {}
     }
     let icon = match item_type.as_str() {
@@ -1144,6 +1149,7 @@ pub fn reward_art(ui: &mut Ui, reward: &Value, size: f64) -> NodeId {
         "killfx" => "skull",
         "wear" => "hat",
         "pet" => "heart",
+        "shield" => "shield",
         _ => "gift",
     };
     icons::icon_width(ui, icon, size * 0.62, derive(reward_color(reward), 0.8, 1.4, 1.0), 1.6)
@@ -1166,6 +1172,7 @@ fn kind_label(reward: &Value) -> &'static str {
             "killfx" => "Kill effect",
             "wear" => "Bodywear",
             "pet" => "Pet",
+            "shield" => "Shield",
             "emote" => "Emote",
             _ => "Cosmetic",
         },

@@ -6,7 +6,7 @@ use crate::shell::home_search::Entry;
 use crate::{data, widgets};
 use std::collections::HashSet;
 use std::rc::Rc;
-use velo_core::data::{auras, kill_fx, store_items, wings};
+use velo_core::data::{auras, kill_fx, shields, store_items, wings};
 use velo_ui::prelude::*;
 
 fn search_icon(ui: &mut Ui, icon: &str) -> NodeId {
@@ -159,6 +159,10 @@ fn store_entries(entries: &mut Vec<Entry>) {
     for effect in kill_fx::all(env).into_iter().filter(|e| e.in_store) {
         let name = effect.name.clone();
         entries.push(entry(&name, "Store · Kill effect".into(), "kill effect store item".into(), move |ui| item_pages::show_kill_fx(&app(), ui, &effect), |ui| search_icon(ui, "aura")));
+    }
+    for shield in shields::for_sale(env) {
+        let name = shield.name.clone();
+        entries.push(entry(&name, "Store · Shield".into(), "shield store item".into(), move |ui| item_pages::show_shield(&app(), ui, &shield), |ui| search_icon(ui, "shield")));
     }
     for aura in auras::all(env).into_iter().filter(|a| a.in_store) {
         let name = aura.name.clone();

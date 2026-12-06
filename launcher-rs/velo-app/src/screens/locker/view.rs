@@ -13,7 +13,7 @@ use crate::{res, widgets};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
-use velo_core::data::{auras, cape_library, cloak_uploads, emotes, kill_fx, name_style_setting, pets, skin_library, store_items, wear, wings};
+use velo_core::data::{auras, cape_library, cloak_uploads, emotes, kill_fx, name_style_setting, pets, shields, skin_library, store_items, wear, wings};
 use velo_core::shared::fx_colors;
 use velo_ui::glass::glass;
 use velo_ui::prelude::*;
@@ -36,6 +36,7 @@ pub enum Slot {
     KillFx,
     Wear,
     Pets,
+    Shield,
     Badge,
 }
 
@@ -91,6 +92,7 @@ struct State {
     wings_model: Option<Wings3D>,
     aura_live: Option<Live>,
     selected_pet: Option<String>,
+    selected_shield: Option<String>,
     skin_copy_checked: HashSet<String>,
 }
 
@@ -136,6 +138,7 @@ impl Default for State {
             wings_model: None,
             aura_live: None,
             selected_pet: None,
+            selected_shield: None,
             skin_copy_checked: HashSet::new(),
         }
     }
@@ -183,6 +186,7 @@ pub fn install_loadout_sync(ui: &mut Ui) {
     wear::LISTENERS.add(listener(ui, false));
     kill_fx::LISTENERS.add(listener(ui, false));
     pets::LISTENERS.add(listener(ui, false));
+    shields::LISTENERS.add(listener(ui, false));
     skin_library::LISTENERS.add(listener(ui, true));
 }
 
@@ -323,6 +327,7 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
         Slot::KillFx => kill_fx_panel(ui, page),
         Slot::Wear => wear_panel(ui, page),
         Slot::Pets => pets_panel(ui, page),
+        Slot::Shield => shields_panel(ui, page),
         Slot::Badge => badge_panel(ui, page),
     };
     let slide = with(|s| std::mem::take(&mut s.pending_slide));
@@ -439,6 +444,10 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     };
     let words = pets::name(pet.as_deref());
     column.push(slot_button(ui, page, Slot::Pets, "PETS", &words, thumb));
+    let shield = shields::equipped(&env);
+    let thumb = icons::icon(ui, "shield", 22.0, Rgba::web(if shield.is_none() { "#5A5A63" } else { "#8A8A95" }));
+    let words = shields::name(&env, shield.as_deref());
+    column.push(slot_button(ui, page, Slot::Shield, "SHIELD", &words, thumb));
     let badge = widgets::badge_id(app().net.store.is_plus_cached());
     let words = match badge {
         "og" => "OG",
@@ -644,6 +653,7 @@ fn stage_glow() -> String {
         Slot::KillFx => tone(kill_fx::by_id(&env, &selected_kill_fx_id()).map(|k| k.accent), "#ff5c5c"),
         Slot::Wear => "#ffb13b".into(),
         Slot::Pets => tone(pets::by_id(&selected_pet_id()).map(|p| p.accent.to_string()), "#ff3a2a"),
+        Slot::Shield => tone(shields::by_id(&env, &selected_shield_id()).map(|s| s.accent), "#8fb4ff"),
     }
 }
 
@@ -726,6 +736,7 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
         Slot::KillFx => "Kill effect",
         Slot::Wear => "Bodywear",
         Slot::Pets => "Pet",
+        Slot::Shield => "Shield",
     };
     let full_look = with(|s| s.full_look);
     for full in [true, false] {
@@ -746,7 +757,7 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
     ui.set_max_size(toggle, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_child_alignment(toggle, Pos::TopLeft);
     ui.set_margin(toggle, (14.0, 0.0, 0.0, 14.0));
-    if session.is_some() && !matches!(current, Slot::Emotes | Slot::KillFx | Slot::Pets) {
+    if session.is_some() && !matches!(current, Slot::Emotes | Slot::KillFx | Slot::Pets | Slot::Shield) {
         ui.add(stage, toggle);
     } else {
         ui.dispose(toggle);
@@ -755,6 +766,9 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
     with(|s| s.live = Some((viewer_box, bottom)));
     if current == Slot::Pets {
         let node = pet_stage(ui);
+        ui.rebuild(viewer_box, &[node]);
+    } else if current == Slot::Shield {
+        let node = shield_stage(ui);
         ui.rebuild(viewer_box, &[node]);
     } else if current == Slot::KillFx {
         let node = kill_fx_stage(ui);
@@ -2454,6 +2468,95 @@ fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             refresh(ui, page);
         });
         let name = pets::name((!selected.is_empty()).then_some(selected.as_str()));
+        let bar = action_bar(ui, &name, false, toggle, None);
+        ui.add(panel, bar);
+    }
+    panel
+}
+
+// ---- shields ----
+
+fn selected_shield_id() -> String {
+    let equipped = shields::equipped(&app().env);
+    with(|s| s.selected_shield.get_or_insert_with(|| equipped.unwrap_or_default()).clone())
+}
+
+/// The picked shield in 3D, turning (drag it to see the back).
+fn shield_stage(ui: &mut Ui) -> NodeId {
+    let id = selected_shield_id();
+    let Some(kind) = shields::by_id(&app().env, &id) else {
+        return muted(ui, if id.is_empty() { "No shield skin - pick one on the right" } else { "This shield isn't in the catalog right now" });
+    };
+    let viewer = crate::screens::store::art::shield_viewer(ui, &kind, 340.0, 400.0);
+    let name = widgets::label(ui, &kind.name, &["t-heading"]);
+    let boxed = ui.vbox(6.0, &[viewer, name]);
+    ui.set_alignment(boxed, Pos::Center);
+    boxed
+}
+
+fn shields_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+    let env = app().env.clone();
+    let equipped = shields::equipped(&env);
+    let selected = selected_shield_id();
+    let owner = app().net.store.is_owner();
+    let all: Vec<_> = shields::all(&env).into_iter().filter(|s| s.in_store || shields::owns(&s.id) || owner).collect();
+    let panel = panel_shell(ui, "Shields", all.len(), &[]);
+    let grid = tiles::grid(ui, 118.0, 10.0);
+    let x = cross(ui);
+    let pick = |id: String| -> Action {
+        Rc::new(move |ui| {
+            with(|s| s.selected_shield = Some(id.clone()));
+            refresh(ui, page);
+        })
+    };
+    let none = cell(ui, x, CellSpec { accent: NONE_TONE, name: "None", equipped: equipped.is_none(), picture_width: None }, pick(String::new()), None);
+    ui.add(grid, none);
+    for kind in &all {
+        let picture = crate::screens::store::art::shield_art(ui, kind, 96.0);
+        let node = cell(
+            ui,
+            picture,
+            CellSpec { accent: &kind.accent, name: &kind.name, equipped: equipped.as_deref() == Some(kind.id.as_str()), picture_width: Some(96.0) },
+            pick(kind.id.clone()),
+            None,
+        );
+        if !shields::owns(&kind.id) {
+            ui.set_opacity(node, 0.45); // not yours yet - in the Store
+        }
+        ui.add(grid, node);
+    }
+    let content = ui.vbox(16.0, &[grid]);
+    let chosen = all.iter().find(|s| s.id == selected);
+    let selected_owned = selected.is_empty() || shields::owns(&selected);
+    let words = if selected_owned {
+        "Your shield skin shows on the shield you hold and block with - for you and every Velo player around you. A shield with a banner on it keeps its banner.".to_string()
+    } else {
+        let price = chosen
+            .map(|s| format!("{} Velo Coins", tiles::format(i64::from(app().net.store.price(&s.item_id(), s.price)))))
+            .unwrap_or_else(|| "open the Store".into());
+        format!("{} is in the Store - {price}. Buy it there and it's yours to equip here.", shields::name(&env, Some(&selected)))
+    };
+    let hint = widgets::label(ui, &words, &["stage-hint"]);
+    ui.set_wrap_text(hint, true);
+    ui.add(content, hint);
+    let list = scroll(ui, content);
+    ui.add(panel, list);
+    let is_equipped = if selected.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(selected.as_str()) };
+    if !is_equipped && selected_owned {
+        let id = selected.clone();
+        let toggle: Action = Rc::new(move |ui| {
+            let saved = shields::equip(&app().env, (!id.is_empty()).then_some(id.as_str())).is_ok();
+            let words = if !saved {
+                "Couldn't save the shield"
+            } else if id.is_empty() {
+                "Shield skin taken off"
+            } else {
+                "Shield skin equipped"
+            };
+            toasts::show(ui, page, if saved { "check" } else { "info" }, if saved { "#3DDC97" } else { "#E9C65A" }, words);
+            refresh(ui, page);
+        });
+        let name = shields::name(&env, (!selected.is_empty()).then_some(selected.as_str()));
         let bar = action_bar(ui, &name, false, toggle, None);
         ui.add(panel, bar);
     }

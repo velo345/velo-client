@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use velo_core::data::pets::StorePet;
 use velo_core::data::store_items::{self, StoreItem};
-use velo_core::data::{auras, emotes, kill_fx, wear, wings};
+use velo_core::data::{auras, emotes, kill_fx, shields, wear, wings};
 use velo_ui::image::Image;
 use velo_ui::prelude::*;
 use velo_ui::render_gate;
@@ -296,6 +296,11 @@ fn remember_sheet(key: String, image: Image) {
 
 impl PetSheet {
     pub fn new(ui: &mut Ui, pet: &StorePet, size: f64, always_play: bool) -> PetSheet {
+        PetSheet::of(ui, pet.pet.id, pet.preview_sha.clone(), pet.sheet_sha.clone(), size, always_play)
+    }
+
+    /// Any item with the same art: a still (`preview`) and an 8 x 6 turntable (`sheet`); `id` keys the sheet cache.
+    pub fn of(ui: &mut Ui, id: &str, preview_sha: Option<String>, sheet_sha: Option<String>, size: f64, always_play: bool) -> PetSheet {
         let view = ui.image_view(None);
         ui.set_fit_width(view, size);
         ui.set_fit_height(view, size);
@@ -307,11 +312,11 @@ impl PetSheet {
         let sheet = PetSheet {
             view,
             state: Rc::default(),
-            sheet_sha: pet.sheet_sha.clone(),
-            key: format!("{}@{}", pet.pet.id, frame_size as i64),
+            sheet_sha: sheet_sha.clone(),
+            key: format!("{id}@{}", frame_size as i64),
             frame_size,
         };
-        if let Some(sha) = pet.preview_sha.clone() {
+        if let Some(sha) = preview_sha {
             let env = app().env.clone();
             let state = sheet.state.clone();
             widgets::background(
@@ -331,7 +336,7 @@ impl PetSheet {
                 },
             );
         }
-        if let Some(sha) = pet.sheet_sha.clone() {
+        if let Some(sha) = sheet_sha {
             // on disk for the hover later
             let env = app().env.clone();
             std::thread::spawn(move || {
@@ -535,6 +540,63 @@ pub fn pet_tile(ui: &mut Ui, pet: &StorePet, on_click: impl Fn(&mut Ui) + 'stati
         art.play(ui, on);
     });
     tile
+}
+
+/// A shield: its still picture, and its turntable while the tile is hovered.
+pub fn shield_tile(ui: &mut Ui, kind: &shields::ShieldType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let id = kind.item_id();
+    let held = shields::equipped(&app().env).as_deref() == Some(kind.id.as_str());
+    let state = state_of(held, shields::owns(&kind.id), kind.in_store);
+    let art = PetSheet::of(ui, &id, kind.file("preview"), kind.file("sheet"), 170.0, false);
+    let tile = make(ui, art.view, Spec { accent: &kind.accent, kind: "Shield", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click);
+    ui.listen(tile, Prop::Hover, move |ui, t| {
+        let on = ui.is_hover(t);
+        art.play(ui, on);
+    });
+    tile
+}
+
+/// A shield's still picture (lists, calendar doors).
+pub fn shield_art(ui: &mut Ui, kind: &shields::ShieldType, width: f64) -> NodeId {
+    let image = ui.image_view(None);
+    ui.set_fit_width(image, width);
+    ui.set_preserve_ratio(image, true);
+    ui.set_smooth(image, true);
+    ui.set_mouse_transparent(image, true);
+    load_catalog_image(ui, image, kind.file("preview"), 0.0);
+    image
+}
+
+/// The shield in 3D (turning, both sides, its glow running; drag to turn): the still picture until its textures are
+/// in, and the turntable sheet instead when the item has no model.
+pub fn shield_viewer(ui: &mut Ui, kind: &shields::ShieldType, width: f64, height: f64) -> NodeId {
+    let size = width.min(height) - 20.0;
+    let boxed = ui.stack(&[]);
+    widgets::fixed(ui, boxed, width, height);
+    let Some(model) = kind.model.clone().filter(|_| kind.files.contains_key("texture")) else {
+        let sheet = PetSheet::of(ui, &kind.item_id(), kind.file("preview"), kind.file("sheet"), size, true);
+        ui.add(boxed, sheet.view);
+        return boxed;
+    };
+    let still = shield_art(ui, kind, size);
+    ui.add(boxed, still);
+    let env = app().env.clone();
+    let (texture, glow) = (kind.file("texture"), kind.file("glow"));
+    widgets::background(
+        ui,
+        move || {
+            // a shield you don't own comes as the server's small watermarked picture: enough for the Store's preview
+            let texture = wings::file_or_preview(&env, texture.as_deref())?;
+            let glow = glow.and_then(|sha| wings::file_or_preview(&env, Some(&sha)));
+            velo_ui::shield3d::load(&model, &texture, glow.as_deref())
+        },
+        move |ui, art| {
+            let Some(art) = art.filter(|_| ui.exists(boxed)) else { return };
+            let viewer = velo_ui::shield3d::create(ui, art, true);
+            ui.rebuild(boxed, &[viewer]);
+        },
+    );
+    boxed
 }
 
 pub fn emote_tile(ui: &mut Ui, kind: &emotes::EmoteType, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {

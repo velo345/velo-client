@@ -14,7 +14,7 @@ use std::rc::Rc;
 use velo_core::data::cape_library;
 use velo_core::data::pets::StorePet;
 use velo_core::data::store_items::{self, StoreItem};
-use velo_core::data::{auras, emotes, kill_fx, pets, wear, wings};
+use velo_core::data::{auras, emotes, kill_fx, pets, shields, wear, wings};
 use velo_core::shared::{fx_colors, wear_tint};
 use velo_ui::prelude::*;
 use velo_ui::skin3d;
@@ -686,6 +686,56 @@ pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
     );
     let again = pet.clone();
     present(app_, ui, page, Rc::new(move |ui| show_pet(&app(), ui, &again)));
+}
+
+// ---- shield ----
+
+pub fn show_shield(app_: &Rc<App>, ui: &mut Ui, kind: &shields::ShieldType) {
+    let stage = kit::stage(ui, 420.0, 480.0);
+    let viewer = art::shield_viewer(ui, kind, 400.0, 440.0);
+    ui.add(stage, viewer);
+    let id = kind.id.clone();
+    let item_id = kind.item_id();
+    let price = price_of(&item_id, kind.price);
+    let (a, b, c) = (id.clone(), id.clone(), id.clone());
+    let purchase = Purchase {
+        item_id: item_id.clone(),
+        price,
+        owned: Rc::new(move || shields::owns(&a)),
+        equipped: Rc::new(move || shields::equipped(&app().env).as_deref() == Some(b.as_str())),
+        equip: Rc::new(move || {
+            let _ = shields::equip(&app().env, Some(&c));
+        }),
+        unequip: Rc::new(|| {
+            let _ = shields::equip(&app().env, None);
+        }),
+        buy: buy_item(item_id.clone()),
+        noun: "shield",
+        giftable: kind.in_store,
+    };
+    let animated = kind.model.as_ref().is_some_and(|m| m.frames > 1) && kind.files.contains_key("glow");
+    let page = item_page(
+        ui,
+        PageSpec {
+            stage,
+            stage_bottom: None,
+            hint: Some("Drag to turn"),
+            accent: &kind.accent,
+            breadcrumb: "Shields",
+            rarity: Rarity::of(&item_id, price),
+            title: &kind.name,
+            description: &kind.description,
+            bullets: vec![
+                "A skin for the shield in your hand - held, blocking, first and third person".into(),
+                if animated { "Front and back are both designed, with an animated glow".into() } else { "Front and back are both designed".into() },
+                "Every Velo player around you sees it".into(),
+            ],
+            extra: None,
+        },
+        purchase,
+    );
+    let again = kind.clone();
+    present(app_, ui, page, Rc::new(move |ui| show_shield(&app(), ui, &again)));
 }
 
 // ---- aura ----

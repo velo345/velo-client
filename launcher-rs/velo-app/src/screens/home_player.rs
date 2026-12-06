@@ -334,12 +334,13 @@ fn locker_stamp(file: &std::path::Path) -> i64 {
 /// while this window had focus, taking it for its own - click back into the launcher within a second of equipping in
 /// game and the change was lost.)
 fn install_locker_watch(app_: &Rc<App>, ui: &mut Ui) {
-    const FILES: [&str; 8] = [
+    const FILES: [&str; 9] = [
         "cosmetics-cape.json",
         "cosmetics-wings.json",
         "cosmetics-aura.json",
         "cosmetics-wear.json",
         "cosmetics-killfx.json",
+        "cosmetics-shield.json",
         "cosmetics-emotes.json",
         "name-style.json",
         "loadout-active.txt",
