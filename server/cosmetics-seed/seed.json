@@ -3024,9 +3024,10 @@
 			"accent": "#ff3a2a",
 			"files": {
 				"sheet": "pets/ember_sheet.jpg",
+				"sheet_hd": "pets/ember_sheet_hd.jpg",
 				"preview": "pets/ember_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_frost",
@@ -3039,9 +3040,10 @@
 			"accent": "#38b6ff",
 			"files": {
 				"sheet": "pets/frost_sheet.jpg",
+				"sheet_hd": "pets/frost_sheet_hd.jpg",
 				"preview": "pets/frost_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_shadow",
@@ -3054,9 +3056,10 @@
 			"accent": "#8a3cff",
 			"files": {
 				"sheet": "pets/shadow_sheet.jpg",
+				"sheet_hd": "pets/shadow_sheet_hd.jpg",
 				"preview": "pets/shadow_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_void",
@@ -3069,9 +3072,10 @@
 			"accent": "#c040ff",
 			"files": {
 				"sheet": "pets/void_sheet.jpg",
+				"sheet_hd": "pets/void_sheet_hd.jpg",
 				"preview": "pets/void_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_bone",
@@ -3084,9 +3088,10 @@
 			"accent": "#6dff4a",
 			"files": {
 				"sheet": "pets/bone_sheet.jpg",
+				"sheet_hd": "pets/bone_sheet_hd.jpg",
 				"preview": "pets/bone_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_ghost",
@@ -3099,9 +3104,10 @@
 			"accent": "#78d8ff",
 			"files": {
 				"sheet": "pets/ghost_sheet.jpg",
+				"sheet_hd": "pets/ghost_sheet_hd.jpg",
 				"preview": "pets/ghost_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_owl",
@@ -3114,9 +3120,10 @@
 			"accent": "#3ff0c8",
 			"files": {
 				"sheet": "pets/owl_sheet.jpg",
+				"sheet_hd": "pets/owl_sheet_hd.jpg",
 				"preview": "pets/owl_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_panda",
@@ -3129,9 +3136,10 @@
 			"accent": "#ff8a3a",
 			"files": {
 				"sheet": "pets/panda_sheet.jpg",
+				"sheet_hd": "pets/panda_sheet_hd.jpg",
 				"preview": "pets/panda_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_jelly",
@@ -3144,9 +3152,10 @@
 			"accent": "#ff5ad8",
 			"files": {
 				"sheet": "pets/jelly_sheet.jpg",
+				"sheet_hd": "pets/jelly_sheet_hd.jpg",
 				"preview": "pets/jelly_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_moon",
@@ -3159,9 +3168,10 @@
 			"accent": "#7fa8ff",
 			"files": {
 				"sheet": "pets/moon_sheet.jpg",
+				"sheet_hd": "pets/moon_sheet_hd.jpg",
 				"preview": "pets/moon_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_shark",
@@ -3174,9 +3184,10 @@
 			"accent": "#5aa0ff",
 			"files": {
 				"sheet": "pets/shark_sheet.jpg",
+				"sheet_hd": "pets/shark_sheet_hd.jpg",
 				"preview": "pets/shark_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_kitsune",
@@ -3189,9 +3200,10 @@
 			"accent": "#5ab4ff",
 			"files": {
 				"sheet": "pets/kitsune_sheet.jpg",
+				"sheet_hd": "pets/kitsune_sheet_hd.jpg",
 				"preview": "pets/kitsune_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_penguin",
@@ -3204,9 +3216,10 @@
 			"accent": "#7fd0ff",
 			"files": {
 				"sheet": "pets/penguin_sheet.jpg",
+				"sheet_hd": "pets/penguin_sheet_hd.jpg",
 				"preview": "pets/penguin_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_hedgehog",
@@ -3219,9 +3232,10 @@
 			"accent": "#d8a070",
 			"files": {
 				"sheet": "pets/hedgehog_sheet.jpg",
+				"sheet_hd": "pets/hedgehog_sheet_hd.jpg",
 				"preview": "pets/hedgehog_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_toucan",
@@ -3234,9 +3248,10 @@
 			"accent": "#ffb020",
 			"files": {
 				"sheet": "pets/toucan_sheet.jpg",
+				"sheet_hd": "pets/toucan_sheet_hd.jpg",
 				"preview": "pets/toucan_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_monkey",
@@ -3249,9 +3264,10 @@
 			"accent": "#e0a060",
 			"files": {
 				"sheet": "pets/monkey_sheet.jpg",
+				"sheet_hd": "pets/monkey_sheet_hd.jpg",
 				"preview": "pets/monkey_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_tiger",
@@ -3264,9 +3280,10 @@
 			"accent": "#ff9a2a",
 			"files": {
 				"sheet": "pets/tiger_sheet.jpg",
+				"sheet_hd": "pets/tiger_sheet_hd.jpg",
 				"preview": "pets/tiger_preview.jpg"
 			},
-			"rev": 1
+			"rev": 2
 		},
 		{
 			"id": "pet_mini",
@@ -3294,7 +3311,184 @@
 			"accent": "#ff3b3b",
 			"files": {
 				"sheet": "pets/reindeer_sheet.jpg",
+				"sheet_hd": "pets/reindeer_sheet_hd.jpg",
 				"preview": "pets/reindeer_preview.jpg"
+			},
+			"rev": 2
+		},
+		{
+			"id": "pet_dragon",
+			"type": "pet",
+			"name": "Sprout the Dragonling",
+			"description": "A baby block dragon, all head and horns, on wings a size too small. Flaps along behind you and curls its tail on your shoulder.",
+			"price": 2400,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#4fd6a0",
+			"files": {
+				"sheet": "pets/dragon_sheet.jpg",
+				"sheet_hd": "pets/dragon_sheet_hd.jpg",
+				"preview": "pets/dragon_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_fox",
+			"type": "pet",
+			"name": "Rusty the Fox",
+			"description": "A little block fox with a bushy white-tipped tail. Trots after you, does a spin when you stand still and naps on your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#ff8a3a",
+			"files": {
+				"sheet": "pets/fox_sheet.jpg",
+				"sheet_hd": "pets/fox_sheet_hd.jpg",
+				"preview": "pets/fox_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_cat",
+			"type": "pet",
+			"name": "Miso the Cat",
+			"description": "A tuxedo block cat with white socks and a tail held high. Pads along beside you and loafs on your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#9be05a",
+			"files": {
+				"sheet": "pets/cat_sheet.jpg",
+				"sheet_hd": "pets/cat_sheet_hd.jpg",
+				"preview": "pets/cat_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_bunny",
+			"type": "pet",
+			"name": "Clover the Bunny",
+			"description": "A soft block bunny with one floppy ear and a cotton tail. Hops along behind you and curls up on your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#ffb6c8",
+			"files": {
+				"sheet": "pets/bunny_sheet.jpg",
+				"sheet_hd": "pets/bunny_sheet_hd.jpg",
+				"preview": "pets/bunny_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_frog",
+			"type": "pet",
+			"name": "Puddle the Frog",
+			"description": "A wide-mouthed block frog with eyes on top of its head. Leaps after you in big hops and sits on your shoulder like a paperweight.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#7ddc4a",
+			"files": {
+				"sheet": "pets/frog_sheet.jpg",
+				"sheet_hd": "pets/frog_sheet_hd.jpg",
+				"preview": "pets/frog_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_turtle",
+			"type": "pet",
+			"name": "Moss the Turtle",
+			"description": "A cheerful block turtle under a mossy domed shell. Waddles after you at its own pace and dozes on your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#6fcf6a",
+			"files": {
+				"sheet": "pets/turtle_sheet.jpg",
+				"sheet_hd": "pets/turtle_sheet_hd.jpg",
+				"preview": "pets/turtle_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_bee",
+			"type": "pet",
+			"name": "Bizzy the Bee",
+			"description": "A round block bee with tiny wings that never stop. Buzzes along at your shoulder and settles down there when you rest.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#ffcc33",
+			"files": {
+				"sheet": "pets/bee_sheet.jpg",
+				"sheet_hd": "pets/bee_sheet_hd.jpg",
+				"preview": "pets/bee_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_phoenix",
+			"type": "pet",
+			"name": "Kindle the Phoenix Chick",
+			"description": "A round phoenix chick with a crest of living flame and a tail that glows in the dark. Flutters after you and warms your shoulder.",
+			"price": 2400,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#ff9a2a",
+			"files": {
+				"sheet": "pets/phoenix_sheet.jpg",
+				"sheet_hd": "pets/phoenix_sheet_hd.jpg",
+				"preview": "pets/phoenix_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_drone",
+			"type": "pet",
+			"name": "Bolt the Helper Drone",
+			"description": "A pocket-sized helper drone with a pixel face on its visor. Hums along on one rotor, blinks at you and parks on your shoulder.",
+			"price": 2400,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#4de8ff",
+			"files": {
+				"sheet": "pets/drone_sheet.jpg",
+				"sheet_hd": "pets/drone_sheet_hd.jpg",
+				"preview": "pets/drone_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_salamander",
+			"type": "pet",
+			"name": "Nixie the Salamander",
+			"description": "A smiling pond salamander with coral frills and a paddle tail. Wiggles along after you and drapes itself over your shoulder.",
+			"price": 2400,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#ff7f92",
+			"files": {
+				"sheet": "pets/salamander_sheet.jpg",
+				"sheet_hd": "pets/salamander_sheet_hd.jpg",
+				"preview": "pets/salamander_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_alien",
+			"type": "pet",
+			"name": "Zib the Space Gremlin",
+			"description": "A cheeky little gremlin from somewhere past the moon: fin ears, wobbly feelers, a striped tail and one proud tooth. Bounces after you and grins from your shoulder.",
+			"price": 2400,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#b48cf5",
+			"files": {
+				"sheet": "pets/alien_sheet.jpg",
+				"sheet_hd": "pets/alien_sheet_hd.jpg",
+				"preview": "pets/alien_preview.jpg"
 			},
 			"rev": 1
 		},
