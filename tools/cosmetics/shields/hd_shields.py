@@ -592,7 +592,163 @@ class VeloCrest(Design):
         return img
 
 
-DESIGNS = [Stardrift(), LavaLamp(), HexPulse(), PolarNight(), Contour(), VeloCrest()]
+class Outrun(Design):
+    id, name = "outrun", "Outrun"
+    description = "A striped retro sun sinking behind black hills while a neon grid races towards you, forever."
+    accent, price, ph = "#ff4fa3", 2900, 20
+    rim, key, strap, strap_line = "#ff4fa3", "#0a0418", "#2a1058", "#ff4fa3"
+    HZ = 2.2            # the horizon's y
+    SUN = (0.0, -1.5, 3.9)
+    STARS = [st for st in star_field(31, 26, 20, big=0.3, small=0.12) if st[1] < -2.5]
+
+    def outline(self):
+        pts = []
+        for i in range(0, 33):
+            a = math.pi + math.pi * i / 32
+            pts.append((6 * math.cos(a), -4 + 6 * math.sin(a)))
+        pts += [(6, 4.6), (0, 10), (-6, 4.6)]
+        return pts
+
+    def grid(self, g, t, width=0.07):
+        dy = np.maximum(g.Y - self.HZ, 1e-3)
+        z = 3.0 / dy
+        fz = (z * 0.9 + 2 * t) % 1.0                     # two lines pass per loop, towards the viewer
+        hl = np.minimum(fz, 1 - fz) / (0.9 * 3.0 / dy ** 2) < width
+        fx = (g.X / dy * 1.15 + 0.5) % 1.0
+        vl = np.minimum(fx, 1 - fx) / (1.15 / dy) < width
+        return (hl | vl) & (g.Y > self.HZ + 0.22), g.Y > self.HZ
+
+    def hills(self, g):
+        ridge = self.HZ - 0.25 - 1.5 * np.clip(1 - np.abs(np.abs(g.X) - 4.6) / 2.2, 0, 1) - 0.7 * np.clip(1 - np.abs(np.abs(g.X) - 2.9) / 1.0, 0, 1)
+        return (g.Y > ridge) & (g.Y <= self.HZ)
+
+    def front(self, g, t):
+        img = bands(g.Y, [-5.5, -1.5], [rgb("#160a3a"), rgb("#34105f"), rgb("#6a1a7c")])
+        stars(img, g, self.STARS, t, rgb("#ffe9ff"))
+        sx, sy, sr = self.SUN
+        sun = np.hypot(g.X - sx, g.Y - sy) < sr
+        tone = bands(g.Y - sy, [-1.6, 0.2, 1.8], [rgb("#fff07a"), rgb("#ffb347"), rgb("#ff6a5c"), rgb("#ff3d8b")])
+        # the slits: they sink through the lower half and widen on the way down
+        v = (g.Y - sy + 0.6) / (sr + 0.6)
+        slit = (((g.Y - sy) * 1.05 - 2 * t) % 1.0) < (0.12 + 0.42 * np.clip(v, 0, 1))
+        m = sun & ~(slit & (g.Y > sy - 0.6))
+        img[m] = tone[m]
+        put(img, rgb("#0d0520"), self.hills(g))
+        lines, floor = self.grid(g, t)
+        put(img, rgb("#120628"), floor)
+        put(img, rgb("#35e0ff"), lines)
+        put(img, rgb("#ff4fa3"), np.abs(g.Y - self.HZ - 0.1) < 0.12)
+        return img
+
+    def back(self, g, t):
+        img = g.flat(rgb("#110726"))
+        sx, sy, sr = self.SUN
+        put(img, rgb("#3a1466"), np.abs(np.hypot(g.X - sx, g.Y - sy) - sr) < 0.08)
+        put(img, rgb("#110726"), g.Y > self.HZ)
+        fz = ((3.0 / np.maximum(g.Y - self.HZ, 1e-3)) * 0.9 + t) % 1.0
+        dy = np.maximum(g.Y - self.HZ, 1e-3)
+        hl = np.minimum(fz, 1 - fz) / (2.7 / dy ** 2) < 0.06
+        fx = (g.X / dy * 1.15 + 0.5) % 1.0
+        vl = np.minimum(fx, 1 - fx) / (1.15 / dy) < 0.06
+        put(img, rgb("#27407a"), (hl | vl) & (g.Y > self.HZ + 0.22))
+        put(img, rgb("#7a2a63"), np.abs(g.Y - self.HZ - 0.1) < 0.1)
+        return img
+
+
+class Tidal(Design):
+    id, name = "tidal", "Tidebreak"
+    description = "Four ranks of curling waves roll past each other under a full moon, foam flying from every crest."
+    accent, price, ph = "#2f8fe0", 2800, 18
+    rim, key, strap, strap_line = "#f4ead2", "#06102a", "#12305e", "#f4ead2"
+    STARS = [st for st in star_field(43, 22, 18, big=0.28, small=0.12) if st[1] < -1.5]
+    # (base y, amplitude, wave number, whole wavelengths per loop (sign = direction), phase, colour)
+    WAVES = [(-0.6, 1.5, 0.62, 1, 0.0, "#0c2f66"), (2.0, 1.7, 0.78, -1, 1.3, "#1557a8"),
+             (4.6, 1.5, 0.95, 1, 2.6, "#2f8fe0"), (7.0, 1.2, 1.25, -2, 0.7, "#7fcfff")]
+
+    def outline(self):
+        return [(6 * math.cos(TAU * i / 72), 9 * math.sin(TAU * i / 72)) for i in range(72)]
+
+    def wave(self, g, t, w):
+        base, amp, k, n, ph, _ = w
+        u = g.X * k + ph - TAU * n * t
+        # a crest leaning forward: a pointed bump whose tip is pushed the way it runs
+        lean = u + 0.55 * np.sign(n) * np.sin(u)
+        c = (0.5 + 0.5 * np.cos(lean)) ** 2.0
+        du = ((lean + math.pi) % TAU) - math.pi
+        return base - amp * c, c, du
+
+    def front(self, g, t):
+        img = bands(g.Y, [-4.0], [rgb("#0a1638"), rgb("#12224f")])
+        stars(img, g, self.STARS, t, rgb("#eef4ff"))
+        put(img, rgb("#f4ead2"), np.hypot(g.X + 2.2, g.Y + 5.3) < 1.9)
+        put(img, rgb("#e0d2b0"), (np.hypot(g.X + 2.9, g.Y + 5.9) < 0.42) | (np.hypot(g.X + 1.5, g.Y + 4.6) < 0.3))
+        for w in self.WAVES:
+            top, c, du = self.wave(g, t, w)
+            body = g.Y > top
+            put(img, rgb(w[5]), body)
+            # the foam cap with its scalloped lower edge, and the spray thrown ahead of the crest
+            foam = body & (g.Y < top + 0.16 + 0.75 * c ** 1.5 + 0.13 * np.sin(g.X * 7.0 + w[4] * 3 - TAU * w[3] * 3 * t) * c)
+            put(img, rgb("#f6fbff"), foam)
+            d = np.sign(w[3])
+            for ox, oy, rr in ((0.75, -0.45, 0.17), (1.25, -0.05, 0.13), (0.35, -0.85, 0.11)):
+                put(img, rgb("#f6fbff"), np.hypot(du / w[2] * 1.0 + d * ox, g.Y - (w[0] - w[1]) - oy) < rr)
+            # a darker line of shade under the foam
+            put(img, rgb(self.key), body & ~foam & (g.Y < top + 0.24 + 0.75 * c ** 1.5 + 0.13 * np.sin(g.X * 7.0 + w[4] * 3 - TAU * w[3] * 3 * t) * c + 0.0) & (c > 2.0))
+        return img
+
+    def back(self, g, t):
+        img = g.flat(rgb("#0a1638"))
+        put(img, rgb("#1b3a78"), np.abs(np.hypot(g.X - 2.2, g.Y + 5.3) - 1.9) < 0.07)
+        for i, w in enumerate(self.WAVES):
+            top, c, du = self.wave(g, -t, w)
+            put(img, rgb("#0c2250") if i % 2 == 0 else rgb("#0f2a60"), g.Y > top)
+            gy, gx = np.gradient(g.Y - top, g.px)
+            put(img, rgb("#2f6fc0"), np.abs(g.Y - top) / np.maximum(np.hypot(gx, gy), 1e-4) < 0.07)
+        return img
+
+
+class Hypno(Design):
+    id, name = "hypno", "Hypnosis"
+    description = "A black and yellow spiral that never stops turning, rings pulsing through it - try not to stare."
+    accent, price, ph = "#ffd400", 2600, 21
+    rim, key, strap, strap_line = "#ffd400", "#08080a", "#26220c", "#ffd400"
+    C = (0.0, -1.6)
+
+    def outline(self):
+        return [(0, -10.5), (2.2, -8.6), (6, -4.4), (6, -1.4), (0, 10.5), (-6, -1.4), (-6, -4.4), (-2.2, -8.6)]
+
+    def polar(self, g):
+        x, y = g.X - self.C[0], g.Y - self.C[1]
+        return np.hypot(x, y), np.arctan2(y, x)
+
+    def front(self, g, t):
+        r, th = self.polar(g)
+        arms = np.sin(6 * th + 1.55 * r - TAU * 2 * t)
+        rings = np.sin(2.1 * r + TAU * 2 * t)
+        on = (arms > 0) ^ (rings > 0.55)
+        img = g.flat(rgb("#0b0b0e"))
+        # two hot tones: the arms alternate yellow and orange
+        arm = np.floor((6 * th + 1.55 * r - TAU * 2 * t) / TAU).astype(int) % 2
+        put(img, rgb("#ffd400"), on & (arm == 0))
+        put(img, rgb("#ff7a1a"), on & (arm == 1))
+        beat = 0.5 + 0.5 * math.cos(TAU * 2 * t)
+        put(img, rgb("#0b0b0e"), r < 1.25 + 0.12 * beat)
+        put(img, rgb("#fff6cf"), r < 1.0 + 0.12 * beat)
+        put(img, rgb("#0b0b0e"), r < 0.36 + 0.1 * beat)
+        return img
+
+    def back(self, g, t):
+        r, th = self.polar(g)
+        v = 6 * th + 1.55 * r + TAU * t
+        img = g.flat(rgb("#0b0b0e"))
+        put(img, rgb("#1a180c"), np.sin(v) > 0)
+        edge = np.abs(np.sin(v)) / np.maximum(np.hypot(6 / np.maximum(r, 0.2), 1.55), 1e-4)
+        put(img, rgb("#6b5a08"), (edge < 0.05) & (r > 0.6))
+        put(img, rgb("#6b5a08"), np.abs(r - 1.0) < 0.06)
+        return img
+
+
+DESIGNS = [Stardrift(), LavaLamp(), HexPulse(), PolarNight(), Contour(), VeloCrest(), Outrun(), Tidal(), Hypno()]
 
 
 def frames_sheet(shield, path, count=4, size=560):

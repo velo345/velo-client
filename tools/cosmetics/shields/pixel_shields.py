@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The five pixel-art shields (2 texels per unit, half-unit row slabs, front and back painted, raised bosses).
+"""The seven pixel-art shields (2 texels per unit, half-unit row slabs, front and back painted, raised bosses).
 
     python3 tools/cosmetics/shields/pixel_shields.py [id ...]      export (all without arguments)
     python3 tools/cosmetics/shields/pixel_shields.py --preview [id ...]   only preview/<id>.png + preview/<id>_tex.png
@@ -311,78 +311,254 @@ def blacktide():
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Ronin
+# Sculk Ward
 
-def ronin():
-    s = kit.Shield("ronin", "Ronin", "A tall lacquered war shield: blood-red, a white fan crest in a ring, black rim with gold studs.",
-                   11, 18, accent="#b4262c", price=1600)
-    w, h = 22, 36
-    halves = [8, 9, 10] + [11] * 30 + [10, 9, 8]
+def sculkward():
+    s = kit.Shield("sculkward", "Sculk Ward", "A coffin-shaped shield grown over with sculk: bone ribs around a soul core whose light runs out along the veins.",
+                   12, 18, accent="#1cc4c4", price=1800, frame_ms=120)
+    w, h = 24, 36
+    halves = [6, 7, 8, 9, 10, 11, 12, 12, 12, 12] + [12, 12, 11, 11, 11, 11, 10, 10, 10, 10, 9, 9, 9, 9, 8, 8, 8, 8, 7, 7, 7, 6, 6, 6, 5, 5]
     m = mask_from(sym(halves, w), w)
     f = s.front()
-    R0, R1, R2, R3 = rgb("6e1430"), rgb("a81e2c"), rgb("cc3430"), rgb("ee6040")
-    K0, K1, K2 = rgb("120e18"), rgb("221c2a"), rgb("3a3244")
-    W1, W2, W0 = rgb("ece6da"), rgb("ffffff"), rgb("b4a8b4")
-    GO, GOL, GOD = rgb("e0aa3c"), rgb("ffe08a"), rgb("96622a")
-    put(f, m, R1)
-    inner = rim(f, m, K1, K2, K0)
-    inner2 = rim(f, inner, K1, K2, K0)
+    K0, K1, K2, K3 = rgb("050a14"), rgb("0a1a26"), rgb("102c38"), rgb("1a4650")
+    C1, C2, C3 = rgb("0e6e78"), rgb("1cc4c4"), rgb("9cf6e6")
+    N0, N1, N2 = rgb("6e6a70"), rgb("c8c2a6"), rgb("f2ecd0")
+    put(f, m, K1)
+    inner = rim(f, m, K2, K3, K0)
     yy, xx = np.mgrid[0:h, 0:w]
-    # lacquer: a lighter panel at the top, a darker foot, a long sheen line down the left
-    put(f, inner2 & (yy < 9), R2)
-    put(f, inner2 & (yy == 9) & (xx % 2 == 0), R2)
-    put(f, inner2 & (yy > 27), R0)
-    put(f, inner2 & (yy == 27) & (xx % 2 == 1), R0)
-    put(f, inner2 & (xx == 3) & (yy > 3) & (yy < 22), R3)
-    put(f, inner2 & (xx == 4) & (yy > 5) & (yy < 12), R3)
-    # black bands with a gold line
-    for by in (5, 29):
-        put(f, inner2 & (yy == by), K1)
-        put(f, inner2 & (yy == by + 1), GO)
-        put(f, inner2 & (yy == by + 2), K1)
-    mon = [
-        ".....WWWWWW.....",
-        "...WWW....WWW...",
-        "..WW........WW..",
-        ".WW.WWWWWWWW.WW.",
-        ".W.WWWrWWrWWW.W.",
-        "WW.WWWrWWrWWW.WW",
-        "W..WWWrWWrWWW..W",
-        "W...WWrWWrWW...W",
-        "W...WWWrrWWW...W",
-        "W....WWrrWW....W",
-        "WW....WWWW....WW",
-        ".W.....WW.....W.",
-        ".WW....GG....WW.",
-        "..WW...GG...WW..",
-        "...WWW....WWW...",
-        ".....WWWWWW.....",
+    # sculk: a dark mottled skin with a few faint specks
+    put(f, inner & ((xx * 7 + yy * 13) % 11 == 0), K2)
+    put(f, inner & ((xx * 5 + yy * 3) % 13 == 0), K0)
+    put(f, inner & ((xx * 11 + yy * 17) % 53 == 7), C1)
+    put(f, inner & (xx + yy < 9), K2)
+    # veins from the core out to the rim (hand-placed)
+    veins = [(11, 13), (11, 12), (10, 11), (10, 10), (9, 9), (9, 8), (8, 7), (8, 6), (7, 5), (7, 4), (6, 3),
+             (12, 12), (13, 11), (13, 10), (14, 9), (15, 8), (15, 7), (16, 6), (17, 5), (17, 4),
+             (9, 15), (8, 15), (7, 16), (6, 16), (5, 17), (4, 17), (3, 18), (2, 18), (4, 16), (3, 15), (2, 14),
+             (14, 15), (15, 15), (16, 16), (17, 16), (18, 17), (19, 17), (20, 18), (21, 18), (19, 16), (20, 15), (21, 14),
+             (11, 19), (11, 20), (11, 21), (12, 22), (12, 23), (12, 24), (11, 25), (11, 26), (11, 27), (12, 28), (12, 29), (12, 30), (11, 31), (11, 32), (11, 33),
+             (10, 22), (9, 23), (8, 24), (7, 25), (6, 26), (13, 24), (14, 25), (15, 26), (16, 27), (17, 27),
+             (10, 28), (9, 29), (8, 30), (13, 30), (14, 31)]
+    for (x, y) in veins:
+        if inner[y, x]:
+            f[y, x, :3] = C1
+    for (x, y) in ((6, 3), (17, 4), (2, 18), (21, 18), (2, 14), (21, 14), (6, 26), (17, 27), (8, 30), (14, 31), (11, 33)):
+        if inner[y, x]:
+            f[y, x, :3] = C2
+    ribs = [
+        "..bb....bb..",
+        ".bB.bbbb.Bb.",
+        "bB.b....b.Bb",
+        "b.b......b.b",
+        "..b......b..",
+        "............",
+        ".bb......bb.",
+        "b..b....b..b",
+        "...b....b...",
+        ".bb......bb.",
+        "b..b....b..b",
+        "...b....b...",
     ]
-    stamp(f, mon, {"W": W1, "s": W0, "r": R0, "G": GO}, 3, 10)
-    # light on the ring's top-left
-    for (x, y) in ((8, 10), (9, 10), (6, 11), (7, 11), (5, 12), (4, 13), (4, 14), (3, 15), (9, 13), (10, 13), (7, 14), (8, 14), (4, 13), (5, 13), (6, 13)):
-        if tuple(f[y, x, :3]) == W1:
-            f[y, x, :3] = W2
-    # studs: painted, and the corner / middle ones raised
-    studs = [(1.0, 1.5), (9.0, 1.5), (1.0, 15.5), (9.0, 15.5), (0.0, 8.5), (10.0, 8.5)]
+    stamp(f, ribs, {"b": N1, "B": N2}, 6, 9)
+    for (x, y) in ((17, 11), (17, 12), (15, 13), (17, 16), (14, 17), (17, 19), (14, 20), (16, 15), (16, 18)):
+        if tuple(f[y, x, :3]) == N1:
+            f[y, x, :3] = N0
+    # the soul core: a raised cube, lit
     ax, ay = 2 * s.pw, 6
-    st = boss_region(s, ax, ay, 1, 1)
-    st[:, :, :3] = GO
-    st[:, :, 3] = 255
-    st[0, 0, :3] = GOL
-    st[1, 1, :3] = GOD
-    for (ux, uy) in studs:
-        boss(s, ux, uy, 1, 1, 0.5, ax, ay)
-        px, py = int(ux * 2), int(uy * 2)
-        f[py:py + 2, px:px + 2, :3] = GOD
-    for y in range(8, 30, 4):
-        for x in (1, w - 2):
-            if tuple(f[y, x, :3]) in (K1, K2, K0):
-                f[y, x, :3] = GO
-    paint_back(s, m, rgb("2a1a26"), rgb("1a1018"), rgb("3a2630"), (rgb("221c2a"), rgb("3a3244"), rgb("120e18")),
-               rgb("8a2a2c"), rgb("54182a"), rgb("b44a3a"), rgb("e0aa3c"), plank=5, straps=(0.3, 0.6), brace=(0.46, rgb("3a3244"), rgb("120e18")))
-    paint_handle(s, rgb("7a2428"), rgb("4a1626"), rgb("a84434"), rgb("221c2a"))
+    core = ["cCCc", "CWWC", "CWWC", "cCCc"]
+    cpal = {"c": C1, "C": C2, "W": C3}
+    reg = boss_region(s, ax, ay, 2, 2)
+    reg[:, :, 3] = 255
+    stamp(reg, core, cpal, 0, 0)
+    put(f, inner & (xx >= 9) & (xx < 15) & (yy >= 13) & (yy < 19), K0)
+    stamp(f, core, cpal, 10, 14)
+    boss(s, 5.0, 7.0, 2, 2, 0.6, ax, ay, glow=True)
+    # glow: the core beats and its light runs out along the veins (12 frames)
+    n = 12
+    lit = [(x, y) for (x, y) in veins if inner[y, x]]
+    for i in range(n):
+        g = s.new_glow_frame()
+        gf = s.front(g)
+        ph = i / n
+        beat = max(0.0, np.cos(2 * np.pi * ph)) ** 2
+        gr = boss_region(s, ax, ay, 2, 2, g)
+        for j, rowc in enumerate(core):
+            for x, ch in enumerate(rowc):
+                gr[j, x, :3] = C3 if ch != "c" else C2
+                gr[j, x, 3] = int({"c": 60, "C": 110, "W": 150}[ch] + 100 * beat)
+        for (x, y) in lit:
+            d = np.hypot(x - 11.5, y - 15.5)
+            k = max(0.0, np.cos(2 * np.pi * (ph - d / 16.0))) ** 3
+            a = int(30 + 200 * k)
+            gf[y, x, :3] = C3 if k > 0.6 else C2
+            gf[y, x, 3] = a
+    paint_back(s, m, rgb("0c1c26"), rgb("050a14"), rgb("123038"), (rgb("102c38"), rgb("1a4650"), rgb("050a14")),
+               rgb("4a4a50"), rgb("2a2a34"), rgb("6e6a70"), rgb("1cc4c4"), plank=5, straps=(0.3, 0.56))
+    paint_handle(s, rgb("3a3c46"), rgb("1e2030"), rgb("56585e"), rgb("102c38"))
     s.plate().handle()
+    return s
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Toadstool
+
+def toadstool():
+    s = kit.Shield("toadstool", "Toadstool", "A whole toadstool to hide behind: red cap with raised white spots on a pale stem.",
+                   12, 15, accent="#e04030", price=1300)
+    w, h = 24, 30
+    halves = [5, 7, 9, 10, 11, 11, 12, 12, 12, 12, 12, 12, 12, 11, 10, 8, 6, 5, 4, 6, 5, 4, 4, 4, 4, 5, 5, 5, 4, 3]
+    m = mask_from(sym(halves, w), w)
+    f = s.front()
+    O0, O1, O2 = rgb("240c1c"), rgb("4a1028"), rgb("7a1a30")
+    R0, R1, R2, R3 = rgb("8a1634"), rgb("c0262c"), rgb("e4442e"), rgb("ff8452")
+    W0, W1, W2 = rgb("c4b0c0"), rgb("f4ecdc"), rgb("ffffff")
+    S0, S1, S2 = rgb("a48a7c"), rgb("e0cca8"), rgb("faf0d2")
+    GI, GD = rgb("c89c78"), rgb("8a5e56")
+    put(f, m, R1)
+    inner = rim(f, m, O1, O2, O0)
+    yy, xx = np.mgrid[0:h, 0:w]
+    cap = inner & (yy < 16)
+    put(f, cap, R1)
+    put(f, cap & (xx + yy < 13), R2)
+    put(f, cap & (xx + yy == 13) & (yy % 2 == 0), R2)
+    put(f, cap & (yy >= 12), R0)
+    put(f, cap & (yy == 11) & (xx % 2 == 0), R0)
+    put(f, cap & (xx - yy > 12) & (yy > 5), R0)
+    # the sheen along the dome
+    for (x, y) in ((8, 2), (7, 2), (6, 3), (5, 3), (4, 4), (3, 5), (3, 6), (2, 7), (9, 1), (10, 1)):
+        if cap[y, x]:
+            f[y, x, :3] = R3
+    spots = [(5, 5, ["ww.", "WWW", "WWs", ".ss"]), (13, 2, ["wWW", "WWs"]), (9, 9, ["wW", "Ws"]), (2, 10, ["wW", "Ws"]), (20, 11, ["wW", "ss"]), (14, 12, ["wWW", ".ss"])]
+    for (x, y, rows) in spots:
+        stamp(f, rows, {"w": W2, "W": W1, "s": W0}, x, y)
+    # two big spots raised
+    ax, ay = 2 * s.pw, 6
+    big = ["wwWW", "wWWW", "WWWs", "WWss"]
+    reg = boss_region(s, ax, ay, 2, 2)
+    reg[:, :, 3] = 255
+    stamp(reg, big, {"w": W2, "W": W1, "s": W0}, 0, 0)
+    boss(s, 8.0, 2.5, 2, 2, 0.4, ax, ay)
+    stamp(f, big, {"w": W0, "W": W0, "s": W0}, 16, 5)
+    small = ["wWW", "WWs", "Wss"]
+    reg2 = boss_region(s, ax + 2, ay, 1.5, 1.5)
+    reg2[:, :, 3] = 255
+    stamp(reg2, small, {"w": W2, "W": W1, "s": W0}, 0, 0)
+    boss(s, 5.5, 5.5, 1.5, 1.5, 0.4, ax + 2, ay)
+    # gills under the cap
+    gills = inner & (yy >= 16) & (yy < 19)
+    put(f, gills, GI)
+    put(f, gills & (xx % 2 == 0), GD)
+    # stem with its skirt
+    stem = inner & (yy >= 19)
+    put(f, stem, S1)
+    put(f, stem & (xx <= 10), S2)
+    put(f, stem & (xx >= 14), S0)
+    put(f, stem & (yy == 19), S2)
+    put(f, stem & (yy == 20), S0)
+    put(f, stem & (yy >= 27) & (xx >= 12), S0)
+    for (x, y) in ((11, 23), (12, 25), (10, 26), (13, 22)):
+        if stem[y, x]:
+            f[y, x, :3] = S0
+    paint_back(s, m, rgb("b08e74"), rgb("7a5650"), rgb("d0b494"), (rgb("4a1028"), rgb("7a1a30"), rgb("240c1c")),
+               rgb("6a4630"), rgb("402820"), rgb("8e6440"), rgb("f4ecdc"), plank=3, straps=(0.2, 0.42))
+    bk = s.back()
+    stem_b = (m & ~edges(m)[0])[:, ::-1] & (yy >= 19)
+    put(bk, stem_b, rgb("b8a488"))
+    put(bk, stem_b & (xx >= 13), rgb("8e7868"))
+    paint_handle(s, rgb("6a4630"), rgb("402820"), rgb("8e6440"), rgb("4a1028"))
+    s.plate().handle(frm=(-1, 0.5, -1), to=(1, 6.5, 5))
+    return s
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Geode
+
+def geode():
+    s = kit.Shield("geode", "Geode", "A split geode: grey stone rind, a band of quartz and a heart of amethyst, crowned with crystal points that twinkle.",
+                   12, 16, accent="#9a54e0", price=1700, frame_ms=125)
+    w, h = 24, 32
+    peaks = [(2, 6), (6, 1), (11, 4), (16, 0), (21, 5)]
+    owner = [min(range(len(peaks)), key=lambda i: (abs(x - peaks[i][0]), i)) for x in range(w)]
+    top = [min(9, peaks[owner[x]][1] + 2 * abs(x - peaks[owner[x]][0])) for x in range(w)]
+    halves = [12] * 22 + [11, 11, 10, 10, 9, 8, 7, 6, 4, 2]
+    m = np.zeros((h, w), bool)
+    for y in range(h):
+        for x in range(w):
+            m[y, x] = y >= top[x] and (w // 2 - halves[y] <= x < w // 2 + halves[y])
+    f = s.front()
+    S0, S1, S2 = rgb("2a2636"), rgb("4c485c"), rgb("747088")
+    Q0, Q1 = rgb("cfc2ee"), rgb("ffffff")
+    P0, P1, P2, P3, P4 = rgb("34186a"), rgb("6430b0"), rgb("9656e2"), rgb("c698ff"), rgb("f2e2ff")
+    put(f, m, S1)
+    yy, xx = np.mgrid[0:h, 0:w]
+    edge, lit, drk = edges(m)
+    inner = rim(f, m, S1, S2, S0)
+    body = inner & (yy >= 10)
+    put(f, body & ((xx * 7 + yy * 5) % 9 == 0), S0)
+    in2 = rim(f, body, S1, S2, S0)
+    in3 = rim(f, in2, Q0, Q1, Q0)
+    in4 = rim(f, in3, P0, P1, P0)
+    # the amethyst heart: shards fanning out from the middle
+    cx, cy = 11.5, 20.0
+    ang = np.arctan2(yy - cy, xx - cx)
+    sector = np.floor((ang + np.pi) / (2 * np.pi) * 11).astype(int) % 11
+    rad = np.hypot(xx - cx, (yy - cy) * 0.9)
+    shades = [P1, P2, P1, P3, P0, P2, P1, P3, P2, P0, P2]
+    for k, col in enumerate(shades):
+        put(f, in4 & (sector == k), col)
+    put(f, in4 & (rad < 2.2), P0)
+    put(f, in4 & (rad >= 5.5) & (rad < 6.4) & (sector % 2 == 0), P1)
+    # crystal points: lit left face, dark right face, a bright ridge
+    spikes = m & (yy < 10)
+    for x in range(w):
+        px, py = peaks[owner[x]]
+        col = P3 if x < px else (P1 if x > px else P4)
+        for y in range(top[x], 10):
+            if spikes[y, x]:
+                f[y, x, :3] = col
+                if x < px and y == top[x]:
+                    f[y, x, :3] = P4
+                if x > px and (y == top[x] or x == w - 1 or owner[min(x + 1, w - 1)] != owner[x]):
+                    f[y, x, :3] = P0
+                if x < px and (x == 0 or owner[x - 1] != owner[x]) and y > top[x]:
+                    f[y, x, :3] = P2
+    put(f, spikes & (yy == 9) & ~np.all(f[..., :3] == P4, axis=-1), P0)
+    # sparkles
+    sparks = [(6, 3), (16, 2), (8, 16), (15, 22), (11, 13), (5, 21), (18, 15), (11, 27)]
+    for (x, y) in sparks:
+        if m[y, x]:
+            f[y, x, :3] = P4
+    # a raised crystal in the middle
+    ax, ay = 2 * s.pw, 6
+    cr = [".lLd", "lLLd", "lLRd", "lLRd", "lRRd", ".RRd", ".Rd.", "..d."]
+    cpal = {"l": P4, "L": P3, "R": P2, "d": P1}
+    reg = boss_region(s, ax, ay, 2, 4)
+    reg[:, :, 3] = 0
+    stamp(reg, cr, cpal, 0, 0)
+    boss(s, 5.0, 8.0, 2, 4, 0.7, ax, ay, glow=True)
+    put(f, in4 & (xx >= 9) & (xx < 15) & (yy >= 15) & (yy < 25), P0)
+    # glow: the sparkles twinkle one after the other, the crystal's ridge shimmers (8 frames)
+    n = 8
+    for i in range(n):
+        g = s.new_glow_frame()
+        gf = s.front(g)
+        for j, (x, y) in enumerate(sparks):
+            k = max(0.0, np.cos(2 * np.pi * (i / n - j * 3 / n))) ** 4
+            if k > 0.05 and m[y, x]:
+                gf[y, x] = (255, 255, 255, int(255 * k))
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if 0 <= y + dy < h and 0 <= x + dx < w and m[y + dy, x + dx] and k > 0.5:
+                        gf[y + dy, x + dx] = (*P4, int(150 * k))
+        gr = boss_region(s, ax, ay, 2, 4, g)
+        k = 0.5 - 0.5 * np.cos(2 * np.pi * i / n)
+        for jy, rowc in enumerate(cr):
+            for x, ch in enumerate(rowc):
+                if ch in "lL":
+                    gr[jy, x] = (*P4, int(40 + 110 * k))
+    paint_back(s, m, rgb("3a3648"), rgb("242030"), rgb("4c485c"), (rgb("4c485c"), rgb("747088"), rgb("2a2636")),
+               rgb("5a3a6a"), rgb("34224a"), rgb("7e56a0"), rgb("c698ff"), plank=8, straps=(0.42, 0.68), brace=(0.56, rgb("747088"), rgb("2a2636")))
+    paint_handle(s, rgb("5a3a6a"), rgb("34224a"), rgb("7e56a0"), rgb("4c485c"))
+    s.plate().handle(frm=(-1, -5, -1), to=(1, 1, 5))
     return s
 
 
@@ -568,7 +744,8 @@ def hive():
     return s
 
 
-SHIELDS = {"lionheart": lionheart, "blacktide": blacktide, "ronin": ronin, "drakescale": drakescale, "hive": hive}
+SHIELDS = {"lionheart": lionheart, "blacktide": blacktide, "drakescale": drakescale, "hive": hive, "sculkward": sculkward, "toadstool": toadstool,
+           "geode": geode}
 REF = Path("/home/daviseib/Dokumente/VSCode/Fast Client/shields")
 
 

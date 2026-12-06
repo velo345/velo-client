@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Puts the exported shields (out/<id>.item.json, written by pixel_shields.py / hd_shields.py) into
 server/cosmetics-seed/seed.json: new items are added (status "testing"), existing ones get their files, model and
-text refreshed with rev + 1 when something changed. The "shields" collection is added when missing.
+text refreshed with rev + 1 when something changed. The "shields" collection is added when missing. Shields named
+in REMOVED are taken out. VELO_SEED names another seed file to write (the art files are still looked up here).
 
     python3 tools/cosmetics/shields/merge_seed.py [id ...]     (all exported ones without arguments)
 """
 import json
+import os
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SEED = HERE.parents[2] / "server/cosmetics-seed/seed.json"
-ORDER = ["lionheart", "blacktide", "ronin", "drakescale", "hive"]
+FILES = HERE.parents[2] / "server/cosmetics-seed"
+SEED = Path(os.environ.get("VELO_SEED") or FILES / "seed.json")
+ORDER = ["lionheart", "blacktide", "drakescale", "hive", "sculkward", "toadstool", "geode"]
+REMOVED = ["shield_ronin"]
 
 
 def main():
@@ -21,11 +25,15 @@ def main():
                                     "description": "Skins for the shield you hold and block with."})
     ids = sys.argv[1:] or sorted((p.name[:-len(".item.json")] for p in (HERE / "out").glob("*.item.json")),
                                  key=lambda i: (ORDER.index(i) if i in ORDER else len(ORDER), i))
+    for gone in REMOVED:
+        if any(i["id"] == gone for i in seed["items"]):
+            seed["items"] = [i for i in seed["items"] if i["id"] != gone]
+            print("removed", gone)
     by_id = {i["id"]: i for i in seed["items"]}
     for sid in ids:
         item = json.loads((HERE / "out" / f"{sid}.item.json").read_text())
         for path in item["files"].values():
-            if not (SEED.parent / path).exists():
+            if not (FILES / path).exists():
                 raise SystemExit(f"{sid}: {path} is missing")
         old = by_id.get(item["id"])
         if old is None:
