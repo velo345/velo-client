@@ -64,6 +64,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	/** Showing the auras. */
 	private boolean aurasTab;
 	private boolean wearTab;
+	/** With {@link #wearTab}: the Headwear tab (head slots) instead of Bodywear (the rest). */
+	private boolean headwearTab;
 	/** Bodywear tab: the slot being browsed and the item picked (tried on). */
 	private String wearSlot = "head";
 	private String selectedWear;
@@ -85,9 +87,9 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	// ---- Header (launcher look): Capes / Wings / Auras tabs, "Get more" to the Store ----
 
 	/** The Locker's tabs: Skin is {@link VeloSkinsScreen} (same header, so it reads as one Locker). */
-	public static String[] LOCKER_TABS = {"Skin", "Cloaks", "Wings", "Auras", "Name", "Emotes", "Kill FX", "Wear"};
+	public static String[] LOCKER_TABS = {"Skin", "Cloaks", "Wings", "Auras", "Name", "Emotes", "Kill FX", "Head", "Wear"};
 	/** The built-in tabs; extra ones (dev builds) come after them. */
-	public static final int BUILT_IN_TABS = 8;
+	public static final int BUILT_IN_TABS = 9;
 
 	/** A Locker tab added from outside the core (the dev build's Pets): its slot row and the screen it opens. */
 	public record ExtraTab(String tab, String slotLabel, String icon, java.util.function.Supplier<String> value,
@@ -109,9 +111,11 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	/** The Kill FX tab ({@link KillFxLockerScreen}). */
 	public static final int KILLFX_TAB = 6;
 	/** The Bodywear tab (hats, ears, glasses, watches, shoes, backpacks). */
-	public static final int WEAR_TAB = 7;
+	public static final int WEAR_TAB = 8;
+	/** The Headwear tab (hats, ears, glasses, masks): the Bodywear tab's screen on the head slots. */
+	public static final int HEADWEAR_TAB = 7;
 
-	/** Opens the Locker on a tab: 0 Skin, 1 Capes, 2 Wings, 3 Auras, 4 Name (Velo+ Name Styles), 5 Emotes, 6 Kill FX, 7 Bodywear. */
+	/** Opens the Locker on a tab: 0 Skin, 1 Capes, 2 Wings, 3 Auras, 4 Name (Velo+ Name Styles), 5 Emotes, 6 Kill FX, 7 Headwear, 8 Bodywear. */
 	public static net.minecraft.client.gui.screen.Screen open(net.minecraft.client.gui.screen.Screen parent, int tab) {
 		if (tab >= BUILT_IN_TABS && tab - BUILT_IN_TABS < EXTRA_TABS.size()) {
 			return EXTRA_TABS.get(tab - BUILT_IN_TABS).open().apply(parent);
@@ -131,7 +135,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		CapeEquipScreen locker = new CapeEquipScreen(parent);
 		locker.wingsTab = tab == 2;
 		locker.aurasTab = tab == 3;
-		locker.wearTab = tab == WEAR_TAB;
+		locker.wearTab = tab == WEAR_TAB || tab == HEADWEAR_TAB;
+		locker.showHeadwear(tab == HEADWEAR_TAB);
 		return locker;
 	}
 
@@ -143,7 +148,21 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	protected int headerTab() {
-		return wearTab ? WEAR_TAB : aurasTab ? 3 : wingsTab ? 2 : 1;
+		return wearTab ? (headwearTab ? HEADWEAR_TAB : WEAR_TAB) : aurasTab ? 3 : wingsTab ? 2 : 1;
+	}
+
+	/** Headwear or Bodywear: which slots the wear tab lists. Moves to the group's first slot when coming from the other. */
+	private void showHeadwear(boolean head) {
+		headwearTab = head;
+		if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(wearSlot) != head) {
+			for (String slot : net.veloclient.velo.client.cosmetics.wear.WearManager.SLOTS) {
+				if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(slot) == head) {
+					wearSlot = slot;
+					break;
+				}
+			}
+			selectedWear = null;
+		}
 	}
 
 	/** The launcher changed what you wear while this is open: picks follow the new equips, marks redraw. */
@@ -164,7 +183,13 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		}
 		wingsTab = index == 2;
 		aurasTab = index == 3;
-		wearTab = index == WEAR_TAB;
+		wearTab = index == WEAR_TAB || index == HEADWEAR_TAB;
+		if (wearTab) {
+			if (headwearTab != (index == HEADWEAR_TAB)) {
+				net.veloclient.velo.client.cosmetics.wear.WearManager.clearPreview();
+			}
+			showHeadwear(index == HEADWEAR_TAB);
+		}
 		if (!wearTab) {
 			net.veloclient.velo.client.cosmetics.wear.WearManager.clearPreview();
 		}
@@ -351,15 +376,21 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		String emotes = onWheel == 0 ? "None" : onWheel + " on your wheel";
 		String killFx = net.veloclient.velo.client.cosmetics.killfx.KillFxManager.name(net.veloclient.velo.client.cosmetics.killfx.KillFxManager.equippedId());
 		int wornCount = 0;
+		int headCount = 0;
 		for (String s : net.veloclient.velo.client.cosmetics.wear.WearManager.SLOTS) {
 			if (net.veloclient.velo.client.cosmetics.wear.WearManager.equipped(s) != null) {
-				wornCount++;
+				if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(s)) {
+					headCount++;
+				} else {
+					wornCount++;
+				}
 			}
 		}
 		String wear = wornCount == 0 ? "None" : wornCount + (wornCount == 1 ? " item" : " items");
+		String headwear = headCount == 0 ? "None" : headCount + (headCount == 1 ? " item" : " items");
 		String[][] rows = {{"Skin", skin == null || skin.isEmpty() ? "Your skin" : skin, "skins"}, {"Cloaks", cape, "capes"},
 				{"Wings", wings, "wings"}, {"Auras", aura, "bolt"}, {"Name style", name, "theme_editor"}, {"Emotes", emotes, "emotes"},
-				{"Kill effect", killFx, "skull"}, {"Bodywear", wear, "hat"}};
+				{"Kill effect", killFx, "skull"}, {"Headwear", headwear, "hat"}, {"Bodywear", wear, "d_shirt"}};
 		if (!EXTRA_TABS.isEmpty()) {
 			String[][] all = java.util.Arrays.copyOf(rows, rows.length + EXTRA_TABS.size());
 			for (int i = 0; i < EXTRA_TABS.size(); i++) {
@@ -638,9 +669,12 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		// The slots as chips across the top.
 		int chipX = gridX;
 		int y = rightTop() + 20;
-		String[] labels = {"Head", "Ears", "Face", "Masks", "Neck", "Hands", "Feet", "Back"};
+		String[] labels = {"Head", "Ears", "Face", "Masks", "Headbands", "Neck", "Hands", "Feet", "Back"};
 		for (int i = 0; i < labels.length; i++) {
 			String slot = net.veloclient.velo.client.cosmetics.wear.WearManager.SLOTS.get(i);
+			if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(slot) != headwearTab) {
+				continue;
+			}
 			Text label = Text.literal(labels[i]);
 			int w = this.textRenderer.getWidth(label) + 12;
 			if (chipX > gridX && chipX + w > gridX + listWidth) {

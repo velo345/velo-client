@@ -298,7 +298,7 @@
 			el("span", { class: "body" },
 				el("b", {}, item.name),
 				el("span", { class: "meta" },
-					el("span", { class: "kind" }, item.type === "cape" ? "Animated cloak" : item.type === "killfx" ? "Kill effect" : item.type === "wear" ? "Bodywear" : item.type === "pet" ? "Pet" : item.type === "shield" ? "Shield" : item.type),
+					el("span", { class: "kind" }, item.type === "cape" ? "Animated cloak" : item.type === "killfx" ? "Kill effect" : item.type === "wear" ? wearGroup(item) : item.type === "pet" ? "Pet" : item.type === "shield" ? "Shield" : item.type),
 					p ? el("span", { class: "price-tag" }, el("i", { class: "coin-dot" }), coins(p.price), p.full ? el("s", {}, coins(p.full)) : null)
 						: item.unlock === "discord" ? el("span", { class: "kind" }, "Link Discord") : el("span", { class: "kind" }, "Not for sale"))));
 		card.addEventListener("click", () => openItem(item));
@@ -421,7 +421,7 @@
 		};
 		update();
 		const d = dialog(el("div", { class: "detail" }, art, el("div", { class: "detail-body" },
-			el("span", { class: "eyebrow" }, item.type === "cape" ? "Animated cloak" : item.type === "aura" ? "Aura" : item.type === "emote" ? "Emote" : killFx ? "Kill effect" : item.type === "wear" ? "Bodywear" : pet ? "Pet" : shield ? "Shield" : "3D wings"),
+			el("span", { class: "eyebrow" }, item.type === "cape" ? "Animated cloak" : item.type === "aura" ? "Aura" : item.type === "emote" ? "Emote" : killFx ? "Kill effect" : item.type === "wear" ? wearGroup(item) : pet ? "Pet" : shield ? "Shield" : "3D wings"),
 			el("h2", {}, item.name),
 			coll ? el("span", { class: "pill" }, coll.name) : null,
 			el("p", {}, item.description || ""),
@@ -509,6 +509,9 @@
 
 	// Built in small steps (on-screen parts first, one section per task) so the page never freezes while ~2000 elements
 	// go in; a newer render() (search, sort) cancels an unfinished one.
+	const HEAD_SLOTS = ["head", "ears", "face", "mask", "headband"];
+	const headwear = (item) => HEAD_SLOTS.includes(item.slot);
+	const wearGroup = (item) => headwear(item) ? "Headwear" : "Bodywear";
 	let renderRun = 0;
 	const nextTask = () => new Promise((r) => setTimeout(r, 0));
 	async function render() {
@@ -521,11 +524,13 @@
 		renderCodeBox();
 		renderPacks();
 		renderPlus();
-		for (const type of ["wings", "cape", "aura", "emote", "killfx", "wear", "pet", "shield"]) {
+		// the wearables are two sections: what sits on the head (Headwear) and the other slots (Bodywear)
+		for (const type of ["wings", "cape", "aura", "emote", "killfx", "headwear", "wear", "pet", "shield"]) {
 			await nextTask();
 			if (run !== renderRun) return;
 			const grid = $(`[data-grid="${type}"]`);
-			const list = sorted(shown.filter((i) => i.type === type));
+			if (!grid) continue;
+			const list = sorted(shown.filter((i) => type === "headwear" ? i.type === "wear" && headwear(i) : i.type === type && !(type === "wear" && headwear(i))));
 			grid.replaceChildren(...(list.length ? list.map((i) => itemCard(i, type === "cape" ? 10 : 9)) : [el("p", { class: "kind" }, "Nothing matches.")]));
 		}
 		// pets arrive in waves - no empty section (or tab) before the first one is out
@@ -752,7 +757,7 @@
 		// newest first, at most eight
 		const shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
 		if (!shown.length) { box.hidden = true; return; }
-		const kindOf = (i) => i.type === "cape" ? "Cloak" : i.type === "wear" ? "Bodywear" : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
+		const kindOf = (i) => i.type === "cape" ? "Cloak" : i.type === "wear" ? wearGroup(i) : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
 		const stage = el("div", { class: "feat-stage" });
 		const pic = el("div", { class: "feat-pic" });
 		stage.append(pic, el("span", { class: "hint feat-hint" }, "Drag to turn"));

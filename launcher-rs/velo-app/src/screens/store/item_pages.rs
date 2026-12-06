@@ -1223,7 +1223,7 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
             let _ = wear::equip(&app().env, &unequip, None);
         }),
         buy: buy_item(id.clone()),
-        noun: "bodywear",
+        noun: if wear::headwear(&kind.slot) { "headwear" } else { "bodywear" },
         giftable: kind.in_store,
     };
     let extra = ui.vbox(8.0, &[]);
@@ -1236,7 +1236,7 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
         ui.add(extra, placement);
     }
     let slot = wear::SLOTS.iter().position(|s| *s == kind.slot).unwrap_or(0);
-    let crumb = format!("Bodywear \u{b7} {}", wear::SLOT_NAMES[slot]);
+    let crumb = format!("{} \u{b7} {}", wear::group_name(&kind.slot), wear::SLOT_NAMES[slot]);
     let page = item_page(
         ui,
         PageSpec {

@@ -38,9 +38,9 @@ import java.util.Locale;
  */
 public final class StoreScreen extends VeloWindow {
 
-	private enum Page { FEATURED, WINGS, CAPES, AURAS, EMOTES, KILLFX, WEAR, BUNDLES, PLUS }
+	private enum Page { FEATURED, WINGS, CAPES, AURAS, EMOTES, KILLFX, HEADWEAR, WEAR, BUNDLES, PLUS }
 
-	private static final String[] TABS = {"Featured", "Wings", "Cloaks", "Auras", "Emotes", "Kill FX", "Bodywear", "Bundles", "Velo+"};
+	private static final String[] TABS = {"Featured", "Wings", "Cloaks", "Auras", "Emotes", "Kill FX", "Headwear", "Bodywear", "Bundles", "Velo+"};
 
 	/** Cards for a Store tab added from outside the core (dev build: Pets), at the size the grid gives them. */
 	@FunctionalInterface
@@ -398,11 +398,14 @@ public final class StoreScreen extends VeloWindow {
 					region.addRow(card);
 				}
 			}, 150);
-			case WEAR -> layoutGrid(cx, y, cw, () -> {
-				// What's for sale, plus anything you own that isn't, grouped by slot.
+			case HEADWEAR, WEAR -> layoutGrid(cx, y, cw, () -> {
+				// What's for sale, plus anything you own that isn't, grouped by slot: hats, ears, glasses and masks
+				// under Headwear, the other slots under Bodywear.
+				boolean head = page == Page.HEADWEAR;
 				java.util.List<net.veloclient.velo.client.cosmetics.wear.WearManager.WearType> items = new java.util.ArrayList<>();
 				for (var type : net.veloclient.velo.client.cosmetics.wear.WearManager.all()) {
-					if (type.inStore() || net.veloclient.velo.client.cosmetics.wear.WearManager.owns(type.id())) {
+					if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(type.slot()) == head
+							&& (type.inStore() || net.veloclient.velo.client.cosmetics.wear.WearManager.owns(type.id()))) {
 						items.add(type);
 					}
 				}

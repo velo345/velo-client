@@ -34,6 +34,7 @@ pub enum Slot {
     Name,
     Emotes,
     KillFx,
+    Headwear,
     Wear,
     Pets,
     Shield,
@@ -309,8 +310,8 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
         s.live = None;
         s.slot
     });
-    if current != Slot::Wear {
-        // bodywear try-on only lives in its own tab
+    if !matches!(current, Slot::Headwear | Slot::Wear) {
+        // the try-on of headwear and bodywear only lives in their own tabs
         wear::clear_preview();
     }
     let slots = slots_grid(ui, page);
@@ -325,7 +326,8 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
         Slot::Name => name_style_editor::panel(ui, player.as_deref()),
         Slot::Emotes => emotes_panel(ui, page),
         Slot::KillFx => kill_fx_panel(ui, page),
-        Slot::Wear => wear_panel(ui, page),
+        Slot::Headwear => wear_panel(ui, page, true),
+        Slot::Wear => wear_panel(ui, page, false),
         Slot::Pets => pets_panel(ui, page),
         Slot::Shield => shields_panel(ui, page),
         Slot::Badge => badge_panel(ui, page),
@@ -433,10 +435,13 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     };
     let words = kill_fx::name(&env, effect.as_deref());
     column.push(slot_button(ui, page, Slot::KillFx, "KILL EFFECT", &words, thumb));
-    let worn = wear::SLOTS.iter().filter(|s| wear::equipped(&env, s).is_some()).count();
-    let thumb = icons::icon(ui, "hat", 22.0, Rgba::web(if worn == 0 { "#5A5A63" } else { "#8A8A95" }));
-    let words = if worn == 0 { "None".to_string() } else { format!("{worn}{}", if worn == 1 { " item" } else { " items" }) };
-    column.push(slot_button(ui, page, Slot::Wear, "BODYWEAR", &words, thumb));
+    // the wearables as two tabs: what sits on the head, and the rest
+    for (target, kind, icon, head) in [(Slot::Headwear, "HEADWEAR", "hat", true), (Slot::Wear, "BODYWEAR", "shirt", false)] {
+        let worn = wear::SLOTS.iter().filter(|s| wear::headwear(s) == head && wear::equipped(&env, s).is_some()).count();
+        let thumb = icons::icon(ui, icon, 22.0, Rgba::web(if worn == 0 { "#5A5A63" } else { "#8A8A95" }));
+        let words = if worn == 0 { "None".to_string() } else { format!("{worn}{}", if worn == 1 { " item" } else { " items" }) };
+        column.push(slot_button(ui, page, target, kind, &words, thumb));
+    }
     let pet = pets::equipped(&env);
     let thumb = match &pet {
         None => icons::icon(ui, "sparkles", 22.0, Rgba::web("#5A5A63")),
@@ -651,7 +656,7 @@ fn stage_glow() -> String {
         Slot::Cape => "#5ac8ff".into(),
         Slot::Emotes => tone(emotes::by_id(&env, &selected_emote_id()).map(|e| e.accent), "#8b7cf6"),
         Slot::KillFx => tone(kill_fx::by_id(&env, &selected_kill_fx_id()).map(|k| k.accent), "#ff5c5c"),
-        Slot::Wear => "#ffb13b".into(),
+        Slot::Headwear | Slot::Wear => "#ffb13b".into(),
         Slot::Pets => tone(pets::by_id(&selected_pet_id()).map(|p| p.accent.to_string()), "#ff3a2a"),
         Slot::Shield => tone(shields::by_id(&env, &selected_shield_id()).map(|s| s.accent), "#8fb4ff"),
     }
@@ -734,6 +739,7 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
         Slot::Skin | Slot::Name | Slot::Badge => "Skin only",
         Slot::Emotes => "Emote",
         Slot::KillFx => "Kill effect",
+        Slot::Headwear => "Headwear",
         Slot::Wear => "Bodywear",
         Slot::Pets => "Pet",
         Slot::Shield => "Shield",
@@ -785,7 +791,7 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
         outfit_viewer(ui, viewer_box, bottom);
     } else {
         match current {
-            Slot::Wear => {
+            Slot::Headwear | Slot::Wear => {
                 if session.is_some() {
                     let yaw = if with(|s| s.wear_slot) == "back" { 160.0 } else { 25.0 };
                     skin_viewer(ui, viewer_box, yaw);
@@ -1411,7 +1417,7 @@ fn action_bar_with(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, dele
             let words = if equipped { "Take off".to_string() } else { format!("Wear {name}") };
             let t = toggle.clone();
             let mut items = vec![MenuItem::new(&words).action(move |ui| t(ui))];
-            if matches!(slot(), Slot::Wings | Slot::Aura | Slot::KillFx | Slot::Wear) {
+            if matches!(slot(), Slot::Wings | Slot::Aura | Slot::KillFx | Slot::Headwear | Slot::Wear) {
                 // the item is selected now: its settings are open in the panel
                 items.push(MenuItem::new("Edit properties"));
             }
@@ -2692,21 +2698,33 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
 
 // bodywear
 
-/// The Bodywear tab: a slot at a time; click an item you own to try it on, wear it, and colour recolourable ones.
-fn wear_panel(ui: &mut Ui, page: NodeId) -> NodeId {
+/// The Headwear tab (hats, ears, glasses, masks) or the Bodywear tab (the other slots): a slot at a time; click an
+/// item you own to try it on, wear it, and colour recolourable ones.
+fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
     let env = app().env.clone();
-    let wear_slot = with(|s| s.wear_slot);
+    let wear_slot = with(|s| {
+        if wear::headwear(s.wear_slot) != head {
+            // coming from the other tab: its first slot
+            s.wear_slot = wear::SLOTS.into_iter().find(|slot| wear::headwear(slot) == head).unwrap_or("head");
+            s.selected_wear = None;
+        }
+        s.wear_slot
+    });
     let equipped = wear::equipped(&env, wear_slot);
     let selected = with(|s| s.selected_wear.clone()).unwrap_or_else(|| equipped.clone().unwrap_or_default());
     wear::set_preview(wear_slot, (!selected.is_empty()).then_some(selected.as_str()));
     let all = wear::all(&env);
     let owned: Vec<_> = all.iter().filter(|w| wear::owns(&w.id)).cloned().collect();
     let more = store_link(ui, "Get more");
-    let panel = panel_shell(ui, "Bodywear", owned.len(), &[more]);
+    let title = if head { "Headwear" } else { "Bodywear" };
+    let panel = panel_shell(ui, title, owned.iter().filter(|w| wear::headwear(&w.slot) == head).count(), &[more]);
     // the slots as small icon chips that wrap onto a second row
     let chips = ui.flow(4.0, 4.0, &[]);
     ui.add_class(chips, "wear-slot-bar");
     for (i, slot_id) in wear::SLOTS.into_iter().enumerate() {
+        if wear::headwear(slot_id) != head {
+            continue;
+        }
         let active = slot_id == wear_slot;
         let chip = ui.button(wear::SLOT_NAMES[i]);
         let glyph = icons::icon_width(ui, wear::SLOT_ICONS[i], 14.0, if active { Rgba::WHITE } else { Rgba::web("#A6A6B0") }, 1.8);
@@ -2770,7 +2788,11 @@ fn wear_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         ui.add(content, settings);
     }
     if !owned.iter().any(|w| w.slot == wear_slot) {
-        let none = muted(ui, "Nothing for this slot yet - the Store's Bodywear tab has hats, ears, glasses, masks, chains, watches, shoes and backpacks.");
+        let none = muted(ui, if head {
+            "Nothing for this slot yet - the Store's Headwear tab has hats, ears, glasses, masks and headbands."
+        } else {
+            "Nothing for this slot yet - the Store's Bodywear tab has chains, watches, shoes and backpacks."
+        });
         ui.set_wrap_text(none, true);
         ui.add(content, none);
     }

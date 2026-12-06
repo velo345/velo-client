@@ -44,7 +44,7 @@ public final class CosmeticsService {
 	private static final Set<String> TYPES = Set.of("wings", "cape", "aura", "emote", "killfx", "wear", "pet", "shield");
 	private static final Pattern ITEM_ID = Pattern.compile("(wings|cape|aura|emote|killfx|wear|pet|shield)_[a-z0-9_-]{1,40}");
 	/** Where bodywear sits: one item per slot, every slot combinable. */
-	public static final Set<String> WEAR_SLOTS = Set.of("head", "ears", "face", "mask", "neck", "wrist", "feet", "back");
+	public static final Set<String> WEAR_SLOTS = Set.of("head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "back");
 	private static final Pattern COLLECTION_ID = Pattern.compile("[a-z0-9_-]{1,40}");
 	private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 	public static final int MAX_FILE_BYTES = 12 * 1024 * 1024;

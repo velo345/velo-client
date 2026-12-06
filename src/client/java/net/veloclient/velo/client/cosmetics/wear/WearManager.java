@@ -27,7 +27,7 @@ public final class WearManager {
 
 	public static final String ITEM_PREFIX = "wear_";
 	/** The slots, in the order the Locker lists them. */
-	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "neck", "wrist", "feet", "back");
+	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "back");
 
 	/** A bodywear item from the catalog (its id without the prefix). */
 	public record WearType(String id, String name, String description, String slot, String bone, String mirrorBone, int price, boolean inStore,
@@ -402,6 +402,13 @@ public final class WearManager {
 		if (type == null) {
 			return null;
 		}
+		if (type.files().containsKey("anim")) {
+			Identifier frame = animated(id, type);
+			if (frame != null) {
+				return frame;
+			}
+			// not loaded yet (or broken): the still texture below
+		}
 		int c = type.tintable() && WearTint.valid(code) ? code : 0;
 		String key = id + ":" + c;
 		Identifier known = TEXTURES.get(key);
@@ -448,6 +455,102 @@ public final class WearManager {
 			FAILED.put(key, System.currentTimeMillis());
 			VeloClient.LOGGER.warn("Couldn't load bodywear texture {}", id, e);
 			return null;
+		}
+	}
+
+	/** Animated items' frames, by id. */
+	private static final Map<String, Identifier[]> ANIMATED = new HashMap<>();
+	private static final Map<String, Integer> FRAME_MILLIS = new HashMap<>();
+
+	/**
+	 * Animated bodywear (headbands): the catalog entry has an {@code anim} file - the frames one under the other, each
+	 * laid out like the still {@code texture} - and {@code model.frames} (how many), {@code model.frametime}
+	 * (milliseconds each, 100 if absent) and {@code model.smooth} (sampled smoothly: painted art, not pixel art).
+	 * Returns the frame to show now, or null while it loads. Items without it, older clients, the launcher and the
+	 * website show the still texture. Animated items keep their own colours.
+	 */
+	private static Identifier animated(String id, WearType type) {
+		Identifier[] frames = ANIMATED.get(id);
+		if (frames == null) {
+			String key = id + ":anim";
+			com.google.gson.JsonObject model = CosmeticsCatalog.model(type.itemId());
+			int count = number(model, "frames", 0);
+			java.nio.file.Path file = CosmeticsCatalog.file(type.files().get("anim"));
+			if (count < 2 || count > 240 || file == null || failedRecently(key)) {
+				return null;
+			}
+			try {
+				// read and cut into frames on a worker (AsyncLoad); registered here once ready. Frames that repeat (the
+				// still stretches between two glitches) are kept once.
+				Object[] cut = net.veloclient.velo.client.cosmetics.AsyncLoad.poll("wear:" + key, () -> {
+					try (InputStream in = java.nio.file.Files.newInputStream(file)) {
+						net.minecraft.client.texture.NativeImage strip = net.minecraft.client.texture.NativeImage.read(in);
+						int w = strip.getWidth();
+						int h = strip.getHeight() / count;
+						List<int[]> seen = new ArrayList<>();
+						List<net.minecraft.client.texture.NativeImage> pictures = new ArrayList<>();
+						int[] order = new int[count];
+						for (int f = 0; f < count; f++) {
+							int[] pixels = new int[w * h];
+							for (int y = 0; y < h; y++) {
+								for (int x = 0; x < w; x++) {
+									pixels[y * w + x] = strip.getColorArgb(x, f * h + y);
+								}
+							}
+							int same = -1;
+							for (int k = 0; k < seen.size() && same < 0; k++) {
+								if (java.util.Arrays.equals(seen.get(k), pixels)) {
+									same = k;
+								}
+							}
+							if (same < 0) {
+								net.minecraft.client.texture.NativeImage picture = new net.minecraft.client.texture.NativeImage(w, h, false);
+								for (int y = 0; y < h; y++) {
+									for (int x = 0; x < w; x++) {
+										picture.setColorArgb(x, y, pixels[y * w + x]);
+									}
+								}
+								same = seen.size();
+								seen.add(pixels);
+								pictures.add(picture);
+							}
+							order[f] = same;
+						}
+						strip.close();
+						return new Object[] {pictures, order};
+					}
+				});
+				if (cut == null) {
+					return null;
+				}
+				@SuppressWarnings("unchecked")
+				List<net.minecraft.client.texture.NativeImage> pictures = (List<net.minecraft.client.texture.NativeImage>) cut[0];
+				int[] order = (int[]) cut[1];
+				boolean smooth = model.has("smooth") && model.get("smooth").isJsonPrimitive() && model.get("smooth").getAsBoolean();
+				Identifier[] unique = new Identifier[pictures.size()];
+				for (int k = 0; k < unique.length; k++) {
+					unique[k] = net.veloclient.velo.client.cosmetics.CapeManager.registerPreloadedTexture("wear_" + id + "_f" + k, pictures.get(k), "bodywear " + id, smooth);
+				}
+				frames = new Identifier[order.length];
+				for (int f = 0; f < order.length; f++) {
+					frames[f] = unique[order[f]];
+				}
+				ANIMATED.put(id, frames);
+				FRAME_MILLIS.put(id, Math.max(20, Math.min(2000, number(model, "frametime", 100))));
+			} catch (Exception e) {
+				FAILED.put(key, System.currentTimeMillis());
+				VeloClient.LOGGER.warn("Couldn't load the animation of bodywear {}", id, e);
+				return null;
+			}
+		}
+		return frames[(int) (System.currentTimeMillis() / FRAME_MILLIS.getOrDefault(id, 100) % frames.length)];
+	}
+
+	private static int number(com.google.gson.JsonObject o, String key, int fallback) {
+		try {
+			return o != null && o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsInt() : fallback;
+		} catch (RuntimeException e) {
+			return fallback;
 		}
 	}
 

@@ -15,11 +15,24 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const ITEM_PREFIX: &str = "wear_";
-pub const SLOTS: [&str; 8] = ["head", "ears", "face", "mask", "neck", "wrist", "feet", "back"];
-pub const SLOT_NAMES: [&str; 8] = ["Hats", "Ears", "Glasses", "Masks", "Neck", "Hands", "Shoes", "Back"];
+pub const SLOTS: [&str; 9] = ["head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "back"];
+pub const SLOT_NAMES: [&str; 9] = ["Hats", "Ears", "Glasses", "Masks", "Headbands", "Neck", "Hands", "Shoes", "Back"];
 /// Each slot's tab icon (`Icons`).
-pub const SLOT_ICONS: [&str; 8] = ["hat", "ears", "glasses", "mask", "necklace", "watch", "shoe", "backpack"];
+pub const SLOT_ICONS: [&str; 9] = ["hat", "ears", "glasses", "mask", "headband", "necklace", "watch", "shoe", "backpack"];
 pub const MAX_OFFSET: i32 = 8;
+
+/// The slots the Store and the Locker show under Headwear; every other slot is Bodywear. Display only: ids, slots,
+/// the saved equips and the catalog stay as they are.
+pub const HEAD_SLOTS: [&str; 5] = ["head", "ears", "face", "mask", "headband"];
+
+pub fn headwear(slot: &str) -> bool {
+    HEAD_SLOTS.contains(&slot)
+}
+
+/// "Headwear" or "Bodywear": the tab a slot's items are listed under.
+pub fn group_name(slot: &str) -> &'static str {
+    if headwear(slot) { "Headwear" } else { "Bodywear" }
+}
 
 /// Slots whose items can be set nearer to or further from the face.
 pub fn depth_adjustable(slot: &str) -> bool {

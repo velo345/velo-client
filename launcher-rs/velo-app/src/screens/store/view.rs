@@ -22,6 +22,7 @@ pub enum Page {
     Auras,
     Emotes,
     KillFx,
+    Headwear,
     Wear,
     Pets,
     Shields,
@@ -30,13 +31,14 @@ pub enum Page {
     Wishlist,
 }
 
-const PAGES: [(Page, &str); 11] = [
+const PAGES: [(Page, &str); 12] = [
     (Page::Featured, "Featured"),
     (Page::Wings, "Wings"),
     (Page::Capes, "Cloaks"),
     (Page::Auras, "Auras"),
     (Page::Emotes, "Emotes"),
     (Page::KillFx, "Kill FX"),
+    (Page::Headwear, "Headwear"),
     (Page::Wear, "Bodywear"),
     (Page::Pets, "Pets"),
     (Page::Shields, "Shields"),
@@ -240,7 +242,8 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
             Page::Auras => build_auras(ui, body),
             Page::Emotes => build_emotes(ui, body),
             Page::KillFx => build_kill_fx(ui, body),
-            Page::Wear => build_wear(ui, body),
+            Page::Headwear => build_wear(ui, body, true),
+            Page::Wear => build_wear(ui, body, false),
             Page::Pets => build_pets(ui, body),
             Page::Shields => build_shields(ui, body),
             Page::Bundles => build_bundles(ui, body),
@@ -384,13 +387,14 @@ fn build_featured_rest(ui: &mut Ui, body: NodeId) {
 /// "Browse": one horizontal card per kind (icon, name, how many) that opens its tab.
 fn browse_categories(ui: &mut Ui) -> NodeId {
     let env = app().env.clone();
-    let kinds: [(Page, &str, &str, i64); 9] = [
+    let kinds: [(Page, &str, &str, i64); 10] = [
         (Page::Wings, "Wings", "wings", wings::for_sale(&env).len() as i64),
         (Page::Capes, "Cloaks", "cape", store_items::all(&env).iter().filter(|i| i.in_store).count() as i64),
         (Page::Auras, "Auras", "aura", auras::for_sale(&env).len() as i64),
         (Page::Emotes, "Emotes", "sparkles", emotes::for_sale(&env).len() as i64),
         (Page::KillFx, "Kill effects", "skull", kill_fx::for_sale(&env).len() as i64),
-        (Page::Wear, "Bodywear", "hat", wear::all(&env).len() as i64),
+        (Page::Headwear, "Headwear", "hat", wear::all(&env).iter().filter(|w| wear::headwear(&w.slot)).count() as i64),
+        (Page::Wear, "Bodywear", "shirt", wear::all(&env).iter().filter(|w| !wear::headwear(&w.slot)).count() as i64),
         (Page::Pets, "Pets", "heart", -1),
         (Page::Shields, "Shields", "shield", shields::for_sale(&env).len() as i64),
         (Page::Bundles, "Bundles", "gift", bundles().len() as i64),
@@ -882,13 +886,20 @@ fn build_shields(ui: &mut Ui, body: NodeId) {
     ui.add(body, s);
 }
 
-fn build_wear(ui: &mut Ui, body: NodeId) {
+/// The Headwear tab (hats, ears, glasses, masks) or the Bodywear tab (neck, hands, shoes, back): the same items,
+/// split by slot.
+fn build_wear(ui: &mut Ui, body: NodeId, head: bool) {
     let owner = app().net.store.is_owner();
-    let all: Vec<_> = wear::all(&app().env).into_iter().filter(|w| w.in_store || wear::owns(&w.id) || owner).collect();
+    let all: Vec<_> = wear::all(&app().env)
+        .into_iter()
+        .filter(|w| wear::headwear(&w.slot) == head && (w.in_store || wear::owns(&w.id) || owner))
+        .collect();
     if all.is_empty() {
-        return empty_note(ui, body, "No bodywear in the Store right now - check back soon.");
+        let none = if head { "No headwear in the Store right now - check back soon." } else { "No bodywear in the Store right now - check back soon." };
+        return empty_note(ui, body, none);
     }
-    // one section per slot: hats, ears, glasses, watches, shoes, backpacks
+    // one section per slot
+    let mut first = true;
     for (s, slot) in wear::SLOTS.iter().enumerate() {
         let items: Vec<_> = all.iter().filter(|w| w.slot == *slot).collect();
         if items.is_empty() {
@@ -900,7 +911,8 @@ fn build_wear(ui: &mut Ui, body: NodeId) {
             art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again))
         });
         kit::fill(ui, grid, cells, 24);
-        let sub = (s == 0).then_some("One per slot, all worn at once \u{b7} recolour most of them");
+        let sub = first.then_some("One per slot, all worn at once \u{b7} recolour most of them");
+        first = false;
         let node = section(ui, wear::SLOT_NAMES[s], sub, None, grid);
         ui.add(body, node);
     }

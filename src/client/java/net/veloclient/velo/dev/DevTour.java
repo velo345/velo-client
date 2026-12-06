@@ -256,7 +256,7 @@ public final class DevTour {
 		List<Object[]> steps = new ArrayList<>();
 		steps.add(step(0, () -> hud(true)));
 		String pets = String.valueOf(net.veloclient.velo.client.gui.CapeEquipScreen.BUILT_IN_TABS);
-		lockerScrollTabs(steps, shot, "", new String[][] {{"1", "cloaks"}, {"2", "wings"}, {"3", "auras"}, {"7", "bodywear"}, {"5", "emotes"},
+		lockerScrollTabs(steps, shot, "", new String[][] {{"1", "cloaks"}, {"2", "wings"}, {"3", "auras"}, {"7", "headwear"}, {"8", "bodywear"}, {"5", "emotes"},
 				{"6", "killfx"}, {"0", "skins"}, {"4", "name"}, {pets, "pets"}});
 		// another GUI scale (the screens are laid out again at a new size): the same on a few tabs
 		steps.add(step(2, () -> {

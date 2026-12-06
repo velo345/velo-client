@@ -77,9 +77,9 @@ public final class HelmetFit {
 		return kind == Kind.HIDE;
 	}
 
-	/** Slots that move onto the helmet; face, mask and neck items stay where they are. */
+	/** Slots that move onto the helmet (headbands like hats: stretched round it); face, mask and neck items stay where they are. */
 	public static boolean moves(String slot) {
-		return "head".equals(slot) || "ears".equals(slot);
+		return "head".equals(slot) || "ears".equals(slot) || "headband".equals(slot);
 	}
 
 	/**
