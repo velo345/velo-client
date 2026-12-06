@@ -75,6 +75,7 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 		// Full mesh unless Cosmetics Quality lightens this wearer (others further away / Lite)
 		boolean lite = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.lite(state.id, self,
 				player == null || client.player == null || self ? 0 : player.squaredDistanceTo(client.player));
+		boolean cloak = velo$cloak(self, player);
 		for (WearManager.Worn item : worn) {
 			WearManager.WearType type = WearManager.type(item.id()).orElse(null);
 			WearManager.Model art = type == null ? null : WearManager.model(item.id());
@@ -99,6 +100,9 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 				if (item.offset() != 0 || item.depth() != 0) {
 					// skin pixels: down, and out from the face (-z)
 					matrices.translate(0, item.offset() / 64f, -item.depth() / 64f);
+				}
+				if (cloak && "back".equals(type.slot())) {
+					matrices.translate(0, 0, BACK_CLOAK_SHIFT); // a cloak hangs on the back: back items sit further out, not inside the cloth
 				}
 				float[] fit = velo$fit(type.slot(), helmet);
 				if (fit != null) {
@@ -180,6 +184,7 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 		// Full mesh unless Cosmetics Quality lightens this wearer (others further away / Lite)
 		boolean lite = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.lite(state.id, self,
 				player == null || client.player == null || self ? 0 : player.distanceToSqr(client.player));
+		boolean cloak = velo$cloak(self, player);
 		for (WearManager.Worn item : worn) {
 			WearManager.WearType type = WearManager.type(item.id()).orElse(null);
 			WearManager.Model art = type == null ? null : WearManager.model(item.id());
@@ -207,6 +212,9 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 				if (item.offset() != 0 || item.depth() != 0) {
 					// skin pixels: down, and out from the face (-z)
 					matrices.translate(0, item.offset() / 64f, -item.depth() / 64f);
+				}
+				if (cloak && "back".equals(type.slot())) {
+					matrices.translate(0, 0, BACK_CLOAK_SHIFT); // a cloak hangs on the back: back items sit further out, not inside the cloth
 				}
 				float[] fit = velo$fit(type.slot(), helmet);
 				if (fit != null) {
@@ -243,6 +251,28 @@ public final class WearFeatureRenderer extends net.minecraft.client.render.entit
 		float pivot = 0.5f / 16f;
 		pose.translate(0, pivot, 0).rotateX(-swing[0]).rotateZ(-swing[1]).translate(0, -pivot, 0);
 		normal.rotateX(-swing[0]).rotateZ(-swing[1]);
+	}
+
+	/** How far (blocks) back items move out while a cloak is worn: about two skin pixels, so the cloth hangs between body and pack. */
+	private static final float BACK_CLOAK_SHIFT = 2f / 16f;
+
+	/** Whether a Velo cloak is drawn on this wearer (yours, the Locker's try-on or another Velo player's, and no elytra over it). */
+	private static boolean velo$cloak(boolean self, Object player) {
+		//? if <26.1 {
+		var p = (net.minecraft.entity.player.PlayerEntity) player;
+		if (p != null && p.getEquippedStack(net.minecraft.entity.EquipmentSlot.CHEST).getItem() == net.minecraft.item.Items.ELYTRA) {
+			return false;
+		}
+		return self ? net.veloclient.velo.client.cosmetics.CapeManager.renderCape().isPresent()
+				: p != null && net.veloclient.velo.client.network.VeloUserRegistry.capeIdFor(p.getUuid(), p.getGameProfile().name()) != null;
+		//?} else {
+		/*var p = (net.minecraft.world.entity.player.Player) player;
+		if (p != null && p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getItem() == net.minecraft.world.item.Items.ELYTRA) {
+			return false;
+		}
+		return self ? net.veloclient.velo.client.cosmetics.CapeManager.renderCape().isPresent()
+				: p != null && net.veloclient.velo.client.network.VeloUserRegistry.capeIdFor(p.getUUID(), p.getGameProfile().name()) != null;
+		*///?}
 	}
 
 	private static boolean velo$far(Object a, Object b) {

@@ -470,28 +470,4 @@ def chameleon():
     return p
 
 
-# ---------------------------------------------------------------- seal
-
-def seal():
-    p = Pet("seal", "Mochi the Seal Pup", kind="walk", gait="hop", hop=1.4, hops=3, scale=0.6, leg=1, wag=14, nod=14, accent="#bfe3ff",
-            follow=[15, 0, -16], perch=[6.7, 24, -0.4], price=1900,
-            description="A fluffy white block seal pup with big dark eyes. Flops along behind you on its flippers and curls up on your shoulder.")
-    S, G, N = "#f3f6fb", "#b9c6d8", "#2a2630"
-    p.bone("body", "pet", (0, 0, 0))
-    p.bone("head", "body", (0, 4, 2.5))
-    p.bone("tail", "body", (0, 2, -5))
-    body = p.cube("body", "body", (-3, 0, -5), (3, 5, 3), S)
-    body.art("U", 2, 2, ["GG", "G."], {"G": ramp(G)}).art("R", 5, 1, ["G"], {"G": ramp(G)})
-    head = p.cube("head", "head", (-3.5, 2, 2), (3.5, 8, 8), S)
-    head.art("F", 3, 3, ["N"], {"N": N}).art("F", 2, 4, ["D.D"], {"D": -1}).art("F", 1, 4, ["G...G"], {"G": ramp(G)})
-    head.art("F", 0, 3, ["H"], {"H": BLUSH}).art("F", 6, 3, ["H"], {"H": BLUSH})
-    eyes(p, head, (-3.5, 2, 2), (3.5, 8, 8), 1, 1, S)
-    p.bone("legFR", "pet", (3, 1, 1.5))
-    p.bone("legFL", "pet", (-3, 1, 1.5))
-    p.pair("legF", "legF", (3, 0, 0), (6, 1, 3), ramp(G), grain=0)
-    p.pair("fluke", "tail", (0.25, 0, -8), (2.75, 1, -5), ramp(G), rot=(0, -18, 0), origin=(1.5, 0.5, -5), grain=0)
-    return p
-
-
-
-ALL = [dragon, fox, cat, bunny, frog, turtle, bee, capybara, drone, salamander, dolphin, hamster, chameleon, seal]
+ALL = [dragon, fox, cat, bunny, frog, turtle, bee, capybara, drone, salamander, dolphin, hamster, chameleon]

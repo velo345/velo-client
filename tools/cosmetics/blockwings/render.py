@@ -85,8 +85,7 @@ def pose(halves, sweep=0.45, lift=0.05, bend=0.0, writhe=0.45, seconds=0.0, lega
             g, n = g2, n2
             yaw = np.full(len(g), -s * sweep)
         else:
-            band = np.round(h["w"] * 8) / 8
-            yaw = -s * (sweep + bend * band * band)
+            yaw = -s * (sweep + bend * h["w"] * h["w"])      # smooth per vertex, as WingAnimator.deform (nine rounded bands tore the surface)
         l = -s * lift
         cl, sl = math.cos(l), math.sin(l)
         x = g[:, 0] * cl - g[:, 1] * sl

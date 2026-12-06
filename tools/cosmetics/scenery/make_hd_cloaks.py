@@ -282,7 +282,7 @@ def facets(p):
     return finish(img, "#ff9a2e")
 
 
-CLOAKS = {"malachite": malachite, "serpent_scale": serpent_scale, "isolines": isolines, "wine_silk": wine_silk,
+CLOAKS = {"malachite": malachite, "serpent_scale": serpent_scale, "isolines": isolines,
           "facets": facets}
 
 

@@ -165,6 +165,9 @@ public final class WingAnimator {
 		return x * x * (3 - 2 * x);
 	}
 
+	/** How finely the outward bend is tabulated (steps along the span); every vertex interpolates between two entries. */
+	private static final int BEND_STEPS = 64;
+
 	private WingAnimator() {
 	}
 
@@ -429,12 +432,14 @@ public final class WingAnimator {
 			float sinL = (float) Math.sin(lift);
 			float hingeX = s * SHOULDER_X;
 			int n = half.vertexCount();
-			// The bend grows with the square of the distance from the shoulder; quantised into a few
-			// bands so the trig isn't computed per vertex.
-			float[] cosY = new float[9];
-			float[] sinY = new float[9];
-			for (int b = 0; b <= 8; b++) {
-				float w = b / 8f;
+			// The bend grows with the square of the distance from the shoulder. The turn is looked up in a fine table and
+			// interpolated per vertex so the trig isn't computed for each one. (Nine coarse bands used to be rounded to here:
+			// neighbouring vertices on either side of a band edge turned by different amounts, which tore the surface and
+			// pushed the thick parts - bones, spines, quills - through the thin membranes at the big strokes.)
+			float[] cosY = new float[BEND_STEPS + 2];
+			float[] sinY = new float[BEND_STEPS + 2];
+			for (int b = 0; b < cosY.length; b++) {
+				float w = b / (float) BEND_STEPS;
 				// a block-built wing folds at its joints instead of bending smoothly
 				float yaw = -s * (pose.sweep() + (boned ? 0f : pose.bend() * w * w));
 				cosY[b] = (float) Math.cos(yaw);
@@ -454,9 +459,11 @@ public final class WingAnimator {
 			}
 			for (int v = 0; v < n; v++) {
 				int i = v * 6;
-				int band = Math.round(half.weight[v] * 8);
-				float cy = cosY[band];
-				float sy = sinY[band];
+				float at = half.weight[v] * BEND_STEPS;
+				int band = Math.min(BEND_STEPS, (int) at);
+				float frac = at - band;
+				float cy = cosY[band] + (cosY[band + 1] - cosY[band]) * frac;
+				float sy = sinY[band] + (sinY[band + 1] - sinY[band]) * frac;
 				float px = src[i] * scale;
 				float py = src[i + 1] * scale;
 				float pz = src[i + 2] * scale;

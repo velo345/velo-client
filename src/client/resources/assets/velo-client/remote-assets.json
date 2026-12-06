@@ -374,11 +374,6 @@
   "sha256": "ab8bede2628b0ef876f66f7aedbaca8810d8c0e01bcff91b127d654a49bd8b53",
   "size": 42574
  },
- "pets/seal.json.gz": {
-  "item": "pet_seal",
-  "sha256": "a046e06c99bed60ded1fb3eb5c923db9e246090bf64598517e0925202dbda16b",
-  "size": 25949
- },
  "pets/shadow.json.gz": {
   "item": "pet_shadow",
   "sha256": "5500314e20d2b2c80b950d372e155cec4b5f16c521dd386fa94fe9448a0d37a2",
@@ -807,11 +802,6 @@
   "sha256": "2002f82650381cc05076c6e07d7b7a99ff3354f0c82608786d9adf10631b319a",
   "size": 762
  },
- "textures/pets/seal_0.png": {
-  "item": "pet_seal",
-  "sha256": "529002a38c1229d28e15b5214b2c58e3d53ae4ca8d823127de3d21ee0816dd87",
-  "size": 548
- },
  "textures/pets/shadow_0.png": {
   "item": "pet_shadow",
   "sha256": "c3af47fd069105f372e757893ff6a69f9c1d0a4b47117ec3a9939c36828c01aa",
@@ -945,10 +935,6 @@
  "textures/pets/thumb/salamander.png": {
   "sha256": "915a1c0fa6d6504fd3cf650bf79f9116c1cd7c5e2547872c5e39350c4ac374a8",
   "size": 62282
- },
- "textures/pets/thumb/seal.png": {
-  "sha256": "c77bb5bdc4cc15544601ec17419b93cc80f06c6a75f9142558eb819bd31909e4",
-  "size": 54881
  },
  "textures/pets/thumb/shadow.png": {
   "sha256": "fa58c64155d15db239b26422872be3c19c9fb9bc314ef5d005313c62160bdacc",
