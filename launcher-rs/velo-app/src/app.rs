@@ -1625,6 +1625,9 @@ fn build_splash(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) -> Sp
     splash
 }
 
+/// The very first launcher start: only the short setup, no sale / Advent pop-ups on top (they come from the next start).
+pub static FIRST_SESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The rest of startup, once the splash is on screen: builds Home, reveals it, then everything that needs it.
 fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool) {
     // Java's top bar has loaded the saved news feed before Home is built: its news card needs it
@@ -1640,6 +1643,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     // `logStartup`: the opening sound plays with the first frame of the window
     ui.after_first_frame(|_| velo_ui::ui_sounds::startup());
     if first_start {
+        FIRST_SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
         screens::onboarding::offer(ui);
     } else if !app.tour && (!screens::screen_style::chosen() || !screens::menu_theme::chosen()) {
         // players from before the questions existed: asked once whether they want Velo's or Minecraft's menus, then (one

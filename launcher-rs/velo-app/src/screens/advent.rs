@@ -1307,6 +1307,9 @@ thread_local! {
 pub fn maybe_show(ui: &mut Ui, attempt: u32) {
     let a = app();
     let Some(session) = a.session() else { return };
+    if crate::app::FIRST_SESSION.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     if !christmas_home() || velo_system::flags::get("velo.launcherTour").is_some() || a.tour {
         return;
     }

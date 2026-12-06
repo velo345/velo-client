@@ -10,6 +10,7 @@ use velo_ui::prelude::*;
 use velo_ui::ui_motion;
 
 #[derive(Clone, Copy, PartialEq)]
+#[allow(dead_code)] // the long setup's steps: still reachable through show_at_step (tours, gates)
 enum Step {
     Welcome,
     SignIn,
@@ -61,14 +62,8 @@ fn sign_in(ui: &mut Ui, view: &Rc<View>) {
 
 /// `Host.finished`: the tour waits for the first visit to Home after the setup (also after a restart, hence the marker).
 fn finished(ui: &mut Ui) {
-    if !crate::screens::launcher_tour::done() {
-        let marker = tour_pending_marker();
-        // no marker: no tour this time
-        let _ = std::fs::write(marker, "");
-        if crate::app::app().active_page() == "home" {
-            maybe_start_pending_tour(ui);
-        }
-    }
+    // no tour after the setup any more: a small "Getting started" card in Home's corner, first launch only
+    crate::screens::getting_started::show(ui);
 }
 
 fn tour_pending_marker() -> std::path::PathBuf {
@@ -148,9 +143,7 @@ fn close(ui: &mut Ui, view: &Rc<View>) {
     ui.set_on_finished(out, move |ui| {
         ui.remove(v.layers, scrim);
         ui.dispose(scrim);
-        if !v.import_chosen.get() {
-            finished(ui);
-        }
+        finished(ui);
     });
     ui.play(out);
     if view.import_chosen.get() {
@@ -159,7 +152,12 @@ fn close(ui: &mut Ui, view: &Rc<View>) {
 }
 
 fn go(ui: &mut Ui, view: &Rc<View>, next: usize) {
-    view.index.set(next.min(view.steps.len() - 1));
+    // the short setup: past its last step the card closes and Play is right there
+    if next >= view.steps.len() {
+        close(ui, view);
+        return;
+    }
+    view.index.set(next);
     render(ui, view, true);
 }
 
@@ -241,7 +239,8 @@ fn sign_in_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
             ui.set_alignment(row, Pos::CenterLeft);
             ui.add_class(row, "card-2");
             ui.set_padding(row, (14.0, 16.0, 14.0, 16.0));
-            (row, primary(ui, "Continue", Some(next_step)))
+            let last = v_last(view);
+            (row, primary(ui, if last { "Start playing" } else { "Continue" }, Some(next_step)))
         }
         None => {
             let microsoft = ui.button("Sign in with Microsoft");
@@ -258,7 +257,11 @@ fn sign_in_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
     };
     let back = back_button(ui, view);
     let foot = footer(ui, view, Some(back), next);
-    page(ui, "ACCOUNT", "Sign in", "Your Microsoft account, the same one the Minecraft Launcher uses.", body, foot)
+    page(ui, "WELCOME TO VELO", "Sign in", "Your Microsoft account, the same one the Minecraft Launcher uses.", body, foot)
+}
+
+fn v_last(view: &Rc<View>) -> bool {
+    view.index.get() + 1 >= view.steps.len()
 }
 
 fn screens_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
@@ -335,7 +338,7 @@ fn import_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
         "Bring my stuff over",
         Some(Rc::new(move |ui| {
             v.import_chosen.set(true);
-            go(ui, &v, v.index.get() + 1);
+            close(ui, &v);
         })),
     );
     let v = view.clone();
@@ -344,7 +347,7 @@ fn import_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
         "Start fresh",
         Rc::new(move |ui| {
             v.import_chosen.set(false);
-            go(ui, &v, v.index.get() + 1);
+            close(ui, &v);
         }),
     );
     let right = ui.hbox(8.0, &[fresh, bring]);
@@ -495,7 +498,7 @@ fn footer(ui: &mut Ui, view: &Rc<View>, left: Option<NodeId>, right: NodeId) -> 
     if let Some(left) = left {
         ui.add(row, left);
     }
-    if view.steps[view.index.get()] != Step::Done {
+    if view.steps.len() > 2 && view.steps[view.index.get()] != Step::Done {
         let skip = widgets::button(ui, "Skip setup", &["icon-button-flat"]);
         let v = view.clone();
         ui.on_action(skip, move |ui, _| {
@@ -558,11 +561,19 @@ fn summary(ui: &mut Ui, ok: bool, text: &str) -> NodeId {
 }
 
 fn make(ui: &mut Ui, sources: Vec<Source>) -> Rc<View> {
-    let mut steps = vec![Step::Welcome, Step::SignIn, Step::Screens, Step::Look];
+    // fast first start: sign in, bring your stuff over (only when another client is there), Play. The menu questions
+    // take their defaults (Velo menus, Glass) - both stay in R-Shift > Settings; the friend's code sits in the
+    // Getting started corner card.
+    if !screen_style::chosen() {
+        screen_style::save(true);
+    }
+    if !menu_theme::chosen() {
+        menu_theme::save(false);
+    }
+    let mut steps = vec![Step::SignIn];
     if !sources.is_empty() {
         steps.push(Step::Import);
     }
-    steps.extend([Step::Code, Step::Done]);
     let rail = ui.vbox(4.0, &[]);
     let stage = ui.stack(&[]);
     Rc::new(View {

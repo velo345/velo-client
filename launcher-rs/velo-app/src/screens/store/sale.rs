@@ -250,6 +250,9 @@ fn mark_seen(id: &str) {
 
 /// Shows the sale pop-up when the sale runs and this launcher hasn't shown it yet; true if it did.
 pub fn maybe_popup(app: &Rc<App>, ui: &mut Ui, catalog: &Value) -> bool {
+    if crate::app::FIRST_SESSION.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
     let layers = app.shell().layers;
     let Some(sale) = sale(catalog).filter(|s| b(s, "active", false)) else { return false };
     // Java asks for "more than 1" layer, but the window always has two (backdrop + the launcher), so its pop-up never

@@ -46,6 +46,7 @@ pub mod running_instance;
 pub mod theme_editor;
 pub mod menu_theme;
 pub mod screen_style;
+pub mod getting_started;
 pub mod onboarding;
 pub mod report_questions;
 pub mod launcher_errors;
