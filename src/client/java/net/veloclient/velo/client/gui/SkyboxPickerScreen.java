@@ -50,6 +50,12 @@ public final class SkyboxPickerScreen extends VeloWindow {
 		this.pick = pick;
 	}
 
+	/** An imported picture was saved over (Skybox Maker): its thumbnail is made again the next time it shows. */
+	public static void forget(String name) {
+		IMPORTED_THUMBS.remove(name);
+		REQUESTED.remove(name);
+	}
+
 	@Override
 	protected void layoutContent() {
 		this.clearChildren();

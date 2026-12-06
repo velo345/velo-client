@@ -14,7 +14,11 @@ const map = {
   eye: 'eye', onion: 'layers', small: 'grid-3x3', medium: 'grid-2x2', large: 'square', music: 'music', sound: 'volume-2',
   file: 'file-text', code: 'file-code', json: 'braces', search: 'search', save: 'save', upload: 'upload', download: 'download',
   scissors: 'scissors', repeat: 'repeat', replace: 'replace', check: 'check', x: 'x', wrap: 'wrap-text', format: 'align-left',
-  waves: 'audio-lines', image: 'image', import: 'file-up', export: 'file-down', info: 'info', speed: 'gauge'
+  waves: 'audio-lines', image: 'image', import: 'file-up', export: 'file-down', info: 'info', speed: 'gauge',
+  // Skybox Maker
+  smudge: 'pointer', blur: 'droplet', radial: 'circle-dot', globe: 'globe', compass: 'compass', eye_off: 'eye-off',
+  merge: 'arrow-down-to-line', seam: 'unfold-horizontal', fit: 'maximize', flip: 'flip-horizontal', sliders: 'sliders-horizontal',
+  sun: 'sun', sparkles: 'sparkles'
 };
 for (const [name, icon] of Object.entries(map)) {
   let svg = fs.readFileSync(path.join(__dirname, 'node_modules/lucide-static/icons', icon + '.svg'), 'utf8');
