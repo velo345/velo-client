@@ -12,7 +12,13 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const SKIP: &[&str] = &["logs", "crash-reports", "natives", ".velo-launch.lock", "session.lock", "launcher.lock", "launcher.port"];
+const SKIP: &[&str] =
+    &["logs", "crash-reports", "natives", ".velo-launch.lock", "session.lock", "launcher.lock", "launcher.port", "backups"];
+/// The import never fills the disk: a profile is only copied while this much stays free afterwards.
+#[cfg(not(test))]
+const MIN_FREE: u64 = 6 << 30;
+#[cfg(test)]
+const MIN_FREE: u64 = 0;
 const LATER: &[&str] = &["saves", "screenshots", "replay_recordings", "world-backups"];
 const TOP_DIRS: &[&str] = &[
     "saved-profiles", "profiles", "capes", "skins", "backgrounds", "crosshairs", "hud-images", "icons", "worldmap", "cloud",
@@ -33,14 +39,67 @@ pub fn seed(normal: &Path, dev: &Path) {
         return;
     }
     let _ = fs::create_dir_all(dev.join("config"));
+    // small and needed before anything reads a setting: stays on the start path
     settings_once(normal, dev);
-    let later = profiles(&normal.join("instances"), &dev.join("instances"), dev);
-    if !later.is_empty() {
-        let _ = std::thread::Builder::new().name("velo-tester-import".into()).spawn(move || {
-            for (from, to) in later {
-                copy_tree(&from, &to, false, &[]);
+    // profiles are big: copied on a background thread, one importer at a time, so the window never waits for them
+    let (normal, dev) = (normal.to_path_buf(), dev.to_path_buf());
+    let _ = std::thread::Builder::new().name("velo-tester-import".into()).spawn(move || {
+        let Some(_lock) = take_lock(&dev) else { return };
+        let later = profiles(&normal.join("instances"), &dev.join("instances"), &dev);
+        for (from, to) in later {
+            if !has_room(&dev, &from, &to) {
+                note(&dev, &format!("skipped {} - less than 6 GB would stay free", from.display()));
+                continue;
             }
-        });
+            copy_tree(&from, &to, false, &[]);
+        }
+    });
+}
+
+/// Only one launcher process imports at a time (a second start while the first is still copying just skips).
+fn take_lock(dev: &Path) -> Option<fs::File> {
+    let file = fs::OpenOptions::new().create(true).write(true).truncate(false).open(dev.join("config").join(".import.lock")).ok()?;
+    fs4::fs_std::FileExt::try_lock_exclusive(&file).ok()?.then_some(file)
+}
+
+fn free_bytes(dir: &Path) -> Option<u64> {
+    dir.ancestors().find(|p| p.exists()).and_then(|p| fs4::available_space(p).ok())
+}
+
+/// True when copying `from` (without the folders that are skipped) still leaves MIN_FREE on the disk of `to`.
+fn has_room(dev: &Path, from: &Path, to: &Path) -> bool {
+    let need = tree_size(from, LATER, 0);
+    match free_bytes(to.parent().unwrap_or(dev)) {
+        Some(free) => free > need.saturating_add(MIN_FREE),
+        None => true,
+    }
+}
+
+fn tree_size(dir: &Path, skip_dirs: &[&str], depth: usize) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else { return 0 };
+    let mut total = 0;
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if SKIP.contains(&name.as_str()) {
+            continue;
+        }
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_dir() {
+            if depth > 0 || !skip_dirs.contains(&name.as_str()) {
+                total += tree_size(&e.path(), skip_dirs, depth + 1);
+            }
+        } else if kind.is_file() {
+            total += e.metadata().map(|m| m.len()).unwrap_or(0);
+        }
+    }
+    total
+}
+
+/// What the import did or skipped, for people who wonder why a profile is missing: logs/tester-import.log
+fn note(dev: &Path, line: &str) {
+    let _ = fs::create_dir_all(dev.join("logs"));
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dev.join("logs").join("tester-import.log")) {
+        let _ = writeln!(f, "{line}");
     }
 }
 
@@ -91,6 +150,10 @@ fn profiles(source: &Path, dest: &Path, dev: &Path) -> Vec<(PathBuf, PathBuf)> {
         let _ = fs::remove_dir_all(&temp);
         if fs::create_dir_all(dest).is_err() {
             return later;
+        }
+        if !has_room(dev, &dir, &temp) {
+            note(dev, &format!("profile {id} not imported: less than 6 GB would stay free (retried next start)"));
+            continue;
         }
         copy_tree(&dir, &temp, false, LATER);
         if fs::rename(&temp, &target).is_err() {
@@ -167,7 +230,12 @@ mod tests {
         fs::write(n.join("instances/p1/.minecraft/saves/w/level.dat"), "x").unwrap();
         fs::write(n.join("instances/p1/.minecraft/logs/latest.log"), "x").unwrap();
         seed(&n, &d);
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        for _ in 0..50 {
+            if d.join("instances/p1/.minecraft/saves/w/level.dat").exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         assert_eq!(fs::read_to_string(d.join("config/launcher-settings.json")).unwrap(), "real");
         assert_eq!(fs::read_to_string(d.join("config-before-import/launcher-settings.json")).unwrap(), "default");
         assert!(d.join("instances/p1/.minecraft/saves/w/level.dat").exists());
