@@ -200,6 +200,30 @@ pub fn versions(project: &str, game_version: Option<&str>, kind: &str, loader: &
     Ok(if loader_sensitive(kind) { all.into_iter().filter(|v| fits_loader(v, loader)).collect() } else { all })
 }
 
+/// The update a row offers for what's installed, out of a project's `versions` (as [`versions`] returned them): the
+/// newest build for this profile, unless that is what's installed. Mods come filtered by game version and loader
+/// already. Packs and shaders come unfiltered, so here only builds that list `game_version` count, on a loader the
+/// installed build has too (an Iris pack never becomes a Canvas one), and never one older than the installed build.
+pub fn update_for(versions: &[ProjectVersion], kind: &str, game_version: &str, installed_id: Option<&str>) -> Option<ProjectVersion> {
+    let installed = installed_id.and_then(|id| versions.iter().find(|v| v.id == id));
+    let fits = |v: &&ProjectVersion| {
+        if version_sensitive(kind) {
+            return true;
+        }
+        let game = v.game_versions.as_ref().is_some_and(|g| g.iter().any(|x| x == game_version));
+        let loader = match (installed.and_then(|i| i.loaders.as_ref()), v.loaders.as_ref()) {
+            (Some(mine), Some(theirs)) if !mine.is_empty() => theirs.iter().any(|l| mine.contains(l)),
+            _ => true,
+        };
+        game && loader
+    };
+    let newest = versions.iter().filter(fits).max_by(|a, b| a.date_published.cmp(&b.date_published))?;
+    if Some(newest.id.as_str()) == installed_id || installed.is_some_and(|i| i.date_published >= newest.date_published) {
+        return None;
+    }
+    Some(newest.clone())
+}
+
 pub struct SearchResult {
     pub hits: Vec<SearchHit>,
     pub total: i64,
@@ -290,4 +314,57 @@ fn fetch_owner(project: &str) -> String {
         .or_else(|| members.first())
         .map(name)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(id: &str, date: &str, games: &[&str], loaders: &[&str]) -> ProjectVersion {
+        ProjectVersion {
+            id: id.into(),
+            date_published: Some(date.into()),
+            game_versions: Some(games.iter().map(|g| g.to_string()).collect()),
+            loaders: Some(loaders.iter().map(|l| l.to_string()).collect()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pack_update_is_the_newest_build_for_the_profiles_version() {
+        let all = [
+            v("a", "2026-01-01", &["1.21.11"], &["minecraft"]),
+            v("b", "2026-02-01", &["1.21.11"], &["minecraft"]),
+            v("c", "2026-03-01", &["26.2"], &["minecraft"]),
+        ];
+        assert_eq!(update_for(&all, "resourcepack", "1.21.11", Some("a")).map(|v| v.id), Some("b".into()));
+        assert_eq!(update_for(&all, "resourcepack", "1.21.11", Some("b")).map(|v| v.id), None);
+        // a newer build picked by hand is never "updated" back
+        assert_eq!(update_for(&all, "resourcepack", "1.21.11", Some("c")).map(|v| v.id), None);
+        assert_eq!(update_for(&all, "resourcepack", "26.2", Some("a")).map(|v| v.id), Some("c".into()));
+        // nothing made for this version: left alone
+        assert_eq!(update_for(&all, "resourcepack", "1.8.9", Some("a")).map(|v| v.id), None);
+    }
+
+    #[test]
+    fn shader_update_stays_on_the_installed_loader() {
+        let all = [
+            v("iris1", "2026-01-01", &["1.21.11"], &["iris", "optifine"]),
+            v("canvas", "2026-03-01", &["1.21.11"], &["canvas"]),
+            v("iris2", "2026-02-01", &["1.21.11"], &["iris"]),
+        ];
+        assert_eq!(update_for(&all, "shader", "1.21.11", Some("iris1")).map(|v| v.id), Some("iris2".into()));
+        // an installed build the list doesn't know: any loader
+        assert_eq!(update_for(&all, "shader", "1.21.11", Some("gone")).map(|v| v.id), Some("canvas".into()));
+    }
+
+    #[test]
+    fn mod_update_is_the_newest_of_the_filtered_list() {
+        // the mod list arrives filtered by the API: its game_versions aren't looked at again
+        let all = [v("a", "2026-01-01", &["1.21.10"], &["fabric"]), v("b", "2026-02-01", &["1.21.10"], &["fabric"])];
+        assert_eq!(update_for(&all, "mod", "1.21.11", Some("a")).map(|v| v.id), Some("b".into()));
+        assert_eq!(update_for(&all, "mod", "1.21.11", Some("b")).map(|v| v.id), None);
+        assert_eq!(update_for(&all, "mod", "1.21.11", None).map(|v| v.id), Some("b".into()));
+        assert_eq!(update_for(&[], "mod", "1.21.11", Some("a")).map(|v| v.id), None);
+    }
 }

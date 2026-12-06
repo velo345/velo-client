@@ -6,7 +6,7 @@ use crate::version::GameVersion;
 use std::io;
 use std::path::Path;
 
-fn lines(file: &Path) -> io::Result<Vec<String>> {
+pub(crate) fn lines(file: &Path) -> io::Result<Vec<String>> {
     match std::fs::read_to_string(file) {
         Ok(text) => Ok(text.lines().map(str::to_string).collect()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -15,7 +15,7 @@ fn lines(file: &Path) -> io::Result<Vec<String>> {
 }
 
 /// Writes next to options.txt and renames over it; every line ends with a newline, as Java's `Files.write` does.
-fn write_lines(file: &Path, lines: &[String]) -> io::Result<()> {
+pub(crate) fn write_lines(file: &Path, lines: &[String]) -> io::Result<()> {
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }

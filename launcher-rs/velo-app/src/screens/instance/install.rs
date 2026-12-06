@@ -66,6 +66,8 @@ fn download_and_record_once(
             std::fs::rename(&old_file, backups.join(old))?;
         }
         let _ = installed_assets::forget(env, instance_id, kind, old);
+        // the game knows packs by file name: the new file takes the old one's place (on, and where it was in the order)
+        velo_core::pack_refs::renamed(&env.instance_dir(instance_id), kind, old, &file.filename);
     }
     Ok(())
 }

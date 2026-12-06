@@ -635,7 +635,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
                         };
                         install::download_and_record_alert(&env, &id, kind, &folder, newest, asset.filename.as_deref(), &sink);
                         // what was just installed is the newest one: the refresh needn't ask Modrinth again
-                        let key = cache_key(&id, &mc, kind, asset.project_id.as_deref().unwrap_or(""));
+                        let key = cache_key(&id, &mc, kind, asset.project_id.as_deref().unwrap_or(""), Some(&newest.id));
                         let newest = newest.clone();
                         handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |_| {
                             LATEST_CACHE.with(|c| c.borrow_mut().insert(key, (Some(newest), Instant::now())));
@@ -721,8 +721,9 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     (layered, refresh)
 }
 
-fn cache_key(id: &str, mc: &str, kind: Kind, project: &str) -> String {
-    format!("{id}|{mc}|{kind:?}|{project}")
+/// Per installed build: what counts as an update depends on it (a pack never goes back to an older build).
+fn cache_key(id: &str, mc: &str, kind: Kind, project: &str, installed: Option<&str>) -> String {
+    format!("{id}|{mc}|{kind:?}|{project}|{}", installed.unwrap_or(""))
 }
 
 /// Re-applies a pixel scroll offset once the rebuilt rows have been laid out.
@@ -1197,7 +1198,8 @@ fn auto_identify(ui: &mut Ui, pack: &Rc<Pack>, files: Vec<PathBuf>, refresh: Ref
 fn check_for_update(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, badge: NodeId, progress: NodeId, refresh: Refresh, updates: &Rc<Updates>) {
     let Some(project) = asset.project_id.clone() else { return };
     let (kind, mc, id) = (pack.kind, data::version_of(&pack.instance).to_string(), data::id_of(&pack.instance).to_string());
-    let key = cache_key(&id, &mc, kind, &project);
+    let installed = asset.version_id.clone();
+    let key = cache_key(&id, &mc, kind, &project, installed.as_deref());
     let apply: Rc<dyn Fn(&mut Ui, Option<ProjectVersion>)> = {
         let (pack, asset, updates) = (pack.clone(), asset.clone(), updates.clone());
         Rc::new(move |ui, newest| {
@@ -1242,7 +1244,7 @@ fn check_for_update(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, badge:
         ui,
         move || {
             let versions = modrinth::versions(&project, Some(&mc), kind.modrinth_project_type(), "fabric").unwrap_or_default();
-            versions.into_iter().max_by(|a, b| a.date_published.cmp(&b.date_published))
+            modrinth::update_for(&versions, kind.modrinth_project_type(), &mc, installed.as_deref())
         },
         move |ui, newest| {
             LATEST_CACHE.with(|c| c.borrow_mut().insert(key, (newest.clone(), Instant::now())));

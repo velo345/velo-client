@@ -26,6 +26,7 @@ pub mod mods;
 pub mod natives;
 pub mod options;
 pub mod os;
+pub mod pack_refs;
 pub mod paths;
 pub mod rules;
 pub mod runtime;
