@@ -764,7 +764,7 @@
 			"id": "aura_payday",
 			"type": "aura",
 			"name": "Payday",
-			"description": "Banknotes flutter down around you and circle you in two bands while wrapped bundles of cash tumble past - all in chunky pixel art.",
+			"description": "Banknotes flutter down around you, turning over as they fall, while a few more wind round you - chunky pixel bills, nothing else.",
 			"price": 2100,
 			"status": "testing",
 			"collection": "auras",
@@ -808,7 +808,7 @@
 			"id": "aura_runes",
 			"type": "aura",
 			"name": "Arcane Runes",
-			"description": "Glowing rune blocks circle you while runes stream in from all around and a rune circle lights up at your feet, sign after sign.",
+			"description": "Four runes circle you at chest height, motes of light stream in from all around and a rune circle lights up at your feet, sign after sign.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
@@ -4372,23 +4372,6 @@
 			}
 		},
 		{
-			"id": "wings_wyvern",
-			"type": "wings",
-			"name": "Wyvern Wings",
-			"description": "Moss-green skin on four dark fingers, a horn on the elbow and one on the wrist.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#8fd04a",
-			"style": "bat",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/wyvern.vmesh",
-				"texture": "wings/wyvern.png",
-				"preview": "wings/wyvern_preview.png"
-			}
-		},
-		{
 			"id": "wear_viking_helmet",
 			"rev": 1,
 			"hash": "7c49f16a8bbbb642",
@@ -4930,6 +4913,23 @@
 			"accent": "#4dc3ff",
 			"files": {
 				"anim": "emotes/hero_jump.vemote.json"
+			}
+		},
+		{
+			"id": "wings_wyvern",
+			"type": "wings",
+			"name": "Wyvern Wings",
+			"description": "Moss-green skin on four dark fingers, a horn on the elbow and one on the wrist.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#8fd04a",
+			"style": "bat",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/wyvern.vmesh",
+				"texture": "wings/wyvern.png",
+				"preview": "wings/wyvern_preview.png"
 			}
 		},
 		{
