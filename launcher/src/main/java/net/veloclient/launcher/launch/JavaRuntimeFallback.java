@@ -51,7 +51,11 @@ public final class JavaRuntimeFallback {
 	public static Path ensureAvailable() throws IOException {
 		boolean isWindows = OsRules.currentOsName().equals("windows");
 		String exeName = isWindows ? "java.exe" : "java";
-		Path cachedRuntimeDir = VeloPaths.sharedRoot().resolve("java-runtime");
+		// One folder per launcher version: the folder is shared by the normal and the Tester launcher (sharedRoot), and with
+		// a single "java-runtime" each re-cloned it over the other's version - failing on Windows while the other's game ran
+		// from it ("lib\\modules ... used by another process", 2026-12-06 report).
+		Path runtimesDir = VeloPaths.sharedRoot().resolve("java-runtime");
+		Path cachedRuntimeDir = runtimesDir.resolve("v" + AppVersion.VERSION.replaceAll("[^A-Za-z0-9._-]", "_"));
 		Path cachedJava = cachedRuntimeDir.resolve("bin").resolve(exeName);
 		Path versionMarker = cachedRuntimeDir.resolve(VERSION_MARKER_FILE);
 		Path cachedJavaw = cachedRuntimeDir.resolve("bin").resolve("javaw.exe");
@@ -64,7 +68,17 @@ public final class JavaRuntimeFallback {
 		// Either never cached, or cached by a launcher version other than
 		// this one - wipe and re-clone rather than risk mixing an old
 		// runtime image with whatever this version now needs.
-		deleteRecursively(cachedRuntimeDir);
+		try {
+			deleteRecursively(cachedRuntimeDir);
+		} catch (IOException locked) {
+			// Something hidden still runs from a half-built copy (Instant Play's parked game, the other launcher):
+			// build a fresh one next to it instead of failing Play.
+			cachedRuntimeDir = runtimesDir.resolve(cachedRuntimeDir.getFileName() + "-" + System.currentTimeMillis());
+			cachedJava = cachedRuntimeDir.resolve("bin").resolve(exeName);
+			versionMarker = cachedRuntimeDir.resolve(VERSION_MARKER_FILE);
+			cachedJavaw = cachedRuntimeDir.resolve("bin").resolve("javaw.exe");
+		}
+		cleanOldRuntimes(runtimesDir, cachedRuntimeDir);
 
 		// "java" needs its whole runtime tree alongside it (lib/, the linked
 		// module image, ...) - the running app's own java.home already has
@@ -104,6 +118,37 @@ public final class JavaRuntimeFallback {
 			return Files.readString(marker, StandardCharsets.UTF_8).strip();
 		} catch (IOException e) {
 			return "";
+		}
+	}
+
+	/**
+	 * Best effort: other versions' runtimes (and the pre-1.6.3 flat layout, files right in java-runtime/) go away unless a
+	 * running game still holds them - then they stay until a later start.
+	 */
+	private static void cleanOldRuntimes(Path runtimesDir, Path keep) {
+		try (var entries = Files.list(runtimesDir)) {
+			for (Path entry : entries.toList()) {
+				boolean versionDir = Files.isDirectory(entry) && entry.getFileName().toString().startsWith("v");
+				if (entry.equals(keep) || versionDir && isRecent(entry)) {
+					continue;
+				}
+				try {
+					deleteRecursively(entry);
+				} catch (IOException ignored) {
+					// In use (a game of the other launcher runs from it) - next time.
+				}
+			}
+		} catch (IOException ignored) {
+			// No folder yet.
+		}
+	}
+
+	/** Runtimes used in the last two weeks stay: the other launcher (normal / Tester) may be on that version. */
+	private static boolean isRecent(Path dir) {
+		try {
+			return Files.getLastModifiedTime(dir).toMillis() > System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000;
+		} catch (IOException e) {
+			return false;
 		}
 	}
 
