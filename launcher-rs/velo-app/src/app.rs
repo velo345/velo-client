@@ -50,6 +50,11 @@ struct State {
     nav_direction: i32,
     current_page: Option<Rc<dyn Fn(&mut Ui)>>,
     page_node: Option<NodeId>,
+    /// Which page function is on show (0 = a page built from a closure) and which one `page_node` was built by.
+    current_page_id: usize,
+    content_page_id: usize,
+    /// The next build of the same page starts at the top (another tab of it was picked).
+    scroll_fresh: bool,
     leaving: Option<(NodeId, Option<AnimationId>)>,
     home: Option<HomeNodes>,
     home_profile_index: usize,
@@ -195,12 +200,21 @@ impl App {
 
     /// `currentPage = this::showX`.
     pub fn set_current_page(&self, page: Page) {
-        self.state.borrow_mut().current_page = Some(Rc::new(move |ui| page(&app(), ui)));
+        let mut s = self.state.borrow_mut();
+        s.current_page = Some(Rc::new(move |ui| page(&app(), ui)));
+        s.current_page_id = page as usize;
     }
 
     /// A page that needs an argument (a post, a running game).
+    /// The next build of the page on show starts at the top instead of where the last one was scrolled to.
+    pub fn scroll_from_top_once(&self) {
+        self.state.borrow_mut().scroll_fresh = true;
+    }
+
     pub fn set_current_page_with(&self, page: Rc<dyn Fn(&mut Ui)>) {
-        self.state.borrow_mut().current_page = Some(page);
+        let mut s = self.state.borrow_mut();
+        s.current_page = Some(page);
+        s.current_page_id = 0;
     }
 
     /// The page on screen right now, to ask later "still the same page?" (Java compares `currentPage` with what it was).
@@ -364,8 +378,19 @@ impl App {
         if page != "home" {
             screens::home::arcade::left_home(ui);
         }
-        let rebuilt = crate::shell::scroll_keeper::same_page(ui, previous, node);
-        let scroll = previous.filter(|_| rebuilt).map(|p| crate::shell::scroll_keeper::capture(ui, p));
+        // the same page built again keeps its scroll position: by its first label (Java), or - for the pages whose
+        // title can change between builds (a count, a name) - by being built by the same page function again
+        let again = previous.is_some() && {
+            let s = self.state.borrow();
+            s.current_page_id != 0 && s.current_page_id == s.content_page_id
+        } && previous.is_some_and(|p| crate::shell::scroll_keeper::pane_count(ui, p) == crate::shell::scroll_keeper::pane_count(ui, node));
+        let rebuilt = again || crate::shell::scroll_keeper::same_page(ui, previous, node);
+        {
+            let mut s = self.state.borrow_mut();
+            s.content_page_id = s.current_page_id;
+        }
+        let fresh = std::mem::take(&mut self.state.borrow_mut().scroll_fresh);
+        let scroll = previous.filter(|_| rebuilt).map(|p| if fresh { Vec::new() } else { crate::shell::scroll_keeper::capture(ui, p) });
         self.state.borrow_mut().page_node = Some(node);
         if previous.is_none() || rebuilt {
             // `rebuild` frees what was there (a page that is only faded out keeps its parts until then)

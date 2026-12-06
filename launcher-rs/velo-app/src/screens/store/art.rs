@@ -536,9 +536,8 @@ pub fn wear_tile(ui: &mut Ui, kind: &wear::WearType, on_click: impl Fn(&mut Ui) 
     let id = kind.item_id();
     let wearing = wear::equipped(&app().env, &kind.slot).as_deref() == Some(kind.id.as_str());
     let state = state_of(wearing, wear::owns(&kind.id), kind.in_store);
-    let slot = wear::SLOTS.iter().position(|s| *s == kind.slot).unwrap_or(0);
     let art = wear_art(ui, kind, 210.0);
-    make(ui, art, Spec { accent: &kind.accent, kind: wear::SLOT_NAMES[slot], name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
+    make(ui, art, Spec { accent: &kind.accent, kind: kind.category(), name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click)
 }
 
 /// A pet: its still picture, and its turntable while the tile is hovered.

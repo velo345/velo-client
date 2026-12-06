@@ -116,6 +116,8 @@ fn rebuild(ui: &mut Ui) {
 
 fn go(ui: &mut Ui, p: Page) {
     set_page(p);
+    // another tab: its list starts at the top
+    app().scroll_from_top_once();
     rebuild(ui);
 }
 
@@ -901,20 +903,24 @@ fn build_wear(ui: &mut Ui, body: NodeId, head: bool) {
     // one section per slot
     let mut first = true;
     for (s, slot) in wear::SLOTS.iter().enumerate() {
-        let items: Vec<_> = all.iter().filter(|w| w.slot == *slot).collect();
-        if items.is_empty() {
-            continue;
+        // Hands: the watches, then the hand effects as a section of their own
+        let parts: &[(&str, bool)] = if *slot == "wrist" { &[(wear::SLOT_NAMES[s], false), (wear::HAND_FX_NAME, true)] } else { &[(wear::SLOT_NAMES[s], false)] };
+        for (name, fx) in parts {
+            let items: Vec<_> = all.iter().filter(|w| w.slot == *slot && (*slot != "wrist" || w.is_fx() == *fx)).collect();
+            if items.is_empty() {
+                continue;
+            }
+            let grid = tiles::grid(ui, 200.0, 16.0);
+            let cells = cells(items.into_iter().cloned(), |ui, item| {
+                let again = item.clone();
+                art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again))
+            });
+            kit::fill(ui, grid, cells, 24);
+            let sub = first.then_some("One per slot, all worn at once \u{b7} recolour most of them");
+            first = false;
+            let node = section(ui, name, sub, None, grid);
+            ui.add(body, node);
         }
-        let grid = tiles::grid(ui, 200.0, 16.0);
-        let cells = cells(items.into_iter().cloned(), |ui, item| {
-            let again = item.clone();
-            art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again))
-        });
-        kit::fill(ui, grid, cells, 24);
-        let sub = first.then_some("One per slot, all worn at once \u{b7} recolour most of them");
-        first = false;
-        let node = section(ui, wear::SLOT_NAMES[s], sub, None, grid);
-        ui.add(body, node);
     }
 }
 

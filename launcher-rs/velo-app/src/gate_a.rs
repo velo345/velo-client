@@ -210,6 +210,28 @@ fn act(ui: &mut Ui, win: WindowId, action: &str) {
         return;
     }
     let Some((kind, want)) = action.split_once(':') else { return };
+    // wheel:x,y,dy - one wheel notch(es) at a scene point (dy < 0 scrolls down); scrolls: prints every scroll pane's value
+    if kind == "wheel" {
+        let v: Vec<f64> = want.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+        if let [x, y, dy] = v[..] {
+            ui.pointer_moved(win, Some((x, y)));
+            ui.pointer_scroll_with(win, 0.0, dy, Modifiers::default(), false);
+        }
+        return;
+    }
+    if kind == "scrolls" {
+        let (nodes, ids) = ui.dump_bounds_ids(win);
+        let mut line = String::new();
+        for (n, id) in nodes.as_array().into_iter().flatten().zip(ids) {
+            if n["t"].as_str() == Some("ScrollPane") && n["v"].as_bool() == Some(true) {
+                line.push_str(&format!(" [{} {:?} h={} v={:.3}]", n["p"].as_str().unwrap_or(""), id, n["h"], ui.vvalue(id)));
+            }
+        }
+        // where the first cell really is (a value that isn't drawn would show here)
+        let first = nodes.as_array().into_iter().flatten().find(|n| n["c"].as_array().is_some_and(|c| c.iter().any(|c| c.as_str().is_some_and(|c| c.starts_with("locker-cell")))));
+        eprintln!("gate scrolls {want}:{line} first cell y={}", first.map_or(String::from("-"), |n| n["y"].to_string()));
+        return;
+    }
     if kind == "dlg" {
         crate::gate_dialogs::open(ui, want);
         return;

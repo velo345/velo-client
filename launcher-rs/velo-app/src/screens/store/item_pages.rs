@@ -1186,7 +1186,10 @@ pub fn wear_placement(ui: &mut Ui, kind: &wear::WearType) -> NodeId {
 }
 
 pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
-    wear::set_preview(&kind.slot, Some(&kind.id));
+    // a hand or foot effect has no model to try on: its picture shows what it looks like
+    if !kind.is_fx() {
+        wear::set_preview(&kind.slot, Some(&kind.id));
+    }
     let stage = kit::stage(ui, 420.0, 480.0);
     ui.add_class(stage, "showcase-stage");
     ui.set_style(stage, "-fx-background-color: transparent; -fx-border-color: transparent;");
@@ -1200,13 +1203,18 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
         }
     });
     let back = kind.slot == "back";
-    cosmetic_ui::skin(ui, app_.session(), move |ui, skin| {
-        let Some(skin) = skin.filter(|_| ui.exists(stage)) else { return };
-        let options = skin3d::Options { cape: None, interactive: true, initial_yaw: if back { 160.0 } else { 25.0 }, auto_spin: true, decorate: None };
-        if let Some(viewer) = skin3d::create_viewer_with(ui, &skin.png_bytes, skin.slim, options) {
-            ui.rebuild(stage, &[viewer]);
-        }
-    });
+    if kind.is_fx() {
+        let picture = art::wear_art(ui, kind, 400.0);
+        ui.rebuild(stage, &[picture]);
+    } else {
+        cosmetic_ui::skin(ui, app_.session(), move |ui, skin| {
+            let Some(skin) = skin.filter(|_| ui.exists(stage)) else { return };
+            let options = skin3d::Options { cape: None, interactive: true, initial_yaw: if back { 160.0 } else { 25.0 }, auto_spin: true, decorate: None };
+            if let Some(viewer) = skin3d::create_viewer_with(ui, &skin.png_bytes, skin.slim, options) {
+                ui.rebuild(stage, &[viewer]);
+            }
+        });
+    }
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
     let (owned, equipped, equip) = (kind.id.clone(), (kind.slot.clone(), kind.id.clone()), (kind.slot.clone(), kind.id.clone()));
@@ -1235,8 +1243,7 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
         let placement = wear_placement(ui, kind);
         ui.add(extra, placement);
     }
-    let slot = wear::SLOTS.iter().position(|s| *s == kind.slot).unwrap_or(0);
-    let crumb = format!("{} \u{b7} {}", wear::group_name(&kind.slot), wear::SLOT_NAMES[slot]);
+    let crumb = format!("{} \u{b7} {}", wear::group_name(&kind.slot), kind.category());
     let page = item_page(
         ui,
         PageSpec {
@@ -1250,7 +1257,13 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
             description: &kind.description,
             bullets: vec![
                 "One per slot - wear a hat, glasses, a chain, a watch, shoes and a backpack at once".into(),
-                if kind.tintable() { "Recolour it to any colour".into() } else { "Modelled in full 3D".to_string() },
+                if kind.is_fx() {
+                    "Drawn live by the game - it moves with you, recolour it to any colour".into()
+                } else if kind.tintable() {
+                    "Recolour it to any colour".into()
+                } else {
+                    "Modelled in full 3D".to_string()
+                },
                 "Seen by every Velo Client player".into(),
             ],
             extra: Some(extra),

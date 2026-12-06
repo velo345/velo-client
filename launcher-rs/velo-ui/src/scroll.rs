@@ -19,9 +19,10 @@ impl Custom for FixedContent {
 }
 
 /// A wheel step glides to its place, easing out: every frame the content covers the same share of the way left (time
-/// constant 40 ms: 90 % after ~95 ms, there after ~160 ms). A new notch only moves the target further, so a fast spin
-/// keeps flowing instead of jumping in 40 px steps - at any frame rate.
-const GLIDE_TAU_MS: f64 = 40.0;
+/// constant 55 ms like the in-game lists (`VeloAnim.step`, 12 * 1.5 per second): 90 % after ~125 ms, there after ~210
+/// ms). A new notch only moves the target further, so a fast spin keeps flowing instead of jumping in 40 px steps - at
+/// any frame rate.
+const GLIDE_TAU_MS: f64 = 55.0;
 
 /// A ScrollPane's (h, v values) or a ListView's (0, pixels) way to the wheel's target; kept in the node's data.
 #[derive(Default)]
@@ -310,7 +311,10 @@ impl Ui {
         // ScrollPaneSkin's viewContent: the pane itself sizes the content, this node never does
         let view_content = self.custom("StackPane", FixedContent, &[]);
         self.n_mut(view_content).internal = true;
-        let viewport = self.stack(&[view_content]);
+        // the pane places view_content (scrolled) itself: a stack layout here would move it back to the top whenever the
+        // viewport is laid out after the pane (a rebuilt page that was given its old scroll position kept the value
+        // but showed the top)
+        let viewport = self.custom("StackPane", FixedContent, &[view_content]);
         self.set_classes(viewport, &["viewport"]);
         self.n_mut(viewport).internal = true;
         self.n_mut(viewport).managed = false;

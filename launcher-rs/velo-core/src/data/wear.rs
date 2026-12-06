@@ -18,7 +18,9 @@ pub const ITEM_PREFIX: &str = "wear_";
 pub const SLOTS: [&str; 10] = ["head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "ankle", "back"];
 pub const SLOT_NAMES: [&str; 10] = ["Hats", "Ears", "Glasses", "Masks", "Headbands", "Neck", "Hands", "Shoes", "Foot FX", "Back"];
 /// Each slot's tab icon (`Icons`).
-pub const SLOT_ICONS: [&str; 10] = ["hat", "ears", "glasses", "mask", "headband", "necklace", "watch", "shoe", "shoe", "backpack"];
+pub const SLOT_ICONS: [&str; 10] = ["hat", "ears", "glasses", "mask", "headband", "necklace", "watch", "shoe", "sparkles", "backpack"];
+/// The Hands slot also holds the hand effects (`fx_<id>`): the Store and the Locker list them as their own "Hand FX".
+pub const HAND_FX_NAME: &str = "Hand FX";
 pub const MAX_OFFSET: i32 = 8;
 
 /// The slots the Store and the Locker show under Headwear; every other slot is Bodywear. Display only: ids, slots,
@@ -61,6 +63,19 @@ pub struct WearType {
 impl WearType {
     pub fn item_id(&self) -> String {
         format!("{ITEM_PREFIX}{}", self.id)
+    }
+
+    /// A hand or foot effect: no model, drawn by the game's code on the arms or legs (`fx_<id>`).
+    pub fn is_fx(&self) -> bool {
+        self.id.starts_with("fx_")
+    }
+
+    /// The category it is listed under: its slot's name, with the hand effects apart from the watches.
+    pub fn category(&self) -> &'static str {
+        if self.slot == "wrist" && self.is_fx() {
+            return HAND_FX_NAME;
+        }
+        SLOTS.iter().position(|s| *s == self.slot).map_or(SLOT_NAMES[0], |i| SLOT_NAMES[i])
     }
 
     pub fn tintable(&self) -> bool {
