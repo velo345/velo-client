@@ -1,0 +1,23 @@
+{
+	"id": "dolphin",
+	"name": "Echo the Dolphin",
+	"kind": "fly",
+	"gait": "swim",
+	"fold": -8,
+	"scale": 0.58,
+	"leg": 0,
+	"nod": 6,
+	"accent": "#5aa8e6",
+	"follow": [
+		16,
+		25,
+		-17
+	],
+	"perch": [
+		6.8,
+		24,
+		-0.4
+	],
+	"price": 2400,
+	"description": "A little block dolphin that swims through the air beside you in slow arcs, tail beating, and rests on your shoulder between dives."
+}

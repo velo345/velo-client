@@ -3604,18 +3604,18 @@
 			"rev": 1
 		},
 		{
-			"id": "pet_phoenix",
+			"id": "pet_capybara",
 			"type": "pet",
-			"name": "Kindle the Phoenix Chick",
-			"description": "A round phoenix chick with a crest of living flame and a tail that glows in the dark. Flutters after you and warms your shoulder.",
-			"price": 2400,
+			"name": "Yuzu the Capybara",
+			"description": "The calmest block capybara there is, with a tangerine balanced on its head. Ambles after you without a care and dozes on your shoulder.",
+			"price": 1900,
 			"status": "testing",
 			"collection": "pets",
-			"accent": "#ff9a2a",
+			"accent": "#f5a03a",
 			"files": {
-				"sheet": "pets/phoenix_sheet.jpg",
-				"sheet_hd": "pets/phoenix_sheet_hd.jpg",
-				"preview": "pets/phoenix_preview.jpg"
+				"sheet": "pets/capybara_sheet.jpg",
+				"sheet_hd": "pets/capybara_sheet_hd.jpg",
+				"preview": "pets/capybara_preview.jpg"
 			},
 			"rev": 1
 		},
@@ -3652,18 +3652,66 @@
 			"rev": 1
 		},
 		{
-			"id": "pet_alien",
+			"id": "pet_dolphin",
 			"type": "pet",
-			"name": "Zib the Space Gremlin",
-			"description": "A cheeky little gremlin from somewhere past the moon: fin ears, wobbly feelers, a striped tail and one proud tooth. Bounces after you and grins from your shoulder.",
+			"name": "Echo the Dolphin",
+			"description": "A little block dolphin that swims through the air beside you in slow arcs, tail beating, and rests on your shoulder between dives.",
 			"price": 2400,
 			"status": "testing",
 			"collection": "pets",
-			"accent": "#b48cf5",
+			"accent": "#5aa8e6",
 			"files": {
-				"sheet": "pets/alien_sheet.jpg",
-				"sheet_hd": "pets/alien_sheet_hd.jpg",
-				"preview": "pets/alien_preview.jpg"
+				"sheet": "pets/dolphin_sheet.jpg",
+				"sheet_hd": "pets/dolphin_sheet_hd.jpg",
+				"preview": "pets/dolphin_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_hamster",
+			"type": "pet",
+			"name": "Peanut the Hamster",
+			"description": "A round block hamster with stuffed cheeks and tiny pink feet. Scurries after you as fast as its legs allow and naps in a ball on your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#f2a94e",
+			"files": {
+				"sheet": "pets/hamster_sheet.jpg",
+				"sheet_hd": "pets/hamster_sheet_hd.jpg",
+				"preview": "pets/hamster_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_chameleon",
+			"type": "pet",
+			"name": "Kiwi the Chameleon",
+			"description": "A slow, careful block chameleon with swivel eyes, a tall crest and a curled-up tail. Creeps along after you and clings to your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#7fdc4e",
+			"files": {
+				"sheet": "pets/chameleon_sheet.jpg",
+				"sheet_hd": "pets/chameleon_sheet_hd.jpg",
+				"preview": "pets/chameleon_preview.jpg"
+			},
+			"rev": 1
+		},
+		{
+			"id": "pet_seal",
+			"type": "pet",
+			"name": "Mochi the Seal Pup",
+			"description": "A fluffy white block seal pup with big dark eyes. Flops along behind you on its flippers and curls up on your shoulder.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "pets",
+			"accent": "#bfe3ff",
+			"files": {
+				"sheet": "pets/seal_sheet.jpg",
+				"sheet_hd": "pets/seal_sheet_hd.jpg",
+				"preview": "pets/seal_preview.jpg"
 			},
 			"rev": 1
 		},

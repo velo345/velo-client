@@ -43,10 +43,13 @@ const EVERY: &[Pet] = &[
     Pet { id: "frog", name: "Puddle the Frog", accent: "#7ddc4a" },
     Pet { id: "turtle", name: "Moss the Turtle", accent: "#6fcf6a" },
     Pet { id: "bee", name: "Bizzy the Bee", accent: "#ffcc33" },
-    Pet { id: "phoenix", name: "Kindle the Phoenix Chick", accent: "#ff9a2a" },
+    Pet { id: "capybara", name: "Yuzu the Capybara", accent: "#f5a03a" },
     Pet { id: "drone", name: "Bolt the Helper Drone", accent: "#4de8ff" },
     Pet { id: "salamander", name: "Nixie the Salamander", accent: "#ff7f92" },
-    Pet { id: "alien", name: "Zib the Space Gremlin", accent: "#b48cf5" },
+    Pet { id: "dolphin", name: "Echo the Dolphin", accent: "#5aa8e6" },
+    Pet { id: "hamster", name: "Peanut the Hamster", accent: "#f2a94e" },
+    Pet { id: "chameleon", name: "Kiwi the Chameleon", accent: "#7fdc4e" },
+    Pet { id: "seal", name: "Mochi the Seal Pup", accent: "#bfe3ff" },
 ];
 
 /// The local month, 1-12.

@@ -1,0 +1,23 @@
+{
+	"id": "capybara",
+	"name": "Yuzu the Capybara",
+	"kind": "walk",
+	"gait": "walk",
+	"scale": 0.6,
+	"leg": 2,
+	"stride": 26,
+	"nod": 14,
+	"accent": "#f5a03a",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "The calmest block capybara there is, with a tangerine balanced on its head. Ambles after you without a care and dozes on your shoulder."
+}

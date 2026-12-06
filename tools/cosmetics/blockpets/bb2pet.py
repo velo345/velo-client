@@ -6,7 +6,8 @@ game loads: server/cosmetics-seed/assets/pets/<id>.json.gz + textures/pets/<id>_
 
 Reads the groups (bones), cubes (with their own turn and per-face UVs) and the embedded textures back out of the file -
 so moving a cube, repainting the texture or re-mapping a face in Blockbench is all it takes - and bakes the eight clips
-of anim.py at 30 fps for the bones the model has (see <id>.pet.json for the numbers the animator reads). Bone names are
+(the pet's own acting from species.py on the shared layers of anim.py) at 30 fps, with their effect sprites, for the
+bones the model has (see <id>.pet.json for the numbers the animator reads). Bone names are
 what ties a model to its animation: keep them when editing. Cubes named lid* are the closed eyes (shown while blinking)."""
 import base64
 import gzip
@@ -21,6 +22,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import anim  # noqa: E402
+import species  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -156,7 +158,7 @@ def convert(pet_id, models=HERE / "models", out=ASSETS, quiet=False):
         if isinstance(top, dict):
             walk(top, -1, np.zeros(3))
     bones = {n: i for i, n in enumerate(names) if nodes[i]["type"] == "bone"}
-    animator = anim.Animator(meta, bones)
+    animator = species.animator(meta, bones)
     scale = float(meta.get("scale", 0.6))
 
     def channel(rows, width):
@@ -168,11 +170,23 @@ def convert(pet_id, models=HERE / "models", out=ASSETS, quiet=False):
     clips = {}
     for name in anim.LENGTH:
         frames, fn = animator.clip(name)
+        animator.now = name
         root_p, root_q = [], []
         per_node = [([], [], []) for _ in nodes]
         blinks = []
+        sprite_rows, sprite_counts = [], []
         for f in range(frames):
+            animator.fx = []
             pos, ypr, pose, blink = fn(f / anim.FPS)
+            # effects: points on the pet go through its "pet" bone and the root into the clip's space
+            root_m = tr(pos) @ turn(ypr) @ sc((scale, scale, scale))
+            if "pet" in pose:
+                r, t, _ = pose["pet"]
+                root_m = root_m @ tr(t) @ turn(r)
+            for kind, at, size, opacity, rgb, space in animator.fx:
+                q = np.array(at, float) if space == "frame" else (root_m @ np.array([at[0], at[1], at[2], 1.0]))[:3]
+                sprite_rows += [kind, *(int(round(v * 8)) for v in q), int(round(size * 100)), int(round(opacity * 1000)), *rgb]
+            sprite_counts.append(len(animator.fx))
             root_p.append(pos)
             root_q.append(quat(turn(ypr)))
             blinks.append(1 if blink else 0)
@@ -198,6 +212,9 @@ def convert(pet_id, models=HERE / "models", out=ASSETS, quiet=False):
             if i in lids:
                 ch["v"] = blinks if any(b != blinks[0] for b in blinks) else [blinks[0]]
             clip["nodes"].append(ch)
+        if sprite_rows:
+            raw = np.clip(np.array(sprite_rows), -32768, 32767).astype("<i2").tobytes()
+            clip["sprites"] = {"data": base64.b64encode(raw).decode(), "counts": sprite_counts}
         clips[name] = clip
 
     textures = [f"textures/pets/{pet_id}_0.png"]
@@ -212,7 +229,7 @@ def convert(pet_id, models=HERE / "models", out=ASSETS, quiet=False):
             "follow": meta["follow"], "perch": meta["perch"], "hoverY": 0, "fps": anim.FPS, "pixel": True, "nodes": nodes,
             "materials": [{"color": 0, "emissive": emissive, "emissiveIntensity": float(meta.get("glow", 1.6)), "opacity": 1, "transparent": False,
                            "alphaTest": 0.5, "doubleSide": False, "skin": False}],
-            "textures": textures, "sprites": [], "clips": clips}
+            "textures": textures, "sprites": anim.SPRITES, "clips": clips}
     (out / "pets").mkdir(parents=True, exist_ok=True)
     raw = json.dumps(data, separators=(",", ":")).encode()
     with open(out / "pets" / f"{pet_id}.json.gz", "wb") as fh:

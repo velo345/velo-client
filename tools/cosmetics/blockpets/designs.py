@@ -1,4 +1,4 @@
-"""The block pets: ten small companions built Blockbench-style from a handful of clean cuboids, big heads on small
+"""The block pets: small companions built Blockbench-style from a handful of clean cuboids, big heads on small
 bodies, each with a hand-placed pixel face on shaded block skins (model.py). Every function returns a model.Pet; the
 numbers in its meta are what anim.py and the game read (kind, gait, scale, where it follows and perches).
 
@@ -160,6 +160,8 @@ def frog():
     for side, x0 in ((1, 1.5), (-1, -4.5)):
         lid = p.cube("lid" + ("R" if side > 0 else "L"), "head", (x0, 6, 4.5), (x0 + 3, 9, 4.65), G, grain=0)
         lid.clear("BRLUD").flat("F").art("F", 0, 2, ["KKK"], {"K": "#2c6e30"})
+    p.bone("throat", "body", (0, 1.2, 3.2))   # the croak: swells out of the chin
+    p.cube("throat", "throat", (-2.5, 1.2, 1.9), (2.5, 3.2, 3.9), Y, grain=0)
     p.bone("legFR", "pet", (3.5, 1.5, 3))
     p.bone("legFL", "pet", (-3.5, 1.5, 3))
     p.bone("legBR", "pet", (4.5, 3, -2))
@@ -278,40 +280,31 @@ def dragon():
     return p
 
 
-# ---------------------------------------------------------------- phoenix
+# ---------------------------------------------------------------- capybara
 
-def phoenix():
-    p = Pet("phoenix", "Kindle the Phoenix Chick", kind="fly", gait="fly", flap=38, fold=-12, scale=0.58, leg=1, lean=12, glow=1.5, accent="#ff9a2a",
-            follow=[16, 25, -17], perch=[6.6, 24, -0.4], price=2400,
-            description="A round phoenix chick with a crest of living flame and a tail that glows in the dark. Flutters after you and warms your shoulder.")
-    R, Y, F1, F2, BK = "#f0562a", "#ffc94a", "#ffe46b", "#ff9a1f", "#f4a824"
-    p.bone("body", "pet", (0, 1, 0))
-    p.bone("wingR", "body", (3.5, 6.5, 0))
-    p.bone("wingL", "body", (-3.5, 6.5, 0))
-    p.bone("crest", "body", (0, 8, 1))
-    p.bone("tail", "body", (0, 4, -3.5))
-    body = p.cube("body", "body", (-3.5, 1, -3.5), (3.5, 8, 3.5), R)
-    body.art("F", 1, 2, ["YYYYY", "YYYYY", "YYYYY", "YYYYY", ".YYY."], {"Y": ramp(Y)}).fill("D", Y)
-    body.art("F", 1, 4, ["H...H"], {"H": BLUSH})
-    eyes(p, body, (-3.5, 1, -3.5), (3.5, 8, 3.5), 1, 2, Y, bone="body")
-    beak = p.cube("beak", "body", (-1, 3.5, 3.5), (1, 5, 5), BK, grain=0)
-    beak.art("F", 0, 1, ["DD"], {"D": -1})
-    for i, (x, hgt, col) in enumerate(((-1.5, 2, F2), (-0.5, 4, F1), (0.5, 2.5, F2))):
-        c = p.cube(f"crest{i}", "crest", (x, 8, 0.5), (x + 1, 8 + hgt, 1.5), col, grain=0)
-        c.art("F", 0, 0, ["T"], {"T": "#fff6c2"}).art("B", 0, 0, ["T"], {"T": "#fff6c2"}).glow_fill("*", 210)
-
-    def wing(s):
-        s.art("R", 0, 2, ["OOOO.", ".YOY."], {"O": ramp(F2), "Y": ramp(F1)})
-        s.fill("D", F2)
-    p.pair("wing", "wing", (3.5, 2.5, -2.5), (4.5, 6.5, 2.5), R, paint=wing, grain=0)
-    for i, (rz_, ln, col) in enumerate(((0, 6, F1), (28, 5, F2), (-28, 5, F2))):
-        f = p.cube(f"tail{i}", "tail", (-1, 3.5, -3.5 - ln), (1, 4.5, -3.5), col, rot=(24, rz_, 0), origin=(0, 4, -3.5), grain=0)
-        f.art("U", 0, 0, ["TT", "TT"], {"T": "#fff6c2"}).art("D", 0, ln - 2, ["TT", "TT"], {"T": "#fff6c2"}).art("B", 0, 0, ["TT"], {"T": "#fff6c2"})
-        f.fill("U", R, None, ln - 1, None, None).fill("D", R, None, 0, None, 1)
-        f.glow_fill("*", 200)
-    p.bone("legFR", "pet", (1.5, 1, 0.5))
-    p.bone("legFL", "pet", (-1.5, 1, 0.5))
-    p.pair("legF", "legF", (1, 0, 0), (2, 1, 2), BK, grain=0)
+def capybara():
+    p = Pet("capybara", "Yuzu the Capybara", kind="walk", gait="walk", scale=0.6, leg=2, stride=26, nod=14, accent="#f5a03a",
+            follow=[15, 0, -16], perch=[6.6, 24, -0.4], price=1900,
+            description="The calmest block capybara there is, with a tangerine balanced on its head. Ambles after you without a care and dozes on your shoulder.")
+    B, D, N, O, G = "#a87445", "#7d5232", "#33201a", "#ff9a2e", "#5fbf4a"
+    p.bone("body", "pet", (0, 2, 0))
+    p.bone("head", "body", (0, 7, 2.5))
+    p.bone("earR", "head", (2.5, 12, 4))
+    p.bone("earL", "head", (-2.5, 12, 4))
+    body = p.cube("body", "body", (-3.5, 2, -5), (3.5, 8, 3), B)
+    body.fill("D", D).shade("B", -1)
+    head = p.cube("head", "head", (-3.5, 6, 2), (3.5, 12, 9), B)
+    head.fill("F", D, 1, 3, 6, None)                       # the big square muzzle
+    head.art("F", 2, 3, ["K.K"], {"K": N}).art("F", 3, 5, ["K"], {"K": N})
+    head.art("F", 0, 4, ["H"], {"H": BLUSH}).art("F", 6, 4, ["H"], {"H": BLUSH})
+    head.sides(0, 3, ["DD", "DD", "DD"], {"D": ramp(D)})
+    eyes(p, head, (-3.5, 6, 2), (3.5, 12, 9), 1, 1, B, rows=("K", "K"))
+    p.pair("ear", "ear", (2, 12, 3.5), (3, 13, 4.5), D, grain=0)
+    p.bone("fruit", "head", (0, 12, 5.5))
+    fruit = p.cube("tangerine", "fruit", (-1.5, 12, 4), (1.5, 14, 7), O, grain=0)
+    fruit.art("U", 1, 1, ["D"], {"D": -1})
+    p.cube("leaf", "fruit", (-0.5, 14, 5), (1.5, 14.5, 6), G, grain=0)
+    legs(p, 1.5, 2.5, -2.5, (2, 2), 2, D)
     return p
 
 
@@ -384,45 +377,121 @@ def salamander():
     return p
 
 
-# ---------------------------------------------------------------- alien
+# ---------------------------------------------------------------- dolphin
 
-def alien():
-    p = Pet("alien", "Zib the Space Gremlin", kind="walk", gait="hop", scale=0.6, leg=2, hop=2.6, wag=20, idlehop=1.6, accent="#b48cf5",
-            follow=[15, 0, -16], perch=[6.5, 24, -0.4], price=2400,
-            description="A cheeky little gremlin from somewhere past the moon: fin ears, wobbly feelers, a striped tail and one proud tooth. Bounces after you and grins from your shoulder.")
-    L, C, T, D = "#b48cf5", "#f1e6ff", "#3fd8c2", "#6f4cc4"
-    p.bone("body", "pet", (0, 2, 0))
-    p.bone("head", "body", (0, 6, 0.5))
-    p.bone("earR", "head", (4, 10, 2))
-    p.bone("earL", "head", (-4, 10, 2))
-    p.bone("antR", "head", (2, 13, 2))
-    p.bone("antL", "head", (-2, 13, 2))
-    p.bone("tail", "body", (0, 3.5, -2))
-    p.bone("tail2", "tail", (0, 4.5, -5))
-    body = p.cube("body", "body", (-2.5, 2, -2), (2.5, 6, 2), L)
-    body.fill("F", C, 1, 1, 4, None).fill("D", C)
-    head = p.cube("head", "head", (-4, 6, -2), (4, 13, 4), L)
-    head.art("F", 2, 5, ["KKKK", ".W.."], {"K": "#4a2f8f", "W": W})   # the grin and its one tooth
-    head.art("F", 0, 5, ["H"], {"H": BLUSH}).art("F", 7, 5, ["H"], {"H": BLUSH})
-    head.art("U", 2, 1, ["D..D", "....", ".DD."], {"D": ramp(D)})
-    head.art("B", 2, 1, ["DDDD", ".DD."], {"D": ramp(D)})
-    eyes(p, head, (-4, 6, -2), (4, 13, 4), 1, 1, L, rows=("WK", "KK", "KT"), pal={"T": T})
-
-    def fin(s):
-        s.art("F", 0, 0, ["LLT", "LTT", "LL."], {"L": 0, "T": ramp(T)}).art("B", 0, 0, ["TLL", "TTL", ".LL"], {"L": 0, "T": ramp(T)})
-        s.art("F", 2, 2, ["N"], {"N": None}).art("B", 0, 2, ["N"], {"N": None})
-    p.pair("ear", "ear", (4, 8.5, 1.5), (7, 11.5, 2.5), L, rot=(0, 0, 18), origin=(4, 10, 2), paint=fin, grain=0)
-    p.pair("ant", "ant", (1.5, 13, 1.5), (2.5, 15, 2.5), L, grain=0)
-    p.pair("antball", "ant", (1.25, 15, 1.25), (2.75, 16.5, 2.75), T, grain=0)
-    p.pair("arm", "body", (2.5, 3, -0.5), (3.5, 5.5, 1), L, grain=0).art("R", 0, 2, ["WW"[0:1]], {"W": W})
-    p.bone("legFR", "pet", (1.5, 2, 0.5))
-    p.bone("legFL", "pet", (-1.5, 2, 0.5))
-    p.pair("legF", "legF", (0.5, 0, -1), (2.5, 2, 2.5), L, grain=0).art("F", 0, 1, ["WW"], {"W": W})
-    tail = p.cube("tail", "tail", (-1, 2.5, -5), (1, 4.5, -2), L, rot=(20, 0, 0), origin=(0, 3.5, -2), grain=0)
-    tail.fill("RLUD", D, 1, None, 2, None).fill("U", L).fill("D", L).fill("UD", D, None, 1, None, 2)
-    t2 = p.cube("tail2", "tail2", (-1, 3.6, -8), (1, 5.6, -5), L, rot=(20, 0, 0), origin=(0, 4.6, -5), grain=0)
-    t2.fill("RL", D, 0, None, 1, None).fill("RL", T, 2, None, 3, None).fill("UD", D, None, 2, None, 3).fill("B", T).fill("U", T, None, 0, None, 1).fill("D", T, None, 2, None, 3)
+def dolphin():
+    p = Pet("dolphin", "Echo the Dolphin", kind="fly", gait="swim", fold=-8, scale=0.58, leg=0, nod=6, accent="#5aa8e6",
+            follow=[16, 25, -17], perch=[6.8, 24, -0.4], price=2400,
+            description="A little block dolphin that swims through the air beside you in slow arcs, tail beating, and rests on your shoulder between dives.")
+    B, C, D = "#5d9fd8", "#eef7ff", "#3f77b8"
+    p.bone("body", "pet", (0, 1, 0))
+    p.bone("wingR", "body", (2.5, 2.5, 1.5))
+    p.bone("wingL", "body", (-2.5, 2.5, 1.5))
+    p.bone("tail", "body", (0, 3.5, -4.5))
+    p.bone("tail2", "tail", (0, 3.5, -8))
+    body = p.cube("body", "body", (-2.5, 1, -4.5), (2.5, 6, 4.5), B)
+    body.fill("D", C).fill("RL", C, None, 3, None, None).fill("F", C, None, 3, None, None).fill("B", C, None, 3, None, None)
+    body.art("U", 2, 0, ["D", "D"], {"D": ramp(D)})   # the blowhole
+    eyes(p, body, (-2.5, 1, -4.5), (2.5, 6, 4.5), 0, 1, B, rows=("K", "K"), bone="body")
+    body.sides(1, 1, ["WK", "KK"], {"W": W, "K": K})
+    beak = p.cube("beak", "body", (-1.5, 1.5, 4.5), (1.5, 3.5, 7.5), B, grain=0)
+    beak.fill("D", C).fill("RL", C, None, 1, None, None).fill("F", C, None, 1, None, None)
+    beak.sides(0, 1, ["KK."], {"K": ramp(D)})
+    p.cube("fin", "body", (-0.5, 6, -2.5), (0.5, 8, 0.5), ramp(D), grain=0)
+    p.cube("fintip", "body", (-0.5, 8, -2.5), (0.5, 9, -1), ramp(D), grain=0)
+    p.pair("flipper", "wing", (2.5, 2, 0), (5.5, 3, 3), ramp(D), grain=0)
+    t = p.cube("tail", "tail", (-1.5, 2, -8), (1.5, 5, -4.5), B, grain=0)
+    t.fill("D", C)
+    p.cube("stock", "tail2", (-1, 2.5, -10), (1, 4.5, -8), B, grain=0)
+    p.cube("fluke", "tail2", (-3.5, 3, -12), (3.5, 4, -9.5), ramp(D), grain=0)
     return p
 
 
-ALL = [dragon, fox, cat, bunny, frog, turtle, bee, phoenix, drone, salamander, alien]
+# ---------------------------------------------------------------- hamster
+
+def hamster():
+    p = Pet("hamster", "Peanut the Hamster", kind="walk", gait="walk", scale=0.6, leg=1, stride=40, steps=6, wag=6, nod=10, accent="#f2a94e",
+            follow=[15, 0, -16], perch=[6.7, 24, -0.4], price=1900,
+            description="A round block hamster with stuffed cheeks and tiny pink feet. Scurries after you as fast as its legs allow and naps in a ball on your shoulder.")
+    O, C, P = "#f0a850", "#fff6e6", "#f7a6b6"
+    p.bone("body", "pet", (0, 1, 0))
+    p.bone("earR", "body", (2.5, 8, 1))
+    p.bone("earL", "body", (-2.5, 8, 1))
+    p.bone("tail", "body", (0, 2.5, -3.5))
+    body = p.cube("body", "body", (-4, 1, -3.5), (4, 8, 3.5), O)
+    body.fill("D", C).fill("F", C, 1, 3, 7, None).fill("RL", C, None, 5, None, None).fill("B", C, None, 5, None, None)
+    body.art("U", 3, 2, ["CC", "CC", "CC"], {"C": ramp("#d98a3a")})
+    body.art("F", 3, 4, ["PP"], {"P": P}).art("F", 3, 5, ["KK"], {"K": -2}).art("F", 3, 6, ["WW"], {"W": W})
+    body.art("F", 0, 4, ["H"], {"H": BLUSH}).art("F", 7, 4, ["H"], {"H": BLUSH})
+    eyes(p, body, (-4, 1, -3.5), (4, 8, 3.5), 1, 2, O, bone="body")
+    p.bone("cheekR", "body", (4, 3.5, 1.5))
+    p.bone("cheekL", "body", (-4, 3.5, 1.5))
+    p.pair("cheek", "cheek", (4, 2, 0), (5, 5, 3), C, grain=0)
+    p.pair("ear", "ear", (1.5, 8, 0.5), (3.5, 10, 1.5), O, grain=0).art("F", 0, 1, ["PP"], {"P": P})
+    legs(p, 1.5, 3, -1, (2, 2), 1, P)
+    p.cube("tail", "tail", (-0.5, 2, -4.5), (0.5, 3, -3.5), P, grain=0)
+    return p
+
+
+# ---------------------------------------------------------------- chameleon
+
+def chameleon():
+    p = Pet("chameleon", "Kiwi the Chameleon", kind="walk", gait="crawl", scale=0.6, leg=2, stride=22, steps=2, wag=5, nod=8, accent="#7fdc4e",
+            follow=[15, 0, -16], perch=[6.6, 24, -0.4], price=1900,
+            description="A slow, careful block chameleon with swivel eyes, a tall crest and a curled-up tail. Creeps along after you and clings to your shoulder.")
+    G, Y, T, E = "#74d24c", "#e9ef9a", "#2fb5a0", "#ffb03a"
+    p.bone("body", "pet", (0, 2, 0))
+    p.bone("head", "body", (0, 5, 3))
+    p.bone("tail", "body", (0, 5, -4))
+    body = p.cube("body", "body", (-2, 2, -4), (2, 7, 3), G)
+    body.fill("D", Y).fill("RL", Y, None, 4, None, None)
+    for x0 in (1, 4):
+        body.fill("RL", T, x0, 0, x0 + 1, 4).fill("U", T, None, 6 - x0, None, 7 - x0)
+    head = p.cube("head", "head", (-2.5, 3, 3), (2.5, 8, 8), G)
+    head.fill("D", Y).fill("F", Y, None, 4, None, None)
+    head.art("F", 1, 3, ["KKK"], {"K": "#3c8f33"}).art("F", 1, 2, ["K.K"], {"K": "#3c8f33"})
+    p.cube("crest", "head", (-1, 8, 3), (1, 10, 6), G, grain=0).fill("RL", T, None, 0, None, 1).fill("U", T)
+
+    def eye(s):
+        s.art("R", 0, 0, ["EE", "EK"], {"E": E, "K": K}).art("F", 0, 0, ["E"], {"E": E, "K": K})
+        s.fill("FBUD", E)
+    p.bone("eyeR", "head", (2.5, 6, 6))
+    p.bone("eyeL", "head", (-2.5, 6, 6))
+    p.pair("eye", "eye", (2.5, 5, 5), (3.5, 7, 7), E, paint=eye, grain=0)
+    p.bone("tongue", "head", (0, 4, 6.9))   # hidden in the mouth; the animation stretches it out
+    p.bone("tip", "head", (0, 4, 7.4))
+    p.cube("tongue", "tongue", (-0.5, 3.6, 6.9), (0.5, 4.4, 7.4), "#f0708a", grain=0)
+    p.cube("tonguetip", "tip", (-1, 3.4, 6.9), (1, 4.6, 7.9), "#f0708a", grain=0)
+    legs(p, 1.5, 2.5, -2, (2, 2), 2, G, paint=lambda s: s.fill("D", Y))
+    p.cube("tail", "tail", (-1, 4, -7), (1, 6, -4), G, grain=0)
+    p.cube("tailcurl1", "tail", (-1, 1, -8), (1, 6, -7), G, grain=0)
+    p.cube("tailcurl2", "tail", (-1, 1, -7), (1, 2.5, -5.5), G, grain=0)
+    p.cube("tailcurl3", "tail", (-1, 2.5, -6.5), (1, 3.5, -5.5), ramp(T), grain=0)
+    return p
+
+
+# ---------------------------------------------------------------- seal
+
+def seal():
+    p = Pet("seal", "Mochi the Seal Pup", kind="walk", gait="hop", hop=1.4, hops=3, scale=0.6, leg=1, wag=14, nod=14, accent="#bfe3ff",
+            follow=[15, 0, -16], perch=[6.7, 24, -0.4], price=1900,
+            description="A fluffy white block seal pup with big dark eyes. Flops along behind you on its flippers and curls up on your shoulder.")
+    S, G, N = "#f3f6fb", "#b9c6d8", "#2a2630"
+    p.bone("body", "pet", (0, 0, 0))
+    p.bone("head", "body", (0, 4, 2.5))
+    p.bone("tail", "body", (0, 2, -5))
+    body = p.cube("body", "body", (-3, 0, -5), (3, 5, 3), S)
+    body.art("U", 2, 2, ["GG", "G."], {"G": ramp(G)}).art("R", 5, 1, ["G"], {"G": ramp(G)})
+    head = p.cube("head", "head", (-3.5, 2, 2), (3.5, 8, 8), S)
+    head.art("F", 3, 3, ["N"], {"N": N}).art("F", 2, 4, ["D.D"], {"D": -1}).art("F", 1, 4, ["G...G"], {"G": ramp(G)})
+    head.art("F", 0, 3, ["H"], {"H": BLUSH}).art("F", 6, 3, ["H"], {"H": BLUSH})
+    eyes(p, head, (-3.5, 2, 2), (3.5, 8, 8), 1, 1, S)
+    p.bone("legFR", "pet", (3, 1, 1.5))
+    p.bone("legFL", "pet", (-3, 1, 1.5))
+    p.pair("legF", "legF", (3, 0, 0), (6, 1, 3), ramp(G), grain=0)
+    p.pair("fluke", "tail", (0.25, 0, -8), (2.75, 1, -5), ramp(G), rot=(0, -18, 0), origin=(1.5, 0.5, -5), grain=0)
+    return p
+
+
+
+ALL = [dragon, fox, cat, bunny, frog, turtle, bee, capybara, drone, salamander, dolphin, hamster, chameleon, seal]

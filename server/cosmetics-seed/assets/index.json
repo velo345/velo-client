@@ -289,15 +289,9 @@
    "item": "emote_zombie_dance"
   },
   {
-   "path": "pets/alien.json.gz",
-   "sha256": "08e6a97871a136f54539354a10ffb2ab54fe3cdc11bef2ff40673bcbcfc45391",
-   "size": 38241,
-   "item": "pet_alien"
-  },
-  {
    "path": "pets/bee.json.gz",
-   "sha256": "b4cd6d9530ae3767619461614c4a2421b67a698fb8ceba14d0e1832edeab3a9d",
-   "size": 22861,
+   "sha256": "a6259c309e1fe3b49a1d3ec34c5b5fcb9e3bcadc2103baa11046d73f889e20da",
+   "size": 28927,
    "item": "pet_bee"
   },
   {
@@ -308,26 +302,44 @@
   },
   {
    "path": "pets/bunny.json.gz",
-   "sha256": "d863a47fc453030ece371894046a9245b14d380dd5c1d62885769e8743bb4233",
-   "size": 25833,
+   "sha256": "312ad6d6530bf39a3b96f344e1968222e24626e39526ffa56ba2f4d23346b6d4",
+   "size": 33707,
    "item": "pet_bunny"
   },
   {
+   "path": "pets/capybara.json.gz",
+   "sha256": "de4a12483ad75d32d7eb8a584e6b94320e708fd71fd92ec36cce8c6d5310a8ba",
+   "size": 24404,
+   "item": "pet_capybara"
+  },
+  {
    "path": "pets/cat.json.gz",
-   "sha256": "4800b761befea79aaebd8aa5a26adf6440c4fbe51430bc6829c91104cf685933",
-   "size": 27553,
+   "sha256": "a02170e4ce133a690f7385d28d6677bf1b655ba631120873e7fca1a0c7d9ec38",
+   "size": 36735,
    "item": "pet_cat"
   },
   {
+   "path": "pets/chameleon.json.gz",
+   "sha256": "a21801b4fb25ee62407b08751cc4ae629be94e0f2a86e4965adb3a38fda7a283",
+   "size": 31572,
+   "item": "pet_chameleon"
+  },
+  {
+   "path": "pets/dolphin.json.gz",
+   "sha256": "a3be06675d0bd01ae3725ee7e013ac0e3b5404b14afa5716d69a20038286a93b",
+   "size": 29790,
+   "item": "pet_dolphin"
+  },
+  {
    "path": "pets/dragon.json.gz",
-   "sha256": "e492f443287b0378b55c9570ea05fad4c7fd31f3db837f8517a686a432e53875",
-   "size": 32777,
+   "sha256": "11b9649605fbab5112db9d290db7b0c27e5aa9a8b9433a3465ebf556d95782c9",
+   "size": 39517,
    "item": "pet_dragon"
   },
   {
    "path": "pets/drone.json.gz",
-   "sha256": "71252affe30b11b41cfd2f18598e673772563fe35ca04c13d64d598c993ffedb",
-   "size": 12467,
+   "sha256": "20f8583954723c13f1cf6aeec5fced9b9e0334442e7530dc80a0c7ef425fb06b",
+   "size": 17961,
    "item": "pet_drone"
   },
   {
@@ -338,14 +350,14 @@
   },
   {
    "path": "pets/fox.json.gz",
-   "sha256": "07880ed58c1d5fc3e202d7b780707e9fb17766e7d5e5909b3b3d9f2aa67de31b",
-   "size": 25731,
+   "sha256": "089dde7c2d55b39a728e0393a4fb3e3bb92618a0c11b579d94b0c2f4a830d106",
+   "size": 33489,
    "item": "pet_fox"
   },
   {
    "path": "pets/frog.json.gz",
-   "sha256": "404b029a139d272a5849bf0a243ccefd78a2ad86df386d9b2f121b0b21283ab3",
-   "size": 16009,
+   "sha256": "5653b61725175e234b4eccd168e072437caccf0ff07eb346dd458f2a681f8c22",
+   "size": 26225,
    "item": "pet_frog"
   },
   {
@@ -359,6 +371,12 @@
    "sha256": "4a1b93c74badd4e9ef90bdfc928ca9a30cd1a13886cf0466d009405c33649627",
    "size": 284064,
    "item": "pet_ghost"
+  },
+  {
+   "path": "pets/hamster.json.gz",
+   "sha256": "e83858dcc2e3ca32de2f05308b41f17edddddfc580fb4e9391ec63a226b6d4a7",
+   "size": 24421,
+   "item": "pet_hamster"
   },
   {
    "path": "pets/hedgehog.json.gz",
@@ -421,12 +439,6 @@
    "item": "pet_penguin"
   },
   {
-   "path": "pets/phoenix.json.gz",
-   "sha256": "2d58bd7d00c55d992eb8844376bc80fab55cbc6c2bcc94e8b9c8da0b2a77cf08",
-   "size": 23956,
-   "item": "pet_phoenix"
-  },
-  {
    "path": "pets/reindeer.json.gz",
    "sha256": "1c4feda5a8eac3954df6cdea34f8156dfffe77e62eb07162394828b82b19fd39",
    "size": 184073,
@@ -434,9 +446,15 @@
   },
   {
    "path": "pets/salamander.json.gz",
-   "sha256": "ee5e75d18bfc7431a12f87f689746bdb70a130d518af4dc75657bf7ee4435ad0",
-   "size": 31261,
+   "sha256": "ab8bede2628b0ef876f66f7aedbaca8810d8c0e01bcff91b127d654a49bd8b53",
+   "size": 42574,
    "item": "pet_salamander"
+  },
+  {
+   "path": "pets/seal.json.gz",
+   "sha256": "a046e06c99bed60ded1fb3eb5c923db9e246090bf64598517e0925202dbda16b",
+   "size": 25949,
+   "item": "pet_seal"
   },
   {
    "path": "pets/shadow.json.gz",
@@ -464,8 +482,8 @@
   },
   {
    "path": "pets/turtle.json.gz",
-   "sha256": "6e74ea67c65bec7c73c46d0c99a8abc11fe20d619d02e87b1296c19f3e41b294",
-   "size": 22233,
+   "sha256": "4e492d563cd4a541cab3d83f4943672199011b12f16f30ab3f76636a4f0f6998",
+   "size": 28891,
    "item": "pet_turtle"
   },
   {
@@ -685,12 +703,6 @@
    "item": null
   },
   {
-   "path": "textures/pets/alien_0.png",
-   "sha256": "c2b9fd2d92e8b8f44e90586a64581b612ea66f29d42e422f57faea2ba1d19dd1",
-   "size": 751,
-   "item": "pet_alien"
-  },
-  {
    "path": "textures/pets/bee_0.png",
    "sha256": "30d0849085d890bedb58f7100f83301368f5e586599b300fb28390b438e002ae",
    "size": 691,
@@ -727,10 +739,28 @@
    "item": "pet_bunny"
   },
   {
+   "path": "textures/pets/capybara_0.png",
+   "sha256": "7a6d45c8591252afde602685d3f12907d69ef214e5057ae438b06857c3385cd0",
+   "size": 677,
+   "item": "pet_capybara"
+  },
+  {
    "path": "textures/pets/cat_0.png",
    "sha256": "8ac32ecb37fd85d9fbf4f65b79abaa93b848e500206903e6aac0f5229dc8d433",
    "size": 598,
    "item": "pet_cat"
+  },
+  {
+   "path": "textures/pets/chameleon_0.png",
+   "sha256": "a5fb62c25fd3ff702c205376c9d142087bf01e4501e909efb1970c785a4f5076",
+   "size": 623,
+   "item": "pet_chameleon"
+  },
+  {
+   "path": "textures/pets/dolphin_0.png",
+   "sha256": "b7eb94b9675ae84c22fa5c7c26f5b5bafecfba16060b5439259364d544cf16d4",
+   "size": 559,
+   "item": "pet_dolphin"
   },
   {
    "path": "textures/pets/dragon_0.png",
@@ -782,8 +812,8 @@
   },
   {
    "path": "textures/pets/frog_0.png",
-   "sha256": "1482ed3d10ae7e62cdfc63760d61468a08722b9a0e8b7504d35cabacf3112a6d",
-   "size": 769,
+   "sha256": "e34e09876bb62a8fba34de716c3ef213e8508ab5195cd207b97d921c16fa966a",
+   "size": 792,
    "item": "pet_frog"
   },
   {
@@ -821,6 +851,12 @@
    "sha256": "76a0215225610fdf220f7507a1c776487216d77a5521f925cde7f8dc2c3283ff",
    "size": 90059,
    "item": "pet_ghost"
+  },
+  {
+   "path": "textures/pets/hamster_0.png",
+   "sha256": "9a27bf9f817e2936baaedb7c576d2484f7597c8c740c561110e37f123f806aa2",
+   "size": 598,
+   "item": "pet_hamster"
   },
   {
    "path": "textures/pets/hedgehog_0.png",
@@ -931,18 +967,6 @@
    "item": "pet_penguin"
   },
   {
-   "path": "textures/pets/phoenix_0.png",
-   "sha256": "d5752366a5d3d69d13d5d491fe0f470e33f4061a81003b32f0fb188ad842760b",
-   "size": 734,
-   "item": "pet_phoenix"
-  },
-  {
-   "path": "textures/pets/phoenix_1.png",
-   "sha256": "3313487b53c14e81fb410799c4948e1df8bc376b4e6b22e6fe32359f96a4cdec",
-   "size": 369,
-   "item": "pet_phoenix"
-  },
-  {
    "path": "textures/pets/reindeer_0.png",
    "sha256": "2496f26701e785739232d17863723743b5db5f2adede449eb4868c1e33ebae43",
    "size": 353955,
@@ -959,6 +983,12 @@
    "sha256": "2002f82650381cc05076c6e07d7b7a99ff3354f0c82608786d9adf10631b319a",
    "size": 762,
    "item": "pet_salamander"
+  },
+  {
+   "path": "textures/pets/seal_0.png",
+   "sha256": "529002a38c1229d28e15b5214b2c58e3d53ae4ca8d823127de3d21ee0816dd87",
+   "size": 548,
+   "item": "pet_seal"
   },
   {
    "path": "textures/pets/shadow_0.png",
@@ -997,15 +1027,9 @@
    "item": "pet_shark"
   },
   {
-   "path": "textures/pets/thumb/alien.png",
-   "sha256": "04a96eb4adac0c45293300f40b8a473b81f220ef50beb579c1da200f0de35eab",
-   "size": 61505,
-   "item": null
-  },
-  {
    "path": "textures/pets/thumb/bee.png",
-   "sha256": "b9cb9e96ae744e1062f728ff33214c6a60dc24e65ddb0017b1e1a01571363151",
-   "size": 51373,
+   "sha256": "458800db0117c196c288c35a92994565b9e4d0cf967555e74c16196a05e77ed1",
+   "size": 70668,
    "item": null
   },
   {
@@ -1016,26 +1040,44 @@
   },
   {
    "path": "textures/pets/thumb/bunny.png",
-   "sha256": "ff591997c4c5e450f70c9578b84f15fd40aa206f6fe99473dea53c3d4b4aedb1",
-   "size": 59080,
+   "sha256": "9d0e082928762fae8154c8b7404f16d3e8e4c91cc6b6287e69196248c6cb2084",
+   "size": 59359,
+   "item": null
+  },
+  {
+   "path": "textures/pets/thumb/capybara.png",
+   "sha256": "6f62bda51ae7ec730ed2828b5dd0e7ec261bcef3784bee95712c34682b72c9ac",
+   "size": 48002,
    "item": null
   },
   {
    "path": "textures/pets/thumb/cat.png",
-   "sha256": "58d1f7bdd95356f8653f9c9566aaf9e34c894ed2282d50b66c9e3112806b30ac",
-   "size": 55338,
+   "sha256": "3bc1d36bbed65ff8deb95fa641f40adf851e797551cf63bbccb6eb82d350e792",
+   "size": 54594,
+   "item": null
+  },
+  {
+   "path": "textures/pets/thumb/chameleon.png",
+   "sha256": "5252ff0bc362e14b951ef20c78cf08795f66aaafc2b31e5a8e69923a70c8493d",
+   "size": 55527,
+   "item": null
+  },
+  {
+   "path": "textures/pets/thumb/dolphin.png",
+   "sha256": "5f6da86e61126fd602db5727b6ee149f72b906f306a46d3f8893bad5721788ce",
+   "size": 59562,
    "item": null
   },
   {
    "path": "textures/pets/thumb/dragon.png",
-   "sha256": "f73a3d99dbfd9d4bb73c0013ebf1e109827ff06e69929985d657a7f9610096b7",
-   "size": 62776,
+   "sha256": "2f27058ccf014ec0b222ebe8d297e3f90553492c7fc781e3712fa1e032ec24b8",
+   "size": 63051,
    "item": null
   },
   {
    "path": "textures/pets/thumb/drone.png",
-   "sha256": "d8c4f59b3237c24b2261e9695a292f4e61af10f48be4229ade38b2b377ba30ca",
-   "size": 62646,
+   "sha256": "79b6a2d4f0d8ca42c497fc765b6bbbe54fdadcc0f30d1e5af2ef72ff547e217a",
+   "size": 62677,
    "item": null
   },
   {
@@ -1046,14 +1088,14 @@
   },
   {
    "path": "textures/pets/thumb/fox.png",
-   "sha256": "1046d37a826aab6910ad4dfe37711c3f749411878eacd4d7ee5142e6dace27aa",
-   "size": 60036,
+   "sha256": "57e5770094400293c779141f319358ea71818c3736ea3c14863c91656cd6e91b",
+   "size": 57834,
    "item": null
   },
   {
    "path": "textures/pets/thumb/frog.png",
-   "sha256": "5f4080672eccadfa9c70e4255c70b1f53d2da01df12673b33ab7053b807aff72",
-   "size": 47863,
+   "sha256": "f1c584298e53c2975f6913bfd4d543375e638adb78142ea8c13b946645608e9c",
+   "size": 47294,
    "item": null
   },
   {
@@ -1066,6 +1108,12 @@
    "path": "textures/pets/thumb/ghost.png",
    "sha256": "db60ac211f122a19f432b925967c8bbbbc772ca42334a3f44ce9aeb601f6fd50",
    "size": 113470,
+   "item": null
+  },
+  {
+   "path": "textures/pets/thumb/hamster.png",
+   "sha256": "7077d4b2a859f6bf521ee69ea9920737f185c0a92337c97bf47cc3eedaf06176",
+   "size": 45113,
    "item": null
   },
   {
@@ -1123,12 +1171,6 @@
    "item": null
   },
   {
-   "path": "textures/pets/thumb/phoenix.png",
-   "sha256": "3dd1e697b6ddb5ecc30768ce954f42b927d3370cb6e1f661ac5a0f4710f98638",
-   "size": 67647,
-   "item": null
-  },
-  {
    "path": "textures/pets/thumb/reindeer.png",
    "sha256": "a64372074f18259538d38bd81cf586534648d70d81cee6d1f3d3cb7905fa4bea",
    "size": 108850,
@@ -1136,8 +1178,14 @@
   },
   {
    "path": "textures/pets/thumb/salamander.png",
-   "sha256": "1d81fd1a871af12e035b840541b7261a3bde291ed3f12d8b1374a64544e6d5ae",
-   "size": 62969,
+   "sha256": "915a1c0fa6d6504fd3cf650bf79f9116c1cd7c5e2547872c5e39350c4ac374a8",
+   "size": 62282,
+   "item": null
+  },
+  {
+   "path": "textures/pets/thumb/seal.png",
+   "sha256": "c77bb5bdc4cc15544601ec17419b93cc80f06c6a75f9142558eb819bd31909e4",
+   "size": 54881,
    "item": null
   },
   {
@@ -1166,8 +1214,8 @@
   },
   {
    "path": "textures/pets/thumb/turtle.png",
-   "sha256": "828513069839575a8dc8a92b732187882c8605f1da7837d4705e26c5aea4915a",
-   "size": 51720,
+   "sha256": "7d4ea079e1331dbc8453f68381f7987a211b23b94937b1ba2c28a1080422c061",
+   "size": 51898,
    "item": null
   },
   {
