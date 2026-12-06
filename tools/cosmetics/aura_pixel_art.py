@@ -558,6 +558,174 @@ SPRITES = [block, spark, bill, cash_face, planet, moonlet, spiral, heart, lambda
           + [lambda i=i: rune_glyph(i) for i in range(6)] + [lambda i=i: rune_face(i) for i in range(4)] + [slime_face, drip, splat, lambda: bolt(21)]
 
 
+# ---- The coarse set: few, big pixels (one pixel is about 1/32 block in the world), built like little voxel models ----
+
+def bill_small():
+    """A banknote, 12 x 6."""
+    a = Art(14)
+    a.rows(["eeeeeeeeeeee",
+            "erbbbbbbbbre",
+            "ebbddppddbbe",
+            "ebbddppddbbe",
+            "erllllllllre",
+            "eeeeeeeeeeee"], {"e": rgb(0x1C5A34), "r": rgb(0xB9F5A8), "b": rgb(0x58C86A), "l": rgb(0x43A858), "d": rgb(0x2F8548), "p": rgb(0xDDFCCB)}, 1, 4)
+    return a
+
+
+def heart_small():
+    """A heart, 9 x 8. Tinted."""
+    a = Art(14)
+    a.rows([".oo...oo.",
+            "ohoo.oooo",
+            "ohooooooo",
+            "ooooooooo",
+            ".ooooooo.",
+            "..ooooo..",
+            "...ooo...",
+            "....o...."], {"o": grey(0.84), "h": grey(1.0)}, 2, 3)
+    a.bevel(grey(0.84), grey(0.56))
+    a.set(3, 4, grey(1.0))
+    a.set(3, 5, grey(1.0))
+    return a
+
+
+def bolt_small(seed):
+    """A small thin lightning bolt, one pixel wide, kinked: pale yellow, a gold pixel in each kink."""
+    a = Art(14)
+    rng = random.Random(seed)
+    core, gold = rgb(0xFFF0A0), rgb(0xE8A81E)
+    x, y, lean = 7 + rng.choice([-1, 0, 1]), 1, rng.choice([-1, 1])
+    while y < 13:
+        for _ in range(rng.randint(2, 3)):
+            if y >= 13:
+                break
+            a.set(x, y, core)
+            y += 1
+            if rng.random() < 0.6:
+                x += lean
+        if y < 13:
+            jump = rng.randint(1, 2)
+            for k in range(0, jump + 1):
+                a.set(x - lean * k, y, core if k < jump else gold)
+            x = max(2, min(11, x - lean * jump))
+            y += 1
+            lean = -lean if rng.random() < 0.5 else lean
+    return a
+
+
+def flame_small(frame):
+    """A small flame, three frames."""
+    a = Art(14)
+    outer = [[2, 5, 7, 10, 8, 9, 6, 3], [3, 4, 8, 9, 11, 7, 5, 2], [2, 6, 7, 9, 10, 8, 4, 3]][frame]
+    for c, scale, inset in [(rgb(0xE23A0E), 1.0, 0), (rgb(0xFF8A1F), 0.7, 1), (rgb(0xFFD23F), 0.45, 2), (rgb(0xFFF6C2), 0.22, 3)]:
+        for i, h in enumerate(outer):
+            if inset <= i < len(outer) - inset:
+                for y in range(int(round(h * scale))):
+                    a.set(3 + i, 12 - y, c)
+    return a
+
+
+def note_small(kind):
+    """Small notes. Tinted."""
+    a = Art(14)
+    o = grey(0.9)
+    if kind == 0:
+        a.rect(7, 2, 7, 10, o)
+        a.rect(5, 9, 7, 10, o)
+        a.rect(4, 10, 6, 11, o)
+        a.rows(["o.", "oo", ".o", ".o"], {"o": o}, 8, 2)
+    elif kind == 1:
+        a.rect(4, 3, 4, 10, o)
+        a.rect(10, 2, 10, 9, o)
+        a.rect(4, 2, 10, 3, o)
+        a.rect(2, 9, 4, 10, o)
+        a.rect(8, 8, 10, 9, o)
+    else:
+        a.rect(8, 1, 8, 10, o)
+        a.rect(5, 9, 8, 11, o)
+    a.bevel(grey(1.0), grey(0.62))
+    return a
+
+
+def rune_small(i):
+    """A rune, seven pixels a side, drawn two pixels thick. Tinted."""
+    a = Art(14)
+    for y, row in enumerate(RUNES[i]):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                a.rect(x * 2, y * 2, x * 2 + 1, y * 2 + 1, grey(1.0 if (x + y) % 3 else 0.82))
+    return a
+
+
+def record_small():
+    """A record seen from above."""
+    a = Art(14)
+    for y in range(14):
+        for x in range(14):
+            d = math.hypot(x - 6.5, y - 6.5)
+            if d > 6.6:
+                continue
+            c = rgb(0x17171F) if int(d) % 2 else rgb(0x2B2B3A)
+            if d < 2.3:
+                c = rgb(0xFF4FD8) if x < 7 else rgb(0xFFD84D)
+            if d < 0.8:
+                c = rgb(0x0C0C14)
+            if d >= 2.3 and abs((x - 6.5) + (y - 6.5)) < 1.2:
+                c = rgb(0x55556E)
+            a.set(x, y, c)
+    return a
+
+
+def planet_small():
+    """A small ringed planet."""
+    a = Art(14)
+    bands = [rgb(0xFFD08A), rgb(0xFF9F5E), rgb(0xF27A5A), rgb(0xD95F6C), rgb(0xB24A78)]
+    for y in range(14):
+        for x in range(14):
+            if math.hypot(x - 6.5, y - 6.5) <= 3.6:
+                c = bands[max(0, min(4, int((y - 3) / 7 * 5)))]
+                a.set(x, y, shade(c, 0.7) if (x - 6.5) + (y - 6.5) > 2.2 else c)
+    ring = rgb(0xFFF0B8)
+    for x, y in ((0, 8), (1, 8), (2, 7), (3, 7), (10, 5), (11, 5), (12, 4), (13, 4), (4, 8), (5, 8), (6, 7), (7, 7), (8, 6), (9, 6)):
+        if x < 3 or x > 9 or y >= 7:
+            a.set(x, y + (1 if 3 < x < 10 else 0), ring if x % 2 else rgb(0xC8A2FF))
+    return a
+
+
+def splat_small():
+    """A small puddle seen from above. Tinted."""
+    a = Art(14)
+    a.rows(["...oooo....",
+            ".oooooooo.o",
+            "oooooooooo.",
+            "ooooooooooo",
+            ".oooooooooo",
+            "oooooooooo.",
+            ".oooooooo..",
+            "...ooo.o..."], {"o": grey(0.8)}, 1, 3)
+    a.bevel(grey(0.95), grey(0.6))
+    return a
+
+
+def slime_small():
+    """A gel block face, 8 x 8: darker skin, one glint, one bubble. Tinted."""
+    a = Art(8)
+    for y in range(8):
+        for x in range(8):
+            a.set(x, y, grey(0.6 if x in (0, 7) or y in (0, 7) else 0.9))
+    a.set(2, 2, grey(1.0))
+    a.set(3, 2, grey(1.0))
+    a.set(2, 3, grey(1.0))
+    a.set(5, 5, grey(0.72))
+    return a
+
+
+SPRITES = [block, spark, bill_small, cash_face, planet_small, moonlet, spiral, heart_small, lambda: bolt_small(4), lambda: bolt_small(11),
+           lambda: flame_small(0), lambda: flame_small(1), lambda: flame_small(2), record_small, lambda: note_small(0), lambda: note_small(1),
+           lambda: note_small(2)] + [lambda i=i: rune_small(i) for i in range(6)] + [lambda i=i: rune_face(i) for i in range(4)] \
+          + [slime_small, drip, splat_small, lambda: bolt_small(23)]
+
+
 def paint(atlas):
     """Paints every sprite into its sub-cell of the RGBA atlas image."""
     for n, make in enumerate(SPRITES):

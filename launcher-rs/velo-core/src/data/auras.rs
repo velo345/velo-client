@@ -43,14 +43,14 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("chrono", "Timekeeper", "A clock dial turns at your feet with its hands sweeping round, gyroscope rings spin around you and gears turn above your shoulders."),
     ("pyjama", "Pyjama", "Bedtime: a crescent moon rocks over your head, a ring of stars twinkles round it, sleepy Zzz float up and little clouds drift at your feet - in any colour you like."),
     ("lucky", "Lucky", "LuckySMP's lucky blocks circle you and pop in showers of spinning gold coins, gold dust rising over a golden glow."),
-    ("payday", "Payday", "Banknotes flutter down around you and circle you in two bands while wrapped bundles of cash tumble past - all in chunky pixel art."),
-    ("cosmos", "Pixel Cosmos", "A pixel galaxy turns at your feet while a ringed planet and its moon orbit you, cube stars tumble round and square stars twinkle."),
-    ("lovebit", "8-Bit Love", "Pixel hearts wind up around you and pop into little blocks overhead, and two big hearts circle you, beating."),
-    ("thunderhead", "Thunderhead", "A dark storm cloud built of blocks hangs over your head, thin rain falls from it and now and then a forked pixel bolt flashes down around your head."),
-    ("runes", "Arcane Runes", "Glowing rune blocks circle you while runes stream in from all around and a rune circle lights up at your feet, sign after sign."),
+    ("payday", "Payday", "Banknotes flutter down around you, turning over as they fall, while a few more wind round you - chunky pixel bills, nothing else."),
+    ("cosmos", "Pixel Cosmos", "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a ringed planet passes overhead."),
+    ("lovebit", "8-Bit Love", "Pixel hearts wind up around you, beating, and pop into little blocks over your head."),
+    ("thunderhead", "Thunderhead", "A small dark storm cloud built of slabs hangs over your head, thin rain falls from it and now and then a little bolt flashes down onto your head."),
+    ("runes", "Arcane Runes", "Four runes circle you at chest height, motes of light stream in from all around and a rune circle lights up at your feet, sign after sign."),
     ("firecrown", "Fire Crown", "A crown of pixel flames burns on a band of gold blocks round your head, ember cubes tumble up and small fires dance at your feet."),
-    ("chiptune", "Chiptune", "A record wobbles over your head, pixel notes hop down around you and a ring of equalizer blocks jumps at your feet."),
-    ("toxic", "Toxic Slime", "Slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles that bubble."),
+    ("chiptune", "Chiptune", "A record wobbles over your head, pixel notes hop down around you and a ring of little equalizer blocks jumps at your feet."),
+    ("toxic", "Toxic Slime", "Little slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles that bubble."),
 ];
 
 pub fn ids() -> impl Iterator<Item = &'static str> {
