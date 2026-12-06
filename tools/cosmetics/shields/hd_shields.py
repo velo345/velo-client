@@ -307,9 +307,12 @@ class LavaLamp(Design):
     description = "Blobs of hot pink, orange and yellow rise, merge and split in deep violet - always moving, never the same shape twice."
     accent, price, ph = "#ff3d81", 2800, 20
     rim, key, strap, strap_line = "#ffd23d", "#14062a", "#431a70", "#ffd23d"
-    # (x amplitude, x turns, x phase, y centre, y amplitude, y turns, y phase, radius)
-    BLOBS = [(2.6, 1, 0.00, -1.0, 6.5, 1, 0.10, 2.0), (2.2, 2, 0.30, 1.5, 6.0, 1, 0.55, 1.7), (3.0, 1, 0.60, 0.0, 7.0, 2, 0.25, 1.35),
-             (1.6, 1, 0.85, -2.0, 5.5, 1, 0.80, 1.55), (3.2, 2, 0.15, 2.0, 5.0, 1, 0.40, 1.15), (1.2, 1, 0.45, 0.5, 7.5, 2, 0.70, 1.0)]
+    # (x centre, x amplitude, x turns, x phase, laps per loop (negative: sinking), phase, radius): blobs that rise from the pool at
+    # the bottom, swell and thin out as they go, merge with each other on the way and split off again, then melt into the top
+    BLOBS = [(-3.2, 1.2, 1, 0.00, 1, 0.00, 1.9), (0.2, 1.6, 1, 0.30, 1, 0.22, 1.5), (3.2, 1.0, 2, 0.60, 1, 0.47, 1.7),
+             (-1.5, 1.4, 1, 0.85, 1, 0.70, 1.3), (1.9, 1.5, 2, 0.15, 1, 0.90, 1.2),
+             (-3.6, 1.0, 1, 0.50, -1, 0.10, 1.4), (0.0, 1.8, 1, 0.20, -1, 0.40, 1.6), (3.5, 1.1, 2, 0.75, -1, 0.65, 1.3),
+             (-1.8, 1.3, 2, 0.05, -1, 0.85, 1.1), (1.6, 1.2, 1, 0.55, 1, 0.35, 1.0)]
 
     def outline(self):
         pts = []
@@ -323,13 +326,17 @@ class LavaLamp(Design):
 
     def field(self, g, t):
         f = np.zeros(g.X.shape, np.float32)
-        for ax, nx, px, y0, ay, ny, py, rad in self.BLOBS:
-            bx = ax * math.sin(TAU * (nx * t + px))
-            by = y0 + ay * math.sin(TAU * (ny * t + py))
-            f += rad * rad / ((g.X - bx) ** 2 + (g.Y - by) ** 2 + 0.05)
-        # the pools at the top and at the bottom the blobs melt into
-        f += (1.25 / np.maximum(self.ph / 2 + 0.9 - g.Y - 0.5 * np.sin(g.X * 0.9 + TAU * t), 0.2)) ** 2
-        f += (1.1 / np.maximum(self.ph / 2 + 1.0 + g.Y - 0.4 * np.sin(g.X * 1.1 - TAU * t), 0.2)) ** 2
+        span = self.ph + 4.0
+        for x0, ax, nx, px, laps, ph, rad in self.BLOBS:
+            u = (laps * t + ph) % 1.0
+            u = u if laps > 0 else 1 - u
+            by = self.ph / 2 + 2.0 - u * span
+            bx = x0 + ax * math.sin(TAU * (nx * t + px))
+            r = rad * (0.5 + 0.5 * math.sin(math.pi * u) ** 0.6)
+            f += r * r / ((g.X - bx) ** 2 + (g.Y - by) ** 2 + 0.05)
+        # the pools at the top and at the bottom the blobs melt into: their surface moves too
+        f += (1.25 / np.maximum(self.ph / 2 + 0.9 - g.Y - 0.6 * np.sin(g.X * 0.9 + TAU * t) - 0.3 * np.sin(g.X * 2.1 - TAU * 2 * t), 0.2)) ** 2
+        f += (1.1 / np.maximum(self.ph / 2 + 1.0 + g.Y - 0.5 * np.sin(g.X * 1.1 - TAU * t) - 0.25 * np.sin(g.X * 2.3 + TAU * 2 * t), 0.2)) ** 2
         return f
 
     def front(self, g, t):
@@ -430,14 +437,33 @@ class PolarNight(Design):
         h = height * (0.72 + 0.28 * np.sin(1.3 * k * g.X + TAU * (turns * t + ph + 0.3)))
         return (base - g.Y) / h, base      # 0 at the bright lower edge, 1 at the top
 
-    def ground(self, g):
+    def ground(self, g, t=0.0):
+        sway = 0.14 * np.sin(g.X * 0.9 + TAU * t) * np.clip((11.0 - g.Y) / 6.0, 0, 1)        # the treetops sway in the wind (the roots stay put)
         ridge = 6.7 + 0.9 * np.abs(((g.X + 0.7) % 3.4) - 1.7) - 0.35 * np.abs(((g.X * 2.3 + 0.3) % 1.6) - 0.8) * 2
-        trees = 5.3 + 2.6 * np.abs(((g.X * 1.0 + 0.45) % 1.3) - 0.65)
+        trees = 5.3 + 2.6 * np.abs((((g.X + sway) * 1.0 + 0.45) % 1.3) - 0.65)
         return (g.Y > np.minimum(ridge, np.where(np.abs(g.X) > 1.0, trees, 99)))
 
+    def sky(self, g, t):
+        """Slow bands of night sky sliding across (a hazy drift, no two moments alike), brighter towards the horizon."""
+        v = g.Y + 0.9 * np.sin(g.X * 0.45 + TAU * t) + 0.7 * np.sin(g.X * 0.8 - g.Y * 0.2 - TAU * t) + 0.4 * np.sin(g.Y * 0.6 + TAU * 2 * t)
+        return bands(v, [-2.5, 0.0, 2.5, 5.0], [rgb(c) for c in ("#050818", "#070b1f", "#0a1230", "#0e1a42", "#12214e")])
+
+    def shooting(self, img, g, t):
+        """Two shooting stars a loop, on their own diagonals."""
+        for k, (x0, y0, ph) in enumerate(((-5.5, -9.5, 0.0), (1.0, -7.0, 0.5))):
+            u = ((t + ph) % 1.0) / 0.35
+            if u > 1:
+                continue
+            hx, hy = x0 + 9.0 * u, y0 + 4.0 * u
+            along = (g.X - hx) * 0.914 + (g.Y - hy) * 0.406
+            across = -(g.X - hx) * 0.406 + (g.Y - hy) * 0.914
+            trail = (np.abs(across) < 0.09 * (1 + along / 2.4)) & (along < 0) & (along > -2.4)
+            put(img, rgb("#f2f8ff"), trail)
+
     def front(self, g, t):
-        img = bands(g.Y + 0.5 * np.sin(g.X * 0.5), [1.5], [rgb("#070b1f"), rgb("#0c1533")])
+        img = self.sky(g, t)
         stars(img, g, self.STARS, t, rgb("#e9f3ff"))
+        self.shooting(img, g, t)
         for c in self.CURTAINS:
             u, base = self.curtain(g, t, c)
             pal = [rgb(x) for x in c[6]]
@@ -447,17 +473,22 @@ class PolarNight(Design):
             tone = bands(u, [0.07, 0.3, 0.62], [pal[3], pal[2], pal[1], pal[0]])
             m = inside & ray
             img[m] = tone[m]
-        put(img, rgb("#03050d"), self.ground(g))
+        ground = self.ground(g, t)
+        put(img, rgb("#03050d"), ground)
+        mist = ground & (np.sin(g.X * 1.7 + g.Y * 2.2 + TAU * t) > 0.55)       # snow mist drifting across the dark ground
+        put(img, rgb("#0a1428"), mist)
         return img
 
     def back(self, g, t):
-        img = g.flat(rgb("#070b1f"))
+        img = bands(g.Y + 0.9 * np.sin(g.X * 0.45 - TAU * t), [0.0], [rgb("#050818"), rgb("#080d24")])
         stars(img, g, self.STARS[::3], t, rgb("#45608f"))
         for c in self.CURTAINS:
             u, base = self.curtain(g, t, c)
             put(img, rgb("#0d2a3a"), (u > 0) & (u < 0.5))
             put(img, rgb("#1f8f78"), np.abs(base - g.Y) < 0.1)
-        put(img, rgb("#03050d"), self.ground(g))
+        ground = self.ground(g, t)
+        put(img, rgb("#03050d"), ground)
+        put(img, rgb("#08122a"), ground & (np.sin(g.X * 1.7 - g.Y * 2.2 - TAU * t) > 0.5))
         return img
 
 
@@ -471,12 +502,17 @@ class Contour(Design):
     def outline(self):
         return heater(top=-10.0, straight=1.0, tip=10.0, power=1.7, corner=1.6)
 
+    # (x wave number, y wave number, turns per loop, phase, amplitude): travelling waves in different directions, so the
+    # hills slide, rise and sink and the lines flow along continuously instead of wobbling in place
+    WAVES = [(0.56, 0.22, 1, 0.00, 1.00), (-0.31, 0.58, -1, 0.31, 0.95), (0.27, -0.49, 2, 0.58, 0.55), (0.83, 0.34, -2, 0.12, 0.34),
+             (-0.12, 0.31, 1, 0.77, 0.7)]
+
     def height(self, g, t, flip=1.0):
-        c, s = math.cos(TAU * t), math.sin(TAU * t)
         x, y = g.X * flip, g.Y
-        return (np.sin(0.52 * x + 0.9 * np.sin(0.38 * y + 0.5 * c) + 0.65 * s)
-                + np.sin(0.47 * y + 0.8 * np.sin(0.41 * x - 0.5 * s) + 0.6 * c)
-                + 0.6 * np.sin(0.33 * (x + y) + 0.7 * c - 0.45 * s))
+        h = np.zeros(g.X.shape, np.float32)
+        for kx, ky, n, ph, amp in self.WAVES:
+            h += amp * np.sin(kx * x + ky * y + TAU * (n * t + ph))
+        return h
 
     def lines(self, g, h, width):
         v = h * self.N
@@ -487,15 +523,15 @@ class Contour(Design):
 
     def front(self, g, t):
         h = self.height(g, t)
-        img = bands(h, [-0.9, 0.2, 1.3], [rgb(c) for c in ("#0a2126", "#0f3136", "#164449", "#1f5a58")])
+        img = bands(h, [-1.3, 0.0, 1.3], [rgb(c) for c in ("#0a2126", "#0f3136", "#164449", "#1f5a58")])
         thin, bold = self.lines(g, h, 0.055)
         put(img, rgb("#ffb35c"), thin)
         put(img, rgb("#fff0cf"), bold)
         return img
 
     def back(self, g, t):
-        h = self.height(g, t + 0.5, flip=-1.0)
-        img = bands(h, [0.2], [rgb("#081b1f"), rgb("#0c272b")])
+        h = self.height(g, -t, flip=-1.0)
+        img = bands(h, [0.0], [rgb("#081b1f"), rgb("#0c272b")])
         thin, bold = self.lines(g, h, 0.05)
         put(img, rgb("#1d5a57"), bold)
         return img

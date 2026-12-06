@@ -148,6 +148,21 @@ def paint_handle(s, leather, dark, light, cap):
     del t
 
 
+def shimmer(s, g, m, i, n, tint, strength=64):
+    """A soft light that wanders diagonally across the whole face (and the back) once per loop: every pixel of the shield
+    breathes with the animation, so no part of the design stands still under the moving details. Only where the
+    detail layer has not already put light (alpha 0); the band wraps, so the loop closes exactly."""
+    h, w = m.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    pos = ((xx + 0.7 * yy) / (w + 0.7 * h) - i / n) % 1.0
+    d = np.minimum(pos, 1.0 - pos)
+    k = np.exp(-(d / 0.11) ** 2) * 0.8 + 0.2 * (0.5 + 0.5 * np.cos(2 * np.pi * (i / n + xx / w * 0.5)))       # the band plus a slow breath
+    for region, mask in ((s.front(g), m), (s.back(g), m[:, ::-1])):
+        free = mask & (region[:, :, 3] == 0)
+        region[free, :3] = np.array(np.clip(np.asarray(tint, float) * 255 if np.max(tint) <= 1 else tint, 0, 255), np.uint8)
+        region[free, 3] = (strength * k[free]).astype(np.uint8)
+
+
 def boss(s, x0, y0, w, h, depth, ax, ay, glow=None):
     """A raised cube on the front: (x0, y0) = its top-left on the front in units (as seen from the front), painted
     at (ax, ay) in the atlas (units): the front w x h, sides taken from its border texels."""
@@ -392,6 +407,7 @@ def sculkward():
             a = int(30 + 200 * k)
             gf[y, x, :3] = C3 if k > 0.6 else C2
             gf[y, x, 3] = a
+        shimmer(s, g, inner, i, n, C2, 58)
     paint_back(s, m, rgb("0c1c26"), rgb("050a14"), rgb("123038"), (rgb("102c38"), rgb("1a4650"), rgb("050a14")),
                rgb("4a4a50"), rgb("2a2a34"), rgb("6e6a70"), rgb("1cc4c4"), plank=5, straps=(0.3, 0.56))
     paint_handle(s, rgb("3a3c46"), rgb("1e2030"), rgb("56585e"), rgb("102c38"))
@@ -555,6 +571,7 @@ def geode():
             for x, ch in enumerate(rowc):
                 if ch in "lL":
                     gr[jy, x] = (*P4, int(40 + 110 * k))
+        shimmer(s, g, m, i, n, P3, 60)
     paint_back(s, m, rgb("3a3648"), rgb("242030"), rgb("4c485c"), (rgb("4c485c"), rgb("747088"), rgb("2a2636")),
                rgb("5a3a6a"), rgb("34224a"), rgb("7e56a0"), rgb("c698ff"), plank=8, straps=(0.42, 0.68), brace=(0.56, rgb("747088"), rgb("2a2636")))
     paint_handle(s, rgb("5a3a6a"), rgb("34224a"), rgb("7e56a0"), rgb("4c485c"))
@@ -637,6 +654,7 @@ def drakescale():
                     base = np.array(A3 if ch == "Y" else A2, float)
                     gr[j, x, :3] = base
                     gr[j, x, 3] = int((70 if ch == "A" else 110) + 120 * k)
+        shimmer(s, g, m, i, n, A2, 52)
     boss(s, ex, ey, ew, eh, 0.6, ax, ay, glow=True)
     # bone horn tips
     for (x, y) in ((0, 0), (1, 0), (22, 0), (23, 0), (11, 1), (12, 1)):
