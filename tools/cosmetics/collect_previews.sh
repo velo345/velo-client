@@ -17,6 +17,7 @@ sync "3 Cloaks" "$REPO/build/cape-previews/scenery"
 sync "4 Headwear + Back items" "$REPO/tools/cosmetics/blockwear/preview"
 sync "5 Pets" "$REPO/tools/cosmetics/blockpets/preview"
 sync "6 Shields" "$REPO/tools/cosmetics/shields/preview"
+sync "8 Kill effects" "$REPO/tools/cosmetics/killfx/preview"
 for d in "$REPO/tools/cosmetics/emotes/work/pv" "$REPO/tools/cosmetics/emotes/preview"; do
 	if [ -d "$d" ]; then sync "7 Emotes" "$d"; fi
 done
