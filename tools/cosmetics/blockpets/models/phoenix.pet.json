@@ -1,0 +1,25 @@
+{
+	"id": "phoenix",
+	"name": "Kindle the Phoenix Chick",
+	"kind": "fly",
+	"gait": "fly",
+	"flap": 38,
+	"fold": -12,
+	"scale": 0.58,
+	"leg": 1,
+	"lean": 12,
+	"glow": 1.5,
+	"accent": "#ff9a2a",
+	"follow": [
+		16,
+		25,
+		-17
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 2400,
+	"description": "A round phoenix chick with a crest of living flame and a tail that glows in the dark. Flutters after you and warms your shoulder."
+}

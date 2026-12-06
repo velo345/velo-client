@@ -1,0 +1,25 @@
+{
+	"id": "bee",
+	"name": "Bizzy the Bee",
+	"kind": "fly",
+	"gait": "fly",
+	"buzz": true,
+	"flap": 26,
+	"fold": -20,
+	"scale": 0.56,
+	"leg": 1,
+	"lean": 12,
+	"accent": "#ffcc33",
+	"follow": [
+		16,
+		25,
+		-17
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A round block bee with tiny wings that never stop. Buzzes along at your shoulder and settles down there when you rest."
+}

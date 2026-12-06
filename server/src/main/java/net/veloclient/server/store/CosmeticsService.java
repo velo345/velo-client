@@ -295,7 +295,7 @@ public final class CosmeticsService {
 	}
 
 	/** Store art roles: what a store page shows of an item anyone may look at. */
-	private static final Set<String> STORE_ART = Set.of("preview", "card", "sheet", "thumb");
+	private static final Set<String> STORE_ART = Set.of("preview", "card", "sheet", "sheet_hd", "thumb");
 
 	/** The access rule for a stored file, or null when it is neither a remote asset nor the art of a catalog item. */
 	public synchronized FileAccess access(String sha256) {

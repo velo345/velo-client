@@ -1,0 +1,21 @@
+{
+	"id": "fox",
+	"name": "Rusty the Fox",
+	"kind": "walk",
+	"gait": "walk",
+	"scale": 0.6,
+	"leg": 3,
+	"accent": "#ff8a3a",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.4,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A little block fox with a bushy white-tipped tail. Trots after you, does a spin when you stand still and naps on your shoulder."
+}

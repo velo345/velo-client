@@ -262,6 +262,8 @@ pub struct PetSheet {
 
 #[derive(Default)]
 struct SheetState {
+    /// The 352 px turntable (`sheet_hd`) a big view plays instead of the 176 px one.
+    hd_sha: Option<String>,
     still: Option<Image>,
     playing: bool,
     timer: Option<TimerId>,
@@ -307,8 +309,9 @@ impl PetSheet {
         ui.set_preserve_ratio(view, true);
         ui.set_smooth(view, true);
         ui.set_mouse_transparent(view, true);
-        // tiles decode the sheet only as large as they draw it; big views get every pixel there is
-        let frame_size = if size >= 150.0 { 176.0 } else { (size * 1.5).ceil().min(176.0) };
+        // tiles decode the sheet only as large as they draw it; big views get every pixel there is (the HD sheet's
+        // 352 px frames, see with_hd - they used to stretch 176 px frames over 400 px)
+        let frame_size = if size >= 300.0 { 352.0 } else if size >= 150.0 { 176.0 } else { (size * 1.5).ceil().min(176.0) };
         let sheet = PetSheet {
             view,
             state: Rc::default(),
@@ -353,6 +356,20 @@ impl PetSheet {
         sheet
     }
 
+    /// The item's HD turntable, used by the big views (ignored by tiles, which never draw that many pixels).
+    pub fn with_hd(self, sha: Option<String>) -> PetSheet {
+        if self.frame_size > 176.0 {
+            if let Some(sha) = sha.clone() {
+                let env = app().env.clone();
+                std::thread::spawn(move || {
+                    wings::file_or_preview(&env, Some(&sha));
+                });
+            }
+            self.state.borrow_mut().hd_sha = sha;
+        }
+        self
+    }
+
     pub fn play(&self, ui: &mut Ui, on: bool) {
         {
             let mut s = self.state.borrow_mut();
@@ -376,7 +393,8 @@ impl PetSheet {
         if let Some(sheet) = sheet_cached(&self.key) {
             return self.start(ui, sheet);
         }
-        let Some(sha) = self.sheet_sha.clone() else { return };
+        let hd = self.state.borrow().hd_sha.clone();
+        let Some(sha) = hd.or_else(|| self.sheet_sha.clone()) else { return };
         let env = app().env.clone();
         let (frame, this) = (self.frame_size, self.clone());
         widgets::background(

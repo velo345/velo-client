@@ -1,0 +1,22 @@
+{
+	"id": "bunny",
+	"name": "Clover the Bunny",
+	"kind": "walk",
+	"gait": "hop",
+	"scale": 0.6,
+	"leg": 2,
+	"hop": 3.4,
+	"accent": "#ffb6c8",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.4,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A soft block bunny with one floppy ear and a cotton tail. Hops along behind you and curls up on your shoulder."
+}

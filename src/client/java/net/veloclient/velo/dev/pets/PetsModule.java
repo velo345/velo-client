@@ -35,7 +35,11 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 				{"ghost", "Boo the Ghost"}, {"owl", "Aurora Owl"}, {"panda", "Momo the Red Panda"}, {"jelly", "Nebula Jelly"}, {"moon", "Luna the Pyjama Moon"},
 				{"shark", "Finn the Sky Shark"}, {"reindeer", "Jingle the Reindeer"},
 				{"kitsune", "Yuki the Kitsune"}, {"penguin", "Pebble the Penguin"}, {"hedgehog", "Piko the Hedgehog"}, {"toucan", "Toco the Toucan"},
-				{"monkey", "Kiki the Capuchin"}, {"tiger", "Raja the Tiger Cub"}, {"mini", "Mini-Me"}};
+				{"monkey", "Kiki the Capuchin"}, {"tiger", "Raja the Tiger Cub"}, {"mini", "Mini-Me"},
+				// the block pets (tools/cosmetics/blockpets)
+				{"dragon", "Sprout the Dragonling"}, {"fox", "Rusty the Fox"}, {"cat", "Miso the Cat"}, {"bunny", "Clover the Bunny"},
+				{"frog", "Puddle the Frog"}, {"turtle", "Moss the Turtle"}, {"bee", "Bizzy the Bee"}, {"phoenix", "Kindle the Phoenix Chick"},
+				{"drone", "Bolt the Helper Drone"}, {"salamander", "Nixie the Salamander"}, {"alien", "Zib the Space Gremlin"}};
 		for (String[] p : all) {
 			// The reindeer is a Christmas pet: only around in December.
 			if (!"reindeer".equals(p[0]) || java.time.LocalDate.now().getMonthValue() == 12) {

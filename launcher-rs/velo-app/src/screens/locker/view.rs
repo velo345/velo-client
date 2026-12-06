@@ -2395,7 +2395,15 @@ fn pet_stage(ui: &mut Ui) -> NodeId {
     if id.is_empty() {
         return muted(ui, "No pet - pick one on the right");
     }
-    let picture = pet_image(ui, &id, 340.0);
+    // The pet turning, from its HD sheet, once the catalog knows it; the bundled picture until then (and offline).
+    let picture = match pets::store_pet(&app().env, &id).filter(|p| p.sheet_hd_sha.is_some()) {
+        Some(pet) => {
+            let sheet = crate::screens::store::art::PetSheet::new(ui, &pet, 340.0, true).with_hd(pet.sheet_hd_sha.clone());
+            widgets::round_clip(ui, sheet.view, 340.0, 340.0, 340.0 * 0.12);
+            sheet.view
+        }
+        None => pet_image(ui, &id, 340.0),
+    };
     let name = widgets::label(ui, &pets::name(Some(&id)), &["t-heading"]);
     let boxed = ui.vbox(14.0, &[picture, name]);
     ui.set_alignment(boxed, Pos::Center);

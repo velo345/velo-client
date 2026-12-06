@@ -93,7 +93,7 @@ final class PetDetailScreen extends VeloWindow {
 		VeloDraw.fillRounded(context, px, py, PREVIEW_WIDTH, ph, 8, 0xFF0E0E14);
 		int size = Math.min(PREVIEW_WIDTH - 8, ph - 8);
 		context.enableScissor(px + 1, py + 1, px + PREVIEW_WIDTH - 1, py + ph - 1);
-		if (!PetPreviews.draw(context, petId, px + (PREVIEW_WIDTH - size) / 2, py + (ph - size) / 2, size)) {
+		if (!PetPreviews.draw(context, petId, px + (PREVIEW_WIDTH - size) / 2, py + (ph - size) / 2, size, true)) {
 			String loading = "Loading the preview...";
 			context.drawTextWithShadow(this.textRenderer, loading, px + (PREVIEW_WIDTH - this.textRenderer.getWidth(loading)) / 2, py + ph / 2 - 4, VeloStyle.textMuted());
 		}

@@ -1,0 +1,22 @@
+{
+	"id": "cat",
+	"name": "Miso the Cat",
+	"kind": "walk",
+	"gait": "walk",
+	"scale": 0.6,
+	"leg": 3,
+	"wag": 11,
+	"accent": "#9be05a",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.3,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A tuxedo block cat with white socks and a tail held high. Pads along beside you and loafs on your shoulder."
+}

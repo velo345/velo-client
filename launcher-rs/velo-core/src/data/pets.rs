@@ -35,6 +35,18 @@ const EVERY: &[Pet] = &[
     Pet { id: "monkey", name: "Kiki the Capuchin", accent: "#e0a060" },
     Pet { id: "tiger", name: "Raja the Tiger Cub", accent: "#ff9a2a" },
     Pet { id: "mini", name: "Mini-Me", accent: "#ffc23a" },
+    // the block pets (tools/cosmetics/blockpets)
+    Pet { id: "dragon", name: "Sprout the Dragonling", accent: "#4fd6a0" },
+    Pet { id: "fox", name: "Rusty the Fox", accent: "#ff8a3a" },
+    Pet { id: "cat", name: "Miso the Cat", accent: "#9be05a" },
+    Pet { id: "bunny", name: "Clover the Bunny", accent: "#ffb6c8" },
+    Pet { id: "frog", name: "Puddle the Frog", accent: "#7ddc4a" },
+    Pet { id: "turtle", name: "Moss the Turtle", accent: "#6fcf6a" },
+    Pet { id: "bee", name: "Bizzy the Bee", accent: "#ffcc33" },
+    Pet { id: "phoenix", name: "Kindle the Phoenix Chick", accent: "#ff9a2a" },
+    Pet { id: "drone", name: "Bolt the Helper Drone", accent: "#4de8ff" },
+    Pet { id: "salamander", name: "Nixie the Salamander", accent: "#ff7f92" },
+    Pet { id: "alien", name: "Zib the Space Gremlin", accent: "#b48cf5" },
 ];
 
 /// The local month, 1-12.
@@ -61,6 +73,8 @@ pub struct StorePet {
     pub in_store: bool,
     pub description: String,
     pub sheet_sha: Option<String>,
+    /// The same turntable at 352 px a frame, for the big views; None for items seeded before it existed.
+    pub sheet_hd_sha: Option<String>,
     pub preview_sha: Option<String>,
 }
 
@@ -79,6 +93,7 @@ pub fn store_pets(env: &Env) -> Vec<StorePet> {
                 in_store: o.flag("inStore"),
                 description: o.str_or("description", ""),
                 sheet_sha: files.and_then(|f| f.text("sheet")),
+                sheet_hd_sha: files.and_then(|f| f.text("sheet_hd")),
                 preview_sha: files.and_then(|f| f.text("preview")),
             });
         }

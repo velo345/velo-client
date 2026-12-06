@@ -147,9 +147,13 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		super.removed();
 	}
 
+	/** The tile pictures are 512 px renders (they were 256 px with the pet small in the frame). */
+	private static final int THUMB = 512;
+
 	private static Identifier thumb(String id) {
-		// from the Velo server (RemoteAssets): null - an empty tile - while it downloads
-		return net.veloclient.velo.client.cosmetics.RemoteAssets.texture("textures/pets/thumb/" + id + ".png", false);
+		// from the Velo server (RemoteAssets): null - an empty tile - while it downloads. Sampled smoothly: a rendered
+		// picture drawn far smaller than its 512 px, where nearest sampling skipped most of its pixels.
+		return net.veloclient.velo.client.cosmetics.RemoteAssets.texture("textures/pets/thumb/" + id + ".png", true);
 	}
 
 	private static String name(String id) {
@@ -221,7 +225,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		// background: its square edges fade into the stage, so a smaller pet doesn't sit in a visible box.
 		int fx = x + (w - size) / 2;
 		int fy = floor - size;
-		if (PetPreviews.draw(context, selected, fx, fy, size)) {
+		if (PetPreviews.draw(context, selected, fx, fy, size, true)) {
 			int ring = Math.max(4, size / 4);
 			for (int i = 0; i < ring; i++) {
 				float k = 1f - i / (float) ring;
@@ -230,7 +234,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		} else {
 			Identifier picture = thumb(selected);
 			if (picture != null) {
-				MenuKit.texture(context, picture, fx, fy, size, 256);
+				MenuKit.texture(context, picture, fx, fy, size, THUMB);
 			}
 		}
 		String label = name(selected);
@@ -280,7 +284,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		} else {
 			Identifier picture = thumb(id);
 			if (picture != null) {
-				MenuKit.texture(context, picture, x + 2, y + 2, TILE - 4, 256);
+				MenuKit.texture(context, picture, x + 2, y + 2, TILE - 4, THUMB);
 			}
 		}
 		VeloDraw.strokeRounded(context, x, y, TILE, TILE, 8, active ? VeloUi.withAlpha(accent, 0xC0) : 0x17FFFFFF);
