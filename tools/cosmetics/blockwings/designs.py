@@ -170,7 +170,7 @@ class Wing:
             self.m.plane("root", img, emi, -self.hinge[0] * DU, self.hinge[1] * DU + LIFT, ZC - 0.1 + dz, thick=0.2, name=f"surface{len(self.m.parts)}")
 
 
-def membrane(c, hinge, elbow, wrist, fingers, inner, depths, mat=0, v=(0.12, 0.95), veins=1, tatter=(), ragged=None, hem=None):
+def membrane(c, hinge, elbow, wrist, fingers, inner, depths, mat=0, v=(0.12, 0.95), veins=1, tatter=(), ragged=None, hem=None, soft=False):
     """A membrane like the reference's: a smooth gradient from dark at the arm to bright at the edge, a shadow along
     each finger, fine veins, a dark hem line. ragged: tear the edge into streamers. hem: (material, width) band."""
     tips = [f[-1] for f in fingers]
@@ -184,7 +184,13 @@ def membrane(c, hinge, elbow, wrist, fingers, inner, depths, mat=0, v=(0.12, 0.9
     d = np.minimum.reduce([c.dist_line(a, b) for a, b in spars])
     reach = np.minimum(c.dist_line(hinge, elbow), c.dist_line(elbow, wrist))
     far = max(max(math.hypot(t[0] - wrist[0], t[1] - wrist[1]), math.hypot(t[0] - hinge[0], t[1] - hinge[1])) for t in tips)
-    c.put(mem, mat, v[0] + (v[1] - v[0]) * np.clip(reach / (far * 0.8), 0, 1) ** 0.9 - 0.1 * np.clip(1 - d / 2.0, 0, 1))
+    if soft:
+        # like the reference skins: dark at the arm, brighter out to the scalloped edge, a soft darker band along
+        # every finger so each panel is lightest down its middle; the material's dither blends the bands
+        out = np.hypot(c.X - wrist[0], c.Y - wrist[1]) / max(math.hypot(t[0] - wrist[0], t[1] - wrist[1]) for t in tips + [inner])
+        c.put(mem, mat, v[0] + (v[1] - v[0]) * np.clip(out * 1.08, 0, 1) ** 1.25 - 0.13 * np.clip(1 - d / 3.2, 0, 1) ** 1.3)
+    else:
+        c.put(mem, mat, v[0] + (v[1] - v[0]) * np.clip(reach / (far * 0.8), 0, 1) ** 0.9 - 0.1 * np.clip(1 - d / 2.0, 0, 1))
     for f in fingers[:-1] if veins else ():
         a, b = f[0], f[-1]
         l = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -192,7 +198,7 @@ def membrane(c, hinge, elbow, wrist, fingers, inner, depths, mat=0, v=(0.12, 0.9
         for k in ((0.45, 0.75) if veins > 1 else (0.6,)):
             p = lerp(a, b, k)
             q = (p[0] + nx * 5 + (b[0] - a[0]) / l * 3, p[1] + ny * 5 + (b[1] - a[1]) / l * 3)
-            c.add(c.line(p, q) & c.erode(mem), -0.1)
+            c.add(c.line(p, q) & c.erode(mem), -0.24 if soft else -0.1)
     if hem:
         band = mem & ~c.erode(mem, hem[1]) & (d > 1.5)
         c.put(band, hem[0], 0.45 + 0.4 * np.clip(reach / far, 0, 1))
@@ -205,17 +211,17 @@ def membrane(c, hinge, elbow, wrist, fingers, inner, depths, mat=0, v=(0.12, 0.9
 
 
 def skinned(id, name, description, accent, mem_ramp, frame_ramp, claw_ramp, hinge, elbow, wrist, fingers, inner, depths, spikes=(),
-            tatter=(), veins=1, k=0.8, v=(0.12, 0.95), joint_ramp=None, canvas=(48, 62), ragged=None, hem_ramp=None, outline=None, thumb=True):
+            tatter=(), veins=1, k=0.8, v=(0.12, 0.95), joint_ramp=None, canvas=(48, 62), ragged=None, hem_ramp=None, outline=None, thumb=True, soft=False):
     """A skin wing on a cuboid frame. fingers: lists of design points starting at the wrist."""
     m = Model(id, name, description=description, price=2500, accent=accent, style="bat", glow="none", scale=1.0)
     outline = outline or "#%02x%02x%02x" % tuple(int(int(mem_ramp[0][i:i + 2], 16) * 0.7) for i in (1, 3, 5))
-    mats = [Mat(mem_ramp, outline, dither=0.0)] + ([Mat(hem_ramp, outline, dither=0.0)] if hem_ramp else [])
+    mats = [Mat(mem_ramp, outline, dither=0.9 if soft else 0.0)] + ([Mat(hem_ramp, outline, dither=0.0)] if hem_ramp else [])
     FR = Mat(frame_ramp, None, dither=0.0)
     CL = Mat(claw_ramp, None, dither=0.0)
     JO = Mat(joint_ramp, None, dither=0.0) if joint_ramp else FR
     w = Wing(m, hinge, elbow, wrist)
     c = Sheet(*canvas)
-    membrane(c, hinge, elbow, wrist, fingers, inner, depths, 0, v, veins, tatter, ragged, (1, 2) if hem_ramp else None)
+    membrane(c, hinge, elbow, wrist, fingers, inner, depths, 0, v, veins, tatter, ragged, (1, 2) if hem_ramp else None, soft)
     w.surface([(c, 0.0)], mats)
     for f in fingers:
         w.finger(f, FR, CL, k, JO)
@@ -265,18 +271,18 @@ def skeletal():
 def shade():
     g = on(BAT, (3, 22), 1.25)
     return skinned("shade", "Shade Wings", "Dusk-violet skin on four thin dark fingers, paling towards the scalloped edge.", "#8a78c8",
-                   ["#120e22", "#1c1634", "#2a2048", "#3c2e62", "#52407e", "#6c589c", "#8a78ba", "#aa9cd4"], ["#0a0a10", "#15151e", "#22222e", "#333342"],
+                   ["#1a1430", "#281e48", "#3a2c62", "#50407e", "#6a569a", "#8870b6", "#a890d0"], ["#0a0a10", "#15151e", "#22222e", "#333342"],
                    ["#5c5c70", "#8a8aa0", "#bcbcd0", "#e6e6f2"],
-                   g["hinge"], g["elbow"], g["wrist"], g["fingers"], g["inner"], [5.0, 4.5, 4.0, 3.5], veins=1, k=0.6, v=(0.08, 1.0), canvas=(48, 44))
+                   g["hinge"], g["elbow"], g["wrist"], g["fingers"], g["inner"], [5.0, 4.5, 4.0, 3.5], veins=1, k=0.6, v=(0.0, 1.0), canvas=(48, 44), soft=True, outline="#0c0818")
 
 
 # 4. wyvern: the dragon's arm with four fingers, deeper scallops, a moss-green skin, horns on elbow and wrist
 def wyvern():
     g = on(DRAGON, (3, 26), fingers=[[(17.8, 11.6), (25.6, 8.2)], [(17.6, 5.6), (24.8, -1.6)], [(15.0, 0.6), (20.0, -9.6)], [(11.8, -1.8), (12.4, -14.0)]])
     return skinned("wyvern", "Wyvern Wings", "Moss-green skin on four dark fingers, a horn on the elbow and one on the wrist.", "#8fd04a",
-                   ["#0c2010", "#123018", "#1a4420", "#265a26", "#38742c", "#508e32", "#70aa3a", "#98c84a"], ["#16140e", "#28241a", "#3e382a", "#5a523e"],
+                   ["#102a14", "#18401c", "#245824", "#36742a", "#4e9030", "#6eac38", "#96c848"], ["#16140e", "#28241a", "#3e382a", "#5a523e"],
                    ["#a89c7a", "#d0c6a2", "#ece6c8", "#fffbe6"],
-                   g["hinge"], g["elbow"], g["wrist"], g["fingers"], g["inner"], [5.5, 6.0, 6.0, 5.0], veins=1, k=0.85, v=(0.08, 1.0), canvas=(52, 54),
+                   g["hinge"], g["elbow"], g["wrist"], g["fingers"], g["inner"], [5.5, 6.0, 6.0, 5.0], veins=1, k=0.85, v=(0.0, 1.0), canvas=(52, 54), soft=True, outline="#06140a",
                    spikes=[(g["elbow"], (-0.9, -0.5), 2.6)])
 
 
