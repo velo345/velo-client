@@ -1,6 +1,6 @@
 """Offline pictures of block wings: reads the finished .vmesh + texture (what the game gets), poses it the way
 WingAnimator does (bones, lift, sweep) and draws it with a small software rasteriser - nearest-neighbour texels,
-cut-out alpha, Minecraft-like entity shading, the glow layer on top - on a player-sized mannequin."""
+cut-out alpha, Minecraft-like entity shading, the glow layer on top - on the player model with a real skin."""
 import math
 import struct
 from pathlib import Path
@@ -114,27 +114,29 @@ def glow_alpha(mode, key, seconds):
     return 1.0
 
 
-# ---- mannequin (body space, blocks): a quiet grey figure so the size reads
-def _box(lo, hi, color):
-    lo, hi = np.array(lo, float), np.array(hi, float)
-    faces = []
-    c = [np.array([hi[0] if i & 1 else lo[0], hi[1] if i & 2 else lo[1], hi[2] if i & 4 else lo[2]]) for i in range(8)]
-    for quad, nrm in (((0, 1, 3, 2), (0, 0, -1)), ((4, 6, 7, 5), (0, 0, 1)), ((0, 2, 6, 4), (-1, 0, 0)), ((1, 5, 7, 3), (1, 0, 0)),
-                      ((0, 4, 5, 1), (0, -1, 0)), ((2, 3, 7, 6), (0, 1, 0))):
-        faces.append(([c[i] for i in quad], np.array(nrm, float), color))
-    return faces
-
-
-def mannequin():
-    px = 1 / 16
-    parts = []
-    parts += _box((-4 * px, -8 * px, -4 * px), (4 * px, 0, 4 * px), (86, 92, 108))          # head
-    parts += _box((-4 * px, 0, -2 * px), (4 * px, 12 * px, 2 * px), (58, 63, 77))           # body
-    parts += _box((-8 * px, 0, -2 * px), (-4 * px, 12 * px, 2 * px), (70, 76, 92))          # arms
-    parts += _box((4 * px, 0, -2 * px), (8 * px, 12 * px, 2 * px), (70, 76, 92))
-    parts += _box((-4 * px, 12 * px, -2 * px), (0, 24 * px, 2 * px), (48, 52, 64))          # legs
-    parts += _box((0, 12 * px, -2 * px), (4 * px, 24 * px, 2 * px), (44, 48, 60))
-    return parts
+# ---- the player (body space, blocks): the real model with a skin, both layers, slim or classic arms
+def player(slim):
+    """-> [(4 corners, normal, 4 uv corners (texels), overlay?)] for a 64x64 skin."""
+    aw = 3 if slim else 4
+    parts = [(-4, -8, -4, 8, 8, 8, 0, 0, 32, 0, 0.5), (-4, 0, -2, 8, 12, 4, 16, 16, 16, 32, 0.25),
+             (-4 - aw, 0, -2, aw, 12, 4, 40, 16, 40, 32, 0.25), (4, 0, -2, aw, 12, 4, 32, 48, 48, 48, 0.25),
+             (-4, 12, -2, 4, 12, 4, 0, 16, 0, 32, 0.25), (0, 12, -2, 4, 12, 4, 16, 48, 0, 48, 0.25)]
+    quads = []
+    for x0, y0, z0, w, h, d, bu, bv, ou, ov, inf in parts:
+        for u0, v0, e, over in ((bu, bv, 0.0, False), (ou, ov, inf, True)):
+            a, b, c = x0 - e, y0 - e, z0 - e
+            A, B, C = x0 + w + e, y0 + h + e, z0 + d + e
+            faces = [
+                ([(A, b, C), (a, b, C), (a, B, C), (A, B, C)], (0, 0, 1), (u0 + 2 * d + w, v0 + d, w, h)),      # back
+                ([(a, b, c), (A, b, c), (A, B, c), (a, B, c)], (0, 0, -1), (u0 + d, v0 + d, w, h)),             # front
+                ([(a, b, C), (a, b, c), (a, B, c), (a, B, C)], (-1, 0, 0), (u0, v0 + d, d, h)),                 # the wearer's right
+                ([(A, b, c), (A, b, C), (A, B, C), (A, B, c)], (1, 0, 0), (u0 + d + w, v0 + d, d, h)),          # left
+                ([(a, b, C), (A, b, C), (A, b, c), (a, b, c)], (0, -1, 0), (u0 + d, v0, w, d)),                 # top
+                ([(a, B, C), (A, B, C), (A, B, c), (a, B, c)], (0, 1, 0), (u0 + d + w, v0, w, d)),              # bottom
+            ]
+            for pts, nrm, (u, v, uw, vh) in faces:
+                quads.append((np.array(pts, float) / 16.0, np.array(nrm, float), np.array([(u, v), (u + uw, v), (u + uw, v + vh), (u, v + vh)], float), over))
+    return quads
 
 
 L0 = np.array([0.2, -1.0, 0.7]); L0 /= np.linalg.norm(L0)     # body space: y down, z back (towards the camera behind)
@@ -146,7 +148,7 @@ def shade(n):
 
 
 def draw(halves, mode, texture, size=(520, 560), yaw=0.0, pitch=8.0, zoom=190, centre=(0.0, 0.55), seconds=0.0, ss=2,
-         background=(17, 18, 24), figure=True, glow_boost=True, **pose_args):
+         background=(17, 18, 24), figure=True, glow_boost=True, skin=None, slim=False, **pose_args):
     """One picture: camera behind the wearer, turned yaw degrees around them, looking down by pitch."""
     W, H = size[0] * ss, size[1] * ss
     tex = texture.astype(float)
@@ -167,7 +169,8 @@ def draw(halves, mode, texture, size=(520, 560), yaw=0.0, pitch=8.0, zoom=190, c
         # the camera stands behind: the wearer's left (+x) is on the left of the picture
         return np.c_[W / 2 - (x - centre[0]) * zoom * ss, H / 2 + (y - centre[1]) * zoom * ss, d]
 
-    def tri(P, shade_rgb=None, uv=None, lightv=1.0, galpha=None):
+    def tri(P, shade_rgb=None, uv=None, lightv=1.0, galpha=None, T=None):
+        tex_, th_, tw_ = (tex, th, tw) if T is None else (T, T.shape[0], T.shape[1])
         x0, x1 = int(max(0, math.floor(P[:, 0].min()))), int(min(W - 1, math.ceil(P[:, 0].max())))
         y0, y1 = int(max(0, math.floor(P[:, 1].min()))), int(min(H - 1, math.ceil(P[:, 1].max())))
         if x1 < x0 or y1 < y0:
@@ -191,9 +194,9 @@ def draw(halves, mode, texture, size=(520, 560), yaw=0.0, pitch=8.0, zoom=190, c
             return
         u = a * uv[0, 0] + b * uv[1, 0] + c * uv[2, 0]
         v = a * uv[0, 1] + b * uv[1, 1] + c * uv[2, 1]
-        tx = np.clip((u * tw).astype(int), 0, tw - 1)
-        ty = np.clip((v * th).astype(int), 0, th - 1)
-        t = tex[ty, tx]
+        tx = np.clip((u * tw_).astype(int), 0, tw_ - 1)
+        ty = np.clip((v * th_).astype(int), 0, th_ - 1)
+        t = tex_[ty, tx]
         ok = inside & (z > zs) & (t[:, :, 3] > 25)
         rgbv = t[:, :, :3] * lightv
         if galpha is not None:
@@ -208,12 +211,17 @@ def draw(halves, mode, texture, size=(520, 560), yaw=0.0, pitch=8.0, zoom=190, c
         zs[ok] = z[ok]
         alpha[y0:y1 + 1, x0:x1 + 1][ok] = 1
 
-    if figure:
-        for pts, nrm, col in mannequin():
-            P = project(np.array(pts))
+    if figure and skin is not None:
+        base = skin.astype(float).copy()
+        base[:, :, 3] = 255
+        over = skin.astype(float)
+        for pts, nrm, uv, is_over in player(slim):
+            P = project(pts)
             lv = float(shade(nrm[None, :])[0])
-            tri(P[[0, 1, 2]], col, None, lv)
-            tri(P[[0, 2, 3]], col, None, lv)
+            uvn = uv / 64.0
+            T = over if is_over else base
+            tri(P[[0, 1, 2]], None, uvn[[0, 1, 2]], lv, None, T)
+            tri(P[[0, 2, 3]], None, uvn[[0, 2, 3]], lv, None, T)
     posed = pose(halves, seconds=seconds, **pose_args)
     for h, (g, n) in zip(halves, posed):
         P = project(g)

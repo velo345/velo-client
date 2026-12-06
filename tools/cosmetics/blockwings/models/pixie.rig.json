@@ -1,21 +1,16 @@
 {
 	"name": "Pixie Wings",
-	"description": "Two soft lobes a side, thin as breath, on a single fine vein each.",
+	"description": "Two long glassy lobes a side, each on a single fine vein. They never quite hold still.",
 	"price": 2500,
 	"accent": "#b8f0e0",
 	"style": "feathered",
 	"glow": "none",
-	"scale": 0.64,
+	"scale": 1.0,
 	"bones": {
-		"fore": {
+		"root": {
 			"axis": "y",
-			"bend": 1.6
-		},
-		"hand": {
-			"axis": "y",
-			"bend": 2.6,
-			"amp": 0.1,
-			"hz": 1.6
+			"amp": 0.16,
+			"hz": 3.2
 		}
 	}
 }

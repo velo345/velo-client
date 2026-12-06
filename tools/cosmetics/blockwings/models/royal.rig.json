@@ -1,0 +1,10 @@
+{
+	"name": "Royal Wings",
+	"description": "Sapphire skin in three full lobes, hemmed in gold, on a white frame with a gold block at every joint.",
+	"price": 2500,
+	"accent": "#f2cc5c",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

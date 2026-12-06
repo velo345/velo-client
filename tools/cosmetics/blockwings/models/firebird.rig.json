@@ -1,21 +1,10 @@
 {
 	"name": "Firebird Wings",
-	"description": "Feathers the colour of a fire from heart to edge, swept up high with two long plumes trailing.",
+	"description": "Feathers the colour of a fire from shaft to rim, swept up high with two long plumes trailing.",
 	"price": 2500,
 	"accent": "#ff8a1a",
 	"style": "feathered",
 	"glow": "none",
-	"scale": 0.64,
-	"bones": {
-		"fore": {
-			"axis": "y",
-			"bend": 1.6
-		},
-		"hand": {
-			"axis": "y",
-			"bend": 2.4,
-			"amp": 0.03,
-			"hz": 0.5
-		}
-	}
+	"scale": 1.0,
+	"bones": {}
 }

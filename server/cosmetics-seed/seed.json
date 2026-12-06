@@ -77,7 +77,7 @@
 			"id": "blockcraft",
 			"name": "Blockcraft",
 			"tag": "HANDCRAFTED COLLECTION",
-			"description": "Ten kinds of wing built block by block: a frame of real bone, branch or steel with skin, feathers or leaves stretched over it, folding at the elbow and the wrist."
+			"description": "Ten kinds of wing built block by block: a chunky frame of bone, branch or steel with square joints, and skin, feathers or leaves stretched over it."
 		}
 	],
 	"items": [
@@ -746,7 +746,7 @@
 			"id": "aura_payday",
 			"type": "aura",
 			"name": "Payday",
-			"description": "Banknotes flutter down around you, turning over as they fall, while a few more wind round you - chunky pixel bills, nothing else.",
+			"description": "Banknotes flutter down around you and circle you in two bands while wrapped bundles of cash tumble past - all in chunky pixel art.",
 			"price": 2100,
 			"status": "testing",
 			"collection": "auras",
@@ -757,7 +757,7 @@
 			"id": "aura_cosmos",
 			"type": "aura",
 			"name": "Pixel Cosmos",
-			"description": "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a ringed planet passes overhead.",
+			"description": "A pixel galaxy turns at your feet while a ringed planet and its moon orbit you, cube stars tumble round and square stars twinkle.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
@@ -768,7 +768,7 @@
 			"id": "aura_lovebit",
 			"type": "aura",
 			"name": "8-Bit Love",
-			"description": "Pixel hearts wind up around you, beating, and pop into little blocks over your head.",
+			"description": "Pixel hearts wind up around you and pop into little blocks overhead, and two big hearts circle you, beating.",
 			"price": 1800,
 			"status": "testing",
 			"collection": "auras",
@@ -779,7 +779,7 @@
 			"id": "aura_thunderhead",
 			"type": "aura",
 			"name": "Thunderhead",
-			"description": "A small dark storm cloud built of slabs hangs over your head, thin rain falls from it and now and then a little bolt flashes down onto your head.",
+			"description": "A dark storm cloud built of blocks hangs over your head, thin rain falls from it and now and then a forked pixel bolt flashes down around your head.",
 			"price": 2100,
 			"status": "testing",
 			"collection": "auras",
@@ -790,7 +790,7 @@
 			"id": "aura_runes",
 			"type": "aura",
 			"name": "Arcane Runes",
-			"description": "Four runes circle you at chest height, motes of light stream in from all around and a rune circle lights up at your feet, sign after sign.",
+			"description": "Glowing rune blocks circle you while runes stream in from all around and a rune circle lights up at your feet, sign after sign.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
@@ -812,7 +812,7 @@
 			"id": "aura_chiptune",
 			"type": "aura",
 			"name": "Chiptune",
-			"description": "A record wobbles over your head, pixel notes hop down around you and a ring of little equalizer blocks jumps at your feet.",
+			"description": "A record wobbles over your head, pixel notes hop down around you and a ring of equalizer blocks jumps at your feet.",
 			"price": 1950,
 			"status": "testing",
 			"collection": "auras",
@@ -823,7 +823,7 @@
 			"id": "aura_toxic",
 			"type": "aura",
 			"name": "Toxic Slime",
-			"description": "Little slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles that bubble.",
+			"description": "Slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles that bubble.",
 			"price": 1800,
 			"status": "testing",
 			"collection": "auras",
@@ -3452,50 +3452,16 @@
 			}
 		},
 		{
-			"id": "wings_hellbat",
-			"type": "wings",
-			"name": "Hellbat Wings",
-			"description": "Three long fingers of black bone, blood-red skin torn deep between them.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#c22a2a",
-			"style": "bat",
-			"scale": 0.64,
-			"files": {
-				"mesh": "wings/hellbat.vmesh",
-				"texture": "wings/hellbat.png",
-				"preview": "wings/hellbat_preview.png"
-			}
-		},
-		{
-			"id": "wings_drake",
-			"type": "wings",
-			"name": "Drake Wings",
-			"description": "A broad amber sail on a thick scaled arm, horns all along it.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#e8a23a",
-			"style": "bat",
-			"scale": 0.64,
-			"files": {
-				"mesh": "wings/drake.vmesh",
-				"texture": "wings/drake.png",
-				"preview": "wings/drake_preview.png"
-			}
-		},
-		{
 			"id": "wings_seraph",
 			"type": "wings",
 			"name": "Seraph Wings",
-			"description": "Clean white flight feathers under two rows of coverts on a white-and-gold arm.",
+			"description": "Clean white flight feathers under two rows of coverts, a gold block on every joint.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
 			"accent": "#f2d27a",
 			"style": "feathered",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/seraph.vmesh",
 				"texture": "wings/seraph.png",
@@ -3506,13 +3472,13 @@
 			"id": "wings_fallen",
 			"type": "wings",
 			"name": "Fallen Wings",
-			"description": "Black feathers hanging heavy from a low shoulder, the tips ragged and uneven.",
+			"description": "Dark feathers hanging heavy from a low shoulder, the tips ragged and uneven.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
 			"accent": "#5a5f78",
 			"style": "feathered",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/fallen.vmesh",
 				"texture": "wings/fallen.png",
@@ -3529,7 +3495,7 @@
 			"collection": "blockcraft",
 			"accent": "#d8d2c0",
 			"style": "bat",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/skeletal.vmesh",
 				"texture": "wings/skeletal.png",
@@ -3540,13 +3506,13 @@
 			"id": "wings_ironclad",
 			"type": "wings",
 			"name": "Ironclad Wings",
-			"description": "Steel struts, four riveted blades and one orange stripe. Built, not grown.",
+			"description": "Steel struts, five riveted blades and one orange stripe. Built, not grown.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
 			"accent": "#ff8a2a",
 			"style": "crystal",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/ironclad.vmesh",
 				"texture": "wings/ironclad.png",
@@ -3557,13 +3523,13 @@
 			"id": "wings_pixie",
 			"type": "wings",
 			"name": "Pixie Wings",
-			"description": "Two soft lobes a side, thin as breath, on a single fine vein each.",
+			"description": "Two long glassy lobes a side, each on a single fine vein. They never quite hold still.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
 			"accent": "#b8f0e0",
 			"style": "feathered",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/pixie.vmesh",
 				"texture": "wings/pixie.png",
@@ -3580,7 +3546,7 @@
 			"collection": "blockcraft",
 			"accent": "#8fd8ff",
 			"style": "crystal",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/rime.vmesh",
 				"texture": "wings/rime.png",
@@ -3597,7 +3563,7 @@
 			"collection": "blockcraft",
 			"accent": "#6fcf5a",
 			"style": "feathered",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/grove.vmesh",
 				"texture": "wings/grove.png",
@@ -3608,17 +3574,51 @@
 			"id": "wings_firebird",
 			"type": "wings",
 			"name": "Firebird Wings",
-			"description": "Feathers the colour of a fire from heart to edge, swept up high with two long plumes trailing.",
+			"description": "Feathers the colour of a fire from shaft to rim, swept up high with two long plumes trailing.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "blockcraft",
 			"accent": "#ff8a1a",
 			"style": "feathered",
-			"scale": 0.64,
+			"scale": 1.0,
 			"files": {
 				"mesh": "wings/firebird.vmesh",
 				"texture": "wings/firebird.png",
 				"preview": "wings/firebird_preview.png"
+			}
+		},
+		{
+			"id": "wings_shade",
+			"type": "wings",
+			"name": "Shade Wings",
+			"description": "Smoke-grey cloth on a thin dark frame, torn into streamers that hang long past the fingers.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#6a5a9c",
+			"style": "bat",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/shade.vmesh",
+				"texture": "wings/shade.png",
+				"preview": "wings/shade_preview.png"
+			}
+		},
+		{
+			"id": "wings_royal",
+			"type": "wings",
+			"name": "Royal Wings",
+			"description": "Sapphire skin in three full lobes, hemmed in gold, on a white frame with a gold block at every joint.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "blockcraft",
+			"accent": "#f2cc5c",
+			"style": "bat",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/royal.vmesh",
+				"texture": "wings/royal.png",
+				"preview": "wings/royal_preview.png"
 			}
 		}
 	]

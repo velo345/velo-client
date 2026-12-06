@@ -1,21 +1,10 @@
 {
 	"name": "Ironclad Wings",
-	"description": "Steel struts, four riveted blades and one orange stripe. Built, not grown.",
+	"description": "Steel struts, five riveted blades and one orange stripe. Built, not grown.",
 	"price": 2500,
 	"accent": "#ff8a2a",
 	"style": "crystal",
 	"glow": "none",
-	"scale": 0.64,
-	"bones": {
-		"fore": {
-			"axis": "y",
-			"bend": 1.6
-		},
-		"hand": {
-			"axis": "y",
-			"bend": 2.4,
-			"amp": 0.03,
-			"hz": 0.5
-		}
-	}
+	"scale": 1.0,
+	"bones": {}
 }

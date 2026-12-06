@@ -25,23 +25,27 @@ class Mat:
 
 
 class Canvas:
-    def __init__(self, w, h):
-        self.w, self.h = w, h
+    def __init__(self, w, h, k=1.0):
+        """k: texels per coordinate unit - shapes are given in coordinates, lines and rims stay one texel."""
+        self.k = k
+        self.w, self.h = int(round(w * k)), int(round(h * k))
+        w, h = self.w, self.h
         self.mat = -np.ones((h, w), int)
         self.val = np.zeros((h, w))
         self.emi = np.zeros((h, w))
         self.noline = np.zeros((h, w), bool)
-        self.Y, self.X = np.mgrid[0:h, 0:w].astype(float)
+        self.PY, self.PX = np.mgrid[0:h, 0:w]
+        self.Y, self.X = (self.PY + (0.5 if k != 1.0 else 0.0)) / k, (self.PX + (0.5 if k != 1.0 else 0.0)) / k
 
     # ---- masks
     def poly(self, pts):
         im = Image.new("1", (self.w, self.h))
-        ImageDraw.Draw(im).polygon([(float(x), float(y)) for x, y in pts], fill=1)
+        ImageDraw.Draw(im).polygon([(float(x) * self.k, float(y) * self.k) for x, y in pts], fill=1)
         return np.array(im, bool)
 
     def line(self, p0, p1, width=1):
         im = Image.new("1", (self.w, self.h))
-        ImageDraw.Draw(im).line([tuple(map(float, p0)), tuple(map(float, p1))], fill=1, width=width)
+        ImageDraw.Draw(im).line([(float(p0[0]) * self.k, float(p0[1]) * self.k), (float(p1[0]) * self.k, float(p1[1]) * self.k)], fill=1, width=width)
         return np.array(im, bool)
 
     def path(self, pts, width=1):
@@ -130,7 +134,7 @@ class Canvas:
         """-> (colour RGBA, emissive RGBA) as uint8 arrays."""
         out = np.zeros((self.h, self.w, 4), np.uint8)
         emi = np.zeros((self.h, self.w, 4), np.uint8)
-        bay = BAYER[(self.Y.astype(int) % 4), (self.X.astype(int) % 4)]
+        bay = BAYER[(self.PY % 4), (self.PX % 4)]
         op = self.mat >= 0
         edge = op & ~self.erode(np.pad(op, 1)[1:-1, 1:-1] if False else op) & ~self.noline
         # pixels on the canvas border count as edge too (erode treats outside as empty)

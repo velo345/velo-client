@@ -1,0 +1,10 @@
+{
+	"name": "Shade Wings",
+	"description": "Smoke-grey cloth on a thin dark frame, torn into streamers that hang long past the fingers.",
+	"price": 2500,
+	"accent": "#6a5a9c",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

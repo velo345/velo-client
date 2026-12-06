@@ -99,8 +99,8 @@ public final class WingAnimator {
 			// a sun: held wide open and high, slow breathing
 			Map.entry("solar", new Profile(Wave.SMOOTH, 0.45f, 0.7f, 0.8f, -0.12f, 0.1f, 0.03f, 0.2f, 0.0f)),
 			// the block-built pairs (jointed, see WingModel.Bones): the joints do the folding, the profile sets the beat
-			Map.entry("hellbat", new Profile(Wave.POWER, 0.9f, 1.25f, 1f, 0.0f, 0.02f, 0.012f, 0.2f, 0.05f)),
-			Map.entry("drake", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
+			Map.entry("shade", new Profile(Wave.POWER, 0.9f, 1.25f, 1f, 0.0f, 0.02f, 0.012f, 0.2f, 0.05f)),
+			Map.entry("royal", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
 			Map.entry("seraph", new Profile(Wave.SMOOTH, 0.8f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.22f, 0.04f)),
 			Map.entry("fallen", new Profile(Wave.SMOOTH, 0.6f, 0.8f, 1f, 0.12f, -0.05f, 0.02f, 0.15f, 0.1f)),
 			Map.entry("skeletal", new Profile(Wave.DOUBLE, 0.8f, 1.0f, 1f, 0.02f, 0.02f, 0.03f, 0.25f, 0.03f)),

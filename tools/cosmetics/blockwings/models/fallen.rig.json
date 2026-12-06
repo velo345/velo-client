@@ -1,21 +1,10 @@
 {
 	"name": "Fallen Wings",
-	"description": "Black feathers hanging heavy from a low shoulder, the tips ragged and uneven.",
+	"description": "Dark feathers hanging heavy from a low shoulder, the tips ragged and uneven.",
 	"price": 2500,
 	"accent": "#5a5f78",
 	"style": "feathered",
 	"glow": "none",
-	"scale": 0.64,
-	"bones": {
-		"fore": {
-			"axis": "y",
-			"bend": 1.6
-		},
-		"hand": {
-			"axis": "y",
-			"bend": 2.4,
-			"amp": 0.03,
-			"hz": 0.5
-		}
-	}
+	"scale": 1.0,
+	"bones": {}
 }
