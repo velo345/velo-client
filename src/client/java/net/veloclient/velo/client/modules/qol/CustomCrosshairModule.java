@@ -23,6 +23,9 @@ import java.util.List;
 public final class CustomCrosshairModule extends AbstractModule implements Configurable {
 
 	private int size = 15;
+	private boolean placeIndicator = false;
+	private boolean placeSidesOnly = false;
+	private int placeColor = 0x3DDC97;
 
 	public CustomCrosshairModule() {
 		super("custom-crosshair", "Custom Crosshair", "Replaces the vanilla crosshair with one from your library - draw your own or import a PNG.",
@@ -60,14 +63,41 @@ public final class CustomCrosshairModule extends AbstractModule implements Confi
 		// image in a grid instead of just scaling it.
 		int canvas = definition.canvasSize();
 		context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, identifier, x, y, 0f, 0f,
-				size, size, canvas, canvas, canvas, canvas);
+				size, size, canvas, canvas, canvas, canvas, crosshairModule.tint());
+	}
+
+	/** White (untinted) unless the placement indicator is on and a block in your hand can be placed where you look. */
+	private int tint() {
+		return placeIndicator && canPlace(placeSidesOnly) ? 0xFF000000 | placeColor : 0xFFFFFFFF;
+	}
+
+	/** Holding a block and looking at a block face in reach - the moment a right click places (bridging). */
+	private static boolean canPlace(boolean sidesOnly) {
+		var client = net.minecraft.client.MinecraftClient.getInstance();
+		if (client.player == null || !(client.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult hit)
+				|| hit.getType() != net.minecraft.util.hit.HitResult.Type.BLOCK) {
+			return false;
+		}
+		if (!net.veloclient.velo.client.pvp.PvpCompat.isBlockItem(net.veloclient.velo.client.pvp.PvpCompat.mainHand(client.player))
+				&& !net.veloclient.velo.client.pvp.PvpCompat.isBlockItem(net.veloclient.velo.client.pvp.PvpCompat.offHand(client.player))) {
+			return false;
+		}
+		//? if <26.1 {
+		return !sidesOnly || hit.getSide().getAxis().isHorizontal();
+		//?} else {
+		/*return !sidesOnly || hit.getDirection().getAxis().isHorizontal();
+		*///?}
 	}
 
 	@Override
 	public List<ConfigField> configFields() {
 		return List.of(
 				new ConfigField.ActionButtonField("Manage Crosshairs...", CustomCrosshairModule::openLibrary),
-				new ConfigField.SliderField("Size", 5, 63, () -> size, v -> size = odd(v), v -> odd(v) + "px"));
+				new ConfigField.SliderField("Size", 5, 63, () -> size, v -> size = odd(v), v -> odd(v) + "px"),
+				new ConfigField.HeaderField("Block placement"),
+				new ConfigField.ToggleField("Placement Indicator", () -> placeIndicator, v -> placeIndicator = v),
+				new ConfigField.ToggleField("Side Faces Only (bridging)", () -> placeSidesOnly, v -> placeSidesOnly = v),
+				new ConfigField.ColorField("Placement Color", () -> placeColor, v -> placeColor = v, false));
 	}
 
 	/** Odd sizes only: an odd crosshair has one real centre pixel, so it sits exactly on the middle of the screen. */
