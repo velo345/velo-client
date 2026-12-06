@@ -3,12 +3,13 @@
 converts them to the game's .vprop (bb2vprop.py), checks the fit on a bare and an armored player and renders
 the pictures.
 
-    python3 tools/cosmetics/blockwear/make_blockwear.py [id ...] [--no-models] [--seed] [--out <folder>] [--skin <png> [--wide]]
+    python3 tools/cosmetics/blockwear/make_blockwear.py [id ...] [--no-models] [--seed] [--gifs] [--out <folder>] [--skin <png> [--wide]]
         [--compare <folder of the owner's own set>]
 
 --no-models: keep the .bbmodel files as they are (after editing them in Blockbench) and only convert + render.
 --compare: also writes comparison.png, each item next to one of the owner's hand-made ones (the folder holds
     bodywear/<id>/<id>_static.png and headwear/<id>/<id>_static.png).
+--gifs: also writes <id>_preview.gif, a turntable of each item on the skin (400 px, 48 frames).
 --seed: add / refresh the items in server/cosmetics-seed/seed.json (new ones as "testing").
 """
 import hashlib
@@ -85,6 +86,26 @@ def preview(id, meta):
     img.save(OUT / f"{id}_preview.png", optimize=True)
 
 
+def turntable(id, meta, out, frames=48, native=200, scale=2):
+    """<id>_preview.gif: the item on the owner's skin, turning once - drawn small without smoothing and enlarged
+    pixel for pixel, so it stays crisp and the file small."""
+    tex, slim = skin()
+    v = views(meta)
+    meshes = wr.player(tex, slim) + [wr.item(OUT, id)]
+    shots = []
+    for k in range(frames):
+        img, _ = wr.draw(meshes, size=(native, native), yaw=-360.0 * k / frames, pitch=10, zoom=v["zoom"] * native / 360,
+                         centre=v["centre"], ss=1, background=BG)
+        shots.append(img.resize((native * scale, native * scale), Image.NEAREST))
+    # one palette for the whole loop, so only the pixels that move are stored
+    strip = Image.new("RGB", (native * 8, native * (frames // 8)))
+    for k, s in enumerate(shots):
+        strip.paste(s.resize((native, native), Image.NEAREST), (k % 8 * native, k // 8 * native))
+    palette = strip.quantize(255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    shots = [s.quantize(palette=palette, dither=Image.Dither.NONE) for s in shots]
+    shots[0].save(out / f"{id}_preview.gif", save_all=True, append_images=shots[1:], duration=80, loop=0, optimize=False, disposal=1)
+
+
 def compare(reference, out):
     ref = sorted(reference.glob("bodywear/*/*_static.png")) + sorted(reference.glob("headwear/*/*_static.png"))
     mine = [m.__name__ for m in weardesigns.ALL]
@@ -158,6 +179,8 @@ def main():
         c.save(out / f"{id}.png")
         cards.append(c)
         done.append(id)
+        if "--gifs" in flags:
+            turntable(id, meta, out)
         if report["bad"]:
             failed.append(id)
         print(f"{id}: {quads} quads  {json.dumps({k: v for k, v in report.items() if k != 'bad'})}  {'OK' if not report['bad'] else 'FIX ' + str(report['bad'])}")
