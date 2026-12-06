@@ -13,6 +13,7 @@ public final class EchoCanceller {
 	private static final int M = 1024;
 	private static final int P = 26;
 	private static final float MU = 0.35f;
+	private static final int DIVERGED_RESET = 6;
 
 	private final Fft fft = new Fft(M);
 	private final float[] xbuf = new float[M];
@@ -27,6 +28,7 @@ public final class EchoCanceller {
 	private final float[] eim = new float[M];
 	private int head;
 	private int constrain;
+	private int divergedRun;
 	/** Echo return loss enhancement of the last block, dB (for the settings screen / tests). */
 	private float erle;
 
@@ -76,16 +78,26 @@ public final class EchoCanceller {
 			errEnergy += e * e;
 			ere[M - BLOCK + i] = e;
 		}
-		if (errEnergy > micEnergy * 4 && micEnergy > 1e-6f) {
-			// diverged: start over rather than add noise
-			reset();
+		boolean diverged = errEnergy > micEnergy * 4 && micEnergy > 1e-6f;
+		if (diverged) {
+			// the estimate makes things worse: let the mic through untouched and keep learning from the error; only a run
+			// of these blocks (not the first loud far-end onset against a quiet room) throws the filter away
+			if (++divergedRun >= DIVERGED_RESET) {
+				reset();
+				divergedRun = 0;
+				erle = 0;
+				return;
+			}
 			erle = 0;
-			return;
+		} else {
+			divergedRun = 0;
+			for (int i = 0; i < BLOCK; i++) {
+				mic[micOffset + i] = ere[M - BLOCK + i];
+			}
 		}
-		for (int i = 0; i < BLOCK; i++) {
-			mic[micOffset + i] = ere[M - BLOCK + i];
+		if (!diverged) {
+			erle = (float) (10 * Math.log10((micEnergy + 1e-9) / (errEnergy + 1e-9)));
 		}
-		erle = (float) (10 * Math.log10((micEnergy + 1e-9) / (errEnergy + 1e-9)));
 		if (farEnergy < 1e-5f) {
 			return;
 		}
