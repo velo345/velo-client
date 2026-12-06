@@ -389,41 +389,4 @@ def firebird():
                      canvas=(56, 40), counts=(15, 12, 11, 10), v=(0.95, 0.22), cv=((1.0, 0.45), (1.0, 0.62), (1.0, 0.75)), shape="quill", jitter=0.05)
 
 
-PROFILES["teardrop"] = lambda t: (0.14 + 0.86 * (t / 0.68) ** 0.9) if t < 0.68 else math.sqrt(max(0.0, 1 - ((t - 0.68) / 0.32) ** 2))
-
-
-def insect(id, name, description, accent, ramp, outline, vein_ramp, lobes, canvas, marks=None, flutter=(0.14, 2.6)):
-    """Wings in the layout of the owner's butterfly: a large upper wing up and out, a smaller lower wing down and
-    out, both from one point on the upper back; one flat plane, a fine cuboid vein along each wing."""
-    m = Model(id, name, description=description, price=2500, accent=accent, style="feathered", glow="none", scale=1.0)
-    LO = Mat(ramp, outline, dither=0.0)
-    VE = Mat(vein_ramp, None, dither=0.0)
-    hinge = lobes[0][0]
-    w = Wing(m, hinge, hinge, hinge)
-    m.bones["root"]["rig"].update(axis="y", amp=flutter[0], hz=flutter[1])
-    c = Sheet(*canvas)
-    for n, (base, tip, wd, shape, skew) in reversed(list(enumerate(lobes))):
-        mk, t, s = blade(c, base, tip, wd, shape, skew=skew)
-        c.put(mk, 0, np.clip(0.1 + 0.9 * t ** 0.8, 0, 1))
-        for off in (-0.5, -0.18, 0.18, 0.5):
-            q = (tip[0] - (tip[1] - base[1]) * off * 0.42, tip[1] + (tip[0] - base[0]) * off * 0.42)
-            c.add(c.line(base, lerp(base, q, 0.78)) & c.erode(mk), -0.16)
-        if marks:
-            marks(c, n, mk, t, s, base, tip)
-    w.surface([(c, 0.0)], [LO] + ([Mat(marks.ramp, outline, dither=0.0)] if marks else []))
-    for base, tip, wd, shape, skew in lobes:
-        w.taper(base, lerp(base, tip, 0.34), (1.0, 0.8), VE)
-        w.taper(lerp(base, tip, 0.34), lerp(base, tip, 0.66), (0.65, 0.5), VE)
-    w.block(hinge, 2.0, VE)
-    return m
-
-
-# 9. pixie: a teardrop upper wing and a small round lower one, clear glass-teal with fine veins
-def pixie():
-    h = (3, 30)
-    return insect("pixie", "Pixie Wings", "A clear teardrop wing above, a small round one below, fine veins running out to the rim.", "#b8f0e0",
-                  ["#3e8ea8", "#5aa6bc", "#78bece", "#98d4de", "#b8e6ea", "#d6f4f2", "#f2fffc"], "#2f6f88", ["#2f6f88", "#4c94a8", "#78bcc8", "#a8dce0"],
-                  [(h, ref(h, 19.5, 12.5), 17.0, "teardrop", 0.06), ((h[0] + 1, h[1] + 1), ref(h, 11.5, -10.5), 14.0, "petal", -0.04)], canvas=(44, 54), flutter=(0.16, 3.2))
-
-
-ALL = [seraph, fallen, falcon, firebird, skeletal, shade, wyvern, pixie]
+ALL = [seraph, fallen, falcon, firebird, skeletal, shade, wyvern]

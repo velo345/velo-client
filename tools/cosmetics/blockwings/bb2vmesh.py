@@ -218,7 +218,7 @@ def upsert_seed(item, collection=None):
 
 
 COLLECTION = {"id": "blockcraft", "name": "Blockcraft", "tag": "HANDCRAFTED COLLECTION",
-              "description": "Natural wings built block by block: bird, bat, dragon and fairy, each on a frame of real cuboids."}
+              "description": "Natural wings built block by block: bird, bat and dragon, each on a frame of real cuboids."}
 
 
 def seed_item(id, rig):

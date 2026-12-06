@@ -95,7 +95,7 @@
 			"id": "blockcraft",
 			"name": "Blockcraft",
 			"tag": "HANDCRAFTED COLLECTION",
-			"description": "Natural wings built block by block: bird, bat, dragon and fairy, each on a frame of real cuboids."
+			"description": "Natural wings built block by block: bird, bat and dragon, each on a frame of real cuboids."
 		}
 	],
 	"items": [
@@ -4037,23 +4037,6 @@
 				"mesh": "wings/skeletal.vmesh",
 				"texture": "wings/skeletal.png",
 				"preview": "wings/skeletal_preview.png"
-			}
-		},
-		{
-			"id": "wings_pixie",
-			"type": "wings",
-			"name": "Pixie Wings",
-			"description": "A clear teardrop wing above, a small round one below, fine veins running out to the rim.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "blockcraft",
-			"accent": "#b8f0e0",
-			"style": "feathered",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/pixie.vmesh",
-				"texture": "wings/pixie.png",
-				"preview": "wings/pixie_preview.png"
 			}
 		},
 		{
