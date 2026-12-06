@@ -830,7 +830,9 @@ fn build_capes(ui: &mut Ui, body: NodeId) {
 }
 
 fn build_auras(ui: &mut Ui, body: NodeId) {
-    let list: Vec<_> = auras::all(&app().env).into_iter().filter(|a| a.in_store || auras::owns(&a.id)).collect();
+    // for sale, owned - and for the owner the ones still in testing
+    let owner = app().net.store.is_owner();
+    let list: Vec<_> = auras::all(&app().env).into_iter().filter(|a| a.in_store || auras::owns(&a.id) || owner).collect();
     if list.is_empty() {
         return empty_note(ui, body, "No auras in the Store right now - check back soon.");
     }

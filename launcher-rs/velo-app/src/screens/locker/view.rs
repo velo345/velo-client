@@ -57,9 +57,6 @@ struct State {
     menu_now: Option<(f64, f64)>,
     live: Option<(NodeId, NodeId)>,
     /// What the mouse is over in the catalog; "" = the "none" cell (cloaks have none: their preview is the worn one).
-    preview_wings: Option<String>,
-    preview_aura: Option<String>,
-    hover: Option<AnimationId>,
     selected_wings: Option<String>,
     selected_aura: Option<String>,
     selected_killfx: Option<String>,
@@ -109,9 +106,6 @@ impl Default for State {
             equip_now: false,
             menu_now: None,
             live: None,
-            preview_wings: None,
-            preview_aura: None,
-            hover: None,
             selected_wings: None,
             selected_aura: None,
             selected_killfx: None,
@@ -305,8 +299,6 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
         s.equip_now = s.equip_requested;
         s.menu_now = s.menu_requested.take();
         s.equip_requested = false;
-        s.preview_wings = None;
-        s.preview_aura = None;
         s.live = None;
         s.slot
     });
@@ -931,15 +923,11 @@ struct Parts {
 fn outfit_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
     let env = app().env.clone();
     let current = slot();
-    let (preview_wings, preview_aura, selected_skin) = with(|s| (s.preview_wings.clone(), s.preview_aura.clone(), s.selected_skin.clone()));
-    let pick = |on: bool, preview: Option<String>, equipped: Option<String>| match preview.filter(|_| on) {
-        Some(p) => (!p.is_empty()).then_some(p),
-        None => equipped,
-    };
-    // the cloak preview is always the worn one: hovering a cloak only lights its card
+    let selected_skin = with(|s| s.selected_skin.clone());
+    // the preview is what you wear - hovering a card only lights the card
     let cape_id = cape_library::equipped_cape_id(&env);
-    let wings_id = pick(current == Slot::Wings, preview_wings, wings::equipped(&env)).filter(|w| !w.is_empty() && wings::by_id(&env, w).is_some());
-    let aura_id = pick(current == Slot::Aura, preview_aura, auras::equipped(&env)).filter(|a| !a.is_empty() && auras::by_id(&env, a).is_some());
+    let wings_id = wings::equipped(&env).filter(|w| !w.is_empty() && wings::by_id(&env, w).is_some());
+    let aura_id = auras::equipped(&env).filter(|a| !a.is_empty() && auras::by_id(&env, a).is_some());
     let cape = cape_id.as_ref().and_then(|id| cape_library::list_all(&env).into_iter().find(|c| &c.id == id));
     let library_skin = selected_skin
         .filter(|_| current == Slot::Skin)
@@ -1301,7 +1289,7 @@ struct CellSpec<'a> {
 }
 
 /// A compact item cell: art, name, a check when worn. Left click wears it, right click opens its menu.
-fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action, on_hover: Option<Action>) -> NodeId {
+fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action) -> NodeId {
     let art_box = ui.stack(&[art_node]);
     ui.set_min_height(art_box, 104.0);
     ui.set_pref_height(art_box, 104.0);
@@ -1350,59 +1338,7 @@ fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action, on_
         }
         on_click(ui);
     });
-    if let Some(hover) = on_hover {
-        ui.on_mouse_entered(cell, move |ui, _| {
-            let hover = hover.clone();
-            debounce(
-                ui,
-                Rc::new(move |ui: &mut Ui| {
-                    hover(ui);
-                    refresh_viewer(ui);
-                }),
-            );
-        });
-    }
     cell
-}
-
-/// `HOVER_DEBOUNCE`: the last hover wins, 170 ms later.
-fn debounce(ui: &mut Ui, action: Action) {
-    let pause = match with(|s| s.hover) {
-        Some(p) => p,
-        None => {
-            let p = ui.pause_transition(170.0);
-            with(|s| s.hover = Some(p));
-            p
-        }
-    };
-    ui.set_on_finished(pause, move |ui| action(ui));
-    ui.play_from_start(pause);
-}
-
-/// The catalog lost the mouse: the preview goes back to what you wear.
-fn install_hover_reset(ui: &mut Ui, grid: NodeId) {
-    ui.on_mouse_exited(grid, |ui, _| {
-        debounce(
-            ui,
-            Rc::new(|ui: &mut Ui| {
-                with(|s| {
-                    s.preview_wings = None;
-                    s.preview_aura = None;
-                });
-                refresh_viewer(ui);
-            }),
-        );
-    });
-}
-
-/// Rebuilds only the 3D preview (not the page) for the item under the mouse.
-fn refresh_viewer(ui: &mut Ui) {
-    let (live, full) = with(|s| (s.live, s.full_look));
-    let Some((boxed, bottom)) = live else { return };
-    if !ui.exists(boxed) || ui.window_of(boxed).is_none() || app().session().is_none() || !full {
-        return;
-    }
-    outfit_viewer(ui, boxed, bottom);
 }
 
 /// The item that was just clicked is the selected one in this build: a left click wears it (unless it's worn
@@ -1763,9 +1699,7 @@ fn community_cell(ui: &mut Ui, page: NodeId, cloak: &cloak_uploads::Community, w
             }
             with(|s| s.equip_requested = false);
             wear_community(ui, page, click.clone());
-        }),
-        None,
-    );
+        }));
     let by = if cloak.uploader.is_empty() { format!("{} worn", cloak.worn) } else { format!("by {} · {} worn", cloak.uploader, cloak.worn) };
     widgets::tooltip(ui, node, &by);
     // the server's front still (100 x 160) - never the full GIF in a grid
@@ -1843,9 +1777,7 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                         s.menu_requested = None;
                     });
                     upload_cape(ui, page)
-                }),
-                None,
-            );
+                }));
             ui.add(grid, own_cell);
             let loaded = with(|s| s.uploads.is_some());
             for cape in own.iter().filter(|c| show(c.animated)) {
@@ -1907,9 +1839,7 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                     });
                     let _ = cape_library::unequip(&app().env);
                     refresh(ui, page);
-                }),
-                None,
-            );
+                }));
             ui.add(grid, none);
             for cape in velo.iter().filter(|c| show(c.animated)) {
                 let node = library_cell(ui, page, cape, equipped.as_ref() == Some(&cape.id), "#5ac8ff");
@@ -2069,9 +1999,7 @@ fn library_cell(ui: &mut Ui, page: NodeId, cape: &cape_library::CapeEntry, worn:
         Rc::new(move |ui| {
             with(|s| s.selected_cape = Some(click.clone()));
             refresh(ui, page);
-        }),
-        None,
-    );
+        }));
     let source = library_frames(cape);
     cosmetic_ui::card_picture(ui, art_node, node, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, 96.0, source, cape.animated, None);
     node
@@ -2110,7 +2038,6 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Wings", owned.len(), &[more]);
     let grid = tiles::grid(ui, 118.0, 10.0);
-    install_hover_reset(ui, grid);
     let x = cross(ui);
     let none = cell(
         ui,
@@ -2124,14 +2051,12 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             });
             let _ = wings::equip(&app().env, None);
             refresh(ui, page);
-        }),
-        Some(Rc::new(|_| with(|s| s.preview_wings = Some(String::new())))),
-    );
+        }));
     ui.add(grid, none);
     for kind in &owned {
         let still = art::wing_image_view(ui, &kind.id, 92.0);
         let picture = ui.stack(&[still]);
-        let (click, hover) = (kind.id.clone(), kind.id.clone());
+        let click = kind.id.clone();
         let node = cell(
             ui,
             picture,
@@ -2144,9 +2069,7 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             Rc::new(move |ui| {
                 with(|s| s.selected_wings = Some(click.clone()));
                 refresh(ui, page);
-            }),
-            Some(Rc::new(move |_| with(|s| s.preview_wings = Some(hover.clone())))),
-        );
+            }));
         // the viewer for the pair under the mouse is built 170 ms after it stops; its files are read meanwhile
         let warm = kind.id.clone();
         ui.on_mouse_entered(node, move |_, _| velo_ui::wings3d::prewarm_later(&app().env, &warm));
@@ -2349,7 +2272,6 @@ fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Auras", owned.len(), &[more]);
     let grid = tiles::grid(ui, 118.0, 10.0);
-    install_hover_reset(ui, grid);
     let x = cross(ui);
     let none = cell(
         ui,
@@ -2363,13 +2285,11 @@ fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             });
             let _ = auras::equip(&app().env, None);
             refresh(ui, page);
-        }),
-        Some(Rc::new(|_| with(|s| s.preview_aura = Some(String::new())))),
-    );
+        }));
     ui.add(grid, none);
     for aura in &owned {
         let picture = art::aura_art(ui, aura, 150.0, 104.0);
-        let (click, hover) = (aura.id.clone(), aura.id.clone());
+        let click = aura.id.clone();
         let node = cell(
             ui,
             picture,
@@ -2382,9 +2302,7 @@ fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             Rc::new(move |ui| {
                 with(|s| s.selected_aura = Some(click.clone()));
                 refresh(ui, page);
-            }),
-            Some(Rc::new(move |_| with(|s| s.preview_aura = Some(hover.clone())))),
-        );
+            }));
         ui.add(grid, node);
     }
     let content = ui.vbox(16.0, &[grid]);
@@ -2486,9 +2404,7 @@ fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         ui,
         x,
         CellSpec { accent: NONE_TONE, name: "None", equipped: equipped.is_none(), picture_width: None },
-        pick(String::new()),
-        None,
-    );
+        pick(String::new()));
     ui.add(grid, none);
     for pet in &all {
         let picture = pet_image(ui, pet.id, 104.0);
@@ -2501,9 +2417,7 @@ fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                 equipped: equipped.as_deref() == Some(pet.id),
                 picture_width: Some(104.0),
             },
-            pick(pet.id.to_string()),
-            None,
-        );
+            pick(pet.id.to_string()));
         if !pets::owns(pet.id) {
             ui.set_opacity(node, 0.45); // not yours yet - in the Store
         }
@@ -2582,7 +2496,7 @@ fn shields_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             refresh(ui, page);
         })
     };
-    let none = cell(ui, x, CellSpec { accent: NONE_TONE, name: "None", equipped: equipped.is_none(), picture_width: None }, pick(String::new()), None);
+    let none = cell(ui, x, CellSpec { accent: NONE_TONE, name: "None", equipped: equipped.is_none(), picture_width: None }, pick(String::new()));
     ui.add(grid, none);
     for kind in &all {
         let picture = crate::screens::store::art::shield_art(ui, kind, 96.0);
@@ -2590,9 +2504,7 @@ fn shields_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             ui,
             picture,
             CellSpec { accent: &kind.accent, name: &kind.name, equipped: equipped.as_deref() == Some(kind.id.as_str()), picture_width: Some(96.0) },
-            pick(kind.id.clone()),
-            None,
-        );
+            pick(kind.id.clone()));
         if !shields::owns(&kind.id) {
             ui.set_opacity(node, 0.45); // not yours yet - in the Store
         }
@@ -2711,9 +2623,7 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                     let _ = kill_fx::equip(&app().env, None);
                 }
                 refresh(ui, page);
-            }),
-            None,
-        );
+            }));
         ui.add(grid, node);
     };
     let x = cross(ui);
@@ -2862,9 +2772,7 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
                     wear::clear_preview();
                 }
                 refresh(ui, page);
-            }),
-            None,
-        );
+            }));
         if !id.is_empty() && !wear::owns(id) {
             ui.set_opacity(node, 0.45); // not yours yet - in the Store
         }
@@ -3019,9 +2927,7 @@ fn emotes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                 let _ = emotes::set_slot(&app().env, at, Some(&id));
                 toasts::show(ui, page, "check", "#3DDC97", &format!("{title} is on slot {} - in your next game", at + 1));
                 refresh(ui, page);
-            }),
-            None,
-        );
+            }));
         ui.add(grid, node);
     }
     let content = ui.vbox(16.0, &[hint, wheel, grid]);
@@ -3130,9 +3036,7 @@ fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             Rc::new(move |ui| {
                 with(|s| s.selected_skin = id.clone());
                 refresh(ui, page);
-            }),
-            None,
-        );
+            }));
         ui.add(grid, node);
     }
     let list = scroll(ui, grid);

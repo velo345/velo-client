@@ -140,6 +140,10 @@ if [ -d "$repo/src/client/resources/assets/velo-client/cosmetics/wings" ]; then
 	[ -d "$repo/src/client/resources/assets/velo-client/textures/cosmetics/wings" ] && \
 		cp -r "$repo/src/client/resources/assets/velo-client/textures/cosmetics/wings/." "$data/resources/wings/"
 fi
+# the aura atlas (the auras' sprites and pixel art; the game's own file, like the Java build's bundleAuraAtlas) - without it
+# every aura is drawn empty
+mkdir -p "$data/resources/aura"
+cp "$repo/src/client/resources/assets/velo-client/textures/cosmetics/aura/atlas.png" "$data/resources/aura/atlas.png"
 mkdir -p "$data/resources/gamejars"
 if [ -n "${GAMEJARS:-}" ]; then
 	cp "$GAMEJARS"/*.jar "$GAMEJARS"/*.vulkan "$GAMEJARS"/build.properties "$data/resources/gamejars/" 2>/dev/null || true

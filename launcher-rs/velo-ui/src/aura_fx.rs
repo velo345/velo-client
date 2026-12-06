@@ -639,6 +639,28 @@ fn drop_of(kind: aura::Kind, height: f64) -> f64 {
     aura::preview_drop(kind) as f64 * UNIT * ((height / 2.0) / 15f64.to_radians().tan()) / 95.0
 }
 
+/// The voxel auras are built tiny and close to the body (a pixel is about 1/32 block): on a card they come nearer, so
+/// the little cubes, bills and runes can be seen at all (the game's own preview stays on the player's real scale).
+fn card_zoom(kind: aura::Kind) -> f64 {
+    use aura::Kind;
+    match kind {
+        Kind::PAYDAY | Kind::COSMOS | Kind::RUNES | Kind::TOXIC | Kind::STACKER | Kind::SATELLITE | Kind::DOMINOES | Kind::ISLES => 1.5,
+        _ => 1.0,
+    }
+}
+
+/// (camera distance, y of the feet-line pivot) of a card picture `height` tall.
+fn card_framing(kind: aura::Kind, height: f64) -> (f64, f64) {
+    let zoom = card_zoom(kind);
+    if zoom == 1.0 {
+        return (95.0, height / 2.0 - 6.0 + drop_of(kind, height));
+    }
+    let distance = 95.0 / zoom;
+    // the figure spans -20..+10 units around the pivot: its middle sits a little above the picture's middle
+    let k = focal_of(height) / distance;
+    (distance, height / 2.0 - 10.0 + 5.0 * k)
+}
+
 fn focal_of(height: f64) -> f64 {
     (height / 2.0) / 15f64.to_radians().tan()
 }
@@ -808,8 +830,7 @@ fn snapshot_of(env: &EnvRef, emitter: &aura::Emitter, settings: Settings, width:
 pub fn still_for_gate(env: &EnvRef, emitter: &aura::Emitter, settings: Settings, width: f64, height: f64, additive: bool) -> Option<Image> {
     let kind = emitter.kind.get();
     let focal = focal_of(height);
-    let distance = 95.0;
-    let cy = height / 2.0 - 6.0 + drop_of(kind, height);
+    let (distance, cy) = card_framing(kind, height);
     let sprites = project(|out| emitter.draw(settings, 0.0, 0.0, 0.0, out), width / 2.0, cy, focal, distance, 0.5, FEET_Y);
     still(width, height, |g| {
         draw(env, g, &sprites, false, additive);
@@ -826,8 +847,7 @@ pub fn preview_frames(env: &EnvRef, kind: aura::Kind, width: f64, height: f64, f
         emitter.update(1.0 / 30.0, settings, 0.0, 0.0, 0.0);
     }
     let focal = focal_of(height);
-    let distance = 95.0;
-    let cy = height / 2.0 - 6.0 + drop_of(kind, height);
+    let (distance, cy) = card_framing(kind, height);
     (0..frames)
         .filter_map(|i| {
             emitter.update(1.0 / fps, settings, 0.0, 0.0, 0.0);
@@ -856,8 +876,8 @@ pub fn card(ui: &mut Ui, env: &EnvRef, kind: aura::Kind, settings: impl Fn() -> 
     let mut front = Layer::new(ui, width, height);
     let pane = ui.stack(&[back.node, shape.node, front.node]);
     ui.set_mouse_transparent(pane, true);
-    let cy = height / 2.0 - 6.0 + drop_of(kind, height);
-    shape.paint(ui, |g| silhouette(g, width / 2.0, cy, focal_of(height) / 95.0));
+    let (distance, cy) = card_framing(kind, height);
+    shape.paint(ui, |g| silhouette(g, width / 2.0, cy, focal_of(height) / distance));
     let env = env.clone();
     let emitter = aura::Emitter::new(kind);
     let mut last = 0u64;
@@ -871,13 +891,13 @@ pub fn card(ui: &mut Ui, env: &EnvRef, kind: aura::Kind, settings: impl Fn() -> 
         let scale = ui.window_of(pane).map_or(1.0, |w| ui.window_scale(w));
         if scale != shape_scale {
             shape_scale = scale;
-            shape.paint(ui, |g| silhouette(g, width / 2.0, cy, focal_of(height) / 95.0));
+            shape.paint(ui, |g| silhouette(g, width / 2.0, cy, focal_of(height) / distance));
         }
         let s = settings();
         emitter.update(emitter.tick(now as i64), s, 0.0, 0.0, 0.0);
         // a camera like the viewer's, zoomed so the whole aura fits
         let angle = now as f64 / 4e9;
-        let sprites = project(|out| emitter.draw(s, 0.0, 0.0, 0.0, out), width / 2.0, cy, focal_of(height), 95.0, angle, FEET_Y);
+        let sprites = project(|out| emitter.draw(s, 0.0, 0.0, 0.0, out), width / 2.0, cy, focal_of(height), distance, angle, FEET_Y);
         back.paint(ui, |g| draw(&env, g, &sprites, false, false));
         front.paint(ui, |g| draw(&env, g, &sprites, true, false));
     });
