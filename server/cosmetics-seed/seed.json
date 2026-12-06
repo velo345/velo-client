@@ -3892,6 +3892,336 @@
 				"texture": "wings/royal.png",
 				"preview": "wings/royal_preview.png"
 			}
+		},
+		{
+			"id": "wear_wizard_hat",
+			"rev": 1,
+			"hash": "7d6da8c159ace493",
+			"type": "wear",
+			"name": "Wizard Hat",
+			"description": "A tall bent wizard's hat with a golden band and a few stitched stars.",
+			"price": 950,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#4f52b4",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/wizard_hat.vprop",
+				"texture": "wear/wizard_hat.png",
+				"preview": "wear/wizard_hat_preview.png",
+				"mask": "wear/wizard_hat_mask.png"
+			}
+		},
+		{
+			"id": "wear_viking_helmet",
+			"rev": 1,
+			"hash": "7c49f16a8bbbb642",
+			"type": "wear",
+			"name": "Viking Helmet",
+			"description": "A riveted steel helmet with a nose guard and two big horns.",
+			"price": 1050,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#a3afc4",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/viking_helmet.vprop",
+				"texture": "wear/viking_helmet.png",
+				"preview": "wear/viking_helmet_preview.png",
+				"mask": "wear/viking_helmet_mask.png"
+			}
+		},
+		{
+			"id": "wear_kabuto",
+			"rev": 1,
+			"hash": "bd46c96df013846a",
+			"type": "wear",
+			"name": "Samurai Kabuto",
+			"description": "A lacquered samurai helmet with a layered neck guard and a golden crest.",
+			"price": 1250,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#b5222d",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/kabuto.vprop",
+				"texture": "wear/kabuto.png",
+				"preview": "wear/kabuto_preview.png",
+				"mask": "wear/kabuto_mask.png"
+			}
+		},
+		{
+			"id": "wear_flower_crown",
+			"rev": 1,
+			"hash": "1430cd6095ffb58b",
+			"type": "wear",
+			"name": "Flower Crown",
+			"description": "A woven ring of leaves with pink and white blossoms all the way round.",
+			"price": 750,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f287ae",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/flower_crown.vprop",
+				"texture": "wear/flower_crown.png",
+				"preview": "wear/flower_crown_preview.png",
+				"mask": "wear/flower_crown_mask.png"
+			}
+		},
+		{
+			"id": "wear_pirate_hat",
+			"rev": 1,
+			"hash": "d9d6b396b7e72c8e",
+			"type": "wear",
+			"name": "Pirate Hat",
+			"description": "A captain's hat, brim turned up front and back, gold trim and a skull on the front.",
+			"price": 1000,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f2c23c",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/pirate_hat.vprop",
+				"texture": "wear/pirate_hat.png",
+				"preview": "wear/pirate_hat_preview.png",
+				"mask": "wear/pirate_hat_mask.png"
+			}
+		},
+		{
+			"id": "wear_straw_hat",
+			"rev": 1,
+			"hash": "6ec19a49d9355dbc",
+			"type": "wear",
+			"name": "Straw Hat",
+			"description": "A wide woven straw hat with a red band - shade wherever you go.",
+			"price": 800,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#e4c45c",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/straw_hat.vprop",
+				"texture": "wear/straw_hat.png",
+				"preview": "wear/straw_hat_preview.png",
+				"mask": "wear/straw_hat_mask.png"
+			}
+		},
+		{
+			"id": "wear_propeller_cap",
+			"rev": 1,
+			"hash": "bb3130f6a745089a",
+			"type": "wear",
+			"name": "Propeller Cap",
+			"description": "A red and blue panel cap with a yellow bill and a propeller on top.",
+			"price": 800,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#d83a34",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/propeller_cap.vprop",
+				"texture": "wear/propeller_cap.png",
+				"preview": "wear/propeller_cap_preview.png",
+				"mask": "wear/propeller_cap_mask.png"
+			}
+		},
+		{
+			"id": "wear_antlers",
+			"rev": 1,
+			"hash": "7bd583b9606fb37b",
+			"type": "wear",
+			"name": "Stag Antlers",
+			"description": "A pair of branching stag antlers.",
+			"price": 850,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#ddcda8",
+			"slot": "ears",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/antlers.vprop",
+				"texture": "wear/antlers.png",
+				"preview": "wear/antlers_preview.png",
+				"mask": "wear/antlers_mask.png"
+			}
+		},
+		{
+			"id": "wear_chef_hat",
+			"rev": 1,
+			"hash": "ca299042dbf41dd1",
+			"type": "wear",
+			"name": "Chef Hat",
+			"description": "A tall white chef's hat, puffed at the top.",
+			"price": 700,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f6f7fa",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/chef_hat.vprop",
+				"texture": "wear/chef_hat.png",
+				"preview": "wear/chef_hat_preview.png",
+				"mask": "wear/chef_hat_mask.png"
+			}
+		},
+		{
+			"id": "wear_miner_helmet",
+			"rev": 1,
+			"hash": "0a93ea672d2eea8d",
+			"type": "wear",
+			"name": "Miner Helmet",
+			"description": "A yellow hard hat with a head lamp - ready for the deep mines.",
+			"price": 850,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f8d43a",
+			"slot": "head",
+			"model": {
+				"bone": "head"
+			},
+			"files": {
+				"mesh": "wear/miner_helmet.vprop",
+				"texture": "wear/miner_helmet.png",
+				"preview": "wear/miner_helmet_preview.png",
+				"mask": "wear/miner_helmet_mask.png"
+			}
+		},
+		{
+			"id": "wear_greatsword",
+			"rev": 1,
+			"hash": "16b5ca8735e746e7",
+			"type": "wear",
+			"name": "Greatsword",
+			"description": "A broad two-handed sword slung across your back.",
+			"price": 1250,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#a3afc4",
+			"slot": "back",
+			"model": {
+				"bone": "body"
+			},
+			"files": {
+				"mesh": "wear/greatsword.vprop",
+				"texture": "wear/greatsword.png",
+				"preview": "wear/greatsword_preview.png",
+				"mask": "wear/greatsword_mask.png"
+			}
+		},
+		{
+			"id": "wear_guitar",
+			"rev": 1,
+			"hash": "472e4bd704a647b4",
+			"type": "wear",
+			"name": "Acoustic Guitar",
+			"description": "A sunburst acoustic guitar on your back, neck over the shoulder.",
+			"price": 1150,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#dc832c",
+			"slot": "back",
+			"model": {
+				"bone": "body"
+			},
+			"files": {
+				"mesh": "wear/guitar.vprop",
+				"texture": "wear/guitar.png",
+				"preview": "wear/guitar_preview.png",
+				"mask": "wear/guitar_mask.png"
+			}
+		},
+		{
+			"id": "wear_knight_shield",
+			"rev": 1,
+			"hash": "973b3beb0a2c98b4",
+			"type": "wear",
+			"name": "Knight's Shield",
+			"description": "A steel-rimmed heater shield with a golden cross, strapped to your back.",
+			"price": 1050,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#4f52b4",
+			"slot": "back",
+			"model": {
+				"bone": "body"
+			},
+			"files": {
+				"mesh": "wear/knight_shield.vprop",
+				"texture": "wear/knight_shield.png",
+				"preview": "wear/knight_shield_preview.png",
+				"mask": "wear/knight_shield_mask.png"
+			}
+		},
+		{
+			"id": "wear_hunters_quiver",
+			"rev": 1,
+			"hash": "3189250f6e9dbf65",
+			"type": "wear",
+			"name": "Hunter's Quiver",
+			"description": "A leather quiver full of red-feathered arrows.",
+			"price": 800,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#9c6236",
+			"slot": "back",
+			"model": {
+				"bone": "body"
+			},
+			"files": {
+				"mesh": "wear/hunters_quiver.vprop",
+				"texture": "wear/hunters_quiver.png",
+				"preview": "wear/hunters_quiver_preview.png",
+				"mask": "wear/hunters_quiver_mask.png"
+			}
+		},
+		{
+			"id": "wear_turtle_shell",
+			"rev": 1,
+			"hash": "da764be0361a8555",
+			"type": "wear",
+			"name": "Turtle Shell",
+			"description": "A chunky green turtle shell on your back.",
+			"price": 950,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#3f8a44",
+			"slot": "back",
+			"model": {
+				"bone": "body"
+			},
+			"files": {
+				"mesh": "wear/turtle_shell.vprop",
+				"texture": "wear/turtle_shell.png",
+				"preview": "wear/turtle_shell_preview.png",
+				"mask": "wear/turtle_shell_mask.png"
+			}
 		}
 	]
 }

@@ -1,0 +1,9 @@
+{
+	"name": "Acoustic Guitar",
+	"slot": "back",
+	"bone": "body",
+	"tint": true,
+	"price": 1150,
+	"accent": "#dc832c",
+	"description": "A sunburst acoustic guitar on your back, neck over the shoulder."
+}

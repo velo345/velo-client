@@ -1,0 +1,10 @@
+{
+ "slot": "back",
+ "name": "Greatsword",
+ "price": 1250,
+ "accent": "#a3afc4",
+ "description": "A broad two-handed sword slung across your back.",
+ "bone": "body",
+ "mirror": null,
+ "tint": true
+}

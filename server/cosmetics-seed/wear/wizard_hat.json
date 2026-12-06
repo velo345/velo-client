@@ -1,0 +1,10 @@
+{
+ "slot": "head",
+ "name": "Wizard Hat",
+ "price": 950,
+ "accent": "#4f52b4",
+ "description": "A tall bent wizard's hat with a golden band and a few stitched stars.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

@@ -1,0 +1,9 @@
+{
+	"name": "Samurai Kabuto",
+	"slot": "head",
+	"bone": "head",
+	"tint": true,
+	"price": 1250,
+	"accent": "#b5222d",
+	"description": "A lacquered samurai helmet with a layered neck guard and a golden crest."
+}

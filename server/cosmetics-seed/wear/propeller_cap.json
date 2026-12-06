@@ -1,0 +1,10 @@
+{
+ "slot": "head",
+ "name": "Propeller Cap",
+ "price": 800,
+ "accent": "#d83a34",
+ "description": "A red and blue panel cap with a yellow bill and a propeller on top.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

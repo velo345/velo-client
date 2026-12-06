@@ -1,0 +1,9 @@
+{
+	"name": "Hunter's Quiver",
+	"slot": "back",
+	"bone": "body",
+	"tint": true,
+	"price": 800,
+	"accent": "#9c6236",
+	"description": "A leather quiver full of red-feathered arrows."
+}

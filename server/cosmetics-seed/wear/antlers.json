@@ -1,0 +1,10 @@
+{
+ "slot": "ears",
+ "name": "Stag Antlers",
+ "price": 850,
+ "accent": "#ddcda8",
+ "description": "A pair of branching stag antlers.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}
