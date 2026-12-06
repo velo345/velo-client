@@ -71,6 +71,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let updates = updates_card(app, ui, &settings);
     let appearance = appearance_card(app, ui, &settings);
     let sound = sound_card(app, ui);
+    let voice = super::voice_settings::voice_card(ui);
     let memory = memory_card(ui, &settings);
     let controls = controls_card(app, ui);
     let ai = ai_card(app, ui, &settings);
@@ -79,7 +80,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let about = card(ui, "About");
     let version = widgets::label(ui, &format!("v{}", app.env.app_version), &["settings-value"]);
     row(ui, about, "Velo Client Launcher", Some("Made by players, for players"), None, &[version]);
-    let cards = [updates, appearance, sound, memory, controls, ai, account, files, about];
+    let cards = [updates, appearance, sound, voice, memory, controls, ai, account, files, about];
 
     let search = ui.text_field("");
     ui.set_prompt_text(search, "Search settings");

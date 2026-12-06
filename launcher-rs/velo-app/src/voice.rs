@@ -33,12 +33,156 @@ pub struct VoiceConfig {
     /// None = the system default
     pub input_device: Option<String>,
     pub output_device: Option<String>,
+    /// microphone gain 0..2 (1 = unchanged)
+    pub input_volume: f32,
+    /// master volume of everybody 0..2
+    pub output_volume: f32,
+    /// the voice gate follows the room noise (true) or sits at `threshold` dBFS
+    pub auto_sensitivity: bool,
+    pub threshold: f32,
+    /// 90 Hz high-pass on the microphone (rumble, mains hum, DC offset)
+    pub high_pass: bool,
+    /// soft limiter on playback
+    pub limiter: bool,
 }
 
 impl Default for VoiceConfig {
     fn default() -> Self {
-        VoiceConfig { enabled: true, muted: false, deafened: false, input_device: None, output_device: None }
+        VoiceConfig {
+            enabled: true,
+            muted: false,
+            deafened: false,
+            input_device: None,
+            output_device: None,
+            input_volume: 1.0,
+            output_volume: 1.0,
+            auto_sensitivity: true,
+            threshold: -45.0,
+            high_pass: true,
+            limiter: true,
+        }
     }
+}
+
+impl VoiceConfig {
+    /// One key of the shared voice settings (launcher-rs/VOICE_SETTINGS.md); keys the launcher's voice doesn't use are ignored.
+    pub fn apply_key(&mut self, key: &str, value: &Value) {
+        let text = || value.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+        match key {
+            "enabled" => self.enabled = value.as_bool().unwrap_or(true),
+            "muted" => self.muted = value.as_bool().unwrap_or(false),
+            "deafened" => self.deafened = value.as_bool().unwrap_or(false),
+            "inputDevice" => self.input_device = text(),
+            "outputDevice" => self.output_device = text(),
+            "inputVolume" => self.input_volume = value.as_f64().unwrap_or(1.0).clamp(0.0, 2.0) as f32,
+            "outputVolume" => self.output_volume = value.as_f64().unwrap_or(1.0).clamp(0.0, 2.0) as f32,
+            "autoSensitivity" => self.auto_sensitivity = value.as_bool().unwrap_or(true),
+            "highPass" => self.high_pass = value.as_bool().unwrap_or(true),
+            "limiter" => self.limiter = value.as_bool().unwrap_or(true),
+            "threshold" => self.threshold = value.as_f64().unwrap_or(-45.0).clamp(-80.0, 0.0) as f32,
+            _ => {}
+        }
+    }
+}
+
+/// Rewrites one JSON object file with `change` applied, keeping every key it doesn't touch (the game adds keys over time),
+/// in one rename so nobody reads half a file.
+pub fn patch_file(path: &std::path::Path, change: impl FnOnce(&mut serde_json::Map<String, Value>)) {
+    let mut object = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    change(&mut object);
+    let Ok(text) = serde_json::to_string_pretty(&Value::Object(object)) else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    if std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, path).is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+}
+
+/// The names match loosely (the game's OpenAL names carry an "OpenAL Soft on " prefix): case-insensitive, one contains the other.
+fn loose_match(wanted: &str, name: &str) -> bool {
+    let plain = |s: &str| s.trim().trim_start_matches("OpenAL Soft on ").to_lowercase();
+    let (w, n) = (plain(wanted), plain(name));
+    !w.is_empty() && (w == n || n.contains(&w) || w.contains(&n))
+}
+
+/// A microphone level meter for the settings screen: opens the chosen device on its own thread and keeps the last
+/// block's level (0..1, a dBFS scale from -60 to 0) until dropped.
+pub struct MicTest {
+    level: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+    pub failed: Arc<AtomicBool>,
+}
+
+impl MicTest {
+    pub fn start(device: Option<String>, gain: f32) -> MicTest {
+        let level = Arc::new(AtomicU64::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let failed = Arc::new(AtomicBool::new(false));
+        let (l, s, f) = (level.clone(), stop.clone(), failed.clone());
+        let _ = std::thread::Builder::new().name("velo-voice-test".into()).spawn(move || {
+            let host = cpal::default_host();
+            let picked = device.and_then(|w| host.input_devices().ok()?.find(|d| d.name().ok().is_some_and(|n| loose_match(&w, &n))));
+            let Some(dev) = picked.or_else(|| host.default_input_device()) else { return f.store(true, Ordering::Relaxed) };
+            let Some(stream) = test_stream(&dev, l, gain) else { return f.store(true, Ordering::Relaxed) };
+            while !s.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            drop(stream);
+        });
+        MicTest { level, stop, failed }
+    }
+
+    /// 0..1
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed) as u32)
+    }
+}
+
+impl Drop for MicTest {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn test_stream(device: &cpal::Device, level: Arc<AtomicU64>, gain: f32) -> Option<cpal::Stream> {
+    let supported = device.default_input_config().ok()?;
+    let format = supported.sample_format();
+    let config: cpal::StreamConfig = supported.into();
+    fn build<T: SizedSample>(device: &cpal::Device, config: &cpal::StreamConfig, level: Arc<AtomicU64>, gain: f32) -> Option<cpal::Stream>
+    where
+        f32: FromSample<T>,
+    {
+        device
+            .build_input_stream(
+                config,
+                move |data: &[T], _: &cpal::InputCallbackInfo| {
+                    if data.is_empty() {
+                        return;
+                    }
+                    let energy = data.iter().map(|s| f32::from_sample(*s)).map(|v| v * gain * v * gain).sum::<f32>() / data.len() as f32;
+                    let db = 10.0 * energy.max(1e-9).log10();
+                    let shown = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
+                    // a fast rise and a slow fall, like a real meter
+                    let old = f32::from_bits(level.load(Ordering::Relaxed) as u32);
+                    let next = if shown > old { shown } else { old * 0.85 + shown * 0.15 };
+                    level.store(next.to_bits() as u64, Ordering::Relaxed);
+                },
+                |e| eprintln!("[voice] microphone test: {e}"),
+                None,
+            )
+            .ok()
+    }
+    let stream = match format {
+        SampleFormat::F32 => build::<f32>(device, &config, level, gain),
+        SampleFormat::I16 => build::<i16>(device, &config, level, gain),
+        SampleFormat::U16 => build::<u16>(device, &config, level, gain),
+        SampleFormat::I32 => build::<i32>(device, &config, level, gain),
+        _ => None,
+    }?;
+    stream.play().ok()?;
+    Some(stream)
 }
 
 struct Speaker {
@@ -135,11 +279,9 @@ impl Engine {
             change(&mut c);
             (before, c.clone())
         };
-        if let Ok(text) = serde_json::to_string_pretty(&after) {
-            if let Some(dir) = self.path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let _ = std::fs::write(&self.path, text);
+        // keys of the shared file this engine doesn't know stay as they are
+        if let Ok(Value::Object(fields)) = serde_json::to_value(&after) {
+            patch_file(&self.path, |o| o.extend(fields));
         }
         if before.input_device != after.input_device || before.output_device != after.output_device {
             if lock(&self.conn).is_some() {
@@ -326,8 +468,11 @@ impl Engine {
                 }
             }
         }
-        if let Ok(n) = s.decoder.decode(opus, &mut pcm, false) {
-            s.pcm.extend(pcm[..n.min(pcm.len())].iter().map(|v| *v as f32 / 32768.0));
+        // the end-of-speech packet is only a marker: decoding it would append ~120 ms of concealment (a quiet tail that sounds like hum)
+        if !end {
+            if let Ok(n) = s.decoder.decode(opus, &mut pcm, false) {
+                s.pcm.extend(pcm[..n.min(pcm.len())].iter().map(|v| *v as f32 / 32768.0));
+            }
         }
         s.next_seq = if end { None } else { Some(seq.wrapping_add(1)) };
         s.last = Instant::now();
@@ -358,7 +503,6 @@ impl Engine {
                 }
             }
         }
-        out.iter_mut().for_each(|v| *v = v.clamp(-1.0, 1.0));
     }
 
     /// (Re)starts the audio thread for the current devices.
@@ -378,7 +522,7 @@ impl Engine {
         let c = self.config();
         let host = cpal::default_host();
         let pick = |devices: Option<Vec<cpal::Device>>, wanted: &Option<String>| {
-            wanted.as_ref().and_then(|w| devices.into_iter().flatten().find(|d| d.name().ok().as_deref() == Some(w.as_str())))
+            wanted.as_ref().and_then(|w| devices.into_iter().flatten().find(|d| d.name().ok().is_some_and(|n| loose_match(w, &n))))
         };
         let input = pick(host.input_devices().ok().map(Iterator::collect), &c.input_device).or_else(|| host.default_input_device());
         let output = pick(host.output_devices().ok().map(Iterator::collect), &c.output_device).or_else(|| host.default_output_device());
@@ -480,11 +624,16 @@ impl Engine {
                         data.iter_mut().for_each(|v| *v = T::from_sample(0.0f32));
                         return;
                     }
+                    let (gain, limiter) = {
+                        let c = lock(&me.config);
+                        (c.output_volume, c.limiter)
+                    };
                     let mut speakers = lock(&me.speakers);
                     let mut i = 0;
                     puller.pull(frames, &mut |n| {
                         block.resize(n, 0.0);
                         Engine::mix_into(&mut speakers, &mut block);
+                        block.iter_mut().for_each(|v| *v = if limiter { soft_limit(*v * gain) } else { (*v * gain).clamp(-1.0, 1.0) });
                         block.clone()
                     }, &mut |v| {
                         let s = T::from_sample(v);
@@ -506,8 +655,10 @@ impl Engine {
         let _ = encoder.set_bitrate(opus::Bitrate::Bits(32_000));
         let _ = encoder.set_inband_fec(true);
         let _ = encoder.set_packet_loss_perc(8);
-        let mut floor = -60f32;
+        let mut recent = VecDeque::from(vec![-60f32; 100]);
         let mut hang = 0u32;
+        let mut gate_open = false;
+        let mut high_pass = HighPass::new(90.0);
         let mut seq = 0u32;
         let mut frame = [0i16; FRAME];
         let mut packet = [0u8; 1000];
@@ -517,22 +668,42 @@ impl Engine {
                 let mut mic = lock(&self.mic);
                 (mic.len() >= FRAME).then(|| mic.drain(..FRAME).collect())
             };
-            let Some(samples) = samples else {
+            let Some(mut samples) = samples else {
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
             };
+            let c = self.config();
+            for v in samples.iter_mut() {
+                let x = if c.high_pass { high_pass.process(*v) } else { *v };
+                *v = (x * c.input_volume).clamp(-1.0, 1.0);
+            }
             let energy = samples.iter().map(|v| v * v).sum::<f32>() / FRAME as f32;
             let db = 10.0 * energy.max(1e-9).log10();
-            floor = if db < floor { db } else { floor + 0.02 };
-            let threshold = (floor + 10.0).clamp(-62.0, -22.0);
-            let c = self.config();
+            // the room's noise floor = the quietest frame of the last 2 s (it cannot creep up while someone talks)
+            recent.pop_front();
+            recent.push_back(db);
+            let floor = recent.iter().copied().fold(f32::MAX, f32::min);
+            // open 10 dB over the floor, stay open down to 6 dB over it
+            let (open_at, close_at) = if c.auto_sensitivity {
+                ((floor + 10.0).clamp(-62.0, -22.0), (floor + 6.0).clamp(-66.0, -26.0))
+            } else {
+                (c.threshold, c.threshold - 4.0)
+            };
             let open = !c.muted && !c.deafened;
-            if open && db > threshold {
+            if open && db > if gate_open { close_at } else { open_at } {
                 hang = 15; // 300 ms
             } else if hang > 0 {
                 hang -= 1;
             }
             let talking = open && hang > 0;
+            gate_open = talking;
+            if talking && !was_talking {
+                // 5 ms fade-in: the gate opening never clicks
+                let n = (RATE as usize * 5 / 1000).min(samples.len());
+                for (i, v) in samples.iter_mut().take(n).enumerate() {
+                    *v *= i as f32 / n as f32;
+                }
+            }
             self.talking.store(talking, Ordering::Relaxed);
             let Some(conn) = lock(&self.conn).clone() else { continue };
             if talking || was_talking {
@@ -547,6 +718,41 @@ impl Engine {
             was_talking = talking;
         }
         self.talking.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Second-order Butterworth high-pass.
+struct HighPass {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+impl HighPass {
+    fn new(hz: f32) -> Self {
+        let w = 2.0 * std::f32::consts::PI * hz / RATE as f32;
+        let alpha = w.sin() / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
+        let a0 = 1.0 + alpha;
+        let c = w.cos();
+        HighPass { b: [(1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0], a: [-2.0 * c / a0, (1.0 - alpha) / a0], z: [0.0; 2] }
+    }
+
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// Transparent up to 0.8, then bends towards 1 (never clips hard).
+fn soft_limit(x: f32) -> f32 {
+    const KNEE: f32 = 0.8;
+    let a = x.abs();
+    if a <= KNEE {
+        x
+    } else {
+        x.signum() * (KNEE + (1.0 - KNEE) * ((a - KNEE) / (1.0 - KNEE)).tanh())
     }
 }
 

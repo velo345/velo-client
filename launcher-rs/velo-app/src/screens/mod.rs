@@ -30,6 +30,7 @@ pub mod cosmetic_ui;
 pub mod backdrop_picker;
 pub mod error_dialog;
 pub mod spinner;
+pub mod voice_settings;
 pub mod system_check;
 pub mod update_dialog;
 pub mod launcher_tour;
