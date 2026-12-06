@@ -4088,28 +4088,6 @@
 			}
 		},
 		{
-			"id": "wear_wizard_hat",
-			"rev": 1,
-			"hash": "7d6da8c159ace493",
-			"type": "wear",
-			"name": "Wizard Hat",
-			"description": "A tall bent wizard's hat with a golden band and a few stitched stars.",
-			"price": 950,
-			"status": "testing",
-			"collection": "wardrobe",
-			"accent": "#4f52b4",
-			"slot": "head",
-			"model": {
-				"bone": "head"
-			},
-			"files": {
-				"mesh": "wear/wizard_hat.vprop",
-				"texture": "wear/wizard_hat.png",
-				"preview": "wear/wizard_hat_preview.png",
-				"mask": "wear/wizard_hat_mask.png"
-			}
-		},
-		{
 			"id": "wear_viking_helmet",
 			"rev": 1,
 			"hash": "7c49f16a8bbbb642",
@@ -4129,28 +4107,6 @@
 				"texture": "wear/viking_helmet.png",
 				"preview": "wear/viking_helmet_preview.png",
 				"mask": "wear/viking_helmet_mask.png"
-			}
-		},
-		{
-			"id": "wear_kabuto",
-			"rev": 1,
-			"hash": "bd46c96df013846a",
-			"type": "wear",
-			"name": "Samurai Kabuto",
-			"description": "A lacquered samurai helmet with a layered neck guard and a golden crest.",
-			"price": 1250,
-			"status": "testing",
-			"collection": "wardrobe",
-			"accent": "#b5222d",
-			"slot": "head",
-			"model": {
-				"bone": "head"
-			},
-			"files": {
-				"mesh": "wear/kabuto.vprop",
-				"texture": "wear/kabuto.png",
-				"preview": "wear/kabuto_preview.png",
-				"mask": "wear/kabuto_mask.png"
 			}
 		},
 		{
@@ -4261,28 +4217,6 @@
 				"texture": "wear/antlers.png",
 				"preview": "wear/antlers_preview.png",
 				"mask": "wear/antlers_mask.png"
-			}
-		},
-		{
-			"id": "wear_chef_hat",
-			"rev": 1,
-			"hash": "ca299042dbf41dd1",
-			"type": "wear",
-			"name": "Chef Hat",
-			"description": "A tall white chef's hat, puffed at the top.",
-			"price": 700,
-			"status": "testing",
-			"collection": "wardrobe",
-			"accent": "#f6f7fa",
-			"slot": "head",
-			"model": {
-				"bone": "head"
-			},
-			"files": {
-				"mesh": "wear/chef_hat.vprop",
-				"texture": "wear/chef_hat.png",
-				"preview": "wear/chef_hat_preview.png",
-				"mask": "wear/chef_hat_mask.png"
 			}
 		},
 		{

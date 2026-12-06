@@ -110,7 +110,7 @@ def compare(reference, out):
     ref = sorted(reference.glob("bodywear/*/*_static.png")) + sorted(reference.glob("headwear/*/*_static.png"))
     mine = [m.__name__ for m in weardesigns.ALL]
     mine = [i for i in mine if (out / f"{i}.png").exists()]
-    mine = mine[10:] + mine[:10]
+    mine = mine[-5:] + mine[:-5]      # the back items first, like the reference folders
     w, h = 480, 240
     n = min(len(ref), len(mine))
     sheet = Image.new("RGB", (w * 4, (h + 18) * ((n + 1) // 2) + 24), BG)

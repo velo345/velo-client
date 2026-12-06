@@ -1,6 +1,6 @@
-"""The block bodywear: ten things for the head and five for the back, built the way the owner builds his own
+"""The block bodywear: seven things for the head and five for the back, built the way the owner builds his own
 (Fast Client set): plain stepped cuboids, no flat cards, chunky pixels in a few flat colours, a detail or two.
-Diagonal things (sword, guitar) and curved ones (antlers, a helmet crest) are pixel sprites turned into one
+Diagonal things (sword, guitar) and curved ones (antlers) are pixel sprites turned into one
 cuboid per row, like his katana.
 
 Sizes are skin pixels around the neck: x = the wearer's right, y up, z back (head: y 0..8, body: y -12..0).
@@ -109,34 +109,6 @@ def voxel(m, art, palette, x0, y_top, z0, z1, px=1.0, bone="root", depth=None, m
 
 # ============================================================ head
 
-def wizard_hat():
-    CLOTH, TRIM = 0, 1
-    m = WearModel("wizard_hat", "Wizard Hat", "head", "head", mats(NAVY, GOLD), tint=[CLOTH], price=950, accent="#4f52b4",
-                  description="A tall bent wizard's hat with a golden band and a few stitched stars.")
-
-    def stars(*points):
-        def fn(c):
-            for x, y in points:
-                c.put(c.rect(x, y, x + 1, y + 1), TRIM, 0.7)
-        return fn
-    m.cube((-6.5, 5.6, -6.5), (6.5, 6.2, 6.5), F(CLOTH, 0.42, up=lambda c: c.put(R(c, 4, 4, -4, -4), CLOTH, 0.3)))
-
-    def band(c, f):
-        c.put(R(c, 0, -2, 0, 0), TRIM, 0.55)
-        if f == "north":
-            c.put(c.rect(c.w // 2 - 2, c.h - 3, c.w // 2 + 2, c.h), TRIM, 0.85)
-            c.put(c.rect(c.w // 2 - 1, c.h - 2, c.w // 2 + 1, c.h - 1), CLOTH, 0.2)
-    m.cube((-4.6, 6.2, -4.6), (4.6, 8.6, 4.6), F(CLOTH, 0.5, sides=band), skip=("down",))
-    m.cube((-3.75, 8.6, -3.75), (3.75, 10.6, 3.75), F(CLOTH, 0.5, north=stars((3, 1), (11, 2)), south=stars((4, 2), (12, 1)), east=stars((8, 1)), west=stars((5, 2))), skip=("down",))
-    m.cube((-2.75, 10.6, -2.5), (2.75, 12.6, 3.0), F(CLOTH, 0.54, north=stars((7, 1)), east=stars((3, 2)), west=stars((8, 1)), south=stars((2, 2))), skip=("down",))
-    m.cube((-1.75, 12.6, -1.0), (1.75, 14.6, 3.0), F(CLOTH, 0.58, north=stars((2, 2)), south=stars((4, 1))), skip=("down",))
-    m.cube((-1.0, 14.6, 0.5), (1.0, 16.2, 3.25), F(CLOTH, 0.62), skip=("down",))
-    m.cube((-0.75, 15.0, 3.25), (0.75, 16.2, 4.75), F(CLOTH, 0.64))
-    m.cube((-0.5, 13.75, 4.25), (0.5, 15.0, 5.25), F(CLOTH, 0.66))
-    m.cube((-0.75, 12.5, 4.0), (0.75, 13.75, 5.5), F(TRIM, 0.7))
-    return m
-
-
 def viking_helmet():
     STEELM, BAND, HORN = 0, 1, 2
     m = WearModel("viking_helmet", "Viking Helmet", "head", "head", mats(STEEL, LEATHER, BONE), tint=[STEELM], price=1050, accent="#a3afc4",
@@ -154,33 +126,6 @@ def viking_helmet():
     m.cube((5.75, 6.5, -1.0), (7.75, 9.5, 1.0), F(HORN, 0.45), mirror=True)
     m.cube((6.75, 9.5, -0.75), (8.25, 11.5, 0.75), F(HORN, 0.6), mirror=True, skip=("down",))
     m.cube((6.5, 11.5, -0.5), (7.5, 13.0, 0.5), F(HORN, 0.76), mirror=True, skip=("down",))
-    return m
-
-
-def kabuto():
-    LACQ, TRIM, DARK = 0, 1, 2
-    m = WearModel("kabuto", "Samurai Kabuto", "head", "head", mats(RED, GOLD, BLACK), tint=[LACQ], price=1250, accent="#b5222d",
-                  description="A lacquered samurai helmet with a layered neck guard and a golden crest.")
-
-    def ribs(c, f):
-        for x in range(2, c.w, 4):
-            c.put(c.rect(x, 0, x + 1, c.h), LACQ, 0.36)
-        c.put(R(c, 0, -1, 0, 0), TRIM, 0.5)
-    m.cube((-4.6, 5.4, -4.6), (4.6, 8.6, 4.6), F(LACQ, 0.5, sides=ribs))
-    m.cube((-3.5, 8.6, -3.5), (3.5, 9.2, 3.5), F(LACQ, 0.56), skip=("down",))
-    m.cube((-1.0, 9.2, -1.0), (1.0, 9.7, 1.0), F(TRIM, 0.6), skip=("down",))
-    m.cube((-4.5, 5.2, -6.0), (4.5, 5.8, -4.6), F(DARK, 0.45, north=lambda c: c.put(R(c, 0, 0, 0, 0), TRIM, 0.5)), skip=("south",))
-    lace = lambda c, f: (c.put(R(c, 0, -1, 0, 0), DARK, 0.4), [c.put(c.rect(x, 1, x + 1, 2), TRIM, 0.6) for x in range(1, c.w, 3)])
-    for k, (y0, o) in enumerate(((3.8, 5.0), (2.2, 5.6))):
-        m.cube((-o, y0, o - 0.9), (o, y0 + 1.8, o), F(LACQ, 0.46 - 0.06 * k, sides=lace), name=f"guard_back{k}")
-        m.cube((o - 0.9, y0, -1.5 + k), (o, y0 + 1.8, o - 0.9), F(LACQ, 0.46 - 0.06 * k, sides=lace), mirror=True, skip=("south",), name=f"guard_side{k}")
-    voxel(m, ["#.........#",
-              "##.......##",
-              ".##.....##.",
-              ".###...###.",
-              "..###.###..",
-              "...##o##...",
-              "....###...."], {"#": (TRIM, 0.62), "o": (LACQ, 0.75)}, -4.125, 12.0, -5.4, -4.65, 0.75, name="crest")
     return m
 
 
@@ -312,18 +257,6 @@ def antlers():
         g = m.group("antler_l" if flip else "antler_r", "root", (0, 0, 0), (0, 0, 0))
         rows = [r[::-1] for r in art] if flip else art
         voxel(m, rows, pal, -8.45 if flip else 1.25, 15.1, -0.6, 0.6, 0.9, g, name="antler")
-    return m
-
-
-def chef_hat():
-    CLOTH = 0
-    m = WearModel("chef_hat", "Chef Hat", "head", "head", mats(WHITE), tint=[CLOTH], price=700, accent="#f6f7fa",
-                  description="A tall white chef's hat, puffed at the top.")
-    pleats = lambda c, f: c.add((c.X.astype(int) % 3) == 2, -0.14)
-    m.cube((-4.6, 5.6, -4.6), (4.6, 8.8, 4.6), F(CLOTH, 0.72, sides=lambda c, f: (pleats(c, f), c.put(R(c, 0, -1, 0, 0), CLOTH, 0.42))))
-    m.cube((-5.5, 8.8, -5.5), (5.5, 11.6, 5.5), F(CLOTH, 0.8, sides=lambda c, f: (c.add((c.X.astype(int) % 5) == 2, -0.1), c.put(R(c, 0, -1, 0, 0), CLOTH, 0.56))))
-    m.cube((-5.0, 11.6, -5.0), (5.0, 13.4, 5.0), F(CLOTH, 0.86, sides=lambda c, f: c.add((c.X.astype(int) % 5) == 2, -0.1)), skip=("down",))
-    m.cube((-3.75, 13.4, -3.75), (3.75, 14.1, 3.75), F(CLOTH, 0.9), skip=("down",))
     return m
 
 
@@ -487,5 +420,5 @@ def turtle_shell():
     return m
 
 
-ALL = [wizard_hat, viking_helmet, kabuto, flower_crown, pirate_hat, straw_hat, propeller_cap, antlers, chef_hat, miner_helmet,
+ALL = [viking_helmet, flower_crown, pirate_hat, straw_hat, propeller_cap, antlers, miner_helmet,
        greatsword, guitar, knight_shield, hunters_quiver, turtle_shell]

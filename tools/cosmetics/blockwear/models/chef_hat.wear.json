@@ -1,9 +1,0 @@
-{
-	"name": "Chef Hat",
-	"slot": "head",
-	"bone": "head",
-	"tint": true,
-	"price": 700,
-	"accent": "#f6f7fa",
-	"description": "A tall white chef's hat, puffed at the top."
-}
