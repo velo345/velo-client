@@ -342,6 +342,7 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 	private static final Identifier ATLAS = new Identifier("velo-client", "textures/cosmetics/aura/atlas.png");
 	private static final Map<Integer, AuraEffects.Emitter> EMITTERS = new HashMap<>();
 	private static final AuraMesh MESH = new AuraMesh();
+	private static final java.nio.FloatBuffer MODEL_VIEW = org.lwjgl.BufferUtils.createFloatBuffer(16);
 
 	private void aura(ClientPlayerEntity player, LegacyWorn worn, float tickDelta) {
 		if (worn.aura == null) {
@@ -373,19 +374,35 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 				MESH.faceZ = (float) (cz / length);
 			}
 		}
-		emitter.ground(0f);
-		float dt = emitter.tick(System.nanoTime());
-		emitter.update(dt, worn.aura.settings(), x, y, z);
-		emitter.draw(worn.aura.settings(), x, y, z, MESH);
-		if (MESH.size == 0) {
-			return;
-		}
-		Minecraft.getInstance().getTextureManager().bind(ATLAS);
 		GlStateManager.pushMatrix();
 		// layer space back to world directions at the feet (the renderer's 1.501 offset, body turn and flip)
 		GlStateManager.translatef(0f, 1.501f, 0f);
 		GlStateManager.rotatef(180f - bodyYaw, 0f, 1f, 0f);
 		GlStateManager.scalef(-1f, -1f, 1f);
+		// The viewer in the aura's space (which sides of a box show): the point the model-view matrix sends to the origin.
+		MODEL_VIEW.clear();
+		GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODEL_VIEW);
+		for (int axis = 0; axis < 3; axis++) {
+			float mx = MODEL_VIEW.get(axis * 4), my = MODEL_VIEW.get(axis * 4 + 1), mz = MODEL_VIEW.get(axis * 4 + 2);
+			float scale = mx * mx + my * my + mz * mz;
+			float at = scale < 1e-6f ? 0f : -(mx * MODEL_VIEW.get(12) + my * MODEL_VIEW.get(13) + mz * MODEL_VIEW.get(14)) / scale;
+			if (axis == 0) {
+				MESH.camX = at;
+			} else if (axis == 1) {
+				MESH.camY = at;
+			} else {
+				MESH.camZ = at;
+			}
+		}
+		emitter.ground(0f);
+		float dt = emitter.tick(System.nanoTime());
+		emitter.update(dt, worn.aura.settings(), x, y, z);
+		emitter.draw(worn.aura.settings(), x, y, z, MESH);
+		if (MESH.size == 0) {
+			GlStateManager.popMatrix();
+			return;
+		}
+		Minecraft.getInstance().getTextureManager().bind(ATLAS);
 		GlStateManager.disableLighting();
 		GlStateManager.enableBlend();
 		GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);

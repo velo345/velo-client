@@ -34,9 +34,17 @@ pub enum Kind {
     CHRONO,
     PYJAMA,
     LUCKY,
+    PAYDAY,
+    COSMOS,
+    LOVEBIT,
+    THUNDER,
+    RUNES,
+    FIRECROWN,
+    CHIPTUNE,
+    TOXIC,
 }
 impl Kind {
-    pub const VALUES: [Kind; 29] = [Kind::ORBIT, Kind::EMBER, Kind::FROST, Kind::VOID, Kind::STORM, Kind::MATRIX, Kind::INFERNO, Kind::BLOOM, Kind::HEART, Kind::AURORA, Kind::HOLOGRAM, Kind::FESTIVE, Kind::SERAPH, Kind::SAKURA, Kind::GALAXY, Kind::CRYSTAL, Kind::SOUL, Kind::BUTTERFLY, Kind::BASS, Kind::FIREWORK, Kind::DRAGON, Kind::RIBBON, Kind::RAIN, Kind::KOI, Kind::BLADES, Kind::LANTERN, Kind::CHRONO, Kind::PYJAMA, Kind::LUCKY, ];
+    pub const VALUES: [Kind; 37] = [Kind::ORBIT, Kind::EMBER, Kind::FROST, Kind::VOID, Kind::STORM, Kind::MATRIX, Kind::INFERNO, Kind::BLOOM, Kind::HEART, Kind::AURORA, Kind::HOLOGRAM, Kind::FESTIVE, Kind::SERAPH, Kind::SAKURA, Kind::GALAXY, Kind::CRYSTAL, Kind::SOUL, Kind::BUTTERFLY, Kind::BASS, Kind::FIREWORK, Kind::DRAGON, Kind::RIBBON, Kind::RAIN, Kind::KOI, Kind::BLADES, Kind::LANTERN, Kind::CHRONO, Kind::PYJAMA, Kind::LUCKY, Kind::PAYDAY, Kind::COSMOS, Kind::LOVEBIT, Kind::THUNDER, Kind::RUNES, Kind::FIRECROWN, Kind::CHIPTUNE, Kind::TOXIC, ];
 }
 pub const GLOW: i32 = (0i32);
 pub const STAR: i32 = (1i32);
@@ -69,12 +77,35 @@ pub const MOON: i32 = (27i32);
 pub const SNOOZE: i32 = (28i32);
 pub const LUCKY_BLOCK: i32 = (29i32);
 pub const LUCKY_MARKS: i32 = (30i32);
+pub const PIXEL_SHAPES: i32 = (40i32);
+pub const BLOCK: i32 = (40i32);
+pub const PSPARK: i32 = (41i32);
+pub const BILL: i32 = (42i32);
+pub const CASH_FACE: i32 = (43i32);
+pub const PLANET: i32 = (44i32);
+pub const MOONLET: i32 = (45i32);
+pub const SPIRAL: i32 = (46i32);
+pub const PHEART: i32 = (47i32);
+pub const BOLT: i32 = (48i32);
+pub const PFLAME: i32 = (50i32);
+pub const RECORD: i32 = (53i32);
+pub const NOTE: i32 = (54i32);
+pub const RUNE: i32 = (57i32);
+pub const RUNE_FACE: i32 = (63i32);
+pub const SLIME_FACE: i32 = (67i32);
+pub const DRIP: i32 = (68i32);
+pub const SPLAT: i32 = (69i32);
+pub const BOLT_C: i32 = (70i32);
 pub const FLAT: i32 = ((1i32)).wrapping_shl(((8i32)) as u32);
 pub const UPRIGHT: i32 = ((1i32)).wrapping_shl(((9i32)) as u32);
 pub const FACING: i32 = ((1i32)).wrapping_shl(((10i32)) as u32);
 pub const ATLAS_CELL: i32 = (256i32);
 pub const ATLAS_COLUMNS: i32 = (8i32);
 pub const ATLAS_ROWS: i32 = (8i32);
+pub const PIXEL_CELLS: i32 = (256i32);
+pub const PIXEL_CELL_SIZE: i32 = (128i32);
+pub const PIXEL_ART_SIZE: i32 = (112i32);
+pub const ONE_SIDED: i32 = ((1i32)).wrapping_shl(((16i32)) as u32);
 pub const CELL_CURTAIN: i32 = (5i32);
 pub const CELL_GLYPH: i32 = (8i32);
 pub const CELL_WING: i32 = (29i32);
@@ -155,6 +186,13 @@ pub const ROLE_DROPLET: i32 = (1009i32);
 pub const STRIKE: f32 = 1.4f32;
 pub const LUCKY_BLOCKS: i32 = (3i32);
 pub const LUCKY_POP: f32 = 2.6f32;
+pub const ROLE_VRAIN: i32 = (1010i32);
+pub const ROLE_VBIT: i32 = (1011i32);
+pub const ROLE_VPUDDLE: i32 = (1012i32);
+pub const VOXEL_STRIKE: f32 = 0.9f32;
+pub const SLIME_HOP: f32 = 0.95f32;
+thread_local!(pub static CLOUD: Arr<f32> = Arr::of(vec![0.0f32, 0.06f32, 0.0f32, 0.16f32, 0.25f32, 0.04f32, 0.05f32, 0.14f32, (-0.26f32), 0.04f32, (-0.04f32), 0.14f32, 0.05f32, 0.03f32, 0.22f32, 0.13f32, (-0.06f32), 0.03f32, (-0.22f32), 0.13f32, 0.43f32, 0.0f32, (-0.04f32), 0.1f32, (-0.44f32), 0.0f32, 0.05f32, 0.1f32, 0.1f32, 0.24f32, (-0.02f32), 0.12f32, (-0.13f32), 0.22f32, 0.04f32, 0.11f32]));
+thread_local!(pub static CHIP_COLORS: Arr<i32> = Arr::of(vec![(4190463i32), (16732120i32), (16767053i32), (8191851i32)]));
 
 #[derive(Default)]
 pub struct Emitter {
@@ -181,6 +219,7 @@ pub struct Emitter {
     pub last_beat: Var<i32>,
     pub last_strike: Var<i32>,
     pub lucky_last: Var<f32>,
+    pub voxel_last: Var<f32>,
 }
 
 impl Emitter {
@@ -330,6 +369,9 @@ let _ = self.emit_pyjama(t, s, px, py, pz);
 Kind::LUCKY => {
 let _ = self.emit_lucky(t, s, px, py, pz);
 }
+Kind::PAYDAY | Kind::COSMOS | Kind::LOVEBIT | Kind::THUNDER | Kind::RUNES | Kind::FIRECROWN | Kind::CHIPTUNE | Kind::TOXIC => {
+let _ = self.emit_voxel(t, s, px, py, pz);
+}
 _ => {}
 }
 }
@@ -346,7 +388,7 @@ let mut p: Rc<P> = self.particles.get().get(i);
 { let t__ = &p.clone().age; let o__ = t__.get(); let v__ = (o__ + t); t__.set(v__); };
 if (p.clone().age.get() >= p.clone().life.get()) {
 let _ = self.particles.get().remove(i);
-if ((p.clone().shape.get() == ROLE_ROCKET) || (p.clone().shape.get() == ROLE_RAIN)) {
+if ((((p.clone().shape.get() == ROLE_ROCKET) || (p.clone().shape.get() == ROLE_RAIN)) || (p.clone().shape.get() == PHEART)) || (p.clone().shape.get() == ROLE_VRAIN)) {
 let _ = self.bursts.get().add(p.clone());
 }
 continue 'l2;
@@ -358,7 +400,11 @@ let _ = self.move_(p.clone(), t, s, px, py, pz);
 if (p.clone().shape.get() == ROLE_ROCKET) {
 let _ = self.burst(p.clone(), s);
 } else {
+if ((p.clone().shape.get() == PHEART) || (p.clone().shape.get() == ROLE_VRAIN)) {
+let _ = self.voxel_end(p.clone(), s);
+} else {
 let _ = self.splash(p.clone(), s);
+}
 }
 }
 let _ = self.bursts.get().clear();
@@ -958,6 +1004,9 @@ let _ = self.draw_pyjama(s, out);
 }
 Kind::LUCKY => {
 let _ = self.draw_lucky(s, out);
+}
+Kind::PAYDAY | Kind::COSMOS | Kind::LOVEBIT | Kind::THUNDER | Kind::RUNES | Kind::FIRECROWN | Kind::CHIPTUNE | Kind::TOXIC => {
+let _ = self.draw_voxel(s, out);
 }
 _ => {}
 }
@@ -2102,6 +2151,9 @@ let mut drag: f32 = math::max_f32(0.0f32, (1.0f32 - (1.8f32 * t)));
 { let t__ = &p.clone().vz; let o__ = t__.get(); let v__ = (o__ * drag); t__.set(v__); };
 }
 }
+Kind::PAYDAY | Kind::COSMOS | Kind::LOVEBIT | Kind::THUNDER | Kind::RUNES | Kind::FIRECROWN | Kind::CHIPTUNE | Kind::TOXIC => {
+let _ = self.move_voxel(p.clone(), t, px, pz);
+}
 _ => {
 }
 }
@@ -2235,6 +2287,9 @@ let _ = out.sprite(x, y, z, p.clone().size.get(), mix(color_5_ksfff(self.kind.ge
 let _ = out.sprite(x, y, z, p.clone().size.get(), color_5_ksfff(self.kind.get(), s, p.clone().seed.get(), p.clone().seed.get(), self.time.get()), (Emitter::fade(p.clone(), 3.0f32, 2.0f32) * Emitter::twinkle(p.clone(), 7.0f32)), STAR);
 }
 }
+}
+Kind::PAYDAY | Kind::COSMOS | Kind::LOVEBIT | Kind::THUNDER | Kind::RUNES | Kind::FIRECROWN | Kind::CHIPTUNE | Kind::TOXIC => {
+let _ = self.draw_voxel_particle(p.clone(), s, x, y, z, f, out);
 }
 _ => {
 }
@@ -3522,10 +3577,681 @@ let mut p: Rc<P> = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))
 }
 }
 }
+
+pub fn face(mut out: &dyn Out, mut x: f32, mut y: f32, mut z: f32, mut nx: f32, mut ny: f32, mut nz: f32, mut ux: f32, mut uy: f32, mut uz: f32, mut vx: f32, mut vy: f32, mut vz: f32, mut cell: i32, mut rgb: i32, mut alpha: f32) {
+let mut len: f32 = ((math::sqrt_f64((((((nx * nx) + (ny * ny)) + (nz * nz))) as f64))) as f32);
+if (len < 1.0E-5f32) {
+return;
+}
+let mut light: f32 = math::max_f32(0.45f32, math::min_f32(1.0f32, ((0.72f32 + ((0.28f32 * ny) / len)) + ((0.12f32 * nx) / len))));
+let mut cx: f32 = (x + nx);
+let mut cy: f32 = (y + ny);
+let mut cz: f32 = (z + nz);
+let _ = out.quad(Arr::of(vec![((cx - ux) + vx), ((cy - uy) + vy), ((cz - uz) + vz), ((cx - ux) - vx), ((cy - uy) - vy), ((cz - uz) - vz), ((cx + ux) - vx), ((cy + uy) - vy), ((cz + uz) - vz), ((cx + ux) + vx), ((cy + uy) + vy), ((cz + uz) + vz)]), (cell | ONE_SIDED), mix((0i32), rgb, light), alpha);
+}
+
+pub fn cube_12(mut out: &dyn Out, mut x: f32, mut y: f32, mut z: f32, mut hx: f32, mut hy: f32, mut hz: f32, mut yaw: f32, mut tilt: f32, mut shape: i32, mut rgb: i32, mut alpha: f32) {
+if (alpha <= 0.01f32) {
+return;
+}
+let mut cy: f32 = cos(yaw);
+let mut sy: f32 = sin(yaw);
+let mut ct: f32 = cos(tilt);
+let mut st: f32 = sin(tilt);
+let mut ax: f32 = (cy * hx);
+let mut az: f32 = ((-sy) * hx);
+let mut bx: f32 = ((sy * st) * hy);
+let mut by: f32 = (ct * hy);
+let mut bz: f32 = ((cy * st) * hy);
+let mut cx: f32 = ((sy * ct) * hz);
+let mut cyy: f32 = ((-st) * hz);
+let mut cz: f32 = ((cy * ct) * hz);
+let mut cell: i32 = cell(shape);
+let _ = Emitter::face(out, x, y, z, cx, cyy, cz, ax, 0.0f32, az, bx, by, bz, cell, rgb, alpha);
+let _ = Emitter::face(out, x, y, z, ax, 0.0f32, az, (-cx), (-cyy), (-cz), bx, by, bz, cell, rgb, alpha);
+let _ = Emitter::face(out, x, y, z, (-cx), (-cyy), (-cz), (-ax), 0.0f32, (-az), bx, by, bz, cell, rgb, alpha);
+let _ = Emitter::face(out, x, y, z, (-ax), 0.0f32, (-az), cx, cyy, cz, bx, by, bz, cell, rgb, alpha);
+let _ = Emitter::face(out, x, y, z, bx, by, bz, ax, 0.0f32, az, (-cx), (-cyy), (-cz), cell, rgb, alpha);
+let _ = Emitter::face(out, x, y, z, (-bx), (-by), (-bz), ax, 0.0f32, az, cx, cyy, cz, cell, rgb, alpha);
+}
+
+pub fn cube_10(mut out: &dyn Out, mut x: f32, mut y: f32, mut z: f32, mut half: f32, mut yaw: f32, mut tilt: f32, mut shape: i32, mut rgb: i32, mut alpha: f32) {
+let _ = Emitter::cube_12(out, x, y, z, half, half, half, yaw, tilt, shape, rgb, alpha);
+}
+
+pub fn card(mut out: &dyn Out, mut x: f32, mut y: f32, mut z: f32, mut size: f32, mut yaw: f32, mut flip: f32, mut shape: i32, mut rgb: i32, mut alpha: f32) {
+let mut ax: f32 = (cos(yaw) * size);
+let mut az: f32 = (sin(yaw) * size);
+let mut bx: f32 = (((-sin(yaw)) * sin(flip)) * size);
+let mut by: f32 = (cos(flip) * size);
+let mut bz: f32 = ((cos(yaw) * sin(flip)) * size);
+let _ = out.quad(Arr::of(vec![((x - ax) + bx), (y + by), ((z - az) + bz), ((x - ax) - bx), (y - by), ((z - az) - bz), ((x + ax) - bx), (y - by), ((z + az) - bz), ((x + ax) + bx), (y + by), ((z + az) + bz)]), cell(shape), rgb, alpha);
+}
+
+pub fn wash(&self, mut s: Settings, mut f: f32, mut hue_seed: f32) -> i32 {
+return (if (s.color == (0i32)) { (16777215i32) } else { mix(color_5_ksfff(self.kind.get(), s, f, hue_seed, self.time.get()), (16777215i32), 0.3f32) });
+}
+
+pub fn frac(mut v: f32) -> f32 {
+return (v - ((math::floor_f64(((v) as f64))) as f32));
+}
+
+pub fn slime(mut i: i32, mut at: f32, mut sz: f32) -> Arr<f32> {
+let mut u: f32 = ((at / SLIME_HOP) + (((i) as f32) / 3.0f32));
+let mut f: f32 = Emitter::frac(u);
+let mut g: f32 = math::min_f32(1.0f32, (f / 0.7f32));
+let mut a: f32 = (((((math::floor_f64(((u) as f64))) as f32) + Emitter::ease(g)) * 0.8f32) + ((((i) as f32) * TAU) / 3.0f32));
+let mut r: f32 = (0.88f32 * sz);
+return Arr::of(vec![(r * cos(a)), ((((0.5f32 * 4.0f32) * g) * (1.0f32 - g)) * sz), (r * sin(a)), f]);
+}
+
+pub fn emit_voxel(&self, mut t: f32, mut s: Settings, mut px: f64, mut py: f64, mut pz: f64) {
+let mut sz: f32 = s.size;
+let mut before: f32 = self.voxel_last.get();
+{ let v__ = self.time.get(); self.voxel_last.set(v__.clone()); };
+'s127: {
+match self.kind.get() {
+Kind::PAYDAY => {
+{
+let mut k: i32 = self.count_2(t, (4.5f32 * s.density));
+let mut first__ = true;
+'l128: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l128; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut r: f32 = ((((math::sqrt_f64(((self.random.get().next_float()) as f64))) as f32) * 1.05f32) * sz);
+let mut p: Rc<P> = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))), ((py + 2.25f64) + ((self.rnd(0.0f32, 0.3f32)) as f64)), (pz + (math::sin_f64(((a) as f64)) * ((r) as f64))), self.rnd(2.7f32, 3.2f32), (self.rnd(0.17f32, 0.21f32) * sz), BILL);
+{ let v__ = (-self.rnd(0.62f32, 0.8f32)); p.clone().vy.set(v__.clone()); };
+{ let v__ = self.rnd(0.0f32, TAU); p.clone().rot.set(v__.clone()); };
+{ let v__ = (self.rnd(2.6f32, 4.6f32) * (((if self.random.get().next_boolean() { (1i32) } else { (-1i32) })) as f32)); p.clone().spin.set(v__.clone()); };
+}
+}
+{
+let mut k: i32 = self.count_3(t, (5.0f32 * s.density), (0i32));
+let mut first__ = true;
+'l129: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l129; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut r: f32 = (self.rnd(0.5f32, 1.05f32) * sz);
+let _ = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))), (py + ((self.rnd(0.2f32, 2.0f32)) as f64)), (pz + (math::sin_f64(((a) as f64)) * ((r) as f64))), self.rnd(0.35f32, 0.6f32), (self.rnd(0.05f32, 0.08f32) * sz), PSPARK);
+}
+}
+}
+Kind::LOVEBIT => {
+{
+let mut k: i32 = self.count_2(t, (5.0f32 * s.density));
+let mut first__ = true;
+'l130: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l130; }
+let mut a: f32 = (((self.time.get() * 2.1f32) + ((((self.emitted.get()).wrapping_rem((2i32))) as f32) * ((std::f64::consts::PI) as f32))) + self.rnd((-0.2f32), 0.2f32));
+let mut r: f32 = (0.5f32 * sz);
+let mut p: Rc<P> = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))), (py + 0.08f64), (pz + (math::sin_f64(((a) as f64)) * ((r) as f64))), self.rnd(2.3f32, 2.7f32), (self.rnd(0.1f32, 0.14f32) * sz), PHEART);
+{ let v__ = ((((-math::sin_f64(((a) as f64)))) as f32) * 0.55f32); p.clone().vx.set(v__.clone()); };
+{ let v__ = (((math::cos_f64(((a) as f64))) as f32) * 0.55f32); p.clone().vz.set(v__.clone()); };
+{ let v__ = self.rnd(0.78f32, 0.9f32); p.clone().vy.set(v__.clone()); };
+}
+}
+}
+Kind::THUNDER => {
+{
+let mut k: i32 = self.count_2(t, (18.0f32 * s.density));
+let mut first__ = true;
+'l131: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l131; }
+let mut vy: f32 = self.rnd(4.2f32, 4.8f32);
+let mut p: Rc<P> = self.spawn((px + (((self.rnd((-0.48f32), 0.48f32) * sz)) as f64)), (py + 2.0f64), (pz + (((self.rnd((-0.28f32), 0.28f32) * sz)) as f64)), (1.98f32 / vy), (self.rnd(0.011f32, 0.015f32) * sz), ROLE_VRAIN);
+{ let v__ = (-vy); p.clone().vy.set(v__.clone()); };
+}
+}
+}
+Kind::RUNES => {
+{
+let mut k: i32 = self.count_2(t, (9.0f32 * s.density));
+let mut first__ = true;
+'l132: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l132; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut r: f32 = (1.55f32 * sz);
+let mut p: Rc<P> = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))), (py + ((self.rnd(0.15f32, 2.1f32)) as f64)), (pz + (math::sin_f64(((a) as f64)) * ((r) as f64))), self.rnd(1.15f32, 1.5f32), (self.rnd(0.1f32, 0.14f32) * sz), (RUNE).wrapping_add(self.random.get().next_int((6i32))));
+{ let v__ = (((py + 1.1f64)) as f32); p.clone().spin.set(v__.clone()); };
+}
+}
+}
+Kind::FIRECROWN => {
+{
+let mut k: i32 = self.count_2(t, (9.0f32 * s.density));
+let mut first__ = true;
+'l133: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l133; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut r: f32 = (self.rnd(0.42f32, 0.62f32) * sz);
+let mut p: Rc<P> = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))), (py + ((self.rnd(0.1f32, 1.3f32)) as f64)), (pz + (math::sin_f64(((a) as f64)) * ((r) as f64))), self.rnd(1.0f32, 1.5f32), (self.rnd(0.04f32, 0.062f32) * sz), BLOCK);
+{ let v__ = ((((-math::sin_f64(((a) as f64)))) as f32) * 0.4f32); p.clone().vx.set(v__.clone()); };
+{ let v__ = (((math::cos_f64(((a) as f64))) as f32) * 0.4f32); p.clone().vz.set(v__.clone()); };
+{ let v__ = self.rnd(0.55f32, 0.95f32); p.clone().vy.set(v__.clone()); };
+{ let v__ = self.rnd(0.0f32, TAU); p.clone().rot.set(v__.clone()); };
+{ let v__ = self.rnd(4.0f32, 8.0f32); p.clone().spin.set(v__.clone()); };
+}
+}
+}
+Kind::CHIPTUNE => {
+{
+let mut k: i32 = self.count_2(t, (3.2f32 * s.density));
+let mut first__ = true;
+'l134: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l134; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut p: Rc<P> = self.spawn((px + ((math::cos_f64(((a) as f64)) * 0.30000001192092896f64) * ((sz) as f64))), (py + 1.98f64), (pz + ((math::sin_f64(((a) as f64)) * 0.30000001192092896f64) * ((sz) as f64))), self.rnd(2.5f32, 2.9f32), (self.rnd(0.1f32, 0.13f32) * sz), (NOTE).wrapping_add(self.random.get().next_int((3i32))));
+{ let v__ = (-0.62f32); p.clone().vy.set(v__.clone()); };
+{ let v__ = CHIP_COLORS.with(Arr::clone).get(self.random.get().next_int((4i32))); p.clone().tint.set(v__.clone()); };
+}
+}
+}
+Kind::TOXIC => {
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l135: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (3i32))) { break 'l135; }
+let mut now: f32 = Emitter::slime(i, self.time.get(), sz).get((3i32));
+let mut was: f32 = (if (before <= 0.0f32) { now } else { Emitter::slime(i, before, sz).get((3i32)) });
+if ((was < 0.7f32) && (now >= 0.7f32)) {
+let mut at: Arr<f32> = Emitter::slime(i, self.time.get(), sz);
+let mut puddle: Rc<P> = self.spawn((px + ((at.clone().get((0i32))) as f64)), (py + 0.04f64), (pz + ((at.clone().get((2i32))) as f64)), 1.5f32, (0.2f32 * sz), ROLE_VPUDDLE);
+{ let v__ = self.rnd(0.0f32, TAU); puddle.clone().rot.set(v__.clone()); };
+{
+let mut k: i32 = math::max_i32((2i32), math::round_f32((4.0f32 * s.density)));
+let mut first__ = true;
+'l136: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l136; }
+let mut p: Rc<P> = self.spawn((px + ((at.clone().get((0i32))) as f64)), (py + 0.08f64), (pz + ((at.clone().get((2i32))) as f64)), self.rnd(0.35f32, 0.5f32), (self.rnd(0.025f32, 0.04f32) * sz), ROLE_VBIT);
+{ let v__ = self.rnd((-0.9f32), 0.9f32); p.clone().vx.set(v__.clone()); };
+{ let v__ = self.rnd(1.1f32, 1.9f32); p.clone().vy.set(v__.clone()); };
+{ let v__ = self.rnd((-0.9f32), 0.9f32); p.clone().vz.set(v__.clone()); };
+}
+}
+}
+}
+}
+{
+let mut k: i32 = self.count_2(t, (5.0f32 * s.density));
+let mut first__ = true;
+'l137: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l137; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut r: f32 = (self.rnd(0.3f32, 1.05f32) * sz);
+let mut p: Rc<P> = self.spawn((px + (math::cos_f64(((a) as f64)) * ((r) as f64))), (py + 0.05f64), (pz + (math::sin_f64(((a) as f64)) * ((r) as f64))), self.rnd(1.0f32, 1.7f32), (self.rnd(0.035f32, 0.06f32) * sz), BLOCK);
+{ let v__ = self.rnd(0.35f32, 0.6f32); p.clone().vy.set(v__.clone()); };
+}
+}
+}
+_ => {
+}
+}
+}
+}
+
+pub fn voxel_end(&self, mut p: Rc<P>, mut s: Settings) {
+let mut heart: bool = (p.clone().shape.get() == PHEART);
+{
+let mut k: i32 = (if heart { (5i32) } else { (if (self.random.get().next_float() < 0.3f32) { (1i32) } else { (0i32) }) });
+let mut first__ = true;
+'l138: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_sub(1i32); k = v__; };
+}
+first__ = false;
+if !((k > (0i32))) { break 'l138; }
+let mut b: Rc<P> = self.spawn(p.clone().x.get(), (p.clone().y.get() + (if heart { 0.0f64 } else { 0.04f64 })), p.clone().z.get(), (if heart { self.rnd(0.4f32, 0.6f32) } else { self.rnd(0.2f32, 0.3f32) }), ((if heart { self.rnd(0.025f32, 0.04f32) } else { 0.012f32 }) * s.size), ROLE_VBIT);
+{ let v__ = (self.rnd((-0.9f32), 0.9f32) * (if heart { 1.0f32 } else { 0.5f32 })); b.clone().vx.set(v__.clone()); };
+{ let v__ = (if heart { self.rnd(0.4f32, 1.5f32) } else { self.rnd(0.7f32, 1.2f32) }); b.clone().vy.set(v__.clone()); };
+{ let v__ = (self.rnd((-0.9f32), 0.9f32) * (if heart { 1.0f32 } else { 0.5f32 })); b.clone().vz.set(v__.clone()); };
+}
+}
+if heart {
+let _ = self.spawn(p.clone().x.get(), p.clone().y.get(), p.clone().z.get(), 0.3f32, (0.16f32 * s.size), PSPARK);
+}
+}
+
+pub fn move_voxel(&self, mut p: Rc<P>, mut t: f32, mut px: f64, mut pz: f64) {
+if (p.clone().shape.get() == ROLE_VBIT) {
+{ let t__ = &p.clone().vy; let o__ = t__.get(); let v__ = (o__ - (5.5f32 * t)); t__.set(v__); };
+return;
+}
+'s139: {
+match self.kind.get() {
+Kind::PAYDAY => {
+if (p.clone().shape.get() == BILL) {
+let mut phase: f32 = ((p.clone().age.get() * 2.3f32) + (p.clone().seed.get() * 20.0f32));
+let mut axis: f32 = (p.clone().seed.get() * TAU);
+{ let v__ = ((cos(axis) * cos(phase)) * 0.42f32); p.clone().vx.set(v__.clone()); };
+{ let v__ = ((sin(axis) * cos(phase)) * 0.42f32); p.clone().vz.set(v__.clone()); };
+{ let t__ = &p.clone().rot; let o__ = t__.get(); let v__ = (o__ + (p.clone().spin.get() * t)); t__.set(v__); };
+}
+}
+Kind::LOVEBIT | Kind::FIRECROWN => {
+if ((p.clone().shape.get() == PHEART) || (p.clone().shape.get() == BLOCK)) {
+let mut w: f32 = (1.5f32 * t);
+let mut vx: f32 = ((p.clone().vx.get() * cos(w)) - (p.clone().vz.get() * sin(w)));
+let mut vz: f32 = ((p.clone().vx.get() * sin(w)) + (p.clone().vz.get() * cos(w)));
+{ let v__ = (vx * (1.0f32 - (0.3f32 * t))); p.clone().vx.set(v__.clone()); };
+{ let v__ = (vz * (1.0f32 - (0.3f32 * t))); p.clone().vz.set(v__.clone()); };
+{ let t__ = &p.clone().rot; let o__ = t__.get(); let v__ = (o__ + (p.clone().spin.get() * t)); t__.set(v__); };
+}
+}
+Kind::RUNES => {
+let mut dx: f32 = (((px - p.clone().x.get())) as f32);
+let mut dy: f32 = (p.clone().spin.get() - ((p.clone().y.get()) as f32));
+let mut dz: f32 = (((pz - p.clone().z.get())) as f32);
+let mut d: f32 = math::max_f32(0.05f32, ((math::sqrt_f64((((((dx * dx) + (dy * dy)) + (dz * dz))) as f64))) as f32));
+{ let v__ = (((dx / d) * 1.05f32) - ((dz / d) * 0.95f32)); p.clone().vx.set(v__.clone()); };
+{ let v__ = ((dy / d) * 1.05f32); p.clone().vy.set(v__.clone()); };
+{ let v__ = (((dz / d) * 1.05f32) + ((dx / d) * 0.95f32)); p.clone().vz.set(v__.clone()); };
+}
+Kind::CHIPTUNE => {
+let mut dx: f64 = (p.clone().x.get() - px);
+let mut dz: f64 = (p.clone().z.get() - pz);
+let mut w: f64 = (1.5f64 * ((t) as f64));
+let mut grow: f64 = (1.0f64 + ((0.55f64 * ((t) as f64)) * math::max_f64(0.0f64, (1.0f64 - (((p.clone().age.get()) as f64) * 0.6f64)))));
+{ let v__ = (px + (((dx * math::cos_f64(w)) - (dz * math::sin_f64(w))) * grow)); p.clone().x.set(v__.clone()); };
+{ let v__ = (pz + (((dx * math::sin_f64(w)) + (dz * math::cos_f64(w))) * grow)); p.clone().z.set(v__.clone()); };
+}
+Kind::TOXIC => {
+if (p.clone().shape.get() == BLOCK) {
+{ let v__ = (sin(((p.clone().age.get() * 5.0f32) + (p.clone().seed.get() * 30.0f32))) * 0.12f32); p.clone().vx.set(v__.clone()); };
+}
+}
+_ => {
+}
+}
+}
+}
+
+pub fn draw_voxel_particle(&self, mut p: Rc<P>, mut s: Settings, mut x: f32, mut y: f32, mut z: f32, mut f: f32, mut out: &dyn Out) {
+let mut sz: f32 = s.size;
+if (p.clone().shape.get() == PSPARK) {
+let mut grow: f32 = (if (f < 0.5f32) { (0.6f32 + (0.8f32 * f)) } else { (1.4f32 - (0.8f32 * f)) });
+let _ = out.sprite_rot(x, y, z, (p.clone().size.get() * grow), mix(color_5_ksfff(self.kind.get(), s, 0.1f32, p.clone().seed.get(), self.time.get()), (16777215i32), 0.6f32), 1.0f32, (PSPARK | FACING), (if (f < 0.5f32) { 0.0f32 } else { (TAU / 8.0f32) }));
+return;
+}
+'s140: {
+match self.kind.get() {
+Kind::PAYDAY => {
+if (p.clone().shape.get() == BILL) {
+let mut lit: f32 = (0.62f32 + (0.38f32 * math::abs_f32(cos(p.clone().rot.get()))));
+let _ = Emitter::card(out, x, y, z, p.clone().size.get(), ((p.clone().seed.get() * TAU) + (p.clone().age.get() * 0.7f32)), p.clone().rot.get(), BILL, mix((0i32), self.wash(s, 0.4f32, p.clone().seed.get()), lit), Emitter::fade(p.clone(), 5.0f32, 2.5f32));
+}
+}
+Kind::LOVEBIT => {
+if (p.clone().shape.get() == PHEART) {
+let mut beat: f32 = (1.0f32 + (0.12f32 * sin(((p.clone().age.get() * 9.0f32) + (p.clone().seed.get() * 9.0f32)))));
+let _ = out.sprite_rot(x, y, z, ((p.clone().size.get() * math::min_f32(1.0f32, (p.clone().age.get() * 3.0f32))) * beat), color_5_ksfff(self.kind.get(), s, p.clone().seed.get(), p.clone().seed.get(), self.time.get()), Emitter::fade(p.clone(), 8.0f32, 8.0f32), (PHEART | FACING), (0.22f32 * sin(((p.clone().age.get() * 3.0f32) + (p.clone().seed.get() * 20.0f32)))));
+} else {
+let _ = Emitter::cube_10(out, x, y, z, p.clone().size.get(), ((p.clone().age.get() * 9.0f32) + (p.clone().seed.get() * 6.0f32)), (p.clone().age.get() * 7.0f32), BLOCK, color_5_ksfff(self.kind.get(), s, p.clone().seed.get(), p.clone().seed.get(), self.time.get()), Emitter::fade(p.clone(), 20.0f32, 4.0f32));
+}
+}
+Kind::THUNDER => {
+let mut c: i32 = mix(color_5_ksfff(self.kind.get(), s, (0.85f32 + (0.15f32 * p.clone().seed.get())), p.clone().seed.get(), self.time.get()), (16777215i32), 0.3f32);
+if (p.clone().shape.get() == ROLE_VRAIN) {
+let _ = Emitter::cube_12(out, x, y, z, p.clone().size.get(), (p.clone().size.get() * 5.0f32), p.clone().size.get(), 0.0f32, 0.0f32, BLOCK, c, 0.75f32);
+} else {
+let _ = Emitter::cube_10(out, x, y, z, p.clone().size.get(), (p.clone().age.get() * 8.0f32), (p.clone().age.get() * 6.0f32), BLOCK, c, (Emitter::fade(p.clone(), 20.0f32, 5.0f32) * 0.75f32));
+}
+}
+Kind::RUNES => {
+let _ = out.sprite_rot(x, y, z, (p.clone().size.get() * (1.0f32 - (0.45f32 * f))), mix(color_5_ksfff(self.kind.get(), s, f, p.clone().seed.get(), self.time.get()), (16777215i32), 0.25f32), (Emitter::fade(p.clone(), 5.0f32, 3.5f32) * (0.75f32 + (0.25f32 * sin(((p.clone().age.get() * 16.0f32) + (p.clone().seed.get() * 30.0f32)))))), (p.clone().shape.get() | FACING), (0.3f32 * sin(((p.clone().age.get() * 2.0f32) + (p.clone().seed.get() * 12.0f32)))));
+}
+Kind::FIRECROWN => {
+let mut c: i32 = (if (s.color == (0i32)) { (if (f < 0.45f32) { mix((16774054i32), (16754734i32), (f / 0.45f32)) } else { mix((16754734i32), (15217164i32), ((f - 0.45f32) / 0.55f32)) }) } else { color_5_ksfff(self.kind.get(), s, f, p.clone().seed.get(), self.time.get()) });
+let _ = Emitter::cube_10(out, x, y, z, (p.clone().size.get() * (1.0f32 - (0.55f32 * f))), p.clone().rot.get(), (p.clone().rot.get() * 0.7f32), BLOCK, c, Emitter::fade(p.clone(), 8.0f32, 3.0f32));
+}
+Kind::CHIPTUNE => {
+let mut hop: f32 = ((0.09f32 * sz) * math::abs_f32(sin(((p.clone().age.get() * 7.0f32) + (p.clone().seed.get() * 6.0f32)))));
+let mut c: i32 = (if (s.color == (0i32)) { p.clone().tint.get() } else { color_5_ksfff(self.kind.get(), s, p.clone().seed.get(), p.clone().seed.get(), self.time.get()) });
+let _ = out.sprite_rot(x, (y + hop), z, p.clone().size.get(), c, Emitter::fade(p.clone(), 6.0f32, 2.5f32), (p.clone().shape.get() | FACING), (0.22f32 * sin(((p.clone().age.get() * 7.0f32) + (p.clone().seed.get() * 6.0f32)))));
+}
+Kind::TOXIC => {
+let mut c: i32 = color_5_ksfff(self.kind.get(), s, (0.1f32 + (0.5f32 * p.clone().seed.get())), p.clone().seed.get(), self.time.get());
+if (p.clone().shape.get() == ROLE_VPUDDLE) {
+let _ = out.sprite_rot(x, y, z, (p.clone().size.get() * (0.5f32 + (0.5f32 * math::min_f32(1.0f32, (p.clone().age.get() * 6.0f32))))), mix(c, (0i32), 0.25f32), (Emitter::fade(p.clone(), 12.0f32, 1.2f32) * 0.85f32), (SPLAT | FLAT), p.clone().rot.get());
+} else {
+if (p.clone().shape.get() == ROLE_VBIT) {
+let _ = Emitter::cube_10(out, x, y, z, p.clone().size.get(), ((p.clone().age.get() * 9.0f32) + (p.clone().seed.get() * 6.0f32)), (p.clone().age.get() * 7.0f32), SLIME_FACE, c, Emitter::fade(p.clone(), 20.0f32, 4.0f32));
+} else {
+let _ = Emitter::cube_10(out, x, y, z, (p.clone().size.get() * (if (f > 0.9f32) { 1.5f32 } else { 1.0f32 })), (p.clone().seed.get() * TAU), 0.0f32, SLIME_FACE, mix(c, (16777215i32), 0.35f32), (if (f > 0.9f32) { 0.5f32 } else { (Emitter::fade(p.clone(), 6.0f32, 1.0f32) * 0.9f32) }));
+}
+}
+}
+_ => {
+}
+}
+}
+}
+
+pub fn draw_voxel(&self, mut s: Settings, mut out: &dyn Out) {
+let mut sz: f32 = s.size;
+'s141: {
+match self.kind.get() {
+Kind::PAYDAY => {
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.2f32 * sz), color_5_ksfff(self.kind.get(), s, 0.8f32, 0.0f32, self.time.get()), 0.2f32, DISC);
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l142: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (8i32))) { break 'l142; }
+let mut low: bool = ((i).wrapping_rem((2i32)) == (1i32));
+let mut a: f32 = (((if low { (-0.75f32) } else { 0.95f32 }) * self.time.get()) + ((((i) as f32) * TAU) / 8.0f32));
+let mut r: f32 = ((if low { 0.86f32 } else { 0.74f32 }) * sz);
+let mut y: f32 = ((if low { 0.62f32 } else { 1.32f32 }) + (0.07f32 * sin(((self.time.get() * 2.2f32) + (((i) as f32) * 1.9f32)))));
+let mut flip: f32 = (0.45f32 * sin(((self.time.get() * 2.6f32) + (((i) as f32) * 2.3f32))));
+let _ = Emitter::card(out, (r * cos(a)), y, (r * sin(a)), (0.19f32 * sz), (a + (TAU / 4.0f32)), flip, BILL, mix((0i32), self.wash(s, 0.3f32, (((i) as f32) / 8.0f32)), (0.8f32 + (0.2f32 * cos((flip * 2.0f32))))), 0.98f32);
+}
+}
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l143: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (3i32))) { break 'l143; }
+let mut a: f32 = (((self.time.get() * 0.5f32) + ((((i) as f32) * TAU) / 3.0f32)) + 0.6f32);
+let mut r: f32 = (1.08f32 * sz);
+let _ = Emitter::cube_12(out, (r * cos(a)), (0.98f32 + (0.16f32 * sin(((self.time.get() * 1.3f32) + (((i) as f32) * 2.1f32))))), (r * sin(a)), (0.17f32 * sz), (0.1f32 * sz), (0.12f32 * sz), ((self.time.get() * 0.9f32) + (((i).wrapping_mul((2i32))) as f32)), (0.4f32 * sin(((self.time.get() * 0.8f32) + (((i) as f32) * 1.7f32)))), CASH_FACE, self.wash(s, 0.5f32, (((i) as f32) / 3.0f32)), 1.0f32);
+}
+}
+}
+Kind::COSMOS => {
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.3f32 * sz), color_5_ksfff(self.kind.get(), s, 1.0f32, 0.0f32, self.time.get()), 0.2f32, DISC);
+let _ = out.sprite_rot(0.0f32, 0.05f32, 0.0f32, (1.2f32 * sz), self.wash(s, 0.6f32, 0.0f32), 0.95f32, (SPIRAL | FLAT), (self.time.get() * 0.35f32));
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l144: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (14i32))) { break 'l144; }
+let mut a: f32 = ((Emitter::hash(i, (1i32)) * TAU) + (self.time.get() * 0.06f32));
+let mut r: f32 = ((0.85f32 + (0.45f32 * Emitter::hash(i, (2i32)))) * sz);
+let mut y: f32 = (0.25f32 + (1.85f32 * Emitter::hash(i, (3i32))));
+let mut step: i32 = ((((self.time.get() * 2.5f32) + (Emitter::hash(i, (4i32)) * 8.0f32))) as i32);
+let mut on: f32 = Emitter::hash(i, ((5i32)).wrapping_add((step).wrapping_rem((64i32))));
+let mut c: i32 = mix(color_5_ksfff(self.kind.get(), s, Emitter::hash(i, (6i32)), (((i) as f32) / 14.0f32), self.time.get()), (16777215i32), 0.45f32);
+if (on > 0.62f32) {
+let _ = out.sprite((r * cos(a)), y, (r * sin(a)), ((0.05f32 + (0.05f32 * Emitter::hash(i, (7i32)))) * sz), c, 1.0f32, (PSPARK | FACING));
+} else {
+if (on > 0.2f32) {
+let _ = out.sprite((r * cos(a)), y, (r * sin(a)), (0.018f32 * sz), c, 0.9f32, (BLOCK | FACING));
+}
+}
+}
+}
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l145: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (6i32))) { break 'l145; }
+let mut a: f32 = (((self.time.get() * (0.75f32 + (0.12f32 * ((i) as f32)))) * (((if ((i).wrapping_rem((2i32)) == (0i32)) { (1i32) } else { (-1i32) })) as f32)) + (((i) as f32) * 1.05f32));
+let mut r: f32 = ((0.58f32 + (0.11f32 * (((i).wrapping_rem((3i32))) as f32))) * sz);
+let mut y: f32 = (1.05f32 + ((0.3f32 + (0.12f32 * (((i).wrapping_rem((3i32))) as f32))) * sin((a + (((i) as f32) * 2.1f32)))));
+let mut c: i32 = (if (s.color == (0i32)) { (if ((i).wrapping_rem((3i32)) == (0i32)) { (16769658i32) } else { (if ((i).wrapping_rem((3i32)) == (1i32)) { (9431295i32) } else { (16751584i32) }) }) } else { mix(color_5_ksfff(self.kind.get(), s, (if ((i).wrapping_rem((2i32)) == (0i32)) { 0.1f32 } else { 0.8f32 }), (((i) as f32) / 6.0f32), self.time.get()), (16777215i32), 0.25f32) });
+let _ = Emitter::cube_10(out, (r * cos(a)), y, (r * sin(a)), (0.075f32 * sz), ((self.time.get() * 2.2f32) + ((i) as f32)), ((self.time.get() * 1.4f32) + (((i).wrapping_mul((2i32))) as f32)), BLOCK, c, 1.0f32);
+}
+}
+let mut a: f32 = (self.time.get() * 0.55f32);
+let mut r: f32 = (1.0f32 * sz);
+let _ = out.sprite_rot((r * cos(a)), (1.3f32 + (0.3f32 * sin(a))), (r * sin(a)), (0.3f32 * sz), self.wash(s, 0.3f32, 0.2f32), 1.0f32, (PLANET | FACING), (0.1f32 * sin((self.time.get() * 0.7f32))));
+let mut m: f32 = (((-self.time.get()) * 0.9f32) + 2.0f32);
+{ r = (0.78f32 * sz); };
+let _ = out.sprite_rot((r * cos(m)), (0.72f32 - (0.22f32 * sin(m))), (r * sin(m)), (0.14f32 * sz), self.wash(s, 0.8f32, 0.6f32), 1.0f32, (MOONLET | FACING), (self.time.get() * 0.5f32));
+}
+Kind::LOVEBIT => {
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.15f32 * sz), color_5_ksfff(self.kind.get(), s, 0.7f32, 0.0f32, self.time.get()), 0.2f32, DISC);
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l146: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (2i32))) { break 'l146; }
+let mut a: f32 = ((self.time.get() * 0.8f32) + ((((i) as f32) * TAU) / 2.0f32));
+let mut r: f32 = (0.92f32 * sz);
+let mut b: f32 = Emitter::frac(((self.time.get() * 1.15f32) + (((i) as f32) * 0.5f32)));
+let mut beat: f32 = ((1.0f32 + (0.2f32 * ((math::exp_f64(((((-b) * 9.0f32)) as f64))) as f32))) + (0.13f32 * ((math::exp_f64(((((-math::abs_f32((b - 0.25f32))) * 14.0f32)) as f64))) as f32)));
+let mut y: f32 = (1.2f32 + (0.12f32 * sin(((self.time.get() * 1.6f32) + (((i).wrapping_mul((3i32))) as f32)))));
+let _ = out.sprite((r * cos(a)), y, (r * sin(a)), ((0.17f32 * sz) * beat), color_5_ksfff(self.kind.get(), s, 0.75f32, (((i) as f32) * 0.5f32), self.time.get()), 1.0f32, (PHEART | FACING));
+}
+}
+}
+Kind::THUNDER => {
+let mut n: i32 = (((self.time.get() / VOXEL_STRIKE)) as i32);
+let mut since: f32 = ((self.time.get() - (((n) as f32) * VOXEL_STRIKE)) - (Emitter::hash(n, (2i32)) * 0.5f32));
+let mut strikes: bool = (((Emitter::hash(n, (1i32)) < 0.55f32) && (since >= 0.0f32)) && (since < 0.24f32));
+let mut bolt: f32 = (if (!strikes) { 0.0f32 } else { (if (since < 0.13f32) { 1.0f32 } else { (1.0f32 - ((since - 0.13f32) / 0.11f32)) }) });
+let mut bob: f32 = (0.025f32 * sin((self.time.get() * 1.2f32)));
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l147: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add((4i32)); i = v__; };
+}
+first__ = false;
+if !((i < (36i32))) { break 'l147; }
+let mut k: i32 = (i).wrapping_div((4i32));
+let mut tone: i32 = (if (s.color == (0i32)) { (if (k >= (7i32)) { (8885165i32) } else { (if (k >= (5i32)) { (4871535i32) } else { (6713998i32) }) }) } else { mix(color_5_ksfff(self.kind.get(), s, 1.0f32, 0.0f32, self.time.get()), (2764864i32), (if (k >= (7i32)) { 0.2f32 } else { (if (k >= (5i32)) { 0.6f32 } else { 0.4f32 }) })) });
+let mut c: i32 = mix(tone, (15003903i32), (bolt * (if (k < (3i32)) { 0.7f32 } else { 0.3f32 })));
+let _ = Emitter::cube_10(out, (CLOUD.with(Arr::clone).get(i) * sz), ((2.2f32 + bob) + (CLOUD.with(Arr::clone).get((i).wrapping_add((1i32))) * sz)), (CLOUD.with(Arr::clone).get((i).wrapping_add((2i32))) * sz), (CLOUD.with(Arr::clone).get((i).wrapping_add((3i32))) * sz), 0.0f32, 0.0f32, BLOCK, c, 1.0f32);
+}
+}
+if strikes {
+let mut tint: i32 = self.wash(s, 0.2f32, 0.0f32);
+{
+let mut j: i32 = (0i32);
+let mut first__ = true;
+'l148: loop {
+if !first__ {
+{ let o__ = j; let v__ = (o__).wrapping_add(1i32); j = v__; };
+}
+first__ = false;
+if !((j < (if (Emitter::hash(n, (6i32)) > 0.6f32) { (2i32) } else { (1i32) }))) { break 'l148; }
+let mut a: f32 = ((Emitter::hash(n, (3i32)) * TAU) + (((j) as f32) * (2.4f32 + (1.4f32 * Emitter::hash(n, (9i32))))));
+let mut r: f32 = ((0.3f32 + (0.1f32 * Emitter::hash(n, ((4i32)).wrapping_add((j).wrapping_mul((7i32)))))) * sz);
+let mut which: i32 = ((n).wrapping_add(j)).wrapping_rem((3i32));
+let mut size: f32 = ((0.3f32 + (0.06f32 * Emitter::hash(n, ((5i32)).wrapping_add((j).wrapping_mul((7i32)))))) * sz);
+let _ = out.sprite((r * cos(a)), ((2.1f32 + bob) - size), (r * sin(a)), size, tint, bolt, ((if (which == (2i32)) { BOLT_C } else { (BOLT).wrapping_add(which) }) | FACING));
+}
+}
+}
+}
+Kind::RUNES => {
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.25f32 * sz), color_5_ksfff(self.kind.get(), s, 1.0f32, 0.0f32, self.time.get()), 0.2f32, DISC);
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l149: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (12i32))) { break 'l149; }
+let mut a: f32 = (((((i) as f32) * TAU) / 12.0f32) - (self.time.get() * 0.22f32));
+let mut r: f32 = (1.0f32 * sz);
+let mut wave: f32 = math::max_f32(0.0f32, sin(((self.time.get() * 2.4f32) - ((((i) as f32) * TAU) / 12.0f32))));
+let _ = out.sprite_rot((r * cos(a)), 0.06f32, (r * sin(a)), (0.13f32 * sz), mix(color_5_ksfff(self.kind.get(), s, (1.0f32 - wave), (((i) as f32) / 12.0f32), self.time.get()), (16777215i32), (0.5f32 * wave)), (0.55f32 + ((0.45f32 * wave) * wave)), ((RUNE).wrapping_add((i).wrapping_rem((6i32))) | FLAT), ((-a) - (TAU / 4.0f32)));
+}
+}
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l150: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (4i32))) { break 'l150; }
+let mut a: f32 = ((self.time.get() * 0.7f32) + ((((i) as f32) * TAU) / 4.0f32));
+let mut r: f32 = (0.88f32 * sz);
+let mut y: f32 = (1.12f32 + (0.2f32 * sin(((self.time.get() * 1.4f32) + (((i) as f32) * 1.7f32)))));
+let _ = Emitter::cube_10(out, (r * cos(a)), y, (r * sin(a)), (0.14f32 * sz), ((self.time.get() * 0.9f32) + (((i) as f32) * 1.3f32)), (0.4f32 * sin(((self.time.get() * 0.8f32) + (((i).wrapping_mul((2i32))) as f32)))), (RUNE_FACE).wrapping_add(i), self.wash(s, 0.3f32, (((i) as f32) / 4.0f32)), 1.0f32);
+}
+}
+}
+Kind::FIRECROWN => {
+let mut tint: i32 = self.wash(s, 0.4f32, 0.0f32);
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.1f32 * sz), color_5_ksfff(self.kind.get(), s, 0.8f32, 0.0f32, self.time.get()), (0.24f32 + (0.05f32 * sin((self.time.get() * 9.0f32)))), DISC);
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l151: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (8i32))) { break 'l151; }
+let mut a: f32 = (((((i) as f32) * TAU) / 8.0f32) + (self.time.get() * 0.35f32));
+let mut r: f32 = 0.33f32;
+let mut size: f32 = ((if ((i).wrapping_rem((2i32)) == (0i32)) { 0.17f32 } else { 0.125f32 }) * (1.0f32 + (0.06f32 * sin(((self.time.get() * 11.0f32) + (((i) as f32) * 2.3f32))))));
+let _ = Emitter::cube_10(out, (r * cos(a)), 1.87f32, (r * sin(a)), 0.045f32, a, 0.0f32, BLOCK, (if (s.color == (0i32)) { (16762161i32) } else { color_5_ksfff(self.kind.get(), s, 0.2f32, (((i) as f32) / 8.0f32), self.time.get()) }), 1.0f32);
+let _ = out.sprite((r * cos(a)), (1.9f32 + size), (r * sin(a)), size, tint, 1.0f32, ((PFLAME).wrapping_add((((((self.time.get() * 9.0f32)) as i32)).wrapping_add((i).wrapping_mul((2i32)))).wrapping_rem((3i32))) | FACING));
+}
+}
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l152: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (5i32))) { break 'l152; }
+let mut a: f32 = (((((i) as f32) * TAU) / 5.0f32) - (self.time.get() * 0.25f32));
+let mut r: f32 = (0.82f32 * sz);
+let mut size: f32 = ((0.11f32 * sz) * (1.0f32 + (0.1f32 * sin(((self.time.get() * 10.0f32) + (((i) as f32) * 1.9f32))))));
+let _ = out.sprite((r * cos(a)), (size * 0.95f32), (r * sin(a)), size, tint, 1.0f32, ((PFLAME).wrapping_add((((((self.time.get() * 8.0f32)) as i32)).wrapping_add(i)).wrapping_rem((3i32))) | FACING));
+}
+}
+}
+Kind::CHIPTUNE => {
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.15f32 * sz), color_5_ksfff(self.kind.get(), s, 0.5f32, 0.0f32, self.time.get()), 0.18f32, DISC);
+let _ = Emitter::card(out, 0.0f32, 2.02f32, 0.0f32, 0.3f32, (self.time.get() * 2.6f32), ((TAU / 4.0f32) - 0.6f32), RECORD, self.wash(s, 0.3f32, 0.0f32), 1.0f32);
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l153: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (10i32))) { break 'l153; }
+let mut a: f32 = ((((i) as f32) * TAU) / 10.0f32);
+let mut r: f32 = (0.86f32 * sz);
+let mut level: i32 = ((1i32)).wrapping_add(((((3.99f32 * math::abs_f32(sin(((self.time.get() * 4.2f32) + (((i) as f32) * 2.4f32))))) * (0.45f32 + (0.55f32 * math::abs_f32(cos(((self.time.get() * 1.3f32) + (((i) as f32) * 0.9f32)))))))) as i32));
+let mut h: f32 = ((0.055f32 * sz) * ((level) as f32));
+let mut c: i32 = (if (s.color == (0i32)) { CHIP_COLORS.with(Arr::clone).get((i).wrapping_rem((4i32))) } else { color_5_ksfff(self.kind.get(), s, (((i) as f32) / 10.0f32), (((i) as f32) / 10.0f32), self.time.get()) });
+let _ = Emitter::cube_12(out, (r * cos(a)), h, (r * sin(a)), (0.07f32 * sz), h, (0.07f32 * sz), (-a), 0.0f32, BLOCK, c, 1.0f32);
+}
+}
+}
+Kind::TOXIC => {
+let _ = out.sprite(0.0f32, 0.03f32, 0.0f32, (1.2f32 * sz), color_5_ksfff(self.kind.get(), s, 0.8f32, 0.0f32, self.time.get()), 0.22f32, DISC);
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l154: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (3i32))) { break 'l154; }
+let mut at: Arr<f32> = Emitter::slime(i, self.time.get(), sz);
+let mut g: f32 = math::min_f32(1.0f32, (at.clone().get((3i32)) / 0.7f32));
+let mut squash: f32 = (if (at.clone().get((3i32)) > 0.7f32) { (0.38f32 * sin((((at.clone().get((3i32)) - 0.7f32) / 0.3f32) * ((std::f64::consts::PI) as f32)))) } else { ((-0.2f32) * sin((g * ((std::f64::consts::PI) as f32)))) });
+let mut h: f32 = ((0.17f32 - (0.025f32 * ((i) as f32))) * sz);
+let mut hy: f32 = (h * (1.0f32 - squash));
+let mut hx: f32 = (h * (1.0f32 + (squash * 0.7f32)));
+let mut yaw: f32 = (((-math::atan2_f64(((at.clone().get((2i32))) as f64), ((at.clone().get((0i32))) as f64)))) as f32);
+let mut c: i32 = color_5_ksfff(self.kind.get(), s, (0.15f32 + (0.2f32 * ((i) as f32))), (((i) as f32) / 3.0f32), self.time.get());
+let _ = out.sprite_rot(at.clone().get((0i32)), 0.05f32, at.clone().get((2i32)), ((0.17f32 * sz) * (1.0f32 - (at.clone().get((1i32)) * 0.5f32))), mix(c, (0i32), 0.45f32), 0.6f32, (SPLAT | FLAT), (((i) as f32) * 2.0f32));
+let _ = Emitter::cube_12(out, at.clone().get((0i32)), (at.clone().get((1i32)) + hy), at.clone().get((2i32)), hx, hy, hx, yaw, 0.0f32, SLIME_FACE, c, 0.96f32);
+}
+}
+}
+_ => {
+}
+}
+}
+}
 }
 
 pub fn preview_drop(mut kind: Kind) -> f32 {
-return (if (kind == Kind::PYJAMA) { 0.35f32 } else { 0.0f32 });
+return (if ((kind == Kind::PYJAMA) || (kind == Kind::THUNDER)) { 0.35f32 } else { 0.0f32 });
+}
+
+pub fn cell_x(mut cell: i32) -> i32 {
+let mut c: i32 = (cell & (65535i32));
+return (if (c >= PIXEL_CELLS) { ((((c).wrapping_sub(PIXEL_CELLS)).wrapping_rem((16i32))).wrapping_mul(PIXEL_CELL_SIZE)).wrapping_add(((PIXEL_CELL_SIZE).wrapping_sub(PIXEL_ART_SIZE)).wrapping_div((2i32))) } else { ((c).wrapping_rem(ATLAS_COLUMNS)).wrapping_mul(ATLAS_CELL) });
+}
+
+pub fn cell_y(mut cell: i32) -> i32 {
+let mut c: i32 = (cell & (65535i32));
+return (if (c >= PIXEL_CELLS) { ((((c).wrapping_sub(PIXEL_CELLS)).wrapping_div((16i32))).wrapping_mul(PIXEL_CELL_SIZE)).wrapping_add(((PIXEL_CELL_SIZE).wrapping_sub(PIXEL_ART_SIZE)).wrapping_div((2i32))) } else { ((c).wrapping_div(ATLAS_COLUMNS)).wrapping_mul(ATLAS_CELL) });
+}
+
+pub fn cell_size(mut cell: i32) -> i32 {
+return (if ((cell & (65535i32)) >= PIXEL_CELLS) { PIXEL_ART_SIZE } else { ATLAS_CELL });
 }
 
 pub fn custom(mut rgb: i32) -> i32 {
@@ -3544,6 +4270,10 @@ return (if ((color >= (1i32)) && (color <= (9i32))) { PALETTE.with(Arr::clone).g
 }
 
 pub fn cell(mut shape: i32) -> i32 {
+let mut n: i32 = ((shape & (255i32))).wrapping_sub(PIXEL_SHAPES);
+if (n >= (0i32)) {
+return (PIXEL_CELLS).wrapping_add((if (n < (24i32)) { (((((12i32)).wrapping_add((n).wrapping_div((12i32)))).wrapping_mul((16i32))).wrapping_add((4i32))).wrapping_add((n).wrapping_rem((12i32))) } else { ((((14i32)).wrapping_add(((n).wrapping_sub((24i32))).wrapping_div((16i32)))).wrapping_mul((16i32))).wrapping_add(((n).wrapping_sub((24i32))).wrapping_rem((16i32))) }));
+}
 return (match (shape & (255i32)) {
 STAR => (1i32),
 HEART => (3i32),
@@ -3621,6 +4351,14 @@ Kind::LANTERN => Arr::of(vec![(16765562i32), (16742958i32)]),
 Kind::CHRONO => Arr::of(vec![(16769955i32), (5101823i32)]),
 Kind::PYJAMA => Arr::of(vec![(16771496i32), (8162559i32)]),
 Kind::LUCKY => Arr::of(vec![(16765503i32), (13218047i32)]),
+Kind::PAYDAY => Arr::of(vec![(10940058i32), (4177759i32)]),
+Kind::COSMOS => Arr::of(vec![(16771496i32), (9206783i32)]),
+Kind::LOVEBIT => Arr::of(vec![(16748480i32), (16723285i32)]),
+Kind::THUNDER => Arr::of(vec![(15922943i32), (6065407i32)]),
+Kind::RUNES => Arr::of(vec![(10288127i32), (13073919i32)]),
+Kind::FIRECROWN => Arr::of(vec![(16765503i32), (16734746i32)]),
+Kind::CHIPTUNE => Arr::of(vec![(4190463i32), (16732120i32)]),
+Kind::TOXIC => Arr::of(vec![(11992909i32), (4177710i32)]),
 });
 }
 
@@ -3659,7 +4397,7 @@ let mut r: f32;
 let mut g: f32;
 let mut b: f32;
 let mut sector: i32 = ((((h * 6.0f32)) as i32)).wrapping_rem((6i32));
-'s127: {
+'s155: {
 match sector {
 (0i32) => {
 { r = c; };

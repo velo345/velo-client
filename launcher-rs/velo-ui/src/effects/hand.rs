@@ -36,6 +36,14 @@ pub mod aura {
             "chrono" => Kind::CHRONO,
             "pyjama" => Kind::PYJAMA,
             "lucky" => Kind::LUCKY,
+            "payday" => Kind::PAYDAY,
+            "cosmos" => Kind::COSMOS,
+            "lovebit" => Kind::LOVEBIT,
+            "thunderhead" => Kind::THUNDER,
+            "runes" => Kind::RUNES,
+            "firecrown" => Kind::FIRECROWN,
+            "chiptune" => Kind::CHIPTUNE,
+            "toxic" => Kind::TOXIC,
             _ => return None,
         })
     }

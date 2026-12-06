@@ -166,6 +166,20 @@ public final class AuraGuiRenderer {
 				float z = (c[2] + c[5] + c[8] + c[11]) / 4;
 				float w = (float) Math.sqrt((c[9] - c[0]) * (c[9] - c[0]) + (c[10] - c[1]) * (c[10] - c[1]) + (c[11] - c[2]) * (c[11] - c[2]));
 				float h = (float) Math.sqrt((c[3] - c[0]) * (c[3] - c[0]) + (c[4] - c[1]) * (c[4] - c[1]) + (c[5] - c[2]) * (c[5] - c[2]));
+				if ((cell & AuraEffects.ONE_SIDED) != 0) {
+					// A side of a box (the voxel auras): only the sides turned to the viewer, each as a small square of its shade.
+					float ex = c[3] - c[0], ey = c[4] - c[1], ez = c[5] - c[2];
+					float fx = c[9] - c[0], fy = c[10] - c[1], fz = c[11] - c[2];
+					float towards = (ey * fz - ez * fy) * cosP * sin + (ez * fx - ex * fz) * sinP + (ex * fy - ey * fx) * cosP * cos;
+					float size = Math.max(w, h);
+					if (towards <= 0 || alpha <= 0.02f || size < minSize) {
+						return;
+					}
+					float xr = x * cos - z * sin;
+					float zr = x * sin + z * cos;
+					frame.add(xr, y * cosP - zr * sinP, zr, size, (Math.round(Math.min(1, alpha) * 255) << 24) | (rgb & 0xFFFFFF), cell & 0xFFFF);
+					return;
+				}
 				panel(x, y, z, w, h, 0, 1, cell, rgb, alpha);
 			}
 
@@ -216,8 +230,8 @@ public final class AuraGuiRenderer {
 		int size = Math.max(2, Math.round(s));
 		int height = (cellAndFlags & FLAT_BIT) != 0 ? Math.max(1, Math.round(s * FLAT_SQUASH)) : size;
 		context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ATLAS, Math.round(x - size / 2f), Math.round(y - height / 2f),
-				(cell % AuraEffects.ATLAS_COLUMNS) * (float) AuraEffects.ATLAS_CELL, (cell / AuraEffects.ATLAS_COLUMNS) * (float) AuraEffects.ATLAS_CELL, size, height,
-				AuraEffects.ATLAS_CELL, AuraEffects.ATLAS_CELL, AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_COLUMNS, AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_ROWS, argb);
+				AuraEffects.cellX(cell), AuraEffects.cellY(cell), size, height,
+				AuraEffects.cellSize(cell), AuraEffects.cellSize(cell), AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_COLUMNS, AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_ROWS, argb);
 	}
 
 	/** A dim, simple player shape for scale. */

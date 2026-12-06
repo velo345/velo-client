@@ -14,6 +14,7 @@ so the linear filtering (atlas.png.mcmeta) never bleeds a neighbour in.
     feathers fanning out to the right and down), 46 crescent moon (horns to the right), 47 sleepy "Z",
     48 isometric lucky block body, 49 its "?" marks and corner studs (drawn on top of 48)
     - the kill effects (cosmetics/killfx) draw with these too
+    cells 50-63: the voxel auras' pixel-art sprites as 128 px sub-cells, painted by aura_pixel_art.py
 
     python3 tools/cosmetics/make_aura_atlas.py
 """
@@ -661,6 +662,9 @@ def main():
     for index, img in cells.items():
         atlas.paste(img, cell(index))
     rgba = Image.merge("RGBA", (Image.new("L", atlas.size, 255),) * 3 + (atlas,))
+    # the voxel auras' pixel-art sprites, in colour, in the free cells 50-63
+    import aura_pixel_art
+    aura_pixel_art.paint(rgba)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     rgba.save(OUT, optimize=True)
     print("wrote", OUT.relative_to(ROOT), rgba.size)

@@ -15,6 +15,10 @@ final class AuraMesh implements AuraEffects.Out {
 	 * towards the viewer so their top shows.
 	 */
 	float flatTilt;
+	/** Where the viewer is, in the aura's space (blocks from the feet): decides which sides of a box show ({@link AuraEffects#ONE_SIDED}). */
+	float camX;
+	float camY = 1.6f;
+	float camZ = 4;
 
 	/** Empties the mesh for reuse (keeps its buffer, so building a frame allocates nothing). */
 	AuraMesh reset() {
@@ -54,10 +58,11 @@ final class AuraMesh implements AuraEffects.Out {
 		if (size + 48 > data.length) {
 			data = java.util.Arrays.copyOf(data, Math.max(data.length * 2, size + 48));
 		}
-		float u0 = (cell % AuraEffects.ATLAS_COLUMNS) / (float) AuraEffects.ATLAS_COLUMNS + INSET_U;
-		float v0 = (cell / AuraEffects.ATLAS_COLUMNS) / (float) AuraEffects.ATLAS_ROWS + INSET_V;
-		float u1 = u0 + 1f / AuraEffects.ATLAS_COLUMNS - 2 * INSET_U;
-		float v1 = v0 + 1f / AuraEffects.ATLAS_ROWS - 2 * INSET_V;
+		// (pixel-art cells are sub-cells with their own size: AuraEffects.cellX / cellY / cellSize)
+		float u0 = AuraEffects.cellX(cell) / (float) (AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_COLUMNS) + INSET_U;
+		float v0 = AuraEffects.cellY(cell) / (float) (AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_ROWS) + INSET_V;
+		float u1 = u0 + AuraEffects.cellSize(cell) / (float) (AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_COLUMNS) - 2 * INSET_U;
+		float v1 = v0 + AuraEffects.cellSize(cell) / (float) (AuraEffects.ATLAS_CELL * AuraEffects.ATLAS_ROWS) - 2 * INSET_V;
 		vertex(x0, y0, z0, u0, v0, color);
 		vertex(x1, y1, z1, u0, v1, color);
 		vertex(x2, y2, z2, u1, v1, color);
@@ -108,10 +113,21 @@ final class AuraMesh implements AuraEffects.Out {
 	}
 
 	@Override
-	public void quad(float[] corners, int cell, int rgb, float alpha) {
-		if (alpha > 0.01f) {
-			quad(corners, cell, color(rgb, alpha));
+	public void quad(float[] c, int cell, int rgb, float alpha) {
+		if (alpha <= 0.01f) {
+			return;
 		}
+		if ((cell & AuraEffects.ONE_SIDED) != 0) {
+			// A side of a box: only when the viewer is in front of it (normal = down the left edge x along the top edge).
+			float ex = c[3] - c[0], ey = c[4] - c[1], ez = c[5] - c[2];
+			float fx = c[9] - c[0], fy = c[10] - c[1], fz = c[11] - c[2];
+			float nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+			if (nx * (camX - (c[0] + c[6]) / 2) + ny * (camY - (c[1] + c[7]) / 2) + nz * (camZ - (c[2] + c[8]) / 2) <= 0) {
+				return;
+			}
+			cell &= 0xFFFF;
+		}
+		quad(c, cell, color(rgb, alpha));
 	}
 
 	@Override

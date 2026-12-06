@@ -189,6 +189,18 @@ impl Out for Projector {
         if alpha <= 0.02 {
             return;
         }
+        if cell & aura::ONE_SIDED != 0 {
+            // a side of a box (the voxel auras): only when the camera is in front of it
+            let p = |i: i32| q.get(i) as f64;
+            let (e, f) = ([p(3) - p(0), p(4) - p(1), p(5) - p(2)], [p(9) - p(0), p(10) - p(1), p(11) - p(2)]);
+            let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+            let camera = [self.distance * self.sin / UNIT, self.feet_y / UNIT, -self.distance * self.cos / UNIT];
+            let towards: f64 = (0..3).map(|k| n[k] * (camera[k] - (p(k as i32) + p(6 + k as i32)) / 2.0)).sum();
+            if towards <= 0.0 {
+                return;
+            }
+        }
+        let cell = cell & 0xFFFF;
         let mut screen = [0.0; 8];
         let mut rz = [0.0; 4];
         let mut depth = 0.0;
@@ -358,6 +370,9 @@ fn cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Rc<Picture> {
         p.cells
             .entry(key)
             .or_insert_with(|| {
+                if cell >= aura::PIXEL_CELLS {
+                    return Rc::new(pixel_cell_image(env, cell, rgb));
+                }
                 let atlas = atlas_alpha(env);
                 let width = CELL_PX * aura::ATLAS_COLUMNS as usize;
                 let ox = (cell % aura::ATLAS_COLUMNS) as usize * CELL_PX;
@@ -374,6 +389,35 @@ fn cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Rc<Picture> {
             })
             .clone()
     })
+}
+
+/// A pixel-art cell of the voxel auras in its own colours times `rgb`, at half the atlas' size (56 px).
+fn pixel_cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Picture {
+    let atlas = crate::wings3d::atlas(env);
+    let (width, src) = (atlas.0, &atlas.1);
+    let n = (aura::cell_size(cell) / 2) as usize;
+    let (ox, oy) = (aura::cell_x(cell) as usize, aura::cell_y(cell) as usize);
+    let tint = [((rgb >> 16) & 0xF0 | 8) as u32, ((rgb >> 8) & 0xF0 | 8) as u32, (rgb & 0xF0 | 8) as u32];
+    let mut px = vec![0u32; n * n];
+    for y in 0..n {
+        for x in 0..n {
+            // 2 x 2 texels, colours weighted by their alpha
+            let (mut a, mut c) = (0u32, [0u32; 3]);
+            for k in 0..4 {
+                let p = src.get((oy + y * 2 + k / 2) * width + ox + x * 2 + k % 2).copied().unwrap_or(0);
+                let pa = p >> 24;
+                a += pa;
+                for (i, shift) in [16, 8, 0].into_iter().enumerate() {
+                    c[i] += ((p >> shift) & 255) * pa;
+                }
+            }
+            if a > 0 {
+                let part = |i: usize| (c[i] / a * tint[i] / 255).min(255);
+                px[y * n + x] = (a / 4) << 24 | part(0) << 16 | part(1) << 8 | part(2);
+            }
+        }
+    }
+    Picture::from_argb(n, n, px)
 }
 
 /// A light curtain (bright foot, fading up).

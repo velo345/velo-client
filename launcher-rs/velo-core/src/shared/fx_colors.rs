@@ -50,7 +50,7 @@ impl Settings {
 }
 
 /// The aura ids the game can draw (`AuraEffects.kind`) with each one's two own colours.
-const AURAS: [(&str, [i32; 2]); 29] = [
+const AURAS: [(&str, [i32; 2]); 37] = [
     ("orbit", [0x7CC8FF, 0xB47CFF]),
     ("ember", [0xFFD36B, 0xFF4A1C]),
     ("frost", [0xDFF4FF, 0x7CC8FF]),
@@ -80,6 +80,14 @@ const AURAS: [(&str, [i32; 2]); 29] = [
     ("chrono", [0xFFE3A3, 0x4DD8FF]),
     ("pyjama", [0xFFE9A8, 0x7C8CFF]),
     ("lucky", [0xFFD23F, 0xC9B0FF]),
+    ("payday", [0xA6EE9A, 0x3FBF5F]),
+    ("cosmos", [0xFFE9A8, 0x8C7BFF]),
+    ("lovebit", [0xFF8FC0, 0xFF2D55]),
+    ("thunderhead", [0xF2F6FF, 0x5C8CFF]),
+    ("runes", [0x9CFBFF, 0xC77DFF]),
+    ("firecrown", [0xFFD23F, 0xFF5A1A]),
+    ("chiptune", [0x3FF0FF, 0xFF4FD8]),
+    ("toxic", [0xB6FF4D, 0x3FBF2E]),
 ];
 
 const KILL_FX: [(&str, [i32; 2]); 15] = [

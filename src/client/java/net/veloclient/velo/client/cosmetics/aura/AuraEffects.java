@@ -74,7 +74,23 @@ public final class AuraEffects {
 		/** Bedtime: a crescent moon rocking over your head, a ring of stars twinkling round it, sleepy Zzz floating up, little clouds at your feet. */
 		PYJAMA,
 		/** LuckySMP: lucky blocks circling you, each popping now and then in a shower of spinning gold coins, over a golden glow. */
-		LUCKY
+		LUCKY,
+		/** Voxel: banknotes fluttering down and circling you, wrapped bundles of cash tumbling round. */
+		PAYDAY,
+		/** Voxel: a pixel galaxy turning at your feet, a ringed planet and a moon in orbit, cube stars tumbling, square stars twinkling. */
+		COSMOS,
+		/** Voxel: pixel hearts winding up around you and popping into bits, two big hearts beating in orbit. */
+		LOVEBIT,
+		/** Voxel: a dark storm cloud of blocks over your head, thin rain, now and then a thin forked bolt flashing down round your head. */
+		THUNDER,
+		/** Voxel: rune blocks circling you, runes streaming in from all around, a rune circle lighting up at your feet. */
+		RUNES,
+		/** Voxel: a crown of pixel flames on your head, ember cubes tumbling up, small fires round your feet. */
+		FIRECROWN,
+		/** Voxel: a record wobbling over your head, pixel notes hopping down around you, equalizer blocks bouncing at your feet. */
+		CHIPTUNE,
+		/** Voxel: slime cubes hopping round you, squashing flat as they land in a splash of drops, bubbles rising from the puddles. */
+		TOXIC
 	}
 
 	/** Sprite shapes: a soft glowing ball, a four-pointed star, a flat glow on the ground plane, a heart, a leaf. */
@@ -116,7 +132,7 @@ public final class AuraEffects {
 	 * above the feet, and a few auras float higher (Pyjama's moon).
 	 */
 	public static float previewDrop(Kind kind) {
-		return kind == Kind.PYJAMA ? 0.35f : 0f;
+		return kind == Kind.PYJAMA || kind == Kind.THUNDER ? 0.35f : 0f;
 	}
 
 	/** A crescent moon (horns to the right) and a sleepy "Z", for Pyjama. */
@@ -125,6 +141,31 @@ public final class AuraEffects {
 	/** An isometric lucky block (tint it gold) and its "?" marks and studs (tint them lavender, drawn on top). */
 	public static final int LUCKY_BLOCK = 29;
 	public static final int LUCKY_MARKS = 30;
+	/**
+	 * The voxel auras' pixel-art sprites (tools/cosmetics/aura_pixel_art.py), in atlas order from {@link #PIXEL_SHAPES}:
+	 * a block face and a pixel glint (both tinted), a banknote, a cash bundle's face, a ringed planet, a moon, a spiral
+	 * galaxy, a heart (tinted), two lightning bolts, three flame frames, a record, three notes (tinted), six runes
+	 * (tinted), four rune block faces, a slime face, a drip and a puddle (tinted), a third lightning bolt.
+	 */
+	public static final int PIXEL_SHAPES = 40;
+	public static final int BLOCK = 40;
+	public static final int PSPARK = 41;
+	public static final int BILL = 42;
+	public static final int CASH_FACE = 43;
+	public static final int PLANET = 44;
+	public static final int MOONLET = 45;
+	public static final int SPIRAL = 46;
+	public static final int PHEART = 47;
+	public static final int BOLT = 48;
+	public static final int PFLAME = 50;
+	public static final int RECORD = 53;
+	public static final int NOTE = 54;
+	public static final int RUNE = 57;
+	public static final int RUNE_FACE = 63;
+	public static final int SLIME_FACE = 67;
+	public static final int DRIP = 68;
+	public static final int SPLAT = 69;
+	public static final int BOLT_C = 70;
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
 	public static final int FLAT = 1 << 8;
 	public static final int UPRIGHT = 1 << 9;
@@ -139,6 +180,34 @@ public final class AuraEffects {
 	public static final int ATLAS_CELL = 256;
 	public static final int ATLAS_COLUMNS = 8;
 	public static final int ATLAS_ROWS = 8;
+
+	/**
+	 * Cells from here on are pixel-art sub-cells: the atlas as a 16 x 16 grid of {@link #PIXEL_CELL_SIZE} px squares,
+	 * the art in the middle {@link #PIXEL_ART_SIZE} px of each (see {@link #cellX}).
+	 */
+	public static final int PIXEL_CELLS = 256;
+	public static final int PIXEL_CELL_SIZE = 128;
+	public static final int PIXEL_ART_SIZE = 112;
+	/**
+	 * Added to an {@link Out#quad} cell: the quad only shows from its front - the side its corners run anticlockwise on
+	 * (top-left, bottom-left, bottom-right, top-right). Boxes are six of these, so their far sides never draw over the near ones.
+	 */
+	public static final int ONE_SIDED = 1 << 16;
+
+	/** Left edge (atlas pixels) of what {@code cell} shows; {@link #cellY} its top, {@link #cellSize} its width and height. */
+	public static int cellX(int cell) {
+		int c = cell & 0xFFFF;
+		return c >= PIXEL_CELLS ? ((c - PIXEL_CELLS) % 16) * PIXEL_CELL_SIZE + (PIXEL_CELL_SIZE - PIXEL_ART_SIZE) / 2 : (c % ATLAS_COLUMNS) * ATLAS_CELL;
+	}
+
+	public static int cellY(int cell) {
+		int c = cell & 0xFFFF;
+		return c >= PIXEL_CELLS ? ((c - PIXEL_CELLS) / 16) * PIXEL_CELL_SIZE + (PIXEL_CELL_SIZE - PIXEL_ART_SIZE) / 2 : (c / ATLAS_COLUMNS) * ATLAS_CELL;
+	}
+
+	public static int cellSize(int cell) {
+		return (cell & 0xFFFF) >= PIXEL_CELLS ? PIXEL_ART_SIZE : ATLAS_CELL;
+	}
 
 	/** Atlas cells (8 x 8 grid, see tools/cosmetics/make_aura_atlas.py) for {@link Out#panel}. */
 	public static final int CELL_CURTAIN = 5;
@@ -283,6 +352,11 @@ public final class AuraEffects {
 
 	/** The atlas cell a sprite shape (with or without {@link #FLAT} / {@link #UPRIGHT}) is drawn with. */
 	public static int cell(int shape) {
+		int n = (shape & 0xFF) - PIXEL_SHAPES;
+		if (n >= 0) {
+			// the free cells 50-63 as sub-cells: the right 12 of sub-rows 12-13, then sub-rows 14-15
+			return PIXEL_CELLS + (n < 24 ? (12 + n / 12) * 16 + 4 + n % 12 : (14 + (n - 24) / 16) * 16 + (n - 24) % 16);
+		}
 		return switch (shape & 0xFF) {
 			case STAR -> 1;
 			case HEART -> 3;
@@ -366,6 +440,14 @@ public final class AuraEffects {
 			case "chrono" -> Kind.CHRONO;
 			case "pyjama" -> Kind.PYJAMA;
 			case "lucky" -> Kind.LUCKY;
+			case "payday" -> Kind.PAYDAY;
+			case "cosmos" -> Kind.COSMOS;
+			case "lovebit" -> Kind.LOVEBIT;
+			case "thunderhead" -> Kind.THUNDER;
+			case "runes" -> Kind.RUNES;
+			case "firecrown" -> Kind.FIRECROWN;
+			case "chiptune" -> Kind.CHIPTUNE;
+			case "toxic" -> Kind.TOXIC;
 			default -> null;
 		};
 	}
@@ -404,6 +486,14 @@ public final class AuraEffects {
 			case CHRONO -> new int[] {0xFFE3A3, 0x4DD8FF};
 			case PYJAMA -> new int[] {0xFFE9A8, 0x7C8CFF};
 			case LUCKY -> new int[] {0xFFD23F, 0xC9B0FF};
+			case PAYDAY -> new int[] {0xA6EE9A, 0x3FBF5F};
+			case COSMOS -> new int[] {0xFFE9A8, 0x8C7BFF};
+			case LOVEBIT -> new int[] {0xFF8FC0, 0xFF2D55};
+			case THUNDER -> new int[] {0xF2F6FF, 0x5C8CFF};
+			case RUNES -> new int[] {0x9CFBFF, 0xC77DFF};
+			case FIRECROWN -> new int[] {0xFFD23F, 0xFF5A1A};
+			case CHIPTUNE -> new int[] {0x3FF0FF, 0xFF4FD8};
+			case TOXIC -> new int[] {0xB6FF4D, 0x3FBF2E};
 		};
 	}
 
@@ -597,13 +687,14 @@ public final class AuraEffects {
 				case CHRONO -> emitChrono(t, s, px, py, pz);
 				case PYJAMA -> emitPyjama(t, s, px, py, pz);
 				case LUCKY -> emitLucky(t, s, px, py, pz);
+				case PAYDAY, COSMOS, LOVEBIT, THUNDER, RUNES, FIRECROWN, CHIPTUNE, TOXIC -> emitVoxel(t, s, px, py, pz);
 			}
 			for (int i = particles.size() - 1; i >= 0; i--) {
 				P p = particles.get(i);
 				p.age += t;
 				if (p.age >= p.life) {
 					particles.remove(i);
-					if (p.shape == ROLE_ROCKET || p.shape == ROLE_RAIN) {
+					if (p.shape == ROLE_ROCKET || p.shape == ROLE_RAIN || p.shape == PHEART || p.shape == ROLE_VRAIN) {
 						bursts.add(p);
 					}
 					continue;
@@ -614,6 +705,8 @@ public final class AuraEffects {
 			for (P p : bursts) {
 				if (p.shape == ROLE_ROCKET) {
 					burst(p, s);
+				} else if (p.shape == PHEART || p.shape == ROLE_VRAIN) {
+					voxelEnd(p, s);
 				} else {
 					splash(p, s);
 				}
@@ -1052,6 +1145,7 @@ public final class AuraEffects {
 				case CHRONO -> drawChrono(s, out);
 				case PYJAMA -> drawPyjama(s, out);
 				case LUCKY -> drawLucky(s, out);
+				case PAYDAY, COSMOS, LOVEBIT, THUNDER, RUNES, FIRECROWN, CHIPTUNE, TOXIC -> drawVoxel(s, out);
 			}
 			for (P p : particles) {
 				float f = p.age / p.life;
@@ -1900,6 +1994,7 @@ public final class AuraEffects {
 						p.vz *= drag;
 					}
 				}
+				case PAYDAY, COSMOS, LOVEBIT, THUNDER, RUNES, FIRECROWN, CHIPTUNE, TOXIC -> moveVoxel(p, t, px, pz);
 				default -> {
 				}
 			}
@@ -2010,6 +2105,7 @@ public final class AuraEffects {
 						out.sprite(x, y, z, p.size, color(kind, s, p.seed, p.seed, time), fade(p, 3, 2) * twinkle(p, 7), STAR);
 					}
 				}
+				case PAYDAY, COSMOS, LOVEBIT, THUNDER, RUNES, FIRECROWN, CHIPTUNE, TOXIC -> drawVoxelParticle(p, s, x, y, z, f, out);
 				default -> {
 				}
 			}
@@ -2876,6 +2972,493 @@ public final class AuraEffects {
 				float r = rnd(0.3f, 1.0f) * s.size();
 				P p = spawn(px + Math.cos(a) * r, py + 0.1, pz + Math.sin(a) * r, rnd(1.6f, 2.4f), rnd(0.025f, 0.045f) * s.size(), random.nextBoolean() ? SPARKLE : GLOW);
 				p.vy = rnd(0.3f, 0.6f);
+			}
+		}
+
+		// ---- The voxel auras: pixel-art sprites and real little boxes ----
+
+		private static final int ROLE_VRAIN = 1010;
+		private static final int ROLE_VBIT = 1011;
+		private static final int ROLE_VPUDDLE = 1012;
+		/** Thunderhead: the length of a time slot in which a bolt may strike; a slime's hop. */
+		private static final float VOXEL_STRIKE = 0.9f;
+		private static final float SLIME_HOP = 0.95f;
+		/** Thunderhead's cloud: x, y, z and half size of each block - a flat underside, two lumps on top. */
+		private static final float[] CLOUD = {0f, 0.06f, 0f, 0.16f, 0.25f, 0.04f, 0.05f, 0.14f, -0.26f, 0.04f, -0.04f, 0.14f, 0.05f, 0.03f, 0.22f, 0.13f,
+				-0.06f, 0.03f, -0.22f, 0.13f, 0.43f, 0f, -0.04f, 0.1f, -0.44f, 0f, 0.05f, 0.1f, 0.1f, 0.24f, -0.02f, 0.12f, -0.13f, 0.22f, 0.04f, 0.11f};
+		private static final int[] CHIP_COLORS = {0x3FF0FF, 0xFF4FD8, 0xFFD84D, 0x7CFF6B};
+		private float voxelLast;
+
+		/** One side of a box: centre + n, spanned by u (to the right, seen from outside) and v (up); darker the less it faces up. */
+		private static void face(Out out, float x, float y, float z, float nx, float ny, float nz, float ux, float uy, float uz, float vx, float vy, float vz,
+				int cell, int rgb, float alpha) {
+			float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+			if (len < 1e-5f) {
+				return;
+			}
+			float light = Math.max(0.45f, Math.min(1f, 0.72f + 0.28f * ny / len + 0.12f * nx / len));
+			float cx = x + nx;
+			float cy = y + ny;
+			float cz = z + nz;
+			out.quad(new float[] {cx - ux + vx, cy - uy + vy, cz - uz + vz, cx - ux - vx, cy - uy - vy, cz - uz - vz, cx + ux - vx, cy + uy - vy, cz + uz - vz,
+					cx + ux + vx, cy + uy + vy, cz + uz + vz}, cell | ONE_SIDED, mix(0x000000, rgb, light), alpha);
+		}
+
+		/**
+		 * A real box (half sizes hx, hy, hz) turned by {@code yaw} about the vertical and tipped by {@code tilt}, every side
+		 * showing {@code shape}, shaded like a block: top bright, sides dimmer.
+		 */
+		private static void cube(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int shape, int rgb, float alpha) {
+			if (alpha <= 0.01f) {
+				return;
+			}
+			float cy = cos(yaw);
+			float sy = sin(yaw);
+			float ct = cos(tilt);
+			float st = sin(tilt);
+			// The box's own axes, scaled to its half sizes.
+			float ax = cy * hx;
+			float az = -sy * hx;
+			float bx = sy * st * hy;
+			float by = ct * hy;
+			float bz = cy * st * hy;
+			float cx = sy * ct * hz;
+			float cyy = -st * hz;
+			float cz = cy * ct * hz;
+			int cell = cell(shape);
+			face(out, x, y, z, cx, cyy, cz, ax, 0, az, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, ax, 0, az, -cx, -cyy, -cz, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, -cx, -cyy, -cz, -ax, 0, -az, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, -ax, 0, -az, cx, cyy, cz, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, bx, by, bz, ax, 0, az, -cx, -cyy, -cz, cell, rgb, alpha);
+			face(out, x, y, z, -bx, -by, -bz, ax, 0, az, cx, cyy, cz, cell, rgb, alpha);
+		}
+
+		private static void cube(Out out, float x, float y, float z, float half, float yaw, float tilt, int shape, int rgb, float alpha) {
+			cube(out, x, y, z, half, half, half, yaw, tilt, shape, rgb, alpha);
+		}
+
+		/**
+		 * A sprite as a card free in space, seen from both sides: its width runs level along {@code yaw}, {@code flip} turns
+		 * it about that line (0 standing upright, a quarter turn lying flat).
+		 */
+		private static void card(Out out, float x, float y, float z, float size, float yaw, float flip, int shape, int rgb, float alpha) {
+			float ax = cos(yaw) * size;
+			float az = sin(yaw) * size;
+			float bx = -sin(yaw) * sin(flip) * size;
+			float by = cos(flip) * size;
+			float bz = cos(yaw) * sin(flip) * size;
+			out.quad(new float[] {x - ax + bx, y + by, z - az + bz, x - ax - bx, y - by, z - az - bz, x + ax - bx, y - by, z + az - bz, x + ax + bx, y + by,
+					z + az + bz}, cell(shape), rgb, alpha);
+		}
+
+		/** White (a sprite's own colours) unless a colour was chosen: then a wash of it. */
+		private int wash(Settings s, float f, float hueSeed) {
+			return s.color() == 0 ? 0xFFFFFF : mix(color(kind, s, f, hueSeed, time), 0xFFFFFF, 0.3f);
+		}
+
+		private static float frac(float v) {
+			return v - (float) Math.floor(v);
+		}
+
+		/** Where slime {@code i} is at {@code at}: {x, height of its underside, z, how far through its hop (0..1)}. */
+		private static float[] slime(int i, float at, float sz) {
+			float u = at / SLIME_HOP + i / 3f;
+			float f = frac(u);
+			float g = Math.min(1f, f / 0.7f);
+			float a = ((float) Math.floor(u) + ease(g)) * 0.8f + i * TAU / 3;
+			float r = 0.88f * sz;
+			return new float[] {r * cos(a), 0.5f * 4 * g * (1 - g) * sz, r * sin(a), f};
+		}
+
+		private void emitVoxel(float t, Settings s, double px, double py, double pz) {
+			float sz = s.size();
+			float before = voxelLast;
+			voxelLast = time;
+			switch (kind) {
+				case PAYDAY -> {
+					for (int k = count(t, 4.5f * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = (float) Math.sqrt(random.nextFloat()) * 1.05f * sz;
+						P p = spawn(px + Math.cos(a) * r, py + 2.25 + rnd(0, 0.3f), pz + Math.sin(a) * r, rnd(2.7f, 3.2f), rnd(0.17f, 0.21f) * sz, BILL);
+						p.vy = -rnd(0.62f, 0.8f);
+						p.rot = rnd(0, TAU);
+						p.spin = rnd(2.6f, 4.6f) * (random.nextBoolean() ? 1 : -1);
+					}
+					for (int k = count(t, 5 * s.density(), 0); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = rnd(0.5f, 1.05f) * sz;
+						spawn(px + Math.cos(a) * r, py + rnd(0.2f, 2f), pz + Math.sin(a) * r, rnd(0.35f, 0.6f), rnd(0.05f, 0.08f) * sz, PSPARK);
+					}
+				}
+				case LOVEBIT -> {
+					for (int k = count(t, 5 * s.density()); k > 0; k--) {
+						float a = time * 2.1f + (emitted % 2) * (float) Math.PI + rnd(-0.2f, 0.2f);
+						float r = 0.5f * sz;
+						P p = spawn(px + Math.cos(a) * r, py + 0.08, pz + Math.sin(a) * r, rnd(2.3f, 2.7f), rnd(0.1f, 0.14f) * sz, PHEART);
+						p.vx = (float) -Math.sin(a) * 0.55f;
+						p.vz = (float) Math.cos(a) * 0.55f;
+						p.vy = rnd(0.78f, 0.9f);
+					}
+				}
+				case THUNDER -> {
+					for (int k = count(t, 18 * s.density()); k > 0; k--) {
+						float vy = rnd(4.2f, 4.8f);
+						P p = spawn(px + rnd(-0.48f, 0.48f) * sz, py + 2.0, pz + rnd(-0.28f, 0.28f) * sz, 1.98f / vy, rnd(0.011f, 0.015f) * sz, ROLE_VRAIN);
+						p.vy = -vy;
+					}
+				}
+				case RUNES -> {
+					for (int k = count(t, 9 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = 1.55f * sz;
+						P p = spawn(px + Math.cos(a) * r, py + rnd(0.15f, 2.1f), pz + Math.sin(a) * r, rnd(1.15f, 1.5f), rnd(0.1f, 0.14f) * sz, RUNE + random.nextInt(6));
+						// where it is drawn to: your chest
+						p.spin = (float) (py + 1.1);
+					}
+				}
+				case FIRECROWN -> {
+					for (int k = count(t, 9 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = rnd(0.42f, 0.62f) * sz;
+						P p = spawn(px + Math.cos(a) * r, py + rnd(0.1f, 1.3f), pz + Math.sin(a) * r, rnd(1f, 1.5f), rnd(0.04f, 0.062f) * sz, BLOCK);
+						p.vx = (float) -Math.sin(a) * 0.4f;
+						p.vz = (float) Math.cos(a) * 0.4f;
+						p.vy = rnd(0.55f, 0.95f);
+						p.rot = rnd(0, TAU);
+						p.spin = rnd(4f, 8f);
+					}
+				}
+				case CHIPTUNE -> {
+					for (int k = count(t, 3.2f * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						P p = spawn(px + Math.cos(a) * 0.3f * sz, py + 1.98, pz + Math.sin(a) * 0.3f * sz, rnd(2.5f, 2.9f), rnd(0.1f, 0.13f) * sz, NOTE + random.nextInt(3));
+						p.vy = -0.62f;
+						p.tint = CHIP_COLORS[random.nextInt(CHIP_COLORS.length)];
+					}
+				}
+				case TOXIC -> {
+					for (int i = 0; i < 3; i++) {
+						float now = slime(i, time, sz)[3];
+						float was = before <= 0 ? now : slime(i, before, sz)[3];
+						if (was < 0.7f && now >= 0.7f) {
+							// It just landed: a puddle and a few flying drops.
+							float[] at = slime(i, time, sz);
+							P puddle = spawn(px + at[0], py + 0.04, pz + at[2], 1.5f, 0.2f * sz, ROLE_VPUDDLE);
+							puddle.rot = rnd(0, TAU);
+							for (int k = Math.max(2, Math.round(4 * s.density())); k > 0; k--) {
+								P p = spawn(px + at[0], py + 0.08, pz + at[2], rnd(0.35f, 0.5f), rnd(0.025f, 0.04f) * sz, ROLE_VBIT);
+								p.vx = rnd(-0.9f, 0.9f);
+								p.vy = rnd(1.1f, 1.9f);
+								p.vz = rnd(-0.9f, 0.9f);
+							}
+						}
+					}
+					for (int k = count(t, 5 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = rnd(0.3f, 1.05f) * sz;
+						P p = spawn(px + Math.cos(a) * r, py + 0.05, pz + Math.sin(a) * r, rnd(1f, 1.7f), rnd(0.035f, 0.06f) * sz, BLOCK);
+						p.vy = rnd(0.35f, 0.6f);
+					}
+				}
+				default -> {
+				}
+			}
+		}
+
+		/** A heart that reached the top pops into bits; a block of rain splashes. */
+		private void voxelEnd(P p, Settings s) {
+			boolean heart = p.shape == PHEART;
+			for (int k = heart ? 5 : random.nextFloat() < 0.3f ? 1 : 0; k > 0; k--) {
+				P b = spawn(p.x, p.y + (heart ? 0 : 0.04), p.z, heart ? rnd(0.4f, 0.6f) : rnd(0.2f, 0.3f), (heart ? rnd(0.025f, 0.04f) : 0.012f) * s.size(), ROLE_VBIT);
+				b.vx = rnd(-0.9f, 0.9f) * (heart ? 1f : 0.5f);
+				b.vy = heart ? rnd(0.4f, 1.5f) : rnd(0.7f, 1.2f);
+				b.vz = rnd(-0.9f, 0.9f) * (heart ? 1f : 0.5f);
+			}
+			if (heart) {
+				spawn(p.x, p.y, p.z, 0.3f, 0.16f * s.size(), PSPARK);
+			}
+		}
+
+		private void moveVoxel(P p, float t, double px, double pz) {
+			if (p.shape == ROLE_VBIT) {
+				p.vy -= 5.5f * t;
+				return;
+			}
+			switch (kind) {
+				case PAYDAY -> {
+					if (p.shape == BILL) {
+						// A note seesaws down like a falling leaf, turning over and over.
+						float phase = p.age * 2.3f + p.seed * 20;
+						float axis = p.seed * TAU;
+						p.vx = cos(axis) * cos(phase) * 0.42f;
+						p.vz = sin(axis) * cos(phase) * 0.42f;
+						p.rot += p.spin * t;
+					}
+				}
+				case LOVEBIT, FIRECROWN -> {
+					if (p.shape == PHEART || p.shape == BLOCK) {
+						float w = 1.5f * t;
+						float vx = p.vx * cos(w) - p.vz * sin(w);
+						float vz = p.vx * sin(w) + p.vz * cos(w);
+						p.vx = vx * (1 - 0.3f * t);
+						p.vz = vz * (1 - 0.3f * t);
+						p.rot += p.spin * t;
+					}
+				}
+				case RUNES -> {
+					// Drawn in towards the chest, swirling.
+					float dx = (float) (px - p.x);
+					float dy = p.spin - (float) p.y;
+					float dz = (float) (pz - p.z);
+					float d = Math.max(0.05f, (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
+					p.vx = dx / d * 1.05f - dz / d * 0.95f;
+					p.vy = dy / d * 1.05f;
+					p.vz = dz / d * 1.05f + dx / d * 0.95f;
+				}
+				case CHIPTUNE -> {
+					// Round you and outwards on the way down.
+					double dx = p.x - px;
+					double dz = p.z - pz;
+					double w = 1.5 * t;
+					double grow = 1 + 0.55 * t * Math.max(0, 1 - p.age * 0.6);
+					p.x = px + (dx * Math.cos(w) - dz * Math.sin(w)) * grow;
+					p.z = pz + (dx * Math.sin(w) + dz * Math.cos(w)) * grow;
+				}
+				case TOXIC -> {
+					if (p.shape == BLOCK) {
+						p.vx = sin(p.age * 5 + p.seed * 30) * 0.12f;
+					}
+				}
+				default -> {
+				}
+			}
+		}
+
+		private void drawVoxelParticle(P p, Settings s, float x, float y, float z, float f, Out out) {
+			float sz = s.size();
+			if (p.shape == PSPARK) {
+				// A glint: it flashes up and is gone, in steps.
+				float grow = f < 0.5f ? 0.6f + 0.8f * f : 1.4f - 0.8f * f;
+				out.sprite(x, y, z, p.size * grow, mix(color(kind, s, 0.1f, p.seed, time), 0xFFFFFF, 0.6f), 1f, PSPARK | FACING, f < 0.5f ? 0 : TAU / 8);
+				return;
+			}
+			switch (kind) {
+				case PAYDAY -> {
+					if (p.shape == BILL) {
+						// Paper catching the light as it turns over.
+						float lit = 0.62f + 0.38f * Math.abs(cos(p.rot));
+						card(out, x, y, z, p.size, p.seed * TAU + p.age * 0.7f, p.rot, BILL, mix(0x000000, wash(s, 0.4f, p.seed), lit), fade(p, 5, 2.5f));
+					}
+				}
+				case LOVEBIT -> {
+					if (p.shape == PHEART) {
+						float beat = 1 + 0.12f * sin(p.age * 9 + p.seed * 9);
+						out.sprite(x, y, z, p.size * Math.min(1, p.age * 3) * beat, color(kind, s, p.seed, p.seed, time), fade(p, 8, 8), PHEART | FACING,
+								0.22f * sin(p.age * 3 + p.seed * 20));
+					} else {
+						cube(out, x, y, z, p.size, p.age * 9 + p.seed * 6, p.age * 7, BLOCK, color(kind, s, p.seed, p.seed, time), fade(p, 20, 4));
+					}
+				}
+				case THUNDER -> {
+					int c = mix(color(kind, s, 0.85f + 0.15f * p.seed, p.seed, time), 0xFFFFFF, 0.3f);
+					if (p.shape == ROLE_VRAIN) {
+						cube(out, x, y, z, p.size, p.size * 5f, p.size, 0, 0, BLOCK, c, 0.75f);
+					} else {
+						cube(out, x, y, z, p.size, p.age * 8, p.age * 6, BLOCK, c, fade(p, 20, 5) * 0.75f);
+					}
+				}
+				case RUNES -> out.sprite(x, y, z, p.size * (1 - 0.45f * f), mix(color(kind, s, f, p.seed, time), 0xFFFFFF, 0.25f), fade(p, 5, 3.5f) * (0.75f + 0.25f * sin(p.age * 16 + p.seed * 30)),
+						p.shape | FACING, 0.3f * sin(p.age * 2 + p.seed * 12));
+				case FIRECROWN -> {
+					// Yellow-hot, then orange, then a dark red cinder.
+					int c = s.color() == 0 ? (f < 0.45f ? mix(0xFFF3A6, 0xFFA82E, f / 0.45f) : mix(0xFFA82E, 0xE8320C, (f - 0.45f) / 0.55f)) : color(kind, s, f, p.seed, time);
+					cube(out, x, y, z, p.size * (1 - 0.55f * f), p.rot, p.rot * 0.7f, BLOCK, c, fade(p, 8, 3));
+				}
+				case CHIPTUNE -> {
+					// Hopping along to the beat.
+					float hop = 0.09f * sz * Math.abs(sin(p.age * 7 + p.seed * 6));
+					int c = s.color() == 0 ? p.tint : color(kind, s, p.seed, p.seed, time);
+					out.sprite(x, y + hop, z, p.size, c, fade(p, 6, 2.5f), p.shape | FACING, 0.22f * sin(p.age * 7 + p.seed * 6));
+				}
+				case TOXIC -> {
+					int c = color(kind, s, 0.1f + 0.5f * p.seed, p.seed, time);
+					if (p.shape == ROLE_VPUDDLE) {
+						out.sprite(x, y, z, p.size * (0.5f + 0.5f * Math.min(1, p.age * 6)), mix(c, 0x000000, 0.25f), fade(p, 12, 1.2f) * 0.85f, SPLAT | FLAT, p.rot);
+					} else if (p.shape == ROLE_VBIT) {
+						cube(out, x, y, z, p.size, p.age * 9 + p.seed * 6, p.age * 7, SLIME_FACE, c, fade(p, 20, 4));
+					} else {
+						// A bubble wobbling up, bursting at the top.
+						cube(out, x, y, z, p.size * (f > 0.9f ? 1.5f : 1f), p.seed * TAU, 0, SLIME_FACE, mix(c, 0xFFFFFF, 0.35f), f > 0.9f ? 0.5f : fade(p, 6, 1) * 0.9f);
+					}
+				}
+				default -> {
+				}
+			}
+		}
+
+		private void drawVoxel(Settings s, Out out) {
+			float sz = s.size();
+			switch (kind) {
+				case PAYDAY -> {
+					out.sprite(0, 0.03f, 0, 1.2f * sz, color(kind, s, 0.8f, 0, time), 0.2f, DISC);
+					// Two bands of notes circling against each other, each note rocking on its way round.
+					for (int i = 0; i < 8; i++) {
+						boolean low = i % 2 == 1;
+						float a = (low ? -0.75f : 0.95f) * time + i * TAU / 8;
+						float r = (low ? 0.86f : 0.74f) * sz;
+						float y = (low ? 0.62f : 1.32f) + 0.07f * sin(time * 2.2f + i * 1.9f);
+						float flip = 0.45f * sin(time * 2.6f + i * 2.3f);
+						card(out, r * cos(a), y, r * sin(a), 0.19f * sz, a + TAU / 4, flip, BILL, mix(0x000000, wash(s, 0.3f, i / 8f), 0.8f + 0.2f * cos(flip * 2)), 0.98f);
+					}
+					// Bundles of cash tumbling slowly round.
+					for (int i = 0; i < 3; i++) {
+						float a = time * 0.5f + i * TAU / 3 + 0.6f;
+						float r = 1.08f * sz;
+						cube(out, r * cos(a), 0.98f + 0.16f * sin(time * 1.3f + i * 2.1f), r * sin(a), 0.17f * sz, 0.1f * sz, 0.12f * sz, time * 0.9f + i * 2,
+								0.4f * sin(time * 0.8f + i * 1.7f), CASH_FACE, wash(s, 0.5f, i / 3f), 1f);
+					}
+				}
+				case COSMOS -> {
+					out.sprite(0, 0.03f, 0, 1.3f * sz, color(kind, s, 1f, 0, time), 0.2f, DISC);
+					out.sprite(0, 0.05f, 0, 1.2f * sz, wash(s, 0.6f, 0), 0.95f, SPIRAL | FLAT, time * 0.35f);
+					// Square stars twinkling on and off in steps, all around.
+					for (int i = 0; i < 14; i++) {
+						float a = hash(i, 1) * TAU + time * 0.06f;
+						float r = (0.85f + 0.45f * hash(i, 2)) * sz;
+						float y = 0.25f + 1.85f * hash(i, 3);
+						int step = (int) (time * 2.5f + hash(i, 4) * 8);
+						float on = hash(i, 5 + step % 64);
+						int c = mix(color(kind, s, hash(i, 6), i / 14f, time), 0xFFFFFF, 0.45f);
+						if (on > 0.62f) {
+							out.sprite(r * cos(a), y, r * sin(a), (0.05f + 0.05f * hash(i, 7)) * sz, c, 1f, PSPARK | FACING);
+						} else if (on > 0.2f) {
+							out.sprite(r * cos(a), y, r * sin(a), 0.018f * sz, c, 0.9f, BLOCK | FACING);
+						}
+					}
+					// Cube stars tumbling round on tilted orbits.
+					for (int i = 0; i < 6; i++) {
+						float a = time * (0.75f + 0.12f * i) * (i % 2 == 0 ? 1 : -1) + i * 1.05f;
+						float r = (0.58f + 0.11f * (i % 3)) * sz;
+						float y = 1.05f + (0.3f + 0.12f * (i % 3)) * sin(a + i * 2.1f);
+						int c = s.color() == 0 ? (i % 3 == 0 ? 0xFFE27A : i % 3 == 1 ? 0x8FE8FF : 0xFF9BE0) : mix(color(kind, s, i % 2 == 0 ? 0.1f : 0.8f, i / 6f, time), 0xFFFFFF, 0.25f);
+												cube(out, r * cos(a), y, r * sin(a), 0.075f * sz, time * 2.2f + i, time * 1.4f + i * 2, BLOCK, c, 1f);
+					}
+					// The ringed planet and its moon.
+					float a = time * 0.55f;
+					float r = 1.0f * sz;
+					out.sprite(r * cos(a), 1.3f + 0.3f * sin(a), r * sin(a), 0.3f * sz, wash(s, 0.3f, 0.2f), 1f, PLANET | FACING, 0.1f * sin(time * 0.7f));
+					float m = -time * 0.9f + 2;
+					r = 0.78f * sz;
+					out.sprite(r * cos(m), 0.72f - 0.22f * sin(m), r * sin(m), 0.14f * sz, wash(s, 0.8f, 0.6f), 1f, MOONLET | FACING, time * 0.5f);
+				}
+				case LOVEBIT -> {
+					out.sprite(0, 0.03f, 0, 1.15f * sz, color(kind, s, 0.7f, 0, time), 0.2f, DISC);
+					// Two big hearts in orbit, beating: lub-dub, then a rest.
+					for (int i = 0; i < 2; i++) {
+						float a = time * 0.8f + i * TAU / 2;
+						float r = 0.92f * sz;
+						float b = frac(time * 1.15f + i * 0.5f);
+						float beat = 1 + 0.2f * (float) Math.exp(-b * 9) + 0.13f * (float) Math.exp(-Math.abs(b - 0.25f) * 14);
+						float y = 1.2f + 0.12f * sin(time * 1.6f + i * 3);
+						out.sprite(r * cos(a), y, r * sin(a), 0.17f * sz * beat, color(kind, s, 0.75f, i * 0.5f, time), 1f, PHEART | FACING);
+					}
+				}
+				case THUNDER -> {
+					// Now and then a bolt: there, held for a moment, gone. Some time slots stay quiet, so they come irregularly.
+					int n = (int) (time / VOXEL_STRIKE);
+					float since = time - n * VOXEL_STRIKE - hash(n, 2) * 0.5f;
+					boolean strikes = hash(n, 1) < 0.55f && since >= 0 && since < 0.24f;
+					float bolt = !strikes ? 0 : since < 0.13f ? 1f : 1 - (since - 0.13f) / 0.11f;
+					float bob = 0.025f * sin(time * 1.2f);
+					for (int i = 0; i < CLOUD.length; i += 4) {
+						// Three tones of dark grey-blue: the lumps on top lightest, the small blocks at the ends darkest;
+						// the middle of the cloud lights up from inside while a bolt is out.
+						int k = i / 4;
+						int tone = s.color() == 0 ? (k >= 7 ? 0x8793AD : k >= 5 ? 0x4A556F : 0x66728E) : mix(color(kind, s, 1f, 0, time), 0x2A3040, k >= 7 ? 0.2f : k >= 5 ? 0.6f : 0.4f);
+						int c = mix(tone, 0xE4F0FF, bolt * (k < 3 ? 0.7f : 0.3f));
+						cube(out, CLOUD[i] * sz, 2.2f + bob + CLOUD[i + 1] * sz, CLOUD[i + 2] * sz, CLOUD[i + 3] * sz, 0, 0, BLOCK, c, 1f);
+					}
+					if (strikes) {
+						// Straight down from the underside, close round your head, ending at your shoulders: a different bolt each time.
+						int tint = wash(s, 0.2f, 0);
+						for (int j = 0; j < (hash(n, 6) > 0.6f ? 2 : 1); j++) {
+							float a = hash(n, 3) * TAU + j * (2.4f + 1.4f * hash(n, 9));
+							float r = (0.3f + 0.1f * hash(n, 4 + j * 7)) * sz;
+							int which = (n + j) % 3;
+							float size = (0.3f + 0.06f * hash(n, 5 + j * 7)) * sz;
+							out.sprite(r * cos(a), 2.1f + bob - size, r * sin(a), size, tint, bolt, (which == 2 ? BOLT_C : BOLT + which) | FACING);
+						}
+					}
+				}
+				case RUNES -> {
+					out.sprite(0, 0.03f, 0, 1.25f * sz, color(kind, s, 1f, 0, time), 0.2f, DISC);
+					// The circle at your feet: runes lighting up one after another.
+					for (int i = 0; i < 12; i++) {
+						float a = i * TAU / 12 - time * 0.22f;
+						float r = 1.0f * sz;
+						float wave = Math.max(0, sin(time * 2.4f - i * TAU / 12));
+						out.sprite(r * cos(a), 0.06f, r * sin(a), 0.13f * sz, mix(color(kind, s, 1 - wave, i / 12f, time), 0xFFFFFF, 0.5f * wave), 0.55f + 0.45f * wave * wave, (RUNE + i % 6) | FLAT,
+								-a - TAU / 4);
+					}
+					for (int i = 0; i < 4; i++) {
+						float a = time * 0.7f + i * TAU / 4;
+						float r = 0.88f * sz;
+						float y = 1.12f + 0.2f * sin(time * 1.4f + i * 1.7f);
+						cube(out, r * cos(a), y, r * sin(a), 0.14f * sz, time * 0.9f + i * 1.3f, 0.4f * sin(time * 0.8f + i * 2), RUNE_FACE + i, wash(s, 0.3f, i / 4f), 1f);
+					}
+				}
+				case FIRECROWN -> {
+					int tint = wash(s, 0.4f, 0);
+					out.sprite(0, 0.03f, 0, 1.1f * sz, color(kind, s, 0.8f, 0, time), 0.24f + 0.05f * sin(time * 9), DISC);
+					// The crown: a band of gold blocks round your head, a flame on each, the frames out of step.
+					for (int i = 0; i < 8; i++) {
+						float a = i * TAU / 8 + time * 0.35f;
+						float r = 0.33f;
+						float size = (i % 2 == 0 ? 0.17f : 0.125f) * (1 + 0.06f * sin(time * 11 + i * 2.3f));
+						cube(out, r * cos(a), 1.87f, r * sin(a), 0.045f, a, 0, BLOCK, s.color() == 0 ? 0xFFC531 : color(kind, s, 0.2f, i / 8f, time), 1f);
+						out.sprite(r * cos(a), 1.9f + size, r * sin(a), size, tint, 1f, (PFLAME + ((int) (time * 9) + i * 2) % 3) | FACING);
+					}
+					// Small fires round your feet.
+					for (int i = 0; i < 5; i++) {
+						float a = i * TAU / 5 - time * 0.25f;
+						float r = 0.82f * sz;
+						float size = 0.11f * sz * (1 + 0.1f * sin(time * 10 + i * 1.9f));
+						out.sprite(r * cos(a), size * 0.95f, r * sin(a), size, tint, 1f, (PFLAME + ((int) (time * 8) + i) % 3) | FACING);
+					}
+				}
+				case CHIPTUNE -> {
+					out.sprite(0, 0.03f, 0, 1.15f * sz, color(kind, s, 0.5f, 0, time), 0.18f, DISC);
+					// The record, turning with a wobble.
+					card(out, 0, 2.02f, 0, 0.3f, time * 2.6f, TAU / 4 - 0.6f, RECORD, wash(s, 0.3f, 0), 1f);
+					// Equalizer blocks jumping in steps.
+					for (int i = 0; i < 10; i++) {
+						float a = i * TAU / 10;
+						float r = 0.86f * sz;
+						int level = 1 + (int) (3.99f * Math.abs(sin(time * 4.2f + i * 2.4f)) * (0.45f + 0.55f * Math.abs(cos(time * 1.3f + i * 0.9f))));
+						float h = 0.055f * sz * level;
+						int c = s.color() == 0 ? CHIP_COLORS[i % CHIP_COLORS.length] : color(kind, s, i / 10f, i / 10f, time);
+						cube(out, r * cos(a), h, r * sin(a), 0.07f * sz, h, 0.07f * sz, -a, 0, BLOCK, c, 1f);
+					}
+				}
+				case TOXIC -> {
+					out.sprite(0, 0.03f, 0, 1.2f * sz, color(kind, s, 0.8f, 0, time), 0.22f, DISC);
+					// Three slimes hopping round: stretched in the air, squashed flat for a moment where they land.
+					for (int i = 0; i < 3; i++) {
+						float[] at = slime(i, time, sz);
+						float g = Math.min(1f, at[3] / 0.7f);
+						float squash = at[3] > 0.7f ? 0.38f * sin((at[3] - 0.7f) / 0.3f * (float) Math.PI) : -0.2f * sin(g * (float) Math.PI);
+						float h = (0.17f - 0.025f * i) * sz;
+						float hy = h * (1 - squash);
+						float hx = h * (1 + squash * 0.7f);
+						float yaw = (float) -Math.atan2(at[2], at[0]);
+						int c = color(kind, s, 0.15f + 0.2f * i, i / 3f, time);
+						out.sprite(at[0], 0.05f, at[2], 0.17f * sz * (1 - at[1] * 0.5f), mix(c, 0x000000, 0.45f), 0.6f, SPLAT | FLAT, i * 2f);
+						cube(out, at[0], at[1] + hy, at[2], hx, hy, hx, yaw, 0, SLIME_FACE, c, 0.96f);
+					}
+				}
+				default -> {
+				}
 			}
 		}
 	}
