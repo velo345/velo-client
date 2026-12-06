@@ -4318,24 +4318,10 @@
 			}
 		},
 		{
-			"id": "emote_salute",
-			"type": "emote",
-			"status": "testing",
-			"rev": 1,
-			"name": "Salute",
-			"description": "Heels together, hand to the brow, and a crisp cut-away.",
-			"price": 700,
-			"collection": "emotes",
-			"accent": "#ffd24a",
-			"files": {
-				"anim": "emotes/salute.vemote.json"
-			}
-		},
-		{
 			"id": "emote_applause",
 			"type": "emote",
 			"status": "testing",
-			"rev": 1,
+			"rev": 2,
 			"name": "Applause",
 			"description": "A proper round of applause. Loops until you move.",
 			"price": 800,
@@ -4388,34 +4374,6 @@
 			}
 		},
 		{
-			"id": "emote_freeze",
-			"type": "emote",
-			"status": "testing",
-			"rev": 1,
-			"name": "Freeze Frame",
-			"description": "Drop onto one hand, legs in the air, hold it - and finish with your arms crossed.",
-			"price": 1500,
-			"collection": "emotes",
-			"accent": "#ff4fd8",
-			"files": {
-				"anim": "emotes/freeze.vemote.json"
-			}
-		},
-		{
-			"id": "emote_twirl",
-			"type": "emote",
-			"status": "testing",
-			"rev": 1,
-			"name": "Twirl",
-			"description": "Wind up, two fast turns on one foot, and open up: ta-da.",
-			"price": 1000,
-			"collection": "emotes",
-			"accent": "#ff9ecf",
-			"files": {
-				"anim": "emotes/twirl.vemote.json"
-			}
-		},
-		{
 			"id": "emote_sit",
 			"type": "emote",
 			"status": "testing",
@@ -4427,20 +4385,6 @@
 			"accent": "#c8b79a",
 			"files": {
 				"anim": "emotes/sit.vemote.json"
-			}
-		},
-		{
-			"id": "emote_lean",
-			"type": "emote",
-			"status": "testing",
-			"rev": 1,
-			"name": "Too Cool",
-			"description": "Arms folded, ankles crossed, a slow nod now and then. Until you move.",
-			"price": 1000,
-			"collection": "emotes",
-			"accent": "#9aa7c8",
-			"files": {
-				"anim": "emotes/lean.vemote.json"
 			}
 		},
 		{

@@ -81,10 +81,6 @@
    "name": "Brrr!"
   },
   {
-   "id": "salute",
-   "name": "Salute"
-  },
-  {
    "id": "applause",
    "name": "Applause"
   },
@@ -101,20 +97,8 @@
    "name": "Handstand"
   },
   {
-   "id": "freeze",
-   "name": "Freeze Frame"
-  },
-  {
-   "id": "twirl",
-   "name": "Twirl"
-  },
-  {
    "id": "sit",
    "name": "Take a Seat"
-  },
-  {
-   "id": "lean",
-   "name": "Too Cool"
   },
   {
    "id": "tpose",

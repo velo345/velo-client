@@ -56,48 +56,33 @@ def breathing(amount=1.0, period=3.4):
 
 # ---------------------------------------------------------------- gestures (one-shots)
 
-def salute(beat=None):
-    """Snap to attention, hand to the brow, hold - and cut it away."""
-    brow = [-4.6, -5.3, -4.1]
-    keys = [
-        K(0.0, **PLANT, rhik=0.0, rhand=brow),
-        # heels together, a breath in, the arm starts from a little behind
-        K(0.18, chest=[-0.03, 0.0, 0.0], head=[0.04, 0.0, 0.0], move=[0.0, 0.3, 0.0], rarm=[0.18, 0.0, 0.1], larm=[0.05, 0.0, 0.02]),
-        K(0.4, "out", chest=[-0.09, 0.0, 0.0], head=[-0.1, 0.0, 0.0], move=[0.0, -0.5, 0.0], rarm=[-0.45, 0.0, 1.35], rtwist=1.2,
-          relbow=2.1, rhik=1.0, larm=[0.06, 0.0, 0.05], air=0.0),
-        K(0.55, move=[0.0, 0.0, 0.0]),
-        K(1.75, chest=[-0.08, 0.0, 0.0], head=[-0.1, 0.0, 0.0], rarm=[-0.45, 0.0, 1.35], rtwist=1.2, relbow=2.1, rhik=1.0),
-        # the cut: the hand flicks forward and down
-        K(1.9, "out", rarm=[-1.2, 0.25, 0.3], rtwist=0.3, relbow=0.25, rhik=0.0, head=[-0.02, 0.0, 0.0]),
-    ]
-    keys.append(back(2.3, keys))
-    return Move(keys, 2.6, springs={"rarm": (7.0, 0.6), "head": (6.0, 0.7), "chest": (7.0, 0.7), "rhand": None},
-                layers=[breathing(0.6)])
-
-
 def applause(beat=None):
-    """Clapping, up by the right shoulder then the left: the hands meet, bounce apart, the body rocks with it."""
-    period = 0.36
+    """Clapping the way people do: elbows bent in front of the chest, small quick claps in the middle, the shoulders and
+    head going along - every fourth one a little bigger."""
+    period = 0.3
     claps = 8
     length = period * claps
 
     def layer(t, p):
+        k = int(t / period) % claps
         c = (t / period) % 1.0
-        side = math.sin(2 * PI * t / length)                      # drifts right, then left
-        open_ = 0.5 - 0.5 * math.cos(2 * PI * (c ** 0.75))          # 0 at the clap, wide in between, quick to close
-        bounce = math.exp(-c * 9)                                  # the jolt right after the hands meet
-        cx, cy, cz = -1.6 * side, 5.6 - 0.6 * abs(side), -6.2
-        gap = 0.9 + 3.6 * open_
-        p["rhand"][:] = [cx - gap, cy + 0.5 * open_, cz + 0.6 * open_]
-        p["lhand"][:] = [cx + gap, cy + 0.5 * open_, cz + 0.6 * open_]
+        big = 1.25 if k % 4 == 3 else 1.0                          # how far the hands open before this clap's successor
+        open_ = (0.5 - 0.5 * math.cos(2 * PI * (c ** 0.8))) * big    # 0 as the palms meet, quick to close
+        jolt = math.exp(-c * 10)                                   # the little shock of each clap
+        slow = wave(t, length)
+        y = 7.0 + 0.25 * open_ - 0.35 * jolt
+        z = -5.6 + 0.3 * open_
+        gap = 1.0 + 1.7 * open_
+        p["rhand"][:] = [-gap, y - 0.3, z]                          # the right hand a touch higher: it does the clapping
+        p["lhand"][:] = [gap, y + 0.2, z + 0.2]
         p["rhik"][0] = p["lhik"][0] = 1.0
-        p["rarm"][:] = [-0.7, 0.0, 0.75]
-        p["larm"][:] = [-0.7, 0.0, -0.75]
-        p["relbow"][0] = p["lelbow"][0] = 1.2
-        p["chest"][:] = [0.05 - 0.035 * bounce, 0.16 * side, -0.05 * side]
-        p["pelvis"][:] = [0.0, -0.05 * side, 0.03 * side]
-        p["move"][:] = [-0.9 * side, 0.35 + 0.3 * bounce, 0.0]
-        p["head"][:] = [0.05 + 0.07 * bounce, 0.1 * side, 0.06 * math.sin(2 * PI * t / length + 0.6)]
+        p["rarm"][:] = [-0.3, 0.0, 0.55]                            # where the elbows point: down and out
+        p["larm"][:] = [-0.3, 0.0, -0.55]
+        p["relbow"][0] = p["lelbow"][0] = 1.4
+        p["chest"][:] = [0.03 + 0.02 * jolt, 0.03 * slow, 0.0]
+        p["move"][:] = [0.3, 0.2 + 0.22 * jolt, 0.0]                # relaxed: a little weight on one leg
+        p["pelvis"][:] = [0.0, 0.0, 0.03]
+        p["head"][:] = [0.03 + 0.07 * jolt, 0.06 * slow, 0.03 * wave(t, length, 0.2)]
         p["rfik"][0] = p["lfik"][0] = 1.0
     return Move([K(0.0, **PLANT)], length, loop=True, layers=[layer])
 
@@ -136,10 +121,6 @@ def point_laugh(beat=None):
         p["rarm"][0] += 0.07 * wave(t, 0.17, 0.5) * w
         p["larm"][2] += 0.03 * s * w
     return Move(keys, 4.0, layers=[laugh], springs={"lhand": None})
-
-
-CROSSED = dict(rarm=[-0.55, 0.0, 0.3], relbow=1.8, larm=[-0.55, 0.0, -0.3], lelbow=1.8, rhand=[2.7, 5.4, -3.7],
-               lhand=[-2.7, 6.6, -4.5], rhik=1.0, lhik=1.0)
 
 
 def defeat(beat=None):
@@ -213,69 +194,6 @@ def handstand(beat=None):
     return Move(keys, 4.2, ground="touch", springs={"rleg": (4.5, 0.6), "lleg": (4.5, 0.6), "rarm": (9.0, 0.9), "larm": (9.0, 0.9)})
 
 
-def freeze(beat=None):
-    """Drop sideways onto one hand, legs kicked up and held - then back on the feet, arms crossed."""
-    hold = dict(root=[0.0, 0.0, -2.25], rarm=[0.0, 0.0, 2.25], relbow=0.2, rtwist=0.0, larm=[-0.2, 0.0, -1.0], lelbow=1.5, ltwist=-1.2,
-                chest=[0.0, 0.25, 0.0], head=[-0.1, 0.2, 0.55], rleg=[-0.75, 0.0, 0.3], rknee=1.4, lleg=[0.3, 0.0, -0.8], lknee=0.25)
-    kick = dict(hold, rleg=[-0.2, 0.0, 0.75], rknee=0.3, lleg=[-0.4, 0.0, -0.45], lknee=1.3, root=[0.0, 0.0, -2.15])
-    keys = [
-        K(0.0, rootpivot=[0.0, 12.0, 0.0], rhand=CROSSED["rhand"], lhand=CROSSED["lhand"], rhik=0.0, lhik=0.0),
-        # wind-up to the other side, low
-        K(0.3, chest=[0.15, -0.35, 0.12], pelvis=[0.0, -0.1, 0.0], head=[0.1, -0.2, 0.0], rarm=[-0.8, -0.5, 0.2], relbow=0.8,
-          larm=[0.3, 0.0, -0.6], lelbow=0.5, rleg=[-0.35, 0.0, 0.1], rknee=0.8, lleg=[-0.35, 0.0, -0.1], lknee=0.8, root=[0.0, 0.0, 0.1]),
-        # over: the hand reaches for the floor first
-        K(0.52, "in", root=[0.0, 0.0, -1.1], rarm=[0.0, 0.0, 1.9], relbow=0.5, chest=[0.05, 0.2, 0.0], rleg=[-0.2, 0.0, 0.1], rknee=0.3,
-          lleg=[0.0, 0.0, -0.9], lknee=0.4, larm=[0.0, 0.0, -1.0], lelbow=0.8),
-        K(0.74, "out", **hold),
-        K(1.3, **hold),
-        K(1.55, **kick),
-        K(1.85, **hold),
-        K(2.3, **hold),
-        # back over the feet
-        K(2.55, "in", root=[0.0, 0.0, -1.0], rarm=[0.0, 0.0, 1.7], relbow=0.5, chest=[0.05, 0.1, 0.0], head=[0.0, 0.1, 0.3],
-          rleg=[-0.2, 0.0, 0.1], rknee=0.4, lleg=[0.0, 0.0, -0.8], lknee=0.5, larm=[0.0, 0.0, -1.0], lelbow=0.8, ltwist=-0.5),
-        K(2.85, "out", root=[0.0, 0.0, 0.0], chest=[0.2, 0.0, 0.0], head=[0.1, 0.0, 0.0], rleg=[-0.4, 0.0, 0.14], rknee=0.8,
-          lleg=[-0.4, 0.0, -0.14], lknee=0.8, rarm=[-0.5, 0.0, 0.5], relbow=0.9, larm=[-0.5, 0.0, -0.5], lelbow=0.9, ltwist=0.0),
-        # the stance: up tall, arms folded, chin up
-        K(3.2, chest=[-0.1, 0.12, 0.0], head=[-0.14, -0.12, 0.08], rleg=[0.0, 0.0, 0.12], rknee=0.0, lleg=[0.0, 0.0, -0.12], lknee=0.0,
-          **CROSSED),
-        K(3.9, chest=[-0.1, 0.12, 0.0], head=[-0.14, -0.12, 0.08], rleg=[0.0, 0.0, 0.12], lleg=[0.0, 0.0, -0.12], **CROSSED),
-    ]
-    keys.append(back(4.3, keys, keep=("rootpivot", "rhand", "lhand")))
-    return Move(keys, 4.5, ground="touch", springs={"rhand": None, "lhand": None, "rleg": (5.0, 0.55), "lleg": (5.0, 0.55)})
-
-
-def twirl(beat=None):
-    """Wind up, two fast turns on one foot with the arms pulled in, and open up: ta-da."""
-    keys = [
-        K(0.0, root=[0.0, 0.0, 0.0], air=0.0),
-        K(0.36, chest=[0.1, -0.6, 0.0], pelvis=[0.0, -0.2, 0.0], head=[0.05, -0.3, 0.0], rarm=[-1.0, -0.7, 0.2], relbow=0.7,
-          larm=[0.5, 0.0, -0.5], lelbow=0.4, rleg=[-0.2, 0.0, 0.08], rknee=0.55, lleg=[-0.2, 0.0, -0.08], lknee=0.55, root=[0.0, 0.0, 0.0],
-          air=0.0),
-        # off: arms flung wide, one knee up
-        K(0.56, "out", chest=[-0.05, 0.3, 0.0], pelvis=[0.0, 0.1, 0.0], head=[-0.05, 0.25, 0.0], rarm=[-0.2, 0.0, 1.35], relbow=0.1,
-          larm=[-0.2, 0.0, -1.35], lelbow=0.1, rleg=[0.0, 0.0, 0.0], rknee=0.0, lleg=[-0.75, -0.5, -0.1], lknee=1.7, air=0.9),
-        # pulled in over the head
-        K(0.95, chest=[-0.06, 0.1, 0.0], pelvis=[0.0, 0.0, 0.0], head=[-0.12, 0.1, 0.0], rarm=[-2.75, 0.0, -0.3], relbow=0.6, rtwist=-0.6,
-          larm=[-2.75, 0.0, 0.3], lelbow=0.6, ltwist=0.6, lleg=[-0.85, -0.5, -0.1], lknee=1.9, air=1.1),
-        K(1.3, rarm=[-2.75, 0.0, -0.3], relbow=0.6, larm=[-2.75, 0.0, 0.3], lelbow=0.6, lleg=[-0.6, -0.4, -0.1], lknee=1.4, air=0.9),
-        # the landing sinks...
-        K(1.5, "in", root=[0.0, 4 * PI, 0.0], chest=[0.12, 0.0, 0.0], head=[0.1, 0.0, 0.0], rarm=[-0.9, 0.0, 0.9], relbow=0.6, rtwist=0.0,
-          larm=[-0.9, 0.0, -0.9], lelbow=0.6, ltwist=0.0, rleg=[-0.3, 0.0, 0.16], rknee=0.7, lleg=[-0.3, 0.0, -0.22], lknee=0.7, air=0.0),
-        # ...and opens
-        K(1.72, "out", chest=[-0.14, 0.0, 0.0], head=[-0.2, 0.0, 0.0], rarm=[-0.25, 0.0, 2.1], relbow=0.1, larm=[-0.25, 0.0, -2.1],
-          lelbow=0.1, rleg=[0.0, 0.0, 0.16], rknee=0.0, lleg=[0.0, 0.0, -0.22], lknee=0.0),
-        K(2.3, chest=[-0.12, 0.0, 0.0], head=[-0.18, 0.0, 0.0], rarm=[-0.25, 0.0, 2.05], larm=[-0.25, 0.0, -2.05]),
-    ]
-    spin = [K(0.0, root=[0.0, 0.0, 0.0]), K(0.4, root=[0.0, 0.0, 0.0]), K(1.5, "smooth", root=[0.0, 4 * PI, 0.0])]
-    keys = [k for k in keys if True]
-    for _, pose in keys:
-        pose.pop("root", None)
-    keys += spin
-    keys.append(back(2.75, keys, keep=("root",)))
-    return Move(keys, 2.9, ground="touch", ground_parts="legs")
-
-
 # ---------------------------------------------------------------- poses (loop until you move)
 
 def sit(beat=None):
@@ -296,21 +214,6 @@ def sit(beat=None):
         p["lleg"][:] = [-1.27 + 0.1 * tap, 0.0, -0.2]
         p["lknee"][0] = 0.06
     return Move([K(0.0)], length, loop=True, ground="touch", layers=[layer])
-
-
-def lean(beat=None):
-    """Arms folded, ankles crossed, the whole body tipped onto one leg. A slow nod now and then."""
-    length = 5.0
-    pose = dict(root=[0.0, 0.0, -0.15], rootpivot=[0.0, 24.0, 0.0], move=[1.0, 0.0, 0.0], pelvis=[0.0, 0.1, 0.1], chest=[-0.05, -0.12, -0.06],
-                rfoot=[-1.6, 24.0, 0.3], lfoot=[-4.6, 23.6, -2.6], lleg=[0.0, -0.5, 0.0], **PLANT, **CROSSED)
-
-    def layer(t, p):
-        nod = math.exp(-((t % length) - 3.4) ** 2 / 0.02) - 0.6 * math.exp(-((t % length) - 3.62) ** 2 / 0.03)
-        p["head"][:] = [0.02 - 0.2 * nod, 0.3 + 0.08 * wave(t, length), 0.14]
-        p["chest"][0] += 0.015 * wave(t, 2.5)
-        p["rhand"][1] += 0.12 * wave(t, 2.5)
-        p["lhand"][1] += 0.12 * wave(t, 2.5)
-    return Move([K(0.0, **pose)], length, loop=True, ground="touch", ground_parts="legs", layers=[layer], springs={"rhand": None, "lhand": None})
 
 
 def tpose(beat=None):
@@ -438,6 +341,5 @@ def jumping_jacks(beat):
     return Move([K(0.0)], 4, unit=beat, loop=True, layers=[layer], ground="touch", ground_parts="legs")
 
 
-MOVES = {"salute": salute, "applause": applause, "point_laugh": point_laugh, "defeat": defeat, "handstand": handstand,
-         "freeze": freeze, "twirl": twirl, "sit": sit, "lean": lean, "tpose": tpose, "zen": zen, "air_guitar": air_guitar,
-         "hype": hype, "jumping_jacks": jumping_jacks}
+MOVES = {"applause": applause, "point_laugh": point_laugh, "defeat": defeat, "handstand": handstand, "sit": sit, "tpose": tpose,
+         "zen": zen, "air_guitar": air_guitar, "hype": hype, "jumping_jacks": jumping_jacks}

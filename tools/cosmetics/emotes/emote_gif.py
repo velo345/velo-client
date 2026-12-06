@@ -171,9 +171,18 @@ def load(emote_id):
     return data
 
 
+# key poses the rule below cannot find: seconds into the emote, or "air" = the highest point of a jump
+KEY = {"handstand": 1.75, "hero_jump": "air"}
+
+
 def key_frame(data):
     """The frame furthest from standing still."""
     f = np.array(data["frames"])
+    fixed = KEY.get(data["id"])
+    if fixed == "air":
+        return int(np.argmin(f[:, 4:6, 1].min(axis=1)))
+    if fixed is not None:
+        return min(len(f) - 1, int(round(fixed * data["fps"])))
     rest = np.array([[0, 0, 0], [0, 0, 0], [-5, 2, 0], [5, 2, 0], [-1.9, 12, 0], [1.9, 12, 0]], dtype=float)
     turn = np.abs(np.sin(f[:, :, 3:] / 2)).sum(axis=(1, 2))
     shift = np.abs(f[:, :, :3] - rest).sum(axis=(1, 2)) / 12

@@ -56,8 +56,8 @@
   },
   {
    "path": "emotes/applause.vemote.json",
-   "sha256": "b446c46aec12cb06790695389dc152ce78e2804d063db195cb0c7a481484119a",
-   "size": 22237,
+   "sha256": "1161771a58b6611c7474e10f848d99825b78b36d70e7e530b8a06c11be80b784",
+   "size": 16546,
    "item": "emote_applause"
   },
   {
@@ -133,12 +133,6 @@
    "item": "emote_freestyle"
   },
   {
-   "path": "emotes/freeze.vemote.json",
-   "sha256": "6c0f1816efd20f6178d912898c7ad43ab0e9d604aaf3a880da609ad66b9a25cf",
-   "size": 32185,
-   "item": "emote_freeze"
-  },
-  {
    "path": "emotes/gangnam_style.vemote.json",
    "sha256": "1f372ff7637ed94b5b349fead3abffd46990c5a8b9d31415b03bc5af24cfbfb1",
    "size": 91858,
@@ -181,12 +175,6 @@
    "item": "emote_jumping_jacks"
   },
   {
-   "path": "emotes/lean.vemote.json",
-   "sha256": "f17439ecc6df4af613d89a1872f277e93c1e55e62010b19355b66adf58f7d5c2",
-   "size": 34885,
-   "item": "emote_lean"
-  },
-  {
    "path": "emotes/loser.vemote.json",
    "sha256": "9cbf2e4f9ad2c81576077f8875aec55f25d847c9b28dd3140bbe265cdda4b2bf",
    "size": 27424,
@@ -221,12 +209,6 @@
    "sha256": "6cf22255155dccdd67077ee051eec72cb4e9e9f1aa62ad487629a7574d36e9f3",
    "size": 73832,
    "item": "emote_robot_dance"
-  },
-  {
-   "path": "emotes/salute.vemote.json",
-   "sha256": "20268a1c51553fb0fe6ee1cc7b2eb4d63c9d2ae6a416dcf978daaa001017f827",
-   "size": 16242,
-   "item": "emote_salute"
   },
   {
    "path": "emotes/shiver.vemote.json",
@@ -287,12 +269,6 @@
    "sha256": "275573db2ab614d1ee2d10eb10d898a0dff316b70e5ce36c688dfbb017556100",
    "size": 107577,
    "item": "emote_twerk"
-  },
-  {
-   "path": "emotes/twirl.vemote.json",
-   "sha256": "b1d2c0ef5955b0cdcaf06980c16c6117b8641072d9f494c14014c6597ae406bf",
-   "size": 20438,
-   "item": "emote_twirl"
   },
   {
    "path": "emotes/uprock.vemote.json",

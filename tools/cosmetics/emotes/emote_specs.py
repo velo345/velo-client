@@ -673,18 +673,13 @@ def puff(t, at="feet", count=3):
     return fx(t, "burst", at, "dust", DUST, count=count, speed=0.3, life=0.8, size=0.14)
 
 
-def salute(c):
-    return [snd(0.4, "tap", 0.6, 1.1), fx(0.44, "burst", "rhand", "glint", GOLD, count=4, speed=0.7, life=0.5, size=0.07),
-            snd(1.82, "whoosh", 0.3, 1.5)]
-
-
 def applause(c):
     out = []
     period = c.duration / 8
     for k in range(8):
         t = k * period
-        out += [snd(t, "slap", 0.38, 1.22 + 0.08 * (k % 3)),
-                fx(t, "burst", at_xyz(0.0, 1.1, 0.42), "sparkle", GOLD, count=2, speed=0.8, life=0.35, size=0.05)]
+        loud = 0.42 if k % 4 == 0 else 0.34
+        out.append(snd(t, "slap", loud, 1.25 + 0.06 * (k % 3)))
     return out
 
 
@@ -711,23 +706,6 @@ def handstand(c):
     return [snd(0.6, "whoosh", 0.5, 1.0), snd(1.2, "tap", 0.6, 0.8), puff(1.2, at_xyz(0.0, 0.05, 0.5), 3),
             fx(1.3, "burst", "above", ["star", "sparkle"], GOLD, count=10, speed=1.3, life=0.7, size=0.07),
             snd(2.95, "whoosh", 0.4, 0.9), snd(3.55, "stomp", 0.4, 1.1), puff(3.55, "feet", 4)]
-
-
-def freeze(c):
-    neon = ["#ff4fd8", "#3ff0ff"]
-    return [snd(0.42, "whoosh", 0.6, 1.1), snd(0.74, "stomp", 0.5, 1.2), puff(0.74, at_xyz(-0.6, 0.05, 0.0), 4),
-            fx(0.74, "ring", "ground", "ring", neon[1], count=12, speed=0.5, life=0.6, size=0.06, radius=1.6),
-            fx(0.78, "burst", "above", "star", neon, count=10, speed=1.5, life=0.6, size=0.08),
-            snd(1.55, "whoosh", 0.3, 1.5), snd(2.85, "stomp", 0.35, 1.2), puff(2.85, "feet", 3),
-            snd(3.2, "pop", 0.5, 0.9), fx(3.2, "flash", "chest", "glow", neon[0], size=0.6, life=0.35)]
-
-
-def twirl(c):
-    pink = ["#ff9ecf", "#ffffff", "#ffd24a"]
-    return [snd(0.45, "whoosh", 0.55, 1.1), snd(0.95, "whoosh", 0.45, 1.35),
-            fx(0.45, "spiral", "ground", ["sparkle", "star"], pink, count=40, speed=1.2, life=0.8, size=0.06, dur=1.05, radius=0.8),
-            snd(1.72, "chime", 0.7, 1.1), fx(1.72, "burst", "above", ["star", "sparkle"], pink, count=16, speed=1.8, life=0.8, size=0.08),
-            fx(1.72, "ring", "ground", "ring", "#ff9ecf", count=12, speed=0.5, life=0.7, size=0.06, radius=1.7)]
 
 
 def silent(c):
@@ -785,8 +763,6 @@ def jumping_jacks(c):
 
 
 EMOTES += [
-    dict(id="salute", name="Salute", src=[move("salute")], events=salute, price=700, accent="#ffd24a", status="testing",
-         desc="Heels together, hand to the brow, and a crisp cut-away."),
     dict(id="applause", name="Applause", src=[move("applause")], loop=True, events=applause, price=800, accent="#ffcf5c",
          status="testing", desc="A proper round of applause. Loops until you move."),
     dict(id="point_laugh", name="Point & Laugh", src=[move("point_laugh")], events=point_laugh, price=1100, accent="#ffb347",
@@ -795,14 +771,8 @@ EMOTES += [
          desc="Down on your knees, a sad trombone, one fist into the floor. Why?!", tags=["troll"]),
     dict(id="handstand", name="Handstand", src=[move("handstand")], events=handstand, price=1400, accent="#7dffb0",
          status="testing", desc="Tip over onto your hands, scissor the legs, step back down."),
-    dict(id="freeze", name="Freeze Frame", src=[move("freeze")], events=freeze, price=1500, accent="#ff4fd8", status="testing",
-         desc="Drop onto one hand, legs in the air, hold it - and finish with your arms crossed."),
-    dict(id="twirl", name="Twirl", src=[move("twirl")], events=twirl, price=1000, accent="#ff9ecf", status="testing",
-         desc="Wind up, two fast turns on one foot, and open up: ta-da."),
     dict(id="sit", name="Take a Seat", src=[move("sit")], loop=True, events=silent, price=1000, accent="#c8b79a", status="testing",
          desc="Sit down, lean back on your hands and watch the world. Until you move."),
-    dict(id="lean", name="Too Cool", src=[move("lean")], loop=True, events=silent, price=1000, accent="#9aa7c8", status="testing",
-         desc="Arms folded, ankles crossed, a slow nod now and then. Until you move."),
     dict(id="tpose", name="T-Pose", src=[move("tpose")], loop=True, events=tpose, price=1200, accent="#ffffff", status="testing",
          desc="Arms out. Dead still. Slowly turning, a little above the ground.", tags=["troll"]),
     dict(id="zen", name="Zen", src=[move("zen")], loop=True, events=zen, price=1500, accent="#9fe6ff", status="testing",
