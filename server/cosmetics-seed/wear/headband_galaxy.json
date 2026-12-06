@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Galaxy Headband",
+ "price": 1200,
+ "accent": "#7a3ab8",
+ "description": "A band of deep space: twinkling stars over a violet nebula, and a shooting star now and then.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": true
+}

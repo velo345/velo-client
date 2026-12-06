@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Ocean Waves",
+ "price": 900,
+ "accent": "#2a7cc0",
+ "description": "Pixel waves rolling round your head, a small sailing boat out in front.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": false
+}

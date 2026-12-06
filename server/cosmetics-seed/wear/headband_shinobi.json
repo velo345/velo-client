@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Shinobi Headband",
+ "price": 1250,
+ "accent": "#aab2c2",
+ "description": "Navy cloth, a steel plate engraved with a crescent and a diamond, two tails at the back.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": true
+}

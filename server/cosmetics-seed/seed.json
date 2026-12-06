@@ -5128,6 +5128,256 @@
 				"preview": "wear/velo_backpack_preview.png",
 				"mask": "wear/velo_backpack_mask.png"
 			}
+		},
+		{
+			"id": "wear_headband_velo",
+			"rev": 1,
+			"hash": "8e289201dcf87eaa",
+			"type": "wear",
+			"name": "Velo Headband",
+			"description": "A black band with the Velo logo on the front - every few seconds it glitches.",
+			"price": 1100,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#d8222f",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": true
+			},
+			"files": {
+				"mesh": "wear/headband_velo.vprop",
+				"texture": "wear/headband_velo.png",
+				"preview": "wear/headband_velo_preview.png",
+				"anim": "wear/headband_velo_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_mood",
+			"rev": 1,
+			"hash": "625f0802af44a8ba",
+			"type": "wear",
+			"name": "Mood Headband",
+			"description": "A black band with a small face that switches moods with a glitch.",
+			"price": 1000,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f4f4f6",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": true
+			},
+			"files": {
+				"mesh": "wear/headband_mood.vprop",
+				"texture": "wear/headband_mood.png",
+				"preview": "wear/headband_mood_preview.png",
+				"anim": "wear/headband_mood_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_cycle",
+			"rev": 1,
+			"hash": "d657b896fcfaef39",
+			"type": "wear",
+			"name": "Cycle Headband",
+			"description": "A white band with one symbol that keeps switching: heart, star, bolt, diamond, moon.",
+			"price": 1000,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#e9e6df",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": true
+			},
+			"files": {
+				"mesh": "wear/headband_cycle.vprop",
+				"texture": "wear/headband_cycle.png",
+				"preview": "wear/headband_cycle_preview.png",
+				"anim": "wear/headband_cycle_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_galaxy",
+			"rev": 2,
+			"hash": "09a00572f90dde34",
+			"type": "wear",
+			"name": "Galaxy Headband",
+			"description": "A band of deep space: twinkling stars over a violet nebula, and a shooting star now and then.",
+			"price": 1200,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#7a3ab8",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": true
+			},
+			"files": {
+				"mesh": "wear/headband_galaxy.vprop",
+				"texture": "wear/headband_galaxy.png",
+				"preview": "wear/headband_galaxy_preview.png",
+				"anim": "wear/headband_galaxy_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_shinobi",
+			"rev": 2,
+			"hash": "18eb45d34f9e0ea3",
+			"type": "wear",
+			"name": "Shinobi Headband",
+			"description": "Navy cloth, a steel plate engraved with a crescent and a diamond, two tails at the back.",
+			"price": 1250,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#aab2c2",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": true
+			},
+			"files": {
+				"mesh": "wear/headband_shinobi.vprop",
+				"texture": "wear/headband_shinobi.png",
+				"preview": "wear/headband_shinobi_preview.png",
+				"anim": "wear/headband_shinobi_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_sunset",
+			"rev": 1,
+			"hash": "b6b4e490ed83f4b8",
+			"type": "wear",
+			"name": "Sunset Skyline",
+			"description": "A pixel skyline round your head: the sun going down, windows lighting up.",
+			"price": 900,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f6924c",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": false
+			},
+			"files": {
+				"mesh": "wear/headband_sunset.vprop",
+				"texture": "wear/headband_sunset.png",
+				"preview": "wear/headband_sunset_preview.png",
+				"anim": "wear/headband_sunset_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_ocean",
+			"rev": 1,
+			"hash": "5e75db6a2f0545c6",
+			"type": "wear",
+			"name": "Ocean Waves",
+			"description": "Pixel waves rolling round your head, a small sailing boat out in front.",
+			"price": 900,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#2a7cc0",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": false
+			},
+			"files": {
+				"mesh": "wear/headband_ocean.vprop",
+				"texture": "wear/headband_ocean.png",
+				"preview": "wear/headband_ocean_preview.png",
+				"anim": "wear/headband_ocean_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_fireflies",
+			"rev": 1,
+			"hash": "81d41dba81983382",
+			"type": "wear",
+			"name": "Firefly Forest",
+			"description": "A pixel night forest under the moon, fireflies drifting between the pines.",
+			"price": 950,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f0ff8a",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": false
+			},
+			"files": {
+				"mesh": "wear/headband_fireflies.vprop",
+				"texture": "wear/headband_fireflies.png",
+				"preview": "wear/headband_fireflies_preview.png",
+				"anim": "wear/headband_fireflies_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_lava",
+			"rev": 1,
+			"hash": "4d323750a850d663",
+			"type": "wear",
+			"name": "Lava Cave",
+			"description": "A pixel cave: a glowing lava pool, bubbles, sparks rising under the stalactites.",
+			"price": 950,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#f07a1e",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": false
+			},
+			"files": {
+				"mesh": "wear/headband_lava.vprop",
+				"texture": "wear/headband_lava.png",
+				"preview": "wear/headband_lava_preview.png",
+				"anim": "wear/headband_lava_anim.png"
+			}
+		},
+		{
+			"id": "wear_headband_clouds",
+			"rev": 1,
+			"hash": "e55a747bfe030e8a",
+			"type": "wear",
+			"name": "Cloud Sky",
+			"description": "A pixel sky: clouds drifting round your head, a few birds on the wing.",
+			"price": 900,
+			"status": "testing",
+			"collection": "wardrobe",
+			"accent": "#62aef0",
+			"slot": "headband",
+			"model": {
+				"bone": "head",
+				"frames": 40,
+				"frametime": 100,
+				"smooth": false
+			},
+			"files": {
+				"mesh": "wear/headband_clouds.vprop",
+				"texture": "wear/headband_clouds.png",
+				"preview": "wear/headband_clouds_preview.png",
+				"anim": "wear/headband_clouds_anim.png"
+			}
 		}
 	]
 }

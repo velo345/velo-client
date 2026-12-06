@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Sunset Skyline",
+ "price": 900,
+ "accent": "#f6924c",
+ "description": "A pixel skyline round your head: the sun going down, windows lighting up.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": false
+}

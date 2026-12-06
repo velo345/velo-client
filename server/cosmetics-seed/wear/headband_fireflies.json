@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Firefly Forest",
+ "price": 950,
+ "accent": "#f0ff8a",
+ "description": "A pixel night forest under the moon, fireflies drifting between the pines.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": false
+}
