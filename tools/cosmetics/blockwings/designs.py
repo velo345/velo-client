@@ -12,7 +12,7 @@ import numpy as np
 
 import model
 from model import Model, skin
-from pix import Canvas, Mat, blade, feather
+from pix import Canvas, Mat, PROFILES, blade, feather
 
 K = 5 / 3            # texels per design coordinate
 DU = 0.585           # model units per design coordinate
@@ -199,9 +199,10 @@ def membrane(c, hinge, elbow, wrist, fingers, inner, depths, mat=0, v=(0.12, 0.9
 
 
 def skinned(id, name, description, accent, mem_ramp, frame_ramp, claw_ramp, hinge, elbow, wrist, fingers, inner, depths, spikes=(),
-            tatter=(), veins=1, k=1.0, v=(0.12, 0.95), joint_ramp=None, canvas=(48, 62), ragged=None, hem_ramp=None, outline=OUT, thumb=True):
+            tatter=(), veins=1, k=0.8, v=(0.12, 0.95), joint_ramp=None, canvas=(48, 62), ragged=None, hem_ramp=None, outline=None, thumb=True):
     """A skin wing on a cuboid frame. fingers: lists of design points starting at the wrist."""
     m = Model(id, name, description=description, price=2500, accent=accent, style="bat", glow="none", scale=1.0)
+    outline = outline or "#%02x%02x%02x" % tuple(int(int(mem_ramp[0][i:i + 2], 16) * 0.7) for i in (1, 3, 5))
     mats = [Mat(mem_ramp, outline, dither=0.3)] + ([Mat(hem_ramp, outline, dither=0.0)] if hem_ramp else [])
     FR = Mat(frame_ramp, None, dither=0.0)
     CL = Mat(claw_ramp, None, dither=0.0)
@@ -230,7 +231,7 @@ def skeletal():
     return skinned("skeletal", "Skeletal Wings", "What is left of a wing: bleached bone and a few grey rags of skin.", "#d8d2c0",
                    ["#111118", "#1a1a24", "#252532", "#333342", "#444456", "#58586c", "#70708a"], BONE, ["#a89c86", "#d6ccb4", "#f6f0dc", "#ffffff"],
                    H0, (9, 19), (18, 8), [[(18, 8), (31, 6), (43, 14)], [(18, 8), (31, 18), (38, 34)], [(18, 8), (25, 26), (28, 45)], [(18, 8), (18, 26), (17, 41)]],
-                   (8, 34), [12.0, 11.0, 9.0, 6.0], veins=0, v=(0.2, 0.8), spikes=[((9, 19), (-0.8, -0.6), 2.0)],
+                   (8, 34), [12.0, 11.0, 9.0, 6.0], veins=0, v=(0.2, 0.8), k=0.85, spikes=[((9, 19), (-0.8, -0.6), 2.0)],
                    tatter=[(28, 14, 1.8, 1.4), (23, 25, 1.5, 2.4)])
 
 
@@ -240,85 +241,94 @@ def shade():
                    ["#07060c", "#0f0d18", "#1a1628", "#28223c", "#3a3154", "#51446e", "#6e5e8c"], ["#08080c", "#121218", "#1e1e28", "#2e2e3a"],
                    ["#2e2e3a", "#4a4a5c", "#72728a", "#a4a4bc"],
                    H0, (8, 22), (15, 13), [[(15, 13), (29, 9), (42, 15)], [(15, 13), (27, 24), (34, 40)], [(15, 13), (17, 30), (16, 46)]],
-                   (6, 44), [0, 0, 0], ragged=0.34, veins=0, k=0.85, v=(0.1, 0.9), canvas=(48, 66))
+                   (6, 44), [0, 0, 0], ragged=0.34, veins=0, k=0.7, v=(0.1, 0.9), canvas=(48, 66))
 
 
 # 3. royal: a white frame with gold joints, a deep blue skin in three rounded lobes with a gold hem
 def royal():
-    return skinned("royal", "Royal Wings", "Sapphire skin in three full lobes, hemmed in gold, on a white frame with a gold block at every joint.", "#f2cc5c",
+    return skinned("royal", "Royal Wings", "Sapphire skin pulled taut between three long fingers, hemmed in gold, on a white frame with a gold block at every joint.", "#f2cc5c",
                    ["#0a1240", "#101c60", "#182a84", "#243ca8", "#3654c8", "#5474e0", "#7c9af0"], ["#8f93a8", "#bfc4d6", "#e6e9f2", "#ffffff"], GOLD,
-                   H0, (10, 18), (20, 7), [[(20, 7), (33, 4), (44, 8)], [(20, 7), (33, 17), (41, 30)], [(20, 7), (24, 24), (25, 42)]],
-                   (8, 44), [-3.0, -3.5, -3.5], veins=0, v=(0.15, 0.9), joint_ramp=GOLD, hem_ramp=GOLD, outline="#060a24", thumb=False,
-                   spikes=[((20, 7), (0.1, -1), 2.4)])
+                   H0, (10, 20), (19, 11), [[(19, 11), (31, 5), (44, 2)], [(19, 11), (33, 17), (45, 26)], [(19, 11), (26, 27), (31, 44)]],
+                   (9, 40), [5.0, 5.5, 5.0], veins=1, v=(0.15, 0.9), joint_ramp=GOLD, hem_ramp=GOLD, thumb=False,
+                   spikes=[((19, 11), (0.1, -1), 2.2)])
 
 
-def feathered(id, name, description, accent, ramp, outline, frame_ramp, joint_ramp, hinge, elbow, wrist, hand, flight, canvas=(48, 66),
-              coverts=(11, 14), shade=(0.85, 0.4), covert_shade=((0.95, 0.62), (1.0, 0.78)), hand_tip=None, boxes=4, k=1.0):
-    """A feathered wing: the big primaries are thin boxes stepped in depth, the secondaries one plane, two rows of
-    coverts on planes in front of it, the cuboid arm over all of them. flight: (base, tip, width, shape)."""
+PROFILES["vane"] = lambda t: (0.55 + 0.45 * min(1.0, t / 0.2)) if t < 0.78 else math.sqrt(max(0.0, 1 - ((t - 0.78) / 0.22) ** 2))
+PROFILES["quill"] = lambda t: (0.5 + 0.5 * min(1.0, t / 0.2)) if t < 0.5 else max(0.0, 1 - ((t - 0.5) / 0.5) ** 1.7)
+
+
+def plumage(c, arm, keys, n, frac=1.0, width=1.0, v=(0.7, 0.95), shape="vane", seed=0.0, rise=0.0, edge=-0.26, shaft=-0.07, jitter=0.05, u0=0.0, u1=1.0):
+    """A row of feathers along the arm (hand tip -> shoulder), laid like roof tiles: each one covers the edge of the
+    one before, no gaps. keys: (u, angle in degrees from 'out' towards 'down', length, width) along the arm; frac
+    shortens the row (coverts). The only line is one darker tone on the edge that lies over the neighbour."""
+    prev = None
+    for i in range(n):
+        u = u0 + (u1 - u0) * i / max(1, n - 1)
+        j = max(k for k in range(len(keys) - 1) if keys[k][0] <= u + 1e-9)
+        f = (u - keys[j][0]) / (keys[j + 1][0] - keys[j][0])
+        ang, length, wd = (keys[j][q] + (keys[j + 1][q] - keys[j][q]) * f for q in (1, 2, 3))
+        ang = math.radians(ang + 2.2 * math.sin(i * 1.7 + seed * 1.3))
+        length *= frac * (1 + jitter * math.sin(i * 2.4 + seed))
+        base = along(arm, u)
+        base = (base[0], base[1] - rise)
+        tip = (base[0] + math.cos(ang) * length, base[1] + math.sin(ang) * length)
+        mask, t, sd = blade(c, base, tip, wd * width, shape)
+        side = 1.0
+        if prev is not None:
+            side = 1.0 if (prev[0] - base[0]) * math.sin(ang) - (prev[1] - base[1]) * math.cos(ang) > 0 else -1.0
+        c.put(mask, 0, v[0] + (v[1] - v[0]) * t + 0.05 * np.clip(sd * side, -1, 1))
+        if shaft:
+            c.add(c.line(base, lerp(base, tip, 0.85)) & mask, shaft)
+        c.add(c.border(mask) & (sd * side > -0.15), edge)
+        prev = base
+
+
+def feathered(id, name, description, accent, ramp, outline, frame_ramp, joint_ramp, hinge, elbow, wrist, hand, keys, canvas, counts=(15, 13, 12, 11),
+              v=(0.62, 0.92), cv=((0.72, 0.96), (0.8, 1.0), (0.86, 1.0)), shape="vane", jitter=0.05, k=0.7, extra=None, claw=None):
+    """A feathered wing: long primaries fanning from the hand, medium secondaries along the forearm, short ones at
+    the shoulder; three rows of coverts, each on its own plane a little in front of the last and tucked under the
+    one above; the slim cuboid arm runs along the leading edge."""
     m = Model(id, name, description=description, price=2500, accent=accent, style="feathered", glow="none", scale=1.0)
     mats = [Mat(ramp, outline, dither=0.0)]
     FR = Mat(frame_ramp, None, dither=0.0)
     JO = Mat(joint_ramp, None, dither=0.0)
-    FE = Mat(ramp[1:5], None, dither=0.0)
     w = Wing(m, hinge, elbow, wrist)
-    n = len(flight)
-
-    def at(t):
-        f = t * (n - 1)
-        i = min(n - 2, int(f))
-        return lerp(flight[i][0], flight[i + 1][0], f - i), lerp(flight[i][1], flight[i + 1][1], f - i)
-
+    arm = [hand, wrist, elbow, hinge]
     t1, t2, t3 = Sheet(*canvas), Sheet(*canvas), Sheet(*canvas)
-    for i, (base, tip, wd, shape) in enumerate(flight):
-        if i < boxes:
-            def paint(c, tw, th, shape=shape):
-                mk, t, sd = blade(c, (0, th / 2), (tw, th / 2), th, shape)
-                c.put(mk, 0, shade[0] + (shade[1] - shade[0]) * t - 0.1 * np.clip(sd, -1, 1))
-                c.add(c.rect(0, th // 2, int(tw * 0.85), th // 2 + 1) & mk, -0.16)
-                c.set(c.border(mk), 0.05)
-                return mats
-            w.slat(base, tip, wd * DU, 0.5, -0.9 + 0.35 * i, paint, FE)
-        else:
-            feather(t1, base, tip, wd, 0, shade[0], shade[1], shape=shape, lit=0.12)
-    for j in range(coverts[0]):
-        base, tip = at(j / (coverts[0] - 1))
-        feather(t2, (base[0], base[1] - 1), lerp(base, tip, 0.44 - 0.05 * math.sin(j * 2.1)), 5.4, 0, covert_shade[0][0], covert_shade[0][1], shaft=-0.08, shape="covert")
-    for j in range(coverts[1]):
-        base, tip = at(j / (coverts[1] - 1))
-        feather(t3, (base[0], base[1] - 2), lerp(base, tip, 0.2), 4.6, 0, covert_shade[1][0], covert_shade[1][1], shaft=0, shape="covert", line=0.35)
-    t2.add(Canvas.shift(t3.opaque(), 0, 3) | Canvas.shift(t3.opaque(), 0, 1), -0.2)
-    t1.add(Canvas.shift(t2.opaque(), 0, 3) | Canvas.shift(t2.opaque(), 0, 1), -0.2)
-    w.surface([(t1, 0.0), (t2, 0.6), (t3, 1.2)], mats)
+    if extra:
+        extra(t1)
+    plumage(t1, arm, keys, counts[0], 1.0, 1.0, v, shape, 0.0, 0.0, jitter=jitter)
+    plumage(t2, arm, keys, counts[1], 0.44, 0.92, cv[0], shape, 1.0, 0.6, jitter=jitter)
+    plumage(t3, arm, keys, counts[2], 0.25, 0.85, cv[1], "covert", 2.0, 1.2, shaft=0, jitter=jitter)
+    plumage(t3, arm, keys, counts[3], 0.13, 0.8, cv[2], "covert", 3.0, 1.6, shaft=0, jitter=jitter, u0=0.04)
+    t2.add(Canvas.shift(t3.opaque(), 0, 2) | Canvas.shift(t3.opaque(), 0, 1), -0.16)
+    t1.add(Canvas.shift(t2.opaque(), 0, 2) | Canvas.shift(t2.opaque(), 0, 1), -0.16)
+    w.surface([(t1, 0.0), (t2, 0.35), (t3, 0.7)], mats)
     w.arm(FR, JO, k)
-    w.taper(wrist, hand, (1.8 * k, 1.5 * k), FR)
-    if hand_tip:
-        w.spike(hand, (hand_tip[0] - hand[0], hand_tip[1] - hand[1]), 2.6, 1.2, JO)
+    w.taper(wrist, hand, (1.8 * k, 1.4 * k), FR)
+    w.block(hand, 1.9 * k, JO)
+    if claw:
+        w.spike(hand, claw, 1.6, 1.0 * k, JO)
     return m
 
 
-# 4. angel: wide and swept, long clean primaries, two rows of coverts, white arm with gold joint blocks
+# 4. angel: wide and swept - the arm up and back, long primaries fanning out, the trailing edge one flowing curve
 def seraph():
-    P, F = "primary", "feather"
-    return feathered("seraph", "Seraph Wings", "Clean white flight feathers under two rows of coverts, a gold block on every joint.", "#f2d27a",
-                     ["#4f5f9c", "#7f90c8", "#aebce6", "#d6dff6", "#f1f4fd", "#ffffff"], "#2c3764", ["#8f93a8", "#bfc4d6", "#e6e9f2", "#ffffff"], GOLD,
-                     H0, (9, 20), (18, 9), (34, 6),
-                     [((33, 7), (56, 20), 5.0, P), ((31, 8), (55, 33), 5.2, P), ((29, 9), (50, 45), 5.4, P), ((26, 9), (43, 53), 5.4, P),
-                      ((23, 10), (35, 55), 5.8, F), ((20, 11), (28, 51), 6.0, F), ((16, 14), (21, 46), 6.0, F), ((12, 18), (15, 41), 5.8, F),
-                      ((8, 23), (10, 37), 5.2, F), ((5, 28), (5, 35), 4.4, F)], canvas=(58, 60), hand_tip=(39, 7))
+    return feathered("seraph", "Seraph Wings", "White flight feathers laid like roof tiles under three rows of coverts, a gold block on every joint.", "#f2d27a",
+                     ["#6878b4", "#8f9fd2", "#b4c1ea", "#d6dff6", "#eef2fc", "#ffffff"], "#5a6aa6", ["#8f93a8", "#bfc4d6", "#e6e9f2", "#ffffff"], GOLD,
+                     (3, 30), (10, 20), (20, 9), (31, 5),
+                     [(0.0, 24, 25, 5.4), (0.18, 48, 26, 5.6), (0.36, 74, 24, 5.6), (0.55, 88, 19, 5.4), (0.74, 95, 15, 5.2), (1.0, 102, 9, 4.4)],
+                     canvas=(58, 42))
 
 
-# 5. fallen: a low shoulder, the hand drooping, dark feathers hanging straight down with ragged uneven tips
+# 5. fallen: a low shoulder, the hand drooping, slim dark quills hanging down in uneven lengths
 def fallen():
-    P = "primary"
-    return feathered("fallen", "Fallen Wings", "Dark feathers hanging heavy from a low shoulder, the tips ragged and uneven.", "#5a5f78",
-                     ["#0e0e16", "#1c1d2a", "#2e3144", "#454a62", "#636a86", "#8c94b0"], "#050508", ["#14141c", "#24242e", "#383844", "#52525e"],
+    return feathered("fallen", "Fallen Wings", "Slim dark quills hanging heavy from a low shoulder, no two the same length.", "#5a5f78",
+                     ["#0e0e16", "#191b28", "#262a3c", "#383e56", "#505a78", "#7480a0"], "#07070c", ["#14141c", "#24242e", "#383844", "#52525e"],
                      ["#24242e", "#3c3c4a", "#5c5c6e", "#84849a"],
-                     (3, 16), (10, 9), (19, 8), (29, 15),
-                     [((29, 16), (37, 40), 4.6, P), ((27, 14), (33, 58), 4.8, P), ((25, 12), (29, 48), 4.6, P), ((22, 11), (25, 64), 5.0, P),
-                      ((19, 10), (20, 52), 4.8, P), ((16, 10), (16, 60), 5.0, P), ((12, 11), (11, 44), 4.8, P), ((9, 13), (8, 50), 4.6, P),
-                      ((5, 15), (4, 36), 4.2, P)], canvas=(42, 68), coverts=(8, 10), shade=(0.8, 0.3),
-                     covert_shade=((0.88, 0.5), (0.96, 0.66)), boxes=6)
+                     (3, 15), (10, 8), (19, 8), (27, 15),
+                     [(0.0, 66, 29, 4.8), (0.3, 79, 38, 5.0), (0.5, 87, 42, 5.0), (0.75, 92, 37, 5.0), (1.0, 97, 24, 4.4)],
+                     canvas=(44, 58), counts=(14, 12, 11, 10), v=(0.75, 0.3), cv=((0.85, 0.5), (0.95, 0.62), (1.0, 0.7)), shape="quill", jitter=0.13)
 
 
 # 6. mechanical: a jointed steel arm, one straight strut, five riveted plate blades hanging from it, two pistons
@@ -331,7 +341,7 @@ def ironclad():
     DK = Mat(["#0a0d14", "#141a26", "#222b3a", "#34405a"], None, dither=0.0)
     hinge, elbow, wrist, end = (3, 28), (11, 18), (21, 16), (45, 9)
     w = Wing(m, hinge, elbow, wrist)
-    blades = [((43, 11), (47, 36), 7.5), ((36, 13), (39, 48), 8.5), ((29, 15), (30, 54), 8.5), ((22, 18), (21, 50), 7.5), ((14, 20), (12, 42), 6.5)]
+    blades = [((44, 10), (56, 28), 5.5), ((39, 12), (49, 41), 6.0), ((33, 14), (40, 50), 6.2), ((27, 16), (30, 53), 6.2), ((21, 18), (21, 49), 6.0), ((14, 20), (11, 41), 5.5)]
     for i, (base, tip, wd) in enumerate(blades):
         def paint(c, tw, th):
             mk, t, sd = blade(c, (0, th / 2), (tw, th / 2), th, "plate")
@@ -340,14 +350,14 @@ def ironclad():
             c.set(mk & (sd > 0.06) & (sd <= 0.2), 0.18)
             c.put(mk & (t > 0.62) & (t < 0.72), 1, 0.6)
             c.set(mk & (t > 0.88), 0.3)
-            c.set(c.border(mk), 0.05)
+            c.add(c.border(mk), -0.2)
             for q in (0.12, 0.3, 0.48):
                 c.set(c.rect(int(tw * q), 2, int(tw * q) + 2, 4) & mk, 0.12)
             return [PL, OR]
-        w.slat(base, tip, wd * DU, 0.7, -0.6 + 0.3 * i, paint, ST)
-    w.arm(ST, DK)
-    w.bar(wrist, end, 2.0, 2.2, ST, over=0.5)
-    w.block(end, 2.6, DK)
+        w.slat(base, tip, wd * DU, 0.6, -0.6 + 0.24 * i, paint, ST)
+    w.arm(ST, DK, 0.8)
+    w.bar(wrist, end, 1.6, 1.8, ST, over=0.5)
+    w.block(end, 2.1, DK)
     w.bar((6, 31), (17, 20), 1.1, 1.1, DK, dz=1.2)
     w.bar((23, 21), (37, 14), 1.0, 1.0, DK, dz=1.2)
     return m
@@ -406,8 +416,8 @@ def rime():
     c.add(c.border(c.erode(pane)), 0.16)
     w.surface([(c, 0.0)], [ICE])
     for sp in spars:
-        w.taper(wrist, lerp(wrist, sp, 1.08), (1.6, 1.4, 1.2, 1.0), FR)
-    w.arm(FR)
+        w.taper(wrist, lerp(wrist, sp, 1.08), (1.4, 1.2, 1.0, 0.8), FR)
+    w.arm(FR, None, 0.8)
     return m
 
 
@@ -436,45 +446,25 @@ def grove():
                 c.add(c.line(p, e) & c.erode(mk), -0.14)
     w.surface([(back, -0.5), (front, 0.5)], [LF])
     for a, b in twigs:
-        w.taper(a, b, (1.4, 1.1), BR)
-    w.arm(BR)
+        w.taper(a, b, (1.2, 0.9), BR)
+    w.arm(BR, None, 0.8)
     return m
 
 
-# 10. flame-feather: swept up high, feathers in a fire ramp from the yellow shaft to the red rim, two long plumes
+# 10. flame-feather: swept up high, the primaries pointing up and out, every feather yellow at the root and red at
+# the tip, two long tail plumes trailing
 def firebird():
-    m = Model("firebird", "Firebird Wings", description="Feathers the colour of a fire from shaft to rim, swept up high with two long plumes trailing.",
-              price=2500, accent="#ff8a1a", style="feathered", glow="none", scale=1.0)
-    FL = Mat(["#6e0c08", "#b01c08", "#e4460c", "#fb8a18", "#ffc63a", "#fff0a0"], "#3c0406", dither=0.0)
-    FR = Mat(["#4a0c08", "#7a1608", "#b02a0a", "#dc5410"], None, dither=0.0)
-    hinge, elbow, wrist, hand = (3, 40), (9, 30), (17, 22), (29, 10)
-    w = Wing(m, hinge, elbow, wrist)
-    t1, t2 = Sheet(48, 68), Sheet(48, 68)
-
-    def plume(c, base, tip, wd, wob, ph):
-        mk, t, s = blade(c, base, tip, wd, "flame", wobble=wob, waves=0.9, phase=ph)
-        c.put(mk, 0, np.clip((1 - np.abs(np.clip(s, -1, 1))) * 0.75 + 0.25 - 0.3 * t, 0.12, 1))
-        c.set(c.border(mk), 0.0)
-
-    for base, tip, wd, wob, ph in (((21, 18), (37, 42), 8, 1.4, 2.4), ((18, 21), (34, 66), 6, 2.2, 3.2), ((14, 25), (22, 48), 8, 1.2, 4.0),
-                                   ((10, 30), (14, 64), 5, 2.0, 4.8), ((6, 35), (7, 46), 6, 0.8, 5.6)):
-        plume(t1, base, tip, wd, wob, ph)
-    for j in range(9):
-        base = along([hand, wrist, elbow, hinge], j / 8)
-        plume(t2, (base[0], base[1] - 1), (base[0] + 6 - j * 0.3, base[1] + 9), 5, 0.5, j * 0.7)
-    t1.add(Canvas.shift(t2.opaque(), 0, 2), -0.2)
-    for i, (base, tip, wd) in enumerate((((28, 9), (46, 3), 5.6), ((26, 13), (46, 20), 6.0), ((23, 16), (41, 35), 6.0))):
-        def paint(c, tw, th):
-            mk, t, sd = blade(c, (0, th / 2), (tw, th / 2), th, "primary")
-            c.put(mk, 0, np.clip((1 - np.abs(np.clip(sd, -1, 1))) * 0.75 + 0.25 - 0.3 * t, 0.12, 1))
-            c.set(c.border(mk), 0.0)
-            return [FL]
-        w.slat(base, tip, wd * DU, 0.5, -0.8 + 0.4 * i, paint, FR)
-    w.surface([(t1, 0.0), (t2, 0.8)], [FL])
-    w.arm(FR)
-    w.taper(wrist, hand, (1.8, 1.5), FR)
-    w.spike(hand, (1, -0.6), 2.4, 1.1, FR)
-    return m
+    def tails(c):
+        for base, tip, wob, ph in (((7, 36), (15, 59), 1.6, 2.0), ((4, 38), (6, 54), 1.2, 3.4)):
+            mk, t, sd = blade(c, base, tip, 4.2, "flame", wobble=wob, waves=0.8, phase=ph)
+            c.put(mk, 0, np.clip(0.9 - 0.65 * t - 0.12 * np.abs(np.clip(sd, -1, 1)), 0.1, 1))
+    return feathered("firebird", "Firebird Wings", "Feathers that run from yellow at the root to red at the tip, swept up high with two long plumes trailing.", "#ff8a1a",
+                     ["#7e1008", "#b01c08", "#dc3c0a", "#f66e12", "#fda624", "#ffd04a", "#fff0a0"], "#5c0a06", ["#4a0c08", "#7a1608", "#b02a0a", "#dc5410"],
+                     ["#b06a10", "#e09a20", "#ffc63a", "#fff0a0"],
+                     (3, 40), (8, 32), (15, 24), (24, 13),
+                     [(0.0, -38, 20, 5.0), (0.2, -8, 23, 5.2), (0.4, 28, 24, 5.2), (0.6, 58, 21, 5.2), (0.8, 80, 18, 5.0), (1.0, 96, 13, 4.4)],
+                     canvas=(48, 60), counts=(15, 12, 11, 10), v=(0.95, 0.22), cv=((1.0, 0.45), (1.0, 0.62), (1.0, 0.75)), shape="quill", jitter=0.08,
+                     extra=tails, claw=(1, -0.8))
 
 
 ALL = [seraph, fallen, skeletal, shade, royal, ironclad, pixie, rime, grove, firebird]
