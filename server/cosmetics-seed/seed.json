@@ -769,7 +769,7 @@
 			"id": "aura_cosmos",
 			"type": "aura",
 			"name": "Pixel Cosmos",
-			"description": "A pixel galaxy turns at your feet while a ringed planet and its moon orbit you, cube stars tumble round and square stars twinkle.",
+			"description": "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a small cube moon goes round with them.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
@@ -791,7 +791,7 @@
 			"id": "aura_satellite",
 			"type": "aura",
 			"name": "Satellite",
-			"description": "A little satellite built of blocks circles you on a tilted orbit, solar panels out and a light blinking, while a small probe goes the other way - both leave a dotted trail.",
+			"description": "A little satellite - a body and two solar panels, a light blinking on top - circles you on a tilted orbit and leaves a neat dotted trail.",
 			"price": 2100,
 			"status": "testing",
 			"collection": "auras",
@@ -810,14 +810,14 @@
 			"files": {}
 		},
 		{
-			"id": "aura_cranes",
+			"id": "aura_dominoes",
 			"type": "aura",
-			"name": "Paper Cranes",
-			"description": "Folded paper cranes glide round you at different heights, two each way, their wings beating.",
-			"price": 2100,
+			"name": "Dominoes",
+			"description": "A ring of dominoes stands round your feet and topples one after another - the wave runs all the way round while a second one stands them up again behind it.",
+			"price": 1950,
 			"status": "testing",
 			"collection": "auras",
-			"accent": "#ffc2d9",
+			"accent": "#35d6f2",
 			"files": {}
 		},
 		{

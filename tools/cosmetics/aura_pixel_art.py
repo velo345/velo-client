@@ -359,8 +359,22 @@ def slime_small():
     return a
 
 
+class Grey:
+    """A sprite without its colours: brightness only, the brightest pixel white - the tintable twin of a coloured sprite."""
+
+    def __init__(self, art):
+        self.art = art
+
+    def image(self):
+        px = self.art.image().copy()
+        lum = px[..., :3].max(axis=2).astype(np.float32)
+        lum = np.clip(lum * 255.0 / max(1.0, lum.max()), 0, 255).astype(np.uint8)
+        px[..., 0] = px[..., 1] = px[..., 2] = lum
+        return px
+
+
 SPRITES = [block, spark, bill_small, cash_face, planet_small, moonlet, spiral] + [lambda i=i: rune_small(i) for i in range(6)] \
-          + [lambda i=i: rune_face(i) for i in range(4)] + [slime_small, drip, splat_small]
+          + [lambda i=i: rune_face(i) for i in range(4)] + [slime_small, drip, splat_small, lambda: Grey(bill_small())]
 # sub-cells that earlier sets used and that are empty now
 CLEARED = 40
 

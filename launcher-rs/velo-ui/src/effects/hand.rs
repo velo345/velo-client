@@ -42,7 +42,7 @@ pub mod aura {
             "toxic" => Kind::TOXIC,
             "stacker" => Kind::STACKER,
             "satellite" => Kind::SATELLITE,
-            "cranes" => Kind::CRANES,
+            "dominoes" => Kind::DOMINOES,
             "isles" => Kind::ISLES,
             _ => return None,
         })

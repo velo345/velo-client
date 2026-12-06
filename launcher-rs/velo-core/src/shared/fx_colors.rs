@@ -86,7 +86,7 @@ const AURAS: [(&str, [i32; 2]); 37] = [
     ("toxic", [0xB6FF4D, 0x3FBF2E]),
     ("stacker", [0x35D6F2, 0xF7D038]),
     ("satellite", [0x7FE3FF, 0x2F6BD9]),
-    ("cranes", [0xFFFFFF, 0xFFC2D9]),
+    ("dominoes", [0x35D6F2, 0xB06BFF]),
     ("isles", [0x6CC24A, 0x3F9E3A]),
 ];
 

@@ -44,12 +44,12 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("pyjama", "Pyjama", "Bedtime: a crescent moon rocks over your head, a ring of stars twinkles round it, sleepy Zzz float up and little clouds drift at your feet - in any colour you like."),
     ("lucky", "Lucky", "LuckySMP's lucky blocks circle you and pop in showers of spinning gold coins, gold dust rising over a golden glow."),
     ("payday", "Payday", "Banknotes flutter down around you, turning over as they fall, while a few more wind round you - chunky pixel bills, nothing else."),
-    ("cosmos", "Pixel Cosmos", "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a ringed planet passes overhead."),
+    ("cosmos", "Pixel Cosmos", "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a small cube moon goes round with them."),
     ("runes", "Arcane Runes", "Four runes circle you at chest height, motes of light stream in from all around and a rune circle lights up at your feet, sign after sign."),
     ("toxic", "Toxic Slime", "Little slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles behind."),
     ("stacker", "Stacker", "Pieces of four blocks wind round you, turning in quarter steps - one after another they come apart into their blocks and snap back together."),
-    ("satellite", "Satellite", "A little satellite built of blocks circles you on a tilted orbit, solar panels out and a light blinking, while a small probe goes the other way - both leave a dotted trail."),
-    ("cranes", "Paper Cranes", "Folded paper cranes glide round you at different heights, two each way, their wings beating."),
+    ("satellite", "Satellite", "A little satellite - a body and two solar panels, a light blinking on top - circles you on a tilted orbit and leaves a neat dotted trail."),
+    ("dominoes", "Dominoes", "A ring of dominoes stands round your feet and topples one after another - the wave runs all the way round while a second one stands them up again behind it."),
     ("isles", "Sky Isles", "Tiny floating islands bob round your feet - grass on earth on a tip of stone, with trees, flowers and a boulder - and crumbs of earth fall from them."),
 ];
 

@@ -77,7 +77,7 @@ public final class AuraEffects {
 		LUCKY,
 		/** Voxel: pixel banknotes fluttering down around you and a few winding round you. */
 		PAYDAY,
-		/** Voxel: a tilted band of tiny star cubes round your waist, comets with cube tails, a small ringed planet. */
+		/** Voxel: a tilted band of tiny star cubes round your waist, comets with cube tails, a little cube moon. */
 		COSMOS,
 		/** Voxel: four runes circling you, motes streaming in, a rune circle lighting up at your feet. */
 		RUNES,
@@ -85,10 +85,10 @@ public final class AuraEffects {
 		TOXIC,
 		/** Voxel: pieces of four blocks winding round you, turning in quarter steps, coming apart and snapping together. */
 		STACKER,
-		/** Voxel: a little satellite of blocks circling you on a tilted orbit, a probe going the other way, both leaving dotted trails. */
+		/** Voxel: a little satellite - a body and two solar panels - circling you on a tilted orbit, a dotted trail behind it. */
 		SATELLITE,
-		/** Voxel: folded paper cranes gliding round you at different heights, wings beating. */
-		CRANES,
+		/** Voxel: a ring of dominoes round your feet toppling one after another, the wave running round, then standing up again behind it. */
+		DOMINOES,
 		/** Voxel: tiny floating islands with grass tops bobbing round your feet, one with a tree, crumbs falling. */
 		ISLES
 	}
@@ -144,7 +144,7 @@ public final class AuraEffects {
 	/**
 	 * The voxel auras' pixel-art sprites (tools/cosmetics/aura_pixel_art.py), in atlas order from {@link #PIXEL_SHAPES}:
 	 * a block face and a pixel glint (both tinted), a banknote, a cash bundle's face, a ringed planet, a moon, a spiral
-	 * galaxy, six runes (tinted), four rune block faces, a slime face, a drip and a puddle (tinted).
+	 * galaxy, six runes (tinted), four rune block faces, a slime face, a drip and a puddle (tinted), the banknote again in grey (tinted).
 	 */
 	public static final int PIXEL_SHAPES = 40;
 	public static final int BLOCK = 40;
@@ -159,6 +159,8 @@ public final class AuraEffects {
 	public static final int SLIME_FACE = 57;
 	public static final int DRIP = 58;
 	public static final int SPLAT = 59;
+	/** The banknote in grey, for a chosen colour. */
+	public static final int BILL_TINT = 60;
 
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
 	public static final int FLAT = 1 << 8;
@@ -440,7 +442,7 @@ public final class AuraEffects {
 			case "toxic" -> Kind.TOXIC;
 			case "stacker" -> Kind.STACKER;
 			case "satellite" -> Kind.SATELLITE;
-			case "cranes" -> Kind.CRANES;
+			case "dominoes" -> Kind.DOMINOES;
 			case "isles" -> Kind.ISLES;
 			default -> null;
 		};
@@ -486,7 +488,7 @@ public final class AuraEffects {
 			case TOXIC -> new int[] {0xB6FF4D, 0x3FBF2E};
 			case STACKER -> new int[] {0x35D6F2, 0xF7D038};
 			case SATELLITE -> new int[] {0x7FE3FF, 0x2F6BD9};
-			case CRANES -> new int[] {0xFFFFFF, 0xFFC2D9};
+			case DOMINOES -> new int[] {0x35D6F2, 0xB06BFF};
 			case ISLES -> new int[] {0x6CC24A, 0x3F9E3A};
 		};
 	}
@@ -681,7 +683,7 @@ public final class AuraEffects {
 				case CHRONO -> emitChrono(t, s, px, py, pz);
 				case PYJAMA -> emitPyjama(t, s, px, py, pz);
 				case LUCKY -> emitLucky(t, s, px, py, pz);
-				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, CRANES, ISLES -> emitVoxel(t, s, px, py, pz);
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> emitVoxel(t, s, px, py, pz);
 			}
 			for (int i = particles.size() - 1; i >= 0; i--) {
 				P p = particles.get(i);
@@ -1137,7 +1139,7 @@ public final class AuraEffects {
 				case CHRONO -> drawChrono(s, out);
 				case PYJAMA -> drawPyjama(s, out);
 				case LUCKY -> drawLucky(s, out);
-				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, CRANES, ISLES -> drawVoxel(s, out);
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxel(s, out);
 			}
 			for (P p : particles) {
 				float f = p.age / p.life;
@@ -1986,7 +1988,7 @@ public final class AuraEffects {
 						p.vz *= drag;
 					}
 				}
-				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, CRANES, ISLES -> moveVoxel(p, t, px, pz);
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> moveVoxel(p, t, px, pz);
 				default -> {
 				}
 			}
@@ -2097,7 +2099,7 @@ public final class AuraEffects {
 						out.sprite(x, y, z, p.size, color(kind, s, p.seed, p.seed, time), fade(p, 3, 2) * twinkle(p, 7), STAR);
 					}
 				}
-				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, CRANES, ISLES -> drawVoxelParticle(p, s, x, y, z, f, out);
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxelParticle(p, s, x, y, z, f, out);
 				default -> {
 				}
 			}
@@ -2979,7 +2981,6 @@ public final class AuraEffects {
 		private static final float[] STACK = {-1.5f, 0f, -0.5f, 0f, 0.5f, 0f, 1.5f, 0f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, -1f, -0.5f, 0f, -0.5f, 1f, -0.5f, 0f, 0.5f,
 				-0.5f, -1f, -0.5f, 0f, -0.5f, 1f, 0.5f, -1f, -1f, -0.5f, 0f, -0.5f, 0f, 0.5f, 1f, 0.5f};
 		private static final int[] STACK_COLORS = {0x35D6F2, 0xF7D038, 0xA85CF0, 0xF58A2C, 0x5BD65B};
-		private static final int[] CRANE_COLORS = {0xFFFFFF, 0xFFC2D9, 0xBFE3FF, 0xFFF3CC};
 		private float voxelLast;
 
 		/** One side of a box: centre + n, spanned by u (to the right, seen from outside) and v (up); darker the less it faces up. */
@@ -3047,7 +3048,7 @@ public final class AuraEffects {
 
 		/** White (a sprite's own colours) unless a colour was chosen: then a wash of it. */
 		private int wash(Settings s, float f, float hueSeed) {
-			return s.color() == 0 ? 0xFFFFFF : mix(color(kind, s, f, hueSeed, time), 0xFFFFFF, 0.3f);
+			return s.color() == 0 ? 0xFFFFFF : mix(color(kind, s, f, hueSeed, time), 0xFFFFFF, 0.1f);
 		}
 
 		private static float frac(float v) {
@@ -3161,7 +3162,7 @@ public final class AuraEffects {
 				case PAYDAY -> {
 					// Paper catching the light as it turns over.
 					float lit = 0.62f + 0.38f * Math.abs(cos(p.rot));
-					card(out, x, y, z, p.size, p.seed * TAU + p.age * 0.7f, p.rot, BILL, mix(0x000000, wash(s, 0.4f, p.seed), lit), fade(p, 5, 2.5f));
+					card(out, x, y, z, p.size, p.seed * TAU + p.age * 0.7f, p.rot, s.color() == 0 ? BILL : BILL_TINT, mix(0x000000, wash(s, 0.4f, p.seed), lit), fade(p, 5, 2.5f));
 				}
 				case RUNES -> cube(out, x, y, z, p.size, p.age * 6 + p.seed * 6, p.age * 5, BLOCK, mix(color(kind, s, f, p.seed, time), 0xFFFFFF, 0.25f), fade(p, 6, 4));
 				case TOXIC -> {
@@ -3188,7 +3189,7 @@ public final class AuraEffects {
 						float r = 0.56f * sz;
 						float y = 0.72f + 0.17f * i + 0.06f * sin(time * 2.2f + i * 1.9f);
 						float flip = 0.45f * sin(time * 2.6f + i * 2.3f);
-						card(out, r * cos(a), y, r * sin(a), PIX * sz, a + TAU / 4, flip, BILL, mix(0x000000, wash(s, 0.3f, i / 5f), 0.8f + 0.2f * cos(flip * 2)), 1f);
+						card(out, r * cos(a), y, r * sin(a), PIX * sz, a + TAU / 4, flip, s.color() == 0 ? BILL : BILL_TINT, mix(0x000000, wash(s, 0.3f, i / 5f), 0.8f + 0.2f * cos(flip * 2)), 1f);
 					}
 				}
 				case COSMOS -> {
@@ -3212,10 +3213,11 @@ public final class AuraEffects {
 							cube(out, r * cos(a), y, r * sin(a), (k == 0 ? 0.026f : 0.02f - 0.0022f * k) * sz, a, 0, BLOCK, c, 1 - k * 0.11f);
 						}
 					}
-					// The ringed planet.
-					float a = time * 0.5f;
-					float r = 0.68f * sz;
-					out.sprite(r * cos(a), 1.5f + 0.12f * sin(a * 2), r * sin(a), 0.15f * sz, wash(s, 0.3f, 0.2f), 1f, PLANET | FACING);
+					// A little cube moon going round with the band.
+					float a = time * 0.45f;
+					float r = 0.66f * sz;
+					cube(out, r * cos(a), 0.98f + 0.16f * sin(a + 0.6f) * 1.1f, r * sin(a), 0.034f * sz, time * 0.6f, 0.3f, BLOCK,
+							s.color() == 0 ? 0xD8D4EC : mix(color(kind, s, 0.3f, 0.2f, time), 0xFFFFFF, 0.5f), 1f);
 				}
 				case RUNES -> {
 					// The circle at your feet: runes lighting up one after another.
@@ -3272,69 +3274,46 @@ public final class AuraEffects {
 					}
 				}
 				case SATELLITE -> {
-					// A satellite on a tilted orbit and a small probe going the other way, each leaving a dotted trail.
-					for (int i = 0; i < 2; i++) {
-						float dir = i == 0 ? 1 : -1;
-						float a = dir * (1.25f + 0.3f * i) * time + i * 2.4f;
-						float r = (0.62f - 0.1f * i) * sz;
-						float u = (1.5f - 0.5f * i) * sz;
-						float lift = i == 0 ? 0.4f : 0.22f;
-						float mid = i == 0 ? 1.2f : 0.75f;
-						for (int k = 1; k <= 12; k++) {
-							float b = a - dir * 0.13f * k;
-							cube(out, r * cos(b), mid + lift * sin(b + 0.5f + i), r * sin(b), (0.015f - 0.0006f * k) * sz, b, 0, BLOCK, mix(0xFFFFFF, color(kind, s, k / 12f, i / 2f, time), 0.3f + 0.7f * k / 12f), 1f - k / 14f);
-						}
-						float x = r * cos(a);
-						float y = mid + lift * sin(a + 0.5f + i);
-						float z = r * sin(a);
-						float yaw = -(a + dir * TAU / 4);
-						float fx = cos(yaw);
-						float fz = -sin(yaw);
-						// the body with a dish in front
-						cube(out, x, y, z, 0.034f * u, 0.028f * u, 0.028f * u, yaw, 0, BLOCK, i == 0 ? 0xD9DEE8 : 0xE8C36A, 1f);
-						cube(out, x + fx * 0.044f * u, y, z + fz * 0.044f * u, 0.01f * u, 0.02f * u, 0.02f * u, yaw, 0, BLOCK, 0x9AA3B5, 1f);
-						// two solar panels, slowly turning to the sun
-						float tilt = 0.5f * sin(time * 0.7f + i);
-						for (int w = -1; w <= 1; w += 2) {
-							float d = w * 0.078f * u;
-							cube(out, x + d * sin(yaw) * cos(tilt), y - d * sin(tilt), z + d * cos(yaw) * cos(tilt), 0.026f * u, 0.004f * u, 0.046f * u, yaw, tilt, BLOCK,
-									s.color() == 0 ? 0x2F6BD9 : color(kind, s, 1f, 0, time), 1f);
-						}
-						// the antenna and its light, blinking
-						cube(out, x - fx * 0.014f * u, y + 0.05f * u, z - fz * 0.014f * u, 0.004f * u, 0.024f * u, 0.004f * u, yaw, 0, BLOCK, 0x9AA3B5, 1f);
-						cube(out, x - fx * 0.014f * u, y + 0.082f * u, z - fz * 0.014f * u, 0.009f * u, yaw, 0, BLOCK, frac(time * 1.4f + i * 0.5f) < 0.5f ? 0xFF3B3B : 0x5A1A1A, 1f);
+					// One satellite on a tilted circle round you, a row of evenly spaced dots fading out behind it.
+					float a = 1.2f * time;
+					float r = 0.62f * sz;
+					for (int k = 1; k <= 14; k++) {
+						float b = a - 0.115f * k;
+						cube(out, r * cos(b), 1.15f + 0.38f * sin(b), r * sin(b), 0.011f * sz, -b, 0, BLOCK, mix(0xFFFFFF, color(kind, s, k / 14f, 0, time), 0.35f + 0.65f * k / 14f),
+								1f - k / 15f);
+					}
+					float x = r * cos(a);
+					float y = 1.15f + 0.38f * sin(a);
+					float z = r * sin(a);
+					float yaw = -(a + TAU / 4);
+					float u = 1.5f * sz;
+					// the body, a light on top, and a solar panel to either side
+					cube(out, x, y, z, 0.03f * u, 0.03f * u, 0.03f * u, yaw, 0, BLOCK, 0xD9DEE8, 1f);
+					cube(out, x, y + 0.038f * u, z, 0.009f * u, yaw, 0, BLOCK, frac(time * 1.2f) < 0.5f ? 0xFF3B3B : 0x7A2222, 1f);
+					float tilt = 0.6f;
+					for (int w = -1; w <= 1; w += 2) {
+						float d = w * 0.082f * u;
+						cube(out, x + d * sin(yaw) * cos(tilt), y - d * sin(tilt), z + d * cos(yaw) * cos(tilt), 0.028f * u, 0.004f * u, 0.046f * u, yaw, tilt, BLOCK,
+								s.color() == 0 ? 0x2F6BD9 : color(kind, s, 1f, 0, time), 1f);
 					}
 				}
-				case CRANES -> {
-					// Four folded cranes gliding round you, two each way, every one at its own height.
-					for (int i = 0; i < 4; i++) {
-						float dir = i % 2 == 0 ? 1 : -1;
-						float a = dir * (0.8f + 0.08f * i) * time + i * 1.7f;
-						float r = (0.58f + 0.06f * (i % 2)) * sz;
-						float u = 1.25f * sz;
-						float x = r * cos(a);
-						float y = 0.72f + 0.34f * i + 0.07f * sin(time * 1.1f + i * 2.4f);
-						float z = r * sin(a);
-						float yaw = -(a + dir * TAU / 4);
-						float fx = cos(yaw);
-						float fz = -sin(yaw);
-						float flap = 0.15f + 0.65f * sin(time * 5.5f + i * 1.9f);
-						int paper = s.color() == 0 ? CRANE_COLORS[i] : mix(color(kind, s, i / 3f, i / 4f, time), 0xFFFFFF, 0.25f);
-						int fold = mix(paper, 0x5A6478, 0.22f);
-						// body, neck and beak, tail
-						cube(out, x, y, z, 0.045f * u, 0.016f * u, 0.02f * u, yaw, 0, BLOCK, paper, 1f);
-						cube(out, x + fx * 0.052f * u, y + 0.03f * u, z + fz * 0.052f * u, 0.012f * u, 0.03f * u, 0.01f * u, yaw, 0, BLOCK, paper, 1f);
-						cube(out, x + fx * 0.076f * u, y + 0.052f * u, z + fz * 0.076f * u, 0.016f * u, 0.008f * u, 0.008f * u, yaw, 0, BLOCK, s.color() == 0 ? 0xE5484D : fold, 1f);
-						cube(out, x - fx * 0.056f * u, y + 0.028f * u, z - fz * 0.056f * u, 0.012f * u, 0.028f * u, 0.008f * u, yaw, 0, BLOCK, fold, 1f);
-						// wings: two flat pieces a side, hinged on the back
-						for (int w = -1; w <= 1; w += 2) {
-							float tilt = -w * flap;
-							float wx = w * sin(yaw) * cos(tilt);
-							float wy = sin(flap);
-							float wz = w * cos(yaw) * cos(tilt);
-							cube(out, x + wx * 0.055f * u, y + 0.014f * u + wy * 0.035f * u, z + wz * 0.055f * u, 0.03f * u, 0.004f * u, 0.035f * u, yaw, tilt, BLOCK, paper, 1f);
-							cube(out, x + wx * 0.112f * u, y + 0.014f * u + wy * 0.092f * u, z + wz * 0.112f * u, 0.018f * u, 0.004f * u, 0.022f * u, yaw, tilt, BLOCK, fold, 1f);
-						}
+				case DOMINOES -> {
+					// Twenty-four dominoes standing in a ring round your feet. A wave runs round: each falls against the
+					// next, lies there for half a round, and is stood up again by the second wave.
+					for (int i = 0; i < 24; i++) {
+						float a = i * TAU / 24;
+						float r = 0.56f * sz;
+						float v = frac(time / 4.2f - i / 24f);
+						float tilt = 1.2f * (v < 0.5f ? ease(Math.min(1f, v / 0.05f)) : 1 - ease(Math.min(1f, (v - 0.5f) / 0.08f)));
+						float hy = 0.075f * sz;
+						float yaw = -a;
+						int c = color(kind, s, i < 12 ? i / 11f : (23 - i) / 11f, i / 24f, time);
+						float x = r * cos(a) + sin(yaw) * sin(tilt) * hy;
+						float y = 0.01f + cos(tilt) * hy;
+						float z = r * sin(a) + cos(yaw) * sin(tilt) * hy;
+						cube(out, x, y, z, 0.036f * sz, hy, 0.011f * sz, yaw, tilt, BLOCK, c, 1f);
+						// the line across its middle
+						cube(out, x, y, z, 0.037f * sz, 0.006f * sz, 0.013f * sz, yaw, tilt, BLOCK, 0xFFFFFF, 1f);
 					}
 				}
 				case ISLES -> {
