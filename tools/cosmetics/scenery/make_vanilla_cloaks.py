@@ -191,34 +191,37 @@ def crescent(t, f):
     return trim(img, cfg, t)
 
 
-def fox(t, f):
-    cfg = dict(bg=["#04120f", "#082019", "#0d3026"], band=["#7a3a10", "#d0702a"])
-    blink = (f % 48) in (20, 21, 22)
-    twitch = (f % 96) in (60, 61, 62, 63)
-    rows = ["o......o", "oo....oo", "oooooooo", "okooooko", "wwooooww", ".wwkkww.", "..wwww.."]
-    if blink:
-        rows[3] = "oOooooOo"
-    if twitch:
-        rows[0] = "o......."
-        rows[1] = "oo....o."
-        rows[2] = "ooooooo."
-        rows[1] = "oo....oo"
-        rows[0] = "o.....o."
-    sym, m = grid(rows, {"o": "#f08a2a", "O": "#b8601a", "k": "#1c1210", "w": "#fff0dc"})
+def summit(t, f):
+    cfg = dict(bg=["#04100f", "#081c1a", "#0d2a26"], band=["#1f5a4a", "#3aa07a"])
+    sym, m = grid(["...ww...", "...ww...", "..wwww..", "..wgdw..", ".wggddd.", ".ggggdd.", "ggggdddd", "gggggddd"],
+                  {"w": "#f4fbff", "g": "#9fb4c0", "d": "#5a6e7c"})
     pulse = 0.5 - 0.5 * math.cos(TAU * t)
-    img = glow(field(cfg), 9.5, 13.5, "#ffa64a", 9.5 + 1.2 * pulse, 0.24 + 0.22 * pulse)
-    img = motes(img, t, "#9cffb8", 8, 21)
-    full = stamp(img, sym, m, 2, 7, 1 + 0.05 * pulse)
-    # fine-pixel touches: ear tips darker, a glint in each eye, cheek shading
-    for x, y in ((2, 7), (17 if not twitch else 15, 7)):
-        img[y, x] = hx("#7a3a10")
-    if not blink:
-        img[13, 5] = hx("#ffffff"); img[13, 15] = hx("#ffffff")
-    img[15:17, 2] = hx("#e6d2b8"); img[15:17, 17] = hx("#e6d2b8")
+    img = glow(field(cfg), 9.5, 12, "#bfeee0", 9.5 + 1.5 * pulse, 0.24 + 0.24 * pulse)
+    img = motes(img, t, "#eafff8", 9, 17, down=True)                 # snow drifting down
+    x0, y0 = 2, 6
+    full = stamp(img, sym, m, x0, y0, 1 + 0.05 * pulse)
+    # fine-pixel touches: snow tongues running down, scree on the shaded face
+    for x, y in ((6, 14), (9, 14), (13, 14), (8, 15)):
+        img[y, x] = hx("#f4fbff")
+    for x, y in ((12, 17), (14, 19), (13, 21), (16, 20)):
+        img[y, x] = hx("#46586a")
+    for x, y in ((5, 18), (4, 20), (7, 20)):
+        img[y, x] = hx("#c9d8e0")
+    # a glint runs down the snow cap once a loop
+    s = 6 + ((t * 2) % 1) * 30
+    img[full & (YY < 13) & (np.abs(XX * 0.6 + YY - s) < 1.0)] = hx("#ffffff")
+    # two thin cloud bars slide across in front of the mountain and wrap
+    for i, (yc, ln, sp) in enumerate(((16, 5, 1), (19, 4, 2))):
+        xh = (int(round(t * 26 * sp)) + i * 11) % 26 - 4
+        for x in range(xh, xh + ln):
+            if 1 <= x < W - 1:
+                img[yc, x] = img[yc, x] * 0.25 + hx("#eaf6ff") * 0.75
+                if xh < x < xh + ln - 1:
+                    img[yc - 1, x] = img[yc - 1, x] * 0.55 + hx("#eaf6ff") * 0.45
     return trim(img, cfg, t)
 
 
-CLOAKS = {"classic_compass": compass, "classic_ember": ember, "classic_tide": tide, "classic_crescent": crescent, "classic_fox": fox}
+CLOAKS = {"classic_compass": compass, "classic_ember": ember, "classic_tide": tide, "classic_crescent": crescent, "classic_summit": summit}
 
 
 def render(name):
