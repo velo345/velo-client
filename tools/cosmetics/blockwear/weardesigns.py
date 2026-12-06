@@ -1,4 +1,4 @@
-"""The block bodywear: seven things for the head and five for the back, built the way the owner builds his own
+"""The block bodywear: seven things for the head, six for the back, five masks and two pairs of shoes, built the way the owner builds his own
 (Fast Client set): plain stepped cuboids, no flat cards, chunky pixels in a few flat colours, a detail or two.
 Diagonal things (sword, guitar) and curved ones (antlers) are pixel sprites turned into one
 cuboid per row, like his katana.
@@ -33,6 +33,8 @@ YELLOW = ["#9a6a12", "#c8921a", "#eab722", "#f8d43a", "#fde872", "#fff6b8"]
 PINK = ["#8a2a58", "#b83f74", "#dd5f92", "#f287ae", "#fab0c8", "#ffd6e2"]
 AMBER = ["#5e2414", "#8f3c18", "#bb5c1e", "#dc832c", "#f0aa48", "#fad07c"]
 SHELL = ["#1f4a30", "#2c6a3a", "#3f8a44", "#62a84e", "#8cc45e", "#b8dc84"]
+GLASS = ["#0c1a14", "#12281e", "#1a3a2a", "#27563c", "#3c7a54", "#62a67a"]
+TAN = ["#6b4320", "#8f5c2a", "#b47a38", "#d1994c", "#e6b96a", "#f5d894"]
 SKY = ["#1f4a8a", "#2c68b4", "#3f8ad6", "#62aaea", "#94c8f6", "#c8e4ff"]
 
 
@@ -420,5 +422,248 @@ def turtle_shell():
     return m
 
 
+# ============================================================ masks
+# Masks stay on the face under a helmet (the game only moves hats and ears onto it): the face of a mask is 0.6 or
+# more thick and starts at z = -4.6, so it reads in front of a helmet's 5 px too; straps stay inside it (4.95).
+
+def strap(m, mat, y0, y1, v=0.4, front=-4.6, name="strap"):
+    """A band round the sides and the back of the head, from the mask to behind."""
+    m.cube((4.6, y0, front), (4.95, y1, 4.6), F(mat, v), mirror=True, skip=("west",), name=name + "_side")
+    m.cube((-4.95, y0, 4.6), (4.95, y1, 4.95), F(mat, v), skip=("north",), name=name + "_back")
+
+
+def bandana():
+    CLOTH, DOT = 0, 1
+    m = WearModel("bandana", "Bandana", "mask", "head", mats(RED, WHITE), tint=[CLOTH], price=700, accent="#d83a34",
+                  description="A dotted bandana over nose and mouth, knotted at the back.")
+
+    def dots(c):
+        c.put(R(c, 0, -1, 0, 0), CLOTH, 0.3)
+        for row, y in enumerate(range(1, c.h - 1, 2)):
+            for x in range(1 + (row % 2) * 2, c.w - 1, 4):
+                c.put(c.rect(x, y, x + 1, y + 1), DOT, 0.8)
+    m.cube((-4.95, 1.25, -5.3), (4.95, 4.25, -4.6), F(CLOTH, 0.5, north=dots), name="front")
+    m.cube((-3.25, 0.6, -5.3), (3.25, 1.25, -4.6), F(CLOTH, 0.44, north=lambda c: c.put(R(c, 0, -1, 0, 0), CLOTH, 0.3)), skip=("up",), name="drape")
+    m.cube((-1.5, 0.1, -5.3), (1.5, 0.6, -4.6), F(CLOTH, 0.4, north=lambda c: c.put(R(c, 2, 0, -2, 1), DOT, 0.8)), skip=("up",), name="tip")
+    strap(m, CLOTH, 2.25, 4.25, 0.44, name="band")
+    m.cube((-1.0, 2.25, 4.95), (1.0, 4.25, 5.75), F(CLOTH, 0.56), skip=("north",), name="knot")
+    m.cube((-2.25, 0.4, 4.95), (-0.75, 2.25, 5.5), F(CLOTH, 0.46, south=lambda c: c.put(c.rect(1, 1, 2, 2), DOT, 0.8)), skip=("north",), name="tail_l")
+    m.cube((0.75, 0.9, 4.95), (2.0, 2.25, 5.5), F(CLOTH, 0.42), skip=("north",), name="tail_r")
+    return m
+
+
+def hockey_mask():
+    PLATE, MARK, HOLE, BAND = 0, 1, 2, 3
+    m = WearModel("hockey_mask", "Hockey Mask", "mask", "head", mats(WHITE, RED, IRON, BLACK), tint=[PLATE], price=900, accent="#e8eaf0",
+                  description="A hard white goalie mask with red marks, air holes and open eyes.")
+
+    def brow(c):
+        for k in range(3):                          # a red wedge pointing down between the eyes
+            c.put(c.rect(c.w // 2 - 3 + k, k * 2, c.w // 2 + 3 - k, k * 2 + 2), MARK, 0.5)
+        for x in (3, c.w - 4):
+            c.put(c.rect(x, 2, x + 1, 3), HOLE, 0.2)
+
+    def lower(c):
+        for x in (1, 2):                            # one red slash on each cheek
+            c.put(c.rect(x, 0, x + 2, 1), MARK, 0.5), c.put(c.rect(c.w - x - 2, 0, c.w - x, 1), MARK, 0.5)
+        c.put(c.rect(2, 1, 5, 2), MARK, 0.5), c.put(c.rect(c.w - 5, 1, c.w - 2, 2), MARK, 0.5)
+        for y in (2, 4):
+            for x in range(5 + (y // 2 % 2), c.w - 5, 2):
+                c.put(c.rect(x, y, x + 1, y + 1), HOLE, 0.2)
+    m.cube((-3.0, 7.0, -5.3), (3.0, 7.9, -4.6), F(PLATE, 0.6), skip=("down",), name="crown")
+    m.cube((-4.0, 4.5, -5.3), (4.0, 7.0, -4.6), F(PLATE, 0.66, north=brow), name="brow")
+    m.cube((-1.0, 3.0, -5.3), (1.0, 4.5, -4.6), F(PLATE, 0.66), skip=("up", "down"), name="bridge")
+    m.cube((3.0, 3.0, -5.3), (4.0, 4.5, -4.6), F(PLATE, 0.62), mirror=True, skip=("up", "down"), name="temple")
+    m.cube((-4.0, 0.75, -5.3), (4.0, 3.0, -4.6), F(PLATE, 0.66, north=lower), name="lower")
+    m.cube((-2.5, 0.1, -5.3), (2.5, 0.75, -4.6), F(PLATE, 0.56), skip=("up",), name="chin")
+    m.cube((-0.75, 1.75, -5.8), (0.75, 3.5, -5.3), F(PLATE, 0.74), skip=("south",), name="nose")
+    m.cube((4.0, 4.5, -4.95), (4.6, 6.0, -4.6), F(BAND, 0.4), mirror=True, skip=("west",), name="clip")
+    strap(m, BAND, 4.5, 6.0)
+    return m
+
+
+def plague_doctor():
+    HIDE, BRASS, GLASSM, DARK = 0, 1, 2, 3
+    m = WearModel("plague_doctor", "Plague Doctor", "mask", "head", mats(LEATHER, GOLD, SKY, BLACK), tint=[HIDE], price=1200, accent="#7c482a",
+                  description="A leather beak mask with round brass goggles.")
+
+    def stitched(c):
+        for y in range(1, c.h - 1, 2):
+            c.put(c.rect(c.w // 2 - 1, y, c.w // 2 + 1, y + 1), HIDE, 0.62)
+        c.put(R(c, 0, 0, 0, 1), HIDE, 0.2), c.put(R(c, 0, -1, 0, 0), HIDE, 0.2)
+
+    def lens(c):
+        c.put(c.rect(0, 0, c.w, c.h), BRASS, 0.5)
+        c.put(c.rect(1, 1, c.w - 1, c.h - 1), GLASSM, 0.12)
+        c.put(c.rect(1, 1, 3, 2), GLASSM, 0.7), c.put(c.rect(1, 2, 2, 3), GLASSM, 0.7)
+    m.cube((-4.0, 0.5, -5.2), (4.0, 7.75, -4.6), F(HIDE, 0.3, north=stitched), name="face")
+    m.cube((1.0, 3.75, -5.9), (3.5, 6.25, -5.2), F(BRASS, 0.42, north=lens), mirror=True, skip=("south",), name="goggle")
+    seam = lambda c, f: c.put(R(c, 0, -1, 0, 0), HIDE, 0.26)
+    m.cube((-1.5, 0.75, -6.75), (1.5, 3.75, -5.2), F(HIDE, 0.5, sides=seam), skip=("south",), name="beak_1")
+    m.cube((-1.25, 0.5, -8.25), (1.25, 3.0, -6.75), F(HIDE, 0.56, sides=seam,
+           east=lambda c: c.put(c.rect(1, 1, 2, 2), DARK, 0.2), west=lambda c: c.put(c.rect(c.w - 2, 1, c.w - 1, 2), DARK, 0.2)), skip=("south",), name="beak_2")
+    m.cube((-1.0, 0.25, -9.5), (1.0, 2.25, -8.25), F(HIDE, 0.62, sides=seam), skip=("south",), name="beak_3")
+    m.cube((-0.5, 0.0, -10.5), (0.5, 1.25, -9.5), F(HIDE, 0.7), skip=("south",), name="beak_tip")
+    m.cube((4.0, 4.25, -4.95), (4.6, 5.75, -4.6), F(DARK, 0.4), mirror=True, skip=("west",), name="clip")
+    strap(m, DARK, 4.25, 5.75)
+    return m
+
+
+def skull_mask():
+    BONEM, DARK = 0, 1
+    m = WearModel("skull_mask", "Skull Mask", "mask", "head", mats(BONE, BLACK), tint=[BONEM], price=950, accent="#ddcda8",
+                  description="A bone half-mask: bared teeth, cheekbones and a hollow nose.")
+
+    def jaw(c):
+        c.put(R(c, 0, -1, 0, 0), BONEM, 0.4)
+        mid = c.w // 2
+        c.put(c.rect(mid - 1, 0, mid + 1, 2), DARK, 0.15)             # the nose hollow
+        c.put(c.rect(mid - 2, 1, mid + 2, 2), DARK, 0.15)
+        for x in (1, c.w - 4):                                        # cracks
+            c.put(c.rect(x, 1, x + 3, 2), BONEM, 0.36)
+
+    def teeth(c):
+        c.put(c.rect(0, 0, c.w, c.h), BONEM, 0.86)
+        c.put(R(c, 0, c.h // 2 - 0, 0, c.h // 2 + 1), DARK, 0.15) if c.h > 2 else None
+        for x in range(1, c.w, 2):
+            c.put(c.rect(x, 0, x + 1, c.h), DARK, 0.2)
+    m.cube((-4.95, 0.25, -5.3), (4.95, 3.75, -4.6), F(BONEM, 0.56, north=jaw), name="jaw")
+    m.cube((-3.25, 0.5, -5.8), (3.25, 2.0, -5.3), F(BONEM, 0.7, north=teeth), skip=("south",), name="teeth")
+    m.cube((2.25, 2.5, -5.8), (4.95, 3.75, -5.3), F(BONEM, 0.74), mirror=True, skip=("south",), name="cheekbone")
+    m.cube((4.6, 0.25, -4.6), (4.95, 3.0, -1.5), F(BONEM, 0.5), mirror=True, skip=("west", "north"), name="hinge")
+    strap(m, DARK, 2.0, 3.0, front=-1.5)
+    return m
+
+
+def welding_mask():
+    SHELLM, FRAME, GLASSM, BAND = 0, 1, 2, 3
+    m = WearModel("welding_mask", "Welding Mask", "mask", "head", mats(IRON, STEEL, GLASS, BLACK), tint=[SHELLM], price=1000, accent="#454956",
+                  description="A flip-down welding shield with a dark glass window.")
+
+    def window(c):
+        c.put(c.rect(0, 0, c.w, c.h), FRAME, 0.55)
+        c.put(c.rect(1, 1, c.w - 1, c.h - 1), GLASSM, 0.2)
+        c.put(c.rect(2, 1, 5, 2), GLASSM, 0.75), c.put(c.rect(2, 2, 3, 3), GLASSM, 0.75)
+
+    def shield(c):
+        c.put(R(c, 0, 0, 0, 1), SHELLM, 0.78), c.put(R(c, 0, -1, 0, 0), SHELLM, 0.3)
+        for x in (1, c.w - 2):
+            c.put(c.rect(x, 2, x + 1, 3), FRAME, 0.7), c.put(c.rect(x, c.h - 3, x + 1, c.h - 2), FRAME, 0.7)
+
+    def bolt(c):
+        c.put(c.rect(c.w // 2 - 1, c.h // 2 - 2, c.w // 2 + 1, c.h // 2), FRAME, 0.75)
+    m.cube((-4.25, 0.75, -5.6), (4.25, 8.0, -4.8), F(SHELLM, 0.56, north=shield), name="shield")
+    m.cube((-3.0, 0.1, -5.6), (3.0, 0.75, -4.8), F(SHELLM, 0.48), skip=("up",), name="chin")
+    m.cube((-2.75, 3.25, -6.1), (2.75, 5.75, -5.6), F(FRAME, 0.45, north=window), skip=("south",), name="window")
+    m.cube((4.25, 0.75, -5.6), (4.95, 7.5, -2.0), F(SHELLM, 0.5, east=bolt, west=bolt), mirror=True, skip=("west",), name="wing")
+    strap(m, BAND, 5.0, 6.25, front=-2.0)
+    return m
+
+
+# ============================================================ feet
+# Shoes are built on the right leg (x -0.1..3.9, the foot's sole at y = -24) and mirrored for the left one. They
+# reach 2.6 px out from the leg's middle (over the pants layer and leggings), 2.3 on the inside; armor boots hide them.
+FOOT, LEG_X = -24.0, 1.9
+
+
+def court_sneakers():
+    UPPER, TAB, SOLE = 0, 1, 2
+    m = WearModel("court_sneakers", "Court Sneakers", "feet", "rightLeg", mats(WHITE, RED, WHITE), tint=[TAB], price=800, accent="#d83a34",
+                  mirror="leftLeg", description="Clean white low-tops with a coloured stripe and heel tab.")
+    x0, x1 = LEG_X - 2.3, LEG_X + 2.6
+
+    def side(c, f):
+        if f in ("east", "west"):                   # two slanted bars in the middle of each side
+            for k in (0, 3):
+                x = c.w // 2 - 2 + k
+                c.put(c.rect(x, 1, x + 2, 3), TAB, 0.5)
+                c.put(c.rect(x + (1 if f == "west" else -1), 3, x + 2 + (1 if f == "west" else -1), 4), TAB, 0.5)
+        if f == "south":
+            c.put(c.rect(c.w // 2 - 2, 0, c.w // 2 + 2, 3), TAB, 0.5)
+        c.put(R(c, 0, 0, 0, 1), UPPER, 0.5)
+
+    def laces(c):
+        for y in range(0, c.h, 2):
+            c.put(c.rect(0, y, c.w, y + 1), UPPER, 0.95)
+    m.cube((x0, FOOT - 0.4, -4.25), (x1, FOOT + 0.6, 2.6), F(SOLE, 0.9, bottom=-0.5, sides=lambda c, f: c.put(R(c, 0, -1, 0, 0), SOLE, 0.45)), name="sole")
+    m.cube((x0, FOOT + 0.6, -2.4), (x1, FOOT + 2.75, 2.6), F(UPPER, 0.7, sides=side), skip=("down",), name="heel")
+    m.cube((x0, FOOT + 0.6, -4.25), (x1, FOOT + 1.85, -2.4), F(UPPER, 0.74, north=lambda c: c.put(R(c, 0, 0, 0, 1), UPPER, 0.9)), skip=("down", "south"), name="toe")
+    m.cube((LEG_X - 1.25, FOOT + 1.85, -3.6), (LEG_X + 1.25, FOOT + 2.4, -2.4), F(UPPER, 0.5, up=laces), skip=("down", "south"), name="laces")
+    return m
+
+
+def work_boots():
+    HIDE, DARK, LACE, SOLE = 0, 1, 2, 3
+    m = WearModel("work_boots", "Work Boots", "feet", "rightLeg", mats(TAN, LEATHER, STRAW, BLACK), tint=[HIDE], price=900, accent="#d1994c",
+                  mirror="leftLeg", description="Sturdy tan leather boots with a padded collar and a thick sole.")
+    x0, x1 = LEG_X - 2.3, LEG_X + 2.6
+
+    def laced(c):
+        mid = c.w // 2
+        c.put(c.rect(mid - 2, 0, mid + 2, c.h), HIDE, 0.3)
+        for y in range(1, c.h, 2):
+            c.put(c.rect(mid - 2, y, mid + 2, y + 1), LACE, 0.7)
+
+    def stitch(c, f):
+        c.put(R(c, 0, -1, 0, 0), HIDE, 0.34)
+    m.cube((x0, FOOT - 0.4, -4.3), (x1, FOOT + 0.75, 2.7), F(SOLE, 0.3, bottom=-0.1, sides=lambda c, f: c.put(R(c, 0, 0, 0, 1), SOLE, 0.62)), name="sole")
+    m.cube((x0, FOOT + 0.75, -2.45), (x1, FOOT + 5.0, 2.6), F(HIDE, 0.5, sides=stitch, north=laced), skip=("down",), name="shaft")
+    m.cube((x0, FOOT + 0.75, -4.25), (x1, FOOT + 2.5, -2.45), F(HIDE, 0.56, sides=stitch,
+           up=lambda c: (c.put(c.rect(c.w // 2 - 2, c.h - 2, c.w // 2 + 2, c.h), HIDE, 0.3), c.put(c.rect(c.w // 2 - 2, c.h - 1, c.w // 2 + 2, c.h), LACE, 0.7))),
+           skip=("down", "south"), name="toe")
+    m.cube((x0, FOOT + 5.0, -2.6), (x1 + 0.1, FOOT + 5.9, 2.7), F(DARK, 0.42), skip=("down",), name="collar")
+    return m
+
+
+# ============================================================ the Velo backpack
+# The logo as a pixel patch (from Logo.png, 18 x 14): two strokes on the left, the arrow, the right stroke.
+VELO_LOGO = ["######.......#.###",
+             ".######...####.###",
+             ".....###.#####.##.",
+             "..##..##..###.###.",
+             "...##.##.###.##...",
+             "...###.#.##.###...",
+             "....##..###.##....",
+             "....##.###.###....",
+             ".....#.##.###.....",
+             "......###.###.....",
+             "......######......",
+             ".......####.......",
+             ".......####.......",
+             "........##........"]
+
+
+def velo_backpack():
+    BODYM, TRIM, PATCH, BASE = 0, 1, 2, 3
+    m = WearModel("velo_backpack", "Velo Backpack", "back", "body", mats(BLACK, RED, WHITE, IRON), tint=[BODYM], price=1100, accent="#d83a34",
+                  description="A sturdy backpack with the Velo logo on a white patch - recolour the bag, the logo stays.")
+
+    def logo(c):
+        c.put(c.rect(0, 0, c.w, c.h), TRIM, 0.3)
+        c.put(c.rect(1, 1, c.w - 1, c.h - 1), PATCH, 0.9)
+        ox, oy = (c.w - 18) // 2, (c.h - 14) // 2
+        for y, row in enumerate(VELO_LOGO):
+            for x, ch in enumerate(row):
+                if ch == "#":
+                    c.put(c.rect(ox + x, oy + y, ox + x + 1, oy + y + 1), TRIM, 0.62 - 0.02 * y)
+
+    def piping(c, f):
+        c.put(R(c, 0, -1, 0, 0), TRIM, 0.5)
+
+    def zip_(c):
+        c.put(R(c, 0, -1, 0, 0), TRIM, 0.5)
+        c.put(R(c, 2, -3, -2, -2), BASE, 0.2)
+        c.put(R(c, -4, -3, -3, -1), PATCH, 0.85)
+    m.cube((-4.0, -11.0, 2.3), (4.0, -2.3, 6.0), F(BODYM, 0.5), skip=("north", "up", "down"), name="main")
+    m.cube((-4.25, -11.75, 2.3), (4.25, -10.25, 6.35), F(BASE, 0.3, sides=lambda c, f: c.put(R(c, 0, 0, 0, 1), BASE, 0.6)), skip=("north",), name="base")
+    m.cube((-4.25, -4.25, 2.3), (4.25, -1.9, 6.5), F(BODYM, 0.6, sides=piping, south=zip_), skip=("north",), name="lid")
+    m.cube((-2.75, -9.25, 6.0), (2.75, -4.75, 6.5), F(PATCH, 0.8, south=logo), skip=("north",), name="logo", chunk=0.25)
+    m.cube((4.0, -10.25, 3.1), (5.2, -6.0, 5.5), F(BODYM, 0.42, sides=lambda c, f: c.put(R(c, 0, 0, 0, 1), TRIM, 0.5)), mirror=True, skip=("west",), name="pocket")
+    m.cube((-1.75, -1.9, 3.75), (-1.25, -1.45, 4.5), F(BASE, 0.4), mirror=True, skip=("down",), name="handle_post")
+    m.cube((-1.75, -1.45, 3.75), (1.75, -1.05, 4.5), F(BASE, 0.5), name="handle")
+    return m
+
+
 ALL = [viking_helmet, flower_crown, pirate_hat, straw_hat, propeller_cap, antlers, miner_helmet,
-       greatsword, guitar, knight_shield, hunters_quiver, turtle_shell]
+       greatsword, guitar, knight_shield, hunters_quiver, turtle_shell,
+       bandana, hockey_mask, plague_doctor, skull_mask, welding_mask, court_sneakers, work_boots, velo_backpack]

@@ -1,0 +1,10 @@
+{
+ "slot": "mask",
+ "name": "Skull Mask",
+ "price": 950,
+ "accent": "#ddcda8",
+ "description": "A bone half-mask: bared teeth, cheekbones and a hollow nose.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

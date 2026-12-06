@@ -16,7 +16,7 @@ use std::sync::Mutex;
 
 pub const ITEM_PREFIX: &str = "wear_";
 pub const SLOTS: [&str; 8] = ["head", "ears", "face", "mask", "neck", "wrist", "feet", "back"];
-pub const SLOT_NAMES: [&str; 8] = ["Hats", "Ears", "Glasses", "Masks", "Neck", "Watches", "Shoes", "Back"];
+pub const SLOT_NAMES: [&str; 8] = ["Hats", "Ears", "Glasses", "Masks", "Neck", "Hands", "Shoes", "Back"];
 /// Each slot's tab icon (`Icons`).
 pub const SLOT_ICONS: [&str; 8] = ["hat", "ears", "glasses", "mask", "necklace", "watch", "shoe", "backpack"];
 pub const MAX_OFFSET: i32 = 8;

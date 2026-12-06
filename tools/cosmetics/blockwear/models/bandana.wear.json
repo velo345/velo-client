@@ -1,0 +1,9 @@
+{
+	"name": "Bandana",
+	"slot": "mask",
+	"bone": "head",
+	"tint": true,
+	"price": 700,
+	"accent": "#d83a34",
+	"description": "A dotted bandana over nose and mouth, knotted at the back."
+}

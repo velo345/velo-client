@@ -1,0 +1,10 @@
+{
+ "slot": "feet",
+ "name": "Work Boots",
+ "price": 900,
+ "accent": "#d1994c",
+ "description": "Sturdy tan leather boots with a padded collar and a thick sole.",
+ "bone": "rightLeg",
+ "mirror": "leftLeg",
+ "tint": true
+}

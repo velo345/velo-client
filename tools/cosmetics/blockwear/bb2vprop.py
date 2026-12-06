@@ -3,13 +3,15 @@
 
     python3 tools/cosmetics/blockwear/bb2vprop.py tools/cosmetics/blockwear/models/<id>.bbmodel [more.bbmodel ...]
 
-Writes server/cosmetics-seed/wear/<id>.vprop, <id>.png, <id>_mask.png (when it can be recoloured) and <id>.json
+Writes server/cosmetics-seed/wear/<id>.vprop (shoes: also <id>_l.vprop, the mirror image for the left leg), <id>.png,
+<id>_mask.png (when it can be recoloured) and <id>.json
 (what tools/cosmetics/make_wear.py reads). The picture <id>_preview.png and the seed entry come from
 make_blockwear.py (--no-models keeps the .bbmodel files as edited in Blockbench).
 
 What the model needs (make_blockwear.py writes exactly this, and it survives editing in Blockbench):
   - the wearer faces north and stands on y = 0 (neck at y = 24); the locked "wearer" group is only there to model against
-  - one top-level group named after the bone the item rides on: head or body (rightArm, leftArm, rightLeg, leftLeg work too)
+  - one top-level group named after the bone the item rides on: head or body (rightArm, leftArm, rightLeg, leftLeg work too);
+    shoes are modelled on the right leg only ("mirror": "leftLeg" in <id>.wear.json gives the left one)
   - one texture (64, 128 or 256 px, 4 texels per skin pixel)
   - next to it <id>.wear.json (name, slot, price, accent, description) and, for recolourable items, <id>_mask.png:
     white where a colour pick repaints, laid out like the texture
@@ -140,13 +142,15 @@ def build(path):
     info = json.loads(path.with_name(id + ".wear.json").read_text())
     bone, verts, tris, texture = convert(path)
     write_vprop(OUT / f"{id}.vprop", verts, tris)
+    if info.get("mirror"):
+        write_vprop(OUT / f"{id}_l.vprop", verts * (-1, 1, 1, -1, 1, 1, 1, 1), tris[:, ::-1])
     export_texture(texture, OUT / f"{id}.png")
     mask_path = path.with_name(id + "_mask.png")
     tint = bool(info.get("tint")) and mask_path.exists()
     if tint:
         export_mask(mask_path, texture, OUT / f"{id}_mask.png")
     meta = {"slot": info["slot"], "name": info["name"], "price": info.get("price", 1200), "accent": info.get("accent", "#ffffff"),
-            "description": info.get("description", ""), "bone": bone, "mirror": None, "tint": tint}
+            "description": info.get("description", ""), "bone": bone, "mirror": info.get("mirror"), "tint": tint}
     (OUT / f"{id}.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
     return id, meta, len(tris) // 2
 

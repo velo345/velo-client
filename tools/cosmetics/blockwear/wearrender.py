@@ -89,14 +89,14 @@ def skin_part(mesh, lo, w, h, d, u, v, grow=0.0):
               "left": r(u + d + w, v + d, d, h), "back": r(u + d + w + d, v + d, w, h)})
 
 
-def player(skin, slim=True, armor=False):
+def player(skin, slim=True, armor=False, boots=True):
     """The wearer as meshes: the skin with its outer layer, and (armor) the vanilla armor boxes in diamond colours."""
     m = Mesh(skin)
     a = 3 if slim else 4
     for (lo, w, h, d, u, v), (ou, ov), grow in (
             (((-4, -8, -4), 8, 8, 8, 0, 0), (32, 0), 0.5), (((-4, 0, -2), 8, 12, 4, 16, 16), (16, 32), 0.25),
             (((-4 - a, 0, -2), a, 12, 4, 40, 16), (40, 32), 0.25), (((4, 0, -2), a, 12, 4, 32, 48), (48, 48), 0.25),
-            (((-4, 12, -2), 4, 12, 4, 0, 16), (0, 32), 0.25), (((0, 12, -2), 4, 12, 4, 16, 48), (0, 48), 0.25)):
+            (((-3.9, 12, -2), 4, 12, 4, 0, 16), (0, 32), 0.25), (((-0.1, 12, -2), 4, 12, 4, 16, 48), (0, 48), 0.25)):
         skin_part(m, lo, w, h, d, u, v)
         skin_part(m, lo, w, h, d, ou, ov, grow)
     out = [m.arrays()]
@@ -110,7 +110,8 @@ def player(skin, slim=True, armor=False):
         am.box(*ARM_ARMOR[0], c(0))
         am.box(*ARM_ARMOR[1], c(0))
         am.box((-4.5, 11.5, -2.5), (4.5, 21, 2.5), c(2))
-        am.box((-5, 19.5, -3), (5, 24.2, 3), c(1))
+        if boots:
+            am.box((-5, 19.5, -3), (5, 24.2, 3), c(1))
         out.append(am.arrays())
     return out
 
@@ -122,6 +123,9 @@ def stand(bone):
     if bone == "head":
         m.box(*HEAD, c(0))
         m.box((-4, 0, -2), (4, 3, 2), c(1))
+    elif bone in BONE_AT:
+        m.box((-3.9, 14, -2), (0.1, 24, 2), c(0))
+        m.box((-0.1, 14, -2), (3.9, 24, 2), c(1))
     else:
         m.box(*BODY, c(0))
         m.box(*HEAD, c(2))
@@ -181,13 +185,32 @@ def draw(meshes, size=(360, 360), yaw=0.0, pitch=8.0, zoom=11.0, centre=(0.0, 4.
     return img, Image.fromarray((alpha * 255).astype(np.uint8), "L").resize(size, Image.BOX)
 
 
-def item(folder, id, fitted_slot=None):
-    """The finished item as a mesh (fitted_slot: as it sits over a helmet)."""
-    verts, tris = load(Path(folder) / f"{id}.vprop")
+# where a bone's own space starts in the wearer's (the legs' pivots; head and body start at the neck)
+BONE_AT = {"rightLeg": (-1.9, 12.0, 0.0), "leftLeg": (1.9, 12.0, 0.0)}
+
+
+def placed(verts, bone):
+    v = verts.copy()
+    v[:, :3] += BONE_AT.get(bone, (0.0, 0.0, 0.0))
+    return v
+
+
+def item(folder, id, fitted_slot=None, bone=None, left=False):
+    """The finished item as a mesh in the wearer's space (fitted_slot: as it sits over a helmet; left: the mirrored
+    file of a pair of shoes)."""
+    verts, tris = load(Path(folder) / (f"{id}_l.vprop" if left else f"{id}.vprop"))
     if fitted_slot:
         verts = helmet_fit(verts, fitted_slot)
     tex = np.array(Image.open(Path(folder) / f"{id}.png").convert("RGBA"), float)
-    return verts, tris, tex
+    return placed(verts, bone), tris, tex
+
+
+def worn(folder, id, meta, fitted=False):
+    """Everything the game draws for the item: one mesh, or the right and the left shoe."""
+    out = [item(folder, id, meta["slot"] if fitted and meta["slot"] in ("head", "ears") else None, meta["bone"])]
+    if meta.get("mirror"):
+        out.append(item(folder, id, None, meta["mirror"], left=True))
+    return out
 
 
 # ---- fit check
@@ -235,6 +258,10 @@ def fit(verts, tris, slot, bone):
     nothing may reach into the shoulders, bare or armored (looking far up or down is reported only: the bare head
     itself dips into the shoulders there). Over a helmet the game stretches hats onto it - what ends up inside the
     helmet is simply hidden, a hat that is mostly hidden is wrong.
+    Masks stay where they are under a helmet: their face must still show in front of it, the bare head must turn
+    freely and nod straight up and down without the mask reaching the body (what its chin does to shoulder armor
+    when turned is reported only - a helmet's own box sits in it too).
+    Shoes (right leg's space): around the foot they cover the pants layer, they stay off the other shoe and the ground.
     Back items: nothing inside the body or the arms, nothing visible that a chestplate or arm armor would cut
     through, and the head - bare or in a helmet - must turn freely; what the head sweeps when looking far up or
     down is reported only."""
@@ -243,7 +270,47 @@ def fit(verts, tris, slot, bone):
     lo, hi = verts[:, :3].min(0), verts[:, :3].max(0)
     out["size"] = [round(float(v), 1) for v in (hi - lo)]
     pc = lambda m: round(float(m.mean()) * 100, 1)
-    if bone == "head":
+    if slot == "feet":
+        # bone space of the right leg: the leg is x -2..2 (its inside at +2), y 0..12, z -2..2; the other leg starts at x = 1.8
+        leg, pants, leggings = ((-2, 0, -2), (2, 12, 2)), ((-2.25, -0.25, -2.25), (2.25, 12.25, 2.25)), ((-2.5, -0.5, -2.5), (2.5, 9.0, 2.5))
+        out["in_leg"] = pc(inside(p, leg))
+        out["past_the_other_leg"] = round(float(hi[0] - 1.9), 2)
+        out["under_the_ground"] = round(float(hi[1] - 12), 2)
+        out["flicker"] = coplanar(verts, tris, leg) + coplanar(verts, tris, pants) + coplanar(verts, tris, leggings)
+        # what sticks out of the pants layer must cover it: the shoe's outline around the foot
+        foot = verts[verts[:, 1] > 11.0]
+        out["covers_pants"] = bool(foot[:, 0].min() <= -2.3 and foot[:, 2].min() <= -2.3 and foot[:, 2].max() >= 2.3)
+        if not out["covers_pants"]:
+            bad.append("the pants layer shows through")
+        if out["past_the_other_leg"] > 0.45:
+            bad.append("reaches into the other shoe")
+        if out["under_the_ground"] > 0.6:
+            bad.append("too far under the ground")
+    elif slot == "mask":
+        # masks stay where they are under a helmet (HelmetFit moves hats and ears only): the face must still read
+        out["hidden_in_head"] = pc(inside(p, HEAD))
+        front = p[p[:, 2] < -4.0]
+        out["in_front_of_helmet"] = pc(~inside(front, HELMET)) if len(front) else 0.0
+        out["hidden_in_helmet"] = pc(inside(p, HELMET))
+        out["flicker"] = coplanar(verts, tris, HEAD) + coplanar(verts, tris, HAT_LAYER) + coplanar(verts, tris, HELMET)
+        # what a helmet's own box does to the shoulders is the game's business: only what reaches beyond it counts
+        beyond = p[~inside(p, HELMET)]
+        turn = armored = nod = 0.0
+        share = lambda q, boxes: float(np.any([inside(q, b) for b in boxes], axis=0).sum()) * 100 / len(p)
+        for yaw in (0, 30, 60, 90):
+            q = rotate_head(beyond, yaw, 0)
+            turn = max(turn, share(q, (BODY, *ARMS)))
+            armored = max(armored, share(q, (CHEST, *ARM_ARMOR)))
+        for pitch in (-60, -35, 35, 60):     # straight up and down only: turned and nodding the bare head is in the shoulder itself
+            nod = max(nod, share(rotate_head(beyond, 0, pitch), (BODY, *ARMS)))
+        out["in_shoulders_turning"], out["in_shoulder_armor_turning"], out["in_body_nodding"] = round(turn, 1), round(armored, 1), round(nod, 1)
+        if out["in_front_of_helmet"] < 35:
+            bad.append("a helmet hides the face of it")
+        if turn > 0.3:
+            bad.append("reaches into the shoulders")
+        if nod > 0.3:
+            bad.append("dips into the body when nodding")
+    elif bone == "head":
         out["hidden_in_head"] = pc(inside(p, HEAD))
         fitted = helmet_fit(verts, slot)
         ph = samples(fitted, tris)

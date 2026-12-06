@@ -1,0 +1,10 @@
+{
+ "slot": "feet",
+ "name": "Court Sneakers",
+ "price": 800,
+ "accent": "#d83a34",
+ "description": "Clean white low-tops with a coloured stripe and heel tab.",
+ "bone": "rightLeg",
+ "mirror": "leftLeg",
+ "tint": true
+}
