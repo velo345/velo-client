@@ -145,6 +145,25 @@ def bitmap(rows, cell, colour):
     return np.broadcast_to(colour, a.shape + (3,)), a
 
 
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def around(U, centre):
+    """Signed distance round the head (the band is 40 px round) from a centre."""
+    return (U - centre + 20) % 40 - 20
+
+
+def pulse(U, f, laps=1, width=3.0, phase=0.0):
+    """A soft light running round the band: `laps` times per loop, so the loop has no jump."""
+    return np.exp(-around(U, (40 * (f / N * laps + phase)) % 40) ** 2 / (2 * width ** 2))
+
+
+def mix(img, colour, amount):
+    return img * (1 - amount[:, :, None]) + colour * amount[:, :, None]
+
+
 def plain(k, colour, line=None, top=0.16):
     """A band in one colour, a little lighter along its upper edge, a fine line near both edges if wanted."""
     U, V = grid(k)
@@ -159,12 +178,27 @@ def plain(k, colour, line=None, top=0.16):
 
 def velo(f):
     fr = Frame(4)
-    fr.pano = plain(4, rgb("#141418"), rgb("#b81c2a"))
+    U, V = grid(4)
+    img = plain(4, rgb("#141418"), None)
+    # two red light lines run round the band all the time (one lap per loop each way), the band itself breathes a little
+    for v, laps in ((0.42, 1), (2.58, -1)):
+        line = np.abs(V - v) < 0.09
+        glow = np.exp(-(V - v) ** 2 / 0.05)
+        lit = 0.25 + 1.2 * pulse(U, f, laps, 4.0) + 0.9 * pulse(U, f, laps, 2.0, 0.5)
+        img = mix(img, rgb("#ff3040"), np.clip(glow * 0.35 * lit, 0, 0.8))
+        img[line] = np.clip(rgb("#b81c2a") * (0.55 + 0.9 * lit[line])[:, None], 0, 255)
+    img = mix(img, rgb("#c01830"), 0.38 * pulse(U, f, 1, 5.0) * (1 - 0.4 * np.abs(V - 1.5) / 1.5))      # a red wash, one lap per loop
+    img = mix(img, rgb("#c01830"), 0.22 * pulse(U, f, -1, 3.0, 0.5))
+    img *= (1 + 0.12 * np.sin(TAU * (U / 10 - f / N)))[:, :, None]        # a slow sheen sliding round
+    fr.pano = img
     logo = Image.open(ROOT / "Logo.png").convert("RGBA")
     logo = logo.crop(logo.getbbox())
     hgt = 30
     logo = np.array(logo.resize((round(hgt * logo.width / logo.height), hgt), Image.LANCZOS), float)
-    stamp(fr.pano, np.clip(logo[:, :, :3] * 1.18, 0, 255), logo[:, :, 3] / 255)
+    glow = 0.5 + 0.5 * math.sin(TAU * f / N * 2)                           # the logo breathes twice per loop
+    stamp(fr.pano, np.clip(logo[:, :, :3] * (1.0 + 0.3 * glow), 0, 255), logo[:, :, 3] / 255)
+    halo = np.exp(-(around(U, 5) ** 2 / 1.6 + (V - 1.5) ** 2 / 0.5))
+    fr.pano = mix(fr.pano, rgb("#e0243a"), halo * (0.12 + 0.2 * glow))
     for start, length in ((11, 3), (27, 2), (30, 2)):
         if start <= f < start + length:
             fr.pano = glitch(fr.pano, f - start, 1)
@@ -181,9 +215,17 @@ FACES = [["..##.....##..", "..##.....##..", "..##.....##..", ".............", ".
 
 def mood(f):
     fr = Frame(4)
-    fr.pano = plain(4, rgb("#111114"))
+    U, V = grid(4)
+    img = plain(4, rgb("#111114"))
+    img = mix(img, rgb("#2a2a34"), 0.5 * (np.sin(TAU * (U / 2.5 - f / N * 2)) > 0.6) * (np.abs(V - 1.5) < 1.5))     # a dotted rail sliding round
+    img = mix(img, rgb("#ffffff"), 0.22 * pulse(U, f, 1, 5.0) * np.clip(1 - np.abs(V - 1.5) / 1.6, 0, 1))          # a white wave running round
+    img = mix(img, rgb("#ffffff"), 0.12 * pulse(U, f, -2, 2.0, 0.3))
+    fr.pano = img
     which, into = f // 8, f % 8
+    mood_colour = ["#f4f4f6", "#ffd24a", "#7cd8ff", "#ff7aa0", "#a8ff9a"][which % 5]
     art, a = bitmap(FACES[which % len(FACES)], 5, rgb("#f4f4f6"))
+    glow = np.exp(-(around(U, 5) ** 2 / 3.0 + (V - 1.5) ** 2 / 0.8))
+    fr.pano = mix(fr.pano, rgb(mood_colour), glow * (0.10 + 0.18 * math.sin(math.pi * into / 8)))
     stamp(fr.pano, art, a)
     if into >= 6:                                  # the face stands still, a short glitch, then the cut to the next one
         fr.pano = glitch(fr.pano, into - 6, which)
@@ -200,14 +242,21 @@ SYMBOLS = [(["..##.##..", ".#######.", ".#######.", ".#######.", "..#####..", ".
 
 def cycle(f):
     fr = Frame(4)
-    fr.pano = plain(4, rgb("#e9e6df"), top=0.06)
+    U, V = grid(4)
     which, into = f // 8, f % 8
     rows, colour = SYMBOLS[which % len(SYMBOLS)]
+    fr.pano = plain(4, rgb("#e9e6df"), top=0.06)
+    # a ring of the symbol's colour spreads from the symbol along the band, then the next symbol takes over
+    radius = 1 + 20 * into / 8
+    ring = np.exp(-(np.abs(around(U, 5)) - radius) ** 2 / 3.0) * np.clip(1 - into / 9, 0.15, 1)
+    fr.pano = mix(fr.pano, rgb(colour), np.clip(ring * 0.75, 0, 0.8))
+    fill = smooth(radius + 1, radius - 4, np.abs(around(U, 5)))
+    fr.pano = mix(fr.pano, rgb(colour), fill * 0.25)
+    fr.pano = mix(fr.pano, rgb("#ffffff"), 0.25 * pulse(U, f, -1, 4.0) * (1 - fill))
     art, a = bitmap(rows, 5, rgb("#17171b") if into < 6 else rgb(colour))
     stamp(fr.pano, art, a)
     if into >= 6:                                  # before the cut the symbol flashes in its colour with a glitch
         fr.pano = glitch(fr.pano, into - 6, which + 20)
-    U, V = grid(4)
     dot = (np.abs(U - 25) < 0.5) & (np.abs(V - 1.5) < 0.5)   # one small square at the back in the symbol's colour
     fr.pano[dot] = rgb(colour)
     fr.top, fr.bottom, fr.cloth = rgb("#f6f4ee"), rgb("#b9b5aa"), rgb("#dedad2")
@@ -217,7 +266,7 @@ def cycle(f):
 def galaxy(f):
     fr = Frame(4)
     U, V = grid(4)
-    a = U / 40 * TAU                                # everything repeats once round the head: no seam at the back
+    a = U / 40 * TAU + TAU * f / N                  # everything repeats once round the head, and the whole nebula turns once per loop
     cloud = 0.5 + 0.5 * np.sin(2 * a + 1.3 * np.sin(V * 1.4) + 0.6) * np.cos(a * 3 + V * 0.9)
     teal = 0.5 + 0.5 * np.sin(3 * a - V * 1.1 + 2.0)
     img = np.zeros(U.shape + (3,))
@@ -228,9 +277,9 @@ def galaxy(f):
     img *= (1 - 0.35 * np.abs(V - 1.5) / 1.5)[:, :, None]
     X, Y = np.meshgrid(np.arange(img.shape[1]), np.arange(img.shape[0]))
     for s in range(90):                              # stars: most small, a few bright ones, each twinkling at its own pace
-        x, y = hash01(s, 1) * img.shape[1], 3 + hash01(s, 2) * (img.shape[0] - 6)
+        x, y = (hash01(s, 1) * img.shape[1] + img.shape[1] * (f / N) * (1 + s % 2)) % img.shape[1], 3 + hash01(s, 2) * (img.shape[0] - 6)
         big = hash01(s, 3) > 0.85
-        light = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(TAU * (f / N * (1 + s % 3) + hash01(s, 4))))
+        light = 0.25 + 0.75 * (0.5 + 0.5 * math.sin(TAU * (f / N * (2 + s % 3) + hash01(s, 4))))
         dx = np.minimum(np.abs(X - x), img.shape[1] - np.abs(X - x))
         d2 = dx ** 2 + (Y - y) ** 2
         glow = np.exp(-d2 / (2.2 if big else 0.7)) * light * (1.0 if big else 0.75)
@@ -261,7 +310,8 @@ def shinobi(f):
         dash = ((X + f * 2) // 8) % 2 == 0
         cloth[(np.abs(V - v) < 0.05) & dash] = rgb("#8f9bc4")
     sweep = (U - 40 * f / N + 20) % 40 - 20           # a soft light that wanders round once per loop
-    cloth *= (1 + 0.35 * np.exp(-sweep ** 2 / 3.0))[:, :, None]
+    cloth *= (1 + 0.8 * np.exp(-sweep ** 2 / 6.0))[:, :, None]
+    cloth *= (1 + 0.16 * np.sin(TAU * (U / 10 - f / N * 2) + V * 1.2))[:, :, None]      # the cloth rippling round the head
     fr.pano = cloth
     # the plate: brushed steel, an engraved emblem of our own (a crescent holding a diamond), four rivets
     k = 16
@@ -278,14 +328,15 @@ def shinobi(f):
     diamond = (np.abs(PX - cx) + np.abs(PY - (cy - 0.45))) < 0.5
     groove = moon | diamond
     lit = np.roll(groove, 2, axis=0) & ~groove          # the lower lip of the engraving catches the light
-    steel[groove] = rgb("#3a4050")
+    emblem = 0.5 + 0.5 * math.sin(TAU * f / N * 2)
+    steel[groove] = rgb("#3a4050") * (1 - emblem) + rgb("#9fb8ff") * emblem
     steel[lit] = rgb("#e6ebf4")
     for rx, ry in ((0.55, 0.55), (4.45, 0.55), (0.55, 3.45), (4.45, 3.45)):
         d = np.hypot(PX - rx, PY - ry)
         steel[d < 0.2] = rgb("#6c7486")
         steel[np.hypot(PX - rx + 0.05, PY - ry + 0.05) < 0.08] = rgb("#e6ebf4")
-    if 6 <= f < 16:                                   # a glint crossing the plate
-        t = (f - 6) / 10
+    if f % 20 < 12:                                   # a glint crossing the plate, twice per loop
+        t = (f % 20) / 12
         band = np.exp(-((PX + PY * 0.5) - (-1 + 9 * t)) ** 2 / 0.25)
         steel += (rgb("#ffffff") - steel) * (band * 0.55 * ~edge)[:, :, None]
     fr.plate = steel
@@ -308,33 +359,71 @@ def rows(colours):
     return img
 
 
+def clouds_layer(U, V, f, seed, laps, y0, spread, count, width, thick):
+    """Soft cloud streaks drifting round the band `laps` times per loop (so it loops without a jump): -> 0..1 density."""
+    d = np.zeros(U.shape)
+    for i in range(count):
+        cx = (hash01(seed, i, 1) * 40 + 40 * f / N * laps) % 40
+        cy = y0 + (hash01(seed, i, 2) - 0.5) * spread
+        w = width * (0.6 + 0.8 * hash01(seed, i, 3))
+        d = np.maximum(d, np.exp(-around(U, cx) ** 2 / (2 * w ** 2) - (V - cy) ** 2 / (2 * thick ** 2)))
+    return d
+
+
 def sunset(f):
-    fr = Frame(1)
-    img = rows(["#3a1c5c", "#52226a", "#7a2c74", "#a83a72", "#d4506a", "#ec7058", "#f6924c", "#fab452", "#fcd070", "#fce08c", "#fce08c", "#fce08c"])
-    for y in range(4, 10):                             # the sun, low over the front
-        half = [2, 4, 5, 6, 6, 6][y - 4]
-        img[y, 20 - half:20 + half] = rgb("#fff2b0") if y < 8 else rgb("#ffe07a")
-    for y in (6, 8):                                   # bands of haze across it
-        img[y, 20 - 6:20 + 6] = rows(["#f6924c"] * 12)[0, 0] if y == 6 else rgb("#fab452")
-    for x in range(160):                               # the skyline: blocks of houses, lower in front of the sun
-        block = x // 5
-        height = 2 + int(hash01(block, 3) * 6)
-        if abs(block * 5 + 2 - 20) < 9:
-            height = min(height, 2 + int(hash01(block, 5) * 2))
-        if hash01(block, 8) < 0.12:
-            height = 1
-        gap = x % 5 == 4 and hash01(block, 6) < 0.5
-        top = 12 - height + (1 if gap else 0)
-        img[top:, x] = rgb("#1c1030")
-        if x % 5 == 2 and height > 5 and hash01(block, 11) < 0.4:
-            img[top - 1, x] = rgb("#1c1030")         # an aerial
-        for y in range(top + 1, 11):                   # windows that go on and off
-            if x % 5 in (1, 3) and (y - top) % 2 == 1:
-                lit = hash01(x, y, (f + int(hash01(x, y) * 40)) // 20) < 0.45
-                if lit:
-                    img[y, x] = rgb("#ffd36a")
-    fr.pano = img
-    fr.top, fr.bottom, fr.cloth = rgb("#3a1c5c"), rgb("#150c24"), rgb("#1c1030")
+    fr = Frame(4)
+    U, V = grid(4)
+    sky = np.zeros(U.shape + (3,))
+    stops = [(0.0, "#2a1860"), (0.8, "#6a2a78"), (1.4, "#c8486e"), (1.9, "#f2804c"), (2.4, "#ffb35a"), (3.0, "#ffd88a")]
+    for ch in range(3):
+        sky[:, :, ch] = np.interp(V, [p for p, _ in stops], [rgb(c)[ch] for _, c in stops])
+    # the sun low over the front: a disc with a wide halo, rays slowly turning, breathing a little
+    breath = 1 + 0.04 * math.sin(TAU * f / N * 2)
+    dist = np.hypot(around(U, 5) * 0.9, (V - 1.75))
+    halo = np.exp(-dist ** 2 / (2 * (1.3 * breath) ** 2))
+    sky = mix(sky, rgb("#ffcf7a"), np.clip(halo * 0.65, 0, 1))
+    ang = np.arctan2(V - 1.75, around(U, 5) * 0.9)
+    rays = 0.5 + 0.5 * np.sin(8 * ang + TAU * f / N)
+    sky = mix(sky, rgb("#ffe6a0"), np.clip(rays * halo * 0.3, 0, 1))
+    disc = smooth(0.62 * breath + 0.06, 0.62 * breath - 0.06, dist)
+    sky = mix(sky, rgb("#fff4c8"), disc)
+    # clouds in two layers, the far one slow, the near one a lap faster; they catch the light on the sun's side
+    for seed, laps, y0, spread, count, width, thick, colour in ((3, 1, 1.0, 0.8, 7, 2.2, 0.16, "#ff9a78"), (5, 2, 1.6, 0.9, 6, 2.8, 0.14, "#ffc08a")):
+        c = clouds_layer(U, V, f, seed, laps, y0, spread, count, width, thick)
+        sky = mix(sky, rgb(colour), np.clip(c * 0.8, 0, 0.85))
+    # a skyline: buildings of random width and height, windows that go on and off
+    X = np.arange(U.shape[1])
+    ground = np.zeros(U.shape[1])
+    wins = np.zeros(U.shape)
+    for b in range(40):
+        x0 = (b * 16)
+        w = 16
+        height = 0.5 + hash01(b, 3) * 1.1
+        if abs(around(np.array([b + 0.5]), 5)[0]) < 3:
+            height = min(height, 0.4 + hash01(b, 5) * 0.2)
+        ground[x0:x0 + w] = np.maximum(ground[x0:x0 + w], 3.0 - height)
+    top = np.tile(ground, (U.shape[0], 1))
+    base = (V >= top)
+    sky[base] = rgb("#1a0f2e") * (1 + 0.25 * (1 - (V[base] - top[base]) / 1.2)).clip(0.8, 1.3)[:, None]
+    for b in range(40):
+        x0 = b * 16
+        height = 3.0 - ground[x0]
+        for wy in np.arange(ground[x0] + 0.3, 2.85, 0.36):
+            for wx in (x0 + 3, x0 + 9):
+                on = hash01(b, int(wy * 10), wx, (f + int(hash01(b, int(wy * 10), wx) * 40)) // 14) < 0.5
+                if on:
+                    yy = int(wy * 16)
+                    sky[yy:yy + 4, wx:wx + 4] = rgb("#ffd36a")
+    # birds crossing the sky
+    for i in range(3):
+        bx = (hash01(i, 40) * 40 + 40 * f / N * 1) % 40
+        by = 0.7 + hash01(i, 41) * 0.8 + 0.1 * math.sin(TAU * (f / N * 2 + i / 3))
+        flap = 0.5 + 0.5 * math.sin(TAU * (f / N * 6 + i))
+        wing = np.abs(around(U, bx)) * 0.5
+        bird = (np.abs(V - (by - 0.18 * flap * np.clip(0.5 - wing, 0, 1) * 2 + wing * 0.3)) < 0.06) & (np.abs(around(U, bx)) < 0.6)
+        sky[bird] = rgb("#2a1740")
+    fr.pano = sky
+    fr.top, fr.bottom, fr.cloth = rgb("#2a1860"), rgb("#150c24"), rgb("#1a0f2e")
     return fr
 
 
@@ -395,69 +484,74 @@ def fireflies(f):
     return fr
 
 
-def lava(f):
-    fr = Frame(1)
-    img = np.zeros((12, 160, 3))
-    for y in range(12):
-        for x in range(160):
-            n = hash01(x // 2, y // 2, 1)
-            img[y, x] = rgb("#2c1e22") if n < 0.5 else rgb("#34242a") if n < 0.85 else rgb("#241820")
-    for x in range(160):                               # stalactites
-        tooth = x // 4
-        length = int(hash01(tooth, 2) * 5) if hash01(tooth, 3) < 0.7 else 0
-        inset = min(x % 4, 3 - x % 4)
-        for y in range(max(0, length - (1 - inset) * 2)):
-            img[y, x] = rgb("#16101a")
-    for y, c in ((7, "#4a2024"), (8, "#70282a")):       # the glow over the pool
-        img[y] = img[y] * 0.3 + rgb(c) * 0.7
-    for x in range(160):                               # the pool: a slow swell on its surface, bright veins drifting
-        swell = math.sin(TAU * (x / 20 + f / N)) > 0.3
-        img[9, x] = rgb("#ffb428") if swell else rgb("#e8601a")
-        for y in (10, 11):
-            vein = (x + y * 5 + f // 4) % 10 < 3
-            img[y, x] = rgb("#ffd24a") if vein and y == 10 else rgb("#f07a1e") if vein or y == 10 else rgb("#c8401a")
-    for s in range(10):                                # bubbles on the surface
-        x, at = int(hash01(s, 4) * 160), int(hash01(s, 5) * N)
-        age = (f - at) % N
-        if age < 4:
-            img[9 if age < 2 else 8, x] = rgb("#fff0a0")
-            if age >= 2:
-                img[9, x] = rgb("#ffd24a")
-    for s in range(12):                                # sparks rising and cooling
-        x, at = int(hash01(s, 6) * 160), int(hash01(s, 7) * N)
-        age = (f - at) % N
-        y = 8 - age // 3
-        if 1 <= y <= 8:
-            img[y, (x + (age // 6) % 2) % 160] = rgb("#ffc840") if y > 5 else rgb("#e8601a") if y > 3 else rgb("#8a2c1c")
+def magma(f):
+    fr = Frame(4)
+    U, V = grid(4)
+    t = f / N
+    # two layers of slow plasma running against each other, folded into crust plates over a bright lava river
+    warp = 1.4 * np.sin(TAU * (2 * U / 40 - t) + V * 1.7) + 0.9 * np.sin(TAU * (3 * U / 40 + t) - V * 2.3)
+    plasma = 0.5 + 0.25 * np.sin(TAU * (U / 40 * 3 - t * 2) + warp) + 0.25 * np.sin(TAU * (U / 40 * 5 + t) - warp * 0.7 + V)
+    crust = smooth(0.42, 0.55, plasma)                     # 1 = dark crust, 0 = open lava
+    lava = np.zeros(U.shape + (3,))
+    heat = np.clip(1 - plasma * 1.1 + 0.15 * np.sin(TAU * (U / 40 * 4 + t * 2)), 0, 1)
+    for ch in range(3):
+        lava[:, :, ch] = np.interp(heat, [0, 0.35, 0.65, 0.85, 1.0], [rgb(c)[ch] for c in ("#a82a10", "#e8541a", "#ff8a1e", "#ffc23a", "#fff0a0")])
+    rock = rgb("#241619") * (0.8 + 0.5 * np.clip(np.sin(U * 5.3 + V * 3.1) * np.sin(U * 2.1 - V * 4.7), 0, 1))[:, :, None]
+    img = mix(lava, rock, crust)
+    edge = np.exp(-(plasma - 0.485) ** 2 / 0.0012)       # the crust's rim glows white-hot
+    img = mix(img, rgb("#ffd05a"), np.clip(edge * 0.9, 0, 1))
+    img = mix(img, rgb("#ff6a1a"), 0.25 * np.exp(-(plasma - 0.35) ** 2 / 0.02) * crust)
+    # stalactites hanging from the top edge, dark, with a hot tip
+    drip = np.abs(((U * 2.5) % 1) - 0.5)
+    length = 0.15 + 0.7 * np.array([hash01(int(u * 2.5), 9) for u in U[0]])[None, :]
+    tooth = V < length * (1 - drip * 1.6)
+    img[tooth] = rgb("#140c10")
+    img = mix(img, rgb("#ff7a20"), 0.5 * (tooth & (V > length * (1 - drip * 1.6) - 0.12)))
+    # embers rising from the river and fading out
+    for s in range(26):
+        x = hash01(s, 11) * 40
+        life = (t * (1 + s % 2) + hash01(s, 12)) % 1
+        y = 2.9 - life * 2.8
+        xx = x + 0.4 * math.sin(TAU * (life * 2 + hash01(s, 13)))
+        e = np.exp(-(around(U, xx) ** 2 / 0.012 + (V - y) ** 2 / 0.02)) * (1 - life) ** 1.2
+        img = mix(img, rgb("#ffe08a"), np.clip(e * 1.3, 0, 1))
+    img *= (1 - 0.25 * np.clip((V - 2.4) / 0.6, 0, 1))[:, :, None]
     fr.pano = img
-    fr.top, fr.bottom, fr.cloth = rgb("#16101a"), rgb("#8a2c12"), rgb("#2c1e22")
+    fr.top, fr.bottom, fr.cloth = rgb("#140c10"), rgb("#8a2c12"), rgb("#241619")
     return fr
 
 
-CLOUD = [".....####......", "...########....", ".############..", "###############"]
-PUFF = ["..###...", "#######."]
-
-
-def clouds(f):
-    fr = Frame(1)
-    img = rows(["#4a9ae8", "#56a4ec", "#62aef0", "#70b8f2", "#7ec2f4", "#8cccf6", "#9ad4f8", "#a8dcf8", "#b6e2fa", "#c4e8fa", "#d0eefc", "#dcf2fc"])
-    for x in range(160):                               # far puffs: every 20, moving half as fast
-        for r, row in enumerate(PUFF):
-            c = (x + f // 2) % 20
-            if c < len(row) and row[c] == "#":
-                img[1 + r + (x + f // 2) // 20 % 2 * 6, x] = rgb("#e8f4fc")
-    for x in range(160):                               # near clouds: every 40, one step a frame
-        for r, row in enumerate(CLOUD):
-            c = (x + f) % 40
-            if c < len(row) and row[c] == "#":
-                y = 4 + r + ((x + f) // 40 % 2) * 3
-                img[y, x] = rgb("#ffffff") if r < 3 else rgb("#d4e4f4")
-    for bx, by, at in ((24, 2, 0), (30, 3, 5), (98, 2, 3)):            # birds
-        up = (f + at) // 5 % 2
-        img[by - (1 if up else 0), bx - 1] = img[by - (1 if up else 0), bx + 1] = rgb("#2a3a5a")
-        img[by, bx] = rgb("#2a3a5a")
-    fr.pano = img
-    fr.top, fr.bottom, fr.cloth = rgb("#4a9ae8"), rgb("#b8d8ee"), rgb("#8cccf6")
+def drift(f):
+    fr = Frame(4)
+    U, V = grid(4)
+    sky = np.zeros(U.shape + (3,))
+    stops = [(0.0, "#3a8ee8"), (1.2, "#6cb8f6"), (2.2, "#a8dcfa"), (3.0, "#e2f4ff")]
+    for ch in range(3):
+        sky[:, :, ch] = np.interp(V, [p for p, _ in stops], [rgb(c)[ch] for _, c in stops])
+    # light shafts sliding slowly round
+    sky = mix(sky, rgb("#ffffff"), 0.12 * (0.5 + 0.5 * np.sin(TAU * (U / 40 * 4 - f / N))) * (1 - V / 3))
+    # three layers of cloud: far ones small and pale, near ones big and bright; each layer drifts at its own speed
+    for seed, laps, y0, spread, count, width, thick, hi, lo, a in ((1, 1, 2.0, 1.4, 9, 1.6, 0.12, "#f4fbff", "#c4e0f6", 0.55),
+                                                                 (2, 2, 1.4, 1.2, 7, 2.4, 0.2, "#ffffff", "#bcd8f0", 0.8),
+                                                                 (4, 3, 2.1, 1.0, 5, 3.4, 0.3, "#ffffff", "#aecbea", 0.95)):
+        c = clouds_layer(U, V, f, seed, laps, y0, spread, count, width, thick)
+        shade = smooth(0.0, 1.0, (V - (y0 - spread / 2)) / spread)
+        col = np.zeros(U.shape + (3,))
+        for ch in range(3):
+            col[:, :, ch] = rgb(hi)[ch] * (1 - shade * 0.5) + rgb(lo)[ch] * shade * 0.5
+        sky = mix(sky, col, np.clip(c * a * 1.3, 0, a))
+    # birds with flapping wings, circling
+    for i in range(4):
+        bx = (hash01(i, 50) * 40 + 40 * f / N * (1 + i % 2)) % 40
+        by = 0.6 + hash01(i, 51) * 1.4 + 0.1 * math.sin(TAU * (f / N * 3 + i))
+        flap = math.sin(TAU * (f / N * 8 + i * 0.3))
+        dx = around(U, bx)
+        wing = np.abs(dx)
+        line = by - 0.22 * flap * np.clip(1 - wing / 0.9, 0, 1) + 0.1 * wing
+        bird = (np.abs(V - line) < 0.055) & (wing < 0.9)
+        sky[bird] = rgb("#24406a")
+    fr.pano = sky
+    fr.top, fr.bottom, fr.cloth = rgb("#3a8ee8"), rgb("#e2f4ff"), rgb("#8cccf6")
     return fr
 
 
@@ -472,16 +566,16 @@ BANDS = [
          description="A band of deep space: twinkling stars over a violet nebula, and a shooting star now and then."),
     dict(id="headband_shinobi", name="Shinobi Headband", paint=shinobi, hd=True, step=2, price=1250, accent="#aab2c2", plate=True, tails=True,
          description="Navy cloth, a steel plate engraved with a crescent and a diamond, two tails at the back."),
-    dict(id="headband_sunset", name="Sunset Skyline", paint=sunset, hd=False, price=900, accent="#f6924c",
-         description="A pixel skyline round your head: the sun going down, windows lighting up."),
+    dict(id="headband_sunset", name="Sunset Skyline", paint=sunset, hd=True, price=900, accent="#f6924c",
+         description="A smooth sunset skyline round your head: a glowing sun, drifting clouds, birds and windows lighting up."),
     dict(id="headband_ocean", name="Ocean Waves", paint=ocean, hd=False, price=900, accent="#2a7cc0",
          description="Pixel waves rolling round your head, a small sailing boat out in front."),
     dict(id="headband_fireflies", name="Firefly Forest", paint=fireflies, hd=False, price=950, accent="#f0ff8a",
          description="A pixel night forest under the moon, fireflies drifting between the pines."),
-    dict(id="headband_lava", name="Lava Cave", paint=lava, hd=False, price=950, accent="#f07a1e",
-         description="A pixel cave: a glowing lava pool, bubbles, sparks rising under the stalactites."),
-    dict(id="headband_clouds", name="Cloud Sky", paint=clouds, hd=False, price=900, accent="#62aef0",
-         description="A pixel sky: clouds drifting round your head, a few birds on the wing."),
+    dict(id="headband_magma", name="Magma Headband", paint=magma, hd=True, price=1000, accent="#ff8a1e",
+         description="A river of lava under a cracked crust, glowing rims and embers rising - it never stops flowing."),
+    dict(id="headband_drift", name="Drift Headband", paint=drift, hd=True, price=950, accent="#6cb8f6",
+         description="A bright sky wrapped round your head: soft clouds drifting in three layers, birds on the wing."),
 ]
 
 # ---------------------------------------------------------------- the model
