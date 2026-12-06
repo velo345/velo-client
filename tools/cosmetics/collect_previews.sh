@@ -27,7 +27,7 @@ done
 	echo "Start with the overview sheet in each folder:"
 	for f in "$OUT"/*/; do
 		n=$(basename "$f")
-		sheets=$(cd "$f" && ls 2>/dev/null | grep -iE 'contact|compar|reference|sheet' | tr '\n' ' ')
+		sheets=$(cd "$f" && ls 2>/dev/null | grep -iE 'contact|compar|reference|sheet' | tr '\n' ' ' || true)
 		echo "  $n: $(find "$f" -type f | wc -l) files   overview: ${sheets:-none yet}"
 	done
 } > "$OUT/README.txt"
