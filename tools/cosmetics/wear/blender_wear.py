@@ -1574,15 +1574,22 @@ def item_medallion_chain():
 
 # The material(s) a wearer's colour pick recolours, per item (its pixels are baked into <id>_mask.png).
 TINT = {
-    "top_hat": "band", "snapback": "brim", "beanie": "knit", "cowboy_hat": "leather", "crown": "ruby",
-    "cat_ears": "pink", "bunny_ears": "bunnypink", "fox_ears": "foxfur", "devil_horns": "horn", "bear_ears": ("bear", "bearinner"),
-    "aviators": "gold", "shades": "shadeslens",
-    "duality_mask": "dualface", "kitsune_mask": ("kitsuneface", "kitsuneinner"), "oni_mask": "oniface",
-    "neon_respirator": ("respface", "respglow"), "round_glasses": "wire", "cyber_visor": "glow", "heart_glasses": "heartframe", "monocle": "monogold",
-    "diver_watch": "bezel", "gold_watch": "champagne", "smartwatch": "screen", "digital_watch": "resin", "leather_watch": "strap",
-    "sneakers": "leather", "running_shoes": "mesh", "combat_boots": "bootlace", "sandals": ("cork", "footbed"), "fluffy_slippers": ("plush", "plushsole", "nose"),
-    "backpack": ("canvas", "canvasdark"), "jetpack": "jetred", "teddy_backpack": "teddy", "quiver": ("quiver", "quivertrim", "shaft"), "katana_back": "tsuka",
-    "witch_hat": "witchband", "santa_hat": "santared", "scarf": "scarfwool",
+    "top_hat": ("silk", "band"), "snapback": ("cloth", "brim"), "beanie": ("knit", "cuff", "fluff"), "cowboy_hat": ("leather", "hatband"),
+    "crown": ("gold", "velvet", "ruby"),
+    "cat_ears": ("fur", "pink"), "bunny_ears": ("bunny", "bunnypink"), "fox_ears": ("foxfur", "cream", "tip"), "devil_horns": "horn",
+    "bear_ears": ("bear", "bearinner"),
+    "aviators": "gold", "shades": ("shadesframe", "shadeslens", "shadeshinge"),
+    "duality_mask": "dualface", "kitsune_mask": ("kitsuneface", "kitsuneinner", "kitsunewhite", "kitsunegold", "kitsunenose"),
+    "oni_mask": ("oniface", "onigold"),
+    "neon_respirator": ("respface", "respglow", "respshell", "respmetal"), "round_glasses": "wire", "cyber_visor": ("shell", "glow"),
+    "heart_glasses": "heartframe", "monocle": "monogold",
+    "diver_watch": ("steel", "dial", "bezel"), "gold_watch": ("goldw", "champagne", "goldhands"), "smartwatch": ("rubberb", "screen"),
+    "digital_watch": ("resin", "accent"), "leather_watch": ("strap", "silverw", "cream_dial"),
+    "sneakers": ("leather", "rubber", "lace"), "running_shoes": ("mesh", "foam", "runaccent"), "combat_boots": ("boot", "lug", "bootlace"),
+    "sandals": ("cork", "footbed", "sandalstrap"), "fluffy_slippers": ("plush", "plushwhite", "plushsole", "nose"),
+    "backpack": ("canvas", "canvasdark", "buckles"), "jetpack": ("jetred", "jetmetal"), "teddy_backpack": ("teddy", "teddylight"),
+    "quiver": ("quiver", "quivertrim", "shaft", "fletch", "fletchred"), "katana_back": ("tsuka", "saya", "tsuba"),
+    "witch_hat": ("witchfelt", "witchband", "witchbuckle"), "santa_hat": ("santared", "santafur"), "scarf": ("scarfwool", "scarfstripe"),
     "fine_chain": "finegold", "rope_chain": "ropegold", "cuban_chain": "cubangold", "iced_chain": "icedsilver", "medallion_chain": "medalgold",
 }
 

@@ -6,7 +6,7 @@ package net.veloclient.velo.client.cosmetics.wear;
  * <p>A colour code is 0 for the item's own colours, {@link #RGB} | 0xRRGGBB for a picked colour, or (from before colours
  * could be picked freely) 1-360 for a hue + 1. On the network a code is the 6 hex digits ("ff8800") or the old number.
  *
- * <p>{@link #colorize} paints the item's mask (its main material) in the colour: the mask's average brightness becomes
+ * <p>{@link #colorize} paints the item's mask in the colour: the mask's median brightness becomes
  * exactly the picked colour, darker and lighter pixels stay darker and lighter, so seams, shading and shine survive -
  * and black, white or any dark shade come out as picked.
  */
@@ -87,19 +87,32 @@ public final class WearTint {
 	 * image's red channel, already scaled to the texture's size).
 	 */
 	public static void colorize(int[] argb, int[] mask, int rgb) {
-		double sum = 0;
+		// The reference brightness is the MEDIAN of the masked pixels (weighted by the mask), not the mean: an item of several
+		// materials - a black hat with a light band - then gets exactly the picked colour on the material that covers most
+		// of it, and the others come out darker or lighter, instead of everything being pulled by the odd bright part.
+		double[] bins = new double[256];
 		double weight = 0;
 		for (int i = 0; i < argb.length; i++) {
 			if (mask[i] > 5) {
 				double w = mask[i] / 255.0;
-				sum += lum(argb[i]) * w;
+				bins[Math.min(255, (int) (lum(argb[i]) * 255))] += w;
 				weight += w;
 			}
 		}
 		if (weight <= 0) {
 			return;
 		}
-		float base = (float) Math.max(0.03, sum / weight);
+		double half = weight / 2;
+		double seen = 0;
+		int median = 0;
+		for (int b = 0; b < 256; b++) {
+			seen += bins[b];
+			if (seen >= half) {
+				median = b;
+				break;
+			}
+		}
+		float base = (float) Math.max(0.006, (median + 0.5) / 255.0);
 		float tr = ((rgb >> 16) & 0xFF) / 255f;
 		float tg = ((rgb >> 8) & 0xFF) / 255f;
 		float tb = (rgb & 0xFF) / 255f;
@@ -118,7 +131,7 @@ public final class WearTint {
 				b = tb * ratio;
 			} else {
 				// lighter than average: towards white, gently, so a highlight stays a highlight
-				float lift = Math.min(1f, (ratio - 1) * 0.45f);
+				float lift = Math.min(0.6f, (ratio - 1) * 0.45f);
 				r = tr + (1 - tr) * lift;
 				g = tg + (1 - tg) * lift;
 				b = tb + (1 - tb) * lift;

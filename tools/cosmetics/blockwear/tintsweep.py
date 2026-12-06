@@ -31,11 +31,14 @@ def colorize(tex, mask, rgb):
     if not sel.any():
         return out
     w = mask / 255.0
-    base = max(0.03, float((lum(tex)[sel] * w[sel]).sum() / w[sel].sum()))
+    bins = np.zeros(256)
+    np.add.at(bins, np.minimum(255, (lum(tex)[sel] * 255).astype(int)), w[sel])
+    median = int(np.searchsorted(np.cumsum(bins), bins.sum() / 2))
+    base = max(0.006, (min(median, 255) + 0.5) / 255.0)     # the median of the masked brightness, like WearTint.colorize
     t = np.array([(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255]) / 255.0
     ratio = (lum(tex) / base)[..., None]
     low = t * ratio
-    lift = np.minimum(1.0, (ratio - 1) * 0.45)
+    lift = np.minimum(0.6, (ratio - 1) * 0.45)
     high = t + (1 - t) * lift
     new = np.where(ratio <= 1, low, high)
     o = tex[..., :3] / 255.0
@@ -79,7 +82,7 @@ def tile(i, tex):
     elif slot == "feet":
         lo, hi, yaw = np.minimum(lo, (-4, 15, -2)), np.maximum(hi, (4, 24, 2)), -38
     elif slot in ("wrist", "ankle"):
-        lo, hi, yaw = np.minimum(lo, (-9, 8, -3)), np.maximum(hi, (-3, 14, 3)), -40
+        lo, hi, yaw = lo - 2.0, hi + 2.0, -40
     else:
         lo, hi, yaw = np.minimum(lo, (-6, -6, -2)), np.maximum(hi, (6, 12, 2)), 152
     centre = (lo + hi) / 2

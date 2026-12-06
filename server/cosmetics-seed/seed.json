@@ -2276,8 +2276,8 @@
 		},
 		{
 			"id": "wear_sneakers",
-			"rev": 3,
-			"hash": "858870a9555f4121",
+			"rev": 4,
+			"hash": "5327e411075efae8",
 			"type": "wear",
 			"name": "High-Tops",
 			"description": "Red high-top sneakers with white soles and laces.",
@@ -2300,8 +2300,8 @@
 		},
 		{
 			"id": "wear_sandals",
-			"rev": 3,
-			"hash": "800043d2f8356e74",
+			"rev": 4,
+			"hash": "8abd570f4bd6b3a8",
 			"type": "wear",
 			"name": "Sandals",
 			"description": "Summer sandals: a cork sole and two leather straps.",
@@ -2324,8 +2324,8 @@
 		},
 		{
 			"id": "wear_top_hat",
-			"rev": 2,
-			"hash": "9787b995cefb8f23",
+			"rev": 3,
+			"hash": "d4ca897a0ea1dd21",
 			"type": "wear",
 			"name": "Top Hat",
 			"description": "A tall black silk top hat with a red satin band - very distinguished.",
@@ -2346,8 +2346,8 @@
 		},
 		{
 			"id": "wear_beanie",
-			"rev": 4,
-			"hash": "0e602dbbb756f90d",
+			"rev": 5,
+			"hash": "e76b7c414b92f724",
 			"type": "wear",
 			"name": "Knit Beanie",
 			"description": "A cosy knitted beanie with a fold-up cuff and a fluffy pompom on top.",
@@ -2368,8 +2368,8 @@
 		},
 		{
 			"id": "wear_cat_ears",
-			"rev": 3,
-			"hash": "b851bfe7f5f26877",
+			"rev": 4,
+			"hash": "bb1675c20f9859ca",
 			"type": "wear",
 			"name": "Cat Ears",
 			"description": "Fluffy black cat ears with pink insides, on a thin headband.",
@@ -2390,8 +2390,8 @@
 		},
 		{
 			"id": "wear_bunny_ears",
-			"rev": 3,
-			"hash": "6a8261c557c05f1e",
+			"rev": 4,
+			"hash": "f135d448f469c416",
 			"type": "wear",
 			"name": "Bunny Ears",
 			"description": "Tall soft bunny ears in white and pink.",
@@ -2434,8 +2434,8 @@
 		},
 		{
 			"id": "wear_backpack",
-			"rev": 4,
-			"hash": "5af73aeed49f0c1d",
+			"rev": 5,
+			"hash": "8cf9d12861a5f145",
 			"type": "wear",
 			"name": "Adventure Pack",
 			"description": "A trusty green adventure backpack with a front pocket and buckles.",
@@ -2500,8 +2500,8 @@
 		},
 		{
 			"id": "wear_combat_boots",
-			"rev": 3,
-			"hash": "9623e493fffb1737",
+			"rev": 4,
+			"hash": "eb43d2cf5d074669",
 			"type": "wear",
 			"name": "Combat Boots",
 			"description": "Tall black leather boots with a chunky lug sole.",
@@ -2524,8 +2524,8 @@
 		},
 		{
 			"id": "wear_cowboy_hat",
-			"rev": 3,
-			"hash": "ebdb4f5d95a2fb51",
+			"rev": 4,
+			"hash": "6366e6d5facadae1",
 			"type": "wear",
 			"name": "Cowboy Hat",
 			"description": "A leather cowboy hat with a curled brim and a pinched crown. Yeehaw.",
@@ -2546,8 +2546,8 @@
 		},
 		{
 			"id": "wear_crown",
-			"rev": 3,
-			"hash": "d8a313d8a062a8ae",
+			"rev": 4,
+			"hash": "61b095aaf29a85cf",
 			"type": "wear",
 			"name": "Royal Crown",
 			"description": "A golden crown with eight points and rubies and sapphires all the way round.",
@@ -2568,8 +2568,8 @@
 		},
 		{
 			"id": "wear_cyber_visor",
-			"rev": 4,
-			"hash": "aecf98ff532db67c",
+			"rev": 5,
+			"hash": "1657a8ab203b9cec",
 			"type": "wear",
 			"name": "Cyber Visor",
 			"description": "A wrap-around visor with a glowing cyan light strip.",
@@ -2720,8 +2720,8 @@
 		},
 		{
 			"id": "wear_digital_watch",
-			"rev": 2,
-			"hash": "737727fc1f14b88f",
+			"rev": 3,
+			"hash": "45ef2522c87687b3",
 			"type": "wear",
 			"name": "Retro Digital",
 			"description": "A chunky retro digital watch with a green LCD.",
@@ -2742,8 +2742,8 @@
 		},
 		{
 			"id": "wear_diver_watch",
-			"rev": 3,
-			"hash": "161f3313ddbd66d8",
+			"rev": 4,
+			"hash": "27323b3c0c6f7611",
 			"type": "wear",
 			"name": "Diver Watch",
 			"description": "A steel diver watch with a blue bezel and a deep blue dial.",
@@ -2764,8 +2764,8 @@
 		},
 		{
 			"id": "wear_fluffy_slippers",
-			"rev": 3,
-			"hash": "eb50690cfd655a5a",
+			"rev": 4,
+			"hash": "6659d4af99f89c8b",
 			"type": "wear",
 			"name": "Bunny Slippers",
 			"description": "Fluffy pink bunny slippers, ears and all.",
@@ -2788,8 +2788,8 @@
 		},
 		{
 			"id": "wear_fox_ears",
-			"rev": 3,
-			"hash": "6f17adb8d04f82e6",
+			"rev": 4,
+			"hash": "d0578e6de59ee5a2",
 			"type": "wear",
 			"name": "Fox Ears",
 			"description": "Orange fox ears with cream insides and dark tips.",
@@ -2810,8 +2810,8 @@
 		},
 		{
 			"id": "wear_gold_watch",
-			"rev": 3,
-			"hash": "ab2779299edb61e3",
+			"rev": 4,
+			"hash": "d389a41b7ac6b914",
 			"type": "wear",
 			"name": "Gold Watch",
 			"description": "A solid gold watch with a champagne dial.",
@@ -2854,8 +2854,8 @@
 		},
 		{
 			"id": "wear_jetpack",
-			"rev": 3,
-			"hash": "feef4bee80c4045d",
+			"rev": 4,
+			"hash": "6549559d820fe868",
 			"type": "wear",
 			"name": "Jetpack",
 			"description": "Twin red rocket tanks with flames at the nozzles.",
@@ -2876,8 +2876,8 @@
 		},
 		{
 			"id": "wear_katana_back",
-			"rev": 3,
-			"hash": "b3304ef10b4e8b3f",
+			"rev": 4,
+			"hash": "7bcee48672ed884f",
 			"type": "wear",
 			"name": "Katana",
 			"description": "A katana in a black lacquered sheath, worn across your back.",
@@ -2898,8 +2898,8 @@
 		},
 		{
 			"id": "wear_leather_watch",
-			"rev": 3,
-			"hash": "489d1f94363651b5",
+			"rev": 4,
+			"hash": "c767749e603057c1",
 			"type": "wear",
 			"name": "Classic Watch",
 			"description": "A silver watch with a cream dial on a brown leather strap.",
@@ -2942,8 +2942,8 @@
 		},
 		{
 			"id": "wear_quiver",
-			"rev": 4,
-			"hash": "d679b944cee3e02c",
+			"rev": 5,
+			"hash": "69aad539420bdc33",
 			"type": "wear",
 			"name": "Quiver",
 			"description": "A leather quiver full of arrows, slung across your back.",
@@ -2964,8 +2964,8 @@
 		},
 		{
 			"id": "wear_running_shoes",
-			"rev": 3,
-			"hash": "ecd52d65ba8b10b7",
+			"rev": 4,
+			"hash": "2bf60d0406dc189b",
 			"type": "wear",
 			"name": "Runners",
 			"description": "Light mint running shoes with a thick foam sole.",
@@ -2988,8 +2988,8 @@
 		},
 		{
 			"id": "wear_smartwatch",
-			"rev": 2,
-			"hash": "2b2341518d4e3fd9",
+			"rev": 3,
+			"hash": "bab2dcaa3ceb547f",
 			"type": "wear",
 			"name": "Smartwatch",
 			"description": "A black smartwatch with a glowing screen.",
@@ -3010,8 +3010,8 @@
 		},
 		{
 			"id": "wear_snapback",
-			"rev": 3,
-			"hash": "746ddd698b3aa18e",
+			"rev": 4,
+			"hash": "e32d5e42e1344872",
 			"type": "wear",
 			"name": "Snapback",
 			"description": "A black snapback with a flat red brim, a patch on the front and a strap at the back.",
@@ -3032,8 +3032,8 @@
 		},
 		{
 			"id": "wear_teddy_backpack",
-			"rev": 3,
-			"hash": "0fd21de15eb2522f",
+			"rev": 4,
+			"hash": "dd9a45769d42fc87",
 			"type": "wear",
 			"name": "Teddy Pack",
 			"description": "A fluffy teddy bear riding on your back.",
@@ -3164,8 +3164,8 @@
 		},
 		{
 			"id": "wear_santa_hat",
-			"rev": 4,
-			"hash": "b680b4ecfebbf727",
+			"rev": 5,
+			"hash": "ab09584cf959bf18",
 			"type": "wear",
 			"name": "Santa Hat",
 			"description": "A floppy red Christmas hat with a fluffy white trim and a pompom.",
@@ -3186,8 +3186,8 @@
 		},
 		{
 			"id": "wear_scarf",
-			"rev": 3,
-			"hash": "18376d851278aa4b",
+			"rev": 4,
+			"hash": "0a57e6e00f36fd7a",
 			"type": "wear",
 			"name": "Knit Scarf",
 			"description": "A thick, cosy knit scarf wrapped round your neck, the ends hanging down.",
@@ -3208,8 +3208,8 @@
 		},
 		{
 			"id": "wear_witch_hat",
-			"rev": 3,
-			"hash": "bf65fe197af4626b",
+			"rev": 4,
+			"hash": "207c52d313368ca4",
 			"type": "wear",
 			"name": "Witch Hat",
 			"description": "A tall, crooked witch hat with a purple band and a gold buckle.",
@@ -3230,8 +3230,8 @@
 		},
 		{
 			"id": "wear_shades",
-			"rev": 2,
-			"hash": "0552834ae9962983",
+			"rev": 3,
+			"hash": "005bc5a1345decff",
 			"type": "wear",
 			"name": "Classic Shades",
 			"description": "Bold black-framed sunglasses - recolour the lenses.",
@@ -3274,8 +3274,8 @@
 		},
 		{
 			"id": "wear_kitsune_mask",
-			"rev": 3,
-			"hash": "cd43dbbbed5d7075",
+			"rev": 4,
+			"hash": "f11ee60b281d3b8c",
 			"type": "wear",
 			"name": "Kitsune Mask",
 			"description": "A white fox spirit mask with red markings and tall ears.",
@@ -3296,8 +3296,8 @@
 		},
 		{
 			"id": "wear_neon_respirator",
-			"rev": 3,
-			"hash": "8062248ce465124f",
+			"rev": 4,
+			"hash": "f9c7a1d2179210d5",
 			"type": "wear",
 			"name": "Neon Respirator",
 			"description": "A black cyber respirator with glowing neon lines and twin filters.",
@@ -3318,8 +3318,8 @@
 		},
 		{
 			"id": "wear_oni_mask",
-			"rev": 3,
-			"hash": "16b0c0b515681cb8",
+			"rev": 4,
+			"hash": "8dd551f3f14573e5",
 			"type": "wear",
 			"name": "Oni Mask",
 			"description": "A fierce red demon mask with golden horns, brows and fangs.",
@@ -4272,7 +4272,8 @@
 				"mesh": "wings/seraph.vmesh",
 				"texture": "wings/seraph.png",
 				"preview": "wings/seraph_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_fallen",
@@ -4289,7 +4290,8 @@
 				"mesh": "wings/fallen.vmesh",
 				"texture": "wings/fallen.png",
 				"preview": "wings/fallen_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_skeletal",
@@ -4306,7 +4308,8 @@
 				"mesh": "wings/skeletal.vmesh",
 				"texture": "wings/skeletal.png",
 				"preview": "wings/skeletal_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_firebird",
@@ -4323,7 +4326,8 @@
 				"mesh": "wings/firebird.vmesh",
 				"texture": "wings/firebird.png",
 				"preview": "wings/firebird_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_shade",
@@ -4340,7 +4344,8 @@
 				"mesh": "wings/shade.vmesh",
 				"texture": "wings/shade.png",
 				"preview": "wings/shade_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wear_viking_helmet",
@@ -4901,7 +4906,8 @@
 				"mesh": "wings/wyvern.vmesh",
 				"texture": "wings/wyvern.png",
 				"preview": "wings/wyvern_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "shield_lionheart",
@@ -5095,7 +5101,8 @@
 				"mesh": "wings/onyx.vmesh",
 				"texture": "wings/onyx.png",
 				"preview": "wings/onyx_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wings_ivory",
@@ -5112,7 +5119,8 @@
 				"mesh": "wings/ivory.vmesh",
 				"texture": "wings/ivory.png",
 				"preview": "wings/ivory_preview.png"
-			}
+			},
+			"rev": 2
 		},
 		{
 			"id": "wear_bandana",

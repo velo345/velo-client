@@ -494,7 +494,7 @@ def bandana():
 
 def hockey_mask():
     PLATE, MARK, HOLE, BAND = 0, 1, 2, 3
-    m = WearModel("hockey_mask", "Hockey Mask", "mask", "head", mats(WHITE, RED, IRON, BLACK), tint=[PLATE, MARK], price=900, accent="#e8eaf0",
+    m = WearModel("hockey_mask", "Hockey Mask", "mask", "head", mats(WHITE, RED, IRON, BLACK), tint=[PLATE, MARK, BAND], price=900, accent="#e8eaf0",
                   description="A hard white goalie mask with red marks, air holes and open eyes.")
 
     def brow(c):
@@ -550,7 +550,7 @@ def plague_doctor():
 
 def skull_mask():
     BONEM, DARK = 0, 1
-    m = WearModel("skull_mask", "Skull Mask", "mask", "head", mats(BONE, BLACK), tint=[BONEM], price=950, accent="#ddcda8",
+    m = WearModel("skull_mask", "Skull Mask", "mask", "head", mats(BONE, BLACK), tint=[BONEM, DARK], price=950, accent="#ddcda8",
                   description="A bone half-mask: bared teeth, cheekbones and a hollow nose.")
 
     def jaw(c):
@@ -576,7 +576,7 @@ def skull_mask():
 
 def welding_mask():
     SHELLM, FRAME, GLASSM, BAND = 0, 1, 2, 3
-    m = WearModel("welding_mask", "Welding Mask", "mask", "head", mats(IRON, STEEL, GLASS, BLACK), tint=[SHELLM, FRAME], price=1000, accent="#454956",
+    m = WearModel("welding_mask", "Welding Mask", "mask", "head", mats(IRON, STEEL, GLASS, BLACK), tint=[SHELLM, FRAME, BAND], price=1000, accent="#454956",
                   description="A flip-down welding shield with a dark glass window.")
 
     def window(c):

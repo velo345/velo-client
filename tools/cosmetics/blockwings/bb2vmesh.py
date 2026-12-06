@@ -35,6 +35,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[3]
 SEED = ROOT / "server/cosmetics-seed"
 UPSCALE = 4
+GROW_STEP = 0.0025   # model units per cuboid (see convert)
+FLAT_GAP = 0.04      # model units (a quarter of a texel at 1/16 block): how far apart the two faces of a flat cuboid sit
 GLOW_MODES = {"none": -1, "steady": 0, "breathe": 1, "flicker": 2, "chase": 3}
 
 # corner order per face, seen from outside: top-left, top-right, bottom-right, bottom-left (0 = from, 1 = to)
@@ -79,6 +81,7 @@ def convert(path):
         if not isinstance(top, dict) or not top["name"].startswith("wing_"):
             continue
         bones, verts, uvs, norms, vbone, vglow, tris = [], [], [], [], [], [], []
+        counter = [0]
 
         def walk(node, parent, mat, off):
             if isinstance(node, str) and node in groups:
@@ -90,6 +93,12 @@ def convert(path):
                 r = euler(e.get("rotation", (0, 0, 0)))
                 o = np.array(e.get("origin", (0, 0, 0)), float)
                 lo, hi = np.array(e["from"], float), np.array(e["to"], float)
+                # Every cuboid is a hair bigger than the one before it (at most 0.1 px), so two cuboids never have faces
+                # in exactly the same plane (z-fighting where finger bars meet): the bigger one is simply in front.
+                grow = GROW_STEP * (counter[0] % 40)
+                counter[0] += 1
+                flat = np.abs(hi - lo) < 1e-6
+                lo, hi = lo - np.where(flat, 0.0, grow), hi + np.where(flat, 0.0, grow)
                 for face, corners in CORNERS.items():
                     f = e["faces"].get(face)
                     if not f or f.get("texture") is None:
@@ -98,8 +107,14 @@ def convert(path):
                     if u0 == u1 or v0 == v1:
                         continue
                     pts = []
+                    # A flat (zero-thickness) cuboid has both of its faces in one plane: drawn without culling they
+                    # z-fight (two shades, two textures flickering). Each face moves a hair outward instead, so the
+                    # one facing the viewer is always in front.
+                    axis = {"north": 2, "south": 2, "east": 0, "west": 0, "up": 1, "down": 1}[face]
+                    push = FLAT_GAP * (1 if face in ("south", "east", "up") else -1) if abs(hi[axis] - lo[axis]) < 1e-6 else 0.0
                     for cx, cy, cz in corners:
                         p = np.array([hi[0] if cx else lo[0], hi[1] if cy else lo[1], hi[2] if cz else lo[2]])
+                        p[axis] += push
                         p = r @ (p - o) + o
                         pts.append(mat @ p + off)
                     uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
