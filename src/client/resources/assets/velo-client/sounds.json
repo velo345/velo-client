@@ -557,5 +557,140 @@
         "name": "velo-client:ui/collapse_4"
       }
     ]
+  },
+  "emote.music.air_guitar": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/air_guitar",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.arm_letters": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/arm_letters",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.dab_groove": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/dab_groove",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.disco_fever": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/disco_fever",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.floorwork": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/floorwork",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.flossing": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/flossing",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.hero_jump": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/hero_jump",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.hype": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/hype",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.jumping_jacks": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/jumping_jacks",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.moonwalk": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/moonwalk",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.robot_dance": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/robot_dance",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.shoot_dance": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/shoot_dance",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.trend_combo": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/trend_combo",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.zen": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/zen",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "emote.music.zombie_dance": {
+    "sounds": [
+      {
+        "name": "velo-client:emote/music/zombie_dance",
+        "stream": false,
+        "attenuation_distance": 32
+      }
+    ]
   }
 }

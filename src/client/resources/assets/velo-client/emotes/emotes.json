@@ -79,6 +79,106 @@
   {
    "id": "shiver",
    "name": "Brrr!"
+  },
+  {
+   "id": "salute",
+   "name": "Salute"
+  },
+  {
+   "id": "applause",
+   "name": "Applause"
+  },
+  {
+   "id": "point_laugh",
+   "name": "Point & Laugh"
+  },
+  {
+   "id": "defeat",
+   "name": "Defeated"
+  },
+  {
+   "id": "handstand",
+   "name": "Handstand"
+  },
+  {
+   "id": "freeze",
+   "name": "Freeze Frame"
+  },
+  {
+   "id": "twirl",
+   "name": "Twirl"
+  },
+  {
+   "id": "sit",
+   "name": "Take a Seat"
+  },
+  {
+   "id": "lean",
+   "name": "Too Cool"
+  },
+  {
+   "id": "tpose",
+   "name": "T-Pose"
+  },
+  {
+   "id": "zen",
+   "name": "Zen"
+  },
+  {
+   "id": "air_guitar",
+   "name": "Air Guitar"
+  },
+  {
+   "id": "hype",
+   "name": "Hype"
+  },
+  {
+   "id": "jumping_jacks",
+   "name": "Jumping Jacks"
+  },
+  {
+   "id": "flossing",
+   "name": "Floss"
+  },
+  {
+   "id": "dab_groove",
+   "name": "Dab"
+  },
+  {
+   "id": "robot_dance",
+   "name": "Robot"
+  },
+  {
+   "id": "disco_fever",
+   "name": "Disco"
+  },
+  {
+   "id": "arm_letters",
+   "name": "Arm Letters"
+  },
+  {
+   "id": "floorwork",
+   "name": "Breakdance"
+  },
+  {
+   "id": "moonwalk",
+   "name": "Moonwalk"
+  },
+  {
+   "id": "zombie_dance",
+   "name": "Zombie Dance"
+  },
+  {
+   "id": "shoot_dance",
+   "name": "Shoot"
+  },
+  {
+   "id": "trend_combo",
+   "name": "Trend Combo"
+  },
+  {
+   "id": "hero_jump",
+   "name": "Hero Jump"
   }
  ]
 }

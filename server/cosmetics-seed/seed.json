@@ -4222,6 +4222,356 @@
 				"preview": "wear/turtle_shell_preview.png",
 				"mask": "wear/turtle_shell_mask.png"
 			}
+		},
+		{
+			"id": "emote_salute",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Salute",
+			"description": "Heels together, hand to the brow, and a crisp cut-away.",
+			"price": 700,
+			"collection": "emotes",
+			"accent": "#ffd24a",
+			"files": {
+				"anim": "emotes/salute.vemote.json"
+			}
+		},
+		{
+			"id": "emote_applause",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Applause",
+			"description": "A proper round of applause. Loops until you move.",
+			"price": 800,
+			"collection": "emotes",
+			"accent": "#ffcf5c",
+			"files": {
+				"anim": "emotes/applause.vemote.json"
+			}
+		},
+		{
+			"id": "emote_point_laugh",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Point & Laugh",
+			"description": "Spot them, point - and fold up laughing.",
+			"price": 1100,
+			"collection": "emotes",
+			"accent": "#ffb347",
+			"files": {
+				"anim": "emotes/point_laugh.vemote.json"
+			}
+		},
+		{
+			"id": "emote_defeat",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Defeated",
+			"description": "Down on your knees, a sad trombone, one fist into the floor. Why?!",
+			"price": 1100,
+			"collection": "emotes",
+			"accent": "#8fb4d8",
+			"files": {
+				"anim": "emotes/defeat.vemote.json"
+			}
+		},
+		{
+			"id": "emote_handstand",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Handstand",
+			"description": "Tip over onto your hands, scissor the legs, step back down.",
+			"price": 1400,
+			"collection": "emotes",
+			"accent": "#7dffb0",
+			"files": {
+				"anim": "emotes/handstand.vemote.json"
+			}
+		},
+		{
+			"id": "emote_freeze",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Freeze Frame",
+			"description": "Drop onto one hand, legs in the air, hold it - and finish with your arms crossed.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ff4fd8",
+			"files": {
+				"anim": "emotes/freeze.vemote.json"
+			}
+		},
+		{
+			"id": "emote_twirl",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Twirl",
+			"description": "Wind up, two fast turns on one foot, and open up: ta-da.",
+			"price": 1000,
+			"collection": "emotes",
+			"accent": "#ff9ecf",
+			"files": {
+				"anim": "emotes/twirl.vemote.json"
+			}
+		},
+		{
+			"id": "emote_sit",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Take a Seat",
+			"description": "Sit down, lean back on your hands and watch the world. Until you move.",
+			"price": 1000,
+			"collection": "emotes",
+			"accent": "#c8b79a",
+			"files": {
+				"anim": "emotes/sit.vemote.json"
+			}
+		},
+		{
+			"id": "emote_lean",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Too Cool",
+			"description": "Arms folded, ankles crossed, a slow nod now and then. Until you move.",
+			"price": 1000,
+			"collection": "emotes",
+			"accent": "#9aa7c8",
+			"files": {
+				"anim": "emotes/lean.vemote.json"
+			}
+		},
+		{
+			"id": "emote_tpose",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "T-Pose",
+			"description": "Arms out. Dead still. Slowly turning, a little above the ground.",
+			"price": 1200,
+			"collection": "emotes",
+			"accent": "#ffffff",
+			"files": {
+				"anim": "emotes/tpose.vemote.json"
+			}
+		},
+		{
+			"id": "emote_zen",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Zen",
+			"description": "Cross-legged in the air, rising and sinking with every breath.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/zen.vemote.json"
+			}
+		},
+		{
+			"id": "emote_air_guitar",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Air Guitar",
+			"description": "Wide stance, head going, a leaned-back solo and two windmills.",
+			"price": 1600,
+			"collection": "emotes",
+			"accent": "#ff8a3c",
+			"files": {
+				"anim": "emotes/air_guitar.vemote.json"
+			}
+		},
+		{
+			"id": "emote_hype",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Hype",
+			"description": "Jump on every beat - fist in the air, then both arms up.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ffd24a",
+			"files": {
+				"anim": "emotes/hype.vemote.json"
+			}
+		},
+		{
+			"id": "emote_jumping_jacks",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Jumping Jacks",
+			"description": "Out and in, hands over the head. Warm-up before the fight.",
+			"price": 900,
+			"collection": "emotes",
+			"accent": "#7dffb0",
+			"files": {
+				"anim": "emotes/jumping_jacks.vemote.json"
+			}
+		},
+		{
+			"id": "emote_flossing",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Floss",
+			"description": "The classic, then down into a squat, with hops, turning, and up high.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ff4fd8",
+			"files": {
+				"anim": "emotes/flossing.vemote.json"
+			}
+		},
+		{
+			"id": "emote_dab_groove",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Dab",
+			"description": "Two-step, dab right, dab left, a double, a jump dab - face in the elbow every time.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#7cf4ff",
+			"files": {
+				"anim": "emotes/dab_groove.vemote.json"
+			}
+		},
+		{
+			"id": "emote_robot_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Robot",
+			"description": "Arm isolations, the robot walk, a wave, ticking turns - power down and reboot.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#9fe6ff",
+			"files": {
+				"anim": "emotes/robot_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_disco_fever",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Disco",
+			"description": "Point up and down, roll the fists, hustle, spin into a V and raise the roof.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#b47cff",
+			"files": {
+				"anim": "emotes/disco_fever.vemote.json"
+			}
+		},
+		{
+			"id": "emote_arm_letters",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Arm Letters",
+			"description": "Claps, step-touch and four big letters spelled out with your arms.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ffd24a",
+			"files": {
+				"anim": "emotes/arm_letters.vemote.json"
+			}
+		},
+		{
+			"id": "emote_floorwork",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Breakdance",
+			"description": "Toprock, drop, a headspin with the legs in a V, freeze, footwork, and back up.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ff8a3c",
+			"files": {
+				"anim": "emotes/floorwork.vemote.json"
+			}
+		},
+		{
+			"id": "emote_moonwalk",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Moonwalk",
+			"description": "Glide backwards, spin, up on the toes, lean past the tipping point.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#e8e8f0",
+			"files": {
+				"anim": "emotes/moonwalk.vemote.json"
+			}
+		},
+		{
+			"id": "emote_zombie_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Zombie Dance",
+			"description": "Claws out, head jerks, the shuffle and the rising claws.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#7fff5c",
+			"files": {
+				"anim": "emotes/zombie_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_shoot_dance",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Shoot",
+			"description": "Hop on one leg, kick the other, pump the arm - both sides, double time, dab to finish.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#5cff9d",
+			"files": {
+				"anim": "emotes/shoot_dance.vemote.json"
+			}
+		},
+		{
+			"id": "emote_trend_combo",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Trend Combo",
+			"description": "Arm swing, woah, swipe, hair flip, body wave, shimmy - every viral move in one.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#ff4d6d",
+			"files": {
+				"anim": "emotes/trend_combo.vemote.json"
+			}
+		},
+		{
+			"id": "emote_hero_jump",
+			"type": "emote",
+			"status": "testing",
+			"rev": 1,
+			"name": "Hero Jump",
+			"description": "Crank it with hops, lean and rock - then fly: arms out, legs back, off the ground.",
+			"price": 1500,
+			"collection": "emotes",
+			"accent": "#4dc3ff",
+			"files": {
+				"anim": "emotes/hero_jump.vemote.json"
+			}
 		}
 	]
 }

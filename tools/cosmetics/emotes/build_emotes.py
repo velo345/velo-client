@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import author_dances  # noqa: E402
 import author_emotes  # noqa: E402
+import author_moves  # noqa: E402
 import dance_kit  # noqa: E402
 import emote_specs  # noqa: E402
 
@@ -39,7 +40,12 @@ RELEASED |= {"gangnam_style", "macarena", "hiphop_groove", "chicken_dance", "twe
 # 2026-11-30
 RELEASED |= {"freestyle", "swing_dance", "loser", "pushups"}
 RELEASED |= {"snow_angel", "shiver"}
+# 2026-12-06: hand-keyed moves with elbows and knees (author_moves.py)
+RELEASED |= set(author_moves.MOVES)
+# and the owner's Blockbench dances (import_bbmodel.py)
+RELEASED |= {e["id"] for e in emote_specs.EMOTES if e["src"][0][0] == "bb"}
 emote_specs.EMOTES = [e for e in emote_specs.EMOTES if e["id"] in RELEASED]
+import import_bbmodel  # noqa: E402
 import import_emotes as ie  # noqa: E402
 import make_sounds  # noqa: E402
 import music_sync as ms  # noqa: E402
@@ -84,6 +90,10 @@ def source_frames(src, clip_db, beat):
         return frames[a:b]
     if kind == "seq":
         return sequence([source_frames(("mixamo", name), clip_db, beat) for name in src[1]])
+    if kind == "bb":
+        return import_bbmodel.frames(src[1], ie.euler_continuous)[0]
+    if kind == "move":
+        return author_moves.MOVES[src[1]](beat or 0.5).render(FPS, ie.euler_continuous)
     if kind == "dance":
         return dance_kit.render(author_dances.DANCES[src[1]](), FPS, ie.euler_continuous)
     fn, duration = author_emotes.AUTHORED[src[1]](beat or 0.45)
@@ -314,13 +324,13 @@ def build(spec, clip_db):
     raw_frames = frames
     beats = None
     remap = None
-    authored = all(s[0] in ("authored", "dance") for s in spec["src"])
+    authored = all(s[0] in ("authored", "dance", "move", "bb") for s in spec["src"])
     if loop and beat and not authored:
         frames, beats, remap = ms.sync_loop(frames, FPS, beat)
     elif loop:
         frames = ms.loop_seam(frames, FPS) if not authored else frames
         if beat:
-            beats = int(round((len(frames) - 1) / FPS / beat))
+            beats = spec.get("beats") or int(round((len(frames) - 1) / FPS / beat))
     if spec.get("pad"):
         frames = frames + [frames[-1]] * int(spec["pad"] * FPS)
     n = len(frames)

@@ -49,6 +49,24 @@
    "item": "wings_wraith"
   },
   {
+   "path": "emotes/air_guitar.vemote.json",
+   "sha256": "3e1149e9fecea822cc2fefaa2c1929e94091289ffc96c2da6f6f4e6f65b9cf22",
+   "size": 58260,
+   "item": "emote_air_guitar"
+  },
+  {
+   "path": "emotes/applause.vemote.json",
+   "sha256": "b446c46aec12cb06790695389dc152ce78e2804d063db195cb0c7a481484119a",
+   "size": 22237,
+   "item": "emote_applause"
+  },
+  {
+   "path": "emotes/arm_letters.vemote.json",
+   "sha256": "7cbbdafeef12a8fdc96bf3c6ce1030bd95c5bc21e7a71d91b6e165ec8cf10004",
+   "size": 89319,
+   "item": "emote_arm_letters"
+  },
+  {
    "path": "emotes/backflip.vemote.json",
    "sha256": "7278c924aeb840e28cf5885c9537174b950a5b09575d061532d98175c94d4591",
    "size": 10669,
@@ -73,10 +91,40 @@
    "item": "emote_chicken_dance"
   },
   {
+   "path": "emotes/dab_groove.vemote.json",
+   "sha256": "2921631f362ac6b361cef2320a3cf5645022a23dccced6b59996b5a943b127ac",
+   "size": 66723,
+   "item": "emote_dab_groove"
+  },
+  {
+   "path": "emotes/defeat.vemote.json",
+   "sha256": "4ecbf6ad009fb27de7013d43c0439888453e398dca87b49ebedc500c146aef2f",
+   "size": 34859,
+   "item": "emote_defeat"
+  },
+  {
+   "path": "emotes/disco_fever.vemote.json",
+   "sha256": "e998592e95a5f08f0e903a185c8a509cbca1033745794b716dc7669690b144c3",
+   "size": 94197,
+   "item": "emote_disco_fever"
+  },
+  {
    "path": "emotes/facepalm.vemote.json",
    "sha256": "e5e699c64457934065debbba6b32ae6b0944af94af36e41b243255e6f1f058b6",
    "size": 14292,
    "item": "emote_facepalm"
+  },
+  {
+   "path": "emotes/floorwork.vemote.json",
+   "sha256": "a0d34427d78bf7d4c119bf97b74b4fe046ca7cf7902a898cd0916c9b0a0e719c",
+   "size": 91030,
+   "item": "emote_floorwork"
+  },
+  {
+   "path": "emotes/flossing.vemote.json",
+   "sha256": "023543cd08460ccfed6e479339229125cd6517e20ab02b369c9537ab940f4b3d",
+   "size": 55282,
+   "item": "emote_flossing"
   },
   {
    "path": "emotes/freestyle.vemote.json",
@@ -85,10 +133,22 @@
    "item": "emote_freestyle"
   },
   {
+   "path": "emotes/freeze.vemote.json",
+   "sha256": "6c0f1816efd20f6178d912898c7ad43ab0e9d604aaf3a880da609ad66b9a25cf",
+   "size": 32185,
+   "item": "emote_freeze"
+  },
+  {
    "path": "emotes/gangnam_style.vemote.json",
    "sha256": "1f372ff7637ed94b5b349fead3abffd46990c5a8b9d31415b03bc5af24cfbfb1",
    "size": 91858,
    "item": "emote_gangnam_style"
+  },
+  {
+   "path": "emotes/handstand.vemote.json",
+   "sha256": "c912f91469e888bb25b2699a5188e4eaaa2bd47a69e993829bad8bb399b53671",
+   "size": 28129,
+   "item": "emote_handstand"
   },
   {
    "path": "emotes/heart.vemote.json",
@@ -97,10 +157,34 @@
    "item": "emote_heart"
   },
   {
+   "path": "emotes/hero_jump.vemote.json",
+   "sha256": "04d9bd19394b6122a0301f17a7e56b9046e511e999d049609cd0186e0cef074a",
+   "size": 71166,
+   "item": "emote_hero_jump"
+  },
+  {
    "path": "emotes/hiphop_groove.vemote.json",
    "sha256": "4f0b90c6a2445e82f2720deb83fa50ee8c0462f07a507c9b1dd39970daf9cc8e",
    "size": 37573,
    "item": "emote_hiphop_groove"
+  },
+  {
+   "path": "emotes/hype.vemote.json",
+   "sha256": "82fd449cbf7f91a45bb30396569376b153c3d9b9a323f160e7157072f98990fd",
+   "size": 26557,
+   "item": "emote_hype"
+  },
+  {
+   "path": "emotes/jumping_jacks.vemote.json",
+   "sha256": "b5c8ac6e1c21481db769a0475e3bc8a47abedfd7f2bdc7cf6d88374074caf899",
+   "size": 11850,
+   "item": "emote_jumping_jacks"
+  },
+  {
+   "path": "emotes/lean.vemote.json",
+   "sha256": "f17439ecc6df4af613d89a1872f277e93c1e55e62010b19355b66adf58f7d5c2",
+   "size": 34885,
+   "item": "emote_lean"
   },
   {
    "path": "emotes/loser.vemote.json",
@@ -115,10 +199,34 @@
    "item": "emote_macarena"
   },
   {
+   "path": "emotes/moonwalk.vemote.json",
+   "sha256": "0b40dc707c704e17d0eec375dde8516eceba121ea3f379b44a5894ad256841e9",
+   "size": 95104,
+   "item": "emote_moonwalk"
+  },
+  {
+   "path": "emotes/point_laugh.vemote.json",
+   "sha256": "e01b963a54701e6fe56e13eeaf0e012bd7f0da82712cdc5f4fd61127ea85f513",
+   "size": 27764,
+   "item": "emote_point_laugh"
+  },
+  {
    "path": "emotes/pushups.vemote.json",
    "sha256": "c97408324cdbebf97ebc59eeee6a707fedc2c9852b659962c1626118843cb814",
    "size": 64847,
    "item": "emote_pushups"
+  },
+  {
+   "path": "emotes/robot_dance.vemote.json",
+   "sha256": "6cf22255155dccdd67077ee051eec72cb4e9e9f1aa62ad487629a7574d36e9f3",
+   "size": 73832,
+   "item": "emote_robot_dance"
+  },
+  {
+   "path": "emotes/salute.vemote.json",
+   "sha256": "20268a1c51553fb0fe6ee1cc7b2eb4d63c9d2ae6a416dcf978daaa001017f827",
+   "size": 16242,
+   "item": "emote_salute"
   },
   {
    "path": "emotes/shiver.vemote.json",
@@ -127,10 +235,22 @@
    "item": "emote_shiver"
   },
   {
+   "path": "emotes/shoot_dance.vemote.json",
+   "sha256": "92b5ae410e86d9cd0c6ea57404ee00beca6ef47e5954a4013352965ce7e6d619",
+   "size": 67316,
+   "item": "emote_shoot_dance"
+  },
+  {
    "path": "emotes/shrug.vemote.json",
    "sha256": "2a8bddc1f3f3cfe5157355639bc45f9547bd4ce652bc77d59cc5fb0962d4a34f",
    "size": 9269,
    "item": "emote_shrug"
+  },
+  {
+   "path": "emotes/sit.vemote.json",
+   "sha256": "0159582bbdfe317fd466937cc1200aea50fedac35d96b27fb471342a169e2cf6",
+   "size": 41070,
+   "item": "emote_sit"
   },
   {
    "path": "emotes/snow_angel.vemote.json",
@@ -151,10 +271,28 @@
    "item": "emote_swing_dance"
   },
   {
+   "path": "emotes/tpose.vemote.json",
+   "sha256": "960f7d68231973d5cb1d73beb66e655f0b6fdfd3ed47f7aaddaef7d733ec3761",
+   "size": 35823,
+   "item": "emote_tpose"
+  },
+  {
+   "path": "emotes/trend_combo.vemote.json",
+   "sha256": "3a243fe927fa08214816933f7f36652c527a6c833a858ba2d77f64482806c06a",
+   "size": 91086,
+   "item": "emote_trend_combo"
+  },
+  {
    "path": "emotes/twerk.vemote.json",
    "sha256": "275573db2ab614d1ee2d10eb10d898a0dff316b70e5ce36c688dfbb017556100",
    "size": 107577,
    "item": "emote_twerk"
+  },
+  {
+   "path": "emotes/twirl.vemote.json",
+   "sha256": "b1d2c0ef5955b0cdcaf06980c16c6117b8641072d9f494c14014c6597ae406bf",
+   "size": 20438,
+   "item": "emote_twirl"
   },
   {
    "path": "emotes/uprock.vemote.json",
@@ -167,6 +305,18 @@
    "sha256": "bba2a26f39be98900cbe854494503fdb11e14dc274971ebb83d55a918a65372a",
    "size": 19463,
    "item": "emote_wave"
+  },
+  {
+   "path": "emotes/zen.vemote.json",
+   "sha256": "8f2da5fac0cfaa6e3f5be7e924b74cc3389d659fc4fa624e2c9a57ae21f25583",
+   "size": 40545,
+   "item": "emote_zen"
+  },
+  {
+   "path": "emotes/zombie_dance.vemote.json",
+   "sha256": "751fb8ef5eb95e659d6d764bdd53e45f0f73a92497d4685fc199f0934013511d",
+   "size": 94134,
+   "item": "emote_zombie_dance"
   },
   {
    "path": "pets/bone.json.gz",
