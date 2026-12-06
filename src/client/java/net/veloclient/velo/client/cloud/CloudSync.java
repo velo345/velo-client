@@ -66,7 +66,7 @@ public final class CloudSync {
 	 * {@code config/cosmetics-*.json} (pre-1.0 leftovers nobody reads), so the look never travelled.
 	 */
 	private static final Set<String> ACCOUNT_FILES = Set.of("cosmetics-cape.json", "cosmetics-wings.json", "cosmetics-aura.json",
-			"cosmetics-wear.json", "cosmetics-killfx.json", "cosmetics-emotes.json", "name-style.json", "loadout-active.txt", "pets.json");
+			"cosmetics-wear.json", "cosmetics-killfx.json", "cosmetics-emotes.json", "name-style.json", "loadout-active.txt", "pets.json", "cosmetics-shield.json");
 	private static final String ACCOUNT_PREFIX = "account/";
 	/**
 	 * Old-format backups (before per-account files) list these as {@code config/<name>}. They are the global leftovers,

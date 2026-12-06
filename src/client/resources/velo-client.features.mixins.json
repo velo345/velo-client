@@ -16,6 +16,8 @@
 		"ItemPhysicsStateMixin",
 		"PetRideMixin",
 		"PetRideCameraMixin",
+		"ShieldSkinDrawMixin",
+		"ShieldSkinHolderMixin",
 		"BridgeGlowMixin",
 		"BridgeGlowColorMixin",
 		"BridgeShakeMixin"

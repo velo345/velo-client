@@ -316,7 +316,18 @@ public final class CosmeticsCatalog {
 		version++;
 	}
 
+	/** Items' inline models (shields: their cuboids), by item id - kept beside {@link Item}, which only names bodywear bones. */
+	private static final Map<String, JsonObject> MODELS = new ConcurrentHashMap<>();
+
+	/** The inline {@code model} of a catalog item, or null. */
+	public static JsonObject model(String id) {
+		return id == null ? null : MODELS.get(id);
+	}
+
 	private static Item parseItem(JsonObject o) {
+		if (has(o, "model") && o.get("model").isJsonObject() && has(o, "id")) {
+			MODELS.put(o.get("id").getAsString(), o.getAsJsonObject("model"));
+		}
 		Map<String, String> files = new LinkedHashMap<>();
 		if (o.has("files") && o.get("files").isJsonObject()) {
 			o.getAsJsonObject("files").entrySet().forEach(e -> files.put(e.getKey(), e.getValue().getAsString()));

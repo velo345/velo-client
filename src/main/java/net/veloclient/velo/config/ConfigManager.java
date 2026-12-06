@@ -24,7 +24,7 @@ public final class ConfigManager {
 
 	/** What an account wears - kept per Minecraft account ({@link VeloPaths#accountConfig}). */
 	private static final java.util.Set<String> PER_ACCOUNT = java.util.Set.of("cosmetics-cape", "cosmetics-wings", "cosmetics-wear",
-			"cosmetics-killfx", "cosmetics-aura", "cosmetics-emotes");
+			"cosmetics-killfx", "cosmetics-aura", "cosmetics-emotes", "cosmetics-shield");
 
 	private static Path fileFor(String moduleId) {
 		return PER_ACCOUNT.contains(moduleId) ? VeloPaths.accountConfig(moduleId + ".json") : VeloPaths.config().resolve(moduleId + ".json");

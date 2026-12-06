@@ -40,6 +40,7 @@ public final class LockerFileSync {
 		FILES.put("cosmetics-wear.json", net.veloclient.velo.client.cosmetics.wear.WearManager::reloadFromDisk);
 		FILES.put("cosmetics-killfx.json", net.veloclient.velo.client.cosmetics.killfx.KillFxManager::reloadFromDisk);
 		FILES.put("cosmetics-emotes.json", net.veloclient.velo.client.emotes.EmoteCatalog::reloadFromDisk);
+		FILES.put("cosmetics-shield.json", net.veloclient.velo.dev.shields.ShieldCosmetics::reloadFromDisk);
 		// a launcher equipped something: its module goes on (equipped means visible)
 		FILES.put(LockerVisibility.FILE, LockerVisibility::applyRequests);
 	}

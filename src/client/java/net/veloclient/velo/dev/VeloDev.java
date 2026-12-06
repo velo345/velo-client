@@ -15,6 +15,7 @@ public final class VeloDev implements VeloAddon {
 		ModuleRegistry.register(new net.veloclient.velo.dev.pets.PetsModule());
 		net.veloclient.velo.dev.pets.PetRenderer.register();
 		net.veloclient.velo.dev.pets.PetsLockerScreen.register();
+		net.veloclient.velo.dev.shields.ShieldCosmetics.register();
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.GlintColorizerModule());
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.ItemPhysicsModule());
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.BetterTabListModule());
