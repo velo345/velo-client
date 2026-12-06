@@ -64,7 +64,7 @@ final class SessionRegistry {
 	/** {@code wear}: the bodywear shown, "id[:colour],..." (item ids without "wear_", colour codes 1-360 hue), or null. */
 	/** {@code og}: shows the OG badge (eligible and switched on, see {@link OgBadge}). */
 	record OnlineUser(String uuid, String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String emote,
-			String wear, String pet, boolean og, String petAct) {
+			String wear, String pet, boolean og, String petAct, String shield) {
 	}
 
 	/** An emote someone plays, until it expires (the client keeps sending it while it plays). */
@@ -104,6 +104,17 @@ final class SessionRegistry {
 			return;
 		}
 		pets.put(uuid, value);
+	}
+
+	/** The shield skin each in-game player has on ("shield_" item id without the prefix, already checked against what they own). */
+	private final Map<String, String> shields = new java.util.concurrent.ConcurrentHashMap<>();
+
+	void setShield(String uuid, String value) {
+		if (value == null || !value.matches("[a-z0-9_-]{1,40}")) {
+			shields.remove(uuid);
+			return;
+		}
+		shields.put(uuid, value);
 	}
 
 	/** The bodywear each in-game player shows (already checked against what they own). */
@@ -387,7 +398,7 @@ final class SessionRegistry {
 						java.util.LinkedHashMap::new))
 				.values().stream()
 				.map(s -> new OnlineUser(s.uuid(), s.username(), s.capeId(), s.wingsId(), s.auraId(), plusLookup.test(s.uuid()) && !plusHidden.contains(s.uuid()),
-						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid())))
+						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid()), shields.get(s.uuid())))
 				.toList();
 	}
 

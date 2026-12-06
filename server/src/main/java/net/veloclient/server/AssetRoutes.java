@@ -102,7 +102,7 @@ final class AssetRoutes {
 		}));
 	}
 
-	/** Store item ids worn by online players right now (wings, aura, cape, bodywear, pet, the emote being played). */
+	/** Store item ids worn by online players right now (wings, aura, cape, bodywear, pet, shield, the emote being played). */
 	static Set<String> worn(SessionRegistry registry) {
 		long now = System.currentTimeMillis();
 		if (now - wornAt < 5000) {
@@ -113,6 +113,7 @@ final class AssetRoutes {
 			add(out, "wings_", user.wingsId());
 			add(out, "aura_", user.auraId());
 			add(out, "pet_", user.pet());
+			add(out, "shield_", user.shield());
 			add(out, "emote_", user.emote());
 			if (user.capeId() != null) {
 				out.add(user.capeId());

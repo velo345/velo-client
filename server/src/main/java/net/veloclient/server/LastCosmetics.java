@@ -12,15 +12,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The last look each Velo player had in the game (cloak, wings, aura, bodywear, pet - already checked against what they
+ * The last look each Velo player had in the game (cloak, wings, aura, bodywear, pet, shield - already checked against what they
  * own when it came in with a heartbeat), so other Velo players still see it while they play on another client - Lunar and
  * Dawn do the same. Saved to last-cosmetics.json at most every 2 minutes.
  */
 final class LastCosmetics {
 
-	record Look(String capeId, String wingsId, String auraId, String wear, String pet, long at) {
+	record Look(String capeId, String wingsId, String auraId, String wear, String pet, long at, String shield) {
 		boolean empty() {
-			return capeId == null && wingsId == null && auraId == null && wear == null && pet == null;
+			return capeId == null && wingsId == null && auraId == null && wear == null && pet == null && shield == null;
 		}
 	}
 
@@ -57,12 +57,12 @@ final class LastCosmetics {
 	}
 
 	/** What a game heartbeat accepted for this player. */
-	void record(String uuid, String capeId, String wingsId, String auraId, String wear, String pet) {
-		Look look = new Look(capeId, wingsId, auraId, wear, pet, System.currentTimeMillis());
+	void record(String uuid, String capeId, String wingsId, String auraId, String wear, String pet, String shield) {
+		Look look = new Look(capeId, wingsId, auraId, wear, pet, System.currentTimeMillis(), shield);
 		Look before = looks.get(uuid);
 		if (before == null || !java.util.Objects.equals(before.capeId(), capeId) || !java.util.Objects.equals(before.wingsId(), wingsId)
 				|| !java.util.Objects.equals(before.auraId(), auraId) || !java.util.Objects.equals(before.wear(), wear)
-				|| !java.util.Objects.equals(before.pet(), pet)) {
+				|| !java.util.Objects.equals(before.pet(), pet) || !java.util.Objects.equals(before.shield(), shield)) {
 			looks.put(uuid, look);
 			dirty = true;
 		}

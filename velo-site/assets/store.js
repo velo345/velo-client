@@ -298,7 +298,7 @@
 			el("span", { class: "body" },
 				el("b", {}, item.name),
 				el("span", { class: "meta" },
-					el("span", { class: "kind" }, item.type === "cape" ? "Animated cloak" : item.type === "killfx" ? "Kill effect" : item.type === "wear" ? "Bodywear" : item.type === "pet" ? "Pet" : item.type),
+					el("span", { class: "kind" }, item.type === "cape" ? "Animated cloak" : item.type === "killfx" ? "Kill effect" : item.type === "wear" ? "Bodywear" : item.type === "pet" ? "Pet" : item.type === "shield" ? "Shield" : item.type),
 					p ? el("span", { class: "price-tag" }, el("i", { class: "coin-dot" }), coins(p.price), p.full ? el("s", {}, coins(p.full)) : null)
 						: item.unlock === "discord" ? el("span", { class: "kind" }, "Link Discord") : el("span", { class: "kind" }, "Not for sale"))));
 		card.addEventListener("click", () => openItem(item));
@@ -338,11 +338,12 @@
 		};
 		const killFx = item.type === "killfx";
 		const pet = item.type === "pet";
-		const noSkin = killFx || pet;
+		const shield = item.type === "shield";
+		const noSkin = killFx || pet || shield;
 		const skinBtn = noSkin ? null : mode(store.token ? "On my skin" : "On a skin", () => showSkin(who.value.trim()));
-		const artBtn = mode(killFx ? "Play" : pet ? "Turn around" : "Item", showArt);
+		const artBtn = mode(killFx ? "Play" : pet || shield ? "Turn around" : "Item", showArt);
 		who.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (skinBtn) skinBtn.click(); } });
-		const bar = el("div", { class: "tryon-bar" }, pet ? null : modes, noSkin ? null : who);
+		const bar = el("div", { class: "tryon-bar" }, pet || shield ? null : modes, noSkin ? null : who);
 		art.append(stage, bar, noSkin ? null : el("span", { class: "hint tryon-hint" }, "Drag to turn"));
 		// dances come with music: play it here too (the game plays it at the dancer, for everyone around)
 		let music = null;
@@ -420,7 +421,7 @@
 		};
 		update();
 		const d = dialog(el("div", { class: "detail" }, art, el("div", { class: "detail-body" },
-			el("span", { class: "eyebrow" }, item.type === "cape" ? "Animated cloak" : item.type === "aura" ? "Aura" : item.type === "emote" ? "Emote" : killFx ? "Kill effect" : item.type === "wear" ? "Bodywear" : pet ? "Pet" : "3D wings"),
+			el("span", { class: "eyebrow" }, item.type === "cape" ? "Animated cloak" : item.type === "aura" ? "Aura" : item.type === "emote" ? "Emote" : killFx ? "Kill effect" : item.type === "wear" ? "Bodywear" : pet ? "Pet" : shield ? "Shield" : "3D wings"),
 			el("h2", {}, item.name),
 			coll ? el("span", { class: "pill" }, coll.name) : null,
 			el("p", {}, item.description || ""),
@@ -429,6 +430,7 @@
 			el("div", { class: "detail-actions" }, buy, gift),
 			el("p", { class: "mono", style: "font-size:12px" }, killFx ? "Plays where your kills fall, with its own sound. Cosmetic only - no gameplay advantage."
 				: pet ? "Follows you, does tricks, sits on your shoulder - and you can ride it. Every Velo player sees it. Cosmetic only - no gameplay advantage."
+				: shield ? "A skin for the shield you hold and block with. Every Velo player sees it. Cosmetic only - no gameplay advantage."
 				: "Every Velo player sees it on you. Cosmetic only - no gameplay advantage."), credit)));
 		d.addEventListener("close", () => {
 			if (viewer) viewer.dispose();
@@ -519,7 +521,7 @@
 		renderCodeBox();
 		renderPacks();
 		renderPlus();
-		for (const type of ["wings", "cape", "aura", "emote", "killfx", "wear", "pet"]) {
+		for (const type of ["wings", "cape", "aura", "emote", "killfx", "wear", "pet", "shield"]) {
 			await nextTask();
 			if (run !== renderRun) return;
 			const grid = $(`[data-grid="${type}"]`);
@@ -531,6 +533,11 @@
 		$("#pets").hidden = !anyPets;
 		const petTab = $('#store-tabs a[href="#pets"]');
 		if (petTab) petTab.hidden = !anyPets;
+		// shields the same: nothing shown until the first one is released
+		const anyShields = shown.some((i) => i.type === "shield");
+		$("#shields").hidden = !anyShields;
+		const shieldTab = $('#store-tabs a[href="#shields"]');
+		if (shieldTab) shieldTab.hidden = !anyShields;
 		await nextTask();
 		if (run !== renderRun) return;
 		// Bundles

@@ -1099,7 +1099,7 @@ RENDER.cosmetics = async (root) => {
 	for (const [t, label] of [["items", "Items"], ["bundles", "Bundles"], ["collections", "Collections"]]) {
 		tabs.append(h("button", { role: "tab", type: "button", "data-t": t, "aria-selected": String(t === tab), onclick: () => { tab = t; tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.t === t))); draw(); } }, label));
 	}
-	const filter = h("select", { "aria-label": "Filter" }, h("option", { value: "" }, "All types"), ["wings", "cape", "aura", "emote", "killfx"].map((t) => h("option", { value: t }, t === "killfx" ? "kill effect" : t)));
+	const filter = h("select", { "aria-label": "Filter" }, h("option", { value: "" }, "All types"), ["wings", "cape", "aura", "emote", "killfx", "wear", "pet", "shield"].map((t) => h("option", { value: t }, t === "killfx" ? "kill effect" : t)));
 	const statusFilter = h("select", { "aria-label": "Status" }, h("option", { value: "" }, "Any status"), STATUS.map(([v, l]) => h("option", { value: v }, l)));
 	filter.onchange = statusFilter.onchange = () => draw();
 	root.append(tabs, body);

@@ -562,7 +562,7 @@ public final class VeloServerApp {
 
 	/** {@code wear}: equipped bodywear, "id,id,..." (item ids without "wear_"). */
 	private record HeartbeatRequest(String sessionToken, String capeId, String wingsId, String auraId, Boolean idle, Boolean hidePlus, String nameStyle,
-			String emote, String wear, String pet, Boolean og, String petAct) {
+			String emote, String wear, String pet, Boolean og, String petAct, String shield) {
 	}
 
 	/** {@code ogEligible}: this account may switch to the OG badge (see {@link OgBadge}). */
@@ -573,7 +573,7 @@ public final class VeloServerApp {
 	private record CosmeticsOfRequest(java.util.List<String> uuids, Boolean includeOnline) {
 	}
 
-	private record LookView(String uuid, String capeId, String wingsId, String auraId, String wear, String pet) {
+	private record LookView(String uuid, String capeId, String wingsId, String auraId, String wear, String pet, String shield) {
 	}
 
 	private record CosmeticsOfResponse(java.util.List<LookView> users) {
@@ -601,8 +601,8 @@ public final class VeloServerApp {
 			SessionRegistry.OnlineUser now = online.get(uuid);
 			if (now != null) {
 				// online: the heartbeat already checked ownership of what they wear
-				if (includeOnline && (now.capeId() != null || now.wingsId() != null || now.auraId() != null || now.wear() != null || now.pet() != null)) {
-					out.add(new LookView(uuid, now.capeId(), now.wingsId(), now.auraId(), now.wear(), now.pet()));
+				if (includeOnline && (now.capeId() != null || now.wingsId() != null || now.auraId() != null || now.wear() != null || now.pet() != null || now.shield() != null)) {
+					out.add(new LookView(uuid, now.capeId(), now.wingsId(), now.auraId(), now.wear(), now.pet(), now.shield()));
 				}
 				continue;
 			}
@@ -617,7 +617,7 @@ public final class VeloServerApp {
 			} else if (cape != null && !CapeStore.REDACTED_CAPE.equals(cape) && !store.mayDisplayCape(uuid, cape)) {
 				cape = null;
 			}
-			out.add(new LookView(uuid, cape, look.wingsId(), look.auraId(), look.wear(), look.pet()));
+			out.add(new LookView(uuid, cape, look.wingsId(), look.auraId(), look.wear(), look.pet(), look.shield()));
 		}
 		JsonHttp.writeJson(exchange, 200, new CosmeticsOfResponse(out));
 	}
@@ -717,8 +717,15 @@ public final class VeloServerApp {
 			// What the pet is told to do: "<stay 0|1>;<trick|cheer|none>;<number>" - only with a pet out.
 			String petAct = request.petAct();
 			registry.setPetAct(refreshed.uuid(), pet != null && petAct != null && petAct.matches("[01];(trick|cheer|none);[0-9]{1,5}") ? petAct : null);
+			// Shield skins: store items too ("shield_<id>"), shown to others only if owned.
+			String shield = request.shield();
+			if (shield != null && (!shield.matches("[a-z0-9_-]{1,40}") || !store.knownItem("shield_" + shield)
+					|| !store.mayDisplayCape(refreshed.uuid(), "shield_" + shield))) {
+				shield = null;
+			}
+			registry.setShield(refreshed.uuid(), shield);
 			if (lastLooks != null) {
-				lastLooks.record(refreshed.uuid(), refreshed.capeId(), refreshed.wingsId(), refreshed.auraId(), wear, pet);
+				lastLooks.record(refreshed.uuid(), refreshed.capeId(), refreshed.wingsId(), refreshed.auraId(), wear, pet, shield);
 			}
 		}
 		if (refreshed != null && "launcher".equals(refreshed.kind())

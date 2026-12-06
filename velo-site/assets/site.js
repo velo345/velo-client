@@ -604,7 +604,7 @@ function liveArt(dir, name, alt, always) {
 
 function cosmeticArt(item, k = 12, draggable = false) {
 	if (item.type === "emote") return emoteFigure(item);
-	if (item.type === "pet") return petArt(item, draggable);
+	if (item.type === "pet" || item.type === "shield") return petArt(item, draggable);   // shields ship the same turntable sheet
 	// Cards get the small "card" art (768 px, ~1 MB) when there is one - the full 2048 px GIF (~8 MB, 40 frames) per card made
 	// the cloak pages crawl; the detail view (draggable) still shows the full art.
 	if (item.type === "cape" && item.files && item.files.gif) return cape3d(fileUrl(!draggable && item.files.card ? item.files.card : item.files.gif), k, draggable);
