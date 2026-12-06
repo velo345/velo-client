@@ -143,6 +143,7 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
     }
     log::install(&env.root.join("logs"), &env.app_version);
     velo_core::data::velo_paths::copy_account_once(&env);
+    velo_core::data::tester_import::run(&env);
     let safe_graphics = native_crash::scan(&env);
     native_crash::install_handler(&env.root.join("logs"), &env.app_version);
     let cli = parse_args(args);
