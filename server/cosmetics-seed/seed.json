@@ -2168,6 +2168,71 @@
 			}
 		},
 		{
+			"id": "cape_malachite",
+			"type": "cape",
+			"name": "Malachite",
+			"description": "Liquid green marble - dark and bright bands fold slowly into each other, fine pale veins and a few gold ones, a polish highlight passing over.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#3fd49a",
+			"files": {
+				"gif": "capes/malachite.gif"
+			}
+		},
+		{
+			"id": "cape_serpent_scale",
+			"type": "cape",
+			"name": "Serpent Scale",
+			"description": "Overlapping scales in indigo, violet and teal - the colours roll over them and a wave of light runs up the cloak, tip by tip.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#a070ff",
+			"files": {
+				"gif": "capes/serpent_scale.gif"
+			}
+		},
+		{
+			"id": "cape_isolines",
+			"type": "cape",
+			"name": "Isolines",
+			"description": "A shifting terrain drawn in glowing blue contour lines - the lines travel outwards, a survey light sweeps across, peak markers blink.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#2aa8ff",
+			"files": {
+				"gif": "capes/isolines.gif"
+			}
+		},
+		{
+			"id": "cape_wine_silk",
+			"type": "cape",
+			"name": "Wine Silk",
+			"description": "Watered silk in deep red - soft folds wander across the cloth and the moire marks swim through the sheen.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#e2364e",
+			"files": {
+				"gif": "capes/wine_silk.gif"
+			}
+		},
+		{
+			"id": "cape_facets",
+			"type": "cape",
+			"name": "Facets",
+			"description": "A wall of dark triangles lighting up amber and gold in waves - rings spreading from below, single facets flaring.",
+			"price": 1350,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff9a2e",
+			"files": {
+				"gif": "capes/facets.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 3,
 			"hash": "858870a9555f4121",
