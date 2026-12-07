@@ -2598,12 +2598,64 @@ const PLATFORM_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Insta
 
 // ---- Performance (per update) ----
 
+/** Words for the report's codes. */
+const PERF_AREA = { "terrain": "Terrain and world passes", "entities": "Entities", "block-entities": "Block entities", "block-displays": "Block displays", "particles": "Particles",
+	"hud": "HUD and GUI", "text": "Text and name tags", "chunk-upload": "Chunk upload", "client-tick": "Client tick", "gpu-wait": "Waiting for GPU / present",
+	"frame-limit": "Frame limiter", "waiting": "Waiting for another thread", "gc": "Garbage collection", "items": "Items", "hand": "Held item",
+	"sky-weather": "Sky and weather", "lighting": "Lighting", "post-effects": "Post effects", "cosmetics": "Cosmetics", "network": "Network", "sound": "Sound", "driver-submit": "Driver: sending work to the GPU", "window-events": "Window events",
+	"frame-other": "Other frame work", "other": "Other game code" };
+const PERF_API = { "player-choice": "Player chose OpenGL", "blocking-mod": "A mod needs OpenGL", "gpu-not-accepted": "GPU not accepted", "vulkan-failed": "Vulkan failed to start",
+	"next-start": "Switches at the next start", "not-switched": "Not switched yet", "switched-off": "Auto Vulkan switched off", "not-enabled": "Velo Vulkan not turned on",
+	"no-vulkan-on-version": "No Vulkan on this Minecraft version", "macos": "macOS" };
+const PERF_LIMIT = { cpu: "CPU limited", gpu: "GPU limited", mixed: "Both", capped: "Capped" };
+
+/** "Where the time goes": [name, bar, share] rows. */
+function perfShares(list, label, when) {
+	const max = Math.max(1, ...list.map((x) => x.share));
+	return table(["What", "", "num:Of all time", ...(when ? ["num:Where seen", "num:PCs"] : [])], list.map((x) => [
+		h("span", { style: "overflow-wrap:anywhere" }, label ? label(x.name) : x.name),
+		h("div", { class: "meter", style: "min-width:90px" }, h("i", { style: `width:${Math.round((x.share / max) * 100)}%` })),
+		x.share.toFixed(1) + "%", ...(when ? [x.when.toFixed(1) + "%", fmt(x.installs)] : [])]));
+}
+
+/** "What costs FPS": the cards under the per-version table. */
+function perfDetail(d, velov, pickVersion) {
+	const version = h("select", { "aria-label": "Velo version" }, h("option", { value: "" }, "All Velo versions"),
+		d.veloVersions.map((v) => h("option", { value: v, selected: v === velov ? "" : null }, v)));
+	version.addEventListener("change", () => pickVersion(version.value));
+	const limits = Object.entries(d.limits).map(([k, n]) => `${PERF_LIMIT[k] || k}: ${n}`).join(" · ");
+	const head = card("What costs FPS", `${fmt(d.sampled)} sampled reports from ${fmt(d.sampledInstalls)} PCs. Share of the game thread's time while playing; every PC counts once.` + (limits ? " " + limits : ""),
+		version, d.buckets.length ? perfShares(d.buckets, (n) => PERF_AREA[n] || n) : h("p", { class: "muted" }, "No sampled reports yet - they come from game versions with this feature."));
+	const sm = d.smooth;
+	const num = (v, unit = "") => (v < 0 ? "–" : fmt(v) + unit);
+	const api = d.api;
+	const reasons = Object.entries(api.reasons).sort((a, b) => b[1] - a[1]);
+	const compare = (title, list) => card(title, "FPS compared with other PCs with the same graphics card, uncapped sessions only. A correlation, not proof; at least 5 PCs with and without.", null,
+		table(["Name", "num:FPS with it", "num:PCs with", "num:PCs without"], list.map((x) => [x.id,
+			h("span", { style: x.diff < -5 ? "color:var(--bad,#ff6b73)" : "" }, (x.diff > 0 ? "+" : "") + x.diff + "%"), fmt(x.with), fmt(x.without)])));
+	return [head,
+		h("div", { class: "grid cols-2" },
+			card("Mods", "Time spent inside each mod's code. \"minecraft\" is the unmodded game.", null, perfShares(d.modCost, null, true)),
+			card("Velo's own parts", "Module id, or the Velo class (velo:Name) or added code (velo:@name) where no module owns it", null, perfShares(d.veloCost, null, true))),
+		h("div", { class: "grid cols-2" },
+			card("Smoothness", `Medians of ${fmt(sm.reports)} uncapped sessions (${fmt(sm.cappedReports)} capped ones left out)`, null,
+				table(["What", "num:Median"], [["Average FPS", num(sm.fps)], ["1% low FPS", num(sm.fps1)], ["0.1% low FPS", num(sm.fps01)],
+					["Frames over 33 ms per minute", sm.slowPerMin < 0 ? "–" : sm.slowPerMin.toFixed(1)]]),
+				table(["Garbage collector", "num:Reports", "num:Pause per minute", "num:Longest pause"], sm.gc.map((g) => [g.type, fmt(g.reports), num(g.msPerMin, " ms"), num(g.maxMs, " ms")]))),
+			card("Vulkan-capable PCs still on OpenGL", api.capable ? `${api.openGl} of ${api.capable} PCs with a capable graphics card (${Math.round((api.openGl / api.capable) * 100)}%)` : "No reports yet", null,
+				table(["Why", "num:PCs"], reasons.map(([k, n]) => [PERF_API[k] || k, fmt(n)])),
+				Object.keys(api.blockers).length ? h("p", { class: "muted small" }, "Blocking mods: " + Object.entries(api.blockers).map(([k, n]) => `${k} (${n})`).join(", ")) : null)),
+		h("div", { class: "grid cols-2" }, compare("Mods that go with low FPS", d.modsVsFps), compare("Velo modules that go with low FPS", d.modulesVsFps)),
+		card("Hottest methods", "Where the game thread was when sampled (waiting left out). Samples land at safe points, so a name can stand for the loop around it: trust the areas above first. @mod.name is code a mod put into a game method; 1.21.x method names are intermediary (method_123).", null, perfShares(d.hot, null, true))];
+}
+
 /** Anonymous reports from the game's first three sessions after each update: did a version start slower, run worse, eat more RAM? */
 RENDER.perf = async (root) => {
-	let days = 90, mc = "", os = "", backend = "";
+	let days = 90, mc = "", os = "", backend = "", gpu = "", velov = "", capped = false;
 	const body = h("div");
 	const filters = h("div", { class: "row", style: "gap:10px;flex-wrap:wrap;margin-bottom:14px" });
-	root.append(card("Performance by version", "Median of every report from the first three game sessions after an update - green is better than the version before, red is worse", null, filters, body));
+	const eaters = h("div", { class: "stack" });
+	root.append(card("Performance by version", "Median of every report from the first three game sessions after an update - green is better than the version before, red is worse. FPS leave out capped sessions (VSync, a reached FPS limit).", null, filters, body), eaters);
 	const select = (label, options, value, onChange) => {
 		const el = h("select", { "aria-label": label }, h("option", { value: "" }, "All " + label), options.map((o) => h("option", { value: o, selected: o === value ? "" : null }, o)));
 		el.addEventListener("change", () => onChange(el.value));
@@ -2619,28 +2671,33 @@ RENDER.perf = async (root) => {
 	};
 	const cell = (v, fmtv) => (v < 0 ? "–" : fmtv(v));
 	async function draw() {
-		const q = `admin/panel/perf?days=${days}&mc=${encodeURIComponent(mc)}&os=${encodeURIComponent(os)}&backend=${encodeURIComponent(backend)}`;
-		const r = await velo(q);
+		const e = encodeURIComponent;
+		const common = `days=${days}&mc=${e(mc)}&os=${e(os)}&backend=${e(backend)}&gpu=${e(gpu)}`;
+		const [r, d] = await Promise.all([velo(`admin/panel/perf?${common}&capped=${capped ? 1 : 0}`), velo(`admin/panel/perf/detail?${common}&velo=${e(velov)}`)]);
 		if (!root.isConnected) return;
 		filters.replaceChildren(
 			seg([["30", "30 days"], ["90", "90 days"], ["365", "1 year"]], String(days), (v) => { days = +v; draw(); }),
 			select("Minecraft versions", r.mcVersions, mc, (v) => { mc = v; draw(); }),
 			select("systems", r.oses, os, (v) => { os = v; draw(); }),
-			select("backends", r.backends, backend, (v) => { backend = v; draw(); }));
+			select("backends", r.backends, backend, (v) => { backend = v; draw(); }),
+			select("graphics cards", d.gpus, gpu, (v) => { gpu = v; draw(); }),
+			seg([["0", "Uncapped FPS"], ["1", "All sessions"]], capped ? "1" : "0", (v) => { capped = v === "1"; draw(); }));
 		const v = r.versions;
 		subtitle(v.reduce((a, x) => a + x.reports, 0) + " reports");
-		body.replaceChildren(table(["Velo", "num:Reports", "num:Installs", "num:Start-up", "num:FPS", "num:Slowest 5% FPS", "num:Heap in menu", "First report"], v.map((x, i) => {
+		body.replaceChildren(table(["Velo", "num:Reports", "num:Installs", "num:Start-up", "num:FPS", "num:1% low", "num:Slowest 5% FPS", "num:Heap in menu", "First report"], v.map((x, i) => {
 			const prev = v[i + 1];
 			return [
 				h("b", {}, x.velo),
 				fmt(x.reports), fmt(x.installs),
 				h("span", {}, cell(x.launchMs, (n) => (n / 1000).toFixed(1) + " s"), prev ? delta(x.launchMs, prev.launchMs, false) : null),
 				h("span", {}, cell(x.fpsAvg, fmt), prev ? delta(x.fpsAvg, prev.fpsAvg, true) : null),
+				h("span", {}, cell(x.fps1, fmt), prev ? delta(x.fps1, prev.fps1, true) : null),
 				h("span", {}, cell(x.fpsLow, fmt), prev ? delta(x.fpsLow, prev.fpsLow, true) : null),
 				h("span", {}, cell(x.heapMb, (n) => fmt(n) + " MB"), prev ? delta(x.heapMb, prev.heapMb, false) : null),
 				when(x.since),
 			];
 		})));
+		eaters.replaceChildren(...perfDetail(d, velov, (v) => { velov = v; draw(); }));
 	}
 	await draw();
 };

@@ -913,6 +913,11 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		return null;
 	}
 
+	/** For the anonymous performance report: "off", a preset's name, or "Auto/<level>". */
+	public String telemetryPreset() {
+		return !isEnabled() ? "off" : preset.equals("Auto") ? "Auto/" + autoLevelName() : preset;
+	}
+
 	private String autoLevelName() {
 		return AUTO_LEVELS.get(Math.max(0, Math.min(AUTO_LEVELS.size() - 1, autoLevel))).replace(" Quality", "");
 	}
