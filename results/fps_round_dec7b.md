@@ -141,7 +141,7 @@ Opaque terrain depth is reduced to near/far tiles, read back without waiting and
 Sections that were covered from (nearly) the same eye position are left out. Off: `-Dvelo.noOcclusion`, the Turbo
 master switch, shaders and shader packs, a second terrain camera, Distant Horizons, VulkanMod.
 
-RTX 3060, 320x180 headless, Vulkan.
+RTX 3060, 1920x1080 headless, Vulkan.
 
 | Scene | Off | On |
 |---|---|---|
