@@ -71,7 +71,7 @@ public final class FontBench {
 		int index = frameShot++;
 		// -Dvelo.benchFontShotBox=x,y,w,h: only this rectangle is kept (in memory; the files are written at the end, so the
 		// pictures themselves don't slow the frames down)
-		String[] box = System.getProperty("velo.benchFontShotBox", "0,0,1920,1080").split(",");
+		String[] box = System.getProperty("velo.benchFontShotBox", "0+0+1920+1080").split("[,+]");
 		int bx = Integer.parseInt(box[0]), by = Integer.parseInt(box[1]), bw = Integer.parseInt(box[2]), bh = Integer.parseInt(box[3]);
 		long at = (now - frameShotStart) / 1_000_000;
 		net.minecraft.client.Screenshot.takeScreenshot(net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget(), image -> {

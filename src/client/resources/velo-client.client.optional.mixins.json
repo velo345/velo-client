@@ -55,7 +55,6 @@
 		"GhostReconfigureGuardMixin",
 		"GuiLayerIntersectMixin",
 		"GuiLayerListMixin",
-		"GuiSortCompareMixin",
 		"HandledScreenAccessor",
 		"HandledScreenTooltipMixin",
 		"HideFoliageMixin",

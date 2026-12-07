@@ -10,8 +10,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * Answers vanilla's per-list "does anything here intersect the new element" scan from the list's cell mask and band
- * index instead of testing every element (see {@link GuiCellMaskList} for why that's exact).
+ * Short-circuits vanilla's per-list "does anything here intersect the new element" scan: the cell mask says "no" at
+ * once, and otherwise the remembered element rectangles answer without asking each element (see
+ * {@link GuiCellMaskList} for why that's exact).
  */
 //? if <1.21.5 {
 /*// 1.21.1: hooks a render system that came later - left out on 1.21.1.
@@ -26,7 +27,10 @@ public abstract class GuiLayerIntersectMixin {
 	private void velo$skipDisjointList(net.minecraft.client.gui.ScreenRect bounds, List<?> states,
 			CallbackInfoReturnable<Boolean> cir) {
 		if (PerformanceBoostModule.fastDrawPath && states instanceof GuiCellMaskList<?> masked) {
-			cir.setReturnValue(masked.anyIntersect(bounds));
+			int answer = masked.anyIntersect(bounds);
+			if (answer >= 0) {
+				cir.setReturnValue(answer == 1);
+			}
 		}
 	}
 }
@@ -88,7 +92,10 @@ public abstract class GuiLayerIntersectMixin {
 			return false;
 		}
 		if (states instanceof GuiCellMaskList<?> masked) {
-			return masked.anyIntersect(bounds);
+			int answer = masked.anyIntersect(bounds);
+			if (answer >= 0) {
+				return answer == 1;
+			}
 		}
 		return hasIntersection(bounds, (List<? extends net.minecraft.client.renderer.state.gui.ScreenArea>) states);
 	}
@@ -97,7 +104,10 @@ public abstract class GuiLayerIntersectMixin {
 	private void velo$skipDisjointList(net.minecraft.client.gui.navigation.ScreenRectangle bounds, List<?> states,
 			CallbackInfoReturnable<Boolean> cir) {
 		if (PerformanceBoostModule.fastDrawPath && states instanceof GuiCellMaskList<?> masked) {
-			cir.setReturnValue(masked.anyIntersect(bounds));
+			int answer = masked.anyIntersect(bounds);
+			if (answer >= 0) {
+				cir.setReturnValue(answer == 1);
+			}
 		}
 	}
 }
