@@ -29,6 +29,7 @@
 		"BufferBuilderBulkMixin",
 		"TurboGlyphBulkMixin",
 		"TurboTerrainShaderMixin",
+		"TurboTerrainOrderMixin",
 		"TurboTerrainShaderSodiumMixin",
 		"TurboGlyphFormatAccessor",
 		"TurboGlyphInfoAccessor",
