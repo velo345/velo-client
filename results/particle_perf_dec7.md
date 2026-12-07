@@ -6,19 +6,19 @@ villager sparkles, an explosion emitter and a 240-spark firework burst every sec
 verified by the "Velo particle bench: N particles" log line. 1920x1080, RD16, G1 3 GB, headless nested KWin, audio off, RTX 3060, 12 threads.
 Rig: `~/.cache/velo-bench/particles-dec7` (`multi.sh`, `abn.sh`, `combo.sh`, `tools/Prof.java`). Machine was shared with two other agents (load 3-7), so
 every number is an **in-run A/B** (`-Dvelo.perfAB=names`: optimisation on in even seconds, off in odd ones, first 100 ms after a switch skipped).
-Mods: 26.3 = Particle Core + BadOptimizations + Gnetum + ImmediatelyFast + Ixeris + Lithium-free set of the owner's Main profile, **no Sodium** (his Sodium is disabled);
+Mods: 26.3 = Particle Core + BadOptimizations + Gnetum + ImmediatelyFast + Ixeris + C2ME + Alternate Current (the owner's Main profile minus Sodium), **no Sodium** (his Sodium is disabled);
 26.2 = Sodium 0.9.2 + Particle Core + the Lunar-like set; 1.21.11 = OpenGL + Sodium 0.8.14 + Particle Core.
 
 ## Where the time went (render thread, JFR, 26.3, standing)
 Particles were 22% of the render thread (9.4k particles, 210 FPS):
 - Particle Core's `cullParticles` wrapper around the frustum call: 10.4% inclusive. Only ~2.5% of that is the frustum test; the rest is MixinExtras
   `Operation` machinery (boxed Object[4] + 3 Doubles + hidden `call` class + bridge) - its default culling setting ("aggressive") only passes the call on.
-  This is the "cullParticles" of the rival post: a pass-through wrapper, not culling logic.
+  This is the `cullParticles` hotspot named in the task: a pass-through wrapper, not culling logic.
 - Vertex building `QuadParticleRenderState.buildLayer`: 6.5% (vanilla builder: 4 x new Vector3f + 4 full quaternion rotations + 4 x 4 builder calls per quad).
 - `SingleQuadParticle.extract`: 5.1%.
 26.2 with Sodium: particle extract 25% (Particle Core wrapper 6.2%, Velo section cull 7.6% in JFR, Velo's Sodium direct write 8.1%).
 
-The other two rival hotspots are **not** hot on Velo's render thread: `HashMap.getNode` 1.1% total before / 0.65% after (Velo's layer-cache mixin already
+The other two named hotspots are **not** hot on Velo's render thread: `HashMap.getNode` 1.1% total before / 0.65% after (Velo's layer-cache mixin already
 removes the per-particle `Layer` hash lookup; the rest are per-player `getPlayerInfo`/model lookups, 0.04%) and `PalettedContainer.get` 0.4% / 0.1%
 (biome sampling, block-entity ticks, light; particle collision runs on Particle Core's worker threads, not the render thread). Nothing there reaches the
 3% bar, so nothing was changed for them. Entity extract/submit is the GPU-entities / name-tag work of the other rounds.
