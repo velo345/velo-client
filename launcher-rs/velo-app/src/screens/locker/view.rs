@@ -429,7 +429,7 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     column.push(slot_button(ui, page, Slot::KillFx, "KILL EFFECT", &words, thumb));
     // the wearables as two tabs: what sits on the head, and the rest
     for (target, kind, icon, head) in [(Slot::Headwear, "HEADWEAR", "hat", true), (Slot::Wear, "BODYWEAR", "shirt", false)] {
-        let worn = wear::SLOTS.iter().filter(|s| wear::headwear(s) == head && wear::equipped(&env, s).is_some()).count();
+        let worn = wear::SLOTS.iter().filter(|s| wear::headwear(s) == head && wear::equipped(&env, s).is_some_and(|id| !retired_fx(&id))).count();
         let thumb = icons::icon(ui, icon, 22.0, Rgba::web(if worn == 0 { "#5A5A63" } else { "#8A8A95" }));
         let words = if worn == 0 { "None".to_string() } else { format!("{worn}{}", if worn == 1 { " item" } else { " items" }) };
         column.push(slot_button(ui, page, target, kind, &words, thumb));
@@ -2550,6 +2550,11 @@ fn shields_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     panel
 }
 
+/// A hand / foot effect that was taken out again (its owners still have it): no code draws it, so the Locker doesn't list it.
+fn retired_fx(wear_id: &str) -> bool {
+    wear_id.starts_with("fx_") && velo_ui::effects::limb::effect(wear_id).is_none()
+}
+
 /// The hand and foot effects you wear (id without "wear_", colour or -1): drawn live on the 3D player.
 pub(crate) fn worn_limb_fx(env: &velo_core::env::EnvRef) -> Vec<(String, i32)> {
     ["wrist", "ankle"]
@@ -2697,10 +2702,11 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
         }
         (s.wear_slot, s.wear_fx && s.wear_slot == "wrist")
     });
-    let equipped = wear::equipped(&env, wear_slot);
+    // a retired effect still in the slot draws nothing, so it counts as nothing worn
+    let equipped = wear::equipped(&env, wear_slot).filter(|id| !retired_fx(id));
     let selected = with(|s| s.selected_wear.clone()).unwrap_or_else(|| equipped.clone().unwrap_or_default());
     wear::set_preview(wear_slot, (!selected.is_empty()).then_some(selected.as_str()));
-    let all = wear::all(&env);
+    let all: Vec<_> = wear::all(&env).into_iter().filter(|w| !retired_fx(&w.id)).collect();
     // yours; the owner sees every item (the ones he doesn't own yet are dimmed, like the other kinds)
     let owner = app().net.store.is_owner();
     let owned: Vec<_> = all.iter().filter(|w| wear::owns(&w.id)).cloned().collect();

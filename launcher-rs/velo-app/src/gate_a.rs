@@ -193,7 +193,7 @@ fn pulse(ui: &mut Ui, ms: u32) {
     }
 }
 
-fn act(ui: &mut Ui, win: WindowId, action: &str) {
+pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
     if action == "close" {
         ui.key_event(win, KeyCode::Escape, true, Modifiers::default());
         ui.key_event(win, KeyCode::Escape, false, Modifiers::default());

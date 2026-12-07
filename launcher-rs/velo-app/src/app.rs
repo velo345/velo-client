@@ -1467,7 +1467,10 @@ pub fn start(ui: &mut Ui, boot: Boot) {
     velo_ui::perf::mark("created");
     begin(&app, ui, None);
     if let Some(out) = velo_system::flags::get("velo.smoke") {
-        crate::gate_c::start_smoke(&app, ui, out.into());
+        match velo_system::flags::get("velo.windowScript") {
+            Some(file) => crate::gate_c::start_window_script(&app, ui, &file, out.into()),
+            None => crate::gate_c::start_smoke(&app, ui, out.into()),
+        }
     }
     crate::perf::start(ui);
     crate::perf::start_lag_tour(ui);
