@@ -34,6 +34,8 @@ public final class VulkanState {
 	private final LongPredicate alive;
 	private final LongPredicate javaCrashSince;
 	private final boolean strict;
+	/** Set once this game is on its way out: the render thread still draws while shutdown hooks run. */
+	private boolean ended;
 
 	/** @param javaCrashSince whether the JVM left a crash file (hs_err) after this time; unused when strict */
 	public VulkanState(Path file, String build, long pid, LongPredicate alive, boolean strict, LongPredicate javaCrashSince) {
@@ -98,6 +100,9 @@ public final class VulkanState {
 
 	/** The device is about to be made. */
 	public synchronized void starting() {
+		if (ended) {
+			return;
+		}
 		Properties p = load();
 		p.setProperty("build", build);
 		p.setProperty("phase", STARTING);
@@ -108,6 +113,9 @@ public final class VulkanState {
 
 	/** Enough frames are on screen: the start was good. */
 	public synchronized void drawing() {
+		if (ended) {
+			return;
+		}
 		Properties p = load();
 		p.setProperty("phase", RUNNING);
 		p.setProperty("pid", Long.toString(pid));
@@ -117,6 +125,7 @@ public final class VulkanState {
 
 	/** The game is going away in an orderly manner (also the way out after a crash report). */
 	public synchronized void closed(boolean anythingShown, boolean crashReport) {
+		ended = true;
 		Properties p = load();
 		String phase = p.getProperty("phase", IDLE);
 		if (IDLE.equals(phase) || number(p.getProperty("pid")) != pid) {
@@ -137,6 +146,7 @@ public final class VulkanState {
 
 	/** The graphics driver dropped the device. */
 	public synchronized void deviceLost() {
+		ended = true;
 		Properties p = load();
 		if (!IDLE.equals(p.getProperty("phase", IDLE))) {
 			crashed(p, "the graphics device was lost");
