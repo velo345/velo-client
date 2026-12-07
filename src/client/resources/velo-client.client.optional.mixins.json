@@ -28,6 +28,8 @@
 		"BossBarHudAccessor",
 		"BufferBuilderBulkMixin",
 		"TurboGlyphBulkMixin",
+		"TurboTerrainShaderMixin",
+		"TurboTerrainShaderSodiumMixin",
 		"TurboGlyphFormatAccessor",
 		"TurboGlyphInfoAccessor",
 		"ChatTweaksMixin",
