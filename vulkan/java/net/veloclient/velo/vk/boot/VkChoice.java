@@ -1,13 +1,12 @@
 package net.veloclient.velo.vk.boot;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.veloclient.velo.client.util.RendererChoice;
+import net.veloclient.velo.client.util.RendererStatus;
+import net.veloclient.velo.client.util.VulkanState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +21,7 @@ public final class VkChoice {
 
 	private static boolean decided;
 	private static boolean wanted;
-	private static VkState state;
+	private static VulkanState state;
 
 	private VkChoice() {
 	}
@@ -30,62 +29,51 @@ public final class VkChoice {
 	public static synchronized boolean wanted() {
 		if (!decided) {
 			decided = true;
-			String why;
 			try {
-				why = why();
+				wanted = decide();
 			} catch (Throwable t) {
 				LOGGER.warn("Vulkan check failed", t);
-				why = t.toString();
-			}
-			wanted = why == null;
-			if (!wanted) {
-				openGl(why);
+				RendererStatus.openGl("error", t.toString());
 			}
 		}
 		return wanted;
 	}
 
-	public static synchronized VkState state() {
+	public static synchronized VulkanState state() {
 		if (state == null) {
 			String build = FabricLoader.getInstance().getModContainer("velo-client")
 					.map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
-			state = new VkState(FabricLoader.getInstance().getConfigDir().resolve(VkState.FILE), build, ProcessHandle.current().pid(),
-					pid -> ProcessHandle.of(pid).map(p -> p.isAlive() && p.info().command().map(c -> c.contains("java")).orElse(true)).orElse(false));
+			state = new VulkanState(FabricLoader.getInstance().getConfigDir().resolve(VulkanState.FILE), build, ProcessHandle.current().pid(),
+					pid -> ProcessHandle.of(pid).map(p -> p.isAlive() && p.info().command().map(c -> c.contains("java")).orElse(true)).orElse(false),
+					true, since -> false);
 		}
 		return state;
 	}
 
-	/** Logs why this start uses OpenGL, and leaves it where the launcher can show it. */
-	public static void openGl(String why) {
-		LOGGER.warn("Using OpenGL, not Velo's Vulkan renderer: {}", why);
-		status("opengl: " + why);
+	private static boolean no(String reason, String detail) {
+		RendererStatus.openGl(reason, detail);
+		return false;
 	}
 
-	public static void status(String value) {
-		try {
-			Files.writeString(FabricLoader.getInstance().getGameDir().resolve(RendererChoice.STATUS_FILE), value, StandardCharsets.UTF_8);
-		} catch (IOException ignored) {
-		}
-	}
-
-	private static String why() {
+	private static boolean decide() {
 		if ("false".equalsIgnoreCase(System.getProperty("velo.vulkan"))) {
-			return "turned off with -Dvelo.vulkan=false";
+			return no("property", "turned off with -Dvelo.vulkan=false");
 		}
 		if (RendererChoice.openGlChosen()) {
-			return "OpenGL is chosen under Graphics API";
+			return no("chosen", "OpenGL is chosen under Graphics API");
 		}
 		if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
-			return "not on macOS";
+			return no("macos", "not on macOS");
 		}
 		Path config = FabricLoader.getInstance().getConfigDir();
-		String mods = VkModScan.reason(config.resolve("velo-vulkan-mods.properties"));
-		if (mods != null) {
-			return mods;
+		VkModScan.Blocker mod = VkModScan.blocker(config.resolve("velo-vulkan-mods.properties"));
+		if (mod != null) {
+			return no("mod:" + mod.id(), mod.why());
 		}
 		if (Boolean.getBoolean("velo.vulkan.ignoreMarker")) {
-			return null;
+			return true;
 		}
-		return state().begin();
+		String failed = state().begin();
+		return failed == null || no("failed", failed);
 	}
 }

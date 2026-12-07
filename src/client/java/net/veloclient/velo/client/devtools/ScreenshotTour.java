@@ -1760,6 +1760,13 @@ public final class ScreenshotTour {
 					}},
 					new Object[] {240, (Runnable) () -> shot(client, "media-2-after-12s")});
 			// Clips on for ~15 s, then off again (no clip saved): logs whether the recorder ran and buffered footage.
+			// records for 10 s, saves the last 6 as a clip and logs where it went (checks the frame read-back of a renderer)
+			case "clipsave" -> List.of(
+					new Object[] {0, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(true))},
+					new Object[] {200, (Runnable) () -> shot(client, "clipsave-screen")},
+					new Object[] {1, (Runnable) () -> net.veloclient.velo.client.clips.ClipRecorder.save("tour", null, 6,
+							path -> VeloClient.LOGGER.info("[clipsave] saved {}", path))},
+					new Object[] {200, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(false))});
 			case "clipsonoff" -> List.of(
 					new Object[] {0, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(true))},
 					new Object[] {300, (Runnable) () -> {

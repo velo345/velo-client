@@ -37,18 +37,22 @@ public final class VkModScan {
 	private VkModScan() {
 	}
 
-	/** Why the installed mods keep this start on OpenGL, or null. */
-	public static String reason(Path cacheFile) {
+	/** A mod that keeps this start on OpenGL. */
+	public record Blocker(String id, String why) {
+	}
+
+	/** The mod that keeps this start on OpenGL, or null. */
+	public static Blocker blocker(Path cacheFile) {
 		FabricLoader loader = FabricLoader.getInstance();
 		for (ModContainer mod : loader.getAllMods()) {
 			String id = mod.getMetadata().getId();
 			if (OPENGL_ONLY.contains(id)) {
-				return name(mod) + " is installed (needs OpenGL)";
+				return new Blocker(id, name(mod) + " is installed (needs OpenGL)");
 			}
 		}
 		String sodium = loader.getModContainer("sodium").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(null);
 		if (sodium != null && !sodiumChecked(sodium)) {
-			return "Sodium " + sodium + " hasn't been checked with Velo's Vulkan (0.8.14 or a later 0.8 is needed)";
+			return new Blocker("sodium", "Sodium " + sodium + " hasn't been checked with Velo's Vulkan (0.8.14 or a later 0.8 is needed)");
 		}
 		Properties cache = new Properties();
 		try (Reader in = Files.newBufferedReader(cacheFile, StandardCharsets.UTF_8)) {
@@ -56,7 +60,7 @@ public final class VkModScan {
 		} catch (IOException | IllegalArgumentException ignored) {
 		}
 		boolean changed = false;
-		String found = null;
+		Blocker found = null;
 		for (ModContainer mod : loader.getAllMods()) {
 			String id = mod.getMetadata().getId();
 			// libraries only call GL when a mod calls them, and that mod is searched; kotlin is large and draws nothing
@@ -71,7 +75,7 @@ public final class VkModScan {
 				changed = true;
 			}
 			if (!hit.isEmpty()) {
-				found = name(mod) + " calls OpenGL directly (" + hit + ")";
+				found = new Blocker(id, name(mod) + " calls OpenGL directly (" + hit + ")");
 				break;
 			}
 		}

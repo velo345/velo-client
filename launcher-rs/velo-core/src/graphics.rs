@@ -16,6 +16,11 @@ const OPENGL_ONLY_MODS: [&str; 15] = [
     "iris", "oculus", "canvas", "vulkanmod", "distanthorizons", "voxy", "nvidium", "flashback", "replaymod", "rrls", "exordium",
     "essential", "essential-container", "essential-loader", "oneconfig",
 ];
+/// 26.2+: the mods that keep the game's "default" on OpenGL (mod: modules/performance/AutoVulkan).
+const NATIVE_OPENGL_ONLY_MODS: [&str; 12] = [
+    "iris", "oculus", "optifabric", "canvas", "immersive_portals", "vulkanmod", "nvidium", "voxy", "distanthorizons", "flashback",
+    "replaymod", "rrls",
+];
 /// The player's choice on 1.21.11, shared with the game (client/util/RendererChoice). Not `graphics-api.txt`: an "opengl"
 /// in there is from the VulkanMod days and never meant "not Velo's renderer".
 const RENDERER_FILE: &str = "velo-renderer.txt";
@@ -106,9 +111,13 @@ fn launcher_choice(env: &Env, id: &str, mc: &str) -> String {
     std::fs::read_to_string(file).map(|s| s.trim().to_string()).unwrap_or_else(|_| DEFAULT.into())
 }
 
-/// 1.21.11: the last start fell back to OpenGL by itself (graphics card, a mod, a crash).
-fn fell_back(env: &Env, id: &str, mc: &str) -> bool {
-    mc == "1.21.11" && std::fs::read_to_string(env.instance_dir(id).join(STATUS_FILE)).is_ok_and(|s| s.starts_with(OPENGL))
+/// The last start ran OpenGL by itself (graphics card, a mod, a crash).
+fn fell_back(env: &Env, id: &str) -> bool {
+    std::fs::read_to_string(env.instance_dir(id).join(STATUS_FILE)).is_ok_and(|s| s.starts_with(OPENGL))
+}
+
+fn has_mod(env: &Env, id: &str, ids: &[&str]) -> bool {
+    modinfo::scan(&env.mods_dir(id)).iter().any(|m| m.enabled && m.id.as_deref().is_some_and(|i| ids.contains(&i)))
 }
 
 /// A game the player ended from the launcher by force is not a crash of the renderer.
@@ -120,7 +129,7 @@ pub fn forget_session(game_dir: &std::path::Path) {
     }
 }
 
-/// The value in options.txt (default runs OpenGL).
+/// The value in options.txt.
 pub fn read(env: &Env, id: &str) -> String {
     std::fs::read_to_string(options_file(env, id))
         .ok()
@@ -134,19 +143,22 @@ pub fn effective(env: &Env, id: &str, mc: &str) -> &'static str {
     if own_renderer_version(mc) && !own_renderer(env, mc) {
         return OPENGL; // a jar without Velo's renderer: Vulkan isn't there (VulkanMod isn't installed for it any more)
     }
-    if own_renderer(env, mc) && fell_back(env, id, mc) {
+    if mc == "1.21.11" && own_renderer(env, mc) && fell_back(env, id) {
         return OPENGL;
     }
     if own_renderer(env, mc) && launcher_choice(env, id, mc) == DEFAULT {
-        let needs_opengl = modinfo::scan(&env.mods_dir(id))
-            .iter()
-            .any(|m| m.enabled && m.id.as_deref().is_some_and(|i| OPENGL_ONLY_MODS.contains(&i)));
-        return if cfg!(target_os = "macos") || needs_opengl { OPENGL } else { VULKAN };
+        return if cfg!(target_os = "macos") || has_mod(env, id, &OPENGL_ONLY_MODS) { OPENGL } else { VULKAN };
     }
     if own_renderer_version(mc) {
         return is_vulkan(launcher_choice(env, id, mc));
     }
-    is_vulkan(read(env, id))
+    // 26.2+: the game's own option. "default" is Vulkan wherever the game side finds it safe.
+    let option = read(env, id);
+    if native_vulkan(mc) && option == DEFAULT {
+        let opengl = cfg!(target_os = "macos") || fell_back(env, id) || has_mod(env, id, &NATIVE_OPENGL_ONLY_MODS);
+        return if opengl { OPENGL } else { VULKAN };
+    }
+    is_vulkan(option)
 }
 
 pub fn is_opengl(env: &Env, id: &str, mc: &str) -> bool {
@@ -232,6 +244,14 @@ mod tests {
         assert!(!env.instance_dir(id).join(STATE_FILE).exists());
         write(&env, id, OPENGL).unwrap();
         assert_eq!(effective(&env, id, "1.21.11"), OPENGL);
+        // 26.2: "default" is Vulkan unless the game fell back; the player's own pick wins
+        std::fs::remove_file(env.instance_dir(id).join("options.txt")).unwrap();
+        let expected = if cfg!(target_os = "macos") { OPENGL } else { VULKAN };
+        assert_eq!(effective(&env, id, "26.2"), expected);
+        std::fs::write(env.instance_dir(id).join(STATUS_FILE), "opengl: no dedicated card").unwrap();
+        assert_eq!(effective(&env, id, "26.2"), OPENGL);
+        write(&env, id, VULKAN).unwrap();
+        assert_eq!(effective(&env, id, "26.2"), VULKAN);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

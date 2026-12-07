@@ -7,6 +7,7 @@ import net.minecraft.client.gl.GlBackend;
 import net.minecraft.client.gl.ShaderSourceGetter;
 import net.veloclient.velo.client.modules.performance.AutoVulkan;
 import net.veloclient.velo.client.util.ParkedGame;
+import net.veloclient.velo.client.util.RendererStatus;
 import net.veloclient.velo.vk.boot.VkChoice;
 import net.veloclient.velo.vk.core.VkCore;
 import net.veloclient.velo.vk.mc.VkGpuDevice;
@@ -23,7 +24,7 @@ import org.slf4j.LoggerFactory;
  * start everything is passed straight on.
  *
  * <p>On by default. {@link VkChoice} has already ruled out the player's choice, the mods and earlier failures; here the
- * graphics card and driver are asked. {@link net.veloclient.velo.vk.boot.VkState} remembers starts that go wrong.
+ * graphics card and driver are asked. {@link net.veloclient.velo.client.util.VulkanState} remembers starts that go wrong.
  */
 public final class VkBoot {
 
@@ -63,7 +64,7 @@ public final class VkBoot {
 		try {
 			biggerStack();
 			if (!GLFWVulkan.glfwVulkanSupported()) {
-				return no("no Vulkan loader on this system");
+				return no("driver", "no Vulkan loader on this system");
 			}
 			// the natives the renderer needs (bundled for Linux and Windows on x86-64 only)
 			Shaderc.shaderc_compiler_release(Shaderc.shaderc_compiler_initialize());
@@ -72,12 +73,12 @@ public final class VkBoot {
 			VkCore.goodGpu = name -> AutoVulkan.goodVulkanGpu(name) && !name.contains("(NVK");
 			String why = TEST_FAIL.equals("probe") ? "test: driver refused" : VkCore.probe();
 			if (why != null) {
-				return no(why);
+				return no(why.contains("integrated") || why.contains("software") || why.contains("not a graphics card") ? "gpu" : "driver", why);
 			}
 			return true;
 		} catch (Throwable t) {
 			LOGGER.warn("Vulkan check failed", t);
-			return no(t.toString());
+			return no("error", t.toString());
 		}
 	}
 
@@ -99,8 +100,8 @@ public final class VkBoot {
 		}
 	}
 
-	private static boolean no(String why) {
-		VkChoice.openGl(why);
+	private static boolean no(String reason, String why) {
+		RendererStatus.openGl(reason, why);
 		return false;
 	}
 
@@ -131,7 +132,7 @@ public final class VkBoot {
 		}
 		device = new VkGpuDevice(window, shaderSources, vsync, FabricLoader.getInstance().getGameDir().resolve("velo-vulkan"));
 		LOGGER.info("Rendering with Velo's Vulkan renderer: {}", device.getImplementationInformation());
-		VkChoice.status("vulkan");
+		RendererStatus.vulkan();
 		return device;
 	}
 
