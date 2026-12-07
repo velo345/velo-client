@@ -24,6 +24,17 @@ gpu-wait @vkDeviceWaitIdle
 gpu-wait @glClientWaitSync
 gpu-wait @nglClientWaitSync
 gpu-wait @glFinish
+driver-submit @nvkQueueSubmit
+driver-submit @vkQueueSubmit
+driver-submit @nvkQueueSubmit2
+driver-submit @vkQueueSubmit2
+driver-submit @nvkQueueSubmit2KHR
+driver-submit @vkQueueSubmit2KHR
+driver-submit @glFlush
+window-events @glfwPollEvents
+window-events @SDL_PollEvent
+window-events @nSDL_PollEvent
+window-events @SDL_PumpEvents
 frame-limit @glfwWaitEventsTimeout
 frame-limit @SDL_WaitEventTimeout
 frame-limit @SDL_DelayNS
@@ -87,6 +98,12 @@ hud client.gui.
 post-effects client.gl.PostEffectProcessor
 post-effects client.renderer.PostChain
 post-effects client.renderer.PostPass
+
+# the rest of drawing a frame (only when nothing above it on the stack says more)
+frame-other client.render.GameRenderer
+frame-other client.renderer.GameRenderer
+frame-other client.MinecraftClient
+frame-other client.Minecraft
 
 # sound and network on the render thread
 network network.

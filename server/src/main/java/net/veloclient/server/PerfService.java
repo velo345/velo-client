@@ -150,7 +150,7 @@ final class PerfService {
 	}
 
 	private static String word(String s, int max) {
-		String out = s.replaceAll("[^A-Za-z0-9_.@+:-]", "");
+		String out = s.replaceAll("[^A-Za-z0-9_.@+:-]", ""); // "@" marks injected code
 		return out.length() > max ? out.substring(0, max) : out;
 	}
 

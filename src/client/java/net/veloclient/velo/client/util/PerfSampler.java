@@ -32,10 +32,7 @@ final class PerfSampler {
 	private static final long MIN_PAUSE_MS = 35;
 	/** A mod class further down than this is a wrapper around vanilla work, not the cost itself. */
 	private static final int OWNER_DEPTH = 14;
-	/**
-	 * The same for code a mod injected into a game class: most injected frames that sit lower only pass the call on
-	 * (a wrapper around a whole render step), and what they call in their own classes is found by those classes.
-	 */
+	/** The same for code a mod added to a game method ({@code @Inject}). */
 	private static final int MIXIN_DEPTH = 3;
 	private static final String[] NEVER_OWNERS = {"java.", "jdk.", "sun.", "com.sun.", "com.mojang.", "net.minecraft.",
 			"net.fabricmc.", "org.spongepowered.", "com.llamalad7.", "org.lwjgl.", "org.joml.", "it.unimi.", "com.google.",
@@ -237,19 +234,32 @@ final class PerfSampler {
 		return false;
 	}
 
-	/** Mixin names injected methods "handler$abc000$modid$name" - the mod that put the code into a game class. */
-	private static String mixinOwner(String method) {
+	/**
+	 * Mixin names injected methods "kind$abc000$modid$name" (the three letters differ from PC to PC): {kind, mod id,
+	 * name}, or null for any other method.
+	 */
+	private static String[] injected(String method) {
 		if (method.indexOf('$') < 0) {
 			return null;
 		}
 		String[] parts = method.split("\\$");
 		for (int i = 1; i + 1 < parts.length; i++) {
 			if (parts[i].length() == 6 && parts[i].matches("[a-z]{3}[0-9]{3}")) {
-				String id = parts[i + 1];
-				return FabricLoader.getInstance().isModLoaded(id) && !id.startsWith("fabric-") ? id : null;
+				return new String[] {parts[0], parts[i + 1], parts[parts.length - 1]};
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The mod whose added code this frame is. Only {@code @Inject} handlers count: wrappers and redirects mostly pass the
+	 * call on, and as stacks are only read at safepoints, a small wrapper inside a hot game loop would be charged with the
+	 * whole loop. What such code does in the mod's own classes is still found through those classes.
+	 */
+	private static String mixinOwner(String method) {
+		String[] parts = injected(method);
+		return parts != null && parts[0].equals("handler") && !parts[1].startsWith("fabric-")
+				&& FabricLoader.getInstance().isModLoaded(parts[1]) ? parts[1] : null;
 	}
 
 	/** The mod (outermost jar) a class file belongs to, "" when it is none's. */
@@ -285,7 +295,16 @@ final class PerfSampler {
 				}
 			}
 		}
-		return first != null ? first : "velo:mixin";
+		if (first != null) {
+			return first;
+		}
+		for (int i = 0; i < Math.min(MIXIN_DEPTH, stack.length); i++) {
+			String[] parts = injected(stack[i].getMethodName());
+			if (parts != null && parts[1].startsWith("velo-")) {
+				return "velo:@" + parts[2];
+			}
+		}
+		return "velo:mixin";
 	}
 
 	private String hotName(StackTraceElement frame) {
@@ -293,9 +312,9 @@ final class PerfSampler {
 		if (name.startsWith("net.veloclient.velo.")) {
 			name = "velo." + name.substring("net.veloclient.velo.".length());
 		}
-		String method = frame.getMethodName();
-		String key = name + ":" + method;
-		key = key.replaceAll("[^A-Za-z0-9_.:-]", ".");
+		String[] parts = injected(frame.getMethodName());
+		String method = parts == null ? frame.getMethodName() : "@" + parts[1] + "." + parts[2];
+		String key = (name + ":" + method).replaceAll("[^A-Za-z0-9_.:@-]", ".");
 		return key.length() > 96 ? key.substring(key.length() - 96) : key;
 	}
 

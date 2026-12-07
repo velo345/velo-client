@@ -71,8 +71,13 @@ final class PerfContext {
 	static int[] counts(MinecraftClient client) {
 		int particles = -1;
 		try {
-			String text = String.valueOf(client.particleManager.getDebugString()).replaceAll("[^0-9]", "");
-			particles = text.isEmpty() ? -1 : Integer.parseInt(text);
+			// one number, or "type count" pairs on newer versions
+			var number = java.util.regex.Pattern.compile("(?<![A-Za-z_0-9])[0-9]+")
+					.matcher(String.valueOf(client.particleManager.getDebugString()));
+			particles = 0;
+			while (number.find()) {
+				particles += Integer.parseInt(number.group());
+			}
 		} catch (Throwable ignored) {
 			// unknown
 		}

@@ -2602,7 +2602,8 @@ const PLATFORM_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Insta
 const PERF_AREA = { "terrain": "Terrain and world passes", "entities": "Entities", "block-entities": "Block entities", "block-displays": "Block displays", "particles": "Particles",
 	"hud": "HUD and GUI", "text": "Text and name tags", "chunk-upload": "Chunk upload", "client-tick": "Client tick", "gpu-wait": "Waiting for GPU / present",
 	"frame-limit": "Frame limiter", "waiting": "Waiting for another thread", "gc": "Garbage collection", "items": "Items", "hand": "Held item",
-	"sky-weather": "Sky and weather", "lighting": "Lighting", "post-effects": "Post effects", "cosmetics": "Cosmetics", "network": "Network", "sound": "Sound", "other": "Other game code" };
+	"sky-weather": "Sky and weather", "lighting": "Lighting", "post-effects": "Post effects", "cosmetics": "Cosmetics", "network": "Network", "sound": "Sound", "driver-submit": "Driver: sending work to the GPU", "window-events": "Window events",
+	"frame-other": "Other frame work", "other": "Other game code" };
 const PERF_API = { "player-choice": "Player chose OpenGL", "blocking-mod": "A mod needs OpenGL", "gpu-not-accepted": "GPU not accepted", "vulkan-failed": "Vulkan failed to start",
 	"next-start": "Switches at the next start", "not-switched": "Not switched yet", "switched-off": "Auto Vulkan switched off", "not-enabled": "Velo Vulkan not turned on",
 	"no-vulkan-on-version": "No Vulkan on this Minecraft version", "macos": "macOS" };
@@ -2635,7 +2636,7 @@ function perfDetail(d, velov, pickVersion) {
 	return [head,
 		h("div", { class: "grid cols-2" },
 			card("Mods", "Time spent inside each mod's code. \"minecraft\" is the unmodded game.", null, perfShares(d.modCost, null, true)),
-			card("Velo's own parts", "Module id, or the Velo class where no module owns it", null, perfShares(d.veloCost, null, true))),
+			card("Velo's own parts", "Module id, or the Velo class (velo:Name) or added code (velo:@name) where no module owns it", null, perfShares(d.veloCost, null, true))),
 		h("div", { class: "grid cols-2" },
 			card("Smoothness", `Medians of ${fmt(sm.reports)} uncapped sessions (${fmt(sm.cappedReports)} capped ones left out)`, null,
 				table(["What", "num:Median"], [["Average FPS", num(sm.fps)], ["1% low FPS", num(sm.fps1)], ["0.1% low FPS", num(sm.fps01)],
@@ -2645,7 +2646,7 @@ function perfDetail(d, velov, pickVersion) {
 				table(["Why", "num:PCs"], reasons.map(([k, n]) => [PERF_API[k] || k, fmt(n)])),
 				Object.keys(api.blockers).length ? h("p", { class: "muted small" }, "Blocking mods: " + Object.entries(api.blockers).map(([k, n]) => `${k} (${n})`).join(", ")) : null)),
 		h("div", { class: "grid cols-2" }, compare("Mods that go with low FPS", d.modsVsFps), compare("Velo modules that go with low FPS", d.modulesVsFps)),
-		card("Hottest methods", "Where the game thread was when sampled (waiting left out). 1.21.x method names are intermediary (method_123).", null, perfShares(d.hot, null, true))];
+		card("Hottest methods", "Where the game thread was when sampled (waiting left out). Samples land at safe points, so a name can stand for the loop around it: trust the areas above first. @mod.name is code a mod put into a game method; 1.21.x method names are intermediary (method_123).", null, perfShares(d.hot, null, true))];
 }
 
 /** Anonymous reports from the game's first three sessions after each update: did a version start slower, run worse, eat more RAM? */
