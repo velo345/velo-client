@@ -116,6 +116,12 @@ public final class TerrainOcclusion {
 	// Sodium's section manager the regions belong to: a new one (world, render distance, reload) starts over
 	private static Object owner;
 	private static boolean announced;
+	// which of the Sodium hooks have been reached: another build may lack the methods they go into
+	private static boolean filterSeen;
+	private static boolean regionSeen;
+	private static boolean rebuildSeen;
+	private static int draws;
+	private static int rebuilds;
 
 	private static RenderPipeline pipeline;
 	private static GpuTexture tiles;
@@ -134,6 +140,12 @@ public final class TerrainOcclusion {
 	private static long strictSum;
 	private static long leftSum;
 	private static boolean orientationLogged;
+
+	// leaving sections out with only some of the hooks in place could leave visible ones out
+	private static void missingHooks() {
+		broken = true;
+		VeloClient.LOGGER.info("Velo Turbo: hidden section culling is off, this Sodium build does not take its hooks");
+	}
 
 	private static boolean usable() {
 		return !broken && !abOff && !BLOCKED && PerformanceBoostModule.turbo && !VeloShadersModule.active() && ShaderPackTerrain.hook == null
@@ -168,6 +180,9 @@ public final class TerrainOcclusion {
 	// Render thread, before the opaque terrain: take over a finished picture and set which sections stay out.
 	public static void beforeOpaque(RenderSectionManager manager, double x, double y, double z) {
 		try {
+			if (draws < 600 && ++draws == 600 && !(filterSeen && regionSeen && rebuildSeen)) {
+				missingHooks();
+			}
 			if (manager != owner) {
 				owner = manager;
 				marked.clear();
@@ -426,6 +441,8 @@ public final class TerrainOcclusion {
 
 	// Sodium is filling a region's draw batch: leave the hidden sections out.
 	public static ByteIterator visible(RenderRegion region, ByteIterator sections) {
+		filterSeen = true;
+		regionSeen |= (Object) region instanceof OcclusionRegion;
 		if (sections == null || !((Object) region instanceof OcclusionRegion occlusion)) {
 			return sections;
 		}
@@ -459,6 +476,10 @@ public final class TerrainOcclusion {
 
 	// A section got a new mesh. Near the player that can be a wall that just opened: forget what was behind it.
 	public static void sectionChanged(int centerX, int centerY, int centerZ) {
+		rebuildSeen = true;
+		if (draws == 0 && ++rebuilds == 2000) {
+			missingHooks();
+		}
 		if (squared(centerX - eyeX, centerY - eyeY, centerZ - eyeZ) < REBUILD_RANGE * REBUILD_RANGE) {
 			stamp++;
 		}
