@@ -144,6 +144,9 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 				|| simpleName.startsWith("VeloBlockRender") || simpleName.startsWith("VeloFluid")) && !sodium) {
 			return false;
 		}
+		if ((simpleName.equals("TurboTerrainShaderSodiumMixin") || simpleName.equals("TurboTerrainOrderMixin")) && !sodium) {
+			return false;
+		}
 		// Velo Turbo culling that reads Sodium's section tree: Vulkan-era versions with Sodium only.
 		if (simpleName.startsWith("TurboSodium") && !(sodium && hasVulkan)) {
 			return false;

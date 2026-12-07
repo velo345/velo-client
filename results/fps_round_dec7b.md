@@ -1,0 +1,123 @@
+# FPS round, 7 Dec (branch fps-dec7)
+
+RTX 3060, Linux, 1920x1080 headless, same worlds, same Java, muted. "plain" = generated landscape, "crowd" = crowded
+spawn. Each cell is the mean of two runs, average FPS as **standing / flying**. "rival client" = the newest build of the
+competing client on Modrinth at the time of the run. All 48 runs of the final session had about 80 % CPU idle.
+
+## Short version
+
+- Two small terrain changes, both on by default. As shipped, flying over open terrain gained +9 % on 1.21.11 and +5 %
+  on 26.2; standing gained +7 % on 26.2 and nothing on 1.21.11. Crowded scenes were not re-measured before/after.
+- Not a leap. The one large lever left is Velo's own 1.21.11 Vulkan renderer (still dev builds only).
+- The 1.21.11 gap is a graphics API gap: the rival client runs Vulkan there, the Velo release runs OpenGL. With both on
+  OpenGL, Velo is well ahead.
+
+## Before / after, as shipped (each client's own default settings)
+
+Before = merge-dec1 d73eeb90, after = this branch.
+
+| scene | Velo before | Velo after | rival client | gap before | gap after |
+|---|---|---|---|---|---|
+| 1.21.11 plain (Velo OpenGL, rival Vulkan) | 792 / 1201 | 782 / 1305 | 957 / 1930 | -17 % / -38 % | -18 % / -32 % |
+| 26.2 plain (both Vulkan) | 1430 / 1649 | 1537 / 1737 | 1036 / 1958 | +38 % / -16 % | +48 % / -11 % |
+
+Crowd scenes, after only (no same-session "before" run):
+
+| scene | Velo | rival client | gap |
+|---|---|---|---|
+| 1.21.11 crowd | 411 / 1204 | 358 / 806 | +15 % / +49 % |
+| 26.2 crowd | 806 / 1688 | 490 / 1176 | +64 % / +44 % |
+
+1.21.11 with Velo's own Vulkan (dev jar): plain 981 / 1671, crowd 423 / 1602.
+
+1 % lows (standing / flying): 1.21.11 plain Velo OpenGL 300 / 330, rival 368 / 369 (rival better). 26.2 plain Velo
+441 / 464, rival 390 / 379.
+
+## Equal video settings, after
+
+The rival client switches three options down by itself: texture filtering off (Velo default RGSS), fast clouds (Velo:
+fancy), no entity shadows (Velo: on). Here every run uses the rival's three values.
+
+| scene | Velo | rival client | gap |
+|---|---|---|---|
+| 1.21.11 plain, Velo OpenGL (release) vs rival Vulkan | 804 / 1344 | 956 / 1957 | -16 % / -31 % |
+| 1.21.11 plain, both Vulkan (Velo = dev jar) | 1005 / 1787 | 956 / 1957 | +5 % / -9 % |
+| 26.2 plain | 1618 / 1938 | 1064 / 1962 | +52 % / -1 % |
+| 1.21.11 crowd, Velo OpenGL vs rival Vulkan | 414 / 1254 | 371 / 800 | +12 % / +57 % |
+| 1.21.11 crowd, both Vulkan (Velo = dev jar) | 426 / 1678 | 371 / 800 | +15 % / +110 % |
+| 26.2 crowd | 827 / 1856 | 476 / 1164 | +74 % / +59 % |
+
+## 1.21.11, both on OpenGL, equal settings
+
+The rival client was switched to its OpenGL mode (not its default; confirmed in each log).
+
+| scene | Velo OpenGL | rival OpenGL | gap |
+|---|---|---|---|
+| plain | 804 / 1344 | 630 / 770 | +28 % / +75 % |
+| crowd | 414 / 1254 | 312 / 582 | +33 % / +115 % |
+
+## What changed
+
+### 1. Terrain shader skips unused texture reads (on)
+
+With Texture Filtering = RGSS (the default) the vanilla and Sodium terrain shaders take four supersamples and one
+nearest sample per pixel, then blend with a factor that is exactly 0 or exactly 1 for most pixels. Two early returns
+skip the unused side. With Texture Filtering off it does nothing, which is why the equal-settings tables don't include
+its gain.
+
+Jar before the change against jar after it, two runs each:
+
+- 26.2 terrain GPU time: standing 387/386 -> 338/337 us, flying 408/409 -> 357/357 us (-13 %). FPS flying
+  1587/1590 -> 1763/1736.
+- 1.21.11 FPS flying 1233/1175 -> 1276/1271; standing unchanged (CPU bound).
+- Screenshots: no difference beyond what two identical runs show.
+
+Switch: `-Dvelo.noRgssBranch=true` (or `-Dvelo.turboOff=true`). The shader text is edited only if the expected lines
+are present exactly once, otherwise it is left alone.
+
+### 2. Nearest terrain planes first (on, small)
+
+Each section's quads per face direction are stored nearest plane first, so the depth test rejects more covered pixels.
+
+- 26.2 terrain GPU time, three runs each: standing 337/337/337 -> 333/333/334 us, flying 362/361/363 -> 353/352/351 us
+  (about -3 %).
+- **No measurable FPS change** on either version (inside run noise). 1.21.11 has no per-pass GPU timer, so there is no
+  proof of a gain there at all.
+- The A/B was separate runs, not the in-run toggle: the order is fixed when a chunk is meshed.
+- Sort cost on the meshing thread: about 2 / 4 / 16 us per face list of 100 / 500 / 2000 quads (micro benchmark).
+- Screenshots: 1.21.11 max 1 level; 26.2 eleven pixels at one screen edge differ by up to 5 levels.
+
+Switch: `-Dvelo.noQuadOrder=true` (or `-Dvelo.turboOff=true`). Skips translucent geometry and any vertex format other
+than Sodium's compact one; any exception turns it off for the session.
+
+## Coverage
+
+| version | shader skip | plane order |
+|---|---|---|
+| 1.21.11 | run, hooks confirmed in the live classes | run, hook confirmed |
+| 26.2 | run, hooks confirmed | run, hook confirmed |
+| 26.1 | compiles, targets checked, not run | compiles, targets checked, not run |
+| 26.3 | Sodium terrain only (vanilla moved the function into an include file); not run | compiles, targets checked, not run |
+| 1.21.1 - 1.21.10 | not applied (compiles) | not applied (compiles) |
+
+Not tested: AMD, Intel, Windows, other resource packs, shader mods.
+
+Sodium is PolyForm Shield licensed: none of its files are shipped, both features hook it at load time.
+
+## Looked at, not built
+
+None of these were measured as builds; they were ranked out.
+
+- Skipping redundant framebuffer binds on OpenGL: the cost in the profile looks like deferred driver work that would
+  move to the next call.
+- Occlusion culling from earlier-frame depth: large, risk of pop-in, little to gain in open scenes.
+- Indirect draws and a persistent upload ring: expected gain small on this GPU.
+- Held item meshes on the GPU for 1.21.11, and skipping back-facing item quads: a few percent of CPU at best.
+- The crowded-spawn CPU list: Velo already leads those scenes by 12 % or more.
+
+## Open decisions
+
+1. Ship Velo's own Vulkan on 1.21.11? Over release OpenGL, as shipped: plain +25 % / +28 %, crowd +3 % / +33 %.
+2. Default settings: RGSS, fancy clouds and entity shadows cost FPS next to a client that turns them off (26.2 plain
+   flying 1737 as shipped, 1938 with the three off).
+3. The Auto preset on a fresh profile raises clouds from fast to fancy.
