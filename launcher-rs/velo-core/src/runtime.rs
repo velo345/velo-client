@@ -55,32 +55,62 @@ fn complete(java_home: &Path) -> bool {
         .is_none_or(|m| ["java.compiler", "jdk.naming.dns"].iter().all(|need| m.trim_matches('"').split(' ').any(|have| have == *need)))
 }
 
+#[derive(Debug, PartialEq)]
+enum Pick {
+    Own,
+    /// Mojang's runtime: a component of our choosing (None: the one the version names) and its Java.
+    Mojang(Option<&'static str>, u32),
+}
+
+fn pick(has_own: bool, whole: bool, own: u32, required: u32, exact: bool) -> Pick {
+    if !has_own || !(own == required || own > required && !exact) {
+        return Pick::Mojang(None, required);
+    }
+    // A trimmed runtime is swapped for Mojang's of the SAME Java: the version's own may be too old to start it (1.8.9).
+    if !whole && own == 25 {
+        return Pick::Mojang(Some("java-runtime-epsilon"), 25);
+    }
+    Pick::Own
+}
+
 pub fn for_version(env: &Env, version: &Value, listener: &dyn Listener, exact: bool) -> Result<JavaRuntime> {
     let required = required_feature(version);
     let own = env.java_feature;
     let own_binary = env.java_home.join("bin").join(java_name(Os::current()));
-    let whole = complete(&env.java_home);
-    if own_binary.exists() && whole && (own == required || own > required && !exact) {
-        return Ok(JavaRuntime { binary: own_binary, feature: own, bundled: true });
+    let ours = JavaRuntime { binary: own_binary.clone(), feature: own, bundled: true };
+    match pick(own_binary.exists(), complete(&env.java_home), own, required, exact) {
+        Pick::Own => Ok(ours),
+        Pick::Mojang(None, feature) => {
+            if exact && own > required {
+                log::info(format!("A mod needs exactly Java {required} - using Mojang's runtime instead of the launcher's Java {own}"));
+            }
+            let component = version["javaVersion"]["component"].as_str().unwrap_or("java-runtime-delta");
+            mojang(env, component, feature, listener)
+        }
+        Pick::Mojang(Some(component), feature) => {
+            log::info("The launcher's Java is missing modules the game needs - using Mojang's runtime");
+            // offline and not downloaded yet: the trimmed one still starts most games
+            mojang(env, component, feature, listener).or_else(|e| {
+                log::warn(format!("Couldn't get Mojang's runtime, using the launcher's Java: {e}"));
+                Ok(ours)
+            })
+        }
     }
-    if !whole {
-        log::info("The launcher's Java is missing modules the game needs - using Mojang's runtime");
-    } else if exact && own > required {
-        log::info(format!("A mod needs exactly Java {required} - using Mojang's runtime instead of the launcher's Java {own}"));
-    }
-    let component = version["javaVersion"]["component"].as_str().unwrap_or("java-runtime-delta").to_string();
-    log::info(format!("Using Mojang's {component} (Java {required}, the launcher has Java {own})"));
-    let dir = env.shared_root.join("runtimes").join(&component);
+}
+
+fn mojang(env: &Env, component: &str, feature: u32, listener: &dyn Listener) -> Result<JavaRuntime> {
+    log::info(format!("Using Mojang's {component} (Java {feature}, the launcher has Java {})", env.java_feature));
+    let dir = env.shared_root.join("runtimes").join(component);
     let binary = runtime_binary(&dir);
     if dir.join(COMPLETE).exists() && binary.exists() {
-        return Ok(JavaRuntime { binary, feature: required, bundled: false });
+        return Ok(JavaRuntime { binary, feature, bundled: false });
     }
-    listener.phase(&format!("Downloading Java {required}..."));
-    install(env, &component, &dir, listener)?;
+    listener.phase(&format!("Downloading Java {feature}..."));
+    install(env, component, &dir, listener)?;
     if !binary.exists() {
-        bail!("Downloaded Java {required} but no java binary was found in {}", dir.display());
+        bail!("Downloaded Java {feature} but no java binary was found in {}", dir.display());
     }
-    Ok(JavaRuntime { binary, feature: required, bundled: false })
+    Ok(JavaRuntime { binary, feature, bundled: false })
 }
 
 fn platform_key() -> &'static str {
@@ -224,6 +254,18 @@ fn dump_base_in_background(java: &Path, base: &Path, compact_headers: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trimmed_runtime_is_swapped_for_the_same_java() {
+        let epsilon = Pick::Mojang(Some("java-runtime-epsilon"), 25);
+        // 1.8.9 (asks for Java 8, runs on ours), 1.21.11 (21) and 26.x (25)
+        for required in [8, 21, 25] {
+            assert_eq!(pick(true, true, 25, required, false), Pick::Own);
+            assert_eq!(pick(true, false, 25, required, false), epsilon);
+        }
+        assert_eq!(pick(true, false, 25, 21, true), Pick::Mojang(None, 21));
+        assert_eq!(pick(false, true, 25, 25, false), Pick::Mojang(None, 25));
+    }
 
     #[test]
     fn a_trimmed_runtime_is_not_used_for_the_game() {

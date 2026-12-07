@@ -96,11 +96,13 @@ fn apply(ctx: &Context, instance: &mut Instance, action: &Action) -> Result<()> 
         Action::SetOption { option, value } => set_option(&game_dir, option, value)?,
         Action::SetLoader { version } => {
             let game = GameVersion::by_id(mc(instance)).map_err(|_| anyhow!("Unsupported Minecraft version: {}", mc(instance)))?;
-            // a mod can name a loader that was never released: don't leave the profile unable to start
+            // a mod can name a loader that was never released (">=0.20"): take the oldest build from there on
+            let mut version = version.clone();
             if let Some(v) = version.as_deref().filter(|v| *v != game.fabric_loader) {
                 if let Ok(builds) = meta::available_loaders(game.id) {
-                    if !builds.is_empty() && !builds.iter().any(|b| b.version == v) {
-                        return Err(anyhow!("There is no Fabric Loader {v} for Minecraft {}.", game.id));
+                    if !builds.is_empty() {
+                        let all: Vec<&str> = builds.iter().map(|b| b.version.as_str()).collect();
+                        version = Some(build_for(&all, v).ok_or_else(|| anyhow!("There is no Fabric Loader {v} for Minecraft {}.", game.id))?);
                     }
                 }
             }
@@ -108,6 +110,13 @@ fn apply(ctx: &Context, instance: &mut Instance, action: &Action) -> Result<()> 
         }
     }
     Ok(())
+}
+
+fn build_for(builds: &[&str], wanted: &str) -> Option<String> {
+    if builds.contains(&wanted) {
+        return Some(wanted.to_string());
+    }
+    builds.iter().filter(|b| meta::compare_loader(b, wanted).is_ge()).min_by(|a, b| meta::compare_loader(a, b)).map(|b| b.to_string())
 }
 
 fn clear_folder(folder: &Path) -> std::io::Result<()> {
@@ -380,4 +389,15 @@ fn disable_shaders(game_dir: &Path) -> Result<()> {
 
 fn norm(s: &str) -> String {
     re!("[^a-z0-9]").replace_all(&s.to_lowercase(), "").into_owned()
+}
+
+#[cfg(test)]
+mod loader_tests {
+    #[test]
+    fn an_unreleased_number_takes_the_oldest_build_from_there() {
+        let builds = ["0.20.2", "0.20.1", "0.19.5"];
+        assert_eq!(super::build_for(&builds, "0.20").as_deref(), Some("0.20.1"));
+        assert_eq!(super::build_for(&builds, "0.20.2").as_deref(), Some("0.20.2"));
+        assert_eq!(super::build_for(&builds, "0.30"), None);
+    }
 }

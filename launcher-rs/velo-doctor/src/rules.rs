@@ -17,6 +17,9 @@ fn managed(id: &str) -> bool {
     id == "fabric" || id == "fabric-api" || id.starts_with("fabric-") && id != "fabric-language-kotlin" || id == "velo-client" || id == "velo-addons"
 }
 
+/// For a jar whose fabric.mod.json still says things like `${loader_version}`: Fabric never loads it.
+pub const UNBUILT: &str = "Its file still has unfilled placeholders (like ${loader_version}), so Fabric can't load it. A newer loader won't help - whoever made it has to build it again.";
+
 /// Mod id, what it does: mods that replace every player's cape with their own.
 const CAPE_OVERRIDERS: [(&str, &str); 4] = [
     ("cosmetica", "puts its own cloaks on every player"),
@@ -158,6 +161,16 @@ pub fn check(ctx: &Context, snapshot: &Snapshot) -> Vec<Issue> {
         for (id, requirement) in hash_order(&m.depends) {
             if managed(id) {
                 continue;
+            }
+            if requirement.to_string().contains("${") {
+                issues.push(issue(
+                    format!("unbuilt:{mod_id}"),
+                    Severity::Crash,
+                    format!("{name} was built wrong"),
+                    UNBUILT.into(),
+                    vec![off(m)],
+                ));
+                break;
             }
             if let Some(have) = provided.get(id.as_str()) {
                 if matches_element(Some(requirement), Some(have)) {

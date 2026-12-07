@@ -481,6 +481,13 @@ fn fabric_resolution(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
         let dep = snapshot.enabled_by_id(dep_id);
         let wanted_words = range.replace("any version ", "");
         let mut fixes = Vec::new();
+        if range.contains("${") {
+            if let Some(m) = m {
+                fixes.push(rules::off(m));
+            }
+            issues.push(crash_issue(format!("unbuilt:{mod_id}"), format!("{mod_name} was built wrong"), rules::UNBUILT, fixes));
+            continue;
+        }
         if dep_id == "minecraft" {
             if let Some(m) = m {
                 fixes.push(update(m, true));

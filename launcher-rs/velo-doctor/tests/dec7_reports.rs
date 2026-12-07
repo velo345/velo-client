@@ -78,3 +78,12 @@ fn a_mod_needing_a_newer_loader_gets_the_loader() {
     let d = check(&ctx, &instance).unwrap();
     assert_eq!(labels(&d, "wrong-loader-version:mine"), ["Use Fabric Loader 0.20.1", "Update Mine", "Turn Mine off"]);
 }
+
+/// Report candidate 3021991f3c: a self-built jar still saying `>=${loader_version}`.
+#[test]
+fn an_unbuilt_mod_is_called_that() {
+    let (ctx, instance) = setup("unbuilt", "1.21.11", &[]);
+    jar(&ctx.env.mods_dir("p").join("glow.jar"), json!({"schemaVersion": 1, "id": "glow", "name": "Glow", "version": "${version}", "depends": {"fabricloader": ">=${loader_version}"}}));
+    let d = check(&ctx, &instance).unwrap();
+    assert_eq!(labels(&d, "unbuilt:glow"), ["Turn Glow off"]);
+}
