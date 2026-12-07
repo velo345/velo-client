@@ -168,6 +168,41 @@ public final class CosmeticVertexWriter {
 		return sodium == null || push(sodium, start, count);
 	}
 
+	/** Aura particles and hand / foot effects through the bulk path (the A/B name is {@code auraBulk}, kill switch {@code -Dvelo.noAuraBulk}). */
+	private static final boolean PARTICLES_ON = !Boolean.getBoolean("velo.noAuraBulk");
+	private static final boolean PARTICLES_AB = net.veloclient.velo.client.util.PerfAB.listed("auraBulk");
+	private static final org.joml.Vector3f PARTICLE_POINT = new org.joml.Vector3f();
+
+	/**
+	 * Pre-built particle vertices ({x, y, z, u, v, ARGB as raw float bits} per corner, {@code size} floats) transformed by {@code pose} and written
+	 * straight into an ENTITY-format builder - the same bytes the per-vertex {@code addVertex(x, y, z, color, u, v, overlay, light, 0, 1, 0)} call writes.
+	 * False when the builder can't take the bulk path (the caller then writes vertex by vertex).
+	 */
+	public static boolean writeParticles(Object consumer, float[] d, int size, Matrix4f pose, int overlay, int light) {
+		if (!PARTICLES_ON || size <= 0 || !(consumer instanceof BulkVertexSink sink) || PARTICLES_AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+			return false;
+		}
+		int count = size / 6;
+		long pointer = sink.velo$reserveEntityVertices(count);
+		if (pointer == -1L) {
+			return false;
+		}
+		org.joml.Vector3f p = PARTICLE_POINT;
+		long overlayLight = (overlay & 0xFFFFFFFFL) | (long) light << 32;
+		// the normal (0, 1, 0) packed the way BufferBuilder does it
+		int normal = (int) (1f * 127f) & 0xFF;
+		for (int i = 0; i < size; i += 6) {
+			pose.transformPosition(d[i], d[i + 1], d[i + 2], p);
+			MemoryUtil.memPutLong(pointer, (Float.floatToRawIntBits(p.x) & 0xFFFFFFFFL) | (long) Float.floatToRawIntBits(p.y) << 32);
+			MemoryUtil.memPutLong(pointer + 8L, (Float.floatToRawIntBits(p.z) & 0xFFFFFFFFL) | (long) abgr(Float.floatToRawIntBits(d[i + 5])) << 32);
+			MemoryUtil.memPutLong(pointer + 16L, (Float.floatToRawIntBits(d[i + 3]) & 0xFFFFFFFFL) | (long) Float.floatToRawIntBits(d[i + 4]) << 32);
+			MemoryUtil.memPutLong(pointer + 24L, overlayLight);
+			MemoryUtil.memPutInt(pointer + 32L, normal << 8);
+			pointer += BulkVertexSink.ENTITY_VERTEX_SIZE;
+		}
+		return true;
+	}
+
 	private static long scratch;
 	private static int scratchVertices;
 
