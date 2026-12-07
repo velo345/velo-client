@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"plugin": "net.veloclient.velo.vk.mixin.VkMixinPlugin",
 	"client": [
+		"GlStateSettersMixin",
 		"LowLatencyVkMixin",
 		"RedirectClientMixin",
 		"RedirectRenderSystemMixin",

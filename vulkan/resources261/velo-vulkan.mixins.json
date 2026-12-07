@@ -6,6 +6,7 @@
 	"plugin": "net.veloclient.velo.vk.mixin.VkMixinPlugin",
 	"client": [
 		"BackendListMixin",
+		"GlStateSettersMixin",
 		"LowLatencyVkMixin",
 		"RedirectClientMixin",
 		"RedirectRenderSystemMixin",

@@ -34,6 +34,20 @@ public final class VkModScan {
 	/** Have GL calls that Velo's renderer replaces or that never run under it - each one checked on it. */
 	static final Set<String> CHECKED = Set.of("velo-client", "minecraft", "java", "sodium", "immediatelyfast", "trender");
 
+	/**
+	 * Blaze3D's state setters: pipelines carry that state here, and {@code GlStateSettersMixin} stops them before OpenGL for
+	 * every caller, so a mod that only calls these can stay (MaLiLib, Shulker Box Tooltip, No Chat Reports).
+	 */
+	static final Set<String> HARMLESS = Set.of("_enableBlend", "_disableBlend", "_blendFuncSeparate", "_enableDepthTest",
+			"_disableDepthTest", "_depthFunc", "_depthMask", "_enableCull", "_disableCull", "_enablePolygonOffset",
+			"_disablePolygonOffset", "_polygonOffset", "_disableScissorTest", "_glBindFramebuffer");
+
+	/** Calls a mod makes only after checking the device really is OpenGL's, as class#method. Read in the mod's code. */
+	static final Set<String> GUARDED = Set.of("main/walksy/lib/core/mixin/core/render/toast/PresentMixin#_glBlitFrameBuffer");
+
+	/** Part of the cache keys: results remembered under older rules are searched again. */
+	private static final String RULES = "2:";
+
 	private VkModScan() {
 	}
 
@@ -111,7 +125,7 @@ public final class VkModScan {
 			}
 			outer = parent.get();
 		}
-		StringBuilder key = new StringBuilder(mod.getMetadata().getId()).append('@').append(mod.getMetadata().getVersion().getFriendlyString());
+		StringBuilder key = new StringBuilder(RULES).append(mod.getMetadata().getId()).append('@').append(mod.getMetadata().getVersion().getFriendlyString());
 		if (outer.getOrigin().getKind() == ModOrigin.Kind.PATH) {
 			for (Path jar : outer.getOrigin().getPaths()) {
 				try {
@@ -182,6 +196,8 @@ public final class VkModScan {
 					default -> throw new IOException("constant " + tag);
 				}
 			}
+			in.readUnsignedShort(); // access flags
+			String self = text[first[in.readUnsignedShort()]];
 			for (int i = 1; i < count; i++) {
 				if (tags[i] != 10 && tags[i] != 11) {
 					continue;
@@ -189,7 +205,8 @@ public final class VkModScan {
 				String owner = text[first[first[i]]];
 				String name = text[first[second[i]]];
 				boolean lwjgl = owner.startsWith("org/lwjgl/opengl/") && (name.startsWith("gl") || name.endsWith("Capabilities"));
-				boolean blaze = owner.equals("com/mojang/blaze3d/opengl/GlStateManager") && name.startsWith("_");
+				boolean blaze = owner.equals("com/mojang/blaze3d/opengl/GlStateManager") && name.startsWith("_")
+						&& !HARMLESS.contains(name) && !GUARDED.contains(self + "#" + name);
 				if (lwjgl || blaze || owner.startsWith("org/lwjgl/nanovg/NanoVGGL")) {
 					return owner.substring(owner.lastIndexOf('/') + 1) + "." + name;
 				}
