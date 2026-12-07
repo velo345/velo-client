@@ -385,7 +385,8 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         env_defaults.insert("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP".into(), "1".into());
         env_defaults.insert("MESA_SHADER_CACHE_MAX_SIZE".into(), "2G".into());
     }
-    if linux && graphics::is_opengl(env, id, version.id) {
+    // only OpenGL reads it, and a start predicted as Vulkan can still fall back
+    if linux {
         env_defaults.insert("mesa_glthread".into(), "true".into());
     }
     std::fs::create_dir_all(&game_dir)?;
