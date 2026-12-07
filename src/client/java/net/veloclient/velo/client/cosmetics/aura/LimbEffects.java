@@ -34,7 +34,6 @@ public final class LimbEffects {
 	private static final int SNOWFLAKE = AuraEffects.PIXEL_SHAPES + 41;
 	private static final int BOLT = AuraEffects.PIXEL_SHAPES + 42; // 3 shapes
 	private static final int BOLT_CORE = AuraEffects.PIXEL_SHAPES + 45;
-	private static final int PUFF = AuraEffects.PIXEL_SHAPES + 48; // 2 shapes
 	private static final int LEAF = AuraEffects.PIXEL_SHAPES + 50;
 	private static final int SWIRL = AuraEffects.PIXEL_SHAPES + 51;
 	private static final int SWOOSH = AuraEffects.PIXEL_SHAPES + 52;
@@ -85,8 +84,8 @@ public final class LimbEffects {
 		}
 		float move = Math.max(0, Math.min(1, amount));
 		switch (id) {
-			case "flamegloves" -> fire(out, false, left, time, 0, half, ux, uy, uz, detail, firePalette(rgb), 1.3f, 1.2f, 8, true);
-			case "flameboots" -> fire(out, true, left, time, move, half, ux, uy, uz, detail, firePalette(rgb), 1.12f, 1f, 8, true);
+			case "flamegloves" -> fire(out, false, left, time, 0, half, ux, uy, uz, detail, firePalette(rgb), 3.1f, 1.2f, 10, true);
+			case "flameboots" -> fire(out, true, left, time, move, half, ux, uy, uz, detail, firePalette(rgb), 3.2f, 1f, 10, true);
 			case "frostgloves" -> frost(out, left, time, half, ux, uy, uz, detail, rgb);
 			case "voltgloves" -> volt(out, left, time, half, ux, uy, uz, detail, rgb);
 			case "voidboots" -> voidFlames(out, left, time, move, half, ux, uy, uz, detail, rgb);
@@ -115,22 +114,24 @@ public final class LimbEffects {
 		return new int[] {mix(rgb, 0x000000, 0.42f), rgb, mix(rgb, 0xFFFFFF, 0.5f), mix(rgb, 0xFFFFFF, 0.86f)};
 	}
 
-	/** A ring of flame tongues wrapped round the limb's end, licking upwards, with sparks rising off them. */
-	private static void fire(AuraEffects.Out out, boolean feet, boolean left, float time, float move, float half, float ux, float uy, float uz, float detail, int[] pal, float scale, float tall,
+	/**
+	 * A ring of short flame tongues ({@code size} x {@code tall} pixels: about a hand high) hugging the limb's end, licking upwards, with
+	 * short-lived embers just above them.
+	 */
+	private static void fire(AuraEffects.Out out, boolean feet, boolean left, float time, float move, float half, float ux, float uy, float uz, float detail, int[] pal, float size, float tall,
 			int count, boolean sparks) {
 		int tongues = detail >= 0.75f ? count : detail >= 0.4f ? count - 2 : count - 3;
 		int layers = detail >= 0.4f ? 4 : 3;
 		float yb = feet ? 11.9f : 10.4f;
-		float ring = half + 0.55f;
-		float size = (feet ? 6.6f : 5.4f) * scale;
+		float ring = half + 0.4f;
 		int salt = left ? 41 : 7;
 		if (detail >= 0.75f) {
 			// a soft glow behind the flames, breathing
-			float glow = size * 3.0f;
+			float glow = size * 2.3f;
 			float cx = ux * size * 0.5f;
 			float cy = yb + uy * size * 0.5f;
 			float cz = uz * size * 0.5f;
-			float alpha = 0.6f + 0.1f * sin(time * 9f + salt) + 0.07f * sin(time * 5.3f);
+			float alpha = 0.4f + 0.07f * sin(time * 9f + salt) + 0.05f * sin(time * 5.3f);
 			across(ux, uy, uz, 1, 0, 0);
 			card(out, cx - ux * glow / 2, cy - uy * glow / 2, cz - uz * glow / 2, ux, uy, uz, tx, ty, tz, glow, glow, 0, 0, 0, false, 0, pal[1], alpha);
 			across(ux, uy, uz, 0, 0, 1);
@@ -146,12 +147,12 @@ public final class LimbEffects {
 			float m = Math.max(Math.abs(cs), Math.abs(sn));
 			float ph = h1 * TAU;
 			float grow = 0.86f + 0.2f * noise(time * (2.6f + h2 * 1.5f) + k * 3.1f, salt) + 0.06f * sin(time * 11f + ph);
-			float h = size * tall * (1.0f + 0.3f * h0) * grow * (feet ? 1f + 0.4f * move : 1f);
+			float h = size * tall * (1.0f + 0.3f * h0) * grow * (feet ? 1f + 0.15f * move : 1f);
 			float w = size * (0.95f + 0.3f * h2) / (0.6f + 0.4f * tall);
-			float lat = (0.9f + 0.7f * h2) * sin(time * (1.9f + 1.4f * h0) + ph);
-			float push = 0.25f + 0.5f * sin(time * 1.6f + ph * 2f);
+			float lat = (0.36f + 0.28f * h2) * sin(time * (1.9f + 1.4f * h0) + ph);
+			float push = 0.12f + 0.22f * sin(time * 1.6f + ph * 2f);
 			across(ux, uy, uz, -sn, 0, cs);
-			float back = feet ? move * 1.8f : 0f;
+			float back = feet ? move * 0.8f : 0f;
 			float sx = tx * lat + cs * push;
 			float sy = ty * lat;
 			float sz = tz * lat + sn * push + back;
@@ -173,55 +174,58 @@ public final class LimbEffects {
 			int seed = n * 13 + e;
 			float ang = hash(seed, 1) * TAU;
 			float r0 = ring * (0.5f + 0.5f * hash(seed, 2));
-			float rise = 1.5f + 10f * (float) Math.pow(tau, 0.85f) * (1f + 0.35f * move);
-			float drift = sin(tau * 5f + seed) * 0.9f * tau;
+			float rise = 0.8f + 3.6f * (float) Math.pow(tau, 0.85f) * (1f + 0.2f * move);
+			float drift = sin(tau * 5f + seed) * 0.5f * tau;
 			float px = cos(ang) * r0 + drift;
-			float pz = sin(ang) * r0 + (feet ? move * 1.5f * tau : 0f);
+			float pz = sin(ang) * r0 + (feet ? move * 0.8f * tau : 0f);
 			float alpha = tau < 0.06f ? tau / 0.06f : (float) Math.pow(1 - tau, 0.6f);
-			dot(out, px + ux * rise, yb + uy * rise, pz + uz * rise, 0.5f * (1 - 0.5f * tau) + 0.2f, block, tau < 0.33f ? pal[3] : tau < 0.66f ? pal[2] : pal[1], alpha);
+			dot(out, px + ux * rise, yb + uy * rise, pz + uz * rise, 0.28f * (1 - 0.5f * tau) + 0.12f, block, tau < 0.33f ? pal[3] : tau < 0.66f ? pal[2] : pal[1], alpha);
 		}
 	}
 
 	// ---- ice ----
 
 	private static void frost(AuraEffects.Out out, boolean left, float time, float half, float ux, float uy, float uz, float detail, int rgb) {
-		int body = rgb < 0 ? 0xBFE9FF : mix(rgb, 0xFFFFFF, 0.35f);
-		int hi = mix(body, 0xFFFFFF, 0.7f);
+		int body = rgb < 0 ? 0x6CC4FF : mix(rgb, 0xFFFFFF, 0.1f);
+		int hi = mix(body, 0xFFFFFF, 0.65f);
 		int mist = mix(body, 0x70C8FF, 0.35f);
-		float ring = half + 0.45f;
+		float ring = half + 0.2f;
 		int salt = left ? 53 : 11;
 		if (detail >= 0.75f) {
-			glow(out, 0, 7.5f, 0, 14f, ux, uy, uz, mix(body, 0x40A8FF, 0.4f), 0.45f + 0.07f * sin(time * 2f + salt));
+			glow(out, 0, 9.0f, 0, 6.5f, ux, uy, uz, mix(body, 0x2A8CFF, 0.5f), 0.2f + 0.04f * sin(time * 2f + salt));
 		}
-		// three tiers of crystals: a crown up the wrist, a second row of smaller ones between them lower down, icicles hanging off the fist
-		for (int pass = 0; pass < 3; pass++) {
-			boolean down = pass == 2;
-			int count = pass == 0 ? (detail >= 0.75f ? 8 : detail >= 0.4f ? 6 : 5) : pass == 1 ? (detail >= 0.75f ? 8 : detail >= 0.4f ? 4 : 0) : (detail >= 0.4f ? 5 : 0);
+		// small faceted shards: a cuff standing round the wrist and a few tiny ones hanging off the knuckles
+		for (int pass = 0; pass < 2; pass++) {
+			boolean down = pass == 1;
+			int count = down ? (detail >= 0.75f ? 5 : detail >= 0.4f ? 3 : 0) : (detail >= 0.75f ? 9 : detail >= 0.4f ? 6 : 5);
 			for (int k = 0; k < count; k++) {
 				float h0 = hash(k + pass * 20, salt);
 				float h1 = hash(k + pass * 20, salt + 1);
-				float a = (k + 0.5f + 0.3f * (h0 - 0.5f) + (pass == 1 ? 0.5f : 0f)) * TAU / count;
+				float a = (k + 0.5f + 0.3f * (h0 - 0.5f)) * TAU / count;
 				float cs = cos(a);
 				float sn = sin(a);
-				float tilt = (down ? 0.42f : pass == 1 ? 0.5f : 0.34f) + 0.07f * sin(time * 1.3f + h1 * TAU);
-				float size = (down ? 4.0f : pass == 1 ? 3.2f : 5.2f) * (0.8f + 0.5f * h0) * (0.94f + 0.06f * sin(time * 1.4f + h1 * TAU));
-				// the spike leans out of the limb: its up is the limb's up (or down) tipped away along the radius
+				float tilt = (down ? 0.55f : 0.45f) + 0.05f * sin(time * 1.3f + h1 * TAU);
+				float size = (down ? 1.7f : 2.4f) * (0.75f + 0.55f * h0) * (0.95f + 0.05f * sin(time * 1.4f + h1 * TAU));
+				// the shard leans out of the limb: its up is the limb's up (or down) tipped away along the radius
 				float su = down ? -1f : 1f;
 				float dx = su * ux * cos(tilt) + cs * sin(tilt);
 				float dy = su * uy * cos(tilt);
 				float dz = su * uz * cos(tilt) + sn * sin(tilt);
 				across(dx, dy, dz, -sn, 0, cs);
-				float by = down ? 10.2f : pass == 1 ? 8.4f + 0.4f * h1 : 6.2f + 0.8f * h1;
+				float by = down ? 9.9f : 8.3f + 0.7f * h1;
 				int glint = (int) (Math.max(0, sin(time * 2.1f + h1 * TAU * 3f) - 0.85f) * 24f);
-				int tone = mix(body, 0xFFFFFF, glint / 4f);
-				float w = size * 0.8f;
-				card(out, cs * ring, by, sn * ring, dx, dy, dz, tx, ty, tz, w, size, 0, 0, 0, h0 < 0.5f, AuraEffects.cell(SPIKE + (k + pass) % 3), tone, 1f);
+				int tone = mix(body, 0xFFFFFF, glint / 6f);
+				float m = Math.max(Math.abs(cs), Math.abs(sn));
+				float bx = cs * ring / m;
+				float bz = sn * ring / m;
+				float w = size * 0.85f;
+				card(out, bx, by, bz, dx, dy, dz, tx, ty, tz, w, size, 0, 0, 0, h0 < 0.5f, AuraEffects.cell(SPIKE + (k + pass) % 3), tone, 1f);
 				if (!down) {
-					card(out, cs * ring, by, sn * ring, dx, dy, dz, tx, ty, tz, w, size, 0, 0, 0, h0 < 0.5f, AuraEffects.cell(SPIKE_HI), hi, 0.9f);
+					card(out, bx, by, bz, dx, dy, dz, tx, ty, tz, w, size, 0, 0, 0, h0 < 0.5f, AuraEffects.cell(SPIKE_HI), hi, 0.8f);
 				}
 			}
 		}
-		int puffs = detail >= 0.75f ? 6 : detail >= 0.4f ? 3 : 0;
+		int puffs = detail >= 0.75f ? 4 : detail >= 0.4f ? 2 : 0;
 		for (int m = 0; m < puffs; m++) {
 			float life = 1.6f + 1.0f * hash(m, salt + 7);
 			float cyc = time / life + hash(m, salt + 8) * 5f;
@@ -229,17 +233,17 @@ public final class LimbEffects {
 			float tau = cyc - n;
 			int seed = n * 11 + m;
 			float ang = hash(seed, 3) * TAU;
-			float r = ring + 0.3f + 2.6f * tau;
-			float sink = 0.5f + 4.5f * tau;
-			float alpha = 0.42f * (float) Math.sin(Math.PI * tau);
-			dot(out, cos(ang) * r - ux * sink, 9.5f - uy * sink, sin(ang) * r - uz * sink, 1.3f + 2.0f * tau, AuraEffects.cell(PUFF + (seed & 1)), mist, alpha);
+			float r = ring + 0.3f + 1.1f * tau;
+			float sink = 0.2f + 1.8f * tau;
+			float alpha = 0.2f * (float) Math.sin(Math.PI * tau);
+			dot(out, cos(ang) * r - ux * sink, 9.8f - uy * sink, sin(ang) * r - uz * sink, 1.4f + 1.4f * tau, AuraEffects.cell(AuraEffects.GLOW), mist, alpha);
 		}
 		if (detail >= 0.4f) {
 			for (int s = 0; s < 3; s++) {
 				float tw = 0.5f + 0.5f * sin(time * (2.6f + s * 0.7f) + s * 2.1f + salt);
 				float ang = time * 0.5f * (left ? -1 : 1) + s * TAU / 3;
-				float r = ring + 1.4f + 0.5f * s;
-				dot(out, cos(ang) * r, 6.5f + 1.6f * s + 0.5f * sin(time * 1.3f + s), sin(ang) * r, 0.8f + 0.6f * tw, AuraEffects.cell(SNOWFLAKE), 0xFFFFFF, tw * tw);
+				float r = ring + 0.9f + 0.35f * s;
+				dot(out, cos(ang) * r, 6.6f + 1.2f * s + 0.3f * sin(time * 1.3f + s), sin(ang) * r, 0.35f + 0.35f * tw, AuraEffects.cell(SNOWFLAKE), 0xFFFFFF, tw * tw);
 			}
 		}
 	}
@@ -247,17 +251,17 @@ public final class LimbEffects {
 	// ---- lightning ----
 
 	private static void volt(AuraEffects.Out out, boolean left, float time, float half, float ux, float uy, float uz, float detail, int rgb) {
-		int glowCol = rgb < 0 ? 0x62B6FF : rgb;
+		int glowCol = rgb < 0 ? 0x3A9CFF : rgb;
 		int core = mix(glowCol, 0xFFFFFF, 0.88f);
 		int mid = mix(glowCol, 0xFFFFFF, 0.45f);
 		float ring = half + 0.45f;
 		int salt = left ? 61 : 19;
 		float flick = 0.5f + 0.5f * hash((int) Math.floor(time * 24f), salt);
 		if (detail >= 0.75f) {
-			glow(out, 0, 8f, 0, 15f, ux, uy, uz, glowCol, 0.28f + 0.24f * flick);
+			glow(out, 0, 8.6f, 0, 7f, ux, uy, uz, glowCol, 0.2f + 0.18f * flick);
 		}
 		// short arcs crawling over the fist and long ones thrown clear of it, each thrown anew several times a second
-		int crawl = detail >= 0.75f ? 8 : detail >= 0.4f ? 5 : 2;
+		int crawl = detail >= 0.75f ? 7 : detail >= 0.4f ? 5 : 2;
 		int far = detail >= 0.75f ? 3 : detail >= 0.4f ? 2 : 1;
 		for (int b = 0; b < crawl + far; b++) {
 			boolean longer = b >= crawl;
@@ -275,17 +279,17 @@ public final class LimbEffects {
 			float dy = uy * sin(elev);
 			float dz = sn * oc + uz * sin(elev);
 			across(dx, dy, dz, -sn, 0, cs);
-			float len = longer ? 4.4f + 4.4f * hash(frame, salt + 40 + b) : 3.2f + 2.8f * hash(frame, salt + 40 + b);
-			float by = longer ? 7.2f + 2.8f * hash(frame, salt + 50 + b) : 5.4f + 4.6f * hash(frame, salt + 50 + b);
+			float len = longer ? 2.4f + 1.8f * hash(frame, salt + 40 + b) : 1.8f + 1.4f * hash(frame, salt + 40 + b);
+			float by = longer ? 7.6f + 2.2f * hash(frame, salt + 50 + b) : 7.0f + 2.8f * hash(frame, salt + 50 + b);
 			int shape = (int) (hash(frame, salt + 60 + b) * 3) % 3;
 			boolean mirror = hash(frame, salt + 70 + b) < 0.5f;
-			float w = len * 0.9f;
+			float w = len * 1.5f;
 			float ox = cs * ring;
 			float oz = sn * ring;
 			card(out, ox, by, oz, dx, dy, dz, tx, ty, tz, w, len, 0, 0, 0, mirror, AuraEffects.cell(BOLT + shape), glowCol, 0.85f);
 			card(out, ox, by, oz, dx, dy, dz, tx, ty, tz, w, len, 0, 0, 0, mirror, AuraEffects.cell(BOLT_CORE + shape), core, 1f);
 			if (longer && detail >= 0.75f) {
-				dot(out, ox + dx * len, by + dy * len, oz + dz * len, 1.0f, AuraEffects.cell(AuraEffects.SPARKLE), mid, 0.95f);
+				dot(out, ox + dx * len, by + dy * len, oz + dz * len, 0.55f, AuraEffects.cell(AuraEffects.SPARKLE), mid, 0.95f);
 			}
 		}
 		if (detail >= 0.75f) {
@@ -296,24 +300,24 @@ public final class LimbEffects {
 					continue;
 				}
 				float ang = hash(step, salt + 80 + i) * TAU;
-				float r = ring + 0.4f + 2.0f * hash(step, salt + 90 + i);
-				dot(out, cos(ang) * r, 5.5f + 4.5f * hash(step, salt + 110 + i), sin(ang) * r, 0.55f, AuraEffects.cell(AuraEffects.PSPARK), i % 2 == 0 ? core : mid, 1f);
+				float r = ring + 0.3f + 1.1f * hash(step, salt + 90 + i);
+				dot(out, cos(ang) * r, 6.4f + 3.6f * hash(step, salt + 110 + i), sin(ang) * r, 0.38f, AuraEffects.cell(AuraEffects.PSPARK), i % 2 == 0 ? core : mid, 1f);
 			}
 		}
 	}
 
 	// ---- void flames ----
 
-	/** Dark flames with a glowing rim, taller and thinner than a fire's, over a vortex turning on the ground, shedding violet sparks. */
+	/** Short dark flames with a glowing rim, thinner than a fire's, over a small vortex turning on the ground, shedding violet sparks. */
 	private static void voidFlames(AuraEffects.Out out, boolean left, float time, float move, float half, float ux, float uy, float uz, float detail, int rgb) {
 		int rim = rgb < 0 ? 0xB45BFF : mix(rgb, 0xFFFFFF, 0.12f);
 		int[] pal = rgb < 0 ? new int[] {rim, 0x5A1FB0, 0x120628, 0x3A1580} : new int[] {rim, mix(rgb, 0x000000, 0.5f), mix(rgb, 0x000000, 0.9f), mix(rgb, 0x000000, 0.7f)};
 		float spin = (left ? -1f : 1f) * time;
 		if (detail >= 0.4f) {
-			flat(out, 0, 11.92f, 0, 11f, spin * 1.6f, AuraEffects.cell(SWIRL), rim, 0.85f);
-			flat(out, 0, 11.9f, 0, 7.4f, -spin * 2.3f, AuraEffects.cell(SWIRL), mix(rim, 0xFFFFFF, 0.4f), 0.65f);
+			flat(out, 0, 11.92f, 0, 8.4f, spin * 1.6f, AuraEffects.cell(SWIRL), rim, 0.85f);
+			flat(out, 0, 11.9f, 0, 5.8f, -spin * 2.3f, AuraEffects.cell(SWIRL), mix(rim, 0xFFFFFF, 0.4f), 0.65f);
 		}
-		fire(out, true, left, time + 3.7f, move, half, ux, uy, uz, detail, pal, 0.95f, 1.45f, 6, false);
+		fire(out, true, left, time + 3.7f, move, half, ux, uy, uz, detail, pal, 2.8f, 1.35f, 9, false);
 		int sparks = detail >= 0.75f ? 7 : detail >= 0.4f ? 3 : 0;
 		int spark = mix(rim, 0xFFFFFF, 0.5f);
 		int salt = left ? 71 : 29;
@@ -324,25 +328,25 @@ public final class LimbEffects {
 			float tau = cyc - n;
 			int seed = n * 13 + e;
 			float ang = hash(seed, 8) * TAU + tau * 2f * (left ? -1 : 1);
-			float r = half + 0.7f + 0.9f * hash(seed, 9);
-			float rise = 1f + 10f * tau;
+			float r = half + 0.5f + 0.7f * hash(seed, 9);
+			float rise = 0.6f + 4.0f * tau;
 			float alpha = tau < 0.08f ? tau / 0.08f : (1 - tau);
-			dot(out, cos(ang) * r + ux * rise, 11.5f + uy * rise, sin(ang) * r + uz * rise + move * 1.5f * tau, 0.5f, AuraEffects.cell(AuraEffects.PSPARK), spark, alpha);
+			dot(out, cos(ang) * r + ux * rise, 11.5f + uy * rise, sin(ang) * r + uz * rise + move * 0.8f * tau, 0.34f, AuraEffects.cell(AuraEffects.PSPARK), spark, alpha);
 		}
 	}
 
 	// ---- wind and leaves ----
 
-	/** Streaks of wind spiralling up the leg with leaves caught in them, a ring of wind on the ground. */
+	/** Short streaks of wind spiralling round the ankle with little leaves caught in them, a ring of wind on the ground. */
 	private static void gale(AuraEffects.Out out, boolean left, float time, float swing, float move, float half, float ux, float uy, float uz, float detail, int rgb) {
 		int leaf = rgb < 0 ? 0x5CE070 : rgb;
-		int wind = rgb < 0 ? 0xE8FFF0 : mix(rgb, 0xFFFFFF, 0.75f);
-		float ring = half + 0.7f;
+		int wind = rgb < 0 ? 0xB8F5CC : mix(rgb, 0xFFFFFF, 0.55f);
+		float ring = half + 0.5f;
 		float side = left ? -1f : 1f;
 		int salt = left ? 83 : 37;
 		float turn = side * (time * 2.4f + swing * 0.5f);
 		// streaks of wind spiralling up the leg, a ring of wind on the ground
-		flat(out, 0, 11.85f, 0, 11f, turn * 0.8f, AuraEffects.cell(SWIRL), wind, 0.8f);
+		flat(out, 0, 11.85f, 0, 7.4f, turn * 0.8f, AuraEffects.cell(SWIRL), wind, 0.65f);
 		int streaks = detail >= 0.75f ? 12 : detail >= 0.4f ? 7 : 3;
 		for (int k = 0; k < streaks; k++) {
 			float h0 = hash(k, salt);
@@ -352,8 +356,8 @@ public final class LimbEffects {
 			float cs = cos(ang);
 			float sn = sin(ang);
 			across(ux, uy, uz, -sn, 0, cs);
-			float size = 3.8f + 1.4f * h0;
-			float rise = 0.4f + 8.4f * tau;
+			float size = 2.7f + 0.9f * h0;
+			float rise = 0.2f + 2.9f * tau;
 			card(out, cs * ring - tx * size * 0.5f * side, 11.6f + uy * rise, sn * ring - tz * size * 0.5f * side + uz * rise, ux, uy, uz, tx, ty, tz, size, size * 0.75f, 0, 0, 0, side < 0,
 					AuraEffects.cell(SWOOSH), wind, 0.85f * (float) Math.sin(Math.PI * tau));
 		}
@@ -364,8 +368,8 @@ public final class LimbEffects {
 			float cyc = time / life + k / (float) leaves;
 			float tau = cyc - (float) Math.floor(cyc);
 			float ang = turn * (1.1f + 0.4f * h0) + k * TAU / leaves + tau * 3f * side;
-			float r = ring + 0.9f * sin(tau * 7f + k) + 0.5f;
-			float rise = 0.8f + 9.5f * tau;
+			float r = ring + 0.5f * sin(tau * 7f + k) + 0.3f;
+			float rise = 0.5f + 4.0f * tau;
 			float fade = (float) Math.sin(Math.PI * Math.min(1f, tau * 1.1f));
 			float spinA = time * (2.2f + 1.5f * h0) + k * 2.1f;
 			float cs = cos(ang);
@@ -380,7 +384,7 @@ public final class LimbEffects {
 			float mx = tx * cu - ux * su;
 			float my = ty * cu - uy * su;
 			float mz = tz * cu - uz * su;
-			float size = 2.8f * (0.85f + 0.3f * h0);
+			float size = 2.1f * (0.85f + 0.3f * h0);
 			int tone = mix(leaf, 0x000000, 0.25f * hash(k, salt + 4));
 			card(out, cs * r - lx * size / 2, 11.6f + uy * rise - ly * size / 2, sn * r + uz * rise - lz * size / 2, lx, ly, lz, mx, my, mz, size, size, 0, 0, 0, false, AuraEffects.cell(LEAF), tone,
 					fade);
@@ -389,7 +393,7 @@ public final class LimbEffects {
 			for (int d = 0; d < 5; d++) {
 				float tau = frac(time * 0.8f + d * 0.2f);
 				float ang = -turn * 1.7f + d * TAU / 5;
-				dot(out, cos(ang) * (ring + 0.4f), 11.4f + uy * 8f * tau, sin(ang) * (ring + 0.4f) + uz * 8f * tau, 0.4f, AuraEffects.cell(AuraEffects.PSPARK), wind, (1 - tau) * 0.9f);
+				dot(out, cos(ang) * (ring + 0.4f), 11.4f + uy * 4.5f * tau, sin(ang) * (ring + 0.4f) + uz * 4.5f * tau, 0.3f, AuraEffects.cell(AuraEffects.PSPARK), wind, (1 - tau) * 0.9f);
 			}
 		}
 	}

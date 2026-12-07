@@ -2627,8 +2627,8 @@
 			"files": {
 				"preview": "wear/fx_flamegloves_preview.png"
 			},
-			"rev": 1,
-			"hash": "7b96cd2ff96a2baa"
+			"rev": 2,
+			"hash": "206de521129ead6d"
 		},
 		{
 			"id": "wear_fx_frostgloves",
@@ -2647,8 +2647,8 @@
 			"files": {
 				"preview": "wear/fx_frostgloves_preview.png"
 			},
-			"rev": 1,
-			"hash": "c3bdb5e8fbb03bc6"
+			"rev": 2,
+			"hash": "214f7d0cb005d796"
 		},
 		{
 			"id": "wear_fx_voltgloves",
@@ -2667,8 +2667,8 @@
 			"files": {
 				"preview": "wear/fx_voltgloves_preview.png"
 			},
-			"rev": 1,
-			"hash": "beff7e0044f8ca96"
+			"rev": 2,
+			"hash": "22d14d3bafa63f40"
 		},
 		{
 			"id": "wear_fx_flameboots",
@@ -2687,8 +2687,8 @@
 			"files": {
 				"preview": "wear/fx_flameboots_preview.png"
 			},
-			"rev": 2,
-			"hash": "dce072e2b874c9de"
+			"rev": 3,
+			"hash": "66becf78d8d0ac34"
 		},
 		{
 			"id": "wear_fx_voidboots",
@@ -2707,8 +2707,8 @@
 			"files": {
 				"preview": "wear/fx_voidboots_preview.png"
 			},
-			"rev": 2,
-			"hash": "e571ca1dffe0882d"
+			"rev": 3,
+			"hash": "3b05727e6ff4e3a4"
 		},
 		{
 			"id": "wear_fx_galeboots",
@@ -2727,8 +2727,8 @@
 			"files": {
 				"preview": "wear/fx_galeboots_preview.png"
 			},
-			"rev": 2,
-			"hash": "e4b35c502a381ea8"
+			"rev": 3,
+			"hash": "bc4cab574a550721"
 		},
 		{
 			"id": "wear_digital_watch",

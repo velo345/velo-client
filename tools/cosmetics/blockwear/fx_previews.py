@@ -24,7 +24,7 @@ FEET = ("flameboots", "voidboots", "galeboots")
 # which render of a run to show, and the box (in the 1100 x 1560 render) cut out: hands / feet, 4 : 3
 FRAME = {"flamegloves": "1", "frostgloves": "2", "voltgloves": "2", "flameboots": "1", "voidboots": "1", "galeboots": "1"}
 HAND_BOX = (170, 560, 930, 1130)
-FOOT_BOX = (170, 900, 930, 1470)
+FOOT_BOX = (170, 925, 930, 1495)
 
 
 def card(dir_, id):

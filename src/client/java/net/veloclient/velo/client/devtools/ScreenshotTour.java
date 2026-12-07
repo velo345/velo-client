@@ -1599,6 +1599,43 @@ public final class ScreenshotTour {
 				}
 				yield steps;
 			}
+			// every hand and foot effect on yourself: third person (front and back) and in first person (26.2+ shots)
+			case "limbfx" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear", "setblock ~ 149 ~ barrier",
+						"tp @s ~ 150 ~", "clear @s")});
+				String[][] looks = {{"flamegloves", "flameboots", "0"}, {"frostgloves", "voidboots", "0"}, {"voltgloves", "galeboots", "0"},
+						{"frostgloves", "flameboots", "16739024"}};
+				for (String[] look : looks) {
+					String lookName = look[0] + (look[2].equals("0") ? "" : "-colour");
+					steps.add(new Object[] {10, (Runnable) () -> {
+						int code = Integer.parseInt(look[2]);
+						serverCommands(client, "clear @s");
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setColor("fx_" + look[0], code == 0 ? 0 : 0x1000000 | code);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("wrist", "fx_" + look[0]);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("ankle", "fx_" + look[1]);
+						net.veloclient.velo.client.cosmetics.aura.AuraManager.setPreview("orbit");
+						//? if >=26.2 {
+						/*client.setScreen(null);
+						client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+						client.options.fov().set(58);
+						client.player.setXRot(4);
+						client.player.setYBodyRot(client.player.getYRot() + 20);
+						client.player.yBodyRotO = client.player.getYRot() + 20;
+						*///?}
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, "limb-" + lookName + "-front")});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						//? if >=26.2 {
+						/*client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+						client.options.fov().set(70);
+						client.player.setXRot(0);
+						*///?}
+					}});
+					steps.add(new Object[] {20, (Runnable) () -> shot(client, "limb-" + lookName + "-first")});
+				}
+				yield steps;
+			}
 			// a team question about a bug report (fake data) + picking a world in the Velo list
 			case "question" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();

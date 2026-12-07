@@ -19,7 +19,6 @@ const SPIKE_HI: i32 = PIXEL_SHAPES + 40;
 const SNOWFLAKE: i32 = PIXEL_SHAPES + 41;
 const BOLT: i32 = PIXEL_SHAPES + 42; // 3 shapes
 const BOLT_CORE: i32 = PIXEL_SHAPES + 45;
-const PUFF: i32 = PIXEL_SHAPES + 48; // 2 shapes
 const LEAF: i32 = PIXEL_SHAPES + 50;
 const SWIRL: i32 = PIXEL_SHAPES + 51;
 const SWOOSH: i32 = PIXEL_SHAPES + 52;
@@ -61,8 +60,8 @@ pub fn draw_with(id: &str, left: bool, time: f32, swing: f32, amount: f32, rgb: 
     let u: V3 = if len < 1e-3 { [0.0, -1.0, 0.0] } else { [up[0] / len, up[1] / len, up[2] / len] };
     let mv = amount.clamp(0.0, 1.0);
     match id {
-        "flamegloves" => fire(out, false, left, time, 0.0, half, u, detail, &fire_palette(rgb), 1.3, 1.2, 8, true),
-        "flameboots" => fire(out, true, left, time, mv, half, u, detail, &fire_palette(rgb), 1.12, 1.0, 8, true),
+        "flamegloves" => fire(out, false, left, time, 0.0, half, u, detail, &fire_palette(rgb), 3.1, 1.2, 10, true),
+        "flameboots" => fire(out, true, left, time, mv, half, u, detail, &fire_palette(rgb), 3.2, 1.0, 10, true),
         "frostgloves" => frost(out, left, time, half, u, detail, rgb),
         "voltgloves" => volt(out, left, time, half, u, detail, rgb),
         "voidboots" => void_flames(out, left, time, mv, half, u, detail, rgb),
@@ -80,20 +79,20 @@ fn fire_palette(rgb: i32) -> [i32; 4] {
     [mix(rgb, 0x000000, 0.42), rgb, mix(rgb, 0xFFFFFF, 0.5), mix(rgb, 0xFFFFFF, 0.86)]
 }
 
-/// A ring of flame tongues wrapped round the limb's end, licking upwards, with sparks rising off them.
+/// A ring of short flame tongues (`size` x `tall` pixels: about a hand high) hugging the limb's end, licking upwards, with
+/// short-lived embers just above them.
 #[allow(clippy::too_many_arguments)]
-fn fire(out: &dyn Out, feet: bool, left: bool, time: f32, mv: f32, half: f32, u: V3, detail: f32, pal: &[i32; 4], scale: f32, tall: f32, count: i32, sparks: bool) {
+fn fire(out: &dyn Out, feet: bool, left: bool, time: f32, mv: f32, half: f32, u: V3, detail: f32, pal: &[i32; 4], size: f32, tall: f32, count: i32, sparks: bool) {
     let tongues = if detail >= 0.75 { count } else if detail >= 0.4 { count - 2 } else { count - 3 };
     let layers = if detail >= 0.4 { 4 } else { 3 };
     let yb = if feet { 11.9 } else { 10.4 };
-    let ring = half + 0.55;
-    let size = (if feet { 6.6 } else { 5.4 }) * scale;
+    let ring = half + 0.4;
     let salt = if left { 41 } else { 7 };
     if detail >= 0.75 {
         // a soft glow behind the flames, breathing
-        let glow_size = size * 3.0;
+        let glow_size = size * 2.3;
         let (cx, cy, cz) = (u[0] * size * 0.5, yb + u[1] * size * 0.5, u[2] * size * 0.5);
-        let alpha = 0.6 + 0.1 * (time * 9.0 + salt as f32).sin() + 0.07 * (time * 5.3).sin();
+        let alpha = 0.4 + 0.07 * (time * 9.0 + salt as f32).sin() + 0.05 * (time * 5.3).sin();
         for axis in [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]] {
             let t = across(u, axis);
             card(out, [cx - u[0] * glow_size / 2.0, cy - u[1] * glow_size / 2.0, cz - u[2] * glow_size / 2.0], u, t, glow_size, glow_size, [0.0; 3], false, 0, pal[1], alpha);
@@ -108,12 +107,12 @@ fn fire(out: &dyn Out, feet: bool, left: bool, time: f32, mv: f32, half: f32, u:
         let m = cs.abs().max(sn.abs());
         let ph = h1 * TAU;
         let grow = 0.86 + 0.2 * noise(time * (2.6 + h2 * 1.5) + k as f32 * 3.1, salt) + 0.06 * (time * 11.0 + ph).sin();
-        let h = size * tall * (1.0 + 0.3 * h0) * grow * if feet { 1.0 + 0.4 * mv } else { 1.0 };
+        let h = size * tall * (1.0 + 0.3 * h0) * grow * if feet { 1.0 + 0.15 * mv } else { 1.0 };
         let w = size * (0.95 + 0.3 * h2) / (0.6 + 0.4 * tall);
-        let lat = (0.9 + 0.7 * h2) * (time * (1.9 + 1.4 * h0) + ph).sin();
-        let push = 0.25 + 0.5 * (time * 1.6 + ph * 2.0).sin();
+        let lat = (0.36 + 0.28 * h2) * (time * (1.9 + 1.4 * h0) + ph).sin();
+        let push = 0.12 + 0.22 * (time * 1.6 + ph * 2.0).sin();
         let t = across(u, [-sn, 0.0, cs]);
-        let back = if feet { mv * 1.8 } else { 0.0 };
+        let back = if feet { mv * 0.8 } else { 0.0 };
         let sway = [t[0] * lat + cs * push, t[1] * lat, t[2] * lat + sn * push + back];
         // the picture changes a few times a second, on its own beat for every tongue
         let step = (time * (6.2 + 2.4 * h1) + h0 * 9.0).floor() as i32;
@@ -133,57 +132,57 @@ fn fire(out: &dyn Out, feet: bool, left: bool, time: f32, mv: f32, half: f32, u:
         let seed = n.wrapping_mul(13).wrapping_add(e);
         let ang = hash(seed, 1) * TAU;
         let r0 = ring * (0.5 + 0.5 * hash(seed, 2));
-        let rise = 1.5 + 10.0 * tau.powf(0.85) * (1.0 + 0.35 * mv);
-        let drift = (tau * 5.0 + seed as f32).sin() * 0.9 * tau;
+        let rise = 0.8 + 3.6 * tau.powf(0.85) * (1.0 + 0.2 * mv);
+        let drift = (tau * 5.0 + seed as f32).sin() * 0.5 * tau;
         let px = ang.cos() * r0 + drift;
-        let pz = ang.sin() * r0 + if feet { mv * 1.5 * tau } else { 0.0 };
+        let pz = ang.sin() * r0 + if feet { mv * 0.8 * tau } else { 0.0 };
         let alpha = if tau < 0.06 { tau / 0.06 } else { (1.0 - tau).powf(0.6) };
         let col = if tau < 0.33 { pal[3] } else if tau < 0.66 { pal[2] } else { pal[1] };
-        dot(out, [px + u[0] * rise, yb + u[1] * rise, pz + u[2] * rise], 0.5 * (1.0 - 0.5 * tau) + 0.2, block, col, alpha);
+        dot(out, [px + u[0] * rise, yb + u[1] * rise, pz + u[2] * rise], 0.28 * (1.0 - 0.5 * tau) + 0.12, block, col, alpha);
     }
 }
 
 // ---- ice ----
 
 fn frost(out: &dyn Out, left: bool, time: f32, half: f32, u: V3, detail: f32, rgb: i32) {
-    let body = if rgb < 0 { 0xBFE9FF } else { mix(rgb, 0xFFFFFF, 0.35) };
-    let hi = mix(body, 0xFFFFFF, 0.7);
+    let body = if rgb < 0 { 0x6CC4FF } else { mix(rgb, 0xFFFFFF, 0.1) };
+    let hi = mix(body, 0xFFFFFF, 0.65);
     let mist = mix(body, 0x70C8FF, 0.35);
-    let ring = half + 0.45;
+    let ring = half + 0.2;
     let salt = if left { 53 } else { 11 };
     if detail >= 0.75 {
-        glow(out, [0.0, 7.5, 0.0], 14.0, u, mix(body, 0x40A8FF, 0.4), 0.45 + 0.07 * (time * 2.0 + salt as f32).sin());
+        glow(out, [0.0, 9.0, 0.0], 6.5, u, mix(body, 0x2A8CFF, 0.5), 0.2 + 0.04 * (time * 2.0 + salt as f32).sin());
     }
-    // three tiers of crystals: a crown up the wrist, a second row of smaller ones between them lower down, icicles hanging off the fist
-    for pass in 0..3 {
-        let down = pass == 2;
-        let count = match pass {
-            0 => if detail >= 0.75 { 8 } else if detail >= 0.4 { 6 } else { 5 },
-            1 => if detail >= 0.75 { 8 } else if detail >= 0.4 { 4 } else { 0 },
-            _ => if detail >= 0.4 { 5 } else { 0 },
-        };
+    // small faceted shards: a cuff standing round the wrist and a few tiny ones hanging off the knuckles
+    for pass in 0..2 {
+        let down = pass == 1;
+        let count = if down {
+            if detail >= 0.75 { 5 } else if detail >= 0.4 { 3 } else { 0 }
+        } else if detail >= 0.75 { 9 } else if detail >= 0.4 { 6 } else { 5 };
         for k in 0..count {
             let h0 = hash(k + pass * 20, salt);
             let h1 = hash(k + pass * 20, salt + 1);
-            let a = (k as f32 + 0.5 + 0.3 * (h0 - 0.5) + if pass == 1 { 0.5 } else { 0.0 }) * TAU / count as f32;
+            let a = (k as f32 + 0.5 + 0.3 * (h0 - 0.5)) * TAU / count as f32;
             let (cs, sn) = (a.cos(), a.sin());
-            let tilt = (if down { 0.42 } else if pass == 1 { 0.5 } else { 0.34 }) + 0.07 * (time * 1.3 + h1 * TAU).sin();
-            let size = (if down { 4.0 } else if pass == 1 { 3.2 } else { 5.2 }) * (0.8 + 0.5 * h0) * (0.94 + 0.06 * (time * 1.4 + h1 * TAU).sin());
-            // the spike leans out of the limb: its up is the limb's up (or down) tipped away along the radius
+            let tilt = (if down { 0.55 } else { 0.45 }) + 0.05 * (time * 1.3 + h1 * TAU).sin();
+            let size = (if down { 1.7 } else { 2.4 }) * (0.75 + 0.55 * h0) * (0.95 + 0.05 * (time * 1.4 + h1 * TAU).sin());
+            // the shard leans out of the limb: its up is the limb's up (or down) tipped away along the radius
             let su = if down { -1.0 } else { 1.0 };
             let d = [su * u[0] * tilt.cos() + cs * tilt.sin(), su * u[1] * tilt.cos(), su * u[2] * tilt.cos() + sn * tilt.sin()];
             let t = across(d, [-sn, 0.0, cs]);
-            let by = if down { 10.2 } else if pass == 1 { 8.4 + 0.4 * h1 } else { 6.2 + 0.8 * h1 };
+            let by = if down { 9.9 } else { 8.3 + 0.7 * h1 };
             let glint = (((time * 2.1 + h1 * TAU * 3.0).sin() - 0.85).max(0.0) * 24.0) as i32;
-            let tone = mix(body, 0xFFFFFF, glint as f32 / 4.0);
-            let w = size * 0.8;
-            card(out, [cs * ring, by, sn * ring], d, t, w, size, [0.0; 3], h0 < 0.5, aura::cell(SPIKE + (k + pass) % 3), tone, 1.0);
+            let tone = mix(body, 0xFFFFFF, glint as f32 / 6.0);
+            let m = cs.abs().max(sn.abs());
+            let base = [cs * ring / m, by, sn * ring / m];
+            let w = size * 0.85;
+            card(out, base, d, t, w, size, [0.0; 3], h0 < 0.5, aura::cell(SPIKE + (k + pass) % 3), tone, 1.0);
             if !down {
-                card(out, [cs * ring, by, sn * ring], d, t, w, size, [0.0; 3], h0 < 0.5, aura::cell(SPIKE_HI), hi, 0.9);
+                card(out, base, d, t, w, size, [0.0; 3], h0 < 0.5, aura::cell(SPIKE_HI), hi, 0.8);
             }
         }
     }
-    let puffs = if detail >= 0.75 { 6 } else if detail >= 0.4 { 3 } else { 0 };
+    let puffs = if detail >= 0.75 { 4 } else if detail >= 0.4 { 2 } else { 0 };
     for m in 0..puffs {
         let life = 1.6 + 1.0 * hash(m, salt + 7);
         let cyc = time / life + hash(m, salt + 8) * 5.0;
@@ -191,18 +190,18 @@ fn frost(out: &dyn Out, left: bool, time: f32, half: f32, u: V3, detail: f32, rg
         let tau = cyc - n as f32;
         let seed = n.wrapping_mul(11).wrapping_add(m);
         let ang = hash(seed, 3) * TAU;
-        let r = ring + 0.3 + 2.6 * tau;
-        let sink = 0.5 + 4.5 * tau;
-        let alpha = 0.42 * (std::f32::consts::PI * tau).sin();
-        dot(out, [ang.cos() * r - u[0] * sink, 9.5 - u[1] * sink, ang.sin() * r - u[2] * sink], 1.3 + 2.0 * tau, aura::cell(PUFF + (seed & 1)), mist, alpha);
+        let r = ring + 0.3 + 1.1 * tau;
+        let sink = 0.2 + 1.8 * tau;
+        let alpha = 0.2 * (std::f32::consts::PI * tau).sin();
+        dot(out, [ang.cos() * r - u[0] * sink, 9.8 - u[1] * sink, ang.sin() * r - u[2] * sink], 1.4 + 1.4 * tau, aura::cell(aura::GLOW), mist, alpha);
     }
     if detail >= 0.4 {
         for s in 0..3 {
             let sf = s as f32;
             let tw = 0.5 + 0.5 * (time * (2.6 + sf * 0.7) + sf * 2.1 + salt as f32).sin();
             let ang = time * 0.5 * if left { -1.0 } else { 1.0 } + sf * TAU / 3.0;
-            let r = ring + 1.4 + 0.5 * sf;
-            dot(out, [ang.cos() * r, 6.5 + 1.6 * sf + 0.5 * (time * 1.3 + sf).sin(), ang.sin() * r], 0.8 + 0.6 * tw, aura::cell(SNOWFLAKE), 0xFFFFFF, tw * tw);
+            let r = ring + 0.9 + 0.35 * sf;
+            dot(out, [ang.cos() * r, 6.6 + 1.2 * sf + 0.3 * (time * 1.3 + sf).sin(), ang.sin() * r], 0.35 + 0.35 * tw, aura::cell(SNOWFLAKE), 0xFFFFFF, tw * tw);
         }
     }
 }
@@ -210,17 +209,17 @@ fn frost(out: &dyn Out, left: bool, time: f32, half: f32, u: V3, detail: f32, rg
 // ---- lightning ----
 
 fn volt(out: &dyn Out, left: bool, time: f32, half: f32, u: V3, detail: f32, rgb: i32) {
-    let glow_col = if rgb < 0 { 0x62B6FF } else { rgb };
+    let glow_col = if rgb < 0 { 0x3A9CFF } else { rgb };
     let core = mix(glow_col, 0xFFFFFF, 0.88);
     let mid = mix(glow_col, 0xFFFFFF, 0.45);
     let ring = half + 0.45;
     let salt = if left { 61 } else { 19 };
     let flick = 0.5 + 0.5 * hash((time * 24.0).floor() as i32, salt);
     if detail >= 0.75 {
-        glow(out, [0.0, 8.0, 0.0], 15.0, u, glow_col, 0.28 + 0.24 * flick);
+        glow(out, [0.0, 8.6, 0.0], 7.0, u, glow_col, 0.2 + 0.18 * flick);
     }
     // short arcs crawling over the fist and long ones thrown clear of it, each thrown anew several times a second
-    let crawl = if detail >= 0.75 { 8 } else if detail >= 0.4 { 5 } else { 2 };
+    let crawl = if detail >= 0.75 { 7 } else if detail >= 0.4 { 5 } else { 2 };
     let far = if detail >= 0.75 { 3 } else if detail >= 0.4 { 2 } else { 1 };
     for b in 0..crawl + far {
         let longer = b >= crawl;
@@ -235,16 +234,16 @@ fn volt(out: &dyn Out, left: bool, time: f32, half: f32, u: V3, detail: f32, rgb
         let oc = if longer { elev.cos() } else { 0.18 };
         let d = [cs * oc + u[0] * elev.sin(), u[1] * elev.sin(), sn * oc + u[2] * elev.sin()];
         let t = across(d, [-sn, 0.0, cs]);
-        let len = if longer { 4.4 + 4.4 * hash(frame, salt + 40 + b) } else { 3.2 + 2.8 * hash(frame, salt + 40 + b) };
-        let by = if longer { 7.2 + 2.8 * hash(frame, salt + 50 + b) } else { 5.4 + 4.6 * hash(frame, salt + 50 + b) };
+        let len = if longer { 2.4 + 1.8 * hash(frame, salt + 40 + b) } else { 1.8 + 1.4 * hash(frame, salt + 40 + b) };
+        let by = if longer { 7.6 + 2.2 * hash(frame, salt + 50 + b) } else { 7.0 + 2.8 * hash(frame, salt + 50 + b) };
         let shape = ((hash(frame, salt + 60 + b) * 3.0) as i32) % 3;
         let mirror = hash(frame, salt + 70 + b) < 0.5;
-        let w = len * 0.9;
+        let w = len * 1.5;
         let (ox, oz) = (cs * ring, sn * ring);
         card(out, [ox, by, oz], d, t, w, len, [0.0; 3], mirror, aura::cell(BOLT + shape), glow_col, 0.85);
         card(out, [ox, by, oz], d, t, w, len, [0.0; 3], mirror, aura::cell(BOLT_CORE + shape), core, 1.0);
         if longer && detail >= 0.75 {
-            dot(out, [ox + d[0] * len, by + d[1] * len, oz + d[2] * len], 1.0, aura::cell(aura::SPARKLE), mid, 0.95);
+            dot(out, [ox + d[0] * len, by + d[1] * len, oz + d[2] * len], 0.55, aura::cell(aura::SPARKLE), mid, 0.95);
         }
     }
     if detail >= 0.75 {
@@ -255,25 +254,25 @@ fn volt(out: &dyn Out, left: bool, time: f32, half: f32, u: V3, detail: f32, rgb
                 continue;
             }
             let ang = hash(step, salt + 80 + i) * TAU;
-            let r = ring + 0.4 + 2.0 * hash(step, salt + 90 + i);
-            dot(out, [ang.cos() * r, 5.5 + 4.5 * hash(step, salt + 110 + i), ang.sin() * r], 0.55, aura::cell(aura::PSPARK), if i % 2 == 0 { core } else { mid }, 1.0);
+            let r = ring + 0.3 + 1.1 * hash(step, salt + 90 + i);
+            dot(out, [ang.cos() * r, 6.4 + 3.6 * hash(step, salt + 110 + i), ang.sin() * r], 0.38, aura::cell(aura::PSPARK), if i % 2 == 0 { core } else { mid }, 1.0);
         }
     }
 }
 
 // ---- void flames ----
 
-/// Dark flames with a glowing rim, taller and thinner than a fire's, over a vortex turning on the ground, shedding violet sparks.
+/// Short dark flames with a glowing rim, thinner than a fire's, over a small vortex turning on the ground, shedding violet sparks.
 #[allow(clippy::too_many_arguments)]
 fn void_flames(out: &dyn Out, left: bool, time: f32, mv: f32, half: f32, u: V3, detail: f32, rgb: i32) {
     let rim = if rgb < 0 { 0xB45BFF } else { mix(rgb, 0xFFFFFF, 0.12) };
     let pal = if rgb < 0 { [rim, 0x5A1FB0, 0x120628, 0x3A1580] } else { [rim, mix(rgb, 0x000000, 0.5), mix(rgb, 0x000000, 0.9), mix(rgb, 0x000000, 0.7)] };
     let spin = if left { -1.0 } else { 1.0 } * time;
     if detail >= 0.4 {
-        flat(out, [0.0, 11.92, 0.0], 11.0, spin * 1.6, aura::cell(SWIRL), rim, 0.85);
-        flat(out, [0.0, 11.9, 0.0], 7.4, -spin * 2.3, aura::cell(SWIRL), mix(rim, 0xFFFFFF, 0.4), 0.65);
+        flat(out, [0.0, 11.92, 0.0], 8.4, spin * 1.6, aura::cell(SWIRL), rim, 0.85);
+        flat(out, [0.0, 11.9, 0.0], 5.8, -spin * 2.3, aura::cell(SWIRL), mix(rim, 0xFFFFFF, 0.4), 0.65);
     }
-    fire(out, true, left, time + 3.7, mv, half, u, detail, &pal, 0.95, 1.45, 6, false);
+    fire(out, true, left, time + 3.7, mv, half, u, detail, &pal, 2.8, 1.35, 9, false);
     let sparks = if detail >= 0.75 { 7 } else if detail >= 0.4 { 3 } else { 0 };
     let spark = mix(rim, 0xFFFFFF, 0.5);
     let salt = if left { 71 } else { 29 };
@@ -284,27 +283,27 @@ fn void_flames(out: &dyn Out, left: bool, time: f32, mv: f32, half: f32, u: V3, 
         let tau = cyc - n as f32;
         let seed = n.wrapping_mul(13).wrapping_add(e);
         let ang = hash(seed, 8) * TAU + tau * 2.0 * if left { -1.0 } else { 1.0 };
-        let r = half + 0.7 + 0.9 * hash(seed, 9);
-        let rise = 1.0 + 10.0 * tau;
+        let r = half + 0.5 + 0.7 * hash(seed, 9);
+        let rise = 0.6 + 4.0 * tau;
         let alpha = if tau < 0.08 { tau / 0.08 } else { 1.0 - tau };
-        dot(out, [ang.cos() * r + u[0] * rise, 11.5 + u[1] * rise, ang.sin() * r + u[2] * rise + mv * 1.5 * tau], 0.5, aura::cell(aura::PSPARK), spark, alpha);
+        dot(out, [ang.cos() * r + u[0] * rise, 11.5 + u[1] * rise, ang.sin() * r + u[2] * rise + mv * 0.8 * tau], 0.34, aura::cell(aura::PSPARK), spark, alpha);
     }
 }
 
 // ---- wind and leaves ----
 
-/// Streaks of wind spiralling up the leg with leaves caught in them, a ring of wind on the ground.
+/// Short streaks of wind spiralling round the ankle with little leaves caught in them, a ring of wind on the ground.
 #[allow(clippy::too_many_arguments)]
 fn gale(out: &dyn Out, left: bool, time: f32, swing: f32, mv: f32, half: f32, u: V3, detail: f32, rgb: i32) {
     let leaf = if rgb < 0 { 0x5CE070 } else { rgb };
-    let wind = if rgb < 0 { 0xE8FFF0 } else { mix(rgb, 0xFFFFFF, 0.75) };
-    let ring = half + 0.7;
+    let wind = if rgb < 0 { 0xB8F5CC } else { mix(rgb, 0xFFFFFF, 0.55) };
+    let ring = half + 0.5;
     let side: f32 = if left { -1.0 } else { 1.0 };
     let salt = if left { 83 } else { 37 };
     let turn = side * (time * 2.4 + swing * 0.5);
     let _ = mv;
     // streaks of wind spiralling up the leg, a ring of wind on the ground
-    flat(out, [0.0, 11.85, 0.0], 11.0, turn * 0.8, aura::cell(SWIRL), wind, 0.8);
+    flat(out, [0.0, 11.85, 0.0], 7.4, turn * 0.8, aura::cell(SWIRL), wind, 0.65);
     let streaks = if detail >= 0.75 { 12 } else if detail >= 0.4 { 7 } else { 3 };
     for k in 0..streaks {
         let h0 = hash(k, salt);
@@ -313,8 +312,8 @@ fn gale(out: &dyn Out, left: bool, time: f32, swing: f32, mv: f32, half: f32, u:
         let ang = turn * (1.0 + 0.3 * h0) + k as f32 * TAU / streaks as f32 + tau * 2.4 * side;
         let (cs, sn) = (ang.cos(), ang.sin());
         let t = across(u, [-sn, 0.0, cs]);
-        let size = 3.8 + 1.4 * h0;
-        let rise = 0.4 + 8.4 * tau;
+        let size = 2.7 + 0.9 * h0;
+        let rise = 0.2 + 2.9 * tau;
         card(
             out,
             [cs * ring - t[0] * size * 0.5 * side, 11.6 + u[1] * rise, sn * ring - t[2] * size * 0.5 * side + u[2] * rise],
@@ -336,8 +335,8 @@ fn gale(out: &dyn Out, left: bool, time: f32, swing: f32, mv: f32, half: f32, u:
         let cyc = time / life + k as f32 / leaves as f32;
         let tau = cyc - cyc.floor();
         let ang = turn * (1.1 + 0.4 * h0) + k as f32 * TAU / leaves as f32 + tau * 3.0 * side;
-        let r = ring + 0.9 * (tau * 7.0 + k as f32).sin() + 0.5;
-        let rise = 0.8 + 9.5 * tau;
+        let r = ring + 0.5 * (tau * 7.0 + k as f32).sin() + 0.3;
+        let rise = 0.5 + 4.0 * tau;
         let fade = (std::f32::consts::PI * (tau * 1.1).min(1.0)).sin();
         let spin_a = time * (2.2 + 1.5 * h0) + k as f32 * 2.1;
         let (cs, sn) = (ang.cos(), ang.sin());
@@ -346,7 +345,7 @@ fn gale(out: &dyn Out, left: bool, time: f32, swing: f32, mv: f32, half: f32, u:
         let t = across(u, [-sn, 0.0, cs]);
         let l = [u[0] * cu + t[0] * su, u[1] * cu + t[1] * su, u[2] * cu + t[2] * su];
         let m = [t[0] * cu - u[0] * su, t[1] * cu - u[1] * su, t[2] * cu - u[2] * su];
-        let size = 2.8 * (0.85 + 0.3 * h0);
+        let size = 2.1 * (0.85 + 0.3 * h0);
         let tone = mix(leaf, 0x000000, 0.25 * hash(k, salt + 4));
         card(
             out,
@@ -368,8 +367,8 @@ fn gale(out: &dyn Out, left: bool, time: f32, swing: f32, mv: f32, half: f32, u:
             let ang = -turn * 1.7 + d as f32 * TAU / 5.0;
             dot(
                 out,
-                [ang.cos() * (ring + 0.4), 11.4 + u[1] * 8.0 * tau, ang.sin() * (ring + 0.4) + u[2] * 8.0 * tau],
-                0.4,
+                [ang.cos() * (ring + 0.4), 11.4 + u[1] * 4.5 * tau, ang.sin() * (ring + 0.4) + u[2] * 4.5 * tau],
+                0.3,
                 aura::cell(aura::PSPARK),
                 wind,
                 (1.0 - tau) * 0.9,

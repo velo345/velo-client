@@ -51,7 +51,8 @@ public final class FontPrepareMemo {
 		}
 		// Anti Coords Leak changes what the text turns into: off / scrambled / fake numbers are separate entries
 		int flags = (shadow ? 1 : 0) | (includeEmpty ? 2 : 0) | (net.veloclient.velo.client.modules.qol.AntiCoordsLeakModule.hiding()
-				? (net.veloclient.velo.client.privacy.CoordScrambler.fake ? 8 : 4) : 0);
+				? (net.veloclient.velo.client.privacy.CoordScrambler.fake ? 8 : 4) : 0)
+				| net.veloclient.velo.client.gui.VeloFonts.contextKey() << 4;
 		int h = System.identityHashCode(text) * 0x9E3779B1 ^ Float.floatToRawIntBits(x) * 31 ^ Float.floatToRawIntBits(y) * 17 ^ color * 7 ^ background;
 		int a = (h ^ (h >>> 16)) & (SIZE - 1);
 		int b = a ^ 1;
@@ -133,7 +134,8 @@ public final class FontPrepareMemo {
 		}
 		// Anti Coords Leak changes what the text turns into: off / scrambled / fake numbers are separate entries
 		int flags = (shadow ? 1 : 0) | (includeEmpty ? 2 : 0) | (net.veloclient.velo.client.modules.qol.AntiCoordsLeakModule.hiding()
-				? (net.veloclient.velo.client.privacy.CoordScrambler.fake ? 8 : 4) : 0);
+				? (net.veloclient.velo.client.privacy.CoordScrambler.fake ? 8 : 4) : 0)
+				| net.veloclient.velo.client.gui.VeloFonts.contextKey() << 4;
 		int h = System.identityHashCode(text) * 0x9E3779B1 ^ Float.floatToRawIntBits(x) * 31 ^ Float.floatToRawIntBits(y) * 17 ^ color * 7 ^ background;
 		int a = (h ^ (h >>> 16)) & (SIZE - 1);
 		int b = a ^ 1;

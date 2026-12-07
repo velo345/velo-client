@@ -131,6 +131,16 @@ public final class VeloFonts {
 	}
 
 	/**
+	 * Which glyphs {@link #remap} hands out right now (menu font swap, atlas scale, broken-font fallback). Every cache
+	 * of measured or prepared text must keep this with its entry: the same string has another width and other letters
+	 * inside a Velo menu than in the inventory (stack counts sat outside their slot when it was left out).
+	 */
+	public static int contextKey() {
+		int swap = menuScope() ? (modsShareScreen() ? 2 : 1) : 0;
+		return swap | scaleIndex() << 2 | hudScaleIndex() << 7 | (fontsBroken() ? 1 << 12 : 0);
+	}
+
+	/**
 	 * Title and pause menu: other mods (Essential...) put their own buttons there, sized for the vanilla font - their
 	 * text keeps Inter's metrics (Geist is a bit taller and got cut off). Velo's own windows use Geist.
 	 */

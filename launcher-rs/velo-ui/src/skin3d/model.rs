@@ -392,10 +392,11 @@ pub fn key_light(scene: &mut Scene3D, dir: [f64; 3], brightness: f64) -> N3 {
     light
 }
 
-/// The two-light studio setup of the plain viewers.
+/// The two-light studio setup of the plain viewers: a face turned to the camera shows about the skin's own colours (the
+/// stronger lights of the old Java viewer burnt light skins to plain white boxes).
 pub fn viewer_lights(scene: &mut Scene3D, root: N3) {
     let ambient = scene.ambient_light(Rgba::rgb(150, 150, 150));
-    let a = key_light(scene, [-1.0, -1.0, -1.0], 0.9);
-    let b = key_light(scene, [1.0, -0.4, -1.0], 0.5);
+    let a = key_light(scene, [-1.0, -1.0, -1.0], 0.42);
+    let b = key_light(scene, [1.0, -0.4, -1.0], 0.16);
     scene.add_children(root, &[ambient, a, b]);
 }

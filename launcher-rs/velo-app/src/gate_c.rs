@@ -274,6 +274,68 @@ fn smoke(app: &Rc<App>, ui: &mut Ui) {
     eprintln!("smoke: done");
 }
 
+/// `-Dvelo.windowScript=<file>` with `-Dvelo.smoke=<folder>`: the gate script (gate_a::script's lines) run in the REAL window
+/// loop (virtual KWin, the GPU's 3D path), one step per tick; a picture per line in the folder, then `script.txt` and exit.
+pub fn start_window_script(app: &Rc<App>, ui: &mut Ui, file: &str, out: PathBuf) {
+    if !app.env.root.to_string_lossy().contains(".cache/velo-rs-gate/app") {
+        eprintln!("the window script only runs with HOME inside ~/.cache/velo-rs-gate/app");
+        ui.exit();
+        return;
+    }
+    enum Step {
+        Act(String),
+        Wait(u32),
+        Shot(String),
+    }
+    let _ = std::fs::create_dir_all(&out);
+    let mut steps: std::collections::VecDeque<Step> = std::collections::VecDeque::new();
+    steps.push_back(Step::Wait(8000));
+    for line in std::fs::read_to_string(file).unwrap_or_default().lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        let Some((name, actions)) = line.split_once(' ') else { continue };
+        for action in actions.split(';') {
+            if let Some(ms) = action.strip_prefix("wait:") {
+                steps.push_back(Step::Wait(ms.parse().unwrap_or(0)));
+            } else {
+                steps.push_back(Step::Act(action.to_string()));
+                steps.push_back(Step::Wait(900));
+            }
+        }
+        steps.push_back(Step::Wait(2600));
+        steps.push_back(Step::Shot(name.to_string()));
+    }
+    let steps = std::cell::RefCell::new(steps);
+    let wait = Cell::new(0u32);
+    let started = Cell::new(false);
+    let app = app.clone();
+    let tick = ui.timeline(vec![KeyFrame::new(100.0, vec![]).with_action(move |ui| {
+        let shell = app.shell();
+        if ui.opacity(shell.root) < 1.0 {
+            return;
+        }
+        if !started.replace(true) {
+            app.navigate(ui, "home");
+        }
+        if wait.get() > 0 {
+            wait.set(wait.get().saturating_sub(100));
+            return;
+        }
+        let next = steps.borrow_mut().pop_front();
+        match next {
+            Some(Step::Wait(ms)) => wait.set(ms),
+            Some(Step::Act(a)) => crate::gate_a::act(ui, shell.win, &a),
+            Some(Step::Shot(name)) => {
+                let _ = ui.save_png(shell.win, &out.join(format!("{name}.png")));
+            }
+            None => {
+                let _ = std::fs::write(out.join("script.txt"), "OK\n");
+                ui.exit();
+            }
+        }
+    })]);
+    ui.set_cycle_count(tick, INDEFINITE);
+    ui.play(tick);
+}
+
 /// `-Dvelo.smoke=<folder>`: once the launcher is up, one page after the other every second, a picture of each in
 /// `<folder>`, then `smoke.txt` and exit. A panic ends the process (the script sees it); a page that fails to open
 /// logs through the launcher's own log.

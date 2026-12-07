@@ -246,14 +246,47 @@ mod tests {
         assert!(worst < SLOTS);
     }
 
-    /// Numbers to compare with the Java effect code (`LimbDump`): the quad count and the sum of every coordinate in pixels.
+    /// Numbers to compare with the Java effect code (`LimbDump`): the quad count, the sum of every coordinate in pixels and of
+    /// the atlas cells and colours, for every effect over many moments, standing and walking, at every detail step.
     #[test]
     fn dump_for_parity() {
-        for (id, left, time, rgb) in [("flamegloves", false, 1.0, -1), ("frostgloves", true, 2.5, 0x3FA0FF), ("voltgloves", false, 3.1, -1), ("flameboots", true, 4.2, -1), ("voidboots", false, 5.3, -1), ("galeboots", true, 6.4, 0x55AA33)] {
-            let quads = quads_of(id, left, time, rgb, 2.0, 1.0);
-            let sum: f64 = quads.iter().flat_map(|q| q.0.iter()).map(|v| *v as f64 * 16.0).sum();
-            let cells: i64 = quads.iter().map(|q| q.1 as i64).sum();
-            println!("PARITY {id} {} {sum:.3} {cells}", quads.len());
+        for (id, rgb) in [("flamegloves", -1), ("frostgloves", 0x3FA0FF), ("voltgloves", -1), ("flameboots", -1), ("voidboots", -1), ("galeboots", 0x55AA33)] {
+            for (left, mv, detail) in [(false, 0.0, 1.0), (true, 0.7, 1.0), (false, 0.3, 0.5), (true, 0.0, 0.2)] {
+                let (mut count, mut sum, mut cells, mut colours) = (0usize, 0f64, 0i64, 0i64);
+                for step in 0..40 {
+                    let out = Collect::default();
+                    limb::draw_with(id, left, step as f32 * 0.173, step as f32 * 0.4, mv, rgb, if left { 1.5 } else { 2.0 }, [0.0, -1.0, 0.0], detail, &out);
+                    for q in out.quads.into_inner() {
+                        count += 1;
+                        sum += q.0.iter().map(|v| *v as f64 * 16.0).sum::<f64>();
+                        cells += q.1 as i64;
+                        colours += q.2 as i64;
+                    }
+                }
+                println!("PARITY {id} {} {count} {sum:.0} {cells} {colours}", detail);
+            }
+        }
+    }
+
+    /// Short effects: nothing rises more than about a limb's width past the wrist / ankle (a hand starts at y 6, a knee is at 6).
+    #[test]
+    fn effects_stay_at_hand_and_foot() {
+        for id in limb::HANDS.iter().chain(limb::FEET.iter()) {
+            let top = if limb::is_hand(id) { 3.0 } else { 5.0 };
+            for mv in [0.0, 1.0] {
+                for step in 0..400 {
+                    let out = Collect::default();
+                    limb::draw_with(id, step % 2 == 0, step as f32 * 0.071, 0.0, mv, -1, 2.0, [0.0, -1.0, 0.0], 1.0, &out);
+                    for q in out.quads.into_inner() {
+                        // cell 0 is the soft glow: its edge is invisible
+                        if q.1 == 0 {
+                            continue;
+                        }
+                        let highest = (0..4).map(|i| q.0[i * 3 + 1] * 16.0).fold(f32::MAX, f32::min);
+                        assert!(highest >= top, "{id} reaches y {highest}");
+                    }
+                }
+            }
         }
     }
 }
