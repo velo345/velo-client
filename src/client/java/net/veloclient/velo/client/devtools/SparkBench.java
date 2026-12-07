@@ -118,6 +118,9 @@ public final class SparkBench {
 			return;
 		}
 		worldTicks++;
+		if (worldTicks == 20 && Boolean.getBoolean("velo.renderCheck")) {
+			RenderSelfCheck.run();
+		}
 		soakLine();
 		if (ending) {
 			if (++endTicks == 100) {

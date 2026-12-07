@@ -283,7 +283,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	/** One limb's effect geometry (x y z u v colour per vertex) waiting for the render queue to draw it. */
 	private static final class LimbGeo {
-		float[] data = new float[6 * 8 * 96];
+		float[] data = new float[6 * 8 * 24];
 		int size;
 		long stamp;
 	}
@@ -292,8 +292,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 	 * A ring of limb geometries reused frame after frame: the queue draws one a little after it was built (and may draw it more
 	 * than once, e.g. for a shadow pass), so a slot is only handed out again once it is older than a frame or two.
 	 */
-	private static final LimbGeo[] LIMB_RING = new LimbGeo[256];
+	private static final LimbGeo[] LIMB_RING = new LimbGeo[1024];
 	private static int limbNext;
+	private static long limbLastCall, limbFrameStart, limbFrameNs = 16_000_000L;
 	private static final Vector3f LIMB_POINT = new Vector3f();
 
 	/** What a hand / foot effect shows at this distance: 1 full, less for far away wearers and for Cosmetics Quality's Medium and Low. */
@@ -328,8 +329,20 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			return null;
 		}
 		long now = System.nanoTime();
+		// How long a slot must rest before it is handed out again: about three frames (the queue draws a slot's geometry in the frame
+		// that built it), measured from the gaps between the frames' limb calls - a flat 60 ms was 36 frames at 600 FPS, far more than
+		// the ring holds, so every limb of every frame got a fresh 18 KB array (64% of the render thread's allocation with a crowd).
+		if (now - limbLastCall > 150_000L) {
+			long frame = now - limbFrameStart;
+			if (frame < 200_000_000L) {
+				limbFrameNs += (frame - limbFrameNs) / 8;
+			}
+			limbFrameStart = now;
+		}
+		limbLastCall = now;
+		long rest = Math.max(3_000_000L, Math.min(60_000_000L, 3 * limbFrameNs));
 		LimbGeo g = LIMB_RING[limbNext];
-		if (g == null || now - g.stamp < 60_000_000L) {
+		if (g == null || now - g.stamp < rest) {
 			g = new LimbGeo();
 			LIMB_RING[limbNext] = g;
 		}

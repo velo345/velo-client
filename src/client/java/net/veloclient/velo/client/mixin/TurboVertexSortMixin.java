@@ -33,6 +33,8 @@ public abstract class TurboVertexSortMixin {
 	private static final int[] COUNT = new int[2048];
 	// Below this many quads one Arrays.sort over (key, number) longs is cheaper than three radix passes.
 	private static final int RADIX_FROM = Integer.getInteger("velo.sortRadixFrom", 1500);
+	private static final boolean CHECK = Boolean.getBoolean("velo.sortCheck");
+	private static long checked;
 	private static final boolean STATS = Boolean.getBoolean("velo.sortStats");
 	private static long statCalls, statQuads, statAt;
 	private static int statMax;
@@ -60,7 +62,17 @@ public abstract class TurboVertexSortMixin {
 				statMax = 0;
 			}
 		}
-		return n < RADIX_FROM ? small(centroids, n) : radix(centroids, n);
+		int[] fast = n < RADIX_FROM ? small(centroids, n) : radix(centroids, n);
+		if (CHECK) {
+			int[] reference = original.call(sorting, centroids);
+			if (!java.util.Arrays.equals(fast, reference)) {
+				net.veloclient.velo.VeloClient.LOGGER.error("[sortCheck] MISMATCH with {} quads", n);
+			} else if (++checked % 500 == 1) {
+				net.veloclient.velo.VeloClient.LOGGER.info("[sortCheck] ok ({} sorts compared, latest {} quads)", checked, n);
+			}
+			return reference;
+		}
+		return fast;
 	}
 
 	private static int[] small(CompactVectorArray centroids, int n) {
