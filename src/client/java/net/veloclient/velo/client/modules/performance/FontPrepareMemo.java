@@ -12,10 +12,17 @@ package net.veloclient.velo.client.modules.performance;
  * draws exactly the same thing. Never kept: obfuscated (§k) text, which changes every frame, and anything prepared off
  * the render thread. Everything is dropped whenever fonts reload (TurboFontReloadMixin), so no glyph from an old font
  * atlas is ever drawn. Off with {@code -Dvelo.textMemo=false} or Turbo off. 26.2+.
+ *
+ * <p>Text that changes by itself between frames is never replayed either: obfuscated (§k) letters, and the letters of
+ * a Name Style (Velo+) - their colour is worked out per glyph while the text is prepared ({@code NameStyleGlyphMixin}),
+ * so a kept list froze the animation (chat and tab list names stepped every few seconds). Such a line is remembered
+ * as "volatile" and prepared normally every frame; every other line still comes from the memo.
  */
 public final class FontPrepareMemo {
 
 	public static final boolean ON = !"false".equals(System.getProperty("velo.textMemo"));
+	/** {@code -Dvelo.textMemoNameStyles=true}: dev A/B - keeps Name Style lines too (the old behaviour that froze their animation). */
+	private static final boolean KEEP_NAME_STYLES = Boolean.getBoolean("velo.textMemoNameStyles");
 
 	private FontPrepareMemo() {
 	}
@@ -56,19 +63,24 @@ public final class FontPrepareMemo {
 		}
 		if (matches(a, font, text, x, y, color, background, flags)) {
 			USED[a] = now;
+			if (VALUE[a] == null) {
+				return original.call(text, x, y, color, shadow, includeEmpty, background);
+			}
 			hits++;
 			return VALUE[a];
 		}
 		if (matches(b, font, text, x, y, color, background, flags)) {
 			USED[b] = now;
+			if (VALUE[b] == null) {
+				return original.call(text, x, y, color, shadow, includeEmpty, background);
+			}
 			hits++;
 			return VALUE[b];
 		}
 		misses++;
 		net.minecraft.client.font.TextRenderer.GlyphDrawable prepared = original.call(text, x, y, color, shadow, includeEmpty, background);
-		if (obfuscated(text)) {
-			return prepared;
-		}
+		// a null value in a kept slot = "volatile": the next frames skip the scan and prepare it again
+		boolean changes = changesByItself(text);
 		int slot = USED[a] <= USED[b] ? a : b;
 		TEXT[slot] = text;
 		FONT[slot] = font;
@@ -78,7 +90,7 @@ public final class FontPrepareMemo {
 		BACKGROUND[slot] = background;
 		FLAGS[slot] = flags;
 		USED[slot] = now;
-		VALUE[slot] = prepared;
+		VALUE[slot] = changes ? null : prepared;
 		return prepared;
 	}
 
@@ -87,8 +99,8 @@ public final class FontPrepareMemo {
 				&& FLAGS[i] == flags;
 	}
 
-	private static boolean obfuscated(net.minecraft.text.OrderedText text) {
-		return !text.accept((index, style, codePoint) -> !style.isObfuscated());
+	private static boolean changesByItself(net.minecraft.text.OrderedText text) {
+		return !text.accept((index, style, codePoint) -> !style.isObfuscated() && (KEEP_NAME_STYLES || !net.veloclient.velo.client.namestyle.NameStyles.isMarked(style)));
 	}
 
 	// Fonts reloaded (resource packs, GUI scale font switch...): every kept glyph list points into the old atlas.
@@ -133,19 +145,24 @@ public final class FontPrepareMemo {
 		}
 		if (matches(a, font, text, x, y, color, background, flags)) {
 			USED[a] = now;
+			if (VALUE[a] == null) {
+				return original.call(text, x, y, color, shadow, includeEmpty, background);
+			}
 			hits++;
 			return VALUE[a];
 		}
 		if (matches(b, font, text, x, y, color, background, flags)) {
 			USED[b] = now;
+			if (VALUE[b] == null) {
+				return original.call(text, x, y, color, shadow, includeEmpty, background);
+			}
 			hits++;
 			return VALUE[b];
 		}
 		misses++;
 		net.minecraft.client.gui.Font.PreparedText prepared = original.call(text, x, y, color, shadow, includeEmpty, background);
-		if (obfuscated(text)) {
-			return prepared;
-		}
+		// a null value in a kept slot = "volatile": the next frames skip the scan and prepare it again
+		boolean changes = changesByItself(text);
 		int slot = USED[a] <= USED[b] ? a : b;
 		TEXT[slot] = text;
 		FONT[slot] = font;
@@ -155,7 +172,7 @@ public final class FontPrepareMemo {
 		BACKGROUND[slot] = background;
 		FLAGS[slot] = flags;
 		USED[slot] = now;
-		VALUE[slot] = prepared;
+		VALUE[slot] = changes ? null : prepared;
 		return prepared;
 	}
 
@@ -164,8 +181,8 @@ public final class FontPrepareMemo {
 				&& FLAGS[i] == flags;
 	}
 
-	private static boolean obfuscated(net.minecraft.util.FormattedCharSequence text) {
-		return !text.accept((index, style, codePoint) -> !style.isObfuscated());
+	private static boolean changesByItself(net.minecraft.util.FormattedCharSequence text) {
+		return !text.accept((index, style, codePoint) -> !style.isObfuscated() && (KEEP_NAME_STYLES || !net.veloclient.velo.client.namestyle.NameStyles.isMarked(style)));
 	}
 
 	// Fonts reloaded (resource packs, GUI scale font switch...): every kept glyph list points into the old atlas.

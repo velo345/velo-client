@@ -459,12 +459,16 @@ public final class NameStyles {
 
 	// ---- Drawing ----
 
+	/** Dev (FontBench): how many marked letters were given a colour so far - a name that animates is restyled every frame. */
+	public static volatile long restyled;
+
 	/** Called for every glyph drawn: a marked letter of a styled name gets this frame's colour; anything else is returned as is. */
 	public static Style restyle(Style style) {
 		int[] marker = markerOf(style);
 		if (marker == null) {
 			return style;
 		}
+		restyled++;
 		NameStyle nameStyle = styleFor(style.getInsertion(), marker[0]);
 		if (nameStyle == null) {
 			return style;

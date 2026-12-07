@@ -952,6 +952,8 @@ stonecutter parameters {
 			replace("\"addText\"", "\"addText\"")
 			// EntityRenderState#scoreText (NameTagLinesMixin's 26.x branches).
 			replace("state.scoreText", "state.scoreText")
+			// HoverEvent.ShowText (FontBench chat lines) - the bare Text rule would make it "ShowComponent".
+			replace("HoverEvent.ShowText", "HoverEvent.ShowText")
 			// EntityRenderState#boundingBoxHeight (NameTagLinesMixin) - the bare Box rule would
 			// turn it into "boundingAABBHeight".
 			replace("boundingBoxHeight", "boundingBoxHeight")
@@ -961,6 +963,9 @@ stonecutter parameters {
 			replace("sodium.client.world.cloned", "sodium.client.world.cloned")
 			// HudFrameCache (Velo Turbo HUD cache) - real Mojmap GuiRenderState names containing "Text".
 			replace("GuiTextRenderState", "GuiTextRenderState")
+			// GlyphRuns (Velo Turbo glyph runs): Mojmap's TextRenderable and GuiRenderState#forEachText.
+			replace("font.TextRenderable", "font.TextRenderable")
+			replace("state.forEachText(", "state.forEachText(")
 			replace("state.addText((", "state.addText((")
 			replace("real.addText(", "real.addText(")
 			replace("canvas.addText(", "canvas.addText(")

@@ -34,7 +34,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	private static final Set<String> PORTED_1_21_11 = Set.of("TurboSodiumCacheCleanupMixin",
 			"TurboSodiumRegionUpdateMixin", "TurboSodiumSpriteMarksMixin", "TurboSodiumFlatMovingMixin", "TurboFarmItemTickMixin",
 			"TurboFarmLightMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin",
-			"TurboFontPrepareMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",
+			"TurboFontPrepareMixin", "TurboFontStringMixin", "TurboFontWidthMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",
 			"TurboHudStateAccessor", "TurboHudWholeMixin", "TurboHudCanvasMixin", "TurboHudVignetteMixin", "TurboSodiumParticleCullMixin",
 			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin",
 			"GpuCosmeticsMixin", "GpuCosmeticsLayerAccessor", "GpuCosmeticsSetupAccessor", "FenceBatchMixin", "FenceBatchFlipMixin",
@@ -53,7 +53,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			// 2026-12-03: the 26.2 Turbo CPU paths with the same Mojmap targets on 26.1 (entity visibility reuse, display cull, name memo,
 			// font prepare, bulk glyphs, packet pacing, farm items/light, particles, explosion merging); the HUD ones target 26.2's Hud class
 			"TurboEntityVisibilityMixin", "TurboEntityVisFieldsMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameMemoMixin",
-			"TurboEntityNameTagMixin", "TurboFontPrepareMixin", "TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
+			"TurboEntityNameTagMixin", "TurboFontPrepareMixin", "TurboFontStringMixin", "TurboFontWidthMixin", "TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
 			"TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboPacketHandleInvoker", "TurboFarmItemTickMixin",
 			"TurboFarmLightMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
 			"TurboExplosionMergeMixin",

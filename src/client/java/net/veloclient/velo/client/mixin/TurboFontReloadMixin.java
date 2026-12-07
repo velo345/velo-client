@@ -22,6 +22,7 @@ public abstract class TurboFontReloadMixin {
 	@Inject(method = "reload(Lnet/minecraft/client/font/FontManager$ProviderIndex;Lnet/minecraft/util/profiler/Profiler;)V", at = @At("HEAD"))
 	private void velo$dropPreparedText(CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.FontPrepareMemo.clear();
+		net.veloclient.velo.client.modules.performance.FontStringMemo.clear();
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear();
@@ -35,6 +36,7 @@ public abstract class TurboFontReloadMixin {
 	@Inject(method = "apply", at = @At("HEAD"))
 	private void velo$dropPreparedText(CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.FontPrepareMemo.clear();
+		net.veloclient.velo.client.modules.performance.FontStringMemo.clear();
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear();
@@ -42,12 +44,14 @@ public abstract class TurboFontReloadMixin {
 	}
 }
 *///?} else if >=26.1 {
-/*// 26.1: only GPU entities and GPU block displays keep anything that a reload replaces
+/*// 26.1: kept glyph lists, GPU entities and GPU block displays hold anything a reload replaces
 @Mixin(net.minecraft.client.gui.font.FontManager.class)
 public abstract class TurboFontReloadMixin {
 
 	@Inject(method = "apply", at = @At("HEAD"))
 	private void velo$dropPreparedText(CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.FontPrepareMemo.clear();
+		net.veloclient.velo.client.modules.performance.FontStringMemo.clear();
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();

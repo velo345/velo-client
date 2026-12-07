@@ -109,6 +109,7 @@ public final class RenderProfiler {
 	public static void frameEnd() {
 		GpuPassTimer.endFrame();
 		MoveBench.frame(System.nanoTime());
+		FontBench.frame();
 		QuadProbe.frame();
 		if (frameStart == 0) {
 			return;

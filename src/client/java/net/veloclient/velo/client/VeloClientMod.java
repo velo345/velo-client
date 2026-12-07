@@ -227,6 +227,7 @@ public final class VeloClientMod implements ClientModInitializer {
 				net.veloclient.velo.client.modules.performance.HudCacheTuner::tick);
 		net.veloclient.velo.client.devtools.FarmBench.register();
 		net.veloclient.velo.client.devtools.ItemBench.register();
+		net.veloclient.velo.client.devtools.FontBench.register();
 		VeloClient.LOGGER.info("Velo Client ready ({} modules registered)", ModuleRegistry.all().size());
 	}
 
