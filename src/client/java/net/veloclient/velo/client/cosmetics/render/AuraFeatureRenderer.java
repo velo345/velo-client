@@ -627,10 +627,23 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 				return; // uploaded when the particles are rebuilt, each frame only the matrix
 			}
 			//?}
-			emit(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z, color, u, v,
+			Matrix4f posed = new Matrix4f(pose2.pose());
+			if (CosmeticVertexWriter.writeParticles(consumer, geometry, geometry.length, posed, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT)) {
+				return;
+			}
+			emit(geometry, posed, (x, y, z, color, u, v) -> consumer.addVertex(x, y, z, color, u, v,
 					net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0));
 		});
 		matrices.popPose();
+	}
+
+	// One limb effect into the builder: the bulk write where the builder takes it, else vertex by vertex.
+	private static void emitLimbTo(com.mojang.blaze3d.vertex.VertexConsumer consumer, LimbGeo geometry, Matrix4f pose) {
+		if (CosmeticVertexWriter.writeParticles(consumer, geometry.data, geometry.size, pose, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT)) {
+			return;
+		}
+		emitLimb(geometry, pose, (x, y, z, color, u, v) -> consumer.addVertex(x, y, z, color, u, v,
+				net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0));
 	}
 
 	// Hand and foot effects (bodywear items drawn by code): on both arms or both legs, in each limb's own space.
@@ -660,8 +673,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 				}
 				LimbGeo geometry = limbGeometry(fx, side == 1, limbAngle, limbDistance, rgb, new Matrix4f(matrices.last().pose()), !feet && slim ? 1.5f : 2f, detail);
 				if (geometry != null) {
-					queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emitLimb(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z,
-							color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0)));
+					queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emitLimbTo(consumer, geometry, new Matrix4f(pose2.pose())));
 				}
 				matrices.popPose();
 			}
@@ -693,8 +705,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			matrices.translate(left ? off : -off, 0, 0);
 			LimbGeo geometry = limbGeometry(fx, left, 0f, 0f, net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color()), new Matrix4f(matrices.last().pose()), slim ? 1.5f : 2f, 0.6f);
 			if (geometry != null) {
-				queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emitLimb(geometry, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) -> consumer.addVertex(x, y, z,
-						color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, LIGHT, 0, 1, 0)));
+				queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> emitLimbTo(consumer, geometry, new Matrix4f(pose2.pose())));
 			}
 			matrices.popPose();
 		}

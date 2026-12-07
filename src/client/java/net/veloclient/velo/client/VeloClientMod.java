@@ -221,6 +221,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.devtools.ShaderBench.register();
 		net.veloclient.velo.client.devtools.ServerBench.register();
 		net.veloclient.velo.client.devtools.MoveBench.register();
+		net.veloclient.velo.client.devtools.SparkBench.register();
 		net.veloclient.velo.client.devtools.ModuleABBench.register();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				net.veloclient.velo.client.modules.performance.HudCacheTuner::tick);

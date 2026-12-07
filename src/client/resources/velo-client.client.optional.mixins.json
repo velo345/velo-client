@@ -222,6 +222,7 @@
 		"TurboEntityVisibilityMixin",
 		"TurboFarmItemTickMixin",
 		"TurboHudVignetteMixin",
+		"TurboVertexSortMixin",
 		"TurboHudWholeMixin",
 		"TurboHudCanvasMixin",
 		"TurboHudBarsMixin",
