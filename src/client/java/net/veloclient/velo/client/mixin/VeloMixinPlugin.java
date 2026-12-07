@@ -144,7 +144,8 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 				|| simpleName.startsWith("VeloBlockRender") || simpleName.startsWith("VeloFluid")) && !sodium) {
 			return false;
 		}
-		if ((simpleName.equals("TurboTerrainShaderSodiumMixin") || simpleName.equals("TurboTerrainOrderMixin")) && !sodium) {
+		if ((simpleName.equals("TurboTerrainShaderSodiumMixin") || simpleName.equals("TurboTerrainOrderMixin")
+				|| simpleName.startsWith("TurboTerrainOcclusion")) && !sodium) {
 			return false;
 		}
 		// Sodium 0.9 loads its shaders through the game, its own loader is gone: nothing to hook, no warning about it
