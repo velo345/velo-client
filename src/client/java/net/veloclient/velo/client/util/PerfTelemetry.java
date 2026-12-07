@@ -32,30 +32,29 @@ import java.util.Map;
 
 /**
  * Anonymous performance numbers after an update (owner 2026-11-24: "see if an update broke or improved something",
- * 2026-12-07: "also send the biggest FPS eaters"): in the first three game sessions after Velo changed version, one
- * report per session - start-up time and heap; FPS, 1 % and 0.1 % lows, long frames and garbage collection while
- * playing (the first five minutes in a world); what the game thread spent that time on ({@link PerfSampler}); which
- * graphics API and why; the hardware, video settings, scene size, enabled Velo modules and installed mods. No name, no
- * UUID, no server, no world, no chat, no file paths - only a random id per install so repeats can be counted once.
+ * 2026-12-07: "also send the biggest FPS eaters", "only on the first launch, for 60 s"): one report per Velo version,
+ * from the first 60 seconds of real play after the update - start-up time and heap; FPS, 1 % and 0.1 % lows, long
+ * frames and garbage collection; what the game thread spent that time on ({@link PerfSampler}); which graphics API and
+ * why; the hardware, video settings, scene size, enabled Velo modules and installed mods. After that nothing is measured
+ * until the next update. No name, no UUID, no server, no world, no chat, no file paths - only a random id per install
+ * so repeats can be counted once.
  * <p>
  * Frames only count while really playing: not in menus, not unfocused, not while loading in or while the game limits
  * itself (AFK, hidden window); VSync and FPS limits are marked. {@code -Dvelo.noTelemetry} (or an empty server address
  * in network.json) turns it off, and any failure in it switches it off silently for the session.
  * <p>
- * Test: {@code -Dvelo.perfReportTest=60} reports after 60 counted seconds (also in a dev game), only to a server that
+ * Test: {@code -Dvelo.perfReportTest=20} reports after 20 counted seconds (also in a dev game), only to a server that
  * isn't the official one. {@code -Dvelo.perfAB=telemetry} switches the collection on and off every second and logs both
  * halves' frame times.
  */
 public final class PerfTelemetry {
 
-	private static final int SESSIONS_AFTER_UPDATE = 3;
 	private static final int TEST_SECONDS = Integer.getInteger("velo.perfReportTest", 0);
-	private static final int FPS_SECONDS = TEST_SECONDS > 0 ? TEST_SECONDS : 300;
+	private static final int FPS_SECONDS = TEST_SECONDS > 0 ? TEST_SECONDS : 60;
 	private static final boolean AB = PerfAB.listed("telemetry");
 	/** Ticks of play before frames count: after entering a world (chunks loading), and after a menu or tabbing back. */
 	private static final int SETTLE_WORLD = 200;
 	private static final int SETTLE = 40;
-	private static final int WINDOW_SECONDS = 20;
 
 	private static final List<Integer> fps = new ArrayList<>();
 	private static long lastSample;
@@ -63,7 +62,6 @@ public final class PerfTelemetry {
 	private static volatile boolean counting;
 	private static boolean registered;
 	private static String install = "";
-	private static int session;
 
 	private static Object world;
 	private static int settle;
@@ -105,7 +103,7 @@ public final class PerfTelemetry {
 			if (base == null || TEST_SECONDS > 0 && base.equals(VeloNetworkConfig.DEFAULT_SERVER_URL)) {
 				return;
 			}
-			if (!claimSession()) {
+			if (!reportDue()) {
 				return;
 			}
 		} catch (Throwable t) {
@@ -124,7 +122,7 @@ public final class PerfTelemetry {
 			}
 		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-			if (!sent && fps.size() >= Math.min(60, FPS_SECONDS)) {
+			if (!sent && fps.size() >= Math.min(30, FPS_SECONDS)) {
 				try {
 					Thread upload = send(client);
 					upload.join(1500);
@@ -191,32 +189,24 @@ public final class PerfTelemetry {
 			return;
 		}
 		counting = true;
-		// three windows spread over the five minutes
 		int second = fps.size();
-		int into = -1;
-		for (int from : new int[] {FPS_SECONDS / 20, FPS_SECONDS * 2 / 5, FPS_SECONDS * 3 / 4}) {
-			int length = Math.min(WINDOW_SECONDS, FPS_SECONDS / 5);
-			if (second >= from && second < from + length) {
-				into = second - from;
-			}
-		}
-		PerfSampler.sampling = AB ? !PerfAB.offPhase : into >= 0;
+		PerfSampler.sampling = !AB || !PerfAB.offPhase;
 		// a GPU timer query costs a little every frame, and a few seconds of it give the figure
-		PerfSampler.gpuTiming = into >= 0 && into < 5;
+		PerfSampler.gpuTiming = second >= 10 && second < 15;
 		long now = System.nanoTime();
 		if (now - lastSample < 1_000_000_000L) {
 			return;
 		}
 		lastSample = now;
 		fps.add(PerfContext.currentFps(client));
-		if (into >= 2 && into < 5) {
+		if (second >= 12 && second < 15) {
 			double load = PerfContext.gpuLoad(client);
 			if (load > 0) {
 				gpuSum += Math.min(100, load);
 				gpuReads++;
 			}
 		}
-		if (into == 3) {
+		if (second == 13 || second == 40) {
 			counts.add(PerfContext.counts(client));
 		}
 		if (fps.size() >= FPS_SECONDS) {
@@ -274,33 +264,53 @@ public final class PerfTelemetry {
 		net.veloclient.velo.VeloClient.LOGGER.debug("[Velo] performance report switched off for this session", t);
 	}
 
-	/** Counts this session against the version's three (reset when the Velo version changed). */
-	private static boolean claimSession() {
+	/** True until this Velo version's one report has gone out; a launch without enough play leaves it for the next. */
+	private static boolean reportDue() {
 		try {
-			Path file = FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("perf-telemetry.json");
-			JsonObject state = Files.exists(file) ? com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject() : new JsonObject();
+			JsonObject state = state();
 			String version = veloVersion();
+			boolean same = state.has("version") && version.equals(state.get("version").getAsString());
+			if (same && state.has("done") && TEST_SECONDS == 0) {
+				return false;
+			}
 			if (!state.has("install")) {
 				state.addProperty("install", java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16));
 			}
-			int sessions = version.equals(state.has("version") ? state.get("version").getAsString() : "") && state.has("sessions")
-					? state.get("sessions").getAsInt() : 0;
-			if (sessions >= SESSIONS_AFTER_UPDATE && TEST_SECONDS == 0) {
-				return false;
-			}
 			state.addProperty("version", version);
-			state.addProperty("sessions", sessions + 1);
-			Files.createDirectories(file.getParent());
-			Files.writeString(file, state.toString(), StandardCharsets.UTF_8);
+			state.remove("done");
+			state.remove("sessions");
+			save(state);
 			install = state.get("install").getAsString();
-			session = Math.min(sessions + 1, SESSIONS_AFTER_UPDATE);
 			return true;
 		} catch (Exception e) {
 			return false;
 		}
 	}
 
-	/** The CPU's model name ("AMD Ryzen 5 5600G with Radeon Graphics"), or null. Read once, from the OS's own record. */
+	private static void markDone() {
+		try {
+			JsonObject state = state();
+			state.addProperty("done", true);
+			save(state);
+		} catch (Exception ignored) {
+			// at worst the next launch reports once more
+		}
+	}
+
+	private static Path stateFile() {
+		return FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("perf-telemetry.json");
+	}
+
+	private static JsonObject state() throws java.io.IOException {
+		Path file = stateFile();
+		return Files.exists(file) ? com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject() : new JsonObject();
+	}
+
+	private static void save(JsonObject state) throws java.io.IOException {
+		Files.createDirectories(stateFile().getParent());
+		Files.writeString(stateFile(), state.toString(), StandardCharsets.UTF_8);
+	}
+
 	private static String cpuName() {
 		try {
 			String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
@@ -350,13 +360,14 @@ public final class PerfTelemetry {
 	private static Thread send(MinecraftClient client) {
 		sent = true;
 		stop();
+		markDone();
 		List<Integer> samples = new ArrayList<>(fps);
 		JsonObject r = new JsonObject();
 		String v = veloVersion();
 		r.addProperty("velo", v.contains("+") ? v.substring(0, v.indexOf('+')) : v);
 		r.addProperty("mc", FabricLoader.getInstance().getModContainer("minecraft").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?"));
 		r.addProperty("install", install);
-		r.addProperty("session", session);
+		r.addProperty("session", 1);
 		String gpu = GpuInfo.describe();
 		if (gpu != null) {
 			r.addProperty("gpu", gpu.replaceAll("\\s*\\(.*$", "").trim());
@@ -469,7 +480,7 @@ public final class PerfTelemetry {
 					.send(HttpRequest.newBuilder(URI.create(base + "/v1/telemetry/perf")).timeout(Duration.ofSeconds(15))
 							.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(r.toString())).build(),
 							HttpResponse.BodyHandlers.discarding());
-			net.veloclient.velo.VeloClient.LOGGER.info("[Velo] performance report sent (session {} after the update, HTTP {})", session, response.statusCode());
+			net.veloclient.velo.VeloClient.LOGGER.info("[Velo] performance report sent (HTTP {})", response.statusCode());
 			if (TEST_SECONDS > 0) {
 				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] test report: {}", r);
 			}

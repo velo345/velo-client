@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Anonymous performance reports from the game (PerfTelemetry: the first three sessions after every update) and the
+ * Anonymous performance reports from the game (PerfTelemetry: one per install after every update) and the
  * owner panel's "did this update make things better or worse" view: median start-up time, FPS, slowest-5% FPS and
  * heap per Velo version, filterable by Minecraft version, OS and render backend. Since 2026-12-07 reports also carry
  * what the time went into, smoothness, why a game is on OpenGL and the video settings ({@link PerfInsights} sums them
