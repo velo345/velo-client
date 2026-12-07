@@ -25,7 +25,7 @@ public final class TerrainSampling {
 
 	/** The shader source with the unused sampling paths skipped, or the same string if it isn't the shader we know. */
 	public static String patch(String source) {
-		if (!ON || source == null) {
+		if (!ON || !PerformanceBoostModule.turbo || source == null) {
 			return source;
 		}
 		int band = source.indexOf(BAND);

@@ -95,6 +95,12 @@ Each section's quads per face direction are stored nearest plane first, so the d
 Switch: `-Dvelo.noQuadOrder=true` (or `-Dvelo.turboOff=true`). Skips translucent geometry and any vertex format other
 than Sodium's compact one; any exception turns it off for the session.
 
+## Master switch
+
+Both changes also read the Turbo master switch while the game runs. Flipping it takes effect for chunks meshed
+afterwards (plane order) and at the next shader or resource reload (shader skip), so the in-run A/B tool cannot
+measure either of them.
+
 ## Coverage
 
 | version | shader skip | plane order |
