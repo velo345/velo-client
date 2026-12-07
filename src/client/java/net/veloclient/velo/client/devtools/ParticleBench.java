@@ -53,6 +53,9 @@ public final class ParticleBench {
 		});
 		net.veloclient.velo.VeloClient.LOGGER.info("Velo particle bench: shot {} (optimisations off: {})", file, net.veloclient.velo.client.util.PerfAB.offPhase);
 	}
+	*///?} else if >=26.1 {
+	/*private static void shot(net.minecraft.client.Minecraft client, String file) {
+	}
 	*///?}
 
 	public static void register() {

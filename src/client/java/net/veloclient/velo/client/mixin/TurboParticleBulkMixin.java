@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.1 {
+//? if >=26.2 {
 /*import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * screen. Here the quad's four vertices are reserved at once and written straight into the buffer in the builder's own
  * layout - the same bytes (the corner positions are bit-identical, see ParticleQuadMath). With Sodium its writer (and
  * Velo's direct write in front of it) takes the call first. Anything unusual (another layout, an unfinished vertex,
- * another thread) takes vanilla's path. Off with {@code -Dvelo.noParticleBulk=true}.
+ * another thread) takes vanilla's path. 26.2+. Off with {@code -Dvelo.noParticleBulk=true}.
  */
-//? if >=26.1 {
+//? if >=26.2 {
 /*@Mixin(net.minecraft.client.renderer.state.level.QuadParticleRenderState.class)
 public abstract class TurboParticleBulkMixin {
 
@@ -166,6 +166,6 @@ public abstract class TurboParticleBulkMixin {
 *///?} else {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboParticleBulkMixin {
-	// 26.1+ only.
+	// 26.2+ only (26.1's vertex format API is another one: vanilla path there).
 }
 //?}
