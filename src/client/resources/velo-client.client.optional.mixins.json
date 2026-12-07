@@ -6,6 +6,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"SkyboxFrameMixin",
+		"ZipPackIndexMixin",
 		"AdvancementsScreenAccessor",
 		"AntiCoordsExemptLineMixin",
 		"AntiCoordsExemptMixin",
