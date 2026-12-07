@@ -21,6 +21,10 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(value = net.minecraft.client.particle.BillboardParticleRenderer.class, priority = 1500)
 public abstract class TurboSodiumParticleCullMixin {
 
+	// -Dvelo.perfAB=sectioncull: the section culling takes part in the in-run A/B
+	@org.spongepowered.asm.mixin.Unique
+	private static final boolean velo$AB = net.veloclient.velo.client.util.PerfAB.listed("sectioncull");
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "render", at = @At("HEAD"), require = 0)
 	private void velo$newPass(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.SodiumVisibility.newPass();
@@ -33,7 +37,8 @@ public abstract class TurboSodiumParticleCullMixin {
 			target = "Lnet/minecraft/client/render/Frustum;intersectPoint(DDD)Z"), require = 0)
 	private boolean velo$sectionCull(boolean visible, @Local net.minecraft.client.particle.BillboardParticle particle) {
 		if (!visible || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turboParticleCull
-				|| !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo) {
+				|| !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+				|| velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
 			return visible;
 		}
 		ParticlePosAccessor p = (ParticlePosAccessor) particle;
@@ -43,6 +48,10 @@ public abstract class TurboSodiumParticleCullMixin {
 //?} else if >=26.2 {
 /*@Mixin(value = net.minecraft.client.particle.QuadParticleGroup.class, priority = 1500)
 public abstract class TurboSodiumParticleCullMixin {
+
+	// -Dvelo.perfAB=sectioncull: the section culling takes part in the in-run A/B
+	@org.spongepowered.asm.mixin.Unique
+	private static final boolean velo$AB = net.veloclient.velo.client.util.PerfAB.listed("sectioncull");
 
 	@org.spongepowered.asm.mixin.injection.Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
 	private void velo$newPass(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> cir) {
@@ -56,7 +65,8 @@ public abstract class TurboSodiumParticleCullMixin {
 			target = "Lnet/minecraft/client/renderer/culling/Frustum;pointInFrustum(DDD)Z"), require = 0)
 	private boolean velo$sectionCull(boolean visible, @Local net.minecraft.client.particle.SingleQuadParticle particle) {
 		if (!visible || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turboParticleCull
-				|| !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo) {
+				|| !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+				|| velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
 			return visible;
 		}
 		ParticlePosAccessor p = (ParticlePosAccessor) particle;

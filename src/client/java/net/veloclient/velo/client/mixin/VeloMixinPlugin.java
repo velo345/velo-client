@@ -64,6 +64,8 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			// Velo Shaders' screen passes: the extended Globals block
 			"VeloShadersGlobalsMixin");
 
+	private static final Set<String> DROPPED = Set.of(System.getProperty("velo.dropMixins", "").split(","));
+
 	private boolean hasVulkan;
 	private boolean renderPearl;
 	private boolean sodium;
@@ -144,6 +146,15 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		}
 		// Velo Turbo culling that reads Sodium's section tree: Vulkan-era versions with Sodium only.
 		if (simpleName.startsWith("TurboSodium") && !(sodium && hasVulkan)) {
+			return false;
+		}
+		// dev A/B across runs: -Dvelo.dropMixins=Name,Name leaves these Velo mixins out
+		if (DROPPED.contains(simpleName)) {
+			return false;
+		}
+		// the particle culling bypass only pays when Particle Core's wrapper is there to skip
+		if (simpleName.equals("TurboParticleCullFastMixin")
+				&& !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("particle_core")) {
 			return false;
 		}
 		if (simpleName.startsWith("TurboFarm") && !hasVulkan) {

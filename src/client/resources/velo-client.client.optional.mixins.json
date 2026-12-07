@@ -185,6 +185,8 @@
 		"TurboSodiumRegionUpdateMixin",
 		"TurboParticleReuseMixin",
 		"TurboParticleLayerCacheMixin",
+		"TurboParticleCullFastMixin",
+		"TurboParticleBulkMixin",
 		"TurboBlockModelStateAccessor",
 		"TurboBlockModelCacheMixin",
 		"TurboExplosionMergeMixin",

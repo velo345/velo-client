@@ -218,6 +218,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.devtools.CosmeticsBench.register();
 		net.veloclient.velo.client.devtools.CrowdBench.register();
 		net.veloclient.velo.client.devtools.SpawnBench.register();
+		net.veloclient.velo.client.devtools.ParticleBench.register();
 		net.veloclient.velo.client.devtools.ShaderBench.register();
 		net.veloclient.velo.client.devtools.ServerBench.register();
 		net.veloclient.velo.client.devtools.MoveBench.register();

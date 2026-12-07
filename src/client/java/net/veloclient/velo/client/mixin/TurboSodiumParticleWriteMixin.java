@@ -47,6 +47,13 @@ public abstract class TurboSodiumParticleWriteMixin {
 	private static final Quaternionf VELO$Q = new Quaternionf();
 	@Unique
 	private static final Vector3f VELO$V = new Vector3f();
+	@Unique
+	private static final float[] VELO$C = new float[12];
+	// -Dvelo.noParticleQuadMath=true / -Dvelo.perfAB=pmath: the old per-corner JOML rotation
+	@Unique
+	private static final boolean QUAD_MATH = !Boolean.getBoolean("velo.noParticleQuadMath");
+	@Unique
+	private static final boolean QUAD_MATH_AB = net.veloclient.velo.client.util.PerfAB.listed("pmath");
 	// Quads collected before one push: every push reserves buffer space (16% of the render thread when done per quad).
 	@Unique
 	private static final int BATCH_QUADS = 512;
@@ -137,13 +144,23 @@ public abstract class TurboSodiumParticleWriteMixin {
 			velo$batchConsumer = consumer;
 			velo$batchWriter = writer;
 		}
-		Quaternionf q = VELO$Q.set(qx, qy, qz, qw);
 		int abgr = ColorARGB.toABGR(color);
 		long p = velo$scratch + (long) velo$batched * 4L * ParticleVertex.STRIDE;
-		velo$corner(p, q, 1f, -1f, size, x, y, z, u1, v1, abgr, light);
-		velo$corner(p + ParticleVertex.STRIDE, q, 1f, 1f, size, x, y, z, u1, v0, abgr, light);
-		velo$corner(p + 2L * ParticleVertex.STRIDE, q, -1f, 1f, size, x, y, z, u0, v0, abgr, light);
-		velo$corner(p + 3L * ParticleVertex.STRIDE, q, -1f, -1f, size, x, y, z, u0, v1, abgr, light);
+		if (QUAD_MATH && !(QUAD_MATH_AB && net.veloclient.velo.client.util.PerfAB.offPhase)) {
+			// the rotation is built once per quad, the four corners are adds (bit-identical positions)
+			float[] c = VELO$C;
+			net.veloclient.velo.client.util.ParticleQuadMath.corners(c, qx, qy, qz, qw, size, x, y, z);
+			ParticleVertex.put(p, c[0], c[1], c[2], u1, v1, abgr, light);
+			ParticleVertex.put(p + ParticleVertex.STRIDE, c[3], c[4], c[5], u1, v0, abgr, light);
+			ParticleVertex.put(p + 2L * ParticleVertex.STRIDE, c[6], c[7], c[8], u0, v0, abgr, light);
+			ParticleVertex.put(p + 3L * ParticleVertex.STRIDE, c[9], c[10], c[11], u0, v1, abgr, light);
+		} else {
+			Quaternionf q = VELO$Q.set(qx, qy, qz, qw);
+			velo$corner(p, q, 1f, -1f, size, x, y, z, u1, v1, abgr, light);
+			velo$corner(p + ParticleVertex.STRIDE, q, 1f, 1f, size, x, y, z, u1, v0, abgr, light);
+			velo$corner(p + 2L * ParticleVertex.STRIDE, q, -1f, 1f, size, x, y, z, u0, v0, abgr, light);
+			velo$corner(p + 3L * ParticleVertex.STRIDE, q, -1f, -1f, size, x, y, z, u0, v1, abgr, light);
+		}
 		velo$batched++;
 		// outside a layer build (a mod calling in directly) every quad goes out at once, as before
 		if (!velo$inLayer || velo$batched == BATCH_QUADS) {
@@ -180,6 +197,13 @@ public abstract class TurboSodiumParticleWriteMixin {
 	private static final Quaternionf VELO$Q = new Quaternionf();
 	@Unique
 	private static final Vector3f VELO$V = new Vector3f();
+	@Unique
+	private static final float[] VELO$C = new float[12];
+	// -Dvelo.noParticleQuadMath=true / -Dvelo.perfAB=pmath: the old per-corner JOML rotation
+	@Unique
+	private static final boolean QUAD_MATH = !Boolean.getBoolean("velo.noParticleQuadMath");
+	@Unique
+	private static final boolean QUAD_MATH_AB = net.veloclient.velo.client.util.PerfAB.listed("pmath");
 	// Quads collected before one push: every push reserves buffer space (16% of the render thread when done per quad).
 	@Unique
 	private static final int BATCH_QUADS = 512;
@@ -258,13 +282,23 @@ public abstract class TurboSodiumParticleWriteMixin {
 			velo$batchConsumer = consumer;
 			velo$batchWriter = writer;
 		}
-		Quaternionf q = VELO$Q.set(qx, qy, qz, qw);
 		int abgr = ColorARGB.toABGR(color);
 		long p = velo$scratch + (long) velo$batched * 4L * ParticleVertex.STRIDE;
-		velo$corner(p, q, 1f, -1f, size, x, y, z, u1, v1, abgr, light);
-		velo$corner(p + ParticleVertex.STRIDE, q, 1f, 1f, size, x, y, z, u1, v0, abgr, light);
-		velo$corner(p + 2L * ParticleVertex.STRIDE, q, -1f, 1f, size, x, y, z, u0, v0, abgr, light);
-		velo$corner(p + 3L * ParticleVertex.STRIDE, q, -1f, -1f, size, x, y, z, u0, v1, abgr, light);
+		if (QUAD_MATH && !(QUAD_MATH_AB && net.veloclient.velo.client.util.PerfAB.offPhase)) {
+			// the rotation is built once per quad, the four corners are adds (bit-identical positions)
+			float[] c = VELO$C;
+			net.veloclient.velo.client.util.ParticleQuadMath.corners(c, qx, qy, qz, qw, size, x, y, z);
+			ParticleVertex.put(p, c[0], c[1], c[2], u1, v1, abgr, light);
+			ParticleVertex.put(p + ParticleVertex.STRIDE, c[3], c[4], c[5], u1, v0, abgr, light);
+			ParticleVertex.put(p + 2L * ParticleVertex.STRIDE, c[6], c[7], c[8], u0, v0, abgr, light);
+			ParticleVertex.put(p + 3L * ParticleVertex.STRIDE, c[9], c[10], c[11], u0, v1, abgr, light);
+		} else {
+			Quaternionf q = VELO$Q.set(qx, qy, qz, qw);
+			velo$corner(p, q, 1f, -1f, size, x, y, z, u1, v1, abgr, light);
+			velo$corner(p + ParticleVertex.STRIDE, q, 1f, 1f, size, x, y, z, u1, v0, abgr, light);
+			velo$corner(p + 2L * ParticleVertex.STRIDE, q, -1f, 1f, size, x, y, z, u0, v0, abgr, light);
+			velo$corner(p + 3L * ParticleVertex.STRIDE, q, -1f, -1f, size, x, y, z, u0, v1, abgr, light);
+		}
 		velo$batched++;
 		// outside a layer build (a mod calling in directly) every quad goes out at once, as before
 		if (!velo$inLayer || velo$batched == BATCH_QUADS) {

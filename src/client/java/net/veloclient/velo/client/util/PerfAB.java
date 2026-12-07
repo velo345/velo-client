@@ -13,12 +13,16 @@ public final class PerfAB {
 	private static final long PERIOD = Long.getLong("velo.perfABms", 1000L);
 	/** True while the A/B "off" half is running. */
 	public static volatile boolean offPhase;
+	/** Dev checks: when set, the timer thread stops flipping {@link #offPhase} and {@link #setManual} decides. */
+	private static volatile boolean manual;
 
 	static {
 		if (NAMES.length() > 2) {
 			Thread t = new Thread(() -> {
 				while (true) {
-					offPhase = (System.currentTimeMillis() / PERIOD) % 2 == 1;
+					if (!manual) {
+						offPhase = (System.currentTimeMillis() / PERIOD) % 2 == 1;
+					}
 					try {
 						Thread.sleep(1);
 					} catch (InterruptedException e) {
@@ -32,6 +36,12 @@ public final class PerfAB {
 	}
 
 	private PerfAB() {
+	}
+
+	/** Pixel checks: fixes the A/B half by hand (true = the optimisations are off) until the run ends. */
+	public static void setManual(boolean off) {
+		manual = true;
+		offPhase = off;
 	}
 
 	/** Whether the named optimisation takes part in the A/B (read once into a static final by the caller). */
