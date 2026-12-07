@@ -7,7 +7,8 @@ competing client on Modrinth at the time of the run. All 48 runs of the final se
 ## Short version
 
 - Two small terrain changes, both on by default. As shipped, flying over open terrain gained +9 % on 1.21.11 and +5 %
-  on 26.2; standing gained +7 % on 26.2 and nothing on 1.21.11. Crowded scenes were not re-measured before/after.
+  on 26.2; standing +7 % on 26.2 (only partly from these two) and nothing on 1.21.11. Crowded scenes were not
+  re-measured before/after.
 - Not a leap. The one large lever left is Velo's own 1.21.11 Vulkan renderer (still dev builds only).
 - The 1.21.11 gap is a graphics API gap: the rival client runs Vulkan there, the Velo release runs OpenGL. With both on
   OpenGL, Velo is well ahead.
@@ -20,6 +21,10 @@ Before = merge-dec1 d73eeb90, after = this branch.
 |---|---|---|---|---|---|
 | 1.21.11 plain (Velo OpenGL, rival Vulkan) | 792 / 1201 | 782 / 1305 | 957 / 1930 | -17 % / -38 % | -18 % / -32 % |
 | 26.2 plain (both Vulkan) | 1430 / 1649 | 1537 / 1737 | 1036 / 1958 | +38 % / -16 % | +48 % / -11 % |
+
+"After" also contains two commits from other work (cc901666 text caches, 69f2166e hand and foot effects), so not all of
+the difference is this round's: 26.2 standing +7 % is more than the two changes show on their own. The per-change A/B
+figures under "What changed" are the clean attribution.
 
 Crowd scenes, after only (no same-session "before" run):
 
@@ -89,6 +94,12 @@ Each section's quads per face direction are stored nearest plane first, so the d
 
 Switch: `-Dvelo.noQuadOrder=true` (or `-Dvelo.turboOff=true`). Skips translucent geometry and any vertex format other
 than Sodium's compact one; any exception turns it off for the session.
+
+## Master switch
+
+Both changes also read the Turbo master switch while the game runs. Flipping it takes effect for chunks meshed
+afterwards (plane order) and at the next shader or resource reload (shader skip), so the in-run A/B tool cannot
+measure either of them.
 
 ## Coverage
 

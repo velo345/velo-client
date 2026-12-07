@@ -35,7 +35,8 @@ public abstract class TurboTerrainOrderMixin {
 	@Inject(method = "createMesh", at = @At("HEAD"), require = 0)
 	private void velo$nearestFirst(TerrainRenderPass pass, int visibleSlices, boolean forceUnassigned, boolean sliceReordering,
 			CallbackInfoReturnable<?> cir) {
-		if (!TerrainQuadOrder.ON || velo$orderFailed || forceUnassigned || pass.isTranslucent() || vertexType != ChunkMeshFormats.COMPACT) {
+		if (!TerrainQuadOrder.ON || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+				|| velo$orderFailed || forceUnassigned || pass.isTranslucent() || vertexType != ChunkMeshFormats.COMPACT) {
 			return;
 		}
 		try {
