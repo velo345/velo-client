@@ -66,6 +66,20 @@ public final class ParticleCoreBridge {
 		}
 	}
 
+	private static long compared;
+	private static long mismatches;
+
+	/** Dev check ({@code -Dvelo.particleCullVerify=true}): Velo's answer against the mod's own wrapper chain. */
+	public static void verified(boolean velo, boolean mod) {
+		compared++;
+		if (velo != mod) {
+			mismatches++;
+		}
+		if (compared == 1000 || compared % 100000 == 0) {
+			net.veloclient.velo.VeloClient.LOGGER.info("[Turbo] particle cull verify: {} particles checked, {} different answers", compared, mismatches);
+		}
+	}
+
 	private static boolean init(Class<?> group) {
 		try {
 			ClassLoader loader = ParticleCoreBridge.class.getClassLoader();

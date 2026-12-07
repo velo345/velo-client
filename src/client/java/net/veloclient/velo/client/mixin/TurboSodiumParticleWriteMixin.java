@@ -49,6 +49,12 @@ public abstract class TurboSodiumParticleWriteMixin {
 	private static final Vector3f VELO$V = new Vector3f();
 	@Unique
 	private static final float[] VELO$C = new float[12];
+	@Unique
+	private static final boolean QUAD_VERIFY = Boolean.getBoolean("velo.particleQuadVerify");
+	@Unique
+	private static long velo$quadChecked;
+	@Unique
+	private static long velo$quadBad;
 	// -Dvelo.noParticleQuadMath=true / -Dvelo.perfAB=pmath: the old per-corner JOML rotation
 	@Unique
 	private static final boolean QUAD_MATH = !Boolean.getBoolean("velo.noParticleQuadMath");
@@ -150,6 +156,21 @@ public abstract class TurboSodiumParticleWriteMixin {
 			// the rotation is built once per quad, the four corners are adds (bit-identical positions)
 			float[] c = VELO$C;
 			net.veloclient.velo.client.util.ParticleQuadMath.corners(c, qx, qy, qz, qw, size, x, y, z);
+			if (QUAD_VERIFY) {
+				// dev check (-Dvelo.particleQuadVerify=true): the four corners against JOML's per-corner rotation
+				Quaternionf vq = VELO$Q.set(qx, qy, qz, qw);
+				float[][] cs = {{1f, -1f}, {1f, 1f}, {-1f, 1f}, {-1f, -1f}};
+				for (int k = 0; k < 4; k++) {
+					Vector3f v = VELO$V.set(cs[k][0], cs[k][1], 0f).rotate(vq).mul(size).add(x, y, z);
+					if (Float.floatToIntBits(v.x) != Float.floatToIntBits(c[k * 3]) || Float.floatToIntBits(v.y) != Float.floatToIntBits(c[k * 3 + 1])
+							|| Float.floatToIntBits(v.z) != Float.floatToIntBits(c[k * 3 + 2])) {
+						velo$quadBad++;
+					}
+				}
+				if (++velo$quadChecked % 100000 == 0) {
+					net.veloclient.velo.VeloClient.LOGGER.info("[Turbo] particle quad verify: {} quads checked, {} corner mismatches", velo$quadChecked, velo$quadBad);
+				}
+			}
 			ParticleVertex.put(p, c[0], c[1], c[2], u1, v1, abgr, light);
 			ParticleVertex.put(p + ParticleVertex.STRIDE, c[3], c[4], c[5], u1, v0, abgr, light);
 			ParticleVertex.put(p + 2L * ParticleVertex.STRIDE, c[6], c[7], c[8], u0, v0, abgr, light);
@@ -199,6 +220,12 @@ public abstract class TurboSodiumParticleWriteMixin {
 	private static final Vector3f VELO$V = new Vector3f();
 	@Unique
 	private static final float[] VELO$C = new float[12];
+	@Unique
+	private static final boolean QUAD_VERIFY = Boolean.getBoolean("velo.particleQuadVerify");
+	@Unique
+	private static long velo$quadChecked;
+	@Unique
+	private static long velo$quadBad;
 	// -Dvelo.noParticleQuadMath=true / -Dvelo.perfAB=pmath: the old per-corner JOML rotation
 	@Unique
 	private static final boolean QUAD_MATH = !Boolean.getBoolean("velo.noParticleQuadMath");
@@ -288,6 +315,21 @@ public abstract class TurboSodiumParticleWriteMixin {
 			// the rotation is built once per quad, the four corners are adds (bit-identical positions)
 			float[] c = VELO$C;
 			net.veloclient.velo.client.util.ParticleQuadMath.corners(c, qx, qy, qz, qw, size, x, y, z);
+			if (QUAD_VERIFY) {
+				// dev check (-Dvelo.particleQuadVerify=true): the four corners against JOML's per-corner rotation
+				Quaternionf vq = VELO$Q.set(qx, qy, qz, qw);
+				float[][] cs = {{1f, -1f}, {1f, 1f}, {-1f, 1f}, {-1f, -1f}};
+				for (int k = 0; k < 4; k++) {
+					Vector3f v = VELO$V.set(cs[k][0], cs[k][1], 0f).rotate(vq).mul(size).add(x, y, z);
+					if (Float.floatToIntBits(v.x) != Float.floatToIntBits(c[k * 3]) || Float.floatToIntBits(v.y) != Float.floatToIntBits(c[k * 3 + 1])
+							|| Float.floatToIntBits(v.z) != Float.floatToIntBits(c[k * 3 + 2])) {
+						velo$quadBad++;
+					}
+				}
+				if (++velo$quadChecked % 100000 == 0) {
+					net.veloclient.velo.VeloClient.LOGGER.info("[Turbo] particle quad verify: {} quads checked, {} corner mismatches", velo$quadChecked, velo$quadBad);
+				}
+			}
 			ParticleVertex.put(p, c[0], c[1], c[2], u1, v1, abgr, light);
 			ParticleVertex.put(p + ParticleVertex.STRIDE, c[3], c[4], c[5], u1, v0, abgr, light);
 			ParticleVertex.put(p + 2L * ParticleVertex.STRIDE, c[6], c[7], c[8], u0, v0, abgr, light);

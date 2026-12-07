@@ -20,6 +20,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /*@Mixin(value = net.minecraft.client.particle.QuadParticleGroup.class, priority = 2000)
 public abstract class TurboParticleCullFastMixin {
 
+	@org.spongepowered.asm.mixin.Unique
+	private static final boolean velo$VERIFY = Boolean.getBoolean("velo.particleCullVerify");
+
 	@Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
 	private void velo$cullFrame(CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.ParticleCoreBridge.beginFrame(net.minecraft.client.particle.QuadParticleGroup.class);
@@ -30,8 +33,13 @@ public abstract class TurboParticleCullFastMixin {
 	private boolean velo$cull(net.minecraft.client.renderer.culling.Frustum frustum, double x, double y, double z, Operation<Boolean> original,
 			@Local net.minecraft.client.particle.SingleQuadParticle particle) {
 		if (net.veloclient.velo.client.modules.performance.ParticleCoreBridge.bypass) {
-			return frustum == null || net.veloclient.velo.client.modules.performance.ParticleCoreBridge.blacklisted(particle)
+			boolean visible = frustum == null || net.veloclient.velo.client.modules.performance.ParticleCoreBridge.blacklisted(particle)
 					|| frustum.pointInFrustum(x, y, z);
+			if (velo$VERIFY) {
+				// dev check: the mod's own wrapper chain must give the same answer for every particle
+				net.veloclient.velo.client.modules.performance.ParticleCoreBridge.verified(visible, original.call(frustum, x, y, z));
+			}
+			return visible;
 		}
 		return original.call(frustum, x, y, z);
 	}
