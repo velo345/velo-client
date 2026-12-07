@@ -178,8 +178,6 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	private int autoHigh;
 	private long autoCooldownUntil;
 	private long autoTicks;
-	/** While Auto applies a step, view distance is left alone (changing it reloads every chunk). */
-	private boolean keepDistance;
 	private boolean dynamicFps = true;
 	private String vsyncMode = "Off";
 
@@ -303,6 +301,10 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			autoSamples = 0;
 			return;
 		}
+		if (autoLevel == 0 && !autoRestored) {
+			autoRestored = true;
+			restoreAutoOwn(); // the game was closed while Auto had lowered something
+		}
 		autoFpsSum += VideoOptions.currentFps();
 		if (++autoSamples < ADAPTIVE_WINDOW_TICKS) {
 			return;
@@ -333,15 +335,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			autoLow = 0;
 			autoHigh = 0;
 			autoCooldownUntil = autoTicks + 400;
-			// While playing, Auto only steps the settings that don't rebuild terrain (particles, shadows, clouds, entity
-			// distance, weather). Graphics mode, smooth lighting, leaves, biome blend and mipmaps each rebuilt every loaded
-			// chunk (mipmaps even reloaded the texture atlas) - the "chunks reload by themselves" players saw every 20 s.
-			autoCheapOnly = true;
-			try {
-				applyPreset("Auto");
-			} finally {
-				autoCheapOnly = false;
-			}
+			applyPreset("Auto"); // only settings that don't rebuild terrain, see applyAutoLevel
 			if (autoNotify) {
 				net.veloclient.velo.client.social.NotificationOverlay.show(new net.veloclient.velo.client.social.NotificationOverlay.Toast(
 						null, null, "Auto graphics: " + AUTO_LEVELS.get(autoLevel), String.format(java.util.Locale.ROOT,
@@ -418,6 +412,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			return;
 		}
 		restoreAdaptiveBaseline();
+		restoreAutoOwn();
 		GameOptions options = MinecraftClient.getInstance().options;
 		options.getPreset().setValue(previousGraphics);
 		options.getParticles().setValue(previousParticles);
@@ -437,8 +432,79 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		refreshRendering();
 	}
 
-	/** Auto's in-game steps: only settings that don't rebuild chunks (see tickAuto). */
-	private boolean autoCheapOnly;
+	private boolean autoRestored;
+
+	private static java.nio.file.Path autoOwnFile() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("auto-graphics-own.txt");
+	}
+
+	/** The player's own particles, shadows, clouds and entity distance from before Auto lowered them, or null. */
+	private static String[] readAutoOwn() {
+		try {
+			String[] own = java.nio.file.Files.readString(autoOwnFile()).strip().split(" ");
+			return own.length == 4 ? own : null;
+		} catch (java.io.IOException e) {
+			return null;
+		}
+	}
+
+	private static void forgetAutoOwn() {
+		try {
+			java.nio.file.Files.deleteIfExists(autoOwnFile());
+		} catch (java.io.IOException ignored) {
+			// stays until the next try
+		}
+	}
+
+	private static void restoreAutoOwn() {
+		String[] own = readAutoOwn();
+		if (own == null) {
+			return;
+		}
+		GameOptions options = MinecraftClient.getInstance().options;
+		try {
+			options.getParticles().setValue(ParticlesMode.values()[Integer.parseInt(own[0])]);
+			options.getEntityShadows().setValue(Boolean.parseBoolean(own[1]));
+			options.getCloudRenderMode().setValue(CloudRenderMode.values()[Integer.parseInt(own[2])]);
+			options.getEntityDistanceScaling().setValue(Double.parseDouble(own[3]));
+		} catch (RuntimeException ignored) {
+			// a damaged file: the current settings stay
+		}
+		forgetAutoOwn();
+	}
+
+	/**
+	 * Auto never raises anything above what the player set. At full speed their settings stay as they are; while the FPS
+	 * are under the target it lowers the four settings that don't rebuild terrain (rebuilding made chunks "reload by
+	 * themselves"), and gives the old values back afterwards. They are kept in a file so a restart doesn't lose them.
+	 */
+	private void applyAutoLevel() {
+		if (autoLevel <= 0) {
+			restoreAutoOwn();
+			return;
+		}
+		GameOptions options = MinecraftClient.getInstance().options;
+		String[] own = readAutoOwn();
+		if (own == null) {
+			own = new String[] {String.valueOf(options.getParticles().getValue().ordinal()), String.valueOf(options.getEntityShadows().getValue()),
+					String.valueOf(options.getCloudRenderMode().getValue().ordinal()), String.valueOf(options.getEntityDistanceScaling().getValue())};
+			try {
+				java.nio.file.Files.createDirectories(autoOwnFile().getParent());
+				java.nio.file.Files.writeString(autoOwnFile(), String.join(" ", own));
+			} catch (java.io.IOException e) {
+				return; // without a way back, change nothing
+			}
+		}
+		boolean lowest = autoLevel >= AUTO_LEVELS.size() - 1;
+		// particles count down in quality (all, decreased, minimal), clouds count up (off, fast, fancy)
+		options.getParticles().setValue(ParticlesMode.values()[Math.max(Integer.parseInt(own[0]), lowest ? 2 : 1)]);
+		options.getEntityShadows().setValue(false);
+		options.getCloudRenderMode().setValue(CloudRenderMode.values()[Math.min(Integer.parseInt(own[2]), lowest ? 0 : 1)]);
+		options.getEntityDistanceScaling().setValue(Math.min(Double.parseDouble(own[3]), lowest ? 0.5 : 1.0));
+		if (lowest) {
+			VideoOptions.setWeatherRadius(3);
+		}
+	}
 
 	/** Every option that changes block meshes or the block atlas: when one of them changes, the loaded chunks are rebuilt. */
 	private static String meshKey() {
@@ -465,26 +531,15 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 
 	private void applyPreset(String name) {
 		GameOptions options = MinecraftClient.getInstance().options;
-		if (autoCheapOnly && !name.equals("Auto")) {
-			options.getParticles().setValue(name.equals("High Quality") ? ParticlesMode.ALL : name.equals("Medium Quality") ? ParticlesMode.DECREASED
-					: ParticlesMode.MINIMAL);
-			options.getEntityShadows().setValue(name.equals("High Quality"));
-			options.getCloudRenderMode().setValue(name.equals("High Quality") ? CloudRenderMode.FANCY : name.equals("Medium Quality")
-					? CloudRenderMode.FAST : CloudRenderMode.OFF);
-			options.getEntityDistanceScaling().setValue(name.equals("High Quality") ? 1.5 : name.equals("Medium Quality") ? 1.0 : 0.5);
-			if (name.equals("Max FPS")) {
-				VideoOptions.setWeatherRadius(3);
-			}
+		if (name.equals("Auto")) {
+			applyVsyncMode("Off");
+			applyAutoLevel();
 			return;
 		}
-		if (name.equals("Auto")) {
-			keepDistance = true;
-			try {
-				applyPreset(AUTO_LEVELS.get(Math.max(0, Math.min(AUTO_LEVELS.size() - 1, autoLevel))));
-			} finally {
-				keepDistance = false;
-			}
-			return;
+		if (name.equals("Default")) {
+			restoreAutoOwn(); // "your own settings" includes what Auto had lowered
+		} else {
+			forgetAutoOwn();
 		}
 		switch (name) {
 			// One fast preset (it used to be two, "Performance" and "Max FPS", that differed only by 2 chunks of view
@@ -493,12 +548,8 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getPreset().setValue(GraphicsMode.FAST);
 				options.getParticles().setValue(ParticlesMode.MINIMAL);
 				options.getEntityShadows().setValue(false);
-				if (!keepDistance) {
-					options.getViewDistance().setValue(Math.min(options.getViewDistance().getValue(), 8));
-				}
-				if (!keepDistance) {
-					options.getSimulationDistance().setValue(Math.min(options.getSimulationDistance().getValue(), 8));
-				}
+				options.getViewDistance().setValue(Math.min(options.getViewDistance().getValue(), 8));
+				options.getSimulationDistance().setValue(Math.min(options.getSimulationDistance().getValue(), 8));
 				applyVsyncMode("Off");
 				options.getCloudRenderMode().setValue(CloudRenderMode.OFF);
 				options.getBiomeBlendRadius().setValue(0);
@@ -511,9 +562,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getPreset().setValue(GraphicsMode.FAST);
 				options.getParticles().setValue(ParticlesMode.DECREASED);
 				options.getEntityShadows().setValue(false);
-				if (!keepDistance) {
-					options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(12)));
-				}
+				options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(12)));
 				applyVsyncMode("Off");
 				options.getCloudRenderMode().setValue(CloudRenderMode.FAST);
 				options.getBiomeBlendRadius().setValue(2);
@@ -527,9 +576,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getPreset().setValue(GraphicsMode.FANCY);
 				options.getParticles().setValue(ParticlesMode.ALL);
 				options.getEntityShadows().setValue(true);
-				if (!keepDistance) {
-					options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(16)));
-				}
+				options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(16)));
 				applyVsyncMode("Off");
 				options.getCloudRenderMode().setValue(CloudRenderMode.FANCY);
 				options.getBiomeBlendRadius().setValue(5);
