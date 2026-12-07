@@ -183,8 +183,6 @@
 		"TurboSodiumParticleCullMixin",
 		"TurboSodiumSpriteMarksMixin",
 		"TurboSodiumRegionUpdateMixin",
-		"TurboParticleReuseMixin",
-		"TurboParticleLayerCacheMixin",
 		"TurboParticleCullFastMixin",
 		"TurboParticleBulkMixin",
 		"TurboBlockModelStateAccessor",

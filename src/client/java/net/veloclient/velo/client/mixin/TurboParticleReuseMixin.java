@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Velo Turbo - particle extract reuse: every visible particle, every frame, allocated a fresh rotation quaternion (only
  * its four floats are handed on, nothing keeps it) - a render-thread scratch is reused instead. Off with -Dvelo.particleReuse=false.
+ * NOT LISTED in the mixin config since 2026-12-07: the wrap around the constructor costs more than the allocation it saves
+ * (26.3 crowd + particle storm, 3 interleaved runs with and without the mixin: 299 vs 290 FPS standing without it).
  */
 //? if >=26.1 {
 /*@Mixin(net.minecraft.client.particle.SingleQuadParticle.class)
