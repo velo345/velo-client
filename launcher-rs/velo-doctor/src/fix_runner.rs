@@ -154,9 +154,29 @@ fn set_enabled(file: &Path, on: bool) -> Result<()> {
     }
 }
 
+/// Libraries whose mod id isn't their Modrinth project ("prism" there is an unrelated server plugin).
+fn slug(mod_id: &str) -> &str {
+    match mod_id {
+        "puzzleslib" => "puzzles-lib",
+        "forgeconfigapiport" => "forge-config-api-port",
+        "balm-fabric" => "balm",
+        "prism" => "prism-lib",
+        "yet_another_config_lib_v3" => "yacl",
+        "architectury" => "architectury-api",
+        "owo" => "owo-lib",
+        "fzzy_config" => "fzzy-config",
+        "player-animator" => "playeranimator",
+        "bookshelf" => "bookshelf-lib",
+        "cardinal-components-base" | "cardinal-components-entity" => "cardinal-components-api",
+        id if id.starts_with("legacy-fabric-") => "legacy-fabric-api",
+        id => id,
+    }
+}
+
 fn install(ctx: &Context, instance: &Instance, project: &str, name: &str, requirement: Option<&str>, depth: u32) -> Result<()> {
     let id = instance_id(instance);
     let game = mc(instance);
+    let project = slug(project);
     let mut found = ctx.modrinth.project(project);
     if found.is_none() {
         // Mod ids aren't always Modrinth slugs: search by name and take a close hit.
@@ -399,5 +419,12 @@ mod loader_tests {
         assert_eq!(super::build_for(&builds, "0.20").as_deref(), Some("0.20.1"));
         assert_eq!(super::build_for(&builds, "0.20.2").as_deref(), Some("0.20.2"));
         assert_eq!(super::build_for(&builds, "0.30"), None);
+    }
+
+    #[test]
+    fn library_ids_find_their_project() {
+        assert_eq!(super::slug("puzzleslib"), "puzzles-lib");
+        assert_eq!(super::slug("legacy-fabric-keybinding-api-v1-common"), "legacy-fabric-api");
+        assert_eq!(super::slug("cloth-config"), "cloth-config");
     }
 }
