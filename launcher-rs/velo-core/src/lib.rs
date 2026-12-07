@@ -16,6 +16,7 @@ pub mod launch;
 pub mod locker_files;
 pub mod libraries;
 pub mod log;
+pub mod mac_present;
 pub mod media;
 pub mod memory;
 pub mod meta;

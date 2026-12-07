@@ -243,6 +243,26 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         Some("Starts the game one priority step above normal and asks Windows not to slow it down (power saving, timer precision), also while it loads behind other windows. It then takes a little more processor time from other programs - a browser, Discord, a stream - and on a laptop it can mean slightly more power use and heat. Off: Windows decides, as before. Takes effect from the next game start. Windows only; does nothing elsewhere."),
         &[boost],
     );
+    if velo_core::os::Os::current().is_mac() {
+        let mac_log = toggle(ui, settings.mac_present_log, |_, on| save(|s| s.mac_present_log = on));
+        row(
+            ui,
+            updates,
+            "Frame timing log (macOS test)",
+            Some("Writes how long the game waits for the screen each frame - for tester feedback"),
+            Some("The game writes logs/velo-present-wait.log in the profile folder: frames per second, the 1 % and 0.1 % lows and how long the render thread waits for the display, per ten seconds. It changes nothing about how frames are shown. Send the file back when asked. Takes effect from the next game start."),
+            &[mac_log],
+        );
+        let mac_boost = toggle(ui, settings.mac_present_boost, |_, on| save(|s| s.mac_present_boost = on));
+        row(
+            ui,
+            updates,
+            "Async frame submit (macOS test, Vulkan only)",
+            Some("Experiment - may be faster, may be worse; turn on the timing log to compare"),
+            Some("Lets the graphics layer under Vulkan (MoltenVK) send each frame to the GPU from its own thread instead of the game's render thread (MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS=0). Whether that helps is not measured yet: compare two runs with the timing log on, one with this off and one on. Does nothing on OpenGL. A variable you set yourself wins. Takes effect from the next game start."),
+            &[mac_boost],
+        );
+    }
     row(
         ui,
         updates,

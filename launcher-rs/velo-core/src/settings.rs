@@ -61,6 +61,10 @@ pub struct Settings {
     pub instant_play: bool,
     pub ai_access: bool,
     pub process_boost: bool,
+    /// macOS only, default off: hand queue submit/present to MoltenVK's own queue (an experiment, see `mac_present`).
+    pub mac_present_boost: bool,
+    /// macOS only, default off: the game writes its render-thread wait per frame to `logs/velo-present-wait.log`.
+    pub mac_present_log: bool,
     pub first_started_at: i64,
     pub ai_hidden: bool,
     pub ai_token: String,
@@ -97,6 +101,8 @@ impl Default for Settings {
             instant_play: false,
             ai_access: false,
             process_boost: true,
+            mac_present_boost: false,
+            mac_present_log: false,
             first_started_at: 0,
             ai_hidden: false,
             ai_token: String::new(),

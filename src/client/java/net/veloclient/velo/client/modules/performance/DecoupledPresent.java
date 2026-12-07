@@ -29,9 +29,11 @@ public final class DecoupledPresent {
 	}
 
 	/**
-	 * macOS runs Vulkan through MoltenVK on a CAMetalLayer, which only has 2-3 drawables and whose acquire waits on
-	 * {@code nextDrawable} whatever timeout it's given - a non-waiting acquire there just misses frames instead of
-	 * freeing the render thread, so decoupled present stays off and the Mac keeps vanilla's pacing.
+	 * macOS runs Vulkan through MoltenVK on a CAMetalLayer, which has only 2-3 drawables and only the present modes FIFO
+	 * and IMMEDIATE. MoltenVK's {@code vkAcquireNextImageKHR} never waits (it ignores the timeout and never answers
+	 * VK_NOT_READY): the Metal drawable is taken later, when the frame's blit into the swapchain image is encoded inside
+	 * the end-of-frame queue submit - so there is no miss for this mixin to see, and a 4th image is clamped to 3. Decoupled
+	 * present would be a no-op there; the Mac keeps vanilla's pacing. What a Mac can do instead: docs/macos_present_wait.md.
 	 */
 	private static final boolean MAC = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
 

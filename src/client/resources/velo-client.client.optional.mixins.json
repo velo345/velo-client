@@ -235,6 +235,8 @@
 		"TurboSodiumFlatMovingMixin",
 		"TurboFarmMovingMixin",
 		"TurboFarmLightMixin",
+		"MacPresentProbeMixin",
+		"MacPresentThrottleMixin",
 		"VulkanDecoupledAcquireMixin",
 		"VulkanDecoupledFrameMixin",
 		"VulkanEraGlMinimizedMixin",

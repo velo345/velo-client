@@ -88,6 +88,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
 		String simpleName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+		// Frame-wait log (macOS present experiment): measurement hooks that exist only in a run the launcher asked for
+		if (simpleName.startsWith("MacPresent")) {
+			return Boolean.getBoolean("velo.macPresentStats");
+		}
 		// the Turbo rules below read "Vulkan era" - a mixin ported to 1.21.11 counts as that there
 		boolean hasVulkan = this.hasVulkan || mc1211 && PORTED_1_21_11.contains(simpleName) || mc261 && PORTED_26_1.contains(simpleName)
 				|| mc12110 && PORTED_1_21_10.contains(simpleName);

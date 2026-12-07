@@ -363,6 +363,14 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         jvm.push("-Dvelo.hiddenWindow=true".into());
     }
 
+    let mac_present = crate::mac_present::plan(
+        crate::os::Os::current(),
+        settings.mac_present_boost,
+        settings.mac_present_log,
+        !graphics::is_opengl(env, id, version.id),
+    );
+    jvm.extend(mac_present.jvm);
+
     let mut args = jvm;
     args.push(main_class);
     args.extend(game);
@@ -370,7 +378,7 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         (program, args) = hidden_display(&env.logs_dir(id).join("hidden-start.sh"), program, args)?;
     }
 
-    let mut env_defaults = BTreeMap::new();
+    let mut env_defaults = mac_present.env;
     if linux && settings.driver_shader_cache {
         // GPU drivers keep their own compiled-shader caches; bigger ones stop the game's shaders being evicted
         env_defaults.insert("__GL_SHADER_DISK_CACHE".into(), "1".into());
