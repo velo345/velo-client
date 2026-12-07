@@ -362,7 +362,7 @@ public final class VkGpuDevice implements GpuDevice {
 
 	@Override
 	public void close() {
-		VkBoot.started(); // closed normally: the start was fine even if it was short
+		VkBoot.closed();
 		stream.submit(0, 0);
 		vkDeviceWaitIdle(core.device);
 		if (terrain != null) {

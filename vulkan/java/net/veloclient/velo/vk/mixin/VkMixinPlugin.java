@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.veloclient.velo.vk.boot.VkChoice;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -16,7 +17,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /**
- * Applies the Vulkan mixins only when asked for, and redirects the OpenGL / GL-context calls of a few classes into
+ * Applies the Vulkan mixins only when this start is to use Vulkan, and redirects the OpenGL / GL-context calls of a few classes into
  * {@code VkBoot} after every mod's mixins are in - so another mod's calls in those classes are redirected too.
  */
 public final class VkMixinPlugin implements IMixinConfigPlugin {
@@ -31,7 +32,7 @@ public final class VkMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public void onLoad(String mixinPackage) {
-		on = Boolean.getBoolean("velo.vulkan");
+		on = VkChoice.wanted();
 		if (on && System.getProperty("org.lwjgl.system.stackSize") == null) {
 			// NVIDIA's extension list overflows LWJGL's default 64 KB stack while the device is created
 			System.setProperty("org.lwjgl.system.stackSize", "512");

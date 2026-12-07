@@ -45,12 +45,15 @@ impl RunningInstance {
             return;
         }
         if !self.request_close() {
+            velo_core::graphics::forget_session(&self.game_dir);
             self.process.destroy();
             return;
         }
         let process = self.process.clone();
+        let game_dir = self.game_dir.clone();
         std::thread::spawn(move || {
             if process.wait_timeout(grace).is_none() {
+                velo_core::graphics::forget_session(&game_dir);
                 process.destroy();
             }
         });
@@ -59,6 +62,7 @@ impl RunningInstance {
     /// Kill button: right away, no saving, the whole process tree.
     pub fn kill(&self) {
         self.stop_requested.store(true, Ordering::SeqCst);
+        velo_core::graphics::forget_session(&self.game_dir);
         self.process.kill_descendants();
         self.process.destroy_forcibly();
     }

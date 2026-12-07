@@ -10,8 +10,19 @@ pub const OPENGL: &str = "opengl";
 pub const DEFAULT: &str = "default";
 const KEY: &str = "preferredGraphicsBackend:";
 
-/// Mods that draw with OpenGL themselves: a profile that has one doesn't get Velo's Vulkan by default.
-const OPENGL_ONLY_MODS: [&str; 9] = ["iris", "canvas", "vulkanmod", "distanthorizons", "voxy", "nvidium", "flashback", "replaymod", "rrls"];
+/// Mods that draw with OpenGL themselves: a profile that has one doesn't get Velo's Vulkan by default. The game has the
+/// same list and also searches every other mod for OpenGL calls (vulkan/java VkModScan).
+const OPENGL_ONLY_MODS: [&str; 15] = [
+    "iris", "oculus", "canvas", "vulkanmod", "distanthorizons", "voxy", "nvidium", "flashback", "replaymod", "rrls", "exordium",
+    "essential", "essential-container", "essential-loader", "oneconfig",
+];
+/// The player's choice on 1.21.11, shared with the game (client/util/RendererChoice). Not `graphics-api.txt`: an "opengl"
+/// in there is from the VulkanMod days and never meant "not Velo's renderer".
+const RENDERER_FILE: &str = "velo-renderer.txt";
+/// What the last start used, written by the game.
+const STATUS_FILE: &str = "velo-renderer-status.txt";
+/// The game's memory of failed starts (vulkan/java VkState).
+const STATE_FILE: &str = "config/velo-vulkan-state.properties";
 
 /// The versions Velo's own Vulkan renderer exists for (1.21.11, and 26.1 through its GpuBackend list).
 pub fn own_renderer_version(mc: &str) -> bool {
@@ -90,8 +101,23 @@ fn pending_file(env: &Env, id: &str) -> PathBuf {
     env.instance_dir(id).join("graphics-api-pending.txt")
 }
 
-fn launcher_choice(env: &Env, id: &str) -> String {
-    std::fs::read_to_string(choice_file(env, id)).map(|s| s.trim().to_string()).unwrap_or_else(|_| DEFAULT.into())
+fn launcher_choice(env: &Env, id: &str, mc: &str) -> String {
+    let file = if mc == "1.21.11" { env.instance_dir(id).join(RENDERER_FILE) } else { choice_file(env, id) };
+    std::fs::read_to_string(file).map(|s| s.trim().to_string()).unwrap_or_else(|_| DEFAULT.into())
+}
+
+/// 1.21.11: the last start fell back to OpenGL by itself (graphics card, a mod, a crash).
+fn fell_back(env: &Env, id: &str, mc: &str) -> bool {
+    mc == "1.21.11" && std::fs::read_to_string(env.instance_dir(id).join(STATUS_FILE)).is_ok_and(|s| s.starts_with(OPENGL))
+}
+
+/// A game the player ended from the launcher by force is not a crash of the renderer.
+pub fn forget_session(game_dir: &std::path::Path) {
+    let file = game_dir.join(STATE_FILE);
+    if let Ok(text) = std::fs::read_to_string(&file) {
+        let text: String = text.lines().map(|l| if l.starts_with("phase=") { "phase=idle\n".to_string() } else { format!("{l}\n") }).collect();
+        let _ = std::fs::write(file, text);
+    }
 }
 
 /// The value in options.txt (default runs OpenGL).
@@ -108,14 +134,17 @@ pub fn effective(env: &Env, id: &str, mc: &str) -> &'static str {
     if own_renderer_version(mc) && !own_renderer(env, mc) {
         return OPENGL; // a jar without Velo's renderer: Vulkan isn't there (VulkanMod isn't installed for it any more)
     }
-    if own_renderer(env, mc) && launcher_choice(env, id) == DEFAULT {
+    if own_renderer(env, mc) && fell_back(env, id, mc) {
+        return OPENGL;
+    }
+    if own_renderer(env, mc) && launcher_choice(env, id, mc) == DEFAULT {
         let needs_opengl = modinfo::scan(&env.mods_dir(id))
             .iter()
             .any(|m| m.enabled && m.id.as_deref().is_some_and(|i| OPENGL_ONLY_MODS.contains(&i)));
         return if cfg!(target_os = "macos") || needs_opengl { OPENGL } else { VULKAN };
     }
     if own_renderer_version(mc) {
-        return is_vulkan(launcher_choice(env, id));
+        return is_vulkan(launcher_choice(env, id, mc));
     }
     is_vulkan(read(env, id))
 }
@@ -135,7 +164,14 @@ pub fn write(env: &Env, id: &str, value: &str) -> io::Result<()> {
     std::fs::write(pending_file(env, id), value)?;
     // kept for good: versions without the option drop it from options.txt when the game saves
     std::fs::create_dir_all(env.instance_dir(id))?;
-    std::fs::write(choice_file(env, id), value)
+    std::fs::write(choice_file(env, id), value)?;
+    std::fs::write(env.instance_dir(id).join(RENDERER_FILE), value)?;
+    // a choice made now outranks what the game fell back to before; picking Vulkan also forgets earlier failures
+    let _ = std::fs::remove_file(env.instance_dir(id).join(STATUS_FILE));
+    if value == VULKAN {
+        let _ = std::fs::remove_file(env.instance_dir(id).join(STATE_FILE));
+    }
+    Ok(())
 }
 
 /// Right before a launch: a choice made while the game was open goes in now (once).
@@ -173,7 +209,8 @@ mod tests {
         env.root = dir.join("root");
         let id = "p";
         std::fs::create_dir_all(env.instance_dir(id)).unwrap();
-        std::fs::write(env.instance_dir(id).join("graphics-api.txt"), "vulkan").unwrap();
+        // "opengl" left from the VulkanMod days must not keep anyone off Velo's renderer
+        std::fs::write(env.instance_dir(id).join("graphics-api.txt"), "opengl").unwrap();
         let bundled = dir.join("res/gamejars/1.21.11.jar");
         jar(&bundled, &["fabric.mod.json"]);
         assert!(!own_renderer(&env, "1.21.11") && !available(&env, "1.21.11"));
@@ -184,7 +221,16 @@ mod tests {
         jar(&bundled, &["fabric.mod.json", "velo-vulkan.mixins.json", "x/y.class"]);
         assert!(own_renderer(&env, "1.21.11") && available(&env, "1.21.11"));
         assert_eq!(effective(&env, id, "1.21.11"), VULKAN);
-        std::fs::write(env.instance_dir(id).join("graphics-api.txt"), "opengl").unwrap();
+        std::fs::create_dir_all(env.instance_dir(id).join("config")).unwrap();
+        std::fs::write(env.instance_dir(id).join(STATUS_FILE), "opengl: integrated graphics").unwrap();
+        assert_eq!(effective(&env, id, "1.21.11"), OPENGL);
+        std::fs::write(env.instance_dir(id).join(STATE_FILE), "off=x\nphase=running\npid=1\n").unwrap();
+        forget_session(&env.instance_dir(id));
+        assert_eq!(std::fs::read_to_string(env.instance_dir(id).join(STATE_FILE)).unwrap(), "off=x\nphase=idle\npid=1\n");
+        write(&env, id, VULKAN).unwrap();
+        assert_eq!(effective(&env, id, "1.21.11"), VULKAN);
+        assert!(!env.instance_dir(id).join(STATE_FILE).exists());
+        write(&env, id, OPENGL).unwrap();
         assert_eq!(effective(&env, id, "1.21.11"), OPENGL);
         let _ = std::fs::remove_dir_all(dir);
     }

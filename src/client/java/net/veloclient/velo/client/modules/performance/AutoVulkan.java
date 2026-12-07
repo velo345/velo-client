@@ -29,7 +29,7 @@ public final class AutoVulkan {
 	private static final List<String> GL_ONLY_MODS = List.of("iris", "oculus", "optifabric", "canvas", "immersive_portals");
 	private static final Pattern NVIDIA = Pattern.compile("geforce|rtx|gtx|quadro|tesla|nvidia (a|l|t)\\d");
 	// "Radeon RX Vega 8/11" are integrated: only the real Vega cards count.
-	private static final Pattern AMD = Pattern.compile("radeon(\\(tm\\))? (rx(?! ?vega)|pro|vii)|radeon r9|vega (56|64|frontier)");
+	private static final Pattern AMD = Pattern.compile("radeon( ?\\(tm\\))? (rx(?! ?vega)|pro|vii|r9)|vega (56|64|frontier)"); // Windows also writes "Radeon (TM) RX 480"
 	private static final Pattern INTEL_ARC = Pattern.compile("arc(\\(tm\\))? (pro )?[ab]\\d{2,3}");
 
 	private AutoVulkan() {
@@ -57,7 +57,7 @@ public final class AutoVulkan {
 	}
 
 	/** True when this GPU name is a dedicated card with a good Vulkan driver. */
-	static boolean goodVulkanGpu(String name) {
+	public static boolean goodVulkanGpu(String name) {
 		if (name == null) {
 			return false;
 		}

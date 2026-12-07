@@ -310,6 +310,14 @@ public final class VkCore implements AutoCloseable {
 			if (props.deviceType() == VK_PHYSICAL_DEVICE_TYPE_CPU) {
 				return props.deviceNameString() + ": software renderer";
 			}
+			if (!Boolean.getBoolean("velo.vulkan.anyGpu")) {
+				if (props.deviceType() != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+					return props.deviceNameString() + ": integrated graphics stay on OpenGL";
+				}
+				if (!goodGpu.test(props.deviceNameString())) {
+					return props.deviceNameString() + ": not a graphics card Velo's Vulkan is turned on for";
+				}
+			}
 			if (props.apiVersion() < VK13.VK_API_VERSION_1_3) {
 				return props.deviceNameString() + ": Vulkan 1.3 needed (driver too old)";
 			}
@@ -589,7 +597,16 @@ public final class VkCore implements AutoCloseable {
 
 	// ---------------------------------------------------------------- helpers
 
+	/** Told when the driver drops the device, before the exception ends the game. */
+	public static Runnable onDeviceLost = () -> {
+	};
+	/** Names of dedicated cards whose Vulkan driver is trusted. */
+	public static java.util.function.Predicate<String> goodGpu = name -> true;
+
 	public static void check(int result, String what) {
+		if (result == -4) { // VK_ERROR_DEVICE_LOST
+			onDeviceLost.run();
+		}
 		if (result != VK_SUCCESS) {
 			throw new IllegalStateException("Vulkan " + what + " failed: " + result);
 		}
