@@ -19,7 +19,7 @@ public abstract class GpuUtilizationTimingMixin {
 	private boolean velo$timeGpu(net.minecraft.client.gui.components.debug.DebugScreenEntryList list,
 			net.minecraft.resources.Identifier id, Operation<Boolean> original) {
 		return original.call(list, id)
-				|| GpuUtilizationModule.showing && id.equals(net.minecraft.client.gui.components.debug.DebugScreenEntries.GPU_UTILIZATION);
+				|| (GpuUtilizationModule.showing || net.veloclient.velo.client.util.PerfTelemetry.timingGpu()) && id.equals(net.minecraft.client.gui.components.debug.DebugScreenEntries.GPU_UTILIZATION);
 	}
 }
 *///?} else if >=1.21.5 {
@@ -31,7 +31,7 @@ public abstract class GpuUtilizationTimingMixin {
 	private boolean velo$timeGpu(net.minecraft.client.gui.hud.debug.DebugHudProfile list,
 			net.minecraft.util.Identifier id, Operation<Boolean> original) {
 		return original.call(list, id)
-				|| GpuUtilizationModule.showing && id.equals(net.minecraft.client.gui.hud.debug.DebugHudEntries.GPU_UTILIZATION);
+				|| (GpuUtilizationModule.showing || net.veloclient.velo.client.util.PerfTelemetry.timingGpu()) && id.equals(net.minecraft.client.gui.hud.debug.DebugHudEntries.GPU_UTILIZATION);
 	}
 
 	// Reported 2026-11-08 (1.21.11): "GlTimerQuery is closed" thrown from vanilla's read of the GPU timer - with timing
