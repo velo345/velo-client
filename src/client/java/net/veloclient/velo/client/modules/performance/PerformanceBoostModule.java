@@ -764,7 +764,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				})
 ));
 		if (VideoOptions.hasGraphicsBackendChoice()) {
-			fields.add(new ConfigField.ChoiceField("Graphics API (restart)", List.of("Default", "OpenGL", "Vulkan"),
+			fields.add(new ConfigField.ChoiceField("Graphics API (restart)", VideoOptions.graphicsBackends(),
 					VideoOptions::graphicsBackend, VideoOptions::setGraphicsBackend));
 		}
 		// Cosmetics: their own module (detail per player, GPU path) - one click from here.

@@ -1,20 +1,20 @@
 package net.veloclient.velo.vk;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.GpuDevice;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gl.GlBackend;
 import net.minecraft.client.gl.ShaderSourceGetter;
+import net.veloclient.velo.client.modules.performance.AutoVulkan;
 import net.veloclient.velo.client.util.ParkedGame;
+import net.veloclient.velo.client.util.RendererStatus;
+import net.veloclient.velo.vk.boot.VkChoice;
 import net.veloclient.velo.vk.core.VkCore;
 import net.veloclient.velo.vk.mc.VkGpuDevice;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVulkan;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.util.shaderc.Shaderc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,26 +23,26 @@ import org.slf4j.LoggerFactory;
  * mods) talk to OpenGL or the window's GL context directly. Those call sites are rewritten to land here; on an OpenGL
  * start everything is passed straight on.
  *
- * <p>Off unless the game starts with {@code -Dvelo.vulkan=true}. A start that never got as far as drawing leaves a
- * marker behind, and the next start uses OpenGL.
+ * <p>On by default. {@link VkChoice} has already ruled out the player's choice, the mods and earlier failures; here the
+ * graphics card and driver are asked. {@link net.veloclient.velo.client.util.VulkanState} remembers starts that go wrong.
  */
 public final class VkBoot {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger("velo-vulkan");
 	/** Frames on screen after which the start counts as good. */
 	private static final int FRAMES_TO_TRUST = 600;
+	/** For tests: {@code probe} (driver refused), {@code start} (dies before drawing), {@code lost}, {@code abort}. */
+	private static final String TEST_FAIL = System.getProperty("velo.vulkan.testFail", "");
 
 	private static Boolean active;
 	private static VkGpuDevice device;
 	private static boolean vsync;
 	private static int frames;
+	private static int allFrames;
 	private static boolean marked;
+	private static long sessionStart;
 
 	private VkBoot() {
-	}
-
-	public static boolean requested() {
-		return Boolean.getBoolean("velo.vulkan");
 	}
 
 	/** Whether this start draws with Vulkan. Decided once, before the window is made. */
@@ -57,45 +57,28 @@ public final class VkBoot {
 		return device;
 	}
 
-	private static Path marker() {
-		return FabricLoader.getInstance().getConfigDir().resolve("velo-vulkan-starting");
-	}
-
-	private static String build() {
-		return FabricLoader.getInstance().getModContainer("velo-client")
-				.map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
-	}
-
 	private static boolean decide() {
-		if (!requested()) {
+		if (!VkChoice.wanted()) {
 			return false;
 		}
 		try {
-			String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
-			if (os.contains("mac")) {
-				return no("not on macOS");
-			}
-			for (String mod : new String[] {"iris", "vulkanmod", "canvas"}) {
-				if (FabricLoader.getInstance().isModLoaded(mod)) {
-					return no(mod + " is installed");
-				}
-			}
-			if (!Boolean.getBoolean("velo.vulkan.ignoreMarker") && Files.exists(marker())
-					&& Files.readString(marker()).equals(build())) {
-				return no("the last start with it didn't get to the screen (delete " + marker() + " to try again)");
-			}
 			biggerStack();
 			if (!GLFWVulkan.glfwVulkanSupported()) {
-				return no("no Vulkan loader on this system");
+				return no("driver", "no Vulkan loader on this system");
 			}
-			String why = VkCore.probe();
+			// the natives the renderer needs (bundled for Linux and Windows on x86-64 only)
+			Shaderc.shaderc_compiler_release(Shaderc.shaderc_compiler_initialize());
+			Class.forName("org.lwjgl.util.vma.Vma", true, VkBoot.class.getClassLoader());
+			// NVK (Mesa's open NVIDIA driver) says "GeForce" too, but the renderer has never run on it
+			VkCore.goodGpu = name -> AutoVulkan.goodVulkanGpu(name) && !name.contains("(NVK");
+			String why = TEST_FAIL.equals("probe") ? "test: driver refused" : VkCore.probe();
 			if (why != null) {
-				return no(why);
+				return no(why.contains("integrated") || why.contains("software") || why.contains("not a graphics card") ? "gpu" : "driver", why);
 			}
 			return true;
 		} catch (Throwable t) {
 			LOGGER.warn("Vulkan check failed", t);
-			return no(t.toString());
+			return no("error", t.toString());
 		}
 	}
 
@@ -117,8 +100,8 @@ public final class VkBoot {
 		}
 	}
 
-	private static boolean no(String why) {
-		LOGGER.warn("Using OpenGL, not Velo's Vulkan renderer: {}", why);
+	private static boolean no(String reason, String why) {
+		RendererStatus.openGl(reason, why);
 		return false;
 	}
 
@@ -136,13 +119,20 @@ public final class VkBoot {
 		if (!active()) {
 			return new GlBackend(window, debugVerbosity, sync, shaderSources, renderDebugLabels);
 		}
+		VkCore.onDeviceLost = () -> VkChoice.state().deviceLost();
+		sessionStart = System.currentTimeMillis();
 		// a waiting game (Instant Play) is closed by the launcher whenever the setup changes: that is not a failed start,
-		// so it leaves no marker; one is written once its window is shown
+		// so nothing is noted until its window is shown
 		if (!ParkedGame.waiting()) {
 			mark();
 		}
+		Runtime.getRuntime().addShutdownHook(new Thread(VkBoot::closed, "Velo Vulkan state"));
+		if (TEST_FAIL.equals("start")) {
+			throw new IllegalStateException("test: Vulkan dies before drawing");
+		}
 		device = new VkGpuDevice(window, shaderSources, vsync, FabricLoader.getInstance().getGameDir().resolve("velo-vulkan"));
 		LOGGER.info("Rendering with Velo's Vulkan renderer: {}", device.getImplementationInformation());
+		RendererStatus.vulkan();
 		return device;
 	}
 
@@ -152,32 +142,48 @@ public final class VkBoot {
 			return;
 		}
 		device.endFrame();
-		if (frames < FRAMES_TO_TRUST && !ParkedGame.waiting()) {
+		if (!ParkedGame.waiting()) {
 			if (!marked) {
 				mark();
 			}
-			if (++frames == FRAMES_TO_TRUST) {
-				started();
+			if (frames < FRAMES_TO_TRUST && ++frames == FRAMES_TO_TRUST) {
+				VkChoice.state().drawing();
+			}
+		}
+		if (!TEST_FAIL.isEmpty() && ++allFrames == 900) {
+			if (TEST_FAIL.equals("lost")) {
+				VkCore.check(-4, "test"); // VK_ERROR_DEVICE_LOST
+			} else if (TEST_FAIL.equals("abort")) {
+				Runtime.getRuntime().halt(134); // like a driver crash: nothing runs afterwards
 			}
 		}
 	}
 
 	private static void mark() {
 		marked = true;
-		try {
-			Files.createDirectories(marker().getParent());
-			Files.writeString(marker(), build());
-		} catch (IOException e) {
-			LOGGER.warn("Couldn't write the Vulkan start marker: {}", e.toString());
+		if (sessionStart == 0) {
+			sessionStart = System.currentTimeMillis();
+		}
+		VkChoice.state().starting();
+	}
+
+	/** The game is closing: normally, or after Minecraft wrote a crash report. */
+	public static void closed() {
+		if (marked) {
+			VkChoice.state().closed(frames > 0, crashReported());
 		}
 	}
 
-	/** The renderer works on this machine: a later crash is not its start-up's fault. */
-	public static void started() {
-		try {
-			Files.deleteIfExists(marker());
-		} catch (IOException ignored) {
+	private static boolean crashReported() {
+		java.io.File[] reports = FabricLoader.getInstance().getGameDir().resolve("crash-reports").toFile().listFiles();
+		if (reports != null) {
+			for (java.io.File report : reports) {
+				if (report.lastModified() >= sessionStart - 1000) {
+					return true;
+				}
+			}
 		}
+		return false;
 	}
 
 	public static void swapInterval(int interval) {

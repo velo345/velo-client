@@ -251,6 +251,8 @@
 		"MacPresentThrottleMixin",
 		"VulkanDecoupledAcquireMixin",
 		"VulkanDecoupledFrameMixin",
+		"VulkanDefaultBackendMixin",
+		"VulkanDefaultStartMixin",
 		"VulkanEraGlMinimizedMixin",
 		"VulkanDecoupledSurfaceMixin",
 		"VulkanDeviceCloseMixin",

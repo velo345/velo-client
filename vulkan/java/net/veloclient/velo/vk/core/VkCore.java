@@ -274,11 +274,14 @@ public final class VkCore implements AutoCloseable {
 		try (MemoryStack stack = stackPush()) {
 			VkApplicationInfo app = VkApplicationInfo.calloc(stack).sType$Default().apiVersion(VK13.VK_API_VERSION_1_3);
 			PointerBuffer p = stack.mallocPointer(1);
-			int result = vkCreateInstance(VkInstanceCreateInfo.calloc(stack).sType$Default().pApplicationInfo(app), null, p);
+			// with the window system's surface extensions, so a card can be asked whether it can present at all
+			VkInstanceCreateInfo info = VkInstanceCreateInfo.calloc(stack).sType$Default().pApplicationInfo(app)
+					.ppEnabledExtensionNames(GLFWVulkan.glfwGetRequiredInstanceExtensions());
+			int result = vkCreateInstance(info, null, p);
 			if (result != VK_SUCCESS) {
 				return "no Vulkan 1.3 (vkCreateInstance " + result + ")";
 			}
-			VkInstance probe = new VkInstance(p.get(0), VkInstanceCreateInfo.calloc(stack).sType$Default().pApplicationInfo(app));
+			VkInstance probe = new VkInstance(p.get(0), info);
 			try {
 				IntBuffer count = stack.mallocInt(1);
 				vkEnumeratePhysicalDevices(probe, count, null);
@@ -289,7 +292,12 @@ public final class VkCore implements AutoCloseable {
 				vkEnumeratePhysicalDevices(probe, count, devices);
 				String why = "no Vulkan graphics card";
 				for (int i = 0; i < devices.capacity(); i++) {
-					String reason = unsupportedReason(new VkPhysicalDevice(devices.get(i), probe));
+					VkPhysicalDevice device = new VkPhysicalDevice(devices.get(i), probe);
+					String reason = unsupportedReason(device);
+					if (reason == null && !canPresent(probe, device)) {
+						// a hybrid laptop whose dedicated chip can't show a window would end up on the integrated one
+						reason = "the dedicated graphics card can't show this window";
+					}
 					if (reason == null) {
 						return null;
 					}
@@ -302,6 +310,22 @@ public final class VkCore implements AutoCloseable {
 		}
 	}
 
+	private static boolean canPresent(VkInstance instance, VkPhysicalDevice device) {
+		try (MemoryStack stack = stackPush()) {
+			IntBuffer count = stack.mallocInt(1);
+			vkGetPhysicalDeviceQueueFamilyProperties(device, count, null);
+			VkQueueFamilyProperties.Buffer families = VkQueueFamilyProperties.malloc(count.get(0), stack);
+			vkGetPhysicalDeviceQueueFamilyProperties(device, count, families);
+			for (int i = 0; i < families.capacity(); i++) {
+				if ((families.get(i).queueFlags() & VK_QUEUE_GRAPHICS_BIT) != 0
+						&& GLFWVulkan.glfwGetPhysicalDevicePresentationSupport(instance, device, i)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
 	/** Why this card can't run the renderer, or null if it can. */
 	private static String unsupportedReason(VkPhysicalDevice device) {
 		try (MemoryStack stack = stackPush()) {
@@ -309,6 +333,14 @@ public final class VkCore implements AutoCloseable {
 			vkGetPhysicalDeviceProperties(device, props);
 			if (props.deviceType() == VK_PHYSICAL_DEVICE_TYPE_CPU) {
 				return props.deviceNameString() + ": software renderer";
+			}
+			if (!Boolean.getBoolean("velo.vulkan.anyGpu")) {
+				if (props.deviceType() != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+					return props.deviceNameString() + ": integrated graphics stay on OpenGL";
+				}
+				if (!goodGpu.test(props.deviceNameString())) {
+					return props.deviceNameString() + ": not a graphics card Velo's Vulkan is turned on for";
+				}
 			}
 			if (props.apiVersion() < VK13.VK_API_VERSION_1_3) {
 				return props.deviceNameString() + ": Vulkan 1.3 needed (driver too old)";
@@ -589,7 +621,16 @@ public final class VkCore implements AutoCloseable {
 
 	// ---------------------------------------------------------------- helpers
 
+	/** Told when the driver drops the device, before the exception ends the game. */
+	public static Runnable onDeviceLost = () -> {
+	};
+	/** Names of dedicated cards whose Vulkan driver is trusted. */
+	public static java.util.function.Predicate<String> goodGpu = name -> true;
+
 	public static void check(int result, String what) {
+		if (result == -4) { // VK_ERROR_DEVICE_LOST
+			onDeviceLost.run();
+		}
 		if (result != VK_SUCCESS) {
 			throw new IllegalStateException("Vulkan " + what + " failed: " + result);
 		}

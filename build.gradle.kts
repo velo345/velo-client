@@ -75,26 +75,29 @@ val dev: SourceSet = sourceSets.create("dev") {
 	compileClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].compileClasspath
 	runtimeClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].runtimeClasspath
 }
-// Velo's own Vulkan renderer (vulkan/ for 1.21.11, vulkan/java261 for 26.1 - 26.1's pluggable GpuBackend; ships only in
-// dev builds). Outside src/ on purpose: Stonecutter never rewrites it, and no other version compiles it.
+// Velo's own Vulkan renderer: vulkan/ for 1.21.11 (every build, on by default there), vulkan/java261 for 26.1 (26.1's
+// pluggable GpuBackend, dev builds only). Outside src/ on purpose: Stonecutter never rewrites it, and no other version
+// compiles it.
 val veloVulkan = sc.current.version == "1.21.11" || sc.current.version == "26.1"
+val vulkanShips = sc.current.version == "1.21.11" || veloVulkan && veloDev
 if (veloVulkan) {
 	val vk261 = sc.current.version == "26.1"
-	dev.java.srcDir(rootProject.file(if (vk261) "vulkan/java261" else "vulkan/java"))
-	dev.resources.srcDir(rootProject.file(if (vk261) "vulkan/resources261" else "vulkan/resources"))
+	val vkSet = if (vk261) dev else sourceSets["client"]
+	vkSet.java.srcDir(rootProject.file(if (vk261) "vulkan/java261" else "vulkan/java"))
+	vkSet.resources.srcDir(rootProject.file(if (vk261) "vulkan/resources261" else "vulkan/resources"))
 	// exactly the LWJGL the game ships (3.3.3 on 1.21.11, 3.4.1 on 26.1)
 	val lwjgl = if (vk261) "3.4.1" else "3.3.3"
 	dependencies {
 		for (module in listOf("lwjgl-vulkan", "lwjgl-shaderc", "lwjgl-vma")) {
-			"devImplementation"("org.lwjgl:$module:$lwjgl")
-			if (veloDev) {
+			(if (vk261) "devImplementation" else "clientImplementation")("org.lwjgl:$module:$lwjgl")
+			if (vulkanShips) {
 				"include"("org.lwjgl:$module:$lwjgl")
 			}
 		}
 		for (module in listOf("lwjgl-shaderc", "lwjgl-vma")) {
 			for (platform in listOf("natives-linux", "natives-windows")) {
-				"devRuntimeOnly"("org.lwjgl:$module:$lwjgl:$platform")
-				if (veloDev) {
+				(if (vk261) "devRuntimeOnly" else "clientRuntimeOnly")("org.lwjgl:$module:$lwjgl:$platform")
+				if (vulkanShips) {
 					"include"("org.lwjgl:$module:$lwjgl:$platform")
 				}
 			}
@@ -186,7 +189,7 @@ if (veloDev) {
 	tasks.named<JavaExec>("runClient") {
 		classpath(dev.output)
 		// Velo's Vulkan (1.21.11/26.1): its LWJGL modules are jar-in-jar in a dev jar, so a dev run needs them on the classpath
-		if (veloVulkan) {
+		if (sc.current.version == "26.1") {
 			classpath(configurations["devRuntimeClasspath"].filter { f ->
 				listOf("lwjgl-vulkan-", "lwjgl-shaderc-", "lwjgl-vma-").any { f.name.startsWith(it) } })
 		}
@@ -272,7 +275,7 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 	inputs.property("javaVersion", javaVersion)
 	// The dev build's own mixins (src/dev/resources/velo-dev.mixins.json) are only listed in a dev jar.
 	var devMixins = if (veloDev && rootProject.file("src/dev/resources/velo-dev.mixins.json").exists()) ",\n\t\t\"velo-dev.mixins.json\"" else ""
-	if (veloDev && (sc.current.version == "1.21.11" || sc.current.version == "26.1")) {
+	if (vulkanShips) {
 		devMixins += ",\n\t\t\"velo-vulkan.mixins.json\""
 	}
 	inputs.property("devMixins", devMixins)

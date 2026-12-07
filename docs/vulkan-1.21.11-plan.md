@@ -86,3 +86,12 @@ Owner's goal: fastest 1.21.11 client. Gate to beat on the benchmark scene (RTX 3
     pause, gfxstress, locker, postfx, rshift, modconfigs on the owner's profile (copy).
   - Tour/test copies of a real profile need its crosshairs/ folder too (a missing one hid the crosshair on GL and
     Vulkan alike; fixed in HudManager: vanilla's crosshair shows when nothing is equipped).
+- 2026-12-07: default on (owner). The renderer is in every 1.21.11 build and on without any flag; OpenGL instead, with the
+  reason logged and in velo-renderer-status.txt (RendererStatus.current() for telemetry): the player's own choice
+  (velo-renderer.txt: in-game Graphics API / launcher chip), macOS, OpenGL-only mods by id and any mod with direct GL
+  calls (vk/boot/VkModScan; checked and allowed: sodium 0.8.14+, immediatelyfast, trender, velo-client), integrated /
+  software / unlisted GPU, no Vulkan 1.3, earlier failure (client/util/VulkanState).
+  26.2/26.3: "Default" = Vulkan from the first start under the same GPU rule (AutoVulkan + VulkanDefault*Mixin).
+  Test switches: -Dvelo.vulkan.testFail=probe|start|lost|abort, -Dvelo.vulkan.anyGpu, -Dvelo.vulkan.ignoreMarker,
+  -Dvelo.vulkan=false. Headless harness: ~/.cache/velo-bench/rival/vk/{def,def262}.sh.
+  Never run on Windows hardware, AMD or Intel.

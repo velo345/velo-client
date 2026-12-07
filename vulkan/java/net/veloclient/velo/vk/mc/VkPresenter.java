@@ -126,9 +126,14 @@ final class VkPresenter {
 			VkPresentInfoKHR info = VkPresentInfoKHR.calloc(stack).sType$Default()
 					.pWaitSemaphores(stack.longs(rendered[image])).swapchainCount(1)
 					.pSwapchains(stack.longs(core.swapchain())).pImageIndices(stack.ints(image));
+			int result;
 			synchronized (core.presentLock) {
-				return vkQueuePresentKHR(core.presentQueue, info);
+				result = vkQueuePresentKHR(core.presentQueue, info);
 			}
+			if (result == -4) { // VK_ERROR_DEVICE_LOST
+				VkCore.onDeviceLost.run();
+			}
+			return result;
 		}
 	}
 
