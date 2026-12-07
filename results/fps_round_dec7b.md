@@ -132,3 +132,5 @@ None of these were measured as builds; they were ranked out.
 2. Default settings: RGSS, fancy clouds and entity shadows cost FPS next to a client that turns them off (26.2 plain
    flying 1737 as shipped, 1938 with the three off).
 3. The Auto preset on a fresh profile raises clouds from fast to fancy.
+
+Afterwards: quad order set to off by default (no measurable FPS gain); `-Dvelo.quadOrder=true` turns it on. This replaces `-Dvelo.noQuadOrder`.

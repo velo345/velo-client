@@ -12,11 +12,11 @@ import java.nio.ByteOrder;
  * <p>Planes are grouped per block and the groups sorted; inside a group the original order stays, so quads that share (or
  * nearly share) a plane - the grass side overlay, resource pack decals - are drawn in the same order as before. Only
  * opaque and cutout geometry in Sodium's own compact vertex format; translucent quads and shader mods' formats are left
- * alone. Off with -Dvelo.noQuadOrder=true or -Dvelo.turboOff=true.
+ * alone. Off by default (it saved a little GPU time but no measurable FPS); try it with -Dvelo.quadOrder=true.
  */
 public final class TerrainQuadOrder {
 
-	public static final boolean ON = !Boolean.getBoolean("velo.noQuadOrder") && !Boolean.getBoolean("velo.turboOff");
+	public static final boolean ON = Boolean.getBoolean("velo.quadOrder") && !Boolean.getBoolean("velo.turboOff");
 	/** Bytes per vertex of the format this reads (positions: 20 bits per axis, split over the first two ints). */
 	public static final int STRIDE = 20;
 	private static final int QUAD = STRIDE * 4;
