@@ -35,16 +35,20 @@ public abstract class TurboTerrainOrderMixin {
 	@Inject(method = "createMesh", at = @At("HEAD"), require = 0)
 	private void velo$nearestFirst(TerrainRenderPass pass, int visibleSlices, boolean forceUnassigned, boolean sliceReordering,
 			CallbackInfoReturnable<?> cir) {
-		if (!TerrainQuadOrder.ON || velo$orderFailed || forceUnassigned || pass.isTranslucent() || vertexType != ChunkMeshFormats.COMPACT
-				|| vertexType.getVertexFormat().getVertexSize() != TerrainQuadOrder.STRIDE) {
+		if (!TerrainQuadOrder.ON || velo$orderFailed || forceUnassigned || pass.isTranslucent() || vertexType != ChunkMeshFormats.COMPACT) {
 			return;
 		}
 		try {
 			var builder = ((ChunkBuildBuffers) (Object) this).get(pass);
 			for (int facing = 0; facing < 6; facing++) {
 				ChunkMeshBufferBuilder buffer = builder.getVertexBuffer(ModelQuadFacing.VALUES[facing]);
-				if (!buffer.isEmpty()) {
-					TerrainQuadOrder.order(buffer.slice(), buffer.count(), facing);
+				if (buffer.isEmpty()) {
+					continue;
+				}
+				var vertices = buffer.slice();
+				// another mod may have widened the vertex: leave those meshes as Sodium built them
+				if (vertices.remaining() == buffer.count() * TerrainQuadOrder.STRIDE) {
+					TerrainQuadOrder.order(vertices, buffer.count(), facing);
 				}
 			}
 		} catch (Throwable t) {
