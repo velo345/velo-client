@@ -2649,13 +2649,13 @@ function perfDetail(d, velov, pickVersion) {
 		card("Hottest methods", "Where the game thread was when sampled (waiting left out). Samples land at safe points, so a name can stand for the loop around it: trust the areas above first. @mod.name is code a mod put into a game method; 1.21.x method names are intermediary (method_123).", null, perfShares(d.hot, null, true))];
 }
 
-/** Anonymous reports from the game's first three sessions after each update: did a version start slower, run worse, eat more RAM? */
+/** Anonymous reports, one minute of play after each update: did a version start slower, run worse, eat more RAM? */
 RENDER.perf = async (root) => {
 	let days = 90, mc = "", os = "", backend = "", gpu = "", velov = "", capped = false;
 	const body = h("div");
 	const filters = h("div", { class: "row", style: "gap:10px;flex-wrap:wrap;margin-bottom:14px" });
 	const eaters = h("div", { class: "stack" });
-	root.append(card("Performance by version", "Median of every report from the first three game sessions after an update - green is better than the version before, red is worse. FPS leave out capped sessions (VSync, a reached FPS limit).", null, filters, body), eaters);
+	root.append(card("Performance by version", "Median of every report after an update - green is better than the version before, red is worse. FPS leave out capped sessions (VSync, a reached FPS limit).", null, filters, body), eaters);
 	const select = (label, options, value, onChange) => {
 		const el = h("select", { "aria-label": label }, h("option", { value: "" }, "All " + label), options.map((o) => h("option", { value: o, selected: o === value ? "" : null }, o)));
 		el.addEventListener("change", () => onChange(el.value));
