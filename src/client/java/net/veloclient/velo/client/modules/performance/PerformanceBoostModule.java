@@ -296,6 +296,10 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		*///?} else {
 		/*boolean inMenu = client.gui.screen() != null || !client.isWindowActive();
 		*///?}
+		if (newProfile && isEnabled()) {
+			newProfile = false;
+			applyNewProfileLook();
+		}
 		if (!isEnabled() || !preset.equals("Auto") || client.world == null || client.player == null || inMenu) {
 			autoFpsSum = 0;
 			autoSamples = 0;
@@ -433,6 +437,38 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	}
 
 	private boolean autoRestored;
+
+	/** Minecraft has never saved options in this game folder: a profile on its first start. */
+	private static boolean newProfile;
+
+	/** Called from client init, before Minecraft reads (and later saves) options.txt. */
+	public static void checkForNewProfile() {
+		java.nio.file.Path options = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("options.txt");
+		try {
+			// the game writes a "version:" line with every save; the launcher's starting values and none at all have none
+			newProfile = !java.nio.file.Files.exists(options)
+					|| java.nio.file.Files.readString(options, java.nio.charset.StandardCharsets.ISO_8859_1).lines().noneMatch(l -> l.startsWith("version:"));
+		} catch (java.io.IOException e) {
+			newProfile = false;
+		}
+	}
+
+	/**
+	 * A new profile's starting look: full vanilla graphics, with only the three settings that cost FPS for little to see
+	 * turned down (texture filtering, fancy clouds, entity shadows). Existing profiles are never touched.
+	 */
+	private void applyNewProfileLook() {
+		if (preset.equals("High Quality")) {
+			return;
+		}
+		GameOptions options = MinecraftClient.getInstance().options;
+		VideoOptions.setTextureFilteringOff();
+		options.getEntityShadows().setValue(false);
+		if (options.getCloudRenderMode().getValue() == CloudRenderMode.FANCY) {
+			options.getCloudRenderMode().setValue(CloudRenderMode.FAST);
+		}
+		VideoOptions.save();
+	}
 
 	private static java.nio.file.Path autoOwnFile() {
 		return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("auto-graphics-own.txt");
