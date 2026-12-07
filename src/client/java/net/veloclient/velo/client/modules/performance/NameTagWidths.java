@@ -15,6 +15,7 @@ public final class NameTagWidths {
 	private static final Object[] NAME = new Object[SIZE];
 	private static final Object[] FONT = new Object[SIZE];
 	private static final int[] WIDTH = new int[SIZE];
+	private static final int[] CONTEXT = new int[SIZE];
 
 	private NameTagWidths() {
 	}
@@ -35,7 +36,7 @@ public final class NameTagWidths {
 			return -1;
 		}
 		int i = slot(name);
-		return NAME[i] == name && FONT[i] == font ? WIDTH[i] : -1;
+		return NAME[i] == name && FONT[i] == font && CONTEXT[i] == net.veloclient.velo.client.gui.VeloFonts.contextKey() ? WIDTH[i] : -1;
 	}
 
 	public static void put(Object font, Object name, int width) {
@@ -46,6 +47,7 @@ public final class NameTagWidths {
 		NAME[i] = name;
 		FONT[i] = font;
 		WIDTH[i] = width;
+		CONTEXT[i] = net.veloclient.velo.client.gui.VeloFonts.contextKey();
 	}
 
 	/** Fonts reloaded: widths may differ now. */

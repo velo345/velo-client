@@ -27,6 +27,8 @@ public final class FontStringMemo {
 	private static final String[] W_KEY = new String[SIZE];
 	private static final Object[] W_FONT = new Object[SIZE];
 	private static final int[] W_VALUE = new int[SIZE];
+	/** {@code VeloFonts.contextKey()} the width was measured under. */
+	private static final int[] W_CONTEXT = new int[SIZE];
 	private static final long[] W_USED = new long[SIZE];
 	private static long clock;
 
@@ -81,11 +83,12 @@ public final class FontStringMemo {
 		}
 		int a = slot(s);
 		int b = a ^ 1;
-		if (W_FONT[a] == font && s.equals(W_KEY[a])) {
+		int context = net.veloclient.velo.client.gui.VeloFonts.contextKey();
+		if (W_FONT[a] == font && W_CONTEXT[a] == context && s.equals(W_KEY[a])) {
 			W_USED[a] = ++clock;
 			return W_VALUE[a];
 		}
-		if (W_FONT[b] == font && s.equals(W_KEY[b])) {
+		if (W_FONT[b] == font && W_CONTEXT[b] == context && s.equals(W_KEY[b])) {
 			W_USED[b] = ++clock;
 			return W_VALUE[b];
 		}
@@ -101,6 +104,7 @@ public final class FontStringMemo {
 		W_KEY[slot] = s;
 		W_FONT[slot] = font;
 		W_VALUE[slot] = width;
+		W_CONTEXT[slot] = net.veloclient.velo.client.gui.VeloFonts.contextKey();
 		W_USED[slot] = ++clock;
 	}
 
