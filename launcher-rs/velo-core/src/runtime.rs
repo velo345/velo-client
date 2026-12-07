@@ -46,18 +46,30 @@ fn runtime_binary(dir: &Path) -> PathBuf {
 }
 
 /// The launcher's own Java runs every version at least as new, unless a mod wants exactly the version's own.
+/// False for the trimmed runtime of the first native installs (updates never replace the runtime).
+fn complete(java_home: &Path) -> bool {
+    let release = std::fs::read_to_string(java_home.join("release")).unwrap_or_default();
+    release
+        .lines()
+        .find_map(|l| l.strip_prefix("MODULES="))
+        .is_none_or(|m| ["java.compiler", "jdk.naming.dns"].iter().all(|need| m.trim_matches('"').split(' ').any(|have| have == *need)))
+}
+
 pub fn for_version(env: &Env, version: &Value, listener: &dyn Listener, exact: bool) -> Result<JavaRuntime> {
     let required = required_feature(version);
     let own = env.java_feature;
     let own_binary = env.java_home.join("bin").join(java_name(Os::current()));
-    if own_binary.exists() && (own == required || own > required && !exact) {
+    let whole = complete(&env.java_home);
+    if own_binary.exists() && whole && (own == required || own > required && !exact) {
         return Ok(JavaRuntime { binary: own_binary, feature: own, bundled: true });
     }
-    if exact && own > required {
+    if !whole {
+        log::info("The launcher's Java is missing modules the game needs - using Mojang's runtime");
+    } else if exact && own > required {
         log::info(format!("A mod needs exactly Java {required} - using Mojang's runtime instead of the launcher's Java {own}"));
     }
     let component = version["javaVersion"]["component"].as_str().unwrap_or("java-runtime-delta").to_string();
-    log::info(format!("Launcher ships Java {own} but this version needs Java {required} - using Mojang's {component}"));
+    log::info(format!("Using Mojang's {component} (Java {required}, the launcher has Java {own})"));
     let dir = env.shared_root.join("runtimes").join(&component);
     let binary = runtime_binary(&dir);
     if dir.join(COMPLETE).exists() && binary.exists() {
@@ -212,6 +224,18 @@ fn dump_base_in_background(java: &Path, base: &Path, compact_headers: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trimmed_runtime_is_not_used_for_the_game() {
+        let dir = std::env::temp_dir().join(format!("velo-release-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("release"), "JAVA_VERSION=\"25\"\nMODULES=\"java.base java.xml jdk.unsupported\"\n").unwrap();
+        assert!(!complete(&dir));
+        std::fs::write(dir.join("release"), "MODULES=\"java.base java.compiler jdk.naming.dns\"\n").unwrap();
+        assert!(complete(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(complete(&dir), "no release file: as before");
+    }
 
     #[test]
     fn the_java_binary_per_system() {

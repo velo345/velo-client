@@ -9,7 +9,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use velo_core::graphics;
+use velo_core::{graphics, meta};
 use velo_core::modinfo::{self, ModInfo, Problem};
 
 /// Fabric API and its modules are put in by the launcher for every profile; Velo's own jars too.
@@ -186,13 +186,28 @@ pub fn check(ctx: &Context, snapshot: &Snapshot) -> Vec<Issue> {
                         format!("Minecraft {mc} runs on Java {}.", snapshot.java_major),
                         vec![fix(&format!("Update {name}"), None, update(true)), off(m)],
                     )),
-                    "fabricloader" | "fabric-loader" => issues.push(issue(
-                        format!("wrong-loader-version:{mod_id}"),
-                        Severity::Crash,
-                        format!("{name} needs Fabric Loader {want}"),
-                        format!("Velo uses Fabric Loader {} - this version of the mod expects another one.", snapshot.loader_version),
-                        vec![fix(&format!("Update {name}"), None, update(true)), off(m)],
-                    )),
+                    "fabricloader" | "fabric-loader" => {
+                        // The loader isn't a file in mods/: a newer one is the fix, not losing the mod.
+                        let mut fixes = Vec::new();
+                        if let Some(v) = newer_loader(requirement, &snapshot.loader_version) {
+                            fixes.push(fix(
+                                &format!("Use Fabric Loader {v}"),
+                                Some(&format!("Instead of {} - only for this profile", snapshot.loader_version)),
+                                Action::SetLoader { version: Some(v) },
+                            ));
+                        }
+                        // without a loader that fits, a mod with no other build can only be turned off
+                        let or_off = fixes.is_empty();
+                        fixes.push(fix(&format!("Update {name}"), None, update(or_off)));
+                        fixes.push(off(m));
+                        issues.push(issue(
+                            format!("wrong-loader-version:{mod_id}"),
+                            Severity::Crash,
+                            format!("{name} needs Fabric Loader {want}"),
+                            format!("This profile runs Fabric Loader {} - this version of the mod expects another one.", snapshot.loader_version),
+                            fixes,
+                        ));
+                    }
                     _ => {
                         let dep_mod = snapshot.enabled_by_id(id);
                         let dep_name = dep_mod.map_or_else(|| id.clone(), |d| d.display_name());
@@ -494,6 +509,15 @@ pub fn describe(requirement: &Value) -> String {
         return format!("{v} or newer");
     }
     r.strip_prefix(['~', '^']).unwrap_or(r).to_string()
+}
+
+/// The oldest loader the requirement names that is newer than the profile's and satisfies it.
+fn newer_loader(requirement: &Value, current: &str) -> Option<String> {
+    re!(r"\d+\.\d+(?:\.\d+)*")
+        .find_iter(&requirement.to_string())
+        .map(|v| v.as_str().to_string())
+        .filter(|v| meta::compare_loader(v, current).is_gt() && matches_element(Some(requirement), Some(v)))
+        .min_by(|a, b| meta::compare_loader(a, b))
 }
 
 /// "cloth-config" -> "Cloth Config".

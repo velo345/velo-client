@@ -229,8 +229,10 @@ if [ $runtime = 1 ] && [ -n "$java_home" ] && [ -x "$java_home/bin/jlink" ]; the
 	rm -rf "$install"; mkdir -p "$install"
 	cp -R "$stage/." "$install/"
 	runtime_dir=$install/runtime; [ $mac = 1 ] && runtime_dir=$install/$app_name.app/Contents/Resources/runtime
-	# what Minecraft 1.8.9 - 26.x need besides java.base; the Java launcher's jpackage runtime has the same modules
-	"$java_home/bin/jlink" --add-modules java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.prefs,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.management \
+	# every module of the JDK, as the Java launcher's runtime had: mods and Minecraft need more than they say
+	# (a trimmed list left out java.compiler for mixins and jdk.naming.dns for servers' SRV addresses)
+	modules=$("$java_home/bin/java" --list-modules | tr -d '\r' | sed 's/@.*//' | grep -v '^javafx' | paste -sd, -)
+	"$java_home/bin/jlink" --add-modules "$modules" \
 		--strip-debug --no-header-files --no-man-pages --output "$runtime_dir"
 	signed=0
 	if [ $mac = 1 ]; then sign_bundle "$install/$app_name.app"; fi

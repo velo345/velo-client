@@ -96,6 +96,14 @@ fn apply(ctx: &Context, instance: &mut Instance, action: &Action) -> Result<()> 
         Action::SetOption { option, value } => set_option(&game_dir, option, value)?,
         Action::SetLoader { version } => {
             let game = GameVersion::by_id(mc(instance)).map_err(|_| anyhow!("Unsupported Minecraft version: {}", mc(instance)))?;
+            // a mod can name a loader that was never released: don't leave the profile unable to start
+            if let Some(v) = version.as_deref().filter(|v| *v != game.fabric_loader) {
+                if let Ok(builds) = meta::available_loaders(game.id) {
+                    if !builds.is_empty() && !builds.iter().any(|b| b.version == v) {
+                        return Err(anyhow!("There is no Fabric Loader {v} for Minecraft {}.", game.id));
+                    }
+                }
+            }
             meta::set_loader(env, &id, &game, version.as_deref())?;
         }
     }

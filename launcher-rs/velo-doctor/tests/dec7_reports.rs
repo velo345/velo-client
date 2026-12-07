@@ -1,0 +1,80 @@
+//! Reports of 2026-12-07. Modrinth and Velo's server are stubs, no network.
+
+use serde_json::{json, Value};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use velo_core::env::Env;
+use velo_core::instance::Instance;
+use velo_core::memory::Machine;
+use velo_core::modrinth::{Project, ProjectVersion, SearchHit};
+use velo_doctor::*;
+
+struct NoModrinth;
+
+impl Modrinth for NoModrinth {
+    fn project(&self, _id: &str) -> Option<Project> {
+        None
+    }
+    fn search(&self, _q: &str, _k: &str, _g: &str, _s: &str, _o: usize, _l: usize) -> anyhow::Result<Vec<SearchHit>> {
+        Ok(Vec::new())
+    }
+    fn versions(&self, _project: &str, _game: &str, _kind: &str) -> anyhow::Result<Vec<ProjectVersion>> {
+        Ok(Vec::new())
+    }
+    fn version(&self, _id: &str) -> Option<ProjectVersion> {
+        None
+    }
+    fn version_by_sha1(&self, _sha1: &str) -> Option<ProjectVersion> {
+        None
+    }
+    fn download(&self, _env: &Env, _url: &str, _dest: &Path, _sha1: Option<&str>, _size: i64) -> anyhow::Result<()> {
+        anyhow::bail!("no downloads in tests")
+    }
+}
+
+fn jar(path: &Path, meta: Value) {
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+    zip.write_all(meta.to_string().as_bytes()).unwrap();
+    zip.finish().unwrap();
+}
+
+fn setup(name: &str, mc: &str, mods: &[(&str, &str, &str)]) -> (Context, Instance) {
+    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("dec7").join(name);
+    let _ = std::fs::remove_dir_all(&home);
+    let env = Arc::new(Env {
+        app_version: "1.6.2".into(),
+        dev: true,
+        root: home.join(".velo-client-dev"),
+        shared_root: home.join(".velo-client"),
+        resources: home.join("resources"),
+        java_home: PathBuf::from("/nonexistent"),
+        java_feature: 25,
+    });
+    let instance = Instance { id: Some("p".into()), name: Some("Velo Client".into()), mc_version: Some(mc.into()), ..Default::default() };
+    let dir = env.mods_dir("p");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (file, id, title) in mods {
+        jar(&dir.join(file), json!({"schemaVersion": 1, "id": id, "name": title, "version": "1.0.0"}));
+    }
+    let mut ctx = Context::new(env);
+    ctx.machine = Arc::new(|| Machine { total_mb: 8078, available_mb: 2738 });
+    ctx.modrinth = Arc::new(NoModrinth);
+    ctx.server = Arc::new(Server::default);
+    (ctx, instance)
+}
+
+fn labels(d: &Diagnosis, id: &str) -> Vec<String> {
+    d.issues.iter().find(|i| i.id == id).map(|i| i.fixes.iter().map(|f| f.label.clone()).collect()).unwrap_or_default()
+}
+
+/// Owner 2026-12-07: a player's own mod asked for a newer Fabric Loader and Doctor only offered to turn it off.
+#[test]
+fn a_mod_needing_a_newer_loader_gets_the_loader() {
+    let (ctx, instance) = setup("loader", "1.21.11", &[]);
+    let dir = ctx.env.mods_dir("p");
+    jar(&dir.join("mine.jar"), json!({"schemaVersion": 1, "id": "mine", "name": "Mine", "version": "1.0.0", "depends": {"fabricloader": ">=0.20.1"}}));
+    let d = check(&ctx, &instance).unwrap();
+    assert_eq!(labels(&d, "wrong-loader-version:mine"), ["Use Fabric Loader 0.20.1", "Update Mine", "Turn Mine off"]);
+}
