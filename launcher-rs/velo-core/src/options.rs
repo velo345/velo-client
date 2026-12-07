@@ -40,8 +40,9 @@ pub fn set_line(file: &Path, key: &str, line: &str) -> io::Result<()> {
     write_lines(file, &all)
 }
 
-/// A new profile starts with unlimited FPS and VSync off.
-pub fn first_run(env: &Env, id: &str) {
+/// A new profile starts with unlimited FPS and VSync off; on the old versions (their own mod, which doesn't touch
+/// video settings) also with fast clouds and no entity shadows. Newer versions get that look from the mod.
+pub fn first_run(env: &Env, id: &str, old_version: bool) {
     let marker = env.instance_dir(id).join("velo-first-run-options.done");
     if marker.exists() {
         return;
@@ -53,6 +54,14 @@ pub fn first_run(env: &Env, id: &str) {
             all.push("maxFps:260".into());
             if !all.iter().any(|l| l.starts_with("enableVsync:")) {
                 all.push("enableVsync:false".into());
+            }
+            if old_version {
+                for line in ["renderClouds:fast", "entityShadows:false"] {
+                    let key = &line[..=line.find(':').unwrap_or(0)];
+                    if !all.iter().any(|l| l.starts_with(key)) {
+                        all.push(line.into());
+                    }
+                }
             }
             write_lines(&file, &all)?;
             log::info("New profile: unlimited FPS and VSync off as starting video settings");

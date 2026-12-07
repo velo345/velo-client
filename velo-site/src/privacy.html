@@ -23,7 +23,7 @@
   <ul>
     <li>No advertising trackers, no analytics, no cookies on this website. Fonts, scripts and images come from our own server.</li>
     <li>Our servers are in Germany. We never see your Microsoft password or Minecraft access token.</li>
-    <li>The game's offline features (modules, HUD, settings, profiles) run on your computer and send us nothing.</li>
+    <li>The game's offline features (modules, HUD, settings, profiles) run on your computer. The one thing the game sends on its own is an anonymous <a href="#perf">performance report</a> after an update, which you can turn off.</li>
     <li>The online features (friends, cosmetics, Store, rewards) need your Minecraft UUID and name, and you can switch them off.</li>
   </ul>
 
@@ -54,6 +54,17 @@
     <li><strong>Security:</strong> IP addresses and request times for rate limiting and abuse prevention (legitimate interest, Art. 6(1)(f) GDPR), kept in memory and in the 14-day server logs.</li>
   </ul>
 
+  <h3 id="perf">Performance reports</h3>
+  <p>To find out what makes the game slow and whether an update made it better or worse, the game sends us a performance report in the first three sessions after Velo was updated (one per session, after about five minutes of play). This is separate from the Velo Network: switching the network off does not stop it. A report contains:</p>
+  <ul>
+    <li>a random ID made for this installation (not linked to your Minecraft account), the Velo and Minecraft versions;</li>
+    <li>operating system, processor and graphics card model, graphics driver, number of cores, memory, Java memory settings and the Java garbage collector;</li>
+    <li>start-up time, frame rate and stutter figures, garbage collection pauses, and which parts of the game, which mods and which Velo modules the processor time went into (counts and code names only);</li>
+    <li>the graphics interface in use (OpenGL or Vulkan) and why, video settings such as resolution and view distance, whether shaders are on, how many entities, particles and chunks were around you, and whether you played alone or on a server;</li>
+    <li>the IDs and versions of your installed mods and the IDs of your enabled Velo modules.</li>
+  </ul>
+  <p>It never contains your name or UUID, a server address, a world name, chat, file paths or anything shown on screen. Your IP address is used only to limit how often reports can be sent and is not stored with them. We rely on our legitimate interest in improving the client (Art. 6(1)(f) GDPR) and delete reports after one year. To turn it off, add <code>-Dvelo.noTelemetry=true</code> to the Java arguments in your launcher.</p>
+
   <h2 id="p5">5. Payments (Tebex)</h2>
   <p>Coin packs and Velo+ are sold by Tebex Limited, 202 Hamilton House, 1 Temple Avenue, London, EC4Y 0HA, United Kingdom, as reseller and merchant of record. The checkout opens on Tebex's website; Tebex processes your payment and billing data under its own <a href="https://www.tebex.io/legal/privacy" rel="noopener">privacy policy</a> - we never see card or bank details. Tebex sends us the order number, transaction ID, product, amount, currency and status (paid, refunded, disputed) so we can credit your coins or Velo+ and reverse them after a refund (Art. 6(1)(b) and (c) GDPR). The United Kingdom has an EU adequacy decision.</p>
 
@@ -78,6 +89,7 @@
   <ul>
     <li>Web server logs: up to 14 days. Backups: 14 days.</li>
     <li>Velo Network account data (friends, messages, cosmetics, coins, statistics): while you use the Velo Network; on request we delete it.</li>
+    <li>Performance reports: one year.</li>
     <li>Records of purchases and payments: as long as tax and commercial law require (usually up to 10 years under German law, Art. 6(1)(c) GDPR).</li>
     <li>Website sign-in: up to 7 days, or until you sign out.</li>
     <li>Party voice: the last 60 seconds in memory only; a voice clip attached to a report until the report is handled, at most 30 days.</li>

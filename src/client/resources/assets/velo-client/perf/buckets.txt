@@ -1,0 +1,116 @@
+# What a render-thread stack frame counts as in the performance report (PerfSampler).
+# "<bucket> <class name prefix>": the longest matching prefix wins; the frame closest to the top of the stack that
+# matches any prefix decides. net.minecraft. is left off. Yarn names (1.21.x) and Mojang names (26.x) side by side.
+# "<bucket> @<method>": a native wait or present call anywhere near the top of the stack.
+# This is a resource, not Java, so that the version replacements never rewrite these names.
+
+# waiting for the graphics card / the screen
+gpu-wait @glfwSwapBuffers
+gpu-wait @nglfwSwapBuffers
+gpu-wait @SDL_GL_SwapWindow
+gpu-wait @nSDL_GL_SwapWindow
+gpu-wait @vkQueuePresentKHR
+gpu-wait @nvkQueuePresentKHR
+gpu-wait @vkAcquireNextImageKHR
+gpu-wait @nvkAcquireNextImageKHR
+gpu-wait @vkWaitForFences
+gpu-wait @nvkWaitForFences
+gpu-wait @vkWaitSemaphores
+gpu-wait @nvkWaitSemaphores
+gpu-wait @vkWaitSemaphoresKHR
+gpu-wait @nvkWaitSemaphoresKHR
+gpu-wait @vkQueueWaitIdle
+gpu-wait @vkDeviceWaitIdle
+gpu-wait @glClientWaitSync
+gpu-wait @nglClientWaitSync
+gpu-wait @glFinish
+driver-submit @nvkQueueSubmit
+driver-submit @vkQueueSubmit
+driver-submit @nvkQueueSubmit2
+driver-submit @vkQueueSubmit2
+driver-submit @nvkQueueSubmit2KHR
+driver-submit @vkQueueSubmit2KHR
+driver-submit @glFlush
+window-events @glfwPollEvents
+window-events @SDL_PollEvent
+window-events @nSDL_PollEvent
+window-events @SDL_PumpEvents
+frame-limit @glfwWaitEventsTimeout
+frame-limit @SDL_WaitEventTimeout
+frame-limit @SDL_DelayNS
+frame-limit @SDL_DelayPrecise
+
+# world
+terrain client.render.WorldRenderer
+terrain client.renderer.LevelRenderer
+terrain client.renderer.chunk.ChunkSectionsToRender
+terrain client.renderer.SectionOcclusionGraph
+terrain net.caffeinemc.mods.sodium.client.render.chunk.
+chunk-upload client.render.chunk.
+chunk-upload client.renderer.chunk.
+chunk-upload net.caffeinemc.mods.sodium.client.render.chunk.region.
+chunk-upload net.caffeinemc.mods.sodium.client.render.chunk.compile.
+chunk-upload net.caffeinemc.mods.sodium.client.gl.arena.
+chunk-upload net.caffeinemc.mods.sodium.client.gl.device.
+sky-weather client.render.SkyRendering
+sky-weather client.render.CloudRenderer
+sky-weather client.render.WeatherRendering
+sky-weather client.renderer.SkyRenderer
+sky-weather client.renderer.CloudRenderer
+sky-weather client.renderer.WeatherEffectRenderer
+lighting client.render.LightmapTextureManager
+lighting client.renderer.Lightmap
+lighting world.chunk.light.
+lighting world.level.lighting.
+
+# entities, block entities, particles
+entities client.render.entity.
+entities client.renderer.entity.
+entities client.render.command.ModelCommandRenderer
+entities client.render.command.ModelPartCommandRenderer
+entities client.renderer.feature.ModelFeatureRenderer
+entities client.renderer.feature.ShadowFeatureRenderer
+entities client.render.command.ShadowPiecesCommandRenderer
+block-entities client.render.block.entity.
+block-entities client.renderer.blockentity.
+block-displays client.render.command.FallingBlockCommandRenderer
+block-displays client.renderer.feature.MovingBlockFeatureRenderer
+block-displays client.renderer.feature.BlockModelFeatureRenderer
+items client.render.command.ItemCommandRenderer
+items client.renderer.feature.ItemFeatureRenderer
+items client.render.item.
+items client.renderer.item.
+hand client.render.item.HeldItemRenderer
+hand client.renderer.ItemInHandRenderer
+particles client.particle.
+particles client.renderer.feature.QuadParticleFeatureRenderer
+particles client.renderer.feature.ParticleFeatureRenderer
+
+# on screen
+text client.font.
+text client.gui.Font
+text client.gui.font.
+text client.render.command.TextCommandRenderer
+text client.render.command.LabelCommandRenderer
+text client.renderer.feature.TextFeatureRenderer
+text client.renderer.feature.NameTagFeatureRenderer
+hud client.gui.
+post-effects client.gl.PostEffectProcessor
+post-effects client.renderer.PostChain
+post-effects client.renderer.PostPass
+
+# the rest of drawing a frame (only when nothing above it on the stack says more)
+frame-other client.render.GameRenderer
+frame-other client.renderer.GameRenderer
+frame-other client.MinecraftClient
+frame-other client.Minecraft
+
+# sound and network on the render thread
+network network.
+sound client.sound.
+sound client.sounds.
+
+# Velo's own parts
+hud net.veloclient.velo.client.hud.
+hud net.veloclient.velo.client.gui.
+cosmetics net.veloclient.velo.client.cosmetics.
