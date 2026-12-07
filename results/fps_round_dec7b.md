@@ -121,7 +121,7 @@ None of these were measured as builds; they were ranked out.
 
 - Skipping redundant framebuffer binds on OpenGL: the cost in the profile looks like deferred driver work that would
   move to the next call.
-- Occlusion culling from earlier-frame depth: large, risk of pop-in, little to gain in open scenes.
+- Occlusion culling from earlier-frame depth: ranked out here, built in the follow-up below.
 - Indirect draws and a persistent upload ring: expected gain small on this GPU.
 - Held item meshes on the GPU for 1.21.11, and skipping back-facing item quads: a few percent of CPU at best.
 - The crowded-spawn CPU list: Velo already leads those scenes by 12 % or more.
@@ -134,3 +134,32 @@ None of these were measured as builds; they were ranked out.
 3. The Auto preset on a fresh profile raises clouds from fast to fancy.
 
 Afterwards: quad order set to off by default (no measurable FPS gain); `-Dvelo.quadOrder=true` turns it on. This replaces `-Dvelo.noQuadOrder`.
+
+## Follow-up: hidden section culling (26.2 with Sodium, on)
+
+Opaque terrain depth is reduced to near/far tiles, read back without waiting and tested on a worker thread.
+Sections that were covered from (nearly) the same eye position are left out. Off: `-Dvelo.noOcclusion`, the Turbo
+master switch, shaders and shader packs, a second terrain camera, Distant Horizons, VulkanMod.
+
+RTX 3060, 320x180 headless, Vulkan.
+
+| Scene | Off | On |
+|---|---|---|
+| Crowd, flying, in-run A/B (frame ms, two runs) | 0.553 / 0.579 | 0.492 / 0.507 |
+| Crowd, standing, in-run A/B | 1.307 / 1.277 | 1.274 / 1.229 |
+| Plain, flying, in-run A/B | 0.551 / 0.571 | 0.490 / 0.512 |
+| Plain, standing, in-run A/B | 0.654 / 0.661 | 0.627 / 0.647 |
+| Plain, terrain GPU time flying (us, two runs each) | 359 / 359 | 298 / 296 |
+| Plain, flying FPS, as shipped | 1789 / 1740 | 1914 / 1914 |
+
+Against the rival client, 26.2 plain. As shipped, flying: 1914 to its 1958. Equal settings, flying: 2104 to its 1944
+to 1962 (two of its versions); standing: 1674 to its 1094 (newer version). The rival figures come from earlier runs the
+same day, not from the same batch.
+
+Checks: still picture on/off differs only in the clouds; a 460 degree per second turn showed no holes; a jump to the
+Nether and back ran clean; OpenGL hid the same share. An audit that re-tests every left-out section against the next
+picture, without the safety margins, missed 5 of 1,293,784 (turning) and 1 of 1,279,603 (flying). Those were not
+traced, so a one-picture pop is possible. The audit uses the same test code as the decision itself.
+
+Not covered: 26.3, 26.1, 1.21.x, Velo's own Vulkan renderer, AMD, Intel, Windows. A Sodium update that moves the
+hooked methods turns the feature off without a message.
