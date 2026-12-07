@@ -141,7 +141,7 @@ Opaque terrain depth is reduced to near/far tiles, read back without waiting and
 Sections that were covered from (nearly) the same eye position are left out. Off: `-Dvelo.noOcclusion`, the Turbo
 master switch, shaders and shader packs, a second terrain camera, Distant Horizons, VulkanMod.
 
-RTX 3060, 320x180 headless, Vulkan.
+RTX 3060, 1920x1080 headless, Vulkan.
 
 | Scene | Off | On |
 |---|---|---|
@@ -163,3 +163,25 @@ traced, so a one-picture pop is possible. The audit uses the same test code as t
 
 Not covered: 26.3, 26.1, 1.21.x, Velo's own Vulkan renderer, AMD, Intel, Windows. A Sodium update that moves the
 hooked methods turns the feature off without a message.
+
+## Real release install walk (26.2 plain)
+
+v1.6.2 as a new user gets it (its jar, mods and JVM flags, fresh profile), 1920x1080. FPS average / 1 % / 0.1 % low,
+single runs. * = other load on the machine during that phase.
+
+| step | standing | flying |
+|---|---|---|
+| 1.6.2, first start (OpenGL) | 604 / 247 / 154 | 1187 / 339 / 190 |
+| 1.6.2, second start (Vulkan) | 907 / 360 / 243 | 1613 / 319 / 157 * |
+| current build, second start, ZGC | 1537 / 471 / 346 | 1520 / 111 / 39 * |
+| current build, second start, G1 | 1574 / 462 / 213 | 2003 / 428 / 195 * |
+
+Causes found: the first session ran OpenGL, and 1.6.2 raised the video settings of fresh installs (both addressed on
+merge-dec1). The ZGC line is one loaded sample, not a finding. No crowd walk, no rival fresh-install numbers.
+
+## Other versions
+
+- Terrain shader skip: now also vanilla terrain on 26.3 (run without Sodium). 1.21.1 to 1.21.10 have no RGSS filtering.
+- Hidden section culling: 26.2 only. 26.3 draws terrain and entities in one render pass, and using entity depth as
+  cover would hide sections wrongly. 26.1 and 1.21.x need another depth format and depth direction. Open.
+
