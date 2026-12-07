@@ -82,6 +82,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		}
 		// A Cloud Sync restore waiting for this start goes in before anything reads its settings.
 		net.veloclient.velo.client.cloud.CloudSync.applyPendingAtStartup();
+		net.veloclient.velo.client.modules.performance.PerformanceBoostModule.checkForNewProfile(); // before anything writes options.txt
 		// 26.2+: Vulkan is the default on dedicated GPUs (VulkanDefault*Mixin); here only a forced OpenGL is given back.
 		net.veloclient.velo.client.modules.performance.AutoVulkan.beforeOptionsLoad();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(

@@ -288,7 +288,7 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
     }
     jvm.extend(runtime::cds_args(env, &java, id, java.feature >= 25));
     jvm.push("-Djava.net.preferIPv4Addresses=true".into());
-    options::first_run(env, id); // first: the two below can create options.txt
+    options::first_run(env, id, version.ornithe); // first: the two below can create options.txt
     graphics::apply_pending(env, id);
     if graphics::own_renderer(env, version.id) && graphics::effective(env, id, version.id) == graphics::VULKAN {
         jvm.push("-Dvelo.vulkan=true".into());
