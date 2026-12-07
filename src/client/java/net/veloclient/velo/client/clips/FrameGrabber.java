@@ -32,13 +32,30 @@ final class FrameGrabber {
 	}
 
 	/**
-	 * VulkanMod reads frames back top row first and as BGRA (vanilla: bottom row first, RGBA) - clips came out upside
-	 * down with red and blue swapped (bug report 2026-11-20, macOS + VulkanMod). Turned into vanilla's layout here, so
-	 * every consumer (Clips, Clips Pro, Rewind export) stays the same.
+	 * VulkanMod reads frames back top row first and usually as BGRA (vanilla: bottom row first, RGBA) - clips came out
+	 * upside down with red and blue swapped (bug report 2026-11-20, macOS + VulkanMod). Turned into vanilla's layout
+	 * here, so every consumer (Clips, Clips Pro, Rewind export) stays the same.
 	 */
 	private static final boolean VULKANMOD = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod");
 
-	private static void normalizeVulkanMod(ByteBuffer src, ByteBuffer dest, int w, int h, int bytes) {
+	private static int loggedFormat = -1;
+
+	/** VulkanMod's own screenshot swaps red and blue only for a BGRA image (VkFormat 44 / 50), so the same here. */
+	private static boolean vulkanModBgra(Object texture) {
+		try {
+			Object image = texture.getClass().getMethod("getVulkanImage").invoke(texture);
+			int format = image.getClass().getField("format").getInt(image);
+			if (format != loggedFormat) {
+				loggedFormat = format;
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] clip frames from VulkanMod: image format {}", format);
+			}
+			return format == 44 || format == 50;
+		} catch (Throwable t) {
+			return true;
+		}
+	}
+
+	private static void normalizeVulkanMod(ByteBuffer src, ByteBuffer dest, int w, int h, int bytes, boolean bgra) {
 		int stride = w * 4;
 		int rows = Math.min(h, Math.min(bytes, src.remaining()) / stride);
 		java.nio.IntBuffer in = src.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
@@ -46,7 +63,7 @@ final class FrameGrabber {
 		int[] row = new int[w];
 		for (int y = 0; y < rows; y++) {
 			in.get(y * w, row, 0, w);
-			for (int x = 0; x < w; x++) {
+			for (int x = 0; bgra && x < w; x++) {
 				int v = row[x];
 				row[x] = v & 0xFF00FF00 | (v >>> 16) & 0xFF | (v & 0xFF) << 16;
 			}
@@ -255,6 +272,7 @@ final class FrameGrabber {
 		final int w = width;
 		final int h = height;
 		GpuBuffer buffer = acquireGpu(bytes);
+		final boolean bgra = VULKANMOD && vulkanModBgra(texture);
 		encoder.copyTextureToBuffer(texture, buffer, 0, () -> {
 			// Mapped here (render thread); the copy out of the mapping - several MB per captured frame from uncached
 			// readback memory, 5-7% of the render thread with Clips on - runs on the copier thread. Unmapping and handing
@@ -272,7 +290,7 @@ final class FrameGrabber {
 					try {
 						dest.clear();
 						if (VULKANMOD) {
-							normalizeVulkanMod(src, dest, w, h, bytes);
+							normalizeVulkanMod(src, dest, w, h, bytes, bgra);
 						} else {
 							dest.put(0, src, 0, Math.min(bytes, src.remaining()));
 						}
