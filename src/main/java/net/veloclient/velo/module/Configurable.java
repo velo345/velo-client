@@ -22,4 +22,13 @@ public interface Configurable {
 	default boolean persistField(String label) {
 		return true;
 	}
+
+	/**
+	 * False for a field that shows one of the game's own settings. The game keeps those itself, so a start must not put
+	 * the profile's older copy over what the player changed since (in Minecraft's or Sodium's screens). A profile the
+	 * player picks still applies it.
+	 */
+	default boolean restoreAtStart(String label) {
+		return true;
+	}
 }

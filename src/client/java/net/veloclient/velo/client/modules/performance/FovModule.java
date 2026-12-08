@@ -36,8 +36,8 @@ public final class FovModule extends AbstractModule implements Configurable {
 	private static FovModule instance;
 
 	/**
-	 * Sets the field of view everywhere it's kept: Minecraft's option and this module's own value (which the profile saves
-	 * and puts back on every start - the setup guide's FOV only changed the option, and the old value came back).
+	 * Sets the field of view everywhere it's kept: Minecraft's option and this module's own value (which is put on again
+	 * whenever the module is turned on).
 	 */
 	public static void setFieldOfView(int fov) {
 		int v = Math.max(30, Math.min(110, fov));
@@ -71,6 +71,12 @@ public final class FovModule extends AbstractModule implements Configurable {
 			options.getDamageTiltStrength().setValue(savedDamageTilt);
 			savedFovScale = -1;
 		}
+	}
+
+	/** The field of view is Minecraft's own setting; the effect sliders are this module's. */
+	@Override
+	public boolean restoreAtStart(String label) {
+		return PerformanceBoostModule.freshGameFolder || !label.equals("Field of View");
 	}
 
 	@Override

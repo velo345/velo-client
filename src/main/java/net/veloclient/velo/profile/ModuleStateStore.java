@@ -44,6 +44,17 @@ public final class ModuleStateStore {
 	private ModuleStateStore() {
 	}
 
+	/** True while the saved profile is put back as the game starts. */
+	private static boolean startingUp;
+
+	public static boolean startingUp() {
+		return startingUp;
+	}
+
+	public static void startingUp(boolean value) {
+		startingUp = value;
+	}
+
 	public static Map<String, ModuleSnapshot> captureAll() {
 		Map<String, ModuleSnapshot> result = new LinkedHashMap<>();
 		for (Module module : ModuleRegistry.all()) {
@@ -186,7 +197,7 @@ public final class ModuleStateStore {
 			}
 			if (module instanceof Configurable configurable) {
 				for (ConfigField field : configurable.configFields()) {
-					if (!configurable.persistField(field.label())) {
+					if (!configurable.persistField(field.label()) || startingUp && !configurable.restoreAtStart(field.label())) {
 						continue;
 					}
 					Object value = saved.fields().get(field.label());

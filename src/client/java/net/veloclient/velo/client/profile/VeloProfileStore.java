@@ -113,16 +113,21 @@ public final class VeloProfileStore {
 			deferredLoadDone = true;
 			// Before any saved profile is applied every module is still as it ships: that's what "Reset to defaults" restores.
 			defaults = captureCurrent("defaults");
-			String name = VeloProfileManager.activeName();
-			VeloProfileManager.loadByName(name).ifPresentOrElse(
-					VeloProfileStore::applyToLive,
-					() -> VeloClient.LOGGER.info("No saved profile named '{}' yet - starting with module defaults.", name));
-			// Modules that are on by default and stayed on never went through setEnabled's off->on
-			// transition, so their startup (onEnable) still has to run - now that the client is up.
-			for (Module module : ModuleRegistry.all()) {
-				if (module instanceof net.veloclient.velo.module.AbstractModule abstractModule) {
-					abstractModule.startIfEnabled();
+			net.veloclient.velo.profile.ModuleStateStore.startingUp(true);
+			try {
+				String name = VeloProfileManager.activeName();
+				VeloProfileManager.loadByName(name).ifPresentOrElse(
+						VeloProfileStore::applyToLive,
+						() -> VeloClient.LOGGER.info("No saved profile named '{}' yet - starting with module defaults.", name));
+				// Modules that are on by default and stayed on never went through setEnabled's off->on
+				// transition, so their startup (onEnable) still has to run - now that the client is up.
+				for (Module module : ModuleRegistry.all()) {
+					if (module instanceof net.veloclient.velo.module.AbstractModule abstractModule) {
+						abstractModule.startIfEnabled();
+					}
 				}
+			} finally {
+				net.veloclient.velo.profile.ModuleStateStore.startingUp(false);
 			}
 		});
 	}

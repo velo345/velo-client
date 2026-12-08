@@ -232,6 +232,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			highWindows = 0;
 			if (++lowWindows >= 2 && distance > ADAPTIVE_MIN_DISTANCE) {
 				options.getViewDistance().setValue(distance - 1);
+				rememberAdaptive(adaptiveBaseline, distance - 1);
 				refreshRendering();
 				lowWindows = 0;
 			}
@@ -239,6 +240,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			lowWindows = 0;
 			if (++highWindows >= 5 && distance < adaptiveBaseline) {
 				options.getViewDistance().setValue(distance + 1);
+				rememberAdaptive(adaptiveBaseline, distance + 1);
 				refreshRendering();
 				highWindows = 0;
 			}
@@ -356,6 +358,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getViewDistance().setValue(adaptiveBaseline);
 				refreshRendering();
 			}
+			rememberAdaptive(adaptiveBaseline, adaptiveBaseline);
 		}
 		adaptiveBaseline = -1;
 		lowWindows = 0;
@@ -378,7 +381,13 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		previousInactivityLimit = options.getInactivityFpsLimit().getValue();
 		//?}
 
-		if (restoredFromProfileNanos != 0 && System.nanoTime() - restoredFromProfileNanos < 3_000_000_000L) {
+		boolean start = keepsGameOptions();
+		if (start) {
+			// the game starting: options.txt already holds what the player set, nothing goes over it
+			restoredFromProfileNanos = 0;
+			dynamicFps = dynamicFpsOn();
+			restoreAdaptiveAfterRestart();
+		} else if (restoredFromProfileNanos != 0 && System.nanoTime() - restoredFromProfileNanos < 3_000_000_000L) {
 			// Started with the saved profile: its fields already hold exactly what the player set - re-applying the
 			// preset here overwrote every tweak made after picking it (view distance, clouds, VSync...) on each start.
 			restoredFromProfileNanos = 0;
@@ -386,7 +395,9 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			applyPresetAndRefresh(preset);
 		}
 		// (Not while profiling: the profiled window has no focus or input, and AFK capping would hold it at 30 FPS.)
-		if (dynamicFps && !net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && !Boolean.getBoolean("velo.benchNoAfk")) {
+		if (start) {
+			// the inactivity limit is the game's own setting too
+		} else if (dynamicFps && !net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && !Boolean.getBoolean("velo.benchNoAfk")) {
 			//? if <1.21.2 {
 			/*// 1.21.1 keeps its own background FPS
 			*///?} else {
@@ -441,6 +452,54 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	/** Minecraft has never saved options in this game folder: a profile on its first start. */
 	private static boolean newProfile;
 
+	/** Like {@link #newProfile}, but stays true: this folder's settings still come from the Velo profile. */
+	static boolean freshGameFolder;
+
+	/** The game is starting in a folder with settings of its own: Velo must not write over them. */
+	static boolean keepsGameOptions() {
+		return net.veloclient.velo.profile.ModuleStateStore.startingUp() && !freshGameFolder;
+	}
+
+	private boolean dynamicFpsOn() {
+		//? if <1.21.2 {
+		/*return dynamicFps;
+		*///?} else {
+		return MinecraftClient.getInstance().options.getInactivityFpsLimit().getValue() == InactivityFpsLimit.AFK;
+		//?}
+	}
+
+	private static java.nio.file.Path adaptiveOwnFile() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("adaptive-distance-own.txt");
+	}
+
+	/** Keeps the player's view distance next to the lowered one, in case the game closes while it is lowered. */
+	private static void rememberAdaptive(int own, int lowered) {
+		try {
+			if (lowered >= own) {
+				java.nio.file.Files.deleteIfExists(adaptiveOwnFile());
+			} else {
+				java.nio.file.Files.createDirectories(adaptiveOwnFile().getParent());
+				java.nio.file.Files.writeString(adaptiveOwnFile(), own + " " + lowered);
+			}
+		} catch (java.io.IOException ignored) {
+			// the next change tries again
+		}
+	}
+
+	/** Gives the own view distance back, unless it was changed since Velo lowered it. */
+	private static void restoreAdaptiveAfterRestart() {
+		try {
+			String[] saved = java.nio.file.Files.readString(adaptiveOwnFile()).strip().split(" ");
+			GameOptions options = MinecraftClient.getInstance().options;
+			if (options.getViewDistance().getValue() == Integer.parseInt(saved[1])) {
+				options.getViewDistance().setValue(Integer.parseInt(saved[0]));
+			}
+			java.nio.file.Files.delete(adaptiveOwnFile());
+		} catch (java.io.IOException | RuntimeException ignored) {
+			// none saved
+		}
+	}
+
 	/** Called from client init, before Minecraft reads (and later saves) options.txt. */
 	public static void checkForNewProfile() {
 		java.nio.file.Path options = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("options.txt");
@@ -451,6 +510,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		} catch (java.io.IOException e) {
 			newProfile = false;
 		}
+		freshGameFolder = newProfile;
 	}
 
 	/**
@@ -664,7 +724,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 					if (v.equals("Auto")) {
 						autoLevel = 0;
 					}
-					if (isEnabled()) {
+					if (isEnabled() && !keepsGameOptions()) {
 						applyPresetAndRefresh(preset);
 					}
 				}),
@@ -676,9 +736,20 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.SliderField("Max FPS", 10, 260,
 						() -> options.getMaxFps().getValue(), v -> options.getMaxFps().setValue((int) v),
 						v -> (int) v >= 260 ? "Unlimited" : String.valueOf((int) v)),
-				new ConfigField.ChoiceField("VSync Mode", List.of("Off", "On", "Adaptive"), () -> vsyncMode, this::applyVsyncMode),
+				new ConfigField.ChoiceField("VSync Mode", List.of("Off", "On", "Adaptive"),
+						() -> !options.getEnableVsync().getValue() ? "Off" : vsyncMode.equals("Adaptive") ? "Adaptive" : "On", v -> {
+							if (!keepsGameOptions()) {
+								applyVsyncMode(v);
+								return;
+							}
+							// only Adaptive is Velo's own: the game knows just on and off
+							vsyncMode = v;
+							if (v.equals("Adaptive") && options.getEnableVsync().getValue()) {
+								net.veloclient.velo.client.util.Keys.setSwapInterval(-1);
+							}
+						}),
 				new ConfigField.ToggleField("Uncapped Rendering (decoupled present, Vulkan)", () -> decoupledPresent, v -> decoupledPresent = v),
-				new ConfigField.ToggleField("Dynamic FPS (throttle when unfocused/AFK)", () -> dynamicFps, v -> {
+				new ConfigField.ToggleField("Dynamic FPS (throttle when unfocused/AFK)", this::dynamicFpsOn, v -> {
 					dynamicFps = v;
 					if (isEnabled() && !net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && !Boolean.getBoolean("velo.benchNoAfk")) {
 						//? if <1.21.2 {
@@ -736,7 +807,12 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.ToggleField("Entity Shadows", () -> options.getEntityShadows().getValue(),
 						v -> { options.getEntityShadows().setValue(v); refreshRendering(); }),
 				new ConfigField.ToggleField("Clouds", () -> options.getCloudRenderMode().getValue() != CloudRenderMode.OFF,
-						v -> { options.getCloudRenderMode().setValue(v ? CloudRenderMode.FAST : CloudRenderMode.OFF); refreshRendering(); }),
+						v -> {
+							// on keeps Fancy clouds Fancy
+							CloudRenderMode now = options.getCloudRenderMode().getValue();
+							options.getCloudRenderMode().setValue(!v ? CloudRenderMode.OFF : now == CloudRenderMode.OFF ? CloudRenderMode.FAST : now);
+							refreshRendering();
+						}),
 				new ConfigField.ToggleField("Smooth Lighting", VideoOptions::smoothLighting,
 						v -> { VideoOptions.setSmoothLighting(v); reloadRendering(); }),
 				new ConfigField.ToggleField("Fancy Leaves", VideoOptions::fancyLeaves,
@@ -991,6 +1067,16 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	@Override
 	public void restoreExtraState(String state) {
 		restoredFromProfileNanos = System.nanoTime(); // only the enable right after this restore keeps the fields
+	}
+
+	/** The fields that only show one of the game's own settings. */
+	private static final java.util.Set<String> GAME_OPTIONS = java.util.Set.of("Max FPS", "Dynamic FPS (throttle when unfocused/AFK)",
+			"View Distance", "Simulation Distance", "Turbo Entities (entity distance)", "Particles", "Entity Shadows", "Clouds",
+			"Smooth Lighting", "Fancy Leaves", "Improved Transparency", "Biome Blend", "Mipmap Levels", "Chunk Fade-In");
+
+	@Override
+	public boolean restoreAtStart(String label) {
+		return freshGameFolder || !GAME_OPTIONS.contains(label);
 	}
 
 	/** The Graphics API belongs to options.txt (the launcher sets it there) - a profile copy would overwrite the launcher's choice. */
