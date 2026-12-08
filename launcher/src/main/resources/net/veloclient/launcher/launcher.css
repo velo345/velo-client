@@ -5442,3 +5442,10 @@
 .mod-list .mod-row .row-remove, .mod-card .row-remove { -fx-opacity: 1; }
 .update-icon, .button.update-icon { -fx-padding: 0; -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-background-radius: 9; -fx-border-radius: 9; }
 .mod-card .icon-button.row-remove { -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; }
+/* ---- Dropdowns, everywhere: the closed box shows only its text, rows fill the list, no red ring ---- */
+.combo-box .list-cell, .combo-box .list-cell:filled:hover, .combo-box .list-cell:filled:selected, .combo-box:hover .list-cell { -fx-background-color: transparent; -fx-text-fill: #ffffff; -fx-padding: 6 8 6 10; }
+.combo-box:showing, .combo-box:focused, .combo-box-base:showing, .combo-box-base:focused, .dialog-pane.velo-dialog .combo-box:focused { -fx-border-color: rgba(255,255,255,0.28); }
+.combo-box:showing .arrow { -fx-background-color: #ffffff; }
+.combo-box-popup .list-view .list-cell { -fx-padding: 8 12 8 12; -fx-background-radius: 8; -fx-background-insets: 0; }
+.combo-box-popup .list-view .list-cell:filled:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.combo-box-popup .list-view .list-cell:filled:selected, .combo-box-popup .list-view .list-cell:filled:selected:hover { -fx-background-color: rgba(255,255,255,0.16); -fx-text-fill: #ffffff; }

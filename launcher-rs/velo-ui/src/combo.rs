@@ -649,6 +649,8 @@ impl Ui {
                     }
                     self.set_max_width(cell, MAX);
                     self.add(l.sheet, cell);
+                    // the list places its rows itself: the sheet must not shrink them to their text afterwards
+                    self.n_mut(cell).managed = false;
                     self.set_pseudo_bit(cell, pseudo::FILLED, true);
                     self.set_pseudo_bit(cell, if index % 2 == 0 { pseudo::EVEN } else { pseudo::ODD }, true);
                     self.set_pseudo_bit(cell, pseudo::SELECTED, l.selected == Some(index));

@@ -560,10 +560,8 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
     }));
     let driver_cache = ui.check_box("");
     ui.set_selected(driver_cache, settings.driver_shader_cache);
-    let preview = ui.vbox(0.0, &[]);
     let fixed_row: Rc<Cell<Option<NodeId>>> = Rc::default();
     let built = Rc::new(Cell::new(false));
-    let ticket = Rc::new(Cell::new(0u64));
     let rounded = move |ui: &Ui| (ui.slider_value(fixed) / 256.0).round() as i64 * 256;
     let refresh: Rc<dyn Fn(&mut Ui)> = {
         let fixed_row = fixed_row.clone();
@@ -589,40 +587,6 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
                     s.driver_shader_cache = cache;
                 });
             }
-            // the preview is planned in the background (it walks every mods folder)
-            let mine = ticket.get() + 1;
-            ticket.set(mine);
-            let env = crate::app::app().env.clone();
-            let ticket = ticket.clone();
-            widgets::background(
-                ui,
-                move || {
-                    let settings = data::settings(&env);
-                    data::instances(&env)
-                        .into_iter()
-                        .take(6)
-                        .map(|i| {
-                            let plan = memory::plan(&env, Some(&i), &settings, memory::machine());
-                            (data::name_of(&i).to_string(), plan.summary(), plan.warning.clone(), plan.reasons.clone())
-                        })
-                        .collect::<Vec<_>>()
-                },
-                move |ui, rows| {
-                    if mine != ticket.get() || !ui.exists(preview) {
-                        return;
-                    }
-                    ui.rebuild(preview, &[]);
-                    for (name, summary, warning, reasons) in rows {
-                        let value = widgets::label(ui, &summary, &["settings-value"]);
-                        let mut why = reasons.join("\n");
-                        if let Some(w) = &warning {
-                            ui.add_class(value, "settings-value-warn");
-                            why.push_str(&format!("\n\n{w}"));
-                        }
-                        row(ui, preview, &name, None, Some(&why), &[value]);
-                    }
-                },
-            );
         })
     };
     for n in [mode, gc] {
@@ -673,8 +637,6 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
         );
         guard_rows(ui, boxed, settings);
     }
-    let per_profile = widgets::label(ui, "Next launch per profile  \u{b7}  hover a row for details", &["settings-subheading"]);
-    ui.add_all(boxed, &[per_profile, preview]);
     refresh(ui);
     boxed
 }
