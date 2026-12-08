@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 plugins {
 	// Applies the correct fabric-loom variant for the active node's
 	// Minecraft version (Yarn-mapped pre-26.1, Mojang-mapped 26.1+).
@@ -356,6 +357,48 @@ tasks.named<ProcessResources>("processClientResources") {
 	// GPU entities on 1.21.10 / 1.21.11 (same entity shaders there)
 	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_1211.vsh")
+	}
+	// GPU held items (GpuHeldMeshes): one vertex shader per renderer generation, each only in its own jar
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/held_item_1211.vsh")
+	}
+	if (sc.current.version != "26.1") {
+		exclude("assets/velo-client/shaders/core/held_item_261.vsh")
+	}
+	if (sc.current.version != "26.3") {
+		exclude("assets/velo-client/shaders/core/held_item_rp.vsh")
+	}
+	// the build stops on the mistake the excludes above are there for: a shader whose include this version doesn't have
+	val classpath: FileCollection = sourceSets["client"].compileClasspath
+	val minecraft: String = sc.current.version
+	doLast {
+		val known = mutableSetOf<String>()
+		for (jar in classpath.files.filter { it.name.startsWith("minecraft-") && it.name.endsWith(".jar") }) {
+			val zip = ZipFile(jar)
+			try {
+				val entries = zip.entries()
+				while (entries.hasMoreElements()) {
+					val name: String = entries.nextElement().name
+					if (name.contains("/shaders/include/")) {
+						known.add(name)
+					}
+				}
+			} finally {
+				zip.close()
+			}
+		}
+		check(known.isNotEmpty()) { "shader import check: no Minecraft shader includes found on the classpath" }
+		val import = Regex("""(?m)^\s*#(?:moj_import|include)\s*<([a-z0-9_.-]+):([^>]+)>""")
+		val root = (this as ProcessResources).destinationDir
+		root.resolve("assets").walkTopDown().filter { it.extension in setOf("vsh", "fsh", "glsl") }.forEach { shader ->
+			import.findAll(shader.readText()).forEach { found ->
+				val (namespace, file) = found.destructured
+				val wanted = "assets/$namespace/shaders/include/$file"
+				check(namespace == "sodium" || wanted in known || root.resolve(wanted).isFile) {
+					"${shader.relativeTo(root)} imports $wanted, which $minecraft does not have: the game would not load. Exclude it above."
+				}
+			}
+		}
 	}
 }
 
