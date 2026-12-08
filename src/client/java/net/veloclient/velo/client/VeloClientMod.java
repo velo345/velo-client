@@ -321,11 +321,19 @@ public final class VeloClientMod implements ClientModInitializer {
 		});
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) -> {
-				net.veloclient.velo.client.modules.qol.ShulkerPreview.render(s, context, mouseX, mouseY);
+				// A resized inventory (Inventory Size): its overlay follows its units, notifications stay in the window's.
+				float scale = net.veloclient.velo.client.modules.qol.InventoryScale.of(s);
+				//? if <1.21.5 {
+				/*int innerX = (int) (mouseX / scale), innerY = (int) (mouseY / scale), outerX = mouseX, outerY = mouseY;
+				*///?} else {
+				int innerX = mouseX, innerY = mouseY, outerX = (int) (mouseX * scale), outerY = (int) (mouseY * scale);
+				//?}
+				net.veloclient.velo.client.modules.qol.InventoryScale.overlay(s, context,
+						() -> net.veloclient.velo.client.modules.qol.ShulkerPreview.render(s, context, innerX, innerY));
 				if (net.veloclient.velo.client.util.MenuWarmup.isLoadingScreen(s)) {
 					net.veloclient.velo.client.util.MenuWarmup.afterLoadingFrame(s, context);
 				}
-				net.veloclient.velo.client.social.NotificationOverlay.renderOverScreen(s, context, mouseX, mouseY);
+				net.veloclient.velo.client.social.NotificationOverlay.renderOverScreen(s, context, outerX, outerY);
 			});
 			//? if <1.21.5 {
 			/*net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((s, x, y, button) ->
@@ -333,14 +341,16 @@ public final class VeloClientMod implements ClientModInitializer {
 			net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen).register((s, key, scancode, modifiers) ->
 					!(key == net.veloclient.velo.client.util.Keys.ESCAPE && net.veloclient.velo.client.modules.qol.ShulkerPreview.escape(s)));
 			net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((s, x, y, button) ->
-					!net.veloclient.velo.client.social.NotificationOverlay.click(x, y));
+					!net.veloclient.velo.client.social.NotificationOverlay.click(x * net.veloclient.velo.client.modules.qol.InventoryScale.of(s),
+							y * net.veloclient.velo.client.modules.qol.InventoryScale.of(s)));
 			*///?} else {
 			net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((s, click) ->
 					!net.veloclient.velo.client.modules.qol.ShulkerPreview.click(s, click.x(), click.y(), click.button()));
 			net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen).register((s, key) ->
 					!(key.key() == net.veloclient.velo.client.util.Keys.ESCAPE && net.veloclient.velo.client.modules.qol.ShulkerPreview.escape(s)));
 			net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((s, click) ->
-					!net.veloclient.velo.client.social.NotificationOverlay.click(click.x(), click.y()));
+					!net.veloclient.velo.client.social.NotificationOverlay.click(click.x() * net.veloclient.velo.client.modules.qol.InventoryScale.of(s),
+							click.y() * net.veloclient.velo.client.modules.qol.InventoryScale.of(s)));
 			//?}
 		});
 	}
@@ -437,6 +447,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new ToggleSneakModule());
 		ModuleRegistry.register(new ZoomModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.CenteredInventoryModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.InventoryScaleModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.C2meModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.AlternateCurrentModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.CosmeticsQualityModule());

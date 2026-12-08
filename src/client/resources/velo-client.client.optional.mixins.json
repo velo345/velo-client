@@ -300,7 +300,11 @@
 		"XpLevelColorMixin",
 		"TurboChunkSkySourcesMixin",
 		"ParkedWindowMixin",
-		"ParkedShowWindowMixin"
+		"ParkedShowWindowMixin",
+		"InventoryScaleScreenMixin",
+		"InventoryScaleMouseMixin",
+		"InventoryScaleDrawMixin",
+		"InventoryScaleBannerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
