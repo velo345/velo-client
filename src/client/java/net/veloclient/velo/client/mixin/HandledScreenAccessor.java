@@ -18,6 +18,9 @@ public interface HandledScreenAccessor {
 
 	@Accessor("backgroundWidth")
 	int velo$width();
+
+	@Accessor("backgroundHeight")
+	int velo$height();
 }
 //?} else {
 /*@Mixin(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class)
@@ -33,5 +36,8 @@ public interface HandledScreenAccessor {
 
 	@Accessor("imageWidth")
 	int velo$width();
+
+	@Accessor("imageHeight")
+	int velo$height();
 }
 *///?}

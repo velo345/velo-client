@@ -29,7 +29,6 @@ public final class InventoryScaleModule extends AbstractModule implements Config
 	@Override
 	public List<ConfigField> configFields() {
 		return List.of(new ConfigField.SliderField("Inventory Size", 50, 200, () -> percent, v -> percent = Math.round(v),
-				v -> InventoryScale.blocker() != null ? "off with " + InventoryScale.blocker()
-						: Math.round(InventoryScale.snapped(v / 100.0) * 100) + "%"));
+				v -> InventoryScale.label(v / 100.0)));
 	}
 }

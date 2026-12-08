@@ -1,6 +1,7 @@
 package net.veloclient.velo.client.modules.qol;
 
 import net.minecraft.client.gui.DrawContext;
+import net.veloclient.velo.client.mixin.HandledScreenAccessor;
 import net.veloclient.velo.client.util.ClientCompat;
 
 /**
@@ -57,19 +58,55 @@ public final class InventoryScale {
 		return blocker;
 	}
 
+	/** Room left around a container, and the narrowest layout with the recipe book beside the inventory (vanilla's). */
+	private static final int MARGIN = 8;
+	private static final int BESIDE_RECIPE_BOOK = 379;
+	private static final int CREATIVE_TABS = 56;
+
 	/** The factor for a screen that is being laid out in a window of this (scaled) size. */
 	public static float forScreen(Object screen, int width, int height) {
 		double wanted = InventoryScaleModule.wanted();
 		if (wanted == 1.0 || !isVanillaContainer(screen) || blocker() != null) {
 			return 1f;
 		}
+		HandledScreenAccessor container = (HandledScreenAccessor) screen;
+		int needWidth = container.velo$width() + MARGIN;
+		int needHeight = container.velo$height() + MARGIN;
+		//? if <26.1 {
+		boolean recipes = screen instanceof net.minecraft.client.gui.screen.recipebook.RecipeBookProvider;
+		boolean creative = screen instanceof net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
+		//?} else {
+		/*boolean recipes = screen instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
+		boolean creative = screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+		*///?}
+		if (recipes) {
+			needWidth = Math.max(needWidth, BESIDE_RECIPE_BOOK);
+		}
+		if (creative) {
+			needHeight += CREATIVE_TABS;
+		}
+		return (float) limited(wanted, width, height, needWidth, needHeight);
+	}
+
+	/** The largest step up to {@code wanted} at which the screen still holds needWidth x needHeight (never under 100%). */
+	private static double limited(double wanted, int width, int height, int needWidth, int needHeight) {
 		int gui = Math.max(1, ClientCompat.guiScale());
 		double s = snapped(wanted);
-		// Never so big that the layout gets less room than the smallest window the game allows (320x240).
-		while (s > 1 && (width / s < 320 || height / s < 240)) {
+		while (s > 1 && (width / s < needWidth || height / s < needHeight)) {
 			s = Math.round(s * gui - 1) / (double) gui;
 		}
-		return (float) s;
+		return s;
+	}
+
+	/** The slider's text: the size the player's inventory really gets in this window. */
+	static String label(double wanted) {
+		if (blocker() != null) {
+			return "off with " + blocker();
+		}
+		var client = net.minecraft.client.MinecraftClient.getInstance();
+		double real = limited(wanted, client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight(),
+				BESIDE_RECIPE_BOOK, 166 + MARGIN);
+		return Math.round(real * 100) + (real < snapped(wanted) ? "% (screen limit)" : "%");
 	}
 
 	/**
