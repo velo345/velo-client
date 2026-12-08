@@ -437,5 +437,74 @@ pub fn start(command: &Command) -> Result<std::process::Child> {
             process.env(key, value);
         }
     }
+    without_heap_options(&mut process);
     process.spawn().with_context(|| format!("starting {}", command.program.display()))
+}
+
+/// Variables every Java reads its own options from. A system-wide `_JAVA_OPTIONS=-Xmx512M` beats our command line and the
+/// game then dies before it starts ("Initial heap size set to a larger value than the maximum heap size").
+const JAVA_OPTION_VARIABLES: [&str; 3] = ["_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS"];
+
+fn without_heap_options(process: &mut std::process::Command) {
+    for key in JAVA_OPTION_VARIABLES {
+        let Some(value) = std::env::var_os(key) else { continue };
+        let value = value.to_string_lossy();
+        let Some(kept) = strip_heap_options(&value) else { continue };
+        crate::log::info(&format!("{key} sets the Java memory size; the game starts without that part (the profile's memory counts)"));
+        if kept.is_empty() {
+            process.env_remove(key);
+        } else {
+            process.env(key, kept);
+        }
+    }
+}
+
+/// The options without the ones that size the heap, or `None` when there are none to take out. Quoted parts stay whole.
+fn strip_heap_options(value: &str) -> Option<String> {
+    const HEAP: [&str; 7] =
+        ["-Xmx", "-Xms", "-Xmn", "-XX:MaxHeapSize=", "-XX:InitialHeapSize=", "-XX:MinHeapSize=", "-XX:MaxRAM"];
+    let mut options = Vec::new();
+    let (mut current, mut quote) = (String::new(), None);
+    for c in value.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c.is_whitespace() => {
+                if !current.is_empty() {
+                    options.push(std::mem::take(&mut current));
+                }
+                continue;
+            }
+            _ => {}
+        }
+        current.push(c);
+    }
+    if !current.is_empty() {
+        options.push(current);
+    }
+    let all = options.len();
+    options.retain(|o| {
+        let bare = o.trim_start_matches(['"', '\'']);
+        !HEAP.iter().any(|h| bare.starts_with(h))
+    });
+    (options.len() < all).then(|| options.join(" "))
+}
+
+#[cfg(test)]
+mod heap_option_tests {
+    use super::strip_heap_options;
+
+    #[test]
+    fn only_the_memory_sizes_are_taken_out() {
+        assert_eq!(strip_heap_options("-Xmx512M").as_deref(), Some(""));
+        assert_eq!(
+            strip_heap_options("-Xms1g -Djava.net.preferIPv4Stack=true -XX:MaxRAMPercentage=10").as_deref(),
+            Some("-Djava.net.preferIPv4Stack=true")
+        );
+        assert_eq!(
+            strip_heap_options("\"-Djavax.net.ssl.trustStore=C:/My Certs/store\" \"-Xmx256m\"").as_deref(),
+            Some("\"-Djavax.net.ssl.trustStore=C:/My Certs/store\"")
+        );
+        assert_eq!(strip_heap_options("-Dfile.encoding=UTF-8"), None);
+    }
 }
