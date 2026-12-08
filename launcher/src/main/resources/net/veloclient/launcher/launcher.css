@@ -5431,3 +5431,16 @@
 .mod-list .mod-row.mod-row-selected, .mod-list .mod-row.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
 .mod-list .mod-row .select-check { -fx-opacity: 0; }
 .mod-list .mod-row:hover .select-check, .mod-list .mod-row .select-check:selected { -fx-opacity: 1; }
+/* ---- a project's page ---- */
+.md-title { -fx-font-family: "Geist"; -fx-font-weight: bold; -fx-font-size: 22px; -fx-text-fill: #ffffff; }
+.md-h1 { -fx-font-family: "Geist"; -fx-font-weight: bold; -fx-font-size: 17px; -fx-text-fill: #ffffff; -fx-padding: 8 0 0 0; }
+.md-h2 { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: #ffffff; -fx-padding: 4 0 0 0; }
+.md-text { -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.78); }
+.md-bullet { -fx-padding: 0 0 0 8; }
+.md-quote { -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.72); -fx-border-color: transparent transparent transparent rgba(255,255,255,0.22); -fx-border-width: 0 0 0 3; -fx-padding: 2 0 2 10; }
+.md-code { -fx-font-family: "Geist Mono Medium"; -fx-font-size: 12px; -fx-text-fill: #d9d6dc; -fx-background-color: rgba(0,0,0,0.32); -fx-background-radius: 8; -fx-padding: 8 10 8 10; }
+.md-rule { -fx-background-color: rgba(255,255,255,0.10); -fx-min-height: 1; -fx-pref-height: 1; -fx-max-height: 1; }
+.version-dot { -fx-min-width: 28; -fx-min-height: 28; -fx-max-width: 28; -fx-max-height: 28; -fx-background-radius: 99; -fx-font-family: "Geist SemiBold"; -fx-font-size: 12px; }
+.version-dot-release { -fx-background-color: rgba(61,220,151,0.16); -fx-text-fill: #7dd3a0; }
+.version-dot-beta { -fx-background-color: rgba(255,179,71,0.16); -fx-text-fill: #ffb347; }
+.version-dot-alpha { -fx-background-color: rgba(255,90,95,0.16); -fx-text-fill: #ff8a8a; }

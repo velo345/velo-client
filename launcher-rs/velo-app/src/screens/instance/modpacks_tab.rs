@@ -26,6 +26,81 @@ fn show_status(ui: &mut Ui, tab: &Rc<Tab>) {
     super::keep_scroll(ui, tab.container, view);
 }
 
+/// The places the .mrpack format allows downloads from.
+const PACK_HOSTS: [&str; 4] = ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"];
+
+/// A .mrpack from disk (picked or dropped): read it, ask, then apply it to this profile.
+fn import_file(ui: &mut Ui, tab: &Rc<Tab>, file: std::path::PathBuf) {
+    let index = match velo_core::modpack::read_index(&file) {
+        Ok(index) => index,
+        Err(e) => {
+            kit::inform(ui, AlertType::Error, "Couldn't read the modpack", None, &e.to_string());
+            return;
+        }
+    };
+    let name = index.name.clone().unwrap_or_else(|| file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    let mut text = format!("Applying \"{name}\" overwrites this profile's mods folder and any config files the pack ships with its own. This can't be undone automatically.");
+    let profile = data::version_of(&tab.instance);
+    if let Some(wanted) = index.minecraft_version().filter(|v| *v != profile) {
+        text.push_str(&format!("\n\nThe pack is made for Minecraft {wanted}, this profile is {profile}."));
+    }
+    let mut strangers: Vec<String> = index
+        .files
+        .iter()
+        .flat_map(|f| f.downloads.clone().unwrap_or_default())
+        .filter_map(|url| url.split("://").nth(1).and_then(|rest| rest.split(['/', '?', '#']).next()).map(str::to_string))
+        .filter(|host| !PACK_HOSTS.contains(&host.as_str()))
+        .collect();
+    strangers.sort();
+    strangers.dedup();
+    if !strangers.is_empty() {
+        strangers.truncate(4);
+        text.push_str(&format!("\n\nCareful: it downloads from sites modpacks don't normally use ({}). Only continue if you trust where this file came from.", strangers.join(", ")));
+    }
+    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
+    dialog.title = format!("Apply {name}?");
+    dialog.header_text = Some("This replaces this profile's mods and config".into());
+    dialog.content_text = Some(text);
+    let tab = tab.clone();
+    let number = index.version_id.clone();
+    ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
+        if result.is_some_and(|b| b == ButtonType::ok()) && ui.exists(tab.container) {
+            apply_file(ui, &tab, file.clone(), name.clone(), number.clone());
+        }
+    });
+}
+
+fn apply_file(ui: &mut Ui, tab: &Rc<Tab>, file: std::path::PathBuf, name: String, number: Option<String>) {
+    let label = widgets::label(ui, &format!("Installing {name}..."), &["ps-label"]);
+    let progress = ui.progress_bar(0.0);
+    ui.set_pref_width(progress, 320.0);
+    let waiting = ui.vbox(12.0, &[label, progress]);
+    ui.set_alignment(waiting, Pos::Center);
+    ui.rebuild(tab.container, &[waiting]);
+    let env = crate::app::app().env.clone();
+    let id = data::id_of(&tab.instance).to_string();
+    let handle = std::sync::Mutex::new(ui.handle());
+    let tab = tab.clone();
+    widgets::background(
+        ui,
+        move || {
+            let sink = |fraction: f64| handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(progress, fraction));
+            velo_core::modpack::install(&env, &id, &file, &sink).map_err(|e| e.to_string())?;
+            let applied = AppliedModpack { title: Some(name), version_number: number, ..Default::default() };
+            applied_modpack::save(&env, &id, &applied).map_err(|e| e.to_string())
+        },
+        move |ui, result: Result<(), String>| {
+            if !ui.exists(tab.container) {
+                return;
+            }
+            if let Err(e) = result {
+                kit::inform(ui, AlertType::Error, "Couldn't apply modpack", Some("Couldn't apply modpack"), &e);
+            }
+            show_status(ui, &tab);
+        },
+    );
+}
+
 fn applied_banner(ui: &mut Ui, tab: &Rc<Tab>) -> Option<NodeId> {
     let modpack = applied_modpack::load(&crate::app::app().env, data::id_of(&tab.instance))?;
     let icon = icon_view(ui, modpack.icon_url.as_deref(), 34.0);
@@ -45,7 +120,21 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     ui.set_hgrow(query, Priority::Always);
     let sort = ui.combo_box(&["Relevance", "Downloads", "Follows", "Newest", "Recently updated"]);
     ui.select_index(sort, Some(1));
-    let search_row = ui.hbox(8.0, &[query, sort]);
+    let import = widgets::button(ui, "Import .mrpack", &["glass-button"]);
+    ui.set_min_width(import, USE_PREF_SIZE);
+    {
+        let tab = tab.clone();
+        ui.on_action(import, move |ui, _| {
+            let chooser = FileChooser::new("Choose a modpack").filter("Modrinth modpack", &["*.mrpack"]);
+            let tab = tab.clone();
+            ui.show_open_dialog(chooser, move |ui, picked| {
+                if let Some(file) = picked {
+                    import_file(ui, &tab, file);
+                }
+            });
+        });
+    }
+    let search_row = ui.hbox(8.0, &[query, sort, import]);
     ui.set_alignment(search_row, Pos::CenterLeft);
     let results = ui.vbox(0.0, &[]);
     let load_more = widgets::button(ui, "Load more", &["glass-button"]);
@@ -292,6 +381,24 @@ fn apply_modpack(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit, version: ProjectVe
 pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {
     let container = ui.stack(&[]);
     let tab = Rc::new(Tab { instance: instance.clone(), container, host: overlay_host });
+    // a .mrpack dropped anywhere on the tab is imported
+    ui.on_drag_over(container, |_, e| {
+        if !e.files.is_empty() {
+            e.accept_transfer();
+        }
+        e.consume();
+    });
+    {
+        let tab = tab.clone();
+        ui.on_drag_dropped(container, move |ui, e| {
+            let pack = e.files.iter().find(|f| f.to_string_lossy().to_lowercase().ends_with(".mrpack")).cloned();
+            e.set_drop_completed(pack.is_some());
+            e.consume();
+            if let Some(file) = pack {
+                import_file(ui, &tab, file);
+            }
+        });
+    }
     show_status(ui, &tab);
     container
 }

@@ -195,13 +195,12 @@ pub fn card_flow(ui: &mut Ui, list: NodeId, min: f64) -> NodeId {
     flow
 }
 
-/// What goes on a card: icon, name and a line under it, switch; two lines about it; one foot with the version, the
-/// numbers, and update and remove at its end.
+/// What goes on a card: icon, name and a line under it, switch; one foot with the version, the numbers, and update and
+/// remove at its end. What it does shows on hover.
 struct Card {
     icon: NodeId,
     title: NodeId,
     author: NodeId,
-    about: NodeId,
     toggle: Option<NodeId>,
     meta: NodeId,
     foot_left: Vec<NodeId>,
@@ -223,13 +222,6 @@ fn card(ui: &mut Ui, c: Card) -> (NodeId, NodeId) {
         ui.add(head, toggle);
     }
     ui.set_alignment(head, Pos::CenterLeft);
-    ui.add_class(c.about, "mod-card-text");
-    ui.set_wrap_text(c.about, true);
-    ui.set_text_overrun(c.about, Overrun::Ellipsis);
-    ui.set_alignment(c.about, Pos::TopLeft);
-    ui.set_min_height(c.about, 34.0);
-    ui.set_pref_height(c.about, 34.0);
-    ui.set_max_height(c.about, 34.0);
     ui.set_alignment(c.meta, Pos::CenterLeft);
     ui.set_min_width(c.meta, 0.0);
     ui.set_hgrow(c.meta, Priority::Always);
@@ -238,7 +230,7 @@ fn card(ui: &mut Ui, c: Card) -> (NodeId, NodeId) {
     ui.add_all(foot, &c.foot_right);
     ui.set_alignment(foot, Pos::CenterLeft);
     ui.set_min_height(foot, 28.0);
-    let body = ui.vbox(8.0, &[head, c.about, foot]);
+    let body = ui.vbox(8.0, &[head, foot]);
     let card = ui.stack(&[body]);
     ui.add_class(card, "mod-card");
     (card, foot)
@@ -252,6 +244,16 @@ fn version_column(ui: &mut Ui, chip: NodeId) -> NodeId {
     ui.set_pref_width(column, 170.0);
     ui.set_max_width(column, 170.0);
     column
+}
+
+/// What a card's mod does, on hover.
+fn hint(ui: &mut Ui, card: NodeId, text: Option<&str>) {
+    if let Some(text) = text.map(str::trim).filter(|t| !t.is_empty()) {
+        let mut tip = Tooltip::new(text).show_delay(350);
+        tip.wrap_text = true;
+        tip.style = Some("-fx-max-width: 320px;".into());
+        ui.install_tooltip(card, tip);
+    }
 }
 
 /// "by someone  0.8 MB": the line under a card's name.
@@ -1177,8 +1179,6 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     };
     let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
     let (row, holder) = if grid {
-        let file_name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-        let about = ui.label(asset.description.as_deref().filter(|d| !d.trim().is_empty()).unwrap_or(&file_name));
         let by = line_with_size(ui, author, file);
         let meta = ui.hbox(8.0, &notes);
         if let Some(project) = asset.project_id.as_deref() {
@@ -1188,7 +1188,9 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
             let update = ui.is_visible(badge);
             ui.set_visible(meta, !update);
         });
-        card(ui, Card { icon, title, author: by, about, toggle: Some(toggle), meta, foot_left: vec![chip], foot_right: vec![progress, update_badge, remove] })
+        let (made, foot) = card(ui, Card { icon, title, author: by, toggle: Some(toggle), meta, foot_left: vec![chip], foot_right: vec![progress, update_badge, remove] });
+        hint(ui, made, asset.description.as_deref());
+        (made, foot)
     } else {
         let by = line_with_size(ui, author, file);
         ui.add_all(by, &notes);
@@ -1250,28 +1252,26 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
     let (row, holder) = if grid {
         let author = author_label(ui, file, None);
         let by = line_with_size(ui, author, file);
-        // until the jar has said what it is, its file name
-        let about = ui.label(&name);
         let version = widgets::label(ui, "", &["mod-stat"]);
         ui.set_shown(version, false);
         let source = widgets::label(ui, if protected { "Part of Velo" } else { "Not on Modrinth" }, &["mod-tag"]);
         ui.set_min_width(source, USE_PREF_SIZE);
         let meta = ui.hbox(8.0, &[source]);
+        let right: Vec<NodeId> = [managed, remove].into_iter().flatten().collect();
+        let (made, foot) = card(ui, Card { icon, title: label, author: by, toggle: switch, meta, foot_left: vec![version], foot_right: right });
         let path = file.to_path_buf();
         widgets::background(
             ui,
             move || jar_card_info(&path),
             move |ui, info| {
                 let Some((jar_name, description, number, image)) = info else { return };
-                if !ui.exists(about) {
+                if !ui.exists(made) {
                     return;
                 }
                 if let Some(jar_name) = jar_name {
                     ui.set_text(label, &jar_name);
                 }
-                if let Some(description) = description {
-                    ui.set_text(about, &description);
-                }
+                hint(ui, made, description.as_deref());
                 if let Some(number) = number {
                     ui.set_text(version, &format!("v{number}"));
                     ui.set_shown(version, true);
@@ -1281,8 +1281,7 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
                 }
             },
         );
-        let right: Vec<NodeId> = [managed, remove].into_iter().flatten().collect();
-        card(ui, Card { icon, title: label, author: by, about, toggle: switch, meta, foot_left: vec![version], foot_right: right })
+        (made, foot)
     } else {
         let info = ui.vbox(3.0, &[label, size_row]);
         ui.set_min_width(info, 0.0);

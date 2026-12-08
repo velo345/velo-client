@@ -1,8 +1,9 @@
-//! `ui/ProjectDetailView` and `InstanceDetailView.showProjectDetail`: a Modrinth project's page (description, gallery,
-//! every compatible version) in place of the section's lists.
+//! A Modrinth project's page, in place of the section's list: icon, name and numbers with the install button, then
+//! Description / Gallery / Versions as tabs.
 
+use super::changelog;
 use super::install::{self, Refresh};
-use super::packs::{icon_view, text_color};
+use super::packs::{card_flow, format_count, icon_view};
 use crate::screens::kit;
 use crate::{data, widgets};
 use regex::Regex;
@@ -12,54 +13,101 @@ use velo_core::instance::Instance;
 use velo_core::modrinth::{self, GalleryImage, Project, ProjectVersion};
 use velo_ui::prelude::*;
 
-fn count(n: i64) -> String {
-    if n >= 1_000_000 {
-        format!("{}M", velo_core::files::java_fixed(n as f64 / 1_000_000.0, 1))
-    } else if n >= 1000 {
-        format!("{}K", velo_core::files::java_fixed(n as f64 / 1_000.0, 1))
-    } else {
-        n.to_string()
-    }
+/// Descriptions may only show pictures from the places project pages normally keep them.
+const PICTURE_HOSTS: [&str; 6] = ["cdn.modrinth.com", "i.imgur.com", "raw.githubusercontent.com", "github.com", "user-images.githubusercontent.com", "camo.githubusercontent.com"];
+const TEXT_WIDTH: f64 = 760.0;
+
+fn picture_allowed(url: &str) -> bool {
+    url.strip_prefix("https://").and_then(|rest| rest.split(['/', '?', '#']).next()).is_some_and(|host| PICTURE_HOSTS.contains(&host))
 }
 
-/// Strips the common Markdown tokens down to plain, readable text.
-fn plain_text(markdown: Option<&str>) -> String {
-    let Some(text) = markdown.filter(|m| !m.trim().is_empty()) else { return "No description provided.".into() };
+// ---- the description ----
+
+#[derive(Debug, PartialEq)]
+enum Block {
+    Heading(usize, String),
+    Text(String),
+    Bullet(String),
+    Quote(String),
+    Code(String),
+    Picture(String),
+    Rule,
+}
+
+/// Links to their words; no emphasis marks, no html.
+fn inline(s: &str) -> String {
     let step = |p: &str, with: &str, s: String| Regex::new(p).map(|r| r.replace_all(&s, with).into_owned()).unwrap_or(s);
-    let s = step(r"!\[[^\]]*\]\([^)]*\)", "", text.to_string());
+    let s = step(r"\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)", "", s.to_string());
+    let s = step(r"!\[[^\]]*\]\([^)]*\)", "", s);
     let s = step(r"\[([^\]]*)\]\([^)]*\)", "$1", s);
-    let s = step(r"(?m)^#{1,6}\s*", "", s);
-    let s = step(r"[*_`]{1,3}", "", s);
     let s = step(r"</?[a-zA-Z][^>]*>", "", s);
-    step(r"\n{3,}", "\n\n", s).trim().to_string()
+    let s = s.replace("**", "").replace("__", "").replace('`', "").replace("&nbsp;", " ").replace("&amp;", "&");
+    s.trim().to_string()
 }
 
-/// `statLabel`: version-tag label in the theme's text colour.
-fn stat(ui: &mut Ui, text: &str) -> NodeId {
-    let l = widgets::label(ui, text, &["version-tag"]);
-    ui.set_text_fill(l, text_color());
-    l
-}
-
-fn heading(ui: &mut Ui, text: &str) -> NodeId {
-    let l = ui.label(text);
-    ui.set_font(l, FontSpec::new("Geist", 15.0).weight(700));
-    ui.set_text_fill(l, text_color());
-    l
-}
-
-fn gallery_thumb(ui: &mut Ui, image: &GalleryImage, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
-    let view = ui.image_view(None);
-    ui.set_fit_width(view, 180.0);
-    ui.set_fit_height(view, 110.0);
-    ui.set_preserve_ratio(view, true);
-    load_into(ui, view, &image.url);
-    let holder = ui.stack(&[view]);
-    ui.set_pref_size(holder, 180.0, 110.0);
-    ui.add_class(holder, "glass-panel");
-    ui.set_cursor(holder, Cursor::Hand);
-    ui.on_mouse_clicked(holder, move |ui, _| on_click(ui));
-    holder
+/// The Markdown (with the HTML project pages mix in) as a list of blocks.
+fn blocks(markdown: &str) -> Vec<Block> {
+    let picture = Regex::new(r#"!\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)|<img[^>]*?src\s*=\s*["']([^"']+)["']"#).expect("a fixed pattern");
+    let html_heading = Regex::new(r"(?i)<h([1-6])[^>]*>(.*?)</h[1-6]>").expect("a fixed pattern");
+    let mut out = Vec::new();
+    let mut paragraph = String::new();
+    let mut code: Option<String> = None;
+    let flush = |out: &mut Vec<Block>, paragraph: &mut String| {
+        let text = inline(paragraph);
+        if !text.is_empty() {
+            out.push(Block::Text(text));
+        }
+        paragraph.clear();
+    };
+    for raw in markdown.lines().take(2000) {
+        let line = raw.trim();
+        if line.starts_with("```") {
+            flush(&mut out, &mut paragraph);
+            match code.take() {
+                Some(c) => out.push(Block::Code(c.trim_end().to_string())),
+                None => code = Some(String::new()),
+            }
+            continue;
+        }
+        if let Some(c) = &mut code {
+            c.push_str(raw);
+            c.push('\n');
+            continue;
+        }
+        let pictures: Vec<String> = picture.captures_iter(line).filter_map(|c| c.get(1).or_else(|| c.get(2))).map(|m| m.as_str().to_string()).filter(|u| picture_allowed(u)).collect();
+        if !pictures.is_empty() {
+            flush(&mut out, &mut paragraph);
+            out.extend(pictures.into_iter().map(Block::Picture));
+        }
+        if line.is_empty() {
+            flush(&mut out, &mut paragraph);
+        } else if let Some(h) = html_heading.captures(line) {
+            flush(&mut out, &mut paragraph);
+            out.push(Block::Heading(h[1].parse().unwrap_or(2), inline(&h[2])));
+        } else if line.starts_with('#') {
+            flush(&mut out, &mut paragraph);
+            let level = line.chars().take_while(|c| *c == '#').count();
+            let text = inline(line.trim_start_matches('#'));
+            if !text.is_empty() {
+                out.push(Block::Heading(level, text));
+            }
+        } else if line.len() >= 3 && line.chars().all(|c| matches!(c, '-' | '*' | '_' | ' ')) {
+            flush(&mut out, &mut paragraph);
+            out.push(Block::Rule);
+        } else if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).or_else(|| line.strip_prefix("+ ")) {
+            flush(&mut out, &mut paragraph);
+            out.push(Block::Bullet(inline(rest)));
+        } else if let Some(rest) = line.strip_prefix('>') {
+            flush(&mut out, &mut paragraph);
+            out.push(Block::Quote(inline(rest)));
+        } else if !line.starts_with('|') || !line.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ')) {
+            paragraph.push_str(line);
+            paragraph.push(' ');
+        }
+    }
+    flush(&mut out, &mut paragraph);
+    out.truncate(400);
+    out
 }
 
 fn load_into(ui: &mut Ui, view: NodeId, url: &str) {
@@ -69,6 +117,88 @@ fn load_into(ui: &mut Ui, view: NodeId, url: &str) {
             ui.set_image(view, image);
         }
     });
+}
+
+/// A description picture: its own size, but never wider than the text.
+fn picture_node(ui: &mut Ui, url: &str) -> NodeId {
+    let view = ui.image_view(None);
+    ui.set_preserve_ratio(view, true);
+    let (loader, url) = (crate::app::app().net.icons.clone(), url.to_string());
+    widgets::background(ui, move || loader.fetch(&url).and_then(|b| Image::from_bytes(&b)), move |ui, image| {
+        if let (true, Some(image)) = (ui.exists(view), image) {
+            ui.set_fit_width(view, image.width().min(TEXT_WIDTH));
+            ui.set_image(view, Some(image));
+        }
+    });
+    view
+}
+
+fn description(ui: &mut Ui, markdown: Option<&str>) -> NodeId {
+    let column = ui.vbox(8.0, &[]);
+    ui.set_max_width(column, TEXT_WIDTH);
+    let mut pictures = 0;
+    let parsed = blocks(markdown.unwrap_or(""));
+    if parsed.is_empty() {
+        let none = widgets::label(ui, "No description provided.", &["t-muted"]);
+        ui.add(column, none);
+    }
+    for block in parsed {
+        let node = match block {
+            Block::Heading(level, text) => {
+                let l = widgets::label(ui, &text, &[if level <= 2 { "md-h1" } else { "md-h2" }]);
+                ui.set_wrap_text(l, true);
+                l
+            }
+            Block::Text(text) => {
+                let l = widgets::label(ui, &text, &["md-text"]);
+                ui.set_wrap_text(l, true);
+                l
+            }
+            Block::Bullet(text) => {
+                let l = widgets::label(ui, &format!("\u{2022}   {text}"), &["md-text", "md-bullet"]);
+                ui.set_wrap_text(l, true);
+                l
+            }
+            Block::Quote(text) => {
+                let l = widgets::label(ui, &text, &["md-quote"]);
+                ui.set_wrap_text(l, true);
+                ui.set_max_width(l, MAX);
+                l
+            }
+            Block::Code(text) => {
+                let l = widgets::label(ui, &text, &["md-code"]);
+                ui.set_wrap_text(l, true);
+                ui.set_max_width(l, MAX);
+                l
+            }
+            Block::Picture(url) => {
+                pictures += 1;
+                if pictures > 14 {
+                    continue;
+                }
+                picture_node(ui, &url)
+            }
+            Block::Rule => widgets::region(ui, &["md-rule"]),
+        };
+        ui.add(column, node);
+    }
+    column
+}
+
+// ---- the gallery ----
+
+fn gallery_thumb(ui: &mut Ui, image: &GalleryImage, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let view = ui.image_view(None);
+    ui.set_fit_width(view, 272.0);
+    ui.set_fit_height(view, 156.0);
+    ui.set_preserve_ratio(view, true);
+    load_into(ui, view, &image.url);
+    let holder = ui.stack(&[view]);
+    ui.set_min_height(holder, 164.0);
+    ui.add_class(holder, "schem-picture");
+    ui.set_cursor(holder, Cursor::Hand);
+    ui.on_mouse_clicked(holder, move |ui, _| on_click(ui));
+    holder
 }
 
 fn open_lightbox(ui: &mut Ui, page: NodeId, images: Rc<Vec<GalleryImage>>, start: usize) {
@@ -143,21 +273,34 @@ fn open_lightbox(ui: &mut Ui, page: NodeId, images: Rc<Vec<GalleryImage>>, start
     ui.add(page, backdrop);
 }
 
+// ---- versions ----
+
 fn version_row(ui: &mut Ui, version: &ProjectVersion, installed: bool, on_install: Rc<dyn Fn(&mut Ui, ProjectVersion)>) -> NodeId {
-    let name = version.name.clone().filter(|n| !n.trim().is_empty()).map(|n| format!("  -  {n}")).unwrap_or_default();
-    let number = ui.label(&format!("{}{name}", version.version_number.clone().unwrap_or_default()));
-    ui.set_font(number, FontSpec::new("Geist", 13.0).weight(700));
-    ui.set_text_fill(number, text_color());
-    let meta = format!(
-        "{}  \u{b7}  {}",
-        version.game_versions.clone().unwrap_or_default().join(", "),
-        version.loaders.clone().unwrap_or_default().join(", ")
-    );
-    let meta = widgets::label(ui, &meta, &["version-tag"]);
-    ui.set_text_fill(meta, text_color());
+    let kind = version.version_type.clone().unwrap_or_else(|| "release".into());
+    let (letter, class) = match kind.as_str() {
+        "beta" => ("B", "version-dot-beta"),
+        "alpha" => ("A", "version-dot-alpha"),
+        _ => ("R", "version-dot-release"),
+    };
+    let dot = widgets::label(ui, letter, &["version-dot", class]);
+    ui.set_alignment(dot, Pos::Center);
+    let number = widgets::label(ui, version.version_number.as_deref().unwrap_or(""), &["ps-label"]);
+    ui.set_min_width(number, 0.0);
+    ui.set_text_overrun(number, Overrun::Ellipsis);
+    let games = version.game_versions.clone().unwrap_or_default();
+    let games = match games.len() {
+        0..=3 => games.join(", "),
+        _ => format!("{} - {}", games[0], games[games.len() - 1]),
+    };
+    let meta = format!("{games}  \u{b7}  {}  \u{b7}  {}", version.loaders.clone().unwrap_or_default().join(", "), changelog::age(version.date_published.as_deref()));
+    let meta = widgets::label(ui, &meta, &["mod-stat"]);
+    ui.set_min_width(meta, 0.0);
+    ui.set_text_overrun(meta, Overrun::Ellipsis);
     let info = ui.vbox(2.0, &[number, meta]);
+    ui.set_min_width(info, 0.0);
     ui.set_hgrow(info, Priority::Always);
-    let install = widgets::button(ui, if installed { "Installed" } else { "Install" }, &["button-compact"]);
+    let install = widgets::button(ui, if installed { "Installed" } else { "Install" }, &["glass-button", "button-sm"]);
+    ui.set_min_width(install, 92.0);
     ui.set_disable(install, installed);
     let v = version.clone();
     ui.on_action(install, move |ui, _| {
@@ -165,75 +308,142 @@ fn version_row(ui: &mut Ui, version: &ProjectVersion, installed: bool, on_instal
         ui.set_text(install, "Installing...");
         on_install(ui, v.clone());
     });
-    let row = ui.hbox(10.0, &[info, install]);
-    ui.add_class(row, "mod-row");
+    let row = ui.hbox(12.0, &[dot, info, install]);
+    ui.add_class(row, "mod-card");
+    ui.set_style(row, "-fx-padding: 9 10 9 10;");
     ui.set_alignment(row, Pos::CenterLeft);
+    let notes = changelog::preview(version.changelog.as_deref(), 420);
+    if !notes.is_empty() {
+        ui.install_tooltip(info, Tooltip::new(&notes).show_delay(350));
+    }
     row
 }
 
 pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions: &[ProjectVersion], installed_ids: &[String], on_install: Rc<dyn Fn(&mut Ui, ProjectVersion)>) -> NodeId {
     let page = ui.stack(&[]);
     let back_button = kit::back_button(ui, "", Some(back));
-    let content = ui.vbox(16.0, &[back_button]);
-    ui.set_padding(content, (4.0, 10.0, 14.0, 4.0));
-    let icon = icon_view(ui, detail.icon_url.as_deref(), 96.0);
-    let title = ui.label(&detail.title);
-    ui.set_font(title, FontSpec::new("Geist", 22.0).weight(700));
-    ui.set_text_fill(title, widgets::accent_color());
-    let description = widgets::label(ui, &detail.description, &["section-subtitle"]);
-    ui.set_wrap_text(description, true);
-    ui.set_text_fill(description, text_color());
-    let downloads = stat(ui, &format!("{} downloads", count(detail.downloads)));
-    let followers = stat(ui, &format!("{} followers", count(detail.followers)));
+
+    // ---- header ----
+    let icon = icon_view(ui, detail.icon_url.as_deref(), 80.0);
+    let title = widgets::label(ui, &detail.title, &["md-title"]);
+    ui.set_min_width(title, 0.0);
+    ui.set_text_overrun(title, Overrun::Ellipsis);
+    let summary = widgets::label(ui, &detail.description, &["md-text"]);
+    ui.set_wrap_text(summary, true);
+    ui.set_max_height(summary, 40.0);
+    let stat = |ui: &mut Ui, icon: &str, text: String| {
+        let glyph = icons::icon(ui, icon, 13.0, Rgba::web("#8F8B93"));
+        let l = widgets::label(ui, &text, &["mod-stat"]);
+        ui.set_graphic(l, Some(glyph));
+        ui.set_graphic_text_gap(l, 6.0);
+        ui.set_min_width(l, USE_PREF_SIZE);
+        l
+    };
+    let downloads = stat(ui, "download", format!("{} downloads", format_count(detail.downloads)));
+    let followers = stat(ui, "heart", format!("{} followers", format_count(detail.followers)));
     let stats = ui.hbox(14.0, &[downloads, followers]);
-    let info = ui.vbox(6.0, &[title, description, stats]);
-    let categories = detail.categories.clone().unwrap_or_default();
-    if !categories.is_empty() {
-        let flow = ui.flow(6.0, 6.0, &[]);
-        for category in &categories {
-            let chip = widgets::label(ui, category, &["version-tag"]);
-            ui.set_text_fill(chip, text_color());
-            ui.add_class(chip, "category-chip");
-            ui.set_padding(chip, (2.0, 6.0, 2.0, 6.0));
-            ui.add(flow, chip);
-        }
-        ui.add(info, flow);
+    ui.set_alignment(stats, Pos::CenterLeft);
+    for category in detail.categories.clone().unwrap_or_default().iter().take(4) {
+        let chip = widgets::label(ui, category, &["mod-tag"]);
+        ui.set_min_width(chip, USE_PREF_SIZE);
+        ui.add(stats, chip);
     }
+    let info = ui.vbox(6.0, &[title, summary, stats]);
+    ui.set_min_width(info, 0.0);
     ui.set_hgrow(info, Priority::Always);
-    let header = ui.hbox(16.0, &[icon, info]);
+    // the one action of the page: get the newest version for this profile
+    let newest = versions.iter().find(|v| v.version_type.as_deref().is_none_or(|t| t == "release")).or_else(|| versions.first()).cloned();
+    let current = newest.as_ref().is_some_and(|v| installed_ids.contains(&v.id));
+    let have = versions.iter().any(|v| installed_ids.contains(&v.id));
+    let label = if current { "Installed" } else if have { "Update" } else { "Install" };
+    let get = widgets::button(ui, if newest.is_none() { "No version" } else { label }, &["primary-button"]);
+    ui.set_min_width(get, 120.0);
+    ui.set_disable(get, current || newest.is_none());
+    if let Some(version) = newest {
+        let on_install = on_install.clone();
+        ui.on_action(get, move |ui, _| {
+            ui.set_disable(get, true);
+            ui.set_text(get, "Installing...");
+            on_install(ui, version.clone());
+        });
+    }
+    let web = widgets::button(ui, "Modrinth", &["glass-button", "button-sm"]);
+    let url = format!("https://modrinth.com/project/{}", detail.slug);
+    ui.on_action(web, move |_, _| kit::open_url(Some(&url)));
+    let actions = ui.vbox(8.0, &[get, web]);
+    ui.set_alignment(actions, Pos::TopRight);
+    ui.set_max_width(web, MAX);
+    ui.set_max_width(get, MAX);
+    ui.set_min_width(actions, USE_PREF_SIZE);
+    ui.set_max_width(actions, USE_PREF_SIZE);
+    let header = ui.hbox(16.0, &[icon, info, actions]);
     ui.set_alignment(header, Pos::TopLeft);
-    ui.add(content, header);
+
+    // ---- tabs ----
     let gallery = Rc::new(detail.gallery.clone().unwrap_or_default());
+    let body = ui.stack(&[]);
+    let about = description(ui, detail.body.as_deref());
+    let shots = ui.vbox(0.0, &[]);
     if !gallery.is_empty() {
-        let h = heading(ui, "Gallery");
-        let flow = ui.flow(10.0, 10.0, &[]);
+        let flow = card_flow(ui, shots, 280.0);
+        ui.add(shots, flow);
         for (i, image) in gallery.iter().enumerate() {
             let images = gallery.clone();
             let thumb = gallery_thumb(ui, image, move |ui| open_lightbox(ui, page, images.clone(), i));
             ui.add(flow, thumb);
         }
-        ui.add_all(content, &[h, flow]);
     }
-    let desc_heading = heading(ui, "Description");
-    let body = ui.label(&plain_text(detail.body.as_deref()));
-    ui.set_wrap_text(body, true);
-    ui.set_text_fill(body, text_color());
-    let versions_heading = heading(ui, "Versions");
-    ui.add_all(content, &[desc_heading, body, versions_heading]);
+    let list = ui.vbox(6.0, &[]);
     if versions.is_empty() {
-        let none = widgets::label(ui, "No compatible versions published.", &["section-subtitle"]);
-        ui.set_text_fill(none, text_color());
-        ui.add(content, none);
+        let none = widgets::label(ui, "No compatible versions published.", &["t-muted"]);
+        ui.add(list, none);
     }
-    for v in versions {
+    for v in versions.iter().take(60) {
         let row = version_row(ui, v, installed_ids.contains(&v.id), on_install.clone());
-        ui.add(content, row);
+        ui.add(list, row);
     }
-    let scroll = ui.scroll_pane(Some(content));
+    let mut sections = vec![("Description".to_string(), about)];
+    if !gallery.is_empty() {
+        sections.push((format!("Gallery  {}", gallery.len()), shots));
+    }
+    sections.push((format!("Versions  {}", versions.len()), list));
+    let tabs: Vec<NodeId> = sections
+        .iter()
+        .map(|(name, _)| {
+            let tab = ui.button(name);
+            ui.set_classes(tab, &["button", "segment", "no-motion"]);
+            ui.set_min_width(tab, USE_PREF_SIZE);
+            tab
+        })
+        .collect();
+    let segments = ui.hbox(2.0, &tabs);
+    ui.add_class(segments, "view-switch");
+    ui.set_max_width(segments, USE_PREF_SIZE);
+    for (i, (_, node)) in sections.iter().enumerate() {
+        ui.add(body, *node);
+        ui.set_child_alignment(*node, Pos::TopLeft);
+        ui.set_max_height(*node, USE_PREF_SIZE);
+        ui.set_shown(*node, i == 0);
+    }
+    ui.add_class(tabs[0], "segment-on");
+    let scroll = ui.scroll_pane(Some(body));
     ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    let root = ui.vbox(0.0, &[scroll]);
+    let tabs = Rc::new(tabs);
+    let nodes: Rc<Vec<NodeId>> = Rc::new(sections.iter().map(|(_, n)| *n).collect());
+    for (i, tab) in tabs.iter().enumerate() {
+        let (tabs, nodes) = (tabs.clone(), nodes.clone());
+        ui.on_action(*tab, move |ui, _| {
+            for (j, (tab, node)) in tabs.iter().zip(nodes.iter()).enumerate() {
+                ui.toggle_class(*tab, "segment-on", i == j);
+                ui.set_shown(*node, i == j);
+            }
+            ui.set_vvalue(scroll, 0.0);
+        });
+    }
+    let root = ui.vbox(14.0, &[back_button, header, segments, scroll]);
     ui.set_vgrow(root, Priority::Always);
     ui.add(page, root);
     page
@@ -285,4 +495,20 @@ pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, fol
             }
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_description() {
+        let b = blocks("# Title\n\nSome **bold** [link](https://x.y) text\n- one\n![a](https://cdn.modrinth.com/a.png)\n![b](https://evil.example/b.png)\n```\ncode\n```");
+        assert_eq!(b[0], Block::Heading(1, "Title".into()));
+        assert_eq!(b[1], Block::Text("Some bold link text".into()));
+        assert_eq!(b[2], Block::Bullet("one".into()));
+        assert_eq!(b[3], Block::Picture("https://cdn.modrinth.com/a.png".into()));
+        assert_eq!(b[4], Block::Code("code".into()));
+        assert_eq!(b.len(), 5);
+    }
 }

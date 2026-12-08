@@ -89,7 +89,7 @@
    "group": "Installer and launcher",
    "id": "v637-modpacks",
    "title": "Modpacks",
-   "how": "The Modpacks tab shows packs right away. Search and sort. Apply one on a fresh profile."
+   "how": "The Modpacks tab shows packs right away. Search and sort. Apply one on a fresh profile. Also 'Import .mrpack' and dropping a .mrpack file onto the tab."
   },
   {
    "group": "Installer and launcher",
