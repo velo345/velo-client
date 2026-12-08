@@ -1309,8 +1309,19 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         let info = ui.vbox(3.0, &[label, size_row]);
         ui.set_min_width(info, 0.0);
         ui.set_hgrow(info, Priority::Always);
-        let row = ui.hbox(12.0, &[icon, info]);
-        let end: Vec<NodeId> = [managed, remove, switch].into_iter().flatten().collect();
+        // the same columns as the other rows: version, update, bin, switch
+        let version = ui.stack(&[]);
+        ui.set_min_width(version, 132.0);
+        ui.set_pref_width(version, 132.0);
+        ui.set_max_width(version, 132.0);
+        if let Some(managed) = managed {
+            ui.add(version, managed);
+            ui.set_child_alignment(managed, Pos::CenterRight);
+        }
+        let none = ui.region();
+        let update = slot(ui, none);
+        let row = ui.hbox(10.0, &[icon, info, version, update]);
+        let end: Vec<NodeId> = [remove, switch].into_iter().flatten().collect();
         ui.add_all(row, &end);
         ui.add_class(row, "mod-row");
         ui.set_alignment(row, Pos::CenterLeft);
