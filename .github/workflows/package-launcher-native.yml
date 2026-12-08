@@ -145,6 +145,20 @@ jobs:
             echo "No Developer ID secrets: the bundle is signed ad hoc and not notarised"
           fi
 
+      # LiveSwitch (by urivo, shipped as part of Velo Client with permission) is not in this repository: tester builds fetch
+      # its jars from a private address. Without the secret the build simply has no LiveSwitch.
+      - name: LiveSwitch (tester builds)
+        if: inputs.tester == 'true'
+        shell: bash
+        env:
+          LIVESWITCH_URL: ${{ secrets.VELO_LIVESWITCH_URL }}
+        run: |
+          if [ -z "$LIVESWITCH_URL" ]; then echo "::warning::no LiveSwitch address - building without it"; exit 0; fi
+          curl -fsS --retry 3 -o liveswitch.zip "$LIVESWITCH_URL"
+          python3 -c 'import zipfile; z = zipfile.ZipFile("liveswitch.zip"); assert all(n.endswith(".jar") and "/" not in n for n in z.namelist()); z.extractall(".liveswitch")'
+          rm liveswitch.zip
+          echo "VELO_LIVESWITCH_DIR=$PWD/.liveswitch" >> "$GITHUB_ENV"
+
       # the bundle is assembled, signed (inside out) and checked by package-native.sh: on macOS it runs
       # `codesign --verify --deep --strict` and check_package.py, and a failure stops the job
       - name: Package (app zip + first-install archive)

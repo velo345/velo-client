@@ -144,6 +144,11 @@ fi
 # every aura is drawn empty
 mkdir -p "$data/resources/aura"
 cp "$repo/src/client/resources/assets/velo-client/textures/cosmetics/aura/atlas.png" "$data/resources/aura/atlas.png"
+# LiveSwitch's jars (<game version>.jar) are not in this repository: whoever has them points here (the tester CI fetches them)
+if [ -n "${VELO_LIVESWITCH_DIR:-}" ]; then
+	mkdir -p "$data/resources/liveswitch"
+	cp "$VELO_LIVESWITCH_DIR"/*.jar "$data/resources/liveswitch/"
+fi
 mkdir -p "$data/resources/gamejars"
 if [ -n "${GAMEJARS:-}" ]; then
 	cp "$GAMEJARS"/*.jar "$GAMEJARS"/*.vulkan "$GAMEJARS"/build.properties "$data/resources/gamejars/" 2>/dev/null || true

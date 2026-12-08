@@ -1,0 +1,207 @@
+{
+ "title": "Velo 1.6.3.7: new Mods page, new setup, Vulkan and FPS work",
+ "summary": "A big build. Switch mods while you play (LiveSwitch by urivo), add mods from Modrinth, and try a lot of new graphics work and cosmetics. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip.",
+ "changes": [
+  "New Mods page with LiveSwitch by urivo: switch mods on and off while playing, add them from Modrinth, edit other launcher profiles",
+  "Every mod has an icon and its own page with description, gallery and versions",
+  "New setup window for the Windows tester launcher",
+  "Optional game sandbox per profile (off by default)",
+  "1.21.11 runs on Velo's Vulkan by default; 26.2 and 26.3 default to Vulkan on dedicated cards",
+  "FPS: particles, held items and entities on the graphics card, hidden terrain left out",
+  "Faster resource pack loading",
+  "Your video settings are no longer overwritten at game start",
+  "Inventory Size, crosshair placement indicator, Skybox Maker",
+  "Opponent Armor preview rebuilt; module previews show your player again",
+  "Shield skins, headbands, hand and foot effects, new wings, cloaks, emotes, pets and auras",
+  "Voice chat settings and cleaner microphone sound",
+  "Doctor installs missing libraries from the right project"
+ ],
+ "test": [
+  {
+   "group": "New Mods page (LiveSwitch by urivo)",
+   "id": "v637-mods-open",
+   "title": "The Mods page opens",
+   "how": "Press Right Shift in game and open Mods. Do you get the new list with a search field and an icon for every mod (also Fabric Loader, Fabric API and Velo)?"
+  },
+  {
+   "group": "New Mods page (LiveSwitch by urivo)",
+   "id": "v637-mods-toggle",
+   "title": "Switch a mod off and on while playing",
+   "how": "Switch a small mod off, check it is really gone, switch it on again. Which mods say they need a restart? Any crash or freeze?"
+  },
+  {
+   "group": "New Mods page (LiveSwitch by urivo)",
+   "id": "v637-mods-page",
+   "title": "Mod pages",
+   "how": "Click a mod. Read the description, open Gallery and Versions, click a link (it asks first). Do pictures load and does everything scroll smoothly, also by dragging the scrollbar?"
+  },
+  {
+   "group": "New Mods page (LiveSwitch by urivo)",
+   "id": "v637-mods-get",
+   "title": "Get mods from Modrinth",
+   "how": "Open Get mods, search something, click it to read about it, then add it. Did its required libraries come with it and does it work (or say it needs a restart)?"
+  },
+  {
+   "group": "New Mods page (LiveSwitch by urivo)",
+   "id": "v637-mods-profiles",
+   "title": "Profiles dropdown",
+   "how": "Use the profile button at the top. Pick another launcher profile and add, remove or switch mods in it, then start that profile: are the changes there? Also try 'Use mods here' and saving your own set."
+  },
+  {
+   "group": "New Mods page (LiveSwitch by urivo)",
+   "id": "v637-mods-multi",
+   "title": "Select several mods",
+   "how": "Tick several mods and switch them off or remove them in one go. Removed mods are moved to the profile's backups folder: check nothing else is missing."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-setup",
+   "title": "New Windows setup (Windows only)",
+   "how": "Get the Windows installer with /tester in Discord and run it. Do you see the new dark setup window? Install, start the launcher, check your profiles are still there."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-sandbox",
+   "title": "Sandbox switch (off by default)",
+   "how": "In a profile's settings, next to the graphics choice, switch Sandbox on and start the game. Do worlds, servers, screenshots and mods still work? Tell us your system. Windows and macOS are untested."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-packs",
+   "title": "Pack updates",
+   "how": "Update resource packs and shader packs from the profile page. Only versions for that Minecraft version should be offered."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-memory",
+   "title": "Java memory setting",
+   "how": "If you have a system-wide Java memory setting (JAVA_TOOL_OPTIONS or _JAVA_OPTIONS), does the game start now?"
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-scroll",
+   "title": "Scrolling and settings windows",
+   "how": "Scroll long pages in the launcher and open the profile settings and a Doctor pop-up in a small window. Anything cut off or jumping?"
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-voice",
+   "title": "Voice chat settings",
+   "how": "In launcher settings open Voice chat: pick devices, try the microphone test, noise and echo options. Then talk in a party: any hum, echo or cut-off words?"
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-vk1211",
+   "title": "1.21.11 now starts on Vulkan",
+   "how": "Start 1.21.11. Does it look right, also with your mods? F3 shows which graphics API runs. If it crashes or looks wrong, report your graphics card; you can pick OpenGL in the profile."
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-vk26",
+   "title": "26.2 and 26.3 default to Vulkan",
+   "how": "With graphics on Default and a dedicated card, 26.2 and 26.3 use Vulkan from the first start. Any black screen, flicker or crash?"
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-particles",
+   "title": "Particles on the graphics card",
+   "how": "Turbo on, make many particles (explosions, campfires, end rods). Compare FPS and look for wrong or missing particles."
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-culling",
+   "title": "No missing terrain",
+   "how": "Fly fast with elytra, dig into caves, look back quickly. Do any chunks or blocks vanish or pop in late?"
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-items",
+   "title": "Held items and entities",
+   "how": "Hold enchanted tools, maps, blocks and a shield, and visit a busy spawn. Does everything look as before?"
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-settingskeep",
+   "title": "Your video settings stay",
+   "how": "Change settings in Minecraft's and Sodium's own screens, restart twice. Did anything jump back?"
+  },
+  {
+   "group": "Graphics and FPS",
+   "id": "v637-lag",
+   "title": "Lag report opens by itself",
+   "how": "If you record a lag spike, the report window should open on its own, but not during a fight."
+  },
+  {
+   "group": "Modules and screens",
+   "id": "v637-armor",
+   "title": "Opponent Armor preview",
+   "how": "Open Opponent Armor in the Right Shift menu and change its settings. Does the preview follow, with the hit effect?"
+  },
+  {
+   "group": "Modules and screens",
+   "id": "v637-previews",
+   "title": "Module previews show your player",
+   "how": "Click through modules like Hit Color in the Right Shift menu. Is your player shown where it should be?"
+  },
+  {
+   "group": "Modules and screens",
+   "id": "v637-invsize",
+   "title": "Inventory Size",
+   "how": "Turn on Inventory Size and move the slider. Open inventory, chests, crafting and a villager: do layout and mouse clicks line up?"
+  },
+  {
+   "group": "Modules and screens",
+   "id": "v637-crosshair",
+   "title": "Placement indicator",
+   "how": "Custom Crosshair: turn on the placement indicator. Does the colour change only when your block can be placed?"
+  },
+  {
+   "group": "Modules and screens",
+   "id": "v637-skybox",
+   "title": "Skybox Maker",
+   "how": "Custom Skybox: paint your own sky with the Skybox Maker and use it in a world."
+  },
+  {
+   "group": "Modules and screens",
+   "id": "v637-serverlist",
+   "title": "Server list",
+   "how": "Check the player count, ping bars and star line up. With Essential installed, does your own server tab still look like Velo?"
+  },
+  {
+   "group": "Cosmetics to try",
+   "id": "v637-headwear",
+   "title": "Headwear and Bodywear tabs",
+   "how": "Locker and Store: the two new tabs. Try masks, shoes and headbands, also with a cloak on. Anything clipping?"
+  },
+  {
+   "group": "Cosmetics to try",
+   "id": "v637-shields",
+   "title": "Shield skins",
+   "how": "Equip a shield skin and hold it in both hands, first and third person."
+  },
+  {
+   "group": "Cosmetics to try",
+   "id": "v637-limbfx",
+   "title": "Hand and foot effects",
+   "how": "Equip a few. Check them in game and on the 3D player in the launcher."
+  },
+  {
+   "group": "Cosmetics to try",
+   "id": "v637-wings",
+   "title": "New wings and cloaks",
+   "how": "Try the new block-style wings and the pixel cloaks. Look from behind while sneaking, running and gliding."
+  },
+  {
+   "group": "Cosmetics to try",
+   "id": "v637-emotes",
+   "title": "New emotes",
+   "how": "Play several of the new dances. Do elbows and knees bend correctly, in game and in the launcher preview?"
+  },
+  {
+   "group": "Cosmetics to try",
+   "id": "v637-pets",
+   "title": "New pets and auras",
+   "how": "Equip a new block pet and a new aura. Do they behave and show up in the launcher too?"
+  }
+ ]
+}
