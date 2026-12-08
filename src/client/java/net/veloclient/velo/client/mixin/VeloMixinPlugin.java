@@ -187,6 +187,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if (simpleName.startsWith("TurboHud") && !hasVulkan) {
 			return false;
 		}
+		// Fewer chunk searches: Sodium up to 0.8 searches on the render thread; 0.9 does it on another one already.
+		if (simpleName.startsWith("SearchPacing") && (!sodium || net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("sodium")
+				.flatMap(mod -> mod.findPath("net/caffeinemc/mods/sodium/client/render/chunk/async/CullTask.class")).isPresent())) {
+			return false;
+		}
 		return hasVulkan || !mixinClassName.contains(".Vulkan");
 	}
 

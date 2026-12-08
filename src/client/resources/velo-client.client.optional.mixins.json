@@ -304,7 +304,11 @@
 		"InventoryScaleScreenMixin",
 		"InventoryScaleMouseMixin",
 		"InventoryScaleDrawMixin",
-		"InventoryScaleBannerMixin"
+		"InventoryScaleBannerMixin",
+		"SearchPacingManagerMixin",
+		"SearchPacingRendererMixin",
+		"SearchPacingViewportMixin",
+		"SearchPacingFrustumMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
