@@ -46,7 +46,18 @@ public final class AutoVulkan {
 
 	private static String glOnlyModPresent() {
 		var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
-		return GL_ONLY_MODS.stream().filter(loader::isModLoaded).findFirst().orElse(null);
+		return GL_ONLY_MODS.stream().filter(loader::isModLoaded).filter(mod -> !mod.equals("iris") || !irisRunsOnVulkan())
+				.findFirst().orElse(null);
+	}
+
+	/** Iris draws shader packs on Vulkan from 1.12.3 on (builds for 26.3 and later). */
+	private static boolean irisRunsOnVulkan() {
+		try {
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("iris").orElseThrow().getMetadata().getVersion()
+					.compareTo(net.fabricmc.loader.api.Version.parse("1.12.3")) >= 0;
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/** Called from client init, before Minecraft reads options.txt: once, gives back "Default" where the game forced OpenGL. */
