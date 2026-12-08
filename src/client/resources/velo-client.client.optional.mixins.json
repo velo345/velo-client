@@ -216,6 +216,8 @@
 		"TurboEntityQuadProbeMixin",
 		"TurboEntityModelProbeMixin",
 		"TurboEntityHeldMeshMixin",
+		"TurboRainMixin",
+		"TurboSpriteImageAccessor",
 		"TurboEntityHeldDrawMixin",
 		"TurboEntityModelMeshMixin",
 		"TurboEntityBlockDisplayMixin",

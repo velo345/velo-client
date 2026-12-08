@@ -718,6 +718,8 @@ public final class GpuHeldMeshes {
 		com.mojang.blaze3d.buffers.GpuBuffer vertices;
 		int quads;
 		QuadOrder order;
+		// see-through pixels somewhere: only then does the order of the faces show
+		boolean sorted;
 	}
 
 	private static final Mesh UNSUPPORTED = new Mesh();
@@ -866,6 +868,7 @@ public final class GpuHeldMeshes {
 				Mesh mesh = new Mesh();
 				mesh.quads = n;
 				mesh.order = order;
+				mesh.sorted = seeThrough(quads, tints);
 				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh",
 						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, done.getBuffer());
 				return mesh;
@@ -899,8 +902,14 @@ public final class GpuHeldMeshes {
 		PENDING.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
 		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
 		var white = new org.joml.Vector4f(1f, 1f, 1f, 1f);
-		// everything that writes GPU memory happens before the pass opens: transforms and the sorted indices
+		// everything that writes GPU memory happens before the pass opens: transforms and the indices
 		writeIndices();
+		int straight = 0;
+		for (Draw d : PENDING) {
+			straight = d.mesh.sorted ? straight : Math.max(straight, d.mesh.quads);
+		}
+		var sequential = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS);
+		var plain = straight == 0 ? null : sequential.getIndexBuffer(straight * 6);
 		for (Draw d : PENDING) {
 			org.joml.Matrix4f view = new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(d.pose);
 			var offset = new org.joml.Vector3f(d.light & 0xFFFF, d.light >>> 16, (d.overlay & 0xFFFF) + (d.overlay >>> 16) * 16);
@@ -915,6 +924,7 @@ public final class GpuHeldMeshes {
 		var scissor = com.mojang.blaze3d.systems.RenderSystem.getScissorStateForRenderTypeDraws();
 		com.mojang.blaze3d.systems.RenderPass pass = null;
 		net.minecraft.client.render.RenderLayer layer = null;
+		com.mojang.blaze3d.buffers.GpuBuffer bound = null;
 		try {
 			for (Draw d : PENDING) {
 				if (d.layer != layer) {
@@ -958,7 +968,12 @@ public final class GpuHeldMeshes {
 						}
 					}
 					*///?}
-					pass.setIndexBuffer(indexBuffer, com.mojang.blaze3d.vertex.VertexFormat.IndexType.INT);
+					bound = null;
+				}
+				var indices = d.mesh.sorted ? indexBuffer : plain;
+				if (bound != indices) {
+					bound = indices;
+					pass.setIndexBuffer(indices, d.mesh.sorted ? com.mojang.blaze3d.vertex.VertexFormat.IndexType.INT : sequential.getIndexType());
 				}
 				pass.setUniform("DynamicTransforms", d.transforms);
 				pass.setVertexBuffer(0, d.mesh.vertices);
@@ -972,11 +987,41 @@ public final class GpuHeldMeshes {
 		}
 	}
 
-	// Every item's quads back to front (as vanilla sorts this layer), all in one index buffer.
+	// Faces only need their order where one shows through another: pixels that are neither solid nor empty.
+	private static boolean seeThrough(java.util.List<net.minecraft.client.render.model.BakedQuad> quads, int[] tints) {
+		if (tints != null) {
+			for (int tint : tints) {
+				if (tint >>> 24 != 255 && tint != -1) {
+					return true;
+				}
+			}
+		}
+		java.util.Set<Object> looked = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		for (var quad : quads) {
+			var contents = quad.sprite().getContents();
+			if (looked.add(contents)) {
+				var image = ((net.veloclient.velo.client.mixin.TurboSpriteImageAccessor) (Object) contents).velo$image();
+				for (int y = 0; y < image.getHeight(); y++) {
+					for (int x = 0; x < image.getWidth(); x++) {
+						int alpha = image.getColorArgb(x, y) >>> 24;
+						if (alpha != 0 && alpha != 255) {
+							return true;
+						}
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	// The quads of the see-through items back to front (as vanilla sorts this layer), all in one index buffer.
 	private static void writeIndices() {
 		int total = 0;
 		for (Draw d : PENDING) {
-			total += d.mesh.quads;
+			total += d.mesh.sorted ? d.mesh.quads : 0;
+		}
+		if (total == 0) {
+			return;
 		}
 		long bytes = (long) total * 6 * 4;
 		if (indexBuffer == null || indexBuffer.size() < bytes) {
@@ -992,6 +1037,10 @@ public final class GpuHeldMeshes {
 		indexBytes.clear();
 		int written = 0;
 		for (Draw d : PENDING) {
+			if (!d.mesh.sorted) {
+				d.firstIndex = 0;
+				continue;
+			}
 			d.firstIndex = written;
 			for (int quad : d.mesh.order.of(d.pose)) {
 				int v = quad * 4;
