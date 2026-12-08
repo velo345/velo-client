@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.caffeinemc.mods.sodium.client.render.chunk.lists.ChunkRenderList;
@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 //?}
 
 /** Leaves hidden sections out of a region's draw batch. Only with Sodium (VeloMixinPlugin). */
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer", remap = false)
 public abstract class TurboTerrainOcclusionFilterMixin {
 

@@ -1,13 +1,13 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 import net.veloclient.velo.client.modules.performance.OcclusionRegion;
 import org.spongepowered.asm.mixin.Unique;
 //?}
 
 /** The per-region bits of {@code TerrainOcclusion}. Only with Sodium (VeloMixinPlugin). */
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion", remap = false)
 public abstract class TurboTerrainOcclusionRegionMixin implements OcclusionRegion {
 

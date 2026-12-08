@@ -21,7 +21,17 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-*///?} else if >=1.21.11 && <26.1 {
+*///?} else if >=26.1 {
+/*import com.mojang.blaze3d.textures.GpuSampler;
+import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
+import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
+import net.veloclient.velo.client.modules.performance.TerrainOcclusion;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+*///?} else if >=1.21.11 {
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.minecraft.client.gl.GpuSampler;
@@ -41,11 +51,11 @@ public abstract class TurboTerrainOcclusionDrawMixin {
 	@Shadow
 	private RenderSectionManager renderSectionManager;
 
-	@Inject(method = "drawChunkLayer", at = @At("HEAD"), require = 0)
-	private void velo$leaveHiddenOut(com.mojang.renderpearl.api.commands.RenderPass pass, ChunkSectionLayerGroup group,
-			ChunkRenderMatrices matrices, double x, double y, double z, GpuSampler sampler,
-			net.minecraft.client.renderer.oit.OitStage stage, CallbackInfo ci) {
-		if (TerrainOcclusion.ON && group == ChunkSectionLayerGroup.OPAQUE) {
+	// 26.3 fills the draw lists here, ahead of drawing, and drawing only reads them: lists dropped any later leave their
+	// whole region out of the frame (Iris stops the game over it).
+	@Inject(method = "prepareChunkRendering", at = @At("HEAD"), require = 0)
+	private void velo$leaveHiddenOut(ChunkRenderMatrices matrices, double x, double y, double z, CallbackInfo ci) {
+		if (TerrainOcclusion.ON && renderSectionManager != null) {
 			TerrainOcclusion.beforeOpaque(renderSectionManager, x, y, z);
 		}
 	}
@@ -84,7 +94,31 @@ public abstract class TurboTerrainOcclusionDrawMixin {
 		}
 	}
 }
-*///?} else if >=1.21.11 && <26.1 {
+*///?} else if >=26.1 {
+/*@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer", remap = false)
+public abstract class TurboTerrainOcclusionDrawMixin {
+
+	@Shadow
+	private RenderSectionManager renderSectionManager;
+
+	@Inject(method = "drawChunkLayer", at = @At("HEAD"), require = 0)
+	private void velo$leaveHiddenOut(ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
+			GpuSampler sampler, CallbackInfo ci) {
+		if (TerrainOcclusion.ON && group == ChunkSectionLayerGroup.OPAQUE) {
+			TerrainOcclusion.beforeOpaque(renderSectionManager, x, y, z);
+		}
+	}
+
+	// Sodium's own state is still in charge here: the picture is taken by TurboTerrainOcclusionPassMixin
+	@Inject(method = "drawChunkLayer", at = @At("TAIL"), require = 0)
+	private void velo$remember(ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
+			GpuSampler sampler, CallbackInfo ci) {
+		if (TerrainOcclusion.ON && group == ChunkSectionLayerGroup.OPAQUE) {
+			TerrainOcclusion.drawn(renderSectionManager, matrices, x, y, z);
+		}
+	}
+}
+*///?} else if >=1.21.11 {
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer", remap = false)
 public abstract class TurboTerrainOcclusionDrawMixin {
 

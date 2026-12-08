@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.modules.performance;
 
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -21,13 +21,13 @@ import org.joml.Matrix4f;
 //?}
 
 /**
- * Velo Turbo - hidden sections (Sodium; 1.21.11 on Velo's Vulkan, 26.2, 26.3): terrain sections that are completely behind nearer terrain are left out
+ * Velo Turbo - hidden sections (Sodium; 1.21.11 and newer): terrain sections that are completely behind nearer terrain are left out
  * of the draw lists. Right after the opaque terrain the depth buffer is reduced to small tiles and read back without
  * waiting; a worker asks {@link OcclusionPicture} about every drawn section. The answers are about a viewpoint, so they
  * are dropped as soon as the eye has moved {@link OcclusionPicture#DRIFT} blocks, when terrain near the player is
  * rebuilt, or after a tenth of a second. Turning the camera cannot make a hidden section visible.
  *
- * <p>The depth picture needs a moment without an open render pass. 26.2 has one right after Sodium's draw; 1.21.11 after
+ * <p>The depth picture needs a moment without an open render pass. 26.2 has one right after Sodium's draw; 1.21.11 and 26.1 after
  * vanilla's call around it; on 26.3 terrain and entities share one pass, so on picture frames the terrain is drawn in a
  * pass of its own just before it (TurboTerrainOcclusionPassMixin).
  *
@@ -43,7 +43,7 @@ public final class TerrainOcclusion {
 	private TerrainOcclusion() {
 	}
 
-	//? if (>=1.21.11 && <26.1) || >=26.2 {
+	//? if >=1.21.11 {
 	private static final boolean STATS = Boolean.getBoolean("velo.occlusionStats");
 	// dev: count sections that were left out although the next picture shows they could have been seen
 	private static final boolean AUDIT = STATS && Boolean.getBoolean("velo.occlusionAudit");
@@ -54,7 +54,7 @@ public final class TerrainOcclusion {
 	// block models may stick out of their section
 	private static final float GROW = 1f;
 	private static final boolean BLOCKED = FabricLoader.getInstance().isModLoaded("distanthorizons")
-			|| FabricLoader.getInstance().isModLoaded("vulkanmod");
+			|| FabricLoader.getInstance().isModLoaded("vulkanmod") || FabricLoader.getInstance().isModLoaded("nvidium");
 
 	private static final class Job {
 		final ArrayList<RenderRegion> regions = new ArrayList<>();
@@ -321,7 +321,8 @@ public final class TerrainOcclusion {
 				}
 			});
 		} catch (Throwable t) {
-			fail(t);
+			// mid-frame: the draw lists stay as they are, the next beforeOpaque puts every section back
+			switchOff(t);
 		}
 	}
 
@@ -539,11 +540,15 @@ public final class TerrainOcclusion {
 		sectionSum = hiddenSum = testSum = 0;
 	}
 
-	private static void fail(Throwable t) {
+	private static void switchOff(Throwable t) {
 		if (!broken) {
 			broken = true;
 			VeloClient.LOGGER.warn("Velo Turbo: hidden section culling switched off", t);
 		}
+	}
+
+	private static void fail(Throwable t) {
+		switchOff(t);
 		try {
 			apply(null);
 		} catch (Throwable ignored) {

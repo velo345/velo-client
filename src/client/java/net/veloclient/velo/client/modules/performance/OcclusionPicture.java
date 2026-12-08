@@ -134,7 +134,7 @@ public final class OcclusionPicture {
 			top = height - bottom;
 			bottom = flipped;
 		}
-		if (!sample(left, bottom, right, top)) {
+		if (!(depthScale > 0f) || !sample(left, bottom, right, top)) {
 			return false;
 		}
 		// the most the box can slide past the nearest terrain in its area while the eye drifts

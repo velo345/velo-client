@@ -28,7 +28,19 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
-*///?} else if >=1.21.11 && <26.1 {
+*///?} else if >=26.1 {
+/*import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.textures.TextureFormat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+*///?} else if >=1.21.11 {
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -39,7 +51,6 @@ import com.mojang.blaze3d.textures.TextureFormat;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.util.Identifier;
-import net.veloclient.velo.client.util.RendererStatus;
 //?}
 
 final class OcclusionGpu {
@@ -120,15 +131,95 @@ final class OcclusionGpu {
 		readback = device.createBuffer(() -> "Velo occlusion readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST,
 				width * height * 8L);
 	}
-	*///?} else if >=1.21.11 && <26.1 {
+	*///?} else if >=26.1 {
+	/*private static RenderPipeline pipeline;
+	private static GpuTexture tiles;
+	private static GpuTextureView tilesView;
+	private static GpuBuffer readback;
+
+	// Velo's own Vulkan for 26.1 (opt-in, dev builds) has not been checked with this.
+	static boolean supported() {
+		return "OpenGL".equals(RenderSystem.getDevice().getBackendName());
+	}
+
+	static Object level() {
+		return Minecraft.getInstance().level;
+	}
+
+	static boolean foreignView(double x, double y, double z) {
+		var eye = Minecraft.getInstance().gameRenderer.getMainCamera().position();
+		double dx = eye.x - x, dy = eye.y - y, dz = eye.z - z;
+		return dx * dx + dy * dy + dz * dz > 1.0e-4;
+	}
+
+	static int[] depthSize() {
+		var depth = Minecraft.getInstance().getMainRenderTarget().getDepthTextureView();
+		return depth == null ? null : new int[] {depth.getWidth(0), depth.getHeight(0)};
+	}
+
+	// Ordinary depth, 1 = far. The projection runs from -1 or from 0, as the device asks; either way the stored value d
+	// has to read as 1 - d, which is what the shader writes.
+	static void toReversedDepth(float[] viewProjection) {
+		float scale = RenderSystem.getDevice().isZZeroToOne() ? 1f : 0.5f;
+		for (int column = 0; column < 16; column += 4) {
+			viewProjection[column + 2] = (viewProjection[column + 3] - viewProjection[column + 2]) * scale;
+		}
+	}
+
+	// No float colour formats here: two RGBA8 pixels per tile carry the bits of the two floats.
+	static void capture(int tilesX, int tilesY, java.util.function.BiConsumer<java.nio.ByteBuffer, AutoCloseable> ready) {
+		resize(tilesX * 2, tilesY);
+		var depth = Minecraft.getInstance().getMainRenderTarget().getDepthTextureView();
+		var encoder = RenderSystem.getDevice().createCommandEncoder();
+		try (var pass = encoder.createRenderPass(() -> "Velo occlusion tiles", tilesView, java.util.OptionalInt.empty())) {
+			pass.setPipeline(pipeline);
+			pass.bindTexture("DepthSampler", depth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			pass.draw(0, 3);
+		}
+		GpuBuffer buffer = readback;
+		encoder.copyTextureToBuffer(tiles, buffer, 0L, () -> {
+			try {
+				var view = RenderSystem.getDevice().createCommandEncoder().mapBuffer(buffer, true, false);
+				ready.accept(view.data(), view);
+			} catch (Throwable t) {
+				ready.accept(null, null);
+			}
+		}, 0);
+	}
+
+	private static void resize(int width, int height) {
+		if (pipeline == null) {
+			pipeline = RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+					.withLocation(Identifier.fromNamespaceAndPath("velo-client", "occlusion_tiles"))
+					.withVertexShader("core/screenquad")
+					.withFragmentShader(Identifier.fromNamespaceAndPath("velo-client", "post/velo_occlusion_tiles_packed"))
+					.withSampler("DepthSampler")
+					.withColorTargetState(new ColorTargetState(java.util.Optional.empty(), ColorTargetState.WRITE_ALL))
+					.build();
+		}
+		if (tiles != null && tiles.getWidth(0) == width && tiles.getHeight(0) == height) {
+			return;
+		}
+		if (tiles != null) {
+			tilesView.close();
+			tiles.close();
+			readback.close();
+		}
+		var device = RenderSystem.getDevice();
+		tiles = device.createTexture("Velo occlusion tiles", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC,
+				TextureFormat.RGBA8, width, height, 1, 1);
+		tilesView = device.createTextureView(tiles);
+		readback = device.createBuffer(() -> "Velo occlusion readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST,
+				width * height * 4L);
+	}
+	*///?} else if >=1.21.11 {
 	private static RenderPipeline pipeline;
 	private static GpuTexture tiles;
 	private static GpuTextureView tilesView;
 	private static GpuBuffer readback;
 
-	// Only with Velo's Vulkan: the OpenGL renderer has not been checked with this.
 	static boolean supported() {
-		return "vulkan".equals(RendererStatus.current().api());
+		return true;
 	}
 
 	static Object level() {

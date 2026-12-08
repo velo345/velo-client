@@ -17,6 +17,13 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+*///?} else if >=26.1 && <26.2 {
+/*import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.mojang.blaze3d.textures.GpuSampler;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
+import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
+import net.veloclient.velo.client.modules.performance.TerrainOcclusion;
 *///?} else if >=1.21.11 && <26.1 {
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -81,6 +88,19 @@ public abstract class TurboTerrainOcclusionPassMixin {
 			return;
 		}
 		original.call(chunks, group, pass, sampler, atlas, wireframe);
+	}
+}
+*///?} else if >=26.1 && <26.2 {
+/*@Mixin(ChunkSectionsToRender.class)
+public abstract class TurboTerrainOcclusionPassMixin {
+
+	// wraps the whole method, so it also surrounds the code Sodium puts in its place
+	@WrapMethod(method = "renderGroup")
+	private void velo$lookAtDepth(ChunkSectionLayerGroup group, GpuSampler sampler, Operation<Void> original) {
+		original.call(group, sampler);
+		if (TerrainOcclusion.ON && group == ChunkSectionLayerGroup.OPAQUE) {
+			TerrainOcclusion.picture();
+		}
 	}
 }
 *///?} else if >=1.21.11 && <26.1 {

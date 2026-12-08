@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.veloclient.velo.client.modules.performance.TerrainOcclusion;
 import org.spongepowered.asm.mixin.injection.At;
@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 //?}
 
 /** Tells {@code TerrainOcclusion} about new section meshes. Only with Sodium (VeloMixinPlugin). */
-//? if (>=1.21.11 && <26.1) || >=26.2 {
+//? if >=1.21.11 {
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager", remap = false)
 public abstract class TurboTerrainOcclusionRebuildMixin {
 
