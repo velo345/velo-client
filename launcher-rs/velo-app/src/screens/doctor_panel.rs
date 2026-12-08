@@ -590,6 +590,15 @@ pub fn section(ui: &mut Ui, instance: &Instance, host: Host) -> NodeId {
     scroll
 }
 
+/// The findings in a box that scrolls once they are taller than `height`.
+pub fn scrolling(ui: &mut Ui, content: NodeId, height: f64) -> NodeId {
+    let scroll = ui.scroll_pane(Some(content));
+    ui.set_fit_to_width(scroll, true);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_max_height(scroll, height);
+    scroll
+}
+
 /// `DoctorDialog.confirmLaunch`: `done(true)` = start the game now.
 pub fn confirm_launch(ui: &mut Ui, instance: &Instance, diagnosis: Diagnosis, done: impl FnOnce(&mut Ui, bool) + 'static) {
     let play = ButtonType::new("Play anyway", 'U');
@@ -623,7 +632,8 @@ pub fn confirm_launch(ui: &mut Ui, instance: &Instance, diagnosis: Diagnosis, do
     let made = DoctorPanel::create(ui, instance, Mode::Prelaunch, Some(diagnosis), check_of(instance), host);
     *panel.borrow_mut() = Some(made.clone());
     ui.set_style(made.node(), "-fx-pref-width: 620;");
-    let dialog = Dialog { title: "Velo Doctor".into(), content: Some(made.node()), buttons: vec![ButtonType::cancel(), play.clone()], ..Default::default() };
+    let scroll = scrolling(ui, made.node(), 460.0);
+    let dialog = Dialog { title: "Velo Doctor".into(), content: Some(scroll), buttons: vec![ButtonType::cancel(), play.clone()], ..Default::default() };
     let h = ui.build_dialog(dialog);
     *handle.borrow_mut() = Some(h.clone());
     let instance = instance.clone();

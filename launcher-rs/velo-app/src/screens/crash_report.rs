@@ -301,7 +301,8 @@ pub fn show(ui: &mut Ui, instance: Instance, exit_code: i32, started_at: i64, ru
                 ..Default::default()
             };
             let panel = DoctorPanel::create(ui, &instance, Mode::Crash, Some(d), diagnose, host);
-            ui.insert(root, 1, panel.node());
+            let findings = crate::screens::doctor_panel::scrolling(ui, panel.node(), 300.0);
+            ui.insert(root, 1, findings);
             ui.set_pref_width(root, 640.0);
             // the fix goes bottom right, before Send report
             let fix_all = panel.take_fix_all_button(ui);

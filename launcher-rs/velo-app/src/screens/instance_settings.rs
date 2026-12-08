@@ -14,6 +14,9 @@ fn total_system_memory_mb() -> i64 {
     }
 }
 
+/// How wide the dialog's explanations run before they wrap.
+const TEXT_WIDTH: f64 = 560.0;
+
 /// Shows the dialog; OK saves the profile (`InstanceStore.save`) and refreshes the Play card.
 pub fn show(ui: &mut Ui, instance: Instance) {
     let app = crate::app::app();
@@ -48,6 +51,7 @@ pub fn show(ui: &mut Ui, instance: Instance) {
     ui.set_selected(automatic, initially_auto);
     let why = widgets::label(ui, &auto_plan.reasons.join(" - "), &["version-tag"]);
     ui.set_wrap_text(why, true);
+    ui.set_pref_width(why, TEXT_WIDTH);
     let sync = move |ui: &mut Ui| {
         let on = ui.is_selected(automatic);
         ui.set_disable(min_slider, on);
@@ -82,6 +86,7 @@ pub fn show(ui: &mut Ui, instance: Instance) {
         &["version-tag"],
     );
     ui.set_wrap_text(reserve_why, true);
+    ui.set_pref_width(reserve_why, TEXT_WIDTH);
     ui.grid_add(grid, reserve, 0, 4, 3, 1);
     ui.grid_add(grid, reserve_why, 0, 5, 3, 1);
     for (row, text, field, value) in [(2, "Minimum RAM", min_slider, Some(min_label)), (3, "Maximum RAM", max_slider, Some(max_label)), (6, "Extra JVM args", extra, None)] {
@@ -95,30 +100,23 @@ pub fn show(ui: &mut Ui, instance: Instance) {
     let info = widgets::label(ui, &format!("This computer has {system} MB of RAM."), &["version-tag"]);
     ui.grid_add(grid, info, 0, 7, 1, 1);
     let state = mods::read_state(&app.env, data::id_of(&instance));
-    let perf = ui.check_box("Install recommended mods (Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, Wavey Capes, Mod Menu)");
+    let perf = ui.check_box("Install recommended mods (Sodium, Lithium, FerriteCore, EntityCulling,\nImmediatelyFast, ModernFix, Wavey Capes)");
     ui.set_selected(perf, state.enabled);
     ui.grid_add(grid, perf, 0, 8, 3, 1);
     let horizons = ui.check_box("Distant Horizons - see terrain far past your render distance (uses more RAM and CPU)");
     ui.set_selected(horizons, state.distant_horizons);
     ui.grid_add(grid, horizons, 0, 9, 3, 1);
-    let sandbox = ui.check_box("Sandbox - try unknown mods safely");
-    ui.set_selected(sandbox, instance.sandbox());
-    ui.grid_add(grid, sandbox, 0, 10, 3, 1);
-    let sandbox_why = widgets::label(
-        ui,
-        "Off by default. The game can only change files in this profile's folder and cannot see your documents, browser or other \
-         apps. The internet stays on. Velo's cosmetics, cloud sync and other profiles are not available inside it, and some \
-         links and folder buttons may not open.",
-        &["version-tag"],
-    );
-    ui.set_wrap_text(sandbox_why, true);
-    ui.grid_add(grid, sandbox_why, 0, 11, 3, 1);
 
     let save = ButtonType::new("Save", 'O');
+    let scroll = ui.scroll_pane(Some(grid));
+    ui.set_fit_to_width(scroll, true);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_pref_width(scroll, TEXT_WIDTH + 60.0);
+    ui.set_max_height(scroll, 470.0);
     let dialog = Dialog {
         title: format!("{} - Settings", data::name_of(&instance)),
         header_text: Some(format!("{} - RAM & JVM Settings", data::name_of(&instance))),
-        content: Some(grid),
+        content: Some(scroll),
         buttons: vec![ButtonType::cancel(), save.clone()],
         ..Default::default()
     };
@@ -138,7 +136,9 @@ pub fn show(ui: &mut Ui, instance: Instance) {
         let extra = ui.get_text(extra).trim().to_string();
         let extra = (!extra.is_empty()).then_some(extra);
         let reserve_choice = (!ui.is_selected(reserve)).then_some(false);
-        let instance = instance.with_reserve_memory(reserve_choice).with_sandbox(ui.is_selected(sandbox));
+        // the saved profile, not the dialog's older copy: switches on the profile page stay as they are
+        let instance = store::load_all(&env).into_iter().find(|i| i.id == instance.id).unwrap_or_else(|| instance.clone());
+        let instance = instance.with_reserve_memory(reserve_choice);
         let updated = if ui.is_selected(automatic) {
             instance.with_settings(None, None, extra)
         } else {

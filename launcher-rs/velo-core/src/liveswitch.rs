@@ -66,6 +66,29 @@ fn run(resources: &Path, game_dir: &Path, mods_dir: &Path, version: &str) -> Res
     Ok(())
 }
 
+/// Mods removed in the game's mod screen whose files were still in use then (`config/velo-client/remove-mods.txt`, one
+/// file name per line): moved to the profile's `backups/mods` before the game starts.
+pub fn remove_marked(game_dir: &Path, mods_dir: &Path) {
+    let list = game_dir.join("config").join("velo-client").join("remove-mods.txt");
+    let Ok(names) = std::fs::read_to_string(&list) else { return };
+    let backups = game_dir.join("backups").join("mods");
+    for name in names.lines().map(str::trim) {
+        // a bare jar name: nothing that could point outside the mods folder
+        if !name.ends_with(".jar") || name.contains(['/', '\\']) {
+            continue;
+        }
+        for file in [mods_dir.join(name), mods_dir.join(format!("{name}.disabled"))] {
+            if file.is_file() {
+                let moved = std::fs::create_dir_all(&backups).and_then(|_| std::fs::rename(&file, backups.join(name)));
+                if let Err(e) = moved {
+                    log::warn(format!("Couldn't move {name} out of the profile: {e}"));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_file(list);
+}
+
 /// A LiveSwitch jar the player put there themselves.
 fn other_copy(mods_dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(mods_dir).ok()?.flatten().map(|e| e.path()).find(|p| {
@@ -125,6 +148,23 @@ mod tests {
         std::fs::write(res.join("off"), b"").unwrap();
         run(&res, &game, &mods, "1.21.11").unwrap();
         assert!(!mods.join(JAR).exists(), "switched off for everyone");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn marked_mods_leave_and_only_mods() {
+        let dir = std::env::temp_dir().join(format!("velo-remove-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("mods")).unwrap();
+        std::fs::create_dir_all(dir.join("config/velo-client")).unwrap();
+        std::fs::write(dir.join("mods/a.jar.disabled"), b"a").unwrap();
+        std::fs::write(dir.join("mods/b.jar"), b"b").unwrap();
+        std::fs::write(dir.join("options.txt"), b"keep").unwrap();
+        std::fs::write(dir.join("config/velo-client/remove-mods.txt"), "a.jar\n../options.txt\n").unwrap();
+        remove_marked(&dir, &dir.join("mods"));
+        assert!(dir.join("backups/mods/a.jar").is_file());
+        assert!(dir.join("mods/b.jar").is_file() && dir.join("options.txt").is_file());
+        assert!(!dir.join("config/velo-client/remove-mods.txt").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -301,6 +301,71 @@ pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
     Some(pill)
 }
 
+/// The sandbox switch beside the graphics one: Off | On, off unless the player turns it on. Same look.
+pub fn sandbox_toggle(ui: &mut Ui, instance: &Instance) -> NodeId {
+    let id = data::id_of(instance).to_string();
+    let on = std::rc::Rc::new(std::cell::Cell::new(saved(&id).is_some_and(|i| i.sandbox())));
+    let knob = widgets::region(ui, &["gapi-knob"]);
+    ui.set_min_size(knob, SEGMENT, 24.0);
+    ui.set_max_size(knob, SEGMENT, 24.0);
+    ui.set_translate_x(knob, if on.get() { SEGMENT } else { 0.0 });
+    let off_label = segment(ui, "Off");
+    let on_label = segment(ui, "On");
+    let labels = ui.hbox(0.0, &[off_label, on_label]);
+    let pill = ui.stack(&[knob, labels]);
+    ui.set_child_alignment(knob, Pos::CenterLeft);
+    ui.add_class(pill, "gapi-pill");
+    ui.set_max_width(pill, USE_PREF_SIZE);
+    ui.install_tooltip(
+        pill,
+        Tooltip::new(
+            "Sandbox - try unknown mods safely. The game can only change files in this profile's folder and cannot see your \
+             documents, browser or other apps. The internet stays on. Velo's cosmetics, cloud sync and other profiles are not \
+             available inside it, and some links and folder buttons may not open. Applies on the next start.",
+        ),
+    );
+    let paint = {
+        let on = on.clone();
+        move |ui: &mut Ui| {
+            ui.remove_class(off_label, "gapi-on");
+            ui.remove_class(on_label, "gapi-on");
+            ui.add_class(if on.get() { on_label } else { off_label }, "gapi-on");
+        }
+    };
+    paint(ui);
+    let pick = move |ui: &mut Ui, want: bool| {
+        if want == on.get() {
+            return;
+        }
+        let env = crate::app::app().env.clone();
+        let result = saved(&id).ok_or_else(|| "profile not found".to_string()).and_then(|i| {
+            velo_core::instance::store::save(&env, &i.with_sandbox(want)).map_err(|e| e.to_string())
+        });
+        if let Err(e) = result {
+            toasts::show(ui, pill, "warning", "#ff9a9a", &format!("Couldn't save: {e}"));
+            return;
+        }
+        on.set(want);
+        let glide = ui.translate(280.0, knob, (None, None), (Some(if want { SEGMENT } else { 0.0 }), None));
+        ui.set_interpolator(glide, ui_motion::back_out_soft());
+        ui.play(glide);
+        paint(ui);
+        if velo_system::running::count_running(&id) > 0 {
+            toasts::show(ui, pill, "info", "#7dbbff", "Applies the next time you start this profile");
+        }
+        crate::app::app().refresh_launch_bar(ui);
+    };
+    let p = pick.clone();
+    ui.on_mouse_clicked(off_label, move |ui, _| p(ui, false));
+    ui.on_mouse_clicked(on_label, move |ui, _| pick(ui, true));
+    pill
+}
+
+/// The profile as it is saved now (the page's own copy can be older).
+fn saved(id: &str) -> Option<Instance> {
+    velo_core::instance::store::load_all(&crate::app::app().env).into_iter().find(|i| i.id.as_deref() == Some(id))
+}
+
 fn segment(ui: &mut Ui, text: &str) -> NodeId {
     let label = widgets::label(ui, text, &["gapi-segment"]);
     ui.set_min_width(label, SEGMENT);

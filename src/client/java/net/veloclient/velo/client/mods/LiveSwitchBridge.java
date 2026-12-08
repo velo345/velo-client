@@ -27,8 +27,9 @@ public final class LiveSwitchBridge {
 
 	public static final String VELOS_REASON = "Velo works with this mod - switch it in the launcher while the game is closed.";
 
+	/** {@code file}: read from another profile's mods folder, not part of the running game. */
 	public record Entry(String id, String name, String version, String description, String state, boolean live, List<String> reasons,
-			boolean library, List<String> dependencies, List<String> dependents) {
+			boolean library, List<String> dependencies, List<String> dependents, boolean file) {
 
 		/** Whether it is on once everything pending has happened. */
 		public boolean on() {
@@ -40,7 +41,7 @@ public final class LiveSwitchBridge {
 		}
 
 		public boolean locked() {
-			return state.equals("LOCKED") || VELOS_OWN.contains(id);
+			return state.equals("LOCKED") || !file && VELOS_OWN.contains(id);
 		}
 	}
 
@@ -133,7 +134,7 @@ public final class LiveSwitchBridge {
 			for (Object s : (List<?>) ask(List.of(), "mods", new Class<?>[0])) {
 				out.add(new Entry(text(s, "id"), text(s, "name"), text(s, "version"), text(s, "description"), String.valueOf(read(s, "state")),
 						(Boolean) read(s, "live"), texts(s, "reasons"), (Boolean) read(s, "library"), texts(s, "dependencies"),
-						texts(s, "dependents")));
+						texts(s, "dependents"), false));
 			}
 		} catch (Throwable t) {
 			fail(t);

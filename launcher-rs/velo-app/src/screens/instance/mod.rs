@@ -155,9 +155,16 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>, hea
         ui.set_alignment(b, Pos::CenterRight);
         b
     });
+    let sandbox_box = {
+        let toggle = chips::sandbox_toggle(ui, instance);
+        let label = widgets::label(ui, "SANDBOX \u{b7} SAFE TESTING", &["home-card-note"]);
+        let b = ui.vbox(4.0, &[label, toggle]);
+        ui.set_alignment(b, Pos::CenterRight);
+        b
+    };
     let titles = ui.vbox(8.0, &[title, chip_row]);
     let header_spacer = widgets::hspacer(ui);
-    let banner = ui.hbox(16.0, &[back, icon_box, titles, header_spacer]);
+    let banner = ui.hbox(16.0, &[back, icon_box, titles, header_spacer, sandbox_box]);
     if let Some(g) = graphics_box {
         ui.add(banner, g);
     }

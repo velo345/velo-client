@@ -112,6 +112,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
         mods::install_fabric_api(env, &mods_dir, &version).with_context(|| format!("Failed to install Fabric API into {}", mods_dir.display()))?;
         listener.phase("Checking recommended mods...");
         mods::install_performance_mods(env, id, &mods_dir, &version);
+        crate::liveswitch::remove_marked(&env.instance_dir(id), &mods_dir);
         crate::liveswitch::install(env, &env.instance_dir(id), &mods_dir, &version);
         options::disable_foreign_clients(&mods_dir);
         options::fix_immediately_fast(&env.instance_dir(id));
@@ -398,7 +399,9 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
     }
     std::fs::create_dir_all(&game_dir)?;
     let log_file = env.logs_dir(id).join(format!("launcher_{run_id}.log"));
-    Ok(Command { program, args, cwd: game_dir, env_defaults, log_file, run_id, heap_floor: plan.reserve, sandbox: instance.sandbox() })
+    // the saved switch counts, not the copy of the profile the caller holds: a sandbox asked for is never skipped
+    let sandbox = crate::instance::store::load_all(env).into_iter().find(|i| i.id == instance.id).map_or_else(|| instance.sandbox(), |i| i.sandbox());
+    Ok(Command { program, args, cwd: game_dir, env_defaults, log_file, run_id, heap_floor: plan.reserve, sandbox })
 }
 
 /// The game inside an invisible display: KWin's virtual session or Xvfb.

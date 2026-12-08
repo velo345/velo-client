@@ -25,8 +25,8 @@ import java.util.Set;
 import java.util.zip.ZipFile;
 
 /**
- * Fabric mods from Modrinth for the version that is running: search, and fetch a mod with the libraries it requires into
- * a staging folder. Only files from Modrinth's own download host, each checked against Modrinth's SHA-1. Putting them
+ * Fabric mods from Modrinth for one Minecraft version and mods folder (the running game's, or another launcher
+ * profile's): search, and fetch a mod with the libraries it requires into a staging folder. Only files from Modrinth's own download host, each checked against Modrinth's SHA-1. Putting them
  * into the game is LiveSwitch's job. Everything here blocks: call it off the render thread.
  */
 public final class ModrinthMods {
@@ -44,6 +44,14 @@ public final class ModrinthMods {
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
 			.followRedirects(HttpClient.Redirect.NORMAL).build();
 
+	/** Where mods are meant to go. {@code installed}: whether a mod id is there already. */
+	public record Target(String gameVersion, Path mods, java.util.function.Predicate<String> installed) {
+	}
+
+	public static Target running() {
+		return new Target(gameVersion(), FabricLoader.getInstance().getGameDir().resolve("mods"), id -> FabricLoader.getInstance().isModLoaded(id));
+	}
+
 	private ModrinthMods() {
 	}
 
@@ -52,8 +60,8 @@ public final class ModrinthMods {
 	}
 
 	/** Client mods for this version; the most downloaded ones while nothing is typed. */
-	public static List<Found> search(String query, int offset) throws Exception {
-		String facets = "[[\"project_type:mod\"],[\"categories:fabric\"],[\"versions:" + gameVersion() + "\"],"
+	public static List<Found> search(String query, int offset, String version) throws Exception {
+		String facets = "[[\"project_type:mod\"],[\"categories:fabric\"],[\"versions:" + version + "\"],"
 				+ "[\"client_side:required\",\"client_side:optional\"]]";
 		String url = API + "/search?limit=" + PAGE + "&offset=" + offset + "&index=" + (query.isBlank() ? "downloads" : "relevance")
 				+ "&facets=" + enc(facets) + (query.isBlank() ? "" : "&query=" + enc(query));
@@ -67,7 +75,7 @@ public final class ModrinthMods {
 	}
 
 	/** The mod and the required libraries that are not there yet, downloaded. Empty: it is all installed already. */
-	public static List<Path> fetch(String projectId) throws Exception {
+	public static List<Path> fetch(String projectId, Target target) throws Exception {
 		Path staging = FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("modrinth");
 		Files.createDirectories(staging);
 		List<Path> files = new ArrayList<>();
@@ -78,14 +86,14 @@ public final class ModrinthMods {
 				String next = waiting.remove(0);
 				JsonObject version = next.startsWith("version:")
 						? JsonParser.parseString(get(API + "/version/" + enc(next.substring(8)))).getAsJsonObject()
-						: newest(next.substring(8));
+						: newest(next.substring(8), target.gameVersion());
 				if (!seen.add(str(version, "project_id"))) {
 					continue;
 				}
 				if (seen.size() > MOST_FILES) {
 					throw new IllegalStateException("That mod needs too many others - add it in the launcher");
 				}
-				Path file = download(version, staging);
+				Path file = download(version, staging, target);
 				if (file == null) {
 					continue; // installed already, and so is what it needs
 				}
@@ -117,11 +125,11 @@ public final class ModrinthMods {
 		}
 	}
 
-	private static JsonObject newest(String projectId) throws Exception {
+	private static JsonObject newest(String projectId, String gameVersion) throws Exception {
 		JsonArray versions = JsonParser.parseString(get(API + "/project/" + enc(projectId) + "/version?loaders=" + enc("[\"fabric\"]")
-				+ "&game_versions=" + enc("[\"" + gameVersion() + "\"]"))).getAsJsonArray();
+				+ "&game_versions=" + enc("[\"" + gameVersion + "\"]"))).getAsJsonArray();
 		if (versions.isEmpty()) {
-			throw new IllegalStateException("A mod it needs has no build for " + gameVersion());
+			throw new IllegalStateException("A mod it needs has no build for " + gameVersion);
 		}
 		for (JsonElement v : versions) {
 			if ("release".equals(str(v.getAsJsonObject(), "version_type"))) {
@@ -131,8 +139,8 @@ public final class ModrinthMods {
 		return versions.get(0).getAsJsonObject();
 	}
 
-	/** Null when a mod with the jar's id is loaded already, or its file is in the mods folder. */
-	private static Path download(JsonObject version, Path staging) throws Exception {
+	/** Null when a mod with the jar's id is there already, or its file is in the mods folder. */
+	private static Path download(JsonObject version, Path staging, Target into) throws Exception {
 		JsonObject file = null;
 		for (JsonElement f : version.getAsJsonArray("files")) {
 			if (file == null || f.getAsJsonObject().get("primary").getAsBoolean()) {
@@ -147,8 +155,7 @@ public final class ModrinthMods {
 		if (!url.startsWith(FILES) || !name.endsWith(".jar") || name.contains("/") || name.contains("\\") || name.startsWith(".")) {
 			throw new IllegalStateException("Modrinth offered a file Velo does not take");
 		}
-		Path mods = FabricLoader.getInstance().getGameDir().resolve("mods");
-		if (Files.exists(mods.resolve(name)) || Files.exists(mods.resolve(name + ".disabled"))) {
+		if (Files.exists(into.mods().resolve(name)) || Files.exists(into.mods().resolve(name + ".disabled"))) {
 			return null;
 		}
 		Path target = staging.resolve(name);
@@ -178,7 +185,7 @@ public final class ModrinthMods {
 			throw new IllegalStateException("The download did not match Modrinth's checksum");
 		}
 		String id = modId(target);
-		if (id != null && FabricLoader.getInstance().isModLoaded(id)) {
+		if (id != null && into.installed().test(id)) {
 			discard(target);
 			return null;
 		}
