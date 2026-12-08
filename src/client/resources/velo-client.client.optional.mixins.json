@@ -308,7 +308,9 @@
 		"SearchPacingManagerMixin",
 		"SearchPacingRendererMixin",
 		"SearchPacingViewportMixin",
-		"SearchPacingFrustumMixin"
+		"SearchPacingFrustumMixin",
+		"ParallelParticlesMixin",
+		"ParallelParticlesOutputMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

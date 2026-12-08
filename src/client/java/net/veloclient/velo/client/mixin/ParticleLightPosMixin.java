@@ -73,6 +73,14 @@ public abstract class ParticleLightPosMixin {
 			com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.minecraft.util.math.BlockPos> original) {
 		Thread me = Thread.currentThread();
 		Thread owner = velo$owner;
+		// a helper of ParallelParticles has a scratch position of its own: one per thread, for the same reason as below
+		if (VELO$ON && me instanceof net.veloclient.velo.client.modules.performance.ParallelParticles.Helper helper) {
+			if (helper.scratch == null) {
+				helper.scratch = new net.minecraft.util.math.BlockPos.Mutable();
+			}
+			return ((net.minecraft.util.math.BlockPos.Mutable) helper.scratch).set(net.minecraft.util.math.MathHelper.floor(x),
+					net.minecraft.util.math.MathHelper.floor(y), net.minecraft.util.math.MathHelper.floor(z));
+		}
 		if (VELO$ON && (owner == me || owner == null && velo$claim(me))) {
 			return VELO$POS.set(net.minecraft.util.math.MathHelper.floor(x), net.minecraft.util.math.MathHelper.floor(y),
 					net.minecraft.util.math.MathHelper.floor(z));

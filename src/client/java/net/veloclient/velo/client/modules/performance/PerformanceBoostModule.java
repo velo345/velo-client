@@ -142,6 +142,8 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	public static volatile boolean gpuParticles = true;
 	/** Fewer chunk searches (Sodium up to 0.8): see {@link ChunkSearchPacing}. */
 	public static volatile boolean searchPacing = true;
+	/** Particle math shared with helper threads (1.21.10/11): see {@link ParallelParticles}. */
+	public static volatile boolean particleThreads = true;
 	/**
 	 * Velo Turbo "GPU Spawn Decorations" (26.2, 26.3, 1.21.11; opt-in on 26.1 and 1.21.10): block display entities (what
 	 * server spawns are built from) drawn instanced from meshes kept on the graphics card, only a matrix and a light per
@@ -838,8 +840,15 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
 				new ConfigField.ToggleField("Multi-Core Entity Prep (experimental, 26.x, 4+ cores)", () -> parallelExtract, v -> parallelExtract = v),
 				new ConfigField.ToggleField("GPU Entities (models drawn on the graphics card)", () -> gpuEntities, v -> gpuEntities = v),
+				//? if >=1.21.9 {
 				new ConfigField.ToggleField("GPU Particles (built on the graphics card)", () -> gpuParticles, v -> gpuParticles = v),
+				//?}
+				//? if <26.2 {
 				new ConfigField.ToggleField("Fewer Chunk Searches (high FPS)", () -> searchPacing, v -> searchPacing = v),
+				//?}
+				//? if >=1.21.9 && <26.1 {
+				new ConfigField.ToggleField("Particles on Several Cores", () -> particleThreads, v -> particleThreads = v),
+				//?}
 				new ConfigField.ToggleField("GPU Spawn Decorations (instanced on the graphics card)", () -> gpuBlockDisplays, v -> gpuBlockDisplays = v),
 				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
 				// (Velo's HUD frame cache and Gnetum's HUD framebuffer included, see HudFrameCache.allowed / HudCacheTuner).

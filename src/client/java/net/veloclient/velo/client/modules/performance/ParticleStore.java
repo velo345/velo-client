@@ -10,4 +10,9 @@ public interface ParticleStore {
 	int[] velo$ints();
 
 	int velo$count();
+
+	/** Arrays that can take over more particles at their end (1.21.x, ParallelParticles). */
+	interface Growable {
+		void velo$append(float[] floats, int[] ints, int count);
+	}
 }
