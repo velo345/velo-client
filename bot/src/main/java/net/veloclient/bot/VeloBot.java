@@ -53,6 +53,7 @@ public final class VeloBot extends ListenerAdapter {
 	private VipSync vip;
 	private StaffSync staff;
 	private Welcomer welcomer;
+	private final Guides guides = new Guides();
 	private Giveaways giveaways;
 
 	private VeloBot(BotConfig config, ServerApi server) {
@@ -121,6 +122,7 @@ public final class VeloBot extends ListenerAdapter {
 				.addOption(OptionType.STRING, "code", "The code Velo Client shows you", true));
 		commands.add(Commands.slash("unlink", "Unlink your Minecraft account (the Velo Neon cloak is removed)"));
 		commands.add(Commands.slash("tester", "Testers: get the Velo Client Tester launcher (only you see the links)"));
+		commands.add(Guides.command());
 		commands.add(Commands.slash("roles", "Ping roles members can pick").setDefaultPermissions(admin).addSubcommands(
 				new SubcommandData("add", "Put a role on the panel").addOptions(new OptionData(OptionType.ROLE, "role", "The role to give", true),
 						new OptionData(OptionType.STRING, "label", "Button text, e.g. News", true),
@@ -304,6 +306,7 @@ public final class VeloBot extends ListenerAdapter {
 				case "link" -> linkCommand(event);
 				case "unlink" -> unlink(event);
 				case "tester" -> testerCommand(event);
+				case "guide" -> guides.handle(event);
 				case "roles" -> roles(event, sub);
 				case "ticket" -> ticket(event, sub);
 				case "setup" -> setup(event, sub);
