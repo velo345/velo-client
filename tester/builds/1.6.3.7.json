@@ -64,13 +64,13 @@
    "group": "Installer and launcher",
    "id": "v637-profilepage",
    "title": "New profile page",
-   "how": "Open a profile. Tabs under the header, 'Ready to play' (or 'things to fix') on the right opens the Doctor. Switch the mods between list and grid (it should be remembered), select several in both. If mods have updates: one 'Update all' button and an 'Update' button per mod; hover to see the version. Do they work?"
+   "how": "Open a profile: tabs under the header with settings and Play at their end. Switch the mods between list and grid (it should be remembered). In the grid, click a card for its page, and hover it for the check box to select several. If mods have updates: one 'Update all' button and an 'Update' button per mod; hover to see the version."
   },
   {
    "group": "Installer and launcher",
    "id": "v637-profilesettings",
    "title": "New profile settings window",
-   "how": "Press the settings button next to Play. Change the Minecraft version and Fabric Loader (now in here), memory, Java arguments, graphics and performance mods, close, reopen: is everything kept? Also try rename, share, export, duplicate (and delete on a copy)."
+   "how": "Press the settings button next to Play. Change the Minecraft version and Fabric Loader (now in here), memory, Java arguments, graphics, performance mods and sandbox, close, reopen: is everything kept? Open the Doctor from here. Also try rename, share, export, duplicate (and delete on a copy)."
   },
   {
    "group": "Installer and launcher",

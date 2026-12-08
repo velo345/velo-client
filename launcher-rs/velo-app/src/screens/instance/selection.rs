@@ -170,13 +170,13 @@ impl PackSelection {
     }
 
     /// Adds the check box to a freshly built row (rows of launcher-managed files get a gap instead).
-    /// `holder` takes the check box: the row itself, or a card's top line.
-    pub fn decorate(&self, ui: &mut Ui, row: NodeId, holder: NodeId, file: &Path, selectable: bool) {
+    /// Adds the check box to a freshly built row (rows of launcher-managed files get a gap instead).
+    pub fn decorate(&self, ui: &mut Ui, row: NodeId, file: &Path, selectable: bool) {
         let key = key_of(file);
         if !selectable {
             let gap = ui.region();
             ui.set_min_width(gap, 22.0);
-            ui.insert(holder, 0, gap);
+            ui.insert(row, 0, gap);
             return;
         }
         let check = ui.check_box("");
@@ -188,7 +188,7 @@ impl PackSelection {
             let on = ui.is_selected(check);
             s.toggle(ui, &k, on, false);
         });
-        ui.insert(holder, 0, check);
+        ui.insert(row, 0, check);
         ui.set_cursor(row, Cursor::Hand);
         let (s, k) = (self.clone(), key.clone());
         ui.on_mouse_clicked(row, move |ui, e| {
@@ -208,6 +208,48 @@ impl PackSelection {
             ui.play(pop);
         }
         self.inner.decorated.set(self.inner.decorated.get() + 1);
+    }
+
+    /// A card (a stack): the check box floats over its corner and only shows on hover or when ticked. A click opens
+    /// the card's page; while something is selected it ticks the card instead.
+    pub fn decorate_card(&self, ui: &mut Ui, card: NodeId, file: &Path, selectable: bool, open: Option<Rc<dyn Fn(&mut Ui)>>) {
+        let key = key_of(file);
+        let mut check = None;
+        if selectable {
+            let box_ = ui.check_box("");
+            ui.add_class(box_, "select-check");
+            ui.set_selected(box_, self.inner.selected.borrow().contains(&key));
+            let (s, k) = (self.clone(), key.clone());
+            ui.on_action(box_, move |ui, _| {
+                let on = ui.is_selected(box_);
+                s.toggle(ui, &k, on, false);
+            });
+            ui.add(card, box_);
+            ui.set_child_alignment(box_, Pos::TopLeft);
+            ui.set_max_size(box_, USE_PREF_SIZE, USE_PREF_SIZE);
+            self.inner.rows.borrow_mut().push((key.clone(), card, box_));
+            style_row(ui, card, self.inner.selected.borrow().contains(&key));
+            check = Some(box_);
+        }
+        if check.is_none() && open.is_none() {
+            return;
+        }
+        ui.set_cursor(card, Cursor::Hand);
+        let (s, k) = (self.clone(), key);
+        ui.on_mouse_clicked(card, move |ui, e| {
+            if is_control(ui, e.target, card) {
+                return;
+            }
+            let picking = !s.inner.selected.borrow().is_empty() || e.mods.shift;
+            match &open {
+                Some(open) if !picking => open(ui),
+                _ if check.is_some() => {
+                    let on = !s.inner.selected.borrow().contains(&k);
+                    s.toggle(ui, &k, on, e.mods.shift);
+                }
+                _ => {}
+            }
+        });
     }
 
     /// Called after the rows were added.

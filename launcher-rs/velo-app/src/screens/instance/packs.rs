@@ -170,7 +170,7 @@ fn set_grid_view(grid: bool) {
     let _ = std::fs::create_dir_all(&config).and_then(|()| std::fs::write(config.join("pack-view"), if grid { "grid" } else { "list" }));
 }
 
-const CARD_MIN: f64 = 216.0;
+const CARD_MIN: f64 = 288.0;
 const CARD_GAP: f64 = 10.0;
 
 /// The cards' container: as many columns as fit, all cards the same width.
@@ -195,22 +195,134 @@ fn card_flow(ui: &mut Ui, list: NodeId) -> NodeId {
     flow
 }
 
-/// A card's parts, top to bottom: icon and switch, name, details, then update and remove at the foot.
-fn card(ui: &mut Ui, head: &[NodeId], body: &[NodeId], foot: &[NodeId]) -> (NodeId, NodeId) {
-    let top = ui.hbox(10.0, head);
-    ui.set_alignment(top, Pos::CenterLeft);
-    let card = ui.vbox(6.0, &[top]);
-    for node in body {
-        ui.add(card, *node);
+/// What goes on a card, as on a store page: icon, name and author, switch; two lines about it; numbers and tags; the
+/// version with update and remove at the foot.
+struct Card {
+    icon: NodeId,
+    title: NodeId,
+    author: NodeId,
+    about: NodeId,
+    toggle: Option<NodeId>,
+    meta: NodeId,
+    foot_left: Vec<NodeId>,
+    foot_right: Vec<NodeId>,
+}
+
+fn card(ui: &mut Ui, c: Card) -> NodeId {
+    ui.add_class(c.title, "mod-card-title");
+    ui.set_min_width(c.title, 0.0);
+    ui.set_text_overrun(c.title, Overrun::Ellipsis);
+    let names = ui.vbox(3.0, &[c.title, c.author]);
+    ui.set_alignment(names, Pos::CenterLeft);
+    ui.set_min_width(names, 0.0);
+    ui.set_hgrow(names, Priority::Always);
+    let head = ui.hbox(12.0, &[c.icon, names]);
+    if let Some(toggle) = c.toggle {
+        ui.set_max_height(toggle, USE_PREF_SIZE);
+        ui.add(head, toggle);
     }
-    let push = widgets::vspacer(ui);
-    let bottom = ui.hbox(8.0, foot);
-    ui.set_alignment(bottom, Pos::CenterLeft);
-    ui.set_min_height(bottom, 30.0);
-    ui.add_all(card, &[push, bottom]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    ui.add_class(c.about, "mod-card-text");
+    ui.set_wrap_text(c.about, true);
+    ui.set_text_overrun(c.about, Overrun::Ellipsis);
+    ui.set_alignment(c.about, Pos::TopLeft);
+    ui.set_min_height(c.about, 36.0);
+    ui.set_pref_height(c.about, 36.0);
+    ui.set_max_height(c.about, 36.0);
+    ui.set_min_height(c.meta, 20.0);
+    ui.set_alignment(c.meta, Pos::CenterLeft);
+    let foot = ui.hbox(8.0, &c.foot_left);
+    let push = widgets::hspacer(ui);
+    ui.add(foot, push);
+    ui.add_all(foot, &c.foot_right);
+    ui.set_alignment(foot, Pos::CenterLeft);
+    ui.set_min_height(foot, 30.0);
+    let body = ui.vbox(10.0, &[head, c.about, c.meta, foot]);
+    let card = ui.stack(&[body]);
     ui.add_class(card, "mod-card");
-    ui.set_min_height(card, 156.0);
-    (card, top)
+    card
+}
+
+/// A project's numbers on Modrinth: downloads, followers, categories.
+type Stats = (i64, i64, Vec<String>);
+
+thread_local! {
+    static STATS: RefCell<HashMap<String, Stats>> = RefCell::default();
+    /// cards waiting for their numbers
+    static WAITING: RefCell<Vec<(String, NodeId)>> = RefCell::default();
+}
+
+fn stat(ui: &mut Ui, icon: &str, value: i64) -> NodeId {
+    let glyph = icons::icon(ui, icon, 12.0, Rgba::web("#8F8B93"));
+    let label = widgets::label(ui, &format_count(value), &["mod-stat"]);
+    ui.set_graphic(label, Some(glyph));
+    ui.set_graphic_text_gap(label, 5.0);
+    ui.set_min_width(label, USE_PREF_SIZE);
+    label
+}
+
+fn fill_stats(ui: &mut Ui, meta: NodeId, stats: &Stats) {
+    let mut nodes = vec![stat(ui, "download", stats.0), stat(ui, "heart", stats.1)];
+    // one category: two would not fit a card's width
+    if let Some(category) = stats.2.first() {
+        let mut name = category.clone();
+        if let Some(first) = name.get_mut(0..1) {
+            first.make_ascii_uppercase();
+        }
+        let tag = widgets::label(ui, &name, &["mod-tag"]);
+        ui.set_min_width(tag, USE_PREF_SIZE);
+        nodes.push(tag);
+    }
+    for (i, node) in nodes.into_iter().enumerate() {
+        ui.insert(meta, i, node);
+    }
+}
+
+fn want_stats(ui: &mut Ui, meta: NodeId, project: &str) {
+    match STATS.with(|s| s.borrow().get(project).cloned()) {
+        Some(stats) => fill_stats(ui, meta, &stats),
+        None => WAITING.with(|w| w.borrow_mut().push((project.to_string(), meta))),
+    }
+}
+
+/// One request for every card that has no numbers yet.
+fn fetch_stats(ui: &mut Ui) {
+    let waiting = WAITING.with(|w| std::mem::take(&mut *w.borrow_mut()));
+    if waiting.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = waiting.iter().map(|(p, _)| p.clone()).collect::<HashSet<_>>().into_iter().collect();
+    widgets::background(
+        ui,
+        move || modrinth::projects(&ids).unwrap_or_default(),
+        move |ui, projects| {
+            for p in projects {
+                STATS.with(|s| s.borrow_mut().insert(p.id.clone(), (p.downloads, p.followers, p.categories.clone().unwrap_or_default())));
+            }
+            for (project, meta) in waiting {
+                if let (true, Some(stats)) = (ui.exists(meta), STATS.with(|s| s.borrow().get(&project).cloned())) {
+                    fill_stats(ui, meta, &stats);
+                }
+            }
+        },
+    );
+}
+
+/// What a jar says about itself (mods Modrinth doesn't know): name, description, version, icon.
+fn jar_card_info(file: &Path) -> Option<(Option<String>, Option<String>, Option<String>, Option<Vec<u8>>)> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(file).ok()?).ok()?;
+    let mut text = String::new();
+    zip.by_name("fabric.mod.json").ok()?.read_to_string(&mut text).ok()?;
+    let json = velo_core::modinfo::lenient_json(&text)?;
+    let word = |key: &str| json.get(key).and_then(|v| v.as_str()).map(str::trim).filter(|v| !v.is_empty() && !v.contains("${")).map(str::to_string);
+    let icon = word("icon").and_then(|path| {
+        let entry = zip.by_name(&path).ok()?;
+        let mut bytes = Vec::new();
+        entry.take(2_000_000).read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    });
+    Some((word("name"), word("description"), word("version"), icon))
 }
 
 fn show_node(ui: &mut Ui, n: NodeId, on: bool) {
@@ -822,21 +934,37 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         let (pack, refresh, updates, selection) = (pack.clone(), refresh.clone(), updates.clone(), selection.clone());
         match asset {
             Some(asset) => rows.push(Box::new(move |ui| {
-                let (row, holder) = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates, cards.is_some());
-                selection.decorate(ui, row, holder, &file, true);
+                let project = asset.project_id.clone();
+                let row = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates, cards.is_some());
+                if cards.is_some() {
+                    let open = project.map(|id| {
+                        let pack = pack.clone();
+                        Rc::new(move |ui: &mut Ui| open_detail(ui, &pack, id.clone())) as Rc<dyn Fn(&mut Ui)>
+                    });
+                    selection.decorate_card(ui, row, &file, true, open);
+                } else {
+                    selection.decorate(ui, row, &file, true);
+                }
                 ui.add(cards.unwrap_or(list), row);
             })),
             None => rows.push(Box::new(move |ui| {
-                let (row, holder) = unknown_row(ui, &pack, &file, disabled, refresh, cards.is_some());
+                let row = unknown_row(ui, &pack, &file, disabled, refresh, cards.is_some());
                 let selectable = !is_managed_file(pack.kind, &enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                selection.decorate(ui, row, holder, &file, selectable);
+                if cards.is_some() {
+                    selection.decorate_card(ui, row, &file, selectable, None);
+                } else {
+                    selection.decorate(ui, row, &file, selectable);
+                }
                 ui.add(cards.unwrap_or(list), row);
             })),
         }
     }
     {
         let selection = selection.clone();
-        rows.push(Box::new(move |ui| selection.end_rows(ui)));
+        rows.push(Box::new(move |ui| {
+            selection.end_rows(ui);
+            fetch_stats(ui);
+        }));
     }
     add_rows_in_batches(ui, list, rows);
     auto_identify(ui, pack, unknown_files, refresh_of(pack, list, updates));
@@ -983,10 +1111,10 @@ fn explain_file_problem(ui: &mut Ui, instance: &Instance, file: &Path, what: &st
 }
 
 #[allow(clippy::too_many_arguments)]
-fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>, grid: bool) -> (NodeId, NodeId) {
+fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>, grid: bool) -> NodeId {
     let (kind, instance) = (pack.kind, &pack.instance);
     let title_text = asset.title.clone().unwrap_or_default();
-    let icon = icon_view(ui, asset.icon_url.as_deref(), 40.0);
+    let icon = icon_view(ui, asset.icon_url.as_deref(), if grid { 52.0 } else { 40.0 });
     ui.set_cursor(icon, Cursor::Hand);
     let project = asset.project_id.clone().unwrap_or_default();
     {
@@ -1009,11 +1137,8 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
         })
     });
     let author = author_label(ui, file, asset.project_id.as_deref());
-    let chip_row = ui.hbox(8.0, &[chip, author]);
-    ui.set_alignment(chip_row, Pos::CenterLeft);
     ui.set_min_width(title, 0.0);
     ui.set_text_overrun(title, Overrun::Ellipsis);
-    ui.set_min_width(chip_row, 0.0);
     // under the name and version: what Velo already brings, and the server's rules
     let mut notes = Vec::new();
     if let Some(b) = builtin_hint(ui, None, &title_text) {
@@ -1046,32 +1171,38 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
         })
     };
     let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
-    let (row, holder) = if grid {
-        let push = widgets::hspacer(ui);
-        let end = widgets::hspacer(ui);
-        let mut body = vec![title, chip_row];
-        body.extend(notes);
-        card(ui, &[icon, push, toggle], &body, &[update_badge, progress, end, remove])
+    let row = if grid {
+        let about = ui.label(asset.description.as_deref().unwrap_or(""));
+        let weight = widgets::label(ui, &size_of(file), &["mod-stat"]);
+        ui.set_min_width(weight, USE_PREF_SIZE);
+        let meta = ui.hbox(10.0, &notes);
+        if let Some(project) = asset.project_id.as_deref() {
+            want_stats(ui, meta, project);
+        }
+        card(ui, Card { icon, title, author, about, toggle: Some(toggle), meta, foot_left: vec![chip, weight], foot_right: vec![progress, update_badge, remove] })
     } else {
+        let chip_row = ui.hbox(8.0, &[chip, author]);
+        ui.set_alignment(chip_row, Pos::CenterLeft);
+        ui.set_min_width(chip_row, 0.0);
         let info = ui.vbox(2.0, &[title, chip_row]);
         ui.add_all(info, &notes);
         ui.set_hgrow(info, Priority::Always);
         let row = ui.hbox(12.0, &[icon, info, progress, update_badge, remove, toggle]);
         ui.add_class(row, "mod-row");
         ui.set_alignment(row, Pos::CenterLeft);
-        (row, row)
+        row
     };
     ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
     let _ = instance;
-    (row, holder)
+    row
 }
 
-fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh, grid: bool) -> (NodeId, NodeId) {
+fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh, grid: bool) -> NodeId {
     let kind = pack.kind;
     let name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     let (is_velo, is_api, is_addons) = (name.starts_with("velo-client-"), name.starts_with("fabric-api-"), name.starts_with("velo-addons-"));
     let protected = kind == Kind::Mod && (is_velo || is_api || is_addons);
-    let icon = icon_view(ui, None, 40.0);
+    let icon = icon_view(ui, None, if grid { 52.0 } else { 40.0 });
     let suffix = if is_velo {
         "  (Velo Client)"
     } else if is_api {
@@ -1093,7 +1224,6 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
     }
     ui.set_min_width(label, 0.0);
     ui.set_text_overrun(label, Overrun::Ellipsis);
-    ui.set_min_width(size_row, 0.0);
     let mut remove = None;
     let mut switch = None;
     if !protected {
@@ -1107,12 +1237,36 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         switch = Some(enabled_toggle(ui, pack, file, disabled, refresh));
     }
     let managed = protected.then(|| widgets::label(ui, "Managed", &["badge", "badge-grey"]));
-    let (row, holder) = if grid {
-        let push = widgets::hspacer(ui);
-        let end = widgets::hspacer(ui);
-        let head: Vec<NodeId> = [Some(icon), Some(push), switch].into_iter().flatten().collect();
-        let foot: Vec<NodeId> = [managed, Some(end), remove].into_iter().flatten().collect();
-        card(ui, &head, &[label, size_row], &foot)
+    let row = if grid {
+        let author = author_label(ui, file, None);
+        let about = ui.label("");
+        let version = widgets::label(ui, "", &["mod-stat"]);
+        let source = widgets::label(ui, if protected { "Part of Velo" } else { "Not on Modrinth" }, &["mod-tag"]);
+        let weight = widgets::label(ui, &size_of(file), &["mod-stat"]);
+        let meta = ui.hbox(10.0, &[weight, source]);
+        let path = file.to_path_buf();
+        widgets::background(
+            ui,
+            move || jar_card_info(&path),
+            move |ui, info| {
+                let Some((jar_name, description, number, image)) = info else { return };
+                if !ui.exists(about) {
+                    return;
+                }
+                if let Some(jar_name) = jar_name {
+                    ui.set_text(label, &format!("{jar_name}{}", if disabled { "  (disabled)" } else { "" }));
+                }
+                ui.set_text(about, description.as_deref().unwrap_or(""));
+                if let Some(number) = number {
+                    ui.set_text(version, &format!("v{number}"));
+                }
+                if let (Some(view), Some(image)) = (ui.children(icon).first().copied(), image.and_then(|b| Image::from_bytes(&b))) {
+                    ui.set_image(view, Some(image));
+                }
+            },
+        );
+        let right: Vec<NodeId> = [managed, remove].into_iter().flatten().collect();
+        card(ui, Card { icon, title: label, author, about, toggle: switch, meta, foot_left: vec![version], foot_right: right })
     } else {
         let info = ui.vbox(2.0, &[label, size_row]);
         ui.set_hgrow(info, Priority::Always);
@@ -1121,10 +1275,10 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         ui.add_all(row, &end);
         ui.add_class(row, "mod-row");
         ui.set_alignment(row, Pos::CenterLeft);
-        (row, row)
+        row
     };
     ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
-    (row, holder)
+    row
 }
 
 /// "by CaffeineMC" from the mod jar's fabric.mod.json (read once in the background, cached per file and date).

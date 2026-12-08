@@ -1,5 +1,6 @@
-//! `LauncherApp.showInstanceDetail` and `ui/InstanceDetailView`: the profile page - icon, name and versions in the top
-//! bar, a row of tabs (Mods ... Modpacks) with the Doctor's state at its end, and the open section below.
+//! `LauncherApp.showInstanceDetail` and `ui/InstanceDetailView`: the profile page - icon and name in the top bar, a row
+//! of tabs (Mods ... Modpacks) with the settings and Play buttons at its end, and the open section below. The Doctor is
+//! a section too, opened from the profile's settings.
 //! Sections are built the first time they are opened. The tabs are in the sibling modules.
 
 mod addons_card;
@@ -55,6 +56,12 @@ pub fn show(app: &Rc<App>, ui: &mut Ui, instance: &Instance) {
     app.shell().backdrop.set_plain_top(ui, 76.0);
 }
 
+/// The profile page with the Doctor open.
+pub fn show_doctor(ui: &mut Ui, instance: &Instance) {
+    LAST_SECTION.with(|l| l.borrow_mut().insert(data::id_of(instance).to_string(), "Doctor".to_string()));
+    show(&crate::app::app(), ui, instance);
+}
+
 /// Where the Play button of the header sends the profile (`InstanceDetailView.play`).
 fn play(ui: &mut Ui, instance: &Instance) {
     let app = crate::app::app();
@@ -79,8 +86,8 @@ fn folder_count(folder: &std::path::Path) -> usize {
     std::fs::read_dir(folder).map_or(0, |d| d.flatten().filter(|e| e.path().is_dir()).count())
 }
 
-/// `InstanceDetailView.build(owner, instance, theme, onBack)`: the page, and the header's two parts for the top bar.
-pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> (NodeId, (NodeId, NodeId)) {
+/// `InstanceDetailView.build(owner, instance, theme, onBack)`: the page, and its header for the top bar.
+pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> (NodeId, NodeId) {
     let app = crate::app::app();
     let overlay_host = ui.stack(&[]);
     ui.set_pick_on_bounds(overlay_host, false);
@@ -115,8 +122,8 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let play_button = ui.button("Play");
     ui.set_graphic(play_button, Some(play_glyph));
     ui.add_class(play_button, "header-play");
-    ui.set_style(play_button, "-fx-min-height: 38; -fx-pref-height: 38; -fx-background-radius: 12;");
-    // the round back button and the square settings button at the same height as Play
+    ui.set_style(play_button, "-fx-min-height: 34; -fx-pref-height: 34; -fx-background-radius: 10;");
+    ui.set_style(settings, "-fx-min-width: 34; -fx-pref-width: 34; -fx-min-height: 34; -fx-pref-height: 34;");
     for node in [back, icon_box, settings] {
         ui.set_max_height(node, USE_PREF_SIZE);
     }
@@ -128,9 +135,6 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let left = ui.hbox(12.0, &[back, icon_box, title]);
     ui.set_alignment(left, Pos::CenterLeft);
     ui.set_min_width(left, 0.0);
-    let right = ui.hbox(10.0, &[settings, play_button]);
-    ui.set_alignment(right, Pos::CenterRight);
-    ui.set_margin(right, (0.0, 6.0, 0.0, 0.0));
 
     // ---- sections ----
     let section_host = ui.stack(&[]);
@@ -200,7 +204,6 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
         });
     }
     // the section builders
-    let status = DoctorStatus::new(ui);
     let build_section: Rc<dyn Fn(&mut Ui, &str) -> NodeId> = {
         let (instance, built, host) = (instance.clone(), built.clone(), overlay_host);
         Rc::new(move |ui, name| {
@@ -217,10 +220,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
                     let built = built.clone();
                     let reported = instance.clone();
                     let host = crate::screens::doctor_panel::Host {
-                        shown: Rc::new(move |ui, d| {
-                            let serious = d.issues.iter().filter(|i| i.severity != velo_doctor::diagnosis::Severity::Tip).count();
-                            status.set(ui, serious);
-                        }),
+                        shown: Rc::new(|_, _| {}),
                         // the other sections were built before the fixes: they're rebuilt when opened next
                         fixed: Rc::new(move |_, _| built.borrow_mut().retain(|k, _| k == "Doctor")),
                         report: Rc::new(move |ui, d| {
@@ -242,7 +242,6 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
             for (n, b, _) in nav_buttons.iter() {
                 ui.toggle_class(*b, "snav-active", n == name);
             }
-            ui.toggle_class(status.button, "snav-active", name == "Doctor");
             let known = built.borrow().get(name).copied().filter(|n| ui.exists(*n));
             match known {
                 Some(node) => {
@@ -271,20 +270,16 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
         ui.on_action(*button, move |ui, _| open(ui, &name));
     }
 
-    {
-        let open = open.clone();
-        ui.on_action(status.button, move |ui, _| open(ui, "Doctor"));
-    }
-    status.check(ui, instance);
     let push = widgets::hspacer(ui);
-    ui.add_all(nav, &[push, status.button]);
+    ui.add_all(nav, &[push, settings, play_button]);
+    ui.set_margin(play_button, (0.0, 0.0, 0.0, 4.0));
     let section_panel = ui.vbox(0.0, &[section_host]);
     ui.set_vgrow(section_host, Priority::Always);
     ui.set_vgrow(section_panel, Priority::Always);
     let root = ui.vbox(8.0, &[nav, section_panel]);
     let first = LAST_SECTION.with(|l| l.borrow().get(&id).cloned()).unwrap_or_else(|| "Mods".into());
     open(ui, &first);
-    (ui.stack(&[root, overlay_host]), (left, right))
+    (ui.stack(&[root, overlay_host]), left)
 }
 
 /// A section that doesn't bring its own glass panels sits in one (pack sections have two: list + Add).
@@ -318,58 +313,6 @@ fn nav_button(ui: &mut Ui, name: &str, count: Option<usize>) -> (NodeId, Option<
 fn set_count_badge(ui: &mut Ui, badge: NodeId, count: usize) {
     if ui.exists(badge) {
         ui.set_text(badge, &count.to_string());
-    }
-}
-
-/// The profile check at the end of the tab row: a dot and a few words, which open the Doctor.
-#[derive(Clone, Copy)]
-struct DoctorStatus {
-    button: NodeId,
-    square: NodeId,
-}
-
-impl DoctorStatus {
-    fn new(ui: &mut Ui) -> Self {
-        let square = widgets::region(ui, &["status-square", "status-square-off"]);
-        let button = ui.button("Checking...");
-        ui.set_classes(button, &["button", "snav", "no-motion"]);
-        ui.set_graphic(button, Some(square));
-        ui.set_graphic_text_gap(button, 8.0);
-        ui.set_min_width(button, USE_PREF_SIZE);
-        widgets::tooltip(ui, button, "Open the Doctor");
-        Self { button, square }
-    }
-
-    fn set(self, ui: &mut Ui, serious: usize) {
-        if !ui.exists(self.button) {
-            return;
-        }
-        ui.remove_class(self.square, "status-square-off");
-        ui.remove_class(self.square, "status-square-request");
-        if serious > 0 {
-            ui.add_class(self.square, "status-square-request");
-        }
-        ui.set_text(self.button, &match serious {
-            0 => "Ready to play".to_string(),
-            1 => "1 thing to fix".to_string(),
-            n => format!("{n} things to fix"),
-        });
-    }
-
-    fn check(self, ui: &mut Ui, instance: &Instance) {
-        let env = crate::app::app().env.clone();
-        let checked = instance.clone();
-        widgets::background(
-            ui,
-            move || {
-                let ctx = velo_doctor::context::Context::new(env);
-                velo_doctor::doctor::check(&ctx, &checked).ok()
-            },
-            move |ui, diagnosis| {
-                let Some(d) = diagnosis else { return };
-                self.set(ui, d.issues.iter().filter(|i| i.severity != velo_doctor::diagnosis::Severity::Tip).count());
-            },
-        );
     }
 }
 

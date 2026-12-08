@@ -10,7 +10,7 @@ use velo_core::{memory, mods};
 use velo_ui::prelude::*;
 
 const WIDTH: f64 = 940.0;
-const HEIGHT: f64 = 620.0;
+const HEIGHT: f64 = 650.0;
 const SIDEBAR: f64 = 236.0;
 
 fn total_system_memory_mb() -> i64 {
@@ -265,6 +265,12 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     let loader = chips::loader_chip(ui, &instance);
     ui.set_max_height(loader, USE_PREF_SIZE);
     line(ui, general, "package", "Fabric Loader", "The loader and Fabric API this profile uses", &[loader]);
+    let doctor = open_line(ui, general, "pulse", "Doctor", "Check this profile and fix problems");
+    let go = {
+        let instance = instance.clone();
+        leave(Rc::new(move |ui| crate::screens::instance::show_doctor(ui, &instance)))
+    };
+    ui.on_mouse_clicked(doctor, move |ui, _| go(ui));
 
     let folder = action_tile(ui, "folder", "Open folder");
     let logs = action_tile(ui, "terminal", "Logs");
