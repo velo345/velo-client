@@ -96,9 +96,30 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private void refreshLists() {
-		WorldHosting.joinable(list -> joinable = list);
-		WorldHosting.discover(list -> discover = list);
-		WorldHosting.partners(list -> partners = list);
+		WorldHosting.joinable(list -> {
+			joinable = list;
+			pending--;
+		});
+		WorldHosting.discover(list -> {
+			discover = list;
+			pending--;
+		});
+		WorldHosting.partners(list -> {
+			partners = list;
+			pending--;
+		});
+		pending += 3;
+	}
+
+	/** Lists still on their way, and when REFRESH was last pressed (its label shows what happens). */
+	private int pending;
+	private long refreshPressedAt;
+
+	/** The REFRESH link: everything again, the partner player counts too (they are otherwise kept for a minute). */
+	private void refreshNow() {
+		refreshPressedAt = System.currentTimeMillis();
+		LOCAL_AT.clear();
+		refreshLists();
 	}
 
 	/** Dev tour: switch tabs like a click. */
@@ -219,7 +240,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		int start = ry;
 
 		if (!partners.isEmpty()) {
-			ry = section(context, "PARTNER SERVERS", x, ry, () -> refreshLists());
+			ry = section(context, "PARTNER SERVERS", x, ry, this::refreshNow, mouseX, mouseY);
 			int columns = w >= 560 ? 3 : 2;
 			int gap = 8;
 			int tileW = (w - gap * (columns - 1)) / columns;
@@ -233,7 +254,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			ry += ((partners.size() + columns - 1) / columns) * (tileH + gap) + 6;
 		}
 
-		ry = section(context, "FRIENDS' WORLDS", x, ry, null);
+		ry = section(context, "FRIENDS' WORLDS", x, ry, partners.isEmpty() ? this::refreshNow : null, mouseX, mouseY);
 		if (joinable.isEmpty()) {
 			ry = emptyLine(context, x, ry, w, "None right now - when a friend invites you, a Join button pops up wherever you are.");
 		}
@@ -243,7 +264,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 					() -> run("Joining " + world.hostName() + "'s world...", d -> WorldHosting.join(world.id(), d)), null);
 		}
 		ry += 6;
-		ry = section(context, "PUBLIC WORLDS · " + discover.size(), x, ry, null);
+		ry = section(context, "PUBLIC WORLDS · " + discover.size(), x, ry, null, mouseX, mouseY);
 		if (discover.isEmpty()) {
 			ry = emptyLine(context, x, ry, w, "Nobody is hosting a public world right now. Velo+ members can open theirs to everyone.");
 		}
@@ -695,15 +716,27 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		return y + 38;
 	}
 
-	/** A section heading with an accent tick; {@code refresh} adds a small refresh link at the right. */
 	private int section(DrawContext context, String title, int x, int y, Runnable refresh) {
+		return section(context, title, x, y, refresh, -1, -1);
+	}
+
+	/** A section heading with an accent tick; {@code refresh} adds a small refresh link at the right. */
+	private int section(DrawContext context, String title, int x, int y, Runnable refresh, int mouseX, int mouseY) {
 		VeloDraw.fillRounded(context, x, y + 4, 3, 8, 1.5f, MenuKit.accent());
 		MenuKit.text(context, this.textRenderer, MenuKit.small(title), x + 8, y + 5, MenuKit.TEXT_3);
 		if (refresh != null) {
-			int rx = x + contentWidth() - 64;
-			MenuKit.icon(context, "reset", rx, y + 3, 10, MenuKit.TEXT_3);
-			MenuKit.text(context, this.textRenderer, MenuKit.small("REFRESH"), rx + 14, y + 5, MenuKit.TEXT_3);
-			hit(rx - 2, y, 66, 16, refresh);
+			int rx = x + contentWidth() - 78;
+			long since = System.currentTimeMillis() - refreshPressedAt;
+			boolean busy = refreshPressedAt != 0 && (since < 600 || pending > 0 && since < 20_000);
+			boolean done = !busy && refreshPressedAt != 0 && since < 2200;
+			boolean hover = mouseX >= rx - 4 && mouseX < rx + 78 && mouseY >= y && mouseY < y + 16;
+			int color = busy || done ? MenuKit.accent() : hover ? MenuKit.TEXT : MenuKit.TEXT_3;
+			if (hover) {
+				VeloDraw.fillRounded(context, rx - 4, y, 80, 16, 5, 0x18FFFFFF);
+			}
+			MenuKit.icon(context, done ? "d_check" : "reset", rx, y + 3, 10, color);
+			MenuKit.text(context, this.textRenderer, MenuKit.small(busy ? "LOADING..." : done ? "UPDATED" : "REFRESH"), rx + 14, y + 5, color);
+			hit(rx - 4, y, 80, 16, busy ? () -> { } : refresh);
 		}
 		return y + 20;
 	}

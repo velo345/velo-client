@@ -72,6 +72,49 @@ public final class SpikeRecorder {
 		return recording || analysing;
 	}
 
+	private static volatile boolean showReport;
+	private static int calmTicks;
+
+	/**
+	 * Every client tick: once a recording is analysed, the report window opens by itself, so one press on Send is all
+	 * that is left (a toast alone was missed). Only from the game view or the pause/title menu, and in the game only
+	 * after three seconds without hitting or being hit; until then a line at the top says where to send it.
+	 */
+	public static void tick(MinecraftClient client) {
+		if (!showReport) {
+			return;
+		}
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		if (screen instanceof net.veloclient.velo.client.gui.BugReportScreen || last == null) {
+			showReport = false;
+			return;
+		}
+		boolean menu = screen instanceof net.minecraft.client.gui.screen.TitleScreen || screen instanceof net.minecraft.client.gui.screen.GameMenuScreen;
+		boolean fighting = screen == null && client.player != null && fighting(client);
+		if (!menu && screen != null || fighting) {
+			calmTicks = 0;
+			return;
+		}
+		if (++calmTicks < (menu ? 5 : 60)) {
+			return;
+		}
+		showReport = false;
+		client.setScreen(net.veloclient.velo.client.gui.BugReportScreen.afterRecording(screen));
+	}
+
+	/** Hit someone or got hit just now. */
+	private static boolean fighting(MinecraftClient client) {
+		var player = client.player;
+		//? if <26.1 {
+		int struck = player.getLastAttackTime();
+		int age = player.age;
+		//?} else {
+		/*int struck = player.getLastHurtMobTimestamp();
+		int age = player.tickCount;
+		*///?}
+		return player.hurtTime > 0 || struck > 0 && age - struck < 20;
+	}
+
 	public static Result last() {
 		return last;
 	}
@@ -242,8 +285,10 @@ public final class SpikeRecorder {
 			MinecraftClient.getInstance().execute(() -> {
 				last = result;
 				analysing = false;
-				toast("Performance report ready", result.spikes() == 0 ? "No big spikes - it still shows what costs the most. Open Report a bug to send it."
-						: result.spikes() + " lag spikes found - open Report a bug (pause menu) and send it.");
+				calmTicks = 0;
+				showReport = true;
+				toast("Performance report ready", (result.spikes() == 0 ? "No big spikes - it still shows what costs the most."
+						: result.spikes() + " lag spikes found.") + " Open Report a bug (pause menu) and press Send - it also opens by itself after any fight.");
 			});
 		});
 	}
@@ -529,16 +574,18 @@ public final class SpikeRecorder {
 	/** A small "recording" label at the top while it runs. */
 	public static void renderHud(DrawContext context, int screenWidth) {
 		int left = secondsLeft();
-		if (left < 0 && !analysing) {
+		boolean waiting = showReport;
+		if (left < 0 && !analysing && !waiting) {
 			return;
 		}
 		TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
-		String label = left >= 0 ? "Recording lag spikes  " + left + " s" : "Analysing lag spikes...";
+		String label = left >= 0 ? "Recording lag spikes  " + left + " s" : analysing ? "Analysing lag spikes..."
+				: "Lag report ready: open Report a bug and press Send";
 		int w = textRenderer.getWidth(label) + 18;
 		int x = (screenWidth - w) / 2;
 		net.veloclient.velo.client.gui.widget.VeloDraw.fillRounded(context, x, 4, w, 14, 7, 0xC0101014);
 		boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
-		net.veloclient.velo.client.gui.widget.VeloDraw.fillCircle(context, x + 8f, 11f, 2.5f, blink || left < 0 ? 0xFFFF3B47 : 0x60FF3B47);
+		net.veloclient.velo.client.gui.widget.VeloDraw.fillCircle(context, x + 8f, 11f, 2.5f, blink || left < 0 && !waiting ? 0xFFFF3B47 : 0x60FF3B47);
 		context.drawTextWithShadow(textRenderer, label, x + 14, 7, 0xFFFFFFFF);
 	}
 }
