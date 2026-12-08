@@ -319,6 +319,7 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
     let push = widgets::hspacer(ui);
     let foot = ui.hbox(8.0, &[downloads, push, apply]);
     ui.set_alignment(foot, Pos::CenterLeft);
+    let page_tab = tab.clone();
     let (tab, hit2) = (tab.clone(), hit.clone());
     ui.on_action(apply, move |ui, _| {
         ui.set_disable(apply, true);
@@ -356,7 +357,28 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
     });
     let card = ui.vbox(10.0, &[head, about, foot]);
     ui.add_class(card, "mod-card");
+    let (tab, hit) = (page_tab, hit.clone());
+    super::project_detail::opens_page(ui, card, Rc::new(move |ui| open_pack(ui, &tab, &hit)));
     card
+}
+
+fn open_pack(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) {
+    let Some(browse) = ui.children(tab.container).first().copied() else { return };
+    let page = ui.stack(&[]);
+    ui.add(tab.container, page);
+    ui.set_shown(browse, false);
+    let container = tab.container;
+    let back: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
+        ui.remove(container, page);
+        ui.dispose(page);
+        ui.set_shown(browse, true);
+    });
+    let add: Rc<dyn Fn(&mut Ui, ProjectVersion)> = {
+        let (tab, title) = (tab.clone(), hit.title.clone());
+        Rc::new(move |ui, version| add_pack(ui, &tab, title.clone(), Source::Version(version)))
+    };
+    let mc = data::version_of(&tab.instance).to_string();
+    super::project_detail::show_with(ui, page, hit.project_id.clone(), "modpack", mc, back, add);
 }
 
 pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {

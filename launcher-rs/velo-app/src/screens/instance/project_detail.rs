@@ -449,6 +449,56 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
     page
 }
 
+/// A click anywhere on a card or row (not on one of its buttons or switches) runs `open`.
+pub fn opens_page(ui: &mut Ui, node: NodeId, open: Rc<dyn Fn(&mut Ui)>) {
+    ui.set_cursor(node, Cursor::Hand);
+    ui.on_mouse_clicked(node, move |ui, e| {
+        let mut at = Some(e.target);
+        while let Some(n) = at.filter(|n| *n != node) {
+            if matches!(ui.type_name(n), "Button" | "CheckBox" | "ToggleButton" | "ComboBox" | "MenuButton") {
+                return;
+            }
+            at = ui.parent(n);
+        }
+        open(ui);
+    });
+}
+
+/// The page of any project (a modpack, say), with `on_install` for its versions.
+pub fn show_with(ui: &mut Ui, container: NodeId, project_id: String, project_type: &'static str, mc: String, back: Rc<dyn Fn(&mut Ui)>, on_install: Rc<dyn Fn(&mut Ui, ProjectVersion)>) {
+    let loading = crate::screens::skeleton_more::detail(ui);
+    ui.rebuild(container, &[loading]);
+    let tour = crate::app::app().tour && !crate::gate_flow::network();
+    widgets::background(
+        ui,
+        move || {
+            if tour {
+                return None;
+            }
+            let detail = modrinth::project(&project_id)?;
+            let versions = modrinth::versions(&project_id, Some(&mc), project_type, "fabric").unwrap_or_default();
+            Some((detail, versions))
+        },
+        move |ui, found: Option<(Project, Vec<ProjectVersion>)>| {
+            if !ui.exists(container) {
+                return;
+            }
+            let view = match found {
+                Some((detail, versions)) => build(ui, back.clone(), &detail, &versions, &[], on_install.clone()),
+                None => unreachable_page(ui, back.clone()),
+            };
+            ui.rebuild(container, &[view]);
+        },
+    );
+}
+
+/// Nothing to show, but still a way back.
+fn unreachable_page(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>) -> NodeId {
+    let back_button = kit::back_button(ui, "", Some(back));
+    let none = widgets::label(ui, "Couldn't load this page. Check your connection and try again.", &["empty-state"]);
+    ui.vbox(12.0, &[back_button, none])
+}
+
 /// `showProjectDetail`: loads the project (and its versions for this profile) and swaps it into `container`.
 pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, folder: std::path::PathBuf, project_id: String, back: Rc<dyn Fn(&mut Ui)>) {
     let loading = crate::screens::skeleton_more::detail(ui);
@@ -475,7 +525,7 @@ pub fn show(ui: &mut Ui, container: NodeId, instance: &Instance, kind: Kind, fol
                     return;
                 }
                 let Some((detail, versions, installed)) = found else {
-                    let none = super::worlds_tab::message_label(ui, "Couldn't load project details.");
+                    let none = unreachable_page(ui, back.clone());
                     ui.rebuild(container, &[none]);
                     return;
                 };

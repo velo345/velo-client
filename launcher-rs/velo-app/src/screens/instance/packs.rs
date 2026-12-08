@@ -568,18 +568,7 @@ fn copy_files(ui: &mut Ui, folder: &Path, files: &[PathBuf]) -> bool {
 /// A Modrinth hit as a list row: icon, name + BUILT IN, "by author \u{b7} downloads", Add.
 fn search_result_row(ui: &mut Ui, pack: &Rc<Pack>, hit: &SearchHit, installed: Option<Refresh>) -> NodeId {
     let icon = icon_view(ui, hit.icon_url.as_deref(), 38.0);
-    ui.set_cursor(icon, Cursor::Hand);
-    let project = hit.project_id.clone();
-    {
-        let (p, id) = (pack.clone(), project.clone());
-        ui.on_mouse_clicked(icon, move |ui, _| open_detail(ui, &p, id.clone()));
-    }
     let title = widgets::label(ui, &hit.title, &["t-strong"]);
-    {
-        let (p, id) = (pack.clone(), project.clone());
-        ui.on_mouse_clicked(title, move |ui, _| open_detail(ui, &p, id.clone()));
-    }
-    ui.set_cursor(title, Cursor::Hand);
     ui.set_min_width(title, 0.0);
     ui.set_text_overrun(title, Overrun::Ellipsis);
     let title_row = ui.hbox(8.0, &[title]);
@@ -622,6 +611,10 @@ fn search_result_row(ui: &mut Ui, pack: &Rc<Pack>, hit: &SearchHit, installed: O
     let row = ui.hbox(12.0, &[icon, text, progress, add]);
     ui.set_alignment(row, Pos::CenterLeft);
     ui.add_class(row, "friend-row");
+    {
+        let (p, id) = (pack.clone(), hit.project_id.clone());
+        super::project_detail::opens_page(ui, row, Rc::new(move |ui| open_detail(ui, &p, id.clone())));
+    }
     row
 }
 
@@ -943,14 +936,14 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
             Some(asset) => rows.push(Box::new(move |ui| {
                 let project = asset.project_id.clone();
                 let (row, holder) = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates, cards.is_some());
+                let open = project.map(|id| {
+                    let pack = pack.clone();
+                    Rc::new(move |ui: &mut Ui| open_detail(ui, &pack, id.clone())) as Rc<dyn Fn(&mut Ui)>
+                });
                 if cards.is_some() {
-                    let open = project.map(|id| {
-                        let pack = pack.clone();
-                        Rc::new(move |ui: &mut Ui| open_detail(ui, &pack, id.clone())) as Rc<dyn Fn(&mut Ui)>
-                    });
                     selection.decorate_card(ui, row, holder, &file, true, open);
                 } else {
-                    selection.decorate(ui, row, &file, true);
+                    selection.decorate(ui, row, &file, true, open);
                 }
                 ui.add(cards.unwrap_or(list), row);
             })),
@@ -960,7 +953,7 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
                 if cards.is_some() {
                     selection.decorate_card(ui, row, holder, &file, selectable, None);
                 } else {
-                    selection.decorate(ui, row, &file, selectable);
+                    selection.decorate(ui, row, &file, selectable, None);
                 }
                 ui.add(cards.unwrap_or(list), row);
             })),
@@ -1122,12 +1115,6 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     let (kind, instance) = (pack.kind, &pack.instance);
     let title_text = asset.title.clone().unwrap_or_default();
     let icon = icon_view(ui, asset.icon_url.as_deref(), if grid { 42.0 } else { 40.0 });
-    ui.set_cursor(icon, Cursor::Hand);
-    let project = asset.project_id.clone().unwrap_or_default();
-    {
-        let (p, id) = (pack.clone(), project.clone());
-        ui.on_mouse_clicked(icon, move |ui, _| open_detail(ui, &p, id.clone()));
-    }
     let title = ui.label(&title_text);
     ui.set_font(title, FontSpec::new("Geist", 13.0).weight(700));
     ui.set_text_fill(title, text_color());

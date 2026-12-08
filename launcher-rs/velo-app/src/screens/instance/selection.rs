@@ -171,9 +171,12 @@ impl PackSelection {
 
     /// Adds the check box to a freshly built row (rows of launcher-managed files get a gap instead).
     /// Adds the check box to a freshly built row (rows of launcher-managed files get a gap instead).
-    pub fn decorate(&self, ui: &mut Ui, row: NodeId, file: &Path, selectable: bool) {
+    pub fn decorate(&self, ui: &mut Ui, row: NodeId, file: &Path, selectable: bool, open: Option<Rc<dyn Fn(&mut Ui)>>) {
         let key = key_of(file);
         if !selectable {
+            if let Some(open) = open {
+                super::project_detail::opens_page(ui, row, open);
+            }
             let gap = ui.region();
             ui.set_min_width(gap, 22.0);
             ui.insert(row, 0, gap);
@@ -195,8 +198,14 @@ impl PackSelection {
             if is_control(ui, e.target, row) {
                 return;
             }
-            let on = !s.inner.selected.borrow().contains(&k);
-            s.toggle(ui, &k, on, e.mods.shift);
+            // a click opens the page; while something is ticked (or with shift) it ticks this one
+            match &open {
+                Some(open) if s.inner.selected.borrow().is_empty() && !e.mods.shift => open(ui),
+                _ => {
+                    let on = !s.inner.selected.borrow().contains(&k);
+                    s.toggle(ui, &k, on, e.mods.shift);
+                }
+            }
         });
         style_row(ui, row, self.inner.selected.borrow().contains(&key));
         if self.inner.just_entered.get() && self.inner.decorated.get() < 30 && !crate::app::app().tour {

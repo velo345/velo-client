@@ -32,6 +32,7 @@ struct AddPanel {
     generation: Cell<u64>,
     world: RefCell<Option<WorldInfo>>,
     installed: Done,
+    open: RefCell<Option<Rc<dyn Fn(&mut Ui, String)>>>,
 }
 
 fn datapacks_dir(instance: &Instance, world: &WorldInfo) -> PathBuf {
@@ -192,6 +193,19 @@ fn add_row(ui: &mut Ui, add: &Rc<AddPanel>, hit: &SearchHit) -> NodeId {
     ui.set_alignment(row, Pos::CenterLeft);
     ui.add_class(row, "friend-row");
     ui.install_tooltip(row, Tooltip::new(&hit.description));
+    {
+        let (add, id) = (add.clone(), hit.project_id.clone());
+        project_detail::opens_page(
+            ui,
+            row,
+            Rc::new(move |ui| {
+                let open = add.open.borrow().clone();
+                if let Some(open) = open {
+                    open(ui, id.clone());
+                }
+            }),
+        );
+    }
     row
 }
 
@@ -207,7 +221,7 @@ fn add_panel(ui: &mut Ui, instance: &Instance, installed: Done) -> (NodeId, Rc<A
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    let add = Rc::new(AddPanel { instance: instance.clone(), results, search, hint, generation: Cell::new(0), world: RefCell::new(None), installed });
+    let add = Rc::new(AddPanel { instance: instance.clone(), results, search, hint, generation: Cell::new(0), world: RefCell::new(None), installed, open: RefCell::default() });
     let debounce = ui.pause_transition(220.0);
     {
         let a = add.clone();
@@ -403,11 +417,6 @@ fn installed_list(ui: &mut Ui, tab: &Rc<Tab>, list: NodeId, dir: &Path) {
 fn file_row(ui: &mut Ui, tab: &Rc<Tab>, dir: &Path, file: &Path, asset: Option<DatapackAsset>) -> NodeId {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let icon = icon_view(ui, asset.as_ref().and_then(|a| a.icon_url.as_deref()), 40.0);
-    if let Some(a) = &asset {
-        ui.set_cursor(icon, Cursor::Hand);
-        let (t, project) = (tab.clone(), a.project_id.clone().unwrap_or_default());
-        ui.on_mouse_clicked(icon, move |ui, _| show_detail(ui, &t, project.clone()));
-    }
     let title = ui.label(&asset.as_ref().and_then(|a| a.title.clone()).unwrap_or_else(|| name.clone()));
     ui.set_font(title, FontSpec::new("Geist", 13.0).weight(700));
     ui.set_text_fill(title, text_color());
@@ -432,12 +441,26 @@ fn file_row(ui: &mut Ui, tab: &Rc<Tab>, dir: &Path, file: &Path, asset: Option<D
     let row = ui.hbox(12.0, &[icon, info, remove]);
     ui.add_class(row, "mod-row");
     ui.set_alignment(row, Pos::CenterLeft);
+    if let Some(project) = asset.as_ref().and_then(|a| a.project_id.clone()) {
+        let t = tab.clone();
+        project_detail::opens_page(ui, row, Rc::new(move |ui| show_detail(ui, &t, project.clone())));
+    }
     row
 }
 
 fn show_detail(ui: &mut Ui, tab: &Rc<Tab>, project_id: String) {
     let world = tab.world.borrow().clone();
-    let Some(world) = world else { return };
+    let Some(world) = world else {
+        // no world picked yet: the page is there to read, installing asks for a world
+        let back: Done = {
+            let t = tab.clone();
+            Rc::new(move |ui| show_world_picker(ui, &t))
+        };
+        let mc = data::version_of(&tab.instance).to_string();
+        let ask: Rc<dyn Fn(&mut Ui, ProjectVersion)> = Rc::new(|ui, _| kit::inform(ui, AlertType::Information, "Pick a world first", None, "Datapacks are installed per world: go back, open a world and add it there."));
+        project_detail::show_with(ui, tab.container, project_id, "datapack", mc, back, ask);
+        return;
+    };
     let loading = skeleton_more::detail(ui);
     ui.rebuild(tab.container, &[loading]);
     let dir = datapacks_dir(&tab.instance, &world);
@@ -491,6 +514,10 @@ pub fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
         Rc::new(move |ui| show_manage(ui, &t))
     };
     let (panel, add) = add_panel(ui, instance, installed);
+    {
+        let t = tab.clone();
+        *add.open.borrow_mut() = Some(Rc::new(move |ui, id| show_detail(ui, &t, id)));
+    }
     *tab.add.borrow_mut() = Some(add);
     show_world_picker(ui, &tab);
     let main = ui.vbox(0.0, &[container]);

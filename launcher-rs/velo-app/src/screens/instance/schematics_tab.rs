@@ -354,6 +354,10 @@ fn shared_card(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: Shared) -> NodeId {
             );
         });
     }
+    {
+        let (tab, base, item) = (tab.clone(), base.to_string(), item.clone());
+        super::project_detail::opens_page(ui, card, Rc::new(move |ui| shared_page(ui, &tab, &base, &item)));
+    }
     let (base, id) = (base.to_string(), item.id);
     widgets::background(
         ui,
@@ -365,6 +369,76 @@ fn shared_card(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: Shared) -> NodeId {
         },
     );
     card
+}
+
+/// One shared build: a big picture, what its author wrote, and Add.
+fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
+    // stop a late answer from the list replacing the page
+    tab.generation.set(tab.generation.get() + 1);
+    ui.rebuild(tab.note, &[]);
+    let back = {
+        let tab = tab.clone();
+        kit::back_button(ui, "community", Some(Rc::new(move |ui| show(ui, &tab))))
+    };
+    let picture = ui.image_view(None);
+    ui.set_preserve_ratio(picture, true);
+    ui.set_fit_width(picture, 560.0);
+    ui.set_fit_height(picture, 340.0);
+    let frame = ui.stack(&[picture]);
+    ui.add_class(frame, "schem-picture");
+    ui.set_min_height(frame, 356.0);
+    let title = widgets::label(ui, &item.title, &["md-title"]);
+    ui.set_wrap_text(title, true);
+    let by = widgets::label(ui, &format!("by {}  \u{b7}  {} downloads  \u{b7}  {}", item.author, format_count(item.downloads), item.format), &["mod-stat"]);
+    let tags = ui.flow(6.0, 6.0, &[]);
+    for tag in &item.tags {
+        let chip = widgets::label(ui, tag, &["mod-tag"]);
+        ui.add(tags, chip);
+    }
+    let about = widgets::label(ui, &item.description, &["md-text"]);
+    ui.set_wrap_text(about, true);
+    let add = widgets::button(ui, "Add to this profile", &["primary-button"]);
+    let folder = folders(&tab.instance).into_iter().find(|(_, extension, _)| extension.ends_with(&item.format)).map(|f| f.0);
+    {
+        let (base, item) = (base.to_string(), item.clone());
+        ui.on_action(add, move |ui, _| {
+            let Some(folder) = folder.clone() else { return };
+            ui.set_disable(add, true);
+            let (base, item) = (base.clone(), item.clone());
+            widgets::background(
+                ui,
+                move || schematic::community_download(&base, &item, &folder).map_err(|e| e.to_string()),
+                move |ui, result| {
+                    if !ui.exists(add) {
+                        return;
+                    }
+                    match result {
+                        Ok(()) => {
+                            ui.set_text(add, "Added");
+                            crate::shell::toasts::show(ui, add, "check", "#3DDC97", "Added. In game: Redstone Mode, then Ctrl+L to load it");
+                        }
+                        Err(e) => {
+                            ui.set_disable(add, false);
+                            kit::inform(ui, AlertType::Error, "Couldn't add it", None, &e);
+                        }
+                    }
+                },
+            );
+        });
+    }
+    let page = ui.vbox(12.0, &[back, frame, title, by, tags, about, add]);
+    ui.set_max_width(page, 760.0);
+    ui.rebuild(tab.list, &[page]);
+    let (base, id) = (base.to_string(), item.id.clone());
+    widgets::background(
+        ui,
+        move || schematic::community_preview(&base, &id).and_then(|b| Image::from_bytes(&b)),
+        move |ui, image| {
+            if ui.exists(picture) {
+                ui.set_image(picture, image);
+            }
+        },
+    );
 }
 
 // ---- PhantomMarket ----
@@ -404,7 +478,11 @@ fn market_card(ui: &mut Ui, hit: &SearchHit) -> NodeId {
     let line = format!("by {}  \u{b7}  {} downloads", hit.author_username.clone().unwrap_or_default(), format_count(hit.download_count));
     let (card, picture) = tile(ui, hit.title.as_deref().unwrap_or(""), &line, &[open]);
     let url = schematic::post_url(hit.slug.as_deref().unwrap_or(""));
-    ui.on_action(open, move |_, _| kit::open_url(Some(&url)));
+    {
+        let url = url.clone();
+        ui.on_action(open, move |_, _| kit::open_url(Some(&url)));
+    }
+    super::project_detail::opens_page(ui, card, Rc::new(move |_| kit::open_url(Some(&url))));
     if let Some(thumb) = hit.thumbnail_url() {
         let loader = crate::app::app().net.icons.clone();
         widgets::background(ui, move || loader.fetch(&thumb).and_then(|b| Image::from_bytes(&b)), move |ui, image| {
