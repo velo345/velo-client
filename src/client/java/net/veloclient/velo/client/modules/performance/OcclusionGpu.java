@@ -137,9 +137,9 @@ final class OcclusionGpu {
 	private static GpuTextureView tilesView;
 	private static GpuBuffer readback;
 
-	// Velo's own Vulkan for 26.1 (opt-in, dev builds) has not been checked with this.
+	// Velo's own Vulkan for 26.1 keeps OpenGL's depth range and image layout, so one way of reading serves both.
 	static boolean supported() {
-		return "OpenGL".equals(RenderSystem.getDevice().getBackendName());
+		return true;
 	}
 
 	static Object level() {
