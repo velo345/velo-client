@@ -60,11 +60,13 @@ fn open_line(ui: &mut Ui, page: NodeId, icon: &str, label: &str, value: &str) ->
 fn action_tile(ui: &mut Ui, icon: &str, label: &str) -> NodeId {
     let glyph = icons::icon(ui, icon, 20.0, Rgba::web("#E4E4E8"));
     let tile = ui.button(label);
-    ui.set_classes(tile, &["button", "ps-tile"]);
+    ui.set_classes(tile, &["button", "ps-tile", "no-motion"]);
     ui.set_graphic(tile, Some(glyph));
     ui.set_content_display(tile, ContentDisplay::Top);
     ui.set_graphic_text_gap(tile, 9.0);
+    // all the same size: none starts wider because its name is longer
     ui.set_min_width(tile, 0.0);
+    ui.set_pref_width(tile, 1.0);
     ui.set_max_width(tile, MAX);
     ui.set_hgrow(tile, Priority::Always);
     tile
