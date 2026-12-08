@@ -166,10 +166,10 @@ public final class HudCacheTuner {
 
 	private static boolean uncapped(MinecraftClient client) {
 		//? if <1.21.5 {
-		return false;
-		//?} else {
-		/*return client.options.getMaxFps().getValue() >= 260 && !client.options.getEnableVsync().getValue();
-		*///?}
+		/*return false;
+		*///?} else {
+		return client.options.getMaxFps().getValue() >= 260 && !client.options.getEnableVsync().getValue();
+		//?}
 	}
 
 	private static int enabledHudModules() {
