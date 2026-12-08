@@ -34,6 +34,7 @@
 		"TurboTerrainOrderMixin",
 		"TurboTerrainOcclusionDrawMixin",
 		"TurboTerrainOcclusionFilterMixin",
+		"TurboTerrainOcclusionPassMixin",
 		"TurboTerrainOcclusionRegionMixin",
 		"TurboTerrainOcclusionRebuildMixin",
 		"TurboTerrainShaderSodiumMixin",

@@ -1,16 +1,7 @@
 package net.veloclient.velo.client.modules.performance;
 
-//? if >=26.2 && <26.3 {
-/*import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
+//? if (>=1.21.11 && <26.1) || >=26.2 {
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
@@ -23,21 +14,22 @@ import net.caffeinemc.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
 import net.caffeinemc.mods.sodium.client.util.iterator.ByteIterator;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 import net.veloclient.velo.VeloClient;
 import net.veloclient.velo.client.modules.rendering.ShaderPackTerrain;
 import net.veloclient.velo.client.modules.rendering.VeloShadersModule;
 import org.joml.Matrix4f;
-*///?}
+//?}
 
 /**
- * Velo Turbo - hidden sections (Sodium, 26.2): terrain sections that are completely behind nearer terrain are left out
+ * Velo Turbo - hidden sections (Sodium; 1.21.11 on Velo's Vulkan, 26.2, 26.3): terrain sections that are completely behind nearer terrain are left out
  * of the draw lists. Right after the opaque terrain the depth buffer is reduced to small tiles and read back without
  * waiting; a worker asks {@link OcclusionPicture} about every drawn section. The answers are about a viewpoint, so they
  * are dropped as soon as the eye has moved {@link OcclusionPicture#DRIFT} blocks, when terrain near the player is
  * rebuilt, or after a tenth of a second. Turning the camera cannot make a hidden section visible.
+ *
+ * <p>The depth picture needs a moment without an open render pass. 26.2 has one right after Sodium's draw; 1.21.11 after
+ * vanilla's call around it; on 26.3 terrain and entities share one pass, so on picture frames the terrain is drawn in a
+ * pass of its own just before it (TurboTerrainOcclusionPassMixin).
  *
  * <p>Off with -Dvelo.noOcclusion or -Dvelo.turboOff, with shaders, with Distant Horizons, once something draws the
  * terrain from another camera than the player's, and after any error. Dev: -Dvelo.occlusionStats, -Dvelo.occlusionAudit.
@@ -51,8 +43,8 @@ public final class TerrainOcclusion {
 	private TerrainOcclusion() {
 	}
 
-	//? if >=26.2 && <26.3 {
-	/*private static final boolean STATS = Boolean.getBoolean("velo.occlusionStats");
+	//? if (>=1.21.11 && <26.1) || >=26.2 {
+	private static final boolean STATS = Boolean.getBoolean("velo.occlusionStats");
 	// dev: count sections that were left out although the next picture shows they could have been seen
 	private static final boolean AUDIT = STATS && Boolean.getBoolean("velo.occlusionAudit");
 	// one picture at a time, at most 125 a second: at creative sprint flight the eye moves about 0.3 blocks until its answers arrive
@@ -87,7 +79,8 @@ public final class TerrainOcclusion {
 		int sections;
 		int hiddenSections;
 		long testNanos;
-		GpuBufferSlice.MappedView view;
+		AutoCloseable view;
+		ByteBuffer data;
 		volatile boolean done;
 		volatile boolean failed;
 	}
@@ -123,10 +116,12 @@ public final class TerrainOcclusion {
 	private static int draws;
 	private static int rebuilds;
 
-	private static RenderPipeline pipeline;
-	private static GpuTexture tiles;
-	private static GpuTextureView tilesView;
-	private static GpuBuffer readback;
+	// the opaque terrain just drawn, waiting for a moment without an open render pass
+	private static RenderSectionManager drawnBy;
+	private static ChunkRenderMatrices drawnWith;
+	private static double drawnX;
+	private static double drawnY;
+	private static double drawnZ;
 
 	private static long statsAt;
 	private static int frames;
@@ -149,7 +144,7 @@ public final class TerrainOcclusion {
 
 	private static boolean usable() {
 		return !broken && !abOff && !BLOCKED && PerformanceBoostModule.turbo && !VeloShadersModule.active() && ShaderPackTerrain.hook == null
-				&& !irisPack() && RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
+				&& !irisPack() && OcclusionGpu.supported();
 	}
 
 	private static java.lang.reflect.Method irisInUse;
@@ -198,7 +193,7 @@ public final class TerrainOcclusion {
 			eyeZ = z;
 			collect();
 			Job job = latest;
-			boolean valid = job != null && usable() && job.level == Minecraft.getInstance().level && job.stamp == stamp
+			boolean valid = job != null && usable() && job.level == OcclusionGpu.level() && job.stamp == stamp
 					&& System.nanoTime() - job.taken < MAX_AGE_NANOS && squared(job.x - x, job.y - y, job.z - z) <= OcclusionPicture.DRIFT * OcclusionPicture.DRIFT;
 			apply(valid ? job : null);
 			if (STATS) {
@@ -215,20 +210,48 @@ public final class TerrainOcclusion {
 
 	// The depth buffer that is read belongs to the player's view: another camera must never get its answers.
 	private static boolean foreignView(double x, double y, double z) {
-		var eye = Minecraft.getInstance().gameRenderer.mainCamera().position();
-		return squared(eye.x - x, eye.y - y, eye.z - z) > 1.0e-4;
+		return OcclusionGpu.foreignView(x, y, z);
+	}
+
+	// Sodium has drawn the opaque terrain; the picture is taken by the next picture() call.
+	public static void drawn(RenderSectionManager manager, ChunkRenderMatrices matrices, double x, double y, double z) {
+		drawnBy = manager;
+		drawnWith = matrices;
+		drawnX = x;
+		drawnY = y;
+		drawnZ = z;
+	}
+
+	/** No picture may be taken from terrain drawn before this. */
+	public static void forgetDrawn() {
+		drawnBy = null;
+		drawnWith = null;
+	}
+
+	/** Whether this frame is one a picture should be taken in (26.3 then draws the terrain on its own). */
+	public static boolean wantsPicture() {
+		return running == null && System.nanoTime() - lastCapture >= INTERVAL_NANOS && usable();
+	}
+
+	/** Render thread, no render pass open, the depth buffer still holds only the opaque terrain. */
+	public static void picture() {
+		RenderSectionManager manager = drawnBy;
+		if (manager != null) {
+			ChunkRenderMatrices matrices = drawnWith;
+			forgetDrawn();
+			afterOpaque(manager, matrices, drawnX, drawnY, drawnZ);
+		}
 	}
 
 	// Render thread, after the opaque terrain: the depth buffer holds exactly the occluders.
-	public static void afterOpaque(RenderSectionManager manager, ChunkRenderMatrices matrices, double x, double y, double z) {
+	private static void afterOpaque(RenderSectionManager manager, ChunkRenderMatrices matrices, double x, double y, double z) {
 		try {
 			long now = System.nanoTime();
 			if (running != null || now - lastCapture < INTERVAL_NANOS || !usable() || manager == null) {
 				return;
 			}
-			var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-			GpuTextureView depth = target.getDepthTextureView();
-			if (depth == null) {
+			int[] size = OcclusionGpu.depthSize();
+			if (size == null) {
 				return;
 			}
 			Job job = spare;
@@ -269,51 +292,43 @@ public final class TerrainOcclusion {
 			job.z = z;
 			job.taken = now;
 			job.stamp = stamp;
-			job.level = Minecraft.getInstance().level;
+			job.level = OcclusionGpu.level();
 			job.owner = manager;
 			if (!announced) {
 				announced = true;
 				VeloClient.LOGGER.info("Velo Turbo: hidden section culling on");
 			}
 			new Matrix4f(matrices.projection()).mul(matrices.modelView()).get(job.matrix);
-			job.width = depth.getWidth(0);
-			job.height = depth.getHeight(0);
+			OcclusionGpu.toReversedDepth(job.matrix);
+			job.width = size[0];
+			job.height = size[1];
 			job.tilesX = (job.width + OcclusionPicture.TILE - 1) / OcclusionPicture.TILE;
 			job.tilesY = (job.height + OcclusionPicture.TILE - 1) / OcclusionPicture.TILE;
 			job.done = false;
 			job.failed = false;
-			resize(job.tilesX, job.tilesY);
-			var encoder = RenderSystem.getDevice().createCommandEncoder();
-			try (var pass = encoder.createRenderPass(() -> "Velo occlusion tiles", tilesView, java.util.Optional.empty())) {
-				pass.setPipeline(pipeline);
-				pass.bindTexture("DepthSampler", depth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-				pass.draw(3, 1, 0, 0);
-			}
 			running = job;
 			spare = null;
 			lastCapture = now;
-			GpuBuffer buffer = readback;
-			encoder.copyTextureToBuffer(tiles, buffer, 0L, () -> read(job, buffer), 0);
+			// the answer comes on the render thread once the GPU has written the tiles
+			OcclusionGpu.capture(job.tilesX, job.tilesY, (data, view) -> {
+				job.data = data;
+				job.view = view;
+				if (data == null) {
+					job.failed = true;
+					job.done = true;
+				} else {
+					WORKER.execute(() -> test(job));
+				}
+			});
 		} catch (Throwable t) {
 			fail(t);
-		}
-	}
-
-	// Render thread, once the GPU has written the tiles: map them and let the worker answer.
-	private static void read(Job job, GpuBuffer buffer) {
-		try {
-			job.view = buffer.map(true, false);
-			WORKER.execute(() -> test(job));
-		} catch (Throwable t) {
-			job.failed = true;
-			job.done = true;
 		}
 	}
 
 	private static void test(Job job) {
 		try {
 			long start = System.nanoTime();
-			FloatBuffer values = job.view.data().duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer();
+			FloatBuffer values = job.data.duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer();
 			if (STATS && !orientationLogged) {
 				logOrientation(values, job);
 			}
@@ -372,8 +387,13 @@ public final class TerrainOcclusion {
 		}
 		running = null;
 		if (job.view != null) {
-			job.view.close();
+			try {
+				job.view.close();
+			} catch (Exception e) {
+				broken = true;
+			}
 			job.view = null;
+			job.data = null;
 		}
 		if (job.failed || job.owner != owner) {
 			broken |= job.failed;
@@ -489,32 +509,6 @@ public final class TerrainOcclusion {
 		return x * x + y * y + z * z;
 	}
 
-	private static void resize(int width, int height) {
-		if (pipeline == null) {
-			pipeline = RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
-					.withLocation(Identifier.fromNamespaceAndPath("velo-client", "occlusion_tiles"))
-					.withVertexShader(Identifier.withDefaultNamespace("core/screenquad"))
-					.withFragmentShader(Identifier.fromNamespaceAndPath("velo-client", "post/velo_occlusion_tiles"))
-					.withBindGroupLayout(BindGroupLayout.builder().withSampler("DepthSampler").build())
-					.withColorTargetState(new ColorTargetState(java.util.Optional.empty(), GpuFormat.RG32_FLOAT, ColorTargetState.WRITE_ALL))
-					.build();
-		}
-		if (tiles != null && tiles.getWidth(0) == width && tiles.getHeight(0) == height) {
-			return;
-		}
-		if (tiles != null) {
-			tilesView.close();
-			tiles.close();
-			readback.close();
-		}
-		var device = RenderSystem.getDevice();
-		tiles = device.createTexture("Velo occlusion tiles", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC,
-				GpuFormat.RG32_FLOAT, width, height, 1, 1);
-		tilesView = device.createTextureView(tiles);
-		readback = device.createBuffer(() -> "Velo occlusion readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST,
-				width * height * 8L);
-	}
-
 	private static void logOrientation(FloatBuffer values, Job job) {
 		orientationLogged = true;
 		float first = 0;
@@ -556,5 +550,5 @@ public final class TerrainOcclusion {
 			marked.clear();
 		}
 	}
-	*///?}
+	//?}
 }

@@ -1,14 +1,14 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 && <26.3 {
-/*import net.veloclient.velo.client.modules.performance.OcclusionRegion;
+//? if (>=1.21.11 && <26.1) || >=26.2 {
+import net.veloclient.velo.client.modules.performance.OcclusionRegion;
 import org.spongepowered.asm.mixin.Unique;
-*///?}
+//?}
 
 /** The per-region bits of {@code TerrainOcclusion}. Only with Sodium (VeloMixinPlugin). */
-//? if >=26.2 && <26.3 {
-/*@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion", remap = false)
+//? if (>=1.21.11 && <26.1) || >=26.2 {
+@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion", remap = false)
 public abstract class TurboTerrainOcclusionRegionMixin implements OcclusionRegion {
 
 	@Unique
@@ -42,9 +42,9 @@ public abstract class TurboTerrainOcclusionRegionMixin implements OcclusionRegio
 		return velo$seen;
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.Minecraft")
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.Minecraft")
 public abstract class TurboTerrainOcclusionRegionMixin {
-	// hidden-section culling is 26.2 only
+	// no hidden-section culling on this version
 }
-//?}
+*///?}
