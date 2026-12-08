@@ -202,6 +202,7 @@
 		"TurboSodiumParticleWriteMixin",
 		"TurboGpuParticleMixin",
 		"TurboParticleStoreMixin",
+		"TurboParticleLayersMixin",
 		"TurboNameTagWidthMixin",
 		"TurboSodiumCacheCleanupMixin",
 		"TurboSodiumCameraMixin",

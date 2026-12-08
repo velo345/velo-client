@@ -42,6 +42,7 @@ public abstract class TurboFontReloadMixin {
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear();
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
+		net.veloclient.velo.client.modules.performance.GpuParticles.clear();
 	}
 }
 *///?} else if >=26.1 {
@@ -56,6 +57,7 @@ public abstract class TurboFontReloadMixin {
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
+		net.veloclient.velo.client.modules.performance.GpuParticles.clear();
 	}
 }
 *///?} else if >=1.21.9 && <1.21.11 {
@@ -68,6 +70,7 @@ public abstract class TurboFontReloadMixin {
 	private void velo$dropPreparedText(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear(); // models are baked again in the same reload
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
+		net.veloclient.velo.client.modules.performance.GpuParticles.clear();
 	}
 }
 *///?} else {

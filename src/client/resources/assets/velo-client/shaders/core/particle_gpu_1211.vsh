@@ -1,6 +1,6 @@
 #version 330
 
-// Velo GPU particles on 1.21.11 (GpuParticles): vanilla's core/particle vertex shader for particles whose quad is built
+// Velo GPU particles on 1.21.10 / 1.21.11 (GpuParticles): vanilla's core/particle vertex shader for particles whose quad is built
 // here instead of on the CPU. The two uniform blocks are the game's own per-particle arrays, copied as they are
 // (BillboardParticleSubmittable$Vertices), a window of VELO_WINDOW particles per draw:
 //   VeloQuads  3 vec4 per particle: x, y, z, qx | qy, qz, qw, size | u0, u1, v0, v1
