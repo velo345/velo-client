@@ -310,7 +310,12 @@
 		"SearchPacingViewportMixin",
 		"SearchPacingFrustumMixin",
 		"ParallelParticlesMixin",
-		"ParallelParticlesOutputMixin"
+		"ParallelParticlesOutputMixin",
+		"MobTickCacheEntityMixin",
+		"MobTickCacheRendererMixin",
+		"MobTickCacheLivingMixin",
+		"MobTickCacheHandsMixin",
+		"MobTickCacheHandsAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

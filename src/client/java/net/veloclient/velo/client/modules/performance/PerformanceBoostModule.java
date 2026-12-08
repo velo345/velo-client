@@ -144,6 +144,8 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	public static volatile boolean searchPacing = true;
 	/** Particle math shared with helper threads (1.21.10/11): see {@link ParallelParticles}. */
 	public static volatile boolean particleThreads = true;
+	/** Entity light, name tag, size, leash and hand items re-read once per tick (1.21.4+): see {@link MobTickCache}. */
+	public static volatile boolean mobTickCache = true;
 	/**
 	 * Velo Turbo "GPU Spawn Decorations" (26.2, 26.3, 1.21.11; opt-in on 26.1 and 1.21.10): block display entities (what
 	 * server spawns are built from) drawn instanced from meshes kept on the graphics card, only a matrix and a light per
@@ -848,6 +850,9 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				//?}
 				//? if >=1.21.9 && <26.1 {
 				new ConfigField.ToggleField("Particles on Several Cores", () -> particleThreads, v -> particleThreads = v),
+				//?}
+				//? if >=1.21.4 {
+				new ConfigField.ToggleField("Mob Details Once per Tick", () -> mobTickCache, v -> mobTickCache = v),
 				//?}
 				new ConfigField.ToggleField("GPU Spawn Decorations (instanced on the graphics card)", () -> gpuBlockDisplays, v -> gpuBlockDisplays = v),
 				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
