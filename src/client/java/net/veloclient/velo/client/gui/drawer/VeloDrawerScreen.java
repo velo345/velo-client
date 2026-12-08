@@ -1256,7 +1256,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				float cw = Math.min(500f, pw - 48f - pvW - gap);
 				float cx = x + (pw - (cw + gap + pvW)) / 2f;
 				renderPage(c, p, cx, cw, top, height, a, live);
-				drawPreview(c, p.module(), kind, cx + cw + gap, top + 8f, pvW, Math.min(height - 16f, pvW * 0.72f + 14f), a);
+				// previews with a person in them want more height
+				float tall = p.module().id().equals("opponent-armor") || ModuleScenes.wantsFigure(p.module()) ? 1f : 0.72f;
+				drawPreview(c, p.module(), kind, cx + cw + gap, top + 8f, pvW, Math.min(height - 16f, pvW * tall + 14f), a, live);
 			} else {
 				float cw = Math.min(560f, pw - 48f);
 				renderPage(c, p, x + (pw - cw) / 2f, cw, top, height, a, live);
@@ -1267,7 +1269,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	/** The module's live preview (the same scenes the old settings window had), drawn in gui pixels. */
-	private void drawPreview(DrawContext c, Module m, net.veloclient.velo.client.gui.window.ModulePreview.Kind kind, float x, float y, float w, float h, float a) {
+	private void drawPreview(DrawContext c, Module m, net.veloclient.velo.client.gui.window.ModulePreview.Kind kind, float x, float y, float w, float h, float a,
+			boolean live) {
 		if (a < 0.4f) {
 			return;
 		}
@@ -1291,6 +1294,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				}
 				default -> {
 					ModuleScenes.drawUnder(c, m, bx, by, bw, bh);
+					// only on the page in front: two 3D players in one frame crash Vulkan
+					if (live && ModuleScenes.wantsFigure(m)) {
+						net.veloclient.velo.client.gui.widget.EntityPreviewWidget.drawPreviewDoll(c, bx + 4, by + 4, bw - 8, bh - 8, ModuleScenes.hurtPulse(m));
+					}
 					ModuleScenes.drawOver(c, m, bx, by, bw, bh);
 				}
 			}

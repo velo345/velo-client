@@ -51,9 +51,9 @@ SetupLogging=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-SetupWindowTitle=Velo Client Setup
+SetupWindowTitle={#AppName} Setup
 ExitSetupTitle=Cancel installation
-ExitSetupMessage=Velo Client isn't installed yet. Cancel anyway?
+ExitSetupMessage={#AppName} isn't installed yet. Cancel anyway?
 
 [Files]
 Source: "{#Art}\setup-*.bmp"; Flags: dontcopy
@@ -151,7 +151,7 @@ var
   Dir: String;
 begin
   Dir := WizardForm.DirEdit.Text;
-  if BrowseForFolder('Where should Velo Client be installed?', Dir, True) then
+  if BrowseForFolder('Where should {#AppName} be installed?', Dir, True) then
   begin
     WizardForm.DirEdit.Text := Dir;
     ShowPath();
@@ -328,7 +328,7 @@ begin
   else if CurPageID = wpInstalling then
   begin
     ShowChoices(False);
-    Heading.Caption := 'Installing Velo Client';
+    Heading.Caption := 'Installing {#AppName}';
     Body.Caption := 'This only takes a moment.';
     Track.Visible := True;
     Fill.Visible := True;
@@ -343,7 +343,7 @@ begin
     Fill.Visible := False;
     Status.Caption := '';
     Heading.Caption := 'You''re all set';
-    Body.Caption := 'Velo Client is installed. Sign in with your Microsoft account and press Play.';
+    Body.Caption := '{#AppName} is installed. Sign in with your Microsoft account and press Play.';
     SetButton('launch');
     BtnHit.Cursor := crHand;
   end;

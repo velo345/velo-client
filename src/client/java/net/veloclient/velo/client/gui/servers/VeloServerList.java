@@ -432,8 +432,9 @@ public final class VeloServerList extends ClickableWidget {
 		MenuKit.text(context, textRenderer, MenuKit.ui(lan.address()), textX, y + 29, MenuKit.TEXT_3);
 	}
 
+	/** The signal bars beside a line of text drawn at {@code y}. */
 	static void drawPing(DrawContext context, int x, int y, ServerCompat.State state, long ping) {
-		// four 2 px bars (3 px pitch) in the same 11 px box; offline / incompatible = every bar a dim red, no strike line
+		// four 2 px bars (3 px pitch); offline / incompatible = every bar a dim red, no strike line
 		int bars;
 		int color;
 		int empty = 0x33FFFFFF;
@@ -448,10 +449,17 @@ public final class VeloServerList extends ClickableWidget {
 			bars = ping < 0 ? 0 : ping < 150 ? 4 : ping < 300 ? 3 : ping < 600 ? 2 : 1;
 			color = bars >= 3 ? 0xFF4ADE80 : bars == 2 ? 0xFFFACC15 : 0xFFF97316;
 		}
+		// in screen pixels: the tallest bar is exactly as tall as the digits beside it and stands on the same line
+		int scale = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		int digits = Math.round(6.4f * scale);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x - 1, y);
+		context.getMatrices().scale(1f / scale, 1f / scale);
 		for (int i = 0; i < 4; i++) {
-			int h = 3 + i * 2;
-			context.fill(x - 1 + i * 3, y + 9 - h, x + 1 + i * 3, y + 9, i < bars ? color : empty);
+			int h = Math.round(digits * (i + 2) / 5f);
+			context.fill(i * 3 * scale, digits - h, (i * 3 + 2) * scale, digits, i < bars ? color : empty);
 		}
+		context.getMatrices().popMatrix();
 	}
 
 	/** The server's own icon (uploaded when it changes), or vanilla's unknown-server picture. */

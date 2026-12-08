@@ -37,8 +37,8 @@ def native_installers(v, tester=False, appimage=False):
     """Native installers by their FINAL names. Release: the Java build's names (so the website, AUR, old updaters need no change).
     Tester: always with "-native" (the Java tester files share the folder)."""
     p = prefix(tester)
-    if tester:  # no Windows installer: the Java tester's (WiX) one is the first install, the app zip does the rest
-        return {"linux-deb": f"{p}-{v}-native-amd64.deb", "linux-tar": f"{p}-{v}-native-linux-x64.tar.gz",
+    if tester:
+        return {"windows": f"{p}-{v}-native-windows-x64-setup.exe", "linux-deb": f"{p}-{v}-native-amd64.deb", "linux-tar": f"{p}-{v}-native-linux-x64.tar.gz",
                 "macos-arm64": f"{p}-{v}-native-macos-arm64.dmg", "macos-x64": f"{p}-{v}-native-macos-x64.dmg"}
     out = {"windows": f"Velo-Client-Setup-{v}.exe", "linux-deb": f"{p}_{v}_amd64.deb", "linux-tar": f"{p}-{v}-linux-x64.tar.gz",
            "macos-arm64": f"{p}-{v}-macos-arm64.dmg", "macos-x64": f"{p}-{v}-macos-x64.dmg"}
@@ -200,7 +200,8 @@ def main():
             mapping = {f"Velo-Client-Setup-{v}.exe": "windows", f"{p}_{v}_amd64.deb": "linux-deb", f"{p}-{v}-linux-x64.tar.gz": "linux-tar",
                        f"Velo-Client-{v}-macos-arm64.dmg": "macos-arm64", f"Velo-Client-{v}-macos-x64.dmg": "macos-x64",
                        f"Velo-Client-{v}-x86_64.AppImage": "linux-appimage", f"Velo-Tester-{v}-x86_64.AppImage": None,
-                       f"{p}-{v}-macos-arm64.dmg": "macos-arm64", f"{p}-{v}-macos-x64.dmg": "macos-x64"}
+                       f"{p}-{v}-macos-arm64.dmg": "macos-arm64", f"{p}-{v}-macos-x64.dmg": "macos-x64",
+                       f"{p}-{v}-native-windows-x64-setup.exe": "windows"}
             if n in mapping and mapping[n] in ni:
                 found[n] = ni[mapping[n]]
         if not found:

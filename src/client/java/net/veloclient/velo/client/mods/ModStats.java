@@ -31,13 +31,13 @@ import java.util.zip.ZipFile;
  */
 public final class ModStats {
 
-	/** {@code downloads} 0: not known (not on Modrinth, or it could not be asked). */
-	public record Info(String author, long downloads) {
+	/** {@code downloads} 0 and empty ids: not known (not on Modrinth, or it could not be asked). */
+	public record Info(String author, long downloads, String projectId, String iconUrl) {
 	}
 
 	private static final String API = "https://api.modrinth.com/v2";
 	private static final Map<String, Info> KNOWN = new ConcurrentHashMap<>();
-	private static final Set<Path> ASKED = ConcurrentHashMap.newKeySet();
+	private static final Set<String> ASKED = ConcurrentHashMap.newKeySet();
 
 	private ModStats() {
 	}
@@ -47,9 +47,9 @@ public final class ModStats {
 		return KNOWN.get(id);
 	}
 
-	/** Looks a mods folder up, once per session. */
+	/** Looks a mods folder up; again only once its files changed. */
 	public static void ask(Path mods) {
-		if (!ASKED.add(mods)) {
+		if (!ASKED.add(mods + "@" + LauncherProfiles.stamp(mods))) {
 			return;
 		}
 		Thread.ofVirtual().start(() -> {
@@ -59,7 +59,7 @@ public final class ModStats {
 				if (KNOWN.containsKey(id)) {
 					continue;
 				}
-				KNOWN.put(id, new Info(author(file.jar()), 0));
+				KNOWN.put(id, new Info(author(file.jar()), 0, "", ""));
 				String hash = sha1(file.jar());
 				if (hash != null) {
 					idByHash.put(hash, id);
@@ -93,7 +93,9 @@ public final class ModStats {
 				JsonObject project = e.getAsJsonObject();
 				String id = idByProject.get(project.get("id").getAsString());
 				if (id != null) {
-					KNOWN.computeIfPresent(id, (key, known) -> new Info(known.author(), project.get("downloads").getAsLong()));
+					var icon = project.get("icon_url");
+					KNOWN.computeIfPresent(id, (key, known) -> new Info(known.author(), project.get("downloads").getAsLong(),
+							project.get("id").getAsString(), icon == null || icon.isJsonNull() ? "" : icon.getAsString()));
 				}
 			}
 		} catch (Exception ignored) {

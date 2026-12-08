@@ -238,6 +238,13 @@ dependencies {
 	// Velo Browser: the Java side of CinemaMod's java-cef build (BSD, libs/jcef-cinemamod-<commit>.jar - must match the
 	// native bundle browser/CefRuntime downloads). Packed into the mod jar below; the natives come at first use.
 	"clientImplementation"(files(rootProject.file("libs/jcef-cinemamod-eaeb3d4.jar")))
+	// WebP pictures (Modrinth's mod icons and galleries, Minecraft reads only PNG): TwelveMonkeys ImageIO, pure Java, BSD-3.
+	for (module in listOf("common:common-lang", "common:common-io", "common:common-image", "imageio:imageio-core", "imageio:imageio-metadata",
+			"imageio:imageio-webp")) {
+		val (group, name) = module.split(":")
+		"clientImplementation"("com.twelvemonkeys.$group:$name:3.12.0")
+		"include"("com.twelvemonkeys.$group:$name:3.12.0")
+	}
 	// Party voice: Concentus, a pure-Java Opus codec (BSD, libs/concentus-1.0.2.jar - io.github.jaredmdobson:concentus).
 	"clientImplementation"(files(rootProject.file("libs/concentus-1.0.2.jar")))
 	// Velo Rewind records Simple Voice Chat through its client API (a plugin it calls when installed; nothing happens otherwise).

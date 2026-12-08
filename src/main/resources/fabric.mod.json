@@ -13,6 +13,7 @@
 		"issues": "https://github.com/velo345/velo-client/issues"
 	},
 	"license": "MIT",
+	"icon": "assets/velo-client/icon.png",
 	"environment": "client",
 	"mixins": [
 		"velo-client.client.mixins.json",

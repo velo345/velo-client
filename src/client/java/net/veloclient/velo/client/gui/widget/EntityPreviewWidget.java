@@ -165,6 +165,16 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		}
 	}
 
+	/** Your player in a module preview box, standing and sized like this widget's; {@code hurtPulse} as {@link #hurtPulse()}. */
+	public static void drawPreviewDoll(DrawContext context, int x, int y, int width, int height, boolean hurtPulse) {
+		hurtNow = hurtPulse && System.currentTimeMillis() % 1400 < 350;
+		try {
+			drawDoll(context, x, y, x + width, y + height, Math.round(Math.min(width, height) * 2 / 5f), 20f);
+		} finally {
+			hurtNow = false;
+		}
+	}
+
 	/** Flashes the hurt tint now and then (the Hit Color module's preview shows its colour on you). */
 	private boolean hurtPulse;
 	private static boolean hurtNow;

@@ -74,6 +74,17 @@ public final class ModrinthMods {
 		return out;
 	}
 
+	/** A project's page as Modrinth tells it: description, links, pictures. */
+	public static JsonObject project(String idOrSlug) throws Exception {
+		return JsonParser.parseString(get(API + "/project/" + enc(idOrSlug))).getAsJsonObject();
+	}
+
+	/** Its Fabric versions for this Minecraft version, newest first. */
+	public static JsonArray versions(String idOrSlug, String gameVersion) throws Exception {
+		return JsonParser.parseString(get(API + "/project/" + enc(idOrSlug) + "/version?loaders=" + enc("[\"fabric\"]")
+				+ "&game_versions=" + enc("[\"" + gameVersion + "\"]"))).getAsJsonArray();
+	}
+
 	/** The mod and the required libraries that are not there yet, downloaded. Empty: it is all installed already. */
 	public static List<Path> fetch(String projectId, Target target) throws Exception {
 		Path staging = FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("modrinth");

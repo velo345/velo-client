@@ -255,16 +255,10 @@ public final class VeloBot extends ListenerAdapter {
 						{"linux-deb", "Linux (.deb)"}, {"linux-tar", "Linux (other distros, .tar.gz)"}};
 				text.append("\n**Tester launcher** (recommended):");
 				for (String[] n : names) {
-					if (links.has(n[0])) {
-						text.append("\n• [").append(n[1]).append("](").append(links.get(n[0]).getAsString()).append(")");
-					}
-				}
-				// the new (native) launcher's installers, once the build carries them (keys native-<os>; Windows has none: the Java
-				// tester installer is the first install there and updates itself into the new launcher)
-				StringBuilder nativeLinks = new StringBuilder();
-				for (String[] n : names) {
-					if (links.has("native-" + n[0])) {
-						nativeLinks.append("\n• [").append(n[1]).append("](").append(links.get("native-" + n[0]).getAsString()).append(")");
+					// the new (native) launcher's installer where the build carries one, else the older launcher's
+					String key = links.has("native-" + n[0]) ? "native-" + n[0] : n[0];
+					if (links.has(key)) {
+						text.append("\n• [").append(n[1]).append("](").append(links.get(key).getAsString()).append(")");
 					}
 				}
 				StringBuilder jars = new StringBuilder();
@@ -275,10 +269,6 @@ public final class VeloBot extends ListenerAdapter {
 				}
 				text.append("\n\nLauncher: sign in, the Tester window opens with it.");
 				event.getHook().sendMessage(text.toString()).queue();
-				if (!nativeLinks.isEmpty()) {
-					// own message too (2000 characters, every signed link is ~190)
-					event.getHook().sendMessage("**New launcher** (the rebuilt one - try this one if you can; the installers above stay the safe choice):" + nativeLinks).queue();
-				}
 				if (!jars.isEmpty()) {
 					// own message: Discord stops at 2000 characters and every signed link is ~190
 					event.getHook().sendMessage("**Only the mod** (your own launcher - into your mods folder, needs Fabric API; type **/velo tester** in game "

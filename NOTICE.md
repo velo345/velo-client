@@ -102,3 +102,8 @@ part of this repository and its license does not extend to Velo's.
 
 The launcher's opt-in game sandbox uses Modrinth's `modrinth-sandbox` library, vendored in
 `launcher-rs/vendor/modrinth-sandbox` under its MIT or Apache-2.0 license (license files included there).
+
+## TwelveMonkeys ImageIO
+
+The mod jar includes TwelveMonkeys ImageIO's WebP reader and the modules it needs (`com.twelvemonkeys.*`, version
+3.12.0), Copyright (c) Harald Kuhr, BSD-3-Clause license: https://github.com/haraldk/TwelveMonkeys

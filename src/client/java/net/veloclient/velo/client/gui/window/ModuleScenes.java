@@ -24,7 +24,7 @@ import java.util.Set;
 public final class ModuleScenes {
 
 	/** Scenes drawn around your player. */
-	private static final Set<String> FIGURE = Set.of("hit-color", "damage-numbers", "health-indicator", "enemy-effects", "enemy-hunger", "opponent-armor",
+	private static final Set<String> FIGURE = Set.of("hit-color", "damage-numbers", "health-indicator", "enemy-effects", "enemy-hunger",
 			"own-name-tag", "nick-hider", "hit-particles", "particle-size", "particle-limiter", "low-health-warning", "hold-up-items",
 			"item-position", "kill-effects", "hitbox-visualizer");
 	/** Scenes without a figure. */
@@ -32,7 +32,7 @@ public final class ModuleScenes {
 			"block-outline", "tnt-timer", "anti-deepslate", "hide-foliage", "full-bright", "no-texture", "no-light", "distant-detail", "no-break-particles", "container-animations",
 			"waypoints", "better-tab-list", "chat-heads", "block-break-progress", "glint-colorizer", "item-physics", "chunk-animator", "phantom",
 			"motion-blur", "input-sampler", "color-grading", "chunk-border-overlay", "world-border-visualizer", "light-level-overlay",
-			"old-animations", "low-fire", "potion-timers", "scoreboard-hud");
+			"old-animations", "low-fire", "potion-timers", "scoreboard-hud", "opponent-armor");
 
 	private ModuleScenes() {
 	}
@@ -179,6 +179,7 @@ public final class ModuleScenes {
 		context.enableScissor(x, y, x + w, y + h);
 		try {
 			switch (module.id()) {
+				case "opponent-armor" -> net.veloclient.velo.client.modules.pvp.OpponentArmorModule.drawPreview(context, x, y, w, h);
 				case "hearts" -> {
 					int left = cx - 40;
 					boolean drawn = player != null && net.veloclient.velo.client.modules.hud.HeartsModule.render(context, player, left, cy + 4, 10, -1,
@@ -803,7 +804,6 @@ public final class ModuleScenes {
 						ex += 8;
 					}
 				}
-				case "opponent-armor" -> net.veloclient.velo.client.modules.pvp.OpponentArmorModule.drawPreview(context, cx, head - 4);
 				case "enemy-hunger" -> {
 					if (net.veloclient.velo.client.modules.pvp.EnemyHungerModule.preview(13f, 2.4f) instanceof Text line) {
 						MenuKit.text(context, tr, line, cx - MenuKit.width(tr, line) / 2, head - 12, 0xFFFFFFFF);

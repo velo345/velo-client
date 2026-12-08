@@ -9,7 +9,7 @@ name: Tester Build (native)
 # What lands on the server, next to the Java files of the same version (every native file has "-native" in its name, the
 # Java ones never do, so neither can overwrite the other; the server tells the two apart, TesterService.newestInstaller):
 #   velo-client-tester-<v>-native-<platform>.zip    the update the tester launchers unpack (Rust: tester_update, Java bridge: NativeHop)
-#   velo-client-tester-<v>-native-amd64.deb, -native-linux-x64.tar.gz, -native-macos-<cpu>.dmg    first installs (no Windows one)
+#   velo-client-tester-<v>-native-windows-x64-setup.exe, -native-amd64.deb, -native-linux-x64.tar.gz, -native-macos-<cpu>.dmg    first installs
 on:
   push:
     tags:

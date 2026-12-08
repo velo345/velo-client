@@ -8,6 +8,7 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import net.veloclient.velo.client.gui.title.MenuKit;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
+import net.veloclient.velo.client.gui.widget.VeloScrollRegion;
 import net.veloclient.velo.client.gui.widget.VeloStyle;
 import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.window.VeloWindow;
@@ -26,10 +27,11 @@ import java.util.Locale;
 
 /**
  * The Mods page when LiveSwitch (by urivo) is installed: a switchboard. Every mod carries a coloured edge - green switches
- * while you play, amber waits for a restart, grey stays - with a search on top, filters for exactly those groups, and a
- * side panel that says what switching would do before you do it. Settings screens, profiles and dropping in new jars are
- * here too. The bar on top picks whose mods are shown: the running game's (switched through LiveSwitch) or another launcher
- * profile's, edited as files while the game stays as it is. Several mods can be ticked and switched or removed at once.
+ * while you play, amber waits for a restart, grey stays - with a search on top and filters for exactly those groups. A click
+ * opens the mod's own page ({@link ModPage}), which also says what switching it would do. Settings screens, profiles and
+ * dropping in new jars are here too. The profile menu on top picks whose mods are shown: the running game's (switched
+ * through LiveSwitch) or another launcher profile's, edited as files while the game stays as it is. Several mods can be
+ * ticked and switched or removed at once.
  * Without LiveSwitch (or if it misbehaves) {@link VeloModsScreen} takes over.
  */
 public final class VeloSwitchboardScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
@@ -38,7 +40,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private static final int RESTART = 0xFFFFB347;
 	private static final int LOCKED = 0xFF8B8B96;
 	private static final int ROW = 36;
-	private static final int PANEL = 214;
+	private static final int SWITCHER = 156;
 	private static final long REFRESH_MILLIS = 3000;
 
 	private enum Filter { ALL, INSTANT, RESTART, OFF, PENDING, LIBRARIES }
@@ -48,7 +50,6 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	}
 
 	private static Filter filter = Filter.ALL;
-	private static String selected;
 
 	private List<LiveSwitchBridge.Entry> mods = List.of();
 	private long readAt;
@@ -56,11 +57,24 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private TextFieldWidget searchField;
 	private TextFieldWidget profileField;
 	private String search = "";
-	private double scroll;
+	private VeloScrollRegion listRegion;
+	private VeloScrollRegion browseRegion;
+	private VeloScrollRegion menuRegion;
+	/** The list starts at the top again at the next frame (another filter, profile or search). */
+	private boolean toTop;
 	private Asking asking;
-	/** The name field for a new set is open in the profile bar. */
+	/** The profile menu is open. */
+	private boolean menu;
+	private int menuHeight;
+	private final java.util.Map<Path, Integer> modCounts = new java.util.HashMap<>();
+	/** The name field for a new set is open in the profile menu. */
 	private boolean naming;
-	private int barFirst;
+	/** A mod's own page, over the list. */
+	private ModPage page;
+	/** A web link waiting for a yes. */
+	private String linkAsked;
+	private final java.util.Map<String, Path> runningFiles = new java.util.HashMap<>();
+	private long runningStamp;
 	private List<String> profiles = List.of();
 	private String activeProfile;
 	private List<LauncherProfiles.Profile> launcherProfiles = List.of();
@@ -83,8 +97,6 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	// "Get mods": the same window looks through Modrinth instead of the installed mods
 	private boolean browsing;
 	private final List<ModrinthMods.Found> found = new ArrayList<>();
-	private final java.util.Map<String, net.minecraft.util.Identifier> icons = new java.util.concurrent.ConcurrentHashMap<>();
-	private final java.util.Set<String> iconAsked = new java.util.HashSet<>();
 	/** projectId -> "Adding...", "Added", "After restart", "Installed" or what went wrong. */
 	private final java.util.Map<String, String> adding = new java.util.concurrent.ConcurrentHashMap<>();
 	private String asked;
@@ -127,7 +139,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		searchField.setDrawsBackground(false);
 		searchField.setPlaceholder(VeloUi.placeholder(browsing ? "Search Modrinth..." : "Search by name, id or what it does..."));
 		searchField.setText(search);
-		searchField.setChangedListener(value -> scroll = 0);
+		searchField.setChangedListener(value -> toTop = true);
 		addDrawableChild(searchField);
 		profileField = new TextFieldWidget(this.textRenderer, 0, 0, 150, 14, Text.literal("Profile name"));
 		profileField.setDrawsBackground(false);
@@ -142,6 +154,14 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private void refresh() {
 		if (viewing == null) {
 			mods = LiveSwitchBridge.mods();
+			// the files behind them, for icons of mods the game hasn't loaded
+			Path folder = gameMods();
+			long stamp = LauncherProfiles.stamp(folder);
+			if (stamp != runningStamp) {
+				runningStamp = stamp;
+				runningFiles.clear();
+				LauncherProfiles.files(folder).forEach(f -> runningFiles.put(f.mod().id(), f.jar()));
+			}
 		} else {
 			Path folder = viewing.folder().resolve("mods");
 			long stamp = LauncherProfiles.stamp(folder);
@@ -157,11 +177,19 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			}
 		}
 		picked.removeIf(id -> mods.stream().noneMatch(m -> m.id().equals(id)));
-		ModStats.ask(viewing == null ? net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods") : viewing.folder().resolve("mods"));
+		ModStats.ask(viewing == null ? gameMods() : viewing.folder().resolve("mods"));
 		liveAvailable = LiveSwitchBridge.live();
 		readAt = System.currentTimeMillis();
 		profiles = LiveSwitchBridge.profiles();
 		activeProfile = LiveSwitchBridge.activeProfile();
+	}
+
+	private static Path gameMods() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods");
+	}
+
+	private Path jarOf(String id) {
+		return viewing == null ? runningFiles.get(id) : viewFiles.get(id);
 	}
 
 	private void view(LauncherProfiles.Profile profile) {
@@ -169,8 +197,8 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		viewStamp = 0;
 		mods = List.of();
 		picked.clear();
-		selected = null;
-		scroll = 0;
+		page = null;
+		toTop = true;
 		if (filter == Filter.INSTANT || filter == Filter.RESTART || filter == Filter.PENDING) {
 			filter = Filter.ALL;
 		}
@@ -214,9 +242,13 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	// ---- Drawing ----
 
+	private boolean overlay() {
+		return asking != null || switchPlan != null || confirmRemove || linkAsked != null;
+	}
+
 	@Override
 	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (System.currentTimeMillis() - readAt > REFRESH_MILLIS && asking == null && switchPlan == null && !confirmRemove) {
+		if (System.currentTimeMillis() - readAt > REFRESH_MILLIS && !overlay()) {
 			refresh();
 		}
 		if (!LiveSwitchBridge.usable()) {
@@ -224,90 +256,203 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			return;
 		}
 		hits.clear();
-		boolean overlay = asking != null || switchPlan != null || confirmRemove;
+		boolean covered = overlay() || menu;
 		// under an overlay nothing behind it reacts to the mouse
-		int mx = overlay ? -1000 : mouseX;
-		int my = overlay ? -1000 : mouseY;
-		searchField.visible = !overlay;
-		profileField.visible = naming && !browsing && !overlay;
-		Theme theme = ThemeManager.active();
+		int mx = covered ? -1000 : mouseX;
+		int my = covered ? -1000 : mouseY;
+		searchField.visible = !covered && page == null;
+		profileField.visible = naming && menu && !overlay();
 		int x = contentX();
 		int y = contentY();
 		int width = contentWidth();
 
-		if (!browsing) {
-			drawProfileBar(context, x, y, width, mx, my);
-			y += 26;
+		if (page != null) {
+			drawPage(context, x, y, width, mx, my);
+			drawToast(context, x, width, contentBottom(), mx, my);
+			drawOverlays(context, mouseX, mouseY);
+			return;
 		}
+		Theme theme = ThemeManager.active();
+		int searchX = x + SWITCHER + 6;
+		int searchW = browsing ? width - SWITCHER - 6 - 90 : width - SWITCHER - 6 - 190;
+		searchField.setX(searchX + 20);
 		searchField.setY(y + 8);
-		int searchW = browsing ? width - 90 : width - 190;
-		VeloStyle.drawInputField(context, x, y, searchW, 24, searchField.isFocused(), VeloUi.inside(mx, my, x, y, searchW, 24));
+		VeloStyle.drawInputField(context, searchX, y, searchW, 24, searchField.isFocused(), VeloUi.inside(mx, my, searchX, y, searchW, 24));
 		searchField.setWidth(Math.max(20, searchW - 26));
-		VeloDraw.searchGlyph(context, x + 11f, y + 12f, 10f, VeloUi.muted());
+		VeloDraw.searchGlyph(context, searchX + 11f, y + 12f, 10f, VeloUi.muted());
+		drawSwitcher(context, x, y, mx, my);
 		if (browsing) {
-			hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Back", 0, mx, my, () -> browse(false)));
+			hits.add(VeloUi.pill(context, searchX + searchW + 6, y + 2, 84, 20, "Back", 0, mx, my, () -> browse(false)));
 			drawBrowse(context, x, y + 32, width, contentBottom() - 16, mx, my);
 			drawFooter(context, x, width);
 			drawToast(context, x, width, contentBottom() - 16, mx, my);
-			return;
-		}
-		hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Get mods", 1, mx, my, () -> browse(true)));
-		hits.add(VeloUi.pill(context, x + searchW + 96, y + 2, 94, 20, "Mods folder", 0, mx, my,
-				() -> FileManagerOpener.open(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods").toFile(), this::flash)));
-
-		int chipY = y + 32;
-		int chipX = x;
-		for (Filter f : Filter.values()) {
-			if (viewing != null && (f == Filter.INSTANT || f == Filter.RESTART || f == Filter.PENDING)) {
-				continue;
-			}
-			long count = mods.stream().filter(m -> matches(m, f, "")).count();
-			String label = switch (f) {
-				case ALL -> "All";
-				case INSTANT -> "Instant";
-				case RESTART -> "Restart";
-				case OFF -> "Off";
-				case PENDING -> "Waiting";
-				case LIBRARIES -> "Libraries";
-			} + "  " + count;
-			int dot = f == Filter.INSTANT ? INSTANT : f == Filter.RESTART ? RESTART : 0;
-			int w = this.textRenderer.getWidth(label) + (dot != 0 ? 28 : 18);
-			boolean active = f == filter;
-			VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? theme.accentStart()
-					: VeloUi.inside(mx, my, chipX, chipY, w, 18) ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
-			if (dot != 0) {
-				VeloDraw.fillRounded(context, chipX + 9, chipY + 6, 6, 6, 3, dot);
-			}
-			context.drawTextWithShadow(this.textRenderer, label, chipX + (dot != 0 ? 19 : 9), chipY + 5, active ? theme.onAccent() : theme.text());
-			hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
-				filter = f;
-				scroll = 0;
-			}));
-			chipX += w + 4;
-		}
-
-		drawViewNote(context, chipX + 8, chipY, x + width - chipX - 8, mx, my);
-		int top = chipY + 26;
-		int bottom = contentBottom() - 16;
-		boolean panel = width >= 480;
-		int listW = panel ? width - PANEL - 8 : width;
-		drawList(context, x, top, listW, bottom - top, mx, my);
-		if (panel) {
-			drawPanel(context, x + listW + 8, top, PANEL, bottom - top, mx, my);
-		}
-		if (picked.isEmpty()) {
-			drawFooter(context, x, width);
 		} else {
-			drawPicked(context, x, mx, my);
+			hits.add(VeloUi.pill(context, searchX + searchW + 6, y + 2, 84, 20, "Get mods", 1, mx, my, () -> browse(true)));
+			hits.add(VeloUi.pill(context, searchX + searchW + 96, y + 2, 94, 20, "Mods folder", 0, mx, my, () -> FileManagerOpener.open(
+					(viewing == null ? gameMods() : viewing.folder().resolve("mods")).toFile(), this::flash)));
+
+			int chipY = y + 32;
+			int chipX = x;
+			for (Filter f : Filter.values()) {
+				if (viewing != null && (f == Filter.INSTANT || f == Filter.RESTART || f == Filter.PENDING)) {
+					continue;
+				}
+				long count = mods.stream().filter(m -> matches(m, f, "")).count();
+				String label = switch (f) {
+					case ALL -> "All";
+					case INSTANT -> "Instant";
+					case RESTART -> "Restart";
+					case OFF -> "Off";
+					case PENDING -> "Waiting";
+					case LIBRARIES -> "Libraries";
+				} + "  " + count;
+				int dot = f == Filter.INSTANT ? INSTANT : f == Filter.RESTART ? RESTART : 0;
+				int w = this.textRenderer.getWidth(label) + (dot != 0 ? 28 : 18);
+				boolean active = f == filter;
+				VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? theme.accentStart()
+						: VeloUi.inside(mx, my, chipX, chipY, w, 18) ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
+				if (dot != 0) {
+					VeloDraw.fillRounded(context, chipX + 9, chipY + 6, 6, 6, 3, dot);
+				}
+				context.drawTextWithShadow(this.textRenderer, label, chipX + (dot != 0 ? 19 : 9), chipY + 5, active ? theme.onAccent() : theme.text());
+				hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
+					filter = f;
+					toTop = true;
+				}));
+				chipX += w + 4;
+			}
+
+			drawViewNote(context, chipX + 8, chipY, x + width - chipX - 8, mx, my);
+			int top = chipY + 26;
+			int bottom = contentBottom() - 16;
+			drawList(context, x, top, width, bottom - top, mx, my);
+			if (picked.isEmpty()) {
+				drawFooter(context, x, width);
+			} else {
+				drawPicked(context, x, mx, my);
+			}
+			drawToast(context, x, width, bottom, mx, my);
 		}
-		drawToast(context, x, listW, bottom, mx, my);
-		if (confirmRemove) {
+		if (menu && !overlay()) {
+			drawMenu(context, x, y + 27, mouseX, mouseY);
+		}
+		drawOverlays(context, mouseX, mouseY);
+	}
+
+	private void drawOverlays(DrawContext context, int mouseX, int mouseY) {
+		if (linkAsked != null) {
+			drawLink(context, mouseX, mouseY);
+		} else if (confirmRemove) {
 			drawRemove(context, mouseX, mouseY);
 		} else if (switchPlan != null) {
 			drawSwitch(context, mouseX, mouseY);
 		} else if (asking != null) {
 			drawAsking(context, mouseX, mouseY);
 		}
+	}
+
+	// ---- A mod's page ----
+
+	private void drawPage(DrawContext context, int x, int y, int width, int mouseX, int mouseY) {
+		Theme theme = ThemeManager.active();
+		List<ModPage.Action> actions = new ArrayList<>();
+		List<ModPage.Note> notes = new ArrayList<>();
+		if (page.found != null) {
+			ModrinthMods.Found mod = page.found;
+			String state = adding.get(mod.projectId());
+			if (state == null && target().installed().test(mod.slug())) {
+				state = "Installed";
+			}
+			boolean problem = state != null && !state.equals("Adding...") && !state.equals("Added") && !state.equals("After restart")
+					&& !state.equals("Installed");
+			if (state == null || problem) {
+				actions.add(new ModPage.Action(problem ? "Try again" : "Add", 1, 0, () -> add(mod)));
+			} else {
+				actions.add(new ModPage.Action(state, 0, state.equals("After restart") ? RESTART : state.equals("Adding...") ? VeloUi.muted() : INSTANT, null));
+			}
+			if (problem) {
+				notes.add(new ModPage.Note("PROBLEM", state, RESTART));
+			}
+			notes.add(new ModPage.Note("GOES INTO", viewing == null ? "This game" : viewing.name() + " (" + viewing.version() + ")", theme.text()));
+		} else {
+			LiveSwitchBridge.Entry mod = mods.stream().filter(m -> m.id().equals(page.modId)).findFirst().orElse(null);
+			if (mod == null) {
+				page = null;
+				return;
+			}
+			if (mod.locked()) {
+				actions.add(new ModPage.Action(mod.file() ? "Kept by the launcher" : "Stays on", 0, LOCKED, null));
+			} else {
+				actions.add(new ModPage.Action(mod.on() ? "Turn off" : "Turn on", mod.on() ? 0 : 1, 0, () -> request(mod, !mod.on())));
+				var config = ModConfigs.configFor(mod.id());
+				if (config != null && mod.on() && !mod.file()) {
+					actions.add(new ModPage.Action("Settings", 1, 0, () -> openSettings(mod)));
+				}
+				actions.add(new ModPage.Action("Remove", 0, 0, () -> {
+					picked.clear();
+					picked.add(mod.id());
+					confirmRemove = true;
+				}));
+			}
+			StringBuilder switching = new StringBuilder(mod.file() ? mod.locked() ? "The launcher keeps it up to date."
+					: "Changes apply when that profile starts."
+					: mod.locked() ? (mod.state().equals("LOCKED") ? "Part of the base setup: it stays on." : LiveSwitchBridge.VELOS_REASON)
+					: instant(mod) ? "Happens right away, no restart." : "Takes effect after a restart.");
+			notes.add(new ModPage.Note("SWITCHING", switching.toString(), colorOf(mod)));
+			if (!mod.locked() && !mod.file()) {
+				for (String reason : mod.reasons().stream().limit(3).toList()) {
+					notes.add(new ModPage.Note("WHY", friendly(reason), VeloUi.muted()));
+				}
+			}
+			notes.add(new ModPage.Note("INSTALLED", mod.version() + "  ·  " + status(mod), theme.text()));
+			if (!mod.dependencies().isEmpty()) {
+				notes.add(new ModPage.Note("NEEDS", names(mod.dependencies()), theme.text()));
+			}
+			if (!mod.dependents().isEmpty()) {
+				notes.add(new ModPage.Note("NEEDED BY", names(mod.dependents()), theme.text()));
+			}
+		}
+		page.render(context, this.textRenderer, x, y, width, contentBottom() - y, mouseX, mouseY, hits, () -> page = null, actions, notes, this::openLink);
+	}
+
+	private void openSettings(LiveSwitchBridge.Entry mod) {
+		var config = ModConfigs.configFor(mod.id());
+		Screen screen = config == null ? null : config.apply(this);
+		if (screen != null) {
+			this.client.setScreen(screen);
+		} else {
+			flash(mod.name() + "'s settings didn't open");
+		}
+	}
+
+	private void openLink(String url) {
+		if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+			linkAsked = url;
+		}
+	}
+
+	private void drawLink(DrawContext context, int mouseX, int mouseY) {
+		int[] card = card(context, 124);
+		int x = card[0] + 14;
+		int w = card[2] - 28;
+		MenuKit.text(context, this.textRenderer, MenuKit.uiBold("Open this link in your browser?"), x, card[1] + 14, ThemeManager.active().text());
+		String url = linkAsked;
+		// no spaces to wrap at: cut into lines by width
+		int y = card[1] + 32;
+		for (int from = 0, lines = 0; from < url.length() && lines < 4; lines++) {
+			int to = url.length();
+			while (to > from + 1 && MenuKit.width(this.textRenderer, MenuKit.ui(url.substring(from, to))) > w) {
+				to--;
+			}
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(url.substring(from, to)), x, y, VeloUi.muted());
+			y += 11;
+			from = to;
+		}
+		hits.add(VeloUi.pill(context, x, card[1] + 94, 90, 20, "Cancel", 0, mouseX, mouseY, () -> linkAsked = null));
+		hits.add(VeloUi.pill(context, x + w - 110, card[1] + 94, 110, 20, "Open", 1, mouseX, mouseY, () -> {
+			linkAsked = null;
+			VeloUi.openUrl(url);
+		}));
 	}
 
 	// ---- Get mods (Modrinth) ----
@@ -322,9 +467,10 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	private void browse(boolean on) {
 		browsing = on;
+		page = null;
 		found.clear();
 		adding.clear();
-		scroll = 0;
+		toTop = true;
 		search = "";
 		searchField = null;
 		asked = null;
@@ -374,43 +520,46 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			typedAt = System.currentTimeMillis();
 		}
 		if (!typed.equals(asked) && System.currentTimeMillis() - typedAt > 350) {
-			scroll = 0;
+			toTop = true;
 			ask(0);
 		}
 		int row = 44;
 		int total = found.size() * (row + 3);
 		int height = bottom - top;
-		scroll = Math.max(0, Math.min(scroll, Math.max(0, total - height)));
+		browseRegion = VeloScrollRegion.manual(browseRegion, x, top, width, height);
+		if (toTop) {
+			browseRegion.setScrollOffset(0);
+			toTop = false;
+		}
 		if (found.isEmpty()) {
 			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(!browseError.isEmpty() ? browseError : loading || asked == null ? "Searching..."
 					: "Nothing found for " + target().gameVersion() + "."), x + width / 2, top + 30, VeloUi.muted());
 			return;
 		}
-		if (more && !loading && scroll > total - height - 80) {
+		int offset = browseRegion.manualOffset(total);
+		if (more && !loading && offset > total - height - 120) {
 			ask(found.size());
 		}
-		context.enableScissor(x, top, x + width, bottom);
-		int cursor = top - (int) scroll;
+		browseRegion.renderScissorStart(context);
+		int cursor = top - offset;
 		for (ModrinthMods.Found mod : found) {
 			if (cursor + row >= top && cursor <= bottom) {
-				drawFound(context, mod, x, cursor, width - 6, row, mouseX, mouseY, top, bottom);
+				drawFound(context, mod, x, cursor, browseRegion.viewportWidth(), row, mouseX, mouseY, top, bottom);
 			}
 			cursor += row + 3;
 		}
-		context.disableScissor();
+		browseRegion.renderScissorEnd(context);
+		browseRegion.manualScrollbar(context, total);
 	}
 
 	private void drawFound(DrawContext context, ModrinthMods.Found mod, int x, int y, int width, int row, int mouseX, int mouseY, int clipTop, int clipBottom) {
 		Theme theme = ThemeManager.active();
-		VeloDraw.fillRounded(context, x, y, width, row, 7, VeloStyle.glassOr(0xFF1C1A1C, 0x0CFFFFFF));
-		var icon = icons.get(mod.projectId());
-		if (icon != null) {
-			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, icon, x + 8, y + 7, 0f, 0f, 30, 30, 30, 30);
-		} else {
-			VeloDraw.fillRounded(context, x + 8, y + 7, 30, 30, 6, 0x22FFFFFF);
-			if (!mod.iconUrl().isEmpty() && iconAsked.add(mod.projectId())) {
-				RemoteTextureLoader.load(mod.iconUrl(), id -> icons.put(mod.projectId(), id));
-			}
+		boolean visible = mouseY >= clipTop && mouseY < clipBottom;
+		VeloDraw.fillRounded(context, x, y, width, row, 7, visible && VeloUi.inside(mouseX, mouseY, x, y, width, row) ? 0x18FFFFFF
+				: VeloStyle.glassOr(0xFF1C1A1C, 0x0CFFFFFF));
+		drawTile(context, mod.title(), ModImages.url(mod.iconUrl(), 30 * guiScale()), x + 8, y + 7, 30);
+		if (visible) {
+			hits.add(new VeloUi.Hit(x, y, width, row, () -> page = ModPage.found(mod, target().gameVersion())));
 		}
 		String state = adding.get(mod.projectId());
 		if (state == null && target().installed().test(mod.slug())) {
@@ -430,11 +579,10 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 				problem ? RESTART : VeloUi.muted());
 		int bx = x + width - button - 8;
 		int by = y + (row - 20) / 2;
-		boolean visible = mouseY >= clipTop && mouseY < clipBottom;
 		if (state == null || problem) {
 			VeloUi.Hit add = VeloUi.pill(context, bx, by, button, 20, problem ? "Try again" : "Add", 1, mouseX, mouseY, () -> add(mod));
 			if (visible) {
-				hits.add(add);
+				hits.add(0, add);
 			}
 		} else {
 			Text label = MenuKit.ui(state);
@@ -490,37 +638,53 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		});
 	}
 
+	private static int guiScale() {
+		return Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+	}
+
+	/** The picture, or the name's first letter while there is none. */
+	private void drawTile(DrawContext context, String name, ModImages.Picture picture, int x, int y, int size) {
+		VeloDraw.fillRounded(context, x, y, size, size, Math.max(3, size / 5), picture == null ? 0x22FFFFFF : 0x0EFFFFFF);
+		if (picture != null) {
+			ModImages.draw(context, picture, x, y, size, size);
+			return;
+		}
+		Text letter = MenuKit.uiBold(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT));
+		MenuKit.text(context, this.textRenderer, letter, x + (size - MenuKit.width(this.textRenderer, letter) + 1) / 2, y + (size - 7) / 2, 0xFFE8E8EE);
+	}
+
 	private void drawList(DrawContext context, int x, int top, int width, int height, int mouseX, int mouseY) {
 		List<LiveSwitchBridge.Entry> list = shown();
 		int total = list.size() * (ROW + 3);
-		scroll = Math.max(0, Math.min(scroll, Math.max(0, total - height)));
+		listRegion = VeloScrollRegion.manual(listRegion, x, top, width, height);
+		if (toTop) {
+			listRegion.setScrollOffset(0);
+			toTop = false;
+		}
 		if (list.isEmpty()) {
 			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(filter == Filter.PENDING ? "Nothing is waiting for a restart."
 					: "No mods here."), x + width / 2, top + 30, VeloUi.muted());
 			return;
 		}
-		context.enableScissor(x, top, x + width, top + height);
-		int cursor = top - (int) scroll;
+		int offset = listRegion.manualOffset(total);
+		listRegion.renderScissorStart(context);
+		int cursor = top - offset;
 		for (LiveSwitchBridge.Entry mod : list) {
 			if (cursor + ROW >= top && cursor <= top + height) {
-				drawRow(context, mod, x, cursor, width - 6, mouseX, mouseY, top, top + height);
+				drawRow(context, mod, x, cursor, listRegion.viewportWidth(), mouseX, mouseY, top, top + height);
 			}
 			cursor += ROW + 3;
 		}
-		context.disableScissor();
-		if (total > height) {
-			int thumb = Math.max(14, height * height / total);
-			int thumbY = top + (int) ((height - thumb) * (scroll / Math.max(1, total - height)));
-			context.fill(x + width - 3, thumbY, x + width - 1, thumbY + thumb, VeloUi.withAlpha(ThemeManager.active().accentStart(), 0xAA));
-		}
+		listRegion.renderScissorEnd(context);
+		listRegion.manualScrollbar(context, total);
 	}
 
 	private void drawRow(DrawContext context, LiveSwitchBridge.Entry mod, int x, int y, int width, int mouseX, int mouseY, int clipTop, int clipBottom) {
 		Theme theme = ThemeManager.active();
 		boolean visible = mouseY >= clipTop && mouseY < clipBottom;
 		boolean hovered = visible && VeloUi.inside(mouseX, mouseY, x, y, width, ROW);
-		boolean chosen = mod.id().equals(selected);
-		VeloDraw.fillRounded(context, x, y, width, ROW, 7, chosen ? 0x26FFFFFF : hovered ? 0x18FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x0CFFFFFF));
+		VeloDraw.fillRounded(context, x, y, width, ROW, 7, picked.contains(mod.id()) ? 0x26FFFFFF : hovered ? 0x18FFFFFF
+				: VeloStyle.glassOr(0xFF1C1A1C, 0x0CFFFFFF));
 		int color = colorOf(mod);
 		VeloDraw.fillRounded(context, x + 2, y + 6, 3, ROW - 12, 1.5f, color);
 		boolean ticked = picked.contains(mod.id());
@@ -530,9 +694,10 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 				MenuKit.icon(context, "d_check", x + 12, y + 13, 10, theme.onAccent());
 			}
 		}
-		VeloModsScreen.drawIcon(context, mod.name(), null, x + 29, y + 6, 24);
+		drawTile(context, mod.name(), ModImages.icon(mod.id(), jarOf(mod.id()), 24 * guiScale()), x + 29, y + 6, 24);
 		if (visible) {
-			hits.add(new VeloUi.Hit(x, y, width, ROW, () -> selected = mod.id()));
+			hits.add(new VeloUi.Hit(x, y, width, ROW, () -> page = ModPage.installed(mod.id(), mod.name(), mod.description(), jarOf(mod.id()),
+					viewing == null ? ModrinthMods.gameVersion() : viewing.version())));
 			if (!mod.locked()) {
 				hits.add(0, new VeloUi.Hit(x + 6, y + 6, 22, ROW - 12, () -> {
 					if (!picked.remove(mod.id())) {
@@ -550,23 +715,13 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		VeloDraw.fillRounded(context, trackX, trackY, 26, 14, 7, track);
 		VeloDraw.fillRounded(context, on ? trackX + 14 : trackX + 2, trackY + 2, 10, 10, 5, mod.locked() ? LOCKED : 0xFFFFFFFF);
 		if (visible) {
-			hits.add(0, new VeloUi.Hit(trackX - 3, y, 32, ROW, () -> {
-				selected = mod.id();
-				request(mod, !mod.on());
-			}));
+			hits.add(0, new VeloUi.Hit(trackX - 3, y, 32, ROW, () -> request(mod, !mod.on())));
 		}
 		right = trackX - 8;
 
 		var config = ModConfigs.configFor(mod.id());
 		if (config != null && on && !mod.file()) {
-			VeloUi.Hit open = VeloUi.pill(context, right - 56, y + (ROW - 18) / 2, 56, 18, "Settings", 1, mouseX, mouseY, () -> {
-				Screen screen = config.apply(this);
-				if (screen != null) {
-					this.client.setScreen(screen);
-				} else {
-					flash(mod.name() + "'s settings didn't open");
-				}
-			});
+			VeloUi.Hit open = VeloUi.pill(context, right - 56, y + (ROW - 18) / 2, 56, 18, "Settings", 1, mouseX, mouseY, () -> openSettings(mod));
 			if (visible) {
 				hits.add(0, open);
 			}
@@ -608,73 +763,6 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			default -> mod.on() ? (instant(mod) ? "On - switches instantly" : "On - switching needs a restart")
 					: (instant(mod) ? "Off - back on instantly" : "Off - back after a restart");
 		};
-	}
-
-	private void drawPanel(DrawContext context, int x, int y, int width, int height, int mouseX, int mouseY) {
-		Theme theme = ThemeManager.active();
-		VeloDraw.fillRounded(context, x, y, width, height, 9, VeloStyle.glassOr(0xFF161416, 0x10FFFFFF));
-		LiveSwitchBridge.Entry mod = mods.stream().filter(m -> m.id().equals(selected)).findFirst().orElse(null);
-		if (mod == null) {
-			legend(context, x + 12, y + 14);
-			return;
-		}
-		int inner = width - 24;
-		VeloModsScreen.drawIcon(context, mod.name(), null, x + 12, y + 12, 30);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(mod.name()), inner - 38), x + 50, y + 16, theme.text());
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(mod.version()), inner - 38), x + 50, y + 30, VeloUi.muted());
-		int limit = y + height - 34;
-		int cy = y + 52;
-		ModStats.Info info = ModStats.of(mod.id());
-		if (info != null && !info.author().isEmpty()) {
-			cy = paragraph(context, "by " + info.author(), x + 12, cy, inner, 2, theme.text(), limit);
-		}
-		if (info != null && info.downloads() > 0) {
-			cy = paragraph(context, short_(info.downloads()) + " downloads on Modrinth", x + 12, cy, inner, 1, VeloUi.muted(), limit);
-		}
-		cy += info == null ? 0 : 3;
-		cy = paragraph(context, mod.description().isBlank() ? "No description." : mod.description().replace('\n', ' '), x + 12, cy, inner, 3, VeloUi.muted(), limit);
-		cy = heading(context, "SWITCHING", x + 12, cy + 4, limit);
-		int color = colorOf(mod);
-		String first = mod.file() ? mod.locked() ? "The launcher keeps it up to date." : "Changes apply when that profile starts." : mod.locked() ? (mod.state().equals("LOCKED") ? "Part of the base setup: it stays on." : LiveSwitchBridge.VELOS_REASON)
-				: instant(mod) ? "Happens right away, no restart." : "Takes effect after a restart.";
-		cy = paragraph(context, first, x + 12, cy, inner, 3, color, limit);
-		if (!mod.locked() && !mod.file()) {
-			for (String reason : mod.reasons().stream().limit(3).toList()) {
-				cy = paragraph(context, friendly(reason), x + 12, cy, inner, 3, VeloUi.muted(), limit);
-			}
-		}
-		if (!mod.dependencies().isEmpty()) {
-			cy = heading(context, "NEEDS", x + 12, cy + 4, limit);
-			cy = paragraph(context, names(mod.dependencies()), x + 12, cy, inner, 2, theme.text(), limit);
-		}
-		if (!mod.dependents().isEmpty()) {
-			cy = heading(context, "NEEDED BY", x + 12, cy + 4, limit);
-			paragraph(context, names(mod.dependents()), x + 12, cy, inner, 2, theme.text(), limit);
-		}
-		if (!mod.locked()) {
-			hits.add(VeloUi.pill(context, x + 12, y + height - 28, inner, 20, mod.on() ? "Turn off" : "Turn on", mod.on() ? 0 : 1, mouseX, mouseY,
-					() -> request(mod, !mod.on())));
-		}
-	}
-
-	private void legend(DrawContext context, int x, int y) {
-		Theme theme = ThemeManager.active();
-		String[][] rows = {{"Instant", "switches while you play"}, {"Restart", "waits for the next start"}, {"Locked", "stays on"}};
-		int[] colors = {INSTANT, RESTART, LOCKED};
-		for (int i = 0; i < rows.length; i++) {
-			VeloDraw.fillRounded(context, x, y + i * 34, 3, 24, 1.5f, colors[i]);
-			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(rows[i][0]), x + 10, y + i * 34 + 2, theme.text());
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(rows[i][1]), x + 10, y + i * 34 + 14, VeloUi.muted());
-		}
-		paragraph(context, "Pick a mod to see what switching it does. Drop a .jar onto this window to add one.", x, y + 112, PANEL - 24, 4,
-				VeloUi.muted(), y + 220);
-	}
-
-	private int heading(DrawContext context, String title, int x, int y, int limit) {
-		if (y + 12 <= limit) {
-			MenuKit.text(context, this.textRenderer, MenuKit.small(title), x, y, VeloUi.muted());
-		}
-		return y + 12;
 	}
 
 	private int paragraph(DrawContext context, String text, int x, int y, int width, int lines, int color, int limit) {
@@ -726,13 +814,29 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		return who + said;
 	}
 
+	/** What the coloured edges mean. */
 	private void drawFooter(DrawContext context, int x, int width) {
 		long waiting = mods.stream().filter(LiveSwitchBridge.Entry::pending).count();
 		int y = contentBottom() - 9;
-		VeloDraw.fillRounded(context, x, y + 1, 6, 6, 3, liveAvailable ? INSTANT : RESTART);
-		String line = (liveAvailable ? "Live switching" : "Restart mode: changes apply at the next start")
-				+ (waiting > 0 ? "  -  " + waiting + " waiting for a restart" : "");
-		MenuKit.text(context, this.textRenderer, MenuKit.ui(line), x + 11, y, VeloUi.muted());
+		String[][] legend = viewing != null ? new String[][] {{"On"}, {"Off or locked"}}
+				: liveAvailable ? new String[][] {{"Switches instantly"}, {"Needs a restart"}, {"Locked"}}
+				: new String[][] {{"Restart mode: changes apply at the next start"}};
+		int[] colors = viewing != null ? new int[] {INSTANT, LOCKED} : liveAvailable ? new int[] {INSTANT, RESTART, LOCKED} : new int[] {RESTART};
+		if (browsing) {
+			// nothing to switch on this page
+			legend = new String[0][];
+			MenuKit.text(context, this.textRenderer, MenuKit.ui("From Modrinth - click a mod to read about it"), x, y, VeloUi.muted());
+		}
+		int cx = x;
+		for (int i = 0; i < legend.length; i++) {
+			VeloDraw.fillRounded(context, cx, y + 1, 6, 6, 3, colors[i]);
+			Text label = MenuKit.ui(legend[i][0]);
+			MenuKit.text(context, this.textRenderer, label, cx + 10, y, VeloUi.muted());
+			cx += MenuKit.width(this.textRenderer, label) + 22;
+		}
+		if (waiting > 0 && !browsing) {
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(waiting + " waiting for a restart"), cx, y, RESTART);
+		}
 		Text credit = MenuKit.ui("LiveSwitch by urivo");
 		MenuKit.text(context, this.textRenderer, credit, x + width - MenuKit.width(this.textRenderer, credit), y, VeloUi.muted());
 	}
@@ -799,43 +903,136 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	// ---- Profiles: the launcher's own, then saved sets ----
 
-	private record Chip(String label, boolean active, boolean synced, Runnable use, Runnable delete) {
+	/** The button that says whose mods these are and opens the menu. */
+	private void drawSwitcher(DrawContext context, int x, int y, int mouseX, int mouseY) {
+		Theme theme = ThemeManager.active();
+		LauncherProfiles.Profile shownProfile = viewing != null ? viewing
+				: launcherProfiles.stream().filter(LauncherProfiles.Profile::current).findFirst().orElse(null);
+		String name = shownProfile != null ? shownProfile.name() : activeProfile != null ? activeProfile : "This game";
+		String version = shownProfile != null ? shownProfile.version() : ModrinthMods.gameVersion();
+		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, SWITCHER, 24);
+		VeloDraw.fillRounded(context, x, y, SWITCHER, 24, 8, hover || menu ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
+		letterTile(context, name, x + 4, y + 4, 16, theme.accentStart(), theme.onAccent());
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(name), SWITCHER - 44), x + 26, y + 4, theme.text());
+		MenuKit.text(context, this.textRenderer, MenuKit.small(version), x + 26, y + 15, VeloUi.muted());
+		MenuKit.icon(context, "d_chev_d", x + SWITCHER - 15, y + 8, 8, VeloUi.muted());
+		hits.add(new VeloUi.Hit(x, y, SWITCHER, 24, this::openMenu));
 	}
 
-	private List<Chip> chips() {
-		List<Chip> chips = new ArrayList<>();
-		String mine = ModrinthMods.gameVersion();
+	private void letterTile(DrawContext context, String name, int x, int y, int size, int ground, int ink) {
+		VeloDraw.fillRounded(context, x, y, size, size, 5, ground);
+		Text letter = MenuKit.uiBold(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT));
+		MenuKit.text(context, this.textRenderer, letter, x + (size - MenuKit.width(this.textRenderer, letter) + 1) / 2, y + (size - 7) / 2, ink);
+	}
+
+	private void openMenu() {
+		menu = true;
+		naming = false;
+		menuRegion = null;
+		launcherProfiles = LauncherProfiles.list();
+		modCounts.clear();
 		for (LauncherProfiles.Profile profile : launcherProfiles) {
-			if (profile.current()) {
-				chips.add(new Chip(profile.name(), viewing == null, true, () -> view(null), null));
-			} else {
-				String label = profile.version().equals(mine) ? profile.name() : profile.name() + " " + profile.version();
-				chips.add(new Chip(label, viewing != null && viewing.folder().equals(profile.folder()), true, () -> view(profile), null));
+			try (var files = java.nio.file.Files.list(profile.folder().resolve("mods"))) {
+				modCounts.put(profile.folder(), (int) files.filter(f -> f.getFileName().toString().matches("(?i).*\\.jar(\\.disabled)?")).count());
+			} catch (Exception ignored) {
+				// no mods folder yet
 			}
 		}
-		for (String name : profiles) {
-			chips.add(new Chip(name, viewing == null && name.equals(activeProfile), false, () -> {
-				view(null);
-				flash(LiveSwitchBridge.applyProfile(name));
-				refresh();
-			}, () -> {
-				LiveSwitchBridge.deleteProfile(name);
-				refresh();
-			}));
-		}
-		return chips;
 	}
 
-	private void drawProfileBar(DrawContext context, int x, int y, int width, int mouseX, int mouseY) {
+	private void closeMenu() {
+		menu = false;
+		naming = false;
+	}
+
+	/** Another profile, picked from the menu: Get mods then adds to that one. */
+	private void pick(LauncherProfiles.Profile profile) {
+		closeMenu();
+		view(profile);
+		if (browsing) {
+			browse(true);
+		}
+	}
+
+	private void drawMenu(DrawContext context, int x, int y, int mouseX, int mouseY) {
 		Theme theme = ThemeManager.active();
-		MenuKit.text(context, this.textRenderer, MenuKit.small("PROFILES"), x, y + 5, VeloUi.muted());
-		int cx = x + 54;
+		hits.clear();
+		int width = 230;
+		int content = 16 + launcherProfiles.size() * 28 + (profiles.isEmpty() ? 0 : 20 + profiles.size() * 24);
+		int footer = 30;
+		int height = Math.min(content + footer + 10, contentBottom() - y);
+		VeloDraw.fillRounded(context, x, y, width, height, 10, VeloStyle.glassOr(VeloStyle.classicGround(), 0xFF19171C));
+		VeloDraw.strokeRounded(context, x, y, width, height, 10, 0x2AFFFFFF);
+		int listTop = y + 6;
+		int listHeight = Math.max(20, height - footer - 10);
+		menuRegion = VeloScrollRegion.manual(menuRegion, x + 4, listTop, width - 8, listHeight);
+		int offset = menuRegion.manualOffset(content);
+		int rowW = menuRegion.viewportWidth();
+		int left = x + 4;
+		boolean mouseIn = mouseY >= listTop && mouseY < listTop + listHeight;
+		menuRegion.renderScissorStart(context);
+		int cy = listTop - offset;
+		MenuKit.text(context, this.textRenderer, MenuKit.small(launcherProfiles.isEmpty() ? "NO LAUNCHER PROFILES" : "LAUNCHER PROFILES"), left + 6, cy + 3,
+				VeloUi.muted());
+		cy += 16;
+		for (LauncherProfiles.Profile profile : launcherProfiles) {
+			boolean active = profile.current() ? viewing == null : viewing != null && viewing.folder().equals(profile.folder());
+			boolean hover = mouseIn && VeloUi.inside(mouseX, mouseY, left, cy, rowW, 27);
+			if (active || hover) {
+				VeloDraw.fillRounded(context, left, cy, rowW, 27, 7, active ? 0x24FFFFFF : 0x16FFFFFF);
+			}
+			letterTile(context, profile.name(), left + 5, cy + 4, 19, active ? theme.accentStart() : 0x24FFFFFF, active ? theme.onAccent() : theme.text());
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(profile.name()), rowW - 52), left + 30, cy + 4, theme.text());
+			Integer count = modCounts.get(profile.folder());
+			String facts = profile.version() + (count == null ? "" : "  ·  " + count + " mods") + (profile.current() ? "  ·  running" : "");
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(facts), left + 30, cy + 16, profile.current() ? INSTANT : VeloUi.muted());
+			if (active) {
+				MenuKit.icon(context, "d_check", left + rowW - 16, cy + 9, 10, theme.text());
+			}
+			if (mouseIn) {
+				hits.add(new VeloUi.Hit(left, cy, rowW, 27, () -> pick(profile.current() ? null : profile)));
+			}
+			cy += 28;
+		}
+		if (!profiles.isEmpty()) {
+			MenuKit.text(context, this.textRenderer, MenuKit.small("SAVED SETS - APPLY TO THIS GAME"), left + 6, cy + 8, VeloUi.muted());
+			cy += 20;
+			for (String set : profiles) {
+				boolean active = viewing == null && set.equals(activeProfile);
+				boolean hover = mouseIn && VeloUi.inside(mouseX, mouseY, left, cy, rowW, 23);
+				if (active || hover) {
+					VeloDraw.fillRounded(context, left, cy, rowW, 23, 7, active ? 0x24FFFFFF : 0x16FFFFFF);
+				}
+				MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(set), rowW - 44), left + 8, cy + 8, theme.text());
+				if (active) {
+					MenuKit.icon(context, "d_check", left + rowW - 30, cy + 7, 10, theme.text());
+				}
+				MenuKit.text(context, this.textRenderer, MenuKit.ui("×"), left + rowW - 12, cy + 8, hover ? theme.text() : VeloUi.muted());
+				if (mouseIn) {
+					hits.add(new VeloUi.Hit(left + rowW - 18, cy, 18, 23, () -> {
+						LiveSwitchBridge.deleteProfile(set);
+						refresh();
+					}));
+					hits.add(new VeloUi.Hit(left, cy, rowW, 23, () -> {
+						pick(null);
+						flash(LiveSwitchBridge.applyProfile(set));
+						refresh();
+					}));
+				}
+				cy += 24;
+			}
+		}
+		menuRegion.renderScissorEnd(context);
+		menuRegion.manualScrollbar(context, content);
+
+		int fy = y + height - footer + 2;
+		context.fill(x + 8, fy - 3, x + width - 8, fy - 2, 0x1EFFFFFF);
 		if (naming) {
-			VeloStyle.drawInputField(context, cx, y, 180, 18, profileField.isFocused(), VeloUi.inside(mouseX, mouseY, cx, y, 180, 18));
-			profileField.setX(cx + 7);
-			profileField.setY(y + 5);
-			profileField.setWidth(166);
-			hits.add(VeloUi.pill(context, cx + 186, y, 52, 18, "Save", 1, mouseX, mouseY, () -> {
+			VeloStyle.drawInputField(context, x + 8, fy + 2, width - 76, 20, profileField.isFocused(), VeloUi.inside(mouseX, mouseY, x + 8, fy + 2, width - 76, 20));
+			profileField.setX(x + 15);
+			profileField.setY(fy + 8);
+			profileField.setWidth(width - 90);
+			hits.add(VeloUi.pill(context, x + width - 62, fy + 2, 54, 20, "Save", 1, mouseX, mouseY, () -> {
 				String name = profileField.getText().strip();
 				if (!name.isEmpty() && LiveSwitchBridge.saveProfile(name)) {
 					naming = false;
@@ -843,46 +1040,16 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 					refresh();
 				}
 			}));
-			hits.add(VeloUi.pill(context, cx + 242, y, 56, 18, "Cancel", 0, mouseX, mouseY, () -> naming = false));
-			return;
+		} else {
+			hits.add(VeloUi.pill(context, x + 8, fy + 2, width - 16, 20, "+ Save this game's mods as a set", 0, mouseX, mouseY, () -> {
+				naming = true;
+				profileField.setText("");
+			}));
 		}
-		List<Chip> chips = chips();
-		barFirst = chips.isEmpty() ? 0 : Math.floorMod(barFirst, chips.size());
-		int end = x + width - 66;
-		int index = barFirst;
-		for (; index < chips.size(); index++) {
-			Chip chip = chips.get(index);
-			Text label = MenuKit.fit(this.textRenderer, MenuKit.ui(chip.label()), 110);
-			int w = MenuKit.width(this.textRenderer, label) + (chip.synced() ? 26 : 18) + (chip.delete() != null ? 10 : 0);
-			if (cx + w > end - (barFirst > 0 || index < chips.size() - 1 ? 30 : 0)) {
-				break;
-			}
-			boolean hover = VeloUi.inside(mouseX, mouseY, cx, y, w, 18);
-			VeloDraw.fillRounded(context, cx, y, w, 18, 9, chip.active() ? theme.accentStart() : hover ? 0x22FFFFFF
-					: VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
-			int color = chip.active() ? theme.onAccent() : theme.text();
-			if (chip.synced()) {
-				// a small square: this one comes from the launcher
-				VeloDraw.fillRounded(context, cx + 9, y + 6, 6, 6, 1.5f, color);
-			}
-			MenuKit.text(context, this.textRenderer, label, cx + (chip.synced() ? 19 : 9), y + 5, color);
-			if (chip.delete() != null) {
-				MenuKit.text(context, this.textRenderer, MenuKit.ui("×"), cx + w - 12, y + 5, hover ? color : VeloUi.withAlpha(color, 0x60));
-				hits.add(new VeloUi.Hit(cx + w - 16, y, 16, 18, chip.delete()));
-			}
-			if (chip.use() != null) {
-				hits.add(new VeloUi.Hit(cx, y, w, 18, chip.use()));
-			}
-			cx += w + 4;
-		}
-		if (index < chips.size() || barFirst > 0) {
-			int next = index < chips.size() ? index : 0;
-			hits.add(VeloUi.pill(context, cx, y, 24, 18, "»", 0, mouseX, mouseY, () -> barFirst = next));
-		}
-		hits.add(VeloUi.pill(context, x + width - 60, y, 60, 18, "+ New", 1, mouseX, mouseY, () -> {
-			naming = true;
-			profileField.setText("");
+		// a click inside does nothing more, a click anywhere else closes
+		hits.add(new VeloUi.Hit(x, y, width, height, () -> {
 		}));
+		hits.add(new VeloUi.Hit(0, 0, this.width, this.height, this::closeMenu));
 	}
 
 	// ---- Launcher profiles ----
@@ -1186,28 +1353,49 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	@Override
 	protected void requestClose() {
-		if (confirmRemove || switchPlan != null) {
+		if (linkAsked != null || confirmRemove || switchPlan != null || asking != null) {
+			linkAsked = null;
 			confirmRemove = false;
 			switchPlan = null;
+			asking = null;
 			return;
 		}
-		if (asking != null || naming) {
-			asking = null;
-			naming = false;
+		if (menu) {
+			closeMenu();
+			return;
+		}
+		if (page != null) {
+			if (!page.back()) {
+				page = null;
+			}
+			return;
+		}
+		if (browsing) {
+			browse(false);
 			return;
 		}
 		super.requestClose();
 	}
 
 	@Override
+	public void removed() {
+		ModImages.forgetPictures();
+		super.removed();
+	}
+
+	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the scrollbar first: rows reach right up to it
+		if (!overlay() && click.button() == 0 && VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		for (VeloUi.Hit hit : List.copyOf(hits)) {
 			if (hit.contains(click.x(), click.y())) {
 				hit.action().run();
 				return true;
 			}
 		}
-		if (asking != null || switchPlan != null || confirmRemove) {
+		if (overlay()) {
 			return true;
 		}
 		return super.mouseClicked(click, doubled);
@@ -1215,7 +1403,21 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		scroll -= verticalAmount * 22;
+		if (overlay()) {
+			return true;
+		}
+		if (menu) {
+			if (menuRegion != null) {
+				menuRegion.wheel(verticalAmount);
+			}
+		} else if (page != null) {
+			page.scroll(mouseX, mouseY, verticalAmount);
+		} else {
+			VeloScrollRegion region = browsing ? browseRegion : listRegion;
+			if (region != null) {
+				region.wheel(verticalAmount * 1.6);
+			}
+		}
 		return true;
 	}
 }
