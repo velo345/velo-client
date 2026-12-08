@@ -228,8 +228,8 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			return false;
 		}
 		*///?} else if >=1.21.11 && <26.1 {
-		// 1.21.11 (OpenGL, normal depth): the far-plane triangle at depth 1. Iris draws its own sky - the old pass there.
-		return !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris")
+		// 1.21.11 (OpenGL, normal depth): the far-plane triangle at depth 1. A shader pack draws its own sky - the old pass there.
+		return !net.veloclient.velo.client.util.IrisPack.inUse()
 				&& !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod");
 		//?} else {
 		/*return false;

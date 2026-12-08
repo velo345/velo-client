@@ -567,13 +567,12 @@ public final class GpuCosmetics {
 	private static final java.util.Map<MeshKey, GpuMesh> MESHES = new java.util.HashMap<>();
 	private static final java.util.List<Draw> PENDING = new java.util.ArrayList<>();
 	// A shader pack through Iris draws entities its own way: cosmetics take the CPU path then.
-	private static final boolean IRIS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris");
 
 	// Notes a draw of a bodywear-style mesh (8 floats per vertex: position, normal, uv; {@code quads} = corner indices) for
 	// this frame. False when it can't go through the GPU path - then the caller writes the vertices as before.
 	public static boolean record(Object meshIdentity, int[] quads, float[] data, float scale, float squeeze,
 			net.minecraft.client.render.RenderLayer type, org.joml.Matrix4f pose, int light, int overlay) {
-		if (failed || !enabled || IRIS || quads.length == 0 || quads.length % 4 != 0 || offscreen() || !ready(type)) {
+		if (failed || !enabled || net.veloclient.velo.client.util.IrisPack.inUse() || quads.length == 0 || quads.length % 4 != 0 || offscreen() || !ready(type)) {
 			return false;
 		}
 		try {
@@ -596,7 +595,7 @@ public final class GpuCosmetics {
 	public static boolean recordDynamic(Object key, Object version, int[] quads, int vertexCount, float[] data, int stride, int posOff, int nrmOff,
 			float[] uv, int uvStride, int uvOff, int[] colors, int argb, net.minecraft.client.render.RenderLayer type, org.joml.Matrix4f pose,
 			int light, int overlay) {
-		if (failed || !enabled || IRIS || quads.length == 0 || quads.length % 4 != 0 || offscreen() || !ready(type)) {
+		if (failed || !enabled || net.veloclient.velo.client.util.IrisPack.inUse() || quads.length == 0 || quads.length % 4 != 0 || offscreen() || !ready(type)) {
 			return false;
 		}
 		try {

@@ -177,6 +177,7 @@ public final class GpuModelMeshes {
 	public static boolean active() {
 		// Velo Shaders replace the entity shaders the GPU path compiles against (their inputs don't match): the normal path then
 		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()
 				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
 			return false;
 		}
@@ -225,7 +226,7 @@ public final class GpuModelMeshes {
 
 	// Mods that draw or pose entity models themselves (their own part trees, per-vertex animation, extra geometry hooked
 	// into the vanilla walk) - with any of them every entity stays on vanilla's path.
-	private static final String[] MODS = {"iris", "oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
@@ -1342,6 +1343,7 @@ public final class GpuModelMeshes {
 	public static boolean active() {
 		// Velo Shaders replace the entity shaders the GPU path compiles against (their inputs don't match): the normal path then
 		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()
 				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
 			return false;
 		}
@@ -1395,7 +1397,7 @@ public final class GpuModelMeshes {
 
 	// Mods that draw or pose entity models themselves (their own part trees, per-vertex animation, extra geometry hooked
 	// into the vanilla walk) - with any of them every entity stays on vanilla's path.
-	private static final String[] MODS = {"iris", "oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
@@ -2554,7 +2556,8 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -2598,7 +2601,7 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static final String[] MODS = {"iris", "oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium."};
@@ -2613,10 +2616,10 @@ public final class GpuModelMeshes {
 			}
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			String name = device.getRenderer();
-			// Velo's own Vulkan renderer (1.21.11): faster on average and in p99, but the normal scene's 1% low was 2-7% lower
-			// (2026-12-03) - opt-in there until it's never worse
-			if (device.getBackendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && !Boolean.getBoolean("velo.gpuEntitiesVk")) {
-				return "Velo Vulkan renderer (opt-in: -Dvelo.gpuEntitiesVk=true)";
+			// Velo's own Vulkan renderer (1.21.11): on since 2026-12-08 (it is the default renderer there now: a crowd gains a
+			// lot) - -Dvelo.noGpuEntitiesVk=true keeps vanilla's path
+			if (device.getBackendName().toLowerCase(java.util.Locale.ROOT).contains("vulkan") && Boolean.getBoolean("velo.noGpuEntitiesVk")) {
+				return "Velo Vulkan renderer (-Dvelo.noGpuEntitiesVk=true)";
 			}
 			if (!AutoVulkan.goodVulkanGpu(name)) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
@@ -3657,7 +3660,8 @@ public final class GpuModelMeshes {
 	private static final long AB_MS = Long.getLong("velo.gpuEntitiesAB", 0L);
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
+		if (KILL || failed || !PerformanceBoostModule.gpuEntities || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -3701,7 +3705,7 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static final String[] MODS = {"iris", "oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium."};

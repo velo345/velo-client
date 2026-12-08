@@ -127,7 +127,8 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -173,7 +174,7 @@ public final class GpuBlockDisplays {
 	}
 
 	// Mods that render block models / entities themselves, or replace the renderer.
-	private static final String[] MODS = {"iris", "oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
+	private static final String[] MODS = {"oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
 	// Mixins on the hooked classes that are known to keep vanilla's semantics.
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.", "net.fabricmc.fabric."};
 
@@ -954,7 +955,8 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -999,7 +1001,7 @@ public final class GpuBlockDisplays {
 	}
 
 	// Mods that render block models / entities themselves, or replace the renderer.
-	private static final String[] MODS = {"iris", "oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
+	private static final String[] MODS = {"oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
 	// Mixins on the hooked classes that are known to keep vanilla's semantics.
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.", "net.fabricmc.fabric."};
 
@@ -1760,7 +1762,8 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -1780,7 +1783,7 @@ public final class GpuBlockDisplays {
 		return gateReason.isEmpty();
 	}
 
-	private static final String[] MODS = {"iris", "oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
+	private static final String[] MODS = {"oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.", "net.fabricmc.fabric."};
 
 	private static String gate() {
@@ -2405,7 +2408,8 @@ public final class GpuBlockDisplays {
 	}
 
 	public static boolean active() {
-		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null) {
+		if (KILL || failed || !PerformanceBoostModule.gpuBlockDisplays || net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
 			return false;
 		}
 		if (AB_MS > 0 && (System.currentTimeMillis() / AB_MS) % 2 == 1) {
@@ -2425,7 +2429,7 @@ public final class GpuBlockDisplays {
 		return gateReason.isEmpty();
 	}
 
-	private static final String[] MODS = {"iris", "oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
+	private static final String[] MODS = {"oculus", "optifabric", "vulkanmod", "immersive_portals", "imm_ptl_core", "flywheel"};
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.", "net.fabricmc.fabric."};
 
 	private static String gate() {
