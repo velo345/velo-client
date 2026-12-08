@@ -358,6 +358,10 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_1211.vsh")
 	}
+	// GPU particles (GpuParticles): 1.21.11 only
+	if (sc.current.version != "1.21.11") {
+		exclude("assets/velo-client/shaders/core/particle_gpu_1211.vsh")
+	}
 	// GPU held items (GpuHeldMeshes): one vertex shader per renderer generation, each only in its own jar
 	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
 		exclude("assets/velo-client/shaders/core/held_item_1211.vsh")

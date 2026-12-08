@@ -136,6 +136,11 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 */
 	public static volatile boolean gpuEntities = !Boolean.getBoolean("velo.noGpuEntities");
 	/**
+	 * Velo Turbo "GPU Particles" (1.21.11): the graphics card builds each particle's quad (see GpuParticles). Only on
+	 * known dedicated GPUs; -Dvelo.gpuParticles=false kills it.
+	 */
+	public static volatile boolean gpuParticles = true;
+	/**
 	 * Velo Turbo "GPU Spawn Decorations" (26.2, 26.3, 1.21.11; opt-in on 26.1 and 1.21.10): block display entities (what
 	 * server spawns are built from) drawn instanced from meshes kept on the graphics card, only a matrix and a light per
 	 * display uploaded per frame (see GpuBlockDisplays). Same GPU gate as GPU Entities; -Dvelo.noGpuBlockDisplays=true kills it.
@@ -831,6 +836,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
 				new ConfigField.ToggleField("Multi-Core Entity Prep (experimental, 26.x, 4+ cores)", () -> parallelExtract, v -> parallelExtract = v),
 				new ConfigField.ToggleField("GPU Entities (models drawn on the graphics card)", () -> gpuEntities, v -> gpuEntities = v),
+				new ConfigField.ToggleField("GPU Particles (1.21.11, built on the graphics card)", () -> gpuParticles, v -> gpuParticles = v),
 				new ConfigField.ToggleField("GPU Spawn Decorations (instanced on the graphics card)", () -> gpuBlockDisplays, v -> gpuBlockDisplays = v),
 				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
 				// (Velo's HUD frame cache and Gnetum's HUD framebuffer included, see HudFrameCache.allowed / HudCacheTuner).
