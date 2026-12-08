@@ -102,13 +102,21 @@ final class SodiumCommands implements CommandList {
 		this.stream = device.stream;
 	}
 
+	/** Region draws keep what this returns (SodiumTessellation): one object per buffer until the buffer is deleted. */
 	Storage storage(GlBuffer buffer) {
-		return storages.computeIfAbsent(buffer, b -> new Storage());
+		Storage storage = storages.get(buffer);
+		if (storage == null) {
+			storages.put(buffer, storage = new Storage());
+		}
+		return storage;
 	}
 
 	/** The Vulkan buffer (and offset) holding {@code buffer}'s contents now. */
 	long handle(GlBuffer buffer) {
-		Storage storage = storage(buffer);
+		return handle(storage(buffer));
+	}
+
+	long handle(Storage storage) {
 		if (storage.ring != 0) {
 			if (storage.ringSubmission != stream.serial()) {
 				LoggerFactory.getLogger("velo-vulkan").warn("A Sodium staging upload was used after its frame");
@@ -122,7 +130,10 @@ final class SodiumCommands implements CommandList {
 	}
 
 	long offset(GlBuffer buffer) {
-		Storage storage = storage(buffer);
+		return offset(storage(buffer));
+	}
+
+	static long offset(Storage storage) {
 		return storage.ring != 0 ? storage.ringOffset : 0;
 	}
 

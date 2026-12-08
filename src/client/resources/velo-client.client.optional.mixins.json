@@ -221,6 +221,8 @@
 		"TurboPlantStorageMixin",
 		"TurboPlantDrawMixin",
 		"TurboPlantBatchMixin",
+		"TurboBatchSizeMixin",
+		"TurboBatchSizeDrawMixin",
 		"TurboSpriteImageAccessor",
 		"TurboEntityHeldDrawMixin",
 		"TurboEntityModelMeshMixin",

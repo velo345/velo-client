@@ -84,6 +84,8 @@ public final class SodiumTerrain {
 
 	private static final String BLOCK = "VeloTerrain";
 	private static final int PUSH_BYTES = 16;
+	/** What a pipeline binding is fed with; anything else comes from the shader pack. */
+	private static final byte GLOBALS = 0, CHUNK_DATA = 1, BLOCK_TEXTURE = 2, LIGHT_TEXTURE = 3, OTHER = 4;
 	private static final Pattern LOOSE = Pattern.compile(
 			"(?m)^[ \\t]*uniform[ \\t]+(float|int|uint|bool|vec2|vec3|vec4|ivec2|ivec3|ivec4|mat3|mat4)[ \\t]+(\\w+)[ \\t]*;[^\\n]*$");
 	private static final List<String> INPUTS = List.of("a_Position", "a_Color", "a_TexCoord", "a_LightAndData");
@@ -113,6 +115,8 @@ public final class SodiumTerrain {
 	/** The state Sodium sets on its shader interface, kept until the draw. */
 	private final class Terrain implements ChunkShaderInterface {
 		VkPipelines.Compiled pipeline;
+		/** {@link #GLOBALS} and so on, per binding of the pipeline: names are compared once, not on every draw. */
+		byte[] slots;
 		final Map<String, Integer> offsets = new HashMap<>();
 		ByteBuffer data;
 		final long push = MemoryUtil.nmemCalloc(1, PUSH_BYTES);
@@ -399,6 +403,17 @@ public final class SodiumTerrain {
 		terrain.pipeline = device.pipelines.custom(pass.getPipeline(), declare(vertex, block.toString()),
 				geometry == null ? null : declare(geometry, block.toString()), declare(fragment, block.toString()), INPUTS, attributes.toArray(VkPipelines.Attribute[]::new), stride, PUSH_BYTES,
 				label);
+		VkPipelines.Binding[] declared = terrain.pipeline.bindings;
+		terrain.slots = new byte[declared.length];
+		for (int i = 0; i < declared.length; i++) {
+			terrain.slots[i] = switch (declared[i].name()) {
+				case BLOCK -> GLOBALS;
+				case "ChunkData" -> CHUNK_DATA;
+				case "u_BlockTex" -> BLOCK_TEXTURE;
+				case "u_LightTex" -> LIGHT_TEXTURE;
+				default -> OTHER;
+			};
+		}
 		return terrain;
 	}
 
@@ -510,12 +525,18 @@ public final class SodiumTerrain {
 		VkPipelines.Binding[] bindings = terrain.pipeline.bindings;
 		for (int i = 0; i < bindings.length; i++) {
 			long at = descriptors + (long) i * VkPipelines.DESCRIPTOR_STRIDE;
-			switch (bindings[i].name()) {
-				case BLOCK -> buffer(at, globalsBuffer, globalsOffset, terrain.data.capacity());
-				case "ChunkData" -> buffer(at, commandList.handle(terrain.chunkData), commandList.offset(terrain.chunkData),
-						Math.min(device.maxUniformRange, commandList.storage(terrain.chunkData).size));
-				case "u_BlockTex" -> texture(at, terrain.blocks);
-				case "u_LightTex" -> texture(at, terrain.light);
+			switch (terrain.slots[i]) {
+				case GLOBALS -> buffer(at, globalsBuffer, globalsOffset, terrain.data.capacity());
+				case CHUNK_DATA -> {
+					if (tessellation.chunkData != terrain.chunkData) {
+						tessellation.chunkData = terrain.chunkData;
+						tessellation.chunkStorage = commandList.storage(terrain.chunkData);
+					}
+					SodiumCommands.Storage data = tessellation.chunkStorage;
+					buffer(at, commandList.handle(data), SodiumCommands.offset(data), Math.min(device.maxUniformRange, data.size));
+				}
+				case BLOCK_TEXTURE -> texture(at, terrain.blocks);
+				case LIGHT_TEXTURE -> texture(at, terrain.light);
 				default -> {
 					Object bound = packOverride == null ? null : packOverride.binding(bindings[i].name());
 					VkPipelines.Kind kind = bindings[i].kind();
@@ -544,8 +565,12 @@ public final class SodiumTerrain {
 		nvkCmdPushConstants(commands, terrain.pipeline.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
 				PUSH_BYTES, terrain.push);
 
-		long vertices = commandList.handle(tessellation.vertices);
-		long vertexOffset = commandList.offset(tessellation.vertices);
+		SodiumCommands.Storage vertexStorage = tessellation.vertexStorage;
+		if (vertexStorage == null) {
+			tessellation.vertexStorage = vertexStorage = commandList.storage(tessellation.vertices);
+		}
+		long vertices = commandList.handle(vertexStorage);
+		long vertexOffset = SodiumCommands.offset(vertexStorage);
 		if (vertices != boundVertex || vertexOffset != boundVertexOffset) {
 			try (MemoryStack stack = stackPush()) {
 				vkCmdBindVertexBuffers(commands, 0, stack.longs(vertices), stack.longs(vertexOffset));
@@ -553,8 +578,12 @@ public final class SodiumTerrain {
 			boundVertex = vertices;
 			boundVertexOffset = vertexOffset;
 		}
-		long indices = commandList.handle(tessellation.indices);
-		long indexOffset = commandList.offset(tessellation.indices);
+		SodiumCommands.Storage indexStorage = tessellation.indexStorage;
+		if (indexStorage == null) {
+			tessellation.indexStorage = indexStorage = commandList.storage(tessellation.indices);
+		}
+		long indices = commandList.handle(indexStorage);
+		long indexOffset = SodiumCommands.offset(indexStorage);
 		if (indices != boundIndex || indexOffset != boundIndexOffset) {
 			vkCmdBindIndexBuffer(commands, indices, indexOffset, VK_INDEX_TYPE_UINT32);
 			boundIndex = indices;
@@ -565,11 +594,14 @@ public final class SodiumTerrain {
 		int shift = Integer.numberOfTrailingZeros(indexType.getStride());
 		VkStream.Slice indirect = stream.allocateForGpu((long) count * 20);
 		long out = indirect.address;
+		long elementCounts = batch.pElementCount;
+		long elementPointers = batch.pElementPointer;
+		long baseVertices = batch.pBaseVertex;
 		for (int i = 0; i < count; i++) {
-			MemoryUtil.memPutInt(out, MemoryUtil.memGetInt(batch.pElementCount + (long) i * 4));
-			MemoryUtil.memPutInt(out + 4, 1);
-			MemoryUtil.memPutInt(out + 8, (int) (MemoryUtil.memGetAddress(batch.pElementPointer + (long) i * 8) >>> shift));
-			MemoryUtil.memPutInt(out + 12, MemoryUtil.memGetInt(batch.pBaseVertex + (long) i * 4));
+			// indexCount + instanceCount 1, firstIndex + vertexOffset, firstInstance 0
+			MemoryUtil.memPutLong(out, MemoryUtil.memGetInt(elementCounts + (long) i * 4) & 0xFFFFFFFFL | 1L << 32);
+			MemoryUtil.memPutLong(out + 8, MemoryUtil.memGetAddress(elementPointers + (long) i * 8) >>> shift & 0xFFFFFFFFL
+					| (long) MemoryUtil.memGetInt(baseVertices + (long) i * 4) << 32);
 			MemoryUtil.memPutInt(out + 16, 0);
 			out += 20;
 		}
