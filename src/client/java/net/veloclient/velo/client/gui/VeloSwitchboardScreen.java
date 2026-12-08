@@ -11,6 +11,7 @@ import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloStyle;
 import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.window.VeloWindow;
+import net.veloclient.velo.client.mods.LauncherProfiles;
 import net.veloclient.velo.client.mods.LiveSwitchBridge;
 import net.veloclient.velo.client.mods.ModConfigs;
 import net.veloclient.velo.client.mods.ModrinthMods;
@@ -54,9 +55,15 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private String search = "";
 	private double scroll;
 	private Asking asking;
-	private boolean profilesOpen;
+	/** The name field for a new set is open in the profile bar. */
+	private boolean naming;
+	private int barFirst;
 	private List<String> profiles = List.of();
 	private String activeProfile;
+	private List<LauncherProfiles.Profile> launcherProfiles = List.of();
+	/** A launcher profile waiting for a yes, with what switching to it does. */
+	private LauncherProfiles.Profile switchTo;
+	private LauncherProfiles.Plan switchPlan;
 	private String toast = "";
 	private Runnable undo;
 	private long toastUntil;
@@ -117,6 +124,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		profileField.setPlaceholder(VeloUi.placeholder("Name this set of mods"));
 		profileField.visible = false;
 		addDrawableChild(profileField);
+		launcherProfiles = LauncherProfiles.list();
 		refresh();
 	}
 
@@ -124,10 +132,8 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		mods = LiveSwitchBridge.mods();
 		liveAvailable = LiveSwitchBridge.live();
 		readAt = System.currentTimeMillis();
-		if (profilesOpen) {
-			profiles = LiveSwitchBridge.profiles();
-			activeProfile = LiveSwitchBridge.activeProfile();
-		}
+		profiles = LiveSwitchBridge.profiles();
+		activeProfile = LiveSwitchBridge.activeProfile();
 	}
 
 	private boolean instant(LiveSwitchBridge.Entry mod) {
@@ -169,7 +175,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	@Override
 	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (System.currentTimeMillis() - readAt > REFRESH_MILLIS && asking == null) {
+		if (System.currentTimeMillis() - readAt > REFRESH_MILLIS && asking == null && switchPlan == null) {
 			refresh();
 		}
 		if (!LiveSwitchBridge.usable()) {
@@ -177,21 +183,25 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			return;
 		}
 		hits.clear();
-		boolean overlay = asking != null || profilesOpen;
+		boolean overlay = asking != null || switchPlan != null;
 		// under an overlay nothing behind it reacts to the mouse
 		int mx = overlay ? -1000 : mouseX;
 		int my = overlay ? -1000 : mouseY;
 		searchField.visible = !overlay;
-		profileField.visible = profilesOpen;
+		profileField.visible = naming && !browsing && !overlay;
 		Theme theme = ThemeManager.active();
 		int x = contentX();
 		int y = contentY();
 		int width = contentWidth();
 
-		int searchW = browsing ? width - 90 : width - 280;
+		if (!browsing) {
+			drawProfileBar(context, x, y, width, mx, my);
+			y += 26;
+		}
+		searchField.setY(y + 8);
+		int searchW = browsing ? width - 90 : width - 190;
 		VeloStyle.drawInputField(context, x, y, searchW, 24, searchField.isFocused(), VeloUi.inside(mx, my, x, y, searchW, 24));
 		searchField.setWidth(Math.max(20, searchW - 26));
-		searchField.setY(y + 8);
 		VeloDraw.searchGlyph(context, x + 11f, y + 12f, 10f, VeloUi.muted());
 		if (browsing) {
 			hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Back", 0, mx, my, () -> browse(false)));
@@ -201,8 +211,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			return;
 		}
 		hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Get mods", 1, mx, my, () -> browse(true)));
-		hits.add(VeloUi.pill(context, x + searchW + 96, y + 2, 84, 20, "Profiles", 0, mx, my, this::openProfiles));
-		hits.add(VeloUi.pill(context, x + searchW + 186, y + 2, 94, 20, "Mods folder", 0, mx, my,
+		hits.add(VeloUi.pill(context, x + searchW + 96, y + 2, 94, 20, "Mods folder", 0, mx, my,
 				() -> FileManagerOpener.open(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods").toFile(), this::flash)));
 
 		int chipY = y + 32;
@@ -243,10 +252,10 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		}
 		drawFooter(context, x, width);
 		drawToast(context, x, listW, bottom, mx, my);
-		if (asking != null) {
+		if (switchPlan != null) {
+			drawSwitch(context, mouseX, mouseY);
+		} else if (asking != null) {
 			drawAsking(context, mouseX, mouseY);
-		} else if (profilesOpen) {
-			drawProfiles(context, mouseX, mouseY);
 		}
 	}
 
@@ -674,53 +683,170 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		}));
 	}
 
-	private void openProfiles() {
-		profilesOpen = true;
-		profileField.setText("");
-		refresh();
+	// ---- Profiles: the launcher's own, then saved sets ----
+
+	private record Chip(String label, boolean active, boolean synced, Runnable use, Runnable delete) {
 	}
 
-	private void drawProfiles(DrawContext context, int mouseX, int mouseY) {
-		Theme theme = ThemeManager.active();
-		int rows = Math.min(6, profiles.size());
-		int[] card = card(context, 100 + Math.max(1, rows) * 24);
-		int x = card[0] + 14;
-		int w = card[2] - 28;
-		int y = card[1] + 14;
-		MenuKit.text(context, this.textRenderer, MenuKit.uiBold("Mod profiles"), x, y, theme.text());
-		y += 18;
-		if (profiles.isEmpty()) {
-			MenuKit.text(context, this.textRenderer, MenuKit.ui("Save which mods are on, and get back to it with one click."), x, y + 4, VeloUi.muted());
-			y += 24;
+	private List<Chip> chips() {
+		List<Chip> chips = new ArrayList<>();
+		String mine = ModrinthMods.gameVersion();
+		String using = LauncherProfiles.using();
+		for (LauncherProfiles.Profile profile : launcherProfiles) {
+			if (profile.current()) {
+				chips.add(new Chip(profile.name(), using == null, true, using == null ? null : () -> planSwitch(profile), null));
+			} else if (profile.version().equals(mine)) {
+				chips.add(new Chip(profile.name(), profile.folder().getFileName().toString().equals(using), true, () -> planSwitch(profile), null));
+			}
 		}
-		for (String name : profiles.subList(0, rows)) {
-			boolean active = name.equals(activeProfile);
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(name + (active ? "  (active)" : "")), w - 130), x, y + 5,
-					active ? INSTANT : theme.text());
-			hits.add(VeloUi.pill(context, x + w - 120, y, 62, 18, "Apply", 1, mouseX, mouseY, () -> {
-				profilesOpen = false;
+		for (String name : profiles) {
+			chips.add(new Chip(name, name.equals(activeProfile) && using == null, false, () -> {
 				flash(LiveSwitchBridge.applyProfile(name));
 				refresh();
-			}));
-			hits.add(VeloUi.pill(context, x + w - 54, y, 54, 18, "Delete", 0, mouseX, mouseY, () -> {
+			}, () -> {
 				LiveSwitchBridge.deleteProfile(name);
 				refresh();
 			}));
-			y += 24;
 		}
-		y += 6;
-		VeloStyle.drawInputField(context, x, y, w - 66, 20, profileField.isFocused(), VeloUi.inside(mouseX, mouseY, x, y, w - 66, 20));
-		profileField.setX(x + 8);
-		profileField.setY(y + 6);
-		profileField.setWidth(w - 82);
-		hits.add(VeloUi.pill(context, x + w - 60, y + 1, 60, 18, "Save", 1, mouseX, mouseY, () -> {
-			String name = profileField.getText().strip();
-			if (!name.isEmpty() && LiveSwitchBridge.saveProfile(name)) {
-				profileField.setText("");
-				refresh();
+		return chips;
+	}
+
+	private void drawProfileBar(DrawContext context, int x, int y, int width, int mouseX, int mouseY) {
+		Theme theme = ThemeManager.active();
+		MenuKit.text(context, this.textRenderer, MenuKit.small("PROFILES"), x, y + 5, VeloUi.muted());
+		int cx = x + 54;
+		if (naming) {
+			VeloStyle.drawInputField(context, cx, y, 180, 18, profileField.isFocused(), VeloUi.inside(mouseX, mouseY, cx, y, 180, 18));
+			profileField.setX(cx + 7);
+			profileField.setY(y + 5);
+			profileField.setWidth(166);
+			hits.add(VeloUi.pill(context, cx + 186, y, 52, 18, "Save", 1, mouseX, mouseY, () -> {
+				String name = profileField.getText().strip();
+				if (!name.isEmpty() && LiveSwitchBridge.saveProfile(name)) {
+					naming = false;
+					flash("Saved the mods that are on as " + name);
+					refresh();
+				}
+			}));
+			hits.add(VeloUi.pill(context, cx + 242, y, 56, 18, "Cancel", 0, mouseX, mouseY, () -> naming = false));
+			return;
+		}
+		List<Chip> chips = chips();
+		barFirst = chips.isEmpty() ? 0 : Math.floorMod(barFirst, chips.size());
+		int end = x + width - 66;
+		int index = barFirst;
+		for (; index < chips.size(); index++) {
+			Chip chip = chips.get(index);
+			Text label = MenuKit.fit(this.textRenderer, MenuKit.ui(chip.label()), 110);
+			int w = MenuKit.width(this.textRenderer, label) + (chip.synced() ? 26 : 18) + (chip.delete() != null ? 10 : 0);
+			if (cx + w > end - (barFirst > 0 || index < chips.size() - 1 ? 30 : 0)) {
+				break;
 			}
+			boolean hover = VeloUi.inside(mouseX, mouseY, cx, y, w, 18);
+			VeloDraw.fillRounded(context, cx, y, w, 18, 9, chip.active() ? theme.accentStart() : hover ? 0x22FFFFFF
+					: VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
+			int color = chip.active() ? theme.onAccent() : theme.text();
+			if (chip.synced()) {
+				// a small square: this one comes from the launcher
+				VeloDraw.fillRounded(context, cx + 9, y + 6, 6, 6, 1.5f, color);
+			}
+			MenuKit.text(context, this.textRenderer, label, cx + (chip.synced() ? 19 : 9), y + 5, color);
+			if (chip.delete() != null) {
+				MenuKit.text(context, this.textRenderer, MenuKit.ui("×"), cx + w - 12, y + 5, hover ? color : VeloUi.withAlpha(color, 0x60));
+				hits.add(new VeloUi.Hit(cx + w - 16, y, 16, 18, chip.delete()));
+			}
+			if (chip.use() != null) {
+				hits.add(new VeloUi.Hit(cx, y, w, 18, chip.use()));
+			}
+			cx += w + 4;
+		}
+		if (index < chips.size() || barFirst > 0) {
+			int next = index < chips.size() ? index : 0;
+			hits.add(VeloUi.pill(context, cx, y, 24, 18, "»", 0, mouseX, mouseY, () -> barFirst = next));
+		}
+		hits.add(VeloUi.pill(context, x + width - 60, y, 60, 18, "+ New", 1, mouseX, mouseY, () -> {
+			naming = true;
+			profileField.setText("");
 		}));
-		hits.add(VeloUi.pill(context, x + w - 54, card[1] + 10, 54, 16, "Close", 0, mouseX, mouseY, () -> profilesOpen = false));
+	}
+
+	// ---- Launcher profiles ----
+
+	private void planSwitch(LauncherProfiles.Profile profile) {
+		List<LiveSwitchBridge.Entry> now = mods;
+		flash("Reading " + profile.name() + "...");
+		Thread.ofVirtual().start(() -> {
+			LauncherProfiles.Plan plan = LauncherProfiles.plan(profile, now);
+			MinecraftClient.getInstance().execute(() -> {
+				if (plan.nothing()) {
+					flash(profile.current() ? "These are this profile's own mods already" : "Same mods as " + profile.name() + " already");
+					if (profile.current()) {
+						LauncherProfiles.forget();
+					}
+					return;
+				}
+				toastUntil = 0;
+				switchTo = profile;
+				switchPlan = plan;
+			});
+		});
+	}
+
+	private void drawSwitch(DrawContext context, int mouseX, int mouseY) {
+		Theme theme = ThemeManager.active();
+		int[] card = card(context, 196);
+		int x = card[0] + 14;
+		int w = card[2] - 28;
+		int y = card[1] + 14;
+		int limit = card[1] + 156;
+		String title = switchTo.current() ? "Back to this profile's own mods?" : "Use the mods of " + switchTo.name() + "?";
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(title), w), x, y, theme.text());
+		y += 18;
+		if (!switchPlan.on().isEmpty()) {
+			y = paragraph(context, "Turns on: " + names(switchPlan.on()), x, y, w, 2, INSTANT, limit) + 2;
+		}
+		if (!switchPlan.add().isEmpty()) {
+			y = paragraph(context, "Adds: " + String.join(", ", switchPlan.addNames()), x, y, w, 2, INSTANT, limit) + 2;
+		}
+		if (!switchPlan.off().isEmpty()) {
+			y = paragraph(context, "Turns off: " + names(switchPlan.off()), x, y, w, 3, RESTART, limit) + 2;
+		}
+		paragraph(context, "Mods that can't switch while playing follow at the next start. Settings, worlds and packs stay as they are.",
+				x, Math.max(y + 2, card[1] + 128), w, 2, VeloUi.muted(), card[1] + 160);
+		hits.add(VeloUi.pill(context, x, card[1] + 166, 90, 20, "Cancel", 0, mouseX, mouseY, () -> switchPlan = null));
+		hits.add(VeloUi.pill(context, x + w - 110, card[1] + 166, 110, 20, "Switch", 1, mouseX, mouseY, this::doSwitch));
+	}
+
+	private void doSwitch() {
+		LauncherProfiles.Profile profile = switchTo;
+		LauncherProfiles.Plan plan = switchPlan;
+		switchPlan = null;
+		if (!profile.current()) {
+			LauncherProfiles.remember(mods, profile.folder().getFileName().toString());
+		}
+		int done = 0;
+		int later = 0;
+		int failed = 0;
+		// one at a time: a mod that refuses must not hold back the rest
+		for (boolean on : new boolean[] {false, true}) {
+			for (String id : on ? plan.on() : plan.off()) {
+				LiveSwitchBridge.Result result = LiveSwitchBridge.turn(on, List.of(id));
+				if (!result.ok()) {
+					failed++;
+				} else if (result.mode().equals("LIVE")) {
+					done++;
+				} else {
+					later++;
+				}
+			}
+		}
+		String added = plan.add().isEmpty() ? "" : LiveSwitchBridge.addJars(plan.add());
+		if (profile.current() && failed == 0) {
+			LauncherProfiles.forget();
+		}
+		refresh();
+		flash(done + " switched" + (later > 0 ? ", " + later + " after a restart" : "") + (failed > 0 ? ", " + failed + " stayed" : "")
+				+ (added.isEmpty() ? "" : "  -  " + added));
 	}
 
 	// ---- Doing it ----
@@ -784,9 +910,13 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	@Override
 	protected void requestClose() {
-		if (asking != null || profilesOpen) {
+		if (switchPlan != null) {
+			switchPlan = null;
+			return;
+		}
+		if (asking != null || naming) {
 			asking = null;
-			profilesOpen = false;
+			naming = false;
 			return;
 		}
 		super.requestClose();
@@ -800,7 +930,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 				return true;
 			}
 		}
-		if (asking != null) {
+		if (asking != null || switchPlan != null) {
 			return true;
 		}
 		return super.mouseClicked(click, doubled);
