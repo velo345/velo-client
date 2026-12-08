@@ -24,6 +24,61 @@ public final class GpuHeldMeshes {
 	private GpuHeldMeshes() {
 	}
 
+	// Back-to-front orders of a mesh's quads (1.21.10, 1.21.11, 26.1, 26.3), each with where the camera stood in the
+	// model's own space: a held item barely moves against the camera between frames, so most frames reuse one.
+	static final class QuadOrder {
+		private static final int SLOTS = 8;
+		private static final float REUSE = 0.01f;
+		private static final org.joml.Matrix4f INVERSE = new org.joml.Matrix4f();
+		private static long[] keys = new long[1024];
+
+		final float[] centres;
+		private final float[] cameras = new float[SLOTS * 3];
+		private final int[][] orders = new int[SLOTS][];
+		private int next;
+
+		QuadOrder(int quads) {
+			centres = new float[quads * 3];
+		}
+
+		int[] of(org.joml.Matrix4f m) {
+			INVERSE.set(m).invertAffine();
+			float cx = INVERSE.m30(), cy = INVERSE.m31(), cz = INVERSE.m32();
+			for (int s = 0; s < SLOTS; s++) {
+				if (orders[s] != null) {
+					float dx = cameras[s * 3] - cx, dy = cameras[s * 3 + 1] - cy, dz = cameras[s * 3 + 2] - cz;
+					if (dx * dx + dy * dy + dz * dz < REUSE * REUSE) {
+						return orders[s];
+					}
+				}
+			}
+			int n = centres.length / 3;
+			if (keys.length < n) {
+				keys = new long[n * 2];
+			}
+			for (int i = 0; i < n; i++) {
+				float x = centres[i * 3], y = centres[i * 3 + 1], z = centres[i * 3 + 2];
+				float wx = m.m00() * x + m.m10() * y + m.m20() * z + m.m30();
+				float wy = m.m01() * x + m.m11() * y + m.m21() * z + m.m31();
+				float wz = m.m02() * x + m.m12() * y + m.m22() * z + m.m32();
+				// a squared distance is never negative: its float bits sort like the number
+				keys[i] = (long) Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz) << 32 | i;
+			}
+			java.util.Arrays.sort(keys, 0, n);
+			int[] sorted = new int[n];
+			for (int i = 0; i < n; i++) {
+				sorted[i] = (int) keys[n - 1 - i]; // farthest first
+			}
+			int slot = next;
+			next = (slot + 1) % SLOTS;
+			cameras[slot * 3] = cx;
+			cameras[slot * 3 + 1] = cy;
+			cameras[slot * 3 + 2] = cz;
+			orders[slot] = sorted;
+			return sorted;
+		}
+	}
+
 	//? if >=26.2 && <26.3 {
 	/*private static volatile boolean failed;
 	private static com.mojang.blaze3d.pipeline.RenderPipeline cutoutPipeline;
@@ -100,16 +155,16 @@ public final class GpuHeldMeshes {
 
 	private static final int[] EMPTY = new int[0];
 
-	private static final java.util.LinkedHashMap<Key, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true) {
-		@Override
-		protected boolean removeEldestEntry(java.util.Map.Entry<Key, Mesh> eldest) {
-			if (size() > 192) {
-				close(eldest.getValue());
-				return true;
-			}
-			return false;
+	private static final java.util.LinkedHashMap<Key, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true);
+
+	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
+	private static void trim() {
+		var eldest = MESHES.values().iterator();
+		while (MESHES.size() > 512 && eldest.hasNext()) {
+			close(eldest.next());
+			eldest.remove();
 		}
-	};
+	}
 
 	private static final class Draw {
 		Mesh mesh;
@@ -571,6 +626,7 @@ public final class GpuHeldMeshes {
 			}
 		}
 		PENDING.clear();
+		trim();
 	}
 
 	private static com.mojang.blaze3d.pipeline.RenderPipeline cutoutPipeline() {
@@ -658,18 +714,10 @@ public final class GpuHeldMeshes {
 	private static int drawn;
 	private static int built;
 
-	private static final int SORT_SLOTS = 8;
-	private static final float SORT_REUSE = 0.01f;
-
-	// Back-to-front orders of a mesh, each with where the camera stood in the model's own space: a held item barely moves
-	// against the camera between frames, so most frames reuse one.
 	private static final class Mesh {
 		com.mojang.blaze3d.buffers.GpuBuffer vertices;
 		int quads;
-		float[] centres;
-		final float[] cameras = new float[SORT_SLOTS * 3];
-		final int[][] orders = new int[SORT_SLOTS][];
-		int next;
+		QuadOrder order;
 	}
 
 	private static final Mesh UNSUPPORTED = new Mesh();
@@ -677,16 +725,16 @@ public final class GpuHeldMeshes {
 	private record Key(Object firstQuad, int size, int tints) {
 	}
 
-	private static final java.util.LinkedHashMap<Key, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true) {
-		@Override
-		protected boolean removeEldestEntry(java.util.Map.Entry<Key, Mesh> eldest) {
-			if (size() > 192) {
-				close(eldest.getValue());
-				return true;
-			}
-			return false;
+	private static final java.util.LinkedHashMap<Key, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true);
+
+	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
+	private static void trim() {
+		var eldest = MESHES.values().iterator();
+		while (MESHES.size() > 512 && eldest.hasNext()) {
+			close(eldest.next());
+			eldest.remove();
 		}
-	};
+	}
 
 	private static final class Draw {
 		Mesh mesh;
@@ -701,10 +749,8 @@ public final class GpuHeldMeshes {
 
 	private static final java.util.ArrayList<Draw> PENDING = new java.util.ArrayList<>();
 	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
-	private static final org.joml.Matrix4f INVERSE = new org.joml.Matrix4f();
 	private static com.mojang.blaze3d.buffers.GpuBuffer indexBuffer;
 	private static java.nio.ByteBuffer indexBytes;
-	private static long[] keys = new long[1024];
 
 	public static boolean supported() {
 		return true;
@@ -790,7 +836,8 @@ public final class GpuHeldMeshes {
 			var builder = new net.minecraft.client.render.BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS,
 					net.minecraft.client.render.VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
 			var identity = new net.minecraft.client.util.math.MatrixStack().peek();
-			float[] centres = new float[n * 3];
+			QuadOrder order = new QuadOrder(n);
+			float[] centres = order.centres;
 			for (int i = 0; i < n; i++) {
 				var quad = quads.get(i);
 				int index = quad.hasTint() ? quad.tintIndex() : -1;
@@ -818,7 +865,7 @@ public final class GpuHeldMeshes {
 				}
 				Mesh mesh = new Mesh();
 				mesh.quads = n;
-				mesh.centres = centres;
+				mesh.order = order;
 				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh",
 						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, done.getBuffer());
 				return mesh;
@@ -946,7 +993,7 @@ public final class GpuHeldMeshes {
 		int written = 0;
 		for (Draw d : PENDING) {
 			d.firstIndex = written;
-			for (int quad : order(d)) {
+			for (int quad : d.mesh.order.of(d.pose)) {
 				int v = quad * 4;
 				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
 			}
@@ -955,46 +1002,6 @@ public final class GpuHeldMeshes {
 		indexBytes.flip();
 		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
 				.writeToBuffer(indexBuffer.slice(0, indexBytes.remaining()), indexBytes);
-	}
-
-	private static int[] order(Draw d) {
-		Mesh mesh = d.mesh;
-		INVERSE.set(d.pose).invertAffine();
-		float cx = INVERSE.m30(), cy = INVERSE.m31(), cz = INVERSE.m32();
-		for (int s = 0; s < SORT_SLOTS; s++) {
-			if (mesh.orders[s] != null) {
-				float dx = mesh.cameras[s * 3] - cx, dy = mesh.cameras[s * 3 + 1] - cy, dz = mesh.cameras[s * 3 + 2] - cz;
-				if (dx * dx + dy * dy + dz * dz < SORT_REUSE * SORT_REUSE) {
-					return mesh.orders[s];
-				}
-			}
-		}
-		int n = mesh.quads;
-		if (keys.length < n) {
-			keys = new long[n * 2];
-		}
-		org.joml.Matrix4f m = d.pose;
-		float[] c = mesh.centres;
-		for (int i = 0; i < n; i++) {
-			float x = c[i * 3], y = c[i * 3 + 1], z = c[i * 3 + 2];
-			float wx = m.m00() * x + m.m10() * y + m.m20() * z + m.m30();
-			float wy = m.m01() * x + m.m11() * y + m.m21() * z + m.m31();
-			float wz = m.m02() * x + m.m12() * y + m.m22() * z + m.m32();
-			// a squared distance is never negative: its float bits sort like the number
-			keys[i] = (long) Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz) << 32 | i;
-		}
-		java.util.Arrays.sort(keys, 0, n);
-		int[] sorted = new int[n];
-		for (int i = 0; i < n; i++) {
-			sorted[i] = (int) keys[n - 1 - i]; // farthest first
-		}
-		int slot = mesh.next;
-		mesh.next = (slot + 1) % SORT_SLOTS;
-		mesh.cameras[slot * 3] = cx;
-		mesh.cameras[slot * 3 + 1] = cy;
-		mesh.cameras[slot * 3 + 2] = cz;
-		mesh.orders[slot] = sorted;
-		return sorted;
 	}
 
 	// vanilla's item pipeline with the one change: the pose is applied by the vertex shader
@@ -1057,6 +1064,7 @@ public final class GpuHeldMeshes {
 			}
 		}
 		PENDING.clear();
+		trim();
 	}
 
 	private static void close(Mesh mesh) {
@@ -1081,7 +1089,705 @@ public final class GpuHeldMeshes {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU item meshes failed - back to the normal path for this session", t);
 		}
 	}
-	//?} else {
+	//?} else if >=26.1 && <26.2 {
+	/*// 26.1: items come through ItemFeatureRenderer with a render type per quad; a model whose quads all share one of the
+	// two item types is taken, and drawn when its feature phase is done.
+	private static boolean failed;
+	private static Boolean packShaders;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline cutoutPipeline;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline translucentPipeline;
+	private static final boolean STATS = Boolean.getBoolean("velo.heldStats");
+	private static long lastStats;
+	private static int drawn;
+	private static int built;
+
+	private static final class Mesh {
+		com.mojang.blaze3d.buffers.GpuBuffer vertices;
+		net.minecraft.client.renderer.rendertype.RenderType type;
+		boolean translucent;
+		int quads;
+		QuadOrder order;
+		int[] straight;
+	}
+
+	private static final Mesh UNSUPPORTED = new Mesh();
+
+	private record Key(Object firstQuad, int size, int tints) {
+	}
+
+	private static final java.util.LinkedHashMap<Key, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true);
+
+	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
+	private static void trim() {
+		var eldest = MESHES.values().iterator();
+		while (MESHES.size() > 512 && eldest.hasNext()) {
+			close(eldest.next());
+			eldest.remove();
+		}
+	}
+
+	private static final class Draw {
+		Mesh mesh;
+		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
+		int light;
+		float distance;
+		int firstIndex;
+		com.mojang.blaze3d.buffers.GpuBufferSlice transforms;
+	}
+
+	private static final java.util.ArrayList<Draw> PENDING = new java.util.ArrayList<>();
+	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static com.mojang.blaze3d.buffers.GpuBuffer indexBuffer;
+	private static java.nio.ByteBuffer indexBytes;
+
+	public static boolean supported() {
+		return true;
+	}
+
+	// Vanilla's writer for this item is skipped when this returns true.
+	public static boolean record(net.minecraft.client.renderer.SubmitNodeStorage.ItemSubmit submit) {
+		var quads = submit.quads();
+		int n = quads.size();
+		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || submit.outlineColor() != 0
+				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
+				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() || offscreen()
+				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()) {
+			return false;
+		}
+		org.joml.Matrix4f pose = submit.pose().pose();
+		if (pose.determinant3x3() <= 0f) {
+			return false; // mirrored (or flat): vanilla's writer handles those
+		}
+		try {
+			if (packShaders()) {
+				return false;
+			}
+			int[] tints = submit.tintLayers();
+			Key key = new Key(quads.get(0), n, java.util.Arrays.hashCode(tints));
+			Mesh mesh = MESHES.get(key);
+			if (mesh == null) {
+				mesh = build(quads, tints);
+				MESHES.put(key, mesh);
+				built++;
+			}
+			if (mesh == UNSUPPORTED) {
+				return false;
+			}
+			Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+			d.mesh = mesh;
+			d.pose.set(pose);
+			d.light = submit.lightCoords();
+			d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+			PENDING.add(d);
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	private static boolean packShaders() {
+		if (packShaders == null) {
+			var manager = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String file : new String[] {"shaders/core/item.vsh", "shaders/core/item.fsh"}) {
+				var resource = manager.getResource(net.minecraft.resources.Identifier.withDefaultNamespace(file));
+				replaced |= resource.isPresent() && !"vanilla".equals(resource.get().sourcePackId());
+			}
+			packShaders = replaced;
+		}
+		return packShaders;
+	}
+
+	private static Mesh build(java.util.List<net.minecraft.client.resources.model.geometry.BakedQuad> quads, int[] tints) {
+		var type = quads.get(0).materialInfo().itemRenderType();
+		var pipeline = type.pipeline();
+		if (pipeline != net.minecraft.client.renderer.RenderPipelines.ITEM_CUTOUT
+				&& pipeline != net.minecraft.client.renderer.RenderPipelines.ITEM_TRANSLUCENT) {
+			return UNSUPPORTED;
+		}
+		for (var quad : quads) {
+			var info = quad.materialInfo();
+			if (info.lightEmission() > 0 || info.itemRenderType() != type) {
+				return UNSUPPORTED;
+			}
+		}
+		int n = quads.size();
+		var bytes = new com.mojang.blaze3d.vertex.ByteBufferBuilder(n * 4 * 36 + 256);
+		try {
+			var builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, type.format());
+			var instance = new com.mojang.blaze3d.vertex.QuadInstance();
+			instance.setLightCoords(0xF000F0);
+			instance.setOverlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+			var identity = new com.mojang.blaze3d.vertex.PoseStack().last();
+			QuadOrder order = new QuadOrder(n);
+			for (int i = 0; i < n; i++) {
+				var quad = quads.get(i);
+				var info = quad.materialInfo();
+				int index = info.isTinted() ? info.tintIndex() : -1;
+				instance.setColor(index < 0 || tints == null || index >= tints.length ? -1 : tints[index]);
+				builder.putBakedQuad(identity, quad, instance);
+				for (int v = 0; v < 4; v++) {
+					var position = quad.position(v);
+					order.centres[i * 3] += position.x() / 4f;
+					order.centres[i * 3 + 1] += position.y() / 4f;
+					order.centres[i * 3 + 2] += position.z() / 4f;
+				}
+			}
+			try (var done = builder.build()) {
+				if (done == null) {
+					return UNSUPPORTED;
+				}
+				Mesh mesh = new Mesh();
+				mesh.type = type;
+				mesh.translucent = pipeline == net.minecraft.client.renderer.RenderPipelines.ITEM_TRANSLUCENT;
+				mesh.quads = n;
+				mesh.order = order;
+				mesh.straight = new int[n];
+				for (int i = 0; i < n; i++) {
+					mesh.straight[i] = i;
+				}
+				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh",
+						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, done.vertexBuffer());
+				return mesh;
+			}
+		} finally {
+			bytes.close();
+		}
+	}
+
+	public static void flushAll() {
+		if (STATS && System.nanoTime() - lastStats > 5_000_000_000L) {
+			lastStats = System.nanoTime();
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU item meshes: {} draws, {} meshes built, {} kept", drawn, built, MESHES.size());
+			drawn = 0;
+		}
+		if (PENDING.isEmpty()) {
+			return;
+		}
+		try {
+			if (!failed && !offscreen()) {
+				draw();
+			}
+		} catch (Throwable t) {
+			fail(t);
+		} finally {
+			recycle();
+		}
+	}
+
+	private static void draw() {
+		PENDING.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+		var white = new org.joml.Vector4f(1f, 1f, 1f, 1f);
+		// everything that writes GPU memory happens before the pass opens: transforms and the indices
+		writeIndices();
+		for (Draw d : PENDING) {
+			var view = new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(d.pose);
+			d.transforms = uniforms.writeTransform(view, white, new org.joml.Vector3f(d.light & 0xFFFF, d.light >>> 16, 0f),
+					new org.joml.Matrix4f(d.pose));
+		}
+		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
+		var scissor = com.mojang.blaze3d.systems.RenderSystem.getScissorStateForRenderTypeDraws();
+		com.mojang.blaze3d.systems.RenderPass pass = null;
+		net.minecraft.client.renderer.rendertype.RenderType type = null;
+		try {
+			for (Draw d : PENDING) {
+				if (d.mesh.type != type) {
+					type = d.mesh.type;
+					if (pass != null) {
+						pass.close();
+						pass = null;
+					}
+					var setup = ((net.veloclient.velo.client.mixin.TurboEntityTypeAccessor) (Object) type).velo$state();
+					var textures = setup.getTextures();
+					var target = type.outputTarget().getRenderTarget();
+					var pipeline = pipeline(d.mesh.translucent);
+					pass = encoder.createRenderPass(() -> "Velo held meshes", target.getColorTextureView(), java.util.OptionalInt.empty(),
+							target.useDepth ? target.getDepthTextureView() : null, java.util.OptionalDouble.empty());
+					pass.setPipeline(pipeline);
+					com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+					if (scissor.enabled()) {
+						pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+					}
+					for (var texture : textures.entrySet()) {
+						pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
+					}
+					pass.setIndexBuffer(indexBuffer, com.mojang.blaze3d.vertex.VertexFormat.IndexType.INT);
+				}
+				pass.setUniform("DynamicTransforms", d.transforms);
+				pass.setVertexBuffer(0, d.mesh.vertices);
+				pass.drawIndexed(0, d.firstIndex, d.mesh.quads * 6, 1);
+				drawn++;
+			}
+		} finally {
+			if (pass != null) {
+				pass.close();
+			}
+		}
+	}
+
+	private static void writeIndices() {
+		int total = 0;
+		for (Draw d : PENDING) {
+			total += d.mesh.quads;
+		}
+		long bytes = (long) total * 6 * 4;
+		if (indexBuffer == null || indexBuffer.size() < bytes) {
+			if (indexBuffer != null) {
+				indexBuffer.close();
+				org.lwjgl.system.MemoryUtil.memFree(indexBytes);
+			}
+			int size = (int) Math.max(64 * 1024, Long.highestOneBit(bytes) << 1);
+			indexBuffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
+					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
+			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc(size);
+		}
+		indexBytes.clear();
+		int written = 0;
+		for (Draw d : PENDING) {
+			d.firstIndex = written;
+			for (int quad : d.mesh.translucent ? d.mesh.order.of(d.pose) : d.mesh.straight) {
+				int v = quad * 4;
+				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
+			}
+			written += d.mesh.quads * 6;
+		}
+		indexBytes.flip();
+		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
+				.writeToBuffer(indexBuffer.slice(0, indexBytes.remaining()), indexBytes);
+	}
+
+	// vanilla's item pipeline with the one change: the pose is applied by the vertex shader
+	private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline(boolean translucent) {
+		var made = translucent ? translucentPipeline : cutoutPipeline;
+		if (made != null) {
+			return made;
+		}
+		var v = translucent ? net.minecraft.client.renderer.RenderPipelines.ITEM_TRANSLUCENT
+				: net.minecraft.client.renderer.RenderPipelines.ITEM_CUTOUT;
+		var b = com.mojang.blaze3d.pipeline.RenderPipeline.builder()
+				.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client",
+						translucent ? "pipeline/held_translucent" : "pipeline/held_cutout"))
+				.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/held_item_261"))
+				.withFragmentShader(v.getFragmentShader());
+		for (var define : v.getShaderDefines().values().entrySet()) {
+			b.withShaderDefine(define.getKey(), Float.parseFloat(define.getValue()));
+		}
+		for (String flag : v.getShaderDefines().flags()) {
+			b.withShaderDefine(flag);
+		}
+		for (String sampler : v.getSamplers()) {
+			b.withSampler(sampler);
+		}
+		for (var uniform : v.getUniforms()) {
+			if (uniform.textureFormat() != null) {
+				b.withUniform(uniform.name(), uniform.type(), uniform.textureFormat());
+			} else {
+				b.withUniform(uniform.name(), uniform.type());
+			}
+		}
+		b.withColorTargetState(v.getColorTargetState());
+		b.withDepthStencilState(java.util.Optional.ofNullable(v.getDepthStencilState()));
+		b.withPolygonMode(v.getPolygonMode());
+		b.withCull(v.isCull());
+		b.withVertexFormat(v.getVertexFormat(), v.getVertexFormatMode());
+		made = b.build();
+		var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(made);
+		if (compiled == null || !compiled.isValid()) {
+			throw new IllegalStateException("the held item pipeline doesn't compile");
+		}
+		if (translucent) {
+			translucentPipeline = made;
+		} else {
+			cutoutPipeline = made;
+		}
+		return made;
+	}
+
+	private static boolean offscreen() {
+		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
+				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
+	}
+
+	private static void recycle() {
+		for (Draw d : PENDING) {
+			d.mesh = null;
+			d.transforms = null;
+			if (SPARE.size() < 512) {
+				SPARE.add(d);
+			}
+		}
+		PENDING.clear();
+		trim();
+	}
+
+	private static void close(Mesh mesh) {
+		if (mesh != null && mesh.vertices != null) {
+			mesh.vertices.close();
+		}
+	}
+
+	public static void clear() {
+		for (Mesh mesh : MESHES.values()) {
+			close(mesh);
+		}
+		MESHES.clear();
+		packShaders = null;
+		recycle();
+	}
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU item meshes failed - back to the normal path for this session", t);
+		}
+	}
+	*///?} else if >=26.3 {
+	/*// 26.3 (renderpearl): items are recorded while vanilla prepares a frame, their uniforms written when it is done (no
+	// pass may be open for that), and drawn into the pass vanilla hands the first solid item group. Cut-out items only:
+	// that is what mobs hold; see-through ones stay on vanilla's path (they would need the OIT stages).
+	private static boolean failed;
+	private static Boolean packShaders;
+	private static com.mojang.renderpearl.api.pipeline.RenderPipeline twin;
+	private static final boolean STATS = Boolean.getBoolean("velo.heldStats");
+	private static long lastStats;
+	private static int drawn;
+	private static int built;
+
+	private static final class Mesh {
+		com.mojang.renderpearl.api.buffers.GpuBuffer vertices;
+		net.minecraft.client.renderer.rendertype.RenderType type;
+		int quads;
+	}
+
+	private static final Mesh UNSUPPORTED = new Mesh();
+
+	private record Key(Object firstQuad, int size, int tints) {
+	}
+
+	private static final java.util.LinkedHashMap<Key, Mesh> MESHES = new java.util.LinkedHashMap<>(64, 0.75f, true);
+
+	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
+	private static void trim() {
+		var eldest = MESHES.values().iterator();
+		while (MESHES.size() > 512 && eldest.hasNext()) {
+			close(eldest.next());
+			eldest.remove();
+		}
+	}
+
+	private static final class Draw {
+		Mesh mesh;
+		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
+		int light;
+		int overlay;
+		com.mojang.renderpearl.api.buffers.GpuBufferSlice transforms;
+		net.minecraft.client.renderer.rendertype.PreparedRenderType prepared;
+	}
+
+	private static final java.util.ArrayList<Draw> PENDING = new java.util.ArrayList<>();
+	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static com.mojang.renderpearl.api.buffers.GpuBuffer sequential;
+	private static com.mojang.renderpearl.api.pipeline.IndexType sequentialType;
+	private static Object recording;
+	private static Object owner;
+	private static long ownerSince;
+	private static int prepDepth;
+	private static boolean done;
+
+	public static boolean supported() {
+		return true;
+	}
+
+	public static void beginPrepare(Object context) {
+		prepDepth++;
+		if (owner != null && System.nanoTime() - ownerSince > 2_000_000_000L) {
+			// a frame that was never finished (vanilla threw): drop it rather than stay off forever
+			recycle();
+			owner = null;
+		}
+		if (prepDepth == 1 && owner == null && !failed) {
+			recycle();
+			recording = context;
+		}
+	}
+
+	public static void endPrepare(Object context) {
+		prepDepth = Math.max(0, prepDepth - 1);
+		if (context != recording) {
+			return;
+		}
+		recording = null;
+		if (PENDING.isEmpty()) {
+			return;
+		}
+		try {
+			var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+			var white = new org.joml.Vector4f(1f, 1f, 1f, 1f);
+			var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
+			int maxQuads = 0;
+			net.minecraft.client.renderer.rendertype.RenderType type = null;
+			net.minecraft.client.renderer.rendertype.PreparedRenderType prepared = null;
+			for (Draw d : PENDING) {
+				if (d.mesh.type != type) {
+					type = d.mesh.type;
+					prepared = type.prepare(); // writes uniforms: before any pass opens
+				}
+				d.prepared = prepared;
+				d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose), white,
+						new org.joml.Vector3f(d.light & 0xFFFF, d.light >>> 16, d.overlay), new org.joml.Matrix4f(d.pose));
+				maxQuads = Math.max(maxQuads, d.mesh.quads);
+			}
+			var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
+			sequential = indices.getBuffer(maxQuads * 6);
+			sequentialType = indices.type();
+			twin(PENDING.get(0).mesh.type); // compiled outside the pass too
+			owner = context;
+			ownerSince = System.nanoTime();
+			done = false;
+		} catch (Throwable t) {
+			fail(t);
+			recycle();
+		}
+	}
+
+	// Vanilla's writer for this item is skipped when this returns true.
+	public static boolean record(net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit submit) {
+		var quads = submit.quads();
+		int n = quads.size();
+		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || recording == null || prepDepth != 1 || submit.outlineColor() != 0
+				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
+				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI
+				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()
+				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
+				|| net.veloclient.velo.client.util.IrisPack.inUse()
+				|| net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()) {
+			return false;
+		}
+		org.joml.Matrix4f pose = submit.pose().pose();
+		if (pose.determinant3x3() <= 0f) {
+			return false; // mirrored (or flat): vanilla's writer handles those
+		}
+		try {
+			if (packShaders()) {
+				return false;
+			}
+			int[] tints = submit.tintLayers();
+			Key key = new Key(quads.get(0), n, java.util.Arrays.hashCode(tints));
+			Mesh mesh = MESHES.get(key);
+			if (mesh == null) {
+				mesh = build(quads, tints);
+				MESHES.put(key, mesh);
+				built++;
+			}
+			if (mesh == UNSUPPORTED) {
+				return false;
+			}
+			Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+			d.mesh = mesh;
+			d.pose.set(pose);
+			d.light = submit.lightCoords();
+			d.overlay = submit.overlayCoords();
+			PENDING.add(d);
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	private static boolean packShaders() {
+		if (packShaders == null) {
+			var manager = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String file : new String[] {"shaders/core/item.vsh", "shaders/core/item.fsh"}) {
+				var resource = manager.getResource(net.minecraft.resources.Identifier.withDefaultNamespace(file));
+				replaced |= resource.isPresent() && !"vanilla".equals(resource.get().sourcePackId());
+			}
+			packShaders = replaced;
+		}
+		return packShaders;
+	}
+
+	private static Mesh build(java.util.List<net.minecraft.client.resources.model.geometry.BakedQuad> quads, int[] tints) {
+		var type = quads.get(0).materialInfo().itemRenderType();
+		if (type.pipeline() != net.minecraft.client.renderer.RenderPipelines.ITEM_CUTOUT) {
+			return UNSUPPORTED;
+		}
+		for (var quad : quads) {
+			var info = quad.materialInfo();
+			if (info.lightEmission() > 0 || info.itemRenderType() != type) {
+				return UNSUPPORTED;
+			}
+		}
+		int n = quads.size();
+		var bytes = new com.mojang.blaze3d.vertex.ByteBufferBuilder(n * 4 * 48 + 256);
+		try {
+			var builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes, com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS, type.format());
+			var instance = new com.mojang.blaze3d.vertex.QuadInstance();
+			instance.setLightCoords(0xF000F0);
+			instance.setOverlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+			var identity = new com.mojang.blaze3d.vertex.PoseStack().last();
+			for (var quad : quads) {
+				var info = quad.materialInfo();
+				int index = info.isTinted() ? info.tintIndex() : -1;
+				instance.setColor(index < 0 || tints == null || index >= tints.length ? -1 : tints[index]);
+				builder.putBakedQuad(identity, quad, instance);
+			}
+			try (var made = builder.build()) {
+				if (made == null) {
+					return UNSUPPORTED;
+				}
+				Mesh mesh = new Mesh();
+				mesh.type = type;
+				mesh.quads = n;
+				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh",
+						com.mojang.renderpearl.api.buffers.GpuBuffer.USAGE_VERTEX, made.vertexBuffer());
+				return mesh;
+			}
+		} finally {
+			bytes.close();
+		}
+	}
+
+	// After vanilla's item group: the outline groups run in passes of their own, and an OIT stage is no place for these.
+	public static void draw(Object context, net.minecraft.client.renderer.oit.OitStage stage, com.mojang.renderpearl.api.commands.RenderPass pass,
+			java.util.List<?> submits) {
+		if (context != owner || owner == null || failed || done || stage != null) {
+			return;
+		}
+		if (!submits.isEmpty() && submits.get(0) instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit first
+				&& first.outlineColor() != 0) {
+			return;
+		}
+		done = true;
+		try {
+			pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(twin));
+			com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+			pass.setIndexBuffer(sequential, sequentialType);
+			net.minecraft.client.renderer.rendertype.PreparedRenderType prepared = null;
+			for (Draw d : PENDING) {
+				if (d.prepared != prepared) {
+					prepared = d.prepared;
+					var scissor = prepared.scissorState();
+					if (scissor.enabled()) {
+						pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+					}
+					for (var texture : prepared.textures()) {
+						pass.setUniform(texture.name(), texture.textureView(), texture.sampler());
+					}
+				}
+				pass.setUniform("DynamicTransforms", d.transforms);
+				pass.setVertexBuffer(0, d.mesh.vertices.slice());
+				pass.drawIndexed(d.mesh.quads * 6, 1, 0, 0, 0);
+				drawn++;
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+	}
+
+	public static void finish(Object context) {
+		if (context != owner || owner == null) {
+			return;
+		}
+		owner = null;
+		recycle();
+		if (STATS && System.nanoTime() - lastStats > 5_000_000_000L) {
+			lastStats = System.nanoTime();
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU item meshes: {} draws, {} meshes built, {} kept", drawn, built, MESHES.size());
+			drawn = 0;
+		}
+	}
+
+	// vanilla's cut-out item pipeline with the one change: the pose is applied by the vertex shader
+	private static void twin(net.minecraft.client.renderer.rendertype.RenderType type) {
+		if (twin != null) {
+			return;
+		}
+		var v = net.minecraft.client.renderer.RenderPipelines.ITEM_CUTOUT;
+		var b = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+				.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "pipeline/held_cutout"))
+				.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/held_item_rp"))
+				.withFragmentShader(v.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT));
+		var defines = v.getShaderDefines();
+		for (var e : defines.values().entrySet()) {
+			try {
+				b.withShaderDefine(e.getKey(), Integer.parseInt(e.getValue()));
+			} catch (NumberFormatException notInt) {
+				b.withShaderDefine(e.getKey(), Float.parseFloat(e.getValue()));
+			}
+		}
+		for (String flag : defines.flags()) {
+			b.withShaderDefine(flag);
+		}
+		for (var layout : v.getBindGroupLayouts()) {
+			b.withBindGroupLayout(layout);
+		}
+		var targets = v.getColorTargetStates();
+		for (int i = 0; i < targets.size(); i++) {
+			if (targets.get(i) != null) {
+				b.withColorTargetState(i, targets.get(i));
+			} else {
+				b.withUnusedColorTargetState(i);
+			}
+		}
+		b.withDepthStencilState(java.util.Optional.ofNullable(v.getDepthStencilState()));
+		b.withPolygonMode(v.getPolygonMode());
+		b.withCull(v.isCull());
+		if (v.pushConstantSize() > 0) {
+			b.withPushConstantSize(v.pushConstantSize());
+		}
+		b.withVertexBinding(0, type.format());
+		b.withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
+		var made = b.build();
+		if (com.mojang.blaze3d.systems.RenderSystem.getCompiledPipelineNullable(made) == null) {
+			throw new IllegalStateException("the held item pipeline doesn't compile");
+		}
+		twin = made;
+	}
+
+	private static void recycle() {
+		for (Draw d : PENDING) {
+			d.mesh = null;
+			d.transforms = null;
+			d.prepared = null;
+			if (SPARE.size() < 512) {
+				SPARE.add(d);
+			}
+		}
+		PENDING.clear();
+		trim();
+	}
+
+	private static void close(Mesh mesh) {
+		if (mesh != null && mesh.vertices != null) {
+			mesh.vertices.close();
+		}
+	}
+
+	public static void clear() {
+		recycle();
+		owner = null;
+		recording = null;
+		prepDepth = 0;
+		for (Mesh mesh : MESHES.values()) {
+			close(mesh);
+		}
+		MESHES.clear();
+		packShaders = null;
+		twin = null;
+	}
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU item meshes failed - back to the normal path for this session", t);
+		}
+	}
+	*///?} else {
 	/*public static void clear() {
 	}
 

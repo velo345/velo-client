@@ -20,12 +20,14 @@ public abstract class TurboEntityFrameMixin {
 	private void velo$beginRecording(net.minecraft.client.renderer.feature.FeatureFrameContext context, net.minecraft.client.renderer.SubmitNodeStorage storage,
 			CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.beginPrepare(context);
+		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.beginPrepare(context);
 	}
 
 	@Inject(method = "prepareFrameWithContext", at = @At("RETURN"), require = 0)
 	private void velo$upload(net.minecraft.client.renderer.feature.FeatureFrameContext context, net.minecraft.client.renderer.SubmitNodeStorage storage,
 			CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.endPrepare(context);
+		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.endPrepare(context);
 	}
 }
 *///?} else {

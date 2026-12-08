@@ -47,7 +47,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
 			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
 	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
-	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
+	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
 			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
 			"TurboEntityBlockDisplayStateMixin", "TurboEntityBlockDisplayCaptureMixin",
 			// 2026-12-03: the 26.2 Turbo CPU paths with the same Mojmap targets on 26.1 (entity visibility reuse, display cull, name memo,

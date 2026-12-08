@@ -41,9 +41,37 @@ public abstract class TurboEntityHeldMeshMixin {
 		}
 	}
 }
-//?} else {
+//?} else if >=26.1 && <26.2 {
+/*@Mixin(net.minecraft.client.renderer.feature.ItemFeatureRenderer.class)
+public abstract class TurboEntityHeldMeshMixin {
+
+	// record() leaves items with a glint or an outline to vanilla, so skipping the whole writer loses nothing
+	@org.spongepowered.asm.mixin.injection.Inject(method = "renderItem", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true,
+			require = 0)
+	private void velo$keepOnGpu(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers,
+			net.minecraft.client.renderer.OutlineBufferSource outlines, net.minecraft.client.renderer.SubmitNodeStorage.ItemSubmit submit,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if (net.veloclient.velo.client.modules.performance.GpuHeldMeshes.record(submit)) {
+			ci.cancel();
+		}
+	}
+}
+*///?} else if >=26.3 {
+/*@Mixin(net.minecraft.client.renderer.feature.ItemFeatureRenderer.class)
+public abstract class TurboEntityHeldMeshMixin {
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "prepareMainSubmit", at = @org.spongepowered.asm.mixin.injection.At("HEAD"),
+			cancellable = true, require = 0)
+	private void velo$keepOnGpu(net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit submit,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if (net.veloclient.velo.client.modules.performance.GpuHeldMeshes.record(submit)) {
+			ci.cancel();
+		}
+	}
+}
+*///?} else {
 /*@Mixin(targets = "net.minecraft.client.Minecraft")
 public abstract class TurboEntityHeldMeshMixin {
-	// 1.21.10, 1.21.11 and 26.2 only (VeloMixinPlugin skips it elsewhere).
+	// 1.21.10 and newer only (VeloMixinPlugin skips it elsewhere).
 }
 *///?}

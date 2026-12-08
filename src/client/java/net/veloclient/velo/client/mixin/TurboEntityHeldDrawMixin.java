@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Velo Turbo GPU item meshes, the drawing side: right after vanilla drew an item group (same phase, same targets), and
- * at the end of the feature pass for anything a group didn't draw. 26.2; 26.3 draws GPU entities only (VeloMixinPlugin).
+ * at the end of the feature pass for anything a group didn't draw.
  */
 //? if >=26.2 && <26.3 {
 /*@Mixin(net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer.class)
@@ -40,7 +40,7 @@ public abstract class TurboEntityHeldDrawMixin {
 	}
 }
 *///?} else if >=26.3 {
-/*// 26.3: vanilla hands each group the open pass (and the OIT stage); GPU entities draw into it. Held meshes stay CPU there.
+/*// 26.3: vanilla hands each group the open pass (and the OIT stage); GPU entities and held item meshes draw into it.
 @Mixin(net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer.class)
 public abstract class TurboEntityHeldDrawMixin {
 
@@ -49,6 +49,8 @@ public abstract class TurboEntityHeldDrawMixin {
 			com.mojang.renderpearl.api.commands.RenderPass pass, int index, java.util.List<?> submits, boolean translucent, CallbackInfo ci) {
 		if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.draw(context, stage, pass, submits, translucent);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuHeldMeshes.draw(context, stage, pass, submits);
 		}
 	}
 
@@ -56,6 +58,8 @@ public abstract class TurboEntityHeldDrawMixin {
 	private void velo$endModelMeshes(net.minecraft.client.renderer.feature.FeatureFrameContext context, CallbackInfo ci) {
 		if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.finish(context);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuHeldMeshes.finish(context);
 		}
 	}
 }
@@ -85,11 +89,13 @@ public abstract class TurboEntityHeldDrawMixin {
 	private void velo$drawSolidModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.flush(submitNodeStorage);
+		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.flushAll();
 	}
 
 	@org.spongepowered.asm.mixin.injection.Inject(method = "renderTranslucentFeatures", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
 	private void velo$drawTranslucentModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.flushAll();
 	}
 }
 *///?} else {
