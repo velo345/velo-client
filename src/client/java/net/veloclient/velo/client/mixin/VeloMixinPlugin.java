@@ -38,13 +38,13 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboHudStateAccessor", "TurboHudWholeMixin", "TurboHudCanvasMixin", "TurboHudVignetteMixin", "TurboSodiumParticleCullMixin",
 			"TurboSodiumParticleWriteMixin", "TurboEntityDisplayCullMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin",
 			"GpuCosmeticsMixin", "GpuCosmeticsLayerAccessor", "GpuCosmeticsSetupAccessor", "FenceBatchMixin", "FenceBatchFlipMixin",
-			"TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityBlockDisplayMixin",
+			"TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin", "TurboEntityBlockDisplayMixin",
 			// 2026-12-05: shader packs on Velo's Vulkan (Sodium 0.8.15): face codes and the pack's shadow pass, as on 26.1
 			"VeloFoliageSodiumMixin", "VeloFluidSodiumMixin", "VeloBlockRenderContextAccessor", "VeloShadowSodiumMixin", "VeloShadowTargetMixin",
 			// Velo Shaders' screen passes: the extended Globals block
 			"VeloShadersGlobalsMixin");
 	/** GPU entities on 1.21.10 (2026-12-03). */
-	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",
+	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
 			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
 	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
 	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin",

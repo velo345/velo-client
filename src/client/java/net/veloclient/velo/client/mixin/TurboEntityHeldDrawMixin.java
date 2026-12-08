@@ -68,6 +68,7 @@ public abstract class TurboEntityHeldDrawMixin {
 	private void velo$drawModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.flush();
+		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.flushAll();
 	}
 }
 //?} else if >=26.1 && <26.2 {

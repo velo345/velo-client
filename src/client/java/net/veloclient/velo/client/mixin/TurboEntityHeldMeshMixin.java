@@ -23,9 +23,27 @@ public abstract class TurboEntityHeldMeshMixin {
 		}
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.Minecraft")
+*///?} else if >=1.21.9 && <26.1 {
+@Mixin(net.minecraft.client.render.command.ItemCommandRenderer.class)
 public abstract class TurboEntityHeldMeshMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+
+	// the first of the two writer calls is the item itself, the second its glowing outline
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render", at = @org.spongepowered.asm.mixin.injection.At(
+			value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/client/render/item/ItemRenderer;renderItem(Lnet/minecraft/item/ItemDisplayContext;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;II[ILjava/util/List;Lnet/minecraft/client/render/RenderLayer;Lnet/minecraft/client/render/item/ItemRenderState$Glint;)V"),
+			require = 0)
+	private void velo$keepOnGpu(net.minecraft.item.ItemDisplayContext context, net.minecraft.client.util.math.MatrixStack matrices,
+			net.minecraft.client.render.VertexConsumerProvider consumers, int light, int overlay, int[] tints,
+			java.util.List<net.minecraft.client.render.model.BakedQuad> quads, net.minecraft.client.render.RenderLayer layer,
+			net.minecraft.client.render.item.ItemRenderState.Glint glint,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+		if (!net.veloclient.velo.client.modules.performance.GpuHeldMeshes.record(matrices.peek(), light, overlay, tints, quads, layer, glint)) {
+			original.call(context, matrices, consumers, light, overlay, tints, quads, layer, glint);
+		}
+	}
 }
-//?}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.Minecraft")
+public abstract class TurboEntityHeldMeshMixin {
+	// 1.21.10, 1.21.11 and 26.2 only (VeloMixinPlugin skips it elsewhere).
+}
+*///?}
