@@ -1,6 +1,6 @@
 {
  "title": "Velo 1.6.3.7: new Mods page, new setup, Vulkan and FPS work",
- "summary": "A big build. Switch mods while you play (LiveSwitch by urivo), add mods from Modrinth, and try a lot of new graphics work and cosmetics. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip.",
+ "summary": "A big build: a new profile page in the launcher, a new Mods page in game, and a lot of graphics work and cosmetics. Start at the top. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip.",
  "changes": [
   "New Mods page with LiveSwitch by urivo: switch mods on and off while playing, add them from Modrinth, edit other launcher profiles",
   "Every mod has an icon and its own page with description, gallery and versions",
@@ -22,6 +22,192 @@
   "Several modpacks can share one profile: each adds its mods without replacing anything"
  ],
  "test": [
+  {
+   "group": "Profile page",
+   "id": "v637-profilepage",
+   "title": "The new profile page",
+   "how": "Open a profile. Name in the banner on top, one bar with the tabs, folder, settings and Play. Resize the window small and big: anything cut off, overlapping or misaligned?"
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-folderplay",
+   "title": "Folder and Play buttons",
+   "how": "The folder button opens this profile's folder. Play starts this profile (not another one)."
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-lists",
+   "title": "List and grid view",
+   "how": "In Mods, Resource packs and Shaders switch between list and grid. Is your choice remembered after restarting the launcher? In the grid, hover a card: the description appears."
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-openpage",
+   "title": "Click opens a page, Back returns",
+   "how": "Click a mod, resource pack and shader (list and grid). The page opens; Back brings you to the same place with your search and scroll. Never an empty page."
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-modpage",
+   "title": "The mod page itself",
+   "how": "On a page try Description (pictures, headings), Gallery (click a picture, arrows), Versions (install an older one), Install/Update button and the Modrinth button."
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-updates",
+   "title": "Updates",
+   "how": "With an outdated mod: the small blue arrow on its row and 'Update all'. Hover shows the new version. Does everything stay aligned, and does the game start afterwards?"
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-toggle",
+   "title": "Switching and removing mods",
+   "how": "Switch mods off and on: they stay where they are until you reopen the page. Remove one with the bin. Does the game see the changes?"
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-select",
+   "title": "Selecting several",
+   "how": "Tick several boxes (or shift-click), then enable, disable and delete from the bar at the bottom. Ctrl+A, Escape and Delete too."
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-versions",
+   "title": "Version button",
+   "how": "Click a mod's version and pick another one. Hover shows the full version name."
+  },
+  {
+   "group": "Profile page",
+   "id": "v637-addcolumn",
+   "title": "Adding from the right",
+   "how": "Search in the right column, open a result's page, add it. Required libraries come along? Also drop a .jar or .zip onto the box."
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-profilesettings",
+   "title": "Opening and closing",
+   "how": "Press the settings button next to Play: smooth in and out? Does Esc, the X and a click outside close it?"
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-settingsgeneral",
+   "title": "General",
+   "how": "Rename and change the icon, change Minecraft version, change Fabric Loader / Fabric API, open folder and logs."
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-settingsshare",
+   "title": "Share, export, duplicate, delete",
+   "how": "Share code, export .zip and import it again, duplicate, then delete the copy."
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-settingsgame",
+   "title": "Game tab",
+   "how": "Vulkan/OpenGL, performance mods and Distant Horizons switches. Close and reopen: still the same? Do the mods appear in the Mods tab?"
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-settingsmemory",
+   "title": "Memory & Java",
+   "how": "Automatic off, move both sliders, add a Java argument, close, reopen: kept? Does the game start?"
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-sandbox",
+   "title": "Sandbox (off by default)",
+   "how": "Game tab: switch Sandbox on and start the game. Worlds, servers, screenshots and mods still work? Say your system - Windows and macOS are untested."
+  },
+  {
+   "group": "Profile settings",
+   "id": "v637-doctor",
+   "title": "Doctor",
+   "how": "Open Doctor from settings. If it finds something, use the fix. Can you get back to the Mods tab?"
+  },
+  {
+   "group": "Worlds, datapacks, schematics",
+   "id": "v637-worlds",
+   "title": "Worlds",
+   "how": "Search, open a world's folder, import a world (folder and .zip, also by dropping it), delete a copy."
+  },
+  {
+   "group": "Worlds, datapacks, schematics",
+   "id": "v637-datapacks",
+   "title": "Datapacks",
+   "how": "Click a world, add a datapack from the right and by dropping a .zip, remove one. Is it in that world in game? Back goes to the worlds."
+  },
+  {
+   "group": "Worlds, datapacks, schematics",
+   "id": "v637-schematics",
+   "title": "My schematics",
+   "how": "Do the pictures look like your builds (.veloschem, .litematic, .schem)? Add a file by button and by dropping it, delete one."
+  },
+  {
+   "group": "Worlds, datapacks, schematics",
+   "id": "v637-community",
+   "title": "Community and PhantomMarket",
+   "how": "Community: open a build's page, press Add, load it in game (Redstone Mode, Ctrl+L). PhantomMarket: Get, download there, 'Import download'."
+  },
+  {
+   "group": "Modpacks",
+   "id": "v637-modpacks",
+   "title": "Browse and open",
+   "how": "The tab shows packs right away. Search, change the sort, 'Load more', click a pack for its page, Back keeps your search."
+  },
+  {
+   "group": "Modpacks",
+   "id": "v637-twopacks",
+   "title": "Two packs in one profile",
+   "how": "Add a pack, then a second one. Both sets of mods there, nothing doubled, your configs unchanged, and the game starts?"
+  },
+  {
+   "group": "Modpacks",
+   "id": "v637-mrpack",
+   "title": "Import a .mrpack",
+   "how": "Use 'Import .mrpack' and also drop a .mrpack onto the tab. A pack for another Minecraft version should warn you first."
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-setup",
+   "title": "New Windows setup (Windows only)",
+   "how": "Get the Windows installer with /tester in Discord and run it. New dark setup window? Install, start the launcher, profiles still there?"
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-dropdowns",
+   "title": "Dropdowns",
+   "how": "Open dropdowns around the launcher (settings, voice chat, version pickers). Rows fill the list, the picked one is marked, nothing see-through or cut off?"
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-launchersettings",
+   "title": "Launcher settings",
+   "how": "Memory & performance no longer lists every profile. Change RAM mode and garbage collector: saved?"
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-packs",
+   "title": "Pack updates",
+   "how": "Update resource packs and shader packs from the profile page. Only versions for that Minecraft version should be offered."
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-memory",
+   "title": "Java memory setting",
+   "how": "If you have JAVA_TOOL_OPTIONS or _JAVA_OPTIONS set system-wide, does the game start now?"
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-scroll",
+   "title": "Scrolling and small windows",
+   "how": "Scroll long pages and open pop-ups in a small window. Anything cut off or jumping?"
+  },
+  {
+   "group": "Launcher",
+   "id": "v637-voice",
+   "title": "Voice chat settings",
+   "how": "Pick devices, try the microphone test, noise and echo options. Talk in a party: hum, echo or cut-off words?"
+  },
   {
    "group": "New Mods page (LiveSwitch by urivo)",
    "id": "v637-mods-open",
@@ -57,78 +243,6 @@
    "id": "v637-mods-multi",
    "title": "Select several mods",
    "how": "Tick several mods and switch them off or remove them in one go. Removed mods are moved to the profile's backups folder: check nothing else is missing."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-setup",
-   "title": "New Windows setup (Windows only)",
-   "how": "Get the Windows installer with /tester in Discord and run it. Do you see the new dark setup window? Install, start the launcher, check your profiles are still there."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-profilepage",
-   "title": "New profile page",
-   "how": "Open a profile. In Mods, Resource packs and Shaders: switch between list and grid (is it remembered?), search your list, click a row or card for its page and press Back, tick several and use the bar at the bottom, switch a mod off (it should stay where it is), add from the right, drop a file in. If something has an update: the small blue arrow, and 'Update all'. Anything cut off or misaligned?"
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-profilesettings",
-   "title": "New profile settings window",
-   "how": "Press the settings button next to Play. Is the opening and closing smooth, does Esc close it? Change the Minecraft version and Fabric Loader, memory, Java arguments, graphics, performance mods and sandbox, close, reopen: is everything kept? Open the Doctor from here. Also try rename, share, export, duplicate (and delete on a copy)."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-worlds",
-   "title": "Worlds and datapacks",
-   "how": "Worlds tab: search, open a world's folder, delete a copy, import one. Datapacks tab: click a world, add a datapack from the right (or drop a .zip), check it is in that world in game."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-schematics",
-   "title": "Schematics",
-   "how": "Schematics tab. Do the pictures under My schematics look like your builds? Under Community open one, add it and load it in game. Try PhantomMarket and dropping a file in."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-modpacks",
-   "title": "Modpacks",
-   "how": "The Modpacks tab shows packs right away. Add one, then add a second one to the same profile: are both sets of mods there, nothing doubled, your configs unchanged, and does the game start? Also 'Import .mrpack' and dropping a .mrpack onto the tab. Click a pack to see its page."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-dropdowns",
-   "title": "Dropdowns",
-   "how": "Open dropdowns around the launcher (settings, voice chat, version pickers, modpack sort). Do the rows fill the list and does the picked one show? Anything see-through or cut off?"
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-sandbox",
-   "title": "Sandbox switch (off by default)",
-   "how": "Open a profile, press the settings button next to Play, go to Graphics and switch Sandbox on, then start the game. Do worlds, servers, screenshots and mods still work? Tell us your system. Windows and macOS are untested."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-packs",
-   "title": "Pack updates",
-   "how": "Update resource packs and shader packs from the profile page. Only versions for that Minecraft version should be offered."
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-memory",
-   "title": "Java memory setting",
-   "how": "If you have a system-wide Java memory setting (JAVA_TOOL_OPTIONS or _JAVA_OPTIONS), does the game start now?"
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-scroll",
-   "title": "Scrolling and settings windows",
-   "how": "Scroll long pages in the launcher and open the profile settings and a Doctor pop-up in a small window. Anything cut off or jumping?"
-  },
-  {
-   "group": "Installer and launcher",
-   "id": "v637-voice",
-   "title": "Voice chat settings",
-   "how": "In launcher settings open Voice chat: pick devices, try the microphone test, noise and echo options. Then talk in a party: any hum, echo or cut-off words?"
   },
   {
    "group": "Graphics and FPS",
