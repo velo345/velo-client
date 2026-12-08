@@ -7,6 +7,7 @@
   "New setup window for the Windows tester launcher",
   "Compact profile page with tabs and a list/grid switch, and one clean settings window per profile",
   "Optional game sandbox per profile (off by default)",
+  "Rebuilt Worlds, Datapacks, Schematics (with previews and community builds) and Modpacks tabs",
   "1.21.11 runs on Velo's Vulkan by default; 26.2 and 26.3 default to Vulkan on dedicated cards",
   "FPS: particles, held items and entities on the graphics card, hidden terrain left out",
   "Faster resource pack loading",
@@ -64,13 +65,31 @@
    "group": "Installer and launcher",
    "id": "v637-profilepage",
    "title": "New profile page",
-   "how": "Open a profile: tabs under the header with settings and Play at their end. Switch the mods between list and grid (it should be remembered). In the grid, click a card for its page, and hover it for the check box to select several. If mods have updates: one 'Update all' button and an 'Update' button per mod; hover to see the version."
+   "how": "Open a profile. In Mods, Resource packs and Shaders: the chips at the top (all / updates / off), search your own list, switch between list and grid, hover a row or card for its check box, add from the right, drop a file in. Do updates work (one button, or per mod)? Anything confusing?"
   },
   {
    "group": "Installer and launcher",
    "id": "v637-profilesettings",
    "title": "New profile settings window",
    "how": "Press the settings button next to Play. Change the Minecraft version and Fabric Loader (now in here), memory, Java arguments, graphics, performance mods and sandbox, close, reopen: is everything kept? Open the Doctor from here. Also try rename, share, export, duplicate (and delete on a copy)."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-worlds",
+   "title": "Worlds and datapacks",
+   "how": "Open a profile's Worlds tab: search, open a world's folder, delete a copy, import one. In Datapacks pick a world on the left and add a datapack from the right: is it in that world in game?"
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-schematics",
+   "title": "Schematics",
+   "how": "Open the Schematics tab. My schematics should show pictures of your Velo, Litematica and WorldEdit files (do they look like the build?). Under Community press Add on one and load it in game. Try PhantomMarket too."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-modpacks",
+   "title": "Modpacks",
+   "how": "The Modpacks tab shows packs right away. Search and sort. Apply one on a fresh profile."
   },
   {
    "group": "Installer and launcher",

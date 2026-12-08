@@ -145,7 +145,7 @@ fn add_row(ui: &mut Ui, add: &Rc<AddPanel>, hit: &SearchHit) -> NodeId {
     let progress = ui.progress_bar(0.0);
     ui.set_pref_width(progress, 70.0);
     ui.set_shown(progress, false);
-    let install = widgets::button(ui, "Add", &["primary-button", "button-sm"]);
+    let install = widgets::button(ui, "Add", &["glass-button", "button-sm"]);
     let world = add.world.borrow().clone();
     ui.set_disable(install, world.is_none());
     let dir = world.map(|w| datapacks_dir(&add.instance, &w));
@@ -196,14 +196,8 @@ fn add_row(ui: &mut Ui, add: &Rc<AddPanel>, hit: &SearchHit) -> NodeId {
 }
 
 fn add_panel(ui: &mut Ui, instance: &Instance, installed: Done) -> (NodeId, Rc<AddPanel>) {
-    let mc = data::version_of(instance).to_string();
-    let title = widgets::label(ui, "Add datapacks", &["panel-title"]);
-    let source = widgets::label(ui, &format!("MODRINTH \u{b7} {mc}"), &["home-card-note"]);
-    let push = widgets::hspacer(ui);
-    let head = ui.hbox(0.0, &[title, push, source]);
-    ui.set_alignment(head, Pos::BaselineLeft);
     let search = ui.text_field("");
-    ui.set_prompt_text(search, &format!("Search datapacks for {mc}"));
+    ui.set_prompt_text(search, "Add datapacks from Modrinth");
     ui.add_class(search, "topbar-search-field");
     let hint = widgets::label(ui, "", &["t-muted"]);
     ui.set_wrap_text(hint, true);
@@ -214,16 +208,16 @@ fn add_panel(ui: &mut Ui, instance: &Instance, installed: Done) -> (NodeId, Rc<A
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
     let add = Rc::new(AddPanel { instance: instance.clone(), results, search, hint, generation: Cell::new(0), world: RefCell::new(None), installed });
-    let debounce = ui.pause_transition(380.0);
+    let debounce = ui.pause_transition(220.0);
     {
         let a = add.clone();
         ui.set_on_finished(debounce, move |ui| load_add(ui, &a));
         ui.listen(search, Prop::Text, move |ui, _| ui.play_from_start(debounce));
     }
-    let panel = ui.vbox(12.0, &[head, search, hint, scroll]);
+    let panel = ui.vbox(10.0, &[search, hint, scroll]);
     ui.add_classes(panel, &["profile-section-panel", "add-panel"]);
-    ui.set_padding(panel, (18.0, 16.0, 16.0, 16.0));
-    ui.set_min_width(panel, 340.0);
+    ui.set_padding(panel, (24.0, 14.0, 14.0, 14.0));
+    ui.set_min_width(panel, 330.0);
     ui.set_pref_width(panel, 364.0);
     ui.set_max_width(panel, 364.0);
     glass::install(ui, panel, 24.0);
@@ -235,17 +229,11 @@ fn set_world(ui: &mut Ui, tab: &Rc<Tab>, world: Option<WorldInfo>) {
     let add = tab.add.borrow().clone();
     let Some(add) = add else { return };
     ui.set_text(add.hint, &match &world {
-        None => "Pick a world on the left - datapacks are installed per world.".to_string(),
-        Some(w) => format!("Installs into {}", w.level_name),
+        None => "Datapacks are installed per world.".to_string(),
+        Some(w) => format!("Installs into {}", super::worlds_tab::plain_name(&w.level_name)),
     });
     *add.world.borrow_mut() = world;
     load_add(ui, &add);
-}
-
-fn show_world_picker(ui: &mut Ui, tab: &Rc<Tab>) {
-    set_world(ui, tab, None);
-    let view = world_picker(ui, tab);
-    ui.rebuild(tab.container, &[view]);
 }
 
 fn show_manage(ui: &mut Ui, tab: &Rc<Tab>) {
@@ -256,56 +244,68 @@ fn show_manage(ui: &mut Ui, tab: &Rc<Tab>) {
     super::keep_scroll(ui, tab.container, view);
 }
 
+fn show_world_picker(ui: &mut Ui, tab: &Rc<Tab>) {
+    set_world(ui, tab, None);
+    let view = world_picker(ui, tab);
+    ui.rebuild(tab.container, &[view]);
+}
+
+/// The worlds as cards (like the Worlds tab); a click opens that world's datapacks.
 fn world_picker(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
-    let intro = message_label(ui, "Pick a world to manage its datapacks.");
+    let title = widgets::label(ui, "Pick a world", &["panel-title"]);
     let saves = velo_core::instance::paths::saves_dir(&crate::app::app().env, data::id_of(&tab.instance));
     let worlds = scanner::list(&saves);
-    let grid = ui.flow(14.0, 14.0, &[]);
+    let list = ui.vbox(0.0, &[]);
     if worlds.is_empty() {
-        let none = message_label(ui, "No worlds yet - play this profile singleplayer at least once first.");
-        ui.add(grid, none);
+        let none = widgets::label(ui, "No worlds yet. Play this profile in singleplayer once, then add datapacks here.", &["empty-state"]);
+        ui.set_wrap_text(none, true);
+        ui.add(list, none);
+    } else {
+        let flow = super::packs::card_flow(ui, list, 280.0);
+        ui.add(list, flow);
+        for world in worlds {
+            let icon = world_icon(ui, &world);
+            let name = widgets::label(ui, &super::worlds_tab::plain_name(&world.level_name), &["mod-card-title"]);
+            ui.set_min_width(name, 0.0);
+            ui.set_text_overrun(name, Overrun::Ellipsis);
+            let dir = datapacks_dir(&tab.instance, &world);
+            let packs = std::fs::read_dir(&dir).map_or(0, |d| d.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".zip")).count());
+            let under = widgets::label(ui, &format!("{}  \u{b7}  {packs} datapack{}", super::worlds_tab::describe(&world), if packs == 1 { "" } else { "s" }), &["mod-stat"]);
+            let text = ui.vbox(5.0, &[name, under]);
+            ui.set_alignment(text, Pos::CenterLeft);
+            ui.set_min_width(text, 0.0);
+            ui.set_hgrow(text, Priority::Always);
+            let chevron = icons::icon_width(ui, "chevron-right", 15.0, Rgba::web("#8F8B93"), 2.4);
+            let card = ui.hbox(14.0, &[icon, text, chevron]);
+            ui.set_alignment(card, Pos::CenterLeft);
+            ui.add_class(card, "mod-card");
+            ui.set_style(card, "-fx-padding: 12; -fx-cursor: hand;");
+            ui.add(flow, card);
+            let t = tab.clone();
+            ui.on_mouse_clicked(card, move |ui, _| {
+                *t.world.borrow_mut() = Some(world.clone());
+                show_manage(ui, &t);
+            });
+        }
     }
-    for world in worlds {
-        let icon = world_icon(ui, &world);
-        ui.set_pref_size(icon, 64.0, 64.0);
-        let name = ui.label(&world.level_name);
-        ui.set_font(name, FontSpec::new("Geist", 13.0).weight(700));
-        ui.set_text_fill(name, text_color());
-        ui.set_wrap_text(name, true);
-        ui.set_max_width(name, 150.0);
-        let mode = widgets::label(ui, &format!("{}{}", world.gamemode.display_name(), if world.hardcore { " (Hardcore)" } else { "" }), &["version-tag"]);
-        ui.set_text_fill(mode, text_color());
-        let card = ui.vbox(8.0, &[icon, name, mode]);
-        ui.add_class(card, "search-card");
-        ui.set_pref_width(card, 170.0);
-        ui.set_alignment(card, Pos::TopCenter);
-        ui.set_cursor(card, Cursor::Hand);
-        let t = tab.clone();
-        ui.on_mouse_clicked(card, move |ui, _| {
-            *t.world.borrow_mut() = Some(world.clone());
-            show_manage(ui, &t);
-        });
-        ui.add(grid, card);
-    }
-    let scroll = ui.scroll_pane(Some(grid));
+    let scroll = ui.scroll_pane(Some(list));
     ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    ui.vbox(14.0, &[intro, scroll])
+    ui.vbox(12.0, &[title, scroll])
 }
 
 fn manage_view(ui: &mut Ui, tab: &Rc<Tab>, world: &WorldInfo) -> NodeId {
     let back = {
         let t = tab.clone();
-        kit::back_button(ui, "other worlds", Some(Rc::new(move |ui| show_world_picker(ui, &t))))
+        kit::back_button(ui, "worlds", Some(Rc::new(move |ui| show_world_picker(ui, &t))))
     };
-    let heading = ui.label(&world.level_name);
-    ui.set_font(heading, FontSpec::new("Geist", 15.0).weight(700));
-    ui.set_text_fill(heading, text_color());
-    let header = ui.hbox(10.0, &[back, heading]);
-    ui.set_alignment(header, Pos::CenterLeft);
+    let heading = widgets::label(ui, &super::worlds_tab::plain_name(&world.level_name), &["panel-title"]);
+    ui.set_min_width(heading, 0.0);
+    ui.set_text_overrun(heading, Overrun::Ellipsis);
     let dir = datapacks_dir(&tab.instance, world);
-    let add = widgets::button(ui, "Add from file...", &["glass-button"]);
+    let add = widgets::button(ui, "Add file", &["glass-button", "button-sm"]);
     {
         let (t, dir) = (tab.clone(), dir.clone());
         ui.on_action(add, move |ui, _| {
@@ -326,7 +326,7 @@ fn manage_view(ui: &mut Ui, tab: &Rc<Tab>, world: &WorldInfo) -> NodeId {
             });
         });
     }
-    let open = widgets::button(ui, "Open folder", &["glass-button"]);
+    let open = widgets::button(ui, "Folder", &["glass-button", "button-sm"]);
     {
         let dir = dir.clone();
         ui.on_action(open, move |ui, _| {
@@ -336,14 +336,43 @@ fn manage_view(ui: &mut Ui, tab: &Rc<Tab>, world: &WorldInfo) -> NodeId {
             }
         });
     }
-    let actions = ui.hbox(8.0, &[add, open]);
+    let push = widgets::hspacer(ui);
+    ui.set_min_width(add, USE_PREF_SIZE);
+    ui.set_min_width(open, USE_PREF_SIZE);
+    let header = ui.hbox(8.0, &[back, heading, push, add, open]);
+    ui.set_alignment(header, Pos::CenterLeft);
     let list = ui.vbox(8.0, &[]);
     installed_list(ui, tab, list, &dir);
+    // .zip files dropped anywhere on the world's page go into it
+    ui.on_drag_over(tab.container, |_, e| {
+        if !e.files.is_empty() {
+            e.accept_transfer();
+        }
+        e.consume();
+    });
+    {
+        let (t, dir) = (tab.clone(), dir.clone());
+        ui.on_drag_dropped(tab.container, move |ui, e| {
+            let files: Vec<PathBuf> = e.files.iter().filter(|f| f.to_string_lossy().to_lowercase().ends_with(".zip")).cloned().collect();
+            e.set_drop_completed(!files.is_empty());
+            e.consume();
+            if t.world.borrow().is_none() || files.is_empty() {
+                return;
+            }
+            for file in &files {
+                let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(file, dir.join(&name)).map(|_| ())) {
+                    kit::inform(ui, AlertType::Error, &format!("Failed to add {name}"), None, &e.to_string());
+                }
+            }
+            show_manage(ui, &t);
+        });
+    }
     let scroll = ui.scroll_pane(Some(list));
     ui.set_fit_to_width(scroll, true);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    ui.vbox(14.0, &[header, actions, scroll])
+    ui.vbox(10.0, &[header, scroll])
 }
 
 fn installed_list(ui: &mut Ui, tab: &Rc<Tab>, list: NodeId, dir: &Path) {
@@ -359,7 +388,7 @@ fn installed_list(ui: &mut Ui, tab: &Rc<Tab>, list: NodeId, dir: &Path) {
     };
     files.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
     if files.is_empty() {
-        let m = message_label(ui, "No datapacks in this world yet - add one above.");
+        let m = message_label(ui, "No datapacks in this world yet - add one from the right.");
         ui.add(list, m);
         return;
     }
@@ -456,7 +485,6 @@ fn show_detail(ui: &mut Ui, tab: &Rc<Tab>, project_id: String) {
 
 pub fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     let container = ui.stack(&[]);
-    ui.set_padding(container, (14.0, 4.0, 4.0, 4.0));
     let tab = Rc::new(Tab { instance: instance.clone(), container, world: RefCell::new(None), add: RefCell::new(None) });
     let installed: Done = {
         let t = tab.clone();
@@ -468,7 +496,7 @@ pub fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     let main = ui.vbox(0.0, &[container]);
     ui.set_vgrow(container, Priority::Always);
     ui.add_class(main, "profile-section-panel");
-    ui.set_padding(main, 16.0);
+    ui.set_padding(main, 14.0);
     glass::install(ui, main, 24.0);
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);

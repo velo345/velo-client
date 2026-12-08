@@ -1,481 +1,498 @@
-//! `ui/SchematicsTabView`: local Litematica / WorldEdit schematics, matched on PhantomMarket, and browsing the site.
+//! The profile's schematics as picture cards, in three places: the files in this profile (Velo, Litematica, WorldEdit),
+//! what players shared on Velo, and PhantomMarket's catalogue.
 
 use super::install::{self, InstallPlan, Refresh};
-use super::packs::{format_count, icon_view, text_color};
-use super::worlds_tab::message_label;
+use super::packs::{card_flow, format_count};
+use super::schem_preview;
 use crate::screens::kit;
 use crate::{data, widgets};
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use velo_core::data::installed_assets::{self, Kind};
-use velo_core::instance::Instance;
+use velo_core::instance::{paths, Instance};
 use velo_core::modrinth;
-use velo_core::schematic::{self, SchematicMatch, SearchHit};
+use velo_core::schematic::{self, SearchHit, Shared};
+use velo_system::server::Server;
 use velo_ui::prelude::*;
 
+const CARD_MIN: f64 = 250.0;
+const PICTURE: f64 = 150.0;
+const LITEMATICA: &str = "bEpr0Arc";
+
 #[derive(Clone, Copy, PartialEq)]
-enum Format {
-    Litematica,
-    WorldEdit,
-}
-
-impl Format {
-    fn label(self) -> &'static str {
-        match self {
-            Format::Litematica => "Litematica",
-            Format::WorldEdit => "WorldEdit",
-        }
-    }
-
-    fn extension(self) -> &'static str {
-        match self {
-            Format::Litematica => ".litematic",
-            Format::WorldEdit => ".schem",
-        }
-    }
-
-    fn project(self) -> &'static str {
-        match self {
-            Format::Litematica => "bEpr0Arc",
-            Format::WorldEdit => "1u6JkXh5",
-        }
-    }
-
-    fn folder(self, instance_id: &str) -> PathBuf {
-        let env = &crate::app::app().env;
-        match self {
-            Format::Litematica => velo_core::instance::paths::schematics_litematica_dir(env, instance_id),
-            Format::WorldEdit => velo_core::instance::paths::schematics_world_edit_dir(env, instance_id),
-        }
-    }
+enum View {
+    Mine,
+    Community,
+    Market,
 }
 
 struct Tab {
     instance: Instance,
-    container: NodeId,
     host: NodeId,
-    selected: Cell<Format>,
-    attempted: RefCell<HashSet<String>>,
+    view: Cell<View>,
+    /// the cards of the open view
+    list: NodeId,
+    note: NodeId,
+    search: NodeId,
+    generation: Cell<u64>,
 }
 
-fn installed(instance: &Instance, format: Format) -> bool {
-    installed_assets::load_all(&crate::app::app().env, data::id_of(instance), Kind::Mod).iter().any(|a| a.project_id.as_deref() == Some(format.project()))
+thread_local! {
+    /// Drawn pictures by file and date: drawing a big build again on every visit would be waste.
+    static PICTURES: RefCell<HashMap<(PathBuf, u64), Option<Image>>> = RefCell::default();
 }
 
-fn show_local(ui: &mut Ui, tab: &Rc<Tab>) {
-    let view = local_view(ui, tab);
-    super::keep_scroll(ui, tab.container, view);
+fn folders(instance: &Instance) -> [(PathBuf, &'static str, &'static str); 3] {
+    let env = &crate::app::app().env;
+    let id = data::id_of(instance);
+    let litematica = paths::schematics_litematica_dir(env, id);
+    [
+        (litematica.join("velo"), ".veloschem", "Velo"),
+        (litematica, ".litematic", "Litematica"),
+        (paths::schematics_world_edit_dir(env, id), ".schem", "WorldEdit"),
+    ]
 }
 
-fn show_browse(ui: &mut Ui, tab: &Rc<Tab>) {
-    let view = browse_view(ui, tab);
-    super::keep_scroll(ui, tab.container, view);
-}
-
-fn local_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
-    let format_row = ui.hbox(6.0, &[]);
-    ui.set_alignment(format_row, Pos::CenterLeft);
-    for format in [Format::Litematica, Format::WorldEdit] {
-        let toggle = widgets::button(ui, format.label(), &["button-compact"]);
-        if format == tab.selected.get() {
-            ui.add_class(toggle, "title-menu-button-primary");
-        }
-        let t = tab.clone();
-        ui.on_action(toggle, move |ui, _| {
-            t.selected.set(format);
-            show_local(ui, &t);
-        });
-        ui.add(format_row, toggle);
-    }
-    let root = ui.vbox(14.0, &[format_row]);
-    let format = tab.selected.get();
-    if !installed(&tab.instance, format) {
-        let banner = dependency_banner(ui, tab, format);
-        ui.add(root, banner);
-    }
-    let folder = format.folder(data::id_of(&tab.instance));
-    let list = ui.vbox(8.0, &[]);
-    let add = ui.button("Add from file...");
-    {
-        let (t, folder) = (tab.clone(), folder.clone());
-        ui.on_action(add, move |ui, _| {
-            let chooser = FileChooser::new("Choose schematic files to add").filter(&format!("{} files", format.label()), &[&format!("*{}", format.extension())]);
-            let (t, folder) = (t.clone(), folder.clone());
-            ui.show_open_multiple_dialog(chooser, move |ui, files| {
-                if files.is_empty() {
-                    return;
-                }
-                for file in &files {
-                    copy_in(ui, file, &folder, "Failed to add ");
-                }
-                refresh_list(ui, &t, list, format, &folder);
-            });
-        });
-    }
-    let open = ui.button("Open folder");
-    {
-        let folder = folder.clone();
-        ui.on_action(open, move |ui, _| {
-            if let Err(e) = std::fs::create_dir_all(&folder).and_then(|()| velo_system::open::open(&folder.to_string_lossy())) {
-                kit::inform(ui, AlertType::Error, "Couldn't open folder", Some("Couldn't open folder"), &e.to_string());
+/// Every schematic in the profile, newest first.
+fn files(instance: &Instance) -> Vec<(PathBuf, &'static str)> {
+    let mut found: Vec<(PathBuf, &'static str, std::time::SystemTime)> = Vec::new();
+    for (folder, extension, kind) in folders(instance) {
+        let Ok(dir) = std::fs::read_dir(folder) else { continue };
+        for entry in dir.flatten() {
+            let path = entry.path();
+            if path.is_file() && entry.file_name().to_string_lossy().to_lowercase().ends_with(extension) {
+                let when = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                found.push((path, kind, when));
             }
-        });
-    }
-    let browse = widgets::button(ui, "Browse online", &["title-menu-button", "title-menu-button-primary", "button-compact"]);
-    {
-        let t = tab.clone();
-        ui.on_action(browse, move |ui, _| show_browse(ui, &t));
-    }
-    let actions = ui.hbox(8.0, &[add, open, browse]);
-    let scroll = ui.scroll_pane(Some(list));
-    ui.set_fit_to_width(scroll, true);
-    ui.add_class(scroll, "scroll-pane");
-    ui.set_vgrow(scroll, Priority::Always);
-    ui.add_all(root, &[actions, scroll]);
-    refresh_list(ui, tab, list, format, &folder);
-    root
-}
-
-/// `failure` ends with a space when the file name follows ("Failed to add x"); "Import failed" stands alone.
-fn copy_in(ui: &mut Ui, file: &Path, folder: &Path, failure: &str) {
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if let Err(e) = std::fs::create_dir_all(folder).and_then(|()| std::fs::copy(file, folder.join(&name)).map(|_| ())) {
-        let title = if failure.ends_with(' ') { format!("{failure}{name}") } else { failure.to_string() };
-        kit::inform(ui, AlertType::Error, &title, Some(&title), &e.to_string());
-    }
-}
-
-fn refresh_list(ui: &mut Ui, tab: &Rc<Tab>, list: NodeId, format: Format, folder: &Path) {
-    if !ui.exists(list) {
-        return;
-    }
-    ui.rebuild(list, &[]);
-    let _ = std::fs::create_dir_all(folder);
-    let mut files: Vec<PathBuf> = match std::fs::read_dir(folder) {
-        Ok(d) => d
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file() && p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(format.extension())))
-            .collect(),
-        Err(e) => {
-            let l = message_label(ui, &format!("Couldn't read folder: {e}"));
-            ui.add(list, l);
-            return;
-        }
-    };
-    files.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
-    if files.is_empty() {
-        let empty = widgets::label(ui, &format!("No {} schematics here yet - add a file, or browse online below.", format.label()), &["section-subtitle"]);
-        ui.set_text_fill(empty, text_color());
-        ui.add(list, empty);
-        return;
-    }
-    let matches = schematic::load(folder);
-    for file in files {
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let found = matches.entries.get(&name).cloned();
-        let row = file_row(ui, tab, list, format, folder, &file, found.clone());
-        ui.add(list, row);
-        if found.is_none() && !crate::app::app().tour && tab.attempted.borrow_mut().insert(name.clone()) {
-            identify_async(ui, tab, list, format, folder.to_path_buf(), name);
         }
     }
+    found.sort_by(|a, b| b.2.cmp(&a.2));
+    found.into_iter().map(|(p, k, _)| (p, k)).collect()
 }
 
-/// Best-effort, once per filename: a network failure is left uncached so it is tried again next time.
-fn identify_async(ui: &mut Ui, tab: &Rc<Tab>, list: NodeId, format: Format, folder: PathBuf, name: String) {
-    let (t, dir) = (tab.clone(), folder.clone());
+fn size_of(file: &Path) -> String {
+    let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
+    if bytes >= 1024 * 1024 {
+        format!("{} MB", velo_core::files::java_fixed(bytes as f64 / (1024.0 * 1024.0), 1))
+    } else {
+        format!("{} KB", velo_core::files::java_fixed((bytes as f64 / 1024.0).max(1.0), 0))
+    }
+}
+
+/// A card: the picture, the name, one line under it, and its buttons. Returns the card and the picture's view.
+fn tile(ui: &mut Ui, title: &str, line: &str, actions: &[NodeId]) -> (NodeId, NodeId) {
+    let picture = ui.image_view(None);
+    ui.set_preserve_ratio(picture, true);
+    ui.set_fit_height(picture, PICTURE - 10.0);
+    ui.set_fit_width(picture, CARD_MIN - 30.0);
+    let glyph = icons::icon(ui, "cube", 34.0, Rgba::web("#5d5963"));
+    let frame = ui.stack(&[glyph, picture]);
+    ui.add_class(frame, "schem-picture");
+    ui.set_min_height(frame, PICTURE);
+    ui.set_pref_height(frame, PICTURE);
+    ui.set_max_height(frame, PICTURE);
+    let name = widgets::label(ui, title, &["mod-card-title"]);
+    ui.set_min_width(name, 0.0);
+    ui.set_text_overrun(name, Overrun::Ellipsis);
+    let under = widgets::label(ui, line, &["mod-stat"]);
+    ui.set_min_width(under, 0.0);
+    ui.set_text_overrun(under, Overrun::Ellipsis);
+    let text = ui.vbox(2.0, &[name, under]);
+    ui.set_min_width(text, 0.0);
+    ui.set_hgrow(text, Priority::Always);
+    let foot = ui.hbox(6.0, &[text]);
+    ui.add_all(foot, actions);
+    ui.set_alignment(foot, Pos::CenterLeft);
+    let card = ui.vbox(10.0, &[frame, foot]);
+    ui.add_class(card, "mod-card");
+    ui.set_style(card, "-fx-padding: 10;");
+    (card, picture)
+}
+
+fn empty(ui: &mut Ui, tab: &Tab, text: &str) {
+    let label = widgets::label(ui, text, &["empty-state"]);
+    ui.set_wrap_text(label, true);
+    ui.rebuild(tab.list, &[label]);
+}
+
+fn show(ui: &mut Ui, tab: &Rc<Tab>) {
+    tab.generation.set(tab.generation.get() + 1);
+    match tab.view.get() {
+        View::Mine => show_mine(ui, tab),
+        View::Community => show_community(ui, tab),
+        View::Market => show_market(ui, tab),
+    }
+}
+
+// ---- this profile's files ----
+
+fn show_mine(ui: &mut Ui, tab: &Rc<Tab>) {
+    ui.rebuild(tab.note, &[]);
+    let needle = ui.get_text(tab.search).trim().to_lowercase();
+    let all = files(&tab.instance);
+    let litematics = all.iter().any(|(_, kind)| *kind == "Litematica");
+    let has_litematica = installed_assets::load_all(&crate::app::app().env, data::id_of(&tab.instance), Kind::Mod).iter().any(|a| a.project_id.as_deref() == Some(LITEMATICA));
+    if litematics && !has_litematica {
+        let banner = litematica_banner(ui, tab);
+        ui.add(tab.note, banner);
+    }
+    let shown: Vec<_> = all.into_iter().filter(|(f, _)| needle.is_empty() || f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&needle))).collect();
+    if shown.is_empty() {
+        empty(
+            ui,
+            tab,
+            if needle.is_empty() {
+                "No schematics yet. Save one in Redstone Mode, add a file, or get one from Community."
+            } else {
+                "Nothing with that name."
+            },
+        );
+        return;
+    }
+    let flow = card_flow(ui, tab.list, CARD_MIN);
+    ui.rebuild(tab.list, &[flow]);
+    for (file, kind) in shown {
+        let title = file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let glyph = icons::icon(ui, "trash", 15.0, Rgba::web("#A9A9B3"));
+        let remove = ui.button("");
+        ui.set_graphic(remove, Some(glyph));
+        ui.add_classes(remove, &["icon-button", "icon-button-flat", "row-remove"]);
+        widgets::tooltip(ui, remove, "Delete");
+        {
+            let (tab, file, title) = (tab.clone(), file.clone(), title.clone());
+            ui.on_action(remove, move |ui, _| confirm_delete(ui, &tab, &file, &title));
+        }
+        let (card, picture) = tile(ui, &title, &format!("{kind}  \u{b7}  {}", size_of(&file)), &[remove]);
+        ui.add(flow, card);
+        draw_into(ui, picture, file);
+    }
+}
+
+fn draw_into(ui: &mut Ui, picture: NodeId, file: PathBuf) {
+    let stamp = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+    let key = (file.clone(), stamp);
+    if let Some(known) = PICTURES.with(|p| p.borrow().get(&key).cloned()) {
+        ui.set_image(picture, known);
+        return;
+    }
     widgets::background(
         ui,
-        move || match schematic::identify(&name) {
-            Ok(found) => {
-                let mut matches = schematic::load(&folder);
-                matches.entries.insert(name, found);
-                schematic::save(&folder, &matches);
-                true
-            }
-            Err(_) => false,
-        },
-        move |ui, saved| {
-            if saved {
-                refresh_list(ui, &t, list, format, &dir);
+        move || schem_preview::of(&file),
+        move |ui, image| {
+            PICTURES.with(|p| p.borrow_mut().insert(key, image.clone()));
+            if ui.exists(picture) {
+                ui.set_image(picture, image);
             }
         },
     );
 }
 
-fn size_of(file: &Path) -> String {
-    std::fs::metadata(file)
-        .map(|m| {
-            let bytes = m.len();
-            if bytes >= 1024 * 1024 {
-                format!("{} MB", velo_core::files::java_fixed(bytes as f64 / (1024.0 * 1024.0), 1))
-            } else {
-                format!("{} KB", velo_core::files::java_fixed((bytes as f64 / 1024.0).max(1.0), 0))
+fn confirm_delete(ui: &mut Ui, tab: &Rc<Tab>, file: &Path, title: &str) {
+    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
+    dialog.title = "Delete schematic?".into();
+    dialog.header_text = Some(format!("Delete \"{title}\"?"));
+    dialog.content_text = Some("The file is removed from this profile.".into());
+    let (tab, file) = (tab.clone(), file.to_path_buf());
+    ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
+        if result.is_some_and(|b| b == ButtonType::ok()) {
+            if let Err(e) = std::fs::remove_file(&file) {
+                kit::inform(ui, AlertType::Error, "Couldn't delete it", None, &e.to_string());
             }
-        })
-        .unwrap_or_default()
+            if ui.exists(tab.list) {
+                show(ui, &tab);
+            }
+        }
+    });
 }
 
-fn file_row(ui: &mut Ui, tab: &Rc<Tab>, list: NodeId, format: Format, folder: &Path, file: &Path, found: Option<SchematicMatch>) -> NodeId {
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let identified = found.as_ref().filter(|m| m.found).cloned();
-    let lead = match &identified {
-        Some(m) => {
-            let icon = icon_view(ui, m.thumbnail_url.as_deref(), 40.0);
-            ui.set_cursor(icon, Cursor::Hand);
-            let url = m.post_url.clone();
-            ui.on_mouse_clicked(icon, move |_, _| kit::open_url(url.as_deref()));
-            icon
+/// Copies picked or dropped files into the folder their kind belongs to; other files are left out.
+fn take_files(ui: &mut Ui, tab: &Rc<Tab>, picked: &[PathBuf]) {
+    for file in picked {
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let lower = name.to_lowercase();
+        let Some((folder, ..)) = folders(&tab.instance).into_iter().find(|(_, extension, _)| lower.ends_with(extension)) else { continue };
+        if let Err(e) = std::fs::create_dir_all(&folder).and_then(|()| std::fs::copy(file, folder.join(&name)).map(|_| ())) {
+            kit::inform(ui, AlertType::Error, &format!("Couldn't add {name}"), None, &e.to_string());
         }
-        None => {
-            let glyph = ui.label("\u{25a6}");
-            ui.set_font(glyph, FontSpec::new("Geist", 20.0).weight(700));
-            ui.set_text_fill(glyph, text_color());
-            ui.set_min_width(glyph, 32.0);
-            ui.set_alignment(glyph, Pos::Center);
-            glyph
-        }
-    };
-    let display = match &identified {
-        Some(m) => m.title.clone().unwrap_or_default(),
-        None => name.rfind('.').filter(|i| *i > 0).map_or(name.clone(), |i| name[..i].to_string()),
-    };
-    let title = ui.label(&display);
-    ui.set_font(title, FontSpec::new("Geist", 13.0).weight(700));
-    ui.set_text_fill(title, text_color());
-    if let Some(m) = &identified {
-        ui.set_cursor(title, Cursor::Hand);
-        let url = m.post_url.clone();
-        ui.on_mouse_clicked(title, move |_, _| kit::open_url(url.as_deref()));
     }
-    let meta = if identified.is_some() { format!("{}  \u{b7}  matched on PhantomMarket", size_of(file)) } else { size_of(file) };
-    let meta = widgets::label(ui, &meta, &["version-tag"]);
-    ui.set_text_fill(meta, text_color());
-    let info = ui.vbox(2.0, &[title, meta]);
-    ui.set_hgrow(info, Priority::Always);
-    let remove = ui.button("Remove");
-    {
-        let (t, folder, file) = (tab.clone(), folder.to_path_buf(), file.to_path_buf());
-        ui.on_action(remove, move |ui, _| {
-            // best-effort
-            let _ = std::fs::remove_file(&file);
-            refresh_list(ui, &t, list, format, &folder);
-        });
+    if !picked.is_empty() && ui.exists(tab.list) {
+        show(ui, tab);
     }
-    let row = ui.hbox(12.0, &[lead, info, remove]);
-    ui.add_class(row, "mod-row");
-    ui.set_alignment(row, Pos::CenterLeft);
-    row
 }
 
-/// "X isn't installed in this profile", with "Add X" through the same version picker the Mods tab uses.
-fn dependency_banner(ui: &mut Ui, tab: &Rc<Tab>, format: Format) -> NodeId {
-    let label = format.label();
-    let text = ui.label(&format!("{label} isn't installed in this profile - schematics will still be saved to the right folder for when you add it."));
+fn add_files(ui: &mut Ui, tab: &Rc<Tab>) {
+    let chooser = FileChooser::new("Choose schematic files to add").filter("Schematics", &["*.veloschem", "*.litematic", "*.schem"]);
+    let tab = tab.clone();
+    ui.show_open_multiple_dialog(chooser, move |ui, picked| take_files(ui, &tab, &picked));
+}
+
+/// "These need Litematica", with the same version picker the Mods tab uses.
+fn litematica_banner(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
+    let text = widgets::label(ui, "Litematica isn't in this profile yet, so the game can't place these .litematic files.", &["mod-card-text"]);
     ui.set_wrap_text(text, true);
-    ui.set_text_fill(text, text_color());
     ui.set_hgrow(text, Priority::Always);
-    let add = widgets::button(ui, &format!("Add {label}"), &["title-menu-button", "title-menu-button-primary", "button-compact"]);
+    ui.set_max_width(text, MAX);
+    let add = widgets::button(ui, "Add Litematica", &["glass-button", "button-sm"]);
+    ui.set_min_width(add, USE_PREF_SIZE);
     let banner = ui.hbox(10.0, &[text, add]);
-    ui.add_class(banner, "mod-row");
     ui.set_alignment(banner, Pos::CenterLeft);
-    let t = tab.clone();
+    ui.add_class(banner, "mod-card");
+    ui.set_style(banner, "-fx-padding: 8 10 8 12;");
+    let tab = tab.clone();
     ui.on_action(add, move |ui, _| {
         ui.set_disable(add, true);
-        ui.set_text(add, "Loading versions...");
-        let mc = data::version_of(&t.instance).to_string();
-        let t = t.clone();
+        let mc = data::version_of(&tab.instance).to_string();
+        let tab = tab.clone();
         widgets::background(
             ui,
-            move || modrinth::versions(format.project(), Some(&mc), "mod", "fabric").unwrap_or_default(),
+            move || modrinth::versions(LITEMATICA, Some(&mc), "mod", "fabric").unwrap_or_default(),
             move |ui, versions| {
                 if !ui.exists(add) {
                     return;
                 }
                 ui.set_disable(add, false);
-                ui.set_text(add, &format!("Add {label}"));
                 if versions.is_empty() {
-                    let why = format!("{label} has no version published for Minecraft {} on Fabric.", data::version_of(&t.instance));
+                    let why = format!("Litematica has no version published for Minecraft {} on Fabric.", data::version_of(&tab.instance));
                     kit::inform(ui, AlertType::Error, "No compatible version", Some("No compatible version"), &why);
                     return;
                 }
-                let t2 = t.clone();
+                let t = tab.clone();
                 let confirm: Rc<dyn Fn(&mut Ui, InstallPlan)> = Rc::new(move |ui, plan| {
-                    let mods = crate::app::app().env.mods_dir(data::id_of(&t2.instance));
+                    let mods = crate::app::app().env.mods_dir(data::id_of(&t.instance));
                     let bar = ui.progress_bar(0.0);
-                    let t3 = t2.clone();
-                    let refresh: Refresh = Rc::new(move |ui| show_local(ui, &t3));
-                    install::install_with_dependencies(ui, &t2.instance, Kind::Mod, mods, plan, None, bar, refresh);
+                    let t2 = t.clone();
+                    let refresh: Refresh = Rc::new(move |ui| show(ui, &t2));
+                    install::install_with_dependencies(ui, &t.instance, Kind::Mod, mods, plan, None, bar, refresh);
                 });
-                install::show_version_picker(ui, t.host, &t.instance, label, versions, None, None, confirm);
+                install::show_version_picker(ui, tab.host, &tab.instance, "Litematica", versions, None, None, confirm);
             },
         );
     });
     banner
 }
 
-// ---- browse online (PhantomMarket) ----
+// ---- shared on Velo ----
 
-fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
-    let back = {
-        let t = tab.clone();
-        kit::back_button(ui, "installed", Some(Rc::new(move |ui| show_local(ui, &t))))
-    };
-    let heading = ui.label("Browse schematics on market.phantom-node.com");
-    ui.set_font(heading, FontSpec::new("Geist", 15.0).weight(700));
-    ui.set_text_fill(heading, text_color());
-    let top = ui.hbox(10.0, &[back, heading]);
-    ui.set_alignment(top, Pos::CenterLeft);
-    let notice = widgets::label(
-        ui,
-        &format!(
-            "Previews load in-app; click a result to finish downloading on the real site (it's ad-supported - that's how it stays free), then use \"I downloaded it\" to file it into your {} folder.",
-            tab.selected.get().label()
-        ),
-        &["section-subtitle"],
-    );
-    ui.set_wrap_text(notice, true);
-    ui.set_text_fill(notice, text_color());
-    let query = ui.text_field("");
-    ui.set_prompt_text(query, "Search schematics...");
-    ui.set_hgrow(query, Priority::Always);
-    let search = ui.button("Search");
-    let import = widgets::button(ui, "I downloaded it - Import...", &["button-compact"]);
-    {
-        let t = tab.clone();
-        ui.on_action(import, move |ui, _| import_downloaded(ui, &t));
-    }
-    let search_row = ui.hbox(8.0, &[query, search, import]);
-    let results = ui.flow(14.0, 14.0, &[]);
-    let column = ui.vbox(14.0, &[results]);
-    let scroll = ui.scroll_pane(Some(column));
-    ui.set_fit_to_width(scroll, true);
-    ui.add_class(scroll, "scroll-pane");
-    ui.set_vgrow(scroll, Priority::Always);
-    let root = ui.vbox(14.0, &[top, notice, search_row, scroll]);
-    ui.set_vgrow(root, Priority::Always);
-    let run: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
-        // `InstanceDetailView.loadingLabel`: skeleton cards in the shape of the result cards
-        let loading = crate::screens::skeleton_more::grid(ui, 8, 190.0, 230.0);
-        ui.rebuild(results, &[loading]);
-        let text = ui.get_text(query);
-        let tour = crate::app::app().tour && !crate::gate_flow::network();
-        widgets::background(
-            ui,
-            move || if tour { Ok(Vec::new()) } else { schematic::search(&text).map_err(|e| e.to_string()) },
-            move |ui, result| {
-                if !ui.exists(results) {
-                    return;
-                }
-                ui.rebuild(results, &[]);
-                match result {
-                    Err(e) => {
-                        let l = message_label(ui, &format!("Search failed: {e}"));
-                        ui.add(results, l);
-                    }
-                    Ok(hits) if hits.is_empty() => {
-                        let l = message_label(ui, "No results.");
-                        ui.add(results, l);
-                    }
-                    Ok(hits) => {
-                        for hit in &hits {
-                            let card = card(ui, hit);
-                            ui.add(results, card);
-                        }
-                    }
-                }
-            },
-        );
-    });
-    {
-        let run = run.clone();
-        ui.on_action(search, move |ui, _| run(ui));
-    }
-    {
-        let run = run.clone();
-        ui.on_action(query, move |ui, _| run(ui));
-    }
-    run(ui);
-    root
+fn loading(ui: &mut Ui, tab: &Tab) {
+    ui.rebuild(tab.note, &[]);
+    let skeleton = crate::screens::skeleton_more::grid(ui, 8, CARD_MIN, PICTURE + 60.0);
+    ui.rebuild(tab.list, &[skeleton]);
 }
 
-fn card(ui: &mut Ui, hit: &SearchHit) -> NodeId {
-    let thumb = ui.image_view(None);
-    ui.set_fit_width(thumb, 170.0);
-    ui.set_fit_height(thumb, 96.0);
-    ui.set_preserve_ratio(thumb, true);
-    if let Some(url) = hit.thumbnail_url() {
-        let loader = crate::app::app().net.icons.clone();
-        widgets::background(ui, move || loader.fetch(&url).and_then(|b| Image::from_bytes(&b)), move |ui, image| {
-            if ui.exists(thumb) {
-                ui.set_image(thumb, image);
+fn offline_tour() -> bool {
+    crate::app::app().tour && !crate::gate_flow::network()
+}
+
+fn show_community(ui: &mut Ui, tab: &Rc<Tab>) {
+    let Some(base) = crate::app::app().net.server().base_url() else {
+        ui.rebuild(tab.note, &[]);
+        empty(ui, tab, "The Velo Network is turned off, so there is nothing to show here.");
+        return;
+    };
+    loading(ui, tab);
+    let query = ui.get_text(tab.search);
+    let (tab, mine, offline) = (tab.clone(), tab.generation.get(), offline_tour());
+    let ask = base.clone();
+    widgets::background(
+        ui,
+        move || if offline { Err("offline".to_string()) } else { schematic::community(&ask, &query).map_err(|e| e.to_string()) },
+        move |ui, result| {
+            if mine != tab.generation.get() || !ui.exists(tab.list) {
+                return;
             }
+            match result {
+                Err(_) => empty(ui, &tab, "Velo can't be reached right now."),
+                Ok(items) if items.is_empty() => empty(ui, &tab, "Nothing found."),
+                Ok(items) => {
+                    let flow = card_flow(ui, tab.list, CARD_MIN);
+                    ui.rebuild(tab.list, &[flow]);
+                    for item in items {
+                        let card = shared_card(ui, &tab, &base, item);
+                        ui.add(flow, card);
+                    }
+                }
+            }
+        },
+    );
+}
+
+fn shared_card(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: Shared) -> NodeId {
+    let add = widgets::button(ui, "Add", &["glass-button", "button-sm"]);
+    ui.set_min_width(add, USE_PREF_SIZE);
+    let line = format!("by {}  \u{b7}  {} downloads", item.author, format_count(item.downloads));
+    let (card, picture) = tile(ui, &item.title, &line, &[add]);
+    if !item.description.trim().is_empty() {
+        ui.install_tooltip(card, Tooltip::new(&item.description));
+    }
+    let folder = folders(&tab.instance).into_iter().find(|(_, extension, _)| extension.ends_with(&item.format)).map(|f| f.0);
+    {
+        let (base, item) = (base.to_string(), item.clone());
+        ui.on_action(add, move |ui, _| {
+            let Some(folder) = folder.clone() else { return };
+            ui.set_disable(add, true);
+            let (base, item) = (base.clone(), item.clone());
+            widgets::background(
+                ui,
+                move || schematic::community_download(&base, &item, &folder).map_err(|e| e.to_string()),
+                move |ui, result| {
+                    if !ui.exists(add) {
+                        return;
+                    }
+                    match result {
+                        Ok(()) => {
+                            ui.set_text(add, "Added");
+                            crate::shell::toasts::show(ui, add, "check", "#3DDC97", "Added. In game: Redstone Mode, then Ctrl+L to load it");
+                        }
+                        Err(e) => {
+                            ui.set_disable(add, false);
+                            kit::inform(ui, AlertType::Error, "Couldn't add it", None, &e);
+                        }
+                    }
+                },
+            );
         });
     }
-    let holder = ui.stack(&[thumb]);
-    ui.set_pref_size(holder, 170.0, 96.0);
-    ui.set_min_size(holder, 170.0, 96.0);
-    ui.add_class(holder, "instance-icon-custom");
-    let title = ui.label(hit.title.as_deref().unwrap_or(""));
-    ui.set_font(title, FontSpec::new("Geist", 13.0).weight(700));
-    ui.set_text_fill(title, text_color());
-    ui.set_wrap_text(title, true);
-    ui.set_alignment(title, Pos::Center);
-    ui.set_max_width(title, 170.0);
-    let author = widgets::label(
+    let (base, id) = (base.to_string(), item.id);
+    widgets::background(
         ui,
-        &format!("by {}  \u{b7}  {} downloads", hit.author_username.clone().unwrap_or_default(), format_count(hit.download_count)),
-        &["version-tag"],
+        move || schematic::community_preview(&base, &id).and_then(|b| Image::from_bytes(&b)),
+        move |ui, image| {
+            if ui.exists(picture) {
+                ui.set_image(picture, image);
+            }
+        },
     );
-    ui.set_text_fill(author, text_color());
-    ui.set_wrap_text(author, true);
-    ui.set_max_width(author, 170.0);
-    let spacer = ui.vbox(0.0, &[]);
-    ui.set_vgrow(spacer, Priority::Always);
-    let view = widgets::button(ui, "View & Download", &["button-compact"]);
-    ui.set_max_width(view, MAX);
-    let url = schematic::post_url(hit.slug.as_deref().unwrap_or(""));
-    {
-        let url = url.clone();
-        ui.on_action(view, move |_, _| kit::open_url(Some(&url)));
-    }
-    let card = ui.vbox(8.0, &[holder, title, author, spacer, view]);
-    ui.add_class(card, "search-card");
-    ui.set_pref_width(card, 190.0);
-    ui.set_min_height(card, 220.0);
-    ui.set_max_height(card, 220.0);
-    ui.set_alignment(card, Pos::TopCenter);
-    ui.set_cursor(card, Cursor::Hand);
-    ui.on_mouse_clicked(card, move |_, e| {
-        if e.target != view {
-            kit::open_url(Some(&url));
-        }
-    });
     card
 }
 
-fn import_downloaded(ui: &mut Ui, tab: &Rc<Tab>) {
-    let format = tab.selected.get();
-    let mut chooser = FileChooser::new(&format!("Choose the downloaded {} schematic", format.label()))
-        .filter(&format!("{} files", format.label()), &[&format!("*{}", format.extension())]);
-    if let Some(downloads) = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")).filter(|d| d.is_dir()) {
-        chooser.initial_directory = Some(downloads);
+// ---- PhantomMarket ----
+
+fn show_market(ui: &mut Ui, tab: &Rc<Tab>) {
+    loading(ui, tab);
+    let notice = widgets::label(ui, "Downloads happen on PhantomMarket's own page (it is ad supported). Then press Import to file it here.", &["mod-stat"]);
+    ui.add(tab.note, notice);
+    let query = ui.get_text(tab.search);
+    let (tab, mine, offline) = (tab.clone(), tab.generation.get(), offline_tour());
+    widgets::background(
+        ui,
+        move || if offline { Err("offline".to_string()) } else { schematic::search(&query).map_err(|e| e.to_string()) },
+        move |ui, result| {
+            if mine != tab.generation.get() || !ui.exists(tab.list) {
+                return;
+            }
+            match result {
+                Err(_) => empty(ui, &tab, "PhantomMarket can't be reached right now."),
+                Ok(hits) if hits.is_empty() => empty(ui, &tab, "Nothing found."),
+                Ok(hits) => {
+                    let flow = card_flow(ui, tab.list, CARD_MIN);
+                    ui.rebuild(tab.list, &[flow]);
+                    for hit in &hits {
+                        let card = market_card(ui, hit);
+                        ui.add(flow, card);
+                    }
+                }
+            }
+        },
+    );
+}
+
+fn market_card(ui: &mut Ui, hit: &SearchHit) -> NodeId {
+    let open = widgets::button(ui, "Get", &["glass-button", "button-sm"]);
+    ui.set_min_width(open, USE_PREF_SIZE);
+    let line = format!("by {}  \u{b7}  {} downloads", hit.author_username.clone().unwrap_or_default(), format_count(hit.download_count));
+    let (card, picture) = tile(ui, hit.title.as_deref().unwrap_or(""), &line, &[open]);
+    let url = schematic::post_url(hit.slug.as_deref().unwrap_or(""));
+    ui.on_action(open, move |_, _| kit::open_url(Some(&url)));
+    if let Some(thumb) = hit.thumbnail_url() {
+        let loader = crate::app::app().net.icons.clone();
+        widgets::background(ui, move || loader.fetch(&thumb).and_then(|b| Image::from_bytes(&b)), move |ui, image| {
+            if ui.exists(picture) {
+                ui.set_image(picture, image);
+            }
+        });
     }
-    let folder = format.folder(data::id_of(&tab.instance));
-    ui.show_open_dialog(chooser, move |ui, file| {
-        let Some(file) = file else { return };
-        copy_in(ui, &file, &folder, "Import failed");
-    });
+    card
 }
 
 pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {
-    let container = ui.stack(&[]);
-    ui.set_padding(container, (14.0, 4.0, 4.0, 4.0));
-    let start = if installed(instance, Format::WorldEdit) && !installed(instance, Format::Litematica) { Format::WorldEdit } else { Format::Litematica };
-    let tab = Rc::new(Tab { instance: instance.clone(), container, host: overlay_host, selected: Cell::new(start), attempted: RefCell::default() });
-    show_local(ui, &tab);
-    container
+    let search = ui.text_field("");
+    ui.set_prompt_text(search, "Search schematics");
+    ui.set_pref_width(search, 280.0);
+    ui.set_min_width(search, 130.0);
+    let list = ui.vbox(0.0, &[]);
+    let note = ui.vbox(0.0, &[]);
+    let start = if files(instance).is_empty() { View::Community } else { View::Mine };
+    let tab = Rc::new(Tab { instance: instance.clone(), host: overlay_host, view: Cell::new(start), list, note, search, generation: Cell::new(0) });
+
+    let add = widgets::button(ui, "Add file", &["glass-button"]);
+    let import = widgets::button(ui, "Import download", &["glass-button"]);
+    for button in [add, import] {
+        let tab = tab.clone();
+        ui.set_min_width(button, USE_PREF_SIZE);
+        ui.on_action(button, move |ui, _| add_files(ui, &tab));
+    }
+    let sync = move |ui: &mut Ui, view: View| {
+        ui.set_shown(add, view == View::Mine);
+        ui.set_shown(import, view == View::Market);
+    };
+    let views = [(View::Mine, "My schematics"), (View::Community, "Community"), (View::Market, "PhantomMarket")];
+    let buttons = views.map(|(view, name)| {
+        let button = ui.button(name);
+        ui.set_classes(button, &["button", "segment", "no-motion"]);
+        ui.set_min_width(button, USE_PREF_SIZE);
+        ui.toggle_class(button, "segment-on", view == start);
+        button
+    });
+    for (i, button) in buttons.into_iter().enumerate() {
+        let tab = tab.clone();
+        let view = views[i].0;
+        ui.on_action(button, move |ui, _| {
+            for (j, other) in buttons.into_iter().enumerate() {
+                ui.toggle_class(other, "segment-on", i == j);
+            }
+            tab.view.set(view);
+            sync(ui, view);
+            show(ui, &tab);
+        });
+    }
+    sync(ui, start);
+    // shortly after the last keystroke
+    let debounce = ui.pause_transition(220.0);
+    {
+        let tab = tab.clone();
+        ui.set_on_finished(debounce, move |ui| show(ui, &tab));
+        ui.listen(search, Prop::Text, move |ui, _| ui.play_from_start(debounce));
+    }
+    let segments = ui.hbox(2.0, &buttons);
+    ui.add_class(segments, "view-switch");
+    ui.set_max_height(segments, USE_PREF_SIZE);
+    ui.set_min_width(segments, USE_PREF_SIZE);
+    let push = widgets::hspacer(ui);
+    let toolbar = ui.hbox(8.0, &[segments, push, search, add, import]);
+    ui.set_alignment(toolbar, Pos::CenterLeft);
+    let scroll = ui.scroll_pane(Some(list));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_vgrow(scroll, Priority::Always);
+    let root = ui.vbox(12.0, &[toolbar, note, scroll]);
+    ui.on_drag_over(root, |_, e| {
+        if !e.files.is_empty() {
+            e.accept_transfer();
+        }
+        e.consume();
+    });
+    {
+        let tab = tab.clone();
+        ui.on_drag_dropped(root, move |ui, e| {
+            let files = e.files.clone();
+            e.set_drop_completed(!files.is_empty());
+            e.consume();
+            take_files(ui, &tab, &files);
+        });
+    }
+    show(ui, &tab);
+    root
 }

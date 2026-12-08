@@ -11,6 +11,7 @@ pub mod install;
 mod modpacks_tab;
 pub mod packs;
 pub mod project_detail;
+mod schem_preview;
 mod schematics_tab;
 mod selection;
 pub mod worlds_tab;
@@ -52,7 +53,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui, instance: &Instance) {
     app.set_content(ui, page);
     // the profile's row sits high up, in the top bar's line, on a slim banner of the Home scene
     app.shell().top_bar.set_page(ui, Some(header));
-    ui.set_padding(app.content(), (18.0, 32.0, 22.0, 32.0));
+    ui.set_padding(app.content(), (24.0, 32.0, 22.0, 32.0));
     app.shell().backdrop.set_plain_top(ui, 76.0);
 }
 
@@ -73,13 +74,9 @@ fn play(ui: &mut Ui, instance: &Instance) {
     }
 }
 
+/// As many as the section lists, so the tab and the list agree.
 fn user_file_count(folder: &std::path::Path) -> usize {
-    let Ok(dir) = std::fs::read_dir(folder) else { return 0 };
-    dir.flatten()
-        .filter(|e| e.path().is_file())
-        .map(|e| packs::enabled_name(&e.file_name().to_string_lossy()))
-        .filter(|n| !n.starts_with("velo-client-") && !n.starts_with("fabric-api-") && !n.starts_with("velo-addons-"))
-        .count()
+    std::fs::read_dir(folder).map_or(0, |d| d.flatten().filter(|e| e.path().is_file()).count())
 }
 
 fn folder_count(folder: &std::path::Path) -> usize {
@@ -122,8 +119,8 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let play_button = ui.button("Play");
     ui.set_graphic(play_button, Some(play_glyph));
     ui.add_class(play_button, "header-play");
-    ui.set_style(play_button, "-fx-min-height: 34; -fx-pref-height: 34; -fx-background-radius: 10;");
-    ui.set_style(settings, "-fx-min-width: 34; -fx-pref-width: 34; -fx-min-height: 34; -fx-pref-height: 34;");
+    ui.set_style(play_button, "-fx-min-height: 40; -fx-pref-height: 40; -fx-background-radius: 11;");
+    ui.set_style(settings, "-fx-min-width: 40; -fx-pref-width: 40; -fx-min-height: 40; -fx-pref-height: 40;");
     for node in [back, icon_box, settings] {
         ui.set_max_height(node, USE_PREF_SIZE);
     }
@@ -149,12 +146,17 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     ]);
     let nav = ui.hbox(4.0, &[]);
     ui.set_alignment(nav, Pos::CenterLeft);
-    ui.add_class(nav, "profile-tabs");
-    ui.set_style(nav, "-fx-padding: 0 0 6 0;");
+    // the tabs on their own surface
+    let tabs = ui.hbox(2.0, &[]);
+    ui.set_alignment(tabs, Pos::CenterLeft);
+    ui.add_class(tabs, "tab-pill");
+    ui.set_max_height(tabs, USE_PREF_SIZE);
+    ui.set_min_width(tabs, USE_PREF_SIZE);
+    ui.add(nav, tabs);
     let mut nav_buttons: Vec<(String, NodeId, Option<NodeId>)> = Vec::new();
     for name in names {
         let (button, badge) = nav_button(ui, name, counts.get(name).copied());
-        ui.add(nav, button);
+        ui.add(tabs, button);
         nav_buttons.push((name.to_string(), button, badge));
     }
     let nav_buttons = Rc::new(nav_buttons);
@@ -271,12 +273,30 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     }
 
     let push = widgets::hspacer(ui);
-    ui.add_all(nav, &[push, settings, play_button]);
+    let glyph = icons::icon(ui, "folder", 17.0, Rgba::web("#E4E4E8"));
+    let folder = ui.button("");
+    ui.set_graphic(folder, Some(glyph));
+    ui.add_classes(folder, &["icon-button", "glass-button"]);
+    ui.set_style(folder, "-fx-min-width: 40; -fx-pref-width: 40; -fx-min-height: 40; -fx-pref-height: 40;");
+    ui.set_max_height(folder, USE_PREF_SIZE);
+    widgets::tooltip(ui, folder, "Open the profile's folder");
+    {
+        let id = id.clone();
+        ui.on_action(folder, move |ui, _| {
+            let dir = velo_core::instance::paths::game_dir(&crate::app::app().env, &id);
+            match std::fs::create_dir_all(&dir) {
+                Ok(()) => widgets::open_external(&dir.to_string_lossy()),
+                Err(e) => crate::screens::kit::inform(ui, AlertType::Error, "Couldn't open folder", None, &e.to_string()),
+            }
+        });
+    }
+    ui.set_spacing(nav, 8.0);
+    ui.add_all(nav, &[push, folder, settings, play_button]);
     ui.set_margin(play_button, (0.0, 0.0, 0.0, 4.0));
     let section_panel = ui.vbox(0.0, &[section_host]);
     ui.set_vgrow(section_host, Priority::Always);
     ui.set_vgrow(section_panel, Priority::Always);
-    let root = ui.vbox(8.0, &[nav, section_panel]);
+    let root = ui.vbox(14.0, &[nav, section_panel]);
     let first = LAST_SECTION.with(|l| l.borrow().get(&id).cloned()).unwrap_or_else(|| "Mods".into());
     open(ui, &first);
     (ui.stack(&[root, overlay_host]), left)

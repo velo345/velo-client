@@ -39,6 +39,15 @@ impl Image {
         Image::of(vec![(image, 0)])
     }
 
+    /// A picture from raw RGBA pixels (4 bytes each, row by row).
+    pub fn from_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<Image> {
+        if rgba.len() != width as usize * height as usize * 4 {
+            return None;
+        }
+        let info = ImageInfo::new((width as i32, height as i32), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        Some(Image::from_skia(images::raster_from_data(&info, Data::new_copy(rgba), width as usize * 4)?))
+    }
+
     /// Decodes PNG, JPEG, GIF (all frames), WEBP or BMP.
     pub fn from_bytes(bytes: &[u8]) -> Option<Image> {
         let data = Data::new_copy(bytes);

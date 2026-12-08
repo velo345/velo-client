@@ -418,12 +418,22 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     fit(ui, host);
     ui.add(backdrop, panel);
     ui.set_child_alignment(panel, Pos::Center);
+    {
+        let close = close.clone();
+        ui.add_event_filter(backdrop, EventType::KeyPressed, move |ui, e| {
+            if e.key == KeyCode::Escape {
+                close(ui);
+                e.consume();
+            }
+        });
+    }
     ui.on_mouse_clicked(backdrop, move |ui, e| {
         if e.target == backdrop {
             close(ui);
         }
     });
     ui.add(host, backdrop);
+    ui.request_focus(done);
     if !app.tour {
         ui.set_opacity(backdrop, 0.0);
         let fade = ui.fade(160.0, backdrop, None, Some(1.0));

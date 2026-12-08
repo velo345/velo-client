@@ -210,9 +210,9 @@ impl PackSelection {
         self.inner.decorated.set(self.inner.decorated.get() + 1);
     }
 
-    /// A card (a stack): the check box floats over its corner and only shows on hover or when ticked. A click opens
-    /// the card's page; while something is selected it ticks the card instead.
-    pub fn decorate_card(&self, ui: &mut Ui, card: NodeId, file: &Path, selectable: bool, open: Option<Rc<dyn Fn(&mut Ui)>>) {
+    /// A card: its check box sits at the end of its foot and only shows on hover or when ticked. A click opens the
+    /// card's page; while something is selected it ticks the card instead.
+    pub fn decorate_card(&self, ui: &mut Ui, card: NodeId, foot: NodeId, file: &Path, selectable: bool, open: Option<Rc<dyn Fn(&mut Ui)>>) {
         let key = key_of(file);
         let mut check = None;
         if selectable {
@@ -224,9 +224,7 @@ impl PackSelection {
                 let on = ui.is_selected(box_);
                 s.toggle(ui, &k, on, false);
             });
-            ui.add(card, box_);
-            ui.set_child_alignment(box_, Pos::TopLeft);
-            ui.set_max_size(box_, USE_PREF_SIZE, USE_PREF_SIZE);
+            ui.add(foot, box_);
             self.inner.rows.borrow_mut().push((key.clone(), card, box_));
             style_row(ui, card, self.inner.selected.borrow().contains(&key));
             check = Some(box_);

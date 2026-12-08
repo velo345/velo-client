@@ -169,3 +169,53 @@ pub fn identify(file_name: &str) -> Result<SchematicMatch> {
     }
     Ok(SchematicMatch::default())
 }
+
+// ---- Velo's community schematics (`/v1/schematics` on the Velo server) ----
+
+/// One shared schematic.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Shared {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    /// "litematic" or "veloschem"
+    pub format: String,
+    pub author: String,
+    pub downloads: i64,
+}
+
+fn community_get(url: &str) -> Result<ureq::http::Response<ureq::Body>> {
+    let response = download::agent(Duration::from_secs(20)).get(url).header("User-Agent", USER_AGENT).call().context("Couldn't reach Velo")?;
+    let status = response.status().as_u16();
+    if status >= 400 {
+        bail!("HTTP {status} from Velo");
+    }
+    Ok(response)
+}
+
+pub fn community(base: &str, query: &str) -> Result<Vec<Shared>> {
+    let q = if query.trim().is_empty() { String::new() } else { format!("&q={}", modrinth::encode(query.trim())) };
+    let body = community_get(&format!("{base}/v1/schematics?sort=hot&page=0{q}"))?.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string()?;
+    let json: serde_json::Value = serde_json::from_str(&body)?;
+    Ok(serde_json::from_value(json.get("items").cloned().unwrap_or_default())?)
+}
+
+pub fn community_preview(base: &str, id: &str) -> Option<Vec<u8>> {
+    community_get(&format!("{base}/v1/schematics/{}/preview", modrinth::encode(id))).ok()?.body_mut().with_config().limit(4 * 1024 * 1024).read_to_vec().ok()
+}
+
+/// Downloads one into `folder` under the name it was shared with (only a plain file name of the right kind is taken).
+pub fn community_download(base: &str, shared: &Shared, folder: &Path) -> Result<()> {
+    let mut response = community_get(&format!("{base}/v1/schematics/{}/file", modrinth::encode(&shared.id)))?;
+    let extension = if shared.format == "litematic" { ".litematic" } else { ".veloschem" };
+    let given = response.headers().get("X-Velo-File-Name").and_then(|v| v.to_str().ok()).unwrap_or(&shared.title).to_string();
+    let stem: String = given.trim_end_matches(extension).chars().map(|c| if c.is_alphanumeric() || " ._-()".contains(c) { c } else { '_' }).take(80).collect();
+    let stem = stem.trim_matches([' ', '.']);
+    let name = format!("{}{extension}", if stem.is_empty() { &shared.id } else { stem });
+    let bytes = response.body_mut().with_config().limit(32 * 1024 * 1024).read_to_vec()?;
+    std::fs::create_dir_all(folder)?;
+    std::fs::write(folder.join(name), bytes)?;
+    Ok(())
+}

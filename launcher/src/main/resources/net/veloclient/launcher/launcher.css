@@ -5395,7 +5395,7 @@
 .ps-tile:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: rgba(255,255,255,0.18); -fx-text-fill: #ffffff; }
 
 /* ---- Installed mods / packs as cards, and the list / grid switch (Rust launcher) ---- */
-.mod-card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 14; }
+.mod-card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 11 12 8 12; }
 .mod-card:hover { -fx-background-color: rgba(255,255,255,0.075); -fx-border-color: rgba(255,255,255,0.16); }
 .mod-card.mod-row-selected, .mod-card.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
 .mod-card .row-remove { -fx-opacity: 0; }
@@ -5408,7 +5408,26 @@
 .mod-card-text { -fx-font-size: 12px; -fx-text-fill: rgba(236,236,242,0.68); }
 .mod-stat { -fx-font-size: 11.5px; -fx-text-fill: rgba(236,236,242,0.55); }
 .mod-tag { -fx-font-size: 11px; -fx-text-fill: rgba(236,236,242,0.75); -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 6; -fx-padding: 2 7 2 7; }
-.mod-card .select-check { -fx-opacity: 0; -fx-padding: 0; }
+.mod-card .select-check { -fx-opacity: 0; -fx-padding: 0 0 0 2; }
 .mod-card:hover .select-check, .mod-card .select-check:selected { -fx-opacity: 1; }
 .mod-card .check-box.select-check .box { -fx-background-color: #151317; }
 .mod-card .check-box.select-check:selected .box { -fx-background-color: #5aa9ff; }
+
+/* ---- Schematics (Rust launcher) ---- */
+.schem-picture { -fx-background-color: rgba(0,0,0,0.28); -fx-background-radius: 10; }
+.segment { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 6 14 6 14; -fx-font-size: 12.5px; -fx-text-fill: rgba(236,236,242,0.7); -fx-effect: null; -fx-cursor: hand; }
+.segment:hover { -fx-background-color: rgba(255,255,255,0.08); -fx-border-color: transparent; -fx-text-fill: #ffffff; }
+.segment-on, .segment-on:hover { -fx-background-color: rgba(255,255,255,0.16); -fx-text-fill: #ffffff; }
+.update-bar-button:hover, .button.update-bar-button:hover { -fx-background-color: #ffc66b; -fx-border-color: transparent; -fx-text-fill: #241304; }
+.update-bar-button:pressed { -fx-background-color: #f2a83a; }
+.tab-pill { -fx-background-color: rgba(255,255,255,0.055); -fx-border-color: rgba(255,255,255,0.09); -fx-background-radius: 13; -fx-border-radius: 13; -fx-padding: 4; }
+.tab-pill .snav { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 9; -fx-padding: 0 13 0 13; -fx-min-height: 32; -fx-pref-height: 32; -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.72); }
+.tab-pill .snav:hover { -fx-background-color: rgba(255,255,255,0.07); -fx-text-fill: #ffffff; }
+.tab-pill .snav-active, .tab-pill .snav-active:hover { -fx-background-color: #f4efee; -fx-text-fill: #0c0a0a; }
+.tab-pill .snav-active .snav-count { -fx-text-fill: rgba(12,10,10,0.6); }
+/* ---- the installed list: separate quiet rows, check box only when wanted ---- */
+.mod-list .mod-row { -fx-background-color: rgba(255,255,255,0.035); -fx-border-color: transparent; -fx-border-width: 1; -fx-background-radius: 11; -fx-border-radius: 11; -fx-padding: 8 12 8 10; }
+.mod-list .mod-row:hover { -fx-background-color: rgba(255,255,255,0.07); -fx-border-color: rgba(255,255,255,0.10); }
+.mod-list .mod-row.mod-row-selected, .mod-list .mod-row.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
+.mod-list .mod-row .select-check { -fx-opacity: 0; }
+.mod-list .mod-row:hover .select-check, .mod-list .mod-row .select-check:selected { -fx-opacity: 1; }

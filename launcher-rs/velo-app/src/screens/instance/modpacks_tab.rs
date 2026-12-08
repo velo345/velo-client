@@ -18,92 +18,57 @@ struct Tab {
     host: NodeId,
 }
 
-fn show_status(ui: &mut Ui, tab: &Rc<Tab>) {
-    let view = status_view(ui, tab);
-    super::keep_scroll(ui, tab.container, view);
-}
+const CARD_MIN: f64 = 300.0;
 
-fn show_browse(ui: &mut Ui, tab: &Rc<Tab>) {
+/// The pack this profile has (if any) over the catalogue.
+fn show_status(ui: &mut Ui, tab: &Rc<Tab>) {
     let view = browse_view(ui, tab);
     super::keep_scroll(ui, tab.container, view);
 }
 
-fn subtitle_like(ui: &mut Ui, text: &str) -> NodeId {
-    let l = widgets::label(ui, text, &["section-subtitle"]);
-    ui.set_text_fill(l, text_color());
-    ui.set_wrap_text(l, true);
-    l
-}
-
-fn status_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
-    let root = ui.vbox(14.0, &[]);
-    match applied_modpack::load(&crate::app::app().env, data::id_of(&tab.instance)) {
-        Some(modpack) => {
-            let icon = icon_view(ui, modpack.icon_url.as_deref(), 56.0);
-            let title = ui.label(modpack.title.as_deref().unwrap_or(""));
-            ui.set_font(title, FontSpec::new("Geist", 15.0).weight(700));
-            ui.set_text_fill(title, text_color());
-            let version = widgets::label(ui, &format!("Currently applied - v{}", modpack.version_number.clone().unwrap_or_default()), &["version-tag"]);
-            ui.set_text_fill(version, text_color());
-            let info = ui.vbox(4.0, &[title, version]);
-            ui.set_hgrow(info, Priority::Always);
-            let change = widgets::button(ui, "Change Modpack...", &["title-menu-button", "title-menu-button-primary", "button-compact"]);
-            let t = tab.clone();
-            ui.on_action(change, move |ui, _| show_browse(ui, &t));
-            let card = ui.hbox(14.0, &[icon, info, change]);
-            ui.add_class(card, "mod-row");
-            ui.set_alignment(card, Pos::CenterLeft);
-            let note = subtitle_like(ui, "Installing a different modpack (or updating this one) overwrites this profile's mods and config with the new pack's own.");
-            ui.add_all(root, &[card, note]);
-        }
-        None => {
-            let note = subtitle_like(
-                ui,
-                "No modpack applied to this profile yet. Browsing below installs one - it fully replaces this profile's current mods and config with the pack's own, so this is best done on a fresh profile.",
-            );
-            let browse = widgets::button(ui, "Browse Modpacks", &["title-menu-button", "title-menu-button-primary"]);
-            let t = tab.clone();
-            ui.on_action(browse, move |ui, _| show_browse(ui, &t));
-            ui.add_all(root, &[note, browse]);
-        }
-    }
-    root
+fn applied_banner(ui: &mut Ui, tab: &Rc<Tab>) -> Option<NodeId> {
+    let modpack = applied_modpack::load(&crate::app::app().env, data::id_of(&tab.instance))?;
+    let icon = icon_view(ui, modpack.icon_url.as_deref(), 34.0);
+    let title = widgets::label(ui, modpack.title.as_deref().unwrap_or(""), &["ps-label"]);
+    let version = widgets::label(ui, &format!("In this profile  \u{b7}  v{}", modpack.version_number.clone().unwrap_or_default()), &["mod-stat"]);
+    let info = ui.vbox(2.0, &[title, version]);
+    let banner = ui.hbox(12.0, &[icon, info]);
+    ui.set_alignment(banner, Pos::CenterLeft);
+    ui.add_class(banner, "mod-card");
+    ui.set_style(banner, "-fx-padding: 8 12 8 8;");
+    Some(banner)
 }
 
 fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
-    let back = {
-        let t = tab.clone();
-        kit::back_button(ui, "", Some(Rc::new(move |ui| show_status(ui, &t))))
-    };
-    let heading = ui.label(&format!("Browse modpacks for Minecraft {}", data::version_of(&tab.instance)));
-    ui.set_font(heading, FontSpec::new("Geist", 15.0).weight(700));
-    ui.set_text_fill(heading, text_color());
-    let top = ui.hbox(10.0, &[back, heading]);
-    ui.set_alignment(top, Pos::CenterLeft);
     let query = ui.text_field("");
-    ui.set_prompt_text(query, "Search modpacks...");
+    ui.set_prompt_text(query, &format!("Search modpacks for {}", data::version_of(&tab.instance)));
     ui.set_hgrow(query, Priority::Always);
     let sort = ui.combo_box(&["Relevance", "Downloads", "Follows", "Newest", "Recently updated"]);
-    ui.select_index(sort, Some(0));
-    let search = ui.button("Search");
-    let search_row = ui.hbox(8.0, &[query, sort, search]);
-    let results = ui.flow(14.0, 14.0, &[]);
-    let load_more = widgets::button(ui, "Load More", &["button-compact"]);
+    ui.select_index(sort, Some(1));
+    let search_row = ui.hbox(8.0, &[query, sort]);
+    ui.set_alignment(search_row, Pos::CenterLeft);
+    let results = ui.vbox(0.0, &[]);
+    let load_more = widgets::button(ui, "Load more", &["glass-button"]);
     ui.set_max_width(load_more, MAX);
     ui.set_shown(load_more, false);
-    let column = ui.vbox(14.0, &[results, load_more]);
+    let column = ui.vbox(12.0, &[results, load_more]);
     let scroll = ui.scroll_pane(Some(column));
     ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    let root = ui.vbox(14.0, &[top, search_row, scroll]);
+    let root = ui.vbox(10.0, &[search_row, scroll]);
+    if let Some(banner) = applied_banner(ui, tab) {
+        ui.insert(root, 0, banner);
+    }
     ui.set_vgrow(root, Priority::Always);
 
     let offset = Rc::new(Cell::new(0usize));
     // older searches' answers are dropped
     let generation = Rc::new(Cell::new(0u64));
+    let cards: Rc<Cell<Option<NodeId>>> = Rc::default();
     let load_page: Rc<dyn Fn(&mut Ui)> = {
-        let (tab, offset, generation) = (tab.clone(), offset.clone(), generation.clone());
+        let (tab, offset, generation, cards) = (tab.clone(), offset.clone(), generation.clone(), cards.clone());
         Rc::new(move |ui| {
             let first = offset.get() == 0;
             let (request, request_offset) = (generation.get(), offset.get());
@@ -117,7 +82,7 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
                 _ => "relevance",
             };
             let mc = data::version_of(&tab.instance).to_string();
-            let (tab, offset, generation) = (tab.clone(), offset.clone(), generation.clone());
+            let (tab, offset, generation, cards) = (tab.clone(), offset.clone(), generation.clone(), cards.clone());
             let tour = crate::app::app().tour && !crate::gate_flow::network();
             widgets::background(
                 ui,
@@ -144,17 +109,20 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
                         }
                     };
                     if first {
-                        ui.rebuild(results, &[]);
                         if hits.is_empty() {
                             let l = message_label(ui, "No results.");
-                            ui.add(results, l);
+                            ui.rebuild(results, &[l]);
                             ui.set_shown(load_more, false);
                             return;
                         }
+                        let flow = super::packs::card_flow(ui, results, CARD_MIN);
+                        ui.rebuild(results, &[flow]);
+                        cards.set(Some(flow));
                     }
+                    let Some(flow) = cards.get().filter(|f| ui.exists(*f)) else { return };
                     for hit in &hits {
                         let card = card(ui, &tab, hit);
-                        ui.add(results, card);
+                        ui.add(flow, card);
                     }
                     offset.set(offset.get() + hits.len());
                     let more = !hits.is_empty() && (offset.get() as i64) < total;
@@ -168,8 +136,7 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
         Rc::new(move |ui| {
             generation.set(generation.get() + 1);
             offset.set(0);
-            // `InstanceDetailView.loadingLabel`: skeleton cards in the shape of the result cards
-            let loading = crate::screens::skeleton_more::grid(ui, 8, 190.0, 230.0);
+            let loading = crate::screens::skeleton_more::grid(ui, 6, CARD_MIN, 150.0);
             ui.rebuild(results, &[loading]);
             ui.set_shown(load_more, false);
             load_page(ui);
@@ -179,9 +146,12 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
         let load_page = load_page.clone();
         ui.on_action(load_more, move |ui, _| load_page(ui));
     }
-    for node in [search, query] {
+    // shortly after the last keystroke
+    let debounce = ui.pause_transition(220.0);
+    {
         let run = run.clone();
-        ui.on_action(node, move |ui, _| run(ui));
+        ui.set_on_finished(debounce, move |ui| run(ui));
+        ui.listen(query, Prop::Text, move |ui, _| ui.play_from_start(debounce));
     }
     {
         let run = run.clone();
@@ -192,23 +162,36 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
 }
 
 fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
-    let icon = icon_view(ui, hit.icon_url.as_deref(), 64.0);
-    let title = ui.label(&hit.title);
-    ui.set_font(title, FontSpec::new("Geist", 13.0).weight(700));
-    ui.set_text_fill(title, text_color());
-    ui.set_wrap_text(title, true);
-    ui.set_alignment(title, Pos::Center);
-    ui.set_max_width(title, 170.0);
-    let author = if hit.author.trim().is_empty() { String::new() } else { format!("  \u{b7}  by {}", hit.author) };
-    let downloads = widgets::label(ui, &format!("{} downloads{author}", format_count(hit.downloads)), &["version-tag"]);
-    ui.set_text_fill(downloads, text_color());
-    let spacer = ui.vbox(0.0, &[]);
-    ui.set_vgrow(spacer, Priority::Always);
+    let icon = icon_view(ui, hit.icon_url.as_deref(), 52.0);
+    let title = widgets::label(ui, &hit.title, &["mod-card-title"]);
+    ui.set_min_width(title, 0.0);
+    ui.set_text_overrun(title, Overrun::Ellipsis);
+    let author = widgets::label(ui, &if hit.author.trim().is_empty() { String::new() } else { format!("by {}", hit.author) }, &["mod-author"]);
+    let names = ui.vbox(3.0, &[title, author]);
+    ui.set_alignment(names, Pos::CenterLeft);
+    ui.set_min_width(names, 0.0);
+    ui.set_hgrow(names, Priority::Always);
+    let head = ui.hbox(12.0, &[icon, names]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    let about = widgets::label(ui, &hit.description, &["mod-card-text"]);
+    ui.set_wrap_text(about, true);
+    ui.set_text_overrun(about, Overrun::Ellipsis);
+    ui.set_alignment(about, Pos::TopLeft);
+    ui.set_min_height(about, 36.0);
+    ui.set_pref_height(about, 36.0);
+    ui.set_max_height(about, 36.0);
+    let glyph = icons::icon(ui, "download", 12.0, Rgba::web("#8F8B93"));
+    let downloads = widgets::label(ui, &format_count(hit.downloads), &["mod-stat"]);
+    ui.set_graphic(downloads, Some(glyph));
+    ui.set_graphic_text_gap(downloads, 5.0);
     let progress = ui.progress_bar(0.0);
-    ui.set_max_width(progress, MAX);
+    ui.set_pref_width(progress, 90.0);
     ui.set_shown(progress, false);
-    let apply = widgets::button(ui, "Apply...", &["button-compact"]);
-    ui.set_max_width(apply, MAX);
+    let apply = widgets::button(ui, "Apply", &["glass-button", "button-sm"]);
+    ui.set_min_width(apply, USE_PREF_SIZE);
+    let push = widgets::hspacer(ui);
+    let foot = ui.hbox(8.0, &[downloads, push, progress, apply]);
+    ui.set_alignment(foot, Pos::CenterLeft);
     let (tab, hit2) = (tab.clone(), hit.clone());
     ui.on_action(apply, move |ui, _| {
         ui.set_disable(apply, true);
@@ -243,12 +226,8 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
             },
         );
     });
-    let card = ui.vbox(8.0, &[icon, title, downloads, spacer, progress, apply]);
-    ui.add_class(card, "search-card");
-    ui.set_pref_width(card, 190.0);
-    ui.set_min_height(card, 230.0);
-    ui.set_max_height(card, 230.0);
-    ui.set_alignment(card, Pos::TopCenter);
+    let card = ui.vbox(10.0, &[head, about, foot]);
+    ui.add_class(card, "mod-card");
     card
 }
 
@@ -312,7 +291,6 @@ fn apply_modpack(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit, version: ProjectVe
 
 pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {
     let container = ui.stack(&[]);
-    ui.set_padding(container, (14.0, 4.0, 4.0, 4.0));
     let tab = Rc::new(Tab { instance: instance.clone(), container, host: overlay_host });
     show_status(ui, &tab);
     container
