@@ -311,10 +311,13 @@ public final class VeloClientMod implements ClientModInitializer {
 	}
 
 	private void registerSocialOverlay() {
+		// LiveSwitch leaves the mods Velo depends on alone, also from its own key and commands.
+		net.veloclient.velo.client.mods.LiveSwitchBridge.guard();
 		net.veloclient.velo.client.social.SocialNotifications.register();
 		// Velo's Statistics and Controls screens replace vanilla's.
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			net.veloclient.velo.client.gui.VeloStatsScreen.maybeReplace(client, screen);
+			net.veloclient.velo.client.gui.VeloSwitchboardScreen.maybeReplace(client, screen);
 			net.veloclient.velo.client.gui.VeloKeybindsScreen.maybeReplace(client, screen);
 			net.veloclient.velo.client.gui.VeloAdvancementsScreen.maybeReplace(client, screen);
 			net.veloclient.velo.client.gui.packs.VeloPacksScreen.maybeReplace(client, screen);

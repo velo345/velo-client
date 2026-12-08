@@ -110,6 +110,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
         mods::install_fabric_api(env, &mods_dir, &version).with_context(|| format!("Failed to install Fabric API into {}", mods_dir.display()))?;
         listener.phase("Checking recommended mods...");
         mods::install_performance_mods(env, id, &mods_dir, &version);
+        crate::liveswitch::install(env, &env.instance_dir(id), &mods_dir, &version);
         options::disable_foreign_clients(&mods_dir);
         options::fix_immediately_fast(&env.instance_dir(id));
     }
@@ -285,6 +286,10 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         if linux && plan.max_mb >= 4096 {
             jvm.push("-XX:+UseTransparentHugePages".into());
         }
+    }
+    // LiveSwitch loads a Java agent into the running game; say so, or Java warns about it (and may refuse one day)
+    if java.feature >= 21 && env.mods_dir(id).join(crate::liveswitch::JAR).is_file() {
+        jvm.push("-XX:+EnableDynamicAgentLoading".into());
     }
     jvm.extend(runtime::cds_args(env, &java, id, java.feature >= 25));
     jvm.push("-Djava.net.preferIPv4Addresses=true".into());

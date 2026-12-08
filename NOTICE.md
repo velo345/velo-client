@@ -91,3 +91,9 @@ addresses into country codes for the owner panel's per-country counts. IP geoloc
 
 `panel/src/main/resources/web/world.json` (built by `tools/server/world_map.py`) is derived from the
 [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m admin-0 country data, which is in the public domain.
+
+## LiveSwitch
+
+Velo's launcher can preinstall **LiveSwitch by urivo**, which turns mods on and off while the game runs. LiveSwitch is
+the author's own work, all rights reserved; Velo ships it with the author's written permission (2026-12-08). It is not
+part of this repository and its license does not extend to Velo's.

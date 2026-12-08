@@ -15,6 +15,7 @@ pub mod instance;
 pub mod launch;
 pub mod locker_files;
 pub mod libraries;
+pub mod liveswitch;
 pub mod log;
 pub mod mac_present;
 pub mod media;

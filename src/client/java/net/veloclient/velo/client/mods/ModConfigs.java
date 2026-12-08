@@ -195,6 +195,9 @@ public final class ModConfigs {
 
 	/** The mod list to open: the player's own Mod Menu when they installed it, else Velo's Mods page. */
 	public static Screen modList(Screen parent) {
+		if (LiveSwitchBridge.usable()) {
+			return new net.veloclient.velo.client.gui.VeloSwitchboardScreen(parent);
+		}
 		if (FabricLoader.getInstance().isModLoaded("modmenu")) {
 			try {
 				Class<?> api = Class.forName("com.terraformersmc.modmenu.api.ModMenuApi");
@@ -212,6 +215,9 @@ public final class ModConfigs {
 
 	/** {@code ModMenuApi.createModsScreen(parent)}: Velo's Mods page. */
 	public static Screen openModsScreen(Screen parent) {
+		if (LiveSwitchBridge.usable()) {
+			return new net.veloclient.velo.client.gui.VeloSwitchboardScreen(parent);
+		}
 		return new net.veloclient.velo.client.gui.VeloModsScreen(parent);
 	}
 
