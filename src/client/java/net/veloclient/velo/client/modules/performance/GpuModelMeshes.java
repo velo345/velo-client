@@ -125,14 +125,8 @@ public final class GpuModelMeshes {
 	private static boolean mirrored;
 	private static int walkLimit;
 	// the part walk's matrix stack (depth <= part count <= MAX_PARTS)
-	private static final org.joml.Matrix4f[] STACK = new org.joml.Matrix4f[MAX_PARTS + 2];
+	private static final float[] STACK = new float[(MAX_PARTS + 2) * 12]; // PartPose rows per depth
 	private static int depth;
-
-	static {
-		for (int i = 0; i < STACK.length; i++) {
-			STACK[i] = new org.joml.Matrix4f();
-		}
-	}
 	private static boolean prepared;
 
 	// stats (renderProfile)
@@ -343,7 +337,7 @@ public final class GpuModelMeshes {
 				d[at + 10] = 0f;
 				d[at + 11] = 0f;
 			}
-			STACK[0].set(submit.pose().pose());
+			net.veloclient.velo.client.util.PartPose.root(STACK, 0, submit.pose().pose());
 			depth = 0;
 			mirrored = false;
 			walkLimit = mesh.partCount;
@@ -390,31 +384,16 @@ public final class GpuModelMeshes {
 		} else if (enter) {
 			// ModelPart.translateAndRotate on the pose alone (the shader derives normals itself): translate, ZYX rotation,
 			// scale - the same operations, without the normal matrix and quaternion PoseStack would also compute
-			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
-			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
-			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
-				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
-			}
-			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
-				m.scale(part.xScale, part.yScale, part.zScale);
+			int to = ++depth * 12;
+			net.veloclient.velo.client.util.PartPose.child(STACK, to - 12, to, part.x / 16f, part.y / 16f, part.z / 16f,
+					part.xRot, part.yRot, part.zRot, part.xScale, part.yScale, part.zScale);
+			// only a scale can turn faces inside out; the root answers for the pose the model got
+			if ((depth == 1 || part.xScale != 1f || part.yScale != 1f || part.zScale != 1f)
+					&& net.veloclient.velo.client.util.PartPose.mirrored(STACK, to)) {
+				mirrored = true;
 			}
 			if (!part.skipDraw) {
-				if (m.determinant3x3() < 0f) {
-					mirrored = true;
-				}
-				float[] d = data;
-				d[o] = m.m00();
-				d[o + 1] = m.m10();
-				d[o + 2] = m.m20();
-				d[o + 3] = m.m30();
-				d[o + 4] = m.m01();
-				d[o + 5] = m.m11();
-				d[o + 6] = m.m21();
-				d[o + 7] = m.m31();
-				d[o + 8] = m.m02();
-				d[o + 9] = m.m12();
-				d[o + 10] = m.m22();
-				d[o + 11] = m.m32();
+				System.arraycopy(STACK, to, data, o, 12);
 			} else {
 				java.util.Arrays.fill(data, o, o + 12, 0f);
 			}
@@ -1291,14 +1270,8 @@ public final class GpuModelMeshes {
 	private static boolean mirrored;
 	private static int walkLimit;
 	// the part walk's matrix stack (depth <= part count <= MAX_PARTS)
-	private static final org.joml.Matrix4f[] STACK = new org.joml.Matrix4f[MAX_PARTS + 2];
+	private static final float[] STACK = new float[(MAX_PARTS + 2) * 12]; // PartPose rows per depth
 	private static int depth;
-
-	static {
-		for (int i = 0; i < STACK.length; i++) {
-			STACK[i] = new org.joml.Matrix4f();
-		}
-	}
 	private static boolean prepared;
 
 	// stats (renderProfile)
@@ -1523,7 +1496,7 @@ public final class GpuModelMeshes {
 				d[at + 10] = 0f;
 				d[at + 11] = 0f;
 			}
-			STACK[0].set(submit.pose().pose());
+			net.veloclient.velo.client.util.PartPose.root(STACK, 0, submit.pose().pose());
 			depth = 0;
 			mirrored = false;
 			walkLimit = mesh.partCount;
@@ -1570,31 +1543,16 @@ public final class GpuModelMeshes {
 		} else if (enter) {
 			// ModelPart.translateAndRotate on the pose alone (the shader derives normals itself): translate, ZYX rotation,
 			// scale - the same operations, without the normal matrix and quaternion PoseStack would also compute
-			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
-			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
-			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
-				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
-			}
-			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
-				m.scale(part.xScale, part.yScale, part.zScale);
+			int to = ++depth * 12;
+			net.veloclient.velo.client.util.PartPose.child(STACK, to - 12, to, part.x / 16f, part.y / 16f, part.z / 16f,
+					part.xRot, part.yRot, part.zRot, part.xScale, part.yScale, part.zScale);
+			// only a scale can turn faces inside out; the root answers for the pose the model got
+			if ((depth == 1 || part.xScale != 1f || part.yScale != 1f || part.zScale != 1f)
+					&& net.veloclient.velo.client.util.PartPose.mirrored(STACK, to)) {
+				mirrored = true;
 			}
 			if (!part.skipDraw) {
-				if (m.determinant3x3() < 0f) {
-					mirrored = true;
-				}
-				float[] d = data;
-				d[o] = m.m00();
-				d[o + 1] = m.m10();
-				d[o + 2] = m.m20();
-				d[o + 3] = m.m30();
-				d[o + 4] = m.m01();
-				d[o + 5] = m.m11();
-				d[o + 6] = m.m21();
-				d[o + 7] = m.m31();
-				d[o + 8] = m.m02();
-				d[o + 9] = m.m12();
-				d[o + 10] = m.m22();
-				d[o + 11] = m.m32();
+				System.arraycopy(STACK, to, data, o, 12);
 			} else {
 				java.util.Arrays.fill(data, o, o + 12, 0f);
 			}
@@ -2507,14 +2465,8 @@ public final class GpuModelMeshes {
 	private static float[] iDist = new float[256];
 	private static boolean mirrored;
 	private static int walkLimit;
-	private static final org.joml.Matrix4f[] STACK = new org.joml.Matrix4f[MAX_PARTS + 2];
+	private static final float[] STACK = new float[(MAX_PARTS + 2) * 12]; // PartPose rows per depth
 	private static int depth;
-
-	static {
-		for (int i = 0; i < STACK.length; i++) {
-			STACK[i] = new org.joml.Matrix4f();
-		}
-	}
 
 	private static long lastLog;
 	private static int statInstances;
@@ -2711,7 +2663,7 @@ public final class GpuModelMeshes {
 				d[at + 11] = 0f;
 			}
 			var p = command.matricesEntry().getPositionMatrix();
-			STACK[0].set(p);
+			net.veloclient.velo.client.util.PartPose.root(STACK, 0, p);
 			depth = 0;
 			mirrored = false;
 			walkLimit = mesh.partCount;
@@ -2752,31 +2704,16 @@ public final class GpuModelMeshes {
 			mirrored = true;
 		} else if (enter) {
 			// ModelPart.applyTransform on the pose alone: translate, ZYX rotation, scale
-			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
-			m.translate(part.originX / 16f, part.originY / 16f, part.originZ / 16f);
-			if (part.pitch != 0f || part.yaw != 0f || part.roll != 0f) {
-				m.rotateAffineZYX(part.roll, part.yaw, part.pitch);
-			}
-			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
-				m.scale(part.xScale, part.yScale, part.zScale);
+			int to = ++depth * 12;
+			net.veloclient.velo.client.util.PartPose.child(STACK, to - 12, to, part.originX / 16f, part.originY / 16f, part.originZ / 16f,
+					part.pitch, part.yaw, part.roll, part.xScale, part.yScale, part.zScale);
+			// only a scale can turn faces inside out; the root answers for the pose the model got
+			if ((depth == 1 || part.xScale != 1f || part.yScale != 1f || part.zScale != 1f)
+					&& net.veloclient.velo.client.util.PartPose.mirrored(STACK, to)) {
+				mirrored = true;
 			}
 			if (!part.hidden) {
-				if (m.determinant3x3() < 0f) {
-					mirrored = true;
-				}
-				float[] d = data;
-				d[o] = m.m00();
-				d[o + 1] = m.m10();
-				d[o + 2] = m.m20();
-				d[o + 3] = m.m30();
-				d[o + 4] = m.m01();
-				d[o + 5] = m.m11();
-				d[o + 6] = m.m21();
-				d[o + 7] = m.m31();
-				d[o + 8] = m.m02();
-				d[o + 9] = m.m12();
-				d[o + 10] = m.m22();
-				d[o + 11] = m.m32();
+				System.arraycopy(STACK, to, data, o, 12);
 			} else {
 				java.util.Arrays.fill(data, o, o + 12, 0f);
 			}
@@ -3611,14 +3548,8 @@ public final class GpuModelMeshes {
 	private static float[] iDist = new float[256];
 	private static boolean mirrored;
 	private static int walkLimit;
-	private static final org.joml.Matrix4f[] STACK = new org.joml.Matrix4f[MAX_PARTS + 2];
+	private static final float[] STACK = new float[(MAX_PARTS + 2) * 12]; // PartPose rows per depth
 	private static int depth;
-
-	static {
-		for (int i = 0; i < STACK.length; i++) {
-			STACK[i] = new org.joml.Matrix4f();
-		}
-	}
 
 	private static long lastLog;
 	private static int statInstances;
@@ -3814,7 +3745,7 @@ public final class GpuModelMeshes {
 				d[at + 11] = 0f;
 			}
 			var p = command.pose().pose();
-			STACK[0].set(p);
+			net.veloclient.velo.client.util.PartPose.root(STACK, 0, p);
 			depth = 0;
 			mirrored = false;
 			walkLimit = mesh.partCount;
@@ -3855,31 +3786,16 @@ public final class GpuModelMeshes {
 			mirrored = true;
 		} else if (enter) {
 			// ModelPart.translateAndRotate on the pose alone: translate, ZYX rotation, scale
-			org.joml.Matrix4f m = STACK[++depth].set(STACK[depth - 1]);
-			m.translate(part.x / 16f, part.y / 16f, part.z / 16f);
-			if (part.xRot != 0f || part.yRot != 0f || part.zRot != 0f) {
-				m.rotateAffineZYX(part.zRot, part.yRot, part.xRot);
-			}
-			if (part.xScale != 1f || part.yScale != 1f || part.zScale != 1f) {
-				m.scale(part.xScale, part.yScale, part.zScale);
+			int to = ++depth * 12;
+			net.veloclient.velo.client.util.PartPose.child(STACK, to - 12, to, part.x / 16f, part.y / 16f, part.z / 16f,
+					part.xRot, part.yRot, part.zRot, part.xScale, part.yScale, part.zScale);
+			// only a scale can turn faces inside out; the root answers for the pose the model got
+			if ((depth == 1 || part.xScale != 1f || part.yScale != 1f || part.zScale != 1f)
+					&& net.veloclient.velo.client.util.PartPose.mirrored(STACK, to)) {
+				mirrored = true;
 			}
 			if (!part.skipDraw) {
-				if (m.determinant3x3() < 0f) {
-					mirrored = true;
-				}
-				float[] d = data;
-				d[o] = m.m00();
-				d[o + 1] = m.m10();
-				d[o + 2] = m.m20();
-				d[o + 3] = m.m30();
-				d[o + 4] = m.m01();
-				d[o + 5] = m.m11();
-				d[o + 6] = m.m21();
-				d[o + 7] = m.m31();
-				d[o + 8] = m.m02();
-				d[o + 9] = m.m12();
-				d[o + 10] = m.m22();
-				d[o + 11] = m.m32();
+				System.arraycopy(STACK, to, data, o, 12);
 			} else {
 				java.util.Arrays.fill(data, o, o + 12, 0f);
 			}
