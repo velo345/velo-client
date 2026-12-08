@@ -6,6 +6,8 @@
   "Every mod has an icon and its own page with description, gallery and versions",
   "New setup window for the Windows tester launcher",
   "Compact profile page with tabs and a list/grid switch, and one clean settings window per profile",
+  "Every mod, pack, shader, datapack, modpack and community schematic has its own page",
+  "Dropdowns fixed across the launcher",
   "Optional game sandbox per profile (off by default)",
   "Rebuilt Worlds, Datapacks, Schematics (with previews and community builds) and Modpacks tabs",
   "1.21.11 runs on Velo's Vulkan by default; 26.2 and 26.3 default to Vulkan on dedicated cards",
@@ -66,31 +68,37 @@
    "group": "Installer and launcher",
    "id": "v637-profilepage",
    "title": "New profile page",
-   "how": "Open a profile. In Mods, Resource packs and Shaders: the chips at the top (all / updates / off), search your own list, switch between list and grid, hover a row or card for its check box, add from the right, drop a file in. Do updates work (one button, or per mod)? Anything confusing?"
+   "how": "Open a profile. In Mods, Resource packs and Shaders: switch between list and grid (is it remembered?), search your list, click a row or card for its page and press Back, tick several and use the bar at the bottom, switch a mod off (it should stay where it is), add from the right, drop a file in. If something has an update: the small blue arrow, and 'Update all'. Anything cut off or misaligned?"
   },
   {
    "group": "Installer and launcher",
    "id": "v637-profilesettings",
    "title": "New profile settings window",
-   "how": "Press the settings button next to Play. Change the Minecraft version and Fabric Loader (now in here), memory, Java arguments, graphics, performance mods and sandbox, close, reopen: is everything kept? Open the Doctor from here. Also try rename, share, export, duplicate (and delete on a copy)."
+   "how": "Press the settings button next to Play. Is the opening and closing smooth, does Esc close it? Change the Minecraft version and Fabric Loader, memory, Java arguments, graphics, performance mods and sandbox, close, reopen: is everything kept? Open the Doctor from here. Also try rename, share, export, duplicate (and delete on a copy)."
   },
   {
    "group": "Installer and launcher",
    "id": "v637-worlds",
    "title": "Worlds and datapacks",
-   "how": "Open a profile's Worlds tab: search, open a world's folder, delete a copy, import one. In Datapacks pick a world on the left and add a datapack from the right: is it in that world in game?"
+   "how": "Worlds tab: search, open a world's folder, delete a copy, import one. Datapacks tab: click a world, add a datapack from the right (or drop a .zip), check it is in that world in game."
   },
   {
    "group": "Installer and launcher",
    "id": "v637-schematics",
    "title": "Schematics",
-   "how": "Open the Schematics tab. My schematics should show pictures of your Velo, Litematica and WorldEdit files (do they look like the build?). Under Community press Add on one and load it in game. Try PhantomMarket too."
+   "how": "Schematics tab. Do the pictures under My schematics look like your builds? Under Community open one, add it and load it in game. Try PhantomMarket and dropping a file in."
   },
   {
    "group": "Installer and launcher",
    "id": "v637-modpacks",
    "title": "Modpacks",
    "how": "The Modpacks tab shows packs right away. Add one, then add a second one to the same profile: are both sets of mods there, nothing doubled, your configs unchanged, and does the game start? Also 'Import .mrpack' and dropping a .mrpack onto the tab. Click a pack to see its page."
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-dropdowns",
+   "title": "Dropdowns",
+   "how": "Open dropdowns around the launcher (settings, voice chat, version pickers, modpack sort). Do the rows fill the list and does the picked one show? Anything see-through or cut off?"
   },
   {
    "group": "Installer and launcher",
