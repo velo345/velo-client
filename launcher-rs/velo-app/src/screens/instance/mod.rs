@@ -51,8 +51,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui, instance: &Instance) {
     app.set_content(ui, page);
     // the profile's row sits high up, in the top bar's line, on a slim banner of the Home scene
     app.shell().top_bar.set_page(ui, Some(header));
-    ui.set_padding(app.content(), (10.0, 32.0, 22.0, 32.0));
-    app.shell().backdrop.set_plain_top(ui, 68.0);
+    ui.set_padding(app.content(), (18.0, 32.0, 22.0, 32.0));
+    app.shell().backdrop.set_plain_top(ui, 76.0);
 }
 
 /// Where the Play button of the header sends the profile (`InstanceDetailView.play`).
@@ -85,7 +85,6 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let overlay_host = ui.stack(&[]);
     ui.set_pick_on_bounds(overlay_host, false);
     let id = data::id_of(instance).to_string();
-    let mc = data::version_of(instance).to_string();
 
     // ---- banner ----
     let arrow = icons::icon_width(ui, "arrow-left", 16.0, Rgba::web("#E4E4E8"), 2.2);
@@ -100,27 +99,8 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let icon_box = ui.stack(&[icon]);
     ui.set_style(icon_box, "-fx-border-color: rgba(255,255,255,0.1); -fx-border-radius: 10; -fx-background-radius: 10;");
     let title = widgets::label(ui, data::name_of(instance), &["t-title-sm"]);
-    // the design chip: "MC" small, the version, a chevron - opens the version switcher
-    let mc_kind = widgets::label(ui, "MC", &["chip-kind"]);
-    let mc_value = widgets::label(ui, &mc, &["chip-value"]);
-    let chevron = icons::icon_width(ui, "chevron-down", 12.0, Rgba::WHITE, 2.4);
-    let mc_content = ui.hbox(6.0, &[mc_kind, mc_value, chevron]);
-    ui.set_alignment(mc_content, Pos::CenterLeft);
-    let mc_chip = ui.label("");
-    ui.set_graphic(mc_chip, Some(mc_content));
-    ui.add_class(mc_chip, "header-chip");
-    widgets::tooltip(ui, mc_chip, "Switch Minecraft version");
-    {
-        let (instance, back_to, host) = (instance.clone(), back_to.clone(), overlay_host);
-        ui.on_mouse_clicked(mc_chip, move |ui, _| crate::screens::version_migration::popover(ui, mc_chip, host, &instance, back_to.clone()));
-    }
-    let loader = chips::loader_chip(ui, instance);
-    let chip_row = ui.hbox(8.0, &[mc_chip, loader]);
-    ui.set_alignment(chip_row, Pos::CenterLeft);
-    // one line, everything centred: name, then the version chips
+    // the versions are in the profile's settings; the row is just where you are and what you can do
     ui.set_min_width(title, 0.0);
-    ui.set_margin(chip_row, (0.0, 0.0, 0.0, 4.0));
-    ui.set_min_width(chip_row, USE_PREF_SIZE);
     // everything else about the profile (graphics, sandbox, memory, sharing, deleting) is in one panel
     let gear = icons::icon(ui, "settings", 18.0, Rgba::web("#E4E4E8"));
     let settings = ui.button("");
@@ -145,7 +125,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
         let instance = instance.clone();
         ui.on_action(play_button, move |ui, _| play(ui, &instance));
     }
-    let left = ui.hbox(12.0, &[back, icon_box, title, chip_row]);
+    let left = ui.hbox(12.0, &[back, icon_box, title]);
     ui.set_alignment(left, Pos::CenterLeft);
     ui.set_min_width(left, 0.0);
     let right = ui.hbox(10.0, &[settings, play_button]);

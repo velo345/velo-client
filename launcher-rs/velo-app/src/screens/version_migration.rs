@@ -2,9 +2,8 @@
 //! another Minecraft version.
 
 use crate::screens::instance::install;
-use crate::shell::popover;
 use crate::{data, skeleton, widgets};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use velo_core::data::installed_assets::{self, InstalledAsset, Kind};
@@ -145,109 +144,6 @@ pub fn show_with(ui: &mut Ui, overlay_host: NodeId, instance: &Instance, done: D
 pub fn show(ui: &mut Ui, overlay_host: NodeId, instance: &Instance, done: Done) {
     show_with(ui, overlay_host, instance, done, None);
 }
-
-/// The header's version switcher: every version as a tile, the current one marked; "Switch to ..." checks the mods.
-pub fn popover(ui: &mut Ui, anchor: NodeId, overlay_host: NodeId, instance: &Instance, done: Done) {
-    let title = widgets::label(ui, "Switch version", &["panel-title"]);
-    let note = widgets::label(ui, "MODS COME ALONG", &["home-card-note"]);
-    let push = widgets::hspacer(ui);
-    let head = ui.hbox(0.0, &[title, push, note]);
-    ui.set_alignment(head, Pos::BaselineLeft);
-    let grid = ui.grid();
-    ui.set_hgap(grid, 6.0);
-    ui.set_vgap(grid, 6.0);
-    let text = widgets::label(ui, "", &["t-muted"]);
-    ui.set_wrap_text(text, true);
-    ui.set_hgrow(text, Priority::Always);
-    let go = widgets::button(ui, "Switch", &["white-pill"]);
-    ui.set_disable(go, true);
-    ui.set_min_width(go, USE_PREF_SIZE);
-    let picked: Rc<RefCell<Option<String>>> = Rc::default();
-    let rings: Rc<RefCell<Vec<NodeId>>> = Rc::default();
-    let all = &version::ALL;
-    for (n, i) in (0..all.len()).rev().enumerate() {
-        let id = all[i].id;
-        let current = id == data::version_of(instance);
-        let shade = widgets::region(ui, &["version-tile-shade"]);
-        let name = widgets::label(ui, id, &["version-tile-name"]);
-        let tag_text = if current {
-            Some("CURRENT")
-        } else if i == all.len() - 1 {
-            Some("NEWEST")
-        } else if id.starts_with("1.8") {
-            Some("PVP")
-        } else if id.starts_with("1.9") {
-            Some("LEGACY")
-        } else if id == "1.21.1" {
-            Some("LTS")
-        } else {
-            None
-        };
-        let legacy = id.starts_with("1.8") || id.starts_with("1.9");
-        let sub = widgets::label(ui, if current { "You are here" } else if legacy { "Velo legacy mod" } else { "Mods are checked first" }, &["version-tile-sub"]);
-        let words = ui.vbox(1.0, &[name, sub]);
-        ui.set_alignment(words, Pos::BottomLeft);
-        ui.set_padding(words, (8.0, 10.0, 8.0, 10.0));
-        let art = ui.image_view(None);
-        ui.set_fit_width(art, 196.0);
-        ui.set_fit_height(art, 74.0);
-        ui.set_preserve_ratio(art, false);
-        crate::screens::version_art::load(ui, id, move |ui, image| {
-            if ui.exists(art) {
-                ui.set_image(art, Some(image.clone()));
-                crate::screens::version_art::crop(ui, art, &image, 196.0 / 74.0);
-            }
-        });
-        let tile = ui.stack(&[art, shade, words]);
-        if let Some(tag_text) = tag_text {
-            let tag = widgets::label(ui, tag_text, &["version-tile-tag"]);
-            ui.add_class(tag, if tag_text == "NEWEST" { "version-tile-tag-new" } else if current { "version-tile-tag-cur" } else { "version-tile-tag-red" });
-            ui.set_child_alignment(tag, Pos::TopRight);
-            ui.set_margin(tag, 7.0);
-            ui.add(tile, tag);
-        }
-        ui.add_classes(tile, &["version-tile", "no-motion", if current { "version-tile-current" } else { "version-tile-pick" }]);
-        let ring = widgets::region(ui, &["version-tile-ring"]);
-        ui.set_mouse_transparent(ring, true);
-        ui.set_visible(ring, false);
-        ui.add(tile, ring);
-        ui.set_min_size(tile, 196.0, 74.0);
-        ui.set_max_size(tile, 196.0, 74.0);
-        widgets::round_clip(ui, tile, 196.0, 74.0, 28.0);
-        if !current {
-            let (picked, rings) = (picked.clone(), rings.clone());
-            ui.on_mouse_clicked(tile, move |ui, _| {
-                *picked.borrow_mut() = Some(id.to_string());
-                for r in rings.borrow().iter() {
-                    ui.set_visible(*r, false);
-                }
-                ui.set_visible(ring, true);
-                ui.set_disable(go, false);
-                ui.set_text(go, &format!("Switch to {id}"));
-                let words = if legacy { format!("A new {id} profile on the Velo legacy mod") } else { "Your mods are checked first".to_string() };
-                ui.set_text(text, &words);
-            });
-        }
-        rings.borrow_mut().push(ring);
-        ui.grid_add(grid, tile, n % 2, n / 2, 1, 1);
-    }
-    // the button first, then what happens
-    let foot = ui.hbox(10.0, &[go, text]);
-    ui.set_alignment(foot, Pos::CenterLeft);
-    ui.add_class(foot, "version-pop-foot");
-    let content = ui.vbox(12.0, &[head, grid, foot]);
-    let Some(popup) = popover::show(ui, anchor, content, popover::Side::BelowLeft, 430.0) else { return };
-    let instance = instance.clone();
-    ui.on_action(go, move |ui, _| {
-        let target = picked.borrow().clone();
-        if let Some(target) = target {
-            ui.hide_popup(popup);
-            show_with(ui, overlay_host, &instance, done.clone(), Some(target));
-        }
-    });
-}
-
-// ---- step 1: where to ----
 
 fn pick_step(ui: &mut Ui, flow: &Rc<Flow>) {
     let instance = &flow.instance;

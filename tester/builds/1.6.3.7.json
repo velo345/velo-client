@@ -5,7 +5,7 @@
   "New Mods page with LiveSwitch by urivo: switch mods on and off while playing, add them from Modrinth, edit other launcher profiles",
   "Every mod has an icon and its own page with description, gallery and versions",
   "New setup window for the Windows tester launcher",
-  "Compact profile page with tabs, and one clean settings window per profile",
+  "Compact profile page with tabs and a list/grid switch, and one clean settings window per profile",
   "Optional game sandbox per profile (off by default)",
   "1.21.11 runs on Velo's Vulkan by default; 26.2 and 26.3 default to Vulkan on dedicated cards",
   "FPS: particles, held items and entities on the graphics card, hidden terrain left out",
@@ -64,13 +64,13 @@
    "group": "Installer and launcher",
    "id": "v637-profilepage",
    "title": "New profile page",
-   "how": "Open a profile. Tabs under the header, 'Ready to play' (or 'things to fix') on the right opens the Doctor. If mods have updates: one 'Update all' button and an 'Update' button per mod; hover to see the version. Do they work?"
+   "how": "Open a profile. Tabs under the header, 'Ready to play' (or 'things to fix') on the right opens the Doctor. Switch the mods between list and grid (it should be remembered), select several in both. If mods have updates: one 'Update all' button and an 'Update' button per mod; hover to see the version. Do they work?"
   },
   {
    "group": "Installer and launcher",
    "id": "v637-profilesettings",
    "title": "New profile settings window",
-   "how": "Press the settings button next to Play. Change memory, Java arguments, graphics and the recommended mods, close, reopen: is everything kept? Also try rename, version change, share, export, duplicate (and delete on a copy)."
+   "how": "Press the settings button next to Play. Change the Minecraft version and Fabric Loader (now in here), memory, Java arguments, graphics and performance mods, close, reopen: is everything kept? Also try rename, share, export, duplicate (and delete on a copy)."
   },
   {
    "group": "Installer and launcher",

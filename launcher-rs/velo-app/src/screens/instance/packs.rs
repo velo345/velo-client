@@ -160,6 +160,59 @@ fn trash_button(ui: &mut Ui, action: impl Fn(&mut Ui) + 'static) -> NodeId {
     remove
 }
 
+/// The installed list as rows or as cards: one choice for mods, resource packs and shaders, kept between starts.
+fn grid_view() -> bool {
+    std::fs::read_to_string(crate::app::app().env.config().join("pack-view")).is_ok_and(|v| v.trim() == "grid")
+}
+
+fn set_grid_view(grid: bool) {
+    let config = crate::app::app().env.config();
+    let _ = std::fs::create_dir_all(&config).and_then(|()| std::fs::write(config.join("pack-view"), if grid { "grid" } else { "list" }));
+}
+
+const CARD_MIN: f64 = 216.0;
+const CARD_GAP: f64 = 10.0;
+
+/// The cards' container: as many columns as fit, all cards the same width.
+fn card_flow(ui: &mut Ui, list: NodeId) -> NodeId {
+    let flow = ui.flow(CARD_GAP, CARD_GAP, &[]);
+    let fit = move |ui: &mut Ui, _: NodeId| {
+        let width = ui.width(list);
+        if width <= 0.0 || !ui.exists(flow) {
+            return;
+        }
+        let columns = ((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor().max(1.0);
+        let card = ((width - (columns - 1.0) * CARD_GAP) / columns).floor();
+        ui.set_pref_wrap_length(flow, width);
+        for node in ui.children(flow) {
+            ui.set_min_width(node, card);
+            ui.set_pref_width(node, card);
+            ui.set_max_width(node, card);
+        }
+    };
+    ui.listen(flow, Prop::Children, fit);
+    ui.listen(flow, Prop::Width, fit);
+    flow
+}
+
+/// A card's parts, top to bottom: icon and switch, name, details, then update and remove at the foot.
+fn card(ui: &mut Ui, head: &[NodeId], body: &[NodeId], foot: &[NodeId]) -> (NodeId, NodeId) {
+    let top = ui.hbox(10.0, head);
+    ui.set_alignment(top, Pos::CenterLeft);
+    let card = ui.vbox(6.0, &[top]);
+    for node in body {
+        ui.add(card, *node);
+    }
+    let push = widgets::vspacer(ui);
+    let bottom = ui.hbox(8.0, foot);
+    ui.set_alignment(bottom, Pos::CenterLeft);
+    ui.set_min_height(bottom, 30.0);
+    ui.add_all(card, &[push, bottom]);
+    ui.add_class(card, "mod-card");
+    ui.set_min_height(card, 156.0);
+    (card, top)
+}
+
 fn show_node(ui: &mut Ui, n: NodeId, on: bool) {
     ui.set_shown(n, on);
 }
@@ -364,9 +417,9 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
     let panel = ui.vbox(10.0, &[title, search, scroll, drop]);
     ui.add_classes(panel, &["profile-section-panel", "add-panel"]);
     ui.set_padding(panel, (14.0, 14.0, 14.0, 14.0));
-    ui.set_min_width(panel, 340.0);
-    ui.set_pref_width(panel, 364.0);
-    ui.set_max_width(panel, 364.0);
+    ui.set_min_width(panel, 360.0);
+    ui.set_pref_width(panel, 404.0);
+    ui.set_max_width(panel, 404.0);
     glass::install(ui, panel, 24.0);
     load(ui, String::new());
     panel
@@ -627,6 +680,33 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
         let refresh = refresh.clone();
         ui.listen(filter, Prop::Text, move |ui, _| refresh(ui));
     }
+    // list or grid
+    let view_switch = {
+        let buttons = [("list", "List", false), ("grid", "Grid", true)].map(|(icon, tip, grid)| {
+            let glyph = icons::icon(ui, icon, 16.0, Rgba::web("#E4E4E8"));
+            let button = ui.button("");
+            ui.set_graphic(button, Some(glyph));
+            ui.set_classes(button, &["button", "view-button", "no-motion"]);
+            ui.toggle_class(button, "view-on", grid_view() == grid);
+            widgets::tooltip(ui, button, tip);
+            button
+        });
+        for (i, button) in buttons.into_iter().enumerate() {
+            let refresh = refresh.clone();
+            ui.on_action(button, move |ui, _| {
+                set_grid_view(i == 1);
+                for (j, other) in buttons.into_iter().enumerate() {
+                    ui.toggle_class(other, "view-on", i == j);
+                }
+                refresh(ui);
+            });
+        }
+        let holder = ui.hbox(2.0, &buttons);
+        ui.add_class(holder, "view-switch");
+        ui.set_max_height(holder, USE_PREF_SIZE);
+        ui.set_min_width(holder, USE_PREF_SIZE);
+        holder
+    };
     let spacer = ui.region();
     ui.set_hgrow(spacer, Priority::Always);
     // next to the sidebar the page is narrower: buttons keep their full label, the search field gives way
@@ -637,7 +717,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     ui.set_max_width(filter, 320.0);
     ui.set_min_width(spacer, 0.0);
     ui.set_classes(update_all, &["button", "update-bar-button"]);
-    let toolbar = ui.hbox(8.0, &[count, spacer, bulk_progress, update_all, filter, open_folder]);
+    let toolbar = ui.hbox(8.0, &[count, spacer, bulk_progress, update_all, filter, view_switch, open_folder]);
     ui.add(toolbar, selection.mode_button);
     ui.set_min_width(selection.mode_button, USE_PREF_SIZE);
     ui.set_alignment(toolbar, Pos::CenterLeft);
@@ -720,6 +800,12 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
     type Make = Box<dyn FnOnce(&mut Ui)>;
     let mut rows: Vec<Make> = Vec::new();
     let mut unknown_files = Vec::new();
+    // cards sit on the panel itself, rows in a bordered table
+    let cards = grid_view().then(|| card_flow(ui, list));
+    ui.toggle_class(list, "mod-table", cards.is_none());
+    if let Some(flow) = cards {
+        ui.add(list, flow);
+    }
     for file in files {
         let file_name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let disabled = is_disabled(&file_name);
@@ -736,15 +822,15 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         let (pack, refresh, updates, selection) = (pack.clone(), refresh.clone(), updates.clone(), selection.clone());
         match asset {
             Some(asset) => rows.push(Box::new(move |ui| {
-                let row = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates);
-                selection.decorate(ui, row, &file, true);
-                ui.add(list, row);
+                let (row, holder) = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates, cards.is_some());
+                selection.decorate(ui, row, holder, &file, true);
+                ui.add(cards.unwrap_or(list), row);
             })),
             None => rows.push(Box::new(move |ui| {
-                let row = unknown_row(ui, &pack, &file, disabled, refresh);
+                let (row, holder) = unknown_row(ui, &pack, &file, disabled, refresh, cards.is_some());
                 let selectable = !is_managed_file(pack.kind, &enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                selection.decorate(ui, row, &file, selectable);
-                ui.add(list, row);
+                selection.decorate(ui, row, holder, &file, selectable);
+                ui.add(cards.unwrap_or(list), row);
             })),
         }
     }
@@ -897,7 +983,7 @@ fn explain_file_problem(ui: &mut Ui, instance: &Instance, file: &Path, what: &st
 }
 
 #[allow(clippy::too_many_arguments)]
-fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>) -> NodeId {
+fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>, grid: bool) -> (NodeId, NodeId) {
     let (kind, instance) = (pack.kind, &pack.instance);
     let title_text = asset.title.clone().unwrap_or_default();
     let icon = icon_view(ui, asset.icon_url.as_deref(), 40.0);
@@ -925,19 +1011,21 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     let author = author_label(ui, file, asset.project_id.as_deref());
     let chip_row = ui.hbox(8.0, &[chip, author]);
     ui.set_alignment(chip_row, Pos::CenterLeft);
-    let info = ui.vbox(2.0, &[title, chip_row]);
+    ui.set_min_width(title, 0.0);
+    ui.set_text_overrun(title, Overrun::Ellipsis);
+    ui.set_min_width(chip_row, 0.0);
+    // under the name and version: what Velo already brings, and the server's rules
+    let mut notes = Vec::new();
     if let Some(b) = builtin_hint(ui, None, &title_text) {
         ui.set_min_width(b, USE_PREF_SIZE);
         ui.set_max_width(b, USE_PREF_SIZE);
-        ui.add(info, b);
+        notes.push(b);
     }
     if kind == Kind::Mod {
         for rule in velo_core::data::server_profiles::badges_for(&crate::app::app().env, file, Some(asset)) {
-            let badge = widgets::label(ui, &rule, &["server-rule-badge"]);
-            ui.add(info, badge);
+            notes.push(widgets::label(ui, &rule, &["server-rule-badge"]));
         }
     }
-    ui.set_hgrow(info, Priority::Always);
     let progress = ui.progress_bar(0.0);
     ui.set_pref_width(progress, 90.0);
     ui.set_shown(progress, false);
@@ -958,15 +1046,27 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
         })
     };
     let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
-    let row = ui.hbox(12.0, &[icon, info, progress, update_badge, remove, toggle]);
-    ui.add_class(row, "mod-row");
-    ui.set_alignment(row, Pos::CenterLeft);
+    let (row, holder) = if grid {
+        let push = widgets::hspacer(ui);
+        let end = widgets::hspacer(ui);
+        let mut body = vec![title, chip_row];
+        body.extend(notes);
+        card(ui, &[icon, push, toggle], &body, &[update_badge, progress, end, remove])
+    } else {
+        let info = ui.vbox(2.0, &[title, chip_row]);
+        ui.add_all(info, &notes);
+        ui.set_hgrow(info, Priority::Always);
+        let row = ui.hbox(12.0, &[icon, info, progress, update_badge, remove, toggle]);
+        ui.add_class(row, "mod-row");
+        ui.set_alignment(row, Pos::CenterLeft);
+        (row, row)
+    };
     ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
     let _ = instance;
-    row
+    (row, holder)
 }
 
-fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh) -> NodeId {
+fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh, grid: bool) -> (NodeId, NodeId) {
     let kind = pack.kind;
     let name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     let (is_velo, is_api, is_addons) = (name.starts_with("velo-client-"), name.starts_with("fabric-api-"), name.starts_with("velo-addons-"));
@@ -991,27 +1091,40 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         let author = author_label(ui, file, None);
         ui.add(size_row, author);
     }
-    let info = ui.vbox(2.0, &[label, size_row]);
-    ui.set_hgrow(info, Priority::Always);
-    let row = ui.hbox(12.0, &[icon, info]);
+    ui.set_min_width(label, 0.0);
+    ui.set_text_overrun(label, Overrun::Ellipsis);
+    ui.set_min_width(size_row, 0.0);
+    let mut remove = None;
+    let mut switch = None;
     if !protected {
-        let remove = {
+        remove = Some({
             let (pack, refresh, file) = (pack.clone(), refresh.clone(), file.to_path_buf());
             trash_button(ui, move |ui| {
                 delete_file(ui, &pack.instance, &file);
                 refresh(ui);
             })
-        };
-        let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
-        ui.add_all(row, &[remove, toggle]);
-    } else {
-        let managed = widgets::label(ui, "Managed", &["badge", "badge-grey"]);
-        ui.add(row, managed);
+        });
+        switch = Some(enabled_toggle(ui, pack, file, disabled, refresh));
     }
-    ui.add_class(row, "mod-row");
-    ui.set_alignment(row, Pos::CenterLeft);
+    let managed = protected.then(|| widgets::label(ui, "Managed", &["badge", "badge-grey"]));
+    let (row, holder) = if grid {
+        let push = widgets::hspacer(ui);
+        let end = widgets::hspacer(ui);
+        let head: Vec<NodeId> = [Some(icon), Some(push), switch].into_iter().flatten().collect();
+        let foot: Vec<NodeId> = [managed, Some(end), remove].into_iter().flatten().collect();
+        card(ui, &head, &[label, size_row], &foot)
+    } else {
+        let info = ui.vbox(2.0, &[label, size_row]);
+        ui.set_hgrow(info, Priority::Always);
+        let row = ui.hbox(12.0, &[icon, info]);
+        let end: Vec<NodeId> = [managed, remove, switch].into_iter().flatten().collect();
+        ui.add_all(row, &end);
+        ui.add_class(row, "mod-row");
+        ui.set_alignment(row, Pos::CenterLeft);
+        (row, row)
+    };
     ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
-    row
+    (row, holder)
 }
 
 /// "by CaffeineMC" from the mod jar's fabric.mod.json (read once in the background, cached per file and date).

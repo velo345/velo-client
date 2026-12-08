@@ -23,7 +23,8 @@ struct Inner {
     just_entered: Cell<bool>,
     /// Enabled file names (the key a file keeps whether or not it is disabled).
     selected: RefCell<Vec<String>>,
-    rows: RefCell<Vec<(String, NodeId)>>,
+    /// key, the row or card, its check box
+    rows: RefCell<Vec<(String, NodeId, NodeId)>>,
     last_clicked: RefCell<Option<String>>,
     decorated: Cell<usize>,
     bar_shown: Cell<bool>,
@@ -104,7 +105,7 @@ impl PackSelection {
             if everything {
                 s.inner.selected.borrow_mut().clear();
             } else {
-                let keys: Vec<String> = s.inner.rows.borrow().iter().map(|(k, _)| k.clone()).collect();
+                let keys: Vec<String> = s.inner.rows.borrow().iter().map(|(k, ..)| k.clone()).collect();
                 *s.inner.selected.borrow_mut() = keys;
             }
             s.sync_rows(ui);
@@ -145,7 +146,7 @@ impl PackSelection {
                 s.clear(ui);
                 e.consume();
             } else if e.key == KeyCode::A && e.mods.shortcut() {
-                let keys: Vec<String> = s.inner.rows.borrow().iter().map(|(k, _)| k.clone()).collect();
+                let keys: Vec<String> = s.inner.rows.borrow().iter().map(|(k, ..)| k.clone()).collect();
                 *s.inner.selected.borrow_mut() = keys;
                 s.sync_rows(ui);
                 e.consume();
@@ -169,16 +170,17 @@ impl PackSelection {
     }
 
     /// Adds the check box to a freshly built row (rows of launcher-managed files get a gap instead).
-    pub fn decorate(&self, ui: &mut Ui, row: NodeId, file: &Path, selectable: bool) {
+    /// `holder` takes the check box: the row itself, or a card's top line.
+    pub fn decorate(&self, ui: &mut Ui, row: NodeId, holder: NodeId, file: &Path, selectable: bool) {
         let key = key_of(file);
         if !selectable {
             let gap = ui.region();
             ui.set_min_width(gap, 22.0);
-            ui.insert(row, 0, gap);
+            ui.insert(holder, 0, gap);
             return;
         }
-        self.inner.rows.borrow_mut().push((key.clone(), row));
         let check = ui.check_box("");
+        self.inner.rows.borrow_mut().push((key.clone(), row, check));
         ui.add_class(check, "select-check");
         ui.set_selected(check, self.inner.selected.borrow().contains(&key));
         let (s, k) = (self.clone(), key.clone());
@@ -186,7 +188,7 @@ impl PackSelection {
             let on = ui.is_selected(check);
             s.toggle(ui, &k, on, false);
         });
-        ui.insert(row, 0, check);
+        ui.insert(holder, 0, check);
         ui.set_cursor(row, Cursor::Hand);
         let (s, k) = (self.clone(), key.clone());
         ui.on_mouse_clicked(row, move |ui, e| {
@@ -211,14 +213,14 @@ impl PackSelection {
     /// Called after the rows were added.
     pub fn end_rows(&self, ui: &mut Ui) {
         self.inner.just_entered.set(false);
-        let keys: Vec<String> = self.inner.rows.borrow().iter().map(|(k, _)| k.clone()).collect();
+        let keys: Vec<String> = self.inner.rows.borrow().iter().map(|(k, ..)| k.clone()).collect();
         self.inner.selected.borrow_mut().retain(|k| keys.contains(k));
         self.update_bar(ui);
     }
 
     fn toggle(&self, ui: &mut Ui, key: &str, on: bool, range: bool) {
         let last = self.inner.last_clicked.borrow().clone();
-        let keys: Vec<String> = self.inner.rows.borrow().iter().map(|(k, _)| k.clone()).collect();
+        let keys: Vec<String> = self.inner.rows.borrow().iter().map(|(k, ..)| k.clone()).collect();
         match last.filter(|l| range && keys.contains(l)) {
             Some(last) => {
                 let (a, b) = (keys.iter().position(|k| *k == last).unwrap_or(0), keys.iter().position(|k| k == key).unwrap_or(0));
@@ -246,9 +248,9 @@ impl PackSelection {
 
     fn sync_rows(&self, ui: &mut Ui) {
         let rows = self.inner.rows.borrow().clone();
-        for (key, row) in rows {
+        for (key, row, check) in rows {
             let on = self.inner.selected.borrow().contains(&key);
-            if let Some(check) = ui.children(row).first().copied().filter(|c| ui.type_name(*c) == "CheckBox") {
+            if ui.exists(check) {
                 ui.set_selected(check, on);
             }
             style_row(ui, row, on);
@@ -322,7 +324,7 @@ impl PackSelection {
         }
         // rows dim / light up together before the list is rebuilt
         let rows = self.inner.rows.borrow().clone();
-        for (key, row) in rows {
+        for (key, row, _) in rows {
             if keys.contains(&key) {
                 let fade = ui.fade(180.0, row, None, Some(if on { 1.0 } else { 0.5 }));
                 ui.play(fade);

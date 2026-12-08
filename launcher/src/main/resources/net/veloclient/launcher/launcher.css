@@ -5393,3 +5393,14 @@
 	-fx-padding: 16 6 14 6; -fx-font-size: 12.5px; -fx-text-fill: #e4e4e8; -fx-effect: null; -fx-cursor: hand;
 }
 .ps-tile:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: rgba(255,255,255,0.18); -fx-text-fill: #ffffff; }
+
+/* ---- Installed mods / packs as cards, and the list / grid switch (Rust launcher) ---- */
+.mod-card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 12; }
+.mod-card:hover { -fx-background-color: rgba(255,255,255,0.075); -fx-border-color: rgba(255,255,255,0.16); }
+.mod-card.mod-row-selected, .mod-card.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
+.mod-card .row-remove { -fx-opacity: 0; }
+.mod-card:hover .row-remove { -fx-opacity: 1; }
+.view-switch { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 11; -fx-border-color: rgba(255,255,255,0.08); -fx-border-radius: 11; -fx-padding: 3; }
+.view-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 0; -fx-min-width: 32; -fx-pref-width: 32; -fx-min-height: 30; -fx-pref-height: 30; -fx-effect: null; -fx-cursor: hand; }
+.view-button:hover { -fx-background-color: rgba(255,255,255,0.08); -fx-border-color: transparent; }
+.view-on, .view-on:hover { -fx-background-color: rgba(255,255,255,0.16); }

@@ -133,6 +133,8 @@ impl TopBar {
         let icons_box = ui.hbox(2.0, &[bell_box, bug]);
         ui.set_alignment(icons_box, Pos::Center);
         ui.add_class(icons_box, "top-icons");
+        // its own height: the bar would stretch the pill from edge to edge
+        ui.set_max_height(icons_box, USE_PREF_SIZE);
         ui.add(node, icons_box);
 
         // no search field in the bar: Ctrl+K opens it, it folds away again when left empty
@@ -187,8 +189,8 @@ impl TopBar {
             }
             ui.set_shown(slot, node.is_some());
         }
-        // with a page's header the bar's ends line up with the page below it, and it sits a little higher
-        ui.set_style(self.node, if header.is_some() { "-fx-padding: 4 32 0 32;" } else { "" });
+        // with a page's header the bar's ends line up with the page below it
+        ui.set_style(self.node, if header.is_some() { "-fx-padding: 12 32 0 32;" } else { "" });
     }
 
     pub fn has_promo(&self) -> bool {

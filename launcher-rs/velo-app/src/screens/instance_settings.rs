@@ -1,5 +1,5 @@
-//! A profile's settings, one panel over the launcher: the profile itself, graphics and sandbox, memory and Java, and
-//! the mods Velo adds. Switches save at once; what is dragged or typed is saved when the panel closes.
+//! A profile's settings, one panel over the launcher: the profile itself (and its versions), the game (graphics, the
+//! mods Velo adds, sandbox), and memory and Java. Switches save at once; what is dragged or typed is saved when the panel closes.
 
 use crate::screens::instance::chips;
 use crate::{data, profiles, widgets};
@@ -169,15 +169,12 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
         ui.listen(extra, Prop::Text, move |_, _| changed());
     }
 
-    // ---- mods Velo adds ----
+    // ---- mods Velo adds (shown in the Game section) ----
     let state = mods::read_state(&app.env, data::id_of(&instance));
-    let mods_page = ui.vbox(4.0, &[]);
     let perf = ui.check_box("");
     ui.set_selected(perf, state.enabled);
-    line(ui, mods_page, "zap", "Recommended performance mods", "Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, Wavey Capes", &[perf]);
     let horizons = ui.check_box("");
     ui.set_selected(horizons, state.distant_horizons);
-    line(ui, mods_page, "eye", "Distant Horizons", "Terrain far past your render distance. Uses more RAM and CPU.", &[horizons]);
 
     // ---- saving ----
     let commit: Rc<dyn Fn(&mut Ui)> = {
@@ -265,6 +262,9 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
         leave(Rc::new(move |ui| crate::screens::version_migration::show(ui, host, &instance, version_changed.clone())))
     };
     ui.on_mouse_clicked(version, move |ui, _| go(ui));
+    let loader = chips::loader_chip(ui, &instance);
+    ui.set_max_height(loader, USE_PREF_SIZE);
+    line(ui, general, "package", "Fabric Loader", "The loader and Fabric API this profile uses", &[loader]);
 
     let folder = action_tile(ui, "folder", "Open folder");
     let logs = action_tile(ui, "terminal", "Logs");
@@ -298,12 +298,14 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     // pills keep their own height: the row would stretch them
     ui.set_max_height(api, USE_PREF_SIZE);
     line(ui, graphics, "cpu", "Graphics API", "Vulkan is faster on most PCs. OpenGL for Iris shaders and older mods.", &[api]);
+    line(ui, graphics, "zap", "Performance mods", "Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, Wavey Capes", &[perf]);
+    line(ui, graphics, "eye", "Distant Horizons", "Terrain far past your render distance. Uses more RAM and CPU.", &[horizons]);
     let sandbox = chips::sandbox_toggle(ui, &instance);
     ui.set_max_height(sandbox, USE_PREF_SIZE);
     line(ui, graphics, "shield", "Sandbox", "Try unknown mods safely: the game can only change this profile's folder.", &[sandbox]);
 
     // ---- one flat window: the sections in a sidebar, the open one's rows beside it ----
-    let sections = [("General", "sliders", general), ("Graphics", "cpu", graphics), ("Memory & Java", "zap", memory_page), ("Mods", "box", mods_page)];
+    let sections = [("General", "sliders", general), ("Game", "cpu", graphics), ("Memory & Java", "zap", memory_page)];
     let icon = widgets::instance_icon(ui, &instance, 42.0);
     let name = widgets::label(ui, data::name_of(&instance), &["ps-name"]);
     let sub = widgets::label(ui, &format!("Fabric \u{b7} {}", data::version_of(&instance)), &["ps-hint"]);
