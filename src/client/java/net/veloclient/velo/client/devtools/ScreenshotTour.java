@@ -1007,6 +1007,26 @@ public final class ScreenshotTour {
 				}
 				yield steps;
 			}
+			// Iris with a pack chosen but off, then on, then off: Velo's speedups have to step aside and come back
+			case "irispack" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {100, (Runnable) () -> shot(client, "iris-off")});
+				for (boolean on : new boolean[] {true, false}) {
+					steps.add(new Object[] {2, (Runnable) () -> {
+						try {
+							Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+							Object config = api.getMethod("getConfig").invoke(api.getMethod("getInstance").invoke(null));
+							Class.forName("net.irisshaders.iris.api.v0.IrisApiConfig").getMethod("setShadersEnabledAndApply", boolean.class)
+									.invoke(config, on);
+							VeloClient.LOGGER.info("Iris pack {}", on ? "on" : "off");
+						} catch (Throwable t) {
+							VeloClient.LOGGER.warn("Couldn't switch the Iris pack", t);
+						}
+					}});
+					steps.add(new Object[] {300, (Runnable) () -> shot(client, on ? "iris-on" : "iris-off-again")});
+				}
+				yield steps;
+			}
 			case "replace" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.redstone.ReplaceScreen())},
 					new Object[] {30, (Runnable) () -> shot(client, "replace")});
