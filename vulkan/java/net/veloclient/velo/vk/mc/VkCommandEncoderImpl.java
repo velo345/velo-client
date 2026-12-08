@@ -583,6 +583,29 @@ final class VkCommandEncoderImpl implements CommandEncoder {
 		}
 	}
 
+	/** Essential's glyph atlases: texels straight from one of our buffers, {@code rowPixels} wide, into part of a texture. */
+	void bufferToTexture(VkGpuBuffer source, long offset, int rowPixels, VkGpuTexture target, int mip, int x, int y, int width, int height) {
+		checkNoPass();
+		if (source.isClosed() || target.isClosed() || x + width > target.getWidth(mip) || y + height > target.getHeight(mip)) {
+			throw new IllegalArgumentException("Can't copy that buffer into that texture");
+		}
+		if (width <= 0 || height <= 0) {
+			return;
+		}
+		VkCommandBuffer commands = stream.beforeTransfer();
+		stream.transferBarrier(); // the buffer may have just been written
+		materialize(commands, source);
+		try (MemoryStack stack = stackPush()) {
+			VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
+			region.get(0).bufferOffset(offset).bufferRowLength(rowPixels);
+			region.get(0).imageSubresource().set(target.aspect, mip, 0, 1);
+			region.get(0).imageOffset().set(x, y, 0);
+			region.get(0).imageExtent().set(width, height, 1);
+			vkCmdCopyBufferToImage(commands, source.homeHandle(), target.image.handle(), VK_IMAGE_LAYOUT_GENERAL, region);
+		}
+		stream.transferBarrier();
+	}
+
 	/** Shader packs: everything recorded before is visible to everything after (outside passes). */
 	void fullBarrier() {
 		checkNoPass();

@@ -101,6 +101,7 @@ public final class VkBoot {
 	}
 
 	private static boolean no(String reason, String why) {
+		System.setProperty("velo.vulkan.refused", "true");
 		RendererStatus.openGl(reason, why);
 		return false;
 	}
@@ -110,6 +111,7 @@ public final class VkBoot {
 	public static long createWindow(int width, int height, CharSequence title, long monitor, long share) {
 		if (active()) {
 			GLFW.glfwWindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_NO_API);
+			net.veloclient.velo.vk.boot.EssentialSupport.addPatches();
 		}
 		return GLFW.glfwCreateWindow(width, height, title, monitor, share);
 	}

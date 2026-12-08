@@ -130,6 +130,12 @@ public final class VkGpuDevice implements GpuDevice {
 
 	// ---------------------------------------------------------------- GpuDevice
 
+	/** Not part of Blaze3D's interface: Essential's text needs it. */
+	public void copyBufferToTexture(GpuBuffer source, long offset, int rowPixels, GpuTexture target, int mip, int x, int y, int width,
+			int height) {
+		encoder.bufferToTexture((VkGpuBuffer) source, offset, rowPixels, (VkGpuTexture) target, mip, x, y, width, height);
+	}
+
 	@Override
 	public CommandEncoder createCommandEncoder() {
 		return encoder;

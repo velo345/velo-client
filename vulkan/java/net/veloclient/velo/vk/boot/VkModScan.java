@@ -29,7 +29,7 @@ public final class VkModScan {
 
 	/** Replace or need the OpenGL renderer, or fetch their code at run time where a search can't see it. */
 	static final Set<String> OPENGL_ONLY = Set.of("iris", "oculus", "vulkanmod", "canvas", "distanthorizons", "voxy", "nvidium",
-			"flashback", "replaymod", "rrls", "exordium", "essential", "essential-container", "essential-loader", "oneconfig");
+			"flashback", "replaymod", "rrls", "exordium", "oneconfig");
 
 	/** Have GL calls that Velo's renderer replaces or that never run under it - each one checked on it. */
 	static final Set<String> CHECKED = Set.of("velo-client", "minecraft", "java", "sodium", "immediatelyfast", "trender");
@@ -64,6 +64,13 @@ public final class VkModScan {
 				return new Blocker(id, name(mod) + " is installed (needs OpenGL)");
 			}
 		}
+		if (EssentialSupport.IDS.stream().anyMatch(loader::isModLoaded)) {
+			String version = loader.getModContainer("velo-client").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
+			String why = EssentialSupport.blocker(loader.getGameDir(), version);
+			if (why != null) {
+				return new Blocker("essential", "Essential " + why);
+			}
+		}
 		String sodium = loader.getModContainer("sodium").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(null);
 		if (sodium != null && !sodiumChecked(sodium)) {
 			return new Blocker("sodium", "Sodium " + sodium + " hasn't been checked with Velo's Vulkan (0.8.14 or a later 0.8 is needed)");
@@ -78,7 +85,9 @@ public final class VkModScan {
 		for (ModContainer mod : loader.getAllMods()) {
 			String id = mod.getMetadata().getId();
 			// libraries only call GL when a mod calls them, and that mod is searched; kotlin is large and draws nothing
-			if (CHECKED.contains(id) || id.startsWith("org_lwjgl") || id.startsWith("org_jetbrains") || id.equals("fabric-language-kotlin")) {
+			// Essential and what it ships inside itself were judged above, by version
+			if (CHECKED.contains(id) || id.startsWith("org_lwjgl") || id.startsWith("org_jetbrains") || id.equals("fabric-language-kotlin")
+					|| EssentialSupport.on() && EssentialSupport.IDS.contains(outermost(mod).getMetadata().getId())) {
 				continue;
 			}
 			String key = key(mod);
@@ -115,8 +124,8 @@ public final class VkModScan {
 		return mod.getMetadata().getName() + " [" + mod.getMetadata().getId() + "]";
 	}
 
-	/** Changes when the jar the mod came in does. */
-	private static String key(ModContainer mod) {
+	/** The mod whose jar this one came inside, or itself. */
+	private static ModContainer outermost(ModContainer mod) {
 		ModContainer outer = mod;
 		for (int i = 0; i < 8 && outer.getOrigin().getKind() == ModOrigin.Kind.NESTED; i++) {
 			Optional<ModContainer> parent = outer.getContainingMod();
@@ -125,6 +134,12 @@ public final class VkModScan {
 			}
 			outer = parent.get();
 		}
+		return outer;
+	}
+
+	/** Changes when the jar the mod came in does. */
+	private static String key(ModContainer mod) {
+		ModContainer outer = outermost(mod);
 		StringBuilder key = new StringBuilder(RULES).append(mod.getMetadata().getId()).append('@').append(mod.getMetadata().getVersion().getFriendlyString());
 		if (outer.getOrigin().getKind() == ModOrigin.Kind.PATH) {
 			for (Path jar : outer.getOrigin().getPaths()) {

@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Set;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.veloclient.velo.vk.boot.EssentialPatch;
+import net.veloclient.velo.vk.boot.EssentialSupport;
 import net.veloclient.velo.vk.boot.VkChoice;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -41,6 +43,9 @@ public final class VkMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+		if (mixinClassName.endsWith(".RedirectEssentialMixin")) {
+			return on && EssentialSupport.on();
+		}
 		return on && (!mixinClassName.contains(".mixin.sodium.") || FabricLoader.getInstance().isModLoaded("sodium"));
 	}
 
@@ -48,6 +53,13 @@ public final class VkMixinPlugin implements IMixinConfigPlugin {
 	public void postApply(String targetClassName, ClassNode target, String mixinClassName, IMixinInfo mixinInfo) {
 		String marker = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
 		if (!marker.startsWith("Redirect")) {
+			return;
+		}
+		if (marker.equals("RedirectEssentialMixin")) {
+			// the card or driver was refused after all: leave Essential's OpenGL alone
+			if (!Boolean.getBoolean("velo.vulkan.refused")) {
+				LOGGER.info("Vulkan: redirected {} calls in {}", EssentialPatch.apply(target), targetClassName);
+			}
 			return;
 		}
 		int changed = 0;

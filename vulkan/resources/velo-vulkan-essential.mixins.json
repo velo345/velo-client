@@ -1,0 +1,10 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "net.veloclient.velo.vk.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"plugin": "net.veloclient.velo.vk.mixin.VkMixinPlugin",
+	"client": [
+		"RedirectEssentialMixin"
+	]
+}

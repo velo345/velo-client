@@ -984,6 +984,29 @@ public final class ScreenshotTour {
 				}
 				yield steps;
 			}
+			// Essential's own screens, for the check of it on Velo's Vulkan renderer
+			case "essential" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "essential-pause")});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.TitleScreen())});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "essential-title")});
+				for (String essential : new String[] {"gui.screenshot.components.ScreenshotBrowser",
+						"gui.wardrobe.Wardrobe", "gui.friends.SocialMenu"}) {
+					String slug = essential.substring(essential.lastIndexOf('.') + 1);
+					steps.add(new Object[] {2, (Runnable) () -> {
+						try {
+							Class<?> type = Class.forName("gg.essential." + essential);
+							Object screen = type.getConstructor().newInstance();
+							client.setScreen((net.minecraft.client.gui.screen.Screen) screen);
+						} catch (Throwable t) {
+							VeloClient.LOGGER.warn("Essential screen {} didn't open", slug, t);
+						}
+					}});
+					steps.add(new Object[] {80, (Runnable) () -> shot(client, "essential-" + slug)});
+				}
+				yield steps;
+			}
 			case "replace" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.redstone.ReplaceScreen())},
 					new Object[] {30, (Runnable) () -> shot(client, "replace")});
