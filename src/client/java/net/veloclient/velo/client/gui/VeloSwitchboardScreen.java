@@ -13,6 +13,7 @@ import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.window.VeloWindow;
 import net.veloclient.velo.client.mods.LiveSwitchBridge;
 import net.veloclient.velo.client.mods.ModConfigs;
+import net.veloclient.velo.client.mods.ModrinthMods;
 import net.veloclient.velo.client.theme.ThemeManager;
 import net.veloclient.velo.client.theme.Theme;
 
@@ -61,6 +62,21 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private long toastUntil;
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 
+	// "Get mods": the same window looks through Modrinth instead of the installed mods
+	private boolean browsing;
+	private final List<ModrinthMods.Found> found = new ArrayList<>();
+	private final java.util.Map<String, net.minecraft.util.Identifier> icons = new java.util.concurrent.ConcurrentHashMap<>();
+	private final java.util.Set<String> iconAsked = new java.util.HashSet<>();
+	/** projectId -> "Adding...", "Added", "After restart", "Installed" or what went wrong. */
+	private final java.util.Map<String, String> adding = new java.util.concurrent.ConcurrentHashMap<>();
+	private String asked;
+	private String typed = "";
+	private long typedAt;
+	private int generation;
+	private boolean loading;
+	private boolean more;
+	private String browseError = "";
+
 	public VeloSwitchboardScreen(Screen parent) {
 		super(Text.literal("Mods"), 760, 470);
 		returnTo(parent);
@@ -91,7 +107,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		this.clearChildren();
 		searchField = new TextFieldWidget(this.textRenderer, contentX() + 20, contentY() + 5, 180, 14, Text.literal("Search"));
 		searchField.setDrawsBackground(false);
-		searchField.setPlaceholder(VeloUi.placeholder("Search by name, id or what it does..."));
+		searchField.setPlaceholder(VeloUi.placeholder(browsing ? "Search Modrinth..." : "Search by name, id or what it does..."));
 		searchField.setText(search);
 		searchField.setChangedListener(value -> scroll = 0);
 		addDrawableChild(searchField);
@@ -172,13 +188,21 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		int y = contentY();
 		int width = contentWidth();
 
-		int searchW = width - 190;
+		int searchW = browsing ? width - 90 : width - 280;
 		VeloStyle.drawInputField(context, x, y, searchW, 24, searchField.isFocused(), VeloUi.inside(mx, my, x, y, searchW, 24));
 		searchField.setWidth(Math.max(20, searchW - 26));
 		searchField.setY(y + 8);
 		VeloDraw.searchGlyph(context, x + 11f, y + 12f, 10f, VeloUi.muted());
-		hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Profiles", 0, mx, my, this::openProfiles));
-		hits.add(VeloUi.pill(context, x + searchW + 96, y + 2, 94, 20, "Mods folder", 0, mx, my,
+		if (browsing) {
+			hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Back", 0, mx, my, () -> browse(false)));
+			drawBrowse(context, x, y + 32, width, contentBottom() - 16, mx, my);
+			drawFooter(context, x, width);
+			drawToast(context, x, width, contentBottom() - 16, mx, my);
+			return;
+		}
+		hits.add(VeloUi.pill(context, x + searchW + 6, y + 2, 84, 20, "Get mods", 1, mx, my, () -> browse(true)));
+		hits.add(VeloUi.pill(context, x + searchW + 96, y + 2, 84, 20, "Profiles", 0, mx, my, this::openProfiles));
+		hits.add(VeloUi.pill(context, x + searchW + 186, y + 2, 94, 20, "Mods folder", 0, mx, my,
 				() -> FileManagerOpener.open(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods").toFile(), this::flash)));
 
 		int chipY = y + 32;
@@ -224,6 +248,158 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		} else if (profilesOpen) {
 			drawProfiles(context, mouseX, mouseY);
 		}
+	}
+
+	// ---- Get mods (Modrinth) ----
+
+	private void browse(boolean on) {
+		browsing = on;
+		scroll = 0;
+		search = "";
+		searchField = null;
+		asked = null;
+		typed = "";
+		typedAt = 0;
+		layoutContent();
+	}
+
+	private void ask(int offset) {
+		String query = typed;
+		int mine = ++generation;
+		asked = query;
+		loading = true;
+		browseError = "";
+		Thread.ofVirtual().start(() -> {
+			List<ModrinthMods.Found> page = null;
+			String error = "";
+			try {
+				page = ModrinthMods.search(query, offset);
+			} catch (Exception e) {
+				error = "Couldn't reach Modrinth";
+			}
+			List<ModrinthMods.Found> result = page;
+			String failed = error;
+			MinecraftClient.getInstance().execute(() -> {
+				if (mine != generation) {
+					return;
+				}
+				loading = false;
+				browseError = failed;
+				if (offset == 0) {
+					found.clear();
+				}
+				if (result != null) {
+					found.addAll(result);
+				}
+				more = result != null && result.size() == ModrinthMods.PAGE;
+			});
+		});
+	}
+
+	private void drawBrowse(DrawContext context, int x, int top, int width, int bottom, int mouseX, int mouseY) {
+		String query = searchField.getText().strip();
+		if (!query.equals(typed)) {
+			typed = query;
+			typedAt = System.currentTimeMillis();
+		}
+		if (!typed.equals(asked) && System.currentTimeMillis() - typedAt > 350) {
+			scroll = 0;
+			ask(0);
+		}
+		int row = 44;
+		int total = found.size() * (row + 3);
+		int height = bottom - top;
+		scroll = Math.max(0, Math.min(scroll, Math.max(0, total - height)));
+		if (found.isEmpty()) {
+			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(!browseError.isEmpty() ? browseError : loading || asked == null ? "Searching..."
+					: "Nothing found for " + ModrinthMods.gameVersion() + "."), x + width / 2, top + 30, VeloUi.muted());
+			return;
+		}
+		if (more && !loading && scroll > total - height - 80) {
+			ask(found.size());
+		}
+		context.enableScissor(x, top, x + width, bottom);
+		int cursor = top - (int) scroll;
+		for (ModrinthMods.Found mod : found) {
+			if (cursor + row >= top && cursor <= bottom) {
+				drawFound(context, mod, x, cursor, width - 6, row, mouseX, mouseY, top, bottom);
+			}
+			cursor += row + 3;
+		}
+		context.disableScissor();
+	}
+
+	private void drawFound(DrawContext context, ModrinthMods.Found mod, int x, int y, int width, int row, int mouseX, int mouseY, int clipTop, int clipBottom) {
+		Theme theme = ThemeManager.active();
+		VeloDraw.fillRounded(context, x, y, width, row, 7, VeloStyle.glassOr(0xFF1C1A1C, 0x0CFFFFFF));
+		var icon = icons.get(mod.projectId());
+		if (icon != null) {
+			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, icon, x + 8, y + 7, 0f, 0f, 30, 30, 30, 30);
+		} else {
+			VeloDraw.fillRounded(context, x + 8, y + 7, 30, 30, 6, 0x22FFFFFF);
+			if (!mod.iconUrl().isEmpty() && iconAsked.add(mod.projectId())) {
+				RemoteTextureLoader.load(mod.iconUrl(), id -> icons.put(mod.projectId(), id));
+			}
+		}
+		String state = adding.get(mod.projectId());
+		if (state == null && net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(mod.slug())) {
+			state = "Installed";
+		}
+		int button = 80;
+		int textX = x + 46;
+		int textW = width - 46 - button - 20;
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(mod.title()), textW), textX, y + 7, theme.text());
+		int titleW = Math.min(textW, MenuKit.width(this.textRenderer, MenuKit.uiBold(mod.title())));
+		String about = "by " + mod.author() + "  -  " + short_(mod.downloads()) + " downloads";
+		if (titleW + 50 < textW) {
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(about), textW - titleW - 8), textX + titleW + 6, y + 7, VeloUi.muted());
+		}
+		boolean problem = state != null && !state.equals("Adding...") && !state.equals("Added") && !state.equals("After restart") && !state.equals("Installed");
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(problem ? state : mod.description().replaceAll("\\s+", " ")), textW), textX, y + 24,
+				problem ? RESTART : VeloUi.muted());
+		int bx = x + width - button - 8;
+		int by = y + (row - 20) / 2;
+		boolean visible = mouseY >= clipTop && mouseY < clipBottom;
+		if (state == null || problem) {
+			VeloUi.Hit add = VeloUi.pill(context, bx, by, button, 20, problem ? "Try again" : "Add", 1, mouseX, mouseY, () -> add(mod));
+			if (visible) {
+				hits.add(add);
+			}
+		} else {
+			Text label = MenuKit.ui(state);
+			MenuKit.text(context, this.textRenderer, label, bx + (button - MenuKit.width(this.textRenderer, label)) / 2, by + 6,
+					state.equals("After restart") ? RESTART : state.equals("Adding...") ? VeloUi.muted() : INSTANT);
+		}
+	}
+
+	private static String short_(long n) {
+		return n >= 1_000_000 ? (n / 100_000) / 10.0 + "M" : n >= 1_000 ? n / 1_000 + "k" : Long.toString(n);
+	}
+
+	/** Downloads off the render thread, then hands the files to LiveSwitch on it. */
+	private void add(ModrinthMods.Found mod) {
+		adding.put(mod.projectId(), "Adding...");
+		Thread.ofVirtual().start(() -> {
+			List<Path> files;
+			try {
+				files = ModrinthMods.fetch(mod.projectId());
+			} catch (Exception e) {
+				adding.put(mod.projectId(), e instanceof IllegalStateException ? e.getMessage() : "The download didn't work");
+				return;
+			}
+			MinecraftClient.getInstance().execute(() -> {
+				if (files.isEmpty()) {
+					adding.put(mod.projectId(), "Installed");
+					return;
+				}
+				String said = LiveSwitchBridge.addJars(files);
+				files.forEach(ModrinthMods::discard);
+				adding.put(mod.projectId(), said.startsWith("Loaded") && !said.contains("After a restart") ? "Added"
+						: said.contains("After a restart") ? "After restart" : said);
+				flash(mod.title() + ": " + said);
+				refresh();
+			});
+		});
 	}
 
 	private void drawList(DrawContext context, int x, int top, int width, int height, int mouseX, int mouseY) {
