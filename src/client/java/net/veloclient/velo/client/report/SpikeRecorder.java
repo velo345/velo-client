@@ -375,6 +375,11 @@ public final class SpikeRecorder {
 		Map<String, Integer> wholeMethods = new HashMap<>();
 		int wholeSamples = 0;
 		Map<String, Long> allocations = new HashMap<>();
+		// A thread's first allocation sample carries everything it allocated since it started, not since the recording:
+		// it once reported 43 GB for a line of the interface code. Remembered per thread and taken out at the end.
+		record First(java.time.Instant at, String what, long weight) {
+		}
+		Map<Long, First> first = new HashMap<>();
 		long gcCount = 0;
 		double gcTotal = 0;
 		double gcMax = 0;
@@ -398,7 +403,17 @@ public final class SpikeRecorder {
 							// the sample taken while the recording starts carries everything allocated before it
 							break;
 						}
-						allocations.merge(frame, e.getLong("weight"), Long::sum);
+						jdk.jfr.consumer.RecordedClass made = e.getClass("objectClass");
+						String what = (made == null ? "" : made.getName().replaceAll("^.*\\.", "") + "  in  ") + frame;
+						long weight = e.getLong("weight");
+						allocations.merge(what, weight, Long::sum);
+						RecordedThread by = e.getThread();
+						if (by != null) {
+							First before = first.get(by.getJavaThreadId());
+							if (before == null || e.getStartTime().isBefore(before.at())) {
+								first.put(by.getJavaThreadId(), new First(e.getStartTime(), what, weight));
+							}
+						}
 					}
 					case "jdk.ExecutionSample", "jdk.NativeMethodSample", "jdk.JavaMonitorEnter", "jdk.ThreadPark", "jdk.FileRead", "jdk.FileWrite",
 							"jdk.SocketRead", "jdk.ThreadSleep", "jdk.SafepointBegin" -> {
@@ -493,6 +508,8 @@ public final class SpikeRecorder {
 			s.causes.stream().distinct().limit(6).forEach(c -> out.append("  ! ").append(c).append('\n'));
 			appendTop(out, s.stacks, 3);
 		}
+		first.values().forEach(f -> allocations.merge(f.what(), -f.weight(), Long::sum));
+		allocations.values().removeIf(bytes -> bytes <= 0);
 		out.append("\n---- Biggest allocators (whole recording, causes GC) ----\n");
 		allocations.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(10)
 				.forEach(en -> out.append(String.format(Locale.ROOT, "%8.1f MB  %s%n", en.getValue() / 1048576.0, en.getKey())));
