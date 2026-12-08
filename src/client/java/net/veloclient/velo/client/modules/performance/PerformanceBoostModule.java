@@ -341,7 +341,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			autoLow = 0;
 			autoHigh = 0;
 			autoCooldownUntil = autoTicks + 400;
-			applyPreset("Auto"); // only settings that don't rebuild terrain, see applyAutoLevel
+			applyAutoLevel(); // not the whole preset: that also switches VSync off, which may have been turned on since
 			if (autoNotify) {
 				net.veloclient.velo.client.social.NotificationOverlay.show(new net.veloclient.velo.client.social.NotificationOverlay.Toast(
 						null, null, "Auto graphics: " + AUTO_LEVELS.get(autoLevel), String.format(java.util.Locale.ROOT,
