@@ -187,7 +187,8 @@ jobs:
           python3 launcher-rs/packaging/make_iss.py "$PWD" "$out" "$LAUNCHER_VERSION" "$out/install-windows-x64" $tester
           # everything the script reads exists, entries equal the Java installer's, the cleanup deletes exact names only
           python3 launcher-rs/gate/platforms/check_iss.py --stage "$out/install-windows-x64" --work "$RUNNER_TEMP/iss-check"
-          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "$(cygpath -w "$out/velo-setup.generated.iss")"
+          # MSYS_NO_PATHCONV: Git Bash otherwise turns the /Q switch into a path ("more than one script filename")
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "$(cygpath -w "$out/velo-setup.generated.iss")"
           test -s "$out/$setup" || { echo "::error::the installer was not built"; exit 1; }
 
       # ---- macOS: the .app is already built, signed and verified by package-native.sh; here the dmg ----
