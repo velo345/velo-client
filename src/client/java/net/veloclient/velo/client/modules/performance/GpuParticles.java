@@ -43,6 +43,7 @@ public final class GpuParticles {
 	private static String gateReason;
 	private static Boolean packShaders;
 	private static boolean failed;
+	private static boolean storeChecked;
 	// particles per draw, and the step a draw's first particle must be a multiple of (uniform offset alignment)
 	private static int window;
 	private static int step;
@@ -220,6 +221,16 @@ public final class GpuParticles {
 				int total = 0;
 				for (var e : byType.entrySet()) {
 					ParticleStore store = (ParticleStore) e.getValue();
+					if (!storeChecked) {
+						// the arrays' class is not visible by name, so it is checked on the first one seen
+						storeChecked = true;
+						String foreign = foreignMixin(e.getValue().getClass());
+						if (foreign != null) {
+							gateReason = foreign;
+							VeloClient.LOGGER.info("[Velo] GPU particles off: {}", foreign);
+							return null;
+						}
+					}
 					int count = store.velo$count();
 					if (count == 0) {
 						continue;
@@ -347,6 +358,7 @@ public final class GpuParticles {
 		//? if >=1.21.11 && <26.1 {
 		packShaders = null;
 		gateReason = null;
+		storeChecked = false;
 		TWINS.clear();
 		//?}
 	}
