@@ -227,15 +227,37 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     // ---- the frame ----
     let backdrop = ui.stack(&[]);
     ui.add_class(backdrop, "modal-backdrop");
+    let closing = Rc::new(Cell::new(false));
+    // the window itself, once it is built
+    let window: Rc<Cell<Option<NodeId>>> = Rc::default();
     let close: Rc<dyn Fn(&mut Ui)> = {
-        let commit = commit.clone();
+        let (commit, closing, window) = (commit.clone(), closing.clone(), window.clone());
         Rc::new(move |ui| {
-            if !ui.exists(backdrop) {
+            if !ui.exists(backdrop) || closing.replace(true) {
                 return;
             }
             commit(ui);
-            ui.remove(host, backdrop);
-            ui.dispose(backdrop);
+            if crate::app::app().tour {
+                ui.remove(host, backdrop);
+                ui.dispose(backdrop);
+                return;
+            }
+            // while it leaves, clicks already go to what is behind it
+            ui.set_mouse_transparent(backdrop, true);
+            if let Some(panel) = window.get() {
+                let shrink = ui.scale_transition(150.0, panel, (None, None), (Some(0.965), Some(0.965)));
+                ui.set_interpolator(shrink, Interpolator::EaseIn);
+                let sink = ui.translate(150.0, panel, (None, None), (None, Some(10.0)));
+                ui.set_interpolator(sink, Interpolator::EaseIn);
+                ui.play(shrink);
+                ui.play(sink);
+            }
+            let fade = ui.fade(150.0, backdrop, None, Some(0.0));
+            ui.set_on_finished(fade, move |ui| {
+                ui.remove(host, backdrop);
+                ui.dispose(backdrop);
+            });
+            ui.play(fade);
         })
     };
     // closes the panel, then does something with the profile
@@ -389,6 +411,9 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             }
             ui.set_text(heading, title);
             ui.set_vvalue(scroll, 0.0);
+            if !crate::app::app().tour {
+                crate::shell::motion::popover(ui, pages[i]);
+            }
         });
     }
 
@@ -416,6 +441,7 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     ui.listen(backdrop, Prop::Width, fit);
     ui.listen(backdrop, Prop::Height, fit);
     fit(ui, host);
+    window.set(Some(panel));
     ui.add(backdrop, panel);
     ui.set_child_alignment(panel, Pos::Center);
     {
@@ -435,9 +461,16 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     ui.add(host, backdrop);
     ui.request_focus(done);
     if !app.tour {
+        let ease = Interpolator::Spline(0.16, 1.0, 0.3, 1.0);
         ui.set_opacity(backdrop, 0.0);
-        let fade = ui.fade(160.0, backdrop, None, Some(1.0));
+        let fade = ui.fade(220.0, backdrop, None, Some(1.0));
         ui.play(fade);
+        let grow = ui.scale_transition(320.0, panel, (Some(0.94), Some(0.94)), (Some(1.0), Some(1.0)));
+        ui.set_interpolator(grow, ease.clone());
+        let rise = ui.translate(320.0, panel, (None, Some(18.0)), (None, Some(0.0)));
+        ui.set_interpolator(rise, ease);
+        ui.play(grow);
+        ui.play(rise);
     }
 }
 
