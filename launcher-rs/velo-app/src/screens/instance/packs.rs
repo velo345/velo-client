@@ -170,7 +170,7 @@ fn set_grid_view(grid: bool) {
     let _ = std::fs::create_dir_all(&config).and_then(|()| std::fs::write(config.join("pack-view"), if grid { "grid" } else { "list" }));
 }
 
-const CARD_MIN: f64 = 270.0;
+const CARD_MIN: f64 = 286.0;
 const CARD_GAP: f64 = 10.0;
 
 /// The cards' container: as many columns as fit, all cards the same width.
@@ -211,7 +211,8 @@ struct Card {
 fn card(ui: &mut Ui, c: Card) -> (NodeId, NodeId) {
     ui.add_class(c.title, "mod-card-title");
     ui.set_min_width(c.title, 0.0);
-    ui.set_text_overrun(c.title, Overrun::Ellipsis);
+    ui.set_wrap_text(c.title, true);
+    ui.set_max_height(c.title, 36.0);
     let names = ui.vbox(2.0, &[c.title, c.author]);
     ui.set_alignment(names, Pos::CenterLeft);
     ui.set_min_width(names, 0.0);
@@ -222,28 +223,53 @@ fn card(ui: &mut Ui, c: Card) -> (NodeId, NodeId) {
         ui.add(head, toggle);
     }
     ui.set_alignment(head, Pos::CenterLeft);
+    ui.set_min_height(head, 44.0);
     ui.set_alignment(c.meta, Pos::CenterLeft);
-    ui.set_min_width(c.meta, 0.0);
-    ui.set_hgrow(c.meta, Priority::Always);
-    let foot = ui.hbox(8.0, &c.foot_left);
-    ui.add(foot, c.meta);
+    ui.set_min_height(c.meta, 20.0);
+    let foot = ui.hbox(6.0, &c.foot_left);
+    let push = widgets::hspacer(ui);
+    ui.add(foot, push);
     ui.add_all(foot, &c.foot_right);
     ui.set_alignment(foot, Pos::CenterLeft);
     ui.set_min_height(foot, 28.0);
-    let body = ui.vbox(8.0, &[head, foot]);
+    let body = ui.vbox(8.0, &[head, c.meta, foot]);
     let card = ui.stack(&[body]);
     ui.add_class(card, "mod-card");
     (card, foot)
 }
 
-/// The version in a column of its own, so the versions line up down the list.
-fn version_column(ui: &mut Ui, chip: NodeId) -> NodeId {
-    let column = ui.hbox(0.0, &[chip]);
-    ui.set_alignment(column, Pos::CenterLeft);
-    ui.set_min_width(column, 120.0);
-    ui.set_pref_width(column, 170.0);
-    ui.set_max_width(column, 170.0);
+/// The version in a column of its own, so the versions line up down the list. A download's bar takes its place.
+fn version_column(ui: &mut Ui, chip: NodeId, progress: NodeId) -> NodeId {
+    ui.listen(progress, Prop::Visible, move |ui, bar| {
+        let busy = ui.is_visible(bar);
+        ui.set_visible(chip, !busy);
+    });
+    let column = ui.stack(&[chip, progress]);
+    ui.set_child_alignment(chip, Pos::CenterRight);
+    ui.set_child_alignment(progress, Pos::CenterRight);
+    ui.set_min_width(column, 132.0);
+    ui.set_pref_width(column, 132.0);
+    ui.set_max_width(column, 132.0);
     column
+}
+
+/// The update button: a small arrow, with the version it brings on hover.
+fn update_button(ui: &mut Ui) -> NodeId {
+    let glyph = icons::icon_width(ui, "download", 15.0, Rgba::web("#7dbbff"), 2.2);
+    let button = ui.button("");
+    ui.set_graphic(button, Some(glyph));
+    ui.set_classes(button, &["button", "row-update-button", "update-icon"]);
+    ui.set_shown(button, false);
+    button
+}
+
+/// A place that keeps its width whether its button is there or not.
+fn slot(ui: &mut Ui, button: NodeId) -> NodeId {
+    let slot = ui.stack(&[button]);
+    ui.set_min_width(slot, 34.0);
+    ui.set_pref_width(slot, 34.0);
+    ui.set_max_width(slot, 34.0);
+    slot
 }
 
 /// What a card's mod does, on hover.
@@ -379,10 +405,10 @@ pub fn build(ui: &mut Ui, instance: &Instance, kind: Kind, overlay_host: NodeId)
                 }
             };
             ui.set_children(pack.container, &[node]);
+            ui.set_shown(node, true);
             crate::shell::motion::popover(ui, node);
         })
     };
-    show_installed_cell(&pack, show_installed.clone());
     show_installed(ui);
     let main = ui.vbox(0.0, &[container]);
     ui.set_vgrow(container, Priority::Always);
@@ -407,26 +433,28 @@ pub fn build(ui: &mut Ui, instance: &Instance, kind: Kind, overlay_host: NodeId)
     both
 }
 
-thread_local! {
-    static SHOW_INSTALLED: RefCell<HashMap<String, Rc<dyn Fn(&mut Ui)>>> = RefCell::default();
-}
-
-fn pack_key(pack: &Pack) -> String {
-    format!("{}|{:?}", data::id_of(&pack.instance), pack.kind)
-}
-
-fn show_installed_cell(pack: &Rc<Pack>, f: Rc<dyn Fn(&mut Ui)>) {
-    SHOW_INSTALLED.with(|m| m.borrow_mut().insert(pack_key(pack), f));
-}
-
-fn show_installed_again(pack: &Rc<Pack>) -> Rc<dyn Fn(&mut Ui)> {
-    SHOW_INSTALLED.with(|m| m.borrow().get(&pack_key(pack)).cloned()).unwrap_or_else(|| Rc::new(|_| {}))
-}
-
-/// Opens a project's page; its back arrow returns to the installed list.
+/// Opens a project's page over the installed list; its back arrow takes the page away again, and the list is as it
+/// was left (search, scroll, order).
 fn open_detail(ui: &mut Ui, pack: &Rc<Pack>, project_id: String) {
-    let back = show_installed_again(pack);
-    project_detail::show(ui, pack.container, &pack.instance, pack.kind, pack.folder.clone(), project_id, back);
+    let Some((list, refresh)) = pack.installed.borrow().clone() else { return };
+    let container = pack.container;
+    for other in ui.children(container) {
+        if other != list {
+            ui.remove(container, other);
+            ui.dispose(other);
+        }
+    }
+    let page = ui.stack(&[]);
+    ui.add(container, page);
+    ui.set_shown(list, false);
+    let back: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
+        ui.remove(container, page);
+        ui.dispose(page);
+        ui.set_shown(list, true);
+        refresh(ui);
+        crate::shell::motion::popover(ui, list);
+    });
+    project_detail::show(ui, page, &pack.instance, pack.kind, pack.folder.clone(), project_id, back);
 }
 
 // ---- the "Add" panel ----
@@ -680,6 +708,8 @@ fn wire_install(ui: &mut Ui, pack: &Rc<Pack>, hit: &SearchHit, button: NodeId, p
 struct Updates {
     pending: RefCell<Vec<(String, InstalledAsset, ProjectVersion)>>,
     on_change: RefCell<Option<Rc<dyn Fn(&mut Ui)>>>,
+    /// file names in the order they were first shown
+    order: RefCell<Vec<String>>,
 }
 
 impl Updates {
@@ -704,7 +734,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     let count = widgets::label(ui, "", &["pack-count", "panel-title"]);
     let filter = ui.text_field("");
     ui.set_prompt_text(filter, &format!("Search your {noun}"));
-    let updates = Rc::new(Updates { pending: RefCell::default(), on_change: RefCell::new(None) });
+    let updates = Rc::new(Updates { pending: RefCell::default(), on_change: RefCell::new(None), order: RefCell::default() });
     let selection = PackSelection::new(ui, &pack.instance, kind, &pack.folder, noun);
     let update_all = ui.button("");
     ui.add_class(update_all, "update-all-button");
@@ -896,10 +926,15 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
             return;
         }
     };
+    let name_of = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let before = updates.order.borrow().clone();
+    // first time: switched-off ones at the end. Later: where they were, new ones after them.
     files.sort_by_key(|p| {
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        (is_disabled(&name), enabled_name(&name).to_lowercase())
+        let name = name_of(p);
+        let plain = enabled_name(&name);
+        (before.iter().position(|n| *n == plain).unwrap_or(usize::MAX), is_disabled(&name), plain.to_lowercase())
     });
+    *updates.order.borrow_mut() = files.iter().map(|p| enabled_name(&name_of(p))).collect();
     let noun = noun(kind);
     ui.set_text(count, &format!("{} {}", files.len(), if files.len() == 1 { singular(noun) } else { noun }));
     list_shown(ui, folder);
@@ -1148,8 +1183,7 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     let progress = ui.progress_bar(0.0);
     ui.set_pref_width(progress, 90.0);
     ui.set_shown(progress, false);
-    let update_badge = widgets::button(ui, "", &["row-update-button"]);
-    ui.set_shown(update_badge, false);
+    let update_badge = update_button(ui);
     if !disabled {
         check_for_update(ui, pack, asset, update_badge, progress, refresh.clone(), updates);
     }
@@ -1166,16 +1200,16 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     };
     let toggle = enabled_toggle(ui, pack, file, disabled, refresh);
     let (row, holder) = if grid {
-        let by = line_with_size(ui, author, file);
-        let meta = ui.hbox(8.0, &notes);
+        let weight = widgets::label(ui, &size_of(file), &["mod-stat"]);
+        ui.set_min_width(weight, USE_PREF_SIZE);
+        let meta = ui.hbox(10.0, &[weight]);
+        ui.add_all(meta, &notes);
         if let Some(project) = asset.project_id.as_deref() {
             want_stats(ui, meta, project);
         }
-        ui.listen(update_badge, Prop::Visible, move |ui, badge| {
-            let update = ui.is_visible(badge);
-            ui.set_visible(meta, !update);
-        });
-        let (made, foot) = card(ui, Card { icon, title, author: by, toggle: Some(toggle), meta, foot_left: vec![chip], foot_right: vec![progress, update_badge, remove] });
+        let version = version_column(ui, chip, progress);
+        ui.set_child_alignment(chip, Pos::CenterLeft);
+        let (made, foot) = card(ui, Card { icon, title, author, toggle: Some(toggle), meta, foot_left: vec![version], foot_right: vec![update_badge, remove] });
         hint(ui, made, asset.description.as_deref());
         (made, foot)
     } else {
@@ -1184,8 +1218,9 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
         let info = ui.vbox(3.0, &[title, by]);
         ui.set_min_width(info, 0.0);
         ui.set_hgrow(info, Priority::Always);
-        let version = version_column(ui, chip);
-        let row = ui.hbox(12.0, &[icon, info, version, progress, update_badge, remove, toggle]);
+        let version = version_column(ui, chip, progress);
+        let update = slot(ui, update_badge);
+        let row = ui.hbox(10.0, &[icon, info, version, update, remove, toggle]);
         ui.add_class(row, "mod-row");
         ui.set_alignment(row, Pos::CenterLeft);
         (row, row)
@@ -1238,14 +1273,15 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
     let managed = protected.then(|| widgets::label(ui, "Managed", &["badge", "badge-grey"]));
     let (row, holder) = if grid {
         let author = author_label(ui, file, None);
-        let by = line_with_size(ui, author, file);
+        let weight = widgets::label(ui, &size_of(file), &["mod-stat"]);
+        ui.set_min_width(weight, USE_PREF_SIZE);
         let version = widgets::label(ui, "", &["mod-stat"]);
         ui.set_shown(version, false);
         let source = widgets::label(ui, if protected { "Part of Velo" } else { "Not on Modrinth" }, &["mod-tag"]);
         ui.set_min_width(source, USE_PREF_SIZE);
-        let meta = ui.hbox(8.0, &[source]);
+        let meta = ui.hbox(10.0, &[weight, source]);
         let right: Vec<NodeId> = [managed, remove].into_iter().flatten().collect();
-        let (made, foot) = card(ui, Card { icon, title: label, author: by, toggle: switch, meta, foot_left: vec![version], foot_right: right });
+        let (made, foot) = card(ui, Card { icon, title: label, author, toggle: switch, meta, foot_left: vec![version], foot_right: right });
         let path = file.to_path_buf();
         widgets::background(
             ui,
@@ -1426,7 +1462,6 @@ fn check_for_update(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, badge:
             updates.pending.borrow_mut().retain(|(f, ..)| *f != filename);
             updates.pending.borrow_mut().push((filename.clone(), asset.clone(), newest.clone()));
             updates.changed(ui);
-            ui.set_text(badge, "Update");
             ui.install_tooltip(badge, Tooltip::new(&format!("Update to {}", newest.version_number.clone().unwrap_or_default())));
             ui.set_shown(badge, true);
             let (pack, asset, updates, refresh, newest) = (pack.clone(), asset.clone(), updates.clone(), refresh.clone(), newest.clone());
@@ -1470,10 +1505,29 @@ fn check_for_update(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, badge:
 }
 
 /// `VersionDropdown.chip`: "v0.6.2" and a chevron; opens every version made for this profile's Minecraft version.
+/// "mc26.2-0.9.2-fabric" and "20.0.4+26.2" say the same game version on every row: only the mod's own number stays.
+fn short_version(number: &str) -> String {
+    let mut v = number.split('+').next().unwrap_or(number);
+    for loader in ["-fabric", "-neoforge", "-forge", "-quilt"] {
+        v = v.strip_suffix(loader).unwrap_or(v);
+    }
+    if let Some(rest) = v.strip_prefix("mc").and_then(|r| r.split_once('-')).map(|r| r.1) {
+        v = rest;
+    }
+    let v: String = v.chars().take(14).collect();
+    if v.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("v{v}")
+    } else {
+        v
+    }
+}
+
 fn version_chip(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, on_pick: Rc<dyn Fn(&mut Ui, ProjectVersion)>) -> NodeId {
     // "v1.2.3", but a version that starts with letters ("mc26.2-0.9") stays as it is
     let number = asset.version_number.clone().unwrap_or_default();
-    let chip = ui.button(&if number.starts_with(|c: char| c.is_ascii_digit()) { format!("v{number}") } else { number });
+    let chip = ui.button(&short_version(&number));
+    ui.set_min_width(chip, USE_PREF_SIZE);
+    widgets::tooltip(ui, chip, &number);
     let chevron = icons::icon_width(ui, "chevron-down", 12.0, Rgba::web("#A9A9B3"), 2.2);
     ui.set_graphic(chip, Some(chevron));
     ui.set_content_display(chip, ContentDisplay::Right);
@@ -1568,4 +1622,14 @@ fn version_menu_row(ui: &mut Ui, version: &ProjectVersion, current: bool, newest
         ui.install_tooltip(row, Tooltip::new(&notes).show_delay(250));
     }
     row
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn short_names() {
+        assert_eq!(super::short_version("mc26.2-0.9.2-fabric"), "v0.9.2");
+        assert_eq!(super::short_version("20.0.4+26.2"), "v20.0.4");
+        assert_eq!(super::short_version("v1.5"), "v1.5");
+    }
 }

@@ -159,8 +159,14 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     let query = ui.text_field("");
     ui.set_prompt_text(query, &format!("Search modpacks for {}", data::version_of(&tab.instance)));
     ui.set_hgrow(query, Priority::Always);
-    let sort = ui.combo_box(&["Relevance", "Downloads", "Follows", "Newest", "Recently updated"]);
-    ui.select_index(sort, Some(1));
+    const SORTS: [(&str, &str); 5] = [("Most downloaded", "downloads"), ("Relevance", "relevance"), ("Most followed", "follows"), ("Newest", "newest"), ("Recently updated", "updated")];
+    let sorted: Rc<Cell<usize>> = Rc::default();
+    let sort = widgets::button(ui, SORTS[0].0, &["glass-button"]);
+    let chevron = icons::icon_width(ui, "chevron-down", 12.0, Rgba::web("#A9A9B3"), 2.2);
+    ui.set_graphic(sort, Some(chevron));
+    ui.set_content_display(sort, ContentDisplay::Right);
+    ui.set_graphic_text_gap(sort, 8.0);
+    ui.set_min_width(sort, 160.0);
     let import = widgets::button(ui, "Import .mrpack", &["glass-button"]);
     ui.set_min_width(import, USE_PREF_SIZE);
     {
@@ -198,19 +204,13 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     let generation = Rc::new(Cell::new(0u64));
     let cards: Rc<Cell<Option<NodeId>>> = Rc::default();
     let load_page: Rc<dyn Fn(&mut Ui)> = {
-        let (tab, offset, generation, cards) = (tab.clone(), offset.clone(), generation.clone(), cards.clone());
+        let (tab, offset, generation, cards, sorted) = (tab.clone(), offset.clone(), generation.clone(), cards.clone(), sorted.clone());
         Rc::new(move |ui| {
             let first = offset.get() == 0;
             let (request, request_offset) = (generation.get(), offset.get());
             let text = ui.get_text(query);
             ui.set_disable(load_more, true);
-            let sort_index = match ui.selected_index(sort) {
-                Some(1) => "downloads",
-                Some(2) => "follows",
-                Some(3) => "newest",
-                Some(4) => "updated",
-                _ => "relevance",
-            };
+            let sort_index = SORTS[sorted.get()].1;
             let mc = data::version_of(&tab.instance).to_string();
             let (tab, offset, generation, cards) = (tab.clone(), offset.clone(), generation.clone(), cards.clone());
             let tour = crate::app::app().tour && !crate::gate_flow::network();
@@ -284,8 +284,24 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
         ui.listen(query, Prop::Text, move |ui, _| ui.play_from_start(debounce));
     }
     {
-        let run = run.clone();
-        ui.listen(sort, Prop::Value, move |ui, _| run(ui));
+        let items: Vec<MenuItem> = SORTS
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _))| {
+                let (run, sorted) = (run.clone(), sorted.clone());
+                MenuItem::new(name).action(move |ui| {
+                    sorted.set(i);
+                    ui.set_text(sort, SORTS[i].0);
+                    run(ui);
+                })
+            })
+            .collect();
+        ui.on_action(sort, move |ui, _| {
+            let b = ui.bounds_in_scene(sort);
+            if let Some(win) = ui.window_of(sort) {
+                ui.show_context_menu(win, &items, b.x, b.y + b.h + 4.0);
+            }
+        });
     }
     run(ui);
     root

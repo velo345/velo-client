@@ -5398,8 +5398,6 @@
 .mod-card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 11 12 8 12; }
 .mod-card:hover { -fx-background-color: rgba(255,255,255,0.075); -fx-border-color: rgba(255,255,255,0.16); }
 .mod-card.mod-row-selected, .mod-card.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
-.mod-card .row-remove { -fx-opacity: 0; }
-.mod-card:hover .row-remove { -fx-opacity: 1; }
 .view-switch { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 11; -fx-border-color: rgba(255,255,255,0.08); -fx-border-radius: 11; -fx-padding: 3; }
 .view-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 0; -fx-min-width: 32; -fx-pref-width: 32; -fx-min-height: 30; -fx-pref-height: 30; -fx-effect: null; -fx-cursor: hand; }
 .view-button:hover { -fx-background-color: rgba(255,255,255,0.08); -fx-border-color: transparent; }
@@ -5408,8 +5406,7 @@
 .mod-card-text { -fx-font-size: 12px; -fx-text-fill: rgba(236,236,242,0.68); }
 .mod-stat { -fx-font-size: 11.5px; -fx-text-fill: rgba(236,236,242,0.55); }
 .mod-tag { -fx-font-size: 11px; -fx-text-fill: rgba(236,236,242,0.75); -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 6; -fx-padding: 2 7 2 7; }
-.mod-card .select-check { -fx-opacity: 0; -fx-padding: 0 0 0 2; }
-.mod-card:hover .select-check, .mod-card .select-check:selected { -fx-opacity: 1; }
+.mod-card .select-check { -fx-padding: 0 0 0 2; }
 .mod-card .check-box.select-check .box { -fx-background-color: #151317; }
 .mod-card .check-box.select-check:selected .box { -fx-background-color: #5aa9ff; }
 
@@ -5429,8 +5426,6 @@
 .mod-list .mod-row { -fx-background-color: rgba(255,255,255,0.035); -fx-border-color: transparent; -fx-border-width: 1; -fx-background-radius: 11; -fx-border-radius: 11; -fx-padding: 8 12 8 10; }
 .mod-list .mod-row:hover { -fx-background-color: rgba(255,255,255,0.07); -fx-border-color: rgba(255,255,255,0.10); }
 .mod-list .mod-row.mod-row-selected, .mod-list .mod-row.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
-.mod-list .mod-row .select-check { -fx-opacity: 0; }
-.mod-list .mod-row:hover .select-check, .mod-list .mod-row .select-check:selected { -fx-opacity: 1; }
 /* ---- a project's page ---- */
 .md-title { -fx-font-family: "Geist"; -fx-font-weight: bold; -fx-font-size: 22px; -fx-text-fill: #ffffff; }
 .md-h1 { -fx-font-family: "Geist"; -fx-font-weight: bold; -fx-font-size: 17px; -fx-text-fill: #ffffff; -fx-padding: 8 0 0 0; }
@@ -5444,3 +5439,6 @@
 .version-dot-release { -fx-background-color: rgba(61,220,151,0.16); -fx-text-fill: #7dd3a0; }
 .version-dot-beta { -fx-background-color: rgba(255,179,71,0.16); -fx-text-fill: #ffb347; }
 .version-dot-alpha { -fx-background-color: rgba(255,90,95,0.16); -fx-text-fill: #ff8a8a; }
+.mod-list .mod-row .row-remove, .mod-card .row-remove { -fx-opacity: 1; }
+.update-icon, .button.update-icon { -fx-padding: 0; -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-background-radius: 9; -fx-border-radius: 9; }
+.mod-card .icon-button.row-remove { -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; }
