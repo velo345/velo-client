@@ -19,6 +19,8 @@ pub struct TopBar {
     search: NodeId,
     search_box: NodeId,
     promo_slot: NodeId,
+    page_left: NodeId,
+    page_right: NodeId,
     bell: NodeId,
     bell_dot: NodeId,
     pill_coins: NodeId,
@@ -39,6 +41,17 @@ impl TopBar {
         let node = ui.hbox(8.0, &[]);
         ui.add_class(node, "topbar");
         ui.set_alignment(node, Pos::CenterLeft);
+
+        // a page's own title row and actions (the profile page): the left end of the bar and just before the coins
+        let page_left = ui.hbox(0.0, &[]);
+        let page_right = ui.hbox(0.0, &[]);
+        for slot in [page_left, page_right] {
+            ui.set_alignment(slot, Pos::CenterLeft);
+            ui.set_shown(slot, false);
+        }
+        ui.set_min_width(page_left, 0.0);
+        ui.set_min_width(page_right, USE_PREF_SIZE);
+        ui.add(node, page_left);
 
         ui.add_class(search, "topbar-search-field");
         ui.set_prompt_text(search, "Search profiles, servers, mods, news");
@@ -72,6 +85,7 @@ impl TopBar {
 
         let spacer = widgets::hspacer(ui);
         ui.add(node, spacer);
+        ui.add(node, page_right);
 
         // "3 friends online" (never shown any more, kept in the row as in Java)
         let online_dot = widgets::region(ui, &["status-square"]);
@@ -128,7 +142,7 @@ impl TopBar {
                 ui.set_shown(search_box, false);
             }
         });
-        let bar = TopBar { node, search, search_box, promo_slot, bell, bell_dot, pill_coins, has_promo: Cell::new(false) };
+        let bar = TopBar { node, search, search_box, promo_slot, page_left, page_right, bell, bell_dot, pill_coins, has_promo: Cell::new(false) };
         bar.set_coins(ui, -1);
         bar
     }
@@ -162,6 +176,19 @@ impl TopBar {
             None => ui.rebuild(self.promo_slot, &[]),
         }
         self.has_promo.set(promo.is_some());
+    }
+
+    /// Shows a page's header in the bar, or takes it away.
+    pub fn set_page(&self, ui: &mut Ui, header: Option<(NodeId, NodeId)>) {
+        for (slot, node) in [(self.page_left, header.map(|h| h.0)), (self.page_right, header.map(|h| h.1))] {
+            match node {
+                Some(n) => ui.rebuild(slot, &[n]),
+                None => ui.rebuild(slot, &[]),
+            }
+            ui.set_shown(slot, node.is_some());
+        }
+        // with a page's header the bar's ends line up with the page below it, and it sits a little higher
+        ui.set_style(self.node, if header.is_some() { "-fx-padding: 4 32 0 32;" } else { "" });
     }
 
     pub fn has_promo(&self) -> bool {

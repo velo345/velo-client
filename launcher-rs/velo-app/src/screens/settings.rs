@@ -650,7 +650,7 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
         boxed,
         "RAM",
         Some(&info),
-        Some("Automatic sizes each profile from this PC, its mods and settings, and how much the game really used last time. A profile's own setting (Home > ... > Memory & Java settings) always wins."),
+        Some("Automatic sizes each profile from this PC, its mods and settings, and how much the game really used last time. A profile's own setting (the profile's settings button) always wins."),
         &[mode],
     );
     fixed_row.set(Some(row(ui, boxed, "Amount", Some("Given to every profile"), None, &[fixed, fixed_label])));

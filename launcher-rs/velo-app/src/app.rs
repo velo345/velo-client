@@ -25,6 +25,8 @@ use velo_ui::window_chrome::WindowChrome;
 use velo_ui::{ui_motion, window_placement};
 
 const MIN_WIDTH: f64 = 1240.0;
+/// Around every page (a page with its header in the top bar sits closer under it).
+pub const CONTENT_PADDING: (f64, f64, f64, f64) = (24.0, 32.0, 22.0, 32.0);
 const MIN_HEIGHT: f64 = 790.0;
 const TAB_ORDER: [&str; 11] = ["home", "library", "servers", "locker", "store", "friends", "clips", "news", "testing", "customize", "settings"];
 
@@ -373,6 +375,10 @@ impl App {
             self.release_page(ui, old);
             ui.dispose(old);
         }
+        // a page that puts its header into the bar does so after this
+        let shell = self.shell();
+        shell.top_bar.set_page(ui, None);
+        ui.set_padding(content, CONTENT_PADDING);
         // the same page rebuilt (`ScrollKeeper.samePage`): it keeps its scroll position and does not animate in
         let page = self.state.borrow().active_page.clone();
         if page != "home" {
@@ -1268,7 +1274,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     let root = ui.border_pane();
     ui.add_class(root, "root");
     let content = ui.stack(&[]);
-    ui.set_padding(content, (24.0, 32.0, 22.0, 32.0));
+    ui.set_padding(content, CONTENT_PADDING);
     // a page bigger than the space is clipped, never laid over the top bar
     widgets::follow_clip(ui, content, 0.0);
     ui.set_min_size(content, 0.0, 0.0);

@@ -209,7 +209,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, kind: Kind, overlay_host: NodeId)
     let main = ui.vbox(0.0, &[container]);
     ui.set_vgrow(container, Priority::Always);
     ui.add_class(main, "profile-section-panel");
-    ui.set_padding(main, 16.0);
+    ui.set_padding(main, (10.0, 14.0, 14.0, 14.0));
     glass::install(ui, main, 24.0);
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);
@@ -254,27 +254,16 @@ fn open_detail(ui: &mut Ui, pack: &Rc<Pack>, project_id: String) {
 // ---- the "Add" panel ----
 
 fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
-    let (kind, instance) = (pack.kind, &pack.instance);
-    let mc = data::version_of(instance).to_string();
+    let kind = pack.kind;
     let noun = match kind {
         Kind::Mod => "mods",
         Kind::ResourcePack => "resource packs",
         Kind::ShaderPack => "shaders",
     };
     let title = widgets::label(ui, &format!("Add {noun}"), &["panel-title"]);
-    let source = widgets::label(ui, &format!("MODRINTH \u{b7} {mc}"), &["home-card-note"]);
-    let push = widgets::hspacer(ui);
-    let head = ui.hbox(0.0, &[title, push, source]);
-    ui.set_alignment(head, Pos::BaselineLeft);
     let search = ui.text_field("");
-    ui.set_prompt_text(search, &format!("Search {noun} for {mc}"));
+    ui.set_prompt_text(search, &format!("Search {noun}"));
     ui.add_class(search, "topbar-search-field");
-    let categories: &[&str] = match kind {
-        Kind::Mod => &["Popular", "Performance", "Utility", "Map", "Building"],
-        Kind::ResourcePack => &["Popular", "Vanilla-like", "PvP", "32x", "Dark"],
-        Kind::ShaderPack => &["Popular", "Light", "Realistic", "Fantasy"],
-    };
-    let pills = ui.flow(6.0, 6.0, &[]);
     let results = ui.vbox(2.0, &[]);
     let scroll = ui.scroll_pane(Some(results));
     ui.set_fit_to_width(scroll, true);
@@ -321,27 +310,6 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
             );
         })
     };
-    let active: Rc<Cell<Option<NodeId>>> = Rc::new(Cell::new(None));
-    for category in categories {
-        let pill = ui.button(category);
-        ui.set_classes(pill, &["button", "add-pill"]);
-        if active.get().is_none() {
-            active.set(Some(pill));
-            ui.add_class(pill, "add-pill-on");
-        }
-        let (load, active) = (load.clone(), active.clone());
-        let query = if *category == "Popular" { String::new() } else { category.to_lowercase() };
-        ui.on_action(pill, move |ui, _| {
-            if let Some(old) = active.get() {
-                ui.remove_class(old, "add-pill-on");
-            }
-            ui.add_class(pill, "add-pill-on");
-            active.set(Some(pill));
-            ui.clear_text(search);
-            load(ui, query.clone());
-        });
-        ui.add(pills, pill);
-    }
     // 380 ms after the last keystroke
     let debounce = ui.pause_transition(380.0);
     {
@@ -393,9 +361,9 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
             });
         });
     }
-    let panel = ui.vbox(12.0, &[head, search, pills, scroll, drop]);
+    let panel = ui.vbox(10.0, &[title, search, scroll, drop]);
     ui.add_classes(panel, &["profile-section-panel", "add-panel"]);
-    ui.set_padding(panel, (18.0, 16.0, 16.0, 16.0));
+    ui.set_padding(panel, (14.0, 14.0, 14.0, 14.0));
     ui.set_min_width(panel, 340.0);
     ui.set_pref_width(panel, 364.0);
     ui.set_max_width(panel, 364.0);
@@ -588,24 +556,16 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     };
     *refresh_cell.borrow_mut() = Some(refresh.clone());
 
-    let update_text = widgets::label(ui, "", &["update-bar-text"]);
-    ui.set_hgrow(update_text, Priority::Always);
-    ui.set_max_width(update_text, MAX);
     {
-        let (updates, noun) = (updates.clone(), noun);
-        *updates.on_change.borrow_mut() = Some(Rc::new({
-            let updates = updates.clone();
-            move |ui| {
-                let pending = updates.pending.borrow();
-                let n = pending.len();
-                let names: Vec<String> = pending.iter().take(3).map(|(_, a, _)| a.title.clone().or_else(|| a.filename.clone()).unwrap_or_default()).collect();
-                drop(pending);
-                ui.set_text(update_all, &if n == 1 { format!("Update 1 {}", singular(noun)) } else { format!("Update all ({n})") });
-                ui.set_shown(update_all, n > 0);
-                let head = if n == 1 { "1 update".to_string() } else { format!("{n} updates") };
-                ui.set_text(update_text, &format!("{head}{}", if names.is_empty() { String::new() } else { format!("  \u{b7}  {}", names.join(", ")) }));
-                ui.set_text(update_all, "Update all");
-            }
+        let updates_too = updates.clone();
+        *updates.on_change.borrow_mut() = Some(Rc::new(move |ui| {
+            let pending = updates_too.pending.borrow();
+            let n = pending.len();
+            let names: Vec<String> = pending.iter().map(|(_, a, _)| a.title.clone().or_else(|| a.filename.clone()).unwrap_or_default()).collect();
+            drop(pending);
+            ui.set_text(update_all, &if n == 1 { format!("Update 1 {}", singular(noun)) } else { format!("Update all ({n})") });
+            ui.set_shown(update_all, n > 0);
+            ui.install_tooltip(update_all, Tooltip::new(&names.join("\n")));
         }));
     }
     {
@@ -676,28 +636,13 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     ui.set_hgrow(filter, Priority::Always);
     ui.set_max_width(filter, 320.0);
     ui.set_min_width(spacer, 0.0);
-    let toolbar = ui.hbox(8.0, &[count, spacer, filter, open_folder]);
+    ui.set_classes(update_all, &["button", "update-bar-button"]);
+    let toolbar = ui.hbox(8.0, &[count, spacer, bulk_progress, update_all, filter, open_folder]);
     ui.add(toolbar, selection.mode_button);
     ui.set_min_width(selection.mode_button, USE_PREF_SIZE);
     ui.set_alignment(toolbar, Pos::CenterLeft);
     ui.add_class(toolbar, "pack-toolbar");
     let root = ui.vbox(12.0, &[toolbar]);
-    // updates as one amber bar under the toolbar: what's new, and Update all
-    ui.set_classes(update_all, &["button", "update-bar-button"]);
-    let upload = icons::icon_width(ui, "upload", 16.0, Rgba::web("#ffb347"), 2.2);
-    let update_bar = ui.hbox(12.0, &[upload, update_text, bulk_progress, update_all]);
-    ui.set_alignment(update_bar, Pos::CenterLeft);
-    ui.add_class(update_bar, "update-bar");
-    ui.add(root, update_bar);
-    // the bar follows the button: it shows with it
-    {
-        let sync = move |ui: &mut Ui, _: NodeId| {
-            let on = ui.is_visible(update_all);
-            ui.set_shown(update_bar, on);
-        };
-        ui.listen(update_all, Prop::Visible, sync);
-        sync(ui, update_all);
-    }
     if kind == Kind::Mod {
         let card = super::addons_card::build(ui, &pack.instance, refresh.clone());
         ui.add(root, card);
@@ -1211,7 +1156,8 @@ fn check_for_update(ui: &mut Ui, pack: &Rc<Pack>, asset: &InstalledAsset, badge:
             updates.pending.borrow_mut().retain(|(f, ..)| *f != filename);
             updates.pending.borrow_mut().push((filename.clone(), asset.clone(), newest.clone()));
             updates.changed(ui);
-            ui.set_text(badge, &format!("Update to {}", newest.version_number.clone().unwrap_or_default()));
+            ui.set_text(badge, "Update");
+            ui.install_tooltip(badge, Tooltip::new(&format!("Update to {}", newest.version_number.clone().unwrap_or_default())));
             ui.set_shown(badge, true);
             let (pack, asset, updates, refresh, newest) = (pack.clone(), asset.clone(), updates.clone(), refresh.clone(), newest.clone());
             ui.on_action(badge, move |ui, _| {

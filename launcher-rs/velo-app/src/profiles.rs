@@ -174,7 +174,7 @@ pub fn menu_items(instance: &Instance) -> Vec<MenuItem> {
     delete.style_classes.push("menu-item-danger".into());
     vec![
         with("Rename & change icon", crate::screens::instance_edit::edit),
-        with("Memory & Java settings", crate::screens::instance_settings::show),
+        with("Profile settings", crate::screens::instance_settings::show),
         MenuItem::separator(),
         with("Duplicate profile", duplicate),
         with("Share as code", crate::screens::profile_code::show_share),

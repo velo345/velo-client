@@ -5,6 +5,7 @@
   "New Mods page with LiveSwitch by urivo: switch mods on and off while playing, add them from Modrinth, edit other launcher profiles",
   "Every mod has an icon and its own page with description, gallery and versions",
   "New setup window for the Windows tester launcher",
+  "Compact profile page with tabs, and one clean settings window per profile",
   "Optional game sandbox per profile (off by default)",
   "1.21.11 runs on Velo's Vulkan by default; 26.2 and 26.3 default to Vulkan on dedicated cards",
   "FPS: particles, held items and entities on the graphics card, hidden terrain left out",
@@ -61,9 +62,21 @@
   },
   {
    "group": "Installer and launcher",
+   "id": "v637-profilepage",
+   "title": "New profile page",
+   "how": "Open a profile. Tabs under the header, 'Ready to play' (or 'things to fix') on the right opens the Doctor. If mods have updates: one 'Update all' button and an 'Update' button per mod; hover to see the version. Do they work?"
+  },
+  {
+   "group": "Installer and launcher",
+   "id": "v637-profilesettings",
+   "title": "New profile settings window",
+   "how": "Press the settings button next to Play. Change memory, Java arguments, graphics and the recommended mods, close, reopen: is everything kept? Also try rename, version change, share, export, duplicate (and delete on a copy)."
+  },
+  {
+   "group": "Installer and launcher",
    "id": "v637-sandbox",
    "title": "Sandbox switch (off by default)",
-   "how": "In a profile's settings, next to the graphics choice, switch Sandbox on and start the game. Do worlds, servers, screenshots and mods still work? Tell us your system. Windows and macOS are untested."
+   "how": "Open a profile, press the settings button next to Play, go to Graphics and switch Sandbox on, then start the game. Do worlds, servers, screenshots and mods still work? Tell us your system. Windows and macOS are untested."
   },
   {
    "group": "Installer and launcher",

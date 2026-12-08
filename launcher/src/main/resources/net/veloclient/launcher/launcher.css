@@ -5368,3 +5368,28 @@
 	-fx-faint-focus-color: transparent;
 }
 .home-mods:hover { -fx-background-color: rgba(255, 255, 255, 0.12); }
+
+/* ---- Profile settings window (Rust launcher) ---- */
+.ps-sidebar { -fx-background-color: #100e12; -fx-border-color: transparent rgba(255,255,255,0.07) transparent transparent; -fx-background-radius: 18 0 0 18; }
+.ps-name { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14.5px; -fx-text-fill: #ffffff; }
+.ps-nav {
+	-fx-background-color: transparent; -fx-border-color: transparent; -fx-alignment: center-left;
+	-fx-background-radius: 10; -fx-border-radius: 10; -fx-padding: 10 12 10 12;
+	-fx-font-family: "Geist Medium"; -fx-font-size: 13.5px; -fx-text-fill: #b9b5bd; -fx-effect: null;
+}
+.ps-nav:hover { -fx-background-color: rgba(255,255,255,0.05); -fx-border-color: transparent; -fx-text-fill: #ffffff; }
+.ps-nav-on, .ps-nav-on:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-text-fill: #ffffff; -fx-font-family: "Geist SemiBold"; }
+.ps-nav-on .svg-path { -fx-stroke: #ffffff; }
+.ps-nav-danger, .ps-nav-danger:hover { -fx-text-fill: #ff6b70; }
+.ps-nav-danger:hover { -fx-background-color: rgba(255,90,95,0.12); }
+.ps-row { -fx-padding: 11 12 11 12; -fx-background-radius: 12; }
+.ps-row-open { -fx-cursor: hand; }
+.ps-row-open:hover { -fx-background-color: rgba(255,255,255,0.05); }
+.ps-icon { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 10; -fx-min-width: 38; -fx-min-height: 38; -fx-max-width: 38; -fx-max-height: 38; }
+.ps-label { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13.5px; -fx-text-fill: #ffffff; }
+.ps-hint { -fx-font-size: 12.5px; -fx-text-fill: rgba(236,236,242,0.55); }
+.ps-tile {
+	-fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14;
+	-fx-padding: 16 6 14 6; -fx-font-size: 12.5px; -fx-text-fill: #e4e4e8; -fx-effect: null; -fx-cursor: hand;
+}
+.ps-tile:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: rgba(255,255,255,0.18); -fx-text-fill: #ffffff; }
