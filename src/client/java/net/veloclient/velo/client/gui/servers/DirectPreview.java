@@ -107,9 +107,22 @@ public final class DirectPreview extends ClickableWidget {
 		}
 		widgets.removeIf(w -> w instanceof DirectPreview);
 		DirectPreview preview = manage ? new DirectPreview(screen, fields.get(0), fields.get(1)) : new DirectPreview(screen, null, fields.get(0));
-		ClickableWidget extra = manage ? buttons.get(0) : null;
 		ClickableWidget primary = buttons.get(manage ? 1 : 0);
-		preview.layout(extra, primary, buttons.get(manage ? 2 : 1));
+		// rows above Done / Cancel: the resource pack choice, then whatever other mods added after vanilla's buttons
+		// (Essential's "Show to Friends") - left alone they sit where vanilla put them, on top of the card's fields
+		java.util.List<ClickableWidget> rows = new java.util.ArrayList<>();
+		if (manage) {
+			rows.add(buttons.get(0));
+		}
+		java.util.List<ClickableWidget> icons = new java.util.ArrayList<>();
+		for (ClickableWidget added : buttons.subList(manage ? 3 : 2, buttons.size())) {
+			(added.getWidth() > 40 ? rows : icons).add(added);
+		}
+		preview.layout(rows, primary, buttons.get(manage ? 2 : 1));
+		for (int i = 0; i < icons.size(); i++) {
+			icons.get(i).setX(Math.min(screen.width - icons.get(i).getWidth() - 2, preview.panelX + preview.panelW + 4));
+			icons.get(i).setY(preview.panelY + i * 24);
+		}
 		widgets.add(0, preview);   // first in the draw order: the card goes under the fields and buttons
 		VeloSkin.primary(primary);
 		ACTIVE.add(screen);
@@ -128,14 +141,14 @@ public final class DirectPreview extends ClickableWidget {
 		return screen instanceof Screen s && ACTIVE.contains(s);
 	}
 
-	private void layout(ClickableWidget extra, ClickableWidget join, ClickableWidget cancel) {
+	private void layout(java.util.List<ClickableWidget> rows, ClickableWidget join, ClickableWidget cancel) {
 		panelW = Math.min(CARD_W, screen.width - 24);
 		int pad = 12;
 		// title 10, gap 8, [label 8, gap 5, name field 20, gap 8,] label 8, gap 5, field 20, gap 10, entry, gap 10,
-		// [resource packs 20, gap 8,] buttons 20 - one gap less where the screen is short
+		// [rows of 20, gap 8 each,] buttons 20 - one gap less where the screen is short
 		int nameBlock = nameField != null ? 8 + 5 + 20 + 8 : 0;
-		int extraBlock = extra != null ? 20 + 8 : 0;
-		panelH = pad + 10 + 8 + nameBlock + 8 + 5 + 20 + 10 + ENTRY_H + (extra != null ? 10 : 12) + extraBlock + 20 + pad;
+		int extraBlock = rows.size() * (20 + 8);
+		panelH = pad + 10 + 8 + nameBlock + 8 + 5 + 20 + 10 + ENTRY_H + (rows.isEmpty() ? 12 : 10) + extraBlock + 20 + pad;
 		panelX = (screen.width - panelW) / 2;
 		panelY = Math.max(4, (screen.height - panelH) / 2);
 		int inner = panelX + pad;
@@ -150,12 +163,12 @@ public final class DirectPreview extends ClickableWidget {
 		int fieldY = y + 8 + 5;
 		VeloSkin.place(field, inner, fieldY, innerW);
 		entryY = fieldY + 20 + 10;
-		int buttonY = entryY + ENTRY_H + (extra != null ? 10 : 12);
-		if (extra != null) {
-			extra.setX(inner);
-			extra.setY(buttonY);
-			extra.setWidth(innerW);
-			buttonY += extraBlock;
+		int buttonY = entryY + ENTRY_H + (rows.isEmpty() ? 12 : 10);
+		for (ClickableWidget row : rows) {
+			row.setX(inner);
+			row.setY(buttonY);
+			row.setWidth(innerW);
+			buttonY += 20 + 8;
 		}
 		int half = (innerW - 6) / 2;
 		join.setX(inner);

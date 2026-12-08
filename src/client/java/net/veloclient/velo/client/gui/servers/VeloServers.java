@@ -22,9 +22,10 @@ public final class VeloServers {
 
 	public static void afterInit(MinecraftClient client, Screen screen) {
 		try {
-			// Essential puts its own entries (friends' worlds, favourites) into vanilla's list: with it, that list stays
-			if (ServerCompat.isServerScreen(screen) && VeloScreens.servers() && !ESSENTIAL) {
-				installList(screen);
+			if (ServerCompat.isServerScreen(screen) && VeloScreens.servers()) {
+				if (!essentialsTab()) {
+					installList(screen);
+				}
 				VeloSkin.skin(screen);
 				return;
 			}
@@ -45,6 +46,22 @@ public final class VeloServers {
 			}
 		} catch (RuntimeException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Velo server list couldn't hook into {} - vanilla's stays", screen.getClass().getName(), e);
+		}
+	}
+
+	/**
+	 * Essential puts tabs on the multiplayer screen: 0 is the player's own servers (Velo's list), friends' worlds and its
+	 * discover tab are entries it puts into vanilla's list, which stays for those. A tab switch builds a new screen.
+	 */
+	private static boolean essentialsTab() {
+		if (!ESSENTIAL) {
+			return false;
+		}
+		try {
+			Class<?> config = Class.forName("gg.essential.config.EssentialConfig");
+			return (int) config.getMethod("getCurrentMultiplayerTab").invoke(config.getField("INSTANCE").get(null)) != 0;
+		} catch (ReflectiveOperationException | LinkageError e) {
+			return true;   // an Essential that works differently: its list stays
 		}
 	}
 
