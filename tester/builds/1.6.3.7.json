@@ -16,7 +16,8 @@
   "Opponent Armor preview rebuilt; module previews show your player again",
   "Shield skins, headbands, hand and foot effects, new wings, cloaks, emotes, pets and auras",
   "Voice chat settings and cleaner microphone sound",
-  "Doctor installs missing libraries from the right project"
+  "Doctor installs missing libraries from the right project",
+  "Several modpacks can share one profile: each adds its mods without replacing anything"
  ],
  "test": [
   {
@@ -89,7 +90,7 @@
    "group": "Installer and launcher",
    "id": "v637-modpacks",
    "title": "Modpacks",
-   "how": "The Modpacks tab shows packs right away. Search and sort. Apply one on a fresh profile. Also 'Import .mrpack' and dropping a .mrpack file onto the tab."
+   "how": "The Modpacks tab shows packs right away. Add one, then add a second one to the same profile: are both sets of mods there, nothing doubled, your configs unchanged, and does the game start? Also 'Import .mrpack' and dropping a .mrpack onto the tab. Click a pack to see its page."
   },
   {
    "group": "Installer and launcher",

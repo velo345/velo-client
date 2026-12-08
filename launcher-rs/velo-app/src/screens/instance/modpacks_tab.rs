@@ -1,4 +1,5 @@
-//! `ui/ModpacksTabView`: the modpack applied to the profile, and browsing Modrinth to apply another one.
+//! `ui/ModpacksTabView`: browsing Modrinth for modpacks and adding them to the profile - as many as wanted, each adds
+//! its mods next to what is there.
 
 use super::install::{self, InstallPlan};
 use super::packs::{format_count, icon_view, text_color};
@@ -7,7 +8,7 @@ use crate::screens::kit;
 use crate::{data, widgets};
 use std::cell::Cell;
 use std::rc::Rc;
-use velo_core::data::applied_modpack::{self, AppliedModpack};
+use velo_core::data::applied_modpack;
 use velo_core::instance::Instance;
 use velo_core::modrinth::{self, ProjectVersion, SearchHit};
 use velo_ui::prelude::*;
@@ -29,49 +30,39 @@ fn show_status(ui: &mut Ui, tab: &Rc<Tab>) {
 /// The places the .mrpack format allows downloads from.
 const PACK_HOSTS: [&str; 4] = ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"];
 
-/// A .mrpack from disk (picked or dropped): read it, ask, then apply it to this profile.
-fn import_file(ui: &mut Ui, tab: &Rc<Tab>, file: std::path::PathBuf) {
-    let index = match velo_core::modpack::read_index(&file) {
-        Ok(index) => index,
-        Err(e) => {
-            kit::inform(ui, AlertType::Error, "Couldn't read the modpack", None, &e.to_string());
-            return;
+/// The packs added to a profile, oldest first (with the one an earlier launcher applied).
+fn added_packs(instance: &Instance) -> Vec<String> {
+    let env = &crate::app::app().env;
+    let id = data::id_of(instance);
+    let file = env.instance_dir(id).join("velo-modpacks.json");
+    let mut names: Vec<String> = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if let Some(first) = applied_modpack::load(env, id).and_then(|p| p.title) {
+        if !names.contains(&first) {
+            names.insert(0, first);
         }
-    };
-    let name = index.name.clone().unwrap_or_else(|| file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-    let mut text = format!("Applying \"{name}\" overwrites this profile's mods folder and any config files the pack ships with its own. This can't be undone automatically.");
-    let profile = data::version_of(&tab.instance);
-    if let Some(wanted) = index.minecraft_version().filter(|v| *v != profile) {
-        text.push_str(&format!("\n\nThe pack is made for Minecraft {wanted}, this profile is {profile}."));
     }
-    let mut strangers: Vec<String> = index
-        .files
-        .iter()
-        .flat_map(|f| f.downloads.clone().unwrap_or_default())
-        .filter_map(|url| url.split("://").nth(1).and_then(|rest| rest.split(['/', '?', '#']).next()).map(str::to_string))
-        .filter(|host| !PACK_HOSTS.contains(&host.as_str()))
-        .collect();
-    strangers.sort();
-    strangers.dedup();
-    if !strangers.is_empty() {
-        strangers.truncate(4);
-        text.push_str(&format!("\n\nCareful: it downloads from sites modpacks don't normally use ({}). Only continue if you trust where this file came from.", strangers.join(", ")));
-    }
-    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
-    dialog.title = format!("Apply {name}?");
-    dialog.header_text = Some("This replaces this profile's mods and config".into());
-    dialog.content_text = Some(text);
-    let tab = tab.clone();
-    let number = index.version_id.clone();
-    ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
-        if result.is_some_and(|b| b == ButtonType::ok()) && ui.exists(tab.container) {
-            apply_file(ui, &tab, file.clone(), name.clone(), number.clone());
-        }
-    });
+    names
 }
 
-fn apply_file(ui: &mut Ui, tab: &Rc<Tab>, file: std::path::PathBuf, name: String, number: Option<String>) {
-    let label = widgets::label(ui, &format!("Installing {name}..."), &["ps-label"]);
+fn remember_pack(env: &velo_core::env::Env, id: &str, name: &str) {
+    let file = env.instance_dir(id).join("velo-modpacks.json");
+    let mut names: Vec<String> = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if !names.iter().any(|n| n == name) {
+        names.push(name.to_string());
+        if let Ok(text) = serde_json::to_string(&names) {
+            let _ = std::fs::write(file, text);
+        }
+    }
+}
+
+enum Source {
+    Version(ProjectVersion),
+    File(std::path::PathBuf),
+}
+
+/// Adds a pack's mods to the profile with a progress screen, then says what happened.
+fn add_pack(ui: &mut Ui, tab: &Rc<Tab>, name: String, source: Source) {
+    let label = widgets::label(ui, &format!("Adding {name}..."), &["ps-label"]);
     let progress = ui.progress_bar(0.0);
     ui.set_pref_width(progress, 320.0);
     let waiting = ui.vbox(12.0, &[label, progress]);
@@ -85,33 +76,83 @@ fn apply_file(ui: &mut Ui, tab: &Rc<Tab>, file: std::path::PathBuf, name: String
         ui,
         move || {
             let sink = |fraction: f64| handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(progress, fraction));
-            velo_core::modpack::install(&env, &id, &file, &sink).map_err(|e| e.to_string())?;
-            let applied = AppliedModpack { title: Some(name), version_number: number, ..Default::default() };
-            applied_modpack::save(&env, &id, &applied).map_err(|e| e.to_string())
+            let added = match source {
+                Source::Version(version) => velo_core::modpack::add_version(&env, &id, &version, &sink),
+                Source::File(file) => velo_core::modpack::add(&env, &id, &file, &sink),
+            }
+            .map_err(|e| e.to_string())?;
+            remember_pack(&env, &id, &name);
+            Ok((name, added.added, added.skipped))
         },
-        move |ui, result: Result<(), String>| {
+        move |ui, result: Result<(String, usize, usize), String>| {
             if !ui.exists(tab.container) {
                 return;
             }
-            if let Err(e) = result {
-                kit::inform(ui, AlertType::Error, "Couldn't apply modpack", Some("Couldn't apply modpack"), &e);
-            }
             show_status(ui, &tab);
+            match result {
+                Ok((name, added, skipped)) => {
+                    let already = if skipped == 0 { String::new() } else { format!(", {skipped} you already had") };
+                    crate::shell::toasts::show(ui, tab.container, "check", "#3DDC97", &format!("{name}: added {added}{already}"));
+                }
+                Err(e) => kit::inform(ui, AlertType::Error, "Couldn't add the modpack", Some("Couldn't add the modpack"), &e),
+            }
         },
     );
 }
 
+/// A .mrpack from disk (picked or dropped). It only asks first when something about it is unusual.
+fn import_file(ui: &mut Ui, tab: &Rc<Tab>, file: std::path::PathBuf) {
+    let index = match velo_core::modpack::read_index(&file) {
+        Ok(index) => index,
+        Err(e) => {
+            kit::inform(ui, AlertType::Error, "Couldn't read the modpack", None, &e.to_string());
+            return;
+        }
+    };
+    let name = index.name.clone().unwrap_or_else(|| file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    let mut warnings = Vec::new();
+    let profile = data::version_of(&tab.instance);
+    if let Some(wanted) = index.minecraft_version().filter(|v| *v != profile) {
+        warnings.push(format!("The pack is made for Minecraft {wanted}, this profile is {profile}: its mods may not start."));
+    }
+    let mut strangers: Vec<String> = index
+        .files
+        .iter()
+        .flat_map(|f| f.downloads.clone().unwrap_or_default())
+        .filter_map(|url| url.split("://").nth(1).and_then(|rest| rest.split(['/', '?', '#']).next()).map(str::to_string))
+        .filter(|host| !PACK_HOSTS.contains(&host.as_str()))
+        .collect();
+    strangers.sort();
+    strangers.dedup();
+    if !strangers.is_empty() {
+        strangers.truncate(4);
+        warnings.push(format!("It downloads from sites modpacks don't normally use ({}). Only continue if you trust this file.", strangers.join(", ")));
+    }
+    if warnings.is_empty() {
+        add_pack(ui, tab, name, Source::File(file));
+        return;
+    }
+    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
+    dialog.title = format!("Add {name}?");
+    dialog.header_text = Some(format!("Add \"{name}\" anyway?"));
+    dialog.content_text = Some(warnings.join("\n\n"));
+    let tab = tab.clone();
+    ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
+        if result.is_some_and(|b| b == ButtonType::ok()) && ui.exists(tab.container) {
+            add_pack(ui, &tab, name.clone(), Source::File(file.clone()));
+        }
+    });
+}
+
 fn applied_banner(ui: &mut Ui, tab: &Rc<Tab>) -> Option<NodeId> {
-    let modpack = applied_modpack::load(&crate::app::app().env, data::id_of(&tab.instance))?;
-    let icon = icon_view(ui, modpack.icon_url.as_deref(), 34.0);
-    let title = widgets::label(ui, modpack.title.as_deref().unwrap_or(""), &["ps-label"]);
-    let version = widgets::label(ui, &format!("In this profile  \u{b7}  v{}", modpack.version_number.clone().unwrap_or_default()), &["mod-stat"]);
-    let info = ui.vbox(2.0, &[title, version]);
-    let banner = ui.hbox(12.0, &[icon, info]);
-    ui.set_alignment(banner, Pos::CenterLeft);
-    ui.add_class(banner, "mod-card");
-    ui.set_style(banner, "-fx-padding: 8 12 8 8;");
-    Some(banner)
+    let names = added_packs(&tab.instance);
+    if names.is_empty() {
+        return None;
+    }
+    let line = widgets::label(ui, &format!("In this profile:  {}", names.join("  \u{b7}  ")), &["mod-stat"]);
+    ui.set_min_width(line, 0.0);
+    ui.set_text_overrun(line, Overrun::Ellipsis);
+    Some(line)
 }
 
 fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
@@ -273,13 +314,10 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
     let downloads = widgets::label(ui, &format_count(hit.downloads), &["mod-stat"]);
     ui.set_graphic(downloads, Some(glyph));
     ui.set_graphic_text_gap(downloads, 5.0);
-    let progress = ui.progress_bar(0.0);
-    ui.set_pref_width(progress, 90.0);
-    ui.set_shown(progress, false);
-    let apply = widgets::button(ui, "Apply", &["glass-button", "button-sm"]);
+    let apply = widgets::button(ui, "Add", &["glass-button", "button-sm"]);
     ui.set_min_width(apply, USE_PREF_SIZE);
     let push = widgets::hspacer(ui);
-    let foot = ui.hbox(8.0, &[downloads, push, progress, apply]);
+    let foot = ui.hbox(8.0, &[downloads, push, apply]);
     ui.set_alignment(foot, Pos::CenterLeft);
     let (tab, hit2) = (tab.clone(), hit.clone());
     ui.on_action(apply, move |ui, _| {
@@ -307,9 +345,10 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
                     kit::inform(ui, AlertType::Error, "No compatible version", Some("No compatible version"), &why);
                     return;
                 }
-                let (tab2, hit3) = (tab.clone(), hit.clone());
+                ui.set_disable(apply, false);
+                let (tab2, title) = (tab.clone(), hit.title.clone());
                 let confirm: Rc<dyn Fn(&mut Ui, InstallPlan)> = Rc::new(move |ui, plan| {
-                    confirm_overwrite(ui, &tab2, &hit3, plan.version, apply, progress);
+                    add_pack(ui, &tab2, title.clone(), Source::Version(plan.version));
                 });
                 install::show_version_picker(ui, tab.host, &tab.instance, &hit.title, versions, None, None, confirm);
             },
@@ -318,64 +357,6 @@ fn card(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit) -> NodeId {
     let card = ui.vbox(10.0, &[head, about, foot]);
     ui.add_class(card, "mod-card");
     card
-}
-
-fn confirm_overwrite(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit, version: ProjectVersion, apply: NodeId, progress: NodeId) {
-    let pack = hit.title.clone();
-    let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
-    dialog.title = format!("Apply {pack}?");
-    dialog.header_text = Some("This replaces this profile's mods and config".into());
-    dialog.content_text = Some(format!(
-        "Applying \"{pack}\" overwrites this profile's current mods folder and any config files the pack ships with its own. This can't be undone automatically. Continue?"
-    ));
-    let (tab, hit) = (tab.clone(), hit.clone());
-    ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
-        if !result.is_some_and(|b| b == ButtonType::ok()) {
-            ui.set_disable(apply, false);
-            return;
-        }
-        apply_modpack(ui, &tab, &hit, version.clone(), apply, progress);
-    });
-}
-
-fn apply_modpack(ui: &mut Ui, tab: &Rc<Tab>, hit: &SearchHit, version: ProjectVersion, apply: NodeId, progress: NodeId) {
-    ui.set_progress(progress, 0.0);
-    ui.set_shown(progress, true);
-    let env = crate::app::app().env.clone();
-    let id = data::id_of(&tab.instance).to_string();
-    let handle = std::sync::Mutex::new(ui.handle());
-    let (tab, hit) = (tab.clone(), hit.clone());
-    widgets::background(
-        ui,
-        move || {
-            let sink = |fraction: f64| handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| ui.set_progress(progress, fraction));
-            velo_core::modpack::apply(&env, &id, &version, &sink).map_err(|e| e.to_string())?;
-            let applied = AppliedModpack {
-                project_id: Some(hit.project_id.clone()),
-                version_id: Some(version.id.clone()),
-                title: Some(hit.title.clone()),
-                version_number: version.version_number.clone(),
-                icon_url: hit.icon_url.clone(),
-                ..Default::default()
-            };
-            applied_modpack::save(&env, &id, &applied).map_err(|e| e.to_string())
-        },
-        move |ui, result| {
-            if ui.exists(progress) {
-                ui.set_shown(progress, false);
-            }
-            match result {
-                Ok(()) => {
-                    ui.set_text(apply, "Applied");
-                    show_status(ui, &tab);
-                }
-                Err(e) => {
-                    kit::inform(ui, AlertType::Error, "Couldn't apply modpack", Some("Couldn't apply modpack"), &e);
-                    ui.set_disable(apply, false);
-                }
-            }
-        },
-    );
 }
 
 pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {
