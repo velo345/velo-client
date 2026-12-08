@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["velo-core", "velo-ui", "velo-canvas", "velo-net", "velo-system", "velo-doctor", "velo-world", "velo-glass-spike", "velo-app"]
+exclude = ["vendor/modrinth-sandbox"]
 
 [profile.dev]
 # line tables only: backtraces keep file:line, binaries shrink ~4x, rebuilds are about a third faster

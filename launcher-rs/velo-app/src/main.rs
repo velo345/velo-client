@@ -100,6 +100,8 @@ fn fatal_dialog(text: &str) {
 static ALLOC_PROF: alloc_prof::Prof = alloc_prof::Prof;
 
 fn main() {
+    // the sandbox runner (and the sandbox library's helper starts) is this same program: handled before anything else
+    velo_core::sandbox::run_if_asked();
     velo_system::native_memory::tune();
     #[cfg(feature = "alloc-prof")]
     alloc_prof::start();

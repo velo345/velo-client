@@ -101,6 +101,18 @@ pub fn show(ui: &mut Ui, instance: Instance) {
     let horizons = ui.check_box("Distant Horizons - see terrain far past your render distance (uses more RAM and CPU)");
     ui.set_selected(horizons, state.distant_horizons);
     ui.grid_add(grid, horizons, 0, 9, 3, 1);
+    let sandbox = ui.check_box("Sandbox - try unknown mods safely");
+    ui.set_selected(sandbox, instance.sandbox());
+    ui.grid_add(grid, sandbox, 0, 10, 3, 1);
+    let sandbox_why = widgets::label(
+        ui,
+        "Off by default. The game can only change files in this profile's folder and cannot see your documents, browser or other \
+         apps. The internet stays on. Velo's cosmetics, cloud sync and other profiles are not available inside it, and some \
+         links and folder buttons may not open.",
+        &["version-tag"],
+    );
+    ui.set_wrap_text(sandbox_why, true);
+    ui.grid_add(grid, sandbox_why, 0, 11, 3, 1);
 
     let save = ButtonType::new("Save", 'O');
     let dialog = Dialog {
@@ -126,7 +138,7 @@ pub fn show(ui: &mut Ui, instance: Instance) {
         let extra = ui.get_text(extra).trim().to_string();
         let extra = (!extra.is_empty()).then_some(extra);
         let reserve_choice = (!ui.is_selected(reserve)).then_some(false);
-        let instance = instance.with_reserve_memory(reserve_choice);
+        let instance = instance.with_reserve_memory(reserve_choice).with_sandbox(ui.is_selected(sandbox));
         let updated = if ui.is_selected(automatic) {
             instance.with_settings(None, None, extra)
         } else {

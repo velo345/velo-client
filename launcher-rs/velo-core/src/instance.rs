@@ -43,6 +43,21 @@ impl Instance {
         self.unknown.get(RESERVE_MEMORY_KEY).and_then(Value::as_bool)
     }
 
+    /// The sandbox switch (opt-in, off by default). Like the reserve setting it lives in the unknown keys.
+    pub fn sandbox(&self) -> bool {
+        self.unknown.get(SANDBOX_KEY).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    pub fn with_sandbox(&self, on: bool) -> Instance {
+        let mut copy = self.clone();
+        if on {
+            copy.unknown.insert(SANDBOX_KEY.to_string(), Value::Bool(true));
+        } else {
+            copy.unknown.remove(SANDBOX_KEY);
+        }
+        copy
+    }
+
     pub fn with_reserve_memory(&self, value: Option<bool>) -> Instance {
         let mut copy = self.clone();
         match value {
@@ -54,6 +69,7 @@ impl Instance {
 }
 
 const RESERVE_MEMORY_KEY: &str = "reserveMemory";
+const SANDBOX_KEY: &str = "sandbox";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

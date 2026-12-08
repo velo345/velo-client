@@ -5,6 +5,8 @@ edition = "2021"
 description = "Velo launcher core: the same files, downloads and game command as the Java launcher"
 
 [dependencies]
+modrinth-sandbox = { path = "../vendor/modrinth-sandbox" }
+tokio = { version = "1.54", features = ["rt", "net", "process", "io-util", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 indexmap = { version = "2", features = ["serde"] }

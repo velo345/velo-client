@@ -97,3 +97,8 @@ addresses into country codes for the owner panel's per-country counts. IP geoloc
 Velo's launcher can preinstall **LiveSwitch by urivo**, which turns mods on and off while the game runs. LiveSwitch is
 the author's own work, all rights reserved; Velo ships it with the author's written permission (2026-12-08). It is not
 part of this repository and its license does not extend to Velo's.
+
+## modrinth-sandbox
+
+The launcher's opt-in game sandbox uses Modrinth's `modrinth-sandbox` library, vendored in
+`launcher-rs/vendor/modrinth-sandbox` under its MIT or Apache-2.0 license (license files included there).

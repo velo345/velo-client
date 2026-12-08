@@ -32,6 +32,7 @@ pub mod pack_refs;
 pub mod paths;
 pub mod rules;
 pub mod runtime;
+pub mod sandbox;
 pub mod schematic;
 pub mod server;
 pub mod services;

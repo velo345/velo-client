@@ -74,6 +74,8 @@ pub struct Command {
     pub run_id: String,
     /// What "Reserve memory up front" decided for this start (Rust only).
     pub heap_floor: memory::Reserve,
+    /// Run inside the sandbox (the profile's opt-in switch).
+    pub sandbox: bool,
 }
 
 fn require_free_space(dir: &Path, needed: u64) -> Result<()> {
@@ -396,7 +398,7 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
     }
     std::fs::create_dir_all(&game_dir)?;
     let log_file = env.logs_dir(id).join(format!("launcher_{run_id}.log"));
-    Ok(Command { program, args, cwd: game_dir, env_defaults, log_file, run_id, heap_floor: plan.reserve })
+    Ok(Command { program, args, cwd: game_dir, env_defaults, log_file, run_id, heap_floor: plan.reserve, sandbox: instance.sandbox() })
 }
 
 /// The game inside an invisible display: KWin's virtual session or Xvfb.
@@ -434,9 +436,14 @@ pub fn start(command: &Command) -> Result<std::process::Child> {
         std::fs::create_dir_all(parent)?;
     }
     let log = std::fs::File::create(&command.log_file)?;
-    let mut process = std::process::Command::new(&command.program);
+    let (program, args) = if command.sandbox {
+        crate::sandbox::runner(command)?
+    } else {
+        (command.program.clone(), command.args.iter().map(Into::into).collect())
+    };
+    let mut process = std::process::Command::new(&program);
     crate::console::hide(&mut process);
-    process.args(&command.args).current_dir(&command.cwd).stderr(log.try_clone()?).stdout(log).stdin(std::process::Stdio::piped());
+    process.args(&args).current_dir(&command.cwd).stderr(log.try_clone()?).stdout(log).stdin(std::process::Stdio::piped());
     for (key, value) in &command.env_defaults {
         if std::env::var_os(key).is_none() {
             process.env(key, value);
