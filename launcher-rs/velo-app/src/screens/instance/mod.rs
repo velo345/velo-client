@@ -119,8 +119,8 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let play_button = ui.button("Play");
     ui.set_graphic(play_button, Some(play_glyph));
     ui.add_class(play_button, "header-play");
-    ui.set_style(play_button, "-fx-min-height: 40; -fx-pref-height: 40; -fx-background-radius: 11;");
-    ui.set_style(settings, "-fx-min-width: 40; -fx-pref-width: 40; -fx-min-height: 40; -fx-pref-height: 40;");
+    ui.set_style(play_button, "-fx-min-height: 38; -fx-pref-height: 38; -fx-background-radius: 11;");
+    ui.set_style(settings, "-fx-min-width: 38; -fx-pref-width: 38; -fx-min-height: 38; -fx-pref-height: 38;");
     for node in [back, icon_box, settings] {
         ui.set_max_height(node, USE_PREF_SIZE);
     }
@@ -146,7 +146,8 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     ]);
     let nav = ui.hbox(4.0, &[]);
     ui.set_alignment(nav, Pos::CenterLeft);
-    // the tabs on their own surface
+    // one bar across the page: the tabs, and the profile's buttons at its end
+    ui.add_class(nav, "profile-bar");
     let tabs = ui.hbox(2.0, &[]);
     ui.set_alignment(tabs, Pos::CenterLeft);
     ui.add_class(tabs, "tab-pill");
@@ -277,7 +278,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
     let folder = ui.button("");
     ui.set_graphic(folder, Some(glyph));
     ui.add_classes(folder, &["icon-button", "glass-button"]);
-    ui.set_style(folder, "-fx-min-width: 40; -fx-pref-width: 40; -fx-min-height: 40; -fx-pref-height: 40;");
+    ui.set_style(folder, "-fx-min-width: 38; -fx-pref-width: 38; -fx-min-height: 38; -fx-pref-height: 38;");
     ui.set_max_height(folder, USE_PREF_SIZE);
     widgets::tooltip(ui, folder, "Open the profile's folder");
     {

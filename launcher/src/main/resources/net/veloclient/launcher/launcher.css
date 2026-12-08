@@ -5420,7 +5420,7 @@
 .segment-on, .segment-on:hover { -fx-background-color: rgba(255,255,255,0.16); -fx-text-fill: #ffffff; }
 .update-bar-button:hover, .button.update-bar-button:hover { -fx-background-color: #ffc66b; -fx-border-color: transparent; -fx-text-fill: #241304; }
 .update-bar-button:pressed { -fx-background-color: #f2a83a; }
-.tab-pill { -fx-background-color: rgba(255,255,255,0.055); -fx-border-color: rgba(255,255,255,0.09); -fx-background-radius: 13; -fx-border-radius: 13; -fx-padding: 4; }
+.profile-bar { -fx-background-color: rgba(255,255,255,0.055); -fx-border-color: rgba(255,255,255,0.10); -fx-background-radius: 16; -fx-border-radius: 16; -fx-padding: 7 8 7 8; }
 .tab-pill .snav { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 9; -fx-padding: 0 13 0 13; -fx-min-height: 32; -fx-pref-height: 32; -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.72); }
 .tab-pill .snav:hover { -fx-background-color: rgba(255,255,255,0.07); -fx-text-fill: #ffffff; }
 .tab-pill .snav-active, .tab-pill .snav-active:hover { -fx-background-color: #f4efee; -fx-text-fill: #0c0a0a; }

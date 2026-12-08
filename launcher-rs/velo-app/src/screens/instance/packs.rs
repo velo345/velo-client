@@ -685,29 +685,9 @@ fn wire_install(ui: &mut Ui, pack: &Rc<Pack>, hit: &SearchHit, button: NodeId, p
 struct Updates {
     pending: RefCell<Vec<(String, InstalledAsset, ProjectVersion)>>,
     on_change: RefCell<Option<Rc<dyn Fn(&mut Ui)>>>,
-    /// every row or card with its file name and whether it is switched off
-    rows: RefCell<Vec<(NodeId, String, bool)>>,
-    off: Cell<usize>,
-    /// 0 everything, 1 only what has an update, 2 only what is switched off
-    view: Cell<u8>,
 }
 
 impl Updates {
-    /// Shows the rows the chosen view wants.
-    fn apply_view(&self, ui: &mut Ui) {
-        let view = self.view.get();
-        for (row, name, off) in self.rows.borrow().iter() {
-            let wanted = match view {
-                1 => self.pending.borrow().iter().any(|(f, ..)| f == name),
-                2 => *off,
-                _ => true,
-            };
-            if ui.exists(*row) {
-                ui.set_shown(*row, wanted);
-            }
-        }
-    }
-
     fn changed(&self, ui: &mut Ui) {
         let f = self.on_change.borrow().clone();
         if let Some(f) = f {
@@ -726,20 +706,10 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     ui.set_fit_to_width(scroll, true);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    // the three views of the list; the first one also says how many there are
-    let count = ui.button("");
-    let with_update = ui.button("");
-    let switched_off = ui.button("");
-    for chip in [count, with_update, switched_off] {
-        ui.set_classes(chip, &["button", "segment", "no-motion"]);
-        ui.set_min_width(chip, USE_PREF_SIZE);
-    }
-    ui.add_class(count, "segment-on");
-    ui.set_shown(with_update, false);
-    ui.set_shown(switched_off, false);
+    let count = widgets::label(ui, "", &["pack-count", "panel-title"]);
     let filter = ui.text_field("");
     ui.set_prompt_text(filter, &format!("Search your {noun}"));
-    let updates = Rc::new(Updates { pending: RefCell::default(), on_change: RefCell::new(None), rows: RefCell::default(), off: Cell::new(0), view: Cell::new(0) });
+    let updates = Rc::new(Updates { pending: RefCell::default(), on_change: RefCell::new(None) });
     let selection = PackSelection::new(ui, &pack.instance, kind, &pack.folder, noun);
     let update_all = ui.button("");
     ui.add_class(update_all, "update-all-button");
@@ -757,7 +727,6 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
             let viewport = ui.viewport_bounds(scroll).h;
             let offset = ui.vvalue(scroll) * (content_h - viewport).max(0.0);
             updates.pending.borrow_mut().clear();
-            updates.rows.borrow_mut().clear();
             updates.changed(ui);
             let refresh = cell.borrow().clone().unwrap_or_else(|| Rc::new(|_| {}));
             let query = ui.get_text(filter);
@@ -779,30 +748,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
             ui.set_text(update_all, &if n == 1 { format!("Update 1 {}", singular(noun)) } else { format!("Update all ({n})") });
             ui.set_shown(update_all, n > 0);
             ui.install_tooltip(update_all, Tooltip::new(&names.join("\n")));
-            let off = updates_too.off.get();
-            ui.set_text(with_update, &format!("{n} update{}", if n == 1 { "" } else { "s" }));
-            ui.set_shown(with_update, n > 0);
-            ui.set_text(switched_off, &format!("{off} off"));
-            ui.set_shown(switched_off, off > 0);
-            // a view that ran empty goes back to everything
-            if (updates_too.view.get() == 1 && n == 0) || (updates_too.view.get() == 2 && off == 0) {
-                updates_too.view.set(0);
-                ui.add_class(count, "segment-on");
-                ui.remove_class(with_update, "segment-on");
-                ui.remove_class(switched_off, "segment-on");
-            }
-            updates_too.apply_view(ui);
         }));
-    }
-    for (i, chip) in [count, with_update, switched_off].into_iter().enumerate() {
-        let updates = updates.clone();
-        ui.on_action(chip, move |ui, _| {
-            updates.view.set(i as u8);
-            for (j, other) in [count, with_update, switched_off].into_iter().enumerate() {
-                ui.toggle_class(other, "segment-on", i == j);
-            }
-            updates.apply_view(ui);
-        });
     }
     {
         let (pack, updates, refresh) = (pack.clone(), updates.clone(), refresh.clone());
@@ -881,17 +827,14 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     let spacer = ui.region();
     ui.set_hgrow(spacer, Priority::Always);
     // next to the sidebar the page is narrower: buttons keep their full label, the search field gives way
-    let chips = ui.hbox(2.0, &[count, with_update, switched_off]);
-    ui.add_class(chips, "view-switch");
-    ui.set_max_height(chips, USE_PREF_SIZE);
-    ui.set_min_width(chips, USE_PREF_SIZE);
+    ui.set_min_width(count, USE_PREF_SIZE);
     ui.set_min_width(update_all, USE_PREF_SIZE);
     ui.set_min_width(filter, 130.0);
     ui.set_hgrow(filter, Priority::Always);
     ui.set_max_width(filter, 320.0);
     ui.set_min_width(spacer, 0.0);
     ui.set_classes(update_all, &["button", "update-bar-button"]);
-    let toolbar = ui.hbox(8.0, &[chips, spacer, bulk_progress, update_all, filter, view_switch]);
+    let toolbar = ui.hbox(8.0, &[count, spacer, bulk_progress, update_all, filter, view_switch]);
     ui.add(toolbar, selection.mode_button);
     ui.set_min_width(selection.mode_button, USE_PREF_SIZE);
     ui.set_alignment(toolbar, Pos::CenterLeft);
@@ -962,7 +905,6 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         (is_disabled(&name), enabled_name(&name).to_lowercase())
     });
-    updates.off.set(files.iter().filter(|p| p.file_name().is_some_and(|n| is_disabled(&n.to_string_lossy()))).count());
     let noun = noun(kind);
     ui.set_text(count, &format!("{} {}", files.len(), if files.len() == 1 { singular(noun) } else { noun }));
     list_shown(ui, folder);
@@ -995,7 +937,6 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
             }
         }
         let (pack, refresh, updates, selection) = (pack.clone(), refresh.clone(), updates.clone(), selection.clone());
-        let updates_too = updates.clone();
         match asset {
             Some(asset) => rows.push(Box::new(move |ui| {
                 let project = asset.project_id.clone();
@@ -1010,7 +951,6 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
                     selection.decorate(ui, row, &file, true);
                 }
                 ui.add(cards.unwrap_or(list), row);
-                remember_row(ui, &updates, row, &file, disabled);
             })),
             None => rows.push(Box::new(move |ui| {
                 let (row, holder) = unknown_row(ui, &pack, &file, disabled, refresh, cards.is_some());
@@ -1021,7 +961,6 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
                     selection.decorate(ui, row, &file, selectable);
                 }
                 ui.add(cards.unwrap_or(list), row);
-                remember_row(ui, &updates_too, row, &file, disabled);
             })),
         }
     }
@@ -1032,7 +971,6 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
             fetch_stats(ui);
         }));
     }
-    updates.changed(ui);
     add_rows_in_batches(ui, list, rows);
     auto_identify(ui, pack, unknown_files, refresh_of(pack, list, updates));
 }
@@ -1045,14 +983,6 @@ fn refresh_of(pack: &Rc<Pack>, _list: NodeId, _updates: &Rc<Updates>) -> Refresh
             refresh(ui);
         }
     })
-}
-
-fn remember_row(ui: &mut Ui, updates: &Updates, row: NodeId, file: &Path, off: bool) {
-    let name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-    updates.rows.borrow_mut().push((row, name, off));
-    if updates.view.get() != 0 {
-        updates.apply_view(ui);
-    }
 }
 
 thread_local! {
