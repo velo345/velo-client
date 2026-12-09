@@ -3,8 +3,9 @@
 Run from the repo root:  python3 tools/discord/make_brand.py [banner] [icon] [welcome]   (all when none given)
 
     assets/discord/banner.png            server banner, 1920 x 1080 (Discord's 16:9 slot; the middle stays clear of crops)
-    assets/discord/icon-animated.gif     animated server icon, 512 x 512, seamless loop (needs boost level 1 on Discord)
-    assets/discord/icon.png              the same icon, still (first frame)
+    assets/discord/icon-animated.gif     animated server icon, 1024 x 1024, transparent, loops (needs boost level 1 on Discord)
+    assets/discord/icon-animated.webp    the same with soft edges
+    assets/discord/icon.png              the same icon, still
     bot/src/main/resources/welcome/background.png   the welcome card the bot writes each new member's name and avatar on
 """
 import math
@@ -123,123 +124,105 @@ def cube_poly(cx, cy, s):
 
 # ---------------------------------------------------------------- banner
 
+# the flat mark itself comes from the logo's one source
+sys.path.insert(0, os.path.join(ROOT, "tools/brand"))
+import make_logo  # noqa: E402
+
+FLAT = tuple(int(make_logo.RED[i:i + 2], 16) for i in (1, 3, 5))
+
+
 def banner():
+    """Flat and clear: the mark, the name and one line, on nothing (transparent)."""
     W, H = 1920, 1080
-    y, x = np.mgrid[0:H, 0:W]
-    u, v = x / W, y / H
-    # Dark and calm: near-black with a faint warm haze behind the logo - no rays, no grid.
-    centre = np.exp(-(((u - 0.5) * 1.4) ** 2 + ((v - 0.42) * 2.0) ** 2) * 2.4)
-    img = np.zeros((H, W, 3)) + np.array([0.026, 0.02, 0.024])
-    img += (np.clip((noise(H, W, 3, 11) - 0.45) * 2, 0, 1) ** 2)[..., None] * np.array([0.05, 0.012, 0.018])
-    img += centre[..., None] * np.array([0.14, 0.02, 0.03])
-    horizon = 2.0  # no floor
-    # The logo: chrome-red with a glow, its reflection on the floor.
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     size = 400
-    lg = logo(size)
-    lx, ly = (W - lg.width) // 2, int(H * 0.40 - lg.height / 2) - 95
-    lmask = place(alpha_of(lg), (H, W), lx, ly)
-    rgb = np.asarray(lg.convert("RGB"), dtype=float) / 255
-    lrgb = np.zeros((H, W, 3))
-    lrgb[ly:ly + lg.height, lx:lx + lg.width] = rgb
-    img += blur_arr(lmask, 46)[..., None] * RED * 0.55 + blur_arr(lmask, 14)[..., None] * RED * 0.35
-    shade = 0.82 + 0.5 * np.clip(1 - (v - ly / H) / (lg.height / H), 0, 1)[..., None]
-    sweep = np.exp(-(((u + v * 0.6) - 0.86) * 9) ** 2)[..., None]
-    # Keep the logo's own reds saturated (the tonemap greys out anything pushed too far), a narrow white sweep on top.
-    img = img * (1 - lmask[..., None]) + lmask[..., None] * (lrgb ** 1.25 * 1.05 * shade + sweep * np.array([0.6, 0.45, 0.45]))
-    # Title + tagline.
-    title_f = font("Audiowide-Regular.ttf", 150)
-    tm = text_mask((W, H), (W / 2, 640), "VELO CLIENT", title_f, tracking=10)
-    img += blur_arr(tm, 22)[..., None] * RED * 0.35
-    chrome = np.clip(1.25 - (v - 0.55) * 5, 0.7, 1.25)[..., None] * np.array([1.0, 0.9, 0.92])
-    img = img * (1 - tm[..., None]) + tm[..., None] * (chrome * 2.6 + sweep * 0.5)
-    sub_f = font("Inter-SemiBold.ttf", 40)
-    sm = text_mask((W, H), (W / 2, 748), "PvP  ·  Performance  ·  Cosmetics  ·  Free for everyone", sub_f, tracking=2)
-    img = img * (1 - sm[..., None] * 0.95) + sm[..., None] * np.array([1.0, 0.84, 0.86]) * 2.0
-
-    out = to_image(tonemap(img)).convert("RGBA")
-
-    # Floating red glass voxels on both sides (blurred by depth) and embers rising.
-    rnd = random.Random(21)
-    layer_far = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    layer_near = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    for k in range(10):
-        side = -1 if k % 2 else 1
-        cy = rnd.uniform(90, 760)
-        # Clear of the title and tagline in the middle (they run from x 360 to 1560 below y 520).
-        cx = W / 2 + side * (rnd.uniform(560, 900) if cy < 500 else rnd.uniform(720, 900))
-        near = rnd.random() < 0.4
-        s = rnd.uniform(46, 86) if near else rnd.uniform(16, 38)
-        target = layer_near if near else layer_far
-        d = ImageDraw.Draw(target)
-        top, left, right = cube_poly(cx, cy, s)
-        a = 150 if near else 80
-        d.polygon(top, fill=(255, 112, 118, a))
-        d.polygon(left, fill=(170, 18, 34, a))
-        d.polygon(right, fill=(110, 8, 22, a))
-        d.line(top + [top[0]], fill=(255, 200, 200, a), width=2 if near else 1)
-        d.line([left[1], left[2]], fill=(255, 160, 160, a // 2), width=1)
-    out.alpha_composite(layer_far.filter(ImageFilter.GaussianBlur(3.5)))
-    glow = layer_near.filter(ImageFilter.GaussianBlur(18))
-    out.alpha_composite(Image.merge("RGBA", (*glow.split()[:3], glow.getchannel("A").point(lambda p: p // 2))))
-    out.alpha_composite(layer_near.filter(ImageFilter.GaussianBlur(0.6)))
-    embers = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(embers)
-    for _ in range(120):
-        ex, ey = rnd.uniform(0, W), rnd.uniform(0, H * 0.9)
-        r = rnd.choice([1, 1, 1.5, 2, 2.5, 3])
-        if 330 < ex < 1590 and 560 < ey < 780:
-            continue  # not over the title and tagline
-        col = rnd.choice([(255, 220, 210), (255, 120, 120), (255, 80, 90)])
-        d.ellipse([ex - r, ey - r, ex + r, ey + r], fill=col + (rnd.randint(70, 220),))
-    out.alpha_composite(embers.filter(ImageFilter.GaussianBlur(0.7)))
-    # Vignette.
-    vig = np.clip(1 - 0.55 * (((u - 0.5) * 1.3) ** 2 + ((v - 0.45) * 1.25) ** 2) * 2.2, 0.25, 1)
-    arr = np.asarray(out.convert("RGB"), dtype=float) / 255 * vig[..., None]
+    out.alpha_composite(make_logo.draw((W, H), ((W - size) / 2, 190, (W + size) / 2, 190 + size * 0.79), make_logo.RED))
+    title = text_mask((W, H), (W / 2, 640), "VELO CLIENT", font("Audiowide-Regular.ttf", 150), tracking=10)
+    sub = text_mask((W, H), (W / 2, 748), "PvP  ·  Performance  ·  Cosmetics  ·  Free for everyone", font("Inter-SemiBold.ttf", 40), tracking=2)
+    for mask, color, strength in ((title, (255, 255, 255), 1.0), (sub, (255, 255, 255), 0.72)):
+        layer = Image.new("RGBA", (W, H), color + (0,))
+        layer.putalpha(Image.fromarray((np.clip(mask, 0, 1) * 255 * strength).astype(np.uint8), "L"))
+        out.alpha_composite(layer)
     os.makedirs(OUT, exist_ok=True)
-    to_image(arr).save(os.path.join(OUT, "banner.png"), optimize=True)
+    out.save(os.path.join(OUT, "banner.png"), optimize=True)
     print("wrote assets/discord/banner.png")
 
 
 # ---------------------------------------------------------------- animated icon
 
+def ease(t):
+    return t * t * (3 - 2 * t)
+
+
+def drawing(S, supersample, start, end, fill):
+    """The mark centred in an S x S square as two alpha pictures: its outlines drawn from `start` to `end` of each piece's
+    way round, and its inside. `fill` (0..1) is how filled it is; outlines are left out once it is solid."""
+    big = (S * supersample, S * supersample)
+    lines, inside = Image.new("L", big, 0), Image.new("L", big, 0)
+    ld, fd = ImageDraw.Draw(lines), ImageDraw.Draw(inside)
+    k = S * 0.50 / 486                                   # half the square: well inside the circle Discord cuts out
+    ox, oy = S / 2 - 250 * k, S / 2 - 236 * k            # optical centre: a V carries its weight high
+    width = S * 0.0098 * supersample
+    for poly in make_logo.mark():
+        pts = [((ox + x * k) * supersample, (oy + y * k) * supersample) for x, y in poly]
+        pts.append(pts[0])
+        if fill > 0:
+            fd.polygon(pts, fill=255)
+        if fill >= 1:
+            continue
+        lengths = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+        total, run = sum(lengths), 0.0
+        for (a, b), n in zip(zip(pts, pts[1:]), lengths):
+            lo, hi = max(start * total, run), min(end * total, run + n)
+            if hi > lo:
+                p, q = (tuple(a[c] + (b[c] - a[c]) * (v - run) / n for c in (0, 1)) for v in (lo, hi))
+                ld.line([p, q], fill=255, width=round(width))
+                for c in (p, q):
+                    ld.ellipse([c[0] - width / 2, c[1] - width / 2, c[0] + width / 2, c[1] + width / 2], fill=255)
+            run += n
+    return lines.resize((S, S), Image.LANCZOS), inside.resize((S, S), Image.LANCZOS)
+
+
+def story():
+    """(start, end, fill, milliseconds): rest, hollow out, the lines run off, run on again, fill. Loops into the rest."""
+    frames = [(0, 1, 1.0, 1700)]
+    frames += [(0, 1, 1 - ease(i / 6), 30) for i in range(1, 7)]
+    frames += [(ease(i / 16), 1, 0, 30) for i in range(1, 16)]      # up to, not including, the empty frame
+    frames += [(0, ease(i / 22), 0, 30) for i in range(1, 23)]
+    frames += [(0, 1, ease(i / 8), 30) for i in range(1, 9)]
+    return frames
+
+
 def icon():
-    """Simple on purpose: a dark background and the logo - a soft glow breathing behind it and a shine passing over it."""
-    S, SS = 512, 2
-    N, DELAY = 40, 50
-    R = S * SS
-    y, x = np.mgrid[0:R, 0:R]
-    u, v = x / R - 0.5, y / R - 0.5
-    rr = np.hypot(u, v)
-    base = np.zeros((R, R, 3)) + np.array([0.028, 0.022, 0.026])
-    base += np.exp(-(rr * 2.6) ** 2)[..., None] * np.array([0.05, 0.02, 0.025])
-    lg = logo(int(R * 0.62))
-    # Optical centre: the V is wide on top and pointed below, so its mass sits at ~39% of its height; centring the box
-    # made it look high. Halfway between the box centre and the mass centre goes in the middle of the square.
-    am = alpha_of(lg)
-    my = (np.arange(lg.height)[:, None] * am).sum() / am.sum()
-    mx = (np.arange(lg.width)[None, :] * am).sum() / am.sum()
-    lx = round(R / 2 - (lg.width / 2 + mx) / 2)
-    ly = round(R / 2 - (lg.height / 2 + my) / 2)
-    lmask = place(am, (R, R), lx, ly)
-    lrgb = np.zeros((R, R, 3))
-    lrgb[ly:ly + lg.height, lx:lx + lg.width] = np.asarray(lg.convert("RGB"), dtype=float) / 255
-    glow = blur_arr(lmask, 30 * SS)
-    frames = []
-    for i in range(N):
-        p = i / N
-        pulse = 0.5 + 0.5 * math.sin(p * 2 * math.pi)
-        img = base + glow[..., None] * RED * (0.35 + 0.35 * pulse)
-        # The shine crosses the logo in the first half of the loop and rests off it in the second.
-        sweep_pos = -0.75 + min(1.0, p * 2) * 1.7
-        sweep = np.exp(-((u + v * 0.5 - sweep_pos) * 8) ** 2)[..., None]
-        img = img * (1 - lmask[..., None]) + lmask[..., None] * (lrgb ** 1.2 * 1.1 + sweep * np.array([0.7, 0.5, 0.52]))
-        frames.append(to_image(tonemap(img)).resize((S, S), Image.LANCZOS))
-    pal = [f.quantize(colors=255, method=Image.Quantize.LIBIMAGEQUANT, dither=Image.Dither.FLOYDSTEINBERG) for f in frames]
+    """The flat mark on a transparent square; its outlines run off and draw themselves again, then it fills."""
+    S, shades = 1024, 8
+    dim = (92, 22, 34)
     os.makedirs(OUT, exist_ok=True)
+    gif, soft, times = [], [], []
+    for start, end, fill, ms in story():
+        lines, inside = drawing(S, 3, start, end, fill)
+        solid = lambda m: m.point(lambda a: 255 if a >= 128 else 0)
+        # GIF knows only "there" or "not there" per pixel, so the filling runs from a dark red to the red
+        g = Image.new("P", (S, S), 0)
+        ramp = [tuple(round(d + (r - d) * n / shades) for d, r in zip(dim, FLAT)) for n in range(shades + 1)]
+        g.putpalette([c for rgb in [(0, 0, 0)] + ramp for c in rgb] + [0] * (3 * (254 - shades)))
+        if fill > 0:
+            g.paste(1 + round(fill * shades), mask=solid(inside))
+        g.paste(1 + shades, mask=solid(lines))
+        gif.append(g)
+        # WebP has real transparency: soft edges, and the inside fades
+        alpha = ImageChops.lighter(lines, inside.point(lambda a: round(a * fill)))
+        f = Image.new("RGBA", (S, S), FLAT + (0,))
+        f.putalpha(alpha)
+        soft.append(f.resize((512, 512), Image.LANCZOS))
+        times.append(ms)
     path = os.path.join(OUT, "icon-animated.gif")
-    pal[0].save(path, save_all=True, append_images=pal[1:], duration=DELAY, loop=0, disposal=1, optimize=False)
-    frames[N // 2].save(os.path.join(OUT, "icon.png"), optimize=True)
-    print("wrote assets/discord/icon-animated.gif (%d KB) and icon.png" % (os.path.getsize(path) // 1024))
+    gif[0].save(path, save_all=True, append_images=gif[1:], duration=times, loop=0, transparency=0, disposal=2, optimize=False)
+    soft[0].save(os.path.join(OUT, "icon-animated.webp"), save_all=True, append_images=soft[1:], duration=times, loop=0, lossless=True)
+    still = Image.new("RGBA", (S, S), FLAT + (0,))
+    still.putalpha(drawing(S, 3, 0, 1, 1)[1])
+    still.save(os.path.join(OUT, "icon.png"), optimize=True)
+    print("wrote assets/discord/icon-animated.gif (%d KB), .webp and icon.png" % (os.path.getsize(path) // 1024))
 
 
 # ---------------------------------------------------------------- welcome card background
