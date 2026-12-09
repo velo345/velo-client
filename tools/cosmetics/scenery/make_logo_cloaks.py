@@ -217,7 +217,8 @@ def logo_layers(cfg):
     lum = (a[..., :3] * [0.3, 0.55, 0.15]).sum(-1)
     m = a[..., 3] > 0.5
     lo, hi = np.percentile(lum[m], 1), np.percentile(lum[m], 99)
-    v = np.clip((lum - lo) / (hi - lo), 0, 1) ** 0.85
+    # the mark has two tones (lit and shaded halves): they take the ramp's mid and light, not its two ends
+    v = 0.5 + 0.34 * np.clip((lum - lo) / max(hi - lo, 1e-6), 0, 1)
     ramp = np.array([pixkit.col(c) for c in cfg["ramp"]], np.float32) / 255
     idx = v * (len(ramp) - 1)
     i0 = np.clip(np.floor(idx).astype(int), 0, len(ramp) - 2)
