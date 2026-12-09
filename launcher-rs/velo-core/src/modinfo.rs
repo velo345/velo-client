@@ -404,8 +404,15 @@ fn accepts(mods_dir: &Path, key: &str, version: &str) -> bool {
     scan(mods_dir).iter().filter(|m| m.enabled).all(|m| {
         let mut found = Vec::new();
         collect(m, key, &mut found);
-        found.iter().all(|r| matches_requirement(r, version))
+        found.iter().all(|r| matches_requirement(r, version)) && !declares_broken(m, key, version)
     })
+}
+
+/// Whether `info` (or a mod inside it) says it cannot run with this version of `key`. Fabric refuses to start then, so
+/// such a pair must never be put together: Sodium 0.9.4 `breaks` BetterBlockEntities up to 1.3.9, and looking only at
+/// `depends` installed both (2026-12-08, every new 26.2 profile).
+fn declares_broken(info: &ModInfo, key: &str, version: &str) -> bool {
+    info.breaks.get(key).is_some_and(|range| matches_requirement(range, version)) || info.nested.iter().any(|n| declares_broken(n, key, version))
 }
 
 pub fn accepts_mod(mods_dir: &Path, mod_id: &str, version: &str) -> bool {
@@ -447,15 +454,47 @@ pub fn requirements_met(jar: &Path, mods_dir: &Path) -> bool {
     scan(mods_dir)
         .iter()
         .filter(|o| o.enabled && o.id.is_some() && o.id != candidate.id)
-        .all(|other| match (candidate.depends.get(other.id.as_deref().unwrap_or("")), &other.version) {
-            (Some(range), Some(version)) => matches_requirement(range, version),
-            _ => true,
+        .all(|other| {
+            let id = other.id.as_deref().unwrap_or("");
+            match (candidate.depends.get(id), &other.version) {
+                (Some(range), Some(version)) if !matches_requirement(range, version) => false,
+                (_, Some(version)) => !declares_broken(&candidate, id, version),
+                _ => true,
+            }
         })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn jar(dir: &Path, file: &str, json: &str) -> PathBuf {
+        use std::io::Write;
+        let path = dir.join(file);
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(json.as_bytes()).unwrap();
+        zip.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_mod_that_breaks_another_keeps_it_out() {
+        let dir = std::env::temp_dir().join(format!("velo-breaks-{}", std::process::id()));
+        let (mods, aside) = (dir.join("mods"), dir.join("aside"));
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::create_dir_all(&aside).unwrap();
+        jar(&mods, "sodium.jar", r#"{"id":"sodium","version":"0.9.4+mc26.2","breaks":{"betterblockentities":"<=1.3.9"}}"#);
+        // Sodium says no to the old BetterBlockEntities, not to a newer one
+        assert!(!accepts_mod(&mods, "betterblockentities", "1.3.9+mc26.2"));
+        assert!(accepts_mod(&mods, "betterblockentities", "1.4.0+mc26.2"));
+        // and the other way round: a candidate that breaks what is already there
+        let candidate = jar(&aside, "other.jar", r#"{"id":"other","version":"1.0.0","breaks":{"sodium":">=0.9.4"}}"#);
+        assert!(!requirements_met(&candidate, &mods));
+        let fine = jar(&aside, "fine.jar", r#"{"id":"fine","version":"1.0.0","breaks":{"sodium":"<0.9.0"}}"#);
+        assert!(requirements_met(&fine, &mods));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn predicates() {
