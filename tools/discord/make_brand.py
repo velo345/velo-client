@@ -211,15 +211,16 @@ BACK = (21, 3, 9)                # the icon sits on a very dark red
 ARROW = (46, 6, 16)              # and the arrows behind it are one step lighter
 STEP = 40                        # milliseconds a frame
 
-# Plain upward arrow heads (chevrons) in even columns, rising; sizes in 1024ths of the square.
-COLUMN, PERIOD = 205, 256        # from one column to the next; from one arrow to the next above it (one loop)
-SPAN, RISE, THICK = 100, 50, 30  # width, height of the point and thickness of every arrow
+# Plain upward arrows (head and shaft) in even columns, rising; sizes in 1024ths of the square.
+COLUMN, PERIOD = 205, 300        # from one column to the next; from one arrow to the next above it (one loop)
+HEAD, POINT = 100, 62            # width and height of the head
+SHAFT, TAIL = 38, 100            # width of the shaft and how far it runs below the head
 
 
-def chevron(x, y):
-    """An arrow head pointing up, its tip at (x, y)."""
-    half = SPAN / 2
-    return [(x, y), (x + half, y + RISE), (x + half, y + RISE + THICK), (x, y + THICK), (x - half, y + RISE + THICK), (x - half, y + RISE)]
+def arrow(x, y):
+    """An arrow pointing up, its tip at (x, y)."""
+    h, s, neck, foot = HEAD / 2, SHAFT / 2, y + POINT, y + POINT + TAIL
+    return [(x, y), (x + h, neck), (x + s, neck), (x + s, foot), (x - s, foot), (x - s, neck), (x - h, neck)]
 
 
 class Backdrop:
@@ -236,7 +237,7 @@ class Backdrop:
         for column in range(-3, 4):
             travel = ((column % 2) * 0.5 - phase) % 1.0 * PERIOD
             for n in range(-1, 5):
-                points = chevron(512 + column * COLUMN, travel + n * PERIOD)
+                points = arrow(512 + column * COLUMN, travel + n * PERIOD)
                 d.polygon([(px * self.unit, py * self.unit) for px, py in points], fill=ARROW)
         return f.resize((self.S, self.S), Image.LANCZOS)
 
