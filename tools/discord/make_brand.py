@@ -208,23 +208,33 @@ class Mark:
 
 SOLID, LINE = 40.0, 10.0         # stroke weights in master units: 40 fills a piece completely
 BACK = (21, 3, 9)                # the icon sits on a very dark red
-ARROW = (46, 6, 16)              # and the arrows behind it are one step lighter
+SHADOW, ARROW = (39, 5, 14), (58, 8, 19)     # the arrows behind it: shaded and lit half, like the logo's strokes
 STEP = 40                        # milliseconds a frame
 
-# Plain upward arrows (head and shaft) in even columns, rising; sizes in 1024ths of the square.
-COLUMN, PERIOD = 205, 300        # from one column to the next; from one arrow to the next above it (one loop)
-HEAD, POINT = 100, 62            # width and height of the head
-SHAFT, TAIL = 38, 100            # width of the shaft and how far it runs below the head
+# Slanted arrows in the logo's style (its 60 degree grid, one barb, split down the middle) in even rows, flying up
+# to the right; sizes in 1024ths of the square.
+LANE, PERIOD = 235, 400          # from one lane to the next; from one arrow to the next in a lane (one loop)
+WIDTH, LENGTH = 50, 230          # shaft width and length of every arrow
 
 
 def arrow(x, y):
-    """An arrow pointing up, its tip at (x, y)."""
-    h, s, neck, foot = HEAD / 2, SHAFT / 2, y + POINT, y + POINT + TAIL
-    return [(x, y), (x + h, neck), (x + s, neck), (x + s, foot), (x - s, foot), (x - s, neck), (x - h, neck)]
+    """One arrow with its point at (x, y): the whole shape and its lit half."""
+    cos, sin = make_logo.COS, make_logo.SIN
+    tan = sin / cos
+    flat = WIDTH / cos                                   # the shaft's width measured level
+    barb = (x - 2.4 * WIDTH * cos, y + 2.4 * WIDTH * sin)
+    k = (x + tan * y - flat - barb[0] - tan * barb[1]) / (cos + tan * sin)
+    back = (barb[0] + cos * k, barb[1] + sin * k)
+    low = (x - LENGTH * sin, y + LENGTH * cos)
+    t = (flat / 2) / (x + tan * y - barb[0] - tan * barb[1])     # where the middle line leaves the head
+    mid = (x + (barb[0] - x) * t, y + (barb[1] - y) * t)
+    whole = [(x, y), low, (low[0] - flat, low[1]), back, barb]
+    half = [mid, (low[0] - flat / 2, low[1]), (low[0] - flat, low[1]), back, barb]
+    return whole, half
 
 
 class Backdrop:
-    """The arrows behind the mark: all the same, evenly spaced, every other column half a step higher."""
+    """The arrows behind the mark: all the same, evenly spaced, every other lane half a step further."""
 
     def __init__(self, S, supersample):
         self.S, self.big = S, S * supersample
@@ -234,11 +244,14 @@ class Backdrop:
         """The picture at `phase` (0..1 of one loop; 0 and 1 are the same picture)."""
         f = Image.new("RGB", (self.big, self.big), BACK)
         d = ImageDraw.Draw(f)
-        for column in range(-3, 4):
-            travel = ((column % 2) * 0.5 - phase) % 1.0 * PERIOD
-            for n in range(-1, 5):
-                points = arrow(512 + column * COLUMN, travel + n * PERIOD)
-                d.polygon([(px * self.unit, py * self.unit) for px, py in points], fill=ARROW)
+        slope = make_logo.SIN / make_logo.COS
+        for lane in range(-4, 8):
+            travel = ((lane % 2) * 0.5 - phase) % 1.0 * PERIOD
+            for n in range(-2, 4):
+                y = travel + n * PERIOD
+                x = 100 + lane * LANE - (y - 512) * slope
+                for points, colour in zip(arrow(x, y), (SHADOW, ARROW)):
+                    d.polygon([(px * self.unit, py * self.unit) for px, py in points], fill=colour)
         return f.resize((self.S, self.S), Image.LANCZOS)
 
 
@@ -257,9 +270,10 @@ def story():
 
 
 def ramps():
-    """A GIF palette for soft edges: both reds fading into the two dark reds and into each other."""
+    """A GIF palette for soft edges: both reds of the mark fading into the dark reds behind and into each other."""
     colours = [BACK]
-    for a, b, n in ((BACK, LIT, 48), (BACK, SHADE, 48), (ARROW, LIT, 48), (ARROW, SHADE, 48), (SHADE, LIT, 40), (BACK, ARROW, 22)):
+    for a, b, n in ((BACK, LIT, 36), (BACK, SHADE, 36), (SHADOW, LIT, 36), (SHADOW, SHADE, 36), (ARROW, LIT, 24),
+                    (ARROW, SHADE, 24), (SHADE, LIT, 30), (BACK, SHADOW, 10), (SHADOW, ARROW, 10), (BACK, ARROW, 12)):
         colours += [tuple(round(a[c] + (b[c] - a[c]) * i / n) for c in range(3)) for i in range(1, n + 1)]
     flat = [v for colour in colours for v in colour]
     image = Image.new("P", (1, 1))
