@@ -3,7 +3,7 @@
 Run from the repo root:  python3 tools/discord/make_brand.py [banner] [icon] [welcome]   (all when none given)
 
     assets/discord/banner.png            server banner, 1920 x 1080 (Discord's 16:9 slot; the middle stays clear of crops)
-    assets/discord/icon-animated.gif     animated server icon, 1024 x 1024, on black, loops (needs boost level 1 on Discord)
+    assets/discord/icon-animated.gif     animated server icon, 1024 x 1024, arrows behind, loops (needs boost level 1 on Discord)
     assets/discord/icon-animated.webp    the same with soft edges
     assets/discord/icon.png              the same icon, still
     bot/src/main/resources/welcome/background.png   the welcome card the bot writes each new member's name and avatar on
@@ -207,59 +207,37 @@ class Mark:
 
 
 SOLID, LINE = 40.0, 10.0         # stroke weights in master units: 40 fills a piece completely
-BACK = (0, 0, 0)                 # the icon sits on black
-FAR, NEAR = (34, 4, 11), (60, 8, 19)         # the dark red of the shapes behind it
+BACK = (21, 3, 9)                # the icon sits on a very dark red
+ARROW = (46, 6, 16)              # and the arrows behind it are one step lighter
 STEP = 40                        # milliseconds a frame
 
-# The shapes behind the mark: the logo's own arrow (one barb), streaming up its 60 degree grid. One lane is
-# (x where it crosses the middle, shaft width, length, where in its lane it starts), in 1024ths of the square.
-LAYERS = [
-    # colour, distance from one arrow to the next in a lane (one loop of the animation), lanes
-    (FAR, 520, [(-40, 20, 190, 0.15), (150, 14, 120, 0.70), (330, 24, 230, 0.40), (505, 16, 150, 0.95), (690, 22, 200, 0.22),
-                (865, 14, 130, 0.60), (1050, 24, 220, 0.85)]),
-    (NEAR, 880, [(55, 40, 330, 0.55), (255, 30, 240, 0.05), (790, 34, 270, 0.42), (975, 46, 360, 0.90)]),
-]
+# Plain upward arrow heads (chevrons) in even columns, rising; sizes in 1024ths of the square.
+COLUMN, PERIOD = 205, 256        # from one column to the next; from one arrow to the next above it (one loop)
+SPAN, RISE, THICK = 100, 50, 30  # width, height of the point and thickness of every arrow
 
 
-def shard(x, y, width, length):
-    """The arrow as a flat shape: its point at (x, y), the right side straight, one barb to the left, cut level below."""
-    cos, sin = make_logo.COS, make_logo.SIN
-    tan = sin / cos
-    flat = width / cos                                   # the shaft's width measured level
-    barb = (x - 2.4 * width * cos, y + 2.4 * width * sin)
-    k = (x + tan * y - flat - barb[0] - tan * barb[1]) / (cos + tan * sin)
-    back = (barb[0] + cos * k, barb[1] + sin * k)
-    low = (x - length * sin, y + length * cos)
-    return [(x, y), low, (low[0] - flat, low[1]), back, barb]
+def chevron(x, y):
+    """An arrow head pointing up, its tip at (x, y)."""
+    half = SPAN / 2
+    return [(x, y), (x + half, y + RISE), (x + half, y + RISE + THICK), (x, y + THICK), (x - half, y + RISE + THICK), (x - half, y + RISE)]
 
 
 class Backdrop:
-    """Black with the arrows drifting up behind the mark, and a clear black margin round the mark itself."""
+    """The arrows behind the mark: all the same, evenly spaced, every other column half a step higher."""
 
-    def __init__(self, S, supersample, mark):
+    def __init__(self, S, supersample):
         self.S, self.big = S, S * supersample
         self.unit = S / 1024 * supersample
-        solid = np.zeros((mark.big, mark.big), dtype=bool)
-        for _, inside, _ in mark.pieces:
-            solid |= inside
-        clear = ndimage.distance_transform_edt(~solid) <= 26 * mark.unit
-        self.clear = Image.fromarray(clear.astype(np.uint8) * 255, "L")
 
     def frame(self, phase):
         """The picture at `phase` (0..1 of one loop; 0 and 1 are the same picture)."""
         f = Image.new("RGB", (self.big, self.big), BACK)
         d = ImageDraw.Draw(f)
-        slope = make_logo.SIN / make_logo.COS
-        for colour, period, lanes in LAYERS:
-            for middle, width, length, start in lanes:
-                travel = (start - phase) % 1.0 * period
-                for n in range(-2, 4):
-                    y = travel + n * period
-                    if y > 1024 or y + length < 0:
-                        continue
-                    x = middle - (y - 512) * slope
-                    d.polygon([(px * self.unit, py * self.unit) for px, py in shard(x, y, width, length)], fill=colour)
-        f.paste(BACK, mask=self.clear)
+        for column in range(-3, 4):
+            travel = ((column % 2) * 0.5 - phase) % 1.0 * PERIOD
+            for n in range(-1, 5):
+                points = chevron(512 + column * COLUMN, travel + n * PERIOD)
+                d.polygon([(px * self.unit, py * self.unit) for px, py in points], fill=ARROW)
         return f.resize((self.S, self.S), Image.LANCZOS)
 
 
@@ -278,11 +256,10 @@ def story():
 
 
 def ramps():
-    """A GIF palette for soft edges: both reds fading into black and into each other, and the dark reds behind."""
+    """A GIF palette for soft edges: both reds fading into the two dark reds and into each other."""
     colours = [BACK]
-    for a, b, n in ((BACK, LIT, 64), (BACK, SHADE, 64), (SHADE, LIT, 40), (BACK, NEAR, 48), (NEAR, LIT, 24)):
+    for a, b, n in ((BACK, LIT, 48), (BACK, SHADE, 48), (ARROW, LIT, 48), (ARROW, SHADE, 48), (SHADE, LIT, 40), (BACK, ARROW, 22)):
         colours += [tuple(round(a[c] + (b[c] - a[c]) * i / n) for c in range(3)) for i in range(1, n + 1)]
-    colours += [FAR]
     flat = [v for colour in colours for v in colour]
     image = Image.new("P", (1, 1))
     image.putpalette(flat + [0] * (768 - len(flat)))
@@ -290,11 +267,11 @@ def ramps():
 
 
 def icon():
-    """The mark on black with its arrows drifting behind it; it thins to its outline, the lines run once round, it fills."""
+    """The mark with its arrows drifting behind it; it thins to its outline, the lines run once round, it fills."""
     S = 1024
     os.makedirs(OUT, exist_ok=True)
     mark = Mark(S, 2)
-    backdrop = Backdrop(S, 2, mark)
+    backdrop = Backdrop(S, 2)
     bright = Image.new("RGB", (S, S), LIT)
     two = Image.composite(bright, Image.new("RGB", (S, S), SHADE), mark.light)
     palette = ramps()
