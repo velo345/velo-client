@@ -72,6 +72,11 @@ ZGC does not need 4.3 GB: with `SoftMaxHeapSize=1280m` it ran at 2.76 GB (G1: 2.
 (0.1% 114/159 vs 79/92, avg +7 %, RSS +0.39 GB). Launcher change: soft target 1.28 GB plus 6 MB per mod, and ZGC from
 12 GB PCs with 4+ threads and enough free memory (before: 15 GB+).
 
+### Low memory mode (new, per profile, off by default)
+
+Steady RAM while playing: 2.54 GB today, 1.91 GB with a tight G1 heap that is handed back (-0.6 GB), average 886 ->
+818 FPS, 1% low 283 -> 207. Render distance 8 adds nothing on top. The panel says what it costs.
+
 A custom collector is not realistic: collectors live inside the JVM (C++), we would have to ship and maintain our own
 Java builds, and ZGC/Shenandoah already pause under 1 ms.
 
