@@ -207,29 +207,82 @@ class Mark:
 
 
 SOLID, LINE = 40.0, 10.0         # stroke weights in master units: 40 fills a piece completely
-BACK = (0, 0, 0)                 # the icon sits on solid black
+BACK = (0, 0, 0)                 # the icon sits on black
+FAR, NEAR = (34, 4, 11), (60, 8, 19)         # the dark red of the shapes behind it
+STEP = 40                        # milliseconds a frame
+
+# The shapes behind the mark: the logo's own arrow (one barb), streaming up its 60 degree grid. One lane is
+# (x where it crosses the middle, shaft width, length, where in its lane it starts), in 1024ths of the square.
+LAYERS = [
+    # colour, distance from one arrow to the next in a lane (one loop of the animation), lanes
+    (FAR, 520, [(-40, 20, 190, 0.15), (150, 14, 120, 0.70), (330, 24, 230, 0.40), (505, 16, 150, 0.95), (690, 22, 200, 0.22),
+                (865, 14, 130, 0.60), (1050, 24, 220, 0.85)]),
+    (NEAR, 880, [(55, 40, 330, 0.55), (255, 30, 240, 0.05), (790, 34, 270, 0.42), (975, 46, 360, 0.90)]),
+]
+
+
+def shard(x, y, width, length):
+    """The arrow as a flat shape: its point at (x, y), the right side straight, one barb to the left, cut level below."""
+    cos, sin = make_logo.COS, make_logo.SIN
+    tan = sin / cos
+    flat = width / cos                                   # the shaft's width measured level
+    barb = (x - 2.4 * width * cos, y + 2.4 * width * sin)
+    k = (x + tan * y - flat - barb[0] - tan * barb[1]) / (cos + tan * sin)
+    back = (barb[0] + cos * k, barb[1] + sin * k)
+    low = (x - length * sin, y + length * cos)
+    return [(x, y), low, (low[0] - flat, low[1]), back, barb]
+
+
+class Backdrop:
+    """Black with the arrows drifting up behind the mark, and a clear black margin round the mark itself."""
+
+    def __init__(self, S, supersample, mark):
+        self.S, self.big = S, S * supersample
+        self.unit = S / 1024 * supersample
+        solid = np.zeros((mark.big, mark.big), dtype=bool)
+        for _, inside, _ in mark.pieces:
+            solid |= inside
+        clear = ndimage.distance_transform_edt(~solid) <= 26 * mark.unit
+        self.clear = Image.fromarray(clear.astype(np.uint8) * 255, "L")
+
+    def frame(self, phase):
+        """The picture at `phase` (0..1 of one loop; 0 and 1 are the same picture)."""
+        f = Image.new("RGB", (self.big, self.big), BACK)
+        d = ImageDraw.Draw(f)
+        slope = make_logo.SIN / make_logo.COS
+        for colour, period, lanes in LAYERS:
+            for middle, width, length, start in lanes:
+                travel = (start - phase) % 1.0 * period
+                for n in range(-2, 4):
+                    y = travel + n * period
+                    if y > 1024 or y + length < 0:
+                        continue
+                    x = middle - (y - 512) * slope
+                    d.polygon([(px * self.unit, py * self.unit) for px, py in shard(x, y, width, length)], fill=colour)
+        f.paste(BACK, mask=self.clear)
+        return f.resize((self.S, self.S), Image.LANCZOS)
 
 
 def story():
-    """(weight, start, length, milliseconds): rest solid, thin down to the outline, a gap runs once round the lines,
+    """(weight, start, length) for every frame: rest solid, thin down to the outline, a gap runs once round the lines,
     thicken back to solid. The logo never fades and is never gone."""
-    step = 30
-    frames = [(SOLID, 0.0, 1.0, 1800)]
-    for i in range(1, 15):                                       # thin down
-        frames.append((SOLID + (LINE - SOLID) * ease(i / 14), 0.0, 1.0, step))
-    for i in range(1, 37):                                       # the lines run: once round, drawing short and long again
-        t = ease(i / 36)
-        frames.append((LINE, t, 1.0 - 0.45 * math.sin(math.pi * t) ** 2, step))
-    for i in range(1, 15):                                       # and fill again
-        frames.append((LINE + (SOLID - LINE) * ease(i / 14), 0.0, 1.0, step))
-    return frames[:-1]                                           # the last one is the rest frame
+    frames = [(SOLID, 0.0, 1.0)] * 45
+    for i in range(1, 12):                                       # thin down
+        frames.append((SOLID + (LINE - SOLID) * ease(i / 11), 0.0, 1.0))
+    for i in range(1, 28):                                       # the lines run: once round, drawing short and long again
+        t = ease(i / 27)
+        frames.append((LINE, t, 1.0 - 0.45 * math.sin(math.pi * t) ** 2))
+    for i in range(1, 11):                                       # and fill again
+        frames.append((LINE + (SOLID - LINE) * ease(i / 11), 0.0, 1.0))
+    return frames
 
 
 def ramps():
-    """A GIF palette for soft edges on the background: both reds fading into it, and into each other."""
+    """A GIF palette for soft edges: both reds fading into black and into each other, and the dark reds behind."""
     colours = [BACK]
-    for a, b, n in ((BACK, LIT, 96), (BACK, SHADE, 96), (SHADE, LIT, 63)):
+    for a, b, n in ((BACK, LIT, 64), (BACK, SHADE, 64), (SHADE, LIT, 40), (BACK, NEAR, 48), (NEAR, LIT, 24)):
         colours += [tuple(round(a[c] + (b[c] - a[c]) * i / n) for c in range(3)) for i in range(1, n + 1)]
+    colours += [FAR]
     flat = [v for colour in colours for v in colour]
     image = Image.new("P", (1, 1))
     image.putpalette(flat + [0] * (768 - len(flat)))
@@ -237,26 +290,30 @@ def ramps():
 
 
 def icon():
-    """The mark on a black square; it thins to its outline, the lines run once round, it fills again."""
+    """The mark on black with its arrows drifting behind it; it thins to its outline, the lines run once round, it fills."""
     S = 1024
     os.makedirs(OUT, exist_ok=True)
     mark = Mark(S, 2)
-    back = Image.new("RGB", (S, S), BACK)
+    backdrop = Backdrop(S, 2, mark)
     bright = Image.new("RGB", (S, S), LIT)
     two = Image.composite(bright, Image.new("RGB", (S, S), SHADE), mark.light)
     palette = ramps()
-    gif, soft, times = [], [], []
-    for weight, start, length, ms in story():
+    gif, soft, still, pens = [], [], None, {}
+    frames = story()
+    for n, key in enumerate(frames):
+        weight, start, length = key
+        if key not in pens:
+            pens[key] = mark.draw(S, weight, start, length)
         # a thin line in two reds would look broken: the outline is the bright red and turns two-tone as it fills
         colour = Image.blend(bright, two, ease((weight - LINE) / 14.0))
-        f = Image.composite(colour, back, mark.draw(S, weight, start, length))
+        f = Image.composite(colour, backdrop.frame(n / len(frames)), pens[key])
+        still = still or f
         gif.append(f.quantize(palette=palette, dither=Image.Dither.NONE))
         soft.append(f.resize((512, 512), Image.LANCZOS))
-        times.append(ms)
     path = os.path.join(OUT, "icon-animated.gif")
-    gif[0].save(path, save_all=True, append_images=gif[1:], duration=times, loop=0, optimize=False)
-    soft[0].save(os.path.join(OUT, "icon-animated.webp"), save_all=True, append_images=soft[1:], duration=times, loop=0, lossless=True)
-    Image.composite(two, back, mark.draw(S, SOLID)).save(os.path.join(OUT, "icon.png"), optimize=True)
+    gif[0].save(path, save_all=True, append_images=gif[1:], duration=STEP, loop=0, optimize=False)
+    soft[0].save(os.path.join(OUT, "icon-animated.webp"), save_all=True, append_images=soft[1:], duration=STEP, loop=0, lossless=True)
+    still.save(os.path.join(OUT, "icon.png"), optimize=True)
     print("wrote assets/discord/icon-animated.gif (%d KB), .webp and icon.png" % (os.path.getsize(path) // 1024))
 
 
