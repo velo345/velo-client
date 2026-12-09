@@ -91,7 +91,7 @@ Features 20 %, Entity Model Features 18 %, Essential 15 %, 3D Skin Layers 15 %, 
 | fix | measured (spawn scene) | commit |
 |---|---|---|
 | Essential: only its per-part emote transform needs the normal path (checked per part) | 26.2 VK standing 496/503 -> 717/740 (+46 %), 1% 182/193 -> 241/240; 1.21.11 GL 309/315 -> 371/357 | f9536d8d, 2cc568fb |
-| Iris installed, no shader pack: its one hook only matters with a pack, and a pack already switches the path off | see below | 2cc568fb |
+| Iris installed, no shader pack | no change: it was already on (checked on GL, the old build runs it too) - Iris never blocked it | 2cc568fb |
 
 On 1.21.11 Essential still forces OpenGL (it draws its UI with raw GL and would crash on Vulkan).
 
