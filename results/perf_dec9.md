@@ -70,6 +70,27 @@ Next: can ZGC run with a smaller heap, so 12-16 GB PCs get it too?
 A custom collector is not realistic: collectors live inside the JVM (C++), we would have to ship and maintain our own
 Java builds, and ZGC/Shenandoah already pause under 1 ms.
 
+## LuckySMP /spawn (real server, owner's Tester profile, 2560x1440, Vulkan, Essential installed)
+
+521 entities (279 block displays, 165 text displays, 52 players). Windows after the benchmark's own screenshots
+(those cause 450 ms freezes that are not the game):
+
+| build | avg | 1% low | 0.1% low |
+|---|---|---|---|
+| before tonight | 644 | 189 | 99 |
+| allocation fixes | 724 (+12 %) | 214 | 117 |
+
+Render thread there: CPU entity models 13 % ("GPU entities off: mod essential renders entities itself"), text 17 %,
+queue sort/upload 10 %, entity submit 10 %, items 10 %. GPU 40-55 %: CPU-bound.
+
+## Found on the way: new 26.2 profiles get a mod pair that does not start
+
+Sodium 0.9.4 (released 2026-12-08) declares BetterBlockEntities <=1.3.9 broken; 1.3.9 is the newest for 26.2. The
+installer only checked what mods require, never what they break, so new 26.2 profiles (and "update all") get both and
+Fabric refuses to start. The owner's Tester LuckySMP profile is in that state (left as it was). Fixed in the Rust
+launcher. Released 1.6.2 (Java) has the same installer gap; its Doctor does check "breaks" and offers a fix before
+Play. Needs a release (owner's call) to fix for players.
+
 ## Tried and dropped
 
 - Reusing the uniform matrices in the GPU item draw: the uniform writer may compare against objects it was handed
