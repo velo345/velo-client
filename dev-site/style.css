@@ -22,7 +22,6 @@
 	--ease: cubic-bezier(.2, .8, .2, 1);
 	--spring: cubic-bezier(.34, 1.56, .64, 1);
 	--wipe: cubic-bezier(.77, 0, .18, 1);
-	--sy: 0px;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 140px; -webkit-text-size-adjust: 100%; }
@@ -40,9 +39,9 @@ p { text-wrap: pretty; }
 .skip:focus { top: 12px; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
 
-/* The dot grid behind everything (drifts a little with the scroll - app.js sets --sy) */
+/* The dot grid behind everything (still: moving it repainted the whole screen on every scroll frame) */
 .dots { position: fixed; inset: 0; z-index: -1; pointer-events: none;
-	background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .13) 0 .9px, transparent 1.3px) 13px calc(13px - var(--sy) * .3) / 26px 26px;
+	background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .13) 0 .9px, transparent 1.3px) 13px 13px / 26px 26px;
 	-webkit-mask: radial-gradient(130% 90% at 50% 0%, #000 40%, rgba(0, 0, 0, .55)); mask: radial-gradient(130% 90% at 50% 0%, #000 40%, rgba(0, 0, 0, .55)); }
 .scroll-progress { position: fixed; z-index: 60; left: 0; top: 0; height: 2px; width: 100%; transform-origin: left; transform: scaleX(var(--progress, 0)); background: var(--red); }
 
