@@ -11,8 +11,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 *///?}
 
@@ -74,8 +73,9 @@ public abstract class ParallelEntityExtractMixin {
 		ParallelExtract.begin(output.entityRenderStates, velo$extractor, VELO$PLACEHOLDER);
 	}
 
+	// null = not deferred: the caller extracts it here and now
 	@Unique
-	private EntityRenderState velo$deferOrExtract(Object self, Entity entity, float partialTick, Operation<EntityRenderState> original) {
+	private EntityRenderState velo$deferred(Entity entity, float partialTick) {
 		// the camera player (F5) stays inline: its own name tag, skin and first-person state are render-thread business
 		if (ParallelExtract.deferring() && !(entity instanceof net.minecraft.client.player.LocalPlayer)) {
 			EntityRenderer<?, ?> renderer = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
@@ -84,7 +84,7 @@ public abstract class ParallelEntityExtractMixin {
 				return (EntityRenderState) ParallelExtract.defer(entity, partialTick, velo$output.entityRenderStates.size());
 			}
 		}
-		return original.call(self, entity, partialTick);
+		return null;
 	}
 
 	// A player's skin lookup goes through LocalPlayerSkinCapeMixin: with a Velo cloak (cloak art, Wavey Capes slot) or an
@@ -100,13 +100,14 @@ public abstract class ParallelEntityExtractMixin {
 	*///?}
 
 	//? if >=26.2 {
-	/*// WrapOperation (chains with other mods hooking the same call): eligible mobs are deferred, every other entity goes
-	// through original (and so through any other mod's wrap). Deferred ones run the plain extractEntity on a worker.
-	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+	/*// A Redirect, not a WrapOperation: calling a wrapped operation packs the arguments into new objects for every entity
+	// every frame, even with this feature off (4 % of all garbage on a spawn, 2026-12-09). Another mod's WrapOperation on
+	// the call still chains around it; against another mod's Redirect this one gives way (priority 900).
+	@Redirect(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
-	private EntityRenderState velo$deferExtract(net.minecraft.client.renderer.extract.LevelExtractor self, Entity entity, float partialTick,
-			Operation<EntityRenderState> original) {
-		return velo$deferOrExtract(self, entity, partialTick, original);
+	private EntityRenderState velo$deferExtract(net.minecraft.client.renderer.extract.LevelExtractor self, Entity entity, float partialTick) {
+		EntityRenderState later = velo$deferred(entity, partialTick);
+		return later != null ? later : this.extractEntity(entity, partialTick);
 	}
 
 	@Inject(method = "extractVisibleEntities", at = @At("RETURN"), require = 0)
@@ -121,11 +122,11 @@ public abstract class ParallelEntityExtractMixin {
 		throw new AssertionError();
 	}
 
-	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+	@Redirect(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/LevelRenderer;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
-	private EntityRenderState velo$deferExtract(net.minecraft.client.renderer.LevelRenderer self, Entity entity, float partialTick,
-			Operation<EntityRenderState> original) {
-		return velo$deferOrExtract(self, entity, partialTick, original);
+	private EntityRenderState velo$deferExtract(net.minecraft.client.renderer.LevelRenderer self, Entity entity, float partialTick) {
+		EntityRenderState later = velo$deferred(entity, partialTick);
+		return later != null ? later : this.extractEntity(entity, partialTick);
 	}
 
 	@Inject(method = "extractVisibleEntities", at = @At("RETURN"), require = 0)

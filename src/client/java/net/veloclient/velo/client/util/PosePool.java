@@ -20,6 +20,7 @@ public final class PosePool {
 	private static Thread owner;
 	private static int set;
 	private static int used;
+	private static int frames;
 
 	private PosePool() {
 	}
@@ -29,6 +30,12 @@ public final class PosePool {
 		owner = Thread.currentThread();
 		set = set == 2 ? 0 : set + 1;
 		used = 0;
+		frames++;
+	}
+
+	// the number of the frame being built, or -1 away from the render thread
+	public static int frame() {
+		return Thread.currentThread() == owner ? frames : -1;
 	}
 
 	public static com.mojang.blaze3d.vertex.PoseStack.Pose copy(com.mojang.blaze3d.vertex.PoseStack.Pose source) {
@@ -57,6 +64,7 @@ public final class PosePool {
 	private static Thread owner;
 	private static int set;
 	private static int used;
+	private static int frames;
 
 	private PosePool() {
 	}
@@ -66,6 +74,12 @@ public final class PosePool {
 		owner = Thread.currentThread();
 		set = set == 2 ? 0 : set + 1;
 		used = 0;
+		frames++;
+	}
+
+	// the number of the frame being built, or -1 away from the render thread
+	public static int frame() {
+		return Thread.currentThread() == owner ? frames : -1;
 	}
 
 	public static net.minecraft.client.util.math.MatrixStack.Entry copy(net.minecraft.client.util.math.MatrixStack.Entry source) {

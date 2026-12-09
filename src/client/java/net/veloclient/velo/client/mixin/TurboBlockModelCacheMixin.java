@@ -68,11 +68,21 @@ public abstract class TurboBlockModelCacheMixin {
 			velo$recording = velo$entries < MAX_ENTRIES;
 			return;
 		}
-		state.clear();
 		TurboBlockModelStateAccessor a = (TurboBlockModelStateAccessor) state;
+		// a recycled display state still has last time's list (clear() only drops the field): fill that one again
+		List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> mine = a.velo$modelParts();
+		state.clear();
 		@SuppressWarnings("unchecked")
 		List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> parts = (List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart>) m[0];
-		a.velo$setModelParts(parts == null ? null : new ArrayList<>(parts));
+		if (parts != null) {
+			if (mine instanceof ArrayList) {
+				mine.clear();
+				mine.addAll(parts);
+			} else {
+				mine = new ArrayList<>(parts);
+			}
+			a.velo$setModelParts(mine);
+		}
 		a.velo$setTransformation((org.joml.Matrix4fc) m[1]);
 		a.velo$setRenderType((net.minecraft.client.renderer.rendertype.RenderType) m[2]);
 		a.velo$setSpecialRenderer((net.minecraft.client.renderer.special.SpecialModelRenderer<?>) m[3]);
@@ -124,7 +134,12 @@ public abstract class TurboBlockModelCacheMixin {
 			}
 			var copy = net.fabricmc.fabric.api.client.renderer.v1.Renderer.get().mutableMesh();
 			view.outputTo(copy.emitter());
-			return copy.size() == view.size() && f.getType().isInstance(copy) ? copy : null;
+			if (copy.size() != view.size() || !f.getType().isInstance(copy)) {
+				return null;
+			}
+			// shared by every block of this kind and never written again: Fabric's per-draw copy of it is made only once
+			Object once = new net.veloclient.velo.client.util.FrozenMesh(copy);
+			return f.getType().isInstance(once) ? once : copy;
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			return null;
 		}
@@ -225,11 +240,21 @@ public abstract class TurboBlockModelCacheMixin {
 			velo$recording = velo$entries < MAX_ENTRIES;
 			return;
 		}
-		state.clear();
 		TurboBlockModelStateAccessor a = (TurboBlockModelStateAccessor) state;
+		// a recycled display state still has last time's list (clear() only drops the field): fill that one again
+		List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> mine = a.velo$modelParts();
+		state.clear();
 		@SuppressWarnings("unchecked")
 		List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> parts = (List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart>) m[0];
-		a.velo$setModelParts(parts == null ? null : new ArrayList<>(parts));
+		if (parts != null) {
+			if (mine instanceof ArrayList) {
+				mine.clear();
+				mine.addAll(parts);
+			} else {
+				mine = new ArrayList<>(parts);
+			}
+			a.velo$setModelParts(mine);
+		}
 		a.velo$setTransformation((org.joml.Matrix4fc) m[1]);
 		a.velo$setRenderType((net.minecraft.client.renderer.rendertype.RenderType) m[2]);
 		a.velo$setSpecialRenderer((net.minecraft.client.renderer.special.SpecialModelRenderer<?>) m[3]);
@@ -280,7 +305,12 @@ public abstract class TurboBlockModelCacheMixin {
 			}
 			var copy = net.fabricmc.fabric.api.client.renderer.v1.Renderer.get().mutableMesh();
 			view.outputTo(copy.emitter());
-			return copy.size() == view.size() && f.getType().isInstance(copy) ? copy : null;
+			if (copy.size() != view.size() || !f.getType().isInstance(copy)) {
+				return null;
+			}
+			// shared by every block of this kind and never written again: Fabric's per-draw copy of it is made only once
+			Object once = new net.veloclient.velo.client.util.FrozenMesh(copy);
+			return f.getType().isInstance(once) ? once : copy;
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			return null;
 		}
