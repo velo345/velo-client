@@ -93,6 +93,15 @@ Features 20 %, Entity Model Features 18 %, Essential 15 %, 3D Skin Layers 15 %, 
 | Essential: only its per-part emote transform needs the normal path (checked per part) | 26.2 VK standing 496/503 -> 717/740 (+46 %), 1% 182/193 -> 241/240; 1.21.11 GL 309/315 -> 371/357 | f9536d8d, 2cc568fb |
 | Iris installed, no shader pack | no change: it was already on (checked on GL, the old build runs it too) - Iris never blocked it | 2cc568fb |
 
+| 3D Skin Layers (per-part mesh asked, as with Essential), Not Enough Animations (poses only) | 26.2 VK with Essential + both: standing 500/502 -> 697/700 (+39 %) | 7198032e |
+| 1.21.11, same fixes (and BBE's harmless mixins allowed) | GL plain 482 -> 524, with Essential 309/315 -> 393 | 7198032e |
+
+Safety fix on the way: Velo's "an unknown mod's mixin is on this class, stay on the normal path" checks never fired
+(`ClassInfo.getAppliedMixins()` is empty outside Mixin's debug mode). Six features used it. They now read the real
+list (`util/MixinTargets`), with accessor-only mixins ignored and the harmless ones listed. Not in any release yet.
+Pre-existing, left for later: multi-core entity prep (experimental) refuses because Velo's own Distant Detail mixin
+is not on its approved list.
+
 On 1.21.11 Essential still forces OpenGL (it draws its UI with raw GL and would crash on Vulkan).
 
 ## Found on the way: new 26.2 profiles get a mod pair that does not start
