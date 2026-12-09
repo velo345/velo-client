@@ -200,7 +200,7 @@ public final class GpuBlockDisplays {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String name = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -1027,7 +1027,7 @@ public final class GpuBlockDisplays {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String name = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -1819,7 +1819,7 @@ public final class GpuBlockDisplays {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String mixinName = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -2461,7 +2461,7 @@ public final class GpuBlockDisplays {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String mixinName = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {

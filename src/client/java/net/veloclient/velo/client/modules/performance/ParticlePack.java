@@ -59,7 +59,7 @@ public final class ParticlePack {
 		if (info == null) {
 			return null;
 		}
-		for (var mixin : info.getAppliedMixins()) {
+		for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(info)) {
 			String name = mixin.getClassName();
 			if (!name.startsWith("net.veloclient.") && !name.startsWith("net.caffeinemc.mods.sodium.")) {
 				return "mixin " + name + " on " + c.getName();

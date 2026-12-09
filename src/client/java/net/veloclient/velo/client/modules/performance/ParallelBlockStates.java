@@ -109,7 +109,7 @@ public final class ParallelBlockStates {
 				if (info == null) {
 					continue;
 				}
-				for (var mixin : info.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(info)) {
 					String name = mixin.getClassName();
 					if (SAFE_MIXIN_PREFIXES.stream().noneMatch(name::startsWith)) {
 						return "mixin " + name;

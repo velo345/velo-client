@@ -111,7 +111,7 @@ public final class ParallelParticles {
 		if (info == null) {
 			return null;
 		}
-		for (var mixin : info.getAppliedMixins()) {
+		for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(info)) {
 			String name = mixin.getClassName();
 			// looked at: these keep their state per particle or per thread, or only run in the tick
 			if (!name.startsWith("net.veloclient.") && !name.startsWith("net.caffeinemc.mods.sodium.")

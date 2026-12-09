@@ -208,9 +208,11 @@ public final class ChunkSearchPacing {
 				if (info == null) {
 					continue;
 				}
-				for (var mixin : info.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(info)) {
 					String by = mixin.getClassName();
-					if (!by.startsWith("net.veloclient.") && !by.startsWith("net.caffeinemc.mods.sodium.") && !by.startsWith("net.irisshaders.")) {
+					if (!by.startsWith("net.veloclient.") && !by.startsWith("net.caffeinemc.mods.sodium.") && !by.startsWith("net.irisshaders.")
+							// BetterBlockEntities: only a callback after a section upload
+							&& !by.equals("betterblockentities.mixin.sodium.render.RenderSectionManagerMixin")) {
 						reason = "mixin " + by;
 					}
 				}

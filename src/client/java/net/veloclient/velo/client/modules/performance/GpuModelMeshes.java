@@ -220,7 +220,7 @@ public final class GpuModelMeshes {
 
 	// Mods that draw or pose entity models themselves (their own part trees, per-vertex animation, extra geometry hooked
 	// into the vanilla walk) - with any of them every entity stays on vanilla's path.
-	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
@@ -228,20 +228,28 @@ public final class GpuModelMeshes {
 			// handled below: a part carrying its extra transform sends the model to vanilla's path
 			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
 			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
-			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer",
+			// 3D Skin Layers: asked per part, see below
+			"dev.tr7zw.skinlayers.mixin.ModelPartMixin",
+			// Fabric API: only a lookup of a model's child parts
+			"net.fabricmc.fabric.mixin.client.rendering.ModelMixin",
+			// BetterBlockEntities (a Velo performance mod): a faster translucent sort and block entity crack overlays
+			"betterblockentities.mixin.render.immediate.ModelFeatureRendererMixin"};
 
-	// Essential's only change to how a model is walked: an extra matrix per part (emotes), applied at the end of
-	// translateAndRotate - which walk() does itself. Its other hooks pose parts or add layers, and those arrive here like
-	// any other submit. So Essential no longer switches GPU entities off for everyone who has it installed (2026-12-09).
-	// null = not installed or its method isn't there (then it stays on the list above and everything is vanilla).
-	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+	// Mods that change how a single part is drawn - which walk() does itself, so those parts are asked about, and a model
+	// with one goes vanilla's way: Essential's extra matrix per part (emotes) and 3D Skin Layers' mesh put in a part's
+	// place. Everything else they do poses parts or adds layers and arrives here like any other submit, so neither mod
+	// switches GPU entities off any more (2026-12-09). null = not installed, or its method is gone (then the mod stays on
+	// the list above and everything is vanilla).
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = partHook("essential", "getExtra");
+	private static final java.lang.invoke.MethodHandle SKIN_LAYERS_MESH = partHook("skinlayers3d", "getInjectedMesh");
 
-	private static java.lang.invoke.MethodHandle essentialExtra() {
-		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+	private static java.lang.invoke.MethodHandle partHook(String mod, String name) {
+		if (Boolean.getBoolean("velo.noGpuEntities." + mod) || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(mod)) {
 			return null;
 		}
 		try {
-			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod("getExtra");
+			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod(name);
 			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
 					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.geom.ModelPart.class));
 		} catch (Throwable t) {
@@ -249,9 +257,12 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static boolean posedByEssential(net.minecraft.client.model.geom.ModelPart part) {
+	private static boolean drawnByAMod(net.minecraft.client.model.geom.ModelPart part) {
 		try {
-			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+			if (ESSENTIAL_EXTRA != null && (Object) ESSENTIAL_EXTRA.invokeExact(part) != null) {
+				return true;
+			}
+			return SKIN_LAYERS_MESH != null && (Object) SKIN_LAYERS_MESH.invokeExact(part) != null;
 		} catch (Throwable t) {
 			return true;
 		}
@@ -261,7 +272,7 @@ public final class GpuModelMeshes {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null || mod.equals("skinlayers3d") && SKIN_LAYERS_MESH != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -282,7 +293,7 @@ public final class GpuModelMeshes {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String name = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -409,8 +420,8 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
-		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
-			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+		if (enter && (ESSENTIAL_EXTRA != null || SKIN_LAYERS_MESH != null) && drawnByAMod(part)) {
+			mirrored = true; // only vanilla's walk draws what the mod put on this part: the model goes vanilla's way
 			enter = false;
 		}
 		int o = base + my * 12;
@@ -1405,7 +1416,7 @@ public final class GpuModelMeshes {
 
 	// Mods that draw or pose entity models themselves (their own part trees, per-vertex animation, extra geometry hooked
 	// into the vanilla walk) - with any of them every entity stays on vanilla's path.
-	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
@@ -1413,17 +1424,28 @@ public final class GpuModelMeshes {
 			// handled below: a part carrying its extra transform sends the model to vanilla's path
 			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
 			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
-			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer",
+			// 3D Skin Layers: asked per part, see below
+			"dev.tr7zw.skinlayers.mixin.ModelPartMixin",
+			// Fabric API: only a lookup of a model's child parts
+			"net.fabricmc.fabric.mixin.client.rendering.ModelMixin",
+			// BetterBlockEntities (a Velo performance mod): a faster translucent sort and block entity crack overlays
+			"betterblockentities.mixin.render.immediate.ModelFeatureRendererMixin"};
 
-	// Essential's only change to the model walk: an extra matrix per part (emotes). See the 26.2 block.
-	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+	// Mods that change how a single part is drawn - which walk() does itself, so those parts are asked about, and a model
+	// with one goes vanilla's way: Essential's extra matrix per part (emotes) and 3D Skin Layers' mesh put in a part's
+	// place. Everything else they do poses parts or adds layers and arrives here like any other submit, so neither mod
+	// switches GPU entities off any more (2026-12-09). null = not installed, or its method is gone (then the mod stays on
+	// the list above and everything is vanilla).
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = partHook("essential", "getExtra");
+	private static final java.lang.invoke.MethodHandle SKIN_LAYERS_MESH = partHook("skinlayers3d", "getInjectedMesh");
 
-	private static java.lang.invoke.MethodHandle essentialExtra() {
-		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+	private static java.lang.invoke.MethodHandle partHook(String mod, String name) {
+		if (Boolean.getBoolean("velo.noGpuEntities." + mod) || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(mod)) {
 			return null;
 		}
 		try {
-			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod("getExtra");
+			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod(name);
 			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
 					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.geom.ModelPart.class));
 		} catch (Throwable t) {
@@ -1431,9 +1453,12 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static boolean posedByEssential(net.minecraft.client.model.geom.ModelPart part) {
+	private static boolean drawnByAMod(net.minecraft.client.model.geom.ModelPart part) {
 		try {
-			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+			if (ESSENTIAL_EXTRA != null && (Object) ESSENTIAL_EXTRA.invokeExact(part) != null) {
+				return true;
+			}
+			return SKIN_LAYERS_MESH != null && (Object) SKIN_LAYERS_MESH.invokeExact(part) != null;
 		} catch (Throwable t) {
 			return true;
 		}
@@ -1443,7 +1468,7 @@ public final class GpuModelMeshes {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null || mod.equals("skinlayers3d") && SKIN_LAYERS_MESH != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -1463,7 +1488,7 @@ public final class GpuModelMeshes {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String name = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -1600,8 +1625,8 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
-		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
-			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+		if (enter && (ESSENTIAL_EXTRA != null || SKIN_LAYERS_MESH != null) && drawnByAMod(part)) {
+			mirrored = true; // only vanilla's walk draws what the mod put on this part: the model goes vanilla's way
 			enter = false;
 		}
 		int o = base + my * 12;
@@ -2620,24 +2645,35 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.",
 			// handled below: a part carrying its extra transform sends the model to vanilla's path
 			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
 			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
-			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer",
+			// 3D Skin Layers: asked per part, see below
+			"dev.tr7zw.skinlayers.mixin.ModelPartMixin",
+			// Fabric API: only a lookup of a model's child parts
+			"net.fabricmc.fabric.mixin.client.rendering.ModelMixin",
+			// BetterBlockEntities (a Velo performance mod): a faster translucent sort and block entity crack overlays
+			"betterblockentities.mixin.render.immediate.ModelFeatureRendererMixin"};
 
-	// Essential's only change to the model walk: an extra matrix per part (emotes). See the 26.2 block.
-	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+	// Mods that change how a single part is drawn - which walk() does itself, so those parts are asked about, and a model
+	// with one goes vanilla's way: Essential's extra matrix per part (emotes) and 3D Skin Layers' mesh put in a part's
+	// place. Everything else they do poses parts or adds layers and arrives here like any other submit, so neither mod
+	// switches GPU entities off any more (2026-12-09). null = not installed, or its method is gone (then the mod stays on
+	// the list above and everything is vanilla).
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = partHook("essential", "getExtra");
+	private static final java.lang.invoke.MethodHandle SKIN_LAYERS_MESH = partHook("skinlayers3d", "getInjectedMesh");
 
-	private static java.lang.invoke.MethodHandle essentialExtra() {
-		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+	private static java.lang.invoke.MethodHandle partHook(String mod, String name) {
+		if (Boolean.getBoolean("velo.noGpuEntities." + mod) || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(mod)) {
 			return null;
 		}
 		try {
-			var method = net.minecraft.client.model.ModelPart.class.getMethod("getExtra");
+			var method = net.minecraft.client.model.ModelPart.class.getMethod(name);
 			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
 					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.ModelPart.class));
 		} catch (Throwable t) {
@@ -2645,9 +2681,12 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static boolean posedByEssential(net.minecraft.client.model.ModelPart part) {
+	private static boolean drawnByAMod(net.minecraft.client.model.ModelPart part) {
 		try {
-			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+			if (ESSENTIAL_EXTRA != null && (Object) ESSENTIAL_EXTRA.invokeExact(part) != null) {
+				return true;
+			}
+			return SKIN_LAYERS_MESH != null && (Object) SKIN_LAYERS_MESH.invokeExact(part) != null;
 		} catch (Throwable t) {
 			return true;
 		}
@@ -2657,7 +2696,7 @@ public final class GpuModelMeshes {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null || mod.equals("skinlayers3d") && SKIN_LAYERS_MESH != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -2680,7 +2719,7 @@ public final class GpuModelMeshes {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String mixinName = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -2794,8 +2833,8 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
-		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
-			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+		if (enter && (ESSENTIAL_EXTRA != null || SKIN_LAYERS_MESH != null) && drawnByAMod(part)) {
+			mirrored = true; // only vanilla's walk draws what the mod put on this part: the model goes vanilla's way
 			enter = false;
 		}
 		int o = base + my * 12;
@@ -3735,24 +3774,35 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
+	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.",
 			// handled below: a part carrying its extra transform sends the model to vanilla's path
 			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
 			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
-			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer",
+			// 3D Skin Layers: asked per part, see below
+			"dev.tr7zw.skinlayers.mixin.ModelPartMixin",
+			// Fabric API: only a lookup of a model's child parts
+			"net.fabricmc.fabric.mixin.client.rendering.ModelMixin",
+			// BetterBlockEntities (a Velo performance mod): a faster translucent sort and block entity crack overlays
+			"betterblockentities.mixin.render.immediate.ModelFeatureRendererMixin"};
 
-	// Essential's only change to the model walk: an extra matrix per part (emotes). See the 26.2 block.
-	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+	// Mods that change how a single part is drawn - which walk() does itself, so those parts are asked about, and a model
+	// with one goes vanilla's way: Essential's extra matrix per part (emotes) and 3D Skin Layers' mesh put in a part's
+	// place. Everything else they do poses parts or adds layers and arrives here like any other submit, so neither mod
+	// switches GPU entities off any more (2026-12-09). null = not installed, or its method is gone (then the mod stays on
+	// the list above and everything is vanilla).
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = partHook("essential", "getExtra");
+	private static final java.lang.invoke.MethodHandle SKIN_LAYERS_MESH = partHook("skinlayers3d", "getInjectedMesh");
 
-	private static java.lang.invoke.MethodHandle essentialExtra() {
-		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+	private static java.lang.invoke.MethodHandle partHook(String mod, String name) {
+		if (Boolean.getBoolean("velo.noGpuEntities." + mod) || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(mod)) {
 			return null;
 		}
 		try {
-			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod("getExtra");
+			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod(name);
 			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
 					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.geom.ModelPart.class));
 		} catch (Throwable t) {
@@ -3760,9 +3810,12 @@ public final class GpuModelMeshes {
 		}
 	}
 
-	private static boolean posedByEssential(net.minecraft.client.model.geom.ModelPart part) {
+	private static boolean drawnByAMod(net.minecraft.client.model.geom.ModelPart part) {
 		try {
-			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+			if (ESSENTIAL_EXTRA != null && (Object) ESSENTIAL_EXTRA.invokeExact(part) != null) {
+				return true;
+			}
+			return SKIN_LAYERS_MESH != null && (Object) SKIN_LAYERS_MESH.invokeExact(part) != null;
 		} catch (Throwable t) {
 			return true;
 		}
@@ -3772,7 +3825,7 @@ public final class GpuModelMeshes {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null || mod.equals("skinlayers3d") && SKIN_LAYERS_MESH != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -3794,7 +3847,7 @@ public final class GpuModelMeshes {
 				if (classInfo == null) {
 					continue;
 				}
-				for (var mixin : classInfo.getAppliedMixins()) {
+				for (var mixin : net.veloclient.velo.client.util.MixinTargets.of(classInfo)) {
 					String mixinName = mixin.getClassName();
 					boolean safe = false;
 					for (String prefix : SAFE_MIXINS) {
@@ -3908,8 +3961,8 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
-		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
-			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+		if (enter && (ESSENTIAL_EXTRA != null || SKIN_LAYERS_MESH != null) && drawnByAMod(part)) {
+			mirrored = true; // only vanilla's walk draws what the mod put on this part: the model goes vanilla's way
 			enter = false;
 		}
 		int o = base + my * 12;
