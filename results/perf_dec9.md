@@ -126,3 +126,16 @@ Play. Needs a release (owner's call) to fix for players.
 
 - Reusing the uniform matrices in the GPU item draw: the uniform writer may compare against objects it was handed
   before, so mutating them risks wrong transforms; ~1 % to gain.
+
+## Client comparison, 2026-12-09 (26.2 Vulkan, headless nested KWin, same bench world + options + probe)
+
+Scene: bench world (120 NoAI armoured mobs, flame/cloud particles; 15 s standing, 15 s flying), RD16 / sim 12, 1920x1080, no vsync, 3 GB heap, idle machine (load 2-4).
+Velo = 1.6.3.8-dev jar + the performance set the launcher ships, launcher JVM flags. Fast Client = its own 26.2 mods (Sodium, Lithium, Iris, FerriteCore, Krypton, HUD mod) and its own JVM flags / Java 25. 3 interleaved runs each.
+
+| client | standing avg | st 1% / 0.1% | flying avg | fl 1% / 0.1% | JVM->world | game RSS | GC pauses/run |
+|---|---|---|---|---|---|---|---|
+| Velo (mean of 3) | **854** | **267 / 120** | **1870** | **394 / 175** | 17.9 s | 2229 MB | 64 |
+| Fast Client (mean of 3) | 319 | 131 / 76 | 684 | 170 / 109 | 19.0 s | 2068 MB | 104 |
+
+Velo: about 2.7x average FPS, about 2x on 1% / 0.1% lows, same game RAM class, ~1 s faster to world. No frame over 25 ms on either side.
+Not rerun today: Lunar (isolated Lunar home was deleted; Dec 1 numbers stand: Velo 999 vs Lunar 881 standing, 1588 vs 1279 flying) and NoRisk (harness gone, needs a launcher-driven run). Website percentages NOT changed; update at release.
