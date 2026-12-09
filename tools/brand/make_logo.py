@@ -3,15 +3,17 @@
 
     python3 tools/brand/make_logo.py        (from anywhere; rewrites the files in place)
 
-Each file keeps its size, its background and the spot its logo sits in; only the mark changes. Colours: red for the
-product, blue for the Tester, gold for Velo+. design/brand/velo-logo.svg is the vector master."""
+Each file keeps its size, its background and the spot its logo sits in; only the mark changes. Every stroke is split
+down its middle, one half to the light and one in shade (owner's pick). Colours: red for the product, blue for the
+Tester, gold for Velo+. design/brand/velo-logo.svg is the vector master."""
 import math
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
-RED, BLUE, GOLD = "#e0142e", "#2f7dff", "#ffc23d"
+# (lit half, shaded half)
+RED, BLUE, GOLD = ("#ee243e", "#c60f2a"), ("#4692ff", "#1e60dc"), ("#ffc846", "#e2a018")
 
 s = math.tan(math.radians(30))
 COS, SIN = math.cos(math.radians(30)), 0.5
@@ -47,26 +49,67 @@ TOP = min(y for p in PIECES for _, y in p)
 BOTTOM = max(y for p in PIECES for _, y in p)
 
 
-def svg(color):
-    body = "".join('<polygon points="%s" fill="%s"/>' % (" ".join("%.2f,%.2f" % q for q in p), color) for p in PIECES)
-    return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">%s</svg>\n' % body
+def segments():
+    """The mark cut into its straight runs, each with the half-plane that is its lit side."""
+    hook, slat, arrow = PIECES
+    corner = (down(221, 120), 120)
+    bar = [hook[0], hook[1], corner, hook[5]]
+    slope = [hook[1], hook[2], hook[3], corner]
+    shaft = [arrow[0], arrow[1], arrow[2], meet(184, 285), meet(118, 219)]
+    arm = [meet(184, 316), (up(316, 58), 58), (up(382, 58), 58), (up(382, 442), 442)]
+    foot = [meet(118, 219), meet(184, 285), meet(184, 316), (up(382, 442), 442), (down(118, 442), 442)]
+
+    def right_of(x0):                                     # of a "\" line
+        return [(down(x0, -20), -20), (down(x0, 520), 520), (560, 520), (560, -20)]
+
+    def left_of(x0, edge):
+        return [(edge(x0, -20), -20), (edge(x0, 520), 520), (-60, 520), (-60, -20)]
+
+    return [(bar, [(-20, -20), (520, -20), (520, 89), (-20, 89)]), (slope, right_of(254)), (slat, right_of(151)),
+            (shaft, left_of(252, up)), (arm, left_of(349, up)), (foot, left_of(151, down))]
 
 
-def draw(size, box, color):
+def svg(scheme):
+    lit, shade = scheme
+    points = lambda p: " ".join("%.2f,%.2f" % q for q in p)
+    clips = "".join('<clipPath id="s%d"><polygon points="%s"/></clipPath>' % (n, points(seg)) for n, (seg, _) in enumerate(segments()))
+    base = "".join('<polygon points="%s" fill="%s"/>' % (points(p), shade) for p in PIECES)
+    light = "".join('<polygon points="%s" fill="%s" clip-path="url(#s%d)"/>' % (points(half), lit, n) for n, (_, half) in enumerate(segments()))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">'
+            "<defs>%s</defs>%s%s</svg>\n" % (clips, base, light))
+
+
+def masks(size, place, scale):
+    """The mark's shape and its lit parts as two alpha pictures; place(x, y) puts a master point into the picture."""
+    big = (size[0] * scale, size[1] * scale)
+
+    def poly(points):
+        m = Image.new("L", big, 0)
+        ImageDraw.Draw(m).polygon([(x * scale, y * scale) for x, y in (place(*p) for p in points)], fill=255)
+        return m
+
+    shape = Image.new("L", big, 0)
+    for piece in PIECES:
+        shape = ImageChops.lighter(shape, poly(piece))
+    light = Image.new("L", big, 0)
+    for segment, half in segments():
+        light = ImageChops.lighter(light, ImageChops.multiply(poly(segment), poly(half)))
+    return shape.resize(size, Image.LANCZOS), light.resize(size, Image.LANCZOS), shape, light
+
+
+def draw(size, box, scheme):
     """The mark on a clear picture of `size`, fitted into `box` (left, top, right, bottom)."""
     scale = 8 if max(size) <= 256 else 4
-    big = Image.new("L", (size[0] * scale, size[1] * scale), 0)
-    d = ImageDraw.Draw(big)
     w, h = box[2] - box[0], box[3] - box[1]
     k = min(w / (RIGHT - LEFT), h / (BOTTOM - TOP))
     ox = box[0] + (w - (RIGHT - LEFT) * k) / 2
     oy = box[1] + (h - (BOTTOM - TOP) * k) / 2
-    for piece in PIECES:
-        d.polygon([((ox + (x - LEFT) * k) * scale, (oy + (y - TOP) * k) * scale) for x, y in piece], fill=255)
-    alpha = big.resize(size, Image.LANCZOS)
-    out = Image.new("RGBA", size, color)
-    out.putalpha(alpha)
-    return out
+    _, _, shape, light = masks(size, lambda x, y: (ox + (x - LEFT) * k, oy + (y - TOP) * k), scale)
+    colored = Image.composite(Image.new("RGB", shape.size, scheme[0]), Image.new("RGB", shape.size, scheme[1]), light)
+    out = colored.convert("RGBA")
+    out.putalpha(shape)
+    # shrink colour and shape together: no dark fringe at the edges
+    return out.resize(size, Image.LANCZOS)
 
 
 def standard(size, color):

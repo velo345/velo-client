@@ -128,7 +128,7 @@ def cube_poly(cx, cy, s):
 sys.path.insert(0, os.path.join(ROOT, "tools/brand"))
 import make_logo  # noqa: E402
 
-FLAT = tuple(int(make_logo.RED[i:i + 2], 16) for i in (1, 3, 5))
+LIT, SHADE = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in make_logo.RED)
 
 
 def banner():
@@ -155,8 +155,8 @@ def ease(t):
 
 
 def drawing(S, supersample, start, end, fill):
-    """The mark centred in an S x S square as two alpha pictures: its outlines drawn from `start` to `end` of each piece's
-    way round, and its inside. `fill` (0..1) is how filled it is; outlines are left out once it is solid."""
+    """The mark centred in an S x S square as three alpha pictures: its outlines drawn from `start` to `end` of each piece's
+    way round, its inside, and the lit halves. `fill` (0..1) is how filled it is; outlines are left out once it is solid."""
     big = (S * supersample, S * supersample)
     lines, inside = Image.new("L", big, 0), Image.new("L", big, 0)
     ld, fd = ImageDraw.Draw(lines), ImageDraw.Draw(inside)
@@ -180,7 +180,8 @@ def drawing(S, supersample, start, end, fill):
                 for c in (p, q):
                     ld.ellipse([c[0] - width / 2, c[1] - width / 2, c[0] + width / 2, c[1] + width / 2], fill=255)
             run += n
-    return lines.resize((S, S), Image.LANCZOS), inside.resize((S, S), Image.LANCZOS)
+    light = make_logo.masks((S, S), lambda x, y: (ox + x * k, oy + y * k), supersample)[1]
+    return lines.resize((S, S), Image.LANCZOS), inside.resize((S, S), Image.LANCZOS), light
 
 
 def story():
@@ -194,33 +195,38 @@ def story():
 
 
 def icon():
-    """The flat mark on a transparent square; its outlines run off and draw themselves again, then it fills."""
+    """The mark on a transparent square; its outlines run off and draw themselves again, then it fills."""
     S, shades = 1024, 8
     dim = (92, 22, 34)
     os.makedirs(OUT, exist_ok=True)
     gif, soft, times = [], [], []
+    solid = lambda m: m.point(lambda a: 255 if a >= 128 else 0)
+    ramp = lambda to: [tuple(round(d + (r - d) * n / shades) for d, r in zip(dim, to)) for n in range(shades + 1)]
+    palette = [c for rgb in [(0, 0, 0)] + ramp(LIT) + ramp(SHADE) for c in rgb]
+    palette += [0] * (768 - len(palette))
     for start, end, fill, ms in story():
-        lines, inside = drawing(S, 3, start, end, fill)
-        solid = lambda m: m.point(lambda a: 255 if a >= 128 else 0)
-        # GIF knows only "there" or "not there" per pixel, so the filling runs from a dark red to the red
+        lines, inside, light = drawing(S, 3, start, end, fill)
+        # GIF knows only "there" or "not there" per pixel, so the filling runs from a dark red to the two reds
         g = Image.new("P", (S, S), 0)
-        ramp = [tuple(round(d + (r - d) * n / shades) for d, r in zip(dim, FLAT)) for n in range(shades + 1)]
-        g.putpalette([c for rgb in [(0, 0, 0)] + ramp for c in rgb] + [0] * (3 * (254 - shades)))
+        g.putpalette(palette)
         if fill > 0:
-            g.paste(1 + round(fill * shades), mask=solid(inside))
+            step = round(fill * shades)
+            g.paste(1 + shades + 1 + step, mask=solid(inside))
+            g.paste(1 + step, mask=ImageChops.multiply(solid(inside), solid(light)))
         g.paste(1 + shades, mask=solid(lines))
         gif.append(g)
         # WebP has real transparency: soft edges, and the inside fades
-        alpha = ImageChops.lighter(lines, inside.point(lambda a: round(a * fill)))
-        f = Image.new("RGBA", (S, S), FLAT + (0,))
-        f.putalpha(alpha)
+        colour = Image.composite(Image.new("RGB", (S, S), LIT), Image.new("RGB", (S, S), SHADE), ImageChops.lighter(light, lines))
+        f = colour.convert("RGBA")
+        f.putalpha(ImageChops.lighter(lines, inside.point(lambda a: round(a * fill))))
         soft.append(f.resize((512, 512), Image.LANCZOS))
         times.append(ms)
     path = os.path.join(OUT, "icon-animated.gif")
     gif[0].save(path, save_all=True, append_images=gif[1:], duration=times, loop=0, transparency=0, disposal=2, optimize=False)
     soft[0].save(os.path.join(OUT, "icon-animated.webp"), save_all=True, append_images=soft[1:], duration=times, loop=0, lossless=True)
-    still = Image.new("RGBA", (S, S), FLAT + (0,))
-    still.putalpha(drawing(S, 3, 0, 1, 1)[1])
+    _, inside, light = drawing(S, 3, 0, 1, 1)
+    still = Image.composite(Image.new("RGB", (S, S), LIT), Image.new("RGB", (S, S), SHADE), light).convert("RGBA")
+    still.putalpha(inside)
     still.save(os.path.join(OUT, "icon.png"), optimize=True)
     print("wrote assets/discord/icon-animated.gif (%d KB), .webp and icon.png" % (os.path.getsize(path) // 1024))
 
