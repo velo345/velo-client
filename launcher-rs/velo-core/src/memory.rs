@@ -30,6 +30,8 @@ pub struct Plan {
     pub relaxed_heap: bool,
     /// ZGC's `SoftMaxHeapSize`: what it aims to stay under (it still grows to `max_mb` when the game needs it).
     pub soft_mb: i64,
+    /// The profile's "Low memory mode": a tight heap that is handed back to the system.
+    pub low: bool,
     /// What [`reserve_up_front`] decided (Rust only); `NotChecked` until it runs.
     pub reserve: Reserve,
 }
@@ -183,8 +185,16 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
     if relaxed_heap {
         reasons.push("Fewer garbage collections: enough free memory for a roomier heap".to_string());
     }
+    // Low memory mode (opt-in): measured 2026-12-09, ~0.6 GB less while playing, 1% low frame rate down by a quarter
+    let low = instance.is_some_and(|i| i.low_memory());
+    let (gc, min_mb, relaxed_heap) = if low {
+        reasons.push("Low memory mode: less RAM, more short stutters".to_string());
+        (Gc::G1, max_mb.min(384), false)
+    } else {
+        (gc, min_mb, relaxed_heap)
+    };
     let mods = instance.and_then(|i| i.id.as_deref()).map_or(0, |id| count_jars(&env.mods_dir(id)));
-    Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap, soft_mb: soft_heap_mb(max_mb, mods), reserve: Reserve::NotChecked }
+    Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap, soft_mb: soft_heap_mb(max_mb, mods), low, reserve: Reserve::NotChecked }
 }
 
 // ---- reserve memory up front (Rust only, owner 2026-12-01; not in Java's MemoryPlanner) ----
@@ -309,6 +319,10 @@ pub fn sets_own_heap(args: &[&str]) -> bool {
 
 /// Applies the rule to a plan: raises `min_mb` when it says so and records the decision in `plan.reserve`.
 pub fn reserve_up_front(plan: &mut Plan, pc: Machine, overhead_mb: i64, instance: &Instance, extra_jvm: &[String], other_games: usize) {
+    if instance.low_memory() {
+        plan.reserve = Reserve::Disabled;
+        return;
+    }
     let own: Vec<&str> = instance.extra_jvm_args.as_deref().unwrap_or("").split_whitespace().chain(extra_jvm.iter().map(String::as_str)).collect();
     let decision = reserve_heap(ReserveInputs {
         total_mb: pc.total_mb,
@@ -456,10 +470,14 @@ pub fn jvm_args(plan: &Plan, java_feature: u32) -> Vec<String> {
         add("-XX:G1RSetUpdatingPauseTimePercent=5");
         add("-XX:+ParallelRefProcEnabled");
         if java_feature >= 12 {
-            add("-XX:G1PeriodicGCInterval=30000");
+            add(if plan.low { "-XX:G1PeriodicGCInterval=15000" } else { "-XX:G1PeriodicGCInterval=30000" });
         }
-        add(&format!("-XX:MinHeapFreeRatio={}", if plan.relaxed_heap { 40 } else { 10 }));
-        add(&format!("-XX:MaxHeapFreeRatio={}", if plan.relaxed_heap { 70 } else { 30 }));
+        let (free_min, free_max) = if plan.low { (5, 20) } else if plan.relaxed_heap { (40, 70) } else { (10, 30) };
+        add(&format!("-XX:MinHeapFreeRatio={free_min}"));
+        add(&format!("-XX:MaxHeapFreeRatio={free_max}"));
+        if plan.low {
+            add("-XX:+UseStringDeduplication");
+        }
         add("-XX:+ExplicitGCInvokesConcurrent");
     }
     args
@@ -565,6 +583,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn low_memory_mode_is_a_tight_g1_heap() {
+        let mut plan = Plan { max_mb: 4096, min_mb: 384, gc: Gc::G1, automatic: true, reasons: vec![], warning: None, relaxed_heap: false, soft_mb: 1280, low: true, reserve: Reserve::NotChecked };
+        let args = jvm_args(&plan, 25);
+        for flag in ["-Xms384m", "-XX:MaxHeapFreeRatio=20", "-XX:+UseStringDeduplication"] {
+            assert!(args.iter().any(|a| a == flag), "{flag} in {args:?}");
+        }
+        plan.low = false;
+        assert!(!jvm_args(&plan, 25).iter().any(|a| a == "-XX:+UseStringDeduplication"));
+    }
+
+    #[test]
     fn zgc_soft_target_grows_with_the_mods_and_stays_under_the_maximum() {
         assert_eq!(soft_heap_mb(3072, 20), 1280);
         assert_eq!(soft_heap_mb(6144, 150), 1924);
@@ -651,7 +680,7 @@ mod tests {
 
     #[test]
     fn reserve_on_a_plan() {
-        let mut plan = Plan { max_mb: 4096, min_mb: 1365, gc: Gc::G1, automatic: false, reasons: vec![], warning: None, relaxed_heap: true, soft_mb: 3276, reserve: Reserve::NotChecked };
+        let mut plan = Plan { max_mb: 4096, min_mb: 1365, gc: Gc::G1, automatic: false, reasons: vec![], warning: None, relaxed_heap: true, soft_mb: 3276, low: false, reserve: Reserve::NotChecked };
         let pc = Machine { total_mb: 15_800, available_mb: 10_000 };
         let custom = Instance { extra_jvm_args: Some("-Xms1g -Dfoo=bar".into()), ..Default::default() };
         reserve_up_front(&mut plan, pc, 1600, &custom, &[], 0);

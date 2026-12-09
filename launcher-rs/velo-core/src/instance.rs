@@ -43,6 +43,21 @@ impl Instance {
         self.unknown.get(RESERVE_MEMORY_KEY).and_then(Value::as_bool)
     }
 
+    /// "Low memory mode" (opt-in, off by default): about 0.6 GB less RAM for more garbage collection pauses.
+    pub fn low_memory(&self) -> bool {
+        self.unknown.get(LOW_MEMORY_KEY).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    pub fn with_low_memory(&self, on: bool) -> Instance {
+        let mut copy = self.clone();
+        if on {
+            copy.unknown.insert(LOW_MEMORY_KEY.to_string(), Value::Bool(true));
+        } else {
+            copy.unknown.remove(LOW_MEMORY_KEY);
+        }
+        copy
+    }
+
     /// The sandbox switch (opt-in, off by default). Like the reserve setting it lives in the unknown keys.
     pub fn sandbox(&self) -> bool {
         self.unknown.get(SANDBOX_KEY).and_then(Value::as_bool).unwrap_or(false)
@@ -69,6 +84,7 @@ impl Instance {
 }
 
 const RESERVE_MEMORY_KEY: &str = "reserveMemory";
+const LOW_MEMORY_KEY: &str = "lowMemory";
 const SANDBOX_KEY: &str = "sandbox";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

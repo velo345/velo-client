@@ -160,6 +160,17 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             now.reserve.describe()
         ),
     );
+    let low = ui.check_box("");
+    ui.set_selected(low, instance.low_memory());
+    let low_row = line(ui, memory_page, "layers", "Low memory mode", "About 0.6 GB less RAM, but more short stutters", &[low]);
+    tip(
+        ui,
+        low_row,
+        "Only for PCs that run out of memory. The game keeps a tight heap and hands unused memory back, so it collects garbage \
+         about three times as often: the slowest frames get noticeably worse (the 1% low frame rate drops by about a quarter). \
+         Leave it off if the game runs without running out of RAM.",
+    );
+    ui.set_disable(reserve_row, instance.low_memory());
     let extra = ui.text_field(instance.extra_jvm_args.as_deref().unwrap_or(""));
     ui.set_prompt_text(extra, "e.g. -XX:+UseG1GC");
     ui.set_pref_width(extra, 260.0);
@@ -194,9 +205,10 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             let extra = ui.get_text(extra).trim().to_string();
             let extra = (!extra.is_empty()).then_some(extra);
             let reserve_choice = (!ui.is_selected(reserve)).then_some(false);
+            let low_on = ui.is_selected(low);
             // the saved profile, not the panel's older copy: the sandbox switch stays as it is
             let instance = store::load_all(&env).into_iter().find(|i| i.id == instance.id).unwrap_or_else(|| instance.clone());
-            let instance = instance.with_reserve_memory(reserve_choice);
+            let instance = instance.with_reserve_memory(reserve_choice).with_low_memory(low_on);
             let updated = if ui.is_selected(automatic) {
                 instance.with_settings(None, None, extra)
             } else {
@@ -215,10 +227,11 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             crate::app::app().refresh_launch_bar(ui);
         })
     };
-    for switch in [automatic, reserve, perf, horizons] {
+    for switch in [automatic, reserve, low, perf, horizons] {
         let (commit, changed) = (commit.clone(), changed.clone());
         ui.on_action(switch, move |ui, _| {
             sync(ui);
+            ui.set_disable(reserve_row, ui.is_selected(low));
             changed();
             commit(ui);
         });
