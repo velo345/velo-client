@@ -278,8 +278,13 @@ final class VideoService {
 	synchronized void refresh(Collection<String> creatorChannels) {
 		Map<String, Candidate> candidates = new LinkedHashMap<>();
 		int listsOk = 0;
+		int listsFailed = 0;
 		for (String tab : List.of("/videos", "/shorts")) {
-			listsOk += list(OWN_CHANNEL + tab, "own", 30, candidates) ? 1 : 0;
+			if (list(OWN_CHANNEL + tab, "own", 30, candidates)) {
+				listsOk++;
+			} else {
+				listsFailed++;
+			}
 		}
 		Set<String> channels = new LinkedHashSet<>();
 		for (String c : creatorChannels == null ? List.<String>of() : creatorChannels) {
@@ -295,7 +300,11 @@ final class VideoService {
 				continue;
 			}
 			for (String tab : List.of("/videos", "/shorts")) {
-				listsOk += list(base + tab, "channel", 12, candidates) ? 1 : 0;
+				if (list(base + tab, "channel", 12, candidates)) {
+					listsOk++;
+				} else {
+					listsFailed++;
+				}
 			}
 		}
 		if (listsOk == 0) {
@@ -334,6 +343,13 @@ final class VideoService {
 			Candidate c = candidates.get(id);
 			Video before = current.get(id);
 			if (o == null) {
+				// A failed lookup is not a removed video: YouTube sometimes answers a server with "confirm you're not a
+				// bot" for most of a batch, which once emptied the whole list. What is shown stays while its channel still
+				// lists it (or a listing failed, so we can't tell); removed videos drop out of the listings.
+				if (before != null && (c != null || listsFailed > 0)) {
+					next.put(id, before);
+					continue;
+				}
 				// private, removed, age-gated or a hiccup - try again tomorrow
 				rejected.put(id, now);
 				unreadable.add(id);
