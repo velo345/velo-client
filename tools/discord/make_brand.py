@@ -3,7 +3,7 @@
 Run from the repo root:  python3 tools/discord/make_brand.py [banner] [icon] [welcome]   (all when none given)
 
     assets/discord/banner.png            server banner, 1920 x 1080 (Discord's 16:9 slot; the middle stays clear of crops)
-    assets/discord/icon-animated.gif     animated server icon, 1024 x 1024, transparent, loops (needs boost level 1 on Discord)
+    assets/discord/icon-animated.gif     animated server icon, 1024 x 1024, on black, loops (needs boost level 1 on Discord)
     assets/discord/icon-animated.webp    the same with soft edges
     assets/discord/icon.png              the same icon, still
     bot/src/main/resources/welcome/background.png   the welcome card the bot writes each new member's name and avatar on
@@ -14,7 +14,8 @@ import random
 import sys
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from scipy import ndimage
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FONTS = os.path.join(ROOT, "launcher/src/main/resources/net/veloclient/launcher/fonts")
@@ -155,114 +156,107 @@ def ease(t):
     return t * t * (3 - 2 * t)
 
 
-C60, S60 = 0.5, make_logo.COS
-# the three pen strokes, each a run of the mark's segments with the direction the pen moves through them
-# (segment order of make_logo.segments(): 0 top bar, 1 its slope, 2 short stroke, 3 arrow shaft, 4 right arm, 5 foot)
-STROKES = (
-    ((0, (1.0, 0.0)), (1, (C60, S60))),                  # the top stroke: along, then down
-    ((2, (C60, S60)),),                                  # the short stroke: down
-    ((4, (-C60, S60)), (5, (-C60, -S60)), (3, (C60, -S60))),   # the V in one move: down the arm, round the foot, up into the arrow
-)
+class Mark:
+    """The mark placed in an S x S square, ready to be drawn solid, as an inner outline of any weight, or part of one."""
 
-
-def reveal(polygon, direction, lo, hi):
-    """The part of a segment the pen has covered: between fractions lo and hi of its length along `direction`."""
-    along = [x * direction[0] + y * direction[1] for x, y in polygon]
-    first, last = min(along), max(along)
-    out = polygon
-    for edge, sign in ((first + (last - first) * lo, -1), (first + (last - first) * hi, 1)):
-        kept = []
-        for i, p in enumerate(out):
-            q = out[i - 1]
-            a, b = (sign * (v[0] * direction[0] + v[1] * direction[1] - edge) for v in (q, p))
-            if (a <= 0) != (b <= 0):
-                t = a / (a - b)
-                kept.append((q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t))
-            if b <= 0:
-                kept.append(p)
-        out = kept
-        if not out:
-            break
-    return out
-
-
-def visible(windows):
-    """The polygons to show, given for each stroke the (from, to) fractions of its whole length."""
-    segments = make_logo.segments()
-    shown = []
-    for stroke, (lo, hi) in zip(STROKES, windows):
-        lengths = []
-        for n, d in stroke:
-            along = [x * d[0] + y * d[1] for x, y in segments[n][0]]
-            lengths.append(max(along) - min(along))
-        total, run = sum(lengths), 0.0
-        for (n, d), length in zip(stroke, lengths):
-            a = min(1.0, max(0.0, (lo * total - run) / length))
-            b = min(1.0, max(0.0, (hi * total - run) / length))
-            run += length
-            if b - a > 0.004:
-                shown.append(reveal(segments[n][0], d, a, b) if (a > 0 or b < 1) else segments[n][0])
-    return shown
-
-
-def drawing(S, supersample, windows):
-    """The mark centred in an S x S square as two alpha pictures: what the pen has drawn, and the lit halves."""
-    k = S * 0.50 / 486                                   # half the square: well inside the circle Discord cuts out
-    place = lambda x, y: (S / 2 + (x - 250) * k, S / 2 + (y - 236) * k)     # optical centre: a V carries its weight high
-    shape_all, light = make_logo.masks((S, S), place, supersample)[2:]
-    pen = Image.new("L", shape_all.size, 0)
-    d = ImageDraw.Draw(pen)
-    for polygon in visible(windows):
-        if len(polygon) > 2:
+    def __init__(self, S, supersample):
+        self.big = S * supersample
+        k = S * 0.50 / 486                               # half the square: well inside the circle Discord cuts out
+        place = lambda x, y: (S / 2 + (x - 250) * k, S / 2 + (y - 236) * k)     # optical centre: a V carries its weight high
+        shape, light = make_logo.masks((S, S), place, supersample)[2:]
+        self.light = light.resize((S, S), Image.LANCZOS)
+        self.unit = k * supersample                      # one master unit in big pixels
+        self.pieces = []
+        for polygon in make_logo.mark():
             pts = [tuple(v * supersample for v in place(*p)) for p in polygon]
-            d.polygon(pts, fill=255)
-            d.line(pts + pts[:1], fill=255, width=2)     # neighbouring segments close up without a hairline
-    return ImageChops.multiply(pen, shape_all).resize((S, S), Image.LANCZOS), light.resize((S, S), Image.LANCZOS)
+            mask = Image.new("L", (self.big, self.big), 0)
+            ImageDraw.Draw(mask).polygon(pts, fill=255)
+            inside = np.asarray(mask) > 127
+            depth = ndimage.distance_transform_edt(inside)   # how far each pixel is from the piece's edge
+            self.pieces.append((pts + pts[:1], inside, depth))
+
+    def draw(self, S, weight, start=0.0, length=1.0):
+        """The mark as a stroke inside its own edge, `weight` master units wide (a big weight is the solid mark). With
+        length < 1 only that much of every piece's way round is there, beginning at `start`."""
+        out = np.zeros((self.big, self.big), dtype=bool)
+        for pts, inside, depth in self.pieces:
+            ring = inside & (depth <= weight * self.unit)
+            if length < 0.999:
+                ring = ring & self.arc(pts, start % 1.0, length, weight)
+            out |= ring
+        return Image.fromarray(out.astype(np.uint8) * 255, "L").resize((S, S), Image.LANCZOS)
+
+    def arc(self, pts, start, length, weight):
+        """The area along a part of one outline: a broad line over exactly that stretch."""
+        sides = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+        total = sum(sides)
+        mask = Image.new("L", (self.big, self.big), 0)
+        d = ImageDraw.Draw(mask)
+        width = round(2.2 * weight * self.unit)
+        for lo, hi in ((start, min(1.0, start + length)), (0.0, start + length - 1.0)):
+            run = 0.0
+            for (a, b), side in zip(zip(pts, pts[1:]), sides):
+                s0, s1 = max(lo * total, run), min(hi * total, run + side)
+                if s1 > s0:
+                    p, q = (tuple(a[c] + (b[c] - a[c]) * (v - run) / side for c in (0, 1)) for v in (s0, s1))
+                    d.line([p, q], fill=255, width=width)
+                    for c in (p, q):
+                        d.ellipse([c[0] - width / 2, c[1] - width / 2, c[0] + width / 2, c[1] + width / 2], fill=255)
+                run += side
+        return np.asarray(mask) > 127
+
+
+SOLID, LINE = 40.0, 10.0         # stroke weights in master units: 40 fills a piece completely
+BACK = (0, 0, 0)                 # the icon sits on solid black
 
 
 def story():
-    """(windows, milliseconds): rest on the whole logo, the strokes are taken up the way they were drawn, then drawn again."""
-    step, full = 30, ((0, 1), (0, 1), (0, 1))
-    frames = [(full, 1800)]
-    for i in range(1, 19):                               # taken up: the tail follows the pen
-        t = i / 18
-        frames.append((tuple((ease((t - delay) / (1 - delay)), 1) for delay in (0.0, 0.12, 0.2)), step))
-    frames[-1] = (frames[-1][0], 120)
-    for i in range(1, 35):                               # and drawn again: the V first, the two strokes just behind it
-        t = i / 34
-        frames.append((tuple((0, ease((t - delay) / length)) for delay, length in ((0.22, 0.58), (0.36, 0.50), (0.0, 1.0))), step))
-    return frames
+    """(weight, start, length, milliseconds): rest solid, thin down to the outline, a gap runs once round the lines,
+    thicken back to solid. The logo never fades and is never gone."""
+    step = 30
+    frames = [(SOLID, 0.0, 1.0, 1800)]
+    for i in range(1, 15):                                       # thin down
+        frames.append((SOLID + (LINE - SOLID) * ease(i / 14), 0.0, 1.0, step))
+    for i in range(1, 37):                                       # the lines run: once round, drawing short and long again
+        t = ease(i / 36)
+        frames.append((LINE, t, 1.0 - 0.45 * math.sin(math.pi * t) ** 2, step))
+    for i in range(1, 15):                                       # and fill again
+        frames.append((LINE + (SOLID - LINE) * ease(i / 14), 0.0, 1.0, step))
+    return frames[:-1]                                           # the last one is the rest frame
+
+
+def ramps():
+    """A GIF palette for soft edges on the background: both reds fading into it, and into each other."""
+    colours = [BACK]
+    for a, b, n in ((BACK, LIT, 96), (BACK, SHADE, 96), (SHADE, LIT, 63)):
+        colours += [tuple(round(a[c] + (b[c] - a[c]) * i / n) for c in range(3)) for i in range(1, n + 1)]
+    flat = [v for colour in colours for v in colour]
+    image = Image.new("P", (1, 1))
+    image.putpalette(flat + [0] * (768 - len(flat)))
+    return image
 
 
 def icon():
-    """The mark on a transparent square; its strokes are taken up and drawn again."""
+    """The mark on a black square; it thins to its outline, the lines run once round, it fills again."""
     S = 1024
     os.makedirs(OUT, exist_ok=True)
+    mark = Mark(S, 2)
+    back = Image.new("RGB", (S, S), BACK)
+    bright = Image.new("RGB", (S, S), LIT)
+    two = Image.composite(bright, Image.new("RGB", (S, S), SHADE), mark.light)
+    palette = ramps()
     gif, soft, times = [], [], []
-    solid = lambda m: m.point(lambda a: 255 if a >= 128 else 0)
-    palette = [0, 0, 0] + list(LIT) + list(SHADE)
-    palette += [0] * (768 - len(palette))
-    for windows, ms in story():
-        pen, light = drawing(S, 3, windows)
-        if not solid(pen).getbbox():                     # an empty picture breaks the GIF: the pause goes to the one before
-            times[-1] += ms
-            continue
-        g = Image.new("P", (S, S), 0)
-        g.putpalette(palette)
-        g.paste(2, mask=solid(pen))
-        g.paste(1, mask=ImageChops.multiply(solid(pen), solid(light)))
-        gif.append(g)
-        f = Image.composite(Image.new("RGB", (S, S), LIT), Image.new("RGB", (S, S), SHADE), light).convert("RGBA")
-        f.putalpha(pen)
+    for weight, start, length, ms in story():
+        # a thin line in two reds would look broken: the outline is the bright red and turns two-tone as it fills
+        colour = Image.blend(bright, two, ease((weight - LINE) / 14.0))
+        f = Image.composite(colour, back, mark.draw(S, weight, start, length))
+        gif.append(f.quantize(palette=palette, dither=Image.Dither.NONE))
         soft.append(f.resize((512, 512), Image.LANCZOS))
         times.append(ms)
     path = os.path.join(OUT, "icon-animated.gif")
-    gif[0].save(path, save_all=True, append_images=gif[1:], duration=times, loop=0, transparency=0, disposal=2, optimize=False)
+    gif[0].save(path, save_all=True, append_images=gif[1:], duration=times, loop=0, optimize=False)
     soft[0].save(os.path.join(OUT, "icon-animated.webp"), save_all=True, append_images=soft[1:], duration=times, loop=0, lossless=True)
-    soft_still_pen, light = drawing(S, 3, ((0, 1), (0, 1), (0, 1)))
-    still = Image.composite(Image.new("RGB", (S, S), LIT), Image.new("RGB", (S, S), SHADE), light).convert("RGBA")
-    still.putalpha(soft_still_pen)
-    still.save(os.path.join(OUT, "icon.png"), optimize=True)
+    Image.composite(two, back, mark.draw(S, SOLID)).save(os.path.join(OUT, "icon.png"), optimize=True)
     print("wrote assets/discord/icon-animated.gif (%d KB), .webp and icon.png" % (os.path.getsize(path) // 1024))
 
 
