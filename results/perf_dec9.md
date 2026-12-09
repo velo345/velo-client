@@ -67,6 +67,11 @@ longer pauses (17 -> 14 collections per 25 s of play, same ~126 ms of total paus
 ZGC doubles the 0.1% lows for ~1.8 GB more RAM. The launcher already picks it on 15 GB+ PCs with free memory.
 Next: can ZGC run with a smaller heap, so 12-16 GB PCs get it too?
 
+ZGC does not need 4.3 GB: with `SoftMaxHeapSize=1280m` it ran at 2.76 GB (G1: 2.32 GB) and kept the gain
+(avg 842 vs 812, 1% 310 vs 255, 0.1% 228 vs 86, worst frame 5.9 ms). Limited to 4 CPU threads it still won
+(0.1% 114/159 vs 79/92, avg +7 %, RSS +0.39 GB). Launcher change: soft target 1.28 GB plus 6 MB per mod, and ZGC from
+12 GB PCs with 4+ threads and enough free memory (before: 15 GB+).
+
 A custom collector is not realistic: collectors live inside the JVM (C++), we would have to ship and maintain our own
 Java builds, and ZGC/Shenandoah already pause under 1 ms.
 
