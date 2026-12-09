@@ -118,7 +118,8 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     w.busy(ui, true);
     w.say(ui, "Checking your mods...");
     w.show(ui, false, true);
-    let (games, updater, tour) = (app.games.clone(), app.updater.clone(), app.tour);
+    // an unattended dev launch (velo.autoLaunch) has nobody to answer a check dialog: it waited on one forever
+    let (games, updater, tour) = (app.games.clone(), app.updater.clone(), app.tour || velo_system::flags::get("velo.autoLaunch").is_some());
     let check = instance.clone();
     widgets::background(
         ui,
@@ -172,7 +173,7 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
 
 fn continue_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets) {
     // known server with mod rules: a heads-up about mods it doesn't allow - never a block
-    if let (Some(address), false) = (server.as_deref(), app.tour) {
+    if let (Some(address), false) = (server.as_deref(), app.tour || velo_system::flags::get("velo.autoLaunch").is_some()) {
         use velo_core::data::server_profiles;
         if let Some(rules) = server_profiles::for_address(&app.env, Some(address)) {
             if !server_profiles::hidden(&app.env, &rules.id) {
