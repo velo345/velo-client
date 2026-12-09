@@ -28,6 +28,8 @@ pub struct Plan {
     pub reasons: Vec<String>,
     pub warning: Option<String>,
     pub relaxed_heap: bool,
+    /// ZGC's `SoftMaxHeapSize`: what it aims to stay under (it still grows to `max_mb` when the game needs it).
+    pub soft_mb: i64,
     /// What [`reserve_up_front`] decided (Rust only); `NotChecked` until it runs.
     pub reserve: Reserve,
 }
@@ -104,6 +106,15 @@ pub fn is_legacy_default(instance: &Instance) -> bool {
     instance.ram_max_mb == Some(4096) && instance.ram_min_mb.is_none_or(|m| m == 4096)
 }
 
+/// What ZGC costs on top of G1 once it has a soft target, with some margin.
+const ZGC_EXTRA_MB: i64 = 768;
+
+/// The heap ZGC aims to stay under: 1.28 GB covers a normal profile (about 600 MB live at a server spawn), big modpacks
+/// get more, never above 80 % of the maximum.
+fn soft_heap_mb(max_mb: i64, mods: i64) -> i64 {
+    (1024 + 6 * mods).max(1280).min((max_mb as f64 * 0.8) as i64)
+}
+
 pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Machine) -> Plan {
     let Machine { total_mb: total, available_mb: available } = pc;
     let mut reasons = Vec::new();
@@ -150,8 +161,15 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
         GcMode::Zgc => Gc::Zgc,
         GcMode::G1 => Gc::G1,
         GcMode::Auto => {
-            let zgc_extra = (max_mb as f64 * 0.45 + 0.5).floor() as i64;
-            let roomy = total >= 15_000 && (available <= 0 || available - overhead - SAFETY_MB - max_mb - zgc_extra >= 0);
+            // Measured 2026-12-09 (26.2 spawn): with a soft heap target ZGC costs ~0.4 GB over G1 (not 1.8 GB without
+            // one) and about doubles the 0.1% low frame rate, also with only 4 CPU threads - so 12 GB PCs get it too.
+            let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let roomy = threads >= 4
+                && if available > 0 {
+                    total >= 11_000 && available - overhead - SAFETY_MB - max_mb - ZGC_EXTRA_MB >= 0
+                } else {
+                    total >= 15_000 // free memory unknown: only the bigger PCs
+                };
             if roomy {
                 reasons.push("ZGC: smoother frames, enough free memory for it".to_string());
                 Gc::Zgc
@@ -165,7 +183,8 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
     if relaxed_heap {
         reasons.push("Fewer garbage collections: enough free memory for a roomier heap".to_string());
     }
-    Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap, reserve: Reserve::NotChecked }
+    let mods = instance.and_then(|i| i.id.as_deref()).map_or(0, |id| count_jars(&env.mods_dir(id)));
+    Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap, soft_mb: soft_heap_mb(max_mb, mods), reserve: Reserve::NotChecked }
 }
 
 // ---- reserve memory up front (Rust only, owner 2026-12-01; not in Java's MemoryPlanner) ----
@@ -419,7 +438,7 @@ pub fn jvm_args(plan: &Plan, java_feature: u32) -> Vec<String> {
         if (21..=22).contains(&java_feature) {
             add("-XX:+ZGenerational");
         }
-        add(&format!("-XX:SoftMaxHeapSize={}m", (plan.max_mb as f64 * 0.8) as i64));
+        add(&format!("-XX:SoftMaxHeapSize={}m", plan.soft_mb));
     } else {
         let big = plan.max_mb >= 8192;
         add("-XX:+UseG1GC");
@@ -546,6 +565,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn zgc_soft_target_grows_with_the_mods_and_stays_under_the_maximum() {
+        assert_eq!(soft_heap_mb(3072, 20), 1280);
+        assert_eq!(soft_heap_mb(6144, 150), 1924);
+        assert_eq!(soft_heap_mb(1536, 200), 1228);
+    }
+
+    #[test]
     fn java_style_rounding() {
         assert_eq!(fixed(4.25, 1), "4.3");
         assert_eq!(fixed(15.5, 0), "16");
@@ -625,7 +651,7 @@ mod tests {
 
     #[test]
     fn reserve_on_a_plan() {
-        let mut plan = Plan { max_mb: 4096, min_mb: 1365, gc: Gc::G1, automatic: false, reasons: vec![], warning: None, relaxed_heap: true, reserve: Reserve::NotChecked };
+        let mut plan = Plan { max_mb: 4096, min_mb: 1365, gc: Gc::G1, automatic: false, reasons: vec![], warning: None, relaxed_heap: true, soft_mb: 3276, reserve: Reserve::NotChecked };
         let pc = Machine { total_mb: 15_800, available_mb: 10_000 };
         let custom = Instance { extra_jvm_args: Some("-Xms1g -Dfoo=bar".into()), ..Default::default() };
         reserve_up_front(&mut plan, pc, 1600, &custom, &[], 0);
