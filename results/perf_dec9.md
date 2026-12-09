@@ -83,6 +83,18 @@ Java builds, and ZGC/Shenandoah already pause under 1 ms.
 Render thread there: CPU entity models 13 % ("GPU entities off: mod essential renders entities itself"), text 17 %,
 queue sort/upload 10 %, entity submit 10 %, items 10 %. GPU 40-55 %: CPU-bound.
 
+## GPU entities were off for half of all players
+
+Mod lists of 399 installs: 49 % have a mod that switched Velo's GPU entity path off (Iris 28 %, Entity Texture
+Features 20 %, Entity Model Features 18 %, Essential 15 %, 3D Skin Layers 15 %, Not Enough Animations 13 %).
+
+| fix | measured (spawn scene) | commit |
+|---|---|---|
+| Essential: only its per-part emote transform needs the normal path (checked per part) | 26.2 VK standing 496/503 -> 717/740 (+46 %), 1% 182/193 -> 241/240; 1.21.11 GL 309/315 -> 371/357 | f9536d8d, 2cc568fb |
+| Iris installed, no shader pack: its one hook only matters with a pack, and a pack already switches the path off | see below | 2cc568fb |
+
+On 1.21.11 Essential still forces OpenGL (it draws its UI with raw GL and would crash on Vulkan).
+
 ## Found on the way: new 26.2 profiles get a mod pair that does not start
 
 Sodium 0.9.4 (released 2026-12-08) declares BetterBlockEntities <=1.3.9 broken; 1.3.9 is the newest for 26.2. The
