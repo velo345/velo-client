@@ -81,19 +81,28 @@ $$(".reveal").forEach((n) => (n.getBoundingClientRect().top < innerHeight ? n.cl
 	for (const ev of ["keydown", "pointerdown", "touchstart"]) addEventListener(ev, stop, { passive: true });
 })();
 
-// ── On-this-page tabs: the section in view is marked ──
+// ── On-this-page tabs: marked is the last section whose top has passed under the tab bar. A jump from a tab puts the
+// section there (scroll-padding-top), so the clicked one is marked - not the one that ends right above it. ──
 {
 	const links = $$("[data-subnav] a");
-	const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
-	const seen = new Map();
-	const spy = new IntersectionObserver((es) => {
-		es.forEach((e) => seen.set(e.target.id, e.isIntersecting));
-		const id = [...byId.keys()].find((k) => seen.get(k));
-		const on = byId.get(id);
+	const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1)));
+	let current = null, queued = false;
+	const mark = () => {
+		queued = false;
+		const line = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 140) + 40;
+		let at = -1;
+		sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top <= line) at = i; });
+		// the last section may be too short to reach the bar: at the end of the page it is the one
+		if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) at = links.length - 1;
+		const on = links[at] || null;
+		if (on === current) return;
+		current = on;
 		links.forEach((a) => a.classList.toggle("on", a === on));
 		if (on) on.parentElement.scrollTo({ left: on.offsetLeft - 40, behavior: reduce ? "auto" : "smooth" });
-	}, { rootMargin: "-140px 0px -55% 0px" });
-	byId.forEach((a, id) => { const s = document.getElementById(id); if (s) spy.observe(s); });
+	};
+	addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(mark); } }, { passive: true });
+	addEventListener("resize", mark);
+	mark();
 }
 
 // ── Copy ──
