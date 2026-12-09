@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
-RED, BLUE, GOLD = "#ff1f3d", "#2f7dff", "#ffc23d"
+RED, BLUE, GOLD = "#e0142e", "#2f7dff", "#ffc23d"
 
 s = math.tan(math.radians(30))
 COS, SIN = math.cos(math.radians(30)), 0.5
