@@ -226,7 +226,9 @@ public final class GpuModelMeshes {
 	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
 	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.",
 			// handled below: a part carrying its extra transform sends the model to vanilla's path
-			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart"};
+			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
+			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
 
 	// Essential's only change to how a model is walked: an extra matrix per part (emotes), applied at the end of
 	// translateAndRotate - which walk() does itself. Its other hooks pose parts or add layers, and those arrive here like
@@ -1407,13 +1409,41 @@ public final class GpuModelMeshes {
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
 	// Mixins on the model classes that are known to keep vanilla's semantics (same cubes, same walk).
-	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium."};
+	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.",
+			// handled below: a part carrying its extra transform sends the model to vanilla's path
+			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
+			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+
+	// Essential's only change to the model walk: an extra matrix per part (emotes). See the 26.2 block.
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+
+	private static java.lang.invoke.MethodHandle essentialExtra() {
+		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+			return null;
+		}
+		try {
+			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod("getExtra");
+			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
+					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.geom.ModelPart.class));
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	private static boolean posedByEssential(net.minecraft.client.model.geom.ModelPart part) {
+		try {
+			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+		} catch (Throwable t) {
+			return true;
+		}
+	}
 
 	private static String gate() {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -1570,6 +1600,10 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
+		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
+			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+			enter = false;
+		}
 		int o = base + my * 12;
 		if (my >= walkLimit) {
 			mirrored = true; // more parts than the mesh holds: let vanilla draw it
@@ -2589,13 +2623,41 @@ public final class GpuModelMeshes {
 	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
-	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium."};
+	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.",
+			// handled below: a part carrying its extra transform sends the model to vanilla's path
+			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
+			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+
+	// Essential's only change to the model walk: an extra matrix per part (emotes). See the 26.2 block.
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+
+	private static java.lang.invoke.MethodHandle essentialExtra() {
+		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+			return null;
+		}
+		try {
+			var method = net.minecraft.client.model.ModelPart.class.getMethod("getExtra");
+			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
+					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.ModelPart.class));
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	private static boolean posedByEssential(net.minecraft.client.model.ModelPart part) {
+		try {
+			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+		} catch (Throwable t) {
+			return true;
+		}
+	}
 
 	private static String gate() {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -2732,6 +2794,10 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
+		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
+			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+			enter = false;
+		}
 		int o = base + my * 12;
 		if (my >= walkLimit) {
 			mirrored = true;
@@ -3672,13 +3738,41 @@ public final class GpuModelMeshes {
 	private static final String[] MODS = {"oculus", "entity_model_features", "entity_texture_features", "notenoughanimations",
 			"figura", "essential", "skinlayers3d", "player-animator", "playeranimator", "bendy-lib", "emotecraft", "optifabric", "physicsmod",
 			"customplayermodels", "cpm", "fabric_animations", "mobends", "first-person-model", "firstperson", "realcamera", "vulkanmod"};
-	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium."};
+	private static final String[] SAFE_MIXINS = {"net.veloclient.", "net.caffeinemc.mods.sodium.",
+			// handled below: a part carrying its extra transform sends the model to vanilla's path
+			"gg.essential.mixins.transformers.client.model.geom.Mixin_ExtraTransform_ModelPart",
+			// only tells Iris which entity is being drawn - for a shader pack, and with one on nothing is recorded here
+			"net.irisshaders.iris.mixin.entity_render_context.MixinModelFeatureRenderer"};
+
+	// Essential's only change to the model walk: an extra matrix per part (emotes). See the 26.2 block.
+	private static final java.lang.invoke.MethodHandle ESSENTIAL_EXTRA = essentialExtra();
+
+	private static java.lang.invoke.MethodHandle essentialExtra() {
+		if (Boolean.getBoolean("velo.noGpuEntitiesEssential") || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("essential")) {
+			return null;
+		}
+		try {
+			var method = net.minecraft.client.model.geom.ModelPart.class.getMethod("getExtra");
+			return java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
+					.asType(java.lang.invoke.MethodType.methodType(Object.class, net.minecraft.client.model.geom.ModelPart.class));
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	private static boolean posedByEssential(net.minecraft.client.model.geom.ModelPart part) {
+		try {
+			return (Object) ESSENTIAL_EXTRA.invokeExact(part) != null;
+		} catch (Throwable t) {
+			return true;
+		}
+	}
 
 	private static String gate() {
 		try {
 			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
 			for (String mod : MODS) {
-				if (loader.isModLoaded(mod)) {
+				if (loader.isModLoaded(mod) && !(mod.equals("essential") && ESSENTIAL_EXTRA != null)) {
 					return "mod " + mod + " renders entities itself";
 				}
 			}
@@ -3814,6 +3908,10 @@ public final class GpuModelMeshes {
 		var children = access.velo$children();
 		int my = index++;
 		boolean enter = parentEntered && part.visible && (!cubes.isEmpty() || !children.isEmpty());
+		if (enter && ESSENTIAL_EXTRA != null && posedByEssential(part)) {
+			mirrored = true; // an emote pose only vanilla's walk applies: this model goes vanilla's way
+			enter = false;
+		}
 		int o = base + my * 12;
 		if (my >= walkLimit) {
 			mirrored = true;
