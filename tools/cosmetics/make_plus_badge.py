@@ -4,7 +4,7 @@
 the tab list)."""
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "src/client/resources/assets/velo-client/textures/font/badge_plus_glyph.png"
@@ -15,19 +15,20 @@ def main():
     big = Image.new("RGBA", (192 * 4, 128 * 4), (0, 0, 0, 0))
     d = ImageDraw.Draw(big)
     cx, cy, arm, thick = 160 * 4, 64 * 4, 24 * 4, 15 * 4
-    for outline, colour, grow in (((70, 6, 12, 255), None, 5 * 4), (None, (255, 45, 60, 255), 0)):
-        fill = outline or colour
-        d.rounded_rectangle([cx - arm - grow, cy - thick / 2 - grow, cx + arm + grow, cy + thick / 2 + grow], radius=6 * 4, fill=fill)
-        d.rounded_rectangle([cx - thick / 2 - grow, cy - arm - grow, cx + thick / 2 + grow, cy + arm + grow], radius=6 * 4, fill=fill)
-    # A lighter top edge on the red.
-    d.rounded_rectangle([cx - arm + 3 * 4, cy - thick / 2 + 2 * 4, cx + arm - 3 * 4, cy - 2 * 4], radius=4 * 4, fill=(255, 130, 140, 255))
+    # flat, like the mark: every bar split down its middle, one half lit and one shaded
+    d.rectangle([cx - arm, cy - thick / 2, cx + arm, cy + thick / 2], fill=(198, 15, 42, 255))
+    d.rectangle([cx - thick / 2, cy - arm, cx + thick / 2, cy + arm], fill=(198, 15, 42, 255))
+    d.rectangle([cx - arm, cy - thick / 2, cx + arm, cy], fill=(238, 36, 62, 255))
+    d.rectangle([cx - thick / 2, cy - arm, cx, cy + arm], fill=(238, 36, 62, 255))
     plus = big.resize((192, 128), Image.LANCZOS)
     out = Image.new("RGBA", (192, 128), (0, 0, 0, 0))
     out.alpha_composite(plus)
     out.alpha_composite(logo, (0, 0))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     out.save(OUT, optimize=True)
-    print("wrote", OUT.relative_to(ROOT))
+    out.save(ROOT / "launcher/src/main/resources/net/veloclient/launcher/images/velo-plus-badge.png", optimize=True)
+    out.resize((48, 32), Image.LANCZOS).save(ROOT / "legacy/src/main/resources/assets/velo-client/textures/gui/badge_plus.png", optimize=True)
+    print("wrote", OUT.relative_to(ROOT), "and the launcher and 1.8.9 copies")
 
 
 if __name__ == "__main__":

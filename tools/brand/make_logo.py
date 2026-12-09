@@ -148,6 +148,9 @@ RED_FILES = [
     "velo-site/assets/logo.png", "velo-site/assets/logo-112.webp", "velo-site/assets/logo-72.webp",
     "velo-site/assets/favicon.png", "velo-site/assets/favicon-32.png", "velo-site/assets/apple-touch-icon.png",
     "velo-site/assets/icon-192.png", "velo-site/assets/icon-512.png",
+    "panel/src/main/resources/web/icon-maskable.png", "staff-site/icon-maskable.png",
+    "src/client/resources/assets/velo-client/textures/font/badge_glyph.png",
+    "legacy/src/main/resources/assets/velo-client/textures/gui/badge.png",
     "dev-site/logo.png", "dev-site/logo-72.webp", "dev-site/favicon.png",
     "panel/src/main/resources/web/logo.png", "panel/src/main/resources/web/favicon.png",
     "panel/src/main/resources/web/apple-touch-icon.png", "panel/src/main/resources/web/icon-192.png",
@@ -171,6 +174,7 @@ def main():
         frames[-1].save(ROOT / (name + ".ico"), sizes=[(n, n) for n in ICO_SIZES], append_images=frames[:-1])
         standard(1024, color).save(ROOT / (name + ".icns"))
         print(name + ".ico / .icns")
+    (ROOT / "velo-site/assets/icon-maskable.png").write_bytes((ROOT / "staff-site/icon-maskable.png").read_bytes())
     favicon = [standard(n, RED) for n in (16, 32, 48)]
     favicon[-1].save(ROOT / "velo-site/assets/favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)], append_images=favicon[:-1])
     print("velo-site/assets/favicon.ico")
