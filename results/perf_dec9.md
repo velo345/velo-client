@@ -1,0 +1,76 @@
+# Performance push, 2026-12-09
+
+Brief: measured review of the biggest costs, then optimise them hard (all versions, Vulkan and OpenGL), lows and
+stutter first, in-game RAM too, LuckySMP-like spawns in focus. At the end compare against the clients on the website
+(Lunar, Fast Client, NoRisk). Nothing is pushed or released.
+
+## What players actually run (anonymous perf reports, 433 installs, 1029 reports)
+
+| version / API | installs | median FPS |
+|---|---|---|
+| 1.21.11 OpenGL | 199 | 134 |
+| 26.2 OpenGL | 83 | 150 |
+| 26.3 OpenGL | 80 | 160 |
+| 26.2 Vulkan | 32 | 638 |
+| 26.3 Vulkan | 26 | 450 |
+| 1.21.1 OpenGL | 15 | 377 |
+| 1.21.11 Vulkan | 14 | 136 |
+| 1.21.10 OpenGL | 10 | 354 |
+| 26.1 OpenGL | 9 | 184 |
+
+- 88 % Windows. GPUs: 44 % dedicated, 30 % integrated, 24 % unrecognised names. 25 % have 4 cores or fewer, 27 % 8 GB
+  RAM or less. Median render distance 12, median 127 loaded mods.
+- Median FPS: dedicated 264 (a quarter below 126), integrated 81 (a quarter below 56).
+- Medians are uncontrolled (different PCs, servers, settings): they rank where players are, they are not an A/B.
+- The Vulkan defaults for 26.2/26.3/1.21.11 (0ee88b6e, 80fa6003) are in merge-dec1 but not released yet.
+- Released builds send no 1 % lows and no cost breakdown yet, so the review below comes from local rigs.
+
+## Review (measured on this PC)
+
+Rig: `~/.cache/velo-bench/dec9` (spawn replica: 60 players, 120 mobs, 70 holograms, 225 block displays, particles),
+1920x1080, RD16, RTX 3060, Linux. Run-to-run noise is about ±8 % on averages and lows.
+
+Baseline (HEAD before tonight):
+
+| setup | standing avg / 1% / 0.1% | flying avg / 1% / 0.1% |
+|---|---|---|
+| 26.2 Vulkan | 775 / 241 / 105 | 1901 / 335 / 143 |
+| 26.2 OpenGL | 464 / 184 / 93 | 1249 / 246 / 116 |
+| 1.21.11 Vulkan | 662 / 223 / 106 | 1883 / 326 / 147 |
+| 1.21.11 OpenGL | 482 / 173 / 90 | 1326 / 232 / 114 |
+
+Render thread while standing (26.2 Vulkan): entities ~41 % (submit 12, state extraction 12, GPU path 11,
+visibility 6), text 13 %, block displays 9 %, particles 7 %, items 7 %, HUD 4 %. GPU at ~50 %: CPU-bound.
+
+Allocation (26.2 Vulkan): 508 MB/s, 93 % on the render thread. Biggest sources: render states made new every frame,
+pose copies, mixin callback objects (our glyph hook: one per letter), Fabric's per-draw mesh copy.
+
+## Changes
+
+| change | versions | result | commit | default |
+|---|---|---|---|---|
+| Pose copies recycled; glyph hook no longer makes a CallbackInfo per letter | 1.21.10+ (glyphs 26.x) | allocation 508 -> 363 MB/s, picture identical | 741f7cd1 | on |
+| Display render states reused; cached block mesh frozen once; multi-core prep hook allocation-free | 26.1+ | 363 -> 310 MB/s, picture identical | c33048a7 | on |
+
+Three alternating pairs, 26.2 Vulkan, first two fixes against baseline (standing): avg 823 -> 850, 1% 246 -> 261,
+0.1% 115 -> 121. Inside the noise: less garbage alone barely moves the lows, because G1 just collects less often with
+longer pauses (17 -> 14 collections per 25 s of play, same ~126 ms of total pause).
+
+### Garbage collector (26.2 Vulkan, same jar, standing, two runs each)
+
+| collector | avg | 1% low | 0.1% low | worst frame | game RSS |
+|---|---|---|---|---|---|
+| G1 (current for most PCs) | 823 / 835 | 252 / 268 | 101 / 127 | 26 / 10 ms | 2.3-2.7 GB |
+| ZGC | 882 / 891 | 321 / 342 | 229 / 258 | 6.5 / 4.8 ms | 4.3 GB |
+| Shenandoah generational | 796 / 835 | 301 / 309 | 221 / 223 | 5.3 / 6.0 ms | 4.3 GB |
+
+ZGC doubles the 0.1% lows for ~1.8 GB more RAM. The launcher already picks it on 15 GB+ PCs with free memory.
+Next: can ZGC run with a smaller heap, so 12-16 GB PCs get it too?
+
+A custom collector is not realistic: collectors live inside the JVM (C++), we would have to ship and maintain our own
+Java builds, and ZGC/Shenandoah already pause under 1 ms.
+
+## Tried and dropped
+
+- Reusing the uniform matrices in the GPU item draw: the uniform writer may compare against objects it was handed
+  before, so mutating them risks wrong transforms; ~1 % to gain.
