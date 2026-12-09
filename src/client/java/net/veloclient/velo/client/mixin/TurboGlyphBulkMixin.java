@@ -118,15 +118,24 @@ public abstract class TurboGlyphBulkMixin {
 		return velo$lastLayout;
 	}
 
+	// Kept tiny on purpose: only an inlined handler lets the JVM drop the CallbackInfo. With the writing in here one was
+	// made for every letter on screen - 5 % of all garbage on a spawn with holograms (2026-12-09).
 	@Inject(method = "render(Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/vertex/VertexConsumer;IZ)V", at = @At("HEAD"), cancellable = true)
 	private void velo$bulk(org.joml.Matrix4fc pose, com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, boolean flat, CallbackInfo ci) {
+		if (velo$write(pose, buffer, light, flat)) {
+			ci.cancel();
+		}
+	}
+
+	@Unique
+	private boolean velo$write(org.joml.Matrix4fc pose, com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, boolean flat) {
 		if (velo$OFF || velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase || !(buffer instanceof com.mojang.blaze3d.vertex.BufferBuilder builder)
 				|| !(buffer instanceof net.veloclient.velo.client.util.BulkVertexSink sink)) {
-			return;
+			return false;
 		}
 		int[] layout = velo$layout(((TurboGlyphFormatAccessor) builder).velo$format());
 		if (layout.length == 0) {
-			return;
+			return false;
 		}
 		boolean bold = style.isBold();
 		boolean italic = style.isItalic();
@@ -134,7 +143,7 @@ public abstract class TurboGlyphBulkMixin {
 		int quads = (bold ? 2 : 1) * (shadow ? 2 : 1);
 		long p = sink.velo$reserveRawVertices(quads * 4);
 		if (p == -1L) {
-			return;
+			return false;
 		}
 		TurboGlyphInfoAccessor g = (TurboGlyphInfoAccessor) glyph;
 		float zFighter = flat ? 0f : 0.001f;
@@ -154,7 +163,7 @@ public abstract class TurboGlyphBulkMixin {
 			p += stride;
 			velo$quad(p, layout, pose, g, italic, x + boldOffset, y, depth + zFighter, color, true, light);
 		}
-		ci.cancel();
+		return true;
 	}
 
 	@Unique
@@ -274,15 +283,24 @@ public abstract class TurboGlyphBulkMixin {
 		return velo$lastLayout;
 	}
 
+	// Kept tiny on purpose: only an inlined handler lets the JVM drop the CallbackInfo. With the writing in here one was
+	// made for every letter on screen - 5 % of all garbage on a spawn with holograms (2026-12-09).
 	@Inject(method = "render(Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/vertex/VertexConsumer;IZ)V", at = @At("HEAD"), cancellable = true)
 	private void velo$bulk(org.joml.Matrix4fc pose, com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, boolean flat, CallbackInfo ci) {
+		if (velo$write(pose, buffer, light, flat)) {
+			ci.cancel();
+		}
+	}
+
+	@Unique
+	private boolean velo$write(org.joml.Matrix4fc pose, com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, boolean flat) {
 		if (velo$OFF || velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase || !(buffer instanceof com.mojang.blaze3d.vertex.BufferBuilder builder)
 				|| !(buffer instanceof net.veloclient.velo.client.util.BulkVertexSink sink)) {
-			return;
+			return false;
 		}
 		int[] layout = velo$layout(((TurboGlyphFormatAccessor) builder).velo$format());
 		if (layout.length == 0) {
-			return;
+			return false;
 		}
 		boolean bold = style.isBold();
 		boolean italic = style.isItalic();
@@ -290,7 +308,7 @@ public abstract class TurboGlyphBulkMixin {
 		int quads = (bold ? 2 : 1) * (shadow ? 2 : 1);
 		long p = sink.velo$reserveRawVertices(quads * 4);
 		if (p == -1L) {
-			return;
+			return false;
 		}
 		TurboGlyphInfoAccessor g = (TurboGlyphInfoAccessor) glyph;
 		float zFighter = flat ? 0f : 0.001f;
@@ -310,7 +328,7 @@ public abstract class TurboGlyphBulkMixin {
 			p += stride;
 			velo$quad(p, layout, pose, g, italic, x + boldOffset, y, depth + zFighter, color, true, light);
 		}
-		ci.cancel();
+		return true;
 	}
 
 	@Unique
@@ -430,15 +448,24 @@ public abstract class TurboGlyphBulkMixin {
 		return velo$lastLayout;
 	}
 
+	// Kept tiny on purpose: only an inlined handler lets the JVM drop the CallbackInfo. With the writing in here one was
+	// made for every letter on screen - 5 % of all garbage on a spawn with holograms (2026-12-09).
 	@Inject(method = "render(Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/vertex/VertexConsumer;IZ)V", at = @At("HEAD"), cancellable = true)
 	private void velo$bulk(org.joml.Matrix4fc pose, com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, boolean flat, CallbackInfo ci) {
+		if (velo$write(pose, buffer, light, flat)) {
+			ci.cancel();
+		}
+	}
+
+	@Unique
+	private boolean velo$write(org.joml.Matrix4fc pose, com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, boolean flat) {
 		if (velo$OFF || velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase || !(buffer instanceof com.mojang.blaze3d.vertex.BufferBuilder builder)
 				|| !(buffer instanceof net.veloclient.velo.client.util.BulkVertexSink sink)) {
-			return;
+			return false;
 		}
 		int[] layout = velo$layout(((TurboGlyphFormatAccessor) builder).velo$format());
 		if (layout.length == 0) {
-			return;
+			return false;
 		}
 		boolean bold = style.isBold();
 		boolean italic = style.isItalic();
@@ -446,7 +473,7 @@ public abstract class TurboGlyphBulkMixin {
 		int quads = (bold ? 2 : 1) * (shadow ? 2 : 1);
 		long p = sink.velo$reserveRawVertices(quads * 4);
 		if (p == -1L) {
-			return;
+			return false;
 		}
 		TurboGlyphInfoAccessor g = (TurboGlyphInfoAccessor) glyph;
 		float zFighter = flat ? 0f : 0.001f;
@@ -466,7 +493,7 @@ public abstract class TurboGlyphBulkMixin {
 			p += stride;
 			velo$quad(p, layout, pose, g, italic, x + boldOffset, y, depth + zFighter, color, true, light);
 		}
-		ci.cancel();
+		return true;
 	}
 
 	@Unique

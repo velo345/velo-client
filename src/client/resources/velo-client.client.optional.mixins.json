@@ -235,6 +235,8 @@
 		"TurboEntityBlockDisplayDrawMixin",
 		"TurboEntityBlockDisplayCaptureMixin",
 		"TurboEntityFrameMixin",
+		"TurboPoseCopyMixin",
+		"TurboPoseFrameMixin",
 		"TurboEntityPartAccessor",
 		"TurboEntityTypeAccessor",
 		"TurboEntityPhasesAccessor",
