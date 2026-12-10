@@ -20,7 +20,8 @@ import java.util.concurrent.locks.LockSupport;
  * CPU part of the next frame overlaps with the present.
  *
  * <p>Errors on the worker are rethrown on the render thread at the next hand-off or wait, so a lost device still
- * crashes the same way as in vanilla. Opt-in with {@code -Dvelo.threadedPresent=true}: on a GPU-bound bench it changed
+ * crashes the same way as in vanilla. Stays off with a separate motion blur mod installed
+ * ({@link net.veloclient.velo.client.util.ExternalMotionBlur}). Opt-in with {@code -Dvelo.threadedPresent=true}: on a GPU-bound bench it changed
  * nothing (the render thread then just waits for the GPU elsewhere); it can only help when the CPU is the limit.
  */
 public final class ThreadedPresent {
@@ -75,7 +76,8 @@ public final class ThreadedPresent {
 	 * setups even with VSync off) and macOS keep vanilla's path.
 	 */
 	public static boolean eligible() {
-		return immediate && PerformanceBoostModule.turbo && DecoupledPresent.active();
+		return immediate && PerformanceBoostModule.turbo && DecoupledPresent.active()
+				&& net.veloclient.velo.client.util.ExternalMotionBlur.NAME == null;
 	}
 
 	/** Called at the start of every frame (before its acquire). */
