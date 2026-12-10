@@ -17,7 +17,7 @@
     "version": "1.6.3",
     "channel": "Release",
     "launcherExe": "Velo-Client-Setup-1.6.3.exe",
-    "installerExe": "Velo-Client-Setup-1.6.2.exe",
+    "installerExe": "Velo-Client-Setup-1.6.3.exe",
     "launcherDeb": "velo-client-launcher_1.6.3_amd64.deb",
     "launcherTar": "velo-client-launcher-1.6.3-linux-x64.tar.gz",
     "launcherTarRun": "./velo-client-launcher/velo-launcher",

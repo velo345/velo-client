@@ -142,6 +142,7 @@ if mode == "native":
 else:
     r["launcherExe"] = f"Velo.Client.Launcher-{v}.exe"
     r["launcherTarRun"] = './"Velo Client Launcher/bin/Velo Client Launcher"'
+r["installerExe"] = f"Velo-Client-Setup-{v}.exe"   # the website's big Windows button
 r["launcherDeb"] = f"velo-client-launcher_{v}_amd64.deb"
 r["launcherTar"] = f"velo-client-launcher-{v}-linux-x64.tar.gz"
 r["launcherDmgArm"] = f"velo-client-launcher-{v}-macos-arm64.dmg"
