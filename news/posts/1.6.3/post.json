@@ -1,0 +1,80 @@
+{
+ "title": "Velo Client 1.6.3: a new launcher",
+ "summary": "A brand-new, much faster launcher, turn mods on and off while you play, Velo's own Vulkan renderer and more FPS.",
+ "tag": "Update",
+ "version": "1.6.3",
+ "accent": "#ff3b44",
+ "pinned": true,
+ "cover": "file:images/cover.jpg",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "**Velo Client 1.6.3** is the biggest update so far: a new launcher, live mod switching and a lot more FPS."
+  },
+  {
+   "type": "heading",
+   "text": "A brand-new launcher"
+  },
+  {
+   "type": "list",
+   "items": [
+    "Rebuilt from the ground up: it starts faster and uses far less memory",
+    "**Your launcher switches over by itself** - profiles, worlds, settings and account stay",
+    "New profile page, one clean settings window per profile, and a page for every mod, pack, shader and modpack",
+    "Several modpacks can share one profile",
+    "Optional game sandbox per profile (off by default)"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Turn mods on and off while you play"
+  },
+  {
+   "type": "list",
+   "items": [
+    "New Mods page with **LiveSwitch by urivo**: switch mods without restarting",
+    "Add mods from Modrinth right in the game",
+    "Clear marks show what switches instantly and what needs a restart"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Faster"
+  },
+  {
+   "type": "list",
+   "items": [
+    "1.21.11 runs on **Velo's own Vulkan renderer**; 26.2 and 26.3 use Vulkan on dedicated graphics cards",
+    "Particles, held items and entities are drawn on the graphics card, hidden terrain is left out",
+    "Faster resource pack loading",
+    "Your video settings are no longer overwritten at game start"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "New in game"
+  },
+  {
+   "type": "list",
+   "items": [
+    "Inventory Size, crosshair placement indicator, Skybox Maker",
+    "Rebuilt Opponent Armor preview; module previews show your player again",
+    "Voice chat settings and a cleaner microphone",
+    "Shield skins, headbands, hand and foot effects, new wings, cloaks, emotes, pets and auras",
+    "A subtle glow under your cursor in the Velo menu"
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Fixed"
+  },
+  {
+   "type": "list",
+   "items": [
+    "Crash with the Natural Motion Blur mod on Vulkan",
+    "Velo Doctor installs missing libraries from the right project",
+    "Doctor findings and the sign-in window no longer cut off text and buttons"
+   ]
+  }
+ ]
+}
