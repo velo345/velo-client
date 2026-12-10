@@ -52,13 +52,13 @@ pub fn adopt(own: &Path, shared: &Path) {
         if !entry.path().join("instance.json").is_file() {
             continue;
         }
-        if copies.contains(&id) {
-            if target.is_dir() {
-                complete &= merge_copy(own, &entry.path(), &target, imported);
-            }
+        let copied = copies.contains(&id);
+        if target.is_dir() {
+            // the same profile in both (a copy, or a built-in one each launcher made itself): only the Tester's extras
+            complete &= merge_copy(own, &entry.path(), &target, if copied { imported } else { 0 });
             continue;
         }
-        if target.exists() {
+        if copied || target.exists() {
             continue;
         }
         // a rename: instant, worlds included, and never half done
@@ -198,6 +198,10 @@ mod tests {
         world(&original, "untouched", 100);
         world(&copy, "untouched", 100);
         world(&copy, "deleted-in-normal", 100);
+        // the same id in both without being a copy: every world the Tester played in it is its own
+        put(&own, "instances/built-in/instance.json", "tester");
+        put(&shared, "instances/built-in/instance.json", "normal");
+        world(&own.join("instances/built-in"), "mine", 100);
 
         adopt(&own, &shared);
 
@@ -209,6 +213,8 @@ mod tests {
         assert!(original.join("saves/made-in-tester/level.dat").is_file());
         assert!(!original.join("saves/untouched (Tester)").exists());
         assert!(!original.join("saves/deleted-in-normal").exists());
+        assert!(shared.join("instances/built-in/saves/mine/level.dat").is_file());
+        assert_eq!(fs::read_to_string(shared.join("instances/built-in/instance.json")).unwrap(), "normal");
         fs::remove_dir_all(&base).unwrap();
     }
 
