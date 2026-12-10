@@ -13,8 +13,10 @@ use std::path::{Path, PathBuf};
 pub const JAR: &str = "liveswitch-velo.jar";
 
 /// Defaults for a profile that has no LiveSwitch settings yet. Velo has its own buttons, and the launcher writes jars into
-/// `mods/` itself, which must not get loaded into a running game on their own.
-const DEFAULT_CONFIG: &str = "{\n  \"menuButton\": false,\n  \"autoLoadNewMods\": false\n}\n";
+/// `mods/` itself, which must not get loaded into a running game on their own. `standbyDisabledMods` (0.3.0) loads
+/// disabled mods at start so they can be switched on instantly - a disabled Lithium next to C2ME crashed the game that way.
+const DEFAULT_CONFIG: &str =
+    "{\n  \"menuButton\": false,\n  \"autoLoadNewMods\": false,\n  \"standbyDisabledMods\": false\n}\n";
 
 /// Puts LiveSwitch into the profile, or leaves it out. Never fails a launch.
 pub fn install(env: &Env, game_dir: &Path, mods_dir: &Path, version: &GameVersion) {
@@ -60,9 +62,22 @@ fn run(resources: &Path, game_dir: &Path, mods_dir: &Path, version: &str) -> Res
     if !config.exists() {
         std::fs::create_dir_all(game_dir.join("config"))?;
         std::fs::write(config, DEFAULT_CONFIG)?;
+    } else {
+        keep_disabled_mods_out(&config)?;
     }
     std::fs::create_dir_all(game_dir.join("config").join("velo-client"))?;
     std::fs::write(marker, "installed by Velo\n")?;
+    Ok(())
+}
+
+/// Settings from before LiveSwitch 0.3.0 get the new switch added; a value that is already there stays.
+fn keep_disabled_mods_out(config: &Path) -> Result<()> {
+    let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&std::fs::read(config)?) else { return Ok(()) };
+    let Some(settings) = json.as_object_mut() else { return Ok(()) };
+    if !settings.contains_key("standbyDisabledMods") {
+        settings.insert("standbyDisabledMods".into(), false.into());
+        std::fs::write(config, serde_json::to_string_pretty(&json)? + "\n")?;
+    }
     Ok(())
 }
 
@@ -139,7 +154,12 @@ mod tests {
         assert!(!mods.join(JAR).exists(), "no jar for that version");
         run(&res, &game, &mods, "1.21.11").unwrap();
         assert!(mods.join(JAR).exists());
-        assert!(std::fs::read_to_string(game.join("config/liveswitch.json")).unwrap().contains("menuButton"));
+        let config = game.join("config/liveswitch.json");
+        assert!(std::fs::read_to_string(&config).unwrap().contains("\"standbyDisabledMods\": false"));
+        std::fs::write(&config, "{\"menuButton\": true}").unwrap();
+        run(&res, &game, &mods, "1.21.11").unwrap();
+        let updated = std::fs::read_to_string(&config).unwrap();
+        assert!(updated.contains("\"menuButton\": true") && updated.contains("\"standbyDisabledMods\": false"), "{updated}");
         std::fs::remove_file(mods.join(JAR)).unwrap();
         run(&res, &game, &mods, "1.21.11").unwrap();
         assert!(!mods.join(JAR).exists(), "deleted by the player stays deleted");
