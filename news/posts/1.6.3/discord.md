@@ -26,7 +26,6 @@ The biggest update so far. It's a **required update**: open your launcher, it up
 - Inventory Size, crosshair placement indicator, Skybox Maker
 - Rebuilt Opponent Armor preview; module previews show your player again
 - Voice chat settings and a cleaner microphone
-- Shield skins, headbands, hand and foot effects, new wings, cloaks, emotes, pets and auras
 - A subtle glow under your cursor in the Velo menu
 
 **🛠️ Fixed**
@@ -35,3 +34,4 @@ The biggest update so far. It's a **required update**: open your launcher, it up
 - Doctor findings and the sign-in window no longer cut off text and buttons
 
 Update in the launcher or at https://velo-client.com ❤️
+-# Mac, fresh download: right-click the app > Open the first time.

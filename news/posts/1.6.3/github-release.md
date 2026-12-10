@@ -24,7 +24,6 @@ This update is required. The launcher switches to the new one by itself; your pr
 - Inventory Size, crosshair placement indicator, Skybox Maker
 - Rebuilt Opponent Armor preview; module previews show your player again
 - Voice chat settings and a cleaner microphone
-- Shield skins, headbands, hand and foot effects, new wings, cloaks, emotes, pets and auras
 - A subtle glow under your cursor in the Velo menu
 
 **Fixed**
