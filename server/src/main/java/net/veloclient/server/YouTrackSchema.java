@@ -16,7 +16,7 @@ import java.util.Map;
  * <li>BUG (bugs and crashes): State Open/In Progress/Testing Pending/Failed Testing/Resolved/Needs Info/Duplicate/Not an
  * issue, Type Launcher/Game/Website/Visual/Crash/Performance/Cosmetics &amp; Store/Updates, Source Manual/Launcher/In
  * Game/Crash Report/Discord/Tester Menu, Platform Windows/MacOS/Linux, Minecraft Version (text), Velo Version (build)</li>
- * <li>IDEA (suggestions): State Open/Confirmed/Paused/Denied/Implemented/Already Implemented/Duplicate/Not a Suggestion,
+ * <li>IDEA (suggestions): State Open/Confirmed/In Progress/Testing Pending/Paused/Denied/Implemented/Already Implemented/Duplicate/Not a Suggestion,
  * plus SuggestionType (region) and SuggestionSource next to the shared Velo fields</li>
  * <li>VELO (the old project, issues created before the switch): unchanged</li>
  * </ul>
@@ -38,10 +38,10 @@ final class YouTrackSchema {
 			"Duplicate", "Duplicate", "Won't Fix", "Not an issue");
 	private static final Map<String, String> BUG_STATE_BACK = Map.of("Open", "New", "In Progress", "In Progress", "Testing Pending", "Testing",
 			"Failed Testing", "In Progress", "Resolved", "Fixed", "Needs Info", "Needs Info", "Duplicate", "Duplicate", "Not an issue", "Won't Fix");
-	private static final Map<String, String> IDEA_STATE = Map.of("New", "Open", "Confirmed", "Confirmed", "In Progress", "Confirmed",
-			"Testing", "Implemented", "Fixed", "Implemented", "Verified", "Implemented", "Needs Info", "Open", "Can't Reproduce", "Denied",
+	private static final Map<String, String> IDEA_STATE = Map.of("New", "Open", "Confirmed", "Confirmed", "In Progress", "In Progress",
+			"Testing", "Testing Pending", "Fixed", "Implemented", "Verified", "Implemented", "Needs Info", "Open", "Can't Reproduce", "Denied",
 			"Duplicate", "Duplicate", "Won't Fix", "Denied");
-	private static final Map<String, String> IDEA_STATE_BACK = Map.of("Open", "New", "Confirmed", "Confirmed", "Paused", "Confirmed",
+	private static final Map<String, String> IDEA_STATE_BACK = Map.of("Open", "New", "Confirmed", "Confirmed", "In Progress", "In Progress", "Testing Pending", "Testing", "Paused", "Confirmed",
 			"Denied", "Won't Fix", "Implemented", "Fixed", "Already Implemented", "Duplicate", "Duplicate", "Duplicate", "Not a Suggestion", "Won't Fix");
 
 	/** A Velo-scheme state as the project names it. */
