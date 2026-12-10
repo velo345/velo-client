@@ -1295,7 +1295,8 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
                 min_width: MIN_WIDTH,
                 min_height: MIN_HEIGHT,
                 icon: res::bytes(logo).map(|b| Arc::new(b.to_vec())),
-                app_id: "velo-client-launcher".into(),
+                // Linux taskbars group windows by this: it names the package's own .desktop file
+                app_id: if app.env.dev { "velo-client-tester" } else { "velo-client-launcher" }.into(),
                 placement: Some(Arc::new(move |screens: &[Bounds]| {
                     window_placement::restore(&config, screens, 1500.0, 940.0, MIN_WIDTH, MIN_HEIGHT)
                 })),

@@ -25,7 +25,7 @@ const GRAPHICS_LIBS: [&str; 18] = [
 static PENDING: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn logs(env: &Env) -> PathBuf {
-    env.root.join("logs")
+    env.app_dir().join("logs")
 }
 
 fn seen_file(env: &Env) -> PathBuf {

@@ -62,7 +62,7 @@ pub fn capes(env: &Env) -> PathBuf {
 }
 
 pub fn logs(env: &Env) -> PathBuf {
-    env.root.join("logs")
+    env.app_dir().join("logs")
 }
 
 pub fn manifest_file(env: &Env) -> PathBuf {
@@ -74,23 +74,6 @@ pub fn ensure_directories(env: &Env) -> io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     Ok(())
-}
-
-/// The dev launcher starts signed in: the first time, it takes a copy of the real launcher's account file.
-/// Java does this when the paths are first resolved; the app calls it once at start-up (dev builds, not Windows).
-pub fn copy_account_once(env: &Env) {
-    if !env.dev || cfg!(windows) {
-        return;
-    }
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
-        return;
-    };
-    let account = env.config().join("account.json");
-    let real = home.join(".velo-client").join("config").join("account.json");
-    if !account.exists() && real.exists() {
-        // sign in by hand if this fails
-        let _ = std::fs::create_dir_all(env.config()).and_then(|_| std::fs::copy(&real, &account));
-    }
 }
 
 #[cfg(test)]

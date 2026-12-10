@@ -47,7 +47,7 @@ Icon=$pkg
 Terminal=false
 Categories=Game;
 Keywords=minecraft;velo;launcher;
-StartupWMClass=velo-launcher
+StartupWMClass=$pkg
 DESKTOP
 }
 

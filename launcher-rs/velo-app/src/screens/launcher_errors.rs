@@ -131,7 +131,7 @@ pub fn show_card(ui: &mut Ui, failure: Failure) {
 }
 
 fn log_tail(env: &velo_core::env::Env, count: usize) -> String {
-    match std::fs::read(env.root.join("logs").join("launcher.log")) {
+    match std::fs::read(env.app_dir().join("logs").join("launcher.log")) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
             let all: Vec<&str> = text.lines().collect();
@@ -184,7 +184,7 @@ pub fn show_report_dialog(ui: &mut Ui, failure: Failure, startup: bool) {
     ui.set_wrap_text(status, true);
     let send = widgets::button(ui, "Send report", &["primary-button"]);
     let logs = widgets::button(ui, "Open logs folder", &["ghost-button"]);
-    let dir = app.env.root.join("logs");
+    let dir = app.env.app_dir().join("logs");
     ui.on_action(logs, move |_, _| widgets::open_external(&dir.to_string_lossy()));
     let close = widgets::button(ui, if startup { "Quit" } else { "Close" }, &["ghost-button"]);
     let spacer = widgets::hspacer(ui);

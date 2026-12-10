@@ -254,7 +254,7 @@ fn attach_logs(env: &velo_core::env::Env, report: &mut Map<String, Value>) {
     sys.insert("Velo Launcher".into(), json!(format!("{}{}", env.app_version, if env.dev { " (dev)" } else { "" })));
     sys.insert("OS".into(), json!(os_line()));
     sys.insert("Java (launcher)".into(), json!("none (Rust launcher)"));
-    let logs = env.root.join("logs");
+    let logs = env.app_dir().join("logs");
     let mut log = tail(&logs.join("launcher.log"), 600, 90_000).unwrap_or_default();
     // the run before this one too: people often report after restarting the launcher
     if let Some(previous) = tail(&logs.join("launcher.log.1"), 300, 45_000).filter(|p| !p.trim().is_empty()) {

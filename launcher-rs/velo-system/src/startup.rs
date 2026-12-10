@@ -115,7 +115,7 @@ fn after_update(updater: &Updater, pid: u32, message: &str) -> Option<Guard> {
     updater.log(&format!("[start] old launcher gone after {} ms", start.elapsed().as_millis()));
     let mut got = None;
     for _ in 0..40 {
-        got = single_instance::acquire(&updater.env.root, message);
+        got = single_instance::acquire(&updater.env.app_dir(), message);
         if got.is_some() {
             break;
         }
@@ -130,9 +130,9 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
     flags::read_args(args);
     let updater = Arc::new(Updater::new(env.clone(), install.or_else(|| app_update::detect_install(args)), server));
     // `--engine=java|native|auto`: the player's own choice of launcher engine (docs/rust-launcher-switch.md)
-    engine::apply_args(&env.root, args);
+    engine::apply_args(&env.app_dir(), args);
     // started by the Java launcher's hop, but Java is what the player (or the server) wants: go back to it
-    if let Some(back) = engine::hand_back(&env.root, args) {
+    if let Some(back) = engine::hand_back(&env.app_dir(), args) {
         if engine::perform(&back) {
             return Startup::Exit;
         }
@@ -141,17 +141,15 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
     if app_update::hop(&updater, args) {
         return Startup::Exit;
     }
-    log::install(&env.root.join("logs"), &env.app_version);
-    velo_core::data::velo_paths::copy_account_once(&env);
-    velo_core::data::tester_import::run(&env);
+    log::install(&env.app_dir().join("logs"), &env.app_version);
     let safe_graphics = native_crash::scan(&env);
-    native_crash::install_handler(&env.root.join("logs"), &env.app_version);
+    native_crash::install_handler(&env.app_dir().join("logs"), &env.app_version);
     let cli = parse_args(args);
     let message = instance_message(&cli);
     let instance_lock = match cli.after_update {
         Some(pid) => after_update(&updater, pid, &message),
         None if flags::get("velo.launcherTour").is_some() => None,
-        None => match single_instance::acquire(&env.root, &message) {
+        None => match single_instance::acquire(&env.app_dir(), &message) {
             Some(lock) => Some(lock),
             None => {
                 log::info("Launcher already running - brought it to the front instead of starting a second one");
@@ -160,6 +158,8 @@ pub fn run(env: EnvRef, server: Arc<dyn Server>, args: &[String], install: Optio
             }
         },
     };
+    // after the lock: a Tester that still had its own profiles moves them into the shared folder, once
+    velo_core::data::tester_share::run(&env);
     Startup::Run(Box::new(Started { updater, instance_lock, safe_graphics, cli_launch: cli.launch }))
 }
 

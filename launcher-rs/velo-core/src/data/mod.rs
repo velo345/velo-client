@@ -28,7 +28,7 @@ pub mod shields;
 pub mod skin_library;
 pub mod sqlite_reader;
 pub mod store_items;
-pub mod tester_import;
+pub mod tester_share;
 pub mod velo_paths;
 pub mod wear;
 pub mod wings;

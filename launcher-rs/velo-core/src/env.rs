@@ -9,7 +9,7 @@ pub struct Env {
     /// `AppVersion.VERSION` / `DEV`.
     pub app_version: String,
     pub dev: bool,
-    /// `VeloPaths.root()`.
+    /// `VeloPaths.root()`: profiles, settings and account - the same folder for the release and the Tester launcher.
     pub root: PathBuf,
     /// `VeloPaths.sharedRoot()`: downloaded game files, shared with the release launcher even in a dev build.
     pub shared_root: PathBuf,
@@ -32,11 +32,22 @@ impl Env {
         Env {
             app_version,
             dev,
-            root: paths::root(dev),
+            root: paths::root(false),
             shared_root: paths::root(false),
             resources,
             java_home,
             java_feature,
+        }
+    }
+
+    /// What belongs to this launcher alone, because the release and the Tester are two apps installed side by side:
+    /// its updates, single-instance lock, engine choice and logs. The release keeps them in the data folder itself,
+    /// the Tester in its own folder (where installed Testers already look for their updates).
+    pub fn app_dir(&self) -> PathBuf {
+        if self.dev && self.root == paths::root(false) {
+            paths::root(true)
+        } else {
+            self.root.clone()
         }
     }
 

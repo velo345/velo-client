@@ -497,7 +497,7 @@ fn answer(version: &str, id: &str, title: &str, state: &str, index: usize, state
 // ------------------------------------------------------------------ logs
 
 pub fn launcher_log() -> PathBuf {
-    app().env.root.join("logs").join("launcher.log")
+    app().env.app_dir().join("logs").join("launcher.log")
 }
 
 /// The newest game log among all profiles.

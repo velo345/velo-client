@@ -23,7 +23,7 @@ pub const HOP_ARG: &str = "--app-hop=";
 pub const INSTALLED_ARG: &str = "--installed-exe=";
 
 pub fn root(updater: &Updater) -> PathBuf {
-    updater.env.root.join(DIR)
+    updater.env.app_dir().join(DIR)
 }
 
 /// windows-x64, linux-x64, macos-arm64 or macos-x64.

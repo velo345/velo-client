@@ -911,7 +911,7 @@ fn files_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
         velo_paths::manifest_file(env).display()
     );
     row(ui, files, "Launcher data", Some("Profiles, cloaks and settings"), Some(&details), &[open]);
-    let logs = open_folder_button(ui, env.root.join("logs"));
+    let logs = open_folder_button(ui, env.app_dir().join("logs"));
     row(ui, files, "Launcher logs", Some("Attach these when reporting a launcher bug"), None, &[logs]);
     files
 }

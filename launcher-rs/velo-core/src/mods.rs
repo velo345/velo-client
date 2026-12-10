@@ -81,7 +81,7 @@ pub fn current_jar_path(env: &Env, key: &str) -> Option<std::path::PathBuf> {
 /// `updates/gamejars`: mod jars the updater downloaded, and since release zips stopped carrying them, the jars Play
 /// fetches for the versions a player really uses.
 pub fn game_jars_dir(env: &Env) -> PathBuf {
-    env.root.join("updates").join("gamejars")
+    env.app_dir().join("updates").join("gamejars")
 }
 
 /// The plain `key=value` lines of `updates/gamejars/cache.properties` (the keys written there need no escaping).

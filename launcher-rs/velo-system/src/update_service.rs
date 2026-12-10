@@ -325,7 +325,7 @@ impl Updater {
     }
 
     pub fn updates_dir(&self) -> PathBuf {
-        self.env.root.join("updates")
+        self.env.app_dir().join("updates")
     }
 
     pub fn game_jars_dir(&self) -> PathBuf {
@@ -712,6 +712,9 @@ impl Updater {
     }
 
     pub fn prepare_installer(&self, release: &Release, progress: Progress) -> Result<bool> {
+        if self.env.dev {
+            return Ok(false); // the release's installer would replace the normal launcher
+        }
         let Some(installer) = &release.installer else {
             return Ok(false);
         };
@@ -725,6 +728,11 @@ impl Updater {
     /// Installs the new launcher (installer-free first, else this system's installer). True: the launcher should
     /// now close. False: no installer here (open the release page) or it was handed to the package app.
     pub fn run_installer(&self, release: &Release, status: Status, progress: Progress) -> Result<bool> {
+        if self.env.dev {
+            // releases are the other app: its installer would overwrite the normal launcher (see tester_update)
+            self.log("Tester build: release installers are never run");
+            return Ok(false);
+        }
         self.log(&format!("==== update requested {} -> {} ({})", self.env.app_version, release.version, self.os_line()));
         if release.launcher_newer && app_update::is_staged(self, &release.version) {
             self.log(&format!("[restart] {} was prepared in the background - restarting into it", release.version));
@@ -980,7 +988,8 @@ impl Updater {
                 }
             }
         }
-        if !launcher_too || !self.packaged() {
+        // the Tester stops here: what follows installs the release launcher, which is the other app
+        if !launcher_too || !self.packaged() || self.env.dev {
             status(&format!(
                 "Repaired {profiles} profile{}{}. The next game launch installs Velo fresh.",
                 if profiles == 1 { "" } else { "s" },
@@ -1360,7 +1369,7 @@ impl Updater {
             // the engine switch: cached for the next start, which has to decide before any network
             let ours = if self.env.dev { &policy.tester_engine } else { &policy.engine };
             if let Some(engine) = ours.as_deref().and_then(crate::engine::parse) {
-                crate::engine::remember_policy(&self.env.root, engine);
+                crate::engine::remember_policy(&self.env.app_dir(), engine);
             }
             Ok(Some(policy))
         })();
