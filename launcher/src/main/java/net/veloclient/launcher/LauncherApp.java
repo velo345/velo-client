@@ -7000,7 +7000,7 @@ public final class LauncherApp extends Application {
 				var release = net.veloclient.launcher.launch.UpdateService.check();
 				var policy = net.veloclient.launcher.launch.UpdateService.policy();
 				// the engine switch: when the native launcher is wanted, its zip is unpacked quietly now (NativeHop)
-				net.veloclient.launcher.launch.NativeHop.stageAsync(release);
+				net.veloclient.launcher.launch.NativeHop.stageAsync(release, () -> javafx.application.Platform.runLater(this::switchToNativeLauncher));
 				if (status == null && release.anything() && net.veloclient.launcher.data.LauncherSettings.get().autoUpdate
 						&& net.veloclient.launcher.launch.UpdateService.packaged() && !policy.required()) {
 					backgroundUpdate(release);
@@ -7040,6 +7040,30 @@ public final class LauncherApp extends Application {
 		}, "velo-update-check");
 		thread.setDaemon(true);
 		thread.start();
+	}
+
+	/**
+	 * The new (native) launcher is unpacked: restart into it now. With a game running this one stays open - closing it would
+	 * cut the game's log and playtime tracking - and the switch happens at the next start.
+	 */
+	private void switchToNativeLauncher() {
+		if (!RunningInstanceManager.running().isEmpty()) {
+			return;
+		}
+		if (stage.getScene().getRoot() instanceof javafx.scene.layout.StackPane layers) {
+			net.veloclient.launcher.ui.Toasts.show(layers, "clock", "#9AA3B8", "Switching to the new Velo launcher...");
+		}
+		javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+		pause.setOnFinished(e -> {
+			if (!RunningInstanceManager.running().isEmpty()) {
+				return;
+			}
+			net.veloclient.launcher.launch.UpdateService.log("[native] restarting into the new launcher");
+			net.veloclient.launcher.launch.UpdateService.relaunch();
+			javafx.application.Platform.exit();
+			System.exit(0);
+		});
+		pause.play();
 	}
 
 	/** Background updates (Settings > Automatic updates): set once the new launcher's installer is downloaded and checked. */

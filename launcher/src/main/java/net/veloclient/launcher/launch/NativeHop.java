@@ -389,9 +389,11 @@ public final class NativeHop {
 
 	/**
 	 * After an update check: when the engine is native and the release has this platform's native zip that isn't unpacked yet,
-	 * downloads and unpacks it quietly (the next start of this launcher runs it). Never throws, one try per session.
+	 * downloads and unpacks it quietly, then calls {@code ready} so the launcher can restart into it right away (else the next
+	 * start runs it). {@code ready} only runs when this call unpacked it, so a build that fails to start can't cause a restart
+	 * loop. Never throws, one try per session.
 	 */
-	public static void stageAsync(UpdateService.Release release) {
+	public static void stageAsync(UpdateService.Release release, Runnable ready) {
 		if (release == null || release.nativeZip() == null || staging || !AppUpdate.supported() || engine() != Engine.NATIVE
 				|| isStaged(release.version()) || failed(release.version())) {
 			return;
@@ -403,6 +405,7 @@ public final class NativeHop {
 				Path zip = UpdateService.updatesDir().resolve(release.nativeZip().name());
 				UpdateService.downloadAsset(release.nativeZip(), zip, x -> { });
 				installZip(zip, release.version(), s -> UpdateService.log("[native] " + s));
+				ready.run();
 			} catch (Exception e) {
 				UpdateService.log("[native] staging failed - staying on the Java launcher: " + AppUpdate.describe(e));
 			}

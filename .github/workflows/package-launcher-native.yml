@@ -145,10 +145,9 @@ jobs:
             echo "No Developer ID secrets: the bundle is signed ad hoc and not notarised"
           fi
 
-      # LiveSwitch (by urivo, shipped as part of Velo Client with permission) is not in this repository: tester builds fetch
+      # LiveSwitch (by urivo, shipped as part of Velo Client with permission) is not in this repository: builds fetch
       # its jars from a private address. Without the secret the build simply has no LiveSwitch.
-      - name: LiveSwitch (tester builds)
-        if: inputs.tester == 'true'
+      - name: LiveSwitch
         shell: bash
         env:
           LIVESWITCH_URL: ${{ secrets.VELO_LIVESWITCH_URL }}
