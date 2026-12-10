@@ -37,7 +37,9 @@ final class YouTrack {
 	private static final String TOKEN = envOr("YOUTRACK_TOKEN", null);
 	/** What people open (links in the owner's Results): the API may go to a local address on the same machine. */
 	private static final String PUBLIC = envOr("YOUTRACK_PUBLIC_URL", BASE).replaceAll("/+$", "");
-	private static final String PROJECT = envOr("YOUTRACK_PROJECT", "VELO");
+	private static final String PROJECT = envOr("YOUTRACK_PROJECT", "BUG");
+	/** Where bugs went before BUG existed (2026-12-10): its open issues are still followed, nothing new goes there. */
+	private static final String LEGACY = envOr("YOUTRACK_LEGACY_PROJECT", "VELO");
 	/**
 	 * Suggestions and feature requests go to their own project (IDEA, same Velo fields - tools/youtrack/setup.py); bugs
 	 * and crashes stay in {@link #PROJECT}. Set YOUTRACK_IDEA_PROJECT to the bug project to keep everything in one.
@@ -92,7 +94,8 @@ final class YouTrack {
 		body.add("project", project);
 		body.addProperty("summary", summary);
 		body.addProperty("description", description);
-		JsonArray fields = new JsonArray();
+		JsonArray fields0 = new JsonArray();
+		JsonArray fields = fields0;
 		enums.forEach((name, value) -> {
 			if (value != null && !value.isBlank()) {
 				JsonObject f = new JsonObject();
@@ -101,7 +104,7 @@ final class YouTrack {
 				JsonObject v = new JsonObject();
 				v.addProperty("name", value);
 				f.add("value", v);
-				fields.add(f);
+				fields0.add(f);
 			}
 		});
 		texts.forEach((name, value) -> {
@@ -110,10 +113,17 @@ final class YouTrack {
 				f.addProperty("name", name);
 				f.addProperty("$type", "SimpleIssueCustomField");
 				f.addProperty("value", value);
-				fields.add(f);
+				fields0.add(f);
 			}
 		});
 		fields.add(assignee());
+		String target = projectFor(enums.get("Type"));
+		List<JsonObject> translated = new ArrayList<>();
+		fields.forEach(f -> translated.add(f.getAsJsonObject()));
+		JsonArray schemed = new JsonArray();
+		YouTrackSchema.fieldsTo(target, translated).forEach(schemed::add);
+		fields = schemed;
+		ensureVeloVersion(target, translated);
 		body.add("customFields", fields);
 		JsonObject created;
 		try {
@@ -123,6 +133,7 @@ final class YouTrack {
 			JsonArray plain = new JsonArray();
 			for (JsonElement f : fields) {
 				if ("SimpleIssueCustomField".equals(f.getAsJsonObject().get("$type").getAsString())
+						|| "TextIssueCustomField".equals(f.getAsJsonObject().get("$type").getAsString())
 						|| "Type".equals(f.getAsJsonObject().get("name").getAsString())
 						|| "Assignee".equals(f.getAsJsonObject().get("name").getAsString())) {
 					plain.add(f);
@@ -182,10 +193,14 @@ final class YouTrack {
 				issueType = f.getAsJsonObject("value").get("name").getAsString();
 			}
 		}
-		project.addProperty("id", projectId(projectFor(issueType)));
+		String target = projectFor(issueType);
+		project.addProperty("id", projectId(target));
 		body.add("project", project);
 		body.addProperty("summary", summary.length() > 250 ? summary.substring(0, 250) : summary);
 		body.addProperty("description", description);
+		ensureVeloVersion(target, fieldList);
+		List<JsonObject> canonical = fieldList;
+		fieldList = YouTrackSchema.fieldsTo(target, fieldList);
 		JsonArray fields = new JsonArray();
 		fieldList.forEach(fields::add);
 		fields.add(assignee());
@@ -210,7 +225,7 @@ final class YouTrack {
 		for (String tag : tags) {
 			tag(id, tag);
 		}
-		for (JsonObject f : fieldList) {
+		for (JsonObject f : canonical) {
 			if ("Velo Build".equals(f.get("name").getAsString()) && f.has("value")) {
 				tag(id, versionTag(f.get("value").getAsString()));
 			}
@@ -220,6 +235,7 @@ final class YouTrack {
 
 	/** Updates fields of an issue. */
 	static void setFields(String issue, List<JsonObject> fieldList) throws IOException {
+		fieldList = YouTrackSchema.fieldsTo(YouTrackSchema.projectOf(issue), fieldList);
 		JsonObject body = new JsonObject();
 		JsonArray fields = new JsonArray();
 		fieldList.forEach(fields::add);
@@ -355,16 +371,59 @@ final class YouTrack {
 		f.addProperty("name", "State");
 		f.addProperty("$type", "StateIssueCustomField");
 		JsonObject v = new JsonObject();
-		v.addProperty("name", state);
+		v.addProperty("name", YouTrackSchema.stateTo(YouTrackSchema.projectOf(issue), state));
 		f.add("value", v);
 		fields.add(f);
 		body.add("customFields", fields);
 		call("POST", "issues/" + issue + "?fields=id", body);
 	}
 
+	private static final Map<String, Boolean> VELO_VERSIONS = new ConcurrentHashMap<>();
+
+	/** BUG's Velo Version is a build field: a version it doesn't know yet is added to its list first (VELO-A-1). */
+	private static void ensureVeloVersion(String target, List<JsonObject> canonical) {
+		if (!"BUG".equals(target)) {
+			return;
+		}
+		String version = null;
+		for (JsonObject f : canonical) {
+			if ("Velo Build".equals(f.get("name").getAsString()) && f.has("value") && f.get("value").isJsonPrimitive()) {
+				version = YouTrackSchema.veloVersion(f.get("value").getAsString());
+			}
+		}
+		if (version == null || VELO_VERSIONS.containsKey(version)) {
+			return;
+		}
+		try {
+			String bundle = null;
+			for (JsonElement f : call("GET", "admin/projects/" + projectId(target) + "/customFields?fields=field(name),bundle(id)&$top=100", null)
+					.getAsJsonArray()) {
+				JsonObject o = f.getAsJsonObject();
+				if ("Velo Version".equals(o.getAsJsonObject("field").get("name").getAsString()) && o.has("bundle")) {
+					bundle = o.getAsJsonObject("bundle").get("id").getAsString();
+				}
+			}
+			if (bundle == null) {
+				return;
+			}
+			boolean known = false;
+			for (JsonElement v : call("GET", "admin/customFieldSettings/bundles/build/" + bundle + "/values?fields=name&$top=1000", null).getAsJsonArray()) {
+				known |= version.equals(v.getAsJsonObject().get("name").getAsString());
+			}
+			if (!known) {
+				JsonObject value = new JsonObject();
+				value.addProperty("name", version);
+				call("POST", "admin/customFieldSettings/bundles/build/" + bundle + "/values?fields=id", value);
+			}
+			VELO_VERSIONS.put(version, true);
+		} catch (IOException e) {
+			System.out.println("[youtrack] Velo Version " + version + ": " + e.getMessage());
+		}
+	}
+
 	/** State, resolved, last change and the public comments of an issue. */
 	static Status status(String issue) throws IOException {
-		JsonObject o = call("GET", "issues/" + issue + "?fields=resolved,updated,customFields(name,value(name)),"
+		JsonObject o = call("GET", "issues/" + issue + "?fields=idReadable,resolved,updated,customFields(name,value(name)),"
 				+ "comments(id,text,created,deleted,author(login,fullName),visibility($type,permittedGroups(name)))", null).getAsJsonObject();
 		String state = "New";
 		for (JsonElement f : o.getAsJsonArray("customFields")) {
@@ -397,6 +456,7 @@ final class YouTrack {
 						comment.get("created").getAsLong(), fromTester));
 			}
 		}
+		state = YouTrackSchema.stateFrom(YouTrackSchema.projectOf(o.has("idReadable") ? o.get("idReadable").getAsString() : issue), state);
 		boolean resolved = o.has("resolved") && !o.get("resolved").isJsonNull();
 		long updated = o.has("updated") && !o.get("updated").isJsonNull() ? o.get("updated").getAsLong() : 0;
 		return new Status(state, resolved, updated, comments);
@@ -414,7 +474,7 @@ final class YouTrack {
 		if (System.currentTimeMillis() - openCachedAt < 120_000) {
 			return openCache;
 		}
-		String projects = IDEAS.equals(PROJECT) ? PROJECT : PROJECT + ", " + IDEAS;
+		String projects = String.join(", ", new java.util.LinkedHashSet<>(List.of(PROJECT, IDEAS, LEGACY)));
 		String q = URLEncoder.encode("project: " + projects + " #Unresolved sort by: updated desc", StandardCharsets.UTF_8);
 		List<OpenIssue> out = new ArrayList<>();
 		for (JsonElement el : call("GET", "issues?fields=idReadable,summary,updated,customFields(name,value(name))&$top=1000&query=" + q, null)
@@ -432,8 +492,9 @@ final class YouTrack {
 					occurrences = v.getAsInt();
 				}
 			}
-			out.add(new OpenIssue(o.get("idReadable").getAsString(), o.get("summary").getAsString(), f.getOrDefault("Type", "Bug"),
-					f.getOrDefault("State", "New"), f.get("Subsystem"), f.get("Source"), occurrences,
+			String project = YouTrackSchema.projectOf(o.get("idReadable").getAsString());
+			out.add(new OpenIssue(o.get("idReadable").getAsString(), o.get("summary").getAsString(),
+					YouTrackSchema.typeFrom(project, f.getOrDefault("Type", "Bug")), YouTrackSchema.stateFrom(project, f.getOrDefault("State", "Open")), f.get("Subsystem"), f.get("Source"), occurrences,
 					o.has("updated") && !o.get("updated").isJsonNull() ? o.get("updated").getAsLong() : 0));
 		}
 		openCache = List.copyOf(out);

@@ -203,7 +203,8 @@ final class PlayerReportsYouTrack {
 				};
 				for (String id : entry.getValue()) {
 					ReportService.Summary s = byId.get(id);
-					if (s != null && !status.equals(s.status())) {
+					// BUG has one "Open" for both new and seen: a report the team already saw stays seen
+					if (s != null && !status.equals(s.status()) && !("new".equals(status) && "seen".equals(s.status()))) {
 						reports.setStatusQuiet(id, status, null);
 					}
 				}

@@ -35,6 +35,8 @@ final class YouTrackClient {
 	private final String project;
 	private final String ideas;
 	private final String assignee;
+	/** Where bugs went before BUG (2026-12-10): its issues are still followed. */
+	private final String legacy = System.getenv().getOrDefault("YOUTRACK_LEGACY_PROJECT", "VELO");
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build();
 	private final Map<String, String> projectIds = new ConcurrentHashMap<>();
 	private final Map<String, String> tags = new ConcurrentHashMap<>();
@@ -93,7 +95,9 @@ final class YouTrackClient {
 				type = f.getAsJsonObject("value").get("name").getAsString();
 			}
 		}
-		p.addProperty("id", projectId("Suggestion".equals(type) || "Feature Request".equals(type) ? ideas : project));
+		String target = "Suggestion".equals(type) || "Feature Request".equals(type) ? ideas : project;
+		p.addProperty("id", projectId(target));
+		fields = YouTrackSchema.fieldsTo(target, fields);
 		body.add("project", p);
 		body.addProperty("summary", summary.length() > 250 ? summary.substring(0, 250) : summary);
 		body.addProperty("description", description);
@@ -135,6 +139,7 @@ final class YouTrackClient {
 	}
 
 	void setFields(String issue, List<JsonObject> fields) throws IOException {
+		fields = YouTrackSchema.fieldsTo(YouTrackSchema.projectOf(issue), fields);
 		JsonObject body = new JsonObject();
 		JsonArray arr = new JsonArray();
 		fields.forEach(arr::add);
@@ -243,6 +248,8 @@ final class YouTrackClient {
 				comments.add(new Comment(comment.get("id").getAsString(), text, comment.get("created").getAsLong(), limited, files, author));
 			}
 		}
+		state = YouTrackSchema.stateFrom(YouTrackSchema.projectOf(o.has("idReadable") && !o.get("idReadable").isJsonNull()
+				? o.get("idReadable").getAsString() : issue), state);
 		return new Status(state, o.has("resolved") && !o.get("resolved").isJsonNull(), comments,
 				o.has("summary") && !o.get("summary").isJsonNull() ? o.get("summary").getAsString() : "",
 				o.has("idReadable") && !o.get("idReadable").isJsonNull() ? o.get("idReadable").getAsString() : issue);
@@ -260,7 +267,7 @@ final class YouTrackClient {
 	/** Issues (readable ids) changed since {@code since} (ms) among those with the tag. */
 	java.util.Set<String> changedSince(String tag, long since) throws IOException {
 		java.util.Set<String> out = new java.util.HashSet<>();
-		String projects = ideas.equals(project) ? project : project + ", " + ideas;
+		String projects = String.join(", ", new java.util.LinkedHashSet<>(List.of(project, ideas, legacy)));
 		String q = URLEncoder.encode("project: " + projects + " tag: " + tag, StandardCharsets.UTF_8);
 		for (JsonElement i : call("GET", "issues?fields=idReadable,updated&$top=2000&query=" + q, null).getAsJsonArray()) {
 			JsonObject o = i.getAsJsonObject();

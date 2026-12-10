@@ -98,7 +98,7 @@ public final class VeloBot extends ListenerAdapter {
 		String youtrackToken = env("YOUTRACK_TOKEN", null);
 		if (youtrackToken != null) {
 			ForumSync forums = new ForumSync(jda, new YouTrackClient(env("YOUTRACK_URL", "http://127.0.0.1:8180"), youtrackToken,
-					env("YOUTRACK_PROJECT", "VELO"), env("YOUTRACK_IDEA_PROJECT", "IDEA"), env("YOUTRACK_ASSIGNEE", "admin")), env("DISCORD_GUILD_ID", ""), Path.of(env("BOT_DATA_DIR", "bot-data")));
+					env("YOUTRACK_PROJECT", "BUG"), env("YOUTRACK_IDEA_PROJECT", "IDEA"), env("YOUTRACK_ASSIGNEE", "admin")), env("DISCORD_GUILD_ID", ""), Path.of(env("BOT_DATA_DIR", "bot-data")));
 			jda.addEventListener(forums);
 			forums.start();
 		}
