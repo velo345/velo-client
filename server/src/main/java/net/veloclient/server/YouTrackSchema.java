@@ -17,7 +17,7 @@ import java.util.Map;
  * issue, Type Launcher/Game/Website/Visual/Crash/Performance/Cosmetics &amp; Store/Updates, Source Manual/Launcher/In
  * Game/Crash Report/Discord/Tester Menu, Platform Windows/MacOS/Linux, Minecraft Version (text), Velo Version (build)</li>
  * <li>IDEA (suggestions): State Open/Confirmed/In Progress/Testing Pending/Paused/Denied/Implemented/Already Implemented/Duplicate/Not a Suggestion,
- * plus SuggestionType (region) and SuggestionSource next to the shared Velo fields</li>
+ * its only fields are State, Type, SuggestionType (region) and SuggestionSource</li>
  * <li>VELO (the old project, issues created before the switch): unchanged</li>
  * </ul>
  * Kept identical in bot/ (net.veloclient.bot.YouTrackSchema).
@@ -109,7 +109,13 @@ final class YouTrackSchema {
 		if ("IDEA".equals(project)) {
 			for (JsonObject f : fields) {
 				String name = f.get("name").getAsString();
-				out.add("State".equals(name) && v.get(name) != null ? state("State", IDEA_STATE.getOrDefault(v.get(name), v.get(name))) : f);
+				switch (name) {
+					case "State" -> out.add(v.get(name) == null ? f : state("State", IDEA_STATE.getOrDefault(v.get(name), v.get(name))));
+					case "Type" -> out.add(f);
+					default -> {
+						// the rest isn't a field of IDEA
+					}
+				}
 			}
 			String area = v.get("Subsystem");
 			if (v.containsKey("Subsystem") || v.containsKey("Type")) {
@@ -131,12 +137,20 @@ final class YouTrackSchema {
 			}
 			return out;
 		}
+		String reporter = v.get("Tester");
+		if (reporter != null && v.get("Player") == null) {
+			JsonObject player = new JsonObject();
+			player.addProperty("name", "Player");
+			player.addProperty("$type", "SimpleIssueCustomField");
+			player.addProperty("value", reporter);
+			out.add(player);
+		}
 		for (JsonObject f : fields) {
 			String name = f.get("name").getAsString();
 			String value = v.get(name);
 			switch (name) {
 				case "State" -> out.add(state("State", value == null ? null : BUG_STATE.getOrDefault(value, value)));
-				case "Priority", "Assignee", "Tester", "Tester UUID", "Test Item", "Velo Report", "Player", "Occurrences" -> out.add(f);
+				case "Priority", "Assignee", "Velo Report", "Player", "Occurrences" -> out.add(f);
 				case "Platform" -> out.add(state("Platform", "macOS".equals(value) ? "MacOS" : value));
 				case "Source" -> out.add(state("Source", value == null ? null : switch (value) {
 					case "In-Game" -> "In Game";
@@ -157,7 +171,6 @@ final class YouTrackSchema {
 					out.add(t);
 				}
 				case "Velo Build" -> {
-					out.add(f);
 					String version = veloVersion(value);
 					if (version != null) {
 						JsonObject b = new JsonObject();

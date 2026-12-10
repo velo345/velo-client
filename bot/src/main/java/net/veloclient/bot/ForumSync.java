@@ -74,6 +74,8 @@ final class ForumSync extends ListenerAdapter {
 		/** the title both sides last agreed on */
 		String title;
 		boolean deleted;
+		/** the bot's one status message in the thread: later changes edit it instead of posting again */
+		String statusMessage;
 	}
 
 	private static final class Store {
@@ -322,16 +324,6 @@ final class ForumSync extends ListenerAdapter {
 		try {
 			if (!fields.isEmpty()) {
 				yt.setFields(link.issue, fields);
-			}
-			Set<String> want = new LinkedHashSet<>();
-			for (ForumTag tag : thread.getAppliedTags()) {
-				want.add(tagName(tag));
-				yt.tag(link.issue, tagName(tag));
-			}
-			for (String have : yt.tagsOf(link.issue)) {
-				if (have.startsWith("forum-") && !want.contains(have)) {
-					yt.untag(link.issue, have);
-				}
 			}
 			link.tagsPending = false;
 			save();
@@ -619,7 +611,7 @@ final class ForumSync extends ListenerAdapter {
 					save();
 					applyStatusTag(thread, st.state());
 					if (old != null) {
-						thread.sendMessage(statusLine(st.state())).queue(null, e -> System.out.println("[forums] status msg: " + e.getMessage()));
+						postStatus(thread, link, st.state());
 					}
 				}
 				for (YouTrackClient.Comment c : st.comments()) {
@@ -686,6 +678,22 @@ final class ForumSync extends ListenerAdapter {
 			link.postedText.put(c.id(), c.text().hashCode());
 			save();
 		}, e -> System.out.println("[forums] comment msg: " + e.getMessage()));
+	}
+
+	/** One status message per thread, sent without a ping and then edited in place (owner: no message per change). */
+	private void postStatus(ThreadChannel thread, Link link, String state) {
+		if (link.statusMessage != null) {
+			thread.editMessageById(link.statusMessage, statusLine(state)).queue(null, e -> {
+				System.out.println("[forums] status edit: " + e.getMessage());
+				link.statusMessage = null; // deleted by someone: the next change posts a fresh one
+				save();
+			});
+			return;
+		}
+		thread.sendMessage(statusLine(state)).setSuppressedNotifications(true).queue(sent -> {
+			link.statusMessage = sent.getId();
+			save();
+		}, e -> System.out.println("[forums] status msg: " + e.getMessage()));
 	}
 
 	private static String statusLine(String state) {

@@ -40,6 +40,8 @@ final class YouTrackClient {
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build();
 	private final Map<String, String> projectIds = new ConcurrentHashMap<>();
 	private final Map<String, String> tags = new ConcurrentHashMap<>();
+	/** The only tags left (cleanup 2026-12-10, same list as the server): the rest is already a field or an attachment. */
+	private static final java.util.Set<String> KEPT_TAGS = java.util.Set.of("discord", "vulkan", "release-blocker");
 
 	YouTrackClient(String base, String token, String project, String ideas, String assignee) {
 		this.base = base.replaceAll("/+$", "");
@@ -103,7 +105,9 @@ final class YouTrackClient {
 		body.addProperty("description", description);
 		JsonArray arr = new JsonArray();
 		fields.forEach(arr::add);
-		arr.add(assigneeField());
+		if (!"IDEA".equals(target)) {
+			arr.add(assigneeField()); // suggestions have no Assignee field
+		}
 		body.add("customFields", arr);
 		JsonObject created;
 		try {
@@ -116,7 +120,9 @@ final class YouTrackClient {
 					safe.add(f);
 				}
 			}
-			safe.add(assigneeField());
+			if (!"IDEA".equals(target)) {
+				safe.add(assigneeField());
+			}
 			body.add("customFields", safe);
 			created = call("POST", "issues?fields=idReadable", body).getAsJsonObject();
 		}
@@ -149,6 +155,9 @@ final class YouTrackClient {
 
 	/** Adds a tag, creating it (shared, in the "origin" blue) the first time a forum tag shows up. */
 	void tag(String issue, String name) {
+		if (!KEPT_TAGS.contains(name)) {
+			return;
+		}
 		try {
 			String id = tags.get(name);
 			if (id == null) {
