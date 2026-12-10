@@ -59,16 +59,23 @@ pub struct MicrosoftAuth {
     client: Client,
     client_id: String,
     cancel: Cancel,
+    prompt: &'static str,
 }
 
 impl MicrosoftAuth {
     pub fn new(client_id: &str) -> MicrosoftAuth {
-        MicrosoftAuth { client: Client::secs(10, Redirect::Never), client_id: client_id.to_string(), cancel: Cancel::default() }
+        MicrosoftAuth { client: Client::secs(10, Redirect::Never), client_id: client_id.to_string(), cancel: Cancel::default(), prompt: loopback::PICK_ACCOUNT }
     }
 
     /// The launcher's own app registration.
     pub fn velo() -> MicrosoftAuth {
         MicrosoftAuth::new(MICROSOFT_CLIENT_ID)
+    }
+
+    /// The browser sign-in starts at Microsoft's email field instead of the browser's own account.
+    pub fn other_account(mut self) -> MicrosoftAuth {
+        self.prompt = loopback::OTHER_ACCOUNT;
+        self
     }
 
     pub fn cancel_handle(&self) -> Cancel {
@@ -94,7 +101,7 @@ impl MicrosoftAuth {
         let redirect = loopback::redirect_uri(server.port);
         let token = |what: &str| loopback::random_token().map_err(|e| AuthError::new(format!("No randomness for the {what}: {e}")));
         let (verifier, state) = (token("sign-in key")?, token("sign-in state")?);
-        on_url(&loopback::authorize_url(&self.client_id, SCOPE, &redirect, &state, &loopback::challenge(&verifier)));
+        on_url(&loopback::authorize_url(&self.client_id, SCOPE, &redirect, &state, &loopback::challenge(&verifier), self.prompt));
         let (callback, browser) = server.wait(&state, &self.cancel, now_millis() + loopback::TIMEOUT_MILLIS)?;
         drop(server);
         let result = match callback {

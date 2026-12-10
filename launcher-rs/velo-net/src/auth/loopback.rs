@@ -14,6 +14,10 @@ use velo_core::modrinth::encode;
 pub const AUTHORIZE_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
 /// How long the listener waits for the browser.
 pub const TIMEOUT_MILLIS: i64 = 5 * 60 * 1000;
+/// The browser's accounts are listed, one click signs in.
+pub const PICK_ACCOUNT: &str = "select_account";
+/// Microsoft asks for the email again, whatever the browser is signed in to.
+pub const OTHER_ACCOUNT: &str = "login";
 
 /// 32 random bytes as URL-safe base64 (43 characters): the PKCE verifier and the `state`.
 pub fn random_token() -> io::Result<String> {
@@ -33,10 +37,11 @@ pub fn redirect_uri(port: u16) -> String {
     format!("http://localhost:{port}")
 }
 
-pub fn authorize_url(client_id: &str, scope: &str, redirect_uri: &str, state: &str, challenge: &str) -> String {
+/// `prompt`: [`PICK_ACCOUNT`] or [`OTHER_ACCOUNT`].
+pub fn authorize_url(client_id: &str, scope: &str, redirect_uri: &str, state: &str, challenge: &str, prompt: &str) -> String {
     format!(
         "{AUTHORIZE_URL}?client_id={}&response_type=code&redirect_uri={}&response_mode=query&scope={}&state={}\
-         &code_challenge={}&code_challenge_method=S256&prompt=select_account",
+         &code_challenge={}&code_challenge_method=S256&prompt={prompt}",
         encode(client_id),
         encode(redirect_uri),
         encode(scope).replace('+', "%20"),
@@ -248,7 +253,8 @@ mod tests {
 
     #[test]
     fn authorize_address() {
-        let url = authorize_url("cid", "XboxLive.signin offline_access", &redirect_uri(51234), "st", "ch");
+        let url = authorize_url("cid", "XboxLive.signin offline_access", &redirect_uri(51234), "st", "ch", PICK_ACCOUNT);
+        assert!(authorize_url("cid", "s", "r", "st", "ch", OTHER_ACCOUNT).ends_with("&prompt=login"));
         assert_eq!(
             url,
             "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=cid&response_type=code\

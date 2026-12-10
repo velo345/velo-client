@@ -130,7 +130,7 @@ impl BrowserView {
 /// `beginSignIn` for a sign-in the player asked for (a "Sign in" button): the browser opens at once.
 pub fn begin(app_: &Rc<App>, ui: &mut Ui) {
     let view = build_browser(app_, ui, "Use the Microsoft account that owns Minecraft.");
-    start(&view, ui);
+    start(&view, ui, false);
 }
 
 /// A sign-in the launcher needs (Play without an account, an expired sign-in): the dialog asks first, with one
@@ -140,8 +140,8 @@ pub fn ask(app_: &Rc<App>, ui: &mut Ui, why: &str) {
 }
 
 /// One attempt: listen on localhost, open Microsoft's page, wait, finish.
-fn start(view: &BrowserView, ui: &mut Ui) {
-    let auth = MicrosoftAuth::velo();
+fn start(view: &BrowserView, ui: &mut Ui, other_account: bool) {
+    let auth = if other_account { MicrosoftAuth::velo().other_account() } else { MicrosoftAuth::velo() };
     if let Some(old) = view.cancel.replace(Some(auth.cancel_handle())) {
         old.cancel();
     }
@@ -247,7 +247,13 @@ fn build_browser(app_: &Rc<App>, ui: &mut Ui, why: &str) -> BrowserView {
     let links = ui.hbox(6.0, &[again, use_code]);
     ui.set_alignment(links, Pos::Center);
 
-    let boxed = ui.vbox(16.0, &[heading, sub, ready, waiting, cancel, links]);
+    // the browser keeps its Microsoft account signed in: this one asks for the email again
+    let other = widgets::button(ui, "Use a different Microsoft account", &["signin-switch"]);
+    let other_row = ui.hbox(0.0, &[other]);
+    ui.set_alignment(other_row, Pos::Center);
+    ui.set_margin(other_row, (-10.0, 0.0, 0.0, 0.0));
+
+    let boxed = ui.vbox(16.0, &[heading, sub, ready, waiting, cancel, links, other_row]);
     ui.set_margin(sub, (-12.0, 0.0, 0.0, 0.0));
     ui.set_shown(waiting, false);
     ui.set_shown(again, false);
@@ -268,7 +274,9 @@ fn build_browser(app_: &Rc<App>, ui: &mut Ui, why: &str) -> BrowserView {
     };
 
     let v = view.clone();
-    ui.on_action(sign_in, move |ui, _| start(&v, ui));
+    ui.on_action(sign_in, move |ui, _| start(&v, ui, false));
+    let v = view.clone();
+    ui.on_action(other, move |ui, _| start(&v, ui, true));
     let v = view.clone();
     ui.on_action(cancel, move |ui, _| v.close(ui));
     let v = view.clone();
@@ -408,7 +416,7 @@ fn build(app_: &Rc<App>, ui: &mut Ui) -> View {
     ui.set_alignment(actions, Pos::Center);
 
     // browser didn't open? the address to paste into any browser yourself (or open on your phone)
-    let link_caption = widgets::label(ui, "Browser didn't open? Paste this link into any browser - also works on your phone:", &["signin-note"]);
+    let link_caption = widgets::label(ui, "Browser didn't open, or wrong account? Paste this link into a private window - also works on your phone:", &["signin-note"]);
     ui.set_wrap_text(link_caption, true);
     let link = ui.text_field(LOGIN_URL_FALLBACK);
     ui.set_editable(link, false);
