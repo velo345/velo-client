@@ -510,6 +510,12 @@
   "category": "pvp"
  },
  {
+  "id": "inventory-scale",
+  "name": "Inventory Size",
+  "description": "Makes your inventory, chests and other containers bigger or smaller.",
+  "category": "qol"
+ },
+ {
   "id": "item-physics",
   "name": "Item Physics",
   "description": "Dropped items lie flat on the ground and tumble through the air instead of floating and spinning.",
