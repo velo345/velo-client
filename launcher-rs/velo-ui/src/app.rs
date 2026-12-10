@@ -522,6 +522,7 @@ impl App {
             for shown in self.windows.values() {
                 shown.window.set_visible(false);
             }
+            exit_deadline();
             event_loop.exit();
             return;
         }
@@ -599,6 +600,16 @@ impl App {
             event_loop.exit();
         }
     }
+}
+
+/// A hidden launcher must not live on: if closing hangs anywhere (graphics driver teardown, the parked game, audio),
+/// the process ends itself after 10 s. A normal close is done long before and takes this thread with it.
+fn exit_deadline() {
+    let _ = std::thread::Builder::new().name("exit-deadline".into()).spawn(|| {
+        std::thread::sleep(Duration::from_secs(10));
+        eprintln!("[ui] closing took over 10 s, ending the process");
+        std::process::exit(0);
+    });
 }
 
 /// Whether text fields switch the window's input method on. On X11 without an input method (no `XMODIFIERS`) there is
