@@ -755,7 +755,8 @@ impl App {
             let s = self.state.borrow();
             s.available_update.is_some() || s.background_updating || s.ready_release.is_some()
         };
-        shell.top_bar.set_notification_dot(ui, update || social || self.unread_news() > 0);
+        let replies = crate::screens::report_questions::unread_replies() > 0;
+        shell.top_bar.set_notification_dot(ui, update || social || replies || self.unread_news() > 0);
     }
 
     /// `availableUpdate = null` (the Settings button's test channel starts a fresh check).

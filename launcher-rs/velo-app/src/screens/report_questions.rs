@@ -10,6 +10,36 @@ thread_local! {
     /// Shown this session: report id + message count.
     static SHOWN: RefCell<HashSet<String>> = RefCell::default();
     static OPEN: Cell<bool> = const { Cell::new(false) };
+    /// The newest list from the server: the notification bell lists the team's replies from it.
+    static LAST: RefCell<Vec<Value>> = RefCell::default();
+}
+
+/// Conversations whose newest message is the team's, from the last 14 days, newest first (the bell's rows).
+pub fn recent_replies() -> Vec<Value> {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) - 14 * 86_400_000;
+    LAST.with(|l| {
+        l.borrow()
+            .iter()
+            .filter(|q| q.get("answered").and_then(Value::as_bool) != Some(true))
+            .filter(|q| q.get("updated").and_then(Value::as_i64).unwrap_or(0) >= since)
+            .cloned()
+            .collect()
+    })
+}
+
+/// Replies the player hasn't opened yet (lights the bell's dot).
+pub fn unread_replies() -> usize {
+    LAST.with(|l| l.borrow().iter().filter(|q| q.get("unread").and_then(Value::as_bool) == Some(true)).count())
+}
+
+fn mark_read_locally(id: &str) {
+    LAST.with(|l| {
+        for q in l.borrow_mut().iter_mut() {
+            if s(q, "id") == id {
+                q["unread"] = Value::Bool(false);
+            }
+        }
+    });
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -52,6 +82,8 @@ fn fill(ui: &mut Ui, thread: NodeId, messages: &[Value]) {
 pub fn show(ui: &mut Ui, question: Value) {
     OPEN.with(|o| o.set(true));
     let id = s(&question, "id").to_string();
+    mark_read_locally(&id);
+    crate::app::app().refresh_notification_dot(ui);
     let news = crate::app::app().net.news.clone();
     {
         let (news, id) = (news.clone(), id.clone());
@@ -60,7 +92,7 @@ pub fn show(ui: &mut Ui, question: Value) {
             let _ = news.mark_report_read(&id);
         });
     }
-    let heading = widgets::label(ui, "The Velo team has a question", &["error-dialog-title"]);
+    let heading = widgets::label(ui, "Message from the Velo team", &["error-dialog-title"]);
     let sub = widgets::label(ui, &format!("About your report \"{}\"", s(&question, "title")), &["t-muted"]);
     ui.set_wrap_text(sub, true);
     let thread = ui.vbox(8.0, &[]);
@@ -156,6 +188,8 @@ fn check(ui: &mut Ui) {
                 return;
             }
         };
+        LAST.with(|l| *l.borrow_mut() = list.clone());
+        crate::app::app().refresh_notification_dot(ui);
         let unread = list
             .into_iter()
             .find(|q| q.get("unread").and_then(Value::as_bool) == Some(true) && !SHOWN.with(|s| s.borrow().contains(&key(q))));

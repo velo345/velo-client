@@ -170,6 +170,15 @@ pub fn show_notifications(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
             ui.add(list, row);
         }
     }
+    for question in crate::screens::report_questions::recent_replies() {
+        let title = question.get("title").and_then(|v| v.as_str()).unwrap_or("your report").to_string();
+        let heading = if question.get("unread").and_then(|v| v.as_bool()) == Some(true) { "New reply to your report" } else { "Reply to your report" };
+        let row = notification_row(ui, "message", "#FFB547", heading, &title, move |ui| {
+            popover::hide_current(ui);
+            crate::screens::report_questions::show(ui, question.clone());
+        });
+        ui.add(list, row);
+    }
     let unread = app.unread_news();
     if unread > 0 {
         let title = if unread == 1 { "1 new post".to_string() } else { format!("{unread} new posts") };

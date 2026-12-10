@@ -154,6 +154,12 @@ final class NewsRoutes {
 			reports.setStatus(r.id(), r.status(), r.note());
 			JsonHttp.writeJson(e, 200, Map.of("ok", true));
 		});
+		// A message to the reporter (the status note above is staff-only): lands in their game / launcher bell.
+		admin(server, registry, store, adminToken, "/v1/admin/reports/ask", "POST", (e, author) -> {
+			ReplyRequest r = JsonHttp.readBody(e, ReplyRequest.class);
+			reports.ask(r.id(), author, r.text(), true);
+			JsonHttp.writeJson(e, 200, Map.of("ok", true));
+		});
 		admin(server, registry, store, adminToken, "/v1/admin/reports/delete", "POST", (e, author) -> {
 			reports.delete(JsonHttp.readBody(e, IdRequest.class).id());
 			JsonHttp.writeJson(e, 200, Map.of("ok", true));
