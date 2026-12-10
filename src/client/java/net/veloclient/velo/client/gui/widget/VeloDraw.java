@@ -389,6 +389,124 @@ public final class VeloDraw {
 		submit(context);
 	}
 
+	// Glow rays: directions around the centre (precomputed, no trig per frame) and the falloff sampled at these radii.
+	private static final int GLOW_RAYS = 40;
+	private static final float[] GLOW_COS = new float[GLOW_RAYS];
+	private static final float[] GLOW_SIN = new float[GLOW_RAYS];
+	private static final float[] GLOW_STEPS = {0.2f, 0.42f, 0.66f, 1f};
+	private static final float[] GLOW_PTS = new float[GLOW_RAYS * 2 * 4];
+	private static final int[] GLOW_COL = new int[GLOW_RAYS * 4];
+
+	static {
+		for (int i = 0; i < GLOW_RAYS; i++) {
+			double angle = Math.PI * 2 * i / GLOW_RAYS;
+			GLOW_COS[i] = (float) Math.cos(angle);
+			GLOW_SIN[i] = (float) Math.sin(angle);
+		}
+	}
+
+	/**
+	 * A soft radial glow of {@code color} (its alpha at the centre, fading to nothing at {@code reach}) around
+	 * ({@code cx}, {@code cy}), clipped to the rounded rectangle - the light under the cursor on a hovered button. Rays
+	 * from the centre stop at the shape's edge, so nothing spills past the corners; one shape element, no texture.
+	 */
+	public static void radialGlow(DrawContext context, float x, float y, float w, float h, float radius,
+			float cx, float cy, float reach, int color) {
+		if (w <= 1 || h <= 1 || reach <= 0 || (color >>> 24) == 0) {
+			return;
+		}
+		float r = Math.max(0, Math.min(radius, Math.min(w, h) / 2f));
+		// the centre has to lie inside the shape (the cursor may be in a cut-off corner or just left it)
+		cx = Math.max(x + 0.01f, Math.min(x + w - 0.01f, cx));
+		cy = Math.max(y + 0.01f, Math.min(y + h - 0.01f, cy));
+		float ccx = cx < x + r ? x + r : cx > x + w - r ? x + w - r : cx;
+		float ccy = cy < y + r ? y + r : cy > y + h - r ? y + h - r : cy;
+		float ox = cx - ccx;
+		float oy = cy - ccy;
+		float od = (float) Math.sqrt(ox * ox + oy * oy);
+		if (od > r - 0.05f && od > 0) {
+			float s = Math.max(0, r - 0.05f) / od;
+			cx = ccx + ox * s;
+			cy = ccy + oy * s;
+		}
+		int steps = GLOW_STEPS.length;
+		for (int i = 0; i < GLOW_RAYS; i++) {
+			float dx = GLOW_COS[i];
+			float dy = GLOW_SIN[i];
+			float edge = edgeDistance(x, y, w, h, r, cx, cy, dx, dy);
+			for (int k = 0; k < steps; k++) {
+				float d = Math.min(GLOW_STEPS[k] * reach, edge);
+				int p = (i * steps + k);
+				GLOW_PTS[p * 2] = cx + dx * d;
+				GLOW_PTS[p * 2 + 1] = cy + dy * d;
+				GLOW_COL[p] = scaleAlpha(color, falloff(d / reach));
+			}
+		}
+		begin();
+		for (int i = 0; i < GLOW_RAYS; i++) {
+			int j = (i + 1) % GLOW_RAYS;
+			int a0 = i * steps;
+			int b0 = j * steps;
+			// centre fan (a triangle as a quad with a doubled corner)
+			quad(cx, cy, color, GLOW_PTS[a0 * 2], GLOW_PTS[a0 * 2 + 1], GLOW_COL[a0],
+					GLOW_PTS[b0 * 2], GLOW_PTS[b0 * 2 + 1], GLOW_COL[b0], GLOW_PTS[b0 * 2], GLOW_PTS[b0 * 2 + 1], GLOW_COL[b0]);
+			for (int k = 1; k < steps; k++) {
+				int a = a0 + k;
+				int b = b0 + k;
+				quad(GLOW_PTS[(a - 1) * 2], GLOW_PTS[(a - 1) * 2 + 1], GLOW_COL[a - 1], GLOW_PTS[a * 2], GLOW_PTS[a * 2 + 1], GLOW_COL[a],
+						GLOW_PTS[b * 2], GLOW_PTS[b * 2 + 1], GLOW_COL[b], GLOW_PTS[(b - 1) * 2], GLOW_PTS[(b - 1) * 2 + 1], GLOW_COL[b - 1]);
+			}
+		}
+		submit(context);
+	}
+
+	/** Smooth falloff, 1 at the centre to 0 at {@code u} = 1. */
+	private static float falloff(float u) {
+		if (u >= 1f) {
+			return 0f;
+		}
+		float v = 1f - u * u;
+		return v * v;
+	}
+
+	/** How far a ray from (px, py) - inside the shape - runs before it leaves the rounded rectangle. */
+	private static float edgeDistance(float x, float y, float w, float h, float r, float px, float py, float dx, float dy) {
+		float tx = dx > 1e-6f ? (x + w - px) / dx : dx < -1e-6f ? (x - px) / dx : Float.MAX_VALUE;
+		float ty = dy > 1e-6f ? (y + h - py) / dy : dy < -1e-6f ? (y - py) / dy : Float.MAX_VALUE;
+		float t = Math.min(tx, ty);
+		if (r <= 0) {
+			return t;
+		}
+		float hx = px + dx * t;
+		float hy = py + dy * t;
+		float ccx;
+		float ccy;
+		if (hx < x + r) {
+			ccx = x + r;
+		} else if (hx > x + w - r) {
+			ccx = x + w - r;
+		} else {
+			return t;
+		}
+		if (hy < y + r) {
+			ccy = y + r;
+		} else if (hy > y + h - r) {
+			ccy = y + h - r;
+		} else {
+			return t;
+		}
+		// leaves through a rounded corner: where the ray exits that corner's circle
+		float ox = px - ccx;
+		float oy = py - ccy;
+		float b = ox * dx + oy * dy;
+		float c = ox * ox + oy * oy - r * r;
+		float disc = b * b - c;
+		if (disc < 0) {
+			return t;
+		}
+		return Math.max(0, Math.min(t, -b + (float) Math.sqrt(disc)));
+	}
+
 	/** Fills an anti-aliased circle. */
 	public static void fillCircle(DrawContext context, int centerX, int centerY, int radius, int color) {
 		fillCircle(context, (float) centerX, centerY, radius, color);
