@@ -30,16 +30,8 @@ MINECRAFT = ["1.8.9", "1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2", 
 SOURCES = ["Tester Window", "Test Plan", "In-Game", "Launcher", "Crash Telemetry", "Discord"]
 # Tags, in four families (colour per family): where it came from, what's attached, the player's setup (set by the
 # server from logs / mod lists) and triage (set by hand).
-TAGS = [
-    # origin
-    ("tester", "4"), ("player-report", "4"), ("telemetry", "4"), ("discord", "4"), ("discord-bug", "4"), ("discord-suggestion", "4"),
-    # evidence
-    ("has-video", "24"), ("has-screenshot", "24"), ("has-logs", "24"), ("has-crash-log", "24"),
-    # setup
-    ("vulkan", "11"), ("opengl", "11"), ("sodium", "11"), ("iris", "11"), ("essential", "11"), ("modded", "11"),
-    # triage
-    ("needs-repro", "13"), ("regression", "8"), ("quick-win", "3"), ("release-blocker", "8"),
-]
+# cleanup 2026-12-10: only tags that say something no field or attachment says ("discord": the bot finds its issues by it)
+TAGS = [("discord", "4"), ("vulkan", "9"), ("release-blocker", "1")]
 RENAMED_TAGS = {"has-game-log": "has-logs"}
 DEMO_TAGS = ["produktivität", "Tipp"]
 
@@ -200,7 +192,8 @@ def main():
             bundle("ownedField", "Velo: Area", AREAS)
 
     shared_fields(pid, proto, type_bundle, state_bundle)
-    ideas = ideas_project(proto, type_bundle, state_bundle)
+    # IDEA keeps only State, Type, SuggestionType, SuggestionSource (2026-12-10): not rebuilt here
+    ideas = next((p["id"] for p in yt.get("admin/projects", "id,shortName", "$top=100") if p["shortName"] == IDEAS), None)
 
     # tags: shared with everyone on the instance, editable by the project team
     everyone = [g for g in yt.get("groups", "id,name", "$top=50") if g["name"] == "All Users"][0]["id"]
@@ -222,16 +215,12 @@ def main():
 
     # saved searches
     queries = [
-        ("Tester inbox", f"project: {PROJECT} State: New sort by: created desc"),
-        ("Open tester reports", f"project: {PROJECT} #Unresolved has: Tester sort by: Priority, updated desc"),
-        ("Broken test items", f"project: {PROJECT} Source: {{Test Plan}} #Unresolved"),
-        ("Top crashes", f"project: {PROJECT} Type: Crash #Unresolved sort by: Occurrences desc"),
-        ("Player bug reports", f"project: {PROJECT} tag: player-report Type: -Crash #Unresolved sort by: created desc"),
-        ("Needs info from testers", f"project: {PROJECT} State: {{Needs Info}}"),
-        ("Fixed - waiting for verify", f"project: {PROJECT} State: Fixed sort by: updated desc"),
-        ("Suggestions inbox", f"project: {IDEAS} State: New sort by: created desc"),
+        ("Bug inbox", "project: BUG State: Open sort by: created desc"),
+        ("Bugs in testing", "project: BUG State: {Testing Pending} sort by: updated desc"),
+        ("Top crashes", f"project: BUG, {PROJECT} Type: Crash #Unresolved sort by: Occurrences desc"),
+        ("Suggestions inbox", f"project: {IDEAS} State: Open sort by: created desc"),
         ("Open suggestions", f"project: {IDEAS} #Unresolved sort by: votes desc, updated desc"),
-        ("Planned suggestions", f"project: {IDEAS} State: Confirmed, {{In Progress}}, Testing sort by: updated desc"),
+        ("Planned suggestions", f"project: {IDEAS} State: Confirmed, {{In Progress}}, {{Testing Pending}} sort by: updated desc"),
     ]
     have = {q["name"]: q["id"] for q in yt.get("savedQueries", "id,name", "$top=200")}
     for name, query in queries:
