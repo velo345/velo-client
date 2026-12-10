@@ -728,7 +728,11 @@ impl Ui {
                 if s.pref_viewport_height > 0.0 {
                     s.pref_viewport_height + min
                 } else if let Some(c) = s.content {
-                    self.pref_height(c, arg) + min
+                    // content fitted to the width wraps at the viewport's width: measured unwrapped it came out
+                    // too short and the pane scrolled what would have fitted
+                    let fit_w = self.n(id).style.fit_to_width.unwrap_or(s.fit_to_width);
+                    let width = if fit_w && arg > 0.0 { (arg - self.vsb_hint(id) - i.left - i.right).max(0.0) } else { arg };
+                    self.pref_height(c, width) + min
                 } else {
                     min.max(DEFAULT_PREF_SIZE)
                 }

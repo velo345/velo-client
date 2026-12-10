@@ -526,6 +526,26 @@ fn dialog_window(app_: &Rc<App>, ui: &mut Ui, boxed: NodeId) -> WindowId {
         ..Default::default()
     };
     let win = ui.create_window(spec, boxed);
+    // texts that arrive later ("Copied again", a status that wraps, the code) make the card taller: the window
+    // follows, else its bottom (the buttons) was cut off
+    let shown = Rc::new(Cell::new(height));
+    let follow = ui.timeline(vec![KeyFrame::new(150.0, vec![]).with_action(move |ui| {
+        if !ui.exists(boxed) {
+            return;
+        }
+        let wanted = ui.pref_height(boxed, 440.0).max(200.0).ceil();
+        if (wanted - shown.get()).abs() >= 1.0 {
+            shown.set(wanted);
+            ui.window_request(win, WindowRequest::SetSize(440.0, wanted));
+        }
+    })]);
+    ui.set_cycle_count(follow, INDEFINITE);
+    ui.play(follow);
+    ui.listen(boxed, Prop::Scene, move |ui, s| {
+        if ui.window_of(s).is_none() {
+            ui.stop_animation(follow);
+        }
+    });
     // the entrance
     ui.set_opacity(boxed, 0.0);
     ui.set_scale(boxed, 0.96);

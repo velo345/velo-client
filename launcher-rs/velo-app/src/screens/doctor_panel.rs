@@ -596,6 +596,8 @@ pub fn scrolling(ui: &mut Ui, content: NodeId, height: f64) -> NodeId {
     ui.set_fit_to_width(scroll, true);
     ui.add_class(scroll, "scroll-pane");
     ui.set_max_height(scroll, height);
+    // a dialog squeezed by a small window must not shrink the findings to a sliver
+    ui.set_min_height(scroll, (height * 0.6).min(280.0));
     scroll
 }
 
