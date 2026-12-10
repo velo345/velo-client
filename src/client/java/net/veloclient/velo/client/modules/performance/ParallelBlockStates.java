@@ -65,7 +65,21 @@ public final class ParallelBlockStates {
 		String unsafe = OFF ? "turned off" : threads > 1 ? unsafeMixin() : "one core";
 		String how;
 		if (unsafe == null) {
-			ForkJoinPool pool = new ForkJoinPool(threads);
+			// Some states' caches ask their block for its item: Items must initialise here on the main thread (vanilla's
+			// next Bootstrap step does so anyway). On a worker it ran Items' class initialiser and every item mixin there;
+			// one failure left Items unusable for good and the start crashed (VELO-248, NoClassDefFoundError: Items).
+			//? if >=26.1 {
+			/*java.util.Objects.requireNonNull(net.minecraft.world.item.Items.AIR);
+			*///?} else {
+			java.util.Objects.requireNonNull(net.minecraft.item.Items.AIR);
+			//?}
+			// workers load classes like the main thread: same context class loader (mixin plugins look it up)
+			ClassLoader loader = Thread.currentThread().getContextClassLoader();
+			ForkJoinPool pool = new ForkJoinPool(threads, p -> {
+				var worker = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(p);
+				worker.setContextClassLoader(loader);
+				return worker;
+			}, null, false);
 			try {
 				pool.submit(() -> states.parallelStream().forEach(ParallelBlockStates::init)).get(60, TimeUnit.SECONDS);
 				how = "on " + threads + " threads";
