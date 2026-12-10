@@ -21,6 +21,8 @@ struct State {
     active: String,
     selection_move: Option<AnimationId>,
     tip_in: Option<AnimationId>,
+    /// the running icon recolour per button: a newer click stops the older one, else an icon left fast stayed dark (VELO-298)
+    recolours: Vec<(NodeId, AnimationId)>,
 }
 
 pub struct NavRail {
@@ -69,7 +71,7 @@ impl NavRail {
             tip,
             avatar,
             account,
-            state: RefCell::new(State { buttons: Vec::new(), dots: Vec::new(), active: String::new(), selection_move: None, tip_in: None }),
+            state: RefCell::new(State { buttons: Vec::new(), dots: Vec::new(), active: String::new(), selection_move: None, tip_in: None, recolours: Vec::new() }),
         });
 
         ui.add_class(bar, "nav-bar");
@@ -224,6 +226,14 @@ impl NavRail {
             let on = id == page;
             let was = ui.has_class(button, "nav-item-active");
             ui.toggle_class(button, "nav-item-active", on);
+            let running = {
+                let mut s = self.state.borrow_mut();
+                let at = s.recolours.iter().position(|(b, _)| *b == button);
+                at.map(|i| s.recolours.swap_remove(i).1)
+            };
+            if let Some(old) = running {
+                ui.dispose_animation(old);
+            }
             if let Some(path) = icons::path_of(ui, icon) {
                 if on == was || !attached {
                     ui.set_stroke(path, Some((if on { dark } else { light }).into()));
@@ -236,13 +246,15 @@ impl NavRail {
                         )
                     };
                     let key = |ms: f64, c: Rgba| KeyFrame::new(ms, vec![KeyValue::color(stroke(c), c)]);
+                    // the pill's glide settles at 320 ms (move_selection): the icon turns dark only as it lands
                     let frames = if on {
-                        vec![key(0.0, light), key(150.0, light), key(280.0, dark)]
+                        vec![key(0.0, light), key(220.0, light), key(330.0, dark)]
                     } else {
                         vec![key(0.0, dark), key(110.0, light)]
                     };
                     let recolour = ui.timeline(frames);
                     ui.play(recolour);
+                    self.state.borrow_mut().recolours.push((button, recolour));
                 }
             }
             ui.set_opacity(button, if on { 1.0 } else { 0.72 });

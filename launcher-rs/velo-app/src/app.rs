@@ -1453,9 +1453,19 @@ pub fn stop() {
 /// `Application.stop`, last line: `LauncherSocial.shutdown()` tells the Velo server at once that the launcher went away
 /// (friends see it offline immediately). Blocking, so it comes after everything that must not be lost.
 pub fn stop_social() {
-    crate::voice::shutdown();
-    if let Some(app) = APP.with(|a| a.get().cloned()) {
-        app.net.social.shutdown();
+    let social = APP.with(|a| a.get().map(|app| app.net.social.clone()));
+    // a slow or unreachable server must not hold the closing launcher for the request's 15 s (VELO-287): at most 3 s,
+    // the session expires on its own otherwise
+    let (done, wait) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        crate::voice::shutdown();
+        if let Some(social) = social {
+            social.shutdown();
+        }
+        let _ = done.send(());
+    });
+    if wait.recv_timeout(std::time::Duration::from_secs(3)).is_ok() {
+        let _ = worker.join();
     }
 }
 

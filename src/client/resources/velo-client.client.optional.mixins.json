@@ -56,6 +56,7 @@
 		"EmotePoseMixin",
 		"EmoteArmorPoseMixin",
 		"EmptyScissorGuardMixin",
+		"PipSizeGuardMixin",
 		"EnemyTotemMixin",
 		"EntityDetailLodMixin",
 		"FontSetLazyMixin",
