@@ -46,4 +46,9 @@ IDEA suggestions (not implemented, as you said).
 - YouTrack: comments + states on 232, 304, 305, 233 (`@player` → reaches the reporter), 185/188/194 (Tino), 125 (Discord thread),
   33 / 180 (`@player`); 295, 296, 234 closed without a comment.
 - Server: 4bf5, 9539, cfd0, 309b, c584, 5c4f set to wontfix (staff notes); Tenvain got a message about the Xaero crash.
-- To do for you: deploy the server fix `037027d2` together with the Addons work, then make BUG `Platform` required again if you want.
+- To do for you: deploy the server fix `037027d2` together with the Addons work. Keep BUG `Platform` optional: bug reports
+  without an OS line still send none.
+- The 3 stuck crash causes + `cfd0` only retry on a server start (import runs at startup; new reports are created live).
+  A `velo-server` restart brings them in. I did not restart it.
+- Open question VELO-304: the old Java launcher's Doctor had just run "Update 観月 Lyrics" on that profile. A race
+  between a Doctor update and the game start was not ruled out (the Rust launcher is what ships now).
