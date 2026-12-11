@@ -41,3 +41,9 @@ VELO-188 (Tino: recheck in the Rust launcher), VELO-194 (Tino: still on 1.6.3?).
 
 ## Not touched
 IDEA suggestions (not implemented, as you said).
+
+## Posted (11 Dec, 07:4x)
+- YouTrack: comments + states on 232, 304, 305, 233 (`@player` → reaches the reporter), 185/188/194 (Tino), 125 (Discord thread),
+  33 / 180 (`@player`); 295, 296, 234 closed without a comment.
+- Server: 4bf5, 9539, cfd0, 309b, c584, 5c4f set to wontfix (staff notes); Tenvain got a message about the Xaero crash.
+- To do for you: deploy the server fix `037027d2` together with the Addons work, then make BUG `Platform` required again if you want.
