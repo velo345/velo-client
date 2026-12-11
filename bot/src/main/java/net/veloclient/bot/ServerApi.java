@@ -277,6 +277,30 @@ final class ServerApi {
 		return post("/v1/admin/tester/sync", body);
 	}
 
+	// ---- /staff commands (BotStaffRoutes on the server) ----
+
+	/** A player by linked Discord id or Minecraft name / UUID: link, Velo+, coins, cosmetics, badges, ban. */
+	JsonObject staffProfile(String discordId, String target) throws ApiException {
+		JsonObject body = new JsonObject();
+		body.addProperty("discordId", discordId);
+		body.addProperty("target", target);
+		return post("/v1/admin/bot/profile", body);
+	}
+
+	/** The player's newest bug report (with automatic crash reports when {@code crashes}) in full. */
+	JsonObject staffBugReport(String discordId, String target, boolean crashes) throws ApiException {
+		JsonObject body = new JsonObject();
+		body.addProperty("discordId", discordId);
+		body.addProperty("target", target);
+		body.addProperty("includeCrashes", crashes);
+		return post("/v1/admin/bot/report", body);
+	}
+
+	/** {@code ban}, {@code unban} or {@code refund}; answers with the player's profile afterwards. */
+	JsonObject staffAction(String action, JsonObject body) throws ApiException {
+		return post("/v1/admin/bot/" + action, body);
+	}
+
 	private JsonObject post(String path, JsonObject body) throws ApiException {
 		try {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(15))

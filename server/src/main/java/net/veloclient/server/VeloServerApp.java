@@ -93,7 +93,7 @@ public final class VeloServerApp {
 
 		try {
 			stats = new StatsService(dataDir);
-			og = new OgBadge(stats, Long.parseLong(envOr("VELO_OG_CUTOFF", String.valueOf(OgBadge.DEFAULT_CUTOFF))));
+			og = new OgBadge(stats, Long.parseLong(envOr("VELO_OG_CUTOFF", String.valueOf(OgBadge.DEFAULT_CUTOFF))), dataDir.resolve("og-grants.json"));
 		} catch (java.sql.SQLException e) {
 			throw new IOException("Couldn't open the stats database", e);
 		}
@@ -203,6 +203,8 @@ public final class VeloServerApp {
 				uuid -> isOwner.test(uuid) ? StaffService.MANAGER : staff.level(uuid), isOwner);
 		staffPanel.register(server, registry, staff, moderation, discordLinks, envOr("VELO_BOT_URL", "http://127.0.0.1:8792"), adminToken);
 		PlusFeatureRoutes.setModeration(moderation);
+		// The Discord bot's staff commands (/staff ...): profile, ban/unban and admin refunds, each one logged.
+		BotStaffRoutes.register(server, registry, staff, social, capes, store, discordLinks, moderation, og, reportService, adminToken);
 		PlusFeatureRoutes.register(server, registry, store, cloud, clipShares, envOr("VELO_SITE_URL", "https://velo-client.com"));
 		// World Hosting: a raw TCP relay next to the HTTP API (its own port, not behind the web proxy).
 		WorldHostService worlds = new WorldHostService(social, Integer.parseInt(envOr("VELO_RELAY_PORT", "25600")),

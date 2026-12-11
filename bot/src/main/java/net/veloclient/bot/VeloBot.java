@@ -53,6 +53,7 @@ public final class VeloBot extends ListenerAdapter {
 	private VipSync vip;
 	private StaffSync staff;
 	private Welcomer welcomer;
+	private final StaffCommands staffCommands;
 	private final Guides guides = new Guides();
 	private Giveaways giveaways;
 
@@ -63,6 +64,7 @@ public final class VeloBot extends ListenerAdapter {
 		this.boosters = new Boosters(config, server);
 		this.honeypot = new Honeypot(config);
 		this.welcomer = new Welcomer(config);
+		this.staffCommands = new StaffCommands(config, server);
 	}
 
 	public static void main(String[] args) throws Exception {
@@ -84,6 +86,7 @@ public final class VeloBot extends ListenerAdapter {
 				.enableCache(net.dv8tion.jda.api.utils.cache.CacheFlag.FORUM_TAGS)
 				.setActivity(Activity.playing("Velo Client")).addEventListeners(bot).build();
 		jda.awaitReady();
+		bot.staffCommands.attach(jda);
 		bot.registerCommands(jda, env("DISCORD_GUILD_ID", null));
 		bot.vip = new VipSync(jda, config, bot.server);
 		bot.vip.start();
@@ -117,12 +120,13 @@ public final class VeloBot extends ListenerAdapter {
 
 	private void registerCommands(JDA jda, String guildId) {
 		DefaultMemberPermissions admin = DefaultMemberPermissions.enabledFor(Permission.MANAGE_SERVER);
-		List<SlashCommandData> commands = new ArrayList<>();
+		List<net.dv8tion.jda.api.interactions.commands.build.CommandData> commands = new ArrayList<>();
 		commands.add(Commands.slash("link", "Link your Minecraft account with the code from Velo Client (only you see the answer)")
 				.addOption(OptionType.STRING, "code", "The code Velo Client shows you", true));
 		commands.add(Commands.slash("unlink", "Unlink your Minecraft account (the Velo Neon cloak is removed)"));
 		commands.add(Commands.slash("tester", "Testers: get the Velo Client Tester launcher (only you see the links)"));
 		commands.add(Guides.command());
+		commands.addAll(StaffCommands.commands());
 		commands.add(Commands.slash("roles", "Ping roles members can pick").setDefaultPermissions(admin).addSubcommands(
 				new SubcommandData("add", "Put a role on the panel").addOptions(new OptionData(OptionType.ROLE, "role", "The role to give", true),
 						new OptionData(OptionType.STRING, "label", "Button text, e.g. News", true),
@@ -303,6 +307,7 @@ public final class VeloBot extends ListenerAdapter {
 				case "announce" -> announce(event);
 				case "post" -> post(event);
 				case "giveaway" -> giveaways.command(event, sub);
+				case "staff" -> staffCommands.command(event, sub);
 				default -> event.reply("Unknown command").setEphemeral(true).queue();
 			}
 		} catch (RuntimeException e) {
@@ -815,6 +820,10 @@ public final class VeloBot extends ListenerAdapter {
 		if (!HomeGuild.is(event.getGuild())) {
 			return;
 		}
+		if (event.getName().equals("staff")) {
+			staffCommands.autocomplete(event);
+			return;
+		}
 		if (event.getName().equals("giveaway") && event.getFocusedOption().getName().equals("prize") && giveaways != null) {
 			giveaways.autocomplete(event);
 		}
@@ -840,6 +849,15 @@ public final class VeloBot extends ListenerAdapter {
 			boosters.claim(event);
 		} else if (id.startsWith(Giveaways.ENTER) && giveaways != null) {
 			giveaways.enter(event);
+		} else if (id.startsWith(StaffCommands.BUTTON)) {
+			staffCommands.button(event);
+		}
+	}
+
+	@Override
+	public void onUserContextInteraction(net.dv8tion.jda.api.events.interaction.command.UserContextInteractionEvent event) {
+		if (HomeGuild.is(event.getGuild()) && event.getName().equals("Velo: who is this?")) {
+			staffCommands.context(event);
 		}
 	}
 

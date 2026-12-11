@@ -136,6 +136,10 @@ final class BotConfig {
 	String honeypotAction = "softban";
 	/** Where honeypot catches are logged (falls back to the ticket log). */
 	String modLogChannelId;
+	/** Where every /staff action (lookups, bans, refunds) is logged. */
+	String staffLogChannelId = "1580758053001629727";
+	/** Seconds before a /staff answer (only the staff member sees it) deletes itself. */
+	int staffReplySeconds = 120;
 	/** Giveaways by id, running and ended (ended ones are kept for /giveaway reroll). */
 	Map<String, Giveaway> giveaways = new LinkedHashMap<>();
 
@@ -240,6 +244,8 @@ final class BotConfig {
 		this.honeypotChannelId = fresh.honeypotChannelId;
 		this.honeypotAction = fresh.honeypotAction;
 		this.modLogChannelId = fresh.modLogChannelId;
+		this.staffLogChannelId = fresh.staffLogChannelId;
+		this.staffReplySeconds = fresh.staffReplySeconds;
 	}
 
 	TicketType type(String id) {
