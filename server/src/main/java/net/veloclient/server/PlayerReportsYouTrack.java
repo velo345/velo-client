@@ -399,6 +399,16 @@ final class PlayerReportsYouTrack {
 			if (newest.minecraft() != null) {
 				fields.add(YouTrack.enumField("Minecraft", newest.minecraft()));
 			}
+			// BUG requires Platform: without it every new crash cause failed with "Platform is required" (2026-12-10)
+			String platform = null;
+			try {
+				platform = platform(reports.get(newest.id()));
+			} catch (IOException | RuntimeException e) {
+				// no platform then
+			}
+			if (platform != null) {
+				fields.add(YouTrack.enumField("Platform", platform));
+			}
 			fields.add(YouTrack.numberField("Occurrences", list.size()));
 			fields.add(YouTrack.textField("Player", String.join(", ", players).length() > 200 ? players.iterator().next() + " +" + (players.size() - 1)
 					: String.join(", ", players)));
@@ -470,10 +480,9 @@ final class PlayerReportsYouTrack {
 			if (s.minecraft() != null) {
 				fields.add(YouTrack.enumField("Minecraft", s.minecraft()));
 			}
-			String os = r.system == null ? null : r.system.getOrDefault("OS", r.system.get("System"));
-			if (os != null) {
-				String o = os.toLowerCase(java.util.Locale.ROOT);
-				fields.add(YouTrack.enumField("Platform", o.contains("win") ? "Windows" : o.contains("mac") ? "macOS" : "Linux"));
+			String platform = platform(r);
+			if (platform != null) {
+				fields.add(YouTrack.enumField("Platform", platform));
 			}
 			fields.add(YouTrack.textField("Player", nz(r.username)));
 			fields.add(YouTrack.textField("Velo Build", nz(version(s))));
@@ -523,6 +532,16 @@ final class PlayerReportsYouTrack {
 		} catch (IOException | RuntimeException e) {
 			return false;
 		}
+	}
+
+	/** Windows / macOS / Linux from the report's OS line, or null when the report has none. */
+	static String platform(ReportService.Report r) {
+		String os = r == null || r.system == null ? null : r.system.getOrDefault("OS", r.system.get("System"));
+		if (os == null || os.isBlank()) {
+			return null;
+		}
+		String o = os.toLowerCase(java.util.Locale.ROOT);
+		return o.contains("win") ? "Windows" : o.contains("mac") ? "macOS" : "Linux";
 	}
 
 	private void attachCrash(String issue, String reportId) {
