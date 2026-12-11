@@ -40,7 +40,7 @@ public final class Emotes {
 		/** Seconds since it started (counting loops), or -1 while loading. */
 		public float seconds() {
 			long start = startNanos;
-			return start == 0 ? -1f : (System.nanoTime() - start) / 1e9f;
+			return start == 0 ? -1f : (net.veloclient.velo.devbuild.rewind.RewindExport.nanos() - start) / 1e9f;
 		}
 
 		public boolean stopping() {
@@ -69,11 +69,11 @@ public final class Emotes {
 			return;
 		}
 		localUuid = self;
-		PLAYING.put(self, new Playing(id, System.nanoTime()));
+		PLAYING.put(self, new Playing(id, net.veloclient.velo.devbuild.rewind.RewindExport.nanos()));
 		EmoteLibrary.get(id);
 		seq = (seq + 1) % 1_000_000;
 		networkValue = id + ";" + seq;
-		networkSince = System.nanoTime();
+		networkSince = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		net.veloclient.velo.client.network.VeloServerClient.syncSoon();
 	}
 
@@ -102,7 +102,7 @@ public final class Emotes {
 		if (value == null) {
 			return null;
 		}
-		if (localEmote() == null && System.nanoTime() - networkSince > STICKY_NANOS) {
+		if (localEmote() == null && net.veloclient.velo.devbuild.rewind.RewindExport.nanos() - networkSince > STICKY_NANOS) {
 			networkValue = null;
 			return null;
 		}
@@ -116,12 +116,12 @@ public final class Emotes {
 		Playing current = preview;
 		if (id == null) {
 			if (current != null && current.stopNanos == 0) {
-				current.stopNanos = System.nanoTime();
+				current.stopNanos = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 			}
 			return;
 		}
 		if (current == null || !current.id.equals(id) || current.stopNanos != 0) {
-			preview = new Playing(id, System.nanoTime());
+			preview = new Playing(id, net.veloclient.velo.devbuild.rewind.RewindExport.nanos());
 			EmoteLibrary.get(id);
 		}
 	}
@@ -147,7 +147,7 @@ public final class Emotes {
 
 	/** From the online list: uuid (32 hex chars) -> "id;seq" for everyone playing an emote. */
 	public static synchronized void onOnline(Map<String, String> playing) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		for (Map.Entry<String, String> e : playing.entrySet()) {
 			UUID uuid = parseUuid(e.getKey());
 			if (uuid == null || uuid.equals(localUuid) || e.getValue().equals(LAST_REMOTE.get(e.getKey()))) {
@@ -180,7 +180,7 @@ public final class Emotes {
 	private static void stop(UUID uuid) {
 		Playing p = PLAYING.get(uuid);
 		if (p != null && p.stopNanos == 0) {
-			p.stopNanos = System.nanoTime();
+			p.stopNanos = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		}
 	}
 
@@ -269,7 +269,7 @@ public final class Emotes {
 
 	/** Weight of {@code p} now (pose into {@code out}); -1 when it's over and can be forgotten. */
 	private static float sample(Playing p, float[] out) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		EmoteLibrary.Emote emote = EmoteLibrary.get(p.id);
 		if (emote == null) {
 			return now - p.requestedNanos > LOAD_TIMEOUT_NANOS || p.stopNanos != 0 ? -1f : 0f;

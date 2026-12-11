@@ -43,7 +43,7 @@ public final class KillFxRenderer {
 	/** Starts an effect with the victim's feet at (x, y, z). */
 	public static synchronized void spawn(KillFxEffects.Kind kind, AuraEffects.Settings settings, double x, double y, double z) {
 		double[] cam = net.veloclient.velo.client.pvp.PvpCompat.cameraPos();
-		KillFxEffects.Burst burst = new KillFxEffects.Burst(kind, System.nanoTime()).facing(cam[0] - x, cam[2] - z);
+		KillFxEffects.Burst burst = new KillFxEffects.Burst(kind, net.veloclient.velo.devbuild.rewind.RewindExport.nanos()).facing(cam[0] - x, cam[2] - z);
 		if (ACTIVE.size() >= MAX_ACTIVE) {
 			ACTIVE.remove(0);
 		}
@@ -55,7 +55,7 @@ public final class KillFxRenderer {
 		if (ACTIVE.isEmpty()) {
 			return List.of();
 		}
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		double[] cam = net.veloclient.velo.client.pvp.PvpCompat.cameraPos();
 		List<Object[]> out = new ArrayList<>();
 		for (int i = ACTIVE.size() - 1; i >= 0; i--) {
