@@ -82,6 +82,8 @@ public final class VeloServerApp {
 		} catch (java.sql.SQLException e) {
 			throw new IOException("Couldn't open the store database", e);
 		}
+		// Owners given by username are pinned to the account holding that name now, so a later holder of the name isn't owner.
+		store.pinOwners(dataDir.resolve("security").resolve("owner-pins.json"), VeloServerApp::mojangUuidOf);
 		// Wings and capes with their art: bundled ones are added when missing, the rest is managed by the owner.
 		var cosmetics = new net.veloclient.server.store.CosmeticsService(dataDir);
 		java.util.Map<String, Integer> oldPrices = new java.util.HashMap<>();
@@ -187,7 +189,8 @@ public final class VeloServerApp {
 		PlusTokens plusTokens = new PlusTokens(envOr("VELO_PLUS_SIGNING_KEY", null));
 		AddonStore addonStore = new AddonStore(dataDir);
 		AddonSync addonSync = new AddonSync(addonStore, envOr("VELO_PLUS_GITHUB_REPO", "velo345/velo-client-plus"), envOr("VELO_PLUS_GITHUB_TOKEN", null));
-		PlusRoutes.register(server, registry, store, plusTokens, addonStore, addonSync, discordLinks, adminToken, uuid -> og != null && og.eligible(uuid));
+		PlusRoutes.register(server, registry, store, plusTokens, addonStore, addonSync, discordLinks, adminToken, uuid -> og != null && og.eligible(uuid),
+				new EntitlementAudit(dataDir));
 		// The tester programme: private tester launcher builds, tester role from the bot, what each tester really did.
 		TesterService testerService = new TesterService(dataDir, discordLinks);
 		TesterRoutes.register(server, registry, testerService, store, adminToken, envOr("VELO_TESTER_UPLOAD_TOKEN", null));
@@ -891,6 +894,26 @@ public final class VeloServerApp {
 		}
 		String normalized = uuid.replace("-", "").toLowerCase();
 		return normalized.length() == 32 ? normalized : null;
+	}
+
+	/** The dashless uuid of the account holding {@code name} now (Mojang), or null when there's none or Mojang can't be reached. */
+	private static String mojangUuidOf(String name) {
+		if (name == null || !name.matches("[a-zA-Z0-9_]{1,16}")) {
+			return null;
+		}
+		try {
+			var http = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
+			var response = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("https://api.mojang.com/users/profiles/minecraft/" + name))
+					.timeout(java.time.Duration.ofSeconds(5)).GET().build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+			if (response.statusCode() != 200) {
+				return null;
+			}
+			var json = com.google.gson.JsonParser.parseString(response.body()).getAsJsonObject();
+			return json.has("id") ? normalizeUuid(json.get("id").getAsString()) : null;
+		} catch (Exception e) {
+			System.out.println("[security] Mojang lookup for owner " + name + " failed: " + e.getMessage());
+			return null;
+		}
 	}
 
 	private static String validUsername(String username) {

@@ -168,7 +168,80 @@ public final class StoreService {
 	}
 
 	public boolean isOwner(String uuid, String username) {
-		return owners.contains(uuid) || (username != null && owners.contains(username.toLowerCase(Locale.ROOT)));
+		if (uuid != null && owners.contains(uuid)) {
+			return true;
+		}
+		if (username == null || uuid == null) {
+			return false;
+		}
+		String name = username.toLowerCase(Locale.ROOT);
+		if (!owners.contains(name)) {
+			return false;
+		}
+		// An owner named by username is pinned to the account that holds that name (Mojang lookup at start, or the first
+		// verified sign-in): if the owner ever renames, whoever takes the old name later must not become owner.
+		String pinned = ownerPins.putIfAbsent(name, uuid);
+		if (pinned == null) {
+			saveOwnerPins();
+			System.out.println("[security] Owner name " + name + " pinned to " + uuid);
+			return true;
+		}
+		if (pinned.equals(uuid)) {
+			return true;
+		}
+		System.out.println("[security] Owner name " + name + " used by " + uuid + ", but it is pinned to " + pinned + " - refused");
+		return false;
+	}
+
+	/** Owner username -> the account uuid it belongs to (see {@link #isOwner}). */
+	private final Map<String, String> ownerPins = new ConcurrentHashMap<>();
+	private volatile java.nio.file.Path ownerPinsFile;
+
+	/**
+	 * Loads the owner pins from {@code file} and pins every owner username not pinned yet to the account Mojang says holds
+	 * it now ({@code lookup}: name -> dashless uuid or null). Call once at start.
+	 */
+	public void pinOwners(java.nio.file.Path file, java.util.function.Function<String, String> lookup) {
+		ownerPinsFile = file;
+		try {
+			if (java.nio.file.Files.exists(file)) {
+				Map<String, String> saved = new com.google.gson.Gson().fromJson(java.nio.file.Files.readString(file, StandardCharsets.UTF_8),
+						new com.google.gson.reflect.TypeToken<Map<String, String>>() { }.getType());
+				if (saved != null) {
+					saved.forEach((k, v) -> {
+						if (k != null && v != null && v.matches("[0-9a-f]{32}")) {
+							ownerPins.put(k, v);
+						}
+					});
+				}
+			}
+		} catch (Exception e) {
+			System.out.println("[security] Couldn't read the owner pins: " + e.getMessage());
+		}
+		for (String owner : owners) {
+			if (owner.matches("[0-9a-f]{32}") || ownerPins.containsKey(owner)) {
+				continue;
+			}
+			String uuid = lookup.apply(owner);
+			if (uuid != null && uuid.matches("[0-9a-f]{32}")) {
+				ownerPins.put(owner, uuid);
+				System.out.println("[security] Owner name " + owner + " pinned to " + uuid + " (Mojang)");
+				saveOwnerPins();
+			}
+		}
+	}
+
+	private synchronized void saveOwnerPins() {
+		java.nio.file.Path file = ownerPinsFile;
+		if (file == null) {
+			return;
+		}
+		try {
+			java.nio.file.Files.createDirectories(file.getParent());
+			java.nio.file.Files.writeString(file, new com.google.gson.Gson().toJson(new java.util.TreeMap<>(ownerPins)), StandardCharsets.UTF_8);
+		} catch (Exception e) {
+			System.out.println("[security] Couldn't save the owner pins: " + e.getMessage());
+		}
 	}
 
 	public boolean checkoutEnabled() {

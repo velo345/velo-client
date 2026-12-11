@@ -20,6 +20,11 @@ import java.util.Base64;
 final class PlusTokens {
 
 	static final long MAX_VALID_MILLIS = 7L * 24 * 3600 * 1000;
+	/**
+	 * Proofs carrying the Addons claim live shorter: the launcher and the game fetch a fresh one on every start, so a
+	 * player who loses access (or whose proof file leaked) stops loading the Addons within three days, not a week.
+	 */
+	static final long ADDONS_VALID_MILLIS = 3L * 24 * 3600 * 1000;
 
 	private final PrivateKey key;
 
@@ -54,6 +59,25 @@ final class PlusTokens {
 		if (addons) {
 			payload.addProperty("addons", true);
 		}
+		return sign(payload);
+	}
+
+	/**
+	 * The licence stamped into one account's copy of the Addons jar: {typ: "addon-license", uuid, mc, sha (of the
+	 * unstamped jar)}. Ed25519 is deterministic, so the same account always gets byte-identical jars (the launchers
+	 * compare checksums). A leaked jar names whose copy it was; a later client release can also refuse a stamped jar
+	 * whose uuid isn't the signed-in account's.
+	 */
+	String license(String uuid, String mc, String baseSha) throws Exception {
+		JsonObject payload = new JsonObject();
+		payload.addProperty("typ", "addon-license");
+		payload.addProperty("uuid", uuid);
+		payload.addProperty("mc", mc);
+		payload.addProperty("sha", baseSha);
+		return sign(payload);
+	}
+
+	private String sign(JsonObject payload) throws Exception {
 		String body = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toString().getBytes(StandardCharsets.UTF_8));
 		Signature signature = Signature.getInstance("Ed25519");
 		signature.initSign(key);
@@ -62,7 +86,13 @@ final class PlusTokens {
 	}
 
 	long validUntil(long membershipUntil, boolean addons) {
-		long week = System.currentTimeMillis() + MAX_VALID_MILLIS;
-		return addons ? week : Math.min(membershipUntil, week);
+		long now = System.currentTimeMillis();
+		long week = now + MAX_VALID_MILLIS;
+		if (!addons) {
+			return Math.min(membershipUntil, week);
+		}
+		// Addons proofs: three days, or as long as the Velo+ membership on the same proof runs (at most a week),
+		// so a member's other perks never expire sooner than before.
+		return Math.max(now + ADDONS_VALID_MILLIS, Math.min(membershipUntil, week));
 	}
 }
