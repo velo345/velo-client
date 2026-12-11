@@ -293,6 +293,7 @@
 		if (item.accent && /^#[0-9a-f]{3,8}$/i.test(item.accent)) art.style.setProperty("--accent", item.accent + "55");
 		if (owns(item.id)) art.append(el("span", { class: "ribbon owned" }, "OWNED"));
 		else if (p && p.full) art.append(el("span", { class: "ribbon" }, "-" + Math.round((1 - p.price / p.full) * 100) + "%"));
+		if (item.isNew && !owns(item.id)) art.append(el("span", { class: "ribbon new" + (p && p.full ? " right" : "") }, "NEW"));
 		const card = el("button", { class: "card item tilt", type: "button" },
 			art,
 			el("span", { class: "body" },
@@ -783,7 +784,7 @@
 			const p = priceOf(it.id);
 			rail.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-selected", String(j === k)));
 			name.textContent = it.name;
-			kind.textContent = kindOf(it);
+			kind.replaceChildren(it.isNew ? el("b", { class: "new-chip" }, "NEW") : "", kindOf(it));
 			desc.textContent = it.description || "";
 			price.replaceChildren(owns(it.id) ? "Owned" : p ? el("span", {}, el("i", { class: "coin-dot" }), " ", coins(p.price), p.full ? el("s", {}, " " + coins(p.full)) : null) : "");
 			buyBtn.textContent = owns(it.id) ? "Owned" : "Buy";
@@ -804,7 +805,7 @@
 			const p = priceOf(it.id);
 			const b = el("button", { type: "button", role: "option", "aria-selected": "false" },
 				el("span", { class: "feat-thumb" }, cosmeticArt(it, 4)),
-				el("span", { class: "feat-rail-text" }, el("b", {}, it.name), el("small", {}, p ? coins(p.price) : kindOf(it))));
+				el("span", { class: "feat-rail-text" }, el("b", {}, it.isNew ? el("i", { class: "new-chip" }, "NEW") : null, it.name), el("small", {}, p ? coins(p.price) : kindOf(it))));
 			b.addEventListener("click", () => show(k, true));
 			rail.append(b);
 		});
