@@ -100,6 +100,10 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				client -> net.veloclient.velo.client.report.BugReporter.snapshotTick());
 		// the Velo team's questions about this player's bug reports (toast -> answer window)
+		// Offline ("cracked") accounts: modules stay off (checked now, then every two seconds).
+		net.veloclient.velo.client.network.AccountCheck.evaluate();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
+				client -> net.veloclient.velo.client.network.AccountCheck.tick());
 		net.veloclient.velo.client.report.ReportQuestions.start();
 		net.veloclient.velo.client.util.TextureMemory.init();
 		// AWT windows left open (a file picker, a folder opener - Velo's or another mod's) keep AWT's non-daemon threads alive
