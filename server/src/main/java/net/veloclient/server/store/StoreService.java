@@ -705,15 +705,21 @@ public final class StoreService {
 		}
 	}
 
-	/** {@code welcomeGift}: this account may still pick its free cosmetic (see {@link #claimWelcomeGift}); {@code welcomeGiftUntil} when that ends. */
-	public record WalletView(int balance, List<String> owned, boolean owner, boolean plus, long plusUntil, boolean welcomeGift, long welcomeGiftUntil) {
+	/**
+	 * {@code welcomeGift}: this account may still pick a free cosmetic (see {@link #claimWelcomeGift}); {@code welcomeGiftUntil}
+	 * when that ends; {@code freePick} which free pick it is - "welcome" or "advent" (the Advent calendar's last door) - so
+	 * newer clients can say so. Older clients only know {@code welcomeGift} and redeem either one through the same call.
+	 */
+	public record WalletView(int balance, List<String> owned, boolean owner, boolean plus, long plusUntil, boolean welcomeGift, long welcomeGiftUntil,
+			String freePick) {
 	}
 
 	public WalletView wallet(String uuid, String username) throws Exception {
 		db.touchWallet(uuid, username);
-		boolean gift = welcomeGiftAvailable(uuid);
-		return new WalletView(db.balance(uuid), db.ownedItems(uuid), isOwner(uuid, username), isPlus(uuid), plusUntil(uuid), gift,
-				gift ? config.welcomeGift.until : 0);
+		boolean welcome = welcomeGiftAvailable(uuid);
+		boolean advent = !welcome && adventPickAvailable(uuid);
+		return new WalletView(db.balance(uuid), db.ownedItems(uuid), isOwner(uuid, username), isPlus(uuid), plusUntil(uuid), welcome || advent,
+				welcome ? config.welcomeGift.until : advent ? config.advent.pickUntil : 0, welcome ? "welcome" : advent ? "advent" : null);
 	}
 
 	// ---- Velo+ ----
@@ -898,19 +904,43 @@ public final class StoreService {
 
 	/** The welcome gift: any one cosmetic that's for sale in the Store right now, free, once per account. */
 	public WalletView claimWelcomeGift(String uuid, String username, String itemId) throws Exception {
-		if (!welcomeGiftAvailable(uuid)) {
-			throw new StoreException(409, "You've already picked your free cosmetic (or the welcome gift has ended)");
+		// The welcome gift first; the Advent calendar's free pick goes through the same call, so every client that can
+		// redeem the welcome gift (launcher, game, website - old versions too) can redeem it.
+		String reason = welcomeGiftAvailable(uuid) ? WELCOME_GIFT : adventPickAvailable(uuid) ? adventPickReason() : null;
+		if (reason == null) {
+			throw new StoreException(409, "You've already picked your free cosmetic (or the offer has ended)");
 		}
 		if (itemId == null || itemId.startsWith("bundle:") || sellable(itemId) == null) {
 			throw new StoreException(404, "Pick a cosmetic that's in the Store right now");
 		}
 		db.touchWallet(uuid, username);
-		switch (db.claimOnce(uuid, itemId, WELCOME_GIFT)) {
+		switch (db.claimOnce(uuid, itemId, reason)) {
 			case "claimed" -> throw new StoreException(409, "You've already picked your free cosmetic");
 			case "owned" -> throw new StoreException(409, "You already own that one - pick something new");
-			default -> System.out.println("[store] Welcome gift " + itemId + " for " + username);
+			default -> System.out.println("[store] Free pick (" + reason + ") " + itemId + " for " + username);
 		}
 		return wallet(uuid, username);
+	}
+
+	private String adventPickReason() {
+		return "advent_pick_" + config.advent.year;
+	}
+
+	/**
+	 * The Advent calendar's free pick: opened the last door with at least {@code pickMinDoors} doors open (the last one
+	 * counts), before {@code pickUntil}, and not redeemed yet. The owner's test calendar doesn't count.
+	 */
+	public boolean adventPickAvailable(String uuid) {
+		StoreConfig.Advent advent = config.advent;
+		if (uuid == null || advent == null || advent.pickMinDoors <= 0 || clock.millis() >= advent.pickUntil) {
+			return false;
+		}
+		try {
+			Map<Integer, String> claims = db.adventClaims(AdventCalendar.key(uuid), advent.year);
+			return claims.containsKey(24) && claims.size() >= advent.pickMinDoors && !db.hasLedgerReason(uuid, adventPickReason());
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/** The welcome gift's window for the public catalog, or null when it isn't running. */

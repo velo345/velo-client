@@ -745,7 +745,10 @@
 		const all = store.cosmetics.items || [];
 		const live = (i) => i.inStore && priceOf(i.id);
 		const wearable = (i) => (i.type === "wings" && i.files && i.files.mesh && i.files.texture) || (i.type === "cape" && i.files && i.files.gif)
-			|| (i.type === "wear" && i.files && i.files.mesh && i.files.texture) || i.type === "aura" || (i.type === "emote" && i.files && i.files.anim);
+			|| (i.type === "wear" && i.files && i.files.mesh && i.files.texture) || i.type === "aura" || (i.type === "emote" && i.files && i.files.anim)
+			|| i.type === "shield" || i.type === "pet";
+		// shields and pets aren't worn by the 3D player: a featured collection of them turns on its own (the item art)
+		const onTurntable = (i) => i.type === "shield" || i.type === "pet";
 		let coll = (store.cosmetics.collections || []).find((c) => c.id === store.cosmetics.featured);
 		let items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
 		if (items.length < 2) {
@@ -755,9 +758,12 @@
 			items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
 		}
 		// newest first, at most eight
-		const shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
+		let shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
+		// all on the turntable, or all on the player - a mixed list keeps only what the player can wear
+		if (!shown.every(onTurntable)) shown = shown.filter((i) => !onTurntable(i));
 		if (!shown.length) { box.hidden = true; return; }
-		const kindOf = (i) => i.type === "cape" ? "Cloak" : i.type === "wear" ? wearGroup(i) : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
+		const flat = shown.every(onTurntable);
+		const kindOf = (i) => i.type === "shield" ? "Shield" : i.type === "pet" ? "Pet" : i.type === "cape" ? "Cloak" : i.type === "wear" ? wearGroup(i) : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
 		const stage = el("div", { class: "feat-stage" });
 		const pic = el("div", { class: "feat-pic" });
 		stage.append(pic, el("span", { class: "hint feat-hint" }, "Drag to turn"));
@@ -808,7 +814,7 @@
 			if (!store.token) return openSignIn(() => openItem(it));
 			openItem(it);
 		});
-		const anchor = (t) => t === "cape" ? "#capes" : t === "aura" ? "#auras" : t === "emote" ? "#emotes" : t === "wear" ? "#wear" : "#wings";
+		const anchor = (t) => t === "shield" ? "#shields" : t === "pet" ? "#pets" : t === "cape" ? "#capes" : t === "aura" ? "#auras" : t === "emote" ? "#emotes" : t === "wear" ? "#wear" : "#wings";
 		box.replaceChildren(el("div", { class: "feat" },
 			stage,
 			el("div", { class: "feat-info" },
@@ -820,6 +826,13 @@
 				rail,
 				el("a", { class: "feat-all", href: anchor(shown[0].type) }, "Shop the whole collection →"))));
 		show(0);
+		if (flat) {
+			if (!matchMedia("(prefers-reduced-motion: reduce)").matches && shown.length > 1) {
+				pic.addEventListener("pointerdown", stop);
+				auto = setInterval(() => { if (!document.hidden && !touched) show((current + 1) % shown.length); }, 4500);
+			}
+			return;
+		}
 		// The 3D player: loaded when the Store is open anyway (skin3d is already warming up), the item art until then.
 		(async () => {
 			try {
