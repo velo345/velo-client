@@ -87,3 +87,18 @@ fn an_unbuilt_mod_is_called_that() {
     let d = check(&ctx, &instance).unwrap();
     assert_eq!(labels(&d, "unbuilt:glow"), ["Turn Glow off"]);
 }
+
+/// VELO-304: the jar vanished after discovery, when Knot added it to the class path (not a ModResolutionException).
+#[test]
+fn a_mod_jar_gone_while_knot_adds_it_is_named() {
+    let (ctx, instance) = setup("gone", "1.21.11", &[]);
+    let log = "[11:25:35] [main/ERROR]: Uncaught exception in thread \"main\"\n\
+java.io.UncheckedIOException: java.nio.file.NoSuchFileException: C:\\Users\\a\\AppData\\Roaming\\VeloClient\\instances\\p\\mods\\kangetsulyrics-1.3.0+1.21.11.jar\n\
+\tat net.fabricmc.loader.impl.util.LoaderUtil.normalizeExistingPath0(LoaderUtil.java:56)\n\
+\tat net.fabricmc.loader.impl.util.LoaderUtil.normalizeExistingPath(LoaderUtil.java:49)\n\
+\tat net.fabricmc.loader.impl.launch.knot.Knot.addToClassPath(Knot.java:262)\n\
+Caused by: java.nio.file.NoSuchFileException: C:\\Users\\a\\AppData\\Roaming\\VeloClient\\instances\\p\\mods\\kangetsulyrics-1.3.0+1.21.11.jar\n";
+    let d = after_crash(&ctx, &instance, None, Some(log), 1).unwrap();
+    let issue = d.issues.iter().find(|i| i.id == "mod-file-gone").expect("mod-file-gone");
+    assert!(issue.title.contains("kangetsulyrics-1.3.0+1.21.11.jar"), "{}", issue.title);
+}

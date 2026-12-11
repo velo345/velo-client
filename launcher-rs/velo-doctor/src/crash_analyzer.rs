@@ -864,7 +864,10 @@ fn game_files(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
             vec![Fix::new("Download Essential's files again", Some("Takes a moment on the next start"), vec![Action::ClearEssentialCache])],
         ));
     }
-    if let Some(gone) = re!(MOD_FILE_GONE).captures(&trace).filter(|_| trace.contains("ModResolutionException")) {
+    if let Some(gone) = re!(MOD_FILE_GONE).captures(&trace).filter(|_| {
+        // discovery (ModResolutionException) or Knot adding the jar to the class path (VELO-304)
+        trace.contains("ModResolutionException") || trace.contains("LoaderUtil.normalizeExistingPath")
+    }) {
         issues.push(crash_issue(
             "mod-file-gone",
             format!("{} disappeared while the game started", group(&gone, 2)),
