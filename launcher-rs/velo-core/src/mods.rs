@@ -439,6 +439,12 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vulkan_mod_game_version: Option<String>,
     pub vulkan_parked: Vec<String>,
+    /// Iris jars set aside for one start: installed, but with no shader pack on it only kept the game on OpenGL.
+    #[serde(default)]
+    pub iris_parked: Vec<String>,
+    /// The player switched a set-aside Iris back on by hand: it stays, whatever the shader pack.
+    #[serde(default)]
+    pub iris_kept: bool,
 }
 
 impl Default for State {
@@ -458,6 +464,8 @@ impl Default for State {
             vulkan_mod_file: None,
             vulkan_mod_game_version: None,
             vulkan_parked: Vec::new(),
+            iris_parked: Vec::new(),
+            iris_kept: false,
         }
     }
 }
@@ -520,6 +528,7 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
     let mut state = read_state(env, id);
     sync_distant_horizons(env, &mut state, mods_dir, version);
     retire_vulkan_mod(&mut state, mods_dir);
+    restore_iris(&mut state, mods_dir);
     let (file, game) = (state.c2me_file.clone(), state.c2me_game_version.clone());
     if let Some(change) = sync_opt_in(env, id, ("c2me", "c2me-fabric", "c2me", "C2ME"), mods_dir, version, file, game) {
         (state.c2me_file, state.c2me_game_version) = change;
@@ -533,6 +542,7 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
         write_state(env, id, &state);
         return Ok(());
     }
+    park_unused_iris(env, id, &mut state, mods_dir, version.id);
     if state.game_version.as_deref().is_some_and(|v| v != version.id) {
         for name in state.installed.values() {
             remove_with_disabled(mods_dir, name);
@@ -744,6 +754,86 @@ fn retire_vulkan_mod(state: &mut State, mods_dir: &Path) {
     });
 }
 
+/// Iris set aside for the last start comes back first, so every start decides afresh (a shader pack chosen since, OpenGL
+/// picked for the profile). One the player switched on again by hand meanwhile is theirs to keep: never set aside again.
+fn restore_iris(state: &mut State, mods_dir: &Path) {
+    state.iris_parked.retain(|parked| {
+        let off = mods_dir.join(format!("{parked}.disabled"));
+        let back = mods_dir.join(parked);
+        if back.exists() {
+            if !off.exists() {
+                state.iris_kept = true;
+                log::info(format!("{parked} was switched back on by hand - it stays from now on"));
+            }
+            return false;
+        }
+        if !off.exists() {
+            return false;
+        }
+        match std::fs::rename(&off, &back) {
+            Ok(()) => false,
+            Err(e) => {
+                log::warn(format!("Couldn't put {parked} back: {e}"));
+                true
+            }
+        }
+    });
+}
+
+/// Whether Iris has a shader pack switched on in this profile (config/iris.properties).
+fn iris_shaders_on(game_dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(game_dir.join("config").join("iris.properties")) else {
+        return false;
+    };
+    let value = |key: &str| {
+        text.lines().find_map(|l| l.trim().strip_prefix(key).map(|v| v.trim_start().strip_prefix('=').unwrap_or(v).trim().to_string()))
+    };
+    let pack = value("shaderPack").unwrap_or_default();
+    !pack.is_empty() && !value("enableShaders").is_some_and(|v| v.eq_ignore_ascii_case("false"))
+}
+
+/// Iris without a shader pack draws nothing of its own, yet it needs OpenGL - it was what kept most players off Velo's
+/// Vulkan renderer on 1.21.11 (1.6.3 perf reports, Dec 2026: 17 of 85 installs, none with a pack on; Vulkan there runs
+/// about +50 % FPS on comparable PCs). For one start
+/// it is set aside instead, when nothing else needs OpenGL and no other mod needs Iris. Picking OpenGL for the profile
+/// (to choose a shader pack) brings it back; once a pack is on it always stays.
+fn park_unused_iris(env: &Env, id: &str, state: &mut State, mods_dir: &Path, mc: &str) {
+    if state.iris_kept || !crate::graphics::own_vulkan_wanted(env, id, mc) || iris_shaders_on(&env.instance_dir(id)) {
+        return;
+    }
+    let iris: Vec<_> = modinfo::scan(mods_dir).iter().filter(|m| m.enabled && m.id.as_deref() == Some("iris")).cloned().collect();
+    if iris.is_empty() {
+        return;
+    }
+    if let Some(other) = crate::graphics::other_opengl_mod(env, id, "iris") {
+        log::info(format!("Iris stays: {other} keeps this start on OpenGL anyway"));
+        return;
+    }
+    for m in &iris {
+        let Some(name) = m.file.file_name().map(|f| f.to_string_lossy().to_string()) else {
+            continue;
+        };
+        if modinfo::someone_depends(mods_dir, "iris", &name) {
+            log::info("Iris stays: another mod needs it".to_string());
+            return;
+        }
+    }
+    for m in iris {
+        let Some(name) = m.file.file_name().map(|f| f.to_string_lossy().to_string()) else {
+            continue;
+        };
+        let off = mods_dir.join(format!("{name}.disabled"));
+        let _ = std::fs::remove_file(&off);
+        match std::fs::rename(&m.file, &off) {
+            Ok(()) => {
+                log::info(format!("Set {name} aside for this start: no shader pack is on, and it would keep the game off Vulkan"));
+                state.iris_parked.push(name);
+            }
+            Err(e) => log::warn(format!("Couldn't set {name} aside: {e}")),
+        }
+    }
+}
+
 /// The VulkanMod jar this launcher installed into the profile (still there until its next start), if any.
 pub fn launcher_vulkan_mod(env: &Env, id: &str) -> Option<String> {
     read_state(env, id).vulkan_mod_file
@@ -830,6 +920,37 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
+
+    #[test]
+    fn iris_counts_as_on_only_with_a_pack() {
+        let game = scratch("iris-props");
+        assert!(!iris_shaders_on(&game), "no config: no pack");
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        let props = game.join("config").join("iris.properties");
+        std::fs::write(&props, "#Iris\nenableShaders=true\nshaderPack=\n").unwrap();
+        assert!(!iris_shaders_on(&game), "enabled but no pack chosen");
+        std::fs::write(&props, "enableShaders=true\nshaderPack=ComplementaryReimagined_r5.5.zip\n").unwrap();
+        assert!(iris_shaders_on(&game));
+        std::fs::write(&props, "shaderPack = BSL.zip\nenableShaders=false\n").unwrap();
+        assert!(!iris_shaders_on(&game), "a pack, but shaders switched off");
+        let _ = std::fs::remove_dir_all(game);
+    }
+
+    #[test]
+    fn set_aside_iris_comes_back_and_a_hand_enabled_one_stays() {
+        let mods = scratch("iris-park");
+        std::fs::write(mods.join("iris-fabric-1.10.4+mc1.21.11.jar.disabled"), b"x").unwrap();
+        let mut state = State { iris_parked: vec!["iris-fabric-1.10.4+mc1.21.11.jar".into()], ..State::default() };
+        restore_iris(&mut state, &mods);
+        assert!(mods.join("iris-fabric-1.10.4+mc1.21.11.jar").exists());
+        assert!(state.iris_parked.is_empty() && !state.iris_kept);
+        // set aside again, then the player switched it on in the Mods page: the jar is back without us
+        state.iris_parked.push("iris-fabric-1.10.4+mc1.21.11.jar".into());
+        restore_iris(&mut state, &mods);
+        assert!(state.iris_kept, "switched on by hand: never set aside again");
+        let _ = std::fs::remove_dir_all(mods);
+    }
+
 
     /// A 1.21.11 profile the 1.6.2 launcher switched to VulkanMod: only its own jar goes, exactly what it set aside comes back.
     #[test]
