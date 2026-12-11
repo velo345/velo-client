@@ -6,6 +6,7 @@ import org.bukkit.entity.Player;
 import java.lang.reflect.Method;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.function.Supplier;
 
 /**
  * Placeholders for everything the config can show (HUD elements, menus, presence): Velo's own (%player%, %health%,
@@ -13,6 +14,7 @@ import java.time.format.DateTimeFormatter;
  */
 public final class Placeholders {
 
+	private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 	private static Method papi;
 	private static boolean looked;
 
@@ -23,27 +25,33 @@ public final class Placeholders {
 		if (text == null) {
 			return "";
 		}
+		if (text.indexOf('%') < 0) {
+			return text;
+		}
+		// Each value is only computed when the text asks for it: HUD lines run this once a second per player.
 		String t = text;
-		if (t.indexOf('%') >= 0) {
-			t = t.replace("%server%", serverName == null ? "Server" : serverName)
-					.replace("%online%", String.valueOf(Bukkit.getOnlinePlayers().size()))
-					.replace("%max%", String.valueOf(Bukkit.getMaxPlayers()))
-					.replace("%time%", LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")));
-			if (p != null) {
-				t = t.replace("%player%", p.getName())
-						.replace("%world%", p.getWorld().getName())
-						.replace("%health%", String.valueOf((int) Math.ceil(p.getHealth())))
-						.replace("%max_health%", String.valueOf((int) Math.round(maxHealth(p))))
-						.replace("%food%", String.valueOf(p.getFoodLevel()))
-						.replace("%level%", String.valueOf(p.getLevel()))
-						.replace("%x%", String.valueOf(p.getLocation().getBlockX()))
-						.replace("%y%", String.valueOf(p.getLocation().getBlockY()))
-						.replace("%z%", String.valueOf(p.getLocation().getBlockZ()))
-						.replace("%ping%", String.valueOf(p.getPing()));
-				t = papi(p, t);
-			}
+		t = replace(t, "%server%", () -> serverName == null ? "Server" : serverName);
+		t = replace(t, "%online%", () -> String.valueOf(Bukkit.getOnlinePlayers().size()));
+		t = replace(t, "%max%", () -> String.valueOf(Bukkit.getMaxPlayers()));
+		t = replace(t, "%time%", () -> LocalTime.now().format(CLOCK));
+		if (p != null) {
+			t = replace(t, "%player%", p::getName);
+			t = replace(t, "%world%", () -> p.getWorld().getName());
+			t = replace(t, "%health%", () -> String.valueOf((int) Math.ceil(p.getHealth())));
+			t = replace(t, "%max_health%", () -> String.valueOf((int) Math.round(maxHealth(p))));
+			t = replace(t, "%food%", () -> String.valueOf(p.getFoodLevel()));
+			t = replace(t, "%level%", () -> String.valueOf(p.getLevel()));
+			t = replace(t, "%x%", () -> String.valueOf(p.getLocation().getBlockX()));
+			t = replace(t, "%y%", () -> String.valueOf(p.getLocation().getBlockY()));
+			t = replace(t, "%z%", () -> String.valueOf(p.getLocation().getBlockZ()));
+			t = replace(t, "%ping%", () -> String.valueOf(p.getPing()));
+			t = papi(p, t);
 		}
 		return t;
+	}
+
+	private static String replace(String text, String key, Supplier<String> value) {
+		return text.contains(key) ? text.replace(key, value.get()) : text;
 	}
 
 	private static double maxHealth(Player p) {
