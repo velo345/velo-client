@@ -867,11 +867,26 @@
 	}
 
 	// Tabs follow the section you're looking at.
-	const tabs = $$("#store-tabs a");
+	const tabs = [...$$("#store-tabs a")];
+	const tabBar = $("#store-tabs");
+	const edge = () => {
+		tabBar.classList.toggle("overflows", tabBar.scrollWidth > tabBar.clientWidth + 1);
+		tabBar.classList.toggle("at-end", tabBar.scrollLeft + tabBar.clientWidth >= tabBar.scrollWidth - 2);
+	};
+	tabBar.addEventListener("scroll", edge, { passive: true });
+	addEventListener("resize", edge);
+	new MutationObserver(edge).observe(tabBar, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+	edge();
 	const spy = new IntersectionObserver((entries) => {
 		for (const e of entries) {
 			if (!e.isIntersecting) continue;
 			tabs.forEach((t) => t.classList.toggle("on", t.getAttribute("href") === "#" + e.target.id));
+			// keep the active tab visible when the bar scrolls (only the bar moves, never the page)
+			const on = tabs.find((t) => t.classList.contains("on"));
+			if (on && tabBar.scrollWidth > tabBar.clientWidth) {
+				const left = on.offsetLeft - tabBar.offsetLeft, right = left + on.offsetWidth;
+				if (left < tabBar.scrollLeft || right > tabBar.scrollLeft + tabBar.clientWidth) tabBar.scrollTo({ left: left - 24, behavior: "smooth" });
+			}
 		}
 	}, { rootMargin: "-30% 0px -60% 0px" });
 	$$(".store-section").forEach((s) => spy.observe(s));

@@ -406,7 +406,12 @@ body.home main { padding-top: 0; }
 .who img, .avatar { width: 32px; height: 32px; border-radius: 8px; image-rendering: pixelated; background: linear-gradient(145deg, #f0353d, #7a0f15); display: grid; place-items: center; font: 700 14px var(--display); color: #fff; }
 .store-tabs { position: sticky; top: 72px; z-index: 20; display: flex; gap: 6px; overflow-x: auto; padding: 12px 0; margin: 18px 0 8px; background: linear-gradient(var(--bg) 70%, transparent); scrollbar-width: none; }
 .store-tabs::-webkit-scrollbar { display: none; }
-.store-tabs a { flex: none; height: 40px; padding: 0 15px; display: inline-flex; align-items: center; border-radius: 11px; color: var(--text-2); font: 600 14.5px Inter; text-decoration: none; border: 1px solid transparent; transition: all .2s; }
+.store-tabs { gap: 2px; }
+.store-tabs a { font-size: 14px; }
+/* more tabs than room: a soft edge says the bar scrolls */
+.store-tabs.overflows { mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.store-tabs.overflows.at-end { mask-image: none; }
+.store-tabs a { flex: none; height: 38px; padding: 0 11px; display: inline-flex; align-items: center; border-radius: 11px; color: var(--text-2); font: 600 14.5px Inter; text-decoration: none; border: 1px solid transparent; transition: all .2s; }
 .store-tabs a:hover { color: #fff; background: rgba(255, 255, 255, .05); }
 .store-tabs a.on { color: #fff; background: rgba(224, 38, 46, .14); border-color: rgba(224, 38, 46, .35); }
 .store-section { padding: 36px 0; scroll-margin-top: 140px; }
