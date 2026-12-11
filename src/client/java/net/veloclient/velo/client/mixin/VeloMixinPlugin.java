@@ -31,7 +31,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	private static final Set<String> VANILLA_TERRAIN = Set.of("ChunkSlicePrepMixin", "SectionMeshSlotsMixin", "UberBufferSlotsMixin");
 
 	/** Velo Turbo mixins with a 1.21.11 branch (2026-11-24): allowed there like on the Vulkan-era versions. */
-	private static final Set<String> PORTED_1_21_11 = Set.of("TurboSodiumCacheCleanupMixin",
+	private static final Set<String> PORTED_1_21_11 = Set.of("TurboSodiumCacheCleanupMixin", "VulkanFrameProfileMixin",
 			"TurboSodiumRegionUpdateMixin", "TurboSodiumSpriteMarksMixin", "TurboSodiumFlatMovingMixin", "TurboFarmItemTickMixin",
 			"TurboFarmLightMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin",
 			"TurboFontPrepareMixin", "TurboFontStringMixin", "TurboFontWidthMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",

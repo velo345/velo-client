@@ -99,7 +99,36 @@ public final class MoveBench {
 			player.setYRot(yaw);
 			player.setYHeadRot(yaw);
 			player.setXRot(15f);
-			*///?}
+			*///?} else if <26.1 {
+			var player = client.player;
+			if (player == null) {
+				return;
+			}
+			ticks++;
+			if (ticks == 60) {
+				startX = player.getX();
+				startY = player.getY() + 6;
+				startZ = player.getZ();
+				angle = 0;
+				moving = true;
+				windowStart = System.nanoTime();
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench: flying a {}-block circle at {} blocks/s", (int) RADIUS, SPEED);
+			}
+			if (!moving) {
+				return;
+			}
+			angle += SPEED / 20.0 / RADIUS;
+			double cx = startX - RADIUS;
+			double x = cx + Math.cos(angle) * RADIUS;
+			double z = startZ + Math.sin(angle) * RADIUS;
+			player.getAbilities().flying = true;
+			player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
+			player.setPosition(x, startY, z);
+			float yaw = (float) Math.toDegrees(angle);
+			player.setYaw(yaw);
+			player.setHeadYaw(yaw);
+			player.setPitch(15f);
+			//?}
 		});
 	}
 
@@ -112,6 +141,14 @@ public final class MoveBench {
 	}
 
 	private static SlowFrame pending;
+
+	/** 1.21.x (no RenderProfiler frame hooks there): one call per rendered frame from VulkanFrameProfileMixin. */
+	public static void onFrame() {
+		if (active() || RECORD_STATIC) {
+			frame(System.nanoTime());
+			frameStart();
+		}
+	}
 
 	/** Called at the start of every frame by RenderProfiler. */
 	public static void frameStart() {
