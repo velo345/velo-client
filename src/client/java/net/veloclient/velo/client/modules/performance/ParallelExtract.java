@@ -63,7 +63,7 @@ public final class ParallelExtract {
 	private static final Set<String> AUDITED_VELO = Set.of(
 			// read-only lookups or render-thread-guarded scratch
 			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin", "TurboLivingNameAttrMixin",
-			"TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
+			"EssentialMolangCacheMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
 			"NameTagLinesMixin", "PlayerNameTagBadgeMixin", "HitColorOverlayMixin", "EntityDetailLodMixin",
 			"EntityDetailItemsMixin", "EntityDetailNameTagMixin",
 			// entity classes: read-only answers for the local player, or hooks that never run during extraction (tick, input)
