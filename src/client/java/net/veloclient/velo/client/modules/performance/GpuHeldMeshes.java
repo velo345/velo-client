@@ -102,6 +102,8 @@ public final class GpuHeldMeshes {
 
 	private static final int SORT_SLOTS = 8;
 	private static final float SORT_REUSE = 0.01f;
+	// camera movement (as a share of its distance to the model, in the model's own space) that keeps a sorted order
+	private static final float SORT_REUSE_RATIO = 0.04f;
 	private static final org.joml.Matrix4f INVERSE = new org.joml.Matrix4f();
 
 	private static final class Mesh {
@@ -710,11 +712,15 @@ public final class GpuHeldMeshes {
 				float lx = INVERSE.m30(), ly = INVERSE.m31(), lz = INVERSE.m32();
 				SortCache cache = p.sort();
 				int[] sorted = null;
+				// the order only changes when the camera moves a noticeable part of its distance to the model: the tolerance
+				// grows with the distance (a sort per frame for every held item in view was ~4% of the render thread)
+				float tol = Math.max(SORT_REUSE, SORT_REUSE_RATIO * (float) Math.sqrt(lx * lx + ly * ly + lz * lz));
+				float tol2 = tol * tol;
 				for (int s = 0; s < SORT_SLOTS && cache != null; s++) {
 					int[] o = cache.orders[s];
 					if (o != null && o.length == q) {
 						float dx = cache.cam[s * 3] - lx, dy = cache.cam[s * 3 + 1] - ly, dz = cache.cam[s * 3 + 2] - lz;
-						if (dx * dx + dy * dy + dz * dz < SORT_REUSE * SORT_REUSE) {
+						if (dx * dx + dy * dy + dz * dz < tol2) {
 							sorted = o;
 							break;
 						}
