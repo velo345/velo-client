@@ -114,7 +114,15 @@ public final class SpawnBench {
 			if (!still && !replica && ticks > 80) {
 				server.execute(() -> run(server, "execute as @a at @s run particle minecraft:end_rod ~ ~3 ~8 1 1 1 0.02 6 force"));
 			}
-			if (ticks == 200) {
+			// -Dvelo.benchRecordTicks=<n>: stop after n recorded ticks and quit (480 = two full turns of the camera: every
+			// direction equally often - the spawn's FPS depends a lot on where the camera looks)
+			int recordTicks = Integer.getInteger("velo.benchRecordTicks", 0);
+			if (recordTicks > 0 && ticks == Integer.getInteger("velo.benchRecordAt", 200) + recordTicks) {
+				MoveBench.finish();
+				client.stop();
+			}
+			// -Dvelo.benchRecordAt=<tick>: start the frame stats later (skips the warm-up: JIT, chunk meshes, GPU text builds)
+			if (ticks == Integer.getInteger("velo.benchRecordAt", 200)) {
 				MoveBench.recordOnly();
 				server.execute(() -> {
 					int count = 0;

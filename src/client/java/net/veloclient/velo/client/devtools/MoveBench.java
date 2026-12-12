@@ -195,6 +195,8 @@ public final class MoveBench {
 		if ((moving || recording) && totalCount > 0) {
 			net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench TOTAL: " + stats(total, totalCount));
 		}
+		moving = false;
+		recording = false;
 	}
 
 	private static String stats(long[] values, int count) {
