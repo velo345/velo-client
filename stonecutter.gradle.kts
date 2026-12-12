@@ -1005,6 +1005,7 @@ stonecutter parameters {
 			replace("TextDisplay.CachedInfo", "TextDisplay.CachedInfo")
 			replace("TextDisplay.TextRenderState", "TextDisplay.TextRenderState")
 			replace("getBoundingBoxForCulling", "getBoundingBoxForCulling")
+			replace("structure.BoundingBox", "structure.BoundingBox")
 			replace("TextDisplayEntityRenderState", "TextDisplayEntityRenderState")
 			replace("Display\$TextDisplay", "Display\$TextDisplay")
 			replace("submitText(Lcom", "submitText(Lcom")

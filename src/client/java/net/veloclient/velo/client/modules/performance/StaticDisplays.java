@@ -96,6 +96,7 @@ public final class StaticDisplays {
 		// block displays: the block-local part of the recorded pose (what follows the display's rotation and transformation),
 		// the block, and the render state local[] was last computed for (a new one: transformation changed, computed live)
 		final org.joml.Matrix4f blockInner = new org.joml.Matrix4f();
+		Group group;
 		Object blockState;
 		Object localFor;
 		Object handle;
@@ -415,7 +416,61 @@ public final class StaticDisplays {
 		}
 		f.blockPos = display.blockPosition();
 		f.outsideBuild = display.level().isOutsideBuildHeight(f.blockPos.getY());
+		f.group = group(f);
 		f.visReady = true;
+	}
+
+	// Frozen displays by chunk section: one frustum test of the members' boxes together and one section test per frame
+	// (a spawn has hundreds of displays in a few sections). The union only grows - a member that left keeps it large,
+	// which only means its members get tested one by one.
+	static final class Group {
+		int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+		int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+		boolean outsideBuild;
+		long frame = -1;
+		int frustum; // FrustumIntersection: INSIDE -2, INTERSECT -1, else outside
+		boolean section;
+	}
+
+	private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Group> GROUPS = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+	private static Object groupsLevel;
+
+	private static Group group(Frozen f) {
+		var level = net.minecraft.client.Minecraft.getInstance().level;
+		if (level != groupsLevel) {
+			GROUPS.clear();
+			groupsLevel = level;
+		}
+		long key = net.minecraft.core.SectionPos.asLong(f.blockPos);
+		Group g = GROUPS.get(key);
+		if (g == null) {
+			g = new Group();
+			g.outsideBuild = f.outsideBuild;
+			GROUPS.put(key, g);
+		}
+		if (f.box != null && f.culled) {
+			// whole blocks around the box: larger is safe (outside stays outside, inside stays inside)
+			g.minX = Math.min(g.minX, net.minecraft.util.Mth.floor(f.box.minX) - 1);
+			g.minY = Math.min(g.minY, net.minecraft.util.Mth.floor(f.box.minY) - 1);
+			g.minZ = Math.min(g.minZ, net.minecraft.util.Mth.floor(f.box.minZ) - 1);
+			g.maxX = Math.max(g.maxX, net.minecraft.util.Mth.floor(f.box.maxX) + 1);
+			g.maxY = Math.max(g.maxY, net.minecraft.util.Mth.floor(f.box.maxY) + 1);
+			g.maxZ = Math.max(g.maxZ, net.minecraft.util.Mth.floor(f.box.maxZ) + 1);
+		}
+		return g;
+	}
+
+	private static final int FRUSTUM_INSIDE = -2;
+	private static final int FRUSTUM_INTERSECT = -1;
+
+	private static Group tested(Group g, net.minecraft.client.renderer.culling.Frustum frustum, Frozen member) {
+		if (g.frame != frame) {
+			g.frame = frame;
+			g.frustum = g.minX > g.maxX ? FRUSTUM_INTERSECT
+					: frustum.cubeInFrustum(new net.minecraft.world.level.levelgen.structure.BoundingBox(g.minX, g.minY, g.minZ, g.maxX, g.maxY, g.maxZ));
+			g.section = g.outsideBuild || net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiledAndVisible(member.blockPos);
+		}
+		return g;
 	}
 
 	// LevelExtractor.isEntityVisible for a frozen display (passengers / vehicles never freeze)
@@ -427,10 +482,21 @@ public final class StaticDisplays {
 		if (dx * dx + dy * dy + dz * dz >= range * range) {
 			return false;
 		}
-		if (f.box != null && !(f.culled ? frustum.isVisible(f.box) : DisplayCulling.boxVisible(f.box, frustum))) {
+		Group g = tested(f.group, frustum, f);
+		if (!g.section) {
 			return false;
 		}
-		return f.outsideBuild || net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiledAndVisible(f.blockPos);
+		if (f.box != null) {
+			if (f.culled) {
+				// the members' boxes together: all outside, all inside - or each one on its own
+				if (g.frustum >= 0) {
+					return false;
+				}
+				return g.frustum == FRUSTUM_INSIDE || frustum.isVisible(f.box);
+			}
+			return DisplayCulling.boxVisible(f.box, frustum);
+		}
+		return true;
 	}
 
 	private static boolean labelReady(Frozen f) {
