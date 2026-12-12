@@ -224,6 +224,25 @@ public final class SpawnBench {
 				server.execute(() -> run(server, "execute as @e[tag=velo_anim] run data merge entity @s {text:{text:\"✦ SALE ✦ " + frame % 100
 						+ "%\",color:\"" + (frame % 2 == 0 ? "gold" : "yellow") + "\",bold:true}}"));
 			}
+			// -Dvelo.benchAnimate: the replica animated like the live server (see the 26.2 block)
+			if (replica && Boolean.getBoolean("velo.benchAnimate") && ticks > 80) {
+				int t = ticks;
+				if (t % 7 == 0) {
+					String y = String.format(java.util.Locale.ROOT, "%.3f", Math.sin(t / 7 * 0.6) * 0.15);
+					server.execute(() -> run(server, "execute as @e[type=text_display,limit=46,sort=nearest] run data merge entity @s"
+							+ " {start_interpolation:0,interpolation_duration:7,transformation:{translation:[0f," + y + "f,0f]}}"));
+				}
+				if (t % 13 == 0 && !Boolean.getBoolean("velo.benchAnimateBobOnly")) {
+					server.execute(() -> run(server, "execute as @e[type=text_display,limit=46,sort=furthest] run data merge entity @s"
+							+ " {text:{text:\"Online: " + (t / 13 % 50 + 100) + "\",color:\"" + (t / 13 % 2 == 0 ? "gold" : "aqua") + "\"}}"));
+				}
+				if (t % 3 == 0) {
+					double a = t / 3 * 0.35;
+					String q = String.format(java.util.Locale.ROOT, "[0f,%.4ff,0f,%.4ff]", Math.sin(a / 2), Math.cos(a / 2));
+					server.execute(() -> run(server, "execute as @e[type=block_display,limit=19,sort=nearest] run data merge entity @s"
+							+ " {start_interpolation:0,interpolation_duration:3,transformation:{left_rotation:" + q + "}}"));
+				}
+			}
 			if (ticks == 120 && System.getProperty("velo.benchCommands") != null) {
 				for (String c : System.getProperty("velo.benchCommands").replace('+', ' ').split(";")) { // + = space
 					server.execute(() -> run(server, "execute as @p at @s run " + c.trim()));

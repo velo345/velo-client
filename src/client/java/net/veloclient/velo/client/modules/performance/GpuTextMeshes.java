@@ -1766,7 +1766,7 @@ public final class GpuTextMeshes {
 	// consecutive commands with one pose (a text display's lines, a sign side) - seen on two frames in a row gets a mesh
 	// (vanilla's own glyph writer, in the block's space, one buffer per render layer); TextCommandRenderer then skips it
 	// and it is drawn when the dispatcher is done (RenderDispatcher.render TAIL), far to near, with
-	// ModelViewMat = view * pose (velo-client:core/gpu_text_1211: vanilla's text vertex shaders with the pose on the GPU,
+	// TextureMat = pose, ModelViewMat = view (velo-client:core/gpu_text_1211: vanilla's text vertex shaders with the pose on the GPU,
 	// vanilla's fragment shaders and pipeline state). Name labels and outlined (glowing sign) text stay on vanilla's path.
 	private static volatile boolean failed;
 	private static Boolean packShaders;
@@ -1793,14 +1793,31 @@ public final class GpuTextMeshes {
 		}
 
 		static int hash(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand s) {
-			int h = System.identityHashCode(s.text());
-			h = h * 31 + Float.floatToIntBits(s.x());
-			h = h * 31 + Float.floatToIntBits(s.y());
-			h = h * 31 + s.color();
-			h = h * 31 + (s.dropShadow() ? 1 : 0);
-			h = h * 31 + s.layerType().ordinal();
-			h = h * 31 + s.lightCoords();
-			return h * 31 + s.backgroundColor();
+			return hash(s.text(), s.x(), s.y(), s.color(), s.dropShadow(), s.layerType(), s.lightCoords(), s.backgroundColor());
+		}
+
+		static int hash(net.minecraft.text.OrderedText string, float x, float y, int color, boolean shadow,
+				net.minecraft.client.font.TextRenderer.TextLayerType mode, int light, int background) {
+			int h = System.identityHashCode(string);
+			h = h * 31 + Float.floatToIntBits(x);
+			h = h * 31 + Float.floatToIntBits(y);
+			h = h * 31 + color;
+			h = h * 31 + (shadow ? 1 : 0);
+			h = h * 31 + mode.ordinal();
+			h = h * 31 + light;
+			return h * 31 + background;
+		}
+
+		// the text is compared by identity, like same() (OrderedText has no value equality)
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof Line l && l.string == string && l.x == x && l.y == y && l.color == color && l.shadow == shadow
+					&& l.mode == mode && l.light == light && l.background == background;
+		}
+
+		@Override
+		public int hashCode() {
+			return hash(string, x, y, color, shadow, mode, light, background);
 		}
 	}
 
@@ -2145,8 +2162,13 @@ public final class GpuTextMeshes {
 
 	// RenderDispatcher.render TAIL: the taken blocks of this dispatch, after vanilla's pending layer (text displays'
 	// backgrounds are custom commands drawn before their text)
-	public static void flush(net.minecraft.client.render.VertexConsumerProvider.Immediate immediate) {
+	public static void flush(net.minecraft.client.render.VertexConsumerProvider.Immediate immediate, Object dispatcher) {
 		inDispatch = false;
+		// the frozen displays of this frame go with the level's entity dispatch (not the hand's or the GUI's)
+		if (!FROZEN.isEmpty() && dispatcher == frozenDispatcher) {
+			PENDING.addAll(FROZEN);
+			FROZEN.clear();
+		}
 		if (!PENDING.isEmpty()) {
 			try {
 				if (!failed && !offscreen()) {
@@ -2172,7 +2194,7 @@ public final class GpuTextMeshes {
 				vanillaCommands = 0;
 			}
 		}
-		if (frame - lastEvict >= 256) {
+		if (frame - lastEvict >= 256 && FROZEN.isEmpty()) {
 			lastEvict = frame;
 			evict();
 		}
@@ -2185,7 +2207,8 @@ public final class GpuTextMeshes {
 		// everything that writes GPU memory happens before a pass opens: transforms, indices
 		int maxQuads = 0;
 		for (Draw d : PENDING) {
-			d.transform = uniforms.write(new org.joml.Matrix4f(view).mul(d.pose), WHITE, ZERO, new org.joml.Matrix4f(d.pose));
+			// the shader poses first, then vanilla's view (copies: the uniform storage keeps the last value to compare with)
+			d.transform = uniforms.write(new org.joml.Matrix4f(view), WHITE, ZERO, new org.joml.Matrix4f(d.pose));
 			for (Part p : d.parts) {
 				maxQuads = Math.max(maxQuads, p.quads());
 			}
@@ -2270,6 +2293,7 @@ public final class GpuTextMeshes {
 				it.remove();
 			}
 		}
+		evictBackgrounds();
 	}
 
 	private static void close(Entry e) {
@@ -2277,6 +2301,150 @@ public final class GpuTextMeshes {
 		if (e.parts != null) {
 			for (Part p : e.parts) {
 				p.vertices().close();
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- Velo static displays: frozen text displays
+
+	// A frozen display's meshes: its background's entry and its lines' (the lines' entry is the one vanilla's own frames of
+	// the display built), drawn in that order - vanilla's background is a custom command in an earlier batch.
+	private static final class FrozenLabel {
+		Entry lines;
+		Entry background; // null: no background
+		Part[] parts;
+	}
+
+	// vanilla's background quad of one text display: layer and its four corners
+	private record Background(net.minecraft.client.render.RenderLayer layer, float x0, float y0, float x1, float y1, float z, int color, int light) {
+	}
+
+	private static final java.util.HashMap<Background, Entry> BACKGROUNDS = new java.util.HashMap<>();
+	// this frame's frozen displays (added while vanilla fills the entity render states), drawn with the level's entity dispatch
+	private static final java.util.ArrayList<Draw> FROZEN = new java.util.ArrayList<>();
+	private static Object frozenDispatcher;
+	private static long frozenNanos;
+
+	public static boolean frozenUsable() {
+		return usable();
+	}
+
+	// WorldRenderer.fillEntityRenderStates HEAD: the dispatcher that draws the level's entities this frame
+	public static void newFrozenFrame(Object dispatcher) {
+		frozenDispatcher = dispatcher;
+		frozenNanos = System.nanoTime();
+		if (!FROZEN.isEmpty()) {
+			// not drawn last frame (no entity dispatch): dropped
+			for (Draw d : FROZEN) {
+				d.parts = null;
+				d.transform = null;
+				if (SPARE.size() < 1024) {
+					SPARE.add(d);
+				}
+			}
+			FROZEN.clear();
+		}
+	}
+
+	public static Object line(net.minecraft.text.OrderedText string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.font.TextRenderer.TextLayerType mode, int light, int background) {
+		return new Line(string, x, y, color, shadow, mode, light, background);
+	}
+
+	// The meshes of a recorded display: its lines (built once vanilla drew them two frames in a row) and its background
+	// quad (bg: x0, y0, x1, y1, z). Null: not there yet.
+	public static Object resolve(Object[] lineObjects, net.minecraft.client.render.RenderLayer bgLayer, float[] bg, int bgColor, int bgLight) {
+		if (lineObjects.length == 0 || failed) {
+			return null;
+		}
+		Line[] lines = new Line[lineObjects.length];
+		int hash = 1;
+		for (int i = 0; i < lines.length; i++) {
+			lines[i] = (Line) lineObjects[i];
+			hash = hash * 31 + lines[i].hashCode();
+		}
+		Entry e = ENTRIES.get(new Key(lines, hash));
+		if (e == null || e.parts == null || e.parts == UNSUPPORTED || e.parts == NOTHING || e.dead || !headsCurrent(e)) {
+			return null;
+		}
+		Entry b = null;
+		if (bgLayer != null) {
+			var key = new Background(bgLayer, bg[0], bg[1], bg[2], bg[3], bg[4], bgColor, bgLight);
+			b = BACKGROUNDS.get(key);
+			if (b == null || b.dead) {
+				if (BACKGROUNDS.size() >= MAX_MESHES || twin(bgLayer.getRenderPipeline()) == null) {
+					return null;
+				}
+				b = new Entry();
+				b.parts = buildBackground(key);
+				b.lastNanos = frozenNanos;
+				BACKGROUNDS.put(key, b);
+			}
+			if (b.parts == UNSUPPORTED) {
+				return null;
+			}
+		}
+		FrozenLabel f = new FrozenLabel();
+		f.lines = e;
+		f.background = b;
+		if (b == null) {
+			f.parts = e.parts;
+		} else {
+			f.parts = new Part[b.parts.length + e.parts.length];
+			System.arraycopy(b.parts, 0, f.parts, 0, b.parts.length);
+			System.arraycopy(e.parts, 0, f.parts, b.parts.length, e.parts.length);
+		}
+		return f;
+	}
+
+	// vanilla's background quad (TextDisplayEntityRenderer's custom command): (x0,y0) (x0,y1) (x1,y1) (x1,y0)
+	private static Part[] buildBackground(Background k) {
+		var layer = k.layer();
+		if (layer.getDrawMode() != com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS) {
+			return UNSUPPORTED;
+		}
+		try (var bytes = new net.minecraft.client.util.BufferAllocator(256)) {
+			var builder = new net.minecraft.client.render.BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS, layer.getVertexFormat());
+			builder.vertex(k.x0(), k.y0(), k.z()).color(k.color()).light(k.light());
+			builder.vertex(k.x0(), k.y1(), k.z()).color(k.color()).light(k.light());
+			builder.vertex(k.x1(), k.y1(), k.z()).color(k.color()).light(k.light());
+			builder.vertex(k.x1(), k.y0(), k.z()).color(k.color()).light(k.light());
+			try (var data = builder.endNullable()) {
+				if (data == null) {
+					return UNSUPPORTED;
+				}
+				var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text background mesh",
+						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, data.getBuffer());
+				return new Part[] {new Part(layer, twin(layer.getRenderPipeline()), buffer, 1)};
+			}
+		}
+	}
+
+	// A resolved frozen display, drawn this frame with this (camera-relative) pose. False: its meshes are gone.
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+		if (!(handle instanceof FrozenLabel f) || failed || f.lines.dead || f.lines.stale || f.background != null && f.background.dead) {
+			return false;
+		}
+		f.lines.lastNanos = Math.max(f.lines.lastNanos, frozenNanos);
+		f.lines.lastFrame = frame;
+		if (f.background != null) {
+			f.background.lastNanos = Math.max(f.background.lastNanos, frozenNanos);
+		}
+		Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+		d.parts = f.parts;
+		d.pose.set(pose);
+		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		FROZEN.add(d);
+		return true;
+	}
+
+	private static void evictBackgrounds() {
+		var it = BACKGROUNDS.values().iterator();
+		while (it.hasNext()) {
+			Entry e = it.next();
+			if (frameNanos - e.lastNanos > UNUSED_NANOS) {
+				close(e);
+				it.remove();
 			}
 		}
 	}
@@ -2383,6 +2551,11 @@ public final class GpuTextMeshes {
 	// Resources reloaded: fonts (glyph atlases) and packs may have changed - start over.
 	public static void clear() {
 		recycle();
+		newFrozenFrame(null);
+		for (Entry e : BACKGROUNDS.values()) {
+			close(e);
+		}
+		BACKGROUNDS.clear();
 		for (Entry e : ENTRIES.values()) {
 			close(e);
 		}

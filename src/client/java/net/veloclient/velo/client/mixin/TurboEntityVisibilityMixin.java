@@ -23,6 +23,14 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(net.minecraft.client.render.WorldRenderer.class)
 public abstract class TurboEntityVisibilityMixin {
 
+	// Velo static displays: the dispatcher that draws this frame's level entities (frozen text displays go with it)
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private net.minecraft.client.render.command.RenderDispatcher entityRenderDispatcher;
+
+	@org.spongepowered.asm.mixin.Shadow
+	public abstract boolean isRenderingReady(net.minecraft.util.math.BlockPos pos);
+
 	// Once per frame: did the camera move since the last frame? Then no answer can be reused this frame, and the
 	// per-entity compare + store (1.4% of every frame while moving) is skipped altogether.
 	@org.spongepowered.asm.mixin.Unique
@@ -55,6 +63,7 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$lastYRot = camera.getYaw();
 		velo$frameNanos = System.nanoTime();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame(entityRenderDispatcher);
 	}
 
 	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
@@ -63,6 +72,24 @@ public abstract class TurboEntityVisibilityMixin {
 	@WrapOperation(method = "fillEntityRenderStates", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/render/entity/EntityRenderManager;shouldRender(Lnet/minecraft/entity/Entity;Lnet/minecraft/client/render/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.render.entity.EntityRenderManager dispatcher, net.minecraft.entity.Entity entity,
+			net.minecraft.client.render.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+		// Velo static displays: a frozen text display vanilla finds visible (and its section ready - vanilla's next test)
+		// is drawn from GPU text meshes, and vanilla skips it
+		if (net.veloclient.velo.client.modules.performance.StaticDisplays.frozen(entity)) {
+			if (!velo$visible(dispatcher, entity, frustum, camX, camY, camZ, original)) {
+				return false;
+			}
+			net.minecraft.util.math.BlockPos pos = entity.getBlockPos();
+			if (!entity.getEntityWorld().isOutOfHeightLimit(pos.getY()) && !isRenderingReady(pos)) {
+				return true; // vanilla skips it at the section test
+			}
+			return !net.veloclient.velo.client.modules.performance.StaticDisplays.draw(entity, camX, camY, camZ);
+		}
+		return velo$visible(dispatcher, entity, frustum, camX, camY, camZ, original);
+	}
+
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$visible(net.minecraft.client.render.entity.EntityRenderManager dispatcher, net.minecraft.entity.Entity entity,
 			net.minecraft.client.render.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
 		if ((entity instanceof net.minecraft.entity.ItemEntity || entity instanceof net.minecraft.entity.ExperienceOrbEntity)
 				&& AntiFarmLagModule.itemFarm()) {

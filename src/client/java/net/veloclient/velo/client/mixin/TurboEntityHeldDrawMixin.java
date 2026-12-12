@@ -94,10 +94,13 @@ public abstract class TurboEntityHeldDrawMixin {
 	@org.spongepowered.asm.mixin.injection.Inject(method = "render()V", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
 	private void velo$drawModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		//? if >=1.21.11 {
+		net.veloclient.velo.client.modules.performance.StaticDisplays.flushBlocks(this);
+		//?}
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.flush();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.flushAll();
 		//? if >=1.21.11 {
-		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(vertexConsumers);
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(vertexConsumers, this);
 		//?}
 	}
 }
