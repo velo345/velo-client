@@ -105,12 +105,13 @@ public final class SpawnBench {
 				server.execute(() -> build(server, px, py, pz));
 			}
 			boolean still = Boolean.getBoolean("velo.benchSpawnStill");
-			if (!still && ticks > 80 && ticks % 5 == 0) {
+			boolean replica = System.getProperty("velo.benchSpawnFile") != null;
+			if (!still && !replica && ticks > 80 && ticks % 5 == 0) {
 				int frame = ticks / 5;
 				server.execute(() -> run(server, "execute as @e[tag=velo_anim] run data merge entity @s {text:{text:\"✦ SALE ✦ " + frame % 100
 						+ "%\",color:\"" + (frame % 2 == 0 ? "gold" : "yellow") + "\",bold:true}}"));
 			}
-			if (!still && ticks > 80) {
+			if (!still && !replica && ticks > 80) {
 				server.execute(() -> run(server, "execute as @a at @s run particle minecraft:end_rod ~ ~3 ~8 1 1 1 0.02 6 force"));
 			}
 			if (ticks == 200) {
@@ -136,6 +137,23 @@ public final class SpawnBench {
 		run(server, "gamerule doDaylightCycle false");
 		run(server, "time set 6000");
 		run(server, "kill @e[type=!player]");
+		// -Dvelo.benchSpawnFile=<file>: a real spawn dumped by ServerBench (-Dvelo.benchDump), placed around the player's eyes
+		String file = System.getProperty("velo.benchSpawnFile");
+		if (file != null) {
+			int done = 0;
+			try {
+				for (String line : java.nio.file.Files.readAllLines(java.nio.file.Path.of(file))) {
+					if (!line.isBlank()) {
+						run(server, String.format(java.util.Locale.ROOT, "execute positioned %d.5 %.2f %d.5 run %s", px, py + 1.62, pz, line));
+						done++;
+					}
+				}
+			} catch (java.io.IOException e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("spawn bench file failed", e);
+			}
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: {} commands from {}", done, file);
+			return;
+		}
 		// hologram stacks: 12 stacks of 5 lines, 3 of them animated
 		String[] colors = {"gold", "aqua", "light_purple", "green", "red", "yellow"};
 		for (int s = 0; s < 12; s++) {
