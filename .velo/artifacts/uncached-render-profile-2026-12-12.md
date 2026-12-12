@@ -35,7 +35,24 @@ Everything outside the main pass is per-entity CPU work done again every frame: 
 5. **Descriptor/texture micro-adjustments (est. 2-3%)**: cache `RenderSetup.prepareTextures` results per render type per frame; avoid `MemoryStack` push per descriptor by reusing one stack frame per pass.
 6. **Visibility micro-adjustments (est. 1-2%)**: skip `isVehicle/isPassenger` checks for frozen displays via a dirty flag set when passengers change.
 
+## Status of the proposals (updated 2026-12-12 evening)
+
+| # | Idea | Status |
+|---|---|---|
+| 1 | Entity submit replay | handed to an agent (own worktree), result pending |
+| 2 | Temporal LOD | built (`TemporalLod`), A/B on the spawn replica: 1535/1526 FPS on vs 1495/1532 off = no measurable gain, so it is opt-in (`-Dvelo.temporalLod=true`) |
+| 3 | Cosmetic lookups cached per player | done: resolved registry entry cached 0.5 s, hide check no longer builds a UUID string (not measured separately) |
+| 4 | Third-party memos | skipped: voice chat name tag icon + Essential cosmetics together are <1% of the render thread, not worth the mixin risk |
+| 5 | Descriptor/texture micro-opts | `RenderSetup.prepareTextures` memo per ms window done (smoke-tested on 26.2 and 26.3, gain not isolated); `MemoryStack` push reduction not done |
+| 6 | Visibility micro-opts | skipped: `isVehicle`/`isPassenger` cost is the cache miss on the entity object, a dirty flag still has to read other entity fields, so no gain expected |
+
 ## Port status
 
 - 26.3: GPU text meshes, name tags (through text), item display model reuse, kept text lines, static displays (text pixel-verified; block display freezing not verifiable in the bench world because terrain hides the spawn build).
-- 1.21.11: not ported yet (text meshes and static displays need a yarn rewrite: its text goes through an immediate `VertexConsumerProvider`).
+- 1.21.11: handed to an agent (bench driver first: `SpawnBench` only existed for 26.2+).
+
+## Bench lessons
+
+- `pkill -f kwin_wayland` kills the owner's session KWin too: never. Kill only your own PIDs.
+- A run needs about 90 s: the screenshot is taken at game tick 300 and the world takes ~30 s to load.
+- Resource pack format of the bench packs: 1.21.11 = 75, 26.2 = 88 (`min_format`/`max_format`).
