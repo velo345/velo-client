@@ -70,6 +70,7 @@ public abstract class ParallelEntityExtractMixin {
 			velo$extractor = (entity, partialTick) -> this.extractEntity((Entity) entity, partialTick);
 		}
 		velo$output = output;
+		net.veloclient.velo.client.modules.performance.TemporalLod.idsBy(e -> ((Entity) e).getId());
 		ParallelExtract.begin(output.entityRenderStates, velo$extractor, VELO$PLACEHOLDER);
 	}
 
@@ -81,6 +82,16 @@ public abstract class ParallelEntityExtractMixin {
 			EntityRenderer<?, ?> renderer = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
 			if (renderer != null && ParallelExtract.eligible(renderer.getClass(), entity.getClass())
 					&& (!(entity instanceof net.minecraft.client.player.AbstractClientPlayer player) || velo$plainSkin(player))) {
+				// far away and extracted a few milliseconds ago: that state again (TemporalLod)
+				if (net.veloclient.velo.client.modules.performance.TemporalLod.active()) {
+					net.minecraft.world.entity.Entity cam = net.minecraft.client.Minecraft.getInstance().getCameraEntity();
+					if (cam != null) {
+						Object again = net.veloclient.velo.client.modules.performance.TemporalLod.reuse(entity.getId(), entity.distanceToSqr(cam));
+						if (again != null) {
+							return (EntityRenderState) again;
+						}
+					}
+				}
 				return (EntityRenderState) ParallelExtract.defer(entity, partialTick, velo$output.entityRenderStates.size());
 			}
 		}

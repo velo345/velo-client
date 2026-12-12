@@ -192,7 +192,8 @@ public final class ParallelExtract {
 		}
 		frameDefer = false;
 		int n = count;
-		lastDeferred = n;
+		// entities that reused a state (TemporalLod) still count as candidates, or the deferral would switch itself off
+		lastDeferred = n + TemporalLod.endFrame();
 		List<Object> list = outList;
 		outList = null;
 		if (n == 0) {
@@ -224,6 +225,7 @@ public final class ParallelExtract {
 				state = extractor.extract(items[i], partials[i]);
 			}
 			list.set(slots[i], state);
+			TemporalLod.store(items[i], state);
 			items[i] = null;
 			res[i] = null;
 		}
