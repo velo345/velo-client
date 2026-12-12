@@ -93,6 +93,11 @@ public final class StaticDisplays {
 		int brightness;
 		// the pose submitInner started from (camera offset, billboard, transformation): inner = p0^-1 * text pose
 		final org.joml.Matrix4f p0 = new org.joml.Matrix4f();
+		// block displays: the block-local part of the recorded pose (what follows the display's rotation and transformation),
+		// the block, and the render state local[] was last computed for (a new one: transformation changed, computed live)
+		final org.joml.Matrix4f blockInner = new org.joml.Matrix4f();
+		Object blockState;
+		Object localFor;
 		Object handle;
 		// vanilla's visibility test, kept while frozen: range, culling box, section
 		boolean visReady;
@@ -116,6 +121,7 @@ public final class StaticDisplays {
 	private static long lastLog;
 	private static final org.joml.Matrix4f POSE = new org.joml.Matrix4f();
 	private static float partialTick;
+	private static final org.joml.Matrix4f RECORD = new org.joml.Matrix4f();
 
 	// LevelExtractor.extractVisibleEntities HEAD
 	public static void beginFrame() {
@@ -192,14 +198,13 @@ public final class StaticDisplays {
 				return VANILLA;
 			}
 			if (!f.visReady) {
-				if (block ? display.renderState() != f.renderState || subState(display) != f.subState
-						: !sameLabel(f, display) || !f.eligible && display.renderState() != f.renderState) {
+				if ((block ? !sameBlock(f, display) : !sameLabel(f, display)) || !f.eligible && display.renderState() != f.renderState) {
 					why(block, 2);
 					restart(f, display);
 					return VANILLA;
 				}
-				// text displays may animate their transformation (drawn live); block displays must have finished
-				if (!f.eligible || display.xo != f.x || display.yo != f.y || display.zo != f.z || block && !holder.velo$settled()
+				// the transformation may animate (drawn live)
+				if (!f.eligible || display.xo != f.x || display.yo != f.y || display.zo != f.z
 						|| display.isCurrentlyGlowing() || display.isPassenger() || display.isVehicle() || display.isCustomNameVisible()
 						|| display.getInterpolation().hasActiveInterpolation()) {
 					why(block, 3);
@@ -229,6 +234,9 @@ public final class StaticDisplays {
 				return HIDDEN;
 			}
 			if (block) {
+				if (display.renderState() != f.localFor || !holder.velo$settled()) {
+					liveLocal(f, display);
+				}
 				if (!GpuBlockDisplays.replay(f.mesh, f.local, f.light, f.x - camX, f.y - camY, f.z - camZ)) {
 					return VANILLA;
 				}
@@ -265,10 +273,10 @@ public final class StaticDisplays {
 
 	// Display.onSyncedDataUpdated: something the server sent changed - back to vanilla's path at the next frame.
 	public static void changed(Object frozen, Object display, int id, Object value) {
-		// a text display's transformation and its interpolation (ids 8-14) are taken live every frame - not a change. Nor is
+		// a display's transformation and its interpolation (ids 8-14) are taken live every frame - not a change. Nor is
 		// a value sent again unchanged: hologram plugins re-send a display's whole data with every animation step
 		// (the client calls onSyncedDataUpdated for each received value, equal or not)
-		if (frozen instanceof Frozen f && !(f.label && (id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID || sameValue(f, id, value)))) {
+		if (frozen instanceof Frozen f && !(id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID || sameValue(f, id, value))) {
 			f.dirty = true;
 		}
 		if (PROFILE && f(display)) {
@@ -289,12 +297,43 @@ public final class StaticDisplays {
 	// TextDisplay's synced data: 23 text, 24 line width, 25 background, 27 flags
 	private static boolean sameValue(Frozen f, int id, Object value) {
 		return switch (id) {
-			case 23 -> value != null && value.equals(f.text);
-			case 24 -> value instanceof Integer i && i == f.lineWidth;
-			case 25 -> value instanceof Integer i && i == f.bgValue;
-			case 27 -> value instanceof Byte b && b == f.flags;
+			case 23 -> f.label ? value != null && value.equals(f.text) : value == f.blockState;
+			case 24 -> f.label && value instanceof Integer i && i == f.lineWidth;
+			case 25 -> f.label && value instanceof Integer i && i == f.bgValue;
+			case 27 -> f.label && value instanceof Byte b && b == f.flags;
 			default -> false;
 		};
+	}
+
+	private static boolean sameBlock(Frozen f, net.minecraft.world.entity.Display display) {
+		var sub = ((net.minecraft.world.entity.Display.BlockDisplay) display).blockRenderState();
+		var state = display.renderState();
+		return sub != null && state != null && sub.blockState() == f.blockState && state.brightnessOverride() == f.brightness
+				&& state.billboardConstraints() == f.billboard;
+	}
+
+	// a block display's pose this frame without the camera offset (vanilla's: fixed billboard rotation, the transformation
+	// at this frame's interpolation progress, the recorded block-local part)
+	private static void liveLocal(Frozen f, net.minecraft.world.entity.Display display) {
+		var state = display.renderState();
+		float progress = display.calculateInterpolationProgress(partialTick);
+		org.joml.Matrix4f m = POSE.rotationYXZ((float) (-Math.PI / 180.0) * display.getYRot(partialTick),
+				(float) (Math.PI / 180.0) * display.getXRot(partialTick), 0f)
+				.mul(state.transformation().get(progress).getMatrix()).mul(f.blockInner);
+		float[] l = f.local;
+		l[0] = m.m00();
+		l[1] = m.m10();
+		l[2] = m.m20();
+		l[3] = m.m30();
+		l[4] = m.m01();
+		l[5] = m.m11();
+		l[6] = m.m21();
+		l[7] = m.m31();
+		l[8] = m.m02();
+		l[9] = m.m12();
+		l[10] = m.m22();
+		l[11] = m.m32();
+		f.localFor = state;
 	}
 
 	private static boolean sameLabel(Frozen f, net.minecraft.world.entity.Display display) {
@@ -330,6 +369,15 @@ public final class StaticDisplays {
 		f.visReady = false;
 		f.dirty = false;
 		f.label = !(display instanceof net.minecraft.world.entity.Display.BlockDisplay);
+		f.localFor = null;
+		if (!f.label) {
+			var sub = ((net.minecraft.world.entity.Display.BlockDisplay) display).blockRenderState();
+			f.blockState = sub == null ? null : sub.blockState();
+			f.brightness = state == null ? 0 : state.brightnessOverride();
+			if (sub == null) {
+				state = null;
+			}
+		}
 		f.yRot = display.getYRot();
 		f.xRot = display.getXRot();
 		var billboard = state == null ? null : state.billboardConstraints();
@@ -395,9 +443,12 @@ public final class StaticDisplays {
 			f.handle = GpuTextMeshes.resolve(f.lines, f.bgType, f.bg, f.bgColor, f.bgLight);
 			if (f.handle == null) {
 				why(false, 7);
-				// its lines get their mesh once vanilla drew them two frames in a row; text that never gets one stays vanilla's
+				// its lines get their mesh once vanilla drew them two frames in a row. No mesh after 40 tries (the mesh cap,
+				// a skin being reloaded): vanilla's for another settle period, then it tries again
 				if (++f.tries > 40) {
-					f.eligible = false;
+					f.tries = 0;
+					f.since = now;
+					f.sinceFrame = frame;
 				}
 				f.record = true;
 				return false;
@@ -441,23 +492,22 @@ public final class StaticDisplays {
 	// ---------------------------------------------------------------- recording a block display (GpuBlockDisplays.submit)
 
 	// GpuBlockDisplays.submit recorded this display's instance (pose m, written camera-relative with offset dx/dy/dz).
-	public static void recorded(Object frozen, Object mesh, org.joml.Matrix4f m, int light, double dx, double dy, double dz) {
-		if (!(frozen instanceof Frozen f)) {
+	public static void recorded(Object frozen, Object mesh, org.joml.Matrix4f m, int light, double dx, double dy, double dz,
+			net.minecraft.client.renderer.entity.state.DisplayEntityRenderState state) {
+		if (!(frozen instanceof Frozen f) || state.renderState == null) {
 			return;
 		}
-		float[] l = f.local;
-		l[0] = m.m00();
-		l[1] = m.m10();
-		l[2] = m.m20();
-		l[3] = m.m30() - (float) dx;
-		l[4] = m.m01();
-		l[5] = m.m11();
-		l[6] = m.m21();
-		l[7] = m.m31() - (float) dy;
-		l[8] = m.m02();
-		l[9] = m.m12();
-		l[10] = m.m22();
-		l[11] = m.m32() - (float) dz;
+		// block-local = (rotation * transformation at the recorded progress)^-1 * the pose without the camera offset
+		org.joml.Matrix4f local = f.blockInner.set(m);
+		local.m30(m.m30() - (float) dx).m31(m.m31() - (float) dy).m32(m.m32() - (float) dz);
+		org.joml.Matrix4f display = RECORD.rotationYXZ((float) (-Math.PI / 180.0) * state.entityYRot, (float) (Math.PI / 180.0) * state.entityXRot, 0f)
+				.mul(state.renderState.transformation().get(state.interpolationProgress).getMatrix());
+		display.invert().mul(local, f.blockInner);
+		if (!f.blockInner.isFinite()) {
+			f.eligible = false; // scaled to nothing
+			return;
+		}
+		f.localFor = null; // local[] from the live transformation at the next frame
 		f.light = light;
 		f.mesh = mesh;
 		f.recordedFrame = frame;

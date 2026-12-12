@@ -25,6 +25,11 @@ public abstract class TurboEntityBlockDisplayDrawMixin {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.draw(submitNodeStorage);
 	}
 
+	@Inject(method = "executeTranslucent", at = @At("TAIL"), require = 0)
+	private void velo$drawFrozenText(CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushFrozenLeft();
+	}
+
 	@Inject(method = "close", at = @At("HEAD"), require = 0)
 	private void velo$endBlockDisplays(CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.endFrame(submitNodeStorage);

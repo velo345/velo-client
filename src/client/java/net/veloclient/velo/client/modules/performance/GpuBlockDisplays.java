@@ -322,7 +322,7 @@ public final class GpuBlockDisplays {
 			Object frozen = ((Keyed) state).velo$frozen();
 			if (frozen != null) {
 				var cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera().position();
-				StaticDisplays.recorded(frozen, mesh, m, light, state.x - cam.x, state.y - cam.y, state.z - cam.z);
+				StaticDisplays.recorded(frozen, mesh, m, light, state.x - cam.x, state.y - cam.y, state.z - cam.z, state);
 			}
 			return true;
 		} catch (Throwable t) {

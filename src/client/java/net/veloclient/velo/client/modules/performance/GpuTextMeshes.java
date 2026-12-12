@@ -543,6 +543,15 @@ public final class GpuTextMeshes {
 		return true;
 	}
 
+	// the frame's translucent features ran (PreparedFrame.executeTranslucent): frozen displays not drawn with a text group
+	// yet (a frame without any vanilla text) are drawn now - while the level's view matrix is still set. flushAll() runs
+	// when vanilla closes the frame, after it.
+	public static void flushFrozenLeft() {
+		if (!FROZEN.isEmpty()) {
+			flushFrozen();
+		}
+	}
+
 	private static void flushFrozen() {
 		try {
 			if (!failed && !offscreen()) {
