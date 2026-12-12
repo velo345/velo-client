@@ -50,6 +50,10 @@ public final class StaticDisplays {
 	//? if >=26.2 && <26.3 {
 	/*private static final long SETTLE_NANOS = 2_000_000_000L;
 	private static final long REFRESH_NANOS = 2_000_000_000L;
+	// A label whose text changes now and then (counters, "Online: 123", rotating tips) settles quickly: one GPU text mesh per
+	// change is far cheaper than vanilla's text path every frame. Text changing faster than LABEL_GAP keeps the full settle.
+	private static final long LABEL_GAP_NANOS = 400_000_000L;
+	private static final long LABEL_SETTLE_NANOS = 150_000_000L;
 	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
 
 	public static final class Frozen {
@@ -60,6 +64,8 @@ public final class StaticDisplays {
 		double z;
 		boolean eligible;
 		long since;
+		long settle = SETTLE_NANOS;
+		long labelChangedAt;
 		int sinceFrame;
 		long refreshAt;
 		int recordedFrame = -1;
@@ -78,6 +84,9 @@ public final class StaticDisplays {
 		Object[] lines;
 		org.joml.Matrix4f textPose;
 		final org.joml.Matrix4f inner = new org.joml.Matrix4f();
+		// transformation * inner while the render state's transformation is constant (labelFor = that render state)
+		final org.joml.Matrix4f labelLocal = new org.joml.Matrix4f();
+		Object labelFor;
 		net.minecraft.client.renderer.rendertype.RenderType bgType;
 		final float[] bg = new float[5];
 		int bgColor;
@@ -199,10 +208,16 @@ public final class StaticDisplays {
 				return VANILLA;
 			}
 			if (!f.visReady) {
-				if ((block ? !sameBlock(f, display) : !sameLabel(f, display)) || !f.eligible && display.renderState() != f.renderState) {
-					why(block, 2);
-					restart(f, display);
-					return VANILLA;
+				// vanilla rebuilds the render state and the text / block state together (Display.tick): the same render state
+				// object means nothing to compare
+				var renderState = display.renderState();
+				if (renderState != f.renderState) {
+					if ((block ? !sameBlock(f, display) : !sameLabel(f, display)) || !f.eligible) {
+						why(block, 2);
+						restart(f, display);
+						return VANILLA;
+					}
+					f.renderState = renderState;
 				}
 				// the transformation may animate (drawn live)
 				if (!f.eligible || display.xo != f.x || display.yo != f.y || display.zo != f.z
@@ -214,7 +229,7 @@ public final class StaticDisplays {
 					return VANILLA;
 				}
 			}
-			if (now - f.since < SETTLE_NANOS) {
+			if (now - f.since < f.settle) {
 				return VANILLA; // vanilla draws it
 			}
 			if (now >= f.refreshAt) {
@@ -340,7 +355,17 @@ public final class StaticDisplays {
 	private static boolean sameLabel(Frozen f, net.minecraft.world.entity.Display display) {
 		var text = ((net.minecraft.world.entity.Display.TextDisplay) display).textRenderState();
 		var state = display.renderState();
-		return text != null && state != null && java.util.Objects.equals(text.text(), f.text) && text.lineWidth() == f.lineWidth && text.flags() == f.flags
+		if (text == null || state == null) {
+			return false;
+		}
+		var t = text.text();
+		if (t != f.text) {
+			if (!java.util.Objects.equals(t, f.text)) {
+				return false;
+			}
+			f.text = t; // the same text resent: compare by identity from now on (a deep component compare every frame otherwise)
+		}
+		return text.lineWidth() == f.lineWidth && text.flags() == f.flags
 				&& text.backgroundColor().get(1f) == f.bgValue && text.textOpacity().get(1f) == f.opacityValue
 				&& state.brightnessOverride() == f.brightness && state.billboardConstraints() == f.billboard;
 	}
@@ -363,6 +388,8 @@ public final class StaticDisplays {
 		f.z = display.getZ();
 		f.since = now;
 		f.sinceFrame = frame;
+		f.settle = SETTLE_NANOS;
+		f.labelFor = null;
 		f.mesh = null;
 		f.lines = null;
 		f.handle = null;
@@ -387,6 +414,14 @@ public final class StaticDisplays {
 			if (text == null) {
 				state = null;
 			} else {
+				long settle = SETTLE_NANOS;
+				if (f.text != null && !java.util.Objects.equals(text.text(), f.text)) {
+					if (now - f.labelChangedAt >= LABEL_GAP_NANOS) {
+						settle = LABEL_SETTLE_NANOS;
+					}
+					f.labelChangedAt = now;
+				}
+				f.settle = settle;
 				f.text = text.text();
 				f.lineWidth = text.lineWidth();
 				f.flags = text.flags();
@@ -534,8 +569,12 @@ public final class StaticDisplays {
 		if (state == null) {
 			return false;
 		}
-		float progress = display.calculateInterpolationProgress(partialTick);
-		var transformation = state.transformation().get(progress);
+		if (state != f.labelFor) {
+			var interpolator = state.transformation();
+			f.labelLocal.set(interpolator.get(display.calculateInterpolationProgress(partialTick)).getMatrix()).mul(f.inner);
+			// vanilla's interpolating transformation is a record; a constant one a lambda - kept until the state changes
+			f.labelFor = interpolator.getClass().isRecord() ? null : state;
+		}
 		// DisplayRenderer.calculateOrientation: a billboard follows the camera's yaw (- 180) and / or pitch (negated)
 		var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		var billboard = f.billboard;
@@ -547,7 +586,7 @@ public final class StaticDisplays {
 		float xRot = followPitch ? -camera.xRot() : display.getXRot(partialTick);
 		org.joml.Matrix4f pose = POSE.translation((float) (f.x - camX), (float) (f.y - camY), (float) (f.z - camZ))
 				.rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
-				.mul(transformation.getMatrix()).mul(f.inner);
+				.mul(f.labelLocal);
 		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
 			f.handle = null;
 			f.record = true;
@@ -678,6 +717,7 @@ public final class StaticDisplays {
 			return;
 		}
 		f.lines = f.lineList.toArray();
+		f.labelFor = null;
 		f.handle = null;
 		f.recordedFrame = frame;
 	}
