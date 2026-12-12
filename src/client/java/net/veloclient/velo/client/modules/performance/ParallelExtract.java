@@ -83,6 +83,8 @@ public final class ParallelExtract {
 			"dev.tr7zw.transition.", "dev.tr7zw.trender.",
 			// renderer lookup table filled on resource reload; potion particles on tick
 			"me.thosea.badoptimizations.", "me.fzzyhmstrs.particle_core.",
+			// malilib: a pure @Accessor getter for the block model resolver (read-only field read)
+			"fi.dy.masa.malilib.mixin.render.IMixinEntityRenderDispatcher",
 	};
 	/** Mods that hook entity extraction through shared static state (current-entity contexts, model swaps): parallel stays off. */
 	private static final String[] INCOMPATIBLE_MODS = {
