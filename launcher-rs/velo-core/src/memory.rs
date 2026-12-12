@@ -111,10 +111,14 @@ pub fn is_legacy_default(instance: &Instance) -> bool {
 /// What ZGC costs on top of G1 once it has a soft target, with some margin.
 const ZGC_EXTRA_MB: i64 = 768;
 
-/// The heap ZGC aims to stay under: 1.28 GB covers a normal profile (about 600 MB live at a server spawn), big modpacks
-/// get more, never above 80 % of the maximum.
+/// The heap ZGC aims to stay under: at least 70 % of the maximum, more for big modpacks, never above 80 %.
+/// A fixed 1.28 GB sat under the live data of profiles like Distant Horizons + Essential (1.0-1.5 GB), so ZGC collected
+/// back to back: 9 of 35 ZGC installs in the perf reports ran 300 to 3,100 collections a minute, and every collection's
+/// safepoints stalled the render thread up to 80 ms on a busy CPU. Measured 2026-12-12 (26.2 + Distant Horizons, 3 GB):
+/// 1280 MB -> 1,420 collections in 100 s, 48 safepoints over 20 ms, 197 FPS, 1% low 35; 2200 MB -> 90, 2-3, 261 FPS,
+/// 1% low 63, the heap's peak only 70 MB higher.
 fn soft_heap_mb(max_mb: i64, mods: i64) -> i64 {
-    (1024 + 6 * mods).max(1280).min((max_mb as f64 * 0.8) as i64)
+    (1024 + 6 * mods).max(1280).max((max_mb as f64 * 0.7) as i64).min((max_mb as f64 * 0.8) as i64)
 }
 
 pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Machine) -> Plan {
@@ -595,9 +599,11 @@ mod tests {
 
     #[test]
     fn zgc_soft_target_grows_with_the_mods_and_stays_under_the_maximum() {
-        assert_eq!(soft_heap_mb(3072, 20), 1280);
-        assert_eq!(soft_heap_mb(6144, 150), 1924);
+        assert_eq!(soft_heap_mb(3072, 20), 2150);
+        assert_eq!(soft_heap_mb(3162, 43), 2213);
+        assert_eq!(soft_heap_mb(6144, 150), 4300);
         assert_eq!(soft_heap_mb(1536, 200), 1228);
+        assert_eq!(soft_heap_mb(1600, 0), 1280);
     }
 
     #[test]
