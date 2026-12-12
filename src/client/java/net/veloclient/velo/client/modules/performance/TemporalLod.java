@@ -10,11 +10,12 @@ import java.util.function.ToIntFunction;
  * render state of its last extraction is added to the frame as it is. Entity render states hold world positions
  * (the camera offset is applied when drawing), so a state a few milliseconds old draws at the right place for the
  * new camera; only the entity's own motion is that many milliseconds behind, which at this distance is below a pixel.
- * Reuse is bound to time (default 12 ms) and to three frames in a row, so below ~80 FPS nothing is reused at all.
+ * Off unless {@code -Dvelo.temporalLod=true}: on the spawn replica (2 runs each, 2026-12-12) it measured no gain (1535/1526 FPS on vs
+ * 1495/1532 off), so it stays an experiment. Reuse is bound to time (default 12 ms) and to three frames in a row, so below ~80 FPS nothing is reused at all.
  */
 public final class TemporalLod {
 
-	private static final boolean OFF = Boolean.getBoolean("velo.noTemporalLod");
+	private static final boolean OFF = !Boolean.getBoolean("velo.temporalLod");
 	private static final long MAX_AGE_NS = Long.getLong("velo.temporalLodMs", 12L) * 1_000_000L;
 	private static final int MAX_SKIPS = Integer.getInteger("velo.temporalLodFrames", 3);
 	private static final double DISTANCE = Double.parseDouble(System.getProperty("velo.temporalLodDistance", "24"));
