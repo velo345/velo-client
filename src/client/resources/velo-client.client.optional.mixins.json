@@ -307,6 +307,7 @@
 		"TurboLevelStorageAccessor",
 		"TurboStaticLabelMixin",
 		"TurboStaticLabelStateMixin",
+		"TurboStaticLabelCacheMixin",
 		"VulkanThreadedSurfaceMixin",
 		"XpLevelColorMixin",
 		"TurboChunkSkySourcesMixin",

@@ -1001,6 +1001,8 @@ stonecutter parameters {
 			replace("submitText(", "submitText(")
 			// StaticDisplays / TurboStaticLabelMixin: Mojmap's text display renderer, render state and descriptor names.
 			replace("TextDisplayRenderer", "TextDisplayRenderer")
+			replace("TextDisplay.CachedInfo", "TextDisplay.CachedInfo")
+			replace("TextDisplay.TextRenderState", "TextDisplay.TextRenderState")
 			replace("getBoundingBoxForCulling", "getBoundingBoxForCulling")
 			replace("TextDisplayEntityRenderState", "TextDisplayEntityRenderState")
 			replace("Display\$TextDisplay", "Display\$TextDisplay")

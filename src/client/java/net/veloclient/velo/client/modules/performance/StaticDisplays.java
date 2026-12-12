@@ -122,6 +122,20 @@ public final class StaticDisplays {
 				lastLog = now;
 				net.veloclient.velo.VeloClient.LOGGER.info("Velo static displays: {} block + {} text of {} visible displays frozen per frame, on {} / {}",
 						statFrozen / Math.max(1, statFrames), statLabels / Math.max(1, statFrames), statSeen / Math.max(1, statFrames), on, labelsOn);
+				StringBuilder ids = new StringBuilder();
+				for (int i = 0; i < CHANGES.length; i++) {
+					if (CHANGES[i] > 0) {
+						ids.append(i).append('=').append(CHANGES[i]).append('/').append(CHANGED_BY_ID[i] == null ? 0 : CHANGED_BY_ID[i].size()).append(' ');
+						if (CHANGED_BY_ID[i] != null) {
+							CHANGED_BY_ID[i].clear();
+						}
+					}
+				}
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo static displays census (10 s): changed {} block displays, {} text displays; synced data id=updates/displays {}",
+						CHANGED_BLOCKS.size(), CHANGED_LABELS.size(), ids);
+				java.util.Arrays.fill(CHANGES, 0);
+				CHANGED_BLOCKS.clear();
+				CHANGED_LABELS.clear();
 				statFrozen = 0;
 				statLabels = 0;
 				statSeen = 0;
@@ -211,11 +225,32 @@ public final class StaticDisplays {
 		}
 	}
 
+	// renderProfile census: which synced display data changes, on how many displays (animated server decorations)
+	private static final int[] CHANGES = new int[32];
+	private static final java.util.IdentityHashMap<Object, Boolean> CHANGED_BLOCKS = new java.util.IdentityHashMap<>();
+	private static final java.util.IdentityHashMap<Object, Boolean> CHANGED_LABELS = new java.util.IdentityHashMap<>();
+	// per synced data id: the displays it changed on (how many distinct ones)
+	@SuppressWarnings("unchecked")
+	private static final java.util.IdentityHashMap<Object, Boolean>[] CHANGED_BY_ID = new java.util.IdentityHashMap[32];
+
 	// Display.onSyncedDataUpdated: something the server sent changed - back to vanilla's path at the next frame.
-	public static void changed(Object frozen) {
+	public static void changed(Object frozen, Object display, int id) {
 		if (frozen instanceof Frozen f) {
 			f.dirty = true;
 		}
+		if (PROFILE && f(display)) {
+			int slot = Math.min(id, CHANGES.length - 1);
+			CHANGES[slot]++;
+			if (CHANGED_BY_ID[slot] == null) {
+				CHANGED_BY_ID[slot] = new java.util.IdentityHashMap<>();
+			}
+			CHANGED_BY_ID[slot].put(display, Boolean.TRUE);
+			(display instanceof net.minecraft.world.entity.Display.TextDisplay ? CHANGED_LABELS : CHANGED_BLOCKS).put(display, Boolean.TRUE);
+		}
+	}
+
+	private static boolean f(Object display) {
+		return display instanceof net.minecraft.world.entity.Display.TextDisplay || display instanceof net.minecraft.world.entity.Display.BlockDisplay;
 	}
 
 	private static Object subState(net.minecraft.world.entity.Display display) {

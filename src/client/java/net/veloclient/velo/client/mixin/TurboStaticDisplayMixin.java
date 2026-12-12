@@ -29,9 +29,7 @@ public abstract class TurboStaticDisplayMixin implements net.veloclient.velo.cli
 
 	@Inject(method = "onSyncedDataUpdated", at = @At("HEAD"), require = 0)
 	private void velo$changed(net.minecraft.network.syncher.EntityDataAccessor<?> accessor, CallbackInfo ci) {
-		if (velo$frozen != null) {
-			net.veloclient.velo.client.modules.performance.StaticDisplays.changed(velo$frozen);
-		}
+		net.veloclient.velo.client.modules.performance.StaticDisplays.changed(velo$frozen, this, accessor.id());
 	}
 
 	@Override
