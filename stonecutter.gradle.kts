@@ -963,6 +963,10 @@ stonecutter parameters {
 			replace("sodium.client.world.cloned", "sodium.client.world.cloned")
 			// HudFrameCache (Velo Turbo HUD cache) - real Mojmap GuiRenderState names containing "Text".
 			replace("GuiTextRenderState", "GuiTextRenderState")
+			// GpuTextMeshes (Velo Turbo GPU text): Mojmap's TextFeatureRenderer and Velo's own class names.
+			replace("TextFeatureRenderer", "TextFeatureRenderer")
+			replace("GpuTextMeshes", "GpuTextMeshes")
+			replace("TurboTextMeshMixin", "TurboTextMeshMixin")
 			// GlyphRuns (Velo Turbo glyph runs): Mojmap's TextRenderable and GuiRenderState#forEachText.
 			replace("font.TextRenderable", "font.TextRenderable")
 			replace("state.forEachText(", "state.forEachText(")

@@ -26,7 +26,8 @@ public abstract class TurboEntityHeldDrawMixin {
 		if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
 			GpuHeldMeshes.flush(translucent);
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
-			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flush(translucent);
+			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flush(translucent);		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(index);
 		}
 	}
 
@@ -36,6 +37,8 @@ public abstract class TurboEntityHeldDrawMixin {
 			GpuHeldMeshes.flushAll();
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushAll();
 		}
 	}
 }

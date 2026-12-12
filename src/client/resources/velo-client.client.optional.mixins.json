@@ -302,6 +302,7 @@
 		"VulkanTexelViewCacheMixin",
 		"VulkanTexelViewBufferMixin",
 		"VulkanTexelViewTransientMixin",
+		"TurboTextMeshMixin",
 		"VulkanThreadedSurfaceMixin",
 		"XpLevelColorMixin",
 		"TurboChunkSkySourcesMixin",
