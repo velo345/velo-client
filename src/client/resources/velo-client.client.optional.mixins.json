@@ -251,6 +251,7 @@
 		"TurboEntitySetupAccessor",
 		"TurboEntityNameMemoMixin",
 		"TurboEntityNameTagMixin",
+		"TurboLivingNameAttrMixin",
 		"TurboHudStateAccessor",
 		"TurboEntityVisFieldsMixin",
 		"TurboEntityVisibilityMixin",
