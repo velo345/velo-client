@@ -212,7 +212,9 @@ public final class StaticDisplays {
 			// marked it dirty (Display.onSyncedDataUpdated). Every refresh frame checks everything again.
 			if (f.dirty || display.getX() != f.x || display.getY() != f.y || display.getZ() != f.z
 					|| display.getYRot() != f.yRot || display.getXRot() != f.xRot
-					|| f.visReady && (display.isPassenger() || display.isVehicle())) {
+					// riding / being ridden is checked every 8th frame per display: isVehicle() reads the passenger list - a cache miss
+					// per frozen display per frame; a display starting to ride moves, which the position test above sees at once
+					|| f.visReady && ((frame + display.getId() & 7) == 0) && (display.isPassenger() || display.isVehicle())) {
 				why(block, f.dirty ? 0 : 1);
 				restart(f, display);
 				return VANILLA;
