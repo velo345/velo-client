@@ -39,7 +39,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	private float[][] scratch;
 
 	private float[][] posed(int key, WingModel model, WingAnimator.Pose pose, WingsManager.Worn worn, float offsetY) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		Posed cached = posedCache.get(key);
 		// Cosmetics Quality: how long a pose is reused (High 75 Hz; Medium others 40 Hz; Low 40 Hz yours, 25 Hz others').
 		long reuse = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.poseNanos(key == net.veloclient.velo.client.pvp.PvpCompat.localPlayerId());
