@@ -54,9 +54,54 @@ public abstract class TurboStaticDisplayMixin implements net.veloclient.velo.cli
 				|| ((net.minecraft.world.entity.Entity) (Object) this).tickCount - interpolationStartClientTick >= interpolationDuration;
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.MinecraftClient")
-public abstract class TurboStaticDisplayMixin {
-	// 26.2+ only (VeloMixinPlugin skips it elsewhere).
+*///?} else if >=1.21.11 && <26.1 {
+@Mixin(net.minecraft.entity.decoration.DisplayEntity.class)
+public abstract class TurboStaticDisplayMixin implements net.veloclient.velo.client.modules.performance.StaticDisplays.Holder {
+
+	@org.spongepowered.asm.mixin.Shadow
+	private int interpolationDuration;
+	@org.spongepowered.asm.mixin.Shadow
+	private long interpolationStart;
+
+	@org.spongepowered.asm.mixin.Shadow
+	private float getViewRange() {
+		throw new AssertionError();
+	}
+
+	@org.spongepowered.asm.mixin.Unique
+	private Object velo$frozen;
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "onTrackedDataSet", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), require = 0)
+	private void velo$changed(net.minecraft.entity.data.TrackedData<?> data, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if (velo$frozen != null) {
+			net.veloclient.velo.client.modules.performance.StaticDisplays.changed(velo$frozen, this, data.id(),
+					((net.minecraft.entity.Entity) (Object) this).getDataTracker().get(data));
+		}
+	}
+
+	@Override
+	public float velo$viewRange() {
+		return getViewRange();
+	}
+
+	@Override
+	public Object velo$frozen() {
+		return velo$frozen;
+	}
+
+	@Override
+	public void velo$setFrozen(Object frozen) {
+		velo$frozen = frozen;
+	}
+
+	@Override
+	public boolean velo$settled() {
+		return interpolationDuration <= 0 || ((net.minecraft.entity.Entity) (Object) this).age - interpolationStart >= interpolationDuration;
+	}
 }
-//?}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.MinecraftClient")
+public abstract class TurboStaticDisplayMixin {
+	// 1.21.11 and 26.2+ only.
+}
+*///?}

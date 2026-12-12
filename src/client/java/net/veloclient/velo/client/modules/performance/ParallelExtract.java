@@ -226,6 +226,7 @@ public final class ParallelExtract {
 			}
 			list.set(slots[i], state);
 			TemporalLod.store(items[i], state);
+			EntityReplay.extracted(items[i], partials[i], state, true);
 			items[i] = null;
 			res[i] = null;
 		}

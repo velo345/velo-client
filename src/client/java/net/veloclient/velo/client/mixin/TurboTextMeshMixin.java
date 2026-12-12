@@ -30,9 +30,21 @@ public abstract class TurboTextMeshMixin {
 		return net.veloclient.velo.client.modules.performance.GpuTextMeshes.take(velo$font, submits);
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.Minecraft")
+*///?} else if >=1.21.11 && <26.1 {
+// 1.21.11: text commands are written right away (TextCommandRenderer.render): the list it walks loses the taken blocks
+@Mixin(net.minecraft.client.render.command.TextCommandRenderer.class)
 public abstract class TurboTextMeshMixin {
-	// 26.2+ only.
+
+	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "render", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/render/command/BatchingRenderCommandQueue;getTextCommands()Ljava/util/List;"), require = 0)
+	private java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> velo$takeMeshes(
+			java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> commands) {
+		return net.veloclient.velo.client.modules.performance.GpuTextMeshes.take(commands);
+	}
 }
-//?}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.Minecraft")
+public abstract class TurboTextMeshMixin {
+	// 1.21.11 and 26.2+ only.
+}
+*///?}

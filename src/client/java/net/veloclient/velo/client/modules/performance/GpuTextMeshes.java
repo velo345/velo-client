@@ -1761,8 +1761,818 @@ public final class GpuTextMeshes {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
 	}
-	*///?} else {
-	public static void clear() {
+	*///?} else if >=1.21.11 && <26.1 {
+	// 1.21.11 (Yarn): text commands are written by TextCommandRenderer into the entity buffers every frame. A block - the
+	// consecutive commands with one pose (a text display's lines, a sign side) - seen on two frames in a row gets a mesh
+	// (vanilla's own glyph writer, in the block's space, one buffer per render layer); TextCommandRenderer then skips it
+	// and it is drawn when the dispatcher is done (RenderDispatcher.render TAIL), far to near, with
+	// TextureMat = pose, ModelViewMat = view (velo-client:core/gpu_text_1211: vanilla's text vertex shaders with the pose on the GPU,
+	// vanilla's fragment shaders and pipeline state). Name labels and outlined (glowing sign) text stay on vanilla's path.
+	private static volatile boolean failed;
+	private static Boolean packShaders;
+	private static Boolean allowed;
+	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
+	private static final int BUILDS_PER_FRAME = 48;
+	private static final int MAX_MESHES = 4096;
+	private static final long UNUSED_NANOS = 30_000_000_000L;
+	// a block seen only once (a counter that changes every frame) is dropped after this
+	private static final long UNSEEN_NANOS = 1_000_000_000L;
+	private static final long HEAD_CHECK_NANOS = 1_000_000_000L;
+
+	private record Line(net.minecraft.text.OrderedText string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.font.TextRenderer.TextLayerType mode, int light, int background) {
+
+		static Line of(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand s) {
+			return new Line(s.text(), s.x(), s.y(), s.color(), s.dropShadow(), s.layerType(), s.lightCoords(), s.backgroundColor());
+		}
+
+		// identity for the text: displays and signs keep their split lines; equal text in a new object is a new key
+		boolean same(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand s) {
+			return s.text() == string && s.x() == x && s.y() == y && s.color() == color && s.dropShadow() == shadow
+					&& s.layerType() == mode && s.lightCoords() == light && s.backgroundColor() == background;
+		}
+
+		static int hash(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand s) {
+			return hash(s.text(), s.x(), s.y(), s.color(), s.dropShadow(), s.layerType(), s.lightCoords(), s.backgroundColor());
+		}
+
+		static int hash(net.minecraft.text.OrderedText string, float x, float y, int color, boolean shadow,
+				net.minecraft.client.font.TextRenderer.TextLayerType mode, int light, int background) {
+			int h = System.identityHashCode(string);
+			h = h * 31 + Float.floatToIntBits(x);
+			h = h * 31 + Float.floatToIntBits(y);
+			h = h * 31 + color;
+			h = h * 31 + (shadow ? 1 : 0);
+			h = h * 31 + mode.ordinal();
+			h = h * 31 + light;
+			return h * 31 + background;
+		}
+
+		// the text is compared by identity, like same() (OrderedText has no value equality)
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof Line l && l.string == string && l.x == x && l.y == y && l.color == color && l.shadow == shadow
+					&& l.mode == mode && l.light == light && l.background == background;
+		}
+
+		@Override
+		public int hashCode() {
+			return hash(string, x, y, color, shadow, mode, light, background);
+		}
 	}
-	//?}
+
+	private static final class Key {
+		final Line[] lines;
+		final int hash;
+
+		Key(Line[] lines, int hash) {
+			this.lines = lines;
+			this.hash = hash;
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			if (o instanceof Probe p) {
+				return p.equals(this);
+			}
+			return o instanceof Key k && java.util.Arrays.equals(k.lines, lines);
+		}
+
+		@Override
+		public int hashCode() {
+			return hash;
+		}
+	}
+
+	// lookup without allocating a key: the commands [from, to)
+	private static final class Probe {
+		java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> commands;
+		int from;
+		int to;
+		int hash;
+
+		@Override
+		public boolean equals(Object o) {
+			if (!(o instanceof Key k) || k.lines.length != to - from) {
+				return false;
+			}
+			for (int i = from; i < to; i++) {
+				if (!k.lines[i - from].same(commands.get(i))) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		@Override
+		public int hashCode() {
+			return hash;
+		}
+	}
+
+	private record Part(net.minecraft.client.render.RenderLayer layer, com.mojang.blaze3d.pipeline.RenderPipeline pipeline,
+			com.mojang.blaze3d.buffers.GpuBuffer vertices, int quads) {
+	}
+
+	private static final class Entry {
+		Part[] parts; // null: seen once, not built yet; UNSUPPORTED: stays on vanilla's path
+		long lastFrame;
+		long lastNanos;
+		boolean dead;
+		// player heads in the text: the layer (skin texture) each had when the mesh was built - a skin that loads later
+		// makes the entry stale (vanilla draws it until evict() drops it, then it is built again)
+		net.minecraft.client.font.TextDrawable[] heads;
+		net.minecraft.client.font.TextRenderer.TextLayerType[] headModes;
+		net.minecraft.client.render.RenderLayer[] headLayers;
+		long headCheck;
+		boolean stale;
+	}
+
+	private static final Part[] UNSUPPORTED = new Part[0];
+	private static final Part[] NOTHING = new Part[0];
+	private static final java.util.HashMap<Object, Entry> ENTRIES = new java.util.HashMap<>();
+	private static final Probe PROBE = new Probe();
+
+	private static final class Draw {
+		Part[] parts;
+		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
+		float distance;
+		com.mojang.blaze3d.buffers.GpuBufferSlice transform;
+	}
+
+	private static final java.util.ArrayList<Draw> PENDING = new java.util.ArrayList<>();
+	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static final java.util.BitSet TAKEN = new java.util.BitSet();
+	private static boolean inDispatch;
+	private static long frame;
+	private static int buildsLeft;
+	private static long frameNanos;
+	private static long lastEvict;
+	private static long lastLog;
+	private static int outlined, waiting, unsupported, drawnBlocks, builtBlocks, vanillaCommands;
+
+	private static final org.joml.Matrix4f IDENTITY = new org.joml.Matrix4f();
+	private static final org.joml.Vector4f WHITE = new org.joml.Vector4f(1f, 1f, 1f, 1f);
+	private static final org.joml.Vector3f ZERO = new org.joml.Vector3f();
+
+	private static boolean usable() {
+		return ON && !failed && PerformanceBoostModule.turbo && GpuMeshesModule.active
+				&& net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities == null
+				&& !net.veloclient.velo.client.util.IrisPack.inUse() && !offscreen() && allowed() && !packShaders()
+				&& com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread();
+	}
+
+	// TextCommandRenderer.render, the list it walks: returns what vanilla still has to write (all of it when off)
+	public static java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> take(
+			java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> commands) {
+		if (commands.isEmpty() || !usable()) {
+			return commands;
+		}
+		// the first text of a dispatch starts a frame (the dispatcher also runs for particles etc., without text)
+		if (!inDispatch) {
+			inDispatch = true;
+			frame++;
+			frameNanos = System.nanoTime();
+			buildsLeft = BUILDS_PER_FRAME;
+		}
+		try {
+			var font = net.minecraft.client.MinecraftClient.getInstance().textRenderer;
+			int n = commands.size();
+			TAKEN.clear();
+			int from = 0;
+			while (from < n) {
+				var first = commands.get(from);
+				int to = from + 1;
+				while (to < n && commands.get(to).matricesEntry().equals(first.matricesEntry())) {
+					to++;
+				}
+				Part[] parts = lookup(font, commands, from, to);
+				if (parts != null && parts != UNSUPPORTED) {
+					TAKEN.set(from, to);
+					if (parts != NOTHING) {
+						Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+						d.parts = parts;
+						d.pose.set(first.matricesEntry());
+						d.distance = d.pose.m30() * d.pose.m30() + d.pose.m31() * d.pose.m31() + d.pose.m32() * d.pose.m32();
+						PENDING.add(d);
+					}
+				}
+				from = to;
+			}
+			if (TAKEN.isEmpty()) {
+				if (PROFILE) {
+					vanillaCommands += n;
+				}
+				return commands;
+			}
+			var rest = new java.util.ArrayList<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand>(n - TAKEN.cardinality());
+			for (int i = TAKEN.nextClearBit(0); i < n; i = TAKEN.nextClearBit(i + 1)) {
+				rest.add(commands.get(i));
+			}
+			if (PROFILE) {
+				vanillaCommands += rest.size();
+			}
+			return rest;
+		} catch (Throwable t) {
+			fail(t);
+			return commands;
+		}
+	}
+
+	private static Part[] lookup(net.minecraft.client.font.TextRenderer font,
+			java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> commands, int from, int to) {
+		int hash = 1;
+		for (int i = from; i < to; i++) {
+			var s = commands.get(i);
+			if (s.outlineColor() != 0) {
+				if (PROFILE) {
+					outlined++;
+				}
+				return null; // glowing sign text: vanilla's 8x outline path
+			}
+			hash = hash * 31 + Line.hash(s);
+		}
+		PROBE.commands = commands;
+		PROBE.from = from;
+		PROBE.to = to;
+		PROBE.hash = hash;
+		Entry e = ENTRIES.get(PROBE);
+		PROBE.commands = null;
+		if (e == null) {
+			// first sight: remembered, vanilla draws it this frame (text that changes every frame never gets a mesh)
+			if (PROFILE) {
+				waiting++;
+			}
+			if (ENTRIES.size() >= MAX_MESHES) {
+				return null;
+			}
+			Line[] lines = new Line[to - from];
+			for (int i = from; i < to; i++) {
+				lines[i - from] = Line.of(commands.get(i));
+			}
+			e = new Entry();
+			e.lastFrame = frame;
+			e.lastNanos = frameNanos;
+			ENTRIES.put(new Key(lines, hash), e);
+			return null;
+		}
+		if (e.parts == null) {
+			if (e.lastFrame != frame - 1 && e.lastFrame != frame) {
+				e.lastFrame = frame; // not two frames in a row: keep waiting
+				e.lastNanos = frameNanos;
+				if (PROFILE) {
+					waiting++;
+				}
+				return null;
+			}
+			if (buildsLeft <= 0) {
+				return null;
+			}
+			buildsLeft--;
+			e.parts = build(font, commands, from, to, e);
+			builtBlocks++;
+		}
+		if (!headsCurrent(e)) {
+			return null;
+		}
+		e.lastFrame = frame;
+		e.lastNanos = frameNanos;
+		if (PROFILE && e.parts == UNSUPPORTED) {
+			unsupported++;
+		}
+		return e.parts;
+	}
+
+	// false: a player head's skin changed since the mesh was built (marks the entry stale)
+	private static boolean headsCurrent(Entry e) {
+		if (e.stale) {
+			return false;
+		}
+		if (e.heads == null || frameNanos - e.headCheck < HEAD_CHECK_NANOS) {
+			return true;
+		}
+		e.headCheck = frameNanos;
+		for (int i = 0; i < e.heads.length; i++) {
+			if (e.heads[i].getRenderLayer(e.headModes[i]) != e.headLayers[i]) {
+				e.stale = true;
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// vanilla's GlyphDrawer.drawing(), writing into one builder per render layer
+	private static final class Collector implements net.minecraft.client.font.TextRenderer.GlyphDrawer {
+		final java.util.LinkedHashMap<net.minecraft.client.render.RenderLayer, net.minecraft.client.render.BufferBuilder> builders =
+				new java.util.LinkedHashMap<>();
+		final java.util.ArrayList<net.minecraft.client.util.BufferAllocator> memory = new java.util.ArrayList<>();
+		net.minecraft.client.font.TextRenderer.TextLayerType mode;
+		int light;
+		boolean unsupported;
+		boolean withHeads;
+		final java.util.ArrayList<net.minecraft.client.font.TextDrawable> heads = new java.util.ArrayList<>();
+		final java.util.ArrayList<net.minecraft.client.font.TextRenderer.TextLayerType> headModes = new java.util.ArrayList<>();
+		final java.util.ArrayList<net.minecraft.client.render.RenderLayer> headLayers = new java.util.ArrayList<>();
+
+		@Override
+		public void drawGlyph(net.minecraft.client.font.TextDrawable.DrawnGlyphRect glyph) {
+			accept(glyph);
+		}
+
+		@Override
+		public void drawRectangle(net.minecraft.client.font.TextDrawable rect) {
+			accept(rect);
+		}
+
+		private void accept(net.minecraft.client.font.TextDrawable drawable) {
+			var layer = drawable.getRenderLayer(mode);
+			var builder = builders.get(layer);
+			if (builder == null) {
+				if (layer.getDrawMode() != com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS || twin(layer.getRenderPipeline()) == null) {
+					if (PROFILE && !unsupported) {
+						net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: no mesh for render layer {}", layer);
+					}
+					unsupported = true;
+					return;
+				}
+				var bytes = new net.minecraft.client.util.BufferAllocator(4096);
+				memory.add(bytes);
+				builder = new net.minecraft.client.render.BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS, layer.getVertexFormat());
+				builders.put(layer, builder);
+			}
+			if (withHeads && drawable instanceof net.minecraft.client.font.DrawnSpriteGlyph) {
+				heads.add(drawable);
+				headModes.add(mode);
+				headLayers.add(layer);
+			}
+			drawable.render(IDENTITY, builder, light, false);
+		}
+	}
+
+	private static Part[] build(net.minecraft.client.font.TextRenderer font,
+			java.util.List<net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.TextCommand> commands, int from, int to, Entry entry) {
+		Collector c = new Collector();
+		for (int i = from; i < to; i++) {
+			// obfuscated letters change every frame
+			if (!commands.get(i).text().accept((index, style, codePoint) -> {
+				if (style.getFont() instanceof net.minecraft.text.StyleSpriteSource.Player) {
+					c.withHeads = true;
+				}
+				return !style.isObfuscated();
+			})) {
+				return UNSUPPORTED;
+			}
+		}
+		try {
+			for (int i = from; i < to; i++) {
+				var s = commands.get(i);
+				c.mode = s.layerType();
+				c.light = s.lightCoords();
+				// TextRenderer.draw(OrderedText, ...) exactly: prepare, then its glyph drawer
+				font.prepare(s.text(), s.x(), s.y(), s.color(), s.dropShadow(), false, s.backgroundColor()).draw(c);
+				if (c.unsupported) {
+					return UNSUPPORTED;
+				}
+			}
+			if (c.withHeads && !c.heads.isEmpty()) {
+				entry.heads = c.heads.toArray(new net.minecraft.client.font.TextDrawable[0]);
+				entry.headModes = c.headModes.toArray(new net.minecraft.client.font.TextRenderer.TextLayerType[0]);
+				entry.headLayers = c.headLayers.toArray(new net.minecraft.client.render.RenderLayer[0]);
+				entry.headCheck = frameNanos;
+			}
+			java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
+			for (var e : c.builders.entrySet()) {
+				try (var data = e.getValue().endNullable()) {
+					if (data == null) {
+						continue;
+					}
+					int vertices = data.getDrawParameters().vertexCount();
+					var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text mesh",
+							com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, data.getBuffer());
+					parts.add(new Part(e.getKey(), twin(e.getKey().getRenderPipeline()), buffer, vertices / 4));
+				}
+			}
+			return parts.isEmpty() ? NOTHING : parts.toArray(new Part[0]);
+		} finally {
+			for (var bytes : c.memory) {
+				bytes.close();
+			}
+		}
+	}
+
+	// RenderDispatcher.render TAIL: the taken blocks of this dispatch, after vanilla's pending layer (text displays'
+	// backgrounds are custom commands drawn before their text)
+	public static void flush(net.minecraft.client.render.VertexConsumerProvider.Immediate immediate, Object dispatcher) {
+		inDispatch = false;
+		// the frozen displays of this frame go with the level's entity dispatch (not the hand's or the GUI's)
+		if (!FROZEN.isEmpty() && dispatcher == frozenDispatcher) {
+			PENDING.addAll(FROZEN);
+			FROZEN.clear();
+		}
+		if (!PENDING.isEmpty()) {
+			try {
+				if (!failed && !offscreen()) {
+					immediate.drawCurrentLayer();
+					draw();
+				}
+			} catch (Throwable t) {
+				fail(t);
+			}
+			recycle();
+		}
+		if (PROFILE) {
+			long now = System.nanoTime();
+			if (now - lastLog > 10_000_000_000L) {
+				lastLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: {} blocks drawn, {} built, {} kept, {} commands on vanilla's path (blocks: {} outlined, {} new, {} unsupported), failed {}",
+						drawnBlocks, builtBlocks, ENTRIES.size(), vanillaCommands, outlined, waiting, unsupported, failed);
+				outlined = 0;
+				waiting = 0;
+				unsupported = 0;
+				drawnBlocks = 0;
+				builtBlocks = 0;
+				vanillaCommands = 0;
+			}
+		}
+		if (frame - lastEvict >= 256 && FROZEN.isEmpty()) {
+			lastEvict = frame;
+			evict();
+		}
+	}
+
+	private static void draw() {
+		PENDING.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+		var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix();
+		// everything that writes GPU memory happens before a pass opens: transforms, indices
+		int maxQuads = 0;
+		for (Draw d : PENDING) {
+			// the shader poses first, then vanilla's view (copies: the uniform storage keeps the last value to compare with)
+			d.transform = uniforms.write(new org.joml.Matrix4f(view), WHITE, ZERO, new org.joml.Matrix4f(d.pose));
+			for (Part p : d.parts) {
+				maxQuads = Math.max(maxQuads, p.quads());
+			}
+		}
+		if (maxQuads == 0) {
+			return;
+		}
+		var sequential = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS);
+		var indexBuffer = sequential.getIndexBuffer(maxQuads * 6);
+		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
+		var scissor = com.mojang.blaze3d.systems.RenderSystem.getScissorStateForRenderTypeDraws();
+		java.util.IdentityHashMap<net.minecraft.client.render.RenderLayer, java.util.Map<String, net.minecraft.client.render.RenderSetup.Texture>> textures =
+				new java.util.IdentityHashMap<>();
+		com.mojang.blaze3d.systems.RenderPass pass = null;
+		Object passTarget = null;
+		Object boundPipeline = null;
+		Object boundLayer = null;
+		try {
+			for (Draw d : PENDING) {
+				for (Part p : d.parts) {
+					var setup = ((net.veloclient.velo.client.mixin.GpuCosmeticsLayerAccessor) (Object) p.layer()).velo$setup();
+					var target = ((net.veloclient.velo.client.mixin.GpuCosmeticsSetupAccessor) (Object) setup).velo$outputTarget().getFramebuffer();
+					if (pass == null || target != passTarget) {
+						if (pass != null) {
+							pass.close();
+						}
+						pass = encoder.createRenderPass(() -> "Velo text meshes", target.getColorAttachmentView(), java.util.OptionalInt.empty(),
+								target.useDepthAttachment ? target.getDepthAttachmentView() : null, java.util.OptionalDouble.empty());
+						com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+						if (scissor.isEnabled()) {
+							pass.enableScissor(scissor.getX(), scissor.getY(), scissor.getWidth(), scissor.getHeight());
+						}
+						pass.setIndexBuffer(indexBuffer, sequential.getIndexType());
+						passTarget = target;
+						boundPipeline = null;
+						boundLayer = null;
+					}
+					if (boundPipeline != p.pipeline()) {
+						pass.setPipeline(p.pipeline());
+						boundPipeline = p.pipeline();
+						boundLayer = null;
+					}
+					if (boundLayer != p.layer()) {
+						var map = textures.computeIfAbsent(p.layer(), l -> setup.resolveTextures());
+						for (var texture : map.entrySet()) {
+							pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
+						}
+						boundLayer = p.layer();
+					}
+					pass.setUniform("DynamicTransforms", d.transform);
+					pass.setVertexBuffer(0, p.vertices());
+					pass.drawIndexed(0, 0, p.quads() * 6, 1);
+				}
+				drawnBlocks++;
+			}
+		} finally {
+			if (pass != null) {
+				pass.close();
+			}
+		}
+	}
+
+	private static void recycle() {
+		for (Draw d : PENDING) {
+			d.parts = null;
+			d.transform = null;
+			if (SPARE.size() < 1024) {
+				SPARE.add(d);
+			}
+		}
+		PENDING.clear();
+	}
+
+	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
+	private static void evict() {
+		var it = ENTRIES.values().iterator();
+		while (it.hasNext()) {
+			Entry e = it.next();
+			long unused = frameNanos - e.lastNanos;
+			if (e.stale || unused > UNUSED_NANOS || (e.parts == null && unused > UNSEEN_NANOS)) {
+				close(e);
+				it.remove();
+			}
+		}
+		evictBackgrounds();
+	}
+
+	private static void close(Entry e) {
+		e.dead = true;
+		if (e.parts != null) {
+			for (Part p : e.parts) {
+				p.vertices().close();
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- Velo static displays: frozen text displays
+
+	// A frozen display's meshes: its background's entry and its lines' (the lines' entry is the one vanilla's own frames of
+	// the display built), drawn in that order - vanilla's background is a custom command in an earlier batch.
+	private static final class FrozenLabel {
+		Entry lines;
+		Entry background; // null: no background
+		Part[] parts;
+	}
+
+	// vanilla's background quad of one text display: layer and its four corners
+	private record Background(net.minecraft.client.render.RenderLayer layer, float x0, float y0, float x1, float y1, float z, int color, int light) {
+	}
+
+	private static final java.util.HashMap<Background, Entry> BACKGROUNDS = new java.util.HashMap<>();
+	// this frame's frozen displays (added while vanilla fills the entity render states), drawn with the level's entity dispatch
+	private static final java.util.ArrayList<Draw> FROZEN = new java.util.ArrayList<>();
+	private static Object frozenDispatcher;
+	private static long frozenNanos;
+
+	public static boolean frozenUsable() {
+		return usable();
+	}
+
+	// WorldRenderer.fillEntityRenderStates HEAD: the dispatcher that draws the level's entities this frame
+	public static void newFrozenFrame(Object dispatcher) {
+		frozenDispatcher = dispatcher;
+		frozenNanos = System.nanoTime();
+		if (!FROZEN.isEmpty()) {
+			// not drawn last frame (no entity dispatch): dropped
+			for (Draw d : FROZEN) {
+				d.parts = null;
+				d.transform = null;
+				if (SPARE.size() < 1024) {
+					SPARE.add(d);
+				}
+			}
+			FROZEN.clear();
+		}
+	}
+
+	public static Object line(net.minecraft.text.OrderedText string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.font.TextRenderer.TextLayerType mode, int light, int background) {
+		return new Line(string, x, y, color, shadow, mode, light, background);
+	}
+
+	// The meshes of a recorded display: its lines (built once vanilla drew them two frames in a row) and its background
+	// quad (bg: x0, y0, x1, y1, z). Null: not there yet.
+	public static Object resolve(Object[] lineObjects, net.minecraft.client.render.RenderLayer bgLayer, float[] bg, int bgColor, int bgLight) {
+		if (lineObjects.length == 0 || failed) {
+			return null;
+		}
+		Line[] lines = new Line[lineObjects.length];
+		int hash = 1;
+		for (int i = 0; i < lines.length; i++) {
+			lines[i] = (Line) lineObjects[i];
+			hash = hash * 31 + lines[i].hashCode();
+		}
+		Entry e = ENTRIES.get(new Key(lines, hash));
+		if (e == null || e.parts == null || e.parts == UNSUPPORTED || e.parts == NOTHING || e.dead || !headsCurrent(e)) {
+			return null;
+		}
+		Entry b = null;
+		if (bgLayer != null) {
+			var key = new Background(bgLayer, bg[0], bg[1], bg[2], bg[3], bg[4], bgColor, bgLight);
+			b = BACKGROUNDS.get(key);
+			if (b == null || b.dead) {
+				if (BACKGROUNDS.size() >= MAX_MESHES || twin(bgLayer.getRenderPipeline()) == null) {
+					return null;
+				}
+				b = new Entry();
+				b.parts = buildBackground(key);
+				b.lastNanos = frozenNanos;
+				BACKGROUNDS.put(key, b);
+			}
+			if (b.parts == UNSUPPORTED) {
+				return null;
+			}
+		}
+		FrozenLabel f = new FrozenLabel();
+		f.lines = e;
+		f.background = b;
+		if (b == null) {
+			f.parts = e.parts;
+		} else {
+			f.parts = new Part[b.parts.length + e.parts.length];
+			System.arraycopy(b.parts, 0, f.parts, 0, b.parts.length);
+			System.arraycopy(e.parts, 0, f.parts, b.parts.length, e.parts.length);
+		}
+		return f;
+	}
+
+	// vanilla's background quad (TextDisplayEntityRenderer's custom command): (x0,y0) (x0,y1) (x1,y1) (x1,y0)
+	private static Part[] buildBackground(Background k) {
+		var layer = k.layer();
+		if (layer.getDrawMode() != com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS) {
+			return UNSUPPORTED;
+		}
+		try (var bytes = new net.minecraft.client.util.BufferAllocator(256)) {
+			var builder = new net.minecraft.client.render.BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS, layer.getVertexFormat());
+			builder.vertex(k.x0(), k.y0(), k.z()).color(k.color()).light(k.light());
+			builder.vertex(k.x0(), k.y1(), k.z()).color(k.color()).light(k.light());
+			builder.vertex(k.x1(), k.y1(), k.z()).color(k.color()).light(k.light());
+			builder.vertex(k.x1(), k.y0(), k.z()).color(k.color()).light(k.light());
+			try (var data = builder.endNullable()) {
+				if (data == null) {
+					return UNSUPPORTED;
+				}
+				var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text background mesh",
+						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, data.getBuffer());
+				return new Part[] {new Part(layer, twin(layer.getRenderPipeline()), buffer, 1)};
+			}
+		}
+	}
+
+	// A resolved frozen display, drawn this frame with this (camera-relative) pose. False: its meshes are gone.
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+		if (!(handle instanceof FrozenLabel f) || failed || f.lines.dead || f.lines.stale || f.background != null && f.background.dead) {
+			return false;
+		}
+		f.lines.lastNanos = Math.max(f.lines.lastNanos, frozenNanos);
+		f.lines.lastFrame = frame;
+		if (f.background != null) {
+			f.background.lastNanos = Math.max(f.background.lastNanos, frozenNanos);
+		}
+		Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+		d.parts = f.parts;
+		d.pose.set(pose);
+		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		FROZEN.add(d);
+		return true;
+	}
+
+	private static void evictBackgrounds() {
+		var it = BACKGROUNDS.values().iterator();
+		while (it.hasNext()) {
+			Entry e = it.next();
+			if (frameNanos - e.lastNanos > UNUSED_NANOS) {
+				close(e);
+				it.remove();
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- pipelines: vanilla's world text pipelines, pose on the GPU
+
+	private static final java.util.IdentityHashMap<com.mojang.blaze3d.pipeline.RenderPipeline, com.mojang.blaze3d.pipeline.RenderPipeline> TWINS =
+			new java.util.IdentityHashMap<>();
+
+	private static com.mojang.blaze3d.pipeline.RenderPipeline twin(com.mojang.blaze3d.pipeline.RenderPipeline v) {
+		if (TWINS.containsKey(v)) {
+			return TWINS.get(v);
+		}
+		String[] flags = null;
+		if (v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT || v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_INTENSITY
+				|| v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_POLYGON_OFFSET) {
+			flags = new String[0];
+		} else if (v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_BG) {
+			flags = new String[] {"VELO_BACKGROUND"};
+		} else if (v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_SEETHROUGH
+				|| v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_INTENSITY_SEETHROUGH) {
+			flags = new String[] {"VELO_SEE_THROUGH"};
+		} else if (v == net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_BG_SEETHROUGH) {
+			flags = new String[] {"VELO_SEE_THROUGH", "VELO_BACKGROUND"};
+		}
+		com.mojang.blaze3d.pipeline.RenderPipeline made = null;
+		if (flags != null) {
+			var b = com.mojang.blaze3d.pipeline.RenderPipeline.builder()
+					.withLocation(net.minecraft.util.Identifier.of("velo-client", v.getLocation().getPath() + "_mesh"))
+					.withVertexShader(net.minecraft.util.Identifier.of("velo-client", "core/gpu_text_1211"))
+					.withFragmentShader(v.getFragmentShader());
+			for (var define : v.getShaderDefines().values().entrySet()) {
+				b.withShaderDefine(define.getKey(), Float.parseFloat(define.getValue()));
+			}
+			for (String flag : v.getShaderDefines().flags()) {
+				b.withShaderDefine(flag);
+			}
+			for (String flag : flags) {
+				b.withShaderDefine(flag);
+			}
+			for (String sampler : v.getSamplers()) {
+				b.withSampler(sampler);
+			}
+			for (var uniform : v.getUniforms()) {
+				if (uniform.textureFormat() != null) {
+					b.withUniform(uniform.name(), uniform.type(), uniform.textureFormat());
+				} else {
+					b.withUniform(uniform.name(), uniform.type());
+				}
+			}
+			v.getBlendFunction().ifPresent(b::withBlend);
+			b.withDepthTestFunction(v.getDepthTestFunction());
+			b.withPolygonMode(v.getPolygonMode());
+			b.withCull(v.isCull());
+			b.withColorWrite(v.isWriteColor(), v.isWriteAlpha());
+			b.withDepthWrite(v.isWriteDepth());
+			b.withColorLogic(v.getColorLogic());
+			b.withDepthBias(v.getDepthBiasScaleFactor(), v.getDepthBiasConstant());
+			b.withVertexFormat(v.getVertexFormat(), v.getVertexFormatMode());
+			made = b.build();
+			var compiled = com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(made);
+			if (compiled == null || !compiled.isValid()) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("Velo GPU text: no mesh pipeline for {}", v.getLocation());
+				made = null;
+			}
+		}
+		TWINS.put(v, made);
+		return made;
+	}
+
+	private static boolean allowed() {
+		if (allowed == null) {
+			var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+			allowed = !loader.isModLoaded("vulkanmod") && !loader.isModLoaded("optifabric") && !loader.isModLoaded("oculus");
+		}
+		return allowed;
+	}
+
+	// A resource pack with its own text shaders (special effects in hologram text) keeps vanilla's path.
+	private static boolean packShaders() {
+		if (packShaders == null) {
+			var manager = net.minecraft.client.MinecraftClient.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String name : new String[] {"rendertype_text", "rendertype_text_background", "rendertype_text_intensity",
+					"rendertype_text_see_through", "rendertype_text_background_see_through", "rendertype_text_intensity_see_through"}) {
+				for (String ext : new String[] {".vsh", ".fsh"}) {
+					var resource = manager.getResource(net.minecraft.util.Identifier.ofVanilla("shaders/core/" + name + ext));
+					replaced |= resource.isPresent() && !"vanilla".equals(resource.get().getPackId());
+				}
+			}
+			packShaders = replaced;
+			if (replaced) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: a resource pack replaces the text shaders - text stays on the normal path");
+			}
+		}
+		return packShaders;
+	}
+
+	private static boolean offscreen() {
+		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
+				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
+	}
+
+	// Resources reloaded: fonts (glyph atlases) and packs may have changed - start over.
+	public static void clear() {
+		recycle();
+		newFrozenFrame(null);
+		for (Entry e : BACKGROUNDS.values()) {
+			close(e);
+		}
+		BACKGROUNDS.clear();
+		for (Entry e : ENTRIES.values()) {
+			close(e);
+		}
+		ENTRIES.clear();
+		TWINS.clear();
+		packShaders = null;
+		inDispatch = false;
+	}
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
+		}
+	}
+	//?} else {
+	/*public static void clear() {
+	}
+	*///?}
 }

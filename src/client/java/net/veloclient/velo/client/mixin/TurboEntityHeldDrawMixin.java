@@ -84,11 +84,24 @@ public abstract class TurboEntityHeldDrawMixin {
 @Mixin(net.minecraft.client.render.command.RenderDispatcher.class)
 public abstract class TurboEntityHeldDrawMixin {
 
+	//? if >=1.21.11 {
+	// GPU text draws after the layer vanilla still has pending (text displays' backgrounds)
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private net.minecraft.client.render.VertexConsumerProvider.Immediate vertexConsumers;
+	//?}
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "render()V", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
 	private void velo$drawModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		//? if >=1.21.11 {
+		net.veloclient.velo.client.modules.performance.StaticDisplays.flushBlocks(this);
+		//?}
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.flush();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.flushAll();
+		//? if >=1.21.11 {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(vertexConsumers, this);
+		//?}
 	}
 }
 //?} else if >=26.1 && <26.2 {

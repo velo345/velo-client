@@ -109,9 +109,76 @@ public abstract class TurboStaticLabelMixin {
 				background, outline);
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.MinecraftClient")
+*///?} else if >=1.21.11 && <26.1 {
+// 1.21.11 (Yarn): TextDisplayEntityRenderer.render - the background is a custom command, the lines text commands;
+// BlockDisplayEntityRenderer.render - one block command with the display's pose
+@Mixin({net.minecraft.client.render.entity.DisplayEntityRenderer.TextDisplayEntityRenderer.class,
+		net.minecraft.client.render.entity.DisplayEntityRenderer.BlockDisplayEntityRenderer.class})
 public abstract class TurboStaticLabelMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "updateRenderState(Lnet/minecraft/entity/decoration/DisplayEntity$BlockDisplayEntity;Lnet/minecraft/client/render/entity/state/BlockDisplayEntityRenderState;F)V",
+			at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
+	private void velo$keepBlockRecord(net.minecraft.entity.decoration.DisplayEntity.BlockDisplayEntity entity,
+			net.minecraft.client.render.entity.state.BlockDisplayEntityRenderState state, float tickProgress, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		((net.veloclient.velo.client.modules.performance.StaticDisplays.Slot) state).velo$setFrozen(
+				entity instanceof net.veloclient.velo.client.modules.performance.StaticDisplays.Holder holder ? holder.velo$frozen() : null);
+	}
+
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
+			method = "render(Lnet/minecraft/client/render/entity/state/BlockDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V",
+			require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;submitBlock(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/block/BlockState;III)V"))
+	private void velo$recordBlock(net.minecraft.client.render.command.OrderedRenderCommandQueue queue, net.minecraft.client.util.math.MatrixStack matrices,
+			net.minecraft.block.BlockState block, int light, int overlay, int outline, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original,
+			net.minecraft.client.render.entity.state.BlockDisplayEntityRenderState state) {
+		original.call(queue, matrices, block, light, overlay, outline);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.blockRecorded(
+				((net.veloclient.velo.client.modules.performance.StaticDisplays.Slot) state).velo$frozen(), block, light, outline);
+	}
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "updateRenderState(Lnet/minecraft/entity/decoration/DisplayEntity$TextDisplayEntity;Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;F)V",
+			at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
+	private void velo$keepRecord(net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity entity,
+			net.minecraft.client.render.entity.state.TextDisplayEntityRenderState state, float tickProgress, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		((net.veloclient.velo.client.modules.performance.StaticDisplays.Slot) state).velo$setFrozen(
+				entity instanceof net.veloclient.velo.client.modules.performance.StaticDisplays.Holder holder ? holder.velo$frozen() : null);
+	}
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render(Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), require = 0)
+	private void velo$recordBegin(net.minecraft.client.render.entity.state.TextDisplayEntityRenderState state, net.minecraft.client.util.math.MatrixStack matrices,
+			net.minecraft.client.render.command.OrderedRenderCommandQueue queue, int light, float progress, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBegin(
+				((net.veloclient.velo.client.modules.performance.StaticDisplays.Slot) state).velo$frozen(), matrices.peek().getPositionMatrix(), state.textLines);
+	}
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render(Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
+	private void velo$recordEnd(net.minecraft.client.render.entity.state.TextDisplayEntityRenderState state, net.minecraft.client.util.math.MatrixStack matrices,
+			net.minecraft.client.render.command.OrderedRenderCommandQueue queue, int light, float progress, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.StaticDisplays.labelEnd();
+	}
+
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;submitCustom(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/RenderLayer;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue$Custom;)V"))
+	private void velo$recordBackground(net.minecraft.client.render.command.OrderedRenderCommandQueue queue, net.minecraft.client.util.math.MatrixStack matrices,
+			net.minecraft.client.render.RenderLayer layer, net.minecraft.client.render.command.OrderedRenderCommandQueue.Custom renderer,
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+		original.call(queue, matrices, layer, renderer);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(matrices.peek().getPositionMatrix(), layer, renderer);
+	}
+
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+			target = "Lnet/minecraft/client/render/command/RenderCommandQueue;submitText(Lnet/minecraft/client/util/math/MatrixStack;FFLnet/minecraft/text/OrderedText;ZLnet/minecraft/client/font/TextRenderer$TextLayerType;IIII)V"))
+	private void velo$recordLine(net.minecraft.client.render.command.RenderCommandQueue queue, net.minecraft.client.util.math.MatrixStack matrices,
+			float x, float y, net.minecraft.text.OrderedText string, boolean shadow, net.minecraft.client.font.TextRenderer.TextLayerType mode,
+			int light, int color, int background, int outline, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+		original.call(queue, matrices, x, y, string, shadow, mode, light, color, background, outline);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(matrices.peek().getPositionMatrix(), x, y, string, shadow, mode, light, color,
+				background, outline);
+	}
 }
-//?}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.MinecraftClient")
+public abstract class TurboStaticLabelMixin {
+	// 1.21.11, 26.2 and 26.3 only.
+}
+*///?}

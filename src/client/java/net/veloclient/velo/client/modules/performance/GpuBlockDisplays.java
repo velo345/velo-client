@@ -1917,6 +1917,17 @@ public final class GpuBlockDisplays {
 		}
 	}
 
+	// Velo static displays (1.21.11): a frozen display of this block can be handed to record() at the level's dispatch -
+	// its mesh is captured and current (vanilla's frames of the display captured it)
+	public static boolean ready(net.minecraft.block.BlockState state) {
+		if (!active() || offscreen() || packShaders()) {
+			return false;
+		}
+		Mesh mesh = MESHES.get(state);
+		return mesh != null && mesh.ok && mesh.model == net.minecraft.client.MinecraftClient.getInstance().getBlockRenderManager().getModel(state)
+				&& entityBlockLayer(state) == mesh.layer;
+	}
+
 	// FallingBlockCommandRenderer's write of a block command (its main layer, not the outline copy) is skipped when this
 	// returns true.
 	public static boolean record(net.minecraft.block.BlockState state, net.minecraft.client.util.math.MatrixStack matrices, int light, int overlay) {

@@ -19,7 +19,7 @@ package net.veloclient.velo.client.modules.performance;
  * transformation at this frame's interpolation progress) - so holograms that bob or spin by transformation updates
  * stay frozen. Off with
  * {@code -Dvelo.noStaticDisplays=true}, Velo Shaders, Iris, whenever GPU block displays / GPU text are off, and for the
- * session after any exception. 26.2 and 26.3 (26.3: with Improved Transparency off).
+ * session after any exception. 26.2 and 26.3 (26.3: with Improved Transparency off); 1.21.11: text displays only.
  */
 public final class StaticDisplays {
 
@@ -889,4 +889,643 @@ public final class StaticDisplays {
 		}
 	}
 	*///?}
+	//? if >=1.21.11 && <26.1 {
+	// 1.21.11 (Yarn): vanilla's own visibility test (WorldRenderer.fillEntityRenderStates: EntityRenderManager.shouldRender
+	// and the section check) still decides for every frozen display; one that passes it is drawn by Velo and vanilla skips
+	// it. Text displays: GPU text meshes. Block displays (any billboard): an instance of GpuBlockDisplays' mesh of the
+	// block, recorded at the level's entity dispatch. The display's pose is vanilla's, step by step (bit for bit).
+	private static final long SETTLE_NANOS = 2_000_000_000L;
+	private static final long REFRESH_NANOS = 2_000_000_000L;
+	private static final long LABEL_GAP_NANOS = 400_000_000L;
+	private static final long LABEL_SETTLE_NANOS = 150_000_000L;
+	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
+
+	public static final class Frozen {
+		Object renderState;
+		double x;
+		double y;
+		double z;
+		float yaw;
+		float pitch;
+		boolean eligible;
+		long since;
+		long settle = SETTLE_NANOS;
+		long labelChangedAt;
+		int sinceFrame;
+		long refreshAt;
+		int recordedFrame = -1;
+		volatile boolean dirty;
+		net.minecraft.entity.decoration.DisplayEntity.BillboardMode billboard;
+		// block displays: the block and the light vanilla's last frame of it submitted
+		boolean block;
+		Object blockState;
+		int blockLight;
+		// vanilla's next frame of it is recorded (lines, background, pose), then resolved into GPU text meshes
+		boolean record;
+		boolean bad;
+		int tries;
+		java.util.ArrayList<Object> lineList;
+		Object[] lines;
+		org.joml.Matrix4f textPose;
+		final org.joml.Matrix4f inner = new org.joml.Matrix4f();
+		final org.joml.Matrix4f p0 = new org.joml.Matrix4f();
+		// vanilla's text-local steps (rotate, scale, translate by the block's size) reproduce the recorded pose: they are
+		// replayed on this frame's display pose (bit for bit vanilla's) instead of multiplying by inner
+		boolean exact;
+		float shiftX;
+		float shiftY;
+		float recordShiftX;
+		float recordShiftY;
+		net.minecraft.client.render.RenderLayer bgLayer;
+		final float[] bg = new float[5];
+		int bgColor;
+		int bgLight;
+		Object handle;
+		// what is baked into the meshes (the transformation is not - it's taken live every frame)
+		Object text;
+		int lineWidth;
+		byte flags;
+		int bgValue;
+		int opacityValue;
+		int brightness;
+	}
+
+	private static volatile boolean failed;
+	private static boolean labelsOn;
+	private static boolean blocksOn;
+	private static int statBlocks;
+	private static int frame;
+	private static long now;
+	private static float partialTick;
+	private static int statLabels;
+	private static int statSeen;
+	private static int statFrames;
+	private static long lastLog;
+	private static final org.joml.Matrix4f POSE = new org.joml.Matrix4f();
+	private static final org.joml.Quaternionf ROTATION = new org.joml.Quaternionf();
+	private static final int[] WHY = new int[10];
+
+	// WorldRenderer.fillEntityRenderStates HEAD
+	public static void beginFrame(Object dispatcher) {
+		frame++;
+		now = System.nanoTime();
+		boolean base = !KILL && !failed && PerformanceBoostModule.turbo && !net.veloclient.velo.client.modules.rendering.VeloShadersModule.active();
+		labelsOn = base && GpuTextMeshes.ON && GpuTextMeshes.frozenUsable();
+		blocksOn = base && GpuBlockDisplays.active();
+		frozenDispatcher = dispatcher;
+		if (!BLOCKS.isEmpty()) {
+			BLOCKS.clear(); // not drawn last frame (no entity dispatch)
+		}
+		partialTick = net.minecraft.client.MinecraftClient.getInstance().getRenderTickCounter().getTickProgress(true);
+		GpuTextMeshes.newFrozenFrame(dispatcher);
+		if (PROFILE) {
+			statFrames++;
+			if (now - lastLog > 10_000_000_000L) {
+				lastLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo static displays: {} block + {} text of {} displays frozen per frame, on {} / {}",
+						statBlocks / Math.max(1, statFrames), statLabels / Math.max(1, statFrames), statSeen / Math.max(1, statFrames), blocksOn, labelsOn);
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo static displays: text held back by dirty/moved/label/wait/notReady/vanillaDraw/noLines/noMesh/bad/empty {}",
+						java.util.Arrays.toString(WHY));
+				java.util.Arrays.fill(WHY, 0);
+				statLabels = 0;
+				statBlocks = 0;
+				statSeen = 0;
+				statFrames = 0;
+			}
+		}
+	}
+
+	private static void why(int reason) {
+		if (PROFILE) {
+			WHY[reason]++;
+		}
+	}
+
+	// Before vanilla's visibility test of an entity: true - a frozen display Velo draws if vanilla finds it visible.
+	public static boolean frozen(net.minecraft.entity.Entity entity) {
+		if (!(entity instanceof net.minecraft.entity.decoration.DisplayEntity display) || !(entity instanceof Holder holder)) {
+			return false;
+		}
+		boolean block = display instanceof net.minecraft.entity.decoration.DisplayEntity.BlockDisplayEntity;
+		if (block ? !blocksOn : !labelsOn || !(display instanceof net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity)) {
+			return false;
+		}
+		try {
+			if (PROFILE) {
+				statSeen++;
+			}
+			Frozen f = (Frozen) holder.velo$frozen();
+			if (f == null) {
+				f = new Frozen();
+				holder.velo$setFrozen(f);
+				restart(f, display);
+				return false;
+			}
+			// any synced data change marked it dirty (DisplayEntity.onTrackedDataSet)
+			if (f.dirty || display.getX() != f.x || display.getY() != f.y || display.getZ() != f.z
+					|| display.getYaw() != f.yaw || display.getPitch() != f.pitch) {
+				why(f.dirty ? 0 : 1);
+				restart(f, display);
+				return false;
+			}
+			// vanilla rebuilds the render state and the text data together (DisplayEntity.tick): the same render state
+			// object means nothing to compare
+			var renderState = display.getRenderState();
+			if (renderState != f.renderState) {
+				if ((block ? !sameBlock(f, display) : !sameLabel(f, (net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity) display)) || !f.eligible) {
+					why(2);
+					restart(f, display);
+					return false;
+				}
+				f.renderState = renderState;
+			}
+			// the transformation may animate (drawn live)
+			if (!f.eligible || display.lastX != f.x || display.lastY != f.y || display.lastZ != f.z
+					|| display.isGlowing() || display.hasVehicle() || display.hasPassengers() || display.isCustomNameVisible()
+					|| display.isInterpolating()) {
+				why(3);
+				f.since = now;
+				f.sinceFrame = frame;
+				return false;
+			}
+			if (now - f.since < f.settle) {
+				return false; // vanilla draws it
+			}
+			if (now >= f.refreshAt) {
+				// one vanilla frame now and then: the light is taken again
+				f.refreshAt = now + REFRESH_NANOS + (display.getId() & 63) * 16_000_000L;
+				f.record = true;
+				return false;
+			}
+			if (block ? !blockReady(f) : !labelReady(f)) {
+				why(4);
+				return false;
+			}
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// A frozen display vanilla found visible: drawn by Velo (true; vanilla skips it) or handed back to vanilla (false).
+	public static boolean draw(net.minecraft.entity.Entity entity, double camX, double camY, double camZ) {
+		try {
+			if (!(entity instanceof net.minecraft.entity.decoration.DisplayEntity display) || !(((Holder) entity).velo$frozen() instanceof Frozen f)) {
+				return false;
+			}
+			boolean drawn = drawDisplay(f, display, camX, camY, camZ);
+			if (!drawn) {
+				why(5);
+			} else if (PROFILE) {
+				if (f.block) {
+					statBlocks++;
+				} else {
+					statLabels++;
+				}
+			}
+			return drawn;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// DisplayEntity.onTrackedDataSet: something the server sent changed - back to vanilla's path at the next frame.
+	public static void changed(Object frozen, Object display, int id, Object value) {
+		// a display's transformation and its interpolation (ids 8-14) are taken live every frame - not a change. Nor is
+		// a value sent again unchanged (hologram plugins re-send a display's whole data with every animation step)
+		if (frozen instanceof Frozen f && !(id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID || sameValue(f, id, value))) {
+			f.dirty = true;
+		}
+	}
+
+	// DisplayEntity's tracked data ids 8 (interpolation start) .. 14 (right rotation): Entity defines 0-7
+	private static final int TRANSFORM_FIRST_ID = 8;
+	private static final int TRANSFORM_LAST_ID = 14;
+
+	// TextDisplayEntity's tracked data: 23 text, 24 line width, 25 background, 27 flags; BlockDisplayEntity's: 23 block
+	private static boolean sameValue(Frozen f, int id, Object value) {
+		if (f.block) {
+			return id == 23 && value == f.blockState;
+		}
+		return switch (id) {
+			case 23 -> value != null && value.equals(f.text);
+			case 24 -> value instanceof Integer i && i == f.lineWidth;
+			case 25 -> value instanceof Integer i && i == f.bgValue;
+			case 27 -> value instanceof Byte b && b == f.flags;
+			default -> false;
+		};
+	}
+
+	private static boolean sameLabel(Frozen f, net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity display) {
+		var text = display.getData();
+		var state = display.getRenderState();
+		if (text == null || state == null) {
+			return false;
+		}
+		var t = text.text();
+		if (t != f.text) {
+			if (!java.util.Objects.equals(t, f.text)) {
+				return false;
+			}
+			f.text = t; // the same text resent: compared by identity from now on
+		}
+		return text.lineWidth() == f.lineWidth && text.flags() == f.flags
+				&& text.backgroundColor().lerp(1f) == f.bgValue && text.textOpacity().lerp(1f) == f.opacityValue
+				&& state.brightnessOverride() == f.brightness && state.billboardConstraints() == f.billboard;
+	}
+
+	private static boolean sameBlock(Frozen f, net.minecraft.entity.decoration.DisplayEntity display) {
+		var data = ((net.minecraft.entity.decoration.DisplayEntity.BlockDisplayEntity) display).getData();
+		var state = display.getRenderState();
+		return data != null && state != null && data.blockState() == f.blockState && state.brightnessOverride() == f.brightness
+				&& state.billboardConstraints() == f.billboard;
+	}
+
+	private static void restart(Frozen f, net.minecraft.entity.decoration.DisplayEntity display) {
+		var state = display.getRenderState();
+		f.renderState = state;
+		f.x = display.getX();
+		f.y = display.getY();
+		f.z = display.getZ();
+		f.yaw = display.getYaw();
+		f.pitch = display.getPitch();
+		f.since = now;
+		f.sinceFrame = frame;
+		f.settle = SETTLE_NANOS;
+		f.lines = null;
+		f.handle = null;
+		f.tries = 0;
+		f.dirty = false;
+		f.block = display instanceof net.minecraft.entity.decoration.DisplayEntity.BlockDisplayEntity;
+		if (f.block) {
+			var data = ((net.minecraft.entity.decoration.DisplayEntity.BlockDisplayEntity) display).getData();
+			f.blockState = data == null ? null : data.blockState();
+			f.brightness = state == null ? 0 : state.brightnessOverride();
+			if (data == null) {
+				state = null;
+			}
+			f.billboard = state == null ? null : state.billboardConstraints();
+			f.eligible = state != null && state.shadowRadius().lerp(1f) <= 0f && f.billboard != null;
+			return;
+		}
+		var text = ((net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity) display).getData();
+		if (state != null && text != null) {
+			long settle = SETTLE_NANOS;
+			if (f.text != null && !java.util.Objects.equals(text.text(), f.text)) {
+				if (now - f.labelChangedAt >= LABEL_GAP_NANOS) {
+					settle = LABEL_SETTLE_NANOS;
+				}
+				f.labelChangedAt = now;
+			}
+			f.settle = settle;
+			f.text = text.text();
+			f.lineWidth = text.lineWidth();
+			f.flags = text.flags();
+			f.bgValue = text.backgroundColor().lerp(1f);
+			f.opacityValue = text.textOpacity().lerp(1f);
+			f.brightness = state.brightnessOverride();
+		} else {
+			state = null;
+		}
+		f.billboard = state == null ? null : state.billboardConstraints();
+		f.eligible = state != null && state.shadowRadius().lerp(1f) <= 0f && f.billboard != null;
+	}
+
+	private static boolean blockReady(Frozen f) {
+		if (f.recordedFrame < f.sinceFrame || f.blockState == null) {
+			f.record = true;
+			why(6);
+			return false;
+		}
+		if (!GpuBlockDisplays.ready((net.minecraft.block.BlockState) f.blockState)) {
+			why(7);
+			f.since = now; // drawn by vanilla (a block GPU block displays doesn't take): another settle period
+			f.sinceFrame = frame;
+			return false;
+		}
+		return true;
+	}
+
+	private static boolean labelReady(Frozen f) {
+		if (f.lines == null || f.recordedFrame < f.sinceFrame) {
+			f.record = true;
+			why(6);
+			return false;
+		}
+		if (f.handle == null) {
+			f.handle = GpuTextMeshes.resolve(f.lines, f.bgLayer, f.bg, f.bgColor, f.bgLight);
+			if (f.handle == null) {
+				why(7);
+				// its lines get their mesh once vanilla drew them two frames in a row. No mesh after 40 tries (the mesh cap,
+				// a skin being reloaded): vanilla's for another settle period, then it tries again
+				if (++f.tries > 40) {
+					f.tries = 0;
+					f.since = now;
+					f.sinceFrame = frame;
+				}
+				f.record = true;
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// vanilla's pose for the display this frame (EntityRenderManager.render, DisplayEntityRenderer.render): camera offset,
+	// billboard rotation, the transformation at this frame's interpolation progress - then the recorded text-local part
+	private static boolean drawDisplay(Frozen f, net.minecraft.entity.decoration.DisplayEntity display, double camX, double camY, double camZ) {
+		var state = display.getRenderState();
+		if (state == null) {
+			return false;
+		}
+		float yaw;
+		float pitch;
+		switch (f.billboard) {
+			case FIXED -> {
+				yaw = display.getLerpedYaw(partialTick);
+				pitch = display.getLerpedPitch(partialTick);
+			}
+			case HORIZONTAL -> {
+				yaw = display.getLerpedYaw(partialTick);
+				pitch = -camera().getPitch();
+			}
+			case VERTICAL -> {
+				yaw = camera().getYaw() - 180f;
+				pitch = display.getLerpedPitch(partialTick);
+			}
+			default -> {
+				yaw = camera().getYaw() - 180f;
+				pitch = -camera().getPitch();
+			}
+		}
+		ROTATION.rotationYXZ(-0.017453292f * yaw, 0.017453292f * pitch, 0f);
+		var transformation = state.transformation().interpolate(display.getLerpProgress(partialTick));
+		org.joml.Matrix4f pose = POSE.translation((float) (f.x - camX), (float) (f.y - camY), (float) (f.z - camZ)).rotate(ROTATION)
+				.mul(transformation.getMatrix());
+		if (f.block) {
+			// BlockDisplayEntityRenderer.render submits the block with exactly this pose
+			if (BLOCKS.size() >= MAX_BLOCKS) {
+				return false;
+			}
+			FrozenBlock b = BLOCKS.size() < BLOCK_POOL.size() ? BLOCK_POOL.get(BLOCKS.size()) : null;
+			if (b == null) {
+				b = new FrozenBlock();
+				BLOCK_POOL.add(b);
+			}
+			b.frozen = f;
+			b.pose.set(pose);
+			BLOCKS.add(b);
+			return true;
+		}
+		if (f.exact) {
+			textLocal(pose, f.shiftX, f.shiftY);
+		} else {
+			pose.mul(f.inner);
+		}
+		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
+			f.handle = null;
+			f.record = true;
+			return false;
+		}
+		return true;
+	}
+
+	// ---------------------------------------------------------------- frozen block displays: drawn at the level's entity dispatch
+
+	private static final int MAX_BLOCKS = 1 << 14;
+
+	private static final class FrozenBlock {
+		Frozen frozen;
+		final net.minecraft.client.util.math.MatrixStack matrices = new net.minecraft.client.util.math.MatrixStack();
+		final org.joml.Matrix4f pose = matrices.peek().getPositionMatrix();
+	}
+
+	private static final java.util.ArrayList<FrozenBlock> BLOCKS = new java.util.ArrayList<>();
+	private static final java.util.ArrayList<FrozenBlock> BLOCK_POOL = new java.util.ArrayList<>();
+	private static Object frozenDispatcher;
+
+	// RenderDispatcher.render TAIL, before GpuBlockDisplays draws: this frame's frozen block displays become its instances
+	public static void flushBlocks(Object dispatcher) {
+		if (BLOCKS.isEmpty() || dispatcher != frozenDispatcher) {
+			return;
+		}
+		try {
+			for (FrozenBlock b : BLOCKS) {
+				Frozen f = b.frozen;
+				b.frozen = null;
+				if (!GpuBlockDisplays.record((net.minecraft.block.BlockState) f.blockState, b.matrices, f.blockLight,
+						net.minecraft.client.render.OverlayTexture.DEFAULT_UV)) {
+					f.dirty = true; // not taken after all: vanilla's from the next frame on
+				}
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+		BLOCKS.clear();
+	}
+
+	// BlockDisplayEntityRenderer.render submitted the block: what a frozen frame needs of it
+	public static void blockRecorded(Object frozen, Object blockState, int light, int outline) {
+		if (!(frozen instanceof Frozen f) || !f.block) {
+			return;
+		}
+		if (outline != 0 || blockState != f.blockState) {
+			f.eligible = false;
+			return;
+		}
+		f.blockLight = light;
+		f.record = false;
+		f.recordedFrame = frame;
+	}
+
+	private static net.minecraft.client.render.Camera camera() {
+		return net.minecraft.client.MinecraftClient.getInstance().gameRenderer.getCamera();
+	}
+
+	// ---------------------------------------------------------------- recording a text display (TextDisplayEntityRenderer.render)
+
+	private static Frozen current;
+	private static final net.minecraft.client.util.math.MatrixStack.Entry IDENTITY_POSE = new net.minecraft.client.util.math.MatrixStack().peek();
+
+	// TextDisplayEntityRenderer.render: rotate half a turn, scale, then move to the text block's corner (lines of 9 + 1 px)
+	private static org.joml.Matrix4f textLocal(org.joml.Matrix4f pose, float shiftX, float shiftY) {
+		return pose.rotate(3.1415927f, 0f, 1f, 0f).scale(-0.025f, -0.025f, -0.025f).translate(shiftX, shiftY, 0f);
+	}
+
+	public static void labelBegin(Object frozen, org.joml.Matrix4f pose,
+			net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity.TextLines lines) {
+		current = null;
+		if (!(frozen instanceof Frozen f) || !f.record || !labelsOn) {
+			return;
+		}
+		f.p0.set(pose);
+		f.recordShiftX = lines == null ? Float.NaN : 1f - lines.width() / 2f;
+		f.recordShiftY = lines == null ? Float.NaN : -(lines.lines().size() * (9 + 1) - 1);
+		if (f.lineList == null) {
+			f.lineList = new java.util.ArrayList<>(4);
+		}
+		f.lineList.clear();
+		f.textPose = null;
+		f.bgLayer = null;
+		f.bad = false;
+		current = f;
+	}
+
+	public static void labelBackground(org.joml.Matrix4f pose, net.minecraft.client.render.RenderLayer layer,
+			net.minecraft.client.render.command.OrderedRenderCommandQueue.Custom renderer) {
+		Frozen f = current;
+		if (f == null) {
+			return;
+		}
+		samePose(f, pose);
+		QuadRecorder q = QUAD;
+		q.n = 0;
+		renderer.render(IDENTITY_POSE, q);
+		// vanilla's quad: (x0,y0) (x0,y1) (x1,y1) (x1,y0), one z, one colour and light
+		if (f.bgLayer != null || q.n != 4 || q.xyz[0] != q.xyz[3] || q.xyz[7] != q.xyz[4] || q.xyz[6] != q.xyz[9] || q.xyz[10] != q.xyz[1]
+				|| q.xyz[2] != q.xyz[5] || q.xyz[2] != q.xyz[8] || q.xyz[2] != q.xyz[11]
+				|| q.color[0] != q.color[1] || q.color[0] != q.color[2] || q.color[0] != q.color[3]
+				|| q.light[0] != q.light[1] || q.light[0] != q.light[2] || q.light[0] != q.light[3]) {
+			f.bad = true;
+			return;
+		}
+		f.bgLayer = layer;
+		f.bg[0] = q.xyz[0];
+		f.bg[1] = q.xyz[1];
+		f.bg[2] = q.xyz[6];
+		f.bg[3] = q.xyz[7];
+		f.bg[4] = q.xyz[2];
+		f.bgColor = q.color[0];
+		f.bgLight = q.light[0];
+	}
+
+	public static void labelLine(org.joml.Matrix4f pose, float x, float y, net.minecraft.text.OrderedText string, boolean shadow,
+			net.minecraft.client.font.TextRenderer.TextLayerType mode, int light, int color, int background, int outline) {
+		Frozen f = current;
+		if (f == null) {
+			return;
+		}
+		if (outline != 0) {
+			f.bad = true;
+		}
+		samePose(f, pose);
+		f.lineList.add(GpuTextMeshes.line(string, x, y, color, shadow, mode, light, background));
+	}
+
+	private static void samePose(Frozen f, org.joml.Matrix4f pose) {
+		if (f.textPose == null) {
+			f.textPose = new org.joml.Matrix4f(pose);
+		} else if (!f.textPose.equals(pose)) {
+			f.bad = true;
+		}
+	}
+
+	public static void labelEnd() {
+		Frozen f = current;
+		current = null;
+		if (f == null) {
+			return;
+		}
+		f.record = false;
+		if (f.textPose == null || f.lineList.isEmpty()) {
+			why(9);
+			f.lines = null; // nothing drawn this frame (empty text): stays vanilla's
+			f.eligible = false;
+			return;
+		}
+		if (f.bad) {
+			why(8);
+			f.lines = null;
+			f.eligible = false;
+			return;
+		}
+		// the text-local part of the pose (rotate, scale, line offsets): what follows the display's own pose
+		var inner = f.inner.set(f.p0).invert().mul(f.textPose);
+		if (!inner.isFinite()) {
+			f.lines = null;
+			f.eligible = false; // a transformation that scales to zero: nothing to undo
+			return;
+		}
+		f.exact = !Float.isNaN(f.recordShiftX) && textLocal(new org.joml.Matrix4f(f.p0), f.recordShiftX, f.recordShiftY).equals(f.textPose);
+		f.shiftX = f.recordShiftX;
+		f.shiftY = f.recordShiftY;
+		f.lines = f.lineList.toArray();
+		f.handle = null;
+		f.recordedFrame = frame;
+	}
+
+	// what a background quad's renderer writes (identity pose: vanilla's own coordinates)
+	private static final class QuadRecorder implements net.minecraft.client.render.VertexConsumer {
+		final float[] xyz = new float[12];
+		final int[] color = new int[4];
+		final int[] light = new int[4];
+		int n;
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer vertex(float x, float y, float z) {
+			if (n < 4) {
+				xyz[n * 3] = x;
+				xyz[n * 3 + 1] = y;
+				xyz[n * 3 + 2] = z;
+			}
+			n++;
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer color(int r, int g, int b, int a) {
+			return color(a << 24 | r << 16 | g << 8 | b);
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer color(int argb) {
+			if (n >= 1 && n <= 4) {
+				color[n - 1] = argb;
+			}
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer texture(float u, float v) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer overlay(int u, int v) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer light(int u, int v) {
+			if (n >= 1 && n <= 4) {
+				light[n - 1] = u & 0xFFFF | v << 16;
+			}
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer normal(float x, float y, float z) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer lineWidth(float width) {
+			return this;
+		}
+	}
+
+	private static final QuadRecorder QUAD = new QuadRecorder();
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			labelsOn = false;
+			blocksOn = false;
+			current = null;
+			BLOCKS.clear();
+			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] static displays failed - back to the normal path for this session", t);
+		}
+	}
+	//?}
 }
