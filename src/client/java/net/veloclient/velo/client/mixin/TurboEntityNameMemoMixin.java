@@ -31,6 +31,8 @@ public abstract class TurboEntityNameMemoMixin implements net.veloclient.velo.cl
 
 	@Unique
 	private Object velo$lastName;
+	@Unique
+	private long velo$nameStamp = Long.MIN_VALUE;
 
 	@Override
 	public Object velo$lastName() {
@@ -40,6 +42,16 @@ public abstract class TurboEntityNameMemoMixin implements net.veloclient.velo.cl
 	@Override
 	public void velo$lastName(Object name) {
 		velo$lastName = name;
+	}
+
+	@Override
+	public long velo$nameStamp() {
+		return velo$nameStamp;
+	}
+
+	@Override
+	public void velo$nameStamp(long stamp) {
+		velo$nameStamp = stamp;
 	}
 }
 *///?} else {
