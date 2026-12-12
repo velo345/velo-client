@@ -192,6 +192,11 @@ public final class SpawnBench {
 				} else {
 					player.setYaw(player.getYaw() + 1.5f);
 					player.setPitch(5f);
+					if (Boolean.getBoolean("velo.benchStepTurn")) {
+						// -Dvelo.benchStepTurn=true: the camera only moves between ticks (no partial-tick blend), so two runs
+						// show the same picture at the same tick: pixel comparisons while turning
+						player.lastYaw = player.getYaw();
+					}
 				}
 			}
 			int burst = Integer.getInteger("velo.benchShots", 0);
