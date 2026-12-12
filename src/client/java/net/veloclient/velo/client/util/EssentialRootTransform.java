@@ -1,17 +1,21 @@
 package net.veloclient.velo.client.util;
 
-import java.util.function.Supplier;
-
 /**
  * Keeps Essential's per-frame root transform of a player ({@link net.veloclient.velo.client.mixin.EssentialMolangCacheMixin})
- * while the inputs that decide it - body yaw and scale - stay the same. Render thread only.
+ * while the inputs that decide it - body yaw and scale - stay the same, for at most {@code REUSE} frames in a row (an
+ * emote or animation that moves the root shows up one refresh later). Render thread only.
  */
 public final class EssentialRootTransform {
 
-	private static final int SLOTS = 4;
+	private static final int SLOTS = 64;
+	private static final int REUSE = 3;
+	/** Degrees: a root that turned less than this keeps its answer (cosmetic attachments are not visibly off). */
+	private static final float YAW_TOLERANCE = 2f;
 	private static final Entry[] CACHE = new Entry[SLOTS];
 	/** -Dvelo.noEssentialCache=true: always ask Essential. */
 	private static final boolean OFF = Boolean.getBoolean("velo.noEssentialCache");
+	private static long asks;
+	private static long hits;
 
 	private EssentialRootTransform() {
 	}
@@ -22,42 +26,51 @@ public final class EssentialRootTransform {
 		int yawBits;
 		int scaleBits;
 		boolean crouching;
+		int frame;
+		int reused;
 		Object value;
 	}
 
 	//? if >=26.2 {
-	/*private static long calls;
-	private static long hits;
+	/*/^* The kept answer, or null (ask Essential). ^/
+	public static Object lookup(Object renderer, net.minecraft.client.player.AbstractClientPlayer player, float yaw) {
+		int frame = PosePool.frame();
+		if (OFF || frame < 0 || !steady(player)) {
+			return null;
+		}
+		if (++asks % 20000 == 1) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo Essential root transform cache: {} asks, {} from the cache", asks, hits);
+		}
+		Entry e = CACHE[player.getId() & (SLOTS - 1)];
+		if (e == null || e.player != player || e.renderer != renderer || e.frame == frame || e.reused >= REUSE
+				|| Math.abs(Float.intBitsToFloat(e.yawBits) - yaw) > YAW_TOLERANCE || e.scaleBits != Float.floatToRawIntBits(player.getScale())
+				|| e.crouching != (player.getPose() == net.minecraft.world.entity.Pose.CROUCHING)) {
+			return null;
+		}
+		e.reused++;
+		hits++;
+		return e.value;
+	}
 
-	public static Object get(Object renderer, net.minecraft.client.player.AbstractClientPlayer player, float yaw, Supplier<Object> compute) {
-		if (++calls % 20000 == 1) {
-			net.veloclient.velo.VeloClient.LOGGER.info("Velo Essential root transform cache: {} asks, {} from the cache", calls, hits);
+	public static void store(Object renderer, net.minecraft.client.player.AbstractClientPlayer player, float yaw, Object value) {
+		int frame = PosePool.frame();
+		if (OFF || frame < 0 || value == null || !steady(player)) {
+			return;
 		}
-		if (OFF || !steady(player)) {
-			return compute.get();
-		}
-		int yawBits = Float.floatToRawIntBits(yaw);
-		int scaleBits = Float.floatToRawIntBits(player.getScale());
-		boolean crouching = player.getPose() == net.minecraft.world.entity.Pose.CROUCHING;
 		int slot = player.getId() & (SLOTS - 1);
 		Entry e = CACHE[slot];
-		if (e != null && e.player == player && e.renderer == renderer && e.yawBits == yawBits && e.scaleBits == scaleBits
-				&& e.crouching == crouching) {
-			hits++;
-			return e.value;
-		}
-		Object value = compute.get();
 		if (e == null) {
 			e = new Entry();
 			CACHE[slot] = e;
 		}
 		e.player = player;
 		e.renderer = renderer;
-		e.yawBits = yawBits;
-		e.scaleBits = scaleBits;
-		e.crouching = crouching;
+		e.yawBits = Float.floatToRawIntBits(yaw);
+		e.scaleBits = Float.floatToRawIntBits(player.getScale());
+		e.crouching = player.getPose() == net.minecraft.world.entity.Pose.CROUCHING;
+		e.frame = frame;
+		e.reused = 0;
 		e.value = value;
-		return value;
 	}
 
 	// standing or crouching on its own feet: nothing but the body yaw and the scale turns the model root
@@ -65,11 +78,7 @@ public final class EssentialRootTransform {
 		var pose = p.getPose();
 		return (pose == net.minecraft.world.entity.Pose.STANDING || pose == net.minecraft.world.entity.Pose.CROUCHING)
 				&& !p.isPassenger() && !p.isFallFlying() && !p.isAutoSpinAttack() && !p.isFullyFrozen() && !p.isDeadOrDying()
-				&& p.deathTime == 0 && !p.hasCustomName() && !p.isInWater() && p.getSwimAmount(1f) == 0f;
+				&& p.deathTime == 0 && !p.isInWater() && p.getSwimAmount(1f) == 0f;
 	}
-	*///?} else {
-	public static Object get(Object renderer, Object player, float yaw, Supplier<Object> compute) {
-		return compute.get();
-	}
-	//?}
+	*///?}
 }
