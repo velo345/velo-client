@@ -163,7 +163,94 @@ public final class SpawnBench {
 					net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: {} entities in the world", count);
 				});
 			}
-			*///?}
+			*///?} else if >=1.21.11 && <26.1 {
+			// 1.21.11 (Yarn): the same driver without the 26.2-only screens - still camera, screenshots, the replica, records
+			var player = client.player;
+			if (player == null) {
+				return;
+			}
+			ticks++;
+			if (ticks == 40) {
+				for (String id : System.getProperty("velo.benchEnable", "").split(",")) {
+					if (!id.isBlank()) {
+						var found = net.veloclient.velo.module.ModuleRegistry.get(id.trim());
+						found.ifPresent(m -> m.setEnabled(true));
+						net.veloclient.velo.VeloClient.LOGGER.info("[bench] enable {} -> {}", id, found.isPresent());
+					}
+				}
+				for (String id : System.getProperty("velo.benchDisable", "").split(",")) {
+					if (!id.isBlank()) {
+						net.veloclient.velo.module.ModuleRegistry.get(id.trim()).ifPresent(m -> m.setEnabled(false));
+					}
+				}
+			}
+			if (ticks > 80) {
+				if (Boolean.getBoolean("velo.benchSpawnStill")) {
+					String yaw2 = System.getProperty("velo.benchYaw2");
+					player.setYaw(Float.parseFloat(yaw2 != null && ticks >= 290 ? yaw2 : System.getProperty("velo.benchYaw", "0")));
+					player.setPitch(Float.parseFloat(System.getProperty("velo.benchPitch", "20")));
+				} else {
+					player.setYaw(player.getYaw() + 1.5f);
+					player.setPitch(5f);
+				}
+			}
+			int burst = Integer.getInteger("velo.benchShots", 0);
+			if (burst > 0 && ticks > 300 && ticks <= 300 + burst && System.getProperty("velo.benchShot") != null) {
+				shot(client, System.getProperty("velo.benchShot").replace(".png", "-" + (ticks - 300) + ".png"));
+			}
+			String shotFile = System.getProperty("velo.benchShot");
+			if (shotFile != null && ticks == 300) {
+				shot(client, shotFile);
+			}
+			var server = client.getServer();
+			if (server == null) {
+				return;
+			}
+			if (ticks == 62 && System.getProperty("velo.benchTime") != null) {
+				String time = System.getProperty("velo.benchTime");
+				server.execute(() -> run(server, "time set " + time));
+				server.execute(() -> run(server, "gamerule doDaylightCycle false"));
+			}
+			if (ticks == 60) {
+				int px = player.getBlockX();
+				int py = player.getBlockY();
+				int pz = player.getBlockZ();
+				server.execute(() -> build(server, px, py, pz));
+			}
+			boolean still = Boolean.getBoolean("velo.benchSpawnStill");
+			boolean replica = System.getProperty("velo.benchSpawnFile") != null;
+			if (!still && !replica && ticks > 80 && ticks % 5 == 0) {
+				int frame = ticks / 5;
+				server.execute(() -> run(server, "execute as @e[tag=velo_anim] run data merge entity @s {text:{text:\"✦ SALE ✦ " + frame % 100
+						+ "%\",color:\"" + (frame % 2 == 0 ? "gold" : "yellow") + "\",bold:true}}"));
+			}
+			if (ticks == 120 && System.getProperty("velo.benchCommands") != null) {
+				for (String c : System.getProperty("velo.benchCommands").replace('+', ' ').split(";")) { // + = space
+					server.execute(() -> run(server, "execute as @p at @s run " + c.trim()));
+				}
+			}
+			if (!still && !replica && ticks > 80) {
+				server.execute(() -> run(server, "execute as @a at @s run particle minecraft:end_rod ~ ~3 ~8 1 1 1 0.02 6 force"));
+			}
+			int recordTicks = Integer.getInteger("velo.benchRecordTicks", 0);
+			if (recordTicks > 0 && ticks == Integer.getInteger("velo.benchRecordAt", 200) + recordTicks) {
+				MoveBench.finish();
+				client.scheduleStop();
+			}
+			if (ticks == Integer.getInteger("velo.benchRecordAt", 200)) {
+				MoveBench.recordOnly();
+				server.execute(() -> {
+					int count = 0;
+					java.util.TreeMap<String, Integer> types = new java.util.TreeMap<>();
+					for (var e : server.getOverworld().iterateEntities()) {
+						count++;
+						types.merge(net.minecraft.entity.EntityType.getId(e.getType()).getPath(), 1, Integer::sum);
+					}
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: entity types {}", types);
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: {} entities in the world", count);
+				});
+			}
+			//?}
 		});
 	}
 
@@ -171,6 +258,24 @@ public final class SpawnBench {
 	/*private static void run(net.minecraft.server.MinecraftServer server, String command) {
 		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
 	}
+	*///?} else if >=1.21.11 && <26.1 {
+	private static void run(net.minecraft.server.MinecraftServer server, String command) {
+		server.getCommandManager().parseAndExecute(server.getCommandSource().withSilent(), command);
+	}
+
+	private static void shot(net.minecraft.client.MinecraftClient client, String file) {
+		net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(client.getFramebuffer(), image -> {
+			try (image) {
+				image.writeTo(java.nio.file.Path.of(file));
+			} catch (Exception e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("spawn bench screenshot failed", e);
+			}
+		});
+	}
+	//?} else {
+	/*private static void run(net.minecraft.server.MinecraftServer server, String command) {
+	}
+	*///?}
 
 	private static void build(net.minecraft.server.MinecraftServer server, int px, int py, int pz) {
 		run(server, "gamerule doDaylightCycle false");
@@ -263,5 +368,4 @@ public final class SpawnBench {
 		run(server, "bossbar set velo_bar players @a");
 		net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: built around {} {} {}", px, py, pz);
 	}
-	*///?}
 }

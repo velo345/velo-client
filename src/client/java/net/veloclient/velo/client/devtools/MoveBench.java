@@ -45,6 +45,9 @@ public final class MoveBench {
 
 	/** Starts the frame statistics without moving the player. */
 	public static void recordOnly() {
+		// a later start (SpawnBench's benchRecordAt) drops what -Dvelo.benchRecord gathered during the warm-up
+		totalCount = 0;
+		windowCount = 0;
 		windowStart = System.nanoTime();
 		recording = true;
 	}
@@ -144,7 +147,7 @@ public final class MoveBench {
 
 	/** 1.21.x (no RenderProfiler frame hooks there): one call per rendered frame from VulkanFrameProfileMixin. */
 	public static void onFrame() {
-		if (active() || RECORD_STATIC) {
+		if (active() || RECORD_STATIC || recording) {
 			frame(System.nanoTime());
 			frameStart();
 		}
