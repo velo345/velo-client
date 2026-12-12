@@ -24,6 +24,15 @@ public final class GpuHeldMeshes {
 	private GpuHeldMeshes() {
 	}
 
+	/**
+	 * The first-person hand items stay on vanilla's path: they are submitted and drawn in their own dispatch after the
+	 * level, with the hand's projection and a pose that changes every frame, and a skipped or late draw of the item you
+	 * are looking at shows (the held sword flickering). Only a handful of quads per frame, nothing to win there.
+	 */
+	public static boolean firstPerson(Object displayContext) {
+		return displayContext instanceof Enum<?> context && context.name().startsWith("FIRST_PERSON");
+	}
+
 	// Back-to-front orders of a mesh's quads (1.21.10, 1.21.11, 26.1, 26.3), each with where the camera stood in the
 	// model's own space: a held item barely moves against the camera between frames, so most frames reuse one.
 	static final class QuadOrder {
@@ -196,7 +205,7 @@ public final class GpuHeldMeshes {
 		}
 		var quads = submit.quads();
 		int n = quads.size();
-		if (n < MIN_QUADS || submit.outlineColor() != 0
+		if (n < MIN_QUADS || submit.outlineColor() != 0 || firstPerson(submit.displayContext())
 				|| submit.foilType() != null && submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
 				|| offscreen()) {
 			return false;
@@ -379,7 +388,7 @@ public final class GpuHeldMeshes {
 		}
 		var quads = submit.quads();
 		int n = quads.size();
-		if (n < MIN_QUADS || offscreen()) {
+		if (n < MIN_QUADS || firstPerson(submit.displayContext()) || offscreen()) {
 			return false;
 		}
 		org.joml.Matrix4f pose = submit.pose().pose();
@@ -1398,6 +1407,7 @@ public final class GpuHeldMeshes {
 		var quads = submit.quads();
 		int n = quads.size();
 		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || submit.outlineColor() != 0
+				|| firstPerson(submit.displayContext())
 				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
 				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() || offscreen()
 				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
@@ -1808,7 +1818,7 @@ public final class GpuHeldMeshes {
 		int n = quads.size();
 		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || recording == null || prepDepth != 1 || submit.outlineColor() != 0
 				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
-				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI
+				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI || firstPerson(submit.displayContext())
 				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()
 				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
 				|| net.veloclient.velo.client.util.IrisPack.inUse()
