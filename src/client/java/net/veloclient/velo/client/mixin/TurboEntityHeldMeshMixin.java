@@ -22,6 +22,14 @@ public abstract class TurboEntityHeldMeshMixin {
 			ci.cancel();
 		}
 	}
+
+	// a glowing item's outline is drawn from the same mesh (GpuHeldMeshes.flushOutline)
+	@Inject(method = "prepareOutlineSubmit", at = @At("HEAD"), cancellable = true, require = 0)
+	private void velo$outlineOnGpu(net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit submit, CallbackInfo ci) {
+		if (GpuHeldMeshes.recordOutline(submit)) {
+			ci.cancel();
+		}
+	}
 }
 *///?} else if >=1.21.9 && <26.1 {
 @Mixin(net.minecraft.client.render.command.ItemCommandRenderer.class)

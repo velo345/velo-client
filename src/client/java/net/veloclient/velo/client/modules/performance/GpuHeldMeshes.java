@@ -173,6 +173,7 @@ public final class GpuHeldMeshes {
 		int overlay;
 		float distance;
 		boolean solidDone;
+		int color;
 		com.mojang.blaze3d.buffers.GpuBufferSlice transforms;
 	}
 
@@ -350,10 +351,204 @@ public final class GpuHeldMeshes {
 
 	// End of the feature pass: whatever an item group didn't draw yet (it never ran) still gets drawn - never lost.
 	public static void flushAll() {
+		recycleOutlines(); // the outline phase is over: nothing left to draw them into
 		if (PENDING.isEmpty()) {
 			return;
 		}
 		flush(true);
+	}
+
+	// ---------------------------------------------------------------- glowing outlines (the same meshes, the outline target)
+	// A glowing entity's big item (LuckySMP's NPCs and their custom models, glowing players' off-hand items) went through
+	// vanilla's quad writer a second time every frame for the outline - on the spawn more CPU than the items themselves.
+	// The outline only needs the quads' shape and texture alpha: the item's own mesh is drawn into the outline target
+	// with the outline colour (vanilla's core/rendertype_outline fragment shader, pose applied on the GPU).
+
+	private static final java.util.ArrayList<Draw> OUTLINES = new java.util.ArrayList<>();
+	private static com.mojang.blaze3d.pipeline.RenderPipeline outlineCull;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline outlineNoCull;
+	private static Boolean outlineShaders;
+
+	// Vanilla's outline writer for this submit (ItemFeatureRenderer.prepareOutlineSubmit) is skipped when this returns true.
+	public static boolean recordOutline(net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit submit) {
+		if (!ON || failed || !GpuMeshesModule.active) {
+			return false;
+		}
+		var quads = submit.quads();
+		int n = quads.size();
+		if (n < MIN_QUADS || offscreen()) {
+			return false;
+		}
+		org.joml.Matrix4f pose = submit.pose().pose();
+		if (pose.determinant3x3() <= 0f) {
+			return false;
+		}
+		try {
+			if (packShaders() || outlineShaders()) {
+				return false;
+			}
+			Mesh mesh = find(quads.get(0), n, submit.tintLayers());
+			if (mesh == null) {
+				Key key = new Key(quads.get(0), n, submit.tintLayers());
+				mesh = build(quads, submit.tintLayers());
+				MESHES.put(key, mesh);
+				built++;
+			}
+			if (mesh == UNSUPPORTED) {
+				return false;
+			}
+			Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+			d.mesh = mesh;
+			d.pose.set(pose);
+			d.color = submit.outlineColor();
+			d.transforms = null;
+			OUTLINES.add(d);
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// right after vanilla's outline item group (outline phase, outline target)
+	public static void flushOutline() {
+		if (OUTLINES.isEmpty()) {
+			return;
+		}
+		if (failed || offscreen()) {
+			recycleOutlines();
+			return;
+		}
+		try {
+			drawOutlines();
+		} catch (Throwable t) {
+			fail(t);
+		} finally {
+			recycleOutlines();
+		}
+	}
+
+	private static void drawOutlines() {
+		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+		org.joml.Matrix4f view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
+		java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> preparedTypes =
+				new java.util.IdentityHashMap<>();
+		int maxQuads = 0;
+		for (Draw d : OUTLINES) {
+			int c = d.color;
+			d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose),
+					new org.joml.Vector4f((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1f), new org.joml.Vector3f(), d.pose);
+			for (Part p : d.mesh.parts) {
+				var outline = p.type().outline();
+				if (outline.isPresent()) {
+					preparedTypes.computeIfAbsent(outline.get(), t -> t.prepare());
+					maxQuads = Math.max(maxQuads, p.quadCount());
+				}
+			}
+		}
+		if (maxQuads == 0) {
+			return;
+		}
+		var sequential = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.PrimitiveTopology.QUADS);
+		var indexBuffer = sequential.getBuffer(maxQuads * 6);
+		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
+		com.mojang.blaze3d.systems.RenderPass pass = null;
+		Object passTarget = null;
+		Object boundPipeline = null;
+		Object boundType = null;
+		try {
+			for (Draw d : OUTLINES) {
+				for (Part p : d.mesh.parts) {
+					var outline = p.type().outline();
+					if (outline.isEmpty()) {
+						continue;
+					}
+					var prepared = preparedTypes.get(outline.get());
+					var target = prepared.outputTarget().getRenderTarget();
+					if (pass == null || target != passTarget) {
+						if (pass != null) {
+							pass.close();
+						}
+						pass = encoder.createRenderPass(() -> "Velo held outlines", target.getColorTextureView(), java.util.Optional.empty(),
+								target.useDepth ? target.getDepthTextureView() : null, java.util.OptionalDouble.empty());
+						if (prepared.scissorState().enabled()) {
+							var s = prepared.scissorState();
+							pass.enableScissor(s.x(), s.y(), s.width(), s.height());
+						}
+						pass.setIndexBuffer(indexBuffer, sequential.type());
+						passTarget = target;
+						boundPipeline = null;
+						boundType = null;
+					}
+					var pipeline = prepared.pipeline() == net.minecraft.client.renderer.RenderPipelines.OUTLINE_NO_CULL ? outlinePipeline(false) : outlinePipeline(true);
+					if (boundPipeline != pipeline) {
+						pass.setPipeline(pipeline);
+						com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+						boundPipeline = pipeline;
+						boundType = null;
+					}
+					if (boundType != outline.get()) {
+						for (var texture : prepared.textures()) {
+							pass.bindTexture(texture.name(), texture.textureView(), texture.sampler());
+						}
+						boundType = outline.get();
+					}
+					pass.setUniform("DynamicTransforms", d.transforms);
+					pass.setVertexBuffer(0, d.mesh.vertices.slice());
+					pass.drawIndexed(p.quadCount() * 6, 1, 0, p.firstQuad() * 4, 0);
+					drawn++;
+				}
+			}
+		} finally {
+			if (pass != null) {
+				pass.close();
+			}
+		}
+	}
+
+	// vanilla's outline pipelines (bind groups, depth, target) with the item meshes' ENTITY vertices
+	private static com.mojang.blaze3d.pipeline.RenderPipeline outlinePipeline(boolean cull) {
+		if (cull ? outlineCull == null : outlineNoCull == null) {
+			var built = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.veloclient.velo.client.mixin.GpuCosmeticsPipelinesAccessor.velo$outlineBase())
+					.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", cull ? "pipeline/held_outline_cull" : "pipeline/held_outline_no_cull"))
+					.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/held_outline"))
+					.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY)
+					.withCull(cull)
+					.build();
+			if (cull) {
+				outlineCull = built;
+			} else {
+				outlineNoCull = built;
+			}
+		}
+		return cull ? outlineCull : outlineNoCull;
+	}
+
+	// a pack replacing the outline shader keeps vanilla's outline writer
+	private static boolean outlineShaders() {
+		if (outlineShaders == null) {
+			var manager = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String file : new String[] {"shaders/core/rendertype_outline.vsh", "shaders/core/rendertype_outline.fsh"}) {
+				var resource = manager.getResource(net.minecraft.resources.Identifier.withDefaultNamespace(file));
+				if (resource.isPresent() && !"vanilla".equals(resource.get().sourcePackId())) {
+					replaced = true;
+				}
+			}
+			outlineShaders = replaced;
+		}
+		return outlineShaders;
+	}
+
+	private static void recycleOutlines() {
+		for (Draw d : OUTLINES) {
+			d.mesh = null;
+			d.transforms = null;
+			if (SPARE.size() < 512) {
+				SPARE.add(d);
+			}
+		}
+		OUTLINES.clear();
 	}
 
 	private static void draw(boolean translucent) {
@@ -690,6 +885,8 @@ public final class GpuHeldMeshes {
 		}
 		MESHES.clear();
 		packShaders = null;
+		outlineShaders = null;
+		recycleOutlines();
 		recycleAll();
 	}
 

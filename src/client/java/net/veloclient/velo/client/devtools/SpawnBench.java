@@ -133,6 +133,12 @@ public final class SpawnBench {
 							+ " {start_interpolation:0,interpolation_duration:3,transformation:{left_rotation:" + q + "}}"));
 				}
 			}
+			// -Dvelo.benchCommands=<cmd>;<cmd>: run once at tick 120, as the server at the player (test scenes, e.g. glowing displays)
+			if (ticks == 120 && System.getProperty("velo.benchCommands") != null) {
+				for (String c : System.getProperty("velo.benchCommands").replace('+', ' ').split(";")) { // + = space (JVM args split on spaces)
+					server.execute(() -> run(server, "execute as @p at @s run " + c.trim()));
+				}
+			}
 			if (!still && !replica && ticks > 80) {
 				server.execute(() -> run(server, "execute as @a at @s run particle minecraft:end_rod ~ ~3 ~8 1 1 1 0.02 6 force"));
 			}

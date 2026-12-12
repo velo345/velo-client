@@ -24,7 +24,12 @@ public abstract class TurboEntityHeldDrawMixin {
 	private void velo$drawHeldMeshes(net.minecraft.client.renderer.feature.FeatureFrameContext context, int index, java.util.List<?> submits,
 			boolean translucent, CallbackInfo ci) {
 		if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
-			GpuHeldMeshes.flush(translucent);
+			if (!submits.isEmpty() && submits.get(0) instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit first
+					&& first.outlineColor() != 0) {
+				GpuHeldMeshes.flushOutline(); // the outline phase's item group
+			} else {
+				GpuHeldMeshes.flush(translucent);
+			}
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flush(translucent);		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(index);
