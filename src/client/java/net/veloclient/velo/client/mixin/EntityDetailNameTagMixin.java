@@ -9,8 +9,9 @@ import org.spongepowered.asm.mixin.injection.At;
 //?}
 
 /**
- * Entity Detail Distance: name tags only up to the set distance (vanilla: 64 blocks). Past it the name is not even
- * built - no team decorations, no text layout, no submit. Asked before vanilla's own check, so sneaking players and
+ * Entity Detail Distance: players' name tags only up to the set distance (vanilla: 64 blocks). Past it the name is not
+ * even built - no team decorations, no text layout, no submit. Other entities keep vanilla's reach: servers build
+ * holograms from armor stand names. Asked before vanilla's own check, so sneaking players and
  * hidden names keep working as before.
  */
 //? if >=1.21.9 && <26.1 {
@@ -22,7 +23,8 @@ public abstract class EntityDetailNameTagMixin {
 			target = "Lnet/minecraft/client/render/entity/EntityRenderer;hasLabel(Lnet/minecraft/entity/Entity;D)Z"))
 	private boolean velo$nameTagDistance(net.minecraft.client.render.entity.EntityRenderer<?, ?> self, net.minecraft.entity.Entity entity,
 			double distanceSq, Operation<Boolean> original) {
-		return !EntityDetailModule.hideNameTag(distanceSq) && original.call(self, entity, distanceSq);
+		return !(EntityDetailModule.hideNameTag(distanceSq) && entity instanceof net.minecraft.entity.player.PlayerEntity)
+				&& original.call(self, entity, distanceSq);
 	}
 }
 //?} else if >=26.2 {
@@ -34,7 +36,8 @@ public abstract class EntityDetailNameTagMixin {
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;shouldShowName(Lnet/minecraft/world/entity/Entity;D)Z"))
 	private boolean velo$nameTagDistance(net.minecraft.client.renderer.entity.EntityRenderer<?, ?> self, net.minecraft.world.entity.Entity entity,
 			double distanceSq, Operation<Boolean> original) {
-		return !EntityDetailModule.hideNameTag(distanceSq) && original.call(self, entity, distanceSq);
+		return !(EntityDetailModule.hideNameTag(distanceSq) && entity instanceof net.minecraft.world.entity.player.Player)
+				&& original.call(self, entity, distanceSq);
 	}
 }
 *///?} else if >=26.1 {
@@ -46,7 +49,8 @@ public abstract class EntityDetailNameTagMixin {
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;shouldShowName(Lnet/minecraft/world/entity/Entity;D)Z"))
 	private boolean velo$nameTagDistance(net.minecraft.client.renderer.entity.EntityRenderer<?, ?> self, net.minecraft.world.entity.Entity entity,
 			double distanceSq, Operation<Boolean> original) {
-		return !EntityDetailModule.hideNameTag(distanceSq) && original.call(self, entity, distanceSq);
+		return !(EntityDetailModule.hideNameTag(distanceSq) && entity instanceof net.minecraft.world.entity.player.Player)
+				&& original.call(self, entity, distanceSq);
 	}
 }
 *///?} else {

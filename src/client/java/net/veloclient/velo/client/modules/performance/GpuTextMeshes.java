@@ -283,6 +283,7 @@ public final class GpuTextMeshes {
 	private static final java.util.ArrayList<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> TAG_LINES = new java.util.ArrayList<>();
 	private static final java.util.IdentityHashMap<Object, Boolean> TAKEN_TAGS = new java.util.IdentityHashMap<>();
 	private static int tagGroupCounter;
+	private static final boolean TAGS_ON = !"false".equals(System.getProperty("velo.gpuNameTags"));
 	private static long takenTags;
 
 	// NameTagFeatureRenderer.buildGroup, before vanilla: name tags with a mesh are remembered; vanilla still walks every
@@ -291,7 +292,7 @@ public final class GpuTextMeshes {
 		newFrame();
 		int group = tagGroupCounter++;
 		TAKEN_TAGS.clear();
-		if (submits.isEmpty() || !usable()) {
+		if (!TAGS_ON || submits.isEmpty() || !usable()) {
 			return;
 		}
 		try {
