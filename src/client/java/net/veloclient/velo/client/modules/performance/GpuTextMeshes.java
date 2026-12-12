@@ -300,7 +300,7 @@ public final class GpuTextMeshes {
 			for (var t : submits) {
 				// exactly what vanilla's prepareText writes: no shadow, no outline
 				TAG_LINES.add(new net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit(t.pose(), t.x(), t.y(),
-						t.text().getVisualOrderText(), false, t.displayMode(), t.lightCoords(), t.color(), t.backgroundColor(), 0));
+						visualOrder(t.text()), false, t.displayMode(), t.lightCoords(), t.color(), t.backgroundColor(), 0));
 			}
 			TAKEN.clear();
 			java.util.ArrayList<Draw> draws = collect(font, TAG_LINES, TAG_ENTRIES, MAX_TAG_MESHES, TAKEN);
@@ -321,6 +321,34 @@ public final class GpuTextMeshes {
 			TAKEN_TAGS.clear();
 			fail(t);
 		}
+	}
+
+	// A player's name tag component is built anew every frame (Entity.getDisplayName), so its visual order was worked out
+	// again every frame (bidi reorder) and - being a new object each time - never matched a mesh. Equal components (same
+	// content, style and siblings) share one kept sequence per language. Text that changes by itself (obfuscated letters,
+	// Velo+ Name Styles) is never kept.
+	private static final net.minecraft.network.chat.Component[] VO_KEY = new net.minecraft.network.chat.Component[256];
+	private static final net.minecraft.util.FormattedCharSequence[] VO_VAL = new net.minecraft.util.FormattedCharSequence[256];
+	private static Object voLanguage;
+
+	private static net.minecraft.util.FormattedCharSequence visualOrder(net.minecraft.network.chat.Component c) {
+		Object language = net.minecraft.locale.Language.getInstance();
+		if (language != voLanguage) {
+			java.util.Arrays.fill(VO_KEY, null);
+			java.util.Arrays.fill(VO_VAL, null);
+			voLanguage = language;
+		}
+		int slot = c.hashCode() & 255;
+		net.minecraft.network.chat.Component kept = VO_KEY[slot];
+		if (kept == c || kept != null && kept.equals(c)) {
+			return VO_VAL[slot];
+		}
+		net.minecraft.util.FormattedCharSequence seq = c.getVisualOrderText();
+		if (seq.accept((index, style, codePoint) -> !style.isObfuscated() && !net.veloclient.velo.client.namestyle.NameStyles.isMarked(style))) {
+			VO_KEY[slot] = c;
+			VO_VAL[slot] = seq;
+		}
+		return seq;
 	}
 
 	// whether this name tag submit is drawn from a mesh (vanilla writes nothing for it)
