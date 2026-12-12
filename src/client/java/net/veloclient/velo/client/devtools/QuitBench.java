@@ -64,6 +64,11 @@ public final class QuitBench {
 				mc.disconnectFromWorld(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
 				net.veloclient.velo.VeloClient.LOGGER.info("Velo quit bench: disconnectFromWorld returned after {} ms (screen {})",
 						(System.nanoTime() - start[0]) / 1_000_000, mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());
+				// a server quit lands on the server list, not the title screen: report the samples right here
+				done[0] = true;
+				frames.entrySet().stream().sorted((a, b) -> b.getValue()[0] - a.getValue()[0]).limit(60)
+						.forEach(e -> net.veloclient.velo.VeloClient.LOGGER.info("Velo quit bench frame {} x{} of {}", e.getKey(), e.getValue()[0], samples[0]));
+				mc.stop();
 				return;
 			}
 			if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen && mc.level == null) {
