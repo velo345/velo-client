@@ -13,9 +13,11 @@ package net.veloclient.velo.client.modules.performance;
  * ~2 s, so its light follows the world.
  *
  * <p>Block displays with a fixed billboard go through {@link GpuBlockDisplays} (their instance: the pose vanilla wrote,
- * camera-relative each frame from the entity's double-precision position). Text displays with a fixed or vertical
- * billboard go through {@link GpuTextMeshes}: vanilla's submits of one frame (lines, background quad, pose) are recorded,
- * their meshes looked up, and the pose is rebuilt each frame (camera offset, camera yaw for vertical ones). Off with
+ * camera-relative each frame from the entity's double-precision position). Text displays (any billboard) go through
+ * {@link GpuTextMeshes}: vanilla's submits of one frame (lines, background quad, text-local pose) are recorded, their
+ * meshes looked up, and the display's pose is rebuilt each frame like vanilla's (camera offset, billboard, the
+ * transformation at this frame's interpolation progress) - so holograms that bob or spin by transformation updates
+ * stay frozen. Off with
  * {@code -Dvelo.noStaticDisplays=true}, Velo Shaders, Iris, whenever GPU block displays / GPU text are off, and for the
  * session after any exception. 26.2.
  */
@@ -68,7 +70,7 @@ public final class StaticDisplays {
 		int light;
 		// text displays: vanilla's next frame of it is recorded (lines, background, pose), then resolved into GPU text meshes
 		boolean label;
-		boolean vertical;
+		net.minecraft.world.entity.Display.BillboardConstraints billboard;
 		boolean record;
 		boolean bad;
 		int tries;
@@ -80,11 +82,17 @@ public final class StaticDisplays {
 		final float[] bg = new float[5];
 		int bgColor;
 		int bgLight;
-		double recX;
-		double recY;
-		double recZ;
-		float recCamYRot;
-		float recXRot;
+		float yRot;
+		float xRot;
+		// text displays: what is baked into the meshes (the transformation is not - it's taken live every frame)
+		Object text;
+		int lineWidth;
+		byte flags;
+		int bgValue;
+		int opacityValue;
+		int brightness;
+		// the pose submitInner started from (camera offset, billboard, transformation): inner = p0^-1 * text pose
+		final org.joml.Matrix4f p0 = new org.joml.Matrix4f();
 		Object handle;
 		// vanilla's visibility test, kept while frozen: range, culling box, section
 		boolean visReady;
@@ -107,7 +115,7 @@ public final class StaticDisplays {
 	private static int statFrames;
 	private static long lastLog;
 	private static final org.joml.Matrix4f POSE = new org.joml.Matrix4f();
-	private static final org.joml.Matrix4f ROT = new org.joml.Matrix4f();
+	private static float partialTick;
 
 	// LevelExtractor.extractVisibleEntities HEAD
 	public static void beginFrame() {
@@ -116,6 +124,7 @@ public final class StaticDisplays {
 		boolean base = !KILL && !failed && PerformanceBoostModule.turbo && !net.veloclient.velo.client.modules.rendering.VeloShadersModule.active();
 		on = base && GpuBlockDisplays.active();
 		labelsOn = base && GpuTextMeshes.ON && GpuTextMeshes.frozenUsable();
+		partialTick = net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
 		if (PROFILE) {
 			statFrames++;
 			if (now - lastLog > 10_000_000_000L) {
@@ -133,6 +142,9 @@ public final class StaticDisplays {
 				}
 				net.veloclient.velo.VeloClient.LOGGER.info("Velo static displays census (10 s): changed {} block displays, {} text displays; synced data id=updates/displays {}",
 						CHANGED_BLOCKS.size(), CHANGED_LABELS.size(), ids);
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo static displays: text held back by dirty/moved/label/wait/notReady/vanillaDraw/noLines/noMesh/bad/empty {}",
+						java.util.Arrays.toString(WHY));
+				java.util.Arrays.fill(WHY, 0);
 				java.util.Arrays.fill(CHANGES, 0);
 				CHANGED_BLOCKS.clear();
 				CHANGED_LABELS.clear();
@@ -173,18 +185,24 @@ public final class StaticDisplays {
 			// frozen (visReady): only what can change without synced data - its position, riding; any synced data change
 			// marked it dirty (Display.onSyncedDataUpdated). Every refresh frame checks everything again.
 			if (f.dirty || display.getX() != f.x || display.getY() != f.y || display.getZ() != f.z
+					|| display.getYRot() != f.yRot || display.getXRot() != f.xRot
 					|| f.visReady && (display.isPassenger() || display.isVehicle())) {
+				why(block, f.dirty ? 0 : 1);
 				restart(f, display);
 				return VANILLA;
 			}
 			if (!f.visReady) {
-				if (display.renderState() != f.renderState || subState(display) != f.subState) {
+				if (block ? display.renderState() != f.renderState || subState(display) != f.subState
+						: !sameLabel(f, display) || !f.eligible && display.renderState() != f.renderState) {
+					why(block, 2);
 					restart(f, display);
 					return VANILLA;
 				}
-				if (!f.eligible || display.xo != f.x || display.yo != f.y || display.zo != f.z || !holder.velo$settled()
+				// text displays may animate their transformation (drawn live); block displays must have finished
+				if (!f.eligible || display.xo != f.x || display.yo != f.y || display.zo != f.z || block && !holder.velo$settled()
 						|| display.isCurrentlyGlowing() || display.isPassenger() || display.isVehicle() || display.isCustomNameVisible()
 						|| display.getInterpolation().hasActiveInterpolation()) {
+					why(block, 3);
 					f.since = now;
 					f.sinceFrame = frame;
 					return VANILLA;
@@ -201,6 +219,7 @@ public final class StaticDisplays {
 				return VANILLA;
 			}
 			if (block ? f.mesh == null || f.recordedFrame < f.sinceFrame : !labelReady(f)) {
+				why(block, 4);
 				return VANILLA;
 			}
 			if (!f.visReady) {
@@ -218,7 +237,11 @@ public final class StaticDisplays {
 				}
 				return DRAWN;
 			}
-			return drawLabel(f, camX, camY, camZ) ? DRAWN : VANILLA;
+			boolean drawn = drawLabel(f, display, camX, camY, camZ);
+			if (!drawn) {
+				why(block, 5);
+			}
+			return drawn ? DRAWN : VANILLA;
 		} catch (Throwable t) {
 			fail(t);
 			return VANILLA;
@@ -227,6 +250,13 @@ public final class StaticDisplays {
 
 	// renderProfile census: which synced display data changes, on how many displays (animated server decorations)
 	private static final int[] CHANGES = new int[32];
+	private static final int[] WHY = new int[10];
+
+	private static void why(boolean block, int reason) {
+		if (PROFILE && !block) {
+			WHY[reason]++;
+		}
+	}
 	private static final java.util.IdentityHashMap<Object, Boolean> CHANGED_BLOCKS = new java.util.IdentityHashMap<>();
 	private static final java.util.IdentityHashMap<Object, Boolean> CHANGED_LABELS = new java.util.IdentityHashMap<>();
 	// per synced data id: the displays it changed on (how many distinct ones)
@@ -234,8 +264,11 @@ public final class StaticDisplays {
 	private static final java.util.IdentityHashMap<Object, Boolean>[] CHANGED_BY_ID = new java.util.IdentityHashMap[32];
 
 	// Display.onSyncedDataUpdated: something the server sent changed - back to vanilla's path at the next frame.
-	public static void changed(Object frozen, Object display, int id) {
-		if (frozen instanceof Frozen f) {
+	public static void changed(Object frozen, Object display, int id, Object value) {
+		// a text display's transformation and its interpolation (ids 8-14) are taken live every frame - not a change. Nor is
+		// a value sent again unchanged: hologram plugins re-send a display's whole data with every animation step
+		// (the client calls onSyncedDataUpdated for each received value, equal or not)
+		if (frozen instanceof Frozen f && !(f.label && (id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID || sameValue(f, id, value)))) {
 			f.dirty = true;
 		}
 		if (PROFILE && f(display)) {
@@ -247,6 +280,29 @@ public final class StaticDisplays {
 			CHANGED_BY_ID[slot].put(display, Boolean.TRUE);
 			(display instanceof net.minecraft.world.entity.Display.TextDisplay ? CHANGED_LABELS : CHANGED_BLOCKS).put(display, Boolean.TRUE);
 		}
+	}
+
+	// Display's synced data ids 8 (interpolation start) .. 14 (right rotation): Entity defines 0-7
+	private static final int TRANSFORM_FIRST_ID = 8;
+	private static final int TRANSFORM_LAST_ID = 14;
+
+	// TextDisplay's synced data: 23 text, 24 line width, 25 background, 27 flags
+	private static boolean sameValue(Frozen f, int id, Object value) {
+		return switch (id) {
+			case 23 -> value != null && value.equals(f.text);
+			case 24 -> value instanceof Integer i && i == f.lineWidth;
+			case 25 -> value instanceof Integer i && i == f.bgValue;
+			case 27 -> value instanceof Byte b && b == f.flags;
+			default -> false;
+		};
+	}
+
+	private static boolean sameLabel(Frozen f, net.minecraft.world.entity.Display display) {
+		var text = ((net.minecraft.world.entity.Display.TextDisplay) display).textRenderState();
+		var state = display.renderState();
+		return text != null && state != null && java.util.Objects.equals(text.text(), f.text) && text.lineWidth() == f.lineWidth && text.flags() == f.flags
+				&& text.backgroundColor().get(1f) == f.bgValue && text.textOpacity().get(1f) == f.opacityValue
+				&& state.brightnessOverride() == f.brightness && state.billboardConstraints() == f.billboard;
 	}
 
 	private static boolean f(Object display) {
@@ -274,10 +330,25 @@ public final class StaticDisplays {
 		f.visReady = false;
 		f.dirty = false;
 		f.label = !(display instanceof net.minecraft.world.entity.Display.BlockDisplay);
+		f.yRot = display.getYRot();
+		f.xRot = display.getXRot();
 		var billboard = state == null ? null : state.billboardConstraints();
-		f.vertical = billboard == net.minecraft.world.entity.Display.BillboardConstraints.VERTICAL;
+		if (f.label && state != null) {
+			var text = ((net.minecraft.world.entity.Display.TextDisplay) display).textRenderState();
+			if (text == null) {
+				state = null;
+			} else {
+				f.text = text.text();
+				f.lineWidth = text.lineWidth();
+				f.flags = text.flags();
+				f.bgValue = text.backgroundColor().get(1f);
+				f.opacityValue = text.textOpacity().get(1f);
+				f.brightness = state.brightnessOverride();
+			}
+		}
+		f.billboard = billboard;
 		f.eligible = state != null && state.shadowRadius().get(1f) <= 0f
-				&& (billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED || f.label && f.vertical);
+				&& (billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED || f.label && billboard != null);
 	}
 
 	// The vanilla visibility test's inputs, while nothing changes (re-taken on every refresh frame).
@@ -317,11 +388,13 @@ public final class StaticDisplays {
 	private static boolean labelReady(Frozen f) {
 		if (f.lines == null || f.recordedFrame < f.sinceFrame) {
 			f.record = true;
+			why(false, 6);
 			return false;
 		}
 		if (f.handle == null) {
 			f.handle = GpuTextMeshes.resolve(f.lines, f.bgType, f.bg, f.bgColor, f.bgLight);
 			if (f.handle == null) {
+				why(false, 7);
 				// its lines get their mesh once vanilla drew them two frames in a row; text that never gets one stays vanilla's
 				if (++f.tries > 40) {
 					f.eligible = false;
@@ -333,18 +406,27 @@ public final class StaticDisplays {
 		return true;
 	}
 
-	private static boolean drawLabel(Frozen f, double camX, double camY, double camZ) {
-		org.joml.Matrix4f pose = POSE;
-		if (f.vertical) {
-			float camYRot = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera().yRot();
-			pose.translation((float) (f.x - camX), (float) (f.y - camY), (float) (f.z - camZ))
-					.rotateYXZ((float) (-Math.PI / 180.0) * (camYRot - 180f), (float) (Math.PI / 180.0) * f.recXRot, 0f).mul(f.inner);
-		} else {
-			pose.set(f.inner);
-			pose.m30(pose.m30() + (float) (f.x - camX));
-			pose.m31(pose.m31() + (float) (f.y - camY));
-			pose.m32(pose.m32() + (float) (f.z - camZ));
+	// vanilla's pose for the display this frame (DisplayRenderer.submit): camera offset, billboard, the transformation at
+	// this frame's interpolation progress - then the recorded text-local part
+	private static boolean drawLabel(Frozen f, net.minecraft.world.entity.Display display, double camX, double camY, double camZ) {
+		var state = display.renderState();
+		if (state == null) {
+			return false;
 		}
+		float progress = display.calculateInterpolationProgress(partialTick);
+		var transformation = state.transformation().get(progress);
+		// DisplayRenderer.calculateOrientation: a billboard follows the camera's yaw (- 180) and / or pitch (negated)
+		var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
+		var billboard = f.billboard;
+		boolean followYaw = billboard == net.minecraft.world.entity.Display.BillboardConstraints.VERTICAL
+				|| billboard == net.minecraft.world.entity.Display.BillboardConstraints.CENTER;
+		boolean followPitch = billboard == net.minecraft.world.entity.Display.BillboardConstraints.HORIZONTAL
+				|| billboard == net.minecraft.world.entity.Display.BillboardConstraints.CENTER;
+		float yRot = followYaw ? camera.yRot() - 180f : display.getYRot(partialTick);
+		float xRot = followPitch ? -camera.xRot() : display.getXRot(partialTick);
+		org.joml.Matrix4f pose = POSE.translation((float) (f.x - camX), (float) (f.y - camY), (float) (f.z - camZ))
+				.rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
+				.mul(transformation.getMatrix()).mul(f.inner);
 		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
 			f.handle = null;
 			f.record = true;
@@ -386,17 +468,12 @@ public final class StaticDisplays {
 	private static Frozen current;
 	private static final com.mojang.blaze3d.vertex.PoseStack.Pose IDENTITY_POSE = new com.mojang.blaze3d.vertex.PoseStack().last();
 
-	public static void labelBegin(Object frozen, net.minecraft.client.renderer.entity.state.DisplayEntityRenderState state) {
+	public static void labelBegin(Object frozen, org.joml.Matrix4f pose) {
 		current = null;
 		if (!(frozen instanceof Frozen f) || !f.record || !labelsOn) {
 			return;
 		}
-		var cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera().position();
-		f.recX = state.x - cam.x;
-		f.recY = state.y - cam.y;
-		f.recZ = state.z - cam.z;
-		f.recCamYRot = state.cameraYRot;
-		f.recXRot = state.entityXRot;
+		f.p0.set(pose);
 		if (f.lineList == null) {
 			f.lineList = new java.util.ArrayList<>(4);
 		}
@@ -462,23 +539,23 @@ public final class StaticDisplays {
 		}
 		f.record = false;
 		if (f.textPose == null) {
+			why(false, 9);
 			f.lines = null; // nothing drawn this frame (empty text): stays vanilla's
 			f.eligible = false;
 			return;
 		}
 		if (f.bad) {
+			why(false, 8);
 			f.lines = null;
 			f.eligible = false;
 			return;
 		}
-		// the pose without the camera offset (and, for a vertical billboard, without the camera's yaw)
-		var inner = f.inner.set(f.textPose);
-		inner.m30(inner.m30() - (float) f.recX);
-		inner.m31(inner.m31() - (float) f.recY);
-		inner.m32(inner.m32() - (float) f.recZ);
-		if (f.vertical) {
-			ROT.rotationYXZ((float) (-Math.PI / 180.0) * (f.recCamYRot - 180f), (float) (Math.PI / 180.0) * f.recXRot, 0f).invert();
-			inner.set(new org.joml.Matrix4f(ROT).mul(inner));
+		// the text-local part of the pose (rotate, scale, line offsets): what follows the display's own pose
+		var inner = f.inner.set(f.p0).invert().mul(f.textPose);
+		if (!inner.isFinite()) {
+			f.lines = null;
+			f.eligible = false; // a transformation that scales to zero: nothing to undo
+			return;
 		}
 		f.lines = f.lineList.toArray();
 		f.handle = null;

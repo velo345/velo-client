@@ -31,7 +31,7 @@ public abstract class TurboStaticLabelMixin {
 	private void velo$recordBegin(net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState state, com.mojang.blaze3d.vertex.PoseStack poseStack,
 			net.minecraft.client.renderer.SubmitNodeCollector collector, int lightCoords, float progress, CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBegin(
-				((net.veloclient.velo.client.modules.performance.StaticDisplays.Slot) state).velo$frozen(), state);
+				((net.veloclient.velo.client.modules.performance.StaticDisplays.Slot) state).velo$frozen(), poseStack.last().pose());
 	}
 
 	@Inject(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V",

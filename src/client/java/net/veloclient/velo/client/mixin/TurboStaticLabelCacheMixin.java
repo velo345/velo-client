@@ -40,7 +40,7 @@ public abstract class TurboStaticLabelCacheMixin {
 	private void velo$restoreLines(boolean shouldInterpolate, float progress, CallbackInfo ci) {
 		var old = velo$keptState;
 		var now = textRenderState;
-		if (velo$keptCache != null && old != null && now != null && old.text() == now.text() && old.lineWidth() == now.lineWidth()
+		if (velo$keptCache != null && old != null && now != null && java.util.Objects.equals(old.text(), now.text()) && old.lineWidth() == now.lineWidth()
 				&& net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo) {
 			clientDisplayCache = velo$keptCache;
 		}
