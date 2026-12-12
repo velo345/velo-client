@@ -78,32 +78,36 @@ So the remaining gap is the displays. What still costs time:
 
 ## Update 12:10 – real LuckySMP spawn vs. wilderness
 
-**Fair baseline measured:** same server, same Tester profile, `/rtp` into the wilderness: **3086 FPS (0.32 ms/frame)**. Spawn: **~970 FPS (1.03 ms/frame)**.
+**Fair baseline measured:** same server and Tester profile, `/rtp` into the wilderness: **3086 FPS (0.32 ms/frame)**. Spawn: **~970 FPS (1.03 ms/frame)**.
 
-90% of the wilderness would be ≤ 0.36 ms, so the whole spawn (~40 players, ~460 displays) could cost only 0.04 ms. That's not reachable with optimisations that don't change the look. Where the 0.71 ms come from (JFR, µs per frame, spawn minus wilderness):
+90% of the wilderness means ≤ 0.36 ms per frame. The whole spawn (~40 players, ~460 displays) could then cost only 0.04 ms. Look-neutral optimisations cannot get there.
+
+**Where the 0.71 ms go** (JFR, µs per frame, spawn minus wilderness):
 
 | What | µs/frame | Lever |
 |---|---|---|
-| Draw (solid + translucent, GPU passes) | ~140 | mainly players/cosmetics |
+| Draw (solid + translucent GPU passes) | ~140 | mostly players and cosmetics |
 | Player extract (render states, skins) | ~103 | vanilla |
 | Player submit (model, layers, Velo/Essential cosmetics) | ~104 | LOD only |
-| Name tags + texts (prepare) | ~96 | name tag GPU mesh (new idea) |
-| Displays (check + visibility, incl. vanilla culling of all entities) | ~95 | done/ongoing |
-| Model/item prepare, shadows | ~73 | GPU meshes already active |
+| Name tags + texts (prepare) | ~96 | name tag GPU meshes (new idea) |
+| Displays (checks + visibility, incl. vanilla culling of all entities) | ~95 | done / ongoing |
+| Model/item prepare, shadows | ~73 | GPU meshes already on |
 | HUD (Gnetum) | ~32 | third-party mod |
 
 **Done (26.2, look-neutral):**
-- **Glowing outlines on the GPU:** glowing items (NPCs on hover, glowing players' items) are no longer re-written on the CPU every frame. On the spawn that was 3.1% of the frame, more than the items themselves. Pixel test: red/white outlines identical.
+- **Glowing outlines on the GPU.** Glowing items (NPCs you look at, glowing players' items) are no longer re-written on the CPU every frame.
+  - On the spawn that was 3.1% of the frame, more than the items themselves.
+  - Pixel test: red and white outlines are identical on vs off.
 - **Displays:**
   - Text that changes now and then (counters, "Online: 123") freezes after 150 ms instead of 2 s.
-  - Unsettled displays only compare when vanilla rebuilds the state.
-  - Equal resent text is compared by identity.
-  - FIXED/CENTER label matrices are computed once.
-  - Frustum test with early-out.
+  - Unsettled displays only compare when vanilla rebuilds their state.
+  - Re-sent equal text is compared by identity.
+  - FIXED and CENTER label matrices are computed once.
+  - The frustum test exits early.
 
-**Replica (no players), animated:** ~1550 vs empty world ~1760–1780 → **~87–88%** (static ~90–91%). The last micro-optimisations are within measurement noise (±1.4%).
+**Replica (no players), animated:** ~1550 vs empty world ~1760–1780 FPS, so **~87–88%**. The static replica is at ~90–91%. The last micro-optimisations are within measurement noise (±1.4%).
 
-**Open – needs a decision (visibly changes things, so new ideas):**
-1. **Players/cosmetics LOD from ~24–32 blocks** (simpler animation/fewer layers): biggest lever, ~200 µs at the spawn.
-2. **Name tags as GPU meshes** (look-neutral, but a new system): ~40–50 µs.
-3. **Hard 90% of the wilderness** only with 1 + 2 and more. Alternatively a ms budget as the target.
+**Open, needs your decision** (these change how things look, or are new systems):
+1. **LOD for players and cosmetics beyond ~24–32 blocks** (simpler animation, fewer layers). Biggest lever, ~200 µs at the spawn.
+2. **Name tags as GPU meshes.** Look-neutral but a new system, ~40–50 µs.
+3. **A hard 90% of the wilderness** needs 1 + 2 and more. Alternative: a millisecond budget as the target.
