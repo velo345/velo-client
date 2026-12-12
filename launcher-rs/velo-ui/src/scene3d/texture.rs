@@ -16,6 +16,11 @@ pub struct Level {
 impl Texture {
     /// `pixels` are straight (non-premultiplied) `0xAARRGGBB` like `Image.getPixelReader().getArgb`.
     pub fn from_argb(w: usize, h: usize, pixels: &[u32]) -> Arc<Texture> {
+        // an image with no size (a model whose texture has not loaded yet) or fewer pixels than it says: one transparent
+        // pixel - the mip chain below divides by the size and panicked on 0 (BUG-181, BUG-184)
+        if w == 0 || h == 0 || pixels.len() < w * h {
+            return Arc::new(Texture { levels: vec![Level { w: 1, h: 1, px: vec![[0, 0, 0, 0]] }] });
+        }
         let px: Vec<[u8; 4]> = pixels
             .iter()
             .map(|&p| {

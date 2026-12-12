@@ -52,6 +52,7 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 	private static PostEffectProcessor processor;
 	private static NativeImageBackedTexture texture;
 	private static volatile boolean broken;
+	private static boolean warnedNoProcessor;
 
 	// Defaults are a subtle effect (1.6.3: the old 100% / 45% trail / 60% zoom were far too strong for most players).
 	private double strength = 0.5;
@@ -187,6 +188,10 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 			processor = load(client, EFFECT);
 			//?}
 			if (processor == null) {
+				if (!warnedNoProcessor) {
+					warnedNoProcessor = true;
+					VeloClient.LOGGER.warn("Motion Blur: its post effect could not be loaded (a shader failed or a resource pack replaces it) - no blur until it loads");
+				}
 				return;
 			}
 			//? if <26.1 {
