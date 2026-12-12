@@ -430,6 +430,7 @@ public final class StaticDisplays {
 		long frame = -1;
 		int frustum; // FrustumIntersection: INSIDE -2, INTERSECT -1, else outside
 		boolean section;
+		boolean sodium; // with Sodium: false when all sections the members' boxes touch are hidden this frame
 	}
 
 	private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Group> GROUPS = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
@@ -448,7 +449,7 @@ public final class StaticDisplays {
 			g.outsideBuild = f.outsideBuild;
 			GROUPS.put(key, g);
 		}
-		if (f.box != null && f.culled) {
+		if (f.box != null) {
 			// whole blocks around the box: larger is safe (outside stays outside, inside stays inside)
 			g.minX = Math.min(g.minX, net.minecraft.util.Mth.floor(f.box.minX) - 1);
 			g.minY = Math.min(g.minY, net.minecraft.util.Mth.floor(f.box.minY) - 1);
@@ -469,6 +470,8 @@ public final class StaticDisplays {
 			g.frustum = g.minX > g.maxX ? FRUSTUM_INTERSECT
 					: frustum.cubeInFrustum(new net.minecraft.world.level.levelgen.structure.BoundingBox(g.minX, g.minY, g.minZ, g.maxX, g.maxY, g.maxZ));
 			g.section = g.outsideBuild || net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiledAndVisible(member.blockPos);
+			g.sodium = g.frustum >= 0 || g.minX > g.maxX || !DisplayCulling.SODIUM
+					|| SodiumVisibility.boxVisible(g.minX, g.minY, g.minZ, g.maxX, g.maxY, g.maxZ);
 		}
 		return g;
 	}
@@ -487,14 +490,15 @@ public final class StaticDisplays {
 			return false;
 		}
 		if (f.box != null) {
-			if (f.culled) {
-				// the members' boxes together: all outside, all inside - or each one on its own
-				if (g.frustum >= 0) {
-					return false;
-				}
-				return g.frustum == FRUSTUM_INSIDE || frustum.isVisible(f.box);
+			// the members' boxes together: all outside, all inside - or each one on its own
+			if (g.frustum >= 0 || !g.sodium) {
+				return false;
 			}
-			return DisplayCulling.boxVisible(f.box, frustum);
+			if (g.frustum != FRUSTUM_INSIDE && !frustum.isVisible(f.box)) {
+				return false;
+			}
+			// Velo display culling's box (no culling size): Sodium's hidden sections too
+			return f.culled || !DisplayCulling.SODIUM || SodiumVisibility.boxVisible(f.box.minX, f.box.minY, f.box.minZ, f.box.maxX, f.box.maxY, f.box.maxZ);
 		}
 		return true;
 	}

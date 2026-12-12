@@ -17,7 +17,7 @@ package net.veloclient.velo.client.modules.performance;
 public final class DisplayCulling {
 
 	public static final boolean ON = !"false".equals(System.getProperty("velo.displayCull"));
-	private static final boolean SODIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium");
+	static final boolean SODIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium");
 	/** Profiling counters. */
 	public static int tested;
 	public static int culled;
