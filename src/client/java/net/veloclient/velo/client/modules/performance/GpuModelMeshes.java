@@ -979,6 +979,7 @@ public final class GpuModelMeshes {
 	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
 	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
 	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean PROFILE_SORT = Boolean.getBoolean("velo.renderProfile");
 	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
 	private static Mesh[] warmMesh = new Mesh[64];
 	private static Mesh[] warmMeshPrev = new Mesh[64];
@@ -991,9 +992,33 @@ public final class GpuModelMeshes {
 	private static int warmN;
 	private static int warmNPrev;
 	private static int warmUsed;
+	// Camera-local reuse (same idea as the held meshes' sort reuse): an instance whose part matrices are still within a
+	// tolerance of the ones its order was last really sorted for keeps that order - no distances, no sort. The reference
+	// snapshot is carried forward unchanged while reused, so drift can never add up. -Dvelo.noSortReuse=true turns it off.
+	private static final boolean REUSE_SORT = !Boolean.getBoolean("velo.noSortReuse");
+	private static final float REUSE_TRANS = 0.002f;
+	private static final float REUSE_TRANS_RATIO = 0.03f;
+	private static final float REUSE_ROT = 0.03f;
+	private static float[] warmParts = new float[8192];
+	private static float[] warmPartsPrev = new float[8192];
+	private static int[] warmPAt = new int[64];
+	private static int[] warmPAtPrev = new int[64];
+	private static int warmPartsUsed;
+	public static int statSortReused;
+	public static int statSorted;
+	public static int statNoBest, statBig, statRot, statTrans;
 
 	// this frame's sorted instances become the next frame's starting orders
+	// the sorted instances of every flush of a frame are kept together: a frame can flush several times (one per feature
+	// phase), and the next frame's instance is then found whichever phase it was in
+	private static int warmFrame = -2;
+
 	private static void warmBegin() {
+		int realFrame = net.veloclient.velo.client.util.PosePool.frame();
+		if (realFrame >= 0 && realFrame == warmFrame) {
+			return;
+		}
+		warmFrame = realFrame;
 		Mesh[] mm = warmMeshPrev;
 		warmMeshPrev = warmMesh;
 		warmMesh = mm;
@@ -1007,6 +1032,13 @@ public final class GpuModelMeshes {
 		int[] oo = warmOrdersPrev;
 		warmOrdersPrev = warmOrders;
 		warmOrders = oo;
+		float[] pp = warmPartsPrev;
+		warmPartsPrev = warmParts;
+		warmParts = pp;
+		int[] pa = warmPAtPrev;
+		warmPAtPrev = warmPAt;
+		warmPAt = pa;
+		warmPartsUsed = 0;
 		warmNPrev = warmN;
 		warmN = 0;
 		warmUsed = 0;
@@ -1022,6 +1054,7 @@ public final class GpuModelMeshes {
 		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
 		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
 		int from = -1;
+		int bestJ = -1;
 		if (warm) {
 			float best = Float.MAX_VALUE;
 			for (int j = 0; j < warmNPrev; j++) {
@@ -1030,12 +1063,51 @@ public final class GpuModelMeshes {
 					if (dd < best) {
 						best = dd;
 						from = warmAtPrev[j];
+						bestJ = j;
 					}
 				}
 			}
 		}
 		float[] p = data;
-		for (int i = 0; i < q; i++) {
+		int pc = m.partCount;
+		boolean reused = false;
+		if (PROFILE_SORT) {
+			if (q > 256) {
+				statBig++;
+			} else if (bestJ < 0) {
+				statNoBest++;
+			}
+		}
+		if (bestJ >= 0 && REUSE_SORT && pc > 0) {
+			int sa = warmPAtPrev[bestJ];
+			float tolT = Math.max(REUSE_TRANS, REUSE_TRANS_RATIO * (float) Math.sqrt(dist));
+			float[] ref = warmPartsPrev;
+			reused = true;
+			scan:
+			for (int part = 0; part < pc; part++) {
+				int o = partsAt + part * 12;
+				int r = sa + part * 12;
+				for (int k = 0; k < 12; k++) {
+					float lim = (k & 3) == 3 ? tolT : REUSE_ROT;
+					float d = p[o + k] - ref[r + k];
+					if (!(d <= lim && d >= -lim)) {
+						if (PROFILE_SORT) {
+							if ((k & 3) == 3) {
+								statTrans++;
+							} else {
+								statRot++;
+							}
+						}
+						reused = false;
+						break scan;
+					}
+				}
+			}
+		}
+		if (reused) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
+		for (int i = 0; i < q && !reused; i++) {
 			int o = partsAt + m.quadPart[i] * 12;
 			float x = m.centres[i * 3], y = m.centres[i * 3 + 1], z = m.centres[i * 3 + 2];
 			float wx = p[o] * x + p[o + 1] * y + p[o + 2] * z + p[o + 3];
@@ -1044,17 +1116,40 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
-		if (from >= 0) {
-			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		if (!reused) {
+			if (from >= 0) {
+				System.arraycopy(warmOrdersPrev, from, order, 0, q);
+			}
+			radixSort(q);
 		}
-		radixSort(q);
+		if (PROFILE_SORT) {
+			if (reused) {
+				statSortReused++;
+			} else {
+				statSorted++;
+			}
+			if (((statSortReused + statSorted) & 0x3FFF) == 0) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo model sort reuse: {} reused, {} sorted (>256 quads {}, no previous {}, moved {} / turned {})", statSortReused, statSorted, statBig, statNoBest, statTrans, statRot);
+			}
+		}
 		if (warm) {
 			if (warmN == warmMesh.length) {
 				int n = warmN * 2;
 				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
 				warmDist = java.util.Arrays.copyOf(warmDist, n);
 				warmAt = java.util.Arrays.copyOf(warmAt, n);
+				warmPAt = java.util.Arrays.copyOf(warmPAt, n);
 			}
+			if (warmPartsUsed + 12 * pc > warmParts.length) {
+				warmParts = java.util.Arrays.copyOf(warmParts, Math.max(warmParts.length * 2, warmPartsUsed + 12 * pc));
+			}
+			warmPAt[warmN] = warmPartsUsed;
+			if (reused) {
+				System.arraycopy(warmPartsPrev, warmPAtPrev[bestJ], warmParts, warmPartsUsed, 12 * pc);
+			} else {
+				System.arraycopy(p, partsAt, warmParts, warmPartsUsed, 12 * pc);
+			}
+			warmPartsUsed += 12 * pc;
 			if (warmUsed + q > warmOrders.length) {
 				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
 			}
@@ -2242,6 +2337,7 @@ public final class GpuModelMeshes {
 	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
 	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
 	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean PROFILE_SORT = Boolean.getBoolean("velo.renderProfile");
 	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
 	private static Mesh[] warmMesh = new Mesh[64];
 	private static Mesh[] warmMeshPrev = new Mesh[64];
@@ -2254,9 +2350,33 @@ public final class GpuModelMeshes {
 	private static int warmN;
 	private static int warmNPrev;
 	private static int warmUsed;
+	// Camera-local reuse (same idea as the held meshes' sort reuse): an instance whose part matrices are still within a
+	// tolerance of the ones its order was last really sorted for keeps that order - no distances, no sort. The reference
+	// snapshot is carried forward unchanged while reused, so drift can never add up. -Dvelo.noSortReuse=true turns it off.
+	private static final boolean REUSE_SORT = !Boolean.getBoolean("velo.noSortReuse");
+	private static final float REUSE_TRANS = 0.002f;
+	private static final float REUSE_TRANS_RATIO = 0.03f;
+	private static final float REUSE_ROT = 0.03f;
+	private static float[] warmParts = new float[8192];
+	private static float[] warmPartsPrev = new float[8192];
+	private static int[] warmPAt = new int[64];
+	private static int[] warmPAtPrev = new int[64];
+	private static int warmPartsUsed;
+	public static int statSortReused;
+	public static int statSorted;
+	public static int statNoBest, statBig, statRot, statTrans;
 
 	// this frame's sorted instances become the next frame's starting orders
+	// the sorted instances of every flush of a frame are kept together: a frame can flush several times (one per feature
+	// phase), and the next frame's instance is then found whichever phase it was in
+	private static int warmFrame = -2;
+
 	private static void warmBegin() {
+		int realFrame = net.veloclient.velo.client.util.PosePool.frame();
+		if (realFrame >= 0 && realFrame == warmFrame) {
+			return;
+		}
+		warmFrame = realFrame;
 		Mesh[] mm = warmMeshPrev;
 		warmMeshPrev = warmMesh;
 		warmMesh = mm;
@@ -2270,6 +2390,13 @@ public final class GpuModelMeshes {
 		int[] oo = warmOrdersPrev;
 		warmOrdersPrev = warmOrders;
 		warmOrders = oo;
+		float[] pp = warmPartsPrev;
+		warmPartsPrev = warmParts;
+		warmParts = pp;
+		int[] pa = warmPAtPrev;
+		warmPAtPrev = warmPAt;
+		warmPAt = pa;
+		warmPartsUsed = 0;
 		warmNPrev = warmN;
 		warmN = 0;
 		warmUsed = 0;
@@ -2285,6 +2412,7 @@ public final class GpuModelMeshes {
 		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
 		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
 		int from = -1;
+		int bestJ = -1;
 		if (warm) {
 			float best = Float.MAX_VALUE;
 			for (int j = 0; j < warmNPrev; j++) {
@@ -2293,12 +2421,51 @@ public final class GpuModelMeshes {
 					if (dd < best) {
 						best = dd;
 						from = warmAtPrev[j];
+						bestJ = j;
 					}
 				}
 			}
 		}
 		float[] p = data;
-		for (int i = 0; i < q; i++) {
+		int pc = m.partCount;
+		boolean reused = false;
+		if (PROFILE_SORT) {
+			if (q > 256) {
+				statBig++;
+			} else if (bestJ < 0) {
+				statNoBest++;
+			}
+		}
+		if (bestJ >= 0 && REUSE_SORT && pc > 0) {
+			int sa = warmPAtPrev[bestJ];
+			float tolT = Math.max(REUSE_TRANS, REUSE_TRANS_RATIO * (float) Math.sqrt(dist));
+			float[] ref = warmPartsPrev;
+			reused = true;
+			scan:
+			for (int part = 0; part < pc; part++) {
+				int o = partsAt + part * 12;
+				int r = sa + part * 12;
+				for (int k = 0; k < 12; k++) {
+					float lim = (k & 3) == 3 ? tolT : REUSE_ROT;
+					float d = p[o + k] - ref[r + k];
+					if (!(d <= lim && d >= -lim)) {
+						if (PROFILE_SORT) {
+							if ((k & 3) == 3) {
+								statTrans++;
+							} else {
+								statRot++;
+							}
+						}
+						reused = false;
+						break scan;
+					}
+				}
+			}
+		}
+		if (reused) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
+		for (int i = 0; i < q && !reused; i++) {
 			int o = partsAt + m.quadPart[i] * 12;
 			float x = m.centres[i * 3], y = m.centres[i * 3 + 1], z = m.centres[i * 3 + 2];
 			float wx = p[o] * x + p[o + 1] * y + p[o + 2] * z + p[o + 3];
@@ -2307,17 +2474,40 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
-		if (from >= 0) {
-			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		if (!reused) {
+			if (from >= 0) {
+				System.arraycopy(warmOrdersPrev, from, order, 0, q);
+			}
+			radixSort(q);
 		}
-		radixSort(q);
+		if (PROFILE_SORT) {
+			if (reused) {
+				statSortReused++;
+			} else {
+				statSorted++;
+			}
+			if (((statSortReused + statSorted) & 0x3FFF) == 0) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo model sort reuse: {} reused, {} sorted (>256 quads {}, no previous {}, moved {} / turned {})", statSortReused, statSorted, statBig, statNoBest, statTrans, statRot);
+			}
+		}
 		if (warm) {
 			if (warmN == warmMesh.length) {
 				int n = warmN * 2;
 				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
 				warmDist = java.util.Arrays.copyOf(warmDist, n);
 				warmAt = java.util.Arrays.copyOf(warmAt, n);
+				warmPAt = java.util.Arrays.copyOf(warmPAt, n);
 			}
+			if (warmPartsUsed + 12 * pc > warmParts.length) {
+				warmParts = java.util.Arrays.copyOf(warmParts, Math.max(warmParts.length * 2, warmPartsUsed + 12 * pc));
+			}
+			warmPAt[warmN] = warmPartsUsed;
+			if (reused) {
+				System.arraycopy(warmPartsPrev, warmPAtPrev[bestJ], warmParts, warmPartsUsed, 12 * pc);
+			} else {
+				System.arraycopy(p, partsAt, warmParts, warmPartsUsed, 12 * pc);
+			}
+			warmPartsUsed += 12 * pc;
 			if (warmUsed + q > warmOrders.length) {
 				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
 			}
@@ -3355,6 +3545,7 @@ public final class GpuModelMeshes {
 	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
 	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
 	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean PROFILE_SORT = Boolean.getBoolean("velo.renderProfile");
 	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
 	private static Mesh[] warmMesh = new Mesh[64];
 	private static Mesh[] warmMeshPrev = new Mesh[64];
@@ -3367,9 +3558,33 @@ public final class GpuModelMeshes {
 	private static int warmN;
 	private static int warmNPrev;
 	private static int warmUsed;
+	// Camera-local reuse (same idea as the held meshes' sort reuse): an instance whose part matrices are still within a
+	// tolerance of the ones its order was last really sorted for keeps that order - no distances, no sort. The reference
+	// snapshot is carried forward unchanged while reused, so drift can never add up. -Dvelo.noSortReuse=true turns it off.
+	private static final boolean REUSE_SORT = !Boolean.getBoolean("velo.noSortReuse");
+	private static final float REUSE_TRANS = 0.002f;
+	private static final float REUSE_TRANS_RATIO = 0.03f;
+	private static final float REUSE_ROT = 0.03f;
+	private static float[] warmParts = new float[8192];
+	private static float[] warmPartsPrev = new float[8192];
+	private static int[] warmPAt = new int[64];
+	private static int[] warmPAtPrev = new int[64];
+	private static int warmPartsUsed;
+	public static int statSortReused;
+	public static int statSorted;
+	public static int statNoBest, statBig, statRot, statTrans;
 
 	// this frame's sorted instances become the next frame's starting orders
+	// the sorted instances of every flush of a frame are kept together: a frame can flush several times (one per feature
+	// phase), and the next frame's instance is then found whichever phase it was in
+	private static int warmFrame = -2;
+
 	private static void warmBegin() {
+		int realFrame = net.veloclient.velo.client.util.PosePool.frame();
+		if (realFrame >= 0 && realFrame == warmFrame) {
+			return;
+		}
+		warmFrame = realFrame;
 		Mesh[] mm = warmMeshPrev;
 		warmMeshPrev = warmMesh;
 		warmMesh = mm;
@@ -3383,6 +3598,13 @@ public final class GpuModelMeshes {
 		int[] oo = warmOrdersPrev;
 		warmOrdersPrev = warmOrders;
 		warmOrders = oo;
+		float[] pp = warmPartsPrev;
+		warmPartsPrev = warmParts;
+		warmParts = pp;
+		int[] pa = warmPAtPrev;
+		warmPAtPrev = warmPAt;
+		warmPAt = pa;
+		warmPartsUsed = 0;
 		warmNPrev = warmN;
 		warmN = 0;
 		warmUsed = 0;
@@ -3398,6 +3620,7 @@ public final class GpuModelMeshes {
 		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
 		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
 		int from = -1;
+		int bestJ = -1;
 		if (warm) {
 			float best = Float.MAX_VALUE;
 			for (int j = 0; j < warmNPrev; j++) {
@@ -3406,12 +3629,51 @@ public final class GpuModelMeshes {
 					if (dd < best) {
 						best = dd;
 						from = warmAtPrev[j];
+						bestJ = j;
 					}
 				}
 			}
 		}
 		float[] p = data;
-		for (int i = 0; i < q; i++) {
+		int pc = m.partCount;
+		boolean reused = false;
+		if (PROFILE_SORT) {
+			if (q > 256) {
+				statBig++;
+			} else if (bestJ < 0) {
+				statNoBest++;
+			}
+		}
+		if (bestJ >= 0 && REUSE_SORT && pc > 0) {
+			int sa = warmPAtPrev[bestJ];
+			float tolT = Math.max(REUSE_TRANS, REUSE_TRANS_RATIO * (float) Math.sqrt(dist));
+			float[] ref = warmPartsPrev;
+			reused = true;
+			scan:
+			for (int part = 0; part < pc; part++) {
+				int o = partsAt + part * 12;
+				int r = sa + part * 12;
+				for (int k = 0; k < 12; k++) {
+					float lim = (k & 3) == 3 ? tolT : REUSE_ROT;
+					float d = p[o + k] - ref[r + k];
+					if (!(d <= lim && d >= -lim)) {
+						if (PROFILE_SORT) {
+							if ((k & 3) == 3) {
+								statTrans++;
+							} else {
+								statRot++;
+							}
+						}
+						reused = false;
+						break scan;
+					}
+				}
+			}
+		}
+		if (reused) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
+		for (int i = 0; i < q && !reused; i++) {
 			int o = partsAt + m.quadPart[i] * 12;
 			float x = m.centres[i * 3], y = m.centres[i * 3 + 1], z = m.centres[i * 3 + 2];
 			float wx = p[o] * x + p[o + 1] * y + p[o + 2] * z + p[o + 3];
@@ -3420,17 +3682,40 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
-		if (from >= 0) {
-			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		if (!reused) {
+			if (from >= 0) {
+				System.arraycopy(warmOrdersPrev, from, order, 0, q);
+			}
+			radixSort(q);
 		}
-		radixSort(q);
+		if (PROFILE_SORT) {
+			if (reused) {
+				statSortReused++;
+			} else {
+				statSorted++;
+			}
+			if (((statSortReused + statSorted) & 0x3FFF) == 0) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo model sort reuse: {} reused, {} sorted (>256 quads {}, no previous {}, moved {} / turned {})", statSortReused, statSorted, statBig, statNoBest, statTrans, statRot);
+			}
+		}
 		if (warm) {
 			if (warmN == warmMesh.length) {
 				int n = warmN * 2;
 				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
 				warmDist = java.util.Arrays.copyOf(warmDist, n);
 				warmAt = java.util.Arrays.copyOf(warmAt, n);
+				warmPAt = java.util.Arrays.copyOf(warmPAt, n);
 			}
+			if (warmPartsUsed + 12 * pc > warmParts.length) {
+				warmParts = java.util.Arrays.copyOf(warmParts, Math.max(warmParts.length * 2, warmPartsUsed + 12 * pc));
+			}
+			warmPAt[warmN] = warmPartsUsed;
+			if (reused) {
+				System.arraycopy(warmPartsPrev, warmPAtPrev[bestJ], warmParts, warmPartsUsed, 12 * pc);
+			} else {
+				System.arraycopy(p, partsAt, warmParts, warmPartsUsed, 12 * pc);
+			}
+			warmPartsUsed += 12 * pc;
 			if (warmUsed + q > warmOrders.length) {
 				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
 			}
@@ -4461,6 +4746,7 @@ public final class GpuModelMeshes {
 	// almost nothing instead of ~n^2/4 quads. It is only the starting order - the sort still runs over this frame's
 	// distances - so a wrong match costs time, never correctness. -Dvelo.noWarmSort=true turns it off.
 	private static final boolean WARM_SORT = !Boolean.getBoolean("velo.noWarmSort");
+	private static final boolean PROFILE_SORT = Boolean.getBoolean("velo.renderProfile");
 	private static final boolean WARM_AB = net.veloclient.velo.client.util.PerfAB.listed("warmsort");
 	private static Mesh[] warmMesh = new Mesh[64];
 	private static Mesh[] warmMeshPrev = new Mesh[64];
@@ -4473,9 +4759,33 @@ public final class GpuModelMeshes {
 	private static int warmN;
 	private static int warmNPrev;
 	private static int warmUsed;
+	// Camera-local reuse (same idea as the held meshes' sort reuse): an instance whose part matrices are still within a
+	// tolerance of the ones its order was last really sorted for keeps that order - no distances, no sort. The reference
+	// snapshot is carried forward unchanged while reused, so drift can never add up. -Dvelo.noSortReuse=true turns it off.
+	private static final boolean REUSE_SORT = !Boolean.getBoolean("velo.noSortReuse");
+	private static final float REUSE_TRANS = 0.002f;
+	private static final float REUSE_TRANS_RATIO = 0.03f;
+	private static final float REUSE_ROT = 0.03f;
+	private static float[] warmParts = new float[8192];
+	private static float[] warmPartsPrev = new float[8192];
+	private static int[] warmPAt = new int[64];
+	private static int[] warmPAtPrev = new int[64];
+	private static int warmPartsUsed;
+	public static int statSortReused;
+	public static int statSorted;
+	public static int statNoBest, statBig, statRot, statTrans;
 
 	// this frame's sorted instances become the next frame's starting orders
+	// the sorted instances of every flush of a frame are kept together: a frame can flush several times (one per feature
+	// phase), and the next frame's instance is then found whichever phase it was in
+	private static int warmFrame = -2;
+
 	private static void warmBegin() {
+		int realFrame = net.veloclient.velo.client.util.PosePool.frame();
+		if (realFrame >= 0 && realFrame == warmFrame) {
+			return;
+		}
+		warmFrame = realFrame;
 		Mesh[] mm = warmMeshPrev;
 		warmMeshPrev = warmMesh;
 		warmMesh = mm;
@@ -4489,6 +4799,13 @@ public final class GpuModelMeshes {
 		int[] oo = warmOrdersPrev;
 		warmOrdersPrev = warmOrders;
 		warmOrders = oo;
+		float[] pp = warmPartsPrev;
+		warmPartsPrev = warmParts;
+		warmParts = pp;
+		int[] pa = warmPAtPrev;
+		warmPAtPrev = warmPAt;
+		warmPAt = pa;
+		warmPartsUsed = 0;
 		warmNPrev = warmN;
 		warmN = 0;
 		warmUsed = 0;
@@ -4504,6 +4821,7 @@ public final class GpuModelMeshes {
 		// the insertion sort (<= 256 quads) is the one that profits from a good start; the radix sort ignores it
 		boolean warm = WARM_SORT && q <= 256 && !(WARM_AB && net.veloclient.velo.client.util.PerfAB.offPhase);
 		int from = -1;
+		int bestJ = -1;
 		if (warm) {
 			float best = Float.MAX_VALUE;
 			for (int j = 0; j < warmNPrev; j++) {
@@ -4512,12 +4830,51 @@ public final class GpuModelMeshes {
 					if (dd < best) {
 						best = dd;
 						from = warmAtPrev[j];
+						bestJ = j;
 					}
 				}
 			}
 		}
 		float[] p = data;
-		for (int i = 0; i < q; i++) {
+		int pc = m.partCount;
+		boolean reused = false;
+		if (PROFILE_SORT) {
+			if (q > 256) {
+				statBig++;
+			} else if (bestJ < 0) {
+				statNoBest++;
+			}
+		}
+		if (bestJ >= 0 && REUSE_SORT && pc > 0) {
+			int sa = warmPAtPrev[bestJ];
+			float tolT = Math.max(REUSE_TRANS, REUSE_TRANS_RATIO * (float) Math.sqrt(dist));
+			float[] ref = warmPartsPrev;
+			reused = true;
+			scan:
+			for (int part = 0; part < pc; part++) {
+				int o = partsAt + part * 12;
+				int r = sa + part * 12;
+				for (int k = 0; k < 12; k++) {
+					float lim = (k & 3) == 3 ? tolT : REUSE_ROT;
+					float d = p[o + k] - ref[r + k];
+					if (!(d <= lim && d >= -lim)) {
+						if (PROFILE_SORT) {
+							if ((k & 3) == 3) {
+								statTrans++;
+							} else {
+								statRot++;
+							}
+						}
+						reused = false;
+						break scan;
+					}
+				}
+			}
+		}
+		if (reused) {
+			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		}
+		for (int i = 0; i < q && !reused; i++) {
 			int o = partsAt + m.quadPart[i] * 12;
 			float x = m.centres[i * 3], y = m.centres[i * 3 + 1], z = m.centres[i * 3 + 2];
 			float wx = p[o] * x + p[o + 1] * y + p[o + 2] * z + p[o + 3];
@@ -4526,17 +4883,40 @@ public final class GpuModelMeshes {
 			bits[i] = Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz);
 			order[i] = i;
 		}
-		if (from >= 0) {
-			System.arraycopy(warmOrdersPrev, from, order, 0, q);
+		if (!reused) {
+			if (from >= 0) {
+				System.arraycopy(warmOrdersPrev, from, order, 0, q);
+			}
+			radixSort(q);
 		}
-		radixSort(q);
+		if (PROFILE_SORT) {
+			if (reused) {
+				statSortReused++;
+			} else {
+				statSorted++;
+			}
+			if (((statSortReused + statSorted) & 0x3FFF) == 0) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo model sort reuse: {} reused, {} sorted (>256 quads {}, no previous {}, moved {} / turned {})", statSortReused, statSorted, statBig, statNoBest, statTrans, statRot);
+			}
+		}
 		if (warm) {
 			if (warmN == warmMesh.length) {
 				int n = warmN * 2;
 				warmMesh = java.util.Arrays.copyOf(warmMesh, n);
 				warmDist = java.util.Arrays.copyOf(warmDist, n);
 				warmAt = java.util.Arrays.copyOf(warmAt, n);
+				warmPAt = java.util.Arrays.copyOf(warmPAt, n);
 			}
+			if (warmPartsUsed + 12 * pc > warmParts.length) {
+				warmParts = java.util.Arrays.copyOf(warmParts, Math.max(warmParts.length * 2, warmPartsUsed + 12 * pc));
+			}
+			warmPAt[warmN] = warmPartsUsed;
+			if (reused) {
+				System.arraycopy(warmPartsPrev, warmPAtPrev[bestJ], warmParts, warmPartsUsed, 12 * pc);
+			} else {
+				System.arraycopy(p, partsAt, warmParts, warmPartsUsed, 12 * pc);
+			}
+			warmPartsUsed += 12 * pc;
 			if (warmUsed + q > warmOrders.length) {
 				warmOrders = java.util.Arrays.copyOf(warmOrders, Math.max(warmOrders.length * 2, warmUsed + q));
 			}
