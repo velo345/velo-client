@@ -969,6 +969,7 @@ stonecutter parameters {
 			replace("TurboTextMeshMixin", "TurboTextMeshMixin")
 			// GlyphRuns (Velo Turbo glyph runs): Mojmap's TextRenderable and GuiRenderState#forEachText.
 			replace("font.TextRenderable", "font.TextRenderable")
+			replace("font.PlainTextRenderable", "font.PlainTextRenderable")
 			replace("state.forEachText(", "state.forEachText(")
 			replace("state.addText((", "state.addText((")
 			replace("real.addText(", "real.addText(")

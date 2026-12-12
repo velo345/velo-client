@@ -130,6 +130,33 @@ public final class GpuTextMeshes {
 		long lastFrame;
 		long lastNanos;
 		boolean dead; // buffers closed (evicted / reload)
+		// player heads in the text ({player:...} objects): the render type (skin texture) each had when the mesh was built.
+		// A skin still loading then is drawn with the placeholder - checked now and then, a changed one rebuilds the mesh
+		net.minecraft.client.gui.font.TextRenderable[] heads;
+		net.minecraft.client.gui.Font.DisplayMode[] headModes;
+		net.minecraft.client.renderer.rendertype.RenderType[] headTypes;
+		long headCheck;
+		boolean stale; // a head's skin changed: vanilla draws it until the next evict() drops it (then it's built again)
+	}
+
+	private static final long HEAD_CHECK_NANOS = 1_000_000_000L;
+
+	// false: a player head's skin changed since the mesh was built (marks the entry stale)
+	private static boolean headsCurrent(Entry e) {
+		if (e.stale) {
+			return false;
+		}
+		if (e.heads == null || frameNanos - e.headCheck < HEAD_CHECK_NANOS) {
+			return true;
+		}
+		e.headCheck = frameNanos;
+		for (int i = 0; i < e.heads.length; i++) {
+			if (e.heads[i].renderType(e.headModes[i]) != e.headTypes[i]) {
+				e.stale = true;
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static final Part[] UNSUPPORTED = new Part[0];
@@ -284,8 +311,11 @@ public final class GpuTextMeshes {
 				return null;
 			}
 			buildsLeft--;
-			e.parts = build(font, submits, from, to);
+			e.parts = build(font, submits, from, to, e);
 			builtBlocks++;
+		}
+		if (!headsCurrent(e)) {
+			return null;
 		}
 		e.lastFrame = frame;
 		e.lastNanos = frameNanos;
@@ -302,6 +332,10 @@ public final class GpuTextMeshes {
 		net.minecraft.client.gui.Font.DisplayMode mode;
 		int light;
 		boolean unsupported;
+		boolean withHeads;
+		final java.util.ArrayList<net.minecraft.client.gui.font.TextRenderable> heads = new java.util.ArrayList<>();
+		final java.util.ArrayList<net.minecraft.client.gui.Font.DisplayMode> headModes = new java.util.ArrayList<>();
+		final java.util.ArrayList<net.minecraft.client.renderer.rendertype.RenderType> headTypes = new java.util.ArrayList<>();
 
 		@Override
 		public void acceptRenderable(net.minecraft.client.gui.font.TextRenderable renderable) {
@@ -320,24 +354,33 @@ public final class GpuTextMeshes {
 				builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes, com.mojang.blaze3d.PrimitiveTopology.QUADS, type.format());
 				builders.put(type, builder);
 			}
+			if (withHeads && renderable instanceof net.minecraft.client.gui.font.PlainTextRenderable) { // object sprites (heads), not letters
+				heads.add(renderable);
+				headModes.add(mode);
+				headTypes.add(type);
+			}
 			renderable.render(IDENTITY, builder, light, false);
 		}
 	}
 
 	private static Part[] build(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits,
-			int from, int to) {
+			int from, int to, Entry entry) {
+		Collector c = new Collector();
 		for (int i = from; i < to; i++) {
-			// obfuscated letters change every frame; player heads ({player:...} objects) are drawn with the skin that is
-			// loaded at that moment - a mesh would keep the placeholder
-			if (!submits.get(i).string().accept((index, style, codePoint) -> !style.isObfuscated()
-					&& !(style.getFont() instanceof net.minecraft.network.chat.FontDescription.PlayerSprite))) {
+			// obfuscated letters change every frame. Player heads ({player:...} objects) are drawn with the skin loaded at
+			// that moment: their render types are kept and checked (headsCurrent) - a skin that loads later rebuilds it
+			if (!submits.get(i).string().accept((index, style, codePoint) -> {
+				if (style.getFont() instanceof net.minecraft.network.chat.FontDescription.PlayerSprite) {
+					c.withHeads = true;
+				}
+				return !style.isObfuscated();
+			})) {
 				if (PROFILE) {
-					net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: no mesh for obfuscated text / player heads");
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: no mesh for obfuscated text");
 				}
 				return UNSUPPORTED;
 			}
 		}
-		Collector c = new Collector();
 		try {
 			for (int i = from; i < to; i++) {
 				var s = submits.get(i);
@@ -347,6 +390,12 @@ public final class GpuTextMeshes {
 				if (c.unsupported) {
 					return UNSUPPORTED;
 				}
+			}
+			if (c.withHeads && !c.heads.isEmpty()) {
+				entry.heads = c.heads.toArray(new net.minecraft.client.gui.font.TextRenderable[0]);
+				entry.headModes = c.headModes.toArray(new net.minecraft.client.gui.Font.DisplayMode[0]);
+				entry.headTypes = c.headTypes.toArray(new net.minecraft.client.renderer.rendertype.RenderType[0]);
+				entry.headCheck = frameNanos;
 			}
 			java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
 			for (var e : c.builders.entrySet()) {
@@ -427,7 +476,7 @@ public final class GpuTextMeshes {
 					hash = hash * 31 + lines[i].hash();
 				}
 				Entry e = ENTRIES.get(new Key(lines, hash));
-				if (e == null || e.parts == null || e.parts == UNSUPPORTED) {
+				if (e == null || e.parts == null || e.parts == UNSUPPORTED || !headsCurrent(e)) {
 					return null;
 				}
 				entries.add(e);
@@ -475,7 +524,7 @@ public final class GpuTextMeshes {
 			return false;
 		}
 		for (Entry e : f.entries) {
-			if (e.dead) {
+			if (e.dead || !headsCurrent(e)) {
 				return false;
 			}
 		}
@@ -648,7 +697,7 @@ public final class GpuTextMeshes {
 		var it = ENTRIES.values().iterator();
 		while (it.hasNext()) {
 			Entry e = it.next();
-			if (frameNanos - e.lastNanos > UNUSED_NANOS) {
+			if (e.stale || frameNanos - e.lastNanos > UNUSED_NANOS) {
 				close(e);
 				it.remove();
 			}
