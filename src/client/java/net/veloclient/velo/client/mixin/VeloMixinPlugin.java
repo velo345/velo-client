@@ -26,7 +26,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	// renderer skips empty outline frames itself).
 	private static final Set<String> ONLY_26_2 = Set.of("VulkanBarrierProbeMixin", "VulkanPassBarrierMixin", "VulkanSurfaceProfileMixin",
 			"VulkanThreadedSubmitMixin", "VulkanFramesInFlightMixin", "VulkanThreadedQueueMixin", "VulkanThreadedSubmissionMixin",
-			"VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanTexelViewTransientMixin", "TurboTextMeshMixin", "TurboNameTagMeshMixin", "TurboStaticDisplayMixin", "TurboLevelStorageAccessor", "TurboStaticLabelMixin", "TurboStaticLabelStateMixin", "TurboStaticLabelCacheMixin", "TurboItemDisplayModelMixin", "TurboFrustumAccessor", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin");
+			"VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanTexelViewTransientMixin", "TurboNameTagMeshMixin", "TurboStaticDisplayMixin", "TurboLevelStorageAccessor", "TurboStaticLabelMixin", "TurboStaticLabelStateMixin", "TurboStaticLabelCacheMixin", "TurboItemDisplayModelMixin", "TurboFrustumAccessor", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin");
 	/** Patch vanilla's own terrain path, which Sodium replaces wholesale. */
 	private static final Set<String> VANILLA_TERRAIN = Set.of("ChunkSlicePrepMixin", "SectionMeshSlotsMixin", "UberBufferSlotsMixin");
 

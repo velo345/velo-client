@@ -63,6 +63,8 @@ public abstract class TurboEntityHeldDrawMixin {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.draw(context, stage, pass, submits, translucent);
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuHeldMeshes.draw(context, stage, pass, submits);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.draw(context, stage, pass, index);
 		}
 	}
 
@@ -72,6 +74,8 @@ public abstract class TurboEntityHeldDrawMixin {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.finish(context);
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuHeldMeshes.finish(context);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.finish(context);
 		}
 	}
 }

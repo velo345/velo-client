@@ -957,6 +957,582 @@ public final class GpuTextMeshes {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
 	}
+	*///?} else if >=26.3 {
+	/*// (Content.Tex\u0074 is the Text content record - spelled so the build's Yarn->Mojmap "Text" rename leaves it alone.)
+	// 26.3 (renderpearl): name tags are text submits here too, so one path covers holograms and names. Blocks are taken
+	// while vanilla prepares the frame, their uniforms written when it is done preparing (no pass may be open for that),
+	// and drawn into the pass vanilla hands each text group, right after that group. With Improved Transparency on
+	// (order-independent transparency stages) text stays on vanilla's path.
+	private static volatile boolean failed;
+	private static Boolean packShaders;
+	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
+	private static final int BUILDS_PER_FRAME = 48;
+	private static final int MAX_MESHES = 4096;
+	private static final long UNUSED_NANOS = 30_000_000_000L;
+	// a block seen only once (a name or counter that changes every frame) is dropped after this
+	private static final long UNSEEN_NANOS = 1_000_000_000L;
+
+	private record Line(net.minecraft.util.FormattedCharSequence string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.gui.Font.DisplayMode mode, int light, int background) {
+
+		static Line of(net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit s) {
+			var t = (net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Tex\u0074) s.content();
+			return new Line(t.string(), t.x(), t.y(), t.color(), t.dropShadow(), s.displayMode(), s.lightCoords(), t.backgroundColor());
+		}
+
+		boolean same(net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit s) {
+			var t = (net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Tex\u0074) s.content();
+			return t.string() == string && t.x() == x && t.y() == y && t.color() == color && t.dropShadow() == shadow
+					&& s.displayMode() == mode && s.lightCoords() == light && t.backgroundColor() == background;
+		}
+
+		static int hash(net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit s) {
+			var t = (net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Tex\u0074) s.content();
+			int h = System.identityHashCode(t.string());
+			h = h * 31 + Float.floatToIntBits(t.x());
+			h = h * 31 + Float.floatToIntBits(t.y());
+			h = h * 31 + t.color();
+			h = h * 31 + (t.dropShadow() ? 1 : 0);
+			h = h * 31 + s.displayMode().ordinal();
+			h = h * 31 + s.lightCoords();
+			return h * 31 + t.backgroundColor();
+		}
+	}
+
+	// plain text only: outlined (glowing sign) text and lone backgrounds keep vanilla's path
+	private static boolean plain(net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit s) {
+		return s.content() instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Tex\u0074 t && t.outlineColor() == 0;
+	}
+
+	private static final class Key {
+		final Line[] lines;
+		final int hash;
+
+		Key(Line[] lines, int hash) {
+			this.lines = lines;
+			this.hash = hash;
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			if (o instanceof Probe p) {
+				return p.equals(this);
+			}
+			return o instanceof Key k && java.util.Arrays.equals(k.lines, lines);
+		}
+
+		@Override
+		public int hashCode() {
+			return hash;
+		}
+	}
+
+	private static final class Probe {
+		java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits;
+		int from;
+		int to;
+		int hash;
+
+		@Override
+		public boolean equals(Object o) {
+			if (!(o instanceof Key k) || k.lines.length != to - from) {
+				return false;
+			}
+			for (int i = from; i < to; i++) {
+				if (!k.lines[i - from].same(submits.get(i))) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		@Override
+		public int hashCode() {
+			return hash;
+		}
+	}
+
+	private record Part(net.minecraft.client.renderer.rendertype.RenderType type, com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+			com.mojang.renderpearl.api.buffers.GpuBuffer vertices, int quads) {
+	}
+
+	private static final class Entry {
+		Part[] parts; // null: seen once, not built yet
+		long lastFrame;
+		long lastNanos;
+	}
+
+	private static final Part[] UNSUPPORTED = new Part[0];
+	private static final Part[] NOTHING = new Part[0];
+	private static final java.util.HashMap<Object, Entry> ENTRIES = new java.util.HashMap<>();
+	private static final Probe PROBE = new Probe();
+
+	private static final class Draw {
+		Part[] parts;
+		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
+		float distance;
+		com.mojang.renderpearl.api.buffers.GpuBufferSlice transforms;
+	}
+
+	private static final java.util.ArrayList<java.util.ArrayList<Draw>> PENDING = new java.util.ArrayList<>();
+	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
+	private static final java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> PREPARED =
+			new java.util.IdentityHashMap<>();
+	private static com.mojang.renderpearl.api.buffers.GpuBuffer sequential;
+	private static com.mojang.renderpearl.api.pipeline.IndexType sequentialType;
+	private static Object recording;
+	private static Object owner;
+	private static int prepDepth;
+	private static int groupCounter;
+	private static long frame;
+	private static long frameNanos;
+	private static int buildsLeft;
+	private static long lastEvict;
+	private static long lastLog;
+	private static int drawnBlocks, builtBlocks, vanillaSubmits;
+
+	private static final org.joml.Matrix4f IDENTITY = new org.joml.Matrix4f();
+
+	private static boolean usable() {
+		return ON && !failed && PerformanceBoostModule.turbo && GpuMeshesModule.active
+				&& net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities == null
+				&& !net.veloclient.velo.client.util.IrisPack.inUse()
+				&& !net.minecraft.client.Minecraft.getInstance().gameRenderer.useImprovedTransparency() && !packShaders();
+	}
+
+	public static void beginPrepare(Object context) {
+		prepDepth++;
+		if (prepDepth == 1) {
+			recycleAll();
+			recording = context;
+			owner = null;
+			groupCounter = 0;
+			frame++;
+			frameNanos = System.nanoTime();
+			buildsLeft = BUILDS_PER_FRAME;
+		}
+	}
+
+	// TextFeatureRenderer.buildGroup, before vanilla: returns what vanilla still has to write (all of it when off).
+	public static java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> take(net.minecraft.client.gui.Font font,
+			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits) {
+		int group = groupCounter++;
+		if (submits.isEmpty() || recording == null || prepDepth != 1 || !usable()) {
+			return submits;
+		}
+		try {
+			int n = submits.size();
+			java.util.ArrayList<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> rest = null;
+			java.util.ArrayList<Draw> draws = null;
+			int from = 0;
+			while (from < n) {
+				var first = submits.get(from);
+				int to = from + 1;
+				Part[] parts = null;
+				if (plain(first)) {
+					while (to < n && plain(submits.get(to)) && submits.get(to).pose().equals(first.pose())) {
+						to++;
+					}
+					parts = lookup(font, submits, from, to);
+				}
+				if (parts != null && parts != UNSUPPORTED) {
+					if (rest == null) {
+						rest = new java.util.ArrayList<>(n);
+						for (int i = 0; i < from; i++) {
+							rest.add(submits.get(i));
+						}
+					}
+					if (parts != NOTHING) {
+						if (draws == null) {
+							draws = new java.util.ArrayList<>();
+						}
+						Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+						d.parts = parts;
+						d.pose.set(first.pose());
+						d.distance = d.pose.m30() * d.pose.m30() + d.pose.m31() * d.pose.m31() + d.pose.m32() * d.pose.m32();
+						draws.add(d);
+					}
+				} else if (rest != null) {
+					for (int i = from; i < to; i++) {
+						rest.add(submits.get(i));
+					}
+				}
+				from = to;
+			}
+			if (draws != null) {
+				while (PENDING.size() <= group) {
+					PENDING.add(null);
+				}
+				PENDING.set(group, draws);
+			}
+			if (PROFILE) {
+				vanillaSubmits += rest == null ? n : rest.size();
+			}
+			return rest == null ? submits : rest;
+		} catch (Throwable t) {
+			fail(t);
+			return submits;
+		}
+	}
+
+	private static Part[] lookup(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits,
+			int from, int to) {
+		int hash = 1;
+		for (int i = from; i < to; i++) {
+			hash = hash * 31 + Line.hash(submits.get(i));
+		}
+		PROBE.submits = submits;
+		PROBE.from = from;
+		PROBE.to = to;
+		PROBE.hash = hash;
+		Entry e = ENTRIES.get(PROBE);
+		PROBE.submits = null;
+		if (e == null) {
+			if (ENTRIES.size() >= MAX_MESHES) {
+				return null;
+			}
+			Line[] lines = new Line[to - from];
+			for (int i = from; i < to; i++) {
+				lines[i - from] = Line.of(submits.get(i));
+			}
+			e = new Entry();
+			e.lastFrame = frame;
+			e.lastNanos = frameNanos;
+			ENTRIES.put(new Key(lines, hash), e);
+			return null;
+		}
+		if (e.parts == null) {
+			// vanilla prepares several feature frames per game frame (hand, GUI): "seen again soon" instead of "next frame"
+			if (frameNanos - e.lastNanos > 250_000_000L || e.lastFrame == frame) {
+				e.lastFrame = frame;
+				e.lastNanos = frameNanos;
+				return null;
+			}
+			if (buildsLeft <= 0) {
+				return null;
+			}
+			buildsLeft--;
+			e.parts = build(font, submits, from, to);
+			builtBlocks++;
+		}
+		e.lastFrame = frame;
+		e.lastNanos = frameNanos;
+		return e.parts;
+	}
+
+	private static final class Collector implements net.minecraft.client.gui.Font.GlyphVisitor {
+		final java.util.LinkedHashMap<net.minecraft.client.renderer.rendertype.RenderType, com.mojang.blaze3d.vertex.BufferBuilder> builders =
+				new java.util.LinkedHashMap<>();
+		final java.util.ArrayList<com.mojang.blaze3d.vertex.ByteBufferBuilder> memory = new java.util.ArrayList<>();
+		net.minecraft.client.gui.Font.DisplayMode mode;
+		int light;
+		boolean unsupported;
+
+		@Override
+		public void acceptRenderable(net.minecraft.client.gui.font.TextRenderable renderable) {
+			var type = renderable.renderType(mode);
+			var builder = builders.get(type);
+			if (builder == null) {
+				if (twin(type.pipeline(), type.format()) == null || type.primitiveTopology() != com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS) {
+					unsupported = true;
+					return;
+				}
+				var bytes = new com.mojang.blaze3d.vertex.ByteBufferBuilder(4096);
+				memory.add(bytes);
+				builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes, com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS, type.format());
+				builders.put(type, builder);
+			}
+			renderable.render(IDENTITY, builder, light, false);
+		}
+	}
+
+	private static Part[] build(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits,
+			int from, int to) {
+		for (int i = from; i < to; i++) {
+			var t = (net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Tex\u0074) submits.get(i).content();
+			// obfuscated letters change every frame; player heads ({player:...}) depend on a skin that may still load
+			if (!t.string().accept((index, style, codePoint) -> !style.isObfuscated()
+					&& !(style.getFont() instanceof net.minecraft.network.chat.FontDescription.PlayerSprite))) {
+				return UNSUPPORTED;
+			}
+		}
+		Collector c = new Collector();
+		try {
+			for (int i = from; i < to; i++) {
+				var s = submits.get(i);
+				var t = (net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Tex\u0074) s.content();
+				c.mode = s.displayMode();
+				c.light = s.lightCoords();
+				font.prepareText(t.string(), t.x(), t.y(), t.color(), t.dropShadow(), false, t.backgroundColor()).visit(c);
+				if (c.unsupported) {
+					return UNSUPPORTED;
+				}
+			}
+			java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
+			for (var e : c.builders.entrySet()) {
+				try (var data = e.getValue().build()) {
+					if (data == null) {
+						continue;
+					}
+					int vertices = data.drawState().vertexCount();
+					var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text mesh",
+							com.mojang.renderpearl.api.buffers.GpuBuffer.USAGE_VERTEX, data.vertexBuffer());
+					parts.add(new Part(e.getKey(), twin(e.getKey().pipeline(), e.getKey().format()), buffer, vertices / 4));
+				}
+			}
+			return parts.isEmpty() ? NOTHING : parts.toArray(new Part[0]);
+		} finally {
+			for (var bytes : c.memory) {
+				bytes.close();
+			}
+		}
+	}
+
+	// Vanilla finished preparing: render types prepared and transforms written now, while no pass is open.
+	public static void endPrepare(Object context) {
+		prepDepth = Math.max(0, prepDepth - 1);
+		if (context != recording) {
+			return;
+		}
+		recording = null;
+		boolean any = false;
+		for (var draws : PENDING) {
+			if (draws != null && !draws.isEmpty()) {
+				any = true;
+				break;
+			}
+		}
+		if (!any) {
+			return;
+		}
+		try {
+			var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+			var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
+			var white = new org.joml.Vector4f(1f, 1f, 1f, 1f);
+			var zero = new org.joml.Vector3f();
+			int maxQuads = 0;
+			PREPARED.clear();
+			for (var draws : PENDING) {
+				if (draws == null) {
+					continue;
+				}
+				draws.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+				for (Draw d : draws) {
+					d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose), white, zero, new org.joml.Matrix4f(d.pose));
+					for (Part p : d.parts) {
+						maxQuads = Math.max(maxQuads, p.quads());
+						if (!PREPARED.containsKey(p.type())) {
+							PREPARED.put(p.type(), p.type().prepare());
+						}
+						com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(p.pipeline()); // compiled outside the pass
+					}
+				}
+			}
+			var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
+			sequential = indices.getBuffer(Math.max(1, maxQuads) * 6);
+			sequentialType = indices.type();
+			owner = context;
+		} catch (Throwable t) {
+			fail(t);
+			recycleAll();
+		}
+	}
+
+	// TextFeatureRenderer.executeGroup TAIL: this group's meshes, into the pass vanilla just drew the group into.
+	public static void draw(Object context, net.minecraft.client.renderer.oit.OitStage stage, com.mojang.renderpearl.api.commands.RenderPass pass,
+			int group) {
+		if (context != owner || owner == null || failed || group >= PENDING.size()) {
+			return;
+		}
+		var draws = PENDING.get(group);
+		if (draws == null || draws.isEmpty()) {
+			return;
+		}
+		try {
+			Object bound = null;
+			Object boundType = null;
+			pass.setIndexBuffer(sequential, sequentialType);
+			com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+			for (Draw d : draws) {
+				for (Part p : d.parts) {
+					var prep = PREPARED.get(p.type());
+					if (bound != p.pipeline()) {
+						pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(p.pipeline()));
+						bound = p.pipeline();
+						boundType = null;
+					}
+					if (boundType != p.type()) {
+						var scissor = prep.scissorState();
+						if (scissor.enabled()) {
+							pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+						}
+						for (var texture : prep.textures()) {
+							pass.setUniform(texture.name(), texture.textureView(), texture.sampler());
+						}
+						boundType = p.type();
+					}
+					pass.setUniform("DynamicTransforms", d.transforms);
+					pass.setVertexBuffer(0, p.vertices().slice());
+					pass.drawIndexed(p.quads() * 6, 1, 0, 0, 0);
+				}
+				drawnBlocks++;
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+		recycle(draws);
+		PENDING.set(group, null);
+	}
+
+	public static void finish(Object context) {
+		if (context != owner && owner != null) {
+			return;
+		}
+		owner = null;
+		recycleAll();
+		if (frame - lastEvict >= 256) {
+			lastEvict = frame;
+			var it = ENTRIES.values().iterator();
+			while (it.hasNext()) {
+				Entry e = it.next();
+				long unused = frameNanos - e.lastNanos;
+				if (unused > UNUSED_NANOS || e.parts == null && unused > UNSEEN_NANOS) {
+					close(e);
+					it.remove();
+				}
+			}
+		}
+		if (PROFILE && System.nanoTime() - lastLog > 10_000_000_000L) {
+			lastLog = System.nanoTime();
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: {} blocks drawn, {} built, {} kept, {} submits on vanilla's path, failed {}",
+					drawnBlocks, builtBlocks, ENTRIES.size(), vanillaSubmits, failed);
+			drawnBlocks = 0;
+			builtBlocks = 0;
+			vanillaSubmits = 0;
+		}
+	}
+
+	private static void recycle(java.util.ArrayList<Draw> draws) {
+		for (Draw d : draws) {
+			d.parts = null;
+			d.transforms = null;
+			if (SPARE.size() < 1024) {
+				SPARE.add(d);
+			}
+		}
+		draws.clear();
+	}
+
+	private static void recycleAll() {
+		for (var draws : PENDING) {
+			if (draws != null) {
+				recycle(draws);
+			}
+		}
+		PENDING.clear();
+		PREPARED.clear();
+	}
+
+	private static void close(Entry e) {
+		if (e.parts != null) {
+			for (Part p : e.parts) {
+				p.vertices().close();
+			}
+		}
+	}
+
+	private static final java.util.IdentityHashMap<com.mojang.renderpearl.api.pipeline.RenderPipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline> TWINS =
+			new java.util.IdentityHashMap<>();
+
+	// vanilla's world text pipelines with the pose applied by the vertex shader; null = not one we know
+	private static com.mojang.renderpearl.api.pipeline.RenderPipeline twin(com.mojang.renderpearl.api.pipeline.RenderPipeline v,
+			com.mojang.renderpearl.api.vertex.VertexFormat format) {
+		if (TWINS.containsKey(v)) {
+			return TWINS.get(v);
+		}
+		com.mojang.renderpearl.api.pipeline.RenderPipeline made = null;
+		var shaders = v.getShaders();
+		var vertex = shaders.get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX);
+		var defines = v.getShaderDefines();
+		boolean known = vertex != null && "minecraft:core/text".equals(vertex.toString()) && defines.values().isEmpty()
+				&& !defines.flags().contains("IS_GUI") && java.util.Set.of("IS_SEE_THROUGH", "IS_GRAYSCALE").containsAll(defines.flags())
+				&& v.getLocation().getNamespace().equals("minecraft") && !v.getLocation().getPath().startsWith("pipeline/gui");
+		if (known) {
+			var b = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+					.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", v.getLocation().getPath() + "_mesh"))
+					.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/text_mesh_rp"))
+					.withFragmentShader(shaders.get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT));
+			for (String flag : defines.flags()) {
+				b.withShaderDefine(flag);
+			}
+			for (var layout : v.getBindGroupLayouts()) {
+				b.withBindGroupLayout(layout);
+			}
+			var targets = v.getColorTargetStates();
+			for (int i = 0; i < targets.size(); i++) {
+				if (targets.get(i) != null) {
+					b.withColorTargetState(i, targets.get(i));
+				} else {
+					b.withUnusedColorTargetState(i);
+				}
+			}
+			b.withDepthStencilState(java.util.Optional.ofNullable(v.getDepthStencilState()));
+			b.withPolygonMode(v.getPolygonMode());
+			b.withCull(v.isCull());
+			if (v.pushConstantSize() > 0) {
+				b.withPushConstantSize(v.pushConstantSize());
+			}
+			var bindings = v.getVertexFormatBindings();
+			if (bindings.isEmpty()) {
+				b.withVertexBinding(0, format);
+			} else {
+				for (int i = 0; i < bindings.size(); i++) {
+					b.withVertexBinding(i, bindings.get(i));
+				}
+			}
+			b.withPrimitiveTopology(v.getPrimitiveTopology());
+			made = b.build();
+			if (com.mojang.blaze3d.systems.RenderSystem.getCompiledPipelineNullable(made) == null) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: no mesh pipeline for {}", v.getLocation());
+				made = null;
+			}
+		}
+		TWINS.put(v, made);
+		return made;
+	}
+
+	private static boolean packShaders() {
+		if (packShaders == null) {
+			var manager = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String file : new String[] {"shaders/core/text.vsh", "shaders/core/text.fsh"}) {
+				var resource = manager.getResource(net.minecraft.resources.Identifier.withDefaultNamespace(file));
+				replaced |= resource.isPresent() && !"vanilla".equals(resource.get().sourcePackId());
+			}
+			packShaders = replaced;
+		}
+		return packShaders;
+	}
+
+	public static void clear() {
+		recycleAll();
+		for (Entry e : ENTRIES.values()) {
+			close(e);
+		}
+		ENTRIES.clear();
+		TWINS.clear();
+		packShaders = null;
+		owner = null;
+		recording = null;
+		prepDepth = 0;
+	}
+
+	private static void fail(Throwable t) {
+		if (!failed) {
+			failed = true;
+			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
+		}
+	}
 	*///?} else {
 	public static void clear() {
 	}
