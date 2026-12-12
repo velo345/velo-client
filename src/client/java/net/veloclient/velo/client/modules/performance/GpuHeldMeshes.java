@@ -159,6 +159,9 @@ public final class GpuHeldMeshes {
 
 	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
 	private static void trim() {
+		if (!OUTLINES.isEmpty()) {
+			return; // the outline phase still draws this frame's glowing items
+		}
 		var eldest = MESHES.values().iterator();
 		while (MESHES.size() > 512 && eldest.hasNext()) {
 			close(eldest.next());

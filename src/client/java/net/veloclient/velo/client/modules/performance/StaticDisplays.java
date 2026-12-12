@@ -511,6 +511,27 @@ public final class StaticDisplays {
 		return g;
 	}
 
+	// Frustum.isVisible as a yes / no: JOML's testAab stops at the first plane the box is behind (vanilla's intersectAab
+	// works out inside vs intersecting too). The frustum's planes and camera offset are taken once a frame.
+	private static net.minecraft.client.renderer.culling.Frustum planesOf;
+	private static long planesFrame = -1;
+	private static org.joml.FrustumIntersection planes;
+	private static double planesX, planesY, planesZ;
+
+	private static boolean inFrustum(net.minecraft.world.phys.AABB box, net.minecraft.client.renderer.culling.Frustum frustum) {
+		if (frustum != planesOf || planesFrame != frame) {
+			var access = (net.veloclient.velo.client.mixin.TurboFrustumAccessor) frustum;
+			planes = access.velo$intersection();
+			planesX = access.velo$camX();
+			planesY = access.velo$camY();
+			planesZ = access.velo$camZ();
+			planesOf = frustum;
+			planesFrame = frame;
+		}
+		return planes.testAab((float) (box.minX - planesX), (float) (box.minY - planesY), (float) (box.minZ - planesZ),
+				(float) (box.maxX - planesX), (float) (box.maxY - planesY), (float) (box.maxZ - planesZ));
+	}
+
 	// LevelExtractor.isEntityVisible for a frozen display (passengers / vehicles never freeze)
 	private static boolean visible(Frozen f, net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
 		double dx = f.x - camX;
@@ -529,7 +550,7 @@ public final class StaticDisplays {
 			if (g.frustum >= 0 || !g.sodium) {
 				return false;
 			}
-			if (g.frustum != FRUSTUM_INSIDE && !frustum.isVisible(f.box)) {
+			if (g.frustum != FRUSTUM_INSIDE && !inFrustum(f.box, frustum)) {
 				return false;
 			}
 			// Velo display culling's box (no culling size): Sodium's hidden sections too
@@ -564,29 +585,51 @@ public final class StaticDisplays {
 
 	// vanilla's pose for the display this frame (DisplayRenderer.submit): camera offset, billboard, the transformation at
 	// this frame's interpolation progress - then the recorded text-local part
+	// the camera-facing rotation of CENTER billboards, the same for every label in a frame
+	private static final org.joml.Matrix4f CENTER_ROT = new org.joml.Matrix4f();
+	private static long centerFrame = -1;
+
 	private static boolean drawLabel(Frozen f, net.minecraft.world.entity.Display display, double camX, double camY, double camZ) {
 		var state = display.renderState();
 		if (state == null) {
 			return false;
 		}
+		var billboard = f.billboard;
+		boolean fixed = billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED;
 		if (state != f.labelFor) {
 			var interpolator = state.transformation();
 			f.labelLocal.set(interpolator.get(display.calculateInterpolationProgress(partialTick)).getMatrix()).mul(f.inner);
+			if (fixed) {
+				// the display's own rotation: constant while frozen (a new rotation restarts it)
+				f.labelLocal.set(POSE.rotationYXZ((float) (-Math.PI / 180.0) * display.getYRot(partialTick),
+						(float) (Math.PI / 180.0) * display.getXRot(partialTick), 0f).mul(f.labelLocal));
+			}
 			// vanilla's interpolating transformation is a record; a constant one a lambda - kept until the state changes
 			f.labelFor = interpolator.getClass().isRecord() ? null : state;
 		}
-		// DisplayRenderer.calculateOrientation: a billboard follows the camera's yaw (- 180) and / or pitch (negated)
-		var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
-		var billboard = f.billboard;
-		boolean followYaw = billboard == net.minecraft.world.entity.Display.BillboardConstraints.VERTICAL
-				|| billboard == net.minecraft.world.entity.Display.BillboardConstraints.CENTER;
-		boolean followPitch = billboard == net.minecraft.world.entity.Display.BillboardConstraints.HORIZONTAL
-				|| billboard == net.minecraft.world.entity.Display.BillboardConstraints.CENTER;
-		float yRot = followYaw ? camera.yRot() - 180f : display.getYRot(partialTick);
-		float xRot = followPitch ? -camera.xRot() : display.getXRot(partialTick);
-		org.joml.Matrix4f pose = POSE.translation((float) (f.x - camX), (float) (f.y - camY), (float) (f.z - camZ))
-				.rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
-				.mul(f.labelLocal);
+		float tx = (float) (f.x - camX), ty = (float) (f.y - camY), tz = (float) (f.z - camZ);
+		org.joml.Matrix4f pose;
+		if (fixed) {
+			pose = POSE.set(f.labelLocal);
+			pose.setTranslation(pose.m30() + tx, pose.m31() + ty, pose.m32() + tz);
+		} else if (billboard == net.minecraft.world.entity.Display.BillboardConstraints.CENTER) {
+			// DisplayRenderer.calculateOrientation: yaw - 180 and the negated pitch of the camera
+			if (centerFrame != frame) {
+				var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
+				CENTER_ROT.rotationYXZ((float) (-Math.PI / 180.0) * (camera.yRot() - 180f), (float) (Math.PI / 180.0) * -camera.xRot(), 0f);
+				centerFrame = frame;
+			}
+			pose = POSE.set(CENTER_ROT).mul(f.labelLocal);
+			pose.setTranslation(pose.m30() + tx, pose.m31() + ty, pose.m32() + tz);
+		} else {
+			// VERTICAL / HORIZONTAL: one axis follows the camera, the other is the display's
+			var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
+			boolean followYaw = billboard == net.minecraft.world.entity.Display.BillboardConstraints.VERTICAL;
+			float yRot = followYaw ? camera.yRot() - 180f : display.getYRot(partialTick);
+			float xRot = followYaw ? display.getXRot(partialTick) : -camera.xRot();
+			pose = POSE.translation(tx, ty, tz).rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
+					.mul(f.labelLocal);
+		}
 		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
 			f.handle = null;
 			f.record = true;
