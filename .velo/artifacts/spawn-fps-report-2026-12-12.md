@@ -39,3 +39,37 @@
 - Aufwand: groß (eigenes System, Licht- und Änderungs-Erkennung), Risiko mittel.
 
 Offen ebenfalls: Greedy-Meshing / „Fusen“ für die normale Welt (Shading muss gleich bleiben) – auch erst nach deinem OK.
+
+## Update 06:25: animated holograms
+
+The spawn replica can now be animated like the live server (`-Dvelo.benchAnimate`): 46 holograms bob, 46 change their text about 1.5 times a second, and 19 blocks spin.
+
+**What changed (26.2, 4 commits):**
+- **Text displays** follow their live transformation and any billboard (center/vertical/horizontal/fixed). Bobbing holograms stay frozen.
+- **Block displays** follow their live transformation. Spinning blocks stay frozen.
+- **Re-sent values** that did not change (hologram plugins send all data with every step) no longer count as a change.
+- **Player heads in text** now go on the GPU text path. Each head's skin is re-checked every second, and a skin that loads later rebuilds the mesh. Previously about 95 text submits per frame fell back to vanilla.
+- **Bug fix:** frozen text in frames without any vanilla text was drawn with a stale view matrix (wrong place). It is now drawn after the translucent pass.
+- **Bug fix:** a mesh give-up now backs off for 2 s instead of sticking forever.
+
+**Pixel diffs:** on vs off, static and animated, show no differences except the HUD and moving mobs.
+
+**FPS:**
+
+| Replica | FPS | Share of empty world (1726) |
+|---|---|---|
+| Animated, static displays off | ~1320 | |
+| Animated, static displays on | ~1375 | ~80% |
+| Static | ~1450 | ~84% |
+| All displays removed | 1682 | 97% |
+
+So the remaining gap is the displays. What still costs time:
+- About 14% goes to the per-display check and visibility test across ~440 displays per frame.
+- Item displays are not frozen yet (~3%).
+- Text that really changes is rebuilt every time.
+
+**Next steps** (would get closer to 90%):
+- Group frozen displays by chunk section, with one visibility test per group.
+- Freeze item displays.
+
+**Not done yet:** 26.3 and 1.21.11 ports (once 26.2 is accepted).

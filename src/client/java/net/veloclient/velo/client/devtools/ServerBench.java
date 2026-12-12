@@ -31,8 +31,10 @@ public final class ServerBench {
 				player.connection.sendCommand(command.startsWith("/") ? command.substring(1) : command);
 				net.veloclient.velo.VeloClient.LOGGER.info("Velo server bench: sent /{}", command);
 			}
-			if (ticks == 260 || ticks == 330) {
-				inspect(client, ticks == 260);
+			// -Dvelo.benchPick=A>B: click A in the first menu, then B in the menu that opens (e.g. /rtp: world, region)
+			String[] picks = System.getProperty("velo.benchPick", "").split(">");
+			if (ticks == 260 || ticks == 300 && picks.length > 1 || ticks == 330) {
+				inspect(client, ticks == 260 ? picks[0] : ticks == 300 ? picks[1] : null);
 			}
 			if (ticks == 450) {
 				census(client);
@@ -135,16 +137,17 @@ public final class ServerBench {
 
 	// Logs the open screen (title, every container slot with its item name), saves a screenshot and, with
 	// -Dvelo.benchPick=<text>, clicks the first slot whose item name contains that text (e.g. a spawn selector).
-	private static void inspect(net.minecraft.client.Minecraft client, boolean pick) {
+	private static void inspect(net.minecraft.client.Minecraft client, String pickName) {
+		boolean pick = pickName != null;
 		var screen = client.gui.screen();
-		String tag = pick ? "after-command" : "after-pick";
+		String tag = !pick ? "after-pick" : ticks == 260 ? "after-command" : "second-menu";
 		if (screen == null) {
 			net.veloclient.velo.VeloClient.LOGGER.info("Velo server bench [{}]: no screen open", tag);
 		} else {
 			net.veloclient.velo.VeloClient.LOGGER.info("Velo server bench [{}]: screen {} \"{}\"", tag, screen.getClass().getName(), screen.getTitle().getString());
 			if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> container) {
 				var menu = container.getMenu();
-				String want = System.getProperty("velo.benchPick", "").toLowerCase(java.util.Locale.ROOT);
+				String want = pick ? pickName.toLowerCase(java.util.Locale.ROOT) : "";
 				int picked = -1;
 				for (int i = 0; i < menu.slots.size(); i++) {
 					var slot = menu.slots.get(i);
