@@ -111,3 +111,38 @@ So the remaining gap is the displays. What still costs time:
 1. **LOD for players and cosmetics beyond ~24–32 blocks** (simpler animation, fewer layers). Biggest lever, ~200 µs at the spawn.
 2. **Name tags as GPU meshes.** Look-neutral but a new system, ~40–50 µs.
 3. **A hard 90% of the wilderness** needs 1 + 2 and more. Alternative: a millisecond budget as the target.
+
+## Update 12:50: report items built
+
+**Entity Detail Distance (module, Performance, now on by default, all versions 1.21.9+ / 26.x):**
+- Players beyond **32** blocks and mobs beyond **24** skip their extra layers: armor, held items, capes, Velo cosmetics, Essential cosmetics.
+- Their held item models are no longer even resolved (that work ran every frame for every player).
+- New **Name Tag Distance** slider, default **48** blocks (vanilla 64; the slider's top end = "Vanilla"). Names beyond it aren't built at all.
+- All three distances are sliders in the module; turning it off restores vanilla.
+- Shadows needed nothing: vanilla already stops drawing them past 16 blocks.
+
+**Name tags as GPU meshes (26.2, look-neutral):**
+- A name that stays the same is written into a GPU mesh once, then only drawn with its matrix (the same system as the holograms).
+- Pixel test with three named armor stands (plain, red, bold gold): identical on vs off.
+- Names that change every frame keep the normal path, in their own capped cache, so they can't crowd out hologram meshes.
+- Essential's name tag icon still works: vanilla's loop runs, it just writes nothing for meshed names.
+
+**Pets:** other players' pets rebuilt a UUID string up to 3x per player per frame (9 µs). Now cached.
+
+**Live LuckySMP spawn, µs per frame (JFR, before → after):**
+
+| What | Before | After |
+|---|---|---|
+| Player extract | 82 | 67 |
+| Name tag prepare | 44 | 26 (11 of it is Essential's icon) |
+| Item / model / shadow prepare | 82 | 70 |
+| Living entity submit | 100 | 88 |
+| Pets (others) | 18 | ~9 (expected) |
+
+Live FPS: 990 and 1030 total (best 1222 in a window), vs 729–1014 before. Live runs swing ±20% with the player count, so the µs table is the reliable number.
+
+**What's left at the spawn (biggest first):**
+- GPU draw pass ~170 µs.
+- Feature prepare ~150 µs (text 33, models 36, items 30, name tags 26).
+- Entity submit ~125 µs.
+- Third-party, not ours: Essential cosmetics ~32 µs plus its name tag icon ~11 µs, and Gnetum HUD.
