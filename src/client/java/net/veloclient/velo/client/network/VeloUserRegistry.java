@@ -278,10 +278,20 @@ public final class VeloUserRegistry {
 		return entry == null ? null : entry.auraId();
 	}
 
-	// Called per rendered player per frame - formats the two longs directly instead of
-	// toString() + replace(), which allocated two strings each time.
+	// Called several times per rendered player per frame: the key of a UUID is built once (a fresh 32-char string, hashed
+	// again by every map lookup, was ~2% of a spawn frame in the profile).
+	private static final Map<UUID, String> KEYS = new ConcurrentHashMap<>();
+
 	private static String dashless(UUID uuid) {
-		return java.util.HexFormat.of().toHexDigits(uuid.getMostSignificantBits())
-				+ java.util.HexFormat.of().toHexDigits(uuid.getLeastSignificantBits());
+		String key = KEYS.get(uuid);
+		if (key == null) {
+			if (KEYS.size() > 4096) {
+				KEYS.clear();
+			}
+			key = java.util.HexFormat.of().toHexDigits(uuid.getMostSignificantBits())
+					+ java.util.HexFormat.of().toHexDigits(uuid.getLeastSignificantBits());
+			KEYS.put(uuid, key);
+		}
+		return key;
 	}
 }
