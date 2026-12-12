@@ -329,18 +329,7 @@ pub fn head_view(ui: &mut Ui, png: &[u8], size: f64) -> Option<NodeId> {
 
 /// `NameTag.badge(plus)`: which badge goes beside the own name.
 pub fn badge_id(plus: bool) -> &'static str {
-    let env = &app().env;
-    let flag = |file: &str, key: &str| -> Option<bool> {
-        let text = std::fs::read_to_string(velo_core::data::velo_paths::account_config(env, file)).ok()?;
-        serde_json::from_str::<serde_json::Value>(&text).ok()?.get(key)?.as_bool()
-    };
-    if flag("og-badge.json", "eligible") == Some(true) && flag("og-badge.json", "use") != Some(false) {
-        "og"
-    } else if plus && flag("plus-badge.json", "show") != Some(false) {
-        "plus"
-    } else {
-        "velo"
-    }
+    velo_core::data::badges::current(&app().env, plus)
 }
 
 pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
