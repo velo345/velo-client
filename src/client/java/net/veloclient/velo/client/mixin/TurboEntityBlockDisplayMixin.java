@@ -21,6 +21,8 @@ public abstract class TurboEntityBlockDisplayMixin {
 			net.minecraft.client.renderer.entity.state.BlockDisplayEntityRenderState state, float partialTicks, CallbackInfo ci) {
 		var block = entity.blockRenderState();
 		((net.veloclient.velo.client.modules.performance.GpuBlockDisplays.Keyed) state).velo$setBlock(block == null ? null : block.blockState());
+		((net.veloclient.velo.client.modules.performance.GpuBlockDisplays.Keyed) state).velo$setFrozen(
+				entity instanceof net.veloclient.velo.client.modules.performance.StaticDisplays.Holder holder ? holder.velo$frozen() : null);
 	}
 
 	@Inject(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/BlockDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V",

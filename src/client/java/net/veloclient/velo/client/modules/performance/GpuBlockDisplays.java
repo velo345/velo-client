@@ -35,6 +35,11 @@ public final class GpuBlockDisplays {
 		Object velo$block();
 
 		void velo$setBlock(Object state);
+
+		/** The display's StaticDisplays record (26.2), null elsewhere. */
+		Object velo$frozen();
+
+		void velo$setFrozen(Object frozen);
 	}
 
 	/** A block-model feature renderer that can write one submit into the capture buffer (mixin on RenderTypeFeatureRenderer). */
@@ -314,11 +319,49 @@ public final class GpuBlockDisplays {
 			iMesh[count++] = mesh;
 			storage = collector;
 			statRecorded++;
+			Object frozen = ((Keyed) state).velo$frozen();
+			if (frozen != null) {
+				var cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera().position();
+				StaticDisplays.recorded(frozen, mesh, m, light, state.x - cam.x, state.y - cam.y, state.z - cam.z);
+			}
 			return true;
 		} catch (Throwable t) {
 			fail(t);
 			return false;
 		}
+	}
+
+	// Velo static displays: a frozen display's instance, recorded by an earlier frame (local = its pose rows without the
+	// camera offset), into this frame of the level's storage. False: vanilla draws it.
+	public static boolean replay(Object meshObject, float[] local, int light, double dx, double dy, double dz) {
+		if (!(meshObject instanceof Mesh mesh) || mesh.status != READY || mesh.vertices == null || count >= MAX_INSTANCES) {
+			return false;
+		}
+		Object level = ((net.veloclient.velo.client.mixin.TurboLevelStorageAccessor) net.minecraft.client.Minecraft.getInstance().levelRenderer)
+				.velo$submitNodeStorage();
+		if (storage != null && storage != level) {
+			if (uploaded) {
+				return false;
+			}
+			reset();
+		}
+		if (count == iMesh.length) {
+			iMesh = java.util.Arrays.copyOf(iMesh, count * 2);
+			data = java.util.Arrays.copyOf(data, count * 2 * TEXELS * 4);
+		}
+		float[] d = data;
+		int o = count * TEXELS * 4;
+		System.arraycopy(local, 0, d, o, 12);
+		d[o + 3] += (float) dx;
+		d[o + 7] += (float) dy;
+		d[o + 11] += (float) dz;
+		d[o + 12] = light & 0xFFFF;
+		d[o + 13] = light >>> 16 & 0xFFFF;
+		d[o + 14] = 0f;
+		d[o + 15] = 0f;
+		iMesh[count++] = mesh;
+		storage = level;
+		return true;
 	}
 
 	private static boolean sameTints(int[] baked, it.unimi.dsi.fastutil.ints.IntList now) {

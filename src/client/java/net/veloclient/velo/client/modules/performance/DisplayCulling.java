@@ -119,9 +119,36 @@ public final class DisplayCulling {
 		if (!ON || !PerformanceBoostModule.turbo) {
 			return true;
 		}
+		var box = sphereBox(display);
+		if (box == null) {
+			return true;
+		}
+		if (PROFILE && (++tested & 0x3FFFF) == 0) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo display culling: {} of the last {} untested displays skipped", culled, 0x40000);
+			culled = 0;
+		}
+		return boxVisible(box, frustum);
+	}
+
+	// The test for a box from sphereBox: the view, then (with Sodium) the chunk sections Sodium found hidden this frame.
+	public static boolean boxVisible(net.minecraft.world.phys.AABB box, net.minecraft.client.renderer.culling.Frustum frustum) {
+		if (!frustum.isVisible(box)) {
+			culled++;
+			return false;
+		}
+		if (SODIUM && !SodiumVisibility.boxVisible(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)) {
+			culled++;
+			return false;
+		}
+		return true;
+	}
+
+	// The box around everything the display can draw (null: unknown - never skip it). Velo static displays keep it while
+	// the display doesn't change.
+	public static net.minecraft.world.phys.AABB sphereBox(net.minecraft.world.entity.Display display) {
 		var state = display.renderState();
 		if (state == null) {
-			return true;
+			return null;
 		}
 		float lo;
 		float hi;
@@ -144,7 +171,7 @@ public final class DisplayCulling {
 		} else if (display instanceof net.veloclient.velo.client.mixin.HologramAccessor hologram) {
 			var layout = hologram.velo$layout();
 			if (layout == null) {
-				return true; // not laid out yet - draw it
+				return null; // not laid out yet - draw it
 			}
 			// text is drawn at 1/40 block per pixel around the origin: half the widest line left and right, the lines
 			// (10 px each, plus background padding) above - doubled margins in every direction
@@ -156,30 +183,17 @@ public final class DisplayCulling {
 			maxY = height;
 			depth = 0.5f;
 		} else {
-			return true;
+			return null;
 		}
 		float radius = Math.max(reach(state.transformation().get(0f), lo, hi, minY, maxY, depth),
 				reach(state.transformation().get(1f), lo, hi, minY, maxY, depth)) + 0.5f;
 		if (!Float.isFinite(radius) || radius > 512f) {
-			return true;
-		}
-		if (PROFILE && (++tested & 0x3FFFF) == 0) {
-			net.veloclient.velo.VeloClient.LOGGER.info("Velo display culling: {} of the last {} untested displays skipped", culled, 0x40000);
-			culled = 0;
+			return null;
 		}
 		double x = display.getX();
 		double y = display.getY();
 		double z = display.getZ();
-		var box = new net.minecraft.world.phys.AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
-		if (!frustum.isVisible(box)) {
-			culled++;
-			return false;
-		}
-		if (SODIUM && !SodiumVisibility.boxVisible(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)) {
-			culled++;
-			return false;
-		}
-		return true;
+		return new net.minecraft.world.phys.AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
 	}
 
 	// The farthest any corner of the shape gets from the display's origin under this transformation.

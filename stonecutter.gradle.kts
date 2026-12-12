@@ -999,6 +999,12 @@ stonecutter parameters {
 			replace("shouldRenderLayers", "shouldRenderLayers")
 			// World Notes draw their text like signs do: SubmitNodeCollector#submitText + Component#getVisualOrderText (real Mojmap).
 			replace("submitText(", "submitText(")
+			// StaticDisplays / TurboStaticLabelMixin: Mojmap's text display renderer, render state and descriptor names.
+			replace("TextDisplayRenderer", "TextDisplayRenderer")
+			replace("getBoundingBoxForCulling", "getBoundingBoxForCulling")
+			replace("TextDisplayEntityRenderState", "TextDisplayEntityRenderState")
+			replace("Display\$TextDisplay", "Display\$TextDisplay")
+			replace("submitText(Lcom", "submitText(Lcom")
 			// Distant Detail's sign hook (AbstractSignRenderer#submitSignText, SignText) - real Mojmap names.
 			replace("SignText", "SignText")
 			replace("getVisualOrderText", "getVisualOrderText")

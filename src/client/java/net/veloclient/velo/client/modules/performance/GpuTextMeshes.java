@@ -58,6 +58,18 @@ public final class GpuTextMeshes {
 			h = h * 31 + s.lightCoords();
 			return h * 31 + s.backgroundColor();
 		}
+
+		// the same as hash(submit) for this line
+		int hash() {
+			int h = System.identityHashCode(string);
+			h = h * 31 + Float.floatToIntBits(x);
+			h = h * 31 + Float.floatToIntBits(y);
+			h = h * 31 + color;
+			h = h * 31 + (shadow ? 1 : 0);
+			h = h * 31 + mode.ordinal();
+			h = h * 31 + light;
+			return h * 31 + background;
+		}
 	}
 
 	private static final class Key {
@@ -117,6 +129,7 @@ public final class GpuTextMeshes {
 		Part[] parts; // null: seen once, not built yet; empty: stays on vanilla's path
 		long lastFrame;
 		long lastNanos;
+		boolean dead; // buffers closed (evicted / reload)
 	}
 
 	private static final Part[] UNSUPPORTED = new Part[0];
@@ -314,10 +327,12 @@ public final class GpuTextMeshes {
 	private static Part[] build(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits,
 			int from, int to) {
 		for (int i = from; i < to; i++) {
-			// obfuscated letters change every frame
-			if (!submits.get(i).string().accept((index, style, codePoint) -> !style.isObfuscated())) {
+			// obfuscated letters change every frame; player heads ({player:...} objects) are drawn with the skin that is
+			// loaded at that moment - a mesh would keep the placeholder
+			if (!submits.get(i).string().accept((index, style, codePoint) -> !style.isObfuscated()
+					&& !(style.getFont() instanceof net.minecraft.network.chat.FontDescription.PlayerSprite))) {
 				if (PROFILE) {
-					net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: no mesh for obfuscated text");
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: no mesh for obfuscated text / player heads");
 				}
 				return UNSUPPORTED;
 			}
@@ -353,9 +368,150 @@ public final class GpuTextMeshes {
 		}
 	}
 
+	// ---------------------------------------------------------------- Velo static displays: frozen text displays
+
+	// A frozen display's meshes: its lines' entry and its background's, drawn in that order.
+	private static final class Frozen {
+		Entry[] entries;
+		Part[] parts;
+	}
+
+	private record Background(net.minecraft.client.renderer.rendertype.RenderType type, int color, int light, float x0, float y0, float x1, float y1, float z) {
+	}
+
+	// frozen displays of this frame, drawn with the first text group that executes (or at the end of the feature pass)
+	private static final java.util.ArrayList<Draw> FROZEN = new java.util.ArrayList<>();
+
+	public static boolean frozenUsable() {
+		return usable();
+	}
+
+	// One recorded line of a text display, keyed like vanilla's submit of it.
+	public static Object line(net.minecraft.util.FormattedCharSequence string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.gui.Font.DisplayMode mode, int light, int background) {
+		return new Line(string, x, y, color, shadow, mode, light, background);
+	}
+
+	// The meshes of a recorded text display: its lines (built by take() when vanilla drew them on two frames in a row) and
+	// its background quad (built here). Null while something isn't built (yet) or can't be.
+	public static Object resolve(Object[] lineObjects, net.minecraft.client.renderer.rendertype.RenderType bgType, float[] bg, int bgColor, int bgLight) {
+		if (!usable()) {
+			return null;
+		}
+		try {
+			java.util.ArrayList<Entry> entries = new java.util.ArrayList<>(2);
+			if (bgType != null) {
+				var key = new Background(bgType, bgColor, bgLight, bg[0], bg[1], bg[2], bg[3], bg[4]);
+				Entry e = ENTRIES.get(key);
+				if (e == null) {
+					if (ENTRIES.size() >= MAX_MESHES || buildsLeft <= 0) {
+						return null;
+					}
+					buildsLeft--;
+					e = new Entry();
+					e.parts = buildBackground(key);
+					e.lastFrame = frame;
+					e.lastNanos = frameNanos;
+					ENTRIES.put(key, e);
+				}
+				if (e.parts == null || e.parts == UNSUPPORTED) {
+					return null;
+				}
+				entries.add(e);
+			}
+			if (lineObjects.length > 0) {
+				Line[] lines = new Line[lineObjects.length];
+				int hash = 1;
+				for (int i = 0; i < lines.length; i++) {
+					lines[i] = (Line) lineObjects[i];
+					hash = hash * 31 + lines[i].hash();
+				}
+				Entry e = ENTRIES.get(new Key(lines, hash));
+				if (e == null || e.parts == null || e.parts == UNSUPPORTED) {
+					return null;
+				}
+				entries.add(e);
+			}
+			Frozen f = new Frozen();
+			f.entries = entries.toArray(new Entry[0]);
+			java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
+			for (Entry e : f.entries) {
+				java.util.Collections.addAll(parts, e.parts);
+			}
+			f.parts = parts.toArray(new Part[0]);
+			return f;
+		} catch (Throwable t) {
+			fail(t);
+			return null;
+		}
+	}
+
+	private static Part[] buildBackground(Background b) {
+		var pipeline = twin(b.type().pipeline());
+		if (pipeline == null || b.type().primitiveTopology() != com.mojang.blaze3d.PrimitiveTopology.QUADS) {
+			return UNSUPPORTED;
+		}
+		try (var bytes = new com.mojang.blaze3d.vertex.ByteBufferBuilder(256)) {
+			var builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes, com.mojang.blaze3d.PrimitiveTopology.QUADS, b.type().format());
+			// vanilla's quad (TextDisplayRenderer.submitInner): (x0,y0) (x0,y1) (x1,y1) (x1,y0)
+			builder.addVertex(b.x0(), b.y0(), b.z()).setColor(b.color()).setLight(b.light());
+			builder.addVertex(b.x0(), b.y1(), b.z()).setColor(b.color()).setLight(b.light());
+			builder.addVertex(b.x1(), b.y1(), b.z()).setColor(b.color()).setLight(b.light());
+			builder.addVertex(b.x1(), b.y0(), b.z()).setColor(b.color()).setLight(b.light());
+			try (var data = builder.build()) {
+				if (data == null) {
+					return NOTHING;
+				}
+				var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text background mesh",
+						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, data.vertexBuffer());
+				return new Part[] {new Part(b.type(), pipeline, buffer, 1)};
+			}
+		}
+	}
+
+	// Draws a resolved frozen display this frame with this (camera-relative) pose. False: its meshes are gone.
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+		if (!(handle instanceof Frozen f) || failed) {
+			return false;
+		}
+		for (Entry e : f.entries) {
+			if (e.dead) {
+				return false;
+			}
+		}
+		for (Entry e : f.entries) {
+			e.lastFrame = frame;
+			e.lastNanos = frameNanos;
+		}
+		if (f.parts.length == 0) {
+			return true;
+		}
+		Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+		d.parts = f.parts;
+		d.pose.set(pose);
+		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		FROZEN.add(d);
+		return true;
+	}
+
+	private static void flushFrozen() {
+		try {
+			if (!failed && !offscreen()) {
+				draw(FROZEN);
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+		recycle(FROZEN);
+		FROZEN.clear();
+	}
+
 	// ---------------------------------------------------------------- drawing (render thread, vanilla's text group just executed)
 
 	public static void flush(int group) {
+		if (!FROZEN.isEmpty()) {
+			flushFrozen();
+		}
 		if (group >= PENDING.size()) {
 			return;
 		}
@@ -376,6 +532,9 @@ public final class GpuTextMeshes {
 
 	// End of the feature pass: whatever a group didn't draw (it never executed) still gets drawn - never lost.
 	public static void flushAll() {
+		if (!FROZEN.isEmpty()) {
+			flushFrozen();
+		}
 		for (int i = 0; i < PENDING.size(); i++) {
 			flush(i);
 		}
@@ -497,6 +656,7 @@ public final class GpuTextMeshes {
 	}
 
 	private static void close(Entry e) {
+		e.dead = true;
 		if (e.parts != null) {
 			for (Part p : e.parts) {
 				p.vertices().close();
@@ -589,6 +749,8 @@ public final class GpuTextMeshes {
 		}
 		ENTRIES.clear();
 		packShaders = null;
+		recycle(FROZEN);
+		FROZEN.clear();
 		for (var draws : PENDING) {
 			if (draws != null) {
 				recycle(draws);

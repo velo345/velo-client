@@ -59,7 +59,9 @@ public final class SpawnBench {
 			// -Dvelo.benchSpawnStill=true: fixed camera (pixel comparisons between runs); else turning 30 degrees a second
 			if (ticks > 80) {
 				if (Boolean.getBoolean("velo.benchSpawnStill")) {
-					player.setYRot(Float.parseFloat(System.getProperty("velo.benchYaw", "0")));
+					// -Dvelo.benchYaw2: a second yaw from tick 290 on (records taken at the first yaw, drawn at this one)
+					String yaw2 = System.getProperty("velo.benchYaw2");
+					player.setYRot(Float.parseFloat(yaw2 != null && ticks >= 290 ? yaw2 : System.getProperty("velo.benchYaw", "0")));
 					player.setXRot(Float.parseFloat(System.getProperty("velo.benchPitch", "20")));
 				} else {
 					player.setYRot(player.getYRot() + 1.5f);
@@ -126,9 +128,12 @@ public final class SpawnBench {
 				MoveBench.recordOnly();
 				server.execute(() -> {
 					int count = 0;
-					for (var ignored : server.overworld().getAllEntities()) {
+					java.util.TreeMap<String, Integer> types = new java.util.TreeMap<>();
+					for (var e : server.overworld().getAllEntities()) {
 						count++;
+						types.merge(e.getType().toShortString(), 1, Integer::sum);
 					}
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: entity types {}", types);
 					net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: {} entities in the world", count);
 				});
 			}
