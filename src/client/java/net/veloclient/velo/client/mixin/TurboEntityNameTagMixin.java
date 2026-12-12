@@ -83,6 +83,25 @@ public abstract class TurboEntityNameTagMixin {
 		memo.velo$lastName(name);
 		return name;
 	}
+
+	// the scoreboard line under the name (objective + score lookup): per tick, like the name itself
+	@WrapOperation(method = "extractNameTags(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FDD)V",
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;belowNameDisplay()Lnet/minecraft/network/chat/Component;"),
+			require = 0)
+	private net.minecraft.network.chat.Component velo$belowName(net.minecraft.world.entity.Entity entity,
+			Operation<net.minecraft.network.chat.Component> original) {
+		if (!ON || !TICK_CACHE || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+				|| !(entity instanceof net.veloclient.velo.client.util.StableName memo)) {
+			return original.call(entity);
+		}
+		long stamp = entity.level().getGameTime();
+		if (stamp == memo.velo$belowStamp()) {
+			return (net.minecraft.network.chat.Component) memo.velo$below();
+		}
+		net.minecraft.network.chat.Component below = original.call(entity);
+		memo.velo$below(stamp, below);
+		return below;
+	}
 }
 *///?} else {
 /*@Mixin(targets = "net.minecraft.client.MinecraftClient")
