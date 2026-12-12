@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.Unique;
 *///?}
 
-/** Velo static displays: a display's freeze record - see {@link net.veloclient.velo.client.modules.performance.StaticDisplays}. 26.2. */
-//? if >=26.2 && <26.3 {
+/** Velo static displays: a display's freeze record - see {@link net.veloclient.velo.client.modules.performance.StaticDisplays}. 26.2+. */
+//? if >=26.2 {
 /*@Mixin(net.minecraft.world.entity.Display.class)
 public abstract class TurboStaticDisplayMixin implements net.veloclient.velo.client.modules.performance.StaticDisplays.Holder {
 
@@ -57,6 +57,6 @@ public abstract class TurboStaticDisplayMixin implements net.veloclient.velo.cli
 *///?} else {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboStaticDisplayMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+	// 26.2+ only (VeloMixinPlugin skips it elsewhere).
 }
 //?}

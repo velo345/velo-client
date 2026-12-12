@@ -563,10 +563,11 @@ public final class GpuTextMeshes {
 
 	// The meshes of a recorded text display: its lines (built by take() when vanilla drew them on two frames in a row) and
 	// its background quad (built here). Null while something isn't built (yet) or can't be.
-	public static Object resolve(Object[] lineObjects, net.minecraft.client.renderer.rendertype.RenderType bgType, float[] bg, int bgColor, int bgLight) {
+	public static Object resolve(Object[] lineObjects, Object bgObject, float[] bg, int bgColor, int bgLight) {
 		if (!usable()) {
 			return null;
 		}
+		var bgType = (net.minecraft.client.renderer.rendertype.RenderType) bgObject;
 		try {
 			java.util.ArrayList<Entry> entries = new java.util.ArrayList<>(2);
 			if (bgType != null) {
@@ -1060,6 +1061,7 @@ public final class GpuTextMeshes {
 		Part[] parts; // null: seen once, not built yet
 		long lastFrame;
 		long lastNanos;
+		boolean dead; // buffers closed
 	}
 
 	private static final Part[] UNSUPPORTED = new Part[0];
@@ -1268,19 +1270,7 @@ public final class GpuTextMeshes {
 					return UNSUPPORTED;
 				}
 			}
-			java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
-			for (var e : c.builders.entrySet()) {
-				try (var data = e.getValue().build()) {
-					if (data == null) {
-						continue;
-					}
-					int vertices = data.drawState().vertexCount();
-					var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text mesh",
-							com.mojang.renderpearl.api.buffers.GpuBuffer.USAGE_VERTEX, data.vertexBuffer());
-					parts.add(new Part(e.getKey(), twin(e.getKey().pipeline(), e.getKey().format()), buffer, vertices / 4));
-				}
-			}
-			return parts.isEmpty() ? NOTHING : parts.toArray(new Part[0]);
+			return parts(c);
 		} finally {
 			for (var bytes : c.memory) {
 				bytes.close();
@@ -1288,10 +1278,230 @@ public final class GpuTextMeshes {
 		}
 	}
 
+	private static Part[] parts(Collector c) {
+		java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
+		for (var e : c.builders.entrySet()) {
+			try (var data = e.getValue().build()) {
+				if (data == null) {
+					continue;
+				}
+				int vertices = data.drawState().vertexCount();
+				var buffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo text mesh",
+						com.mojang.renderpearl.api.buffers.GpuBuffer.USAGE_VERTEX, data.vertexBuffer());
+				parts.add(new Part(e.getKey(), twin(e.getKey().pipeline(), e.getKey().format()), buffer, vertices / 4));
+			}
+		}
+		return parts.isEmpty() ? NOTHING : parts.toArray(new Part[0]);
+	}
+
+	// ---------------------------------------------------------------- Velo static displays: frozen text displays
+
+	// A frozen display's meshes: its background's entry and its lines', drawn in that order.
+	private static final class Frozen {
+		Entry[] entries;
+		Part[] parts;
+	}
+
+	private record Background(net.minecraft.client.gui.Font.DisplayMode mode, int color, int light, float x0, float y0, float x1, float y1) {
+	}
+
+	// this frame's frozen displays (added while vanilla extracts the level), drawn at the end of its translucent features
+	private static final java.util.ArrayList<Draw> FROZEN = new java.util.ArrayList<>();
+	private static final java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> FROZEN_PREPARED =
+			new java.util.IdentityHashMap<>();
+	private static Object frozenStorage; // the level storage whose frame FROZEN was prepared for (null: not prepared)
+	private static com.mojang.renderpearl.api.buffers.GpuBuffer frozenSequential;
+	private static com.mojang.renderpearl.api.pipeline.IndexType frozenSequentialType;
+
+	public static boolean frozenUsable() {
+		return usable();
+	}
+
+	public static Object line(net.minecraft.util.FormattedCharSequence string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.gui.Font.DisplayMode mode, int light, int background) {
+		return new Line(string, x, y, color, shadow, mode, light, background);
+	}
+
+	// The meshes of a recorded text display: its lines (built by take() once vanilla drew them again soon after) and its
+	// background (built here). Null while something isn't built (yet) or can't be.
+	public static Object resolve(Object[] lineObjects, Object bgObject, float[] bg, int bgColor, int bgLight) {
+		if (!usable()) {
+			return null;
+		}
+		try {
+			java.util.ArrayList<Entry> entries = new java.util.ArrayList<>(2);
+			if (bgObject instanceof net.minecraft.client.gui.Font.DisplayMode mode) {
+				var key = new Background(mode, bgColor, bgLight, bg[0], bg[1], bg[2], bg[3]);
+				Entry e = ENTRIES.get(key);
+				if (e == null) {
+					if (ENTRIES.size() >= MAX_MESHES || buildsLeft <= 0) {
+						return null;
+					}
+					buildsLeft--;
+					e = new Entry();
+					e.parts = buildBackground(key);
+					e.lastFrame = frame;
+					e.lastNanos = frameNanos;
+					ENTRIES.put(key, e);
+				}
+				if (e.parts == null || e.parts == UNSUPPORTED) {
+					return null;
+				}
+				entries.add(e);
+			}
+			if (lineObjects.length > 0) {
+				Line[] lines = new Line[lineObjects.length];
+				int hash = 1;
+				for (int i = 0; i < lines.length; i++) {
+					lines[i] = (Line) lineObjects[i];
+					hash = hash * 31 + lineHash(lines[i]);
+				}
+				Entry e = ENTRIES.get(new Key(lines, hash));
+				if (e == null || e.parts == null || e.parts == UNSUPPORTED) {
+					return null;
+				}
+				entries.add(e);
+			}
+			Frozen f = new Frozen();
+			f.entries = entries.toArray(new Entry[0]);
+			java.util.ArrayList<Part> parts = new java.util.ArrayList<>();
+			for (Entry e : f.entries) {
+				java.util.Collections.addAll(parts, e.parts);
+			}
+			f.parts = parts.toArray(new Part[0]);
+			return f;
+		} catch (Throwable t) {
+			fail(t);
+			return null;
+		}
+	}
+
+	// the same as Line.hash(submit) for a recorded line
+	private static int lineHash(Line l) {
+		int h = System.identityHashCode(l.string());
+		h = h * 31 + Float.floatToIntBits(l.x());
+		h = h * 31 + Float.floatToIntBits(l.y());
+		h = h * 31 + l.color();
+		h = h * 31 + (l.shadow() ? 1 : 0);
+		h = h * 31 + l.mode().ordinal();
+		h = h * 31 + l.light();
+		return h * 31 + l.background();
+	}
+
+	// vanilla's background (TextFeatureRenderer: Font.prepareBackground, written like a glyph)
+	private static Part[] buildBackground(Background b) {
+		Collector c = new Collector();
+		try {
+			c.mode = b.mode();
+			c.light = b.light();
+			c.acceptRenderable(net.minecraft.client.Minecraft.getInstance().font.prepareBackground(b.x0(), b.y0(), b.x1(), b.y1(), b.color()));
+			return c.unsupported ? UNSUPPORTED : parts(c);
+		} finally {
+			for (var bytes : c.memory) {
+				bytes.close();
+			}
+		}
+	}
+
+	// A resolved frozen display, drawn this frame with this (camera-relative) pose. False: its meshes are gone.
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+		if (!(handle instanceof Frozen f) || failed) {
+			return false;
+		}
+		for (Entry e : f.entries) {
+			if (e.dead) {
+				return false;
+			}
+		}
+		long now = System.nanoTime();
+		for (Entry e : f.entries) {
+			e.lastFrame = frame;
+			e.lastNanos = now;
+		}
+		if (f.parts.length == 0) {
+			return true;
+		}
+		if (frozenStorage != null) {
+			// a frame that was prepared but never drawn: start over
+			recycle(FROZEN);
+			FROZEN_PREPARED.clear();
+			frozenStorage = null;
+		}
+		Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+		d.parts = f.parts;
+		d.pose.set(pose);
+		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		FROZEN.add(d);
+		return true;
+	}
+
+	// the level's frame is prepared (no pass open): the frozen displays' transforms, render types and indices. The most
+	// quads of one part (0: nothing to draw).
+	private static int prepareFrozen(Object storage, net.minecraft.client.renderer.DynamicGpuData uniforms, org.joml.Matrix4f view) {
+		if (FROZEN.isEmpty() || frozenStorage != null || storage != ((net.veloclient.velo.client.mixin.TurboLevelStorageAccessor)
+				net.minecraft.client.Minecraft.getInstance().levelRenderer).velo$submitNodeStorage()) {
+			return 0;
+		}
+		var white = new org.joml.Vector4f(1f, 1f, 1f, 1f);
+		var zero = new org.joml.Vector3f();
+		int maxQuads = 0;
+		FROZEN_PREPARED.clear();
+		FROZEN.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+		for (Draw d : FROZEN) {
+			d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose), white, zero, new org.joml.Matrix4f(d.pose));
+			for (Part p : d.parts) {
+				maxQuads = Math.max(maxQuads, p.quads());
+				if (!FROZEN_PREPARED.containsKey(p.type())) {
+					FROZEN_PREPARED.put(p.type(), p.type().prepare());
+				}
+				com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(p.pipeline());
+			}
+		}
+		var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
+		frozenSequential = indices.getBuffer(Math.max(1, maxQuads) * 6);
+		frozenSequentialType = indices.type();
+		frozenStorage = storage;
+		return maxQuads;
+	}
+
+	// a new level extraction: whatever the last one left undrawn (its frame never prepared or executed) goes
+	public static void newFrozenFrame() {
+		if (!FROZEN.isEmpty()) {
+			recycle(FROZEN);
+		}
+		FROZEN_PREPARED.clear();
+		frozenStorage = null;
+	}
+
+	// PreparedFrame.executeTranslucent TAIL: the frozen displays, into the pass vanilla drew its translucent features into.
+	public static void drawFrozenInto(Object storage, com.mojang.renderpearl.api.commands.RenderPass pass) {
+		if (frozenStorage == null || storage != frozenStorage) {
+			return;
+		}
+		frozenStorage = null;
+		try {
+			if (!failed && frozenSequential != null) {
+				drawList(FROZEN, FROZEN_PREPARED, pass, frozenSequential, frozenSequentialType);
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+		recycle(FROZEN);
+		FROZEN_PREPARED.clear();
+	}
+
 	// Vanilla finished preparing: render types prepared and transforms written now, while no pass is open.
-	public static void endPrepare(Object context) {
+	public static void endPrepare(Object context, Object storage) {
 		prepDepth = Math.max(0, prepDepth - 1);
 		if (context != recording) {
+			if (!FROZEN.isEmpty() && frozenStorage == null) {
+				try {
+					prepareFrozen(storage, com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms(),
+							com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy());
+				} catch (Throwable t) {
+					fail(t);
+				}
+			}
 			return;
 		}
 		recording = null;
@@ -1302,15 +1512,16 @@ public final class GpuTextMeshes {
 				break;
 			}
 		}
-		if (!any) {
-			return;
-		}
 		try {
 			var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
 			var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
+			int frozenQuads = prepareFrozen(storage, uniforms, view);
+			if (!any) {
+				return;
+			}
 			var white = new org.joml.Vector4f(1f, 1f, 1f, 1f);
 			var zero = new org.joml.Vector3f();
-			int maxQuads = 0;
+			int maxQuads = frozenQuads;
 			PREPARED.clear();
 			for (var draws : PENDING) {
 				if (draws == null) {
@@ -1331,6 +1542,10 @@ public final class GpuTextMeshes {
 			var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
 			sequential = indices.getBuffer(Math.max(1, maxQuads) * 6);
 			sequentialType = indices.type();
+			if (frozenQuads > 0) {
+				frozenSequential = sequential; // the larger request: the buffer both use
+				frozenSequentialType = sequentialType;
+			}
 			owner = context;
 		} catch (Throwable t) {
 			fail(t);
@@ -1349,13 +1564,26 @@ public final class GpuTextMeshes {
 			return;
 		}
 		try {
+			drawList(draws, PREPARED, pass, sequential, sequentialType);
+		} catch (Throwable t) {
+			fail(t);
+		}
+		recycle(draws);
+		PENDING.set(group, null);
+	}
+
+	private static void drawList(java.util.ArrayList<Draw> draws,
+			java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> prepared,
+			com.mojang.renderpearl.api.commands.RenderPass pass, com.mojang.renderpearl.api.buffers.GpuBuffer indexBuffer,
+			com.mojang.renderpearl.api.pipeline.IndexType indexType) {
+		{
 			Object bound = null;
 			Object boundType = null;
-			pass.setIndexBuffer(sequential, sequentialType);
+			pass.setIndexBuffer(indexBuffer, indexType);
 			com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
 			for (Draw d : draws) {
 				for (Part p : d.parts) {
-					var prep = PREPARED.get(p.type());
+					var prep = prepared.get(p.type());
 					if (bound != p.pipeline()) {
 						pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(p.pipeline()));
 						bound = p.pipeline();
@@ -1377,11 +1605,7 @@ public final class GpuTextMeshes {
 				}
 				drawnBlocks++;
 			}
-		} catch (Throwable t) {
-			fail(t);
 		}
-		recycle(draws);
-		PENDING.set(group, null);
 	}
 
 	public static void finish(Object context) {
@@ -1434,6 +1658,7 @@ public final class GpuTextMeshes {
 	}
 
 	private static void close(Entry e) {
+		e.dead = true;
 		if (e.parts != null) {
 			for (Part p : e.parts) {
 				p.vertices().close();
@@ -1516,6 +1741,9 @@ public final class GpuTextMeshes {
 
 	public static void clear() {
 		recycleAll();
+		recycle(FROZEN);
+		FROZEN_PREPARED.clear();
+		frozenStorage = null;
 		for (Entry e : ENTRIES.values()) {
 			close(e);
 		}

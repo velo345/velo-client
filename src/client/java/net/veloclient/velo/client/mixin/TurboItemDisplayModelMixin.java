@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.At;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * state still holds what was resolved for this very item two frames ago. Animated models (compass, clock, time-based
  * properties) and anything older than half a second are resolved as before. Off with Turbo. 26.2.
  */
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*@Mixin(targets = "net.minecraft.client.renderer.entity.DisplayRenderer$ItemDisplayRenderer")
 public abstract class TurboItemDisplayModelMixin {
 
@@ -33,6 +33,6 @@ public abstract class TurboItemDisplayModelMixin {
 *///?} else {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboItemDisplayModelMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+	// 26.2+ only (VeloMixinPlugin skips it elsewhere).
 }
 //?}

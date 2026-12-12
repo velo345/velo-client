@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.modules.performance;
 
-/** What each recycled item display state was last resolved for - see TurboItemDisplayModelMixin. 26.2. */
-//? if >=26.2 && <26.3 {
+/** What each recycled item display state was last resolved for - see TurboItemDisplayModelMixin. 26.2+. */
+//? if >=26.2 {
 /*public final class ItemDisplayModels {
 	private static final boolean OFF = Boolean.getBoolean("velo.noItemDisplayKeep");
 	private static final long MAX_AGE_NANOS = 500_000_000L;

@@ -146,6 +146,20 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$lastYRot = camera.yRot();
 		velo$frameNanos = System.nanoTime();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame();
+	}
+
+	// Velo static displays: a frozen display gets a kept visibility test and is drawn by Velo, not extracted.
+	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;isEntityVisible(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDFJ)Z"))
+	private boolean velo$staticDisplays(net.minecraft.client.renderer.extract.LevelExtractor extractor, net.minecraft.world.entity.Entity entity,
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick, long fade,
+			Operation<Boolean> original) {
+		if (net.veloclient.velo.client.modules.performance.StaticDisplays.pre(entity, frustum, camX, camY, camZ)
+				!= net.veloclient.velo.client.modules.performance.StaticDisplays.VANILLA) {
+			return false;
+		}
+		return original.call(extractor, entity, frustum, camX, camY, camZ, partialTick, fade);
 	}
 
 	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through

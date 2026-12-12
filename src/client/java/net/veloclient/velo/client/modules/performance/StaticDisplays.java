@@ -19,7 +19,7 @@ package net.veloclient.velo.client.modules.performance;
  * transformation at this frame's interpolation progress) - so holograms that bob or spin by transformation updates
  * stay frozen. Off with
  * {@code -Dvelo.noStaticDisplays=true}, Velo Shaders, Iris, whenever GPU block displays / GPU text are off, and for the
- * session after any exception. 26.2.
+ * session after any exception. 26.2 and 26.3 (26.3: with Improved Transparency off).
  */
 public final class StaticDisplays {
 
@@ -47,7 +47,7 @@ public final class StaticDisplays {
 	private StaticDisplays() {
 	}
 
-	//? if >=26.2 && <26.3 {
+	//? if >=26.2 {
 	/*private static final long SETTLE_NANOS = 2_000_000_000L;
 	private static final long REFRESH_NANOS = 2_000_000_000L;
 	// A label whose text changes now and then (counters, "Online: 123", rotating tips) settles quickly: one GPU text mesh per
@@ -87,7 +87,8 @@ public final class StaticDisplays {
 		// transformation * inner while the render state's transformation is constant (labelFor = that render state)
 		final org.joml.Matrix4f labelLocal = new org.joml.Matrix4f();
 		Object labelFor;
-		net.minecraft.client.renderer.rendertype.RenderType bgType;
+		// the background: its render type (26.2) or display mode (26.3); null without one
+		Object bgType;
 		final float[] bg = new float[5];
 		int bgColor;
 		int bgLight;
@@ -141,7 +142,13 @@ public final class StaticDisplays {
 		on = base && GpuBlockDisplays.active();
 		labelsOn = base && GpuTextMeshes.ON && GpuTextMeshes.frozenUsable();
 		partialTick = net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-		if (PROFILE) {
+		*///?}
+		//? if >=26.3 {
+		/*sectionFade = net.minecraft.util.Util.toMillis(net.minecraft.client.Minecraft.getInstance().options.chunkSectionFadeInTime().get());
+		GpuTextMeshes.newFrozenFrame();
+		*///?}
+		//? if >=26.2 {
+		/*		if (PROFILE) {
 			statFrames++;
 			if (now - lastLog > 10_000_000_000L) {
 				lastLog = now;
@@ -171,6 +178,9 @@ public final class StaticDisplays {
 			}
 		}
 	}
+
+	// 26.3: the chunk section fade-in time vanilla's section test takes
+	private static long sectionFade;
 
 	public static final int VANILLA = -1;
 	public static final int HIDDEN = 0;
@@ -440,8 +450,14 @@ public final class StaticDisplays {
 		f.viewRange = ((Holder) display).velo$viewRange();
 		f.culled = display.affectedByCulling();
 		if (f.culled) {
-			var box = display.getBoundingBoxForCulling().inflate(0.5);
-			if (box.hasNaN() || box.getSize() == 0.0) {
+			*///?}
+			//? if >=26.3 {
+			/*var box = display.getInterpolatedBoundingBo\u0078(partialTick).inflate(0.5);
+			*///?} else if >=26.2 {
+			/*var box = display.getBoundingBoxForCulling().inflate(0.5);
+			*///?}
+			//? if >=26.2 {
+			/*			if (box.hasNaN() || box.getSize() == 0.0) {
 				box = new net.minecraft.world.phys.AABB(f.x - 2.0, f.y - 2.0, f.z - 2.0, f.x + 2.0, f.y + 2.0, f.z + 2.0);
 			}
 			f.box = box;
@@ -504,8 +520,14 @@ public final class StaticDisplays {
 			g.frame = frame;
 			g.frustum = g.minX > g.maxX ? FRUSTUM_INTERSECT
 					: frustum.cubeInFrustum(new net.minecraft.world.level.levelgen.structure.BoundingBox(g.minX, g.minY, g.minZ, g.maxX, g.maxY, g.maxZ));
-			g.section = g.outsideBuild || net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiledAndVisible(member.blockPos);
-			g.sodium = g.frustum >= 0 || g.minX > g.maxX || !DisplayCulling.SODIUM
+			*///?}
+			//? if >=26.3 {
+			/*g.section = g.outsideBuild || net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiledAndVisible(member.blockPos, sectionFade);
+			*///?} else if >=26.2 {
+			/*g.section = g.outsideBuild || net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiledAndVisible(member.blockPos);
+			*///?}
+			//? if >=26.2 {
+			/*			g.sodium = g.frustum >= 0 || g.minX > g.maxX || !DisplayCulling.SODIUM
 					|| SodiumVisibility.boxVisible(g.minX, g.minY, g.minZ, g.maxX, g.maxY, g.maxZ);
 		}
 		return g;
@@ -686,7 +708,31 @@ public final class StaticDisplays {
 		current = f;
 	}
 
-	public static void labelBackground(org.joml.Matrix4f pose, net.minecraft.client.renderer.rendertype.RenderType type,
+	*///?}
+	//? if >=26.3 {
+	/*// 26.3: the background is a text submit of its own (Font.prepareBackground)
+	public static void labelBackground(org.joml.Matrix4f pose, float x0, float y0, float x1, float y1, int color,
+			net.minecraft.client.gui.Font.DisplayMode mode, int light) {
+		Frozen f = current;
+		if (f == null) {
+			return;
+		}
+		samePose(f, pose);
+		if (f.bgType != null) {
+			f.bad = true;
+			return;
+		}
+		f.bgType = mode;
+		f.bg[0] = x0;
+		f.bg[1] = y0;
+		f.bg[2] = x1;
+		f.bg[3] = y1;
+		f.bg[4] = 0f;
+		f.bgColor = color;
+		f.bgLight = light;
+	}
+	*///?} else if >=26.2 {
+	/*	public static void labelBackground(org.joml.Matrix4f pose, net.minecraft.client.renderer.rendertype.RenderType type,
 			net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer renderer) {
 		Frozen f = current;
 		if (f == null) {
@@ -712,7 +758,9 @@ public final class StaticDisplays {
 		f.bgLight = q.light[0];
 	}
 
-	public static void labelLine(org.joml.Matrix4f pose, float x, float y, net.minecraft.util.FormattedCharSequence string, boolean shadow,
+	*///?}
+	//? if >=26.2 {
+	/*	public static void labelLine(org.joml.Matrix4f pose, float x, float y, net.minecraft.util.FormattedCharSequence string, boolean shadow,
 			net.minecraft.client.gui.Font.DisplayMode mode, int light, int color, int background, int outline) {
 		Frozen f = current;
 		if (f == null) {
@@ -765,7 +813,9 @@ public final class StaticDisplays {
 		f.recordedFrame = frame;
 	}
 
-	// what a background quad's renderer writes (identity pose: vanilla's own coordinates)
+	*///?}
+	//? if >=26.2 && <26.3 {
+	/*	// what a background quad's renderer writes (identity pose: vanilla's own coordinates)
 	private static final class QuadRecorder implements com.mojang.blaze3d.vertex.VertexConsumer {
 		final float[] xyz = new float[12];
 		final int[] color = new int[4];
@@ -827,7 +877,9 @@ public final class StaticDisplays {
 
 	private static final QuadRecorder QUAD = new QuadRecorder();
 
-	private static void fail(Throwable t) {
+	*///?}
+	//? if >=26.2 {
+	/*	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
 			on = false;

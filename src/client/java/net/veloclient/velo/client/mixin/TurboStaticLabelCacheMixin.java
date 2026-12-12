@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and - new line objects - Velo's GPU text meshes were built again every time. Same text object, same line width: same
  * lines. Off with Turbo. 26.2.
  */
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*@Mixin(net.minecraft.world.entity.Display.TextDisplay.class)
 public abstract class TurboStaticLabelCacheMixin {
 
@@ -51,6 +51,6 @@ public abstract class TurboStaticLabelCacheMixin {
 *///?} else {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboStaticLabelCacheMixin {
-	// 26.2 only (VeloMixinPlugin skips it elsewhere).
+	// 26.2+ only (VeloMixinPlugin skips it elsewhere).
 }
 //?}
