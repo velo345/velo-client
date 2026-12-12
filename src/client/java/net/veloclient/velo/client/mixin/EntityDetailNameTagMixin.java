@@ -25,11 +25,23 @@ public abstract class EntityDetailNameTagMixin {
 		return !EntityDetailModule.hideNameTag(distanceSq) && original.call(self, entity, distanceSq);
 	}
 }
-//?} else if >=26.1 {
+//?} else if >=26.2 {
 /*@Mixin(net.minecraft.client.renderer.entity.EntityRenderer.class)
 public abstract class EntityDetailNameTagMixin {
 
 	@WrapOperation(method = "extractNameTags(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FDD)V",
+			require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;shouldShowName(Lnet/minecraft/world/entity/Entity;D)Z"))
+	private boolean velo$nameTagDistance(net.minecraft.client.renderer.entity.EntityRenderer<?, ?> self, net.minecraft.world.entity.Entity entity,
+			double distanceSq, Operation<Boolean> original) {
+		return !EntityDetailModule.hideNameTag(distanceSq) && original.call(self, entity, distanceSq);
+	}
+}
+*///?} else if >=26.1 {
+/*@Mixin(net.minecraft.client.renderer.entity.EntityRenderer.class)
+public abstract class EntityDetailNameTagMixin {
+
+	@WrapOperation(method = "extractRenderState(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V",
 			require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;shouldShowName(Lnet/minecraft/world/entity/Entity;D)Z"))
 	private boolean velo$nameTagDistance(net.minecraft.client.renderer.entity.EntityRenderer<?, ?> self, net.minecraft.world.entity.Entity entity,
