@@ -73,7 +73,12 @@ public final class ParallelExtract {
 			"LocalPlayerSkinCapeMixin",
 			// Rewind / Bridge / mount opacity: read sets and settings that only change on tick; pet ride + phantom: submit / tick
 			"BridgeGlowColorMixin", "RewindNameMixin", "RewindNameStateMixin", "RewindRenderMixin", "RewindTeamColorMixin",
-			"RideableAlphaRenderMixin", "PetRideMixin", "PhantomNoClipMixin");
+			"RideableAlphaRenderMixin", "PetRideMixin", "PhantomNoClipMixin",
+			// shouldRender runs on the render thread before an entity is handed to a worker; the two Turbo caches answer
+			// "not cached" (MobTickCache.of) / "fresh state" (RecycledStates.take: PosePool.frame() is -1) off the render thread
+			"DistantDetailEntityMixin", "MobTickCacheRendererMixin", "MobTickCacheLivingMixin", "TurboStateRecycleMixin",
+			// entity class: the Kept holder is only reached through MobTickCache.of (render thread only)
+			"MobTickCacheEntityMixin");
 	/** Mixin packages of other mods allowed on the extraction path (fabric api render-state data, Sodium/Lithium internals). */
 	private static final String[] AUDITED_PREFIXES = {
 			"net.fabricmc.fabric.", "net.caffeinemc.mods.sodium.", "net.caffeinemc.mods.lithium.", "me.jellysquid.mods.lithium.",
@@ -85,6 +90,19 @@ public final class ParallelExtract {
 			"me.thosea.badoptimizations.", "me.fzzyhmstrs.particle_core.",
 			// malilib: a pure @Accessor getter for the block model resolver (read-only field read)
 			"fi.dy.masa.malilib.mixin.render.IMixinEntityRenderDispatcher",
+			// Essential (nameplate hooks, javap-checked): crouch height only changes the camera player (kept inline) and reads
+			// config state; the high-speed frustum fix is shouldRender (render thread) on the camera player; the nameplate
+			// context hooks wrap submitNameDisplay, which is the render-thread submit phase, not extraction
+			"gg.essential.mixins.transformers.client.renderer.entity.Mixin_SyncLocalPlayerNameplateCrouchHeight",
+			"gg.essential.mixins.transformers.client.renderer.entity.Mixin_WorkaroundIncorrectFrustumCheckAtHighSpeed",
+			"gg.essential.mixins.transformers.feature.nameplate_icon.Mixin_NameplateIcon_PassExtraContext",
+			// Essential on LivingEntityRenderer: shouldShowName reads config state, the camera and the team (plain reads; its
+			// UI3DPlayer / inventory flags are only set while a GUI draws, never during world extraction); setupRotations is submit
+			"gg.essential.mixins.transformers.client.renderer.entity.MixinRendererLivingEntity",
+			// Essential on LivingEntity: copies two yaw fields at the end of tick, plus read-only getters
+			"gg.essential.mixins.transformers.feature.particles.Mixin_PreserveRealYawDuringInventoryRendering",
+			// malilib on Entity: NBT-gather methods only (no injections), used by its own tools, never by rendering
+			"fi.dy.masa.malilib.mixin.entity.MixinEntity",
 	};
 	/** Mods that hook entity extraction through shared static state (current-entity contexts, model swaps): parallel stays off. */
 	private static final String[] INCOMPATIBLE_MODS = {
@@ -388,13 +406,17 @@ public final class ParallelExtract {
 		if (workerCount == 0 || broken) {
 			return;
 		}
+		StringBuilder all = null;
 		for (Class<?> c : classes) {
 			String foreign = foreignMixin(c);
 			if (foreign != null) {
 				broken = true;
-				net.veloclient.velo.VeloClient.LOGGER.info("Multi-core entity prep stays off: {} carries {}", c.getName(), foreign);
-				return;
+				// every blocker, not just the first: one look at the log shows what is left to audit
+				all = (all == null ? new StringBuilder() : all.append("; ")).append(c.getName()).append(" carries ").append(foreign);
 			}
+		}
+		if (all != null) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Multi-core entity prep stays off: {}", all);
 		}
 	}
 
