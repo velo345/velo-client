@@ -306,6 +306,7 @@
 		"VulkanTexelViewBufferMixin",
 		"VulkanTexelViewTransientMixin",
 		"TurboTextMeshMixin",
+		"TurboNameTagMeshMixin",
 		"TurboStaticDisplayMixin",
 		"TurboLevelStorageAccessor",
 		"TurboStaticLabelMixin",

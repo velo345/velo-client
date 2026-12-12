@@ -198,38 +198,66 @@ public final class GpuTextMeshes {
 	// TextFeatureRenderer.buildGroup, before vanilla: returns what vanilla still has to write (all of it when off).
 	public static java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> take(net.minecraft.client.gui.Font font,
 			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits) {
+		newFrame();
 		int group = groupCounter++;
-		if (group == 0) {
-			frame++;
-			frameNanos = System.nanoTime();
-			buildsLeft = BUILDS_PER_FRAME;
-		}
 		if (submits.isEmpty() || !usable()) {
 			return submits;
 		}
 		try {
-			java.util.ArrayList<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> rest = null;
-			java.util.ArrayList<Draw> draws = null;
 			int n = submits.size();
-			int from = 0;
-			while (from < n) {
-				var first = submits.get(from);
-				int to = from + 1;
-				while (to < n && submits.get(to).pose().equals(first.pose())) {
-					to++;
+			TAKEN.clear();
+			java.util.ArrayList<Draw> draws = collect(font, submits, ENTRIES, MAX_MESHES, TAKEN);
+			if (draws != null) {
+				while (PENDING.size() <= group) {
+					PENDING.add(null);
 				}
-				Part[] parts = lookup(font, submits, from, to);
-				if (parts != null && parts != UNSUPPORTED) {
-					if (rest == null) {
-						rest = new java.util.ArrayList<>(n);
-						for (int i = 0; i < from; i++) {
-							rest.add(submits.get(i));
-						}
-					}
-					if (parts == NOTHING) {
-						from = to;
-						continue;
-					}
+				PENDING.set(group, draws);
+			}
+			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> rest = submits;
+			if (!TAKEN.isEmpty()) {
+				rest = new java.util.ArrayList<>(n - TAKEN.cardinality());
+				for (int i = TAKEN.nextClearBit(0); i < n; i = TAKEN.nextClearBit(i + 1)) {
+					rest.add(submits.get(i));
+				}
+			}
+			if (PROFILE) {
+				vanillaSubmits += rest.size();
+			}
+			return rest;
+		} catch (Throwable t) {
+			fail(t);
+			return submits;
+		}
+	}
+
+	// the first group of a frame (text or name tags) starts the frame
+	private static void newFrame() {
+		if (groupCounter == 0 && tagGroupCounter == 0) {
+			frame++;
+			frameNanos = System.nanoTime();
+			buildsLeft = BUILDS_PER_FRAME;
+		}
+	}
+
+	private static final java.util.BitSet TAKEN = new java.util.BitSet();
+
+	// Runs of consecutive submits with one pose that have a mesh: marked in taken, their draws returned (null: none).
+	private static java.util.ArrayList<Draw> collect(net.minecraft.client.gui.Font font,
+			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits,
+			java.util.HashMap<Object, Entry> entries, int cap, java.util.BitSet taken) {
+		java.util.ArrayList<Draw> draws = null;
+		int n = submits.size();
+		int from = 0;
+		while (from < n) {
+			var first = submits.get(from);
+			int to = from + 1;
+			while (to < n && submits.get(to).pose().equals(first.pose())) {
+				to++;
+			}
+			Part[] parts = lookup(font, submits, from, to, entries, cap);
+			if (parts != null && parts != UNSUPPORTED) {
+				taken.set(from, to);
+				if (parts != NOTHING) {
 					if (draws == null) {
 						draws = new java.util.ArrayList<>();
 					}
@@ -238,31 +266,122 @@ public final class GpuTextMeshes {
 					d.pose.set(first.pose());
 					d.distance = d.pose.m30() * d.pose.m30() + d.pose.m31() * d.pose.m31() + d.pose.m32() * d.pose.m32();
 					draws.add(d);
-				} else if (rest != null) {
-					for (int i = from; i < to; i++) {
-						rest.add(submits.get(i));
-					}
 				}
-				from = to;
 			}
-			if (draws != null) {
-				while (PENDING.size() <= group) {
-					PENDING.add(null);
-				}
-				PENDING.set(group, draws);
+			from = to;
+		}
+		return draws;
+	}
+
+	// ---------------------------------------------------------------- name tags: the same meshes for players' names
+
+	// name tags get their own cache: a name built anew every frame (some plugin animating it) only fills this one
+	private static final java.util.HashMap<Object, Entry> TAG_ENTRIES = new java.util.HashMap<>();
+	private static final int MAX_TAG_MESHES = 1024;
+	private static final long TAG_UNSEEN_NANOS = 1_000_000_000L;
+	private static final java.util.ArrayList<java.util.ArrayList<Draw>> TAG_PENDING = new java.util.ArrayList<>();
+	private static final java.util.ArrayList<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> TAG_LINES = new java.util.ArrayList<>();
+	private static final java.util.IdentityHashMap<Object, Boolean> TAKEN_TAGS = new java.util.IdentityHashMap<>();
+	private static int tagGroupCounter;
+	private static long takenTags;
+
+	// NameTagFeatureRenderer.buildGroup, before vanilla: name tags with a mesh are remembered; vanilla still walks every
+	// submit (other mods hook that loop - Essential's icon) but gets nothing to write for those (nameTagTaken).
+	public static void takeNameTags(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.NameTagFeatureRenderer.Submit> submits) {
+		newFrame();
+		int group = tagGroupCounter++;
+		TAKEN_TAGS.clear();
+		if (submits.isEmpty() || !usable()) {
+			return;
+		}
+		try {
+			TAG_LINES.clear();
+			for (var t : submits) {
+				// exactly what vanilla's prepareText writes: no shadow, no outline
+				TAG_LINES.add(new net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit(t.pose(), t.x(), t.y(),
+						t.text().getVisualOrderText(), false, t.displayMode(), t.lightCoords(), t.color(), t.backgroundColor(), 0));
+			}
+			TAKEN.clear();
+			java.util.ArrayList<Draw> draws = collect(font, TAG_LINES, TAG_ENTRIES, MAX_TAG_MESHES, TAKEN);
+			TAG_LINES.clear();
+			for (int i = TAKEN.nextSetBit(0); i >= 0; i = TAKEN.nextSetBit(i + 1)) {
+				TAKEN_TAGS.put(submits.get(i), Boolean.TRUE);
 			}
 			if (PROFILE) {
-				vanillaSubmits += rest == null ? n : rest.size();
+				takenTags += TAKEN_TAGS.size();
 			}
-			return rest == null ? submits : rest;
+			if (draws != null) {
+				while (TAG_PENDING.size() <= group) {
+					TAG_PENDING.add(null);
+				}
+				TAG_PENDING.set(group, draws);
+			}
 		} catch (Throwable t) {
+			TAKEN_TAGS.clear();
 			fail(t);
-			return submits;
 		}
 	}
 
+	// whether this name tag submit is drawn from a mesh (vanilla writes nothing for it)
+	public static boolean nameTagTaken(Object submit) {
+		return !TAKEN_TAGS.isEmpty() && TAKEN_TAGS.containsKey(submit);
+	}
+
+	public static final net.minecraft.client.gui.Font.PreparedText NO_TEXT = new net.minecraft.client.gui.Font.PreparedText() {
+		@Override
+		public void visit(net.minecraft.client.gui.Font.GlyphVisitor visitor) {
+		}
+
+		@Override
+		public net.minecraft.client.gui.navigation.ScreenRectangle bounds() {
+			return null;
+		}
+	};
+
+	public static void flushNameTags(int group) {
+		if (group >= TAG_PENDING.size()) {
+			return;
+		}
+		var draws = TAG_PENDING.get(group);
+		if (draws == null) {
+			return;
+		}
+		TAG_PENDING.set(group, null);
+		try {
+			if (!failed && !offscreen()) {
+				draw(draws);
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+		recycle(draws);
+	}
+
+	public static void flushAllNameTags() {
+		for (int i = 0; i < TAG_PENDING.size(); i++) {
+			flushNameTags(i);
+		}
+		TAG_PENDING.clear();
+		TAKEN_TAGS.clear();
+		tagGroupCounter = 0;
+		if (frame - lastTagEvict >= 256) {
+			lastTagEvict = frame;
+			var it = TAG_ENTRIES.values().iterator();
+			while (it.hasNext()) {
+				Entry e = it.next();
+				long unused = frameNanos - e.lastNanos;
+				if (e.stale || unused > UNUSED_NANOS || (e.parts == null && unused > TAG_UNSEEN_NANOS)) {
+					close(e);
+					it.remove();
+				}
+			}
+		}
+	}
+
+	private static long lastTagEvict;
+
 	private static Part[] lookup(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits,
-			int from, int to) {
+			int from, int to, java.util.HashMap<Object, Entry> entries, int cap) {
 		int hash = 1;
 		for (int i = from; i < to; i++) {
 			var s = submits.get(i);
@@ -278,14 +397,14 @@ public final class GpuTextMeshes {
 		PROBE.from = from;
 		PROBE.to = to;
 		PROBE.hash = hash;
-		Entry e = ENTRIES.get(PROBE);
+		Entry e = entries.get(PROBE);
 		PROBE.submits = null;
 		if (e == null) {
 			// first sight: remember it, vanilla draws it this frame (text that changes every frame never gets a mesh)
 			if (PROFILE) {
 				waiting++;
 			}
-			if (ENTRIES.size() >= MAX_MESHES) {
+			if (entries.size() >= cap) {
 				return null;
 			}
 			Line[] lines = new Line[to - from];
@@ -295,7 +414,7 @@ public final class GpuTextMeshes {
 			e = new Entry();
 			e.lastFrame = frame;
 			e.lastNanos = frameNanos;
-			ENTRIES.put(new Key(lines, hash), e);
+			entries.put(new Key(lines, hash), e);
 			return null;
 		}
 		if (e.parts == null) {
@@ -602,8 +721,9 @@ public final class GpuTextMeshes {
 			long now = System.nanoTime();
 			if (now - lastLog > 10_000_000_000L) {
 				lastLog = now;
-				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: {} blocks drawn, {} built, {} kept, {} submits on vanilla's path (blocks: {} outlined, {} new, {} unsupported), failed {}",
-						drawnBlocks, builtBlocks, ENTRIES.size(), vanillaSubmits, outlined, waiting, unsupported, failed);
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: {} blocks drawn, {} built, {} kept, {} submits on vanilla's path (blocks: {} outlined, {} new, {} unsupported), failed {}; name tags: {} taken, {} kept",
+						drawnBlocks, builtBlocks, ENTRIES.size(), vanillaSubmits, outlined, waiting, unsupported, failed, takenTags, TAG_ENTRIES.size());
+				takenTags = 0;
 				outlined = 0;
 				waiting = 0;
 				unsupported = 0;
@@ -806,6 +926,18 @@ public final class GpuTextMeshes {
 			close(e);
 		}
 		ENTRIES.clear();
+		for (Entry e : TAG_ENTRIES.values()) {
+			close(e);
+		}
+		TAG_ENTRIES.clear();
+		for (var draws : TAG_PENDING) {
+			if (draws != null) {
+				recycle(draws);
+			}
+		}
+		TAG_PENDING.clear();
+		TAKEN_TAGS.clear();
+		tagGroupCounter = 0;
 		packShaders = null;
 		recycle(FROZEN);
 		FROZEN.clear();
