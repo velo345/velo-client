@@ -301,6 +301,7 @@
 		"TurboStagedPoolMixin",
 		"VulkanTexelViewCacheMixin",
 		"VulkanTexelViewBufferMixin",
+		"VulkanTexelViewTransientMixin",
 		"VulkanThreadedSurfaceMixin",
 		"XpLevelColorMixin",
 		"TurboChunkSkySourcesMixin",
