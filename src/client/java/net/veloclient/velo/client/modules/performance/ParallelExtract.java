@@ -65,6 +65,7 @@ public final class ParallelExtract {
 			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin",
 			"TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
 			"NameTagLinesMixin", "PlayerNameTagBadgeMixin", "HitColorOverlayMixin", "EntityDetailLodMixin",
+			"EntityDetailItemsMixin", "EntityDetailNameTagMixin",
 			// entity classes: read-only answers for the local player, or hooks that never run during extraction (tick, input)
 			"FullBrightMixin", "OldAnimationsEntityMixin", "EnemyTotemMixin", "FreeLookInputMixin", "PhantomEntityMixin",
 			"ZoomSensitivityMixin", "LivingEntityEffectsAccessor",

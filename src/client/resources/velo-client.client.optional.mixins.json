@@ -59,6 +59,8 @@
 		"PipSizeGuardMixin",
 		"EnemyTotemMixin",
 		"EntityDetailLodMixin",
+		"EntityDetailItemsMixin",
+		"EntityDetailNameTagMixin",
 		"FontSetLazyMixin",
 		"FontProviderLoadingMixin",
 		"SeamlessReloadMixin",
