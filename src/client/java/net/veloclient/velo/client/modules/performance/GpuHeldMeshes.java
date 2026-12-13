@@ -33,6 +33,31 @@ public final class GpuHeldMeshes {
 		return displayContext instanceof Enum<?> context && context.name().startsWith("FIRST_PERSON");
 	}
 
+	// 26.2: first-person items take the GPU path too (record and draw both happen inside the hand's own dispatch, see
+	// fpDraw checks below). -Dvelo.fpHeldGpu=false restores "hand items stay on vanilla's path"; a first-person item that
+	// was recorded but not drawn exactly once, three times, turns the first-person GPU path off for the session.
+	static final boolean FP_GPU = !"false".equals(System.getProperty("velo.fpHeldGpu"));
+	static final boolean FP_TRACE = Boolean.getBoolean("velo.fpHeldTrace");
+	private static int fpViolations;
+	private static boolean fpOff;
+	static long fpRecorded;
+	static long fpDrawnOnce;
+
+	private static long fpTraceAt;
+
+	private static boolean fpTraceDue() {
+		long now = System.nanoTime();
+		if (now - fpTraceAt < 5_000_000_000L) {
+			return false;
+		}
+		fpTraceAt = now;
+		return true;
+	}
+
+	static boolean fpVanilla(Object displayContext) {
+		return (!FP_GPU || fpOff) && firstPerson(displayContext);
+	}
+
 	// Back-to-front orders of a mesh's quads (1.21.10, 1.21.11, 26.1, 26.3), each with where the camera stood in the
 	// model's own space: a held item barely moves against the camera between frames, so most frames reuse one.
 	static final class QuadOrder {
@@ -188,6 +213,8 @@ public final class GpuHeldMeshes {
 		float distance;
 		boolean solidDone;
 		int color;
+		boolean fp;
+		int partsDrawn;
 		com.mojang.blaze3d.buffers.GpuBufferSlice transforms;
 	}
 
@@ -207,9 +234,13 @@ public final class GpuHeldMeshes {
 		}
 		var quads = submit.quads();
 		int n = quads.size();
-		if (n < MIN_QUADS || submit.outlineColor() != 0 || firstPerson(submit.displayContext())
+		boolean fp = firstPerson(submit.displayContext());
+		if (n < MIN_QUADS || submit.outlineColor() != 0 || fpVanilla(submit.displayContext())
 				|| submit.foilType() != null && submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
 				|| offscreen()) {
+			if (FP_TRACE && fp && fpTraceDue()) {
+				net.veloclient.velo.VeloClient.LOGGER.info("fpHeld: vanilla path, {} quads, outline {}, foil {}, fpGpu {}", n, submit.outlineColor(), submit.foilType(), FP_GPU && !fpOff);
+			}
 			return false;
 		}
 		org.joml.Matrix4f pose = submit.pose().pose();
@@ -238,6 +269,15 @@ public final class GpuHeldMeshes {
 			d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
 			d.solidDone = false;
 			d.transforms = null;
+			d.fp = fp;
+			d.partsDrawn = 0;
+			if (fp) {
+				fpRecorded++;
+				if (FP_TRACE && fpTraceDue()) {
+					net.veloclient.velo.VeloClient.LOGGER.info("fpHeld: GPU path, {} quads, {} parts, context {}; {} recorded, {} drawn exactly once, {} violations",
+							n, mesh.parts.length, submit.displayContext(), fpRecorded, fpDrawnOnce, fpViolations);
+				}
+			}
 			PENDING.add(d);
 			return true;
 		} catch (Throwable t) {
@@ -661,6 +701,7 @@ public final class GpuHeldMeshes {
 					int first = translucent ? firstIndex[sortedAt++] : 0;
 					pass.drawIndexed(p.quadCount() * 6, 1, first, p.firstQuad() * 4, 0);
 					drawn++;
+					d.partsDrawn++;
 				}
 			}
 		} finally {
@@ -831,7 +872,25 @@ public final class GpuHeldMeshes {
 	}
 
 	private static void recycleAll() {
+		recycleAll(true);
+	}
+
+	// a first-person item must have every one of its parts drawn exactly once by the time the dispatch is done
+	private static void recycleAll(boolean check) {
 		for (Draw d : PENDING) {
+			if (d.fp && check && d.mesh != null) {
+				if (d.partsDrawn == d.mesh.parts.length) {
+					fpDrawnOnce++;
+				} else {
+					fpViolations++;
+					net.veloclient.velo.VeloClient.LOGGER.warn("fpHeld: first-person item drawn {} of {} parts (violation {}){}", d.partsDrawn, d.mesh.parts.length,
+							fpViolations, fpViolations >= 3 ? " - first-person GPU path off for this session" : "");
+					if (fpViolations >= 3) {
+						fpOff = true;
+					}
+				}
+			}
+			d.fp = false;
 			d.mesh = null;
 			d.transforms = null;
 			if (SPARE.size() < 512) {
@@ -905,7 +964,7 @@ public final class GpuHeldMeshes {
 		packShaders = null;
 		outlineShaders = null;
 		recycleOutlines();
-		recycleAll();
+		recycleAll(false);
 	}
 
 	private static void fail(Throwable t) {
