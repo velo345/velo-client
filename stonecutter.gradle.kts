@@ -1346,6 +1346,20 @@ stonecutter parameters {
 		// became TextureHandles + providers (Velo's compat.DynamicTexture/TextureCompat keep the old calls). Keys are the
 		// SOURCE texts: Stonecutter merges every pass into one substitution, it does not chain them.
 		if (current.parsed >= "26.4") string(true) {
+			// Tab list: the name draw moved into the private extractContents in 26.4.
+			regex(true) { replace("method = \"render\", at = @At\\(value = \"INVOKE\",(\\s*)target = \"Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow\\(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III\\)V\"",
+					"method = {\"extractRenderState\", \"extractContents\"}, at = @At(value = \"INVOKE\",$1target = \"Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V\"", "(?!x)x", "") }
+			// GuiRenderer.enableScissor became boolean tryEnableScissor.
+			regex(true) { replace("(?s)@Inject\\(method = \"enableScissor\", at = @At\\(\"HEAD\"\\), cancellable = true\\)(\\s*)private void (velo.guardEmptyScissor)\\(net\\.minecraft\\.client\\.gui\\.navigation\\.ScreenRectangle area, RenderPass pass, CallbackInfo ci\\) \\{(.*?)ci\\.cancel\\(\\);",
+					"@Inject(method = \"tryEnableScissor\", at = @At(\"HEAD\"), cancellable = true)$1private void $2(net.minecraft.client.gui.navigation.ScreenRectangle area, RenderPass pass, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {$3ci.setReturnValue(true);", "(?!x)x", "") }
+			replace("((HandledScreenAccessor) screen).velo\$hoveredSlot()", "net.veloclient.velo.client.compat.SlotCompat.slot(((HandledScreenAccessor) screen).velo\$hoveredWidget())")
+			// Render-hook handlers: the extractor carries the mouse and the partial tick now.
+			regex(true) { replace("(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), int (\\w+), int (\\w+), float (\\w+),(\\s*)(?:org\\.spongepowered\\.asm\\.mixin\\.injection\\.callback\\.)?CallbackInfo ci\\) \\{",
+					"net.minecraft.client.gui.GuiGraphicsExtractor $1,$5org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) { int $2 = $1.mouseX(); int $3 = $1.mouseY(); float $4 = $1.partialTicks();", "(?!x)x", "") }
+			// Hud.extractRenderState lost its DeltaTracker.
+			replace("extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V", "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V")
+			regex(true) { replace("net\\.minecraft\\.client\\.gui\\.GuiGraphicsExtractor graphics, net\\.minecraft\\.client\\.DeltaTracker delta,(\\s*)Operation<Void> original", "net.minecraft.client.gui.GuiGraphicsExtractor graphics,$1Operation<Void> original", "(?!x)x", "") }
+			regex(true) { replace("original\\.call\\(graphics, delta\\)", "original.call(graphics)", "(?!x)x", "") }
 			replace("MinecraftClient.getInstance().getTextureManager().registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.register(")
 			replace("com.mojang.renderpearl.api.pipeline.RenderPipeline", "com.mojang.blaze3d.pipeline.RenderPipeline")
 			replace("com.mojang.renderpearl.api.pipeline.ShaderSource", "com.mojang.blaze3d.pipeline.ShaderSource")
@@ -1371,6 +1385,17 @@ stonecutter parameters {
 			regex(true) { replace("\\bskinBox\\.visible\\s*=\\s*([^;=][^;]*);", "skinAABB.setVisible($1);", "(?!x)x", "") }
 			regex(true) { replace("\\bskinBox\\.visible\\b(?!\\s*=[^=])", "skinAABB.isVisible()", "(?!x)x", "") }
 			replace("(g, delta) -> drawBar(g)", "(g) -> drawBar(g)")
+			// LevelRenderer.render lost its fog colour and the second flag
+			replace("GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V", "GpuBufferSlice;Z)V")
+			replace("ResourceManager manager, net.minecraft.resources.Identifier id,", "ResourceProvider manager, net.minecraft.resources.Identifier id,")
+			regex(true) { replace("GuiGraphicsExtractor;(blitSprite|blit)\\(Lcom/mojang/(?:blaze3d|renderpearl/api)/pipeline/RenderPipeline;", "GuiGraphicsExtractor;$1(Lnet/minecraft/client/gui/GuiPipeline;", "(?!x)x", "") }
+			regex(true) { replace("((?:net\\.minecraft\\.client\\.gui\\.)?(?:GuiGraphicsExtractor|DrawContext) \\w+), RenderPipeline (\\w+),", "$1, net.minecraft.client.gui.GuiPipeline $2,", "(?!x)x", "") }
+			regex(true) { replace("\\b(velo\\$\\w+)\\(\\s*(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), int (\\w+), int (\\w+), float (\\w+),\\s*Operation<Void> (\\w+)\\)\\s*\\{", "$1(net.minecraft.client.gui.GuiGraphicsExtractor $2, Operation<Void> $6) { int $3 = $2.mouseX(); int $4 = $2.mouseY(); float $5 = $2.partialTicks();", "(?!x)x", "") }
+			regex(true) { replace("\\boriginal\\.call\\((\\w+), mouseX, mouseY, delta\\)", "original.call($1)", "(?!x)x", "") }
+			regex(true) { replace("\\b(velo\\$\\w+)\\(\\s*(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), float (\\w+),\\s*CallbackInfo (\\w+)\\)\\s*\\{", "$1(net.minecraft.client.gui.GuiGraphicsExtractor $2, CallbackInfo $4) { float $3 = $2.partialTicks();", "(?!x)x", "") }
+			// mixin handlers/targets of the screen render methods: the extractor carries mouse and delta now
+			regex(true) { replace("(?:DrawContext|GuiGraphicsExtractor);IIF\\)V", "GuiGraphicsExtractor;)V", "(?!x)x", "") }
+			regex(true) { replace("\\b(\\w+)\\(\\s*(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), int (\\w+), int (\\w+), float (\\w+),\\s*CallbackInfo (\\w+)\\)\\s*\\{", "$1(net.minecraft.client.gui.GuiGraphicsExtractor $2, CallbackInfo $6) { int $3 = $2.mouseX(); int $4 = $2.mouseY(); float $5 = $2.partialTicks();", "(?!x)x", "") }
 			replace("public void onSoundPlayed(SoundInstance sound, WeightedSoundSet soundSet, float f) {", "public void onPlaySound(SoundInstance sound, WeighedSoundEvents soundSet, float f, boolean veloUnused) {")
 			replace("connection.initiateServerboundPlayConnection(\"velo-rewind\", 0, login);", "connection.initiateServerboundPlayConnection(net.minecraft.network.ServerConnectionDetails.fromIntentPacket(\"velo-rewind\", 0), login);")
 			replace("(s, context, mouseX, mouseY, tickDelta) ->", "(s, context) ->")

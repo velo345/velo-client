@@ -278,7 +278,7 @@ val mixins264Off = listOf(
 	"TurboEntityBlockDisplayMixin", "TurboEntityBlockDisplayCaptureMixin", "TurboEntityBlockDisplayDrawMixin",
 	"TurboEntityBlockDisplayFrameMixin", "TurboEntityModelMeshMixin", "TurboEntityHeldMeshMixin", "TurboGpuParticleMixin",
 	"GpuCosmeticsMixin", "TurboEntityHeldDrawMixin", "TurboEntityFrameMixin", "TurboTerrainOcclusionPassMixin",
-	"VulkanShaderCacheMixin", "VeloShadowPackTerrainMixin", "VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
+	"VulkanShaderCacheMixin", "RecipeBookCenterMixin", "VeloShadersDepthKeepMixin", "VulkanRenderProfileMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin", "VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
 )
 if (sc.current.version == "26.4") {
 	sourceSets["client"].java.exclude(mixins264Off.map { "**/mixin/$it.java" })
@@ -304,12 +304,6 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 	}
 	inputs.property("devMixins", devMixins)
 
-	if (sc.current.version == "26.4") {
-		val off = mixins264Off.map { "\"$it\"" }.toSet()
-		filesMatching("velo-client.*mixins.json") {
-			filter { line: String -> if (line.trim().trimEnd(',') in off) null else line }
-		}
-	}
 	filesMatching("fabric.mod.json") {
 		expand("version" to modVersion, "minecraft_dependency" to minecraftDependency, "java_version" to javaVersion,
 				"dev_mixins" to devMixins)
@@ -320,6 +314,17 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 // load, and 1.21.x has no minecraft:sample_lightmap.glsl: the import failed, the whole resource reload failed and the
 // game stayed black (Velo 1.2.2 on 1.21.11, 2026-11-07). Older jars don't ship them at all.
 tasks.named<ProcessResources>("processClientResources") {
+	// 26.4 renamed vanilla's core/screenquad to screentriangle; Velo's own post passes still name the old one, so it ships
+	// as a copy (same vertex-index trick) there and nowhere else.
+	if (sc.current.version != "26.4") {
+		exclude("assets/minecraft/shaders/core/screenquad.vsh")
+	}
+	if (sc.current.version == "26.4") {
+		val off = mixins264Off.map { "\"$it\"" }.toSet()
+		filesMatching("velo-client.*mixins.json") {
+			filter { line: String -> if (line.trim().trimEnd(',') in off) null else line }
+		}
+	}
 	if (sc.current.parsed < "26.2") {
 		exclude("assets/velo-client/shaders/core/cosmetic*.vsh")
 		// GPU item/model meshes (26.2+) import the same 26.2-only includes: Velo 1.5.0 was black / text-less on 1.21.x

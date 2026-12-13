@@ -73,35 +73,35 @@ public abstract class BetterTabListMixin {
 		return BetterTabListModule.pingColumn(vanilla);
 	}
 
-	@ModifyConstant(method = "extractRenderState", constant = @Constant(intValue = 20), require = 0)
+	@ModifyConstant(method = {"extractRenderState", "extractContents"}, constant = @Constant(intValue = 20), require = 0)
 	private int velo$rows(int vanilla) {
 		return BetterTabListModule.rows(vanilla);
 	}
 
-	@ModifyVariable(method = "extractRenderState", at = @At("STORE"), ordinal = 0, require = 0)
+	@ModifyVariable(method = {"extractRenderState", "extractContents"}, at = @At("STORE"), ordinal = 0, require = 0)
 	private boolean velo$heads(boolean vanilla) {
 		return BetterTabListModule.heads(vanilla);
 	}
 
-	@Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
+	@Inject(method = {"extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V", "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V"}, at = @At("HEAD"), require = 0)
 	private void velo$openIn(net.minecraft.client.gui.GuiGraphicsExtractor graphics, int width, net.minecraft.world.scores.Scoreboard scoreboard,
 			net.minecraft.world.scores.Objective objective, CallbackInfo ci) {
 		BetterTabListModule.beginOpen(graphics, width);
 	}
 
-	@Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
+	@Inject(method = {"extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V", "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V"}, at = @At("RETURN"), require = 0)
 	private void velo$openOut(net.minecraft.client.gui.GuiGraphicsExtractor graphics, int width, net.minecraft.world.scores.Scoreboard scoreboard,
 			net.minecraft.world.scores.Objective objective, CallbackInfo ci) {
 		BetterTabListModule.endOpen(graphics);
 	}
 
-	@org.spongepowered.asm.mixin.injection.ModifyArg(method = "extractRenderState", require = 0, index = 4,
+	@org.spongepowered.asm.mixin.injection.ModifyArg(method = {"extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V", "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V"}, require = 0, index = 4,
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"))
 	private int velo$fadeFill(int color) {
 		return BetterTabListModule.fade(color);
 	}
 
-	@org.spongepowered.asm.mixin.injection.ModifyArg(method = "extractRenderState", require = 0, index = 4,
+	@org.spongepowered.asm.mixin.injection.ModifyArg(method = {"extractRenderState", "extractContents"}, require = 0, index = 4,
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)V"))
 	private int velo$fadeLine(int color) {
 		return BetterTabListModule.fadeText(color);
