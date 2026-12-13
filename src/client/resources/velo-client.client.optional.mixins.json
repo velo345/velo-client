@@ -253,6 +253,7 @@
 		"TurboEntityNameMemoMixin",
 		"TurboEntityNameTagMixin",
 		"TurboLivingNameAttrMixin",
+		"PlayerSkinMemoMixin",
 		"TurboHudStateAccessor",
 		"TurboEntityVisFieldsMixin",
 		"TurboEntityVisibilityMixin",

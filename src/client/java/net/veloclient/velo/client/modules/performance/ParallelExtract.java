@@ -62,7 +62,7 @@ public final class ParallelExtract {
 	/** Mixin class names (simple, Velo) whose code on the extraction path was checked for thread safety. */
 	private static final Set<String> AUDITED_VELO = Set.of(
 			// read-only lookups or render-thread-guarded scratch
-			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin", "TurboLivingNameAttrMixin",
+			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin", "TurboLivingNameAttrMixin", "PlayerSkinMemoMixin",
 			"EssentialMolangCacheMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
 			"NameTagLinesMixin", "PlayerNameTagBadgeMixin", "HitColorOverlayMixin", "EntityDetailLodMixin",
 			"EntityDetailItemsMixin", "EntityDetailNameTagMixin",
