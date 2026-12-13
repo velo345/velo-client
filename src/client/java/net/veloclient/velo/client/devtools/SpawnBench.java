@@ -110,6 +110,14 @@ public final class SpawnBench {
 				client.getSingleplayerServer().execute(() -> run(client.getSingleplayerServer(), "time set " + time));
 				client.getSingleplayerServer().execute(() -> run(client.getSingleplayerServer(), "gamerule doDaylightCycle false"));
 			}
+			// -Dvelo.benchBox=true: a closed stone box round the player (light 0, Full Bright checks)
+			if (ticks == 70 && Boolean.getBoolean("velo.benchBox")) {
+				server.execute(() -> run(server, "execute at @p run fill ~-3 ~-1 ~-3 ~3 ~4 ~3 minecraft:stone hollow"));
+			}
+			// -Dvelo.benchHurt=true: every 4 ticks all mobs nearby take a scratch (red hurt overlay, Hit Color checks)
+			if (ticks > 150 && ticks % 4 == 0 && Boolean.getBoolean("velo.benchHurt")) {
+				server.execute(() -> run(server, "execute as @e[type=!minecraft:player,type=!minecraft:item,type=!minecraft:armor_stand,type=!minecraft:text_display,type=!minecraft:item_display] run damage @s 0.01"));
+			}
 			if (ticks == 60) {
 				int px = player.getBlockX();
 				int py = player.getBlockY();

@@ -21,5 +21,8 @@ public interface OverlayTextureAccessor {
 *///?} else {
 /*@Mixin(net.minecraft.client.renderer.texture.OverlayTexture.class)
 public interface OverlayTextureAccessor {
+
+	@Accessor("textureView")
+	com.mojang.renderpearl.api.textures.GpuTextureView velo$view();
 }
 *///?}

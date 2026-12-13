@@ -48,6 +48,7 @@ public final class FullBrightModule extends AbstractModule implements net.velocl
 	@Override
 	public void onEnable() {
 		active = true;
+		//? if <26.4 {
 		var gamma = MinecraftClient.getInstance().options.getGamma();
 		double now = gamma.getValue();
 		if (now <= 1.0) {
@@ -55,6 +56,8 @@ public final class FullBrightModule extends AbstractModule implements net.velocl
 		}
 		// the option's own setter refuses values above 1.0 - written straight into the field instead
 		((net.veloclient.velo.client.mixin.GammaOptionAccessor) (Object) gamma).velo$setRawValue(FULL);
+		//?}
+		// 26.4: the option is validated when saved (16.0 spammed errors) - the white lightmap ambient does all the work there
 	}
 
 	/** Night Vision is no longer faked (it tinted the world) - Full Bright is the brightness itself now. */
