@@ -104,6 +104,30 @@ pub fn machine() -> Machine {
     }
 }
 
+/// [`machine`] for a launch: free memory is the median of a few reads over ~1.2 s, so a short dip (a build finishing,
+/// a browser tab loading) doesn't pick the heap and collector for the whole session. Blocks for that long.
+pub fn machine_for_launch() -> Machine {
+    let mut pc = machine();
+    if pc.available_mb <= 0 {
+        return pc;
+    }
+    let mut reads = vec![pc.available_mb];
+    for _ in 0..4 {
+        std::thread::sleep(Duration::from_millis(300));
+        let read = machine().available_mb;
+        if read > 0 {
+            reads.push(read);
+        }
+    }
+    pc.available_mb = median(&mut reads);
+    pc
+}
+
+fn median(values: &mut [i64]) -> i64 {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
 pub fn is_legacy_default(instance: &Instance) -> bool {
     instance.ram_max_mb == Some(4096) && instance.ram_min_mb.is_none_or(|m| m == 4096)
 }
@@ -120,6 +144,65 @@ const ZGC_EXTRA_MB: i64 = 768;
 fn soft_heap_mb(max_mb: i64, mods: i64) -> i64 {
     (1024 + 6 * mods).max(1280).max((max_mb as f64 * 0.7) as i64).min((max_mb as f64 * 0.8) as i64)
 }
+
+/// The largest heap (256 MB steps, at most `wanted_max`) at which ZGC's footprint fits the free memory: it aims for the
+/// soft target, not the maximum, so that is what counts - with its overhead over G1 and the planner's safety margin.
+/// `None` when even `floor_max` would not fit.
+fn zgc_fit(available: i64, overhead: i64, mods: i64, wanted_max: i64, floor_max: i64) -> Option<i64> {
+    let mut max = wanted_max / 256 * 256;
+    while max >= floor_max {
+        if soft_heap_mb(max, mods) + overhead + SAFETY_MB + ZGC_EXTRA_MB <= available {
+            return Some(max);
+        }
+        max -= 256;
+    }
+    None
+}
+
+/// The collector and heap the last launch of a profile used, kept so one low-memory moment does not flip a profile that
+/// ran ZGC back to a small G1 heap (measured 2026-12-13: 3 GB G1 -> 103 collections/min, 2.6 s of pauses, while a minute
+/// later 9 GB were free).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Remembered {
+    pub zgc: bool,
+    pub max_mb: i64,
+    pub total_mb: i64,
+}
+
+const REMEMBER_DAYS: u64 = 30;
+
+fn remembered_path(env: &Env, id: &str) -> std::path::PathBuf {
+    env.instance_dir(id).join("velo").join("heap-plan.json")
+}
+
+pub fn read_remembered(env: &Env, id: &str) -> Option<Remembered> {
+    let path = remembered_path(env, id);
+    let age = std::fs::metadata(&path).ok()?.modified().ok()?.elapsed().unwrap_or_default();
+    if age > Duration::from_secs(REMEMBER_DAYS * 86_400) {
+        return None;
+    }
+    let json: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    Some(Remembered { zgc: json["zgc"].as_bool()?, max_mb: json["maxMb"].as_i64()?, total_mb: json["totalMb"].as_i64()? })
+}
+
+/// Called by the launch (not by previews). Only an automatic plan is worth remembering: a manual one says nothing about
+/// what the PC can carry.
+pub fn remember(env: &Env, instance: &Instance, plan: &Plan, total_mb: i64) {
+    let Some(id) = instance.id.as_deref() else { return };
+    if !plan.automatic || plan.low {
+        return;
+    }
+    let path = remembered_path(env, id);
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let json = serde_json::json!({ "zgc": plan.gc == Gc::Zgc, "maxMb": plan.max_mb, "totalMb": total_mb });
+    let _ = std::fs::write(path, json.to_string());
+}
+
+/// The smallest heap at which a profile that already ran ZGC keeps it, and the smallest for a fresh pick.
+const ZGC_FLOOR_MB: i64 = 3072;
+const ZGC_FLOOR_STICKY_MB: i64 = 2560;
 
 pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Machine) -> Plan {
     let Machine { total_mb: total, available_mb: available } = pc;
@@ -138,12 +221,15 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
     };
     let overhead = native_overhead_mb(env, instance);
     let gb = |mb: i64| fixed(mb as f64 / 1024.0, 1);
+    let wanted_max_mb = max_mb;
+    let mut lowered_reason = None;
     if available > 0 {
         let budget = available - overhead - SAFETY_MB;
         if automatic && max_mb > budget {
             let rounded = (budget as f64 / 256.0 + 0.5).floor() as i64 * 256;
             let fitted = need_mb.max(rounded);
             if fitted < max_mb {
+                lowered_reason = Some(reasons.len());
                 reasons.push(format!("Lowered from {} GB to fit free memory ({} GB free)", gb(max_mb), gb(available)));
                 max_mb = fitted;
             }
@@ -163,6 +249,8 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
             fixed(total as f64 / 1024.0, 0)
         ));
     }
+    let mods = instance.and_then(|i| i.id.as_deref()).map_or(0, |id| count_jars(&env.mods_dir(id)));
+    let remembered = instance.and_then(|i| i.id.as_deref()).and_then(|id| read_remembered(env, id)).filter(|r| (r.total_mb - total).abs() < total / 10);
     let gc = match settings.gc {
         GcMode::Zgc => Gc::Zgc,
         GcMode::G1 => Gc::G1,
@@ -170,15 +258,35 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
             // Measured 2026-12-09 (26.2 spawn): with a soft heap target ZGC costs ~0.4 GB over G1 (not 1.8 GB without
             // one) and about doubles the 0.1% low frame rate, also with only 4 CPU threads - so 12 GB PCs get it too.
             let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let roomy = threads >= 4
-                && if available > 0 {
-                    total >= 11_000 && available - overhead - SAFETY_MB - max_mb - ZGC_EXTRA_MB >= 0
-                } else {
-                    total >= 15_000 // free memory unknown: only the bigger PCs
-                };
-            if roomy {
+            let eligible = threads >= 4 && if available > 0 { total >= 11_000 } else { total >= 15_000 };
+            let sticky = remembered.is_some_and(|r| r.zgc);
+            if eligible && available <= 0 {
                 reasons.push("ZGC: smoother frames, enough free memory for it".to_string());
                 Gc::Zgc
+            } else if eligible {
+                // ZGC counts with its soft target, so when memory is short it keeps ZGC on a smaller heap (3 GB is
+                // measured fine) instead of dropping to G1 on whatever G1 would fit.
+                let floor = if automatic { need_mb.max(if sticky { ZGC_FLOOR_STICKY_MB } else { ZGC_FLOOR_MB }) } else { max_mb };
+                match zgc_fit(available, overhead, mods, wanted_max_mb, floor.min(wanted_max_mb)) {
+                    Some(fit) if automatic || fit >= max_mb => {
+                        if fit < wanted_max_mb {
+                            if let Some(i) = lowered_reason.take() {
+                                reasons.remove(i);
+                            }
+                            reasons.push(format!("Lowered from {} GB to fit free memory ({} GB free), ZGC kept", gb(wanted_max_mb), gb(available)));
+                            if warning.as_deref().is_some_and(|w| w.starts_with("Only ")) {
+                                warning = None;
+                            }
+                        } else {
+                            reasons.push("ZGC: smoother frames, enough free memory for it".to_string());
+                        }
+                        if automatic {
+                            max_mb = fit;
+                        }
+                        Gc::Zgc
+                    }
+                    _ => Gc::G1,
+                }
             } else {
                 Gc::G1
             }
@@ -197,7 +305,6 @@ pub fn plan(env: &Env, instance: Option<&Instance>, settings: &Settings, pc: Mac
     } else {
         (gc, min_mb, relaxed_heap)
     };
-    let mods = instance.and_then(|i| i.id.as_deref()).map_or(0, |id| count_jars(&env.mods_dir(id)));
     Plan { max_mb, min_mb, gc, automatic, reasons, warning, relaxed_heap, soft_mb: soft_heap_mb(max_mb, mods), low, reserve: Reserve::NotChecked }
 }
 
@@ -604,6 +711,35 @@ mod tests {
         assert_eq!(soft_heap_mb(6144, 150), 4300);
         assert_eq!(soft_heap_mb(1536, 200), 1228);
         assert_eq!(soft_heap_mb(1600, 0), 1280);
+    }
+
+    #[test]
+    fn zgc_fit_keeps_zgc_on_a_smaller_heap() {
+        // 43 mods, overhead 1945: the 04:25 case, 6.1 GB free, wanted 6 GB
+        assert_eq!(zgc_fit(6100, 1945, 43, 6144, 3072), Some(3328));
+        // plenty free: the wanted heap
+        assert_eq!(zgc_fit(12_000, 1945, 43, 6144, 3072), Some(6144));
+        // really short: below the floor -> G1
+        assert_eq!(zgc_fit(4500, 1945, 43, 6144, 3072), None);
+    }
+
+    #[test]
+    fn a_short_dip_does_not_move_the_median() {
+        assert_eq!(median(&mut [9000, 9100, 3000, 8900, 9050]), 9000);
+        assert_eq!(median(&mut [3000, 3100, 9000, 3200, 3050]), 3100); // sustained: follows it
+    }
+
+    #[test]
+    fn remembered_plan_roundtrips() {
+        let dir = std::env::temp_dir().join(format!("velo-heap-plan-{}", std::process::id()));
+        let mut env = Env::new("1.0.0".into(), true, dir.join("res"), dir.join("nojava"));
+        env.root = dir.clone();
+        let mut inst = Instance::default();
+        inst.id = Some("p1".into());
+        let plan = Plan { max_mb: 6144, min_mb: 2048, gc: Gc::Zgc, automatic: true, reasons: vec![], warning: None, relaxed_heap: false, soft_mb: 4300, low: false, reserve: Reserve::NotChecked };
+        remember(&env, &inst, &plan, 15_777);
+        assert_eq!(read_remembered(&env, "p1"), Some(Remembered { zgc: true, max_mb: 6144, total_mb: 15_777 }));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
