@@ -1387,6 +1387,10 @@ stonecutter parameters {
 			replace("(g, delta) -> drawBar(g)", "(g) -> drawBar(g)")
 			// LevelRenderer.render lost its fog colour and the second flag
 			replace("GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V", "GpuBufferSlice;Z)V")
+			// ChunkSectionsToRender.renderGroup gained the improved-fog textures and a second flag.
+			regex(true) { replace("com\\.mojang\\.renderpearl\\.api\\.textures\\.GpuTextureView view, boolean flag,", "com.mojang.renderpearl.api.textures.GpuTextureView view, net.minecraft.client.renderer.chunk.ChunkSectionsToRender.ImprovedFogTextures fog, boolean flag, boolean flag2,", "(?!x)x", "") }
+			// The depth-keep @ModifyArg: the consistent-depth flag is the last of the 5 arguments now (was index 6 of 7).
+			regex(true) { replace("GpuBufferSlice;Lorg/joml/Vector4f;ZZ\\)V\"\\),(\\s*)index = 6", "GpuBufferSlice;Z)V\"),$1index = 4", "(?!x)x", "") }
 			replace("ResourceManager manager, net.minecraft.resources.Identifier id,", "ResourceProvider manager, net.minecraft.resources.Identifier id,")
 			regex(true) { replace("GuiGraphicsExtractor;(blitSprite|blit)\\(Lcom/mojang/(?:blaze3d|renderpearl/api)/pipeline/RenderPipeline;", "GuiGraphicsExtractor;$1(Lnet/minecraft/client/gui/GuiPipeline;", "(?!x)x", "") }
 			regex(true) { replace("((?:net\\.minecraft\\.client\\.gui\\.)?(?:GuiGraphicsExtractor|DrawContext) \\w+), RenderPipeline (\\w+),", "$1, net.minecraft.client.gui.GuiPipeline $2,", "(?!x)x", "") }

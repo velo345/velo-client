@@ -109,6 +109,7 @@
 		"ParticleSizeMixin",
 		"ParticlePosAccessor",
 		"RecipeBookCenterMixin",
+		"RecipeBookScreenCenterMixin",
 		"LivingEntityEffectsAccessor",
 		"LowFireMixin",
 		"MenuFlatLabelMixin",
