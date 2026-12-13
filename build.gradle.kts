@@ -278,8 +278,8 @@ dependencies {
 // vanilla paths there. Everything else (HUD, GUI, PvP, utility modules) runs the same code as on the other versions.
 val mixins264Off = listOf(
 	// Still being ported to 26.4's parameterised pipelines (each comes off this list once it is verified in game)
+	"TurboEntityBlockDisplayFrameMixin", "TurboEntityModelMeshMixin", "TurboEntityHeldMeshMixin",
 	"TurboEntityBlockDisplayMixin", "TurboEntityBlockDisplayCaptureMixin", "TurboEntityBlockDisplayDrawMixin",
-	"TurboEntityBlockDisplayFrameMixin", "TurboEntityModelMeshMixin", "TurboEntityHeldMeshMixin", "TurboGpuParticleMixin",
 	"GpuCosmeticsMixin", "TurboTerrainOcclusionPassMixin", "TurboEntityHeldDrawMixin", "TurboEntityFrameMixin",
 	"VulkanShaderCacheMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin", "VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
 )
@@ -347,7 +347,7 @@ tasks.named<ProcessResources>("processClientResources") {
 		exclude("assets/velo-client/shaders/core/block_display_gpu_261.vsh")
 	}
 	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
-	if (sc.current.version != "26.3") {
+	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
 		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
 	}
@@ -402,7 +402,7 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "26.1" && sc.current.version != "26.2") {
 		exclude("assets/velo-client/shaders/core/particle_gpu_261.vsh")
 	}
-	if (sc.current.version != "26.3") {
+	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/particle_gpu_rp.vsh")
 	}
 	// GPU held items (GpuHeldMeshes): one vertex shader per renderer generation, each only in its own jar
@@ -412,7 +412,7 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "26.1") {
 		exclude("assets/velo-client/shaders/core/held_item_261.vsh")
 	}
-	if (sc.current.version != "26.3") {
+	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/held_item_rp.vsh")
 	}
 	// the build stops on the mistake the excludes above are there for: a shader whose include this version doesn't have

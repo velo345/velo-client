@@ -118,6 +118,10 @@ public final class SpawnBench {
 			if (ticks > 150 && ticks % 4 == 0 && Boolean.getBoolean("velo.benchHurt")) {
 				server.execute(() -> run(server, "execute as @e[type=!minecraft:player,type=!minecraft:item,type=!minecraft:armor_stand,type=!minecraft:text_display,type=!minecraft:item_display] run damage @s 0.01"));
 			}
+			// -Dvelo.benchRepeat="cmd": a server command every 5 ticks from tick 150 (e.g. a particle burst)
+			if (ticks > 150 && ticks % 5 == 0 && System.getProperty("velo.benchRepeat") != null) {
+				server.execute(() -> run(server, System.getProperty("velo.benchRepeat").replace('|', ' ')));
+			}
 			if (ticks == 60) {
 				int px = player.getBlockX();
 				int py = player.getBlockY();

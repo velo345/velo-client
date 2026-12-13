@@ -87,6 +87,12 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 * render-thread time. Read by the GuiLayer* and VulkanDrawState mixins.
 	 */
 	public static volatile boolean fastDrawPath = true;
+	// 26.4's Vulkan backend allocates a descriptor set per draw instead of pushing descriptors: the partial push has nothing to patch
+	//? if >=26.4 {
+	/*public static final boolean NO_PUSH_DESCRIPTORS = true;
+	*///?} else {
+	public static final boolean NO_PUSH_DESCRIPTORS = false;
+	//?}
 	/** Velo Turbo master switch (for A/B runs: -Dvelo.renderProfileAB=turbo flips it); each part also has its own. */
 	public static volatile boolean turbo = !Boolean.getBoolean("velo.turboOff");
 	/** Velo Turbo: skip particles in chunk sections Sodium culled (behind walls, underground). */

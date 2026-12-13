@@ -222,7 +222,7 @@ public abstract class VulkanDrawStateMixin {
 	@Unique
 	private boolean velo$pushChanged() {
 		if (!PerformanceBoostModule.fastDrawPath || velo$needsFullPush || pipeline != velo$pushedPipeline
-				|| velo$changedCount == 0 || VulkanRenderPass.VALIDATION || !velo$pushPartial()) {
+				|| PerformanceBoostModule.NO_PUSH_DESCRIPTORS || velo$changedCount == 0 || VulkanRenderPass.VALIDATION || !velo$pushPartial()) {
 			// Vanilla's full push runs next; it re-establishes every binding for this pipeline.
 			if (net.veloclient.velo.client.devtools.RenderProfiler.ENABLED) {
 				net.veloclient.velo.client.devtools.RenderProfiler.fullPushes++;
@@ -423,7 +423,7 @@ public abstract class VulkanDrawStateMixin {
 	// True = only the changed bindings were pushed, vanilla's full push is skipped.
 	@Unique
 	private boolean velo$pushChanged() {
-		if (!PerformanceBoostModule.fastDrawPath || velo$needsFullPush || pipeline != velo$pushedPipeline
+		if (!PerformanceBoostModule.fastDrawPath || PerformanceBoostModule.NO_PUSH_DESCRIPTORS || velo$needsFullPush || pipeline != velo$pushedPipeline
 				|| velo$changedCount == 0 || !velo$pushPartial()) {
 			// Vanilla's full push runs next; it re-establishes every binding for this pipeline.
 			if (net.veloclient.velo.client.devtools.RenderProfiler.ENABLED) {
