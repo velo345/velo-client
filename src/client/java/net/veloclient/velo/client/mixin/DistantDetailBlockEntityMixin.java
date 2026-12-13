@@ -26,7 +26,7 @@ public abstract class DistantDetailBlockEntityMixin {
 
 	private static boolean velo$hidden(net.minecraft.block.entity.BlockEntity blockEntity) {
 		net.minecraft.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.block.entity.BlockEntityType.BEACON || type == net.minecraft.block.entity.BlockEntityType.END_GATEWAY) {
+		if (type == net.minecraft.block.entity.BlockEntityType.BEACON || type == net.minecraft.block.entity.BlockEntityType.END_GATEWAY || type == net.minecraft.block.entity.BlockEntityType.PISTON) {
 			return false;
 		}
 		net.minecraft.util.math.BlockPos pos = blockEntity.getPos();
@@ -48,7 +48,7 @@ public abstract class DistantDetailBlockEntityMixin {
 
 	private static boolean velo$hidden(net.minecraft.block.entity.BlockEntity blockEntity) {
 		net.minecraft.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.block.entity.BlockEntityType.BEACON || type == net.minecraft.block.entity.BlockEntityType.END_GATEWAY) {
+		if (type == net.minecraft.block.entity.BlockEntityType.BEACON || type == net.minecraft.block.entity.BlockEntityType.END_GATEWAY || type == net.minecraft.block.entity.BlockEntityType.PISTON) {
 			return false;
 		}
 		net.minecraft.util.math.BlockPos pos = blockEntity.getPos();
@@ -70,7 +70,7 @@ public abstract class DistantDetailBlockEntityMixin {
 
 	private static boolean velo$hidden(net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
 		net.minecraft.world.level.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.world.level.block.entity.BlockEntityType.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityType.END_GATEWAY) {
+		if (type == net.minecraft.world.level.block.entity.BlockEntityType.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityType.END_GATEWAY || type == net.minecraft.world.level.block.entity.BlockEntityType.PISTON) {
 			return false;
 		}
 		net.minecraft.core.BlockPos pos = blockEntity.getBlockPos();
@@ -92,7 +92,7 @@ public abstract class DistantDetailBlockEntityMixin {
 
 	private static boolean velo$hidden(net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
 		net.minecraft.world.level.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.world.level.block.entity.BlockEntityTypes.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityTypes.END_GATEWAY) {
+		if (type == net.minecraft.world.level.block.entity.BlockEntityTypes.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityTypes.END_GATEWAY || type == net.minecraft.world.level.block.entity.BlockEntityTypes.PISTON) {
 			return false;
 		}
 		net.minecraft.core.BlockPos pos = blockEntity.getBlockPos();
