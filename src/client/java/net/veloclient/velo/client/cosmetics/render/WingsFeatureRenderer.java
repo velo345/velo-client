@@ -38,6 +38,21 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	private static final java.util.Map<float[][], int[][]> GLOW_COLORS = new java.util.WeakHashMap<>();
 	private float[][] scratch;
 
+	/** Every coordinate finite and within 8 blocks of the body. */
+	private static boolean sane(float[][] halves) {
+		for (float[] d : halves) {
+			for (int i = 0; i + 5 < d.length; i += 6) {
+				for (int k = 0; k < 3; k++) {
+					float x = d[i + k];
+					if (!(x > -8f && x < 8f)) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
 	private float[][] posed(int key, WingModel model, WingAnimator.Pose pose, WingsManager.Worn worn, float offsetY) {
 		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		Posed cached = posedCache.get(key);
@@ -47,6 +62,10 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			return cached.geometry();
 		}
 		scratch = WingAnimator.deform(model, pose, worn.settings(), offsetY, scratch);
+		if (!sane(scratch)) {
+			// Degenerate pose (NaN/Infinity or a wing thrown metres away): rest pose instead of a stretched streak.
+			scratch = WingAnimator.deform(model, WingAnimator.plain(new WingAnimator.Pose(0.2f, 0f, 0f, 0f, 0f, 0f, 0f)), worn.settings(), offsetY, scratch);
+		}
 		float[][] geometry = copy(scratch);
 		if (posedCache.size() > 256) {
 			posedCache.clear();
