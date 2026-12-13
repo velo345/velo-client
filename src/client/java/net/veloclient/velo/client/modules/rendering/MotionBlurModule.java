@@ -88,6 +88,12 @@ public final class MotionBlurModule extends AbstractModule implements Configurab
 				: "You have " + other + " installed, so it does the motion blur. Velo's own blur stays off - remove that mod to use this one.";
 	}
 
+	@Override
+	public String blockedReason() {
+		String other = net.veloclient.velo.client.util.ExternalMotionBlur.NAME;
+		return other == null ? null : "Off: " + other + " is installed and does the motion blur.";
+	}
+
 	/** Called once per frame after the world and before the HUD (PostEffectsFrameMixin on 26.2+, HudManager before). */
 	public static void applyIfActive() {
 		MotionBlurModule m = instance;
