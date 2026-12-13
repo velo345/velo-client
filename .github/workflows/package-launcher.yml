@@ -83,7 +83,7 @@ jobs:
       - name: Build mod jars (all supported Minecraft versions)
         if: needs.decide.outputs.release != 'native'
         shell: bash
-        run: ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build -q
+        run: ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build :26.4:build -q
 
       - name: Build launcher installer
         shell: bash

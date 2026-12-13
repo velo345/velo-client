@@ -1345,7 +1345,7 @@ stonecutter parameters {
 		// --- 26.4: part of renderpearl went back to blaze3d and vanilla's texture classes (DynamicTexture/AbstractTexture)
 		// became TextureHandles + providers (Velo's compat.DynamicTexture/TextureCompat keep the old calls). Keys are the
 		// SOURCE texts: Stonecutter merges every pass into one substitution, it does not chain them.
-		if (current.parsed >= "1.21.11") string(current.parsed >= "26.4") {
+		if (current.parsed >= "26.4") string(true) {
 			replace("MinecraftClient.getInstance().getTextureManager().registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.register(")
 			replace("com.mojang.renderpearl.api.pipeline.RenderPipeline", "com.mojang.blaze3d.pipeline.RenderPipeline")
 			replace("com.mojang.renderpearl.api.pipeline.ShaderSource", "com.mojang.blaze3d.pipeline.ShaderSource")

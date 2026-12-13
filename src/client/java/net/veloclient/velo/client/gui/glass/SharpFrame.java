@@ -78,7 +78,7 @@ public final class SharpFrame {
 			return this.texture;
 		}
 	}
-	*///?} else {
+	*///?} else if >=26.4 {
 	/*private static final class Tex implements net.minecraft.client.renderer.texture.TextureHandle {
 		private final GpuTexture texture;
 		private final com.mojang.renderpearl.api.textures.GpuTextureView view;
