@@ -680,6 +680,9 @@ public final class GpuModelMeshes {
 		net.minecraft.client.renderer.rendertype.PreparedRenderType prepared;
 	}
 
+	// Render types prepared this frame (-Dvelo.noPrepMemo=true: prepare once per draw like before).
+	private static final java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> PREP_MEMO = new java.util.IdentityHashMap<>();
+	private static final boolean PREP_NO_MEMO = Boolean.getBoolean("velo.noPrepMemo");
 	private static final java.util.ArrayList<Draw> OPAQUE = new java.util.ArrayList<>();
 	private static final java.util.ArrayList<Draw> BLENDED = new java.util.ArrayList<>();
 	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
@@ -951,13 +954,20 @@ public final class GpuModelMeshes {
 		}
 		batchBytes.clear();
 		int slot = 0;
+		PREP_MEMO.clear();
 		for (var list : java.util.List.of(OPAQUE, BLENDED)) {
 			for (Draw d : list) {
 				d.slot = slot;
 				batchBytes.putInt(slot * align, d.base);
 				slot++;
-				// prepare() writes uniforms: all of it before a pass opens
-				d.prepared = d.type.prepare();
+				// prepare() writes uniforms: all of it before a pass opens. One answer per render type and frame:
+				// many draws share a type, and every prepare() resolves its textures again.
+				var p = PREP_NO_MEMO ? null : PREP_MEMO.get(d.type);
+				if (p == null) {
+					p = d.type.prepare();
+					PREP_MEMO.put(d.type, p);
+				}
+				d.prepared = p;
 			}
 		}
 		batchBytes.position(0).limit((int) slotBytes);
@@ -2013,6 +2023,9 @@ public final class GpuModelMeshes {
 		net.minecraft.client.renderer.rendertype.PreparedRenderType prepared;
 	}
 
+	// Render types prepared this frame (-Dvelo.noPrepMemo=true: prepare once per draw like before).
+	private static final java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> PREP_MEMO = new java.util.IdentityHashMap<>();
+	private static final boolean PREP_NO_MEMO = Boolean.getBoolean("velo.noPrepMemo");
 	private static final java.util.ArrayList<Draw> OPAQUE = new java.util.ArrayList<>();
 	private static final java.util.ArrayList<Draw> BLENDED = new java.util.ArrayList<>();
 	private static final java.util.ArrayDeque<Draw> SPARE = new java.util.ArrayDeque<>();
@@ -2312,13 +2325,20 @@ public final class GpuModelMeshes {
 		}
 		batchBytes.clear();
 		int slot = 0;
+		PREP_MEMO.clear();
 		for (var list : java.util.List.of(OPAQUE, BLENDED)) {
 			for (Draw d : list) {
 				d.slot = slot;
 				batchBytes.putInt(slot * align, d.base);
 				slot++;
-				// prepare() writes uniforms: all of it before a pass opens
-				d.prepared = d.type.prepare();
+				// prepare() writes uniforms: all of it before a pass opens. One answer per render type and frame:
+				// many draws share a type, and every prepare() resolves its textures again.
+				var p = PREP_NO_MEMO ? null : PREP_MEMO.get(d.type);
+				if (p == null) {
+					p = d.type.prepare();
+					PREP_MEMO.put(d.type, p);
+				}
+				d.prepared = p;
 			}
 		}
 		batchBytes.position(0).limit((int) slotBytes);

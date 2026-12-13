@@ -256,6 +256,26 @@ public final class RmWorld {
 		return s(state).getBlock();
 	}
 
+	/**
+	 * Whether the 16-block section holding (x, y, z) can contain redstone dust at all (its palette is checked, no block
+	 * is read). True when unsure. Lets the dust scan skip whole air/stone sections.
+	 */
+	public static boolean sectionMayHaveWire(Object level, int x, int y, int z) {
+		try {
+			var chunk = w(level).getChunkManager().getWorldChunk(x >> 4, z >> 4);
+			if (chunk == null) {
+				return false;
+			}
+			int idx = chunk.getSectionIndex(y);
+			if (idx < 0 || idx >= chunk.getSectionArray().length) {
+				return false;
+			}
+			return chunk.getSection(idx).hasAny(st -> st.getBlock() == net.minecraft.block.Blocks.REDSTONE_WIRE);
+		} catch (Throwable t) {
+			return true;
+		}
+	}
+
 	@SuppressWarnings({"rawtypes", "unchecked"})
 	public static String prop(Object state, String name) {
 		var property = s(state).getBlock().getStateManager().getProperty(name);
@@ -786,6 +806,26 @@ public final class RmWorld {
 
 	public static Object blockOf(Object state) {
 		return s(state).getBlock();
+	}
+
+	/**
+	 * Whether the 16-block section holding (x, y, z) can contain redstone dust at all (its palette is checked, no block
+	 * is read). True when unsure. Lets the dust scan skip whole air/stone sections.
+	 */
+	public static boolean sectionMayHaveWire(Object level, int x, int y, int z) {
+		try {
+			var chunk = w(level).getChunkSource().getChunkNow(x >> 4, z >> 4);
+			if (chunk == null) {
+				return false;
+			}
+			int idx = chunk.getSectionIndex(y);
+			if (idx < 0 || idx >= chunk.getSections().length) {
+				return false;
+			}
+			return chunk.getSection(idx).maybeHas(st -> st.getBlock() == net.minecraft.world.level.block.Blocks.REDSTONE_WIRE);
+		} catch (Throwable t) {
+			return true;
+		}
 	}
 
 	@SuppressWarnings({"rawtypes", "unchecked"})
