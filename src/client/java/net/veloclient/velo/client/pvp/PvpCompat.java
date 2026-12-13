@@ -406,6 +406,36 @@ public final class PvpCompat {
 		return Double.NaN;
 	}
 
+	/** Whether the block at (x, y, z) holds water (source or flowing). False when the chunk isn't there. */
+	public static boolean isWater(double x, double y, double z) {
+		//? if <26.1 {
+		var world = MinecraftClient.getInstance().world;
+		if (world == null) {
+			return false;
+		}
+		var pos = net.minecraft.util.math.BlockPos.ofFloored(x, y, z);
+		return world.getFluidState(pos).isIn(net.minecraft.registry.tag.FluidTags.WATER);
+		//?} else {
+		/*var level = Minecraft.getInstance().level;
+		if (level == null) {
+			return false;
+		}
+		var pos = net.minecraft.core.BlockPos.containing(x, y, z);
+		return level.getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER);
+		*///?}
+	}
+
+	/** Whether the chunk holding (x, z) is loaded on this client. */
+	public static boolean isLoaded(double x, double z) {
+		//? if <26.1 {
+		var world = MinecraftClient.getInstance().world;
+		return world != null && world.getChunkManager().isChunkLoaded((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
+		//?} else {
+		/*var level = Minecraft.getInstance().level;
+		return level != null && level.getChunkSource().hasChunk((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
+		*///?}
+	}
+
 	/** Render-interpolated position {x, y, z} of {@code entity} for this frame (smooth while moving). */
 	public static double[] renderPos(Entity entity) {
 		//? if <26.1 {

@@ -81,6 +81,17 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	private boolean showInFirstPerson = true;
 	/** Other Velo players' pets around you (from the online list). */
 	private boolean showOthers = true;
+	/** Wild pets a Velo Bridge server lets roam its world. */
+	private boolean showWild = true;
+
+	/** Velo Bridge "wild_pets" (null clears them). */
+	public static void setWildPets(com.google.gson.JsonObject message) {
+		if (message == null) {
+			WildPets.clear();
+		} else {
+			WildPets.set(message);
+		}
+	}
 	/** Other players' pets: uuid -> pet id (online list) and uuid -> its brain (only for players drawn this frame). */
 	private static volatile Map<String, String> remotePets = Map.of();
 	/** NPCs a Velo Bridge server gave a pet (dashless uuid -> pet id). */
@@ -197,6 +208,9 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		} else if (!REMOTE_BRAINS.isEmpty()) {
 			REMOTE_BRAINS.clear();
 		}
+		if (m == null || m.showWild) {
+			WildPets.addFrames(out);
+		}
 		return out;
 	}
 
@@ -280,7 +294,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	/** Ground per pet, reused while it hasn't moved much (the search below ran every frame: up to 2 x 48 block lookups). */
 	private static final java.util.Map<PetBrain, double[]> GROUND = new java.util.WeakHashMap<>();
 
-	private static double groundFor(PetBrain brain, double[] pos) {
+	static double groundFor(PetBrain brain, double[] pos) {
 		double[] at0 = brain.position();
 		long now = System.nanoTime();
 		double px = at0 == null ? pos[0] : at0[0], pz = at0 == null ? pos[2] : at0[2];
@@ -396,6 +410,9 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	/** Kill and hit reactions, read from plain client state each tick. */
 	private void onTick() {
 		tick++;
+		if (showWild) {
+			WildPets.tick();
+		}
 		while (STAY_KEY.wasPressed()) {
 			toggleStay();
 		}
@@ -649,6 +666,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 				KeybindConfig.field("Sit & Stay / Come Back Key", STAY_KEY),
 				KeybindConfig.field("Trick Key", TRICK_KEY),
 				new ConfigField.ToggleField("Show Other Players' Pets", () -> showOthers, v -> showOthers = v),
+				new ConfigField.ToggleField("Show Wild Pets On Servers", () -> showWild, v -> showWild = v),
 				new ConfigField.SliderField("Size", 0.5, 1.5, () -> size, v -> size = Math.round(v * 20) / 20.0, v -> Math.round(v * 100) + "%"),
 				new ConfigField.ChoiceField("React When You're Hit", HIT_OPTIONS, () -> hitReaction, v -> hitReaction = v),
 				new ConfigField.ToggleField("Celebrate Your Kills", () -> celebrateKills, v -> celebrateKills = v),

@@ -209,6 +209,7 @@ public final class VeloBridgeClient {
 			case "preconnect" -> BridgeNetTools.preconnect(arr(m, "hosts"));
 			case "notes" -> notesPolicy = m;
 			case "npc_cosmetics" -> BridgeNpcs.set(m);
+			case "wild_pets" -> net.veloclient.velo.dev.pets.PetsModule.setWildPets(m);
 			case "hud_set", "hud_remove", "hud_clear", "menu", "menu_close", "cutscene", "cutscene_stop", "music", "music_stop" -> BridgeServerUi.handle(type, m);
 			case "server_notes", "server_note", "server_note_remove", "note_result" ->
 					net.minecraft.client.MinecraftClient.getInstance().execute(() -> net.veloclient.velo.dev.notes.NoteStore.onBridge(type, m));
@@ -236,6 +237,7 @@ public final class VeloBridgeClient {
 		ModuleLocks.unlockAll();
 		BridgeServerUi.reset();
 		BridgeNpcs.reset();
+		net.veloclient.velo.dev.pets.PetsModule.setWildPets(null);
 		net.minecraft.client.MinecraftClient.getInstance().execute(() -> net.veloclient.velo.dev.notes.NoteStore.onBridge("server_notes_reset", new JsonObject()));
 	}
 
