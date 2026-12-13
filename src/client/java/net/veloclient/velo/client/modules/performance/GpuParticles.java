@@ -1304,7 +1304,7 @@ public final class GpuParticles {
 				pass.setIndexBuffer(indices.getBuffer(pack.largestDraw * 6), indices.type());
 				for (int i = 0; i < pack.layers; i++) {
 					var type = types[i];
-					pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(TWINS.get(type.pipelineProvider().apply(null)), pass.activeSubpass()));
+					pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(TWINS.get(type.pipelineProvider().apply(null))));
 					var texture = textures.getTexture(type.textureAtlasLocation());
 					pass.setUniform("Sampler0", texture.textureView(), texture.sampler());
 					for (int first = 0; first < pack.count[i]; first += ParticlePack.window) {

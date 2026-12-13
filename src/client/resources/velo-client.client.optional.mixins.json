@@ -140,6 +140,7 @@
 		"OldAnimationsHandMixin",
 		"OldAnimationsHandTickMixin",
 		"OverlayTextureAccessor",
+		"RenderTypeAccessor",
 		"PartyChatMixin",
 		"PhantomEntityMixin",
 		"PhantomNoClipMixin",

@@ -1366,6 +1366,10 @@ stonecutter parameters {
 			replace("com.mojang.renderpearl.backend.api.SpvModule", "com.mojang.renderpearl.api.pipeline.SpvModule")
 			replace("com.mojang.renderpearl.api.vertex.VertexFormat", "com.mojang.blaze3d.vertex.VertexFormat")
 			replace("net.minecraft.client.renderer.RenderPipelines", "net.veloclient.velo.client.compat.RenderPipelinesMc")
+			// 26.4: pipelines compile per subpass (GPU optimizations: the solid pass, or the open pass's own subpass)
+			replace("com.mojang.blaze3d.systems.RenderSystem.getCompiledPipelineNullable(", "net.veloclient.velo.client.compat.PipelineCompat.nullable(")
+			regex(true) { replace("(\\w+)\\.setPipeline\\(com\\.mojang\\.blaze3d\\.systems\\.RenderSystem\\.getCompiledPipeline\\(([^;,]*)\\)\\);", "$1.setPipeline(net.veloclient.velo.client.compat.PipelineCompat.get($2, $1.activeSubpass()));", "(?!x)x", "") }
+			replace("type.pipeline()", "net.veloclient.velo.client.compat.PipelineCompat.of(type)")
 			replace("net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(", "net.veloclient.velo.client.compat.SoundCompat.forUIFq(")
 			replace("box.getColor().getTextureDiffuseColor()", "net.veloclient.velo.client.compat.DyeCompat.diffuseFq(box.getColor())")
 			replace("box.getColor().getEntityColor()", "net.veloclient.velo.client.compat.DyeCompat.diffuse(box.getColor())")

@@ -278,10 +278,8 @@ dependencies {
 // vanilla paths there. Everything else (HUD, GUI, PvP, utility modules) runs the same code as on the other versions.
 val mixins264Off = listOf(
 	// Still being ported to 26.4's parameterised pipelines (each comes off this list once it is verified in game)
-	"TurboEntityBlockDisplayFrameMixin", "TurboEntityModelMeshMixin", "TurboEntityHeldMeshMixin",
-	"TurboEntityBlockDisplayMixin", "TurboEntityBlockDisplayCaptureMixin", "TurboEntityBlockDisplayDrawMixin",
-	"GpuCosmeticsMixin", "TurboTerrainOcclusionPassMixin", "TurboEntityHeldDrawMixin", "TurboEntityFrameMixin",
-	"VulkanShaderCacheMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin", "VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
+	"TurboTerrainOcclusionPassMixin", "VulkanShaderCacheMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin",
+	"VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
 )
 if (sc.current.version == "26.4") {
 	sourceSets["client"].java.exclude(mixins264Off.map { "**/mixin/$it.java" })

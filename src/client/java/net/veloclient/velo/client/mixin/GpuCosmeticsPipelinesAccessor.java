@@ -27,7 +27,7 @@ public interface GpuCosmeticsPipelinesAccessor {
 		throw new AssertionError();
 	}
 }
-*///?} else if >=26.3 {
+*///?} else if >=26.3 && <26.4 {
 /*@Mixin(net.minecraft.client.renderer.RenderPipelines.class)
 public interface GpuCosmeticsPipelinesAccessor {
 
