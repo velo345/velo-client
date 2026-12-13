@@ -2,13 +2,16 @@ package net.veloclient.velo.client.util;
 
 /**
  * Keeps Essential's per-frame root transform of a player ({@link net.veloclient.velo.client.mixin.EssentialMolangCacheMixin})
- * while the inputs that decide it - body yaw and scale - stay the same, for at most {@code REUSE} frames in a row (an
+ * while the inputs that decide it - body yaw and scale - stay the same, for at most {@code REUSE} frames in a row and 25 ms (an
  * emote or animation that moves the root shows up one refresh later). Render thread only.
  */
 public final class EssentialRootTransform {
 
 	private static final int SLOTS = 64;
-	private static final int REUSE = 3;
+	/** Frames in a row the kept answer may serve; at 300+ fps the time cap below ends it first. */
+	private static final int REUSE = Integer.getInteger("velo.essentialReuse", 12);
+	/** The kept answer is never older than this (a turn or an emote shows up one refresh later). */
+	private static final long MAX_AGE_NS = 25_000_000L;
 	/** Degrees: a root that turned less than this keeps its answer (cosmetic attachments are not visibly off). */
 	private static final float YAW_TOLERANCE = 2f;
 	private static final Entry[] CACHE = new Entry[SLOTS];
@@ -28,6 +31,7 @@ public final class EssentialRootTransform {
 		boolean crouching;
 		int frame;
 		int reused;
+		long storedAt;
 		Object value;
 	}
 
@@ -43,6 +47,7 @@ public final class EssentialRootTransform {
 		}
 		Entry e = CACHE[player.getId() & (SLOTS - 1)];
 		if (e == null || e.player != player || e.renderer != renderer || e.frame == frame || e.reused >= REUSE
+				|| System.nanoTime() - e.storedAt > MAX_AGE_NS
 				|| Math.abs(Float.intBitsToFloat(e.yawBits) - yaw) > YAW_TOLERANCE || e.scaleBits != Float.floatToRawIntBits(player.getScale())
 				|| e.crouching != (player.getPose() == net.minecraft.world.entity.Pose.CROUCHING)) {
 			return null;
@@ -70,6 +75,7 @@ public final class EssentialRootTransform {
 		e.crouching = player.getPose() == net.minecraft.world.entity.Pose.CROUCHING;
 		e.frame = frame;
 		e.reused = 0;
+		e.storedAt = System.nanoTime();
 		e.value = value;
 	}
 
