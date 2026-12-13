@@ -399,7 +399,7 @@ const CLASHES: [(&str, &str); 3] = [("cull-fewer-leaves", "moreculling"), ("sarc
 const RETIRED: [(&str, &str); 2] = [("modmenu", "modmenu"), ("placeholder-api", "placeholder-api")];
 const FABRIC_API_PROJECT: &str = "P7dR8mSH";
 const PLACEHOLDER_API_PROJECT: &str = "eXts2L7r";
-const STATE_FILE: &str = "velo-performance-mods.json";
+pub(crate) const STATE_FILE: &str = "velo-performance-mods.json";
 
 fn get<'a>(table: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
@@ -526,9 +526,37 @@ pub fn install_performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &
 
 fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion) -> Result<()> {
     let mut state = read_state(env, id);
-    sync_distant_horizons(env, &mut state, mods_dir, version);
-    retire_vulkan_mod(&mut state, mods_dir);
-    restore_iris(&mut state, mods_dir);
+    let result = sync_performance_mods(env, id, &mut state, mods_dir, version);
+    // saved even when a step failed half way (a jar Windows keeps locked, say): otherwise the next start forgets what this one did
+    write_state(env, id, &state);
+    result
+}
+
+/// A jar this launcher installed that is gone (not even set aside as `.jar.disabled`) was removed by the player: it is
+/// remembered as seen, so no start - on this or another game version - puts it back.
+fn note_user_removals(state: &mut State, mods_dir: &Path) {
+    if !mods_dir.is_dir() {
+        return; // a folder that isn't there (a drive not mounted yet) says nothing about the player's choices
+    }
+    let gone: Vec<String> = state.installed.iter().filter(|(_, name)| !is_there(mods_dir, name)).map(|(slug, _)| slug.clone()).collect();
+    for slug in gone {
+        if let Some(name) = state.installed.shift_remove(&slug) {
+            log::info(format!("{name} was removed by the player - it stays removed"));
+        }
+        state.seen.insert(slug);
+    }
+}
+
+/// The jar, or the copy the Mods page set aside.
+fn is_there(mods_dir: &Path, name: &str) -> bool {
+    mods_dir.join(name).exists() || mods_dir.join(format!("{name}.disabled")).exists()
+}
+
+fn sync_performance_mods(env: &Env, id: &str, state: &mut State, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    note_user_removals(state, mods_dir);
+    sync_distant_horizons(env, state, mods_dir, version);
+    retire_vulkan_mod(state, mods_dir);
+    restore_iris(state, mods_dir);
     let (file, game) = (state.c2me_file.clone(), state.c2me_game_version.clone());
     if let Some(change) = sync_opt_in(env, id, ("c2me", "c2me-fabric", "c2me", "C2ME"), mods_dir, version, file, game) {
         (state.c2me_file, state.c2me_game_version) = change;
@@ -539,10 +567,9 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
         (state.alternate_current_file, state.alternate_current_game_version) = change;
     }
     if !state.enabled {
-        write_state(env, id, &state);
         return Ok(());
     }
-    park_unused_iris(env, id, &mut state, mods_dir, version.id);
+    park_unused_iris(env, id, state, mods_dir, version.id);
     if state.game_version.as_deref().is_some_and(|v| v != version.id) {
         for name in state.installed.values() {
             remove_with_disabled(mods_dir, name);
@@ -616,7 +643,6 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
             Err(e) => log::warn(format!("Skipping performance mod {slug} for {}: {e:#}", version.id)),
         }
     }
-    write_state(env, id, &state);
     Ok(())
 }
 
@@ -695,6 +721,14 @@ fn install_one(env: &Env, slug: &str, mod_id: &str, version: &GameVersion, mods_
 fn sync_distant_horizons(env: &Env, state: &mut State, mods_dir: &Path, version: &GameVersion) {
     let mut run = || -> Result<()> {
         let mut ours = state.distant_horizons_file.clone();
+        if state.distant_horizons && ours.as_deref().is_some_and(|n| !is_there(mods_dir, n)) {
+            // the player took it out of the folder: the switch follows, so nothing puts it back until it is switched on again
+            log::info("Distant Horizons was removed by the player - switched off in the profile");
+            state.distant_horizons = false;
+            state.distant_horizons_file = None;
+            state.distant_horizons_game_version = None;
+            return Ok(());
+        }
         let stale = ours.is_some() && state.distant_horizons_game_version.as_deref() != Some(version.id);
         if let Some(name) = ours.clone().filter(|_| !state.distant_horizons || stale) {
             remove_with_disabled(mods_dir, &name);
@@ -854,12 +888,19 @@ fn sync_opt_in(
     let mut changed = None;
     let mut run = || -> Result<()> {
         let flags = env.instance_dir(id).join("config").join("velo-client").join("experimental-mods.properties");
-        let wanted = std::fs::read_to_string(flags).is_ok_and(|text| {
+        let wanted = std::fs::read_to_string(&flags).is_ok_and(|text| {
             text.lines()
                 .filter_map(|l| l.split_once('='))
                 .any(|(k, v)| k.trim() == key && v.trim().eq_ignore_ascii_case("true"))
         });
         let mut ours = file.clone();
+        if wanted && ours.as_deref().is_some_and(|n| !is_there(mods_dir, n)) {
+            // the player (or the Doctor) took it out of the folder: the in-game switch follows, nothing puts it back until it is on again
+            log::info(format!("{label} was removed from the mods folder - switched off"));
+            set_flag(&flags, key, false);
+            changed = Some((None, None));
+            return Ok(());
+        }
         let stale = ours.is_some() && game_version.as_deref() != Some(version.id);
         if let Some(name) = ours.clone().filter(|_| !wanted || stale) {
             remove_with_disabled(mods_dir, &name);
@@ -886,6 +927,30 @@ fn sync_opt_in(
         log::warn(format!("Couldn't set up {label} - launching without changes: {e:#}"));
     }
     changed
+}
+
+/// `key=value` in a properties file, the other lines untouched.
+fn set_flag(file: &Path, key: &str, on: bool) {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let line = format!("{key}={on}");
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
+                found = true;
+                line.clone()
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !found {
+        lines.push(line);
+    }
+    if let Err(e) = std::fs::write(file, lines.join("\n") + "\n") {
+        log::warn(format!("Couldn't save {}: {e}", file.display()));
+    }
 }
 
 fn write_default_config(env: &Env, slug: &str, game_dir: &Path) {
@@ -979,5 +1044,47 @@ mod tests {
         retire_vulkan_mod(&mut state, &mods);
         assert_eq!(std::fs::read_dir(&mods).unwrap().count(), 5);
         let _ = std::fs::remove_dir_all(mods);
+    }
+
+    fn state_in(env: &Env, id: &str) -> State {
+        read_state(env, id)
+    }
+
+    #[test]
+    fn a_jar_the_player_removed_is_remembered_and_never_comes_back() {
+        let mods = scratch("removed");
+        std::fs::write(mods.join("sodium.jar"), b"x").unwrap();
+        std::fs::write(mods.join("lithium.jar.disabled"), b"x").unwrap();
+        let mut state = State::default();
+        for (slug, file) in [("sodium", "sodium.jar"), ("lithium", "lithium.jar"), ("krypton", "krypton.jar"), ("ferrite-core", "ferrite.jar")] {
+            state.installed.insert(slug.into(), file.into());
+        }
+        note_user_removals(&mut state, &mods);
+        assert!(state.installed.contains_key("sodium"), "still there");
+        assert!(state.installed.contains_key("lithium"), "only set aside on the Mods page");
+        assert!(!state.installed.contains_key("krypton") && state.seen.contains("krypton"), "removed: remembered");
+        assert!(state.seen.contains("ferrite-core"));
+        // a version switch clears what is installed, but not what was removed
+        state.installed.clear();
+        assert!(state.seen.contains("krypton"));
+        // a folder that isn't there says nothing
+        let mut other = State::default();
+        other.installed.insert("sodium".into(), "sodium.jar".into());
+        note_user_removals(&mut other, &mods.join("missing"));
+        assert!(other.installed.contains_key("sodium") && other.seen.is_empty());
+        let _ = std::fs::remove_dir_all(mods);
+    }
+
+    #[test]
+    fn the_flag_file_keeps_its_other_lines() {
+        let dir = scratch("flags");
+        let file = dir.join("experimental-mods.properties");
+        std::fs::write(&file, "#comment\nc2me=true\nalternate-current=true\n").unwrap();
+        set_flag(&file, "c2me", false);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "#comment\nc2me=false\nalternate-current=true\n");
+        set_flag(&file, "other", true);
+        assert!(std::fs::read_to_string(&file).unwrap().ends_with("other=true\n"));
+        let _ = state_in; // keeps the helper used on platforms without Env tests
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
