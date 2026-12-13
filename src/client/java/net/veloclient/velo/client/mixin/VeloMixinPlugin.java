@@ -55,7 +55,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboEntityVisibilityMixin", "TurboEntityVisFieldsMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameMemoMixin",
 			"TurboEntityNameTagMixin", "TurboFontPrepareMixin", "TurboFontStringMixin", "TurboFontWidthMixin", "TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
 			"TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboPacketHandleInvoker", "TurboFarmItemTickMixin",
-			"TurboFarmLightMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
+			"TurboFarmLightMixin", "TurboItemAtlasMixin", "TurboItemAtlasEndMixin", "TurboPipEntityMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
 			"TurboExplosionMergeMixin",
 			// 2026-12-05: shader packs on 26.1 need the face codes in Sodium 0.8's vertices (same BlockRenderer/DefaultFluidRenderer shape)
 			"VeloFoliageSodiumMixin", "VeloFluidSodiumMixin", "VeloBlockRenderContextAccessor",
@@ -182,6 +182,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			return false;
 		}
 		if (simpleName.startsWith("TurboFont") && !hasVulkan) {
+			return false;
+		}
+		// animated GUI item atlas + GUI entity preview: GuiItemAtlas / PictureInPictureRenderer exist on 26.1+
+		if ((simpleName.startsWith("TurboItemAtlas") || simpleName.equals("TurboPipEntityMixin")) && !hasVulkan) {
 			return false;
 		}
 		if (simpleName.startsWith("TurboHud") && !hasVulkan) {
