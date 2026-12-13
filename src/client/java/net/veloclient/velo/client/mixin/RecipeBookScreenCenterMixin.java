@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 public abstract class RecipeBookScreenCenterMixin {
 }
 //?} else {
-/*@Mixin(net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class)
+/*@Mixin(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class)
 public abstract class RecipeBookScreenCenterMixin {
 
 	@Shadow
@@ -21,12 +21,11 @@ public abstract class RecipeBookScreenCenterMixin {
 	@Shadow
 	protected int imageWidth;
 
-	@Inject(method = "updateScreenPositions", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;updateScreenPositions()V"), require = 0)
+	// AbstractRecipeBookScreen.updateScreenPositions sets leftPos (beside the book) and then calls this one.
+	@Inject(method = "updateScreenPositions", at = @At("HEAD"), require = 0)
 	private void velo$center(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-		if (CenteredInventoryModule.on()) {
-			net.minecraft.client.gui.screens.Screen self = (net.minecraft.client.gui.screens.Screen) (Object) this;
-			leftPos = (self.width - imageWidth) / 2;
+		if (CenteredInventoryModule.on() && (Object) this instanceof net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen<?>) {
+			leftPos = (((net.minecraft.client.gui.screens.Screen) (Object) this).width - imageWidth) / 2;
 		}
 	}
 }

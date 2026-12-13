@@ -218,6 +218,8 @@ tasks.named<JavaExec>("runClient") {
 	jvmArgs("-Djava.awt.headless=false")
 	// Dev hook: extra JVM flags for the game process only (e.g. a Flight Recorder profile),
 	// without JAVA_TOOL_OPTIONS also hitting the Gradle JVMs.
+	// Dev hook: extra program arguments (e.g. --quickPlaySingleplayer <world>)
+	System.getenv("VELO_RUN_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { args(it.split(" ")) }
 	System.getenv("VELO_RUN_JVM_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { jvmArgs(it.split(" ")) }
 }
 
@@ -278,7 +280,7 @@ val mixins264Off = listOf(
 	// Still being ported to 26.4's parameterised pipelines (each comes off this list once it is verified in game)
 	"TurboEntityBlockDisplayMixin", "TurboEntityBlockDisplayCaptureMixin", "TurboEntityBlockDisplayDrawMixin",
 	"TurboEntityBlockDisplayFrameMixin", "TurboEntityModelMeshMixin", "TurboEntityHeldMeshMixin", "TurboGpuParticleMixin",
-	"GpuCosmeticsMixin", "TurboEntityHeldDrawMixin", "TurboEntityFrameMixin",
+	"GpuCosmeticsMixin", "TurboTerrainOcclusionPassMixin", "TurboEntityHeldDrawMixin", "TurboEntityFrameMixin",
 	"VulkanShaderCacheMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin", "VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
 )
 if (sc.current.version == "26.4") {

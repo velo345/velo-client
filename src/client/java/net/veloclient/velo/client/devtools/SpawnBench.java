@@ -12,6 +12,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 public final class SpawnBench {
 
 	private static int ticks;
+	private static boolean openRequested;
+	private static int idleTicks;
 
 	private SpawnBench() {
 	}
@@ -23,6 +25,16 @@ public final class SpawnBench {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			//? if >=26.2 {
 			/*var player = client.player;
+			// -Dvelo.openWorld=<save folder>: opens that world from the title screen (quick play did not on 26.4)
+			if (player == null && System.getProperty("velo.openWorld") != null && !openRequested && (++idleTicks % 40) == 0) {
+				net.veloclient.velo.VeloClient.LOGGER.info("[bench] screen {}", net.veloclient.velo.client.util.ClientCompat.currentScreen());
+			}
+			if (player == null && System.getProperty("velo.openWorld") != null && !openRequested
+					&& net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.TitleScreen) {
+				openRequested = true;
+				client.createWorldOpenFlows().openWorld(System.getProperty("velo.openWorld"), () -> {
+				});
+			}
 			if (player == null) {
 				return;
 			}
