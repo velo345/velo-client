@@ -478,7 +478,10 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.SeamlessReloadModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.VeloLoadingScreenModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.ContainerAnimationsModule());
-		//? if >=26.2 {
+		//? if >=26.4 {
+		/*// 26.4's renderer isn't hosted by the shader stack yet (pass API, parameterised pipelines): an entry that says so
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());
+		*///?} else if >=26.2 {
 		/*ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersModule());
 		net.veloclient.velo.client.modules.rendering.VeloShadersModule.registerPack();
 		// Shader packs on Vulkan (experimental, shaderpack/java): Video Settings > Shader Packs... picks one
