@@ -16,19 +16,20 @@ pub struct Host {
 }
 
 struct State {
-    buttons: Vec<(&'static str, NodeId, NodeId)>, // id, button, icon
+    buttons: Vec<(&'static str, NodeId, NodeId, NodeId)>, // id, button, icon, its dark copy on the ink layer
     dots: Vec<(&'static str, NodeId)>,
     active: String,
     selection_move: Option<AnimationId>,
     tip_in: Option<AnimationId>,
-    /// the running icon recolour per button: a newer click stops the older one, else an icon left fast stayed dark (VELO-298)
-    recolours: Vec<(NodeId, AnimationId)>,
 }
 
 pub struct NavRail {
     pub node: NodeId,
     bar: NodeId,
     selection: NodeId,
+    /// dark copies of every icon over the rail, clipped to the white pill: the pill inverts exactly what it covers (VELO-298)
+    ink: NodeId,
+    ink_clip: NodeId,
     tip: NodeId,
     avatar: NodeId,
     account: NodeId,
@@ -53,6 +54,8 @@ impl NavRail {
         let host = Rc::new(host);
         let bar = ui.vbox(6.0, &[]);
         let selection = ui.region();
+        let ink = ui.pane(&[]);
+        let ink_clip = ui.rectangle(0.0, 0.0);
         let tip = ui.label("");
         let avatar = ui.stack(&[]);
         let account = ui.button("");
@@ -68,10 +71,12 @@ impl NavRail {
             node,
             bar,
             selection,
+            ink,
+            ink_clip,
             tip,
             avatar,
             account,
-            state: RefCell::new(State { buttons: Vec::new(), dots: Vec::new(), active: String::new(), selection_move: None, tip_in: None, recolours: Vec::new() }),
+            state: RefCell::new(State { buttons: Vec::new(), dots: Vec::new(), active: String::new(), selection_move: None, tip_in: None }),
         });
 
         ui.add_class(bar, "nav-bar");
@@ -125,6 +130,13 @@ impl NavRail {
         rail.hover_tip(ui, account, "Account");
         ui.set_margin(account, (6.0, 0.0, 0.0, 0.0));
         ui.add(bar, account);
+        // last in the rail, so it draws over the icons; it never takes the mouse
+        ui.set_managed(ink, false);
+        ui.set_mouse_transparent(ink, true);
+        ui.set_arc(ink_clip, 32.0, 32.0);
+        ui.set_clip(ink, Some(ink_clip));
+        ui.set_opacity(ink, 0.0);
+        ui.add(bar, ink);
 
         ui.add_class(tip, "nav-tip");
         ui.set_managed(tip, false);
@@ -140,6 +152,9 @@ impl NavRail {
     fn item(self: &Rc<Self>, ui: &mut Ui, id: &'static str, name: &'static str, icon: &str, host: &Rc<Host>) -> NodeId {
         let button = ui.button("");
         let glyph = icons::icon(ui, icon, 22.0, Rgba::web("#F4EFEE"));
+        let dark = icons::icon(ui, icon, 22.0, Rgba::web("#1A0A10"));
+        ui.set_managed(dark, false);
+        ui.add(self.ink, dark);
         ui.set_graphic(button, Some(glyph));
         ui.set_classes(button, &["button", "nav-item", "no-motion"]);
         let (h, rail) = (host.clone(), self.clone());
@@ -155,7 +170,7 @@ impl NavRail {
         ui.set_max_size(dot, 9.0, 9.0);
         {
             let mut s = self.state.borrow_mut();
-            s.buttons.push((id, button, glyph));
+            s.buttons.push((id, button, glyph, dark));
             s.dots.push((id, dot));
         }
         let holder = ui.stack(&[button, dot]);
@@ -172,7 +187,7 @@ impl NavRail {
 
     /// A page's button in the rail (the launcher tour lights it up).
     pub fn item_node(&self, id: &str) -> Option<NodeId> {
-        self.state.borrow().buttons.iter().find(|(i, _, _)| *i == id).map(|b| b.1)
+        self.state.borrow().buttons.iter().find(|b| b.0 == id).map(|b| b.1)
     }
 
     fn hover_tip(self: &Rc<Self>, ui: &mut Ui, node: NodeId, text: &'static str) {
@@ -219,44 +234,10 @@ impl NavRail {
             s.active = page.to_string();
             s.buttons.clone()
         };
-        let light = Rgba::web("#F4EFEE");
-        let dark = Rgba::web("#1A0A10");
         let attached = ui.window_of(self.node).is_some();
-        for (id, button, icon) in buttons {
+        for (id, button, _, _) in buttons {
             let on = id == page;
-            let was = ui.has_class(button, "nav-item-active");
             ui.toggle_class(button, "nav-item-active", on);
-            let running = {
-                let mut s = self.state.borrow_mut();
-                let at = s.recolours.iter().position(|(b, _)| *b == button);
-                at.map(|i| s.recolours.swap_remove(i).1)
-            };
-            if let Some(old) = running {
-                ui.dispose_animation(old);
-            }
-            if let Some(path) = icons::path_of(ui, icon) {
-                if on == was || !attached {
-                    ui.set_stroke(path, Some((if on { dark } else { light }).into()));
-                } else {
-                    // the icon follows the white pill: dark when the pill has arrived under it, light as it leaves
-                    let stroke = move |c: Rgba| {
-                        Target::Color(
-                            Rc::new(move |ui: &mut Ui, v: Rgba| ui.set_stroke(path, Some(v.into()))),
-                            Rc::new(move |_: &Ui| c),
-                        )
-                    };
-                    let key = |ms: f64, c: Rgba| KeyFrame::new(ms, vec![KeyValue::color(stroke(c), c)]);
-                    // the pill's glide settles at 320 ms (move_selection): the icon turns dark only as it lands
-                    let frames = if on {
-                        vec![key(0.0, light), key(220.0, light), key(330.0, dark)]
-                    } else {
-                        vec![key(0.0, dark), key(110.0, light)]
-                    };
-                    let recolour = ui.timeline(frames);
-                    ui.play(recolour);
-                    self.state.borrow_mut().recolours.push((button, recolour));
-                }
-            }
             ui.set_opacity(button, if on { 1.0 } else { 0.72 });
         }
         self.move_selection(ui, true);
@@ -266,13 +247,35 @@ impl NavRail {
         }
     }
 
+    /// The ink layer covers the rail with each dark icon exactly over its light one.
+    fn place_ink(&self, ui: &mut Ui) {
+        let (w, h) = (ui.width(self.bar), ui.height(self.bar));
+        ui.resize_relocate(self.ink, 0.0, 0.0, w, h);
+        let buttons = self.state.borrow().buttons.clone();
+        for (_, _, glyph, dark) in buttons {
+            let b = ui.bounds_in_scene(glyph);
+            let at = ui.scene_to_local(self.ink, b.x, b.y);
+            ui.resize_relocate(dark, at.x, at.y, b.w, b.h);
+        }
+    }
+
+    /// The ink's clip takes the pill's place, size and stretch.
+    fn sync_clip(ui: &mut Ui, selection: NodeId, clip: NodeId) {
+        let (x, y) = (ui.layout_x(selection), ui.layout_y(selection));
+        let (w, h) = (ui.width(selection), ui.height(selection));
+        ui.set_shape_size(clip, w, h);
+        ui.set_layout_x(clip, x);
+        ui.set_layout_y(clip, y);
+        ui.set_scale_y(clip, ui.scale_y(selection));
+    }
+
     fn move_selection(&self, ui: &mut Ui, animate: bool) {
         let target = {
             let mut s = self.state.borrow_mut();
             if let Some(old) = s.selection_move.take() {
                 ui.dispose_animation(old);
             }
-            s.buttons.iter().find(|(i, _, _)| *i == s.active).map(|b| b.1)
+            s.buttons.iter().find(|b| b.0 == s.active).map(|b| b.1)
         };
         let Some(target) = target.filter(|t| ui.height(*t) > 0.0 && ui.parent(*t).is_some()) else {
             self.fade(ui, 0.0);
@@ -283,21 +286,38 @@ impl NavRail {
         // the button is scaled 1:1 here, so its scene size is its own size
         ui.resize(self.selection, a.w, a.h);
         ui.set_layout_x(self.selection, at.x);
+        self.place_ink(ui);
+        let (s, clip) = (self.selection, self.ink_clip);
         if !animate || ui.opacity(self.selection) < 0.01 {
             ui.set_layout_y(self.selection, at.y);
+            Self::sync_clip(ui, s, clip);
             self.fade(ui, 1.0);
             return;
         }
+        Self::sync_clip(ui, s, clip);
         let distance = (at.y - ui.layout_y(self.selection)).abs();
-        let s = self.selection;
+        // the pill's y and stretch, each moving the ink's clip along in the same frame
+        let y = Target::Double(
+            Rc::new(move |ui: &mut Ui, v: f64| {
+                ui.set_layout_y(s, v);
+                Self::sync_clip(ui, s, clip);
+            }),
+            Rc::new(move |ui: &Ui| ui.layout_y(s)),
+        );
+        let stretch = || {
+            Target::Double(
+                Rc::new(move |ui: &mut Ui, v: f64| {
+                    ui.set_scale_y(s, v);
+                    Self::sync_clip(ui, s, clip);
+                }),
+                Rc::new(move |ui: &Ui| ui.scale_y(s)),
+            )
+        };
         let frames = vec![
-            KeyFrame::new(130.0, vec![KeyValue::eased(Target::ScaleY(s), 1.0 + (distance / 700.0).min(0.2), ui_motion::EASE_OUT)]),
+            KeyFrame::new(130.0, vec![KeyValue::eased(stretch(), 1.0 + (distance / 700.0).min(0.2), ui_motion::EASE_OUT)]),
             KeyFrame::new(
                 320.0,
-                vec![
-                    KeyValue::eased(Target::LayoutY(s), at.y, ui_motion::back_out_soft()),
-                    KeyValue::eased(Target::ScaleY(s), 1.0, Interpolator::EaseOut),
-                ],
+                vec![KeyValue::eased(y, at.y, ui_motion::back_out_soft()), KeyValue::eased(stretch(), 1.0, Interpolator::EaseOut)],
             ),
         ];
         let glide = ui.timeline(frames);
@@ -307,8 +327,10 @@ impl NavRail {
     }
 
     fn fade(&self, ui: &mut Ui, to: f64) {
-        let fade = ui.fade(160.0, self.selection, None, Some(to));
-        ui.play(fade);
+        for node in [self.selection, self.ink] {
+            let fade = ui.fade(160.0, node, None, Some(to));
+            ui.play(fade);
+        }
     }
 
     /// A small accent dot on a page's icon (unread news, friend requests).
