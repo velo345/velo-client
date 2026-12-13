@@ -15,7 +15,7 @@ public final class CommandRoot {
 		try {
 			var box = connection.commandSuggestions();
 			if (dispatcher == null) {
-				var type = box.getClass();
+				Class<?> type = box.getClass();
 				while (dispatcher == null && type != null) {
 					try {
 						dispatcher = type.getDeclaredField("dispatcher");

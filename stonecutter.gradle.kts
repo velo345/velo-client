@@ -353,7 +353,7 @@ stonecutter parameters {
 						"public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)")
 			}
 			replace("super.render(context, mouseX, mouseY, delta)", if (current.parsed >= "26.4") "super.extractRenderState(context)" else "super.extractRenderState(context, mouseX, mouseY, delta)")
-			replace("vanilla.render(context, tickCounter)", "vanilla.extractRenderState(context, tickCounter)")
+			replace("vanilla.render(context, tickCounter)", if (current.parsed >= "26.4") "vanilla.extractRenderState(context)" else "vanilla.extractRenderState(context, tickCounter)")
 			replace("Identifier.of(", "Identifier.fromNamespaceAndPath(")
 			replace("VanillaHudElements.STATUS_EFFECTS", "VanillaHudElements.MOB_EFFECTS")
 			replace("tickCounter.getTickProgress(", "tickCounter.getGameTimeDeltaPartialTick(")
@@ -849,7 +849,7 @@ stonecutter parameters {
 			// bare-type rename above, which is for a different (looping/
 			// tickable) sound instance class entirely.
 			replace("net.minecraft.client.sound.PositionedSoundInstance", "net.minecraft.client.resources.sounds.SimpleSoundInstance")
-			replace("PositionedSoundInstance.ui(", "SimpleSoundInstance.forUI(")
+			replace("PositionedSoundInstance.ui(", if (current.parsed >= "26.4") "net.veloclient.velo.client.compat.SoundCompat.forUI(" else "SimpleSoundInstance.forUI(")
 			// AbstractWidget's own override hook: renderWidget ->
 			// extractWidgetRenderState (mirrors the Screen-level
 			// render -> extractRenderState rename above).
@@ -1352,16 +1352,42 @@ stonecutter parameters {
 			replace("com.mojang.renderpearl.backend.api.SpvModule", "com.mojang.renderpearl.api.pipeline.SpvModule")
 			replace("com.mojang.renderpearl.api.vertex.VertexFormat", "com.mojang.blaze3d.vertex.VertexFormat")
 			replace("net.minecraft.client.renderer.RenderPipelines", "net.veloclient.velo.client.compat.RenderPipelinesMc")
+			replace("net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(", "net.veloclient.velo.client.compat.SoundCompat.forUIFq(")
+			replace("box.getColor().getTextureDiffuseColor()", "net.veloclient.velo.client.compat.DyeCompat.diffuseFq(box.getColor())")
+			replace("box.getColor().getEntityColor()", "net.veloclient.velo.client.compat.DyeCompat.diffuse(box.getColor())")
+			replace("text.visit((style, part) -> {", "text.visitUnbounded((style, part) -> {")
+			replace("return text.visit((style, part) -> markerOf(style) != null ? Optional.of(Boolean.TRUE) : Optional.empty(), Style.EMPTY).isPresent();", "return text.visitUnbounded((style, part) -> markerOf(style) != null ? Optional.of(Boolean.TRUE) : Optional.empty(), Style.EMPTY).isPresent();")
+			replace("input.visit((style, string) -> {", "input.visitUnbounded((style, string) -> {")
+			regex(true) { replace("\\(context, (?:tickCounter|tick)\\) -> (?!\\{)", "(context) -> ", "(?!x)x", "") }
+			regex(true) { replace("\\((\\w+), (tickCounter|tick|tickDelta)\\) -> \\{", "($1) -> { var $2 = $1.deltaTracker();", "(?!x)x", "") }
+			regex(true) { replace("\\(s, (\\w+), mouseX, mouseY, (\\w+)\\) -> \\{", "(s, $1) -> { int mouseX = $1.mouseX(); int mouseY = $1.mouseY(); float $2 = $1.partialTicks();", "(?!x)x", "") }
+			replace("HUD_LAYER_ID, HudManager::onHudRender);", "HUD_LAYER_ID, ctx -> HudManager.onHudRender(ctx, ctx.deltaTracker()));")
 			replace("connection.getCommands().getRoot()", "net.veloclient.velo.client.compat.CommandRoot.of(connection)")
 			// 26.4: render methods lost (mouseX, mouseY, delta): the GuiGraphicsExtractor carries them. Keep the old bodies working
 			// by reading them back at the top of the method.
-			regex(true) { replace("\\b(extractRenderState|extractWidgetRenderState|extractContents|extractBackground)\\((final )?((?:net\\.minecraft\\.client\\.gui\\.)?GuiGraphicsExtractor) (\\w+), (?:final )?int (\\w+), (?:final )?int (\\w+), (?:final )?float (\\w+)\\)(\\s*(?:throws [\\w., ]+)?\\s*)\\{", "$1$2($3 $4)$8{ int $5 = $4.mouseX(); int $6 = $4.mouseY(); float $7 = $4.partialTicks();", "(?!x)x", "") }
+			regex(true) { replace("\\b(extractRenderState|extractWidgetRenderState|extractContents|extractBackground)\\((?:final )?((?:net\\.minecraft\\.client\\.gui\\.)?GuiGraphicsExtractor) (\\w+), (?:final )?int (\\w+), (?:final )?int (\\w+), (?:final )?float (\\w+)\\)(\\s*(?:throws [\\w., ]+)?\\s*)\\{", "$1($2 $3)$7{ int $4 = $3.mouseX(); int $5 = $3.mouseY(); float $6 = $3.partialTicks();", "(?!x)x", "") }
 			// AbstractWidget#visible is protected now (setVisible/isVisible); only the receivers that are widgets
-			regex(true) { replace("\\b(widget|playerSearch|w|skinBox|searchField|row|chatField|profileField|hexField|field|cell|addField)\\.visible\\s*=\\s*([^;=][^;]*);", "$1.setVisible($2);", "(?!x)x", "") }
-			regex(true) { replace("\\b(widget|playerSearch|w|skinBox|searchField|row|chatField|profileField|hexField|field|cell|addField)\\.visible\\b(?!\\s*=[^=])", "$1.isVisible()", "(?!x)x", "") }
+			// skinBox is renamed by the bare Box rule, and rule output is not rewritten again
+			regex(true) { replace("\\bskinBox\\.visible\\s*=\\s*([^;=][^;]*);", "skinAABB.setVisible($1);", "(?!x)x", "") }
+			regex(true) { replace("\\bskinBox\\.visible\\b(?!\\s*=[^=])", "skinAABB.isVisible()", "(?!x)x", "") }
+			replace("(g, delta) -> drawBar(g)", "(g) -> drawBar(g)")
+			replace("public void onSoundPlayed(SoundInstance sound, WeightedSoundSet soundSet, float f) {", "public void onPlaySound(SoundInstance sound, WeighedSoundEvents soundSet, float f, boolean veloUnused) {")
+			replace("connection.initiateServerboundPlayConnection(\"velo-rewind\", 0, login);", "connection.initiateServerboundPlayConnection(net.minecraft.network.ServerConnectionDetails.fromIntentPacket(\"velo-rewind\", 0), login);")
+			replace("(s, context, mouseX, mouseY, tickDelta) ->", "(s, context) ->")
+			regex(true) { replace("\\b(widget|playerSearch|w|searchField|row|chatField|profileField|hexField|field|cell|addField)\\.visible\\s*=\\s*([^;=][^;]*);", "$1.setVisible($2);", "(?!x)x", "") }
+			regex(true) { replace("\\b(widget|playerSearch|w|searchField|row|chatField|profileField|hexField|field|cell|addField)\\.visible\\b(?!\\s*=[^=])", "$1.isVisible()", "(?!x)x", "") }
 			regex(true) { replace("\\.(extractRenderState|extractBackground|extractRenderStateWithTooltipAndSubtitles)\\(([\\w.]+), [^(),]+, [^(),]+, [^(),]+\\)", ".$1($2)", "(?!x)x", "") }
 			replace("textures.registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.registerTx(")
+			replace("net.minecraft.client.renderer.texture.DynamicTexture", "net.veloclient.velo.client.compat.DynamicTextureMc")
 			replace("Mth.clamp(c, -1.0F, 1.0F)", "Math.clamp(c, -1.0F, 1.0F)")
+			regex(true) { replace("import net\\.minecraft\\.client\\.renderer\\.RenderPipelines;", "import net.veloclient.velo.client.compat.RenderPipelines;", "(?!x)x", "") }
+			replace("private static com.mojang.blaze3d.pipeline.RenderPipeline opaque() {", "private static net.minecraft.client.gui.GuiPipeline opaque() {")
+			// 26.4: GUI pipelines are GuiPipeline wrappers around the RenderPipeline.
+			replace("public com.mojang.blaze3d.pipeline.RenderPipeline pipeline() {", "public net.minecraft.client.gui.GuiPipeline  pipeline() {")
+			replace("public RenderPipeline pipeline() {", "public net.minecraft.client.gui.GuiPipeline pipeline() {")
+			replace("com.mojang.blaze3d.pipeline.RenderPipeline pipeline, Identifier texture,", "net.minecraft.client.gui.GuiPipeline pipeline, Identifier texture,")
+			replace("HudCanvas.target(state.pipeline(), ", "HudCanvas.target(state.pipeline().pipeline(), ")
+			regex(true) { replace("pipeline == net\\.minecraft\\.client\\.renderer\\.RenderPipelines\\.(GUI\\w*)", "pipeline == net.veloclient.velo.client.compat.RenderPipelinesMc.$1.pipeline()", "(?!x)x", "") }
 			replace("client.getTextureManager().registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.registerClient(")
 			replace("net.minecraft.client.Minecraft.getInstance().getTextureManager().register(", "net.veloclient.velo.client.compat.TextureCompat.registerFq(")
 			replace("Minecraft.getInstance().getTextureManager().register(", "net.veloclient.velo.client.compat.TextureCompat.registerMc(")

@@ -83,7 +83,12 @@ public class DynamicTexture implements net.minecraft.client.renderer.texture.Tex
 	}
 
 	@Override
-	public void close() {
+	public void clos\u0065() {
+		onClose();
+	}
+
+	/^* Stonecutter renames close() in sources, so callers may end up here. ^/
+	public void onClose() {
 		if (pixels != null) {
 			pixels.close();
 			pixels = null;

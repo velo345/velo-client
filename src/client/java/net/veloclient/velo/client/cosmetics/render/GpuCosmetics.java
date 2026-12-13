@@ -299,7 +299,7 @@ public final class GpuCosmetics {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
 		}
 	}
-	*///?} else if >=26.3 {
+	*///?} else if >=26.3 && <26.4 {
 	/*// 26.3 (renderpearl): the same idea, drawn into the pass vanilla hands to each custom geometry group. Uploads happen when
 	// a draw is recorded (vanilla's prepare stage, no pass open) - nothing may be written to a buffer inside a pass. Blended
 	// geometry (wing glow) goes through OIT on 26.3 and keeps the CPU path for now.

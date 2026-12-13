@@ -1222,7 +1222,7 @@ public final class GpuModelMeshes {
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}
-	*///?} else if >=26.3 {
+	*///?} else if >=26.3 && <26.4 {
 		/*// 26.3 (renderpearl): the same as 26.2, drawn into the pass vanilla hands to each model group (nothing may be written to
 	// a buffer while a pass is open, so all uploads happen when vanilla finished preparing the frame), with twins of the
 	// order-independent transparency (OIT) stage pipelines when Improved Transparency is on.

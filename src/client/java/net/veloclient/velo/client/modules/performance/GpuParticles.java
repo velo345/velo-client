@@ -783,7 +783,7 @@ public final class GpuParticles {
 			}
 		}
 	}
-	*///?} else if >=26.3 {
+	*///?} else if >=26.3 && <26.4 {
 	/*private static final int RING = 3;
 	private static final java.util.Map<com.mojang.renderpearl.api.pipeline.RenderPipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline> TWINS = new java.util.IdentityHashMap<>();
 	private static String gateReason;

@@ -271,6 +271,19 @@ dependencies {
 	}
 }
 
+// 26.4 reworked the render internals the GPU optimizations and Velo Shaders hook (SubmitNodeStorage features, the pass API,
+// pipeline building). Until they are ported their mixins are neither compiled nor listed on 26.4 - the modules stay on their
+// vanilla paths there. Everything else (HUD, GUI, PvP, utility modules) runs the same code as on the other versions.
+val mixins264Off = listOf(
+	"TurboEntityBlockDisplayMixin", "TurboEntityBlockDisplayCaptureMixin", "TurboEntityBlockDisplayDrawMixin",
+	"TurboEntityBlockDisplayFrameMixin", "TurboEntityModelMeshMixin", "TurboEntityHeldMeshMixin", "TurboGpuParticleMixin",
+	"GpuCosmeticsMixin", "TurboEntityHeldDrawMixin", "TurboEntityFrameMixin", "TurboTerrainOcclusionPassMixin",
+	"VulkanShaderCacheMixin", "VeloShadowPackTerrainMixin", "VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
+)
+if (sc.current.version == "26.4") {
+	sourceSets["client"].java.exclude(mixins264Off.map { "**/mixin/$it.java" })
+}
+
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
 	val modVersion = project.version.toString()
 	// fabric.mod.json's own "minecraft" dependency used to be hardcoded to
@@ -291,6 +304,12 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 	}
 	inputs.property("devMixins", devMixins)
 
+	if (sc.current.version == "26.4") {
+		val off = mixins264Off.map { "\"$it\"" }.toSet()
+		filesMatching("velo-client.*mixins.json") {
+			filter { line: String -> if (line.trim().trimEnd(',') in off) null else line }
+		}
+	}
 	filesMatching("fabric.mod.json") {
 		expand("version" to modVersion, "minecraft_dependency" to minecraftDependency, "java_version" to javaVersion,
 				"dev_mixins" to devMixins)

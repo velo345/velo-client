@@ -229,9 +229,16 @@ final class FrameGrabber {
 				scaled = device.createTexture("Velo clip frame (scaled)", 10, texture.getFormat(), outW, outH, 1, 1);
 				scaledView = device.createTextureView(scaled);
 			}
+			//? if >=26.4 {
+			/^try (var pass = encoder.createRenderPass(() -> "Velo clip downscale", net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY, scaledView, java.util.Optional.empty())) {
+				com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+				pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(net.minecraft.client.renderer.RenderPipelines.TRACY_BLIT,
+						net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY.subpass(0)));
+			^///?} else {
 			try (var pass = encoder.createRenderPass(() -> "Velo clip downscale", scaledView, java.util.Optional.empty())) {
 				com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
 				pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(net.minecraft.client.renderer.RenderPipelines.TRACY_BLIT));
+			//?}
 				pass.setUniform("InSampler", client.gameRenderer.mainRenderTarget().getColorTextureView(),
 						com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
 				pass.draw(3, 1, 0, 0);
@@ -273,7 +280,11 @@ final class FrameGrabber {
 		final int h = height;
 		GpuBuffer buffer = acquireGpu(bytes);
 		final boolean bgra = VULKANMOD && vulkanModBgra(texture);
+		//? if >=26.4 {
+		/*Runnable ready = () -> {
+		*///?} else {
 		encoder.copyTextureToBuffer(texture, buffer, 0, () -> {
+		//?}
 			// Mapped here (render thread); the copy out of the mapping - several MB per captured frame from uncached
 			// readback memory, 5-7% of the render thread with Clips on - runs on the copier thread. Unmapping and handing
 			// the buffer back go into DONE, which only the render thread runs (drainDone), and stopping waits for copies.
@@ -312,10 +323,45 @@ final class FrameGrabber {
 				release(dest);
 				releaseGpu(buffer, bytes);
 			}
+		//? if >=26.4 {
+		/*};
+		// 26.4 dropped the readback callback: copy, fence, and run the mapping code once the fence signals (drainDone).
+		encoder.copyTextureToBuffer(texture, buffer, 0, 0);
+		READBACKS.add(new Readback(encoder.createFence(), ready));
+		*///?} else {
 		}, 0);
+		//?}
 		return true;
 		//?}
 	}
+
+	//? if >=26.4 {
+	/*private record Readback(com.mojang.renderpearl.api.commands.GpuFence fence, Runnable ready) {
+	}
+
+	private static final ArrayDeque<Readback> READBACKS = new ArrayDeque<>();
+
+	/^* Render thread: starts the mapping of every readback whose copy has finished. ^/
+	private static void drainReadbacks() {
+		for (var it = READBACKS.iterator(); it.hasNext();) {
+			var readback = it.next();
+			boolean done;
+			try {
+				done = readback.fence().awaitCompletion(0L);
+			} catch (Throwable t) {
+				done = true;
+			}
+			if (done) {
+				it.remove();
+				try {
+					readback.fence().close();
+				} catch (Throwable ignored) {
+				}
+				readback.ready().run();
+			}
+		}
+	}
+	*///?}
 
 	private static final java.util.concurrent.ExecutorService COPIER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "Velo clip frame copy");
@@ -333,6 +379,9 @@ final class FrameGrabber {
 
 	/** Render thread: unmaps and hands back the buffers of finished copies. */
 	private static void drainDone() {
+		//? if >=26.4 {
+		/*drainReadbacks();
+		*///?}
 		Runnable task;
 		while ((task = DONE.poll()) != null) {
 			try {
@@ -346,6 +395,11 @@ final class FrameGrabber {
 	/** Render thread: waits (at most 2 s) for copies still running, then cleans up after them. */
 	private static void finishCopies() {
 		long until = System.nanoTime() + 2_000_000_000L;
+		//? if >=26.4 {
+		/*while (!READBACKS.isEmpty() && System.nanoTime() < until) {
+			drainReadbacks();
+		}
+		*///?}
 		while (IN_FLIGHT.get() > 0 && System.nanoTime() < until) {
 			Thread.onSpinWait();
 		}

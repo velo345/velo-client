@@ -49,7 +49,11 @@ public abstract class TurboFontStringMixin {
 		if (!FontStringMemo.active()) {
 			return original.call(language, text);
 		}
+		//? if >=26.4 {
+		/^String key = text.getString(Integer.MAX_VALUE);
+		^///?} else {
 		String key = text.getString();
+		//?}
 		if (FontStringMemo.sequence(language, key) instanceof net.minecraft.util.FormattedCharSequence kept) {
 			return kept;
 		}

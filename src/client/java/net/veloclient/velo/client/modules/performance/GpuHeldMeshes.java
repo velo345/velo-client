@@ -1493,7 +1493,7 @@ public final class GpuHeldMeshes {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU item meshes failed - back to the normal path for this session", t);
 		}
 	}
-	*///?} else if >=26.3 {
+	*///?} else if >=26.3 && <26.4 {
 	/*// 26.3 (renderpearl): items are recorded while vanilla prepares a frame, their uniforms written when it is done (no
 	// pass may be open for that), and drawn into the pass vanilla hands the first solid item group. Cut-out items only:
 	// that is what mobs hold; see-through ones stay on vanilla's path (they would need the OIT stages).

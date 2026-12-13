@@ -56,10 +56,26 @@ public final class VeloShadowMap {
 	private static final ShadowTexture NEAR_TEXTURE = new ShadowTexture();
 
 	// Lets the post chain sample the depth texture by name (PostChainConfig texture input).
-	private static final class ShadowTexture extends net.minecraft.client.renderer.texture.AbstractTexture {
+	private static final class ShadowTexture implements net.minecraft.client.renderer.texture.TextureHandle {
+		private com.mojang.renderpearl.api.textures.GpuTextureView view;
+		private com.mojang.renderpearl.api.textures.GpuSampler samp;
+
 		void set(com.mojang.blaze3d.pipeline.TextureTarget t) {
-			this.texture = t.getDepthTexture();
-			this.textureView = t.getDepthTextureView();
+			this.view = t.getDepthTextureView();
+			if (samp == null) {
+				this.samp = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
+						.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
+			}
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+			return view;
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+			return samp;
 		}
 	}
 

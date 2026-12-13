@@ -3,6 +3,7 @@ package net.veloclient.velo.client.modules.performance;
 // The version-dependent half of TerrainOcclusion: which depth buffer, how it is reduced to tiles and read back.
 // The tiles always come out the same way: row after row, two floats per tile (farthest, nearest), reversed depth.
 
+//? if <26.4 {
 //? if >=26.3 {
 /*import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -319,3 +320,35 @@ final class OcclusionGpu {
 	}
 	*///?}
 }
+//?}
+
+//? if >=26.4 {
+/*/^* 26.4 is not ported yet: Terrain Occlusion stays off there (vanilla culling). ^/
+final class OcclusionGpu {
+
+	private OcclusionGpu() {
+	}
+
+	static boolean supported() {
+		return false;
+	}
+
+	static Object level() {
+		return null;
+	}
+
+	static boolean foreignView(double x, double y, double z) {
+		return false;
+	}
+
+	static int[] depthSize() {
+		return new int[] {0, 0};
+	}
+
+	static void toReversedDepth(float[] viewProjection) {
+	}
+
+	static void capture(int tilesX, int tilesY, java.util.function.BiConsumer<java.nio.ByteBuffer, AutoCloseable> ready) {
+	}
+}
+*///?}

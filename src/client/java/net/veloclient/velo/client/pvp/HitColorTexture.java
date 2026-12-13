@@ -14,6 +14,11 @@ public final class HitColorTexture {
 
 	/** @return false if the overlay texture isn't available yet (try again later) */
 	public static boolean paint(int[] rows, int[] colors) {
+		//? if >=26.4 {
+		/*if (true) {
+			return false; // 26.4: the overlay texture no longer has a CPU image to repaint
+		}
+		*///?}
 		try {
 			for (int i = 0; i < rows.length; i++) {
 				int strength = (colors[i] >>> 24) & 0xFF;
@@ -29,6 +34,11 @@ public final class HitColorTexture {
 	}
 
 	public static boolean restore() {
+		//? if >=26.4 {
+		/*if (true) {
+			return false;
+		}
+		*///?}
 		try {
 			for (int row = 0; row < 8; row++) {
 				fillRow(row, VANILLA_RED);
@@ -41,7 +51,11 @@ public final class HitColorTexture {
 	}
 
 	private static void fillRow(int row, int argb) {
-		//? if <26.1 {
+		//? if >=26.4 {
+		/*if (true) {
+			return;
+		}
+		*///?} else if <26.1 {
 		var texture = ((net.veloclient.velo.client.mixin.OverlayTextureAccessor) net.minecraft.client.MinecraftClient.getInstance()
 				.gameRenderer.getOverlayTexture()).velo$texture();
 		var image = texture.getImage();
@@ -51,7 +65,7 @@ public final class HitColorTexture {
 		for (int x = 0; x < 16; x++) {
 			image.setColorArgb(x, row, argb);
 		}
-		//?} else {
+		//?} else if <26.4 {
 		/*var texture = ((net.veloclient.velo.client.mixin.OverlayTextureAccessor) net.minecraft.client.Minecraft.getInstance()
 				.gameRenderer.overlayTexture()).velo$texture();
 		var image = texture.getPixels();
@@ -65,10 +79,14 @@ public final class HitColorTexture {
 	}
 
 	private static void upload() {
-		//? if <26.1 {
+		//? if >=26.4 {
+		/*if (true) {
+			return;
+		}
+		*///?} else if <26.1 {
 		((net.veloclient.velo.client.mixin.OverlayTextureAccessor) net.minecraft.client.MinecraftClient.getInstance()
 				.gameRenderer.getOverlayTexture()).velo$texture().upload();
-		//?} else {
+		//?} else if <26.4 {
 		/*((net.veloclient.velo.client.mixin.OverlayTextureAccessor) net.minecraft.client.Minecraft.getInstance()
 				.gameRenderer.overlayTexture()).velo$texture().upload();
 		*///?}

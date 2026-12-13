@@ -869,7 +869,7 @@ public final class GpuBlockDisplays {
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}
-	*///?} else if >=26.3 {
+	*///?} else if >=26.3 && <26.4 {
 	/*// 26.3 (renderpearl): the same as 26.2 - captured once per block state through the dispatcher's own block model
 	// renderers, uploaded when vanilla finished preparing the frame (nothing may be written to a buffer while a pass is open) -
 	// but drawn into the pass vanilla's solid features ran in (PreparedFrame.executeSolid TAIL): 26.3 hands every phase the
