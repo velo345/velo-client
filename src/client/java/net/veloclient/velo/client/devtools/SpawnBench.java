@@ -120,7 +120,11 @@ public final class SpawnBench {
 			}
 			// -Dvelo.benchRepeat="cmd": a server command every 5 ticks from tick 150 (e.g. a particle burst)
 			if (ticks > 150 && ticks % 5 == 0 && System.getProperty("velo.benchRepeat") != null) {
-				server.execute(() -> run(server, System.getProperty("velo.benchRepeat").replace('|', ' ')));
+				server.execute(() -> {
+					for (String one : System.getProperty("velo.benchRepeat").split(";;")) {
+						run(server, one.replace('|', ' '));
+					}
+				});
 			}
 			if (ticks == 60) {
 				int px = player.getBlockX();

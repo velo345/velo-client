@@ -8,7 +8,8 @@ final class ChristmasGeo {
 
 	static final int STRIDE = 9;
 	static final int SNOW = 0, RED = 1, GOLD = 2, DARK_GREEN = 3, GREEN = 4, BROWN = 5, SILVER = 6, BLUE = 7, BLACK = 8, ORANGE = 9,
-			PURPLE = 10, WHITE = 11, GREEN2 = 12, YELLOW = 13, BRIGHT_RED = 14, CYAN = 15;
+			PURPLE = 10, WHITE = 11, GREEN2 = 12, YELLOW = 13, BRIGHT_RED = 14, CYAN = 15,
+			SKIN = 16, CHEEK = 17, DARK_RED = 18, GREY = 19, FUR = 20, DARK_BROWN = 21, CHARCOAL = 22, CREAM = 23;
 
 	float[] data = new float[2048];
 	int size;
@@ -41,7 +42,7 @@ final class ChristmasGeo {
 	}
 
 	static float cellV(int cell) {
-		return ((cell >> 2) * 4 + 2) / 16f;
+		return ((cell >> 2) * 4 + 2) / 32f;
 	}
 
 	private final Vector3f t = new Vector3f();

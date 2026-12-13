@@ -15,17 +15,17 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.world.LevelSlice", remap = false)
 public abstract class DistantDetailCoarseSodiumMixin {
 
-	@ModifyVariable(method = "getBlockState(III)", at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false, require = 0)
+	@ModifyVariable(method = "getBlockState", at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false, require = 0)
 	private int velo$x(int x) {
 		return DistantDetailModule.coarseOn() && DistantDetailModule.coarseCell() != 0 ? DistantDetailModule.coarseSnap(x, DistantDetailModule.coarseCell()) : x;
 	}
 
-	@ModifyVariable(method = "getBlockState(III)", at = @At("HEAD"), argsOnly = true, ordinal = 1, remap = false, require = 0)
+	@ModifyVariable(method = "getBlockState", at = @At("HEAD"), argsOnly = true, ordinal = 1, remap = false, require = 0)
 	private int velo$y(int y) {
 		return DistantDetailModule.coarseOn() && DistantDetailModule.coarseCell() != 0 ? DistantDetailModule.coarseSnap(y, DistantDetailModule.coarseCell()) : y;
 	}
 
-	@ModifyVariable(method = "getBlockState(III)", at = @At("HEAD"), argsOnly = true, ordinal = 2, remap = false, require = 0)
+	@ModifyVariable(method = "getBlockState", at = @At("HEAD"), argsOnly = true, ordinal = 2, remap = false, require = 0)
 	private int velo$z(int z) {
 		return DistantDetailModule.coarseOn() && DistantDetailModule.coarseCell() != 0 ? DistantDetailModule.coarseSnap(z, DistantDetailModule.coarseCell()) : z;
 	}

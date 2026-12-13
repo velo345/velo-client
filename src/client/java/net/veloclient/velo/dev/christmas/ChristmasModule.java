@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * Christmas Mode: fake snow on the ground (only where a full block has free space above it - never floating over slabs,
  * chests or fences), snowfall, chests wrapped as presents, and armor stands that become models: one named "christmas" is
- * a decorated tree, any other name a snowman. All of it is drawn on your screen only; the world and the server never
+ * a decorated tree; "santa"/"weihnachtsmann", "reindeer"/"rentier" and "sleigh"/"schlitten" are Santa, a reindeer and his sleigh; any other name a snowman. All of it is drawn on your screen only; the world and the server never
  * change.
  */
 public final class ChristmasModule extends AbstractModule implements Configurable {
@@ -80,6 +80,6 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 				new ConfigField.SliderField("Snowfall Amount", 5, 100, () -> density, v -> density = Math.round(v), v -> (int) Math.round(v) + "%"),
 				new ConfigField.HeaderField("Decorations"),
 				new ConfigField.ToggleField("Chests As Presents", () -> gifts, v -> gifts = v),
-				new ConfigField.ToggleField("Armor Stands: Tree And Snowman", () -> stands, v -> stands = v));
+				new ConfigField.ToggleField("Armor Stands (Tree, Santa, Reindeer, Sleigh, Snowman)", () -> stands, v -> stands = v));
 	}
 }
