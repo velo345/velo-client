@@ -1,18 +1,18 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.1 {
+//? if >=26.2 {
 /*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.At;
 *///?}
 
 /**
- * Velo Turbo (26.1+): the two name tag distance attributes are looked up in the entity's attribute map every frame
+ * Velo Turbo (26.2+): the two name tag distance attributes are looked up in the entity's attribute map every frame
  * (a hash computeIfAbsent each); the attribute instance of an entity never changes, so it is kept on the entity.
  * Off with -Dvelo.nameMemo=false.
  */
-//? if >=26.1 {
+//? if >=26.2 {
 /*@Mixin(net.minecraft.client.renderer.entity.LivingEntityRenderer.class)
 public abstract class TurboLivingNameAttrMixin {
 
@@ -44,6 +44,6 @@ public abstract class TurboLivingNameAttrMixin {
 *///?} else {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class TurboLivingNameAttrMixin {
-	// 26.1+ only
+	// 26.2+ only
 }
 //?}
