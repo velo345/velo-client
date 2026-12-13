@@ -42,6 +42,26 @@ final class AudioCapture {
 		volatile float volume = 1f;
 		volatile boolean dead;
 
+		/** Chunks the mixer has finished with, handed back to the reader instead of allocating one per 20 ms read. */
+		private final ArrayDeque<short[]> spare = new ArrayDeque<>();
+
+		/** A chunk of exactly {@code length} shorts, recycled when one of that size is spare (contents are stale). */
+		final short[] take(int length) {
+			synchronized (chunks) {
+				short[] chunk = spare.pollFirst();
+				if (chunk != null && chunk.length == length) {
+					return chunk;
+				}
+			}
+			return new short[length];
+		}
+
+		private void recycle(short[] chunk) {
+			if (spare.size() < 8) {
+				spare.addLast(chunk);
+			}
+		}
+
 		final void push(short[] frames) {
 			synchronized (chunks) {
 				chunks.addLast(frames);
@@ -50,6 +70,7 @@ final class AudioCapture {
 					short[] dropped = chunks.removeFirst();
 					buffered -= (dropped.length - offset) / CHANNELS;
 					offset = 0;
+					recycle(dropped);
 				}
 			}
 		}
@@ -68,7 +89,7 @@ final class AudioCapture {
 					at += n;
 					offset += n;
 					if (offset >= chunk.length) {
-						chunks.removeFirst();
+						recycle(chunks.removeFirst());
 						offset = 0;
 					}
 				}
@@ -214,7 +235,7 @@ final class AudioCapture {
 					while ((read = in.read(buffer, carry, buffer.length - carry)) > 0) {
 						int total = carry + read;
 						int whole = total / 4 * 4;
-						short[] frames = new short[whole / 2];
+						short[] frames = take(whole / 2);
 						ByteBuffer.wrap(buffer, 0, whole).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(frames);
 						push(frames);
 						carry = total - whole;
@@ -257,6 +278,7 @@ final class AudioCapture {
 			float rate = format.getSampleRate();
 			Thread.ofPlatform().daemon().name("velo-clips-audio-line").start(() -> {
 				byte[] buffer = new byte[(int) (rate / 50) * channels * 2];
+				short[] in = new short[buffer.length / 2];   // reused every read
 				double step = rate / RATE;
 				double phase = 0;
 				short last0 = 0;
@@ -267,11 +289,10 @@ final class AudioCapture {
 						continue;
 					}
 					int inFrames = read / (channels * 2);
-					short[] in = new short[inFrames * channels];
-					ByteBuffer.wrap(buffer, 0, inFrames * channels * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(in);
+					ByteBuffer.wrap(buffer, 0, inFrames * channels * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(in, 0, inFrames * channels);
 					// To 48 kHz stereo (linear resampling; mono doubled).
 					int outFrames = (int) ((inFrames - phase) / step);
-					short[] out = new short[Math.max(0, outFrames) * 2];
+					short[] out = take(Math.max(0, outFrames) * 2);
 					for (int i = 0; i < outFrames; i++) {
 						double pos = phase + i * step;
 						int i0 = (int) pos;
