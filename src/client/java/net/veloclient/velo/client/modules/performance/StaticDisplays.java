@@ -118,6 +118,14 @@ public final class StaticDisplays {
 		net.minecraft.world.phys.AABB box;
 		net.minecraft.core.BlockPos blockPos;
 		boolean outsideBuild;
+		// off the entity loop (see drawParked): its draw and visibility come from the flat store, not vanilla's per-entity pass
+		boolean parked;
+		int slot;
+		boolean live;
+		Object noPark;
+		volatile boolean wakeQueued;
+		net.minecraft.world.entity.Display entity;
+		int entityId;
 	}
 
 	private static volatile boolean failed;
@@ -208,6 +216,9 @@ public final class StaticDisplays {
 				restart(f, display);
 				return VANILLA;
 			}
+			if (f.parked) {
+				return DRAWN; // the flat store already handled it this frame
+			}
 			// frozen (visReady): only what can change without synced data - its position, riding; any synced data change
 			// marked it dirty (Display.onSyncedDataUpdated). Every refresh frame checks everything again.
 			if (f.dirty || display.getX() != f.x || display.getY() != f.y || display.getZ() != f.z
@@ -258,7 +269,33 @@ public final class StaticDisplays {
 			if (!f.visReady) {
 				keepVisibility(f, display);
 			}
+			// the pose of a display that stands still is worked out now, so it can leave the entity loop whether or not it is in view
+			boolean parkable = false;
+			if (OFFLOOP) {
+				if (block) {
+					// only a display whose transformation stands still can park (an animating one stays on the loop's path)
+					if (holder.velo$settled()) {
+						if (display.renderState() != f.localFor) {
+							liveLocal(f, display);
+						}
+						parkable = true;
+					}
+				} else {
+					var labelState = display.renderState();
+					// a label with an interpolating transformation (a record) never parks: not worked out again for the same state
+					if (labelState != null && labelState != f.noPark) {
+						prepLabel(f, display, labelState);
+						parkable = f.labelFor != null;
+						if (!parkable) {
+							f.noPark = labelState;
+						}
+					}
+				}
+			}
 			if (!visible(f, frustum, camX, camY, camZ)) {
+				if (parkable) {
+					park(f, display);
+				}
 				return HIDDEN;
 			}
 			if (block) {
@@ -271,17 +308,412 @@ public final class StaticDisplays {
 				if (PROFILE) {
 					statFrozen++;
 				}
+				if (parkable) {
+					park(f, display);
+				}
 				return DRAWN;
 			}
 			boolean drawn = drawLabel(f, display, camX, camY, camZ);
 			if (!drawn) {
 				why(block, 5);
+			} else if (parkable && f.labelFor != null) {
+				park(f, display);
 			}
 			return drawn ? DRAWN : VANILLA;
 		} catch (Throwable t) {
 			fail(t);
 			return VANILLA;
 		}
+	}
+
+	// ---------------------------------------------------------------- off the entity loop
+	// A frozen display that stands still leaves vanilla's per-entity loop: its visibility (range, section, frustum, Sodium) and its
+	// draw come from this flat store, once per frame, without touching the entity. Every 4th frame a slice of the store is checked
+	// against the entities (moved, turned, riding, removed); any synced data change wakes it through the queue. A woken display is
+	// back in the loop in the same frame (the loop's list is rebuilt after this pass) and takes vanilla's path as before.
+	private static final boolean OFFLOOP = !"false".equals(System.getProperty("velo.staticOffLoop"));
+	private static final boolean OFFLOOP_CHECK = Boolean.getBoolean("velo.staticOffLoopCheck");
+	private static final java.util.concurrent.atomic.AtomicInteger ENTITY_VERSION = new java.util.concurrent.atomic.AtomicInteger();
+	private static final java.util.concurrent.ConcurrentLinkedQueue<Frozen> WAKE = new java.util.concurrent.ConcurrentLinkedQueue<>();
+	private static final int STRIDE = 10; // x y z, box min x y z, box max x y z, view range
+	private static final byte BOX = 1;
+	private static final byte CULLED = 2;
+	private static final byte BLOCK = 4;
+	private static int storeN;
+	private static Frozen[] sFz = new Frozen[256];
+	private static Group[] sGroup = new Group[256];
+	private static long[] sRefresh = new long[256];
+	private static long[] sNext = new long[256];
+	private static byte[] sSamples = new byte[256];
+	private static byte[] sFlag = new byte[256];
+	private static double[] sD = new double[256 * STRIDE];
+	private static int frozenVersion;
+	private static Object storeLevel;
+	private static boolean hooked;
+	private static int sweptVersion = -1;
+	private static final java.util.ArrayList<Frozen> TO_WAKE = new java.util.ArrayList<>();
+	private static long checkDrawn;
+	private static long checkHidden;
+	private static long checkBadVisible;
+	private static long checkStale;
+	private static long checkFrames;
+
+	// EntityLookup.add / remove (any thread): the loop's list is out of date
+	public static void entitySetChanged() {
+		ENTITY_VERSION.incrementAndGet();
+	}
+
+	// ClientLevel.entitiesForRendering() inside the extraction: the entities vanilla's loop visits - the parked displays left out
+	public static Iterable<net.minecraft.world.entity.Entity> loopEntities(Iterable<net.minecraft.world.entity.Entity> all) {
+		if (!OFFLOOP || storeN == 0 || failed) {
+			return all;
+		}
+		try {
+			int version = ENTITY_VERSION.get();
+			if (version != snapEntityVersion || frozenVersion != snapFrozenVersion || storeLevel != snapLevel) {
+				SNAP.clear();
+				for (net.minecraft.world.entity.Entity entity : all) {
+					if (!(entity instanceof Holder holder && holder.velo$frozen() instanceof Frozen f && f.parked)) {
+						SNAP.add(entity);
+					}
+				}
+				snapEntityVersion = version;
+				snapFrozenVersion = frozenVersion;
+				snapLevel = storeLevel;
+			}
+			return SNAP;
+		} catch (Throwable t) {
+			fail(t);
+			wakeAll();
+			return all;
+		}
+	}
+
+	private static final java.util.ArrayList<net.minecraft.world.entity.Entity> SNAP = new java.util.ArrayList<>();
+	private static int snapEntityVersion = -1;
+	private static int snapFrozenVersion = -1;
+	private static Object snapLevel;
+
+	private static void park(Frozen f, net.minecraft.world.entity.Display display) {
+		if (!OFFLOOP || f.parked || failed) {
+			return;
+		}
+		Object level = net.minecraft.client.Minecraft.getInstance().level;
+		if (level != storeLevel) {
+			clearStore();
+			storeLevel = level;
+		}
+		if (storeN == sFz.length) {
+			int size = storeN * 2;
+			sFz = java.util.Arrays.copyOf(sFz, size);
+			sGroup = java.util.Arrays.copyOf(sGroup, size);
+			sRefresh = java.util.Arrays.copyOf(sRefresh, size);
+			sNext = java.util.Arrays.copyOf(sNext, size);
+			sSamples = java.util.Arrays.copyOf(sSamples, size);
+			sFlag = java.util.Arrays.copyOf(sFlag, size);
+			sD = java.util.Arrays.copyOf(sD, size * STRIDE);
+		}
+		int i = storeN++;
+		sFz[i] = f;
+		sGroup[i] = f.group;
+		sRefresh[i] = f.refreshAt;
+		sNext[i] = now + (display.getId() & 31) * 1_500_000L;
+		sSamples[i] = 0;
+		boolean block = !f.label;
+		sFlag[i] = (byte) ((f.box != null ? BOX : 0) | (f.culled ? CULLED : 0) | (block ? BLOCK : 0));
+		int o = i * STRIDE;
+		sD[o] = f.x;
+		sD[o + 1] = f.y;
+		sD[o + 2] = f.z;
+		if (f.box != null) {
+			// the same box, rounded outwards to floats: only ever more visible than the entity's own test
+			sD[o + 3] = f.box.minX;
+			sD[o + 4] = f.box.minY;
+			sD[o + 5] = f.box.minZ;
+			sD[o + 6] = f.box.maxX;
+			sD[o + 7] = f.box.maxY;
+			sD[o + 8] = f.box.maxZ;
+		}
+		sD[o + 9] = f.viewRange;
+		f.parked = true;
+		f.slot = i;
+		f.entity = display;
+		f.entityId = display.getId();
+		f.live = false;
+		frozenVersion++;
+	}
+
+	// swap-remove: the last entry takes its slot
+	private static void unpark(Frozen f) {
+		if (!f.parked) {
+			return;
+		}
+		int i = f.slot;
+		int last = --storeN;
+		if (i != last) {
+			sFz[i] = sFz[last];
+			sGroup[i] = sGroup[last];
+			sRefresh[i] = sRefresh[last];
+			sNext[i] = sNext[last];
+			sSamples[i] = sSamples[last];
+			sFlag[i] = sFlag[last];
+			System.arraycopy(sD, last * STRIDE, sD, i * STRIDE, STRIDE);
+			sFz[i].slot = i;
+		}
+		sFz[last] = null;
+		sGroup[last] = null;
+		f.parked = false;
+		f.entity = null;
+		f.live = false;
+		frozenVersion++;
+	}
+
+	// back to the entity loop (any thread; taken at the next frame's pass)
+	private static void wake(Frozen f) {
+		if (f.parked && !f.wakeQueued) {
+			f.wakeQueued = true;
+			WAKE.add(f);
+		}
+	}
+
+	private static void wakeAll() {
+		for (int i = storeN - 1; i >= 0; i--) {
+			unpark(sFz[i]);
+		}
+		Frozen f;
+		while ((f = WAKE.poll()) != null) {
+			f.wakeQueued = false;
+		}
+	}
+
+	private static void clearStore() {
+		for (int i = 0; i < storeN; i++) {
+			Frozen f = sFz[i];
+			f.parked = false;
+			f.entity = null;
+			sFz[i] = null;
+			sGroup[i] = null;
+		}
+		storeN = 0;
+		Frozen f;
+		while ((f = WAKE.poll()) != null) {
+			f.wakeQueued = false;
+		}
+		SNAP.clear();
+		snapEntityVersion = -1;
+		snapLevel = null;
+		sweptVersion = -1;
+		frozenVersion++;
+	}
+
+	// leaving a world: nothing of it stays referenced
+	public static void disconnected() {
+		clearStore();
+		storeLevel = null;
+		GROUPS.clear();
+		groupsLevel = null;
+	}
+
+	// LevelExtractor.extractVisibleEntities, right after beginFrame and before the entity loop
+	public static void drawParked(net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
+		if (!hooked) {
+			hooked = true;
+			net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnected());
+		}
+		if (storeN == 0 && WAKE.isEmpty()) {
+			return;
+		}
+		try {
+			if (net.minecraft.client.Minecraft.getInstance().level != storeLevel) {
+				clearStore();
+				return;
+			}
+			Frozen woken;
+			while ((woken = WAKE.poll()) != null) {
+				woken.wakeQueued = false;
+				unpark(woken);
+			}
+			if (!OFFLOOP || failed || !on && !labelsOn) {
+				wakeAll();
+				return;
+			}
+			var level = net.minecraft.client.Minecraft.getInstance().level;
+			int version = ENTITY_VERSION.get();
+			if (version != sweptVersion) {
+				// something joined or left: a parked display whose entity is gone is dropped
+				sweptVersion = version;
+				for (int i = storeN - 1; i >= 0; i--) {
+					Frozen f = sFz[i];
+					if (level.getEntity(f.entityId) != f.entity) {
+						unpark(f);
+					}
+				}
+			}
+			double scale = net.minecraft.world.entity.Entity.getViewScale() * 64.0;
+			int n = storeN;
+			TO_WAKE.clear();
+			if (OFFLOOP_CHECK) {
+				checkFrames++;
+			}
+			for (int i = 0; i < n; i++) {
+				byte flag = sFlag[i];
+				boolean block = (flag & BLOCK) != 0;
+				if (block ? !on : !labelsOn) {
+					TO_WAKE.add(sFz[i]);
+					continue;
+				}
+				if (now >= sRefresh[i]) {
+					// the periodic vanilla frame (the light is taken again): pre() sees the refresh time has come
+					sFz[i].refreshAt = now;
+					TO_WAKE.add(sFz[i]);
+					continue;
+				}
+				// an entity changes on a game tick or when a packet is handled: looked at once per tick (staggered); riding (the
+				// passenger list is another cache miss) every 8th time - a display that starts riding moves, which is seen at once
+				boolean due = now >= sNext[i];
+				if (due || OFFLOOP_CHECK) {
+					Frozen f = sFz[i];
+					var entity = f.entity;
+					boolean riding = false;
+					if (due) {
+						sNext[i] = now + 50_000_000L;
+						riding = (++sSamples[i] & 7) == 0;
+					}
+					boolean changed = entity.isRemoved() || entity.getX() != f.x || entity.getY() != f.y || entity.getZ() != f.z
+							|| entity.getYRot() != f.yRot || entity.getXRot() != f.xRot || f.dirty;
+					if (changed || riding && (entity.isPassenger() || entity.isVehicle())) {
+						if (OFFLOOP_CHECK && !due) {
+							checkStale++;
+						}
+						TO_WAKE.add(f);
+						continue;
+					}
+				}
+				int o = i * STRIDE;
+				double dx = sD[o] - camX;
+				double dy = sD[o + 1] - camY;
+				double dz = sD[o + 2] - camZ;
+				double range = sD[o + 9] * scale;
+				boolean visible = dx * dx + dy * dy + dz * dz < range * range;
+				if (visible) {
+					Group g = tested(sGroup[i], frustum, sFz[i]);
+					visible = g.section;
+					if (visible && (flag & BOX) != 0) {
+						if (g.frustum >= 0 || !g.sodium) {
+							visible = false;
+						} else if (g.frustum != FRUSTUM_INSIDE
+								&& !inFrustum(sD[o + 3], sD[o + 4], sD[o + 5], sD[o + 6], sD[o + 7], sD[o + 8], frustum)) {
+							visible = false;
+						} else if ((flag & CULLED) == 0 && DisplayCulling.SODIUM
+								&& !SodiumVisibility.boxVisible(sD[o + 3], sD[o + 4], sD[o + 5], sD[o + 6], sD[o + 7], sD[o + 8])) {
+							visible = false;
+						}
+					}
+				}
+				if (OFFLOOP_CHECK && visible != visible(sFz[i], frustum, camX, camY, camZ)) {
+					checkBadVisible++;
+				}
+				if (!visible) {
+					if (OFFLOOP_CHECK) {
+						checkHidden++;
+					}
+					continue;
+				}
+				Frozen f = sFz[i];
+				boolean drawn;
+				if (block) {
+					if (f.live) {
+						var display = f.entity;
+						if (display.renderState() != f.localFor || !((Holder) display).velo$settled()) {
+							liveLocal(f, display);
+						}
+						f.live = !((Holder) display).velo$settled();
+					}
+					drawn = GpuBlockDisplays.replay(f.mesh, f.local, f.light, f.x - camX, f.y - camY, f.z - camZ);
+					if (drawn && PROFILE) {
+						statFrozen++;
+					}
+				} else if (f.live) {
+					drawn = drawLabel(f, f.entity, camX, camY, camZ);
+					f.live = f.labelFor == null;
+				} else {
+					drawn = drawLabelParked(f, camX, camY, camZ);
+				}
+				if (drawn) {
+					if (OFFLOOP_CHECK) {
+						checkDrawn++;
+					}
+				} else {
+					TO_WAKE.add(f);
+				}
+			}
+			for (int i = 0; i < TO_WAKE.size(); i++) {
+				unpark(TO_WAKE.get(i));
+			}
+			if (PROFILE && OFFLOOP_CHECK && now - lastCheckLog > 10_000_000_000L) {
+				lastCheckLog = now;
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo static offloop check: parked {}, per frame drawn {} hidden {}, visibility mismatches {}, stale-at-skip {}",
+						storeN, checkDrawn / Math.max(1, checkFrames), checkHidden / Math.max(1, checkFrames), checkBadVisible, checkStale);
+				checkDrawn = 0;
+				checkHidden = 0;
+				checkFrames = 0;
+			}
+		} catch (Throwable t) {
+			fail(t);
+			wakeAll();
+		}
+	}
+
+	private static long lastCheckLog;
+
+	private static boolean inFrustum(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+			net.minecraft.client.renderer.culling.Frustum frustum) {
+		if (frustum != planesOf || planesFrame != frame) {
+			var access = (net.veloclient.velo.client.mixin.TurboFrustumAccessor) frustum;
+			planes = access.velo$intersection();
+			planesX = access.velo$camX();
+			planesY = access.velo$camY();
+			planesZ = access.velo$camZ();
+			planesOf = frustum;
+			planesFrame = frame;
+		}
+		return planes.testAab((float) (minX - planesX), (float) (minY - planesY), (float) (minZ - planesZ),
+				(float) (maxX - planesX), (float) (maxY - planesY), (float) (maxZ - planesZ));
+	}
+
+	// drawLabel for a display that stands still: the pose state is constant (labelFor), its rotation is the recorded one
+	private static boolean drawLabelParked(Frozen f, double camX, double camY, double camZ) {
+		var billboard = f.billboard;
+		float tx = (float) (f.x - camX), ty = (float) (f.y - camY), tz = (float) (f.z - camZ);
+		org.joml.Matrix4f pose;
+		if (billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED) {
+			pose = POSE.set(f.labelLocal);
+			pose.setTranslation(pose.m30() + tx, pose.m31() + ty, pose.m32() + tz);
+		} else if (billboard == net.minecraft.world.entity.Display.BillboardConstraints.CENTER) {
+			if (centerFrame != frame) {
+				var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
+				CENTER_ROT.rotationYXZ((float) (-Math.PI / 180.0) * (camera.yRot() - 180f), (float) (Math.PI / 180.0) * -camera.xRot(), 0f);
+				centerFrame = frame;
+			}
+			pose = POSE.set(CENTER_ROT).mul(f.labelLocal);
+			pose.setTranslation(pose.m30() + tx, pose.m31() + ty, pose.m32() + tz);
+		} else {
+			var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
+			boolean followYaw = billboard == net.minecraft.world.entity.Display.BillboardConstraints.VERTICAL;
+			float yRot = followYaw ? camera.yRot() - 180f : f.yRot;
+			float xRot = followYaw ? f.xRot : -camera.xRot();
+			pose = POSE.translation(tx, ty, tz).rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
+					.mul(f.labelLocal);
+		}
+		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
+			f.handle = null;
+			f.record = true;
+			return false;
+		}
+		if (PROFILE) {
+			statLabels++;
+		}
+		return true;
 	}
 
 	// renderProfile census: which synced display data changes, on how many displays (animated server decorations)
@@ -304,8 +736,13 @@ public final class StaticDisplays {
 		// a display's transformation and its interpolation (ids 8-14) are taken live every frame - not a change. Nor is
 		// a value sent again unchanged: hologram plugins re-send a display's whole data with every animation step
 		// (the client calls onSyncedDataUpdated for each received value, equal or not)
-		if (frozen instanceof Frozen f && !(id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID || sameValue(f, id, value))) {
-			f.dirty = true;
+		if (frozen instanceof Frozen f) {
+			if (id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID) {
+				f.live = true; // a parked display's transformation may animate: its pose is taken live until it settles again
+			} else if (!sameValue(f, id, value)) {
+				f.dirty = true;
+				wake(f);
+			}
 		}
 		if (PROFILE && f(display)) {
 			int slot = Math.min(id, CHANGES.length - 1);
@@ -613,14 +1050,9 @@ public final class StaticDisplays {
 	private static final org.joml.Matrix4f CENTER_ROT = new org.joml.Matrix4f();
 	private static long centerFrame = -1;
 
-	private static boolean drawLabel(Frozen f, net.minecraft.world.entity.Display display, double camX, double camY, double camZ) {
-		var state = display.renderState();
-		if (state == null) {
-			return false;
-		}
-		var billboard = f.billboard;
-		boolean fixed = billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED;
+	private static void prepLabel(Frozen f, net.minecraft.world.entity.Display display, net.minecraft.world.entity.Display.RenderState state) {
 		if (state != f.labelFor) {
+			boolean fixed = f.billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED;
 			var interpolator = state.transformation();
 			f.labelLocal.set(interpolator.get(display.calculateInterpolationProgress(partialTick)).getMatrix()).mul(f.inner);
 			if (fixed) {
@@ -631,6 +1063,16 @@ public final class StaticDisplays {
 			// vanilla's interpolating transformation is a record; a constant one a lambda - kept until the state changes
 			f.labelFor = interpolator.getClass().isRecord() ? null : state;
 		}
+	}
+
+	private static boolean drawLabel(Frozen f, net.minecraft.world.entity.Display display, double camX, double camY, double camZ) {
+		var state = display.renderState();
+		if (state == null) {
+			return false;
+		}
+		var billboard = f.billboard;
+		boolean fixed = billboard == net.minecraft.world.entity.Display.BillboardConstraints.FIXED;
+		prepLabel(f, display, state);
 		float tx = (float) (f.x - camX), ty = (float) (f.y - camY), tz = (float) (f.z - camZ);
 		org.joml.Matrix4f pose;
 		if (fixed) {

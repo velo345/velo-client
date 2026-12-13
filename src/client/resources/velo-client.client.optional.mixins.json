@@ -245,6 +245,7 @@
 		"TurboPoseFrameMixin",
 		"TurboStateSlotsMixin",
 		"TurboStateRecycleMixin",
+		"TurboEntityLookupMixin",
 		"TurboEntityPartAccessor",
 		"TurboEntityTypeAccessor",
 		"TurboEntityPhasesAccessor",
