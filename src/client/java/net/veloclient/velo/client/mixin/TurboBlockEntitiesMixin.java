@@ -32,7 +32,7 @@ public abstract class TurboBlockEntitiesMixin {
 	private <E extends net.minecraft.block.entity.BlockEntity> void velo$turbo(E blockEntity, float tickDelta,
 			net.minecraft.client.render.command.ModelCommandRenderer.CrumblingOverlayCommand crumbling, CallbackInfoReturnable<Object> cir) {
 		double share = PerformanceBoostModule.turboBlockEntities;
-		if (share >= 0.999 || cameraPos == null) {
+		if (share >= 0.999 || cameraPos == null || blockEntity.getType() == net.minecraft.block.entity.BlockEntityType.PISTON) {
 			return;
 		}
 		var renderer = get(blockEntity);
@@ -60,7 +60,7 @@ public abstract class TurboBlockEntitiesMixin {
 	private <E extends net.minecraft.world.level.block.entity.BlockEntity> void velo$turbo(E blockEntity, float partialTick,
 			net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumbling, CallbackInfoReturnable<Object> cir) {
 		double share = PerformanceBoostModule.turboBlockEntities;
-		if (share >= 0.999 || cameraPos == null) {
+		if (share >= 0.999 || cameraPos == null || blockEntity.getType() == net.minecraft.world.level.block.entity.BlockEntityType.PISTON) {
 			return;
 		}
 		var renderer = getRenderer(blockEntity);
@@ -90,7 +90,7 @@ public abstract class TurboBlockEntitiesMixin {
 	private <E extends net.minecraft.world.level.block.entity.BlockEntity> void velo$turbo(E blockEntity, float partialTick,
 			net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumbling, boolean flag, CallbackInfoReturnable<Object> cir) {
 		double share = PerformanceBoostModule.turboBlockEntities;
-		if (share >= 0.999 || cameraPos == null) {
+		if (share >= 0.999 || cameraPos == null || blockEntity.getType() == net.minecraft.world.level.block.entity.BlockEntityTypes.PISTON) {
 			return;
 		}
 		var renderer = getRenderer(blockEntity);
