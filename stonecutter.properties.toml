@@ -46,3 +46,9 @@ deps.fabric_api = "0.156.0+26.2"
 ["26.3"]
 # Verified against maven.fabricmc.net's real metadata - latest available.
 deps.fabric_api = "0.162.0+26.3"
+
+["26.4"]
+# Verified against maven.fabricmc.net's real metadata - latest build tagged for bare 26.4.
+deps.fabric_api = "0.169.3+26.4"
+# 26.4's version json (lz4 "1.12.1-mojang") makes Loom 1.17 fail to parse; 1.20 handles it.
+loomx.loom_version = "1.20.2"

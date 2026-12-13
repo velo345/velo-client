@@ -266,6 +266,9 @@ dependencies {
 		// What the launcher installs for 26.3 (the newest Modrinth build).
 		modCompileOnly("maven.modrinth:sodium:mc26.3-0.9.3-beta.1-fabric")
 	}
+	if (sc.current.version == "26.4") {
+		modCompileOnly("maven.modrinth:sodium:mc26.4-0.9.4-fabric")
+	}
 }
 
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
