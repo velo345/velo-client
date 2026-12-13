@@ -23,7 +23,7 @@ public abstract class DistantDetailSectionMixin {
 
 	@Inject(method = "build", at = @At("RETURN"), require = 0)
 	private void velo$end(CallbackInfoReturnable<Object> cir) {
-		DistantDetailModule.endSection();
+		DistantDetailModule.endSection(true);
 	}
 }
 //?} else {
@@ -39,7 +39,7 @@ public abstract class DistantDetailSectionMixin {
 
 	@Inject(method = "compile", at = @At("RETURN"), require = 0)
 	private void velo$end(CallbackInfoReturnable<Object> cir) {
-		DistantDetailModule.endSection();
+		DistantDetailModule.endSection(true);
 	}
 }
 *///?}

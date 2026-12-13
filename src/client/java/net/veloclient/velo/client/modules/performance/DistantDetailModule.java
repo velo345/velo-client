@@ -104,6 +104,8 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 	private static final ConcurrentHashMap<Long, Byte> BUILT = new ConcurrentHashMap<>();
 	/** The zone of the section the current thread is building (0 outside a build). */
 	private static final ThreadLocal<int[]> ZONE = ThreadLocal.withInitial(() -> new int[1]);
+	/** The build running on this thread: packed key, zone before (-1: none), zone now (-1: no build). */
+	private static final ThreadLocal<long[]> BUILD = ThreadLocal.withInitial(() -> new long[] {0, -1, -1});
 
 	private static int tickCount;
 	/** Client ticks so far (the far mob tick rate spreads the mobs over them). */
@@ -136,14 +138,42 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 		Byte before = BUILT.get(key);
 		int z = zoneFor(distance(sx, sz), before == null ? -1 : before);
 		zone[0] = z;
+		// noted right away so a sweep during the build does not ask for (and so cancel) it again;
+		// endSection(false) takes it back if the build is thrown away
+		long[] build = BUILD.get();
+		build[0] = key;
+		build[1] = before == null ? -1 : before;
+		build[2] = z;
 		if (before == null || before != z) {
 			BUILT.put(key, (byte) z);
 		}
 	}
 
-	/** Called when the section build ends. */
+	/** Called when the section build ends without a mesh (error / not started): nothing changed on screen. */
 	public static void endSection() {
+		endSection(false);
+	}
+
+	/**
+	 * Called when the section build ends. {@code built} false (Sodium cancelled the task, it returned no mesh): the
+	 * section still shows its old mesh, so its old zone is put back - else the sweep thinks it is done and the old
+	 * quality stays until something else rebuilds the section (fast leaves stuck under the player).
+	 */
+	public static void endSection(boolean built) {
 		ZONE.get()[0] = NEAR;
+		long[] build = BUILD.get();
+		if (build[2] < 0) {
+			return;
+		}
+		if (!built && build[1] != build[2]) {
+			Long key = build[0];
+			if (build[1] < 0) {
+				BUILT.remove(key, (byte) build[2]);
+			} else {
+				BUILT.replace(key, (byte) build[2], (byte) build[1]);
+			}
+		}
+		build[2] = -1;
 	}
 
 	/** Zone of the section being built on this thread (NEAR outside builds or when off). */
@@ -376,12 +406,18 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 		if (!Double.isNaN(sweptX)) {
 			double mx = camX - sweptX;
 			double mz = camZ - sweptZ;
-			if (mx * mx + mz * mz < 16) {
-				return; // moved less than 4 blocks since the last sweep: no section crossed a line by more than that
+			// moved less than 4 blocks since the last clean sweep: no section crossed a line by more than that.
+			// Sections asked for last time but not rebuilt yet are asked again every 2 s: Sodium drops the ask for a
+			// section whose first build is still running, and it would keep the wrong quality while you stand still.
+			if (mx * mx + mz * mz < 16 && (!unsettled || tickCount % 40 != 0)) {
+				return;
 			}
 		}
 		sweep(viewDistanceChunks(client));
 	}
+
+	/** Sections asked to rebuild in the last sweep (their zone did not match): the next sweeps check them again. */
+	private static boolean unsettled;
 
 	/** Rebuilds the sections whose zone changed since they were built; forgets sections far outside the view. */
 	private static void sweep(int viewChunks) {
@@ -412,6 +448,7 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 			sweptX = camX;
 			sweptZ = camZ;
 		}
+		unsettled = asked > 0;
 	}
 
 	//? if <26.1 {
