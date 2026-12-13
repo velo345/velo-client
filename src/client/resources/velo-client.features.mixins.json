@@ -15,6 +15,7 @@
 		"ItemPhysicsRendererMixin",
 		"ItemPhysicsStateMixin",
 		"PetRideMixin",
+		"ChristmasHideStandMixin",
 		"PetRideCameraMixin",
 		"ShieldSkinDrawMixin",
 		"ShieldSkinHolderMixin",

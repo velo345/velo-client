@@ -475,6 +475,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.NoBreakParticlesModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.AntiDeepslateModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.AntiCoordsLeakModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.AntiCrasherModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.SeamlessReloadModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.VeloLoadingScreenModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.ContainerAnimationsModule());
