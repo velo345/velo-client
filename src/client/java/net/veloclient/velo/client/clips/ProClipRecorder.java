@@ -86,13 +86,6 @@ public final class ProClipRecorder {
 	private static long retryAt;
 	private static long encoderStartedAt;
 
-	static {
-		// Bench runs: -Dvelo.benchClipsPro=true records 1080p60 without needing a Velo+ sign-in.
-		if (Boolean.getBoolean("velo.benchClipsPro")) {
-			configure(true, 60, 1080, 60, 12000, true);
-		}
-	}
-
 	private ProClipRecorder() {
 	}
 
