@@ -127,6 +127,7 @@
 		"MenuInputFieldMixin",
 		"ModelCubeCornerMixin",
 		"SodiumItemMeshLazyMixin",
+		"TurboSodiumEncodeStackMixin",
 		"ParticleLightPosMixin",
 		"ParallelEntityExtractMixin",
 		"EntityReplayPacketMixin",

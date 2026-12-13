@@ -75,6 +75,35 @@ public final class GpuHeldMeshes {
 			centres = new float[quads * 3];
 		}
 
+		// the 6 indices of every quad, farthest quad first (ready to copy into the index buffer)
+		private static int[] expand(int n, long[] keys) {
+			int[] out = new int[n * 6];
+			for (int i = 0, o = 0; i < n; i++, o += 6) {
+				int v = (int) keys[n - 1 - i] * 4;
+				out[o] = v;
+				out[o + 1] = v + 1;
+				out[o + 2] = v + 2;
+				out[o + 3] = v + 2;
+				out[o + 4] = v + 3;
+				out[o + 5] = v;
+			}
+			return out;
+		}
+
+		static int[] straight(int n) {
+			int[] out = new int[n * 6];
+			for (int i = 0, o = 0; i < n; i++, o += 6) {
+				int v = i * 4;
+				out[o] = v;
+				out[o + 1] = v + 1;
+				out[o + 2] = v + 2;
+				out[o + 3] = v + 2;
+				out[o + 4] = v + 3;
+				out[o + 5] = v;
+			}
+			return out;
+		}
+
 		int[] of(org.joml.Matrix4f m) {
 			INVERSE.set(m).invertAffine();
 			float cx = INVERSE.m30(), cy = INVERSE.m31(), cz = INVERSE.m32();
@@ -99,10 +128,7 @@ public final class GpuHeldMeshes {
 				keys[i] = (long) Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz) << 32 | i;
 			}
 			java.util.Arrays.sort(keys, 0, n);
-			int[] sorted = new int[n];
-			for (int i = 0; i < n; i++) {
-				sorted[i] = (int) keys[n - 1 - i]; // farthest first
-			}
+			int[] sorted = expand(n, keys);
 			int slot = next;
 			next = (slot + 1) % SLOTS;
 			cameras[slot * 3] = cx;
@@ -110,6 +136,62 @@ public final class GpuHeldMeshes {
 			cameras[slot * 3 + 2] = cz;
 			orders[slot] = sorted;
 			return sorted;
+		}
+	}
+
+	private static final IndexUpload INDEX_UPLOAD = new IndexUpload();
+
+	// What the index buffer holds: the same parts in the same (cached) orders as last frame need no write and no upload.
+	static final class IndexUpload {
+		private int[][] current = new int[64][];
+		private int count;
+		private int[][] last = new int[64][];
+		private int lastCount = -1;
+		private boolean stale = true;
+
+		void begin() {
+			count = 0;
+		}
+
+		void add(int[] indices) {
+			if (count == current.length) {
+				current = java.util.Arrays.copyOf(current, count * 2);
+			}
+			current[count++] = indices;
+		}
+
+		// the GPU buffer was recreated
+		void invalidate() {
+			stale = true;
+		}
+
+		// true when the buffer has to be written: other parts, other orders, or it was recreated
+		boolean changed() {
+			boolean same = !stale && lastCount == count;
+			for (int i = 0; same && i < count; i++) {
+				same = last[i] == current[i];
+			}
+			return !same;
+		}
+
+		// copies the orders into bytes (native order) and remembers them as what the buffer now holds
+		void fill(java.nio.ByteBuffer bytes, int totalInts) {
+			bytes.clear();
+			java.nio.IntBuffer ints = bytes.asIntBuffer();
+			for (int i = 0; i < count; i++) {
+				ints.put(current[i]);
+			}
+			bytes.limit(totalInts * 4);
+			if (last.length < count) {
+				last = new int[count * 2][];
+			}
+			System.arraycopy(current, 0, last, 0, count);
+			lastCount = count;
+			stale = false;
+		}
+
+		void done() {
+			java.util.Arrays.fill(current, 0, count, null);
 		}
 	}
 
@@ -130,6 +212,7 @@ public final class GpuHeldMeshes {
 	// hand, players standing around), so the sort is reused while the camera is within SORT_REUSE of a remembered spot.
 	private static final class SortCache {
 		final float[] cam = new float[SORT_SLOTS * 3];
+		// each remembered order already expanded to its 6 indices per quad (a bulk copy, or nothing at all when unchanged)
 		final int[][] orders = new int[SORT_SLOTS][];
 		int next;
 	}
@@ -728,6 +811,7 @@ public final class GpuHeldMeshes {
 			if (sortedIndices != null) {
 				sortedIndices.close();
 			}
+			INDEX_UPLOAD.invalidate();
 			long size = Math.max(64 * 1024, Long.highestOneBit(Math.max(1, bytes - 1)) << 1);
 			sortedIndices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
 					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
@@ -738,7 +822,6 @@ public final class GpuHeldMeshes {
 			}
 			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
 		}
-		indexBytes.clear();
 		int parts = 0;
 		for (Draw d : list) {
 			for (Part p : d.mesh.parts) {
@@ -748,6 +831,7 @@ public final class GpuHeldMeshes {
 			}
 		}
 		int[] first = new int[parts];
+		INDEX_UPLOAD.begin();
 		int partIndex = 0;
 		int written = 0;
 		for (Draw d : list) {
@@ -761,22 +845,22 @@ public final class GpuHeldMeshes {
 				INVERSE.set(m).invertAffine();
 				float lx = INVERSE.m30(), ly = INVERSE.m31(), lz = INVERSE.m32();
 				SortCache cache = p.sort();
-				int[] sorted = null;
+				int[] expanded = null;
 				// the order only changes when the camera moves a noticeable part of its distance to the model: the tolerance
 				// grows with the distance (a sort per frame for every held item in view was ~4% of the render thread)
 				float tol = Math.max(SORT_REUSE, SORT_REUSE_RATIO * (float) Math.sqrt(lx * lx + ly * ly + lz * lz));
 				float tol2 = tol * tol;
 				for (int s = 0; s < SORT_SLOTS && cache != null; s++) {
 					int[] o = cache.orders[s];
-					if (o != null && o.length == q) {
+					if (o != null && o.length == q * 6) {
 						float dx = cache.cam[s * 3] - lx, dy = cache.cam[s * 3 + 1] - ly, dz = cache.cam[s * 3 + 2] - lz;
 						if (dx * dx + dy * dy + dz * dz < tol2) {
-							sorted = o;
+							expanded = o;
 							break;
 						}
 					}
 				}
-				if (sorted == null) {
+				if (expanded == null) {
 					if (order.length < q) {
 						order = new int[q * 2];
 					}
@@ -797,9 +881,15 @@ public final class GpuHeldMeshes {
 						order[i] = i;
 					}
 					radixSort(q);
-					sorted = new int[q];
-					for (int i = 0; i < q; i++) {
-						sorted[i] = order[q - 1 - i]; // largest distance first
+					expanded = new int[q * 6];
+					for (int i = 0, o = 0; i < q; i++, o += 6) {
+						int v = order[q - 1 - i] * 4; // largest distance first
+						expanded[o] = v;
+						expanded[o + 1] = v + 1;
+						expanded[o + 2] = v + 2;
+						expanded[o + 3] = v + 2;
+						expanded[o + 4] = v + 3;
+						expanded[o + 5] = v;
 					}
 					if (cache != null) {
 						int slot = cache.next;
@@ -807,19 +897,19 @@ public final class GpuHeldMeshes {
 						cache.cam[slot * 3] = lx;
 						cache.cam[slot * 3 + 1] = ly;
 						cache.cam[slot * 3 + 2] = lz;
-						cache.orders[slot] = sorted;
+						cache.orders[slot] = expanded;
 					}
 				}
+				INDEX_UPLOAD.add(expanded);
 				first[partIndex++] = written;
-				for (int i = 0; i < q; i++) {
-					int v = sorted[i] * 4;
-					indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-				}
 				written += q * 6;
 			}
 		}
-		indexBytes.flip();
-		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(sortedIndices.slice(0, indexBytes.remaining()), indexBytes);
+		if (INDEX_UPLOAD.changed()) {
+			INDEX_UPLOAD.fill(indexBytes, written);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(sortedIndices.slice(0, written * 4L), indexBytes);
+		}
+		INDEX_UPLOAD.done();
 		return first;
 	}
 
@@ -1303,12 +1393,13 @@ public final class GpuHeldMeshes {
 				indexBuffer.close();
 				org.lwjgl.system.MemoryUtil.memFree(indexBytes);
 			}
+			INDEX_UPLOAD.invalidate();
 			int size = (int) Math.max(64 * 1024, Long.highestOneBit(bytes) << 1);
 			indexBuffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
 					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
 			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc(size);
 		}
-		indexBytes.clear();
+		INDEX_UPLOAD.begin();
 		int written = 0;
 		for (Draw d : PENDING) {
 			if (!d.mesh.sorted) {
@@ -1316,15 +1407,14 @@ public final class GpuHeldMeshes {
 				continue;
 			}
 			d.firstIndex = written;
-			for (int quad : d.mesh.order.of(d.pose)) {
-				int v = quad * 4;
-				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-			}
+			INDEX_UPLOAD.add(d.mesh.order.of(d.pose));
 			written += d.mesh.quads * 6;
 		}
-		indexBytes.flip();
-		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
-				.writeToBuffer(indexBuffer.slice(0, indexBytes.remaining()), indexBytes);
+		if (INDEX_UPLOAD.changed()) {
+			INDEX_UPLOAD.fill(indexBytes, written);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(indexBuffer.slice(0, written * 4L), indexBytes);
+		}
+		INDEX_UPLOAD.done();
 	}
 
 	// vanilla's item pipeline with the one change: the pose is applied by the vertex shader
@@ -1568,10 +1658,7 @@ public final class GpuHeldMeshes {
 				mesh.translucent = pipeline == net.minecraft.client.renderer.RenderPipelines.ITEM_TRANSLUCENT;
 				mesh.quads = n;
 				mesh.order = order;
-				mesh.straight = new int[n];
-				for (int i = 0; i < n; i++) {
-					mesh.straight[i] = i;
-				}
+				mesh.straight = QuadOrder.straight(n);
 				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh",
 						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, done.vertexBuffer());
 				return mesh;
@@ -1663,24 +1750,24 @@ public final class GpuHeldMeshes {
 				indexBuffer.close();
 				org.lwjgl.system.MemoryUtil.memFree(indexBytes);
 			}
+			INDEX_UPLOAD.invalidate();
 			int size = (int) Math.max(64 * 1024, Long.highestOneBit(bytes) << 1);
 			indexBuffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
 					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
 			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc(size);
 		}
-		indexBytes.clear();
+		INDEX_UPLOAD.begin();
 		int written = 0;
 		for (Draw d : PENDING) {
 			d.firstIndex = written;
-			for (int quad : d.mesh.translucent ? d.mesh.order.of(d.pose) : d.mesh.straight) {
-				int v = quad * 4;
-				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-			}
+			INDEX_UPLOAD.add(d.mesh.translucent ? d.mesh.order.of(d.pose) : d.mesh.straight);
 			written += d.mesh.quads * 6;
 		}
-		indexBytes.flip();
-		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
-				.writeToBuffer(indexBuffer.slice(0, indexBytes.remaining()), indexBytes);
+		if (INDEX_UPLOAD.changed()) {
+			INDEX_UPLOAD.fill(indexBytes, written);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(indexBuffer.slice(0, written * 4L), indexBytes);
+		}
+		INDEX_UPLOAD.done();
 	}
 
 	// vanilla's item pipeline with the one change: the pose is applied by the vertex shader
