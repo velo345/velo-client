@@ -54,6 +54,7 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$lastXRot = camera.getPitch();
 		velo$lastYRot = camera.getYaw();
 		velo$frameNanos = System.nanoTime();
+		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
@@ -126,6 +127,13 @@ public abstract class TurboEntityVisibilityMixin {
 	private static long velo$frameNanos;
 
 	@org.spongepowered.asm.mixin.Unique
+	private static void velo$px(net.minecraft.world.entity.Entity entity, double camX, double camY, double camZ) {
+		net.minecraft.world.phys.AABB b = entity.getBoundingBox();
+		double ext = Math.max(b.getXsize(), Math.max(b.getYsize(), b.getZsize()));
+		net.veloclient.velo.client.modules.performance.PixelStats.sample(entity.getType().toShortString(), ext, entity.distanceToSqr(camX, camY, camZ));
+	}
+
+	@org.spongepowered.asm.mixin.Unique
 	private static boolean velo$itemAnswer(net.minecraft.world.entity.Entity entity, boolean shown) {
 		if (entity instanceof EntityVisCache cache) {
 			cache.velo$visStore(-AntiFarmLagModule.itemPassId(), 0, 0, 0, 0f, 0f, 0f, 0, 0, 0, shown);
@@ -145,6 +153,7 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$lastXRot = camera.xRot();
 		velo$lastYRot = camera.yRot();
 		velo$frameNanos = System.nanoTime();
+		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
@@ -156,6 +165,7 @@ public abstract class TurboEntityVisibilityMixin {
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
 			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick,
 			Operation<Boolean> original) {
+		velo$px(entity, camX, camY, camZ);
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -218,6 +228,13 @@ public abstract class TurboEntityVisibilityMixin {
 	private static long velo$frameNanos;
 
 	@org.spongepowered.asm.mixin.Unique
+	private static void velo$px(net.minecraft.world.entity.Entity entity, double camX, double camY, double camZ) {
+		net.minecraft.world.phys.AABB b = entity.getBoundingBox();
+		double ext = Math.max(b.getXsize(), Math.max(b.getYsize(), b.getZsize()));
+		net.veloclient.velo.client.modules.performance.PixelStats.sample(entity.getType().toShortString(), ext, entity.distanceToSqr(camX, camY, camZ));
+	}
+
+	@org.spongepowered.asm.mixin.Unique
 	private static boolean velo$itemAnswer(net.minecraft.world.entity.Entity entity, boolean shown) {
 		if (entity instanceof EntityVisCache cache) {
 			cache.velo$visStore(-AntiFarmLagModule.itemPassId(), 0, 0, 0, 0f, 0f, 0f, 0, 0, 0, shown);
@@ -237,6 +254,7 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$lastXRot = camera.xRot();
 		velo$lastYRot = camera.yRot();
 		velo$frameNanos = System.nanoTime();
+		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
@@ -247,6 +265,7 @@ public abstract class TurboEntityVisibilityMixin {
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
 			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+		velo$px(entity, camX, camY, camZ);
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -309,6 +328,13 @@ public abstract class TurboEntityVisibilityMixin {
 	private static long velo$frameNanos;
 
 	@org.spongepowered.asm.mixin.Unique
+	private static void velo$px(net.minecraft.world.entity.Entity entity, double camX, double camY, double camZ) {
+		net.minecraft.world.phys.AABB b = entity.getBoundingBox();
+		double ext = Math.max(b.getXsize(), Math.max(b.getYsize(), b.getZsize()));
+		net.veloclient.velo.client.modules.performance.PixelStats.sample(entity.getType().toShortString(), ext, entity.distanceToSqr(camX, camY, camZ));
+	}
+
+	@org.spongepowered.asm.mixin.Unique
 	private static boolean velo$itemAnswer(net.minecraft.world.entity.Entity entity, boolean shown) {
 		if (entity instanceof EntityVisCache cache) {
 			cache.velo$visStore(-AntiFarmLagModule.itemPassId(), 0, 0, 0, 0f, 0f, 0f, 0, 0, 0, shown);
@@ -330,6 +356,7 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$lastXRot = camera.xRot();
 		velo$lastYRot = camera.yRot();
 		velo$frameNanos = System.nanoTime();
+		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 	}
 
@@ -340,6 +367,7 @@ public abstract class TurboEntityVisibilityMixin {
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
 			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+		velo$px(entity, camX, camY, camZ);
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
