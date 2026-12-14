@@ -174,6 +174,20 @@ public final class VulkanState {
 		}
 	}
 
+	/**
+	 * Whether a Minecraft crash report points at the Vulkan renderer. Any other crash (a mod's bug, F3+C) happens on
+	 * OpenGL just the same and must not send the player there: two of them used to turn Vulkan off until the next update.
+	 * Only the part before the system details is read (that part names the graphics API on every report).
+	 */
+	public static boolean rendererCrash(String report) {
+		if (report == null || report.contains("Manually triggered debug crash")) {
+			return false;
+		}
+		int details = report.indexOf("-- System Details --");
+		String head = (details >= 0 ? report.substring(0, details) : report).toLowerCase(java.util.Locale.ROOT);
+		return head.contains("velo.vk.") || head.contains("lwjgl.vulkan") || head.contains("vk_error") || head.contains("vulkan");
+	}
+
 	private static long strike(Properties p) {
 		long strikes = number(p.getProperty("strikes")) + 1;
 		p.setProperty("strikes", Long.toString(strikes));

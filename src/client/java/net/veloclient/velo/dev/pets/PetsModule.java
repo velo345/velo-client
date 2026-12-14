@@ -271,11 +271,12 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		double[] cam = PvpCompat.cameraPos();
 		List<Object[]> near = new java.util.ArrayList<>();
 		for (LivingEntity other : PvpCompat.otherPlayers()) {
-			String id = remotePets.get(uuidOf(other));
+			String uuid = uuidOf(other);
+			String id = remotePets.get(uuid);
 			if (id == null) {
-				id = npcPets.get(uuidOf(other));
+				id = npcPets.get(uuid);
 			}
-			if (id == null || net.veloclient.velo.client.cosmetics.CosmeticHide.hidden(String.valueOf(uuidOf(other)), "pets")) {
+			if (id == null || net.veloclient.velo.client.cosmetics.CosmeticHide.hidden(uuid, "pets")) {
 				continue;
 			}
 			double[] pos = PvpCompat.renderPos(other);
@@ -374,24 +375,30 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		return !Double.isNaN(ahead) && (Double.isNaN(here) || ahead > here && ahead - here <= 1.1) ? ahead : here;
 	}
 
-	// called per other player several times a frame: the dashless text is made once per uuid (was 3% of the render thread's garbage)
-	private static final java.util.Map<java.util.UUID, String> UUID_TEXT = new java.util.concurrent.ConcurrentHashMap<>();
+	// dashless UUID strings, built once per player (looked up for every player, every frame)
+	private static final java.util.HashMap<java.util.UUID, String> UUIDS = new java.util.HashMap<>();
 
 	//? if <26.1 {
 	private static String uuidOf(Entity entity) {
-		if (UUID_TEXT.size() > 4096) {
-			UUID_TEXT.clear();
-		}
-		return UUID_TEXT.computeIfAbsent(entity.getUuid(), u -> u.toString().replace("-", ""));
+		return dashless(entity.getUuid());
 	}
 	//?} else {
 	/*private static String uuidOf(Entity entity) {
-		if (UUID_TEXT.size() > 4096) {
-			UUID_TEXT.clear();
-		}
-		return UUID_TEXT.computeIfAbsent(entity.getUUID(), u -> u.toString().replace("-", ""));
+		return dashless(entity.getUUID());
 	}
 	*///?}
+
+	private static String dashless(java.util.UUID uuid) {
+		String s = UUIDS.get(uuid);
+		if (s == null) {
+			if (UUIDS.size() > 4096) {
+				UUIDS.clear();
+			}
+			s = uuid.toString().replace("-", "");
+			UUIDS.put(uuid, s);
+		}
+		return s;
+	}
 
 	/** The pet you have ("" for none). */
 	/** A pet shown on you without owning it, like the Locker's try-on (the cosmetics benchmark). */

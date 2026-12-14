@@ -43,9 +43,10 @@ public final class GpuParticles {
 		try {
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			String name = device.getRenderer();
-			if (!AutoVulkan.goodVulkanGpu(name)) {
+			String vendorNo = ParticlePack.vendorGate(name);
+			if (vendorNo != null) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
-				return "not a known dedicated GPU (" + name + ")";
+				return vendorNo;
 			}
 			for (Class<?> c : new Class<?>[] {net.minecraft.client.particle.BillboardParticleSubmittable.class}) {
 				String foreign = ParticlePack.foreignMixin(c);
@@ -305,9 +306,10 @@ public final class GpuParticles {
 		try {
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			String name = device.getRenderer();
-			if (!AutoVulkan.goodVulkanGpu(name)) {
+			String vendorNo = ParticlePack.vendorGate(name);
+			if (vendorNo != null) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
-				return "not a known dedicated GPU (" + name + ")";
+				return vendorNo;
 			}
 			for (Class<?> c : new Class<?>[] {net.minecraft.client.renderer.state.level.QuadParticleRenderState.class}) {
 				String foreign = ParticlePack.foreignMixin(c);
@@ -550,9 +552,10 @@ public final class GpuParticles {
 	private static String gate() {
 		try {
 			var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
-			if (!AutoVulkan.goodVulkanGpu(info.name())) {
+			String vendorNo = ParticlePack.vendorGate(info.name());
+			if (vendorNo != null) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
-				return "not a known dedicated GPU (" + info.name() + ")";
+				return vendorNo;
 			}
 			for (Class<?> c : new Class<?>[] {net.minecraft.client.renderer.state.level.QuadParticleRenderState.class, net.minecraft.client.renderer.feature.QuadParticleFeatureRenderer.class}) {
 				String foreign = ParticlePack.foreignMixin(c);
@@ -810,9 +813,10 @@ public final class GpuParticles {
 	private static String gate() {
 		try {
 			var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
-			if (!AutoVulkan.goodVulkanGpu(info.name())) {
+			String vendorNo = ParticlePack.vendorGate(info.name());
+			if (vendorNo != null) {
 				// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
-				return "not a known dedicated GPU (" + info.name() + ")";
+				return vendorNo;
 			}
 			for (Class<?> c : new Class<?>[] {net.minecraft.client.renderer.state.level.QuadParticleRenderState.class, net.minecraft.client.renderer.feature.QuadParticleFeatureRenderer.class}) {
 				String foreign = ParticlePack.foreignMixin(c);

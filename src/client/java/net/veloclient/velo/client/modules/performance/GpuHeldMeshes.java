@@ -24,6 +24,40 @@ public final class GpuHeldMeshes {
 	private GpuHeldMeshes() {
 	}
 
+	/**
+	 * The first-person hand items stay on vanilla's path: they are submitted and drawn in their own dispatch after the
+	 * level, with the hand's projection and a pose that changes every frame, and a skipped or late draw of the item you
+	 * are looking at shows (the held sword flickering). Only a handful of quads per frame, nothing to win there.
+	 */
+	public static boolean firstPerson(Object displayContext) {
+		return displayContext instanceof Enum<?> context && context.name().startsWith("FIRST_PERSON");
+	}
+
+	// 26.2: first-person items take the GPU path too (record and draw both happen inside the hand's own dispatch, see
+	// fpDraw checks below). -Dvelo.fpHeldGpu=false restores "hand items stay on vanilla's path"; a first-person item that
+	// was recorded but not drawn exactly once, three times, turns the first-person GPU path off for the session.
+	static final boolean FP_GPU = !"false".equals(System.getProperty("velo.fpHeldGpu"));
+	static final boolean FP_TRACE = Boolean.getBoolean("velo.fpHeldTrace");
+	private static int fpViolations;
+	private static boolean fpOff;
+	static long fpRecorded;
+	static long fpDrawnOnce;
+
+	private static long fpTraceAt;
+
+	private static boolean fpTraceDue() {
+		long now = System.nanoTime();
+		if (now - fpTraceAt < 5_000_000_000L) {
+			return false;
+		}
+		fpTraceAt = now;
+		return true;
+	}
+
+	static boolean fpVanilla(Object displayContext) {
+		return (!FP_GPU || fpOff) && firstPerson(displayContext);
+	}
+
 	// Back-to-front orders of a mesh's quads (1.21.10, 1.21.11, 26.1, 26.3), each with where the camera stood in the
 	// model's own space: a held item barely moves against the camera between frames, so most frames reuse one.
 	static final class QuadOrder {
@@ -39,6 +73,35 @@ public final class GpuHeldMeshes {
 
 		QuadOrder(int quads) {
 			centres = new float[quads * 3];
+		}
+
+		// the 6 indices of every quad, farthest quad first (ready to copy into the index buffer)
+		private static int[] expand(int n, long[] keys) {
+			int[] out = new int[n * 6];
+			for (int i = 0, o = 0; i < n; i++, o += 6) {
+				int v = (int) keys[n - 1 - i] * 4;
+				out[o] = v;
+				out[o + 1] = v + 1;
+				out[o + 2] = v + 2;
+				out[o + 3] = v + 2;
+				out[o + 4] = v + 3;
+				out[o + 5] = v;
+			}
+			return out;
+		}
+
+		static int[] straight(int n) {
+			int[] out = new int[n * 6];
+			for (int i = 0, o = 0; i < n; i++, o += 6) {
+				int v = i * 4;
+				out[o] = v;
+				out[o + 1] = v + 1;
+				out[o + 2] = v + 2;
+				out[o + 3] = v + 2;
+				out[o + 4] = v + 3;
+				out[o + 5] = v;
+			}
+			return out;
 		}
 
 		int[] of(org.joml.Matrix4f m) {
@@ -65,10 +128,7 @@ public final class GpuHeldMeshes {
 				keys[i] = (long) Float.floatToRawIntBits(wx * wx + wy * wy + wz * wz) << 32 | i;
 			}
 			java.util.Arrays.sort(keys, 0, n);
-			int[] sorted = new int[n];
-			for (int i = 0; i < n; i++) {
-				sorted[i] = (int) keys[n - 1 - i]; // farthest first
-			}
+			int[] sorted = expand(n, keys);
 			int slot = next;
 			next = (slot + 1) % SLOTS;
 			cameras[slot * 3] = cx;
@@ -76,6 +136,62 @@ public final class GpuHeldMeshes {
 			cameras[slot * 3 + 2] = cz;
 			orders[slot] = sorted;
 			return sorted;
+		}
+	}
+
+	private static final IndexUpload INDEX_UPLOAD = new IndexUpload();
+
+	// What the index buffer holds: the same parts in the same (cached) orders as last frame need no write and no upload.
+	static final class IndexUpload {
+		private int[][] current = new int[64][];
+		private int count;
+		private int[][] last = new int[64][];
+		private int lastCount = -1;
+		private boolean stale = true;
+
+		void begin() {
+			count = 0;
+		}
+
+		void add(int[] indices) {
+			if (count == current.length) {
+				current = java.util.Arrays.copyOf(current, count * 2);
+			}
+			current[count++] = indices;
+		}
+
+		// the GPU buffer was recreated
+		void invalidate() {
+			stale = true;
+		}
+
+		// true when the buffer has to be written: other parts, other orders, or it was recreated
+		boolean changed() {
+			boolean same = !stale && lastCount == count;
+			for (int i = 0; same && i < count; i++) {
+				same = last[i] == current[i];
+			}
+			return !same;
+		}
+
+		// copies the orders into bytes (native order) and remembers them as what the buffer now holds
+		void fill(java.nio.ByteBuffer bytes, int totalInts) {
+			bytes.clear();
+			java.nio.IntBuffer ints = bytes.asIntBuffer();
+			for (int i = 0; i < count; i++) {
+				ints.put(current[i]);
+			}
+			bytes.limit(totalInts * 4);
+			if (last.length < count) {
+				last = new int[count * 2][];
+			}
+			System.arraycopy(current, 0, last, 0, count);
+			lastCount = count;
+			stale = false;
+		}
+
+		void done() {
+			java.util.Arrays.fill(current, 0, count, null);
 		}
 	}
 
@@ -96,12 +212,15 @@ public final class GpuHeldMeshes {
 	// hand, players standing around), so the sort is reused while the camera is within SORT_REUSE of a remembered spot.
 	private static final class SortCache {
 		final float[] cam = new float[SORT_SLOTS * 3];
+		// each remembered order already expanded to its 6 indices per quad (a bulk copy, or nothing at all when unchanged)
 		final int[][] orders = new int[SORT_SLOTS][];
 		int next;
 	}
 
 	private static final int SORT_SLOTS = 8;
 	private static final float SORT_REUSE = 0.01f;
+	// camera movement (as a share of its distance to the model, in the model's own space) that keeps a sorted order
+	private static final float SORT_REUSE_RATIO = 0.04f;
 	private static final org.joml.Matrix4f INVERSE = new org.joml.Matrix4f();
 
 	private static final class Mesh {
@@ -159,6 +278,9 @@ public final class GpuHeldMeshes {
 
 	// only called with nothing waiting to be drawn: a mesh must not go away under the frame that uses it
 	private static void trim() {
+		if (!OUTLINES.isEmpty()) {
+			return; // the outline phase still draws this frame's glowing items
+		}
 		var eldest = MESHES.values().iterator();
 		while (MESHES.size() > 512 && eldest.hasNext()) {
 			close(eldest.next());
@@ -173,6 +295,9 @@ public final class GpuHeldMeshes {
 		int overlay;
 		float distance;
 		boolean solidDone;
+		int color;
+		boolean fp;
+		int partsDrawn;
 		com.mojang.blaze3d.buffers.GpuBufferSlice transforms;
 	}
 
@@ -192,9 +317,13 @@ public final class GpuHeldMeshes {
 		}
 		var quads = submit.quads();
 		int n = quads.size();
-		if (n < MIN_QUADS || submit.outlineColor() != 0
+		boolean fp = firstPerson(submit.displayContext());
+		if (n < MIN_QUADS || submit.outlineColor() != 0 || fpVanilla(submit.displayContext())
 				|| submit.foilType() != null && submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
 				|| offscreen()) {
+			if (FP_TRACE && fp && fpTraceDue()) {
+				net.veloclient.velo.VeloClient.LOGGER.info("fpHeld: vanilla path, {} quads, outline {}, foil {}, fpGpu {}", n, submit.outlineColor(), submit.foilType(), FP_GPU && !fpOff);
+			}
 			return false;
 		}
 		org.joml.Matrix4f pose = submit.pose().pose();
@@ -223,6 +352,15 @@ public final class GpuHeldMeshes {
 			d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
 			d.solidDone = false;
 			d.transforms = null;
+			d.fp = fp;
+			d.partsDrawn = 0;
+			if (fp) {
+				fpRecorded++;
+				if (FP_TRACE && fpTraceDue()) {
+					net.veloclient.velo.VeloClient.LOGGER.info("fpHeld: GPU path, {} quads, {} parts, context {}; {} recorded, {} drawn exactly once, {} violations",
+							n, mesh.parts.length, submit.displayContext(), fpRecorded, fpDrawnOnce, fpViolations);
+				}
+			}
 			PENDING.add(d);
 			return true;
 		} catch (Throwable t) {
@@ -350,10 +488,204 @@ public final class GpuHeldMeshes {
 
 	// End of the feature pass: whatever an item group didn't draw yet (it never ran) still gets drawn - never lost.
 	public static void flushAll() {
+		recycleOutlines(); // the outline phase is over: nothing left to draw them into
 		if (PENDING.isEmpty()) {
 			return;
 		}
 		flush(true);
+	}
+
+	// ---------------------------------------------------------------- glowing outlines (the same meshes, the outline target)
+	// A glowing entity's big item (LuckySMP's NPCs and their custom models, glowing players' off-hand items) went through
+	// vanilla's quad writer a second time every frame for the outline - on the spawn more CPU than the items themselves.
+	// The outline only needs the quads' shape and texture alpha: the item's own mesh is drawn into the outline target
+	// with the outline colour (vanilla's core/rendertype_outline fragment shader, pose applied on the GPU).
+
+	private static final java.util.ArrayList<Draw> OUTLINES = new java.util.ArrayList<>();
+	private static com.mojang.blaze3d.pipeline.RenderPipeline outlineCull;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline outlineNoCull;
+	private static Boolean outlineShaders;
+
+	// Vanilla's outline writer for this submit (ItemFeatureRenderer.prepareOutlineSubmit) is skipped when this returns true.
+	public static boolean recordOutline(net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit submit) {
+		if (!ON || failed || !GpuMeshesModule.active) {
+			return false;
+		}
+		var quads = submit.quads();
+		int n = quads.size();
+		if (n < MIN_QUADS || firstPerson(submit.displayContext()) || offscreen()) {
+			return false;
+		}
+		org.joml.Matrix4f pose = submit.pose().pose();
+		if (pose.determinant3x3() <= 0f) {
+			return false;
+		}
+		try {
+			if (packShaders() || outlineShaders()) {
+				return false;
+			}
+			Mesh mesh = find(quads.get(0), n, submit.tintLayers());
+			if (mesh == null) {
+				Key key = new Key(quads.get(0), n, submit.tintLayers());
+				mesh = build(quads, submit.tintLayers());
+				MESHES.put(key, mesh);
+				built++;
+			}
+			if (mesh == UNSUPPORTED) {
+				return false;
+			}
+			Draw d = SPARE.isEmpty() ? new Draw() : SPARE.poll();
+			d.mesh = mesh;
+			d.pose.set(pose);
+			d.color = submit.outlineColor();
+			d.transforms = null;
+			OUTLINES.add(d);
+			return true;
+		} catch (Throwable t) {
+			fail(t);
+			return false;
+		}
+	}
+
+	// right after vanilla's outline item group (outline phase, outline target)
+	public static void flushOutline() {
+		if (OUTLINES.isEmpty()) {
+			return;
+		}
+		if (failed || offscreen()) {
+			recycleOutlines();
+			return;
+		}
+		try {
+			drawOutlines();
+		} catch (Throwable t) {
+			fail(t);
+		} finally {
+			recycleOutlines();
+		}
+	}
+
+	private static void drawOutlines() {
+		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
+		org.joml.Matrix4f view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
+		java.util.IdentityHashMap<net.minecraft.client.renderer.rendertype.RenderType, net.minecraft.client.renderer.rendertype.PreparedRenderType> preparedTypes =
+				new java.util.IdentityHashMap<>();
+		int maxQuads = 0;
+		for (Draw d : OUTLINES) {
+			int c = d.color;
+			d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose),
+					new org.joml.Vector4f((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1f), new org.joml.Vector3f(), d.pose);
+			for (Part p : d.mesh.parts) {
+				var outline = p.type().outline();
+				if (outline.isPresent()) {
+					preparedTypes.computeIfAbsent(outline.get(), t -> t.prepare());
+					maxQuads = Math.max(maxQuads, p.quadCount());
+				}
+			}
+		}
+		if (maxQuads == 0) {
+			return;
+		}
+		var sequential = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.PrimitiveTopology.QUADS);
+		var indexBuffer = sequential.getBuffer(maxQuads * 6);
+		var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
+		com.mojang.blaze3d.systems.RenderPass pass = null;
+		Object passTarget = null;
+		Object boundPipeline = null;
+		Object boundType = null;
+		try {
+			for (Draw d : OUTLINES) {
+				for (Part p : d.mesh.parts) {
+					var outline = p.type().outline();
+					if (outline.isEmpty()) {
+						continue;
+					}
+					var prepared = preparedTypes.get(outline.get());
+					var target = prepared.outputTarget().getRenderTarget();
+					if (pass == null || target != passTarget) {
+						if (pass != null) {
+							pass.close();
+						}
+						pass = encoder.createRenderPass(() -> "Velo held outlines", target.getColorTextureView(), java.util.Optional.empty(),
+								target.useDepth ? target.getDepthTextureView() : null, java.util.OptionalDouble.empty());
+						if (prepared.scissorState().enabled()) {
+							var s = prepared.scissorState();
+							pass.enableScissor(s.x(), s.y(), s.width(), s.height());
+						}
+						pass.setIndexBuffer(indexBuffer, sequential.type());
+						passTarget = target;
+						boundPipeline = null;
+						boundType = null;
+					}
+					var pipeline = prepared.pipeline() == net.minecraft.client.renderer.RenderPipelines.OUTLINE_NO_CULL ? outlinePipeline(false) : outlinePipeline(true);
+					if (boundPipeline != pipeline) {
+						pass.setPipeline(pipeline);
+						com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+						boundPipeline = pipeline;
+						boundType = null;
+					}
+					if (boundType != outline.get()) {
+						for (var texture : prepared.textures()) {
+							pass.bindTexture(texture.name(), texture.textureView(), texture.sampler());
+						}
+						boundType = outline.get();
+					}
+					pass.setUniform("DynamicTransforms", d.transforms);
+					pass.setVertexBuffer(0, d.mesh.vertices.slice());
+					pass.drawIndexed(p.quadCount() * 6, 1, 0, p.firstQuad() * 4, 0);
+					drawn++;
+				}
+			}
+		} finally {
+			if (pass != null) {
+				pass.close();
+			}
+		}
+	}
+
+	// vanilla's outline pipelines (bind groups, depth, target) with the item meshes' ENTITY vertices
+	private static com.mojang.blaze3d.pipeline.RenderPipeline outlinePipeline(boolean cull) {
+		if (cull ? outlineCull == null : outlineNoCull == null) {
+			var built = com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.veloclient.velo.client.mixin.GpuCosmeticsPipelinesAccessor.velo$outlineBase())
+					.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", cull ? "pipeline/held_outline_cull" : "pipeline/held_outline_no_cull"))
+					.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/held_outline"))
+					.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY)
+					.withCull(cull)
+					.build();
+			if (cull) {
+				outlineCull = built;
+			} else {
+				outlineNoCull = built;
+			}
+		}
+		return cull ? outlineCull : outlineNoCull;
+	}
+
+	// a pack replacing the outline shader keeps vanilla's outline writer
+	private static boolean outlineShaders() {
+		if (outlineShaders == null) {
+			var manager = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+			boolean replaced = false;
+			for (String file : new String[] {"shaders/core/rendertype_outline.vsh", "shaders/core/rendertype_outline.fsh"}) {
+				var resource = manager.getResource(net.minecraft.resources.Identifier.withDefaultNamespace(file));
+				if (resource.isPresent() && !"vanilla".equals(resource.get().sourcePackId())) {
+					replaced = true;
+				}
+			}
+			outlineShaders = replaced;
+		}
+		return outlineShaders;
+	}
+
+	private static void recycleOutlines() {
+		for (Draw d : OUTLINES) {
+			d.mesh = null;
+			d.transforms = null;
+			if (SPARE.size() < 512) {
+				SPARE.add(d);
+			}
+		}
+		OUTLINES.clear();
 	}
 
 	private static void draw(boolean translucent) {
@@ -452,6 +784,7 @@ public final class GpuHeldMeshes {
 					int first = translucent ? firstIndex[sortedAt++] : 0;
 					pass.drawIndexed(p.quadCount() * 6, 1, first, p.firstQuad() * 4, 0);
 					drawn++;
+					d.partsDrawn++;
 				}
 			}
 		} finally {
@@ -478,6 +811,7 @@ public final class GpuHeldMeshes {
 			if (sortedIndices != null) {
 				sortedIndices.close();
 			}
+			INDEX_UPLOAD.invalidate();
 			long size = Math.max(64 * 1024, Long.highestOneBit(Math.max(1, bytes - 1)) << 1);
 			sortedIndices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
 					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
@@ -488,7 +822,6 @@ public final class GpuHeldMeshes {
 			}
 			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc((int) Math.max(64 * 1024, bytes * 2));
 		}
-		indexBytes.clear();
 		int parts = 0;
 		for (Draw d : list) {
 			for (Part p : d.mesh.parts) {
@@ -498,6 +831,7 @@ public final class GpuHeldMeshes {
 			}
 		}
 		int[] first = new int[parts];
+		INDEX_UPLOAD.begin();
 		int partIndex = 0;
 		int written = 0;
 		for (Draw d : list) {
@@ -511,18 +845,22 @@ public final class GpuHeldMeshes {
 				INVERSE.set(m).invertAffine();
 				float lx = INVERSE.m30(), ly = INVERSE.m31(), lz = INVERSE.m32();
 				SortCache cache = p.sort();
-				int[] sorted = null;
+				int[] expanded = null;
+				// the order only changes when the camera moves a noticeable part of its distance to the model: the tolerance
+				// grows with the distance (a sort per frame for every held item in view was ~4% of the render thread)
+				float tol = Math.max(SORT_REUSE, SORT_REUSE_RATIO * (float) Math.sqrt(lx * lx + ly * ly + lz * lz));
+				float tol2 = tol * tol;
 				for (int s = 0; s < SORT_SLOTS && cache != null; s++) {
 					int[] o = cache.orders[s];
-					if (o != null && o.length == q) {
+					if (o != null && o.length == q * 6) {
 						float dx = cache.cam[s * 3] - lx, dy = cache.cam[s * 3 + 1] - ly, dz = cache.cam[s * 3 + 2] - lz;
-						if (dx * dx + dy * dy + dz * dz < SORT_REUSE * SORT_REUSE) {
-							sorted = o;
+						if (dx * dx + dy * dy + dz * dz < tol2) {
+							expanded = o;
 							break;
 						}
 					}
 				}
-				if (sorted == null) {
+				if (expanded == null) {
 					if (order.length < q) {
 						order = new int[q * 2];
 					}
@@ -543,9 +881,15 @@ public final class GpuHeldMeshes {
 						order[i] = i;
 					}
 					radixSort(q);
-					sorted = new int[q];
-					for (int i = 0; i < q; i++) {
-						sorted[i] = order[q - 1 - i]; // largest distance first
+					expanded = new int[q * 6];
+					for (int i = 0, o = 0; i < q; i++, o += 6) {
+						int v = order[q - 1 - i] * 4; // largest distance first
+						expanded[o] = v;
+						expanded[o + 1] = v + 1;
+						expanded[o + 2] = v + 2;
+						expanded[o + 3] = v + 2;
+						expanded[o + 4] = v + 3;
+						expanded[o + 5] = v;
 					}
 					if (cache != null) {
 						int slot = cache.next;
@@ -553,19 +897,19 @@ public final class GpuHeldMeshes {
 						cache.cam[slot * 3] = lx;
 						cache.cam[slot * 3 + 1] = ly;
 						cache.cam[slot * 3 + 2] = lz;
-						cache.orders[slot] = sorted;
+						cache.orders[slot] = expanded;
 					}
 				}
+				INDEX_UPLOAD.add(expanded);
 				first[partIndex++] = written;
-				for (int i = 0; i < q; i++) {
-					int v = sorted[i] * 4;
-					indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-				}
 				written += q * 6;
 			}
 		}
-		indexBytes.flip();
-		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(sortedIndices.slice(0, indexBytes.remaining()), indexBytes);
+		if (INDEX_UPLOAD.changed()) {
+			INDEX_UPLOAD.fill(indexBytes, written);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(sortedIndices.slice(0, written * 4L), indexBytes);
+		}
+		INDEX_UPLOAD.done();
 		return first;
 	}
 
@@ -618,7 +962,25 @@ public final class GpuHeldMeshes {
 	}
 
 	private static void recycleAll() {
+		recycleAll(true);
+	}
+
+	// a first-person item must have every one of its parts drawn exactly once by the time the dispatch is done
+	private static void recycleAll(boolean check) {
 		for (Draw d : PENDING) {
+			if (d.fp && check && d.mesh != null) {
+				if (d.partsDrawn == d.mesh.parts.length) {
+					fpDrawnOnce++;
+				} else {
+					fpViolations++;
+					net.veloclient.velo.VeloClient.LOGGER.warn("fpHeld: first-person item drawn {} of {} parts (violation {}){}", d.partsDrawn, d.mesh.parts.length,
+							fpViolations, fpViolations >= 3 ? " - first-person GPU path off for this session" : "");
+					if (fpViolations >= 3) {
+						fpOff = true;
+					}
+				}
+			}
+			d.fp = false;
 			d.mesh = null;
 			d.transforms = null;
 			if (SPARE.size() < 512) {
@@ -690,7 +1052,9 @@ public final class GpuHeldMeshes {
 		}
 		MESHES.clear();
 		packShaders = null;
-		recycleAll();
+		outlineShaders = null;
+		recycleOutlines();
+		recycleAll(false);
 	}
 
 	private static void fail(Throwable t) {
@@ -1029,12 +1393,13 @@ public final class GpuHeldMeshes {
 				indexBuffer.close();
 				org.lwjgl.system.MemoryUtil.memFree(indexBytes);
 			}
+			INDEX_UPLOAD.invalidate();
 			int size = (int) Math.max(64 * 1024, Long.highestOneBit(bytes) << 1);
 			indexBuffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
 					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
 			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc(size);
 		}
-		indexBytes.clear();
+		INDEX_UPLOAD.begin();
 		int written = 0;
 		for (Draw d : PENDING) {
 			if (!d.mesh.sorted) {
@@ -1042,15 +1407,14 @@ public final class GpuHeldMeshes {
 				continue;
 			}
 			d.firstIndex = written;
-			for (int quad : d.mesh.order.of(d.pose)) {
-				int v = quad * 4;
-				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-			}
+			INDEX_UPLOAD.add(d.mesh.order.of(d.pose));
 			written += d.mesh.quads * 6;
 		}
-		indexBytes.flip();
-		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
-				.writeToBuffer(indexBuffer.slice(0, indexBytes.remaining()), indexBytes);
+		if (INDEX_UPLOAD.changed()) {
+			INDEX_UPLOAD.fill(indexBytes, written);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(indexBuffer.slice(0, written * 4L), indexBytes);
+		}
+		INDEX_UPLOAD.done();
 	}
 
 	// vanilla's item pipeline with the one change: the pose is applied by the vertex shader
@@ -1198,6 +1562,7 @@ public final class GpuHeldMeshes {
 		var quads = submit.quads();
 		int n = quads.size();
 		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || submit.outlineColor() != 0
+				|| firstPerson(submit.displayContext())
 				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
 				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() || offscreen()
 				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
@@ -1293,10 +1658,7 @@ public final class GpuHeldMeshes {
 				mesh.translucent = pipeline == net.minecraft.client.renderer.RenderPipelines.ITEM_TRANSLUCENT;
 				mesh.quads = n;
 				mesh.order = order;
-				mesh.straight = new int[n];
-				for (int i = 0; i < n; i++) {
-					mesh.straight[i] = i;
-				}
+				mesh.straight = QuadOrder.straight(n);
 				mesh.vertices = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh",
 						com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, done.vertexBuffer());
 				return mesh;
@@ -1388,24 +1750,24 @@ public final class GpuHeldMeshes {
 				indexBuffer.close();
 				org.lwjgl.system.MemoryUtil.memFree(indexBytes);
 			}
+			INDEX_UPLOAD.invalidate();
 			int size = (int) Math.max(64 * 1024, Long.highestOneBit(bytes) << 1);
 			indexBuffer = com.mojang.blaze3d.systems.RenderSystem.getDevice().createBuffer(() -> "Velo held mesh order",
 					com.mojang.blaze3d.buffers.GpuBuffer.USAGE_INDEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST, size);
 			indexBytes = org.lwjgl.system.MemoryUtil.memAlloc(size);
 		}
-		indexBytes.clear();
+		INDEX_UPLOAD.begin();
 		int written = 0;
 		for (Draw d : PENDING) {
 			d.firstIndex = written;
-			for (int quad : d.mesh.translucent ? d.mesh.order.of(d.pose) : d.mesh.straight) {
-				int v = quad * 4;
-				indexBytes.putInt(v).putInt(v + 1).putInt(v + 2).putInt(v + 2).putInt(v + 3).putInt(v);
-			}
+			INDEX_UPLOAD.add(d.mesh.translucent ? d.mesh.order.of(d.pose) : d.mesh.straight);
 			written += d.mesh.quads * 6;
 		}
-		indexBytes.flip();
-		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
-				.writeToBuffer(indexBuffer.slice(0, indexBytes.remaining()), indexBytes);
+		if (INDEX_UPLOAD.changed()) {
+			INDEX_UPLOAD.fill(indexBytes, written);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(indexBuffer.slice(0, written * 4L), indexBytes);
+		}
+		INDEX_UPLOAD.done();
 	}
 
 	// vanilla's item pipeline with the one change: the pose is applied by the vertex shader
@@ -1608,7 +1970,7 @@ public final class GpuHeldMeshes {
 		int n = quads.size();
 		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || recording == null || prepDepth != 1 || submit.outlineColor() != 0
 				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
-				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI
+				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI || firstPerson(submit.displayContext())
 				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()
 				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
 				|| net.veloclient.velo.client.util.IrisPack.inUse()

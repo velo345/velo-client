@@ -23,6 +23,14 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(net.minecraft.client.render.WorldRenderer.class)
 public abstract class TurboEntityVisibilityMixin {
 
+	// Velo static displays: the dispatcher that draws this frame's level entities (frozen text displays go with it)
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private net.minecraft.client.render.command.RenderDispatcher entityRenderDispatcher;
+
+	@org.spongepowered.asm.mixin.Shadow
+	public abstract boolean isRenderingReady(net.minecraft.util.math.BlockPos pos);
+
 	// Once per frame: did the camera move since the last frame? Then no answer can be reused this frame, and the
 	// per-entity compare + store (1.4% of every frame while moving) is skipped altogether.
 	@org.spongepowered.asm.mixin.Unique
@@ -56,6 +64,7 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$frameNanos = System.nanoTime();
 		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame(entityRenderDispatcher);
 	}
 
 	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
@@ -64,6 +73,24 @@ public abstract class TurboEntityVisibilityMixin {
 	@WrapOperation(method = "fillEntityRenderStates", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/render/entity/EntityRenderManager;shouldRender(Lnet/minecraft/entity/Entity;Lnet/minecraft/client/render/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.render.entity.EntityRenderManager dispatcher, net.minecraft.entity.Entity entity,
+			net.minecraft.client.render.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+		// Velo static displays: a frozen text display vanilla finds visible (and its section ready - vanilla's next test)
+		// is drawn from GPU text meshes, and vanilla skips it
+		if (net.veloclient.velo.client.modules.performance.StaticDisplays.frozen(entity)) {
+			if (!velo$visible(dispatcher, entity, frustum, camX, camY, camZ, original)) {
+				return false;
+			}
+			net.minecraft.util.math.BlockPos pos = entity.getBlockPos();
+			if (!entity.getEntityWorld().isOutOfHeightLimit(pos.getY()) && !isRenderingReady(pos)) {
+				return true; // vanilla skips it at the section test
+			}
+			return !net.veloclient.velo.client.modules.performance.StaticDisplays.draw(entity, camX, camY, camZ);
+		}
+		return velo$visible(dispatcher, entity, frustum, camX, camY, camZ, original);
+	}
+
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$visible(net.minecraft.client.render.entity.EntityRenderManager dispatcher, net.minecraft.entity.Entity entity,
 			net.minecraft.client.render.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
 		if ((entity instanceof net.minecraft.entity.ItemEntity || entity instanceof net.minecraft.entity.ExperienceOrbEntity)
 				&& AntiFarmLagModule.itemFarm()) {
@@ -149,7 +176,9 @@ public abstract class TurboEntityVisibilityMixin {
 	}
 
 	@org.spongepowered.asm.mixin.injection.Inject(method = "extractVisibleEntities", at = @At("HEAD"))
-	private void velo$newItemFrame(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+	private void velo$newItemFrame(net.minecraft.client.Camera extractCamera, net.minecraft.client.renderer.culling.Frustum extractFrustum,
+			net.minecraft.client.DeltaTracker extractTracker, net.minecraft.client.renderer.state.level.LevelRenderState extractState,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		net.minecraft.world.phys.Vec3 pos = camera.position();
 		velo$camMoved = pos.x != velo$lastX || pos.y != velo$lastY || pos.z != velo$lastZ
@@ -162,6 +191,29 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$frameNanos = System.nanoTime();
 		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame();
+		// parked frozen displays: visibility and draw from the flat store, before the entity loop (which no longer visits them)
+		net.veloclient.velo.client.modules.performance.StaticDisplays.drawParked(extractFrustum, pos.x, pos.y, pos.z);
+	}
+
+	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/multiplayer/ClientLevel;entitiesForRendering()Ljava/lang/Iterable;"))
+	private Iterable<net.minecraft.world.entity.Entity> velo$loopEntities(net.minecraft.client.multiplayer.ClientLevel level,
+			Operation<Iterable<net.minecraft.world.entity.Entity>> original) {
+		return net.veloclient.velo.client.modules.performance.StaticDisplays.loopEntities(original.call(level));
+	}
+
+	// Velo static displays: a frozen display gets a kept visibility test and is drawn by Velo, not extracted.
+	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;isEntityVisible(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDFJ)Z"))
+	private boolean velo$staticDisplays(net.minecraft.client.renderer.extract.LevelExtractor extractor, net.minecraft.world.entity.Entity entity,
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick, long fade,
+			Operation<Boolean> original) {
+		if (net.veloclient.velo.client.modules.performance.StaticDisplays.pre(entity, frustum, camX, camY, camZ)
+				!= net.veloclient.velo.client.modules.performance.StaticDisplays.VANILLA) {
+			return false;
+		}
+		return original.call(extractor, entity, frustum, camX, camY, camZ, partialTick, fade);
 	}
 
 	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
@@ -259,7 +311,9 @@ public abstract class TurboEntityVisibilityMixin {
 	}
 
 	@org.spongepowered.asm.mixin.injection.Inject(method = "extractVisibleEntities", at = @At("HEAD"))
-	private void velo$newItemFrame(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+	private void velo$newItemFrame(net.minecraft.client.Camera extractCamera, net.minecraft.client.renderer.culling.Frustum extractFrustum,
+			net.minecraft.client.DeltaTracker extractTracker, net.minecraft.client.renderer.state.level.LevelRenderState extractState,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		net.minecraft.world.phys.Vec3 pos = camera.position();
 		velo$camMoved = pos.x != velo$lastX || pos.y != velo$lastY || pos.z != velo$lastZ
@@ -272,6 +326,28 @@ public abstract class TurboEntityVisibilityMixin {
 		velo$frameNanos = System.nanoTime();
 		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
+		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame();
+		// parked frozen displays: visibility and draw from the flat store, before the entity loop (which no longer visits them)
+		net.veloclient.velo.client.modules.performance.StaticDisplays.drawParked(extractFrustum, pos.x, pos.y, pos.z);
+	}
+
+	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/multiplayer/ClientLevel;entitiesForRendering()Ljava/lang/Iterable;"))
+	private Iterable<net.minecraft.world.entity.Entity> velo$loopEntities(net.minecraft.client.multiplayer.ClientLevel level,
+			Operation<Iterable<net.minecraft.world.entity.Entity>> original) {
+		return net.veloclient.velo.client.modules.performance.StaticDisplays.loopEntities(original.call(level));
+	}
+
+	// Velo static displays: a frozen display gets a kept visibility test and is drawn by Velo, not extracted.
+	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;isEntityVisible(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
+	private boolean velo$staticDisplays(net.minecraft.client.renderer.extract.LevelExtractor extractor, net.minecraft.world.entity.Entity entity,
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+		if (net.veloclient.velo.client.modules.performance.StaticDisplays.pre(entity, frustum, camX, camY, camZ)
+				!= net.veloclient.velo.client.modules.performance.StaticDisplays.VANILLA) {
+			return false;
+		}
+		return original.call(extractor, entity, frustum, camX, camY, camZ);
 	}
 
 	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through

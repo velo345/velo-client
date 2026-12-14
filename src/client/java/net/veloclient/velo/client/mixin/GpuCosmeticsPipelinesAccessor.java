@@ -26,6 +26,11 @@ public interface GpuCosmeticsPipelinesAccessor {
 	static com.mojang.blaze3d.pipeline.RenderPipeline.Snippet velo$entityBase() {
 		throw new AssertionError();
 	}
+	// vanilla's outline pipelines' base - GpuHeldMeshes draws glowing items' outlines from their meshes on it
+	@Accessor("OUTLINE_SNIPPET")
+	static com.mojang.blaze3d.pipeline.RenderPipeline.Snippet velo$outlineBase() {
+		throw new AssertionError();
+	}
 }
 *///?} else if >=26.3 && <26.4 {
 /*@Mixin(net.minecraft.client.renderer.RenderPipelines.class)

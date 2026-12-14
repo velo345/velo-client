@@ -51,7 +51,8 @@ public final class ShieldDraw {
 		}
 		int color = tint == 0 ? 0xFFFFFFFF : 0xFF000000 | tint;
 		matrices.pushPose();
-		matrices.scale(-1f, 1f, -1f);
+		// 26.x applies the vanilla shield's (1, -1, -1) before submit() (1.21.x does it inside render()): undo it, then the half turn
+		matrices.scale(-1f, -1f, 1f);
 		var layer = net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(art.base);
 		queue.submitCustomGeometry(matrices, layer, (pose2, consumer) -> art.emit(new Matrix4f(pose2.pose()), new Matrix3f(pose2.normal()), false,
 				(x, y, z, u, v, nx, ny, nz) -> consumer.addVertex(x, y, z, color, u, v, overlay, light, nx, ny, nz)));

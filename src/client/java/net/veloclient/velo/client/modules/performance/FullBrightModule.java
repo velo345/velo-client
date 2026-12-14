@@ -25,6 +25,13 @@ public final class FullBrightModule extends AbstractModule implements net.velocl
 	public FullBrightModule() {
 		super("full-bright", "Full Bright", "Everything as bright as daylight - caves, nights, every corner - in its real colours.",
 				ModuleCategory.RENDERING, SafetyTag.CHECK_SERVER_RULES, false);
+		// Joining a server (options reloaded / re-synced) put gamma back to the saved value while the module still
+		// showed as on (BUG-185): checked every tick, and put back to full whenever something else changed it.
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (active) {
+				apply();
+			}
+		});
 	}
 
 	public static boolean isActive() {
@@ -48,11 +55,22 @@ public final class FullBrightModule extends AbstractModule implements net.velocl
 	@Override
 	public void onEnable() {
 		active = true;
+		apply();
+	}
+
+	private void apply() {
 		//? if <26.4 {
-		var gamma = MinecraftClient.getInstance().options.getGamma();
+		var options = MinecraftClient.getInstance().options;
+		if (options == null) {
+			return;
+		}
+		var gamma = options.getGamma();
 		double now = gamma.getValue();
+		if (now == FULL) {
+			return;
+		}
 		if (now <= 1.0) {
-			savedGamma = now;
+			savedGamma = now; // the player's own brightness, put back when Full Bright is turned off
 		}
 		// the option's own setter refuses values above 1.0 - written straight into the field instead
 		((net.veloclient.velo.client.mixin.GammaOptionAccessor) (Object) gamma).velo$setRawValue(FULL);

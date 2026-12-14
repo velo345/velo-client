@@ -51,7 +51,7 @@ public abstract class DistantDetailSodiumTaskMixin {
 	@Inject(method = "execute(Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/ChunkBuildContext;Lnet/caffeinemc/mods/sodium/client/util/task/CancellationToken;)Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/ChunkBuildOutput;",
 			at = @At("RETURN"), remap = false, require = 0)
 	private void velo$end(CallbackInfoReturnable<Object> cir) {
-		DistantDetailModule.endSection();
+		DistantDetailModule.endSection(cir.getReturnValue() != null); // null: cancelled, the old mesh stays
 	}
 
 	@Unique

@@ -40,7 +40,7 @@ public final class GazeCapes {
 		float gx, gy;
 		float paintedX = 9, paintedY = 9;
 		long lastPaint, lastTarget, lastUsed;
-		long lastFrame = System.nanoTime();
+		long lastFrame = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 
 		Wearer(int entityId) {
 			this.id = Identifier.of("velo-client", "cape_gaze_" + entityId);
@@ -59,7 +59,7 @@ public final class GazeCapes {
 		if (!ITEM_ID.equals(itemId) || !ensureAtlas()) {
 			return fallback;
 		}
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		float[] target = GazeTargets.find(entityId, RANGE);
 		Wearer w = WEARERS.get(entityId);
 		if (w == null) {
@@ -92,7 +92,7 @@ public final class GazeCapes {
 
 	/** Frees wearers nobody has drawn for a few seconds. Called every client tick. */
 	public static void tick() {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		for (Iterator<Map.Entry<Integer, Wearer>> it = WEARERS.entrySet().iterator(); it.hasNext(); ) {
 			Wearer w = it.next().getValue();
 			if (now - w.lastUsed > 5_000_000_000L) {

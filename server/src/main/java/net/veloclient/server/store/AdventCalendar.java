@@ -131,6 +131,8 @@ public final class AdventCalendar {
 		}
 		out.put("perfect", perfect);
 		out.put("days", days);
+		out.put("pickMinDoors", config().pickMinDoors);
+		out.put("freePick", !mode.preview() && store.adventPickAvailable(uuid));
 		return out;
 	}
 
@@ -150,6 +152,12 @@ public final class AdventCalendar {
 		JsonObject reward = describe(uuid, door(mode.today()), mode.preview());
 		if (perfect) {
 			reward.add("bonus", perfectBonus(uuid, mode.preview()));
+		}
+		int opened = before.size() + 1;
+		if (mode.today() == LAST_DAY && config().pickMinDoors > 0 && opened >= config().pickMinDoors) {
+			// Nothing to grant here: the wallet offers the free pick from now on (StoreService#adventPickAvailable).
+			reward.addProperty("pick", true);
+			reward.addProperty("pickDoors", opened);
 		}
 		// The primary key (uuid, year, day) is the one gate: launcher, website, a double click or a second tab - whoever
 		// inserts the row first opens the door, everyone else gets "already opened" and nothing is granted twice.

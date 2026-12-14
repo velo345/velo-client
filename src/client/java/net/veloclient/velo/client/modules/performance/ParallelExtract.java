@@ -62,9 +62,10 @@ public final class ParallelExtract {
 	/** Mixin class names (simple, Velo) whose code on the extraction path was checked for thread safety. */
 	private static final Set<String> AUDITED_VELO = Set.of(
 			// read-only lookups or render-thread-guarded scratch
-			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin",
-			"TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
+			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin", "TurboLivingNameAttrMixin",
+			"EssentialMolangCacheMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
 			"NameTagLinesMixin", "PlayerNameTagBadgeMixin", "HitColorOverlayMixin", "EntityDetailLodMixin",
+			"EntityDetailItemsMixin", "EntityDetailNameTagMixin",
 			// entity classes: read-only answers for the local player, or hooks that never run during extraction (tick, input)
 			"FullBrightMixin", "OldAnimationsEntityMixin", "EnemyTotemMixin", "FreeLookInputMixin", "PhantomEntityMixin",
 			"ZoomSensitivityMixin", "LivingEntityEffectsAccessor",
@@ -82,6 +83,8 @@ public final class ParallelExtract {
 			"dev.tr7zw.transition.", "dev.tr7zw.trender.",
 			// renderer lookup table filled on resource reload; potion particles on tick
 			"me.thosea.badoptimizations.", "me.fzzyhmstrs.particle_core.",
+			// malilib: a pure @Accessor getter for the block model resolver (read-only field read)
+			"fi.dy.masa.malilib.mixin.render.IMixinEntityRenderDispatcher",
 	};
 	/** Mods that hook entity extraction through shared static state (current-entity contexts, model swaps): parallel stays off. */
 	private static final String[] INCOMPATIBLE_MODS = {
@@ -191,7 +194,8 @@ public final class ParallelExtract {
 		}
 		frameDefer = false;
 		int n = count;
-		lastDeferred = n;
+		// entities that reused a state (TemporalLod) still count as candidates, or the deferral would switch itself off
+		lastDeferred = n + TemporalLod.endFrame();
 		List<Object> list = outList;
 		outList = null;
 		if (n == 0) {
@@ -223,6 +227,8 @@ public final class ParallelExtract {
 				state = extractor.extract(items[i], partials[i]);
 			}
 			list.set(slots[i], state);
+			TemporalLod.store(items[i], state);
+			EntityReplay.extracted(items[i], partials[i], state, true);
 			items[i] = null;
 			res[i] = null;
 		}

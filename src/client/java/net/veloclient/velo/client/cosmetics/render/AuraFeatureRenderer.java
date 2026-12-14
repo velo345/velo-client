@@ -240,7 +240,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 	 * Low 40 / 25 Hz) - in between the last geometry is drawn again (it's relative to the wearer, so it moves with them).
 	 */
 	private static float[] geometry(Object key, AuraManager.Worn worn, double x, double y, double z, boolean self) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		CachedAura cached = AURA_CACHE.get(key);
 		if (worn != null && cached != null && cached.id().equals(worn.id())
 				&& now - cached.nanos() < net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.poseNanos(self)) {
@@ -268,7 +268,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		double ground = net.veloclient.velo.client.pvp.PvpCompat.localPlayer() == null ? y
 				: net.veloclient.velo.client.pvp.PvpCompat.groundBelow(x, y + 0.01, z, 24);
 		emitter.ground(Double.isNaN(ground) ? Float.NaN : (float) Math.min(0, ground - y));
-		float dt = emitter.tick(System.nanoTime());
+		float dt = emitter.tick(net.veloclient.velo.devbuild.rewind.RewindExport.nanos());
 		emitter.update(dt, worn.settings(), x, y, z);
 		Mesh mesh = SCRATCH.reset();
 		emitter.draw(worn.settings(), x, y, z, mesh);
@@ -279,7 +279,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		void accept(float x, float y, float z, int color, float u, float v);
 	}
 
-	private static final long LIMB_EPOCH = System.nanoTime();
+	private static final long LIMB_EPOCH = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 
 	/** One limb's effect geometry (x y z u v colour per vertex) waiting for the render queue to draw it. */
 	private static final class LimbGeo {
@@ -324,11 +324,11 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			uy = pose.m11();
 			uz = pose.m21();
 		}
-		net.veloclient.velo.client.cosmetics.aura.LimbEffects.draw(fx, left, (System.nanoTime() - LIMB_EPOCH) / 1e9f, swing, amount, rgb, half, ux, uy, uz, detail, mesh);
+		net.veloclient.velo.client.cosmetics.aura.LimbEffects.draw(fx, left, (net.veloclient.velo.devbuild.rewind.RewindExport.nanos() - LIMB_EPOCH) / 1e9f, swing, amount, rgb, half, ux, uy, uz, detail, mesh);
 		if (mesh.size == 0) {
 			return null;
 		}
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		// How long a slot must rest before it is handed out again: about three frames (the queue draws a slot's geometry in the frame
 		// that built it), measured from the gaps between the frames' limb calls - a flat 60 ms was 36 frames at 600 FPS, far more than
 		// the ring holds, so every limb of every frame got a fresh 18 KB array (64% of the render thread's allocation with a crowd).

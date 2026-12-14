@@ -33,6 +33,24 @@ class CosmeticsServiceTest {
 	}
 
 	@Test
+	void releasingAnItemTagsItNewForTwoWeeks() throws Exception {
+		String id = seedItemWithStatus("wings", CosmeticsService.STATUS_TESTING);
+		CosmeticsService.Item change = new CosmeticsService.Item();
+		change.id = id;
+		change.status = CosmeticsService.STATUS_RELEASED;
+		cosmetics.upsert(change, false);
+		Long until = cosmetics.item(id).newUntil;
+		assertNotNull(until);
+		assertTrue(Math.abs(until - System.currentTimeMillis() - CosmeticsService.NEW_FOR_MS) < 60_000);
+		assertTrue(cosmetics.catalog(Set.of(), false).items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow().isNew());
+		// releasing it again doesn't restart the clock; the owner can end it
+		change.newUntil = 0L;
+		cosmetics.upsert(change, false);
+		assertNull(cosmetics.item(id).newUntil);
+		assertFalse(cosmetics.catalog(Set.of(), false).items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow().isNew());
+	}
+
+	@Test
 	void seedKeepsOldPricesAndStatuses() throws Exception {
 		assertEquals(1234, cosmetics.item("wings_raven").price);
 		assertTrue(cosmetics.buyable("wings_raven"));

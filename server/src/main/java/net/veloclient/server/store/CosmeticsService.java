@@ -48,6 +48,8 @@ public final class CosmeticsService {
 	private static final Pattern COLLECTION_ID = Pattern.compile("[a-z0-9_-]{1,40}");
 	private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 	public static final int MAX_FILE_BYTES = 12 * 1024 * 1024;
+	/** How long a freshly released item carries the "NEW" tag. */
+	public static final long NEW_FOR_MS = 14L * 86_400_000L;
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -84,6 +86,8 @@ public final class CosmeticsService {
 		public com.google.gson.JsonElement model;
 		public Map<String, String> files;
 		public long addedAt;
+		/** Epoch millis: shown with a "NEW" tag until then. Set to {@link #NEW_FOR_MS} from now when an item is released. */
+		public Long newUntil;
 		/** Seed revision: when the bundled seed's revision is higher, the item's art (and text) is refreshed from it - owner-set price/status/window stay. */
 		public int rev;
 
@@ -419,7 +423,7 @@ public final class CosmeticsService {
 	/** What a client may see of an item: everything except the owner-only status details. */
 	public record ItemView(String id, String type, String name, String description, int price, String collection, String accent,
 			String style, Float scale, Float offsetY, Boolean glow, Map<String, String> files, boolean inStore, Long availableUntil, String status,
-			String unlock, String slot, com.google.gson.JsonElement model) {
+			String unlock, String slot, com.google.gson.JsonElement model, boolean isNew) {
 	}
 
 	public record CollectionView(String id, String name, String tag, String description) {
@@ -431,7 +435,8 @@ public final class CosmeticsService {
 	private static ItemView view(Item i, long now, boolean withStatus) {
 		boolean inStore = inStore(i, now);
 		return new ItemView(i.id, i.type, i.name, i.description, i.price, i.collection, i.accent, i.style, i.scale, i.offsetY, i.glow,
-				Map.copyOf(i.files), inStore, inStore ? i.availableUntil : null, withStatus ? i.status : null, i.unlock, i.slot, i.model);
+				Map.copyOf(i.files), inStore, inStore ? i.availableUntil : null, withStatus ? i.status : null, i.unlock, i.slot, i.model,
+				inStore && i.newUntil != null && i.newUntil > now);
 	}
 
 	/**
@@ -467,7 +472,7 @@ public final class CosmeticsService {
 		}
 		ItemView v = view(item, System.currentTimeMillis(), false);
 		return new ItemView(v.id(), v.type(), v.name(), v.description(), 0, v.collection(), v.accent(), v.style(), v.scale(), v.offsetY(), v.glow(),
-				v.files(), v.inStore(), null, null, v.unlock(), v.slot(), v.model());
+				v.files(), v.inStore(), null, null, v.unlock(), v.slot(), v.model(), false);
 	}
 
 	/** Released items in their window, for the old {@code /v1/store/catalog} price list. */
@@ -730,6 +735,9 @@ public final class CosmeticsService {
 			if (!STATUSES.contains(change.status)) {
 				throw new StoreService.StoreException(400, "status is released, testing or hidden");
 			}
+			if (STATUS_RELEASED.equals(change.status) && !STATUS_RELEASED.equals(item.status) && change.newUntil == null) {
+				item.newUntil = System.currentTimeMillis() + NEW_FOR_MS;
+			}
 			item.status = change.status;
 		}
 		if (change.name != null && !change.name.isBlank()) {
@@ -762,6 +770,9 @@ public final class CosmeticsService {
 		}
 		if (change.availableUntil != null) {
 			item.availableUntil = change.availableUntil <= 0 ? null : change.availableUntil;
+		}
+		if (change.newUntil != null) {
+			item.newUntil = change.newUntil <= 0 ? null : change.newUntil;
 		}
 		if (change.accent != null) {
 			if (!change.accent.matches("#[0-9a-fA-F]{6}")) {

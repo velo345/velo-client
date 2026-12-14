@@ -331,6 +331,11 @@ tasks.named<ProcessResources>("processClientResources") {
 		// GPU item/model meshes (26.2+) import the same 26.2-only includes: Velo 1.5.0 was black / text-less on 1.21.x
 		exclude("assets/velo-client/shaders/core/held_mesh*.vsh")
 		exclude("assets/velo-client/shaders/core/model_mesh*.vsh")
+		exclude("assets/velo-client/shaders/core/text_*mesh*.vsh")
+	}
+	// GPU text meshes' renderpearl shader: 26.3's jar only
+	if (sc.current.version != "26.3") {
+		exclude("assets/velo-client/shaders/core/text_mesh_rp.vsh")
 	}
 	// GPU entities (GpuModelMeshes) run on 26.2 and 26.3, each with its own vertex shader: no other jar ships one (an unused
 	// shader whose import is missing would fail the whole resource reload there)
@@ -402,6 +407,10 @@ tasks.named<ProcessResources>("processClientResources") {
 	}
 	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/particle_gpu_rp.vsh")
+	}
+	// GPU text (GpuTextMeshes) on 1.21.11: written against its text shaders, only its jar ships it
+	if (sc.current.version != "1.21.11") {
+		exclude("assets/velo-client/shaders/core/gpu_text_1211.vsh")
 	}
 	// GPU held items (GpuHeldMeshes): one vertex shader per renderer generation, each only in its own jar
 	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {

@@ -55,7 +55,25 @@ final class FrameGrabber {
 		}
 	}
 
-	private static void normalizeVulkanMod(ByteBuffer src, ByteBuffer dest, int w, int h, int bytes, boolean bgra) {
+	/** True where {@link #grab(Sink, int, boolean)} can hand the rows top-down (everything but the 1.21.1 glReadPixels path). */
+	static boolean canDeliverTopDown() {
+		//? if <1.21.5 {
+		/*return false;
+		*///?} else {
+		return true;
+		//?}
+	}
+
+	/** Top-down copy: the rows are written in reverse order while they are copied anyway, so ffmpeg needs no vflip. */
+	private static void copyFlipped(ByteBuffer src, ByteBuffer dest, int w, int h) {
+		int stride = w * 4;
+		int rows = Math.min(h, src.remaining() / stride);
+		for (int y = 0; y < rows; y++) {
+			dest.put((h - 1 - y) * stride, src, y * stride, stride);
+		}
+	}
+
+	private static void normalizeVulkanMod(ByteBuffer src, ByteBuffer dest, int w, int h, int bytes, boolean bgra, boolean topDown) {
 		int stride = w * 4;
 		int rows = Math.min(h, Math.min(bytes, src.remaining()) / stride);
 		java.nio.IntBuffer in = src.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
@@ -67,7 +85,7 @@ final class FrameGrabber {
 				int v = row[x];
 				row[x] = v & 0xFF00FF00 | (v >>> 16) & 0xFF | (v & 0xFF) << 16;
 			}
-			out.put((h - 1 - y) * w, row, 0, w);
+			out.put((topDown ? y : h - 1 - y) * w, row, 0, w);
 		}
 	}
 
@@ -174,6 +192,14 @@ final class FrameGrabber {
 	 * down (aspect kept, even size) - the sink gets the size it really has.
 	 */
 	static boolean grab(Sink sink, int maxHeight) {
+		return grab(sink, maxHeight, false);
+	}
+
+	/**
+	 * With {@code topDown} (and {@link #canDeliverTopDown()}) the sink gets the top row first instead of the bottom row
+	 * first, flipped for free inside the copy thread's bulk copy.
+	 */
+	static boolean grab(Sink sink, int maxHeight, boolean topDown) {
 		drainDone();
 		MinecraftClient client = MinecraftClient.getInstance();
 		//? if <1.21.5 {
@@ -301,7 +327,9 @@ final class FrameGrabber {
 					try {
 						dest.clear();
 						if (VULKANMOD) {
-							normalizeVulkanMod(src, dest, w, h, bytes, bgra);
+							normalizeVulkanMod(src, dest, w, h, bytes, bgra, topDown);
+						} else if (topDown) {
+							copyFlipped(src, dest, w, h);
 						} else {
 							dest.put(0, src, 0, Math.min(bytes, src.remaining()));
 						}

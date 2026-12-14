@@ -135,7 +135,7 @@ public final class EmoteEffects {
 				it.remove();
 			}
 		}
-		EMITTERS.values().removeIf(em -> em.idle() && System.nanoTime() - em.lastNanos() > 2_000_000_000L);
+		EMITTERS.values().removeIf(em -> em.idle() && net.veloclient.velo.devbuild.rewind.RewindExport.nanos() - em.lastNanos() > 2_000_000_000L);
 		previewTick();
 	}
 
