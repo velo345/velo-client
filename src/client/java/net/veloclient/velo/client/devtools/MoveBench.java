@@ -144,6 +144,11 @@ public final class MoveBench {
 			if (totalCount < total.length) {
 				total[totalCount++] = dt;
 			}
+			// A/B inside one run: frames are filed under the state a mixin set (after a 25 s warm-up)
+			if (abState >= 0 && totalCount > 40000) {
+				abTime[abState] += dt;
+				abFrames[abState]++;
+			}
 		}
 		lastFrame = now;
 		if (now - windowStart >= 10_000_000_000L) {
@@ -153,10 +158,19 @@ public final class MoveBench {
 		}
 	}
 
+	public static volatile int abState = -1;
+	private static final long[] abTime = new long[2];
+	private static final long[] abFrames = new long[2];
+
 	/** Logs the run's total; called when the profile run exits. */
 	public static void finish() {
 		if ((moving || recording) && totalCount > 0) {
 			net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench TOTAL: " + stats(total, totalCount));
+			for (int i = 0; i < 2; i++) {
+				if (abFrames[i] > 0) {
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench A/B state {}: avg {} FPS over {} frames", i, Math.round(abFrames[i] * 1e9 / abTime[i]), abFrames[i]);
+				}
+			}
 		}
 	}
 

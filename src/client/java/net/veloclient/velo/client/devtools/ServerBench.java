@@ -5,7 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 /**
  * Dev-only ({@code -Dvelo.benchCommand=spawn}): profiling on a real server. Ten seconds after joining it sends that
  * command once (e.g. {@code /spawn}), ten seconds later MoveBench starts logging frame stats and the camera turns slowly
- * on the spot (30 degrees a second, no movement) so the whole spawn passes through view. Nothing else is sent.
+ * while walking a fixed 12 s loop forward / right / back / left (30 degrees a second) so the whole spawn passes through view. Nothing else is sent.
  */
 public final class ServerBench {
 
@@ -39,6 +39,12 @@ public final class ServerBench {
 			}
 			if (ticks > 460) {
 				player.setYRot(player.getYRot() + 1.5f);
+				// walk a fixed 12 s loop (forward, right, back, left - ends where it began) so the view really moves through the spawn
+				int phase = (ticks - 460) % 240;
+				client.options.keyUp.setDown(phase < 60);
+				client.options.keyRight.setDown(phase >= 60 && phase < 90);
+				client.options.keyDown.setDown(phase >= 90 && phase < 150);
+				client.options.keyLeft.setDown(phase >= 150 && phase < 180);
 			}
 			// a picture every 3 s while turning (the same angles every run: the teleport sets the view) - to compare runs
 			if (ticks > 460 && (ticks - 460) % 60 == 0 && ticks <= 460 + 60 * 8) {
