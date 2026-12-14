@@ -16,11 +16,12 @@ pub struct Level {
 impl Texture {
     /// `pixels` are straight (non-premultiplied) `0xAARRGGBB` like `Image.getPixelReader().getArgb`.
     pub fn from_argb(w: usize, h: usize, pixels: &[u32]) -> Arc<Texture> {
-        // an image with no size (a model whose texture has not loaded yet) or fewer pixels than it says: one transparent
-        // pixel - the mip chain below divides by the size and panicked on 0 (BUG-181, BUG-184)
+        // an image that failed to decode (or a cosmetic file cut short) arrives as 0 wide or 0 high: the mip taps
+        // below would clamp into an empty level and panic, so it becomes one transparent pixel instead
         if w == 0 || h == 0 || pixels.len() < w * h {
-            return Arc::new(Texture { levels: vec![Level { w: 1, h: 1, px: vec![[0, 0, 0, 0]] }] });
+            return Arc::new(Texture { levels: vec![Level { w: 1, h: 1, px: vec![[0; 4]] }] });
         }
+        let pixels = &pixels[..w * h];
         let px: Vec<[u8; 4]> = pixels
             .iter()
             .map(|&p| {
@@ -111,5 +112,20 @@ fn floor(x: f64) -> f64 {
         t - 1.0
     } else {
         t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Texture;
+
+    #[test]
+    fn empty_or_short_images_do_not_panic() {
+        for (w, h, n) in [(0, 16, 0), (16, 0, 0), (0, 0, 0), (4, 4, 3)] {
+            let t = Texture::from_argb(w, h, &vec![0xFFFF_FFFFu32; n]);
+            assert_eq!((t.width(), t.height()), (1, 1));
+        }
+        let t = Texture::from_argb(1, 7, &[0xFF00_0000; 7]);
+        assert_eq!(t.levels.last().map(|l| (l.w, l.h)), Some((1, 1)));
     }
 }
