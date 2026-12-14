@@ -15,7 +15,7 @@ public abstract class GlyphBakeMixin extends net.minecraft.client.renderer.featu
 	@org.spongepowered.asm.mixin.injection.ModifyVariable(method = "buildGroup", at = @At("HEAD"), argsOnly = true)
 	private java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> velo$textLod(
 			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits) {
-		boolean off = !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo || Boolean.getBoolean("velo.noTextLod")
+		boolean off = !net.veloclient.velo.client.modules.performance.SizeLodModule.textOn() || Boolean.getBoolean("velo.noTextLod")
 				|| (Boolean.getBoolean("velo.lodAlternate") && (System.currentTimeMillis() / 7000) % 2 == 0);
 		if (Boolean.getBoolean("velo.lodAlternate") && !Boolean.getBoolean("velo.noTextLod")) {
 			net.veloclient.velo.client.devtools.MoveBench.abState = off ? 0 : 1;
@@ -66,7 +66,7 @@ public abstract class GlyphBakeMixin extends net.minecraft.client.renderer.featu
 	@org.spongepowered.asm.mixin.injection.ModifyVariable(method = "buildGroup", at = @At("HEAD"), argsOnly = true)
 	private java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> velo$textLod(
 			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits) {
-		boolean off = !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo || Boolean.getBoolean("velo.noTextLod")
+		boolean off = !net.veloclient.velo.client.modules.performance.SizeLodModule.textOn() || Boolean.getBoolean("velo.noTextLod")
 				|| (Boolean.getBoolean("velo.lodAlternate") && (System.currentTimeMillis() / 7000) % 2 == 0);
 		if (Boolean.getBoolean("velo.lodAlternate") && !Boolean.getBoolean("velo.noTextLod")) {
 			net.veloclient.velo.client.devtools.MoveBench.abState = off ? 0 : 1;

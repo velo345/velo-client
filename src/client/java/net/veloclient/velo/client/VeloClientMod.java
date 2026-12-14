@@ -551,6 +551,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new RenderCullingModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.ShaderCacheModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.EntityDetailModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.SizeLodModule());
 		ModuleRegistry.register(new MotionBlurModule());
 		if (net.veloclient.velo.client.modules.rendering.SkyboxModule.supported()) {
 			ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.SkyboxModule());

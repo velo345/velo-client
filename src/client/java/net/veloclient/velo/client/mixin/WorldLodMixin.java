@@ -31,7 +31,7 @@ public abstract class WorldLodMixin {
 	private void velo$textLod(net.minecraft.client.util.math.MatrixStack matrices, float x, float y, net.minecraft.text.OrderedText text,
 			boolean shadow, net.minecraft.client.font.TextRenderer.TextLayerType layer, int light, int color, int background, int outline,
 			CallbackInfo ci) {
-		if (net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo && !Boolean.getBoolean("velo.noTextLod")
+		if (net.veloclient.velo.client.modules.performance.SizeLodModule.textOn() && !Boolean.getBoolean("velo.noTextLod")
 				&& velo$lineHeightPx(matrices) < 3.5) {
 			ci.cancel();
 		}
@@ -39,7 +39,7 @@ public abstract class WorldLodMixin {
 
 	@ModifyVariable(method = "submitText", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
 	private boolean velo$noShadow(boolean shadow, net.minecraft.client.util.math.MatrixStack matrices) {
-		return shadow && !(net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+		return shadow && !(net.veloclient.velo.client.modules.performance.SizeLodModule.textOn()
 				&& !Boolean.getBoolean("velo.noTextLod") && velo$lineHeightPx(matrices) < 8.0);
 	}
 }
