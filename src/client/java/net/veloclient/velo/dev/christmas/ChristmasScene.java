@@ -36,6 +36,7 @@ final class ChristmasScene {
 	private static volatile Map<Object, Integer> kinds = new IdentityHashMap<>();
 	private static boolean lastSnow, lastGifts;
 	private static int lastRadius;
+	private static long lastFrame;
 
 	/** The model a named armor stand becomes (0 = none); read by the hide mixin on every entity check. */
 	static int kindOf(Object entity) {
@@ -111,7 +112,15 @@ final class ChristmasScene {
 				if (dx * dx + dz * dz > 96 * 96) {
 					continue;
 				}
-				Matrix4f base = new Matrix4f().translate((float) dx, (float) dy, (float) dz)
+				// the fake snow layer lies on the ground: stand on it, sunk in a little (the pot and the feet bed into it)
+				float lift = 0;
+				if (snap != null && m.snow) {
+					int sx = (int) Math.floor(p[0]), sz = (int) Math.floor(p[2]);
+					if (snap.inside(sx, sz) && snap.snow[snap.index(sx, sz)]) {
+						lift = SNOW_HEIGHT - 0.07f;
+					}
+				}
+				Matrix4f base = new Matrix4f().translate((float) dx, (float) dy + lift, (float) dz)
 						.rotateY((float) Math.toRadians(-ChristmasWorld.yaw(s.entity())));
 				int light = ChristmasWorld.light(p[0], p[1] + 1, p[2]);
 				int seed = s.entity().hashCode();
@@ -124,6 +133,11 @@ final class ChristmasScene {
 				}
 			}
 		}
+		if (m.gifts && snap != null) {
+			float dt = Math.min(0.1f, (now - lastFrame) / 1e9f);
+			presents(snap, cam, dt);
+		}
+		lastFrame = now;
 		if (m.snowfall && snap != null) {
 			flakes(m, snap, cam, t);
 		}
@@ -157,11 +171,26 @@ final class ChristmasScene {
 				}
 			}
 		}
-		if (m.gifts) {
-			for (int[] c : s.chests) {
-				gift(ground, id, c[0] - s.cx, c[1], c[2] - s.cz, c[3], c[0] * 31 + c[1] * 17 + c[2] * 7);
-			}
+	}
+
+	private static final java.util.HashMap<Long, float[]> lids = new java.util.HashMap<>();
+
+	/** Present chests, per frame: the body is still, the lid swings open on the chest's own hinge. */
+	private static void presents(ChristmasWorld.Snapshot s, double[] cam, float dt) {
+		java.util.HashSet<Long> seen = new java.util.HashSet<>();
+		for (int[] c : s.chests) {
+			long key = ((long) c[0] & 0x3FFFFFF) << 38 | ((long) c[2] & 0x3FFFFFF) << 12 | (c[1] & 0xFFF);
+			seen.add(key);
+			float[] st = lids.computeIfAbsent(key, k -> new float[] {0f, ChristmasWorld.chestYaw(c[0], c[1], c[2])});
+			float target = ChristmasWorld.lid(c[0], c[1], c[2]);
+			float d = target - st[0];
+			st[0] += Math.abs(d) < 0.001f ? d : Math.signum(d) * Math.min(Math.abs(d), dt * 3.2f);
+			float ox = (float) (c[0] + 0.5 - cam[0]), oy = (float) (c[1] - cam[1]), oz = (float) (c[2] + 0.5 - cam[2]);
+			// local front is +z (the stand convention), the hinge is on the back edge
+			Matrix4f base = new Matrix4f().translate(ox, oy, oz).rotateY((float) Math.toRadians(-st[1]));
+			gift(base, st[0], c[3], c[0] * 31 + c[1] * 17 + c[2] * 7);
 		}
+		lids.keySet().retainAll(seen);
 	}
 
 	private static boolean side(ChristmasWorld.Snapshot s, int x, int z, int y) {
@@ -172,19 +201,33 @@ final class ChristmasScene {
 		return s.snow[i] && s.top[i] + 1 == y;
 	}
 
-	/** A chest wrapped as a present: paper, a ribbon over it both ways and a bow. */
-	private static void gift(ChristmasGeo g, Matrix4f id, float x, float y, float z, int light, int seed) {
+	/** A chest wrapped as a present: paper over the whole chest (bigger than it, so it never shows through), ribbon, bow and a lid that opens. */
+	private static void gift(Matrix4f base, float open, int light, int seed) {
+		ChristmasGeo g = lit;
 		int[] papers = {ChristmasGeo.RED, ChristmasGeo.BLUE, ChristmasGeo.GREEN2, ChristmasGeo.PURPLE};
 		int[] ribbons = {ChristmasGeo.GOLD, ChristmasGeo.SILVER, ChristmasGeo.WHITE, ChristmasGeo.GOLD};
 		int k = Math.floorMod(seed, papers.length);
 		int paper = papers[k], ribbon = ribbons[k];
-		float e = 0.004f;
-		g.box(id, x + 0.0625f - e, y - e, z + 0.0625f - e, x + 0.9375f + e, y + 0.875f + e, z + 0.9375f + e, paper, light);
-		float a = 0.4f, b = 0.6f;
-		g.box(id, x + a, y - 2 * e, z + 0.0625f - 2 * e, x + b, y + 0.875f + 2 * e, z + 0.9375f + 2 * e, ribbon, light);
-		g.box(id, x + 0.0625f - 3 * e, y - 3 * e, z + a, x + 0.9375f + 3 * e, y + 0.875f + 3 * e, z + b, ribbon, light);
-		// bow: two loops and a knot
-		Matrix4f bow = new Matrix4f().translate(x + 0.5f, y + 0.875f, z + 0.5f).rotateY((float) Math.toRadians(seed % 4 * 22));
+		float m = 0.03f;                    // margin over the real chest (inset 1/16)
+		float lo = -0.5f + 0.0625f - m, hi = 0.5f - 0.0625f + m;
+		float split = 0.5625f;              // the chest lid hinge height
+		// body
+		g.box(base, lo, -0.002f, lo, hi, split, hi, paper, light);
+		g.box(base, -0.1f, -0.004f, lo - 0.006f, 0.1f, split + 0.002f, hi + 0.006f, ribbon, light);
+		g.box(base, lo - 0.006f, -0.004f, -0.1f, hi + 0.006f, split + 0.002f, 0.1f, ribbon, light);
+		// when open: a dark inside and a gift glow
+		float eased = 1 - (1 - open) * (1 - open) * (1 - open);
+		if (eased > 0.02f) {
+			g.box(base, lo + 0.05f, split - 0.01f, lo + 0.05f, hi - 0.05f, split + 0.004f, hi - 0.05f, ChristmasGeo.GOLD, 0xF000F0);
+		}
+		// lid hangs from the back edge and swings up to ~110 degrees
+		float hz = lo;
+		Matrix4f lid = new Matrix4f(base).translate(0, split, hz).rotateX(-eased * 1.9f).translate(0, -split, -hz);
+		float top = 0.875f + m;
+		g.box(lid, lo - 0.004f, split - 0.004f, lo - 0.004f, hi + 0.004f, top, hi + 0.004f, paper, light);
+		g.box(lid, -0.1f, split - 0.006f, lo - 0.01f, 0.1f, top + 0.004f, hi + 0.01f, ribbon, light);
+		g.box(lid, lo - 0.01f, split - 0.006f, -0.1f, hi + 0.01f, top + 0.004f, 0.1f, ribbon, light);
+		Matrix4f bow = new Matrix4f(lid).translate(0, top, 0).rotateY((float) Math.toRadians(seed % 4 * 22));
 		g.box(bow, -0.2f, 0, -0.04f, -0.03f, 0.16f, 0.04f, ribbon, light);
 		g.box(bow, 0.03f, 0, -0.04f, 0.2f, 0.16f, 0.04f, ribbon, light);
 		g.box(bow, -0.05f, 0, -0.05f, 0.05f, 0.1f, 0.05f, ribbon, light);
@@ -197,30 +240,33 @@ final class ChristmasScene {
 		double yaw = Math.toRadians(rot[0]);
 		float rx = (float) -Math.cos(yaw), rz = (float) -Math.sin(yaw);
 		float nx = (float) Math.sin(yaw), nz = (float) -Math.cos(yaw);   // towards the camera
-		int count = (int) (m.density * 22);
-		float span = Math.min(m.radius, 20);
-		float height = 22;
+		// like the snow of a snowy biome: thin streaks falling slanted, all the way out to the snow distance
+		float span = Math.max(12, m.radius);
+		int count = (int) Math.min(9000, m.density * 4.0 * span * span / 24f);
+		float height = 28;
+		float slantX = 0.35f, slantZ = 0.12f;
 		for (int i = 0; i < count; i++) {
 			int h = i * 0x9E3779B1;
 			float fx = ((h >>> 3 & 0x3FF) / 1023f * 2 - 1) * span;
 			float fz = ((h >>> 13 & 0x3FF) / 1023f * 2 - 1) * span;
 			float phase = (h >>> 23 & 0x1FF) / 511f;
-			float speed = 1.1f + (h & 7) * 0.12f;
+			float speed = 3.0f + (h & 7) * 0.22f;
 			float fall = (t * speed / height + phase) % 1f;
-			float y = (float) cam[1] + 14 - fall * height;
-			float wx = fx + (float) Math.sin(t * 0.7 + phase * 40) * 0.6f;
-			float wz = fz + (float) Math.cos(t * 0.5 + phase * 31) * 0.6f;
+			float dropped = fall * height;
+			float y = (float) cam[1] + 16 - dropped;
+			float wx = fx + (float) Math.sin(t * 0.6 + phase * 40) * 0.5f - dropped * slantX * 0.25f;
+			float wz = fz + (float) Math.cos(t * 0.45 + phase * 31) * 0.5f - dropped * slantZ * 0.25f;
 			int bx = (int) Math.floor(cam[0] + wx), bz = (int) Math.floor(cam[2] + wz);
 			if (!s.inside(bx, bz)) {
 				continue;
 			}
 			int idx = s.index(bx, bz);
-			if (s.top[idx] == Integer.MIN_VALUE || y < s.top[idx] + 1.2f) {
+			if (s.top[idx] == Integer.MIN_VALUE || y < s.top[idx] + 1.1f) {
 				continue;
 			}
 			int light = s.snow[idx] ? s.light[idx] : 0xF000F0;
-			float size = 0.05f + (h >>> 5 & 3) * 0.02f;
-			lit.billboard(wx, y - (float) cam[1], wz, size, rx, rz, nx, nz, ChristmasGeo.WHITE, light);
+			float w = 0.028f + (h >>> 5 & 3) * 0.008f;
+			lit.billboardTall(wx, y - (float) cam[1], wz, w, 0.14f + (h >>> 8 & 3) * 0.03f, rx, rz, nx, nz, ChristmasGeo.WHITE, light);
 		}
 	}
 
@@ -242,6 +288,12 @@ final class ChristmasScene {
 		present(g, base, -0.55f, -0.35f, 0.34f, 0.26f, ChristmasGeo.PURPLE, ChristmasGeo.GOLD, t, 2, light);
 		present(g, base, -0.2f, 0.58f, 0.22f, 0.19f, ChristmasGeo.GREEN, ChristmasGeo.RED, t, 3, light);
 		present(g, base, -0.78f, 0.15f, 0.2f, 0.18f, ChristmasGeo.ORANGE, ChristmasGeo.WHITE, t, 4, light);
+		present(g, base, 1.05f, 0.35f, 0.25f, 0.22f, ChristmasGeo.GREEN, ChristmasGeo.GOLD, t, 5, light);
+		present(g, base, 0.2f, -0.82f, 0.3f, 0.24f, ChristmasGeo.RED, ChristmasGeo.SILVER, t, 6, light);
+		present(g, base, -1.0f, -0.55f, 0.22f, 0.2f, ChristmasGeo.BLUE, ChristmasGeo.GOLD, t, 7, light);
+		present(g, base, 0.85f, 0.75f, 0.2f, 0.17f, ChristmasGeo.PURPLE, ChristmasGeo.WHITE, t, 8, light);
+		// a mound of snow round the foot
+		g.box(base, -0.55f, -0.02f, -0.55f, 0.55f, 0.1f, 0.55f, ChristmasGeo.SNOW, light);
 		float topY = 0;
 		for (int i = 0; i < tiers; i++) {
 			float k = i / (float) (tiers - 1);

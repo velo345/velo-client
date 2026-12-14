@@ -108,4 +108,13 @@ final class ChristmasGeo {
 		put(x + ax, y + half, z + az, u, v, nx, 0, nz, light);
 		put(x - ax, y + half, z - az, u, v, nx, 0, nz, light);
 	}
+
+	void billboardTall(float x, float y, float z, float halfW, float halfH, float rx, float rz, float nx, float nz, int cell, int light) {
+		float ax = rx * halfW, az = rz * halfW;
+		float u = cellU(cell), v = cellV(cell);
+		put(x - ax, y - halfH, z - az, u, v, nx, 0, nz, light);
+		put(x + ax, y - halfH, z + az, u, v, nx, 0, nz, light);
+		put(x + ax, y + halfH, z + az, u, v, nx, 0, nz, light);
+		put(x - ax, y + halfH, z - az, u, v, nx, 0, nz, light);
+	}
 }

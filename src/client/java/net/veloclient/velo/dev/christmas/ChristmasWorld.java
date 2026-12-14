@@ -117,6 +117,28 @@ final class ChristmasWorld {
 		return entity instanceof net.minecraft.entity.Entity e && e.getType() == net.minecraft.entity.EntityType.ARMOR_STAND;
 	}
 
+	/** Lid openness 0..1 of the chest at the position (the game's own animation). */
+	static float lid(int x, int yy, int z) {
+		var world = net.minecraft.client.MinecraftClient.getInstance().world;
+		if (world != null && world.getBlockEntity(new net.minecraft.util.math.BlockPos(x, yy, z)) instanceof net.minecraft.block.entity.ChestBlockEntity c) {
+			return c.getAnimationProgress(1f);
+		}
+		return 0f;
+	}
+
+	/** Facing of the chest as a yaw (south = 0). */
+	static float chestYaw(int x, int yy, int z) {
+		var world = net.minecraft.client.MinecraftClient.getInstance().world;
+		if (world != null) {
+			var st = world.getBlockState(new net.minecraft.util.math.BlockPos(x, yy, z));
+			if (st.contains(net.minecraft.block.ChestBlock.FACING)) {
+				var d = st.get(net.minecraft.block.ChestBlock.FACING);
+				return (float) Math.toDegrees(Math.atan2(-d.getOffsetX(), d.getOffsetZ()));
+			}
+		}
+		return 180f;
+	}
+
 	static String customName(Object entity) {
 		var name = ((net.minecraft.entity.Entity) entity).getCustomName();
 		return name == null ? null : name.getString();
@@ -218,6 +240,27 @@ final class ChristmasWorld {
 	static String customName(Object entity) {
 		var name = ((net.minecraft.world.entity.Entity) entity).getCustomName();
 		return name == null ? null : name.getString();
+	}
+
+	// lid openness 0..1 of the chest at the position (the game's own animation)
+	static float lid(int x, int yy, int z) {
+		var level = net.minecraft.client.Minecraft.getInstance().level;
+		if (level != null && level.getBlockEntity(new net.minecraft.core.BlockPos(x, yy, z)) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity c) {
+			return c.getOpenNess(1f);
+		}
+		return 0f;
+	}
+
+	// facing of the chest as a yaw (south = 0)
+	static float chestYaw(int x, int yy, int z) {
+		var level = net.minecraft.client.Minecraft.getInstance().level;
+		if (level != null) {
+			var st = level.getBlockState(new net.minecraft.core.BlockPos(x, yy, z));
+			if (st.hasProperty(net.minecraft.world.level.block.ChestBlock.FACING)) {
+				return st.getValue(net.minecraft.world.level.block.ChestBlock.FACING).toYRot();
+			}
+		}
+		return 180f;
 	}
 
 	//? if <26.2 {
