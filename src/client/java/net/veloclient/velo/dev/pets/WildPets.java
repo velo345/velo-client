@@ -22,7 +22,7 @@ final class WildPets implements PetsSettings {
 
 	private static final double RANGE = 48;
 	private static final double FAR = 24;
-	private static final int MAX_DRAWN = 6;
+	private static final int MAX_DRAWN = 10;
 	/** A little bigger than a follower pet, so they read from across the area. */
 	private static final float SIZE = 1.3f;
 	private static final WildPets SETTINGS = new WildPets();
@@ -230,7 +230,7 @@ final class WildPets implements PetsSettings {
 			a.pause -= dt;
 			a.nextTrick -= dt;
 			if (a.nextTrick <= 0) {
-				a.brain.act("trick");
+				trick(a);
 				a.nextTrick = 15 + a.rng.nextFloat() * 35;
 				a.pause = Math.max(a.pause, 3.5f);
 			}
@@ -266,9 +266,27 @@ final class WildPets implements PetsSettings {
 		a.brain.update(dt, a.ox, a.oy, a.oz, a.yaw, a.yaw, SIZE, ground, SETTINGS, 0f);
 	}
 
-	/** Right-click on a wild pet: it does its trick. Client tick. */
+	/** Its trick, played where it stands: the invisible owner moves so the scene's start lines up with the pet. */
+	private static void trick(Agent a) {
+		double[] at = a.brain.position();
+		double[] off = a.brain.trickOffset(a.yaw, SIZE);
+		if (at != null && off != null && !a.brain.inScene()) {
+			a.ox = at[0] - off[0];
+			a.oz = at[2] - off[2];
+			if (!"walk".equals(a.h.mode())) {
+				a.oy = at[1] - off[1];
+			}
+			a.tx = a.ox;
+			a.ty = a.oy;
+			a.tz = a.oz;
+			a.brain.ownerJumped();
+		}
+		a.brain.act("trick");
+	}
+
+	/** Left- or right-click on a wild pet: it does its trick. Client tick. */
 	static void tick() {
-		boolean down = useDown();
+		boolean down = useDown() || attackDown();
 		boolean pressed = down && !useWasDown;
 		useWasDown = down;
 		if (!pressed || drawn.isEmpty()) {
@@ -306,9 +324,17 @@ final class WildPets implements PetsSettings {
 		if (best != null && best.cooldown <= 0) {
 			best.cooldown = 3;
 			best.pause = Math.max(best.pause, 4);
-			best.brain.act("trick");
+			trick(best);
 			PvpCompat.playUiSound("minecraft:entity.allay.item_given", 0.9f + best.rng.nextFloat() * 0.4f, 0.6f);
 		}
+	}
+
+	private static boolean attackDown() {
+		//? if <26.1 {
+		return net.minecraft.client.MinecraftClient.getInstance().options.attackKey.isPressed();
+		//?} else {
+		/*return net.minecraft.client.Minecraft.getInstance().options.keyAttack.isDown();
+		*///?}
 	}
 
 	private static boolean useDown() {
