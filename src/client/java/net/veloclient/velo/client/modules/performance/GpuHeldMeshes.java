@@ -1412,7 +1412,7 @@ public final class GpuHeldMeshes {
 		}
 		if (INDEX_UPLOAD.changed()) {
 			INDEX_UPLOAD.fill(indexBytes, written);
-			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(indexBuffer.slice(0, written * 4L), indexBytes);
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(indexBuffer.slice(0, (int) (written * 4L)), indexBytes);
 		}
 		INDEX_UPLOAD.done();
 	}

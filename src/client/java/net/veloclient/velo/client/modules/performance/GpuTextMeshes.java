@@ -986,7 +986,7 @@ public final class GpuTextMeshes {
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
 	}
-	*///?} else if >=26.3 {
+	*///?} else if >=26.3 && <26.4 {
 	/*// (Content.Tex\u0074 is the Text content record - spelled so the build's Yarn->Mojmap "Text" rename leaves it alone.)
 	// 26.3 (renderpearl): name tags are text submits here too, so one path covers holograms and names. Blocks are taken
 	// while vanilla prepares the frame, their uniforms written when it is done preparing (no pass may be open for that),
@@ -1788,6 +1788,50 @@ public final class GpuTextMeshes {
 			failed = true;
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
+	}
+	*///?} else if >=26.4 {
+	/*// 26.4: the text mesh draw is not ported (pipelines compile per subpass there) - everything stays on vanilla's path
+	public static void beginPrepare(Object context) {
+	}
+
+	public static java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> take(net.minecraft.client.gui.Font font,
+			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits) {
+		return submits;
+	}
+
+	public static boolean frozenUsable() {
+		return false;
+	}
+
+	public static Object line(net.minecraft.util.FormattedCharSequence string, float x, float y, int color, boolean shadow,
+			net.minecraft.client.gui.Font.DisplayMode mode, int light, int background) {
+		return null;
+	}
+
+	public static Object resolve(Object[] lineObjects, Object bgObject, float[] bg, int bgColor, int bgLight) {
+		return null;
+	}
+
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+		return false;
+	}
+
+	public static void newFrozenFrame() {
+	}
+
+	public static void drawFrozenInto(Object storage, Object pass) {
+	}
+
+	public static void endPrepare(Object context, Object storage) {
+	}
+
+	public static void draw(Object context, Object stage, Object pass, int index) {
+	}
+
+	public static void finish(Object context) {
+	}
+
+	public static void clear() {
 	}
 	*///?} else if >=1.21.11 && <26.1 {
 	// 1.21.11 (Yarn): text commands are written by TextCommandRenderer into the entity buffers every frame. A block - the
