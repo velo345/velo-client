@@ -326,6 +326,10 @@ tasks.named<ProcessResources>("processClientResources") {
 			filter { line: String -> if (line.trim().trimEnd(',') in off) null else line }
 		}
 	}
+	// the first-person held item outline (1.21.9+ GPU held meshes) imports dynamictransforms.glsl, which 1.21.5 and older lack
+	if (sc.current.parsed < "1.21.5") {
+		exclude("assets/velo-client/shaders/core/held_outline.vsh")
+	}
 	if (sc.current.parsed < "26.2") {
 		exclude("assets/velo-client/shaders/core/cosmetic*.vsh")
 		// GPU item/model meshes (26.2+) import the same 26.2-only includes: Velo 1.5.0 was black / text-less on 1.21.x
