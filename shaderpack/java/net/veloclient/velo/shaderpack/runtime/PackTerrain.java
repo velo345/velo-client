@@ -342,8 +342,15 @@ final class PackTerrain implements ShaderPackTerrain.Hook {
 		int[] outs = tp.drawBuffers();
 		for (int i = 0; i < outs.length; i++) {
 			GpuFormat format = outs[i] == 0 ? GpuFormat.RGBA8_UNORM : renderer.bufferFormat(outs[i]);
-			b.withColorTargetState(i, k.translucent ? new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), format, ColorTargetState.WRITE_ALL)
-					: new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_ALL));
+			Optional<BlendFunction> blend = k.translucent ? Optional.of(BlendFunction.TRANSLUCENT) : Optional.empty();
+			Optional<BlendFunction> packBlend = PackBlend.override(pack, tp.name(), outs[i]);
+			if (packBlend != null) {
+				blend = packBlend;
+			}
+			if (PackFormats.isInteger(format)) {
+				blend = Optional.empty();
+			}
+			b.withColorTargetState(i, new ColorTargetState(blend, format, ColorTargetState.WRITE_ALL));
 		}
 		int size = Math.max(16, Std140.roundUp(tp.uniformBlockSize(), 16));
 		k.ubo = new MappableRingBuffer(() -> "Velo shader pack terrain " + name, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, size);
