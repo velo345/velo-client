@@ -177,6 +177,17 @@ final class CreatorService {
 		try {
 			String base = c.channel().replaceAll("/+$", "").replaceAll("/(videos|featured|shorts|streams)$", "");
 			JsonObject o = runJson(List.of("--flat-playlist", "-J", "--playlist-end", "4", base + "/videos"));
+			// yt-dlp sometimes leaves the follower count out; ask again a couple of times before giving up
+			for (int attempt = 0; attempt < 3 && num(o, "channel_follower_count") <= 0; attempt++) {
+				try {
+					JsonObject again = runJson(List.of("--flat-playlist", "-J", "--playlist-end", "4", base + "/videos"));
+					if (num(again, "channel_follower_count") > 0 || o.has("entries") == false) {
+						o = again;
+					}
+				} catch (Exception ignored) {
+					break;
+				}
+			}
 			Path dir = artDir.resolve(c.id());
 			Files.createDirectories(dir);
 			String avatarUrl = null;
@@ -219,7 +230,11 @@ final class CreatorService {
 				}
 			}
 			String name = str(o, "channel", str(o, "uploader", c.id()));
-			live.put(c.id(), new Live(name, num(o, "channel_follower_count"), hasAvatar || before != null && before.hasAvatar(),
+			long subs = num(o, "channel_follower_count");
+			if (subs <= 0 && before != null) {
+				subs = before.subscribers(); // a missing count must not wipe the last good one
+			}
+			live.put(c.id(), new Live(name, subs, hasAvatar || before != null && before.hasAvatar(),
 					hasBanner || before != null && before.hasBanner(), videos.isEmpty() && before != null ? before.videos() : videos,
 					System.currentTimeMillis(), null));
 		} catch (Exception e) {
