@@ -71,3 +71,10 @@
 .creator-subs b { font: 700 22px Archivo, var(--display); font-stretch: 125%; color: #fff; margin-right: 2px; }
 .creator-cta { margin-top: 0; }
 .creator-cta .cr-btn { min-height: 52px; padding: 0 26px; font-size: 16px; border-radius: 999px; }
+
+.cr-tt { display: grid; gap: 16px; }
+.cr-tt-card { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 24px; border: 1px solid var(--p-line); border-radius: 6px; background: #101012; }
+.cr-tt-av { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #1b1b1f; border: 1px solid var(--p-line-2); font-weight: 800; font-size: 22px; color: #f2f1ee; }
+.cr-tt-who { flex: 1 1 160px; min-width: 0; }
+.cr-tt-who h3 { margin: 0; font-size: 20px; font-weight: 800; }
+.cr-tt-who span { color: var(--p-soft); font-size: 14px; }
