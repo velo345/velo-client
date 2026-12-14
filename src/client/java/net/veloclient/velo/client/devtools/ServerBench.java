@@ -39,6 +39,16 @@ public final class ServerBench {
 			}
 			if (ticks > 460) {
 				player.setYRot(player.getYRot() + 1.5f);
+				// -Dvelo.benchInventory=true: the inventory screen is open for the odd 10 s slots (A/B state 1), closed for the even ones
+				if (Boolean.getBoolean("velo.benchInventory")) {
+					boolean open = ((ticks - 460) / 200) % 2 == 1;
+					if (open && client.gui.screen() == null) {
+						client.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(player));
+					} else if (!open && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) {
+						client.setScreen(null);
+					}
+					MoveBench.abState = open ? 1 : 0;
+				}
 				// walk a fixed 12 s loop (forward, right, back, left - ends where it began) so the view really moves through the spawn
 				int phase = (ticks - 460) % 240;
 				client.options.keyUp.setDown(phase < 60);

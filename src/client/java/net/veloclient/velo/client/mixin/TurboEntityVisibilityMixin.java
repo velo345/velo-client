@@ -165,7 +165,9 @@ public abstract class TurboEntityVisibilityMixin {
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
 			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick,
 			Operation<Boolean> original) {
-		velo$px(entity, camX, camY, camZ);
+		if (net.veloclient.velo.client.modules.performance.PixelStats.ON) {
+			velo$px(entity, camX, camY, camZ);
+		}
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -265,7 +267,9 @@ public abstract class TurboEntityVisibilityMixin {
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
 			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
-		velo$px(entity, camX, camY, camZ);
+		if (net.veloclient.velo.client.modules.performance.PixelStats.ON) {
+			velo$px(entity, camX, camY, camZ);
+		}
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {
@@ -367,7 +371,9 @@ public abstract class TurboEntityVisibilityMixin {
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
 			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
-		velo$px(entity, camX, camY, camZ);
+		if (net.veloclient.velo.client.modules.performance.PixelStats.ON) {
+			velo$px(entity, camX, camY, camZ);
+		}
 		if ((entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb)
 				&& AntiFarmLagModule.itemFarm()) {
 			if (AntiFarmLagModule.itemPassReused() && entity instanceof EntityVisCache reuse) {

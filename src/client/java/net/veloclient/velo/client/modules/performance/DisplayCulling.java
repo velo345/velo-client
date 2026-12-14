@@ -113,6 +113,9 @@ public final class DisplayCulling {
 	}
 	//?} else if >=26.1 {
 	/*private static final org.joml.Vector3f CORNER = new org.joml.Vector3f();
+	private static final Object[] RADIUS_KEY = new Object[1024];
+	private static final float[] RADIUS_TEXT = new float[1024];
+	private static final float[] RADIUS_VAL = new float[1024];
 
 	// False only when the display certainly can't be seen; render thread.
 	public static boolean visible(net.minecraft.world.entity.Display display, net.minecraft.client.renderer.culling.Frustum frustum) {
@@ -158,8 +161,19 @@ public final class DisplayCulling {
 		} else {
 			return true;
 		}
-		float radius = Math.max(reach(state.transformation().get(0f), lo, hi, minY, maxY, depth),
-				reach(state.transformation().get(1f), lo, hi, minY, maxY, depth)) + 0.5f;
+		// the radius only depends on this render state (a new one is made when the display's data changes) and the
+		// text layout: remembered per state instead of 16 corner transforms per display per frame
+		int slot = System.identityHashCode(state) & 1023;
+		float radius;
+		if (RADIUS_KEY[slot] == state && RADIUS_TEXT[slot] == hi) {
+			radius = RADIUS_VAL[slot];
+		} else {
+			radius = Math.max(reach(state.transformation().get(0f), lo, hi, minY, maxY, depth),
+					reach(state.transformation().get(1f), lo, hi, minY, maxY, depth)) + 0.5f;
+			RADIUS_KEY[slot] = state;
+			RADIUS_TEXT[slot] = hi;
+			RADIUS_VAL[slot] = radius;
+		}
 		if (!Float.isFinite(radius) || radius > 512f) {
 			return true;
 		}

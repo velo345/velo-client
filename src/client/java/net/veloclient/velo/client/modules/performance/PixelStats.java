@@ -6,7 +6,7 @@ import java.util.Map;
 /** Profiling aid (-Dvelo.renderProfile=true): how big, in pixels at 1080p, are the entities the extraction looks at. */
 public final class PixelStats {
 
-	private static final boolean ON = Boolean.getBoolean("velo.renderProfile");
+	public static final boolean ON = Boolean.getBoolean("velo.pixelStats");
 	private static final Map<String, int[]> HIST = new HashMap<>();
 	private static long last;
 	private static int frames;

@@ -205,9 +205,12 @@ public final class GpuCosmetics {
 		}
 	}
 
+	// true while vanilla renders a GUI picture-in-picture (the inventory's player model): that pass can take GPU cosmetics too
+	public static volatile boolean inPip;
+
 	private static boolean offscreen() {
-		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
-				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
+		return !inPip && (com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
+				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null);
 	}
 
 	private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline() {
