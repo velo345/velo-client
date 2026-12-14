@@ -11,7 +11,7 @@ package net.veloclient.velo.client.modules.performance;
  * <p>Safe by construction: text is only baked on its second sighting, only when every piece of it is one of vanilla's
  * own glyph classes (anything else, e.g. a mod's renderable, keeps vanilla's path), and the recorder gives up on
  * anything but plain position / colour / uv / light vertices. A prepared text that changes (new object each frame) never
- * reaches a second sighting. Off with {@code -Dvelo.noGlyphBake=true}.
+ * reaches a second sighting. Opt-in with {@code -Dvelo.glyphBake=true}: no measured gain on the LuckySMP spawn yet.
  */
 public final class GlyphBake {
 
@@ -19,7 +19,7 @@ public final class GlyphBake {
 	}
 
 	//? if >=26.2 && <26.3 {
-	/*private static final boolean OFF = Boolean.getBoolean("velo.noGlyphBake");
+	/*private static final boolean OFF = !Boolean.getBoolean("velo.glyphBake");
 	private static final boolean PROFILE = Boolean.getBoolean("velo.renderProfile");
 	private static final net.minecraft.client.gui.Font.DisplayMode[] MODES = net.minecraft.client.gui.Font.DisplayMode.values();
 	private static final org.joml.Matrix4f IDENTITY = new org.joml.Matrix4f();
