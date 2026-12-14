@@ -13,7 +13,7 @@ import java.util.List;
 // cosmetic layers. Rendering only - nothing changes for the server.
 public final class SizeLodModule extends AbstractModule implements Configurable {
 
-	private static volatile boolean active;
+	private static volatile boolean active = Boolean.getBoolean("velo.sizeLod");
 	private static volatile boolean text = true;
 	private static volatile boolean layers = true;
 	private static volatile double playerBlocks = 20;
