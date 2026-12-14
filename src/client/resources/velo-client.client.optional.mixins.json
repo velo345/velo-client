@@ -30,6 +30,7 @@
 		"BossBarHudAccessor",
 		"BufferBuilderBulkMixin",
 		"TurboGlyphBulkMixin",
+		"GlyphBakeMixin",
 		"TurboTerrainShaderMixin",
 		"TurboTerrainOrderMixin",
 		"TurboTerrainOcclusionDrawMixin",

@@ -280,8 +280,20 @@ public final class VeloUserRegistry {
 
 	// Called per rendered player per frame - formats the two longs directly instead of
 	// toString() + replace(), which allocated two strings each time.
+	// every player's cloak, wings, aura and wear looks ask for this several times a frame
+	private static final Map<UUID, String> DASHLESS = new ConcurrentHashMap<>();
+
 	private static String dashless(UUID uuid) {
-		return java.util.HexFormat.of().toHexDigits(uuid.getMostSignificantBits())
+		String known = DASHLESS.get(uuid);
+		if (known != null) {
+			return known;
+		}
+		if (DASHLESS.size() > 4096) {
+			DASHLESS.clear();
+		}
+		String made = java.util.HexFormat.of().toHexDigits(uuid.getMostSignificantBits())
 				+ java.util.HexFormat.of().toHexDigits(uuid.getLeastSignificantBits());
+		DASHLESS.put(uuid, made);
+		return made;
 	}
 }

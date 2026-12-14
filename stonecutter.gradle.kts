@@ -1000,6 +1000,12 @@ stonecutter parameters {
 			replace("Font\$PreparedText;", "Font\$PreparedText;")
 			// FontPrepareMemo / TurboFontPrepareMixin (Velo Turbo prepared-text memo) - real Mojmap type.
 			replace("net.minecraft.client.gui.Font.PreparedText", "net.minecraft.client.gui.Font.PreparedText")
+			// Baked world text (GlyphBake / GlyphBakeMixin): real Mojmap names that contain "Text" or end in "FeatureRenderer".
+			replace("net.minecraft.client.renderer.feature.TextFeatureRenderer", "net.minecraft.client.renderer.feature.TextFeatureRenderer")
+			replace("net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer", "net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer")
+			replace("net.minecraft.client.gui.font.TextRenderable", "net.minecraft.client.gui.font.TextRenderable")
+			replace("Font.GlyphVisitor", "Font.GlyphVisitor")
+			replace("prepare8xTextOutline(", "prepare8xTextOutline(")
 			replace("\"setTitleText\"", "\"setTitleText\"")
 			replace("\"setSubtitleText\"", "\"setSubtitleText\"")
 			// Real Mojmap method (LivingEntityRenderer) that the bare "RenderLayers" rule would mangle.

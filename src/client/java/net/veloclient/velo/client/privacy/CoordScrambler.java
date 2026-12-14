@@ -107,9 +107,16 @@ public final class CoordScrambler {
 			EXEMPT.entrySet().removeIf(e -> now - e.getValue() > 1_000_000_000L);
 		}
 		EXEMPT.put(line, now);
+		lastExempt = now;
 	}
 
+	private static volatile long lastExempt = Long.MIN_VALUE / 2;
+
 	private static boolean exempted(String line) {
+		// nothing was exempted in the last two seconds: no lookup (the line's hash alone was a visible cost on a spawn)
+		if (System.nanoTime() - lastExempt > 2_000_000_000L) {
+			return false;
+		}
 		Long at = EXEMPT.get(line);
 		return at != null && System.nanoTime() - at < 2_000_000_000L;
 	}
@@ -486,6 +493,16 @@ public final class CoordScrambler {
 		if (text == null) {
 			return null;
 		}
+		Object known = ScrambleMemo.get(text);
+		if (known != null) {
+			return (net.minecraft.text.OrderedText) known;
+		}
+		net.minecraft.text.OrderedText made = scrambleUncached(text);
+		ScrambleMemo.put(text, made);
+		return made;
+	}
+
+	private static net.minecraft.text.OrderedText scrambleUncached(net.minecraft.text.OrderedText text) {
 		String string = plain(text);
 		List<Hit> hits = hits(string);
 		if (hits.isEmpty()) {
@@ -542,6 +559,16 @@ public final class CoordScrambler {
 		if (text == null) {
 			return null;
 		}
+		Object known = ScrambleMemo.get(text);
+		if (known != null) {
+			return (net.minecraft.util.FormattedCharSequence) known;
+		}
+		net.minecraft.util.FormattedCharSequence made = scrambleUncached(text);
+		ScrambleMemo.put(text, made);
+		return made;
+	}
+
+	private static net.minecraft.util.FormattedCharSequence scrambleUncached(net.minecraft.util.FormattedCharSequence text) {
 		String string = plain(text);
 		List<Hit> hits = hits(string);
 		if (hits.isEmpty()) {

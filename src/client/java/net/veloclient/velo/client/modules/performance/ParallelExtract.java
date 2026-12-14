@@ -478,7 +478,8 @@ public final class ParallelExtract {
 				return true;
 			}
 		}
-		return false;
+		// any mod's accessor / invoker interface (malilib, ...): adds getters, changes no behaviour
+		return net.veloclient.velo.client.util.MixinTargets.onlyAccessors(mixin);
 	}
 
 	private static String incompatibleMod() {
