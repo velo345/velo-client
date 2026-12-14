@@ -39,7 +39,21 @@ public final class EntityDetailModule extends AbstractModule implements Configur
 
 	/** Whether an entity this far away should skip its extra layers. */
 	public static boolean skipLayers(boolean player, double distanceSq) {
-		return active && distanceSq > (player ? playerDistanceSq : mobDistanceSq);
+		return active && distanceSq > (player ? playerDistanceSq : mobDistanceSq) || turboFar(player, distanceSq);
+	}
+
+	// Turbo: past ~20 blocks a player is under 70 px tall at 1080p - armor, cape, held item and cosmetic layers are
+	// sub-pixel detail there. Same for mobs past ~24 blocks. Independent of the module toggle.
+	private static boolean turboFar(boolean player, double distanceSq) {
+		boolean off = !PerformanceBoostModule.turbo || Boolean.getBoolean("velo.noLayerLod")
+				|| Boolean.getBoolean("velo.lodAlternate") && (System.currentTimeMillis() / 7000) % 2 == 0;
+		if (Boolean.getBoolean("velo.lodAlternate") && Boolean.getBoolean("velo.noTextLod")) {
+			net.veloclient.velo.client.devtools.MoveBench.abState = off ? 0 : 1;
+		}
+		if (off || distanceSq < 400.0) {
+			return false;
+		}
+		return distanceSq > (player ? 400.0 : 576.0);
 	}
 
 	@Override
