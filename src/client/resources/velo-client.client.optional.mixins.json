@@ -286,6 +286,7 @@
 		"FenceBatchFlipMixin",
 		"GpuCosmeticsMixin",
 		"GpuCosmeticsPipMixin",
+		"WorldLodMixin",
 		"GpuCosmeticsLayerAccessor",
 		"GpuCosmeticsSetupAccessor",
 		"MenuWidgetDrawMixin",
