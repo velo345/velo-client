@@ -223,9 +223,9 @@ public final class StaticDisplays {
 			// marked it dirty (Display.onSyncedDataUpdated). Every refresh frame checks everything again.
 			if (f.dirty || display.getX() != f.x || display.getY() != f.y || display.getZ() != f.z
 					|| display.getYRot() != f.yRot || display.getXRot() != f.xRot
-					// riding / being ridden is checked every 8th frame per display: isVehicle() reads the passenger list - a cache miss
+					// riding / being ridden is checked every 32nd frame per display: isVehicle() reads the passenger list - a cache miss
 					// per frozen display per frame; a display starting to ride moves, which the position test above sees at once
-					|| f.visReady && ((frame + display.getId() & 7) == 0) && (display.isPassenger() || display.isVehicle())) {
+					|| f.visReady && ((frame + display.getId() & 31) == 0) && (display.isPassenger() || display.isVehicle())) {
 				why(block, f.dirty ? 0 : 1);
 				restart(f, display);
 				return VANILLA;
@@ -244,7 +244,7 @@ public final class StaticDisplays {
 				}
 				// the transformation may animate (drawn live)
 				if (!f.eligible || display.xo != f.x || display.yo != f.y || display.zo != f.z
-						|| display.isCurrentlyGlowing() || display.isPassenger() || display.isVehicle() || display.isCustomNameVisible()
+						|| display.isCurrentlyGlowing() || display.isCustomNameVisible()
 						|| display.getInterpolation().hasActiveInterpolation()) {
 					why(block, 3);
 					f.since = now;
@@ -267,6 +267,13 @@ public final class StaticDisplays {
 				return VANILLA;
 			}
 			if (!f.visReady) {
+				// riding / being ridden is only read here, once the display is about to freeze (isVehicle() reads the passenger
+				// list: a cache miss per display per frame while it is still settling)
+				if (display.isPassenger() || display.isVehicle()) {
+					f.since = now;
+					f.sinceFrame = frame;
+					return VANILLA;
+				}
 				keepVisibility(f, display);
 			}
 			// the pose of a display that stands still is worked out now, so it can leave the entity loop whether or not it is in view
