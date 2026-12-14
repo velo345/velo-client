@@ -11,6 +11,8 @@ public final class ServerBench {
 
 	private static int ticks;
 
+	private static final boolean STILL = Boolean.getBoolean("velo.benchStill");
+
 	private ServerBench() {
 	}
 
@@ -38,6 +40,10 @@ public final class ServerBench {
 				MoveBench.recordOnly();
 			}
 			if (ticks > 460) {
+				// -Dvelo.benchStill=true: stand and look at one spot (no turning, no walking)
+				if (STILL) {
+					return;
+				}
 				player.setYRot(player.getYRot() + 1.5f);
 				// -Dvelo.benchInventory=true: the inventory screen is open for the odd 10 s slots (A/B state 1), closed for the even ones
 				if (Boolean.getBoolean("velo.benchInventory")) {
