@@ -1005,6 +1005,7 @@ stonecutter parameters {
 			replace("net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer", "net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer")
 			replace("net.minecraft.client.gui.font.TextRenderable", "net.minecraft.client.gui.font.TextRenderable")
 			replace("Font.GlyphVisitor", "Font.GlyphVisitor")
+			replace("net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Text", "net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Text")
 			replace("prepare8xTextOutline(", "prepare8xTextOutline(")
 			replace("\"setTitleText\"", "\"setTitleText\"")
 			replace("\"setSubtitleText\"", "\"setSubtitleText\"")
