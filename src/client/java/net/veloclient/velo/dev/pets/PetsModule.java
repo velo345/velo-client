@@ -374,13 +374,22 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		return !Double.isNaN(ahead) && (Double.isNaN(here) || ahead > here && ahead - here <= 1.1) ? ahead : here;
 	}
 
+	// called per other player several times a frame: the dashless text is made once per uuid (was 3% of the render thread's garbage)
+	private static final java.util.Map<java.util.UUID, String> UUID_TEXT = new java.util.concurrent.ConcurrentHashMap<>();
+
 	//? if <26.1 {
 	private static String uuidOf(Entity entity) {
-		return entity.getUuidAsString().replace("-", "");
+		if (UUID_TEXT.size() > 4096) {
+			UUID_TEXT.clear();
+		}
+		return UUID_TEXT.computeIfAbsent(entity.getUuid(), u -> u.toString().replace("-", ""));
 	}
 	//?} else {
 	/*private static String uuidOf(Entity entity) {
-		return entity.getStringUUID().replace("-", "");
+		if (UUID_TEXT.size() > 4096) {
+			UUID_TEXT.clear();
+		}
+		return UUID_TEXT.computeIfAbsent(entity.getUUID(), u -> u.toString().replace("-", ""));
 	}
 	*///?}
 
