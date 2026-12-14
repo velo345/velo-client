@@ -358,6 +358,20 @@ tasks.named<ProcessResources>("processClientResources") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
 		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
 	}
+	// Velo Christmas pack: min_format / max_format are 1.21.9+; older versions get pack_format + supported_formats
+	if (sc.current.parsed < "1.21.9") {
+		val legacyFormat = if (sc.current.version == "1.21.1") "34" else "46"
+		inputs.property("veloChristmasFormat", legacyFormat)
+		filesMatching("resourcepacks/velo_christmas/pack.mcmeta") {
+			filter { line: String ->
+				when {
+					line.contains("min_format") -> "\t\t\"pack_format\": $legacyFormat, \"supported_formats\": {\"min_inclusive\": $legacyFormat, \"max_inclusive\": 999},"
+					line.contains("max_format") -> "\t\t\"_\": 0"
+					else -> line
+				}
+			}
+		}
+	}
 	// 1.21.4 reads every post chain at resource load, in its own (pre-1.21.5) format: Velo's would only log parse errors
 	// there, and the modules using them (Motion Blur, Color Grading, Skybox, Lyrics pulse) are off on 1.21.4.
 	if (sc.current.version == "1.21.4") {

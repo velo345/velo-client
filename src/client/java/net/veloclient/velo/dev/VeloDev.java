@@ -17,6 +17,7 @@ public final class VeloDev implements VeloAddon {
 		ModuleRegistry.register(new net.veloclient.velo.dev.christmas.ChristmasModule());
 		ModuleRegistry.register(new net.veloclient.velo.dev.christmas.ChristmasModule(true));
 		net.veloclient.velo.dev.christmas.ChristmasRenderer.register();
+		net.veloclient.velo.dev.christmas.ChristmasPack.register();
 		net.veloclient.velo.dev.pets.PetsLockerScreen.register();
 		net.veloclient.velo.dev.shields.ShieldCosmetics.register();
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.GlintColorizerModule());

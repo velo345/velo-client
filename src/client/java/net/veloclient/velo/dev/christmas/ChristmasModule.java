@@ -22,7 +22,8 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 
 	boolean snow = true;
 	boolean snowfall = true;
-	boolean gifts = true;
+	boolean gifts = false;   // the old geometry cover; the texture pack wraps the chests now
+	boolean pack = true;
 	boolean stands = true;
 	double density = 60;
 	int radius = 24;
@@ -46,6 +47,12 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 		} else {
 			instance = this;
 		}
+	}
+
+	/** The Christmas module when it is on and wants its texture pack selected (else null). */
+	static ChristmasModule packWanted() {
+		ChristmasModule m = instance;
+		return m != null && m.isEnabled() && m.pack ? m : null;
 	}
 
 	static ChristmasModule active() {
@@ -79,7 +86,8 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 				new ConfigField.ToggleField("Snowfall", () -> snowfall, v -> snowfall = v),
 				new ConfigField.SliderField("Snowfall Amount", 5, 100, () -> density, v -> density = Math.round(v), v -> (int) Math.round(v) + "%"),
 				new ConfigField.HeaderField("Decorations"),
-				new ConfigField.ToggleField("Chests As Presents", () -> gifts, v -> gifts = v),
+				new ConfigField.ToggleField("Christmas Texture Pack (snowy blocks, present chests, candy, lights on tools, festive armor and paintings)", () -> pack, v -> pack = v),
+				new ConfigField.ToggleField("Chests As Presents (geometry cover, only without the pack)", () -> gifts, v -> gifts = v),
 				new ConfigField.ToggleField("Armor Stands (Tree, Santa, Reindeer, Sleigh, Snowman)", () -> stands, v -> stands = v));
 	}
 }
