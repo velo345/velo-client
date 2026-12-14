@@ -16,6 +16,22 @@ package net.veloclient.velo.client.modules.performance;
  */
 public final class DisplayCulling {
 
+	private static final boolean ALT = Boolean.getBoolean("velo.earlyAlternate");
+	private static final boolean EARLY_OFF = Boolean.getBoolean("velo.noDisplayEarly");
+
+	// The early reject in front of the shouldRender chain (TurboEntityVisibilityMixin); dev A/B: off in even 7 s periods
+	public static boolean early() {
+		if (EARLY_OFF) {
+			return false;
+		}
+		if (ALT) {
+			boolean off = (System.currentTimeMillis() / 7000) % 2 == 0;
+			net.veloclient.velo.client.devtools.MoveBench.abState = off ? 0 : 1;
+			return !off;
+		}
+		return true;
+	}
+
 	public static final boolean ON = !"false".equals(System.getProperty("velo.displayCull"));
 	private static final boolean SODIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium");
 	/** Profiling counters. */

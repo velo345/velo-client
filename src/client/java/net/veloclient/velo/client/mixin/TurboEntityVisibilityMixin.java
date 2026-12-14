@@ -91,6 +91,13 @@ public abstract class TurboEntityVisibilityMixin {
 				return velo$itemAnswer(entity, shown);
 			}
 		}
+		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
+		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
+		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
+				&& net.veloclient.velo.client.modules.performance.DisplayCulling.early() && entity instanceof net.minecraft.entity.decoration.DisplayEntity early
+				&& !early.shouldRender() && !net.veloclient.velo.client.modules.performance.DisplayCulling.visible(early, frustum)) {
+			return false;
+		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
 			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		}
@@ -194,6 +201,13 @@ public abstract class TurboEntityVisibilityMixin {
 				return velo$itemAnswer(entity, shown);
 			}
 		}
+		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
+		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
+		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
+				&& net.veloclient.velo.client.modules.performance.DisplayCulling.early() && entity instanceof net.minecraft.world.entity.Display early
+				&& !early.affectedByCulling() && !net.veloclient.velo.client.modules.performance.DisplayCulling.visible(early, frustum)) {
+			return false;
+		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
 			return original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
 		}
@@ -295,6 +309,13 @@ public abstract class TurboEntityVisibilityMixin {
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
+		}
+		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
+		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
+		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
+				&& net.veloclient.velo.client.modules.performance.DisplayCulling.early() && entity instanceof net.minecraft.world.entity.Display early
+				&& !early.affectedByCulling() && !net.veloclient.velo.client.modules.performance.DisplayCulling.visible(early, frustum)) {
+			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
 			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
@@ -399,6 +420,13 @@ public abstract class TurboEntityVisibilityMixin {
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
+		}
+		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
+		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
+		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
+				&& net.veloclient.velo.client.modules.performance.DisplayCulling.early() && entity instanceof net.minecraft.world.entity.Display early
+				&& !early.affectedByCulling() && !net.veloclient.velo.client.modules.performance.DisplayCulling.visible(early, frustum)) {
+			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
 			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
