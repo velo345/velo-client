@@ -132,7 +132,8 @@ public final class AntiCrasherModule extends AbstractModule implements Configura
 		return m != null && m.isEnabled() && m.check(packet);
 	}
 
-	private boolean check(Object packet) {
+	// synchronized: cheap when uncontended, and the counters stay sane if a second connection ever runs this
+	private synchronized boolean check(Object packet) {
 		long now = System.nanoTime();
 		if (now - windowStart > 1_000_000_000L) {
 			windowStart = now;
