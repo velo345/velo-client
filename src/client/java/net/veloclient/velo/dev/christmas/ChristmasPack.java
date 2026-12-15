@@ -40,6 +40,7 @@ public final class ChristmasPack {
 	}
 
 	private static void tick() {
+		ChristmasModule.tickWeather();
 		if (++ticks % 20 != 0) {
 			return;
 		}

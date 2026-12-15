@@ -138,7 +138,7 @@ final class ChristmasScene {
 			presents(snap, cam, dt);
 		}
 		lastFrame = now;
-		if (m.snowfall && snap != null) {
+		if (false && m.snowfall && snap != null) {
 			flakes(m, snap, cam, t);
 		}
 		return ground.size > 0 || lit.size > 0 || glow.size > 0;
@@ -466,7 +466,6 @@ final class ChristmasScene {
 		for (int k = 0; k < 3; k++) {
 			g.cube(body, 0, 1.0f + k * 0.1f, 0.22f, 0.02f, 0.02f, 0.01f, ChristmasGeo.GOLD, light);
 		}
-		g.box(body, -0.34f, 1.24f, -0.24f, 0.34f, 1.36f, 0.24f, ChristmasGeo.FUR, light);
 		// head: face, nose, cheeks, eyes, big beard
 		Matrix4f head = new Matrix4f(body).translate(0, 1.36f, 0).rotateY((float) Math.sin(t * 0.8 + seed) * 0.18f).rotateX((float) Math.sin(t * 1.3) * 0.03f);
 		g.box(head, -0.19f, 0, -0.17f, 0.19f, 0.36f, 0.17f, ChristmasGeo.SKIN, light);
@@ -495,13 +494,31 @@ final class ChristmasScene {
 		Matrix4f hold = new Matrix4f(body).translate(0.3f, 1.2f, 0).rotateZ(-0.5f);
 		g.box(hold, 0, -0.38f, -0.07f, 0.12f, 0, 0.07f, ChristmasGeo.RED, light);
 		g.box(hold, 0, -0.44f, -0.08f, 0.14f, -0.36f, 0.08f, ChristmasGeo.WHITE, light);
-		// the sack: brown, tied with a gold rope, full of presents
-		Matrix4f sack = new Matrix4f(body).translate(0.52f, 0.52f, 0).rotateZ((float) Math.sin(t * 1.6) * 0.03f);
-		g.box(sack, -0.2f, 0, -0.17f, 0.2f, 0.45f, 0.17f, ChristmasGeo.BROWN, light);
-		g.box(sack, -0.14f, 0.45f, -0.12f, 0.14f, 0.58f, 0.12f, ChristmasGeo.BROWN, light);
-		g.box(sack, -0.16f, 0.5f, -0.14f, 0.16f, 0.54f, 0.14f, ChristmasGeo.GOLD, light);
-		g.box(sack, -0.08f, 0.58f, -0.05f, 0.0f, 0.74f, 0.05f, ChristmasGeo.BLUE, light);
-		g.box(sack, 0.02f, 0.58f, -0.06f, 0.12f, 0.7f, 0.06f, ChristmasGeo.GREEN, light);
+		// the sack: an open brown sack with a rolled rim and a gold rope, and the presents really stand inside it
+		Matrix4f sack = new Matrix4f(body).translate(0.52f, 0.5f, 0).rotateZ((float) Math.sin(t * 1.6) * 0.03f);
+		float sw = 0.2f, sd = 0.17f, wt = 0.025f, sh = 0.5f;
+		g.box(sack, -sw, 0, -sd, sw, 0.04f, sd, ChristmasGeo.DARK_BROWN, light);
+		g.box(sack, -sw, 0, -sd, sw, sh, -sd + wt, ChristmasGeo.BROWN, light);
+		g.box(sack, -sw, 0, sd - wt, sw, sh, sd, ChristmasGeo.BROWN, light);
+		g.box(sack, -sw, 0, -sd, -sw + wt, sh, sd, ChristmasGeo.BROWN, light);
+		g.box(sack, sw - wt, 0, -sd, sw, sh, sd, ChristmasGeo.BROWN, light);
+		// rolled rim
+		g.box(sack, -sw - 0.015f, sh - 0.05f, -sd - 0.015f, sw + 0.015f, sh + 0.03f, -sd + 0.03f, ChristmasGeo.DARK_BROWN, light);
+		g.box(sack, -sw - 0.015f, sh - 0.05f, sd - 0.03f, sw + 0.015f, sh + 0.03f, sd + 0.015f, ChristmasGeo.DARK_BROWN, light);
+		g.box(sack, -sw - 0.015f, sh - 0.05f, -sd - 0.015f, -sw + 0.03f, sh + 0.03f, sd + 0.015f, ChristmasGeo.DARK_BROWN, light);
+		g.box(sack, sw - 0.03f, sh - 0.05f, -sd - 0.015f, sw + 0.015f, sh + 0.03f, sd + 0.015f, ChristmasGeo.DARK_BROWN, light);
+		// gold rope round the belly, with a knot
+		g.box(sack, -sw - 0.008f, 0.2f, -sd - 0.008f, sw + 0.008f, 0.235f, -sd + 0.02f, ChristmasGeo.GOLD, light);
+		g.box(sack, -sw - 0.008f, 0.2f, sd - 0.02f, sw + 0.008f, 0.235f, sd + 0.008f, ChristmasGeo.GOLD, light);
+		g.box(sack, -sw - 0.008f, 0.2f, -sd - 0.008f, -sw + 0.02f, 0.235f, sd + 0.008f, ChristmasGeo.GOLD, light);
+		g.box(sack, sw - 0.02f, 0.2f, -sd - 0.008f, sw + 0.008f, 0.235f, sd + 0.008f, ChristmasGeo.GOLD, light);
+		g.cube(sack, 0, 0.215f, sd + 0.02f, 0.03f, 0.03f, 0.02f, ChristmasGeo.GOLD, light);
+		// presents standing inside it, sticking out over the rim
+		present(sack, -0.095f, 0.04f, 0.0f, 0.075f, 0.62f, 0.115f, 0.06f, ChristmasGeo.BLUE, ChristmasGeo.SILVER, light);
+		present(sack, 0.095f, 0.04f, 0.0f, 0.075f, 0.56f, 0.11f, -0.08f, ChristmasGeo.GREEN2, ChristmasGeo.GOLD, light);
+		g.box(sack, -0.02f, 0.5f, 0.08f, 0.04f, 0.74f, 0.125f, ChristmasGeo.BRIGHT_RED, light);
+		g.box(sack, -0.02f, 0.7f, 0.08f, 0.1f, 0.76f, 0.125f, ChristmasGeo.WHITE, light);
+		g.cube(sack, 0.0f, 0.57f, -0.1f, 0.05f, 0.05f, 0.05f, ChristmasGeo.YELLOW, light);
 		// sparkles round him
 		for (int j = 0; j < 8; j++) {
 			double ang = t * 0.8 + j * 0.785;
@@ -533,10 +550,10 @@ final class ChristmasScene {
 		Matrix4f tail = new Matrix4f(body).translate(0, 0.95f, -0.55f).rotateX(-0.5f + (float) Math.sin(t * 6 + seed) * 0.15f);
 		g.box(tail, -0.05f, 0, -0.08f, 0.05f, 0.14f, 0.0f, ChristmasGeo.WHITE, light);
 		// neck and head, nodding
-		Matrix4f neck = new Matrix4f(body).translate(0, 0.95f, 0.45f).rotateX(0.55f + (float) Math.sin(step * 0.5) * 0.04f);
-		g.box(neck, -0.12f, 0, -0.12f, 0.12f, 0.5f, 0.12f, ChristmasGeo.BROWN, light);
-		g.box(neck, -0.1f, 0.0f, 0.1f, 0.1f, 0.45f, 0.13f, ChristmasGeo.CREAM, light);
-		Matrix4f head = new Matrix4f(neck).translate(0, 0.5f, 0).rotateX(-0.6f + (float) Math.sin(t * 1.1 + seed) * 0.08f);
+		Matrix4f neck = new Matrix4f(body).translate(0, 0.9f, 0.45f).rotateX(0.7f + (float) Math.sin(step * 0.5) * 0.04f);
+		g.box(neck, -0.12f, 0, -0.12f, 0.12f, 0.3f, 0.12f, ChristmasGeo.BROWN, light);
+		g.box(neck, -0.1f, 0.0f, 0.1f, 0.1f, 0.27f, 0.13f, ChristmasGeo.CREAM, light);
+		Matrix4f head = new Matrix4f(neck).translate(0, 0.3f, 0).rotateX(-0.6f + (float) Math.sin(t * 1.1 + seed) * 0.08f);
 		g.box(head, -0.14f, 0, -0.15f, 0.14f, 0.26f, 0.2f, ChristmasGeo.BROWN, light);
 		g.box(head, -0.09f, 0.02f, 0.2f, 0.09f, 0.18f, 0.4f, ChristmasGeo.DARK_BROWN, light);
 		g.cube(head, 0, 0.12f, 0.43f, 0.07f, 0.07f, 0.06f, ChristmasGeo.BRIGHT_RED, light);
@@ -557,8 +574,6 @@ final class ChristmasScene {
 		}
 		// harness with bells that ring
 		g.box(body, -0.27f, 0.68f, 0.28f, 0.27f, 0.74f, 0.34f, ChristmasGeo.DARK_RED, light);
-		g.box(body, -0.27f, 0.72f, 0.28f, -0.21f, 1.02f, 0.34f, ChristmasGeo.DARK_RED, light);
-		g.box(body, 0.21f, 0.72f, 0.28f, 0.27f, 1.02f, 0.34f, ChristmasGeo.DARK_RED, light);
 		for (int b = 0; b < 3; b++) {
 			Matrix4f bell = new Matrix4f(body).translate(-0.12f + b * 0.12f, 0.64f, 0.31f).rotateZ((float) Math.sin(t * 7 + b * 2 + seed) * 0.35f);
 			g.cube(bell, 0, -0.04f, 0, 0.035f, 0.04f, 0.035f, ChristmasGeo.GOLD, light);

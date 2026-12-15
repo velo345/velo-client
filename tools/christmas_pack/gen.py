@@ -218,15 +218,62 @@ def bricks(img):
 
 
 def glowstone(img):
-    r = random.Random(9)
-    pts = [(2, 3), (8, 1), (13, 4), (4, 9), (10, 8), (14, 13), (7, 14), (1, 14)]
-    out = per_pixel(img, lambda x, y, c, a: mix((255, 214, 120), (255, 244, 200), lum(c)))
+    """warm amber crystal, a few four-point sparkles - no coloured squares"""
+    out = per_pixel(img, lambda x, y, c, a: ramp(c, (150, 86, 22), (232, 160, 52), (255, 238, 170)))
     px = out.load()
-    for i, (x, y) in enumerate(pts):
-        col = BULBS[i % 4]
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            if x + dx < 16 and y + dy < 16:
-                px[x + dx, y + dy] = (*col, 255)
+    for (x, y) in ((3, 3), (11, 5), (6, 11), (13, 13), (1, 9)):
+        px[x, y] = (255, 252, 232, 255)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < 16 and 0 <= ny < 16:
+                px[nx, ny] = (*mix(px[nx, ny][:3], (255, 244, 200), 0.6), 255)
+    return out
+
+
+def mace(img):
+    """a red bauble head with gold glints on a candy-cane handle"""
+    out = img.copy()
+    px = out.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            l = lum((r, g, b))
+            if y >= 9 and x <= 7:                       # handle
+                col = RED if ((x + y) // 2) % 2 == 0 else SNOW
+                px[x, y] = (*mix(mix(col, (0, 0, 0), 0.22), col, min(1, l * 1.8)), a)
+            else:                                       # head
+                col = ramp((int(l * 255),) * 3, (88, 12, 26), (196, 32, 48), (255, 170, 170))
+                if l > 0.45 and (x * 3 + y * 5) % 7 == 0:
+                    col = GOLD
+                px[x, y] = (*col, a)
+    return out
+
+
+def wind_charge(img):
+    out = per_pixel(img, lambda x, y, c, a: ramp(c, (112, 160, 214), (190, 226, 250), (255, 255, 255)))
+    px = out.load()
+    for (x, y) in ((8, 6), (8, 9), (7, 8), (10, 8)):
+        if px[x, y][3]:
+            px[x, y] = (255, 255, 255, 255)
+    for (x, y) in ((8, 8),):
+        px[x, y] = (150, 200, 245, 255)
+    return out
+
+
+def ender_pearl(img):
+    """a deep green bauble: gold cap on top, a white glint"""
+    out = per_pixel(img, lambda x, y, c, a: ramp(c, (8, 52, 40), (20, 110, 70), (120, 220, 170)))
+    px = out.load()
+    ys = [y for y in range(img.height) for x in range(img.width) if px[x, y][3]]
+    top = min(ys)
+    for x in range(img.width):
+        for y in range(top, top + 2):
+            if px[x, y][3] and abs(x - 7.5) <= 2:
+                px[x, y] = (*GOLD, 255)
+    px[7, max(0, top - 1)] = (*GOLD, 255) if px[7, max(0, top - 1)][3] else px[7, max(0, top - 1)]
+    px[5, top + 4] = (255, 255, 255, 255)
     return out
 
 
@@ -406,43 +453,78 @@ def box_faces(u, v, w, h, d):
     }
 
 
-def chest_present(img, body, ribbon, double_side=None):
+def chest_present(img, body, ribbon, double_side=None, dots=False):
     """paint paper and ribbon on each face of lid / base / lock of a chest texture"""
     out = Image.new("RGBA", img.size, (0, 0, 0, 0))
     px = out.load()
     w = 14 if double_side is None else 15
-    r = random.Random(21)
 
     def paint(rect, kind):
         x0, y0, rw, rh = rect
         for yy in range(rh):
             for xx in range(rw):
                 col = body
-                if (xx + yy) % 7 == 0:
-                    col = mix(body, SNOW, 0.12)            # a sparkly foil pattern
-                if kind in ("front", "back"):
-                    if abs(xx - (rw - 1) / 2) <= 1:
-                        col = ribbon
-                elif kind in ("left", "right"):
-                    if abs(xx - (rw - 1) / 2) <= 1:
-                        col = ribbon
-                elif kind in ("top", "bottom"):
-                    if abs(xx - (rw - 1) / 2) <= 1 or abs(yy - (rh - 1) / 2) <= 1:
-                        col = ribbon
-                if kind in ("front", "back", "left", "right") and yy == rh - 1:
-                    col = mix(col, (0, 0, 0), 0.18)
+                if dots:
+                    if (xx * 2 + yy * 3) % 9 == 0:
+                        col = mix(body, SNOW, 0.85)            # snowflake dots
+                elif (xx + yy) % 7 == 0:
+                    col = mix(body, SNOW, 0.12)                # a sparkly foil pattern
+                band = abs(xx - (rw - 1) / 2) <= 1
+                if kind in ("top", "bottom"):
+                    band = band or abs(yy - (rh - 1) / 2) <= 1
+                if band:
+                    col = ribbon
                 px[x0 + xx, y0 + yy] = (*col, 255)
 
     for nm, rect in box_faces(0, 0, w, 5, 14).items():
         paint(rect, nm)
     for nm, rect in box_faces(0, 19, w, 10, 14).items():
         paint(rect, nm)
-    # the lock is the knot of the bow
     for nm, (x0, y0, rw, rh) in box_faces(0, 0, 2, 4, 1).items():
         for yy in range(rh):
             for xx in range(rw):
                 px[x0 + xx, y0 + yy] = (*GOLD, 255)
     return out
+
+
+def shulker_present(img, body, ribbon):
+    """a shulker box as a present in its dye colour: diagonal ribbon bands and a bow-coloured head"""
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    px = out.load()
+
+    def paint(rect, kind):
+        x0, y0, rw, rh = rect
+        for yy in range(rh):
+            for xx in range(rw):
+                col = body
+                if (xx + yy) % 6 == 0:
+                    col = mix(body, SNOW, 0.25)
+                if kind in ("top", "bottom"):
+                    if abs(xx - yy) <= 1 or abs(xx + yy - (rw - 1)) <= 1:     # an X ribbon
+                        col = ribbon
+                else:
+                    if abs(xx - (rw - 1) / 2) <= 1.2:
+                        col = ribbon
+                px[x0 + xx, y0 + yy] = (*col, 255)
+
+    for nm, rect in box_faces(0, 0, 16, 12, 16).items():
+        paint(rect, nm)
+    for nm, rect in box_faces(0, 28, 16, 8, 16).items():
+        paint(rect, nm)
+    for nm, (x0, y0, rw, rh) in box_faces(0, 52, 6, 6, 6).items():
+        for yy in range(rh):
+            for xx in range(rw):
+                px[x0 + xx, y0 + yy] = (*ribbon, 255)
+    return out
+
+
+SHULKER = {
+    "white": ((236, 240, 246), RED), "orange": ((232, 128, 32), PINE), "magenta": ((196, 70, 190), GOLD),
+    "light_blue": ((86, 170, 226), SNOW), "yellow": ((240, 206, 56), RED), "lime": ((120, 200, 40), RED),
+    "pink": ((240, 140, 176), SNOW), "gray": ((84, 90, 98), GOLD), "light_gray": ((160, 164, 168), RED),
+    "cyan": ((24, 150, 164), GOLD), "purple": ((128, 60, 190), GOLD), "blue": ((52, 70, 190), SNOW),
+    "brown": ((120, 76, 44), GOLD), "green": (PINE, RED), "red": (RED, SNOW), "black": ((40, 42, 50), GOLD),
+}
 
 
 def main():
@@ -485,10 +567,6 @@ def main():
         rel = B + n + ".png"
         save(water(load(NEW, rel)), rel)
         copy_meta(rel)
-    for i, n in enumerate(["stone", "cobblestone", "stone_bricks", "mossy_cobblestone", "andesite", "diorite", "granite", "deepslate", "cobbled_deepslate"]):
-        rel = B + n + ".png"
-        if os.path.exists(os.path.join(NEW, MC, rel)):
-            save(frosted_stone(load(NEW, rel), 400 + i), rel)
     save(bricks(load(NEW, B + "bricks.png")), B + "bricks.png")
     save(glowstone(load(NEW, B + "glowstone.png")), B + "glowstone.png")
     for part in ("side", "top", "bottom"):
@@ -516,6 +594,9 @@ def main():
         save(holly_berry(load(NEW, I + n + ".png")), I + n + ".png")
     save(snowball(load(NEW, I + "snowball.png")), I + "snowball.png")
     save(sugar(load(NEW, I + "sugar.png")), I + "sugar.png")
+    save(mace(load(NEW, I + "mace.png")), I + "mace.png")
+    save(wind_charge(load(NEW, I + "wind_charge.png")), I + "wind_charge.png")
+    save(ender_pearl(load(NEW, I + "ender_pearl.png")), I + "ender_pearl.png")
     save(candy(load(NEW, I + "carrot.png")), I + "carrot.png")
     save(candy(load(NEW, I + "stick.png")), I + "stick.png")
     save(per_pixel(load(NEW, I + "pumpkin_pie.png"), lambda x, y, c, a: ramp(c, (90, 50, 30), (190, 100, 50), SNOW) if (x + y) % 3 else GOLD), I + "pumpkin_pie.png")
@@ -527,7 +608,7 @@ def main():
             if os.path.exists(os.path.join(NEW, MC, rel)):
                 seed += 1
                 save(garland(load(NEW, rel), seed), rel)
-    for n in ("bow", "bow_pulling_0", "bow_pulling_1", "bow_pulling_2", "crossbow_standby", "trident", "mace", "fishing_rod", "shears", "flint_and_steel"):
+    for n in ("bow", "bow_pulling_0", "bow_pulling_1", "bow_pulling_2", "crossbow_standby", "trident", "fishing_rod", "shears", "flint_and_steel"):
         rel = I + n + ".png"
         if os.path.exists(os.path.join(NEW, MC, rel)):
             seed += 1
@@ -564,7 +645,15 @@ def main():
             if n.startswith("christmas"):
                 body, rib = (PINE, GOLD)
             side = None if n in ("normal", "trapped", "christmas") else "double"
-            save(chest_present(src, body, rib, side), rel)
+            if n.startswith("trapped"):
+                body, rib = (18, 84, 70), (250, 244, 232)          # deep teal paper with snowflake dots, cream ribbon
+            save(chest_present(src, body, rib, side, dots=n.startswith("trapped")), rel)
+    for color, (body, rib) in SHULKER.items():
+        for rel in ("textures/entity/shulker/shulker_%s.png" % color,):
+            if os.path.exists(os.path.join(NEW, MC, rel)):
+                save(shulker_present(load(NEW, rel), body, rib), rel)
+    if os.path.exists(os.path.join(NEW, MC, "textures/entity/shulker/shulker.png")):
+        save(shulker_present(load(NEW, "textures/entity/shulker/shulker.png"), (160, 120, 190), GOLD), "textures/entity/shulker/shulker.png")
 
     # ---- paintings
     pdir = os.path.join(NEW, MC, "textures/painting")

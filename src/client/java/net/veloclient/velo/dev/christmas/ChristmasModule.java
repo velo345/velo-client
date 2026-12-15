@@ -20,7 +20,7 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 	private static ChristmasModule winterInstance;
 	private final boolean winter;
 
-	boolean snow = true;
+	boolean snow = false;   // the flat fake layer looked wrong: the texture pack makes the ground snowy
 	boolean snowfall = true;
 	boolean gifts = false;   // the old geometry cover; the texture pack wraps the chests now
 	boolean pack = true;
@@ -55,6 +55,39 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 		return m != null && m.isEnabled() && m.pack ? m : null;
 	}
 
+	/** Whether the weather code on the client thread should see snow in every biome. */
+	public static boolean snowEverywhere() {
+		ChristmasModule m = active();
+		if (m == null || !m.snowfall) {
+			return false;
+		}
+		//? if <26.1 {
+		return net.minecraft.client.MinecraftClient.getInstance().isOnThread();
+		//?} else {
+		/*return net.minecraft.client.Minecraft.getInstance().isSameThread();
+		*///?}
+	}
+
+	/** Called every client tick: keeps the rain level up so the snow falls (the weather renderer fades it by that level). */
+	static void tickWeather() {
+		ChristmasModule m = active();
+		if (m == null || !m.snowfall) {
+			return;
+		}
+		float want = (float) Math.max(0.25, Math.min(1.0, m.density / 100.0)) * 0.75f;
+		//? if <26.1 {
+		var world = net.minecraft.client.MinecraftClient.getInstance().world;
+		if (world != null && world.getRainGradient(1f) < want) {
+			world.setRainGradient(want);
+		}
+		//?} else {
+		/*var level = net.minecraft.client.Minecraft.getInstance().level;
+		if (level != null && level.getRainLevel(1f) < want) {
+			level.setRainLevel(want);
+		}
+		*///?}
+	}
+
 	static ChristmasModule active() {
 		ChristmasModule m = instance;
 		if (m != null && m.isEnabled()) {
@@ -74,14 +107,14 @@ public final class ChristmasModule extends AbstractModule implements Configurabl
 	public List<ConfigField> configFields() {
 		if (winter) {
 			return List.of(
-					new ConfigField.ToggleField("Snow On The Ground", () -> snow, v -> snow = v),
+					new ConfigField.ToggleField("Flat Snow Layer (experimental)", () -> snow, v -> snow = v),
 					new ConfigField.SliderField("Snow Distance", 8, 40, () -> radius, v -> radius = (int) Math.round(v), v -> (int) Math.round(v) + " blocks"),
 					new ConfigField.ToggleField("Snowfall", () -> snowfall, v -> snowfall = v),
 					new ConfigField.SliderField("Snowfall Amount", 5, 100, () -> density, v -> density = Math.round(v), v -> (int) Math.round(v) + "%"));
 		}
 		return List.of(
 				new ConfigField.HeaderField("Snow"),
-				new ConfigField.ToggleField("Snow On The Ground", () -> snow, v -> snow = v),
+				new ConfigField.ToggleField("Flat Snow Layer (experimental)", () -> snow, v -> snow = v),
 				new ConfigField.SliderField("Snow Distance", 8, 40, () -> radius, v -> radius = (int) Math.round(v), v -> (int) Math.round(v) + " blocks"),
 				new ConfigField.ToggleField("Snowfall", () -> snowfall, v -> snowfall = v),
 				new ConfigField.SliderField("Snowfall Amount", 5, 100, () -> density, v -> density = Math.round(v), v -> (int) Math.round(v) + "%"),
