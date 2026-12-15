@@ -86,7 +86,7 @@ public final class EntityOffscreen {
 		if (!BOX_CULLED.get(entity.getClass())) {
 			return false;
 		}
-		return !(net.minecraft.world.entity.Leashable.class.isAssignableFrom(type) leashable) || leashable.getLeashHolder() == null;
+		return !(entity instanceof net.minecraft.world.entity.Leashable leashable) || leashable.getLeashHolder() == null;
 	}
 
 	private static boolean classify(Class<?> type) {
