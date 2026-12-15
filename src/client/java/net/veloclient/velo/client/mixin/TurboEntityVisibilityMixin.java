@@ -65,6 +65,7 @@ public abstract class TurboEntityVisibilityMixin {
 		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame(entityRenderDispatcher);
+		net.veloclient.velo.client.modules.performance.EntityOffscreen.beginFrame();
 	}
 
 	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
@@ -117,6 +118,10 @@ public abstract class TurboEntityVisibilityMixin {
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
+		}
+		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
+		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
+			return false;
 		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.

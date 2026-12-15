@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.modules.performance;
 
 /**
- * Velo Turbo (26.1+): an entity that is certainly off screen is answered "not visible" before vanilla's culling chain runs.
+ * Velo Turbo (1.21.11, 26.1+): an entity that is certainly off screen is answered "not visible" before vanilla's culling chain runs.
  *
  * Vanilla asks every entity each frame through EntityRenderDispatcher.shouldRender: the renderer lookup (for players that is
  * getSkin, which mods hook), the distance check, an allocated culling box, Sodium's section test and other mods' hooks. With
@@ -125,9 +125,96 @@ public final class EntityOffscreen {
 		float cz = (float) (z - access.velo$camZ());
 		return access.velo$intersection().testAab(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r) ? 1 : 0;
 	}
-	*///?} else {
+	*///?} else if >=1.21.11 {
+	// 1.21.11 (Yarn): the same test under Yarn names (WorldRenderer's visibility hook in TurboEntityVisibilityMixin)
+	private static Object planesOf;
+	private static long planesFrame = -1;
+	private static org.joml.FrustumIntersection planes;
+	private static double planesX, planesY, planesZ;
+	private static long frame;
+
+	public static void beginFrame() {
+		frame++;
+	}
+
+	public static boolean certainlyOffscreen(net.minecraft.entity.Entity entity, net.minecraft.client.render.Frustum frustum) {
+		if (!ON || !PerformanceBoostModule.turbo || !boxCulled(entity)) {
+			return false;
+		}
+		net.minecraft.util.math.Box box = entity.getBoundingBox();
+		if (box.isNaN() || box.getAverageSideLength() == 0.0) {
+			return false;
+		}
+		double mx = Math.abs(entity.getX() - entity.lastX) + 1.0;
+		double my = Math.abs(entity.getY() - entity.lastY) + 1.0;
+		double mz = Math.abs(entity.getZ() - entity.lastZ) + 1.0;
+		if (frustum != planesOf || planesFrame != frame) {
+			var access = (net.veloclient.velo.client.mixin.TurboFrustumAccessor) frustum;
+			planes = access.velo$intersection();
+			planesX = access.velo$camX();
+			planesY = access.velo$camY();
+			planesZ = access.velo$camZ();
+			planesOf = frustum;
+			planesFrame = frame;
+		}
+		boolean inside = planes.testAab((float) (box.minX - mx - planesX), (float) (box.minY - my - planesY), (float) (box.minZ - mz - planesZ),
+				(float) (box.maxX + mx - planesX), (float) (box.maxY + my - planesY), (float) (box.maxZ + mz - planesZ));
+		if (PROFILE) {
+			asked++;
+			if (!inside) {
+				rejected++;
+			}
+			if ((asked & 0x3FFFF) == 0) {
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo offscreen entities: {} of the last {} answered early", rejected, 0x40000);
+				rejected = 0;
+			}
+		}
+		return !inside;
+	}
+
+	private static final ClassValue<Boolean> BOX_CULLED = new ClassValue<>() {
+		@Override
+		protected Boolean computeValue(Class<?> type) {
+			return classify(type);
+		}
+	};
+
+	private static boolean boxCulled(net.minecraft.entity.Entity entity) {
+		if (!BOX_CULLED.get(entity.getClass())) {
+			return false;
+		}
+		return !(entity instanceof net.minecraft.entity.Leashable leashable) || leashable.getLeashHolder() == null;
+	}
+
+	private static boolean classify(Class<?> type) {
+		boolean vanillaClass = type.getName().startsWith("net.minecraft.");
+		if (net.minecraft.client.network.AbstractClientPlayerEntity.class.isAssignableFrom(type)) {
+			return true;
+		}
+		if (!vanillaClass) {
+			return false;
+		}
+		if (net.minecraft.entity.ItemEntity.class.isAssignableFrom(type) || net.minecraft.entity.ExperienceOrbEntity.class.isAssignableFrom(type)) {
+			return true;
+		}
+		if (!net.minecraft.entity.LivingEntity.class.isAssignableFrom(type)) {
+			return false;
+		}
+		return !(net.minecraft.entity.mob.GuardianEntity.class.isAssignableFrom(type)
+				|| net.minecraft.entity.mob.ShulkerEntity.class.isAssignableFrom(type)
+				|| net.minecraft.entity.passive.HappyGhastEntity.class.isAssignableFrom(type)
+				|| net.minecraft.entity.mob.IllusionerEntity.class.isAssignableFrom(type)
+				|| net.minecraft.entity.passive.SnifferEntity.class.isAssignableFrom(type)
+				|| net.minecraft.entity.boss.dragon.EnderDragonEntity.class.isAssignableFrom(type)
+				|| net.minecraft.entity.boss.WitherEntity.class.isAssignableFrom(type));
+	}
+
 	public static int cubeInView(Object frustum, double x, double y, double z, float r) {
 		return -1;
 	}
-	//?}
+	//?} else {
+	/*public static int cubeInView(Object frustum, double x, double y, double z, float r) {
+		return -1;
+	}
+	*///?}
 }
