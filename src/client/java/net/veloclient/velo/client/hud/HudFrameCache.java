@@ -203,7 +203,9 @@ public final class HudFrameCache {
 		int scale = net.veloclient.velo.client.util.ClientCompat.guiScale();
 		if (wholeHud() && HudCanvas.ready(width, height, scale) && System.nanoTime() - recordedAt < canvasInterval(System.nanoTime())
 				&& inputMask() == recordedInput) {
-			HudCanvas.addBlit(((net.veloclient.velo.client.mixin.TurboHudStateAccessor) (Object) context).velo$state());
+			var frameState = ((net.veloclient.velo.client.mixin.TurboHudStateAccessor) (Object) context).velo$state();
+			replayLive(frameState);   // the same picture as the recording frame: live elements, then the canvas over them
+			HudCanvas.addBlit(frameState);
 			replays++;
 			lastPath = 1;
 			return true;
@@ -273,9 +275,8 @@ public final class HudFrameCache {
 		recordedScale = net.veloclient.velo.client.util.ClientCompat.guiScale();
 		canvasMode = wholeHud() && HudCanvas.begin(width, height, recordedScale);   // never beside Gnetum / in the modules-only recording
 		RECORDER.canvas = canvasMode ? HudCanvas.state : null;
-		if (canvasMode) {
-			HudCanvas.addBlit(swappedOut);
-		}
+		liveCount = 0;
+		java.util.Arrays.fill(liveArgs, null);
 		accessor.velo$setState(RECORDER);
 		recording = true;
 		records++;
@@ -310,6 +311,10 @@ public final class HudFrameCache {
 			return;
 		}
 		((net.veloclient.velo.client.mixin.TurboHudStateAccessor) (Object) context).velo$setState(swappedOut);
+		if (canvasMode) {
+			// the canvas goes over the live elements the recording left in the frame (as in the frames between recordings)
+			HudCanvas.addBlit(swappedOut);
+		}
 		RECORDER.real = null;
 		RECORDER.canvas = null;
 		swappedOut = null;
@@ -533,7 +538,38 @@ public final class HudFrameCache {
 		}
 	}
 	//?} else if >=26.2 {
-	/*private static void record(int op, Object arg) {
+	/*// Canvas recordings: the elements that stay in the frame's own state (crosshair and vignette with their inverting /
+	// darkening blends, pictures-in-picture, oversized items). They are handed to every frame that shows the canvas, under
+	// it - before, the frames between recordings had no crosshair and no vignette (the blinking of VELO-215 / VELO-247).
+	private static byte[] liveOps = new byte[16];
+	private static Object[] liveArgs = new Object[16];
+	private static int liveCount;
+
+	private static void live(int op, Object arg) {
+		if (liveCount == liveOps.length) {
+			liveOps = java.util.Arrays.copyOf(liveOps, liveCount * 2);
+			liveArgs = java.util.Arrays.copyOf(liveArgs, liveCount * 2);
+		}
+		liveOps[liveCount] = (byte) op;
+		liveArgs[liveCount++] = arg;
+	}
+
+	private static void replayLive(net.minecraft.client.renderer.state.gui.GuiRenderState state) {
+		for (int i = 0; i < liveCount; i++) {
+			Object arg = liveArgs[i];
+			switch (liveOps[i]) {
+				case 3 -> state.addItem((net.minecraft.client.renderer.state.gui.GuiItemRenderState) arg);
+				case 5 -> state.addPicturesInPictureState((net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState) arg);
+				case 6 -> state.addGuiElement((net.minecraft.client.renderer.state.gui.GuiElementRenderState) arg);
+				case 7 -> state.addBlitToCurrentLayer((net.minecraft.client.renderer.state.gui.BlitRenderState) arg);
+				case 8 -> state.addGlyphToCurrentLayer((net.minecraft.client.renderer.state.gui.GuiElementRenderState) arg);
+				default -> {
+				}
+			}
+		}
+	}
+
+	private static void record(int op, Object arg) {
 		if (opCount == ops.length) {
 			ops = java.util.Arrays.copyOf(ops, ops.length * 2);
 		}
@@ -601,6 +637,7 @@ public final class HudFrameCache {
 					canvas.addItem(state);
 				} else {
 					real.addItem(state);
+					live(3, state);
 				}
 				capture(3, state);
 				return;
@@ -635,6 +672,7 @@ public final class HudFrameCache {
 			if (canvas == null) {
 				record(5, state);
 			} else {
+				live(5, state);
 				capture(5, state);
 			}
 		}
@@ -646,7 +684,11 @@ public final class HudFrameCache {
 				return;
 			}
 			if (canvas != null) {
-				HudCanvas.target(state.pipeline(), state.bounds(), canvas, real).addGuiElement(state);
+				var to = HudCanvas.target(state.pipeline(), state.bounds(), canvas, real);
+				to.addGuiElement(state);
+				if (to == real) {
+					live(6, state);
+				}
 				capture(6, state);
 				return;
 			}
@@ -661,7 +703,11 @@ public final class HudFrameCache {
 				return;
 			}
 			if (canvas != null) {
-				HudCanvas.target(state.pipeline(), state.bounds(), canvas, real).addBlitToCurrentLayer(state);
+				var to = HudCanvas.target(state.pipeline(), state.bounds(), canvas, real);
+				to.addBlitToCurrentLayer(state);
+				if (to == real) {
+					live(7, state);
+				}
 				capture(7, state);
 				return;
 			}
@@ -676,7 +722,11 @@ public final class HudFrameCache {
 				return;
 			}
 			if (canvas != null) {
-				HudCanvas.target(state.pipeline(), state.bounds(), canvas, real).addGlyphToCurrentLayer(state);
+				var to = HudCanvas.target(state.pipeline(), state.bounds(), canvas, real);
+				to.addGlyphToCurrentLayer(state);
+				if (to == real) {
+					live(8, state);
+				}
 				capture(8, state);
 				return;
 			}

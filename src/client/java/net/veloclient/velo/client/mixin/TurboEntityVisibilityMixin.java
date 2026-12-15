@@ -192,6 +192,7 @@ public abstract class TurboEntityVisibilityMixin {
 		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame();
+		net.veloclient.velo.client.modules.performance.EntityOffscreen.beginFrame();
 		// parked frozen displays: visibility and draw from the flat store, before the entity loop (which no longer visits them)
 		net.veloclient.velo.client.modules.performance.StaticDisplays.drawParked(extractFrustum, pos.x, pos.y, pos.z);
 	}
@@ -204,26 +205,24 @@ public abstract class TurboEntityVisibilityMixin {
 	}
 
 	// Velo static displays: a frozen display gets a kept visibility test and is drawn by Velo, not extracted.
-	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;isEntityVisible(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDFJ)Z"))
 	private boolean velo$staticDisplays(net.minecraft.client.renderer.extract.LevelExtractor extractor, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick, long fade,
-			Operation<Boolean> original) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick, long fade) {
 		if (net.veloclient.velo.client.modules.performance.StaticDisplays.pre(entity, frustum, camX, camY, camZ)
 				!= net.veloclient.velo.client.modules.performance.StaticDisplays.VANILLA) {
 			return false;
 		}
-		return original.call(extractor, entity, frustum, camX, camY, camZ, partialTick, fade);
+		return extractor.isEntityVisible(entity, frustum, camX, camY, camZ, partialTick, fade);
 	}
 
-	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
-	// original, which boxes the arguments (as a Redirect this was ~3% less render-thread garbage while moving, profiled
-	// 2026-11-21) - the price of not breaking another mod's Redirect/WrapOperation on the same call.
-	@WrapOperation(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
+	// A Redirect, not a WrapOperation: the wrap boxed the three doubles and the argument array on every miss, and with the
+	// camera moving every call is a miss (~5% of the render thread's garbage at the LuckySMP spawn, 2026-12-15). Other mods'
+	// WrapOperations on this call still chain on top of it; Sodium and EntityCulling hook inside shouldRender, not here.
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDF)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick,
-			Operation<Boolean> original) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, float partialTick) {
 		if (net.veloclient.velo.client.modules.performance.PixelStats.ON) {
 			velo$px(entity, camX, camY, camZ);
 		}
@@ -248,10 +247,14 @@ public abstract class TurboEntityVisibilityMixin {
 					return velo$itemAnswer(entity, false);
 				}
 				// the drawn one gets the full check (frustum, EntityCulling's occlusion), so no label shows through walls
-				boolean shown = original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
+				boolean shown = dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
+		}
+		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
+		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
+			return false;
 		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
@@ -261,7 +264,7 @@ public abstract class TurboEntityVisibilityMixin {
 			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
+			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		float xRot = camera.xRot();
@@ -275,7 +278,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ, partialTick);
+		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -327,6 +330,7 @@ public abstract class TurboEntityVisibilityMixin {
 		net.veloclient.velo.client.modules.performance.PixelStats.frame();
 		AntiFarmLagModule.beginItemFrame(velo$camMoved);
 		net.veloclient.velo.client.modules.performance.StaticDisplays.beginFrame();
+		net.veloclient.velo.client.modules.performance.EntityOffscreen.beginFrame();
 		// parked frozen displays: visibility and draw from the flat store, before the entity loop (which no longer visits them)
 		net.veloclient.velo.client.modules.performance.StaticDisplays.drawParked(extractFrustum, pos.x, pos.y, pos.z);
 	}
@@ -339,24 +343,24 @@ public abstract class TurboEntityVisibilityMixin {
 	}
 
 	// Velo static displays: a frozen display gets a kept visibility test and is drawn by Velo, not extracted.
-	@WrapOperation(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;isEntityVisible(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$staticDisplays(net.minecraft.client.renderer.extract.LevelExtractor extractor, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
 		if (net.veloclient.velo.client.modules.performance.StaticDisplays.pre(entity, frustum, camX, camY, camZ)
 				!= net.veloclient.velo.client.modules.performance.StaticDisplays.VANILLA) {
 			return false;
 		}
-		return original.call(extractor, entity, frustum, camX, camY, camZ);
+		return extractor.isEntityVisible(entity, frustum, camX, camY, camZ);
 	}
 
-	// WrapOperation (chains with other mods hooking shouldRender): a reused answer skips the call; a miss goes through
-	// original, which boxes the arguments (as a Redirect this was ~3% less render-thread garbage while moving, profiled
-	// 2026-11-21) - the price of not breaking another mod's Redirect/WrapOperation on the same call.
-	@WrapOperation(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
+	// A Redirect, not a WrapOperation: the wrap boxed the three doubles and the argument array on every miss, and with the
+	// camera moving every call is a miss (~5% of the render thread's garbage at the LuckySMP spawn, 2026-12-15). Other mods'
+	// WrapOperations on this call still chain on top of it; Sodium and EntityCulling hook inside shouldRender, not here.
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "isEntityVisible", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean velo$reuseVisibility(net.minecraft.client.renderer.entity.EntityRenderDispatcher dispatcher, net.minecraft.world.entity.Entity entity,
-			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ, Operation<Boolean> original) {
+			net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
 		if (net.veloclient.velo.client.modules.performance.PixelStats.ON) {
 			velo$px(entity, camX, camY, camZ);
 		}
@@ -381,10 +385,14 @@ public abstract class TurboEntityVisibilityMixin {
 					return velo$itemAnswer(entity, false);
 				}
 				// the drawn one gets the full check (frustum, EntityCulling's occlusion), so no label shows through walls
-				boolean shown = original.call(dispatcher, entity, frustum, camX, camY, camZ);
+				boolean shown = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
 				cluster.visible = shown;
 				return velo$itemAnswer(entity, shown);
 			}
+		}
+		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
+		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
+			return false;
 		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
@@ -394,7 +402,7 @@ public abstract class TurboEntityVisibilityMixin {
 			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
+			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		float xRot = camera.xRot();
@@ -408,7 +416,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ);
+		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}

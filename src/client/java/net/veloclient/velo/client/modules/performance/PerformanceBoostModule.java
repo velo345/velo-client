@@ -105,8 +105,10 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 * (darkening blend) can't live in a transparent texture, so they were only drawn in the frames that re-recorded the
 	 * canvas - in every frame in between they were missing (crosshair blinking, edges flashing dark/light: VELO-215,
 	 * VELO-228, VELO-247). 1.6.1 made it opt-in; a player who switched it on still got exactly that flicker.
+	 * 2026-12-15: those elements are now handed to every frame that shows the canvas (HudFrameCache.replayLive), so the
+	 * in-between frames are the same picture as the recording ones - on by default again; {@code -Dvelo.hudCanvas=false} off.
 	 */
-	public static volatile boolean hudCanvas = Boolean.getBoolean("velo.hudCanvas");
+	public static volatile boolean hudCanvas = !"false".equals(System.getProperty("velo.hudCanvas"));
 	/**
 	 * Velo Turbo "Terrain Culling Window" (Sodium 0.9, 26.2+): ms Sodium's culling may stay put while the camera moves a
 	 * little; 0 = off. Off by default since 1.6.1: with fast turns / sprinting the reused visibility could miss chunks for a

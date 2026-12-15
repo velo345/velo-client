@@ -248,6 +248,7 @@
 		"TurboEntityBlockDisplayFrameMixin",
 		"TurboEntityBlockDisplayDrawMixin",
 		"TurboEntityBlockDisplayCaptureMixin",
+		"TurboEntityBlockDisplayGroupInvoker",
 		"TurboEntityFrameMixin",
 		"TurboPoseCopyMixin",
 		"TurboPoseFrameMixin",

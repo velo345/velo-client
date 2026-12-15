@@ -78,7 +78,9 @@ public final class ParallelExtract {
 			// "not cached" (MobTickCache.of) / "fresh state" (RecycledStates.take: PosePool.frame() is -1) off the render thread
 			"DistantDetailEntityMixin", "MobTickCacheRendererMixin", "MobTickCacheLivingMixin", "TurboStateRecycleMixin",
 			// entity class: the Kept holder is only reached through MobTickCache.of (render thread only)
-			"MobTickCacheEntityMixin");
+			"MobTickCacheEntityMixin",
+			// dev Christmas: shouldRender (render thread, before the hand-off) reads a set filled on tick
+			"ChristmasHideStandMixin");
 	/** Mixin packages of other mods allowed on the extraction path (fabric api render-state data, Sodium/Lithium internals). */
 	private static final String[] AUDITED_PREFIXES = {
 			"net.fabricmc.fabric.", "net.caffeinemc.mods.sodium.", "net.caffeinemc.mods.lithium.", "me.jellysquid.mods.lithium.",

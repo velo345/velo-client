@@ -107,6 +107,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if (simpleName.equals("VkPackSkyMixin") && !mc1211) {
 			return false;
 		}
+		// the render-type group invoker belongs to the 26.2+ capture redirect (26.1 captures in BlockFeatureRenderer)
+		if (simpleName.equals("TurboEntityBlockDisplayGroupInvoker") && (mc261 || mc1211 || mc12110)) {
+			return false;
+		}
 		if ((simpleName.equals("TurboEntityPhasesAccessor") || simpleName.equals("TurboEntityTargetAccessor")) && !mc12110) {
 			return false;
 		}
