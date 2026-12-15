@@ -196,6 +196,15 @@ public final class StaticDisplays {
 
 	// Before vanilla's visibility check of an entity. VANILLA: vanilla tests and draws it; HIDDEN: a frozen display out of
 	// sight; DRAWN: a frozen display Velo drew this frame (vanilla skips both).
+	// The refresh slot of a display comes from where it stands: displays stacked at one spot (a background panel behind its
+	// text, layered lines) take their vanilla frame together instead of one of them switching path alone (it drew in another
+	// order for that frame: the two swapped front and back - a flicker every ~2 s)
+	private static int spot(net.minecraft.world.entity.Entity display) {
+		long h = Double.doubleToLongBits(display.getX()) * 31 + Double.doubleToLongBits(display.getY());
+		h = h * 31 + Double.doubleToLongBits(display.getZ());
+		return (int) (h ^ h >>> 32 ^ h >>> 17);
+	}
+
 	public static int pre(net.minecraft.world.entity.Entity entity, net.minecraft.client.renderer.culling.Frustum frustum,
 			double camX, double camY, double camZ) {
 		if (!(entity instanceof net.minecraft.world.entity.Display display) || !(entity instanceof Holder holder)) {
@@ -212,6 +221,7 @@ public final class StaticDisplays {
 			Frozen f = (Frozen) holder.velo$frozen();
 			if (f == null) {
 				f = new Frozen();
+				f.entityId = display.getId();
 				holder.velo$setFrozen(f);
 				restart(f, display);
 				return VANILLA;
@@ -257,7 +267,7 @@ public final class StaticDisplays {
 			}
 			if (now >= f.refreshAt) {
 				// one vanilla frame now and then: the light is taken again
-				f.refreshAt = now + REFRESH_NANOS + (display.getId() & 63) * 16_000_000L;
+				f.refreshAt = now + REFRESH_NANOS + (spot(display) & 63) * 16_000_000L;
 				f.record = true;
 				f.visReady = false;
 				return VANILLA;
@@ -712,7 +722,7 @@ public final class StaticDisplays {
 			pose = POSE.translation(tx, ty, tz).rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
 					.mul(f.labelLocal);
 		}
-		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
+		if (!GpuTextMeshes.drawFrozen(f.handle, pose, f.entityId)) {
 			f.handle = null;
 			f.record = true;
 			return false;
@@ -1103,7 +1113,7 @@ public final class StaticDisplays {
 			pose = POSE.translation(tx, ty, tz).rotateYXZ((float) (-Math.PI / 180.0) * yRot, (float) (Math.PI / 180.0) * xRot, 0f)
 					.mul(f.labelLocal);
 		}
-		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
+		if (!GpuTextMeshes.drawFrozen(f.handle, pose, f.entityId)) {
 			f.handle = null;
 			f.record = true;
 			return false;
@@ -1365,6 +1375,7 @@ public final class StaticDisplays {
 		int sinceFrame;
 		long refreshAt;
 		int recordedFrame = -1;
+		int entityId;
 		volatile boolean dirty;
 		net.minecraft.entity.decoration.DisplayEntity.BillboardMode billboard;
 		// block displays: the block and the light vanilla's last frame of it submitted
@@ -1468,6 +1479,7 @@ public final class StaticDisplays {
 			Frozen f = (Frozen) holder.velo$frozen();
 			if (f == null) {
 				f = new Frozen();
+				f.entityId = display.getId();
 				holder.velo$setFrozen(f);
 				restart(f, display);
 				return false;
@@ -1504,7 +1516,7 @@ public final class StaticDisplays {
 			}
 			if (now >= f.refreshAt) {
 				// one vanilla frame now and then: the light is taken again
-				f.refreshAt = now + REFRESH_NANOS + (display.getId() & 63) * 16_000_000L;
+				f.refreshAt = now + REFRESH_NANOS + (spot(display) & 63) * 16_000_000L;
 				f.record = true;
 				return false;
 			}
@@ -1734,7 +1746,7 @@ public final class StaticDisplays {
 		} else {
 			pose.mul(f.inner);
 		}
-		if (!GpuTextMeshes.drawFrozen(f.handle, pose)) {
+		if (!GpuTextMeshes.drawFrozen(f.handle, pose, f.entityId)) {
 			f.handle = null;
 			f.record = true;
 			return false;
@@ -1745,6 +1757,14 @@ public final class StaticDisplays {
 	// ---------------------------------------------------------------- frozen block displays: drawn at the level's entity dispatch
 
 	private static final int MAX_BLOCKS = 1 << 14;
+
+	// The refresh slot of a display comes from where it stands: displays stacked at one spot (a background panel behind its
+	// text) take their vanilla frame together instead of one switching path alone and swapping front/back with the other
+	private static int spot(net.minecraft.entity.Entity display) {
+		long h = Double.doubleToLongBits(display.getX()) * 31 + Double.doubleToLongBits(display.getY());
+		h = h * 31 + Double.doubleToLongBits(display.getZ());
+		return (int) (h ^ h >>> 32 ^ h >>> 17);
+	}
 
 	private static final class FrozenBlock {
 		Frozen frozen;

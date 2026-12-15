@@ -169,6 +169,9 @@ public final class GpuTextMeshes {
 		Part[] parts;
 		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
 		float distance;
+		// equal distances (displays stacked at one spot: a background panel and its text) keep one order every frame: the
+		// entity id for frozen displays, the submit order otherwise - a list order that changed made them swap (flicker)
+		int order;
 	}
 
 	// taken blocks per text group (vanilla's group index), drawn when that group executes
@@ -265,6 +268,7 @@ public final class GpuTextMeshes {
 					d.parts = parts;
 					d.pose.set(first.pose());
 					d.distance = d.pose.m30() * d.pose.m30() + d.pose.m31() * d.pose.m31() + d.pose.m32() * d.pose.m32();
+					d.order = draws.size();
 					draws.add(d);
 				}
 			}
@@ -668,7 +672,7 @@ public final class GpuTextMeshes {
 	}
 
 	// Draws a resolved frozen display this frame with this (camera-relative) pose. False: its meshes are gone.
-	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose, int order) {
 		if (!(handle instanceof Frozen f) || failed) {
 			return false;
 		}
@@ -688,6 +692,7 @@ public final class GpuTextMeshes {
 		d.parts = f.parts;
 		d.pose.set(pose);
 		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		d.order = order;
 		FROZEN.add(d);
 		return true;
 	}
@@ -769,7 +774,7 @@ public final class GpuTextMeshes {
 	}
 
 	private static void draw(java.util.ArrayList<Draw> draws) {
-		draws.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+		draws.sort((a, b) -> a.distance != b.distance ? Float.compare(b.distance, a.distance) : Integer.compare(a.order, b.order)); // far to near
 		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
 		org.joml.Matrix4f view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrixCopy();
 		// everything that writes GPU memory happens before the pass opens: transforms, prepared render types, indices
@@ -1101,6 +1106,9 @@ public final class GpuTextMeshes {
 		Part[] parts;
 		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
 		float distance;
+		// equal distances (displays stacked at one spot: a background panel and its text) keep one order every frame: the
+		// entity id for frozen displays, the submit order otherwise - a list order that changed made them swap (flicker)
+		int order;
 		com.mojang.renderpearl.api.buffers.GpuBufferSlice transforms;
 	}
 
@@ -1180,6 +1188,7 @@ public final class GpuTextMeshes {
 						d.parts = parts;
 						d.pose.set(first.pose());
 						d.distance = d.pose.m30() * d.pose.m30() + d.pose.m31() * d.pose.m31() + d.pose.m32() * d.pose.m32();
+						d.order = draws.size();
 						draws.add(d);
 					}
 				} else if (rest != null) {
@@ -1432,7 +1441,7 @@ public final class GpuTextMeshes {
 	}
 
 	// A resolved frozen display, drawn this frame with this (camera-relative) pose. False: its meshes are gone.
-	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose, int order) {
 		if (!(handle instanceof Frozen f) || failed) {
 			return false;
 		}
@@ -1459,6 +1468,7 @@ public final class GpuTextMeshes {
 		d.parts = f.parts;
 		d.pose.set(pose);
 		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		d.order = order;
 		FROZEN.add(d);
 		return true;
 	}
@@ -1474,7 +1484,7 @@ public final class GpuTextMeshes {
 		var zero = new org.joml.Vector3f();
 		int maxQuads = 0;
 		FROZEN_PREPARED.clear();
-		FROZEN.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+		FROZEN.sort((a, b) -> a.distance != b.distance ? Float.compare(b.distance, a.distance) : Integer.compare(a.order, b.order)); // far to near
 		for (Draw d : FROZEN) {
 			d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose), white, zero, new org.joml.Matrix4f(d.pose));
 			for (Part p : d.parts) {
@@ -1555,7 +1565,7 @@ public final class GpuTextMeshes {
 				if (draws == null) {
 					continue;
 				}
-				draws.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+				draws.sort((a, b) -> a.distance != b.distance ? Float.compare(b.distance, a.distance) : Integer.compare(a.order, b.order)); // far to near
 				for (Draw d : draws) {
 					d.transforms = uniforms.writeTransform(new org.joml.Matrix4f(view).mul(d.pose), white, zero, new org.joml.Matrix4f(d.pose));
 					for (Part p : d.parts) {
@@ -1812,7 +1822,7 @@ public final class GpuTextMeshes {
 		return null;
 	}
 
-	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose, int order) {
 		return false;
 	}
 
@@ -1969,6 +1979,9 @@ public final class GpuTextMeshes {
 		Part[] parts;
 		final org.joml.Matrix4f pose = new org.joml.Matrix4f();
 		float distance;
+		// equal distances (displays stacked at one spot: a background panel and its text) keep one order every frame: the
+		// entity id for frozen displays, the submit order otherwise - a list order that changed made them swap (flicker)
+		int order;
 		com.mojang.blaze3d.buffers.GpuBufferSlice transform;
 	}
 
@@ -2026,6 +2039,7 @@ public final class GpuTextMeshes {
 						d.parts = parts;
 						d.pose.set(first.matricesEntry());
 						d.distance = d.pose.m30() * d.pose.m30() + d.pose.m31() * d.pose.m31() + d.pose.m32() * d.pose.m32();
+						d.order = PENDING.size();
 						PENDING.add(d);
 					}
 				}
@@ -2273,7 +2287,7 @@ public final class GpuTextMeshes {
 	}
 
 	private static void draw() {
-		PENDING.sort((a, b) -> Float.compare(b.distance, a.distance)); // far to near
+		PENDING.sort((a, b) -> a.distance != b.distance ? Float.compare(b.distance, a.distance) : Integer.compare(a.order, b.order)); // far to near
 		var uniforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms();
 		var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix();
 		// everything that writes GPU memory happens before a pass opens: transforms, indices
@@ -2493,7 +2507,7 @@ public final class GpuTextMeshes {
 	}
 
 	// A resolved frozen display, drawn this frame with this (camera-relative) pose. False: its meshes are gone.
-	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose) {
+	public static boolean drawFrozen(Object handle, org.joml.Matrix4f pose, int order) {
 		if (!(handle instanceof FrozenLabel f) || failed || f.lines.dead || f.lines.stale || f.background != null && f.background.dead) {
 			return false;
 		}
@@ -2506,6 +2520,7 @@ public final class GpuTextMeshes {
 		d.parts = f.parts;
 		d.pose.set(pose);
 		d.distance = pose.m30() * pose.m30() + pose.m31() * pose.m31() + pose.m32() * pose.m32();
+		d.order = order;
 		FROZEN.add(d);
 		return true;
 	}
