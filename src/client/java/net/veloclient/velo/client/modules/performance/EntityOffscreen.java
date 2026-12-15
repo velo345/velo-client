@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.modules.performance;
 
 /**
- * Velo Turbo (26.2+): an entity that is certainly off screen is answered "not visible" before vanilla's culling chain runs.
+ * Velo Turbo (26.1+): an entity that is certainly off screen is answered "not visible" before vanilla's culling chain runs.
  *
  * Vanilla asks every entity each frame through EntityRenderDispatcher.shouldRender: the renderer lookup (for players that is
  * getSkin, which mods hook), the distance check, an allocated culling box, Sodium's section test and other mods' hooks. With
@@ -25,7 +25,7 @@ public final class EntityOffscreen {
 	private static long rejected;
 	private static long asked;
 
-	//? if >=26.2 {
+	//? if >=26.1 {
 	/*private static Object planesOf;
 	private static long planesFrame = -1;
 	private static org.joml.FrustumIntersection planes;
