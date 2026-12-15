@@ -15,7 +15,7 @@ Same scene in both runs: 46 vs 45 players, same displays. No Velo errors in the 
 2. **Garbage**: the render-thread hooks no longer allocate on every call. Block display capture, entity visibility and the text display line record use Redirects instead of boxing WrapOperations or callback objects. Display culling tests the frustum planes directly, with no new box per display. Player cape lookups are cached for 250 ms.
 3. **Cheaper entity visibility**: entities that are certainly off screen (players, items, orbs, vanilla mobs) get "not visible" before vanilla's culling chain and the mod hooks run (about 75% of checks). Now on 1.21.11, 26.1, 26.2, 26.3 and 26.4.
 4. **GPU text**: the per-draw matrix copy stays. Vanilla keeps a reference to the last transform to skip duplicates, so a reused matrix would draw labels in the wrong place.
-5. **Parallel extraction**: still off by default, **not measured on LuckySMP**. The saved profile setting overrides the `-D` flag. At this spawn only players qualify; displays never take this path.
+5. **Parallel extraction**: tested on the local spawn copy (26.2): 1878 FPS on vs 1898 off. Its own timer measured about 1000 ns per entity in parallel vs about 450 ns on one thread, so it kept falling back to one thread. Only about 14 entities per job: too little work to split. It stays off by default. The LuckySMP run couldn't test it because the saved profile setting overrides the flag.
 
 ## Checks
 - Build: all 8 versions (1.21.1, 1.21.4, 1.21.10, 1.21.11, 26.1, 26.2, 26.3, 26.4).
