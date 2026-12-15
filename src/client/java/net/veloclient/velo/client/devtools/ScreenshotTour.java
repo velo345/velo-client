@@ -1272,6 +1272,35 @@ public final class ScreenshotTour {
 				}});
 				yield steps;
 			}
+			// Server text displays stacked at one spot (2026-12-15 flicker report): with Turbo they freeze and get handed back
+			// to vanilla every ~2 s - frames across several refreshes must all show the same one on top.
+			case "textflicker" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					hideHud(client, true);
+					serverCommands(client, "gamerule sendCommandFeedback false", "gamerule send_command_feedback false", "time set 6000",
+							"execute at @s run tp @s ~ ~ ~ 0 0", "kill @e[type=minecraft:text_display]");
+				}});
+				steps.add(new Object[] {10, (Runnable) () -> {
+					String[] texts = {"\"AAAAAAAA\"", "\"BBBBBBBB\"", "\"CCCCCCCC\""};
+					String[] colors = {"-16776961", "-65536", "-16711936"};
+					String[] cmds = new String[3];
+					for (int i = 0; i < 3; i++) {
+						cmds[i] = "execute at @s run summon minecraft:text_display ~ ~1.6 ~3 {billboard:\"fixed\",Rotation:[180f,0f],text:" + texts[i]
+								+ ",background:" + colors[i] + ",transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[3f,3f,3f]}}";
+					}
+					serverCommands(client, cmds);
+				}});
+				for (int i = 0; i < 80; i++) {
+					int n = i;
+					steps.add(new Object[] {n == 0 ? 100 : 3, (Runnable) () -> shot(client, String.format("tf-%02d", n))});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> {
+					serverCommands(client, "kill @e[type=minecraft:text_display]");
+					hideHud(client, false);
+				}});
+				yield steps;
+			}
 			case "lyricsworld" -> {
 				// every Lyrics preset in the world, no HUD and no Studio (clean comparison shots)
 				List<Object[]> steps = new java.util.ArrayList<>();
