@@ -73,52 +73,45 @@ public final class EntityOffscreen {
 		return !inside;
 	}
 
-	// Vanilla entity classes whose renderer culls by the entity box (+0.5, or +1 for a dragon head), known per class.
-	private static final java.util.Map<Class<?>, Boolean> BOX_CULLED = new java.util.IdentityHashMap<>();
-	private static Class<?> lastClass;
-	private static boolean lastAnswer;
+	// Vanilla entity classes whose renderer culls by the entity box (+0.5, or +1 for a dragon head), known per class. The class
+	// test comes first: most entities at a hologram spawn are displays, and the leash lookup cost more than it saved (2026-12-15).
+	private static final ClassValue<Boolean> BOX_CULLED = new ClassValue<>() {
+		@Override
+		protected Boolean computeValue(Class<?> type) {
+			return classify(type);
+		}
+	};
 
 	private static boolean boxCulled(net.minecraft.world.entity.Entity entity) {
-		if (entity instanceof net.minecraft.world.entity.Leashable leashable && leashable.getLeashHolder() != null) {
+		if (!BOX_CULLED.get(entity.getClass())) {
 			return false;
 		}
-		Class<?> type = entity.getClass();
-		if (type == lastClass) {
-			return lastAnswer;
-		}
-		Boolean known = BOX_CULLED.get(type);
-		if (known == null) {
-			known = classify(entity);
-			BOX_CULLED.put(type, known);
-		}
-		lastClass = type;
-		lastAnswer = known;
-		return known;
+		return !(net.minecraft.world.entity.Leashable.class.isAssignableFrom(type) leashable) || leashable.getLeashHolder() == null;
 	}
 
-	private static boolean classify(net.minecraft.world.entity.Entity entity) {
-		String name = entity.getClass().getName();
+	private static boolean classify(Class<?> type) {
+		String name = type.getName();
 		// modded entities may bring their own renderer with any culling
 		boolean vanillaClass = name.startsWith("net.minecraft.");
-		if (entity instanceof net.minecraft.client.player.AbstractClientPlayer) {
+		if (net.minecraft.client.player.AbstractClientPlayer.class.isAssignableFrom(type)) {
 			return true;
 		}
 		if (!vanillaClass) {
 			return false;
 		}
-		if (entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb) {
+		if (net.minecraft.world.entity.item.ItemEntity.class.isAssignableFrom(type) || net.minecraft.world.entity.ExperienceOrb.class.isAssignableFrom(type)) {
 			return true;
 		}
-		if (!(entity instanceof net.minecraft.world.entity.LivingEntity)) {
+		if (!net.minecraft.world.entity.LivingEntity.class.isAssignableFrom(type)) {
 			return false;
 		}
-		return !(entity instanceof net.minecraft.world.entity.monster.Guardian
-				|| entity instanceof net.minecraft.world.entity.monster.Shulker
-				|| entity instanceof net.minecraft.world.entity.animal.happyghast.HappyGhast
-				|| entity instanceof net.minecraft.world.entity.monster.illager.Illusioner
-				|| entity instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
-				|| entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
-				|| entity instanceof net.minecraft.world.entity.boss.wither.WitherBoss);
+		return !(net.minecraft.world.entity.monster.Guardian.class.isAssignableFrom(type)
+				|| net.minecraft.world.entity.monster.Shulker.class.isAssignableFrom(type)
+				|| net.minecraft.world.entity.animal.happyghast.HappyGhast.class.isAssignableFrom(type)
+				|| net.minecraft.world.entity.monster.illager.Illusioner.class.isAssignableFrom(type)
+				|| net.minecraft.world.entity.animal.sniffer.Sniffer.class.isAssignableFrom(type)
+				|| net.minecraft.world.entity.boss.enderdragon.EnderDragon.class.isAssignableFrom(type)
+				|| net.minecraft.world.entity.boss.wither.WitherBoss.class.isAssignableFrom(type));
 	}
 	*///?}
 }
