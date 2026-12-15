@@ -248,6 +248,29 @@ final class StoreItems {
 		return total;
 	}
 
+	/**
+	 * What this player pays for a bundle: owning some items lowers it by their share - the server's formula
+	 * (StoreService.buyBundle: rounded to 10 coins, at least 10). Offline collections (price -1) stay -1.
+	 */
+	static int yourPrice(StoreClient.Bundle bundle) {
+		if (bundle.price() < 0) {
+			return bundle.price();
+		}
+		int full = 0;
+		int missing = 0;
+		for (String id : bundle.items()) {
+			int p = regularPrice(id);
+			full += p;
+			if (!owns(id)) {
+				missing += p;
+			}
+		}
+		if (full <= 0 || missing == 0 || missing == full) {
+			return bundle.price();
+		}
+		return Math.max(10, (int) Math.round((double) bundle.price() * missing / full / 10.0) * 10);
+	}
+
 	static int ownedCount(StoreClient.Bundle bundle) {
 		int n = 0;
 		for (String id : bundle.items()) {

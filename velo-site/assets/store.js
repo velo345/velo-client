@@ -557,7 +557,13 @@
 		const items = b.items.map((id) => store.byId[id]).filter(Boolean);
 		const full = items.reduce((a, i) => a + ((priceOf(i.id) || {}).price || 0), 0);
 		const allOwned = items.every((i) => owns(i.id));
-		const buy = el("button", { class: "btn btn-primary", type: "button", disabled: allOwned }, allOwned ? "Owned" : `Buy bundle · ${coins(b.price)}`);
+		// owning part of it lowers the price by their share (server StoreService.buyBundle: rounded to 10, at least 10)
+		const base = (i) => { const p = priceOf(i.id) || {}; return p.full || p.price || 0; };
+		const baseAll = items.reduce((a, i) => a + base(i), 0);
+		const missing = items.filter((i) => !owns(i.id)).reduce((a, i) => a + base(i), 0);
+		const yours = baseAll > 0 && missing > 0 && missing < baseAll ? Math.max(10, Math.round(b.price * missing / baseAll / 10) * 10) : b.price;
+		const partly = yours !== b.price;
+		const buy = el("button", { class: "btn btn-primary", type: "button", disabled: allOwned }, allOwned ? "Owned" : partly ? `Buy the rest · ${coins(yours)}` : `Buy bundle · ${coins(b.price)}`);
 		buy.addEventListener("click", async (e) => {
 			if (!store.token) return openSignIn();
 			const { clientX: x, clientY: y } = e;
@@ -575,7 +581,8 @@
 			el("p", { style: "margin:0;color:var(--text-2)" }, b.description),
 			el("div", { class: "bundle-items" }, items.map((i) => { const a = el("button", { class: "art", type: "button", "aria-label": i.name, style: "border:0;cursor:pointer" }, cosmeticArt(i, 6)); a.onclick = () => openItem(i); return a; })),
 			el("div", { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between" },
-				el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(b.price), full > b.price ? el("s", {}, coins(full)) : null,
+				partly ? el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(yours), el("s", {}, coins(b.price)))
+				: el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(b.price), full > b.price ? el("s", {}, coins(full)) : null,
 					full > b.price ? el("span", { class: "pill", style: "height:24px;color:#8fe3b6" }, "Save " + Math.round((1 - b.price / full) * 100) + "%") : null),
 				buy));
 	}
