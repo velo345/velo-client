@@ -39,7 +39,8 @@ public final class EntityOffscreen {
 
 	/^* True only when the entity certainly can't be in view. Render thread. ^/
 	public static boolean certainlyOffscreen(net.minecraft.world.entity.Entity entity, net.minecraft.client.renderer.culling.Frustum frustum) {
-		if (!ON || !PerformanceBoostModule.turbo || !boxCulled(entity)) {
+		int kind;
+		if (!ON || !PerformanceBoostModule.turbo || (kind = KIND.get(entity.getClass())) == NO) {
 			return false;
 		}
 		net.minecraft.world.phys.AABB box = entity.getBoundingBox();
@@ -70,23 +71,34 @@ public final class EntityOffscreen {
 				rejected = 0;
 			}
 		}
-		return !inside;
+		// a leashed mob's rope can be in view while the mob isn't: the leash only for the ones the box test turned away
+		return !inside && !leashed(entity, kind);
 	}
 
 	// Vanilla entity classes whose renderer culls by the entity box (+0.5, or +1 for a dragon head), known per class. The class
 	// test comes first: most entities at a hologram spawn are displays, and the leash lookup cost more than it saved (2026-12-15).
-	private static final ClassValue<Boolean> BOX_CULLED = new ClassValue<>() {
+	private static final int NO = 0, PLAIN = 1, MOB = 2, LEASHABLE = 3;
+
+	// Per class: not box-culled, box-culled, and if so how to read its leash (a mob through the class - the interface
+	// type check and call cost more than the whole box test with many entity classes, profiled 2026-12-15 with 500 mobs)
+	private static final ClassValue<Integer> KIND = new ClassValue<>() {
 		@Override
-		protected Boolean computeValue(Class<?> type) {
-			return classify(type);
+		protected Integer computeValue(Class<?> type) {
+			if (!classify(type)) {
+				return NO;
+			}
+			if (net.minecraft.world.entity.Mob.class.isAssignableFrom(type)) {
+				return MOB;
+			}
+			return net.minecraft.world.entity.Leashable.class.isAssignableFrom(type) ? LEASHABLE : PLAIN;
 		}
 	};
 
-	private static boolean boxCulled(net.minecraft.world.entity.Entity entity) {
-		if (!BOX_CULLED.get(entity.getClass())) {
-			return false;
+	private static boolean leashed(net.minecraft.world.entity.Entity entity, int kind) {
+		if (kind == MOB) {
+			return ((net.minecraft.world.entity.Mob) entity).getLeashHolder() != null;
 		}
-		return !(entity instanceof net.minecraft.world.entity.Leashable leashable) || leashable.getLeashHolder() == null;
+		return kind == LEASHABLE && ((net.minecraft.world.entity.Leashable) entity).getLeashHolder() != null;
 	}
 
 	private static boolean classify(Class<?> type) {
@@ -138,7 +150,8 @@ public final class EntityOffscreen {
 	}
 
 	public static boolean certainlyOffscreen(net.minecraft.entity.Entity entity, net.minecraft.client.render.Frustum frustum) {
-		if (!ON || !PerformanceBoostModule.turbo || !boxCulled(entity)) {
+		int kind;
+		if (!ON || !PerformanceBoostModule.turbo || (kind = KIND.get(entity.getClass())) == NO) {
 			return false;
 		}
 		net.minecraft.util.math.Box box = entity.getBoundingBox();
@@ -169,21 +182,32 @@ public final class EntityOffscreen {
 				rejected = 0;
 			}
 		}
-		return !inside;
+		// a leashed mob's rope can be in view while the mob isn't: the leash only for the ones the box test turned away
+		return !inside && !leashed(entity, kind);
 	}
 
-	private static final ClassValue<Boolean> BOX_CULLED = new ClassValue<>() {
+	private static final int NO = 0, PLAIN = 1, MOB = 2, LEASHABLE = 3;
+
+	// Per class: not box-culled, box-culled, and if so how to read its leash (a mob through the class - the interface
+	// type check and call cost more than the whole box test with many entity classes, profiled 2026-12-15 with 500 mobs)
+	private static final ClassValue<Integer> KIND = new ClassValue<>() {
 		@Override
-		protected Boolean computeValue(Class<?> type) {
-			return classify(type);
+		protected Integer computeValue(Class<?> type) {
+			if (!classify(type)) {
+				return NO;
+			}
+			if (net.minecraft.entity.mob.MobEntity.class.isAssignableFrom(type)) {
+				return MOB;
+			}
+			return net.minecraft.entity.Leashable.class.isAssignableFrom(type) ? LEASHABLE : PLAIN;
 		}
 	};
 
-	private static boolean boxCulled(net.minecraft.entity.Entity entity) {
-		if (!BOX_CULLED.get(entity.getClass())) {
-			return false;
+	private static boolean leashed(net.minecraft.entity.Entity entity, int kind) {
+		if (kind == MOB) {
+			return ((net.minecraft.entity.mob.MobEntity) entity).getLeashHolder() != null;
 		}
-		return !(entity instanceof net.minecraft.entity.Leashable leashable) || leashable.getLeashHolder() == null;
+		return kind == LEASHABLE && ((net.minecraft.entity.Leashable) entity).getLeashHolder() != null;
 	}
 
 	private static boolean classify(Class<?> type) {

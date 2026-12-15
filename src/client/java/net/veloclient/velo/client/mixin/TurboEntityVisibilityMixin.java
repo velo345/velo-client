@@ -119,10 +119,6 @@ public abstract class TurboEntityVisibilityMixin {
 				return velo$itemAnswer(entity, shown);
 			}
 		}
-		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
-		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
-			return false;
-		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
 		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
@@ -131,7 +127,9 @@ public abstract class TurboEntityVisibilityMixin {
 			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
+			// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen) -
+			// only where vanilla's check would run, never before a reused answer
+			return !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.render.Camera camera = net.minecraft.client.MinecraftClient.getInstance().gameRenderer.getCamera();
 		float xRot = camera.getPitch();
@@ -145,7 +143,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ);
+		boolean visible = !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -257,10 +255,6 @@ public abstract class TurboEntityVisibilityMixin {
 				return velo$itemAnswer(entity, shown);
 			}
 		}
-		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
-		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
-			return false;
-		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
 		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
@@ -269,7 +263,9 @@ public abstract class TurboEntityVisibilityMixin {
 			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
+			// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen) -
+			// only where vanilla's check would run, never before a reused answer
+			return !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		float xRot = camera.xRot();
@@ -283,7 +279,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
+		boolean visible = !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && dispatcher.shouldRender(entity, frustum, camX, camY, camZ, partialTick);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -395,10 +391,6 @@ public abstract class TurboEntityVisibilityMixin {
 				return velo$itemAnswer(entity, shown);
 			}
 		}
-		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
-		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
-			return false;
-		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
 		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
@@ -407,7 +399,9 @@ public abstract class TurboEntityVisibilityMixin {
 			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+			// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen) -
+			// only where vanilla's check would run, never before a reused answer
+			return !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
 		float xRot = camera.xRot();
@@ -421,7 +415,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
+		boolean visible = !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && dispatcher.shouldRender(entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
@@ -511,10 +505,6 @@ public abstract class TurboEntityVisibilityMixin {
 				return velo$itemAnswer(entity, shown);
 			}
 		}
-		// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen)
-		if (net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum)) {
-			return false;
-		}
 		// Displays the server gave no culling size (holograms): the radius test DisplayCulling would end with, done first - an
 		// off-screen one never goes through the mod hooks, the renderer lookup and the view range of the long chain.
 		if (PerformanceBoostModule.turbo && net.veloclient.velo.client.modules.performance.DisplayCulling.ON
@@ -523,7 +513,9 @@ public abstract class TurboEntityVisibilityMixin {
 			return false;
 		}
 		if (!PerformanceBoostModule.turbo || velo$camMoved || !(entity instanceof EntityVisCache cache)) {
-			return original.call(dispatcher, entity, frustum, camX, camY, camZ);
+			// certainly behind / beside the camera: not visible, without the renderer lookup and the mod chain (EntityOffscreen) -
+			// only where vanilla's check would run, never before a reused answer
+			return !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		}
 		net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
 		float xRot = camera.xRot();
@@ -537,7 +529,7 @@ public abstract class TurboEntityVisibilityMixin {
 		if (at != 0 && now - at < EntityVisCache.MAX_AGE_NANOS && cache.velo$visMatches(camX, camY, camZ, xRot, yRot, fov, x, y, z)) {
 			return cache.velo$visResult();
 		}
-		boolean visible = original.call(dispatcher, entity, frustum, camX, camY, camZ);
+		boolean visible = !net.veloclient.velo.client.modules.performance.EntityOffscreen.certainlyOffscreen(entity, frustum) && original.call(dispatcher, entity, frustum, camX, camY, camZ);
 		cache.velo$visStore(now, camX, camY, camZ, xRot, yRot, fov, x, y, z, visible);
 		return visible;
 	}
