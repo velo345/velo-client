@@ -113,5 +113,21 @@ public final class EntityOffscreen {
 				|| net.minecraft.world.entity.boss.enderdragon.EnderDragon.class.isAssignableFrom(type)
 				|| net.minecraft.world.entity.boss.wither.WitherBoss.class.isAssignableFrom(type));
 	}
-	*///?}
+
+	/^* The view test for a cube of half size r around (x, y, z) on the frustum's planes: 1 in view, 0 not, -1 unknown
+	 * (another frustum type). DisplayCulling, alloc-free. ^/
+	public static int cubeInView(Object frustum, double x, double y, double z, float r) {
+		if (!(frustum instanceof net.veloclient.velo.client.mixin.TurboFrustumAccessor access)) {
+			return -1;
+		}
+		float cx = (float) (x - access.velo$camX());
+		float cy = (float) (y - access.velo$camY());
+		float cz = (float) (z - access.velo$camZ());
+		return access.velo$intersection().testAab(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r) ? 1 : 0;
+	}
+	*///?} else {
+	public static int cubeInView(Object frustum, double x, double y, double z, float r) {
+		return -1;
+	}
+	//?}
 }

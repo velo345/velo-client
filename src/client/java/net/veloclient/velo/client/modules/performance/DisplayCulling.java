@@ -152,15 +152,30 @@ public final class DisplayCulling {
 		if (!ON || !PerformanceBoostModule.turbo) {
 			return true;
 		}
-		var box = sphereBox(display);
-		if (box == null) {
+		float radius = sphereRadius(display);
+		if (Float.isNaN(radius)) {
 			return true;
 		}
 		if (PROFILE && (++tested & 0x3FFFF) == 0) {
 			net.veloclient.velo.VeloClient.LOGGER.info("Velo display culling: {} of the last {} untested displays skipped", culled, 0x40000);
 			culled = 0;
 		}
-		return boxVisible(box, frustum);
+		double x = display.getX();
+		double y = display.getY();
+		double z = display.getZ();
+		int view = EntityOffscreen.cubeInView(frustum, x, y, z, radius); // 26.2+: the planes directly, no AABB per display
+		if (view == 0) {
+			culled++;
+			return false;
+		}
+		if (view == 1) {
+			if (SODIUM && !SodiumVisibility.boxVisible(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius)) {
+				culled++;
+				return false;
+			}
+			return true;
+		}
+		return boxVisible(new net.minecraft.world.phys.AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius), frustum);
 	}
 
 	// The test for a box from sphereBox: the view, then (with Sodium) the chunk sections Sodium found hidden this frame.
@@ -179,9 +194,21 @@ public final class DisplayCulling {
 	// The box around everything the display can draw (null: unknown - never skip it). Velo static displays keep it while
 	// the display doesn't change.
 	public static net.minecraft.world.phys.AABB sphereBox(net.minecraft.world.entity.Display display) {
+		float radius = sphereRadius(display);
+		if (Float.isNaN(radius)) {
+			return null;
+		}
+		double x = display.getX();
+		double y = display.getY();
+		double z = display.getZ();
+		return new net.minecraft.world.phys.AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+	}
+
+	// The radius of sphereBox around the display's position (NaN: unknown - never skip it).
+	private static float sphereRadius(net.minecraft.world.entity.Display display) {
 		var state = display.renderState();
 		if (state == null) {
-			return null;
+			return Float.NaN;
 		}
 		float lo;
 		float hi;
@@ -204,7 +231,7 @@ public final class DisplayCulling {
 		} else if (display instanceof net.veloclient.velo.client.mixin.HologramAccessor hologram) {
 			var layout = hologram.velo$layout();
 			if (layout == null) {
-				return null; // not laid out yet - draw it
+				return Float.NaN; // not laid out yet - draw it
 			}
 			// text is drawn at 1/40 block per pixel around the origin: half the widest line left and right, the lines
 			// (10 px each, plus background padding) above - doubled margins in every direction
@@ -216,7 +243,7 @@ public final class DisplayCulling {
 			maxY = height;
 			depth = 0.5f;
 		} else {
-			return null;
+			return Float.NaN;
 		}
 		// the radius only depends on this render state (a new one is made when the display's data changes) and the
 		// text layout: remembered per state instead of 16 corner transforms per display per frame
@@ -232,12 +259,9 @@ public final class DisplayCulling {
 			RADIUS_VAL[slot] = radius;
 		}
 		if (!Float.isFinite(radius) || radius > 512f) {
-			return null;
+			return Float.NaN;
 		}
-		double x = display.getX();
-		double y = display.getY();
-		double z = display.getZ();
-		return new net.minecraft.world.phys.AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+		return radius;
 	}
 
 	// The farthest any corner of the shape gets from the display's origin under this transformation.

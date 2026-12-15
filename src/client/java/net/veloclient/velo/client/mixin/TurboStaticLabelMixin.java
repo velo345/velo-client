@@ -51,13 +51,14 @@ public abstract class TurboStaticLabelMixin {
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(poseStack.last().pose(), type, renderer);
 	}
 
-	@WrapOperation(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V",
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V",
 			require = 0, at = @At(value = "INVOKE",
 					target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitText(Lcom/mojang/blaze3d/vertex/PoseStack;FFLnet/minecraft/util/FormattedCharSequence;ZLnet/minecraft/client/gui/Font$DisplayMode;IIII)V"))
 	private void velo$recordLine(net.minecraft.client.renderer.OrderedSubmitNodeCollector collector, com.mojang.blaze3d.vertex.PoseStack poseStack,
 			float x, float y, net.minecraft.util.FormattedCharSequence string, boolean shadow, net.minecraft.client.gui.Font.DisplayMode mode,
-			int light, int color, int background, int outline, Operation<Void> original) {
-		original.call(collector, poseStack, x, y, string, shadow, mode, light, color, background, outline);
+			int light, int color, int background, int outline) {
+		// Redirect, not WrapOperation: no boxing / Object[] per text line
+		collector.submitText(poseStack, x, y, string, shadow, mode, light, color, background, outline);
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(poseStack.last().pose(), x, y, string, shadow, mode, light, color,
 				background, outline);
 	}
@@ -98,13 +99,14 @@ public abstract class TurboStaticLabelMixin {
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(poseStack.last().pose(), x0, y0, x1, y1, color, mode, light);
 	}
 
-	@WrapOperation(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V",
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V",
 			require = 0, at = @At(value = "INVOKE",
 					target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitText(Lcom/mojang/blaze3d/vertex/PoseStack;FFLnet/minecraft/util/FormattedCharSequence;ZLnet/minecraft/client/gui/Font$DisplayMode;IIII)V"))
 	private void velo$recordLine(net.minecraft.client.renderer.SubmitNodeCollector collector, com.mojang.blaze3d.vertex.PoseStack poseStack,
 			float x, float y, net.minecraft.util.FormattedCharSequence string, boolean shadow, net.minecraft.client.gui.Font.DisplayMode mode,
-			int light, int color, int background, int outline, Operation<Void> original) {
-		original.call(collector, poseStack, x, y, string, shadow, mode, light, color, background, outline);
+			int light, int color, int background, int outline) {
+		// Redirect, not WrapOperation: no boxing / Object[] per text line
+		collector.submitText(poseStack, x, y, string, shadow, mode, light, color, background, outline);
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(poseStack.last().pose(), x, y, string, shadow, mode, light, color,
 				background, outline);
 	}
@@ -166,12 +168,13 @@ public abstract class TurboStaticLabelMixin {
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(matrices.peek().getPositionMatrix(), layer, renderer);
 	}
 
-	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render(Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+	@org.spongepowered.asm.mixin.injection.Redirect(method = "render(Lnet/minecraft/client/render/entity/state/TextDisplayEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;IF)V", require = 0, at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lnet/minecraft/client/render/command/RenderCommandQueue;submitText(Lnet/minecraft/client/util/math/MatrixStack;FFLnet/minecraft/text/OrderedText;ZLnet/minecraft/client/font/TextRenderer$TextLayerType;IIII)V"))
 	private void velo$recordLine(net.minecraft.client.render.command.RenderCommandQueue queue, net.minecraft.client.util.math.MatrixStack matrices,
 			float x, float y, net.minecraft.text.OrderedText string, boolean shadow, net.minecraft.client.font.TextRenderer.TextLayerType mode,
-			int light, int color, int background, int outline, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
-		original.call(queue, matrices, x, y, string, shadow, mode, light, color, background, outline);
+			int light, int color, int background, int outline) {
+		// Redirect, not WrapOperation: no boxing / Object[] per text line
+		queue.submitText(matrices, x, y, string, shadow, mode, light, color, background, outline);
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(matrices.peek().getPositionMatrix(), x, y, string, shadow, mode, light, color,
 				background, outline);
 	}
