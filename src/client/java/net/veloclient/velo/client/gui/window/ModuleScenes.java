@@ -368,15 +368,9 @@ public final class ModuleScenes {
 					}
 				}
 				case "full-bright" -> {
-					int s = 30;
-					for (int i = 0; i < 5; i++) {
-						for (int j = 0; j < 4; j++) {
-							block(context, (i + j) % 3 == 0 ? "coal_ore" : "stone", x + 4 + i * s, y + 4 + j * s, s, 0xFFFFFFFF);
-						}
-					}
-					if (!on) {
-						context.fill(x, y, x + w, y + h, 0xC0000000);
-					}
+					// a closed cave pocket, real shots: as dark as the game shows it, or lit by Fullbright
+					net.veloclient.velo.client.gui.widget.GameShots.draw(context, on ? net.veloclient.velo.client.gui.widget.GameShots.CAVE_LIT
+							: net.veloclient.velo.client.gui.widget.GameShots.CAVE_DARK, x, y, w, h, 0xFFFFFFFF);
 				}
 				case "no-texture" -> {
 					// on: each block in its own average colour (what the atlas becomes)
@@ -623,14 +617,6 @@ public final class ModuleScenes {
 					MenuKit.text(context, tr, label, gx, y + 12, 0xFFEDE6E6);
 				}
 				case "color-grading" -> {
-					int s = 30;
-					for (int i = 0; i < 6; i++) {
-						block(context, "grass_block_side", x + 4 + i * s, cy, s, 0xFFFFFFFF);
-						block(context, "dirt", x + 4 + i * s, cy + s, s, 0xFFFFFFFF);
-						if (i % 2 == 0) {
-							block(context, "oak_leaves", x + 4 + i * s, cy - s, s, 0xFF59AE30);
-						}
-					}
 					if (on) {
 						String preset = choice(module, "preset", "Custom");
 						int overlay = switch (preset) {
@@ -726,16 +712,11 @@ public final class ModuleScenes {
 					MenuKit.text(context, tr, label, x + 8, y + 8, 0xFFEDE6E6);
 				}
 				case "low-fire" -> {
-					// first person while burning: the real fire, lowered (and see-through) the way you set it
+					// first person while burning: the game's fire overlay, lowered (and see-through) the way you set it
 					double lower = on ? slider(module, "lower", 0.3) : 0;
 					double opacity = on ? slider(module, "opacity", 1.0) : 1.0;
-					int frame = (int) (t * 20) % 32;
-					int fw = w / 2 + 10;
-					int fh = (int) (h * 0.9);
-					int top = y + h - fh + (int) (lower * fh);
-					int alpha = (int) (255 * Math.max(0.1, Math.min(1, opacity)));
-					tex(context, "block/fire_1", x - 6, top, fw, fh, 16, 512, frame * 16, VeloUi.withAlpha(0xFFFFFFFF, alpha));
-					tex(context, "block/fire_1", x + w - fw + 6, top, fw, fh, 16, 512, ((frame + 9) % 32) * 16, VeloUi.withAlpha(0xFFFFFFFF, alpha));
+					sprite(context, "hud/crosshair", cx - 7, cy - 7, 15, 15);
+					net.veloclient.velo.client.gui.widget.GameShots.fire(context, x, y, w, h, lower, opacity, t, 1f);
 				}
 				default -> {
 				}

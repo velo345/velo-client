@@ -1201,6 +1201,77 @@ public final class ScreenshotTour {
 				steps.add(new Object[] {320, (Runnable) () -> shot(client, "youtube-shorts")});
 				yield steps;
 			}
+			// Real-game layers for the welcome guide and module previews (2026-12-15): the same camera with and without each
+			// thing (shield, mount, minimap, Fullbright in a cave, FOV 110), composited into textures by a script afterwards.
+			case "guideshots" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					respawnIfDead(client);
+					ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(false));
+					ModuleRegistry.get("minimap").ifPresent(m -> m.setEnabled(false));
+					// vanilla looks only: no shield tint, no coloured hotbar
+					ModuleRegistry.get("shield-indicator").ifPresent(m -> m.setEnabled(false));
+					ModuleRegistry.get("hotbar").ifPresent(m -> m.setEnabled(false));
+					ModuleRegistry.get("gpu-utilization").ifPresent(m -> m.setEnabled(false));
+					net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(70);
+					serverCommands(client, "gamerule sendCommandFeedback false", "gamerule send_command_feedback false", "gamemode creative @s", "effect clear @s", "time set 6000", "weather clear",
+							"gamerule doDaylightCycle false", "gamerule advance_time false", "clear @s",
+							"spreadplayers 0 0 200 2000 false @s");
+				}});
+				steps.add(new Object[] {40, (Runnable) () -> serverCommands(client,
+						"execute at @s if block ~ ~-1 ~ minecraft:water run setblock ~ ~-1 ~ minecraft:barrier",
+						"execute at @s if block ~ ~ ~ minecraft:water run tp @s ~ ~1 ~")});
+				steps.add(new Object[] {200, (Runnable) () -> shot(client, "gs-probe")});
+				String[] yaws = {"0"};
+				for (String yaw : yaws) {
+					String y = "y" + yaw;
+					steps.add(new Object[] {20, (Runnable) () -> {
+						clearChat(client);
+						serverCommands(client, "execute at @s run tp @s ~ ~ ~ " + yaw + " 6");
+						hideHud(client, true);
+					}});
+					steps.add(new Object[] {50, (Runnable) () -> shot(client, "gs-world-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(110)});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-fov110-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(70);
+						hideHud(client, false);
+					}});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-hud-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "item replace entity @s weapon.offhand with minecraft:shield")});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-shield-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						serverCommands(client, "item replace entity @s weapon.offhand with minecraft:air");
+						setChoice("minimap", "Shape", "Square");
+						ModuleRegistry.get("minimap").ifPresent(m -> m.setEnabled(true));
+					}});
+					steps.add(new Object[] {60, (Runnable) () -> shot(client, "gs-mapsq-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> setChoice("minimap", "Shape", "Round")});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-mapround-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						ModuleRegistry.get("minimap").ifPresent(m -> m.setEnabled(false));
+						hideHud(client, true);
+						serverCommands(client, "execute at @s run summon minecraft:horse ~ ~ ~ {NoAI:1b,Tame:1b,Variant:2,Rotation:[" + yaw + "f,0f]}",
+								"ride @s mount @e[type=minecraft:horse,limit=1,sort=nearest]");
+					}});
+					steps.add(new Object[] {10, (Runnable) () -> serverCommands(client, "rotate @s " + yaw + " 6")});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, "gs-ride-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "effect give @e[type=minecraft:horse] minecraft:invisibility infinite 0 true")});
+					steps.add(new Object[] {20, (Runnable) () -> shot(client, "gs-rideoff-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "ride @s dismount", "kill @e[type=minecraft:horse]", "execute at @s run tp @s ~ ~1 ~")});
+				}
+				// a closed pocket deep in the stone: pitch black without Fullbright
+				steps.add(new Object[] {20, (Runnable) () -> serverCommands(client, "execute at @s run tp @s ~ -30 ~ 0 4",
+						"execute at @s run fill ~-5 -32 ~-5 ~5 -25 ~11 minecraft:deepslate replace minecraft:lava", "execute at @s run fill ~-3 -30 ~-3 ~3 -27 ~9 minecraft:air")});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "gs-cave-dark")});
+				steps.add(new Object[] {0, (Runnable) () -> ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(true))});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "gs-cave-lit")});
+				steps.add(new Object[] {0, (Runnable) () -> {
+					ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(false));
+					hideHud(client, false);
+				}});
+				yield steps;
+			}
 			case "lyricsworld" -> {
 				// every Lyrics preset in the world, no HUD and no Studio (clean comparison shots)
 				List<Object[]> steps = new java.util.ArrayList<>();
@@ -2478,6 +2549,19 @@ public final class ScreenshotTour {
 			});
 		}
 		//?}
+	}
+
+	/** F1: hides (or shows) the HUD and the hand. */
+	private static void hideHud(MinecraftClient client, boolean hidden) {
+		//? if <26.1 {
+		client.options.hudHidden = hidden;
+		//?} else if <26.2 {
+		/*client.options.hideGui = hidden;
+		*///?} else {
+		/*if (client.gui.hud.isHidden() != hidden) {
+			client.gui.hud.toggle();
+		}
+		*///?}
 	}
 
 	private static void clearChat(MinecraftClient client) {
