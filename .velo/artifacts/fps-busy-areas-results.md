@@ -25,3 +25,24 @@ Same scene in both runs: 46 vs 45 players, same displays. No Velo errors in the 
 
 ## Remaining render-thread garbage (not Velo)
 Essential `PlayerPose` ~7.7%, vanilla `submitText` matrices ~4.5%.
+
+## 500-mob test (local, 26.2, 2026-12-15)
+Scene: 500 vanilla mobs (zombie, skeleton, villager, cow, pig, sheep, creeper, armor stand, chicken, iron golem) in a ring 4–28 blocks around the camera, frozen in place (NoAI, NoGravity).
+
+| Run | Avg FPS | 1% low |
+|---|---|---|
+| Mobs, check on | 1525 | 389 |
+| Mobs, check off | 1536 | 397 |
+| Spawn scene + mobs, on | 1351 | 362 |
+| Spawn scene + mobs, off | 1361 | 355 |
+| Mobs, after the fix | 1536 | 377 |
+
+Profiling showed the off-screen check itself was too expensive: **13% of the render thread**, more than the vanilla check it replaces (5.2%). Two causes:
+- the leash lookup through the interface ran for every entity (9.3%);
+- it ran before Velo's existing reuse cache, so frames where the camera stands still did extra work.
+
+The fix: the leash type is stored per class (mobs use a direct class call), the leash is read only when the entity is off screen, and the check now runs only where vanilla's check would run. **Cost after the fix: 1.3%**, and vanilla's `shouldRender` drops to 1.7%.
+
+FPS stays the same locally: there the cost is drawing the visible mobs (model posing, GPU mesh), not the visibility check.
+
+**Bug found along the way:** Anti Crasher ran on the built-in server's connection too (singleplayer and LAN hosting), on a second thread with the same counters. That threw a `ConcurrentModificationException` and kicked the player out of their own world. It can also drop the player's own packets. Fixed: only the client's own packets are checked, and the counters are synchronized. All 8 versions build.
