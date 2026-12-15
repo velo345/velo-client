@@ -462,10 +462,7 @@ final class ChristmasScene {
 		g.box(body, -0.31f, 0.86f, -0.21f, 0.31f, 0.96f, 0.21f, ChristmasGeo.BLACK, light);
 		g.box(body, -0.07f, 0.85f, 0.2f, 0.07f, 0.97f, 0.225f, ChristmasGeo.GOLD, light);
 		g.box(body, -0.03f, 0.9f, 0.22f, 0.03f, 0.93f, 0.23f, ChristmasGeo.BLACK, light);
-		g.box(body, -0.03f, 0.7f, 0.19f, 0.03f, 1.28f, 0.215f, ChristmasGeo.FUR, light);
-		for (int k = 0; k < 3; k++) {
-			g.cube(body, 0, 1.0f + k * 0.1f, 0.22f, 0.02f, 0.02f, 0.01f, ChristmasGeo.GOLD, light);
-		}
+		g.box(body, -0.03f, 0.7f, 0.19f, 0.03f, 0.84f, 0.215f, ChristmasGeo.FUR, light);
 		// head: face, nose, cheeks, eyes, big beard
 		Matrix4f head = new Matrix4f(body).translate(0, 1.36f, 0).rotateY((float) Math.sin(t * 0.8 + seed) * 0.18f).rotateX((float) Math.sin(t * 1.3) * 0.03f);
 		g.box(head, -0.19f, 0, -0.17f, 0.19f, 0.36f, 0.17f, ChristmasGeo.SKIN, light);

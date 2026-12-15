@@ -453,6 +453,29 @@ def box_faces(u, v, w, h, d):
     }
 
 
+def paint_face(px, rect, kind, body, ribbon, dots):
+    """one face of a wrapped box: plain paper with a regular dot grid, a 2-pixel ribbon through the middle of every side,
+    and a cross on top and bottom - the bands meet on every edge, and lid and base share the same columns"""
+    x0, y0, rw, rh = rect
+    cx, cy = (rw - 1) / 2, (rh - 1) / 2
+    for yy in range(rh):
+        for xx in range(rw):
+            col = body
+            if xx % 4 == 1 and yy % 4 == 1:
+                col = mix(body, SNOW, 0.85 if dots else 0.18)
+            band = abs(xx - cx) <= 0.6
+            if kind in ("top", "bottom"):
+                band = band or abs(yy - cy) <= 0.6
+            if band:
+                col = ribbon if (xx + yy) % 5 else mix(ribbon, (255, 255, 255), 0.25)
+            px[x0 + xx, y0 + yy] = (*col, 255)
+    if kind == "top":                      # the knot of the bow
+        for dy in (-2, -1, 0, 1, 2):
+            for dx in (-2, -1, 0, 1, 2):
+                if abs(dx) + abs(dy) <= 2 and abs(dx) != 0 or abs(dx) + abs(dy) <= 1:
+                    px[x0 + int(cx + 0.5) + dx, y0 + int(cy + 0.5) + dy] = (*mix(ribbon, (0, 0, 0), 0.18 if (dx + dy) % 2 else 0.0), 255)
+
+
 def chest_present(img, body, ribbon, double_side=None, dots=False):
     """paint paper and ribbon on each face of lid / base / lock of a chest texture"""
     out = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -460,21 +483,7 @@ def chest_present(img, body, ribbon, double_side=None, dots=False):
     w = 14 if double_side is None else 15
 
     def paint(rect, kind):
-        x0, y0, rw, rh = rect
-        for yy in range(rh):
-            for xx in range(rw):
-                col = body
-                if dots:
-                    if (xx * 2 + yy * 3) % 9 == 0:
-                        col = mix(body, SNOW, 0.85)            # snowflake dots
-                elif (xx + yy) % 7 == 0:
-                    col = mix(body, SNOW, 0.12)                # a sparkly foil pattern
-                band = abs(xx - (rw - 1) / 2) <= 1
-                if kind in ("top", "bottom"):
-                    band = band or abs(yy - (rh - 1) / 2) <= 1
-                if band:
-                    col = ribbon
-                px[x0 + xx, y0 + yy] = (*col, 255)
+        paint_face(px, rect, kind, body, ribbon, dots)
 
     for nm, rect in box_faces(0, 0, w, 5, 14).items():
         paint(rect, nm)
@@ -493,19 +502,7 @@ def shulker_present(img, body, ribbon):
     px = out.load()
 
     def paint(rect, kind):
-        x0, y0, rw, rh = rect
-        for yy in range(rh):
-            for xx in range(rw):
-                col = body
-                if (xx + yy) % 6 == 0:
-                    col = mix(body, SNOW, 0.25)
-                if kind in ("top", "bottom"):
-                    if abs(xx - yy) <= 1 or abs(xx + yy - (rw - 1)) <= 1:     # an X ribbon
-                        col = ribbon
-                else:
-                    if abs(xx - (rw - 1) / 2) <= 1.2:
-                        col = ribbon
-                px[x0 + xx, y0 + yy] = (*col, 255)
+        paint_face(px, rect, kind, body, ribbon, False)
 
     for nm, rect in box_faces(0, 0, 16, 12, 16).items():
         paint(rect, nm)
