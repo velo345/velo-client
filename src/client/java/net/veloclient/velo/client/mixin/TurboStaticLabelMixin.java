@@ -164,7 +164,9 @@ public abstract class TurboStaticLabelMixin {
 	private void velo$recordBackground(net.minecraft.client.render.command.OrderedRenderCommandQueue queue, net.minecraft.client.util.math.MatrixStack matrices,
 			net.minecraft.client.render.RenderLayer layer, net.minecraft.client.render.command.OrderedRenderCommandQueue.Custom renderer,
 			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
-		original.call(queue, matrices, layer, renderer);
+		if (!net.veloclient.velo.client.modules.performance.StaticDisplays.suppressed()) {
+			original.call(queue, matrices, layer, renderer);
+		}
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(matrices.peek().getPositionMatrix(), layer, renderer);
 	}
 
@@ -174,7 +176,9 @@ public abstract class TurboStaticLabelMixin {
 			float x, float y, net.minecraft.text.OrderedText string, boolean shadow, net.minecraft.client.font.TextRenderer.TextLayerType mode,
 			int light, int color, int background, int outline) {
 		// Redirect, not WrapOperation: no boxing / Object[] per text line
-		queue.submitText(matrices, x, y, string, shadow, mode, light, color, background, outline);
+		if (!net.veloclient.velo.client.modules.performance.StaticDisplays.suppressed()) {
+			queue.submitText(matrices, x, y, string, shadow, mode, light, color, background, outline);
+		}
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(matrices.peek().getPositionMatrix(), x, y, string, shadow, mode, light, color,
 				background, outline);
 	}

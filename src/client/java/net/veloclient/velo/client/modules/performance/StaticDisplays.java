@@ -1410,6 +1410,9 @@ public final class StaticDisplays {
 		int bgValue;
 		int opacityValue;
 		int brightness;
+		// a refresh frame of a meshed label: vanilla's pass records it (the light) but submits nothing - Velo draws the
+		// mesh with vanilla's own pose, so the label never switches path for that one frame (a blink every ~2 s)
+		boolean silent;
 	}
 
 	private static volatile boolean failed;
@@ -1518,6 +1521,7 @@ public final class StaticDisplays {
 				// one vanilla frame now and then: the light is taken again
 				f.refreshAt = now + REFRESH_NANOS + (spot(display) & 63) * 16_000_000L;
 				f.record = true;
+				f.silent = !block && f.handle != null && f.lines != null;
 				return false;
 			}
 			if (block ? !blockReady(f) : !labelReady(f)) {
@@ -1817,6 +1821,17 @@ public final class StaticDisplays {
 	// ---------------------------------------------------------------- recording a text display (TextDisplayEntityRenderer.render)
 
 	private static Frozen current;
+	// a silent refresh frame (Frozen.silent) is being recorded: vanilla's text and background submits are skipped
+	private static boolean suppress;
+	private static Object[] silentLines;
+	private static Object silentHandle;
+	private static Object silentBgLayer;
+	private static final int[] silentBg = new int[2];
+
+	public static boolean suppressed() {
+		return suppress;
+	}
+
 	private static final net.minecraft.client.util.math.MatrixStack.Entry IDENTITY_POSE = new net.minecraft.client.util.math.MatrixStack().peek();
 
 	// TextDisplayEntityRenderer.render: rotate half a turn, scale, then move to the text block's corner (lines of 9 + 1 px)
@@ -1827,8 +1842,25 @@ public final class StaticDisplays {
 	public static void labelBegin(Object frozen, org.joml.Matrix4f pose,
 			net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity.TextLines lines) {
 		current = null;
+		suppress = false;
 		if (!(frozen instanceof Frozen f) || !f.record || !labelsOn) {
 			return;
+		}
+		if (f.silent) {
+			f.silent = false;
+			// vanilla's pose here is the one drawDisplay works out: camera offset, billboard, transformation
+			org.joml.Matrix4f p = POSE.set(pose);
+			if (f.exact) {
+				textLocal(p, f.shiftX, f.shiftY);
+			} else {
+				p.mul(f.inner);
+			}
+			suppress = f.handle != null && GpuTextMeshes.drawFrozen(f.handle, p, f.entityId);
+			silentLines = suppress ? f.lines : null;
+			silentHandle = suppress ? f.handle : null;
+			silentBgLayer = f.bgLayer;
+			silentBg[0] = f.bgColor;
+			silentBg[1] = f.bgLight;
 		}
 		f.p0.set(pose);
 		f.recordShiftX = lines == null ? Float.NaN : 1f - lines.width() / 2f;
@@ -1895,6 +1927,17 @@ public final class StaticDisplays {
 	public static void labelEnd() {
 		Frozen f = current;
 		current = null;
+		suppress = false;
+		Object keep = silentHandle;
+		silentHandle = null;
+		try {
+			labelEnd(f, keep);
+		} finally {
+			silentLines = null;
+		}
+	}
+
+	private static void labelEnd(Frozen f, Object silentHandle) {
 		if (f == null) {
 			return;
 		}
@@ -1921,8 +1964,12 @@ public final class StaticDisplays {
 		f.exact = !Float.isNaN(f.recordShiftX) && textLocal(new org.joml.Matrix4f(f.p0), f.recordShiftX, f.recordShiftY).equals(f.textPose);
 		f.shiftX = f.recordShiftX;
 		f.shiftY = f.recordShiftY;
-		f.lines = f.lineList.toArray();
-		f.handle = null;
+		Object[] lines = f.lineList.toArray();
+		// a silent refresh that found the same lines (light included): the mesh stays, no vanilla frame to get a new one
+		boolean same = silentHandle != null && f.bgLayer == silentBgLayer && java.util.Arrays.equals(lines, silentLines)
+				&& f.bgColor == silentBg[0] && f.bgLight == silentBg[1];
+		f.lines = lines;
+		f.handle = same ? silentHandle : null;
 		f.recordedFrame = frame;
 	}
 
