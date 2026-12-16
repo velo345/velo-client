@@ -37,7 +37,7 @@
 			"group": "Text displays",
 			"id": "v641-holo-blink",
 			"title": "Holograms don't blink",
-			"how": "Stand still in front of holograms or leaderboards for 30 seconds (1.21.11). Does any line blink, flicker or swap front and back?",
+			"how": "Stand still in front of holograms or leaderboards for 30 seconds. Does any line blink, flicker or swap front and back?",
 			"modules": ["performance-boost"]
 		},
 		{
