@@ -21,14 +21,25 @@ public abstract class VeloShadowPackTerrainMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private static boolean velo$failed;
 
+	@org.spongepowered.asm.mixin.Unique
+	private static net.minecraft.client.renderer.chunk.ChunkSectionsToRender velo$sections;
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "lambda$addMainPass$0", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), require = 0)
+	private void velo$keepSections(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.minecraft.client.renderer.chunk.ChunkSectionsToRender sections) {
+		velo$sections = sections;
+	}
+
 	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "lambda$addMainPass$0", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
 			target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;createRenderPass(Ljava/util/function/Supplier;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/Optional;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/OptionalDouble;)Lcom/mojang/renderpearl/api/commands/RenderPass;"),
 			require = 0)
 	private com.mojang.renderpearl.api.commands.RenderPass velo$packTerrain(com.mojang.renderpearl.api.commands.CommandEncoder encoder,
 			java.util.function.Supplier<String> label, com.mojang.renderpearl.api.textures.GpuTextureView color, java.util.Optional<org.joml.Vector4fc> clearColor,
 			com.mojang.renderpearl.api.textures.GpuTextureView depth, java.util.OptionalDouble clearDepth,
-			com.llamalad7.mixinextras.injector.wrapoperation.Operation<com.mojang.renderpearl.api.commands.RenderPass> original,
-			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.minecraft.client.renderer.chunk.ChunkSectionsToRender sections) {
+			com.llamalad7.mixinextras.injector.wrapoperation.Operation<com.mojang.renderpearl.api.commands.RenderPass> original) {
+		// sections from the HEAD hook, not a @Local here: Vitrail runs this wrapper later from its own level pass, when
+		// MixinExtras' LocalRef is already disposed ("Use of a disposed LocalRef" crash)
+		var sections = velo$sections;
 		net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.terrainReplaced = false;
 		var hook = net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.hook;
 		if (hook != null && !velo$failed && sections != null && depth != null) {
