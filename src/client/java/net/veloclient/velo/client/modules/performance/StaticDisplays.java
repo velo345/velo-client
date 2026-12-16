@@ -126,6 +126,9 @@ public final class StaticDisplays {
 		volatile boolean wakeQueued;
 		net.minecraft.world.entity.Display entity;
 		int entityId;
+		// a refresh frame of a meshed label: vanilla's pass records it (the light) but submits nothing - Velo draws the
+		// mesh with vanilla's own pose, so the label never switches path for that one frame (a blink every ~2 s)
+		boolean silent;
 	}
 
 	private static volatile boolean failed;
@@ -270,6 +273,7 @@ public final class StaticDisplays {
 				f.refreshAt = now + REFRESH_NANOS + (spot(display) & 63) * 16_000_000L;
 				f.record = true;
 				f.visReady = false;
+				f.silent = !block && f.handle != null && f.lines != null;
 				return VANILLA;
 			}
 			if (block ? f.mesh == null || f.recordedFrame < f.sinceFrame : !labelReady(f)) {
@@ -1153,10 +1157,32 @@ public final class StaticDisplays {
 	private static Frozen current;
 	private static final com.mojang.blaze3d.vertex.PoseStack.Pose IDENTITY_POSE = new com.mojang.blaze3d.vertex.PoseStack().last();
 
+	// a silent refresh frame (Frozen.silent) is being recorded: vanilla's text and background submits are skipped
+	private static boolean suppress;
+	private static Object[] silentLines;
+	private static Object silentHandle;
+	private static Object silentBgType;
+	private static final int[] silentBg = new int[2];
+
+	public static boolean suppressed() {
+		return suppress;
+	}
+
 	public static void labelBegin(Object frozen, org.joml.Matrix4f pose) {
 		current = null;
+		suppress = false;
 		if (!(frozen instanceof Frozen f) || !f.record || !labelsOn) {
 			return;
+		}
+		if (f.silent) {
+			f.silent = false;
+			// vanilla's pose here is the one drawLabel works out: camera offset, billboard, transformation
+			suppress = f.handle != null && GpuTextMeshes.drawFrozen(f.handle, POSE.set(pose).mul(f.inner), f.entityId);
+			silentLines = suppress ? f.lines : null;
+			silentHandle = suppress ? f.handle : null;
+			silentBgType = f.bgType;
+			silentBg[0] = f.bgColor;
+			silentBg[1] = f.bgLight;
 		}
 		f.p0.set(pose);
 		if (f.lineList == null) {
@@ -1245,6 +1271,17 @@ public final class StaticDisplays {
 	public static void labelEnd() {
 		Frozen f = current;
 		current = null;
+		suppress = false;
+		Object keep = silentHandle;
+		silentHandle = null;
+		try {
+			labelEnd(f, keep);
+		} finally {
+			silentLines = null;
+		}
+	}
+
+	private static void labelEnd(Frozen f, Object silentHandle) {
 		if (f == null) {
 			return;
 		}
@@ -1268,9 +1305,13 @@ public final class StaticDisplays {
 			f.eligible = false; // a transformation that scales to zero: nothing to undo
 			return;
 		}
-		f.lines = f.lineList.toArray();
+		Object[] lines = f.lineList.toArray();
+		// a silent refresh that found the same lines (light included): the mesh stays, no vanilla frame to get a new one
+		boolean same = silentHandle != null && f.bgType == silentBgType && java.util.Arrays.equals(lines, silentLines)
+				&& f.bgColor == silentBg[0] && f.bgLight == silentBg[1];
+		f.lines = lines;
 		f.labelFor = null;
-		f.handle = null;
+		f.handle = same ? silentHandle : null;
 		f.recordedFrame = frame;
 	}
 

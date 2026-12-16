@@ -47,7 +47,9 @@ public abstract class TurboStaticLabelMixin {
 	private void velo$recordBackground(net.minecraft.client.renderer.SubmitNodeCollector collector, com.mojang.blaze3d.vertex.PoseStack poseStack,
 			net.minecraft.client.renderer.rendertype.RenderType type, net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer renderer,
 			Operation<Void> original) {
-		original.call(collector, poseStack, type, renderer);
+		if (!net.veloclient.velo.client.modules.performance.StaticDisplays.suppressed()) {
+			original.call(collector, poseStack, type, renderer);
+		}
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(poseStack.last().pose(), type, renderer);
 	}
 
@@ -58,7 +60,9 @@ public abstract class TurboStaticLabelMixin {
 			float x, float y, net.minecraft.util.FormattedCharSequence string, boolean shadow, net.minecraft.client.gui.Font.DisplayMode mode,
 			int light, int color, int background, int outline) {
 		// Redirect, not WrapOperation: no boxing / Object[] per text line
-		collector.submitText(poseStack, x, y, string, shadow, mode, light, color, background, outline);
+		if (!net.veloclient.velo.client.modules.performance.StaticDisplays.suppressed()) {
+			collector.submitText(poseStack, x, y, string, shadow, mode, light, color, background, outline);
+		}
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(poseStack.last().pose(), x, y, string, shadow, mode, light, color,
 				background, outline);
 	}
@@ -95,7 +99,9 @@ public abstract class TurboStaticLabelMixin {
 					target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitTextBackground(Lcom/mojang/blaze3d/vertex/PoseStack;FFFFILnet/minecraft/client/gui/Font$DisplayMode;I)V"))
 	private void velo$recordBackground(net.minecraft.client.renderer.SubmitNodeCollector collector, com.mojang.blaze3d.vertex.PoseStack poseStack,
 			float x0, float y0, float x1, float y1, int color, net.minecraft.client.gui.Font.DisplayMode mode, int light, Operation<Void> original) {
-		original.call(collector, poseStack, x0, y0, x1, y1, color, mode, light);
+		if (!net.veloclient.velo.client.modules.performance.StaticDisplays.suppressed()) {
+			original.call(collector, poseStack, x0, y0, x1, y1, color, mode, light);
+		}
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelBackground(poseStack.last().pose(), x0, y0, x1, y1, color, mode, light);
 	}
 
@@ -106,7 +112,9 @@ public abstract class TurboStaticLabelMixin {
 			float x, float y, net.minecraft.util.FormattedCharSequence string, boolean shadow, net.minecraft.client.gui.Font.DisplayMode mode,
 			int light, int color, int background, int outline) {
 		// Redirect, not WrapOperation: no boxing / Object[] per text line
-		collector.submitText(poseStack, x, y, string, shadow, mode, light, color, background, outline);
+		if (!net.veloclient.velo.client.modules.performance.StaticDisplays.suppressed()) {
+			collector.submitText(poseStack, x, y, string, shadow, mode, light, color, background, outline);
+		}
 		net.veloclient.velo.client.modules.performance.StaticDisplays.labelLine(poseStack.last().pose(), x, y, string, shadow, mode, light, color,
 				background, outline);
 	}
