@@ -718,7 +718,20 @@ public final class StoreService {
 		db.touchWallet(uuid, username);
 		boolean welcome = welcomeGiftAvailable(uuid);
 		boolean advent = !welcome && adventPickAvailable(uuid);
-		return new WalletView(db.balance(uuid), db.ownedItems(uuid), isOwner(uuid, username), isPlus(uuid), plusUntil(uuid), welcome || advent,
+		List<String> owned = db.ownedItems(uuid);
+		if (cosmetics != null) {
+			// the free basic cosmetics: every account owns them, granted the first time its wallet is read
+			boolean granted = false;
+			for (String id : cosmetics.everyoneItemIds()) {
+				if (!owned.contains(id)) {
+					granted |= db.grantItem(uuid, id, "everyone");
+				}
+			}
+			if (granted) {
+				owned = db.ownedItems(uuid);
+			}
+		}
+		return new WalletView(db.balance(uuid), owned, isOwner(uuid, username), isPlus(uuid), plusUntil(uuid), welcome || advent,
 				welcome ? config.welcomeGift.until : advent ? config.advent.pickUntil : 0, welcome ? "welcome" : advent ? "advent" : null);
 	}
 

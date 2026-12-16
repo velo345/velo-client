@@ -609,6 +609,20 @@ public final class CosmeticsService {
 		return out;
 	}
 
+	/** Unlock of an item every account owns (a free basic cosmetic): granted when the wallet is read. */
+	public static final String UNLOCK_EVERYONE = "everyone";
+
+	/** The items every account owns (unlock "everyone", not hidden). */
+	public synchronized List<String> everyoneItemIds() {
+		List<String> out = new ArrayList<>();
+		for (Item i : data.items) {
+			if (UNLOCK_EVERYONE.equals(i.unlock) && !STATUS_HIDDEN.equals(i.status)) {
+				out.add(i.id);
+			}
+		}
+		return out;
+	}
+
 	public synchronized AdminView admin() {
 		List<Item> items = new ArrayList<>();
 		for (Item i : data.items) {

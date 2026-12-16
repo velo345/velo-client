@@ -182,7 +182,11 @@ class Design:
             put(img, rgb(self.rim), np.abs(g.Y) > 2.62)
             shield.region(rx, ry, rw, rh)[...] = to8(down(img, SS), np.ones((rh * TPU, rw * TPU), np.float32))
 
-    def build(self, frames=FRAMES):
+    frames = FRAMES
+    unlock = None
+
+    def build(self, frames=None):
+        frames = self.frames if frames is None else frames
         s = kit.Shield(self.id, self.name, self.description, 12, self.ph, tpu=TPU, smooth=True, accent=self.accent, price=self.price,
                        glow_tpu=GLOW_TPU, frame_ms=FRAME_MS)
         g = Grid(12, self.ph, TPU * SS)
@@ -628,6 +632,29 @@ class VeloCrest(Design):
         return img
 
 
+class VeloBasic(VeloCrest):
+    """The free shield every account owns: the Velo mark on plain black, no animation (no glow layer)."""
+    id, name = "velo_basic", "Velo Basic"
+    description = "The Velo mark on plain black. Free for everyone."
+    accent, price, ph = "#ff2e4a", 0, 20
+    rim, key, strap, strap_line = "#26262c", "#000000", "#141418", "#3a3a42"
+    frames = 0
+    unlock = "everyone"
+
+    def front(self, g, t):
+        img = g.flat(rgb("#08080a"))
+        a, lt, dist = self.logo(g, "front", self.C[0], self.C[1], self.LOGO_W)
+        tone = rgb("#b20d2a") + (rgb("#ff3350") - rgb("#b20d2a")) * lt[..., None]
+        img += (tone - img) * a[..., None]
+        return img
+
+    def back(self, g, t):
+        img = g.flat(rgb("#08080a"))
+        a, lt, dist = self.logo(g, "back", 0.0, self.ph / 2 - 3.9, 2.9)
+        img += (rgb("#5a0b18") - img) * a[..., None]
+        return img
+
+
 class Outrun(Design):
     id, name = "outrun", "Outrun"
     description = "A striped retro sun sinking behind black hills while a neon grid races towards you, forever."
@@ -784,7 +811,7 @@ class Hypno(Design):
         return img
 
 
-DESIGNS = [Stardrift(), LavaLamp(), HexPulse(), PolarNight(), Contour(), VeloCrest(), Outrun(), Tidal(), Hypno()]
+DESIGNS = [Stardrift(), LavaLamp(), HexPulse(), PolarNight(), Contour(), VeloCrest(), Outrun(), Tidal(), Hypno(), VeloBasic()]
 
 
 def frames_sheet(shield, path, count=4, size=560):
@@ -797,6 +824,8 @@ def frames_sheet(shield, path, count=4, size=560):
 
 def seam(shield):
     f = [x.astype(np.float32) for x in shield.glow]
+    if len(f) < 2:
+        return 0.0, 0.0, 0.0
     steps = [float(np.abs(f[(i + 1) % len(f)] - f[i]).mean()) for i in range(len(f))]
     return steps[-1], float(np.mean(steps[:-1])), float(np.max(steps[:-1]))
 
