@@ -635,21 +635,26 @@ class VeloCrest(Design):
 class VeloBasic(VeloCrest):
     """The free shield every account owns: the Velo mark on plain black, no animation (no glow layer)."""
     id, name = "velo_basic", "Velo Basic"
-    description = "The Velo mark on plain black. Free for everyone."
+    description = "The Velo mark on a dark red fade to black. Free for everyone."
     accent, price, ph = "#ff2e4a", 0, 20
     rim, key, strap, strap_line = "#26262c", "#000000", "#141418", "#3a3a42"
     frames = 0
     unlock = "everyone"
 
+    def gradient(self, g, top, bottom):
+        """Dark red at the top fading to black at the tip."""
+        v = np.clip((g.Y + self.ph / 2) / self.ph, 0, 1)[..., None] ** 0.8
+        return rgb(top) + (rgb(bottom) - rgb(top)) * v
+
     def front(self, g, t):
-        img = g.flat(rgb("#08080a"))
+        img = self.gradient(g, "#3a0610", "#060506")
         a, lt, dist = self.logo(g, "front", self.C[0], self.C[1], self.LOGO_W)
         tone = rgb("#b20d2a") + (rgb("#ff3350") - rgb("#b20d2a")) * lt[..., None]
         img += (tone - img) * a[..., None]
         return img
 
     def back(self, g, t):
-        img = g.flat(rgb("#08080a"))
+        img = self.gradient(g, "#24050b", "#060506")
         a, lt, dist = self.logo(g, "back", 0.0, self.ph / 2 - 3.9, 2.9)
         img += (rgb("#5a0b18") - img) * a[..., None]
         return img
