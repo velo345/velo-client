@@ -1,6 +1,6 @@
 {
 	"title": "Velo 1.6.4.1: more FPS in busy areas, Christmas, Anti Crasher, shield fixes",
-	"summary": "Big FPS round for busy servers (lots of players, mobs and holograms), the Christmas mode, the Anti Crasher, a free Velo shield and a lot of fixes. Start at the top. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip.",
+	"summary": "Big FPS round for busy servers (lots of players, mobs and holograms), the Christmas mode, the Anti Crasher and a lot of fixes. Start at the top. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip.",
 	"changes": [
 		"More FPS in busy areas: crowds, mob farms, holograms and lobbies (spawn of a big server went from about 760 to 1170 FPS in our test)",
 		"Text displays (holograms, leaderboards) no longer blink now and then",
@@ -8,8 +8,8 @@
 		"LiveSwitch 0.5.0: Entity Model Features and Entity Texture Features can be added without a restart, and two mods changing the same game class no longer override each other; now also on 26.4",
 		"Christmas and Winter mode: snow, present chests, Santa, reindeer and a Christmas texture pack",
 		"Anti Crasher: blocks crash packets and packet floods from servers",
+		"All shield skins in the Store now cost about half",
 		"Size LOD (off by default): far players and mobs drawn lighter",
-		"Free Velo Basic shield for everyone, and all shield skins cost about half",
 		"Wild pets that roam servers with Velo Bridge",
 		"Crash with the Vitrail shader mod on 26.3 fixed",
 		"Launcher crash on very small windows fixed",
@@ -79,12 +79,6 @@
 			"modules": [
 				"anti-crasher"
 			]
-		},
-		{
-			"group": "Cosmetics",
-			"id": "v641-free-shield",
-			"title": "Free Velo Basic shield",
-			"how": "Open the Locker: is the Velo Basic shield there for free? Equip it and block with a shield: does it look right in first and third person? Shield prices in the Store are lower."
 		},
 		{
 			"group": "Shaders",
