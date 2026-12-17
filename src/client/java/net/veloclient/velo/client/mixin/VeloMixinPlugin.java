@@ -26,12 +26,12 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 	// renderer skips empty outline frames itself).
 	private static final Set<String> ONLY_26_2 = Set.of("VulkanBarrierProbeMixin", "VulkanPassBarrierMixin", "VulkanSurfaceProfileMixin",
 			"VulkanThreadedSubmitMixin", "VulkanFramesInFlightMixin", "VulkanThreadedQueueMixin", "VulkanThreadedSubmissionMixin",
-			"VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin");
+			"VulkanThreadedSurfaceMixin", "VulkanThreadedFrameMixin", "VulkanTexelViewCacheMixin", "VulkanTexelViewBufferMixin", "VulkanTexelViewTransientMixin", "TurboNameTagMeshMixin", "VulkanOutlineSkipMixin", "VulkanGuiDrawProfileMixin", "TurboSkyDeferMixin", "TurboSkyPipelineMixin");
 	/** Patch vanilla's own terrain path, which Sodium replaces wholesale. */
 	private static final Set<String> VANILLA_TERRAIN = Set.of("ChunkSlicePrepMixin", "SectionMeshSlotsMixin", "UberBufferSlotsMixin");
 
 	/** Velo Turbo mixins with a 1.21.11 branch (2026-11-24): allowed there like on the Vulkan-era versions. */
-	private static final Set<String> PORTED_1_21_11 = Set.of("TurboSodiumCacheCleanupMixin",
+	private static final Set<String> PORTED_1_21_11 = Set.of("TurboSodiumCacheCleanupMixin", "VulkanFrameProfileMixin",
 			"TurboSodiumRegionUpdateMixin", "TurboSodiumSpriteMarksMixin", "TurboSodiumFlatMovingMixin", "TurboFarmItemTickMixin",
 			"TurboFarmLightMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin",
 			"TurboFontPrepareMixin", "TurboFontStringMixin", "TurboFontWidthMixin", "TurboFontReloadMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin",
@@ -55,7 +55,7 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"TurboEntityVisibilityMixin", "TurboEntityVisFieldsMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameMemoMixin",
 			"TurboEntityNameTagMixin", "TurboFontPrepareMixin", "TurboFontStringMixin", "TurboFontWidthMixin", "TurboGlyphBulkMixin", "TurboGlyphFormatAccessor", "TurboGlyphInfoAccessor",
 			"TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboPacketHandleInvoker", "TurboFarmItemTickMixin",
-			"TurboFarmLightMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
+			"TurboFarmLightMixin", "TurboItemAtlasMixin", "TurboItemAtlasEndMixin", "TurboPipEntityMixin", "TurboParticleLayerCacheMixin", "TurboParticleReuseMixin",
 			"TurboExplosionMergeMixin",
 			// 2026-12-05: shader packs on 26.1 need the face codes in Sodium 0.8's vertices (same BlockRenderer/DefaultFluidRenderer shape)
 			"VeloFoliageSodiumMixin", "VeloFluidSodiumMixin", "VeloBlockRenderContextAccessor",
@@ -105,6 +105,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			return false;
 		}
 		if (simpleName.equals("VkPackSkyMixin") && !mc1211) {
+			return false;
+		}
+		// the render-type group invoker belongs to the 26.2+ capture redirect (26.1 captures in BlockFeatureRenderer)
+		if (simpleName.equals("TurboEntityBlockDisplayGroupInvoker") && (mc261 || mc1211 || mc12110)) {
 			return false;
 		}
 		if ((simpleName.equals("TurboEntityPhasesAccessor") || simpleName.equals("TurboEntityTargetAccessor")) && !mc12110) {
@@ -182,6 +186,10 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			return false;
 		}
 		if (simpleName.startsWith("TurboFont") && !hasVulkan) {
+			return false;
+		}
+		// animated GUI item atlas + GUI entity preview: GuiItemAtlas / PictureInPictureRenderer exist on 26.1+
+		if ((simpleName.startsWith("TurboItemAtlas") || simpleName.equals("TurboPipEntityMixin")) && !hasVulkan) {
 			return false;
 		}
 		if (simpleName.startsWith("TurboHud") && !hasVulkan) {

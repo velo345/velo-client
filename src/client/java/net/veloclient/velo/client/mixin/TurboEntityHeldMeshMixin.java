@@ -22,6 +22,14 @@ public abstract class TurboEntityHeldMeshMixin {
 			ci.cancel();
 		}
 	}
+
+	// a glowing item's outline is drawn from the same mesh (GpuHeldMeshes.flushOutline)
+	@Inject(method = "prepareOutlineSubmit", at = @At("HEAD"), cancellable = true, require = 0)
+	private void velo$outlineOnGpu(net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit submit, CallbackInfo ci) {
+		if (GpuHeldMeshes.recordOutline(submit)) {
+			ci.cancel();
+		}
+	}
 }
 *///?} else if >=1.21.9 && <26.1 {
 @Mixin(net.minecraft.client.render.command.ItemCommandRenderer.class)
@@ -36,7 +44,8 @@ public abstract class TurboEntityHeldMeshMixin {
 			java.util.List<net.minecraft.client.render.model.BakedQuad> quads, net.minecraft.client.render.RenderLayer layer,
 			net.minecraft.client.render.item.ItemRenderState.Glint glint,
 			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
-		if (!net.veloclient.velo.client.modules.performance.GpuHeldMeshes.record(matrices.peek(), light, overlay, tints, quads, layer, glint)) {
+		if (net.veloclient.velo.client.modules.performance.GpuHeldMeshes.firstPerson(context)
+				|| !net.veloclient.velo.client.modules.performance.GpuHeldMeshes.record(matrices.peek(), light, overlay, tints, quads, layer, glint)) {
 			original.call(context, matrices, consumers, light, overlay, tints, quads, layer, glint);
 		}
 	}

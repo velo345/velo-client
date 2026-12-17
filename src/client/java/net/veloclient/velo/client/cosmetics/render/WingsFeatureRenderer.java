@@ -30,7 +30,10 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	 * The posed wing per wearer, reused for up to 1/75 s: posing runs every vertex through the rig, and doing that on
 	 * every frame at a few hundred FPS cost ~15% of a third-person frame for no visible difference.
 	 */
-	private record Posed(WingModel model, long nanos, float[][] geometry) {
+	// bufs: two sets of vertex arrays the pose alternates between, so a refresh costs no copy of the whole wing (it was half
+	// of all allocation at a spawn, ~300 MB/s). geometry is a fresh outer array over them every time: its identity is the
+	// "new vertices" signal for the GPU upload and the glow cache.
+	private record Posed(WingModel model, long nanos, float[][] geometry, float[][][] bufs, int next) {
 	}
 
 	private final java.util.Map<Integer, Posed> posedCache = new java.util.HashMap<>();
@@ -38,20 +41,50 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	private static final java.util.Map<float[][], int[][]> GLOW_COLORS = new java.util.WeakHashMap<>();
 	private float[][] scratch;
 
+	/** Every coordinate finite and within 8 blocks of the body. */
+	private static boolean sane(float[][] halves) {
+		for (float[] d : halves) {
+			for (int i = 0; i + 5 < d.length; i += 6) {
+				for (int k = 0; k < 3; k++) {
+					float x = d[i + k];
+					if (!(x > -8f && x < 8f)) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
 	private float[][] posed(int key, WingModel model, WingAnimator.Pose pose, WingsManager.Worn worn, float offsetY) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		Posed cached = posedCache.get(key);
 		// Cosmetics Quality: how long a pose is reused (High 75 Hz; Medium others 40 Hz; Low 40 Hz yours, 25 Hz others').
 		long reuse = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.poseNanos(key == net.veloclient.velo.client.pvp.PvpCompat.localPlayerId());
 		if (cached != null && cached.model() == model && now - cached.nanos() < reuse) {
 			return cached.geometry();
 		}
+		// the older set is only safe to overwrite once this frame's queued draws that read it are done: a refresh at least
+		// 2 ms after the last one is a later frame
+		float[][] geometry;
+		if (cached != null && cached.model() == model && now - cached.nanos() > 2_000_000L) {
+			float[][] target = WingAnimator.deform(model, pose, worn.settings(), offsetY, cached.bufs()[cached.next()]);
+			cached.bufs()[cached.next()] = target;
+			geometry = target.clone();
+			posedCache.put(key, new Posed(model, now, geometry, cached.bufs(), 1 - cached.next()));
+			return geometry;
+		}
 		scratch = WingAnimator.deform(model, pose, worn.settings(), offsetY, scratch);
-		float[][] geometry = copy(scratch);
+		if (!sane(scratch)) {
+			// Degenerate pose (NaN/Infinity or a wing thrown metres away): rest pose instead of a stretched streak.
+			scratch = WingAnimator.deform(model, WingAnimator.plain(new WingAnimator.Pose(0.2f, 0f, 0f, 0f, 0f, 0f, 0f)), worn.settings(), offsetY, scratch);
+		}
+		geometry = copy(scratch);
 		if (posedCache.size() > 256) {
 			posedCache.clear();
 		}
-		posedCache.put(key, new Posed(model, now, geometry));
+		float[][][] bufs = {copy(scratch), null};
+		posedCache.put(key, new Posed(model, now, geometry, bufs, 1));
 		return geometry;
 	}
 
@@ -162,7 +195,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 				boolean gpu = true;
 				for (int h = 0; h < model.halves.length && gpu; h++) {
 					WingModel.Half half = model.halves[h];
-					gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry[h], MeshLod.quadIndices(half.triangles),
+					gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry, MeshLod.quadIndices(half.triangles),
 							half.vertexCount(), geometry[h], 6, 0, 3, half.uv, 2, 0, null, wingColor, cutout, entry.getPositionMatrix(), drawLight,
 							net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
 				}
@@ -323,7 +356,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			boolean gpu = true;
 			for (int h = 0; h < model.halves.length && gpu; h++) {
 				WingModel.Half half = model.halves[h];
-				gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry[h], MeshLod.quadIndices(half.triangles),
+				gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry, MeshLod.quadIndices(half.triangles),
 						half.vertexCount(), geometry[h], 6, 0, 3, half.uv, 2, 0, null, wingColor, cutout, pose2.pose(), drawLight,
 						net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
 			}

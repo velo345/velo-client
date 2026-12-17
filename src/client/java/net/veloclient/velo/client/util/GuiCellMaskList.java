@@ -117,7 +117,10 @@ public final class GuiCellMaskList<E> extends ArrayList<E> {
 	private static final boolean RECTS = !Boolean.getBoolean("velo.noGuiLayerRects");
 	/** {@code -Dvelo.perfAB=layerrects}: vanilla's scan in the odd seconds, for the in-run A/B. */
 	private static final boolean AB = PerfAB.listed("layerrects");
-	private int[] rects = new int[64];
+	// grown on the first element: vanilla makes a fresh list per GUI node and element kind every frame, and an eager
+	// 64-int array per list was 3.7% of the render thread's garbage at a busy spawn (2026-12-15)
+	private static final int[] NO_RECTS = new int[0];
+	private int[] rects = NO_RECTS;
 	private int rectCount;
 	private boolean rectsBroken;
 
@@ -128,7 +131,7 @@ public final class GuiCellMaskList<E> extends ArrayList<E> {
 			return;
 		}
 		if (rectCount * 4 + 4 > rects.length) {
-			rects = java.util.Arrays.copyOf(rects, rects.length * 2);
+			rects = java.util.Arrays.copyOf(rects, Math.max(16, rects.length * 2));
 		}
 		int at = rectCount++ * 4;
 		rects[at] = left;

@@ -293,6 +293,7 @@
 		if (item.accent && /^#[0-9a-f]{3,8}$/i.test(item.accent)) art.style.setProperty("--accent", item.accent + "55");
 		if (owns(item.id)) art.append(el("span", { class: "ribbon owned" }, "OWNED"));
 		else if (p && p.full) art.append(el("span", { class: "ribbon" }, "-" + Math.round((1 - p.price / p.full) * 100) + "%"));
+		if (item.isNew && !owns(item.id)) art.append(el("span", { class: "ribbon new" + (p && p.full ? " right" : "") }, "NEW"));
 		const card = el("button", { class: "card item tilt", type: "button" },
 			art,
 			el("span", { class: "body" },
@@ -556,7 +557,13 @@
 		const items = b.items.map((id) => store.byId[id]).filter(Boolean);
 		const full = items.reduce((a, i) => a + ((priceOf(i.id) || {}).price || 0), 0);
 		const allOwned = items.every((i) => owns(i.id));
-		const buy = el("button", { class: "btn btn-primary", type: "button", disabled: allOwned }, allOwned ? "Owned" : `Buy bundle · ${coins(b.price)}`);
+		// owning part of it lowers the price by their share (server StoreService.buyBundle: rounded to 10, at least 10)
+		const base = (i) => { const p = priceOf(i.id) || {}; return p.full || p.price || 0; };
+		const baseAll = items.reduce((a, i) => a + base(i), 0);
+		const missing = items.filter((i) => !owns(i.id)).reduce((a, i) => a + base(i), 0);
+		const yours = baseAll > 0 && missing > 0 && missing < baseAll ? Math.max(10, Math.round(b.price * missing / baseAll / 10) * 10) : b.price;
+		const partly = yours !== b.price;
+		const buy = el("button", { class: "btn btn-primary", type: "button", disabled: allOwned }, allOwned ? "Owned" : partly ? `Buy the rest · ${coins(yours)}` : `Buy bundle · ${coins(b.price)}`);
 		buy.addEventListener("click", async (e) => {
 			if (!store.token) return openSignIn();
 			const { clientX: x, clientY: y } = e;
@@ -574,7 +581,8 @@
 			el("p", { style: "margin:0;color:var(--text-2)" }, b.description),
 			el("div", { class: "bundle-items" }, items.map((i) => { const a = el("button", { class: "art", type: "button", "aria-label": i.name, style: "border:0;cursor:pointer" }, cosmeticArt(i, 6)); a.onclick = () => openItem(i); return a; })),
 			el("div", { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between" },
-				el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(b.price), full > b.price ? el("s", {}, coins(full)) : null,
+				partly ? el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(yours), el("s", {}, coins(b.price)))
+				: el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(b.price), full > b.price ? el("s", {}, coins(full)) : null,
 					full > b.price ? el("span", { class: "pill", style: "height:24px;color:#8fe3b6" }, "Save " + Math.round((1 - b.price / full) * 100) + "%") : null),
 				buy));
 	}
@@ -745,7 +753,10 @@
 		const all = store.cosmetics.items || [];
 		const live = (i) => i.inStore && priceOf(i.id);
 		const wearable = (i) => (i.type === "wings" && i.files && i.files.mesh && i.files.texture) || (i.type === "cape" && i.files && i.files.gif)
-			|| (i.type === "wear" && i.files && i.files.mesh && i.files.texture) || i.type === "aura" || (i.type === "emote" && i.files && i.files.anim);
+			|| (i.type === "wear" && i.files && i.files.mesh && i.files.texture) || i.type === "aura" || (i.type === "emote" && i.files && i.files.anim)
+			|| i.type === "shield" || i.type === "pet";
+		// shields and pets aren't worn by the 3D player: a featured collection of them turns on its own (the item art)
+		const onTurntable = (i) => i.type === "shield" || i.type === "pet";
 		let coll = (store.cosmetics.collections || []).find((c) => c.id === store.cosmetics.featured);
 		let items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
 		if (items.length < 2) {
@@ -755,9 +766,12 @@
 			items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
 		}
 		// newest first, at most eight
-		const shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
+		let shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
+		// all on the turntable, or all on the player - a mixed list keeps only what the player can wear
+		if (!shown.every(onTurntable)) shown = shown.filter((i) => !onTurntable(i));
 		if (!shown.length) { box.hidden = true; return; }
-		const kindOf = (i) => i.type === "cape" ? "Cloak" : i.type === "wear" ? wearGroup(i) : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
+		const flat = shown.every(onTurntable);
+		const kindOf = (i) => i.type === "shield" ? "Shield" : i.type === "pet" ? "Pet" : i.type === "cape" ? "Cloak" : i.type === "wear" ? wearGroup(i) : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
 		const stage = el("div", { class: "feat-stage" });
 		const pic = el("div", { class: "feat-pic" });
 		stage.append(pic, el("span", { class: "hint feat-hint" }, "Drag to turn"));
@@ -777,7 +791,7 @@
 			const p = priceOf(it.id);
 			rail.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-selected", String(j === k)));
 			name.textContent = it.name;
-			kind.textContent = kindOf(it);
+			kind.replaceChildren(it.isNew ? el("b", { class: "new-chip" }, "NEW") : "", kindOf(it));
 			desc.textContent = it.description || "";
 			price.replaceChildren(owns(it.id) ? "Owned" : p ? el("span", {}, el("i", { class: "coin-dot" }), " ", coins(p.price), p.full ? el("s", {}, " " + coins(p.full)) : null) : "");
 			buyBtn.textContent = owns(it.id) ? "Owned" : "Buy";
@@ -798,7 +812,7 @@
 			const p = priceOf(it.id);
 			const b = el("button", { type: "button", role: "option", "aria-selected": "false" },
 				el("span", { class: "feat-thumb" }, cosmeticArt(it, 4)),
-				el("span", { class: "feat-rail-text" }, el("b", {}, it.name), el("small", {}, p ? coins(p.price) : kindOf(it))));
+				el("span", { class: "feat-rail-text" }, el("b", {}, it.isNew ? el("i", { class: "new-chip" }, "NEW") : null, it.name), el("small", {}, p ? coins(p.price) : kindOf(it))));
 			b.addEventListener("click", () => show(k, true));
 			rail.append(b);
 		});
@@ -808,7 +822,7 @@
 			if (!store.token) return openSignIn(() => openItem(it));
 			openItem(it);
 		});
-		const anchor = (t) => t === "cape" ? "#capes" : t === "aura" ? "#auras" : t === "emote" ? "#emotes" : t === "wear" ? "#wear" : "#wings";
+		const anchor = (t) => t === "shield" ? "#shields" : t === "pet" ? "#pets" : t === "cape" ? "#capes" : t === "aura" ? "#auras" : t === "emote" ? "#emotes" : t === "wear" ? "#wear" : "#wings";
 		box.replaceChildren(el("div", { class: "feat" },
 			stage,
 			el("div", { class: "feat-info" },
@@ -820,6 +834,13 @@
 				rail,
 				el("a", { class: "feat-all", href: anchor(shown[0].type) }, "Shop the whole collection →"))));
 		show(0);
+		if (flat) {
+			if (!matchMedia("(prefers-reduced-motion: reduce)").matches && shown.length > 1) {
+				pic.addEventListener("pointerdown", stop);
+				auto = setInterval(() => { if (!document.hidden && !touched) show((current + 1) % shown.length); }, 4500);
+			}
+			return;
+		}
 		// The 3D player: loaded when the Store is open anyway (skin3d is already warming up), the item art until then.
 		(async () => {
 			try {
@@ -854,11 +875,26 @@
 	}
 
 	// Tabs follow the section you're looking at.
-	const tabs = $$("#store-tabs a");
+	const tabs = [...$$("#store-tabs a")];
+	const tabBar = $("#store-tabs");
+	const edge = () => {
+		tabBar.classList.toggle("overflows", tabBar.scrollWidth > tabBar.clientWidth + 1);
+		tabBar.classList.toggle("at-end", tabBar.scrollLeft + tabBar.clientWidth >= tabBar.scrollWidth - 2);
+	};
+	tabBar.addEventListener("scroll", edge, { passive: true });
+	addEventListener("resize", edge);
+	new MutationObserver(edge).observe(tabBar, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+	edge();
 	const spy = new IntersectionObserver((entries) => {
 		for (const e of entries) {
 			if (!e.isIntersecting) continue;
 			tabs.forEach((t) => t.classList.toggle("on", t.getAttribute("href") === "#" + e.target.id));
+			// keep the active tab visible when the bar scrolls (only the bar moves, never the page)
+			const on = tabs.find((t) => t.classList.contains("on"));
+			if (on && tabBar.scrollWidth > tabBar.clientWidth) {
+				const left = on.offsetLeft - tabBar.offsetLeft, right = left + on.offsetWidth;
+				if (left < tabBar.scrollLeft || right > tabBar.scrollLeft + tabBar.clientWidth) tabBar.scrollTo({ left: left - 24, behavior: "smooth" });
+			}
 		}
 	}, { rootMargin: "-30% 0px -60% 0px" });
 	$$(".store-section").forEach((s) => spy.observe(s));

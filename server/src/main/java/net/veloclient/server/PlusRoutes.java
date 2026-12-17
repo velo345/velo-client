@@ -33,8 +33,25 @@ final class PlusRoutes {
 		void handle(HttpExchange exchange, SessionRegistry.Session session) throws Exception;
 	}
 
+	/** Proofs and jars per account: generous for real use (every start fetches one of each), tight for scraping. */
+	private static final RateLimiter LIMITS = new RateLimiter();
+	private static final RateLimiter.Window[] TOKEN_LIMIT = {new RateLimiter.Window(20, 600_000L), new RateLimiter.Window(120, 86_400_000L)};
+	private static final RateLimiter.Window[] FILE_LIMIT = {new RateLimiter.Window(12, 600_000L), new RateLimiter.Window(60, 86_400_000L)};
+
+	/** False (and a 429 is sent, the refusal logged) when this account asks too often. */
+	private static boolean allow(HttpExchange ex, SessionRegistry.Session s, String action, RateLimiter.Window[] windows, EntitlementAudit audit)
+			throws java.io.IOException {
+		long wait = LIMITS.tryAcquire(s.uuid(), action, windows);
+		if (wait <= 0) {
+			return true;
+		}
+		audit.note(s.uuid(), s.username(), WebRoutes.clientIp(ex), action + "-limited", null);
+		JsonHttp.writeError(ex, 429, "Too many requests - try again in " + Math.max(1, wait / 1000) + " s");
+		return false;
+	}
+
 	static void register(HttpServer server, SessionRegistry registry, StoreService store, PlusTokens tokens, AddonStore addons, AddonSync addonSync,
-			DiscordLinks links, String adminToken, java.util.function.Predicate<String> ogEligible) {
+			DiscordLinks links, String adminToken, java.util.function.Predicate<String> ogEligible, EntitlementAudit audit) {
 		route(server, registry, "/v1/plus/status", "GET", (ex, s) -> {
 			var plus = store.config().plus;
 			Map<String, Object> out = new java.util.LinkedHashMap<>(Map.of("plus", store.isPlus(s.uuid()), "until", store.plusUntil(s.uuid()),
@@ -89,6 +106,10 @@ final class PlusRoutes {
 				JsonHttp.writeError(ex, 503, "Velo+ tokens aren't set up on this server (VELO_PLUS_SIGNING_KEY)");
 				return;
 			}
+			if (!allow(ex, s, "plus-token", TOKEN_LIMIT, audit)) {
+				return;
+			}
+			audit.record(s.uuid(), s.username(), WebRoutes.clientIp(ex), "token", s.kind(), false);
 			long until = store.plusUntil(s.uuid());
 			JsonHttp.writeJson(ex, 200, Map.of("token", tokens.issue(s.uuid(), until, plusMember, addonAccess),
 					"until", tokens.validUntil(plusMember ? until : 0, addonAccess)));
@@ -98,21 +119,35 @@ final class PlusRoutes {
 				JsonHttp.writeError(ex, 404, "Not found");
 				return;
 			}
-			JsonHttp.writeJson(ex, 200, Map.of("addons", addons.list()));
+			// Each account gets its own stamped copy (see AddonStore.licensed), so the checksums are per account too:
+			// both launchers compare the installed jar with this sha and download again when it differs.
+			List<AddonStore.Entry> out = new java.util.ArrayList<>();
+			for (AddonStore.Entry e : addons.list()) {
+				AddonStore.Licensed copy = tokens.enabled() ? addons.licensed(s.uuid(), e.mc(), tokens) : null;
+				out.add(copy == null ? e : new AddonStore.Entry(e.mc(), e.version(), copy.sha256(), copy.size(), e.uploadedAt()));
+			}
+			JsonHttp.writeJson(ex, 200, Map.of("addons", out));
 		});
 		route(server, registry, "/v1/plus/addons/file", "GET", (ex, s) -> {
 			if (!store.hasAddons(s.uuid())) {
 				JsonHttp.writeError(ex, 404, "Not found");
 				return;
 			}
+			if (!allow(ex, s, "addons-file", FILE_LIMIT, audit)) {
+				return;
+			}
 			String mc = StoreRoutes.query(ex).get("mc");
-			byte[] jar = addons.jar(mc);
+			AddonStore.Licensed copy = tokens.enabled() ? addons.licensed(s.uuid(), mc, tokens) : null;
+			byte[] jar = copy != null ? copy.jar() : addons.jar(mc);
 			if (jar == null) {
 				JsonHttp.writeError(ex, 404, "No addons for " + mc);
 				return;
 			}
+			audit.record(s.uuid(), s.username(), WebRoutes.clientIp(ex), "addons-file", mc + (copy != null ? " " + copy.sha256().substring(0, 12) : " unstamped"), true);
 			JsonHttp.writeBytes(ex, 200, "application/java-archive", jar, "no-store");
 		});
+		// Owner: who fetched proofs / jars from how many addresses today (shared accounts stand out).
+		admin(server, adminToken, "/v1/admin/security/entitlements", ex -> JsonHttp.writeJson(ex, 200, Map.of("accounts", audit.summary())));
 
 		admin(server, adminToken, "/v1/admin/addons", ex -> {
 			Map<String, String> q = StoreRoutes.query(ex);

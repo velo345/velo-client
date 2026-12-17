@@ -30,6 +30,7 @@ public final class ChatTweaksModule extends AbstractModule implements Configurab
 	private boolean mentionSound = true;
 	private String hidden = "";
 	private double history = 500;
+	private boolean badgeInChat = false;
 
 	public ChatTweaksModule() {
 		super("chat-tweaks", "Chat", "Stacks repeated messages as (5x), timestamps, highlights your name, hides spam words, longer history.",
@@ -45,6 +46,12 @@ public final class ChatTweaksModule extends AbstractModule implements Configurab
 	public static boolean stacking() {
 		ChatTweaksModule m = on();
 		return m != null && m.stack;
+	}
+
+	/** The Velo logo in front of Velo players' names in chat (off by default). */
+	public static boolean badgeInChat() {
+		ChatTweaksModule m = instance;
+		return m != null && m.badgeInChat;
 	}
 
 	/** Stack a repeat even when other messages came in between (it moves down to the newest spot). */
@@ -97,6 +104,7 @@ public final class ChatTweaksModule extends AbstractModule implements Configurab
 				new ConfigField.ToggleField("Stack Repeated Messages (5x)", () -> stack, v -> stack = v),
 				new ConfigField.ToggleField("Stack Even With Messages Between", () -> stackAnywhere, v -> stackAnywhere = v),
 				new ConfigField.ChoiceField("Timestamps", TIME_FORMATS, () -> timestamps, v -> timestamps = v),
+				new ConfigField.ToggleField("Velo Logo Before Names", () -> badgeInChat, v -> badgeInChat = v),
 				new ConfigField.ToggleField("Highlight My Name", () -> mentions, v -> mentions = v),
 				new ConfigField.ToggleField("Sound When Mentioned", () -> mentionSound, v -> mentionSound = v),
 				new ConfigField.TextField("Hide Messages With", "e.g. joined the lobby, [AD]", () -> hidden, v -> hidden = v == null ? "" : v),

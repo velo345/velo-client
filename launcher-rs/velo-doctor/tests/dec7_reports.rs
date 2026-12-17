@@ -87,3 +87,36 @@ fn an_unbuilt_mod_is_called_that() {
     let d = check(&ctx, &instance).unwrap();
     assert_eq!(labels(&d, "unbuilt:glow"), ["Turn Glow off"]);
 }
+
+/// VELO-304: the jar vanished after discovery, when Knot added it to the class path (not a ModResolutionException).
+#[test]
+fn a_mod_jar_gone_while_knot_adds_it_is_named() {
+    let (ctx, instance) = setup("gone", "1.21.11", &[]);
+    let log = "[11:25:35] [main/ERROR]: Uncaught exception in thread \"main\"\n\
+java.io.UncheckedIOException: java.nio.file.NoSuchFileException: C:\\Users\\a\\AppData\\Roaming\\VeloClient\\instances\\p\\mods\\kangetsulyrics-1.3.0+1.21.11.jar\n\
+\tat net.fabricmc.loader.impl.util.LoaderUtil.normalizeExistingPath0(LoaderUtil.java:56)\n\
+\tat net.fabricmc.loader.impl.util.LoaderUtil.normalizeExistingPath(LoaderUtil.java:49)\n\
+\tat net.fabricmc.loader.impl.launch.knot.Knot.addToClassPath(Knot.java:262)\n\
+Caused by: java.nio.file.NoSuchFileException: C:\\Users\\a\\AppData\\Roaming\\VeloClient\\instances\\p\\mods\\kangetsulyrics-1.3.0+1.21.11.jar\n";
+    let d = after_crash(&ctx, &instance, None, Some(log), 1).unwrap();
+    let issue = d.issues.iter().find(|i| i.id == "mod-file-gone").expect("mod-file-gone");
+    assert!(issue.title.contains("kangetsulyrics-1.3.0+1.21.11.jar"), "{}", issue.title);
+}
+
+/// Report 9539edc1c38e: StableFPS polls window events on its own thread before Minecraft has a mouse.
+#[test]
+fn stablefps_window_thread_crash_blames_stablefps() {
+    let (ctx, instance) = setup("stablefps", "1.21.11", &[("stablefps-1.1.0+fabric-1.21.11.jar", "stablefps", "StableFPS")]);
+    let crash = "---- Minecraft Crash Report ----\nDescription: Unexpected error\n\n\
+java.lang.NullPointerException: Cannot invoke \"net.minecraft.class_312.method_30134()\" because \"this.field_1729\" is null\n\
+\tat knot//net.minecraft.class_310.method_30133(class_310.java:1513)\n\
+\tat knot//net.minecraft.class_1041.method_30132(class_1041.java:304)\n\
+\tat knot//org.lwjgl.glfw.GLFWCursorEnterCallbackI.callback(GLFWCursorEnterCallbackI.java:43)\n\
+\tat knot//org.lwjgl.system.JNI.invokeV(Native Method)\n\
+\tat knot//org.lwjgl.glfw.GLFW.glfwPollEvents(GLFW.java:3438)\n\
+\tat knot//net.minecraft.class_1041.md003a19$stablefps$lambda$glfwCreateWindow$0$0(class_1041.java:2129)\n\
+\tat java.base/java.lang.Thread.run(Unknown Source)\n";
+    let d = after_crash(&ctx, &instance, Some(crash), None, 1).unwrap();
+    let all: Vec<String> = d.issues.iter().map(|i| format!("{} | {} | {:?}", i.id, i.title, i.fixes.iter().map(|f| f.label.clone()).collect::<Vec<_>>())).collect();
+    assert!(all.iter().any(|s| s.contains("StableFPS")), "{all:#?}");
+}

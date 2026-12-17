@@ -1,0 +1,102 @@
+{
+	"title": "Velo 1.6.4.1: more FPS in busy areas, Christmas, Anti Crasher, shield fixes",
+	"summary": "Big FPS round for busy servers (lots of players, mobs and holograms), the Christmas mode, the Anti Crasher and a lot of fixes. Start at the top. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip.",
+	"changes": [
+		"More FPS in busy areas: crowds, mob farms, holograms and lobbies (spawn of a big server went from about 760 to 1170 FPS in our test)",
+		"Text displays (holograms, leaderboards) no longer blink now and then",
+		"Piston gates and doors far away no longer stay stuck halfway",
+		"LiveSwitch 0.5.0: Entity Model Features and Entity Texture Features can be added without a restart, and two mods changing the same game class no longer override each other; now also on 26.4",
+		"Christmas and Winter mode: snow, present chests, Santa, reindeer and a Christmas texture pack",
+		"Anti Crasher: blocks crash packets and packet floods from servers",
+		"All shield skins in the Store now cost about half",
+		"Size LOD (off by default): far players and mobs drawn lighter",
+		"Wild pets that roam servers with Velo Bridge",
+		"Crash with the Vitrail shader mod on 26.3 fixed",
+		"Launcher crash on very small windows fixed",
+		"Singleplayer crash with the Anti Crasher fixed",
+		"Removed performance mods stay removed",
+		"First-person held items on the fast path again on 26.2",
+		"Fast Crystal is now called Fast Input",
+		"Store shows the reduced bundle price when you own part of it"
+	],
+	"test": [
+		{
+			"group": "FPS",
+			"id": "v641-busy-fps",
+			"title": "FPS in a busy area",
+			"how": "Join a big server's spawn (lots of players, holograms, NPCs). Note your FPS and compare with 1.6.3. Anything missing, invisible, or popping in and out (players, mobs, holograms, armor stands)?",
+			"modules": [
+				"performance-boost"
+			]
+		},
+		{
+			"group": "FPS",
+			"id": "v641-mobs",
+			"title": "Many mobs",
+			"how": "Stand near a mob farm or spawn lots of mobs (singleplayer: 200+). Turn around quickly: do any mobs vanish when they should be on screen, or leashed mobs lose their lead?",
+			"modules": [
+				"performance-boost"
+			]
+		},
+		{
+			"group": "Text displays",
+			"id": "v641-holo-blink",
+			"title": "Holograms don't blink",
+			"how": "Stand still in front of holograms or leaderboards for 30 seconds. Does any line blink, flicker or swap front and back?",
+			"modules": [
+				"performance-boost"
+			]
+		},
+		{
+			"group": "Text displays",
+			"id": "v641-holo-update",
+			"title": "Changing holograms update",
+			"how": "Find holograms that change (timers, player counts, leaderboards, moving text). Do they update right away and move smoothly?",
+			"modules": [
+				"performance-boost"
+			]
+		},
+		{
+			"group": "Blocks",
+			"id": "v641-piston-gate",
+			"title": "Moving gates and doors",
+			"how": "On a server with gates or doors that open by themselves (PvPClub arena gates, piston doors), watch them open and close from close by and from far away. Do they ever stay stuck halfway or show the old position?"
+		},
+		{
+			"group": "Christmas",
+			"id": "v641-christmas",
+			"title": "Christmas mode",
+			"how": "Turn on Christmas mode. Snow, present chests (open one), Santa and reindeer. Anything floating, glitching through or missing textures?",
+			"modules": [
+				"christmas-mode"
+			]
+		},
+		{
+			"group": "Safety",
+			"id": "v641-anticrasher",
+			"title": "Anti Crasher",
+			"how": "Play normally on servers and singleplayer with Anti Crasher on. Any wrong kicks, missing chat, missing items or a crash?",
+			"modules": [
+				"anti-crasher"
+			]
+		},
+		{
+			"group": "Shaders",
+			"id": "v641-vitrail",
+			"title": "Vitrail on 26.3",
+			"how": "26.3 with Vitrail and a shader pack: join a world and walk around. No crash?"
+		},
+		{
+			"group": "Launcher",
+			"id": "v641-small-window",
+			"title": "Tiny launcher window",
+			"how": "Make the launcher window as small as it goes and back. No crash, nothing broken?"
+		},
+		{
+			"group": "Mods",
+			"id": "v641-liveswitch05",
+			"title": "LiveSwitch 0.5.0",
+			"how": "Open the Mods page while playing. Switch a few mods off and on, and add Entity Model Features / Entity Texture Features from Modrinth without restarting. Does everything switch without a crash?"
+		}
+	]
+}

@@ -66,7 +66,7 @@ public final class SharpFrame {
 			return this.glTexture;
 		}
 	}
-	*///?} else if >=26.1 {
+	*///?} else if >=26.1 && <26.4 {
 	/*private static final class Tex extends net.minecraft.client.renderer.texture.AbstractTexture {
 		Tex(GpuTexture texture) {
 			this.texture = texture;
@@ -76,6 +76,32 @@ public final class SharpFrame {
 
 		GpuTexture gpu() {
 			return this.texture;
+		}
+	}
+	*///?} else if >=26.4 {
+	/*private static final class Tex implements net.minecraft.client.renderer.texture.TextureHandle {
+		private final GpuTexture texture;
+		private final com.mojang.renderpearl.api.textures.GpuTextureView view;
+		private final com.mojang.renderpearl.api.textures.GpuSampler samp;
+
+		Tex(GpuTexture texture) {
+			this.texture = texture;
+			this.view = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTextureView(texture);
+			this.samp = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+		}
+
+		GpuTexture gpu() {
+			return this.texture;
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+			return view;
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+			return samp;
 		}
 	}
 	*///?}
@@ -340,6 +366,9 @@ public final class SharpFrame {
 
 	/** The GUI's textured pipeline with a shader that takes the copy's colour only, so it replaces what's there. */
 	private static com.mojang.blaze3d.pipeline.RenderPipeline opaque() {
+		//? if >=26.4 {
+		/*return net.minecraft.client.gui.GuiPipeline.TEXTURED;
+		*///?} else {
 		if (copyPipeline == null) {
 			//? if >=26.1 {
 			/*copyPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
@@ -355,6 +384,7 @@ public final class SharpFrame {
 					.build();
 		}
 		return copyPipeline;
+		//?}
 	}
 	//?}
 

@@ -24,7 +24,9 @@ const EXCEPTION: &str = r"(?m)^(?:Caused by: )?([\w.$]+(?:Exception|Error|Throwa
 /// The loader prefix ("knot//", "java.base/") has one or two slashes.
 const FRAME: &str = r"(?m)^\s+at (?:[\w.\-]*/+)?([\w.$]+)\.([\w$<>\-]+)\(";
 /// Mixin-injected methods carry their mod id: "handler$zza000$sodium$onRender".
-const MIXIN_HANDLER: &str = r"^(?:handler|modify|redirect|localvar|wrapOperation|wrapWithCondition|modifyExpressionValue|modifyReturnValue|modifyArg|modifyArgs|modifyVariable|modifyConstant)\$[a-z0-9]+\$([a-z0-9_\-]+)\$";
+/// Injector handlers, plus "md<hash>$<modid>$..." - a mod's own method or lambda merged into the target class
+/// (StableFPS' window thread: class_1041.md003a19$stablefps$lambda$glfwCreateWindow$0$0).
+const MIXIN_HANDLER: &str = r"^(?:(?:handler|modify|redirect|localvar|wrapOperation|wrapWithCondition|modifyExpressionValue|modifyReturnValue|modifyArg|modifyArgs|modifyVariable|modifyConstant)\$[a-z0-9]+|md[0-9a-f]{6,})\$([a-z0-9_\-]+)\$";
 const MIXIN_MOD: &str = r"(?i)(?:Mixin apply for mod|from mod|mod) ([a-z0-9_\-]+)(?: failed|\b)";
 const MIXIN_CONFIG: &str = r"([\w\-.]+\.mixins?\.json)";
 /// A mod's mixin broke a class loaded while joining a world: only the log names the mod.
@@ -864,7 +866,10 @@ fn game_files(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
             vec![Fix::new("Download Essential's files again", Some("Takes a moment on the next start"), vec![Action::ClearEssentialCache])],
         ));
     }
-    if let Some(gone) = re!(MOD_FILE_GONE).captures(&trace).filter(|_| trace.contains("ModResolutionException")) {
+    if let Some(gone) = re!(MOD_FILE_GONE).captures(&trace).filter(|_| {
+        // discovery (ModResolutionException) or Knot adding the jar to the class path (VELO-304)
+        trace.contains("ModResolutionException") || trace.contains("LoaderUtil.normalizeExistingPath")
+    }) {
         issues.push(crash_issue(
             "mod-file-gone",
             format!("{} disappeared while the game started", group(&gone, 2)),

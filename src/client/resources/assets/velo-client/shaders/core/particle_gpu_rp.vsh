@@ -6,7 +6,7 @@
 // (QuadParticleRenderState$Storage), a window of VELO_WINDOW particles per draw:
 //   VeloQuads  3 vec4 per particle: x, y, z, qx | qy, qz, qw, size | u0, u1, v0, v1
 //   VeloExtra  2 ints per particle: colour (ARGB), light (block | sky << 16)
-// Four vertices per particle through the sequential quad indices: gl_VertexID / 4 is the particle, % 4 the corner.
+// Four vertices per particle through the sequential quad indices: gl_VertexIndex / 4 is the particle, % 4 the corner.
 
 #include <minecraft:fog.glsl>
 #include <minecraft:dynamictransforms.glsl>
@@ -30,8 +30,8 @@ layout(location = 2) out vec2 texCoord0;
 layout(location = 3) out vec4 vertexColor;
 
 void main() {
-    int particle = gl_VertexID >> 2;
-    int corner = gl_VertexID & 3;
+    int particle = gl_VertexIndex >> 2;
+    int corner = gl_VertexIndex & 3;
     vec4 a = Quads[particle * 3];
     vec4 b = Quads[particle * 3 + 1];
     vec4 uv = Quads[particle * 3 + 2];

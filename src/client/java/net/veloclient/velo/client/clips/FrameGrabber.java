@@ -55,7 +55,25 @@ final class FrameGrabber {
 		}
 	}
 
-	private static void normalizeVulkanMod(ByteBuffer src, ByteBuffer dest, int w, int h, int bytes, boolean bgra) {
+	/** True where {@link #grab(Sink, int, boolean)} can hand the rows top-down (everything but the 1.21.1 glReadPixels path). */
+	static boolean canDeliverTopDown() {
+		//? if <1.21.5 {
+		/*return false;
+		*///?} else {
+		return true;
+		//?}
+	}
+
+	/** Top-down copy: the rows are written in reverse order while they are copied anyway, so ffmpeg needs no vflip. */
+	private static void copyFlipped(ByteBuffer src, ByteBuffer dest, int w, int h) {
+		int stride = w * 4;
+		int rows = Math.min(h, src.remaining() / stride);
+		for (int y = 0; y < rows; y++) {
+			dest.put((h - 1 - y) * stride, src, y * stride, stride);
+		}
+	}
+
+	private static void normalizeVulkanMod(ByteBuffer src, ByteBuffer dest, int w, int h, int bytes, boolean bgra, boolean topDown) {
 		int stride = w * 4;
 		int rows = Math.min(h, Math.min(bytes, src.remaining()) / stride);
 		java.nio.IntBuffer in = src.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
@@ -67,7 +85,7 @@ final class FrameGrabber {
 				int v = row[x];
 				row[x] = v & 0xFF00FF00 | (v >>> 16) & 0xFF | (v & 0xFF) << 16;
 			}
-			out.put((h - 1 - y) * w, row, 0, w);
+			out.put((topDown ? y : h - 1 - y) * w, row, 0, w);
 		}
 	}
 
@@ -174,6 +192,14 @@ final class FrameGrabber {
 	 * down (aspect kept, even size) - the sink gets the size it really has.
 	 */
 	static boolean grab(Sink sink, int maxHeight) {
+		return grab(sink, maxHeight, false);
+	}
+
+	/**
+	 * With {@code topDown} (and {@link #canDeliverTopDown()}) the sink gets the top row first instead of the bottom row
+	 * first, flipped for free inside the copy thread's bulk copy.
+	 */
+	static boolean grab(Sink sink, int maxHeight, boolean topDown) {
 		drainDone();
 		MinecraftClient client = MinecraftClient.getInstance();
 		//? if <1.21.5 {
@@ -229,9 +255,16 @@ final class FrameGrabber {
 				scaled = device.createTexture("Velo clip frame (scaled)", 10, texture.getFormat(), outW, outH, 1, 1);
 				scaledView = device.createTextureView(scaled);
 			}
+			//? if >=26.4 {
+			/^try (var pass = encoder.createRenderPass(() -> "Velo clip downscale", net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY, scaledView, java.util.Optional.empty())) {
+				com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
+				pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(net.minecraft.client.renderer.RenderPipelines.TRACY_BLIT,
+						net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY.subpass(0)));
+			^///?} else {
 			try (var pass = encoder.createRenderPass(() -> "Velo clip downscale", scaledView, java.util.Optional.empty())) {
 				com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
 				pass.setPipeline(com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(net.minecraft.client.renderer.RenderPipelines.TRACY_BLIT));
+			//?}
 				pass.setUniform("InSampler", client.gameRenderer.mainRenderTarget().getColorTextureView(),
 						com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
 				pass.draw(3, 1, 0, 0);
@@ -273,7 +306,11 @@ final class FrameGrabber {
 		final int h = height;
 		GpuBuffer buffer = acquireGpu(bytes);
 		final boolean bgra = VULKANMOD && vulkanModBgra(texture);
+		//? if >=26.4 {
+		/*Runnable ready = () -> {
+		*///?} else {
 		encoder.copyTextureToBuffer(texture, buffer, 0, () -> {
+		//?}
 			// Mapped here (render thread); the copy out of the mapping - several MB per captured frame from uncached
 			// readback memory, 5-7% of the render thread with Clips on - runs on the copier thread. Unmapping and handing
 			// the buffer back go into DONE, which only the render thread runs (drainDone), and stopping waits for copies.
@@ -290,7 +327,9 @@ final class FrameGrabber {
 					try {
 						dest.clear();
 						if (VULKANMOD) {
-							normalizeVulkanMod(src, dest, w, h, bytes, bgra);
+							normalizeVulkanMod(src, dest, w, h, bytes, bgra, topDown);
+						} else if (topDown) {
+							copyFlipped(src, dest, w, h);
 						} else {
 							dest.put(0, src, 0, Math.min(bytes, src.remaining()));
 						}
@@ -312,10 +351,45 @@ final class FrameGrabber {
 				release(dest);
 				releaseGpu(buffer, bytes);
 			}
+		//? if >=26.4 {
+		/*};
+		// 26.4 dropped the readback callback: copy, fence, and run the mapping code once the fence signals (drainDone).
+		encoder.copyTextureToBuffer(texture, buffer, 0, 0);
+		READBACKS.add(new Readback(encoder.createFence(), ready));
+		*///?} else {
 		}, 0);
+		//?}
 		return true;
 		//?}
 	}
+
+	//? if >=26.4 {
+	/*private record Readback(com.mojang.renderpearl.api.commands.GpuFence fence, Runnable ready) {
+	}
+
+	private static final ArrayDeque<Readback> READBACKS = new ArrayDeque<>();
+
+	/^* Render thread: starts the mapping of every readback whose copy has finished. ^/
+	private static void drainReadbacks() {
+		for (var it = READBACKS.iterator(); it.hasNext();) {
+			var readback = it.next();
+			boolean done;
+			try {
+				done = readback.fence().awaitCompletion(0L);
+			} catch (Throwable t) {
+				done = true;
+			}
+			if (done) {
+				it.remove();
+				try {
+					readback.fence().close();
+				} catch (Throwable ignored) {
+				}
+				readback.ready().run();
+			}
+		}
+	}
+	*///?}
 
 	private static final java.util.concurrent.ExecutorService COPIER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "Velo clip frame copy");
@@ -333,6 +407,9 @@ final class FrameGrabber {
 
 	/** Render thread: unmaps and hands back the buffers of finished copies. */
 	private static void drainDone() {
+		//? if >=26.4 {
+		/*drainReadbacks();
+		*///?}
 		Runnable task;
 		while ((task = DONE.poll()) != null) {
 			try {
@@ -346,6 +423,11 @@ final class FrameGrabber {
 	/** Render thread: waits (at most 2 s) for copies still running, then cleans up after them. */
 	private static void finishCopies() {
 		long until = System.nanoTime() + 2_000_000_000L;
+		//? if >=26.4 {
+		/*while (!READBACKS.isEmpty() && System.nanoTime() < until) {
+			drainReadbacks();
+		}
+		*///?}
 		while (IN_FLIGHT.get() > 0 && System.nanoTime() < until) {
 			Thread.onSpinWait();
 		}

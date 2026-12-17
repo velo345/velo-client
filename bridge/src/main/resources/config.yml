@@ -201,3 +201,14 @@ npc-cosmetics:
   #   wear: "hat_tophat:1d1d1d,scarf_knit"
   #   pet: fox
   #   (a custom cloak uploaded in the panel shows as cape: "custom:<hash>")
+
+# Wild Velo pets roaming your world - drawn by Velo players' clients (no entities, no server load).
+# Right-click one and it does its trick. mode: walk | swim | fly | float
+wild-pets:
+  # pond_frogs:
+  #   world: world
+  #   pet: kitsune
+  #   center: [0, 64, 0]   # walk: ground height, swim: water surface, fly/float: ground below
+  #   radius: 12
+  #   count: 2
+  #   mode: walk

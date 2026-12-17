@@ -232,3 +232,24 @@
 }
 @media (max-width: 460px) { .pt-gallery { grid-template-columns: 1fr; } .pt-gallery .g-wide, .pt-gallery figure:last-child { grid-column: auto; } }
 @media (prefers-reduced-motion: reduce) { .lucky-block, .pt-hero-bg img, .pt-hero-bg::after { animation: none; } }
+
+/* MythicEmpire */
+.mythic { --my: #b45cff; --my-2: #ffc933; border: 1px solid rgba(180, 92, 255, .35); border-radius: 6px; overflow: hidden; background: #0f0b16; box-shadow: 0 30px 80px -40px rgba(180, 92, 255, .45); }
+.mythic-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: center; gap: 24px; min-height: 520px; padding: clamp(24px, 3.4vw, 48px); isolation: isolate; overflow: hidden; }
+.mythic-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 60% 50%; transform: scale(1.02); transition: transform 1.4s var(--ease); }
+.mythic:hover .mythic-bg { transform: scale(1.06); }
+.mythic-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(10, 6, 18, .95) 0%, rgba(10, 6, 18, .8) 42%, rgba(10, 6, 18, .25) 75%, rgba(10, 6, 18, .5) 100%), linear-gradient(0deg, rgba(10, 6, 18, .85) 0%, rgba(10, 6, 18, 0) 45%); }
+.mythic-copy { display: flex; flex-direction: column; gap: 18px; max-width: 540px; }
+.mythic-copy > p { margin: 0; color: var(--p-soft); line-height: 1.65; }
+.mythic-name { display: flex; align-items: center; gap: 14px; }
+.mythic-mark { flex: none; width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(180, 92, 255, .55)); }
+.mythic-title { font-size: clamp(32px, 3.6vw, 50px); font-weight: 900; line-height: 1; background: linear-gradient(180deg, #d98cff 0%, #b45cff 45%, #ffc933 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mythic-sub { display: block; margin-top: 6px; font: 500 12.5px var(--mono); color: #d6b3ff; }
+.mythic-tag { font: 800 clamp(20px, 2vw, 26px) Archivo, sans-serif; font-stretch: 112%; color: #fff !important; line-height: 1.2 !important; }
+.mythic-tag b { color: var(--my-2); }
+.mythic-btn { background: var(--my); border-color: var(--my); color: #fff; font-weight: 700; }
+.mythic-btn:hover { background: #c780ff; border-color: #c780ff; color: #fff; }
+.mythic-logo { justify-self: end; width: min(100%, 360px); animation: smt-float 5s ease-in-out infinite; filter: drop-shadow(0 20px 40px rgba(180, 92, 255, .45)); }
+.mythic-logo img { display: block; width: 100%; height: auto; }
+@media (max-width: 900px) { .mythic-stage { grid-template-columns: 1fr; min-height: 0; } .mythic-shade { background: linear-gradient(0deg, rgba(10, 6, 18, .96) 0%, rgba(10, 6, 18, .85) 60%, rgba(10, 6, 18, .4) 100%); } .mythic-logo { justify-self: center; width: 220px; order: -1; } }
+@media (prefers-reduced-motion: reduce) { .mythic-logo { animation: none; } }

@@ -25,6 +25,7 @@ public abstract class TurboFontReloadMixin {
 		net.veloclient.velo.client.modules.performance.FontStringMemo.clear();
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.clear(); // models are baked again in the same reload
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.clear();
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear();
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
 		net.veloclient.velo.client.modules.performance.GpuParticles.clear();
@@ -40,6 +41,7 @@ public abstract class TurboFontReloadMixin {
 		net.veloclient.velo.client.modules.performance.FontStringMemo.clear();
 		net.veloclient.velo.client.modules.performance.NameTagWidths.clear();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.clear(); // models are baked again in the same reload
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.clear();
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.clear();
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.clear();
 		net.veloclient.velo.client.modules.performance.GpuParticles.clear();

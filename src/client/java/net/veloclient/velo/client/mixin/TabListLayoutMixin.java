@@ -65,39 +65,39 @@ public abstract class TabListLayoutMixin {
 /*@Mixin(net.minecraft.client.gui.components.PlayerTabOverlay.class)
 public abstract class TabListLayoutMixin {
 
-	@Inject(method = "extractRenderState", at = @At("HEAD"))
+	@Inject(method = {"extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V", "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V"}, at = @At("HEAD"))
 	private void velo$begin(net.minecraft.client.gui.GuiGraphicsExtractor context, int width, net.minecraft.world.scores.Scoreboard scoreboard,
 			net.minecraft.world.scores.Objective objective, CallbackInfo ci) {
 		TabNames.begin(objective != null, objective != null && objective.getRenderType() == net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.HEARTS);
 	}
 
-	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+	@WrapOperation(method = {"extractRenderState", "extractContents"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/Font;width(Lnet/minecraft/network/chat/FormattedText;)I", ordinal = 0))
 	private int velo$nameWidth(net.minecraft.client.gui.Font font, net.minecraft.network.chat.FormattedText name, Operation<Integer> original) {
 		return TabNames.measure(font, name);
 	}
 
-	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+	@WrapOperation(method = {"extractRenderState", "extractContents"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/Font;width(Lnet/minecraft/network/chat/FormattedText;)I", ordinal = 1))
 	private int velo$scoreWidth(net.minecraft.client.gui.Font font, net.minecraft.network.chat.FormattedText score, Operation<Integer> original) {
 		return TabNames.scoreWidth(font, original.call(font, score));
 	}
 
-	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 2))
+	@WrapOperation(method = {"extractRenderState", "extractContents"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 2))
 	private void velo$row(net.minecraft.client.gui.GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int color, Operation<Void> original) {
 		TabNames.row(x1, x2);
 		original.call(context, x1, y1, x2, y2, color);
 	}
 
 	// See the branch above: @ModifyArg (one int each), never @ModifyArgs over the private ScoreDisplayEntry.
-	@ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE",
+	@ModifyArg(method = {"extractRenderState", "extractContents"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractTablistScore(Lnet/minecraft/world/scores/Objective;ILnet/minecraft/client/gui/components/PlayerTabOverlay$ScoreDisplayEntry;IILjava/util/UUID;Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"),
 			index = 4)
 	private int velo$scoreRight(int right) {
 		return TabNames.scoreRight(right);
 	}
 
-	@ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE",
+	@ModifyArg(method = {"extractRenderState", "extractContents"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractTablistScore(Lnet/minecraft/world/scores/Objective;ILnet/minecraft/client/gui/components/PlayerTabOverlay$ScoreDisplayEntry;IILjava/util/UUID;Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"),
 			index = 3)
 	private int velo$scoreLeft(int left) {

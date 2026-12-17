@@ -45,6 +45,9 @@ public final class MoveBench {
 
 	/** Starts the frame statistics without moving the player. */
 	public static void recordOnly() {
+		// a later start (SpawnBench's benchRecordAt) drops what -Dvelo.benchRecord gathered during the warm-up
+		totalCount = 0;
+		windowCount = 0;
 		windowStart = System.nanoTime();
 		recording = true;
 	}
@@ -99,7 +102,36 @@ public final class MoveBench {
 			player.setYRot(yaw);
 			player.setYHeadRot(yaw);
 			player.setXRot(15f);
-			*///?}
+			*///?} else if <26.1 {
+			var player = client.player;
+			if (player == null) {
+				return;
+			}
+			ticks++;
+			if (ticks == 60) {
+				startX = player.getX();
+				startY = player.getY() + 6;
+				startZ = player.getZ();
+				angle = 0;
+				moving = true;
+				windowStart = System.nanoTime();
+				net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench: flying a {}-block circle at {} blocks/s", (int) RADIUS, SPEED);
+			}
+			if (!moving) {
+				return;
+			}
+			angle += SPEED / 20.0 / RADIUS;
+			double cx = startX - RADIUS;
+			double x = cx + Math.cos(angle) * RADIUS;
+			double z = startZ + Math.sin(angle) * RADIUS;
+			player.getAbilities().flying = true;
+			player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
+			player.setPosition(x, startY, z);
+			float yaw = (float) Math.toDegrees(angle);
+			player.setYaw(yaw);
+			player.setHeadYaw(yaw);
+			player.setPitch(15f);
+			//?}
 		});
 	}
 
@@ -112,6 +144,14 @@ public final class MoveBench {
 	}
 
 	private static SlowFrame pending;
+
+	/** 1.21.x (no RenderProfiler frame hooks there): one call per rendered frame from VulkanFrameProfileMixin. */
+	public static void onFrame() {
+		if (active() || RECORD_STATIC || recording) {
+			frame(System.nanoTime());
+			frameStart();
+		}
+	}
 
 	/** Called at the start of every frame by RenderProfiler. */
 	public static void frameStart() {
@@ -144,6 +184,11 @@ public final class MoveBench {
 			if (totalCount < total.length) {
 				total[totalCount++] = dt;
 			}
+			// A/B inside one run: frames are filed under the state a mixin set (after a 25 s warm-up)
+			if (abState >= 0 && totalCount > 40000) {
+				abTime[abState] += dt;
+				abFrames[abState]++;
+			}
 		}
 		lastFrame = now;
 		if (now - windowStart >= 10_000_000_000L) {
@@ -153,11 +198,22 @@ public final class MoveBench {
 		}
 	}
 
+	public static volatile int abState = -1;
+	private static final long[] abTime = new long[2];
+	private static final long[] abFrames = new long[2];
+
 	/** Logs the run's total; called when the profile run exits. */
 	public static void finish() {
 		if ((moving || recording) && totalCount > 0) {
 			net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench TOTAL: " + stats(total, totalCount));
+			for (int i = 0; i < 2; i++) {
+				if (abFrames[i] > 0) {
+					net.veloclient.velo.VeloClient.LOGGER.info("Velo move bench A/B state {}: avg {} FPS over {} frames", i, Math.round(abFrames[i] * 1e9 / abTime[i]), abFrames[i]);
+				}
+			}
 		}
+		moving = false;
+		recording = false;
 	}
 
 	private static String stats(long[] values, int count) {

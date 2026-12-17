@@ -4,8 +4,8 @@ import org.spongepowered.asm.mixin.Mixin;
 //? if >=26.2 {
 /*import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Redirect;
 *///?}
 
 /**
@@ -27,12 +27,31 @@ public abstract class TurboEntityBlockDisplayCaptureMixin<S extends net.minecraf
 		buildGroup((net.minecraft.client.renderer.feature.FeatureFrameContext) context, (java.util.List<S>) submits);
 	}
 
-	@Inject(method = "getVertexBuilder", at = @At("HEAD"), cancellable = true, require = 0)
-	private void velo$captureWrites(net.minecraft.client.renderer.rendertype.RenderType type,
-			CallbackInfoReturnable<com.mojang.blaze3d.vertex.VertexConsumer> cir) {
-		if (net.veloclient.velo.client.modules.performance.GpuBlockDisplays.capturing()) {
-			cir.setReturnValue(net.veloclient.velo.client.modules.performance.GpuBlockDisplays.captureBuffer(type));
+	// Two redirects instead of a cancellable HEAD inject: getVertexBuilder runs for every glyph, item and model quad batch,
+	// and the inject's CallbackInfoReturnable was 6.6% of the render thread's garbage at spawn (2026-12-15). While capturing
+	// there is no current group (buildGroup runs outside prepareGroup): the null check lets it through, and the builder call
+	// goes to the capture buffer instead.
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean velo$builderHooked;
+
+	@Redirect(method = "currentGroup", require = 0, at = @At(value = "INVOKE",
+			target = "Ljava/util/Objects;requireNonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;"))
+	private Object velo$groupWhileCapturing(Object group, String message) {
+		// only with the builder redirect seen working: a null group must never reach vanilla's builder call
+		if (group == null && velo$builderHooked && net.veloclient.velo.client.modules.performance.GpuBlockDisplays.capturing()) {
+			return null;
 		}
+		return java.util.Objects.requireNonNull(group, message);
+	}
+
+	@Redirect(method = "getVertexBuilder", require = 0, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/feature/RenderTypeFeatureRenderer$Group;getVertexBuilder(Lnet/minecraft/client/renderer/rendertype/RenderType;)Lcom/mojang/blaze3d/vertex/VertexConsumer;"))
+	private com.mojang.blaze3d.vertex.VertexConsumer velo$captureWrites(@Coerce Object group, net.minecraft.client.renderer.rendertype.RenderType type) {
+		if (net.veloclient.velo.client.modules.performance.GpuBlockDisplays.capturing()) {
+			return net.veloclient.velo.client.modules.performance.GpuBlockDisplays.captureBuffer(type);
+		}
+		velo$builderHooked = true;
+		return ((TurboEntityBlockDisplayGroupInvoker) group).velo$vertexBuilder(type);
 	}
 }
 *///?} else if >=26.1 {

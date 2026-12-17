@@ -95,6 +95,11 @@ pub fn duplicate(env: &Env, source: &Instance, new_name: &str) -> Result<Instanc
     for dir in ["mods", "resourcepacks", "shaderpacks", "config"] {
         copy_directory_if_present(&paths::dir(env, source_id).join(dir), &paths::dir(env, &new_id).join(dir))?;
     }
+    // what the launcher installed into the mods and what the player took out again: the copy must not bring either back
+    let remembered = paths::dir(env, source_id).join(crate::mods::STATE_FILE);
+    if remembered.is_file() {
+        let _ = files::copy_replace(&remembered, &paths::dir(env, &new_id).join(crate::mods::STATE_FILE));
+    }
     let icon = paths::icon_file(env, source_id);
     if icon.exists() {
         // falls back to the built-in icon

@@ -168,7 +168,80 @@ public final class StoreService {
 	}
 
 	public boolean isOwner(String uuid, String username) {
-		return owners.contains(uuid) || (username != null && owners.contains(username.toLowerCase(Locale.ROOT)));
+		if (uuid != null && owners.contains(uuid)) {
+			return true;
+		}
+		if (username == null || uuid == null) {
+			return false;
+		}
+		String name = username.toLowerCase(Locale.ROOT);
+		if (!owners.contains(name)) {
+			return false;
+		}
+		// An owner named by username is pinned to the account that holds that name (Mojang lookup at start, or the first
+		// verified sign-in): if the owner ever renames, whoever takes the old name later must not become owner.
+		String pinned = ownerPins.putIfAbsent(name, uuid);
+		if (pinned == null) {
+			saveOwnerPins();
+			System.out.println("[security] Owner name " + name + " pinned to " + uuid);
+			return true;
+		}
+		if (pinned.equals(uuid)) {
+			return true;
+		}
+		System.out.println("[security] Owner name " + name + " used by " + uuid + ", but it is pinned to " + pinned + " - refused");
+		return false;
+	}
+
+	/** Owner username -> the account uuid it belongs to (see {@link #isOwner}). */
+	private final Map<String, String> ownerPins = new ConcurrentHashMap<>();
+	private volatile java.nio.file.Path ownerPinsFile;
+
+	/**
+	 * Loads the owner pins from {@code file} and pins every owner username not pinned yet to the account Mojang says holds
+	 * it now ({@code lookup}: name -> dashless uuid or null). Call once at start.
+	 */
+	public void pinOwners(java.nio.file.Path file, java.util.function.Function<String, String> lookup) {
+		ownerPinsFile = file;
+		try {
+			if (java.nio.file.Files.exists(file)) {
+				Map<String, String> saved = new com.google.gson.Gson().fromJson(java.nio.file.Files.readString(file, StandardCharsets.UTF_8),
+						new com.google.gson.reflect.TypeToken<Map<String, String>>() { }.getType());
+				if (saved != null) {
+					saved.forEach((k, v) -> {
+						if (k != null && v != null && v.matches("[0-9a-f]{32}")) {
+							ownerPins.put(k, v);
+						}
+					});
+				}
+			}
+		} catch (Exception e) {
+			System.out.println("[security] Couldn't read the owner pins: " + e.getMessage());
+		}
+		for (String owner : owners) {
+			if (owner.matches("[0-9a-f]{32}") || ownerPins.containsKey(owner)) {
+				continue;
+			}
+			String uuid = lookup.apply(owner);
+			if (uuid != null && uuid.matches("[0-9a-f]{32}")) {
+				ownerPins.put(owner, uuid);
+				System.out.println("[security] Owner name " + owner + " pinned to " + uuid + " (Mojang)");
+				saveOwnerPins();
+			}
+		}
+	}
+
+	private synchronized void saveOwnerPins() {
+		java.nio.file.Path file = ownerPinsFile;
+		if (file == null) {
+			return;
+		}
+		try {
+			java.nio.file.Files.createDirectories(file.getParent());
+			java.nio.file.Files.writeString(file, new com.google.gson.Gson().toJson(new java.util.TreeMap<>(ownerPins)), StandardCharsets.UTF_8);
+		} catch (Exception e) {
+			System.out.println("[security] Couldn't save the owner pins: " + e.getMessage());
+		}
 	}
 
 	public boolean checkoutEnabled() {
@@ -632,15 +705,34 @@ public final class StoreService {
 		}
 	}
 
-	/** {@code welcomeGift}: this account may still pick its free cosmetic (see {@link #claimWelcomeGift}); {@code welcomeGiftUntil} when that ends. */
-	public record WalletView(int balance, List<String> owned, boolean owner, boolean plus, long plusUntil, boolean welcomeGift, long welcomeGiftUntil) {
+	/**
+	 * {@code welcomeGift}: this account may still pick a free cosmetic (see {@link #claimWelcomeGift}); {@code welcomeGiftUntil}
+	 * when that ends; {@code freePick} which free pick it is - "welcome" or "advent" (the Advent calendar's last door) - so
+	 * newer clients can say so. Older clients only know {@code welcomeGift} and redeem either one through the same call.
+	 */
+	public record WalletView(int balance, List<String> owned, boolean owner, boolean plus, long plusUntil, boolean welcomeGift, long welcomeGiftUntil,
+			String freePick) {
 	}
 
 	public WalletView wallet(String uuid, String username) throws Exception {
 		db.touchWallet(uuid, username);
-		boolean gift = welcomeGiftAvailable(uuid);
-		return new WalletView(db.balance(uuid), db.ownedItems(uuid), isOwner(uuid, username), isPlus(uuid), plusUntil(uuid), gift,
-				gift ? config.welcomeGift.until : 0);
+		boolean welcome = welcomeGiftAvailable(uuid);
+		boolean advent = !welcome && adventPickAvailable(uuid);
+		List<String> owned = db.ownedItems(uuid);
+		if (cosmetics != null) {
+			// the free basic cosmetics: every account owns them, granted the first time its wallet is read
+			boolean granted = false;
+			for (String id : cosmetics.everyoneItemIds()) {
+				if (!owned.contains(id)) {
+					granted |= db.grantItem(uuid, id, "everyone");
+				}
+			}
+			if (granted) {
+				owned = db.ownedItems(uuid);
+			}
+		}
+		return new WalletView(db.balance(uuid), owned, isOwner(uuid, username), isPlus(uuid), plusUntil(uuid), welcome || advent,
+				welcome ? config.welcomeGift.until : advent ? config.advent.pickUntil : 0, welcome ? "welcome" : advent ? "advent" : null);
 	}
 
 	// ---- Velo+ ----
@@ -825,19 +917,43 @@ public final class StoreService {
 
 	/** The welcome gift: any one cosmetic that's for sale in the Store right now, free, once per account. */
 	public WalletView claimWelcomeGift(String uuid, String username, String itemId) throws Exception {
-		if (!welcomeGiftAvailable(uuid)) {
-			throw new StoreException(409, "You've already picked your free cosmetic (or the welcome gift has ended)");
+		// The welcome gift first; the Advent calendar's free pick goes through the same call, so every client that can
+		// redeem the welcome gift (launcher, game, website - old versions too) can redeem it.
+		String reason = welcomeGiftAvailable(uuid) ? WELCOME_GIFT : adventPickAvailable(uuid) ? adventPickReason() : null;
+		if (reason == null) {
+			throw new StoreException(409, "You've already picked your free cosmetic (or the offer has ended)");
 		}
 		if (itemId == null || itemId.startsWith("bundle:") || sellable(itemId) == null) {
 			throw new StoreException(404, "Pick a cosmetic that's in the Store right now");
 		}
 		db.touchWallet(uuid, username);
-		switch (db.claimOnce(uuid, itemId, WELCOME_GIFT)) {
+		switch (db.claimOnce(uuid, itemId, reason)) {
 			case "claimed" -> throw new StoreException(409, "You've already picked your free cosmetic");
 			case "owned" -> throw new StoreException(409, "You already own that one - pick something new");
-			default -> System.out.println("[store] Welcome gift " + itemId + " for " + username);
+			default -> System.out.println("[store] Free pick (" + reason + ") " + itemId + " for " + username);
 		}
 		return wallet(uuid, username);
+	}
+
+	private String adventPickReason() {
+		return "advent_pick_" + config.advent.year;
+	}
+
+	/**
+	 * The Advent calendar's free pick: opened the last door with at least {@code pickMinDoors} doors open (the last one
+	 * counts), before {@code pickUntil}, and not redeemed yet. The owner's test calendar doesn't count.
+	 */
+	public boolean adventPickAvailable(String uuid) {
+		StoreConfig.Advent advent = config.advent;
+		if (uuid == null || advent == null || advent.pickMinDoors <= 0 || clock.millis() >= advent.pickUntil) {
+			return false;
+		}
+		try {
+			Map<Integer, String> claims = db.adventClaims(AdventCalendar.key(uuid), advent.year);
+			return claims.containsKey(24) && claims.size() >= advent.pickMinDoors && !db.hasLedgerReason(uuid, adventPickReason());
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/** The welcome gift's window for the public catalog, or null when it isn't running. */

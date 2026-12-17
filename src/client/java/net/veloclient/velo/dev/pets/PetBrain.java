@@ -143,6 +143,36 @@ final class PetBrain {
 		sinceSpecial = 0;
 	}
 
+	/**
+	 * Where its trick starts relative to the owner (world blocks, owner facing {@code bodyYaw}): a wild pet's invisible
+	 * owner is moved by this before {@link #act} so the trick plays right where the pet stands instead of snapping.
+	 */
+	double[] trickOffset(float bodyYaw, float size) {
+		String clip = model.clips.containsKey("kill") ? "kill" : "special";
+		PetModel.Clip c = model.clips.get(clip);
+		if (c == null) {
+			return null;
+		}
+		sampleScene(b, c, 0, c.seconds(model.fps), -1);
+		float unit = PIXEL * size;
+		double a = -Math.toRadians(bodyYaw);
+		double lx = b.rootP[0] * unit;
+		double lz = b.rootP[2] * unit;
+		// JOML rotateY(a): x' = x cos a + z sin a, z' = -x sin a + z cos a
+		return new double[] {lx * Math.cos(a) + lz * Math.sin(a), b.rootP[1] * unit, -lx * Math.sin(a) + lz * Math.cos(a)};
+	}
+
+	/** Its owner was moved in one go (a wild pet's anchor): don't read that as running. */
+	void ownerJumped() {
+		lastPx = Double.NaN;
+		speed = 0;
+	}
+
+	/** Whether it's playing a scene (a trick) right now. */
+	boolean inScene() {
+		return scene != null;
+	}
+
 	/** In first person with the pet shown: it walks ahead of you, to the side, where you can see it. */
 	private boolean front;
 

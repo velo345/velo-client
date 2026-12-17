@@ -240,7 +240,7 @@ public final class EmoteFxRenderer extends net.minecraft.client.render.entity.fe
 
 	/** This frame's sprites for a player (null when nothing shows), after advancing their effects. */
 	private static Mesh sprites(EmoteFx.Emitter emitter, EmoteFx.Anchors anchors, boolean gui, float bodyYaw) {
-		float dt = emitter.tick(System.nanoTime());
+		float dt = emitter.tick(net.veloclient.velo.devbuild.rewind.RewindExport.nanos());
 		emitter.update(dt, anchors);
 		float[][] axes = billboard(gui, bodyYaw);
 		Mesh mesh = new Mesh(axes[0], axes[1]);

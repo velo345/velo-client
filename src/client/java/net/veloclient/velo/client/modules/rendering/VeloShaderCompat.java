@@ -43,8 +43,14 @@ package net.veloclient.velo.client.modules.rendering;
 			if (frame.isEmpty()) {
 				return;
 			}
+			//? if >=26.4 {
+			/^var pass = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo shadow entities",
+					net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH, target.getColorTextureView(), java.util.Optional.empty(),
+					target.getDepthTextureView(), java.util.OptionalDouble.empty());
+			^///?} else {
 			var pass = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo shadow entities",
 					target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty());
+			//?}
 			try {
 				net.minecraft.client.renderer.feature.FeatureRenderDispatcher.renderAllFeatures(pass, frame);
 			} finally {

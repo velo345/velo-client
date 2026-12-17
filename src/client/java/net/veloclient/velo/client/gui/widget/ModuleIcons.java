@@ -37,7 +37,7 @@ public final class ModuleIcons {
 			"damage-numbers", "hit-sounds", "auto-gg", "height-limit", "speed-hud", "direction-hud", "arrow-counter",
 			"low-health-warning", "low-fire", "clips", "fight-recap", "party-ping", "server-overlays", "player-levels", "mode-presets", "chat-tweaks", "hopper-speed", "fast-grow", "hud-style", "wings-cosmetics", "aura-cosmetics",
 			// Core modules that showed the fallback grid before (tools/icons/module_icons.json)
-			"attack-indicator", "auto-reconnect", "chunk-load-profiler", "entity-detail", "fly-speed", "free-look",
+			"attack-indicator", "auto-reconnect", "chunk-load-profiler", "entity-detail", "size-lod", "fly-speed", "free-look",
 			"module-profiler", "nick-hider", "phantom", "render-culling", "velo-network", "screen-stretch",
 			"hide-foliage", "container-animations", "emoji-chat", "anti-coords-leak", "anti-deepslate", "velo-shaders",
 			"no-break-particles", "no-texture", "no-light", "distant-detail", "totem-pops", "emotes", "media-player", "lyrics", "tier-tagger", "sound-volume", "voice-chat");

@@ -100,6 +100,10 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				client -> net.veloclient.velo.client.report.BugReporter.snapshotTick());
 		// the Velo team's questions about this player's bug reports (toast -> answer window)
+		// Offline ("cracked") accounts: modules stay off (checked now, then every two seconds).
+		net.veloclient.velo.client.network.AccountCheck.evaluate();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
+				client -> net.veloclient.velo.client.network.AccountCheck.tick());
 		net.veloclient.velo.client.report.ReportQuestions.start();
 		net.veloclient.velo.client.util.TextureMemory.init();
 		// AWT windows left open (a file picker, a folder opener - Velo's or another mod's) keep AWT's non-daemon threads alive
@@ -233,6 +237,7 @@ public final class VeloClientMod implements ClientModInitializer {
 				net.veloclient.velo.client.modules.performance.HudCacheTuner::tick);
 		net.veloclient.velo.client.devtools.FarmBench.register();
 		net.veloclient.velo.client.devtools.ItemBench.register();
+		net.veloclient.velo.client.devtools.QuitBench.register();
 		net.veloclient.velo.client.devtools.FontBench.register();
 		VeloClient.LOGGER.info("Velo Client ready ({} modules registered)", ModuleRegistry.all().size());
 	}
@@ -471,10 +476,14 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.NoBreakParticlesModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.AntiDeepslateModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.AntiCoordsLeakModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.AntiCrasherModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.SeamlessReloadModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.VeloLoadingScreenModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.ContainerAnimationsModule());
-		//? if >=26.2 {
+		//? if >=26.4 {
+		/*// 26.4's renderer isn't hosted by the shader stack yet (pass API, parameterised pipelines): an entry that says so
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersInfoModule());
+		*///?} else if >=26.2 {
 		/*ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.VeloShadersModule());
 		net.veloclient.velo.client.modules.rendering.VeloShadersModule.registerPack();
 		// Shader packs on Vulkan (experimental, shaderpack/java): Video Settings > Shader Packs... picks one
@@ -543,6 +552,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new RenderCullingModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.ShaderCacheModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.EntityDetailModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.SizeLodModule());
 		ModuleRegistry.register(new MotionBlurModule());
 		if (net.veloclient.velo.client.modules.rendering.SkyboxModule.supported()) {
 			ModuleRegistry.register(new net.veloclient.velo.client.modules.rendering.SkyboxModule());

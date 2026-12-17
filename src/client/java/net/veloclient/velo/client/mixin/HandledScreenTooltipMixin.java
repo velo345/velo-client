@@ -17,12 +17,23 @@ public abstract class HandledScreenTooltipMixin {
 		}
 	}
 }
-//?} else {
+//?} else if <26.4 {
 /*@Mixin(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class)
 public abstract class HandledScreenTooltipMixin {
 	@Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
 	private void velo$hideForPreview(net.minecraft.client.gui.GuiGraphicsExtractor context, int x, int y, CallbackInfo ci) {
 		if (ShulkerPreview.suppressTooltip((net.minecraft.client.gui.screens.Screen) (Object) this, x, y)) {
+			ci.cancel();
+		}
+	}
+}
+*///?} else {
+/*@Mixin(net.minecraft.client.gui.components.inventory.SlotWidget.class)
+public abstract class HandledScreenTooltipMixin {
+	// 26.4: the tooltip belongs to the slot widget now
+	@Inject(method = "extractTooltipForNextRenderPass", at = @At("HEAD"), cancellable = true)
+	private void velo$hideForPreview(net.minecraft.client.gui.GuiGraphicsExtractor context, CallbackInfo ci) {
+		if (ShulkerPreview.suppressTooltip(net.veloclient.velo.client.util.ClientCompat.currentScreen(), context.mouseX(), context.mouseY())) {
 			ci.cancel();
 		}
 	}

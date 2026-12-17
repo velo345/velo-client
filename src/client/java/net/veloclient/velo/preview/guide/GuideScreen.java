@@ -29,12 +29,6 @@ import java.util.function.DoubleConsumer;
  */
 public final class GuideScreen extends Screen {
 
-	private static final Identifier FIRE = Identifier.of("minecraft", "textures/block/fire_0.png");
-	//? if <26.1 {
-	private static final Identifier SHIELD = Identifier.of("minecraft", "textures/entity/shield_base_nopattern.png");
-	//?} else {
-	/*private static final Identifier SHIELD = Identifier.of("minecraft", "textures/entity/shield/shield_base_nopattern.png");
-	*///?}
 	private static final Identifier NEON = Identifier.of("velo-client", "textures/gui/guide/neon_cape.png");
 	private static final Identifier HEART_FILL = Identifier.of("velo-client", "textures/gui/hud/heart_fill.png");
 	private static final Identifier HEART_OUTLINE = Identifier.of("velo-client", "textures/gui/hud/heart_outline.png");
@@ -899,157 +893,67 @@ public final class GuideScreen extends Screen {
 		return (System.nanoTime() - openedAt) / 1_000_000_000f;
 	}
 
-	/** A first-person view while burning: the two fire sheets come up from the bottom, lowered and faded as set. */
+	/**
+	 * A first-person view while burning, laid out like the game's fire overlay: two sheets of the fire_1 animation, each
+	 * 0.8 of the screen wide, pushed out to the sides and 0.43 of the screen down, at 90% - lowered and faded as set.
+	 */
 	private void drawFirePreview(Page p, int x, int y, int w, int h, double lower, double opacity) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 		sky(p, x, y, w, h);
-		int frame = (int) (time() * 16) % 32;
-		int fw = w * 6 / 10;
-		int fh = h + 6;
-		int drop = (int) Math.round(lower * h * 1.1);
-		int col = VeloUi.withAlpha(0xFFFFFFFF, (int) Math.round(0xE5 * opacity * p.alpha));
-		for (int side = 0; side < 2; side++) {
-			int fx = side == 0 ? x - fw / 6 : x + w - fw + fw / 6;
-			p.c.drawTexture(RenderPipelines.GUI_TEXTURED, FIRE, fx, y + h - fh + drop + 12, 0f, frame * 16f, fw, fh, 16, 16, 16, 512, col);
-		}
 		crosshair(p, x + w / 2, y + h / 2);
+		net.veloclient.velo.client.gui.widget.GameShots.fire(p.c, x, y, w, h, lower, opacity, time(), p.alpha);
 		p.c.disableScissor();
 	}
 
-	/** Your shield in the off hand from first person, lowered by the set amount. */
+	/** Your shield in the off hand, from a real first-person shot, lowered by the set amount. */
 	private void drawShieldPreview(Page p, int x, int y, int w, int h, double lower) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 		sky(p, x, y, w, h);
+		// the hand sits about 0.7 blocks out, where the screen is about one block high
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.SHIELD, x, y, w, h, 1f, (float) lower, p.a(0xFFFFFFFF));
 		crosshair(p, x + w / 2, y + h / 2);
-		float scale = 3.4f;
-		float sx = x + w * 0.18f;
-		float sy = y + h * 0.42f + (float) (lower * h * 1.2);
-		p.c.getMatrices().pushMatrix();
-		p.c.getMatrices().translate(sx, sy);
-		p.c.getMatrices().scale(scale, scale);
-		// the shield's front face from its entity texture (no item stacks on the title screen: their data isn't bound yet)
-		p.c.drawTexture(RenderPipelines.GUI_TEXTURED, SHIELD, 0, 0, 1f, 1f, 12, 22, 12, 22, 64, 64, p.a(0xFFFFFFFF));
-		p.c.getMatrices().popMatrix();
 		p.c.disableScissor();
 	}
 
-	/** Riding: the mount's neck and ears in front of you, faded to the set opacity - so the path below shows through. */
+	/** Riding a horse (real shots): the horse faded to the set opacity, so the ground below shows through. */
 	private void drawMountPreview(Page p, int x, int y, int w, int h, double opacity) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
-		sky(p, x, y, w, h);
-		// a path going away from you
-		for (int i = 0; i < 6; i++) {
-			int pw = 8 + i * 10;
-			int py = y + h / 2 + 4 + i * 7;
-			VeloDraw.fillRounded(p.c, x + w / 2 - pw / 2, py, pw, 6, 1, p.a(0xFF8B6B3E));
-		}
-		int a = (int) Math.round(255 * opacity * p.alpha);
-		int coat = VeloUi.withAlpha(0xFF6B4423, a);
-		int dark = VeloUi.withAlpha(0xFF4A2E16, a);
-		int mane = VeloUi.withAlpha(0xFF2A1A0E, a);
-		float bob = (float) Math.sin(time() * 5.0) * 1.5f;
-		int nx = x + w / 2 - 22;
-		int ny = (int) (y + h * 0.38f + bob);
-		VeloDraw.fillRounded(p.c, nx, ny + 10, 44, h, 6, coat);
-		VeloDraw.fillRounded(p.c, nx + 16, ny + 6, 12, h, 3, mane);
-		VeloDraw.fillRounded(p.c, nx + 2, ny - 8, 9, 22, 3, dark);
-		VeloDraw.fillRounded(p.c, nx + 33, ny - 8, 9, 22, 3, dark);
-		crosshair(p, x + w / 2, y + h / 2 - 6);
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.RIDE_EMPTY, x, y, w, h, p.a(0xFFFFFFFF));
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.RIDE, x, y, w, h, VeloUi.withAlpha(0xFFFFFFFF, (int) Math.round(255 * opacity * p.alpha)));
+		crosshair(p, x + w / 2, y + h / 2);
 		p.c.disableScissor();
 	}
 
-	/** A dark cave wall with ore in it: Fullbright off it's nearly black, on it's lit like daytime. */
+	/** A closed cave pocket (real shots): Fullbright off it's as dark as the game shows it, on it's lit like daytime. */
 	private void drawCavePreview(Page p, int x, int y, int w, int h, boolean bright) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
-		String[] blocks = {"block/stone", "block/coal_ore", "block/stone", "block/iron_ore", "block/deepslate", "block/diamond_ore", "block/stone",
-				"block/gold_ore"};
-		int size = 26;
-		int cols = w / size + 2;
-		int rows = h / size + 2;
-		float s = size / 16f;
-		for (int r = 0; r < rows; r++) {
-			for (int c = 0; c < cols; c++) {
-				tex(p.c, blocks[(r * 3 + c * 5) % blocks.length], x + c * size, y + r * size, size, p.a(0xFFFFFFFF));
-			}
-		}
 		float lit = anim.merge("cave", bright ? 1f : 0f, (o, n) -> VeloAnim.step(o, bright ? 1f : 0f, p.dt * 3f));
-		// night/cave darkness the way the game shows it: everything evenly dim, a hint of the blocks left
-		int dark = Math.round(0xDA * (1f - lit) * p.alpha);
-		p.c.fill(x + 1, y + 1, x + w - 1, y + h - 1, VeloUi.withAlpha(0xFF02030A, dark));
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.CAVE_DARK, x, y, w, h, p.a(0xFFFFFFFF));
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.CAVE_LIT, x, y, w, h, VeloUi.withAlpha(0xFFFFFFFF, Math.round(255 * lit * p.alpha)));
+		crosshair(p, x + w / 2, y + h / 2);
 		p.c.disableScissor();
 	}
 
-	/** The same scene at the picked field of view: wider FOV, things shrink towards the middle and more fits in. */
+	/** The same spot at the picked field of view (a real FOV 110 shot, zoomed in for lower values like the game does). */
 	private void drawFovPreview(Page p, int x, int y, int w, int h, int fov) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
-		sky(p, x, y, w, h);
-		double k = Math.tan(Math.toRadians(70 / 2.0)) / Math.tan(Math.toRadians(Math.max(30, fov) / 2.0));
-		int cx = x + w / 2;
-		int horizon = y + h / 2;
-		// pillars standing at fixed spots in the world, projected for this FOV
-		double[] spots = {-1.6, -1.05, -0.55, 0.0, 0.6, 1.1, 1.7};
-		for (int i = 0; i < spots.length; i++) {
-			double depth = 1.0 + (i % 3) * 0.5;
-			int px = cx + (int) Math.round(spots[i] / depth * w * 0.45 * k);
-			int ph = (int) Math.round(h * 0.42 * k / depth);
-			int pw = Math.max(3, (int) Math.round(w * 0.06 * k / depth));
-			int col = i % 2 == 0 ? 0xFF6B4A2B : 0xFF4E7A35;
-			VeloDraw.fillRounded(p.c, px - pw / 2, horizon - ph, pw, ph + 2, 1, p.a(col));
-			VeloDraw.fillRounded(p.c, px - pw, horizon - ph - pw, pw * 2, pw * 2, 2, p.a(0xFF3C6B2A));
-		}
-		crosshair(p, cx, horizon);
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.WORLD_110, x, y, w, h, net.veloclient.velo.client.gui.widget.GameShots.zoomFor110(fov), 0f, p.a(0xFFFFFFFF));
+		crosshair(p, x + w / 2, y + h / 2);
 		Text t = MenuKit.small(fov >= 110 ? "QUAKE PRO" : "FOV " + fov);
 		MenuKit.text(p.c, GuideScreen.this.textRenderer, t, x + 7, y + 7, p.a(fov == 70 ? MenuKit.TEXT_3 : MenuKit.accentText()));
 		p.c.disableScissor();
 	}
 
-	/** A little map scrolling under the player arrow, square or round. */
+	/** Velo's minimap the way it shows in the top right corner (a real shot), square or round. */
 	private void drawMinimapPreview(Page p, int x, int y, int w, int h, boolean on, String shape) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 		sky(p, x, y, w, h);
 		if (!on) {
 			MenuKit.text(p.c, GuideScreen.this.textRenderer, MenuKit.small("MINIMAP OFF"), x + 7, y + 7, p.a(MenuKit.TEXT_3));
-			p.c.disableScissor();
-			return;
-		}
-		int size = Math.min(h - 12, 70);
-		int mx = x + w - size - 8;
-		int my = y + 6;
-		boolean round = shape.equals("Round");
-		int cell = 5;
-		float t = time();
-		int offX = (int) (t * 6) ;
-		int offY = (int) (t * 3);
-		int r = size / 2;
-		for (int gy = 0; gy < size; gy += cell) {
-			for (int gx = 0; gx < size; gx += cell) {
-				if (round) {
-					int dx = gx + cell / 2 - r;
-					int dy = gy + cell / 2 - r;
-					if (dx * dx + dy * dy > r * r) {
-						continue;
-					}
-				}
-				int wx = (gx + offX) / cell;
-				int wy = (gy + offY) / cell;
-				int hsh = (wx * 73856093) ^ (wy * 19349663);
-				double n = Math.sin(wx * 0.35) + Math.cos(wy * 0.3) + ((hsh >>> 8) & 7) * 0.08;
-				int col = n < -0.9 ? 0xFF2F6FB8 : n < -0.6 ? 0xFFD8C78A : n > 1.2 ? 0xFF2E5E22 : 0xFF4F8F3A;
-				p.c.fill(mx + gx, my + gy, mx + gx + cell, my + gy + cell, p.a(col));
-			}
-		}
-		if (round) {
-			VeloDraw.strokeRounded(p.c, (float) mx, (float) my, (float) size, (float) size, r, 1.5f, p.a(0xFFFFFFFF));
 		} else {
-			VeloDraw.strokeRounded(p.c, mx, my, size, size, 3, p.a(0xFFFFFFFF));
+			net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, shape.equals("Round") ? net.veloclient.velo.client.gui.widget.GameShots.MAP_ROUND : net.veloclient.velo.client.gui.widget.GameShots.MAP_SQUARE, x, y, w, h, p.a(0xFFFFFFFF));
 		}
-		// the player arrow
-		float ax = mx + r;
-		float ay = my + r;
-		VeloDraw.line(p.c, ax, ay - 4, ax - 3, ay + 3, 1.6f, p.a(0xFFFF3B44));
-		VeloDraw.line(p.c, ax, ay - 4, ax + 3, ay + 3, 1.6f, p.a(0xFFFF3B44));
-		MenuKit.text(p.c, GuideScreen.this.textRenderer, net.veloclient.velo.client.hud.HudLook.preview(hudFont(), "128, 64, -42"), mx, my + size + 3,
-				p.a(0xFFFFFFFF));
+		crosshair(p, x + w / 2, y + h / 2);
 		p.c.disableScissor();
 	}
 
@@ -1375,11 +1279,6 @@ public final class GuideScreen extends Screen {
 	private void drawClipPreview(Page p, int x, int y, int w, int h) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 		sky(p, x, y, w, h);
-		for (int i = 0; i < 5; i++) {
-			int bx = x + 20 + i * 46;
-			int bh = 30 + (i * 37) % 40;
-			VeloDraw.fillRounded(p.c, bx, y + h - 26 - bh, 30, bh, 2, p.a(0xFF2E3B2A));
-		}
 		crosshair(p, x + w / 2, y + h / 2);
 		boolean on = GuideSettings.enabled("clips");
 		float cycle = time() % 4f;
@@ -1483,19 +1382,14 @@ public final class GuideScreen extends Screen {
 		p.c.disableScissor();
 	}
 
+	/** The world behind every preview: a real shot of the game (HUD hidden). */
 	private void sky(Page p, int x, int y, int w, int h) {
-		int bands = 8;
-		for (int i = 0; i < bands; i++) {
-			int c = VeloAnim.lerpArgb(0xFF2B4A72, 0xFF7FA9D8, i / (float) bands);
-			p.c.fill(x, y + i * h / bands / 2, x + w, y + (i + 1) * h / bands / 2, p.a(c));
-		}
-		p.c.fill(x, y + h / 2, x + w, y + h, p.a(0xFF3F6B2E));
-		p.c.fill(x, y + h / 2, x + w, y + h / 2 + 2, p.a(0xFF5C8F43));
+		net.veloclient.velo.client.gui.widget.GameShots.draw(p.c, net.veloclient.velo.client.gui.widget.GameShots.WORLD, x, y, w, h, p.a(0xFFFFFFFF));
 	}
 
+	/** The game's crosshair sprite, at its real size. */
 	private void crosshair(Page p, int cx, int cy) {
-		p.c.fill(cx - 4, cy, cx + 5, cy + 1, p.a(0xC0FFFFFF));
-		p.c.fill(cx, cy - 4, cx + 1, cy + 5, p.a(0xC0FFFFFF));
+		vanillaCrosshair(p, cx, cy);
 	}
 
 	// ---------------------------------------------------------------- controls
