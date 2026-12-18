@@ -420,3 +420,20 @@ pub fn server_rules(ui: &mut Ui, check: Check, done: impl FnOnce(&mut Ui, bool) 
     });
     ui.show_dialog(crate::app::app().shell().win, &handle);
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn exit_zero_after_render_thread_death_is_a_crash() {
+        let crashed = "[19:19:00] [Render thread/INFO]: Checking mod updates...\n[19:19:00] [Render thread/ERROR]: Uncaught exception in thread \"Render thread\"\njava.lang.NullPointerException: Cannot invoke \"String.equals(Object)\"\n\tat knot//net.minecraft.class_129.method_584(class_129.java:127)\n[19:19:00] [Ixeris Event Polling Thread/INFO]: Exiting event polling thread.";
+        assert!(super::uncaught_game_crash(crashed));
+        let clean = "[19:19:00] [Render thread/INFO]: Stopping!\n[19:19:01] [Render thread/INFO]: Velo Client: saved";
+        assert!(!super::uncaught_game_crash(clean));
+        // a background thread's error long before a normal quit doesn't count
+        let mut old = String::from("[1] [Thread-5/ERROR]: Uncaught exception in thread \"Render thread\"\n");
+        for i in 0..60 {
+            old.push_str(&format!("[{i}] [Render thread/INFO]: line\n"));
+        }
+        assert!(!super::uncaught_game_crash(&old));
+    }
+}
