@@ -48,6 +48,16 @@ fn tail(file: &Path, count: usize) -> Option<String> {
     Some(all[all.len().saturating_sub(count)..].join("\n"))
 }
 
+/// A game that exited with 0 can still have crashed: when building vanilla's crash report fails too (a mod frame
+/// without a file name made it throw), the render thread dies with "Uncaught exception" and the JVM ends normally.
+/// Only the last lines count, so an earlier non-fatal error in a background thread doesn't make a clean quit a crash.
+pub fn uncaught_game_crash(log: &str) -> bool {
+    let lines: Vec<&str> = log.lines().collect();
+    lines[lines.len().saturating_sub(40)..]
+        .iter()
+        .any(|l| l.contains("Uncaught exception in thread \"Render thread\"") || l.contains("Uncaught exception in thread \"main\""))
+}
+
 /// `texts`: {crash report or None, game log tail or None} of the run that started at `started_at`.
 pub fn texts(env: &velo_core::env::Env, instance: &Instance, started_at: i64, run_log: Option<&Path>) -> (Option<String>, Option<String>) {
     let mut crash = crash_file(env, instance, started_at).and_then(|f| read_head(&f, 400_000));
