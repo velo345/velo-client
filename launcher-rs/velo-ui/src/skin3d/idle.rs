@@ -107,17 +107,11 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let camera = scene.camera(CAMERA_FOV, 0.1, 1000.0);
     // room above the head for the idle bounce and the wave
     scene.set_translate(camera, 0.0, CAMERA_Y, -CAMERA_DISTANCE);
-    // neutral light only: a coloured rim or fill never suits every background
-    let ambient = scene.ambient_light(Rgba::rgb(116, 116, 116));
-    let light = |s: &mut Scene3D, c: Rgba, at: [f64; 3]| {
-        let l = s.point_light(c);
-        s.set_translate(l, at[0], at[1], at[2]);
-        l
-    };
-    let key = light(&mut scene, Rgba::rgb(242, 242, 242), [-70.0, -90.0, -110.0]);
-    let fill = light(&mut scene, Rgba::rgb(112, 112, 112), [110.0, -10.0, -60.0]);
+    // fullbright: white ambient light only, so every pixel shows the skin's own colour - lit faces greyed the outer
+    // layer and tinted it (VELO-299)
+    let ambient = scene.ambient_light(Rgba::rgb(255, 255, 255));
     let root = scene.group();
-    scene.add_children(root, &[rig, camera, ambient, key, fill]);
+    scene.add_children(root, &[rig, camera, ambient]);
     IdleScene { scene, root, model, rig, camera, yaw, joints, limbs, on_body, bones }
 }
 

@@ -70,6 +70,8 @@ public abstract class ParallelEntityExtractMixin {
 			velo$extractor = (entity, partialTick) -> this.extractEntity((Entity) entity, partialTick);
 		}
 		velo$output = output;
+		net.veloclient.velo.client.modules.performance.EntityReplay.beginFrame();
+		net.veloclient.velo.client.modules.performance.TemporalLod.idsBy(e -> ((Entity) e).getId());
 		ParallelExtract.begin(output.entityRenderStates, velo$extractor, VELO$PLACEHOLDER);
 	}
 
@@ -81,6 +83,16 @@ public abstract class ParallelEntityExtractMixin {
 			EntityRenderer<?, ?> renderer = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
 			if (renderer != null && ParallelExtract.eligible(renderer.getClass(), entity.getClass())
 					&& (!(entity instanceof net.minecraft.client.player.AbstractClientPlayer player) || velo$plainSkin(player))) {
+				// far away and extracted a few milliseconds ago: that state again (TemporalLod)
+				if (net.veloclient.velo.client.modules.performance.TemporalLod.active()) {
+					net.minecraft.world.entity.Entity cam = net.minecraft.client.Minecraft.getInstance().getCameraEntity();
+					if (cam != null) {
+						Object again = net.veloclient.velo.client.modules.performance.TemporalLod.reuse(entity.getId(), entity.distanceToSqr(cam));
+						if (again != null) {
+							return (EntityRenderState) again;
+						}
+					}
+				}
 				return (EntityRenderState) ParallelExtract.defer(entity, partialTick, velo$output.entityRenderStates.size());
 			}
 		}
@@ -106,8 +118,26 @@ public abstract class ParallelEntityExtractMixin {
 	@Redirect(method = "extractVisibleEntities", require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
 	private EntityRenderState velo$deferExtract(net.minecraft.client.renderer.extract.LevelExtractor self, Entity entity, float partialTick) {
+		// an idle entity's state kept from earlier in this tick (EntityReplay)
+		Object again = net.veloclient.velo.client.modules.performance.EntityReplay.reuse(entity, partialTick);
+		if (again != null) {
+			if (net.veloclient.velo.client.modules.performance.EntityReplay.CHECK) {
+				net.veloclient.velo.client.modules.performance.EntityReplay.check(again, this.extractEntity(entity, partialTick));
+			}
+			return (EntityRenderState) again;
+		}
 		EntityRenderState later = velo$deferred(entity, partialTick);
-		return later != null ? later : this.extractEntity(entity, partialTick);
+		if (later != null) {
+			return later;
+		}
+		EntityRenderState state = this.extractEntity(entity, partialTick);
+		if (net.veloclient.velo.client.modules.performance.EntityReplay.active() && entity instanceof net.minecraft.world.entity.LivingEntity
+				&& !(entity instanceof net.minecraft.client.player.LocalPlayer)) {
+			EntityRenderer<?, ?> renderer = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+			net.veloclient.velo.client.modules.performance.EntityReplay.extracted(entity, partialTick, state,
+					net.veloclient.velo.client.modules.performance.EntityReplay.eligibleRenderer(renderer));
+		}
+		return state;
 	}
 
 	@Inject(method = "extractVisibleEntities", at = @At("RETURN"), require = 0)

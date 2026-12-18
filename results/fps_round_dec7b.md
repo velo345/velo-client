@@ -166,8 +166,10 @@ hooked methods turns the feature off without a message.
 
 ## Real release install walk (26.2 plain)
 
-v1.6.2 as a new user gets it (its jar, mods and JVM flags, fresh profile), 1920x1080. FPS average / 1 % / 0.1 % low,
-single runs. * = other load on the machine during that phase.
+v1.6.2 with its jar, mods and JVM flags in a fresh folder, 1920x1080. The starting options file had a `version:` line,
+so it counted as an existing profile and ran render distance 16; a real new install starts at 12. "Current build" is
+43c0eee0, from before the new default look and Vulkan on the first start. FPS average / 1 % / 0.1 % low, single runs.
+* = other load on the machine during that phase.
 
 | step | standing | flying |
 |---|---|---|
@@ -177,7 +179,8 @@ single runs. * = other load on the machine during that phase.
 | current build, second start, G1 | 1574 / 462 / 213 | 2003 / 428 / 195 * |
 
 Causes found: the first session ran OpenGL, and 1.6.2 raised the video settings of fresh installs (both addressed on
-merge-dec1). The ZGC line is one loaded sample, not a finding. No crowd walk, no rival fresh-install numbers.
+merge-dec1). Open suspect: ZGC. Its flying lows were far below G1 at about the same machine load, but that is one pair
+of runs. No crowd walk, no rival fresh-install numbers, so a clear lead in average and 1 % lows is not shown.
 
 ## Other versions
 

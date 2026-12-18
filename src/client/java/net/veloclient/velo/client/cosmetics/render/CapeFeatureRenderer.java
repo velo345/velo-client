@@ -394,7 +394,7 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 	}
 
 	private static ClothCape cloth(int id, float bodyYaw) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		if (now - lastSweep > FORGET_NANOS) {
 			lastSweep = now;
 			CLOTHS.values().forEach(list -> list.removeIf(c -> now - c.lastUsedNanos > FORGET_NANOS));

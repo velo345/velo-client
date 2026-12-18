@@ -198,6 +198,14 @@ public final class StoreConfig {
 		/** Opened every single door: this item (or {@code perfectCoins}) on top of the last door. */
 		public String perfectItem = "wings_hellblade";
 		public int perfectCoins = 1500;
+		/**
+		 * Opened the last door with at least this many doors open (the last one counts): one Store cosmetic of their
+		 * choice, free - redeemed like the welcome gift (wallet {@code welcomeGift}, {@code freePick: "advent"}).
+		 * 0 turns it off.
+		 */
+		public int pickMinDoors = 10;
+		/** Epoch millis: the free pick has to be redeemed before this (end of January 2027, Berlin). */
+		public long pickUntil = 1_801_436_400_000L;
 		public List<AdventDay> days = DEFAULT_ADVENT;
 	}
 

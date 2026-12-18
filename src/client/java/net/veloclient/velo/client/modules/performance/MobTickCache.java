@@ -48,6 +48,11 @@ public final class MobTickCache {
 		tick++;
 	}
 
+	/** The client tick count Velo Turbo's per-tick answers are stamped with. */
+	public static int currentTick() {
+		return tick;
+	}
+
 	/** This tick's answers for an entity, or null while the feature is off. */
 	public static Kept of(Object entity) {
 		if (KILL || !PerformanceBoostModule.turbo || !PerformanceBoostModule.mobTickCache

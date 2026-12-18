@@ -46,6 +46,49 @@ public final class VeloUserRegistry {
 	private VeloUserRegistry() {
 	}
 
+	// Looks are asked several times per rendered player per frame (cape, wings, aura, wear, badge): each resolved entry is
+	// kept for half a second. Every change of the registry bumps the generation, which drops them all.
+	private static volatile int generation;
+	private static final long KEEP_NANOS = 500_000_000L;
+
+	private record Resolved(int generation, long until, Entry full, Entry byUuid, Entry byName) {
+	}
+
+	private static final Map<UUID, Resolved> RESOLVED = new ConcurrentHashMap<>();
+
+	private static void changed() {
+		generation++;
+		RESOLVED.clear();
+	}
+
+	private static Resolved resolved(UUID uuid, String username) {
+		Resolved r = RESOLVED.get(uuid);
+		long now = System.nanoTime();
+		if (r == null || r.generation != generation || now > r.until) {
+			Entry npcLook = npc(uuid);
+			Entry byUuid = npcLook;
+			Entry full = npcLook;
+			Entry byName = entryForName(username);
+			if (npcLook == null) {
+				Entry online = BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
+				Entry off = online == null ? offline(uuid) : null;
+				byUuid = online != null ? online : off;
+				full = online != null ? online : byName != null ? byName : off;
+			}
+			if (RESOLVED.size() > 2048) {
+				RESOLVED.clear();
+			}
+			r = new Resolved(generation, now + KEEP_NANOS, full, byUuid, byName);
+			RESOLVED.put(uuid, r);
+		}
+		return r;
+	}
+
+	// npc -> online by uuid -> online by name -> offline (wings, aura, wear)
+	private static Entry full(UUID uuid, String username) {
+		return uuid == null ? entryForName(username) : resolved(uuid, username).full;
+	}
+
 	// NPCs a Velo Bridge server dressed up (its owner picked their cloak, wings, aura, bodywear): checked first.
 	private static volatile Map<String, Entry> npcs = Map.of();
 
@@ -56,6 +99,7 @@ public final class VeloUserRegistry {
 			looks.forEach((u, e) -> m.put(dashless(u), e));
 		}
 		npcs = Map.copyOf(m);
+		changed();
 	}
 
 	private static Entry npc(UUID uuid) {
@@ -101,6 +145,7 @@ public final class VeloUserRegistry {
 			}
 		}
 		OFFLINE.putAll(found);
+		changed();
 		if (ASKED_AT.size() > 5000) {
 			ASKED_AT.clear();
 			OFFLINE.clear();
@@ -111,6 +156,7 @@ public final class VeloUserRegistry {
 	public static void replaceAll(Map<String, Entry> entries) {
 		BY_UUID.clear();
 		BY_UUID.putAll(entries);
+		changed();
 		usernames = entries.values().stream()
 				.map(Entry::username)
 				.collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -124,6 +170,7 @@ public final class VeloUserRegistry {
 
 	public static void clear() {
 		BY_UUID.clear();
+		changed();
 		usernames = Set.of();
 		byLowerName = Map.of();
 		styledNames = java.util.List.of();
@@ -183,12 +230,16 @@ public final class VeloUserRegistry {
 		if (net.veloclient.velo.client.cosmetics.CosmeticHide.hidden(uuid, "cape")) {
 			return null;
 		}
-		String byUuid = capeIdFor(uuid);
+		if (uuid == null) {
+			Entry entry = entryForName(username);
+			return entry == null ? null : entry.capeId();
+		}
+		Resolved r = resolved(uuid, username);
+		String byUuid = r.byUuid == null ? null : r.byUuid.capeId();
 		if (byUuid != null) {
 			return byUuid;
 		}
-		Entry entry = entryForName(username);
-		return entry == null ? null : entry.capeId();
+		return r.byName == null ? null : r.byName.capeId();
 	}
 
 	/** The 3D wings this player has equipped (a bundled cosmetic id), if any and if they're online. */
@@ -196,17 +247,7 @@ public final class VeloUserRegistry {
 		if (net.veloclient.velo.client.cosmetics.CosmeticHide.hidden(uuid, "cosmetics")) {
 			return null;
 		}
-		Entry npcLook = npc(uuid);
-		if (npcLook != null) {
-			return npcLook.wingsId();
-		}
-		Entry entry = uuid == null || BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
-		if (entry == null) {
-			entry = entryForName(username);
-		}
-		if (entry == null) {
-			entry = offline(uuid);
-		}
+		Entry entry = full(uuid, username);
 		return entry == null ? null : entry.wingsId();
 	}
 
@@ -245,17 +286,7 @@ public final class VeloUserRegistry {
 		if (net.veloclient.velo.client.cosmetics.CosmeticHide.hidden(uuid, "cosmetics")) {
 			return null;
 		}
-		Entry npcLook = npc(uuid);
-		if (npcLook != null) {
-			return npcLook.wear();
-		}
-		Entry entry = uuid == null || BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
-		if (entry == null) {
-			entry = entryForName(username);
-		}
-		if (entry == null) {
-			entry = offline(uuid);
-		}
+		Entry entry = full(uuid, username);
 		return entry == null ? null : entry.wear();
 	}
 
@@ -264,24 +295,24 @@ public final class VeloUserRegistry {
 		if (net.veloclient.velo.client.cosmetics.CosmeticHide.hidden(uuid, "cosmetics")) {
 			return null;
 		}
-		Entry npcLook = npc(uuid);
-		if (npcLook != null) {
-			return npcLook.auraId();
-		}
-		Entry entry = uuid == null || BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
-		if (entry == null) {
-			entry = entryForName(username);
-		}
-		if (entry == null) {
-			entry = offline(uuid);
-		}
+		Entry entry = full(uuid, username);
 		return entry == null ? null : entry.auraId();
 	}
 
-	// Called per rendered player per frame - formats the two longs directly instead of
-	// toString() + replace(), which allocated two strings each time.
+	// Called several times per rendered player per frame: the key of a UUID is built once (a fresh 32-char string, hashed
+	// again by every map lookup, was ~2% of a spawn frame in the profile).
+	private static final Map<UUID, String> KEYS = new ConcurrentHashMap<>();
+
 	private static String dashless(UUID uuid) {
-		return java.util.HexFormat.of().toHexDigits(uuid.getMostSignificantBits())
-				+ java.util.HexFormat.of().toHexDigits(uuid.getLeastSignificantBits());
+		String key = KEYS.get(uuid);
+		if (key == null) {
+			if (KEYS.size() > 4096) {
+				KEYS.clear();
+			}
+			key = java.util.HexFormat.of().toHexDigits(uuid.getMostSignificantBits())
+					+ java.util.HexFormat.of().toHexDigits(uuid.getLeastSignificantBits());
+			KEYS.put(uuid, key);
+		}
+		return key;
 	}
 }

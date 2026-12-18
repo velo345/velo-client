@@ -60,3 +60,44 @@ pub fn plus_set(env: &Env, show: bool) {
     // best effort
     let _ = files::write_in(&env.config().join("plus-badge.json"), format!("{{\n  \"show\": {show}\n}}"));
 }
+
+/// Which badge shows for this account right now: "og", "plus" or "velo". Reads the same global files the writers above
+/// and the game use (never the per-account copies, which the setters do not touch), so a pick sticks. OG is opt-in.
+pub fn current(env: &Env, plus: bool) -> &'static str {
+    if og_eligible(env) && og_use(env) {
+        "og"
+    } else if plus && plus_show(env) {
+        "plus"
+    } else {
+        "velo"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env() -> Env {
+        let dir = std::env::temp_dir().join(format!("velo-badges-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut env = Env::new("1.0.0".into(), true, dir.join("res"), dir.join("nojava"));
+        env.root = dir.join("root");
+        env
+    }
+
+    #[test]
+    fn pick_sticks_even_with_stale_account_copy() {
+        let env = env();
+        let stale = env.config().join("accounts").join("abc");
+        std::fs::create_dir_all(&stale).unwrap();
+        std::fs::write(stale.join("og-badge.json"), r#"{"use":true,"eligible":true}"#).unwrap();
+        og_set_eligible(&env, true);
+        og_set_use(&env, false);
+        plus_set(&env, false);
+        assert_eq!(current(&env, true), "velo");
+        plus_set(&env, true);
+        assert_eq!(current(&env, true), "plus");
+        og_set_use(&env, true);
+        assert_eq!(current(&env, true), "og");
+    }
+}

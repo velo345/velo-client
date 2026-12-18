@@ -24,9 +24,17 @@ public abstract class TurboEntityHeldDrawMixin {
 	private void velo$drawHeldMeshes(net.minecraft.client.renderer.feature.FeatureFrameContext context, int index, java.util.List<?> submits,
 			boolean translucent, CallbackInfo ci) {
 		if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
-			GpuHeldMeshes.flush(translucent);
+			if (!submits.isEmpty() && submits.get(0) instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer.Submit first
+					&& first.outlineColor() != 0) {
+				GpuHeldMeshes.flushOutline(); // the outline phase's item group
+			} else {
+				GpuHeldMeshes.flush(translucent);
+			}
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
-			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flush(translucent);
+			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flush(translucent);		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(index);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.NameTagFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushNameTags(index);
 		}
 	}
 
@@ -36,6 +44,10 @@ public abstract class TurboEntityHeldDrawMixin {
 			GpuHeldMeshes.flushAll();
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ModelFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushAll();
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.NameTagFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushAllNameTags();
 		}
 	}
 }
@@ -51,6 +63,8 @@ public abstract class TurboEntityHeldDrawMixin {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.draw(context, stage, pass, submits, translucent);
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuHeldMeshes.draw(context, stage, pass, submits);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.draw(context, stage, pass, index);
 		}
 	}
 
@@ -60,6 +74,8 @@ public abstract class TurboEntityHeldDrawMixin {
 			net.veloclient.velo.client.modules.performance.GpuModelMeshes.finish(context);
 		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.ItemFeatureRenderer) {
 			net.veloclient.velo.client.modules.performance.GpuHeldMeshes.finish(context);
+		} else if ((Object) this instanceof net.minecraft.client.renderer.feature.TextFeatureRenderer) {
+			net.veloclient.velo.client.modules.performance.GpuTextMeshes.finish(context);
 		}
 	}
 }
@@ -68,11 +84,24 @@ public abstract class TurboEntityHeldDrawMixin {
 @Mixin(net.minecraft.client.render.command.RenderDispatcher.class)
 public abstract class TurboEntityHeldDrawMixin {
 
+	//? if >=1.21.11 {
+	// GPU text draws after the layer vanilla still has pending (text displays' backgrounds)
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private net.minecraft.client.render.VertexConsumerProvider.Immediate vertexConsumers;
+	//?}
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "render()V", at = @org.spongepowered.asm.mixin.injection.At("TAIL"), require = 0)
 	private void velo$drawModelMeshes(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.flushAll();
+		//? if >=1.21.11 {
+		net.veloclient.velo.client.modules.performance.StaticDisplays.flushBlocks(this);
+		//?}
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.flush();
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.flushAll();
+		//? if >=1.21.11 {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flush(vertexConsumers, this);
+		//?}
 	}
 }
 //?} else if >=26.1 && <26.2 {

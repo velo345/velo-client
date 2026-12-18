@@ -73,8 +73,8 @@ public abstract class AbstractModule implements Module {
 
 	@Override
 	public void setEnabled(boolean enabled) {
-		if (enabled && ModuleLocks.locked(id)) {
-			return; // the server you're on switched this off (Velo Bridge)
+		if (enabled && (AccountGate.blocked() || ModuleLocks.locked(id))) {
+			return; // an offline account (AccountGate), or the server you're on switched this off (Velo Bridge)
 		}
 		this.enabled = enabled;
 		if (enabled && !started) {

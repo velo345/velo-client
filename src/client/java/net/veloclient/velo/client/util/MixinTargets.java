@@ -40,7 +40,8 @@ public final class MixinTargets {
 		return out;
 	}
 
-	private static boolean onlyAccessors(String mixin) {
+	/** An interface mixin: it can only add accessors / invokers to its target, nothing runs. */
+	public static boolean onlyAccessors(String mixin) {
 		try {
 			ClassInfo info = ClassInfo.forName(mixin.replace('.', '/'));
 			return info != null && info.isInterface();

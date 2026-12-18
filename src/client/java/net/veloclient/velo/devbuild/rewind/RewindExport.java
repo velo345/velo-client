@@ -110,6 +110,12 @@ public final class RewindExport {
 		return realMs;
 	}
 
+	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
+	public static long nanos() {
+		long v = clock(Long.MIN_VALUE);
+		return v == Long.MIN_VALUE ? System.nanoTime() : v * 1_000_000L + 1_000_000_000_000L;
+	}
+
 	// A live clip (AI API: POST /clip): the normal game for a few seconds instead of a replay clip.
 	private static volatile boolean live;
 	private static long liveStart;
@@ -601,6 +607,12 @@ public final class RewindExport {
 	public static long clock(long realMs) {
 		return realMs;
 	}
+
+	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
+	public static long nanos() {
+		long v = clock(Long.MIN_VALUE);
+		return v == Long.MIN_VALUE ? System.nanoTime() : v * 1_000_000L + 1_000_000_000_000L;
+	}
 }
 *///?} else {
 /*import net.minecraft.client.Minecraft;
@@ -705,6 +717,12 @@ public final class RewindExport {
 			return (long) virtualMs;
 		}
 		return realMs;
+	}
+
+	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
+	public static long nanos() {
+		long v = clock(Long.MIN_VALUE);
+		return v == Long.MIN_VALUE ? System.nanoTime() : v * 1_000_000L + 1_000_000_000_000L;
 	}
 
 	// A live clip (AI API: POST /clip): the normal game for a few seconds instead of a replay clip.

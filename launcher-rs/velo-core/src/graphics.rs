@@ -111,9 +111,25 @@ fn launcher_choice(env: &Env, id: &str, mc: &str) -> String {
     std::fs::read_to_string(file).map(|s| s.trim().to_string()).unwrap_or_else(|_| DEFAULT.into())
 }
 
+/// Velo's own renderer (1.21.11 / 26.1) is there and the player hasn't picked OpenGL for this profile.
+pub fn own_vulkan_wanted(env: &Env, id: &str, mc: &str) -> bool {
+    !cfg!(target_os = "macos") && own_renderer(env, mc) && launcher_choice(env, id, mc) != OPENGL
+}
+
+/// The mods (besides `except`) that keep Velo's own renderer on OpenGL.
+pub fn other_opengl_mod(env: &Env, id: &str, except: &str) -> Option<String> {
+    modinfo::scan(&env.mods_dir(id))
+        .iter()
+        .filter(|m| m.enabled)
+        .filter_map(|m| m.id.clone())
+        .find(|i| i != except && OPENGL_ONLY_MODS.contains(&i.as_str()) && !i.starts_with("essential") && i != "oneconfig")
+}
+
 /// The last start ran OpenGL by itself (graphics card, a mod, a crash).
 fn fell_back(env: &Env, id: &str) -> bool {
-    std::fs::read_to_string(env.instance_dir(id).join(STATUS_FILE)).is_ok_and(|s| s.starts_with(OPENGL))
+    // a mod that needed OpenGL last time is checked again on every start (it may be gone or set aside now): not a fallback
+    std::fs::read_to_string(env.instance_dir(id).join(STATUS_FILE))
+        .is_ok_and(|s| s.starts_with(OPENGL) && !s.contains("(needs OpenGL)") && !s.contains("calls OpenGL directly"))
 }
 
 fn has_mod(env: &Env, id: &str, ids: &[&str]) -> bool {

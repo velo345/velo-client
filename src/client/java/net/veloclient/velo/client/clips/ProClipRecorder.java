@@ -179,7 +179,7 @@ public final class ProClipRecorder {
 				if (!QUEUE.offer(new Frame(rgba, width, height, shownAt, frameSlot))) {
 					FrameGrabber.release(rgba); // encoder busy: the next frame is repeated to keep time
 				}
-			}, maxHeight);
+			}, maxHeight, TOP_DOWN);
 		} catch (Throwable t) {
 			VeloClient.LOGGER.warn("Clips Pro stopped: frame capture failed", t);
 			active = false;
@@ -262,6 +262,23 @@ public final class ProClipRecorder {
 		}
 	}
 
+	/** Old pipeline: bottom-up frames, ffmpeg vflip, normal priority (-Dvelo.clipsLegacyPipe=true). */
+	private static final boolean LEGACY_PIPE = Boolean.getBoolean("velo.clipsLegacyPipe");
+	/** Frames arrive top row first (flipped in the frame copy), so ffmpeg needs no vflip. */
+	private static final boolean TOP_DOWN = !LEGACY_PIPE && FrameGrabber.canDeliverTopDown();
+
+	/** ffmpeg's command prefix: below the game's priority on Linux/macOS so it never steals a core from the render thread. */
+	private static List<String> lowPriority(String ffmpeg) {
+		if (!LEGACY_PIPE && !System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+			for (String nice : new String[] {"/usr/bin/nice", "/bin/nice"}) {
+				if (Files.isExecutable(Path.of(nice))) {
+					return List.of(nice, "-n", "10", ffmpeg);
+				}
+			}
+		}
+		return List.of(ffmpeg);
+	}
+
 	private static synchronized void startEncoder(int width, int height, long nanos) throws IOException {
 		stopEncoder();
 		Path ffmpeg = FfmpegTool.binary();
@@ -285,22 +302,40 @@ public final class ProClipRecorder {
 		// when the frame already has the recorded, even size (26.2 scales it on the GPU first).
 		boolean gpuConvert = "h264_nvenc".equals(encoder.name()) && outH == height && (width & 1) == 0;
 		boolean vaapi = "h264_vaapi".equals(encoder.name());
-		List<String> command = new ArrayList<>(List.of(ffmpeg.toString(), "-hide_banner", "-loglevel", "error", "-y"));
+		List<String> command = new ArrayList<>(lowPriority(ffmpeg.toString()));
+		command.addAll(List.of("-hide_banner", "-loglevel", "error", "-y"));
 		if (vaapi) {
 			command.addAll(List.of("-vaapi_device", FfmpegTool.vaapiDevice()));
 		}
 		command.addAll(List.of("-f", "rawvideo", "-pix_fmt", "rgba", "-video_size", width + "x" + height, "-framerate", String.valueOf(fps), "-i", "pipe:0"));
+		// Rows already arrive top-down (flipped for free in the frame copy), so no vflip filter - it cost a core-fraction of
+		// ffmpeg at 1080p60. -Dvelo.clipsLegacyPipe=true (and 1.21.1) keeps the old bottom-up frames + vflip.
+		String flip = TOP_DOWN ? "" : "vflip,";
+		String size = outH < height ? "scale=-2:" + outH + ":flags=bilinear" : "scale=trunc(iw/2)*2:trunc(ih/2)*2";
 		if (vaapi) {
-			// VA-API: flip and scale on the CPU side as usual, then hand NV12 frames up to the graphics card
-			command.addAll(List.of("-vf", "vflip" + (outH < height ? ",scale=-2:" + outH + ":flags=bilinear" : ",scale=trunc(iw/2)*2:trunc(ih/2)*2")
-					+ ",format=nv12,hwupload"));
+			// VA-API: scale on the CPU side as usual, then hand NV12 frames up to the graphics card
+			command.addAll(List.of("-vf", flip + size + ",format=nv12,hwupload"));
 		} else if (gpuConvert) {
-			// GPU rows come bottom-up.
-			command.addAll(List.of("-vf", "vflip"));
+			if (!TOP_DOWN) {
+				command.addAll(List.of("-vf", "vflip"));
+			}
 		} else {
-			// GPU rows come bottom-up; scale only when the window is bigger than the target.
-			command.addAll(List.of("-vf", "vflip" + (outH < height ? ",scale=-2:" + outH + ":flags=bilinear" : ",scale=trunc(iw/2)*2:trunc(ih/2)*2"),
-					"-pix_fmt", "yuv420p"));
+			// scale only when the window is bigger than the target (or the width is odd)
+			boolean needSize = outH < height || (width & 1) != 0 || (height & 1) != 0;
+			String chain = flip + (needSize ? size : "");
+			if (chain.endsWith(",")) {
+				chain = chain.substring(0, chain.length() - 1);
+			}
+			if (!chain.isEmpty()) {
+				command.addAll(List.of("-vf", chain));
+			}
+			command.addAll(List.of("-pix_fmt", "yuv420p"));
+		}
+		if (!LEGACY_PIPE) {
+			command.addAll(List.of("-filter_threads", "1"));
+			if (vaapi || gpuConvert || !"libx264".equals(encoder.name())) {
+				command.addAll(List.of("-threads", "2"));   // the picture work is on the GPU, ffmpeg itself only shuffles bytes
+			}
 		}
 		command.addAll(encoder.args());
 		int ring = seconds + 4;
@@ -333,11 +368,13 @@ public final class ProClipRecorder {
 			return;
 		}
 		try {
-			audioProcess = new ProcessBuilder(ffmpeg.toString(), "-hide_banner", "-loglevel", "error", "-y",
+			List<String> audioCommand = new ArrayList<>(lowPriority(ffmpeg.toString()));
+			audioCommand.addAll(List.of("-hide_banner", "-loglevel", "error", "-y",
 					"-f", "s16le", "-ar", String.valueOf(AudioCapture.RATE), "-ac", "2", "-i", "pipe:0", "-c:a", "aac", "-b:a", "128k",
 					"-f", "segment", "-segment_time", "1", "-segment_wrap", String.valueOf(ring), "-segment_format", "mpegts", "-reset_timestamps", "1",
 					"-segment_list", dir.resolve("audio.csv").toString(), "-segment_list_type", "csv", "-segment_list_size", String.valueOf(ring),
-					dir.resolve("a%03d.ts").toString())
+					dir.resolve("a%03d.ts").toString()));
+			audioProcess = new ProcessBuilder(audioCommand)
 					.redirectErrorStream(true).redirectOutput(dir.resolve("audio.log").toFile()).start();
 			capture.start(audioProcess.getOutputStream());
 			audio = capture;

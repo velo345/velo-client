@@ -173,6 +173,11 @@ public abstract class LocalPlayerSkinCapeMixin {
 /*@Mixin(AbstractClientPlayer.class)
 public abstract class LocalPlayerSkinCapeMixin {
 
+	@org.spongepowered.asm.mixin.Unique
+	private java.util.Optional<CapeDefinition> velo$capeCached;
+	@org.spongepowered.asm.mixin.Unique
+	private long velo$capeAt;
+
 	@Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
 	private void velo$tryOnSkin(CallbackInfoReturnable<PlayerSkin> cir) {
 		Identifier skin = net.veloclient.velo.client.skins.SkinTryOn.texture();
@@ -191,9 +196,16 @@ public abstract class LocalPlayerSkinCapeMixin {
 		if ((Object) this == Minecraft.getInstance().player) {
 			equipped = CapeManager.renderCape();
 		} else {
-			AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
-			equipped = net.veloclient.velo.client.cosmetics.RemoteCapeCache.resolve(
-					net.veloclient.velo.client.network.VeloUserRegistry.capeIdFor(self.getUUID(), self.getGameProfile().name()));
+			// getSkin runs for every player in every renderer lookup (BadOptimizations routes getRenderer through it, ~4x a frame per
+			// player): the registry answer is kept for 250 ms instead of hashing and allocating each call (~1% of the frame at spawn)
+			long now = System.nanoTime();
+			if (velo$capeCached == null || now - velo$capeAt > 250_000_000L) {
+				AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
+				velo$capeCached = net.veloclient.velo.client.cosmetics.RemoteCapeCache.resolve(
+						net.veloclient.velo.client.network.VeloUserRegistry.capeIdFor(self.getUUID(), self.getGameProfile().name()));
+				velo$capeAt = now;
+			}
+			equipped = velo$capeCached;
 		}
 		if (equipped.isEmpty()) {
 			return;

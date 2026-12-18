@@ -174,6 +174,17 @@ pub fn script(app: &Rc<App>, ui: &mut Ui, out: &std::path::Path) {
                 pulse(ui, ms.parse().unwrap_or(0));
                 continue;
             }
+            // snap:<name> - a picture right now (mid-animation); quick:<action> - no settle time after it
+            if let Some(shot) = action.strip_prefix("snap:") {
+                if let Err(e) = ui.save_png(win, &out.join(format!("{shot}.png"))) {
+                    eprintln!("{shot}: {e}");
+                }
+                continue;
+            }
+            if let Some(quick) = action.strip_prefix("quick:") {
+                act(ui, win, quick);
+                continue;
+            }
             act(ui, win, action);
             pulse(ui, 900);
         }

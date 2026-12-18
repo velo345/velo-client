@@ -227,7 +227,7 @@ class PlusTest {
 		var addonPayload = JsonParser.parseString(new String(Base64.getUrlDecoder().decode(addonOnly[1]), StandardCharsets.UTF_8)).getAsJsonObject();
 		assertTrue(addonPayload.get("addons").getAsBoolean());
 		assertFalse(addonPayload.get("plus").getAsBoolean());
-		assertTrue(addonPayload.get("until").getAsLong() > System.currentTimeMillis() + PlusTokens.MAX_VALID_MILLIS - 60_000, "Addons-only proofs last a week");
+		assertTrue(Math.abs(addonPayload.get("until").getAsLong() - System.currentTimeMillis() - PlusTokens.ADDONS_VALID_MILLIS) < 60_000, "Addons-only proofs last three days");
 		assertFalse(new PlusTokens(null).enabled());
 	}
 
@@ -244,5 +244,34 @@ class PlusTest {
 		assertNull(addons.jar("1.21.11"));
 		assertThrows(IllegalArgumentException.class, () -> addons.put("26.2", "0.9.0", new byte[2000]), "not a jar");
 		assertThrows(IllegalArgumentException.class, () -> addons.put("../x", "1", jar));
+	}
+
+	@Test
+	void everyAccountGetsItsOwnRepeatableCopyOfTheAddons() throws Exception {
+		KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+		PlusTokens tokens = new PlusTokens(Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));
+		AddonStore addons = new AddonStore(dir);
+		var bytes = new java.io.ByteArrayOutputStream();
+		try (var zip = new java.util.zip.ZipOutputStream(bytes)) {
+			zip.putNextEntry(new java.util.zip.ZipEntry("a.class"));
+			byte[] noise = new byte[4000];
+			new java.util.Random(1).nextBytes(noise);
+			zip.write(noise);
+			zip.closeEntry();
+		}
+		addons.put("26.2", "0.9.0", bytes.toByteArray());
+		String other = "0123456789abcdef0123456789abcdef";
+		String mine = "fedcba9876543210fedcba9876543210";
+		var first = addons.licensed(mine, "26.2", tokens);
+		assertEquals(first.sha256(), addons.licensed(mine, "26.2", tokens).sha256(), "the launcher compares checksums");
+		assertNotEquals(first.sha256(), addons.licensed(other, "26.2", tokens).sha256());
+		java.util.List<String> names = new java.util.ArrayList<>();
+		try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(first.jar()))) {
+			for (var e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+				names.add(e.getName());
+			}
+		}
+		assertEquals(java.util.List.of("a.class", AddonStore.LICENSE_ENTRY), names);
+		assertNull(addons.licensed(mine, "1.21.11", tokens));
 	}
 }

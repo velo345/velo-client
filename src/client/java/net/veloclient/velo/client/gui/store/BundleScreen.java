@@ -48,7 +48,7 @@ public final class BundleScreen extends VeloWindow {
 		boolean all = owned == bundle.items().size();
 		if (bundle.price() >= 0) {
 			Text label = Text.literal(all ? "Owned" : owned > 0 ? "Buy the rest" : "Buy bundle");
-			VeloButton buy = new VeloButton(cx, contentBottom() - 24, infoW, 24, label, b -> { if (all) buy(); else PurchaseConfirm.ask(this, bundle.name(), Math.max(0, bundle.price()), this::buy); });
+			VeloButton buy = new VeloButton(cx, contentBottom() - 24, infoW, 24, label, b -> { if (all) buy(); else PurchaseConfirm.ask(this, bundle.name(), Math.max(0, StoreItems.yourPrice(bundle)), this::buy); });
 			buy.active = !all && !busy;
 			if (!all) {
 				buy.primary();
@@ -135,12 +135,19 @@ public final class BundleScreen extends VeloWindow {
 		// Price: today's bundle price, the items' total struck through, and the saving.
 		int separate = StoreItems.separatePrice(bundle);
 		int py = contentBottom() - 24 - 22;
+		int yours = StoreItems.yourPrice(bundle);
+		boolean partly = bundle.price() >= 0 && yours != bundle.price();
 		if (bundle.price() >= 0) {
 			StoreCard.coin(context, x + 5f, py + 4.5f, 5f);
-			Text price = MenuKit.displaySm(String.format(Locale.ROOT, "%,d", bundle.price()));
+			Text price = MenuKit.displaySm(String.format(Locale.ROOT, "%,d", yours));
 			MenuKit.text(context, this.textRenderer, price, x + 14, py, 0xFFFFD56A);
 			int after = x + 14 + this.textRenderer.getWidth(price) + 8;
-			if (separate > bundle.price()) {
+			if (partly) {
+				// part of it is owned: the full bundle price struck through
+				Text was = MenuKit.ui(String.format(Locale.ROOT, "%,d", bundle.price()));
+				MenuKit.text(context, this.textRenderer, was, after, py + 1, MenuKit.TEXT_3);
+				context.fill(after - 1, py + 4, after + this.textRenderer.getWidth(was) + 1, py + 5, MenuKit.TEXT_3);
+			} else if (separate > bundle.price()) {
 				Text was = MenuKit.ui(String.format(Locale.ROOT, "%,d", separate));
 				MenuKit.text(context, this.textRenderer, was, after, py + 1, MenuKit.TEXT_3);
 				context.fill(after - 1, py + 4, after + this.textRenderer.getWidth(was) + 1, py + 5, MenuKit.TEXT_3);

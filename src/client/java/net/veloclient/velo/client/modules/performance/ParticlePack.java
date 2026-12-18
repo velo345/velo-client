@@ -16,6 +16,25 @@ public final class ParticlePack {
 	private static final boolean KILL = "false".equals(System.getProperty("velo.gpuParticles"));
 	private static final long AB_MS = Long.getLong("velo.gpuParticlesAB", 0L);
 
+	/**
+	 * -Dvelo.gpuParticles=force keeps the card-built particles on for AMD / Intel Arc as well. Without it they run on
+	 * NVIDIA only: a Radeon RX owner reported every particle invisible, nothing there could be measured or proven, so
+	 * those cards use the game's own path.
+	 */
+	private static final boolean FORCE = "force".equals(System.getProperty("velo.gpuParticles"));
+
+	/** Null when this card may build particles itself; else the reason it keeps the normal path. */
+	static String vendorGate(String name) {
+		if (!AutoVulkan.goodVulkanGpu(name)) {
+			// integrated / unknown / software GPUs: vanilla's path (unmeasured there - never risk it)
+			return "not a known dedicated GPU (" + name + ")";
+		}
+		String n = name.toLowerCase(java.util.Locale.ROOT);
+		boolean nvidia = n.contains("nvidia") || n.contains("geforce") || n.contains("rtx") || n.contains("gtx") || n.contains("quadro");
+		VeloClient.LOGGER.info("[Velo] GPU particles: card '{}' ({})", name, nvidia ? "NVIDIA" : FORCE ? "forced on" : "not NVIDIA");
+		return nvidia || FORCE ? null : "AMD / Intel card (" + name + "): normal particle path (-Dvelo.gpuParticles=force to try the GPU path)";
+	}
+
 	static boolean failed;
 	/** Particles per draw, and the step a draw's first particle must be a multiple of. */
 	static int window;

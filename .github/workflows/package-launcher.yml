@@ -83,7 +83,7 @@ jobs:
       - name: Build mod jars (all supported Minecraft versions)
         if: needs.decide.outputs.release != 'native'
         shell: bash
-        run: ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build -q
+        run: ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build :26.4:build -q
 
       - name: Build launcher installer
         shell: bash
@@ -99,7 +99,7 @@ jobs:
 
       # mode native: the Java installers stay out of the release (the native ones carry the same names; an updater keeps the
       # LAST installer that fits, so both families in one release would be a lottery) - only the Java app zips go, for
-      # launchers that still hop through them. The installers stay in the workflow artifacts above (tools/release/go.sh java-park).
+      # launchers that still hop through them, plus jpackage's Windows .exe (no name clash, see below). The installers stay in the workflow artifacts above (tools/release/go.sh java-park).
       - name: Attach to the tag's release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -107,8 +107,17 @@ jobs:
           MODE: ${{ needs.decide.outputs.release }}
         shell: bash
         run: |
-          if [ "$MODE" = native ]; then files="launcher/build/jpackage-dist/*-app-*.zip"; else files="${{ matrix.asset-glob }}"; fi
-          gh release upload "${{ github.ref_name }}" $files --clobber
+          shopt -s nullglob
+          if [ "$MODE" = native ]; then
+            files=(launcher/build/jpackage-dist/*-app-*.zip)
+            # Java launchers installed with jpackage's .exe (not Inno) only count a release as a launcher update when it has
+            # that .exe ("Velo.Client.Launcher-<v>.exe" on GitHub) - without it they loop in the forced-update popup (1.6.3).
+            # No name clash with the native installers, and the update itself still goes through the app zip.
+            if [ "${{ runner.os }}" = Windows ]; then files+=(launcher/build/jpackage-dist/Velo\ Client\ Launcher-*.exe); fi
+          else
+            files=(${{ matrix.asset-glob }})
+          fi
+          gh release upload "${{ github.ref_name }}" "${files[@]}" --clobber
 
   # the native (Rust) launcher: built on the four runners by package-launcher-native.yml, only when the switch says both / native
   native:

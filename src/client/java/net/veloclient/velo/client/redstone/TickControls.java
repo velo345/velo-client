@@ -206,7 +206,14 @@ public final class TickControls {
 	}
 
 	private static void stopSprint(net.minecraft.server.ServerTickRateManager manager) {
+		//? if >=26.4 {
+		/^var server = net.minecraft.client.Minecraft.getInstance().getSingleplayerServer();
+		if (server != null) {
+			manager.stopSprinting(server.createCommandSourceStack());
+		}
+		^///?} else {
 		manager.stopSprinting();
+		//?}
 	}
 	*///?}
 }

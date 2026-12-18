@@ -109,6 +109,7 @@ public final class FontPrepareMemo {
 		java.util.Arrays.fill(TEXT, null);
 		java.util.Arrays.fill(FONT, null);
 		java.util.Arrays.fill(VALUE, null);
+		GlyphBake.clear();
 	}
 		//?} else if >=26.1 {
 	/*private static final int SIZE = 4096;
@@ -192,6 +193,7 @@ public final class FontPrepareMemo {
 		java.util.Arrays.fill(TEXT, null);
 		java.util.Arrays.fill(FONT, null);
 		java.util.Arrays.fill(VALUE, null);
+		GlyphBake.clear();
 	}
 	*///?}
 }

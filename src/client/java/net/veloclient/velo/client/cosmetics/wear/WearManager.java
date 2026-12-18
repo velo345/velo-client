@@ -578,7 +578,7 @@ public final class WearManager {
 				return null;
 			}
 		}
-		return frames[(int) (System.currentTimeMillis() / FRAME_MILLIS.getOrDefault(id, 100) % frames.length)];
+		return frames[(int) (net.veloclient.velo.devbuild.rewind.RewindExport.nanos() / 1_000_000L / FRAME_MILLIS.getOrDefault(id, 100) % frames.length)];
 	}
 
 	private static int number(com.google.gson.JsonObject o, String key, int fallback) {

@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * smallest plants go. Each section remembers how it was built; sections that cross a line (with half a chunk of
  * hysteresis) are rebuilt in the background. Hooks: DistantDetailBlockStateMixin, DistantDetailSodiumTaskMixin,
  * DistantDetailSectionMixin, DistantDetailLeavesMixin, DistantDetailSodiumFluidMixin, NoLightSodiumMixin, NoLightBlockMixin.</li>
+ * <li>Far Block Resolution: sections past Coarse Blocks From are built from 2x2x2, 4x4x4 or 8x8x8 blocks - every block copies the
+ * block at the corner of its cell (DistantDetailCoarseMixin / DistantDetailCoarseSodiumMixin), so the faces inside a cell vanish.</li>
  * <li>Entities: item frames, armor stands, dropped items, mobs (players only when asked) past their distance are not
  * drawn (DistantDetailEntityMixin); far mobs tick at half or a third of the rate (DistantDetailTickMixin).</li>
  * <li>Block entities past their distance are hidden, or drawn simple: signs without writing, banners without
@@ -34,6 +36,9 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 	private static final String CUSTOM = "Custom";
 	private static final List<String> TICKS = List.of("Full", "Half", "Third");
 	private static final List<String> BLOCK_ENTITIES = List.of("Vanilla", "Simple", "Hidden");
+	private static final List<String> COARSE = List.of("Off", "2x2", "4x4", "8x8");
+	/** Set in a section's BUILT value when it was built as coarse blocks (the low bits are the zone). */
+	private static final int COARSE_BIT = 8;
 
 	/** Entity slider value meaning "never cull this kind". */
 	private static final int NEVER = 129;
@@ -53,6 +58,8 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 	private static int fadeChunks = 2;
 	private static boolean terrain = true;
 	private static boolean skipSmall = true;
+	private static String coarse = "Off";
+	private static int coarseBlocks = 32;
 	private static boolean fastLeaves = true;
 	private static boolean flatLiquids = true;
 	private static boolean flatShading = true;
@@ -75,6 +82,9 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 	// ---- values the hooks read (written on the render thread, read anywhere) ----
 	private static volatile boolean terrainOn;
 	private static volatile boolean skipSmallOn;
+	/** Edge length of the coarse blocks far sections are built from (0 = full detail) and where they start. */
+	private static volatile int coarseStep;
+	private static volatile int coarseFrom;
 	private static volatile boolean fastLeavesOn;
 	private static volatile boolean flatLiquidsOn;
 	private static volatile boolean flatShadingOn;
@@ -103,7 +113,9 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 	/** How each section was last built: packed section position -> zone. Written on chunk-builder threads. */
 	private static final ConcurrentHashMap<Long, Byte> BUILT = new ConcurrentHashMap<>();
 	/** The zone of the section the current thread is building (0 outside a build). */
-	private static final ThreadLocal<int[]> ZONE = ThreadLocal.withInitial(() -> new int[1]);
+	private static final ThreadLocal<int[]> ZONE = ThreadLocal.withInitial(() -> new int[2]);
+	/** The build running on this thread: packed key, zone before (-1: none), zone now (-1: no build). */
+	private static final ThreadLocal<long[]> BUILD = ThreadLocal.withInitial(() -> new long[] {0, -1, -1});
 
 	private static int tickCount;
 	/** Client ticks so far (the far mob tick rate spreads the mobs over them). */
@@ -130,20 +142,77 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 		int[] zone = ZONE.get();
 		if (!terrainOn) {
 			zone[0] = NEAR;
+			zone[1] = 0;
 			return;
 		}
 		long key = pack(sx, sy, sz);
 		Byte before = BUILT.get(key);
-		int z = zoneFor(distance(sx, sz), before == null ? -1 : before);
+		double d = distance(sx, sz);
+		int z = zoneFor(d, before == null ? -1 : before & 3);
+		boolean c = coarseFor(d, before != null && (before & COARSE_BIT) != 0);
 		zone[0] = z;
-		if (before == null || before != z) {
-			BUILT.put(key, (byte) z);
+		zone[1] = c ? coarseStep : 0;
+		byte built = (byte) (z | (c ? COARSE_BIT : 0));
+		// noted right away so a sweep during the build does not ask for (and so cancel) it again;
+		// endSection(false) takes it back if the build is thrown away
+		long[] build = BUILD.get();
+		build[0] = key;
+		build[1] = before == null ? -1 : before;
+		build[2] = built;
+		if (before == null || before != built) {
+			BUILT.put(key, built);
 		}
 	}
 
-	/** Called when the section build ends. */
+	/** Called when the section build ends without a mesh (error / not started): nothing changed on screen. */
 	public static void endSection() {
-		ZONE.get()[0] = NEAR;
+		endSection(false);
+	}
+
+	/**
+	 * Called when the section build ends. {@code built} false (Sodium cancelled the task, it returned no mesh): the
+	 * section still shows its old mesh, so its old zone is put back - else the sweep thinks it is done and the old
+	 * quality stays until something else rebuilds the section (fast leaves stuck under the player).
+	 */
+	public static void endSection(boolean built) {
+		int[] zone = ZONE.get();
+		zone[0] = NEAR;
+		zone[1] = 0;
+		long[] build = BUILD.get();
+		if (build[2] < 0) {
+			return;
+		}
+		if (!built && build[1] != build[2]) {
+			Long key = build[0];
+			if (build[1] < 0) {
+				BUILT.remove(key, (byte) build[2]);
+			} else {
+				BUILT.replace(key, (byte) build[2], (byte) build[1]);
+			}
+		}
+		build[2] = -1;
+	}
+
+	/** True while any far section may be built from coarse blocks (one volatile read, for the hot block-state hooks). */
+	public static boolean coarseOn() {
+		return coarseStep != 0 && terrainOn;
+	}
+
+	/** Edge length of the coarse blocks of the section this thread builds (0 = build it normally). */
+	public static int coarseCell() {
+		return coarseStep != 0 && terrainOn ? ZONE.get()[1] : 0;
+	}
+
+	/** The coordinate of the coarse block (cell) a block coordinate belongs to: the block everything in the cell copies. */
+	public static int coarseSnap(int coordinate, int cell) {
+		return coordinate & -cell;
+	}
+
+	private static boolean coarseFor(double d, boolean before) {
+		if (coarseStep == 0) {
+			return false;
+		}
+		return before ? d + HYSTERESIS >= coarseFrom : d - HYSTERESIS >= coarseFrom;
 	}
 
 	/** Zone of the section being built on this thread (NEAR outside builds or when off). */
@@ -317,6 +386,8 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 		boolean t = on && terrain;
 		terrainOn = t;
 		skipSmallOn = skipSmall;
+		coarseStep = COARSE.indexOf(coarse) <= 0 ? 0 : 1 << COARSE.indexOf(coarse);
+		coarseFrom = coarseBlocks;
 		fastLeavesOn = fastLeaves;
 		flatLiquidsOn = flatLiquids;
 		flatShadingOn = flatShading;
@@ -376,12 +447,18 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 		if (!Double.isNaN(sweptX)) {
 			double mx = camX - sweptX;
 			double mz = camZ - sweptZ;
-			if (mx * mx + mz * mz < 16) {
-				return; // moved less than 4 blocks since the last sweep: no section crossed a line by more than that
+			// moved less than 4 blocks since the last clean sweep: no section crossed a line by more than that.
+			// Sections asked for last time but not rebuilt yet are asked again every 2 s: Sodium drops the ask for a
+			// section whose first build is still running, and it would keep the wrong quality while you stand still.
+			if (mx * mx + mz * mz < 16 && (!unsettled || tickCount % 40 != 0)) {
+				return;
 			}
 		}
 		sweep(viewDistanceChunks(client));
 	}
+
+	/** Sections asked to rebuild in the last sweep (their zone did not match): the next sweeps check them again. */
+	private static boolean unsettled;
 
 	/** Rebuilds the sections whose zone changed since they were built; forgets sections far outside the view. */
 	private static void sweep(int viewChunks) {
@@ -399,7 +476,7 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 				continue;
 			}
 			int before = entry.getValue();
-			if (zoneFor(d, before) != before) {
+			if (zoneFor(d, before & 3) != (before & 3) || coarseFor(d, (before & COARSE_BIT) != 0) != ((before & COARSE_BIT) != 0)) {
 				if (asked >= REBUILDS_PER_SWEEP) {
 					done = false;
 					continue;
@@ -412,6 +489,7 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 			sweptX = camX;
 			sweptZ = camZ;
 		}
+		unsettled = asked > 0;
 	}
 
 	//? if <26.1 {
@@ -536,6 +614,10 @@ public final class DistantDetailModule extends AbstractModule implements Configu
 						v -> Math.round(v) == 0 ? "None" : Math.round(v) + (Math.round(v) == 1 ? " chunk" : " chunks")),
 				new ConfigField.ToggleField("Simplified Terrain", () -> terrain, v -> { terrain = v; terrainChanged(); }),
 				new ConfigField.ToggleField("Skip Plants, Torches & Rails", () -> skipSmall, v -> { skipSmall = v; terrainChanged(); }),
+				new ConfigField.ChoiceField("Far Block Resolution", COARSE, () -> coarse,
+						v -> { coarse = COARSE.contains(v) ? v : "Off"; terrainChanged(); }),
+				new ConfigField.SliderField("Coarse Blocks From", 16, 128, () -> coarseBlocks, v -> { coarseBlocks = (int) Math.round(v); terrainChanged(); },
+						v -> Math.round(v) + " blocks"),
 				new ConfigField.ToggleField("Fast Leaves", () -> fastLeaves, v -> { fastLeaves = v; terrainChanged(); }),
 				new ConfigField.ToggleField("Flat Liquids", () -> flatLiquids, v -> { flatLiquids = v; terrainChanged(); }),
 				new ConfigField.ToggleField("Flat Shading", () -> flatShading, v -> { flatShading = v; terrainChanged(); }),

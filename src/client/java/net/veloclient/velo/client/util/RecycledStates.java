@@ -50,9 +50,16 @@ package net.veloclient.velo.client.util;
 	}
 
 	// vanilla's own three: a subclass or another mod's renderer may leave fields unset
+	private static final java.util.Map<Class<?>, Boolean> PLAIN = new java.util.concurrent.ConcurrentHashMap<>();
+
 	private static boolean plain(Class<?> renderer) {
 		// by name: a build rule rewrites one of the three class names
-		return renderer.getName().startsWith("net.minecraft.client.renderer.entity.DisplayRenderer$");
+		Boolean known = PLAIN.get(renderer);
+		if (known == null) {
+			known = renderer.getName().startsWith("net.minecraft.client.renderer.entity.DisplayRenderer$");
+			PLAIN.put(renderer, known);
+		}
+		return known;
 	}
 }
 *///?} else {

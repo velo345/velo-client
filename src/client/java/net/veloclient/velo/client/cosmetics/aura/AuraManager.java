@@ -249,7 +249,7 @@ public final class AuraManager {
 		}
 		// Forget players not drawn for a while.
 		if (EMITTERS.size() > 8) {
-			long now = System.nanoTime();
+			long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 			for (Iterator<AuraEffects.Emitter> it = EMITTERS.values().iterator(); it.hasNext(); ) {
 				AuraEffects.Emitter e = it.next();
 				if (e != emitter && now - e.lastNanos() > 5_000_000_000L) {

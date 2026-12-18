@@ -44,6 +44,7 @@ public final class ShieldIndicatorModule extends AbstractModule implements Confi
 	private static volatile ShieldIndicatorModule instance;
 
 	private String mode = SMOOTH;
+	private boolean hitEffect = true;
 	private boolean readyFlash = true;
 	private boolean readySound = true;
 	private boolean otherPlayers = true;
@@ -117,6 +118,18 @@ public final class ShieldIndicatorModule extends AbstractModule implements Confi
 				best = e;
 			}
 		}
+		// Your own shield breaking plays the same sound at you: when you are the closest one to it, it's yours (the shield next
+		// to you must not go red too). The own cooldown is the truth for your shield.
+		if (self != null) {
+			//? if <26.1 {
+			double ds = self.squaredDistanceTo(x, y, z);
+			//?} else {
+			/*double ds = self.distanceToSqr(x, y, z);
+			*///?}
+			if (ds <= bestD || ds < 1.5 * 1.5) {
+				return;
+			}
+		}
 		if (best != null && best != self) {
 			m.brokenAt.put(best.getId(), System.currentTimeMillis());
 		}
@@ -153,6 +166,9 @@ public final class ShieldIndicatorModule extends AbstractModule implements Confi
 		if (down > 0f) {
 			// Smooth: stays clearly red for the first part, then eases over to green; Solid: red until it works.
 			float u = SOLID.equals(mode) ? 1f : (float) Math.pow(down, 0.55);
+			if (!hitEffect) {
+				return 0;   // the red "hit" look is switched off: a disabled shield looks like any shield
+			}
 			rgb = lerp(readyColor, brokenColor, u);
 			return rgb;   // no flash while down
 		}
@@ -203,6 +219,7 @@ public final class ShieldIndicatorModule extends AbstractModule implements Confi
 	public List<ConfigField> configFields() {
 		return List.of(
 				new ConfigField.ChoiceField("Mode", List.of(SMOOTH, SOLID), () -> mode, v -> mode = v),
+				new ConfigField.ToggleField("Hit Effect (Red While Disabled)", () -> hitEffect, v -> hitEffect = v),
 				new ConfigField.ToggleField("Flash When Ready", () -> readyFlash, v -> readyFlash = v),
 				new ConfigField.ToggleField("Sound When Ready", () -> readySound, v -> readySound = v),
 				new ConfigField.ToggleField("Other Players' Shields", () -> otherPlayers, v -> otherPlayers = v),

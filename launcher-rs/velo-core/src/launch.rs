@@ -266,9 +266,10 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         features.insert("is_quick_play_multiplayer");
     }
 
-    let pc = memory::machine();
+    let pc = memory::machine_for_launch();
     let mut plan = memory::plan(env, Some(instance), settings, pc);
     memory::reserve_up_front(&mut plan, pc, memory::native_overhead_mb(env, Some(instance)), instance, &opts.extra_jvm, opts.other_games);
+    memory::remember(env, instance, &plan, pc.total_mb);
     log::info(format!("Heap floor {} MB: {}", plan.min_mb, plan.reserve.describe()));
     log::info(format!(
         "Launching {} with {} ({})",

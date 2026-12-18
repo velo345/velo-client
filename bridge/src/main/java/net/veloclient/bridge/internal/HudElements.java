@@ -1,6 +1,7 @@
 package net.veloclient.bridge.internal;
 
 import com.google.gson.JsonObject;
+import net.veloclient.bridge.api.VeloPlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -47,16 +48,21 @@ public final class HudElements {
 	}
 
 	public static void tick(ConfigurationSection hud, Supplier<String> serverName) {
-		for (Player p : Bukkit.getOnlinePlayers()) {
-			if (!Players.isVelo(p.getUniqueId())) {
-				continue;
+		// No elements configured and none left on anyone's screen: nothing to do (the usual case).
+		if (Players.all().isEmpty() || ((hud == null || hud.getKeys(false).isEmpty()) && SENT.values().stream().allMatch(Map::isEmpty))) {
+			return;
+		}
+		String name = serverName.get();
+		for (VeloPlayer velo : Players.all()) {
+			Player p = Bukkit.getPlayer(velo.uuid());
+			if (p != null) {
+				Tasks.forPlayer(p, () -> update(p, hud, name));
 			}
-			Tasks.forPlayer(p, () -> update(p, hud, serverName.get()));
 		}
 	}
 
 	private static void update(Player p, ConfigurationSection hud, String serverName) {
-		Map<String, String> sent = SENT.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
+		Map<String, String> sent = SENT.computeIfAbsent(p.getUniqueId(), k -> new ConcurrentHashMap<>());
 		Set<String> now = new HashSet<>();
 		if (hud != null) {
 			for (String id : hud.getKeys(false)) {

@@ -111,7 +111,7 @@ public final class ClothCape {
 	 * {@code ox/oy/oz} is where the body-space origin is in the world. A teleport (or a long pause) resets the cloak.
 	 */
 	public void frame(Matrix3f worldFromBody, double originX, double originY, double originZ) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		double jump = (originX - ax) * (originX - ax) + (originY - ay) * (originY - ay) + (originZ - az) * (originZ - az);
 		if (framed && (jump > 16 || now - lastNanos > 1_000_000_000L)) {
 			framed = false;
@@ -183,7 +183,7 @@ public final class ClothCape {
 	public int maxIterations = ITERATIONS;
 
 	public void simulate(CapePhysicsPreset preset, float legBack, boolean still, boolean far, float minInterval) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		lastUsedNanos = now;
 		float elapsed = Math.min(0.1f, (now - lastNanos) / 1e9f);
 		if (elapsed < Math.max(0.0015f, minInterval)) {

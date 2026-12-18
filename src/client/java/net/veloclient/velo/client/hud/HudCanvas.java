@@ -282,8 +282,14 @@ public final class HudCanvas {
 			dirty = false;
 			rendering = true;
 			// clear to transparent, then the normal GUI pass draws into the texture (the mixin swaps its target)
+			//? if >=26.4 {
+			/^com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo HUD canvas clear",
+					net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY, target.getColorTextureView(),
+					java.util.Optional.of(new org.joml.Vector4f(0.0F))).close();
+			^///?} else {
 			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Velo HUD canvas clear",
 					target.getColorTextureView(), java.util.Optional.of(new org.joml.Vector4f(0.0F)), null, java.util.OptionalDouble.empty()).close();
+			//?}
 			renderer.render();
 			renderer.endFrame();   // animated items (glint...) are redrawn on the next canvas pass
 			renders++;

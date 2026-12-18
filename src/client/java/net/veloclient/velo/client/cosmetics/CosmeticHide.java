@@ -11,13 +11,16 @@ import java.util.function.BiPredicate;
 public final class CosmeticHide {
 
 	/** (dashed lower-case uuid, part) -> hidden. */
-	public static volatile BiPredicate<String, String> test = (uuid, part) -> false;
+	private static final BiPredicate<String, String> NONE = (uuid, part) -> false;
+	public static volatile BiPredicate<String, String> test = NONE;
 
 	private CosmeticHide() {
 	}
 
 	public static boolean hidden(UUID uuid, String part) {
-		return uuid != null && test.test(uuid.toString(), part);
+		BiPredicate<String, String> t = test;
+		// nothing set: no UUID string per cosmetic lookup per player per frame
+		return t != NONE && uuid != null && t.test(uuid.toString(), part);
 	}
 
 	public static boolean hidden(String uuid, String part) {

@@ -15,6 +15,7 @@ import net.veloclient.bridge.internal.HudElements;
 import net.veloclient.bridge.internal.Menus;
 import net.veloclient.bridge.internal.ModLog;
 import net.veloclient.bridge.internal.NpcCosmetics;
+import net.veloclient.bridge.internal.WildPets;
 import net.veloclient.bridge.internal.Panel;
 import net.veloclient.bridge.internal.Players;
 import net.veloclient.bridge.internal.Presets;
@@ -301,6 +302,7 @@ public final class VeloBridgePlugin extends JavaPlugin implements Listener, Plug
 		Protocol.send(player, notes);
 		ServerNotes.sendAll(player, getConfig());
 		NpcCosmetics.send(player);
+		WildPets.send(player, getConfig().getConfigurationSection("wild-pets"));
 
 		if (getConfig().getBoolean("welcome-toast.enabled") && welcomed.add(player.getUniqueId())) {
 			VeloBridge.toast(player, getConfig().getString("welcome-toast.title", "Welcome!"), getConfig().getString("welcome-toast.text", ""), 8);
@@ -530,6 +532,7 @@ public final class VeloBridgePlugin extends JavaPlugin implements Listener, Plug
 		Player p = event.getPlayer();
 		if (Players.isVelo(p.getUniqueId())) {
 			ServerNotes.sendAll(p, getConfig());
+			WildPets.send(p, getConfig().getConfigurationSection("wild-pets"));
 		}
 	}
 

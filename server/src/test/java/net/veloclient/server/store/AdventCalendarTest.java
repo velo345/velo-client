@@ -121,6 +121,59 @@ class AdventCalendarTest {
 		assertEquals(after, store.database().balance(ME));
 	}
 
+	/** Opens the doors of December {@code from}..24, one per day. */
+	private Map<String, Object> openDoors(int from) throws Exception {
+		store.config().welcomeGift.from = 0; // the welcome gift would come first
+		Map<String, Object> last = null;
+		for (int day = from; day <= 24; day++) {
+			store.setClock(java.time.Clock.fixed(java.time.Instant.parse(String.format("2026-12-%02dT10:00:00Z", day)), java.time.ZoneOffset.UTC));
+			last = calendar.open(ME, "Me", null);
+		}
+		return last;
+	}
+
+	private String aStoreItem() throws Exception {
+		CosmeticsService.Item change = new CosmeticsService.Item();
+		change.id = store.cosmetics().admin().items().stream().filter(i -> i.unlock == null && "wings".equals(i.type)).findFirst().orElseThrow().id;
+		change.status = CosmeticsService.STATUS_RELEASED;
+		store.cosmetics().upsert(change, true);
+		return change.id;
+	}
+
+	@Test
+	void tenDoorsUntilTheLastOneGiveAFreePick() throws Exception {
+		String item = aStoreItem();
+		Map<String, Object> last = openDoors(15);
+		JsonObject reward = (JsonObject) last.get("reward");
+		assertTrue(reward.get("pick").getAsBoolean());
+		assertEquals(10, reward.get("pickDoors").getAsInt());
+		assertEquals(true, calendar.view(ME, "Me", null).get("freePick"));
+		StoreService.WalletView wallet = store.wallet(ME, "Me");
+		assertTrue(wallet.welcomeGift());
+		assertEquals("advent", wallet.freePick());
+		assertEquals(store.config().advent.pickUntil, wallet.welcomeGiftUntil());
+
+		StoreService.WalletView after = store.claimWelcomeGift(ME, "Me", item);
+		assertTrue(after.owned().contains(item));
+		assertFalse(after.welcomeGift());
+		assertNull(after.freePick());
+		assertEquals(409, assertThrows(StoreService.StoreException.class, () -> store.claimWelcomeGift(ME, "Me", item)).status);
+		assertEquals(false, calendar.view(ME, "Me", null).get("freePick"));
+	}
+
+	@Test
+	void nineDoorsAreNotEnoughAndThePickEnds() throws Exception {
+		Map<String, Object> last = openDoors(16);
+		assertFalse(((JsonObject) last.get("reward")).has("pick"));
+		assertFalse(store.wallet(ME, "Me").welcomeGift());
+
+		store.database().unclaimAdvent(ME, 2026, null);
+		openDoors(15);
+		assertTrue(store.adventPickAvailable(ME));
+		store.setClock(java.time.Clock.fixed(java.time.Instant.ofEpochMilli(store.config().advent.pickUntil), java.time.ZoneOffset.UTC));
+		assertFalse(store.adventPickAvailable(ME), "has to be redeemed before pickUntil");
+	}
+
 	@Test
 	void signedOutVisitorsSeeTheDayButNoRewards() {
 		decemberFifth();

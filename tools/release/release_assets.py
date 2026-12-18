@@ -8,7 +8,7 @@ tester server's newestInstaller the first - so a release that carries both engin
 --clobber / the tester server's putFile would overwrite one with the other. The rules this enforces (mode = launcher-engine.json):
   java    Java zips + Java installers                                   (today)
   both    Java zips + native zips + Java installers                     (native installers are NOT release assets: dl/native/ and CI artifacts)
-  native  Java zips + native zips + native installers                   (Java installers are NOT release assets: dl/java/ and CI artifacts)
+  native  Java zips + native zips + native installers + jpackage's Windows .exe (other Java installers: dl/java/ and CI artifacts)
 Tester builds hold both engines at all times: every native file has "-native" in its name, the Java ones never do.
 
 usage:
@@ -60,6 +60,9 @@ def expected(v, mode, appimage=False):
     if mode in ("both", "native"):
         out |= set(z["native"].values())
     out |= set((native_installers(v, appimage=appimage) if mode == "native" else java_installers(v)).values())
+    if mode == "native":
+        # Java launchers from jpackage's .exe (not Inno) need it to see a launcher update at all (1.6.3 update loop)
+        out.add(java_installers(v)["windows-wix"])
     return out
 
 
@@ -127,9 +130,11 @@ def check(names, v, mode, tester=False, appimage=False):
         for inno in (False, True) if pl == "windows-x64" else (False,):
             got = installer_pick(names, pl, inno)
             fits = set((native_installers(v, appimage=appimage) if mode == "native" else java_installers(v)).values())
+            if mode == "native" and pl == "windows-x64" and not inno:
+                fits.add(java_installers(v)["windows-wix"])
             if got is not None and got not in fits:
                 errors.append(f"{pl}{' (Inno)' if inno else ''}: an old launcher would take {got}, which is not a {'native' if mode == 'native' else 'Java'} installer")
-            if got is None and not (pl == "windows-x64" and mode == "native" and not inno):
+            if got is None:
                 errors.append(f"{pl}{' (Inno)' if inno else ''}: no installer an updater would pick")
     return errors
 

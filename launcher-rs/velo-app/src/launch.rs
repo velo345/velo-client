@@ -384,11 +384,17 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 let stopped = running.was_stopped();
                 let started_millis = velo_net::auth::session::now_millis() - ran.as_millis() as i64;
                 // the Doctor learns from every run: fixes that helped, crashes that came back
-                let (crash, log_text) = if exit != 0 {
-                    crate::screens::crash_report::texts(&env, &instance, started_millis, Some(result.log_file.as_path()))
-                } else {
-                    (None, None)
-                };
+                let (mut crash, mut log_text) = crate::screens::crash_report::texts(&env, &instance, started_millis, Some(result.log_file.as_path()));
+                // exit 0 with the render thread dead is a crash too (BUG-222: the player only saw "running" end); it
+                // counts as exit 1 for the Doctor and the crash dialog
+                let silent_crash = exit == 0 && !stopped && log_text.as_deref().is_some_and(crate::screens::crash_report::uncaught_game_crash);
+                if silent_crash {
+                    log::info(format!("[play] {name}: the game ended with 0 after an uncaught exception - treated as a crash"));
+                }
+                let exit = if silent_crash { 1 } else { exit };
+                if exit == 0 {
+                    (crash, log_text) = (None, None);
+                }
                 let ctx = velo_doctor::context::Context::new(env.clone());
                 if let Err(e) = velo_doctor::doctor::on_game_exit(&ctx, &instance, exit, ran.as_millis() as i64, stopped, crash.as_deref(), log_text.as_deref()) {
                     log::info(format!("Doctor exit check failed: {e}"));

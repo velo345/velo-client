@@ -21,6 +21,7 @@ public abstract class TurboEntityFrameMixin {
 			CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.beginPrepare(context);
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.beginPrepare(context);
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.beginPrepare(context);
 	}
 
 	@Inject(method = "prepareFrameWithContext", at = @At("RETURN"), require = 0)
@@ -28,6 +29,7 @@ public abstract class TurboEntityFrameMixin {
 			CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.GpuModelMeshes.endPrepare(context);
 		net.veloclient.velo.client.modules.performance.GpuHeldMeshes.endPrepare(context);
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.endPrepare(context, storage);
 	}
 }
 *///?} else {
