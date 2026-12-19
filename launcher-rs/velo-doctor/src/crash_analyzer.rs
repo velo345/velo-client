@@ -866,6 +866,16 @@ fn game_files(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
             vec![Fix::new("Download Essential's files again", Some("Takes a moment on the next start"), vec![Action::ClearEssentialCache])],
         ));
     }
+    // Essential couldn't move one of its own files into place because something holds it open (BUG-223): a second
+    // game on the same profile, or an antivirus scanning it. Emptying the folder only works once that is closed.
+    if text.contains("EssentialLoaderBase") && trace.contains("AccessDeniedException") && text.contains("essential") {
+        issues.push(crash_issue(
+            "essential-locked",
+            "Essential's files are locked",
+            "Essential couldn't replace one of its own files because another program has it open - usually a second Minecraft running the same profile, or an antivirus scanning it. Close other Minecraft windows; Velo then empties Essential's folder and Essential downloads it again on the next start. Add the VeloClient folder to your antivirus exceptions if it happens again.",
+            vec![Fix::new("Download Essential's files again", Some("Close other Minecraft windows first"), vec![Action::ClearEssentialCache])],
+        ));
+    }
     if let Some(gone) = re!(MOD_FILE_GONE).captures(&trace).filter(|_| {
         // discovery (ModResolutionException) or Knot adding the jar to the class path (VELO-304)
         trace.contains("ModResolutionException") || trace.contains("LoaderUtil.normalizeExistingPath")

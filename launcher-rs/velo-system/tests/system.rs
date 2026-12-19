@@ -358,6 +358,12 @@ fn a_hard_crash_is_found_once_and_a_graphics_crash_turns_safe_mode_on() {
     std::fs::write(folder.join("hs_err_pid123.log"), "# Velo Client Launcher\n# Problematic frame: /usr/lib/libGLX_nvidia.so.0\n").unwrap();
     std::fs::write(folder.join("hs_err_pid124.log"), "# someone else's program with libGL\n").unwrap();
     std::fs::write(folder.join("hs_err_pidx.log"), "Velo Client Launcher").unwrap();
+    // the old Java launcher's JVM log, newer than ours (BUG-224): never offered, and its library list (igxelp) is no
+    // graphics crash
+    let java = folder.join("hs_err_pid125.log");
+    std::fs::write(&java, "# There is insufficient memory for the Java Runtime Environment to continue.\n# JRE version:  (25.0.5.1+2)\nCommand Line: -Djpackage.app-path=C:\\Velo Client\\Velo Client Launcher.exe net.veloclient.launcher.LauncherApp\nC:\\Windows\\System32\\igxelpicd64.dll\n").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&java).unwrap().set_modified(later).unwrap();
     assert!(native_crash::scan_in(&env, &[folder.clone()]));
     assert!(std::fs::read_to_string(root.join("logs/safe-graphics.txt")).unwrap().starts_with("1.6.1.5 libGL"));
     let report = native_crash::offer(&env).expect("an unreported crash");
