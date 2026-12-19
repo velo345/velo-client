@@ -90,6 +90,11 @@ public final class WorldMap {
 		}
 	}
 
+	private static int caveCursor = -1;
+	private static int caveBand;
+	private static int caveCx;
+	private static int caveCz;
+
 	private static void tick() {
 		MinecraftClient client = MinecraftClient.getInstance();
 		String world = WaypointManager.currentWorldKey();
@@ -98,6 +103,7 @@ public final class WorldMap {
 			if (worldKey != null) {
 				flush();
 				worldKey = null;
+				caveCursor = -1;
 				dimension = null;
 				STORES.clear();
 				synchronized (QUEUE) {
@@ -169,15 +175,22 @@ public final class WorldMap {
 				}
 			}
 			if (underground) {
-				int band = Math.floorDiv(py, 16);
-				MapStore caves = store(world, dim, "cave" + band);
-				for (int dx = -4; dx <= 4; dx++) {
-					for (int dz = -4; dz <= 4; dz++) {
-						Object chunk = MapCompat.loadedChunk(pcx + dx, pcz + dz);
-						if (chunk != null) {
-							scanChunk(caves, chunk, pcx + dx, pcz + dz, band * 16 + 18, Math.max(minY, band * 16 - 24), false);
-						}
-					}
+				// the 9x9 chunk ring is read a few chunks per tick (a full pass in one tick was a visible frame spike)
+				caveBand = Math.floorDiv(py, 16);
+				caveCursor = 0;
+				caveCx = pcx;
+				caveCz = pcz;
+			}
+		}
+		if (caveCursor >= 0 && caveCursor < 81) {
+			MapStore caves = store(world, dim, "cave" + caveBand);
+			int minYc = Math.max(minY, caveBand * 16 - 24);
+			for (int n = 0; n < 4 && caveCursor < 81; n++, caveCursor++) {
+				int dx = caveCursor % 9 - 4;
+				int dz = caveCursor / 9 - 4;
+				Object chunk = MapCompat.loadedChunk(caveCx + dx, caveCz + dz);
+				if (chunk != null) {
+					scanChunk(caves, chunk, caveCx + dx, caveCz + dz, caveBand * 16 + 18, minYc, false);
 				}
 			}
 		}

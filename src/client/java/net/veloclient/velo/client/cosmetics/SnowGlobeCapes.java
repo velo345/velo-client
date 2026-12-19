@@ -33,7 +33,7 @@ public final class SnowGlobeCapes {
 		double[] last;
 		final double[][] speed = new double[3][3];
 		int ticks, quiet;
-		long lastUsed, lastPaint, lastFrame = System.nanoTime();
+		long lastUsed, lastPaint, lastFrame = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 
 		Wearer(int entityId) {
 			this.entityId = entityId;
@@ -54,7 +54,7 @@ public final class SnowGlobeCapes {
 		if (art == null || !art.identifier().equals(fallback)) {
 			return fallback;
 		}
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		Wearer w = WEARERS.get(entityId);
 		if (w == null) {
 			if (WEARERS.size() >= MAX_WEARERS) {
@@ -81,7 +81,7 @@ public final class SnowGlobeCapes {
 
 	/** Feels the wearers' movement and frees those nobody has drawn for a few seconds. Called every client tick. */
 	public static void tick() {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		for (Iterator<Map.Entry<Integer, Wearer>> it = WEARERS.entrySet().iterator(); it.hasNext(); ) {
 			Wearer w = it.next().getValue();
 			if (now - w.lastUsed > 5_000_000_000L) {
@@ -167,6 +167,6 @@ public final class SnowGlobeCapes {
 			}
 		}
 		w.texture.upload();
-		w.lastPaint = System.nanoTime();
+		w.lastPaint = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 	}
 }

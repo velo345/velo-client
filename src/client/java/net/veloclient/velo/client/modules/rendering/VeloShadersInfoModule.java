@@ -20,7 +20,7 @@ public final class VeloShadersInfoModule extends AbstractModule implements Confi
 
 	// registered on versions older than 1.21.11 only (1.21.11 and newer have VeloShadersModule)
 	static final String NOTE = "Velo Shaders need Minecraft 1.21.11 or newer, shader packs Velo's Vulkan renderer on 1.21.11 or 26.1, "
-			+ "or Minecraft 26.2 or 26.3. This version doesn't have them - also not with VulkanMod.";
+			+ "or Minecraft 26.2 or 26.3 (26.4 is next). This version doesn't have them - also not with VulkanMod.";
 
 	public VeloShadersInfoModule() {
 		super("velo-shaders-info", "Velo Shaders", NOTE, ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
@@ -36,7 +36,7 @@ public final class VeloShadersInfoModule extends AbstractModule implements Confi
 	public void onEnable() {
 		setEnabled(false);
 		NotificationOverlay.show(new NotificationOverlay.Toast(null, null, "Velo Shaders unavailable",
-				"Velo Shaders need Minecraft 26.2 or 26.3.", 6000, null, null, null));
+				"Velo Shaders need Minecraft 26.2 or 26.3 (26.4 is coming).", 6000, null, null, null));
 	}
 
 	@Override

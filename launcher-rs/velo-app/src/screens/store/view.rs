@@ -1114,7 +1114,31 @@ fn separate_price(bundle: &Bundle) -> i64 {
     bundle.items.iter().map(|i| item_price(i)).sum()
 }
 
+/// What this player pays for a bundle: owning some items lowers it by their share (same formula as the server's
+/// StoreService.buyBundle, rounded to 10 coins, at least 10).
+fn your_price(bundle: &Bundle) -> i64 {
+    if bundle.price < 0 {
+        return bundle.price;
+    }
+    // the regular price (not a daily deal): the server works with that
+    let store = app().net.store.clone();
+    let regular = |i: &String| store.full_price(i).map_or_else(|| item_price(i), i64::from);
+    let full: i64 = bundle.items.iter().map(regular).sum();
+    let missing: i64 = bundle.items.iter().filter(|i| !store_items::owns(i)).map(regular).sum();
+    if full <= 0 || missing == 0 || missing == full {
+        return bundle.price;
+    }
+    (((bundle.price as f64 * missing as f64 / full as f64 / 10.0).round() as i64) * 10).max(10)
+}
+
 fn price_and_saving(ui: &mut Ui, row: NodeId, bundle: &Bundle, separate: i64, size: f64) {
+    let yours = your_price(bundle);
+    if yours != bundle.price && owned_count(bundle) < bundle.items.len() {
+        // part of it is owned already: the price you pay, the full bundle price crossed out
+        let price = tiles::price(ui, yours, Some(bundle.price), size);
+        ui.add(row, price);
+        return;
+    }
     let price = tiles::price(ui, bundle.price, (separate > bundle.price).then_some(separate), size);
     ui.add(row, price);
     if separate > bundle.price {

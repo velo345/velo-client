@@ -48,6 +48,16 @@ fn tail(file: &Path, count: usize) -> Option<String> {
     Some(all[all.len().saturating_sub(count)..].join("\n"))
 }
 
+/// A game that exited with 0 can still have crashed: when building vanilla's crash report fails too (a mod frame
+/// without a file name made it throw), the render thread dies with "Uncaught exception" and the JVM ends normally.
+/// Only the last lines count, so an earlier non-fatal error in a background thread doesn't make a clean quit a crash.
+pub fn uncaught_game_crash(log: &str) -> bool {
+    let lines: Vec<&str> = log.lines().collect();
+    lines[lines.len().saturating_sub(40)..]
+        .iter()
+        .any(|l| l.contains("Uncaught exception in thread \"Render thread\"") || l.contains("Uncaught exception in thread \"main\""))
+}
+
 /// `texts`: {crash report or None, game log tail or None} of the run that started at `started_at`.
 pub fn texts(env: &velo_core::env::Env, instance: &Instance, started_at: i64, run_log: Option<&Path>) -> (Option<String>, Option<String>) {
     let mut crash = crash_file(env, instance, started_at).and_then(|f| read_head(&f, 400_000));
@@ -409,4 +419,21 @@ pub fn server_rules(ui: &mut Ui, check: Check, done: impl FnOnce(&mut Ui, bool) 
         }
     });
     ui.show_dialog(crate::app::app().shell().win, &handle);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn exit_zero_after_render_thread_death_is_a_crash() {
+        let crashed = "[19:19:00] [Render thread/INFO]: Checking mod updates...\n[19:19:00] [Render thread/ERROR]: Uncaught exception in thread \"Render thread\"\njava.lang.NullPointerException: Cannot invoke \"String.equals(Object)\"\n\tat knot//net.minecraft.class_129.method_584(class_129.java:127)\n[19:19:00] [Ixeris Event Polling Thread/INFO]: Exiting event polling thread.";
+        assert!(super::uncaught_game_crash(crashed));
+        let clean = "[19:19:00] [Render thread/INFO]: Stopping!\n[19:19:01] [Render thread/INFO]: Velo Client: saved";
+        assert!(!super::uncaught_game_crash(clean));
+        // a background thread's error long before a normal quit doesn't count
+        let mut old = String::from("[1] [Thread-5/ERROR]: Uncaught exception in thread \"Render thread\"\n");
+        for i in 0..60 {
+            old.push_str(&format!("[{i}] [Render thread/INFO]: line\n"));
+        }
+        assert!(!super::uncaught_game_crash(&old));
+    }
 }

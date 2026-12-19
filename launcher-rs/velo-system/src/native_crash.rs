@@ -1,8 +1,8 @@
 //! `NativeCrashCheck`: a hard crash leaves only a log; the next start finds it and offers to send it.
 //!
 //! The JVM wrote `hs_err_pid*.log` itself. A native launcher writes its own with [`install_handler`]; it names
-//! only the module the fault happened in, which is what the graphics check looks at. Logs left by the Java
-//! launcher are picked up the same way.
+//! only the module the fault happened in, which is what the graphics check looks at. Logs left by the old Java
+//! launcher are skipped (see [`is_ours`]).
 
 use crate::update_reports::redact_secrets;
 use crate::{flags, log, platform};
@@ -40,6 +40,15 @@ fn is_crash_log(name: &str) -> bool {
     name.strip_prefix("hs_err_pid")
         .and_then(|r| r.strip_suffix(".log"))
         .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// A crash of this launcher. The JVM's own logs (`JRE version:`) come from the old Java launcher (BUG-224): it is gone
+/// since 1.6.3, so its crashes (mostly out of memory at start) are nothing the player can report or we can fix, and its
+/// graphics stack (Prism) isn't ours any more either.
+fn is_ours(head: &str) -> bool {
+    let launcher = ["Velo Client Launcher", "velo-client-launcher"].iter().any(|m| head.contains(m));
+    let java = head.contains("JRE version:") || head.contains("net.veloclient.launcher.LauncherApp");
+    launcher && !java
 }
 
 /// Where Java looks: home, the working folder, the temp folder and the launcher's logs.
@@ -81,7 +90,7 @@ pub fn scan_in(env: &Env, folders: &[PathBuf]) -> bool {
             // only ours: the game writes its own into the profile folder, other programs aren't our business
             let bytes = std::fs::read(&file).unwrap_or_default();
             let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200_000)]);
-            if ["net.veloclient.launcher", "Velo Client Launcher", "velo-client-launcher"].iter().any(|m| head.contains(m)) {
+            if is_ours(&head) {
                 newest = Some((time, file));
             }
         }
@@ -91,7 +100,9 @@ pub fn scan_in(env: &Env, folders: &[PathBuf]) -> bool {
     if let Some(file) = newest {
         log::info(format!("Found a native crash log from a previous run: {}", file.display()));
         let text = String::from_utf8_lossy(&std::fs::read(&file).unwrap_or_default()).into_owned();
-        if let Some(lib) = GRAPHICS_LIBS.iter().find(|lib| text.contains(**lib)) {
+        // only the frame it died in: a full log lists every loaded library, so any graphics driver would match
+        let frame: String = text.lines().filter(|l| l.contains("Problematic frame")).collect::<Vec<_>>().join("\n");
+        if let Some(lib) = GRAPHICS_LIBS.iter().find(|lib| frame.contains(**lib)) {
             // it died in the graphics stack: safe mode until the next launcher version
             let _ = std::fs::create_dir_all(logs(env));
             let _ = std::fs::write(safe_flag(env), format!("{} {lib}", env.app_version));

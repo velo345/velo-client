@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer", remap = false)
 public abstract class RewindSodiumChunkMixin {
 
-	@org.spongepowered.asm.mixin.injection.Inject(method = "drawChunkLayer", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true,
+	@org.spongepowered.asm.mixin.injection.Inject(method = {"drawChunkLayer", "renderLayer"}, at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true,
 			remap = false, require = 0)
 	private void velo$rewindNoTerrain(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		if (net.veloclient.velo.devbuild.rewind.RewindApply.hideTerrain()) {
@@ -30,7 +30,7 @@ public abstract class RewindSodiumChunkMixin {
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer", remap = false)
 public abstract class RewindSodiumChunkMixin {
 
-	@org.spongepowered.asm.mixin.injection.Inject(method = "drawChunkLayer", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true,
+	@org.spongepowered.asm.mixin.injection.Inject(method = {"drawChunkLayer", "renderLayer"}, at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true,
 			remap = false, require = 0)
 	private void velo$rewindNoTerrain(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		if (net.veloclient.velo.devbuild.rewind.RewindApply.hideTerrain()) {

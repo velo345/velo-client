@@ -40,7 +40,7 @@ def main():
             seed["items"].append(item)
             print("added", item["id"])
             continue
-        keep = {k: old[k] for k in ("price", "status", "rev") if k in old}
+        keep = {k: old[k] for k in ("price", "status", "rev", "unlock") if k in old}
         changed = any(old.get(k) != item.get(k) for k in ("name", "description", "files", "model", "accent"))
         old.clear()
         old.update(item)

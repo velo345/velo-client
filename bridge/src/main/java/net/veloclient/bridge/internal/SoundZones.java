@@ -1,12 +1,15 @@
 package net.veloclient.bridge.internal;
 
 import com.google.gson.JsonObject;
+import net.veloclient.bridge.api.VeloPlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,49 +42,70 @@ public final class SoundZones {
 	private SoundZones() {
 	}
 
-	public static void tick(ConfigurationSection zones, ConfigurationSection worldMusic) {
-		for (Player p : Bukkit.getOnlinePlayers()) {
-			if (!Players.isVelo(p.getUniqueId()) || MANUAL.containsKey(p.getUniqueId())) {
-				continue;
-			}
-			Tasks.forPlayer(p, () -> check(p, zones, worldMusic));
+	/** One configured zone, read from the config once per check instead of once per player. */
+	private record Zone(String id, String world, double[] from, double[] to, int priority, String spec) {
+		boolean contains(Location l) {
+			return inside(l.getX(), from[0], to[0]) && inside(l.getY(), from[1], to[1]) && inside(l.getZ(), from[2], to[2]);
 		}
 	}
 
-	private static void check(Player p, ConfigurationSection zones, ConfigurationSection worldMusic) {
-		Location l = p.getLocation();
-		String best = null;
-		int bestPriority = Integer.MIN_VALUE;
-		ConfigurationSection bestZone = null;
-		if (zones != null) {
-			for (String id : zones.getKeys(false)) {
-				ConfigurationSection z = zones.getConfigurationSection(id);
-				if (z == null || !z.getBoolean("enabled", true) || !l.getWorld().getName().equals(z.getString("world", "world"))) {
-					continue;
-				}
-				var a = z.getDoubleList("from");
-				var b = z.getDoubleList("to");
-				if (a.size() < 3 || b.size() < 3) {
-					continue;
-				}
-				if (inside(l.getX(), a.get(0), b.get(0)) && inside(l.getY(), a.get(1), b.get(1)) && inside(l.getZ(), a.get(2), b.get(2))) {
-					int pr = z.getInt("priority", 0);
-					if (pr > bestPriority) {
-						bestPriority = pr;
-						best = id;
-						bestZone = z;
-					}
-				}
+	public static void tick(ConfigurationSection zones, ConfigurationSection worldMusic) {
+		if (Players.all().isEmpty()) {
+			return;
+		}
+		List<Zone> parsed = parse(zones);
+		Map<String, String> worlds = new HashMap<>();
+		if (worldMusic != null) {
+			for (String world : worldMusic.getKeys(false)) {
+				worlds.put(world, worldMusic.getString(world) + "|0.7|true|world");
 			}
 		}
-		String spec;
-		if (bestZone != null) {
-			spec = bestZone.getString("sound", "") + "|" + bestZone.getDouble("volume", 0.8) + "|" + bestZone.getBoolean("loop", true) + "|zone:" + best;
-		} else if (worldMusic != null && worldMusic.contains(l.getWorld().getName())) {
-			spec = worldMusic.getString(l.getWorld().getName()) + "|0.7|true|world";
-		} else {
-			spec = "";
+		// Nothing configured and nothing still playing (a removed zone's music has to be stopped once): done.
+		if (parsed.isEmpty() && worlds.isEmpty() && PLAYING.isEmpty()) {
+			return;
 		}
+		for (VeloPlayer velo : Players.all()) {
+			if (MANUAL.containsKey(velo.uuid())) {
+				continue;
+			}
+			Player p = Bukkit.getPlayer(velo.uuid());
+			if (p != null) {
+				Tasks.forPlayer(p, () -> check(p, parsed, worlds));
+			}
+		}
+	}
+
+	private static List<Zone> parse(ConfigurationSection zones) {
+		if (zones == null) {
+			return List.of();
+		}
+		List<Zone> out = new ArrayList<>();
+		for (String id : zones.getKeys(false)) {
+			ConfigurationSection z = zones.getConfigurationSection(id);
+			if (z == null || !z.getBoolean("enabled", true)) {
+				continue;
+			}
+			var a = z.getDoubleList("from");
+			var b = z.getDoubleList("to");
+			if (a.size() < 3 || b.size() < 3) {
+				continue;
+			}
+			out.add(new Zone(id, z.getString("world", "world"), new double[] {a.get(0), a.get(1), a.get(2)}, new double[] {b.get(0), b.get(1), b.get(2)},
+					z.getInt("priority", 0), z.getString("sound", "") + "|" + z.getDouble("volume", 0.8) + "|" + z.getBoolean("loop", true) + "|zone:" + id));
+		}
+		return out;
+	}
+
+	private static void check(Player p, List<Zone> zones, Map<String, String> worlds) {
+		Location l = p.getLocation();
+		String world = l.getWorld().getName();
+		Zone best = null;
+		for (Zone z : zones) {
+			if ((best == null || z.priority() > best.priority()) && z.world().equals(world) && z.contains(l)) {
+				best = z;
+			}
+		}
+		String spec = best != null ? best.spec() : worlds.getOrDefault(world, "");
 		String now = PLAYING.getOrDefault(p.getUniqueId(), "");
 		if (!spec.equals(now)) {
 			if (spec.isEmpty()) {

@@ -18,7 +18,8 @@ public enum GameVersion {
 	MC_1_21_11("1.21.11", "0.19.5", "0.141.6+1.21.11", false),
 	MC_26_1("26.1", "0.19.5", "0.145.1+26.1", false),
 	MC_26_2("26.2", "0.19.5", "0.161.0+26.2", false),
-	MC_26_3("26.3", "0.19.5", "0.165.2+26.3", false);
+	MC_26_3("26.3", "0.19.5", "0.165.2+26.3", false),
+	MC_26_4("26.4", "0.20.1", "0.169.3+26.4", false);
 
 	private final String id;
 	private final String fabricLoaderVersion;

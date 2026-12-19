@@ -192,7 +192,7 @@ public final class WingAnimator {
 	/** {@code wingId}: the pair (each pair has its own way of moving, see {@link Profile}). */
 	public static Pose pose(int id, Motion motion, WingsManager.Style style, WingsManager.Settings settings, String wingId) {
 		Profile profile = profile(wingId);
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		State s = STATES.computeIfAbsent(id, k -> new State());
 		float dt = s.lastNanos == 0 ? 0f : Math.min(0.1f, (now - s.lastNanos) / 1e9f);
 		s.lastNanos = now;

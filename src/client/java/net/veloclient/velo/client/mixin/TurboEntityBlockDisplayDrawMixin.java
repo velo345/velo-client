@@ -25,6 +25,11 @@ public abstract class TurboEntityBlockDisplayDrawMixin {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.draw(submitNodeStorage);
 	}
 
+	@Inject(method = "executeTranslucent", at = @At("TAIL"), require = 0)
+	private void velo$drawFrozenText(CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushFrozenLeft();
+	}
+
 	@Inject(method = "close", at = @At("HEAD"), require = 0)
 	private void velo$endBlockDisplays(CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.endFrame(submitNodeStorage);
@@ -40,6 +45,12 @@ public abstract class TurboEntityBlockDisplayDrawMixin {
 	@Inject(method = "executeSolid", at = @At("TAIL"), require = 0)
 	private void velo$drawBlockDisplays(com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.draw(submitNodeStorage, pass);
+	}
+
+	// Velo static displays: frozen text displays, after the frame's translucent features
+	@Inject(method = "executeTranslucent", at = @At("TAIL"), require = 0)
+	private void velo$drawFrozenText(com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.drawFrozenInto(submitNodeStorage, pass);
 	}
 
 	@Inject(method = "close", at = @At("HEAD"), require = 0)

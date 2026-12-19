@@ -708,9 +708,10 @@ public final class StoreScreen extends VeloWindow {
 			return;
 		}
 		int separate = StoreItems.separatePrice(bundle);
-		int price = bundle.price() >= 0 ? bundle.price() : separate;
+		int yours = StoreItems.yourPrice(bundle);
+		int price = bundle.price() >= 0 ? yours : separate;
 		Text p = MenuKit.uiBold(String.format(Locale.ROOT, "%,d", price));
-		Text save = bundle.price() >= 0 && separate > bundle.price()
+		Text save = bundle.price() >= 0 && yours == bundle.price() && separate > bundle.price()
 				? MenuKit.small("-" + Math.round(100.0 * (separate - bundle.price()) / separate) + "%") : null;
 		int pw = this.textRenderer.getWidth(p) + 20;
 		int sw = save == null ? 0 : this.textRenderer.getWidth(save) + 10;

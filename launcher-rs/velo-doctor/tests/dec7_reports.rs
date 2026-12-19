@@ -87,3 +87,120 @@ fn an_unbuilt_mod_is_called_that() {
     let d = check(&ctx, &instance).unwrap();
     assert_eq!(labels(&d, "unbuilt:glow"), ["Turn Glow off"]);
 }
+
+/// VELO-304: the jar vanished after discovery, when Knot added it to the class path (not a ModResolutionException).
+#[test]
+fn a_mod_jar_gone_while_knot_adds_it_is_named() {
+    let (ctx, instance) = setup("gone", "1.21.11", &[]);
+    let log = "[11:25:35] [main/ERROR]: Uncaught exception in thread \"main\"\n\
+java.io.UncheckedIOException: java.nio.file.NoSuchFileException: C:\\Users\\a\\AppData\\Roaming\\VeloClient\\instances\\p\\mods\\kangetsulyrics-1.3.0+1.21.11.jar\n\
+\tat net.fabricmc.loader.impl.util.LoaderUtil.normalizeExistingPath0(LoaderUtil.java:56)\n\
+\tat net.fabricmc.loader.impl.util.LoaderUtil.normalizeExistingPath(LoaderUtil.java:49)\n\
+\tat net.fabricmc.loader.impl.launch.knot.Knot.addToClassPath(Knot.java:262)\n\
+Caused by: java.nio.file.NoSuchFileException: C:\\Users\\a\\AppData\\Roaming\\VeloClient\\instances\\p\\mods\\kangetsulyrics-1.3.0+1.21.11.jar\n";
+    let d = after_crash(&ctx, &instance, None, Some(log), 1).unwrap();
+    let issue = d.issues.iter().find(|i| i.id == "mod-file-gone").expect("mod-file-gone");
+    assert!(issue.title.contains("kangetsulyrics-1.3.0+1.21.11.jar"), "{}", issue.title);
+}
+
+/// Report 9539edc1c38e: StableFPS polls window events on its own thread before Minecraft has a mouse.
+#[test]
+fn stablefps_window_thread_crash_blames_stablefps() {
+    let (ctx, instance) = setup("stablefps", "1.21.11", &[("stablefps-1.1.0+fabric-1.21.11.jar", "stablefps", "StableFPS")]);
+    let crash = "---- Minecraft Crash Report ----\nDescription: Unexpected error\n\n\
+java.lang.NullPointerException: Cannot invoke \"net.minecraft.class_312.method_30134()\" because \"this.field_1729\" is null\n\
+\tat knot//net.minecraft.class_310.method_30133(class_310.java:1513)\n\
+\tat knot//net.minecraft.class_1041.method_30132(class_1041.java:304)\n\
+\tat knot//org.lwjgl.glfw.GLFWCursorEnterCallbackI.callback(GLFWCursorEnterCallbackI.java:43)\n\
+\tat knot//org.lwjgl.system.JNI.invokeV(Native Method)\n\
+\tat knot//org.lwjgl.glfw.GLFW.glfwPollEvents(GLFW.java:3438)\n\
+\tat knot//net.minecraft.class_1041.md003a19$stablefps$lambda$glfwCreateWindow$0$0(class_1041.java:2129)\n\
+\tat java.base/java.lang.Thread.run(Unknown Source)\n";
+    let d = after_crash(&ctx, &instance, Some(crash), None, 1).unwrap();
+    let all: Vec<String> = d.issues.iter().map(|i| format!("{} | {} | {:?}", i.id, i.title, i.fixes.iter().map(|f| f.label.clone()).collect::<Vec<_>>())).collect();
+    assert!(all.iter().any(|s| s.contains("StableFPS")), "{all:#?}");
+}
+
+/// BUG-223: Essential couldn't move kotlin-stdlib into place, the file was held open (second game or antivirus).
+#[test]
+fn a_locked_essential_file_says_so() {
+    let (ctx, instance) = setup("essential-locked", "1.21.11", &[]);
+    let crash = r#"---- Minecraft Crash Report ----
+Description: Initializing game
+
+net.fabricmc.loader.impl.FormattedException: java.lang.RuntimeException: Could not execute entrypoint stage 'preLaunch' due to errors, provided by 'essential-loader' at 'gg.essential.loader.stage0.EssentialSetupPreLaunch'!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:63)
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:158)
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:66)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+Caused by: java.lang.RuntimeException: Could not execute entrypoint stage 'preLaunch' due to errors, provided by 'essential-loader' at 'gg.essential.loader.stage0.EssentialSetupPreLaunch'!
+	at net.fabricmc.loader.impl.FabricLoaderImpl.lambda$invokeEntrypoints$0(FabricLoaderImpl.java:413)
+	at net.fabricmc.loader.impl.util.ExceptionUtil.gatherExceptions(ExceptionUtil.java:33)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:411)
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:156)
+	... 2 more
+Caused by: net.fabricmc.loader.api.EntrypointException: Exception while loading entries for entrypoint 'preLaunch' provided by 'essential-loader'
+	at net.fabricmc.loader.impl.entrypoint.EntrypointContainerImpl.getEntrypoint(EntrypointContainerImpl.java:56)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:409)
+	... 3 more
+Caused by: net.fabricmc.loader.api.LanguageAdapterException: java.lang.reflect.InvocationTargetException
+	at net.fabricmc.loader.impl.util.DefaultLanguageAdapter.create(DefaultLanguageAdapter.java:63)
+	at net.fabricmc.loader.impl.entrypoint.EntrypointStorage$NewEntry.getOrCreate(EntrypointStorage.java:124)
+	at net.fabricmc.loader.impl.entrypoint.EntrypointContainerImpl.getEntrypoint(EntrypointContainerImpl.java:53)
+	... 4 more
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:74)
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:502)
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:486)
+	at net.fabricmc.loader.impl.util.DefaultLanguageAdapter.create(DefaultLanguageAdapter.java:61)
+	... 6 more
+Caused by: java.lang.RuntimeException: java.lang.reflect.InvocationTargetException
+	at knot//gg.essential.loader.stage0.EssentialSetupPreLaunch.<init>(EssentialSetupPreLaunch.java:22)
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+	... 9 more
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:74)
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:502)
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:486)
+	at knot//gg.essential.loader.stage0.EssentialSetupPreLaunch.loadStage1(EssentialSetupPreLaunch.java:37)
+	at knot//gg.essential.loader.stage0.EssentialSetupPreLaunch.<init>(EssentialSetupPreLaunch.java:20)
+	... 10 more
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:118)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at gg.essential.loader.stage1.EssentialLoaderBase.load(EssentialLoaderBase.java:302)
+	at gg.essential.loader.stage1.EssentialSetupPreLaunch.<init>(EssentialSetupPreLaunch.java:18)
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+	... 14 more
+Caused by: java.lang.RuntimeException: Failed to extract inner jars from C:\Users\a\AppData\Roaming\VeloClient\instances\31e61c06-91ba-46c6-a45a-8684fcd2316b\essential\libraries\fabric_1.21.11\fabric-language-kotlin-1.13.8+kotlin.2.3.0-relaxed-fabricloader.jar
+	at gg.essential.loader.stage2.jij.JarInJarDependenciesHandler.loadMod(JarInJarDependenciesHandler.java:134)
+	at gg.essential.loader.stage2.jij.JarInJarDependenciesHandler.loadMod(JarInJarDependenciesHandler.java:96)
+	at gg.essential.loader.stage2.EssentialLoader.lambda$addToClasspath$0(EssentialLoader.java:116)
+	at java.base/java.util.stream.ReferencePipeline$7$1.accept(ReferencePipeline.java:273)
+	at java.base/java.util.ArrayList$ArrayListSpliterator.forEachRemaining(ArrayList.java:1708)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:509)
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:499)
+	at java.base/java.util.stream.ReduceOps$ReduceOp.evaluateSequential(ReduceOps.java:921)
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:234)
+	at java.base/java.util.stream.ReferencePipeline.collect(ReferencePipeline.java:682)
+	at gg.essential.loader.stage2.EssentialLoader.addToClasspath(EssentialLoader.java:117)
+	at gg.essential.loader.stage2.EssentialLoaderBase.addToClasspath(EssentialLoaderBase.java:753)
+	at gg.essential.loader.stage2.EssentialLoaderBase.loadMod(EssentialLoaderBase.java:430)
+	at gg.essential.loader.stage2.EssentialLoaderBase.load(EssentialLoaderBase.java:133)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	... 18 more
+Caused by: java.nio.file.AccessDeniedException: C:\Users\a\AppData\Roaming\VeloClient\instances\31e61c06-91ba-46c6-a45a-8684fcd2316b\essential\libraries\fabric_1.21.11\tmp9534974057161315238.jar -> C:\Users\a\AppData\Roaming\VeloClient\instances\31e61c06-91ba-46c6-a45a-8684fcd2316b\essential\libraries\fabric_1.21.11\kotlin-stdlib-jdk8-2.3.0.jar
+	at java.base/sun.nio.fs.WindowsException.translateToIOException(WindowsException.java:89)
+	at java.base/sun.nio.fs.WindowsException.rethrowAsIOException(WindowsException.java:103)
+	at java.base/sun.nio.fs.WindowsFileCopy.move(WindowsFileCopy.java:328)
+	at java.base/sun.nio.fs.WindowsFileSystemProvider.move(WindowsFileSystemProvider.java:291)
+	at java.base/java.nio.file.Files.move(Files.java:1431)
+	at gg.essential.loader.stage2.jij.JarInJarDependenciesHandler.extractInnerJars(JarInJarDependenciesHandler.java:237)
+	at gg.essential.loader.stage2.jij.JarInJarDependenciesHandler.loadMod(JarInJarDependenciesHandler.java:132)
+	... 32 more
+"#;
+    let d = after_crash(&ctx, &instance, Some(crash), None, 1).unwrap();
+    let issue = d.issues.iter().find(|i| i.id == "essential-locked").expect("essential-locked");
+    assert!(issue.title.contains("locked"), "{}", issue.title);
+    assert!(!d.issues.iter().any(|i| i.id == "essential-files"), "not a missing file");
+}

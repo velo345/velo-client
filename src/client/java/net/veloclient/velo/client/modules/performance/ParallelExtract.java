@@ -62,9 +62,10 @@ public final class ParallelExtract {
 	/** Mixin class names (simple, Velo) whose code on the extraction path was checked for thread safety. */
 	private static final Set<String> AUDITED_VELO = Set.of(
 			// read-only lookups or render-thread-guarded scratch
-			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin",
-			"TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
+			"RenderCullingEntityMixin", "TurboEntityDisplayCullMixin", "TurboEntityNameTagMixin", "TurboEntityNameMemoMixin", "TurboLivingNameAttrMixin", "TurboSkinMemoMixin", "TurboSkinMemoStoreMixin", "EssentialCosmeticsCullMixin",
+			"EssentialMolangCacheMixin", "TurboEntityVisFieldsMixin", "TurboEntityVisibilityMixin", "ParallelEntityExtractMixin", "OwnNameTagMixin",
 			"NameTagLinesMixin", "PlayerNameTagBadgeMixin", "HitColorOverlayMixin", "EntityDetailLodMixin",
+			"EntityDetailItemsMixin", "EntityDetailNameTagMixin",
 			// entity classes: read-only answers for the local player, or hooks that never run during extraction (tick, input)
 			"FullBrightMixin", "OldAnimationsEntityMixin", "EnemyTotemMixin", "FreeLookInputMixin", "PhantomEntityMixin",
 			"ZoomSensitivityMixin", "LivingEntityEffectsAccessor",
@@ -72,7 +73,14 @@ public final class ParallelExtract {
 			"LocalPlayerSkinCapeMixin",
 			// Rewind / Bridge / mount opacity: read sets and settings that only change on tick; pet ride + phantom: submit / tick
 			"BridgeGlowColorMixin", "RewindNameMixin", "RewindNameStateMixin", "RewindRenderMixin", "RewindTeamColorMixin",
-			"RideableAlphaRenderMixin", "PetRideMixin", "PhantomNoClipMixin");
+			"RideableAlphaRenderMixin", "PetRideMixin", "PhantomNoClipMixin",
+			// shouldRender runs on the render thread before an entity is handed to a worker; the two Turbo caches answer
+			// "not cached" (MobTickCache.of) / "fresh state" (RecycledStates.take: PosePool.frame() is -1) off the render thread
+			"DistantDetailEntityMixin", "MobTickCacheRendererMixin", "MobTickCacheLivingMixin", "TurboStateRecycleMixin",
+			// entity class: the Kept holder is only reached through MobTickCache.of (render thread only)
+			"MobTickCacheEntityMixin",
+			// dev Christmas: shouldRender (render thread, before the hand-off) reads a set filled on tick
+			"ChristmasHideStandMixin");
 	/** Mixin packages of other mods allowed on the extraction path (fabric api render-state data, Sodium/Lithium internals). */
 	private static final String[] AUDITED_PREFIXES = {
 			"net.fabricmc.fabric.", "net.caffeinemc.mods.sodium.", "net.caffeinemc.mods.lithium.", "me.jellysquid.mods.lithium.",
@@ -82,6 +90,21 @@ public final class ParallelExtract {
 			"dev.tr7zw.transition.", "dev.tr7zw.trender.",
 			// renderer lookup table filled on resource reload; potion particles on tick
 			"me.thosea.badoptimizations.", "me.fzzyhmstrs.particle_core.",
+			// malilib: a pure @Accessor getter for the block model resolver (read-only field read)
+			"fi.dy.masa.malilib.mixin.render.IMixinEntityRenderDispatcher",
+			// Essential (nameplate hooks, javap-checked): crouch height only changes the camera player (kept inline) and reads
+			// config state; the high-speed frustum fix is shouldRender (render thread) on the camera player; the nameplate
+			// context hooks wrap submitNameDisplay, which is the render-thread submit phase, not extraction
+			"gg.essential.mixins.transformers.client.renderer.entity.Mixin_SyncLocalPlayerNameplateCrouchHeight",
+			"gg.essential.mixins.transformers.client.renderer.entity.Mixin_WorkaroundIncorrectFrustumCheckAtHighSpeed",
+			"gg.essential.mixins.transformers.feature.nameplate_icon.Mixin_NameplateIcon_PassExtraContext",
+			// Essential on LivingEntityRenderer: shouldShowName reads config state, the camera and the team (plain reads; its
+			// UI3DPlayer / inventory flags are only set while a GUI draws, never during world extraction); setupRotations is submit
+			"gg.essential.mixins.transformers.client.renderer.entity.MixinRendererLivingEntity",
+			// Essential on LivingEntity: copies two yaw fields at the end of tick, plus read-only getters
+			"gg.essential.mixins.transformers.feature.particles.Mixin_PreserveRealYawDuringInventoryRendering",
+			// malilib on Entity: NBT-gather methods only (no injections), used by its own tools, never by rendering
+			"fi.dy.masa.malilib.mixin.entity.MixinEntity",
 	};
 	/** Mods that hook entity extraction through shared static state (current-entity contexts, model swaps): parallel stays off. */
 	private static final String[] INCOMPATIBLE_MODS = {
@@ -191,7 +214,8 @@ public final class ParallelExtract {
 		}
 		frameDefer = false;
 		int n = count;
-		lastDeferred = n;
+		// entities that reused a state (TemporalLod) still count as candidates, or the deferral would switch itself off
+		lastDeferred = n + TemporalLod.endFrame();
 		List<Object> list = outList;
 		outList = null;
 		if (n == 0) {
@@ -223,6 +247,8 @@ public final class ParallelExtract {
 				state = extractor.extract(items[i], partials[i]);
 			}
 			list.set(slots[i], state);
+			TemporalLod.store(items[i], state);
+			EntityReplay.extracted(items[i], partials[i], state, true);
 			items[i] = null;
 			res[i] = null;
 		}
@@ -382,13 +408,17 @@ public final class ParallelExtract {
 		if (workerCount == 0 || broken) {
 			return;
 		}
+		StringBuilder all = null;
 		for (Class<?> c : classes) {
 			String foreign = foreignMixin(c);
 			if (foreign != null) {
 				broken = true;
-				net.veloclient.velo.VeloClient.LOGGER.info("Multi-core entity prep stays off: {} carries {}", c.getName(), foreign);
-				return;
+				// every blocker, not just the first: one look at the log shows what is left to audit
+				all = (all == null ? new StringBuilder() : all.append("; ")).append(c.getName()).append(" carries ").append(foreign);
 			}
+		}
+		if (all != null) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Multi-core entity prep stays off: {}", all);
 		}
 	}
 
@@ -478,7 +508,8 @@ public final class ParallelExtract {
 				return true;
 			}
 		}
-		return false;
+		// any mod's accessor / invoker interface (malilib, ...): adds getters, changes no behaviour
+		return net.veloclient.velo.client.util.MixinTargets.onlyAccessors(mixin);
 	}
 
 	private static String incompatibleMod() {

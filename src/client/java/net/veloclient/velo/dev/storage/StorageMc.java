@@ -491,7 +491,11 @@ public final class StorageMc {
 		if (client.level == null) {
 			return 0;
 		}
+		//? if >=26.4 {
+		/^return 0; // 26.4 keeps no biome seed on the client
+		^///?} else {
 		return ((net.veloclient.velo.dev.mixin.BiomeSeedAccessor) client.level.getBiomeManager()).velo$seed();
+		//?}
 	}
 
 	private static net.minecraft.core.BlockPos pos(int x, int y, int z) {

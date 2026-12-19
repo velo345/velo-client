@@ -331,8 +331,8 @@
  },
  {
   "id": "input-sampler",
-  "name": "Fast Crystal",
-  "description": "Reads your input again right before each tick, so a crystal place or hit isn't left waiting behind a slow frame. The server's tick and hit registration stay as they are.",
+  "name": "Fast Input",
+  "description": "Reads your input again right before each tick, so a click or key press isn't left waiting behind a slow frame. The server's tick and hit registration stay as they are.",
   "category": "pvp"
  },
  {

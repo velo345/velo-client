@@ -218,6 +218,8 @@ tasks.named<JavaExec>("runClient") {
 	jvmArgs("-Djava.awt.headless=false")
 	// Dev hook: extra JVM flags for the game process only (e.g. a Flight Recorder profile),
 	// without JAVA_TOOL_OPTIONS also hitting the Gradle JVMs.
+	// Dev hook: extra program arguments (e.g. --quickPlaySingleplayer <world>)
+	System.getenv("VELO_RUN_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { args(it.split(" ")) }
 	System.getenv("VELO_RUN_JVM_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { jvmArgs(it.split(" ")) }
 }
 
@@ -266,6 +268,21 @@ dependencies {
 		// What the launcher installs for 26.3 (the newest Modrinth build).
 		modCompileOnly("maven.modrinth:sodium:mc26.3-0.9.3-beta.1-fabric")
 	}
+	if (sc.current.version == "26.4") {
+		modCompileOnly("maven.modrinth:sodium:mc26.4-0.9.4-fabric")
+	}
+}
+
+// 26.4 reworked the render internals the GPU optimizations and Velo Shaders hook (SubmitNodeStorage features, the pass API,
+// pipeline building). Until they are ported their mixins are neither compiled nor listed on 26.4 - the modules stay on their
+// vanilla paths there. Everything else (HUD, GUI, PvP, utility modules) runs the same code as on the other versions.
+val mixins264Off = listOf(
+	// Still being ported to 26.4's parameterised pipelines (each comes off this list once it is verified in game)
+	"TurboTerrainOcclusionPassMixin", "VulkanShaderCacheMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin",
+	"VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
+)
+if (sc.current.version == "26.4") {
+	sourceSets["client"].java.exclude(mixins264Off.map { "**/mixin/$it.java" })
 }
 
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
@@ -298,11 +315,31 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 // load, and 1.21.x has no minecraft:sample_lightmap.glsl: the import failed, the whole resource reload failed and the
 // game stayed black (Velo 1.2.2 on 1.21.11, 2026-11-07). Older jars don't ship them at all.
 tasks.named<ProcessResources>("processClientResources") {
+	// 26.4 renamed vanilla's core/screenquad to screentriangle; Velo's own post passes still name the old one, so it ships
+	// as a copy (same vertex-index trick) there and nowhere else.
+	if (sc.current.version != "26.4") {
+		exclude("assets/minecraft/shaders/core/screenquad.vsh")
+	}
+	if (sc.current.version == "26.4") {
+		val off = mixins264Off.map { "\"$it\"" }.toSet()
+		filesMatching("velo-client.*mixins.json") {
+			filter { line: String -> if (line.trim().trimEnd(',') in off) null else line }
+		}
+	}
+	// the first-person held item outline (1.21.9+ GPU held meshes) imports dynamictransforms.glsl, which 1.21.5 and older lack
+	if (sc.current.parsed < "1.21.5") {
+		exclude("assets/velo-client/shaders/core/held_outline.vsh")
+	}
 	if (sc.current.parsed < "26.2") {
 		exclude("assets/velo-client/shaders/core/cosmetic*.vsh")
 		// GPU item/model meshes (26.2+) import the same 26.2-only includes: Velo 1.5.0 was black / text-less on 1.21.x
 		exclude("assets/velo-client/shaders/core/held_mesh*.vsh")
 		exclude("assets/velo-client/shaders/core/model_mesh*.vsh")
+		exclude("assets/velo-client/shaders/core/text_*mesh*.vsh")
+	}
+	// GPU text meshes' renderpearl shader: 26.3's jar only
+	if (sc.current.version != "26.3") {
+		exclude("assets/velo-client/shaders/core/text_mesh_rp.vsh")
 	}
 	// GPU entities (GpuModelMeshes) run on 26.2 and 26.3, each with its own vertex shader: no other jar ships one (an unused
 	// shader whose import is missing would fail the whole resource reload there)
@@ -317,9 +354,23 @@ tasks.named<ProcessResources>("processClientResources") {
 		exclude("assets/velo-client/shaders/core/block_display_gpu_261.vsh")
 	}
 	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
-	if (sc.current.version != "26.3") {
+	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
 		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
+	}
+	// Velo Christmas pack: min_format / max_format are 1.21.9+; older versions get pack_format + supported_formats
+	if (sc.current.parsed < "1.21.9") {
+		val legacyFormat = if (sc.current.version == "1.21.1") "34" else "46"
+		inputs.property("veloChristmasFormat", legacyFormat)
+		filesMatching("resourcepacks/velo_christmas/pack.mcmeta") {
+			filter { line: String ->
+				when {
+					line.contains("min_format") -> "\t\t\"pack_format\": $legacyFormat, \"supported_formats\": {\"min_inclusive\": $legacyFormat, \"max_inclusive\": 999},"
+					line.contains("max_format") -> "\t\t\"_\": 0"
+					else -> line
+				}
+			}
+		}
 	}
 	// 1.21.4 reads every post chain at resource load, in its own (pre-1.21.5) format: Velo's would only log parse errors
 	// there, and the modules using them (Motion Blur, Color Grading, Skybox, Lyrics pulse) are off on 1.21.4.
@@ -372,8 +423,12 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "26.1" && sc.current.version != "26.2") {
 		exclude("assets/velo-client/shaders/core/particle_gpu_261.vsh")
 	}
-	if (sc.current.version != "26.3") {
+	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/particle_gpu_rp.vsh")
+	}
+	// GPU text (GpuTextMeshes) on 1.21.11: written against its text shaders, only its jar ships it
+	if (sc.current.version != "1.21.11") {
+		exclude("assets/velo-client/shaders/core/gpu_text_1211.vsh")
 	}
 	// GPU held items (GpuHeldMeshes): one vertex shader per renderer generation, each only in its own jar
 	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
@@ -382,7 +437,7 @@ tasks.named<ProcessResources>("processClientResources") {
 	if (sc.current.version != "26.1") {
 		exclude("assets/velo-client/shaders/core/held_item_261.vsh")
 	}
-	if (sc.current.version != "26.3") {
+	if (sc.current.parsed < "26.3") {
 		exclude("assets/velo-client/shaders/core/held_item_rp.vsh")
 	}
 	// the build stops on the mistake the excludes above are there for: a shader whose include this version doesn't have

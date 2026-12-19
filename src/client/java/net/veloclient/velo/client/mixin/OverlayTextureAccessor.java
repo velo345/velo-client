@@ -11,11 +11,18 @@ public interface OverlayTextureAccessor {
 	@Accessor("texture")
 	net.minecraft.client.texture.NativeImageBackedTexture velo$texture();
 }
-//?} else {
+//?} else if <26.4 {
 /*@Mixin(net.minecraft.client.renderer.texture.OverlayTexture.class)
 public interface OverlayTextureAccessor {
 
 	@Accessor("texture")
 	net.minecraft.client.renderer.texture.DynamicTexture velo$texture();
+}
+*///?} else {
+/*@Mixin(net.minecraft.client.renderer.texture.OverlayTexture.class)
+public interface OverlayTextureAccessor {
+
+	@Accessor("textureView")
+	com.mojang.renderpearl.api.textures.GpuTextureView velo$view();
 }
 *///?}

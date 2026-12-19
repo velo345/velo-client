@@ -64,6 +64,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private static final int WHITE = 0xFFFFFFFF;
 	private static final int TEXT_2 = 0xB8FFFFFF;
 	private static final int TEXT_3 = 0x80FFFFFF;
+	/** A module that is on but can't work (see {@link net.veloclient.velo.module.Module#blockedReason()}). */
+	private static final int BLOCKED = 0xFFF5B84A;
 	private static final int HOVER = 0x14FFFFFF;
 	private static final int CARD = 0x10FFFFFF;
 	private static final int RED = 0xFFE5373E;
@@ -1736,7 +1738,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			icon(c, pinned ? "d_pin_on" : "d_pin", px + 4f, y + 15f, 13f, pinned ? (ph ? TEXT_2 : WHITE) : ph ? WHITE : TEXT_3, a);
 		}
 		text(c, fit(m.displayName(), true, w - 28f), x + 14f, y + h - 32f, WHITE, a);
-		text(c, fit(m.description(), false, w - 28f), x + 14f, y + h - 18f, TEXT_3, a);
+		String blocked = m.blockedReason();
+		text(c, fit(blocked != null ? blocked : m.description(), false, w - 28f), x + 14f, y + h - 18f, blocked != null ? BLOCKED : TEXT_3, a);
 		hit(live, top, height, x, y, w, h, () -> go(new Page(Kind.MODULE, catOf(m), m)));
 		hit(live, top, height, px, y + 8f, 24f, 28f, () -> QuickToggles.setFavorite(m.id(), !pinned));
 		hit(live, top, height, sx - 4f, y + 8f, 38f, 28f, () -> QuickToggles.toggle(m));
@@ -2033,6 +2036,14 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		toggle(c, "mod:" + m.id(), x + w - 32f, y + 8f, modOn, a, true);
 		hit(live, top, height, x + w - 36f, y + 2f, 36f, 28f, () -> QuickToggles.toggle(m));
 		y += Math.max(44f, 24f + desc.size() * 13f) + 4f;
+		String blocked = m.blockedReason();
+		if (blocked != null) {
+			List<Text> lines = wrap(blocked, w - 8f, 3);
+			for (int i = 0; i < lines.size(); i++) {
+				text(c, lines.get(i), x + 4f, y + i * 13f, BLOCKED, a);
+			}
+			y += lines.size() * 13f + 8f;
+		}
 
 		if (m instanceof net.veloclient.velo.client.gui.window.ModuleDashboard dash) {
 			y = renderStats(c, m, dash, x, y, w, a);

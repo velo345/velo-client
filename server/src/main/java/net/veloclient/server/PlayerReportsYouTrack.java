@@ -45,6 +45,8 @@ final class PlayerReportsYouTrack {
 		int tagsVersion;
 		/** YouTrack comments starting with "@player" that already went to the reporter(s) */
 		Set<String> forwarded = new LinkedHashSet<>();
+		/** issues deleted in YouTrack (404): not asked again every 5 minutes; their reports stay as they are */
+		Set<String> gone = new LinkedHashSet<>();
 	}
 
 	private final ReportService reports;
@@ -192,6 +194,9 @@ final class PlayerReportsYouTrack {
 			}
 		}
 		for (var entry : issueReports.entrySet()) {
+			if (map.gone != null && map.gone.contains(entry.getKey())) {
+				continue;
+			}
 			try {
 				YouTrack.Status st = YouTrack.status(entry.getKey());
 				forwardQuestions(entry.getKey(), st.comments(), entry.getValue(), byId);
@@ -209,6 +214,17 @@ final class PlayerReportsYouTrack {
 					}
 				}
 			} catch (IOException | RuntimeException e) {
+				String message = String.valueOf(e.getMessage());
+				if (message.contains("-> 404") && message.contains("not found")) {
+					// deleted in YouTrack: stop asking (it was logged every 5 minutes for good)
+					if (map.gone == null) {
+						map.gone = new LinkedHashSet<>();
+					}
+					map.gone.add(entry.getKey());
+					save();
+					System.out.println("[youtrack] " + entry.getKey() + " was deleted in YouTrack - no longer pulled");
+					continue;
+				}
 				System.out.println("[youtrack] pull " + entry.getKey() + ": " + e.getMessage());
 			}
 		}
@@ -399,6 +415,16 @@ final class PlayerReportsYouTrack {
 			if (newest.minecraft() != null) {
 				fields.add(YouTrack.enumField("Minecraft", newest.minecraft()));
 			}
+			// BUG requires Platform: without it every new crash cause failed with "Platform is required" (2026-12-10)
+			String platform = null;
+			try {
+				platform = platform(reports.get(newest.id()));
+			} catch (IOException | RuntimeException e) {
+				// no platform then
+			}
+			if (platform != null) {
+				fields.add(YouTrack.enumField("Platform", platform));
+			}
 			fields.add(YouTrack.numberField("Occurrences", list.size()));
 			fields.add(YouTrack.textField("Player", String.join(", ", players).length() > 200 ? players.iterator().next() + " +" + (players.size() - 1)
 					: String.join(", ", players)));
@@ -470,10 +496,9 @@ final class PlayerReportsYouTrack {
 			if (s.minecraft() != null) {
 				fields.add(YouTrack.enumField("Minecraft", s.minecraft()));
 			}
-			String os = r.system == null ? null : r.system.getOrDefault("OS", r.system.get("System"));
-			if (os != null) {
-				String o = os.toLowerCase(java.util.Locale.ROOT);
-				fields.add(YouTrack.enumField("Platform", o.contains("win") ? "Windows" : o.contains("mac") ? "macOS" : "Linux"));
+			String platform = platform(r);
+			if (platform != null) {
+				fields.add(YouTrack.enumField("Platform", platform));
 			}
 			fields.add(YouTrack.textField("Player", nz(r.username)));
 			fields.add(YouTrack.textField("Velo Build", nz(version(s))));
@@ -523,6 +548,16 @@ final class PlayerReportsYouTrack {
 		} catch (IOException | RuntimeException e) {
 			return false;
 		}
+	}
+
+	/** Windows / macOS / Linux from the report's OS line, or null when the report has none. */
+	static String platform(ReportService.Report r) {
+		String os = r == null || r.system == null ? null : r.system.getOrDefault("OS", r.system.get("System"));
+		if (os == null || os.isBlank()) {
+			return null;
+		}
+		String o = os.toLowerCase(java.util.Locale.ROOT);
+		return o.contains("win") ? "Windows" : o.contains("mac") ? "macOS" : "Linux";
 	}
 
 	private void attachCrash(String issue, String reportId) {

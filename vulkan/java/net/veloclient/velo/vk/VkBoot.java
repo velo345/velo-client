@@ -181,7 +181,14 @@ public final class VkBoot {
 		if (reports != null) {
 			for (java.io.File report : reports) {
 				if (report.lastModified() >= sessionStart - 1000) {
-					return true;
+					try {
+						// only a crash in the renderer counts against Vulkan (VulkanState.rendererCrash)
+						if (net.veloclient.velo.client.util.VulkanState.rendererCrash(java.nio.file.Files.readString(report.toPath()))) {
+							return true;
+						}
+					} catch (java.io.IOException | RuntimeException e) {
+						return true; // unreadable: count it, like before
+					}
 				}
 			}
 		}

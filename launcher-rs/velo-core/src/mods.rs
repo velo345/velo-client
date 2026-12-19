@@ -399,7 +399,7 @@ const CLASHES: [(&str, &str); 3] = [("cull-fewer-leaves", "moreculling"), ("sarc
 const RETIRED: [(&str, &str); 2] = [("modmenu", "modmenu"), ("placeholder-api", "placeholder-api")];
 const FABRIC_API_PROJECT: &str = "P7dR8mSH";
 const PLACEHOLDER_API_PROJECT: &str = "eXts2L7r";
-const STATE_FILE: &str = "velo-performance-mods.json";
+pub(crate) const STATE_FILE: &str = "velo-performance-mods.json";
 
 fn get<'a>(table: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
@@ -439,6 +439,12 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vulkan_mod_game_version: Option<String>,
     pub vulkan_parked: Vec<String>,
+    /// Iris jars set aside for one start: installed, but with no shader pack on it only kept the game on OpenGL.
+    #[serde(default)]
+    pub iris_parked: Vec<String>,
+    /// The player switched a set-aside Iris back on by hand: it stays, whatever the shader pack.
+    #[serde(default)]
+    pub iris_kept: bool,
 }
 
 impl Default for State {
@@ -458,6 +464,8 @@ impl Default for State {
             vulkan_mod_file: None,
             vulkan_mod_game_version: None,
             vulkan_parked: Vec::new(),
+            iris_parked: Vec::new(),
+            iris_kept: false,
         }
     }
 }
@@ -518,8 +526,37 @@ pub fn install_performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &
 
 fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion) -> Result<()> {
     let mut state = read_state(env, id);
-    sync_distant_horizons(env, &mut state, mods_dir, version);
-    retire_vulkan_mod(&mut state, mods_dir);
+    let result = sync_performance_mods(env, id, &mut state, mods_dir, version);
+    // saved even when a step failed half way (a jar Windows keeps locked, say): otherwise the next start forgets what this one did
+    write_state(env, id, &state);
+    result
+}
+
+/// A jar this launcher installed that is gone (not even set aside as `.jar.disabled`) was removed by the player: it is
+/// remembered as seen, so no start - on this or another game version - puts it back.
+fn note_user_removals(state: &mut State, mods_dir: &Path) {
+    if !mods_dir.is_dir() {
+        return; // a folder that isn't there (a drive not mounted yet) says nothing about the player's choices
+    }
+    let gone: Vec<String> = state.installed.iter().filter(|(_, name)| !is_there(mods_dir, name)).map(|(slug, _)| slug.clone()).collect();
+    for slug in gone {
+        if let Some(name) = state.installed.shift_remove(&slug) {
+            log::info(format!("{name} was removed by the player - it stays removed"));
+        }
+        state.seen.insert(slug);
+    }
+}
+
+/// The jar, or the copy the Mods page set aside.
+fn is_there(mods_dir: &Path, name: &str) -> bool {
+    mods_dir.join(name).exists() || mods_dir.join(format!("{name}.disabled")).exists()
+}
+
+fn sync_performance_mods(env: &Env, id: &str, state: &mut State, mods_dir: &Path, version: &GameVersion) -> Result<()> {
+    note_user_removals(state, mods_dir);
+    sync_distant_horizons(env, state, mods_dir, version);
+    retire_vulkan_mod(state, mods_dir);
+    restore_iris(state, mods_dir);
     let (file, game) = (state.c2me_file.clone(), state.c2me_game_version.clone());
     if let Some(change) = sync_opt_in(env, id, ("c2me", "c2me-fabric", "c2me", "C2ME"), mods_dir, version, file, game) {
         (state.c2me_file, state.c2me_game_version) = change;
@@ -530,9 +567,9 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
         (state.alternate_current_file, state.alternate_current_game_version) = change;
     }
     if !state.enabled {
-        write_state(env, id, &state);
         return Ok(());
     }
+    park_unused_iris(env, id, state, mods_dir, version.id);
     if state.game_version.as_deref().is_some_and(|v| v != version.id) {
         for name in state.installed.values() {
             remove_with_disabled(mods_dir, name);
@@ -606,7 +643,6 @@ fn performance_mods(env: &Env, id: &str, mods_dir: &Path, version: &GameVersion)
             Err(e) => log::warn(format!("Skipping performance mod {slug} for {}: {e:#}", version.id)),
         }
     }
-    write_state(env, id, &state);
     Ok(())
 }
 
@@ -685,6 +721,14 @@ fn install_one(env: &Env, slug: &str, mod_id: &str, version: &GameVersion, mods_
 fn sync_distant_horizons(env: &Env, state: &mut State, mods_dir: &Path, version: &GameVersion) {
     let mut run = || -> Result<()> {
         let mut ours = state.distant_horizons_file.clone();
+        if state.distant_horizons && ours.as_deref().is_some_and(|n| !is_there(mods_dir, n)) {
+            // the player took it out of the folder: the switch follows, so nothing puts it back until it is switched on again
+            log::info("Distant Horizons was removed by the player - switched off in the profile");
+            state.distant_horizons = false;
+            state.distant_horizons_file = None;
+            state.distant_horizons_game_version = None;
+            return Ok(());
+        }
         let stale = ours.is_some() && state.distant_horizons_game_version.as_deref() != Some(version.id);
         if let Some(name) = ours.clone().filter(|_| !state.distant_horizons || stale) {
             remove_with_disabled(mods_dir, &name);
@@ -744,6 +788,86 @@ fn retire_vulkan_mod(state: &mut State, mods_dir: &Path) {
     });
 }
 
+/// Iris set aside for the last start comes back first, so every start decides afresh (a shader pack chosen since, OpenGL
+/// picked for the profile). One the player switched on again by hand meanwhile is theirs to keep: never set aside again.
+fn restore_iris(state: &mut State, mods_dir: &Path) {
+    state.iris_parked.retain(|parked| {
+        let off = mods_dir.join(format!("{parked}.disabled"));
+        let back = mods_dir.join(parked);
+        if back.exists() {
+            if !off.exists() {
+                state.iris_kept = true;
+                log::info(format!("{parked} was switched back on by hand - it stays from now on"));
+            }
+            return false;
+        }
+        if !off.exists() {
+            return false;
+        }
+        match std::fs::rename(&off, &back) {
+            Ok(()) => false,
+            Err(e) => {
+                log::warn(format!("Couldn't put {parked} back: {e}"));
+                true
+            }
+        }
+    });
+}
+
+/// Whether Iris has a shader pack switched on in this profile (config/iris.properties).
+fn iris_shaders_on(game_dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(game_dir.join("config").join("iris.properties")) else {
+        return false;
+    };
+    let value = |key: &str| {
+        text.lines().find_map(|l| l.trim().strip_prefix(key).map(|v| v.trim_start().strip_prefix('=').unwrap_or(v).trim().to_string()))
+    };
+    let pack = value("shaderPack").unwrap_or_default();
+    !pack.is_empty() && !value("enableShaders").is_some_and(|v| v.eq_ignore_ascii_case("false"))
+}
+
+/// Iris without a shader pack draws nothing of its own, yet it needs OpenGL - it was what kept most players off Velo's
+/// Vulkan renderer on 1.21.11 (1.6.3 perf reports, Dec 2026: 17 of 85 installs, none with a pack on; Vulkan there runs
+/// about +50 % FPS on comparable PCs). For one start
+/// it is set aside instead, when nothing else needs OpenGL and no other mod needs Iris. Picking OpenGL for the profile
+/// (to choose a shader pack) brings it back; once a pack is on it always stays.
+fn park_unused_iris(env: &Env, id: &str, state: &mut State, mods_dir: &Path, mc: &str) {
+    if state.iris_kept || !crate::graphics::own_vulkan_wanted(env, id, mc) || iris_shaders_on(&env.instance_dir(id)) {
+        return;
+    }
+    let iris: Vec<_> = modinfo::scan(mods_dir).iter().filter(|m| m.enabled && m.id.as_deref() == Some("iris")).cloned().collect();
+    if iris.is_empty() {
+        return;
+    }
+    if let Some(other) = crate::graphics::other_opengl_mod(env, id, "iris") {
+        log::info(format!("Iris stays: {other} keeps this start on OpenGL anyway"));
+        return;
+    }
+    for m in &iris {
+        let Some(name) = m.file.file_name().map(|f| f.to_string_lossy().to_string()) else {
+            continue;
+        };
+        if modinfo::someone_depends(mods_dir, "iris", &name) {
+            log::info("Iris stays: another mod needs it".to_string());
+            return;
+        }
+    }
+    for m in iris {
+        let Some(name) = m.file.file_name().map(|f| f.to_string_lossy().to_string()) else {
+            continue;
+        };
+        let off = mods_dir.join(format!("{name}.disabled"));
+        let _ = std::fs::remove_file(&off);
+        match std::fs::rename(&m.file, &off) {
+            Ok(()) => {
+                log::info(format!("Set {name} aside for this start: no shader pack is on, and it would keep the game off Vulkan"));
+                state.iris_parked.push(name);
+            }
+            Err(e) => log::warn(format!("Couldn't set {name} aside: {e}")),
+        }
+    }
+}
+
 /// The VulkanMod jar this launcher installed into the profile (still there until its next start), if any.
 pub fn launcher_vulkan_mod(env: &Env, id: &str) -> Option<String> {
     read_state(env, id).vulkan_mod_file
@@ -764,12 +888,19 @@ fn sync_opt_in(
     let mut changed = None;
     let mut run = || -> Result<()> {
         let flags = env.instance_dir(id).join("config").join("velo-client").join("experimental-mods.properties");
-        let wanted = std::fs::read_to_string(flags).is_ok_and(|text| {
+        let wanted = std::fs::read_to_string(&flags).is_ok_and(|text| {
             text.lines()
                 .filter_map(|l| l.split_once('='))
                 .any(|(k, v)| k.trim() == key && v.trim().eq_ignore_ascii_case("true"))
         });
         let mut ours = file.clone();
+        if wanted && ours.as_deref().is_some_and(|n| !is_there(mods_dir, n)) {
+            // the player (or the Doctor) took it out of the folder: the in-game switch follows, nothing puts it back until it is on again
+            log::info(format!("{label} was removed from the mods folder - switched off"));
+            set_flag(&flags, key, false);
+            changed = Some((None, None));
+            return Ok(());
+        }
         let stale = ours.is_some() && game_version.as_deref() != Some(version.id);
         if let Some(name) = ours.clone().filter(|_| !wanted || stale) {
             remove_with_disabled(mods_dir, &name);
@@ -796,6 +927,30 @@ fn sync_opt_in(
         log::warn(format!("Couldn't set up {label} - launching without changes: {e:#}"));
     }
     changed
+}
+
+/// `key=value` in a properties file, the other lines untouched.
+fn set_flag(file: &Path, key: &str, on: bool) {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let line = format!("{key}={on}");
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
+                found = true;
+                line.clone()
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !found {
+        lines.push(line);
+    }
+    if let Err(e) = std::fs::write(file, lines.join("\n") + "\n") {
+        log::warn(format!("Couldn't save {}: {e}", file.display()));
+    }
 }
 
 fn write_default_config(env: &Env, slug: &str, game_dir: &Path) {
@@ -831,6 +986,37 @@ mod tests {
         dir
     }
 
+    #[test]
+    fn iris_counts_as_on_only_with_a_pack() {
+        let game = scratch("iris-props");
+        assert!(!iris_shaders_on(&game), "no config: no pack");
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        let props = game.join("config").join("iris.properties");
+        std::fs::write(&props, "#Iris\nenableShaders=true\nshaderPack=\n").unwrap();
+        assert!(!iris_shaders_on(&game), "enabled but no pack chosen");
+        std::fs::write(&props, "enableShaders=true\nshaderPack=ComplementaryReimagined_r5.5.zip\n").unwrap();
+        assert!(iris_shaders_on(&game));
+        std::fs::write(&props, "shaderPack = BSL.zip\nenableShaders=false\n").unwrap();
+        assert!(!iris_shaders_on(&game), "a pack, but shaders switched off");
+        let _ = std::fs::remove_dir_all(game);
+    }
+
+    #[test]
+    fn set_aside_iris_comes_back_and_a_hand_enabled_one_stays() {
+        let mods = scratch("iris-park");
+        std::fs::write(mods.join("iris-fabric-1.10.4+mc1.21.11.jar.disabled"), b"x").unwrap();
+        let mut state = State { iris_parked: vec!["iris-fabric-1.10.4+mc1.21.11.jar".into()], ..State::default() };
+        restore_iris(&mut state, &mods);
+        assert!(mods.join("iris-fabric-1.10.4+mc1.21.11.jar").exists());
+        assert!(state.iris_parked.is_empty() && !state.iris_kept);
+        // set aside again, then the player switched it on in the Mods page: the jar is back without us
+        state.iris_parked.push("iris-fabric-1.10.4+mc1.21.11.jar".into());
+        restore_iris(&mut state, &mods);
+        assert!(state.iris_kept, "switched on by hand: never set aside again");
+        let _ = std::fs::remove_dir_all(mods);
+    }
+
+
     /// A 1.21.11 profile the 1.6.2 launcher switched to VulkanMod: only its own jar goes, exactly what it set aside comes back.
     #[test]
     fn retire_vulkan_mod_undoes_only_ours() {
@@ -858,5 +1044,47 @@ mod tests {
         retire_vulkan_mod(&mut state, &mods);
         assert_eq!(std::fs::read_dir(&mods).unwrap().count(), 5);
         let _ = std::fs::remove_dir_all(mods);
+    }
+
+    fn state_in(env: &Env, id: &str) -> State {
+        read_state(env, id)
+    }
+
+    #[test]
+    fn a_jar_the_player_removed_is_remembered_and_never_comes_back() {
+        let mods = scratch("removed");
+        std::fs::write(mods.join("sodium.jar"), b"x").unwrap();
+        std::fs::write(mods.join("lithium.jar.disabled"), b"x").unwrap();
+        let mut state = State::default();
+        for (slug, file) in [("sodium", "sodium.jar"), ("lithium", "lithium.jar"), ("krypton", "krypton.jar"), ("ferrite-core", "ferrite.jar")] {
+            state.installed.insert(slug.into(), file.into());
+        }
+        note_user_removals(&mut state, &mods);
+        assert!(state.installed.contains_key("sodium"), "still there");
+        assert!(state.installed.contains_key("lithium"), "only set aside on the Mods page");
+        assert!(!state.installed.contains_key("krypton") && state.seen.contains("krypton"), "removed: remembered");
+        assert!(state.seen.contains("ferrite-core"));
+        // a version switch clears what is installed, but not what was removed
+        state.installed.clear();
+        assert!(state.seen.contains("krypton"));
+        // a folder that isn't there says nothing
+        let mut other = State::default();
+        other.installed.insert("sodium".into(), "sodium.jar".into());
+        note_user_removals(&mut other, &mods.join("missing"));
+        assert!(other.installed.contains_key("sodium") && other.seen.is_empty());
+        let _ = std::fs::remove_dir_all(mods);
+    }
+
+    #[test]
+    fn the_flag_file_keeps_its_other_lines() {
+        let dir = scratch("flags");
+        let file = dir.join("experimental-mods.properties");
+        std::fs::write(&file, "#comment\nc2me=true\nalternate-current=true\n").unwrap();
+        set_flag(&file, "c2me", false);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "#comment\nc2me=false\nalternate-current=true\n");
+        set_flag(&file, "other", true);
+        assert!(std::fs::read_to_string(&file).unwrap().ends_with("other=true\n"));
+        let _ = state_in; // keeps the helper used on platforms without Env tests
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

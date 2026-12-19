@@ -60,7 +60,7 @@ public abstract class TabListCacheMixin {
 		net.veloclient.velo.client.util.TabListCache.storeEntries(cir.getReturnValue());
 	}
 
-	@WrapOperation(method = "extractRenderState", require = 0, at = @At(value = "INVOKE",
+	@WrapOperation(method = {"extractRenderState", "extractContents"}, require = 0, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/Font;width(Lnet/minecraft/network/chat/FormattedText;)I"))
 	private int velo$cachedWidth(net.minecraft.client.gui.Font font, net.minecraft.network.chat.FormattedText text, Operation<Integer> original) {
 		int known = net.veloclient.velo.client.util.TabListCache.width(text);

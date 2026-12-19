@@ -14,7 +14,7 @@ const fn v(ordinal: usize, id: &'static str, fabric_loader: &'static str, fabric
     GameVersion { ordinal, id, fabric_loader, fabric_api, ornithe }
 }
 
-pub const ALL: [GameVersion; 9] = [
+pub const ALL: [GameVersion; 10] = [
     v(0, "1.8.9", "0.20.1", "0.23.1", true),
     v(1, "1.9.4", "0.20.1", "0.23.1", true),
     v(2, "1.21.1", "0.19.5", "0.116.17+1.21.1", false),
@@ -24,6 +24,7 @@ pub const ALL: [GameVersion; 9] = [
     v(6, "26.1", "0.19.5", "0.145.1+26.1", false),
     v(7, "26.2", "0.19.5", "0.161.0+26.2", false),
     v(8, "26.3", "0.19.5", "0.165.2+26.3", false),
+    v(9, "26.4", "0.20.1", "0.169.3+26.4", false),
 ];
 
 pub const ORDINAL_1_21_11: usize = 5;

@@ -49,7 +49,7 @@ public abstract class SpriteTintMixin {
 		}
 	}
 }
-//?} else if >=26.3 {
+//?} else if >=26.3 && <26.4 {
 /*@Mixin(net.minecraft.client.gui.GuiGraphicsExtractor.class)
 public abstract class SpriteTintMixin {
 
@@ -70,6 +70,39 @@ public abstract class SpriteTintMixin {
 	@Inject(method = "blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V",
 			at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$tintPart(com.mojang.blaze3d.pipeline.RenderPipeline pipeline, net.minecraft.resources.Identifier sprite,
+			int textureWidth, int textureHeight, int u, int v, int x, int y, int width, int height, int color, CallbackInfo ci) {
+		if (color != -1) {
+			return;
+		}
+		int tint = SpriteTints.tintFor(sprite.getNamespace(), sprite.getPath());
+		if (tint != 0 && tint != -1) {
+			ci.cancel();
+			((net.minecraft.client.gui.GuiGraphicsExtractor) (Object) this).blitSprite(pipeline, sprite, textureWidth, textureHeight, u, v, x, y,
+					width, height, tint);
+		}
+	}
+}
+*///?} else if >=26.4 {
+/*@Mixin(net.minecraft.client.gui.GuiGraphicsExtractor.class)
+public abstract class SpriteTintMixin {
+
+	@Inject(method = "blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",
+			at = @At("HEAD"), cancellable = true, require = 0)
+	private void velo$tint(net.minecraft.client.gui.GuiPipeline pipeline, net.minecraft.resources.Identifier sprite,
+			int x, int y, int width, int height, int color, CallbackInfo ci) {
+		if (color != -1) {
+			return;
+		}
+		int tint = SpriteTints.tintFor(sprite.getNamespace(), sprite.getPath());
+		if (tint != 0 && tint != -1) {
+			ci.cancel();
+			((net.minecraft.client.gui.GuiGraphicsExtractor) (Object) this).blitSprite(pipeline, sprite, x, y, width, height, tint);
+		}
+	}
+
+	@Inject(method = "blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V",
+			at = @At("HEAD"), cancellable = true, require = 0)
+	private void velo$tintPart(net.minecraft.client.gui.GuiPipeline pipeline, net.minecraft.resources.Identifier sprite,
 			int textureWidth, int textureHeight, int u, int v, int x, int y, int width, int height, int color, CallbackInfo ci) {
 		if (color != -1) {
 			return;

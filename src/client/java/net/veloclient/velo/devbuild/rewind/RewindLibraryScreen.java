@@ -394,7 +394,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.veloclient.velo.client.gui.title.MenuKit;
@@ -666,7 +665,7 @@ public final class RewindLibraryScreen extends Screen {
 					try {
 						NativeImage image = NativeImage.read(png);
 						Identifier key = Identifier.fromNamespaceAndPath("velo-client", "rewind/thumb_" + Integer.toHexString(file.toString().hashCode()));
-						Minecraft.getInstance().getTextureManager().register(key, new DynamicTexture(() -> "rewind thumb", image));
+						Minecraft.getInstance().getTextureManager().register(key, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "rewind thumb", image));
 						thumbs.put(file, key);
 					} catch (Exception ignored) {
 					}
