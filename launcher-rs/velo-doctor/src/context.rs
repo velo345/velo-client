@@ -39,7 +39,8 @@ pub struct Context {
     /// Asked each time: free memory changes.
     pub machine: Arc<dyn Fn() -> Machine + Send + Sync>,
     pub modrinth: Arc<dyn Modrinth>,
-    /// The signed-in launcher sets this to hand out its session token; without one nothing is ever sent.
+    /// The Velo server and the signed-in launcher's session token (from `velo_core::services`); without one nothing
+    /// is ever sent.
     pub server: Arc<dyn Fn() -> Server + Send + Sync>,
     pub(crate) clashes: Arc<Mutex<HashMap<String, Vec<Fix>>>>,
     pub(crate) rules: Arc<Mutex<RuleCache>>,
@@ -52,7 +53,11 @@ impl Context {
             env,
             machine: Arc::new(memory::machine),
             modrinth: Arc::new(Live),
-            server: Arc::new(move || Server { base_url: base_url(&for_server), session_token: None }),
+            // the token used to be left None here, so no learned fix ever reached the server from the native launcher
+            server: Arc::new(move || Server {
+                base_url: base_url(&for_server),
+                session_token: velo_core::services::get().session_token(),
+            }),
             clashes: Default::default(),
             rules: Default::default(),
         }

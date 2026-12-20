@@ -887,6 +887,18 @@ fn game_files(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
             Vec::new(),
         ));
     }
+    // VulkanMod tells Fabric it brings its own block renderer, so Fabric's own one (Indigo) stays off; when VulkanMod's
+    // never shows up, the first block model drawn crashes (BUG-229). Turning VulkanMod off brings Indigo back.
+    if trace.contains("Attempted to retrieve active rendering plug-in") {
+        if let Some(vulkan) = snapshot.enabled_by_id("vulkanmod") {
+            issues.push(crash_issue(
+                "vulkanmod-renderer",
+                "VulkanMod's renderer didn't start",
+                "VulkanMod switches Fabric's block renderer off and brings its own, but its own one never started - the game crashed drawing the first block. Turn VulkanMod off to play - Velo doesn't need it.",
+                vec![Fix::new("Turn VulkanMod off", None, vec![Action::Disable { file: vulkan.file.clone(), name: vulkan.display_name() }])],
+            ));
+        }
+    }
     // Vanilla code dying on a null particle: a particle mod returned none.
     if trace.contains("Ticking Particle") || text.contains("Description: Ticking Particle") {
         let mut off = Vec::new();

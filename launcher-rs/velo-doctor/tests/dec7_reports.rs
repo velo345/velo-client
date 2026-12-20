@@ -204,3 +204,24 @@ Caused by: java.nio.file.AccessDeniedException: C:\Users\a\AppData\Roaming\VeloC
     assert!(issue.title.contains("locked"), "{}", issue.title);
     assert!(!d.issues.iter().any(|i| i.id == "essential-files"), "not a missing file");
 }
+
+/// BUG-229: VulkanMod (added by hand) switched Indigo off and its own renderer never registered.
+#[test]
+fn vulkanmod_without_its_renderer_turns_it_off() {
+    let (ctx, instance) = setup("vulkanmod-renderer", "1.21.11", &[("VulkanMod-0.6.8+1.21.11.jar", "vulkanmod", "VulkanMod")]);
+    let crash = r#"---- Minecraft Crash Report ----
+Description: Unexpected error
+
+java.lang.UnsupportedOperationException: Attempted to retrieve active rendering plug-in before one was registered.
+	at knot//net.fabricmc.fabric.impl.renderer.RendererManager.getRenderer(RendererManager.java:29)
+	at knot//net.fabricmc.fabric.api.renderer.v1.Renderer.get(Renderer.java:72)
+	at knot//net.fabricmc.fabric.api.renderer.v1.render.FabricBlockModelRenderer.render(FabricBlockModelRenderer.java:99)
+	at knot//net.minecraft.class_11681.handler$znf000$fabric-renderer-api-v1$onReturnRender(class_11681.java:591)
+	at knot//net.minecraft.class_11681.method_72998(class_11681.java:50)
+	at knot//net.minecraft.class_310.method_1514(class_310.java:966)
+	at knot//net.minecraft.client.main.Main.main(Main.java:250)
+"#;
+    let d = after_crash(&ctx, &instance, Some(crash), None, 1).unwrap();
+    let issue = d.issues.iter().find(|i| i.id == "vulkanmod-renderer").expect("vulkanmod-renderer");
+    assert!(issue.fixes.iter().any(|f| f.label.contains("VulkanMod")), "{:?}", issue.fixes.iter().map(|f| &f.label).collect::<Vec<_>>());
+}
