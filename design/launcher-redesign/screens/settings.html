@@ -1,0 +1,209 @@
+<section class="screen" id="s-settings" data-title="Settings">
+<template class="bar"><label class="in" id="settings-find" style="width:300px"><i data-i="search" style="display:contents"></i><input placeholder="Search settings" aria-label="Search settings" spellcheck="false"></label><span class="sp"></span><button class="btn g s" id="settings-reset">Reset all</button></template>
+<style>
+#s-settings .wrap{display:grid;grid-template-columns:168px 1fr;gap:0 38px;align-items:start}
+#s-settings .toc{position:sticky;top:0;margin-left:-12px;width:180px}
+#s-settings .toc button{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;height:38px;padding:0 12px;font-size:14px;font-weight:500;color:var(--mute);border-radius:var(--r);transition:color .15s,opacity .15s}
+#s-settings .toc button:hover,#s-settings .toc button.on{color:var(--text)}#s-settings .toc button:disabled{opacity:.4;pointer-events:none}
+#s-settings .toc span{font-size:12.5px;color:var(--mute)}
+#s-settings .toc i{position:absolute;left:0;right:0;top:0;height:38px;border-radius:var(--r);background:var(--s2);transition:transform .34s var(--ease),opacity .15s}
+#s-settings .sec{padding-bottom:40px}#s-settings .sec:last-of-type{padding-bottom:0}
+#s-settings .hd{display:flex;align-items:center;justify-content:space-between;height:38px;margin-bottom:4px}#s-settings .hd h2{font-size:20px}
+#s-settings [hidden]{display:none!important}
+#s-settings .row{display:flex;align-items:center;gap:10px;min-height:62px;padding:10px 0;border-bottom:1px solid var(--line)}#s-settings .sec .row:last-child{border-bottom:0}
+#s-settings .tx{flex:1;min-width:0}#s-settings .tx b{display:block;font-weight:500;font-size:14px;line-height:20px}#s-settings .tx p{font-size:12.5px;line-height:18px;color:var(--mute)}#s-settings .tx p.ok{color:var(--green)}#s-settings .tx p.warn{color:var(--amber)}
+#s-settings .row.sw .tx{cursor:pointer}
+#s-settings mark{background:var(--red);color:var(--on,#fff);border-radius:2px}
+#s-settings .rs{width:30px;height:30px;opacity:0;visibility:hidden;transform:rotate(90deg);transition:opacity .2s,transform .3s var(--ease),visibility .2s,background .15s}#s-settings .rs svg{width:15px;height:15px}
+#s-settings .ch .rs{opacity:1;visibility:visible;transform:none}
+#s-settings .ct{display:flex;align-items:center;gap:12px;flex:none}
+#s-settings .ct .btn{min-width:148px}
+#s-settings .pick{width:228px;justify-content:space-between;font-weight:500;background:var(--s1)}#s-settings .pick:hover{background:var(--s2)}#s-settings .pick svg{color:var(--mute)}
+#s-settings .key{width:148px;background:var(--s1)}#s-settings .key.cap{background:var(--red);color:var(--on,#fff)}
+#s-settings .sl{position:relative;width:228px}#s-settings .sl input{display:block}#s-settings .vl{width:44px;text-align:right;font-weight:600}
+#s-settings .rec{position:absolute;top:21px;transform:translateX(-50%);font-size:11.5px;line-height:16px;color:var(--mute);padding-top:5px}#s-settings .rec:before{content:"";position:absolute;left:50%;top:-1px;width:2px;height:6px;margin-left:-1px;background:var(--mute)}#s-settings .rec:hover{color:var(--text)}
+#s-settings .row.mem{min-height:82px}#s-settings .mem .sl{margin-bottom:8px}#s-settings .mem .vl{margin-bottom:8px}
+#s-settings .seg i{border-radius:calc(var(--r) - 2px)}
+/* look */
+#s-settings .hero{display:grid;grid-template-columns:528px 1fr;gap:18px;padding:4px 0 18px;border-bottom:1px solid var(--line)}
+#s-settings .ths{display:grid;grid-template-rows:repeat(5,1fr);gap:10px}
+#s-settings .th{display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:var(--r);font-weight:600;font-size:14px;box-shadow:0 0 0 1px var(--line);transition:transform .15s var(--ease)}#s-settings .th:hover{transform:translateX(-3px)}#s-settings .th.on{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--red)}
+#s-settings .th span{margin-left:auto;display:flex;gap:4px}#s-settings .th span i{width:18px;height:18px;border-radius:min(var(--r),9px)}
+#s-settings .mini{position:relative;height:330px;border-radius:var(--r2);overflow:hidden;background:var(--ground);box-shadow:0 0 0 1px var(--line2);user-select:none}
+#s-settings .ms{position:absolute;left:0;top:0;bottom:0;width:108px;background:var(--side);padding:12px 8px;font-size:11px;font-weight:500;color:var(--mute);z-index:2}
+#s-settings .ml{display:flex;align-items:center;gap:6px;height:18px;padding:0 7px;margin-bottom:12px;font:800 13px var(--fd);color:var(--text)}#s-settings .ml img{width:16px}
+#s-settings .mn{position:relative}#s-settings .mn div{position:relative;height:25px;line-height:25px;padding:0 8px;transition:color .2s}#s-settings .mn div.on{color:var(--on,#fff)}
+#s-settings .mn i{position:absolute;left:0;right:0;top:0;height:25px;border-radius:var(--r);background:var(--red);transition:transform .4s var(--ease)}
+#s-settings .ma{position:absolute;left:8px;right:8px;bottom:11px;display:flex;align-items:center;gap:7px;padding:0 5px;color:var(--text)}#s-settings .ma img{width:18px;height:18px;border-radius:min(var(--r),5px)}
+#s-settings .mw{position:absolute;left:108px;right:0;top:0;bottom:0}#s-settings .mw canvas{position:absolute;inset:0;width:100%;height:100%}
+#s-settings .mp{position:absolute;left:118px;top:76px;width:110px;height:160px}#s-settings .mf{position:absolute;left:138px;top:220px;width:70px;height:5px;background:#0008}
+#s-settings .mt{position:absolute;left:16px;bottom:15px;width:146px}#s-settings .mt b{display:block;font:800 21px/1.1 var(--fd);margin-bottom:9px;color:#fff}
+#s-settings .mb{height:32px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--r);background:var(--red);color:var(--on,#fff);font:800 12px var(--fd)}#s-settings .mb svg{width:9px;height:9px;fill:currentColor}
+#s-settings .mr{position:absolute;right:12px;top:36px;width:138px;background:var(--s1);border-radius:var(--r2);padding:10px;font-size:10.5px}#s-settings .mr>b{display:block;font-weight:600;font-size:11px;margin-bottom:5px}
+#s-settings .mr div{display:flex;align-items:center;gap:6px;height:28px}#s-settings .mr img{width:17px;height:17px;border-radius:min(var(--r),4px)}#s-settings .mr em{margin-left:auto;font-style:normal;font-weight:600;font-size:9.5px;line-height:18px;padding:0 6px;border-radius:min(var(--r),9px);background:var(--s3)}#s-settings .mr div:nth-child(2) em{background:var(--red);color:var(--on,#fff)}
+#s-settings .mc{position:absolute;right:12px;top:11px;display:flex;gap:9px;color:#fff}#s-settings .mc svg{width:11px;height:11px}
+#s-settings .sws{display:flex;gap:12px;align-items:center}#s-settings .sws button,#s-settings .own{width:26px;height:26px;border-radius:min(var(--r),13px);display:grid;place-items:center;transition:transform .15s var(--ease)}#s-settings .sws button:hover{transform:scale(1.12)}#s-settings .sws .on{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--text)}
+#s-settings .own{position:relative;background:var(--s2);color:var(--mute)}#s-settings .own:hover{color:var(--text)}#s-settings .own svg{width:14px;height:14px}#s-settings .own input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}#s-settings .own:focus-within{outline:2px solid var(--text);outline-offset:2px}
+#s-settings .wds{display:flex;gap:10px}#s-settings .wds button{width:68px;height:42px;border-radius:var(--r);overflow:hidden}#s-settings .wds canvas{width:100%;height:100%;display:block}#s-settings .wds .on{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--red)}
+/* live rows */
+#s-settings .mtr{display:flex;gap:3px}#s-settings .mtr i{width:4px;height:18px;border-radius:1px;background:var(--s3)}#s-settings .mtr i.l{background:var(--green)}#s-settings .mtr i.h{background:var(--amber)}
+#s-settings .pg{position:relative;overflow:hidden}#s-settings .pg>i{position:absolute;inset:0;background:var(--s3);transform-origin:0 0;transform:scaleX(0)}#s-settings .pg>span{position:relative}
+#s-settings .code{font-weight:600;font-size:20px;letter-spacing:.08em;user-select:all}
+#s-settings .hdp{width:36px;height:36px;border-radius:min(var(--r),8px)}
+#s-settings .none{padding:120px 0;text-align:center}#s-settings .none h2{margin-bottom:14px;font-size:20px}
+/* the look applies to the whole launcher */
+html.velo-accent .btn.p:hover,html.velo-accent .play:not(.run):hover{background:var(--hot)}
+html.velo-ink .btn.p,html.velo-ink .play:not(.run),html.velo-ink #nav button.on,html.velo-ink #nav .on b{color:#15171c}html.velo-ink .play:not(.run) svg{fill:#15171c}html.velo-ink .tg.on:after{background:#15171c}
+html.velo-calm .vp *{animation-play-state:paused!important}html.velo-still *{transition:none!important;animation-play-state:paused!important}
+html.velo-wipe::view-transition{pointer-events:none}html.velo-wipe::view-transition-old(root),html.velo-wipe::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.settings-ck{display:flex;align-items:center;gap:12px;height:50px;border-bottom:1px solid var(--line)}.settings-ck:last-child{border:0}.settings-ck b{font-weight:500;font-size:14px}.settings-ck .st{width:18px;height:18px;display:grid;place-items:center}.settings-ck .st u{width:8px;height:2px;background:var(--dim)}.settings-ck .res{margin-left:auto;color:var(--mute)}
+.settings-ta{display:block;width:100%;height:120px;resize:none;background:var(--s2);border-radius:var(--r);padding:10px 12px;margin:12px 0}.settings-ta::placeholder{color:var(--mute)}.settings-ta:focus{box-shadow:0 0 0 1.5px var(--line2)}
+</style>
+<div class="wrap"><nav class="toc" aria-label="Settings sections"></nav><div class="body"></div></div>
+<script>Velo.screen('settings',{init(r){
+const {$,$$,icon,anim,toast,menu,modal,data,state}=Velo,H=document.documentElement,self=this,esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`);
+const THEMES={velo:{n:'Velo dark',c:['#121013','#0c0b0d','#1a181b','#232024','#2e2a30','#2a272c','#3b363d','#f5f1f0','#a59ea3','#77707a','#ee243e','#c60f2a']},
+midnight:{n:'Midnight',c:['#0d1220','#090d18','#141b2b','#1d2639','#2a354c','#222c40','#35425c','#eef1ff','#9aa4bf','#6a7592','#4f7dff','#3b5bdb']},
+emerald:{n:'Emerald',c:['#0b1611','#07110d','#12201a','#1a2c24','#263d32','#1d2f27','#30483d','#e8fff4','#94aaa0','#667c71','#22c17a','#16a066']},
+mono:{n:'Monochrome',c:['#111111','#0b0b0b','#191919','#232323','#303030','#282828','#3a3a3a','#f5f5f5','#a3a3a3','#757575','#e6e6e6','#bdbdbd']},
+sunset:{n:'Sunset',c:['#170f0c','#120b09','#211714','#2d201b','#3e2c25','#30221d','#4a362e','#fff3ec','#b3a098','#84716a','#ff7a3d','#e85d2a']}};
+const VARS=['ground','side','s1','s2','s3','line','line2','text','mute','dim','red','red2'];
+const ACC=[['Velo red','#ee243e'],['Orange','#ff7a3d'],['Green','#22c17a'],['Cyan','#22b8cf'],['Blue','#4f7dff'],['Violet','#8b5cf6'],['Pink','#e8469b'],['White','#e6e6e6']];
+const WN={crimson:'Crimson',night:'Night',verdant:'Verdant',end:'End',ember:'Ember',frost:'Frost'},own={};data.profiles.forEach(p=>own[p.id]=p.world);
+const rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),mix=(h,t,q)=>'#'+rgb(h).map(v=>Math.round(v+(t-v)*q).toString(16).padStart(2,'0')).join('');
+const lum=h=>rgb(h).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+/* ---- the settings themselves: [id,label,help,control,default,search words] ---- */
+const tg={t:'tg'},pick=(...o)=>({t:'pick',o}),sg=(...o)=>({t:'seg',o}),btn=(b,run)=>({t:'btn',b,run}),key={t:'key'};
+const SECS=[['general','General',[
+ ['version','Velo 1.6.3','Installed on this PC',btn('Check for updates',check),,'version update'],
+ ['autoupdate','Automatic updates','Downloads in the background, you just restart',tg,true],
+ ['minimize','Minimize when the game starts','Frees the launcher\'s memory while you play',tg,true],
+ ['close','When I close the window','',pick('Quit Velo','Keep running in the tray'),'Quit Velo','exit quit tray behaviour'],
+ ['language','Language','Changes after a restart',pick('English','Deutsch','Español','Français','Polski'),'English']]],
+['look','Look',[
+ ['theme','','',{t:'theme'},'velo','theme colours preview midnight emerald monochrome sunset velo dark'],
+ ['accent','Accent colour','Buttons and whatever is selected',{t:'accent'},null,'color theme'],
+ ['world','World background','',{t:'world'},()=>own[state.profile.id],'scene backdrop '+Object.values(WN).join(' ')],
+ ['round','Corner roundness','',{t:'range',min:0,max:16,f:v=>v+' px'},8,'radius square'],
+ ['motion','Animation','How much the launcher moves',sg('Off','Less','Full'),'Full','motion reduced']]],
+['performance','Performance',[
+ ['memory','Memory','',{t:'range',min:2,max:16,f:v=>v+' GB',rec:6},6,'ram'],
+ ['api','Graphics API','Vulkan is faster on most PCs, OpenGL is for Iris shaders',sg('Vulkan','OpenGL'),'Vulkan','renderer'],
+ ['boost','Game priority boost','Steadier frames next to other programs, Windows only',tg,false],
+ ['instant','Instant Play','Keeps your last profile ready, uses about 1.5 GB of memory',tg,false,'ram start fast'],
+ ['perf','Performance mode','For weaker PCs: 30 frames a second, simpler wings and auras',tg,false,'fps slow'],
+ ['gc','Garbage collector','Automatic picks the best one for each launch',pick('Automatic','G1 (balanced)','ZGC (low pauses)'),'Automatic','java'],
+ ['guard','Stop a game before the PC freezes','Closes the newest game when memory runs out',tg,true,'memory guard ram']]],
+['game','Game',[
+ ['menukey','Open Velo menu','Takes effect the next time the game starts',key,'Right Shift','key keybind controls'],
+ ['music','Title screen music','A calm Velo track instead of Minecraft\'s',tg,true,'sound'],
+ ['guide','First-start guide','New profiles walk you through the main settings once',tg,true],
+ ['ai','Allow AI launches','AI agents may start their own copy of the game, at your own risk',tg,false,'agent api']]],
+['voice','Voice and sound',[
+ ['input','Input device','',pick('System default','Headset microphone','Webcam microphone'),'System default','microphone mic'],
+ ['output','Output device','',pick('System default','Headset','Speakers'),'System default','headphones'],
+ ['talk','Talk mode','',sg('Voice activity','Push to talk'),'Push to talk'],
+ ['ptt','Push to talk key','Hold it to speak',key,'V','keybind'],
+ ['mic','Microphone test','Nothing is sent to anyone',{t:'mic'},,'level input'],
+ ['noise','Noise suppression','Takes fans and hiss out of your microphone',tg,true],
+ ['sounds','Interface sounds','Quiet clicks here and in the Velo menus',tg,true],
+ ['volume','Interface volume','',{t:'range',min:0,max:100,f:v=>v+'%'},60,'sound ui loud']]],
+['account','Account',[
+ ['ms','Velo2k','Signed in with Microsoft',btn('Sign out',sign),,'account microsoft login'],
+ ['web','Website sign-in','A code to buy on velo-client.com with this account',btn('Get a code',code),,'login store']]],
+['help','Files and help',[
+ ['fdata','Launcher data','Profiles, cloaks and settings',btn('Open folder',()=>toast('Opening the launcher data folder')),,'files folder'],
+ ['flogs','Launcher logs','Attach these when you report a launcher bug',btn('Open folder',()=>toast('Opening the logs folder')),,'files folder'],
+ ['repair','Repair Velo','Reinstalls the mod and launcher, your worlds and mods stay',btn('Repair',repair),,'fix broken reinstall'],
+ ['check','System check','Memory, swap, disk space and other games',btn('Run check',syscheck),,'freeze crash'],
+ ['crash','Automatic crash reports','Sends the crash report, game log and mod list to the Velo team',tg,false,'privacy'],
+ ['bug','Report a bug','',btn('Write a report',report),,'help support problem']]]];
+const V={},R={},secs={},toc=$('.toc',r),body=$('.body',r);let q='',slot=null,spyLock=false,keep=0,still,live,fig,mi=0;
+const defOf=x=>typeof x.d==='function'?x.d():x.d,changed=x=>x.d!==undefined&&V[x.id]!==defOf(x);
+/* ---- build ---- */
+toc.innerHTML='<i></i>'+SECS.map(s=>`<button data-s="${s[0]}">${s[1]}<span class="num"></span></button>`).join('');
+SECS.forEach(([sid,name,rows])=>{const s=document.createElement('section');s.className='sec';s.innerHTML=`<div class="hd"><h2></h2></div>`;s.dataset.in='';secs[sid]={el:s,name,rows:[]};
+ rows.forEach(([id,label,help,c,d,kw=''])=>{const e=document.createElement('div'),x=R[id]={id,label,help,c,d,sid,kw,el:e};V[id]=defOf(x);secs[sid].rows.push(x);
+  if(c.t==='theme'){e.className='hero';hero(x)}else{e.className='row'+(c.t==='tg'?' sw':'')+(c.rec?' mem':'');e.innerHTML=`<div class="tx"><b></b><p></p></div>${d===undefined?'':`<button class="ib rs" title="Reset to default" aria-label="Reset ${label}">${icon('refresh')}</button>`}<div class="ct"></div>`;x.ct=$('.ct',e);ctl(x)}
+  s.append(e)});body.append(s)});
+const none=document.createElement('div');none.className='none';none.hidden=true;none.innerHTML='<h2></h2><button class="btn">Clear search</button>';body.append(none);
+const lr=document.createElement('button');lr.className='btn g s';lr.textContent='Reset look';$('.hd',secs.look.el).append(lr);lr.onclick=e=>wipe(e,()=>resetMany(secs.look.rows,'Look reset'));
+$('.btn',none).onclick=()=>{const i=$('#settings-find input');i.value='';filter('');i.focus()};
+/* ---- controls ---- */
+function ctl(x){const c=x.c,ct=x.ct;
+ if(c.t==='tg'){ct.innerHTML=`<button class="tg" role="switch" aria-label="${x.label}"></button>`;const b=ct.firstChild;b.addEventListener('change',e=>{e.stopPropagation();set(x.id,e.detail)});$('.tx',x.el).onclick=()=>b.click();x.sync=v=>{b.classList.toggle('on',v);b.setAttribute('aria-checked',v)}}
+ if(c.t==='pick'){ct.innerHTML=`<button class="btn pick" aria-label="${x.label}"><span></span>${icon('down')}</button>`;const b=ct.firstChild;b.onclick=()=>menu(b,c.o.map(o=>({label:o,sel:o===V[x.id],on:()=>set(x.id,o)})));x.sync=v=>$('span',b).textContent=v}
+ if(c.t==='seg'){ct.innerHTML=`<div class="seg" role="group" aria-label="${x.label}">${c.o.map(o=>`<button>${o}</button>`).join('')}</div>`;const s=ct.firstChild;s.addEventListener('change',e=>set(x.id,e.detail));x.sync=v=>{$$('button',s).forEach(b=>b.classList.toggle('on',b.textContent===v));s._mv?.()}}
+ if(c.t==='range'){const p=c.rec&&(c.rec-c.min)/(c.max-c.min);ct.innerHTML=`<div class="sl"><input type="range" min="${c.min}" max="${c.max}" aria-label="${x.label}">${c.rec?`<button class="rec" style="left:calc(8px + (100% - 16px)*${p})">Recommended</button>`:''}</div><span class="vl num"></span>`;const i=$('input',ct);i.oninput=()=>set(x.id,+i.value);i.onchange=()=>x.id==='volume'&&blip(V.volume);if(c.rec)$('.rec',ct).onclick=()=>set(x.id,c.rec);x.sync=v=>{i.value=v;Velo.range(i);$('.vl',ct).textContent=c.f(v)}}
+ if(c.t==='btn'){ct.innerHTML=`<button class="btn pg"><i></i><span>${c.b}</span></button>`;x.b=ct.firstChild;x.b.onclick=()=>c.run(x)}
+ if(c.t==='key'){ct.innerHTML=`<button class="btn key"></button>`;const b=ct.firstChild;x.sync=v=>b.textContent=v;b.onclick=()=>b.classList.contains('cap')||capture(x,b)}
+ if(c.t==='mic'){ct.innerHTML=`<div class="mtr" aria-hidden="true">${'<i></i>'.repeat(30)}</div><button class="btn">Test microphone</button>`;micTest(x)}
+ if(c.t==='accent'){ct.innerHTML=`<div class="sws">${ACC.map(a=>`<button data-c="${a[1]}" style="background:${a[1]}" title="${a[0]}" aria-label="${a[0]}"></button>`).join('')}<label class="own" title="Your own colour">${icon('plus')}<input type="color" aria-label="Your own colour"></label></div>`;const o=$('.own',ct),i=$('input',o);ct.onclick=e=>{const b=e.target.closest('[data-c]');if(b)wipe(e,()=>set('accent',b.dataset.c===THEMES[V.theme].c[10]?null:b.dataset.c))};i.oninput=()=>set('accent',i.value);
+  x.sync=()=>{const v=V.accent||THEMES[V.theme].c[10];let hit=false;$$('[data-c]',ct).forEach(b=>{const on=b.dataset.c===v;hit||=on;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});i.value=v;o.classList.toggle('on',!hit);o.style.background=hit?'':v;o.style.color=hit?'':lum(v)>.3?'#15171c':'#fff'}}
+ if(c.t==='world'){ct.innerHTML=`<div class="wds">${Velo.worlds.map(w=>`<button data-w="${w}" title="${WN[w]}" aria-label="${WN[w]}"><canvas></canvas></button>`).join('')}</div>`;$$('[data-w]',ct).forEach(b=>{Velo.scene($('canvas',b),b.dataset.w);b.onclick=()=>set('world',b.dataset.w)});x.sync=v=>$$('[data-w]',ct).forEach(b=>{b.classList.toggle('on',b.dataset.w===v);b.setAttribute('aria-pressed',b.dataset.w===v)})}
+ $('.rs',x.el)?.addEventListener('click',e=>x.id==='accent'?wipe(e,()=>set(x.id,defOf(x))):set(x.id,defOf(x)))}
+/* ---- hero: the launcher in small, drawn with the same variables as the real one ---- */
+
+function hero(x){x.el.innerHTML=`<div class="mini" aria-hidden="true"><div class="mw"><canvas class="a"></canvas><canvas class="b"></canvas><div class="mf"></div><div class="mp"></div><div class="mc">${icon('minus')+icon('max')+icon('x')}</div><div class="mr"><b>Friends online</b>${data.friends.slice(0,3).map(f=>`<div><img class="px" data-a="head_${f.head}" alt="">${f.name}<em>Join</em></div>`).join('')}</div><div class="mt"><b></b><div class="mb">${Velo.PL}Play</div></div></div><div class="ms"><div class="ml"><img data-a="logo" alt="">Velo</div><div class="mn"><i></i>${['Home','Profiles','Servers','Friends','Locker','Store'].map(n=>`<div>${n}</div>`).join('')}</div><div class="ma"><img data-a="head_velo" alt="">Velo2k</div></div></div>
+ <div class="ths" role="group" aria-label="Theme">${Object.entries(THEMES).map(([k,t])=>`<button class="th" data-t="${k}" style="background:${t.c[0]};color:${t.c[7]}">${t.n}<span><i style="background:${t.c[4]}"></i><i style="background:${t.c[10]}"></i></span></button>`).join('')}</div>`;
+ x.el.querySelector('.ths').onclick=e=>{const b=e.target.closest('.th');if(b)wipe(e,()=>{V.accent=null;set('theme',b.dataset.t)})};
+ live=Velo.scene($('.a',x.el),V.world||state.profile.world,{animate:true});still=Velo.scene($('.b',x.el),state.profile.world);
+ fig=Velo.player($('.mp',x.el),{...state.look,u:4.5,yaw:-22,drag:false});Velo.on('look',l=>fig.set(l));
+ x.sync=v=>$$('.th',x.el).forEach(b=>{b.classList.toggle('on',b.dataset.t===v);b.setAttribute('aria-pressed',b.dataset.t===v)})}
+function miniNav(){const l=$$('.mn div',R.theme.el);$('.mn i',R.theme.el).style.transform=`translateY(${mi*25}px)`;l.forEach((e,i)=>e.classList.toggle('on',i===mi))}
+function applyLook(){const t=THEMES[V.theme].c,a=V.accent||t[10],plain=V.theme==='velo'&&!V.accent,p=(k,v)=>v===null?H.style.removeProperty(k):H.style.setProperty(k,v);
+ VARS.forEach((k,i)=>p('--'+k,plain?null:k==='red'?a:k==='red2'?(V.accent?mix(a,0,.22):t[11]):t[i]));
+ const ink=1.05/(lum(a)+.05)<3;H.classList.toggle('velo-accent',!plain);H.classList.toggle('velo-ink',ink);p('--hot',plain?null:mix(a,255,.16));p('--on',ink?'#15171c':null);
+ p('--r',V.round===8?null:V.round+'px');p('--r2',V.round===8?null:V.round*1.5+'px');
+ H.classList.toggle('velo-calm',V.motion!=='Full');H.classList.toggle('velo-still',V.motion==='Off');const f=V.motion==='Full';$('.a',R.theme.el).style.display=f?'':'none';$('.b',R.theme.el).style.display=f?'none':''}
+/* the Animation setting also governs scripted motion everywhere */
+const ea=Element.prototype.animate;Element.prototype.animate=function(k,o){return ea.call(this,k,V.motion==='Off'?{...o,duration:1,delay:0}:o)};
+/* new colours spread over the whole window from where you clicked */
+let wn=0;function wipe(e,fn){if(Velo.reduced||V.motion!=='Full'||!document.startViewTransition)return fn();const b=e.target.closest('button').getBoundingClientRect(),X=e.clientX||b.left+b.width/2,Y=e.clientY||b.top+b.height/2,rad=Math.hypot(Math.max(X,innerWidth-X),Math.max(Y,innerHeight-Y)),n=++wn;H.classList.add('velo-wipe');const t=document.startViewTransition(fn);t.ready.then(()=>H.animate({clipPath:[`circle(0px at ${X}px ${Y}px)`,`circle(${rad}px at ${X}px ${Y}px)`]},{duration:450,easing:'cubic-bezier(.4,0,.2,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{});t.finished.finally(()=>n===wn&&H.classList.remove('velo-wipe'))}
+/* ---- values ---- */
+function set(id,v){const old=V[id];V[id]=v;
+ if(id==='world'&&state.profile.world!==v){state.profile.world=v;live.set(v);still.set(v);Velo.setProfile(state.profile)}
+ if(['theme','accent','round','motion'].includes(id))applyLook();
+ if(id==='motion'&&old!==v){mi=mi?0:4;miniNav();if(v==='Full')fig.turn(fig.yaw+360,900)}
+ if(id==='sounds'&&v)blip(V.volume);
+ if(id==='memory'){R.memory.help=v>12?'Leaves little for the rest of your PC':v<4?'Too little for most modpacks':'This PC has 16 GB, applies to every profile';R.memory.tone=v>12||v<4?'warn':'';text(R.memory)}
+ paint()}
+function paint(){Object.values(R).forEach(x=>{x.sync?.(V[x.id]);x.el.classList.toggle('ch',changed(x))});lr.style.visibility=secs.look.rows.some(changed)?'':'hidden';const n=Object.values(R).filter(changed).length,b=$('#settings-reset');if(b&&slot){b.textContent=n?`Reset ${n} ${n>1?'changes':'change'}`:'';b.style.visibility=n?'':'hidden'}}
+function resetMany(l,msg){l=l.filter(changed);const old=l.map(x=>[x.id,V[x.id]]);l.forEach(x=>set(x.id,defOf(x)));toast(msg,'Undo',()=>old.forEach(o=>set(...o)))}
+const hl=s=>{if(!q)return esc(s);const i=s.toLowerCase().indexOf(q);return i<0?esc(s):esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+hl(s.slice(i+q.length))};
+function text(x){if(x.c.t==='theme')return;$('.tx b',x.el).innerHTML=hl(x.label);const p=$('.tx p',x.el);p.innerHTML=hl(x.help);p.hidden=!x.help;p.className=x.tone||''}
+const say=(x,h,tone='')=>{x.help=h;x.tone=tone;text(x)};
+/* ---- search ---- */
+function filter(v){const was=q;q=v.trim().toLowerCase();if(!was&&q)keep=r.scrollTop;const pos=new Map;Object.values(R).forEach(x=>x.el.offsetParent&&pos.set(x,x.el.offsetTop-r.scrollTop));let total=0;
+ for(const[id,s]of Object.entries(secs)){const all=s.name.toLowerCase().includes(q);let n=0;s.rows.forEach(x=>{const o=x.c.o?.join(' ')||'',ok=!q||all||`${x.label} ${x.help} ${x.kw} ${o}`.toLowerCase().includes(q);x.el.hidden=!ok;n+=ok;text(x)});s.el.hidden=!n;$('h2',s.el).innerHTML=hl(s.name);const b=$(`[data-s=${id}]`,toc);b.disabled=!n;$('span',b).textContent=q&&n?n:'';total+=n}
+ none.hidden=!!total;$('h2',none).textContent=`No setting matches "${v.trim()}"`;r.scrollTop=q?0:was?keep:r.scrollTop;
+ if(was!==q)Object.values(R).forEach(x=>{if(!x.el.offsetParent)return;const now=x.el.offsetTop-r.scrollTop;if(now>760||now<-60)return;const d=pos.has(x)?Math.max(-60,Math.min(60,pos.get(x)-now)):0;if(d)anim(x.el,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:260});else if(!pos.has(x))anim(x.el,[{opacity:0},{opacity:1}],{duration:200})});
+ $$('.seg',body).forEach(s=>s._mv?.());spy()}
+/* ---- scroll spy ---- */
+function mark(id){$$('button',toc).forEach(b=>{const on=b.dataset.s===id;b.classList.toggle('on',on);if(on){b.setAttribute('aria-current','true');$('i',toc).style.transform=`translateY(${b.offsetTop}px)`}else b.removeAttribute('aria-current')})}
+function spy(){if(spyLock)return;const vis=Object.entries(secs).filter(s=>!s[1].el.hidden);$('i',toc).style.opacity=vis.length?1:0;if(!vis.length)return mark('');const end=r.scrollTop&&r.scrollTop+r.clientHeight>=r.scrollHeight-2;let c=vis[0][0];for(const[id,s]of vis)if(s.el.offsetTop<=r.scrollTop+150)c=id;mark(end?vis.at(-1)[0]:c)}
+function jump(id,smooth=true){spyLock=true;mark(id);r.scrollTo({top:secs[id].el.offsetTop-4,behavior:smooth&&!Velo.reduced&&V.motion!=='Off'?'smooth':'instant'})}
+r.addEventListener('scroll',spy);['wheel','pointerdown','keydown'].forEach(n=>r.addEventListener(n,e=>{if(!toc.contains(e.target))spyLock=false},{passive:true}));toc.onclick=e=>{const b=e.target.closest('[data-s]');if(b)jump(b.dataset.s)};
+/* ---- key capture ---- */
+let endCap=null;function capture(x,b){endCap?.();b.classList.add('cap');b.textContent='Press a key';const N={Space:'Space',Backquote:'Grave (`)',ControlLeft:'Left Ctrl',ControlRight:'Right Ctrl',ShiftLeft:'Left Shift',ShiftRight:'Right Shift',AltLeft:'Left Alt',AltRight:'Right Alt',PageUp:'Page Up',PageDown:'Page Down',CapsLock:'Caps Lock'};
+ const kd=e=>{e.preventDefault();e.stopImmediatePropagation();if(e.code!=='Escape')V[x.id]=N[e.code]||(e.code.startsWith('Key')?e.code.slice(3):e.code.startsWith('Digit')?e.code.slice(5):e.code.replace(/([a-z])([A-Z0-9])/g,'$1 $2'))||e.key;end()},md=e=>{if(e.button>2){e.preventDefault();V[x.id]='Mouse '+(e.button+1);end()}else if(!b.contains(e.target))end()};
+ function end(){removeEventListener('keydown',kd,true);removeEventListener('pointerdown',md,true);b.classList.remove('cap');endCap=null;paint()}endCap=end;addEventListener('keydown',kd,true);addEventListener('pointerdown',md,true)}
+/* ---- actions ---- */
+function micTest(x){const b=$('.btn',x.ct),l=$$('.mtr i',x.ct);let t=0,lv=0;const stop=()=>{clearInterval(t);t=0;lv=0;b.textContent='Test microphone';l.forEach(i=>i.className='');say(x,'Nothing is sent to anyone')};self.stopMic=()=>t&&stop();b.onclick=()=>{if(t)return stop();b.textContent='Stop test';say(x,'Speak and watch the level');t=setInterval(()=>{const n=performance.now()/1000,talk=Math.sin(n*1.3)>-.35?1:.12;lv+=((.3+.55*Math.abs(Math.sin(n*7.3)*Math.sin(n*3.1))+Math.random()*.15)*talk-lv)*.45;const k=Math.round(lv*30);l.forEach((i,j)=>i.className=j<k?(j>24?'h':'l'):'')},60)}}
+let ac;function blip(v){try{ac||=new AudioContext;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=520;g.gain.setValueAtTime(v/100*.2,t);g.gain.exponentialRampToValueAtTime(.0001,t+.09);o.connect(g).connect(ac.destination);o.start();o.stop(t+.1)}catch{}}
+function run(x,steps,ms,done){const b=x.b,f=$('i',b),s=$('span',b),w=b.offsetWidth;b.disabled=true;b.style.width=w+'px';const t0=performance.now();let c=-1;const tick=()=>{const p=Math.min(1,(performance.now()-t0)/ms),i=Math.min(steps.length-1,p*steps.length|0);f.style.transform=`scaleX(${p})`;s.textContent=Math.round(p*100)+'%';if(i!==c)say(x,steps[c=i]);if(p<1)return setTimeout(tick,30);b.disabled=false;f.style.transform='';s.textContent=x.c.b;b.style.width='';done()};tick()}
+function check(x){run(x,['Looking for a newer version'],1400,()=>say(x,"You're up to date",'ok'))}
+function repair(x){run(x,["Clearing Fabric's cache",'Downloading Velo 1.6.3',`Putting the mod back into ${data.profiles.length} profiles`],4200,()=>{say(x,'Repaired, everything is in place','ok');toast('Velo is repaired')})}
+function sign(x){const put=on=>{x.label=on?'Velo2k':'Not signed in';x.c.b=on?'Sign out':'Sign in';$('span',x.b).textContent=x.c.b;say(x,on?'Signed in with Microsoft':'Sign in to play online');R.web.b.disabled=!on;R.web.el.style.opacity=on?'':.45};const on=x.label==='Velo2k';put(!on);on?toast('Signed out','Undo',()=>put(true)):toast('Signed in as Velo2k')}
+let ct;function code(x){clearInterval(ct);const c=()=>[...Array(4)].map(()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');let o=$('.code',x.ct);if(!o){o=document.createElement('span');o.className='code num';x.ct.prepend(o)}o.textContent=c()+'-'+c();anim(o,[{opacity:0,transform:'translateX(12px)'},{opacity:1,transform:'none'}]);navigator.clipboard?.writeText(o.textContent).catch(()=>{});$('span',x.b).textContent='New code';let s=300;const t=()=>{if(s<0){clearInterval(ct);o.remove();$('span',x.b).textContent='Get a code';return say(x,'That code ran out, get a new one')}say(x,`Type it on velo-client.com, works for ${s/60|0}:${String(s%60).padStart(2,'0')}`);s--};t();ct=setInterval(t,1000)}
+function syscheck(x){const S=[['Memory','16 GB, 9 GB free',1],['Swap','2 GB, a bit small for big modpacks',0],['Disk space','214 GB free',1],['Other games','None running',1]];const m=modal(`<h2 style="font-size:20px;margin-bottom:10px">Checking your PC</h2><div>${S.map(s=>`<div class="settings-ck"><span class="st"><u></u></span><b>${s[0]}</b><span class="res num"></span></div>`).join('')}</div><div class="r" style="margin-top:16px;justify-content:flex-end"><button class="btn g" data-again>Run again</button><button class="btn p" data-close>Done</button></div>`,{width:460}),rows=$$('.settings-ck',m.el),ag=$('[data-again]',m.el);
+ const go=()=>{ag.disabled=true;ag.style.opacity=.4;$('h2',m.el).textContent='Checking your PC';rows.forEach(e=>{$('.st',e).innerHTML='<u></u>';$('.res',e).textContent=''});S.forEach((s,i)=>setTimeout(()=>{const e=rows[i],k=$('.st',e);k.innerHTML=icon(s[2]?'check':'info');k.style.color=`var(--${s[2]?'green':'amber'})`;$('.res',e).textContent=s[1];anim(k,[{transform:'scale(.4)',opacity:0},{transform:'none',opacity:1}],{duration:240});anim($('.res',e),[{transform:'translateX(8px)',opacity:0},{transform:'none',opacity:1}],{duration:240});if(i===3){$('h2',m.el).textContent='Ready to play';ag.disabled=false;ag.style.opacity='';say(x,'Ready to play, swap is a bit small')}},450*(i+1)))};ag.onclick=go;go()}
+let draft='';function report(){const m=modal(`<h2 style="font-size:20px;margin-bottom:14px">Report a bug</h2><div class="seg"><button class="on">Launcher</button><button>Game</button><button>Voice chat</button></div><textarea class="settings-ta" aria-label="What happened" placeholder="What happened, and what did you expect?"></textarea><div class="r"><span style="font-weight:500">Attach the logs</span><span class="sp"></span><button class="tg on" role="switch" aria-checked="true" aria-label="Attach the logs"></button></div><div class="r" style="margin-top:20px;justify-content:flex-end"><button class="btn g" data-close>Cancel</button><button class="btn p">Send report</button></div>`,{width:500}),t=$('textarea',m.el),b=$('.btn.p',m.el),ok=()=>{draft=t.value;b.disabled=!t.value.trim();b.style.opacity=b.disabled?.4:''};t.value=draft;t.oninput=ok;ok();t.focus();b.onclick=()=>{draft='';m.close();toast('Report sent, thank you')}}
+/* ---- start ---- */
+const prof=()=>{const p=state.profile;V.world=p.world;live.set(p.world);still.set(p.world);$('.mt b',R.theme.el).textContent=p.name;say(R.world,`Behind ${p.name}, your current profile`);paint()};
+Velo.hydrate(r);miniNav();set('memory',V.memory);applyLook();Velo.on('profile',prof);prof();filter('');
+document.addEventListener('keydown',e=>{if(state.screen==='settings'&&(e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();$('#settings-find input').select()}});
+this.open=(arg,s)=>{slot=s;const i=$('#settings-find input');i.value='';if(q)filter('');i.oninput=()=>filter(i.value);i.onkeydown=e=>{if(e.key==='Escape'&&i.value){e.stopPropagation();i.value='';filter('')}};$('#settings-reset').onclick=e=>wipe(e,()=>resetMany(Object.values(R),'Settings reset'));spyLock=false;if(secs[arg])jump(arg,false);else spy();paint()};
+this.shut=()=>{this.stopMic();endCap?.();slot=null}
+},enter(r,arg,slot){this.open(arg,slot)},leave(){this.shut()}})</script>
+</section>
