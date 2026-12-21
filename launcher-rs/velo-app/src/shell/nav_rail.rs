@@ -163,10 +163,10 @@ impl NavRail {
         let word = widgets::label(ui, "Velo", &["v-brand"]);
         let brand = ui.hbox(10.0, &[logo, word]);
         ui.set_alignment(brand, Pos::CenterLeft);
-        ui.set_padding(brand, (0.0, 8.0, 0.0, 8.0));
+        ui.set_padding(brand, (0.0, 10.0, 0.0, 10.0));
         ui.set_min_height(brand, 36.0);
         ui.set_max_height(brand, 36.0);
-        ui.set_margin(brand, (0.0, 0.0, 14.0, 0.0));
+        ui.set_margin(brand, (0.0, 0.0, 6.0, 0.0));
         ui.set_cursor(brand, Cursor::Hand);
         let go = host.navigate;
         ui.on_mouse_clicked(brand, move |ui, _| go(ui, "home"));
@@ -178,8 +178,9 @@ impl NavRail {
         let mut items = Vec::new();
         for page in PAGES {
             let Some((id, name, icon)) = page else {
+                // a thin hairline between the groups, no headings
                 let line = widgets::region(ui, &["v-line"]);
-                ui.set_margin(line, (8.0, 10.0, 8.0, 10.0));
+                ui.set_margin(line, (6.0, 10.0, 6.0, 10.0));
                 ui.add(nav, line);
                 continue;
             };
@@ -195,7 +196,7 @@ impl NavRail {
             ui.set_visible(dot, false);
             let row = ui.stack(&[button, dot]);
             ui.set_child_alignment(dot, Pos::CenterRight);
-            ui.set_margin(dot, (0.0, 14.0, 0.0, 0.0));
+            ui.set_margin(dot, (0.0, 16.0, 0.0, 0.0));
             ui.add(nav, row);
             items.push(Item { id, button, dot });
         }
@@ -203,7 +204,7 @@ impl NavRail {
         let space = widgets::vspacer(ui);
         let dock = build_dock(ui, &host);
         let account = build_account(ui, &host);
-        ui.set_margin(account.row, (10.0, 0.0, 0.0, 0.0));
+        ui.set_margin(account.row, (6.0, 0.0, 0.0, 0.0));
         let node = ui.vbox(0.0, &[brand, nav, space, dock.node, account.row]);
         ui.add_class(node, "v-side");
         ui.set_min_width(node, WIDTH);
@@ -266,8 +267,11 @@ impl NavRail {
         }
         let pill = self.pill;
         ui.resize(pill, w, h);
+        if (ui.layout_y(pill) - y).abs() < 0.5 {
+            return;
+        }
         let to = Target::Double(Rc::new(move |ui: &mut Ui, v: f64| ui.set_layout_y(pill, v)), Rc::new(move |ui: &Ui| ui.layout_y(pill)));
-        let glide = ui.timeline(vec![KeyFrame::new(320.0, vec![KeyValue::eased(to, y, EASE_OUT)])]);
+        let glide = ui.timeline(vec![KeyFrame::new(200.0, vec![KeyValue::eased(to, y, EASE_OUT)])]);
         self.glide.set(Some(glide));
         ui.play(glide);
     }
@@ -275,7 +279,25 @@ impl NavRail {
     /// A small dot on a page's row (unread news, friend requests).
     pub fn set_dot(&self, ui: &mut Ui, page: &str, show: bool) {
         if let Some(item) = self.items.iter().find(|i| i.id == page) {
+            if ui.is_visible(item.dot) == show {
+                return;
+            }
             ui.set_visible(item.dot, show);
+            if show && !crate::app::app().tour && ui.window_of(item.dot).is_some() {
+                // appears small and fades in (short, no overshoot)
+                ui.set_opacity(item.dot, 0.0);
+                ui.set_scale_x(item.dot, 0.4);
+                ui.set_scale_y(item.dot, 0.4);
+                let fade = ui.fade(160.0, item.dot, None, Some(1.0));
+                let sx = ui.scale_transition(160.0, item.dot, (None, None), (Some(1.0), Some(1.0)));
+                ui.set_interpolator(sx, EASE_OUT);
+                let both = ui.parallel(vec![fade, sx]);
+                ui.play(both);
+            } else {
+                ui.set_opacity(item.dot, 1.0);
+                ui.set_scale_x(item.dot, 1.0);
+                ui.set_scale_y(item.dot, 1.0);
+            }
         }
     }
 
