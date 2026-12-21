@@ -1,0 +1,435 @@
+package net.veloclient.velo.client.lobby;
+
+/**
+ * Remembers the prettiest recent spot of the world you are playing in, for the lobby behind the title screen.
+ * Every few seconds it rates the view from where you stand (one direction per tick); a better spot than the stored one
+ * is copied in small steps over a few seconds, then packed and written by a background thread.
+ */
+public final class SceneCapture {
+
+	private SceneCapture() {
+	}
+
+	//? if >=26.2 && <26.3 {
+	/*private static final int WARM_UP = 20 * 20;
+	private static final int CHECK_EVERY = 20 * 8;
+	private static final int DIRECTIONS = 8;
+	private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "Velo lobby scene");
+		t.setDaemon(true);
+		t.setPriority(Thread.MIN_PRIORITY);
+		return t;
+	});
+
+	private static net.minecraft.client.multiplayer.ClientLevel level;
+	private static int ticks;
+	private static boolean broken;
+	private static volatile boolean writing;
+	private static String id;
+	private static double bestScore;
+	private static long bestAt;
+
+	// the spot being rated
+	private static net.minecraft.world.phys.Vec3 spot;
+	private static net.minecraft.world.phys.Vec3 lastSpot;
+	private static int direction;
+	private static double directionScore;
+	private static float directionYaw;
+
+	private static Job job;
+
+	public static void tick(net.minecraft.client.Minecraft client) {
+		if (broken) {
+			return;
+		}
+		try {
+			if (client.level == null || client.player == null) {
+				if (level != null) {
+					forget();
+				}
+				return;
+			}
+			if (client.level != level) {
+				forget();
+				level = client.level;
+			}
+			if (!Lobby.supported() || net.veloclient.velo.client.util.ClientCompat.currentServerAddress() == null && !net.veloclient.velo.client.util.ClientCompat.isSingleplayer()) {
+				return;
+			}
+			if (job != null) {
+				if (job.step()) {
+					Job done = job;
+					job = null;
+					writing = true;
+					WRITER.execute(done::finish);
+				}
+				return;
+			}
+			if (++ticks < WARM_UP || writing) {
+				return;
+			}
+			if (spot != null) {
+				rate();
+			} else if (ticks % CHECK_EVERY == 0) {
+				begin(client.player);
+			}
+		} catch (RuntimeException | LinkageError e) {
+			broken = true;
+			forget();
+			net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby scene capture is off for this session", e);
+		}
+	}
+
+	private static void forget() {
+		level = null;
+		job = null;
+		spot = null;
+		lastSpot = null;
+		id = null;
+		ticks = 0;
+	}
+
+	private static String key() {
+		if (net.veloclient.velo.client.util.ClientCompat.isSingleplayer()) {
+			return "world:" + net.veloclient.velo.client.util.ClientCompat.singleplayerWorldName();
+		}
+		return "server:" + net.veloclient.velo.client.util.ClientCompat.currentServerAddress().toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private static String placeName() {
+		if (net.veloclient.velo.client.util.ClientCompat.isSingleplayer()) {
+			return String.valueOf(net.veloclient.velo.client.util.ClientCompat.singleplayerWorldName());
+		}
+		String name = net.veloclient.velo.client.util.ClientCompat.currentServerName();
+		String saved = net.veloclient.velo.client.gui.title.MenuInfo.savedServerName(net.veloclient.velo.client.util.ClientCompat.currentServerAddress());
+		return saved != null && !saved.isBlank() ? saved : name != null && !name.isBlank() ? name : net.veloclient.velo.client.util.ClientCompat.currentServerAddress();
+	}
+
+	private static void begin(net.minecraft.client.player.LocalPlayer player) {
+		if (!player.onGround() || player.isSpectator() || player.isPassenger() || player.isInWater() || player.isInLava()) {
+			return;
+		}
+		net.minecraft.world.phys.Vec3 at = player.position();
+		if (lastSpot != null && lastSpot.distanceToSqr(at) < 36) {
+			return;
+		}
+		if (id == null) {
+			id = SceneStore.id(key());
+			SceneStore.Info stored = SceneStore.info(id);
+			bestScore = stored == null ? 0 : stored.score();
+			bestAt = stored == null ? 0 : stored.savedAt();
+		}
+		lastSpot = at;
+		spot = at;
+		direction = 0;
+		directionScore = 0;
+	}
+
+	// one of the eight directions; after the last the best one decides
+	private static void rate() {
+		float yaw = direction * 360f / DIRECTIONS + 11;
+		double score = score(yaw);
+		if (score > directionScore) {
+			directionScore = score;
+			directionYaw = yaw;
+		}
+		if (++direction < DIRECTIONS) {
+			return;
+		}
+		net.minecraft.world.phys.Vec3 at = spot;
+		spot = null;
+		// an old picture is worth less: after half an hour anything half as good replaces it
+		double minutes = (System.currentTimeMillis() - bestAt) / 60000.0;
+		if (directionScore < 25 || directionScore <= bestScore * Math.max(0.5, 1 - minutes / 60)) {
+			return;
+		}
+		bestScore = directionScore;
+		bestAt = System.currentTimeMillis();
+		job = new Job(level, id, placeName(), at, directionYaw, (int) directionScore);
+	}
+
+	private static final net.minecraft.core.BlockPos.MutableBlockPos POS = new net.minecraft.core.BlockPos.MutableBlockPos();
+
+	private static net.minecraft.world.level.block.state.BlockState at(double x, double y, double z) {
+		return level.getBlockState(POS.set(x, y, z));
+	}
+
+	private static boolean solid(net.minecraft.world.level.block.state.BlockState state) {
+		return state.blocksMotion() || !state.getFluidState().isEmpty();
+	}
+
+	// 0-100: how good the picture would be, looking along yaw with the player in front of the lens
+	private static double score(float yaw) {
+		double dx = -Math.sin(Math.toRadians(yaw)), dz = Math.cos(Math.toRadians(yaw));
+		double x = spot.x, y = spot.y, z = spot.z;
+		// the camera stands behind... the player looks back at it: nothing may be in between
+		for (double d = 1; d <= 7; d += 0.5) {
+			for (int side = -1; side <= 1; side++) {
+				double px = x - dx * d - dz * side * 0.8, pz = z - dz * d + dx * side * 0.8;
+				if (solid(at(px, y + 1.25, pz)) || solid(at(px, y + 2, pz))) {
+					return 0;
+				}
+			}
+		}
+		// room for the party left and right, on level ground
+		int level3 = 0;
+		for (int a = -2; a <= 2; a++) {
+			for (int b = -1; b <= 1; b++) {
+				double px = x - dz * a * 1.2 + dx * b, pz = z + dx * a * 1.2 + dz * b;
+				if (solid(at(px, y - 0.5, pz)) && !solid(at(px, y + 0.6, pz)) && !solid(at(px, y + 1.5, pz))) {
+					level3++;
+				}
+			}
+		}
+		if (level3 < 8) {
+			return 0;
+		}
+		boolean roofed = level.dimensionType().hasCeiling();
+		double open = 0, built = 0, lights = 0, change = 0;
+		int rays = 0, sky = 0, hits = 0;
+		double lastDistance = -1;
+		for (int fan = -3; fan <= 3; fan++) {
+			double angle = Math.toRadians(yaw + fan * 9);
+			double rx = -Math.sin(angle), rz = Math.cos(angle);
+			for (int up = 0; up < 3; up++) {
+				double slope = up == 0 ? -0.08 : up == 1 ? 0.06 : 0.3;
+				rays++;
+				double d = 2;
+				boolean hit = false;
+				for (; d < 64; d += d < 16 ? 1 : 2) {
+					var state = at(x + rx * d, y + 1.6 + slope * d, z + rz * d);
+					if (state.getLightEmission() > 6) {
+						lights++;
+					}
+					if (state.isSolidRender() || state.blocksMotion()) {
+						hit = true;
+						break;
+					}
+				}
+				if (hit) {
+					hits++;
+					built += built(POS) ? 1 : 0;
+					if (lastDistance > 0) {
+						change += Math.min(12, Math.abs(lastDistance - d)) / 12;
+					}
+					lastDistance = d;
+				} else if (up == 2) {
+					sky++;
+				}
+				open += Math.min(1, d / 48);
+			}
+		}
+		if (!level.hasChunk(((int) (x + dx * 56)) >> 4, ((int) (z + dz * 56)) >> 4)) {
+			return 0;
+		}
+		double score = 34 * open / rays;
+		score += roofed ? 8 : 20.0 * sky / 7;
+		score += 18 * Math.min(1, built / 6);
+		score += 12 * Math.min(1, lights / 4);
+		score += 8 * Math.min(1, change / 5);
+		score += 8 * level3 / 15.0;
+		if (hits == 0) {
+			score -= 15; // an empty plain
+		}
+		if (!roofed && !level.canSeeSky(net.minecraft.core.BlockPos.containing(x, y + 1, z))) {
+			score -= 14;
+		}
+		return Math.max(0, score);
+	}
+
+	private static boolean built(net.minecraft.core.BlockPos pos) {
+		var state = level.getBlockState(pos);
+		if (state.is(net.minecraft.tags.BlockTags.LEAVES) || state.is(net.minecraft.tags.BlockTags.LOGS) || state.is(net.minecraft.tags.BlockTags.DIRT)
+				|| state.is(net.minecraft.tags.BlockTags.SAND) || state.is(net.minecraft.tags.BlockTags.ICE) || state.is(net.minecraft.tags.BlockTags.SNOW)
+				|| state.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD) || state.is(net.minecraft.tags.BlockTags.BASE_STONE_NETHER)) {
+			return false;
+		}
+		String name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+		return !name.endsWith("grass_block") && !name.equals("end_stone") && !name.endsWith("_ore") && !name.equals("gravel") && !name.equals("sandstone")
+				&& !name.equals("mud") && !name.equals("clay") && !name.equals("calcite") && !name.endsWith("terracotta");
+	}
+
+	// Copying one place. The game thread only copies compact section data; reading it out happens in finish().
+	private static final class Job {
+		private final net.minecraft.client.multiplayer.ClientLevel world;
+		private final String sceneId;
+		private final SceneData data = new SceneData();
+		private final int x0, y0, z0, sectionsWide;
+		@SuppressWarnings("unchecked")
+		private final net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState>[] states;
+		private final net.minecraft.world.level.chunk.DataLayer[] blockLight, skyLight;
+		private final int[] skyFill;
+		private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.world.level.block.state.BlockState> ids = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
+		private final java.util.List<String> names = new java.util.ArrayList<>();
+		private final net.minecraft.world.level.block.state.BlockState[] farStates = new net.minecraft.world.level.block.state.BlockState[SceneData.FAR * SceneData.FAR];
+		private final net.minecraft.core.BlockPos.MutableBlockPos pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+		private int phase, at;
+
+		@SuppressWarnings("unchecked")
+		Job(net.minecraft.client.multiplayer.ClientLevel world, String sceneId, String name, net.minecraft.world.phys.Vec3 spot, float yaw, int score) {
+			this.world = world;
+			this.sceneId = sceneId;
+			double dx = -Math.sin(Math.toRadians(yaw)), dz = Math.cos(Math.toRadians(yaw));
+			// most of the area lies ahead of the camera
+			x0 = net.minecraft.util.Mth.floor(spot.x + dx * 30) - SceneData.SIZE / 2;
+			z0 = net.minecraft.util.Mth.floor(spot.z + dz * 30) - SceneData.SIZE / 2;
+			y0 = Math.floorDiv(net.minecraft.util.Mth.floor(spot.y) - 28, 16) * 16;
+			sectionsWide = SceneData.SIZE / 16 + 1;
+			int sections = sectionsWide * sectionsWide * (SceneData.HEIGHT / 16);
+			states = new net.minecraft.world.level.chunk.PalettedContainer[sections];
+			blockLight = new net.minecraft.world.level.chunk.DataLayer[sections];
+			skyLight = new net.minecraft.world.level.chunk.DataLayer[sections];
+			skyFill = new int[sections];
+			data.name = name;
+			data.server = !net.veloclient.velo.client.util.ClientCompat.isSingleplayer();
+			data.savedAt = System.currentTimeMillis();
+			data.score = score;
+			data.dimension = world.dimension() == net.minecraft.world.level.Level.END ? SceneData.END
+					: world.dimensionType().hasCeiling() ? SceneData.NETHER : SceneData.OVERWORLD;
+			long time = world.getOverworldClockTime();
+			data.time = (int) Math.floorMod(time, 24000L);
+			data.moonPhase = (int) Math.floorMod(time / 24000L, 8L);
+			data.x = (float) (spot.x - x0);
+			data.y = (float) (spot.y - y0);
+			data.z = (float) (spot.z - z0);
+			data.yaw = yaw;
+			ids.defaultReturnValue(-1);
+			ids.put(net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 0);
+			names.add("minecraft:air");
+		}
+
+		// a small piece of the copy; true when everything is there
+		boolean step() {
+			switch (phase) {
+				case 0 -> {
+					for (int i = 0; i < 8 && at < states.length; i++, at++) {
+						section(at);
+					}
+					if (at >= states.length) {
+						phase = 1;
+						at = 0;
+					}
+				}
+				case 1 -> {
+					var top = net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE;
+					for (int i = 0; i < 64 && at < SceneData.TINTS * SceneData.TINTS; i++, at++) {
+						int x = x0 + at % SceneData.TINTS * 2, z = z0 + at / SceneData.TINTS * 2;
+						int y = Math.min(world.getHeight(top, x, z), y0 + SceneData.HEIGHT);
+						pos.set(x, y, z);
+						data.tints[SceneData.GRASS][at] = world.getBlockTint(pos, net.minecraft.client.renderer.BiomeColors.GRASS_COLOR_RESOLVER);
+						data.tints[SceneData.FOLIAGE][at] = world.getBlockTint(pos, net.minecraft.client.renderer.BiomeColors.FOLIAGE_COLOR_RESOLVER);
+						data.tints[SceneData.DRY_FOLIAGE][at] = world.getBlockTint(pos, net.minecraft.client.renderer.BiomeColors.DRY_FOLIAGE_COLOR_RESOLVER);
+						data.tints[SceneData.WATER][at] = world.getBlockTint(pos, net.minecraft.client.renderer.BiomeColors.WATER_COLOR_RESOLVER);
+					}
+					if (at >= SceneData.TINTS * SceneData.TINTS) {
+						phase = 2;
+						at = 0;
+					}
+				}
+				default -> {
+					for (int i = 0; i < 500 && at < farStates.length; i++, at++) {
+						far(at);
+					}
+					return at >= farStates.length;
+				}
+			}
+			return false;
+		}
+
+		private void section(int i) {
+			int sx = (x0 >> 4) + i % sectionsWide, sz = (z0 >> 4) + i / sectionsWide % sectionsWide, sy = (y0 >> 4) + i / (sectionsWide * sectionsWide);
+			if (!world.hasChunk(sx, sz)) {
+				skyFill[i] = 15;
+				return;
+			}
+			var chunk = world.getChunk(sx, sz);
+			int index = chunk.getSectionIndexFromSectionY(sy);
+			if (index >= 0 && index < chunk.getSections().length) {
+				var section = chunk.getSection(index);
+				if (!section.hasOnlyAir()) {
+					states[i] = section.getStates().copy();
+				}
+			}
+			var where = net.minecraft.core.SectionPos.of(sx, sy, sz);
+			var engine = world.getLightEngine();
+			var block = engine.getLayerListener(net.minecraft.world.level.LightLayer.BLOCK).getDataLayerData(where);
+			blockLight[i] = block == null || block.isEmpty() ? null : block.copy();
+			if (world.dimensionType().hasSkyLight()) {
+				var listener = engine.getLayerListener(net.minecraft.world.level.LightLayer.SKY);
+				var sky = listener.getDataLayerData(where);
+				skyLight[i] = sky == null ? null : sky.copy();
+				skyFill[i] = sky != null ? 0 : listener.getLightValue(pos.set(where.minBlockX() + 8, where.minBlockY() + 8, where.minBlockZ() + 8));
+			}
+		}
+
+		private void far(int i) {
+			int x = x0 + SceneData.FAR_START + i % SceneData.FAR * SceneData.CELL, z = z0 + SceneData.FAR_START + i / SceneData.FAR * SceneData.CELL;
+			data.farY[i] = SceneData.NO_HEIGHT;
+			data.farTint[i] = -1;
+			if (data.dimension == SceneData.NETHER || !world.hasChunk(x >> 4, z >> 4)) {
+				return;
+			}
+			var chunk = world.getChunk(x >> 4, z >> 4);
+			int y = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
+			var state = chunk.getBlockState(pos.set(x, y, z));
+			for (int down = 0; down < 3 && !state.blocksMotion() && state.getFluidState().isEmpty(); down++) {
+				state = chunk.getBlockState(pos.set(x, --y, z)); // plants and snow layers
+			}
+			if (state.isAir() || y < world.getMinY()) {
+				return;
+			}
+			data.farY[i] = (short) (y - y0);
+			farStates[i] = state;
+			var tints = net.minecraft.client.Minecraft.getInstance().getBlockColors().getTintSources(state);
+			if (!state.getFluidState().isEmpty()) {
+				data.farTint[i] = world.getBlockTint(pos, net.minecraft.client.renderer.BiomeColors.WATER_COLOR_RESOLVER);
+			} else if (!tints.isEmpty() && tints.getFirst() != null) {
+				data.farTint[i] = tints.getFirst().colorInWorld(state, world, pos);
+			}
+		}
+
+		private short id(net.minecraft.world.level.block.state.BlockState state) {
+			int found = ids.getInt(state);
+			if (found < 0) {
+				found = names.size();
+				if (found >= 30000) {
+					return 0;
+				}
+				ids.put(state, found);
+				names.add(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(state));
+			}
+			return (short) found;
+		}
+
+		// background thread: reads the copies out, packs and writes them
+		void finish() {
+			try {
+				for (int y = 0; y < SceneData.HEIGHT; y++) {
+					for (int z = 0; z < SceneData.SIZE; z++) {
+						for (int x = 0; x < SceneData.SIZE; x++) {
+							int wx = x0 + x, wy = y0 + y, wz = z0 + z;
+							int s = ((wy >> 4) - (y0 >> 4)) * sectionsWide * sectionsWide + ((wz >> 4) - (z0 >> 4)) * sectionsWide + (wx >> 4) - (x0 >> 4);
+							int i = SceneData.index(x, y, z);
+							if (states[s] != null) {
+								data.blocks[i] = id(states[s].get(wx & 15, wy & 15, wz & 15));
+							}
+							int block = blockLight[s] == null ? 0 : blockLight[s].get(wx & 15, wy & 15, wz & 15);
+							int sky = skyLight[s] == null ? skyFill[s] : skyLight[s].get(wx & 15, wy & 15, wz & 15);
+							data.light[i] = (byte) (block << 4 | sky);
+						}
+					}
+				}
+				for (int i = 0; i < farStates.length; i++) {
+					data.farBlock[i] = farStates[i] == null ? 0 : id(farStates[i]);
+				}
+				data.palette = names.toArray(new String[0]);
+				SceneStore.save(sceneId, data);
+			} catch (java.io.IOException | RuntimeException e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby scene not saved", e);
+			} finally {
+				writing = false;
+			}
+		}
+	}
+	*///?}
+}
