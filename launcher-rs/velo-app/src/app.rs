@@ -329,6 +329,17 @@ impl App {
             _ => 0,
         };
         self.state.borrow_mut().nav_direction = direction;
+        // the bar's title and the rail's highlight follow the page being opened (not the one before it): not every page's
+        // `show` sets them itself
+        let own = match page {
+            "party" => "friends",
+            "skins" => "locker",
+            "store-featured" | "plus" => "store",
+            other => other,
+        };
+        if !page_name(own).is_empty() {
+            self.set_active_page(ui, own);
+        }
         match page {
             "home" => home::show(self, ui),
             "library" => screens::library::show(self, ui),
