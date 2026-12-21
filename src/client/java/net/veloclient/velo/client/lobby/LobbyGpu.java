@@ -244,6 +244,23 @@ package net.veloclient.velo.client.lobby;
 		pass.bindTexture(name, view, sampler);
 	}
 }
+*///?} else if >=26.1 {
+/*final class LobbyGpu {
+	private LobbyGpu() {
+	}
+
+	static boolean shades(net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material) {
+		return material.shade();
+	}
+
+	static boolean blocksMotion(net.minecraft.world.level.block.state.BlockState state) {
+		return state.blocksMotion();
+	}
+
+	static int color(com.mojang.blaze3d.vertex.QuadInstance look, int vertex) {
+		return look.getColor(vertex);
+	}
+}
 *///?} else {
 final class LobbyGpu {
 	private LobbyGpu() {

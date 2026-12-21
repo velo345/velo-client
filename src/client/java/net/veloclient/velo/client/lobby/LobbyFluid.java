@@ -39,7 +39,7 @@ package net.veloclient.velo.client.lobby;
 		}
 	}
 }
-*///?} else if >=26.2 {
+*///?} else if >=26.1 {
 /*final class LobbyFluid implements net.minecraft.client.renderer.block.FluidRenderer.Output, com.mojang.blaze3d.vertex.VertexConsumer {
 	// One finished vertex: x, y, z in the world, ARGB colour, uv, light (block | sky << 8, 0 to 255 each), whether the fluid is water.
 	interface Sink {
@@ -56,7 +56,7 @@ package net.veloclient.velo.client.lobby;
 		this.sink = sink;
 	}
 
-	// 26.3 added a fourth UV set to the consumer; older versions have no such method (so no @Override)
+	// 26.3 added a fourth UV set to the consumer; 26.1 and 26.2 have no such method (so no @Override)
 	public com.mojang.blaze3d.vertex.VertexConsumer setUv3(float a, float b) {
 		return this;
 	}
