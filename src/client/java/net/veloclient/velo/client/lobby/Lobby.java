@@ -28,7 +28,7 @@ public final class Lobby {
 	/** The picker's names for {@link #style}: 0 is the normal background, the rest are the looks of the place. */
 	// where the subject stands on screen, 0.5 = centre, and how far the lens has glided there
 	private static float focusTarget = 0.5f;
-	//? if >=26.1 && <26.3 {
+	//? if >=26.1 {
 	/*private static float shift;
 	*///?}
 
@@ -39,7 +39,7 @@ public final class Lobby {
 
 	/** False: this version or graphics driver can't show the lobby - keep the normal title screen. */
 	public static boolean supported() {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*return !broken;
 		*///?} else {
 		return false;
@@ -62,7 +62,7 @@ public final class Lobby {
 
 	/** The scene is built and can be drawn. Until then draw the old background. */
 	public static boolean ready() {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*if (!supported() || style() == 0) {
 			return false;
 		}
@@ -80,7 +80,7 @@ public final class Lobby {
 
 	/** Starts loading the chosen scene (off-thread). Call every frame the lobby may be drawn; calling again is free. */
 	public static void open() {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*if (!supported()) {
 			return;
 		}
@@ -111,7 +111,7 @@ public final class Lobby {
 
 	/** Draws the scene over the whole screen, before anything else. False (nothing drawn) while not {@link #ready}. */
 	public static boolean draw(DrawContext context, int width, int height) {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*if (!ready()) {
 			return false;
 		}
@@ -139,7 +139,7 @@ public final class Lobby {
 
 	/** Once per game tick: remembers good spots while you play, and frees the picture when a world opens. */
 	public static void tick() {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*var client = net.minecraft.client.Minecraft.getInstance();
 		SceneCapture.tick(client);
 		if (client.level != null && view != null) {
@@ -183,7 +183,7 @@ public final class Lobby {
 
 	/** Name of the place shown ("LuckySMP", a world's name), or "" for the bundled one. */
 	public static String sceneName() {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*return view == null ? "" : view.name;
 		*///?} else {
 		return "";
@@ -214,7 +214,7 @@ public final class Lobby {
 
 	/** Frees everything on the graphics card. Joining a world does this by itself. */
 	public static void dispose() {
-		//? if >=26.1 && <26.3 {
+		//? if >=26.1 {
 		/*if (view != null) {
 			view.close();
 			view = null;
@@ -223,7 +223,7 @@ public final class Lobby {
 		*///?}
 	}
 
-	//? if >=26.1 && <26.3 {
+	//? if >=26.1 {
 	/*private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "Velo lobby load");
 		t.setDaemon(true);

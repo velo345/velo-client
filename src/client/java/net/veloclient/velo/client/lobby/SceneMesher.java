@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.lobby;
 
-//? if >=26.1 && <26.3 {
+//? if >=26.1 {
 /*import java.nio.ByteBuffer;
 import org.lwjgl.system.MemoryUtil;
 
@@ -154,7 +154,8 @@ final class SceneMesher {
 		java.util.BitSet open = openAir();
 		var renderer = new net.minecraft.client.renderer.block.ModelBlockRenderer(true, true, colors);
 		var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
-		var output = new FluidOutput();
+		var output = new LobbyFluid((translucent, x, y, z, color, u, v, light, water) -> (translucent ? this.translucent : solid)
+				.vertex(x, y, z, color, u, v, light & 255, light >> 8, water ? 0 : 255, water ? WATER : 0, 0, 1, 0));
 		for (int y = 0; y < SceneData.HEIGHT; y++) {
 			for (int z = 0; z < SceneData.SIZE; z++) {
 				for (int x = 0; x < SceneData.SIZE; x++) {
@@ -206,7 +207,7 @@ final class SceneMesher {
 		};
 		float nx = 0, ny = 1, nz = 0;
 		var p0 = quad.position(0);
-		if (material.shade()) {
+		if (LobbyGpu.shades(material)) {
 			var p1 = quad.position(1);
 			var p2 = quad.position(2);
 			float ax = p1.x() - p0.x(), ay = p1.y() - p0.y(), az = p1.z() - p0.z(), bx = p2.x() - p0.x(), by = p2.y() - p0.y(), bz = p2.z() - p0.z();
@@ -233,82 +234,12 @@ final class SceneMesher {
 			var p = quad.position(i);
 			long uv = quad.packedUV(i);
 			int light = look.getLightCoordsWithEmission(i, material.lightEmission());
-			mesh.vertex(x + p.x(), y + p.y(), z + p.z(), look.getColor(i), net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
+			mesh.vertex(x + p.x(), y + p.y(), z + p.z(), LobbyGpu.color(look, i), net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
 					net.minecraft.client.model.geom.builders.UVPair.unpackV(uv), Math.min(255, (light & 0xFFFF) * 255 / 240), Math.min(255, (light >> 16 & 0xFFFF) * 255 / 240),
 					glow, 0, nx, ny, nz);
 		}
 	}
 
-	// vanilla writes fluid vertices relative to their chunk section
-	private final class FluidOutput implements net.minecraft.client.renderer.block.FluidRenderer.Output, com.mojang.blaze3d.vertex.VertexConsumer {
-		private float baseX, baseY, baseZ, x, y, z, u, v;
-		private boolean water;
-		private int color, light;
-		private Mesh mesh;
-
-		void begin(int bx, int by, int bz, boolean isWater) {
-			baseX = bx & ~15;
-			baseY = by & ~15;
-			baseZ = bz & ~15;
-			water = isWater;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer getBuilder(net.minecraft.client.renderer.chunk.ChunkSectionLayer layer) {
-			mesh = layer.translucent() ? translucent : solid;
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer addVertex(float px, float py, float pz) {
-			x = baseX + px;
-			y = baseY + py;
-			z = baseZ + pz;
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setColor(int r, int g, int b, int a) {
-			color = a << 24 | r << 16 | g << 8 | b;
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setColor(int argb) {
-			color = argb;
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setUv(float pu, float pv) {
-			u = pu;
-			v = pv;
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setUv1(int a, int b) {
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setUv2(int block, int sky) {
-			light = Math.min(255, block * 255 / 240) | Math.min(255, sky * 255 / 240) << 8;
-			return this;
-		}
-
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setLineWidth(float width) {
-			return this;
-		}
-
-		// always the last call of a vertex
-		@Override
-		public com.mojang.blaze3d.vertex.VertexConsumer setNormal(float nx, float ny, float nz) {
-			mesh.vertex(x, y, z, color, u, v, light & 255, light >> 8, water ? 0 : 255, water ? WATER : 0, 0, 1, 0);
-			return this;
-		}
-	}
 
 	// ---- the land beyond ----
 
@@ -463,7 +394,7 @@ final class SceneMesher {
 		for (int i = 0; i < shapes.length; i++) {
 			var state = level.palette[i];
 			leaves[i] = state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock;
-			if (state.isAir() || !leaves[i] && !state.blocksMotion()) {
+			if (state.isAir() || !leaves[i] && !LobbyGpu.blocksMotion(state)) {
 				continue;
 			}
 			if (leaves[i] || state.isSolidRender()) {

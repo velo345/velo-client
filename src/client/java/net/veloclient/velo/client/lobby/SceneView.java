@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.lobby;
 
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*import java.nio.ByteBuffer;
 import org.lwjgl.system.MemoryUtil;
 
@@ -54,51 +54,17 @@ final class SceneView {
 	private static final int UNIFORM_BYTES = 64 + 19 * 16;
 	private static final float NEAR = 0.1f, FAR = 2000f;
 
-	private static final com.mojang.blaze3d.vertex.VertexFormat FORMAT = com.mojang.blaze3d.vertex.VertexFormat.builder(0)
-			.addAttribute("Position", com.mojang.blaze3d.GpuFormat.RGB32_FLOAT)
-			.addAttribute("Color", com.mojang.blaze3d.GpuFormat.RGBA8_UNORM)
-			.addAttribute("UV0", com.mojang.blaze3d.GpuFormat.RG32_FLOAT)
-			.addAttribute("Baked", com.mojang.blaze3d.GpuFormat.RGBA8_UNORM)
-			.addAttribute("Normal", com.mojang.blaze3d.GpuFormat.RGBA8_SNORM)
-			.build();
-
 	private static com.mojang.blaze3d.pipeline.RenderPipeline sky, solid, cutout, translucent;
-
-	private static com.mojang.blaze3d.pipeline.RenderPipeline.Builder terrain(String name) {
-		var layout = com.mojang.blaze3d.pipeline.BindGroupLayout.builder()
-				.withUniform("VeloLobby", com.mojang.blaze3d.shaders.UniformType.UNIFORM_BUFFER)
-				.withSampler("Atlas").withSampler("ShadowMap").build();
-		var id = net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/lobby_terrain");
-		return com.mojang.blaze3d.pipeline.RenderPipeline.builder()
-				.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "pipeline/lobby_" + name))
-				.withVertexShader(id).withFragmentShader(id)
-				.withBindGroupLayout(layout)
-				.withVertexBinding(0, FORMAT)
-				.withPrimitiveTopology(com.mojang.blaze3d.PrimitiveTopology.QUADS)
-				.withCull(false);
-	}
 
 	private static void pipelines() {
 		if (sky != null) {
 			return;
 		}
-		var skyId = net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/lobby_sky");
-		sky = com.mojang.blaze3d.pipeline.RenderPipeline.builder()
-				.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "pipeline/lobby_sky"))
-				.withVertexShader(skyId).withFragmentShader(skyId)
-				.withBindGroupLayout(com.mojang.blaze3d.pipeline.BindGroupLayout.builder()
-						.withUniform("VeloLobby", com.mojang.blaze3d.shaders.UniformType.UNIFORM_BUFFER).build())
-				.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION)
-				.withPrimitiveTopology(com.mojang.blaze3d.PrimitiveTopology.QUADS)
-				.withCull(false)
-				.withDepthStencilState(new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.ALWAYS_PASS, false))
-				.build();
-		var depth = new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, true);
-		solid = terrain("solid").withDepthStencilState(depth).build();
-		cutout = terrain("cutout").withShaderDefine("CUTOUT").withDepthStencilState(depth).build();
-		translucent = terrain("translucent").withShaderDefine("WATERY")
-				.withDepthStencilState(new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, false))
-				.withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).build();
+		var all = LobbyGpu.pipelines();
+		sky = all[0];
+		solid = all[1];
+		cutout = all[2];
+		translucent = all[3];
 	}
 
 	// One mesh on the card.
@@ -274,14 +240,13 @@ final class SceneView {
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			var encoder = device.createCommandEncoder();
 			encoder.writeToBuffer(uniforms.slice(), ubo);
-			var atlas = mc.getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+			
 			int most = Math.max(1, Math.max(parts[0] == null ? 0 : parts[0].quads(), Math.max(parts[1] == null ? 0 : parts[1].quads(), parts[2] == null ? 0 : parts[2].quads())));
 			var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.PrimitiveTopology.QUADS);
 			var indexBuffer = indices.getBuffer(Math.max(6, most * 6));
-			try (var pass = encoder.createRenderPass(() -> "Velo lobby", target.getColorTextureView(), java.util.Optional.empty(),
-					target.getDepthTextureView(), java.util.OptionalDouble.of(1.0))) {
+			try (var pass = LobbyGpu.pass(encoder, target)) {
 				pass.setIndexBuffer(indexBuffer, indices.type());
-				pass.setPipeline(sky);
+				LobbyGpu.setPipeline(pass, sky);
 				pass.setUniform("VeloLobby", uniforms);
 				pass.setVertexBuffer(0, skyVertices.slice());
 				pass.drawIndexed(6, 1, 0, 0, 0);
@@ -290,10 +255,10 @@ final class SceneView {
 					if (parts[i] == null) {
 						continue;
 					}
-					pass.setPipeline(pipelines[i]);
+					LobbyGpu.setPipeline(pass, pipelines[i]);
 					pass.setUniform("VeloLobby", uniforms);
-					pass.bindTexture("Atlas", atlas.getTextureView(), atlas.getSampler());
-					pass.bindTexture("ShadowMap", shadowView, shadowSampler);
+					LobbyGpu.bindAtlas(pass);
+					LobbyGpu.bindTexture(pass, "ShadowMap", shadowView, shadowSampler);
 					pass.setVertexBuffer(0, parts[i].buffer().slice());
 					pass.drawIndexed(parts[i].quads() * 6, 1, 0, 0, 0);
 				}
