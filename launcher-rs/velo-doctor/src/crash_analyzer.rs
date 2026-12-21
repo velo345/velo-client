@@ -49,6 +49,9 @@ const ENTRYPOINT: &str = r"entrypoint stage '\w+' due to errors, provided by '([
 const FABRIC_MISSING: &str = r"- Mod '(.+?)' \(([a-z0-9_\-]+)\) \S+ requires (.+?) of (?:mod )?(?:'(.+?)' \()?([a-z0-9_\-]+)\)?, which is missing!";
 const FABRIC_WRONG: &str = r"- Mod '(.+?)' \(([a-z0-9_\-]+)\) \S+ requires (.+?) of (?:mod )?'(.+?)' \(([a-z0-9_\-]+)\), but only the wrong version is present: (\S+?)!";
 const CLASS_TWEAKER_NAMESPACE: &str = r"(?s)Failed to read classTweaker file from mod ([a-z0-9_\-]+).{0,600}?Namespace \((\w+)\) does not match current runtime namespace";
+/// Fabric refuses to start when two mods ship a mixin config with the same file name (BUG-234: a mod that bundles a
+/// copy of Wavey Capes next to the real one).
+const MIXIN_CONFIG_CLASH: &str = r"Non-unique Mixin config name (\S+) used by the mods ([a-z0-9_\-]+) and ([a-z0-9_\-]+)";
 const FABRIC_CLASH: &str = r"- Mod '(.+?)' \(([a-z0-9_\-]+)\) \S+ is incompatible with (.+?) of mod '(.+?)' \(([a-z0-9_\-]+)\), yet a conflicting version is present";
 const OBFUSCATED_MC: &str = r"NoClassDefFoundError: net[/.]minecraft[/.]class_\d+|NoSuchMethodError: .*net[/.]minecraft[/.]class_\d+";
 const RAN_LOADER: &str = r"with Fabric Loader (\d[\w.+\-]*)";
@@ -118,6 +121,7 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     let other_api = |value: &str| Action::SetGraphicsApi { value: value.to_string() };
 
     fabric_resolution(snapshot, text, &mut issues);
+    mixin_config_clash(snapshot, text, &mut issues);
     native_crash(ctx, snapshot, text, log, &mut issues);
     game_files(snapshot, text, &mut issues);
     loose_libraries(snapshot, text, &mut issues);
@@ -422,6 +426,36 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
 }
 
 /// A 26.x game crashing on an intermediary class name - the mod is for an older version.
+/// Two mods with the same mixin config: keep one. The mod the config is named after is the original, so turning the
+/// other one off comes first.
+fn mixin_config_clash(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
+    let Some(clash) = re!(MIXIN_CONFIG_CLASH).captures(text) else {
+        return;
+    };
+    let config = group(&clash, 1);
+    let (a, b) = (group(&clash, 2), group(&clash, 3));
+    let stem: String = config.split('.').next().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let original = |id: &str| id.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().eq_ignore_ascii_case(&stem);
+    let (copy, real) = if original(a) && !original(b) { (b, a) } else { (a, b) };
+    let mut fixes = Vec::new();
+    let mut names = Vec::new();
+    for id in [copy, real] {
+        match snapshot.enabled_by_id(id).filter(|m| !managed_id(m.id.as_deref())) {
+            Some(m) => {
+                names.push(m.display_name());
+                fixes.push(rules::off(m));
+            }
+            None => names.push(pretty_id(id)),
+        }
+    }
+    issues.push(crash_issue(
+        format!("mixin-config-clash:{}:{}", copy.min(real), copy.max(real)),
+        format!("{} and {} can't run together", names[0], names[1]),
+        format!("Both bring their own copy of {config}, so the game can't start. Keep one of them."),
+        fixes,
+    ));
+}
+
 fn made_for_obfuscated_minecraft(snapshot: &Snapshot, trace: &str) -> bool {
     snapshot.instance.mc_version.as_deref().is_some_and(|v| !v.starts_with("1.")) && re!(OBFUSCATED_MC).is_match(trace)
 }

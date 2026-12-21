@@ -225,3 +225,25 @@ java.lang.UnsupportedOperationException: Attempted to retrieve active rendering 
     let issue = d.issues.iter().find(|i| i.id == "vulkanmod-renderer").expect("vulkanmod-renderer");
     assert!(issue.fixes.iter().any(|f| f.label.contains("VulkanMod")), "{:?}", issue.fixes.iter().map(|f| &f.label).collect::<Vec<_>>());
 }
+
+/// BUG-234: NevaWare ships its own waveycapes.mixins.json next to the real Wavey Capes, Fabric stops before any mod runs.
+#[test]
+fn two_mods_with_one_mixin_config_offer_turning_the_copy_off() {
+    let (ctx, instance) = setup(
+        "mixin-config-clash",
+        "1.21.1",
+        &[("nevaware-1.7.jar", "nevaware", "NevaWare"), ("waveycapes-fabric-1.11.3.jar", "waveycapes", "Wavey Capes")],
+    );
+    let log = "[22:58:55] [main/ERROR]: Uncaught exception in thread \"main\"\n\
+java.lang.RuntimeException: Non-unique Mixin config name waveycapes.mixins.json used by the mods nevaware and waveycapes\n\
+\tat net.fabricmc.loader.impl.launch.FabricMixinBootstrap.init(FabricMixinBootstrap.java:90) ~[fabric-loader-0.19.5.jar:?]\n\
+\tat net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:147) ~[fabric-loader-0.19.5.jar:?]\n";
+    let d = after_crash(&ctx, &instance, None, Some(log), 1).unwrap();
+    let issue = d.issues.iter().find(|i| i.id == "mixin-config-clash:nevaware:waveycapes").expect("mixin-config-clash");
+    assert_eq!(issue.title, "NevaWare and Wavey Capes can't run together");
+    assert_eq!(labels(&d, "mixin-config-clash:nevaware:waveycapes"), ["Turn NevaWare off", "Turn Wavey Capes off"]);
+    // the same order when Fabric names the original first
+    let swapped = log.replace("mods nevaware and waveycapes", "mods waveycapes and nevaware");
+    let d = after_crash(&ctx, &instance, None, Some(&swapped), 1).unwrap();
+    assert_eq!(labels(&d, "mixin-config-clash:nevaware:waveycapes"), ["Turn NevaWare off", "Turn Wavey Capes off"]);
+}
