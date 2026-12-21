@@ -72,7 +72,7 @@
   <div class="dt"><button class="btn dk q" data-act="back" aria-label="Back to all profiles" title="All profiles" data-i="left"></button><h2 class="ell"></h2><span class="ver num"></span><span class="sp"></span><button class="btn dk q" data-act="more" aria-label="More for this profile" title="More" data-i="more"></button><span class="pb" style="display:contents"></span></div>
  </div>
  <div class="grid"></div>
- <div class="body"><div class="tools"><div class="seg tabs"><button data-v="mods" class="on">Mods</button><button data-v="packs">Resource packs</button><button data-v="shaders">Shaders</button><button data-v="worlds">Worlds</button><button data-v="settings">Settings</button></div><span class="sp"></span><div class="seg flt"><button data-v="all" class="on">All</button><button data-v="on">On</button><button data-v="up">Updates</button></div><button class="btn w upall"></button><button class="btn add"></button></div><div class="list"></div></div>
+ <div class="body"><div class="tools"><div class="seg tabs"><button data-v="mods" class="on">Mods</button><button data-v="packs">Resource packs</button><button data-v="shaders">Shaders</button><button data-v="worlds">Worlds</button><button data-v="settings">Settings</button></div><span class="sp"></span><div class="flt" hidden></div><button class="btn w upall"></button><button class="btn add"></button></div><div class="list"></div></div>
 </div>
 <script>Velo.screen('profiles',{
 init(root){
@@ -123,7 +123,7 @@ init(root){
  const act=m=>m.busy?'<span class="run"><i class="pg"></i><span>Updating</span></span>':outd(m)?`<button class="btn w s" data-r="up" aria-label="Update ${esc(m.n)} to ${esc(m.vs[0])}">Update</button>`:'<span class="mute">Up to date</span>';
  const rowIn=m=>`${pic(m)}<span class="nm"><span class="tl"><b class="ell">${esc(m.n)}</b><button class="by" data-r="by" title="Show everything by ${esc(m.a)}">by ${esc(m.a)}</button></span><span class="mute ell">${esc(m.d)}</span></span><span class="vr num">${outd(m)?`${esc(m.v)} to <b>${esc(m.vs[0])}</b>`:esc(m.v)}</span><span class="upc">${act(m)}</span>${tab==='shaders'?`<button class="rd ${m.on?'on':''}" role="radio" aria-checked="${m.on}" aria-label="Use ${esc(m.n)}" data-r="use"></button>`:`<button class="tg ${m.on?'on':''}" role="switch" aria-checked="${m.on}" aria-label="${esc(m.n)}"></button>`}<button class="ib" data-r="more" aria-label="More for ${esc(m.n)}" title="More">${icon('more')}</button>`;
  function counts(){const l=items(),u=l.filter(outd).length,t={all:['All',l.length],on:['On',l.filter(m=>m.on).length],up:['Updates',u]};if(tab==='mods')$$('button',flt).forEach(b=>{b.innerHTML=`${t[b.dataset.v][0]} <span class="num mute">${t[b.dataset.v][1]}</span>`;b.classList.toggle('on',b.dataset.v===filter)});flt._mv?.();upall.hidden=!u&&!busy;if(!busy){upall.disabled=false;upall.textContent=`Update all ${u}`}}
- function drawTab(mv){flt.hidden=tab!=='mods';upall.hidden=true;addb.hidden=tab==='worlds'||tab==='settings';bar();list.scrollTop=0;
+ function drawTab(mv){upall.hidden=true;addb.hidden=tab==='worlds'||tab==='settings';bar();list.scrollTop=0;
   if(tab==='settings')drawSet();else if(tab==='worlds')drawWorlds();else{addb.innerHTML=icon('plus')+({mods:'Add mods',packs:'Add packs',shaders:'Add shaders'})[tab];counts();list.innerHTML='';drawRows()}
   if(mv)V.stagger([...list.children].slice(0,11),{d:18,y:10,ms:300})}
  const rowEl=m=>{const e=document.createElement('div');e.className='row'+(m.on||tab==='shaders'?'':' off');e.dataset.id=m.id;e.innerHTML=rowIn(m);return e};
