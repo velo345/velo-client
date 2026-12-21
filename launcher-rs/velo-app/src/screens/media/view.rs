@@ -37,12 +37,25 @@ struct Nodes {
     filter: NodeId,
     hint: NodeId,
     /// Segmented tabs, profile filter, Refresh: in the top bar while the gallery shows.
-    tools: [NodeId; 3],
+    tools: [NodeId; 5],
 }
+
+/// The sort menu: newest, oldest, name, longest.
+#[derive(Clone, Copy, PartialEq)]
+enum Sort {
+    Newest,
+    Oldest,
+    Name,
+    Longest,
+}
+
+const SORTS: [(Sort, &str, &str); 4] = [(Sort::Newest, "Newest first", "Newest"), (Sort::Oldest, "Oldest first", "Oldest"), (Sort::Name, "Name A-Z", "Name"), (Sort::Longest, "Longest first", "Longest")];
 
 struct View {
     n: Cell<Option<Nodes>>,
     clips: Cell<bool>,
+    query: RefCell<String>,
+    sort: Cell<Sort>,
     items: RefCell<Rc<Vec<Rc<Item>>>>,
     playback: Cell<Option<TimerId>>,
     pro: RefCell<Option<ClipPlayerView>>,
@@ -56,11 +69,12 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     let (page, tools) = build(ui);
     app_.set_content(ui, page);
     parts::page_tools(ui, &tools);
+    app_.shell().top_bar.set_own_search(ui, true);
 }
 
 /// The page and the controls that go into the top bar (set after the page is in: `set_content` clears the bar).
 pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
-    let view = Rc::new(View { n: Cell::new(None), clips: Cell::new(true), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
+    let view = Rc::new(View { n: Cell::new(None), clips: Cell::new(true), query: RefCell::default(), sort: Cell::new(Sort::Newest), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
     let root = ui.stack(&[]);
     // leaving the page (another sidebar entry) must not leave a clip playing in the background
     let v = view.clone();
@@ -91,6 +105,34 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
         let v = view.clone();
         parts::button(ui, "Refresh", parts::Kind::Ghost, move |ui| v.load(ui))
     };
+    let (search_box, _field) = parts::search(ui, "Search clips", {
+        let v = view.clone();
+        move |ui, text| {
+            *v.query.borrow_mut() = text.trim().to_lowercase();
+            v.render(ui);
+        }
+    });
+    ui.set_pref_width(search_box, 240.0);
+    let sort_button: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let sort = {
+        let (v, slot) = (view.clone(), sort_button.clone());
+        parts::button(ui, "Newest", parts::Kind::Ghost, move |ui| {
+            let Some(anchor) = slot.get() else { return };
+            let items = SORTS
+                .iter()
+                .map(|(kind, long, short)| {
+                    let (v, kind, short) = (v.clone(), *kind, *short);
+                    parts::Item::new(long).selected(v.sort.get() == kind).on(move |ui| {
+                        v.sort.set(kind);
+                        ui.set_text(anchor, short);
+                        v.render(ui);
+                    })
+                })
+                .collect();
+            parts::menu(ui, anchor, crate::shell::popover::Side::BelowRight, items);
+        })
+    };
+    sort_button.set(Some(sort));
     let hint = widgets::label(ui, "", &["v-small"]);
     ui.set_wrap_text(hint, true);
 
@@ -102,9 +144,9 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
     ui.set_vgrow(scroll, Priority::Always);
     let gallery = ui.vbox(12.0, &[hint, scroll]);
     ui.set_children(root, &[gallery]);
-    view.n.set(Some(Nodes { root, gallery, grid, filter, hint, tools: [tabs, filter, refresh] }));
+    view.n.set(Some(Nodes { root, gallery, grid, filter, hint, tools: [tabs, filter, search_box, sort, refresh] }));
     view.load(ui);
-    (root, vec![tabs, filter, refresh])
+    (root, vec![tabs, filter, search_box, sort, refresh])
 }
 
 /// The "profile" of screenshots in the normal Minecraft folder.
@@ -204,6 +246,10 @@ fn label(item: &Item) -> String {
     name.rfind('.').map_or(name.clone(), |dot| name[..dot].to_string())
 }
 
+fn seconds(item: &Item) -> f64 {
+    item.meta.as_ref().map_or(0.0, |m| number(m, "seconds"))
+}
+
 /// How many thumbnails decode at the same time (`MediaView.LOADER`: a pool of two).
 struct Permit;
 
@@ -279,13 +325,23 @@ impl View {
         let Some(n) = self.nodes() else { return Vec::new() };
         let clips = self.clips.get();
         let profile = ui.combo_value(n.filter);
-        self.items
+        let query = self.query.borrow().clone();
+        let mut list: Vec<Rc<Item>> = self
+            .items
             .borrow()
             .iter()
             .filter(|i| i.clip == clips)
             .filter(|i| profile.as_deref().is_none_or(|p| p == "All profiles" || i.profile == p))
+            .filter(|i| query.is_empty() || label(i).to_lowercase().contains(&query) || file_name(&i.file).to_lowercase().contains(&query) || i.profile.to_lowercase().contains(&query))
             .cloned()
-            .collect()
+            .collect();
+        match self.sort.get() {
+            Sort::Newest => list.sort_by_key(|i| std::cmp::Reverse(i.modified)),
+            Sort::Oldest => list.sort_by_key(|i| i.modified),
+            Sort::Name => list.sort_by_key(|i| label(i).to_lowercase()),
+            Sort::Longest => list.sort_by(|a, b| seconds(b).total_cmp(&seconds(a)).then(b.modified.cmp(&a.modified))),
+        }
+        list
     }
 
     fn render(self: &Rc<Self>, ui: &mut Ui) {
@@ -299,7 +355,9 @@ impl View {
         if list.is_empty() {
             ui.set_text(
                 n.hint,
-                if clips {
+                if !self.query.borrow().is_empty() {
+                    "Nothing matches your search."
+                } else if clips {
                     "No clips yet. Turn on the Clips module in-game (R-Shift > Quality of Life) and press F8 to save the last 30 seconds, or let Fight Recap save your won fights automatically."
                 } else {
                     "No screenshots yet - press F2 in-game."
