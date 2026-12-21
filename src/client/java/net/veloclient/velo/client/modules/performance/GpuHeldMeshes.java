@@ -2313,7 +2313,7 @@ public final class GpuHeldMeshes {
 		int n = quads.size();
 		if (!ON || failed || !GpuMeshesModule.active || n < MIN_QUADS || recording == null || prepDepth != 1 || submit.outlineColor() != 0
 				|| submit.foilType() != net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE
-				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI
+				|| submit.displayContext() == net.minecraft.world.item.ItemDisplayContext.GUI || firstPerson(submit.displayContext())
 				|| !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()
 				|| net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities != null
 				|| net.veloclient.velo.client.util.IrisPack.inUse()

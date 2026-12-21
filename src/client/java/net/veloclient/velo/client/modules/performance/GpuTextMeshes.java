@@ -580,7 +580,7 @@ public final class GpuTextMeshes {
 	private record Background(net.minecraft.client.renderer.rendertype.RenderType type, int color, int light, float x0, float y0, float x1, float y1, float z) {
 	}
 
-	// frozen displays of this frame, drawn with the first text group that executes (or at the end of the feature pass)
+	// frozen displays of this frame, drawn at one fixed point of the translucent features (flushFrozenLeft)
 	private static final java.util.ArrayList<Draw> FROZEN = new java.util.ArrayList<>();
 
 	public static boolean frozenUsable() {
@@ -697,9 +697,9 @@ public final class GpuTextMeshes {
 		return true;
 	}
 
-	// the frame's translucent features ran (PreparedFrame.executeTranslucent): frozen displays not drawn with a text group
-	// yet (a frame without any vanilla text) are drawn now - while the level's view matrix is still set. flushAll() runs
-	// when vanilla closes the frame, after it.
+	// PreparedFrame.executeTranslucent, between vanilla's texts and its translucent blocks and items - while the level's view
+	// matrix is still set. Always there: drawing with the first text group, or after the blocks in a frame without one, let
+	// unrelated text decide whether a hologram behind a translucent block display was visible (a blink).
 	public static void flushFrozenLeft() {
 		if (!FROZEN.isEmpty()) {
 			flushFrozen();
@@ -721,9 +721,6 @@ public final class GpuTextMeshes {
 	// ---------------------------------------------------------------- drawing (render thread, vanilla's text group just executed)
 
 	public static void flush(int group) {
-		if (!FROZEN.isEmpty()) {
-			flushFrozen();
-		}
 		if (group >= PENDING.size()) {
 			return;
 		}

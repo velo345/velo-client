@@ -33,6 +33,13 @@ public abstract class TurboStaticDisplayMixin implements net.veloclient.velo.cli
 				velo$frozen == null ? null : ((net.minecraft.world.entity.Entity) (Object) this).getEntityData().get(accessor));
 	}
 
+	@Inject(method = "setPos(DDD)V", at = @At("TAIL"), require = 0)
+	private void velo$moved(double x, double y, double z, CallbackInfo ci) {
+		if (velo$frozen != null) {
+			net.veloclient.velo.client.modules.performance.StaticDisplays.moved(velo$frozen, (net.minecraft.world.entity.Display) (Object) this);
+		}
+	}
+
 	@Override
 	public float velo$viewRange() {
 		return getViewRange();

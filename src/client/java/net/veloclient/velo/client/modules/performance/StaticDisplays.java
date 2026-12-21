@@ -116,12 +116,18 @@ public final class StaticDisplays {
 		float viewRange;
 		boolean culled;
 		net.minecraft.world.phys.AABB box;
+		// the render state the box was worked out for: without a culling size it depends on the transformation
+		Object boxFor;
+		volatile boolean boxQueued;
 		net.minecraft.core.BlockPos blockPos;
 		boolean outsideBuild;
 		// off the entity loop (see drawParked): its draw and visibility come from the flat store, not vanilla's per-entity pass
 		boolean parked;
 		int slot;
 		boolean live;
+		// the display's tick count when transformation data last arrived: Display.tick applies it one tick later, until then
+		// its render state is still the old one (see pending)
+		int liveTick = -1;
 		Object noPark;
 		volatile boolean wakeQueued;
 		net.minecraft.world.entity.Display entity;
@@ -289,13 +295,15 @@ public final class StaticDisplays {
 					return VANILLA;
 				}
 				keepVisibility(f, display);
+			} else if (display.renderState() != f.boxFor) {
+				keepVisibility(f, display); // the transformation changed: so did what it covers
 			}
 			// the pose of a display that stands still is worked out now, so it can leave the entity loop whether or not it is in view
 			boolean parkable = false;
 			if (OFFLOOP) {
 				if (block) {
 					// only a display whose transformation stands still can park (an animating one stays on the loop's path)
-					if (holder.velo$settled()) {
+					if (holder.velo$settled() && !pending(f, display)) {
 						if (display.renderState() != f.localFor) {
 							liveLocal(f, display);
 						}
@@ -306,9 +314,10 @@ public final class StaticDisplays {
 					// a label with an interpolating transformation (a record) never parks: not worked out again for the same state
 					if (labelState != null && labelState != f.noPark) {
 						prepLabel(f, display, labelState);
-						parkable = f.labelFor != null;
-						if (!parkable) {
+						if (f.labelFor == null) {
 							f.noPark = labelState;
+						} else {
+							parkable = !pending(f, display);
 						}
 					}
 				}
@@ -436,10 +445,21 @@ public final class StaticDisplays {
 		}
 		int i = storeN++;
 		sFz[i] = f;
-		sGroup[i] = f.group;
 		sRefresh[i] = f.refreshAt;
 		sNext[i] = now + (display.getId() & 31) * 1_500_000L;
 		sSamples[i] = 0;
+		storeVisibility(f, i);
+		f.parked = true;
+		f.slot = i;
+		f.entity = display;
+		f.entityId = display.getId();
+		f.live = false;
+		frozenVersion++;
+	}
+
+	// what the flat store tests a parked display's visibility with
+	private static void storeVisibility(Frozen f, int i) {
+		sGroup[i] = f.group;
 		boolean block = !f.label;
 		sFlag[i] = (byte) ((f.box != null ? BOX : 0) | (f.culled ? CULLED : 0) | (block ? BLOCK : 0));
 		int o = i * STRIDE;
@@ -456,12 +476,31 @@ public final class StaticDisplays {
 			sD[o + 8] = f.box.maxZ;
 		}
 		sD[o + 9] = f.viewRange;
-		f.parked = true;
-		f.slot = i;
-		f.entity = display;
-		f.entityId = display.getId();
-		f.live = false;
-		frozenVersion++;
+	}
+
+	// Parked displays that got transformation data: once Display.tick applied it their box is worked out again - before the
+	// visibility test, or a part that moved away from its old box would be left out
+	private static final java.util.concurrent.ConcurrentLinkedQueue<Frozen> NEW_BOX = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+	private static void updateBoxes() {
+		if (NEW_BOX.isEmpty()) {
+			return;
+		}
+		for (int n = NEW_BOX.size(); n > 0; n--) {
+			Frozen f = NEW_BOX.poll();
+			if (f == null) {
+				return;
+			}
+			if (f.parked && pending(f, f.entity)) {
+				NEW_BOX.add(f); // not ticked yet
+				continue;
+			}
+			f.boxQueued = false;
+			if (f.parked && f.entity.renderState() != f.boxFor) {
+				keepVisibility(f, f.entity);
+				storeVisibility(f, f.slot);
+			}
+		}
 	}
 
 	// swap-remove: the last entry takes its slot
@@ -517,6 +556,9 @@ public final class StaticDisplays {
 		}
 		storeN = 0;
 		Frozen f;
+		while ((f = NEW_BOX.poll()) != null) {
+			f.boxQueued = false;
+		}
 		while ((f = WAKE.poll()) != null) {
 			f.wakeQueued = false;
 		}
@@ -570,6 +612,7 @@ public final class StaticDisplays {
 					}
 				}
 			}
+			updateBoxes();
 			double scale = net.minecraft.world.entity.Entity.getViewScale() * 64.0;
 			int n = storeN;
 			TO_WAKE.clear();
@@ -648,7 +691,7 @@ public final class StaticDisplays {
 						if (display.renderState() != f.localFor || !((Holder) display).velo$settled()) {
 							liveLocal(f, display);
 						}
-						f.live = !((Holder) display).velo$settled();
+						f.live = !((Holder) display).velo$settled() || pending(f, display);
 					}
 					drawn = GpuBlockDisplays.replay(f.mesh, f.local, f.light, f.x - camX, f.y - camY, f.z - camZ);
 					if (drawn && PROFILE) {
@@ -656,7 +699,7 @@ public final class StaticDisplays {
 					}
 				} else if (f.live) {
 					drawn = drawLabel(f, f.entity, camX, camY, camZ);
-					f.live = f.labelFor == null;
+					f.live = f.labelFor == null || f.entity != null && pending(f, f.entity);
 				} else {
 					drawn = drawLabelParked(f, camX, camY, camZ);
 				}
@@ -760,6 +803,11 @@ public final class StaticDisplays {
 		if (frozen instanceof Frozen f) {
 			if (id >= TRANSFORM_FIRST_ID && id <= TRANSFORM_LAST_ID) {
 				f.live = true; // a parked display's transformation may animate: its pose is taken live until it settles again
+				f.liveTick = ((net.minecraft.world.entity.Entity) display).tickCount;
+				if (f.parked && !f.boxQueued) {
+					f.boxQueued = true;
+					NEW_BOX.add(f);
+				}
 			} else if (!sameValue(f, id, value)) {
 				f.dirty = true;
 				wake(f);
@@ -819,7 +867,23 @@ public final class StaticDisplays {
 		l[9] = m.m12();
 		l[10] = m.m22();
 		l[11] = m.m32();
-		f.localFor = state;
+		// a pose from the middle of an animation is never kept: worked out once more when it has settled (its end pose)
+		f.localFor = ((Holder) display).velo$settled() ? state : null;
+	}
+
+	// transformation data arrived and the display has not ticked since: several frames can pass before Display.tick applies it
+	private static boolean pending(Frozen f, net.minecraft.world.entity.Display display) {
+		return f.liveTick == display.tickCount;
+	}
+
+	// Display.setPos (packets, interpolation steps): a parked display that moves or turns goes back to the loop at the next
+	// frame, so the parts of one build start moving together instead of up to 50 ms apart
+	public static void moved(Object frozen, net.minecraft.world.entity.Display display) {
+		if (frozen instanceof Frozen f && f.parked && (display.getInterpolation().hasActiveInterpolation()
+				|| display.getX() != f.x || display.getY() != f.y || display.getZ() != f.z
+				|| display.getYRot() != f.yRot || display.getXRot() != f.xRot)) {
+			wake(f);
+		}
 	}
 
 	private static boolean sameLabel(Frozen f, net.minecraft.world.entity.Display display) {
@@ -928,6 +992,7 @@ public final class StaticDisplays {
 		f.blockPos = display.blockPosition();
 		f.outsideBuild = display.level().isOutsideBuildHeight(f.blockPos.getY());
 		f.group = group(f);
+		f.boxFor = display.renderState();
 		f.visReady = true;
 	}
 

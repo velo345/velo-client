@@ -25,6 +25,15 @@ public abstract class TurboEntityBlockDisplayDrawMixin {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.draw(submitNodeStorage);
 	}
 
+	// Frozen text displays go where vanilla's text goes: after its text and custom geometry, before its translucent blocks and
+	// items. Those write depth - text drawn after them vanished behind a translucent display.
+	@Inject(method = "executeTranslucent", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/SubmitNodeStorage;getSubmitsPerOrder()Lit/unimi/dsi/fastutil/ints/Int2ObjectAVLTreeMap;", ordinal = 1), require = 0)
+	private void velo$drawFrozenTextInOrder(CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushFrozenLeft();
+	}
+
+	// the same if the one above found no place: nothing is left to draw otherwise
 	@Inject(method = "executeTranslucent", at = @At("TAIL"), require = 0)
 	private void velo$drawFrozenText(CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuTextMeshes.flushFrozenLeft();
@@ -47,7 +56,15 @@ public abstract class TurboEntityBlockDisplayDrawMixin {
 		net.veloclient.velo.client.modules.performance.GpuBlockDisplays.draw(submitNodeStorage, pass);
 	}
 
-	// Velo static displays: frozen text displays, after the frame's translucent features
+	// Velo static displays: frozen text displays go where vanilla's text goes: after its text and custom geometry, before its
+	// translucent blocks and items. Those write depth - text drawn after them vanished behind a translucent display.
+	@Inject(method = "executeTranslucent", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/SubmitNodeStorage;getSubmitsPerOrder()Lit/unimi/dsi/fastutil/ints/Int2ObjectAVLTreeMap;", ordinal = 1), require = 0)
+	private void velo$drawFrozenTextInOrder(com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
+		net.veloclient.velo.client.modules.performance.GpuTextMeshes.drawFrozenInto(submitNodeStorage, pass);
+	}
+
+	// the same if the one above found no place: nothing is left to draw otherwise
 	@Inject(method = "executeTranslucent", at = @At("TAIL"), require = 0)
 	private void velo$drawFrozenText(com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
 		net.veloclient.velo.client.modules.performance.GpuTextMeshes.drawFrozenInto(submitNodeStorage, pass);
