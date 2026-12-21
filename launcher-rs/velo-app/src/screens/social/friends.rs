@@ -33,11 +33,11 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_min_width(party_scroll, 320.0);
     ui.set_pref_width(party_scroll, 360.0);
     ui.set_max_width(party_scroll, 380.0);
-    let party_title = widgets::label(ui, "Party", &["t-title-sm"]);
+    let party_title = widgets::label(ui, "Party", &["v-h2"]);
     let party_column = ui.vbox(14.0, &[party_title, party_scroll]);
     ui.set_vgrow(party_scroll, Priority::Always);
     ui.set_padding(party_column, (0.0, 0.0, 0.0, 24.0));
-    ui.set_style(party_column, "-fx-border-color: transparent transparent transparent -velo-hairline; -fx-border-width: 0 0 0 1;");
+    ui.add_class(party_column, "v-divider-left");
     ui.set_hgrow(friends, Priority::Always);
     let page = ui.hbox(24.0, &[friends, party_column]);
     ui.add_class(page, "page");
@@ -208,7 +208,6 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
         ui.rebuild(root, &[node]);
         return;
     };
-    let heading = widgets::page_heading(ui, "Friends", "users");
     let online = state.friends.iter().filter(|f| f.online).count();
     let count = state.friends.len();
     let requests = state.incoming.len();
@@ -216,11 +215,11 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
     let sub_text = format!("{online} online  \u{b7}  {count}{}{requests}", if count == 1 { " friend" } else { " friends" });
     let sub = widgets::label(ui, &sub_text, &["t-muted"]);
     let spacer = widgets::hspacer(ui);
-    ui.set_min_width(heading, USE_PREF_SIZE);
     ui.set_min_width(sub, 0.0);
     ui.set_min_width(spacer, 8.0);
     let me_and_add = me_and_add(ui, root, &state);
-    let title_row = ui.hbox(14.0, &[heading, spacer, me_and_add]);
+    let title_row = ui.hbox(14.0, &[spacer, me_and_add]);
+    ui.set_hgrow(spacer, Priority::Always);
     ui.set_alignment(title_row, Pos::CenterLeft);
     // Java builds `sub` too but never adds it to the row
     ui.dispose(sub);
@@ -288,11 +287,11 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     // online first, then offline - each under its own small header
     let online: Vec<&Friend> = state.friends.iter().filter(|f| f.online).collect();
     let offline: Vec<&Friend> = state.friends.iter().filter(|f| !f.online).collect();
-    for (name, friends) in [("ONLINE", online), ("OFFLINE", offline)] {
+    for (name, friends) in [("Online", online), ("Offline", offline)] {
         if friends.is_empty() {
             continue;
         }
-        let classes: &[&str] = if name == "OFFLINE" { &["status-square", "status-square-off"] } else { &["status-square"] };
+        let classes: &[&str] = if name == "Offline" { &["status-square", "status-square-off"] } else { &["status-square"] };
         let header = group_header(ui, classes, name, &friends.len().to_string());
         let group = ui.vbox(0.0, &[header]);
         ui.add_class(group, "friend-group");
@@ -318,7 +317,7 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
 /// "Blocked" as a group you can fold open at the end of the list.
 fn blocked_group(ui: &mut Ui, root: NodeId, state: &State, spaced: bool) -> NodeId {
     let open = BLOCKED_OPEN.with(Cell::get);
-    let header = group_header(ui, &["status-square", "status-square-off"], "BLOCKED", &state.blocked.len().to_string());
+    let header = group_header(ui, &["status-square", "status-square-off"], "Blocked", &state.blocked.len().to_string());
     let push = widgets::hspacer(ui);
     let chevron = icons::icon_width(ui, if open { "chevron-up" } else { "chevron-down" }, 14.0, Rgba::web("#8A8486"), 2.2);
     ui.add_all(header, &[push, chevron]);
@@ -346,7 +345,7 @@ fn blocked_group(ui: &mut Ui, root: NodeId, state: &State, spaced: bool) -> Node
             ui.set_opacity(name, 0.75);
             ui.set_hgrow(name, Priority::Always);
             ui.set_max_width(name, MAX);
-            let unblock = widgets::button(ui, "Unblock", &["ghost-button", "button-sm"]);
+            let unblock = widgets::button(ui, "Unblock", &["v-btn", "v-btn-small"]);
             ui.set_min_width(unblock, USE_PREF_SIZE);
             let (uuid, username) = (player.uuid.clone(), player.username.clone());
             ui.on_action(unblock, move |ui, _| {
@@ -373,7 +372,7 @@ fn chat_drawer(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let close = ui.button("");
     let glyph = icons::icon_width(ui, "close", 14.0, Rgba::web("#F4EFEE"), 2.2);
     ui.set_graphic(close, Some(glyph));
-    ui.add_classes(close, &["icon-button", "icon-button-flat"]);
+    ui.add_classes(close, &["v-ib"]);
     widgets::tooltip(ui, close, "Close the chat");
     let chat = build_chat(ui, root, state);
     ui.set_vgrow(chat, Priority::Always);
@@ -430,7 +429,7 @@ fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     }
     ui.set_graphic(my_status, Some(my_dot));
     ui.set_graphic_text_gap(my_status, 8.0);
-    let visibility = widgets::button(ui, if invisible { "Go online" } else { "Hide me" }, &["ghost-button", "button-sm"]);
+    let visibility = widgets::button(ui, if invisible { "Go online" } else { "Hide me" }, &["v-btn", "v-btn-small"]);
     let glyph = icons::icon(ui, if invisible { "eye" } else { "lock" }, 13.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(visibility, Some(glyph));
     ui.set_min_width(visibility, USE_PREF_SIZE);
@@ -468,7 +467,7 @@ fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         });
     }
     ui.set_hgrow(add, Priority::Always);
-    let add_button = widgets::button(ui, "Add", &["primary-button"]);
+    let add_button = widgets::button(ui, "Add", &["v-btn", "v-primary"]);
     let glyph = icons::icon(ui, "user-plus", 14.0, Rgba::WHITE);
     ui.set_graphic(add_button, Some(glyph));
     ui.set_min_width(add_button, USE_PREF_SIZE);
@@ -511,7 +510,7 @@ fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
 /// Friend requests as their own panel on top of the list (Accept / Decline right there).
 fn requests_panel(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let sent = if state.outgoing.is_empty() { String::new() } else { format!("  \u{b7}  {} sent", state.outgoing.len()) };
-    let header = group_header(ui, &["status-square", "status-square-request"], "REQUESTS", &format!("{}{sent}", state.incoming.len()));
+    let header = group_header(ui, &["status-square", "status-square-request"], "Requests", &format!("{}{sent}", state.incoming.len()));
     let panel = ui.vbox(0.0, &[header]);
     ui.add_class(panel, "friend-group");
     let row_of = |ui: &mut Ui, request: &FriendRequest, line: String, buttons: &[NodeId]| {
@@ -528,9 +527,9 @@ fn requests_panel(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         row
     };
     for (i, request) in state.incoming.iter().enumerate() {
-        let deny = widgets::button(ui, "Decline", &["ghost-button", "button-sm"]);
+        let deny = widgets::button(ui, "Decline", &["v-btn", "v-btn-small"]);
         ui.set_min_width(deny, USE_PREF_SIZE);
-        let accept = widgets::button(ui, "Accept", &["primary-button", "button-sm"]);
+        let accept = widgets::button(ui, "Accept", &["v-btn", "v-btn-small", "v-primary"]);
         ui.set_min_width(accept, USE_PREF_SIZE);
         for (button, yes) in [(deny, false), (accept, true)] {
             let (uuid, name) = (request.uuid.clone(), request.username.clone());
@@ -547,7 +546,7 @@ fn requests_panel(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         ui.add(panel, row);
     }
     for (i, request) in state.outgoing.iter().enumerate() {
-        let cancel = widgets::button(ui, "Cancel", &["ghost-button", "button-sm"]);
+        let cancel = widgets::button(ui, "Cancel", &["v-btn", "v-btn-small"]);
         ui.set_min_width(cancel, USE_PREF_SIZE);
         let (uuid, name) = (request.uuid.clone(), request.username.clone());
         ui.on_action(cancel, move |ui, _| {
@@ -597,7 +596,7 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     ui.set_stroke_width(dot, 2.0);
     ui.set_child_alignment(dot, Pos::BottomRight);
     ui.add(head_with_dot, dot);
-    let name = widgets::label(ui, &friend.username, &["t-strong"]);
+    let name = widgets::label(ui, &friend.username, &["v-strong"]);
     ui.set_opacity(name, if friend.online { 1.0 } else { 0.7 });
     let green = friend.online && friend.activity.is_some();
     let status = widgets::label(ui, &describe(friend), &[if green { "t-green" } else { "t-muted" }]);
@@ -609,7 +608,7 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     ui.add_all(row, &[head_with_dot, text]);
     if !in_my_party(&friend.uuid) {
         // icon + short word, never squeezed
-        let invite = widgets::button(ui, "Party", &["ghost-button", "button-sm"]);
+        let invite = widgets::button(ui, "Party", &["v-btn", "v-btn-small"]);
         let glyph = icons::icon(ui, "user-plus", 13.0, Rgba::web("#E4E4E8"));
         ui.set_graphic(invite, Some(glyph));
         ui.set_min_width(invite, USE_PREF_SIZE);
@@ -629,7 +628,7 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
         ui.add(row, invite);
     }
     if let Some(address) = joinable(friend) {
-        let join = widgets::button(ui, "Join", &["ghost-button", "button-sm"]);
+        let join = widgets::button(ui, "Join", &["v-btn", "v-btn-small"]);
         ui.set_min_width(join, USE_PREF_SIZE);
         widgets::tooltip(ui, join, &format!("Launch your last profile straight into {address}"));
         ui.on_action(join, move |ui, e| {
@@ -641,7 +640,7 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     let message = ui.button("");
     let glyph = icons::icon(ui, "message", 15.0, Rgba::web("#C9C2C3"));
     ui.set_graphic(message, Some(glyph));
-    ui.add_classes(message, &["icon-button", "icon-button-flat"]);
+    ui.add_classes(message, &["v-ib"]);
     widgets::tooltip(ui, message, &format!("Message {}", friend.username));
     let open = {
         let uuid = friend.uuid.clone();
@@ -768,7 +767,7 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     // The actions get their own row under the name, at full size.
     let actions = ui.flow(8.0, 8.0, &[]);
     if let Some(address) = joinable(&friend) {
-        let join = widgets::button(ui, &format!("Join {}", friend.username), &["button-positive", "button-compact"]);
+        let join = widgets::button(ui, &format!("Join {}", friend.username), &["v-btn", "v-btn-small", "v-primary"]);
         widgets::tooltip(ui, join, &format!("Launch your last profile straight into {address}"));
         ui.on_action(join, move |ui, _| crate::app::app().join_friend_server(ui, &address));
         ui.set_min_width(join, USE_PREF_SIZE);
@@ -784,7 +783,7 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         let uuid = uuid.clone();
         act(ui, root, move |s| s.block(&uuid), format!("Blocked {username}"));
     });
-    let report = widgets::button(ui, "Report", &["danger-ghost-button", "button-compact"]);
+    let report = widgets::button(ui, "Report", &["v-btn", "v-btn-small", "v-danger"]);
     let (uuid, username) = (friend.uuid.clone(), friend.username.clone());
     ui.on_action(report, move |ui, _| report_dialog::show(ui, &uuid, &username, "dm"));
     for b in [unfriend, block, report] {
@@ -845,7 +844,7 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let v = view.clone();
     ui.listen(input, Prop::Text, move |ui, i| v.borrow_mut().draft = ui.get_text(i));
     ui.set_hgrow(input, Priority::Always);
-    let send = widgets::button(ui, "Send", &["title-menu-button-primary", "button-compact"]);
+    let send = widgets::button(ui, "Send", &["v-btn", "v-btn-small", "v-primary"]);
     let uuid = friend.uuid.clone();
     let do_send = move |ui: &mut Ui| {
         let text = ui.get_text(input).trim().to_string();
@@ -920,7 +919,7 @@ fn waypoint_card(ui: &mut Ui, message: &Message) -> NodeId {
 
 /// Destructive buttons need a second click ("Sure?") within 3 seconds.
 fn confirm_button(ui: &mut Ui, label: &'static str, action: impl Fn(&mut Ui) + 'static) -> NodeId {
-    let button = widgets::button(ui, label, &["button-compact"]);
+    let button = widgets::button(ui, label, &["v-btn", "v-btn-small"]);
     let armed = Rc::new(Cell::new(false));
     ui.on_action(button, move |ui, _| {
         if armed.get() {
@@ -1011,7 +1010,7 @@ fn centered(ui: &mut Ui, title: &str, subtitle: Option<&str>, button: Option<But
     ui.set_style(sub, "-fx-text-alignment: center;");
     ui.add_all(boxed, &[badge, title, sub]);
     if let Some((label, action)) = button {
-        let b = widgets::button(ui, label, &["primary-button"]);
+        let b = widgets::button(ui, label, &["v-btn", "v-primary"]);
         ui.on_action(b, move |ui, _| action(ui));
         ui.add(boxed, b);
     }

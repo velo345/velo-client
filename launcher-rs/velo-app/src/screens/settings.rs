@@ -2,6 +2,7 @@
 //! the theme picker and the background picker: title and search on top, the sections as glass cards in two columns.
 
 use super::backdrop_picker;
+use super::parts;
 use super::spinner::Spinner;
 use crate::app::App;
 use crate::{data, widgets};
@@ -54,18 +55,11 @@ fn save(change: impl FnOnce(&mut Settings)) {
 }
 
 fn toggle(ui: &mut Ui, on: bool, change: impl Fn(&mut Ui, bool) + 'static) -> NodeId {
-    let check = ui.check_box("");
-    ui.set_selected(check, on);
-    ui.on_action(check, move |ui, _| {
-        let on = ui.is_selected(check);
-        change(ui, on);
-    });
-    check
+    parts::toggle(ui, on, change)
 }
 
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
-    let heading = widgets::page_heading(ui, "Settings", "gear");
     let settings = data::settings(&app.env);
 
     let updates = updates_card(app, ui, &settings);
@@ -82,11 +76,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     row(ui, about, "Velo Client Launcher", Some("Made by players, for players"), None, &[version]);
     let cards = [updates, appearance, sound, voice, memory, controls, ai, account, files, about];
 
-    let search = ui.text_field("");
-    ui.set_prompt_text(search, "Search settings");
-    ui.add_class(search, "topbar-search-field");
-    ui.listen(search, Prop::Text, move |ui, s| {
-        let q = ui.get_text(s).trim().to_lowercase();
+    let (search_box, _) = parts::search(ui, "Search settings", move |ui, text| {
+        let q = text.trim().to_lowercase();
         for card in cards {
             let mut any = false;
             let children = ui.children(card);
@@ -106,6 +97,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
             ui.set_shown(card, any || title || q.is_empty());
         }
     });
+    // the sections as flat cards in two columns; the search sits in the top bar
     // the title with search on the right, the sections as glass cards in two columns
     let col_a = ui.vbox(18.0, &[]);
     let col_b = ui.vbox(18.0, &[]);
@@ -131,14 +123,12 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_fit_to_width(column_scroll, true);
     ui.set_hbar_policy(column_scroll, ScrollPolicy::Never);
     ui.set_vgrow(column_scroll, Priority::Always);
-    ui.set_pref_width(search, 280.0);
-    ui.set_max_width(search, 280.0);
-    let push = widgets::hspacer(ui);
-    let head = ui.hbox(12.0, &[heading, push, search]);
-    ui.set_alignment(head, Pos::CenterLeft);
-    let page = ui.vbox(18.0, &[head, column_scroll]);
+    ui.set_pref_width(search_box, 300.0);
+    let page = ui.vbox(18.0, &[column_scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
+    parts::page_tools(ui, &[search_box]);
+    app.shell().top_bar.set_own_search(ui, true);
     app.set_active_page(ui, "settings");
 }
 
@@ -165,7 +155,7 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         None => format!("Installed: v{}", app.env.app_version),
     };
     let status = widgets::label(ui, &status_text, &["settings-row-hint"]);
-    let check = widgets::button(ui, if available.is_some() { "Update" } else { "Check for updates" }, &["primary-button"]);
+    let check = widgets::button(ui, if available.is_some() { "Update" } else { "Check for updates" }, &["v-btn", "v-btn-small", "v-primary"]);
     // Shift + click: the update test channel; updates/test-channel.txt turns it on without any key
     let shift = Rc::new(Cell::new(false));
     {
@@ -194,7 +184,7 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         Some("Downloads the latest GitHub release. New mod builds apply to every profile on its next launch; a new launcher version installs itself and restarts the launcher."),
         &[status, check],
     );
-    let repair = ui.button("Repair");
+    let repair = widgets::button(ui, "Repair", &["v-btn", "v-btn-small"]);
     ui.on_action(repair, |ui, _| crate::screens::update_dialog::repair(ui));
     row(
         ui,
@@ -279,7 +269,7 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         Some("While minimized (or in the background with a game running) the launcher drops the page you were on, stops all animations and empties its image caches, so it uses as little RAM and CPU as possible while you play."),
         &[minimize],
     );
-    let system_check = ui.button("Run check");
+    let system_check = widgets::button(ui, "Run check", &["v-btn", "v-btn-small"]);
     ui.on_action(system_check, |ui, _| {
         let env = crate::app::app().env.clone();
         widgets::background(ui, move || velo_system::system_health::check(&env, None), crate::screens::system_check::show_all);
@@ -485,7 +475,7 @@ fn appearance_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
     let appearance = card(ui, "Appearance");
     let picker = theme_picker(app, ui);
     ui.add(appearance, picker);
-    let editor = ui.button("Theme editor");
+    let editor = widgets::button(ui, "Theme editor", &["v-btn", "v-btn-small"]);
     let glyph = icons::icon(ui, "palette", 15.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(editor, Some(glyph));
     ui.on_action(editor, |ui, _| crate::app::app().navigate(ui, "themes"));
@@ -529,7 +519,7 @@ fn sound_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     row(ui, boxed, "Title screen music", Some("A calm Velo track on the title screen instead of Minecraft's menu music"), Some("Follows the game's Music volume slider and fades out when you join a world."), &[music]);
     let guides = pref(ui, prefs.guides, |p, on| p.guides = on);
     row(ui, boxed, "First-start guide", Some("New profiles walk you through the main settings once"), Some("Shows on a new profile's first title screen, with live previews - and can always be skipped. Off: no profile shows it."), &[guides]);
-    let tour = widgets::button(ui, "Show me around", &["ghost-button"]);
+    let tour = widgets::button(ui, "Show me around", &["v-btn", "v-btn-small"]);
     ui.on_action(tour, |ui, _| crate::screens::launcher_tour::start(&crate::app::app(), ui, 0));
     row(ui, boxed, "Launcher tour", Some("A quick look at what's where in the launcher"), None, &[tour]);
     boxed
@@ -565,8 +555,16 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
         GcMode::G1 => 1,
         GcMode::Zgc => 2,
     }));
-    let driver_cache = ui.check_box("");
-    ui.set_selected(driver_cache, settings.driver_shader_cache);
+    let cache_hook: Rc<std::cell::RefCell<Option<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
+    let driver_cache = {
+        let hook = cache_hook.clone();
+        parts::toggle(ui, settings.driver_shader_cache, move |ui, _| {
+            let f = hook.borrow().clone();
+            if let Some(f) = f {
+                f(ui);
+            }
+        })
+    };
     let fixed_row: Rc<Cell<Option<NodeId>>> = Rc::default();
     let built = Rc::new(Cell::new(false));
     let rounded = move |ui: &Ui| (ui.slider_value(fixed) / 256.0).round() as i64 * 256;
@@ -586,7 +584,7 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
                     Some(2) => GcMode::Zgc,
                     _ => GcMode::Auto,
                 };
-                let cache = ui.is_selected(driver_cache);
+                let cache = parts::is_on(ui, driver_cache);
                 save(|s| {
                     s.memory_mode = if auto { MemoryMode::Auto } else { MemoryMode::Fixed };
                     s.fixed_memory_mb = fixed_mb as i32;
@@ -614,7 +612,7 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
             }
         });
         let r = refresh.clone();
-        ui.on_action(driver_cache, move |ui, _| r(ui));
+        *cache_hook.borrow_mut() = Some(r);
     }
     row(
         ui,
@@ -650,8 +648,16 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
 
 /// On/off plus the three thresholds; changes apply to running games right away.
 fn guard_rows(ui: &mut Ui, boxed: NodeId, settings: &Settings) {
-    let enabled = ui.check_box("");
-    ui.set_selected(enabled, settings.memory_guard);
+    let guard_hook: Rc<std::cell::RefCell<Option<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
+    let enabled = {
+        let hook = guard_hook.clone();
+        parts::toggle(ui, settings.memory_guard, move |ui, _| {
+            let f = hook.borrow().clone();
+            if let Some(f) = f {
+                f(ui);
+            }
+        })
+    };
     let ram = Spinner::new(ui, 64.0, 4096.0, f64::from(settings.guard_available_mb), 20.0, false);
     let swap = Spinner::new(ui, 0.0, 8192.0, f64::from(settings.guard_swap_mb), 20.0, false);
     let seconds = Spinner::new(ui, 0.5, 30.0, settings.guard_seconds, 0.5, true);
@@ -662,7 +668,7 @@ fn guard_rows(ui: &mut Ui, boxed: NodeId, settings: &Settings) {
     let save_guard: Rc<dyn Fn(&mut Ui)> = {
         let all = all.clone();
         Rc::new(move |ui| {
-            let on = ui.is_selected(enabled);
+            let on = parts::is_on(ui, enabled);
             let (a, b, c) = (all.0.value() as i32, all.1.value() as i32, all.2.value());
             save(|s| {
                 s.memory_guard = on;
@@ -677,18 +683,18 @@ fn guard_rows(ui: &mut Ui, boxed: NodeId, settings: &Settings) {
     };
     {
         let s = save_guard.clone();
-        ui.on_action(enabled, move |ui, _| s(ui));
+        *guard_hook.borrow_mut() = Some(s);
     }
     for spinner in [&ram, &swap, &seconds] {
         let s = save_guard.clone();
         spinner.on_change(move |ui| s(ui));
     }
-    let reset = widgets::button(ui, "Defaults", &["ghost-button"]);
+    let reset = widgets::button(ui, "Defaults", &["v-btn", "v-btn-small"]);
     {
         let (all, s) = (all.clone(), save_guard.clone());
         ui.on_action(reset, move |ui, _| {
             let d = Settings::default();
-            ui.set_selected(enabled, d.memory_guard);
+            parts::set_toggle(ui, enabled, d.memory_guard);
             all.0.set(ui, f64::from(d.guard_available_mb));
             all.1.set(ui, f64::from(d.guard_swap_mb));
             all.2.set(ui, d.guard_seconds);
@@ -804,7 +810,7 @@ fn ai_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         Some("Only for launches with --ai (an AI can also pass --hidden or --visible itself). The AI's copy runs without a window (Linux: in an invisible display; Windows / macOS: the game hides its window once it has started) - nothing on your screen, your mouse and keyboard stay yours. Close it through the API (POST /quit) or the launcher's Stop button."),
         &[hidden],
     );
-    let copy = ui.button("Copy prompt");
+    let copy = widgets::button(ui, "Copy prompt", &["v-btn", "v-btn-small"]);
     ui.on_action(copy, move |ui, _| {
         let token = match game::ai_token(&crate::app::app().env) {
             Ok(t) => t,
@@ -845,18 +851,18 @@ fn ai_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
 fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let boxed = card(ui, "Account");
     let Some(session) = app.session() else {
-        let sign_in = widgets::button(ui, "Sign in", &["primary-button"]);
+        let sign_in = widgets::button(ui, "Sign in", &["v-btn", "v-btn-small", "v-primary"]);
         ui.on_action(sign_in, |ui, _| crate::app::app().begin_sign_in(ui));
         row(ui, boxed, "Not signed in", Some("Sign in to play online"), None, &[sign_in]);
         return boxed;
     };
-    let sign_out = widgets::button(ui, "Sign out", &["danger-ghost-button"]);
+    let sign_out = widgets::button(ui, "Sign out", &["v-btn", "v-btn-small", "v-danger"]);
     ui.on_action(sign_out, |ui, _| crate::app::app().sign_out(ui));
     row(ui, boxed, &session.username, Some("Microsoft account"), Some(&format!("UUID {}", session.uuid)), &[sign_out]);
     // velo-client.com: a short code to type on the website signs you in to the web Store
     let web_code = ui.label("");
     ui.set_style(web_code, "-fx-font-family: 'Geist Mono'; -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: -velo-text;");
-    let get = ui.button("Get a code");
+    let get = widgets::button(ui, "Get a code", &["v-btn", "v-btn-small"]);
     ui.on_action(get, move |ui, _| {
         ui.set_disable(get, true);
         let store = crate::app::app().net.store.clone();
@@ -897,7 +903,7 @@ fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 }
 
 fn open_folder_button(ui: &mut Ui, folder: std::path::PathBuf) -> NodeId {
-    let open = ui.button("Open");
+    let open = widgets::button(ui, "Open", &["v-btn", "v-btn-small"]);
     widgets::tooltip(ui, open, &folder.display().to_string());
     ui.on_action(open, move |ui, _| match std::fs::create_dir_all(&folder) {
         Ok(()) => widgets::open_external(&folder.to_string_lossy()),

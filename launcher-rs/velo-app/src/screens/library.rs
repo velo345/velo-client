@@ -1,6 +1,8 @@
 //! `LauncherApp.showLibrary` / `profileCard` / `installModpackProfile` and `ui/glass/ProfilesPanels`.
 
+use super::parts::{self, Item, Kind};
 use crate::app::App;
+use crate::shell::popover::Side;
 use crate::shell::toasts;
 use crate::{data, profiles, skeleton, widgets};
 use std::cell::RefCell;
@@ -10,12 +12,19 @@ use velo_core::modrinth::{self, SearchHit};
 use velo_core::version::GameVersion;
 use velo_doctor::diagnosis::Severity;
 use velo_system::running;
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 
 thread_local! {
     /// `librarySearch`: kept between visits.
     static SEARCH: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Home's quick "+" asks for the New profile dialog on the next visit.
+    static OPEN_NEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The next `show` also opens the New profile dialog (call before `navigate("library")`).
+#[allow(dead_code)]
+pub fn open_new_next() {
+    OPEN_NEW.with(|f| f.set(true));
 }
 
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
@@ -26,33 +35,19 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let last_played = |i: &Instance| data::last_launched(&quick, data::id_of(i));
     all.sort_by_key(|i| std::cmp::Reverse((last_played(i).unwrap_or(0), i.created_at_epoch_millis)));
 
-    let title = widgets::page_heading(ui, "Profiles", "layers");
-    let spacer = widgets::hspacer(ui);
-    let search = ui.text_field(&SEARCH.with(|s| s.borrow().clone()));
-    ui.set_prompt_text(search, "Search profiles");
-    ui.add_class(search, "topbar-search-field");
-    ui.set_pref_width(search, 220.0);
-    let import = ui.menu_button(
-        "Import",
-        vec![
-            MenuItem::new("From a profile code (VELO-...)").action(|ui| crate::app::app().navigate(ui, "join-code")),
-            MenuItem::new("From another client (Lunar, Modrinth...)").action(|ui| crate::app::app().navigate(ui, "client-import")),
-            MenuItem::new("From a profile .zip").action(profiles::import),
-        ],
-    );
-    let glyph = icons::icon(ui, "download", 15.0, Rgba::web("#E4E4E8"));
-    // a MenuButton's graphic sits on its label
-    if let Some(words) = ui.menu_label(import) {
-        ui.set_graphic(words, Some(glyph));
-    }
-    ui.add_class(import, "glass-button");
-    let create = ui.button("New profile");
-    let plus = icons::icon_width(ui, "plus", 15.0, Rgba::WHITE, 2.4);
-    ui.set_graphic(create, Some(plus));
-    ui.add_class(create, "accent-pill");
-    ui.on_action(create, |ui, _| crate::app::app().navigate(ui, "new-profile"));
-    let header = ui.hbox(10.0, &[title, spacer, search, import, create]);
-    ui.set_alignment(header, Pos::CenterLeft);
+    let (search_box, search) = parts::search(ui, "Search profiles", |_, _| {});
+    ui.set_text(search, &SEARCH.with(|s| s.borrow().clone()));
+    ui.set_pref_width(search_box, 260.0);
+    let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
+    ui.on_action(import, move |ui, _| {
+        let items = vec![
+            Item::new("From a profile code (VELO-...)").on(|ui| crate::app::app().navigate(ui, "join-code")),
+            Item::new("From another client (Lunar, Modrinth...)").on(|ui| crate::app::app().navigate(ui, "client-import")),
+            Item::new("From a profile .zip").on(profiles::import),
+        ];
+        parts::menu(ui, import, Side::BelowRight, items);
+    });
+    let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
 
     let grid = ui.grid();
     ui.set_hgap(grid, 14.0);
@@ -105,23 +100,28 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_pref_width(imports, 380.0);
     ui.set_max_width(imports, 400.0);
 
-    let page = ui.vbox(18.0, &[header, grid, lower]);
+    let page = ui.vbox(24.0, &[grid, lower]);
     ui.add_class(page, "page");
     ui.set_padding(page, (0.0, 4.0, 12.0, 0.0));
     let scroll = ui.scroll_pane(Some(page));
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     app.set_content(ui, scroll);
+    parts::page_tools(ui, &[search_box, import, create]);
+    app.shell().top_bar.set_own_search(ui, true);
+    if OPEN_NEW.with(|f| f.replace(false)) {
+        crate::screens::instance_edit::create_new(ui);
+    }
 }
 
 fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Option<i64>) -> NodeId {
     let id = data::id_of(instance).to_string();
     let icon = widgets::instance_icon(ui, instance, 48.0);
-    let name = widgets::label(ui, data::name_of(instance), &["profile-card-name"]);
+    let name = widgets::label(ui, data::name_of(instance), &["v-h3"]);
     ui.set_min_width(name, 0.0);
     let mods = data::mod_count(&app.env, &id);
     let count = if mods == 1 { "1 mod".to_string() } else { format!("{mods} mods") };
-    let meta = widgets::label(ui, &format!("{} · {count}", data::version_of(instance)), &["profile-card-meta"]);
+    let meta = widgets::label(ui, &format!("{} \u{b7} {count}", data::version_of(instance)), &["v-small"]);
     let words = ui.vbox(3.0, &[name, meta]);
     ui.set_min_width(words, 0.0);
     let top = ui.hbox(12.0, &[icon, words]);
@@ -163,10 +163,9 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
         );
     }
 
-    let play = ui.button("Play");
+    let play = parts::button_small(ui, "Play", Kind::Primary, |_| {});
     let glyph = icons::icon(ui, "play", 12.0, Rgba::WHITE);
     ui.set_graphic(play, Some(glyph));
-    ui.add_class(play, "profile-card-play");
     ui.set_max_width(play, MAX);
     ui.set_hgrow(play, Priority::Always);
     let (a, i) = (app.clone(), instance.clone());
@@ -179,7 +178,7 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
             crate::launch::play_current(&a, ui, bar.play_button(), bar.progress(), bar.status_label());
         }
     });
-    let manage = widgets::button(ui, "Manage", &["profile-card-manage"]);
+    let manage = parts::button_small(ui, "Manage", Kind::Plain, |_| {});
     let i = instance.clone();
     ui.on_action(manage, move |ui, e| {
         e.consume();
@@ -191,7 +190,6 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
     ui.add_class(card, "profile-card");
     ui.set_padding(card, 16.0);
     ui.set_min_width(card, 0.0);
-    glass::install(ui, card, 22.0);
     let i = instance.clone();
     ui.on_mouse_clicked(card, move |ui, e| {
         if e.button == MouseButton::Primary && e.click_count == 1 {
@@ -235,34 +233,33 @@ pub fn relative_time(epoch_millis: i64) -> String {
 }
 
 fn panel(ui: &mut Ui, title: &str, note: &str) -> NodeId {
-    let heading = widgets::label(ui, title, &["panel-title"]);
+    let heading = parts::heading(ui, title);
     let top = ui.hbox(0.0, &[heading]);
     ui.set_alignment(top, Pos::CenterLeft);
     let push = widgets::hspacer(ui);
-    let note = widgets::label(ui, note, &["home-card-note"]);
+    let note = parts::small(ui, note);
     ui.add_all(top, &[push, note]);
     let boxed = ui.vbox(12.0, &[top]);
     ui.set_padding(boxed, 18.0);
-    ui.add_class(boxed, "glass-panel");
-    glass::install(ui, boxed, 24.0);
+    ui.add_class(boxed, "v-card");
     boxed
 }
 
 /// "Start from a modpack".
 fn modpacks(ui: &mut Ui) -> NodeId {
-    let boxed = panel(ui, "Start from a modpack", "MODRINTH");
+    let boxed = panel(ui, "Start from a modpack", "On Modrinth");
     let search = ui.text_field("");
     ui.set_prompt_text(search, "Search modpacks");
-    ui.add_class(search, "topbar-search-field");
+    ui.add_class(search, "v-field");
     ui.add(boxed, search);
     let grid = ui.grid();
     ui.set_hgap(grid, 10.0);
     ui.set_vgap(grid, 10.0);
     let third = ColumnConstraints { percent_width: 100.0 / 3.0, ..Default::default() };
     ui.set_column_constraints(grid, vec![third; 3]);
-    let status = widgets::label(ui, "", &["home-card-empty"]);
+    let status = widgets::label(ui, "", &["v-dim"]);
     ui.add_all(boxed, &[grid, status]);
-    let foot = widgets::label(ui, "Each modpack becomes its own profile with Velo on top.", &["home-card-empty"]);
+    let foot = widgets::label(ui, "Each modpack becomes its own profile with Velo on top.", &["v-dim"]);
     ui.add(boxed, foot);
     let load: Rc<dyn Fn(&mut Ui, String)> = Rc::new(move |ui, query| {
         ui.rebuild(grid, &[]);
@@ -338,21 +335,17 @@ fn pack_row(ui: &mut Ui, hit: &SearchHit) -> NodeId {
             },
         );
     }
-    let name = widgets::label(ui, &hit.title, &["run-name"]);
+    let name = widgets::label(ui, &hit.title, &["v-strong"]);
     ui.set_min_width(name, 0.0);
-    let sub = widgets::label(ui, &format!("{} downloads", downloads(hit.downloads)), &["run-sub"]);
+    let sub = widgets::label(ui, &format!("{} downloads", downloads(hit.downloads)), &["v-small"]);
     let words = ui.vbox(2.0, &[name, sub]);
     ui.set_min_width(words, 0.0);
     ui.set_hgrow(words, Priority::Always);
-    let add = ui.button("");
-    let plus = icons::icon_width(ui, "plus", 14.0, Rgba::WHITE, 2.4);
-    ui.set_graphic(add, Some(plus));
-    ui.set_classes(add, &["button", "run-icon", "run-icon-plain"]);
-    widgets::tooltip(ui, add, "Install as a new profile");
+    let add = parts::icon_button(ui, "plus", "Install as a new profile", |_, _| {});
     let hit = hit.clone();
     ui.on_action(add, move |ui, _| {
         ui.set_disable(add, true);
-        let check = icons::icon_width(ui, "check", 14.0, Rgba::web("#8de8ac"), 2.4);
+        let check = icons::icon_width(ui, "check", 14.0, Rgba::web("#46cf80"), 2.4);
         ui.set_graphic(add, Some(check));
         install_modpack_profile(ui, hit.clone());
     });
@@ -434,12 +427,12 @@ fn install_modpack_profile(ui: &mut Ui, hit: SearchHit) {
 
 /// "Bring your setup".
 fn imports(app: &Rc<App>, ui: &mut Ui) -> NodeId {
-    let boxed = panel(ui, "Bring your setup", "FOUND ON THIS PC");
+    let boxed = panel(ui, "Bring your setup", "Found on this PC");
     let rows = ui.vbox(8.0, &[]);
     let loading = skeleton::list(ui, 2);
     ui.add(rows, loading);
     ui.add(boxed, rows);
-    let foot = widgets::label(ui, "Mods, packs, servers, keybinds and worlds come along.", &["home-card-empty"]);
+    let foot = widgets::label(ui, "Mods, packs, servers, keybinds and worlds come along.", &["v-dim"]);
     ui.set_wrap_text(foot, true);
     ui.add(boxed, foot);
     let env = app.env.clone();
@@ -465,12 +458,12 @@ fn imports(app: &Rc<App>, ui: &mut Ui) -> NodeId {
                 ui.add_class(letter, "import-logo");
                 ui.set_min_size(letter, 42.0, 42.0);
                 ui.set_max_size(letter, 42.0, 42.0);
-                let name = widgets::label(ui, client, &["run-name"]);
+                let name = widgets::label(ui, client, &["v-strong"]);
                 let words = if *count == 1 { "1 setup found".to_string() } else { format!("{count} setups found") };
-                let sub = widgets::label(ui, &words, &["run-sub"]);
+                let sub = widgets::label(ui, &words, &["v-small"]);
                 let words = ui.vbox(2.0, &[name, sub]);
                 ui.set_hgrow(words, Priority::Always);
-                let go = widgets::button(ui, "Import", &["white-pill"]);
+                let go = parts::button_small(ui, "Import", Kind::White, |_| {});
                 ui.on_action(go, move |ui, _| open(ui));
                 let row = ui.hbox(12.0, &[letter, words, go]);
                 ui.set_alignment(row, Pos::CenterLeft);
@@ -478,9 +471,9 @@ fn imports(app: &Rc<App>, ui: &mut Ui) -> NodeId {
                 ui.add(rows, row);
             }
             if per_client.is_empty() {
-                let none = widgets::label(ui, "No other launcher found. You can still import a profile .zip or a profile code.", &["home-card-empty"]);
+                let none = widgets::label(ui, "No other launcher found. You can still import a profile .zip or a profile code.", &["v-dim"]);
                 ui.set_wrap_text(none, true);
-                let button = widgets::button(ui, "Import anyway", &["white-pill"]);
+                let button = parts::button_small(ui, "Import anyway", Kind::White, |_| {});
                 ui.on_action(button, move |ui, _| open(ui));
                 ui.add_all(rows, &[none, button]);
             }

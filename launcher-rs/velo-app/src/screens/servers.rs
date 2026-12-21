@@ -2,6 +2,7 @@
 //! the hosted-world join (`discoverJoiner`, `joinHostedWorld`, `joinFriendServer`).
 
 use crate::app::App;
+use super::parts;
 use crate::{data, widgets};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,7 +11,6 @@ use velo_core::paths::Layout;
 use velo_core::server::SavedServer;
 use velo_core::store;
 use velo_net::net::motd::{self, Segment};
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 use velo_ui::value::{Paint, Shadow};
 
@@ -25,24 +25,12 @@ fn name_of(s: &SavedServer) -> String {
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
     app.set_active_page(ui, "servers");
-    let title = widgets::page_heading(ui, "Servers", "server");
     let servers = data::servers(&app.env);
-    let sub = format!("{}{} with live status", servers.len(), if servers.len() == 1 { " saved server" } else { " saved servers" });
-    let heading = ui.vbox(2.0, &[title]);
-    let search = ui.text_field("");
-    ui.set_prompt_text(search, "Search your servers");
-    ui.add_class(search, "topbar-search-field");
-    ui.set_pref_width(search, 220.0);
-    let refresh_all = ui.button("");
-    let glyph = icons::icon(ui, "refresh", 16.0, Rgba::web("#E4E4E8"));
-    ui.set_graphic(refresh_all, Some(glyph));
-    ui.add_classes(refresh_all, &["glass-button", "icon-only"]);
-    widgets::tooltip(ui, refresh_all, "Refresh all");
-    let add = ui.button("Add server");
-    let plus = icons::icon_width(ui, "plus", 15.0, Rgba::WHITE, 2.4);
-    ui.set_graphic(add, Some(plus));
-    ui.add_class(add, "accent-pill");
-    ui.on_action(add, |ui, _| {
+    let sub = format!("{}{}", servers.len(), if servers.len() == 1 { " saved server" } else { " saved servers" });
+    let (search_box, search) = parts::search(ui, "Search your servers", |_, _| {});
+    ui.set_pref_width(search_box, 260.0);
+    let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
+    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| {
         edit_dialog(ui, "Add Server", "", "", 25565, None, |ui, r| {
             if let Err(e) = store::add_server(&layout(), &r.name, &r.host, r.port, r.instance_id.as_deref()) {
                 velo_system::log::info(format!("Couldn't save the server: {e}"));
@@ -50,14 +38,11 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
             show(&crate::app::app(), ui);
         });
     });
-    let spacer = widgets::hspacer(ui);
-    let header = ui.hbox(10.0, &[heading, spacer, search, refresh_all, add]);
-    ui.set_alignment(header, Pos::CenterLeft);
 
     let list = ui.vbox(10.0, &[]);
     if servers.is_empty() {
-        let empty_title = widgets::label(ui, "No servers yet", &["t-heading"]);
-        let hint = widgets::label(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.", &["t-muted"]);
+        let empty_title = parts::heading(ui, "No servers yet");
+        let hint = parts::mute(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.");
         let empty = ui.vbox(10.0, &[empty_title, hint]);
         ui.add_class(empty, "dashed-tile");
         ui.set_alignment(empty, Pos::Center);
@@ -66,8 +51,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
         ui.add(list, empty);
     }
     // the page title row, partners and discovery under it, then your servers in their own section
-    let yours = widgets::label(ui, "Your servers", &["panel-title"]);
-    let note = widgets::label(ui, &sub.to_uppercase(), &["home-card-note"]);
+    let yours = parts::heading(ui, "Your servers");
+    let note = parts::small(ui, &sub);
     let push = widgets::hspacer(ui);
     let yours_head = ui.hbox(0.0, &[yours, push, note]);
     ui.set_alignment(yours_head, Pos::CenterLeft);
@@ -108,24 +93,23 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
         ui.set_shown(aside, wide);
     });
     ui.set_vgrow(body, Priority::Always);
-    let page = ui.vbox(18.0, &[header, body]);
+    let page = ui.vbox(18.0, &[body]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
+    parts::page_tools(ui, &[search_box, refresh_all, add]);
+    app.shell().top_bar.set_own_search(ui, true);
 }
 
 /// Right of the server list: which friends are playing where (with Join), and how Quick Play works.
 fn aside(ui: &mut Ui) -> NodeId {
     let friends = crate::screens::home::panels::friends(ui, |ui, address| join_friend_server(ui, address, None), |ui| crate::app::app().navigate(ui, "friends"));
-    let tip_title = widgets::label(ui, "Quick Play", &["home-card-title"]);
-    let tip = widgets::label(
+    let tip_title = parts::strong(ui, "Quick Play");
+    let tip = parts::small(
         ui,
         "Each server launches with the profile you pick under its name. On Home, the chips under Play join any saved server directly.",
-        &["home-card-empty"],
     );
     ui.set_wrap_text(tip, true);
-    let tip_card = ui.vbox(6.0, &[tip_title, tip]);
-    ui.set_padding(tip_card, 16.0);
-    glass::install(ui, tip_card, 22.0);
+    let tip_card = parts::card(ui, 6.0, &[tip_title, tip]);
     let aside = ui.vbox(12.0, &[friends, tip_card]);
     ui.set_min_width(aside, 300.0);
     ui.set_pref_width(aside, 300.0);
@@ -214,8 +198,8 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
         ui.add(bars, bar);
     }
     let user = icons::icon_width(ui, "user", 11.0, Rgba::web("#8A8486"), 2.2);
-    let players_box = server_stat(ui, "PLAYERS", user, players, 104.0);
-    let ping_box = server_stat(ui, "PING", bars, ping, 84.0);
+    let players_box = server_stat(ui, "Players", user, players, 104.0);
+    let ping_box = server_stat(ui, "Ping", bars, ping, 84.0);
     let stats = ui.hbox(6.0, &[players_box, ping_box]);
 
     let progress = ui.progress_bar(0.0);
@@ -226,8 +210,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     ui.set_shown(status, false);
     ui.set_wrap_text(status, true);
 
-    let connect = widgets::button(ui, "Join", &["server-join"]);
-    ui.set_min_width(connect, USE_PREF_SIZE);
+    let connect = parts::button(ui, "Join", parts::Kind::Primary, |_| {});
     let refresh: Rc<dyn Fn(&mut Ui)> = {
         let (chosen, server) = (chosen.clone(), server.clone());
         Rc::new(move |ui| {
@@ -274,11 +257,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     };
     refreshers.borrow_mut().push(ping_again.clone());
 
-    let edit_button = ui.button("");
-    let glyph = icons::icon(ui, "edit", 16.0, Rgba::web("#C9C2C3"));
-    ui.set_graphic(edit_button, Some(glyph));
-    ui.add_classes(edit_button, &["icon-button", "icon-button-flat"]);
-    widgets::tooltip(ui, edit_button, "Edit server");
+    let edit_button = parts::icon_button(ui, "edit", "Edit server", |_, _| {});
     {
         let server = server.clone();
         ui.on_action(edit_button, move |ui, _| {
@@ -293,11 +272,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
             });
         });
     }
-    let more = ui.button("");
-    let glyph = icons::icon_width(ui, "more", 18.0, Rgba::web("#C9C2C3"), 3.0);
-    ui.set_graphic(more, Some(glyph));
-    ui.add_classes(more, &["icon-button", "icon-button-flat"]);
-    widgets::tooltip(ui, more, "More");
+    let more = parts::icon_button(ui, "more", "More", |_, _| {});
     let menu = {
         let (address, again, server) = (server.address(), ping_again.clone(), server.clone());
         vec![
@@ -382,8 +357,12 @@ fn pinging_text(ui: &mut Ui) -> NodeId {
 
 fn paint_ping_bars(ui: &mut Ui, bars: NodeId, lit: usize, color: &str) {
     for (i, bar) in ui.children(bars).into_iter().enumerate() {
-        let fill = if i < lit { color } else { "rgba(244,239,238,0.2)" };
-        ui.set_style(bar, &format!("-fx-background-color: {fill};"));
+        for class in ["v-pbar-good", "v-pbar-ok", "v-pbar-bad"] {
+            ui.remove_class(bar, class);
+        }
+        if i < lit {
+            ui.add_class(bar, color);
+        }
     }
 }
 
@@ -432,11 +411,11 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
                 let ms = p.latency_millis;
                 ui.set_text(row.ping, &format!("{ms} ms"));
                 let (quality, lit, color) = if ms < 60 {
-                    ("server-ping-good", 4, "#7FEBBE")
+                    ("server-ping-good", 4, "v-pbar-good")
                 } else if ms < 120 {
-                    ("server-ping-ok", 3, "#F2B64C")
+                    ("server-ping-ok", 3, "v-pbar-ok")
                 } else {
-                    ("server-ping-bad", 2, "#FF6B6F")
+                    ("server-ping-bad", 2, "v-pbar-bad")
                 };
                 ui.add_class(row.ping, quality);
                 paint_ping_bars(ui, row.bars, lit, color);
@@ -601,8 +580,8 @@ fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
         ui.add(bars, bar);
     }
     let user = icons::icon_width(ui, "user", 11.0, Rgba::web("#8A8486"), 2.2);
-    let players_box = server_stat(ui, "PLAYERS", user, players, 92.0);
-    let ping_box = server_stat(ui, "PING", bars, ping, 76.0);
+    let players_box = server_stat(ui, "Players", user, players, 92.0);
+    let ping_box = server_stat(ui, "Ping", bars, ping, 76.0);
     let stats = ui.hbox(6.0, &[players_box, ping_box]);
 
     let row = ui.hbox(14.0, &[icon_holder, info, stats]);
