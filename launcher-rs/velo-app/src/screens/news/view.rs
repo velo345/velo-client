@@ -5,7 +5,7 @@
 use super::{carousel, news_ui};
 use crate::app::App;
 use crate::screens::home::news::{banner_posts, flag, num, posts, text};
-use crate::screens::kit;
+use crate::screens::{kit, parts};
 use crate::{data, widgets};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -145,35 +145,24 @@ pub fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 
 fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
     let owner = flag(feed, "owner");
-    let title = widgets::page_heading(ui, "News", "news");
-    let sub = widgets::label(ui, "What's new in Velo Client - and your say in what comes next.", &["page-subtitle"]);
-    let titles = ui.vbox(2.0, &[title, sub]);
-    ui.set_min_width(titles, 0.0);
-    ui.set_hgrow(titles, Priority::Always);
-    let header = ui.hbox(8.0, &[titles]);
-    ui.set_alignment(header, Pos::CenterLeft);
+    // the owner's actions sit in the top bar, next to the page name
+    let mut tools = Vec::new();
     if owner {
-        let reports = widgets::button(ui, "Bug reports", &["glass-button"]);
-        ui.on_action(reports, |ui, _| {
+        tools.push(parts::button(ui, "Bug reports", parts::Kind::Plain, |ui| {
             let app = crate::app::app();
             let page = super::bug_reports::build(&app, ui);
             app.set_content(ui, page);
-        });
-        let new_poll = widgets::button(ui, "+  Poll", &["glass-button"]);
-        ui.on_action(new_poll, |ui, _| super::poll_editor::open(ui, None));
-        let new_post = widgets::button(ui, "+  New post", &["primary-button"]);
-        ui.on_action(new_post, |ui, _| {
+        }));
+        tools.push(parts::button(ui, "+  Poll", parts::Kind::Plain, |ui| super::poll_editor::open(ui, None)));
+        tools.push(parts::button(ui, "+  New post", parts::Kind::Primary, |ui| {
             let app = crate::app::app();
             let page = super::editor::build(&app, ui, None);
             app.set_content(ui, page);
-        });
-        for b in [reports, new_poll, new_post] {
-            ui.set_min_width(b, USE_PREF_SIZE);
-            ui.add(header, b);
-        }
+        }));
     }
+    parts::page_tools(ui, &tools);
 
-    let root = ui.vbox(22.0, &[header]);
+    let root = ui.vbox(22.0, &[]);
     ui.set_padding(root, (0.0, 4.0, 24.0, 0.0));
     let banner = banner_posts(feed);
     if !banner.is_empty() {
@@ -192,11 +181,11 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
     let polls: Vec<Value> = feed.get("polls").and_then(Value::as_array).cloned().unwrap_or_default();
     if all.is_empty() && polls.is_empty() {
         let words = if owner { "No posts yet - write the first one with \"New post\"." } else { "No news yet - check back soon." };
-        let empty = widgets::label(ui, words, &["empty-state"]);
+        let empty = widgets::label(ui, words, &["v-mute"]);
         ui.add(root, empty);
     }
     if !polls.is_empty() {
-        let label = kit::section_label(ui, "Polls");
+        let label = widgets::label(ui, "Polls", &["v-h2"]);
         let grid = ui.flow(14.0, 14.0, &[]);
         for p in &polls {
             let card = poll_card(app, ui, p, owner);
@@ -211,7 +200,7 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
             ui.add(grid, card);
         }
         kit::stagger(ui, grid, 9);
-        let label = kit::section_label(ui, "All posts");
+        let label = widgets::label(ui, "All posts", &["v-h2"]);
         ui.add_all(root, &[label, grid]);
     }
     kit::page_scroll(ui, root)
@@ -230,16 +219,16 @@ fn post_card(_app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool) -> NodeId {
         ui.add(cover, badge);
     }
     let tag = news_ui::tag(ui, text(post, "tag"), accent);
-    let when = widgets::label(ui, &news_ui::date(if published { num(post, "publishedAt") } else { 0 }), &["news-card-date"]);
+    let when = widgets::label(ui, &news_ui::date(if published { num(post, "publishedAt") } else { 0 }), &["v-small"]);
     let meta = ui.hbox(8.0, &[tag, when]);
     ui.set_alignment(meta, Pos::CenterLeft);
-    let title = widgets::label(ui, text(post, "title").unwrap_or(""), &["news-card-title"]);
+    let title = widgets::label(ui, text(post, "title").unwrap_or(""), &["v-news-card-title"]);
     ui.set_wrap_text(title, true);
-    let summary = widgets::label(ui, text(post, "summary").unwrap_or(""), &["news-card-summary"]);
+    let summary = widgets::label(ui, text(post, "summary").unwrap_or(""), &["v-news-card-summary"]);
     ui.set_wrap_text(summary, true);
     ui.set_max_height(summary, 52.0);
     let card = ui.vbox(10.0, &[cover, meta, title, summary]);
-    ui.add_classes(card, &["news-card", "motion-card"]);
+    ui.add_classes(card, &["news-card", "v-news-card", "motion-card"]);
     ui.set_pref_width(card, 290.0);
     ui.set_max_width(card, 290.0);
     let post = post.clone();
@@ -253,22 +242,19 @@ fn post_card(_app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool) -> NodeId {
 
 /// `NewsView.post`: a post on its own page - back arrow (and the owner's Edit / Delete), then the article.
 pub fn post_page(app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool) -> NodeId {
-    let back = kit::back_button(ui, "News", None);
-    ui.on_action(back, |ui, _| show_news(&crate::app::app(), ui));
+    let back = parts::button_icon(ui, "left", "All news", parts::Kind::Plain, |ui| show_news(&crate::app::app(), ui));
     let top = ui.hbox(8.0, &[back]);
     ui.set_alignment(top, Pos::CenterLeft);
     if owner {
         let spacer = widgets::hspacer(ui);
-        let edit = widgets::button(ui, "Edit", &["glass-button"]);
         let p = post.clone();
-        ui.on_action(edit, move |ui, _| {
+        let edit = parts::button(ui, "Edit", parts::Kind::Plain, move |ui| {
             let app = crate::app::app();
             let page = super::editor::build(&app, ui, Some(&p));
             app.set_content(ui, page);
         });
-        let delete = widgets::button(ui, "Delete", &["danger-ghost-button"]);
         let p = post.clone();
-        ui.on_action(delete, move |ui, _| {
+        let delete = parts::button(ui, "Delete", parts::Kind::Danger, move |ui| {
             let title = format!("Delete \"{}\"?", text(&p, "title").unwrap_or(""));
             let id = text(&p, "id").unwrap_or("").to_string();
             kit::confirm(ui, &title, "Players won't see it anymore. This can't be undone.", move |ui| {
@@ -276,6 +262,7 @@ pub fn post_page(app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool) -> NodeI
                 kit::run(ui, move || news.delete_post(&id).map_err(|e| e.to_string()), |ui, _| show_news(&crate::app::app(), ui), |_, _| {});
             });
         });
+        ui.add_class(delete, "v-ghost");
         ui.add_all(top, &[spacer, edit, delete]);
     }
     let art = article(ui, post);
@@ -295,15 +282,15 @@ pub fn article(ui: &mut Ui, post: &Value) -> NodeId {
     let author = text(post, "author").filter(|a| !a.trim().is_empty());
     let published = flag(post, "published");
     let line = format!("{}{}", news_ui::date(if published { num(post, "publishedAt") } else { 0 }), author.map(|a| format!("  \u{b7}  by {a}")).unwrap_or_default());
-    let when = widgets::label(ui, &line, &["news-card-date"]);
+    let when = widgets::label(ui, &line, &["v-small"]);
     let meta = ui.hbox(8.0, &[tag, when]);
     ui.set_alignment(meta, Pos::CenterLeft);
     let title_text = text(post, "title").filter(|t| !t.trim().is_empty()).unwrap_or("Untitled post");
-    let title = widgets::label(ui, title_text, &["news-article-title"]);
+    let title = widgets::label(ui, title_text, &["v-news-title"]);
     ui.set_wrap_text(title, true);
     let words = ui.vbox(10.0, &[meta, title]);
     if let Some(summary) = text(post, "summary").filter(|s| !s.trim().is_empty()) {
-        let sub = widgets::label(ui, summary, &["news-article-summary"]);
+        let sub = widgets::label(ui, summary, &["v-news-lede"]);
         ui.set_wrap_text(sub, true);
         ui.add(words, sub);
     }
@@ -367,12 +354,12 @@ fn fill_poll(app: &Rc<App>, ui: &mut Ui, card: NodeId, poll: &Value, owner: bool
         "Pick one".into()
     };
     let votes = if visible { format!("  \u{b7}  {} votes", num(poll, "totalVotes")) } else { String::new() };
-    let meta = widgets::label(ui, &format!("{timing}{votes}"), &["news-card-date"]);
+    let meta = widgets::label(ui, &format!("{timing}{votes}"), &["v-small"]);
     let top = ui.hbox(8.0, &[badge, meta]);
     ui.set_alignment(top, Pos::CenterLeft);
     if owner {
         let spacer = widgets::hspacer(ui);
-        let edit = widgets::button(ui, "Edit", &["mini-button"]);
+        let edit = widgets::button(ui, "Edit", &["v-btn", "v-btn-small"]);
         let p = poll.clone();
         ui.on_action(edit, move |ui, _| super::poll_editor::open(ui, Some(&p)));
         ui.add_all(top, &[spacer, edit]);
@@ -390,13 +377,13 @@ fn fill_poll(app: &Rc<App>, ui: &mut Ui, card: NodeId, poll: &Value, owner: bool
         ui.add(card, cover);
     }
 
-    let status = widgets::label(ui, "", &["news-card-date"]);
+    let status = widgets::label(ui, "", &["v-small"]);
     let options: Vec<Value> = poll.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
     let total = num(poll, "totalVotes").max(1);
     let picked: Rc<RefCell<Vec<i64>>> = Rc::new(RefCell::new(mine.clone()));
     let rows = ui.vbox(8.0, &[]);
     let show_results = visible && (voted || closed || owner);
-    let submit = widgets::button(ui, if voted { "Update vote" } else { "Vote" }, &["primary-button"]);
+    let submit = widgets::button(ui, if voted { "Update vote" } else { "Vote" }, &["v-btn", "v-primary"]);
     for (i, option) in options.iter().enumerate() {
         let index = i as i64;
         let words = text(option, "text").unwrap_or("").to_string();

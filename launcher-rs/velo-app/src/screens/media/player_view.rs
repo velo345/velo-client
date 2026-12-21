@@ -120,7 +120,7 @@ pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
     ui.set_vgrow(stage, Priority::Always);
 
     let play = ui.button("");
-    ui.add_class(play, "primary-button");
+    ui.add_classes(play, &["v-btn", "v-primary"]);
     let glyph = icons::icon(ui, "pause", 14.0, Rgba::WHITE);
     ui.set_graphic(play, Some(glyph));
     ui.set_style(play, "-fx-background-radius: 999; -fx-min-width: 34; -fx-min-height: 34; -fx-padding: 0;");
@@ -153,7 +153,7 @@ pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
     ui.set_hgrow(timeline, Priority::Always);
 
     let mute = ui.button("");
-    ui.add_class(mute, "ghost-button");
+    ui.add_classes(mute, &["v-btn", "v-ghost"]);
     let glyph = icons::icon(ui, "volume", 16.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(mute, Some(glyph));
     widgets::tooltip(ui, mute, "Mute (M)");

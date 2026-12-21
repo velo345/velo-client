@@ -3,7 +3,7 @@
 
 use super::player_view::{self, ClipPlayerView};
 use crate::app::{app, App};
-use crate::screens::{error_dialog, kit, skeleton_more};
+use crate::screens::{error_dialog, kit, parts, skeleton_more};
 use crate::shell::toasts;
 use crate::{data, widgets};
 use chrono::TimeZone;
@@ -34,13 +34,15 @@ struct Nodes {
     root: NodeId,
     gallery: NodeId,
     grid: NodeId,
-    clips_tab: NodeId,
     filter: NodeId,
     hint: NodeId,
+    /// Segmented tabs, profile filter, Refresh: in the top bar while the gallery shows.
+    tools: [NodeId; 3],
 }
 
 struct View {
     n: Cell<Option<Nodes>>,
+    clips: Cell<bool>,
     items: RefCell<Rc<Vec<Rc<Item>>>>,
     playback: Cell<Option<TimerId>>,
     pro: RefCell<Option<ClipPlayerView>>,
@@ -51,12 +53,14 @@ struct View {
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(|app_, ui| show(app_, ui));
     app_.set_active_page(ui, "clips");
-    let page = build(ui);
+    let (page, tools) = build(ui);
     app_.set_content(ui, page);
+    parts::page_tools(ui, &tools);
 }
 
-pub fn build(ui: &mut Ui) -> NodeId {
-    let view = Rc::new(View { n: Cell::new(None), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
+/// The page and the controls that go into the top bar (set after the page is in: `set_content` clears the bar).
+pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
+    let view = Rc::new(View { n: Cell::new(None), clips: Cell::new(true), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
     let root = ui.stack(&[]);
     // leaving the page (another sidebar entry) must not leave a clip playing in the background
     let v = view.clone();
@@ -66,23 +70,13 @@ pub fn build(ui: &mut Ui) -> NodeId {
         }
     });
 
-    let title = widgets::page_heading(ui, "Clips & Screenshots", "clip");
-    let group = ui.toggle_group();
-    let clips_tab = ui.toggle_button("Clips");
-    let screenshots_tab = ui.toggle_button("Screenshots");
-    for tab in [clips_tab, screenshots_tab] {
-        ui.set_toggle_group(tab, group);
-        ui.add_class(tab, "glass-button");
-    }
-    ui.set_selected(clips_tab, true);
-    for tab in [clips_tab, screenshots_tab] {
+    let tabs = parts::segmented(ui, &[("clips", "Clips"), ("shots", "Screenshots")], "clips", {
         let v = view.clone();
-        ui.on_action(tab, move |ui, _| {
-            // a toggle group here always keeps one selected
-            ui.set_selected(tab, true);
+        move |ui, id| {
+            v.clips.set(id == "clips");
             v.render(ui);
-        });
-    }
+        }
+    });
     let mut names = vec!["All profiles".to_string()];
     names.extend(data::instances(&app().env).iter().map(|i| data::name_of(i).to_string()));
     if screenshot_folder::use_minecraft_folder(&app().env) {
@@ -90,16 +84,14 @@ pub fn build(ui: &mut Ui) -> NodeId {
     }
     let filter = ui.combo_box(&names.iter().map(String::as_str).collect::<Vec<_>>());
     ui.set_combo_value(filter, "All profiles");
+    ui.add_class(filter, "v-clips-filter");
     let v = view.clone();
     ui.on_action(filter, move |ui, _| v.render(ui));
-    let refresh = widgets::button(ui, "Refresh", &["glass-button"]);
-    let v = view.clone();
-    ui.on_action(refresh, move |ui, _| v.load(ui));
-    let spacer = ui.region();
-    ui.set_hgrow(spacer, Priority::Always);
-    let top = ui.hbox(10.0, &[title, spacer, clips_tab, screenshots_tab, filter, refresh]);
-    ui.set_alignment(top, Pos::CenterLeft);
-    let hint = widgets::label(ui, "", &["settings-row-hint"]);
+    let refresh = {
+        let v = view.clone();
+        parts::button(ui, "Refresh", parts::Kind::Ghost, move |ui| v.load(ui))
+    };
+    let hint = widgets::label(ui, "", &["v-small"]);
     ui.set_wrap_text(hint, true);
 
     let grid = ui.flow(14.0, 14.0, &[]);
@@ -108,11 +100,11 @@ pub fn build(ui: &mut Ui) -> NodeId {
     ui.set_fit_to_width(scroll, true);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    let gallery = ui.vbox(12.0, &[top, hint, scroll]);
+    let gallery = ui.vbox(12.0, &[hint, scroll]);
     ui.set_children(root, &[gallery]);
-    view.n.set(Some(Nodes { root, gallery, grid, clips_tab, filter, hint }));
+    view.n.set(Some(Nodes { root, gallery, grid, filter, hint, tools: [tabs, filter, refresh] }));
     view.load(ui);
-    root
+    (root, vec![tabs, filter, refresh])
 }
 
 /// The "profile" of screenshots in the normal Minecraft folder.
@@ -285,7 +277,7 @@ impl View {
 
     fn shown(&self, ui: &Ui) -> Vec<Rc<Item>> {
         let Some(n) = self.nodes() else { return Vec::new() };
-        let clips = ui.is_selected(n.clips_tab);
+        let clips = self.clips.get();
         let profile = ui.combo_value(n.filter);
         self.items
             .borrow()
@@ -303,7 +295,7 @@ impl View {
         }
         let list = self.shown(ui);
         ui.rebuild(n.grid, &[]);
-        let clips = ui.is_selected(n.clips_tab);
+        let clips = self.clips.get();
         if list.is_empty() {
             ui.set_text(
                 n.hint,
@@ -361,33 +353,32 @@ impl View {
             );
         }
         let frame = ui.stack(&[shimmer, thumb]);
-        ui.set_style(frame, "-fx-background-color: rgba(0,0,0,0.25); -fx-background-radius: 8;");
+        ui.add_class(frame, "v-clip-frame");
         ui.set_min_size(frame, 232.0, 130.0);
         ui.set_max_size(frame, 232.0, 130.0);
         widgets::round_clip(ui, frame, 232.0, 130.0, 16.0);
         if item.clip {
             let play = ui.label("\u{25b6}");
-            ui.set_style(
-                play,
-                "-fx-text-fill: white; -fx-font-size: 20; -fx-background-color: rgba(0,0,0,0.55); -fx-background-radius: 30; -fx-padding: 6 12 6 14;",
-            );
+            ui.add_class(play, "v-clip-play");
             let seconds = item.meta.as_ref().and_then(|m| m.get("seconds")).and_then(Value::as_f64);
             let length = ui.label(&seconds.map_or_else(|| "clip".to_string(), |s| format!("{}s", (s + 0.5).floor() as i64)));
-            ui.set_style(length, "-fx-text-fill: white; -fx-background-color: rgba(0,0,0,0.7); -fx-background-radius: 4; -fx-padding: 1 5;");
+            ui.add_class(length, "v-clip-length");
             ui.set_child_alignment(length, Pos::BottomRight);
             ui.set_margin(length, 6.0);
             ui.add_all(frame, &[play, length]);
         }
-        let name = widgets::label(ui, &label(&item), &["news-card-title"]);
-        ui.set_max_width(name, 232.0);
-        let meta = widgets::label(ui, &format!("{}  \u{b7}  {}", when(item.modified), item.profile), &["news-card-date"]);
-        ui.set_max_width(meta, 232.0);
-        let card = ui.vbox(6.0, &[frame, name, meta]);
-        ui.add_class(card, "report-row");
-        ui.set_padding(card, 8.0);
+        let name = widgets::label(ui, &label(&item), &["v-strong"]);
+        ui.set_max_width(name, 208.0);
+        let meta = widgets::label(ui, &format!("{}  \u{b7}  {}", when(item.modified), item.profile), &["v-small"]);
+        ui.set_max_width(meta, 208.0);
+        let foot = ui.vbox(2.0, &[name, meta]);
+        ui.set_padding(foot, (9.0, 12.0, 11.0, 12.0));
+        let card = ui.vbox(0.0, &[frame, foot]);
+        ui.add_class(card, "v-clip-tile");
+        ui.set_max_width(card, 232.0);
         let view = self.clone();
         ui.on_mouse_clicked(card, move |ui, _| view.open_viewer(ui, item.clone()));
-        ui.set_style(card, "-fx-cursor: hand;");
+        ui.set_cursor(card, Cursor::Hand);
         card
     }
 
@@ -396,6 +387,9 @@ impl View {
     /// Shows `viewer` in place of the gallery (or of another viewer, which is thrown away).
     fn set_page(&self, ui: &mut Ui, page: NodeId) {
         let Some(n) = self.nodes() else { return };
+        for tool in n.tools {
+            ui.set_shown(tool, page == n.gallery);
+        }
         let old = ui.children(n.root);
         ui.set_children(n.root, &[page]);
         for node in old {
@@ -426,7 +420,7 @@ impl View {
         let back = kit::back_button(ui, "", None);
         let view = self.clone();
         ui.on_action(back, move |ui, _| view.close_viewer(ui));
-        let title = widgets::label(ui, &label(item), &["page-title"]);
+        let title = widgets::label(ui, &label(item), &["v-h2"]);
         let spacer = ui.region();
         ui.set_hgrow(spacer, Priority::Always);
         (back, title, spacer)
@@ -434,7 +428,7 @@ impl View {
 
     /// The red Delete button: asks, deletes, goes back and reloads.
     fn delete_button(self: &Rc<Self>, ui: &mut Ui, item: Rc<Item>, question: &'static str) -> NodeId {
-        let delete = widgets::button(ui, "Delete", &["danger-ghost-button"]);
+        let delete = widgets::button(ui, "Delete", &["v-btn", "v-ghost", "v-danger"]);
         let view = self.clone();
         ui.on_action(delete, move |ui, _| {
             let (view, item) = (view.clone(), item.clone());
@@ -454,10 +448,10 @@ impl View {
         }
         let siblings = Rc::new(self.shown(ui));
         let (back, title, spacer) = self.top_bar(ui, &item);
-        let folder = widgets::button(ui, "Open folder", &["glass-button"]);
+        let folder = widgets::button(ui, "Open folder", &["v-btn"]);
         let parent = item.file.parent().map(Path::to_path_buf).unwrap_or_default();
         ui.on_action(folder, move |_, _| open_folder(&parent));
-        let save = widgets::button(ui, if item.clip { "Export clip" } else { "Save as..." }, &["glass-button"]);
+        let save = widgets::button(ui, if item.clip { "Export clip" } else { "Save as..." }, &["v-btn"]);
         let exported = item.clone();
         ui.on_action(save, move |ui, _| export(ui, &exported));
         let delete = self.delete_button(ui, item.clone(), if item.clip { "Delete clip?" } else { "Delete screenshot?" });
@@ -468,7 +462,7 @@ impl View {
         ui.set_preserve_ratio(picture, true);
         ui.set_smooth(picture, true);
         let stage = ui.stack(&[picture]);
-        ui.set_style(stage, "-fx-background-color: #0b0b0f; -fx-background-radius: 10;");
+        ui.add_class(stage, "v-clip-stage");
         ui.set_min_size(stage, 0.0, 0.0);
         ui.set_pref_size(stage, 0.0, 0.0);
         ui.listen(stage, Prop::Width, move |ui, s| {
@@ -508,14 +502,14 @@ impl View {
                     }
                 },
             );
-            let previous = widgets::button(ui, "\u{2190} Previous", &["glass-button"]);
-            let next = widgets::button(ui, "Next \u{2192}", &["glass-button"]);
+            let previous = widgets::button(ui, "\u{2190} Previous", &["v-btn"]);
+            let next = widgets::button(ui, "Next \u{2192}", &["v-btn"]);
             let index = siblings.iter().position(|i| Rc::ptr_eq(i, &item)).map_or(-1, |i| i as i64);
             for (button, step) in [(previous, -1), (next, 1)] {
                 let (view, siblings) = (self.clone(), siblings.clone());
                 ui.on_action(button, move |ui, _| view.open_sibling(ui, &siblings, index + step));
             }
-            let copy = widgets::button(ui, "Copy image", &["glass-button"]);
+            let copy = widgets::button(ui, "Copy image", &["v-btn"]);
             let file = item.file.clone();
             ui.on_action(copy, move |ui, _| {
                 if let Some(image) = Image::from_path(&file) {
@@ -523,7 +517,7 @@ impl View {
                 }
                 ui.set_text(copy, "Copied");
             });
-            let counter = widgets::label(ui, &format!("{} / {}  \u{b7}  {}", index + 1, siblings.len(), when(item.modified)), &["settings-row-hint"]);
+            let counter = widgets::label(ui, &format!("{} / {}  \u{b7}  {}", index + 1, siblings.len(), when(item.modified)), &["v-small"]);
             let gap = ui.region();
             ui.set_hgrow(gap, Priority::Always);
             ui.add_all(controls, &[previous, next, counter, gap, copy, delete]);
@@ -572,7 +566,7 @@ impl View {
         let loading = ui.label("Loading clip...");
         ui.set_style(loading, "-fx-text-fill: #9aa0b0;");
         ui.add(stage, loading);
-        let play = widgets::button(ui, "Pause", &["primary-button"]);
+        let play = widgets::button(ui, "Pause", &["v-btn", "v-primary"]);
         let seek = ui.slider(0.0, 1.0, 0.0);
         // the kept part while trimming, drawn behind the seek bar
         let kept = ui.region();
@@ -587,19 +581,19 @@ impl View {
         ui.set_pref_height(seek_box, 24.0);
         ui.set_pref_width(seek_box, 0.0);
         ui.set_hgrow(seek_box, Priority::Always);
-        let time = widgets::label(ui, "0.0s", &["settings-row-hint"]);
-        let trim_button = widgets::button(ui, "Trim", &["glass-button"]);
+        let time = widgets::label(ui, "0.0s", &["v-small"]);
+        let trim_button = widgets::button(ui, "Trim", &["v-btn"]);
         let glyph = icons::icon(ui, "scissors", 14.0, Rgba::WHITE);
         ui.set_graphic(trim_button, Some(glyph));
         ui.set_disable(trim_button, true);
         ui.add_all(controls, &[play, seek_box, time, trim_button, delete]);
 
         let range = widgets::label(ui, "", &["t-mono"]);
-        let set_in = widgets::button(ui, "Set start", &["ghost-button"]);
-        let set_out = widgets::button(ui, "Set end", &["ghost-button"]);
-        let save_copy = widgets::button(ui, "Save as new clip", &["primary-button"]);
-        let cancel = widgets::button(ui, "Cancel", &["ghost-button"]);
-        let trim_hint = widgets::label(ui, "Play or drag to a spot, then set start and end. Keys: I / O.", &["t-muted"]);
+        let set_in = widgets::button(ui, "Set start", &["v-btn", "v-ghost"]);
+        let set_out = widgets::button(ui, "Set end", &["v-btn", "v-ghost"]);
+        let save_copy = widgets::button(ui, "Save as new clip", &["v-btn", "v-primary"]);
+        let cancel = widgets::button(ui, "Cancel", &["v-btn", "v-ghost"]);
+        let trim_hint = widgets::label(ui, "Play or drag to a spot, then set start and end. Keys: I / O.", &["v-small"]);
         let gap = ui.region();
         ui.set_hgrow(gap, Priority::Always);
         let scissors = icons::icon(ui, "scissors", 16.0, Rgba::web("#E4E4E8"));
@@ -795,25 +789,25 @@ impl View {
         let (back, title, spacer) = self.top_bar(ui, &item);
         let (player, player_node) = player_view::build(ui, &item.file);
         *self.pro.borrow_mut() = Some(player.clone());
-        let status = widgets::label(ui, "Space play/pause \u{b7} \u{2190}/\u{2192} 5 s \u{b7} M mute \u{b7} drag the timeline's ends to trim", &["t-muted"]);
-        let with_icon = |ui: &mut Ui, text: &str, class: &str, icon: &str, color: &str| {
-            let b = widgets::button(ui, text, &[class]);
+        let status = widgets::label(ui, "Space play/pause \u{b7} \u{2190}/\u{2192} 5 s \u{b7} M mute \u{b7} drag the timeline's ends to trim", &["v-small"]);
+        let with_icon = |ui: &mut Ui, text: &str, class: &[&str], icon: &str, color: &str| {
+            let b = widgets::button(ui, text, class);
             let glyph = icons::icon(ui, icon, 14.0, Rgba::web(color));
             ui.set_graphic(b, Some(glyph));
             b
         };
-        let save_trim = with_icon(ui, "Save trimmed", "primary-button", "scissors", "#FFFFFF");
+        let save_trim = with_icon(ui, "Save trimmed", &["v-btn", "v-primary"], "scissors", "#FFFFFF");
         ui.set_shown(save_trim, false);
-        let reset_trim = widgets::button(ui, "Reset", &["ghost-button"]);
+        let reset_trim = widgets::button(ui, "Reset", &["v-btn", "v-ghost"]);
         ui.set_shown(reset_trim, false);
         let p = player.clone();
         ui.on_action(reset_trim, move |ui, _| p.reset_trim(ui));
         let plus = app().net.store.is_plus_cached();
-        let share = with_icon(ui, if plus { "Share" } else { "Share \u{b7} Velo+" }, if plus { "primary-button" } else { "glass-button" }, "share", "#FFFFFF");
-        let save = with_icon(ui, "Export", "glass-button", "download", "#E4E4E8");
+        let share = with_icon(ui, if plus { "Share" } else { "Share \u{b7} Velo+" }, if plus { &["v-btn", "v-primary"][..] } else { &["v-btn"][..] }, "share", "#FFFFFF");
+        let save = with_icon(ui, "Export", &["v-btn"], "download", "#E4E4E8");
         let exported = item.clone();
         ui.on_action(save, move |ui, _| export(ui, &exported));
-        let folder = with_icon(ui, "Folder", "glass-button", "folder", "#E4E4E8");
+        let folder = with_icon(ui, "Folder", &["v-btn"], "folder", "#E4E4E8");
         let parent = item.file.parent().map(Path::to_path_buf).unwrap_or_default();
         ui.on_action(folder, move |_, _| open_folder(&parent));
         let delete = self.delete_button(ui, item.clone(), "Delete clip?");
@@ -949,7 +943,7 @@ fn show_link(ui: &mut Ui, panel: NodeId, url: &str, expires: Option<i64>) {
     let link = ui.text_field(url);
     ui.set_editable(link, false);
     ui.set_hgrow(link, Priority::Always);
-    let copy = widgets::button(ui, "Copy link", &["primary-button"]);
+    let copy = widgets::button(ui, "Copy link", &["v-btn", "v-primary"]);
     let glyph = icons::icon(ui, "copy", 14.0, Rgba::WHITE);
     ui.set_graphic(copy, Some(glyph));
     let text = url.to_string();
@@ -962,7 +956,7 @@ fn show_link(ui: &mut Ui, panel: NodeId, url: &str, expires: Option<i64>) {
     let names: Vec<String> = friends.iter().map(|f| format!("{}{}", if f.online { "\u{25cf} " } else { "" }, f.username)).collect();
     let combo = ui.combo_box(&names.iter().map(String::as_str).collect::<Vec<_>>());
     ui.set_combo_prompt(combo, if friends.is_empty() { "Add friends to send it to them" } else { "Send to a friend..." });
-    let send = widgets::button(ui, "Send", &["glass-button"]);
+    let send = widgets::button(ui, "Send", &["v-btn"]);
     let glyph = icons::icon(ui, "send", 14.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(send, Some(glyph));
     ui.set_disable(send, true);
@@ -992,7 +986,7 @@ fn show_link(ui: &mut Ui, panel: NodeId, url: &str, expires: Option<i64>) {
         Some(until) => format!("Online until {} - shared clips are deleted after {days} days", date(until, "%-d %b %Y")),
         None => format!("Shared clips stay online for {days} days, then they're deleted"),
     };
-    let note = widgets::label(ui, &note, &["t-muted"]);
+    let note = widgets::label(ui, &note, &["v-small"]);
     let glyph = icons::icon(ui, "link", 16.0, Rgba::web("#A9A9B3"));
     let row = ui.hbox(10.0, &[glyph, link, copy, combo, send]);
     ui.set_alignment(row, Pos::CenterLeft);
@@ -1037,7 +1031,7 @@ fn recap_panel(ui: &mut Ui, recap: &Value) -> NodeId {
     };
     let headline = ui.label(word);
     ui.set_style(headline, &format!("-fx-font-size: 18; -fx-font-weight: bold; -fx-text-fill: {color};"));
-    let opponent = widgets::label(ui, &format!("vs {}", text(recap, "opponent")), &["settings-row-hint"]);
+    let opponent = widgets::label(ui, &format!("vs {}", text(recap, "opponent")), &["v-small"]);
     let panel = ui.vbox(6.0, &[headline, opponent]);
     ui.add_class(panel, "settings-card");
     ui.set_pref_width(panel, 220.0);
@@ -1058,7 +1052,7 @@ fn recap_panel(ui: &mut Ui, recap: &Value) -> NodeId {
         ("Damage taken", format!("{} \u{2764}", tenths(number(recap, "damageTaken") / 2.0))),
     ];
     for (key, value) in rows {
-        let key = widgets::label(ui, key, &["settings-row-hint"]);
+        let key = widgets::label(ui, key, &["v-small"]);
         let value = widgets::label(ui, &value, &["settings-row-label"]);
         let gap = ui.region();
         ui.set_hgrow(gap, Priority::Always);
