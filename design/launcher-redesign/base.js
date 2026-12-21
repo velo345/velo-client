@@ -10,17 +10,31 @@ const hydrate=r=>{$$('[data-a]',r).forEach(e=>{const u=A(e.dataset.a);if(!u)cons
 function seg(s){s.dataset.ok=1;const i=document.createElement('i');s.prepend(i);const mv=()=>{const o=$('button.on',s);if(o&&o.offsetWidth){i.style.width=o.offsetWidth+'px';i.style.transform=`translateX(${o.offsetLeft}px)`}};s._mv=mv;s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$$('button',s).forEach(x=>x.classList.toggle('on',x===b));mv();s.dispatchEvent(new CustomEvent('change',{detail:b.dataset.v||b.textContent.trim()}))});new ResizeObserver(mv).observe(s)}
 document.addEventListener('click',e=>{const t=e.target.closest('.tg');if(t){t.classList.toggle('on');t.setAttribute('aria-checked',t.classList.contains('on'));t.dispatchEvent(new CustomEvent('change',{bubbles:true,detail:t.classList.contains('on')}))}});
 document.addEventListener('input',e=>{if(e.target.type==='range')rng(e.target)});const rng=r=>r.style.setProperty('--v',(r.value-r.min)/((r.max||100)-r.min)*100+'%');
-/* Shared CSS images let the browser cache each Rust render across all previews. */
-const worlds=['crimson','night','verdant','end','ember','frost'];
-function scene(c,key,{animate=false,pos='50% 46%'}={}){
- c.style.backgroundPosition=pos;
- c.dataset.scene=key;
- return {set(next){
-  if(next===c.dataset.scene)return;
-  c.dataset.scene=next;
-  if(animate&&!RM&&c.offsetParent)c.animate([{opacity:.65},{opacity:1}],{duration:240});
- }};
-}
+/* ---- pixel worlds ---- */
+const P={crimson:{sky:['#1a0712','#2f0a19','#4d0f20','#761a25','#a62f2b','#d3583a'],moon:'#ffd9b8',crater:'#e8b192',rid:['#7d2029','#561521','#36101b','#1c0a12'],cl:'#8f2a30',tree:'#12070d'},
+night:{sky:['#060a1c','#0a1230','#101d49','#183066','#254a86','#3a6ca5'],moon:'#e8f0ff',crater:'#bccbe6',rid:['#1f3d70','#162c54','#0f1e3b','#090f22'],cl:'#24457c',tree:'#060a17'},
+verdant:{sky:['#04100f','#07201d','#0b332c','#115043','#1a725a','#37a077'],moon:'#e9ffe9',crater:'#b8dfc0',rid:['#16604b','#104636','#0a2f26','#061a16'],cl:'#1c6a56',tree:'#04120f',fx:'aurora'},
+end:{sky:['#0b0614','#170b29','#271344','#3e1e66','#5d3190','#8a55bd'],moon:'#f3e2ff',crater:'#cfaee8',rid:['#4a2877','#341b57','#22113b','#130920'],cl:'#542f85',tree:'#0d0617'},
+ember:{sky:['#170804','#301007','#571c08','#8c320c','#c75715','#f59331'],moon:'#fff0bd',crater:'#f5cb7a',rid:['#8c350f','#5f210b','#3c1408','#1f0a05'],cl:'#a8430f',tree:'#170703',fx:'ember'},
+frost:{sky:['#1a2738','#2a3d55','#415c79','#628099','#8fabbd','#c2d4dc'],moon:'#ffffff',crater:'#dbe6ec',rid:['#7f9caf','#567388','#38506a','#1d2c3d'],cl:'#a9c1ce',tree:'#152232',fx:'snow'}};
+const W=400,H=267,imgs={};let onload=[];
+const lay=(k,n)=>{const id=`w_${k}_${n}`;if(!imgs[id]){const i=new Image;i.onload=()=>onload.forEach(f=>f());i.src=A(id);imgs[id]=i}return imgs[id]};
+/* one frame of a world: layers with parallax (mx,my -.5...5) + its small animations. x offset 12 = the layers' parallax margin */
+function draw(g,k,t,al,mx=0,my=0,nog){const w=(window.WORLDS||{})[k];if(!w)return;g.globalAlpha=al;const dep={sky:0,cloud:3,far:4,mid:9,near:15,ground:20};let ox=0;
+ for(const n of w.layers){if(n==='ground'&&nog)continue;const i=lay(k,n);if(!i.complete||!i.naturalWidth)continue;ox=-12-Math.round(mx*dep[n]);const oy=n==='ground'?0:Math.round(my*dep[n]*.25);if(n==='cloud'){const z=-((t*1.4+12+mx*3)%424)|0;g.drawImage(i,z,oy)}else g.drawImage(i,ox,oy);
+  if(n==='sky'){if(w.stars){g.fillStyle=w.stars;for(let q=0;q<14;q++){const a=Math.sin(t*(.5+q%4*.2)+q*2.1);if(a>.3){g.globalAlpha=al*a;g.fillRect((q*149+31)%400,(q*53+7)%84,1,1)}}g.globalAlpha=al}
+   if(w.aurora)for(let x=0;x<W;x+=3){const y=30+Math.sin(x*.025+t*.35)*11+Math.sin(x*.011-t*.2)*9|0;g.globalAlpha=al*(.14+.1*Math.sin(x*.07+t));g.fillStyle='#8dffc8';g.fillRect(x,y,3,20);g.fillStyle='#4fc9b8';g.fillRect(x,y+14,3,14)}
+   if(w.star){const c=t%11;if(c<.7){g.globalAlpha=al*(1-c/.7);g.fillStyle='#fff';for(let q=0;q<9;q++)g.fillRect((60+c*150-q*2)|0,(20+c*50-q*.7)|0,q<3?2:1,1)}}g.globalAlpha=al}
+  if(n==='mid'){(w.flicker||[]).forEach((f,q)=>{if(Math.sin(t*2.2+q*2.4)+Math.sin(t*5.3+q)>.9){g.globalAlpha=al*.55;g.fillStyle=w.flickerCol;g.fillRect(f[0]+ox,f[1]+oy,f[2],f[3]);g.globalAlpha=al}});
+   if(w.smoke){g.fillStyle=w.smokeCol;for(let q=0;q<7;q++){const c=(t*.22+q/7)%1;g.globalAlpha=al*(1-c)*.8;const z=1+c*4|0;g.fillRect((w.smoke[0]+ox+c*c*16+Math.sin(t+q)*1.5)|0,(w.smoke[1]+oy-c*30)|0,z,z)}g.globalAlpha=al}
+   if(w.shimmer){g.fillStyle=w.shimmerCol;const[x,y,a,h]=w.shimmer;for(let q=0;q<9;q++){const c=Math.sin(t*1.1+q*1.9);if(c>0){const z=c*(8+q%3*7)|0;g.fillRect(x+ox+((q*37+t*2)%Math.max(1,a-z)|0),y+oy+(q*5)%h,z,1)}}}
+   if(w.fall){g.fillStyle=w.fallCol;const[x,y,a,h]=w.fall;for(let q=0;q<a*1.6;q++){const c=(t*34+q*23)%h;g.globalAlpha=al*.7;g.fillRect(x+ox+q*5%a,y+oy+c|0,1,Math.min(5,h-c))}g.globalAlpha=al}}}
+ if(w.mote){g.fillStyle=w.moteCol||'#fff';const up=w.mote==='ember';for(let i=0;i<(w.mote==='snow'?70:26);i++){const v=5+i%6*2.4,y=((i*47+(up?-1:1)*t*v)%H+H)%H,x=((i*83+Math.sin(t*.7+i)*7+t*(up?2:4))%W+W)%W;g.globalAlpha=al*(.3+(i%3)*.3);const z=i%6?1:2;g.fillRect(x|0,y|0,z,z)}}g.globalAlpha=1}
+/* scene(canvas,key,{animate,pos,ground}) -> {set(key)} ; still thumbnail unless animate ; pos = object-position, e.g. '50% 80%' to show the ledge in a wide banner */
+function scene(c,k,{animate=false,pos='50% 46%',ground=true}={}){c.width=W;c.height=H;c.style.imageRendering='pixelated';c.style.objectFit='cover';c.style.objectPosition=pos;const g=c.getContext('2d');g.imageSmoothingEnabled=false;let from=null,f0=0,mx=0,my=0,tx=0,ty=0,last=0;const still=()=>{g.clearRect(0,0,W,H);draw(g,k,12,1,0,0,!ground)};
+ if(animate&&!RM){c.parentElement.addEventListener('pointermove',e=>{const b=c.getBoundingClientRect();tx=(e.clientX-b.left)/b.width-.5;ty=(e.clientY-b.top)/b.height-.5});const loop=n=>{if(!c.isConnected&&c._was)return;c._was=c.isConnected;requestAnimationFrame(loop);if(n-last<40||!c.offsetParent)return;last=n;mx+=(tx-mx)*.08;my+=(ty-my)*.08;const t=n/1000;if(from){const q=Math.min(1,(n-f0)/650);draw(g,from,t,1,mx,my,!ground);
+   /* pixel wipe: the new world opens in blocks from the left */g.save();g.beginPath();for(let y=0;y<H;y+=12)g.rect(0,y,Math.ceil((q*1.35-((y*7)%5)*.07)*W/12)*12,12);g.clip();draw(g,k,t,1,mx,my,!ground);g.restore();if(q>=1)from=null}else draw(g,k,t,1,mx,my,!ground)};requestAnimationFrame(loop)}
+ onload.push(still);still();return{set(n){if(n===k)return;if(animate&&!RM&&c.offsetParent){from=k;f0=performance.now();k=n}else{k=n;still()}}}}
 /* ---- 3D player ---- */
 function box(p,u,v,w,h,d,x,y,z,url,o){const s=o?.5:0,b=document.createElement('div');b.className='bx'+(o?' ov':'');const U=n=>`calc(var(--u)*${n})`,kx=(w+s)/w,ky=(h+s)/h,kz=(d+s)/d;b.style.cssText=`left:0;transform:translate3d(${U(x)},${U(y)},${U(z)}) scale3d(${kx},${ky},${kz})`;
  const F=(a,q,fw,fh,t,l)=>{const f=document.createElement('div');f.className='f';f.style.cssText=`width:${U(fw)};height:${U(fh)};margin-left:${U(-fw/2)};margin-top:${U(-fh/2)};background-image:url("${url}");background-size:${U(64)} ${U(64)};background-position:${U(-a)} ${U(-q)};transform:${t};filter:brightness(${l})`;b.append(f)};
@@ -72,7 +86,7 @@ const setCoins=n=>{const a=S.coins;S.coins=n;const t0=performance.now(),f=()=>{c
 const setLook=o=>{Object.assign(S.look,o);emit('look',S.look)};
 const NAV=[['home','Home','home'],['profiles','Profiles','layers'],['servers','Servers','server'],['friends','Friends','users',4],0,['locker','Locker','hanger'],['store','Store','bag'],0,['clips','Clips','clip'],['news','News','news'],['settings','Settings','gear']],order=NAV.filter(Boolean).map(n=>n[0]);
 function palette(){if($('#pal'))return;const m=modal(`<label class="in">${icon('search')}<input placeholder="Go to a page, profile, server or friend"></label><div class="menu"></div>`,{width:560,cls:'pp'});m.el.id='pal';m.el.style.padding=0;m.el.parentElement.style.alignItems='start';const inp=$('input',m.el),l=$('.menu',m.el);const all=[...NAV.filter(Boolean).map(n=>({l:n[1],s:'Page',i:n[2],f:()=>go(n[0])})),...D.profiles.map(p=>({l:'Play '+p.name,s:p.ver,i:'play',f:()=>play(p)})),...D.servers.map(s=>({l:'Join '+s.name,s:s.ip,i:'server',f:()=>play(null,s.name)})),...D.friends.map(f=>({l:'Message '+f.name,s:f.doing,i:'chat',f:()=>go('friends',f.name)}))];let c=0,cur=[];const r=()=>{const q=inp.value.toLowerCase();cur=all.filter(a=>(a.l+a.s).toLowerCase().includes(q)).slice(0,8);c=Math.min(c,Math.max(0,cur.length-1));l.innerHTML=cur.map((a,i)=>`<button class="${i===c?'sel':''}" data-n="${i}">${icon(a.i)}<span>${a.l}</span><span class="sp"></span><span class="dim">${a.s}</span></button>`).join('')||'<p class="mute" style="padding:12px">Nothing found. Try a server name or a profile.</p>'};const run=i=>{m.close();cur[i]?.f()};inp.oninput=()=>{c=0;r()};inp.onkeydown=e=>{if(e.key==='ArrowDown'){c=(c+1)%cur.length;r();e.preventDefault()}if(e.key==='ArrowUp'){c=(c-1+cur.length)%cur.length;r();e.preventDefault()}if(e.key==='Enter')run(c)};l.onclick=e=>{const b=e.target.closest('button');if(b)run(+b.dataset.n)};r();inp.focus()}
-window.Velo={$,$$,icon,A,hydrate,scene,player,worlds,data:D,state:S,on,emit,anim,stagger,screen,go,toast,menu,modal,play,stop,setProfile,pickProfile,setCoins,setLook,PLAYBTN,PL,reduced:RM,palette,range:rng};
+window.Velo={$,$$,icon,A,hydrate,scene,player,worlds:Object.keys(P),worldColors:P,data:D,state:S,on,emit,anim,stagger,screen,go,toast,menu,modal,play,stop,setProfile,pickProfile,setCoins,setLook,PLAYBTN,PL,reduced:RM,palette,range:rng};
 document.addEventListener('DOMContentLoaded',()=>{$('#nav').innerHTML='<div id="ind"></div>'+NAV.map(n=>n?`<button data-go="${n[0]}">${icon(n[2])}${n[1]}${n[3]?`<b class="num">${n[3]}</b>`:''}</button>`:'<hr>').join('');
  $('#dock').innerHTML=`<button class="th" title="Switch profile"><canvas></canvas></button><button class="nm" title="Switch profile"><b class="n1 ell"></b><span class="n2 mute num ell"></span></button>${PLAYBTN()}`;
  hydrate(document);$$('input[type=range]').forEach(rng);dockScene=scene($('#dock canvas'),S.profile.world,{pos:'24% 60%'});setProfile(S.profile);$('#coins span').textContent=S.coins.toLocaleString('en');
