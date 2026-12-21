@@ -611,31 +611,63 @@ fn music(ui: &mut Ui) -> NodeId {
     line
 }
 
-/// The icons of the last profiles beside Play, and "+" for a new one.
+/// Beside Play: where it leads - the title screen, then the servers (last played first). The arrow next to Play switches profiles.
 pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
-    let picked = app.home_profile_index();
-    let mut out = Vec::new();
-    for (index, target) in data::ordered_launch_targets(&app.env).iter().take(5).enumerate() {
+    let Some(target) = app.current_target() else { return Vec::new() };
+    let chosen = app.launch_override().unwrap_or_else(|| target.server_address.clone().unwrap_or_default());
+    let saved = data::servers(&app.env);
+    let mut order: Vec<&velo_core::server::SavedServer> = Vec::new();
+    let mut recent = data::quick_launch(&app.env);
+    recent.retain(|e| e.server_address.as_deref().is_some_and(|a| !a.trim().is_empty()));
+    recent.sort_by_key(|e| std::cmp::Reverse(e.last_launched_epoch_millis));
+    for entry in &recent {
+        if let Some(server) = saved.iter().find(|s| Some(s.address()) == entry.server_address) {
+            if !order.iter().any(|o| o.address() == server.address()) {
+                order.push(server);
+            }
+        }
+    }
+    for server in &saved {
+        if !order.iter().any(|o| o.address() == server.address()) {
+            order.push(server);
+        }
+    }
+    let tile = |ui: &mut Ui, face: NodeId, name: &str, address: String| {
         let b = ui.button("");
-        let icon = crate::search::sidebar_icon(ui, Some(&target.instance), target.server_address.as_deref(), 40.0);
-        ui.set_graphic(b, Some(icon));
+        ui.set_graphic(b, Some(face));
         ui.add_class(b, "v-quick");
-        ui.toggle_class(b, "on", index == picked);
-        widgets::tooltip(ui, b, data::name_of(&target.instance));
-        let a = app.clone();
-        ui.on_action(b, move |ui, _| a.select_target(ui, index));
-        out.push(b);
+        ui.toggle_class(b, "on", address == chosen);
+        widgets::tooltip(ui, b, name);
+        ui.on_action(b, move |ui, _| {
+            let app = crate::app::app();
+            app.set_launch_override(Some(address.clone()));
+            app.refresh_launch_bar(ui);
+        });
+        b
+    };
+    let mut out = Vec::new();
+    let home = icons::icon(ui, "home", 22.0, Rgba::WHITE);
+    let home = ui.stack(&[home]);
+    ui.add_class(home, "v-quick-face");
+    widgets::fixed(ui, home, 40.0, 40.0);
+    out.push(tile(ui, home, "Title screen", String::new()));
+    for server in order.into_iter().take(5) {
+        let favicon = ui.image_view(None);
+        ui.set_fit_width(favicon, 40.0);
+        ui.set_fit_height(favicon, 40.0);
+        widgets::load_favicon(ui, favicon, &server.host, server.port);
+        let face = ui.stack(&[favicon]);
+        widgets::fixed(ui, face, 40.0, 40.0);
+        widgets::round_clip(ui, face, 40.0, 40.0, 10.0);
+        out.push(tile(ui, face, server.name.as_deref().unwrap_or(&server.host), server.address()));
     }
     let add = ui.button("");
     let plus = icons::icon(ui, "plus", 20.0, Rgba::WHITE);
     ui.set_graphic(add, Some(plus));
     ui.add_class(add, "v-quick");
     ui.add_class(add, "v-quick-add");
-    widgets::tooltip(ui, add, "New profile");
-    ui.on_action(add, |ui, _| {
-        crate::screens::library::open_new_next();
-        crate::app::app().navigate(ui, "library");
-    });
+    widgets::tooltip(ui, add, "Add a server");
+    ui.on_action(add, |ui, _| crate::app::app().navigate(ui, "servers"));
     out.push(add);
     out
 }

@@ -1383,7 +1383,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
                 }
             },
             play: |ui, trigger, progress, status| crate::launch::play_current(&crate::app::app(), ui, trigger, progress, status),
-            open_play_menu: |ui, anchor| crate::shell::menus::show_play_menu(&crate::app::app(), ui, anchor),
+            open_play_menu: |ui, anchor| crate::shell::menus::show_profile_switcher(&crate::app::app(), ui, anchor),
             open_running_menu: |ui, anchor| crate::shell::menus::show_running_menu(&crate::app::app(), ui, anchor),
         },
     );

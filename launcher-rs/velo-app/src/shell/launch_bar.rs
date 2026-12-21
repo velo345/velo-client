@@ -163,7 +163,7 @@ impl LaunchBar {
         let more = widgets::button(ui, "", &["v-play", "v-play-more"]);
         let glyph = icons::icon(ui, "up", 18.0, Rgba::WHITE);
         ui.set_graphic(more, Some(glyph));
-        widgets::tooltip(ui, more, "Choose where to start");
+        widgets::tooltip(ui, more, "Switch profile");
         let f = host.open_play_menu;
         ui.on_action(more, move |ui, _| f(ui, more));
         let split = ui.hbox(1.0, &[play, more]);
@@ -252,8 +252,8 @@ impl LaunchBar {
         ui.set_text(self.mods, &target.mods);
         ui.set_shown(self.mods, !target.mods.is_empty());
         ui.set_text(self.play, &target.play_label);
-        ui.set_shown(self.more, target.can_pick_server);
-        ui.toggle_class(self.play, "v-play-left", target.can_pick_server);
+        ui.set_shown(self.more, true);
+        ui.toggle_class(self.play, "v-play-left", true);
         self.state.borrow_mut().version = target.version;
         self.sync_dock(ui);
         if changed && ui.window_of(self.block).is_some() && !crate::app::app().tour {

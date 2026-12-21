@@ -43,3 +43,4 @@
 .v-dock-play:pressed { -fx-background-color: -v-red-press; }
 .v-dock-play .vicon SVGPath { -fx-stroke: -v-on-red; -fx-fill: -v-on-red; }
 .v-stop-square { -fx-background-color: -v-on-red; -fx-background-radius: 2; }
+.v-quick-face { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 10; -fx-alignment: center; }
