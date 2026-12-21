@@ -4,6 +4,7 @@
 
 use super::{art, item_pages, rewards_strip, sale, tiles, web_code};
 use crate::app::{app, App};
+use crate::screens::parts::{self, Kind};
 use crate::screens::kit;
 use crate::{res, widgets};
 use serde_json::Value;
@@ -11,7 +12,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use velo_core::data::store_items::{self, StoreItem};
 use velo_core::data::{auras, badges, emotes, kill_fx, pets, shields, wear, wings};
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -128,28 +128,15 @@ pub fn accent(wing_id: &str) -> String {
 
 fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let current = page();
-    let heading = widgets::page_heading(ui, "Store", "bag");
-    ui.set_padding(heading, (0.0, 14.0, 0.0, 0.0));
-    let tabs = ui.hbox(0.0, &[]);
-    ui.set_alignment(tabs, Pos::CenterLeft);
-    ui.add_class(tabs, "store-tabs");
-    ui.set_padding(tabs, 4.0);
-    for (p, name) in PAGES {
-        let tab = ui.button(name);
-        ui.set_classes(tab, &["button", "store-tab", "no-motion"]);
-        ui.set_min_width(tab, USE_PREF_SIZE);
-        if p == current {
-            ui.add_class(tab, "store-tab-active");
+    // the page's own name is in the top bar; the categories are one segmented bar
+    let ids: Vec<String> = (0..PAGES.len()).map(|i| i.to_string()).collect();
+    let items: Vec<(&str, &str)> = ids.iter().map(String::as_str).zip(PAGES.iter().map(|(_, name)| *name)).collect();
+    let current_id = PAGES.iter().position(|(p, _)| *p == current).map_or(String::new(), |i| i.to_string());
+    let tabs = parts::segmented(ui, &items, &current_id, move |ui, id| {
+        if let Some((p, _)) = id.parse::<usize>().ok().and_then(|i| PAGES.get(i)) {
+            go(ui, *p);
         }
-        if p == Page::Plus && p != current {
-            // accent text only on the plain tab: the selected tab is a white pill
-            ui.set_style(tab, "-fx-text-fill: -velo-accent-text;");
-        }
-        ui.on_action(tab, move |ui, _| go(ui, p));
-        ui.add(tabs, tab);
-    }
-    heading_min(ui, heading);
-    let locker = ui.button("");
+    });
     // the narrower page next to the sidebar: the tabs scroll sideways instead of shrinking to "Featu..."
     let strip = ui.scroll_pane(Some(tabs));
     ui.set_vbar_policy(strip, ScrollPolicy::Never);
@@ -185,44 +172,21 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
     ui.set_hgrow(strip, Priority::Never);
     ui.set_max_width(strip, USE_PREF_SIZE);
     let push = widgets::hspacer(ui);
-    let header = ui.hbox(10.0, &[heading, strip, push]);
+    let header = ui.hbox(10.0, &[strip, push]);
     ui.set_alignment(header, Pos::CenterLeft);
-    ui.run_later(move |ui| {
-        if ui.exists(tabs) {
-            glass::install(ui, tabs, 20.0);
-        }
-    });
-    ui.add_class(header, "utab-row");
+
     if app().net.store.is_owner() {
-        let owner = ui.button("");
-        let glyph = icons::icon(ui, "crown", 16.0, Rgba::web("#E4E4E8"));
-        ui.set_graphic(owner, Some(glyph));
-        widgets::tooltip(ui, owner, "Owner panel");
-        ui.add_classes(owner, &["glass-button", "icon-only"]);
-        ui.set_min_width(owner, USE_PREF_SIZE);
-        ui.on_action(owner, |ui, _| app().navigate(ui, "owner"));
-        ui.set_margin(owner, 0.0);
+        let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
         ui.add(header, owner);
     }
     // the wishlist: everything you hearted on an item page, in one place
     let wished = wished_items().len();
-    let wishlist = ui.button(&if wished > 0 { wished.to_string() } else { String::new() });
-    let glyph = icons::icon(ui, "heart", 16.0, Rgba::web(if current == Page::Wishlist { "#FF6B7A" } else { "#E4E4E8" }));
-    ui.set_graphic(wishlist, Some(glyph));
+    let wishlist = parts::button_icon(ui, "heart", &if wished > 0 { wished.to_string() } else { String::new() }, if current == Page::Wishlist { Kind::White } else { Kind::Ghost }, move |ui| {
+        go(ui, if current == Page::Wishlist { Page::Featured } else { Page::Wishlist })
+    });
     widgets::tooltip(ui, wishlist, "Wishlist");
-    ui.add_classes(wishlist, &["glass-button", "icon-only"]);
-    ui.set_min_width(wishlist, USE_PREF_SIZE);
-    if current == Page::Wishlist {
-        ui.set_style(wishlist, "-fx-border-color: rgba(255,107,122,0.6);");
-    }
-    ui.on_action(wishlist, move |ui, _| go(ui, if current == Page::Wishlist { Page::Featured } else { Page::Wishlist }));
     ui.add(header, wishlist);
-    let glyph = icons::icon(ui, "hanger", 16.0, Rgba::web("#E4E4E8"));
-    ui.set_graphic(locker, Some(glyph));
-    widgets::tooltip(ui, locker, "My Locker");
-    ui.set_classes(locker, &["button", "glass-button", "icon-only"]);
-    ui.set_min_width(locker, USE_PREF_SIZE);
-    ui.on_action(locker, |ui, _| app().navigate(ui, "locker"));
+    let locker = parts::icon_button(ui, "hanger", "My Locker", |ui, _| app().navigate(ui, "locker"));
     ui.add(header, locker);
 
     let body = ui.vbox(26.0, &[]);
@@ -265,12 +229,8 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
     let page = ui.vbox(18.0, &[header, scroll]);
-    ui.add_class(page, "page");
+    ui.add_classes(page, &["page", "v-store"]);
     page
-}
-
-fn heading_min(ui: &mut Ui, heading: NodeId) {
-    ui.set_min_width(heading, USE_PREF_SIZE);
 }
 
 /// The wallet lives on the server: refresh it, and redraw when it turns out you own something new.
