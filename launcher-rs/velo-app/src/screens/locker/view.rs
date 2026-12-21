@@ -142,6 +142,19 @@ impl Default for State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::default();
+    /// The top-bar search (lower case): cells whose name doesn't contain it are hidden.
+    static QUERY: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+fn searching() -> bool {
+    QUERY.with(|q| !q.borrow().is_empty())
+}
+
+fn hit(name: &str) -> bool {
+    QUERY.with(|q| {
+        let q = q.borrow();
+        q.is_empty() || name.to_lowercase().contains(q.as_str())
+    })
 }
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
@@ -198,6 +211,7 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     let page = build(ui);
     app_.set_content(ui, page);
     app_.set_active_page(ui, "locker");
+    bar_tools(app_, ui, page);
     // the server's wings catalog, and the page again if it changed
     let env = app_.env.clone();
     let page = app_.current_page_token();
@@ -292,6 +306,66 @@ fn ensure_wallet(ui: &mut Ui, page: NodeId) {
             refresh(ui, page);
         }
     });
+}
+
+/// The search and the upload button in the top bar. Typing waits a moment, then redraws the open panel.
+fn bar_tools(app_: &Rc<App>, ui: &mut Ui, page: NodeId) {
+    let (search_box, field) = parts::search(ui, "Search", |_, _| {});
+    ui.set_pref_width(search_box, 200.0);
+    let current = QUERY.with(|q| q.borrow().clone());
+    ui.set_text(field, &current);
+    let pause = ui.pause_transition(220.0);
+    ui.set_on_finished(pause, move |ui| {
+        if !ui.exists(field) {
+            return;
+        }
+        let typed = ui.get_text(field).trim().to_lowercase();
+        if QUERY.with(|q| *q.borrow() == typed) {
+            return;
+        }
+        QUERY.with(|q| *q.borrow_mut() = typed);
+        refresh(ui, page);
+    });
+    ui.listen(field, Prop::Text, move |ui, _| ui.play_from_start(pause));
+    let mut tools = vec![search_box];
+    if slot() == Slot::Cape {
+        tools.push(parts::button_icon(ui, "upload", "Upload cloak", Kind::Plain, move |ui| upload_cape(ui, page)));
+    }
+    parts::page_tools(ui, &tools);
+    app_.shell().top_bar.set_own_search(ui, true);
+}
+
+/// "Surprise me": a random look from what you own, worn at once.
+fn surprise(ui: &mut Ui, page: NodeId) {
+    let env = app().env.clone();
+    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1;
+    let mut next = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n.max(1) as u64) as usize
+    };
+    let mut look = Loadout::current("");
+    let capes: Vec<_> = cape_library::list_all(&env).into_iter().filter(|c| !cloak_uploads::is_community(c)).collect();
+    // a pick of None sometimes, so not everything is always on
+    look.cape = (!capes.is_empty() && next(10) < 9).then(|| capes[next(capes.len())].id.clone());
+    let wing = owned_wings();
+    look.wings = (!wing.is_empty() && next(2) == 0).then(|| wing[next(wing.len())].id.clone());
+    look.wings_settings = None;
+    let aura = owned_auras();
+    look.aura = (!aura.is_empty() && next(10) < 8).then(|| aura[next(aura.len())].id.clone());
+    look.aura_settings = None;
+    let kill: Vec<_> = kill_fx::all(&env).into_iter().filter(|k| kill_fx::owns(&k.id)).collect();
+    look.kill_fx = Some(if kill.is_empty() { String::new() } else { kill[next(kill.len())].id.clone() });
+    // the skin, name style and bodywear stay as they are
+    look.skin = None;
+    look.name_style = None;
+    look.name_style_on = None;
+    look.wear = None;
+    loadouts::set_active("");
+    look.wear(ui);
+    toasts::show(ui, page, "check", "#3DDC97", "Random look on");
+    refresh(ui, page);
 }
 
 fn content(ui: &mut Ui, page: NodeId) -> NodeId {
@@ -592,6 +666,10 @@ fn loadouts_card(ui: &mut Ui, page: NodeId) -> NodeId {
         ui.add(chips, chip);
     }
     let count = list.len();
+    let random = parts::button_small(ui, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
+    let shuffle = icons::icon_width(ui, "refresh", 12.0, Rgba::web("#A9A9B3"), 2.4);
+    ui.set_graphic(random, Some(shuffle));
+    ui.add(chips, random);
     let save = parts::button_small(ui, "Save current", Kind::Ghost, move |ui| save_dialog(ui, page, count));
     let plus = icons::icon_width(ui, "plus", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(save, Some(plus));
@@ -1232,6 +1310,18 @@ fn panel_shell(ui: &mut Ui, title: &str, count: usize, actions: &[NodeId]) -> No
 }
 
 fn scroll(ui: &mut Ui, content: NodeId) -> NodeId {
+    // everything filtered away: say so, and offer to clear the search
+    if searching() && !ui.children(content).is_empty() && !ui.children(content).iter().any(|c| ui.is_visible(*c)) {
+        let query = QUERY.with(|q| q.borrow().clone());
+        let title = parts::heading(ui, &format!("Nothing called \"{query}\" here"));
+        let clear = parts::button(ui, "Clear search", Kind::Ghost, |ui| {
+            QUERY.with(|q| q.borrow_mut().clear());
+            show(&app(), ui);
+        });
+        let note = ui.vbox(10.0, &[title, clear]);
+        ui.set_padding(note, (30.0, 0.0, 0.0, 0.0));
+        ui.add(content, note);
+    }
     let scroll = ui.scroll_pane(Some(content));
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
@@ -1291,6 +1381,10 @@ fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action) -> 
     ui.set_padding(footer, (8.0, 10.0, 10.0, 10.0));
     ui.add_class(footer, if spec.equipped { "v-cell-ft-on" } else { "v-cell-ft" });
     let cell = ui.vbox(0.0, &[art_box, footer]);
+    // the top-bar search hides what doesn't match
+    if !hit(spec.name) {
+        ui.set_shown(cell, false);
+    }
     ui.add_classes(cell, &[if spec.equipped { "locker-cell-worn" } else { "locker-cell" }, "motion-card"]);
     ui.on_mouse_clicked(cell, move |ui, e| {
         match e.button {

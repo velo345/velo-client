@@ -3,6 +3,7 @@
 
 use super::tiles;
 use crate::app::App;
+use crate::screens::parts::{self, Kind};
 use crate::screens::{kit, skeleton_more};
 use crate::shell::toasts;
 use crate::widgets;
@@ -35,7 +36,7 @@ pub fn build(ui: &mut Ui) -> NodeId {
     let scroll = kit::page_scroll(ui, content);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     let page = ui.vbox(0.0, &[scroll]);
-    ui.add_class(page, "page");
+    ui.add_classes(page, &["page", "v-store"]);
     ui.set_vgrow(scroll, Priority::Always);
     page
 }
@@ -90,30 +91,26 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
     let top = ladder_data.iter().map(|st| i(st, "coins")).max().unwrap_or(0).max(0);
 
     // ---- hero: code + share ----
-    let overline = widgets::label(ui, "INVITE FRIENDS", &["t-overline"]);
-    let title = widgets::label(ui, &format!("Up to {top} coins for every friend"), &["t-title"]);
-    let sub = widgets::label(ui, &format!("Your friend gets {friend_coins} coins too, once they've played {}.", hours(target)), &["t-body"]);
+    let back = parts::button_icon(ui, "arrow-left", "Back", Kind::Plain, |ui| crate::app::app().navigate(ui, "coins"));
+    let overline = parts::heading(ui, "Invite friends");
+    let head = ui.hbox(14.0, &[back, overline]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    out.push(head);
+    let title = parts::title(ui, &format!("Up to {top} coins for every friend"));
+    let sub = parts::mute(ui, &format!("Your friend gets {friend_coins} coins too, once they've played {}.", hours(target)));
     ui.set_wrap_text(sub, true);
-    let code_label = ui.label(&code);
-    ui.set_style(code_label, "-fx-font-family: 'Geist Mono SemiBold'; -fx-font-size: 30px; -fx-text-fill: -velo-text;");
+    let code_label = parts::title(ui, &code);
     let code_box = ui.stack(&[code_label]);
     ui.set_padding(code_box, (10.0, 22.0, 10.0, 22.0));
-    ui.set_style(
-        code_box,
-        "-fx-background-color: rgba(255,255,255,0.04); -fx-background-radius: 12; -fx-border-color: -velo-hairline-2; -fx-border-radius: 12; -fx-border-style: segments(6, 5);",
-    );
-    let copy = widgets::button(ui, "Copy code", &["primary-button"]);
-    let glyph = icons::icon(ui, "copy", 14.0, Rgba::WHITE);
-    ui.set_graphic(copy, Some(glyph));
+    ui.add_class(code_box, "dashed-tile");
     let c = code.clone();
+    let copy = parts::button_icon(ui, "copy", "Copy code", Kind::Primary, |_| {});
     ui.on_action(copy, move |ui, _| {
         ui.set_clipboard_text(&c);
         toasts::show(ui, copy, "check", "#3DDC97", "Code copied");
     });
-    let share = widgets::button(ui, "Copy invite message", &["ghost-button"]);
-    let glyph = icons::icon(ui, "share", 14.0, Rgba::WHITE);
-    ui.set_graphic(share, Some(glyph));
     let c = code.clone();
+    let share = parts::button_icon(ui, "share", "Copy invite message", Kind::Plain, |_| {});
     ui.on_action(share, move |ui, _| {
         ui.set_clipboard_text(&format!(
             "Play with me on Velo Client! Enter my code {c} in the launcher and you get {friend_coins} Velo Coins: {SITE}"
@@ -123,11 +120,9 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
     let code_row = ui.hbox(12.0, &[code_box, copy, share]);
     ui.set_alignment(code_row, Pos::CenterLeft);
     let gap = ui.region();
-    let hero = ui.vbox(10.0, &[overline, title, sub, gap, code_row]);
+    let hero = parts::card(ui, 10.0, &[title, sub, gap, code_row]);
     ui.set_margin(code_row, (8.0, 0.0, 0.0, 0.0));
-    ui.add_class(hero, "card");
     ui.set_padding(hero, (28.0, 30.0, 28.0, 30.0));
-    ui.set_style(hero, "-fx-background-color: radial-gradient(center 90% 0%, radius 70%, -velo-accent-soft 0%, transparent 100%), -velo-surface;");
     out.push(hero);
 
     // ---- stats ----
@@ -151,9 +146,9 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
         } else {
             format!("Friends {from}-{to}")
         };
-        let range = widgets::label(ui, &range_text, &[if current { "t-strong" } else { "t-muted" }]);
+        let range = if current { parts::strong(ui, &range_text) } else { parts::small(ui, &range_text) };
         let reward = tiles::price(ui, i(step, "coins"), None, 18.0);
-        let each = widgets::label(ui, "each", &["t-muted"]);
+        let each = parts::small(ui, "each");
         let reward_row = ui.hbox(6.0, &[reward, each]);
         ui.set_alignment(reward_row, Pos::CenterLeft);
         let cell = ui.vbox(8.0, &[range, reward_row]);
@@ -164,9 +159,9 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
             let now = widgets::label(ui, "You're here", &["badge", "badge-blue"]);
             ui.add(cell, now);
         }
-        ui.add_class(cell, "card-2");
+        ui.add_class(cell, "v-card");
         if current {
-            ui.add_class(cell, "card-selected");
+            ui.add_class(cell, "v-store-step-on");
         }
         ui.set_padding(cell, (14.0, 16.0, 14.0, 16.0));
         ui.set_hgrow(cell, Priority::Always);
@@ -181,18 +176,18 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
     if let Some(by) = invited_by {
         let rewarded = b(by, "rewarded");
         let played = i(by, "playedSeconds");
-        let text = widgets::label(ui, &format!("Invited by {}", s(by, "username")), &["t-strong"]);
+        let text = parts::strong(ui, &format!("Invited by {}", s(by, "username")));
         let detail_text = if rewarded {
             "You both got your coins.".to_string()
         } else {
             format!("You get {friend_coins} coins after {} in game - {} so far.", hours(target), minutes(played))
         };
-        let detail = widgets::label(ui, &detail_text, &["t-muted"]);
+        let detail = parts::small(ui, &detail_text);
         let face = avatar(ui, s(by, "username"));
         let words = ui.vbox(3.0, &[text, detail]);
         let row = ui.hbox(14.0, &[face, words]);
         ui.set_alignment(row, Pos::CenterLeft);
-        ui.add_class(row, "card");
+        ui.add_class(row, "v-card");
         ui.set_padding(row, (16.0, 18.0, 16.0, 18.0));
         out.push(row);
     } else if b(data, "canRedeem") {
@@ -200,17 +195,17 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
     }
 
     // ---- invites ----
-    let list = ui.vbox(0.0, &[]);
-    ui.add_class(list, "card");
+    let list = parts::card(ui, 0.0, &[]);
+    ui.set_padding(list, 0.0);
     let invites = array(data, "invites");
     if invites.is_empty() {
-        let empty = widgets::label(ui, "Nobody yet. Send your code to a friend who plays Minecraft.", &["t-muted"]);
+        let empty = parts::mute(ui, "Nobody yet. Send your code to a friend who plays Minecraft.");
         ui.set_padding(empty, 18.0);
         ui.add(list, empty);
     }
     for (index, invite) in invites.iter().enumerate() {
         if index > 0 {
-            let line = widgets::region(ui, &["hairline-h"]);
+            let line = parts::line(ui);
             ui.add(list, line);
         }
         let row = invite_row(ui, invite, target);
@@ -242,17 +237,16 @@ fn month_day(millis: i64) -> String {
 }
 
 fn redeem_card(ui: &mut Ui, friend_coins: i64, target: i64, data: &Value, content: NodeId) -> NodeId {
-    let text = widgets::label(ui, "Got a friend's code?", &["t-heading"]);
+    let text = parts::heading(ui, "Got a friend's code?");
     let deadline = match data.get("redeemUntil").and_then(Value::as_i64) {
         Some(until) => format!(" until {}", month_day(until)),
         None => String::new(),
     };
-    let detail = widgets::label(ui, &format!("Enter it{deadline} and get {friend_coins} coins after {} of play.", hours(target)), &["t-muted"]);
-    let field = ui.text_field("");
-    ui.set_prompt_text(field, "Code or friend's name");
+    let detail = parts::small(ui, &format!("Enter it{deadline} and get {friend_coins} coins after {} of play.", hours(target)));
+    let field = parts::field(ui, "", "Code or friend's name");
     ui.set_pref_width(field, 220.0);
-    let redeem = widgets::button(ui, "Redeem", &["primary-button"]);
-    let result = widgets::label(ui, "", &["t-muted"]);
+    let redeem = parts::button(ui, "Redeem", Kind::Primary, |_| {});
+    let result = parts::small(ui, "");
     // bound to the field being empty while no request runs
     let busy = Rc::new(Cell::new(false));
     ui.set_disable(redeem, true);
@@ -305,8 +299,7 @@ fn redeem_card(ui: &mut Ui, friend_coins: i64, target: i64, data: &Value, conten
         let some = !ui.get_text(n).is_empty();
         ui.set_shown(n, some);
     });
-    let card = ui.vbox(6.0, &[row, result]);
-    ui.add_class(card, "card");
+    let card = parts::card(ui, 6.0, &[row, result]);
     ui.set_padding(card, (18.0, 20.0, 18.0, 20.0));
     card
 }
@@ -315,8 +308,8 @@ fn invite_row(ui: &mut Ui, invite: &Value, target: i64) -> NodeId {
     let name = s(invite, "username");
     let rewarded = b(invite, "rewarded");
     let played = i(invite, "playedSeconds");
-    let name_label = widgets::label(ui, name, &["t-strong"]);
-    let when = widgets::label(ui, &format!("Joined {}", month_day(i(invite, "joinedAt"))), &["t-muted"]);
+    let name_label = parts::strong(ui, name);
+    let when = parts::small(ui, &format!("Joined {}", month_day(i(invite, "joinedAt"))));
     let names = ui.vbox(2.0, &[name_label, when]);
     ui.set_hgrow(names, Priority::Always);
     let right = if rewarded {
@@ -327,8 +320,7 @@ fn invite_row(ui: &mut Ui, invite: &Value, target: i64) -> NodeId {
         plus
     } else {
         // real progress: play time towards the payout
-        let fill = ui.region();
-        ui.set_style(fill, "-fx-background-color: -velo-accent; -fx-background-radius: 3;");
+        let fill = widgets::region(ui, &["v-store-fill"]);
         ui.set_pref_width(fill, 120.0 * (played as f64 / target as f64).min(1.0));
         ui.set_min_height(fill, 6.0);
         let track = ui.stack(&[fill]);
@@ -336,8 +328,8 @@ fn invite_row(ui: &mut Ui, invite: &Value, target: i64) -> NodeId {
         // as in Java: the StackPane stretches the fill (no max width), so the bar reads full
         ui.set_pref_size(track, 120.0, 6.0);
         ui.set_max_size(track, 120.0, 6.0);
-        ui.set_style(track, "-fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 3;");
-        let time = widgets::label(ui, &format!("{} / {}", minutes(played), hours(target)), &["t-mono"]);
+        ui.add_class(track, "v-store-track");
+        let time = parts::small(ui, &format!("{} / {}", minutes(played), hours(target)));
         let boxed = ui.hbox(10.0, &[track, time]);
         ui.set_alignment(boxed, Pos::CenterRight);
         boxed
@@ -352,25 +344,23 @@ fn invite_row(ui: &mut Ui, invite: &Value, target: i64) -> NodeId {
 
 fn avatar(ui: &mut Ui, name: &str) -> NodeId {
     let initial: String = name.chars().next().map_or_else(|| "?".into(), |c| c.to_uppercase().collect());
-    let letter = ui.label(&initial);
-    ui.set_style(letter, "-fx-font-family: 'Archivo SemiExpanded'; -fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: -velo-text;");
+    let letter = parts::strong(ui, &initial);
     let avatar = ui.stack(&[letter]);
     widgets::fixed(ui, avatar, 36.0, 36.0);
-    ui.set_style(avatar, "-fx-background-color: -velo-accent-soft; -fx-background-radius: 10;");
+    ui.add_class(avatar, "v-store-avatar");
     avatar
 }
 
 fn stat(ui: &mut Ui, label: &str, value: &str, coin: bool) -> NodeId {
-    let name = widgets::label(ui, label, &["t-muted"]);
-    let number = widgets::label(ui, value, &["t-title-sm"]);
+    let name = parts::small(ui, label);
+    let number = parts::heading(ui, value);
     let value_row = ui.hbox(8.0, &[number]);
     ui.set_alignment(value_row, Pos::CenterLeft);
     if coin {
         let c = tiles::coin(ui, 18.0);
         ui.insert(value_row, 0, c);
     }
-    let card = ui.vbox(6.0, &[name, value_row]);
-    ui.add_class(card, "card");
+    let card = parts::card(ui, 6.0, &[name, value_row]);
     ui.set_padding(card, (14.0, 18.0, 14.0, 18.0));
     ui.set_hgrow(card, Priority::Always);
     ui.set_max_width(card, MAX);
@@ -378,10 +368,10 @@ fn stat(ui: &mut Ui, label: &str, value: &str, coin: bool) -> NodeId {
 }
 
 fn section(ui: &mut Ui, heading: &str, subtitle: Option<&str>, body: NodeId) -> NodeId {
-    let title = widgets::label(ui, heading, &["t-heading"]);
+    let title = parts::heading(ui, heading);
     let boxed = ui.vbox(4.0, &[title]);
     if let Some(subtitle) = subtitle {
-        let sub = widgets::label(ui, subtitle, &["t-muted"]);
+        let sub = parts::small(ui, subtitle);
         ui.set_wrap_text(sub, true);
         ui.add(boxed, sub);
     }
@@ -391,7 +381,7 @@ fn section(ui: &mut Ui, heading: &str, subtitle: Option<&str>, body: NodeId) -> 
 }
 
 fn wrap(ui: &mut Ui, text: &str) -> NodeId {
-    let label = widgets::label(ui, text, &["t-body"]);
+    let label = parts::text(ui, text);
     ui.set_wrap_text(label, true);
     label
 }

@@ -6,6 +6,7 @@ use super::tiles::{self, Rarity};
 use super::art;
 use super::kill_fx_sound;
 use crate::app::{app, App};
+use crate::screens::parts::{self, Kind};
 use crate::screens::{cosmetic_ui, kit, velo_color_picker};
 use crate::shell::toasts;
 use crate::widgets;
@@ -85,11 +86,8 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     ui.set_child_alignment(floor, Pos::BottomCenter);
     ui.set_margin(floor, (0.0, 0.0, 90.0, 0.0));
     ui.add_all(left, &[floor, spec.stage]);
-    let back = widgets::button(ui, "Store", &["button-sm"]);
-    let arrow = icons::icon_width(ui, "arrow-left", 15.0, Rgba::web("#E4E4E8"), 2.2);
-    ui.set_graphic(back, Some(arrow));
-    ui.set_style(back, "-fx-background-color: rgba(11,11,14,0.6); -fx-background-radius: 999; -fx-border-radius: 999;");
-    ui.on_action(back, |ui, _| back_to_store(ui));
+    let back = parts::button_icon(ui, "arrow-left", "Store", Kind::Plain, back_to_store);
+    ui.add_class(back, "v-store-back");
     ui.set_child_alignment(back, Pos::TopLeft);
     ui.set_margin(back, 18.0);
     ui.add(left, back);
@@ -101,7 +99,7 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
         ui.add(bottom, b);
     }
     if let Some(hint) = spec.hint {
-        let label = widgets::label(ui, hint, &["t-muted"]);
+        let label = parts::mute(ui, hint);
         ui.add(bottom, label);
     }
     ui.set_child_alignment(bottom, Pos::BottomCenter);
@@ -109,23 +107,20 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     ui.add(left, bottom);
     ui.set_hgrow(left, Priority::Always);
 
-    let crumb = widgets::label(ui, spec.breadcrumb, &["t-muted"]);
-    ui.set_style(crumb, "-fx-font-size: 13px;");
+    let crumb = parts::small(ui, spec.breadcrumb);
     let badge = widgets::label(ui, spec.rarity.label(), &["badge"]);
     let color = spec.rarity.color();
     ui.set_style(badge, &format!("-fx-text-fill: {color}; -fx-background-color: {color}26;"));
-    let name = widgets::label(ui, spec.title, &["t-display"]);
-    ui.set_style(name, "-fx-font-size: 36px;");
+    let name = parts::title(ui, spec.title);
     ui.set_wrap_text(name, true);
-    let desc = widgets::label(ui, spec.description, &["t-body"]);
-    ui.set_style(desc, "-fx-font-size: 14px;");
+    let desc = parts::mute(ui, spec.description);
     ui.set_wrap_text(desc, true);
     let panel = ui.vbox(10.0, &[crumb, badge, name, desc]);
     if !spec.bullets.is_empty() {
         let list = ui.vbox(8.0, &[]);
         ui.set_padding(list, (6.0, 0.0, 0.0, 0.0));
         for bullet in &spec.bullets {
-            let line = widgets::label(ui, bullet, &["t-body"]);
+            let line = parts::text(ui, bullet);
             ui.set_wrap_text(line, true);
             let check = icons::icon_width(ui, "check", 15.0, Rgba::web("#3DDC97"), 2.5);
             ui.set_graphic(line, Some(check));
@@ -149,14 +144,13 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     ui.set_pref_width(scroll, 440.0);
     ui.set_max_width(scroll, 460.0);
     let page = ui.hbox(28.0, &[left, scroll]);
-    ui.add_class(page, "page");
+    ui.add_classes(page, &["page", "v-store"]);
     ui.set_vgrow(page, Priority::Always);
     page
 }
 
 fn owned_pill(ui: &mut Ui) -> NodeId {
-    let owned = widgets::label(ui, "Owned", &["pill", "pill-green"]);
-    ui.set_style(owned, "-fx-font-size: 15px; -fx-padding: 7 14 7 12;");
+    let owned = widgets::label(ui, "Owned", &["pill", "pill-green", "v-store-owned"]);
     let check = icons::icon_width(ui, "check", 15.0, Rgba::web("#3DDC97"), 2.6);
     ui.set_graphic(owned, Some(check));
     owned
@@ -170,11 +164,10 @@ fn capitalized(noun: &str) -> String {
 fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
     let price_row = ui.hbox(0.0, &[]);
     ui.set_alignment(price_row, Pos::CenterLeft);
-    let balance = widgets::label(ui, "", &["t-muted"]);
-    let action = ui.button("");
+    let balance = parts::small(ui, "");
+    let action = parts::button(ui, "", Kind::Primary, |_| {});
     ui.set_max_width(action, MAX);
-    ui.set_min_height(action, 50.0);
-    let status = widgets::label(ui, "", &["t-muted"]);
+    let status = parts::small(ui, "");
     ui.set_wrap_text(status, true);
     let p = purchase.clone();
     let refresh: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui: &mut Ui| {
@@ -189,22 +182,20 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
         }
         ui.rebuild(price_row, &[first, spacer, balance]);
         ui.set_text(balance, &if coins >= 0 { format!("You have {}", tiles::format(coins)) } else { String::new() });
-        for class in ["primary-button", "buy-button", "glass-button"] {
-            ui.remove_class(action, class);
-        }
-        let (words, class) = if equipped {
-            (format!("Take {} off", if p.noun.ends_with('s') { "them" } else { "it" }), "glass-button")
+        // the red button buys or wears; "Take off" is the quiet one
+        let (words, red) = if equipped {
+            (format!("Take {} off", if p.noun.ends_with('s') { "them" } else { "it" }), false)
         } else if owned {
-            (format!("Equip {}", p.noun), "primary-button")
+            (format!("Equip {}", p.noun), true)
         } else if store.welcome_gift() {
-            ("Claim free - welcome gift".to_string(), "buy-button")
+            ("Claim free - welcome gift".to_string(), true)
         } else if coins >= 0 && coins < p.price {
-            (format!("Get {} more coins", tiles::format(p.price - coins)), "buy-button")
+            (format!("Get {} more coins", tiles::format(p.price - coins)), true)
         } else {
-            (format!("Buy for {}", tiles::format(p.price)), "buy-button")
+            (format!("Buy for {}", tiles::format(p.price)), true)
         };
         ui.set_text(action, &words);
-        ui.add_class(action, class);
+        ui.toggle_class(action, "v-primary", red);
     });
     refresh(ui);
     let (p, again) = (purchase.clone(), refresh.clone());
@@ -246,13 +237,11 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
         });
     });
 
-    let gift = ui.button("Gift");
-    let glyph = icons::icon(ui, "gift", 15.0, Rgba::web("#E4E4E8"));
-    ui.set_graphic(gift, Some(glyph));
+    let gift = parts::button_icon(ui, "gift", "Gift", Kind::Plain, |_| {});
     ui.set_max_width(gift, MAX);
     ui.set_hgrow(gift, Priority::Always);
     ui.set_disable(gift, !purchase.giftable);
-    let wish = ui.button("");
+    let wish = parts::button(ui, "", Kind::Plain, |_| {});
     ui.set_max_width(wish, MAX);
     ui.set_hgrow(wish, Priority::Always);
     let item = purchase.item_id.clone();
@@ -272,8 +261,7 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
         }
     });
     let secondary = ui.hbox(10.0, &[gift, wish]);
-    let card = ui.vbox(14.0, &[price_row, action, secondary, status]);
-    ui.add_class(card, "card-2");
+    let card = parts::card(ui, 14.0, &[price_row, action, secondary, status]);
     ui.set_padding(card, 20.0);
     let open = Rc::new(Cell::new(false));
     ui.on_action(gift, move |ui, _| gift_prompt(ui, card, secondary, gift, &purchase, status, refresh.clone(), open.clone()));
@@ -286,17 +274,13 @@ fn gift_prompt(ui: &mut Ui, card: NodeId, row: NodeId, gift: NodeId, purchase: &
     if open.replace(true) {
         return;
     }
-    let name = ui.text_field("");
-    ui.set_prompt_text(name, "Friend's Minecraft name");
+    let name = parts::field(ui, "", "Friend's Minecraft name");
     ui.set_hgrow(name, Priority::Always);
-    let send = widgets::button(ui, "Send gift", &["buy-button"]);
-    let cancel = ui.button("");
-    let x = icons::icon(ui, "close", 14.0, Rgba::web("#A9A9B3"));
-    ui.set_graphic(cancel, Some(x));
-    ui.add_classes(cancel, &["ghost-button", "icon-button"]);
+    let send = parts::button(ui, "Send gift", Kind::Primary, |_| {});
+    let cancel = parts::icon_button(ui, "close", "Cancel", |_, _| {});
     let form = ui.hbox(8.0, &[name, send, cancel]);
     ui.set_alignment(form, Pos::CenterLeft);
-    let note = widgets::label(ui, &format!("Costs {} coins. They get it straight away, with a message from you.", tiles::format(purchase.price)), &["t-muted"]);
+    let note = parts::small(ui, &format!("Costs {} coins. They get it straight away, with a message from you.", tiles::format(purchase.price)));
     ui.set_wrap_text(note, true);
     let at = ui.index_of(card, row).map_or(0, |i| i + 1);
     ui.insert(card, at, form);

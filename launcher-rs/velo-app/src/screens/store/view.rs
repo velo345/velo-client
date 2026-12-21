@@ -53,6 +53,30 @@ thread_local! {
     static OPEN_BUNDLE: RefCell<Option<String>> = const { RefCell::new(None) };
     /// Known once the server answered: a linked Discord hides the banner right away on the next build.
     static DISCORD_LINKED: Cell<Option<bool>> = const { Cell::new(None) };
+    /// What the top-bar search holds (lower case, trimmed): the tabs list only the items whose name contains it.
+    static QUERY: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The top-bar search field, so "Clear search" can empty it.
+    static SEARCH: Cell<Option<NodeId>> = const { Cell::new(None) };
+}
+
+fn query() -> String {
+    QUERY.with(|q| q.borrow().clone())
+}
+
+fn searching() -> bool {
+    QUERY.with(|q| !q.borrow().is_empty())
+}
+
+/// Whether an item called `name` stays in the lists (everything does while nothing is typed).
+fn hit(name: &str) -> bool {
+    QUERY.with(|q| {
+        let q = q.borrow();
+        q.is_empty() || name.to_lowercase().contains(q.as_str())
+    })
+}
+
+fn page_now() -> Page {
+    page()
 }
 
 fn page() -> Page {
@@ -86,9 +110,30 @@ pub fn show_bundles_for_tour(open_first: bool) {
 /// `LauncherApp.showStore`.
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(show);
-    let page = build(app_, ui);
+    let (page, holder, tools) = build(app_, ui);
     app_.set_content(ui, page);
     app_.set_active_page(ui, "store");
+    // the search sits in the top bar, left of the wishlist; typing swaps the list under the tabs, not the page
+    let (search_box, field) = parts::search(ui, "Search the store", move |ui, text| {
+        let q = text.trim().to_lowercase();
+        if q == query() {
+            return;
+        }
+        QUERY.with(|c| *c.borrow_mut() = q);
+        if ui.exists(holder) {
+            let list = content(ui, page_now());
+            ui.rebuild(holder, &[list]);
+        }
+    });
+    ui.set_pref_width(search_box, 280.0);
+    ui.set_hgrow(search_box, Priority::Always);
+    ui.set_max_width(search_box, 420.0);
+    ui.set_text(field, &query());
+    SEARCH.with(|c| c.set(Some(field)));
+    let mut bar = vec![search_box];
+    bar.extend(tools);
+    parts::page_tools(ui, &bar);
+    app_.shell().top_bar.set_own_search(ui, true);
     // the server's wings catalog (new pairs, prices, what's for sale), then the page again if it changed
     let env = app_.env.clone();
     let page = app_.current_page_token();
@@ -126,7 +171,8 @@ pub fn accent(wing_id: &str) -> String {
     wings::by_id(&app().env, wing_id).map_or_else(|| "#ff4d4d".into(), |w| w.accent)
 }
 
-fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
+/// The page, the box its list lives in (swapped while searching) and the buttons for the top bar.
+fn build(_app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId, Vec<NodeId>) {
     let current = page();
     // the page's own name is in the top bar; the categories are one segmented bar
     let ids: Vec<String> = (0..PAGES.len()).map(|i| i.to_string()).collect();
@@ -137,6 +183,13 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
             go(ui, *p);
         }
     });
+    // Velo+ keeps its accent colour while it is not the open tab
+    if let Some(at) = PAGES.iter().position(|(p, _)| *p == Page::Plus) {
+        let tab = ui.children(tabs).get(at + 1).copied();
+        if let Some(tab) = tab {
+            ui.add_class(tab, "v-store-plus-tab");
+        }
+    }
     // the narrower page next to the sidebar: the tabs scroll sideways instead of shrinking to "Featu..."
     let strip = ui.scroll_pane(Some(tabs));
     ui.set_vbar_policy(strip, ScrollPolicy::Never);
@@ -179,29 +232,47 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
         let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
         ui.add(header, owner);
     }
-    // the wishlist: everything you hearted on an item page, in one place
-    let wished = wished_items().len();
-    let wishlist = parts::button_icon(ui, "heart", &if wished > 0 { wished.to_string() } else { String::new() }, if current == Page::Wishlist { Kind::White } else { Kind::Ghost }, move |ui| {
-        go(ui, if current == Page::Wishlist { Page::Featured } else { Page::Wishlist })
-    });
-    widgets::tooltip(ui, wishlist, "Wishlist");
-    ui.add(header, wishlist);
     let locker = parts::icon_button(ui, "hanger", "My Locker", |ui, _| app().navigate(ui, "locker"));
     ui.add(header, locker);
 
+    let tools = bar_tools(ui);
+    let list = content(ui, current);
+    let holder = ui.vbox(0.0, &[list]);
+    ui.set_vgrow(holder, Priority::Always);
+    let page = ui.vbox(18.0, &[header, holder]);
+    ui.add_classes(page, &["page", "v-store"]);
+    (page, holder, tools)
+}
+
+/// The list under the tabs: the open tab's sections, or - while something is typed - only what matches.
+fn content(ui: &mut Ui, current: Page) -> NodeId {
+    let find = searching();
     let body = ui.vbox(26.0, &[]);
     ui.set_padding(body, (4.0, 4.0, 24.0, 0.0));
-    let bundle = OPEN_BUNDLE.with(|b| b.borrow().clone()).and_then(|id| bundles().into_iter().find(|b| b.id == id));
+    let bundle = if find { None } else { OPEN_BUNDLE.with(|b| b.borrow().clone()).and_then(|id| bundles().into_iter().find(|b| b.id == id)) };
     if let Some(bundle) = &bundle {
         let node = bundle_page(ui, bundle);
         ui.add(body, node);
-    } else if current != Page::Plus && current != Page::Featured {
+    } else if current != Page::Plus && current != Page::Featured && !find {
         // the Discord sits at the top of every tab - at the bottom nobody found it
         let banner = discord_banner(ui);
         ui.add(body, banner);
     }
     if bundle.is_none() {
         match current {
+            // searching from Featured looks through everything
+            Page::Featured if find => {
+                build_wings(ui, body);
+                build_capes(ui, body);
+                build_auras(ui, body);
+                build_emotes(ui, body);
+                build_kill_fx(ui, body);
+                build_wear(ui, body, true);
+                build_wear(ui, body, false);
+                build_pets(ui, body);
+                build_shields(ui, body);
+                build_bundles(ui, body);
+            }
             Page::Featured => build_featured(ui, body),
             Page::Wings => build_wings(ui, body),
             Page::Capes => build_capes(ui, body),
@@ -219,18 +290,50 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
             }
             Page::Wishlist => build_wishlist(ui, body),
         }
+        if find && !matches!(current, Page::Plus | Page::Wishlist) && ui.children(body).is_empty() {
+            let none = nothing_found(ui);
+            ui.add(body, none);
+        }
     }
     refresh_wallet(ui, body);
 
-    // free coins right where people shop - part of the scrolling page
-    let strip_node = rewards_strip::build(ui, Rc::new(|ui| app().navigate(ui, "coins")));
-    ui.insert(body, 0, strip_node);
+    if !find {
+        // free coins right where people shop - part of the scrolling page
+        let strip_node = rewards_strip::build(ui, Rc::new(|ui| app().navigate(ui, "coins")));
+        ui.insert(body, 0, strip_node);
+    }
     let scroll = kit::page_scroll(ui, body);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
-    let page = ui.vbox(18.0, &[header, scroll]);
-    ui.add_classes(page, &["page", "v-store"]);
-    page
+    scroll
+}
+
+/// Nothing matches what is typed: say so, and offer the way back.
+fn nothing_found(ui: &mut Ui) -> NodeId {
+    let title = parts::heading(ui, &format!("Nothing called \"{}\"", query()));
+    let hint = parts::mute(ui, "Check the spelling, or try a shorter word.");
+    let clear = parts::button(ui, "Clear search", Kind::Ghost, |ui| {
+        if let Some(f) = SEARCH.with(Cell::get).filter(|f| ui.exists(*f)) {
+            ui.set_text(f, "");
+        }
+    });
+    let empty = ui.vbox(10.0, &[title, hint, clear]);
+    ui.set_alignment(empty, Pos::Center);
+    ui.set_padding(empty, (60.0, 0.0, 0.0, 0.0));
+    empty
+}
+
+/// The wishlist and free-coins buttons for the top bar.
+fn bar_tools(ui: &mut Ui) -> Vec<NodeId> {
+    let current = page();
+    // the wishlist: everything you hearted on an item page, in one place
+    let wished = wished_items().len();
+    let wishlist = parts::button_icon(ui, "heart", &if wished > 0 { wished.to_string() } else { String::new() }, if current == Page::Wishlist { Kind::White } else { Kind::Ghost }, move |ui| {
+        go(ui, if current == Page::Wishlist { Page::Featured } else { Page::Wishlist })
+    });
+    widgets::tooltip(ui, wishlist, "Wishlist");
+    let free = parts::button_icon(ui, "gift", "Free coins", Kind::Ghost, |ui| app().navigate(ui, "coins"));
+    vec![wishlist, free]
 }
 
 /// The wallet lives on the server: refresh it, and redraw when it turns out you own something new.
@@ -757,6 +860,9 @@ fn fill_packs(ui: &mut Ui, packs: NodeId, catalog: Option<&Value>) {
 // ---- tabs ----
 
 fn empty_note(ui: &mut Ui, body: NodeId, text: &str) {
+    if searching() {
+        return;
+    }
     let empty = muted(ui, text);
     ui.add(body, empty);
 }
@@ -764,7 +870,7 @@ fn empty_note(ui: &mut Ui, body: NodeId, text: &str) {
 fn build_wings(ui: &mut Ui, body: NodeId) {
     let env = app().env.clone();
     for collection in wings::collections(&env) {
-        let pairs = wings::in_collection(&env, &collection.id);
+        let pairs: Vec<_> = wings::in_collection(&env, &collection.id).into_iter().filter(|w| hit(&w.name)).collect();
         if !pairs.is_empty() {
             let grid = wing_grid(ui, &pairs);
             let sub = format!("{} pairs of animated 3D wings", pairs.len());
@@ -772,7 +878,7 @@ fn build_wings(ui: &mut Ui, body: NodeId) {
             ui.add(body, s);
         }
     }
-    let loose: Vec<_> = wings::for_sale(&env).into_iter().filter(|w| wings::collection(&env, &w.collection).is_none()).collect();
+    let loose: Vec<_> = wings::for_sale(&env).into_iter().filter(|w| wings::collection(&env, &w.collection).is_none() && hit(&w.name)).collect();
     if !loose.is_empty() {
         let grid = wing_grid(ui, &loose);
         let sub = format!("{} pairs", loose.len());
@@ -782,7 +888,10 @@ fn build_wings(ui: &mut Ui, body: NodeId) {
 }
 
 fn build_capes(ui: &mut Ui, body: NodeId) {
-    let items: Vec<_> = store_items::all(&app().env).into_iter().filter(|i| i.in_store || store_items::owns(&i.id)).collect();
+    let items: Vec<_> = store_items::all(&app().env).into_iter().filter(|i| (i.in_store || store_items::owns(&i.id)) && hit(&i.name)).collect();
+    if items.is_empty() {
+        return empty_note(ui, body, "No cloaks in the Store right now - check back soon.");
+    }
     let grid = cape_grid(ui, &items, 200.0);
     let sub = format!("{} cloaks", items.len());
     let s = section(ui, "Animated cloaks", Some(&sub), None, grid);
@@ -792,7 +901,7 @@ fn build_capes(ui: &mut Ui, body: NodeId) {
 fn build_auras(ui: &mut Ui, body: NodeId) {
     // for sale, owned - and for the owner the ones still in testing
     let owner = app().net.store.is_owner();
-    let list: Vec<_> = auras::all(&app().env).into_iter().filter(|a| a.in_store || auras::owns(&a.id) || owner).collect();
+    let list: Vec<_> = auras::all(&app().env).into_iter().filter(|a| (a.in_store || auras::owns(&a.id) || owner) && hit(&a.name)).collect();
     if list.is_empty() {
         return empty_note(ui, body, "No auras in the Store right now - check back soon.");
     }
@@ -804,7 +913,7 @@ fn build_auras(ui: &mut Ui, body: NodeId) {
 fn build_kill_fx(ui: &mut Ui, body: NodeId) {
     let owner = app().net.store.is_owner();
     // for sale, owned - and for the owner the ones still in testing
-    let list: Vec<_> = kill_fx::all(&app().env).into_iter().filter(|k| k.in_store || kill_fx::owns(&k.id) || owner).collect();
+    let list: Vec<_> = kill_fx::all(&app().env).into_iter().filter(|k| (k.in_store || kill_fx::owns(&k.id) || owner) && hit(&k.name)).collect();
     if list.is_empty() {
         return empty_note(ui, body, "No kill effects in the Store right now - check back soon.");
     }
@@ -820,7 +929,7 @@ fn build_kill_fx(ui: &mut Ui, body: NodeId) {
 
 fn build_pets(ui: &mut Ui, body: NodeId) {
     let owner = app().net.store.is_owner();
-    let list: Vec<_> = pets::store_pets(&app().env).into_iter().filter(|p| p.in_store || pets::owns(p.pet.id) || owner).collect();
+    let list: Vec<_> = pets::store_pets(&app().env).into_iter().filter(|p| (p.in_store || pets::owns(p.pet.id) || owner) && hit(p.pet.name)).collect();
     if list.is_empty() {
         return empty_note(ui, body, "No pets in the Store right now - check back soon.");
     }
@@ -836,7 +945,7 @@ fn build_pets(ui: &mut Ui, body: NodeId) {
 
 fn build_shields(ui: &mut Ui, body: NodeId) {
     let owner = app().net.store.is_owner();
-    let list: Vec<_> = shields::all(&app().env).into_iter().filter(|s| s.in_store || shields::owns(&s.id) || owner).collect();
+    let list: Vec<_> = shields::all(&app().env).into_iter().filter(|s| (s.in_store || shields::owns(&s.id) || owner) && hit(&s.name)).collect();
     if list.is_empty() {
         return empty_note(ui, body, "No shields in the Store right now - check back soon.");
     }
@@ -856,7 +965,7 @@ fn build_wear(ui: &mut Ui, body: NodeId, head: bool) {
     let owner = app().net.store.is_owner();
     let all: Vec<_> = wear::all(&app().env)
         .into_iter()
-        .filter(|w| wear::headwear(&w.slot) == head && (w.in_store || wear::owns(&w.id) || owner))
+        .filter(|w| wear::headwear(&w.slot) == head && (w.in_store || wear::owns(&w.id) || owner) && hit(&w.name))
         .collect();
     if all.is_empty() {
         let none = if head { "No headwear in the Store right now - check back soon." } else { "No bodywear in the Store right now - check back soon." };
@@ -887,7 +996,7 @@ fn build_wear(ui: &mut Ui, body: NodeId, head: bool) {
 }
 
 fn build_emotes(ui: &mut Ui, body: NodeId) {
-    let list: Vec<_> = emotes::all(&app().env).into_iter().filter(|e| e.in_store || emotes::owns(&e.id)).collect();
+    let list: Vec<_> = emotes::all(&app().env).into_iter().filter(|e| (e.in_store || emotes::owns(&e.id)) && hit(&e.name)).collect();
     if list.is_empty() {
         return empty_note(ui, body, "No emotes in the Store right now - check back soon.");
     }
@@ -1044,7 +1153,7 @@ fn framed(ui: &mut Ui, art_node: NodeId, accent: &str, size: f64) -> NodeId {
 
 fn build_bundles(ui: &mut Ui, body: NodeId) {
     let grid = tiles::grid(ui, 340.0, 16.0);
-    for bundle in bundles() {
+    for bundle in bundles().into_iter().filter(|b| hit(&b.name)) {
         let card = bundle_card(ui, &bundle);
         ui.add(grid, card);
     }
