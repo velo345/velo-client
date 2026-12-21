@@ -1,12 +1,13 @@
 <section class="screen" id="s-settings" data-title="Settings">
 <template class="bar"><label class="in" id="settings-find" style="width:300px"><i data-i="search" style="display:contents"></i><input placeholder="Search settings" aria-label="Search settings" spellcheck="false"></label><span class="sp"></span><button class="btn g s" id="settings-reset">Reset all</button></template>
 <style>
-#s-settings .wrap{display:grid;grid-template-columns:168px 1fr;gap:0 38px;align-items:start}
-#s-settings .toc{position:sticky;top:0;margin-left:-12px;width:180px}
-#s-settings .toc button{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;height:38px;padding:0 12px;font-size:14px;font-weight:500;color:var(--mute);border-radius:var(--r);transition:color .15s,opacity .15s}
+#s-settings .wrap{display:block}
+#s-settings .toc{position:sticky;top:-4px;z-index:4;display:flex;gap:26px;height:46px;background:var(--ground);border-bottom:1px solid var(--line);margin-bottom:10px}
+#s-settings .toc button{display:flex;align-items:center;gap:6px;height:45px;padding:0;font-size:14.5px;font-weight:600;color:var(--mute);white-space:nowrap;transition:color .15s,opacity .15s}
 #s-settings .toc button:hover,#s-settings .toc button.on{color:var(--text)}#s-settings .toc button:disabled{opacity:.4;pointer-events:none}
 #s-settings .toc span{font-size:12.5px;color:var(--mute)}
-#s-settings .toc i{position:absolute;left:0;right:0;top:0;height:38px;border-radius:var(--r);background:var(--s2);transition:transform .34s var(--ease),opacity .15s}
+#s-settings .toc i{position:absolute;left:0;bottom:-1px;width:1px;height:3px;background:var(--red);transform-origin:0 0;transition:transform .32s var(--ease),opacity .15s}
+#s-settings .body.solo .sec:not(.cur),#s-settings .body.solo .hd{display:none}#s-settings .body.solo .sec{padding-bottom:0}
 #s-settings .sec{padding-bottom:40px}#s-settings .sec:last-of-type{padding-bottom:0}
 #s-settings .hd{display:flex;align-items:center;justify-content:space-between;height:38px;margin-bottom:4px}#s-settings .hd h2{font-size:20px}
 #s-settings [hidden]{display:none!important}
@@ -119,7 +120,7 @@ const SECS=[['general','General',[
  ['check','System check','Memory, swap, disk space and other games',btn('Run check',syscheck),,'freeze crash'],
  ['crash','Automatic crash reports','Sends the crash report, game log and mod list to the Velo team',tg,false,'privacy'],
  ['bug','Report a bug','',btn('Write a report',report),,'help support problem']]]];
-const V={},R={},secs={},toc=$('.toc',r),body=$('.body',r);let q='',slot=null,spyLock=false,keep=0,still,live,fig,mi=0;
+const V={},R={},secs={},toc=$('.toc',r),body=$('.body',r);let q='',slot=null,spyLock=false,keep=0,cur='general',still,live,fig,mi=0;
 const defOf=x=>typeof x.d==='function'?x.d():x.d,changed=x=>x.d!==undefined&&V[x.id]!==defOf(x);
 /* ---- build ---- */
 toc.innerHTML='<i></i>'+SECS.map(s=>`<button data-s="${s[0]}">${s[1]}<span class="num"></span></button>`).join('');
@@ -178,13 +179,14 @@ const say=(x,h,tone='')=>{x.help=h;x.tone=tone;text(x)};
 /* ---- search ---- */
 function filter(v){const was=q;q=v.trim().toLowerCase();if(!was&&q)keep=r.scrollTop;const pos=new Map;Object.values(R).forEach(x=>x.el.offsetParent&&pos.set(x,x.el.offsetTop-r.scrollTop));let total=0;
  for(const[id,s]of Object.entries(secs)){const all=s.name.toLowerCase().includes(q);let n=0;s.rows.forEach(x=>{const o=x.c.o?.join(' ')||'',ok=!q||all||`${x.label} ${x.help} ${x.kw} ${o}`.toLowerCase().includes(q);x.el.hidden=!ok;n+=ok;text(x)});s.el.hidden=!n;$('h2',s.el).innerHTML=hl(s.name);const b=$(`[data-s=${id}]`,toc);b.disabled=!n;$('span',b).textContent=q&&n?n:'';total+=n}
- none.hidden=!!total;$('h2',none).textContent=`No setting matches "${v.trim()}"`;r.scrollTop=q?0:was?keep:r.scrollTop;
+ solo();none.hidden=!!total;$('h2',none).textContent=`No setting matches "${v.trim()}"`;r.scrollTop=q?0:was?keep:r.scrollTop;
  if(was!==q)Object.values(R).forEach(x=>{if(!x.el.offsetParent)return;const now=x.el.offsetTop-r.scrollTop;if(now>760||now<-60)return;const d=pos.has(x)?Math.max(-60,Math.min(60,pos.get(x)-now)):0;if(d)anim(x.el,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:260});else if(!pos.has(x))anim(x.el,[{opacity:0},{opacity:1}],{duration:200})});
  $$('.seg',body).forEach(s=>s._mv?.());spy()}
 /* ---- scroll spy ---- */
-function mark(id){$$('button',toc).forEach(b=>{const on=b.dataset.s===id;b.classList.toggle('on',on);if(on){b.setAttribute('aria-current','true');$('i',toc).style.transform=`translateY(${b.offsetTop}px)`}else b.removeAttribute('aria-current')})}
-function spy(){if(spyLock)return;const vis=Object.entries(secs).filter(s=>!s[1].el.hidden);$('i',toc).style.opacity=vis.length?1:0;if(!vis.length)return mark('');const end=r.scrollTop&&r.scrollTop+r.clientHeight>=r.scrollHeight-2;let c=vis[0][0];if(r.scrollHeight<=r.clientHeight+1)return mark(c);for(const[id,s]of vis)if(s.el.offsetTop<=r.scrollTop+150)c=id;mark(end?vis.at(-1)[0]:c)}
-function jump(id,smooth=true){spyLock=true;mark(id);r.scrollTo({top:secs[id].el.offsetTop-4,behavior:smooth&&!Velo.reduced&&V.motion!=='Off'?'smooth':'instant'})}
+function mark(id){$$('button',toc).forEach(b=>{const on=b.dataset.s===id;b.classList.toggle('on',on);if(on){b.setAttribute('aria-current','true');$('i',toc).style.transform=`translateX(${b.offsetLeft}px) scaleX(${b.offsetWidth})`}else b.removeAttribute('aria-current')})}
+function solo(){body.classList.toggle('solo',!q);Object.entries(secs).forEach(([id,s])=>s.el.classList.toggle('cur',id===cur))}
+function spy(){if(!q){$('i',toc).style.opacity=1;return mark(cur)}if(spyLock)return;const vis=Object.entries(secs).filter(s=>!s[1].el.hidden);$('i',toc).style.opacity=vis.length?1:0;if(!vis.length)return mark('');const end=r.scrollTop&&r.scrollTop+r.clientHeight>=r.scrollHeight-2;let c=vis[0][0];if(r.scrollHeight<=r.clientHeight+1)return mark(c);for(const[id,s]of vis)if(s.el.offsetTop<=r.scrollTop+190)c=id;mark(end?vis.at(-1)[0]:c)}
+function jump(id,smooth=true){if(!q){const ks=Object.keys(secs),d=ks.indexOf(id)-ks.indexOf(cur);cur=id;solo();mark(id);r.scrollTop=0;$$('.seg',secs[id].el).forEach(s=>s._mv?.());if(d&&smooth)anim(secs[id].el,[{opacity:0,transform:`translateX(${d>0?18:-18}px)`},{opacity:1,transform:'none'}],{duration:240});return}spyLock=true;mark(id);r.scrollTo({top:secs[id].el.offsetTop-52,behavior:smooth&&!Velo.reduced&&V.motion!=='Off'?'smooth':'instant'})}
 r.addEventListener('scroll',spy);['wheel','pointerdown','keydown'].forEach(n=>r.addEventListener(n,e=>{if(!toc.contains(e.target))spyLock=false},{passive:true}));toc.onclick=e=>{const b=e.target.closest('[data-s]');if(b)jump(b.dataset.s)};
 /* ---- key capture ---- */
 let endCap=null;function capture(x,b){endCap?.();b.classList.add('cap');b.textContent='Press a key';const N={Space:'Space',Backquote:'Grave (`)',ControlLeft:'Left Ctrl',ControlRight:'Right Ctrl',ShiftLeft:'Left Shift',ShiftRight:'Right Shift',AltLeft:'Left Alt',AltRight:'Right Alt',PageUp:'Page Up',PageDown:'Page Down',CapsLock:'Caps Lock'};
