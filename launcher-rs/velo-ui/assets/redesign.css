@@ -224,7 +224,7 @@
 .scroll-bar .thumb { -fx-background-color: -v-s3; }
 .scroll-bar .thumb:hover, .scroll-bar .thumb:pressed { -fx-background-color: -v-line2; }
 
-.v-quick { -fx-background-color: transparent; -fx-background-radius: 12; -fx-border-color: transparent; -fx-border-width: 2; -fx-border-radius: 12; -fx-effect: null; -fx-padding: 0; -fx-min-width: 48; -fx-min-height: 48; -fx-cursor: hand; }
+.v-quick { -fx-background-color: transparent; -fx-background-radius: 12; -fx-border-color: transparent; -fx-border-width: 2; -fx-border-radius: 12; -fx-effect: null; -fx-padding: 0; -fx-min-width: 56; -fx-pref-width: 56; -fx-max-width: 56; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; -fx-cursor: hand; }
 .v-quick:hover { -fx-background-color: rgba(255,255,255,0.18); }
 .v-quick.on { -fx-border-color: #ffffff; }
 
@@ -413,3 +413,35 @@
 .v-store-track { -fx-background-color: -v-s3; -fx-background-radius: 3; }
 .v-store-fill { -fx-background-color: -v-red; -fx-background-radius: 3; }
 .v-store-avatar { -fx-background-color: -v-s3; -fx-background-radius: 10; }
+.v-quick-add { -fx-background-color: rgba(0,0,0,0.38); }
+.v-quick-add:hover { -fx-background-color: rgba(0,0,0,0.55); }
+
+/* ---- v-btn family, every state (must stay last): the Modena .button:focused / :armed layers (focus ring, insets, radii)
+   outrank the single-class rules above, so each state and variant is pinned here: one flat 8px fill, no ring layers ---- */
+.v-btn, .v-btn:hover, .v-btn:armed, .v-btn:pressed, .v-btn:focused, .v-btn:default, .v-btn:disabled,
+.v-ib, .v-ib:hover, .v-ib:armed, .v-ib:pressed, .v-ib:focused {
+	-fx-background-insets: 0;
+	-fx-background-radius: 8;
+	-fx-border-width: 0;
+	-fx-border-color: transparent;
+	-fx-effect: null;
+}
+.v-btn:focused { -fx-background-color: -v-s2; }
+.v-btn:focused:hover { -fx-background-color: -v-s3; }
+.v-btn:focused:pressed, .v-btn:focused:armed { -fx-background-color: -v-s2; }
+.v-primary:focused { -fx-background-color: -v-red; }
+.v-primary:focused:hover { -fx-background-color: -v-red-hover; }
+.v-primary:focused:pressed, .v-primary:focused:armed { -fx-background-color: -v-red-press; }
+.v-white:focused { -fx-background-color: -v-text; }
+.v-white:focused:hover { -fx-background-color: #ffffff; }
+.v-white:focused:pressed, .v-white:focused:armed { -fx-background-color: #d9d4d3; }
+.v-ghost:focused { -fx-background-color: transparent; }
+.v-ghost:focused:hover { -fx-background-color: -v-s2; }
+.v-ghost:focused:pressed, .v-ghost:focused:armed { -fx-background-color: -v-s2; }
+.v-gold-btn:focused { -fx-background-color: -v-gold; }
+.v-gold-btn:focused:hover { -fx-background-color: #ffc85a; }
+.v-ib:focused { -fx-background-color: transparent; }
+.v-ib:focused:hover { -fx-background-color: -v-s2; }
+.v-ib:focused:pressed, .v-ib:focused:armed { -fx-background-color: -v-s3; }
+.v-btn.v-btn-small, .v-btn.v-btn-small:focused { -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; -fx-padding: 0 11 0 11; }
+.v-search, .v-search-focused { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }

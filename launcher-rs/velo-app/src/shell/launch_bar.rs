@@ -191,7 +191,7 @@ impl LaunchBar {
         ui.set_alignment(area, Pos::CenterLeft);
         widgets::fixed(ui, area, Mode::Idle.width(), 56.0);
         let quick = ui.hbox(8.0, &[]);
-        let bar_row = ui.hbox(8.0, &[area, quick]);
+        let bar_row = ui.hbox(22.0, &[area, quick]);
         ui.set_alignment(bar_row, Pos::CenterLeft);
         let block = ui.vbox(0.0, &[name, about, bar_row]);
         ui.set_margin(about, (2.0, 0.0, 14.0, 0.0));

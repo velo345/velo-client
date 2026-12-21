@@ -117,7 +117,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
             ui.set_alignment(row, Pos::Center);
             row
         }
-        Some(t) => launch_into(app, ui, t),
+        // where Play leads (title screen or a server) sits in Play's arrow menu: one clean row, not a second one of chips
+        Some(_) => ui.region(),
     };
     let Some(bar) = app.launch_bar() else { return };
     let play_card = bar.home_card(ui, below);
@@ -388,6 +389,7 @@ pub fn show_running_window(ui: &mut Ui, running: std::sync::Arc<RunningInstance>
     });
 }
 
+#[allow(dead_code)]
 /// "LAUNCH INTO": one row of chips - the title screen, the servers you played last, and "More".
 fn launch_into(app: &Rc<App>, ui: &mut Ui, target: &data::Target) -> NodeId {
     let chosen = app.launch_override().unwrap_or_else(|| target.server_address.clone().unwrap_or_default());
@@ -613,7 +615,7 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     let mut out = Vec::new();
     for (index, target) in data::ordered_launch_targets(&app.env).iter().take(5).enumerate() {
         let b = ui.button("");
-        let icon = crate::search::sidebar_icon(ui, Some(&target.instance), target.server_address.as_deref(), 28.0);
+        let icon = crate::search::sidebar_icon(ui, Some(&target.instance), target.server_address.as_deref(), 40.0);
         ui.set_graphic(b, Some(icon));
         ui.add_class(b, "v-quick");
         ui.toggle_class(b, "on", index == picked);
@@ -626,6 +628,7 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     let plus = icons::icon(ui, "plus", 20.0, Rgba::WHITE);
     ui.set_graphic(add, Some(plus));
     ui.add_class(add, "v-quick");
+    ui.add_class(add, "v-quick-add");
     widgets::tooltip(ui, add, "New profile");
     ui.on_action(add, |ui, _| {
         crate::screens::library::open_new_next();
