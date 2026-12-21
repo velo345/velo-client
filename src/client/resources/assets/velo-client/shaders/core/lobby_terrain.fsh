@@ -53,12 +53,23 @@ vec4 crisp(vec2 uv) {
     return textureGrad(Atlas, at, dFdx(uv) * 0.7, dFdy(uv) * 0.7);
 }
 
+// The height stored for a texel. 26.1 has no float textures: the pipeline defines SHADOW_RGBA8 and the heights are 24 bit
+// fixed point over -4096 .. 4096 in R, G, B.
+float shadowHeight(ivec2 at) {
+#ifdef SHADOW_RGBA8
+    vec3 c = floor(texelFetch(ShadowMap, at, 0).rgb * 255.0 + 0.5);
+    return (c.r * 65536.0 + c.g * 256.0 + c.b) / 16777215.0 * 8192.0 - 4096.0;
+#else
+    return texelFetch(ShadowMap, at, 0).r;
+#endif
+}
+
 float mapLit(ivec2 at, float height) {
     ivec2 size = textureSize(ShadowMap, 0);
     if (at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= size.y) {
         return 1.0;
     }
-    return texelFetch(ShadowMap, at, 0).r > height ? 0.0 : 1.0;
+    return shadowHeight(at) > height ? 0.0 : 1.0;
 }
 
 float sunlight(vec3 p, vec3 n) {
