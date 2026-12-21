@@ -21,6 +21,18 @@ pub trait Listener: Sync {
     fn phase(&self, phase: &str);
     fn progress(&self, fraction: f64);
     fn bytes(&self, _done: u64, _total: u64) {}
+    /// The player took the start back: `prepare` stops before its next file.
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// An error once the start was taken back.
+pub fn go_on(listener: &dyn Listener) -> Result<()> {
+    if listener.cancelled() {
+        bail!("The start was cancelled");
+    }
+    Ok(())
 }
 
 pub struct Silent;
@@ -110,6 +122,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
     if !opts.already_running {
         mods::install_client_jar(env, &mods_dir, &version)?;
         mods::install_fabric_api(env, &mods_dir, &version).with_context(|| format!("Failed to install Fabric API into {}", mods_dir.display()))?;
+        go_on(listener)?;
         listener.phase("Checking recommended mods...");
         mods::install_performance_mods(env, id, &mods_dir, &version);
         crate::liveswitch::remove_marked(&env.instance_dir(id), &mods_dir);
@@ -117,6 +130,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
         options::disable_foreign_clients(&mods_dir);
         options::fix_immediately_fast(&env.instance_dir(id));
     }
+    go_on(listener)?;
     let loader = meta::resolve_loader(env, id, &version, &mods_dir);
     let fabric = meta::loader_profile(env, &version, &loader)?;
 
@@ -130,9 +144,11 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
     let total: u64 = libraries.iter().map(|l| l.size.max(0) as u64).sum();
     let done = AtomicU64::new(0);
     download::parallel(&libraries, |lib| {
+        go_on(listener)?;
         download::ensure(env, &lib.url, &lib.path, lib.sha1.as_deref(), lib.size, &|n| report(listener, &done, n, total))
     })?;
 
+    go_on(listener)?;
     listener.phase("Downloading Minecraft client...");
     let client = &vanilla["downloads"]["client"];
     let client_jar = env.client_jar(version.id);
@@ -147,11 +163,12 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
         &|n| report(listener, &done, n, client_size),
     )?;
 
+    go_on(listener)?;
     listener.phase("Downloading assets...");
     let index = assets::load_index(env, &vanilla)?;
     let total: u64 = index.iter().map(|a| a.size.max(0) as u64).sum();
     let done = AtomicU64::new(0);
-    assets::download_all(env, &index, &|n| report(listener, &done, n, total))?;
+    assets::download_all(env, &index, &|n| report(listener, &done, n, total), &|| go_on(listener))?;
 
     listener.phase("Preparing natives...");
     let mut natives_dir = env.instance_dir(id).join("natives");
@@ -164,6 +181,7 @@ pub fn prepare(env: &Env, instance: &Instance, session: &Session, settings: &Set
     let exact = !modinfo::accepts_java(&mods_dir, env.java_feature) || runtime::required_feature(&vanilla) < 17 && !version.ornithe;
     let java = runtime::for_version(env, &vanilla, listener, exact)?;
 
+    go_on(listener)?;
     listener.phase("Starting Minecraft...");
     let parts = Parts { version, vanilla, fabric, libraries, client_jar, natives_dir, java, run_id };
     let command = build_command(env, instance, id, session, settings, opts, parts)?;

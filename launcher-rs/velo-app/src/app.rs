@@ -2,7 +2,7 @@
 //! in `screens/`, the Play flow in `launch.rs`. One `App` per process, reached through [`app`].
 
 use crate::screens::{self, home, home::HomeNodes};
-use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, splash::Splash, toasts, top_bar::TopBar};
+use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, splash::Splash, toasts, top_bar::TopBar, world::WorldView};
 use crate::{data, res, widgets};
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -25,8 +25,8 @@ use velo_ui::window_chrome::WindowChrome;
 use velo_ui::{ui_motion, window_placement};
 
 const MIN_WIDTH: f64 = 1240.0;
-/// Around every page (a page with its header in the top bar sits closer under it).
-pub const CONTENT_PADDING: (f64, f64, f64, f64) = (24.0, 32.0, 22.0, 32.0);
+/// Around every page but Home, which fills the space itself.
+pub const CONTENT_PADDING: (f64, f64, f64, f64) = (4.0, 28.0, 28.0, 28.0);
 const MIN_HEIGHT: f64 = 790.0;
 const TAB_ORDER: [&str; 11] = ["home", "library", "servers", "locker", "store", "friends", "clips", "news", "testing", "customize", "settings"];
 
@@ -102,6 +102,8 @@ pub struct Shell {
     pub backdrop: Backdrop,
     pub nav_rail: Rc<NavRail>,
     pub top_bar: Rc<TopBar>,
+    /// The pixel world behind Home.
+    pub world: WorldView,
 }
 
 pub struct App {
@@ -256,25 +258,58 @@ impl App {
         ui.set_style(shell.root, &format!("{style} -fx-background-color: transparent;"));
         ui.set_style(shell.layers, &style);
         velo_ui::theme::apply_radii(ui, self.theme().corner_radius);
-        home::flow_card::refresh(ui);
     }
 
+    /// The player's own picture behind Home (Velo+), when one is picked.
+    fn own_background(&self) -> Option<std::path::PathBuf> {
+        let settings = data::settings(&self.env);
+        (settings.backdrop_picked && settings.backdrop == "custom" && self.net.store.is_plus_cached())
+            .then(|| velo_core::data::home_background::file(&self.env))
+            .flatten()
+    }
+
+    /// The world behind Home for a profile: the one picked in the settings, else the profile's own.
+    pub fn world_for(&self, profile: &str) -> &'static velo_ui::world::World {
+        let settings = data::settings(&self.env);
+        let picked = if settings.backdrop_picked { crate::shell::world::picked(&settings.backdrop) } else { None };
+        picked.unwrap_or_else(|| crate::shell::world::of_profile(profile))
+    }
+
+    /// The background settings changed: the world or the player's own picture.
     pub fn apply_backdrop(&self, ui: &mut Ui) {
         let Some(shell) = self.shell.get().cloned() else { return };
         let settings = data::settings(&self.env);
-        let mut custom = (settings.backdrop == "custom" && self.net.store.is_plus_cached())
-            .then(|| velo_core::data::home_background::file(&self.env))
-            .flatten();
-        let scene = if !settings.backdrop_picked || settings.backdrop == "custom" { "sunset" } else { settings.backdrop.as_str() };
-        if !settings.backdrop_picked {
-            custom = None;
-        }
         shell.backdrop.set_glass_alpha(ui, settings.glass_darkness);
-        if self.tour {
-            // no background thread in the gate: the picture is there before the first snapshot
-            shell.backdrop.show_now(ui, scene);
-        } else {
-            shell.backdrop.show(ui, scene, custom.as_deref(), settings.custom_blur, settings.custom_dim, settings.animate_home_background);
+        if let Some(own) = self.own_background().filter(|_| !self.tour) {
+            shell.backdrop.show(ui, "custom", Some(own.as_path()), settings.custom_blur, settings.custom_dim, settings.animate_home_background);
+        }
+        shell.world.set_animated(ui, settings.animate_home_background);
+        self.refresh_world(ui);
+        self.show_background(ui);
+    }
+
+    /// Puts the picked profile's world behind Home and into the dock.
+    fn refresh_world(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let target = self.state.borrow().home_target.clone();
+        let (id, name) = target.as_ref().map_or(("", "No profiles yet"), |t| (data::id_of(&t.instance), data::name_of(&t.instance)));
+        let world = self.world_for(id);
+        shell.world.set_world(ui, world);
+        shell.nav_rail.set_dock_profile(ui, world, name);
+    }
+
+    /// Home shows the world or the player's own picture; every other page the plain ground.
+    fn show_background(&self, ui: &mut Ui) {
+        let Some(shell) = self.shell.get().cloned() else { return };
+        let home = self.active_page() == "home";
+        let own = home && self.own_background().is_some();
+        shell.world.set_shown(ui, home && !own);
+        shell.top_bar.set_over_world(ui, home, own || shell.world.world().bright);
+        let changed = shell.backdrop.is_plain() == own;
+        shell.backdrop.set_plain(ui, !own);
+        shell.backdrop.set_plain_top(ui, 0.0);
+        if changed {
+            self.apply_theme(ui);
         }
     }
 
@@ -348,13 +383,7 @@ impl App {
             shell.top_bar.set_promo(ui, None);
         }
         shell.nav_rail.set_active(ui, page);
-        let plain = page != "home";
-        let changed = shell.backdrop.is_plain() != plain;
-        shell.backdrop.set_plain(ui, plain);
-        shell.backdrop.set_plain_top(ui, 0.0);
-        if changed {
-            self.apply_theme(ui);
-        }
+        self.show_background(ui);
     }
 
     pub fn set_content(self: &Rc<Self>, ui: &mut Ui, node: NodeId) {
@@ -375,10 +404,15 @@ impl App {
             self.release_page(ui, old);
             ui.dispose(old);
         }
-        // a page that puts its header into the bar does so after this
+        // a page that puts its title, header or controls into the bar does so after this
         let shell = self.shell();
         shell.top_bar.set_page(ui, None);
-        ui.set_padding(content, CONTENT_PADDING);
+        shell.top_bar.set_tools(ui, &[]);
+        shell.top_bar.set_own_search(ui, false);
+        let home = self.active_page() == "home";
+        let title = page_name(&self.active_page());
+        shell.top_bar.set_title(ui, title);
+        ui.set_padding(content, if home { (0.0, 0.0, 0.0, 0.0) } else { CONTENT_PADDING });
         // the same page rebuilt (`ScrollKeeper.samePage`): it keeps its scroll position and does not animate in
         let page = self.state.borrow().active_page.clone();
         if page != "home" {
@@ -507,9 +541,6 @@ impl App {
             s.launch_override = None;
         }
         self.refresh_launch_bar(ui);
-        if self.active_page() == "home" {
-            home::show(self, ui);
-        }
     }
 
     pub fn jump_to_home_target(self: &Rc<Self>, ui: &mut Ui, index: usize) {
@@ -537,88 +568,56 @@ impl App {
 
     pub fn refresh_launch_bar(self: &Rc<Self>, ui: &mut Ui) {
         let Some(bar) = self.launch_bar() else { return };
-        let Some(target) = self.current_target() else {
-            let logo = ui.image_view(res::resource("logo.png", 44.0, 44.0));
+        let target = self.current_target();
+        self.refresh_world(ui);
+        self.show_background(ui);
+        let quick = home::quick_icons(self, ui);
+        bar.set_quick(ui, &quick);
+        let Some(target) = target else {
             bar.set_target(
                 ui,
                 launch_bar::Target {
-                    icon: Some(logo),
                     name: "No profiles yet".into(),
-                    meta: "Create one to start playing".into(),
-                    play_label: "CREATE PROFILE".into(),
-                    can_play_menu: false,
+                    meta: "Create one to start playing.".into(),
+                    mods: String::new(),
+                    play_label: "Create profile".into(),
+                    can_pick_server: false,
+                    version: String::new(),
                 },
             );
             bar.set_running(ui, None, None, None, false);
-            bar.set_status(ui, "");
-            bar.set_mods_line(ui, "");
-            bar.set_social_line(ui, "");
             return;
         };
         let instance = &target.instance;
         let (id, mc) = (data::id_of(instance).to_string(), data::version_of(instance).to_string());
         let signed_in = self.session().is_some();
-        let renderer = if velo_core::graphics::supported(&mc) {
-            if velo_core::graphics::is_opengl(&self.env, &id, &mc) {
-                " · OpenGL"
-            } else {
-                " · Vulkan"
-            }
-        } else {
-            ""
+        let place = match self.home_server_for(&target).filter(|_| signed_in) {
+            Some(address) => format!(" Goes straight to {}.", data::server_name_for(&self.env, &address)),
+            None => String::new(),
         };
-        let icon = widgets::instance_icon(ui, instance, 40.0);
+        let played = home::played(data::last_launched(&data::quick_launch(&self.env), &id));
+        let mods = match data::mod_count(&self.env, &id) {
+            0 => "Mods and packs".to_string(),
+            1 => "1 mod".to_string(),
+            n => format!("{n} mods"),
+        };
         bar.set_target(
             ui,
             launch_bar::Target {
-                icon: Some(icon),
                 name: data::name_of(instance).into(),
-                meta: format!("{mc} · Fabric{renderer}"),
-                play_label: if signed_in { "PLAY" } else { "SIGN IN" }.into(),
-                can_play_menu: signed_in,
+                meta: format!("Minecraft {mc}. {played}.{place}"),
+                mods,
+                play_label: if signed_in { "Play" } else { "Sign in to play" }.into(),
+                can_pick_server: signed_in,
+                version: format!("Minecraft {mc}"),
             },
         );
-        let goes = self.home_server_for(&target);
-        let sub = if !signed_in {
-            "to start playing".to_string()
-        } else {
-            match goes {
-                None => "to the title screen".into(),
-                Some(address) => format!("into {}", data::server_name_for(&self.env, &address)),
-            }
-        };
-        bar.set_play_sub(ui, &sub);
-        let running = running::running().into_iter().find(|r| r.instance.id.as_deref() == Some(id.as_str()));
-        match &running {
+        match running::running().into_iter().find(|r| r.instance.id.as_deref() == Some(id.as_str())) {
             Some(r) => {
                 let (stop, kill) = (r.clone(), r.clone());
-                let name = data::name_of(instance).to_string();
-                bar.set_running(
-                    ui,
-                    Some(r.started_at_epoch_millis),
-                    Some(Rc::new(move |_| stop.stop())),
-                    Some(Rc::new(move |ui| {
-                        kill.kill();
-                        toasts::show(ui, app().content(), "info", "#ff5c5c", &format!("{name} killed"));
-                    })),
-                    r.was_stopped(),
-                );
+                bar.set_running(ui, Some(r.started_at_epoch_millis), Some(Rc::new(move |_| stop.stop())), Some(Rc::new(move |_| kill.kill())), r.was_stopped());
             }
             None => bar.set_running(ui, None, None, None, false),
-        }
-        let status = if running.is_some() { "" } else if signed_in { "Ready" } else { "Signed out" };
-        bar.set_status(ui, status);
-        let mods = data::mod_count(&self.env, &id);
-        let line = if mods == 1 { "1 mod".to_string() } else { format!("{mods} mods") };
-        bar.set_mods_line(ui, &line);
-        bar.set_social_line(ui, "");
-    }
-
-    pub fn relaunch_current(self: &Rc<Self>, ui: &mut Ui) {
-        let Some(target) = self.current_target() else { return };
-        let found = running::running().into_iter().find(|r| r.instance.id == target.instance.id);
-        if let Some(r) = found {
-            self.relaunch_running(ui, r);
         }
     }
 
@@ -951,7 +950,14 @@ impl App {
 
     pub fn refresh_account_badge(self: &Rc<Self>, ui: &mut Ui) {
         let Some(shell) = self.shell.get().cloned() else { return };
-        let head = match self.session() {
+        let session = self.session();
+        let name = session.as_ref().map_or_else(|| "Sign in".to_string(), |s| s.username.clone());
+        let plan = match &session {
+            Some(_) if self.net.store.is_plus_cached() => "Velo+",
+            Some(_) => "",
+            None => "Microsoft account",
+        };
+        let head = match session {
             None => {
                 let glyph = icons::icon(ui, "user", 16.0, Rgba::WHITE);
                 let icon = ui.stack(&[glyph]);
@@ -959,9 +965,9 @@ impl App {
                 ui.add_class(icon, "on-accent-icon");
                 icon
             }
-            Some(s) => widgets::head(ui, &s.uuid, &s.username, 32.0),
+            Some(s) => widgets::head(ui, &s.uuid, &s.username, 28.0),
         };
-        shell.nav_rail.set_account(ui, head);
+        shell.nav_rail.set_account(ui, head, &name, plan);
         self.check_account_skin(ui);
     }
 
@@ -1245,6 +1251,22 @@ impl App {
     }
 }
 
+/// The title the bar shows for a page (Home and the pages without a row of their own have none).
+fn page_name(page: &str) -> &'static str {
+    match page {
+        "library" => "Profiles",
+        "servers" => "Servers",
+        "friends" => "Friends",
+        "locker" => "Locker",
+        "store" => "Store",
+        "clips" => "Clips",
+        "news" => "News",
+        "customize" => "Customize",
+        "settings" => "Settings",
+        _ => "",
+    }
+}
+
 /// `warmUp3d`'s invisible holder (kept so the window's layers are the same as Java's; there is no 3D to warm up).
 fn warm_up_holder(ui: &mut Ui, layers: NodeId) {
     // a 2x2 box like the SubScene (a Group would measure 0x0)
@@ -1306,16 +1328,14 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
         }
     };
 
-    // the side nav runs the full height on the left; the slim top strip and the page share the column next to it
+    // the sidebar runs the full height on the left; the bar and the page share the column next to it, over Home's world
     let column = ui.border_pane();
     let search = home_search::create(ui, |ui| crate::search::global_entries(ui));
     let top_bar = Rc::new(TopBar::new(
         ui,
         crate::shell::top_bar::Host {
             open_coins: |ui| crate::app::app().navigate(ui, "coins"),
-            open_friends: |ui| crate::app::app().navigate(ui, "friends"),
             open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&crate::app::app(), ui, anchor),
-            report_bug: |ui| screens::bug_report::show(ui, None, None, None),
         },
         search,
     ));
@@ -1329,17 +1349,24 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
         crate::shell::nav_rail::Host {
             navigate: |ui, page| crate::app::app().navigate(ui, page),
             open_account_menu: |ui, anchor| crate::shell::menus::show_account_menu(&crate::app::app(), ui, anchor),
+            dock_action: |ui| {
+                if let Some(bar) = crate::app::app().launch_bar() {
+                    bar.act(ui);
+                }
+            },
         },
         app.env.dev,
     );
-    ui.set_margin(nav_rail.node, (16.0, 0.0, 16.0, 16.0));
+    let world = WorldView::new(ui);
+    let center = ui.stack(&[world.node, column]);
+    ui.set_min_size(center, 0.0, 0.0);
     ui.set_left(root, Some(nav_rail.node));
-    ui.set_center(root, Some(column));
+    ui.set_center(root, Some(center));
 
     let backdrop = Backdrop::new(ui);
     ui.insert(layers, 0, backdrop.node());
     ui.add(layers, root);
-    let shell = Shell { win, root, layers, column, content, backdrop: backdrop.clone(), nav_rail, top_bar };
+    let shell = Shell { win, root, layers, column, content, backdrop: backdrop.clone(), nav_rail, top_bar, world };
     let _ = app.shell.set(shell.clone());
 
     // the Play card's parts live in a bar that is never shown itself
@@ -1357,7 +1384,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
             },
             play: |ui, trigger, progress, status| crate::launch::play_current(&crate::app::app(), ui, trigger, progress, status),
             open_play_menu: |ui, anchor| crate::shell::menus::show_play_menu(&crate::app::app(), ui, anchor),
-            relaunch: |ui| crate::app::app().relaunch_current(ui),
+            open_running_menu: |ui, anchor| crate::shell::menus::show_running_menu(&crate::app::app(), ui, anchor),
         },
     );
     let _ = app.launch_bar.set(bar);
@@ -1411,13 +1438,8 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     let chrome = WindowChrome::install(shell.win);
     chrome.drag_with(ui, shell.top_bar.node);
     chrome.resize_with(ui);
-    let gap = widgets::region(ui, &["hairline-v"]);
-    ui.set_min_height(gap, 22.0);
-    ui.set_max_height(gap, 22.0);
-    ui.set_margin(gap, (0.0, 4.0, 0.0, 6.0));
-    // (Java adds "top-icons" to a first controls() box it then throws away: the shown one has no pill)
     let controls = chrome.controls(ui);
-    ui.add_all(shell.top_bar.node, &[gap, controls]);
+    shell.top_bar.add_window_buttons(ui, controls);
     ui.add_class(shell.layers, "window-frame");
     let layers = shell.layers;
     chrome.on_maximized(ui, move |ui, maximized| ui.set_pseudo_class(layers, "maximized", maximized));
@@ -1642,6 +1664,7 @@ fn install_listeners(app: &Rc<App>, ui: &mut Ui) {
     // only what Velo+ changes on Home: the name tag (badge, Name Style) and a member's own background
     app.net.store.on_plus_change(post(ui, |a, ui| {
         a.apply_backdrop(ui);
+        a.refresh_account_badge(ui);
         if a.active_page() == "home" {
             home::refresh_tag(a, ui);
         }

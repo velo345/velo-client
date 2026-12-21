@@ -13,3 +13,4 @@ pub mod splash;
 pub mod tester_logging;
 pub mod toasts;
 pub mod top_bar;
+pub mod world;

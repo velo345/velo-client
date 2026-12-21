@@ -1,353 +1,521 @@
-//! `ui/LaunchBar`: which profile Play starts, and the Play button that fills up as the launch's progress. Since the
-//! glass launcher the bar itself is never shown: its parts sit in Home's play card (`home_card`).
+//! The picked profile on Home: its name, the Play bar and the quick icons. The Play bar is Play, then the progress of a start with its
+//! real stages, then the running game. The parts live as long as the launcher; Home borrows them (`block`, `take_back`).
 
-use crate::screens::home::flow_card;
+use crate::screens::parts;
+use crate::shell::nav_rail::DockMode;
 use crate::widgets;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use velo_ui::prelude::*;
+use velo_ui::render_gate;
+use velo_ui::ui_motion::EASE_OUT;
 
-/// `LaunchBar.Host`.
 pub struct Host {
     pub open_profile_switcher: fn(&mut Ui, NodeId),
     pub open_profile_options: fn(&mut Ui),
     pub play: fn(&mut Ui, NodeId, NodeId, NodeId),
+    /// Where Play leads: the title screen or a server.
     pub open_play_menu: fn(&mut Ui, NodeId),
-    pub relaunch: fn(&mut Ui),
+    /// Show, logs, relaunch, start another.
+    pub open_running_menu: fn(&mut Ui, NodeId),
 }
 
-/// What the bar shows for the current target.
+/// What the block shows for the picked profile.
 pub struct Target {
-    pub icon: Option<NodeId>,
     pub name: String,
     pub meta: String,
+    /// "12 mods"; empty hides the button.
+    pub mods: String,
     pub play_label: String,
-    pub can_play_menu: bool,
+    pub can_pick_server: bool,
+    /// The small line in the dock.
+    pub version: String,
 }
 
 type Action = Rc<dyn Fn(&mut Ui)>;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Idle,
+    Busy,
+    Running,
+}
+
+impl Mode {
+    fn width(self) -> f64 {
+        match self {
+            Mode::Idle => 236.0,
+            Mode::Busy => 480.0,
+            Mode::Running => 380.0,
+        }
+    }
+}
+
 #[derive(Default)]
-struct Run {
-    timer: Option<AnimationId>,
+struct State {
+    version: String,
+    busy: Option<(u64, Action)>,
+    running: bool,
     stop: Option<Action>,
     kill: Option<Action>,
     kill_mode: bool,
+    timer: Option<AnimationId>,
+    grow: Option<AnimationId>,
+}
+
+/// The fill of the progress: where it is and where it goes (None = the stage has no measure).
+#[derive(Default)]
+struct Fill {
+    at: Cell<f64>,
+    target: Cell<Option<f64>>,
+    timer: Cell<Option<TimerId>>,
 }
 
 #[derive(Clone)]
 pub struct LaunchBar {
+    /// Holds the block while Home is not on screen.
     pub node: NodeId,
-    icon_box: NodeId,
+    block: NodeId,
     name: NodeId,
     meta: NodeId,
-    social: NodeId,
-    social_box: NodeId,
-    mods_line: NodeId,
-    status_text: NodeId,
+    mods: NodeId,
+    quick: NodeId,
+    area: NodeId,
+    split: NodeId,
     play: NodeId,
-    chevron: NodeId,
-    play_split: NodeId,
-    play_area: NodeId,
-    progress_view: NodeId,
+    more: NodeId,
+    busy: NodeId,
+    fill: NodeId,
+    who: NodeId,
+    stage: NodeId,
+    detail: NodeId,
+    percent: NodeId,
+    cancel: NodeId,
+    running: NodeId,
+    running_time: NodeId,
+    stop: NodeId,
+    /// What a page without own widgets hands to `launch`: never shown.
     progress: NodeId,
     status: NodeId,
-    running_box: NodeId,
-    running_text: NodeId,
-    stop_button: NodeId,
-    relaunch_button: NodeId,
-    switcher: NodeId,
-    options: NodeId,
-    play_title: NodeId,
-    play_sub: NodeId,
-    home_mode: Rc<Cell<bool>>,
-    run: Rc<RefCell<Run>>,
+    mode: Rc<Cell<Mode>>,
+    filling: Rc<Fill>,
+    state: Rc<RefCell<State>>,
+}
+
+fn build_busy(ui: &mut Ui) -> [NodeId; 7] {
+    let fill = widgets::region(ui, &["v-launch-fill"]);
+    ui.set_managed(fill, false);
+    ui.set_mouse_transparent(fill, true);
+    let who = ui.stack(&[]);
+    widgets::fixed(ui, who, 32.0, 32.0);
+    widgets::round_clip(ui, who, 32.0, 32.0, 12.0);
+    let stage = widgets::label(ui, "", &["v-launch-stage"]);
+    let detail = widgets::label(ui, "", &["v-launch-detail"]);
+    let words = ui.vbox(1.0, &[stage, detail]);
+    ui.set_alignment(words, Pos::CenterLeft);
+    ui.set_min_width(words, 0.0);
+    ui.set_hgrow(words, Priority::Always);
+    let percent = widgets::label(ui, "", &["v-launch-percent"]);
+    ui.set_min_width(percent, USE_PREF_SIZE);
+    let cancel = widgets::button(ui, "", &["v-ib", "v-launch-cancel"]);
+    let x = icons::icon(ui, "x", 18.0, Rgba::WHITE);
+    ui.set_graphic(cancel, Some(x));
+    widgets::tooltip(ui, cancel, "Cancel");
+    let row = ui.hbox(12.0, &[who, words, percent, cancel]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_padding(row, (0.0, 10.0, 0.0, 12.0));
+    let node = ui.stack(&[fill, row]);
+    ui.add_class(node, "v-launch");
+    widgets::follow_clip(ui, node, 20.0);
+    ui.set_visible(node, false);
+    [node, fill, who, stage, detail, percent, cancel]
 }
 
 impl LaunchBar {
     pub fn new(ui: &mut Ui, host: Host) -> LaunchBar {
-        let node = ui.hbox(16.0, &[]);
-        ui.add_class(node, "launchbar");
-        ui.set_alignment(node, Pos::CenterLeft);
-
-        let icon_box = ui.stack(&[]);
-        ui.set_min_size(icon_box, 44.0, 44.0);
-        ui.set_max_size(icon_box, 44.0, 44.0);
-        widgets::round_clip(ui, icon_box, 44.0, 44.0, 20.0);
-        let name = widgets::label(ui, "", &["profile-switcher-name"]);
-        let meta = widgets::label(ui, "", &["profile-switcher-meta"]);
-        ui.set_min_width(name, USE_PREF_SIZE);
-        ui.set_min_width(meta, USE_PREF_SIZE);
-        let text = ui.vbox(3.0, &[name, meta]);
-        ui.set_alignment(text, Pos::CenterLeft);
-        let updown = icons::icon(ui, "chevrons-updown", 16.0, Rgba::web("#8A8A95"));
-        let content = ui.hbox(12.0, &[icon_box, text, updown]);
-        ui.set_alignment(content, Pos::CenterLeft);
-        let switcher = ui.button("");
-        ui.set_graphic(switcher, Some(content));
-        ui.set_classes(switcher, &["button", "profile-switcher"]);
-        widgets::tooltip(ui, switcher, "Switch profile");
+        let word = widgets::label(ui, "", &["v-home-name"]);
+        let down = icons::icon(ui, "down", 22.0, Rgba::web("#ffffff"));
+        let name = ui.hbox(10.0, &[word, down]);
+        ui.set_alignment(name, Pos::CenterLeft);
+        ui.set_max_width(name, USE_PREF_SIZE);
+        ui.set_cursor(name, Cursor::Hand);
+        widgets::tooltip(ui, name, "Switch profile");
         let f = host.open_profile_switcher;
-        ui.on_action(switcher, move |ui, _| f(ui, switcher));
-        ui.set_min_width(switcher, USE_PREF_SIZE);
+        ui.on_mouse_clicked(name, move |ui, _| f(ui, name));
 
-        let divider = widgets::region(ui, &["hairline-v"]);
-        ui.set_min_height(divider, 30.0);
-        ui.set_max_height(divider, 30.0);
-
-        let social = widgets::label(ui, "", &["t-body"]);
-        ui.set_style(social, "-fx-font-size: 13px;");
-        let social_box = ui.hbox(10.0, &[social]);
-        ui.set_alignment(social_box, Pos::CenterLeft);
-
-        let spacer = widgets::hspacer(ui);
-
-        let dot = widgets::region(ui, &["status-square"]);
-        let status_text = widgets::label(ui, "", &["t-muted"]);
-        ui.set_min_width(status_text, USE_PREF_SIZE);
-        let status_box = ui.hbox(8.0, &[dot, status_text]);
-        ui.set_alignment(status_box, Pos::CenterLeft);
-        // no dot without a status
-        let sync = move |ui: &mut Ui, t: NodeId| {
-            let on = !ui.get_text(t).is_empty();
-            ui.set_shown(status_box, on);
-        };
-        ui.listen(status_text, Prop::Text, sync);
-        sync(ui, status_text);
-
-        let run_dot = widgets::region(ui, &["status-square"]);
-        let running_text = widgets::label(ui, "", &["t-strong"]);
-        let stop_button = ui.button("Stop");
-        ui.set_classes(stop_button, &["button", "button-sm", "danger-button"]);
-        let relaunch_button = ui.button("Relaunch");
-        ui.set_classes(relaunch_button, &["button", "button-sm", "ghost-button"]);
-        let refresh = icons::icon(ui, "refresh", 13.0, Rgba::web("#E4E4E8"));
-        ui.set_graphic(relaunch_button, Some(refresh));
-        ui.set_min_width(relaunch_button, USE_PREF_SIZE);
-        widgets::tooltip(ui, relaunch_button, "Close the game properly and start it again - after changing mods or settings");
-        let f = host.relaunch;
-        ui.on_action(relaunch_button, move |ui, _| f(ui));
-        ui.set_min_width(stop_button, USE_PREF_SIZE);
-        ui.set_min_width(running_text, USE_PREF_SIZE);
-        let running_box = ui.hbox(10.0, &[run_dot, running_text, relaunch_button, stop_button]);
-        ui.add_class(running_box, "running-box");
-        ui.set_alignment(running_box, Pos::CenterLeft);
-        ui.set_shown(running_box, false);
-
-        // "Mods & packs": an icon tile, the title and a count line, then a chevron
-        let boxed = icons::icon(ui, "box", 17.0, Rgba::web("#F4EFEE"));
-        let options_icon = ui.stack(&[boxed]);
-        ui.add_class(options_icon, "launch-mods-icon");
-        let options_title = widgets::label(ui, "Mods & packs", &["launch-mods-title"]);
-        let mods_line = widgets::label(ui, "", &["launch-mods-line"]);
-        let options_text = ui.vbox(4.0, &[options_title, mods_line]);
-        ui.set_alignment(options_text, Pos::CenterLeft);
-        let right = icons::icon_width(ui, "chevron-right", 14.0, Rgba::web("#8A8486"), 2.2);
-        let options_content = ui.hbox(12.0, &[options_icon, options_text, right]);
-        ui.set_alignment(options_content, Pos::CenterLeft);
-        let options = ui.button("");
-        ui.set_graphic(options, Some(options_content));
-        ui.set_classes(options, &["button", "launch-mods"]);
-        ui.set_min_width(options, USE_PREF_SIZE);
-        widgets::tooltip(ui, options, "This profile's mods, resource packs, worlds and settings");
+        let meta = widgets::label(ui, "", &["v-home-meta"]);
+        let mods = widgets::button(ui, "", &["v-home-mods"]);
+        let glyph = icons::icon(ui, "box", 17.0, Rgba::WHITE);
+        ui.set_graphic(mods, Some(glyph));
+        ui.set_min_width(mods, USE_PREF_SIZE);
+        widgets::tooltip(ui, mods, "This profile's mods, packs, worlds and settings");
         let f = host.open_profile_options;
-        ui.on_action(options, move |ui, _| f(ui));
+        ui.on_action(mods, move |ui, _| f(ui));
+        let about = ui.hbox(14.0, &[meta, mods]);
+        ui.set_alignment(about, Pos::CenterLeft);
+        ui.set_min_height(about, 28.0);
 
-        let play = ui.button("");
-        ui.set_classes(play, &["button", "play-button"]);
-        let glyph = icons::icon(ui, "play", 16.0, Rgba::WHITE);
+        let play = widgets::button(ui, "", &["v-play"]);
+        let glyph = icons::icon(ui, "play", 18.0, Rgba::WHITE);
         ui.set_graphic(play, Some(glyph));
-        ui.set_graphic_text_gap(play, 12.0);
-        let chevron = ui.button("");
-        ui.set_classes(chevron, &["button", "play-chevron"]);
-        let up = icons::icon_width(ui, "chevron-up", 15.0, Rgba::WHITE, 2.4);
-        ui.set_graphic(chevron, Some(up));
-        widgets::tooltip(ui, chevron, "Play into a server directly");
+        ui.set_max_width(play, MAX);
+        ui.set_hgrow(play, Priority::Always);
+        let more = widgets::button(ui, "", &["v-play", "v-play-more"]);
+        let glyph = icons::icon(ui, "up", 18.0, Rgba::WHITE);
+        ui.set_graphic(more, Some(glyph));
+        widgets::tooltip(ui, more, "Choose where to start");
         let f = host.open_play_menu;
-        ui.on_action(chevron, move |ui, _| f(ui, chevron));
-        let play_split = ui.hbox(0.0, &[play, chevron]);
-        ui.set_alignment(play_split, Pos::Center);
+        ui.on_action(more, move |ui, _| f(ui, more));
+        let split = ui.hbox(1.0, &[play, more]);
 
-        // launch progress: the same footprint as the Play button, filling from left to right
-        let track = widgets::region(ui, &["play-progress-track"]);
-        let fill = widgets::region(ui, &["play-progress-fill"]);
-        ui.set_max_width(fill, 0.0);
-        ui.set_child_alignment(fill, Pos::CenterLeft);
-        let progress_label = widgets::label(ui, "", &["play-progress-label"]);
-        let status = widgets::label(ui, "", &["play-progress-sub"]);
-        ui.set_max_width(status, 230.0);
-        let progress_text = ui.vbox(1.0, &[progress_label, status]);
-        ui.set_alignment(progress_text, Pos::Center);
-        let progress_view = ui.stack(&[track, fill, progress_text]);
-        ui.set_min_height(progress_view, 50.0);
-        widgets::follow_clip(ui, progress_view, 24.0);
-        ui.set_visible(progress_view, false);
-        let progress = ui.progress_bar(0.0);
-        let width = move |ui: &mut Ui, _: NodeId| {
-            let w = ui.width(progress_view) * ui.progress(progress).clamp(0.0, 1.0);
-            ui.set_max_width(fill, w);
-            ui.set_pref_width(fill, w);
-        };
-        ui.listen(progress_view, Prop::Width, width);
-        ui.listen(progress, Prop::Value, width);
-        ui.set_text(progress_label, "PREPARING");
-        let play_area = ui.stack(&[play_split, progress_view]);
-        ui.set_min_width(play_area, 192.0);
-        ui.listen(progress, Prop::Visible, move |ui, p| {
-            let visible = ui.is_visible(p);
-            ui.set_visible(progress_view, visible);
-            ui.set_visible(play_split, !visible);
+        let [busy, fill, who, stage, detail, percent, cancel] = build_busy(ui);
+
+        let dot = widgets::region(ui, &["v-run-dot"]);
+        let running_text = widgets::label(ui, "Running", &["v-launch-stage"]);
+        let running_time = widgets::label(ui, "", &["v-launch-detail"]);
+        ui.set_min_width(running_time, USE_PREF_SIZE);
+        let space = widgets::hspacer(ui);
+        let f = host.open_running_menu;
+        let options = parts::icon_button(ui, "more", "Game options", move |ui, anchor| f(ui, anchor));
+        let stop = parts::button(ui, "Stop", parts::Kind::Plain, |ui| {
+            if let Some(bar) = crate::app::app().launch_bar() {
+                bar.stop(ui);
+            }
         });
-        let host_play = host.play;
-        ui.on_action(play, move |ui, _| host_play(ui, play, progress, status));
+        let running = ui.hbox(10.0, &[dot, running_text, running_time, space, options, stop]);
+        ui.set_alignment(running, Pos::CenterLeft);
+        ui.add_class(running, "v-running");
+        ui.set_visible(running, false);
 
-        // the divider and social line only take room when there's something to say
-        let says = move |ui: &mut Ui, s: NodeId| {
-            let on = !ui.get_text(s).is_empty();
-            ui.set_shown(divider, on);
-            ui.set_shown(social_box, on);
-        };
-        ui.listen(social, Prop::Text, says);
-        says(ui, social);
-        ui.add_all(node, &[switcher, divider, social_box, spacer, status_box, running_box, options, play_area]);
+        let area = ui.stack(&[split, busy, running]);
+        ui.set_alignment(area, Pos::CenterLeft);
+        widgets::fixed(ui, area, Mode::Idle.width(), 56.0);
+        let quick = ui.hbox(8.0, &[]);
+        let bar_row = ui.hbox(8.0, &[area, quick]);
+        ui.set_alignment(bar_row, Pos::CenterLeft);
+        let block = ui.vbox(0.0, &[name, about, bar_row]);
+        ui.set_margin(about, (2.0, 0.0, 14.0, 0.0));
+        ui.set_max_size(block, 720.0, USE_PREF_SIZE);
+        ui.set_pick_on_bounds(block, false);
+        let node = ui.vbox(0.0, &[block]);
 
-        let play_title = ui.label("");
-        let play_sub = ui.label("");
+        let progress = ui.progress_bar(0.0);
+        let status = ui.label("");
         let bar = LaunchBar {
             node,
-            icon_box,
-            name,
+            block,
+            name: word,
             meta,
-            social,
-            social_box,
-            mods_line,
-            status_text,
+            mods,
+            quick,
+            area,
+            split,
             play,
-            chevron,
-            play_split,
-            play_area,
-            progress_view,
+            more,
+            busy,
+            fill,
+            who,
+            stage,
+            detail,
+            percent,
+            cancel,
+            running,
+            running_time,
+            stop,
             progress,
             status,
-            running_box,
-            running_text,
-            stop_button,
-            relaunch_button,
-            switcher,
-            options,
-            play_title,
-            play_sub,
-            home_mode: Rc::default(),
-            run: Rc::default(),
+            mode: Rc::new(Cell::new(Mode::Idle)),
+            filling: Rc::default(),
+            state: Rc::default(),
         };
+        let f = host.play;
+        ui.on_action(play, move |ui, _| f(ui, play, progress, status));
         let b = bar.clone();
-        ui.on_action(stop_button, move |ui, _| {
-            let (kill_mode, kill, stop) = {
-                let r = b.run.borrow();
-                (r.kill_mode, r.kill.clone(), r.stop.clone())
-            };
-            if kill_mode {
-                if let Some(kill) = kill {
-                    kill(ui);
-                }
-                return;
-            }
-            if let Some(stop) = stop {
-                stop(ui);
-                // stopped but the game may hang on: the same button now ends it for good
-                b.show_kill(ui);
-            }
-        });
+        ui.on_action(cancel, move |ui, _| b.cancel(ui));
+        let b = bar.clone();
+        let timer = ui.animation_timer(move |ui, now| b.move_fill(ui, now));
+        ui.set_timer_gated(timer);
+        ui.set_timer_pace(timer, Rc::new(Cell::new(33.0)));
+        bar.filling.timer.set(Some(timer));
+        // the clock and the fill stand still while Home is not on screen
+        let b = bar.clone();
+        ui.listen(block, Prop::Scene, move |ui, _| b.sync_timers(ui));
         bar
     }
 
+    // ---- the picked profile ----
+
     pub fn set_target(&self, ui: &mut Ui, target: Target) {
-        let icon = match target.icon {
-            Some(icon) => icon,
-            None => ui.region(),
-        };
-        ui.rebuild(self.icon_box, &[icon]);
+        let changed = ui.get_text(self.name) != target.name;
         ui.set_text(self.name, &target.name);
         ui.set_text(self.meta, &target.meta);
-        if self.home_mode.get() {
-            let lower = target.play_label.to_lowercase();
-            let mut chars = lower.chars();
-            let title: String = chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
-            ui.set_text(self.play_title, &title);
-            ui.set_text(self.play, "");
-        } else {
-            ui.set_text(self.play, &target.play_label);
+        ui.set_text(self.mods, &target.mods);
+        ui.set_shown(self.mods, !target.mods.is_empty());
+        ui.set_text(self.play, &target.play_label);
+        ui.set_shown(self.more, target.can_pick_server);
+        ui.toggle_class(self.play, "v-play-left", target.can_pick_server);
+        self.state.borrow_mut().version = target.version;
+        self.sync_dock(ui);
+        if changed && ui.window_of(self.block).is_some() && !crate::app::app().tour {
+            for (node, up, delay) in [(self.name, 16.0, 0.0), (self.meta, 10.0, 50.0)] {
+                ui.set_opacity(node, 0.0);
+                ui.set_translate_y(node, up);
+                let fade = ui.fade(220.0, node, None, Some(1.0));
+                let slide = ui.translate(320.0, node, (None, None), (None, Some(0.0)));
+                ui.set_interpolator(slide, EASE_OUT);
+                let both = ui.parallel(vec![fade, slide]);
+                ui.set_delay(both, delay);
+                ui.play(both);
+            }
         }
-        let menu = target.can_play_menu && !self.home_mode.get();
-        ui.set_shown(self.chevron, menu);
-        ui.toggle_class(self.play, "play-button-solo", !menu);
     }
 
-    pub fn set_social_line(&self, ui: &mut Ui, text: &str) {
-        ui.set_children(self.social_box, &[self.social]);
-        ui.set_text(self.social, text);
+    /// The icons of the last profiles beside Play.
+    pub fn set_quick(&self, ui: &mut Ui, icons: &[NodeId]) {
+        ui.rebuild(self.quick, icons);
     }
 
-    /// The count line under "Mods & packs".
-    pub fn set_mods_line(&self, ui: &mut Ui, text: &str) {
-        ui.set_text(self.mods_line, text);
-        ui.set_shown(self.mods_line, !text.is_empty());
+    // ---- a start ----
+
+    /// Play turns into the progress of start `id`; `icon` and `name` say where it leads.
+    pub fn begin(&self, ui: &mut Ui, id: u64, icon: NodeId, name: &str, cancel: Action) {
+        self.state.borrow_mut().busy = Some((id, cancel));
+        ui.rebuild(self.who, &[icon]);
+        ui.set_disable(self.cancel, false);
+        self.filling.at.set(0.0);
+        self.filling.target.set(None);
+        self.stage(ui, id, "Checking files", name, None);
+        self.sync(ui);
     }
 
-    pub fn set_status(&self, ui: &mut Ui, text: &str) {
-        ui.set_text(self.status_text, text);
+    /// The stage start `id` is in; `fraction` only when it is really measured. Another start's words are ignored.
+    pub fn stage(&self, ui: &mut Ui, id: u64, stage: &str, detail: &str, fraction: Option<f64>) {
+        if !self.owns(id) {
+            return;
+        }
+        ui.set_text(self.stage, stage);
+        ui.set_text(self.detail, detail);
+        ui.set_shown(self.detail, !detail.is_empty());
+        let percent = fraction.map_or_else(String::new, |f| format!("{} %", (f.clamp(0.0, 1.0) * 100.0).floor()));
+        ui.set_text(self.percent, &percent);
+        let had = self.filling.target.replace(fraction).is_some();
+        if fraction.is_some() && !had {
+            self.filling.at.set(0.0);
+        }
+        // nothing eases while the window is in the background: the fill is simply right
+        if !render_gate::active() || crate::app::app().tour {
+            self.filling.at.set(fraction.unwrap_or(0.0));
+            self.place_fill(ui);
+        }
+        self.sync_dock(ui);
+    }
+
+    /// The start is being taken back: nothing left to cancel.
+    pub fn cancelling(&self, ui: &mut Ui, id: u64) {
+        self.stage(ui, id, "Cancelling", "", None);
+        ui.set_disable(self.cancel, true);
+    }
+
+    pub fn finish(&self, ui: &mut Ui, id: u64) {
+        if self.owns(id) {
+            self.state.borrow_mut().busy = None;
+            self.sync(ui);
+        }
+    }
+
+    pub fn owns(&self, id: u64) -> bool {
+        self.state.borrow().busy.as_ref().is_some_and(|b| b.0 == id)
+    }
+
+    fn cancel(&self, ui: &mut Ui) {
+        let cancel = self.state.borrow().busy.as_ref().map(|b| b.1.clone());
+        if let Some(cancel) = cancel {
+            cancel(ui);
+        }
+    }
+
+    // ---- the running game ----
+
+    /// The picked profile runs since `since` (epoch millis), or not at all.
+    pub fn set_running(&self, ui: &mut Ui, since: Option<i64>, stop: Option<Action>, kill: Option<Action>, stopped: bool) {
+        let old = {
+            let mut s = self.state.borrow_mut();
+            s.running = since.is_some();
+            s.stop = stop;
+            s.kill = kill;
+            s.kill_mode = false;
+            s.timer.take()
+        };
+        if let Some(old) = old {
+            render_gate::ungate(old);
+            ui.dispose_animation(old);
+        }
+        self.set_relaunching(ui, false);
+        ui.uninstall_tooltip(self.stop);
+        if stopped {
+            self.offer_kill(ui);
+        }
+        if let Some(since) = since {
+            let text = self.running_time;
+            let tick = move |ui: &mut Ui| {
+                let s = ((velo_net::auth::session::now_millis() - since) / 1000).max(0);
+                let hours = if s >= 3600 { format!("{}:", s / 3600) } else { String::new() };
+                ui.set_text(text, &format!("{hours}{:02}:{:02}", (s % 3600) / 60, s % 60));
+            };
+            tick(ui);
+            let timer = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(tick)]);
+            ui.set_cycle_count(timer, INDEFINITE);
+            self.state.borrow_mut().timer = Some(timer);
+        }
+        self.sync(ui);
+        self.sync_timers(ui);
     }
 
     /// While a relaunch waits for the game to close.
     pub fn set_relaunching(&self, ui: &mut Ui, busy: bool) {
-        ui.set_disable(self.relaunch_button, busy);
-        ui.set_disable(self.stop_button, busy);
-        ui.set_text(self.relaunch_button, if busy { "Closing..." } else { "Relaunch" });
+        ui.set_disable(self.stop, busy);
+        ui.set_text(self.stop, if busy { "Closing" } else { "Stop" });
     }
 
-    fn show_kill(&self, ui: &mut Ui) {
+    fn offer_kill(&self, ui: &mut Ui) {
         let kill = {
-            let mut r = self.run.borrow_mut();
-            r.kill_mode = r.kill.is_some();
-            r.kill_mode
+            let mut s = self.state.borrow_mut();
+            s.kill_mode = s.kill.is_some();
+            s.kill_mode
         };
         if kill {
-            ui.set_text(self.stop_button, "Kill");
-            widgets::tooltip(ui, self.stop_button, "Still running after Stop? End the game process right away (unsaved progress is lost).");
+            ui.set_text(self.stop, "End now");
+            widgets::tooltip(ui, self.stop, "Still running? This ends the game right away; unsaved progress is lost");
         }
     }
 
-    /// The "Running" box with a timer for the selected profile (`since` = epoch millis), or hidden.
-    pub fn set_running(&self, ui: &mut Ui, since: Option<i64>, stop: Option<Action>, kill: Option<Action>, stopped: bool) {
-        {
-            let mut r = self.run.borrow_mut();
-            r.stop = stop;
-            r.kill = kill;
-            r.kill_mode = false;
-            if let Some(t) = r.timer.take() {
-                ui.dispose_animation(t);
+    fn stop(&self, ui: &mut Ui) {
+        let (kill_mode, kill, stop) = {
+            let s = self.state.borrow();
+            (s.kill_mode, s.kill.clone(), s.stop.clone())
+        };
+        if let Some(kill) = kill.filter(|_| kill_mode) {
+            kill(ui);
+        } else if let Some(stop) = stop {
+            stop(ui);
+            // asked to close, but it may hang: the same button ends it for good
+            self.offer_kill(ui);
+        }
+    }
+
+    /// The dock's button: does what the bar would do right now.
+    pub fn act(&self, ui: &mut Ui) {
+        match self.mode.get() {
+            Mode::Idle => ui.fire(self.play),
+            Mode::Busy => self.cancel(ui),
+            Mode::Running => self.stop(ui),
+        }
+    }
+
+    // ---- showing it ----
+
+    fn sync(&self, ui: &mut Ui) {
+        let mode = {
+            let s = self.state.borrow();
+            match (&s.busy, s.running) {
+                (Some(_), _) => Mode::Busy,
+                (None, true) => Mode::Running,
+                _ => Mode::Idle,
+            }
+        };
+        self.sync_dock_as(ui, mode);
+        if self.mode.replace(mode) == mode {
+            return;
+        }
+        ui.set_visible(self.split, mode == Mode::Idle);
+        ui.set_visible(self.busy, mode == Mode::Busy);
+        ui.set_visible(self.running, mode == Mode::Running);
+        // one thing at a time: no switching of profiles while one starts
+        ui.set_mouse_transparent(self.quick, mode == Mode::Busy);
+        crate::screens::home::launching(ui, mode == Mode::Busy);
+        self.sync_timers(ui);
+        if let Some(old) = self.state.borrow_mut().grow.take() {
+            ui.dispose_animation(old);
+        }
+        let quick = if mode == Mode::Busy { 0.0 } else { 1.0 };
+        if crate::app::app().tour || ui.window_of(self.block).is_none() {
+            set_width(ui, self.area, mode.width());
+            ui.set_opacity(self.quick, quick);
+            return;
+        }
+        let area = self.area;
+        let width = Target::Double(Rc::new(move |ui: &mut Ui, w: f64| set_width(ui, area, w)), Rc::new(move |ui: &Ui| ui.width(area)));
+        let grow = ui.timeline(vec![KeyFrame::new(
+            360.0,
+            vec![KeyValue::eased(width, mode.width(), EASE_OUT), KeyValue::eased(Target::Opacity(self.quick), quick, EASE_OUT)],
+        )]);
+        self.state.borrow_mut().grow = Some(grow);
+        ui.play(grow);
+    }
+
+    fn sync_timers(&self, ui: &mut Ui) {
+        let shown = ui.window_of(self.block).is_some();
+        if let Some(timer) = self.filling.timer.get() {
+            if shown && self.mode.get() == Mode::Busy {
+                ui.start_timer(timer);
+            } else {
+                ui.stop_timer(timer);
             }
         }
-        ui.set_text(self.stop_button, "Stop");
-        ui.uninstall_tooltip(self.stop_button);
-        if stopped {
-            self.show_kill(ui);
+        let clock = self.state.borrow().timer;
+        if let Some(clock) = clock {
+            if shown && self.mode.get() == Mode::Running {
+                ui.play(clock);
+                render_gate::gate(ui, clock);
+            } else {
+                render_gate::ungate(clock);
+                ui.stop_animation(clock);
+            }
         }
-        self.set_relaunching(ui, false);
-        ui.set_shown(self.running_box, since.is_some());
-        let Some(since) = since else { return };
-        let text = self.running_text;
-        let tick = move |ui: &mut Ui| {
-            let s = ((velo_net::auth::session::now_millis() - since) / 1000).max(0);
-            let hours = if s >= 3600 { format!("{}:", s / 3600) } else { String::new() };
-            ui.set_text(text, &format!("Running  {hours}{:02}:{:02}", (s % 3600) / 60, s % 60));
-        };
-        tick(ui);
-        let timer = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(tick)]);
-        ui.set_cycle_count(timer, INDEFINITE);
-        ui.play(timer);
-        self.run.borrow_mut().timer = Some(timer);
     }
+
+    fn sync_dock(&self, ui: &mut Ui) {
+        self.sync_dock_as(ui, self.mode.get());
+    }
+
+    fn sync_dock_as(&self, ui: &mut Ui, mode: Mode) {
+        let (line, dock) = match mode {
+            Mode::Idle => (self.state.borrow().version.clone(), DockMode::Play),
+            Mode::Busy => {
+                let (stage, percent) = (ui.get_text(self.stage), ui.get_text(self.percent));
+                (if percent.is_empty() { stage } else { format!("{stage} {percent}") }, DockMode::Cancel)
+            }
+            Mode::Running => ("Running".into(), DockMode::Stop),
+        };
+        crate::app::app().shell().nav_rail.set_dock_state(ui, &line, dock);
+    }
+
+    /// One step of the fill: towards the measured share, or a slow band when there is no measure.
+    fn move_fill(&self, ui: &mut Ui, now: u64) {
+        match self.filling.target.get() {
+            Some(target) => {
+                let at = self.filling.at.get();
+                if (target - at).abs() < 0.0005 {
+                    return;
+                }
+                self.filling.at.set(at + (target - at) * 0.25);
+            }
+            None => self.filling.at.set((now as f64 / 1e9 / 2.4).fract()),
+        }
+        self.place_fill(ui);
+    }
+
+    fn place_fill(&self, ui: &mut Ui) {
+        let (w, h, at) = (ui.width(self.busy), ui.height(self.busy), self.filling.at.get());
+        if self.filling.target.get().is_some() {
+            ui.resize_relocate(self.fill, 0.0, 0.0, w * at, h);
+        } else {
+            let band = w * 0.35;
+            ui.resize_relocate(self.fill, at * (w + band) - band, 0.0, band, h);
+        }
+    }
+
+    // ---- what others use ----
 
     pub fn play_button(&self) -> NodeId {
         self.play
@@ -361,88 +529,27 @@ impl LaunchBar {
         self.status
     }
 
-    /// The line under "Play" on Home's play card.
-    pub fn set_play_sub(&self, ui: &mut Ui, text: &str) {
-        ui.set_text(self.play_sub, text);
-        ui.set_shown(self.play_sub, !text.is_empty());
-    }
-
-    /// Home's play card: the bar's own parts moved into one glass card, then `below` (the "launch into" chips).
-    pub fn home_card(&self, ui: &mut Ui, below: NodeId) -> NodeId {
-        if self.home_mode.get() {
-            return self.rebuild_home_card(ui, below);
+    /// The block for a freshly built Home.
+    pub fn block(&self, ui: &mut Ui) -> NodeId {
+        if let Some(old) = ui.parent(self.block) {
+            ui.remove(old, self.block);
         }
-        self.home_mode.set(true);
-        for part in [self.switcher, self.options, self.play_area] {
-            ui.remove(self.node, part);
-        }
-        ui.set_classes(self.switcher, &["button", "home-switcher"]);
-        ui.set_classes(self.options, &["button", "home-mods"]);
-        ui.set_max_width(self.switcher, MAX);
-        // both halves of the row as tall as the row
-        ui.set_max_height(self.switcher, MAX);
-        ui.set_max_height(self.options, MAX);
-        ui.set_hgrow(self.switcher, Priority::Always);
-        let profile_row = ui.hbox(0.0, &[self.switcher, self.options]);
-        ui.add_class(profile_row, "home-profile-row");
-        ui.set_fill(profile_row, true);
-        // Play: just the icon and "Play", centred
-        ui.add_class(self.play_title, "home-play-title");
-        let glyph = icons::icon(ui, "play", 24.0, Rgba::WHITE);
-        let content = ui.hbox(12.0, &[glyph, self.play_title]);
-        ui.set_alignment(content, Pos::Center);
-        ui.set_graphic(self.play, Some(content));
-        ui.set_text(self.play, "");
-        ui.set_min_width(self.play, 0.0);
-        ui.set_max_width(self.play, MAX);
-        ui.set_classes(self.play, &["button", "home-play"]);
-        ui.set_children(self.play_split, &[self.play]);
-        ui.set_hgrow(self.play, Priority::Always);
-        ui.set_max_width(self.play_split, MAX);
-        ui.set_min_width(self.play_area, 0.0);
-        ui.set_max_width(self.play_area, MAX);
-        ui.set_min_height(self.progress_view, 76.0);
-        self.flow(ui, profile_row, below)
+        self.block
     }
 
-    /// The flowing glass card: the profile row as its top tab, Play and `below` in the body.
-    fn flow(&self, ui: &mut Ui, profile_row: NodeId, below: NodeId) -> NodeId {
-        let card = flow_card::create(ui, below, &[profile_row, self.play_area]);
-        let holder = ui.vbox(0.0, &[card]);
-        ui.add_class(holder, "home-play-card");
-        holder
-    }
-
-    /// Puts the card's parts back when Home is rebuilt (the card is made fresh each time).
-    fn rebuild_home_card(&self, ui: &mut Ui, below: NodeId) -> NodeId {
-        for part in [self.switcher, self.options, self.play_area] {
-            if let Some(old) = ui.parent(part) {
-                ui.remove(old, part);
-            }
-        }
-        let profile_row = ui.hbox(0.0, &[self.switcher, self.options]);
-        ui.add_class(profile_row, "home-profile-row");
-        self.flow(ui, profile_row, below)
-    }
-
-    /// Before a page is freed: if the card's parts sit in it, the (never shown) bar takes them back. Java's nodes
-    /// outlive their Home; here a disposed page would free them and the next Home's card would stay empty.
+    /// Before a page is freed: if the block sits in it, the (never shown) holder takes it back.
     pub fn take_back(&self, ui: &mut Ui, page: NodeId) {
-        if !ui.exists(page) {
-            return;
-        }
-        for part in [self.switcher, self.options, self.play_area] {
-            if ui.is_ancestor(page, part) {
-                if let Some(old) = ui.parent(part) {
-                    ui.remove(old, part);
-                }
-                ui.add(self.node, part);
+        if ui.exists(page) && ui.is_ancestor(page, self.block) {
+            if let Some(old) = ui.parent(self.block) {
+                ui.remove(old, self.block);
             }
+            ui.add(self.node, self.block);
         }
     }
+}
 
-    /// True while a launch prepares (the Play button shows its progress then).
-    pub fn preparing_node(&self) -> NodeId {
-        self.progress_view
-    }
+fn set_width(ui: &mut Ui, node: NodeId, w: f64) {
+    ui.set_min_width(node, w);
+    ui.set_pref_width(node, w);
+    ui.set_max_width(node, w);
 }

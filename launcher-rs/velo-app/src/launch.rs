@@ -5,12 +5,15 @@ use crate::app::{app, App};
 use crate::shell::toasts;
 use crate::{data, widgets};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use velo_core::instance::Instance;
+use velo_core::download;
 use velo_core::launch::Listener;
 use velo_net::auth::session::MinecraftSession;
 use velo_system::instant_play::Account;
+use velo_system::running::RunningInstance;
 use velo_system::{game, log, running};
 use velo_ui::prelude::*;
 
@@ -52,6 +55,88 @@ impl Widgets {
     fn say(self, ui: &mut Ui, text: &str) {
         if ui.exists(self.status) {
             ui.set_text(self.status, text);
+        }
+    }
+}
+
+/// One press of Play, from the first check until the game is up: what the Play bar shows and what its cancel button ends.
+struct Start {
+    id: u64,
+    cancelled: AtomicBool,
+    /// The game once its process runs, and whether its window is there (it is asked to close then, not ended).
+    game: Mutex<Option<Arc<RunningInstance>>>,
+    window: AtomicBool,
+}
+
+impl Start {
+    fn new() -> Arc<Start> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Arc::new(Start { id: NEXT.fetch_add(1, Ordering::Relaxed), cancelled: AtomicBool::new(false), game: Mutex::new(None), window: AtomicBool::new(false) })
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// The Play bar turns into this start's progress.
+    fn show(self: &Arc<Self>, ui: &mut Ui, instance: &Instance, server: Option<&str>) {
+        let Some(bar) = app().launch_bar().filter(|b| !b.owns(self.id)) else { return };
+        let icon = match server {
+            Some(address) => {
+                let view = ui.image_view(None);
+                ui.set_fit_width(view, 32.0);
+                ui.set_fit_height(view, 32.0);
+                ui.set_smooth(view, false);
+                widgets::load_favicon(ui, view, &data::parse_host(address), data::parse_port(address));
+                view
+            }
+            None => widgets::instance_icon(ui, instance, 32.0),
+        };
+        let start = self.clone();
+        bar.begin(ui, self.id, icon, data::name_of(instance), Rc::new(move |ui| start.cancel(ui)));
+    }
+
+    fn stage(&self, ui: &mut Ui, stage: &str, detail: &str, fraction: Option<f64>) {
+        if self.cancelled() {
+            return;
+        }
+        if let Some(bar) = app().launch_bar() {
+            bar.stage(ui, self.id, stage, detail, fraction);
+        }
+    }
+
+    fn finish(&self, ui: &mut Ui) {
+        if let Some(bar) = app().launch_bar() {
+            bar.finish(ui, self.id);
+        }
+    }
+
+    fn cancel(&self, ui: &mut Ui) {
+        if let Some(bar) = app().launch_bar() {
+            bar.cancelling(ui, self.id);
+        }
+        if !self.cancelled.swap(true, Ordering::SeqCst) {
+            log::info("[play] start cancelled by the player".to_string());
+            self.end_game();
+        }
+    }
+
+    fn started(&self, game: Arc<RunningInstance>) {
+        *self.game.lock().unwrap_or_else(|e| e.into_inner()) = Some(game);
+        // cancelled while the process was being made
+        if self.cancelled() {
+            self.end_game();
+        }
+    }
+
+    fn end_game(&self) {
+        let game = self.game.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(game) = game {
+            if self.window.load(Ordering::SeqCst) {
+                game.stop();
+            } else {
+                game.kill();
+            }
         }
     }
 }
@@ -98,7 +183,6 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     let to = server.as_ref().map(|s| format!(" -> {s}")).unwrap_or_default();
     log::info(format!("[play] {name} ({}){to}, {} game(s) running", data::version_of(&instance), running::running().len()));
     crate::screens::home::arcade::dispose(ui);
-    toasts::show(ui, app.content(), "info", "#3ddc97", &format!("Starting {name}..."));
     velo_ui::ui_sounds::launch();
     if let (Some(policy), Some(release)) = (app.required_update(), app.available_update()) {
         app.starting.borrow_mut().remove(&id);
@@ -115,6 +199,8 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
         });
     }
     app.last_quick_play.borrow_mut().insert(id, server.clone());
+    let start = Start::new();
+    start.show(ui, &instance, server.as_deref());
     w.busy(ui, true);
     w.say(ui, "Checking your mods...");
     w.show(ui, false, true);
@@ -138,31 +224,34 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
             w.busy(ui, false);
             w.show(ui, false, false);
             let (instance, server) = (instance.clone(), server.clone());
+            let cancelled = start.cancelled();
             let after_check = move |ui: &mut Ui, go: bool| {
                 let app = crate::app::app();
-                if !go {
-                    log::info(format!("[play] {}: system check dialog cancelled", data::name_of(&instance)));
+                if !go || start.cancelled() {
+                    start.finish(ui);
+                    log::info(format!("[play] {}: cancelled before the start", data::name_of(&instance)));
                     app.starting.borrow_mut().remove(data::id_of(&instance));
                     return;
                 }
                 let crashes = diagnosis.as_ref().is_some_and(|d| d.issues.iter().any(|i| i.severity == velo_doctor::diagnosis::Severity::Crash));
                 match diagnosis.clone().filter(|_| crashes) {
                     Some(d) => {
-                        let (instance2, server) = (instance.clone(), server.clone());
+                        let (instance2, server, start) = (instance.clone(), server.clone(), start.clone());
                         crate::screens::doctor_panel::confirm_launch(ui, &instance, d, move |ui, go| {
                             let app = crate::app::app();
                             if go {
-                                continue_launch(&app, ui, instance2.clone(), server.clone(), w);
+                                continue_launch(&app, ui, instance2.clone(), server.clone(), w, start.clone());
                             } else {
+                                start.finish(ui);
                                 log::info(format!("[play] {}: Doctor dialog cancelled", data::name_of(&instance2)));
                                 app.starting.borrow_mut().remove(data::id_of(&instance2));
                             }
                         });
                     }
-                    None => continue_launch(&app, ui, instance.clone(), server.clone(), w),
+                    None => continue_launch(&app, ui, instance.clone(), server.clone(), w, start.clone()),
                 }
             };
-            if warnings.is_empty() {
+            if warnings.is_empty() || cancelled {
                 after_check(ui, true);
             } else {
                 crate::screens::system_check::confirm_launch(ui, warnings, after_check);
@@ -171,7 +260,7 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     );
 }
 
-fn continue_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets) {
+fn continue_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets, start: Arc<Start>) {
     // known server with mod rules: a heads-up about mods it doesn't allow - never a block
     if let (Some(address), false) = (server.as_deref(), app.tour || velo_system::flags::get("velo.autoLaunch").is_some()) {
         use velo_core::data::server_profiles;
@@ -182,8 +271,9 @@ fn continue_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Optio
                     crate::screens::crash_report::server_rules(ui, check, move |ui, go| {
                         let app = crate::app::app();
                         if go {
-                            checks_done(&app, ui, instance, server, w);
+                            checks_done(&app, ui, instance, server, w, start);
                         } else {
+                            start.finish(ui);
                             app.starting.borrow_mut().remove(data::id_of(&instance));
                         }
                     });
@@ -192,26 +282,32 @@ fn continue_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Optio
             }
         }
     }
-    checks_done(app, ui, instance, server, w);
+    checks_done(app, ui, instance, server, w, start);
 }
 
-fn checks_done(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets) {
+fn checks_done(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, w: Widgets, start: Arc<Start>) {
     // waiting for a sign-in isn't "starting": a sign-in window closed without signing in never calls back
     app.starting.borrow_mut().remove(data::id_of(&instance));
     log::info(format!("[play] {}: checks done", data::name_of(&instance)));
-    app.require_signed_in(ui, Rc::new(move |ui, session| start_game(&crate::app::app(), ui, instance.clone(), server.clone(), session, w)));
+    if app.session().is_none_or(|s| s.too_short_for_game()) {
+        start.finish(ui);
+    }
+    app.require_signed_in(ui, Rc::new(move |ui, session| start_game(&crate::app::app(), ui, instance.clone(), server.clone(), session, w, start.clone())));
 }
 
 /// `LaunchProgressListener`: phase, fraction and bytes, handed to the UI thread.
 struct Progress {
     ui: Mutex<UiHandle>,
     w: Widgets,
+    start: Arc<Start>,
     state: Arc<Mutex<ProgressState>>,
 }
 
 struct ProgressState {
     phase: String,
     phase_start: Instant,
+    /// `download::transferred` when the phase began.
+    before: u64,
     last_shown: Option<Instant>,
     fraction: f64,
     queued: bool,
@@ -223,16 +319,30 @@ impl Progress {
     }
 }
 
+/// The Play bar's words for a phase of the launch.
+fn stage_of(phase: &str, downloading: bool) -> &str {
+    match phase {
+        "Starting Minecraft..." => "Starting Minecraft",
+        // these fetch only what is really missing
+        _ if phase.starts_with("Downloading Java") || phase.starts_with("Downloading Velo") || downloading => phase.strip_suffix("...").unwrap_or(phase),
+        _ => "Checking files",
+    }
+}
+
 impl Listener for Progress {
     fn phase(&self, phase: &str) {
         {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.phase = phase.to_string();
             s.phase_start = Instant::now();
+            s.before = download::transferred();
+            s.last_shown = None;
+            s.fraction = 0.0;
         }
-        let (w, phase) = (self.w, phase.to_string());
+        let (w, start, phase) = (self.w, self.start.clone(), phase.to_string());
         self.later(move |ui| {
             w.say(ui, &phase);
+            start.stage(ui, stage_of(&phase, false), "", None);
             if ui.exists(w.progress) {
                 ui.set_progress(w.progress, 0.0);
             }
@@ -261,16 +371,28 @@ impl Listener for Progress {
     }
 
     fn bytes(&self, done: u64, total: u64) {
-        let text = {
+        let (phase, moved, seconds) = {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if s.last_shown.is_some_and(|t| t.elapsed().as_millis() < 250) && done < total {
                 return;
             }
             s.last_shown = Some(Instant::now());
-            bytes_line(&s.phase, done, total, s.phase_start.elapsed().as_secs_f64().max(0.001))
+            (s.phase.clone(), download::transferred().saturating_sub(s.before), s.phase_start.elapsed().as_secs_f64().max(0.001))
         };
-        let w = self.w;
-        self.later(move |ui| w.say(ui, &text));
+        let stage = stage_of(&phase, moved > 0).to_string();
+        let amounts = amounts(done, total, if moved > 0 { moved } else { done }, seconds);
+        let text = format!("{}  ·  {amounts}", phase.strip_suffix("...").unwrap_or(&phase));
+        let (w, start) = (self.w, self.start.clone());
+        self.later(move |ui| {
+            w.say(ui, &text);
+            if stage != "Checking files" {
+                start.stage(ui, &stage, &amounts, Some(done as f64 / total.max(1) as f64));
+            }
+        });
+    }
+
+    fn cancelled(&self) -> bool {
+        self.start.cancelled()
     }
 }
 
@@ -282,10 +404,10 @@ fn mb(bytes: u64) -> String {
     }
 }
 
-/// "Downloading libraries  ·  12.3 / 98.0 MB  ·  4.2 MB/s  ·  20 s left".
-fn bytes_line(phase: &str, done: u64, total: u64, seconds: f64) -> String {
-    let speed = done as f64 / seconds;
-    let mut text = format!("{}  ·  {} / {} MB", phase.strip_suffix("...").unwrap_or(phase), mb(done), mb(total));
+/// "12.3 / 98.0 MB  ·  4.2 MB/s  ·  20 s left"; `moved` = the bytes that came over the network in `seconds`.
+fn amounts(done: u64, total: u64, moved: u64, seconds: f64) -> String {
+    let speed = moved as f64 / seconds;
+    let mut text = format!("{} / {} MB", mb(done), mb(total));
     if seconds > 1.5 && speed > 1024.0 {
         text.push_str(&format!("  ·  {:.1} MB/s", speed / (1024.0 * 1024.0)));
         let left = (total.saturating_sub(done) as f64 / speed) as u64;
@@ -297,14 +419,16 @@ fn bytes_line(phase: &str, done: u64, total: u64, seconds: f64) -> String {
     text
 }
 
-fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, session: MinecraftSession, w: Widgets) {
+fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, session: MinecraftSession, w: Widgets, start: Arc<Start>) {
     let id = data::id_of(&instance).to_string();
     let name = data::name_of(&instance).to_string();
     if app.starting.borrow().contains_key(&id) {
         log::info(format!("[play] {name}: another start of this profile is already running"));
+        start.finish(ui);
         return;
     }
     app.starting.borrow_mut().insert(id.clone(), Instant::now());
+    start.show(ui, &instance, server.as_deref());
     w.busy(ui, true);
     if ui.exists(w.progress) {
         ui.set_progress(w.progress, 0.0);
@@ -314,9 +438,11 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     let listener = Progress {
         ui: Mutex::new(ui.handle()),
         w,
+        start: start.clone(),
         state: Arc::new(Mutex::new(ProgressState {
             phase: "Starting...".into(),
             phase_start: Instant::now(),
+            before: download::transferred(),
             last_shown: None,
             fraction: 0.0,
             queued: false,
@@ -339,17 +465,17 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
         match launched {
             Ok(result) => {
                 let running = games.register(instance.clone(), &result, server.as_deref());
+                start.started(running.clone());
                 data::record_quick_launch(&env, &id, server.as_deref());
-                let (started, id2) = (result.clone(), id.clone());
+                let (started, id2, start) = (result.clone(), id.clone(), start.clone());
+                let place = server.as_deref().map(|address| data::server_name_for(&env, address));
                 handle.run_later(move |ui| {
                     let app = crate::app::app();
                     app.starting.borrow_mut().remove(&id2);
                     w.busy(ui, false);
                     w.show(ui, false, false);
                     app.refresh_launch_bar(ui);
-                    if data::settings(&app.env).minimize_on_launch {
-                        minimize_when_game_window_opens(ui, started);
-                    }
+                    follow(ui, started, start, place);
                 });
                 if env.dev {
                     // tester build: count the launch for the owner's tester overview
@@ -416,6 +542,10 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                     app.starting.borrow_mut().remove(&id);
                     w.busy(ui, false);
                     w.show(ui, false, false);
+                    start.finish(ui);
+                    if start.cancelled() {
+                        return;
+                    }
                     let title = if why.ours { format!("Couldn't launch {name}") } else { why.title.clone() };
                     crate::screens::error_dialog::show(ui, &title, &why.message, Some(details), None);
                 });
@@ -433,15 +563,38 @@ fn relaunch_after_fix(ui: &mut Ui, instance: Instance) {
     with_bar(&app, ui, fresh, server);
 }
 
-/// `minimizeWhenGameWindowOpens`.
-fn minimize_when_game_window_opens(ui: &mut Ui, result: game::LaunchResult) {
+/// From the process to the game on screen: the bar says "Starting Minecraft" until the window is there and "Joining ..."
+/// while the game connects, both read from the game's own log.
+fn follow(ui: &mut Ui, result: game::LaunchResult, start: Arc<Start>, server: Option<String>) {
+    let watched = result.clone();
     widgets::background(
         ui,
-        move || game::wait_for_game_window(&result),
-        |ui, open| {
-            if open {
+        move || game::wait_for_game_window(&watched),
+        move |ui, open| {
+            start.window.store(open, Ordering::SeqCst);
+            if open && data::settings(&app().env).minimize_on_launch {
                 ui.set_iconified(app().shell().win, true);
             }
+            let Some(server) = server.filter(|_| open && !start.cancelled()) else { return start.finish(ui) };
+            widgets::background(
+                ui,
+                move || {
+                    let mut read = 0;
+                    let connecting = game::wait_for_line(&result, &["Connecting to "], &mut read, Duration::from_secs(90));
+                    (connecting, read, result)
+                },
+                move |ui, (connecting, mut read, result)| {
+                    if !connecting {
+                        return start.finish(ui);
+                    }
+                    start.stage(ui, &format!("Joining {server}"), "", None);
+                    widgets::background(
+                        ui,
+                        move || game::wait_for_line(&result, &["[CHAT]", " advancements"], &mut read, Duration::from_secs(60)),
+                        move |ui, _| start.finish(ui),
+                    );
+                },
+            );
         },
     );
 }
@@ -498,8 +651,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bytes_line_matches_java() {
-        assert_eq!(bytes_line("Downloading libraries...", 1 << 20, 4 << 20, 1.0), "Downloading libraries  ·  1.0 / 4.0 MB");
-        assert_eq!(bytes_line("Assets", 10 << 20, 200 << 20, 2.0), "Assets  ·  10.0 / 200 MB  ·  5.0 MB/s  ·  38 s left");
+    fn amounts_show_speed_and_time_left() {
+        assert_eq!(amounts(1 << 20, 4 << 20, 1 << 20, 1.0), "1.0 / 4.0 MB");
+        assert_eq!(amounts(10 << 20, 200 << 20, 10 << 20, 2.0), "10.0 / 200 MB  ·  5.0 MB/s  ·  38 s left");
     }
 }

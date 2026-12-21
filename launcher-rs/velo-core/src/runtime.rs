@@ -172,6 +172,7 @@ fn install(env: &Env, component: &str, dir: &Path, listener: &dyn Listener) -> R
     let total: u64 = jobs.iter().map(|j| j.size.max(0) as u64).sum();
     let done = AtomicU64::new(0);
     download::parallel(&jobs, |job| {
+        crate::launch::go_on(listener)?;
         download::ensure(env, &job.url, &job.path, Some(&job.sha1), job.size, &|n| {
             let now = done.fetch_add(n, Ordering::Relaxed) + n;
             listener.progress((now as f64 / total.max(1) as f64).min(1.0));

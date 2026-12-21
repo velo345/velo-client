@@ -25,8 +25,10 @@ pub fn load_index(env: &Env, version: &Value) -> Result<Vec<Asset>> {
         .collect())
 }
 
-pub fn download_all(env: &Env, assets: &[Asset], on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {
+/// `go_on` is asked before every file; its error ends the download.
+pub fn download_all(env: &Env, assets: &[Asset], on_bytes: &(dyn Fn(u64) + Sync), go_on: &(dyn Fn() -> Result<()> + Sync)) -> Result<()> {
     download::parallel(assets, |asset| {
+        go_on()?;
         let prefix = &asset.hash[..2];
         let dest = env.assets_root().join("objects").join(prefix).join(&asset.hash);
         let url = format!("https://resources.download.minecraft.net/{prefix}/{}", asset.hash);

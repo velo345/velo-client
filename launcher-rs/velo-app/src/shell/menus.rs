@@ -12,7 +12,7 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     let targets = data::ordered_launch_targets(&app.env);
     let list = ui.vbox(2.0, &[]);
     if !targets.is_empty() {
-        let header = widgets::label(ui, "PLAY NEXT", &["popover-section"]);
+        let header = widgets::label(ui, "Play next", &["popover-section"]);
         ui.add(list, header);
     }
     let picked = app.home_profile_index();
@@ -78,7 +78,7 @@ pub fn show_play_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     let Some(target) = app.current_target() else { return };
     let instance = target.instance;
     let list = ui.vbox(2.0, &[]);
-    let header = widgets::label(ui, &format!("PLAY {} INTO", data::name_of(&instance).to_uppercase()), &["popover-section"]);
+    let header = widgets::label(ui, &format!("Start {} on", data::name_of(&instance)), &["popover-section"]);
     ui.add(list, header);
     let servers = data::servers(&app.env);
     let home = icons::icon(ui, "home", 17.0, Rgba::web("#C9C9D1"));
@@ -117,6 +117,23 @@ pub fn show_play_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     popover::show(ui, anchor, scroll, Side::AboveRight, 320.0);
 }
 
+/// "Game options" of the running profile.
+pub fn show_running_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
+    use crate::screens::parts::{self, Item};
+    let Some(target) = app.current_target() else { return };
+    let Some(game) = running::running().into_iter().find(|r| r.instance.id == target.instance.id) else { return };
+    let (show, logs, again) = (game.clone(), game.clone(), game);
+    let server = app.home_server_for(&target);
+    let items = vec![
+        Item::new("Show the game").icon("external").on(move |ui| crate::screens::home::show_running_window(ui, show.clone())),
+        Item::new("Open the log").icon("terminal").on(move |ui| crate::app::app().show_running_instance(ui, logs.clone())),
+        Item::line(),
+        Item::new("Relaunch").icon("refresh").on(move |ui| crate::app::app().relaunch_running(ui, again.clone())),
+        Item::new("Start it a second time").icon("plus").on(move |ui| crate::launch::with_bar(&crate::app::app(), ui, target.instance.clone(), server.clone())),
+    ];
+    parts::menu(ui, anchor, Side::AboveRight, items);
+}
+
 fn notification_row(ui: &mut Ui, icon: &str, color: &str, title: &str, subtitle: &str, action: impl Fn(&mut Ui) + 'static) -> NodeId {
     let glyph = icons::icon(ui, icon, 16.0, Rgba::web(color));
     let badge = ui.stack(&[glyph]);
@@ -129,7 +146,7 @@ fn notification_row(ui: &mut Ui, icon: &str, color: &str, title: &str, subtitle:
 pub fn show_notifications(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     app.refresh_notification_dot(ui);
     let list = ui.vbox(2.0, &[]);
-    let header = widgets::label(ui, "NOTIFICATIONS", &["popover-section"]);
+    let header = widgets::label(ui, "Notifications", &["popover-section"]);
     ui.add(list, header);
     let goto = |app: &Rc<App>, page: &'static str| {
         let a = app.clone();
@@ -275,9 +292,14 @@ pub fn show_account_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     }
     let (themes, _) = menu_row(ui, "palette", "Themes", goto(app, "themes"));
     ui.add(list, themes);
+    let (report, _) = menu_row(ui, "bug", "Report a problem", |ui| {
+        popover::hide_current(ui);
+        crate::screens::bug_report::show(ui, None, None, None);
+    });
+    ui.add(list, report);
     let accounts = app.net.accounts.load_all_accounts();
     if !accounts.is_empty() {
-        let header = widgets::label(ui, "ACCOUNTS", &["popover-section"]);
+        let header = widgets::label(ui, "Accounts", &["popover-section"]);
         ui.add(list, header);
         for account in accounts {
             let active = session.as_ref().is_some_and(|s| s.uuid == account.uuid);

@@ -182,6 +182,13 @@ pub fn ensure(env: &Env, url: &str, dest: &Path, sha1: Option<&str>, size: i64, 
     Err(last)
 }
 
+static TRANSFERRED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Bytes that really came over the network since the start (`on_bytes` also counts files that were there already).
+pub fn transferred() -> u64 {
+    TRANSFERRED.load(Ordering::Relaxed)
+}
+
 fn download_once(url: &str, temp: &Path, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {
     let response = agent(Duration::from_secs(120)).get(url).call().with_context(|| format!("downloading {url}"))?;
     let status = response.status().as_u16();
@@ -197,6 +204,7 @@ fn download_once(url: &str, temp: &Path, on_bytes: &(dyn Fn(u64) + Sync)) -> Res
             return Ok(());
         }
         out.write_all(&buffer[..read])?;
+        TRANSFERRED.fetch_add(read as u64, Ordering::Relaxed);
         on_bytes(read as u64);
     }
 }

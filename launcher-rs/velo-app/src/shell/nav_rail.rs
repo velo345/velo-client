@@ -1,347 +1,336 @@
-//! `ui/glass/NavRail`: the 72 px frosted column with the logo, the pages as icons, Settings and the account head.
+//! The sidebar: logo, the pages, the dock (the picked profile with a small Play, on every page but Home) and the account row.
 
 use crate::{res, widgets};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
-use velo_ui::ui_motion;
+use velo_ui::ui_motion::EASE_OUT;
+use velo_ui::world::{self, World};
 
-const WIDTH: f64 = 72.0;
+pub const WIDTH: f64 = 212.0;
 
-/// `NavRail.Host`.
 pub struct Host {
     pub navigate: fn(&mut Ui, &str),
     pub open_account_menu: fn(&mut Ui, NodeId),
+    /// The dock's button: play, cancel the start, or stop the game - whatever it shows.
+    pub dock_action: fn(&mut Ui),
 }
 
-struct State {
-    buttons: Vec<(&'static str, NodeId, NodeId, NodeId)>, // id, button, icon, its dark copy on the ink layer
-    dots: Vec<(&'static str, NodeId)>,
-    active: String,
-    selection_move: Option<AnimationId>,
-    tip_in: Option<AnimationId>,
+/// What the dock's button does right now.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum DockMode {
+    Play,
+    Cancel,
+    Stop,
+}
+
+struct Item {
+    id: &'static str,
+    button: NodeId,
+    dot: NodeId,
+}
+
+struct Dock {
+    node: NodeId,
+    thumb: NodeId,
+    name: NodeId,
+    line: NodeId,
+    button: NodeId,
+    mode: Cell<DockMode>,
+    shown: Cell<bool>,
+    moving: Cell<Option<AnimationId>>,
+}
+
+struct Account {
+    row: NodeId,
+    head: NodeId,
+    name: NodeId,
+    plan: NodeId,
 }
 
 pub struct NavRail {
     pub node: NodeId,
-    bar: NodeId,
-    selection: NodeId,
-    /// dark copies of every icon over the rail, clipped to the white pill: the pill inverts exactly what it covers (VELO-298)
-    ink: NodeId,
-    ink_clip: NodeId,
-    tip: NodeId,
-    avatar: NodeId,
-    account: NodeId,
-    state: RefCell<State>,
+    nav: NodeId,
+    pill: NodeId,
+    items: Vec<Item>,
+    dock: Dock,
+    account: Account,
+    active: RefCell<String>,
+    glide: Cell<Option<AnimationId>>,
 }
 
-struct Layout {
-    bar: NodeId,
-    tip: NodeId,
-}
+const PAGES: [Option<(&str, &str, &str)>; 13] = [
+    Some(("home", "Home", "home")),
+    Some(("library", "Profiles", "layers")),
+    Some(("servers", "Servers", "server")),
+    Some(("friends", "Friends", "users")),
+    None,
+    Some(("locker", "Locker", "hanger")),
+    Some(("store", "Store", "bag")),
+    None,
+    Some(("clips", "Clips", "clip")),
+    Some(("news", "News", "news")),
+    Some(("customize", "Customize", "palette")),
+    Some(("settings", "Settings", "gear")),
+    Some(("testing", "Testing", "bug")),
+];
 
-impl Custom for Layout {
-    fn layout_children(&self, ui: &mut Ui, id: NodeId) {
-        let h = ui.height(id);
-        ui.resize_relocate(self.bar, 0.0, 0.0, WIDTH, h);
-        ui.autosize(self.tip);
+fn dock_glyph(ui: &mut Ui, mode: DockMode) -> NodeId {
+    match mode {
+        DockMode::Play => icons::icon(ui, "play", 15.0, Rgba::WHITE),
+        DockMode::Cancel => icons::icon(ui, "x", 16.0, Rgba::WHITE),
+        DockMode::Stop => {
+            let square = widgets::region(ui, &["v-stop-square"]);
+            widgets::fixed(ui, square, 11.0, 11.0);
+            square
+        }
     }
+}
+
+fn build_dock(ui: &mut Ui, host: &Host) -> Dock {
+    let thumb = ui.image_view(None);
+    ui.set_smooth(thumb, false);
+    ui.set_fit_width(thumb, 40.0);
+    ui.set_fit_height(thumb, 40.0);
+    let frame = ui.stack(&[thumb]);
+    widgets::fixed(ui, frame, 40.0, 40.0);
+    widgets::round_clip(ui, frame, 40.0, 40.0, 14.0);
+    let name = widgets::label(ui, "", &["v-strong"]);
+    let line = widgets::label(ui, "", &["v-small"]);
+    let words = ui.vbox(1.0, &[name, line]);
+    ui.set_alignment(words, Pos::CenterLeft);
+    ui.set_min_width(words, 0.0);
+    ui.set_hgrow(words, Priority::Always);
+    let button = widgets::button(ui, "", &["v-dock-play"]);
+    let glyph = dock_glyph(ui, DockMode::Play);
+    ui.set_graphic(button, Some(glyph));
+    widgets::tooltip(ui, button, "Play");
+    let act = host.dock_action;
+    ui.on_action(button, move |ui, _| act(ui));
+    let node = ui.hbox(10.0, &[frame, words, button]);
+    ui.add_class(node, "v-dock");
+    // Home has the big one
+    ui.set_opacity(node, 0.0);
+    ui.set_translate_y(node, 16.0);
+    ui.set_mouse_transparent(node, true);
+    ui.set_disable(button, true);
+    let go = host.navigate;
+    for part in [frame, words] {
+        ui.set_cursor(part, Cursor::Hand);
+        ui.on_mouse_clicked(part, move |ui, _| go(ui, "home"));
+    }
+    Dock { node, thumb, name, line, button, mode: Cell::new(DockMode::Play), shown: Cell::new(false), moving: Cell::new(None) }
+}
+
+fn build_account(ui: &mut Ui, host: &Host) -> Account {
+    let head = ui.stack(&[]);
+    widgets::fixed(ui, head, 28.0, 28.0);
+    widgets::round_clip(ui, head, 28.0, 28.0, 10.0);
+    let name = widgets::label(ui, "", &["v-strong"]);
+    let plan = widgets::label(ui, "", &["v-small"]);
+    let words = ui.vbox(0.0, &[name, plan]);
+    ui.set_alignment(words, Pos::CenterLeft);
+    ui.set_min_width(words, 0.0);
+    ui.set_hgrow(words, Priority::Always);
+    let chevron = icons::icon(ui, "up", 14.0, Rgba::web("#77707a"));
+    let row = ui.hbox(10.0, &[head, words, chevron]);
+    ui.add_class(row, "v-side-row");
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.set_min_height(row, 40.0);
+    ui.set_pref_height(row, 40.0);
+    ui.set_max_height(row, 40.0);
+    ui.set_focus_traversable(row, true);
+    let open = host.open_account_menu;
+    ui.on_mouse_clicked(row, move |ui, e| {
+        if e.button == MouseButton::Primary {
+            open(ui, row);
+        }
+    });
+    ui.on_key_pressed(row, move |ui, e| {
+        if matches!(e.key, KeyCode::Space | KeyCode::Enter) {
+            e.consume();
+            open(ui, row);
+        }
+    });
+    Account { row, head, name, plan }
 }
 
 impl NavRail {
     pub fn new(ui: &mut Ui, host: Host, tester: bool) -> Rc<NavRail> {
-        let host = Rc::new(host);
-        let bar = ui.vbox(6.0, &[]);
-        let selection = ui.region();
-        let ink = ui.pane(&[]);
-        let ink_clip = ui.rectangle(0.0, 0.0);
-        let tip = ui.label("");
-        let avatar = ui.stack(&[]);
-        let account = ui.button("");
-        let node = ui.custom("NavRail", Layout { bar, tip }, &[]);
-        ui.add_class(node, "nav-rail");
+        let logo = ui.image_view(res::resource("logo.png", 52.0, 52.0));
+        ui.set_fit_width(logo, 26.0);
+        ui.set_fit_height(logo, 26.0);
+        let word = widgets::label(ui, "Velo", &["v-brand"]);
+        let brand = ui.hbox(10.0, &[logo, word]);
+        ui.set_alignment(brand, Pos::CenterLeft);
+        ui.set_padding(brand, (0.0, 8.0, 0.0, 8.0));
+        ui.set_min_height(brand, 36.0);
+        ui.set_max_height(brand, 36.0);
+        ui.set_margin(brand, (0.0, 0.0, 14.0, 0.0));
+        ui.set_cursor(brand, Cursor::Hand);
+        let go = host.navigate;
+        ui.on_mouse_clicked(brand, move |ui, _| go(ui, "home"));
+
+        let pill = widgets::region(ui, &["v-nav-pill"]);
+        ui.set_managed(pill, false);
+        ui.set_mouse_transparent(pill, true);
+        let nav = ui.vbox(2.0, &[pill]);
+        let mut items = Vec::new();
+        for page in PAGES {
+            let Some((id, name, icon)) = page else {
+                let line = widgets::region(ui, &["v-line"]);
+                ui.set_margin(line, (8.0, 10.0, 8.0, 10.0));
+                ui.add(nav, line);
+                continue;
+            };
+            if id == "testing" && !tester {
+                continue;
+            }
+            let button = widgets::button(ui, name, &["v-nav", "no-motion"]);
+            let glyph = icons::icon(ui, icon, 18.0, Rgba::web("#a59ea3"));
+            ui.set_graphic(button, Some(glyph));
+            ui.on_action(button, move |ui, _| go(ui, id));
+            let dot = widgets::region(ui, &["v-nav-dot"]);
+            ui.set_mouse_transparent(dot, true);
+            ui.set_visible(dot, false);
+            let row = ui.stack(&[button, dot]);
+            ui.set_child_alignment(dot, Pos::CenterRight);
+            ui.set_margin(dot, (0.0, 14.0, 0.0, 0.0));
+            ui.add(nav, row);
+            items.push(Item { id, button, dot });
+        }
+
+        let space = widgets::vspacer(ui);
+        let dock = build_dock(ui, &host);
+        let account = build_account(ui, &host);
+        ui.set_margin(account.row, (10.0, 0.0, 0.0, 0.0));
+        let node = ui.vbox(0.0, &[brand, nav, space, dock.node, account.row]);
+        ui.add_class(node, "v-side");
         ui.set_min_width(node, WIDTH);
         ui.set_pref_width(node, WIDTH);
         ui.set_max_width(node, WIDTH);
-        ui.set_pick_on_bounds(node, false);
-        ui.set_view_order(node, -10.0);
-
-        let rail = Rc::new(NavRail {
-            node,
-            bar,
-            selection,
-            ink,
-            ink_clip,
-            tip,
-            avatar,
-            account,
-            state: RefCell::new(State { buttons: Vec::new(), dots: Vec::new(), active: String::new(), selection_move: None, tip_in: None }),
-        });
-
-        ui.add_class(bar, "nav-bar");
-        ui.set_alignment(bar, Pos::TopCenter);
-        ui.set_padding(bar, (18.0, 10.0, 14.0, 10.0));
-        let logo = ui.image_view(res::resource("logo.png", 40.0, 40.0));
-        let logo_box = ui.stack(&[logo]);
-        ui.set_padding(logo_box, (0.0, 0.0, 14.0, 0.0));
-        let h = host.clone();
-        ui.on_mouse_clicked(logo_box, move |ui, _| (h.navigate)(ui, "home"));
-        ui.set_style(logo_box, "-fx-cursor: hand;");
-        ui.add(bar, logo_box);
-        ui.add_class(selection, "nav-selection");
-        ui.set_managed(selection, false);
-        ui.set_mouse_transparent(selection, true);
-        ui.set_opacity(selection, 0.0);
-        ui.add(bar, selection);
-
-        let top = [
-            ("home", "Home", "home"),
-            ("library", "Profiles", "layers"),
-            ("locker", "Locker", "hanger"),
-            ("store", "Store", "store"),
-            ("friends", "Friends", "friends"),
-            ("servers", "Servers", "server"),
-            ("news", "News", "news"),
-            ("clips", "Clips", "clips"),
-        ];
-        for (id, name, icon) in top {
-            let item = rail.item(ui, id, name, icon, &host);
-            ui.add(bar, item);
-        }
-        if tester {
-            let item = rail.item(ui, "testing", "Testing", "bug", &host);
-            ui.add(bar, item);
-        }
-        let fill = widgets::vspacer(ui);
-        ui.add(bar, fill);
-        let item = rail.item(ui, "customize", "Customize", "palette", &host);
-        ui.add(bar, item);
-        let item = rail.item(ui, "settings", "Settings", "settings", &host);
-        ui.add(bar, item);
-
-        ui.set_min_size(avatar, 32.0, 32.0);
-        ui.set_max_size(avatar, 32.0, 32.0);
-        widgets::round_clip(ui, avatar, 32.0, 32.0, 16.0);
-        ui.set_graphic(account, Some(avatar));
-        ui.set_classes(account, &["button", "nav-account"]);
-        let h = host.clone();
-        ui.on_action(account, move |ui, _| (h.open_account_menu)(ui, account));
-        rail.hover_tip(ui, account, "Account");
-        ui.set_margin(account, (6.0, 0.0, 0.0, 0.0));
-        ui.add(bar, account);
-        // last in the rail, so it draws over the icons; it never takes the mouse
-        ui.set_managed(ink, false);
-        ui.set_mouse_transparent(ink, true);
-        ui.set_arc(ink_clip, 32.0, 32.0);
-        ui.set_clip(ink, Some(ink_clip));
-        ui.set_opacity(ink, 0.0);
-        ui.add(bar, ink);
-
-        ui.add_class(tip, "nav-tip");
-        ui.set_managed(tip, false);
-        ui.set_mouse_transparent(tip, true);
-        ui.set_visible(tip, false);
-        ui.add_all(node, &[bar, tip]);
+        let rail = Rc::new(NavRail { node, pill, items, dock, account, active: RefCell::default(), glide: Cell::new(None) });
+        // the pill keeps its row when the window or the font size changes
         let r = rail.clone();
-        ui.listen(node, Prop::Height, move |ui, _| r.move_selection(ui, false));
-        glass::install(ui, bar, 24.0);
+        ui.listen(nav, Prop::Height, move |ui, _| r.place(ui));
+        let r = rail.clone();
+        ui.listen(nav, Prop::Width, move |ui, _| r.place(ui));
         rail
     }
 
-    fn item(self: &Rc<Self>, ui: &mut Ui, id: &'static str, name: &'static str, icon: &str, host: &Rc<Host>) -> NodeId {
-        let button = ui.button("");
-        let glyph = icons::icon(ui, icon, 22.0, Rgba::web("#F4EFEE"));
-        let dark = icons::icon(ui, icon, 22.0, Rgba::web("#1A0A10"));
-        ui.set_managed(dark, false);
-        ui.add(self.ink, dark);
-        ui.set_graphic(button, Some(glyph));
-        ui.set_classes(button, &["button", "nav-item", "no-motion"]);
-        let (h, rail) = (host.clone(), self.clone());
-        ui.on_action(button, move |ui, _| {
-            rail.hide_tip(ui);
-            (h.navigate)(ui, id);
-        });
-        self.hover_tip(ui, button, name);
-        let dot = widgets::region(ui, &["nav-dot"]);
-        ui.set_mouse_transparent(dot, true);
-        ui.set_visible(dot, false);
-        ui.set_min_size(dot, 9.0, 9.0);
-        ui.set_max_size(dot, 9.0, 9.0);
-        {
-            let mut s = self.state.borrow_mut();
-            s.buttons.push((id, button, glyph, dark));
-            s.dots.push((id, dot));
-        }
-        let holder = ui.stack(&[button, dot]);
-        ui.set_child_alignment(dot, Pos::TopRight);
-        ui.set_margin(dot, (7.0, 7.0, 0.0, 0.0));
-        ui.set_max_size(holder, USE_PREF_SIZE, USE_PREF_SIZE);
-        holder
-    }
-
-    /// The account button at the bottom.
+    /// The account row at the bottom.
     pub fn account(&self) -> NodeId {
-        self.account
+        self.account.row
     }
 
-    /// A page's button in the rail (the launcher tour lights it up).
+    /// A page's row (the launcher tour lights it up).
     pub fn item_node(&self, id: &str) -> Option<NodeId> {
-        self.state.borrow().buttons.iter().find(|b| b.0 == id).map(|b| b.1)
+        self.items.iter().find(|i| i.id == id).map(|i| i.button)
     }
 
-    fn hover_tip(self: &Rc<Self>, ui: &mut Ui, node: NodeId, text: &'static str) {
-        let rail = self.clone();
-        ui.on_mouse_entered(node, move |ui, _| rail.show_tip(ui, node, text));
-        let rail = self.clone();
-        ui.on_mouse_exited(node, move |ui, _| rail.hide_tip(ui));
+    /// Where the active page's row lies in the list.
+    fn row(&self, ui: &Ui) -> Option<(f64, f64, f64)> {
+        let active = self.active.borrow();
+        let holder = self.items.iter().find(|i| i.id == *active).and_then(|i| ui.parent(i.button))?;
+        Some((ui.layout_y(holder), ui.width(holder), ui.height(holder)))
     }
 
-    fn show_tip(&self, ui: &mut Ui, anchor: NodeId, text: &str) {
-        ui.set_text(self.tip, text);
-        ui.apply_css(self.tip);
-        ui.autosize(self.tip);
-        let a = ui.bounds_in_scene(anchor);
-        let top = ui.scene_to_local(self.node, a.x, a.y);
-        let y = top.y + (a.h - ui.height(self.tip)) / 2.0;
-        ui.relocate(self.tip, WIDTH + 10.0, y);
-        if let Some(old) = self.state.borrow_mut().tip_in.take() {
-            ui.dispose_animation(old);
-        }
-        ui.set_visible(self.tip, true);
-        ui.set_opacity(self.tip, 0.0);
-        ui.set_translate_x(self.tip, -6.0);
-        let fade = ui.fade(120.0, self.tip, None, Some(1.0));
-        let slide = ui.translate(160.0, self.tip, (None, None), (Some(0.0), None));
-        ui.set_interpolator(slide, ui_motion::EASE_OUT);
-        let both = ui.parallel(vec![fade, slide]);
-        ui.set_delay(both, 60.0);
-        ui.play(both);
-        self.state.borrow_mut().tip_in = Some(both);
-    }
-
-    fn hide_tip(&self, ui: &mut Ui) {
-        if let Some(old) = self.state.borrow_mut().tip_in.take() {
-            ui.dispose_animation(old);
-        }
-        ui.set_visible(self.tip, false);
-    }
-
-    /// Highlights the page's icon (the white pill glides there); other ids fade it out.
-    pub fn set_active(self: &Rc<Self>, ui: &mut Ui, page: &str) {
-        let buttons = {
-            let mut s = self.state.borrow_mut();
-            s.active = page.to_string();
-            s.buttons.clone()
-        };
-        let attached = ui.window_of(self.node).is_some();
-        for (id, button, _, _) in buttons {
-            let on = id == page;
-            ui.toggle_class(button, "nav-item-active", on);
-            ui.set_opacity(button, if on { 1.0 } else { 0.72 });
-        }
-        self.move_selection(ui, true);
-        if !attached || ui.height(self.bar) == 0.0 {
-            let rail = self.clone();
-            ui.run_later(move |ui| rail.move_selection(ui, false));
-        }
-    }
-
-    /// The ink layer covers the rail with each dark icon exactly over its light one.
-    fn place_ink(&self, ui: &mut Ui) {
-        let (w, h) = (ui.width(self.bar), ui.height(self.bar));
-        ui.resize_relocate(self.ink, 0.0, 0.0, w, h);
-        let buttons = self.state.borrow().buttons.clone();
-        for (_, _, glyph, dark) in buttons {
-            let b = ui.bounds_in_scene(glyph);
-            let at = ui.scene_to_local(self.ink, b.x, b.y);
-            ui.resize_relocate(dark, at.x, at.y, b.w, b.h);
-        }
-    }
-
-    /// The ink's clip takes the pill's place, size and stretch.
-    fn sync_clip(ui: &mut Ui, selection: NodeId, clip: NodeId) {
-        let (x, y) = (ui.layout_x(selection), ui.layout_y(selection));
-        let (w, h) = (ui.width(selection), ui.height(selection));
-        ui.set_shape_size(clip, w, h);
-        ui.set_layout_x(clip, x);
-        ui.set_layout_y(clip, y);
-        ui.set_scale_y(clip, ui.scale_y(selection));
-    }
-
-    fn move_selection(&self, ui: &mut Ui, animate: bool) {
-        let target = {
-            let mut s = self.state.borrow_mut();
-            if let Some(old) = s.selection_move.take() {
+    fn place(&self, ui: &mut Ui) {
+        if let Some((y, w, h)) = self.row(ui) {
+            if let Some(old) = self.glide.take() {
                 ui.dispose_animation(old);
             }
-            s.buttons.iter().find(|b| b.0 == s.active).map(|b| b.1)
-        };
-        let Some(target) = target.filter(|t| ui.height(*t) > 0.0 && ui.parent(*t).is_some()) else {
-            self.fade(ui, 0.0);
+            ui.resize_relocate(self.pill, 0.0, y, w, h);
+        }
+    }
+
+    /// Marks the page's row: the quiet surface glides there. A page without a row leaves nothing marked.
+    pub fn set_active(self: &Rc<Self>, ui: &mut Ui, page: &str) {
+        *self.active.borrow_mut() = page.to_string();
+        for item in &self.items {
+            ui.toggle_class(item.button, "v-nav-on", item.id == page);
+        }
+        self.show_dock(ui, page != "home");
+        let Some((y, w, h)) = self.row(ui) else {
+            ui.set_visible(self.pill, false);
             return;
         };
-        let a = ui.bounds_in_scene(target);
-        let at = ui.scene_to_local(self.bar, a.x, a.y);
-        // the button is scaled 1:1 here, so its scene size is its own size
-        ui.resize(self.selection, a.w, a.h);
-        ui.set_layout_x(self.selection, at.x);
-        self.place_ink(ui);
-        let (s, clip) = (self.selection, self.ink_clip);
-        if !animate || ui.opacity(self.selection) < 0.01 {
-            ui.set_layout_y(self.selection, at.y);
-            Self::sync_clip(ui, s, clip);
-            self.fade(ui, 1.0);
+        let was_shown = ui.is_visible(self.pill) && ui.height(self.pill) > 0.0;
+        ui.set_visible(self.pill, true);
+        if !was_shown || h <= 0.0 || crate::app::app().tour {
+            self.place(ui);
             return;
         }
-        Self::sync_clip(ui, s, clip);
-        let distance = (at.y - ui.layout_y(self.selection)).abs();
-        // the pill's y and stretch, each moving the ink's clip along in the same frame
-        let y = Target::Double(
-            Rc::new(move |ui: &mut Ui, v: f64| {
-                ui.set_layout_y(s, v);
-                Self::sync_clip(ui, s, clip);
-            }),
-            Rc::new(move |ui: &Ui| ui.layout_y(s)),
-        );
-        let stretch = || {
-            Target::Double(
-                Rc::new(move |ui: &mut Ui, v: f64| {
-                    ui.set_scale_y(s, v);
-                    Self::sync_clip(ui, s, clip);
-                }),
-                Rc::new(move |ui: &Ui| ui.scale_y(s)),
-            )
-        };
-        let frames = vec![
-            KeyFrame::new(130.0, vec![KeyValue::eased(stretch(), 1.0 + (distance / 700.0).min(0.2), ui_motion::EASE_OUT)]),
-            KeyFrame::new(
-                320.0,
-                vec![KeyValue::eased(y, at.y, ui_motion::back_out_soft()), KeyValue::eased(stretch(), 1.0, Interpolator::EaseOut)],
-            ),
-        ];
-        let glide = ui.timeline(frames);
+        if let Some(old) = self.glide.take() {
+            ui.dispose_animation(old);
+        }
+        let pill = self.pill;
+        ui.resize(pill, w, h);
+        let to = Target::Double(Rc::new(move |ui: &mut Ui, v: f64| ui.set_layout_y(pill, v)), Rc::new(move |ui: &Ui| ui.layout_y(pill)));
+        let glide = ui.timeline(vec![KeyFrame::new(320.0, vec![KeyValue::eased(to, y, EASE_OUT)])]);
+        self.glide.set(Some(glide));
         ui.play(glide);
-        self.state.borrow_mut().selection_move = Some(glide);
-        self.fade(ui, 1.0);
     }
 
-    fn fade(&self, ui: &mut Ui, to: f64) {
-        for node in [self.selection, self.ink] {
-            let fade = ui.fade(160.0, node, None, Some(to));
-            ui.play(fade);
-        }
-    }
-
-    /// A small accent dot on a page's icon (unread news, friend requests).
+    /// A small dot on a page's row (unread news, friend requests).
     pub fn set_dot(&self, ui: &mut Ui, page: &str, show: bool) {
-        let dot = self.state.borrow().dots.iter().find(|(i, _)| *i == page).map(|d| d.1);
-        if let Some(dot) = dot {
-            ui.set_visible(dot, show);
+        if let Some(item) = self.items.iter().find(|i| i.id == page) {
+            ui.set_visible(item.dot, show);
         }
     }
 
-    pub fn set_account(&self, ui: &mut Ui, head: NodeId) {
-        ui.rebuild(self.avatar, &[head]);
+    pub fn set_account(&self, ui: &mut Ui, head: NodeId, name: &str, plan: &str) {
+        ui.rebuild(self.account.head, &[head]);
+        ui.set_text(self.account.name, name);
+        ui.set_text(self.account.plan, plan);
+        ui.set_shown(self.account.plan, !plan.is_empty());
+    }
+
+    // ---- the dock ----
+
+    fn show_dock(&self, ui: &mut Ui, on: bool) {
+        let dock = &self.dock;
+        if dock.shown.replace(on) == on {
+            return;
+        }
+        ui.set_mouse_transparent(dock.node, !on);
+        ui.set_disable(dock.button, !on);
+        if let Some(old) = dock.moving.take() {
+            ui.dispose_animation(old);
+        }
+        let (opacity, y) = if on { (1.0, 0.0) } else { (0.0, 16.0) };
+        if crate::app::app().tour {
+            ui.set_opacity(dock.node, opacity);
+            ui.set_translate_y(dock.node, y);
+            return;
+        }
+        let fade = ui.fade(250.0, dock.node, None, Some(opacity));
+        let slide = ui.translate(350.0, dock.node, (None, None), (None, Some(y)));
+        ui.set_interpolator(slide, EASE_OUT);
+        let both = ui.parallel(vec![fade, slide]);
+        dock.moving.set(Some(both));
+        ui.play(both);
+    }
+
+    /// The picked profile: its world, name and version.
+    pub fn set_dock_profile(&self, ui: &mut Ui, world: &World, name: &str) {
+        ui.set_image(self.dock.thumb, world::thumbnail(world, 40, 40, world::THUMB_FOCUS));
+        ui.set_text(self.dock.name, name);
+    }
+
+    /// The small line under the name (the version, or what a start is doing) and what the button does.
+    pub fn set_dock_state(&self, ui: &mut Ui, line: &str, mode: DockMode) {
+        ui.set_text(self.dock.line, line);
+        if self.dock.mode.replace(mode) == mode {
+            return;
+        }
+        let glyph = dock_glyph(ui, mode);
+        ui.set_graphic(self.dock.button, Some(glyph));
+        let tip = match mode {
+            DockMode::Play => "Play",
+            DockMode::Cancel => "Cancel",
+            DockMode::Stop => "Stop the game",
+        };
+        widgets::tooltip(ui, self.dock.button, tip);
     }
 }

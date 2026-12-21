@@ -406,10 +406,15 @@ fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 
 fn background_row(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
     let title = widgets::label(ui, "Background", &["t-strong"]);
-    let hint = widgets::label(ui, "Animated pixel art behind the whole launcher, or your own picture or GIF with Velo+", &["t-muted"]);
+    let hint = widgets::label(ui, "The pixel world behind Home, or your own picture or GIF with Velo+", &["t-muted"]);
     let boxed = ui.vbox(4.0, &[title, hint]);
     ui.set_padding(boxed, (4.0, 0.0, 8.0, 0.0));
-    let current = if !settings.backdrop_picked || settings.backdrop.is_empty() { velo_ui::glass::pixel_scenes::DEFAULT.to_string() } else { settings.backdrop.clone() };
+    let current = match crate::shell::world::picked(&settings.backdrop).filter(|_| settings.backdrop_picked) {
+        Some(world) => world.id,
+        None if settings.backdrop_picked && settings.backdrop == "custom" => "custom",
+        None => backdrop_picker::MATCH,
+    }
+    .to_string();
     let pick: Rc<dyn Fn(&mut Ui, &str)> = Rc::new(|ui, id| {
         let id = id.to_string();
         save(|s| {
@@ -489,14 +494,16 @@ fn appearance_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
     ui.add(appearance, background);
     let animate = toggle(ui, settings.animate_home_background, |ui, on| {
         save(|s| s.animate_home_background = on);
-        crate::app::app().shell().backdrop.set_animated(ui, on);
+        let shell = crate::app::app().shell();
+        shell.backdrop.set_animated(ui, on);
+        shell.world.set_animated(ui, on);
     });
     row(
         ui,
         appearance,
         "Animate the background",
-        Some("Twinkling stars, shooting stars, falling petals and snow"),
-        Some("Off shows a still picture and saves a little CPU. It always pauses while the launcher is minimized."),
+        Some("Stars, snow, sparks and glittering water, and layers that follow the mouse"),
+        Some("Off shows a still picture and saves a little CPU. It always pauses while you use another window."),
         &[animate],
     );
     appearance

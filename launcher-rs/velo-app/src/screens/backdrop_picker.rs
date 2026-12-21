@@ -1,14 +1,16 @@
-//! `ui/glass/BackdropPicker`: the pixel scenes (and Velo+'s own picture) as tiles, with the glass, blur and dim sliders.
+//! The background of Home as tiles: a world of its own for every profile, one world for all, or Velo+'s own picture.
 
 use crate::{res, widgets};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use velo_ui::glass::pixel_scenes;
 use velo_ui::prelude::*;
+use velo_ui::world::{self, World};
 
 const TW: usize = 160;
 const TH: usize = 100;
+/// The saved choice "every profile has its own world".
+pub const MATCH: &str = "auto";
 
 thread_local! {
     static THUMBS: RefCell<HashMap<&'static str, Image>> = RefCell::default();
@@ -28,37 +30,27 @@ pub struct Host {
     pub set_custom: Rc<dyn Fn(&mut Ui, f64, f64)>,
 }
 
-fn scene_thumb(ui: &mut Ui, id: &'static str) -> NodeId {
+fn world_thumb(ui: &mut Ui, world: &'static World) -> NodeId {
     let view = ui.image_view(None);
     ui.set_fit_width(view, TW as f64);
     ui.set_fit_height(view, TH as f64);
-    ui.set_smooth(view, true);
-    if let Some(cached) = THUMBS.with(|t| t.borrow().get(id).cloned()) {
+    ui.set_smooth(view, false);
+    if let Some(cached) = THUMBS.with(|t| t.borrow().get(world.id).cloned()) {
         ui.set_image(view, Some(cached));
         return view;
     }
-    let render = move || {
-        let scene = pixel_scenes::render(Some(id));
-        let mut out = vec![0u32; TW * TH];
-        // point sampling keeps the pixel-art look
-        for y in 0..TH {
-            for x in 0..TW {
-                out[y * TW + x] = scene.base[(y * pixel_scenes::H / TH) * pixel_scenes::W + x * pixel_scenes::W / TW];
-            }
-        }
-        out
-    };
-    let done = move |ui: &mut Ui, out: Vec<u32>| {
-        if let Some(image) = Image::from_argb(TW, TH, &out) {
-            THUMBS.with(|t| t.borrow_mut().insert(id, image.clone()));
+    let done = move |ui: &mut Ui, image: Option<Image>| {
+        if let Some(image) = image {
+            THUMBS.with(|t| t.borrow_mut().insert(world.id, image.clone()));
             if ui.exists(view) {
                 ui.set_image(view, Some(image));
             }
         }
     };
+    let render = move || world::thumbnail(world, TW as i32, TH as i32, world::THUMB_FOCUS);
     if crate::app::app().tour {
-        let out = render();
-        done(ui, out);
+        let image = render();
+        done(ui, image);
     } else {
         widgets::background(ui, render, done);
     }
@@ -121,9 +113,13 @@ fn slider_row(ui: &mut Ui, name: &str, low: &str, high: &str, value: f64, on_cha
 pub fn build(ui: &mut Ui, host: Host) -> NodeId {
     let host = Rc::new(host);
     let tiles = ui.flow(10.0, 10.0, &[]);
-    for info in pixel_scenes::ALL {
-        let art = scene_thumb(ui, info.id);
-        let t = tile(ui, &host, info.id, info.name, art);
+    let own = crate::app::app().current_profile().map_or(&world::ALL[0], |p| crate::shell::world::of_profile(crate::data::id_of(&p)));
+    let art = world_thumb(ui, own);
+    let matching = tile(ui, &host, MATCH, "Match profile", art);
+    ui.add(tiles, matching);
+    for world in &world::ALL {
+        let art = world_thumb(ui, world);
+        let t = tile(ui, &host, world.id, world.name, art);
         ui.add(tiles, t);
     }
     let glyph = icons::icon(ui, "image", 20.0, Rgba::web("#E4E4E8"));

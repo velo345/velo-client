@@ -50,6 +50,7 @@ pub mod ui_sounds;
 pub mod value;
 pub mod window_chrome;
 pub mod window_placement;
+pub mod world;
 pub mod wings3d;
 
 /// Skia, for `Canvas` painters and `Custom::paint`.

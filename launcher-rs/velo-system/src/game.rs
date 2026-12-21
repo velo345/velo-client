@@ -122,6 +122,10 @@ impl Listener for Timed<'_> {
     fn bytes(&self, done: u64, total: u64) {
         self.inner.bytes(done, total);
     }
+
+    fn cancelled(&self) -> bool {
+        self.inner.cancelled()
+    }
 }
 
 fn extra(flag: &str) -> Vec<String> {
@@ -135,11 +139,20 @@ const WINDOW_MARKERS: [&str; 6] =
 /// `LauncherApp.minimizeWhenGameWindowOpens` without the window: blocks until the game's window is about to be
 /// up (at most 150 s). True: still running - minimize the launcher now.
 pub fn wait_for_game_window(result: &LaunchResult) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(150);
-    let mut read = 0u64;
+    if !wait_for_line(result, &WINDOW_MARKERS, &mut 0, Duration::from_secs(150)) {
+        return false;
+    }
+    std::thread::sleep(Duration::from_millis(700)); // the window maps a moment after the line
+    result.process.is_alive()
+}
+
+/// Blocks until the running game logs one of `markers` (at most `limit`; false then, and when the game ended). `read` is
+/// how much of the log was looked at already.
+pub fn wait_for_line(result: &LaunchResult, markers: &[&str], read: &mut u64, limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
     while Instant::now() < deadline && result.process.is_alive() {
         let size = std::fs::metadata(&result.log_file).map_or(0, |m| m.len());
-        if size > read {
+        if size > *read {
             // a marker may be cut in two by the last look
             let from = read.saturating_sub(64);
             let chunk = (|| -> std::io::Result<Vec<u8>> {
@@ -149,15 +162,14 @@ pub fn wait_for_game_window(result: &LaunchResult) -> bool {
                 file.take((size - from).min(4 * 1024 * 1024)).read_to_end(&mut chunk)?;
                 Ok(chunk)
             })();
-            // an unreadable log: the launcher just stays open
+            // an unreadable log: nothing to wait for
             let Ok(chunk) = chunk else {
                 return false;
             };
-            read = size;
+            *read = from + chunk.len() as u64;
             let text = String::from_utf8_lossy(&chunk);
-            if WINDOW_MARKERS.iter().any(|m| text.contains(m)) {
-                std::thread::sleep(Duration::from_millis(700)); // the window maps a moment after the line
-                return result.process.is_alive();
+            if markers.iter().any(|m| text.contains(m)) {
+                return true;
             }
         }
         std::thread::sleep(Duration::from_millis(400));
@@ -193,6 +205,7 @@ impl Games {
                 crate::game_jars::fetch_for_play(&updater, self.server.as_ref(), &self.env.mods_dir(id), &version, listener)?;
             }
         }
+        launch::go_on(listener)?;
         self.instant_play.play_starting(); // no second, hidden game while this one is on its way
         let id = instance.id.as_deref().unwrap_or("");
         let result = match self.instant_play.adopt(instance, account, quick_play, ai_pending(id)) {
@@ -284,6 +297,7 @@ fn start(
         }
         write_ai_launch(env, instance, ai.resolved_port, ai.hidden);
     }
+    launch::go_on(listener)?;
     let process = GameProcess::adopt(launch::start(&command)?);
     // Windows: the game counts as the foreground job from its first millisecond
     let boosted = if parked {

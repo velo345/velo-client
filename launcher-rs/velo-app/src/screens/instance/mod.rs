@@ -51,10 +51,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui, instance: &Instance) {
     }
     let (page, header) = build(ui, instance, back);
     app.set_content(ui, page);
-    // the profile's row sits high up, in the top bar's line, on a slim banner of the Home scene
+    // the profile's row sits high up, in the top bar's line
     app.shell().top_bar.set_page(ui, Some(header));
-    ui.set_padding(app.content(), (24.0, 32.0, 22.0, 32.0));
-    app.shell().backdrop.set_plain_top(ui, 76.0);
 }
 
 /// The profile page with the Doctor open.
