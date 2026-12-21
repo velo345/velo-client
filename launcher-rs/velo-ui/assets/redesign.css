@@ -224,9 +224,9 @@
 .scroll-bar .thumb { -fx-background-color: -v-s3; }
 .scroll-bar .thumb:hover, .scroll-bar .thumb:pressed { -fx-background-color: -v-line2; }
 
-.v-quick { -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null; -fx-background-color: rgba(0,0,0,0.38); -fx-background-radius: 12; -fx-min-width: 44; -fx-min-height: 44; -fx-padding: 6; -fx-cursor: hand; }
-.v-quick:hover { -fx-background-color: rgba(0,0,0,0.55); }
-.v-quick.on { -fx-background-color: -v-red; }
+.v-quick { -fx-background-color: transparent; -fx-background-radius: 12; -fx-border-color: transparent; -fx-border-width: 2; -fx-border-radius: 12; -fx-effect: null; -fx-padding: 0; -fx-min-width: 48; -fx-min-height: 48; -fx-cursor: hand; }
+.v-quick:hover { -fx-background-color: rgba(255,255,255,0.18); }
+.v-quick.on { -fx-border-color: #ffffff; }
 
 /* ---- Home's play block (launch_bar.rs): every colour from the theme tokens, so Monochrome and custom themes read ---- */
 .v-home-name { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 34px; -fx-text-fill: #ffffff; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 12, 0.2, 0, 2); }
@@ -248,7 +248,7 @@
 .v-running { -fx-background-color: -v-s3; -fx-background-radius: 10; -fx-padding: 0 8 0 14; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; }
 .v-run-dot { -fx-background-color: -v-green; -fx-background-radius: 5; -fx-min-width: 10; -fx-min-height: 10; -fx-max-width: 10; -fx-max-height: 10; }
 .v-quick .vicon SVGPath { -fx-stroke: #ffffff; }
-.v-quick.on .vicon SVGPath { -fx-stroke: -v-on-red; }
+.v-quick.on .vicon SVGPath { -fx-stroke: #ffffff; }
 
 /* ---- Servers (screens/servers.rs): flat rows, ping coloured by value, every colour from the theme tokens ---- */
 .server-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; -fx-border-color: transparent; -fx-padding: 12 14 12 12; }
