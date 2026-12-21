@@ -33,3 +33,4 @@ Assets = file names in assets/ without extension (the builder embeds an asset if
 - Use your own output names in /tmp/redesign/NAME/ for shots.
 - Version pictures (assets/ver_*.webp, 16:9) are being redrawn as pixel art in versions/*.py. Names stay the same. Show them with image-rendering:pixelated.
 - Ping is coloured by value everywhere (number and signal bars): under 60 ms green #3fcf7f, 60 to 119 ms amber #f0b13c, 120 ms and up red #ff5a5f, offline grey. Flat colour, no glow.
+- Kit cleanup: active nav item is a quiet surface with a red icon, the dock is one slim row, toasts appear top centre (max 2), the global search icon hides when a page has its own search field.

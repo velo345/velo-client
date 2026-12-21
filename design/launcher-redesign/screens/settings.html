@@ -28,20 +28,20 @@
 /* look */
 #s-settings .hero{display:grid;grid-template-columns:528px 1fr;gap:18px;padding:4px 0 18px;border-bottom:1px solid var(--line)}
 #s-settings .ths{display:grid;grid-template-rows:repeat(5,1fr);gap:4px}
-#s-settings .th{display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:var(--r);font-weight:500;font-size:14px;background:var(--s1);transition:background .15s}#s-settings .th:hover{background:var(--s2)}#s-settings .th.on{background:var(--red);color:var(--on,#fff);font-weight:600}#s-settings .th svg{margin-left:auto;visibility:hidden}#s-settings .th.on svg{visibility:visible}
+#s-settings .th{display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:var(--r);font-weight:500;font-size:14px;background:var(--s1);transition:background .15s}#s-settings .th:hover{background:var(--s2)}#s-settings .th.on{background:var(--s3);font-weight:600}#s-settings .th svg{margin-left:auto;color:var(--red);visibility:hidden}#s-settings .th.on svg{visibility:visible}
 #s-settings .th span{display:flex;align-items:center;gap:4px;padding:0 6px;width:50px;height:30px;border-radius:min(var(--r),6px)}#s-settings .th span i{flex:1;height:16px;border-radius:min(var(--r),3px)}
 #s-settings .mini{position:relative;height:330px;border-radius:var(--r2);overflow:hidden;background:var(--ground);user-select:none}
 #s-settings .ms{position:absolute;left:0;top:0;bottom:0;width:108px;background:var(--side);padding:12px 8px;font-size:11px;font-weight:500;color:var(--mute);z-index:2}
 #s-settings .ml{display:flex;align-items:center;gap:6px;height:18px;padding:0 7px;margin-bottom:12px;font:800 13px var(--fd);color:var(--text)}#s-settings .ml img{width:16px}
 #s-settings .mn{position:relative}#s-settings .mn div{position:relative;height:25px;line-height:25px;padding:0 8px;transition:color .2s}#s-settings .mn div.on{color:var(--on,#fff)}
-#s-settings .mn i{position:absolute;left:0;right:0;top:0;height:25px;border-radius:var(--r);background:var(--red);transition:transform .4s var(--ease)}
+#s-settings .mn i{position:absolute;left:0;right:0;top:0;height:25px;border-radius:var(--r);background:var(--s2);transition:transform .4s var(--ease)}
 #s-settings .ma{position:absolute;left:8px;right:8px;bottom:11px;display:flex;align-items:center;gap:7px;padding:0 5px;color:var(--text)}#s-settings .ma img{width:18px;height:18px;border-radius:min(var(--r),5px)}
 #s-settings .mw{position:absolute;left:108px;right:0;top:0;bottom:0}#s-settings .mw canvas{position:absolute;inset:0;width:100%;height:100%}
 #s-settings .mp{position:absolute;left:118px;top:76px;width:110px;height:160px}#s-settings .mf{position:absolute;left:138px;top:220px;width:70px;height:5px;background:#0008}
 #s-settings .mt{position:absolute;left:16px;bottom:15px;width:146px}#s-settings .mt b{display:block;font:800 21px/1.1 var(--fd);margin-bottom:9px;color:#fff}
 #s-settings .mb{height:32px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--r);background:var(--red);color:var(--on,#fff);font:800 12px var(--fd)}#s-settings .mb svg{width:9px;height:9px;fill:currentColor}
 #s-settings .mr{position:absolute;right:12px;top:36px;width:138px;background:var(--s1);border-radius:var(--r2);padding:10px;font-size:10.5px}#s-settings .mr>b{display:block;font-weight:600;font-size:11px;margin-bottom:5px}
-#s-settings .mr div{display:flex;align-items:center;gap:6px;height:28px}#s-settings .mr img{width:17px;height:17px;border-radius:min(var(--r),4px)}#s-settings .mr em{margin-left:auto;font-style:normal;font-weight:600;font-size:9.5px;line-height:18px;padding:0 6px;border-radius:min(var(--r),9px);background:var(--s3)}#s-settings .mr div:nth-child(2) em{background:var(--red);color:var(--on,#fff)}
+#s-settings .mr div{display:flex;align-items:center;gap:6px;height:28px}#s-settings .mr img{width:17px;height:17px;border-radius:min(var(--r),4px)}#s-settings .mr em{margin-left:auto;font-style:normal;font-weight:600;font-size:9.5px;line-height:18px;padding:0 6px;border-radius:min(var(--r),9px);background:var(--s3)}#s-settings .mr div:nth-child(2) em{color:var(--text)}
 #s-settings .mc{position:absolute;right:12px;top:11px;display:flex;gap:9px;color:#fff}#s-settings .mc svg{width:11px;height:11px}
 #s-settings .sws{display:flex;gap:12px;align-items:center}#s-settings .sws button,#s-settings .own{width:26px;height:26px;border-radius:min(var(--r),13px);display:grid;place-items:center;transition:transform .15s var(--ease)}#s-settings .sws button:hover{transform:scale(1.12)}#s-settings .sws .on{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--text)}
 #s-settings .own{position:relative;background:var(--s2);color:var(--mute)}#s-settings .own:hover{color:var(--text)}#s-settings .own svg{width:14px;height:14px}#s-settings .own input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}#s-settings .own:focus-within{outline:2px solid var(--text);outline-offset:2px}
@@ -54,7 +54,7 @@
 #s-settings .none{padding:120px 0;text-align:center}#s-settings .none h2{margin-bottom:14px;font-size:20px}
 /* the look applies to the whole launcher */
 html.velo-accent .btn.p:hover,html.velo-accent .play:not(.run):hover{background:var(--hot)}
-html.velo-ink .btn.p,html.velo-ink .play:not(.run),html.velo-ink #nav button.on,html.velo-ink #nav .on b{color:#15171c}html.velo-ink .play:not(.run) svg{fill:#15171c}html.velo-ink .tg.on:after{background:#15171c}
+html.velo-ink .btn.p,html.velo-ink .play:not(.run){color:#15171c}html.velo-ink .play:not(.run):not(#dock .play) svg{fill:#15171c}html.velo-ink .tg.on:after{background:#15171c}
 html.velo-calm .vp *{animation-play-state:paused!important}html.velo-still *{transition:none!important;animation-play-state:paused!important}
 html.velo-wipe::view-transition{pointer-events:none}html.velo-wipe::view-transition-old(root),html.velo-wipe::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .settings-ck{display:flex;align-items:center;gap:12px;height:50px;border-bottom:1px solid var(--line)}.settings-ck:last-child{border:0}.settings-ck b{font-weight:500;font-size:14px}.settings-ck .st{width:18px;height:18px;display:grid;place-items:center}.settings-ck .st u{width:8px;height:2px;background:var(--dim)}.settings-ck .res{margin-left:auto;color:var(--mute)}
