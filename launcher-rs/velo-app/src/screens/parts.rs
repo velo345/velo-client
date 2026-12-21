@@ -79,8 +79,16 @@ pub fn button(ui: &mut Ui, text: &str, kind: Kind, action: impl Fn(&mut Ui) + 's
         ui.add_class(b, class);
     }
     ui.set_min_width(b, USE_PREF_SIZE);
+    fixed_height(ui, b, 36.0);
     ui.on_action(b, move |ui, _| action(ui));
     b
+}
+
+/// The height is pinned on the node as well as in the CSS, so no state or graphic can change it.
+fn fixed_height(ui: &mut Ui, b: NodeId, h: f64) {
+    ui.set_min_height(b, h);
+    ui.set_pref_height(b, h);
+    ui.set_max_height(b, h);
 }
 
 pub fn button_icon(ui: &mut Ui, icon: &str, text: &str, kind: Kind, action: impl Fn(&mut Ui) + 'static) -> NodeId {
@@ -94,6 +102,7 @@ pub fn button_icon(ui: &mut Ui, icon: &str, text: &str, kind: Kind, action: impl
 pub fn button_small(ui: &mut Ui, text: &str, kind: Kind, action: impl Fn(&mut Ui) + 'static) -> NodeId {
     let b = button(ui, text, kind, action);
     ui.add_class(b, "v-btn-small");
+    fixed_height(ui, b, 30.0);
     b
 }
 
