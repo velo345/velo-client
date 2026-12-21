@@ -3,6 +3,8 @@
 //! friend's server in one click, and hide your own status. The party sits next to it.
 
 use super::{party, report_dialog};
+#[path = "friends_stage.rs"]
+mod stage;
 use crate::app::{app, App};
 use crate::screens::kit;
 use crate::widgets;
@@ -226,7 +228,8 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
 
     let list = build_left(ui, root, &state);
     ui.set_vgrow(list, Priority::Always);
-    let wrapper = ui.vbox(16.0, &[title_row, list]);
+    let stage = stage::build(ui);
+    let wrapper = ui.vbox(16.0, &[stage, title_row, list]);
     ui.set_min_width(wrapper, 0.0);
     view.borrow_mut().current_wrapper = Some(wrapper);
     let chat = {

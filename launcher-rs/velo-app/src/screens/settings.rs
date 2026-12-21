@@ -3,6 +3,8 @@
 
 use super::backdrop_picker;
 use super::parts;
+#[path = "settings_toc.rs"]
+mod toc;
 use super::spinner::Spinner;
 use crate::app::App;
 use crate::{data, widgets};
@@ -124,10 +126,12 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_hbar_policy(column_scroll, ScrollPolicy::Never);
     ui.set_vgrow(column_scroll, Priority::Always);
     ui.set_pref_width(search_box, 300.0);
-    let page = ui.vbox(18.0, &[column_scroll]);
+    let toc_bar = toc::bar(ui, column_scroll, &cards);
+    let page = ui.vbox(10.0, &[toc_bar, column_scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
-    parts::page_tools(ui, &[search_box]);
+    let reset = toc::reset_all_button(ui);
+    parts::page_tools(ui, &[search_box, reset]);
     app.shell().top_bar.set_own_search(ui, true);
     app.set_active_page(ui, "settings");
 }
