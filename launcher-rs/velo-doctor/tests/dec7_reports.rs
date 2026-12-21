@@ -247,3 +247,46 @@ java.lang.RuntimeException: Non-unique Mixin config name waveycapes.mixins.json 
     let d = after_crash(&ctx, &instance, None, Some(&swapped), 1).unwrap();
     assert_eq!(labels(&d, "mixin-config-clash:nevaware:waveycapes"), ["Turn NevaWare off", "Turn Wavey Capes off"]);
 }
+
+fn jar_with_classes(path: &Path, id: &str, name: &str, classes: &[&str]) {
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+    zip.write_all(json!({"schemaVersion": 1, "id": id, "name": name, "version": "1.0.0"}).to_string().as_bytes()).unwrap();
+    for class in classes {
+        zip.start_file(*class, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"x").unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+/// Report 6c6957c957a7: Better Block Entities calls a Sodium method 0.9.4 doesn't have. The crash report's "Mixins in
+/// Stacktrace" list starts with Velo's Sodium mixins, and Doctor said "Velo Client crashed" with nothing to do.
+#[test]
+fn the_mixin_listing_of_a_crash_report_blames_nobody() {
+    let (ctx, instance) = setup("bbe-listing", "26.2", &[]);
+    let dir = ctx.env.mods_dir("p");
+    jar_with_classes(&dir.join("bbe.jar"), "betterblockentities", "BBE", &["betterblockentities/client/chunk/util/QuadTransform.class"]);
+    jar_with_classes(&dir.join("sodium.jar"), "sodium", "Sodium", &["net/caffeinemc/mods/sodium/client/X.class"]);
+    jar_with_classes(&dir.join("velo.jar"), "velo-client", "Velo Client", &["net/veloclient/velo/client/X.class"]);
+    let crash = "---- Minecraft Crash Report ----\nDescription: Render Frame\n\n\
+java.lang.RuntimeException: Exception thrown while executing job\n\
+\tat knot//net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkJobResult.unwrap(ChunkJobResult.java:38)\n\
+\tat knot//net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer.wrapMethod$fha000$velo-client$velo$terrainWindow(SodiumWorldRenderer.java:2108)\n\
+\tat knot//net.minecraft.client.Minecraft.run(Minecraft.java:959)\n\
+Caused by: java.lang.NoSuchMethodError: 'float net.caffeinemc.mods.sodium.client.render.model.MutableQuadViewImpl.getTexU(int)'\n\
+\tat knot//betterblockentities.client.chunk.util.QuadTransform.remapSprite(QuadTransform.java:171)\n\
+\tat knot//net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderer.renderModel(BlockRenderer.java:96)\n\
+\n\
+-- Head --\n\
+Stacktrace:\n\
+\tat knot//net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkJobResult.unwrap(ChunkJobResult.java:38)\n\
+Mixins in Stacktrace:\n\
+\tnet.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager:\n\
+\t\tnet.veloclient.velo.client.mixin.TurboSodiumTreeSweepMixin (velo-client.client.optional.mixins.json)\n\
+\t\tbetterblockentities.mixin.sodium.render.RenderSectionManagerMixin (betterblockentities-common.mixins.json)\n\
+\n\
+-- Uptime --\n";
+    let d = after_crash(&ctx, &instance, Some(crash), None, 255).unwrap();
+    assert!(d.issues.iter().all(|i| i.id != "culprit-velo"), "{:?}", d.issues.iter().map(|i| &i.id).collect::<Vec<_>>());
+    assert_eq!(labels(&d, "culprit:betterblockentities"), ["Update BBE", "Turn BBE off"]);
+}

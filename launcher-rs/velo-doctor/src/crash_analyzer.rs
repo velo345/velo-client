@@ -289,7 +289,10 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     }
 
     // Who's to blame: a failing mixin names its mod outright; otherwise the first mod frame on the stack.
-    let mut culprit: Option<Arc<ModInfo>> = re!(MIXIN_CONFIG).captures_iter(&trace).find_map(|c| mixin_owner(snapshot, group(&c, 1)));
+    // The crash report's "Mixins in Stacktrace" list names every mixin applied to a class on the stack, not a failing
+    // one: with Velo's Sodium mixins listed first, Better Block Entities' own NoSuchMethodError blamed Velo (6c6957c957a7).
+    let failing = without_mixin_listing(&trace);
+    let mut culprit: Option<Arc<ModInfo>> = re!(MIXIN_CONFIG).captures_iter(&failing).find_map(|c| mixin_owner(snapshot, group(&c, 1)));
     // "Could not execute entrypoint stage 'main' due to errors, provided by 'voicechat'" names the mod outright.
     if culprit.is_none() {
         culprit = re!(ENTRYPOINT).captures_iter(&trace).find_map(|c| snapshot.enabled_by_id(group(&c, 1)).cloned());
@@ -426,6 +429,25 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
 }
 
 /// A 26.x game crashing on an intermediary class name - the mod is for an older version.
+/// The text without the crash report's "Mixins in Stacktrace:" blocks (the indented lines below the heading).
+fn without_mixin_listing(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut skipping = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("Mixins in Stacktrace:") {
+            skipping = true;
+            continue;
+        }
+        if skipping && (line.starts_with('\t') || line.starts_with(' ')) && !line.trim_start().starts_with("at ") {
+            continue;
+        }
+        skipping = false;
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
 /// Two mods with the same mixin config: keep one. The mod the config is named after is the original, so turning the
 /// other one off comes first.
 fn mixin_config_clash(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) {
