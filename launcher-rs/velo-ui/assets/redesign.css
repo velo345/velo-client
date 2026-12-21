@@ -445,3 +445,6 @@
 .v-ib:focused:pressed, .v-ib:focused:armed { -fx-background-color: -v-s3; }
 .v-btn.v-btn-small, .v-btn.v-btn-small:focused { -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; -fx-padding: 0 11 0 11; }
 .v-search, .v-search-focused { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
+
+.v-coins-bare { -fx-padding: 0 8 0 8; -fx-graphic-text-gap: 0; }
+.v-bar-right { -fx-spacing: 2; }

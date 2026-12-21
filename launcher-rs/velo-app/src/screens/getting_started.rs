@@ -46,7 +46,11 @@ pub fn show(ui: &mut Ui) {
         ui.on_mouse_clicked(row, move |ui, _| crate::app::app().navigate(ui, &page));
         ui.add(list, row);
     }
-    let card = ui.vbox(6.0, &[head, list]);
+    let tour = ui.button("Show me around (1 min)");
+    ui.add_class(tour, "v-btn");
+    ui.set_max_width(tour, f64::MAX);
+    ui.on_action(tour, |ui, _| crate::screens::launcher_tour::start(&crate::app::app(), ui, 0));
+    let card = ui.vbox(6.0, &[head, list, tour]);
     ui.add_class(card, "card");
     ui.set_padding(card, (12.0, 12.0, 10.0, 14.0));
     ui.set_max_size(card, 290.0, USE_PREF_SIZE);

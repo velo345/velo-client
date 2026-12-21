@@ -75,25 +75,9 @@ thread_local! {
 }
 
 /// The launcher tour after the setup guide: on Home, once Home has settled and nothing (import, a dialog) is on top.
-pub fn maybe_start_pending_tour(ui: &mut Ui) {
-    if !tour_pending_marker().exists() || crate::screens::launcher_tour::done() {
-        return;
-    }
-    if let Some(old) = PENDING_TOUR.with(Cell::take) {
-        ui.stop_animation(old);
-    }
-    let pause = widgets::later(ui, 1100.0, |ui| {
-        PENDING_TOUR.with(|p| p.set(None));
-        let app = crate::app::app();
-        // still busy (setup / import / a dialog): the next Home visit tries again
-        if app.active_page() != "home" || ui.children(app.shell().layers).len() > 2 {
-            return;
-        }
-        // shows again next time if this fails - harmless
-        let _ = std::fs::remove_file(tour_pending_marker());
-        crate::screens::launcher_tour::start(&app, ui, 0);
-    });
-    PENDING_TOUR.with(|p| p.set(Some(pause)));
+pub fn maybe_start_pending_tour(_ui: &mut Ui) {
+    // the tour is opt-in now (a row in the "Getting started" card, and Settings): never started on its own
+    let _ = std::fs::remove_file(tour_pending_marker());
 }
 
 fn open(ui: &mut Ui, view: &Rc<View>) {

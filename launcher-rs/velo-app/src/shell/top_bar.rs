@@ -107,11 +107,12 @@ impl TopBar {
         ui.set_max_size(bell_box, USE_PREF_SIZE, USE_PREF_SIZE);
 
         // everything on the right sits on one plate over a bright world
-        let right = ui.hbox(4.0, &[find, coins, bell_box]);
+        let right = ui.hbox(2.0, &[find, coins, bell_box]);
+        ui.set_padding(right, (3.0, 4.0, 3.0, 4.0));
         ui.set_alignment(right, Pos::Center);
         ui.set_min_width(right, USE_PREF_SIZE);
         ui.add_class(right, "v-bar-right");
-        ui.set_max_height(right, 38.0);
+        ui.set_max_height(right, 40.0);
         ui.add_all(node, &[title, page_slot, tools, promo_slot, space, search_box, right]);
         let bar = TopBar {
             node,
@@ -135,7 +136,7 @@ impl TopBar {
 
     /// The window buttons go to the end of the right group.
     pub fn add_window_buttons(&self, ui: &mut Ui, controls: NodeId) {
-        ui.set_margin(controls, (0.0, 0.0, 0.0, 4.0));
+        ui.set_margin(controls, (0.0, 0.0, 0.0, 2.0));
         ui.add(self.right, controls);
     }
 
@@ -151,8 +152,9 @@ impl TopBar {
 
     /// `balance < 0`: not signed in / wallet unknown.
     pub fn set_coins(&self, ui: &mut Ui, balance: i32) {
-        let text = if balance >= 0 { grouped(balance) } else { "–".into() };
+        let text = if balance >= 0 { grouped(balance) } else { String::new() };
         ui.set_text(self.coins, &text);
+        ui.toggle_class(self.coins, "v-coins-bare", balance < 0);
     }
 
     pub fn set_notification_dot(&self, ui: &mut Ui, show: bool) {
