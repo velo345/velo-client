@@ -5,7 +5,6 @@ use crate::widgets;
 use std::sync::Arc;
 use velo_net::social::launcher_social::Friend;
 use velo_system::running::{self, RunningInstance};
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 use velo_ui::render_gate;
 
@@ -19,10 +18,9 @@ pub fn card(ui: &mut Ui, title: &str, note: Option<NodeId>) -> NodeId {
         ui.add(top, note);
     }
     ui.set_padding(top, (0.0, 2.0, 0.0, 2.0));
-    let card = ui.vbox(10.0, &[top]);
+    let card = ui.vbox(12.0, &[top]);
     ui.add_class(card, "home-card");
-    ui.set_padding(card, 14.0);
-    glass::install(ui, card, 22.0);
+    ui.set_padding(card, 16.0);
     card
 }
 

@@ -6,7 +6,6 @@ use crate::widgets;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 
 const KEEP: usize = 40;
@@ -105,11 +104,10 @@ pub fn create(ui: &mut Ui) -> NodeId {
 
     let card = ui.vbox(8.0, &[top, scroll, input_row]);
     ui.set_padding(card, 16.0);
-    ui.add_classes(card, &["glass-panel", "party-chat"]);
+    ui.add_classes(card, &["home-card", "party-chat"]);
     ui.set_min_height(card, 150.0);
     ui.set_max_height(card, 270.0);
     ui.set_vgrow(card, Priority::Always);
-    glass::install(ui, card, 24.0);
 
     let state = Rc::new(RefCell::new(State { count: None, party: String::new() }));
     let nodes = Nodes { card, lines, title };

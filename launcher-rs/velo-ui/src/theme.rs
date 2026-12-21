@@ -126,7 +126,7 @@ pub fn apply_radii(ui: &mut Ui, radius: i32) {
     if radius == radii::STOCK || radius <= 0 {
         ui.remove_stylesheet(CORNERS);
     } else {
-        let both = format!("{}\n{}", crate::ui::LAUNCHER_CSS, crate::ui::REDESIGN_CSS);
+        let both = format!("{}\n{}\n{}", crate::ui::LAUNCHER_CSS, crate::ui::REDESIGN_CSS, crate::ui::DESIGN_CSS);
         let css = radii::scaled(&both, radius as f64 / radii::STOCK as f64);
         ui.add_stylesheet(CORNERS, &css);
     }

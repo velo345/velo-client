@@ -17,6 +17,8 @@ use crate::style::{self, Computed};
 pub const LAUNCHER_CSS: &str = include_str!("../../../launcher/src/main/resources/net/veloclient/launcher/launcher.css");
 /// The 2026 look on top of it: tokens (`-v-*`), the parts (`.v-*`) and flat surfaces for the older pages.
 pub const REDESIGN_CSS: &str = include_str!("../assets/redesign.css");
+/// The design pass: spacing, radii and Home, loaded after `redesign.css` so it wins.
+pub const DESIGN_CSS: &str = include_str!("../assets/design.css");
 /// JavaFX's default theme (from javafx-controls 21): the user-agent stylesheet.
 const MODENA_CSS: &str = include_str!("../assets/modena.css");
 
@@ -199,6 +201,7 @@ impl Ui {
         let mut ui = Ui::bare();
         ui.add_stylesheet("launcher.css", LAUNCHER_CSS);
         ui.add_stylesheet("redesign.css", REDESIGN_CSS);
+        ui.add_stylesheet("design.css", DESIGN_CSS);
         ui
     }
 

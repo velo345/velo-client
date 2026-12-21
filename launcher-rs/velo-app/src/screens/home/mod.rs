@@ -128,7 +128,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     // no version line under the dock; the dock sits a little up (the player's box ends above it: `clear_of_dock`)
     ui.set_shown(footer, false);
     let play_column = ui.vbox(10.0, &[play_card, footer]);
-    ui.set_alignment(play_column, Pos::TopCenter);
+    ui.set_alignment(play_column, Pos::TopLeft);
+    ui.set_padding(play_column, (0.0, 0.0, 0.0, 12.0));
     ui.set_translate_y(play_column, -DOCK_LIFT);
 
     let center = ui.vbox(0.0, &[top_row, lobby, play_column]);
@@ -174,6 +175,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
 
     let layout = ui.hbox(24.0, &[center, right_scroll]);
     ui.set_hgrow(center, Priority::Always);
+    ui.set_margin(right_scroll, (0.0, 16.0, 0.0, 0.0));
     // the player and the Play dock sit in the middle of the WHOLE window, not of what is left beside the column
     let centre = move |ui: &mut Ui| {
         if !ui.exists(hero) || ui.window_of(hero).is_none() || ui.window_of(lobby).is_none() {
