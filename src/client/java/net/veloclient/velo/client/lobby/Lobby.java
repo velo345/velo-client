@@ -41,9 +41,11 @@ public final class Lobby {
 	public static boolean supported() {
 		//? if >=26.1 {
 		/*return !broken;
-		*///?} else {
-		return false;
-		//?}
+		*///?} else if <26 {
+		return SoftLobby.supported();
+		//?} else {
+		/*return false;
+		*///?}
 	}
 
 	/** 0 off (the normal background), 1 clear, 2 dusk, 3 misty. Remembered. */
@@ -73,9 +75,11 @@ public final class Lobby {
 			return false;
 		}
 		return view != null && shownKey != null;
-		*///?} else {
-		return false;
-		//?}
+		*///?} else if <26 {
+		return SoftLobby.ready();
+		//?} else {
+		/*return false;
+		*///?}
 	}
 
 	/** Starts loading the chosen scene (off-thread). Call every frame the lobby may be drawn; calling again is free. */
@@ -106,7 +110,9 @@ public final class Lobby {
 		} catch (RuntimeException | LinkageError e) {
 			fail(e);
 		}
-		*///?}
+		*///?} else if <26 {
+		SoftLobby.open();
+		//?}
 	}
 
 	/** Draws the scene over the whole screen, before anything else. False (nothing drawn) while not {@link #ready}. */
@@ -132,9 +138,11 @@ public final class Lobby {
 			fail(e);
 			return false;
 		}
-		*///?} else {
-		return false;
-		//?}
+		*///?} else if <26 {
+		return SoftLobby.draw(context, width, height, focusTarget);
+		//?} else {
+		/*return false;
+		*///?}
 	}
 
 	/** Once per game tick: remembers good spots while you play, and frees the picture when a world opens. */
@@ -145,7 +153,9 @@ public final class Lobby {
 		if (client.level != null && view != null) {
 			dispose();
 		}
-		*///?}
+		*///?} else if <26 {
+		SoftLobby.tick();
+		//?}
 	}
 
 	public static void pose(Pose pose) {
@@ -185,9 +195,11 @@ public final class Lobby {
 	public static String sceneName() {
 		//? if >=26.1 {
 		/*return view == null ? "" : view.name;
-		*///?} else {
-		return "";
-		//?}
+		*///?} else if <26 {
+		return SoftLobby.sceneName();
+		//?} else {
+		/*return "";
+		*///?}
 	}
 
 	/** Every stored place, newest first. */
@@ -220,7 +232,9 @@ public final class Lobby {
 			view = null;
 		}
 		shownKey = null;
-		*///?}
+		*///?} else if <26 {
+		SoftLobby.dispose();
+		//?}
 	}
 
 	//? if >=26.1 {
