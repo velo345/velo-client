@@ -145,7 +145,7 @@ pub fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 
 fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
     let owner = flag(feed, "owner");
-    let title = widgets::label(ui, "News", &["page-title"]);
+    let title = widgets::page_heading(ui, "News", "news");
     let sub = widgets::label(ui, "What's new in Velo Client - and your say in what comes next.", &["page-subtitle"]);
     let titles = ui.vbox(2.0, &[title, sub]);
     ui.set_min_width(titles, 0.0);

@@ -444,10 +444,10 @@ impl LaunchBar {
             return;
         }
         let area = self.area;
-        let width = Target::Double(Rc::new(move |ui: &mut Ui, w: f64| set_width(ui, area, w)), Rc::new(move |ui: &Ui| ui.width(area)));
+        let width = velo_ui::anim::Target::Double(Rc::new(move |ui: &mut Ui, w: f64| set_width(ui, area, w)), Rc::new(move |ui: &Ui| ui.width(area)));
         let grow = ui.timeline(vec![KeyFrame::new(
             360.0,
-            vec![KeyValue::eased(width, mode.width(), EASE_OUT), KeyValue::eased(Target::Opacity(self.quick), quick, EASE_OUT)],
+            vec![KeyValue::eased(width, mode.width(), EASE_OUT), KeyValue::eased(velo_ui::anim::Target::Opacity(self.quick), quick, EASE_OUT)],
         )]);
         self.state.borrow_mut().grow = Some(grow);
         ui.play(grow);
@@ -519,6 +519,17 @@ impl LaunchBar {
 
     pub fn play_button(&self) -> NodeId {
         self.play
+    }
+
+    /// The progress of a start (shown while one runs).
+    pub fn preparing_node(&self) -> NodeId {
+        self.busy
+    }
+
+    /// Home's play card: the block with the launch chips under it.
+    pub fn home_card(&self, ui: &mut Ui, below: NodeId) -> NodeId {
+        let block = self.block(ui);
+        ui.vbox(10.0, &[block, below])
     }
 
     pub fn progress(&self) -> NodeId {

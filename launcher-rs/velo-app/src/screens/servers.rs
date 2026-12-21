@@ -25,7 +25,7 @@ fn name_of(s: &SavedServer) -> String {
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
     app.set_active_page(ui, "servers");
-    let title = widgets::label(ui, "Servers", &["page-title"]);
+    let title = widgets::page_heading(ui, "Servers", "server");
     let servers = data::servers(&app.env);
     let sub = format!("{}{} with live status", servers.len(), if servers.len() == 1 { " saved server" } else { " saved servers" });
     let heading = ui.vbox(2.0, &[title]);

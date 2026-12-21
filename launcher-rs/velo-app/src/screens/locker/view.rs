@@ -329,7 +329,7 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
         slide_in(ui, panel, slide);
     }
     // left = title, the big preview and the loadouts under it; right = the kinds, then the catalog
-    let title = widgets::label(ui, "Locker", &["page-title"]);
+    let title = widgets::page_heading(ui, "Locker", "hanger");
     ui.set_vgrow(stage, Priority::Always);
     ui.set_hgrow(stage, Priority::Never);
     ui.set_min_height(stage, 220.0);

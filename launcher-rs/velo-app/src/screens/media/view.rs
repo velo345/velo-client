@@ -66,7 +66,7 @@ pub fn build(ui: &mut Ui) -> NodeId {
         }
     });
 
-    let title = widgets::label(ui, "Clips & Screenshots", &["page-title"]);
+    let title = widgets::page_heading(ui, "Clips & Screenshots", "clip");
     let group = ui.toggle_group();
     let clips_tab = ui.toggle_button("Clips");
     let screenshots_tab = ui.toggle_button("Screenshots");

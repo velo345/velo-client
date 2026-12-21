@@ -128,7 +128,7 @@ pub fn accent(wing_id: &str) -> String {
 
 fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let current = page();
-    let heading = widgets::label(ui, "Store", &["page-title"]);
+    let heading = widgets::page_heading(ui, "Store", "bag");
     ui.set_padding(heading, (0.0, 14.0, 0.0, 0.0));
     let tabs = ui.hbox(0.0, &[]);
     ui.set_alignment(tabs, Pos::CenterLeft);

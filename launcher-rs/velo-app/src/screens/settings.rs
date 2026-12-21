@@ -65,7 +65,7 @@ fn toggle(ui: &mut Ui, on: bool, change: impl Fn(&mut Ui, bool) + 'static) -> No
 
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
-    let heading = widgets::label(ui, "Settings", &["page-title"]);
+    let heading = widgets::page_heading(ui, "Settings", "gear");
     let settings = data::settings(&app.env);
 
     let updates = updates_card(app, ui, &settings);

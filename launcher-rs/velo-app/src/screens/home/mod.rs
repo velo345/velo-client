@@ -134,6 +134,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_min_width(center, 0.0);
 
     let right = ui.vbox(12.0, &[]);
+    #[cfg(target_os = "linux")]
+    { let song = music(ui); ui.add(right, song); }
     ui.set_min_width(right, 300.0);
     ui.set_pref_width(right, 300.0);
     ui.set_max_width(right, 300.0);
@@ -377,7 +379,7 @@ fn fade_in(ui: &mut Ui, node: NodeId, ms: f64) {
 }
 
 /// `RunningHost.show`: `GameWindow.focus`, and the game's log page when nothing could bring the window up.
-fn show_running_window(ui: &mut Ui, running: std::sync::Arc<RunningInstance>) {
+pub fn show_running_window(ui: &mut Ui, running: std::sync::Arc<RunningInstance>) {
     let process = running.process.clone();
     widgets::background(ui, move || crate::shell::game_window::focus(&process), move |ui, ok| {
         if !ok {
@@ -566,3 +568,78 @@ fn chip(ui: &mut Ui, address: &str, name: &str, chosen: &str, pick: Rc<dyn Fn(&m
     ui.on_action(b, move |ui, _| pick(ui, &address));
     b
 }
+
+#[cfg(target_os = "linux")]
+fn music(ui: &mut Ui) -> NodeId {
+    let line = widgets::label(ui, "", &["home-chip"]);
+    ui.set_max_width(line, 290.0);
+    ui.set_shown(line, false);
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let pending = std::cell::Cell::new(false);
+    let poll = move |ui: &mut Ui| {
+        if !ui.exists(line) || ui.window_of(line).is_none() { return; }
+        if let Ok(song) = rx.try_recv() {
+            pending.set(false);
+            ui.set_text(line, &song);
+            ui.set_shown(line, !song.is_empty());
+        }
+        if pending.replace(true) { return; }
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let song = std::process::Command::new("playerctl")
+                .args(["--all-players", "metadata", "--format", "{{status}}|{{title}}|{{artist}}"])
+                .output().ok().and_then(|out| {
+                    String::from_utf8_lossy(&out.stdout).lines().find_map(|s| {
+                        let (title, artist) = s.strip_prefix("Playing|")?.split_once('|')?;
+                        if title.trim().is_empty() { return None; }
+                        Some(if artist.is_empty() { format!("♫  {title}") } else { format!("♫  {title}  ·  {artist}") })
+                    })
+                }).unwrap_or_default();
+            let _ = tx.send(song);
+        });
+    };
+    let timer = ui.timeline(vec![KeyFrame::new(2000.0, vec![]).with_action(poll)]);
+    ui.set_cycle_count(timer, INDEFINITE);
+    render_gate::gate(ui, timer);
+    ui.listen(line, Prop::Scene, move |ui, n| {
+        if ui.window_of(n).is_some() { ui.play(timer); } else { ui.stop_animation(timer); }
+    });
+    line
+}
+
+/// The icons of the last profiles beside Play, and "+" for a new one.
+pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
+    let picked = app.home_profile_index();
+    let mut out = Vec::new();
+    for (index, target) in data::ordered_launch_targets(&app.env).iter().take(5).enumerate() {
+        let b = ui.button("");
+        let icon = crate::search::sidebar_icon(ui, Some(&target.instance), target.server_address.as_deref(), 28.0);
+        ui.set_graphic(b, Some(icon));
+        ui.add_class(b, "v-quick");
+        ui.toggle_class(b, "on", index == picked);
+        widgets::tooltip(ui, b, data::name_of(&target.instance));
+        let a = app.clone();
+        ui.on_action(b, move |ui, _| a.select_target(ui, index));
+        out.push(b);
+    }
+    let add = ui.button("");
+    let plus = icons::icon(ui, "plus", 20.0, Rgba::WHITE);
+    ui.set_graphic(add, Some(plus));
+    ui.add_class(add, "v-quick");
+    widgets::tooltip(ui, add, "New profile");
+    ui.on_action(add, |ui, _| crate::app::app().navigate(ui, "library"));
+    out.push(add);
+    out
+}
+
+/// "Played 5 Mar 2026, 14:07" / "Never played".
+pub fn played(at: i64) -> String {
+    use chrono::TimeZone;
+    match chrono::Local.timestamp_millis_opt(at).single().filter(|_| at > 0) {
+        Some(t) => format!("Played {}", t.format("%-d %b %Y, %H:%M")),
+        None => "Never played".into(),
+    }
+}
+
+/// A start is under way (or over): the page beside the Play bar keeps still. Nothing to change on Home itself yet.
+pub fn launching(_ui: &mut Ui, _busy: bool) {}

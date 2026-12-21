@@ -209,7 +209,7 @@ impl NavRail {
         ui.set_min_width(node, WIDTH);
         ui.set_pref_width(node, WIDTH);
         ui.set_max_width(node, WIDTH);
-        let rail = Rc::new(NavRail { node, pill, items, dock, account, active: RefCell::default(), glide: Cell::new(None) });
+        let rail = Rc::new(NavRail { node, nav, pill, items, dock, account, active: RefCell::default(), glide: Cell::new(None) });
         // the pill keeps its row when the window or the font size changes
         let r = rail.clone();
         ui.listen(nav, Prop::Height, move |ui, _| r.place(ui));

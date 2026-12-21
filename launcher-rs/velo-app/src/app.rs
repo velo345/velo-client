@@ -595,7 +595,7 @@ impl App {
             Some(address) => format!(" Goes straight to {}.", data::server_name_for(&self.env, &address)),
             None => String::new(),
         };
-        let played = home::played(data::last_launched(&data::quick_launch(&self.env), &id));
+        let played = home::played(data::last_launched(&data::quick_launch(&self.env), &id).unwrap_or(0));
         let mods = match data::mod_count(&self.env, &id) {
             0 => "Mods and packs".to_string(),
             1 => "1 mod".to_string(),

@@ -223,3 +223,7 @@
 .toast { -fx-background-color: -v-s2; -fx-background-radius: 10; -fx-border-color: transparent; }
 .scroll-bar .thumb { -fx-background-color: -v-s3; }
 .scroll-bar .thumb:hover, .scroll-bar .thumb:pressed { -fx-background-color: -v-line2; }
+
+.v-quick { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 12; -fx-min-width: 44; -fx-min-height: 44; -fx-padding: 6; -fx-cursor: hand; }
+.v-quick:hover { -fx-background-color: rgba(255,255,255,0.16); }
+.v-quick.on { -fx-background-color: rgba(255,255,255,0.22); }

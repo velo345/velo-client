@@ -377,3 +377,12 @@ pub fn open_external(target: &str) {
         velo_system::log::info(format!("Couldn't open {target}: {e}"));
     }
 }
+
+/// Keep the page heading paired with the same symbol as its sidebar entry.
+pub fn page_heading(ui: &mut Ui, text: &str, icon: &str) -> NodeId {
+    let heading = label(ui, text, &["page-title"]);
+    let glyph = velo_ui::icons::icon(ui, icon, 19.0, Rgba::WHITE);
+    ui.set_style(glyph, "-fx-background-color: -velo-accent; -fx-background-radius: 9; -fx-padding: 7;");
+    ui.set_graphic(heading, Some(glyph));
+    heading
+}

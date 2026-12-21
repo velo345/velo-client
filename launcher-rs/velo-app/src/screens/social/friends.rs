@@ -208,7 +208,7 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
         ui.rebuild(root, &[node]);
         return;
     };
-    let heading = widgets::label(ui, "Friends", &["t-title"]);
+    let heading = widgets::page_heading(ui, "Friends", "users");
     let online = state.friends.iter().filter(|f| f.online).count();
     let count = state.friends.len();
     let requests = state.incoming.len();

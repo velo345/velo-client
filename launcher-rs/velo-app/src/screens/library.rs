@@ -26,7 +26,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let last_played = |i: &Instance| data::last_launched(&quick, data::id_of(i));
     all.sort_by_key(|i| std::cmp::Reverse((last_played(i).unwrap_or(0), i.created_at_epoch_millis)));
 
-    let title = widgets::label(ui, "Profiles", &["page-title"]);
+    let title = widgets::page_heading(ui, "Profiles", "layers");
     let spacer = widgets::hspacer(ui);
     let search = ui.text_field(&SEARCH.with(|s| s.borrow().clone()));
     ui.set_prompt_text(search, "Search profiles");
