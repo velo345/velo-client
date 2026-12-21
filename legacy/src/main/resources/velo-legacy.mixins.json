@@ -28,6 +28,7 @@
 		"HitboxMixin",
 		"ZoomScrollMixin",
 		"PauseMenuMixin",
+		"TitleScreenLobbyMixin",
 		"RenderTargetDirectMixin",
 		"ScreenshotDirectMixin",
 		"ScreenshotFolderMixin"
