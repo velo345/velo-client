@@ -1362,6 +1362,14 @@ stonecutter parameters {
 			replace("com.mojang.blaze3d.vulkan.VulkanGpuBuffer", "com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer")
 			replace("com.mojang.blaze3d.vulkan.VulkanRenderPass", "com.mojang.renderpearl.backend.vulkan.VulkanRenderPass")
 			replace("com.mojang.blaze3d.vulkan.VulkanRenderPipeline", "com.mojang.renderpearl.backend.vulkan.VulkanRenderPipeline")
+			// the lobby (client/lobby/SceneView): resource types, always followed by a space or a dot so no longer name is cut
+			replace("com.mojang.blaze3d.buffers.GpuBuffer ", "com.mojang.renderpearl.api.buffers.GpuBuffer ")
+			replace("com.mojang.blaze3d.buffers.GpuBuffer.", "com.mojang.renderpearl.api.buffers.GpuBuffer.")
+			replace("com.mojang.blaze3d.textures.GpuTexture ", "com.mojang.renderpearl.api.textures.GpuTexture ")
+			replace("com.mojang.blaze3d.textures.GpuTexture.", "com.mojang.renderpearl.api.textures.GpuTexture.")
+			replace("com.mojang.blaze3d.textures.AddressMode.", "com.mojang.renderpearl.api.textures.AddressMode.")
+			replace("com.mojang.blaze3d.systems.GpuDevice ", "com.mojang.renderpearl.api.device.GpuDevice ")
+			replace("com.mojang.blaze3d.GpuFormat.", "com.mojang.renderpearl.api.GpuFormat.")
 		}
 		// --- 26.4: part of renderpearl went back to blaze3d and vanilla's texture classes (DynamicTexture/AbstractTexture)
 		// became TextureHandles + providers (Velo's compat.DynamicTexture/TextureCompat keep the old calls). Keys are the

@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.lobby;
 
-//? if >=26.2 && <26.3 {
+//? if >=26.2 {
 /*// A captured place as a small read-only world: what the game's block and fluid renderers ask for while they build the
 // mesh, on a background thread. Directional shading is flat here, the lobby's own shader adds sun and sky.
 final class SceneLevel implements net.minecraft.client.renderer.block.BlockAndTintGetter {

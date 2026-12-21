@@ -10,7 +10,7 @@ public final class SceneCapture {
 	private SceneCapture() {
 	}
 
-	//? if >=26.2 && <26.3 {
+	//? if >=26.2 {
 	/*private static final int WARM_UP = 20 * 20;
 	private static final int CHECK_EVERY = 20 * 8;
 	private static final int DIRECTIONS = 8;
@@ -155,7 +155,7 @@ public final class SceneCapture {
 	}
 
 	private static boolean solid(net.minecraft.world.level.block.state.BlockState state) {
-		return state.blocksMotion() || !state.getFluidState().isEmpty();
+		return LobbyGpu.blocksMotion(state) || !state.getFluidState().isEmpty();
 	}
 
 	// 0-100: how good the picture would be, looking along yaw with the player in front of the lens
@@ -201,7 +201,7 @@ public final class SceneCapture {
 					if (state.getLightEmission() > 6) {
 						lights++;
 					}
-					if (state.isSolidRender() || state.blocksMotion()) {
+					if (state.isSolidRender() || LobbyGpu.blocksMotion(state)) {
 						hit = true;
 						break;
 					}
@@ -372,7 +372,7 @@ public final class SceneCapture {
 			var chunk = world.getChunk(x >> 4, z >> 4);
 			int y = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
 			var state = chunk.getBlockState(pos.set(x, y, z));
-			for (int down = 0; down < 3 && !state.blocksMotion() && state.getFluidState().isEmpty(); down++) {
+			for (int down = 0; down < 3 && !LobbyGpu.blocksMotion(state) && state.getFluidState().isEmpty(); down++) {
 				state = chunk.getBlockState(pos.set(x, --y, z)); // plants and snow layers
 			}
 			if (state.isAir() || y < world.getMinY()) {
