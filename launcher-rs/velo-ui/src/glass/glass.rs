@@ -10,6 +10,9 @@ use crate::ui::Ui;
 
 const KEY: &str = "velo.glass";
 
+/// No frosted panels any more: surfaces are solid.
+const FLAT: bool = true;
+
 /// Page pieces that become glass automatically when a page is shown.
 const AUTO: &[&str] = &[
     "card", "card-2", "server-card", "friend-group", "partner-card", "aside-card", "store-cat", "tile", "settings-card",
@@ -34,6 +37,14 @@ pub struct FrostData {
 /// Makes `pane` glass with rounded corners of `radius` px (idempotent).
 pub fn install(ui: &mut Ui, pane: NodeId, radius: f64) {
     if !ui.exists(pane) || ui.has_property(pane, KEY) {
+        return;
+    }
+    // the 2026 look is flat: the pane only gets its class (surface and corners come from redesign.css)
+    if FLAT {
+        ui.put_property(pane, KEY, true);
+        if !ui.has_class(pane, "glass-on") {
+            ui.add_class(pane, "glass-on");
+        }
         return;
     }
     let frost = ui.alloc(Kind::Frost(Box::new(FrostData { radius, born: Instant::now() })), "ImageView");

@@ -4,6 +4,7 @@
 pub mod dialogs;
 pub mod home;
 pub mod kit;
+pub mod parts;
 pub mod library;
 pub mod news;
 pub mod owner;

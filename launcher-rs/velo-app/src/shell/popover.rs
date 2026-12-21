@@ -2,7 +2,6 @@
 
 use std::cell::RefCell;
 use std::time::Instant;
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -93,19 +92,6 @@ pub fn show(ui: &mut Ui, anchor: NodeId, content: NodeId, side: Side, width: f64
         Side::AboveLeft | Side::AboveRight => a.y - h - 8.0,
     };
     ui.set_popup_position(popup, x, y);
-    frost(ui, card);
     crate::shell::motion::popover(ui, card);
     Some(popup)
-}
-
-/// Real glass for a dropdown card: the page's blurred picture behind it under a dark tint.
-pub fn frost(ui: &mut Ui, card: NodeId) {
-    let style = format!("{};-fx-background-color: rgba(17, 12, 19, 0.74);", ui.style(card));
-    ui.set_style(card, &style);
-    glass::install(ui, card, 14.0);
-    ui.run_later(move |ui| {
-        if ui.exists(card) {
-            glass::refresh(ui, card);
-        }
-    });
 }
