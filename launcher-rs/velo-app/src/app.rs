@@ -592,8 +592,8 @@ impl App {
         let (id, mc) = (data::id_of(instance).to_string(), data::version_of(instance).to_string());
         let signed_in = self.session().is_some();
         let place = match self.home_server_for(&target).filter(|_| signed_in) {
-            Some(address) => format!(" Goes straight to {}.", data::server_name_for(&self.env, &address)),
-            None => String::new(),
+            Some(address) => format!(" Joins {}.", data::server_name_for(&self.env, &address)),
+            None => " Opens the title screen.".to_string(),
         };
         let played = home::played(data::last_launched(&data::quick_launch(&self.env), &id).unwrap_or(0));
         let mods = match data::mod_count(&self.env, &id) {
