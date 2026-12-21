@@ -22,7 +22,6 @@ thread_local! {
 }
 
 /// The next `show` also opens the New profile dialog (call before `navigate("library")`).
-#[allow(dead_code)]
 pub fn open_new_next() {
     OPEN_NEW.with(|f| f.set(true));
 }

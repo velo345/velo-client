@@ -627,7 +627,10 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     ui.set_graphic(add, Some(plus));
     ui.add_class(add, "v-quick");
     widgets::tooltip(ui, add, "New profile");
-    ui.on_action(add, |ui, _| crate::app::app().navigate(ui, "library"));
+    ui.on_action(add, |ui, _| {
+        crate::screens::library::open_new_next();
+        crate::app::app().navigate(ui, "library");
+    });
     out.push(add);
     out
 }
