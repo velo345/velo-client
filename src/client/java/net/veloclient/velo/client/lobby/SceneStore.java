@@ -30,6 +30,8 @@ final class SceneStore {
 
 	private static final class Choice {
 		String selected;
+		/** 0 off, 1 clear, 2 dusk, 3 misty. */
+		int style = 1;
 	}
 
 	private static List<Info> list;
@@ -157,6 +159,21 @@ final class SceneStore {
 
 	static synchronized void select(String id) {
 		choice().selected = id;
+		saveChoice();
+	}
+
+	/** How the place looks: 0 off (the normal background), 1 clear, 2 dusk, 3 misty. */
+	static synchronized int style() {
+		int style = choice().style;
+		return style < 0 || style > 3 ? 1 : style;
+	}
+
+	static synchronized void style(int style) {
+		choice().style = style;
+		saveChoice();
+	}
+
+	private static void saveChoice() {
 		try {
 			Files.createDirectories(dir());
 			Files.writeString(dir().resolve("choice.json"), GSON.toJson(choice));

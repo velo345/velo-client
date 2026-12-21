@@ -101,7 +101,8 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 		y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 
 		// One "all" switch, then two columns of single screens.
-		y = section("Velo screens", y, 6);
+		boolean lobby = net.veloclient.velo.client.lobby.Lobby.supported();
+		y = section("Velo screens", y, lobby ? 7 : 6);
 		int half = (width - CARD_PAD) / 2;
 		int right = x + half + CARD_PAD;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("All Minecraft screens"), VeloValueRow.Kind.CHOICE,
@@ -121,7 +122,14 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 		y += ROW_HEIGHT;
 		addDrawableChild(screenRow(x, y, half, "Statistics", VeloScreens::statistics, VeloScreens::setStatistics));
 		addDrawableChild(screenRow(right, y, half, "Advancements", VeloScreens::advancements, VeloScreens::setAdvancements));
-		y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
+		y += ROW_HEIGHT;
+		if (lobby) {
+			// the 3D place behind the title screen: Off (the normal background), Clear, Dusk or Misty
+			addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Title screen place"), VeloValueRow.Kind.CHOICE,
+					net.veloclient.velo.client.lobby.Lobby::styleName, null, b -> net.veloclient.velo.client.lobby.Lobby.cycleStyle()));
+			y += ROW_HEIGHT;
+		}
+		y += CARD_PAD + SECTION_GAP;
 
 		y = section("Setup & files", y, 2);
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Setup guide (pick modules, HUD and look again)"), VeloValueRow.Kind.LINK,

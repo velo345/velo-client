@@ -2,6 +2,7 @@ package net.veloclient.velo.client.lobby;
 
 import net.minecraft.client.gui.DrawContext;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,25 +25,127 @@ public final class Lobby {
 
 	public static final int SLOTS = 4;
 
+	/** The picker's names for {@link #style}: 0 is the normal background, the rest are the looks of the place. */
+	// where the subject stands on screen, 0.5 = centre, and how far the lens has glided there
+	private static float focusTarget = 0.5f;
+	//? if >=26.2 && <26.3 {
+	/*private static float shift;
+	*///?}
+
+	private static final String[] STYLES = {"Off", "Clear", "Dusk", "Misty"};
+
 	private Lobby() {
 	}
 
 	/** False: this version or graphics driver can't show the lobby - keep the normal title screen. */
 	public static boolean supported() {
+		//? if >=26.2 && <26.3 {
+		/*return !broken;
+		*///?} else {
 		return false;
+		//?}
+	}
+
+	/** 0 off (the normal background), 1 clear, 2 dusk, 3 misty. Remembered. */
+	public static int style() {
+		return SceneStore.style();
+	}
+
+	public static String styleName() {
+		return STYLES[style()];
+	}
+
+	/** Off, Clear, Dusk, Misty, Off... */
+	public static void cycleStyle() {
+		SceneStore.style((style() + 1) % STYLES.length);
 	}
 
 	/** The scene is built and can be drawn. Until then draw the old background. */
 	public static boolean ready() {
+		//? if >=26.2 && <26.3 {
+		/*if (!supported() || style() == 0) {
+			return false;
+		}
+		try {
+			pump();
+		} catch (RuntimeException | LinkageError e) {
+			fail(e);
+			return false;
+		}
+		return view != null && shownKey != null;
+		*///?} else {
 		return false;
+		//?}
 	}
 
-	/** Starts loading the chosen scene (off-thread). Call from the title screen's init(); calling again is free. */
+	/** Starts loading the chosen scene (off-thread). Call every frame the lobby may be drawn; calling again is free. */
 	public static void open() {
+		//? if >=26.2 && <26.3 {
+		/*if (!supported()) {
+			return;
+		}
+		if (style() == 0) {
+			dispose();
+			return;
+		}
+		try {
+			pump();
+			String id = SceneStore.current();
+			SceneStore.Info info = id == null ? null : SceneStore.info(id);
+			if (info == null) {
+				return;
+			}
+			String key = id + ":" + info.savedAt();
+			if (key.equals(shownKey)) {
+				if (view != null && view.shadowStyle != style() && !baking) {
+					rebake(key);
+				}
+			} else if (!key.equals(loadingKey) && !key.equals(failedKey)) {
+				load(id, key);
+			}
+		} catch (RuntimeException | LinkageError e) {
+			fail(e);
+		}
+		*///?}
 	}
 
-	/** Draws the scene over the whole screen; first thing in the screen's render. Does nothing while not {@link #ready}. */
-	public static void draw(DrawContext context, int width, int height) {
+	/** Draws the scene over the whole screen, before anything else. False (nothing drawn) while not {@link #ready}. */
+	public static boolean draw(DrawContext context, int width, int height) {
+		//? if >=26.2 && <26.3 {
+		/*if (!ready()) {
+			return false;
+		}
+		try {
+			float target = (focusTarget - 0.5f) * 2;
+			long now = System.nanoTime();
+			float dt = Math.min(0.1f, (now - lastDraw) / 1e9f);
+			lastDraw = now;
+			shift += (target - shift) * Math.min(1f, dt * 4f);
+			view.draw(style(), view.age(), shift);
+			// a short fade from black so the picture never pops in
+			float fade = 1f - view.age() / 0.9f;
+			if (fade > 0f) {
+				context.fill(0, 0, width, height, Math.round(Math.min(1f, fade) * 255) << 24);
+			}
+			return true;
+		} catch (RuntimeException | LinkageError e) {
+			fail(e);
+			return false;
+		}
+		*///?} else {
+		return false;
+		//?}
+	}
+
+	/** Once per game tick: remembers good spots while you play, and frees the picture when a world opens. */
+	public static void tick() {
+		//? if >=26.2 && <26.3 {
+		/*var client = net.minecraft.client.Minecraft.getInstance();
+		SceneCapture.tick(client);
+		if (client.level != null && view != null) {
+			dispose();
+		}
+		*///?}
 	}
 
 	public static void pose(Pose pose) {
@@ -58,6 +161,7 @@ public final class Lobby {
 
 	/** Where you stand on screen: 0.5 centre, 0.3 further left (makes room for panels). Glides there. */
 	public static void focus(float screenX) {
+		focusTarget = Math.max(0.2f, Math.min(0.8f, screenX));
 	}
 
 	/** Slot 0 is always you. 1-3: party members; null uuid clears the slot. The skin and Velo cosmetics load by uuid. */
@@ -79,22 +183,166 @@ public final class Lobby {
 
 	/** Name of the place shown ("LuckySMP", a world's name), or "" for the bundled one. */
 	public static String sceneName() {
+		//? if >=26.2 && <26.3 {
+		/*return view == null ? "" : view.name;
+		*///?} else {
 		return "";
+		//?}
 	}
 
 	/** Every stored place, newest first. */
 	public static List<Scene> scenes() {
-		return List.of();
+		if (!supported()) {
+			return List.of();
+		}
+		String current = SceneStore.current();
+		List<Scene> out = new ArrayList<>();
+		for (SceneStore.Info info : SceneStore.list()) {
+			out.add(new Scene(info.id(), info.name(), info.server(), info.savedAt(), info.id().equals(current)));
+		}
+		return out;
 	}
 
 	/** Shows another place; null = always the last one played. Remembered. */
 	public static void select(String id) {
+		SceneStore.select(id);
 	}
 
 	public static void delete(String id) {
+		SceneStore.delete(id);
 	}
 
 	/** Frees everything on the graphics card. Joining a world does this by itself. */
 	public static void dispose() {
+		//? if >=26.2 && <26.3 {
+		/*if (view != null) {
+			view.close();
+			view = null;
+		}
+		shownKey = null;
+		*///?}
 	}
+
+	//? if >=26.2 && <26.3 {
+	/*private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "Velo lobby load");
+		t.setDaemon(true);
+		t.setPriority(Thread.MIN_PRIORITY);
+		return t;
+	});
+
+	// A place built off-thread, waiting for the render thread to put it on the graphics card.
+	private record Prepared(String key, SceneData data, SceneMesher mesher, float[][] shapes, boolean[] leaves, SceneShadow shadow, int style) {
+	}
+
+	// Shadows baked again for another style.
+	private record Rebaked(String key, SceneShadow shadow, int style) {
+	}
+
+	private static SceneView view;
+	private static String shownKey;
+	private static volatile String loadingKey, failedKey;
+	private static volatile boolean baking;
+	private static volatile Prepared prepared;
+	private static volatile Rebaked rebaked;
+	private static volatile boolean broken;
+	private static long lastDraw = System.nanoTime();
+
+	// render thread: takes what the background thread finished
+	private static void pump() {
+		Prepared p = prepared;
+		if (p != null) {
+			prepared = null;
+			try {
+				SceneView next = new SceneView(p.data(), p.mesher(), p.shapes(), p.leaves());
+				next.shadow(p.shadow(), p.style());
+				if (view != null) {
+					view.close();
+				}
+				view = next;
+				shownKey = p.key();
+			} finally {
+				p.mesher().free();
+				loadingKey = null;
+			}
+		}
+		Rebaked r = rebaked;
+		if (r != null) {
+			rebaked = null;
+			if (view != null && r.key().equals(shownKey)) {
+				view.shadow(r.shadow(), r.style());
+			}
+			baking = false;
+		}
+	}
+
+	private static void fail(Throwable e) {
+		broken = true;
+		prepared = null;
+		dispose();
+		net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby is off for this session", e);
+	}
+
+	private static SceneShadow bake(SceneData data, float[][] shapes, boolean[] leaves, int style) {
+		SceneView.Look look = SceneView.look(style, data.dimension);
+		if (!look.shadows()) {
+			return null;
+		}
+		float[] l = SceneView.lightDirection(look, data.yaw);
+		SceneShadow shadow = new SceneShadow(data, shapes, leaves);
+		shadow.bake(l[0], l[1], l[2], 768);
+		return shadow;
+	}
+
+	private static void load(String id, String key) {
+		loadingKey = key;
+		var mc = net.minecraft.client.Minecraft.getInstance();
+		var models = mc.getModelManager().getBlockStateModelSet();
+		var fluids = mc.getModelManager().getFluidStateModelSet();
+		var colors = mc.getBlockColors();
+		int style = style();
+		LOADER.execute(() -> {
+			SceneMesher mesher = null;
+			try {
+				SceneData data = SceneStore.load(id);
+				if (data == null) {
+					failedKey = key;
+					loadingKey = null;
+					return;
+				}
+				SceneLevel level = new SceneLevel(data);
+				mesher = new SceneMesher(level, models, fluids, colors, new float[] {data.x, data.y + 1.62f, data.z});
+				mesher.build();
+				float[][] shapes = new float[level.palette.length][];
+				boolean[] leaves = new boolean[level.palette.length];
+				SceneMesher.shapes(level, shapes, leaves);
+				prepared = new Prepared(key, data, mesher, shapes, leaves, bake(data, shapes, leaves, style), style);
+			} catch (RuntimeException | LinkageError e) {
+				if (mesher != null) {
+					mesher.free();
+				}
+				failedKey = key;
+				loadingKey = null;
+				net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby place {} can't be built", id, e);
+			}
+		});
+	}
+
+	private static void rebake(String key) {
+		baking = true;
+		SceneView shown = view;
+		SceneData data = shown.data;
+		float[][] shapes = shown.shapes;
+		boolean[] leaves = shown.leaves;
+		int style = style();
+		LOADER.execute(() -> {
+			try {
+				rebaked = new Rebaked(key, bake(data, shapes, leaves, style), style);
+			} catch (RuntimeException | LinkageError e) {
+				rebaked = new Rebaked(key, null, style);
+				net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby shadows can't be baked", e);
+			}
+		});
+	}
+	*///?}
 }

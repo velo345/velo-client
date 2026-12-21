@@ -432,6 +432,16 @@ public final class TitleScreenTheme {
 				}
 			} else {
 				TITLE_PICTURE.release();
+				// the place you last played, in 3D (Settings > Title place); the panorama while there is none yet
+				net.veloclient.velo.client.lobby.Lobby.open();
+				if (net.veloclient.velo.client.lobby.Lobby.ready()) {
+					// the menu stands on the side of `align`: the place moves over to the other side
+					net.veloclient.velo.client.lobby.Lobby.focus("left".equals(look.align) ? 0.58f : "right".equals(look.align) ? 0.42f : 0.5f);
+					if (net.veloclient.velo.client.lobby.Lobby.draw(context, screenWidth, screenHeight)) {
+						drawShade(context, screenWidth, screenHeight, look);
+						return true;
+					}
+				}
 			}
 			if (!panoramaReady()) {
 				return false; // the art comes from the Velo server on the first start: Minecraft's panorama until it's here
