@@ -128,30 +128,23 @@ pub fn ask_once_then(ui: &mut Ui, then: impl FnOnce(&mut Ui) + 'static) {
         then(ui);
         return;
     }
-    let heading = widgets::label(ui, "New: Velo menus everywhere", &["error-dialog-title"]);
-    let sub = widgets::label(
+    let sub = crate::screens::parts::mute(
         ui,
         "The server list, world selection and every screen around them now come in Velo's look. Prefer Minecraft's own? Pick it here - you can switch any time in the game (R-Shift > Settings > Velo screens).",
-        &["t-muted"],
     );
     ui.set_wrap_text(sub, true);
-    ui.set_max_width(sub, 600.0);
-    let done = widgets::button(ui, "Done", &["primary-button"]);
-    let actions = ui.hbox(0.0, &[done]);
-    ui.set_alignment(actions, Pos::CenterRight);
     let cards = cards(ui, Rc::new(|_, _| {}));
-    let root = ui.vbox(14.0, &[heading, sub, cards, actions]);
-    let dialog = Dialog { title: "Your Minecraft menus".into(), content: Some(root), buttons: vec![ButtonType::close()], ..Default::default() };
-    let handle = ui.build_dialog(dialog);
-    let h = handle.clone();
-    ui.on_action(done, move |ui, _| h.close(ui));
-    let closed = Cell::new(false);
-    handle.set_on_result(move |ui, _| {
+    let done = crate::screens::parts::button(ui, "Done", crate::screens::parts::Kind::Primary, |_| {});
+    let actions = crate::screens::parts::actions(ui, &[done]);
+    let body = ui.vbox(16.0, &[sub, cards, actions]);
+    let sheet = crate::screens::parts::dialog(ui, "New: Velo menus everywhere", body, 640.0);
+    let s = sheet.clone();
+    ui.on_action(done, move |ui, _| s.close(ui));
+    sheet.on_close(move |ui| {
         // closed without picking: everything stays as it was
-        if !closed.replace(true) && !chosen() {
+        if !chosen() {
             mark_chosen();
         }
         then(ui);
     });
-    ui.show_dialog(crate::app::app().shell().win, &handle);
 }
