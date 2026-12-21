@@ -1,1 +1,1 @@
-{"layers": ["sky", "cloud", "far", "mid", "near", "ground"], "flicker": [[270, 154, 5, 5], [282, 154, 5, 5]], "flickerCol": "#fff0b8", "smoke": [285, 132], "smokeCol": "#8f2f3a", "shimmer": [70, 174, 90, 12], "shimmerCol": "#ffe3ae", "stars": "#ffd9b8", "mote": null}
+{"layers": ["sky", "cloud", "far", "mid", "near", "ground"], "fall": [262, 99, 14, 76], "fallCol": "#f4faea", "shimmer": [146, 177, 160, 11], "shimmerCol": "#dbe3c4", "stars": null, "mote": "leaf", "moteCol": "#8fb765", "aurora": false, "star": false}

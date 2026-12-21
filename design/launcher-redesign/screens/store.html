@@ -1,0 +1,275 @@
+<section class="screen" id="s-store" data-title="Store">
+<template class="bar"><label class="in" id="store-search"><span data-i="search" style="display:contents"></span><input placeholder="Search the store" aria-label="Search the store" spellcheck="false"></label><button class="btn" id="store-wish" aria-pressed="false"><span data-i="heart" style="display:contents"></span>Wishlist<span class="num mute"></span></button><button class="btn" id="store-free"><img data-a="coin" alt="" width="16" height="16">Free coins</button></template>
+<style>
+#s-store{padding:0;overflow:hidden}
+#s-store .page,#s-store .view,#s-store .cp{position:absolute;inset:0;padding:4px 28px 28px;background:var(--ground)}
+#s-store .page{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
+#s-store .view,#s-store .cp{display:none;z-index:4}#s-store .view.on,#s-store .cp.on{display:block}
+#s-store [hidden]{display:none!important}
+/* collection feature */
+#s-store .feat{position:relative;width:1012px;height:412px;border-radius:var(--r2);background:var(--s1);overflow:hidden}
+#s-store .world{position:absolute;left:0;top:0;width:640px;height:412px;overflow:hidden;background:var(--side)}
+#s-store canvas{position:absolute;inset:0;width:100%;height:100%}
+#s-store .shade{position:absolute;height:8px;background:#0007}
+#s-store .hop{position:absolute;inset:0}
+#s-store .feat .shade{left:252px;top:357px;width:136px}
+#s-store .feat .fp{position:absolute;left:150px;top:79px;width:340px;height:284px}
+#s-store .side{position:absolute;right:0;top:0;bottom:0;width:372px;padding:22px 24px 24px;display:flex;flex-direction:column}
+#s-store .side h1{font-size:27px;height:32px;line-height:32px;letter-spacing:-.015em}
+#s-store .ds{color:var(--mute);font-size:13.5px;line-height:20px;height:40px;margin-top:6px;text-wrap:pretty}
+#s-store .cost{display:flex;align-items:center;gap:8px;height:28px;margin-top:14px}#s-store .cost .gp{display:flex;align-items:center;gap:8px;color:var(--gold);font-weight:600;font-size:19px}#s-store .cost .gp img{width:22px;height:22px}#s-store .cost .gp svg{color:var(--green)}#s-store .cost .gp.ok{color:var(--text);font-size:15px}#s-store .cost .no{margin-left:auto;color:var(--mute)}#s-store .cost u{text-decoration:none;font-weight:600;color:var(--text);cursor:pointer}
+#s-store .acts{display:flex;gap:8px;margin-top:12px}#s-store .acts .btn{height:44px;font-size:14.5px}#s-store .acts .m{flex:1}
+#s-store .side h3,#s-store .cp h3{font-size:14px}
+#s-store .ths{display:grid;grid-template-columns:repeat(3,102px);gap:9px;margin-top:10px}
+#s-store .th{position:relative;display:block;height:66px;border-radius:6px;overflow:hidden;background:var(--s2)}#s-store .th>.art{position:absolute;inset:0;transition:transform .3s var(--ease)}#s-store .th:hover .art{transform:scale(1.06)}
+#s-store .th.on:after{content:"";position:absolute;inset:0;border:2px solid var(--red);border-radius:6px}
+#s-store .th .ck{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:4px;background:#0c0b0de6;display:grid;place-items:center;color:var(--green)}#s-store .ck svg{width:12px;height:12px;stroke-width:2.6}
+/* art */
+#s-store .art{display:block;background-position:center;background-size:cover;background-repeat:no-repeat;pointer-events:none}
+#s-store .a-wings{background-size:contain}#s-store .a-aura{background-size:128%;background-position:50% 12%}#s-store .a-kill{background-size:150%;background-position:50% 62%}
+#s-store .a-cloak{background-size:106%}#s-store .th>.a-cloak{background-size:110%}#s-store .th>.a-wings{background-size:88px}#s-store .th>.a-aura{background-size:104px;background-position:50% 18%}#s-store .th>.a-kill{background-size:140px;background-position:50% 66%}#s-store .th[data-k=cloak_silent_night]>.art{background-position:50% 88%}
+#s-store .a-set{display:flex;gap:2px;background:var(--ground)}#s-store .a-set .art{height:100%;background-color:var(--s1)}#s-store .a-set .a-cloak{background-size:auto 106%}#s-store .a-set .a-wings{background-size:auto 72%}#s-store .a-set .a-aura{background-size:auto 104%;background-position:50% 20%}#s-store .a-set .a-kill{background-size:auto 130%}
+/* categories */
+#s-store .cats{position:sticky;top:-4px;z-index:3;width:1012px;height:58px;padding-top:12px;margin:8px 0 14px;display:flex;align-items:center;gap:26px;background:var(--ground);border-bottom:1px solid var(--line)}
+#s-store .cats>button{height:45px;padding:0;font-weight:600;font-size:15px;color:var(--mute);white-space:nowrap;transition:color .15s}#s-store .cats>button:hover,#s-store .cats>button.on{color:var(--text)}#s-store .cats b{font-weight:500;font-size:13px;color:var(--dim)}
+#s-store .cats>i{position:absolute;left:0;bottom:-1px;height:3px;background:var(--red);transition:transform .32s var(--ease),width .32s var(--ease)}
+#s-store .cats .sort{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500}#s-store .sort svg{width:15px;height:15px}
+/* product wall */
+#s-store .wall{position:relative;width:1012px}
+#s-store .tl{position:absolute;border-radius:var(--r);background:var(--s1);overflow:hidden}
+#s-store .tl .go{position:absolute;inset:0;width:100%;border-radius:var(--r)}#s-store .tl .go:focus-visible{outline-offset:-2px}
+#s-store .tl .go>.art{position:absolute;left:0;right:0;top:0;bottom:52px;transition:transform .35s var(--ease)}#s-store .tl:hover .go>.art{transform:scale(1.035)}
+#s-store .ft{position:absolute;left:0;right:0;bottom:0;height:52px;padding:0 12px;background:var(--s2);display:flex;flex-direction:column;justify-content:center;gap:1px;font-weight:600;font-size:13.5px;transition:background .15s}#s-store .tl:hover .ft{background:var(--s3)}
+#s-store .pr{display:flex;align-items:center;gap:5px;color:var(--gold);font-size:12.5px}#s-store .pr img{width:14px;height:14px}#s-store .pr.own{color:var(--mute);font-weight:500}#s-store .pr.own svg{width:14px;height:14px;color:var(--green)}
+#s-store .ht{position:absolute;right:6px;top:6px;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#0c0b0de0;opacity:0;transition:opacity .15s}#s-store .ht svg{width:16px;height:16px}#s-store .tl:hover .ht,#s-store .ht:focus-visible,#s-store .ht.on{opacity:1}#s-store .ht.on svg,#s-store .wh.on svg,#store-wish.on svg{fill:currentColor}
+#s-store .none{width:1012px;padding:110px 0;text-align:center}#s-store .none .r{justify-content:center;margin-top:16px}
+/* item view */
+#s-store .vc{position:relative;width:1012px;height:708px;border-radius:var(--r2);background:var(--s1);overflow:hidden}
+#s-store .vc .world{height:648px}
+#s-store .who,#s-store .foe{position:absolute;left:100px;top:142px;width:440px;height:417px;transform-origin:50% 100%;transition:transform .45s var(--ease)}#s-store .who .vp,#s-store .foe .vp{position:absolute;inset:0;transform-origin:50% 100%}
+#s-store .foe{transform:translateX(130px) scale(.8);display:none}#s-store .duel .foe{display:block}#s-store .duel .who{transform:translateX(-130px) scale(.8)}
+#s-store .vc .shade{left:218px;top:552px;width:204px;height:10px;transition:transform .45s var(--ease)}#s-store .duel .shade{transform:translateX(-130px) scaleX(.8)}
+#s-store .fx{position:absolute;left:250px;top:252px;width:400px;height:400px;opacity:0;pointer-events:none}#s-store .fx,#s-store .box>.a-kill{-webkit-mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000);mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000)}
+#s-store .back{position:absolute;left:16px;top:16px;background:#0c0b0d}#s-store .back:hover{background:var(--s3)}
+#s-store .ctl{position:absolute;left:0;top:648px;width:640px;height:60px;padding:0 24px 0 16px;display:flex;align-items:center;gap:10px}#s-store .ctl .seg{background:var(--ground)}#s-store .ctl label{color:var(--mute);font-weight:500;cursor:pointer}
+#s-store .vc .side{padding-top:24px}
+#s-store .box{height:260px;margin-bottom:20px;border-radius:var(--r);background:var(--s2);display:grid;place-items:center;flex:none;overflow:hidden}
+#s-store .vc .acts .btn{height:48px;font-size:15px}#s-store .vc .wh{width:48px;height:48px;background:var(--s2)}#s-store .wh.on{color:var(--text)}
+#s-store .vc .more{margin-top:auto}#s-store .vc .th{height:78px}#s-store .vc .ths.of{grid-template-columns:repeat(2,157px);gap:10px}#s-store .vc .of .th{height:112px}#s-store .vc .of .th>.a-wings{background-size:auto 106px}#s-store .vc .of .th>.a-aura{background-size:140px}#s-store .vc .of .th>.a-kill{background-size:190px}
+#s-store .ghost{position:absolute;z-index:6;transform-origin:0 0;border-radius:var(--r);overflow:hidden;pointer-events:none;background-color:var(--s2)}
+/* coins page */
+#s-store .cph{height:36px;display:flex;align-items:center;gap:12px;margin-bottom:16px;width:1012px}#s-store .cph h2{font-size:20px}
+#s-store .top{display:grid;grid-template-columns:640px 356px;gap:16px;width:1012px;height:344px}
+#s-store .pan{background:var(--s1);border-radius:var(--r2);overflow:hidden}
+#s-store .q{display:grid;grid-template-columns:1fr 64px 96px;align-items:center;gap:20px;height:69px;padding:0 20px;margin:0}#s-store .q+.q{box-shadow:0 -1px var(--line)}
+#s-store .q p{font-size:13px}#s-store .q .am{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--gold);font-weight:600;font-size:15px}#s-store .q .am img{width:17px;height:17px}#s-store .q .btn{width:96px}#s-store .q.done .am{color:var(--dim)}#s-store .q.done .btn{background:none;color:var(--mute);cursor:default;transform:none}
+#s-store .tr{display:block;height:4px;border-radius:2px;background:var(--s3);overflow:hidden}#s-store .tr i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:0 0;transition:transform .5s var(--ease)}
+#s-store .q .tr{width:220px;margin-top:8px}
+#s-store .goal{position:relative;padding:20px}#s-store .goal .ga{position:absolute;left:20px;top:20px;height:216px;width:135px;border-radius:var(--r);background-color:var(--s2);overflow:hidden}#s-store .goal .gi{position:absolute;left:173px;right:20px;top:20px;height:216px;display:flex;flex-direction:column}
+#s-store .goal h2{font-size:20px;margin:4px 0 0}#s-store .goal .gb{position:absolute;left:20px;right:20px;bottom:20px;height:44px;font-size:14.5px}#s-store .goal .tr{margin:8px 0 6px;height:6px;border-radius:3px}
+#s-store .pks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:1012px}
+#s-store .pk{position:relative;display:block;height:240px;border-radius:var(--r2);background:var(--s1);overflow:hidden}#s-store .pk .pile{position:absolute;left:0;right:0;top:0;height:150px;transition:transform .3s var(--ease)}#s-store .pk:hover .pile{transform:translateY(-4px)}#s-store .pk .pile img{position:absolute;width:54px;height:54px}
+#s-store .pk b{position:absolute;left:0;right:0;top:158px;text-align:center;font:800 19px var(--fd)}#s-store .pk em{position:absolute;left:0;right:0;bottom:0;height:42px;line-height:42px;text-align:center;font-style:normal;font-weight:600;background:var(--s2);transition:background .15s}#s-store .pk:hover em{background:var(--s3)}
+#store-search{flex:1;min-width:0}#store-wish.on{background:var(--text);color:#141114}#store-wish.on .mute{color:#5d555a}
+.store-coin{position:absolute;z-index:70;left:0;top:0;width:22px;height:22px;pointer-events:none}
+</style>
+<div class="page">
+ <div class="feat" data-in><div class="world"><canvas></canvas><div class="shade"></div><div class="hop"><div class="fp"></div></div></div>
+  <div class="side"><h1 class="ell"></h1><p class="ds"></p><div class="cost num"></div><div class="acts"><button class="btn p m"></button><button class="btn try">Try on</button></div><span class="sp"></span><h3>Winter collection</h3><div class="ths"></div></div></div>
+ <div class="cats"><i></i></div><div class="wall"></div><div class="none" hidden></div>
+</div>
+<div class="view"><div class="vc"><div class="world"><canvas></canvas><div class="shade"></div><div class="hop"><div class="who"><div class="me"></div></div></div><div class="foe"><div class="dummy"></div></div><img class="fx" alt=""><button class="btn back"><span data-i="left" style="display:contents"></span>Back</button></div>
+ <div class="ctl"><div class="seg"><button data-v="front">Front</button><button data-v="back" class="on">Back</button></div><button class="btn again"><span data-i="play" style="display:contents"></span>Play again</button><span class="sp"></span><label id="store-mix-l">With my look</label><button class="tg" role="switch" aria-checked="false" aria-labelledby="store-mix-l"></button></div>
+ <div class="side"><div class="box"></div><h1 class="ell"></h1><p class="ds"></p><div class="cost num"></div><div class="acts"><button class="btn p m"></button><button class="ib wh" data-i="heart"></button></div><div class="more"><h3></h3><div class="ths"></div></div></div></div></div>
+<div class="cp"><div class="cph"><button class="btn cb"><span data-i="left" style="display:contents"></span>Back</button><h2>Get Velo Coins</h2></div>
+ <div class="top"><div class="pan qs"></div><div class="pan goal"></div></div>
+ <div class="cph" style="margin:18px 0 8px"><h2>Top up</h2><span class="sp"></span><span class="mute">Price shown at checkout</span></div><div class="pks"></div></div>
+<script>Velo.screen('store',{
+init(r){const{$,$$,A,icon,anim,reduced:RM}=Velo,S=Velo.state,q=s=>$(s,r),T=this,n0=n=>n.toLocaleString('en'),coin=`<img data-a="coin" alt="Velo Coins">`;
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* id, name, price, owned, line : same facts as the Locker */
+const D={cloak:[
+['hearth','Cozy Hearth',1350,0,'A crackling fireplace on Christmas Eve, with stockings and fairy lights.'],
+['eclipse','Eclipse',1250,0,'A black sun among faint stars. Its corona pulses and a flare licks round the rim.'],
+['evergreen','Evergreen',1350,0,'A decorated tree turning in 3D, with baubles, fairy lights and presents.'],
+['abyss','Abyss',1700,0,'Glowing jellyfish pulse their way up through the deep sea at night.'],
+['clockwork','Clockwork',1700,0,'Brass gears meshing tooth for tooth, like the inside of a watch.'],
+['silent_night','Silent Night',1350,0,'Snow falls on a sleeping forest while an aurora drifts over the cabin.'],
+['plasma_orb','Plasma Orb',1700,0,'Plasma crawls to the glass and one bolt chases round the orb.'],
+['gift_wrap','Gift Wrap',1200,0,'Red paper with silver snowflakes, tied with a gold bow that catches the light.'],
+['thunderstrike','Thunderstrike',1200,0,'Violet storm clouds, until purple lightning tears down the cloak.'],
+['circuit','Circuit',1350,0,'A dark board where data races along glowing cyan traces.'],
+['hieroglyph','Hieroglyph',1200,0,'Gold glyphs on obsidian light up in waves.'],
+['supernova','Supernova',1700,0,'A star swells, collapses and explodes, then a new one is born.'],
+['heaven','Heaven',1100,0,'Soft clouds drift by while golden light fans down from above.'],
+['snow_globe','Snow Globe',1350,1,'A snowman and a cottage in drifting snow, on a mahogany stand.'],
+['dragon_eye','Dragon Eye',1700,1,'A huge eye set in scales. It watches whoever stands behind you.'],
+['alpine_dawn','Alpine Dawn',1700,1,'The sun comes up between two snow peaks over a still lake.'],
+['wildfire','Wildfire',1100,1,'Flames roll up the cloak and embers drift into the air.'],
+['koi_pond','Koi Pond',1700,1,'Two koi chase each other round dark water while petals drift.'],
+['prism','Prism',1700,1,'A white beam strikes a prism and fans out into a rainbow.'],
+['kintsugi','Kintsugi',1200,1,'Black porcelain mended with gold. Light runs down the cracks.'],
+['crimson_storm','Crimson Storm',1200,1,'Blood-red clouds and rain, split by red lightning.'],
+['aurora_cabin','Aurora Cabin',1700,1,'Northern lights sway over a snowed-in log cabin.'],
+['glacier','Glacier',1100,1,'Ice crystals spread across a frozen cloak and frost twinkles.'],
+['obsidian','Obsidian',1100,1,'Glossy black stone with faint silver veins.']],
+wings:[
+['clockwork','Clockwork Wings',2250,0,'Brass and steel plates. Gears turn and dials tick as the wings move.'],
+['wraith','Wraith Wings',1950,0,'A shroud torn into wings, with violet wisps that trail behind you.'],
+['cobweb','Cobweb Wings',1800,0,'Tattered bat wings strung with cobwebs, smouldering orange at the edges.'],
+['bonedragon','Bone Dragon Wings',2100,0,'Bare dragon bones, the claws tipped with a sickly green glow.'],
+['raven','Raven Wings',1700,0,'Midnight-black feathers with a quiet blue sheen.'],
+['frost','Frost Wings',1950,1,'Wings of living ice, crystal shards over a frozen frame.'],
+['phoenix','Phoenix Wings',2250,1,'Feathers in every shade of fire, reborn with every stroke.'],
+['angelic','Angelic Wings',2100,1,'Radiant white feathers with a golden crest and a halo on top.'],
+['shadowfang','Shadowfang Wings',1950,1,'Leathery dragon wings with glowing violet claws.']],
+aura:[
+['dragon','Yin & Yang',2250,0,'A dragon of light and one of shadow chase each other around you.'],
+['bass','Bass Drop',1800,0,'An equalizer ring bounces around your feet. Every kick sends a shockwave.'],
+['inferno','Inferno',1700,0,'A roaring column of fire licks up around you and throws sparks.'],
+['bloom','Bloom',1550,0,'Vines spiral up around you and burst into glowing flowers.'],
+['chrono','Timekeeper',1950,0,'A clock dial turns at your feet and gears turn above your shoulders.'],
+['festive','Festive',1800,0,'A garland of lights spirals up around you and a star shines above.'],
+['heartbeat','Heartbeat',1550,0,'A ring of hearts pulses to a heartbeat around you.'],
+['crystal','Amethyst',1800,0,'Crystals float around you, slowly turning and flashing in the light.'],
+['matrix','Code Rain',1700,0,'Glowing green code rains down all around you.'],
+['aurora','Aurora',1800,0,'Curtains of northern lights wave around you, with stars rising through.'],
+['void','Void Rift',1700,0,'A pulsing rune circle at your feet pulls in dark wisps.'],
+['hologram','Hologram',1950,0,'Scan rings sweep up your body and data glyphs orbit you.'],
+['seraph','Seraph',1800,0,'A golden halo above your head, and glowing feathers drift down.'],
+['koi','Koi Pond',1950,0,'A glowing pond spreads at your feet and koi circle through it.'],
+['butterfly','Butterflies',1700,0,'Glowing butterflies flutter around you and drop glitter.'],
+['galaxy','Galaxy',1950,0,'A spiral galaxy turns at your feet, shooting stars overhead.'],
+['ribbon','Silk Ribbons',1700,0,'Ribbons of light twist around you and shed shimmering dust.'],
+['ember','Ember Spiral',1400,0,'Embers spiral up from your feet and drift away as you move.'],
+['storm','Storm Sparks',1700,0,'Lightning crackles around your body and throws off sparks.'],
+['raincloud','Rain Cloud',1700,0,'A little rain cloud follows you. Now and then it throws lightning.'],
+['firework','Fireworks',1950,0,'Rockets launch around you and burst overhead.'],
+['pyjama','Pyjama',1800,0,'A crescent moon rocks over your head and sleepy Zzz float up.'],
+['frost','Frost Halo',1400,1,'A crown of glittering ice above your head and soft snow all around.'],
+['blades','Spirit Blades',2100,1,'Spectral swords hover around you and dive into the ground.'],
+['sakura','Sakura Storm',1700,1,'Cherry-blossom petals whirl up around you in a spiral of wind.'],
+['soul','Soulfire',1800,1,'Soul flames circle you above a ring of blue fire.'],
+['lantern','Sky Lanterns',1700,1,'Paper lanterns rise glowing from a ring of tea lights.'],
+['orbit','Celestial Orbit',1550,1,'Three rings of stars circle you, each trailing a comet tail.']],
+kill:[
+['supernova','Supernova',1950,0,'A star collapses where they fell, then explodes in rays and shockwaves.'],
+['orbital','Orbital Strike',1700,0,'A target ring locks on, then a beam slams down from the sky.'],
+['phoenix','Phoenix',1950,0,'Fire roars up and a phoenix soars away in sparks.'],
+['frostbite','Frostbite',1550,0,'Ice spikes erupt around the body, freeze it and shatter.'],
+['meteor','Meteor',1800,0,'A burning meteor smashes a crater and throws rocks.'],
+['shadow','Shadow',1700,0,'Shadow tendrils drag them down into dark smoke.'],
+['reaper','Soul Reaper',1700,0,'A scythe slashes twice and the soul rises away.'],
+['tornado','Tornado',1400,0,'A whirlwind spins out of the ground and blows apart.'],
+['glitch','Glitch',1400,0,'The body breaks up into pixels that glitch and float away.'],
+['katana','Katana',1550,0,'Three slashes cross and the body bursts into cherry blossoms.'],
+['grave','R.I.P.',1250,0,'A gravestone rises among candles while a bell tolls.'],
+['blackhole','Black Hole',1700,1,'A black hole swallows everything and collapses with a bang.'],
+['thunder','Thunder God',1700,1,'Three lightning bolts strike and arcs crawl over the ground.'],
+['jackpot','Jackpot',1400,1,'7-7-7 pops up and a fountain of coins rains down.'],
+['shatter','Shatter',1250,1,'Your victim bursts into glowing crystal shards.']]};
+const K={all:'All',cloak:'Cloaks',wings:'Wings',aura:'Auras',kill:'Kill effects',set:'Bundles'},RAT={cloak:.625,wings:4/3,aura:1,kill:1},YAW={cloak:156,wings:166,aura:-20,kill:38,set:156};
+const items=[],by={};for(const k of['cloak','wings','aura','kill'])D[k].forEach(([id,name,price,own,line])=>items.push(by[k+'_'+id]={k,id,key:k+'_'+id,name,price,own:!!own,line,rat:RAT[k]}));
+/* the backend's bundle rule: 20% off together, and what you own already is not charged */
+[['frostset','Deep frost',['cloak_glacier','wings_frost','aura_frost','kill_frostbite']],['clockset','Clockmaker',['cloak_clockwork','wings_clockwork','aura_chrono']],['fireset','Firebird',['cloak_wildfire','wings_phoenix','aura_inferno','kill_phoenix']],['koiset','Pond keeper',['cloak_koi_pond','aura_koi']],['nightset','Last light',['cloak_eclipse','wings_raven','aura_void','kill_shadow']],['xmasset','Christmas Eve',['cloak_hearth','aura_festive']]].forEach(([id,name,l])=>{const o={k:'set',id,key:'set_'+id,name,of:l.map(x=>by[x]),rat:{2:1.55,3:2.05,4:2.4}[l.length],
+ get own(){return this.of.every(i=>i.own)},get price(){return Math.round(this.of.filter(i=>!i.own).reduce((a,i)=>a+i.price,0)*.08)*10},get line(){const n=this.of.filter(i=>i.own).length;return n===this.of.length?'You own everything in this bundle.':n?`You own ${n} of ${this.of.length}. The rest costs 20% less here than on its own.`:`${this.of.length} items that belong together, for 20% less than buying them one by one.`}};items.push(by[o.key]=o)});
+const wish=new Set(['cloak_evergreen','wings_clockwork']),WORLD={frost:/frost|glacier|snow|silent|evergreen|gift|hearth|festive|xmas|aurora/,end:/void|galaxy|eclipse|plasma|supernova|crystal|wraith|raven|shadow|nightset|blackhole|abyss/,ember:/inferno|ember|fire|phoenix|meteor|clock|chrono|cobweb|hierogl/,verdant:/koi|bloom|butterfly|ribbon|matrix|bonedragon|dragon_eye/,night:/thunder|storm|circuit|hologram|bass|heaven|seraph|angelic|pyjama|raincloud|firework|lantern|orbital/};
+const world=i=>Object.keys(WORLD).find(w=>WORLD[w].test(i.key))||S.profile.world;
+const art=i=>i.k==='set'?`<span class="art a-set">${i.of.map(x=>`<span class="art a-${x.k}" style="flex:${{cloak:.75,wings:1.15,aura:.85,kill:.85}[x.k]};background-image:url('${A(x.key)}')"></span>`).join('')}</span>`:`<span class="art a-${i.k}" style="background-image:url('${A(i.key)}')"></span>`;
+const outfit=i=>Object.fromEntries((i.k==='set'?i.of:[i]).map(x=>[x.k,x.id])),worn=i=>Object.entries(outfit(i)).every(([k,v])=>S.look[k]===v);
+const look=(i,mix)=>{const l=mix?{...S.look}:{skin:S.look.skin,cloak:null,wings:null,aura:null};Object.assign(l,outfit(i));return{skin:l.skin,cloak:l.cloak,wings:l.wings,aura:l.aura}};
+/* still aura pictures carry a grey dummy: cut it out so only your player stands in them */
+const cut={},clean=el=>$$('img.au',el).forEach(m=>{const u=m.src;if(!Object.keys(window.ASSETS).some(k=>k.startsWith('aura_')&&window.ASSETS[k]===u))return;if(cut[u])return void(m.src=cut[u]);m.style.visibility='hidden';const g=new Image;g.onload=()=>{const c=document.createElement('canvas'),w=c.width=g.width,h=c.height=g.height,x=c.getContext('2d');x.drawImage(g,0,0);const X=w*.32|0,W2=w*.36|0,H2=h*.72|0,d=x.getImageData(X,0,W2,H2),a=d.data;for(let n=0;n<a.length;n+=4){const l=Math.max(a[n],a[n+1],a[n+2]);a[n+3]*=Math.min(1,Math.max(0,(l-58)/60))}x.putImageData(d,X,0);cut[u]=c.toDataURL();m.src=cut[u];m.style.visibility=''};g.src=u});
+const near=(y,at)=>y+360*Math.round((at-y)/360),hopEl=e=>anim(e,[{transform:'none'},{transform:'translateY(-16px)',offset:.4},{transform:'none'}],{duration:340});
+/* price line + main button, shared by the feature and the item view */
+let fresh=null;
+const paint=(box,i)=>{const c=$('.cost',box),b=$('.m',box),need=i.price-S.coins,w=i.own&&worn(i);
+ c.innerHTML=i.own?`<span class="gp ok">${icon('check')}Owned</span>${fresh&&fresh.i===i?'<span class="no">Bought just now. <u role="button" tabindex="0">Undo</u></span>':''}`:`<span class="gp">${coin}<span>${n0(i.price)}</span></span><span class="no">${need>0?`You have ${n0(S.coins)}`:`Leaves you ${n0(-need)}`}</span>`;
+ b.textContent=i.own?(w?'Take off':'Wear it'):need>0?`Get ${n0(need)} more ${need===1?'coin':'coins'}`:'Buy';b.classList.toggle('p',!w);const u=$('u',c);if(u){u.onclick=undo;u.onkeydown=e=>{if(e.key==='Enter')undo()}}};
+const wear=i=>{const o=outfit(i),w=worn(i);if(w)Object.keys(o).forEach(k=>o[k]=null);Velo.setLook(o)};
+const main=(i,hop)=>{if(i.own){const w=worn(i);wear(i);hopEl(hop);return Velo.toast(w?`${esc(i.name)} is off`:`Wearing ${esc(i.name)}`,'Open Locker',()=>Velo.go('locker',i.k==='set'?undefined:i.k))}if(i.price>S.coins)return coins(i);
+ const l=i.k==='set'?i.of.filter(x=>!x.own):[i];fresh={i,l,p:i.price};Velo.setCoins(S.coins-i.price);l.forEach(x=>x.own=true);share();hopEl(hop);refresh();l.forEach(x=>{const t=tiles.get(x);if(t)anim($('.pr',t),[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:300})});
+ $$('.toast').forEach(t=>t.remove());Velo.toast(`${esc(i.name)} is yours`,'Wear it now',()=>{if(i.own&&!worn(i)){wear(i);hopEl(hop)}})};
+const undo=()=>{if(!fresh)return;fresh.l.forEach(x=>{x.own=false;if(S.look[x.k]===x.id)Velo.setLook({[x.k]:null})});Velo.setCoins(S.coins+fresh.p);fresh=null;share();$$('.toast').forEach(t=>t.remove());refresh();Velo.toast('Purchase undone')};
+const share=()=>S.owned=new Set(items.filter(i=>i.own&&i.k!=='set').map(i=>i.key));
+const heart=i=>{wish.has(i.key)?wish.delete(i.key):wish.add(i.key);refresh();if(only)place(true)};
+/* ---- collection feature ---- */
+const WIN=['cloak_gift_wrap','cloak_evergreen','cloak_silent_night','cloak_snow_globe','wings_frost','aura_frost'].map(k=>by[k]),feat=q('.feat');let fi=WIN[0];
+Velo.scene($('canvas',feat),'frost',{animate:true,pos:'50% 60%'});const fp=Velo.player($('.fp',feat),{...look(fi),u:8.8,yaw:YAW[fi.k]});
+const th=(i,on)=>`<button class="th${on?' on':''}" data-k="${i.key}" title="${esc(i.name)}" aria-label="${esc(i.name)}">${art(i)}${i.own?`<span class="ck">${icon('check')}</span>`:''}</button>`;
+const paintF=()=>{$('h1',feat).textContent=fi.name;$('.ds',feat).textContent=fi.line;paint(feat,fi);$('.ths',feat).innerHTML=WIN.map(i=>th(i,i===fi)).join('')};
+let ft;const pick=i=>{if(i===fi)return hopEl($('.hop',feat));const a=fi.price;fi=i;fresh=null;paintF();
+ [$('h1',feat),$('.ds',feat),$('.cost',feat)].forEach((e,n)=>anim(e,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{delay:n*40}));count($('.gp span',feat),a,i.price);
+ /* a full turn, the item changes while it passes */fp.turn(near(YAW[i.k],fp.yaw)+360,900);clearTimeout(ft);ft=setTimeout(()=>{fp.set(look(i));clean($('.fp',feat))},RM?0:150)};
+const count=(e,a,b)=>{if(!e||a===b||RM)return;const t=performance.now(),f=()=>{const z=Math.min(1,(performance.now()-t)/380);e.textContent=n0(Math.round((a+(b-a)*z)/10)*10);if(z<1&&e.isConnected)requestAnimationFrame(f);else e.textContent=n0(b)};f()};
+$('.ths',feat).onclick=e=>{const b=e.target.closest('.th');if(b){const k=b.dataset.k;pick(by[k]);$(`[data-k=${k}]`,feat).focus({preventScroll:true})}};
+$('.m',feat).onclick=()=>main(fi,$('.hop',feat));$('.try',feat).onclick=()=>open(fi,$(`.th.on .art`,feat));
+/* ---- wall: every picture keeps its own shape, rows are justified to one width ---- */
+const page=q('.page'),wall=q('.wall'),cats=q('.cats'),none=q('.none'),tiles=new Map,W=1012,G=12,F=52;let cat='all',query='',only=false,sort='Featured';
+cats.insertAdjacentHTML('beforeend',Object.entries(K).map(([k,l])=>`<button data-c="${k}">${l} <b class="num"></b></button>`).join('')+`<button class="sort"><span></span>${icon('down')}</button>`);
+const PAT=['cloak','wings','cloak','aura','kill','aura','cloak','kill','cloak','set','cloak','aura'];
+const mix=l=>{const o=[];for(const own of[false,true]){const z={};l.filter(i=>i.own===own).forEach(i=>(z[i.k]??=[]).push(i));let n=0;while(Object.values(z).some(a=>a.length)){const a=z[PAT[n++%PAT.length]];if(a?.length)o.push(a.shift())}}return o};
+const tile=i=>{let e=tiles.get(i);if(e)return e;e=document.createElement('div');e.className='tl';e._i=i;e.innerHTML=`<button class="go">${art(i)}<span class="ft"><span class="ell">${esc(i.name)}</span><span class="pr num"></span></span></button><button class="ht">${icon('heart')}</button>`;tiles.set(i,e);dress(i);return e};
+const dress=i=>{const e=tiles.get(i);if(!e)return;const w=wish.has(i.key),h=$('.ht',e),p=$('.pr',e);p.className='pr num'+(i.own?' own':'');p.innerHTML=i.own?icon('check')+'Owned':coin+n0(i.price);h.classList.toggle('on',w);h.title=w?'Remove from wishlist':'Add to wishlist';h.setAttribute('aria-label',h.title);h.setAttribute('aria-pressed',w);h.style.display=i.own?'none':''};
+const ok=i=>i.name.toLowerCase().includes(query)&&(!only||(wish.has(i.key)&&!i.own));
+const place=flip=>{const was=new Map;if(flip)[...wall.children].forEach(e=>was.set(e,[e.offsetLeft,e.offsetTop]));let l=items.filter(i=>ok(i)&&(cat==='all'||i.k===cat));
+ if(sort==='Featured')l=mix(l);else{const s=sort==='Lowest price'?1:-1;l.sort((a,b)=>a.own-b.own||s*(a.price-b.price))}
+ const H=cat==='set'?[270]:cat==='wings'?[245,210]:cat==='all'?[272,196,236]:cat==='cloak'?[300,246]:[238,188];let y=0,n=0,row=[],sum=0;const out=[];
+ const flush=last=>{const t=H[n++%H.length];let h=(W-G*(row.length-1))/sum;const full=!last||h<t*1.22;if(!full)h=t;h=Math.round(h);let x=0;row.forEach((i,j)=>{const w=full&&j===row.length-1?W-x:Math.round(h*i.rat);out.push([i,x,y,w,h+F]);x+=w+G});y+=h+F+G;row=[];sum=0};
+ l.forEach((i,j)=>{const t=H[n%H.length],a=row.length?(W-G*(row.length-1))/sum:1e4,b=(W-G*row.length)/(sum+i.rat);if(row.length&&b<t&&t/b>a/t)flush();row.push(i);sum+=i.rat;if(j===l.length-1)flush(true)});
+ wall.replaceChildren(...out.map(([i,x,Y,w,h])=>{const e=tile(i);e.style.cssText=`left:${x}px;top:${Y}px;width:${w}px;height:${h}px`;return e}));wall.style.height=Math.max(0,y-G)+'px';
+ const filt=!!query||only;feat.hidden=filt;$$('[data-c]',cats).forEach(b=>{const k=b.dataset.c;$('b',b).textContent=filt?items.filter(i=>ok(i)&&(k==='all'||i.k===k)).length:'';b.classList.toggle('on',k===cat)});
+ none.hidden=!!l.length;wall.hidden=!l.length;if(!l.length){const other=cat!=='all'&&items.some(ok);none.innerHTML=`<h2>${only&&!query?(cat==='all'?'Your wishlist is empty':`No ${K[cat].toLowerCase()} on your wishlist`):`Nothing called "${esc(query)}"${cat==='all'?'':` in ${K[cat].toLowerCase()}`}${only?' on your wishlist':''}`}</h2><div class="r">${other?'<button class="btn" data-c="all">Show all categories</button>':''}<button class="btn" data-x>${only&&!query?'Show the whole store':'Clear search'}</button></div>`}
+ $('.sort span',cats).textContent=sort;line();
+ if(flip)[...wall.children].forEach(e=>{const a=was.get(e);if(!a)anim(e,[{opacity:0,transform:'scale(.94)'},{opacity:1,transform:'none'}],{duration:260});else if(a[0]!==e.offsetLeft||a[1]!==e.offsetTop)anim(e,[{transform:`translate(${a[0]-e.offsetLeft}px,${a[1]-e.offsetTop}px)`},{transform:'none'}],{duration:420})})};
+const line=()=>{const b=$('.on',cats),i=$('i',cats);if(b?.offsetWidth){i.style.width=b.offsetWidth+'px';i.style.transform=`translateX(${b.offsetLeft}px)`}};
+const catTop=()=>feat.hidden?0:feat.offsetHeight+feat.offsetTop;
+const show=k=>{cat=k;place(true);if(k!=='all'||page.scrollTop>catTop())page.scrollTo({top:catTop(),behavior:RM?'auto':'smooth'})};
+$('.sort',cats).onclick=e=>Velo.menu(e.currentTarget,['Featured','Lowest price','Highest price'].map(s=>({label:s,sel:s===sort,on:()=>{sort=s;place(true)}})));
+r.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c)return show(c.dataset.c);if(e.target.closest('[data-x]')){query='';only=false;bar();return place(true)}const t=e.target.closest('.tl');if(t)e.target.closest('.ht')?heart(t._i):open(t._i,$('.go>.art',t))});
+/* ---- item view ---- */
+const view=q('.view'),vc=q('.vc'),vw=$('.world',vc),vb=Velo.scene($('canvas',vc),'frost',{animate:true,pos:'50% 60%'}),vp=Velo.player(q('.me'),{...look(fi),u:13,yaw:156}),box=q('.box'),seg=$('.seg',vc),tg=$('.tg',vc),fx=q('.fx'),vh=$('.hop',vc);let vi=null,from=null,dt;
+Velo.player(q('.dummy'),{skin:'ghost',u:13,yaw:-38,drag:false});
+const at=e=>{const k=$('#win').getBoundingClientRect().width/1280,o=r.getBoundingClientRect(),b=e.getBoundingClientRect();return{x:(b.left-o.left)/k,y:(b.top-o.top)/k,w:b.width/k,h:b.height/k}};
+const fly=(i,a,b,ms=430)=>{const g=document.createElement('div');g.className='ghost';g.style.cssText=`left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`;g.innerHTML=art(i);g.firstChild.style.cssText+=';position:absolute;inset:0';r.append(g);return anim(g,[{transform:`translate(${a.x-b.x}px,${a.y-b.y}px) scale(${a.w/b.w},${a.h/b.h})`},{transform:'none'}],{duration:ms}).finished.then(()=>g.remove())};
+const duel=()=>{const d=q('.dummy');d.getAnimations().concat(fx.getAnimations()).forEach(a=>a.cancel());if(vi?.k!=='kill')return;fx.src=A(vi.key);anim(d,[{transform:'none',opacity:1},{transform:'rotate(38deg)',opacity:1,offset:.13},{transform:'rotate(62deg)',opacity:0,offset:.18},{transform:'none',opacity:0,offset:.9},{transform:'none',opacity:1}],{duration:2400,easing:'ease-in'});anim(fx,[{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'scale(1)',offset:.3},{opacity:1,transform:'scale(1.04)',offset:.75},{opacity:0,transform:'scale(1.12)'}],{duration:1800,delay:360})};
+const side=b=>{$$('button',seg).forEach(x=>x.classList.toggle('on',(x.dataset.v==='back')===b));seg._mv?.()};
+const paintV=()=>{const i=vi;$('h1',vc).textContent=i.name;$('.ds',vc).textContent=i.line;paint(vc,i);const h=$('.wh',vc),w=wish.has(i.key);h.classList.toggle('on',w);h.title=w?'Remove from wishlist':'Add to wishlist';h.setAttribute('aria-label',h.title);h.style.display=i.own?'none':'';
+ const s=i.k!=='set'&&items.find(x=>x.k==='set'&&x.of.includes(i)),l=i.k==='set'?i.of:s?[s,...s.of.filter(x=>x!==i)].slice(0,3):items.filter(x=>x.k===i.k&&x!==i&&!x.own).slice(0,3);$('.more h3',vc).textContent=i.k==='set'?'In this bundle':s?'Goes with it':`More ${K[i.k].toLowerCase()}`;const t=$('.more .ths',vc);t.className='ths'+(i.k==='set'?' of':'');t.innerHTML=l.map(x=>th(x)).join('')};
+const fill=i=>{const w=Math.min(324,Math.round(260*i.rat)),h=Math.round(w/i.rat);box.style.height=(i.k==='set'?h:260)+'px';box.innerHTML=art(i);box.firstChild.style.cssText+=`;width:${w}px;height:${h}px`};
+const open=(i,el)=>{const first=!vi;if(first){from=el;tg.classList.remove('on');tg.setAttribute('aria-checked','false')}const a=el&&at(el);vi=i;fresh=null;const back=YAW[i.k]>90;clearTimeout(dt);
+ vb.set(world(i));view.classList.add('on');vw.classList.toggle('duel',i.k==='kill');seg.style.display=i.k==='kill'?'none':'';$('.again',vc).style.display=i.k==='kill'?'':'none';fill(i);paintV();side(back);
+ vp.set({...look(i,tg.classList.contains('on')),...(first?{yaw:YAW[i.k]-200}:{})});vp.turn(first?YAW[i.k]:near(YAW[i.k],vp.yaw)+360,1000);clean(vw);duel();
+ if(a&&!RM){const p=box.firstChild;p.style.visibility='hidden';fly(i,a,at(p)).then(()=>p.style.visibility='')}
+ if(first){anim(view,[{opacity:0},{opacity:1}],{duration:200});anim(vw,[{transform:'translateX(-28px)'},{transform:'none'}],{duration:430})}
+ Velo.stagger([$('h1',vc),$('.ds',vc),$('.cost',vc),$('.acts',vc),$('.more',vc)],{d:35,y:14});if(first)$('.back',vc).focus({preventScroll:true})};
+const shut=()=>{if(!vi)return;const i=vi,t=tiles.get(i),e=t?.isConnected&&t.offsetParent?$('.go>.art',t):from?.isConnected?from:null,a=at(box.firstChild);vi=null;fresh=null;clearTimeout(dt);duel();view.classList.remove('on');refresh();
+ if(e&&!RM){const b=at(e);if(b.y<720&&b.y+b.h>40&&b.w){e.style.visibility='hidden';fly(i,a,b,360).then(()=>e.style.visibility='')}}anim(page,[{opacity:.2},{opacity:1}],{duration:220});t?.isConnected&&$('.go',t).focus({preventScroll:true})};
+$('.back',vc).onclick=shut;$('.m',vc).onclick=()=>main(vi,vh);$('.wh',vc).onclick=()=>heart(vi);$('.again',vc).onclick=duel;
+seg.addEventListener('change',e=>vp.turn(near(e.detail==='back'?156:-24,vp.yaw),650));tg.addEventListener('change',()=>{vp.set(look(vi,tg.classList.contains('on')));clean(vw)});$('#store-mix-l').onclick=()=>tg.click();
+$('.more',vc).onclick=e=>{const b=e.target.closest('.th');if(b)open(by[b.dataset.k],$('.art',b))};
+/* ---- coins ---- */
+const cp=q('.cp'),Q=[{t:'Daily reward',s:'Day 4 in a row',c:18,p:1},{t:'Play for 1 hour',s:'1 h 24 min played today',c:12,p:1},{t:'Mine 1,000 blocks',s:'640 of 1,000 blocks',c:18,p:.64},{t:'Travel 5 km',s:'1.9 of 5 km',c:12,p:.38},{t:'Invite a friend',s:'Up to 500 coins for each friend who plays 2 hours',c:500,go:1}];let goal=by.cloak_evergreen,shown=0;
+q('.qs').innerHTML=Q.map((o,n)=>`<div class="q"><div class="min0"><h3>${o.t}</h3>${o.p<1?`<span class="r" style="gap:12px;height:19px"><span class="tr" style="margin:0"><i style="transform:scaleX(${o.p})"></i></span><span class="mute num">${o.s}</span></span>`:`<p class="mute ell">${o.s}</p>`}</div><span class="am num">${coin}${o.c}</span><button class="btn${o.p===1?' gold':''}" data-q="${n}">${o.p===1?'Claim':o.go?'Invite':'Play'}</button></div>`).join('');
+const paintG=()=>{const i=goal,g=q('.goal'),need=i.price-S.coins,p=i.own?1:Math.min(1,S.coins/i.price);g.innerHTML=`<div class="ga">${art(i)}</div><div class="gi"><span class="mute">${i.own?'You own':'Saving for'}</span><h2>${esc(i.name)}</h2><span class="sp"></span>${i.own?'':`<span class="num" style="font-weight:600">${need>0?`${n0(need)} ${need===1?'coin':'coins'} to go`:'You have enough'}</span><span class="tr"><i style="transform:scaleX(${shown})"></i></span><span class="mute num">${n0(Math.min(S.coins,i.price))} of ${n0(i.price)}</span>`}</div><button class="btn gb${i.own||need<=0?' p':''}">${i.own?(worn(i)?'Back to the store':'Wear it'):need>0?`See ${esc(i.name)}`:`Buy ${esc(i.name)}`}</button>`;$('.ga>.art',g).style.cssText+=';position:absolute;inset:0';shown=p;const b=$('.tr i',g);if(b){b.offsetWidth;b.style.transform=`scaleX(${p})`}
+ $('.gb',g).onclick=()=>{if(i.own)return worn(i)?back():main(i,$('.ga',g));if(need<=0)return main(i,$('.ga',g));cp.classList.remove('on');bar();open(i,null)}};
+const rain=(b,n)=>{if(RM)return;const w=$('#win'),k=w.getBoundingClientRect().width/1280,o=w.getBoundingClientRect(),a=b.getBoundingClientRect(),t=$('#coins img').getBoundingClientRect(),X=v=>(v-o.left)/k,Y=v=>(v-o.top)/k;for(let j=0;j<n;j++){const c=new Image;c.src=A('coin');c.alt='';c.className='store-coin';w.append(c);const x=X(a.left)+a.width/k/2-11+(j-(n-1)/2)*15,y=Y(a.top)+7;anim(c,[{transform:`translate(${x}px,${y+6}px) scale(.5)`,opacity:0},{transform:`translate(${x}px,${y-20-j%2*9}px)`,opacity:1,offset:.3},{transform:`translate(${X(t.left)-2}px,${Y(t.top)-2}px) scale(.8)`,opacity:1}],{duration:620,delay:j*45,easing:'cubic-bezier(.45,0,.3,1)'}).finished.then(()=>c.remove())}};
+q('.qs').onclick=e=>{const b=e.target.closest('.btn');if(!b)return;const o=Q[b.dataset.q];if(o.go)return Velo.go('friends');if(o.p<1)return S.run||Velo.play();if(o.done)return;o.done=true;rain(b,5);b.closest('.q').classList.add('done');b.classList.remove('gold');b.innerHTML=icon('check')+'Claimed';b.disabled=true;setTimeout(()=>{Velo.setCoins(S.coins+o.c);anim($('#coins img'),[{transform:'none'},{transform:'scale(1.3)'},{transform:'none'}],{duration:260});refresh()},RM?0:520)};
+const PILE=[[[0,0]],[[-24,0],[24,0],[0,-28]],[[-46,0],[0,0],[46,0],[-23,-28],[23,-28],[0,-54]],[[-72,0],[-24,0],[24,0],[72,0],[-48,-27],[0,-27],[48,-27],[-24,-52],[24,-52],[0,-76]]];
+q('.pks').innerHTML=[1200,2500,5500,15000].map((n,j)=>`<button class="pk" data-n="${n}"><span class="pile">${PILE[j].map(([x,y])=>`<img data-a="coin" alt="" style="left:${123.5+x-27}px;top:${92+y}px">`).join('')}</span><b class="num">${n0(n)}</b><em>Top up</em></button>`).join('');
+q('.pks').onclick=e=>{const b=e.target.closest('.pk');if(b)Velo.toast(`Checkout for ${n0(+b.dataset.n)} coins opens in your browser`)};
+const coins=i=>{goal=i||(vi&&!vi.own?vi:goal.own?items.filter(x=>x.k!=='set'&&!x.own).sort((a,b)=>wish.has(b.key)-wish.has(a.key)||a.price-b.price)[0]:goal);shown=0;if(cp.classList.contains('on'))return paintG();cp.classList.add('on');paintG();bar();anim(cp,[{opacity:0},{opacity:1}],{duration:160});Velo.stagger([...$$('.q',cp),q('.goal'),...$$('.pk',cp)],{d:25})};
+const back=()=>{cp.classList.remove('on');bar();anim(vi?view:page,[{opacity:0,transform:'translateY(-10px)'},{opacity:1,transform:'none'}],{duration:260})};q('.cb').onclick=back;
+/* ---- keep everything in step ---- */
+const refresh=()=>{items.forEach(dress);paintF();if(vi)paintV();if(cp.classList.contains('on'))paintG();bar()};
+let slot=null;const bar=()=>{if(!slot?.isConnected)return;const w=$('#store-wish'),n=items.filter(i=>wish.has(i.key)&&!i.own).length;w.classList.toggle('on',only);w.setAttribute('aria-pressed',only);$('.num',w).textContent=n||'';const s=$('#store-search input');if(s.value.trim().toLowerCase()!==query)s.value=query};
+Velo.on('look',l=>{if(S.screen==='locker'){let c=0;for(const k of['cloak','wings','aura','kill']){const i=by[k+'_'+l[k]];if(i&&!i.own){i.own=true;c=1}}if(c)share()}if(vi&&tg.classList.contains('on')){vp.set(look(vi,true));clean(vw)}refresh()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||S.screen!=='store'||$('.veil')||$('#openmenu'))return;if(cp.classList.contains('on'))back();else if(vi)shut()});
+const closeAll=()=>{cp.classList.remove('on');view.classList.remove('on');vi=null;fresh=null;duel()};
+share();paintF();
+T.leave=()=>{clearTimeout(ft);closeAll()};
+T.enter=(root,arg,sl)=>{slot=$('#store-wish',sl);closeAll();query='';only=false;$('input',sl).oninput=e=>{query=e.target.value.trim().toLowerCase();closeAll();page.scrollTop=0;place(true)};slot.onclick=()=>{only=!only;closeAll();page.scrollTop=0;bar();place(true)};$('#store-free',sl).onclick=()=>coins();
+ cat=K[arg]?arg:'all';page.scrollTop=0;place();refresh();Velo.stagger([...wall.children].slice(0,8),{y:16,d:25});if(cat!=='all')page.scrollTop=catTop();
+ const i=by[arg]||items.find(x=>x.id===arg);if(arg==='coins')coins();else if(i)open(i,null);else fp.turn(near(YAW[fi.k],fp.yaw)+360,1100)}},
+enter(){},leave(){}})</script>
+</section>

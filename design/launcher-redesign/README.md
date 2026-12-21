@@ -31,3 +31,5 @@ Assets = file names in assets/ without extension (the builder embeds an asset if
 - Owner feedback: no random props, no clutter, no gimmicks. Finished screens to match in quality: servers, friends, locker (screens/*.html).
 - Write your file early and save often: a session can be cut off.
 - Use your own output names in /tmp/redesign/NAME/ for shots.
+- Version pictures (assets/ver_*.webp, 16:9) are being redrawn as pixel art in versions/*.py. Names stay the same. Show them with image-rendering:pixelated.
+- Ping is coloured by value everywhere (number and signal bars): under 60 ms green #3fcf7f, 60 to 119 ms amber #f0b13c, 120 ms and up red #ff5a5f, offline grey. Flat colour, no glow.

@@ -4,22 +4,25 @@
 #s-home .pl{position:absolute;left:534px;top:196px;width:0;height:0}#s-home .pl .hit{position:absolute}
 #hp{position:absolute;left:350px;top:196px;width:330px;height:420px}
 #s-home .shade{position:absolute;left:455px;top:567px;width:120px;height:6px;background:#0007}
-#s-home .prof{position:absolute;left:32px;bottom:32px;width:334px}
+#s-home .prof{position:absolute;left:32px;bottom:32px;width:640px}
 #s-home .prof h1{font-size:42px;letter-spacing:-.02em;margin-bottom:4px;cursor:pointer;display:flex;align-items:center;gap:10px}
-#s-home .prof .meta{font-size:14px;margin-bottom:14px;color:#efe6e6}
-#s-home .prof   .play{height:56px;font-size:20px;flex:1}
-#s-home .sq{width:56px;height:56px;border-radius:10px;background:#0c0b0d;display:grid;place-items:center}#s-home .sq:hover{background:#232024}
-#hq{display:flex;gap:8px;margin-top:8px}#hq button{width:49px;height:42px;border-radius:9px;background:#0c0b0d;color:var(--mute);display:grid;place-items:center;transition:background .18s,color .18s,transform .12s}#hq button:hover{background:var(--s3);color:#fff}#hq button:active{transform:scale(.94)}#hq button.on{background:#fff;color:#141114}
+#s-home .prof .meta{font-size:14px;margin-bottom:14px;color:#efe6e6;display:flex;align-items:center;gap:14px;height:28px}
+#hmods{display:flex;align-items:center;gap:7px;height:28px;font-weight:600;color:#fff}#hmods svg:last-child{transition:transform .18s var(--ease)}#hmods:hover svg:last-child{transform:translateX(4px)}
+#s-home .bar{display:flex;gap:8px}
+#s-home .prof .play{height:56px;font-size:20px;width:236px;flex:none}
+#hq{display:flex;gap:8px}#hq button{width:56px;height:56px;border-radius:10px;background:#0c0b0d;color:var(--mute);display:grid;place-items:center;transition:background .18s,color .18s,transform .12s}#hq button:hover{background:var(--s3);color:#fff}#hq button:active{transform:scale(.94)}#hq button.on{background:#fff;color:#141114}
 #s-home .side{position:absolute;right:28px;top:76px;bottom:32px;width:300px;display:flex;flex-direction:column;gap:12px}
 #s-home .pn{background:#110f12;border-radius:12px;padding:14px}
-#s-home .pn h3{margin-bottom:8px;display:flex;justify-content:space-between}#s-home .pn h3 button{color:var(--mute);font-weight:500;font-size:12.5px}#s-home .pn h3 button:hover{color:var(--text)}
+#s-home .pn h3{margin-bottom:8px;display:flex;justify-content:space-between}#s-home .pn h3 button{color:var(--mute);font-weight:500;font-size:12.5px;padding:0}#s-home .pn h3 button:hover{color:var(--text)}
 #s-home .rw{display:flex;align-items:center;gap:10px;height:46px;margin:0 -8px;padding:0 8px;border-radius:8px;transition:background .15s}#s-home .rw:hover{background:var(--s2)}#s-home .rw img{width:32px;height:32px;border-radius:6px;flex:none}#s-home .rw .btn{opacity:.0;transform:translateX(4px);transition:.15s}#s-home .rw:hover .btn,#s-home .rw .btn:focus-visible{opacity:1;transform:none}#s-home .rw:hover .hidehov{display:none}
 #s-home .nw{padding:0;overflow:hidden;text-align:left;width:100%}#s-home .nw .im{height:104px;background-size:cover;background-position:center;transition:transform .6s var(--ease)}#s-home .nw:hover .im{transform:scale(1.04)}#s-home .nw .tx{position:relative;background:#0f0d10;padding:11px 14px 13px}
 #s-home .nt{position:absolute;left:515px;top:140px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px;background:#0c0b0dcc;border-radius:6px;padding:4px 10px}#s-home .nt img{height:15px}
+/* bright skies: a flat plate keeps the window controls readable */
+body.home #bar .ib{color:#fff}#s-home .tb{position:absolute;right:10px;top:11px;width:286px;height:38px;border-radius:10px;background:#110f12;opacity:0;transition:opacity .3s}#s-home .tb.on{opacity:1}
 </style>
-<canvas class="bg" id="hbg"></canvas><div class="shade"></div>
+<canvas class="bg" id="hbg"></canvas><div class="shade"></div><div class="tb"></div>
 <div class="nt"><img data-a="badge_velo">Velo2k</div><div id="hp"></div>
-<div class="prof"><h1 id="hname" title="Switch profile"></h1><p class="meta" id="hmeta"></p><div class="r" id="hplay"></div><div id="hq" role="group" aria-label="Switch profile"></div></div>
+<div class="prof"><h1 id="hname" title="Switch profile"></h1><div class="meta"><span id="hmeta"></span><button id="hmods"></button></div><div class="bar"><div id="hplay" style="display:contents"></div><div id="hq" role="group" aria-label="Switch profile"></div></div></div>
 <div class="side">
  <div class="pn" data-in><h3>Jump back in <button data-go="servers">All servers</button></h3><div id="hsrv"></div></div>
  <div class="pn" data-in><h3><span>Friends online</span><button data-go="friends">All friends</button></h3><div id="hfr"></div></div>
@@ -27,11 +30,12 @@
  <button class="pn nw" data-in data-go="news"><div class="im" data-bg="news_162_cover"></div><div class="tx"><b style="font-weight:600">Christmas is here</b><p class="mute">Three new cloaks and 24 doors to open</p></div></button>
 </div>
 <script>Velo.screen('home',{init(r){const{$,$$,data,PLAYBTN,icon}=Velo,S=Velo.state;const bg=Velo.scene($('#hbg'),S.profile.world,{animate:true});
-$('#hplay').innerHTML=PLAYBTN('data-main')+`<button class="sq" title="Mods and packs">${icon('box',22)}</button>`;const q=r.querySelectorAll('.sq');q[0].onclick=()=>Velo.go('profiles',S.profile.id);$('#hname').onclick=()=>Velo.pickProfile($('#hname'));
+$('#hplay').innerHTML=PLAYBTN('data-main');$('#hmods').onclick=()=>Velo.go('profiles',S.profile.id);$('#hname').onclick=()=>Velo.pickProfile($('#hname'));
 const pl=Velo.player($('#hp'),{...S.look,u:11.5,yaw:-22});Velo.on('look',l=>pl.set(l));
-const show=p=>{$('#hname').textContent=p.name;$('#hmeta').textContent=`Minecraft ${p.ver}, ${p.mods} mods. ${p.last}.`;bg.set(p.world);if(S.screen==='home'){Velo.anim($('#hname'),[{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}]);Velo.anim($('#hmeta'),[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{delay:50});pl.turn(pl.yaw+360,1100)}};const quick=()=>{$('#hq').innerHTML=data.profiles.slice(0,5).map(p=>`<button data-p="${p.id}" class="${p===S.profile?'on':''}" title="${p.name}, ${p.ver}" aria-pressed="${p===S.profile}">${icon(p.icon,20)}</button>`).join('')+`<button data-new title="New profile">${icon('plus',20)}</button>`};$('#hq').onclick=e=>{const b=e.target.closest('button');if(!b)return;'new'in b.dataset?Velo.go('profiles','new'):Velo.setProfile(b.dataset.p)};
-Velo.on('profile',p=>{show(p);$$('#hq [data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===p.id))});show(S.profile);quick();this.quick=quick;
+const show=p=>{$('#hname').textContent=p.name;$('#hmeta').textContent=`Minecraft ${p.ver}. ${p.last}.`;$('#hmods').innerHTML=`${icon('box',17)}${p.mods} mods and packs${icon('right',15)}`;bg.set(p.world);$('.tb',r).classList.toggle('on',['frost','verdant','ember'].includes(p.world));if(S.screen==='home'){Velo.anim($('#hname'),[{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}]);Velo.anim($('#hmeta'),[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{delay:50});/* always ends facing front, also when clicked mid-turn */pl.turn(-22+360*Math.ceil((pl.yaw+202)/360),1100)}};const quick=()=>{$('#hq').innerHTML=data.profiles.slice(0,5).map(p=>`<button data-p="${p.id}" class="${p===S.profile?'on':''}" title="${p.name}, ${p.ver}" aria-pressed="${p===S.profile}">${icon(p.icon,22)}</button>`).join('')+`<button data-new title="New profile">${icon('plus',22)}</button>`};$('#hq').onclick=e=>{const b=e.target.closest('button');if(!b)return;'new'in b.dataset?Velo.go('profiles','new'):Velo.setProfile(b.dataset.p)};
+Velo.on('profile',p=>{show(p);$$('#hq [data-p]').forEach(b=>{b.classList.toggle('on',b.dataset.p===p.id);b.setAttribute('aria-pressed',b.dataset.p===p.id)})});show(S.profile);quick();this.quick=quick;
 $('#hsrv').innerHTML=data.servers.map(s=>`<div class="rw"><img data-a="${s.icon}"><span class="c min0"><b style="font-weight:600">${s.name}</b><span class="mute num" style="font-size:12px">${s.players} playing</span></span><span class="sp"></span><button class="btn p s" data-s="${s.name}">Join</button></div>`).join('');
 $('#hfr').innerHTML=data.friends.filter(f=>f.on).slice(0,3).map(f=>`<div class="rw"><img class="px" data-a="head_${f.head}"><span class="c min0"><b style="font-weight:600">${f.name}</b><span class="mute ell" style="font-size:12px">${f.doing}</span></span><span class="sp"></span><button class="btn s" data-s="${f.srv?data.servers.find(s=>s.id===f.srv).name:''}" data-f="${f.name}">${f.srv?'Join':'Message'}</button></div>`).join('');
-r.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;b.dataset.s?Velo.play(null,b.dataset.s):Velo.go('friends',b.dataset.f)})},enter(){this.quick?.()}})</script>
+r.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;if(!b.dataset.s)return Velo.go('friends',b.dataset.f);const same=S.run&&S.srv===b.dataset.s;if(S.run)Velo.stop();if(!same)Velo.play(null,b.dataset.s);label()});
+const label=()=>$$('[data-s]',r).forEach(b=>{if(b.dataset.s)b.textContent=S.run&&S.srv===b.dataset.s?'Stop':'Join'});Velo.on('run',label);this.label=label},enter(){this.quick?.();this.label?.()}})</script>
 </section>

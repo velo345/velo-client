@@ -1,5 +1,5 @@
 <section class="screen full" id="s-locker" data-title="Locker">
-<template class="bar"><span id="locker-gap"></span><label class="in" id="locker-search"><span data-i="search" style="display:contents"></span><input placeholder="Search" aria-label="Search the locker" spellcheck="false"></label><button class="btn" id="locker-up"><span data-i="upload" style="display:contents"></span><span class="t">Upload cloak</span></button></template>
+<template class="bar"><label class="in" id="locker-search"><span data-i="search" style="display:contents"></span><input placeholder="Search" aria-label="Search the locker" spellcheck="false"></label><button class="btn" id="locker-up"><span data-i="upload" style="display:contents"></span><span class="t">Upload cloak</span></button></template>
 <style>
 #s-locker .stage{position:absolute;left:0;top:0;width:420px;height:596px;overflow:hidden;background:var(--side)}
 #s-locker .bg{position:absolute;inset:0;width:100%;height:100%;object-position:25% 50%}
@@ -24,25 +24,25 @@
 #s-locker .lk .nm{position:absolute;left:0;right:0;bottom:0;height:28px;line-height:28px;padding:0 8px;background:var(--s2);font-weight:500;font-size:12.5px;text-align:center;transition:background .15s;pointer-events:none}
 #s-locker .lk input.nm{pointer-events:auto;width:100%;border-radius:0;background:var(--text);color:#141114}
 #s-locker .lk:hover .nm:not(input){background:var(--s3)}#s-locker .lk.on .nm:not(input){background:var(--red);color:#fff}
-#s-locker .lk .more{position:absolute;right:4px;top:4px;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--s3);opacity:0}#s-locker .lk:hover .more,#s-locker .lk .more:focus-visible{opacity:1}#s-locker .lk .more svg{width:15px;height:15px}
-#s-locker .cats{position:absolute;left:448px;top:64px;width:592px;height:46px;display:flex;justify-content:space-between;border-bottom:1px solid var(--line)}
-#s-locker .cats button{height:45px;font-weight:600;font-size:14.5px;color:var(--mute);white-space:nowrap;transition:color .15s;display:flex;align-items:center;gap:6px}#s-locker .cats button:hover,#s-locker .cats button.on{color:var(--text)}#s-locker .cats b{font-weight:500;font-size:13px;color:var(--dim)}#s-locker .cats .on b{color:var(--mute)}
+#s-locker .lk .more{padding:0;position:absolute;right:4px;top:4px;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--s3);opacity:0}#s-locker .lk:hover .more,#s-locker .lk .more:focus-visible{opacity:1}#s-locker .lk .more svg{width:15px;height:15px}
+#s-locker .cats{position:absolute;left:448px;top:64px;width:592px;height:46px;display:flex;gap:24px;border-bottom:1px solid var(--line)}
+#s-locker .cats button{padding:0;height:45px;font-weight:600;font-size:14.5px;color:var(--mute);white-space:nowrap;transition:color .15s;display:flex;align-items:center;gap:6px}#s-locker .cats button:hover,#s-locker .cats button.on{color:var(--text)}#s-locker .cats b{font-weight:500;font-size:13px;color:var(--dim)}#s-locker .cats .on b{color:var(--mute)}
 #s-locker .cats i{position:absolute;left:0;bottom:-1px;height:3px;background:var(--red);transition:transform .32s var(--ease),width .32s var(--ease)}
 #s-locker .ward{position:absolute;left:444px;top:110px;right:0;bottom:0;padding:16px 0 28px 4px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
 #s-locker .grid{display:grid;gap:12px;width:592px;grid-template-columns:repeat(var(--n),1fr)}
 #s-locker .shop{width:592px;display:flex;align-items:center;margin:26px 0 12px}#s-locker .shop button{color:var(--mute);font-weight:500}#s-locker .shop button:hover{color:var(--text)}
 #s-locker .none{width:592px;padding:120px 0;text-align:center}#s-locker .none h2{margin-bottom:14px}#s-locker .none .r{justify-content:center}
 #s-locker .it{position:relative;border-radius:var(--r);background:var(--s1);overflow:hidden}
-#s-locker .it>.go{display:block;width:100%;border-radius:var(--r)}#s-locker .it>.go:focus-visible{outline-offset:-2px}
+#s-locker .it>.go{padding:0;display:block;width:100%;border-radius:var(--r)}#s-locker .it>.go:focus-visible{outline-offset:-2px}
 #s-locker .art{display:block;position:relative;height:var(--h);background-size:cover;background-position:center;background-repeat:no-repeat;transition:transform .35s var(--ease);pointer-events:none}
 #s-locker .it:hover .art{transform:scale(1.04)}
 #s-locker .ft{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;height:36px;padding:0 11px;background:var(--s2);font-weight:600;font-size:13px;transition:background .15s,color .15s}#s-locker .ft svg{width:15px;height:15px}
 #s-locker .it.buy .ft{height:52px;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px}#s-locker .ft .pr{display:flex;align-items:center;gap:5px;color:var(--gold);font-size:12.5px}#s-locker .ft .pr img{width:14px;height:14px}
 #s-locker .it:hover .ft{background:var(--s3)}#s-locker .it.on .ft{background:var(--red);color:#fff}#s-locker .it.try .ft{background:var(--text);color:#141114}#s-locker .it.try .pr{color:#5c4300}
-#s-locker .st{position:absolute;right:6px;top:6px;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#0c0b0dd9;color:var(--text);opacity:0;transition:opacity .15s}#s-locker .st svg{width:16px;height:16px}#s-locker .it:hover .st,#s-locker .st:focus-visible,#s-locker .it.fav .st{opacity:1}#s-locker .it.fav .st svg{fill:currentColor}
+#s-locker .st{padding:0;position:absolute;right:6px;top:6px;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#0c0b0dd9;color:var(--text);opacity:0;transition:opacity .15s}#s-locker .st svg{width:16px;height:16px}#s-locker .it:hover .st,#s-locker .st:focus-visible,#s-locker .it.fav .st{opacity:1}#s-locker .it.fav .st svg{fill:currentColor}
 #s-locker .c-skin .art,#s-locker .c-head .art{background:none}
 #s-locker .fig.vp,#s-locker .art .vp{cursor:inherit}#s-locker .fig *,#s-locker .art *{animation:none!important}#s-locker .fig .cl{transform:rotateX(-9deg)}#s-locker .fig .wl{transform:rotateY(140deg)}#s-locker .fig .wr{transform:rotateY(40deg)}
-#locker-search{width:176px;flex:none}#locker-gap{flex:none}#locker-up{flex:none}
+#locker-search{position:absolute;left:448px;width:164px}#locker-up{position:absolute;left:622px}
 #locker-dlg .drop{width:170px;height:272px;border-radius:var(--r);background:var(--s2) center/cover no-repeat;display:grid;place-items:center;color:var(--mute);flex:none}#locker-dlg .drop:hover,#locker-dlg .drop.over{background-color:var(--s3);color:var(--text)}#locker-dlg .drop.has>*{display:none}
 #locker-dlg .in{background:var(--s2)}#locker-dlg .btn:disabled{background:var(--s2);color:var(--dim);cursor:default}
 </style>
@@ -51,7 +51,7 @@
  <div class="foe"><div class="dummy"></div></div><img class="fx" alt="">
  <div class="tag"><span><img data-a="badge_velo" alt="">Velo2k</span></div>
  <div class="cap"><div class="c min0"><h2 class="ell"></h2><p class="mute ell num"></p></div><span class="sp"></span><button class="ib" title="Play the effect" data-i="play"></button><button class="btn act"></button></div></div>
-<div class="looks"><div class="hd2"><h2>Saved looks</h2><span class="sp"></span><button class="btn g s" data-k="rnd" style="margin-right:-3px"><span data-i="dice" style="display:contents"></span>Surprise me</button><button class="btn s" data-k="save"><span data-i="plus" style="display:contents"></span>Save look</button></div><div class="lrow"></div></div>
+<div class="looks"><div class="hd2"><h2>Saved looks</h2><span class="sp"></span><button class="btn g s" data-k="rnd" style="margin-right:-3px"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h3.500c5 0 6 10 11 10H21M3 17h3.500c1.700 0 2.900-1.200 3.900-2.700M13.600 9.700c1-1.500 2.200-2.700 3.900-2.700H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>Surprise me</button><button class="btn s" data-k="save"><span data-i="plus" style="display:contents"></span>Save look</button></div><div class="lrow"></div></div>
 <div class="cats"><i></i></div>
 <div class="ward"><div class="grid own"></div><div class="shop"><h2>Try on from the store</h2><span class="sp"></span><button data-go="store">Open store</button></div><div class="grid new"></div><div class="none"></div></div>
 <script>Velo.screen('locker',{
@@ -65,8 +65,8 @@ const C={
  aura:{l:'Auras',one:'aura',n:3,h:189,yaw:-20,p:'aura_',it:[['blades','Spirit Blades',2100,1],['sakura','Sakura Storm',1700,1],['frost','Frost Halo',1400,1],['soul','Soulfire',1800,1],['lantern','Sky Lanterns',1700,1],['lucky','Lucky',0,1],['orbit','Celestial Orbit',1550,1],['dragon','Yin & Yang',2250],['bloom','Bloom',1550],['chrono','Timekeeper',1950],['festive','Festive',1800],['matrix','Code Rain',1700],['inferno','Inferno',1700],['aurora','Aurora',1800],['heartbeat','Heartbeat',1550],['void','Void Rift',1700],['crystal','Amethyst',1800],['hologram','Hologram',1950],['bass','Bass Drop',1800],['ribbon','Silk Ribbons',1700],['seraph','Seraph',1800],['koi','Koi Pond',1950],['butterfly','Butterflies',1700],['galaxy','Galaxy',1950],['ember','Ember Spiral',1400],['storm','Storm Sparks',1700],['raincloud','Rain Cloud',1700],['firework','Fireworks',1950],['pyjama','Pyjama',1800]]},
  kill:{l:'Kill effects',one:'kill effect',n:2,h:190,yaw:38,p:'kill_',it:[['thunder','Thunder God',1700,1],['blackhole','Black Hole',1700,1],['shatter','Shatter',1250,1],['jackpot','Jackpot',1400,1],['supernova','Supernova',1950],['orbital','Orbital Strike',1700],['meteor','Meteor',1800],['phoenix','Phoenix',1950],['frostbite','Frostbite',1550],['shadow','Shadow',1700],['tornado','Tornado',1400],['reaper','Soul Reaper',1700],['glitch','Glitch',1400],['katana','Katana',1550],['grave','R.I.P.',1250]]},
  head:{l:'Headwear',one:'headwear',n:3,h:189,yaw:-28,it:[['top_hat','Top Hat',1000,1],['santa_hat','Santa Hat',850,1],['crown','Royal Crown',1700],['witch_hat','Witch Hat',1000],['cowboy_hat','Cowboy Hat',850],['cat_ears','Cat Ears',650]]}};
-const K=Object.keys(C);K.forEach(k=>C[k].it=C[k].it.map(([id,name,price,own],i)=>({k,id,name,price:price||0,own:!!own,fav:false,ord:i})));
-const find=(k,id)=>C[k].it.find(i=>i.id===id);find('cloak','velo_neon').fav=true;
+const K=Object.keys(C);const names=data.names??={};K.forEach(k=>C[k].it=C[k].it.map(([id,name,price,own],i)=>({k,id,name,price:price||0,own:!!own,fav:false,ord:i})));
+const find=(k,id)=>C[k].it.find(i=>i.id===id);find('cloak','velo_neon').fav=true;C.cloak.it.forEach(i=>names[i.id]=i.name);
 S.look.kill??='thunder';S.look.head??=null;
 const pick=l=>Object.fromEntries(K.map(k=>[k,l[k]||null])),same=(a,b)=>K.every(k=>(a[k]||null)===(b[k]||null));
 /* headwear is built from boxes on the real 3D head: w h d x y z colour, in skin pixels */
@@ -89,7 +89,7 @@ const stageUp=()=>{const v=hov||trial,c=C[cat],w=find(cat,S.look[cat]),i=v||w;if
  p.textContent=!i?'Pick one on the right':i===w&&i.own?'Wearing it now':i.own?'Click to wear':need>0?`${i.price.toLocaleString('en')} coins, you need ${need.toLocaleString('en')} more`:`${i.price.toLocaleString('en')} coins`;
  const b=trial&&(!hov||hov===trial);act.style.display=b||(!hov&&w&&cat!=='skin')?'':'none';act.className='btn act'+(b?' p':'');act.textContent=b?(need>0?'Get coins':'Buy and wear'):'Take off';rep.style.display=cat==='kill'&&i&&!hov?'':'none'};
 rep.onclick=()=>duel((trial||{id:S.look.kill}).id);
-act.onclick=()=>{if(!trial)return wear(find(cat,S.look[cat]));const i=trial;if(i.price>S.coins)return Velo.go('store','coins');const c=S.coins,o=pick(S.look);Velo.setCoins(c-i.price);i.own=true;i.ord=-Date.now();trial=null;dirty(i);put({[i.k]:i.id});place(true);hop();say(`${i.name} is yours`,()=>{i.own=false;i.ord=99;dirty(i);Velo.setCoins(S.coins+i.price);looks.forEach(l=>{if(l[i.k]===i.id)l[i.k]=null});rowUp();put(o);place(true)})};
+act.onclick=()=>{if(!trial)return wear(find(cat,S.look[cat]));const i=trial;if(i.price>S.coins)return Velo.go('store','coins');const c=S.coins,o=pick(S.look),was=i.ord;Velo.setCoins(c-i.price);i.own=true;i.ord=-Date.now();trial=null;dirty(i);put({[i.k]:i.id});place(true);hop();say(`${i.name} is yours`,()=>{i.own=false;i.ord=was;dirty(i);Velo.setCoins(S.coins+i.price);looks.forEach(l=>{if(l[i.k]===i.id)l[i.k]=null});rowUp();put(o);place(true)})};
 const hop=()=>anim(q('.hop'),[{transform:'none'},{transform:'translateY(-16px)',offset:.4},{transform:'none'}],{duration:340});
 const say=(m,fn)=>{last?.remove();Velo.toast(m,fn&&'Undo',fn);last=$('#toasts').lastElementChild};
 const put=o=>Velo.setLook(o);
@@ -101,7 +101,7 @@ const swap=(l,m)=>{const o=pick(S.look);trial=hov=null;busy=true;pl.turn(C[cat].
 const own=q('.own'),neu=q('.new'),shop=q('.shop'),none=q('.none'),tiles=new Map,cats=q('.cats');
 cats.insertAdjacentHTML('beforeend',K.map(k=>`<button data-c="${k}">${C[k].l} <b class="num"></b></button>`).join(''));
 const tile=i=>{let e=tiles.get(i);if(e)return e;const c=C[i.k];e=document.createElement('div');e._i=i;e.className=`it c-${i.k}`+(i.own?'':' buy');e.innerHTML=`<button class="go"><span class="art"></span><span class="ft"><span class="ell">${esc(i.name)}</span>${i.own?'':`<span class="pr num"><img data-a="coin" alt="Velo Coins">${i.price.toLocaleString('en')}</span>`}</span></button><button class="st">${icon('star')}</button>`;
- const a=$('.art',e);if(c.p){a.style.backgroundImage=`url("${A(c.p+i.id)}")`;if(i.k==='wings')a.style.backgroundSize='auto 118%';if(i.k==='aura')a.style.cssText+=';background-size:128%;background-position:50% 12%';if(i.k==='kill')a.style.cssText+=';background-size:auto 150%;background-position:50% 62%'}
+ const a=$('.art',e);if(c.p){a.style.backgroundImage=`url("${A(c.p+i.id)}")`;if(i.k==='wings')a.style.backgroundSize='auto 118%';if(i.k==='aura')a.style.cssText+=';background-size:118%;background-position:50% 4%';if(i.k==='kill')a.style.cssText+=';background-size:auto 150%;background-position:50% 62%'}
  else{const p=document.createElement('div');a.append(p);const h=i.k==='head';p.style.cssText=h?'position:absolute;left:0;right:0;top:86px;height:72px':'position:absolute;left:0;right:0;top:18px;height:151px';Velo.player(p,{skin:h?S.look.skin:i.id,u:h?8.4:4.7,yaw:h?-32:-26,drag:false});if(h){$$('.bd,.ar,.al,.lr,.ll',p).forEach(x=>x.remove());hat(p,i.id)}}
  tiles.set(i,e);return e},dirty=i=>{tiles.get(i)?.remove();tiles.delete(i)};
 const hit=(i,s=query)=>i.name.toLowerCase().includes(s);
@@ -129,13 +129,13 @@ const rowUp=()=>{const old=new Map([...row.children].map(e=>[e._l,e.offsetLeft])
  [...row.children].forEach(e=>{const a=old.get(e._l);if(a!==undefined&&a!==e.offsetLeft)anim(e,[{transform:`translateX(${a-e.offsetLeft}px)`},{transform:'none'}])});mark()};
 row.addEventListener('wheel',e=>{row.scrollLeft+=e.deltaY},{passive:true});
 /* Home wears the headwear too */
-Velo.on('look',l=>{const h=$('#hp');if(h){hat(h,l.head);const n=$('#s-home .nt');if(n)n.style.marginTop=l.head?'-56px':''}trial=null;sync()});
+let skin=S.look.skin;Velo.on('look',l=>{if(l.skin!==skin){skin=l.skin;C.head.it.forEach(dirty);if(cat==='head')place()}const h=$('#hp');if(h){hat(h,l.head);const n=$('#s-home .nt');if(n)n.style.marginTop=l.head?'-56px':''}trial=null;sync()});
 const upload=()=>{const sk=cat==='skin',m=Velo.modal(`<div id="locker-dlg" class="r" style="gap:22px;align-items:stretch"><button class="drop" ${sk?'style="height:170px"':''}><span class="c" style="align-items:center;gap:8px;font-weight:500">${icon('image',26)}Choose image</span></button><div class="c" style="flex:1;gap:12px"><h2>${sk?'Upload a skin':'Upload a cloak'}</h2><p class="mute">${sk?'A 64 x 64 skin file (PNG).':'Tall images fit best. The middle is used if yours is wider.'}</p><label class="in"><input maxlength="16" placeholder="Name" aria-label="Name"></label><span class="sp"></span><div class="r" style="justify-content:flex-end"><button class="btn g" data-close>Cancel</button><button class="btn p" disabled>${sk?'Wear skin':'Wear cloak'}</button></div></div></div><input type="file" accept="image/png,image/jpeg,image/webp" hidden>`,{width:520}),d=$('.drop',m.el),f=$('[type=file]',m.el),ok=$('.btn.p',m.el),nm=$('.in input',m.el),msg=$('p',m.el);let url;
  const load=x=>{if(!x||!x.type.startsWith('image/'))return;const u=URL.createObjectURL(x),im=new Image;im.onload=()=>{if(sk&&(im.width!==64||im.height!==64)){msg.textContent=`This image is ${im.width} x ${im.height}. A skin has to be 64 x 64.`;return}const c=document.createElement('canvas'),g=c.getContext('2d');if(sk){c.width=c.height=64;g.drawImage(im,0,0)}else{c.width=240;c.height=384;const s=Math.max(240/im.width,384/im.height);g.drawImage(im,120-im.width*s/2,192-im.height*s/2,im.width*s,im.height*s)}url=c.toDataURL('image/png');URL.revokeObjectURL(u);d.style.backgroundImage=`url("${url}")`;if(sk)d.style.imageRendering='pixelated';d.classList.add('has');ok.disabled=false;if(!nm.value)nm.value=x.name.replace(/\.\w+$/,'').slice(0,16)};im.onerror=()=>msg.textContent='This file could not be read as an image.';im.src=u};
  d.onclick=()=>f.click();f.onchange=()=>load(f.files[0]);d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');d.ondrop=e=>{e.preventDefault();d.classList.remove('over');load(e.dataTransfer.files[0])};
- ok.onclick=()=>{const k=sk?'skin':'cloak',i={k,id:'own'+Date.now(),name:nm.value.trim()||(sk?'My skin':'My cloak'),price:0,own:true,fav:false,ord:-Date.now()};window.ASSETS[k+'_'+i.id]=url;C[k].it.push(i);m.close();if(cat!==k)show(k);query='';$('#locker-search input').value='';place(true);wear(i)}};
+ ok.onclick=()=>{const k=sk?'skin':'cloak',i={k,id:'own'+Date.now(),name:nm.value.trim()||(sk?'My skin':'My cloak'),price:0,own:true,fav:false,ord:-Date.now()};window.ASSETS[k+'_'+i.id]=url;C[k].it.push(i);if(!sk)names[i.id]=esc(i.name);m.close();if(cat!==k)show(k);query='';$('#locker-search input').value='';place(true);wear(i)}};
 rowUp();T.close=()=>{clearTimeout(ht);trial=hov=null;duel(null);last?.remove()};
-T.open=(slot,arg)=>{query='';const g=$('#locker-gap',slot),w=$('#win').getBoundingClientRect(),z=w.width/1280;g.style.width=Math.max(0,212+448-(g.getBoundingClientRect().left-w.left)/z-10)+'px';$('input',slot).oninput=e=>{query=e.target.value.trim().toLowerCase();ward.scrollTop=0;place(true)};$('#locker-up',slot).onclick=upload;let k=C[arg]?arg:K.find(k=>find(k,arg))||cat;pl.set({yaw:C[k].yaw-180});drawn='';show(k)}},
+T.open=(slot,arg)=>{query='';$('input',slot).oninput=e=>{query=e.target.value.trim().toLowerCase();ward.scrollTop=0;place(true)};$('#locker-up',slot).onclick=upload;let k=C[arg]?arg:K.find(k=>find(k,arg))||cat;pl.set({yaw:C[k].yaw-180});drawn='';show(k)}},
 enter(root,arg,slot){this.open(slot,arg)},
 leave(){this.close()}})</script>
 </section>
