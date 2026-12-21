@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.lobby;
 
-//? if >=26.2 && <26.3 {
+//? if >=26.1 && <26.3 {
 /*import java.nio.ByteBuffer;
 import org.lwjgl.system.MemoryUtil;
 

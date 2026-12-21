@@ -10,7 +10,7 @@ public final class SceneCapture {
 	private SceneCapture() {
 	}
 
-	//? if >=26.2 && <26.3 {
+	//? if >=26.1 && <26.3 {
 	/*private static final int WARM_UP = 20 * 20;
 	private static final int CHECK_EVERY = 20 * 8;
 	private static final int DIRECTIONS = 8;
