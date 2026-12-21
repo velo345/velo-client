@@ -641,5 +641,18 @@ pub fn played(at: i64) -> String {
     }
 }
 
-/// A start is under way (or over): the page beside the Play bar keeps still. Nothing to change on Home itself yet.
-pub fn launching(_ui: &mut Ui, _busy: bool) {}
+/// A start is under way (or over): the side column and the news fade back so the progress is the one thing to look at.
+pub fn launching(ui: &mut Ui, busy: bool) {
+    let Some(home) = crate::app::app().home() else { return };
+    if !ui.exists(home.right) {
+        return;
+    }
+    let to = if busy { 0.25 } else { 1.0 };
+    if crate::app::app().tour || ui.window_of(home.right).is_none() {
+        ui.set_opacity(home.right, to);
+    } else {
+        let fade = ui.fade(320.0, home.right, None, Some(to));
+        ui.play(fade);
+    }
+    ui.set_mouse_transparent(home.right, busy);
+}
