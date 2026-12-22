@@ -124,7 +124,7 @@ pub fn build(ui: &mut Ui, host: Host) -> NodeId {
     let glyph = icons::icon(ui, "image", 20.0, Rgba::web("#E4E4E8"));
     let art = ui.stack(&[glyph]);
     ui.add_class(art, "bg-tile-custom");
-    let badge = ui.image_view(res::resource("badges/plus.png", 42.0, 28.0));
+    let badge = ui.image_view(res::resource("badges/plus.png", 28.0, 28.0));
     ui.set_fit_width(badge, 21.0);
     ui.set_fit_height(badge, 14.0);
     ui.set_child_alignment(badge, Pos::TopRight);

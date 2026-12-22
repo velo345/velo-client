@@ -52,18 +52,18 @@ public final class VeloBadge {
 	// "chars" entry in assets/velo-client/font/badge.json's bitmap
 	// provider.
 	private static final String GLYPH = "";
-	/** The Velo+ badge (U+E051): the logo with a red plus behind it - 192 x 128, so 1.5 times as wide as it is tall. */
+	/** The Velo+ badge (U+E051): the red plus. */
 	private static final String PLUS_GLYPH = "\uE051";
 	private static final Identifier PLUS_TEXTURE = Identifier.of("velo-client", "textures/font/badge_plus_glyph.png");
-	/** The OG badge (U+E052): the logo in gold and "OG" - 256 x 128, twice as wide as it is tall. See OgBadgeSetting. */
+	/** The OG badge (U+E052): "OG" in gold - 192 x 128. See OgBadgeSetting. */
 	private static final String OG_GLYPH = "\uE052";
 	private static final Identifier OG_TEXTURE = Identifier.of("velo-client", "textures/font/badge_og_glyph.png");
 
-	/** The creator badge (U+E053): the logo in pink and a video camera - 256 x 128. See CreatorBadgeSetting. */
+	/** The creator badge (U+E053): a pink video camera. See CreatorBadgeSetting. */
 	private static final String CREATOR_GLYPH = "\uE053";
 	private static final Identifier CREATOR_TEXTURE = Identifier.of("velo-client", "textures/font/badge_creator_glyph.png");
 
-	/** The team and partner badges (U+E054 to U+E05A), in the order of {@link #STAFF_LEVELS} - 256 x 128 each. */
+	/** The team and partner badges (U+E054 to U+E05A), in the order of {@link #STAFF_LEVELS} - one sign each, square. */
 	private static final String[] STAFF_LEVELS = {"owner", "admin", "mod", "helper", "luckysmp", "mythicempire", "tester"};
 	private static final String[] STAFF_GLYPHS = {"\uE054", "\uE055", "\uE056", "\uE057", "\uE058", "\uE059", "\uE05A"};
 	private static final Identifier[] STAFF_TEXTURES = java.util.Arrays.stream(STAFF_LEVELS)
@@ -75,9 +75,6 @@ public final class VeloBadge {
 	public static final int OG = 2;
 	public static final int CREATOR = 3;
 	public static final int OWNER = 4;
-	/** The partner badges are their logos alone: square. */
-	private static final int LUCKY = OWNER + 4;
-	private static final int MYTHIC = OWNER + 5;
 
 	/** The kind of team level {@code level}, or -1. */
 	private static int staffKind(String level) {
@@ -252,38 +249,37 @@ public final class VeloBadge {
 		draw(context, x, y, false);
 	}
 
-	/** The badge's width: {@link #SIZE}, or 1.5 times that for the Velo+ one (logo and plus). */
+	/** The badge's width: every badge is {@link #SIZE} wide, only {@link #width(int) OG} is wider. */
 	public static int width(boolean plus) {
-		return plus ? SIZE * 3 / 2 : SIZE;
+		return SIZE;
 	}
 
 	/** The width of badge {@code kind} ({@link #NORMAL}, {@link #PLUS}, {@link #OG}). */
 	public static int width(int kind) {
-		return kind == LUCKY || kind == MYTHIC ? SIZE : kind == OG || kind >= CREATOR ? SIZE * 2 : width(kind == PLUS);
+		return kind == OG ? SIZE * 3 / 2 : SIZE;
 	}
 
 	/** Draws badge {@code kind}. */
 	public static void draw(DrawContext context, int x, int y, int kind) {
 		if (kind == OG) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 256, 128, 256, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 192, 128, 192, 128);
 			return;
 		}
 		if (kind >= OWNER) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, STAFF_TEXTURES[kind - OWNER], x, y, 0f, 0f, width(kind), SIZE,
-					kind == LUCKY || kind == MYTHIC ? 128 : 256, 128, kind == LUCKY || kind == MYTHIC ? 128 : 256, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, STAFF_TEXTURES[kind - OWNER], x, y, 0f, 0f, width(kind), SIZE, 128, 128, 128, 128);
 			return;
 		}
 		if (kind == CREATOR) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, CREATOR_TEXTURE, x, y, 0f, 0f, width(CREATOR), SIZE, 256, 128, 256, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, CREATOR_TEXTURE, x, y, 0f, 0f, width(CREATOR), SIZE, 128, 128, 128, 128);
 			return;
 		}
 		draw(context, x, y, kind == PLUS);
 	}
 
-	/** Draws the badge, or the Velo+ one (the logo with a red plus behind it). */
+	/** Draws the badge, or the Velo+ one. */
 	public static void draw(DrawContext context, int x, int y, boolean plus) {
 		if (plus) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, PLUS_TEXTURE, x, y, 0f, 0f, width(true), SIZE, 192, 128, 192, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, PLUS_TEXTURE, x, y, 0f, 0f, width(true), SIZE, 128, 128, 128, 128);
 			return;
 		}
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE, x, y, 0f, 0f,
@@ -311,7 +307,7 @@ public final class VeloBadge {
 		return prefixWithBadge(original, false);
 	}
 
-	/** Same, with the Velo+ badge (logo and a red plus) when {@code plus}. */
+	/** Same, with the Velo+ badge when {@code plus}. */
 	public static Text prefixWithBadge(Text original, boolean plus) {
 		return prefixWithBadge(original, plus ? PLUS : NORMAL);
 	}

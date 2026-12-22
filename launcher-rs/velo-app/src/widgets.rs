@@ -339,11 +339,8 @@ pub fn badge_id(plus: bool) -> &'static str {
 }
 
 pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
-    let ratio = match badge {
-        "og" | "creator" | "owner" | "admin" | "mod" | "helper" | "tester" => 2.0,
-        "plus" => 1.5,
-        _ => 1.0,
-    };
+    // one sign per badge, square; only the OG letters are wider
+    let ratio = if badge == "og" { 1.5 } else { 1.0 };
     let image = res::resource(&format!("badges/{badge}.png"), (height * ratio * 2.0).round(), (height * 2.0).round());
     let view = ui.image_view(image);
     ui.set_fit_height(view, height);

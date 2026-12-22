@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""The name badges, drawn from the logo's own geometry (make_logo.py).
+"""The name badges, one symbol each: Velo is the mark itself (make_logo.py), every other badge only its own sign.
 
-    python3 tools/brand/make_badges.py      (rewrites the launcher's badges and the game's creator and staff glyphs)
+    python3 tools/brand/make_badges.py      (rewrites the launcher's badges and the game's glyphs)
 
-The game's velo, plus and OG glyphs are not touched. OG is the launcher's gold picture."""
-import shutil
-
+The game's velo glyph is not touched. The OG letters come out of the launcher's gold picture."""
 from PIL import Image, ImageDraw
 
 from make_logo import RED, ROOT, draw
@@ -16,26 +14,26 @@ DARK_RED, ORANGE, BLUE, GREEN = ("#b3152c", "#7d0b1d"), ("#ff8f3d", "#e56a14"), 
 S = 4                                                    # supersampling for the flat shapes
 
 
-def mark(size, scheme):
-    """A badge `size` (width, height) with the mark in its left square."""
-    k = size[1] / 500
-    out = Image.new("RGBA", size, (0, 0, 0, 0))
-    out.alpha_composite(draw((size[1], size[1]), (8 * k, 58 * k, 492 * k, 442 * k), scheme), (0, 0))
-    return out
-
-
-def beside(base, scheme, paint):
-    """Adds a two-tone shape (lit above, shaded below) drawn on the glyph's 128 px grid."""
-    w, h = base.size
-    k = h / 128 * S
-    mask = Image.new("L", (w * S, h * S), 0)
+def icon(side, scheme, paint):
+    """A two-tone sign (lit above, shaded below) alone in a square of `side` px; `paint` draws it on a 256 x 128 grid."""
+    k = 4 * S
+    mask = Image.new("L", (256 * k, 128 * k), 0)
     paint(ImageDraw.Draw(mask), lambda *p: [c * k for c in p])
+    mask = mask.crop(mask.getbbox())
     two = Image.new("RGBA", mask.size, scheme[0])
-    ImageDraw.Draw(two).rectangle((0, h * S // 2, w * S, h * S), fill=scheme[1])
-    layer = Image.new("RGBA", mask.size, (0, 0, 0, 0))
-    layer.paste(two, (0, 0), mask)
-    base.alpha_composite(layer.resize(base.size, Image.LANCZOS))
-    return base
+    ImageDraw.Draw(two).rectangle((0, mask.height // 2, mask.width, mask.height), fill=scheme[1])
+    art = Image.new("RGBA", mask.size, (0, 0, 0, 0))
+    art.paste(two, (0, 0), mask)
+    return centred(art, (side, side))
+
+
+def centred(art, size):
+    """`art` scaled to fit a clear picture of `size`."""
+    k = min(size[0] * 0.96 / art.width, size[1] * 0.96 / art.height)
+    art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    out.alpha_composite(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
+    return out
 
 
 def plus(d, q):
@@ -75,12 +73,14 @@ STAFF = {"tester": (TEAL, flask), "owner": (DARK_RED, crown), "admin": (ORANGE, 
 
 
 # partners: their own logo alone, no mark of ours; the badge is square
-PARTNERS = {"luckysmp": "luckysmp/icon.png", "mythicempire": "mythicempire/logo.webp"}
+# (picture, crop as fractions). MythicEmpire is the dragon alone: the lettering below it is unreadable at badge size
+PARTNERS = {"luckysmp": ("luckysmp/icon.png", (0, 0, 1, 1)), "mythicempire": ("mythicempire/logo.webp", (0.14, 0.08, 0.86, 0.43))}
 
 
-def partner(side, picture):
+def partner(side, picture, crop):
     """The partner's logo, trimmed and centred in a square of `side` px."""
     art = Image.open(ROOT / "velo-site/assets/partners" / picture).convert("RGBA")
+    art = art.crop(tuple(round(f * (art.width if i % 2 == 0 else art.height)) for i, f in enumerate(crop)))
     art = art.crop(art.getchannel("A").point(lambda a: 255 if a > 90 else 0).getbbox())
     k = side / max(art.size)
     art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
@@ -91,19 +91,20 @@ def partner(side, picture):
 
 def main():
     images = ROOT / "launcher/src/main/resources/net/veloclient/launcher/images"
-    mark((256, 256), RED).save(images / "badges/velo.png")
-    beside(mark((384, 256), RED), RED, plus).save(images / "badges/plus.png")
-    shutil.copyfile(images / "badge_og.png", images / "badges/og.png")
-    beside(mark((512, 256), PINK), PINK, camera).save(images / "badges/creator.png")
-    glyph = ROOT / "src/client/resources/assets/velo-client/textures/font/badge_creator_glyph.png"
-    beside(mark((256, 128), PINK), PINK, camera).save(glyph)
-    for name, (scheme, paint) in STAFF.items():
-        beside(mark((512, 256), scheme), scheme, paint).save(images / f"badges/{name}.png")
-        beside(mark((256, 128), scheme), scheme, paint).save(glyph.parent / f"badge_{name}_glyph.png")
-    for name, picture in PARTNERS.items():
-        partner(256, picture).save(images / f"badges/{name}.png")
-        partner(128, picture).save(glyph.parent / f"badge_{name}_glyph.png")
-
+    glyphs = ROOT / "src/client/resources/assets/velo-client/textures/font"
+    side = 256
+    draw((side, side), (side * 0.016, side * 0.116, side * 0.984, side * 0.884), RED).save(images / "badges/velo.png")
+    signs = {"plus": (RED, plus), "creator": (PINK, camera), **STAFF}
+    for name, (scheme, paint) in signs.items():
+        icon(side, scheme, paint).save(images / f"badges/{name}.png")
+        icon(128, scheme, paint).save(glyphs / f"badge_{name}_glyph.png")
+    letters = Image.open(images / "badge_og.png").convert("RGBA").crop((246, 0, 512, 256))
+    letters = letters.crop(letters.getchannel("A").point(lambda a: 255 if a > 90 else 0).getbbox())
+    centred(letters, (384, 256)).save(images / "badges/og.png")
+    centred(letters, (192, 128)).save(glyphs / "badge_og_glyph.png")
+    for name, (picture, crop) in PARTNERS.items():
+        partner(side, picture, crop).save(images / f"badges/{name}.png")
+        partner(128, picture, crop).save(glyphs / f"badge_{name}_glyph.png")
 
 if __name__ == "__main__":
     main()
