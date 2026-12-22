@@ -182,28 +182,58 @@ type Order = Rc<RefCell<Vec<(NodeId, String)>>>;
 /// Dragging a row onto another one moves the saved server there.
 fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
     order.borrow_mut().push((row, id.clone()));
+    // Freeze the visible slots on pickup. Moving cards must never change
+    // hit testing, especially between columns or while searching.
+    let slots = Rc::new(RefCell::new(Vec::new()));
+    {
+        let (slots, order) = (slots.clone(), order.clone());
+        ui.on_mouse_pressed(row, move |ui, e| {
+            slots.borrow_mut().clear();
+            if e.button != MouseButton::Primary {
+                return;
+            }
+            for (node, _) in order.borrow().iter() {
+                if ui.is_visible(*node) {
+                    let b = ui.bounds_in_scene(*node);
+                    slots.borrow_mut().push((*node, b, e.scene_x, e.scene_y));
+                }
+            }
+        });
+    }
     let dragging = Rc::new(std::cell::Cell::new(false));
     let under = {
-        let order = order.clone();
-        move |ui: &mut Ui, x: f64, y: f64| {
-            let rows = order.borrow().clone();
-            rows.into_iter().find(|(n, _)| {
-                let b = ui.bounds_in_scene(*n);
-                ui.is_visible(*n) && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h
+        let slots = slots.clone();
+        move |x: f64, y: f64| {
+            slots.borrow().iter().position(|(_, b, _, _)| {
+                x >= b.x - 4.0 && x < b.x + b.w + 4.0 && y >= b.y - 4.0 && y < b.y + b.h + 4.0
             })
         }
     };
     {
-        let (dragging, order, under) = (dragging.clone(), order.clone(), under.clone());
+        let (dragging, slots, under) = (dragging.clone(), slots.clone(), under.clone());
         ui.on_mouse_dragged(row, move |ui, e| {
             if e.still_since_press {
                 return;
             }
-            dragging.set(true);
-            ui.set_opacity(row, 0.55);
-            let target = under(ui, e.scene_x, e.scene_y).map(|t| t.0);
-            for (n, _) in order.borrow().iter() {
-                ui.toggle_class(*n, "srv-drop", Some(*n) == target && *n != row);
+            let slots = slots.borrow();
+            let Some(from) = slots.iter().position(|s| s.0 == row) else { return };
+            let to = under(e.scene_x, e.scene_y).unwrap_or(from);
+            if !dragging.replace(true) {
+                ui.set_view_order(row, -1.0);
+                ui.add_class(row, "srv-drop");
+                ui.set_opacity(row, 0.88);
+            }
+            for (i, &(node, b, x, y)) in slots.iter().enumerate() {
+                if node == row {
+                    ui.set_translate_x(node, e.scene_x - x);
+                    ui.set_translate_y(node, e.scene_y - y);
+                    continue;
+                }
+                let dest = if from < i && i <= to { i - 1 }
+                    else if to <= i && i < from { i + 1 }
+                    else { i };
+                ui.set_translate_x(node, slots[dest].1.x - b.x);
+                ui.set_translate_y(node, slots[dest].1.y - b.y);
             }
         });
     }
@@ -212,20 +242,33 @@ fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
         if !dragging.replace(false) {
             return;
         }
+        let target = under(e.scene_x, e.scene_y).map(|i| slots.borrow()[i].0);
         ui.set_opacity(row, 1.0);
-        for (n, _) in order.borrow().iter() {
-            ui.remove_class(*n, "srv-drop");
+        ui.set_view_order(row, 0.0);
+        ui.remove_class(row, "srv-drop");
+        for (node, _, _, _) in slots.borrow_mut().drain(..) {
+            ui.set_translate_x(node, 0.0);
+            ui.set_translate_y(node, 0.0);
         }
-        let Some((_, target)) = under(ui, e.scene_x, e.scene_y).filter(|t| t.0 != row) else { return };
+        let Some(target_node) = target.filter(|n| *n != row) else { return };
+        let mut rows = order.borrow_mut();
+        let Some(src) = rows.iter().position(|r| r.0 == row) else { return };
+        let Some(dst) = rows.iter().position(|r| r.0 == target_node) else { return };
+        let target = &rows[dst].1;
         let mut servers = store::load_servers(&layout(), velo_core::files::uuid);
         let at = |list: &[SavedServer], wanted: &str| list.iter().position(|s| s.id.as_deref() == Some(wanted));
-        let (Some(from), Some(to)) = (at(&servers, &id), at(&servers, &target)) else { return };
+        let (Some(from), Some(to)) = (at(&servers, &id), at(&servers, target)) else { return };
         let moved = servers.remove(from);
         servers.insert(to, moved);
         if let Err(e) = store::save_servers(&layout(), &servers) {
             velo_system::log::info(format!("Couldn't save the servers: {e}"));
+            return;
         }
-        ui.run_later(reload);
+        let moved = rows.remove(src);
+        rows.insert(dst, moved);
+        if let Some(grid) = ui.parent(row) {
+            ui.insert(grid, dst, row);
+        }
     });
 }
 
@@ -375,7 +418,8 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     let row = ui.hbox(14.0, &[lead, info, actions, stats]);
     ui.set_alignment(row, Pos::CenterLeft);
     let card = ui.vbox(8.0, &[row, progress, status]);
-    ui.add_class(card, "srv-row");
+    ui.add_classes(card, &["srv-row", "server-glass"]);
+    velo_ui::glass::glass::install(ui, card, 12.0);
     {
         let options = options.clone();
         ui.on_action(more, move |ui, _| options(ui));

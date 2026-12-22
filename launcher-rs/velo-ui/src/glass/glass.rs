@@ -40,7 +40,7 @@ pub fn install(ui: &mut Ui, pane: NodeId, radius: f64) {
         return;
     }
     // the 2026 look is flat: the pane only gets its class (surface and corners come from redesign.css)
-    if FLAT {
+    if FLAT && !ui.has_class(pane, "server-glass") {
         ui.put_property(pane, KEY, true);
         if !ui.has_class(pane, "glass-on") {
             ui.add_class(pane, "glass-on");

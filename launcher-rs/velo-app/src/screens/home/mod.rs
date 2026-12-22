@@ -529,6 +529,7 @@ fn server_popover(ui: &mut Ui, anchor: NodeId, servers: &[(String, String)], cho
     ui.set_max_height(scroll, 380.0);
     ui.set_pref_viewport(scroll, -1.0, (52.0 * servers.len() as f64 + 70.0).min(380.0));
     let outer = ui.vbox(8.0, &[find, scroll]);
+    ui.add_class(outer, "server-menu");
     popover::show(ui, anchor, outer, popover::Side::AboveRight, 300.0);
     // the cursor goes straight into the search
     ui.run_later(move |ui| {

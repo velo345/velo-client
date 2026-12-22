@@ -114,6 +114,7 @@ pub fn show_play_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_max_height(scroll, 420.0);
     ui.set_pref_viewport(scroll, -1.0, (52.0 * (servers.len() + 1) as f64 + 40.0).min(420.0));
+    ui.add_class(scroll, "server-menu");
     popover::show(ui, anchor, scroll, Side::AboveRight, 320.0);
 }
 

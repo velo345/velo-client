@@ -459,3 +459,13 @@
 .stage-crumb { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: white; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0, 0, 1); }
 .stage-name { -fx-font-family: "Gabarito"; -fx-font-weight: bold; -fx-font-size: 46px; -fx-text-fill: white; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 14, 0, 0, 2); }
 .v-row:focused, .shop-cat:focused, .v-seg-item:focused { -fx-border-color: transparent; -fx-effect: null; }
+
+.srv-row.server-glass, .popover.server-glass {
+    -fx-background-color: rgba(18,21,30,0.65);
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-border-color: rgba(255,255,255,0.19);
+    -fx-border-width: 1;
+}
+.srv-row.server-glass:hover { -fx-border-color: rgba(255,255,255,0.40); }
+.srv-row.server-glass.srv-drop { -fx-border-color: rgba(211,238,255,0.92); -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 16, 0, 0, 5); }

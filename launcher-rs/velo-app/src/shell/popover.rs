@@ -54,6 +54,10 @@ pub fn show(ui: &mut Ui, anchor: NodeId, content: NodeId, side: Side, width: f64
     }
     let card = ui.vbox(0.0, &[content]);
     ui.add_class(card, "popover");
+    if ui.has_class(content, "server-menu") {
+        ui.add_class(card, "server-glass");
+        velo_ui::glass::glass::install(ui, card, 12.0);
+    }
     if width > 0.0 {
         ui.set_pref_width(card, width);
         ui.set_max_width(card, width);
