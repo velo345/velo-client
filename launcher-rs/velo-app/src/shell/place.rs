@@ -41,6 +41,12 @@ fn stamp(path: &Path) -> u128 {
     std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis())
 }
 
+/// Names the scene that is on screen. Only the scene counts, not the version whose textures draw it: switching to a
+/// profile that leads to the same place must leave it standing instead of swapping it for itself.
+fn scene_key(own: Option<&Path>) -> String {
+    own.map_or_else(|| "default".to_string(), |p| format!("{}@{}", p.display(), stamp(p)))
+}
+
 /// The game jar whose textures draw the place: the profile's version, else the newest one installed.
 pub fn jar(env: &EnvRef, wanted: &str) -> Option<PathBuf> {
     let own = env.client_jar(wanted);
@@ -72,10 +78,7 @@ pub fn show(ui: &mut Ui, env: &EnvRef, view: &PlaceView, address: Option<&str>, 
     if let Some(path) = &own {
         about.left = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
     }
-    let key = match &own {
-        Some(p) => format!("{}@{}@{}", p.display(), stamp(p), jar.display()),
-        None => format!("default@{}", jar.display()),
-    };
+    let key = scene_key(own.as_deref());
     view.load(ui, &key, move || {
         let scene = own
             .and_then(|p| std::fs::read(p).ok())
