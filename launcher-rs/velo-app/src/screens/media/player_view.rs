@@ -239,14 +239,19 @@ pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
         }
         e.consume();
     });
-    // leaving the page stops the sound with it
+    // Scene notifications also fire while assembling a detached viewer.
+    // Only start decoding on first attachment and stop on departure.
+    let source = RefCell::new(Some(clip.to_string_lossy().into_owned()));
     let v = view.clone();
     ui.listen(root, Prop::Scene, move |ui, n| {
-        if ui.window_of(n).is_none() {
+        if ui.window_of(n).is_some() {
+            if let Some(path) = source.take() {
+                v.open(ui, path);
+            }
+        } else if source.borrow().is_none() {
             v.release(ui);
         }
     });
-    view.open(ui, clip.to_string_lossy().into_owned());
     (view, root)
 }
 
