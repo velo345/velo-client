@@ -44,6 +44,7 @@ struct Dock {
 struct Account {
     row: NodeId,
     head: NodeId,
+    badges: NodeId,
     name: NodeId,
     plan: NodeId,
 }
@@ -131,7 +132,11 @@ fn build_account(ui: &mut Ui, host: &Host) -> Account {
     let chevron = icons::icon(ui, "up", 14.0, Rgba::web("#77707a"));
     ui.set_shown(plan, false);
     ui.set_shown(chevron, false);
-    let row = ui.hbox(8.0, &[head, words, chevron]);
+    let badges = ui.hbox(0.0, &[]);
+    ui.set_alignment(badges, Pos::Center);
+    ui.set_min_width(badges, USE_PREF_SIZE);
+    ui.set_shown(badges, false);
+    let row = ui.hbox(8.0, &[head, badges, words, chevron]);
     ui.add_class(row, "v-side-row");
     ui.set_alignment(row, Pos::CenterLeft);
     ui.set_min_height(row, 34.0);
@@ -150,7 +155,7 @@ fn build_account(ui: &mut Ui, host: &Host) -> Account {
             open(ui, row);
         }
     });
-    Account { row, head, name, plan }
+    Account { row, head, badges, name, plan }
 }
 
 impl NavRail {
@@ -266,6 +271,12 @@ impl NavRail {
         ui.rebuild(self.account.head, &[head]);
         ui.set_text(self.account.name, name);
         ui.set_text(self.account.plan, plan);
+    }
+
+    /// The worn badges in front of the name; `None` while signed out.
+    pub fn set_badges(&self, ui: &mut Ui, badges: Option<NodeId>) {
+        ui.set_shown(self.account.badges, badges.is_some());
+        ui.rebuild(self.account.badges, badges.as_slice());
     }
 
     // ---- the dock ----

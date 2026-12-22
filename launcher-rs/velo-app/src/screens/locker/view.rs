@@ -686,22 +686,10 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     let thumb = icons::icon(ui, "shield", 22.0, Rgba::web(if shield.is_none() { "#5A5A63" } else { "#8A8A95" }));
     let words = shields::name(&env, shield.as_deref());
     column.push(slot_button(ui, page, Slot::Shield, "SHIELD", &words, thumb));
-    let badge = widgets::badge_id(app().net.store.is_plus_cached());
-    let words = match badge {
-        "creator" => "Creator",
-        "owner" => "Owner",
-        "admin" => "Admin",
-        "mod" => "Mod",
-        "helper" => "Helper",
-        "luckysmp" => "LuckySMP",
-        "mythicempire" => "MythicEmpire",
-        "tester" => "Tester",
-        "og" => "OG",
-        "plus" => "Velo+",
-        _ => "Velo",
-    };
-    let thumb = widgets::badge_image(ui, badge, 18.0);
-    column.push(slot_button(ui, page, Slot::Badge, "BADGES", words, thumb));
+    let worn = widgets::worn_badges(app().net.store.is_plus_cached());
+    let words = worn.iter().map(|b| badge_title(b)).collect::<Vec<_>>().join(" + ");
+    let thumb = widgets::badges_image(ui, &worn, 16.0);
+    column.push(slot_button(ui, page, Slot::Badge, "BADGES", &words, thumb));
     // the design's groups, by the order pushed above
     let groups: [(&str, &[usize]); 4] = [("On you", &[1, 2, 7, 8, 10]), ("Effects", &[3, 5, 6]), ("More", &[9]), ("Profile", &[0, 11, 4])];
     let list = ui.vbox(2.0, &[]);
@@ -1386,142 +1374,189 @@ fn wings_viewer(ui: &mut Ui, boxed: NodeId, bottom: NodeId) {
 
 // ---- right: the slot's items ----
 
-/// Badges: the Velo badges you can show next to your name.
+fn badge_title(badge: &str) -> &'static str {
+    match badge {
+        "plus" => "Velo+",
+        "og" => "OG",
+        "creator" => "Creator",
+        "owner" => "Owner",
+        "admin" => "Admin",
+        "mod" => "Mod",
+        "helper" => "Helper",
+        "tester" => "Tester",
+        "luckysmp" => "LuckySMP",
+        "mythicempire" => "MythicEmpire",
+        _ => "Velo",
+    }
+}
+
+thread_local! {
+    /// the badge just put on: its slot and number pop in
+    static FRESH_BADGE: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// Grows and fades `node` in.
+fn pop_in(ui: &mut Ui, node: NodeId) {
+    ui.set_opacity(node, 0.0);
+    let fade = ui.fade(220.0, node, None, Some(1.0));
+    let grow = ui.scale_transition(220.0, node, (Some(0.6), Some(0.6)), (Some(1.0), Some(1.0)));
+    ui.play(fade);
+    ui.play(grow);
+}
+
+fn number_chip(ui: &mut Ui, number: usize) -> NodeId {
+    let digit = widgets::label(ui, &number.to_string(), &["badge-number-text"]);
+    let chip = ui.stack(&[digit]);
+    ui.add_class(chip, "badge-number");
+    widgets::fixed(ui, chip, 22.0, 22.0);
+    chip
+}
+
+/// A third pick takes the second slot; a worn one comes off (never the last: plain Velo stays).
+fn toggle_badge(badge: &'static str, plus: bool) {
+    let mut worn = widgets::worn_badges(plus);
+    let mut fresh = None;
+    if let Some(at) = worn.iter().position(|b| *b == badge) {
+        worn.remove(at);
+        if worn.is_empty() {
+            worn.push("velo");
+        }
+    } else {
+        if worn.len() < velo_core::data::badges::MAX_WORN {
+            worn.push(badge);
+        } else if let Some(last) = worn.last_mut() {
+            *last = badge;
+        }
+        fresh = Some(badge);
+    }
+    FRESH_BADGE.set(fresh);
+    widgets::wear_badges(&worn);
+}
+
+/// Badges: up to two of them go next to your name.
 fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let env = app().env.clone();
     let plus = app().net.store.is_plus_cached();
-    let og = velo_core::data::badges::og_eligible(&env);
-    let creator = velo_core::data::badges::creator_eligible(&env);
     let staff = velo_core::data::badges::staff_level(&env);
-    let current = widgets::badge_id(plus);
-    let owned = 1 + usize::from(plus) + usize::from(og) + usize::from(creator) + usize::from(staff.is_some()) + velo_core::data::badges::partner_eligible(&env).len();
+    let worn = widgets::worn_badges(plus);
+    let fresh = FRESH_BADGE.take();
+    let may = |id: &str| velo_core::data::badges::may_wear(&env, id, plus);
+
+    // the team card stands for whichever place on the team you have
+    let team = staff.filter(|level| *level != "tester");
+    let cards: [(&'static str, &str, &str); 8] = [
+        ("velo", "Velo", "Everyone on Velo"),
+        ("plus", "Velo+", if plus { "Your membership" } else { "With Velo+" }),
+        ("og", "OG", if may("og") { "First two weeks" } else { "For the first players" }),
+        ("creator", "Creator", if may("creator") { "Velo creator" } else { "For Velo creators" }),
+        (team.unwrap_or("helper"), team.map_or("Team", badge_title), if team.is_some() { "Velo team" } else { "For the Velo team" }),
+        ("tester", "Tester", if may("tester") { "You test Velo" } else { "For Velo testers" }),
+        ("luckysmp", "LuckySMP", if may("luckysmp") { "Velo partner" } else { "Play 10 min on luckysmp.net" }),
+        ("mythicempire", "MythicEmpire", if may("mythicempire") { "Velo partner" } else { "Play 10 min on mythicempire.de" }),
+    ];
+    let owned = cards.iter().filter(|c| may(c.0)).count();
     let panel = panel_shell(ui, "Badges", owned, &[]);
-    let hint = muted(ui, "Shown next to your name for other players: in the tab list, in chat and above your head.");
+    let hint = muted(ui, "Wear up to two. They show next to your name in the tab list, in chat and above your head.");
     ui.set_wrap_text(hint, true);
     ui.set_min_height(hint, USE_PREF_SIZE);
     ui.add(panel, hint);
-    let grid = ui.grid();
-    ui.set_hgap(grid, 12.0);
-    ui.set_vgap(grid, 12.0);
-    ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 50.0, ..Default::default() }; 2]);
-    let mut badges = vec![
-        ("velo", "Velo", "Everyone on Velo"),
-        ("plus", "Velo+", if plus { "From your Velo+ membership" } else { "With Velo+" }),
-        ("og", "OG", if og { "Played in the first two weeks" } else { "Only for the first players" }),
-        ("creator", "Creator", if creator { "You make videos about Velo" } else { "Only for Velo creators" }),
-    ];
-    // the team badge only shows up for the team
-    if let Some(level) = staff {
-        let title = match level {
-            "owner" => "Owner",
-            "admin" => "Admin",
-            "mod" => "Mod",
-            "tester" => "Tester",
-            _ => "Helper",
+
+    let slots = ui.hbox(8.0, &[]);
+    for i in 0..velo_core::data::badges::MAX_WORN {
+        let number = widgets::label(ui, &format!("Slot {}", i + 1), &["badge-preview-tag"]);
+        let (image, title) = match worn.get(i) {
+            Some(id) => (widgets::badge_image(ui, id, 28.0), widgets::label(ui, badge_title(id), &["v-strong"])),
+            None => (ui.stack(&[]), muted(ui, "Empty")),
         };
-        badges.push((level, title, if level == "tester" { "You test Velo" } else { "Velo team" }));
+        let art = ui.stack(&[image]);
+        widgets::fixed(ui, art, 44.0, 30.0);
+        let words = ui.vbox(1.0, &[number, title]);
+        ui.set_min_width(words, 0.0);
+        let slot = ui.hbox(8.0, &[art, words]);
+        ui.set_alignment(slot, Pos::CenterLeft);
+        ui.add_class(slot, "badge-slot");
+        ui.set_padding(slot, (9.0, 10.0, 9.0, 8.0));
+        ui.set_hgrow(slot, Priority::Always);
+        ui.set_min_width(slot, 0.0);
+        ui.set_pref_width(slot, 180.0);
+        ui.add(slots, slot);
+        if fresh.is_some() && worn.get(i).copied() == fresh {
+            pop_in(ui, image);
+        }
     }
-    let partners = velo_core::data::badges::partner_eligible(&env);
-    for (id, title, earn) in [("luckysmp", "LuckySMP", "Play 10 minutes on luckysmp.net"), ("mythicempire", "MythicEmpire", "Play 10 minutes on mythicempire.de")] {
-        badges.push((id, title, if partners.contains(&id) { "Velo partner" } else { earn }));
+
+    // as it looks in game
+    let name = app().session().map(|s| s.username).or_else(crate::screens::home_player::tour_name).unwrap_or_else(|| "Player".to_string());
+    let lines = ui.vbox(6.0, &[]);
+    for (place, text) in [("TAB", name.clone()), ("CHAT", format!("<{name}> gg"))] {
+        let tag = widgets::label(ui, place, &["badge-preview-tag"]);
+        ui.set_min_width(tag, 34.0);
+        let images = widgets::badges_image(ui, &worn, 14.0);
+        let who = widgets::label(ui, &text, &["badge-preview-name"]);
+        let line = ui.hbox(7.0, &[tag, images, who]);
+        ui.set_alignment(line, Pos::CenterLeft);
+        ui.add_class(line, "badge-preview-line");
+        ui.set_padding(line, (5.0, 10.0, 5.0, 10.0));
+        ui.add(lines, line);
+        if fresh.is_some() {
+            pop_in(ui, images);
+        }
     }
-    for (i, (id, title, line)) in badges.into_iter().enumerate() {
-        let locked = id == "plus" && !plus || id == "og" && !og || id == "creator" && !creator
-            || matches!(id, "luckysmp" | "mythicempire") && !partners.contains(&id);
-        let on = id == current;
-        let image = widgets::badge_image(ui, id, if matches!(id, "velo" | "plus") { 54.0 } else { 46.0 });
+    ui.add(panel, slots);
+    ui.add(panel, lines);
+
+    let grid = ui.grid();
+    ui.set_hgap(grid, 8.0);
+    ui.set_vgap(grid, 8.0);
+    ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 50.0, ..Default::default() }; 2]);
+    for (i, (id, title, line)) in cards.into_iter().enumerate() {
+        let locked = !may(id);
+        let at = worn.iter().position(|b| *b == id);
+        let image = widgets::badge_image(ui, id, if matches!(id, "velo" | "plus") { 40.0 } else { 36.0 });
         let art_box = ui.stack(&[image]);
-        ui.add_classes(art_box, &["badge-art", &format!("badge-art-{id}")]);
-        ui.set_min_height(art_box, 104.0);
+        ui.set_min_height(art_box, 66.0);
         if locked {
-            ui.set_opacity(image, 0.35);
-            let glyph = icons::icon_width(ui, "lock", 13.0, Rgba::WHITE, 2.2);
+            ui.set_opacity(image, 0.3);
+            let glyph = icons::icon_width(ui, "lock", 12.0, Rgba::WHITE, 2.2);
             let lock = ui.stack(&[glyph]);
             ui.add_class(lock, "badge-lock");
-            ui.set_max_size(lock, 26.0, 26.0);
+            widgets::fixed(ui, lock, 22.0, 22.0);
             ui.set_child_alignment(lock, Pos::TopRight);
-            ui.set_margin(lock, 10.0);
             ui.add(art_box, lock);
+        }
+        if let Some(at) = at {
+            let chip = number_chip(ui, at + 1);
+            ui.set_child_alignment(chip, Pos::TopLeft);
+            ui.add(art_box, chip);
+            if fresh == Some(id) {
+                pop_in(ui, chip);
+            }
         }
         let name = widgets::label(ui, title, &["v-strong"]);
         let sub = muted(ui, line);
-        let text = ui.vbox(2.0, &[name, sub]);
-        ui.set_hgrow(text, Priority::Always);
-        let bottom = ui.hbox(8.0, &[text]);
-        ui.set_alignment(bottom, Pos::CenterLeft);
-        if on {
-            let tag = widgets::label(ui, "ON", &["badge-on"]);
-            ui.add(bottom, tag);
-        }
-        let card = ui.vbox(10.0, &[art_box, bottom]);
-        ui.add_classes(card, &["badge-card", if on { "badge-card-on" } else { "badge-card-off" }]);
-        ui.set_padding(card, 10.0);
+        ui.set_wrap_text(sub, true);
+        ui.set_min_height(sub, USE_PREF_SIZE);
+        let text = ui.vbox(1.0, &[name, sub]);
+        let card = ui.vbox(4.0, &[art_box, text]);
+        ui.add_classes(card, &["badge-card", if at.is_some() { "badge-card-on" } else { "badge-card-off" }]);
+        ui.set_padding(card, 9.0);
+        ui.set_min_width(card, 0.0);
         if !locked {
+            ui.set_cursor(card, Cursor::Hand);
             ui.on_mouse_clicked(card, move |ui, _| {
-                let env = app().env.clone();
-                // the team badge stays the default until plain Velo or Velo+ is picked
-                if matches!(id, "velo" | "plus") {
-                    velo_core::data::badges::staff_set_show(&env, false);
-                }
-                if !matches!(id, "luckysmp" | "mythicempire") {
-                    velo_core::data::badges::partner_set_use(&env, None);
-                }
-                if id != "creator" {
-                    velo_core::data::badges::creator_set_use(&env, false);
-                }
-                match id {
-                    "creator" => velo_core::data::badges::creator_set_use(&env, true),
-                    "og" => velo_core::data::badges::og_set_use(&env, true),
-                    "luckysmp" | "mythicempire" => {
-                        velo_core::data::badges::og_set_use(&env, false);
-                        velo_core::data::badges::partner_set_use(&env, Some(id));
-                    }
-                    "owner" | "admin" | "mod" | "helper" | "tester" => {
-                        velo_core::data::badges::og_set_use(&env, false);
-                        velo_core::data::badges::staff_set_show(&env, true);
-                    }
-                    "plus" => {
-                        velo_core::data::badges::og_set_use(&env, false);
-                        velo_core::data::badges::plus_set(&env, true);
-                    }
-                    _ => {
-                        velo_core::data::badges::og_set_use(&env, false);
-                        velo_core::data::badges::plus_set(&env, false);
-                    }
-                }
+                toggle_badge(id, plus);
+                app().refresh_account_badge(ui);
                 refresh(ui, page);
             });
         } else if id == "plus" {
+            ui.set_cursor(card, Cursor::Hand);
             ui.on_mouse_clicked(card, |ui, _| app().navigate(ui, "store"));
         }
         ui.grid_add(grid, card, i % 2, i / 2, 1, 1);
     }
-    ui.add(panel, grid);
-    // how it looks for others
-    let name = app().session().map_or_else(|| "Player".to_string(), |s| s.username);
-    let how = widgets::label(ui, "HOW OTHERS SEE IT", &["v-dim"]);
-    let tag_line = {
-        let tag = widgets::label(ui, "TAB", &["badge-preview-tag"]);
-        let image = widgets::badge_image(ui, current, 14.0);
-        let who = widgets::label(ui, &name, &["badge-preview-name"]);
-        ui.hbox(8.0, &[tag, image, who])
-    };
-    let chat_line = {
-        let tag = widgets::label(ui, "CHAT", &["badge-preview-tag"]);
-        let image = widgets::badge_image(ui, current, 14.0);
-        let who = widgets::label(ui, &format!("<{name}> gg"), &["badge-preview-name"]);
-        ui.hbox(8.0, &[tag, image, who])
-    };
-    for line in [tag_line, chat_line] {
-        ui.set_alignment(line, Pos::CenterLeft);
-        ui.add_class(line, "badge-preview-line");
-        ui.set_hgrow(line, Priority::Always);
-    }
-    let both = ui.hbox(10.0, &[tag_line, chat_line]);
-    let preview = ui.vbox(10.0, &[how, both]);
-    ui.add_class(preview, "badge-preview");
-    ui.set_padding(preview, (14.0, 16.0, 14.0, 16.0));
-    ui.add(panel, preview);
+    let cards_box = ui.vbox(0.0, &[grid]);
+    let list = scroll(ui, cards_box);
+    ui.add(panel, list);
     panel
 }
 
@@ -3080,7 +3115,7 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
     }
     if let Some(kind) = selected_type.filter(|_| !selected_owned) {
         let price = tiles::format(i64::from(app().net.store.price(&kind.item_id(), kind.price)));
-        let line = muted(ui, &format!("{} isn't yours yet - {price} Velo Coins in the Store (or the owner panel's Give).", kind.name));
+        let line = muted(ui, &format!("{} isn't yours yet - {price} Velo Coins in the Store.", kind.name));
         ui.set_wrap_text(line, true);
         ui.add(content, line);
     }
@@ -3285,8 +3320,12 @@ fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             );
         });
     });
-    let add_row = ui.hbox(8.0, &[player, add, upload, slim]);
-    ui.set_alignment(add_row, Pos::CenterLeft);
+    // two rows: one is too narrow for all four
+    let copy_row = ui.hbox(8.0, &[player, add]);
+    ui.set_alignment(copy_row, Pos::CenterLeft);
+    let file_row = ui.hbox(8.0, &[upload, slim]);
+    ui.set_alignment(file_row, Pos::CenterLeft);
+    let add_row = ui.vbox(8.0, &[copy_row, file_row]);
 
     let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let selected = with(|s| s.selected_skin.clone());

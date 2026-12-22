@@ -32,7 +32,7 @@ impl Kind {
     /// How far the camera stands, its height and the height it looks at.
     fn camera(self) -> (f32, f32, f32) {
         match self {
-            Kind::Locker => (4.45, 1.35, 1.15),
+            Kind::Locker => (5.1, 1.4, 0.9),
             Kind::Store => (5.4, 1.65, 0.72),
         }
     }
@@ -142,6 +142,7 @@ pub fn signed_in() -> bool {
 /// The middle of a page: `(the stage, where the figure's viewer goes)`.
 pub fn new(ui: &mut Ui, kind: Kind) -> (NodeId, NodeId) {
     with(|s| s.kind = Some(kind));
+    cast::set_staged(true);
     let holder = ui.stack(&[]);
     ui.set_min_size(holder, 0.0, 0.0);
     let stage = ui.stack(&[holder]);
@@ -198,6 +199,7 @@ pub fn leave(ui: &mut Ui) {
         s.wanted += 1;
     });
     cast::try_pet(None);
+    cast::set_staged(false);
     velo_core::data::wear::clear_preview();
     let place = app().shell().place.clone();
     place.set_shot(ui, HOME);
@@ -342,7 +344,7 @@ fn build(ui: &mut Ui, png: Vec<u8>, slim: bool, key: String, holder: NodeId, tag
     }
 }
 
-fn hold_shield(ui: &mut Ui, viewer: NodeId, kind: &shields::ShieldType) {
+pub fn hold_shield(ui: &mut Ui, viewer: NodeId, kind: &shields::ShieldType) {
     let Some(model) = kind.model.clone() else { return };
     let env = app().env.clone();
     let (texture, glow) = (kind.file("texture"), kind.file("glow"));

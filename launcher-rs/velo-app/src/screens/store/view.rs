@@ -1200,8 +1200,12 @@ fn build_wishlist(ui: &mut Ui, body: NodeId) {
         let chip = ui.stack(&[glyph]);
         ui.set_style(chip, "-fx-background-color: -velo-surface-2; -fx-background-radius: 14;");
         widgets::fixed(ui, chip, 52.0, 52.0);
-        let title = widgets::label(ui, "Your wishlist is empty", &["section-title"]);
-        let hint = muted(ui, "Press Wishlist on any wings, cloak, aura or emote to keep it here - and to show friends what to gift you.");
+        let title = widgets::label(ui, "Your wishlist is empty", &["v-strong"]);
+        let hint = muted(ui, "Press the heart on any wings, cloak, aura or emote to keep it here - and to show friends what to gift you.");
+        ui.set_wrap_text(hint, true);
+        ui.set_min_height(hint, USE_PREF_SIZE);
+        ui.set_min_width(hint, 0.0);
+        ui.set_max_width(hint, 320.0);
         ui.add_all(empty, &[chip, title, hint]);
         ui.add(body, empty);
         return;
@@ -1686,6 +1690,11 @@ fn plus_page(ui: &mut Ui) -> NodeId {
         if i == 1 {
             coins_row = Some(t);
         }
+        for label in [t, d] {
+            ui.set_wrap_text(label, true);
+            ui.set_min_height(label, USE_PREF_SIZE);
+            ui.set_min_width(label, 0.0);
+        }
         let cell = ui.vbox(2.0, &[t, d]);
         let free = if in_free { icons::icon_width(ui, "check", 17.0, Rgba::web("#A9A9B3"), 2.4) } else { dash(ui) };
         let cell = padded(ui, cell);
@@ -1695,8 +1704,15 @@ fn plus_page(ui: &mut Ui) -> NodeId {
         }
     }
     ui.set_hgrow(table, Priority::Always);
-    let top = ui.hbox(48.0, &[left, table]);
-    ui.set_alignment(top, Pos::TopLeft);
+    // beside the figure the panel is narrow: the comparison goes under the pitch
+    let top = if stage::world() {
+        ui.set_min_width(left, 0.0);
+        ui.vbox(24.0, &[left, table])
+    } else {
+        let row = ui.hbox(48.0, &[left, table]);
+        ui.set_alignment(row, Pos::TopLeft);
+        row
+    };
 
     let perks = ui.flow(14.0, 14.0, &[]);
     for (icon, title, text) in PLUS_FEATURES {
@@ -1719,6 +1735,8 @@ fn plus_page(ui: &mut Ui) -> NodeId {
     ui.on_action(show_plus, move |ui, _| {
         let on = ui.is_selected(show_plus);
         badges::plus_set(&app().env, on);
+        widgets::switch_badge("plus", on, app().net.store.is_plus_cached());
+        app().refresh_account_badge(ui);
     });
     ui.set_shown(show_plus, false);
     let addons = ui.vbox(14.0, &[perks, show_plus]);

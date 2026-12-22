@@ -87,7 +87,10 @@ fn chat_line(ui: &mut Ui, before: &str, name: Option<&str>, after: Option<&str>)
         ui.add(line, l);
     }
     if let Some(name) = name {
-        let w = name_preview::bold_width(name, 0, 15.0) * 1.5 + 30.0;
+        let style = style();
+        let icon = style.icon_text();
+        let full = if icon.is_empty() { name.to_string() } else { format!("{icon} {name}") };
+        let w = name_preview::bold_width(&full, style.font, 15.0) + 12.0;
         let preview = name_preview::create(ui, name, live(), 15.0, w, false);
         ui.add(line, preview);
     }
@@ -140,6 +143,8 @@ fn previews(ui: &mut Ui, name: &str) -> [NodeId; 3] {
 
     let note = widgets::label(ui, note_text(), &["t-muted"]);
     ui.set_wrap_text(note, true);
+    ui.set_min_height(note, USE_PREF_SIZE);
+    ui.set_wrap_text(note, true);
     NOTE.with(|n| n.set(Some(note)));
     [chat_block, tab_block, note]
 }
@@ -158,7 +163,7 @@ pub fn head_tag(ui: &mut Ui, name: Option<&str>) -> NodeId {
     let name = player_name(name);
     let w = (name_preview::bold_width(&name, 0, 19.0) * 1.3 + 34.0).min(320.0);
     let text = name_preview::create(ui, &name, live(), 19.0, w, false);
-    let badge = widgets::badge_image(ui, widgets::badge_id(plus()), 18.0);
+    let badge = widgets::badges_image(ui, &widgets::worn_badges(plus()), 18.0);
     let tag = ui.hbox(7.0, &[badge, text]);
     ui.set_alignment(tag, Pos::Center);
     ui.set_padding(tag, (4.0, 12.0, 4.0, 8.0));

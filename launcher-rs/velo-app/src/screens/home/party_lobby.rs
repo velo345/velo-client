@@ -158,7 +158,7 @@ fn member_slot(ui: &mut Ui, member: &Member, index: usize, arriving: bool) -> No
     let model = ui.stack(&[]);
     ui.set_min_size(model, 0.0, 0.0);
     ui.set_vgrow(model, Priority::Always);
-    let tag = widgets::name_tag(ui, &member.name, "velo");
+    let tag = widgets::name_tag(ui, &member.name, &["velo"]);
     let words = if member.leader { "LEADER" } else if member.online { "READY" } else { "OFFLINE" };
     let status = widgets::label(ui, words, &["lobby-status"]);
     if member.leader {

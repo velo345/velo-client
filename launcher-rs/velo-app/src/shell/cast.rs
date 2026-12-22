@@ -16,6 +16,7 @@ use velo_ui::skin3d;
 const SPOTS: [(f32, f32, f32); 4] = [(0.0, 0.0, 0.0), (-1.75, 0.7, 0.3), (1.6, 0.5, -0.2), (-3.2, 1.3, 0.35)];
 /// Where your pet may stand, best first: beside you and a step nearer the camera, else level with you or behind.
 const PET_SPOTS: [(f32, f32, f32); 4] = [(1.05, -0.5, -0.35), (1.15, 0.35, -0.35), (-1.15, -0.3, 0.35), (-1.15, 0.5, 0.35)];
+const PET_STAGE_SPOT: (f32, f32, f32) = (0.85, -0.9, -0.35);
 /// A name tag's height over the feet, in blocks.
 const TAG_UP: f64 = 2.15;
 
@@ -32,6 +33,7 @@ thread_local! {
     static CAST: RefCell<Vec<Member>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<u64> = const { Cell::new(1) };
     static AWAY: Cell<bool> = const { Cell::new(false) };
+    static STAGED: Cell<bool> = const { Cell::new(false) };
     static PET: RefCell<Option<(Instant, Option<String>)>> = const { RefCell::new(None) };
     /// the entry of `PET_SPOTS` in use
     static PET_AT: Cell<usize> = const { Cell::new(0) };
@@ -44,6 +46,11 @@ thread_local! {
 /// The Locker and the Store show another pet (or none) than the equipped one; `None` = the equipped one again.
 pub fn try_pet(id: Option<Option<String>>) {
     PET_TRY.set(id);
+}
+
+/// Between the panels of the Locker and the Store the pet stands closer to you, so neither panel hides it.
+pub fn set_staged(on: bool) {
+    STAGED.set(on);
 }
 
 /// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
@@ -163,7 +170,7 @@ fn pet_actor(ui: &mut Ui, place: &PlaceView, time: f32) -> Option<Actor> {
         at += 1;
         PET_AT.set(at);
     }
-    let (right, forward, turn) = PET_SPOTS[at];
+    let (right, forward, turn) = if STAGED.get() { PET_STAGE_SPOT } else { PET_SPOTS[at] };
     Some(Actor { id: actor, figure: pet.figure(time), right, forward, turn })
 }
 

@@ -1030,6 +1030,8 @@ impl App {
             Some(s) => widgets::head(ui, &s.uuid, &s.username, 28.0),
         };
         shell.nav_rail.set_account(ui, head, &name, plan);
+        let badges = self.session().map(|_| widgets::badges_image(ui, &widgets::worn_badges(self.net.store.is_plus_cached()), 14.0));
+        shell.nav_rail.set_badges(ui, badges);
         self.check_account_skin(ui);
     }
 

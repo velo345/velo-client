@@ -275,7 +275,10 @@ pub fn show_account_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
             ui.add(list, row);
         }
         Some(s) => {
-            let name = widgets::label(ui, &s.username, &["t-heading"]);
+            let worn = widgets::badges_image(ui, &widgets::worn_badges(app.net.store.is_plus_cached()), 15.0);
+            let username = widgets::label(ui, &s.username, &["t-heading"]);
+            let name = ui.hbox(6.0, &[worn, username]);
+            ui.set_alignment(name, Pos::CenterLeft);
             let tier = if app.net.store.is_plus_cached() { "Velo+ member" } else { "Velo Client player" };
             let tier = widgets::label(ui, tier, &["t-muted"]);
             let head = widgets::head(ui, &s.uuid, &s.username, 40.0);

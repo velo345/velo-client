@@ -8,7 +8,7 @@ use crate::shell::cast;
 use crate::widgets;
 use std::cell::RefCell;
 use std::rc::Rc;
-use velo_core::data::{auras, cape_library, store_items, velo_paths, wings};
+use velo_core::data::{auras, cape_library, shields, store_items, velo_paths, wings};
 use velo_net::auth::skin::SkinData;
 use velo_ui::prelude::*;
 use velo_ui::skin3d;
@@ -50,7 +50,7 @@ pub fn tour_name() -> Option<String> {
 /// What the Home player wears (a different one rebuilds the model).
 fn equipped_key() -> String {
     let env = &app().env;
-    format!("{}|{:?}|{:?}", cape_library::equipped_cape_id(env).unwrap_or_default(), wings::equipped(env), auras::equipped(env))
+    format!("{}|{:?}|{:?}|{:?}", cape_library::equipped_cape_id(env).unwrap_or_default(), wings::equipped(env), auras::equipped(env), shields::equipped(env))
 }
 
 fn key_of(skin: &SkinData) -> String {
@@ -79,6 +79,9 @@ fn build_idle(ui: &mut Ui, skin: SkinData, on_ready: impl FnOnce(&mut Ui, Option
             let viewer = skin3d::create_idle_viewer(ui, &skin.png_bytes, skin.slim, cape.as_deref(), cosmetic_ui::wings_decorate(&env, wings_id));
             if let Some(viewer) = viewer {
                 cosmetic_ui::dress(ui, &env, viewer, aura_id);
+                if let Some(kind) = shields::equipped(&env).and_then(|id| shields::by_id(&env, &id)) {
+                    crate::shell::stage::hold_shield(ui, viewer, &kind);
+                }
             }
             on_ready(ui, viewer);
         },

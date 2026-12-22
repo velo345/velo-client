@@ -361,15 +361,15 @@
 .v-cell-name-on, .v-cell-ft-on .locker-worn { -fx-text-fill: -v-on-red; }
 .locker-worn { -fx-font-family: "Onest SemiBold"; -fx-font-size: 10px; }
 .badge-card { -fx-background-radius: 12; -fx-border-radius: 12; }
-.badge-card-off { -fx-background-color: -v-s2; }
+.badge-card-off { -fx-background-color: -v-s2; -fx-border-color: transparent; -fx-border-width: 1.5; -fx-border-radius: 12; }
 .badge-card-off:hover { -fx-background-color: -v-s3; }
-.badge-card-on, .badge-card-on:hover { -fx-background-color: -v-s3; -fx-border-color: -v-red; -fx-border-width: 1.5; -fx-border-radius: 12; }
-.badge-art, .badge-art-plus, .badge-art-og, .badge-art-creator, .badge-art-owner, .badge-art-admin, .badge-art-mod, .badge-art-helper, .badge-art-luckysmp, .badge-art-mythicempire, .badge-art-tester { -fx-background-color: -v-s1; -fx-background-radius: 8; }
+.badge-card-on, .badge-card-on:hover { -fx-background-color: -v-s3; -fx-border-color: white; -fx-border-width: 1.5; -fx-border-radius: 12; }
 .badge-lock { -fx-background-color: -v-s3; -fx-background-radius: 6; }
-.badge-on { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; -fx-background-radius: 6; -fx-font-family: "Onest SemiBold"; }
-.badge-preview { -fx-background-color: -v-s2; -fx-background-radius: 12; }
+.badge-number { -fx-background-color: #f5f3ee; -fx-background-radius: 6; }
+.badge-number-text { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12px; -fx-text-fill: #161718; }
+.badge-slot { -fx-background-color: -v-s2; -fx-background-radius: 10; }
 .badge-preview-line { -fx-background-color: -v-s1; -fx-background-radius: 8; }
-.badge-preview-tag { -fx-font-family: "Onest SemiBold"; -fx-text-fill: -v-dim; }
+.badge-preview-tag { -fx-font-family: "Onest SemiBold"; -fx-font-size: 11px; -fx-text-fill: -v-dim; }
 
 /* store */
 .store-cat { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-color: transparent; -fx-padding: 12; -fx-cursor: hand; }

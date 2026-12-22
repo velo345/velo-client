@@ -270,6 +270,11 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         eprintln!("gate scrolls {want}:{line} first cell y={}", first.map_or(String::from("-"), |n| n["y"].to_string()));
         return;
     }
+    // turn:radians - the camera of the place goes round the player
+    if kind == "turn" {
+        crate::app::app().shell().place.set_orbit(ui, want.parse().unwrap_or(0.0), 0.0);
+        return;
+    }
     if kind == "dlg" {
         crate::gate_dialogs::open(ui, want);
         return;

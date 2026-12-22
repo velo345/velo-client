@@ -195,10 +195,10 @@ pub fn create(ui: &mut Ui, name: &str, style: StyleSource, size: f64, w: f64, ho
 
 /// `NameTag.create(name, plus)`: your real badge and your name in your Velo+ Name Style; plain white otherwise.
 pub fn name_tag(ui: &mut Ui, name: &str, plus: bool) -> NodeId {
-    let badge = widgets::badge_id(plus);
+    let badges = widgets::worn_badges(plus);
     let env = app().env.clone();
     let styled = plus && name_style_setting::enabled(&env);
-    let image = widgets::badge_image(ui, badge, 18.0);
+    let image = widgets::badges_image(ui, &badges, 18.0);
     let text = if styled {
         let style = name_style_setting::style(&env);
         let icon = style.icon_text();

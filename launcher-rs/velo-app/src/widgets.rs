@@ -333,9 +333,51 @@ pub fn head_view(ui: &mut Ui, png: &[u8], size: f64) -> Option<NodeId> {
     Some(pane)
 }
 
-/// `NameTag.badge(plus)`: which badge goes beside the own name.
-pub fn badge_id(plus: bool) -> &'static str {
-    velo_core::data::badges::current(&app().env, plus)
+/// The one or two badges that go beside the own name.
+pub fn worn_badges(plus: bool) -> Vec<&'static str> {
+    velo_core::data::badges::worn(&app().env, plus)
+}
+
+/// Badges side by side, as they stand in front of a name.
+pub fn badges_image(ui: &mut Ui, badges: &[&str], height: f64) -> NodeId {
+    let images: Vec<NodeId> = badges.iter().map(|b| badge_image(ui, b, height)).collect();
+    let row = ui.hbox((height / 5.0).round(), &images);
+    ui.set_alignment(row, Pos::Center);
+    ui.set_min_width(row, USE_PREF_SIZE);
+    row
+}
+
+/// Saves the worn badges. The older one-badge files follow the first of them, for whatever still reads those.
+pub fn wear_badges(list: &[&str]) {
+    use velo_core::data::badges;
+    let env = app().env.clone();
+    let Some(&first) = list.first() else { return };
+    let staff = badges::STAFF.contains(&first);
+    badges::creator_set_use(&env, first == "creator");
+    badges::og_set_use(&env, first == "og");
+    badges::partner_set_use(&env, badges::PARTNERS.into_iter().find(|p| *p == first));
+    if staff || first == "velo" || first == "plus" {
+        badges::staff_set_show(&env, staff);
+    }
+    if list.contains(&"plus") {
+        badges::plus_set(&env, true);
+    } else if first == "velo" {
+        badges::plus_set(&env, false);
+    }
+    badges::set_worn(&env, list);
+}
+
+/// Puts `badge` into the first slot (`on`) or takes it off, keeping the other one.
+pub fn switch_badge(badge: &'static str, on: bool, plus: bool) {
+    let mut list = worn_badges(plus);
+    list.retain(|b| *b != badge);
+    if on {
+        list.insert(0, badge);
+        list.truncate(velo_core::data::badges::MAX_WORN);
+    } else if list.is_empty() {
+        list.push("velo");
+    }
+    wear_badges(&list);
 }
 
 pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
@@ -349,9 +391,9 @@ pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
     view
 }
 
-/// `NameTag`: badge and name above a player. A styled Velo+ name (`NamePreview`) is not ported yet: plain text.
-pub fn name_tag(ui: &mut Ui, name: &str, badge: &str) -> NodeId {
-    let badge = badge_image(ui, badge, 18.0);
+/// `NameTag`: badges and name above a player. A styled Velo+ name (`NamePreview`) is not ported yet: plain text.
+pub fn name_tag(ui: &mut Ui, name: &str, badges: &[&str]) -> NodeId {
+    let badge = badges_image(ui, badges, 18.0);
     let plain = label(ui, name, &["name-tag-plain"]);
     let tag = ui.hbox(7.0, &[badge, plain]);
     ui.set_alignment(tag, Pos::Center);

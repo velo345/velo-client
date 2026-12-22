@@ -85,7 +85,8 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
         ui.set_opacity(og, if badges::og_use(&env) { 1.0 } else { 0.45 });
         ui.on_action(use_og, move |ui, _| {
             let on = ui.is_selected(use_og);
-            badges::og_set_use(&app().env, on);
+            widgets::switch_badge("og", on, app().net.store.is_plus_cached());
+            app().refresh_account_badge(ui);
             ui.set_opacity(og, if on { 1.0 } else { 0.45 });
             toasts::show(ui, use_og, "check", "#f5f1f0", if on { "OG badge on - others see it within a minute" } else { "Normal badge again" });
         });

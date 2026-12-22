@@ -239,8 +239,8 @@ fn player_stage(app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId) {
     let tag_name = app.session().map(|s| s.username).or_else(crate::screens::home_player::tour_name);
     TAG_NAME.with(|t| *t.borrow_mut() = tag_name.clone());
     let tag = tag_name.map(|name| {
-        let badge = widgets::badge_id(app.net.store.is_plus_cached());
-        let tag = widgets::name_tag(ui, &name, badge);
+        let badges = widgets::worn_badges(app.net.store.is_plus_cached());
+        let tag = widgets::name_tag(ui, &name, &badges);
         ui.add(column, tag);
         tag
     });
@@ -329,8 +329,8 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
         // another account: same stage, new name tag (only when the name differs: `homeTagName`)
         if TAG_NAME.with(|t| t.borrow().as_deref() != Some(session.username.as_str())) {
             TAG_NAME.with(|t| *t.borrow_mut() = Some(session.username.clone()));
-            let badge = widgets::badge_id(app.net.store.is_plus_cached());
-            let tag = widgets::name_tag(ui, &session.username, badge);
+            let badges = widgets::worn_badges(app.net.store.is_plus_cached());
+            let tag = widgets::name_tag(ui, &session.username, &badges);
             let children = ui.children(home.tag_column);
             if children.len() > 1 {
                 ui.dispose(children[0]);
@@ -370,7 +370,7 @@ pub fn refresh_tag(app: &Rc<App>, ui: &mut Ui) {
     if children.len() < 2 {
         return;
     }
-    let fresh = widgets::name_tag(ui, &name, widgets::badge_id(app.net.store.is_plus_cached()));
+    let fresh = widgets::name_tag(ui, &name, &widgets::worn_badges(app.net.store.is_plus_cached()));
     ui.dispose(children[0]);
     ui.insert(home.tag_column, 0, fresh);
     fade_in(ui, fresh, 260.0);

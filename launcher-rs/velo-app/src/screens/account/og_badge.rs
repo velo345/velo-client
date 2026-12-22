@@ -48,7 +48,8 @@ pub fn show(ui: &mut Ui) {
     for (button, value) in [(use_it, true), (keep, false)] {
         let h = handle.clone();
         ui.on_action(button, move |ui, _| {
-            badges::og_set_use(&app().env, value);
+            crate::widgets::switch_badge("og", value, crate::app::app().net.store.is_plus_cached());
+            crate::app::app().refresh_account_badge(ui);
             h.close(ui);
         });
     }
