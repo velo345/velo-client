@@ -305,7 +305,12 @@ pub(crate) struct LeftArm {
     pub(crate) bone: N3,
     /// model x of the arm's outer face
     pub(crate) outer: f64,
+    /// Set once a shield is held: the two transforms that carry it along when an emote bends the elbow.
+    pub(crate) shield: Rc<Cell<Option<[TransformId; 2]>>>,
 }
+
+/// The holding arm's pitch in degrees (negative = forward): the game's pose for an item in that hand.
+pub(crate) const HOLD_PITCH: f64 = -18.0;
 
 /// `createIdleViewer`; `None` if the skin can't be read. Controls: [`IdleControl::of`].
 pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
@@ -317,7 +322,8 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
     let wrapper = view.wrapper();
     ui.set_data(wrapper, me.clone());
-    ui.set_data(wrapper, LeftArm { view: view.clone(), bone: bones[3], outer: if slim { 7.0 } else { 8.0 } });
+    let shield: Rc<Cell<Option<[TransformId; 2]>>> = Rc::default();
+    ui.set_data(wrapper, LeftArm { view: view.clone(), bone: bones[3], outer: if slim { 7.0 } else { 8.0 }, shield: shield.clone() });
     if let (Some(cape_model), Some(frames)) = (&cape_model, cape) {
         animate_cape(ui, &view, cape_model, frames);
     }
@@ -423,6 +429,10 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
             user_yaw.set(u);
         }
         let mut pose = idle_pose(t, wave, wave_t, user_yaw.get());
+        // the shield arm reaches forward a little and hardly swings
+        if shield.get().is_some() {
+            pose.angles[3][2] = HOLD_PITCH + pose.angles[3][2] * 0.2;
+        }
         if let Some((a, began, stop)) = playing.clone() {
             let et = (now - began) as f64 / 1e9;
             let mut stop = stop;
@@ -444,7 +454,14 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         }
         me.set_yaw(ui, pose.yaw);
         let joints = &joints;
-        view.update(ui, |s| apply_idle(s, joints, &mut limbs, rig, &pose));
+        view.update(ui, |s| {
+            apply_idle(s, joints, &mut limbs, rig, &pose);
+            if let Some([about_x, about_z]) = shield.get() {
+                let [bx, bz] = pose.folds[1].map(|v| f64::from(v).to_degrees());
+                s.set_transform(about_x, elbow(bx, [1.0, 0.0, 0.0]));
+                s.set_transform(about_z, elbow(bz, [0.0, 0.0, 1.0]));
+            }
+        });
         // wings, cloak, bodywear and the swing of it all must fit the box, whatever way the player turns
         let (w, h) = (ui.width(wrapper), ui.height(wrapper));
         if let Some(distance) = fit.step(&view, model, now, dt, w, h, me.needed_distance()) {
@@ -452,6 +469,11 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         }
     });
     Some(wrapper)
+}
+
+/// A turn about the left elbow, for what the hand carries.
+pub(crate) fn elbow(angle: f64, axis: [f64; 3]) -> Transform {
+    Transform::Rotate { angle, pivot: [JOINTS[3][0], -2.0, 0.0], axis }
 }
 
 pub(crate) fn apply_idle(s: &mut Scene3D, joints: &[Joint], limbs: &mut [BendLimb], rig: N3, pose: &IdlePose) {

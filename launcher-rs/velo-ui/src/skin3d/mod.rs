@@ -13,7 +13,11 @@ mod emote;
 mod idle;
 
 pub use emote::{create_emote_viewer, emote_still};
-pub(crate) use idle::LeftArm;
+pub(crate) use idle::{elbow, LeftArm, HOLD_PITCH};
+#[cfg(test)]
+pub(crate) use idle::{apply_idle, blend_emote, idle_pose, idle_scene};
+#[cfg(test)]
+pub(crate) use model::Skin;
 pub use idle::{create_idle_viewer, set_party_hat, IdleControl};
 
 use std::cell::{Cell, RefCell};

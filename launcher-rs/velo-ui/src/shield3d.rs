@@ -13,7 +13,7 @@ use crate::image::Image;
 use crate::node::NodeId;
 use crate::scene3d::view::{sub_scene, while_shown_paced};
 use crate::scene3d::{CullFace, Material, MaterialId, Mesh, Scene3D, Texture, Transform, TransformId, N3};
-use crate::skin3d::model::{viewer_lights, y_rotate};
+use crate::skin3d::model::{viewer_lights, x_rotate, y_rotate};
 use crate::ui::Ui;
 
 /// Everything a viewer needs, decoded (build it off the UI thread).
@@ -121,26 +121,43 @@ fn build(art: Art, start: f64) -> Built {
     Built { scene, root, camera, shield, yaw, materials, home }
 }
 
-/// Puts the shield into the left hand of an idle player (`viewer`); false for other nodes.
+/// Puts the shield into the left hand of an idle player (`viewer`); false for other nodes. Held like the game's off
+/// hand: the handle in the fist, the plate just outside the arm, upright with its front outwards and a little ahead.
 pub fn hold(ui: &mut Ui, viewer: NodeId, art: Art) -> bool {
     let Some(arm) = ui.data::<crate::skin3d::LeftArm>(viewer).map(|a| (*a).clone()) else { return false };
-    let (lo, hi) = art.mesh.bounds().unwrap_or(([-6.0, -11.0, -5.0], [6.0, 11.0, 2.0]));
-    arm.view.update(ui, |s| {
-        let mesh = s.add_mesh(art.mesh);
-        let material = s.add_material(Material { diffuse_map: Some(art.base.clone()), ..Default::default() });
-        let shield = s.mesh_view(mesh, material);
-        s.set_cull_face(shield, CullFace::None);
-        s.add_transform(shield, Transform::Translate([-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, 0.0]));
-        // beside the hand, the front outwards and a bit ahead
-        let hand = s.group();
-        s.add_child(hand, shield);
-        s.add_transform(hand, y_rotate(115.0));
-        let held = s.group();
-        s.add_child(held, hand);
-        s.add_transform(held, Transform::Translate([arm.outer + 1.2, 1.0, -2.0]));
-        s.add_child(arm.bone, held);
-    });
+    arm.view.update(ui, |s| arm.shield.set(Some(attach(s, arm.bone, arm.outer, art))));
     true
+}
+
+/// How far the held handle reaches back from the plate (mesh z; the plate is at 1..2).
+const HANDLE_END: f32 = -2.5;
+
+/// Hangs the shield on the left arm's `bone` (`outer`: model x of the arm's outer face) and returns the two elbow
+/// transforms.
+fn attach(s: &mut Scene3D, bone: N3, outer: f64, mut art: Art) -> [TransformId; 2] {
+    let (lo, hi) = art.mesh.bounds().unwrap_or(([-6.0, -11.0, -5.0], [6.0, 11.0, 2.0]));
+    // the game's handle is deeper than an arm is wide: end it inside the fist, not in front of the body
+    for p in art.mesh.points.chunks_exact_mut(3) {
+        p[2] = p[2].max(HANDLE_END);
+    }
+    let mesh = s.add_mesh(art.mesh);
+    let material = s.add_material(Material { diffuse_map: Some(art.base.clone()), ..Default::default() });
+    let shield = s.mesh_view(mesh, material);
+    s.set_cull_face(shield, CullFace::None);
+    s.add_transform(shield, Transform::Translate([-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, 0.0]));
+    // turned to face outwards, and stood upright against the arm's forward reach
+    let grip = s.group();
+    s.add_child(grip, shield);
+    s.add_transform(grip, x_rotate(-crate::skin3d::HOLD_PITCH));
+    s.add_transform(grip, y_rotate(98.0));
+    // the elbow first (the idle viewer turns it while an emote bends the arm), then out to the fist
+    let held = s.group();
+    s.add_child(held, grip);
+    let elbow = [s.add_transform(held, crate::skin3d::elbow(0.0, [1.0, 0.0, 0.0])), s.add_transform(held, crate::skin3d::elbow(0.0, [0.0, 0.0, 1.0]))];
+    // clear of the sleeve's outer layer; the handle ends above the hand's underside
+    s.add_transform(held, Transform::Translate([outer + 0.35, 0.75, 0.0]));
+    s.add_child(bone, held);
+    elbow
 }
 
 /// The viewer: front at a three-quarter angle first, then a slow spin; `interactive` = drag to turn, wheel to zoom.
@@ -238,5 +255,56 @@ mod tests {
         let (w, px) = render(0.0);
         let mid = px[80 * w + w / 2];
         assert!((mid >> 8) & 255 > 60 && (mid >> 16) & 255 < 40, "back {mid:08x}");
+    }
+
+    /// Contact sheet of the held shield: `VELO_SHIELD_SHEET=<dir with steve-wide.png, steve-slim.png> cargo test`.
+    #[test]
+    #[ignore]
+    fn held_sheet() {
+        use crate::skin3d::{apply_idle, blend_emote, idle_pose, idle_scene, Skin, HOLD_PITCH};
+        let dir = std::path::PathBuf::from(std::env::var("VELO_SHIELD_SHEET").unwrap());
+        let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/cosmetics-seed");
+        let read = |f: &Path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(f).unwrap()).unwrap();
+        let catalog = read(&seed.join("seed.json"));
+        let item = catalog["items"].as_array().unwrap().iter().find(|i| i["assets"]["texture"] == "shields/lionheart.png" || i["files"]["texture"] == "shields/lionheart.png").cloned();
+        let model = item.map(|i| i["model"].clone()).unwrap_or_else(|| catalog["items"][313]["model"].clone());
+        let model = ShieldModel::parse(&model).unwrap();
+        let shot = |slim: bool, yaw_at: f64, emote: Option<(&str, f64)>, distance: f64| {
+            let skin = Skin::from_png(&std::fs::read(dir.join(if slim { "steve-slim.png" } else { "steve-wide.png" })).unwrap()).unwrap();
+            let mut i = idle_scene(&skin, slim, false);
+            let art = load(&model, &seed.join("shields/lionheart.png"), None).unwrap();
+            let elbow = attach(&mut i.scene, i.bones[3], if slim { 7.0 } else { 8.0 }, art);
+            let mut pose = idle_pose(1.0, 0.0, 0.0, 0.0);
+            pose.angles[3][2] = HOLD_PITCH + pose.angles[3][2] * 0.2;
+            if let Some((name, at)) = emote {
+                let a = velo_core::data::emotes::parse(name, &read(&seed.join(format!("emotes/{name}.vemote.json")))).unwrap();
+                let mut e = crate::emote_figure::REST;
+                let folds = a.pose_bent(at * a.duration() * a.fps, &mut e);
+                blend_emote(&mut pose, &e, folds.as_ref(), 1.0, 0.0);
+            }
+            apply_idle(&mut i.scene, &i.joints, &mut i.limbs, i.rig, &pose);
+            let [bx, bz] = pose.folds[1].map(|v| f64::from(v).to_degrees());
+            i.scene.set_transform(elbow[0], crate::skin3d::elbow(bx, [1.0, 0.0, 0.0]));
+            i.scene.set_transform(elbow[1], crate::skin3d::elbow(bz, [0.0, 0.0, 1.0]));
+            i.scene.set_transform(i.yaw, y_rotate(yaw_at));
+            // close-ups aim at the shield arm
+            let aim = if distance < 100.0 { 7.0 * yaw_at.to_radians().cos() } else { 0.0 };
+            i.scene.set_translate(i.camera, aim, -0.5, -distance);
+            i.scene.render(i.root, &RenderParams { width: 320.0, height: 440.0, scale: 1.0, camera: i.camera, fill: Rgba::rgb(36, 38, 48), antialiasing: true })
+        };
+        // front, three-quarter and side of the shield arm, then the other side and the back
+        let yaws = [0.0, 45.0, 90.0, -45.0, -90.0, 180.0];
+        let rows = [(false, None), (true, None), (false, None), (true, None), (false, Some(("cheer", 0.4))), (false, Some(("bow", 0.5))), (true, Some(("dab_groove", 0.5))), (false, Some(("zombie_dance", 0.3)))];
+        let mut sheet = image::RgbaImage::new(320 * yaws.len() as u32, 440 * rows.len() as u32);
+        for (r, (slim, emote)) in rows.into_iter().enumerate() {
+            for (c, yaw) in yaws.into_iter().enumerate() {
+                let frame = shot(slim, yaw, emote, if r < 2 { 90.0 } else { 110.0 });
+                for (k, p) in frame.argb.iter().enumerate() {
+                    let px = image::Rgba([(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
+                    sheet.put_pixel((c * 320 + k % frame.w) as u32, (r * 440 + k / frame.w) as u32, px);
+                }
+            }
+        }
+        sheet.save(dir.join("sheet.png")).unwrap();
     }
 }
