@@ -490,6 +490,10 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
         }
     }
     far_land(scene, assets, &info, &mut out, &mut water, &mut glass);
+    // see-through faces are blended in the order they come: the far ones first, seen from about the spot
+    let mut quads: Vec<&[Vertex]> = glass.chunks_exact(4).collect();
+    quads.sort_by_cached_key(|q| std::cmp::Reverse(q.iter().map(|v| (0..3).map(|a| (v.pos[a] - spot[a]).powi(2)).sum::<f32>()).sum::<f32>() as u32));
+    let glass: Vec<Vertex> = quads.into_iter().flatten().cloned().collect();
     static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let geometry = Geometry {
         solid: out.solid,

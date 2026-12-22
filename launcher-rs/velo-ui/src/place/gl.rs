@@ -44,6 +44,8 @@ const LINK_STATUS: Enum = 0x8B82;
 const DEPTH_TEST: Enum = 0x0B71;
 const BLEND: Enum = 0x0BE2;
 const CULL_FACE: Enum = 0x0B44;
+const FRONT: Enum = 0x0404;
+const BACK: Enum = 0x0405;
 const SCISSOR_TEST: Enum = 0x0C11;
 const STENCIL_TEST: Enum = 0x0B90;
 const DITHER: Enum = 0x0BD0;
@@ -148,6 +150,7 @@ gl_fns! {
     glEnable: fn(Enum);
     glDisable: fn(Enum);
     glDepthFunc: fn(Enum);
+    glCullFace: fn(Enum);
     glDepthMask: fn(u8);
     glColorMask: fn(u8, u8, u8, u8);
     glBlendFunc: fn(Enum, Enum);
@@ -346,6 +349,8 @@ void main() {
   if (uFrames > 0.0) uv = vec2(fract(vUv.x), fract(fract(vUv.y + uScroll) / uFrames));
   vec4 t = texture(uMap, uv);
   if (t.a < (uGlass > 0.0 ? 0.02 : 0.5) && uFrames <= 0.0) discard;
+  // glass in two goes: its solid pixels (uGlass 2, they hide what is behind), then the see-through ones (1)
+  if (uGlass > 1.5 ? t.a < 0.99 : uGlass > 0.5 && t.a >= 0.99) discard;
   // glass keeps its own colour and how much it covers
   vec3 albedo = pow(uGlass > 0.0 ? t.rgb : t.rgb / max(t.a, 0.001), vec3(2.2));
   vec3 tint = vColor.rgb * vColor.rgb;
@@ -959,6 +964,23 @@ impl Renderer {
             if p.time < mesh.built_after || old.is_some() {
                 elements(f, &m.inner, self.index, m.inner_quads);
             }
+            // only the glass faces turned this way, as in the game (else a pile of glass shows every frame behind it);
+            // the picture is drawn upside down, so those are the ones GL calls the back
+            let glass_faces = |buffers: &Buffers, quads: usize| {
+                (f.glEnable)(CULL_FACE);
+                (f.glCullFace)(FRONT);
+                elements(f, buffers, self.index, quads);
+                (f.glCullFace)(BACK);
+                (f.glDisable)(CULL_FACE);
+            };
+            let glass_solid = |m: &Uploaded| {
+                if m.glass_quads > 0 {
+                    (f.glUniform1f)(l.at["uGlass"], 2.0);
+                    glass_faces(&m.glass, m.glass_quads);
+                    (f.glUniform1f)(l.at["uGlass"], 0.0);
+                }
+            };
+            glass_solid(m);
             // draws of the leaving place: its camera, its spot, its textures; then back to the new one
             let leaving = |o: &Uploaded, s: &Swap, old_view: &Mat, old_shadow: &Mat| {
                 (f.glUniformMatrix4fv)(l.at["uViewProj"], 1, 0, old_view.as_ptr());
@@ -980,6 +1002,7 @@ impl Renderer {
                 leaving(o, s, old_view, old_shadow);
                 elements(f, &o.solid, self.index, o.solid_quads);
                 elements(f, &o.inner, self.index, o.inner_quads);
+                glass_solid(o);
                 coming();
             }
 
@@ -1009,7 +1032,7 @@ impl Renderer {
                 if m.glass_quads > 0 {
                     (f.glUniform1f)(l.at["uGlass"], 1.0);
                     (f.glBindTexture)(TEXTURE_2D, m.atlas);
-                    elements(f, &m.glass, self.index, m.glass_quads);
+                    glass_faces(&m.glass, m.glass_quads);
                     (f.glUniform1f)(l.at["uGlass"], 0.0);
                 }
             };
