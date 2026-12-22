@@ -79,6 +79,11 @@ struct App {
     smoke: Option<Smoke>,
 }
 
+/// `VELO_UI_SMOKE_AFTER=<ms>`: when the self-test takes its picture (default 1500).
+fn smoke_after() -> Duration {
+    Duration::from_millis(std::env::var("VELO_UI_SMOKE_AFTER").ok().and_then(|v| v.parse().ok()).unwrap_or(1500))
+}
+
 /// `VELO_UI_SMOKE=<dir>`: a self-test for virtual displays. After 1.5 s it saves what is on the GPU surface, counts
 /// the frames drawn in the next 2 s without any input, writes `smoke.txt` and exits.
 struct Smoke {
@@ -113,6 +118,7 @@ pub fn run(mut ui: Ui, setup: impl FnOnce(&mut Ui)) -> Result<(), String> {
     let mut app = Guarded(App { ui, gl: None, software: false, raster_context: None, windows: HashMap::new(), error: None, deadline: None, event_seen: true, next_pulse: None, smoke });
     let ran = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     crate::scene3d::gpu::shutdown();
+    crate::place::gl::shutdown();
     ran?;
     let app = app.0;
     match app.error {
@@ -233,6 +239,7 @@ fn first_window(event_loop: &ActiveEventLoop, attributes: &WindowAttributes) -> 
             skia.set_resource_cache_limit(64 * 1024 * 1024);
             // the 3D previews draw with the same context (raw GL, `scene3d::gpu`)
             crate::scene3d::gpu::init(&mut |name: &str| display.get_proc_address(&CString::new(name).expect("name")));
+            crate::place::gl::init(&mut |name: &str| display.get_proc_address(&CString::new(name).expect("name")));
             crate::perf::mark("gl_ready");
             let transparent_ok = !force_opaque() && config.supports_transparency().unwrap_or(false);
             if !tried.is_empty() || api != "OpenGL 3.3 core" {
@@ -437,7 +444,7 @@ impl App {
         }
         if let Some(smoke) = &mut self.smoke {
             smoke.frames += 1;
-            if smoke.shot.is_none() && smoke.started.elapsed() > Duration::from_millis(1500) {
+            if smoke.shot.is_none() && smoke.started.elapsed() > smoke_after() {
                 if let Some(png) = raster.png() {
                     let _ = std::fs::write(smoke.dir.join("window.png"), png);
                 }
@@ -472,6 +479,7 @@ impl App {
         }
         // the 3D viewers' frames, drawn by GL into their textures before Skia records this frame
         crate::scene3d::gpu::render_pending(&mut self.ui, &mut gl.skia);
+        crate::place::render_pending(&mut self.ui, &mut gl.skia);
         let Some(surface) = shown.skia.as_mut() else { return };
         let scale = shown.window.scale_factor() as f32;
         let canvas = surface.canvas();
@@ -488,6 +496,8 @@ impl App {
             // the pictures kept between frames (shadows, canvases) are rebuilt by the next frame that needs them
             self.ui.forget_paint_cache();
             crate::scene3d::gpu::release(&mut gl.skia);
+            crate::place::gl::release();
+            gl.skia.reset(None);
             skia_safe::graphics::purge_all_caches();
             gl.skia.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::AllResources);
         }
@@ -498,7 +508,7 @@ impl App {
         let paint_us = painted.elapsed().as_micros();
         if let Some(smoke) = &mut self.smoke {
             smoke.frames += 1;
-            if smoke.shot.is_none() && smoke.started.elapsed() > Duration::from_millis(1500) {
+            if smoke.shot.is_none() && smoke.started.elapsed() > smoke_after() {
                 let image = surface.image_snapshot();
                 if let Some(png) = image.encode(Some(&mut gl.skia), skia_safe::EncodedImageFormat::PNG, None) {
                     let _ = std::fs::write(smoke.dir.join("window.png"), png.as_bytes());
@@ -927,13 +937,13 @@ impl ApplicationHandler<()> for App {
         }
         if let Some(smoke) = &mut self.smoke {
             let age = smoke.started.elapsed();
-            if smoke.shot.is_none() && age > Duration::from_millis(1500) {
+            if smoke.shot.is_none() && age > smoke_after() {
                 // force one frame to photograph
                 for w in &mut self.ui.windows {
                     w.needs_paint = true;
                 }
             }
-            if age > Duration::from_millis(3600) {
+            if age > smoke_after() + Duration::from_millis(2100) {
                 let idle = smoke.frames.saturating_sub(smoke.shot.unwrap_or(0));
                 let memory = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
                 let rss: Vec<&str> = memory.lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("VmHWM")).collect();

@@ -28,6 +28,7 @@ pub mod paint;
 pub mod particle_background;
 pub mod perf;
 pub mod pickers;
+pub mod place;
 pub mod popup;
 pub mod present;
 pub mod present3d;

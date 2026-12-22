@@ -701,6 +701,32 @@ impl Scene3D {
         Job { w, h, fill, samples, near, z_scale: far / (far - near), tris, materials, lighting }
     }
 
+    /// Every visible triangle under `root` in world space (y down, as built): its material, corners and texture
+    /// coordinates. For drawing a figure inside another renderer (the 3D place behind Home).
+    pub(crate) fn triangles(&self, root: N3, mut each: impl FnMut(&Arc<Material>, [V3; 3], [[f32; 2]; 3])) {
+        let mut ambient = [0.0; 3];
+        let mut lights = Vec::new();
+        let mut draws: Vec<(N3, Aff)> = Vec::new();
+        self.collect(root, &self.parent_world(root), &mut ambient, &mut lights, &mut draws);
+        for (n, world) in &draws {
+            let Kind::MeshView { mesh, material, .. } = &self.nodes[n.0 as usize].kind else { continue };
+            let m = &self.meshes[mesh.0 as usize];
+            let material = &self.materials[material.0 as usize];
+            for f in 0..m.face_count() {
+                let mut pos = [[0.0; 3]; 3];
+                let mut uv = [[0.0; 2]; 3];
+                for k in 0..3 {
+                    pos[k] = world.apply(m.point(m.faces[f * 6 + k * 2] as usize));
+                    let ti = m.faces[f * 6 + k * 2 + 1] as usize;
+                    if m.tex_coords.len() >= (ti + 1) * 2 {
+                        uv[k] = [m.tex_coords[ti * 2], m.tex_coords[ti * 2 + 1]];
+                    }
+                }
+                each(material, pos, uv);
+            }
+        }
+    }
+
     fn parent_world(&self, n: N3) -> Aff {
         match self.nodes[n.0 as usize].parent {
             Some(p) => self.world(p),

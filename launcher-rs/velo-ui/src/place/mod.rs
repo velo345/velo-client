@@ -1,0 +1,496 @@
+//! The place behind the launcher's pages: the last visited spot of the game as a real 3D scene, built up block by
+//! block, with the player standing in it and a camera that can be turned around them.
+//!
+//! A [`PlaceView`] is one node. [`PlaceView::load`] reads and meshes a scene on a thread of its own; frames are drawn
+//! on the window's GL context ([`render_pending`]). Without GL nothing is drawn (the caller shows a still instead).
+
+pub mod assets;
+pub mod gl;
+pub mod mesh;
+pub mod scene;
+
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::Instant;
+
+use skia_safe::gpu::{self, DirectContext};
+
+use crate::node::NodeId;
+use crate::scene3d::{Scene3D, Texture, N3};
+use crate::ui::Ui;
+
+pub use mesh::{PlaceMesh, Vertex};
+
+/// Where the camera stands, measured from the player: right of the first view, forward and up.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Shot {
+    pub eye: [f32; 3],
+    pub to: [f32; 3],
+    /// vertical, degrees
+    pub fov: f32,
+}
+
+impl Shot {
+    fn toward(self, goal: Shot, k: f32) -> Shot {
+        let mix = |a: f32, b: f32| a + (b - a) * k;
+        let v = |a: [f32; 3], b: [f32; 3]| [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])];
+        Shot { eye: v(self.eye, goal.eye), to: v(self.to, goal.to), fov: mix(self.fov, goal.fov) }
+    }
+
+    fn near(self, other: Shot) -> bool {
+        (0..3).all(|i| (self.eye[i] - other.eye[i]).abs() < 0.004 && (self.to[i] - other.to[i]).abs() < 0.004) && (self.fov - other.fov).abs() < 0.02
+    }
+}
+
+/// A figure standing in the place: its triangles, around the feet, facing +z, in blocks.
+#[derive(Clone, Default)]
+pub struct Figure {
+    triangles: Vec<([f32; 3], [f32; 2], [f32; 3])>,
+    /// (texture, first vertex, vertex count)
+    runs: Vec<(Arc<Texture>, usize, usize)>,
+}
+
+impl Figure {
+    /// The figure of a 3D viewer's scene (player, cape, wings...). Its model units are skin pixels, y down.
+    pub fn of(scene: &Scene3D, root: N3) -> Figure {
+        let mut tris: Vec<(Arc<Texture>, [[f64; 3]; 3], [[f32; 2]; 3])> = Vec::new();
+        scene.triangles(root, |material, pos, uv| {
+            if let Some(t) = &material.diffuse_map {
+                tris.push((t.clone(), pos, uv));
+            }
+        });
+        // the feet: the lowest point near the middle (y points down)
+        let floor = tris.iter().flat_map(|t| t.1).filter(|p| p[0].abs() < 4.5 && p[2].abs() < 4.5).map(|p| p[1]).fold(f64::MIN, f64::max);
+        // skin pixels to blocks, as the game draws a player
+        let k = 0.9375 / 16.0;
+        tris.sort_by_key(|t| Arc::as_ptr(&t.0) as usize);
+        let mut out = Figure::default();
+        for (texture, pos, uv) in tris {
+            let p = pos.map(|p| [(p[0] * k) as f32, ((floor - p[1]) * k) as f32, (-p[2] * k) as f32]);
+            let (a, b) = ([0, 1, 2].map(|i| p[1][i] - p[0][i]), [0, 1, 2].map(|i| p[2][i] - p[0][i]));
+            let mut n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
+            // outwards, whatever the winding
+            let middle = [0, 1, 2].map(|i| (p[0][i] + p[1][i] + p[2][i]) / 3.0);
+            let out_of = [middle[0], middle[1] - 1.0, middle[2]];
+            let sign = if n[0] * out_of[0] + n[1] * out_of[1] * 0.3 + n[2] * out_of[2] < 0.0 { -1.0 } else { 1.0 };
+            n = n.map(|v| v / len * sign);
+            let first = out.triangles.len();
+            for i in 0..3 {
+                out.triangles.push((p[i], uv[i], n));
+            }
+            match out.runs.last_mut() {
+                Some(r) if Arc::ptr_eq(&r.0, &texture) => r.2 += 3,
+                _ => out.runs.push((texture, first, 3)),
+            }
+        }
+        out
+    }
+}
+
+/// Where a figure stands: right and forward of the player's spot (first view), and how it is turned from facing back.
+#[derive(Clone)]
+pub struct Actor {
+    pub figure: Figure,
+    pub right: f32,
+    pub forward: f32,
+    pub turn: f32,
+}
+
+struct State {
+    node: NodeId,
+    canvas: NodeId,
+    mesh: Option<Arc<PlaceMesh>>,
+    surface: Option<skia_safe::Surface>,
+    generation: u64,
+    loading: Option<String>,
+    key: String,
+    /// when the build-up of the mesh on screen began
+    since: Instant,
+    shot: Shot,
+    goal: Shot,
+    /// dragged by the user: around the player (radians) and up (blocks)
+    orbit: (f32, f32),
+    orbit_goal: (f32, f32),
+    /// how far the camera had to come closer to keep blocks out of the way, and go higher
+    pull: (f32, f32),
+    actors: Vec<Actor>,
+    dirty: bool,
+    shown: bool,
+    paused: bool,
+    last: Instant,
+    /// last used camera, for projecting tags
+    used: Option<([f32; 3], [f32; 3], f32, f32)>,
+}
+
+/// The node showing a place.
+#[derive(Clone)]
+pub struct PlaceView {
+    pub node: NodeId,
+    state: Rc<RefCell<State>>,
+}
+
+thread_local! {
+    static VIEWS: RefCell<Vec<Weak<RefCell<State>>>> = const { RefCell::new(Vec::new()) };
+    static PACE: RefCell<Option<Rc<Cell<f64>>>> = const { RefCell::new(None) };
+}
+
+const HOME: Shot = Shot { eye: [-1.5, -6.2, 1.55], to: [-1.25, 0.0, 1.45], fov: 42.0 };
+
+impl PlaceView {
+    pub fn new(ui: &mut Ui) -> PlaceView {
+        let canvas = ui.canvas(1.0, 1.0);
+        ui.set_managed(canvas, false);
+        let node = ui.pane(&[canvas]);
+        ui.set_min_size(node, 0.0, 0.0);
+        ui.set_mouse_transparent(node, true);
+        ui.set_visible(node, false);
+        let now = Instant::now();
+        let state = Rc::new(RefCell::new(State {
+            node,
+            canvas,
+            mesh: None,
+            surface: None,
+            generation: 0,
+            loading: None,
+            key: String::new(),
+            since: now,
+            shot: HOME,
+            goal: HOME,
+            orbit: (0.0, 0.0),
+            orbit_goal: (0.0, 0.0),
+            pull: (1.0, 0.0),
+            actors: Vec::new(),
+            dirty: true,
+            shown: false,
+            paused: false,
+            last: now,
+            used: None,
+        }));
+        VIEWS.with(|v| v.borrow_mut().push(Rc::downgrade(&state)));
+        for prop in [crate::node::Prop::Width, crate::node::Prop::Height] {
+            let s = state.clone();
+            ui.listen(node, prop, move |ui, n| {
+                let (w, h) = (ui.width(n), ui.height(n));
+                ui.set_shape_size(canvas, w, h);
+                s.borrow_mut().dirty = true;
+                ui.repaint(canvas);
+            });
+        }
+        let pace = Rc::new(Cell::new(16.0));
+        let (s, p) = (state.clone(), pace.clone());
+        crate::scene3d::view::while_shown_paced(ui, node, Some(pace), move |ui, _| {
+            let canvas = {
+                let mut s = s.borrow_mut();
+                if !s.shown || s.paused || s.mesh.is_none() {
+                    return;
+                }
+                // full rate while something moves, else the sway of water and clouds is enough at 20 fps
+                let moving = s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
+                p.set(if moving { 16.0 } else { 50.0 });
+                if !moving && s.last.elapsed().as_millis() < 48 {
+                    return;
+                }
+                s.dirty = true;
+                s.canvas
+            };
+            ui.request_paint(canvas);
+        });
+        PlaceView { node, state }
+    }
+
+    /// Whether 3D places can be drawn here at all.
+    pub fn available() -> bool {
+        gl::ready()
+    }
+
+    /// Shows the place of `key`, read and meshed by `build` on a thread of its own. The same key again does nothing;
+    /// a newer call replaces a load still under way. The blocks build up when it arrives.
+    pub fn load(&self, ui: &mut Ui, key: &str, build: impl FnOnce() -> Result<PlaceMesh, String> + Send + 'static) {
+        let generation = {
+            let mut s = self.state.borrow_mut();
+            if s.loading.as_deref() == Some(key) || (s.loading.is_none() && s.key == key) {
+                return;
+            }
+            s.generation += 1;
+            s.loading = Some(key.to_string());
+            s.generation
+        };
+        let handle = ui.handle();
+        let node = self.node;
+        ui.set_data(node, self.clone());
+        let key = key.to_string();
+        std::thread::Builder::new()
+            .name("velo-place".into())
+            .spawn(move || {
+                let mesh = build();
+                handle.run_later(move |ui| {
+                    let Some(view) = ui.data::<PlaceView>(node).map(|v| (*v).clone()) else { return };
+                    let canvas = {
+                        let mut s = view.state.borrow_mut();
+                        if s.generation != generation {
+                            return;
+                        }
+                        s.loading = None;
+                        s.key = key;
+                        match mesh {
+                            Ok(mesh) => {
+                                s.mesh = Some(Arc::new(mesh));
+                                s.since = Instant::now();
+                                s.orbit = (0.0, 0.0);
+                                s.orbit_goal = (0.0, 0.0);
+                                s.pull = (1.0, 0.0);
+                                s.dirty = true;
+                            }
+                            Err(e) => eprintln!("[ui] place: {e}"),
+                        }
+                        s.canvas
+                    };
+                    ui.request_paint(canvas);
+                });
+            })
+            .ok();
+    }
+
+    /// Plays the build-up again.
+    pub fn rebuild(&self, ui: &mut Ui) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            s.since = Instant::now();
+            s.dirty = true;
+            s.canvas
+        };
+        ui.request_paint(canvas);
+    }
+
+    pub fn set_shown(&self, ui: &mut Ui, on: bool) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            if s.shown == on {
+                return;
+            }
+            s.shown = on;
+            s.dirty = true;
+            if !on {
+                s.surface = None;
+            }
+            s.canvas
+        };
+        ui.set_visible(self.node, on);
+        if on {
+            ui.request_paint(canvas);
+        } else {
+            ui.set_canvas_image(canvas, None);
+        }
+    }
+
+    /// No new frames (the window is away or the game runs); the last picture stays.
+    pub fn set_paused(&self, on: bool) {
+        self.state.borrow_mut().paused = on;
+    }
+
+    /// The camera moves over to this shot.
+    pub fn set_shot(&self, ui: &mut Ui, shot: Shot) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            if s.goal == shot {
+                return;
+            }
+            s.goal = shot;
+            s.dirty = true;
+            s.canvas
+        };
+        ui.request_paint(canvas);
+    }
+
+    /// Turns the camera around the player by a drag of `dx`, `dy` logical pixels.
+    pub fn orbit_by(&self, ui: &mut Ui, dx: f64, dy: f64) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            s.orbit_goal.0 += dx as f32 * 0.009;
+            s.orbit_goal.1 = (s.orbit_goal.1 + dy as f32 * 0.012).clamp(-0.7, 3.5);
+            s.dirty = true;
+            s.canvas
+        };
+        ui.request_paint(canvas);
+    }
+
+    pub fn set_actors(&self, ui: &mut Ui, actors: Vec<Actor>) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            s.actors = actors;
+            s.dirty = true;
+            s.canvas
+        };
+        ui.request_paint(canvas);
+    }
+
+    /// Where a point beside the player (right, forward, up from the spot) is on the node, if it is in front of the camera.
+    pub fn project(&self, ui: &Ui, right: f32, forward: f32, up: f32) -> Option<(f64, f64)> {
+        let s = self.state.borrow();
+        let mesh = s.mesh.as_ref()?;
+        let (eye, to, fov, aspect) = s.used?;
+        let p = place_at(mesh, right, forward, up);
+        let m = gl::view_projection(eye, to, fov, aspect);
+        let c = [0, 1, 2, 3].map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+        (c[3] > 0.1).then(|| (((c[0] / c[3] + 1.0) / 2.0) as f64 * ui.width(s.node), ((c[1] / c[3] + 1.0) / 2.0) as f64 * ui.height(s.node)))
+    }
+}
+
+/// World position of a point given relative to the player's spot in the first view.
+fn place_at(mesh: &PlaceMesh, right: f32, forward: f32, up: f32) -> [f32; 3] {
+    let yaw = mesh.yaw.to_radians();
+    let (f, r) = ([-yaw.sin(), yaw.cos()], [-yaw.cos(), -yaw.sin()]);
+    [mesh.spot[0] + f[0] * forward + r[0] * right, mesh.spot[1] + up, mesh.spot[2] + f[1] * forward + r[1] * right]
+}
+
+/// How much of the way from `from` to `to` is free of full blocks (1 = all of it).
+fn free(mesh: &PlaceMesh, from: [f32; 3], to: [f32; 3]) -> f32 {
+    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let steps = (length * 8.0).ceil() as usize;
+    for i in 1..=steps {
+        let t = i as f32 / steps as f32;
+        let p = [from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t];
+        if p.iter().all(|v| *v >= 0.0 && *v < 96.0) && mesh.full[(p[1] as usize * 96 + p[2] as usize) * 96 + p[0] as usize] {
+            return (t - 0.4 / length.max(0.5)).max(0.0);
+        }
+    }
+    1.0
+}
+
+/// Draws the places that changed (the window's GL context current, before the window is painted).
+pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
+    let views: Vec<Rc<RefCell<State>>> = VIEWS.with(|v| {
+        v.borrow_mut().retain(|s| s.strong_count() > 0);
+        v.borrow().iter().filter_map(Weak::upgrade).collect()
+    });
+    let mut touched = false;
+    for state in views {
+        let (canvas, node) = {
+            let s = state.borrow();
+            (s.canvas, s.node)
+        };
+        if !ui.exists(node) || !ui.exists(canvas) {
+            continue;
+        }
+        let (w, h) = (ui.width(node), ui.height(node));
+        let scale = ui.window_of(node).map(|win| ui.window_scale(win)).unwrap_or(1.0);
+        let (pw, ph) = ((w * scale).round() as i32, (h * scale).round() as i32);
+        let mut s = state.borrow_mut();
+        if !s.shown || !s.dirty || pw < 2 || ph < 2 {
+            continue;
+        }
+        let Some(mesh) = s.mesh.clone() else { continue };
+        s.dirty = false;
+        let dt = s.last.elapsed().as_secs_f32().min(0.05);
+        s.last = Instant::now();
+        let k = 1.0 - (-dt * 5.0).exp();
+        s.shot = if s.shot.near(s.goal) { s.goal } else { s.shot.toward(s.goal, k) };
+        s.orbit.0 += (s.orbit_goal.0 - s.orbit.0) * k * 1.4;
+        s.orbit.1 += (s.orbit_goal.1 - s.orbit.1) * k * 1.4;
+
+        // the camera: the shot, turned around the player, kept out of the blocks
+        let shot = s.shot;
+        let mut eye = place_at(&mesh, shot.eye[0], shot.eye[1], shot.eye[2]);
+        let mut to = place_at(&mesh, shot.to[0], shot.to[1], shot.to[2]);
+        let spot = mesh.spot;
+        let (sin, cos) = (-s.orbit.0).sin_cos();
+        for v in [&mut eye, &mut to] {
+            let (x, z) = (v[0] - spot[0], v[2] - spot[2]);
+            v[0] = spot[0] + x * cos + z * sin;
+            v[2] = spot[2] - x * sin + z * cos;
+        }
+        eye[1] += s.orbit.1;
+        let head = [spot[0], spot[1] + 1.5, spot[2]];
+        let (mut best, mut lift) = (-1.0f32, 0.0);
+        for l in [0.0, 0.5, 1.1, 1.9, 2.9] {
+            let k = free(&mesh, head, [eye[0], eye[1] + l, eye[2]]);
+            if k >= 0.95 {
+                (best, lift) = (k, l);
+                break;
+            }
+            if k > best + 0.12 {
+                (best, lift) = (k, l);
+            }
+        }
+        let ease = (dt * 7.0).min(1.0);
+        let want = best.max(0.3);
+        // the first frame of a place starts where it belongs
+        if s.since.elapsed().as_millis() < 80 {
+            s.pull = (want, lift);
+        } else {
+            s.pull.0 += (want - s.pull.0) * ease;
+            s.pull.1 += (lift - s.pull.1) * ease;
+        }
+        eye[1] += s.pull.1;
+        let mid = [spot[0], spot[1] + 1.0, spot[2]];
+        for v in [&mut eye, &mut to] {
+            for i in 0..3 {
+                v[i] = mid[i] + (v[i] - mid[i]) * s.pull.0;
+            }
+        }
+        s.used = Some((eye, to, shot.fov, pw as f32 / ph as f32));
+
+        let time = s.since.elapsed().as_secs_f32();
+        let yaw = mesh.yaw.to_radians();
+        let mut vertices = Vec::new();
+        let mut draws = Vec::new();
+        for (i, a) in s.actors.iter().enumerate() {
+            // the figures arrive once the ground under them stands
+            let p = ((time - 0.9 - i as f32 * 0.15) / 0.55).clamp(0.0, 1.0);
+            if p <= 0.0 {
+                continue;
+            }
+            let q = p - 1.0;
+            let drop = -q * q * q * 6.0;
+            let at = place_at(&mesh, a.right, a.forward, drop);
+            // facing back toward the first view's camera
+            let (ts, tc) = (std::f32::consts::PI - yaw + a.turn).sin_cos();
+            let base = vertices.len();
+            for (pos, uv, n) in &a.figure.triangles {
+                let turned = [pos[0] * tc + pos[2] * ts, pos[1], -pos[0] * ts + pos[2] * tc];
+                let normal = [n[0] * tc + n[2] * ts, n[1], -n[0] * ts + n[2] * tc];
+                vertices.push(Vertex {
+                    pos: [at[0] + turned[0], at[1] + turned[1], at[2] + turned[2]],
+                    uv: *uv,
+                    color: [255, 255, 255, 0],
+                    normal: [(normal[0] * 127.0) as i8, (normal[1] * 127.0) as i8, (normal[2] * 127.0) as i8, 0],
+                    cell: [0; 4],
+                });
+            }
+            for (texture, first, count) in &a.figure.runs {
+                draws.push(gl::ActorDraw { texture: texture.clone(), first: base + first, count: *count });
+            }
+        }
+
+        let info = skia_safe::ImageInfo::new((pw, ph), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
+        if !s.surface.as_ref().is_some_and(|x| (x.width(), x.height()) == (pw, ph)) {
+            s.surface = gpu::surfaces::render_target(ctx, gpu::Budgeted::Yes, &info, 0, gpu::SurfaceOrigin::TopLeft, None, false, false);
+        }
+        let Some(surface) = s.surface.as_mut() else { continue };
+        let texture = gpu::surfaces::get_backend_texture(surface, skia_safe::surface::BackendHandleAccess::FlushRead).and_then(|t| gpu::backend_textures::get_gl_texture_info(&t));
+        let Some(texture) = texture else { continue };
+        ctx.flush_and_submit();
+        touched = true;
+        let params = gl::FrameParams { eye, to, fov: shot.fov, time, actors: &vertices, draws: &draws };
+        match gl::draw(&mesh, &params, texture.id, pw, ph) {
+            Ok(()) => {
+                let Some(surface) = s.surface.as_mut() else { continue };
+                // the texture changed behind Skia's back
+                surface.notify_content_will_change(skia_safe::surface::ContentChangeMode::Retain);
+                let image = surface.image_snapshot();
+                drop(s);
+                ui.set_canvas_image(canvas, Some(crate::image::Image::from_skia(image)));
+            }
+            Err(e) => {
+                eprintln!("[ui] no 3D place from now on: {e}");
+                gl::give_up();
+            }
+        }
+    }
+    if touched {
+        ctx.reset(None);
+    }
+}

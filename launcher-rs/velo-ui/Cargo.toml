@@ -16,6 +16,9 @@ raw-window-handle = "0.6"
 softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# the captured places behind Home: the gzip scene files and the game jar they take their blocks from
+flate2 = "1"
+zip = { version = "4", default-features = false, features = ["deflate"] }
 # native file dialogs: the desktop portal on Linux (no GTK headers needed), the system dialogs elsewhere
 # the interface sounds
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
