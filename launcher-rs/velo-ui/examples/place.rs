@@ -27,7 +27,9 @@ fn main() {
             let data = std::fs::read(&scene).map_err(|e| e.to_string())?;
             let scene = Scene::read(&data)?;
             let m = mesh::build(&scene, &mut assets);
-            eprintln!("mesh: {} quads, {} water, {:?}, built after {}s, time {}", m.solid.len() / 4, m.water.len() / 4, began.elapsed(), m.built_after, m.time);
+            let g = m.geometry.lock().unwrap();
+            eprintln!("mesh: {} quads, {} water, {:?}, built after {}s, time {}", g.solid.len() / 4, g.water.len() / 4, began.elapsed(), m.built_after, m.time);
+            drop(g);
             Ok(m)
         });
     })

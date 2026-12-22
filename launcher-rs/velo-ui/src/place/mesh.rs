@@ -17,7 +17,9 @@ pub struct Vertex {
     pub cell: [i16; 4],
 }
 
-pub struct PlaceMesh {
+/// What only the GPU needs: taken by the upload, so that it isn't held twice (RAM and VRAM).
+#[derive(Default)]
+pub struct Geometry {
     /// four vertices per quad
     pub solid: Vec<Vertex>,
     /// Faces hidden inside the finished place; drawn only while it builds up.
@@ -26,6 +28,12 @@ pub struct PlaceMesh {
     pub atlas: Vec<u8>,
     pub water_tex: Option<(usize, usize, Vec<u8>)>,
     pub cloud_tex: Option<(usize, usize, Vec<u8>)>,
+}
+
+pub struct PlaceMesh {
+    /// Tells meshes apart for the GPU buffers.
+    pub id: u64,
+    pub geometry: std::sync::Mutex<Geometry>,
     /// full blocks, y * 96 * 96 + z * 96 + x: what the camera must not go through
     pub full: Vec<bool>,
     /// How high each cell can be stood on (sixteenths, 0 = not at all).
@@ -414,14 +422,19 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
         }
     }
     far_land(scene, assets, &info, &mut out, &mut water);
-    PlaceMesh {
-        built_after: out.latest as f32 / 1000.0 + 0.8,
+    static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let geometry = Geometry {
         solid: out.solid,
         inner,
         water,
         water_tex: assets.file("textures/block/water_still.png").and_then(|p| super::assets::decode(&p)),
         cloud_tex: assets.file("textures/environment/clouds.png").and_then(|p| super::assets::decode(&p)),
         atlas: std::mem::take(&mut assets.atlas),
+    };
+    PlaceMesh {
+        id: IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        geometry: std::sync::Mutex::new(geometry),
+        built_after: out.latest as f32 / 1000.0 + 0.8,
         full: full.iter().zip(&scene.blocks).map(|(&f, &b)| f || info[b as usize].leaf).collect(),
         top,
         spot,

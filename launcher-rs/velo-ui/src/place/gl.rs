@@ -24,6 +24,8 @@ const RGBA8: Enum = 0x8058;
 const RGBA: Enum = 0x1908;
 const DEPTH_COMPONENT: Enum = 0x1902;
 const DEPTH_COMPONENT24: Enum = 0x81A6;
+const DEPTH_BUFFER_BIT: u32 = 0x0100;
+const SHADOW: i32 = 2048;
 const UNSIGNED_BYTE: Enum = 0x1401;
 const BYTE: Enum = 0x1400;
 const SHORT: Enum = 0x1402;
@@ -385,7 +387,7 @@ struct Buffers {
 
 struct Uploaded {
     /// which mesh is in the buffers
-    key: usize,
+    key: u64,
     solid: Buffers,
     water: Buffers,
     inner: Buffers,
@@ -412,6 +414,9 @@ struct Renderer {
     resolve_fbo: u32,
     shadow_fbo: u32,
     shadow_tex: u32,
+    /// The finished place's own shadows (mesh id in `still_of`): copied each frame, only the figures are drawn anew.
+    still_fbo: u32,
+    still_of: u64,
     samples: i32,
     actor_textures: Vec<(std::sync::Weak<Texture>, u32)>,
     mesh: Option<Uploaded>,
@@ -452,7 +457,7 @@ pub fn shutdown() {
     STATE.with(|s| *s.borrow_mut() = State::Off);
 }
 
-/// Frees buffers and textures (the context current); they are made again by the next frame.
+/// Frees what the next frame makes again (the context current). The mesh's buffers stay: they are the only copy.
 pub fn release() {
     STATE.with(|s| {
         if let State::Ready(r) = &mut *s.borrow_mut() {
@@ -561,30 +566,12 @@ impl Renderer {
             (f.glBindVertexArray)(0);
             let actors = buffers(&f);
             layout(&f, &actors);
-            let (mut index, mut resolve_fbo, mut shadow_fbo, mut shadow_tex) = (0, 0, 0, 0);
+            let (mut index, mut resolve_fbo) = (0, 0);
             (f.glGenBuffers)(1, &mut index);
             (f.glGenFramebuffers)(1, &mut resolve_fbo);
-            (f.glGenFramebuffers)(1, &mut shadow_fbo);
-            (f.glGenTextures)(1, &mut shadow_tex);
-            (f.glActiveTexture)(TEXTURE0 + 1);
-            (f.glBindTexture)(TEXTURE_2D, shadow_tex);
-            (f.glBindBuffer)(PIXEL_UNPACK_BUFFER, 0);
-            (f.glTexImage2D)(TEXTURE_2D, 0, DEPTH_COMPONENT24 as i32, 2048, 2048, 0, DEPTH_COMPONENT, UNSIGNED_INT, std::ptr::null());
-            for (k, v) in [(TEXTURE_MIN_FILTER, LINEAR), (TEXTURE_MAG_FILTER, LINEAR), (TEXTURE_WRAP_S, CLAMP_TO_EDGE), (TEXTURE_WRAP_T, CLAMP_TO_EDGE), (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE), (TEXTURE_COMPARE_FUNC, LEQUAL as i32)] {
-                (f.glTexParameteri)(TEXTURE_2D, k, v);
-            }
-            (f.glActiveTexture)(TEXTURE0);
-            (f.glBindFramebuffer)(FRAMEBUFFER, shadow_fbo);
-            (f.glFramebufferTexture2D)(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, shadow_tex, 0);
-            let none: Enum = 0;
-            (f.glDrawBuffers)(1, &none);
-            (f.glReadBuffer)(0);
-            let status = (f.glCheckFramebufferStatus)(FRAMEBUFFER);
-            (f.glBindFramebuffer)(FRAMEBUFFER, 0);
-            if status != FRAMEBUFFER_COMPLETE {
-                return Err(format!("shadow framebuffer incomplete ({status:#x})"));
-            }
-            Ok(Renderer { f, lit, depth, sky, cloud, shapes, actors, index, indices_for: 0, target: (0, 0, 0, 0, 0), resolve_fbo, shadow_fbo, shadow_tex, samples: max_samples.clamp(1, 4), actor_textures: Vec::new(), mesh: None })
+            let (still_fbo, _) = shadow_map(&f)?;
+            let (shadow_fbo, shadow_tex) = shadow_map(&f)?;
+            Ok(Renderer { f, lit, depth, sky, cloud, shapes, actors, index, indices_for: 0, target: (0, 0, 0, 0, 0), resolve_fbo, shadow_fbo, shadow_tex, still_fbo, still_of: 0, samples: max_samples.clamp(1, 4), actor_textures: Vec::new(), mesh: None })
         }
     }
 
@@ -624,7 +611,6 @@ impl Renderer {
     }
 
     fn free(&mut self) {
-        self.drop_mesh();
         let f = &self.f;
         let (fbo, color, depth, _, _) = self.target;
         // SAFETY: names made by this renderer
@@ -640,18 +626,23 @@ impl Renderer {
     }
 
     fn upload(&mut self, mesh: &Arc<PlaceMesh>) {
-        let key = Arc::as_ptr(mesh) as usize;
+        let key = mesh.id;
         if self.mesh.as_ref().is_some_and(|m| m.key == key) {
+            return;
+        }
+        // taken: the buffers hold it from here on
+        let geometry = std::mem::take(&mut *mesh.geometry.lock().unwrap_or_else(|e| e.into_inner()));
+        if geometry.solid.is_empty() {
             return;
         }
         self.drop_mesh();
         let side = super::assets::GRID * super::assets::TILE;
-        let atlas = self.texture(side, side, &mesh.atlas, false);
-        let (water_tex, frames) = match &mesh.water_tex {
+        let atlas = self.texture(side, side, &geometry.atlas, false);
+        let (water_tex, frames) = match &geometry.water_tex {
             Some((w, h, px)) => (self.texture(*w, *h, px, true), (*h / (*w).max(1)).max(1) as f32),
             None => (self.texture(1, 1, &[255; 4], true), 1.0),
         };
-        let clouds = match &mesh.cloud_tex {
+        let clouds = match &geometry.cloud_tex {
             Some((w, h, px)) => self.texture(*w, *h, px, true),
             None => self.texture(1, 1, &[0; 4], true),
         };
@@ -665,11 +656,11 @@ impl Renderer {
             }
             b
         };
-        let solid = fill(&self.f, &mesh.solid);
-        let water = fill(&self.f, &mesh.water);
-        let inner = fill(&self.f, &mesh.inner);
-        let inner_quads = mesh.inner.len() / 4;
-        let (solid_quads, water_quads) = (mesh.solid.len() / 4, mesh.water.len() / 4);
+        let solid = fill(&self.f, &geometry.solid);
+        let water = fill(&self.f, &geometry.water);
+        let inner = fill(&self.f, &geometry.inner);
+        let inner_quads = geometry.inner.len() / 4;
+        let (solid_quads, water_quads) = (geometry.solid.len() / 4, geometry.water.len() / 4);
         self.index_quads(solid_quads.max(water_quads).max(inner_quads));
         self.mesh = Some(Uploaded { key, solid, water, inner, inner_quads, solid_quads, water_quads, atlas, water_tex: (water_tex, frames), clouds });
     }
@@ -781,10 +772,8 @@ impl Renderer {
             }
 
             // ---- shadows ----
-            (f.glBindFramebuffer)(FRAMEBUFFER, self.shadow_fbo);
-            (f.glViewport)(0, 0, 2048, 2048);
+            (f.glViewport)(0, 0, SHADOW, SHADOW);
             let one = 1.0f32;
-            (f.glClearBufferfv)(DEPTH, 0, &one);
             (f.glEnable)(POLYGON_OFFSET_FILL);
             (f.glPolygonOffset)(1.5, 3.0);
             let d = &self.depth;
@@ -795,8 +784,20 @@ impl Renderer {
             (f.glUniform1i)(d.at["uMap"], 0);
             (f.glActiveTexture)(TEXTURE0);
             (f.glBindTexture)(TEXTURE_2D, m.atlas);
-            elements(f, &m.solid, self.index, m.solid_quads);
-            if p.time < mesh.built_after {
+            let built = p.time >= mesh.built_after;
+            if built && self.still_of != m.key {
+                (f.glBindFramebuffer)(FRAMEBUFFER, self.still_fbo);
+                (f.glClearBufferfv)(DEPTH, 0, &one);
+                elements(f, &m.solid, self.index, m.solid_quads);
+                self.still_of = m.key;
+            }
+            (f.glBindFramebuffer)(FRAMEBUFFER, self.shadow_fbo);
+            if built {
+                (f.glBindFramebuffer)(READ_FRAMEBUFFER, self.still_fbo);
+                (f.glBlitFramebuffer)(0, 0, SHADOW, SHADOW, 0, 0, SHADOW, SHADOW, DEPTH_BUFFER_BIT, NEAREST as Enum);
+            } else {
+                (f.glClearBufferfv)(DEPTH, 0, &one);
+                elements(f, &m.solid, self.index, m.solid_quads);
                 elements(f, &m.inner, self.index, m.inner_quads);
             }
             (f.glUniform1f)(d.at["uBuild"], 0.0);
@@ -912,6 +913,35 @@ impl Renderer {
         }
         Ok(())
     }
+}
+
+/// A depth texture for the sun's view and the framebuffer that draws into it (texture unit 1 keeps the binding).
+fn shadow_map(f: &Fns) -> Result<(u32, u32), String> {
+    let (mut fbo, mut tex) = (0, 0);
+    // SAFETY: plain GL calls on the current context; no pixels are read from the null pointer
+    unsafe {
+        (f.glGenFramebuffers)(1, &mut fbo);
+        (f.glGenTextures)(1, &mut tex);
+        (f.glActiveTexture)(TEXTURE0 + 1);
+        (f.glBindTexture)(TEXTURE_2D, tex);
+        (f.glBindBuffer)(PIXEL_UNPACK_BUFFER, 0);
+        (f.glTexImage2D)(TEXTURE_2D, 0, DEPTH_COMPONENT24 as i32, SHADOW, SHADOW, 0, DEPTH_COMPONENT, UNSIGNED_INT, std::ptr::null());
+        for (k, v) in [(TEXTURE_MIN_FILTER, LINEAR), (TEXTURE_MAG_FILTER, LINEAR), (TEXTURE_WRAP_S, CLAMP_TO_EDGE), (TEXTURE_WRAP_T, CLAMP_TO_EDGE), (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE), (TEXTURE_COMPARE_FUNC, LEQUAL as i32)] {
+            (f.glTexParameteri)(TEXTURE_2D, k, v);
+        }
+        (f.glActiveTexture)(TEXTURE0);
+        (f.glBindFramebuffer)(FRAMEBUFFER, fbo);
+        (f.glFramebufferTexture2D)(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, tex, 0);
+        let none: Enum = 0;
+        (f.glDrawBuffers)(1, &none);
+        (f.glReadBuffer)(0);
+        let status = (f.glCheckFramebufferStatus)(FRAMEBUFFER);
+        (f.glBindFramebuffer)(FRAMEBUFFER, 0);
+        if status != FRAMEBUFFER_COMPLETE {
+            return Err(format!("shadow framebuffer incomplete ({status:#x})"));
+        }
+    }
+    Ok((fbo, tex))
 }
 
 fn buffers(f: &Fns) -> Buffers {

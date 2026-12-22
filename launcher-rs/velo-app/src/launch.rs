@@ -503,6 +503,7 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 handle.run_later(move |ui| {
                     let app = crate::app::app();
                     app.check_account_skin(ui);
+                    velo_ui::place::set_game_running(running::running().iter().any(|r| r.run_id != this_run));
                     if data::settings(&app.env).minimize_on_launch && running::running().iter().all(|r| r.run_id == this_run) {
                         ui.set_iconified(app.shell().win, false);
                     }
@@ -572,6 +573,9 @@ fn follow(ui: &mut Ui, result: game::LaunchResult, start: Arc<Start>, server: Op
         move || game::wait_for_game_window(&watched),
         move |ui, open| {
             start.window.store(open, Ordering::SeqCst);
+            if open {
+                velo_ui::place::set_game_running(true);
+            }
             if open && data::settings(&app().env).minimize_on_launch {
                 ui.set_iconified(app().shell().win, true);
             }

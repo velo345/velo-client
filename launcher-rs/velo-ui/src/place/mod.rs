@@ -11,6 +11,7 @@ pub mod scene;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -21,6 +22,13 @@ use crate::scene3d::{Scene3D, Texture, N3};
 use crate::ui::Ui;
 
 pub use mesh::{PlaceMesh, Vertex};
+
+static GAME_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// While a game runs the swaying water and clouds rest, and the game keeps the GPU.
+pub fn set_game_running(on: bool) {
+    GAME_RUNNING.store(on, Ordering::Relaxed);
+}
 
 /// Where the camera stands, measured from the player: right of the first view, forward and up.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -244,7 +252,9 @@ impl PlaceView {
                 let moving = changing || s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
                 let idle = if s.live.is_some() { 33.0 } else { 50.0 };
                 p.set(if moving { 16.0 } else { idle });
-                if !moving && (s.last.elapsed().as_millis() as f64) < idle - 2.0 {
+                // beside a running game only real movement is drawn; the margin: pulses come a little early, and a tight limit
+                // would leave out every other frame
+                if !moving && (GAME_RUNNING.load(Ordering::Relaxed) || s.last.elapsed().as_secs_f64() * 1000.0 < idle - 7.0) {
                     return;
                 }
                 s.dirty = true;
@@ -280,6 +290,12 @@ impl PlaceView {
             .name("velo-place".into())
             .spawn(move || {
                 let mesh = build();
+                // the loader's working memory (scene, game jar, pictures) goes back to the system
+                #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                // SAFETY: no arguments to get wrong
+                unsafe {
+                    libc::malloc_trim(0);
+                }
                 handle.run_later(move |ui| {
                     let Some(view) = ui.data::<PlaceView>(node).map(|v| (*v).clone()) else { return };
                     let canvas = {
@@ -729,8 +745,13 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         let Some(texture) = texture else { continue };
         ctx.flush_and_submit();
         touched = true;
+        let began = crate::perf::enabled().then(Instant::now);
         let params = gl::FrameParams { eye, to, fov: shot.fov, time, actors: &vertices, draws: &draws };
-        match gl::draw(&mesh, &params, texture.id, pw, ph) {
+        let drawn = gl::draw(&mesh, &params, texture.id, pw, ph);
+        if let Some(began) = began {
+            crate::perf::mark(format!("place {}", began.elapsed().as_micros()));
+        }
+        match drawn {
             Ok(()) => {
                 let Some(surface) = s.surface.as_mut() else { continue };
                 // the texture changed behind Skia's back
