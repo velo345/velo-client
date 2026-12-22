@@ -21,6 +21,36 @@ fn back_out() -> Interpolator {
     }))
 }
 
+/// The server icons of Home's row pop up one after the other.
+fn pop_icons(ui: &mut Ui, pieces: &[NodeId], delay: f64, all: &mut Vec<AnimationId>) {
+    let Some(row) = pieces.get(2).copied() else { return };
+    for (i, icon) in ui.children(row).into_iter().enumerate() {
+        ui.set_scale(icon, 0.3);
+        all.push(scale(ui, icon, 1.0, 340.0, delay + i as f64 * 55.0, back_out()));
+    }
+}
+
+/// Coming back to Home: its lower left slides in again, piece by piece.
+pub fn arrive(ui: &mut Ui) {
+    let pieces = hero_pieces(ui);
+    let (mut all, mut moved) = (Vec::new(), Vec::new());
+    for (i, piece) in pieces.iter().enumerate() {
+        enter(ui, *piece, (-60.0, 0.0), i as f64 * 70.0, &mut all, &mut moved);
+    }
+    pop_icons(ui, &pieces, 180.0, &mut all);
+    let together = ui.parallel(all);
+    ui.set_on_finished(together, move |ui| {
+        for (node, opacity) in &moved {
+            if ui.exists(*node) {
+                ui.set_translate_x(*node, 0.0);
+                ui.set_translate_y(*node, 0.0);
+                ui.set_opacity(*node, *opacity);
+            }
+        }
+    });
+    ui.play(together);
+}
+
 pub struct Splash {
     pub node: NodeId,
     mark: NodeId,
@@ -176,6 +206,7 @@ impl Splash {
         if pieces.is_empty() {
             enter(ui, content, (0.0, 34.0), 300.0, &mut all, &mut moved);
         }
+        pop_icons(ui, &pieces, 700.0, &mut all);
         for (i, piece) in pieces.into_iter().enumerate() {
             enter(ui, piece, (-90.0, 0.0), 480.0 + i as f64 * 110.0, &mut all, &mut moved);
         }

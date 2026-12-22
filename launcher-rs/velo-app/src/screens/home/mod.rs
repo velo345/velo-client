@@ -76,6 +76,7 @@ fn footer_text(app: &App) -> String {
 }
 
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
+    let returning = app.home().is_some_and(|h| !ui.exists(h.hero) || ui.window_of(h.hero).is_none());
     app.set_current_page(show);
     app.set_active_page(ui, "home");
     crate::screens::store::sale::home_cached(app, ui);
@@ -180,6 +181,9 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_home(Some(HomeNodes { hero, layout, fade, center, top_row, lobby, footer, right, tag_column, party_chat: chat }));
     app.set_content(ui, hero);
     app.refresh_launch_bar(ui);
+    if returning && !app.tour {
+        crate::shell::splash::arrive(ui);
+    }
     crate::screens::onboarding::maybe_start_pending_tour(ui);
 }
 

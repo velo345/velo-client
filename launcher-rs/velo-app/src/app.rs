@@ -450,7 +450,21 @@ impl App {
         shell.top_bar.set_title(ui, title);
         ui.set_padding(content, if home { (0.0, 0.0, 0.0, 0.0) } else { CONTENT_PADDING });
         ui.set_margin(content, if home { (0.0, 0.0, 0.0, 0.0) } else { PAGE_MARGIN });
+        let from_home = !ui.has_class(content, "v-page");
         ui.toggle_class(content, "v-page", !home);
+        if !home && from_home && !self.tour {
+            // the panel itself rises out of the place
+            ui.set_opacity(content, 0.0);
+            ui.set_translate_y(content, 34.0);
+            let fade = ui.fade(240.0, content, None, Some(1.0));
+            let rise = ui.translate(420.0, content, (None, None), (None, Some(0.0)));
+            ui.set_interpolator(rise, velo_ui::ui_motion::EASE_OUT);
+            let both = ui.parallel(vec![fade, rise]);
+            ui.play(both);
+        } else if home {
+            ui.set_opacity(content, 1.0);
+            ui.set_translate_y(content, 0.0);
+        }
         // the same page rebuilt (`ScrollKeeper.samePage`): it keeps its scroll position and does not animate in
         let page = self.state.borrow().active_page.clone();
         if page != "home" {
