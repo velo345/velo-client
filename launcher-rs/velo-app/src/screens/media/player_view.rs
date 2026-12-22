@@ -396,10 +396,14 @@ impl ClipPlayerView {
         if w > 0.0 && duration.is_finite() && n.scale.get() != (w, duration) {
             n.scale.set((w, duration));
             ui.resize_relocate(n.ruler, 0.0, 0.0, w, 28.0);
-            let divisions = ((w / 85.0).floor() as usize).clamp(1, 16).min(duration.ceil() as usize);
+            let min_step = duration / (w / 85.0).clamp(1.0, 20.0);
+            let step = [1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0]
+                .into_iter().find(|&s| s >= min_step).unwrap_or_else(|| (min_step / 60.0).ceil() * 60.0);
+            let ticks = (duration * 5.0 / step).floor() as usize;
             let mut marks = Vec::new();
-            for i in 0..=divisions * 5 {
-                let fraction = i as f64 / (divisions * 5) as f64;
+            for i in 0..=ticks {
+                let seconds = i as f64 * step / 5.0;
+                let fraction = seconds / duration;
                 let x = w * fraction;
                 let major = i % 5 == 0;
                 let tick = ui.region();
@@ -409,7 +413,7 @@ impl ClipPlayerView {
                 ui.resize_relocate(tick, x, 27.0 - h, 1.0, h);
                 marks.push(tick);
                 if major {
-                    let label = widgets::label(ui, &clock(duration * fraction), &["t-mono"]);
+                    let label = widgets::label(ui, &clock(seconds), &["t-mono"]);
                     ui.set_style(label, "-fx-font-size: 11; -fx-text-fill: -v-text;");
                     ui.set_managed(label, false);
                     ui.resize_relocate(label, (x - 16.0).min(w - 38.0).max(0.0), 0.0, 52.0, 16.0);

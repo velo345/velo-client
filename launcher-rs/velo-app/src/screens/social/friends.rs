@@ -56,7 +56,6 @@ pub fn show_party(app: &Rc<App>, ui: &mut Ui) {
 #[derive(Default)]
 struct View {
     chat_open: bool,
-    drawer_animated: bool,
     selected: Option<String>,
     draft: String,
     add_draft: String,
@@ -66,7 +65,6 @@ struct View {
     feedback_error: bool,
     loaded: HashSet<String>,
     current_split: Option<NodeId>,
-    current_wrapper: Option<NodeId>,
     rebuild_queued: bool,
     chat_refresh_queued: bool,
 }
@@ -185,7 +183,6 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
     {
         let mut v = view.borrow_mut();
         v.current_split = None;
-        v.current_wrapper = None;
         v.add_field = None;
     }
     let app = app();
@@ -211,12 +208,17 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
     ui.set_vgrow(list, Priority::Always);
     let list_card = ui.vbox(0.0, &[list]);
     ui.add_class(list_card, "fr-card");
-    ui.set_pref_width(list_card, LIST_W);
-    ui.set_min_width(list_card, 300.0);
-    ui.set_max_width(list_card, LIST_W);
-    let chat = chat_drawer(ui, root, &state);
-    let low = ui.hbox(16.0, &[list_card, chat]);
-    ui.set_hgrow(chat, Priority::Always);
+    let low = ui.hbox(16.0, &[list_card]);
+    if view.borrow().chat_open {
+        ui.set_pref_width(list_card, LIST_W);
+        ui.set_min_width(list_card, 300.0);
+        ui.set_max_width(list_card, LIST_W);
+        let chat = chat_drawer(ui, root, &state);
+        ui.add(low, chat);
+    } else {
+        ui.set_hgrow(list_card, Priority::Always);
+        ui.set_max_width(list_card, MAX);
+    }
     ui.set_pref_height(low, LOW_H);
     ui.set_min_height(low, 320.0);
     ui.set_max_height(low, LOW_H);
@@ -225,7 +227,6 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
     ui.set_min_width(wrapper, 0.0);
     {
         let mut v = view.borrow_mut();
-        v.current_wrapper = Some(wrapper);
         v.current_split = Some(low);
     }
     ui.rebuild(root, &[wrapper]);
@@ -351,11 +352,18 @@ fn blocked_group(ui: &mut Ui, root: NodeId, state: &State, spaced: bool) -> Node
     group
 }
 
-/// The chat with the selected friend: a card right of the list (an empty state until someone is picked).
+/// Open the conversation alongside the list only after selecting a friend.
 fn chat_drawer(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let chat = build_chat(ui, root, state);
     ui.set_vgrow(chat, Priority::Always);
-    let card = ui.vbox(0.0, &[chat]);
+    let back = parts::button_small(ui, "Back to friends", parts::Kind::Ghost, move |ui| {
+        if let Some(view) = state_of(ui, root) {
+            view.borrow_mut().chat_open = false;
+            rebuild(ui, root);
+        }
+    });
+    let card = ui.vbox(6.0, &[back, chat]);
+    ui.set_hgrow(card, Priority::Always);
     ui.add_class(card, "fr-card");
     ui.add_class(card, "fr-card-chat");
     ui.set_padding(card, 16.0);
@@ -578,10 +586,7 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
         let uuid = friend.uuid.clone();
         move |ui: &mut Ui| {
             if let Some(view) = state_of(ui, root) {
-                // slide the chat in only when it wasn't open yet
-                let mut v = view.borrow_mut();
-                v.drawer_animated = v.drawer_animated && v.chat_open;
-                v.chat_open = true;
+                view.borrow_mut().chat_open = true;
             }
             select(ui, root, &uuid);
         }
@@ -605,8 +610,10 @@ fn select(ui: &mut Ui, root: NodeId, uuid: &str) {
     let Some(view) = state_of(ui, root) else { return };
     let first = {
         let mut v = view.borrow_mut();
-        v.selected = Some(uuid.to_string());
-        v.draft.clear();
+        if v.selected.as_deref() != Some(uuid) {
+            v.draft.clear();
+            v.selected = Some(uuid.to_string());
+        }
         v.loaded.insert(uuid.to_string())
     };
     let social = app().net.social.clone();

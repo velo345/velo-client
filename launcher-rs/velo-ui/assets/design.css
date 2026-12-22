@@ -53,7 +53,7 @@
 .v-sec-count { -fx-font-family: "Geist SemiBold"; -fx-font-size: 11px; -fx-text-fill: -v-mute; }
 .v-fav-on .vicon SVGPath { -fx-fill: -v-gold; -fx-stroke: -v-gold; }
 /* the party caption and the chat are the few translucent panels on this page */
-.fr-floor { -fx-background-color: rgba(10,9,11,0.62); -fx-border-color: rgba(255,255,255,0.10) transparent transparent transparent; -fx-border-width: 1 0 0 0; }
+.fr-floor { -fx-background-color: rgba(10,9,11,0.62); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 12; -fx-background-radius: 12; -fx-padding: 4 6 4 12; }
 .fr-card-chat { -fx-background-color: rgba(10,9,11,0.60); -fx-border-color: rgba(255,255,255,0.08); -fx-border-width: 1; -fx-border-radius: 14; }
 
 /* Home: one wide Play, a clear Mods & packs button */
