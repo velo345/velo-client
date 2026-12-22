@@ -60,16 +60,16 @@ def shield(d, q):
 
 
 def sword(d, q):
-    for points in (((244, 22), (244, 46), (188, 102), (170, 84), (220, 22)),        # blade
-                   ((150, 74), (162, 62), (210, 110), (198, 122)),                 # guard
-                   ((162, 92), (180, 110), (162, 122), (150, 110))):              # grip
+    for points in (((242, 24), (240, 44), (182, 102), (170, 90), (222, 26)),        # blade
+                   ((154, 80), (164, 70), (202, 108), (192, 118)),                 # guard
+                   ((164, 96), (176, 108), (160, 124), (148, 112))):              # grip
         d.polygon([tuple(q(*p)) for p in points], fill=255)
 
 
 def heart(d, q):
-    d.ellipse(q(140, 30, 194, 84), fill=255)
-    d.ellipse(q(186, 30, 240, 84), fill=255)
-    d.polygon([tuple(q(*p)) for p in ((145, 72), (190, 40), (235, 72), (190, 108))], fill=255)
+    d.ellipse(q(140, 28, 196, 84), fill=255)
+    d.ellipse(q(188, 28, 244, 84), fill=255)
+    d.polygon([tuple(q(*p)) for p in ((148, 76), (192, 46), (236, 76), (192, 116))], fill=255)
 
 
 STAFF = {"owner": (VIOLET, crown), "admin": (ORANGE, shield), "mod": (GREEN, sword), "helper": (BLUE, heart)}
