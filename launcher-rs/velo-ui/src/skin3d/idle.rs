@@ -298,6 +298,15 @@ impl IdleControl {
     }
 }
 
+/// What the left hand of an idle viewer can carry.
+#[derive(Clone)]
+pub(crate) struct LeftArm {
+    pub(crate) view: crate::scene3d::SubScene,
+    pub(crate) bone: N3,
+    /// model x of the arm's outer face
+    pub(crate) outer: f64,
+}
+
 /// `createIdleViewer`; `None` if the skin can't be read. Controls: [`IdleControl::of`].
 pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
     let skin = Skin::from_png(skin_png)?;
@@ -308,6 +317,7 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
     let wrapper = view.wrapper();
     ui.set_data(wrapper, me.clone());
+    ui.set_data(wrapper, LeftArm { view: view.clone(), bone: bones[3], outer: if slim { 7.0 } else { 8.0 } });
     if let (Some(cape_model), Some(frames)) = (&cape_model, cape) {
         animate_cape(ui, &view, cape_model, frames);
     }

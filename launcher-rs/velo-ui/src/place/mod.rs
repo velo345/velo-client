@@ -186,7 +186,8 @@ thread_local! {
     static PACE: RefCell<Option<Rc<Cell<f64>>>> = const { RefCell::new(None) };
 }
 
-const HOME: Shot = Shot { eye: [-1.5, -6.2, 1.55], to: [-1.25, 0.0, 1.45], fov: 42.0 };
+/// The first view: the player a bit right of the middle, seen whole.
+pub const HOME: Shot = Shot { eye: [-1.5, -6.2, 1.55], to: [-1.25, 0.0, 1.45], fov: 42.0 };
 
 impl PlaceView {
     pub fn new(ui: &mut Ui) -> PlaceView {
@@ -371,6 +372,20 @@ impl PlaceView {
             let mut s = self.state.borrow_mut();
             s.orbit_goal.0 += dx as f32 * 0.009;
             s.orbit_goal.1 = (s.orbit_goal.1 + dy as f32 * 0.012).clamp(-0.7, 3.5);
+            s.dirty = true;
+            s.canvas
+        };
+        ui.request_paint(canvas);
+    }
+
+    /// Turns the camera to `turn` radians around the player and `up` blocks higher (0, 0 = the first view).
+    pub fn set_orbit(&self, ui: &mut Ui, turn: f32, up: f32) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            // the short way round, however often it was dragged in circles
+            use std::f32::consts::{PI, TAU};
+            s.orbit.0 = turn + (s.orbit.0 - turn + PI).rem_euclid(TAU) - PI;
+            s.orbit_goal = (turn, up);
             s.dirty = true;
             s.canvas
         };

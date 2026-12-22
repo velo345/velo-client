@@ -964,6 +964,42 @@ pub fn kill_fx_card(
     on_start: impl Fn(&mut Ui) + 'static,
     on_leave: impl Fn(&mut Ui) + 'static,
 ) -> NodeId {
+    kill_fx_layers(ui, env, kind, settings, width, height, on_start, on_leave, true)
+}
+
+/// The same effect without the dim figure, to lie over a real one. The second value places it: the card is `height`
+/// tall for a figure `tall` pixels high, and its feet are at `(width / 2, feet)`.
+#[allow(clippy::too_many_arguments)]
+pub fn kill_fx_over(
+    ui: &mut Ui,
+    env: &EnvRef,
+    kind: killfx::Kind,
+    settings: impl Fn() -> Settings + 'static,
+    tall: f64,
+    on_start: impl Fn(&mut Ui) + 'static,
+    on_leave: impl Fn(&mut Ui) + 'static,
+) -> (NodeId, (f64, f64, f64)) {
+    let framing = killfx::preview_framing(kind);
+    let k = tall / 30.0;
+    let height = k * KILL_DISTANCE * framing.get(1) as f64 * 2.0 * 15f64.to_radians().tan();
+    let width = height * 0.9;
+    let feet = height / 2.0 + (framing.get(0) as f64 * UNIT - FEET_Y) * k + 10.0 * k;
+    let node = kill_fx_layers(ui, env, kind, settings, width, height, on_start, on_leave, false);
+    (node, (width, height, feet))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn kill_fx_layers(
+    ui: &mut Ui,
+    env: &EnvRef,
+    kind: killfx::Kind,
+    settings: impl Fn() -> Settings + 'static,
+    width: f64,
+    height: f64,
+    on_start: impl Fn(&mut Ui) + 'static,
+    on_leave: impl Fn(&mut Ui) + 'static,
+    victim: bool,
+) -> NodeId {
     let mut back = Layer::new(ui, width, height);
     let mut shape = Layer::new(ui, width, height);
     let mut front = Layer::new(ui, width, height);
@@ -1012,7 +1048,7 @@ pub fn kill_fx_card(
         // the victim stands there until the hit
         let fade = (1.0 - b.time() as f64 * 5.0).max(0.0);
         shape.paint(ui, |g| {
-            if fade > 0.0 {
+            if victim && fade > 0.0 {
                 g.set_global_alpha(fade);
                 silhouette(g, width / 2.0, cy, k);
                 g.set_global_alpha(1.0);

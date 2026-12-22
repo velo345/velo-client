@@ -13,6 +13,7 @@ mod emote;
 mod idle;
 
 pub use emote::{create_emote_viewer, emote_still};
+pub(crate) use idle::LeftArm;
 pub use idle::{create_idle_viewer, set_party_hat, IdleControl};
 
 use std::cell::{Cell, RefCell};

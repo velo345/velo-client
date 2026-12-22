@@ -5,6 +5,8 @@
 use super::tiles::{self, Rarity};
 use super::art;
 use super::kill_fx_sound;
+use super::view;
+use crate::shell::stage;
 use crate::app::{app, App};
 use crate::screens::parts::{self, Kind};
 use crate::screens::{cosmetic_ui, kit, velo_color_picker};
@@ -131,7 +133,7 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
         ui.add(panel, extra);
     }
     let grow = widgets::vspacer(ui);
-    let card = purchase_card(ui, purchase);
+    let card = purchase_card(ui, purchase, false);
     ui.add_all(panel, &[grow, card]);
     ui.set_padding(panel, 4.0);
     let scroll = kit::page_scroll(ui, panel);
@@ -146,6 +148,78 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     page
 }
 
+/// With the figure in the place: brings the Store up first if the item was opened from elsewhere.
+fn went_to_store(app_: &Rc<App>, ui: &mut Ui, item_id: &str) -> bool {
+    if !stage::world() || view::world_up(ui) {
+        return false;
+    }
+    view::set_selected(item_id);
+    view::show(app_, ui);
+    true
+}
+
+/// What the block under the figure says about an item.
+struct Info<'a> {
+    crumb: &'a str,
+    title: &'a str,
+    description: &'a str,
+    bullets: &'a [&'a str],
+    /// colour, size and so on; behind "Customize"
+    extra: Option<NodeId>,
+    /// motion chips or "Play again", always in sight
+    controls: Option<NodeId>,
+}
+
+/// Where the line, the big name and Buy stand under the figure wearing the item.
+fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look) {
+    view::set_selected(&purchase.item_id);
+    let details = ui.vbox(10.0, &[]);
+    let desc = parts::mute(ui, info.description);
+    ui.set_wrap_text(desc, true);
+    ui.add(details, desc);
+    for bullet in info.bullets {
+        let line = parts::text(ui, bullet);
+        ui.set_wrap_text(line, true);
+        ui.add(details, line);
+    }
+    let custom = info.extra.is_some();
+    if let Some(extra) = info.extra {
+        ui.add(details, extra);
+    }
+    ui.set_padding(details, 14.0);
+    let sheet = kit::page_scroll(ui, details);
+    ui.set_fit_to_width(sheet, true);
+    ui.set_hbar_policy(sheet, ScrollPolicy::Never);
+    ui.add_class(sheet, "v-float");
+    ui.set_min_height(sheet, 0.0);
+    ui.set_pref_height(sheet, 250.0);
+    ui.set_max_height(sheet, 250.0);
+    ui.set_shown(sheet, false);
+
+    let crumb = widgets::label(ui, info.crumb, &["stage-crumb"]);
+    let name = widgets::label(ui, info.title, &["stage-name"]);
+    ui.set_wrap_text(name, true);
+    ui.set_alignment(name, Pos::Center);
+    ui.set_text_alignment(name, TextAlignment::Center);
+    let card = purchase_card(ui, purchase, true);
+    let more = widgets::button(ui, if custom { "Customize" } else { "Details" }, &["v-btn", "v-btn-small"]);
+    let open = Cell::new(false);
+    ui.on_action(more, move |ui, _| {
+        open.set(!open.get());
+        ui.set_shown(sheet, open.get());
+    });
+    let block = ui.vbox(8.0, &[sheet, crumb, name, card]);
+    ui.set_alignment(block, Pos::Center);
+    ui.set_pick_on_bounds(block, false);
+    let foot = ui.hbox(8.0, &[more]);
+    ui.set_alignment(foot, Pos::Center);
+    if let Some(controls) = info.controls {
+        ui.insert(foot, 0, controls);
+    }
+    ui.add(block, foot);
+    view::show_info(ui, Some(block), look);
+}
+
 fn owned_pill(ui: &mut Ui) -> NodeId {
     let owned = widgets::label(ui, "Owned", &["pill", "pill-green", "v-store-owned"]);
     let check = icons::icon_width(ui, "check", 15.0, Rgba::web("#3DDC97"), 2.6);
@@ -158,7 +232,8 @@ fn capitalized(noun: &str) -> String {
     chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
 }
 
-fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
+/// `compact`: one row under the item's name, for the block under the figure.
+fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
     let price_row = ui.hbox(0.0, &[]);
     ui.set_alignment(price_row, Pos::CenterLeft);
     let balance = parts::small(ui, "");
@@ -177,7 +252,14 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
         if let Some(parent) = ui.parent(balance) {
             ui.remove(parent, balance);
         }
-        ui.rebuild(price_row, &[first, spacer, balance]);
+        if compact {
+            // the button names the price already
+            let shown: &[NodeId] = if owned { &[first] } else { &[] };
+            ui.rebuild(price_row, shown);
+            ui.set_shown(price_row, owned);
+        } else {
+            ui.rebuild(price_row, &[first, spacer, balance]);
+        }
         ui.set_text(balance, &if coins >= 0 { format!("You have {}", tiles::format(coins)) } else { String::new() });
         // the red button buys or wears; "Take off" is the quiet one
         let (words, red) = if equipped {
@@ -244,7 +326,7 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
     let item = purchase.item_id.clone();
     let wish_label: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui: &mut Ui| {
         let on = app().net.store.wishlisted(&item);
-        ui.set_text(wish, if on { "On your wishlist" } else { "Wishlist" });
+        ui.set_text(wish, if compact { "" } else if on { "On your wishlist" } else { "Wishlist" });
         let heart = icons::icon(ui, "heart", 15.0, Rgba::web(if on { "#FF7A7E" } else { "#E4E4E8" }));
         ui.set_graphic(wish, Some(heart));
     });
@@ -257,9 +339,26 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
             toasts::show(ui, wish, "heart", "#FF7A7E", "Added to your wishlist");
         }
     });
-    let secondary = ui.hbox(10.0, &[gift, wish]);
-    let card = parts::card(ui, 14.0, &[price_row, action, secondary, status]);
-    ui.set_padding(card, 20.0);
+    let (secondary, card) = if compact {
+        for (button, tip, grow) in [(gift, "Gift", Priority::Never), (wish, "Wishlist", Priority::Never)] {
+            widgets::tooltip(ui, button, tip);
+            ui.set_hgrow(button, grow);
+            ui.set_min_size(button, 44.0, 44.0);
+        }
+        ui.set_text(gift, "");
+        ui.set_min_width(action, 190.0);
+        ui.set_min_height(action, 44.0);
+        let row = ui.hbox(8.0, &[price_row, action, gift, wish]);
+        ui.set_alignment(row, Pos::Center);
+        let card = ui.vbox(6.0, &[row, status]);
+        ui.set_alignment(card, Pos::Center);
+        (row, card)
+    } else {
+        let secondary = ui.hbox(10.0, &[gift, wish]);
+        let card = parts::card(ui, 14.0, &[price_row, action, secondary, status]);
+        ui.set_padding(card, 20.0);
+        (secondary, card)
+    };
     let open = Rc::new(Cell::new(false));
     ui.on_action(gift, move |ui, _| gift_prompt(ui, card, secondary, gift, &purchase, status, refresh.clone(), open.clone()));
     card
@@ -346,6 +445,38 @@ fn library_id_for(item: &StoreItem) -> Option<String> {
 }
 
 pub fn show_cape(app_: &Rc<App>, ui: &mut Ui, item: &StoreItem) {
+    if went_to_store(app_, ui, &item.id) {
+        return;
+    }
+    let price = price_of(&item.id, item.price_coins);
+    let (owned, equipped, equip) = (item.clone(), item.clone(), item.clone());
+    let buy = item.clone();
+    let purchase = Purchase {
+        item_id: item.id.clone(),
+        price,
+        owned: Rc::new(move || store_items::owns(&owned.id)),
+        equipped: Rc::new(move || library_id_for(&equipped).is_some_and(|id| cape_library::equipped_cape_id(&app().env).as_deref() == Some(&id))),
+        equip: Rc::new(move || {
+            if let Some(id) = library_id_for(&equip) {
+                let _ = cape_library::equip(&app().env, &id);
+            }
+        }),
+        unequip: Rc::new(|| {
+            let _ = cape_library::unequip(&app().env);
+        }),
+        buy: Rc::new(move || {
+            let (env, item) = (app().env.clone(), buy.clone());
+            Box::new(move || store_items::buy(&env, &item))
+        }),
+        noun: "cape",
+        giftable: item.in_store,
+    };
+    if stage::world() {
+        let look = stage::Look { cloak: Some(stage::Cloak::Item(item.clone())), wings: None, back: true, ..stage::Look::equipped() };
+        let info = Info { crumb: "Animated cloak", title: &item.name, description: &item.description, bullets: &["Real cloth physics in game", "Seen by every Velo Client player", "Works with elytra and wings"], extra: None, controls: None };
+        world_item(ui, info, purchase, look);
+        return;
+    }
     let stage = ui.stack(&[]);
     ui.set_min_size(stage, 320.0, 400.0);
     let session = app_.session();
@@ -400,29 +531,6 @@ pub fn show_cape(app_: &Rc<App>, ui: &mut Ui, item: &StoreItem) {
         b(ui);
     });
 
-    let price = price_of(&item.id, item.price_coins);
-    let (owned, equipped, equip) = (item.clone(), item.clone(), item.clone());
-    let buy = item.clone();
-    let purchase = Purchase {
-        item_id: item.id.clone(),
-        price,
-        owned: Rc::new(move || store_items::owns(&owned.id)),
-        equipped: Rc::new(move || library_id_for(&equipped).is_some_and(|id| cape_library::equipped_cape_id(&app().env).as_deref() == Some(&id))),
-        equip: Rc::new(move || {
-            if let Some(id) = library_id_for(&equip) {
-                let _ = cape_library::equip(&app().env, &id);
-            }
-        }),
-        unequip: Rc::new(|| {
-            let _ = cape_library::unequip(&app().env);
-        }),
-        buy: Rc::new(move || {
-            let (env, item) = (app().env.clone(), buy.clone());
-            Box::new(move || store_items::buy(&env, &item))
-        }),
-        noun: "cape",
-        giftable: item.in_store,
-    };
     let page = item_page(
         ui,
         PageSpec {
@@ -449,6 +557,49 @@ const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
 const MOTION_VALUES: [Motion; 6] = [Motion::Idle, Motion::Walk, Motion::Fly, Motion::Glide, Motion::Sneak, Motion::Swim];
 
 pub fn show_wings(app_: &Rc<App>, ui: &mut Ui, kind: &wings::WingType) {
+    if went_to_store(app_, ui, &kind.item_id()) {
+        return;
+    }
+    let id = kind.item_id();
+    let price = price_of(&id, kind.price);
+    let env = app_.env.clone();
+    let crumb = format!("Wings{}", wings::collection(&env, &kind.collection).map(|c| format!("  \u{b7}  {}", c.name)).unwrap_or_default());
+    let feel = match kind.style.as_str() {
+        "bat" => "Leathery, snappy wingbeats",
+        "crystal" => "Stiff, slow and heavy wingbeats",
+        "tentacle" => "Writhing tentacles that curl and whip one by one",
+        _ => "Soft, flowing feathers",
+    };
+    let (owned, equipped, equip) = (id.clone(), kind.id.clone(), kind.id.clone());
+    let purchase = Purchase {
+        item_id: id.clone(),
+        price,
+        owned: Rc::new(move || store_items::owns(&owned)),
+        equipped: Rc::new(move || wings::equipped(&app().env).as_deref() == Some(equipped.as_str())),
+        equip: Rc::new(move || {
+            let _ = wings::equip(&app().env, Some(&equip));
+        }),
+        unequip: Rc::new(|| {
+            let _ = wings::equip(&app().env, None);
+        }),
+        buy: buy_item(id.clone()),
+        noun: "wings",
+        giftable: kind.in_store,
+    };
+    if stage::world() {
+        let look = stage::Look { wings: Some(kind.id.clone()), cloak: None, motion: Some(Motion::Idle), back: true, ..stage::Look::equipped() };
+        let ids: Vec<String> = (0..MOTIONS.len()).map(|i| i.to_string()).collect();
+        let items: Vec<(&str, &str)> = ids.iter().map(String::as_str).zip(MOTIONS).collect();
+        let chips = parts::segmented(ui, &items, "0", |_, id| {
+            if let (Ok(i), Some(model)) = (id.parse::<usize>(), stage::wings()) {
+                model.motion(MOTION_VALUES[i]);
+            }
+        });
+        ui.set_max_width(chips, USE_PREF_SIZE);
+        let info = Info { crumb: &crumb, title: &kind.name, description: &kind.description, bullets: &[feel, "Seen by every Velo Client player", "Size, height, spread and flap speed adjustable in game"], extra: None, controls: Some(chips) };
+        world_item(ui, info, purchase, look);
+        return;
+    }
     let stage = ui.stack(&[]);
     ui.set_min_size(stage, 320.0, 380.0);
     let still = art::wing_image_view(ui, &kind.id, 360.0);
@@ -492,32 +643,6 @@ pub fn show_wings(app_: &Rc<App>, ui: &mut Ui, kind: &wings::WingType) {
         chips.borrow_mut().push(chip);
         ui.add(motions, chip);
     }
-    let id = kind.item_id();
-    let price = price_of(&id, kind.price);
-    let env = app_.env.clone();
-    let crumb = format!("Wings{}", wings::collection(&env, &kind.collection).map(|c| format!("  \u{b7}  {}", c.name)).unwrap_or_default());
-    let feel = match kind.style.as_str() {
-        "bat" => "Leathery, snappy wingbeats",
-        "crystal" => "Stiff, slow and heavy wingbeats",
-        "tentacle" => "Writhing tentacles that curl and whip one by one",
-        _ => "Soft, flowing feathers",
-    };
-    let (owned, equipped, equip) = (id.clone(), kind.id.clone(), kind.id.clone());
-    let purchase = Purchase {
-        item_id: id.clone(),
-        price,
-        owned: Rc::new(move || store_items::owns(&owned)),
-        equipped: Rc::new(move || wings::equipped(&app().env).as_deref() == Some(equipped.as_str())),
-        equip: Rc::new(move || {
-            let _ = wings::equip(&app().env, Some(&equip));
-        }),
-        unequip: Rc::new(|| {
-            let _ = wings::equip(&app().env, None);
-        }),
-        buy: buy_item(id.clone()),
-        noun: "wings",
-        giftable: kind.in_store,
-    };
     let page = item_page(
         ui,
         PageSpec {
@@ -572,9 +697,9 @@ fn bare_stage(ui: &mut Ui, stage: NodeId) {
 }
 
 pub fn show_emote(app_: &Rc<App>, ui: &mut Ui, kind: &emotes::EmoteType) {
-    let session = app_.session();
-    let stage = emote_stage(ui, session.clone(), kind, 420.0, 480.0);
-    bare_stage(ui, stage);
+    if went_to_store(app_, ui, &kind.item_id()) {
+        return;
+    }
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
     let (owned, equipped, equip, unequip) = (kind.id.clone(), kind.id.clone(), kind.id.clone(), kind.id.clone());
@@ -606,6 +731,21 @@ pub fn show_emote(app_: &Rc<App>, ui: &mut Ui, kind: &emotes::EmoteType) {
         noun: "emote",
         giftable: kind.in_store,
     };
+    if stage::world() {
+        let look = stage::Look { emote: Some(kind.id.clone()), ..stage::Look::equipped() };
+        let emote = kind.id.clone();
+        let again = parts::button_small(ui, "Play again", parts::Kind::Plain, move |ui| {
+            if let Some(holder) = view::holder() {
+                stage::play_emote(ui, holder, &emote);
+            }
+        });
+        let info = Info { crumb: "Emote, hold B in game", title: &kind.name, description: &kind.description, bullets: &["Its own particles and sounds", "Seen by every Velo Client player"], extra: None, controls: Some(again) };
+        world_item(ui, info, purchase, look);
+        return;
+    }
+    let session = app_.session();
+    let stage = emote_stage(ui, session.clone(), kind, 420.0, 480.0);
+    bare_stage(ui, stage);
     let page = item_page(
         ui,
         PageSpec {
@@ -629,12 +769,9 @@ pub fn show_emote(app_: &Rc<App>, ui: &mut Ui, kind: &emotes::EmoteType) {
 // ---- pet ----
 
 pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
-    let stage = kit::stage(ui, 420.0, 480.0);
-    let sheet = art::PetSheet::new(ui, pet, 400.0, true).with_hd(pet.sheet_hd_sha.clone());
-    let turning = ui.stack(&[sheet.view]);
-    sheet.turnable(ui, turning);
-    let preview = art::pet_preview(ui, pet.pet.id, 400.0, turning);
-    ui.add(stage, preview);
+    if went_to_store(app_, ui, &pet.item_id) {
+        return;
+    }
     let id = pet.pet.id;
     let price = price_of(&pet.item_id, pet.price);
     let purchase = Purchase {
@@ -648,6 +785,18 @@ pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
         noun: "pet",
         giftable: pet.in_store,
     };
+    if stage::world() {
+        let look = stage::Look { pet: Some(Some(id.to_string())), ..stage::Look::equipped() };
+        let info = Info { crumb: "Pet, walks with you", title: pet.pet.name, description: &pet.description, bullets: &["Does tricks when you stand still", "Rides on your shoulder, celebrates your kills", "Every Velo player around you sees it"], extra: None, controls: None };
+        world_item(ui, info, purchase, look);
+        return;
+    }
+    let stage = kit::stage(ui, 420.0, 480.0);
+    let sheet = art::PetSheet::new(ui, pet, 400.0, true).with_hd(pet.sheet_hd_sha.clone());
+    let turning = ui.stack(&[sheet.view]);
+    sheet.turnable(ui, turning);
+    let preview = art::pet_preview(ui, pet.pet.id, 400.0, turning);
+    ui.add(stage, preview);
     let page = item_page(
         ui,
         PageSpec {
@@ -675,9 +824,9 @@ pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
 // ---- shield ----
 
 pub fn show_shield(app_: &Rc<App>, ui: &mut Ui, kind: &shields::ShieldType) {
-    let stage = kit::stage(ui, 420.0, 480.0);
-    let viewer = art::shield_viewer(ui, kind, 400.0, 440.0);
-    ui.add(stage, viewer);
+    if went_to_store(app_, ui, &kind.item_id()) {
+        return;
+    }
     let id = kind.id.clone();
     let item_id = kind.item_id();
     let price = price_of(&item_id, kind.price);
@@ -697,6 +846,15 @@ pub fn show_shield(app_: &Rc<App>, ui: &mut Ui, kind: &shields::ShieldType) {
         noun: "shield",
         giftable: kind.in_store,
     };
+    if stage::world() {
+        let look = stage::Look { shield: Some(id.clone()), ..stage::Look::equipped() };
+        let info = Info { crumb: "Shield", title: &kind.name, description: &kind.description, bullets: &["On the shield in your hand, first and third person", "Every Velo player around you sees it"], extra: None, controls: None };
+        world_item(ui, info, purchase, look);
+        return;
+    }
+    let stage = kit::stage(ui, 420.0, 480.0);
+    let viewer = art::shield_viewer(ui, kind, 400.0, 440.0);
+    ui.add(stage, viewer);
     let animated = kind.model.as_ref().is_some_and(|m| m.frames > 1) && kind.files.contains_key("glow");
     let page = item_page(
         ui,
@@ -885,10 +1043,9 @@ pub fn aura_settings_panel(ui: &mut Ui, id: &str, live: Rc<dyn Fn(fx_colors::Set
 }
 
 pub fn show_aura(app_: &Rc<App>, ui: &mut Ui, kind: &auras::AuraType) {
-    let session = app_.session();
-    let live = Rc::new(Cell::new(auras::settings(&app_.env, &kind.id)));
-    let stage = aura_stage(ui, session.clone(), &kind.id, live.clone(), 420.0, 480.0);
-    bare_stage(ui, stage);
+    if went_to_store(app_, ui, &kind.item_id()) {
+        return;
+    }
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
     let (owned, equipped, equip) = (kind.id.clone(), kind.id.clone(), kind.id.clone());
@@ -907,6 +1064,18 @@ pub fn show_aura(app_: &Rc<App>, ui: &mut Ui, kind: &auras::AuraType) {
         noun: "aura",
         giftable: kind.in_store,
     };
+    if stage::world() {
+        let settings = auras::settings(&app_.env, &kind.id);
+        let look = stage::Look { aura: Some(kind.id.clone()), aura_settings: Some(settings), ..stage::Look::equipped() };
+        let panel = aura_settings_panel(ui, &kind.id, Rc::new(|s| stage::aura_live().set(s)));
+        let info = Info { crumb: "Aura, stays around you", title: &kind.name, description: &kind.description, bullets: &["Seen by every Velo Client player"], extra: Some(panel), controls: None };
+        world_item(ui, info, purchase, look);
+        return;
+    }
+    let session = app_.session();
+    let live = Rc::new(Cell::new(auras::settings(&app_.env, &kind.id)));
+    let stage = aura_stage(ui, session.clone(), &kind.id, live.clone(), 420.0, 480.0);
+    bare_stage(ui, stage);
     let settings = aura_settings_panel(ui, &kind.id, Rc::new(move |s| live.set(s)));
     let page = item_page(
         ui,
@@ -968,22 +1137,8 @@ pub fn kill_fx_colours(ui: &mut Ui, kind: &kill_fx::KillFxType, live: Rc<dyn Fn(
 }
 
 pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
-    let stage = kit::stage(ui, 420.0, 480.0);
-    ui.set_style(stage, "-fx-background-color: transparent; -fx-border-color: transparent;");
-    let current = Rc::new(Cell::new(kill_fx::settings(&app_.env, &kind.id)));
-    let sound = Rc::new(Cell::new(false));
-    let mut card = None;
-    if let Some(k) = velo_ui::effects::killfx::kind(&kind.id) {
-        let settings = current.clone();
-        let (pending, id) = (sound.clone(), kind.id.clone());
-        let on_start = move |_: &mut Ui| {
-            if pending.replace(false) {
-                kill_fx_sound::play(&id);
-            }
-        };
-        let node = aura_fx::kill_fx_card(ui, &app_.env, k, move || settings.get(), 420.0, 480.0, on_start, |_| kill_fx_sound::stop());
-        ui.add(stage, node);
-        card = Some(node);
+    if went_to_store(app_, ui, &kind.item_id()) {
+        return;
     }
     let id = kind.item_id();
     let price = price_of(&id, kind.price);
@@ -1003,6 +1158,40 @@ pub fn show_kill_fx(app_: &Rc<App>, ui: &mut Ui, kind: &kill_fx::KillFxType) {
         noun: "kill effect",
         giftable: kind.in_store,
     };
+    if stage::world() {
+        let current = Rc::new(Cell::new(kill_fx::settings(&app_.env, &kind.id)));
+        let sound = Rc::new(Cell::new(false));
+        let read = current.clone();
+        let kill = stage::Kill { id: kind.id.clone(), settings: Rc::new(move || read.get()), sound: sound.clone() };
+        let look = stage::Look { kill: Some(kill), ..stage::Look::equipped() };
+        let again = kill_fx_replay(ui, move |ui| {
+            sound.set(true);
+            stage::replay_kill(ui);
+        });
+        let volume = kill_fx_volume(ui);
+        let colours = kill_fx_colours(ui, kind, Rc::new(move |s| current.set(s)));
+        let extra = ui.vbox(8.0, &[volume, colours]);
+        let info = Info { crumb: "Plays where your kills fall", title: &kind.name, description: &kind.description, bullets: &["Custom particles and its own sound"], extra: Some(extra), controls: Some(again) };
+        world_item(ui, info, purchase, look);
+        return;
+    }
+    let stage = kit::stage(ui, 420.0, 480.0);
+    ui.set_style(stage, "-fx-background-color: transparent; -fx-border-color: transparent;");
+    let current = Rc::new(Cell::new(kill_fx::settings(&app_.env, &kind.id)));
+    let sound = Rc::new(Cell::new(false));
+    let mut card = None;
+    if let Some(k) = velo_ui::effects::killfx::kind(&kind.id) {
+        let settings = current.clone();
+        let (pending, id) = (sound.clone(), kind.id.clone());
+        let on_start = move |_: &mut Ui| {
+            if pending.replace(false) {
+                kill_fx_sound::play(&id);
+            }
+        };
+        let node = aura_fx::kill_fx_card(ui, &app_.env, k, move || settings.get(), 420.0, 480.0, on_start, |_| kill_fx_sound::stop());
+        ui.add(stage, node);
+        card = Some(node);
+    }
     let replay = kill_fx_replay(ui, move |ui| {
         // from the top, the sound starting with it
         sound.set(true);
@@ -1170,6 +1359,58 @@ pub fn wear_placement(ui: &mut Ui, kind: &wear::WearType) -> NodeId {
 }
 
 pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
+    if went_to_store(app_, ui, &kind.item_id()) {
+        return;
+    }
+    let extra_of = |ui: &mut Ui| {
+        let extra = ui.vbox(8.0, &[]);
+        if kind.tintable() {
+            let colour = wear_colour(ui, kind);
+            ui.add(extra, colour);
+        }
+        if wear::adjustable(&kind.slot) {
+            let placement = wear_placement(ui, kind);
+            ui.add(extra, placement);
+        }
+        extra
+    };
+    let id = kind.item_id();
+    let price = price_of(&id, kind.price);
+    let (owned, equipped, equip) = (kind.id.clone(), (kind.slot.clone(), kind.id.clone()), (kind.slot.clone(), kind.id.clone()));
+    let unequip = kind.slot.clone();
+    let purchase = Purchase {
+        item_id: id.clone(),
+        price,
+        owned: Rc::new(move || wear::owns(&owned)),
+        equipped: Rc::new(move || wear::equipped(&app().env, &equipped.0).as_deref() == Some(equipped.1.as_str())),
+        equip: Rc::new(move || {
+            let _ = wear::equip(&app().env, &equip.0, Some(&equip.1));
+        }),
+        unequip: Rc::new(move || {
+            let _ = wear::equip(&app().env, &unequip, None);
+        }),
+        buy: buy_item(id.clone()),
+        noun: if wear::headwear(&kind.slot) { "headwear" } else { "bodywear" },
+        giftable: kind.in_store,
+    };
+    if stage::world() {
+        let fx = velo_ui::effects::limb::effect(&format!("fx_{}", kind.id.trim_start_matches("fx_"))).filter(|_| kind.is_fx());
+        let mut look = stage::Look { back: kind.slot == "back", ..stage::Look::equipped() };
+        if let Some(fx) = fx {
+            look.limbs = vec![(fx.to_string(), wear_tint::rgb(wear::color(&app_.env, &kind.id)))];
+        }
+        let crumb = format!("{} \u{b7} {}", wear::group_name(&kind.slot), kind.category());
+        let extra = (kind.tintable() || wear::adjustable(&kind.slot)).then(|| extra_of(ui));
+        let info = Info { crumb: &crumb, title: &kind.name, description: &kind.description, bullets: &["One per slot, worn together", "Seen by every Velo Client player"], extra, controls: None };
+        // the try-on goes on after the selection, which clears the last one
+        view::set_selected(&purchase.item_id);
+        let preview = (!kind.is_fx()).then(|| (kind.slot.clone(), kind.id.clone()));
+        world_item(ui, info, purchase, look);
+        if let Some((slot, id)) = preview {
+            wear::set_preview(&slot, Some(&id));
+        }
+        return;
+    }
     // a hand or foot effect has no model to try on: its picture shows what it looks like
     if !kind.is_fx() {
         wear::set_preview(&kind.slot, Some(&kind.id));
@@ -1200,34 +1441,7 @@ pub fn show_wear(app_: &Rc<App>, ui: &mut Ui, kind: &wear::WearType) {
             ui.rebuild(stage, &[viewer]);
         }
     });
-    let id = kind.item_id();
-    let price = price_of(&id, kind.price);
-    let (owned, equipped, equip) = (kind.id.clone(), (kind.slot.clone(), kind.id.clone()), (kind.slot.clone(), kind.id.clone()));
-    let unequip = kind.slot.clone();
-    let purchase = Purchase {
-        item_id: id.clone(),
-        price,
-        owned: Rc::new(move || wear::owns(&owned)),
-        equipped: Rc::new(move || wear::equipped(&app().env, &equipped.0).as_deref() == Some(equipped.1.as_str())),
-        equip: Rc::new(move || {
-            let _ = wear::equip(&app().env, &equip.0, Some(&equip.1));
-        }),
-        unequip: Rc::new(move || {
-            let _ = wear::equip(&app().env, &unequip, None);
-        }),
-        buy: buy_item(id.clone()),
-        noun: if wear::headwear(&kind.slot) { "headwear" } else { "bodywear" },
-        giftable: kind.in_store,
-    };
-    let extra = ui.vbox(8.0, &[]);
-    if kind.tintable() {
-        let colour = wear_colour(ui, kind);
-        ui.add(extra, colour);
-    }
-    if wear::adjustable(&kind.slot) {
-        let placement = wear_placement(ui, kind);
-        ui.add(extra, placement);
-    }
+    let extra = extra_of(ui);
     let crumb = format!("{} \u{b7} {}", wear::group_name(&kind.slot), kind.category());
     let page = item_page(
         ui,

@@ -107,6 +107,10 @@ pub fn price(ui: &mut Ui, coins: i64, full_price: Option<i64>, size: f64) -> Nod
     boxed
 }
 
+thread_local! {
+    static PICKED: Cell<Option<NodeId>> = const { Cell::new(None) };
+}
+
 pub struct TileSpec<'a> {
     #[allow(dead_code)] // the flat look draws no item colour; callers still pass it
     pub accent: &'a str,
@@ -136,6 +140,11 @@ pub fn tile(ui: &mut Ui, art: NodeId, spec: TileSpec<'_>, on_click: impl Fn(&mut
     }
     let title = widgets::label(ui, spec.name, &["shop-name"]);
     ui.set_min_width(title, 0.0);
+    if crate::shell::stage::world() {
+        // beside the figure the tiles are narrow: a long name takes a second line
+        ui.set_wrap_text(title, true);
+        ui.set_min_height(title, USE_PREF_SIZE);
+    }
     let footer = match spec.state {
         State::Equipped => widgets::label(ui, "Equipped", &["shop-state"]),
         State::Owned => widgets::label(ui, "Owned", &["shop-state"]),
@@ -180,7 +189,14 @@ pub fn tile(ui: &mut Ui, art: NodeId, spec: TileSpec<'_>, on_click: impl Fn(&mut
             ui.play(f);
         }
     });
-    ui.on_mouse_clicked(tile, move |ui, _| on_click(ui));
+    ui.on_mouse_clicked(tile, move |ui, _| {
+        // the one the figure is trying on keeps an outline
+        if let Some(old) = PICKED.with(|p| p.replace(Some(tile))).filter(|o| ui.exists(*o)) {
+            ui.remove_class(old, "shop-tile-on");
+        }
+        ui.add_class(tile, "shop-tile-on");
+        on_click(ui);
+    });
     tile
 }
 

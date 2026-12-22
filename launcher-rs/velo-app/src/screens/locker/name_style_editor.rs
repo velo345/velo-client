@@ -110,24 +110,13 @@ fn note_text() -> &'static str {
 
 // ---- middle: the live previews ----
 
-pub fn stage(ui: &mut Ui, name: Option<&str>) -> NodeId {
-    load();
-    let name = player_name(name);
-    let head = small(ui, "LIVE PREVIEW");
-    let tag = name_preview::create(ui, &name, live(), 34.0, 300.0, false);
-    let tag_box = ui.stack(&[tag]);
-    ui.set_padding(tag_box, (6.0, 14.0, 6.0, 14.0));
-    ui.set_max_width(tag_box, USE_PREF_SIZE);
-    ui.set_style(tag_box, "-fx-background-color: rgba(0,0,0,0.42); -fx-background-radius: 8;");
-    let above = small(ui, "ABOVE YOUR HEAD");
-    let tag_block = ui.vbox(8.0, &[tag_box, above]);
-    ui.set_alignment(tag_block, Pos::Center);
-
+/// How the name reads in chat and in the tab list, and whether it is on.
+fn previews(ui: &mut Ui, name: &str) -> [NodeId; 3] {
     let lines = [
-        chat_line(ui, "<", Some(&name), Some("> gg, that was close")),
+        chat_line(ui, "<", Some(name), Some("> gg, that was close")),
         chat_line(ui, "<Steve> clean", None, None),
-        chat_line(ui, "<Alex> nice name, ", Some(&name), Some("")),
-        chat_line(ui, "", Some(&name), Some(" joined the game")),
+        chat_line(ui, "<Alex> nice name, ", Some(name), Some("")),
+        chat_line(ui, "", Some(name), Some(" joined the game")),
     ];
     let chat = ui.vbox(4.0, &lines);
     ui.set_padding(chat, (10.0, 12.0, 10.0, 12.0));
@@ -141,7 +130,7 @@ pub fn stage(ui: &mut Ui, name: Option<&str>) -> NodeId {
     let grow = widgets::hspacer(ui);
     let ping = ui.label("\u{2582}\u{2584}\u{2586}\u{2588}");
     ui.set_style(ping, "-fx-text-fill: #3DDC97; -fx-font-size: 11px;");
-    let preview = name_preview::create(ui, &name, live(), 15.0, 200.0, false);
+    let preview = name_preview::create(ui, name, live(), 15.0, 200.0, false);
     let tab = ui.hbox(8.0, &[square, preview, grow, ping]);
     ui.set_alignment(tab, Pos::CenterLeft);
     ui.set_padding(tab, (5.0, 10.0, 5.0, 8.0));
@@ -152,6 +141,47 @@ pub fn stage(ui: &mut Ui, name: Option<&str>) -> NodeId {
     let note = widgets::label(ui, note_text(), &["t-muted"]);
     ui.set_wrap_text(note, true);
     NOTE.with(|n| n.set(Some(note)));
+    [chat_block, tab_block, note]
+}
+
+/// The previews on their own, for the panel beside the figure.
+pub fn lines(ui: &mut Ui, name: Option<&str>) -> NodeId {
+    load();
+    let name = player_name(name);
+    let blocks = previews(ui, &name);
+    ui.vbox(12.0, &blocks)
+}
+
+/// The name as it floats over your head, in the style being edited.
+pub fn head_tag(ui: &mut Ui, name: Option<&str>) -> NodeId {
+    load();
+    let name = player_name(name);
+    let w = (name_preview::bold_width(&name, 0, 19.0) * 1.3 + 34.0).min(320.0);
+    let text = name_preview::create(ui, &name, live(), 19.0, w, false);
+    let badge = widgets::badge_image(ui, widgets::badge_id(plus()), 18.0);
+    let tag = ui.hbox(7.0, &[badge, text]);
+    ui.set_alignment(tag, Pos::Center);
+    ui.set_padding(tag, (4.0, 12.0, 4.0, 8.0));
+    ui.add_class(tag, "name-tag");
+    ui.set_max_size(tag, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_mouse_transparent(tag, true);
+    tag
+}
+
+pub fn stage(ui: &mut Ui, name: Option<&str>) -> NodeId {
+    load();
+    let name = player_name(name);
+    let head = small(ui, "LIVE PREVIEW");
+    let tag = name_preview::create(ui, &name, live(), 34.0, 300.0, false);
+    let tag_box = ui.stack(&[tag]);
+    ui.set_padding(tag_box, (6.0, 14.0, 6.0, 14.0));
+    ui.set_max_width(tag_box, USE_PREF_SIZE);
+    ui.set_style(tag_box, "-fx-background-color: rgba(0,0,0,0.42); -fx-background-radius: 8;");
+    let above = small(ui, "ABOVE YOUR HEAD");
+    let tag_block = ui.vbox(8.0, &[tag_box, above]);
+    ui.set_alignment(tag_block, Pos::Center);
+
+    let [chat_block, tab_block, note] = previews(ui, &name);
 
     let column = ui.vbox(26.0, &[head, tag_block, chat_block, tab_block, note]);
     ui.set_padding(column, (28.0, 26.0, 28.0, 26.0));

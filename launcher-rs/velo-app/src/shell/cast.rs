@@ -35,6 +35,15 @@ thread_local! {
     static PET: RefCell<Option<(Instant, Option<String>)>> = const { RefCell::new(None) };
     /// the entry of `PET_SPOTS` in use
     static PET_AT: Cell<usize> = const { Cell::new(0) };
+    /// a pet tried on instead of the equipped one (Some(None) = none at all)
+    static PET_TRY: RefCell<Option<Option<String>>> = const { RefCell::new(None) };
+    /// you as last seen, kept on stage while the next page builds its own viewer
+    static LAST: RefCell<Option<Actor>> = const { RefCell::new(None) };
+}
+
+/// The Locker and the Store show another pet (or none) than the equipped one; `None` = the equipped one again.
+pub fn try_pet(id: Option<Option<String>>) {
+    PET_TRY.set(id);
 }
 
 /// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
@@ -64,7 +73,11 @@ pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
                 m.clone()
             }
             None => {
-                let id = NEXT.with(|n| n.replace(n.get() + 1));
+                // another viewer in the same place is the same figure: it changes, it does not leave and arrive
+                let id = match cast.iter().position(|m| m.slot == slot) {
+                    Some(at) => cast.remove(at).id,
+                    None => NEXT.with(|n| n.replace(n.get() + 1)),
+                };
                 let m = Member { id, viewer, slot, tag, floor: Rc::default() };
                 cast.push(m.clone());
                 m
@@ -95,12 +108,21 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                 }
                 let Some(figure): Option<Figure> = skin3d::place_figure(ui, m.viewer, &m.floor) else { continue };
                 let (right, forward, turn) = SPOTS[m.slot.min(SPOTS.len() - 1)];
-                actors.push(Actor { id: m.id, figure, right, forward, turn });
+                let actor = Actor { id: m.id, figure, right, forward, turn };
+                if m.slot == 0 {
+                    LAST.set(Some(actor.clone()));
+                }
+                actors.push(actor);
                 follow(ui, &p, m);
                 // your pet comes with you, and takes its spot before the party does
                 if m.slot == 0 {
                     actors.extend(pet_actor(ui, &p, began.elapsed().as_secs_f32()));
                 }
+            }
+            // between two pages that both show you, the last picture of you stays
+            let you = members.iter().any(|m| m.slot == 0 && actors.iter().any(|a| a.id == m.id));
+            if !you && !AWAY.get() && matches!(app().active_page().as_str(), "home" | "locker" | "store") {
+                actors.extend(LAST.with(|l| l.borrow().clone()));
             }
             actors
         })),
@@ -125,7 +147,10 @@ fn equipped_pet() -> Option<String> {
 
 /// Your equipped pet in its idle, once its model is here.
 fn pet_actor(ui: &mut Ui, place: &PlaceView, time: f32) -> Option<Actor> {
-    let id = equipped_pet()?;
+    let id = match PET_TRY.with(|t| t.borrow().clone()) {
+        Some(tried) => tried?,
+        None => equipped_pet()?,
+    };
     let wearer = if id == "mini" { Some(crate::screens::store::art::wearer(ui)?) } else { None };
     let pet = pet3d::ready(&app().env, &id, wearer.as_ref(), pets::owns(&id))?;
     // another pet leaves, the new one arrives
@@ -159,6 +184,7 @@ fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
 
 /// No place to stand in (no game installed): the viewers draw themselves again.
 pub fn clear(ui: &mut Ui) {
+    LAST.set(None);
     for m in CAST.with(|c| c.borrow_mut().split_off(0)) {
         if let Some(handle) = skin3d::viewer(ui, m.viewer) {
             handle.view.stand_in(ui, None);

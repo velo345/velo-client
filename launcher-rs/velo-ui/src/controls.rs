@@ -209,8 +209,14 @@ impl Ui {
             }
             (0, Dim::Width) => {
                 let mut min_text = 0.0;
+                // a button's short label is never cut to "...": the button keeps room for all of it
+                let whole = s.chars().count() <= 32
+                    && !style.wrap_text
+                    && matches!(&self.n(id).kind, Kind::Labeled(l) if matches!(l.kind, LabeledKind::Button | LabeledKind::Toggle | LabeledKind::Hyperlink));
                 if !s.is_empty() {
-                    if style.overrun == Overrun::Clip {
+                    if whole {
+                        min_text = text::layout_cached(&style.font, &s, 0.0, 0.0, true).width;
+                    } else if style.overrun == Overrun::Clip {
                         let first: String = s.chars().take(1).collect();
                         min_text = text::width(&style.font, &first);
                     } else {

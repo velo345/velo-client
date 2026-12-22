@@ -121,6 +121,28 @@ fn build(art: Art, start: f64) -> Built {
     Built { scene, root, camera, shield, yaw, materials, home }
 }
 
+/// Puts the shield into the left hand of an idle player (`viewer`); false for other nodes.
+pub fn hold(ui: &mut Ui, viewer: NodeId, art: Art) -> bool {
+    let Some(arm) = ui.data::<crate::skin3d::LeftArm>(viewer).map(|a| (*a).clone()) else { return false };
+    let (lo, hi) = art.mesh.bounds().unwrap_or(([-6.0, -11.0, -5.0], [6.0, 11.0, 2.0]));
+    arm.view.update(ui, |s| {
+        let mesh = s.add_mesh(art.mesh);
+        let material = s.add_material(Material { diffuse_map: Some(art.base.clone()), ..Default::default() });
+        let shield = s.mesh_view(mesh, material);
+        s.set_cull_face(shield, CullFace::None);
+        s.add_transform(shield, Transform::Translate([-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, 0.0]));
+        // beside the hand, the front outwards and a bit ahead
+        let hand = s.group();
+        s.add_child(hand, shield);
+        s.add_transform(hand, y_rotate(115.0));
+        let held = s.group();
+        s.add_child(held, hand);
+        s.add_transform(held, Transform::Translate([arm.outer + 1.2, 1.0, -2.0]));
+        s.add_child(arm.bone, held);
+    });
+    true
+}
+
 /// The viewer: front at a three-quarter angle first, then a slow spin; `interactive` = drag to turn, wheel to zoom.
 pub fn create(ui: &mut Ui, art: Art, interactive: bool) -> NodeId {
     let frame_ms = art.frame_ms;

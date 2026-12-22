@@ -6,6 +6,7 @@ use super::{art, item_pages, rewards_strip, sale, tiles, web_code};
 use crate::app::{app, App};
 use crate::screens::parts::{self, Kind};
 use crate::screens::kit;
+use crate::shell::stage;
 use crate::{res, widgets};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
@@ -86,6 +87,7 @@ fn page() -> Page {
 fn set_page(p: Page) {
     PAGE.with(|c| c.set(p));
     close_subpage();
+    SELECTED.with(|s| *s.borrow_mut() = None);
 }
 
 /// `showFeaturedTab` / `showPlusTab` / ...
@@ -114,6 +116,9 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_active_page(ui, "store");
     app_.set_content(ui, page);
     app_.shell().top_bar.set_own_search(ui, true);
+    if stage::world() {
+        stage_up(ui);
+    }
     // the server's wings catalog (new pairs, prices, what's for sale), then the page again if it changed
     let env = app_.env.clone();
     let page = app_.current_page_token();
@@ -144,6 +149,134 @@ fn go(ui: &mut Ui, p: Page) {
     // another tab: its list starts at the top
     app().scroll_from_top_once();
     rebuild(ui);
+}
+
+// ---- the figure in the place ----
+
+#[derive(Clone, Copy)]
+struct World {
+    holder: NodeId,
+    info: NodeId,
+    tag: Option<NodeId>,
+}
+
+thread_local! {
+    static WORLD: Cell<Option<World>> = const { Cell::new(None) };
+    /// The item the figure tries on (its store item id).
+    static SELECTED: RefCell<Option<String>> = const { RefCell::new(None) };
+    static OPENING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the Store with its figure is on screen, so an item can be put straight on it.
+pub fn world_up(ui: &mut Ui) -> bool {
+    OPENING.with(Cell::get) || WORLD.with(Cell::get).is_some_and(|w| ui.exists(w.info) && ui.window_of(w.info).is_some())
+}
+
+pub fn set_selected(item_id: &str) {
+    wear::clear_preview();
+    SELECTED.with(|s| *s.borrow_mut() = Some(item_id.to_string()));
+}
+
+pub fn holder() -> Option<NodeId> {
+    WORLD.with(Cell::get).map(|w| w.holder)
+}
+
+/// The block under the figure, and what the figure wears with it.
+pub fn show_info(ui: &mut Ui, block: Option<NodeId>, look: stage::Look) {
+    let Some(world) = WORLD.with(Cell::get).filter(|w| ui.exists(w.info)) else { return };
+    ui.rebuild(world.info, block.as_slice());
+    stage::wear(ui, world.holder, world.tag, look);
+}
+
+fn stage_up(ui: &mut Ui) {
+    OPENING.with(|o| o.set(true));
+    let id = SELECTED.with(|s| s.borrow().clone()).or_else(default_item);
+    if !id.is_some_and(|id| open_by_id(ui, &id)) {
+        show_info(ui, None, stage::Look::equipped());
+    }
+    OPENING.with(|o| o.set(false));
+}
+
+/// The first thing the open tab offers.
+fn default_item() -> Option<String> {
+    let env = app().env.clone();
+    match page() {
+        Page::Featured => {
+            let collection = wings::featured(&env);
+            let list = collection.map(|c| wings::in_collection(&env, &c.id)).unwrap_or_default();
+            list.first().cloned().or_else(|| wings::for_sale(&env).into_iter().next()).map(|w| w.item_id())
+        }
+        Page::Wings => wings::for_sale(&env).first().map(|w| w.item_id()),
+        Page::Capes => store_items::all(&env).into_iter().find(|i| i.in_store).map(|i| i.id),
+        Page::Auras => auras::all(&env).into_iter().find(|a| a.in_store).map(|a| a.item_id()),
+        Page::Emotes => emotes::for_sale(&env).first().map(|e| e.item_id()),
+        Page::KillFx => kill_fx::all(&env).into_iter().find(|k| k.in_store).map(|k| k.item_id()),
+        p @ (Page::Headwear | Page::Wear) => {
+            wear::all(&env).into_iter().find(|w| w.in_store && wear::headwear(&w.slot) == (p == Page::Headwear)).map(|w| w.item_id())
+        }
+        Page::Pets => pets::store_pets(&env).into_iter().find(|p| p.in_store).map(|p| p.item_id),
+        Page::Shields => shields::all(&env).into_iter().find(|s| s.in_store).map(|s| s.item_id()),
+        Page::Bundles | Page::Plus | Page::Wishlist => None,
+    }
+}
+
+/// Opens whatever item carries `item_id`; false if it's unknown here.
+fn open_by_id(ui: &mut Ui, item_id: &str) -> bool {
+    let env = app().env.clone();
+    let app_ = app();
+    if let Some(w) = wings::all(&env).iter().find(|w| w.item_id() == item_id).cloned() {
+        item_pages::show_wings(&app_, ui, &w);
+    } else if let Some(a) = auras::all(&env).into_iter().find(|a| a.item_id() == item_id) {
+        item_pages::show_aura(&app_, ui, &a);
+    } else if let Some(e) = emotes::all(&env).into_iter().find(|e| e.item_id() == item_id) {
+        item_pages::show_emote(&app_, ui, &e);
+    } else if let Some(k) = kill_fx::all(&env).into_iter().find(|k| k.item_id() == item_id) {
+        item_pages::show_kill_fx(&app_, ui, &k);
+    } else if let Some(s) = shields::all(&env).into_iter().find(|s| s.item_id() == item_id) {
+        item_pages::show_shield(&app_, ui, &s);
+    } else if let Some(p) = pets::store_pets(&env).into_iter().find(|p| p.item_id == item_id) {
+        item_pages::show_pet(&app_, ui, &p);
+    } else if let Some(w) = wear::all(&env).into_iter().find(|w| w.item_id() == item_id) {
+        item_pages::show_wear(&app_, ui, &w);
+    } else if let Some(c) = store_items::all(&env).into_iter().find(|c| c.id == item_id) {
+        item_pages::show_cape(&app_, ui, &c);
+    } else {
+        return false;
+    }
+    true
+}
+
+/// The categories and the items float over the place; you stand between them wearing what you picked.
+fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
+    ui.set_min_height(strip, 0.0);
+    ui.set_max_height(strip, USE_PREF_SIZE);
+    let panel_box = ui.vbox(0.0, &[strip]);
+    ui.set_padding(panel_box, (6.0, 0.0, 6.0, 0.0));
+    ui.add_class(panel_box, "v-float");
+    ui.set_min_height(panel_box, 0.0);
+    ui.set_max_height(panel_box, USE_PREF_SIZE);
+    let rail = ui.vbox(0.0, &[panel_box]);
+    ui.set_min_width(rail, 196.0);
+    ui.set_max_width(rail, 196.0);
+    ui.set_pick_on_bounds(rail, false);
+    let (middle, holder) = stage::new(ui, stage::Kind::Store);
+    let tag = stage::tag(ui, middle);
+    let info = ui.vbox(0.0, &[]);
+    ui.set_alignment(info, Pos::BottomCenter);
+    ui.set_pick_on_bounds(info, false);
+    ui.set_max_size(info, 480.0, USE_PREF_SIZE);
+    ui.set_child_alignment(info, Pos::BottomCenter);
+    ui.add(middle, info);
+    WORLD.with(|w| w.set(Some(World { holder, info, tag })));
+    ui.add_class(main, "v-float");
+    ui.set_padding(main, (14.0, 14.0, 0.0, 16.0));
+    ui.set_hgrow(main, Priority::Never);
+    ui.set_min_width(main, 420.0);
+    ui.set_pref_width(main, 520.0);
+    ui.set_max_width(main, 540.0);
+    let body = ui.hbox(14.0, &[rail, middle, main]);
+    ui.add_classes(body, &["page", "v-store", "v-staged"]);
+    body
 }
 
 /// Categories on the left; the open one's title, search and items on the right.
@@ -195,6 +328,9 @@ fn build(ui: &mut Ui) -> NodeId {
     }
 
     let main = ui.vbox(12.0, &[tools, holder]);
+    if stage::world() {
+        return world_page(ui, strip, main);
+    }
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);
     let page = ui.hbox(18.0, &[strip, main]);
@@ -391,6 +527,27 @@ fn muted(ui: &mut Ui, text: &str) -> NodeId {
 /// `section(title, subtitle, linkText, onLink, content)`.
 fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>, link: Option<(&str, Rc<dyn Fn(&mut Ui)>)>, content: NodeId) -> NodeId {
     let t = widgets::label(ui, title, &["t-title-sm"]);
+    if stage::world() {
+        // beside the figure the line under the title wraps instead of running out
+        ui.set_min_width(t, USE_PREF_SIZE);
+        let top = ui.hbox(12.0, &[t]);
+        ui.set_alignment(top, Pos::BaselineLeft);
+        if let Some((text, on_link)) = link {
+            let spacer = widgets::hspacer(ui);
+            let l = widgets::label(ui, text, &["t-link"]);
+            ui.set_min_width(l, USE_PREF_SIZE);
+            ui.on_mouse_clicked(l, move |ui, _| on_link(ui));
+            ui.add_all(top, &[spacer, l]);
+        }
+        let head = ui.vbox(4.0, &[top]);
+        if let Some(subtitle) = subtitle {
+            let sub = muted(ui, subtitle);
+            ui.set_wrap_text(sub, true);
+            ui.set_min_height(sub, USE_PREF_SIZE);
+            ui.add(head, sub);
+        }
+        return ui.vbox(14.0, &[head, content]);
+    }
     let head = ui.hbox(12.0, &[t]);
     ui.set_alignment(head, Pos::BaselineLeft);
     if let Some(subtitle) = subtitle {
@@ -422,7 +579,11 @@ fn build_featured(ui: &mut Ui, body: NodeId) {
     }
     // the newest collection on top, then everything else (the categories are in the list on the left)
     if !featured.is_empty() {
-        let hero = featured_hero(ui, collection.as_ref(), Rc::new(featured));
+        let hero = if stage::world() {
+            compact_hero(ui, collection.as_ref(), &featured)
+        } else {
+            featured_hero(ui, collection.as_ref(), Rc::new(featured))
+        };
         ui.add(body, hero);
     }
     if app().net.store.welcome_gift() {
@@ -466,6 +627,38 @@ fn build_featured_rest(ui: &mut Ui, body: NodeId) {
         let s = section(ui, "Animated cloaks", None, Some(("All cloaks", jump(Page::Capes))), grid);
         ui.add(body, s);
     }
+}
+
+/// The collection beside the figure, which already shows the first pair: no second preview.
+fn compact_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: &[wings::WingType]) -> NodeId {
+    let until = list.iter().filter_map(|w| w.available_until).min();
+    let tag_text = collection.map_or_else(|| "NEW COLLECTION".to_string(), |c| c.tag.to_uppercase());
+    let tag = widgets::label(ui, &tag_text, &["badge", "badge-violet"]);
+    let ends = widgets::label(ui, &until.map(|u| format!("Ends in {}", countdown(u))).unwrap_or_default(), &["t-mono"]);
+    let tag_row = ui.hbox(10.0, &[tag, ends]);
+    ui.set_alignment(tag_row, Pos::CenterLeft);
+    let name = widgets::label(ui, collection.map_or("Wings", |c| c.name.as_str()), &["t-display"]);
+    ui.set_style(name, "-fx-font-size: 32px;");
+    let words = collection.map_or("Animated 3D wings every Velo player sees.", |c| c.description.as_str());
+    let description = widgets::label(ui, words, &["t-body"]);
+    ui.set_wrap_text(description, true);
+    let thumbs = ui.flow(8.0, 8.0, &[]);
+    for kind in list.iter().take(5) {
+        let picture = art::wing_image_view(ui, &kind.id, 62.0);
+        let thumb = ui.stack(&[picture]);
+        widgets::fixed(ui, thumb, 76.0, 62.0);
+        ui.set_style(thumb, &thumb_style(false));
+        widgets::tooltip(ui, thumb, &kind.name);
+        let kind = kind.clone();
+        ui.on_mouse_clicked(thumb, move |ui, _| item_pages::show_wings(&app(), ui, &kind));
+        ui.add(thumbs, thumb);
+    }
+    let shop = widgets::button(ui, "Shop the collection", &["primary-button"]);
+    ui.on_action(shop, |ui, _| go(ui, Page::Wings));
+    let hero = ui.vbox(10.0, &[tag_row, name, description, thumbs, shop]);
+    ui.add_class(hero, "shop-banner");
+    ui.set_padding(hero, (16.0, 16.0, 16.0, 16.0));
+    hero
 }
 
 fn thumb_style(selected: bool) -> String {
@@ -735,8 +928,16 @@ fn plus_and_coins_row(ui: &mut Ui) -> NodeId {
     let get = widgets::button(ui, "Get Velo+", &["primary-button"]);
     ui.set_min_width(get, USE_PREF_SIZE);
     ui.on_action(get, |ui, _| go(ui, Page::Plus));
-    let plus = ui.hbox(24.0, &[badge, pitch_box, get]);
-    ui.set_alignment(plus, Pos::CenterLeft);
+    let plus = if stage::world() {
+        ui.set_min_height(pitch, USE_PREF_SIZE);
+        ui.set_wrap_text(sub, true);
+        ui.set_min_height(sub, USE_PREF_SIZE);
+        ui.vbox(12.0, &[badge, pitch_box, get])
+    } else {
+        let row = ui.hbox(24.0, &[badge, pitch_box, get]);
+        ui.set_alignment(row, Pos::CenterLeft);
+        row
+    };
     ui.set_padding(plus, (24.0, 28.0, 24.0, 28.0));
     ui.add_class(plus, "shop-banner");
     ui.set_cursor(plus, Cursor::Hand);
@@ -768,6 +969,11 @@ fn plus_and_coins_row(ui: &mut Ui) -> NodeId {
                 }
             },
         );
+    }
+    if stage::world() {
+        ui.set_min_width(coins, 0.0);
+        ui.set_max_width(coins, MAX);
+        return ui.vbox(16.0, &[plus, coins]);
     }
     let row = ui.hbox(16.0, &[plus, coins]);
     ui.listen(row, Prop::Width, move |ui, r| {
@@ -1296,7 +1502,7 @@ fn bundle_page(ui: &mut Ui, bundle: &Bundle) -> NodeId {
     ui.add_class(head, "card");
     ui.set_padding(head, (22.0, 26.0, 22.0, 26.0));
 
-    let grid = tiles::grid(ui, 210.0, 16.0);
+    let grid = tiles::grid(ui, tile_width(210.0), 16.0);
     for id in &bundle.items {
         if let Some(tile) = tile_for(ui, id) {
             ui.add(grid, tile);
@@ -1328,7 +1534,7 @@ fn buy_bundle(ui: &mut Ui, id: &str, name: &str, buy: NodeId, status: NodeId) {
 }
 
 fn wing_grid(ui: &mut Ui, list: &[wings::WingType]) -> NodeId {
-    let grid = tiles::grid(ui, 210.0, 16.0);
+    let grid = tiles::grid(ui, tile_width(210.0), 16.0);
     let cells = cells(list.iter().cloned(), |ui, kind| {
         let again = kind.clone();
         art::wings_tile(ui, kind, move |ui| item_pages::show_wings(&app(), ui, &again))
@@ -1337,13 +1543,22 @@ fn wing_grid(ui: &mut Ui, list: &[wings::WingType]) -> NodeId {
     grid
 }
 
+/// Narrower tiles beside the figure, so three fit.
+fn tile_width(min: f64) -> f64 {
+    if stage::world() {
+        min.min(146.0)
+    } else {
+        min
+    }
+}
+
 /// One tile per item for [`kit::fill`], each made when its turn comes.
 fn cells<T: 'static>(list: impl IntoIterator<Item = T>, make: fn(&mut Ui, &T) -> NodeId) -> Vec<kit::GridCell> {
     list.into_iter().map(|item| Box::new(move |ui: &mut Ui| Some(make(ui, &item))) as kit::GridCell).collect()
 }
 
 fn cape_grid(ui: &mut Ui, list: &[StoreItem], min_tile: f64) -> NodeId {
-    let grid = tiles::grid(ui, min_tile, 16.0);
+    let grid = tiles::grid(ui, tile_width(min_tile), 16.0);
     let cells = cells(list.iter().cloned(), |ui, item| {
         let again = item.clone();
         art::cape_tile(ui, item, move |ui| item_pages::show_cape(&app(), ui, &again))
@@ -1353,7 +1568,7 @@ fn cape_grid(ui: &mut Ui, list: &[StoreItem], min_tile: f64) -> NodeId {
 }
 
 fn emote_grid(ui: &mut Ui, list: &[emotes::EmoteType], min_tile: f64) -> NodeId {
-    let grid = tiles::grid(ui, min_tile, 16.0);
+    let grid = tiles::grid(ui, tile_width(min_tile), 16.0);
     let cells = cells(list.iter().cloned(), |ui, e| {
         let again = e.clone();
         art::emote_tile(ui, e, move |ui| item_pages::show_emote(&app(), ui, &again))
@@ -1363,7 +1578,7 @@ fn emote_grid(ui: &mut Ui, list: &[emotes::EmoteType], min_tile: f64) -> NodeId 
 }
 
 fn aura_grid(ui: &mut Ui, list: &[auras::AuraType], min_tile: f64) -> NodeId {
-    let grid = tiles::grid(ui, min_tile, 16.0);
+    let grid = tiles::grid(ui, tile_width(min_tile), 16.0);
     let cells = cells(list.iter().cloned(), |ui, a| {
         let again = a.clone();
         art::aura_tile(ui, a, move |ui| item_pages::show_aura(&app(), ui, &again))
@@ -1691,8 +1906,19 @@ pub fn discord_banner(ui: &mut Ui) -> NodeId {
     ui.set_style(join, "-fx-background-color: #5865F2; -fx-border-color: transparent; -fx-text-fill: white;");
     // the public invite works signed out too; the server's (when it answers) wins
     let invite = Rc::new(RefCell::new(PUBLIC_DISCORD.to_string()));
-    let boxed = ui.hbox(16.0, &[icon, text, get_code, join]);
-    ui.set_alignment(boxed, Pos::CenterLeft);
+    let boxed = if stage::world() {
+        // beside the figure there is no room for one line: the words, then the buttons
+        ui.set_wrap_text(title, true);
+        ui.set_min_height(title, USE_PREF_SIZE);
+        ui.set_min_height(status, USE_PREF_SIZE);
+        let buttons = ui.hbox(8.0, &[get_code, join]);
+        ui.dispose(icon);
+        ui.vbox(12.0, &[text, buttons])
+    } else {
+        let row = ui.hbox(16.0, &[icon, text, get_code, join]);
+        ui.set_alignment(row, Pos::CenterLeft);
+        row
+    };
     ui.add_class(boxed, "card");
     ui.set_padding(boxed, (18.0, 20.0, 18.0, 18.0));
     ui.set_style(

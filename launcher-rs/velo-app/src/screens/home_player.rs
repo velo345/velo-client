@@ -35,7 +35,7 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
 }
 
 /// `-Dvelo.tourSkin=<png>` (dev, signed out): puts a player on Home anyway.
-fn tour_skin() -> Option<SkinData> {
+pub(crate) fn tour_skin() -> Option<SkinData> {
     let path = velo_system::flags::get("velo.tourSkin")?;
     let png_bytes = std::fs::read(path).ok()?;
     Some(SkinData { png_bytes, slim: velo_system::flags::get("velo.tourSlim").is_some_and(|v| v == "true") })

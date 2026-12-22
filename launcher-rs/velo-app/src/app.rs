@@ -2,7 +2,7 @@
 //! in `screens/`, the Play flow in `launch.rs`. One `App` per process, reached through [`app`].
 
 use crate::screens::{self, home, home::HomeNodes};
-use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, place, splash::Splash, toasts, top_bar::TopBar, world::WorldView};
+use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, place, splash::Splash, stage, toasts, top_bar::TopBar, world::WorldView};
 use crate::{data, res, widgets};
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -29,6 +29,8 @@ const MIN_WIDTH: f64 = 1240.0;
 /// Around every page but Home, which fills the space itself.
 pub const CONTENT_PADDING: (f64, f64, f64, f64) = (14.0, 20.0, 16.0, 20.0);
 /// Around the panel a page sits on: clear of the window's edges and of the bar at the bottom.
+/// Where the floating panels of a page without its own panel stand.
+const STAGE_MARGIN: (f64, f64, f64, f64) = (8.0, 28.0, 98.0, 28.0);
 const PAGE_MARGIN: (f64, f64, f64, f64) = (2.0, 20.0, 94.0, 20.0);
 const MIN_HEIGHT: f64 = 790.0;
 const TAB_ORDER: [&str; 11] = ["home", "library", "servers", "locker", "store", "friends", "clips", "news", "testing", "customize", "settings"];
@@ -329,7 +331,7 @@ impl App {
         let placed = shell.place.has_place() && !own;
         shell.place.set_shown(ui, placed);
         shell.world.set_shown(ui, home && !own && !placed);
-        shell.top_bar.set_over_world(ui, home, true);
+        shell.top_bar.set_over_world(ui, home || ui.has_class(shell.content, "v-open"), true);
         let changed = shell.backdrop.is_plain() == own;
         shell.backdrop.set_plain(ui, !own);
         shell.backdrop.set_plain_top(ui, 0.0);
@@ -448,10 +450,18 @@ impl App {
         let home = self.active_page() == "home";
         let title = page_name(&self.active_page());
         shell.top_bar.set_title(ui, title);
-        ui.set_padding(content, if home { (0.0, 0.0, 0.0, 0.0) } else { CONTENT_PADDING });
-        ui.set_margin(content, if home { (0.0, 0.0, 0.0, 0.0) } else { PAGE_MARGIN });
-        let from_home = !ui.has_class(content, "v-page");
-        ui.toggle_class(content, "v-page", !home);
+        // the Locker and the Store in the place: floating panels around the figure, no page panel
+        let staged = ui.has_class(node, "v-staged");
+        let bare = home || staged;
+        ui.set_padding(content, if bare { (0.0, 0.0, 0.0, 0.0) } else { CONTENT_PADDING });
+        ui.set_margin(content, if home { (0.0, 0.0, 0.0, 0.0) } else if staged { STAGE_MARGIN } else { PAGE_MARGIN });
+        let from_home = !ui.has_class(content, "v-page") && !ui.has_class(content, "v-open");
+        ui.toggle_class(content, "v-page", !bare);
+        ui.toggle_class(content, "v-open", staged);
+        shell.top_bar.set_over_world(ui, bare, true);
+        if !staged {
+            stage::leave(ui);
+        }
         if !home && from_home && !self.tour {
             // the panel itself rises out of the place
             ui.set_opacity(content, 0.0);

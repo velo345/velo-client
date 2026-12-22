@@ -12,6 +12,7 @@ pub mod place;
 pub mod popover;
 pub mod scroll_keeper;
 pub mod splash;
+pub mod stage;
 pub mod tester_logging;
 pub mod toasts;
 pub mod top_bar;
