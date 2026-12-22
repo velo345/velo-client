@@ -11,8 +11,8 @@ from PIL import Image, ImageDraw
 from make_logo import RED, ROOT, draw
 
 PINK = ("#ff5cac", "#db3089")
-# the team: colour and the sign beside the mark
-VIOLET, ORANGE, GREEN, BLUE = ("#b07cff", "#8a4fe8"), ("#ff8f3d", "#e56a14"), ("#43d482", "#1fa45c"), ("#4aa0ff", "#216fe0")
+# the team: a colour per level; one shield for all staff, the crown for the owner
+DARK_RED, ORANGE, BLUE, GREEN = ("#b3152c", "#7d0b1d"), ("#ff8f3d", "#e56a14"), ("#4aa0ff", "#216fe0"), ("#43d482", "#1fa45c")
 S = 4                                                    # supersampling for the flat shapes
 
 
@@ -59,20 +59,7 @@ def shield(d, q):
     d.line([tuple(q(*p)) for p in ((170, 64), (186, 80), (216, 50))], fill=0, width=round(q(11)[0]), joint="curve")
 
 
-def sword(d, q):
-    for points in (((242, 24), (240, 44), (182, 102), (170, 90), (222, 26)),        # blade
-                   ((154, 80), (164, 70), (202, 108), (192, 118)),                 # guard
-                   ((164, 96), (176, 108), (160, 124), (148, 112))):              # grip
-        d.polygon([tuple(q(*p)) for p in points], fill=255)
-
-
-def heart(d, q):
-    d.ellipse(q(140, 28, 196, 84), fill=255)
-    d.ellipse(q(188, 28, 244, 84), fill=255)
-    d.polygon([tuple(q(*p)) for p in ((148, 76), (192, 46), (236, 76), (192, 116))], fill=255)
-
-
-STAFF = {"owner": (VIOLET, crown), "admin": (ORANGE, shield), "mod": (GREEN, sword), "helper": (BLUE, heart)}
+STAFF = {"owner": (DARK_RED, crown), "admin": (ORANGE, shield), "mod": (BLUE, shield), "helper": (GREEN, shield)}
 
 
 def main():
