@@ -1,9 +1,9 @@
 package net.veloclient.velo.client.lobby;
 
 /**
- * Remembers the prettiest recent spot of the world you are playing in, for the lobby behind the title screen.
- * Every few seconds it rates the view from where you stand (one direction per tick); a better spot than the stored one
- * is copied in small steps over a few seconds, then packed and written by a background thread.
+ * Remembers where you were last in the world you are playing in, for the lobby behind the title screen and the
+ * launcher. Every few seconds it looks for a usable view from where you stand (one direction per tick); the place is
+ * then copied in small steps and written by a background thread, so leaving at any time keeps your last spot.
  */
 public final class SceneCapture {
 
@@ -11,8 +11,10 @@ public final class SceneCapture {
 	}
 
 	//? if >=26.1 {
-	/*private static final int WARM_UP = 20 * 20;
-	private static final int CHECK_EVERY = 20 * 8;
+	/*private static final int WARM_UP = 20 * 10;
+	private static final int CHECK_EVERY = 20 * 4;
+	// between two copies, and how long a player who stays put keeps theirs
+	private static final long MIN_GAP = 15_000, STAYING = 60_000;
 	private static final int DIRECTIONS = 8;
 	private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "Velo lobby scene");
@@ -26,8 +28,8 @@ public final class SceneCapture {
 	private static boolean broken;
 	private static volatile boolean writing;
 	private static String id;
-	private static double bestScore;
-	private static long bestAt;
+	private static float baseYaw;
+	private static long savedAt;
 
 	// the spot being rated
 	private static net.minecraft.world.phys.Vec3 spot;
@@ -95,6 +97,7 @@ public final class SceneCapture {
 		job = null;
 		spot = null;
 		lastSpot = null;
+		savedAt = 0;
 		id = null;
 		ticks = 0;
 	}
@@ -120,25 +123,27 @@ public final class SceneCapture {
 			return;
 		}
 		net.minecraft.world.phys.Vec3 at = player.position();
-		if (lastSpot != null && lastSpot.distanceToSqr(at) < 36) {
+		long now = System.currentTimeMillis();
+		if (now - savedAt < MIN_GAP || lastSpot != null && lastSpot.distanceToSqr(at) < 36 && now - savedAt < STAYING) {
 			return;
 		}
 		if (id == null) {
 			id = SceneStore.id(key());
-			SceneStore.Info stored = SceneStore.info(id);
-			bestScore = stored == null ? 0 : stored.score();
-			bestAt = stored == null ? 0 : stored.savedAt();
 		}
-		lastSpot = at;
 		spot = at;
+		baseYaw = player.getYRot();
 		direction = 0;
 		directionScore = 0;
 	}
 
 	// one of the eight directions; after the last the best one decides
 	private static void rate() {
-		float yaw = direction * 360f / DIRECTIONS + 11;
+		// starting with where you look: that view wins unless another is clearly better
+		float yaw = baseYaw + direction * 360f / DIRECTIONS;
 		double score = score(yaw);
+		if (score > 0) {
+			score += direction == 0 ? 30 : direction == 1 || direction == DIRECTIONS - 1 ? 15 : 0;
+		}
 		if (score > directionScore) {
 			directionScore = score;
 			directionYaw = yaw;
@@ -148,13 +153,12 @@ public final class SceneCapture {
 		}
 		net.minecraft.world.phys.Vec3 at = spot;
 		spot = null;
-		// an old picture is worth less: after half an hour anything half as good replaces it
-		double minutes = (System.currentTimeMillis() - bestAt) / 60000.0;
-		if (directionScore < 25 || directionScore <= bestScore * Math.max(0.5, 1 - minutes / 60)) {
+		// nothing usable around here: the last good place stays
+		if (directionScore <= 0) {
 			return;
 		}
-		bestScore = directionScore;
-		bestAt = System.currentTimeMillis();
+		lastSpot = at;
+		savedAt = System.currentTimeMillis();
 		job = new Job(level, id, placeName(), at, directionYaw, (int) directionScore);
 	}
 
@@ -173,7 +177,7 @@ public final class SceneCapture {
 		double dx = -Math.sin(Math.toRadians(yaw)), dz = Math.cos(Math.toRadians(yaw));
 		double x = spot.x, y = spot.y, z = spot.z;
 		// the camera stands behind... the player looks back at it: nothing may be in between
-		for (double d = 1; d <= 7; d += 0.5) {
+		for (double d = 1; d <= 4; d += 0.5) {
 			for (int side = -1; side <= 1; side++) {
 				double px = x - dx * d - dz * side * 0.8, pz = z - dz * d + dx * side * 0.8;
 				if (solid(at(px, y + 1.25, pz)) || solid(at(px, y + 2, pz))) {
@@ -191,7 +195,8 @@ public final class SceneCapture {
 				}
 			}
 		}
-		if (level3 < 8) {
+		// the player and someone beside them need ground; it need not be flat
+		if (level3 < 4) {
 			return 0;
 		}
 		boolean roofed = level.dimensionType().hasCeiling();
