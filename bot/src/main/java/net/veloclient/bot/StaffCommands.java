@@ -91,7 +91,8 @@ final class StaffCommands {
 		OptionData duration = new OptionData(OptionType.STRING, "duration", "How long", true).addChoice("1 day", "1").addChoice("3 days", "3")
 				.addChoice("7 days", "7").addChoice("14 days", "14").addChoice("30 days", "30").addChoice("90 days", "90").addChoice("Permanent", "0");
 		OptionData kind = new OptionData(OptionType.STRING, "type", "What to refund", true).addChoice("🪙 Velo Coins", "coins")
-				.addChoice("🎨 Cosmetic", "item").addChoice("⭐ Velo+ days", "plus").addChoice("🏅 OG badge", "og").addChoice("🎥 Creator badge", "creator");
+				.addChoice("🎨 Cosmetic", "item").addChoice("⭐ Velo+ days", "plus").addChoice("🏅 OG badge", "og").addChoice("🎥 Creator badge", "creator")
+						.addChoice("🍀 LuckySMP badge", "luckysmp").addChoice("🐉 MythicEmpire badge", "mythicempire");
 		return List.of(
 				Commands.slash("staff", "Velo staff tools - only you see the answers").addSubcommands(
 						new SubcommandData("whois", "Helper+: which Minecraft account a member is (or which Discord a player is)").addOptions(user, ign),

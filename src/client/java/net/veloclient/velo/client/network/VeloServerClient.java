@@ -390,6 +390,9 @@ public final class VeloServerClient {
 		body.addProperty("og", OgBadgeSetting.use());
 		body.addProperty("creator", CreatorBadgeSetting.use());
 		body.addProperty("hideStaff", !StaffBadgeSetting.show());
+		if (PartnerBadgeSetting.use() != null) {
+			body.addProperty("partner", PartnerBadgeSetting.use());
+		}
 		String auraId = net.veloclient.velo.client.cosmetics.aura.AuraManager.networkValue();
 		if (auraId != null) {
 			body.addProperty("auraId", auraId);
@@ -419,6 +422,11 @@ public final class VeloServerClient {
 		if (response.has("ogEligible")) {
 			// absent or null on a current server means: not on the team
 			StaffBadgeSetting.setLevel(str(response, "staffBadge"));
+		}
+		if (response.has("partnerBadges") && response.get("partnerBadges").isJsonArray()) {
+			java.util.List<String> partners = new java.util.ArrayList<>();
+			response.getAsJsonArray("partnerBadges").forEach(p -> partners.add(p.getAsString()));
+			PartnerBadgeSetting.setEligible(partners);
 		}
 		// Older servers don't echo the cape back - treat that as "accepted as sent".
 		if (!response.has("capeId")) {

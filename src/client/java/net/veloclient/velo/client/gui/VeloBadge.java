@@ -63,9 +63,9 @@ public final class VeloBadge {
 	private static final String CREATOR_GLYPH = "\uE053";
 	private static final Identifier CREATOR_TEXTURE = Identifier.of("velo-client", "textures/font/badge_creator_glyph.png");
 
-	/** The team badges (U+E054 to U+E057), in the order of {@link #STAFF_LEVELS} - 256 x 128 each. */
-	private static final String[] STAFF_LEVELS = {"owner", "admin", "mod", "helper"};
-	private static final String[] STAFF_GLYPHS = {"\uE054", "\uE055", "\uE056", "\uE057"};
+	/** The team and partner badges (U+E054 to U+E05A), in the order of {@link #STAFF_LEVELS} - 256 x 128 each. */
+	private static final String[] STAFF_LEVELS = {"owner", "admin", "mod", "helper", "luckysmp", "mythicempire", "tester"};
+	private static final String[] STAFF_GLYPHS = {"\uE054", "\uE055", "\uE056", "\uE057", "\uE058", "\uE059", "\uE05A"};
 	private static final Identifier[] STAFF_TEXTURES = java.util.Arrays.stream(STAFF_LEVELS)
 			.map(l -> Identifier.of("velo-client", "textures/font/badge_" + l + "_glyph.png")).toArray(Identifier[]::new);
 
@@ -178,6 +178,10 @@ public final class VeloBadge {
 		}
 		if (net.veloclient.velo.client.network.OgBadgeSetting.showing()) {
 			return OG;
+		}
+		int partner = staffKind(net.veloclient.velo.client.network.PartnerBadgeSetting.use());
+		if (partner >= 0) {
+			return partner;
 		}
 		int staff = net.veloclient.velo.client.network.StaffBadgeSetting.show()
 				? staffKind(net.veloclient.velo.client.network.StaffBadgeSetting.level()) : -1;

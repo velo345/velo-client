@@ -50,7 +50,7 @@ final class BotStaffRoutes {
 	}
 
 	static void register(HttpServer server, SessionRegistry registry, StaffService staff, SocialService social, CapeStore capes, StoreService store,
-			DiscordLinks links, ModerationService moderation, OgBadge og, OgBadge creators, ReportService reports, String adminToken) {
+			DiscordLinks links, ModerationService moderation, OgBadge og, OgBadge creators, java.util.Map<String, OgBadge> partners, ReportService reports, String adminToken) {
 		java.util.function.Function<String, String> levelOf = uuid -> store.isOwner(uuid, social.usernameOf(uuid)) ? StaffService.MANAGER : staff.level(uuid);
 
 		post(server, adminToken, "/v1/admin/bot/profile", ex -> {
@@ -159,7 +159,18 @@ final class BotStaffRoutes {
 					}
 					done = r.revoke() ? "took back the creator badge" : "gave the creator badge";
 				}
-				default -> throw new SocialService.SocialException(400, "type must be coins, item, plus, og or creator");
+				case "luckysmp", "mythicempire" -> {
+					OgBadge partner = partners.get(r.type());
+					if (partner == null) {
+						throw new SocialService.SocialException(503, "Partner badges aren't available on this server");
+					}
+					if (!partner.setGranted(ref.uuid(), !r.revoke())) {
+						throw new SocialService.SocialException(409, r.revoke() ? ref.username() + " has no such partner badge"
+								: ref.username() + " already has that partner badge");
+					}
+					done = (r.revoke() ? "took back the " : "gave the ") + r.type() + " partner badge";
+				}
+				default -> throw new SocialService.SocialException(400, "type must be coins, item, plus, og, creator, luckysmp or mythicempire");
 			}
 			moderation.log(by.name() + " (Discord)", "refund: " + done + " to", ref.username(), note);
 			Map<String, Object> out = new LinkedHashMap<>(profile(ref, staff, social, capes, store, links, og, levelOf));

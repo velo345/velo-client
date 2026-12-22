@@ -3,7 +3,7 @@ package net.veloclient.velo.client.network;
 import net.veloclient.velo.config.ConfigManager;
 
 /**
- * The team badges (owner, admin, mod, helper): the server says who is what, staff may switch it off. Shared with the
+ * The team badges (testers included): the server says who is what, the player may switch it off. Shared with the
  * launcher through {@code ~/.velo-client/config/staff-badge.json}.
  */
 public final class StaffBadgeSetting {
@@ -35,7 +35,7 @@ public final class StaffBadgeSetting {
 		cachedAt = System.currentTimeMillis();
 	}
 
-	/** "owner", "admin", "mod", "helper", or null when not on the team. */
+	/** "owner", "admin", "mod", "helper", "tester", or null. */
 	public static String level() {
 		return data().level();
 	}

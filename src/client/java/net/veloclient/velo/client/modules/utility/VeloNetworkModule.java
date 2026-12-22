@@ -49,6 +49,14 @@ public final class VeloNetworkModule extends AbstractModule implements Configura
 					() -> net.veloclient.velo.client.network.StaffBadgeSetting.show() ? "Shown" : "Hidden",
 					v -> net.veloclient.velo.client.network.StaffBadgeSetting.setShow("Shown".equals(v))));
 		}
+		List<String> partners = net.veloclient.velo.client.network.PartnerBadgeSetting.eligible();
+		if (!partners.isEmpty()) {
+			List<String> choices = new java.util.ArrayList<>(List.of("none"));
+			choices.addAll(partners);
+			fields.add(1, new ConfigField.ChoiceField("Partner badge", choices,
+					() -> java.util.Objects.requireNonNullElse(net.veloclient.velo.client.network.PartnerBadgeSetting.use(), "none"),
+					v -> net.veloclient.velo.client.network.PartnerBadgeSetting.setUse("none".equals(v) ? null : v)));
+		}
 		if (og || creator) {
 			// Server-decided: opt-in OG or creator badge instead of the normal one.
 			List<String> badges = new java.util.ArrayList<>(List.of("Normal"));
@@ -64,6 +72,9 @@ public final class VeloNetworkModule extends AbstractModule implements Configura
 					v -> {
 						net.veloclient.velo.client.network.OgBadgeSetting.setUse("OG".equals(v));
 						net.veloclient.velo.client.network.CreatorBadgeSetting.setUse("Creator".equals(v));
+						if (!"Normal".equals(v)) {
+							net.veloclient.velo.client.network.PartnerBadgeSetting.setUse(null);
+						}
 					}));
 		}
 		return fields;

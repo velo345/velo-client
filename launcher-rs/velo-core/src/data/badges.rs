@@ -92,8 +92,8 @@ pub fn og_set_thanked(env: &Env) {
     og_write(env, "thanked", true);
 }
 
-/// The team badges, by the level the server reports: `staff-badge.json` {"level", "show"}, shared with the game.
-pub const STAFF: [&str; 4] = ["owner", "admin", "mod", "helper"];
+/// The team badges (testers included), by the level the server reports: `staff-badge.json` {"level", "show"}, shared with the game.
+pub const STAFF: [&str; 5] = ["owner", "admin", "mod", "helper", "tester"];
 
 fn staff_file(env: &Env) -> PathBuf {
     env.config().join("staff-badge.json")
@@ -131,6 +131,46 @@ pub fn staff_set_show(env: &Env, show: bool) {
     }
 }
 
+/// Partner badges, earned by playing on the partner's server: `partner-badge.json` {"use", "eligible"}, shared with the game.
+pub const PARTNERS: [&str; 2] = ["luckysmp", "mythicempire"];
+
+fn partner_file(env: &Env) -> PathBuf {
+    env.config().join("partner-badge.json")
+}
+
+/// The partner badges this account has, as the server last said.
+pub fn partner_eligible(env: &Env) -> Vec<&'static str> {
+    let json = read_object(&partner_file(env));
+    let have: Vec<&str> = json.get("eligible").and_then(|v| v.as_array()).map_or_else(Vec::new, |a| a.iter().filter_map(|v| v.as_str()).collect());
+    PARTNERS.into_iter().filter(|p| have.contains(p)).collect()
+}
+
+/// The partner badge picked to show (opt-in).
+pub fn partner_use(env: &Env) -> Option<&'static str> {
+    let json = read_object(&partner_file(env));
+    let used = json.get("use")?.as_str()?;
+    partner_eligible(env).into_iter().find(|p| *p == used)
+}
+
+fn partner_write(env: &Env, used: &str, eligible: &[&str]) {
+    let list = eligible.iter().map(|p| format!("\"{p}\"")).collect::<Vec<_>>().join(", ");
+    // best effort
+    let _ = files::write_in(&partner_file(env), format!("{{\n  \"use\": \"{used}\",\n  \"eligible\": [{list}]\n}}"));
+}
+
+pub fn partner_set_use(env: &Env, partner: Option<&str>) {
+    if partner_use(env) != partner {
+        partner_write(env, partner.unwrap_or(""), &partner_eligible(env));
+    }
+}
+
+pub fn partner_set_eligible(env: &Env, eligible: &[&str]) {
+    let known: Vec<&str> = PARTNERS.into_iter().filter(|p| eligible.contains(p)).collect();
+    if partner_eligible(env) != known {
+        partner_write(env, partner_use(env).unwrap_or(""), &known);
+    }
+}
+
 /// Whether the + of Velo+ shows on your badge for others (on by default).
 pub fn plus_show(env: &Env) -> bool {
     let json = read_object(&env.config().join("plus-badge.json"));
@@ -142,7 +182,7 @@ pub fn plus_set(env: &Env, show: bool) {
     let _ = files::write_in(&env.config().join("plus-badge.json"), format!("{{\n  \"show\": {show}\n}}"));
 }
 
-/// Which badge shows for this account right now: "creator", "og", a [`STAFF`] level, "plus" or "velo". Reads the same global files the writers above
+/// Which badge shows for this account right now: "creator", "og", one of [`PARTNERS`], a [`STAFF`] level, "plus" or "velo". Reads the same global files the writers above
 /// and the game use (never the per-account copies, which the setters do not touch), so a pick sticks. Creator and OG
 /// are opt-in.
 pub fn current(env: &Env, plus: bool) -> &'static str {
@@ -150,6 +190,8 @@ pub fn current(env: &Env, plus: bool) -> &'static str {
         "creator"
     } else if og_eligible(env) && og_use(env) {
         "og"
+    } else if let Some(partner) = partner_use(env) {
+        partner
     } else if let Some(level) = staff_level(env).filter(|_| staff_show(env)) {
         level
     } else if plus && plus_show(env) {
@@ -196,5 +238,10 @@ mod tests {
         assert_eq!(current(&env, true), "mod");
         staff_set_show(&env, false);
         assert_eq!(current(&env, true), "plus");
+        partner_set_use(&env, Some("luckysmp"));
+        assert_eq!(current(&env, true), "plus", "not earned yet");
+        partner_set_eligible(&env, &["luckysmp"]);
+        partner_set_use(&env, Some("luckysmp"));
+        assert_eq!(current(&env, true), "luckysmp");
     }
 }

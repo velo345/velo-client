@@ -61,7 +61,38 @@ def shield(d, q):
         d.polygon([tuple(q(192 + (x - 192) * scale, 63 + (y - 63) * scale)) for x, y in outline], fill=fill)
 
 
-STAFF = {"owner": (DARK_RED, crown), "admin": (ORANGE, shield), "mod": (BLUE, shield), "helper": (GREEN, shield)}
+def flask(d, q):
+    """The tester's flask: neck, body and the liquid line with two bubbles."""
+    d.rounded_rectangle(q(162, 22, 222, 34), radius=q(5)[0], fill=255)
+    d.polygon([tuple(q(*p)) for p in ((172, 34), (212, 34), (212, 54), (240, 96), (232, 108), (152, 108), (144, 96), (172, 54))], fill=255)
+    d.polygon([tuple(q(*p)) for p in ((182, 34), (202, 34), (202, 58), (210, 70), (174, 70), (182, 58))], fill=0)
+    d.ellipse(q(174, 80, 186, 92), fill=0)
+    d.ellipse(q(196, 90, 204, 98), fill=0)
+
+
+TEAL = ("#2fe3d6", "#10a9b4")
+STAFF = {"tester": (TEAL, flask), "owner": (DARK_RED, crown), "admin": (ORANGE, shield), "mod": (BLUE, shield), "helper": (GREEN, shield)}
+
+
+# partners: our mark in their colour, their picture beside it. (colours, picture, crop as fractions)
+PARTNERS = {
+    "luckysmp": (("#ffd23f", "#f29a0c"), "luckysmp/icon.png", (0, 0, 1, 1)),
+    # the dragon alone: the lettering below it is unreadable at badge size
+    "mythicempire": (("#c65bff", "#8d22d6"), "mythicempire/logo.webp", (0.14, 0.08, 0.86, 0.43)),
+}
+
+
+def partner(size, scheme, picture, crop):
+    """The mark with the partner's picture fitted into the right half of a badge `size`."""
+    out = mark(size, scheme)
+    art = Image.open(ROOT / "velo-site/assets/partners" / picture).convert("RGBA")
+    art = art.crop(tuple(round(f * (art.width if i % 2 == 0 else art.height)) for i, f in enumerate(crop)))
+    art = art.crop(art.getchannel("A").point(lambda a: 255 if a > 90 else 0).getbbox())
+    w, h = size
+    k = min(w / 2 * 0.98 / art.width, h * 0.84 / art.height)
+    art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
+    out.alpha_composite(art, (h + (w - h - art.width) // 2, (h - art.height) // 2))
+    return out
 
 
 def main():
@@ -75,6 +106,9 @@ def main():
     for name, (scheme, paint) in STAFF.items():
         beside(mark((512, 256), scheme), scheme, paint).save(images / f"badges/{name}.png")
         beside(mark((256, 128), scheme), scheme, paint).save(glyph.parent / f"badge_{name}_glyph.png")
+    for name, (scheme, picture, crop) in PARTNERS.items():
+        partner((512, 256), scheme, picture, crop).save(images / f"badges/{name}.png")
+        partner((256, 128), scheme, picture, crop).save(glyph.parent / f"badge_{name}_glyph.png")
 
 
 if __name__ == "__main__":

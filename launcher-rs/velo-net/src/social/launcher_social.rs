@@ -452,6 +452,10 @@ impl LauncherSocial {
             if let Some(level) = beat.get("staffBadge") {
                 badges::staff_set_level(&self.core.env, level.as_str());
             }
+            if let Some(list) = beat.get("partnerBadges").and_then(|v| v.as_array()) {
+                let list: Vec<&str> = list.iter().filter_map(|v| v.as_str()).collect();
+                badges::partner_set_eligible(&self.core.env, &list);
+            }
             self.lock().last_idle_sent = idle_now;
             *last_heartbeat = now_millis();
         }
