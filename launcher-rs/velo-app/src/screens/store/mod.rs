@@ -8,5 +8,4 @@ pub mod web_code;
 pub mod art;
 pub mod item_pages;
 pub mod kill_fx_sound;
-pub mod rewards_strip;
 pub mod view;

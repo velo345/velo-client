@@ -55,6 +55,10 @@ fn home_entries() -> Vec<Entry> {
         let instance = target.instance.clone();
         let (name, mc) = (data::name_of(&instance).to_string(), data::version_of(&instance).to_string());
         if let Some(address) = target.server_address.clone() {
+            // a saved server is listed once, by its name, below
+            if data::saved_server(&data::servers(env), &address).is_some() {
+                continue;
+            }
             let (i, a) = (instance.clone(), address.clone());
             entries.push(entry(
                 &address,
@@ -79,10 +83,8 @@ fn home_entries() -> Vec<Entry> {
         let profile = instances.iter().find(|i| i.id.is_some() && i.id == server.instance_id).cloned();
         let address = server.address();
         let about = profile.as_ref().map(|p| format!("{} {}", data::name_of(p), data::version_of(p)));
-        let subtitle = match &about {
-            Some(a) => format!("{address}  ·  {a}"),
-            None => address.clone(),
-        };
+        // name on top, the address under it
+        let subtitle = address.clone();
         let at = targets.iter().position(|t| t.server_address.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(&address)));
         let a = address.clone();
         entries.push(entry(

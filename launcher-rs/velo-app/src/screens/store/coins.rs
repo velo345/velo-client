@@ -1,24 +1,57 @@
-//! `ui/CoinsView` and `LauncherApp.showCoins`: buy coin packs (Tebex checkout in the browser) and earn free coins
-//! (daily reward streak, daily quests, rewarded ads). Owners also get tools to give / take coins and items. All
-//! numbers come from the Velo server.
+//! `ui/CoinsView` and `LauncherApp.showCoins`: buy coin packs (Tebex checkout in the browser). You stand in the place
+//! while you pick one. Owners also get tools to give / take coins and items. All numbers come from the Velo server.
 
 use super::{sale, tiles};
 use crate::app::App;
 use crate::screens::parts::{self, Kind};
 use crate::screens::{kit, skeleton_more};
+use crate::shell::stage;
 use crate::widgets;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use velo_ui::image::Image;
 use velo_ui::prelude::*;
+
+/// The rendered pack pictures, smallest pack first.
+const PACK_ART: [&[u8]; 4] = [
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_pouch.webp"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_crate.webp"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_chest.webp"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_vault.webp"),
+];
+
+/// The picture of the pack at `index` (bigger packs have bigger containers).
+pub fn pack_art(ui: &mut Ui, index: usize, width: f64, height: f64) -> NodeId {
+    thread_local! {
+        static DECODED: RefCell<[Option<Image>; 4]> = const { RefCell::new([None, None, None, None]) };
+    }
+    let at = index.min(PACK_ART.len() - 1);
+    let image = DECODED.with(|d| {
+        let slot = &mut d.borrow_mut()[at];
+        if slot.is_none() {
+            *slot = Image::from_bytes(PACK_ART[at]);
+        }
+        slot.clone()
+    });
+    let view = ui.image_view(image);
+    ui.set_fit_width(view, width);
+    ui.set_fit_height(view, height);
+    ui.set_preserve_ratio(view, true);
+    view
+}
 
 /// `LauncherApp.showCoins`.
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
-    let page = build(app, ui);
-    app.set_content(ui, page);
+    let (page, figure) = build(ui);
     app.set_active_page(ui, "store");
+    app.set_content(ui, page);
+    // the same figure as in the Store: it stays where it stands, only the panel beside it is new
+    if let Some((holder, tag)) = figure {
+        stage::wear(ui, holder, tag, stage::Look::equipped());
+    }
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -41,39 +74,82 @@ fn present(v: &Value, key: &str) -> bool {
     v.get(key).is_some_and(|x| !x.is_null())
 }
 
-/// `CoinsView.build(links)`.
-pub fn build(_app: &Rc<App>, ui: &mut Ui) -> NodeId {
-    let skeleton = skeleton_more::grid(ui, 6, 220.0, 200.0);
-    let page = ui.stack(&[skeleton]);
-    load(ui, page);
-    page
+type Figure = Option<(NodeId, Option<NodeId>)>;
+
+/// `CoinsView.build(links)`: the frame stands at once, only the packs wait for the server.
+fn build(ui: &mut Ui) -> (NodeId, Figure) {
+    // the way back and the page's name, then what you have
+    let back = parts::button_icon(ui, "arrow-left", "Store", Kind::Plain, |ui| crate::app::app().navigate(ui, "store"));
+    ui.set_min_width(back, USE_PREF_SIZE);
+    let name = parts::heading(ui, "Velo Coins");
+    ui.set_min_width(name, USE_PREF_SIZE);
+    let spacer = widgets::hspacer(ui);
+    let coin = kit::coin(ui, 24.0);
+    let balance = parts::heading(ui, "");
+    ui.add_class(balance, "v-gold");
+    ui.set_min_width(balance, USE_PREF_SIZE);
+    show_balance(ui, balance);
+    let head = ui.hbox(12.0, &[back, name, spacer, coin, balance]);
+    ui.set_alignment(head, Pos::CenterLeft);
+
+    let list = skeleton_more::grid(ui, 4, 220.0, 240.0);
+    let holder = ui.stack(&[list]);
+    let body = ui.vbox(14.0, &[holder]);
+    let scroll = kit::page_scroll(ui, body);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_fit_to_width(scroll, true);
+    ui.set_vgrow(scroll, Priority::Always);
+    let panel = ui.vbox(16.0, &[head, scroll]);
+    ui.set_padding(panel, 16.0);
+    ui.set_min_width(panel, 480.0);
+    ui.set_pref_width(panel, 560.0);
+    ui.set_max_width(panel, 600.0);
+    load(ui, holder, balance);
+
+    if stage::world() {
+        ui.add_class(panel, "v-float");
+        let (middle, figure) = stage::new(ui, stage::Kind::Store);
+        let tag = stage::tag(ui, middle);
+        let page = ui.hbox(14.0, &[middle, panel]);
+        ui.add_classes(page, &["page", "v-store", "v-staged"]);
+        return (page, Some((figure, tag)));
+    }
+    let page = ui.hbox(0.0, &[panel]);
+    ui.set_alignment(page, Pos::TopCenter);
+    ui.add_classes(page, &["page", "v-store"]);
+    (page, None)
 }
 
-fn load(ui: &mut Ui, page: NodeId) {
+fn show_balance(ui: &mut Ui, label: NodeId) {
+    let balance = i64::from(crate::app::app().net.store.balance()).max(0);
+    ui.set_text(label, &tiles::format(balance));
+}
+
+fn load(ui: &mut Ui, holder: NodeId, balance: NodeId) {
     let app = crate::app::app();
     let store = app.net.store.clone();
     let env = app.env.clone();
     widgets::background(
         ui,
-        move || -> Result<(Value, Option<Value>), String> {
+        move || -> Result<Value, String> {
             let catalog = store.catalog().map_err(|e| e.to_string())?;
             store.wallet().map_err(|e| e.to_string())?;
             velo_core::data::store_items::restore_missing(&env);
-            let rewards = if store.connected() { Some(store.rewards().map_err(|e| e.to_string())?) } else { None };
-            Ok((catalog, rewards))
+            Ok(catalog)
         },
         move |ui, result| {
-            if !ui.exists(page) {
+            if !ui.exists(holder) {
                 return;
             }
+            show_balance(ui, balance);
             match result {
                 Err(message) => {
                     let error = widgets::label(ui, &message, &["empty-state"]);
-                    ui.rebuild(page, &[error]);
+                    ui.rebuild(holder, &[error]);
                 }
-                Ok((catalog, rewards)) => {
-                    let content = content(ui, &catalog, rewards.as_ref(), page);
-                    kit::keep_scroll_set(ui, page, content);
+                Ok(catalog) => {
+                    let content = content(ui, &catalog, holder, balance);
+                    ui.rebuild(holder, &[content]);
                 }
             }
         },
@@ -83,9 +159,9 @@ fn load(ui: &mut Ui, page: NodeId) {
 /// The page's own refresh (`reload[0]`).
 type Reload = Rc<dyn Fn(&mut Ui)>;
 
-fn content(ui: &mut Ui, catalog: &Value, rewards: Option<&Value>, page: NodeId) -> NodeId {
+fn content(ui: &mut Ui, catalog: &Value, holder: NodeId, balance: NodeId) -> NodeId {
     let app = crate::app::app();
-    let reload: Reload = Rc::new(move |ui| load(ui, page));
+    let reload: Reload = Rc::new(move |ui| load(ui, holder, balance));
     let status = parts::strong(ui, "");
     ui.set_wrap_text(status, true);
     ui.set_shown(status, false);
@@ -93,119 +169,17 @@ fn content(ui: &mut Ui, catalog: &Value, rewards: Option<&Value>, page: NodeId) 
         let some = !ui.get_text(n).is_empty();
         ui.set_shown(n, some);
     });
-
     let (packs, code_row) = packs(ui, catalog, status, reload.clone());
-    let packs_section = section(ui, "Buy coins", Some("One-time packs, no subscription"), packs);
-    let hero = hero(ui);
+    let root = ui.vbox(14.0, &[status, packs]);
     if let Some(row) = code_row {
-        let title = parts::small(ui, "Creator or partner code");
-        let code_box = ui.vbox(8.0, &[title, row]);
-        ui.add(hero, code_box);
+        ui.add(root, row);
     }
-    let ways = ways_to_earn(ui);
-    let left = ui.vbox(28.0, &[hero, packs_section, ways]);
-    ui.set_hgrow(left, Priority::Always);
-    let free = match rewards {
-        None => note(ui, "Sign in to earn free coins."),
-        Some(r) => free_coins(ui, r, status, reload.clone()),
-    };
-    let free_section = section(ui, "Free every day", None, free);
-    let right = ui.vbox(12.0, &[free_section]);
-    ui.set_min_width(right, 340.0);
-    ui.set_max_width(right, 380.0);
-    let columns = ui.hbox(28.0, &[left, right]);
-
-    // the way back and the page's name, like every page with its own screen
-    let back = parts::button_icon(ui, "arrow-left", "Back", Kind::Plain, |ui| crate::app::app().navigate(ui, "store"));
-    let name = parts::heading(ui, "Get Velo Coins");
-    let head = ui.hbox(14.0, &[back, name]);
-    ui.set_alignment(head, Pos::CenterLeft);
-    let root = ui.vbox(18.0, &[head, status, columns]);
     if app.net.store.is_owner() {
         let tools = owner_tools(ui, catalog, reload);
         ui.add(root, tools);
     }
-    ui.set_padding(root, (4.0, 24.0, 28.0, 4.0));
-    let scroll = kit::page_scroll(ui, root);
-    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    let page = ui.vbox(0.0, &[scroll]);
-    ui.add_classes(page, &["page", "v-store"]);
-    ui.set_vgrow(scroll, Priority::Always);
-    page
-}
-
-/// Your balance, big, with where to spend it.
-fn hero(ui: &mut Ui) -> NodeId {
-    let app = crate::app::app();
-    let overline = parts::small(ui, "Velo Coins");
-    let balance = parts::title(ui, &tiles::format(i64::from(app.net.store.balance()).max(0)));
-    ui.add_class(balance, "v-gold");
-    let coin = kit::coin(ui, 44.0);
-    let amount = ui.hbox(14.0, &[coin, balance]);
-    ui.set_alignment(amount, Pos::CenterLeft);
-    let sub = parts::mute(ui, "Spend them on wings, cloaks, auras and bundles. Earn more for free every day.");
-    ui.set_wrap_text(sub, true);
-    let store = parts::button_icon(ui, "store", "Browse the Store", Kind::Primary, |ui| crate::app::app().navigate(ui, "store-featured"));
-    let invite = parts::button_icon(ui, "gift", "Invite friends", Kind::Plain, |ui| crate::app::app().navigate(ui, "referrals"));
-    let actions = ui.hbox(10.0, &[store, invite]);
-    ui.set_margin(actions, (8.0, 0.0, 0.0, 0.0));
-    let hero = parts::card(ui, 10.0, &[overline, amount, sub, actions]);
-    ui.set_padding(hero, (26.0, 30.0, 26.0, 30.0));
-    hero
-}
-
-/// Other ways to get coins: inviting friends and Velo+.
-fn ways_to_earn(ui: &mut Ui) -> NodeId {
-    let invite = earn_card(
-        ui,
-        "gift",
-        "#F7C04A",
-        "Invite friends",
-        "Up to 500 coins for each friend who plays 2 hours. They get 300 too.",
-        "Get your code",
-        "referrals",
-    );
-    let plus = earn_card(
-        ui,
-        "crown",
-        "#FF7A7E",
-        "Velo+",
-        "World Hosting, Cloud Sync, Clips Pro, Name Styles, your own Home background, a monthly coin drop and the + badge.",
-        "See Velo+",
-        "plus",
-    );
-    let row = ui.hbox(14.0, &[invite, plus]);
-    ui.set_hgrow(invite, Priority::Always);
-    ui.set_hgrow(plus, Priority::Always);
-    section(ui, "More ways to earn", None, row)
-}
-
-fn earn_card(ui: &mut Ui, icon: &str, color: &str, title: &str, text: &str, action: &str, page: &'static str) -> NodeId {
-    let glyph = icons::icon(ui, icon, 20.0, Rgba::web(color));
-    let badge = ui.stack(&[glyph]);
-    widgets::fixed(ui, badge, 42.0, 42.0);
-    ui.add_class(badge, "v-store-earn-icon");
-    let name = parts::strong(ui, title);
-    let body = parts::mute(ui, text);
-    ui.set_wrap_text(body, true);
-    let go = parts::button_small(ui, action, Kind::Ghost, move |ui| crate::app::app().navigate(ui, page));
-    let card = parts::card(ui, 10.0, &[badge, name, body, go]);
-    ui.add_class(card, "card-hover");
-    ui.set_padding(card, 18.0);
-    ui.set_max_width(card, MAX);
-    ui.on_mouse_clicked(card, move |ui, _| crate::app::app().navigate(ui, page));
-    card
-}
-
-fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>, body: NodeId) -> NodeId {
-    let heading = parts::heading(ui, title);
-    let head = ui.hbox(12.0, &[heading]);
-    ui.set_alignment(head, Pos::BaselineLeft);
-    if let Some(subtitle) = subtitle {
-        let sub = parts::small(ui, subtitle);
-        ui.add(head, sub);
-    }
-    ui.vbox(14.0, &[head, body])
+    ui.set_padding(root, (2.0, 0.0, 4.0, 0.0));
+    root
 }
 
 // ---- Coin packs ----
@@ -237,7 +211,7 @@ fn format_price(price: f64, currency: &str) -> String {
 }
 
 fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeId, Option<NodeId>) {
-    let grid = tiles::grid(ui, 190.0, 14.0);
+    let grid = tiles::grid(ui, 200.0, 12.0);
     let live = sale::live_coins(catalog);
     // a sale and a partner code don't stack (the server ignores the code while a sale runs)
     let codes = live.is_none() && present(catalog, "partnerCodePercent");
@@ -252,12 +226,10 @@ fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeI
         let price = f(pack, "price");
         let full_price = live.as_ref().filter(|_| present(pack, "fullPrice")).map(|_| f(pack, "fullPrice"));
 
-        let pile = coin_pile(ui, 2 + index * 2);
-        let art = ui.stack(&[pile]);
-        ui.set_pref_height(art, 104.0);
-        ui.set_min_height(art, 104.0);
-        let glow = 0.12 + index as f64 * 0.05;
-        let _ = glow;
+        let picture = pack_art(ui, index, 190.0, 128.0);
+        let art = ui.stack(&[picture]);
+        ui.set_pref_height(art, 136.0);
+        ui.set_min_height(art, 136.0);
         ui.add_class(art, "v-store-pack-art");
         let amount = parts::heading(ui, &tiles::format(coins + bonus));
         ui.add_class(amount, "v-gold");
@@ -319,7 +291,6 @@ fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeI
         PARTNER.with(|p| *p.borrow_mut() = None);
         return (boxed, None);
     }
-    // the code field moves up into the coins card at the top of the page
     (boxed, Some(code_row(ui, repricers)))
 }
 
@@ -402,9 +373,11 @@ fn code_row(ui: &mut Ui, repricers: Rc<RefCell<Vec<(NodeId, f64, String)>>>) -> 
     let again = submit.clone();
     ui.on_action(field, move |ui, _| again(ui));
     ui.on_action(apply, move |ui, _| submit(ui));
-    let row = ui.hbox(8.0, &[field, apply, info]);
+    ui.set_wrap_text(info, true);
+    ui.set_hgrow(field, Priority::Always);
+    let row = ui.hbox(8.0, &[field, apply]);
     ui.set_alignment(row, Pos::CenterLeft);
-    row
+    ui.vbox(6.0, &[row, info])
 }
 
 fn start_checkout(ui: &mut Ui, pack_id: &str, button: NodeId, status: NodeId, reload: Reload) {
@@ -476,189 +449,6 @@ fn poll_order(ui: &mut Ui, order_id: String, button: NodeId, status: NodeId, rel
     timer.set(Some(poll));
     ui.set_cycle_count(poll, INDEFINITE);
     ui.play(poll);
-}
-
-/// A small heap of gold coins - bigger packs, bigger heap.
-fn coin_pile(ui: &mut Ui, count: usize) -> NodeId {
-    let pile = ui.pane(&[]);
-    ui.set_pref_size(pile, 120.0, 80.0);
-    ui.set_max_size(pile, 120.0, 80.0);
-    for n in 0..count.min(9) {
-        let coin = kit::coin(ui, 34.0);
-        let (column, row) = (n % 3, n / 3);
-        ui.set_layout_x(coin, 10.0 + column as f64 * 30.0 + (row % 2) as f64 * 12.0);
-        ui.set_layout_y(coin, 42.0 - row as f64 * 18.0 + if column == 1 { -4.0 } else { 0.0 });
-        ui.add(pile, coin);
-    }
-    pile
-}
-
-// ---- Free coins ----
-
-fn free_coins(ui: &mut Ui, r: &Value, status: NodeId, reload: Reload) -> NodeId {
-    let boxed = parts::card(ui, 0.0, &[]);
-    ui.set_padding(boxed, 0.0);
-
-    // daily reward + streak
-    let streak = i(r, "streak");
-    let claimed = b(r, "loginClaimed");
-    let claimable = b(r, "loginClaimable");
-    let daily_title = parts::strong(ui, "Daily reward");
-    let dots = ui.hbox(5.0, &[]);
-    let days = streak + i64::from(claimed);
-    let lit_in_week = if days == 0 { 0 } else { (days - 1) % 7 + 1 };
-    for d in 0..7i64 {
-        let lit = d < lit_in_week;
-        let day = ui.label(&if d == 6 { "\u{2605}".to_string() } else { (d + 1).to_string() });
-        let fill = if lit { "#1a1406" } else if d == 6 { "-velo-gold" } else { "-velo-text-3" };
-        ui.set_style(day, &format!("-fx-font-family: 'Geist Mono Medium'; -fx-font-size: 10px; -fx-text-fill: {fill};"));
-        let cell = ui.stack(&[day]);
-        widgets::fixed(ui, cell, 24.0, 24.0);
-        let back = if lit { "-velo-gold" } else { "rgba(255,255,255,0.06)" };
-        let border = if d == 6 && !lit { " -fx-border-color: rgba(247,192,74,0.5); -fx-border-radius: 7;" } else { "" };
-        ui.set_style(cell, &format!("-fx-background-radius: 7; -fx-background-color: {back};{border}"));
-        ui.add(dots, cell);
-    }
-    // every 7th day in a row pays a weekly bonus on top
-    let weekly = i(r, "weeklyBonus");
-    let weekly_today = b(r, "weeklyBonusToday");
-    let streak_text = if weekly <= 0 { String::new() } else if weekly_today { "Week bonus!".into() } else { format!("Day 7 pays +{weekly} extra") };
-    let streak_label = parts::small(ui, &streak_text);
-    ui.set_min_width(streak_label, USE_PREF_SIZE);
-    ui.set_managed(streak_label, !streak_text.is_empty());
-    let streak_row = ui.vbox(6.0, &[dots, streak_label]);
-    let claim_text = if claimed { "Claimed".to_string() } else if claimable { format!("Claim +{}", i(r, "loginCoins")) } else { "Play 5 min".into() };
-    let claim = parts::button_small(ui, &claim_text, if claimable { Kind::Primary } else { Kind::Ghost }, |_| {});
-    ui.set_disable(claim, !claimable);
-    let again = reload.clone();
-    ui.on_action(claim, move |ui, _| {
-        let store = crate::app::app().net.store.clone();
-        let again = again.clone();
-        kit::run(
-            ui,
-            move || store.claim_login().map_err(|e| e.to_string()),
-            move |ui, _| {
-                ui.set_text(status, "Daily reward claimed!");
-                again(ui);
-            },
-            move |ui, e| ui.set_text(status, &e),
-        );
-    });
-    let left = ui.vbox(8.0, &[daily_title, streak_row]);
-    let card = reward_card(ui, left, claim);
-    ui.add(boxed, card);
-    let quests_head = parts::small(ui, "Today's quests");
-    ui.set_padding(quests_head, (14.0, 16.0, 4.0, 16.0));
-    let line = hairline(ui);
-    ui.add_all(boxed, &[line, quests_head]);
-
-    // today's quests
-    for q in r.get("quests").and_then(Value::as_array).cloned().unwrap_or_default() {
-        let progress = i(&q, "progress");
-        let target = i(&q, "target");
-        let done = b(&q, "claimed");
-        let can_claim = b(&q, "claimable");
-        let name = parts::strong(ui, s(&q, "title"));
-        ui.set_wrap_text(name, true);
-        let share = if target == 0 { 1.0 } else { (progress as f64 / target as f64).min(1.0) };
-        let bar = progress_line(ui, share, done);
-        let hint = if present(&q, "hint") { s(&q, "hint").to_string() } else { format!("{} / {}", compact(progress), compact(target)) };
-        let hint_label = parts::small(ui, &hint);
-        let coins = i(&q, "coins");
-        let words = if done { "Done".to_string() } else if can_claim { format!("Claim +{coins}") } else { format!("+{coins}") };
-        let button = parts::button_small(ui, &words, if can_claim { Kind::Primary } else { Kind::Ghost }, |_| {});
-        ui.set_disable(button, !can_claim);
-        let id = s(&q, "id").to_string();
-        let again = reload.clone();
-        ui.on_action(button, move |ui, _| {
-            let store = crate::app::app().net.store.clone();
-            let (id, again) = (id.clone(), again.clone());
-            kit::run(
-                ui,
-                move || store.claim_quest(&id).map_err(|e| e.to_string()),
-                move |ui, _| {
-                    ui.set_text(status, "Quest reward claimed!");
-                    again(ui);
-                },
-                move |ui, e| ui.set_text(status, &e),
-            );
-        });
-        let left = ui.vbox(5.0, &[name, bar, hint_label]);
-        let card = reward_card(ui, left, button);
-        ui.add(boxed, card);
-    }
-
-    // rewarded ads - only shown once the server has an ad network set up
-    if b(r, "adsEnabled") {
-        let card = ad_card(ui, r, status, reload);
-        ui.add(boxed, card);
-    }
-
-    let resets = i(r, "resetsInSeconds");
-    let resets_label = note(ui, &format!("New quests in {}h {}m", resets / 3600, (resets % 3600) / 60));
-    ui.set_padding(resets_label, (10.0, 16.0, 14.0, 16.0));
-    let line = hairline(ui);
-    ui.add_all(boxed, &[line, resets_label]);
-    boxed
-}
-
-fn ad_card(ui: &mut Ui, r: &Value, status: NodeId, reload: Reload) -> NodeId {
-    let watched = i(r, "adsWatched");
-    let per_day = i(r, "adsPerDay");
-    let title = parts::strong(ui, &format!("Watch an ad  +{}", i(r, "adCoins")));
-    let count = parts::small(ui, &format!("{watched} / {per_day} today"));
-    let left = watched < per_day;
-    let watch = parts::button_small(ui, if left { "Watch" } else { "Done" }, if left { Kind::Primary } else { Kind::Ghost }, |_| {});
-    ui.set_disable(watch, !left);
-    ui.on_action(watch, move |ui, _| {
-        let store = crate::app::app().net.store.clone();
-        let reload = reload.clone();
-        kit::run(
-            ui,
-            move || store.start_ad().map_err(|e| e.to_string()),
-            move |ui, url| {
-                widgets::open_external(&url);
-                ui.set_text(status, "The ad opened in your browser - coins arrive right after it ends.");
-                widgets::later(ui, 40_000.0, move |ui| reload(ui));
-            },
-            move |ui, e| ui.set_text(status, &e),
-        );
-    });
-    let left = ui.vbox(4.0, &[title, count]);
-    reward_card(ui, left, watch)
-}
-
-fn reward_card(ui: &mut Ui, left: NodeId, action: NodeId) -> NodeId {
-    ui.set_hgrow(left, Priority::Always);
-    ui.set_min_width(action, USE_PREF_SIZE);
-    let card = ui.hbox(12.0, &[left, action]);
-    ui.set_alignment(card, Pos::CenterLeft);
-    ui.set_padding(card, (12.0, 16.0, 12.0, 16.0));
-    card
-}
-
-fn hairline(ui: &mut Ui) -> NodeId {
-    parts::line(ui)
-}
-
-/// A thin progress line (real progress: how far a quest is).
-fn progress_line(ui: &mut Ui, fraction: f64, done: bool) -> NodeId {
-    let fill = ui.region();
-    let color = if done { "-velo-green" } else { "-velo-gold" };
-    ui.set_style(fill, &format!("-fx-background-color: {color}; -fx-background-radius: 2;"));
-    ui.set_min_height(fill, 4.0);
-    ui.set_max_height(fill, 4.0);
-    let track = ui.stack(&[fill]);
-    ui.set_child_alignment(fill, Pos::CenterLeft);
-    ui.set_min_height(track, 4.0);
-    ui.set_max_height(track, 4.0);
-    ui.set_style(track, "-fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 2;");
-    ui.set_max_width(fill, 0.0);
-    ui.listen(track, Prop::Width, move |ui, t| {
-        let w = ui.width(t);
-        ui.set_max_width(fill, w * fraction);
-    });
-    track
 }
 
 // ---- Owner tools ----
@@ -769,12 +559,4 @@ fn note(ui: &mut Ui, text: &str) -> NodeId {
     let label = widgets::label(ui, text, &["t-muted"]);
     ui.set_wrap_text(label, true);
     label
-}
-
-fn compact(n: i64) -> String {
-    if n >= 10_000 {
-        format!("{}k", velo_core::files::java_fixed(n as f64 / 1000.0, 1))
-    } else {
-        tiles::format(n)
-    }
 }

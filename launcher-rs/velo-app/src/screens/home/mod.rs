@@ -613,27 +613,12 @@ fn music(ui: &mut Ui) -> NodeId {
     line
 }
 
-/// Beside Play: where it leads - the title screen, then the servers (last played first). The arrow next to Play switches profiles.
+/// Beside Play: where it leads - the title screen, then the servers, in your order. The arrow next to Play switches profiles.
 pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     let Some(target) = app.current_target() else { return Vec::new() };
     let chosen = app.launch_override().unwrap_or_else(|| target.server_address.clone().unwrap_or_default());
-    let saved = data::servers(&app.env);
-    let mut order: Vec<&velo_core::server::SavedServer> = Vec::new();
-    let mut recent = data::quick_launch(&app.env);
-    recent.retain(|e| e.server_address.as_deref().is_some_and(|a| !a.trim().is_empty()));
-    recent.sort_by_key(|e| std::cmp::Reverse(e.last_launched_epoch_millis));
-    for entry in &recent {
-        if let Some(server) = saved.iter().find(|s| Some(s.address()) == entry.server_address) {
-            if !order.iter().any(|o| o.address() == server.address()) {
-                order.push(server);
-            }
-        }
-    }
-    for server in &saved {
-        if !order.iter().any(|o| o.address() == server.address()) {
-            order.push(server);
-        }
-    }
+    // the list's own order: dragging a tile rearranges it
+    let order = data::servers(&app.env);
     let tile = |ui: &mut Ui, face: NodeId, name: &str, address: String| {
         let b = ui.button("");
         ui.set_graphic(b, Some(face));
@@ -656,6 +641,7 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     ui.toggle_class(title, "on-title", chosen.is_empty());
     out.push(title);
     let more = order.len().saturating_sub(5);
+    let slots = crate::screens::servers::Order::default();
     for server in order.into_iter().take(5) {
         let favicon = ui.image_view(None);
         ui.set_fit_width(favicon, 40.0);
@@ -664,7 +650,18 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
         let face = ui.stack(&[favicon]);
         widgets::fixed(ui, face, 40.0, 40.0);
         widgets::round_clip(ui, face, 40.0, 40.0, 10.0);
-        out.push(tile(ui, face, server.name.as_deref().unwrap_or(&server.host), server.address()));
+        let button = tile(ui, face, server.name.as_deref().unwrap_or(&server.host), server.address());
+        let dragged = crate::screens::servers::drag_to_reorder(ui, button, server.id.clone().unwrap_or_default(), &slots);
+        // a drop is not a pick
+        let address = server.address();
+        ui.on_action(button, move |ui, _| {
+            if !dragged.get() {
+                let app = crate::app::app();
+                app.set_launch_override(Some(address.clone()));
+                app.refresh_launch_bar(ui);
+            }
+        });
+        out.push(button);
     }
     let add = ui.button(&if more > 0 { format!("+{more}") } else { String::new() });
     if more == 0 {

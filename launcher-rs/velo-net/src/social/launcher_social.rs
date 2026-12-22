@@ -238,6 +238,11 @@ impl LauncherSocial {
         inner.status = "Demo".into();
     }
 
+    /// Dev only, with [`Self::load_demo`]: the party the demo is in.
+    pub fn load_demo_party(&self, party: Option<Value>) {
+        self.lock().party = party;
+    }
+
     pub fn snapshot(&self) -> Option<State> {
         self.lock().state.clone()
     }

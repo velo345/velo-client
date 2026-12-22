@@ -1,8 +1,7 @@
 //! Compact party roster and invitation picker on the Friends page.
 
 use crate::app::app;
-use crate::screens::parts::{self, Item};
-use crate::shell::popover::Side;
+use crate::screens::parts;
 use crate::widgets;
 use serde_json::Value;
 use std::rc::Rc;
@@ -36,7 +35,7 @@ fn others() -> Vec<Member> {
         .collect()
 }
 
-pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>) -> NodeId {
+pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>, invite: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     let app = app();
     let places = ui.hbox(4.0, &[]);
     ui.set_alignment(places, Pos::Center);
@@ -59,12 +58,13 @@ pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     ui.add_class(strip, "pg-party");
     let nodes = Rc::new((places, name, room, leave));
     let n = nodes.clone();
-    app.watch_party(strip, Rc::new(move |ui| fill(ui, &n)));
-    fill(ui, &nodes);
+    let i = invite.clone();
+    app.watch_party(strip, Rc::new(move |ui| fill(ui, &n, &i)));
+    fill(ui, &nodes, &invite);
     strip
 }
 
-fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId, NodeId)>) {
+fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId, NodeId)>, invite: &Rc<dyn Fn(&mut Ui)>) {
     let (places, name, room, leave) = **nodes;
     if !ui.exists(places) {
         return;
@@ -79,7 +79,7 @@ fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId, NodeId)>) {
         kids.push(member(ui, m));
     }
     if remaining > 0 {
-        kids.push(gap(ui));
+        kids.push(gap(ui, invite.clone()));
     }
     ui.rebuild(places, &kids);
     ui.set_text(name, &if count > 1 { format!("Party of {count}") } else { "Just you".to_string() });
@@ -111,8 +111,8 @@ fn member(ui: &mut Ui, m: &Member) -> NodeId {
     col
 }
 
-/// An empty place: a plus; a click lists the friends who can be invited.
-fn gap(ui: &mut Ui) -> NodeId {
+/// An empty place: a plus; a click opens the party with the friends list already down.
+fn gap(ui: &mut Ui, invite: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     let plus = icons::icon(ui, "plus", 16.0, Rgba::web("#a59ea3"));
     let figure = ui.stack(&[plus]);
     ui.add_class(figure, "pg-gap");
@@ -120,41 +120,6 @@ fn gap(ui: &mut Ui) -> NodeId {
     let col = column(ui, figure, "Invite");
     ui.set_cursor(col, Cursor::Hand);
     widgets::tooltip(ui, col, "Invite a friend");
-    ui.on_mouse_clicked(col, move |ui, _| invite_menu(ui, col));
+    ui.on_mouse_clicked(col, move |ui, _| invite(ui));
     col
-}
-
-fn invite_menu(ui: &mut Ui, anchor: NodeId) {
-    let social = app().net.social.clone();
-    let Some(state) = social.snapshot() else { return };
-    let in_party: Vec<String> = social
-        .party()
-        .map(|p| ["members", "invited"].iter().flat_map(|k| p.get(*k).and_then(Value::as_array).cloned().unwrap_or_default()).filter_map(|m| m.get("uuid")?.as_str().map(str::to_string)).collect())
-        .unwrap_or_default();
-    let mut items: Vec<Item> = state
-        .friends
-        .iter()
-        .filter(|f| f.online && !in_party.contains(&f.uuid))
-        .map(|f| {
-            let (uuid, name, s) = (f.uuid.clone(), f.username.clone(), social.clone());
-            let lead = widgets::head(ui, &f.uuid, &f.username, 20.0);
-            Item::new(&f.username).lead(lead).on(move |ui| {
-                let (uuid, s, name) = (uuid.clone(), s.clone(), name.clone());
-                widgets::background(ui, move || {
-                    if s.party().is_none() {
-                        if let Some(error) = s.party_create() {
-                            return Some(error);
-                        }
-                    }
-                    s.party_invite(&uuid)
-                }, move |ui, error| {
-                    parts::toast(ui, &error.unwrap_or_else(|| format!("Invited {name}")));
-                });
-            })
-        })
-        .collect();
-    if items.is_empty() {
-        items.push(Item::new("No friend to invite"));
-    }
-    parts::menu(ui, anchor, Side::BelowLeft, items);
 }

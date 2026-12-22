@@ -155,6 +155,8 @@ struct State {
     canvas: NodeId,
     mesh: Option<Arc<PlaceMesh>>,
     surface: Option<skia_safe::Surface>,
+    /// half size, quarter size and blurred quarter of the last frame, for the frosted panels
+    frost: Vec<skia_safe::Surface>,
     generation: u64,
     loading: Option<String>,
     key: String,
@@ -213,6 +215,7 @@ impl PlaceView {
             canvas,
             mesh: None,
             surface: None,
+            frost: Vec::new(),
             generation: 0,
             loading: None,
             key: String::new(),
@@ -355,10 +358,14 @@ impl PlaceView {
             s.dirty = true;
             if !on {
                 s.surface = None;
+                s.frost = Vec::new();
             }
             s.canvas
         };
         ui.set_visible(self.node, on);
+        if !on {
+            ui.frost_source = None;
+        }
         if on {
             ui.request_paint(canvas);
         } else {
@@ -572,6 +579,37 @@ fn free(mesh: &PlaceMesh, from: [f32; 3], to: [f32; 3]) -> f32 {
     1.0
 }
 
+/// The frame at a quarter of its size, blurred as `blur(16px) saturate(1.15)`: one small picture for every frosted
+/// panel, so a panel costs no more than drawing an image.
+fn frost(ctx: &mut DirectContext, surfaces: &mut Vec<skia_safe::Surface>, frame: &skia_safe::Image, scale: f32) -> Option<skia_safe::Image> {
+    use skia_safe::{image_filters, color_filters, ColorMatrix, FilterMode, MipmapMode, Paint, Rect, SamplingOptions, TileMode};
+    let sizes = [2, 4, 4].map(|d| ((frame.width() / d).max(1), (frame.height() / d).max(1)));
+    if surfaces.len() != 3 || surfaces.iter_mut().zip(sizes).any(|(s, z)| (s.width(), s.height()) != z) {
+        surfaces.clear();
+        for size in sizes {
+            let info = skia_safe::ImageInfo::new(size, skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
+            surfaces.push(gpu::surfaces::render_target(ctx, gpu::Budgeted::Yes, &info, 0, gpu::SurfaceOrigin::TopLeft, None, false, false)?);
+        }
+    }
+    let linear = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+    let mut picture = frame.clone();
+    for (i, surface) in surfaces.iter_mut().enumerate() {
+        let (w, h) = (surface.width() as f32, surface.height() as f32);
+        let mut paint = Paint::default();
+        if i == 2 {
+            let sigma = 4.0 * scale;
+            let whole = Rect::from_wh(w, h);
+            paint.set_image_filter(image_filters::blur((sigma, sigma), TileMode::Clamp, None, image_filters::CropRect::from(whole)));
+            let mut saturate = ColorMatrix::default();
+            saturate.set_saturation(1.15);
+            paint.set_color_filter(color_filters::matrix(&saturate, None));
+        }
+        surface.canvas().draw_image_rect_with_sampling_options(&picture, None, Rect::from_wh(w, h), linear, &paint);
+        picture = surface.image_snapshot();
+    }
+    Some(picture)
+}
+
 /// Draws the places that changed (the window's GL context current, before the window is painted).
 pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
     let views: Vec<Rc<RefCell<State>>> = VIEWS.with(|v| {
@@ -752,7 +790,11 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 // the texture changed behind Skia's back
                 surface.notify_content_will_change(skia_safe::surface::ContentChangeMode::Retain);
                 let image = surface.image_snapshot();
+                // the last blurred picture is let go first, so its surface is drawn over instead of copied
+                ui.frost_source = None;
+                let frost = frost(ctx, &mut s.frost, &image, scale as f32);
                 drop(s);
+                ui.frost_source = frost.map(|f| (f, node));
                 ui.set_canvas_image(canvas, Some(crate::image::Image::from_skia(image)));
             }
             Err(e) => {

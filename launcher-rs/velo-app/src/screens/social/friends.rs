@@ -36,12 +36,23 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
 
 /// The party (members, voice chat, party chat) as a sheet; the page itself only shows the stage and the friends.
 pub fn party_panel(ui: &mut Ui) {
+    open_party(ui);
+}
+
+/// The sheet, already dropping the friends list when it was opened to invite.
+pub fn party_invite(ui: &mut Ui) {
+    let party = open_party(ui);
+    party::invite_now(ui, party);
+}
+
+fn open_party(ui: &mut Ui) -> NodeId {
     let party = party::build(ui);
+    ui.set_padding(party, (0.0, 12.0, 0.0, 0.0));
     let scroll = kit::page_scroll(ui, party);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    ui.set_pref_height(scroll, 460.0);
-    ui.set_max_height(scroll, 460.0);
-    parts::dialog(ui, "Party", scroll, 860.0);
+    ui.set_max_height(scroll, 560.0);
+    parts::dialog(ui, "Party", scroll, 540.0);
+    party
 }
 
 /// `LauncherApp.showParty`.
@@ -64,6 +75,26 @@ struct View {
     current_split: Option<NodeId>,
     rebuild_queued: bool,
     chat_refresh_queued: bool,
+    /// What the list page shows now: an event that changes none of it leaves the nodes alone (no flashing heads).
+    shown: String,
+    list_scroll: Option<NodeId>,
+    visibility: Option<NodeId>,
+}
+
+/// Everything the page draws, as one string.
+fn signature(view: &View, state: &State) -> String {
+    use std::fmt::Write;
+    let mut s = format!("{}|{}|{}|{:?}|{}|", view.chat_open, view.feedback, view.feedback_error, view.selected.as_ref().filter(|_| view.chat_open), BLOCKED_OPEN.with(Cell::get));
+    for f in &state.friends {
+        let _ = write!(s, "{},{},{},{},{},{:?};", f.uuid, f.username, f.online, f.unread, describe(f), joinable(f));
+    }
+    for r in state.incoming.iter().chain(&state.outgoing) {
+        let _ = write!(s, "r{},{};", r.uuid, ago(r.time));
+    }
+    for b in &state.blocked {
+        let _ = write!(s, "b{};", b.uuid);
+    }
+    s
 }
 
 type Handle = Rc<RefCell<View>>;
@@ -178,12 +209,22 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
             view.borrow_mut().add_focused = false;
         }
     }
-    {
-        let mut v = view.borrow_mut();
-        v.current_split = None;
-        v.add_field = None;
-    }
     let app = app();
+    // the same page again (a presence heartbeat, your own status): only the status button changes
+    if let Some(state) = app.net.social.snapshot() {
+        let (same, button) = {
+            let v = view.borrow();
+            (v.shown == signature(&v, &state), v.visibility)
+        };
+        if let Some(button) = button.filter(|b| same && ui.exists(*b)) {
+            let invisible = state.me.as_ref().is_some_and(|m| m.invisible);
+            ui.set_text(button, if invisible { "Appearing offline" } else { "Online" });
+            return;
+        }
+    }
+    let scrolled = view.borrow().list_scroll.filter(|n| ui.exists(*n)).map(|n| ui.vvalue(n));
+    view.borrow_mut().shown.clear();
+    view.borrow_mut().visibility = None;
     if app.session().is_none() && !app.net.social.is_demo() {
         let node = centered(
             ui,
@@ -218,7 +259,7 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
         ui.add(low, chat);
     }
     ui.set_vgrow(low, Priority::Always);
-    let stage = stage::build(ui, Rc::new(party_panel));
+    let stage = stage::build(ui, Rc::new(party_panel), Rc::new(party_invite));
     let listing = !view.borrow().chat_open;
     ui.set_shown(stage, listing);
     ui.set_shown(add_row, listing);
@@ -229,6 +270,18 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
         v.current_split = Some(low);
     }
     ui.rebuild(root, &[wrapper]);
+    let scroll = view.borrow().list_scroll;
+    if let (Some(at), Some(scroll)) = (scrolled, scroll) {
+        ui.set_vvalue(scroll, at);
+        ui.run_later(move |ui| {
+            if ui.exists(scroll) {
+                ui.set_vvalue(scroll, at);
+            }
+        });
+    }
+    let mut v = view.borrow_mut();
+    v.visibility = Some(visibility);
+    v.shown = signature(&v, &state);
 }
 
 // ---- left: me, add, list ----
@@ -294,6 +347,7 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
     ui.add(left, scroll);
+    view.borrow_mut().list_scroll = Some(scroll);
     left
 }
 
@@ -349,22 +403,26 @@ fn blocked_group(ui: &mut Ui, root: NodeId, state: &State, spaced: bool) -> Node
     group
 }
 
-/// Open the conversation alongside the list only after selecting a friend.
+/// The open conversation, in the list's place.
 fn chat_drawer(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let chat = build_chat(ui, root, state);
     ui.set_vgrow(chat, Priority::Always);
-    let back = parts::button_small(ui, "Back to friends", parts::Kind::Ghost, move |ui| {
-        if let Some(view) = state_of(ui, root) {
-            view.borrow_mut().chat_open = false;
-            rebuild(ui, root);
+    ui.set_min_height(chat, 0.0);
+    ui.set_min_width(chat, 0.0);
+    ui.on_key_pressed(chat, move |ui, e| {
+        if e.key == KeyCode::Escape {
+            e.consume();
+            back_to_list(ui, root);
         }
     });
-    ui.set_min_height(back, USE_PREF_SIZE);
-    ui.set_min_height(chat, 0.0);
-    let card = ui.vbox(6.0, &[back, chat]);
-    ui.set_vgrow(card, Priority::Always);
-    ui.set_min_width(card, 0.0);
-    card
+    chat
+}
+
+fn back_to_list(ui: &mut Ui, root: NodeId) {
+    if let Some(view) = state_of(ui, root) {
+        view.borrow_mut().chat_open = false;
+        ui.run_later(move |ui| rebuild(ui, root));
+    }
 }
 
 /// Top bar tools: "add a friend" (search-styled field + Add) and your status switch.
@@ -383,8 +441,13 @@ fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> [NodeId; 3] {
         },
     );
     ui.on_action(visibility, move |ui, _| {
-        let words = if invisible { "Friends can see you again" } else { "You now appear offline" };
-        act(ui, root, move |s| s.set_invisible(!invisible), words.to_string());
+        let now = ui.get_text(visibility) != "Appearing offline";
+        ui.set_text(visibility, if now { "Appearing offline" } else { "Online" });
+        let social = app().net.social.clone();
+        widgets::background(ui, move || social.set_invisible(now), move |ui, error| {
+            let words = if now { "You now appear offline" } else { "Friends can see you again" };
+            parts::toast(ui, &error.unwrap_or_else(|| words.to_string()));
+        });
     });
     // add friend
     let (draft, focused) = {
@@ -552,6 +615,9 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     if friend.unread > 0 {
         let dot = ui.stack(&[]);
         widgets::fixed(ui, dot, 8.0, 8.0);
+        // on the bubble's corner, not the button's
+        ui.set_translate_x(dot, -6.0);
+        ui.set_translate_y(dot, 7.0);
         ui.set_style(dot, "-fx-background-color: #ff4657; -fx-background-radius: 4;");
         ui.set_mouse_transparent(dot, true);
         ui.set_child_alignment(dot, Pos::TopRight);
@@ -640,7 +706,10 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let who = ui.vbox(2.0, &[name, where_]);
     ui.set_hgrow(who, Priority::Always);
     let head = widgets::head(ui, &friend.uuid, &friend.username, 40.0);
-    let header = ui.hbox(10.0, &[head, who]);
+    let back = parts::icon_button(ui, "chevron-left", "Back to friends", move |ui, _| back_to_list(ui, root));
+    ui.add_class(back, "fr-back");
+    ui.set_min_width(back, USE_PREF_SIZE);
+    let header = ui.hbox(10.0, &[back, head, who]);
     ui.set_alignment(header, Pos::CenterLeft);
 
     // The actions get their own row under the name, at full size.
@@ -718,15 +787,9 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     }
 
     // input
-    let input = parts::field(ui, &view.borrow().draft, "");
-    ui.set_min_width(input, 0.0);
-    ui.set_max_height(input, 34.0);
-    ui.set_style(input, "-fx-padding: 6 10; -fx-font-size: 13px;");
-    ui.set_prompt_text(input, &format!("Message {}", friend.username));
+    let (input_row, input, send) = party::compose(ui, &view.borrow().draft, &format!("Message {}", friend.username));
     let v = view.clone();
     ui.listen(input, Prop::Text, move |ui, i| v.borrow_mut().draft = ui.get_text(i));
-    ui.set_hgrow(input, Priority::Always);
-    let send = widgets::button(ui, "Send", &["v-btn", "v-btn-small", "v-primary"]);
     let uuid = friend.uuid.clone();
     let do_send = move |ui: &mut Ui| {
         let text = ui.get_text(input).trim().to_string();
@@ -757,7 +820,6 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let again = do_send.clone();
     ui.on_action(send, move |ui, _| again(ui));
     ui.on_action(input, move |ui, _| do_send(ui));
-    let input_row = ui.hbox(6.0, &[input, send]);
     if !view.borrow().add_focused {
         ui.run_later(move |ui| {
             if ui.exists(input) {

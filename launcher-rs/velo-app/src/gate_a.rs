@@ -238,6 +238,50 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         ui.pointer_moved(win, Some((b.x + b.w * 0.44, b.y + b.h * 0.6)));
         return;
     }
+    // nav:page - open a page; click:x,y - press at a scene point (read it off a picture); hover:x,y
+    // demo:friends / demo:party - the social demo data in the real window loop (party: a fake party of three)
+    if kind == "demo" {
+        let net = &crate::app::app().net;
+        crate::gate_b::load_friends_demo(net);
+        if want == "party" {
+            net.social.load_demo_party(Some(serde_json::json!({
+                "members": [
+                    {"uuid": "00000000000040008000000000000001", "name": "TestPlayer", "online": true, "leader": true, "activity": "launcher"},
+                    {"uuid": "069a79f444e94726a5befca90e38aaf5", "name": "Notch", "online": true, "activity": "server", "detail": "play.hypixel.net"}
+                ],
+                "invited": [{"uuid": "61699b2ed3274a019f1e0ea8c3f06bc6", "name": "Dinnerbone", "online": true}],
+                "chat": [
+                    {"kind": "system", "time": 1766400000000i64, "text": "Notch joined the party"},
+                    {"from": "069a79f444e94726a5befca90e38aaf5", "name": "Notch", "time": 1766400060000i64, "text": "ready when you are"}
+                ]
+            })));
+        }
+        return;
+    }
+    if kind == "nav" {
+        crate::app::app().navigate(ui, want);
+        return;
+    }
+    if kind == "click" || kind == "hover" {
+        let v: Vec<f64> = want.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+        if let [x, y] = v[..] {
+            ui.pointer_moved(win, Some((x, y)));
+            if kind == "click" {
+                ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
+                ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
+            }
+        }
+        return;
+    }
+    // press:x,y - hold the button there (then hover: drags, release: drops)
+    if kind == "press" {
+        let v: Vec<f64> = want.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+        if let [x, y] = v[..] {
+            ui.pointer_moved(win, Some((x, y)));
+            ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
+        }
+        return;
+    }
     if kind == "release" {
         ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
         return;

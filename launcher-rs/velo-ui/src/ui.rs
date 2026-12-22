@@ -191,6 +191,9 @@ pub struct Ui {
     pub(crate) pending_choosers: std::collections::HashMap<u64, Box<dyn FnOnce(&mut Ui, Vec<std::path::PathBuf>)>>,
     pub(crate) chooser_serial: u64,
     pub(crate) backdrop: crate::glass::backdrop::Shared,
+    /// The blurred copy of the 3D place behind the window, and the node the sharp one is shown in: what frosted
+    /// panels look through. None while no place is on screen.
+    pub(crate) frost_source: Option<(skia_safe::Image, NodeId)>,
     /// Pictures of filtered leaf nodes and the GPU copies of canvases, kept between frames (paint.rs).
     pub(crate) paint_cache: crate::paint::PaintCache,
 }
@@ -258,6 +261,7 @@ impl Ui {
             pending_choosers: Default::default(),
             chooser_serial: 0,
             backdrop: Default::default(),
+            frost_source: None,
         }
     }
 

@@ -1003,10 +1003,12 @@ fn fill_packs(ui: &mut Ui, packs: NodeId, catalog: Option<&Value>) {
         let amount = ui.label(&tiles::format(total));
         ui.set_style(amount, "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 15px;");
         let price = muted(ui, &format!("{} {symbol}", velo_core::files::java_fixed(pack.get("price").and_then(Value::as_f64).unwrap_or(0.0), 2)));
-        let content = ui.vbox(3.0, &[amount, price]);
+        let picture = super::coins::pack_art(ui, shown, 84.0, 58.0);
+        let content = ui.vbox(3.0, &[picture, amount, price]);
         ui.set_alignment(content, Pos::Center);
+        ui.set_padding(content, (10.0, 4.0, 10.0, 4.0));
         let card = ui.stack(&[content]);
-        ui.set_min_height(card, 70.0);
+        ui.set_min_height(card, 128.0);
         ui.set_hgrow(card, Priority::Always);
         ui.set_max_width(card, MAX);
         let highlight = shown == best && i(pack, "bonus") > 0;

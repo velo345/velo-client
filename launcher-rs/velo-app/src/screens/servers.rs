@@ -4,7 +4,8 @@
 use crate::app::App;
 use super::parts;
 use crate::{data, widgets};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use velo_core::instance::Instance;
 use velo_core::paths::Layout;
@@ -56,8 +57,39 @@ fn toggle_favourite(address: &str) {
     }
 }
 
-fn add_server_dialog(ui: &mut Ui) {
-    edit_dialog(ui, "Add Server", "", "", 25565, None, |ui, r| {
+// ---- partner servers: in the list from the start ----
+
+/// Partners known without asking the server (name, address).
+pub const BUILT_IN_PARTNERS: &[(&str, &str)] = &[("LuckySMP", "luckysmp.net")];
+
+/// Puts each partner into the saved list once, at the end. What was offered is remembered, so a server the player
+/// removes stays removed.
+pub fn seed_partners(partners: &[(&str, &str)]) {
+    let file = crate::app::app().env.root.join("partner-servers.json");
+    let mut added: Vec<String> = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    for (name, address) in partners {
+        let key = address.to_lowercase();
+        if key.is_empty() || added.contains(&key) {
+            continue;
+        }
+        let saved = store::load_servers(&layout(), velo_core::files::uuid);
+        let known = saved.iter().any(|s| s.address().eq_ignore_ascii_case(&key));
+        // the note first: if it can't be written, adding would bring a removed server back every time
+        added.push(key.clone());
+        if let Err(e) = std::fs::write(&file, serde_json::json!(added).to_string()) {
+            velo_system::log::info(format!("Couldn't save the partner list: {e}"));
+            return;
+        }
+        if !known {
+            if let Err(e) = store::add_server(&layout(), name, address, 25565, None) {
+                velo_system::log::info(format!("Couldn't add the partner server: {e}"));
+            }
+        }
+    }
+}
+
+fn add_server_dialog(ui: &mut Ui, address: &str) {
+    edit_dialog(ui, "Add Server", "", address, 25565, None, |ui, r| {
         if let Err(e) = store::add_server(&layout(), &r.name, &r.host, r.port, r.instance_id.as_deref()) {
             velo_system::log::info(format!("Couldn't save the server: {e}"));
         }
@@ -70,22 +102,54 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
 }
 
 fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
-    app.set_current_page(if filter == "favourites" { show_favourites } else { show });
+    app.set_current_page(match filter {
+        "favourites" => show_favourites,
+        "discover" => show_discover,
+        _ => show,
+    });
     app.set_active_page(ui, "servers");
+    let tabs = parts::segmented(ui, &[("all", "All"), ("favourites", "Favourites"), ("discover", "Discover")], filter, |ui, id| {
+        let filter = match id {
+            "favourites" => "favourites",
+            "discover" => "discover",
+            _ => "all",
+        };
+        show_filter(&crate::app::app(), ui, filter);
+    });
+    if filter == "discover" {
+        let spacer = widgets::hspacer(ui);
+        let toolbar = ui.hbox(8.0, &[tabs, spacer]);
+        ui.set_alignment(toolbar, Pos::CenterLeft);
+        ui.set_min_height(toolbar, 36.0);
+        let discover = crate::screens::discover::build(ui, joiner());
+        ui.set_vgrow(discover, Priority::Always);
+        let page = ui.vbox(14.0, &[toolbar, discover]);
+        ui.add_class(page, "page");
+        app.set_content(ui, page);
+        app.shell().top_bar.set_own_search(ui, true);
+        return;
+    }
     let servers = data::servers(&app.env);
     let favs = favourites();
-    let (search_box, search) = parts::search(ui, "Search servers", |_, _| {});
-    ui.set_pref_width(search_box, 260.0);
-    let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
-    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui));
-    let tabs = parts::segmented(ui, &[("all", "All"), ("favourites", "Favourites")], filter, |ui, id| {
-        show_filter(&crate::app::app(), ui, if id == "favourites" { "favourites" } else { "all" });
+    let (search_box, search) = parts::search(ui, "Search by name or address", |_, _| {});
+    ui.set_pref_width(search_box, 340.0);
+    let clear = widgets::button(ui, "", &["srv-clear"]);
+    let x = icons::icon(ui, "x", 14.0, Rgba::web("#a59ea3"));
+    ui.set_graphic(clear, Some(x));
+    ui.set_shown(clear, false);
+    ui.add(search_box, clear);
+    ui.on_action(clear, move |ui, _| {
+        ui.set_text(search, "");
+        ui.request_focus(search);
     });
+    let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
+    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui, ""));
     let spacer = widgets::hspacer(ui);
     let toolbar = ui.hbox(8.0, &[tabs, spacer, search_box, refresh_all, add]);
     ui.set_alignment(toolbar, Pos::CenterLeft);
 
     let refreshers: Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
+    let searching: Rc<Cell<bool>> = Rc::default();
     let grid = two_columns(ui);
     let order: Order = Rc::default();
     let mut rows = Vec::new();
@@ -94,17 +158,18 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         if filter == "favourites" && !pinned {
             continue;
         }
-        let row = server_row(app, ui, server, &refreshers, pinned);
-        drag_to_reorder(ui, row, server.id.clone().unwrap_or_default(), &order);
+        let row = server_row(app, ui, server, &refreshers, pinned, &searching);
+        drag_to_reorder(ui, row.card, server.id.clone().unwrap_or_default(), &order);
+        ui.add(grid, row.card);
         rows.push((row, format!("{} {}", name_of(server), server.address()).to_lowercase()));
-        ui.add(grid, row);
     }
+    let rows = Rc::new(rows);
     let list = ui.vbox(14.0, &[]);
     if rows.is_empty() {
         let (title, hint) = if filter == "favourites" && !servers.is_empty() {
             ("No favourites yet", "Star a server to pin it here.")
         } else {
-            ("No servers yet", "Add the servers you play on - you'll see who's online and can launch straight into them.")
+            ("No servers yet", "Add the servers you play on.")
         };
         let title = parts::heading(ui, title);
         let hint = parts::mute(ui, hint);
@@ -115,17 +180,54 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     } else {
         ui.add(list, grid);
     }
-    // partner servers and friends' worlds, under your own
-    if filter != "favourites" {
-        let discover = crate::screens::discover::build(ui, joiner(), false);
-        ui.add(list, discover);
-    }
-    ui.listen(search, Prop::Text, move |ui, s| {
-        let q = ui.get_text(s).trim().to_lowercase();
-        for (row, key) in &rows {
-            ui.set_shown(*row, q.is_empty() || key.contains(&q));
-        }
+    // nothing matches: say so, and offer what was typed as a new server
+    let none = parts::heading(ui, "No server matches");
+    let offer = parts::button_icon(ui, "plus", "Add it", parts::Kind::Plain, move |ui| {
+        let typed = ui.get_text(search).trim().to_string();
+        add_server_dialog(ui, &typed);
     });
+    let nothing = ui.vbox(12.0, &[none, offer]);
+    ui.set_alignment(nothing, Pos::Center);
+    ui.set_padding(nothing, 40.0);
+    ui.set_shown(nothing, false);
+    ui.add(list, nothing);
+    {
+        let rows = rows.clone();
+        ui.listen(search, Prop::Text, move |ui, f| {
+            let typed = ui.get_text(f).trim().to_string();
+            let q = typed.to_lowercase();
+            searching.set(!q.is_empty());
+            ui.set_shown(clear, !q.is_empty());
+            let mut first = true;
+            for (row, key) in rows.iter() {
+                let found = q.is_empty() || key.contains(&q);
+                ui.set_shown(row.card, found);
+                (row.arrange)(ui);
+                // what Enter would join
+                ui.toggle_class(row.card, "srv-first", !q.is_empty() && found && first);
+                first &= !found;
+            }
+            let empty = !q.is_empty() && first && !rows.is_empty();
+            ui.set_shown(nothing, empty);
+            ui.set_shown(offer, typed.contains('.') && !typed.contains(char::is_whitespace));
+        });
+    }
+    {
+        let rows = rows.clone();
+        ui.on_key_pressed(search, move |ui, e| match e.key {
+            KeyCode::Escape if !ui.get_text(search).is_empty() => {
+                e.consume();
+                ui.set_text(search, "");
+            }
+            KeyCode::Enter if !ui.get_text(search).trim().is_empty() => {
+                e.consume();
+                if let Some((row, _)) = rows.iter().find(|(r, _)| ui.is_visible(r.card)) {
+                    ui.fire(row.join);
+                }
+            }
+            _ => {}
+        });
+    }
     {
         let refreshers = refreshers.clone();
         ui.on_action(refresh_all, move |ui, _| {
@@ -147,6 +249,10 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
 
 fn show_favourites(app: &Rc<App>, ui: &mut Ui) {
     show_filter(app, ui, "favourites");
+}
+
+fn show_discover(app: &Rc<App>, ui: &mut Ui) {
+    show_filter(app, ui, "discover");
 }
 
 /// The page again, on the tab it was on.
@@ -177,18 +283,41 @@ fn two_columns(ui: &mut Ui) -> NodeId {
 }
 
 /// The rows on screen with their server ids.
-type Order = Rc<RefCell<Vec<(NodeId, String)>>>;
+pub type Order = Rc<RefCell<Vec<(NodeId, String)>>>;
 
-/// Dragging a row onto another one moves the saved server there.
-fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
+/// Rows on their way somewhere: the running glide and where it ends.
+type Glides = Rc<RefCell<HashMap<NodeId, (AnimationId, f64, f64)>>>;
+
+fn glide(ui: &mut Ui, glides: &Glides, node: NodeId, x: f64, y: f64) {
+    let old = glides.borrow().get(&node).copied();
+    if let Some((animation, to_x, to_y)) = old {
+        if (to_x, to_y) == (x, y) {
+            return;
+        }
+        ui.dispose_animation(animation);
+    } else if (ui.translate_x(node), ui.translate_y(node)) == (x, y) {
+        return;
+    }
+    let animation = ui.translate(180.0, node, (None, None), (Some(x), Some(y)));
+    glides.borrow_mut().insert(node, (animation, x, y));
+    ui.play(animation);
+}
+
+/// Any server list (cards, menu rows, quick tiles): the picked one follows the mouse, the others move out of its way,
+/// and the drop saves the new order. The flag says the last press became a drag (buttons must not act on it then).
+pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) -> Rc<Cell<bool>> {
     order.borrow_mut().push((row, id.clone()));
     // Freeze the visible slots on pickup. Moving cards must never change
     // hit testing, especially between columns or while searching.
     let slots = Rc::new(RefCell::new(Vec::new()));
+    let dragged: Rc<Cell<bool>> = Rc::default();
+    let dragging: Rc<Cell<bool>> = Rc::default();
+    let glides: Glides = Rc::default();
     {
-        let (slots, order) = (slots.clone(), order.clone());
+        let (slots, order, dragged) = (slots.clone(), order.clone(), dragged.clone());
         ui.on_mouse_pressed(row, move |ui, e| {
             slots.borrow_mut().clear();
+            dragged.set(false);
             if e.button != MouseButton::Primary {
                 return;
             }
@@ -200,7 +329,6 @@ fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
             }
         });
     }
-    let dragging = Rc::new(std::cell::Cell::new(false));
     let under = {
         let slots = slots.clone();
         move |x: f64, y: f64| {
@@ -210,7 +338,7 @@ fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
         }
     };
     {
-        let (dragging, slots, under) = (dragging.clone(), slots.clone(), under.clone());
+        let (dragging, dragged, slots, under, glides) = (dragging.clone(), dragged.clone(), slots.clone(), under.clone(), glides.clone());
         ui.on_mouse_dragged(row, move |ui, e| {
             if e.still_since_press {
                 return;
@@ -219,9 +347,12 @@ fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
             let Some(from) = slots.iter().position(|s| s.0 == row) else { return };
             let to = under(e.scene_x, e.scene_y).unwrap_or(from);
             if !dragging.replace(true) {
+                dragged.set(true);
                 ui.set_view_order(row, -1.0);
                 ui.add_class(row, "srv-drop");
-                ui.set_opacity(row, 0.88);
+                ui.set_cursor(row, Cursor::Hand);
+                ui.set_scale_x(row, 1.03);
+                ui.set_scale_y(row, 1.03);
             }
             for (i, &(node, b, x, y)) in slots.iter().enumerate() {
                 if node == row {
@@ -232,8 +363,7 @@ fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
                 let dest = if from < i && i <= to { i - 1 }
                     else if to <= i && i < from { i + 1 }
                     else { i };
-                ui.set_translate_x(node, slots[dest].1.x - b.x);
-                ui.set_translate_y(node, slots[dest].1.y - b.y);
+                glide(ui, &glides, node, slots[dest].1.x - b.x, slots[dest].1.y - b.y);
             }
         });
     }
@@ -243,33 +373,57 @@ fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
             return;
         }
         let target = under(e.scene_x, e.scene_y).map(|i| slots.borrow()[i].0);
-        ui.set_opacity(row, 1.0);
         ui.set_view_order(row, 0.0);
         ui.remove_class(row, "srv-drop");
-        for (node, _, _, _) in slots.borrow_mut().drain(..) {
+        ui.set_scale_x(row, 1.0);
+        ui.set_scale_y(row, 1.0);
+        // where everything is right now: after the move each one glides from there into its place
+        let nodes: Vec<NodeId> = slots.borrow_mut().drain(..).map(|s| s.0).collect();
+        let seen: Vec<(NodeId, Bounds)> = nodes.iter().map(|&n| (n, ui.bounds_in_scene(n))).collect();
+        for (_, (animation, _, _)) in glides.borrow_mut().drain() {
+            ui.dispose_animation(animation);
+        }
+        for &node in &nodes {
             ui.set_translate_x(node, 0.0);
             ui.set_translate_y(node, 0.0);
         }
-        let Some(target_node) = target.filter(|n| *n != row) else { return };
-        let mut rows = order.borrow_mut();
-        let Some(src) = rows.iter().position(|r| r.0 == row) else { return };
-        let Some(dst) = rows.iter().position(|r| r.0 == target_node) else { return };
-        let target = &rows[dst].1;
-        let mut servers = store::load_servers(&layout(), velo_core::files::uuid);
-        let at = |list: &[SavedServer], wanted: &str| list.iter().position(|s| s.id.as_deref() == Some(wanted));
-        let (Some(from), Some(to)) = (at(&servers, &id), at(&servers, target)) else { return };
-        let moved = servers.remove(from);
-        servers.insert(to, moved);
-        if let Err(e) = store::save_servers(&layout(), &servers) {
-            velo_system::log::info(format!("Couldn't save the servers: {e}"));
-            return;
+        if let Some(target) = target.filter(|n| *n != row) {
+            move_saved(ui, &order, row, &id, target);
         }
-        let moved = rows.remove(src);
-        rows.insert(dst, moved);
-        if let Some(grid) = ui.parent(row) {
-            ui.insert(grid, dst, row);
+        ui.layout();
+        for (node, was) in seen {
+            let now = ui.bounds_in_scene(node);
+            ui.set_translate_x(node, was.x - now.x);
+            ui.set_translate_y(node, was.y - now.y);
+            glide(ui, &glides, node, 0.0, 0.0);
         }
     });
+    dragged
+}
+
+/// Saves `row` at the place of `target` and moves it there on screen.
+fn move_saved(ui: &mut Ui, order: &Order, row: NodeId, id: &str, target: NodeId) {
+    let mut rows = order.borrow_mut();
+    let Some(src) = rows.iter().position(|r| r.0 == row) else { return };
+    let Some(dst) = rows.iter().position(|r| r.0 == target) else { return };
+    let wanted = &rows[dst].1;
+    let mut servers = store::load_servers(&layout(), velo_core::files::uuid);
+    let at = |list: &[SavedServer], wanted: &str| list.iter().position(|s| s.id.as_deref() == Some(wanted));
+    let (Some(from), Some(to)) = (at(&servers, id), at(&servers, wanted)) else { return };
+    let moved = servers.remove(from);
+    servers.insert(to, moved);
+    if let Err(e) = store::save_servers(&layout(), &servers) {
+        velo_system::log::info(format!("Couldn't save the servers: {e}"));
+        return;
+    }
+    let moved = rows.remove(src);
+    rows.insert(dst, moved);
+    if let Some(parent) = ui.parent(row) {
+        // (other things may sit around the rows: place it where the target is)
+        if let Some(index) = ui.index_of(parent, target) {
+            ui.insert(parent, index, row);
+        }
+    }
 }
 
 fn favicon(ui: &mut Ui, size: f64) -> (NodeId, NodeId) {
@@ -281,7 +435,7 @@ fn favicon(ui: &mut Ui, size: f64) -> (NodeId, NodeId) {
     ui.add_class(holder, "server-icon");
     ui.set_min_size(holder, size, size);
     ui.set_max_size(holder, size, size);
-    widgets::round_clip(ui, holder, size, size, size * 0.24);
+    widgets::round_clip(ui, holder, size, size, 20.0);
     (icon, holder)
 }
 
@@ -310,33 +464,39 @@ fn stats_box(ui: &mut Ui) -> (NodeId, NodeId, NodeId, NodeId) {
     (boxed, players, ping, bars)
 }
 
-fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>, pinned: bool) -> NodeId {
-    // icon (play on hover) | name, address and MOTD | favourite, more | players and ping
-    let (icon, icon_holder) = favicon(ui, 60.0);
+/// A card on the page: the node, the Join button and the layout of its text (changes while searching).
+struct Row {
+    card: NodeId,
+    join: NodeId,
+    arrange: Rc<dyn Fn(&mut Ui)>,
+}
+
+fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>, pinned: bool, searching: &Rc<Cell<bool>>) -> Row {
+    // icon | name and MOTD (name over address when there is none, or while searching) | star, join | players and ping
+    let (icon, lead) = favicon(ui, 60.0);
     let instances = data::instances(&app.env);
     let chosen: Option<Instance> = instances.iter().find(|i| i.id.is_some() && i.id == server.instance_id).cloned();
 
     let connect = widgets::button(ui, "", &["srv-play"]);
-    let glyph = icons::icon(ui, "play", 20.0, Rgba::WHITE);
+    let glyph = icons::icon(ui, "play", 16.0, Rgba::WHITE);
     ui.set_graphic(connect, Some(glyph));
-    ui.set_min_size(connect, 60.0, 60.0);
-    ui.set_max_size(connect, 60.0, 60.0);
+    ui.set_min_size(connect, 34.0, 34.0);
+    ui.set_max_size(connect, 34.0, 34.0);
     let tip = match &chosen {
         None => "Choose which profile to launch with first.".to_string(),
         Some(_) if app.session().is_none() => "Sign in with your Microsoft account first.".to_string(),
         Some(i) => format!("Launch {} straight into {}", data::name_of(i), name_of(server)),
     };
     ui.install_tooltip(connect, Tooltip::new(&tip));
-    let lead = ui.stack(&[icon_holder, connect]);
-    ui.set_min_size(lead, 60.0, 60.0);
-    ui.set_max_size(lead, 60.0, 60.0);
 
     let name = widgets::label(ui, &name_of(server), &["server-name"]);
     ui.set_min_width(name, 0.0);
     let address = widgets::label(ui, &server.address(), &["server-version"]);
     ui.set_min_width(address, 0.0);
     let title_row = ui.hbox(9.0, &[name, address]);
-    ui.set_alignment(title_row, Pos::CenterLeft);
+    ui.set_alignment(title_row, Pos::BaselineLeft);
+    let under = widgets::label(ui, &server.address(), &["srv-address"]);
+    ui.set_min_width(under, 0.0);
     let pinging = pinging_text(ui);
     let motd_flow = ui.text_flow(&[pinging]);
     ui.add_class(motd_flow, "server-motd");
@@ -344,11 +504,30 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     ui.set_min_height(motd_flow, 34.0);
     ui.set_max_height(motd_flow, 34.0);
     ui.set_line_spacing(motd_flow, 1.0);
-    let info = ui.vbox(5.0, &[title_row, motd_flow]);
+    let info = ui.vbox(5.0, &[title_row, under, motd_flow]);
+    ui.set_alignment(info, Pos::CenterLeft);
+    ui.set_min_height(info, 60.0);
     ui.set_hgrow(info, Priority::Always);
     ui.set_min_width(info, 0.0);
     ui.set_pref_width(info, 0.0);
     widgets::follow_clip(ui, info, 0.0);
+
+    // what the ping found: "motd", or "" (nothing to show under the name but the address)
+    let answer = ui.label("");
+    let arrange: Rc<dyn Fn(&mut Ui)> = {
+        let searching = searching.clone();
+        Rc::new(move |ui| {
+            let motd = ui.get_text(answer) == "motd" && !searching.get();
+            ui.set_shown(address, motd);
+            ui.set_shown(under, !motd);
+            ui.set_shown(motd_flow, motd);
+        })
+    };
+    arrange(ui);
+    {
+        let arrange = arrange.clone();
+        ui.listen(answer, Prop::Text, move |ui, _| arrange(ui));
+    }
 
     let (stats, players, ping, bars) = stats_box(ui);
     let version = ui.label("");
@@ -369,7 +548,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
 
     let ping_again: Rc<dyn Fn(&mut Ui)> = {
         let server = server.clone();
-        let row = PingRow { motd: motd_flow, players, ping, bars, version, icon };
+        let row = PingRow { motd: motd_flow, players, ping, bars, version, icon, answer: Some((answer, stats)) };
         Rc::new(move |ui| {
             if !ui.exists(row.motd) {
                 return;
@@ -380,6 +559,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
         })
     };
     refreshers.borrow_mut().push(ping_again.clone());
+
 
     let more = parts::icon_button(ui, "chevron-right", "Server options", |_, _| {});
     let star = parts::icon_button(ui, "star", if pinned { "Unpin" } else { "Pin to Favourites" }, |_, _| {});
@@ -412,10 +592,10 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
             crate::launch::launch(&app, ui, instance, Some(server.address()), crate::launch::Widgets { trigger: connect, progress, status });
         });
     }
-    let actions = ui.hbox(0.0, &[star, more]);
+    let actions = ui.hbox(4.0, &[connect, star, more]);
     ui.set_alignment(actions, Pos::CenterRight);
     ui.set_min_width(actions, USE_PREF_SIZE);
-    let row = ui.hbox(14.0, &[lead, info, actions, stats]);
+    let row = ui.hbox(12.0, &[lead, info, actions, stats]);
     ui.set_alignment(row, Pos::CenterLeft);
     let card = ui.vbox(8.0, &[row, progress, status]);
     ui.add_classes(card, &["srv-row", "server-glass"]);
@@ -432,7 +612,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
         }
     });
     ping_again(ui);
-    card
+    Row { card, join: connect, arrange }
 }
 
 /// Everything you can do with one server, as a list.
@@ -526,6 +706,8 @@ struct PingRow {
     bars: NodeId,
     version: NodeId,
     icon: NodeId,
+    /// A list card: (its flag for [`server_row`]'s layout, the box that explains a failed ping).
+    answer: Option<(NodeId, NodeId)>,
 }
 
 fn pinging_text(ui: &mut Ui) -> NodeId {
@@ -581,7 +763,10 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
                 let has = !motd::plain_text(&p.motd).trim().is_empty();
                 let texts = if has { motd_texts(ui, &p.motd) } else { Vec::new() };
                 ui.rebuild(row.motd, &texts);
-                ui.set_shown(row.motd, has);
+                match row.answer {
+                    Some((flag, _)) => ui.set_text(flag, if has { "motd" } else { "" }),
+                    None => ui.set_shown(row.motd, has),
+                }
                 // the " / max" graphic first: the box sizes itself on the text change (Java also on the graphic's)
                 let max = widgets::label(ui, &format!(" / {}", crate::screens::discover::grouped(i64::from(p.max_players))), &["server-stat-max"]);
                 ui.set_graphic(row.players, Some(max));
@@ -609,6 +794,10 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
                 ui.set_shape_fill(offline, Some(Paint::Color(Rgba::web("#a59ea3"))));
                 ui.set_style(offline, "-fx-font-family: 'Geist'; -fx-font-size: 13px;");
                 ui.rebuild(row.motd, &[offline]);
+                if let Some((flag, stats)) = row.answer {
+                    ui.set_text(flag, "");
+                    ui.install_tooltip(stats, Tooltip::new(why));
+                }
                 ui.set_text(row.players, "Offline");
                 ui.set_graphic(row.players, None);
                 ui.add_class(row.players, "server-dim");
@@ -747,7 +936,7 @@ fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
     ui.set_alignment(row, Pos::CenterLeft);
     let card = ui.vbox(0.0, &[row]);
     ui.add_class(card, "server-card");
-    let preview_row = PingRow { motd: motd_flow, players, ping, bars, version, icon };
+    let preview_row = PingRow { motd: motd_flow, players, ping, bars, version, icon, answer: None };
 
     // host[:port] as typed (the port box wins when the host has none)
     let address = move |ui: &mut Ui| -> Option<(String, u16)> {

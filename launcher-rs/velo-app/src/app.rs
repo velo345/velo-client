@@ -1650,6 +1650,7 @@ pub fn begin(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) {
     };
     app_update::started(&app.updater);
     screens::instance::install::init(ui);
+    screens::servers::seed_partners(screens::servers::BUILT_IN_PARTNERS);
     if crate::dev() {
         crate::shell::tester_logging::install(ui, app.shell().win);
     }

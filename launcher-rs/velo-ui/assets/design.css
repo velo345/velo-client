@@ -137,3 +137,24 @@
 .home-shade { -fx-background-color: linear-gradient(to top right, rgba(10,10,12,0.70) 0%, rgba(10,10,12,0.34) 32%, rgba(10,10,12,0) 62%); }
 
 .v-page.server-page { -fx-background-color: rgba(15,18,24,0.44); -fx-border-color: rgba(255,255,255,0.20); }
+
+/* Round 3: no coloured ring stays on a button or tab after a click; keyboard focus gets a quiet one. */
+.button:focused, .toggle-button:focused { -fx-border-color: transparent; }
+.button:focused:focus-visible { -fx-border-color: -v-line2; }
+/* The slim chat line: one quiet pill with the send arrow inside. */
+.fr-compose { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 17; -fx-padding: 0 3 0 14; -fx-min-height: 34; -fx-pref-height: 34; -fx-max-height: 34; }
+.fr-compose .text-field, .fr-compose .text-field:hover, .fr-compose .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; -fx-font-size: 13px; -fx-effect: null; }
+.fr-send, .fr-send:focused { -fx-background-radius: 14; -fx-min-width: 28; -fx-pref-width: 28; -fx-max-width: 28; -fx-min-height: 28; -fx-pref-height: 28; -fx-max-height: 28; -fx-padding: 0; }
+.py-block { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-padding: 10 12 10 12; }
+
+/* ---- frosted panels over the 3D place (paint.rs draws the blurred place under them) ---- */
+.v-page, .v-page.server-page, .v-float, .v-locker .locker-items.v-float, .v-dock, .v-slots, .home-card, .v-bar-plate, .v-profile-chip, .v-mods-tile {
+    -fx-background-color: rgba(18,19,20,0.58); -fx-border-color: rgba(255,255,255,0.10);
+}
+.v-page .card, .v-page .card-2, .v-page .server-card, .v-page .partner-card, .v-page .aside-card, .v-page .settings-card,
+.v-page .friend-group, .v-page .news-card, .v-page .search-card, .v-page .store-cat, .v-page .mod-table, .v-page .glass-on {
+    -fx-background-color: rgba(255,255,255,0.055);
+}
+.v-page .settings-card { -fx-background-color: transparent; }
+.popover { -fx-background-color: rgba(24,25,28,0.88); }
+.toast { -fx-background-color: rgba(24,25,28,0.86); }

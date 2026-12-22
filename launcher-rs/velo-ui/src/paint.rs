@@ -688,6 +688,8 @@ impl Ui {
         let n = self.n(id);
         let style = n.style.clone();
         let (w, h) = (n.width, n.height);
+        self.paint_place_frost(canvas, id);
+        let n = self.n(id);
         match &n.kind {
             Kind::Group => {}
             Kind::Shape(g) => {
@@ -853,9 +855,38 @@ impl Ui {
         }
     }
 
+    /// The panels that float over the 3D place look through it, blurred; their own (translucent) background is painted
+    /// on top. Panels inside one of these keep a plain tint: a second look through would undo the first one's.
+    fn paint_place_frost(&mut self, canvas: &Canvas, id: NodeId) {
+        const FROSTED: &[&str] = &["v-page", "v-float", "v-brand-chip", "v-bar-right", "v-bar-plate", "v-dock", "v-slots", "v-profile-chip", "v-mods-tile", "popover", "name-tag", "toast", "home-card"];
+        let Some((image, place)) = self.frost_source.clone() else { return };
+        if !self.n(id).classes.iter().any(|c| FROSTED.contains(&c.as_str())) || !self.exists(place) {
+            return;
+        }
+        let (w, h) = (self.width(id), self.height(id));
+        let (pw, ph) = (self.width(place), self.height(place));
+        if w <= 0.0 || h <= 0.0 || pw <= 0.0 || ph <= 0.0 {
+            return;
+        }
+        let (scene, behind) = (self.bounds_in_scene(id), self.bounds_in_scene(place));
+        let (kx, ky) = (image.width() as f64 / pw, image.height() as f64 / ph);
+        let source = Rect::from_xywh(((scene.x - behind.x) * kx) as f32, ((scene.y - behind.y) * ky) as f32, (scene.w * kx) as f32, (scene.h * ky) as f32);
+        let r = self.corner_radius(id) as f32;
+        let dst = Rect::from_wh(w as f32, h as f32);
+        canvas.save();
+        canvas.clip_rrect(RRect::new_rect_xy(dst, r, r), ClipOp::Intersect, true);
+        let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+        canvas.draw_image_rect_with_sampling_options(&image, Some((&source, skia_safe::canvas::SrcRectConstraint::Fast)), dst, sampling, &SkPaint::default());
+        canvas.restore();
+    }
+
     /// The backdrop's frosted picture where this panel is, clipped to the panel's rounded shape.
     fn paint_frost(&mut self, canvas: &Canvas, id: NodeId, frost: &crate::glass::glass::FrostData) {
         let (w, h) = (self.width(id), self.height(id));
+        // over the 3D place the panel around it is already frosted
+        if self.frost_source.is_some() {
+            return;
+        }
         let Some(backdrop) = self.backdrop.node.filter(|b| self.exists(*b)) else { return };
         let Some(image) = self.backdrop.frosted.clone() else { return };
         if w <= 0.0 || h <= 0.0 {

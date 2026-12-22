@@ -4,12 +4,17 @@
 .srv-row { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-border-width: 1.5; -fx-border-radius: 12; -fx-border-color: transparent; -fx-padding: 8 16 8 8; }
 .srv-row:hover { -fx-background-color: rgba(255,255,255,0.09); }
 .srv-row.srv-drop { -fx-border-color: rgba(255,255,255,0.75); }
-.srv-play { -fx-background-color: rgba(10,10,12,0.60); -fx-background-radius: 14; -fx-padding: 0; -fx-opacity: 0; -fx-cursor: hand; }
-.srv-play:hover, .srv-play:focused, .srv-row:hover .srv-play { -fx-opacity: 1; }
+.srv-play { -fx-background-color: -v-red; -fx-background-radius: 8; -fx-border-color: transparent; -fx-padding: 0; -fx-opacity: 0; -fx-cursor: hand; }
+.srv-play:hover { -fx-background-color: -v-red-hover; }
+.srv-play:hover, .srv-play:focused, .srv-row:hover .srv-play, .srv-first .srv-play { -fx-opacity: 1; }
 .srv-tool { -fx-opacity: 0; }
 .srv-tool:focused, .srv-row:hover .srv-tool { -fx-opacity: 1; }
 .srv-row .server-name { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 16px; }
 .srv-ping { -fx-font-family: "Onest"; -fx-font-size: 12.5px; }
+.srv-address { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
+.srv-clear { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; -fx-min-width: 22; -fx-pref-width: 22; -fx-min-height: 22; -fx-pref-height: 22; -fx-cursor: hand; }
+.srv-clear:hover { -fx-background-color: -v-s3; -fx-background-radius: 6; }
+.popover-row.srv-drop { -fx-background-color: -v-s3; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 14, 0, 0, 5); }
 
 /* store */
 .shop-rail-scroll { -fx-background-color: transparent; -fx-background: transparent; }
@@ -36,3 +41,19 @@
 .v-locker .v-cell-ft, .v-locker .v-cell-ft-on, .v-locker .locker-cell:hover .v-cell-ft { -fx-background-color: transparent; }
 .v-locker .v-cell-ft-on .v-cell-name-on, .v-locker .v-cell-ft-on .locker-worn { -fx-text-fill: -v-text; }
 .v-locker .v-cell-ft-on .locker-worn { -fx-text-fill: -v-mute; }
+
+.srv-row.server-glass.srv-first { -fx-border-color: rgba(255,255,255,0.75); }
+
+/* discover: partner cards */
+.disc-shade { -fx-background-color: linear-gradient(to top, rgba(8,7,9,0.94) 0%, rgba(8,7,9,0.62) 22%, rgba(8,7,9,0) 48%); -fx-background-radius: 16; -fx-border-color: rgba(255,255,255,0.16); -fx-border-width: 1; -fx-border-radius: 16; }
+.disc-name { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 42px; -fx-text-fill: white; }
+.disc-live { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: white; }
+.disc-dim { -fx-font-family: "Onest"; -fx-font-size: 14px; -fx-text-fill: #b9b3b7; }
+.disc-chip { -fx-background-color: rgba(14,12,15,0.72); -fx-background-radius: 8; -fx-padding: 0 12 0 12; -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: #f5f3ee; -fx-graphic-text-gap: 8; }
+.disc-copy { -fx-background-color: rgba(14,12,15,0.78); -fx-background-radius: 10; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 10; -fx-padding: 0 16 0 16; -fx-min-height: 50; -fx-pref-height: 50; -fx-max-height: 50; -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: #f5f3ee; -fx-graphic-text-gap: 9; -fx-cursor: hand; }
+.disc-copy:hover { -fx-background-color: rgba(34,30,36,0.9); }
+.disc-join { -fx-background-color: -v-red; -fx-background-radius: 10; -fx-border-color: transparent; -fx-padding: 0 40 0 36; -fx-min-height: 50; -fx-pref-height: 50; -fx-max-height: 50; -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 19px; -fx-text-fill: white; -fx-graphic-text-gap: 10; -fx-cursor: hand; }
+.disc-join:hover { -fx-background-color: -v-red-hover; }
+.disc-thumb { -fx-border-color: rgba(255,255,255,0.22); -fx-border-width: 2; -fx-border-radius: 9; -fx-padding: 2; }
+.disc-thumb:hover { -fx-border-color: rgba(255,255,255,0.6); }
+.disc-thumb-on, .disc-thumb-on:hover { -fx-border-color: white; }

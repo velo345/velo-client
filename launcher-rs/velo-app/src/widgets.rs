@@ -279,15 +279,25 @@ pub fn head(ui: &mut Ui, uuid: &str, name: &str, size: f64) -> NodeId {
     ui.set_style(holder, &format!("-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: {};", size / 5.0));
     ui.add(holder, initial);
     if !uuid.is_empty() {
+        // a head seen before is there from the first frame: rebuilding a list never flashes the letter
+        let key = uuid.to_string();
+        let seen = SKINS.with(|c| c.borrow().get(&key).cloned());
+        if let Some(face) = seen.as_ref().and_then(|png| head_view(ui, png, size)) {
+            ui.set_style(holder, "");
+            ui.rebuild(holder, &[face]);
+        }
         let promise = app().net.heads.skin(uuid);
         background(
             ui,
             move || promise.wait(),
             move |ui, skin| {
-                if !ui.exists(holder) {
+                let Some(png) = skin else { return };
+                let png: std::rc::Rc<[u8]> = png.to_vec().into();
+                let old = SKINS.with(|c| c.borrow_mut().insert(key, png.clone()));
+                if !ui.exists(holder) || old.is_some_and(|old| old == png && seen.is_some()) {
                     return;
                 }
-                if let Some(face) = skin.and_then(|png| head_view(ui, &png, size)) {
+                if let Some(face) = head_view(ui, &png, size) {
                     ui.set_style(holder, "");
                     ui.rebuild(holder, &[face]);
                 }
@@ -295,6 +305,10 @@ pub fn head(ui: &mut Ui, uuid: &str, name: &str, size: f64) -> NodeId {
         );
     }
     holder
+}
+
+thread_local! {
+    static SKINS: std::cell::RefCell<std::collections::HashMap<String, std::rc::Rc<[u8]>>> = std::cell::RefCell::default();
 }
 
 /// `PlayerHeadView.build(skinPng, size)`.

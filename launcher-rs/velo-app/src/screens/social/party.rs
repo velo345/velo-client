@@ -3,6 +3,8 @@
 
 use crate::app::app;
 use crate::screens::kit;
+use crate::screens::parts::{self, Item, Kind};
+use crate::shell::popover::Side;
 use crate::{data, widgets};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
@@ -17,31 +19,39 @@ use velo_ui::prelude::*;
 struct View {
     root: NodeId,
     feedback: NodeId,
-    /// The width arranger of the current columns.
-    arrange: RefCell<Option<Rc<dyn Fn(&mut Ui)>>>,
     /// Voice rings of the shown members (uuid without dashes -> ring, colour), lit while they speak.
     rings: RefCell<HashMap<String, (NodeId, String)>>,
     /// Who speaks right now, from `GET /v1/voice/party` (uuids without dashes).
     speaking: RefCell<HashSet<String>>,
     /// Your own voice line ("In voice - 2 others - 38 ms"), kept across rebuilds and refreshed by the voice poll.
     voice_status: NodeId,
+    /// The party as it is drawn: a heartbeat that changes nothing rebuilds nothing.
+    shown: RefCell<String>,
+    /// The "Invite" button of the current content, where the friends list drops down.
+    invite: Cell<Option<NodeId>>,
 }
 
 type Handle = Rc<View>;
 
 pub fn build(ui: &mut Ui) -> NodeId {
-    let root = ui.vbox(14.0, &[]);
+    let root = ui.vbox(12.0, &[]);
     let feedback = widgets::label(ui, "", &["settings-row-hint"]);
     ui.set_wrap_text(feedback, true);
+    ui.set_shown(feedback, false);
+    ui.listen(feedback, Prop::Text, |ui, f| {
+        let any = !ui.get_text(f).is_empty();
+        ui.set_shown(f, any);
+    });
     let voice_status = widgets::label(ui, &voice_status_text(), &["settings-row-hint"]);
     ui.set_wrap_text(voice_status, true);
     let view: Handle = Rc::new(View {
         root,
         feedback,
         voice_status,
-        arrange: RefCell::new(None),
         rings: RefCell::new(HashMap::new()),
         speaking: RefCell::new(HashSet::new()),
+        shown: RefCell::default(),
+        invite: Cell::new(None),
     });
     ui.set_data(root, view.clone());
     let handle = std::sync::Mutex::new(ui.handle());
@@ -64,15 +74,58 @@ pub fn build(ui: &mut Ui) -> NodeId {
             alive.store(false, Ordering::Relaxed);
         }
     });
-    let v = view.clone();
-    ui.listen(root, Prop::Width, move |ui, _| {
-        let arrange = v.arrange.borrow().clone();
-        if let Some(arrange) = arrange {
-            arrange(ui);
-        }
-    });
     rebuild(ui, &view);
     root
+}
+
+/// Drops the friends list from the sheet's Invite button, so inviting is one click from anywhere.
+pub fn invite_now(ui: &mut Ui, party: NodeId) {
+    widgets::later(ui, 260.0, move |ui| {
+        let Some(view) = ui.data::<Handle>(party) else { return };
+        if let Some(button) = view.invite.get().filter(|b| ui.exists(*b)) {
+            invite_menu(ui, button);
+        }
+    });
+}
+
+/// The friends who can be invited, under `anchor`; one click invites (and starts the party first).
+pub fn invite_menu(ui: &mut Ui, anchor: NodeId) {
+    let social = app().net.social.clone();
+    let Some(state) = social.snapshot() else { return };
+    let taken: HashSet<String> = social
+        .party()
+        .map(|p| ["members", "invited"].iter().flat_map(|k| array(&p, k)).map(|m| str_of(&m, "uuid")).collect())
+        .unwrap_or_default();
+    let mut friends: Vec<&Friend> = state.friends.iter().filter(|f| !taken.contains(&f.uuid)).collect();
+    friends.sort_by_key(|f| (!f.online, f.username.to_lowercase()));
+    let mut items: Vec<Item> = friends
+        .into_iter()
+        .take(12)
+        .map(|f| {
+            let (uuid, name, social) = (f.uuid.clone(), f.username.clone(), social.clone());
+            let lead = widgets::head(ui, &f.uuid, &f.username, 20.0);
+            let item = Item::new(&f.username).lead(lead).on(move |ui| {
+                let (uuid, social, name) = (uuid.clone(), social.clone(), name.clone());
+                widgets::background(
+                    ui,
+                    move || {
+                        if social.party().is_none() {
+                            if let Some(error) = social.party_create() {
+                                return Some(error);
+                            }
+                        }
+                        social.party_invite(&uuid)
+                    },
+                    move |ui, error| parts::toast(ui, &error.unwrap_or_else(|| format!("Invited {name}"))),
+                );
+            });
+            if f.online { item } else { item.note("offline") }
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(Item::new(if state.friends.is_empty() { "Add a friend first" } else { "Everyone is in already" }));
+    }
+    parts::menu(ui, anchor, Side::BelowRight, items);
 }
 
 fn str_of(v: &Value, key: &str) -> String {
@@ -93,125 +146,84 @@ fn rebuild(ui: &mut Ui, view: &Handle) {
     }
     let social = app().net.social.clone();
     let party = social.party();
-    *view.arrange.borrow_mut() = None;
+    let invites = social.party_invites();
+    let offline = social.session_token().is_none() && !social.is_demo();
+    let now = format!("{offline}|{party:?}|{invites:?}");
+    if view.shown.replace(now.clone()) == now {
+        return;
+    }
     view.rings.borrow_mut().clear();
-    // one header row: the title on the left, Leave on the same line at the right
-    let top = ui.hbox(10.0, &[]);
-    ui.set_alignment(top, Pos::CenterLeft);
-    if let Some(p) = &party {
-        let count = array(p, "members").len();
-        let title = widgets::label(ui, &format!("Members \u{b7} {count}/8"), &["v-h3"]);
-        ui.set_min_width(title, 0.0);
-        let spacer = widgets::hspacer(ui);
-        let leave = widgets::button(ui, "Leave party", &["v-btn", "v-btn-small", "v-danger"]);
-        ui.set_min_width(leave, USE_PREF_SIZE);
-        let glyph = icons::icon_width(ui, "logout", 12.0, Rgba::web("#FF8A8F"), 2.2);
-        ui.set_graphic(leave, Some(glyph));
-        let v = view.clone();
-        ui.on_action(leave, move |ui, _| act(ui, &v, |s| s.party_leave(), "You left the party".into()));
-        ui.add_all(top, &[title, spacer, leave]);
-    } else {
-        ui.set_shown(top, false);
-        ui.set_managed(top, false);
-    }
-
-    let content = ui.vbox(14.0, &[]);
-    for invite in social.party_invites() {
-        let card = invite_card(ui, view, &invite);
-        ui.add(content, card);
-    }
-    if social.session_token().is_none() && !social.is_demo() {
-        let h = hint(ui, &format!("Sign in and connect to the Velo server to use parties. {}", social.status()));
-        ui.add(content, h);
+    view.invite.set(None);
+    let mut kids: Vec<NodeId> = invites.iter().map(|i| invite_card(ui, view, i)).collect();
+    if offline {
+        kids.push(hint(ui, &format!("Sign in and connect to the Velo server to use parties. {}", social.status())));
     } else if let Some(party) = &party {
-        // side by side when there's room; in a narrow panel the chat goes under the members with the full width
-        let members = members_column(ui, view, party);
-        let chat = chat_column(ui, view, party);
-        let columns = ui.stack(&[]);
-        let narrow_now = Rc::new(Cell::new(false));
-        let root = view.root;
-        let arrange: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
-            if !ui.exists(columns) {
-                return;
-            }
-            let width = ui.width(root);
-            let narrow = width > 0.0 && width < 760.0;
-            if narrow == narrow_now.get() && !ui.children(columns).is_empty() {
-                return;
-            }
-            narrow_now.set(narrow);
-            for node in [members, chat] {
-                if let Some(parent) = ui.parent(node) {
-                    ui.remove(parent, node);
-                }
-            }
-            let boxed = if narrow {
-                ui.set_min_width(members, 0.0);
-                ui.set_pref_width(members, USE_COMPUTED_SIZE);
-                ui.set_max_height(members, 300.0);
-                let stack = ui.vbox(12.0, &[members, chat]);
-                ui.set_vgrow(chat, Priority::Always);
-                stack
-            } else {
-                ui.set_min_width(members, 320.0);
-                ui.set_pref_width(members, 360.0);
-                ui.set_max_height(members, MAX);
-                let row = ui.hbox(16.0, &[members, chat]);
-                ui.set_hgrow(chat, Priority::Always);
-                row
-            };
-            ui.rebuild(columns, &[boxed]);
-        });
-        arrange(ui);
-        *view.arrange.borrow_mut() = Some(arrange);
-        ui.set_vgrow(columns, Priority::Always);
-        ui.add(content, columns);
-        ui.set_vgrow(content, Priority::Always);
+        kids.push(top_row(ui, view, party));
+        kids.push(members(ui, view, party));
+        kids.push(voice_card(ui, view));
+        kids.push(chat(ui, view, party));
+        kids.push(leader_tools(ui, view, party, social.is_party_leader()));
     } else {
-        let empty = empty_state(ui, view);
-        ui.add(content, empty);
+        kids.push(empty_state(ui, view));
     }
     // the feedback line lives across rebuilds
     if let Some(parent) = ui.parent(view.feedback) {
         ui.remove(parent, view.feedback);
     }
-    ui.add(content, view.feedback);
-    ui.set_vgrow(content, Priority::Always);
-    ui.rebuild(view.root, &[top, content]);
+    kids.push(view.feedback);
+    ui.rebuild(view.root, &kids);
+}
+
+fn invite_button(ui: &mut Ui, view: &Handle, text: &str) -> NodeId {
+    let button = parts::button_icon(ui, "plus", text, Kind::White, |_| {});
+    ui.set_min_width(button, USE_PREF_SIZE);
+    ui.on_action(button, move |ui, _| invite_menu(ui, button));
+    view.invite.set(Some(button));
+    button
+}
+
+/// Who is in, with Invite and Leave on the same line.
+fn top_row(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
+    let count = array(party, "members").len();
+    let title = widgets::label(ui, &format!("{count} of 8 players"), &["v-h3"]);
+    ui.set_min_width(title, 0.0);
+    let spacer = widgets::hspacer(ui);
+    let leave = widgets::button(ui, "Leave party", &["v-btn", "v-danger"]);
+    ui.set_min_width(leave, USE_PREF_SIZE);
+    let v = view.clone();
+    ui.on_action(leave, move |ui, _| act(ui, &v, |s| s.party_leave(), "You left the party".into()));
+    let invite = invite_button(ui, view, "Invite");
+    let row = ui.hbox(8.0, &[title, spacer, leave, invite]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    row
 }
 
 fn empty_state(ui: &mut Ui, view: &Handle) -> NodeId {
-    let card = ui.vbox(10.0, &[]);
-    ui.add_class(card, "pg-party");
-    let heading = widgets::label(ui, "Play together", &["v-h3"]);
-    let text = widgets::label(
-        ui,
-        "Choose a friend to invite or start a party on your own.",
-        &["settings-row-hint"],
-    );
+    let text = widgets::label(ui, "Invite a friend and the party starts by itself.", &["settings-row-hint"]);
     ui.set_wrap_text(text, true);
-    let start = widgets::button(ui, "Start a party", &["v-btn", "v-btn-small", "v-primary"]);
+    let invite = invite_button(ui, view, "Invite a friend");
+    let start = widgets::button(ui, "Start alone", &["v-btn", "v-ghost"]);
     let v = view.clone();
-    ui.on_action(start, move |ui, _| act(ui, &v, |s| s.party_create(), "Party started - invite your friends".into()));
-    let invites = invite_row(ui, view);
-    ui.add_all(card, &[heading, text, invites, start]);
-    card
+    ui.on_action(start, move |ui, _| act(ui, &v, |s| s.party_create(), "Party started".into()));
+    let buttons = ui.hbox(8.0, &[invite, start]);
+    ui.vbox(12.0, &[text, buttons])
 }
 
 fn invite_card(ui: &mut Ui, view: &Handle, invite: &Value) -> NodeId {
     let from = str_of(invite, "fromName");
-    let title = ui.label(&format!("{from} invited you to a party"));
-    ui.set_style(title, "-fx-font-size: 15px; -fx-font-weight: bold;");
+    let title = widgets::label(ui, &format!("{from} invited you"), &["v-strong"]);
     let members = num(invite, "members");
     let sub = widgets::label(
         ui,
         &format!("{}'s party \u{b7} {members}{}", str_of(invite, "leaderName"), if members == 1 { " player" } else { " players" }),
         &["settings-row-hint"],
     );
-    let text = ui.vbox(3.0, &[title, sub]);
-    let join = widgets::button(ui, "Join party", &["v-btn", "v-btn-small", "v-primary"]);
-    let decline = widgets::button(ui, "Decline", &["glass-button"]);
+    let text = ui.vbox(2.0, &[title, sub]);
+    ui.set_min_width(text, 0.0);
+    let join = widgets::button(ui, "Join", &["v-btn", "v-btn-small", "v-primary"]);
+    let decline = widgets::button(ui, "Decline", &["v-btn", "v-btn-small"]);
     for (button, yes) in [(join, true), (decline, false)] {
+        ui.set_min_width(button, USE_PREF_SIZE);
         let (v, party) = (view.clone(), str_of(invite, "party"));
         ui.on_action(button, move |ui, _| {
             let party = party.clone();
@@ -220,124 +232,25 @@ fn invite_card(ui: &mut Ui, view: &Handle, invite: &Value) -> NodeId {
         });
     }
     let spacer = widgets::hspacer(ui);
-    let head = widgets::head(ui, &str_of(invite, "from"), &from, 44.0);
-    let row = ui.hbox(14.0, &[head, text, spacer, decline, join]);
+    let head = widgets::head(ui, &str_of(invite, "from"), &from, 34.0);
+    let row = ui.hbox(10.0, &[head, text, spacer, decline, join]);
     ui.set_alignment(row, Pos::CenterLeft);
-    ui.set_padding(row, 14.0);
-    ui.set_style(
-        row,
-        "-fx-background-color: linear-gradient(to right, rgba(120,140,255,0.22), rgba(120,140,255,0.06)); -fx-background-radius: 14; -fx-border-color: rgba(140,160,255,0.45); -fx-border-radius: 14;",
-    );
+    ui.add_class(row, "py-block");
     row
 }
 
-/// Online friends first, as clickable heads - one click invites.
-fn invite_row(ui: &mut Ui, view: &Handle) -> NodeId {
-    let label = widgets::label(ui, "Invite friends", &["settings-row-hint"]);
-    let mut chips = Vec::new();
-    let social = app().net.social.clone();
-    let state = social.snapshot();
-    let mut taken = std::collections::HashSet::new();
-    if let Some(party) = social.party() {
-        for key in ["members", "invited"] {
-            for e in array(&party, key) {
-                taken.insert(str_of(&e, "uuid"));
-            }
-        }
-    }
-    if let Some(state) = &state {
-        let mut friends: Vec<&Friend> = state.friends.iter().filter(|f| !taken.contains(&f.uuid)).collect();
-        friends.sort_by_key(|f| (!f.online, f.username.to_lowercase()));
-        for friend in friends.into_iter().take(24) {
-            chips.push(invite_chip(ui, view, friend));
-        }
-    }
-    if chips.is_empty() {
-        let none = state.as_ref().is_none_or(|s| s.friends.is_empty());
-        ui.set_text(label, if none { "Add friends on the Friends tab to invite them" } else { "Everyone's already invited" });
-    }
-    let grid = ui.vbox(8.0, &[]);
-    for row in chips.chunks(INVITE_COLUMNS) {
-        let line = ui.hbox(8.0, row);
-        ui.set_alignment(line, Pos::TopLeft);
-        ui.set_min_height(line, USE_PREF_SIZE);
-        ui.add(grid, line);
-    }
-    ui.vbox(8.0, &[label, grid])
-}
-
-/// Invite chips per row: four fit the narrowest members column (300 px).
-const INVITE_COLUMNS: usize = 4;
-const CHIP_W: f64 = 68.0;
-
-
-fn invite_chip(ui: &mut Ui, view: &Handle, friend: &Friend) -> NodeId {
-    let face = widgets::head(ui, &friend.uuid, &friend.username, 34.0);
-    let head = ui.stack(&[face]);
-    let name = ui.label(&friend.username);
-    // a real colour: without one the label fell back to JavaFX's dark default
-    let color = if friend.online { "#f2eeee" } else { "#b9b3b6" };
-    ui.set_style(name, &format!("-fx-font-size: 11px; -fx-text-fill: {color};"));
-    // the chip's full width, ellipsized past it (the tooltip names them in full)
-    ui.set_max_width(name, CHIP_W - 8.0);
-    ui.set_text_overrun(name, Overrun::Ellipsis);
-    let chip = ui.vbox(4.0, &[head, name]);
-    ui.set_alignment(chip, Pos::TopCenter);
-    ui.set_padding(chip, (6.0, 4.0, 6.0, 4.0));
-    ui.set_min_width(chip, CHIP_W);
-    ui.set_pref_width(chip, CHIP_W);
-    ui.set_max_width(chip, CHIP_W);
-    ui.set_min_height(chip, USE_PREF_SIZE);
-    let idle = "-fx-background-radius: 10; -fx-cursor: hand;";
-    ui.set_style(chip, idle);
-    ui.on_mouse_entered(chip, move |ui, _| {
-        ui.set_style(chip, "-fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 10; -fx-cursor: hand;")
-    });
-    ui.on_mouse_exited(chip, move |ui, _| ui.set_style(chip, idle));
-    widgets::tooltip(ui, chip, &format!("Invite {}", friend.username));
-    let (v, uuid, username) = (view.clone(), friend.uuid.clone(), friend.username.clone());
-    ui.on_mouse_clicked(chip, move |ui, _| {
-        let uuid = uuid.clone();
-        act(ui, &v, move |s| {
-            if s.party().is_none() {
-                if let Some(error) = s.party_create() {
-                    return Some(error);
-                }
-            }
-            s.party_invite(&uuid)
-        }, format!("Invited {username}"));
-    });
-    ui.set_opacity(head, if friend.online { 1.0 } else { 0.7 });
-    chip
-}
-
-fn members_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
+fn members(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     let social = app().net.social.clone();
     let leader = social.is_party_leader();
     let me = social.my_uuid().unwrap_or_default();
-    let column = ui.vbox(8.0, &[]);
-    ui.set_pref_width(column, 340.0);
-    ui.set_min_width(column, 300.0);
-    let heading = widgets::label(ui, "Members", &["v-h3"]);
-    ui.add(column, heading);
-    let voice = voice_card(ui, view);
-    ui.add(column, voice);
-    for member in array(party, "members") {
-        let row = member_row(ui, view, &member, leader, &me, false);
-        ui.add(column, row);
+    let list = ui.vbox(2.0, &[]);
+    for (key, invited) in [("members", false), ("invited", true)] {
+        for member in array(party, key) {
+            let row = member_row(ui, view, &member, leader, &me, invited);
+            ui.add(list, row);
+        }
     }
-    for member in array(party, "invited") {
-        let row = member_row(ui, view, &member, leader, &me, true);
-        ui.add(column, row);
-    }
-    let invites = invite_row(ui, view);
-    ui.add(column, invites);
-    let tools = leader_tools(ui, view, party, leader);
-    ui.add(column, tools);
-    let scroll = kit::page_scroll(ui, column);
-    ui.set_pref_width(scroll, 360.0);
-    ui.set_min_width(scroll, 320.0);
-    scroll
+    list
 }
 
 fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me: &str, invited: bool) -> NodeId {
@@ -345,39 +258,31 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
     let name = str_of(member, "name");
     let online = member.get("online").and_then(Value::as_bool).unwrap_or(false);
     let is_leader = member.get("leader").and_then(Value::as_bool).unwrap_or(false);
-    let name_label = widgets::label(ui, &format!("{name}{}", if uuid == me { " (you)" } else { "" }), &["settings-row-label"]);
-    let activity = if invited {
+    let name_label = widgets::label(ui, &format!("{name}{}", if uuid == me { " (you)" } else { "" }), &["v-strong"]);
+    let mut activity = if invited {
         "Invited".to_string()
     } else if !online {
         "Offline".to_string()
     } else {
         activity_text(member.get("activity").and_then(Value::as_str), member.get("detail").and_then(Value::as_str))
     };
-    let sub = widgets::label(ui, &activity, &["settings-row-hint"]);
-    ui.set_wrap_text(sub, true);
+    if is_leader {
+        activity = format!("Leader \u{b7} {activity}");
+    }
+    let sub = widgets::label(ui, &activity, &["v-small"]);
     ui.set_min_width(sub, 0.0);
     widgets::tooltip(ui, sub, &activity);
     ui.set_min_width(name_label, 0.0);
     ui.set_text_overrun(name_label, Overrun::Ellipsis);
-    let text = ui.vbox(2.0, &[name_label, sub]);
+    let text = ui.vbox(1.0, &[name_label, sub]);
     ui.set_min_width(text, 0.0);
     ui.set_hgrow(text, Priority::Always);
     let face = widgets::head(ui, &uuid, &name, 34.0);
     let head = ui.stack(&[face]);
+    // room for the voice ring around the head, so nothing of it is cut off
+    widgets::fixed(ui, head, 38.0, 38.0);
     if let Some(ring) = voice_ring(ui, view, member) {
         ui.add(head, ring);
-    }
-    if !invited {
-    }
-    ui.set_min_size(head, 34.0, 34.0);
-    if is_leader {
-        // the leader's crown sits on the head (the row's text keeps its width)
-        let crown = icons::icon(ui, "crown", 13.0, Rgba::web("#FFC53D"));
-        ui.set_child_alignment(crown, Pos::TopLeft);
-        ui.set_translate_x(crown, -4.0);
-        ui.set_translate_y(crown, -7.0);
-        ui.add(head, crown);
-        widgets::tooltip(ui, head, &format!("{name} leads the party"));
     }
     let row = ui.hbox(10.0, &[head, text]);
     ui.set_alignment(row, Pos::CenterLeft);
@@ -401,8 +306,8 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
         });
         ui.add(row, kick);
     }
-    ui.add_class(row, "settings-row");
-    ui.set_opacity(row, if invited { 0.65 } else { 1.0 });
+    ui.set_padding(row, (3.0, 0.0, 3.0, 0.0));
+    ui.set_opacity(row, if invited { 0.6 } else { 1.0 });
     row
 }
 
@@ -509,20 +414,20 @@ fn voice_status_text() -> String {
 
 /// Talking from the launcher (always 2D - you have no position): on/off, mute, deafen, microphone and speakers.
 fn voice_card(ui: &mut Ui, view: &Handle) -> NodeId {
-    let card = ui.vbox(6.0, &[]);
-    let title = widgets::label(ui, "Voice chat", &["v-h3"]);
-    ui.add(card, title);
+    let title = widgets::label(ui, "Voice chat", &["v-strong"]);
     if let Some(parent) = ui.parent(view.voice_status) {
         ui.remove(parent, view.voice_status);
     }
-    ui.add(card, view.voice_status);
+    let card = ui.vbox(8.0, &[title, view.voice_status]);
+    ui.add_class(card, "py-block");
     let Some(engine) = crate::voice::engine() else {
         return card;
     };
     let c = engine.config();
-    let toggles = ui.hbox(14.0, &[]);
-    for (text, on, which) in [("Voice chat", c.enabled, 0), ("Mute microphone", c.muted, 1), ("Deafen", c.deafened, 2)] {
+    let toggles = ui.hbox(18.0, &[]);
+    for (text, on, which) in [("Voice", c.enabled, 0), ("Mute", c.muted, 1), ("Deafen", c.deafened, 2)] {
         let check = ui.check_box(text);
+        ui.set_min_width(check, USE_PREF_SIZE);
         ui.set_selected(check, on);
         let e = engine.clone();
         ui.on_action(check, move |ui, _| {
@@ -540,8 +445,9 @@ fn voice_card(ui: &mut Ui, view: &Handle) -> NodeId {
     for input in [true, false] {
         let label = widgets::label(ui, if input { "Microphone" } else { "Speakers" }, &["settings-row-hint"]);
         let combo = ui.combo_box(&["System default"]);
-        ui.set_pref_width(combo, 170.0);
+        ui.set_pref_width(combo, 230.0);
         ui.set_min_width(combo, 0.0);
+        ui.set_max_width(combo, MAX);
         let current = if input { c.input_device.clone() } else { c.output_device.clone() };
         ui.set_combo_value(combo, current.as_deref().unwrap_or("System default"));
         // listing devices can take a moment (ALSA): off the UI thread
@@ -570,19 +476,12 @@ fn voice_card(ui: &mut Ui, view: &Handle) -> NodeId {
                 }
             });
         });
-        let pair = ui.vbox(2.0, &[label, combo]);
+        let pair = ui.vbox(3.0, &[label, combo]);
         ui.set_hgrow(pair, Priority::Always);
         ui.add(devices, pair);
     }
     ui.add(card, devices);
-    let note = widgets::label(
-        ui,
-        "In the launcher you hear the whole party (2D). Reports can include the last 60 seconds of party voice.",
-        &["settings-row-hint"],
-    );
-    ui.set_wrap_text(note, true);
-    ui.add(card, note);
-    ui.add_class(card, "settings-row");
+    widgets::tooltip(ui, title, "In the launcher you hear the whole party. Reports can include the last 60 seconds of party voice.");
     card
 }
 
@@ -591,7 +490,7 @@ fn icon_button(ui: &mut Ui, icon: &str, color: &str, tip: &str) -> NodeId {
     let button = ui.button("");
     let glyph = icons::icon(ui, icon, 14.0, Rgba::web(color));
     ui.set_graphic(button, Some(glyph));
-    ui.add_classes(button, &["icon-button", "icon-button-flat"]);
+    ui.add_classes(button, &["v-ib"]);
     ui.set_min_width(button, USE_PREF_SIZE);
     widgets::tooltip(ui, button, tip);
     button
@@ -617,8 +516,8 @@ fn activity_text(kind: Option<&str>, detail: Option<&str>) -> String {
 
 fn leader_tools(ui: &mut Ui, view: &Handle, party: &Value, leader: bool) -> NodeId {
     let card = ui.vbox(8.0, &[]);
-    ui.add_class(card, "pg-party");
-    let heading = widgets::label(ui, if leader { "Leader tools" } else { "Party settings" }, &["v-h3"]);
+    ui.add_class(card, "py-block");
+    let heading = widgets::label(ui, if leader { "Leader tools" } else { "Party settings" }, &["v-strong"]);
     ui.add(card, heading);
     let sync = party.get("sync").filter(|s| s.is_object()).cloned();
     let settings = data::settings(&app().env);
@@ -727,23 +626,37 @@ fn restore_mods(ui: &mut Ui, view: &Handle, profile: Instance) {
     );
 }
 
-fn chat_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
-    let heading = widgets::label(ui, "Party chat", &["v-h3"]);
+/// A slim message line with the send arrow inside it: the row, the field and the button.
+pub fn compose(ui: &mut Ui, draft: &str, prompt: &str) -> (NodeId, NodeId, NodeId) {
+    let input = ui.text_field(draft);
+    ui.set_prompt_text(input, prompt);
+    ui.set_hgrow(input, Priority::Always);
+    ui.set_min_width(input, 0.0);
+    let send = ui.button("");
+    let glyph = icons::icon(ui, "arrow-right", 15.0, Rgba::web("#f5f1f0"));
+    ui.set_graphic(send, Some(glyph));
+    ui.add_classes(send, &["v-ib", "fr-send"]);
+    widgets::tooltip(ui, send, "Send");
+    let row = ui.hbox(4.0, &[input, send]);
+    ui.add_class(row, "fr-compose");
+    ui.set_alignment(row, Pos::CenterLeft);
+    (row, input, send)
+}
+
+fn chat(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     let list = ui.vbox(6.0, &[]);
-    ui.set_padding(list, 6.0);
+    ui.set_padding(list, (2.0, 6.0, 2.0, 0.0));
     for line in array(party, "chat") {
         let node = chat_line(ui, &line);
         ui.add(list, node);
     }
     let scroll = kit::page_scroll(ui, list);
-    ui.set_vgrow(scroll, Priority::Always);
+    ui.set_pref_height(scroll, 110.0);
+    ui.set_max_height(scroll, 110.0);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vvalue(scroll, 1.0);
     ui.run_later(move |ui| ui.set_vvalue(scroll, 1.0));
-    let input = crate::screens::parts::field(ui, "", "Message your party");
-    ui.set_min_width(input, 0.0);
-    ui.set_max_height(input, 34.0);
-    ui.set_hgrow(input, Priority::Always);
-    let send = widgets::button(ui, "Send", &["v-btn", "v-btn-small", "v-primary"]);
+    let (input_row, input, send) = compose(ui, "", "Message your party");
     let feedback = view.feedback;
     let send_now = move |ui: &mut Ui| {
         let text = ui.get_text(input).trim().to_string();
@@ -760,9 +673,8 @@ fn chat_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     };
     ui.on_action(send, move |ui, _| send_now(ui));
     ui.on_action(input, move |ui, _| send_now(ui));
-    let input_row = ui.hbox(8.0, &[input, send]);
-    let column = ui.vbox(8.0, &[heading, scroll, input_row]);
-    ui.add_class(column, "pg-party");
+    let column = ui.vbox(8.0, &[scroll, input_row]);
+    ui.add_class(column, "py-block");
     column
 }
 
