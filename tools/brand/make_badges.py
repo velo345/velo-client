@@ -74,74 +74,18 @@ TEAL = ("#2fe3d6", "#10a9b4")
 STAFF = {"tester": (TEAL, flask), "owner": (DARK_RED, crown), "admin": (ORANGE, shield), "mod": (BLUE, shield), "helper": (GREEN, shield)}
 
 
-# the lucky block's 16 x 16 face: o outline, y gold, l light, d shade, r rivet, w the white ?, k its shadow
-LUCKY_FACE = [
-    "oooooooooooooooo",
-    "ollllllllllllldo",
-    "olryyyyyyyyyyrdo",
-    "olyyywwwwwwyyydo",
-    "olyywwwwwwwwyydo",
-    "olyywwkkkkwwkydo",
-    "olyyykkyyywwkydo",
-    "olyyyyyywwwwkydo",
-    "olyyyyywwwkkkydo",
-    "olyyyyywwkyyyydo",
-    "olyyyyyykkyyyydo",
-    "olyyyyywwyyyyydo",
-    "olyyyyywwkyyyydo",
-    "olryyyyykkyyyrdo",
-    "oddddddddddddddo",
-    "oooooooooooooooo",
-]
-LUCKY_COLOURS = {"o": (140, 74, 0), "y": (255, 186, 24), "l": (255, 222, 82), "d": (222, 138, 0), "r": (150, 82, 0),
-                 "w": (255, 255, 255), "k": (168, 92, 0)}
+# partners: their own logo alone, no mark of ours; the badge is square
+PARTNERS = {"luckysmp": "luckysmp/icon.png", "mythicempire": "mythicempire/logo.webp"}
 
 
-LUCKY_MARK = ("#ffd23f", "#e8920a")
-
-
-def lucky(size):
-    """The lucky block as the game shows a block item: top, left and right face of a cube, sharp pixels."""
-    face = Image.new("RGBA", (16, 16))
-    face.putdata([(*LUCKY_COLOURS[c], 255) for row in LUCKY_FACE for c in row])
-    n, k = 256, S
-    out = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
-
-    def side(corner, ux, uy, light):
-        tex = face.point([min(255, round(v * light)) for v in range(256)] * 3 + list(range(256)))
-        a, b, c, d = ux[0] * k / 16, uy[0] * k / 16, ux[1] * k / 16, uy[1] * k / 16
-        det = a * d - b * c
-        ox, oy = corner[0] * k, corner[1] * k
-        inverse = (d / det, -b / det, (b * oy - d * ox) / det, -c / det, a / det, (c * ox - a * oy) / det)
-        out.alpha_composite(tex.transform(out.size, Image.AFFINE, inverse, Image.NEAREST))
-
-    side((128, 6), (116, 60), (-116, 60), 1.12)          # top
-    side((12, 66), (116, 60), (0, 124), 0.94)            # left
-    side((128, 126), (116, -60), (0, 124), 0.72)         # right
-    # the gold mark on the left like every badge, the block on the right
-    canvas = mark(size, LUCKY_MARK)
-    block = round(size[1] * 0.94)
-    canvas.alpha_composite(out.resize((block, block), Image.LANCZOS), (size[1] + (size[0] - size[1] - block) // 2, (size[1] - block) // 2))
-    return canvas
-
-
-# partners: our mark in their colour, their picture beside it. (colours, picture, crop as fractions)
-PARTNERS = {
-    # the dragon alone: the lettering below it is unreadable at badge size
-    "mythicempire": (("#c65bff", "#8d22d6"), "mythicempire/logo.webp", (0.14, 0.08, 0.86, 0.43)),
-}
-
-
-def partner(size, scheme, picture, crop):
-    """The mark with the partner's picture fitted into the right half of a badge `size`."""
-    out = mark(size, scheme)
+def partner(side, picture):
+    """The partner's logo, trimmed and centred in a square of `side` px."""
     art = Image.open(ROOT / "velo-site/assets/partners" / picture).convert("RGBA")
-    art = art.crop(tuple(round(f * (art.width if i % 2 == 0 else art.height)) for i, f in enumerate(crop)))
     art = art.crop(art.getchannel("A").point(lambda a: 255 if a > 90 else 0).getbbox())
-    w, h = size
-    k = min(w / 2 * 0.98 / art.width, h * 0.84 / art.height)
+    k = side / max(art.size)
     art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
-    out.alpha_composite(art, (h + (w - h - art.width) // 2, (h - art.height) // 2))
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.alpha_composite(art, ((side - art.width) // 2, (side - art.height) // 2))
     return out
 
 
@@ -156,11 +100,9 @@ def main():
     for name, (scheme, paint) in STAFF.items():
         beside(mark((512, 256), scheme), scheme, paint).save(images / f"badges/{name}.png")
         beside(mark((256, 128), scheme), scheme, paint).save(glyph.parent / f"badge_{name}_glyph.png")
-    lucky((512, 256)).save(images / "badges/luckysmp.png")
-    lucky((256, 128)).save(glyph.parent / "badge_luckysmp_glyph.png")
-    for name, (scheme, picture, crop) in PARTNERS.items():
-        partner((512, 256), scheme, picture, crop).save(images / f"badges/{name}.png")
-        partner((256, 128), scheme, picture, crop).save(glyph.parent / f"badge_{name}_glyph.png")
+    for name, picture in PARTNERS.items():
+        partner(256, picture).save(images / f"badges/{name}.png")
+        partner(128, picture).save(glyph.parent / f"badge_{name}_glyph.png")
 
 
 if __name__ == "__main__":
