@@ -49,15 +49,11 @@ fn christmas_home(app: &App) -> bool {
 
 fn advent_button(ui: &mut Ui) -> NodeId {
     let button = ui.button("Advent calendar");
-    let gift = icons::icon(ui, "gift", 15.0, Rgba::web("#FFD27A"));
+    let gift = icons::icon(ui, "gift", 15.0, Rgba::web("#f3b73b"));
     ui.set_graphic(button, Some(gift));
-    ui.set_style(
-        button,
-        "-fx-font-family: 'Monocraft'; -fx-font-size: 12px; -fx-text-fill: #FFE6A0; -fx-background-color: rgba(8,12,32,0.72);-fx-border-color: rgba(255,210,122,0.55); -fx-border-width: 1; -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 7 12 7 10;",
-    );
+    ui.add_class(button, "home-advent");
     ui.set_cursor(button, Cursor::Hand);
     ui.set_child_alignment(button, Pos::TopRight);
-    ui.set_margin(button, (26.0, 26.0, 0.0, 0.0));
     // level with the news card next to it
     ui.set_margin(button, (2.0, 0.0, 0.0, 0.0));
     ui.on_action(button, |ui, _| show_advent(ui));
@@ -89,7 +85,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let hero = ui.stack(&[]);
     ui.add_class(hero, "home-glass");
     ui.set_min_size(hero, 0.0, 0.0);
-    let fade = ui.region();
+    // the words at the bottom stay readable over a bright place
+    let fade = widgets::region(ui, &["home-shade"]);
     ui.set_mouse_transparent(fade, true);
 
     let top_row = ui.hbox(0.0, &[]);

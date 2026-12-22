@@ -174,12 +174,14 @@ pub fn accent(wing_id: &str) -> String {
 /// The page, the box its list lives in (swapped while searching) and the buttons for the top bar.
 fn build(_app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId, Vec<NodeId>) {
     let current = page();
-    let nav = ui.vbox(5.0, &[]);
+    let nav = ui.vbox(2.0, &[]);
     ui.add_class(nav, "v-card");
-    ui.set_padding(nav, (10.0, 8.0, 10.0, 8.0));
+    ui.set_padding(nav, 8.0);
     for &(target, name) in PAGES.iter() {
-        let kind = if target == current { Kind::Primary } else { Kind::Ghost };
-        let tab = parts::button(ui, name, kind, move |ui| go(ui, target));
+        let tab = widgets::label(ui, name, &["settings-toc-btn"]);
+        ui.toggle_class(tab, "settings-toc-on", target == current);
+        ui.set_cursor(tab, Cursor::Hand);
+        ui.on_mouse_clicked(tab, move |ui, _| go(ui, target));
         ui.set_max_width(tab, MAX);
         ui.set_alignment(tab, Pos::CenterLeft);
         ui.add(nav, tab);
@@ -197,8 +199,6 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId, Vec<NodeId>) {
         let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
         ui.add(header, owner);
     }
-    let locker = parts::icon_button(ui, "hanger", "My Locker", |ui, _| app().navigate(ui, "locker"));
-    ui.add(header, locker);
 
     let tools = bar_tools(ui);
     let list = content(ui, current);
@@ -366,13 +366,11 @@ fn build_featured(ui: &mut Ui, body: NodeId) {
     if featured.is_empty() {
         featured = for_sale;
     }
-    // the newest collection on top, then the categories to browse, then everything else
+    // the newest collection on top, then everything else (the categories are in the list on the left)
     if !featured.is_empty() {
         let hero = featured_hero(ui, collection.as_ref(), Rc::new(featured));
         ui.add(body, hero);
     }
-    let browse = browse_categories(ui);
-    ui.add(body, browse);
     if app().net.store.welcome_gift() {
         let gift = welcome_gift_banner(ui);
         ui.add(body, gift);
@@ -414,47 +412,6 @@ fn build_featured_rest(ui: &mut Ui, body: NodeId) {
         let s = section(ui, "Animated cloaks", None, Some(("All cloaks", jump(Page::Capes))), grid);
         ui.add(body, s);
     }
-}
-
-/// "Browse": one horizontal card per kind (icon, name, how many) that opens its tab.
-fn browse_categories(ui: &mut Ui) -> NodeId {
-    let env = app().env.clone();
-    let kinds: [(Page, &str, &str, i64); 10] = [
-        (Page::Wings, "Wings", "wings", wings::for_sale(&env).len() as i64),
-        (Page::Capes, "Cloaks", "cape", store_items::all(&env).iter().filter(|i| i.in_store).count() as i64),
-        (Page::Auras, "Auras", "aura", auras::for_sale(&env).len() as i64),
-        (Page::Emotes, "Emotes", "sparkles", emotes::for_sale(&env).len() as i64),
-        (Page::KillFx, "Kill effects", "skull", kill_fx::for_sale(&env).len() as i64),
-        (Page::Headwear, "Headwear", "hat", wear::all(&env).iter().filter(|w| wear::headwear(&w.slot)).count() as i64),
-        (Page::Wear, "Bodywear", "shirt", wear::all(&env).iter().filter(|w| !wear::headwear(&w.slot)).count() as i64),
-        (Page::Pets, "Pets", "heart", -1),
-        (Page::Shields, "Shields", "shield", shields::for_sale(&env).len() as i64),
-        (Page::Bundles, "Bundles", "gift", bundles().len() as i64),
-    ];
-    let grid = ui.grid();
-    ui.set_hgap(grid, 10.0);
-    ui.set_vgap(grid, 10.0);
-    ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 25.0, ..Default::default() }; 4]);
-    for (i, (target, name, icon, count)) in kinds.into_iter().enumerate() {
-        let glyph = icons::icon(ui, icon, 18.0, Rgba::web("#F4EFEE"));
-        let icon = ui.stack(&[glyph]);
-        ui.add_class(icon, "store-cat-icon");
-        let name = widgets::label(ui, name, &["store-cat-name"]);
-        let words = if count < 0 { "See all".to_string() } else if count == 1 { "1 item".into() } else { format!("{count} items") };
-        let meta = widgets::label(ui, &words, &["store-cat-meta"]);
-        let text = ui.vbox(3.0, &[name, meta]);
-        ui.set_alignment(text, Pos::CenterLeft);
-        ui.set_fill(text, true);
-        ui.set_hgrow(text, Priority::Always);
-        let chevron = icons::icon_width(ui, "chevron-right", 14.0, Rgba::web("#8A8486"), 2.2);
-        let card = ui.hbox(12.0, &[icon, text, chevron]);
-        ui.set_alignment(card, Pos::CenterLeft);
-        ui.add_classes(card, &["store-cat", "motion-card"]);
-        ui.set_max_width(card, MAX);
-        ui.on_mouse_clicked(card, move |ui, _| go(ui, target));
-        ui.grid_add(grid, card, i % 4, i / 4, 1, 1);
-    }
-    section(ui, "Browse", None, None, grid)
 }
 
 fn thumb_style(selected: bool) -> String {

@@ -220,11 +220,14 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
                 ui.add(main, none);
             }
             if !shown.is_empty() {
-                let grid = ui.flow(14.0, 14.0, &[]);
-                for p in &shown {
+                let grid = ui.grid();
+                ui.set_hgap(grid, 14.0);
+                ui.set_vgap(grid, 14.0);
+                ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 100.0 / 3.0, ..Default::default() }; 3]);
+                for (i, p) in shown.iter().enumerate() {
                     let fresh = flag(p, "published") && num(p, "publishedAt") > seen.get();
                     let card = post_card(&app, ui, p, owner, fresh);
-                    ui.add(grid, card);
+                    ui.grid_add(grid, card, i % 3, i / 3, 1, 1);
                 }
                 kit::stagger(ui, grid, 9);
                 let label = widgets::label(ui, "All posts", &["v-h2"]);
@@ -245,7 +248,6 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
             render(ui);
         }
     });
-    ui.add_class(tabs, "news-filters");
     let (search_box, _field) = parts::search(ui, "Search the changelog", {
         let (state, render) = (state.clone(), render.clone());
         move |ui, text| {
@@ -334,8 +336,9 @@ fn timeline(ui: &mut Ui, shown: &[Value], seen: &Rc<Cell<i64>>, owner: bool) -> 
 fn post_card(_app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool, fresh: bool) -> NodeId {
     let accent = text(post, "accent");
     let cover = news_ui::cover(ui, text(post, "cover"), accent, text(post, "tag"), 14.0);
-    ui.set_pref_size(cover, 268.0, 140.0);
-    ui.set_max_size(cover, 268.0, 140.0);
+    ui.set_min_size(cover, 0.0, 150.0);
+    ui.set_pref_size(cover, 0.0, 150.0);
+    ui.set_max_size(cover, MAX, 150.0);
     let published = flag(post, "published");
     if !published || flag(post, "pinned") || fresh {
         let words = if !published { "DRAFT" } else if flag(post, "pinned") { "PINNED" } else { "NEW" };
@@ -355,8 +358,8 @@ fn post_card(_app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool, fresh: bool
     ui.set_max_height(summary, 52.0);
     let card = ui.vbox(10.0, &[cover, meta, title, summary]);
     ui.add_classes(card, &["news-card", "v-news-card", "motion-card"]);
-    ui.set_pref_width(card, 290.0);
-    ui.set_max_width(card, 290.0);
+    ui.set_min_width(card, 0.0);
+    ui.set_max_size(card, MAX, MAX);
     let post = post.clone();
     ui.on_mouse_clicked(card, move |ui, _| {
         let app = crate::app::app();

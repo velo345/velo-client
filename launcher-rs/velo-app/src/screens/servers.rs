@@ -87,7 +87,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     let (search_box, search) = parts::search(ui, "Search servers", |_, _| {});
     ui.set_pref_width(search_box, 260.0);
     let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
-    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| add_server_dialog(ui));
+    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui));
 
     // filter chips: what the list shows
     let chips = parts::segmented(
@@ -120,7 +120,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         if servers.is_empty() {
             let empty_title = parts::heading(ui, "No servers yet");
             let hint = parts::mute(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.");
-            let add_here = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| add_server_dialog(ui));
+            let add_here = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui));
             let buttons = ui.hbox(8.0, &[add_here]);
             ui.set_alignment(buttons, Pos::Center);
             let empty = ui.vbox(12.0, &[empty_title, hint, buttons]);
@@ -261,7 +261,8 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     let user = icons::icon_width(ui, "user", 11.0, Rgba::web("#8A8486"), 2.2);
     let players_box = server_stat(ui, "Players", user, players, 104.0);
     let ping_box = server_stat(ui, "Ping", bars, ping, 84.0);
-    let stats = ui.hbox(6.0, &[players_box, ping_box]);
+    let stats = ui.hbox(12.0, &[players_box, ping_box]);
+    ui.set_alignment(stats, Pos::CenterRight);
 
     let progress = ui.progress_bar(0.0);
     ui.set_max_width(progress, MAX);
@@ -271,7 +272,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     ui.set_shown(status, false);
     ui.set_wrap_text(status, true);
 
-    let connect = parts::button(ui, "Join", parts::Kind::Primary, |_| {});
+    let connect = parts::button(ui, "Join", parts::Kind::Plain, |_| {});
     let refresh: Rc<dyn Fn(&mut Ui)> = {
         let (chosen, server) = (chosen.clone(), server.clone());
         Rc::new(move |ui| {
@@ -498,8 +499,8 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
             }
             Err(why) => {
                 let offline = ui.text(why);
-                ui.set_shape_fill(offline, Some(Paint::Color(Rgba::web("#AA0000"))));
-                ui.set_style(offline, "-fx-font-family: 'Monocraft'; -fx-font-size: 13px;");
+                ui.set_shape_fill(offline, Some(Paint::Color(Rgba::web("#a59ea3"))));
+                ui.set_style(offline, "-fx-font-family: 'Geist'; -fx-font-size: 13px;");
                 ui.rebuild(row.motd, &[offline]);
                 ui.set_text(row.players, "Offline");
                 ui.set_graphic(row.players, None);

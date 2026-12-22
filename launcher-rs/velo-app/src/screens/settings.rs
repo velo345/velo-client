@@ -387,7 +387,7 @@ fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 
 fn background_row(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
     let title = widgets::label(ui, "Background", &["t-strong"]);
-    let hint = widgets::label(ui, "The pixel world behind Home, or your own picture or GIF with Velo+", &["t-muted"]);
+    let hint = widgets::label(ui, "The place behind Home, or your own picture or GIF with Velo+", &["t-muted"]);
     let boxed = ui.vbox(4.0, &[title, hint]);
     ui.set_padding(boxed, (4.0, 0.0, 8.0, 0.0));
     let current = match crate::shell::world::picked(&settings.backdrop).filter(|_| settings.backdrop_picked) {
@@ -477,13 +477,12 @@ fn appearance_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         save(|s| s.animate_home_background = on);
         let shell = crate::app::app().shell();
         shell.backdrop.set_animated(ui, on);
-        shell.world.set_animated(ui, on);
     });
     row(
         ui,
         appearance,
         "Animate the background",
-        Some("Stars, snow, sparks and glittering water, and layers that follow the mouse"),
+        Some("Your own GIF behind Home moves"),
         Some("Off shows a still picture and saves a little CPU. It always pauses while you use another window."),
         &[animate],
     );

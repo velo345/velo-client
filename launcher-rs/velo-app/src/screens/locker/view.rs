@@ -327,11 +327,7 @@ fn bar_tools(app_: &Rc<App>, ui: &mut Ui, page: NodeId) {
         refresh(ui, page);
     });
     ui.listen(field, Prop::Text, move |ui, _| ui.play_from_start(pause));
-    let mut tools = vec![search_box];
-    if slot() == Slot::Cape {
-        tools.push(parts::button_icon(ui, "upload", "Upload cloak", Kind::Plain, move |ui| upload_cape(ui, page)));
-    }
-    parts::page_tools(ui, &tools);
+    parts::page_tools(ui, &[search_box]);
     app_.shell().top_bar.set_own_search(ui, true);
 }
 
@@ -712,22 +708,6 @@ fn save_dialog(ui: &mut Ui, page: NodeId, count: usize) {
 
 // ---- middle: you, wearing the selection ----
 
-fn stage_glow() -> String {
-    let env = app().env.clone();
-    let tone = |t: Option<String>, otherwise: &str| t.unwrap_or_else(|| otherwise.to_string());
-    match slot() {
-        Slot::Wings => tone(wings::by_id(&env, &selected_wings_id()).map(|w| w.accent), "#5aa9ff"),
-        Slot::Aura => tone(auras::by_id(&env, &selected_aura_id()).map(|a| a.accent), "#bca6ff"),
-        Slot::Skin | Slot::Name | Slot::Badge => "#bca6ff".into(),
-        Slot::Cape => "#5ac8ff".into(),
-        Slot::Emotes => tone(emotes::by_id(&env, &selected_emote_id()).map(|e| e.accent), "#8b7cf6"),
-        Slot::KillFx => tone(kill_fx::by_id(&env, &selected_kill_fx_id()).map(|k| k.accent), "#ff5c5c"),
-        Slot::Headwear | Slot::Wear => "#ffb13b".into(),
-        Slot::Pets => tone(pets::by_id(&selected_pet_id()).map(|p| p.accent.to_string()), "#ff3a2a"),
-        Slot::Shield => tone(shields::by_id(&env, &selected_shield_id()).map(|s| s.accent), "#8fb4ff"),
-    }
-}
-
 fn muted(ui: &mut Ui, text: &str) -> NodeId {
     widgets::label(ui, text, &["t-muted"])
 }
@@ -748,18 +728,16 @@ fn radial_floor(ui: &mut Ui, rx: f64, ry: f64, accent: &str, alpha: f64) -> Node
 }
 
 fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
-    let glow = stage_glow();
     let current = slot();
     let session = app().session();
     let stage = ui.stack(&[]);
     ui.set_min_width(stage, 260.0);
-    // glass stage: the frosted backdrop behind, a soft glow of the item's colour on top
-    ui.set_style(stage, &format!("-fx-background-color: radial-gradient(center 50% 58%, radius 50%, {glow}30 0%, transparent 100%), -v-s1; -fx-background-radius: 12;"));
+    ui.set_style(stage, "-fx-background-color: -v-s1; -fx-background-radius: 12;");
     let viewer_box = ui.stack(&[]);
     ui.set_min_size(viewer_box, 260.0, 360.0);
     ui.set_margin(viewer_box, (40.0, 0.0, 70.0, 0.0));
     ui.add(stage, viewer_box);
-    let floor = radial_floor(ui, 140.0, 22.0, &glow, 0.3);
+    let floor = radial_floor(ui, 110.0, 14.0, "#000000", 0.5);
     ui.set_child_alignment(floor, Pos::BottomCenter);
     ui.set_margin(floor, (0.0, 0.0, 76.0, 0.0));
     ui.insert(stage, 0, floor);
@@ -1367,10 +1345,7 @@ fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action) -> 
             }
         }
     }
-    ui.set_style(
-        art_box,
-        &format!("-fx-background-color: radial-gradient(center 50% 65%, radius 70%, {}40 0%, transparent 100%), -v-s1; -fx-background-radius: 12 12 0 0;", spec.accent),
-    );
+    ui.set_style(art_box, "-fx-background-color: -v-s1; -fx-background-radius: 12 12 0 0;");
     widgets::follow_clip(ui, art_box, 0.0);
     let label = widgets::label(ui, spec.name, &["v-strong", if spec.equipped { "v-cell-name-on" } else { "v-cell-name" }]);
     ui.set_style(label, "-fx-font-size: 12.5px;");
@@ -1380,7 +1355,7 @@ fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action) -> 
     let footer = ui.hbox(6.0, &[label]);
     ui.set_alignment(footer, Pos::CenterLeft);
     if spec.equipped {
-        let worn = widgets::label(ui, "WORN", &["locker-worn"]);
+        let worn = widgets::label(ui, "Worn", &["locker-worn"]);
         ui.add(footer, worn);
     }
     ui.set_padding(footer, (8.0, 10.0, 10.0, 10.0));

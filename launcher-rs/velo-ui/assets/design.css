@@ -62,15 +62,9 @@
 .v-home-mods:hover { -fx-background-color: rgba(30,27,34,0.78); -fx-border-color: rgba(255,255,255,0.24); }
 
 /* A few glass spots (translucent dark panel, light hairline, soft shadow) */
-.home-card { -fx-background-color: rgba(14,12,16,0.62); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 14; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 18, 0.0, 0, 6); }
-.v-bar-plate { -fx-background-color: rgba(14,12,16,0.62); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 10; }
 .popover, .context-menu, .menu-button .context-menu { -fx-background-color: rgba(18,16,20,0.80); -fx-border-color: rgba(255,255,255,0.12); }
 .dialog-pane.velo-dialog { -fx-background-color: rgba(18,16,20,0.88); -fx-border-color: rgba(255,255,255,0.12); }
 .v-veil { -fx-background-color: rgba(6,5,7,0.62); }
-.news-filters.v-seg { -fx-background-color: transparent; -fx-padding: 0; -fx-spacing: 5; }
-.news-filters .v-seg-pill { -fx-background-color: transparent; }
-.news-filters .v-seg-item { -fx-background-color: -v-s2; -fx-background-radius: 22; }
-.news-filters .v-seg-item-on, .news-filters .v-seg-item-on:hover { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; }
 .v-tl { -fx-border-width: 0; -fx-padding: 4; }
 .v-tl-dot, .v-tl-dot-new { -fx-background-radius: 10; }
 .v-tl-dot { -fx-background-color: -v-mute; }
@@ -79,6 +73,30 @@
 .settings-toc { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; }
 .settings-toc-btn { -fx-padding: 11 12; -fx-border-width: 0; -fx-background-radius: 8; -fx-font-size: 13px; }
 .settings-toc-btn:hover { -fx-background-color: -v-s2; }
-.settings-toc-on, .settings-toc-on:hover { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; }
-.partner-card, .server-card { -fx-background-color: rgba(37,36,43,0.64); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 12; -fx-background-radius: 12; -fx-padding: 18; }
-.server-card:hover, .partner-card:hover { -fx-background-color: -v-s2; -fx-border-color: -v-line2; }
+
+/* ---- the calm pass: one red action per view, neutral picked states, no glows; glass only over the place behind Home ---- */
+.v-home-name { -fx-font-size: 40px; -fx-effect: null; }
+.v-home-meta { -fx-text-fill: rgba(255,255,255,0.86); -fx-effect: null; }
+.home-shade { -fx-background-color: linear-gradient(to bottom, rgba(9,9,11,0) 48%, rgba(9,9,11,0.72) 100%); }
+.home-card, .v-bar-plate { -fx-background-color: rgba(17,17,20,0.84); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-effect: null; }
+.home-card { -fx-background-radius: 12; -fx-border-radius: 12; }
+.v-bar-plate { -fx-background-radius: 10; -fx-border-radius: 10; }
+.home-card-empty { -fx-text-fill: rgba(255,255,255,0.72); }
+.v-home-mods, .v-quick, .v-quick-face, .home-advent { -fx-background-color: rgba(17,17,20,0.80); -fx-border-color: rgba(255,255,255,0.12); -fx-border-width: 1; -fx-effect: null; }
+.v-quick-face { -fx-background-color: transparent; -fx-border-width: 0; }
+.v-home-mods:hover, .v-quick:hover, .home-advent:hover { -fx-background-color: rgba(38,38,44,0.88); -fx-border-color: rgba(255,255,255,0.24); }
+.home-advent { -fx-font-family: "Geist SemiBold"; -fx-font-size: 12.5px; -fx-font-weight: normal; -fx-text-fill: -v-text; -fx-background-radius: 10; -fx-border-radius: 10; -fx-padding: 8 13 8 11; }
+.settings-toc-btn { -fx-font-family: "Geist Medium"; -fx-padding: 9 12 9 12; -fx-text-fill: -v-mute; }
+.settings-toc-on, .settings-toc-on:hover { -fx-background-color: -v-s3; -fx-text-fill: -v-text; }
+.server-card, .partner-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; -fx-border-color: transparent; -fx-padding: 14 16 14 14; }
+.server-card:hover, .partner-card:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
+.server-stat { -fx-border-width: 0; -fx-border-color: transparent; -fx-background-color: transparent; }
+.v-cell-ft-on { -fx-background-color: -v-s3; }
+.v-cell-name-on { -fx-text-fill: -v-text; }
+.v-cell-ft-on .locker-worn { -fx-text-fill: -v-mute; }
+.t-mono { -fx-font-family: "Geist"; }
+.fr-floor, .fr-card-chat { -fx-background-color: rgba(17,17,20,0.84); }
+.v-quick.on, .v-quick.on:hover { -fx-border-color: rgba(255,255,255,0.90); -fx-border-width: 2; }
+.v-quick-add { -fx-background-color: rgba(17,17,20,0.80); }
+.partner-perks { -fx-font-family: "Geist"; -fx-font-size: 12px; }
+.home-player-shadow { -fx-background-color: transparent; -fx-effect: null; }

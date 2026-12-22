@@ -162,7 +162,7 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
         );
     }
 
-    let play = parts::button_small(ui, "Play", Kind::Primary, |_| {});
+    let play = parts::button_small(ui, "Play", Kind::Plain, |_| {});
     let glyph = icons::icon(ui, "play", 12.0, Rgba::WHITE);
     ui.set_graphic(play, Some(glyph));
     ui.set_max_width(play, MAX);

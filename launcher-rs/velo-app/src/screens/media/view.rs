@@ -162,6 +162,15 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
             ui.run_later(move |ui| v.load_visible(ui));
         });
     }
+    // whole columns: the space left over goes between them, not to the right edge
+    ui.listen(grid, Prop::Width, move |ui, g| {
+        let (room, tile) = (ui.width(g) - 20.0, ui.children(g).first().map_or(0.0, |t| ui.width(*t)));
+        if tile > 0.0 && room > 2.0 * tile {
+            let columns = ((room + 14.0) / (tile + 14.0)).floor().max(2.0);
+            let gap = ((room - columns * tile) / (columns - 1.0) - 0.1).floor().clamp(14.0, 60.0);
+            ui.run_later(move |ui| if ui.exists(g) { ui.set_hgap(g, gap) });
+        }
+    });
     view.load(ui);
     (root, vec![tabs, filter, search_box, sort, refresh])
 }

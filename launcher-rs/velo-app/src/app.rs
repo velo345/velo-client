@@ -283,7 +283,6 @@ impl App {
         if let Some(own) = self.own_background().filter(|_| !self.tour) {
             shell.backdrop.show(ui, "custom", Some(own.as_path()), settings.custom_blur, settings.custom_dim, settings.animate_home_background);
         }
-        shell.world.set_animated(ui, settings.animate_home_background);
         self.refresh_world(ui);
         self.show_background(ui);
     }
@@ -304,7 +303,7 @@ impl App {
         let home = self.active_page() == "home";
         let own = home && self.own_background().is_some();
         shell.world.set_shown(ui, home && !own);
-        shell.top_bar.set_over_world(ui, home, own || shell.world.world().bright);
+        shell.top_bar.set_over_world(ui, home, true);
         let changed = shell.backdrop.is_plain() == own;
         shell.backdrop.set_plain(ui, !own);
         shell.backdrop.set_plain_top(ui, 0.0);

@@ -35,7 +35,7 @@ macro_rules! font_file {
         include_bytes!(concat!("../../../../launcher/src/main/resources/net/veloclient/launcher/fonts/", $file)) as &[u8]
     };
 }
-const PANORAMA: &[u8] = include_bytes!("../../../../launcher/src/main/resources/net/veloclient/launcher/images/customize/title_pano.jpg");
+const PANORAMA: &[u8] = include_bytes!("../../../velo-ui/assets/places/meadow.jpg");
 
 thread_local! {
     static TAB: RefCell<String> = RefCell::new("title".into());
@@ -338,7 +338,7 @@ fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
 
 fn hint_text(tab: &str) -> &'static str {
     match tab {
-        "title" => "The title screen as it looks in the game. Other mods' buttons join the bar in the middle.",
+        "title" => "The title screen as it looks in the game. Other mods' buttons join the small tiles.",
         "pause" => "Press Esc in a world to see it. The game around the menu stays sharp.",
         "loading" => "Shown when the game starts and when resource packs reload.",
         "lists" => "Multiplayer and Singleplayer: the server list and your worlds. Applies the next time you open them.",
@@ -953,95 +953,59 @@ fn draw_title(ui: &mut Ui, p: &P) {
         let r = rect(ui, 0.0, 0.0, GW, GH, black((f64::from(dim) * 2.4 / 255.0).min(1.0)));
         ui.add(p.canvas, r);
     }
-    shade(ui, p, vanilla);
+    let _ = vanilla;
+    let side = rect(ui, 0.0, 0.0, GW * 0.55, GH, gradient(true, &[(0.0, black(0.5)), (1.0, Rgba::TRANSPARENT)]));
+    let low = rect(ui, 0.0, GH - 70.0, GW, 70.0, gradient(false, &[(0.0, Rgba::TRANSPARENT), (1.0, black(0.5))]));
+    ui.add_all(p.canvas, &[side, low]);
     let accent = chosen_color(&t, "accent", web("#E0262E"));
     let words = chosen_color(&t, "color", Rgba::WHITE);
     let font_name = store::text(&t, "font", "Archivo");
     let face = if font_name == "Archivo" { "Inter".to_string() } else { font_name };
     let on_accent = if light_accent(accent, 0.85, 0.2) { web("#141416") } else { Rgba::WHITE };
-    let ink = Rgba::web_a("#0C0B0F", 0.77);
-    let col_w = 269.0;
-    let x0 = (GW - col_w) / 2.0;
+    // the same column as in the game: dark glass with a hairline
+    let ink = Rgba::web_a("#101115", 0.6);
+    let edge = white(0.14);
+    let (x0, col_w) = (24.0, 150.0);
     let half = (col_w - 5.0) / 2.0;
-    let mut y = 35.0;
     let c = p.canvas;
     let add = |ui: &mut Ui, nodes: &[NodeId]| ui.add_all(c, nodes);
-    // logo + VELO
-    let logo = logo(ui, 44.0, 22.0, (GW - 22.0) / 2.0, y);
-    let brand_font = font_named("Archivo", 13.0);
-    let brand_x = (GW - measure("VELO", &brand_font)) / 2.0;
-    let brand = text(ui, "VELO", brand_font, words, brand_x, y + 22.0 + 6.0 + 10.0);
+    let logo = logo(ui, 40.0, 18.0, x0, 24.0);
+    let brand = text(ui, "VELO", font_named("Archivo", 11.0), words, x0 + 25.0, 37.0);
     add(ui, &[logo, brand]);
-    y += 38.0 + 10.0;
-    // Continue strip
-    let a = round(ui, x0, y, col_w, 26.0, 20.0, ink, Some(white(0.15)));
-    let b = round(ui, x0 + 4.0, y + 4.0, 18.0, 18.0, 7.0, fade(accent, 0.3), None);
-    add(ui, &[a, b]);
-    let cont = text(ui, "CONTINUE", font_named("Mono", 4.8), web("#9A96A0"), x0 + 29.0, y + 10.5);
-    let server = text(ui, "LuckySMP", font_named(&face, 7.5), web("#EDE6E6"), x0 + 29.0, y + 19.5);
-    let play_w = 46.0;
-    let button = round(ui, x0 + col_w - 4.0 - play_w, y + 4.0, play_w, 18.0, 12.0, accent, None);
-    add(ui, &[cont, server, button]);
-    let play_font = font_named(&face, 7.5);
-    let play_x = x0 + col_w - 4.0 - play_w + (play_w - measure("▶  Play", &play_font)) / 2.0;
-    let play = text(ui, "▶  Play", play_font, on_accent, play_x, y + 15.5);
-    add(ui, &[play]);
-    y += 26.0 + 7.0;
-    // Singleplayer | Multiplayer
-    for i in 0..2 {
-        let bx = if i == 0 { x0 } else { x0 + col_w - half };
-        let back = round(ui, bx, y, half, 23.0, 18.0, white(0.18), Some(white(0.25)));
-        add(ui, &[back]);
-        let name = if i == 0 { "Singleplayer" } else { "Multiplayer" };
-        let label = text(ui, name, font_named(&face, 8.0), words, bx + 24.0, y + 14.8);
-        let icon = round(ui, bx + 9.0, y + 7.5, 9.0, 9.0, 9.0, Rgba::TRANSPARENT, Some(fade(words, 0.9)));
-        let chev = text(ui, "›", font_named("Inter", 9.0), fade(words, 0.6), bx + half - 12.0, y + 15.0);
-        add(ui, &[icon, label, chev]);
-    }
-    y += 23.0 + 5.0;
-    // the bar
-    let bar = round(ui, x0, y, col_w, 20.0, 18.0, white(0.11), Some(white(0.17)));
-    add(ui, &[bar]);
-    let segments = ["Realms", "Mods", "Rewind", "Store", "Discover"];
-    let seg_w = (col_w - 4.0) / segments.len() as f64;
-    // `words.deriveColor(0, 1, 0.92, 1)`
-    let dimmed = Rgba { r: words.r * 0.92, g: words.g * 0.92, b: words.b * 0.92, a: words.a };
-    for (i, name) in segments.iter().enumerate() {
-        let font = font_named(&face, 6.8);
-        let width = measure(name, &font) + 12.0;
-        let sx = x0 + 2.0 + i as f64 * seg_w + (seg_w - width) / 2.0;
-        let icon = round(ui, sx, y + 6.0, 7.0, 7.0, 3.0, Rgba::TRANSPARENT, Some(fade(words, 0.75)));
-        let seg = text(ui, name, font, dimmed, sx + 12.0, y + 12.8);
-        add(ui, &[icon, seg]);
-    }
-    y += 20.0 + 5.0;
-    // Options | Quit
-    for i in 0..2 {
-        let bx = if i == 0 { x0 } else { x0 + col_w - half };
-        let back = round(ui, bx, y, half, 21.0, 18.0, white(0.11), Some(white(0.17)));
-        let name = if i == 0 { "Options" } else { "Quit Game" };
-        let font = font_named(&face, 7.8);
-        let lx = bx + (half - measure(name, &font)) / 2.0 + 6.0;
-        let label = text(ui, name, font, words, lx, y + 13.6);
+    let mut y = 54.0;
+    // Continue: the one spot of colour
+    let back = round(ui, x0, y, col_w, 28.0, 10.0, ink, Some(edge));
+    let play = round(ui, x0 + 5.0, y + 5.0, 18.0, 18.0, 7.0, accent, None);
+    let mark = text(ui, "\u{25b6}", font_named("Inter", 7.0), on_accent, x0 + 11.0, y + 16.6);
+    let cont = text(ui, "Continue", font_named(&face, 5.6), fade(words, 0.65), x0 + 30.0, y + 11.5);
+    let server = text(ui, "LuckySMP", font_named(&face, 7.8), words, x0 + 30.0, y + 21.0);
+    add(ui, &[back, play, mark, cont, server]);
+    y += 33.0;
+    for name in ["Singleplayer", "Multiplayer"] {
+        let back = round(ui, x0, y, col_w, 22.0, 10.0, ink, Some(edge));
+        let label = text(ui, name, font_named(&face, 8.0), words, x0 + 10.0, y + 14.0);
         add(ui, &[back, label]);
+        y += 27.0;
     }
-    y += 21.0 + 7.0;
-    // small icons
-    for i in 0..3 {
-        let dot = circle(ui, GW / 2.0 - 21.0 + f64::from(i) * 21.0, y + 8.0, 8.0, white(0.11));
-        add(ui, &[dot]);
+    for pair in [["Realms", "Mods"], ["Store", "Discover"], ["Options", "Quit Game"]] {
+        for (i, name) in pair.into_iter().enumerate() {
+            let bx = x0 + i as f64 * (half + 5.0);
+            let back = round(ui, bx, y, half, 18.0, 10.0, ink, Some(edge));
+            let label = text(ui, name, font_named(&face, 7.0), words, bx + 9.0, y + 11.8);
+            add(ui, &[back, label]);
+        }
+        y += 22.0;
     }
     // account bottom-left, versions bottom-right
-    let card = round(ui, 10.0, GH - 24.0 - 16.0, 96.0, 24.0, 16.0, Rgba::web_a("#0C0B0F", 0.72), Some(white(0.15)));
-    let skin = round(ui, 15.0, GH - 24.0 - 11.0, 14.0, 14.0, 3.0, web("#7A5A44"), None);
-    add(ui, &[card, skin]);
-    let you = text(ui, "You", font_named(&face, 6.5), words, 34.0, GH - 24.0 - 16.0 + 10.5);
-    let online = text(ui, "3 friends online", font_named("Inter", 5.4), web("#B8F0D2"), 34.0, GH - 24.0 - 16.0 + 18.5);
-    let version_words = "MINECRAFT 1.21.11 · VELO 1.6.0";
-    let version_font = font_named("Mono", 4.6);
-    let vx = GW - 6.0 - measure(version_words, &version_font);
-    let versions = text(ui, version_words, version_font, white(0.6), vx, GH - 14.0);
-    add(ui, &[you, online, versions]);
+    let card = round(ui, x0, GH - 34.0, 92.0, 22.0, 10.0, ink, Some(edge));
+    let skin = round(ui, x0 + 5.0, GH - 29.0, 12.0, 12.0, 3.0, web("#7A5A44"), None);
+    let you = text(ui, "You", font_named(&face, 6.5), words, x0 + 23.0, GH - 24.5);
+    let online = text(ui, "3 friends online", font_named("Inter", 5.4), fade(words, 0.65), x0 + 23.0, GH - 16.5);
+    let version_words = "Minecraft 1.21.11 \u{b7} Velo";
+    let version_font = font_named("Inter", 5.4);
+    let vx = GW - 10.0 - measure(version_words, &version_font);
+    let versions = text(ui, version_words, version_font, white(0.7), vx, GH - 14.0);
+    add(ui, &[card, skin, you, online, versions]);
 }
 
 fn logo(ui: &mut Ui, load: f64, size: f64, x: f64, y: f64) -> NodeId {

@@ -97,7 +97,26 @@ public final class TitleShots {
 		});
 	}
 
+	private static String pending;
+
+	// right after the place is drawn: a bare picture has no buttons on it
+	public static void painted() {
+		if (pending != null) {
+			String name = pending;
+			pending = null;
+			save(Minecraft.getInstance(), name);
+		}
+	}
+
 	private static void shot(Minecraft client, String name) {
+		if (BARE) {
+			pending = name;
+		} else {
+			save(client, name);
+		}
+	}
+
+	private static void save(Minecraft client, String name) {
 		net.veloclient.velo.VeloClient.LOGGER.info("Title shot {}: {}", name, Lobby.devState());
 		try {
 			Files.createDirectories(folder);
@@ -114,3 +133,12 @@ public final class TitleShots {
 	}
 }
 *///?}
+//? if <26.2 {
+public final class TitleShots {
+	private TitleShots() {
+	}
+
+	public static void painted() {
+	}
+}
+//?}

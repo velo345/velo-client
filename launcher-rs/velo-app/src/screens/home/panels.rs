@@ -17,7 +17,6 @@ pub fn card(ui: &mut Ui, title: &str, note: Option<NodeId>) -> NodeId {
         ui.add_class(note, "home-card-note");
         ui.add(top, note);
     }
-    ui.set_padding(top, (0.0, 2.0, 0.0, 2.0));
     let card = ui.vbox(12.0, &[top]);
     ui.add_class(card, "home-card");
     ui.set_padding(card, 16.0);
@@ -46,8 +45,8 @@ pub fn running(ui: &mut Ui, host: RunningHost, starting: Option<(String, NodeId,
         let total = list.len() + usize::from(preparing.is_some());
         let words = match total {
             0 => String::new(),
-            1 => "1 RUNNING".into(),
-            n => format!("{n} RUNNING"),
+            1 => "1 game".into(),
+            n => format!("{n} games"),
         };
         ui.set_text(count, &words);
         ui.set_style(count, if total == 0 { "" } else { "-fx-text-fill: #4cd07d;" });
@@ -61,11 +60,8 @@ pub fn running(ui: &mut Ui, host: RunningHost, starting: Option<(String, NodeId,
         if let Some((name, progress, _)) = preparing {
             fresh.push(starting_row(ui, name, *progress));
         }
-        if total == 0 {
-            let none = widgets::label(ui, "Nothing running. Press Play and your games show up here.", &["home-card-empty"]);
-            ui.set_wrap_text(none, true);
-            fresh.push(none);
-        }
+        // nothing running: no empty card
+        ui.set_shown(card, total > 0);
         ui.rebuild(rows, &fresh);
         *ticks.borrow_mut() = next;
     });

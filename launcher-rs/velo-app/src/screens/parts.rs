@@ -178,6 +178,8 @@ pub fn segmented(ui: &mut Ui, items: &[(&str, &str)], current: &str, on_change: 
     ui.set_mouse_transparent(pill, true);
     let bar = ui.hbox(0.0, &[pill]);
     ui.add_class(bar, "v-seg");
+    ui.set_alignment(bar, Pos::CenterLeft);
+    ui.set_max_height(bar, USE_PREF_SIZE);
     ui.set_max_width(bar, USE_PREF_SIZE);
     ui.set_min_width(bar, USE_PREF_SIZE);
     let mut buttons = Vec::new();

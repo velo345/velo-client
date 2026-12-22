@@ -171,6 +171,7 @@ public final class Lobby {
 		}
 		try {
 			view.draw(style(), view.age(), shift);
+			net.veloclient.velo.client.devtools.TitleShots.painted();
 		} catch (RuntimeException | LinkageError e) {
 			fail(e);
 		}

@@ -34,7 +34,6 @@ fn world_thumb(ui: &mut Ui, world: &'static World) -> NodeId {
     let view = ui.image_view(None);
     ui.set_fit_width(view, TW as f64);
     ui.set_fit_height(view, TH as f64);
-    ui.set_smooth(view, false);
     if let Some(cached) = THUMBS.with(|t| t.borrow().get(world.id).cloned()) {
         ui.set_image(view, Some(cached));
         return view;
