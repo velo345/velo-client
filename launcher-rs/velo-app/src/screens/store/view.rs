@@ -96,6 +96,10 @@ pub fn show_tab(p: Page) {
     set_page(p);
 }
 
+pub fn subpage_open() -> bool {
+    OPEN_BUNDLE.with(|b| b.borrow().is_some())
+}
+
 /// Back to the tabs: closes an open bundle page.
 pub fn close_subpage() {
     OPEN_BUNDLE.with(|b| *b.borrow_mut() = None);

@@ -416,6 +416,82 @@ impl App {
         }
     }
 
+    // ---- what a click on a page's button does (one policy for the bar, the rail, menus and keys) ----
+
+    /// Whether `page` is already on show at its root: a click on its button then changes nothing.
+    /// The aliases that ask for a tab of a page ("skins", "plus", "party", ...) never count.
+    fn showing(&self, page: &str) -> bool {
+        let active = self.active_page();
+        let id = self.state.borrow().current_page_id;
+        let is = |show: Page| id == show as usize;
+        let import = is(screens::client_import::show);
+        match page {
+            "home" | "servers" => active == page,
+            "library" => active == "library" && !import && (id == 0 || is(screens::library::show) || data::instances(&self.env).is_empty()),
+            "store" => is(screens::store::view::show) && !screens::store::view::subpage_open(),
+            "coins" => is(screens::store::coins::show),
+            "referrals" => is(screens::store::referral::show),
+            "owner" => is(screens::owner::show),
+            "account" => is(screens::account::profile::show),
+            "client-import" => import,
+            "news" => is(screens::news::view::show_news),
+            "settings" | "themes" | "customize" | "locker" | "clips" | "friends" => active == page && id != 0,
+            _ => false,
+        }
+    }
+
+    /// The player asked for a page: the one on show stays as it is, from a subpage it goes back to the
+    /// page's root. Code that needs a page built again calls [`App::navigate`].
+    pub fn open(self: &Rc<Self>, ui: &mut Ui, page: &str) {
+        if self.showing(page) {
+            return;
+        }
+        if page == "store" {
+            screens::store::view::close_subpage();
+        }
+        self.navigate(ui, page);
+    }
+
+    /// The bar's buttons (News, Customize, Settings, Coins): pressed on their own page they lead Home.
+    pub fn toggle(self: &Rc<Self>, ui: &mut Ui, page: &str) {
+        let on = match page {
+            "coins" => self.showing(page),
+            _ => self.active_page() == page,
+        };
+        self.navigate(ui, if on { "home" } else { page });
+    }
+
+    /// Number keys pick the rail's pages in order, like a hotbar. Not while typing, not under a dialog.
+    fn hotbar(self: &Rc<Self>, ui: &mut Ui, e: &Event) -> bool {
+        let slot = match e.key {
+            KeyCode::Digit1 => 0,
+            KeyCode::Digit2 => 1,
+            KeyCode::Digit3 => 2,
+            KeyCode::Digit4 => 3,
+            KeyCode::Digit5 => 4,
+            KeyCode::Digit6 => 5,
+            KeyCode::Digit7 => 6,
+            KeyCode::Digit8 => 7,
+            KeyCode::Digit9 => 8,
+            _ => return false,
+        };
+        if e.is_consumed() || e.mods.ctrl || e.mods.meta || e.mods.alt || e.mods.shift || screens::home::arcade::playing() {
+            return false;
+        }
+        let shell = self.shell();
+        let field = ui.focus_owner(shell.win).is_some_and(|f| matches!(ui.type_name(f), "TextField" | "PasswordField" | "TextArea"));
+        // a toast is no dialog: it covers nothing
+        let dialog = ui.content_children(shell.layers).into_iter().any(|l| {
+            l != shell.backdrop.node() && l != shell.place.node && l != shell.root && !ui.has_class(l, "warm-up-holder") && !ui.has_class(l, "v-toast")
+        });
+        if field || dialog {
+            return false;
+        }
+        let Some(page) = shell.nav_rail.page_at(slot) else { return false };
+        self.open(ui, page);
+        true
+    }
+
     pub fn set_active_page(&self, ui: &mut Ui, page: &str) {
         {
             let mut s = self.state.borrow_mut();
@@ -1415,9 +1491,10 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     let top_bar = Rc::new(TopBar::new(
         ui,
         crate::shell::top_bar::Host {
-            open_coins: |ui| crate::app::app().navigate(ui, "coins"),
+            open_coins: |ui| crate::app::app().toggle(ui, "coins"),
             open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&crate::app::app(), ui, anchor),
-            navigate: |ui, page| crate::app::app().navigate(ui, page),
+            navigate: |ui, page| crate::app::app().open(ui, page),
+                toggle: |ui, page| crate::app::app().toggle(ui, page),
         },
         search,
     ));
@@ -1429,7 +1506,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     let nav_rail = NavRail::new(
         ui,
         crate::shell::nav_rail::Host {
-            navigate: |ui, page| crate::app::app().navigate(ui, page),
+            navigate: |ui, page| crate::app::app().open(ui, page),
             open_account_menu: |ui, anchor| crate::shell::menus::show_account_menu(&crate::app::app(), ui, anchor),
             dock_action: |ui| {
                 if let Some(bar) = crate::app::app().launch_bar() {
@@ -1523,6 +1600,12 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     ui.after_first_frame(|ui| crate::app::app().apply_backdrop(ui));
     let layers = shell.layers;
     glass::watch(ui, layers, move || Some(layers));
+    let a = app.clone();
+    ui.add_event_filter(shell.layers, EventType::KeyPressed, move |ui, e| {
+        if a.hotbar(ui, e) {
+            e.consume();
+        }
+    });
     let a = app.clone();
     ui.add_accelerator(shell.win, KeyCode::K, shortcut(false), move |ui| a.shell().top_bar.open_search(ui));
     // our own window frame: the top bar is the title bar, with minimize / maximize / close on its right

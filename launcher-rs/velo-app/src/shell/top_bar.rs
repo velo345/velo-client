@@ -9,6 +9,8 @@ pub struct Host {
     pub open_coins: fn(&mut Ui),
     pub open_notifications: fn(&mut Ui, NodeId),
     pub navigate: fn(&mut Ui, &str),
+    /// Opens the page, or Home when it is already open.
+    pub toggle: fn(&mut Ui, &str),
 }
 
 pub struct TopBar {
@@ -135,7 +137,7 @@ impl TopBar {
         ui.set_margin(bell_dot, (7.0, 7.0, 0.0, 0.0));
         ui.set_max_size(bell_box, USE_PREF_SIZE, USE_PREF_SIZE);
 
-        let go = host.navigate;
+        let go = host.toggle;
         let [news, customize, settings] = [("news", "news", "News"), ("palette", "customize", "Customize"), ("gear", "settings", "Settings")].map(|(icon, page, tip)| {
             let button = icon_button(ui, icon, tip);
             ui.on_action(button, move |ui, _| go(ui, page));

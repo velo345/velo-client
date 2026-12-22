@@ -401,6 +401,11 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         } else if want == "W" {
             ui.key_event(win, KeyCode::W, true, Modifiers::default());
             ui.key_event(win, KeyCode::W, false, Modifiers::default());
+        } else if let Ok(n @ 1..=9) = want.parse::<usize>() {
+            // key:3 - a number key, as the rail's hotbar gets it
+            let codes = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
+            ui.key_event(win, codes[n - 1], true, Modifiers::default());
+            ui.key_event(win, codes[n - 1], false, Modifiers::default());
         }
         return;
     }

@@ -134,7 +134,7 @@ pub fn global_entries(_ui: &mut Ui) -> Vec<Entry> {
                 if page == "account" && a.session().is_none() {
                     a.ask_sign_in(ui, "Sign in to see your profile.");
                 } else {
-                    a.navigate(ui, page);
+                    a.open(ui, page);
                 }
             },
             move |ui| search_icon(ui, icon),

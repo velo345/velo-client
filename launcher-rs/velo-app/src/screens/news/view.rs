@@ -30,7 +30,8 @@ pub fn show_news(app: &Rc<App>, ui: &mut Ui) {
 
 /// `LauncherApp.showNewsPost`.
 pub fn show_news_post(app: &Rc<App>, ui: &mut Ui, post: &Value) {
-    app.set_current_page(show_news);
+    // a subpage of News: the News button leads back to the list
+    app.set_current_page_with(Rc::new(|ui| show_news(&crate::app::app(), ui)));
     mark_seen_post(app, post);
     app.update_news_badge(ui);
     let owner = app.news_feed().is_some_and(|f| flag(&f, "owner"));

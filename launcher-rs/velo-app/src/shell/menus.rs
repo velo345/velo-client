@@ -50,7 +50,7 @@ pub fn show_profile_switcher(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         let a = app.clone();
         ui.on_action(b, move |ui, _| {
             popover::hide_current(ui);
-            a.navigate(ui, page);
+            a.open(ui, page);
         });
         b
     };
@@ -153,7 +153,7 @@ pub fn show_notifications(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         let a = app.clone();
         move |ui: &mut Ui| {
             popover::hide_current(ui);
-            a.navigate(ui, page);
+            a.open(ui, page);
         }
     };
     app.set_background_nodes(None);
@@ -263,7 +263,7 @@ pub fn show_account_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
         let a = app.clone();
         move |ui: &mut Ui| {
             popover::hide_current(ui);
-            a.navigate(ui, page);
+            a.open(ui, page);
         }
     };
     match &session {

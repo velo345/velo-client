@@ -56,6 +56,7 @@ pub struct NavRail {
     dock: Dock,
     account: Account,
     active: RefCell<String>,
+    turn: Cell<u64>,
     grow: Cell<Option<AnimationId>>,
 }
 
@@ -120,6 +121,19 @@ fn build_dock(ui: &mut Ui, host: &Host) -> Dock {
     Dock { node, thumb, name, line, button, mode: Cell::new(DockMode::Play), shown: Cell::new(false), moving: Cell::new(None) }
 }
 
+/// The slots' widths at `t` between where they were and where they go. Whole pixels counted from the left, so
+/// the icons don't tremble and the bar's width only moves one way.
+fn spread(ui: &mut Ui, moves: &[(NodeId, f64, f64)], t: f64) {
+    let (mut sum, mut edge) = (0.0, 0.0f64);
+    for &(button, from, to) in moves {
+        sum += from + (to - from) * t;
+        let width = sum.round() - edge;
+        edge = sum.round();
+        ui.set_pref_width(button, width);
+        ui.set_max_width(button, width);
+    }
+}
+
 fn build_account(ui: &mut Ui, host: &Host) -> Account {
     let head = ui.stack(&[]);
     widgets::fixed(ui, head, 24.0, 24.0);
@@ -174,6 +188,8 @@ impl NavRail {
             let glyph = icons::icon(ui, icon, 21.0, Rgba::web("#cfccc5"));
             ui.set_graphic(button, Some(glyph));
             ui.set_text_overrun(button, Overrun::Clip);
+            // the icon stays where it is while the slot opens and closes: the name is uncovered beside it
+            ui.set_alignment(button, Pos::CenterLeft);
             ui.on_action(button, move |ui, _| go(ui, id));
             let dot = widgets::region(ui, &["v-nav-dot"]);
             ui.set_mouse_transparent(dot, true);
@@ -191,12 +207,17 @@ impl NavRail {
         ui.set_alignment(node, Pos::Center);
         ui.set_max_size(node, USE_PREF_SIZE, USE_PREF_SIZE);
         ui.set_pick_on_bounds(node, false);
-        Rc::new(NavRail { node, items, dock, account, active: RefCell::default(), grow: Cell::new(None) })
+        Rc::new(NavRail { node, items, dock, account, active: RefCell::default(), grow: Cell::new(None), turn: Cell::new(0) })
     }
 
     /// The account chip (the top bar holds it).
     pub fn account(&self) -> NodeId {
         self.account.row
+    }
+
+    /// The page in slot `index`, counted from the left (the number keys).
+    pub fn page_at(&self, index: usize) -> Option<&'static str> {
+        self.items.get(index).map(|i| i.id)
     }
 
     /// A page's slot (the launcher tour lights it up).
@@ -214,32 +235,43 @@ impl NavRail {
         if let Some(old) = self.grow.take() {
             ui.dispose_animation(old);
         }
-        let mut frames = Vec::new();
+        let turn = self.turn.get() + 1;
+        self.turn.set(turn);
+        // every slot changes state first, then one layout measures them all: a click in the middle of a move
+        // starts from the widths on screen
+        let from: Vec<f64> = self.items.iter().map(|i| ui.width(i.button)).collect();
         for item in &self.items {
             let on = item.id == page;
-            let width = ui.width(item.button);
             ui.toggle_class(item.button, "v-slot-on", on);
             ui.set_text(item.button, if on { item.name } else { "" });
             ui.set_pref_width(item.button, USE_COMPUTED_SIZE);
             ui.set_max_width(item.button, USE_COMPUTED_SIZE);
-            if width > 1.0 && (on || item.id == before) && !crate::app::app().tour && ui.window_of(item.button).is_some() {
-                ui.layout();
-                let to = ui.width(item.button);
-                let button = item.button;
-                let set = move |ui: &mut Ui, w: f64| {
-                    ui.set_pref_width(button, w);
-                    ui.set_max_width(button, w);
-                };
-                set(ui, width);
-                let target = Target::Double(Rc::new(set), Rc::new(move |ui: &Ui| ui.width(button)));
-                frames.push(KeyValue::eased(target, to, EASE_OUT));
+        }
+        let shown = from.iter().all(|w| *w > 1.0) && self.items.first().is_some_and(|i| ui.window_of(i.button).is_some());
+        if !shown || crate::app::app().tour {
+            return;
+        }
+        ui.layout();
+        let moves: Rc<Vec<(NodeId, f64, f64)>> = Rc::new(self.items.iter().zip(&from).map(|(i, w)| (i.button, *w, ui.width(i.button))).collect());
+        let at = Rc::new(Cell::new(0.0));
+        spread(ui, &moves, 0.0);
+        // the page is built right after this: the move starts once it has been painted, else its first
+        // frames are lost in that long frame
+        let rail = self.clone();
+        ui.after_first_frame(move |ui| {
+            if rail.turn.get() != turn {
+                return;
             }
-        }
-        if !frames.is_empty() {
-            let grow = ui.timeline(vec![KeyFrame::new(280.0, frames)]);
-            self.grow.set(Some(grow));
+            let (set_at, set_moves) = (at.clone(), moves.clone());
+            let set = move |ui: &mut Ui, t: f64| {
+                set_at.set(t);
+                spread(ui, &set_moves, t);
+            };
+            let target = Target::Double(Rc::new(set), Rc::new(move |_: &Ui| at.get()));
+            let grow = ui.timeline(vec![KeyFrame::new(240.0, vec![KeyValue::eased(target, 1.0, EASE_OUT)])]);
+            rail.grow.set(Some(grow));
             ui.play(grow);
-        }
+        });
     }
 
     /// A small dot on a page's row (unread news, friend requests).
