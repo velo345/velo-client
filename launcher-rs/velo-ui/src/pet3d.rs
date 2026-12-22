@@ -1,6 +1,7 @@
 //! Pets as real 3D: the mod's `pets/<id>.json.gz` (`dev/pets/PetModel`) with its pictures, posed by the idle clip,
 //! as a figure for the place behind Home or as a viewer to turn by hand. The files are the ones the game downloads
-//! into the shared cosmetics cache; glow dots and sprites are left out.
+//! into the shared cosmetics cache; glow dots and sprites are left out. The glow picture is part of the pet: many
+//! faces have their eye glints (the owl: its whole irises) only there.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -63,6 +64,8 @@ struct Part {
 struct Skinning {
     color: Option<Arc<Texture>>,
     glow: Option<Arc<Texture>>,
+    /// both added up, for the place (the viewers light the two themselves)
+    lit: Option<Arc<Texture>>,
 }
 
 /// A loaded pet.
@@ -221,7 +224,11 @@ pub fn load(env: &Env, id: &str, wearer: Option<&Wearer>, fetch: bool) -> Option
             let map = |key: &str| m[key].as_i64().and_then(|i| textures.get(usize::try_from(i).ok()?).cloned());
             let glow = map("emissive").map(|t| dimmed(&t, (m["emissiveIntensity"].as_f64().unwrap_or(1.0) * 0.6).min(1.0) as f32));
             let color = if m["skin"].as_bool() == Some(true) { own_skin.clone().or_else(|| map("color")) } else { map("color") };
-            Skinning { color, glow }
+            let lit = match (&color, &glow) {
+                (Some(c), Some(g)) => Some(crate::place::lit(c, g)),
+                _ => color.clone(),
+            };
+            Skinning { color, glow, lit }
         })
         .collect::<Vec<_>>();
 
@@ -368,7 +375,7 @@ impl Pet {
     pub fn figure(&self, time: f32) -> Figure {
         let lift = if self.flies() { self.follow[1] * PIXEL * 0.55 + (time * 2.1).sin() * 0.05 } else { 0.0 };
         Figure::from_faces(self.pose(time).into_iter().filter_map(|f| {
-            let texture = self.materials[f.material].color.clone()?;
+            let texture = self.materials[f.material].lit.clone()?;
             Some((texture, f.pos.map(|p| [p[0] * PIXEL, p[1] * PIXEL + lift, p[2] * PIXEL]), f.uv))
         }))
     }

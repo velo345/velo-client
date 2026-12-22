@@ -59,7 +59,7 @@ thread_local! {
 }
 
 /// `base` with `glow` added, as the viewers light it; made once per pair (the frames of an animation come round again).
-fn lit(base: &Arc<Texture>, glow: &Arc<Texture>) -> Arc<Texture> {
+pub(crate) fn lit(base: &Arc<Texture>, glow: &Arc<Texture>) -> Arc<Texture> {
     LIT.with(|held| {
         let mut held = held.borrow_mut();
         if let Some((.., t)) = held.iter().find(|(b, g, _)| b.as_ptr() == Arc::as_ptr(base) && g.as_ptr() == Arc::as_ptr(glow)) {
