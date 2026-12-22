@@ -41,7 +41,7 @@ fn logo_bytes(name: &str) -> Option<&'static [u8]> {
             }
         };
     }
-    logos!("curseforge", "dawn", "lunar", "minecraft", "modrinth", "norisk", "prism")
+    logos!("atlauncher", "curseforge", "dawn", "ftb", "gdlauncher", "labymod", "lunar", "minecraft", "modrinth", "norisk", "oneclient", "prism", "technic")
 }
 
 /// The client's logo at `size` px, or its letter in a coloured circle.
@@ -95,12 +95,12 @@ fn card(ui: &mut Ui, number: &str, heading: &str, body: NodeId) -> NodeId {
     ui.set_alignment(step, Pos::Center);
     ui.set_style(step, "-fx-background-color: linear-gradient(to bottom right, #ff4d4d, #b71c1c); -fx-background-radius: 14; -fx-text-fill: white; -fx-font-weight: 900;");
     let title = ui.label(heading);
-    ui.set_style(title, "-fx-font-size: 16px; -fx-font-weight: 800; -fx-text-fill: white;");
+    ui.set_style(title, "-fx-font-size: 18px; -fx-font-weight: 800; -fx-text-fill: white;");
     let top = ui.hbox(10.0, &[step, title]);
     ui.set_alignment(top, Pos::CenterLeft);
     let card = ui.vbox(14.0, &[top, body]);
     ui.add_class(card, "settings-card");
-    ui.set_padding(card, 18.0);
+    ui.set_padding(card, 24.0);
     card
 }
 
@@ -169,7 +169,7 @@ impl Flow {
 }
 
 fn start(ui: &mut Ui, flow: &Rc<Flow>) {
-    let tiles = ui.flow(12.0, 12.0, &[]);
+    let tiles = ui.flow(14.0, 14.0, &[]);
     // the ones on this PC first
     let mut ordered: Vec<usize> = (0..BRANDS.len()).collect();
     ordered.sort_by_key(|i| !flow.sources.iter().any(|s| s.client == BRANDS[*i].0));
@@ -200,28 +200,28 @@ fn start(ui: &mut Ui, flow: &Rc<Flow>) {
 
 fn client_tile(ui: &mut Ui, flow: &Rc<Flow>, client: &'static str, mine: Vec<Source>) -> NodeId {
     let found = !mine.is_empty();
-    let logo = brand_logo(ui, client, 48.0);
+    let logo = brand_logo(ui, client, 60.0);
     if !found && ui.type_name(logo) == "ImageView" {
         ui.set_effect(logo, Some(Effect::ColorAdjust { hue: 0.0, saturation: -0.85, brightness: -0.1, contrast: 0.0 }));
     }
     let name = ui.label(client);
-    ui.set_style(name, "-fx-font-weight: 700; -fx-text-fill: white; -fx-font-size: 12px;");
+    ui.set_style(name, "-fx-font-weight: 700; -fx-text-fill: white; -fx-font-size: 14px; -fx-text-alignment: center;");
     ui.set_wrap_text(name, true);
     ui.set_alignment(name, Pos::Center);
-    ui.set_pref_width(name, 124.0);
-    ui.set_max_width(name, 124.0);
+    ui.set_pref_width(name, 150.0);
+    ui.set_max_width(name, 150.0);
     ui.set_min_height(name, USE_PREF_SIZE);
     let status = ui.label(if found { "Found" } else { "Not on this PC" });
     ui.set_style(status, if found {
-        "-fx-background-color: rgba(70,210,120,0.18); -fx-text-fill: #6fe39a; -fx-background-radius: 8; -fx-padding: 1 8 1 8; -fx-font-size: 10px; -fx-font-weight: 800;"
+        "-fx-background-color: rgba(70,210,120,0.18); -fx-text-fill: #6fe39a; -fx-background-radius: 8; -fx-padding: 1 8 1 8; -fx-font-size: 11.5px; -fx-font-weight: 800;"
     } else {
-        "-fx-text-fill: rgba(255,255,255,0.4); -fx-font-size: 10px;"
+        "-fx-text-fill: rgba(255,255,255,0.55); -fx-font-size: 11.5px;"
     });
     let content = ui.vbox(8.0, &[logo, name, status]);
     ui.set_alignment(content, Pos::Center);
     let tile = ui.button("");
     ui.set_graphic(tile, Some(content));
-    ui.set_pref_size(tile, 140.0, 128.0);
+    ui.set_pref_size(tile, 170.0, 154.0);
     ui.set_style(tile, &tile_style(false, found));
     ui.set_disable(tile, !found);
     if !found {
@@ -624,6 +624,9 @@ fn mod_list(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
     grid
 }
 
+/// Wide enough for four launcher tiles in the card.
+const COLUMN: f64 = 790.0;
+
 /// `ClientImportView.build`.
 pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> NodeId {
     let title = widgets::label(ui, "Switch to Velo Client", &["page-title"]);
@@ -633,12 +636,18 @@ pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> N
     let header = ui.hbox(14.0, &[back, words]);
     ui.set_alignment(header, Pos::CenterLeft);
     let scanning = widgets::label(ui, "Looking for your other launchers...", &["page-subtitle"]);
-    let loading = skeleton_more::grid(ui, 7, 132.0, 128.0);
+    let loading = skeleton_more::grid(ui, 8, 170.0, 154.0);
     let steps = ui.vbox(16.0, &[scanning, loading]);
     let root = ui.vbox(20.0, &[header, steps]);
-    ui.set_padding(root, (4.0, 4.0, 24.0, 4.0));
-    let scroll = ui.scroll_pane(Some(root));
+    ui.set_padding(root, (24.0, 4.0, 24.0, 4.0));
+    // one column in the middle of the page, four launchers to a row
+    ui.set_max_width(root, COLUMN);
+    ui.set_max_height(root, USE_PREF_SIZE);
+    let middle = ui.vbox(0.0, &[root]);
+    ui.set_alignment(middle, Pos::Center);
+    let scroll = ui.scroll_pane(Some(middle));
     ui.set_fit_to_width(scroll, true);
+    ui.set_fit_to_height(scroll, true);
     ui.add_class(scroll, "scroll-pane");
     let wrapper = ui.vbox(0.0, &[scroll]);
     ui.set_vgrow(scroll, Priority::Always);
