@@ -458,3 +458,4 @@
 .shop-tile-on, .shop-tile-on:hover { -fx-border-color: white; -fx-border-width: 2; -fx-border-radius: 10; }
 .stage-crumb { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: white; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0, 0, 1); }
 .stage-name { -fx-font-family: "Gabarito"; -fx-font-weight: bold; -fx-font-size: 46px; -fx-text-fill: white; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 14, 0, 0, 2); }
+.v-row:focused, .shop-cat:focused, .v-seg-item:focused { -fx-border-color: transparent; -fx-effect: null; }

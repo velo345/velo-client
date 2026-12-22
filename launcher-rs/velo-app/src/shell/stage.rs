@@ -32,8 +32,8 @@ impl Kind {
     /// How far the camera stands, its height and the height it looks at.
     fn camera(self) -> (f32, f32, f32) {
         match self {
-            Kind::Locker => (5.1, 1.4, 0.9),
-            Kind::Store => (5.4, 1.65, 0.72),
+            Kind::Locker => (5.3, 1.0, 0.88),
+            Kind::Store => (5.8, 0.78, 0.55),
         }
     }
 }
@@ -422,6 +422,7 @@ fn kill(ui: &mut Ui, holder: NodeId, kill: Option<Kill>) {
     };
     let (card, (width, height, feet)) = aura_fx::kill_fx_over(ui, &env, kind, move || settings(), TALL, on_start, |_| kill_fx_sound::stop());
     ui.set_managed(card, false);
+    ui.resize(card, width, height);
     ui.set_opacity(card, 0.0);
     ui.add(stage, card);
     with(|s| s.kill = Some(card));

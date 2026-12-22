@@ -397,7 +397,9 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                         let l = ao * (0.28 + 0.72 * (sky / 15.0).powf(1.4));
                         colors[k] = [byte(tint[0] * l), byte(tint[1] * l), byte(tint[2] * l), byte(block / 15.0)];
                     }
-                    let verts = q.v.map(|v| [v[0] + x as f32 + ox, v[1] + y as f32, v[2] + z as f32 + oz]);
+                    // Separate thin ground cover from the coplanar block below.
+                    let lift = if !i.full && q.v.iter().all(|v| v[1].abs() < 0.001) { 0.004 } else { 0.0 };
+                    let verts = q.v.map(|v| [v[0] + x as f32 + ox, v[1] + y as f32 + lift, v[2] + z as f32 + oz]);
                     out.quad(&verts, &q.uv, q.tex, q.normal, &colors, centre);
                 }
                 // the faces two neighbours hide: only seen while the place is still being put together

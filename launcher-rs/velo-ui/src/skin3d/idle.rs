@@ -102,7 +102,6 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     });
     let rig = scene.group();
     scene.add_child(rig, model);
-    scene.add_transform(rig, x_rotate(-4.0));
     let yaw = scene.add_transform(rig, y_rotate(18.0));
     let camera = scene.camera(CAMERA_FOV, 0.1, 1000.0);
     // room above the head for the idle bounce and the wave

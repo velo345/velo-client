@@ -550,35 +550,6 @@ fn place_of(mesh: &PlaceMesh, a: &Actor, taken: &[(f32, f32)]) -> Option<(f32, f
     stand(mesh, a.right, a.forward, taken).or_else(|| (a.right == 0.0 && a.forward == 0.0).then_some((0.0, 0.0, 0.0)))
 }
 
-/// A figure coming together out of its pieces (`p` 0 = nothing there, 1 = whole): the feet first, every face flying
-/// in on a small swirl. Run backwards it takes the figure apart from the head down.
-fn assemble(vertices: &mut [Vertex], feet: [f32; 3], p: f32) {
-    for (i, face) in vertices.chunks_mut(6).enumerate() {
-        let mut middle = [0.0f32; 3];
-        for v in face.iter() {
-            for k in 0..3 {
-                middle[k] += v.pos[k] / face.len() as f32;
-            }
-        }
-        let height = ((middle[1] - feet[1]) / 2.0).clamp(0.0, 1.0);
-        let chance = (i as u32).wrapping_mul(0x9E37_79B9) as f32 / u32::MAX as f32;
-        let own = ((p - height * 0.45 - chance * 0.15) / 0.4).clamp(0.0, 1.0);
-        // slows down into place
-        let left = (1.0 - own).powi(3);
-        let size = if own <= 0.0 { 0.0 } else { own.sqrt() };
-        let turn = left * (3.0 + chance * 3.0);
-        let (sin, cos) = turn.sin_cos();
-        let (x, z) = (middle[0] - feet[0], middle[2] - feet[2]);
-        let spread = 1.0 + left * (2.0 + chance * 2.5);
-        let flown = [feet[0] + (x * cos + z * sin) * spread, middle[1] + left * (chance * 1.6 - 0.2), feet[2] + (z * cos - x * sin) * spread];
-        for v in face.iter_mut() {
-            for k in 0..3 {
-                v.pos[k] = flown[k] + (v.pos[k] - middle[k]) * size;
-            }
-        }
-    }
-}
-
 /// World position of a point given relative to the player's spot in the first view.
 fn place_at(mesh: &PlaceMesh, right: f32, forward: f32, up: f32) -> [f32; 3] {
     let yaw = mesh.yaw.to_radians();
@@ -738,6 +709,12 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             t.placed = Some((at, angle));
             let (ts, tc) = angle.sin_cos();
             let base = vertices.len();
+            // Negative delay marks a figure. Both passes reveal the same cells around its feet.
+            let cell = if p < 1.0 {
+                [(at[0] * 2.0).round() as i16, (at[1] * 2.0).round() as i16, (at[2] * 2.0).round() as i16, -1 - (p.max(0.0) * 1000.0) as i16]
+            } else {
+                [0; 4]
+            };
             for (pos, uv, n) in &a.figure.triangles {
                 let turned = [pos[0] * tc + pos[2] * ts, pos[1], -pos[0] * ts + pos[2] * tc];
                 let normal = [n[0] * tc + n[2] * ts, n[1], -n[0] * ts + n[2] * tc];
@@ -746,11 +723,8 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                     uv: *uv,
                     color: [255, 255, 255, 0],
                     normal: [(normal[0] * 127.0) as i8, (normal[1] * 127.0) as i8, (normal[2] * 127.0) as i8, 0],
-                    cell: [0; 4],
+                    cell,
                 });
-            }
-            if p < 1.0 {
-                assemble(&mut vertices[base..], at, p.max(0.0));
             }
             for (texture, first, count) in &a.figure.runs {
                 draws.push(gl::ActorDraw { texture: texture.clone(), first: base + first, count: *count });

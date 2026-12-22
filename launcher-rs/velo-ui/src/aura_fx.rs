@@ -792,7 +792,18 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
         if h > 1.0 {
             viewer.need_distance(need + GROUND_ROOM);
         }
-        back.paint(ui, |g| draw(&env, g, &sprites, false, false));
+        let body = (viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y, 0.0]), viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y - 32.0, 0.0]));
+        back.paint(ui, |g| {
+            draw(&env, g, &sprites, false, false);
+            // In the world both canvases sit above the terrain and player.
+            // Keep the rear particles behind the head, torso and legs.
+            if let (Some(feet), Some(head)) = body {
+                let u = (feet.1 - head.1).abs() / 32.0;
+                for (y, half, height) in [(0.0, 4.0, 8.0), (8.0, 7.0, 12.0), (20.0, 3.8, 12.0)] {
+                    g.clear_rect(cx - half * u, head.1 - ly + y * u, half * 2.0 * u, height * u);
+                }
+            }
+        });
         front.paint(ui, |g| draw(&env, g, &sprites, true, false));
     });
 }

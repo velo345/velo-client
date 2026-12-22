@@ -97,7 +97,8 @@ pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
                 // another viewer in the same place is the same figure: it changes, it does not leave and arrive
                 let id = match cast.iter().position(|m| m.slot == slot) {
                     Some(at) => cast.remove(at).id,
-                    None => NEXT.with(|n| n.replace(n.get() + 1)),
+                    None => LAST.with(|last| last.borrow().as_ref().filter(|_| slot == 0).map(|a| a.id))
+                        .unwrap_or_else(|| NEXT.with(|n| n.replace(n.get() + 1))),
                 };
                 let m = Member { id, viewer, slot, tag, floor: Rc::default() };
                 cast.push(m.clone());
@@ -142,7 +143,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
             }
             // between two pages that both show you, the last picture of you stays
             let you = members.iter().any(|m| m.slot == 0 && actors.iter().any(|a| a.id == m.id));
-            if !you && !AWAY.get() && matches!(app().active_page().as_str(), "home" | "locker" | "store") {
+            if !you && !AWAY.get() {
                 actors.extend(LAST.with(|l| l.borrow().clone()));
             }
             actors

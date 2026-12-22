@@ -277,9 +277,10 @@ pub struct FrameParams<'a> {
 const VERT: &str = "
 in vec3 aPos; in vec2 aUv; in vec4 aColor; in vec4 aNormal; in vec4 aCell;
 uniform mat4 uViewProj; uniform mat4 uShadow; uniform float uTime; uniform float uBuild;
-out vec2 vUv; out vec4 vColor; out vec3 vNormal; out vec3 vPos; out vec4 vShadow; out float vNew;
+out vec2 vUv; out vec4 vColor; out vec3 vNormal; out vec3 vPos; out vec4 vShadow; out float vNew; out vec4 vReveal;
 void main() {
   vec3 pos = aPos; vNew = 0.0;
+  vReveal = vec4(pos - aCell.xyz * 0.5, (-aCell.w - 1.0) * 0.001);
   if (uBuild > 0.5) {
     float p = clamp((uTime - aCell.w * 0.001) / 0.55, 0.0, 1.0);
     if (p <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vColor = vec4(0.0); vNormal = vec3(0.0); vPos = pos; vShadow = vec4(0.0); return; }
@@ -296,12 +297,19 @@ void main() {
 }";
 
 const FRAG: &str = "
-in vec2 vUv; in vec4 vColor; in vec3 vNormal; in vec3 vPos; in vec4 vShadow; in float vNew;
+in vec2 vUv; in vec4 vColor; in vec3 vNormal; in vec3 vPos; in vec4 vShadow; in float vNew; in vec4 vReveal;
 uniform sampler2D uMap; uniform sampler2DShadow uDepth;
 uniform vec3 uSun, uSunColour, uAmbient, uGround, uFog, uEye;
 uniform float uAlpha, uScroll, uFrames;
 out vec4 frag;
 void main() {
+  if (vReveal.w >= 0.0) {
+    vec3 blockPos = floor(vReveal.xyz * 4.0);
+    float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
+    float start = clamp(blockPos.y / 8.0, 0.0, 1.0) * 0.68 + order * 0.18;
+    float coverage = smoothstep(start, start + 0.14, vReveal.w);
+    if (coverage <= fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.3125)))) discard;
+  }
   vec2 uv = vUv;
   if (uFrames > 0.0) uv = vec2(fract(vUv.x), fract(fract(vUv.y + uScroll) / uFrames));
   vec4 t = texture(uMap, uv);
@@ -314,7 +322,7 @@ void main() {
   float shade = 1.0;
   vec3 s = vShadow.xyz / vShadow.w * 0.5 + 0.5;
   if (s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 && s.z < 1.0) {
-    float z = s.z - 0.0012;
+    float z = s.z - 0.0012 - 0.0015 * (1.0 - abs(dot(n, uSun)));
     float e = 1.0 / 2048.0;
     shade = (texture(uDepth, vec3(s.xy, z)) * 2.0 + texture(uDepth, vec3(s.xy + vec2(e, e), z)) + texture(uDepth, vec3(s.xy - vec2(e, e), z))
       + texture(uDepth, vec3(s.xy + vec2(e, -e), z)) + texture(uDepth, vec3(s.xy + vec2(-e, e), z))) / 6.0;
@@ -329,10 +337,17 @@ void main() {
 }";
 
 const DEPTH_FRAG: &str = "
-in vec2 vUv; in vec4 vColor; in vec3 vNormal; in vec3 vPos; in vec4 vShadow; in float vNew;
+in vec2 vUv; in vec4 vColor; in vec3 vNormal; in vec3 vPos; in vec4 vShadow; in float vNew; in vec4 vReveal;
 uniform sampler2D uMap;
 out vec4 frag;
-void main() { if (texture(uMap, vUv).a < 0.5) discard; frag = vec4(1.0); }";
+void main() { if (vReveal.w >= 0.0) {
+    vec3 blockPos = floor(vReveal.xyz * 4.0);
+    float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
+    float start = clamp(blockPos.y / 8.0, 0.0, 1.0) * 0.68 + order * 0.18;
+    float coverage = smoothstep(start, start + 0.14, vReveal.w);
+    if (coverage <= fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.3125)))) discard;
+  }
+  if (texture(uMap, vUv).a < 0.5) discard; frag = vec4(1.0); }";
 
 const SKY_VERT: &str = "
 in vec3 aPos;
