@@ -102,10 +102,10 @@ def lucky(size):
     d.polygon(P(c, b, h, g), fill="#d97f00")
     # the ? sheared onto both faces
     for origin, slope, colour in (((cx - half + 11, top + rise + 12), rise / half, "#ffffff"), ((cx + 12, top + 2 * rise + 0), -rise / half, "#fff0c8")):
-        mark = question(int(28 * k), int(40 * k))
+        sign = question(int(28 * k), int(40 * k))
         tall_box = int(40 * k + 28 * k * abs(slope))
         shift = 0 if slope > 0 else 28 * k * abs(slope)
-        warped = mark.transform((int(28 * k), tall_box), Image.AFFINE, (1, 0, 0, -slope, 1, -shift), Image.BICUBIC)
+        warped = sign.transform((int(28 * k), tall_box), Image.AFFINE, (1, 0, 0, -slope, 1, -shift), Image.BICUBIC)
         y = origin[1] * k - (shift if slope < 0 else 0)
         layer.paste(Image.new("RGBA", warped.size, colour), (int(origin[0] * k), int(y)), warped)
     out.alpha_composite(layer.resize(size, Image.LANCZOS))
