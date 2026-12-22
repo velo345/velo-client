@@ -427,11 +427,12 @@ fn kill(ui: &mut Ui, holder: NodeId, kill: Option<Kill>) {
     ui.add(stage, card);
     with(|s| s.kill = Some(card));
     let place = app().shell().place.clone();
-    let follow = ui.timeline(vec![KeyFrame::new(100.0, vec![]).with_action(move |ui| {
+    let follow = ui.timeline(vec![KeyFrame::new(33.0, vec![]).with_action(move |ui| {
         if !ui.exists(card) {
             return;
         }
-        let (Some(feet_at), Some(head)) = (place.project(ui, 0.0, 0.0, 0.0), place.project(ui, 0.0, 0.0, 1.875)) else { return };
+        let (r, f, y) = cast::player_spot(&place);
+        let (Some(feet_at), Some(head)) = (place.project(ui, r, f, y), place.project(ui, r, f, y + 1.875)) else { return };
         let k = (feet_at.1 - head.1).abs() / TALL;
         let at = ui.local_to_scene(place.node, feet_at.0, feet_at.1);
         let origin = ui.local_to_scene(stage, 0.0, 0.0);

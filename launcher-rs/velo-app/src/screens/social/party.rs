@@ -100,10 +100,10 @@ fn rebuild(ui: &mut Ui, view: &Handle) {
     ui.set_alignment(top, Pos::CenterLeft);
     if let Some(p) = &party {
         let count = array(p, "members").len();
-        let title = widgets::label(ui, &format!("Your party \u{b7} {count}/8"), &["settings-card-title"]);
+        let title = widgets::label(ui, &format!("Members \u{b7} {count}/8"), &["v-h3"]);
         ui.set_min_width(title, 0.0);
         let spacer = widgets::hspacer(ui);
-        let leave = widgets::button(ui, "Leave party", &["danger-ghost-button"]);
+        let leave = widgets::button(ui, "Leave party", &["v-btn", "v-btn-small", "v-danger"]);
         ui.set_min_width(leave, USE_PREF_SIZE);
         let glyph = icons::icon_width(ui, "logout", 12.0, Rgba::web("#FF8A8F"), 2.2);
         ui.set_graphic(leave, Some(glyph));
@@ -182,15 +182,15 @@ fn rebuild(ui: &mut Ui, view: &Handle) {
 
 fn empty_state(ui: &mut Ui, view: &Handle) -> NodeId {
     let card = ui.vbox(10.0, &[]);
-    ui.add_class(card, "settings-card");
-    let heading = widgets::label(ui, "Play together", &["settings-card-title"]);
+    ui.add_class(card, "pg-party");
+    let heading = widgets::label(ui, "Play together", &["v-h3"]);
     let text = widgets::label(
         ui,
-        "Start a party and invite friends: chat from the launcher, play with the leader's mods and launch together. In game, ping spots for your party (Party Ping module) and share waypoints from the world map.",
+        "Choose a friend to invite or start a party on your own.",
         &["settings-row-hint"],
     );
     ui.set_wrap_text(text, true);
-    let start = widgets::button(ui, "Start a party", &["primary-button"]);
+    let start = widgets::button(ui, "Start a party", &["v-btn", "v-btn-small", "v-primary"]);
     let v = view.clone();
     ui.on_action(start, move |ui, _| act(ui, &v, |s| s.party_create(), "Party started - invite your friends".into()));
     let invites = invite_row(ui, view);
@@ -209,7 +209,7 @@ fn invite_card(ui: &mut Ui, view: &Handle, invite: &Value) -> NodeId {
         &["settings-row-hint"],
     );
     let text = ui.vbox(3.0, &[title, sub]);
-    let join = widgets::button(ui, "Join party", &["primary-button"]);
+    let join = widgets::button(ui, "Join party", &["v-btn", "v-btn-small", "v-primary"]);
     let decline = widgets::button(ui, "Decline", &["glass-button"]);
     for (button, yes) in [(join, true), (decline, false)] {
         let (v, party) = (view.clone(), str_of(invite, "party"));
@@ -298,7 +298,14 @@ fn invite_chip(ui: &mut Ui, view: &Handle, friend: &Friend) -> NodeId {
     let (v, uuid, username) = (view.clone(), friend.uuid.clone(), friend.username.clone());
     ui.on_mouse_clicked(chip, move |ui, _| {
         let uuid = uuid.clone();
-        act(ui, &v, move |s| s.party_invite(&uuid), format!("Invited {username}"));
+        act(ui, &v, move |s| {
+            if s.party().is_none() {
+                if let Some(error) = s.party_create() {
+                    return Some(error);
+                }
+            }
+            s.party_invite(&uuid)
+        }, format!("Invited {username}"));
     });
     ui.set_opacity(head, if friend.online { 1.0 } else { 0.7 });
     chip
@@ -311,7 +318,7 @@ fn members_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     let column = ui.vbox(8.0, &[]);
     ui.set_pref_width(column, 340.0);
     ui.set_min_width(column, 300.0);
-    let heading = widgets::label(ui, "Members", &["settings-card-title"]);
+    let heading = widgets::label(ui, "Members", &["v-h3"]);
     ui.add(column, heading);
     let voice = voice_card(ui, view);
     ui.add(column, voice);
@@ -503,7 +510,7 @@ fn voice_status_text() -> String {
 /// Talking from the launcher (always 2D - you have no position): on/off, mute, deafen, microphone and speakers.
 fn voice_card(ui: &mut Ui, view: &Handle) -> NodeId {
     let card = ui.vbox(6.0, &[]);
-    let title = widgets::label(ui, "Voice chat", &["settings-card-title"]);
+    let title = widgets::label(ui, "Voice chat", &["v-h3"]);
     ui.add(card, title);
     if let Some(parent) = ui.parent(view.voice_status) {
         ui.remove(parent, view.voice_status);
@@ -610,8 +617,8 @@ fn activity_text(kind: Option<&str>, detail: Option<&str>) -> String {
 
 fn leader_tools(ui: &mut Ui, view: &Handle, party: &Value, leader: bool) -> NodeId {
     let card = ui.vbox(8.0, &[]);
-    ui.add_class(card, "settings-card");
-    let heading = widgets::label(ui, if leader { "Leader tools" } else { "Party settings" }, &["settings-card-title"]);
+    ui.add_class(card, "pg-party");
+    let heading = widgets::label(ui, if leader { "Leader tools" } else { "Party settings" }, &["v-h3"]);
     ui.add(card, heading);
     let sync = party.get("sync").filter(|s| s.is_object()).cloned();
     let settings = data::settings(&app().env);
@@ -721,7 +728,7 @@ fn restore_mods(ui: &mut Ui, view: &Handle, profile: Instance) {
 }
 
 fn chat_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
-    let heading = widgets::label(ui, "Party chat", &["settings-card-title"]);
+    let heading = widgets::label(ui, "Party chat", &["v-h3"]);
     let list = ui.vbox(6.0, &[]);
     ui.set_padding(list, 6.0);
     for line in array(party, "chat") {
@@ -732,10 +739,11 @@ fn chat_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     ui.set_vgrow(scroll, Priority::Always);
     ui.set_vvalue(scroll, 1.0);
     ui.run_later(move |ui| ui.set_vvalue(scroll, 1.0));
-    let input = ui.text_field("");
-    ui.set_prompt_text(input, "Message your party");
+    let input = crate::screens::parts::field(ui, "", "Message your party");
+    ui.set_min_width(input, 0.0);
+    ui.set_max_height(input, 34.0);
     ui.set_hgrow(input, Priority::Always);
-    let send = widgets::button(ui, "Send", &["primary-button"]);
+    let send = widgets::button(ui, "Send", &["v-btn", "v-btn-small", "v-primary"]);
     let feedback = view.feedback;
     let send_now = move |ui: &mut Ui| {
         let text = ui.get_text(input).trim().to_string();
@@ -754,7 +762,7 @@ fn chat_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     ui.on_action(input, move |ui, _| send_now(ui));
     let input_row = ui.hbox(8.0, &[input, send]);
     let column = ui.vbox(8.0, &[heading, scroll, input_row]);
-    ui.add_class(column, "settings-card");
+    ui.add_class(column, "pg-party");
     column
 }
 

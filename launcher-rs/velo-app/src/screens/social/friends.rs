@@ -41,7 +41,7 @@ pub fn party_panel(ui: &mut Ui) {
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_pref_height(scroll, 460.0);
     ui.set_max_height(scroll, 460.0);
-    parts::dialog(ui, "Party", scroll, 440.0);
+    parts::dialog(ui, "Party", scroll, 860.0);
 }
 
 /// `LauncherApp.showParty`.

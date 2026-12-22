@@ -322,8 +322,7 @@ fn build(ui: &mut Ui) -> NodeId {
     ui.set_pref_width(search_box, 260.0);
     ui.set_text(field, &query());
     SEARCH.with(|c| c.set(Some(field)));
-    let free = parts::button_icon(ui, "gift", "Free coins", Kind::Plain, |ui| app().navigate(ui, "coins"));
-    let tools = ui.hbox(8.0, &[title, spacer, search_box, free]);
+    let tools = ui.hbox(8.0, &[title, spacer, search_box]);
     ui.set_alignment(tools, Pos::CenterLeft);
     if app().net.store.is_owner() {
         let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
@@ -946,13 +945,8 @@ fn plus_and_coins_row(ui: &mut Ui) -> NodeId {
     ui.set_hgrow(plus, Priority::Always);
 
     let coins_title = widgets::label(ui, "Velo Coins", &["t-heading"]);
-    let spacer = widgets::hspacer(ui);
-    let free = widgets::label(ui, "Free coins", &["t-link"]);
-    ui.on_mouse_clicked(free, |ui, _| app().navigate(ui, "coins"));
-    let coins_head = ui.hbox(0.0, &[coins_title, spacer, free]);
-    ui.set_alignment(coins_head, Pos::BaselineLeft);
     let packs = ui.hbox(10.0, &[]);
-    let coins = ui.vbox(14.0, &[coins_head, packs]);
+    let coins = ui.vbox(14.0, &[coins_title, packs]);
     ui.add_class(coins, "card");
     ui.set_padding(coins, (18.0, 20.0, 18.0, 20.0));
     ui.set_min_width(coins, 380.0);

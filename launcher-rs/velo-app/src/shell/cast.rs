@@ -189,6 +189,10 @@ fn pet_actor(ui: &mut Ui, place: &PlaceView, time: f32) -> Option<Actor> {
     Some(Actor { id: actor, figure: pet.figure(time), right, forward, turn })
 }
 
+pub fn player_spot(place: &PlaceView) -> (f32, f32, f32) {
+    LAST.with(|last| last.borrow().as_ref().and_then(|a| place.standing(a.id))).unwrap_or_default()
+}
+
 /// Moves the name tag over the head.
 fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
     let Some(tag) = m.tag.filter(|t| ui.exists(*t) && ui.window_of(*t).is_some()) else { return };
