@@ -288,6 +288,11 @@ impl IdleControl {
         self.0.borrow_mut().emote = Some(animation);
     }
 
+    /// A click somewhere else on the stage: a looping emote ends.
+    pub fn press(&self) {
+        self.0.borrow_mut().pressed = true;
+    }
+
     pub fn of(ui: &Ui, node: NodeId) -> Option<IdleControl> {
         ui.data::<IdleControl>(node).map(|c| (*c).clone())
     }

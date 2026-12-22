@@ -54,6 +54,11 @@ pub struct Figure {
 impl Figure {
     /// The figure of a 3D viewer's scene (player, cape, wings...). Its model units are skin pixels, y down.
     pub fn of(scene: &Scene3D, root: N3) -> Figure {
+        Figure::standing(scene, root, &Cell::new(None))
+    }
+
+    /// [`Figure::of`] with the feet where `floor` says (found and stored when it says nothing).
+    pub fn standing(scene: &Scene3D, root: N3, floor: &Cell<Option<f64>>) -> Figure {
         let mut tris: Vec<(Arc<Texture>, [[f64; 3]; 3], [[f32; 2]; 3])> = Vec::new();
         scene.triangles(root, |material, pos, uv| {
             if let Some(t) = &material.diffuse_map {
@@ -61,7 +66,11 @@ impl Figure {
             }
         });
         // the feet: the lowest point near the middle (y points down)
-        let floor = tris.iter().flat_map(|t| t.1).filter(|p| p[0].abs() < 4.5 && p[2].abs() < 4.5).map(|p| p[1]).fold(f64::MIN, f64::max);
+        let floor = floor.get().unwrap_or_else(|| {
+            let found = tris.iter().flat_map(|t| t.1).filter(|p| p[0].abs() < 4.5 && p[2].abs() < 4.5).map(|p| p[1]).fold(f64::MIN, f64::max);
+            floor.set(Some(found));
+            found
+        });
         // skin pixels to blocks, as the game draws a player
         let k = 0.9375 / 16.0;
         tris.sort_by_key(|t| Arc::as_ptr(&t.0) as usize);
@@ -90,12 +99,25 @@ impl Figure {
 }
 
 /// Where a figure stands: right and forward of the player's spot (first view), and how it is turned from facing back.
+/// A new `id` appears with the spawn-in; one that is gone leaves with the reverse of it.
 #[derive(Clone)]
 pub struct Actor {
+    pub id: u64,
     pub figure: Figure,
     pub right: f32,
     pub forward: f32,
     pub turn: f32,
+}
+
+/// How long a figure takes to come and to go (seconds).
+const ARRIVE: f32 = 0.95;
+const LEAVE: f32 = 0.6;
+
+/// A figure on the stage and how far it is in or out.
+struct Track {
+    actor: Actor,
+    born: Option<Instant>,
+    gone: Option<Instant>,
 }
 
 struct State {
@@ -116,6 +138,9 @@ struct State {
     /// how far the camera had to come closer to keep blocks out of the way, and go higher
     pull: (f32, f32),
     actors: Vec<Actor>,
+    /// Asked every frame for figures that move (your player with its idle and emotes).
+    live: Option<Live>,
+    cast: Vec<Track>,
     dirty: bool,
     shown: bool,
     paused: bool,
@@ -123,6 +148,9 @@ struct State {
     /// last used camera, for projecting tags
     used: Option<([f32; 3], [f32; 3], f32, f32)>,
 }
+
+/// Figures that move: asked again for every frame.
+pub type Live = Rc<dyn Fn(&mut Ui) -> Vec<Actor>>;
 
 /// The node showing a place.
 #[derive(Clone)]
@@ -162,6 +190,8 @@ impl PlaceView {
             orbit_goal: (0.0, 0.0),
             pull: (1.0, 0.0),
             actors: Vec::new(),
+            live: None,
+            cast: Vec::new(),
             dirty: true,
             shown: false,
             paused: false,
@@ -187,9 +217,11 @@ impl PlaceView {
                     return;
                 }
                 // full rate while something moves, else the sway of water and clouds is enough at 20 fps
-                let moving = s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
-                p.set(if moving { 16.0 } else { 50.0 });
-                if !moving && s.last.elapsed().as_millis() < 48 {
+                let changing = s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
+                let moving = changing || s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
+                let idle = if s.live.is_some() { 33.0 } else { 50.0 };
+                p.set(if moving { 16.0 } else { idle });
+                if !moving && (s.last.elapsed().as_millis() as f64) < idle - 2.0 {
                     return;
                 }
                 s.dirty = true;
@@ -238,6 +270,7 @@ impl PlaceView {
                             Ok(mesh) => {
                                 s.mesh = Some(Arc::new(mesh));
                                 s.since = Instant::now();
+                                s.cast.clear();
                                 s.orbit = (0.0, 0.0);
                                 s.orbit_goal = (0.0, 0.0);
                                 s.pull = (1.0, 0.0);
@@ -326,6 +359,34 @@ impl PlaceView {
         ui.request_paint(canvas);
     }
 
+    /// Figures that move, drawn besides the ones of [`PlaceView::set_actors`] (None = none).
+    pub fn set_live(&self, ui: &mut Ui, live: Option<Live>) {
+        let canvas = {
+            let mut s = self.state.borrow_mut();
+            s.live = live;
+            s.dirty = true;
+            s.canvas
+        };
+        ui.request_paint(canvas);
+    }
+
+    /// Where the figure `id` really stands: right, forward and height over the spot.
+    pub fn standing(&self, id: u64) -> Option<(f32, f32, f32)> {
+        let s = self.state.borrow();
+        let mesh = s.mesh.as_ref()?;
+        let mut taken = Vec::new();
+        for t in s.cast.iter().filter(|t| t.gone.is_none()) {
+            let at = place_of(mesh, &t.actor, &taken);
+            if let Some((r, f, _)) = at {
+                taken.push((r, f));
+            }
+            if t.actor.id == id {
+                return at;
+            }
+        }
+        None
+    }
+
     /// Where a point beside the player (right, forward, up from the spot) is on the node, if it is in front of the camera.
     pub fn project(&self, ui: &Ui, right: f32, forward: f32, up: f32) -> Option<(f64, f64)> {
         let s = self.state.borrow();
@@ -335,6 +396,94 @@ impl PlaceView {
         let m = gl::view_projection(eye, to, fov, aspect);
         let c = [0, 1, 2, 3].map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
         (c[3] > 0.1).then(|| (((c[0] / c[3] + 1.0) / 2.0) as f64 * ui.width(s.node), ((c[1] / c[3] + 1.0) / 2.0) as f64 * ui.height(s.node)))
+    }
+}
+
+/// How high the ground is at `x`, `z`, looking from a little above `near` downwards.
+fn ground(mesh: &PlaceMesh, x: f32, z: f32, near: f32) -> Option<f32> {
+    if !(0.0..96.0).contains(&x) || !(0.0..96.0).contains(&z) {
+        return None;
+    }
+    let from = (near + 1.3).floor().clamp(0.0, 95.0) as i32;
+    (((near - 3.0).floor().max(0.0) as i32)..=from).rev().find_map(|y| {
+        let top = mesh.top[(y as usize * 96 + z as usize) * 96 + x as usize];
+        (top > 0).then(|| y as f32 + top as f32 / 16.0)
+    })
+}
+
+/// The place closest to (right, forward) where a figure stands firmly with room above and can be seen: right,
+/// forward and height over the spot. None when there is no such place near.
+fn stand(mesh: &PlaceMesh, right: f32, forward: f32, taken: &[(f32, f32)]) -> Option<(f32, f32, f32)> {
+    let spot = mesh.spot;
+    let eye = place_at(mesh, HOME.eye[0], HOME.eye[1], HOME.eye[2]);
+    let mut best: Option<(f32, (f32, f32, f32))> = None;
+    // seen from the camera: how far to the side, in blocks at the player's distance
+    let aside = |r: f32, f: f32| (r - HOME.eye[0]).atan2(f - HOME.eye[1]) * -HOME.eye[1];
+    for ring in 0..10 {
+        let radius = ring as f32 * 0.28;
+        for turn in 0..if ring == 0 { 1 } else { 10 } {
+            let (sin, cos) = (turn as f32 * std::f32::consts::TAU / 10.0).sin_cos();
+            let (r, f) = (right + radius * cos, forward + radius * sin);
+            if taken.iter().any(|&(tr, tf)| (aside(r, f) - aside(tr, tf)).abs() < 1.05 || (r - tr).hypot(f - tf) < 1.1) {
+                continue;
+            }
+            let p = place_at(mesh, r, f, 0.0);
+            let Some(g) = ground(mesh, p[0], p[2], spot[1]) else { continue };
+            let level = g - spot[1];
+            // both feet on it, not half over an edge
+            let firm = [(-0.2, -0.2), (0.2, -0.2), (-0.2, 0.2), (0.2, 0.2)].iter().all(|(dx, dz)| ground(mesh, p[0] + dx, p[2] + dz, spot[1]).is_some_and(|h| (h - g).abs() < 0.1));
+            let room = [0.1, 0.9, 1.75].iter().all(|up| {
+                let y = (g + up).floor().clamp(0.0, 95.0) as usize;
+                let i = (y * 96 + p[2] as usize) * 96 + p[0] as usize;
+                !mesh.full[i] && (mesh.top[i] == 0 || y as f32 + mesh.top[i] as f32 / 16.0 <= g + 0.05)
+            });
+            let seen = [0.35, 1.0, 1.65].iter().all(|up| free(mesh, eye, [p[0], g + up, p[2]]) > 0.9);
+            if !firm || !room || !seen || !(-1.3..=1.1).contains(&level) {
+                continue;
+            }
+            let score = -radius - level.abs() * 1.6;
+            if best.is_none_or(|b| score > b.0) {
+                best = Some((score, (r, f, level)));
+            }
+        }
+        if best.is_some_and(|b| b.0 > -radius - 0.05) {
+            break;
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// Feet on the ground of this very place; the player stays where the game left them if nothing better is there.
+fn place_of(mesh: &PlaceMesh, a: &Actor, taken: &[(f32, f32)]) -> Option<(f32, f32, f32)> {
+    stand(mesh, a.right, a.forward, taken).or_else(|| (a.right == 0.0 && a.forward == 0.0).then_some((0.0, 0.0, 0.0)))
+}
+
+/// A figure coming together out of its pieces (`p` 0 = nothing there, 1 = whole): the feet first, every face flying
+/// in on a small swirl. Run backwards it takes the figure apart from the head down.
+fn assemble(vertices: &mut [Vertex], feet: [f32; 3], p: f32) {
+    for (i, face) in vertices.chunks_mut(6).enumerate() {
+        let mut middle = [0.0f32; 3];
+        for v in face.iter() {
+            for k in 0..3 {
+                middle[k] += v.pos[k] / face.len() as f32;
+            }
+        }
+        let height = ((middle[1] - feet[1]) / 2.0).clamp(0.0, 1.0);
+        let chance = (i as u32).wrapping_mul(0x9E37_79B9) as f32 / u32::MAX as f32;
+        let own = ((p - height * 0.45 - chance * 0.15) / 0.4).clamp(0.0, 1.0);
+        // slows down into place
+        let left = (1.0 - own).powi(3);
+        let size = if own <= 0.0 { 0.0 } else { own.sqrt() };
+        let turn = left * (3.0 + chance * 3.0);
+        let (sin, cos) = turn.sin_cos();
+        let (x, z) = (middle[0] - feet[0], middle[2] - feet[2]);
+        let spread = 1.0 + left * (2.0 + chance * 2.5);
+        let flown = [feet[0] + (x * cos + z * sin) * spread, middle[1] + left * (chance * 1.6 - 0.2), feet[2] + (z * cos - x * sin) * spread];
+        for v in face.iter_mut() {
+            for k in 0..3 {
+                v.pos[k] = flown[k] + (v.pos[k] - middle[k]) * size;
+            }
+        }
     }
 }
 
@@ -376,6 +525,11 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             continue;
         }
         let (w, h) = (ui.width(node), ui.height(node));
+        let live = {
+            let s = state.borrow();
+            s.live.clone().filter(|_| s.shown && s.dirty)
+        };
+        let moving = live.map_or_else(Vec::new, |f| f(ui));
         let scale = ui.window_of(node).map(|win| ui.window_scale(win)).unwrap_or(1.0);
         let (pw, ph) = ((w * scale).round() as i32, (h * scale).round() as i32);
         let mut s = state.borrow_mut();
@@ -435,17 +589,48 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
 
         let time = s.since.elapsed().as_secs_f32();
         let yaw = mesh.yaw.to_radians();
+        // who is here now: new ones arrive, missing ones leave
+        let now = Instant::now();
+        {
+            let s = &mut *s;
+            let here: Vec<&Actor> = s.actors.iter().chain(&moving).collect();
+            for actor in &here {
+                match s.cast.iter_mut().find(|t| t.actor.id == actor.id) {
+                    Some(t) => {
+                        if t.gone.take().is_some() {
+                            t.born = None;
+                        }
+                        t.actor = (*actor).clone();
+                    }
+                    None => s.cast.push(Track { actor: (*actor).clone(), born: None, gone: None }),
+                }
+            }
+            for t in s.cast.iter_mut().filter(|t| t.gone.is_none()) {
+                if !here.iter().any(|a| a.id == t.actor.id) {
+                    t.gone = Some(now);
+                }
+            }
+            s.cast.retain(|t| t.gone.is_none_or(|g| g.elapsed().as_secs_f32() < LEAVE));
+        }
         let mut vertices = Vec::new();
         let mut draws = Vec::new();
-        for (i, a) in s.actors.iter().enumerate() {
-            // the figures arrive once the ground under them stands
-            let p = ((time - 0.9 - i as f32 * 0.15) / 0.55).clamp(0.0, 1.0);
-            if p <= 0.0 {
-                continue;
+        let mut taken = Vec::new();
+        for (i, t) in s.cast.iter_mut().enumerate() {
+            let a = &t.actor;
+            // figures arrive once the ground under them stands
+            if t.born.is_none() {
+                if time < 0.9 + i as f32 * 0.15 {
+                    continue;
+                }
+                t.born = Some(now);
             }
-            let q = p - 1.0;
-            let drop = -q * q * q * 6.0;
-            let at = place_at(&mesh, a.right, a.forward, drop);
+            let mut p = t.born.map_or(0.0, |b| (b.elapsed().as_secs_f32() / ARRIVE).min(1.0));
+            if let Some(g) = t.gone {
+                p = p.min(1.0 - g.elapsed().as_secs_f32() / LEAVE);
+            }
+            let Some((right, forward, level)) = place_of(&mesh, a, &taken) else { continue };
+            taken.push((right, forward));
+            let at = place_at(&mesh, right, forward, level);
             // facing back toward the first view's camera
             let (ts, tc) = (std::f32::consts::PI - yaw + a.turn).sin_cos();
             let base = vertices.len();
@@ -459,6 +644,9 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                     normal: [(normal[0] * 127.0) as i8, (normal[1] * 127.0) as i8, (normal[2] * 127.0) as i8, 0],
                     cell: [0; 4],
                 });
+            }
+            if p < 1.0 {
+                assemble(&mut vertices[base..], at, p.max(0.0));
             }
             for (texture, first, count) in &a.figure.runs {
                 draws.push(gl::ActorDraw { texture: texture.clone(), first: base + first, count: *count });

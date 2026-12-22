@@ -28,6 +28,8 @@ pub struct PlaceMesh {
     pub cloud_tex: Option<(usize, usize, Vec<u8>)>,
     /// full blocks, y * 96 * 96 + z * 96 + x: what the camera must not go through
     pub full: Vec<bool>,
+    /// How high each cell can be stood on (sixteenths, 0 = not at all).
+    pub top: Vec<u8>,
     pub spot: [f32; 3],
     pub yaw: f32,
     pub time: u32,
@@ -116,6 +118,74 @@ fn byte(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
+/// Where figures stand, right and forward of the spot: you, then the two beside you.
+pub const STAGE: [(f32, f32); 3] = [(0.0, 0.0), (-1.75, 0.7), (1.6, 0.5)];
+
+/// Clears what would hide the figures: blocks above the ground around the camera and on the way from it to where
+/// they stand. Only the copy drawn here changes.
+fn cut_view(scene: &mut Scene, yaw: f32, air: u16) {
+    let yaw = yaw.to_radians();
+    let (f, r) = ([-yaw.sin(), yaw.cos()], [-yaw.cos(), -yaw.sin()]);
+    let spot = scene.spot;
+    let at = |right: f32, forward: f32, up: f32| [spot[0] + f[0] * forward + r[0] * right, spot[1] + up, spot[2] + f[1] * forward + r[1] * right];
+    let eye = at(-1.5, -6.2, 1.55);
+    let ends: Vec<[f32; 3]> = STAGE.iter().flat_map(|&(x, z)| [at(x, z, 0.75), at(x, z, 1.6)]).collect();
+    let floor = (spot[1] + 0.01).floor() as usize;
+    for y in (floor..HEIGHT.min(floor + 8)).rev() {
+        for z in 0..SIZE {
+            for x in 0..SIZE {
+                let c = [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5];
+                if (c[0] - spot[0]).abs() > 10.0 || (c[2] - spot[2]).abs() > 10.0 {
+                    continue;
+                }
+                let from = |p: [f32; 3]| (0..3).map(|a| (c[a] - p[a]).powi(2)).sum::<f32>().sqrt();
+                let in_the_way = ends.iter().any(|end| {
+                    let d = [0, 1, 2].map(|a| end[a] - eye[a]);
+                    let t = (0..3).map(|a| (c[a] - eye[a]) * d[a]).sum::<f32>() / d.iter().map(|v| v * v).sum::<f32>();
+                    t > 0.0 && t < 0.94 && from([0, 1, 2].map(|a| eye[a] + d[a] * t)) < 0.95
+                });
+                let in_you = (c[0] - spot[0]).abs() < 0.75 && (c[2] - spot[2]).abs() < 0.75 && c[1] > spot[1] + 0.2 && c[1] < spot[1] + 2.2;
+                if in_the_way || in_you || from(eye) < 1.8 {
+                    let i = (y * SIZE + z) * SIZE + x;
+                    let above = scene.light.get(i + SIZE * SIZE).copied().unwrap_or(15);
+                    scene.blocks[i] = air;
+                    scene.light[i] = scene.light[i].max(above);
+                }
+            }
+        }
+    }
+}
+
+/// The captured view direction, turned a little when something stands between the camera and the figures there.
+fn clear_view(scene: &Scene, info: &[Info]) -> f32 {
+    let blocked = |p: [f32; 3]| {
+        let i = &info[scene.block(p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32) as usize];
+        i.full || i.leaf
+    };
+    let mut best = (f32::MIN, scene.yaw);
+    for turn in [0.0f32, -18.0, 18.0, -36.0, 36.0, -54.0, 54.0] {
+        let yaw = (scene.yaw + turn).to_radians();
+        let (f, r) = ([-yaw.sin(), yaw.cos()], [-yaw.cos(), -yaw.sin()]);
+        let at = |right: f32, forward: f32, up: f32| [scene.spot[0] + f[0] * forward + r[0] * right, scene.spot[1] + up, scene.spot[2] + f[1] * forward + r[1] * right];
+        let eye = at(-1.5, -6.2, 1.55);
+        let mut score = -turn.abs() / 90.0;
+        // you first, then whoever stands beside you
+        for (right, forward, weight) in [(0.0, 0.0, 1.5), (-1.75, 0.7, 0.6), (1.6, 0.5, 0.6)] {
+            for up in [0.25, 0.9, 1.6] {
+                let to = at(right, forward, up);
+                let d = [to[0] - eye[0], to[1] - eye[1], to[2] - eye[2]];
+                if (1..56).all(|i| !blocked([0, 1, 2].map(|a| eye[a] + d[a] * i as f32 / 56.0))) {
+                    score += weight;
+                }
+            }
+        }
+        if score > best.0 + 0.01 {
+            best = (score, scene.yaw + turn);
+        }
+    }
+    best.1
+}
+
 pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
     let info: Vec<Info> = scene
         .palette
@@ -175,8 +245,35 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
         }
     }
 
+    let turned = clear_view(scene, &info);
+    let mut info = info;
+    let mut scene = scene.clone();
+    let air = scene.palette.len() as u16;
+    scene.palette.push("minecraft:air".into());
+    info.push(Info { name: "air".into(), air: true, water: false, full: false, leaf: false, q: Vec::new() });
+    cut_view(&mut scene, turned, air);
+    let scene = &scene;
     let spot = scene.spot;
-    let yaw = scene.yaw.to_radians();
+    // how high each cell can be stood on, in sixteenths
+    let top: Vec<u8> = {
+        let heights: Vec<u8> = info
+            .iter()
+            .map(|i| {
+                if i.full {
+                    return 16;
+                }
+                i.q.first()
+                    .into_iter()
+                    .flatten()
+                    .filter(|q| q.normal[1] > 0.9 && [0, 2].iter().all(|&a| q.v.iter().map(|v| v[a]).fold(f32::MIN, f32::max) - q.v.iter().map(|v| v[a]).fold(f32::MAX, f32::min) > 0.45))
+                    .flat_map(|q| q.v.iter().map(|v| (v[1] * 16.0).round().clamp(0.0, 16.0) as u8))
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+        scene.blocks.iter().map(|&b| heights[b as usize]).collect()
+    };
+    let yaw = turned.to_radians();
     let dir = (-yaw.sin(), yaw.cos());
     let mut out = Out { spot, solid: Vec::with_capacity(1 << 19), latest: 0 };
     let mut water = Vec::new();
@@ -325,9 +422,10 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
         water_tex: assets.file("textures/block/water_still.png").and_then(|p| super::assets::decode(&p)),
         cloud_tex: assets.file("textures/environment/clouds.png").and_then(|p| super::assets::decode(&p)),
         atlas: std::mem::take(&mut assets.atlas),
-        full,
+        full: full.iter().zip(&scene.blocks).map(|(&f, &b)| f || info[b as usize].leaf).collect(),
+        top,
         spot,
-        yaw: scene.yaw,
+        yaw: turned,
         time: scene.time,
         dimension: scene.dimension,
     }

@@ -18,6 +18,7 @@ pub enum Dimension {
     End,
 }
 
+#[derive(Clone)]
 pub struct Scene {
     pub name: String,
     pub server: bool,

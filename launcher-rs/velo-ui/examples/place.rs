@@ -13,12 +13,12 @@ fn main() {
         ui.create_window(WindowSpec { undecorated: true, width: 1440.0, height: 900.0, ..Default::default() }, root);
         view.set_shown(ui, true);
         let mut assets = Assets::open(std::path::Path::new(&jar)).expect("jar");
-        let actors: Vec<Actor> = [("wide/steve", false, 0.0, 0.0, 0.12), ("slim/alex", true, -1.75, 0.7, 0.3)]
+        let actors: Vec<Actor> = [("wide/steve", false, 0.0, 0.0, 0.12), ("slim/alex", true, -1.75, 0.7, 0.3), ("wide/efe", false, 1.6, 0.5, -0.15)]
             .iter()
             .filter_map(|&(skin, slim, right, forward, turn)| {
                 let png = assets.file(&format!("textures/entity/player/{skin}.png"))?;
                 let f = velo_ui::skin3d::figure(&png, slim, None, 0.0)?;
-                Some(Actor { figure: Figure::of(&f.scene, f.rig), right, forward, turn })
+                Some(Actor { id: (right * 100.0) as i64 as u64, figure: Figure::of(&f.scene, f.rig), right, forward, turn })
             })
             .collect();
         view.set_actors(ui, actors);

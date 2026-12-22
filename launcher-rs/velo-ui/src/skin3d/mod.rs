@@ -104,6 +104,14 @@ pub fn viewer(ui: &Ui, node: NodeId) -> Option<Viewer> {
     ui.data::<Viewer>(node).map(|v| (*v).clone())
 }
 
+/// The viewer's figure as it stands right now, for a 3D place. `floor` (model space) is found on the first call and
+/// kept, so a jump of an emote stays a jump.
+pub fn place_figure(ui: &Ui, node: NodeId, floor: &Cell<Option<f64>>) -> Option<crate::place::Figure> {
+    let viewer = viewer(ui, node)?;
+    let state = viewer.view.state.borrow();
+    Some(crate::place::Figure::standing(&state.scene, viewer.rig, floor))
+}
+
 /// What `createViewer`'s long argument list says.
 pub struct Options<'a> {
     /// One frame: a still cloak; more animate on their own delays.

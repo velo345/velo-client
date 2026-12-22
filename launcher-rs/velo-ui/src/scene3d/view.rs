@@ -24,7 +24,12 @@ pub struct SceneState {
     /// How often the things animating this scene ask for a frame (ms): above 20 = a quiet scene, drawn at about 30 fps
     pace: Rc<Cell<f64>>,
     last_render: Option<std::time::Instant>,
+    /// Not drawn here: something else shows the figure and says where its points are (see [`SubScene::stand_in`]).
+    elsewhere: Option<Elsewhere>,
 }
+
+/// World point of the scene to a point on the viewer's own box: `(x, y, distance)`.
+pub type Elsewhere = Rc<dyn Fn(&Ui, [f64; 3]) -> Option<(f64, f64, f64)>>;
 
 #[derive(Clone)]
 pub struct SubScene {
@@ -50,8 +55,28 @@ impl SubScene {
         r
     }
 
+    /// The viewer stops drawing and `elsewhere` answers where its points are (None = draws itself again).
+    pub fn stand_in(&self, ui: &mut Ui, elsewhere: Option<Elsewhere>) {
+        let (canvas, was) = {
+            let mut s = self.state.borrow_mut();
+            let was = s.elsewhere.is_some();
+            s.elsewhere = elsewhere;
+            (s.canvas, was)
+        };
+        if self.state.borrow().elsewhere.is_some() {
+            if !was {
+                ui.set_canvas_image(canvas, None);
+            }
+        } else if was {
+            self.invalidate(ui);
+        }
+    }
+
     /// Redraw on the next pulse (several calls draw once).
     pub fn invalidate(&self, ui: &mut Ui) {
+        if self.state.borrow().elsewhere.is_some() {
+            return;
+        }
         if std::mem::replace(&mut self.state.borrow_mut().queued, true) {
             return;
         }
@@ -71,7 +96,7 @@ impl SubScene {
             s.queued = false;
             (s.wrapper, s.canvas)
         };
-        if !ui.exists(canvas) {
+        if !ui.exists(canvas) || self.state.borrow().elsewhere.is_some() {
             return;
         }
         // the canvas is as big as the pane (a Canvas is not resizable, its layout width says nothing)
@@ -136,6 +161,10 @@ impl SubScene {
     pub fn project(&self, ui: &Ui, of: N3, point: [f64; 3]) -> Option<(f64, f64, f64)> {
         let s = self.state.borrow();
         let world = s.scene.world(of).apply(point);
+        if let Some(elsewhere) = s.elsewhere.clone() {
+            drop(s);
+            return elsewhere(ui, world);
+        }
         s.scene.project(s.camera, ui.width(s.wrapper), ui.height(s.wrapper), world)
     }
 }
@@ -196,7 +225,7 @@ pub fn sub_scene(ui: &mut Ui, scene: Scene3D, root: N3, camera: N3) -> SubScene 
     // SubScene(root, 10, 10, ...) until the wrapper is sized
     let canvas = ui.canvas(10.0, 10.0);
     let wrapper = ui.stack(&[canvas]);
-    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false, pace: Rc::new(Cell::new(16.0)), last_render: None })) };
+    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false, pace: Rc::new(Cell::new(16.0)), last_render: None, elsewhere: None })) };
     for prop in [Prop::Width, Prop::Height] {
         let v = view.clone();
         ui.listen(wrapper, prop, move |ui, wrapper| {
