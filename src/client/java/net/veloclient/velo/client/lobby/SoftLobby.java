@@ -74,6 +74,11 @@ final class SoftLobby {
 		return view != null && frame != null;
 	}
 
+	static boolean loading() {
+		// built but not drawn once yet counts too
+		return !broken && Lobby.style() != 0 && (loadingKey != null || view != null && frame == null);
+	}
+
 	static void open() {
 		if (broken) {
 			return;

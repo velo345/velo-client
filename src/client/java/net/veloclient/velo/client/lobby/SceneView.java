@@ -263,6 +263,7 @@ final class SceneView {
 					pass.drawIndexed(parts[i].quads() * 6, 1, 0, 0, 0);
 				}
 			}
+			encoder.clearDepthTexture(target.getDepthTexture(), 0.0); // the GUI starts on an empty depth
 		} finally {
 			MemoryUtil.memFree(ubo);
 		}
@@ -597,6 +598,7 @@ final class SceneView {
 					pass.drawIndexed(0, 0, parts[i].quads() * 6, 1);
 				}
 			}
+			encoder.clearDepthTexture(target.getDepthTexture(), 1.0); // the GUI starts on an empty depth
 		} finally {
 			MemoryUtil.memFree(ubo);
 		}

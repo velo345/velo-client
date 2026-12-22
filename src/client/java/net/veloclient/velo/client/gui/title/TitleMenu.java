@@ -185,6 +185,11 @@ public final class TitleMenu {
 	 * the loading screen at startup, so one odd mod button must not take the whole game down.
 	 */
 	public static void render(DrawContext context, int width, int height, int mouseX, int mouseY, Env env) {
+		//? if >=26.2 {
+		/*if (net.veloclient.velo.client.devtools.TitleShots.BARE) {
+			return;
+		}
+		*///?}
 		if (net.veloclient.velo.client.gui.VeloFonts.needsHealthCheck()) {
 			TextRenderer fontCheck = MinecraftClient.getInstance().textRenderer;
 			net.veloclient.velo.client.gui.VeloFonts.beginHealthCheck();
@@ -642,10 +647,20 @@ public final class TitleMenu {
 		RESTYLED.add(widget);
 	}
 
+	// The deck's one surface: dark, a little see-through, a thin light edge. Hovering lifts it, nothing glows.
+	private static final int GLASS = 0x99101115, GLASS_ON = 0xCC25272E;
+	private static final int EDGE = 0x24FFFFFF, EDGE_ON = 0x66FFFFFF;
+
+	private static void glass(DrawContext context, int x, int y, int w, int h, float hover) {
+		int r = Math.min(5, h / 2);
+		VeloDraw.fillRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(GLASS, GLASS_ON, hover));
+		VeloDraw.strokeRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(EDGE, EDGE_ON, hover));
+	}
+
 	/**
-	 * Centred: the logo, a slim "Continue" strip for your last server (with Play), Singleplayer and Multiplayer as two
-	 * light glass buttons, every other place (Realms, Mods, mods' own buttons, Store, Discover) as one segment bar,
-	 * Options and Quit side by side, the small icon buttons under them, you + friends bottom-left, versions bottom-right.
+	 * One column on the left, the place you last played stays free on the right: the logo, "Continue" for your last server,
+	 * Singleplayer and Multiplayer, every other entry (Realms, Mods, mods' own buttons, Store, Discover) in two columns,
+	 * Options and Quit. You, your friends and the small icon buttons sit along the bottom, versions bottom-right.
 	 */
 	private static void renderDeck(DrawContext context, TextRenderer renderer, int width, int height, int mouseX, int mouseY, Env env,
 			Map<String, ClickableWidget> byKey, Row modsRow, List<Row> modRows, List<Icon> icons, boolean essential, float open) {
@@ -653,108 +668,14 @@ public final class TitleMenu {
 		ScreenLook.Title customLook = ScreenLook.title();
 		deckFontId = ScreenLook.fontId(customLook.font);
 		deckTextColor = customLook.color;
-		int colW = Math.min(width - 24, clamp(Math.round(width * 0.56f), 236, large ? 420 : 372));
-		int x0 = (width - colW) / 2;
-		int gap = large ? 7 : 5;
-		int logo = large ? 30 : 22;
-		Text brandText = large ? MenuKit.displayLg("VELO") : MenuKit.display("VELO");
-		int brandH = logo + 6 + (large ? 16 : MenuKit.H_DISPLAY);
-		int contH = large ? 34 : 26;
-		int rowH = large ? 30 : 23;
-		int segH = large ? 26 : 20;
-		int optH = large ? 26 : 21;
-		int iconS = large ? 20 : 16;
-		int pillH = large ? 30 : 24;
-		int bottomReserve = pillH + 16;
+		int margin = clamp(Math.round(width * 0.05f), 10, 52);
+		int colW = Math.min(width - margin * 2, clamp(Math.round(width * 0.33f), 156, large ? 236 : 196));
+		int x0 = margin;
+		int gap = large ? 5 : 4;
+		int pillH = large ? 28 : 24;
+		int bottom = large ? 16 : 10;
+		int bottomReserve = pillH + bottom + (large ? 14 : 8);
 
-		LastServer.Entry last = LastServer.get();
-		boolean showCont = last != null && LastServer.reachable(last);
-		boolean showBrand = true;
-		boolean brandWords = true;
-		int[] parts = new int[1];
-		for (int attempt = 0; attempt < 4; attempt++) {
-			int t = (showBrand ? (brandWords ? brandH : logo) + (large ? 16 : 10) : 0) + (showCont ? contH + gap + 2 : 0)
-					+ rowH + gap + segH + gap + optH + gap + 2 + iconS;
-			parts[0] = t;
-			if (t <= height - bottomReserve - 12) {
-				break;
-			}
-			if (brandWords) {
-				brandWords = false;
-			} else if (showCont) {
-				showCont = false;
-			} else {
-				showBrand = false;
-			}
-		}
-		int blockH = parts[0];
-		int y = Math.max(8, Math.min(height - bottomReserve - 6 - blockH, Math.round((height - blockH) / 2f - height * 0.04f)));
-		int step = 0;
-		int accent = MenuKit.accent();
-
-		// ---- brand ----
-		if (showBrand) {
-			slideIn(context, open, step++, "center");
-			MenuKit.logo(context, (width - logo) / 2, y, logo);
-			placeLogoSpot((width - logo) / 2, y, logo);
-			if (brandWords) {
-				int bw = MenuKit.width(renderer, brandText);
-				MenuKit.text(context, renderer, brandText, (width - bw) / 2, y + logo + 6, deckText(MenuKit.TEXT));
-			}
-			context.getMatrices().popMatrix();
-			y += (brandWords ? brandH : logo) + (large ? 16 : 10);
-		}
-
-		// ---- Continue ----
-		if (showCont) {
-			jumpCard.place(x0, y, colW, contH, true);
-			float hover = MenuKit.hover(jumpCard, hovered(mouseX, mouseY, jumpCard));
-			slideIn(context, open, step++, "center");
-			int r = contH / 2 > 10 ? 10 : contH / 2;
-			VeloDraw.fillRounded(context, x0, y, colW, contH, r, VeloAnim.lerpArgb(0xC40C0B0F, 0xD8121117, hover));
-			VeloDraw.strokeRounded(context, x0, y, colW, contH, r, VeloAnim.lerpArgb(0x26FFFFFF, (accent & 0xFFFFFF) | 0x99000000, hover));
-			int pad = large ? 6 : 4;
-			int iconBox = contH - pad * 2;
-			Identifier icon = LastServer.icon();
-			if (icon != null) {
-				MenuKit.texture(context, icon, x0 + pad, y + pad, iconBox, 64);
-			} else {
-				VeloDraw.fillRounded(context, x0 + pad, y + pad, iconBox, iconBox, 6, (accent & 0xFFFFFF) | 0x40000000);
-				MenuKit.logo(context, x0 + pad + 3, y + pad + 3, iconBox - 6);
-			}
-			Text play = MenuKit.uiBold("Play");
-			int playW = MenuKit.width(renderer, play) + (large ? 34 : 28);
-			int playH = contH - pad * 2;
-			int px = x0 + colW - pad - playW;
-			VeloDraw.fillRounded(context, px, y + pad, playW, playH, Math.min(8, playH / 2), VeloAnim.lerpArgb(accent, VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.14f), hover));
-			int iconSz = large ? 9 : 7;
-			int contentW = iconSz + 5 + MenuKit.width(renderer, play);
-			// the icon centred on the text line, not on the button (they sat a pixel or two apart - owner 2026-11-26)
-			int textY = deckTextY(y + pad, playH);
-			MenuKit.icon(context, "play", px + (playW - contentW) / 2, textY + (MenuKit.H_UI - 2 - iconSz) / 2, iconSz, MenuKit.onAccent());
-			MenuKit.text(context, renderer, play, px + (playW - contentW) / 2 + iconSz + 5, textY, MenuKit.onAccent());
-			int tx = x0 + pad + iconBox + (large ? 9 : 7);
-			int textBlock = MenuKit.H_MONO + 3 + MenuKit.H_UI;
-			int ty = y + (contH - textBlock) / 2;
-			MenuKit.text(context, renderer, MenuKit.mono("CONTINUE"), tx, ty, 0xFF9A96A0);
-			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(last.serverName()), px - tx - 8), tx, ty + MenuKit.H_MONO + 3, MenuKit.TEXT);
-			context.getMatrices().popMatrix();
-			y += contH + gap + 2;
-		} else {
-			jumpCard.place(0, 0, 0, 0, false);
-		}
-
-		// ---- Singleplayer | Multiplayer ----
-		int half = (colW - gap) / 2;
-		ClickableWidget sp = deckButton(byKey, "menu.singleplayer", essential);
-		ClickableWidget mp = deckButton(byKey, "menu.multiplayer", essential);
-		slideIn(context, open, step++, "center");
-		deckBig(context, renderer, sp, "Singleplayer", "d_user", x0, y, half, rowH, large, mouseX, mouseY);
-		deckBig(context, renderer, mp, "Multiplayer", "d_users", x0 + colW - half, y, half, rowH, large, mouseX, mouseY);
-		context.getMatrices().popMatrix();
-		y += rowH + gap;
-
-		// ---- the segment bar ----
 		List<Segment> segments = new ArrayList<>();
 		ClickableWidget realms = deckButton(byKey, "menu.online", essential);
 		if (realms != null) {
@@ -770,84 +691,124 @@ public final class TitleMenu {
 		}
 		segments.add(new Segment(storeRow, "Store", "store"));
 		segments.add(new Segment(discoverRow, "Discover", "globe"));
-		slideIn(context, open, step++, "center");
-		int barR = Math.min(10, segH / 2);
-		VeloDraw.fillRounded(context, x0, y, colW, segH, barR, 0x1CFFFFFF);
-		VeloDraw.strokeRounded(context, x0, y, colW, segH, barR, 0x2BFFFFFF);
-		// every segment shows icon + label: widths follow the labels, extra room is shared out evenly, and when the bar
-		// is too narrow (many mods' buttons, small windows) the labels shrink a little instead of disappearing
-		int n = segments.size();
-		int segIcon = large ? 11 : 9;
-		int segPad = large ? 14 : 10;
-		int[] natural = new int[n];
-		int sum = 0;
-		for (int i = 0; i < n; i++) {
-			natural[i] = segIcon + 4 + MenuKit.width(renderer, deckLabel(segments.get(i).label())) + segPad;
-			sum += natural[i];
-		}
-		int room = colW - 4;
-		float textScale = sum <= room ? 1f : Math.max(0.7f, (room - n * (segIcon + 4 + segPad)) / (float) Math.max(1, sum - n * (segIcon + 4 + segPad)));
-		int extra = sum <= room ? (room - sum) / Math.max(1, n) : 0;
-		int sx = x0 + 2;
-		for (int i = 0; i < n; i++) {
-			Segment seg = segments.get(i);
-			Text label = deckLabel(seg.label());
-			int labelW = Math.round(MenuKit.width(renderer, label) * textScale);
-			int sw = i == n - 1 ? x0 + colW - 2 - sx : (sum <= room ? natural[i] + extra : segIcon + 4 + labelW + segPad);
-			deckPlace(seg.widget(), sx, y + 2, sw, segH - 4);
-			boolean on = seg.widget().active && hovered(mouseX, mouseY, seg.widget());
-			float hover = MenuKit.hover(seg.widget(), on);
-			if (hover > 0.01f) {
-				VeloDraw.fillRounded(context, sx, y + 2, sw, segH - 4, Math.max(2, barR - 2), (Math.round(hover * 0x26) << 24) | 0xFFFFFF);
+
+		// ---- what fits: rows get lower first, then the last server goes, then the logo ----
+		int logo = large ? 24 : 18;
+		int brandH = logo + (large ? 14 : 9);
+		int contH = large ? 36 : 30;
+		int bigH = large ? 28 : 23;
+		int smallH = large ? 23 : 19;
+		int columns = 2;
+		LastServer.Entry last = LastServer.get();
+		boolean showCont = last != null && LastServer.reachable(last);
+		boolean showBrand = true;
+		int space = height - bottomReserve - 8;
+		int blockH = 0;
+		for (int attempt = 0; attempt < 24; attempt++) {
+			int gridRows = (segments.size() + columns - 1) / columns;
+			blockH = (showBrand ? brandH : 0) + (showCont ? contH + gap : 0) + (bigH + gap) * 2 + (smallH + gap) * gridRows + gap + smallH;
+			if (blockH <= space) {
+				break;
 			}
-			int color = seg.widget().active ? VeloAnim.lerpArgb(deckText(0xFFE4E2E8), 0xFFFFFFFF, hover) : 0xFF5A5860;
-			int cw = segIcon + 4 + labelW;
-			int cx = sx + (sw - cw) / 2;
-			MenuKit.icon(context, seg.icon(), cx, y + (segH - segIcon) / 2, segIcon, color);
-			context.getMatrices().pushMatrix();
-			context.getMatrices().translate(cx + segIcon + 4, y + segH / 2f - (deckFontId == null ? 2.4f : 3.6f) * textScale);
-			context.getMatrices().scale(textScale, textScale);
-			MenuKit.text(context, renderer, label, 0, 0, color);
-			context.getMatrices().popMatrix();
-			sx += sw;
+			if (bigH > 18) {
+				bigH--;
+				smallH = Math.max(15, smallH - 1);
+			} else if (columns == 2 && segments.size() > 4) {
+				columns = 3;
+			} else if (showCont) {
+				showCont = false;
+			} else if (showBrand) {
+				showBrand = false;
+			} else if (gap > 2) {
+				gap--;
+			} else if (bigH > 13) {
+				bigH--;
+				smallH = Math.max(12, smallH - 1);
+			} else {
+				break;
+			}
 		}
+		int y = Math.max(6, (space - blockH) / 2 + 4);
+		int step = 0;
+		int accent = MenuKit.accent();
+
+		// ---- brand ----
+		if (showBrand) {
+			slideIn(context, open, step++, "left");
+			MenuKit.logo(context, x0, y, logo);
+			placeLogoSpot(x0, y, logo);
+			Text brandText = large ? MenuKit.display("VELO") : MenuKit.displaySm("VELO");
+			int textH = large ? MenuKit.H_DISPLAY : MenuKit.H_DISPLAY_SM;
+			MenuKit.text(context, renderer, brandText, x0 + logo + (large ? 9 : 7), y + (logo - textH) / 2, deckText(MenuKit.TEXT));
+			context.getMatrices().popMatrix();
+			y += brandH;
+		}
+
+		// ---- Continue: the last server, the one coloured spot of the menu ----
+		if (showCont) {
+			jumpCard.place(x0, y, colW, contH, true);
+			float hover = MenuKit.hover(jumpCard, hovered(mouseX, mouseY, jumpCard));
+			slideIn(context, open, step++, "left");
+			glass(context, x0, y, colW, contH, hover);
+			int pad = large ? 6 : 5;
+			int box = contH - pad * 2;
+			Identifier icon = LastServer.icon();
+			if (icon != null) {
+				MenuKit.texture(context, icon, x0 + pad, y + pad, box, 64);
+			} else {
+				VeloDraw.fillRounded(context, x0 + pad, y + pad, box, box, 4, 0x1FFFFFFF);
+				MenuKit.logo(context, x0 + pad + 3, y + pad + 3, box - 6);
+			}
+			int px = x0 + colW - pad - box;
+			VeloDraw.fillRounded(context, px, y + pad, box, box, 4, VeloAnim.lerpArgb(accent, VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.16f), hover));
+			int is = large ? 10 : 8;
+			MenuKit.icon(context, "play", px + (box - is) / 2, y + (contH - is) / 2, is, MenuKit.onAccent());
+			int tx = x0 + pad + box + (large ? 9 : 7);
+			int line = MenuKit.H_UI + 3;
+			int ty = deckTextY(y, contH) - line / 2;
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, deckLabel(last.serverName()), px - tx - 6), tx, ty, deckText(MenuKit.TEXT));
+			MenuKit.text(context, renderer, MenuKit.ui("Continue"), tx, ty + line, 0xFFB4B6BE);
+			context.getMatrices().popMatrix();
+			y += contH + gap;
+		} else {
+			jumpCard.place(0, 0, 0, 0, false);
+		}
+
+		// ---- Singleplayer, Multiplayer ----
+		slideIn(context, open, step++, "left");
+		deckRow(context, renderer, deckButton(byKey, "menu.singleplayer", essential), "Singleplayer", "d_user", x0, y, colW, bigH, large, mouseX, mouseY);
 		context.getMatrices().popMatrix();
-		y += segH + gap;
+		y += bigH + gap;
+		slideIn(context, open, step++, "left");
+		deckRow(context, renderer, deckButton(byKey, "menu.multiplayer", essential), "Multiplayer", "d_users", x0, y, colW, bigH, large, mouseX, mouseY);
+		context.getMatrices().popMatrix();
+		y += bigH + gap;
+
+		// ---- everything else, two (three with many mods) side by side; an odd last one takes the whole row ----
+		for (int i = 0; i < segments.size(); i += columns) {
+			int inRow = Math.min(columns, segments.size() - i);
+			slideIn(context, open, step++, "left");
+			for (int c = 0; c < inRow; c++) {
+				int cx = x0 + Math.round((colW + gap) * c / (float) inRow);
+				int cw = x0 + Math.round((colW + gap) * (c + 1) / (float) inRow) - gap - cx;
+				Segment seg = segments.get(i + c);
+				deckTile(context, renderer, seg.widget(), seg.label(), seg.icon(), cx, y, cw, smallH, large, mouseX, mouseY);
+			}
+			context.getMatrices().popMatrix();
+			y += smallH + gap;
+		}
+		y += gap;
 
 		// ---- Options | Quit ----
+		int half = (colW - gap) / 2;
+		slideIn(context, open, step++, "left");
 		ClickableWidget options = deckButton(byKey, "menu.options", essential);
 		ClickableWidget quit = deckButton(byKey, "menu.quit", essential);
-		slideIn(context, open, step++, "center");
-		deckSmall(context, renderer, options, "Options", "sliders", x0, y, half, optH, false, mouseX, mouseY);
-		deckSmall(context, renderer, quit, "Quit", "logout", x0 + colW - half, y, half, optH, true, mouseX, mouseY);
-		context.getMatrices().popMatrix();
-		y += optH + gap + 2;
-
-		// ---- the small icon buttons ----
-		int iconGap = large ? 6 : 5;
-		int rowW = icons.size() * (iconS + iconGap) - iconGap;
-		int ix = (width - Math.max(0, rowW)) / 2;
-		slideIn(context, open, step++, "center");
-		for (Icon icon : icons) {
-			ClickableWidget widget = icon.widget();
-			env.undraw(widget);
-			if (widget instanceof HotspotButton hotspot) {
-				hotspot.place(ix, y, iconS, iconS, true);
-			}
-			widget.setX(ix);
-			widget.setY(y);
-			widget.setWidth(iconS);
-			widget.setHeight(iconS);
-			float hover = MenuKit.hover(widget, hovered(mouseX, mouseY, widget));
-			VeloDraw.fillCircle(context, ix + iconS / 2f, y + iconS / 2f, iconS / 2f, VeloAnim.lerpArgb(0x1CFFFFFF, 0x33FFFFFF, hover));
-			VeloDraw.strokeArc(context, ix + iconS / 2f, y + iconS / 2f, iconS / 2f - 0.5f, 1f, 0f, 360f, VeloAnim.lerpArgb(0x2BFFFFFF, accent, hover));
-			int inner = Math.round(iconS * 0.55f);
-			MenuKit.icon(context, icon.key(), ix + (iconS - inner) / 2, y + (iconS - inner) / 2, inner, widget.active ? 0xFFE4E2E8 : 0xFF5A5860);
-			ix += iconS + iconGap;
-		}
+		deckTile(context, renderer, options, deckWords(options, "Options"), "sliders", x0, y, half, smallH, large, mouseX, mouseY);
+		deckTile(context, renderer, quit, deckWords(quit, "Quit"), "logout", x0 + colW - half, y, half, smallH, large, mouseX, mouseY);
 		context.getMatrices().popMatrix();
 
-		// ---- you + friends, bottom-left (the account switcher will open from here) ----
+		// ---- you + friends, bottom-left; the account switcher opens from here ----
 		String name = MenuInfo.username();
 		String uuid = MenuInfo.uuid();
 		int online = onlineFriends();
@@ -857,83 +818,111 @@ public final class TitleMenu {
 		int head = pillH - 10;
 		int inset = (pillH - head) / 2;
 		int textW = Math.max(MenuKit.width(renderer, nameText), MenuKit.width(renderer, friendsLine) + (online > 0 ? 6 : 0));
-		int pillW = inset + head + 8 + textW + 24;
-		int pxl = large ? 14 : 10;
-		int pyl = height - pillH - (large ? 12 : 8);
-		int pr = Math.min(9, pillH / 2 - 2);
-		accountPill.place(pxl, pyl, pillW, pillH, true);
+		int pillW = inset + head + 7 + textW + 22;
+		int pyl = height - pillH - bottom;
+		accountPill.place(x0, pyl, pillW, pillH, true);
 		friends.place(0, 0, 0, 0, false);
-		deckAccountAnchor = new int[] {pxl, pyl};
-		float fHover = MenuKit.hover(accountPill, hovered(mouseX, mouseY, accountPill));
-		slideIn(context, open, step++, "center");
-		VeloDraw.fillRounded(context, pxl, pyl, pillW, pillH, pr, VeloAnim.lerpArgb(0xB80C0B0F, 0xD0141318, fHover));
-		VeloDraw.strokeRounded(context, pxl, pyl, pillW, pillH, pr, VeloAnim.lerpArgb(0x26FFFFFF, (accent & 0xFFFFFF) | 0x99000000, fHover));
+		deckAccountAnchor = new int[] {x0, pyl};
+		slideIn(context, open, step++, "left");
+		glass(context, x0, pyl, pillW, pillH, MenuKit.hover(accountPill, hovered(mouseX, mouseY, accountPill)));
 		if (name != null && !name.isEmpty()) {
-			PlayerHeads.draw(context, uuid, name, pxl + inset, pyl + inset, head);
+			PlayerHeads.draw(context, uuid, name, x0 + inset, pyl + inset, head);
 		}
-		int tx = pxl + inset + head + 8;
+		int tx = x0 + inset + head + 7;
 		int line = MenuKit.H_UI + 2;
 		int tyl = deckTextY(pyl, pillH) - line / 2;
 		MenuKit.text(context, renderer, nameText, tx, tyl, MenuKit.TEXT);
 		if (online > 0) {
 			VeloDraw.fillCircle(context, tx + 2, tyl + line + 2.6f, 2f, MenuKit.GREEN);
 		}
-		MenuKit.text(context, renderer, friendsLine, tx + (online > 0 ? 6 : 0), tyl + line, online > 0 ? 0xFFB8F0D2 : MenuKit.TEXT_3);
-		MenuKit.icon(context, "d_chev_u", pxl + pillW - 9 - inset - 2, pyl + (pillH - 9) / 2, 9, 0xFFB8B6BE);
+		MenuKit.text(context, renderer, friendsLine, tx + (online > 0 ? 6 : 0), tyl + line, 0xFFB4B6BE);
+		MenuKit.icon(context, "d_chev_u", x0 + pillW - 9 - inset - 1, pyl + (pillH - 9) / 2, 9, 0xFFB4B6BE);
+
+		// ---- the small icon buttons, next to it ----
+		int iconS = large ? 22 : 18;
+		int ix = x0 + pillW + gap + 2;
+		int iy = pyl + (pillH - iconS) / 2;
+		for (Icon icon : icons) {
+			ClickableWidget widget = icon.widget();
+			env.undraw(widget);
+			boolean fits = ix + iconS <= width - 6;
+			if (widget instanceof HotspotButton hotspot) {
+				hotspot.place(ix, iy, iconS, iconS, fits);
+			}
+			widget.setX(fits ? ix : -10000);
+			widget.setY(iy);
+			widget.setWidth(iconS);
+			widget.setHeight(iconS);
+			if (fits) {
+				glass(context, ix, iy, iconS, iconS, MenuKit.hover(widget, hovered(mouseX, mouseY, widget)));
+				int inner = Math.round(iconS * 0.5f);
+				MenuKit.icon(context, icon.key(), ix + (iconS - inner) / 2, iy + (iconS - inner) / 2, inner, widget.active ? 0xFFE4E5EA : 0xFF6A6C74);
+				ix += iconS + 3;
+			}
+		}
 		context.getMatrices().popMatrix();
 
 		// ---- versions, bottom-right (above vanilla's copyright line) ----
 		String mc = FabricLoader.getInstance().getModContainer("minecraft").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("");
 		String version = VERSION.contains("+") ? VERSION.substring(0, VERSION.indexOf('+')) : VERSION;
-		Text versions = MenuKit.mono("MINECRAFT " + mc + " · VELO " + version);
-		MenuKit.text(context, renderer, versions, width - MenuKit.width(renderer, versions) - 3, height - 21, 0x99FFFFFF);
+		Text versions = MenuKit.ui("Minecraft " + mc + " · Velo " + version);
+		int vx = width - MenuKit.width(renderer, versions) - 3;
+		if (vx > ix + 6) {
+			MenuKit.text(context, renderer, versions, vx, height - 21, 0xCCFFFFFF);
+		}
 
 		storeCard.place(0, 0, 0, 0, false);
 		if (essential) {
-			anchorAroundForEssential(byKey, width, x0, x0 + colW);
+			anchorForEssential(byKey, width, x0 + colW);
 		}
 	}
 
-	/** Singleplayer / Multiplayer: light glass, icon, bold label, a chevron at the end. */
-	private static void deckBig(DrawContext context, TextRenderer renderer, ClickableWidget widget, String fallback, String icon, int x, int y, int w,
+	/** A vanilla button's words in the player's language, without the dots ("Options..."). */
+	private static String deckWords(ClickableWidget widget, String fallback) {
+		return widget == null || widget instanceof HotspotButton ? fallback
+				: MenuKit.plainLabel(widget.getMessage().getString(), fallback).replace("...", "").replace("…", "").strip();
+	}
+
+	/** Singleplayer / Multiplayer: the whole column wide, icon and words on the left. */
+	private static void deckRow(DrawContext context, TextRenderer renderer, ClickableWidget widget, String fallback, String icon, int x, int y, int w,
 			int h, boolean large, int mouseX, int mouseY) {
 		if (widget == null) {
 			return;
 		}
 		deckPlace(widget, x, y, w, h);
 		float hover = MenuKit.hover(widget, widget.active && hovered(mouseX, mouseY, widget));
-		int r = Math.min(10, h / 2);
-		VeloDraw.fillRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(0x2EFFFFFF, 0x45FFFFFF, hover));
-		VeloDraw.strokeRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(0x40FFFFFF, MenuKit.accent(), hover));
+		glass(context, x, y, w, h, hover);
 		int is = large ? 12 : 10;
-		int color = widget.active ? deckText(0xFFFFFFFF) : 0xFF6A6870;
-		MenuKit.icon(context, icon, x + (large ? 12 : 9), y + (h - is) / 2, is, color);
-		String words = widget instanceof HotspotButton ? fallback : MenuKit.plainLabel(widget.getMessage().getString(), fallback);
-		Text label = MenuKit.fit(renderer, deckLabel(words), w - (large ? 52 : 42));
-		MenuKit.text(context, renderer, label, x + (large ? 12 : 9) + is + (large ? 8 : 6), deckTextY(y, h), color);
-		int cs = large ? 9 : 8;
-		MenuKit.icon(context, "d_chev_r", x + w - cs - (large ? 10 : 8) + Math.round(hover * 2), y + (h - cs) / 2, cs, (Math.round(0x99 + 0x66 * hover) << 24) | 0xFFFFFF);
+		int pad = large ? 11 : 9;
+		int color = widget.active ? deckText(0xFFFFFFFF) : 0xFF6A6C74;
+		MenuKit.icon(context, icon, x + pad, y + (h - is) / 2, is, color);
+		int tx = x + pad + is + (large ? 8 : 7);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, deckLabel(deckWords(widget, fallback)), x + w - tx - 6), tx, deckTextY(y, h), color);
 	}
 
-	/** Options / Quit: quieter glass, white words; Quit warms to red on hover. */
-	private static void deckSmall(DrawContext context, TextRenderer renderer, ClickableWidget widget, String fallback, String icon, int x, int y, int w,
-			int h, boolean quit, int mouseX, int mouseY) {
+	/** A half-wide entry; words that don't fit shrink a little before they are cut. */
+	private static void deckTile(DrawContext context, TextRenderer renderer, ClickableWidget widget, String words, String icon, int x, int y, int w,
+			int h, boolean large, int mouseX, int mouseY) {
 		if (widget == null) {
 			return;
 		}
 		deckPlace(widget, x, y, w, h);
 		float hover = MenuKit.hover(widget, widget.active && hovered(mouseX, mouseY, widget));
-		int r = Math.min(10, h / 2);
-		int hoverFill = quit ? 0x4DE0262E : 0x30FFFFFF;
-		VeloDraw.fillRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(0x1CFFFFFF, hoverFill, hover));
-		VeloDraw.strokeRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(0x2BFFFFFF, quit ? 0xCCE0262E : 0x66FFFFFF, hover));
-		String words = widget instanceof HotspotButton ? fallback : MenuKit.plainLabel(widget.getMessage().getString(), fallback).replace("...", "").replace("…", "").strip();
-		Text label = MenuKit.fit(renderer, deckLabel(words), w - 30);
-		int is = 9;
-		int cw = is + 5 + MenuKit.width(renderer, label);
-		int cx = x + (w - cw) / 2;
-		MenuKit.icon(context, icon, cx, y + (h - is) / 2, is, deckText(0xFFFFFFFF));
-		MenuKit.text(context, renderer, label, cx + is + 5, deckTextY(y, h), deckText(0xFFFFFFFF));
+		glass(context, x, y, w, h, hover);
+		int is = large ? 11 : 9;
+		int pad = large ? 11 : 9;
+		int color = widget.active ? VeloAnim.lerpArgb(deckText(0xFFDCDDE3), 0xFFFFFFFF, hover) : 0xFF6A6C74;
+		MenuKit.icon(context, icon, x + pad, y + (h - is) / 2, is, color);
+		int tx = x + pad + is + (large ? 7 : 6);
+		int room = x + w - tx - 5;
+		Text label = deckLabel(words);
+		float scale = Math.max(0.75f, Math.min(1f, room / (float) Math.max(1, MenuKit.width(renderer, label))));
+		label = MenuKit.fit(renderer, label, Math.round(room / scale));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(tx, y + h / 2f - (deckFontId == null ? 2.4f : 3.6f) * scale);
+		context.getMatrices().scale(scale, scale);
+		MenuKit.text(context, renderer, label, 0, 0, color);
+		context.getMatrices().popMatrix();
 	}
 
 	/** Where a part of the menu goes for the chosen alignment, plus its free offset (fractions of the screen). */

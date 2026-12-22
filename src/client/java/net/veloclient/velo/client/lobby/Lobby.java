@@ -82,6 +82,17 @@ public final class Lobby {
 		*///?}
 	}
 
+	/** The place is on its way (it isn't {@link #ready} yet, but will be in a moment). */
+	public static boolean loading() {
+		//? if >=26.1 {
+		/*return supported() && style() != 0 && loadingKey != null;
+		*///?} else if <26 {
+		return SoftLobby.loading();
+		//?} else {
+		/*return false;
+		*///?}
+	}
+
 	/** Starts loading the chosen scene (off-thread). Call every frame the lobby may be drawn; calling again is free. */
 	public static void open() {
 		//? if >=26.1 {
@@ -127,7 +138,7 @@ public final class Lobby {
 			float dt = Math.min(0.1f, (now - lastDraw) / 1e9f);
 			lastDraw = now;
 			shift += (target - shift) * Math.min(1f, dt * 4f);
-			view.draw(style(), view.age(), shift);
+			wanted = true; // drawn by paint()
 			// a short fade from black so the picture never pops in
 			float fade = 1f - view.age() / 0.9f;
 			if (fade > 0f) {
@@ -145,6 +156,27 @@ public final class Lobby {
 		*///?}
 	}
 
+	//? if >=26.1 {
+	/*private static boolean wanted;
+
+	// Puts the place on the picture, right before the GUI goes over it. Not in draw(): that runs while the frame is still
+	// being collected, and the game empties the picture after that.
+	public static void paint() {
+		if (!wanted) {
+			return;
+		}
+		wanted = false;
+		if (view == null) {
+			return;
+		}
+		try {
+			view.draw(style(), view.age(), shift);
+		} catch (RuntimeException | LinkageError e) {
+			fail(e);
+		}
+	}
+	*///?}
+
 	/** Once per game tick: remembers good spots while you play, and frees the picture when a world opens. */
 	public static void tick() {
 		//? if >=26.1 {
@@ -157,6 +189,25 @@ public final class Lobby {
 		SoftLobby.tick();
 		//?}
 	}
+
+	//? if >=26.2 {
+	/*// Dev only (TitleShots)
+	public static void devCapture(String id, float yaw) {
+		SceneCapture.now(id, yaw);
+	}
+
+	public static boolean devBusy() {
+		return SceneCapture.busy();
+	}
+
+	public static String devState() {
+		return "ready=" + ready() + " broken=" + broken + " shown=" + shownKey + " loading=" + loadingKey + " failed=" + failedKey + " prepared=" + (prepared != null) + " view=" + view + " age=" + (view == null ? -1 : view.age());
+	}
+
+	public static void devStyle(int style) {
+		SceneStore.style(style);
+	}
+	*///?}
 
 	public static void pose(Pose pose) {
 	}

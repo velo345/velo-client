@@ -22,6 +22,9 @@ final class SceneStore {
 
 	static final int MAX = 12;
 	private static final String END = ".scene";
+	/** Velo's own place, inside the jar: shown until you have played somewhere. */
+	static final String BUNDLED = "velo";
+	private static final Info BUNDLED_INFO = new Info(BUNDLED, "", false, 1, 0);
 	private static final Gson GSON = new Gson();
 
 	/** One stored place without its blocks. */
@@ -88,6 +91,9 @@ final class SceneStore {
 	}
 
 	static synchronized Info info(String id) {
+		if (BUNDLED.equals(id)) {
+			return BUNDLED_INFO;
+		}
 		for (Info i : list()) {
 			if (i.id().equals(id)) {
 				return i;
@@ -98,12 +104,20 @@ final class SceneStore {
 
 	/** Reads a place, or null when it is missing or damaged. Any thread. */
 	static SceneData load(String id) {
-		try (InputStream in = Files.newInputStream(file(id))) {
+		try (InputStream in = BUNDLED.equals(id) ? bundled() : Files.newInputStream(file(id))) {
 			return SceneData.read(in);
 		} catch (IOException | RuntimeException e) {
 			VeloClient.LOGGER.info("[Velo] Lobby place {} can't be shown: {}", id, e.toString());
 			return null;
 		}
+	}
+
+	private static InputStream bundled() throws IOException {
+		InputStream in = SceneStore.class.getResourceAsStream("/assets/velo-client/lobby/default" + END);
+		if (in == null) {
+			throw new java.io.FileNotFoundException("bundled place");
+		}
+		return in;
 	}
 
 	/** Writes next to the old file and swaps, so a crash never leaves half a scene. Any thread. */
@@ -182,12 +196,12 @@ final class SceneStore {
 		}
 	}
 
-	/** The id to show now: the picked one, else the newest, else null (the bundled scene). */
+	/** The id to show now: the picked one, else the newest, else Velo's own. Never null. */
 	static synchronized String current() {
 		String picked = selected();
 		if (picked != null && info(picked) != null) {
 			return picked;
 		}
-		return list().isEmpty() ? null : list().get(0).id();
+		return list().isEmpty() ? BUNDLED : list().get(0).id();
 	}
 }

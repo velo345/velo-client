@@ -80,6 +80,16 @@ public final class SceneCapture {
 		}
 	}
 
+	// Dev only (TitleShots): stores the place the player stands at, looking the way they look.
+	static void now(String name, float yaw) {
+		var client = net.minecraft.client.Minecraft.getInstance();
+		job = new Job(client.level, name, "", client.player.position(), yaw, 1);
+	}
+
+	static boolean busy() {
+		return job != null || writing;
+	}
+
 	private static void forget() {
 		level = null;
 		job = null;

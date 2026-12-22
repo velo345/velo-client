@@ -13,22 +13,22 @@ import net.veloclient.velo.module.SafetyTag;
 import java.io.InputStream;
 
 /**
- * Velo Loading Screen: the startup load shows the title screen's panorama, blurred, with the Velo logo and
+ * Velo Loading Screen: the startup load shows the title screen's place, blurred, with the Velo logo and
  * a thin progress bar instead of the red Mojang screen. When loading is done the bar and logo fade away while the title
  * screen slides up into place - quicker than vanilla's two-second fade, so the game is ready no later than before.
  *
- * <p>Nothing here may wait on the game's resources: they're what's loading. The panorama and logo are read straight
- * from the jar and the panorama is shrunk and blurred on a background thread; until it's ready the screen is plain
+ * <p>Nothing here may wait on the game's resources: they're what's loading. The picture and logo are read straight
+ * from the jar and the picture is shrunk and blurred on a background thread; until it's ready the screen is plain
  * dark. No text either - fonts aren't loaded yet.
  */
 public final class VeloLoadingScreenModule extends AbstractModule {
 
 	private static final Identifier BACKGROUND = Identifier.of("velo-client", "loading_background");
 	private static final Identifier LOGO = Identifier.of("velo-client", "loading_logo");
-	/** The part of the panorama the title screen opens on (TitleScreenTheme: duel on the right of a 16:9 view). */
-	private static final int CROP_X = 1458;
-	private static final int CROP_W = 2048;
-	private static final int SHRINK = 8;
+	/** The part of the picture that is shown. */
+	private static final int CROP_X = 0;
+	private static final int CROP_W = 1280;
+	private static final int SHRINK = 5;
 	private static final float OUTRO_SECONDS = 0.7f;
 	private static final int DARK = 0xFF0B0B10;
 
@@ -138,9 +138,9 @@ public final class VeloLoadingScreenModule extends AbstractModule {
 			return;
 		}
 		if (backgroundReady && !customBackground) {
-			return; // the panorama is already up
+			return; // the picture is already up
 		}
-		try (InputStream in = net.veloclient.velo.client.cosmetics.RemoteAssets.open("textures/gui/title/pano_base.png")) { // null on the very first start (downloading)
+		try (InputStream in = VeloLoadingScreenModule.class.getResourceAsStream("/assets/velo-client/textures/gui/title_place.png")) {
 			if (in == null) {
 				return;
 			}
@@ -385,7 +385,7 @@ public final class VeloLoadingScreenModule extends AbstractModule {
 			if (custom.background.equals("color")) {
 				context.fill(0, 0, width, height, (coverAlpha << 24) | (custom.color & 0xFFFFFF));
 			} else if (backgroundReady) {
-				// cover the screen, keeping the panorama's aspect
+				// cover the screen, keeping the aspect
 				float scale = Math.max(width / (float) backgroundW, height / (float) backgroundH);
 				int drawW = Math.round(backgroundW * scale);
 				int drawH = Math.round(backgroundH * scale);
@@ -394,7 +394,7 @@ public final class VeloLoadingScreenModule extends AbstractModule {
 			} else {
 				context.fill(0, 0, width, height, (coverAlpha << 24) | (DARK & 0xFFFFFF));
 			}
-			// the default look has its darkening baked into the panorama; the Customize dim goes on top
+			// the default look has its darkening baked into the picture; the Customize dim goes on top
 			int dim = custom.dim - 25;
 			if (customBackground || custom.background.equals("color") ? custom.dim > 0 : dim > 0) {
 				int d = customBackground || custom.background.equals("color") ? custom.dim : dim;

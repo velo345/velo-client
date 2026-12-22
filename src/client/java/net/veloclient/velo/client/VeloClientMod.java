@@ -227,6 +227,9 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.exportManifest();
 		AnticheatTestController.initIfEnabled();
 		net.veloclient.velo.client.devtools.ScreenshotTour.initIfRequested();
+		//? if >=26.2 {
+		/*net.veloclient.velo.client.devtools.TitleShots.initIfRequested();
+		*///?}
 		net.veloclient.velo.client.devtools.CosmeticsBench.register();
 		net.veloclient.velo.client.devtools.CrowdBench.register();
 		net.veloclient.velo.client.devtools.SpawnBench.register();

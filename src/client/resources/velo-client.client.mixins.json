@@ -8,6 +8,7 @@
 		"WindowFrontGrabMixin",
 		"ModelPartSplitAccessor",
 		"PostEffectsFrameMixin",
+		"LobbyFrameMixin",
 		"CameraLevelGuardMixin",
 		"AtmosphericFogMixin",
 		"OwnNameTagMixin",
