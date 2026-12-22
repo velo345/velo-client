@@ -4,7 +4,6 @@
     python3 tools/brand/make_badges.py      (rewrites the launcher's badges and the game's creator and staff glyphs)
 
 The game's velo, plus and OG glyphs are not touched. OG is the launcher's gold picture."""
-import math
 import shutil
 
 from PIL import Image, ImageDraw
@@ -56,9 +55,10 @@ def crown(d, q):
 
 
 def shield(d, q):
-    d.polygon([tuple(q(*p)) for p in ((148, 36), (192, 24), (236, 36), (234, 72), (218, 92), (192, 108), (166, 92), (150, 72))], fill=255)
-    star = [(192 + r * math.sin(i * math.pi / 5), 64 - r * math.cos(i * math.pi / 5)) for i in range(10) for r in [25 if i % 2 == 0 else 11]]
-    d.polygon([tuple(q(*p)) for p in star], fill=0)
+    """The team's crest: a shield with an inner ring."""
+    outline = ((148, 36), (192, 24), (236, 36), (234, 72), (218, 92), (192, 108), (166, 92), (150, 72))
+    for scale, fill in ((1.0, 255), (0.66, 0), (0.36, 255)):
+        d.polygon([tuple(q(192 + (x - 192) * scale, 63 + (y - 63) * scale)) for x, y in outline], fill=fill)
 
 
 STAFF = {"owner": (DARK_RED, crown), "admin": (ORANGE, shield), "mod": (BLUE, shield), "helper": (GREEN, shield)}
