@@ -551,6 +551,68 @@ impl PlaceView {
         })
     }
 
+    /// The blocks between the camera and figure `id` that stand higher than its feet, as faces on the node: what has
+    /// to be cut out of anything flat drawn around the figure. The flag says the block stands before all of it; without,
+    /// it stands beside the figure and hides only what is behind its middle.
+    pub fn cover(&self, ui: &Ui, id: u64) -> Vec<(Vec<(f64, f64)>, bool)> {
+        let s = self.state.borrow();
+        let (Some(mesh), Some((eye, to, fov, aspect))) = (s.mesh.as_ref(), s.used) else { return Vec::new() };
+        let Some((at, _)) = s.cast.iter().find(|t| t.actor.id == id).and_then(|t| t.placed) else { return Vec::new() };
+        let m = gl::view_projection(eye, to, fov, aspect);
+        let (w, h) = (ui.width(s.node), ui.height(s.node));
+        // a face reaching behind the camera is cut off at the near plane, not left out: up close it covers the most
+        let screen = |corners: [[f32; 3]; 4]| {
+            let clip = corners.map(|p| [0, 1, 2, 3].map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]));
+            let mut seen = Vec::with_capacity(5);
+            for i in 0..4 {
+                let (a, b) = (clip[i], clip[(i + 1) % 4]);
+                if a[3] > 0.1 {
+                    seen.push(a);
+                }
+                if (a[3] > 0.1) != (b[3] > 0.1) {
+                    let t = (0.1 - a[3]) / (b[3] - a[3]);
+                    seen.push([0, 1, 2, 3].map(|r| a[r] + (b[r] - a[r]) * t));
+                }
+            }
+            seen.iter().map(|c| (((c[0] / c[3] + 1.0) / 2.0) as f64 * w, ((c[1] / c[3] + 1.0) / 2.0) as f64 * h)).collect::<Vec<_>>()
+        };
+        let middle = (eye[0] - at[0]).hypot(eye[2] - at[2]);
+        let (fx, fy, fz) = (at[0].floor() as i32, at[1].floor() as i32, at[2].floor() as i32);
+        let mut out = Vec::new();
+        for y in fy - 1..fy + 4 {
+            for z in fz - 7..=fz + 7 {
+                for x in fx - 7..=fx + 7 {
+                    if !(0..96).contains(&x) || !(0..96).contains(&y) || !(0..96).contains(&z) {
+                        continue;
+                    }
+                    let top = mesh.top[(y as usize * 96 + z as usize) * 96 + x as usize];
+                    let (x0, y0, z0) = (x as f32, y as f32, z as f32);
+                    let (x1, y1, z1) = (x0 + 1.0, y0 + f32::from(top) / 16.0, z0 + 1.0);
+                    let away = (eye[0] - x0 - 0.5).hypot(eye[2] - z0 - 0.5);
+                    if top == 0 || y1 <= at[1] + 0.05 || away > middle + 0.55 {
+                        continue;
+                    }
+                    let faces = [
+                        (eye[1] > y1, [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]),
+                        (eye[0] < x0, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]),
+                        (eye[0] > x1, [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]]),
+                        (eye[2] < z0, [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]]),
+                        (eye[2] > z1, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]),
+                    ];
+                    for (seen, corners) in faces {
+                        if seen {
+                            let face = screen(corners);
+                            if face.len() > 2 {
+                                out.push((face, away <= middle - 0.55));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Where a point beside the player (right, forward, up from the spot) is on the node, if it is in front of the camera.
     pub fn project(&self, ui: &Ui, right: f32, forward: f32, up: f32) -> Option<(f64, f64)> {
         let s = self.state.borrow();

@@ -83,7 +83,12 @@ impl Sprite {
     }
 }
 
-struct Projector {
+/// A point of the viewer's scene seen by the 3D place it stands in: x and y on the two layers, and its distance.
+type Stage<'a> = &'a dyn Fn([f64; 3]) -> Option<(f64, f64, f64)>;
+
+struct Projector<'a> {
+    /// Set while the player stands in a place: its camera (which orbits and looks down) places every point.
+    stage: Option<Stage<'a>>,
     clearance: Cell<bool>,
     cos: f64,
     sin: f64,
@@ -97,7 +102,27 @@ struct Projector {
     ground_need: Cell<f64>,
 }
 
-impl Projector {
+impl Projector<'_> {
+    /// [`Projector::point`] through the place's camera; `rz` is how much farther than the player's middle it is.
+    fn staged(&self, stage: Stage, rx: f64, up: f64, rz: f64) -> Option<[f64; 4]> {
+        let height = VIEWER_FEET_Y - up;
+        let p = stage([rx, height, rz])?;
+        let middle = stage([0.0, height, 0.0])?;
+        (p.2 >= 5.0).then_some([p.0, p.1, p.2 - middle.2, p.2])
+    }
+
+    /// How much a flat circle of `size` blocks around a point is squashed by the view onto the ground.
+    fn squash(&self, x: f32, y: f32, z: f32, size: f32) -> Option<f64> {
+        let stage = self.stage?;
+        let (mx, mz, up, r) = (x as f64 * UNIT, z as f64 * UNIT, y as f64 * UNIT, size as f64 * UNIT);
+        let (rx, rz) = (mx * self.cos + mz * self.sin, -mx * self.sin + mz * self.cos);
+        let at = |dx: f64, dz: f64| self.staged(stage, rx + dx, up, rz + dz);
+        let (a, b, c, d) = (at(-r, 0.0)?, at(r, 0.0)?, at(0.0, -r)?, at(0.0, r)?);
+        let wide = (b[0] - a[0]).hypot(b[1] - a[1]).max(1.0);
+        let deep = (d[0] - c[0]).hypot(d[1] - c[1]);
+        Some((deep / wide).clamp(0.05, 1.0))
+    }
+
     // Keep strand endpoints and their lights on the same cylinder. The
     // shoulders extend eight units from centre, plus sleeves and idle sway.
     fn strand(&self, x: f32, z: f32) -> (f32, f32) {
@@ -118,6 +143,9 @@ impl Projector {
         let mz = z as f64 * UNIT;
         let rx = mx * self.cos + mz * self.sin;
         let rz = -mx * self.sin + mz * self.cos;
+        if let Some(stage) = self.stage {
+            return self.staged(stage, rx, y as f64 * UNIT, rz);
+        }
         let d = rz + self.distance;
         if my > 0.0 {
             // below the camera (the ground circle, things at the feet): its nearest points must stay above the box's edge
@@ -157,7 +185,7 @@ fn halves(screen: &[f64; 8], rz: &[f64; 4]) -> Halves {
     Halves::Split(near, far)
 }
 
-impl Out for Projector {
+impl Out for Projector<'_> {
     fn sprite(&self, x: f32, y: f32, z: f32, size: f32, rgb: i32, alpha: f32, shape: i32) {
         if (shape & 0xFF) >= aura::HALO {
             self.sprite_rot(x, y, z, size, rgb, alpha, shape, 0.0);
@@ -166,21 +194,34 @@ impl Out for Projector {
         if alpha <= 0.02 {
             return;
         }
-        let (x, z) = self.strand(x, z);
-        let mx = x as f64 * UNIT;
-        let my = self.feet_y - y as f64 * UNIT;
-        let mz = z as f64 * UNIT;
-        let rx = mx * self.cos + mz * self.sin;
-        let rz = -mx * self.sin + mz * self.cos;
-        let d = rz + self.distance;
-        if d < 5.0 {
-            return;
-        }
+        let (at, rz, d) = match self.stage {
+            Some(_) => {
+                let Some(c) = self.point(x, y, z) else { return };
+                ((c[0], c[1]), c[2], c[3])
+            }
+            None => {
+                let (x, z) = self.strand(x, z);
+                let mx = x as f64 * UNIT;
+                let my = self.feet_y - y as f64 * UNIT;
+                let mz = z as f64 * UNIT;
+                let rx = mx * self.cos + mz * self.sin;
+                let rz = -mx * self.sin + mz * self.cos;
+                let d = rz + self.distance;
+                if d < 5.0 {
+                    return;
+                }
+                ((self.cx + rx * self.focal / d, self.cy + my * self.focal / d), rz, d)
+            }
+        };
         let k = self.focal / d;
         // a soft ground glow wider than its distance to the player's middle lies under the feet: all of it behind them
         let ground = shape == aura::DISC && rz.abs() < size as f64 * UNIT * 0.9;
         let depth = if ground { rz.abs().max(0.001) } else { rz };
-        self.push(Sprite::new(self.cx + rx * k, self.cy + my * k, depth, size as f64 * UNIT * k, rgb, alpha, Shape::Dot(shape)));
+        let mut s = Sprite::new(at.0, at.1, depth, size as f64 * UNIT * k, rgb, alpha, Shape::Dot(shape));
+        if shape == aura::DISC {
+            s.x2 = self.squash(x, y, z, size).unwrap_or(0.0);
+        }
+        self.push(s);
     }
 
     fn sprite_rot(&self, x: f32, y: f32, z: f32, size: f32, rgb: i32, alpha: f32, shape: i32, rot: f32) {
@@ -194,6 +235,24 @@ impl Out for Projector {
         let Some(c) = self.point(x, y, z) else { return };
         // a plate lying on the ground around the player: its near half goes in front of the feet
         let ground = !aura::upright(shape & 0xFF) && c[2].abs() < size as f64 * UNIT * 0.9;
+        if ground && self.stage.is_some() {
+            // a real square on the ground, turned as the plate is: it keeps its shape whatever way the camera looks
+            let (sin, cos) = rot.sin_cos();
+            let corner = |u: f32, v: f32| (x + (u * cos - v * sin) * size, z + (u * sin + v * cos) * size);
+            let mut q = [0.0; 8];
+            let mut rz = [0.0; 4];
+            for (i, (u, v)) in [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)].into_iter().enumerate() {
+                let (px, pz) = corner(u, v);
+                let Some(p) = self.point(px, y, pz) else { return };
+                (q[i * 2], q[i * 2 + 1], rz[i]) = (p[0], p[1], p[2]);
+            }
+            let mut s = Sprite::new(q[0], q[1], c[2], 0.0, rgb, alpha, Shape::Quad);
+            s.y2 = aura::cell(shape) as f64;
+            s.corners = q;
+            s.halves = halves(&q, &rz);
+            self.push(s);
+            return;
+        }
         let mut s = Sprite::new(c[0], c[1], c[2], size as f64 * UNIT * self.focal / c[3], rgb, alpha, Shape::Atlas(shape));
         s.x2 = rot as f64;
         if ground {
@@ -206,7 +265,7 @@ impl Out for Projector {
         if alpha <= 0.02 {
             return;
         }
-        if cell & aura::ONE_SIDED != 0 {
+        if cell & aura::ONE_SIDED != 0 && self.stage.is_none() {
             // a side of a box (the voxel auras): only when the camera is in front of it
             let p = |i: i32| q.get(i) as f64;
             let (e, f) = ([p(3) - p(0), p(4) - p(1), p(5) - p(2)], [p(9) - p(0), p(10) - p(1), p(11) - p(2)]);
@@ -217,6 +276,7 @@ impl Out for Projector {
                 return;
             }
         }
+        let one_sided = cell & aura::ONE_SIDED != 0;
         let cell = cell & 0xFFFF;
         let mut screen = [0.0; 8];
         let mut rz = [0.0; 4];
@@ -228,6 +288,11 @@ impl Out for Projector {
             screen[i * 2 + 1] = c[1];
             rz[i] = c[2];
             depth += c[2] / 4.0;
+        }
+        // in a place the screen tells which side is seen
+        let turned_away = |s: &[f64; 8]| (s[2] - s[0]) * (s[7] - s[1]) - (s[3] - s[1]) * (s[6] - s[0]) <= 0.0;
+        if one_sided && self.stage.is_some() && turned_away(&screen) {
+            return;
         }
         let mut s = Sprite::new(screen[0], screen[1], depth, 0.0, rgb, alpha, Shape::Quad);
         s.y2 = cell as f64;
@@ -291,8 +356,13 @@ fn project_measured(draw: impl FnOnce(&dyn Out), cx: f64, cy: f64, focal: f64, d
 
 #[allow(clippy::too_many_arguments)]
 fn project_with(draw: impl FnOnce(&Projector), cx: f64, cy: f64, focal: f64, distance: f64, angle: f64, feet_y: f64) -> (Vec<Sprite>, f64) {
+    project_on(None, draw, cx, cy, focal, distance, angle, feet_y)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn project_on(stage: Option<Stage>, draw: impl FnOnce(&Projector), cx: f64, cy: f64, focal: f64, distance: f64, angle: f64, feet_y: f64) -> (Vec<Sprite>, f64) {
     let (sin, cos) = angle.sin_cos();
-    let projector = Projector { clearance: Cell::new(false), cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()), ground_need: Cell::new(0.0) };
+    let projector = Projector { stage, clearance: Cell::new(false), cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()), ground_need: Cell::new(0.0) };
     draw(&projector);
     let need = projector.ground_need.get();
     let mut out = projector.out.into_inner();
@@ -638,7 +708,8 @@ fn draw_one(env: &EnvRef, g: &mut GraphicsContext, s: &Sprite, boost: f64) {
             let glow = glow_image(s.rgb);
             g.set_global_alpha(alpha);
             if shape == aura::DISC {
-                g.draw_image_sized(&glow, s.x - r, s.y - r * 0.22, r * 2.0, r * 0.44);
+                let squash = if s.x2 > 0.0 { s.x2 } else { 0.22 };
+                g.draw_image_sized(&glow, s.x - r, s.y - r * squash, r * 2.0, r * squash * 2.0);
                 g.set_global_alpha(1.0);
                 return;
             }
@@ -816,7 +887,14 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
             ui.set_translate_x(node, lx);
             ui.set_translate_y(node, ly);
         }
-        let (sprites, need) = project_with(|out| {
+        let layered = |p: [f64; 3]| viewer.view.stood_in(ui, p).map(|(x, y, d)| (x - lx, y - ly, d));
+        let staged = viewer.view.stood_in(ui, [0.0; 3]).is_some();
+        // looking down, the ring around the feet reaches lower on screen: the same focal length, at the middle's distance
+        let focal = match viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y - 16.0, 0.0]) {
+            Some((.., middle)) => focal / distance * middle,
+            None => focal,
+        };
+        let (sprites, need) = project_on(staged.then_some(&layered as Stage), |out| {
             out.clearance.set(matches!(kind, aura::Kind::FESTIVE | aura::Kind::ORBIT));
             e.draw(settings, 0.0, 0.0, 0.0, out);
         }, cx, cy, focal, distance, angle, feet_y);
@@ -850,8 +928,40 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
             }
             Some(path.detach())
         });
+        // blocks standing before the player hide what is behind them; one beside it only hides the rear half
+        let faces = staged.then(|| viewer.view.cover(ui)).flatten().unwrap_or_default();
+        let outline = |front_only: bool| {
+            let mut path = velo_canvas::skia_safe::PathBuilder::new();
+            for (face, before) in &faces {
+                if front_only && !before {
+                    continue;
+                }
+                let mut points: Vec<(f32, f32)> = face.iter().map(|(x, y)| ((x - lx) as f32, (y - ly) as f32)).collect();
+                // one winding, so that faces over each other stay solid
+                let area: f32 = points.iter().zip(points.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
+                if area < 0.0 {
+                    points.reverse();
+                }
+                path.move_to(points[0]);
+                for p in &points[1..] {
+                    path.line_to(*p);
+                }
+                path.close();
+            }
+            path.detach()
+        };
+        let cut = |g: &mut GraphicsContext, path: &velo_canvas::skia_safe::Path| {
+            g.save();
+            g.clip_path(path);
+            g.clear_rect(0.0, 0.0, lw, lh);
+            g.restore();
+        };
+        let (behind, before) = (outline(false), outline(true));
         back.paint(ui, |g| {
             draw(&env, g, &sprites, false, false);
+            if !behind.is_empty() {
+                cut(g, &behind);
+            }
             if let Some(path) = mask {
                 g.save();
                 g.clip_path(&path);
@@ -859,7 +969,12 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
                 g.restore();
             }
         });
-        front.paint(ui, |g| draw(&env, g, &sprites, true, false));
+        front.paint(ui, |g| {
+            draw(&env, g, &sprites, true, false);
+            if !before.is_empty() {
+                cut(g, &before);
+            }
+        });
     });
 }
 

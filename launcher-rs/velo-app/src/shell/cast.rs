@@ -115,6 +115,15 @@ pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
     ui.set_mouse_transparent(viewer, true);
     let place = app().shell().place.clone();
     let p = place.clone();
+    let (covered, own, id) = (place.clone(), member.viewer, member.id);
+    handle.view.set_cover(Some(Rc::new(move |ui: &Ui| {
+        let here = ui.local_to_scene(own, 0.0, 0.0);
+        let from = |(x, y): (f64, f64)| {
+            let there = ui.local_to_scene(covered.node, x, y);
+            (there.x - here.x, there.y - here.y)
+        };
+        covered.cover(ui, id).into_iter().map(|(face, before)| (face.into_iter().map(from).collect(), before)).collect()
+    })));
     handle.view.stand_in(ui, Some(Rc::new(move |ui: &Ui, world| on_viewer(ui, &p, &member, world))));
     start(ui, &place);
 }
@@ -229,6 +238,7 @@ pub fn clear(ui: &mut Ui) {
     for m in CAST.with(|c| c.borrow_mut().split_off(0)) {
         if let Some(handle) = skin3d::viewer(ui, m.viewer) {
             handle.view.stand_in(ui, None);
+            handle.view.set_cover(None);
         }
     }
     app().shell().place.set_live(ui, None);

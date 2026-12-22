@@ -26,10 +26,15 @@ pub struct SceneState {
     last_render: Option<std::time::Instant>,
     /// Not drawn here: something else shows the figure and says where its points are (see [`SubScene::stand_in`]).
     elsewhere: Option<Elsewhere>,
+    cover: Option<Cover>,
 }
 
 /// World point of the scene to a point on the viewer's own box: `(x, y, distance)`.
 pub type Elsewhere = Rc<dyn Fn(&Ui, [f64; 3]) -> Option<(f64, f64, f64)>>;
+
+/// The faces that stand before a figure drawn elsewhere, in the same coordinates as [`Elsewhere`] answers; the flag
+/// says the face also hides what is in front of the figure's middle.
+pub type Cover = Rc<dyn Fn(&Ui) -> Vec<(Vec<(f64, f64)>, bool)>>;
 
 #[derive(Clone)]
 pub struct SubScene {
@@ -70,6 +75,17 @@ impl SubScene {
         } else if was {
             self.invalidate(ui);
         }
+    }
+
+    /// What can tell which parts of the node's surroundings stand before the figure (see [`SubScene::cover`]).
+    pub fn set_cover(&self, cover: Option<Cover>) {
+        self.state.borrow_mut().cover = cover;
+    }
+
+    /// The faces (convex outlines, as [`SubScene::stood_in`] counts) that hide part of the figure drawn elsewhere.
+    pub fn cover(&self, ui: &Ui) -> Option<Vec<(Vec<(f64, f64)>, bool)>> {
+        let cover = self.state.borrow().cover.clone()?;
+        Some(cover(ui))
     }
 
     /// Where a point of the scene is while something else draws it ([`SubScene::stand_in`]); None when it draws itself.
@@ -231,7 +247,7 @@ pub fn sub_scene(ui: &mut Ui, scene: Scene3D, root: N3, camera: N3) -> SubScene 
     // SubScene(root, 10, 10, ...) until the wrapper is sized
     let canvas = ui.canvas(10.0, 10.0);
     let wrapper = ui.stack(&[canvas]);
-    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false, pace: Rc::new(Cell::new(16.0)), last_render: None, elsewhere: None })) };
+    let view = SubScene { state: Rc::new(RefCell::new(SceneState { scene, root, camera, fill: Rgba::TRANSPARENT, wrapper, canvas, queued: false, drawing: false, again: false, pace: Rc::new(Cell::new(16.0)), last_render: None, elsewhere: None, cover: None })) };
     for prop in [Prop::Width, Prop::Height] {
         let v = view.clone();
         ui.listen(wrapper, prop, move |ui, wrapper| {
