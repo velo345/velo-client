@@ -178,10 +178,15 @@ public final class BendyLimbs {
 				return null;
 			}
 			var box = cubes.get(0);
-			Joint own = cut(limb, box, UV[k][0], UV[k][1], 0f);
 			net.minecraft.client.model.ModelPart layer = limb.getChild(LAYERS[k]);
 			var lacc = (net.veloclient.velo.client.mixin.ModelPartSplitAccessor) (Object) layer;
-			Joint skin = lacc.velo$cubes().size() == 1 ? cut(layer, box, UV[k][2], UV[k][3], 0.25f) : null;
+			if (lacc.velo$cubes().size() != 1) {
+				// the worn armour's models are player models too, with empty sleeve/pants parts: cutting their box would
+				// swap it for a skin-sized, skin-mapped one for the rest of the session (BUG-246)
+				return null;
+			}
+			Joint own = cut(limb, box, UV[k][0], UV[k][1], 0f);
+			Joint skin = cut(layer, box, UV[k][2], UV[k][3], 0.25f);
 			return new Joint[] {own, skin};
 		} catch (RuntimeException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Bendy limbs: couldn't split a limb", e);
@@ -400,10 +405,15 @@ public final class BendyLimbs {
 				return null;
 			}
 			var box = cubes.get(0);
-			Joint own = cut(limb, box, UV[k][0], UV[k][1], 0f);
 			net.minecraft.client.model.geom.ModelPart layer = limb.getChild(LAYERS[k]);
 			var lacc = (net.veloclient.velo.client.mixin.ModelPartSplitAccessor) (Object) layer;
-			Joint skin = lacc.velo$cubes().size() == 1 ? cut(layer, box, UV[k][2], UV[k][3], 0.25f) : null;
+			if (lacc.velo$cubes().size() != 1) {
+				// the worn armour's models are player models too, with empty sleeve/pants parts: cutting their box would
+				// swap it for a skin-sized, skin-mapped one for the rest of the session (BUG-246)
+				return null;
+			}
+			Joint own = cut(limb, box, UV[k][0], UV[k][1], 0f);
+			Joint skin = cut(layer, box, UV[k][2], UV[k][3], 0.25f);
 			return new Joint[] {own, skin};
 		} catch (RuntimeException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Bendy limbs: couldn't split a limb", e);
