@@ -5,9 +5,10 @@ use super::project_detail;
 use super::worlds_tab::{message_label, world_icon};
 use crate::screens::{kit, skeleton_more};
 use crate::{data, skeleton, widgets};
-use std::cell::{Cell, RefCell};
+use super::paging;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use velo_core::data::datapacks::{self, DatapackAsset};
 use velo_core::instance::Instance;
 use velo_core::modrinth::{self, ProjectVersion, SearchHit};
@@ -29,7 +30,7 @@ struct AddPanel {
     results: NodeId,
     search: NodeId,
     hint: NodeId,
-    generation: Cell<u64>,
+    list: Rc<paging::List>,
     world: RefCell<Option<WorldInfo>>,
     installed: Done,
     open: RefCell<Option<Rc<dyn Fn(&mut Ui, String)>>>,
@@ -102,35 +103,29 @@ fn install_datapack_version(ui: &mut Ui, instance: &Instance, dir: PathBuf, vers
 }
 
 fn load_add(ui: &mut Ui, add: &Rc<AddPanel>) {
-    let mine = add.generation.get() + 1;
-    add.generation.set(mine);
-    let loading = skeleton::list(ui, 4);
-    ui.rebuild(add.results, &[loading]);
     let text = ui.get_text(add.search).trim().to_string();
-    let mc = data::version_of(&add.instance).to_string();
-    let add = add.clone();
-    widgets::background(
-        ui,
-        move || {
-            let sort = if text.is_empty() { "downloads" } else { "relevance" };
-            modrinth::search(&text, "datapack", Some(&mc), sort, 0, 20).ok().map(|r| r.hits)
-        },
-        move |ui, hits| {
-            if mine != add.generation.get() || !ui.exists(add.results) {
-                return;
-            }
-            ui.rebuild(add.results, &[]);
-            let Some(hits) = hits else {
-                let m = message_label(ui, "Modrinth can't be reached right now.");
-                ui.add(add.results, m);
-                return;
-            };
-            for hit in &hits {
+    paging::search(ui, &add.list, text);
+}
+
+/// The datapacks to add, a page at a time.
+fn add_list(add: Weak<AddPanel>, results: NodeId, version: String) -> Rc<paging::List> {
+    Rc::new(paging::List {
+        results,
+        kind: "datapack",
+        version: Some(version),
+        size: 20,
+        offline: false,
+        loading: Box::new(|ui| skeleton::list(ui, 4)),
+        message: Box::new(message_label),
+        container: Box::new(|ui| ui.vbox(2.0, &[])),
+        put: Box::new(move |ui, rows, hit, _| {
+            if let Some(add) = add.upgrade() {
                 let row = add_row(ui, &add, hit);
-                ui.add(add.results, row);
+                ui.add(rows, row);
             }
-        },
-    );
+        }),
+        pages: Default::default(),
+    })
 }
 
 fn add_row(ui: &mut Ui, add: &Rc<AddPanel>, hit: &SearchHit) -> NodeId {
@@ -221,7 +216,10 @@ fn add_panel(ui: &mut Ui, instance: &Instance, installed: Done) -> (NodeId, Rc<A
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    let add = Rc::new(AddPanel { instance: instance.clone(), results, search, hint, generation: Cell::new(0), world: RefCell::new(None), installed, open: RefCell::default() });
+    let add = Rc::new_cyclic(|me| {
+        let list = add_list(me.clone(), results, data::version_of(instance).to_string());
+        AddPanel { instance: instance.clone(), results, search, hint, list, world: RefCell::new(None), installed, open: RefCell::default() }
+    });
     let debounce = ui.pause_transition(220.0);
     {
         let a = add.clone();

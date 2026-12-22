@@ -203,6 +203,7 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
     // older searches' answers are dropped
     let generation = Rc::new(Cell::new(0u64));
     let cards: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let seen: Rc<std::cell::RefCell<std::collections::HashSet<String>>> = Rc::default();
     let load_page: Rc<dyn Fn(&mut Ui)> = {
         let (tab, offset, generation, cards, sorted) = (tab.clone(), offset.clone(), generation.clone(), cards.clone(), sorted.clone());
         Rc::new(move |ui| {
@@ -212,7 +213,7 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
             ui.set_disable(load_more, true);
             let sort_index = SORTS[sorted.get()].1;
             let mc = data::version_of(&tab.instance).to_string();
-            let (tab, offset, generation, cards) = (tab.clone(), offset.clone(), generation.clone(), cards.clone());
+            let (tab, offset, generation, cards, seen) = (tab.clone(), offset.clone(), generation.clone(), cards.clone(), seen.clone());
             let tour = crate::app::app().tour && !crate::gate_flow::network();
             widgets::background(
                 ui,
@@ -250,9 +251,15 @@ fn browse_view(ui: &mut Ui, tab: &Rc<Tab>) -> NodeId {
                         cards.set(Some(flow));
                     }
                     let Some(flow) = cards.get().filter(|f| ui.exists(*f)) else { return };
+                    if first {
+                        seen.borrow_mut().clear();
+                    }
                     for hit in &hits {
-                        let card = card(ui, &tab, hit);
-                        ui.add(flow, card);
+                        // Modrinth's order shifts between two pages: nothing is listed twice
+                        if seen.borrow_mut().insert(hit.project_id.clone()) {
+                            let card = card(ui, &tab, hit);
+                            ui.add(flow, card);
+                        }
                     }
                     offset.set(offset.get() + hits.len());
                     let more = !hits.is_empty() && (offset.get() as i64) < total;

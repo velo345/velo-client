@@ -7,6 +7,7 @@ use super::{chips, project_detail};
 use crate::screens::kit;
 use crate::screens::parts::{self, Kind as Button};
 use crate::{data, res, skeleton, widgets};
+use super::paging;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -496,49 +497,28 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    let generation = Rc::new(Cell::new(0u64));
     let load: Rc<dyn Fn(&mut Ui, String)> = {
-        let (pack, generation, installed) = (pack.clone(), generation.clone(), installed.clone());
-        Rc::new(move |ui, query| {
-            let mine = generation.get() + 1;
-            generation.set(mine);
-            let loading = skeleton::list(ui, 4);
-            ui.rebuild(results, &[loading]);
-            let (kind_name, mc) = (pack.kind.modrinth_project_type(), data::version_of(&pack.instance).to_string());
-            let (pack, generation, installed) = (pack.clone(), generation.clone(), installed.clone());
-            widgets::background(
-                ui,
-                move || {
-                    let sort = if query.trim().is_empty() { "downloads" } else { "relevance" };
-                    modrinth::search(&query, kind_name, Some(&mc), sort, 0, 20).ok().map(|r| r.hits)
-                },
-                move |ui, hits| {
-                    if mine != generation.get() || !ui.exists(results) {
-                        return;
-                    }
-                    ui.rebuild(results, &[]);
-                    let Some(hits) = hits else {
-                        let m = ui.label("Modrinth can't be reached right now.");
-                        ui.set_text_fill(m, text_color());
-                        ui.add(results, m);
-                        return;
-                    };
-                    if !hits.is_empty() {
-                        let flow = card_flow(ui, results, 360.0);
-                        ui.add(results, flow);
-                        for hit in &hits {
-                            let row = search_result_row(ui, &pack, hit, Some(installed.clone()));
-                            ui.add(flow, row);
-                        }
-                    }
-                    if hits.is_empty() {
-                        let m = ui.label("Nothing found.");
-                        ui.set_text_fill(m, text_color());
-                        ui.add(results, m);
-                    }
-                },
-            );
-        })
+        let (row_pack, installed) = (pack.clone(), installed.clone());
+        let list = Rc::new(paging::List {
+            results,
+            kind: kind.modrinth_project_type(),
+            version: Some(data::version_of(&pack.instance).to_string()),
+            size: 20,
+            offline: false,
+            loading: Box::new(|ui| skeleton::list(ui, 4)),
+            message: Box::new(|ui, text| {
+                let m = ui.label(text);
+                ui.set_text_fill(m, text_color());
+                m
+            }),
+            container: Box::new(move |ui| card_flow(ui, results, 360.0)),
+            put: Box::new(move |ui, flow, hit, _| {
+                let row = search_result_row(ui, &row_pack, hit, Some(installed.clone()));
+                ui.add(flow, row);
+            }),
+            pages: Default::default(),
+        });
+        Rc::new(move |ui, query| paging::search(ui, &list, query))
     };
     // shortly after the last keystroke
     let debounce = ui.pause_transition(220.0);

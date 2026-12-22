@@ -6,6 +6,7 @@ use crate::app::App;
 use crate::shell::popover::Side;
 use crate::shell::toasts;
 use crate::{data, profiles, skeleton, widgets};
+use crate::screens::instance::paging;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -300,49 +301,33 @@ fn modpacks(ui: &mut Ui) -> NodeId {
     ui.set_prompt_text(search, "Search modpacks");
     ui.add_class(search, "v-field");
     ui.add(boxed, search);
-    let grid = ui.grid();
-    ui.set_hgap(grid, 10.0);
-    ui.set_vgap(grid, 10.0);
-    let third = ColumnConstraints { percent_width: 100.0 / 3.0, ..Default::default() };
-    ui.set_column_constraints(grid, vec![third; 3]);
-    let status = widgets::label(ui, "", &["v-dim"]);
-    ui.add_all(boxed, &[grid, status]);
+    let results = ui.vbox(10.0, &[]);
+    ui.add(boxed, results);
     let foot = widgets::label(ui, "Each modpack becomes its own profile with Velo on top.", &["v-dim"]);
     ui.add(boxed, foot);
-    let load: Rc<dyn Fn(&mut Ui, String)> = Rc::new(move |ui, query| {
-        ui.rebuild(grid, &[]);
-        let loading = skeleton::list(ui, 3);
-        ui.grid_add(grid, loading, 0, 0, 3, 1);
-        ui.set_shown(status, false);
-        let tour = crate::app::app().tour && !crate::gate_flow::network();
-        widgets::background(
-            ui,
-            move || {
-                if tour {
-                    return None;
-                }
-                let sort = if query.trim().is_empty() { "downloads" } else { "relevance" };
-                modrinth::search(&query, "modpack", None, sort, 0, 9).ok().map(|r| r.hits)
-            },
-            move |ui, hits| {
-                if !ui.exists(grid) {
-                    return;
-                }
-                ui.rebuild(grid, &[]);
-                let Some(hits) = hits else {
-                    // (the line stays hidden, as in Java)
-                    ui.set_text(status, "Modrinth can't be reached right now.");
-                    return;
-                };
-                ui.set_shown(status, hits.is_empty());
-                ui.set_text(status, "Nothing found.");
-                for (i, hit) in hits.iter().enumerate() {
-                    let row = pack_row(ui, hit);
-                    ui.grid_add(grid, row, i % 3, i / 3, 1, 1);
-                }
-            },
-        );
+    let list = Rc::new(paging::List {
+        results,
+        kind: "modpack",
+        version: None,
+        size: 9,
+        offline: crate::app::app().tour && !crate::gate_flow::network(),
+        loading: Box::new(|ui| skeleton::list(ui, 3)),
+        message: Box::new(|ui, text| widgets::label(ui, text, &["v-dim"])),
+        container: Box::new(|ui| {
+            let grid = ui.grid();
+            ui.set_hgap(grid, 10.0);
+            ui.set_vgap(grid, 10.0);
+            let third = ColumnConstraints { percent_width: 100.0 / 3.0, ..Default::default() };
+            ui.set_column_constraints(grid, vec![third; 3]);
+            grid
+        }),
+        put: Box::new(|ui, grid, hit, i| {
+            let row = pack_row(ui, hit);
+            ui.grid_add(grid, row, i % 3, i / 3, 1, 1);
+        }),
+        pages: Default::default(),
     });
+    let load: Rc<dyn Fn(&mut Ui, String)> = Rc::new(move |ui, query| paging::search(ui, &list, query));
     let l = load.clone();
     ui.on_action(search, move |ui, _| {
         let query = ui.get_text(search).trim().to_string();
@@ -385,7 +370,7 @@ fn pack_row(ui: &mut Ui, hit: &SearchHit) -> NodeId {
     }
     let name = widgets::label(ui, &hit.title, &["v-strong"]);
     ui.set_min_width(name, 0.0);
-    let sub = widgets::label(ui, &format!("{} downloads", downloads(hit.downloads)), &["v-small"]);
+    let sub = widgets::label(ui, &format!("{} downloads", downloads(hit.downloads)), &["v-small", "mod-stat"]);
     let words = ui.vbox(2.0, &[name, sub]);
     ui.set_min_width(words, 0.0);
     ui.set_hgrow(words, Priority::Always);

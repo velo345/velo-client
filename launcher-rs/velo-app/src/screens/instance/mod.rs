@@ -8,6 +8,7 @@ pub mod chips;
 pub mod datapacks_tab;
 pub mod install;
 mod modpacks_tab;
+pub mod paging;
 pub mod packs;
 pub mod project_detail;
 mod schem_preview;
