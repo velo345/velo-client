@@ -137,6 +137,9 @@ pub struct Actor {
     pub turn: f32,
 }
 
+/// How long one place takes to turn into the next (seconds): as long as the ring in the shader needs.
+const SWAP: f32 = 1.75;
+
 /// How long a figure takes to come and to go (seconds).
 const ARRIVE: f32 = 0.95;
 const LEAVE: f32 = 0.6;
@@ -153,8 +156,8 @@ struct Track {
 struct State {
     node: NodeId,
     canvas: NodeId,
-    /// the last picture of the place before this one, fading out over it
-    ghost: NodeId,
+    /// the place before this one and the camera it was last seen with, while the new one takes over block by block
+    swap: Option<(gl::Swap, Instant)>,
     /// another place replaced the one on screen: its next frame is the first of the new one
     swapped: bool,
     mesh: Option<Arc<PlaceMesh>>,
@@ -209,10 +212,7 @@ impl PlaceView {
     pub fn new(ui: &mut Ui) -> PlaceView {
         let canvas = ui.canvas(1.0, 1.0);
         ui.set_managed(canvas, false);
-        let ghost = ui.canvas(1.0, 1.0);
-        ui.set_managed(ghost, false);
-        ui.set_visible(ghost, false);
-        let node = ui.pane(&[canvas, ghost]);
+        let node = ui.pane(&[canvas]);
         ui.set_min_size(node, 0.0, 0.0);
         ui.set_mouse_transparent(node, true);
         ui.set_visible(node, false);
@@ -220,7 +220,7 @@ impl PlaceView {
         let state = Rc::new(RefCell::new(State {
             node,
             canvas,
-            ghost,
+            swap: None,
             swapped: false,
             mesh: None,
             surface: None,
@@ -250,7 +250,6 @@ impl PlaceView {
             ui.listen(node, prop, move |ui, n| {
                 let (w, h) = (ui.width(n), ui.height(n));
                 ui.set_shape_size(canvas, w, h);
-                ui.set_shape_size(ghost, w, h);
                 s.borrow_mut().dirty = true;
                 ui.repaint(canvas);
             });
@@ -264,7 +263,7 @@ impl PlaceView {
                     return;
                 }
                 // full rate while something moves, else the sway of water and clouds is enough at 20 fps
-                let changing = s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
+                let changing = s.swap.is_some() || s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
                 let moving = changing || s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.dive.0 - s.dive.1).abs() > 0.004 || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
                 let idle = if s.live.is_some() { 33.0 } else { 50.0 };
                 p.set(if moving { 16.0 } else { idle });
@@ -323,8 +322,13 @@ impl PlaceView {
                         s.key = key;
                         match mesh {
                             Ok(mesh) => {
-                                // a first place builds up; another one fades over the old, already standing
+                                // a first place builds up; another one takes over the old one block by block
                                 s.swapped = s.mesh.is_some() && s.surface.is_some();
+                                let now = Instant::now();
+                                s.swap = match (&s.mesh, s.used) {
+                                    (Some(from), Some((eye, to, fov, _))) if s.swapped => Some((gl::Swap { time: 0.0, from: from.clone(), eye, to, fov }, now)),
+                                    _ => None,
+                                };
                                 let standing = if s.swapped { mesh.built_after + 2.0 } else { 0.0 };
                                 s.mesh = Some(Arc::new(mesh));
                                 s.since = Instant::now().checked_sub(std::time::Duration::from_secs_f32(standing)).unwrap_or_else(Instant::now);
@@ -375,6 +379,7 @@ impl PlaceView {
             if !on {
                 s.surface = None;
                 s.frost = Vec::new();
+                s.swap = None;
             }
             s.canvas
         };
@@ -799,9 +804,17 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             }
         }
 
-        // the old picture keeps its texture (the new frame gets a surface of its own) and fades out on top
-        let old = swapped.then(|| s.surface.take()).flatten().map(|mut x| x.image_snapshot());
-        let ghost = s.ghost;
+        // the change is over once the ring has passed the farthest block
+        if s.swap.as_ref().is_some_and(|(_, began)| began.elapsed().as_secs_f32() > SWAP) {
+            s.swap = None;
+        }
+        // its clock starts with the first frame it is drawn in: loading the new buffers must not eat its beginning
+        if swapped {
+            if let Some((_, began)) = s.swap.as_mut() {
+                *began = Instant::now();
+            }
+        }
+        let swap = s.swap.as_ref().map(|(w, began)| gl::Swap { time: began.elapsed().as_secs_f32(), ..w.clone() });
         let info = skia_safe::ImageInfo::new((pw, ph), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
         if !s.surface.as_ref().is_some_and(|x| (x.width(), x.height()) == (pw, ph)) {
             s.surface = gpu::surfaces::render_target(ctx, gpu::Budgeted::Yes, &info, 0, gpu::SurfaceOrigin::TopLeft, None, false, false);
@@ -812,7 +825,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         ctx.flush_and_submit();
         touched = true;
         let began = crate::perf::enabled().then(Instant::now);
-        let params = gl::FrameParams { eye, to, fov: shot.fov, time, actors: &vertices, draws: &draws };
+        let params = gl::FrameParams { swap, eye, to, fov: shot.fov, time, actors: &vertices, draws: &draws };
         let drawn = gl::draw(&mesh, &params, texture.id, pw, ph);
         if let Some(began) = began {
             crate::perf::mark(format!("place {}", began.elapsed().as_micros()));
@@ -829,17 +842,6 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 drop(s);
                 ui.frost_source = frost.map(|f| (f, node));
                 ui.set_canvas_image(canvas, Some(crate::image::Image::from_skia(image)));
-                if let Some(old) = old {
-                    ui.set_shape_size(ghost, w, h);
-                    ui.set_canvas_image(ghost, Some(crate::image::Image::from_skia(old)));
-                    ui.set_visible(ghost, true);
-                    let fade = ui.fade(550.0, ghost, Some(1.0), Some(0.0));
-                    ui.set_on_finished(fade, move |ui| {
-                        ui.set_visible(ghost, false);
-                        ui.set_canvas_image(ghost, None);
-                    });
-                    ui.play(fade);
-                }
             }
             Err(e) => {
                 eprintln!("[ui] no 3D place from now on: {e}");

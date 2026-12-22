@@ -25,6 +25,8 @@ pub struct Geometry {
     /// Faces hidden inside the finished place; drawn only while it builds up.
     pub inner: Vec<Vertex>,
     pub water: Vec<Vertex>,
+    /// glass and ice: blended over the rest
+    pub glass: Vec<Vertex>,
     pub atlas: Vec<u8>,
     pub water_tex: Option<(usize, usize, Vec<u8>)>,
     pub cloud_tex: Option<(usize, usize, Vec<u8>)>,
@@ -53,6 +55,11 @@ struct Info {
     full: bool,
     leaf: bool,
     q: Vec<Vec<Quad>>,
+}
+
+/// What is seen through: drawn blended, and without the faces between two of the same kind (as the game does).
+fn glassy(name: &str) -> bool {
+    name.contains("glass") || matches!(name, "ice" | "frosted_ice" | "slime_block" | "honey_block")
 }
 
 #[derive(Clone, Copy)]
@@ -286,6 +293,7 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
     let mut out = Out { spot, solid: Vec::with_capacity(1 << 19), latest: 0 };
     let mut water = Vec::new();
     let mut inner = Vec::new();
+    let mut glass = Vec::new();
     let white = [1.0f32; 3];
     for y in 0..h {
         for z in 0..n {
@@ -367,12 +375,16 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                         continue;
                     }
                 }
+                let see_through = glassy(&i.name);
                 let h_ = hash(x, y, z);
                 let quads = &i.q[h_ as usize % i.q.len()];
                 let (mut ox, mut oz) = (0.0, 0.0);
                 if PLANTS[..11].contains(&i.name.as_str()) {
                     ox = ((h_ >> 8 & 15) as f32 / 15.0 - 0.5) * 0.5;
                     oz = ((h_ >> 16 & 15) as f32 / 15.0 - 0.5) * 0.5;
+                }
+                if see_through {
+                    std::mem::swap(&mut out.solid, &mut glass);
                 }
                 let before = out.solid.len();
                 let mut hidden = Vec::new();
@@ -382,6 +394,11 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                     let negative = q.normal.iter().sum::<f32>() < 0.0;
                     let twin = |o: &super::assets::Quad| o.normal.iter().zip(q.normal).all(|(a, b)| (a + b).abs() < 0.01) && q.v.iter().all(|v| o.v.iter().any(|w| (0..3).all(|a| (v[a] - w[a]).abs() < 0.001)));
                     if negative && quads.iter().any(twin) {
+                        continue;
+                    }
+                    // no face between two of the same glass (stacked panes show no edge at every block either)
+                    let up = (q.normal[1].abs() > 0.9).then(|| [0, q.normal[1].signum() as i32, 0]);
+                    if see_through && q.cull.or(up).is_some_and(|c| info[scene.block(x + c[0], y + c[1], z + c[2]) as usize].name == i.name) {
                         continue;
                     }
                     let (cx, cy, cz) = match q.cull {
@@ -466,15 +483,19 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                     }
                     std::mem::swap(&mut out.solid, &mut inner);
                 }
+                if see_through {
+                    std::mem::swap(&mut out.solid, &mut glass);
+                }
             }
         }
     }
-    far_land(scene, assets, &info, &mut out, &mut water);
+    far_land(scene, assets, &info, &mut out, &mut water, &mut glass);
     static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let geometry = Geometry {
         solid: out.solid,
         inner,
         water,
+        glass,
         water_tex: assets.file("textures/block/water_still.png").and_then(|p| super::assets::decode(&p)),
         cloud_tex: assets.file("textures/environment/clouds.png").and_then(|p| super::assets::decode(&p)),
         atlas: std::mem::take(&mut assets.atlas),
@@ -504,7 +525,7 @@ fn sides(x: f32, y: f32, z: f32, top: f32) -> [(i32, i32, [[f32; 3]; 4]); 4] {
 }
 
 /// The ring around the detailed area: a column of 2x2 blocks per cell.
-fn far_land(scene: &Scene, assets: &mut Assets, info: &[Info], out: &mut Out, water: &mut Vec<Vertex>) {
+fn far_land(scene: &Scene, assets: &mut Assets, info: &[Info], out: &mut Out, water: &mut Vec<Vertex>, glass: &mut Vec<Vertex>) {
     let far = FAR as i32;
     let at = |cx: i32, cz: i32| (cz * far + cx) as usize;
     let woody: Vec<bool> = info.iter().map(|i| i.leaf || i.name.contains("log")).collect();
@@ -590,6 +611,10 @@ fn far_land(scene: &Scene, assets: &mut Assets, info: &[Info], out: &mut Out, wa
             }
             let Some(up) = face(block, true) else { continue };
             let side = face(block, false);
+            let see_through = glassy(&block.name);
+            if see_through {
+                std::mem::swap(&mut out.solid, glass);
+            }
             if woody[k] {
                 let g = ground[at(cx, cz)];
                 if let Some((gu, gs)) = grass.and_then(|i| Some((face(&info[i], true)?, face(&info[i], false)))) {
@@ -599,6 +624,9 @@ fn far_land(scene: &Scene, assets: &mut Assets, info: &[Info], out: &mut Out, wa
                 column(out, y as f32, g.max(y as f32 - 5.0), &up, side.as_ref(), tint, false, false);
             } else {
                 column(out, y as f32, y as f32 - 40.0, &up, side.as_ref(), tint, block.name == "grass_block", true);
+            }
+            if see_through {
+                std::mem::swap(&mut out.solid, glass);
             }
         }
     }

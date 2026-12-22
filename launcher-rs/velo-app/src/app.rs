@@ -1026,10 +1026,10 @@ impl App {
                 let mark = widgets::badge_image(ui, "velo", 18.0);
                 let tile = ui.stack(&[mark]);
                 ui.set_style(tile, "-fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 8;");
-                widgets::fixed(ui, tile, 28.0, 28.0);
+                widgets::fixed(ui, tile, 24.0, 24.0);
                 tile
             }
-            Some(s) => widgets::head(ui, &s.uuid, &s.username, 28.0),
+            Some(s) => widgets::head(ui, &s.uuid, &s.username, 24.0),
         };
         shell.nav_rail.set_account(ui, head, &name, plan);
         let badges = self.session().map(|_| widgets::badges_image(ui, &widgets::worn_badges(self.net.store.is_plus_cached()), 14.0));
