@@ -34,6 +34,7 @@ struct Nodes {
     root: NodeId,
     gallery: NodeId,
     grid: NodeId,
+    scroll: NodeId,
     filter: NodeId,
     hint: NodeId,
     /// Segmented tabs, profile filter, Refresh: in the top bar while the gallery shows.
@@ -51,7 +52,16 @@ enum Sort {
 
 const SORTS: [(Sort, &str, &str); 4] = [(Sort::Newest, "Newest first", "Newest"), (Sort::Oldest, "Oldest first", "Oldest"), (Sort::Name, "Name A-Z", "Name"), (Sort::Longest, "Longest first", "Longest")];
 
+struct Pending {
+    card: NodeId,
+    thumb: NodeId,
+    shimmer: NodeId,
+    path: PathBuf,
+    modified: i64,
+}
+
 struct View {
+    pending: RefCell<Vec<Pending>>,
     n: Cell<Option<Nodes>>,
     clips: Cell<bool>,
     query: RefCell<String>,
@@ -74,7 +84,7 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
 
 /// The page and the controls that go into the top bar (set after the page is in: `set_content` clears the bar).
 pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
-    let view = Rc::new(View { n: Cell::new(None), clips: Cell::new(true), query: RefCell::default(), sort: Cell::new(Sort::Newest), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
+    let view = Rc::new(View { pending: RefCell::default(), n: Cell::new(None), clips: Cell::new(true), query: RefCell::default(), sort: Cell::new(Sort::Newest), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
     let root = ui.stack(&[]);
     // leaving the page (another sidebar entry) must not leave a clip playing in the background
     let v = view.clone();
@@ -144,7 +154,14 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
     ui.set_vgrow(scroll, Priority::Always);
     let gallery = ui.vbox(12.0, &[hint, scroll]);
     ui.set_children(root, &[gallery]);
-    view.n.set(Some(Nodes { root, gallery, grid, filter, hint, tools: [tabs, filter, search_box, sort, refresh] }));
+    view.n.set(Some(Nodes { root, gallery, grid, scroll, filter, hint, tools: [tabs, filter, search_box, sort, refresh] }));
+    for (node, prop) in [(scroll, Prop::Vvalue), (scroll, Prop::Height), (grid, Prop::Height), (grid, Prop::Width)] {
+        let v = view.clone();
+        ui.listen(node, prop, move |ui, _| {
+            let v = v.clone();
+            ui.run_later(move |ui| v.load_visible(ui));
+        });
+    }
     view.load(ui);
     (root, vec![tabs, filter, search_box, sort, refresh])
 }
@@ -277,12 +294,39 @@ impl Drop for Permit {
 fn decode(path: &Path, limit: Option<(u32, u32)>) -> Option<(usize, usize, Vec<u32>)> {
     let bytes = std::fs::read(path).ok()?;
     let mut picture = image::load_from_memory(&bytes).ok()?;
-    if let Some((w, h)) = limit {
+    if let Some((w, h)) = limit.filter(|&(w,h)| picture.width() > w || picture.height() > h) {
         picture = picture.resize(w, h, image::imageops::FilterType::Triangle);
     }
     let rgba = picture.to_rgba8();
     let argb = rgba.pixels().map(|p| u32::from(p[3]) << 24 | u32::from(p[0]) << 16 | u32::from(p[1]) << 8 | u32::from(p[2])).collect();
     Some((rgba.width() as usize, rgba.height() as usize, argb))
+}
+
+fn thumbnail(path: &Path, cache: &Path) -> Option<(usize, usize, Vec<u32>)> {
+    use std::hash::{Hash, Hasher};
+    let meta = path.metadata().ok()?;
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    (path, meta.len(), meta.modified().ok()).hash(&mut hash);
+    let id = hash.finish();
+    // Bound disk usage to 256 slots. A collision replaces an older entry.
+    let slot = cache.join(format!("{:02x}", id % 256));
+    if let Ok(bytes) = std::fs::read(&slot) {
+        if bytes.len() >= 16 && bytes[..8] == id.to_le_bytes() {
+            let w = u32::from_le_bytes(bytes[8..12].try_into().ok()?) as usize;
+            let h = u32::from_le_bytes(bytes[12..16].try_into().ok()?) as usize;
+            if w > 0 && h > 0 && w <= 464 && h <= 260 && bytes.len() == 16 + w*h*4 {
+                return Some((w, h, bytes[16..].chunks_exact(4).map(|p| u32::from_le_bytes(p.try_into().unwrap())).collect()));
+            }
+        }
+    }
+    let picture = decode(path, Some((464, 260)))?;
+    let mut bytes = id.to_le_bytes().to_vec();
+    bytes.extend((picture.0 as u32).to_le_bytes());
+    bytes.extend((picture.1 as u32).to_le_bytes());
+    bytes.extend(picture.2.iter().flat_map(|p| p.to_le_bytes()));
+    let _ = std::fs::create_dir_all(cache);
+    let _ = std::fs::write(slot, bytes);
+    Some(picture)
 }
 
 impl View {
@@ -295,6 +339,7 @@ impl View {
         ui.set_text(n.hint, "Loading...");
         // the gallery's shape while the folders are read
         let skeleton = skeleton_more::grid(ui, 8, 232.0, 190.0);
+        self.pending.borrow_mut().clear();
         ui.rebuild(n.grid, &[skeleton]);
         let env = app().env.clone();
         let view = self.clone();
@@ -350,6 +395,7 @@ impl View {
             return;
         }
         let list = self.shown(ui);
+        self.pending.borrow_mut().clear();
         ui.rebuild(n.grid, &[]);
         let clips = self.clips.get();
         if list.is_empty() {
@@ -370,6 +416,40 @@ impl View {
             let tile = self.tile(ui, item);
             ui.add(n.grid, tile);
         }
+        let v = self.clone();
+        ui.run_later(move |ui| v.load_visible(ui));
+    }
+
+    fn load_visible(self: &Rc<Self>, ui: &mut Ui) {
+        let Some(n) = self.nodes() else { return };
+        if !ui.exists(n.grid) || self.pending.borrow().is_empty() { return; }
+        let height = ui.height(n.scroll);
+        let top = ui.vvalue(n.scroll) * (ui.height(n.grid) - height).max(0.0);
+        if height <= 0.0 { return; }
+        let dir = app().env.app_dir().join("cache/media-v1");
+        self.pending.borrow_mut().retain(|job| {
+            let y = ui.layout_y(job.card);
+            if ui.height(job.card) <= 0.0 || y + 200.0 < top || y > top + height { return true; }
+            let (thumb, shimmer) = (job.thumb, job.shimmer);
+            let path = job.path.clone();
+            let key = (path.clone(), job.modified);
+            let cache = dir.clone();
+            let view = self.clone();
+            widgets::background(ui, move || {
+                let _permit = Permit::take();
+                thumbnail(&path, &cache)
+            }, move |ui, picture| {
+                if !ui.exists(thumb) { return; }
+                if let Some((w, h, argb)) = picture {
+                    if let Some(image) = Image::from_argb(w, h, &argb) {
+                        view.thumbs.borrow_mut().insert(key, image.clone());
+                        ui.set_image(thumb, Some(image));
+                    }
+                }
+                skeleton_more::finish(ui, shimmer);
+            });
+            false
+        });
     }
 
     fn tile(self: &Rc<Self>, ui: &mut Ui, item: Rc<Item>) -> NodeId {
@@ -381,34 +461,10 @@ impl View {
         // a shimmer until the thumbnail is in (decoded in the background)
         let shimmer = skeleton_more::under(ui, thumb, 232.0, 130.0, 8.0);
         let cached = self.thumbs.borrow().get(&(item.thumbnail.clone(), item.modified)).cloned();
+        let missing = cached.is_none();
         if let Some(image) = cached {
             ui.set_image(thumb, Some(image));
             skeleton_more::finish(ui, shimmer);
-        } else if item.thumbnail.exists() {
-            let path = item.thumbnail.clone();
-            let key = (item.thumbnail.clone(), item.modified);
-            let view = self.clone();
-            widgets::background(
-                ui,
-                // two at a time, like Java's loader pool (one thread per tile decoded every screenshot of every profile at once)
-                move || {
-                    let _permit = Permit::take();
-                    decode(&path, Some((464, 260)))
-                },
-                move |ui, picture| {
-                    if let Some((w, h, argb)) = picture {
-                        if let Some(image) = Image::from_argb(w, h, &argb) {
-                            view.thumbs.borrow_mut().insert(key, image.clone());
-                            if ui.exists(thumb) {
-                                ui.set_image(thumb, Some(image));
-                            }
-                        }
-                    }
-                    if ui.exists(thumb) {
-                        skeleton_more::finish(ui, shimmer);
-                    }
-                },
-            );
         }
         let frame = ui.stack(&[shimmer, thumb]);
         ui.add_class(frame, "v-clip-frame");
@@ -433,6 +489,9 @@ impl View {
         ui.set_padding(foot, (9.0, 12.0, 11.0, 12.0));
         let card = ui.vbox(0.0, &[frame, foot]);
         ui.add_class(card, "v-clip-tile");
+        if missing {
+            self.pending.borrow_mut().push(Pending { card, thumb, shimmer, path: item.thumbnail.clone(), modified: item.modified });
+        }
         ui.set_max_width(card, 232.0);
         let view = self.clone();
         ui.on_mouse_clicked(card, move |ui, _| view.open_viewer(ui, item.clone()));

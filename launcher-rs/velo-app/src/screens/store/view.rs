@@ -174,59 +174,24 @@ pub fn accent(wing_id: &str) -> String {
 /// The page, the box its list lives in (swapped while searching) and the buttons for the top bar.
 fn build(_app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId, Vec<NodeId>) {
     let current = page();
-    // the page's own name is in the top bar; the categories are one segmented bar
-    let ids: Vec<String> = (0..PAGES.len()).map(|i| i.to_string()).collect();
-    let items: Vec<(&str, &str)> = ids.iter().map(String::as_str).zip(PAGES.iter().map(|(_, name)| *name)).collect();
-    let current_id = PAGES.iter().position(|(p, _)| *p == current).map_or(String::new(), |i| i.to_string());
-    let tabs = parts::segmented(ui, &items, &current_id, move |ui, id| {
-        if let Some((p, _)) = id.parse::<usize>().ok().and_then(|i| PAGES.get(i)) {
-            go(ui, *p);
-        }
-    });
-    // Velo+ keeps its accent colour while it is not the open tab
-    if let Some(at) = PAGES.iter().position(|(p, _)| *p == Page::Plus) {
-        let tab = ui.children(tabs).get(at + 1).copied();
-        if let Some(tab) = tab {
-            ui.add_class(tab, "v-store-plus-tab");
-        }
+    let nav = ui.vbox(5.0, &[]);
+    ui.add_class(nav, "v-card");
+    ui.set_padding(nav, (10.0, 8.0, 10.0, 8.0));
+    for &(target, name) in PAGES.iter() {
+        let kind = if target == current { Kind::Primary } else { Kind::Ghost };
+        let tab = parts::button(ui, name, kind, move |ui| go(ui, target));
+        ui.set_max_width(tab, MAX);
+        ui.set_alignment(tab, Pos::CenterLeft);
+        ui.add(nav, tab);
     }
-    // the narrower page next to the sidebar: the tabs scroll sideways instead of shrinking to "Featu..."
-    let strip = ui.scroll_pane(Some(tabs));
-    ui.set_vbar_policy(strip, ScrollPolicy::Never);
+    let strip = ui.scroll_pane(Some(nav));
+    ui.set_fit_to_width(strip, true);
     ui.set_hbar_policy(strip, ScrollPolicy::Never);
-    ui.set_style(strip, "-fx-background-color: transparent; -fx-background: transparent; -fx-padding: 0;");
-    // the strip is as tall as its pill plus a hair
-    ui.listen(tabs, Prop::Height, move |ui, t| {
-        let h = ui.height(t) + 2.0;
-        ui.set_pref_viewport(strip, 0.0, h);
-        ui.set_min_viewport(strip, 0.0, h);
-    });
-    ui.listen(strip, Prop::Vvalue, move |ui, s| {
-        if ui.vvalue(s) != 0.0 {
-            ui.set_vvalue(s, 0.0);
-        }
-    });
-    ui.listen(strip, Prop::Width, move |ui, s| {
-        // only a strip that's really too narrow moves
-        let overflow = ui.width(tabs) - ui.width(s) > 2.0;
-        ui.set_pannable(s, overflow);
-        if !overflow {
-            ui.set_hvalue(s, 0.0);
-        }
-    });
-    ui.add_event_filter(strip, EventType::Scroll, move |ui, e| {
-        let moved = if e.delta_y != 0.0 { e.delta_y } else { e.delta_x };
-        if ui.width(tabs) - ui.width(strip) > 2.0 {
-            let v = ui.hvalue(strip) - moved / ui.width(tabs).max(1.0);
-            ui.set_hvalue(strip, v);
-        }
-        e.consume();
-    });
-    ui.set_hgrow(strip, Priority::Never);
-    ui.set_max_width(strip, USE_PREF_SIZE);
-    let push = widgets::hspacer(ui);
-    let header = ui.hbox(10.0, &[strip, push]);
+    ui.set_min_width(strip, 145.0);
+    ui.set_pref_width(strip, 152.0);
+    let header = ui.hbox(8.0, &[]);
     ui.set_alignment(header, Pos::CenterLeft);
+    ui.add(nav, header);
 
     if app().net.store.is_owner() {
         let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
@@ -239,7 +204,9 @@ fn build(_app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId, Vec<NodeId>) {
     let list = content(ui, current);
     let holder = ui.vbox(0.0, &[list]);
     ui.set_vgrow(holder, Priority::Always);
-    let page = ui.vbox(18.0, &[header, holder]);
+    ui.set_hgrow(holder, Priority::Always);
+    ui.set_min_width(holder, 0.0);
+    let page = ui.hbox(18.0, &[strip, holder]);
     ui.add_classes(page, &["page", "v-store"]);
     (page, holder, tools)
 }

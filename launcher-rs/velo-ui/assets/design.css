@@ -67,3 +67,12 @@
 .popover, .context-menu, .menu-button .context-menu { -fx-background-color: rgba(18,16,20,0.80); -fx-border-color: rgba(255,255,255,0.12); }
 .dialog-pane.velo-dialog { -fx-background-color: rgba(18,16,20,0.88); -fx-border-color: rgba(255,255,255,0.12); }
 .v-veil { -fx-background-color: rgba(6,5,7,0.62); }
+.news-filters.v-seg { -fx-background-color: transparent; -fx-padding: 0; -fx-spacing: 5; }
+.news-filters .v-seg-pill { -fx-background-color: transparent; }
+.news-filters .v-seg-item { -fx-background-color: -v-s2; -fx-background-radius: 22; }
+.news-filters .v-seg-item-on, .news-filters .v-seg-item-on:hover { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; }
+.v-tl { -fx-border-width: 0; -fx-padding: 4; }
+.v-tl-dot, .v-tl-dot-new { -fx-background-radius: 10; }
+.v-tl-dot { -fx-background-color: -v-mute; }
+.v-tl-dot-new { -fx-background-color: -v-red; }
+.clip-controls { -fx-background-color: rgba(15,14,20,0.76); -fx-background-radius: 12; -fx-border-color: rgba(255,255,255,0.12); -fx-border-radius: 12; -fx-border-width: 1; }

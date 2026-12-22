@@ -20,6 +20,8 @@ struct Nodes {
     play: NodeId,
     time: NodeId,
     timeline: NodeId,
+    ruler: NodeId,
+    scale: Cell<(f64, f64)>,
     track: NodeId,
     kept: NodeId,
     played: NodeId,
@@ -84,7 +86,7 @@ fn ensure_ffmpeg(ui: &mut Ui, message: NodeId, done: impl FnOnce(&mut Ui, Result
 fn handle(ui: &mut Ui) -> NodeId {
     let r = ui.region();
     ui.set_style(r, "-fx-background-color: #E4E4E8; -fx-background-radius: 3; -fx-border-color: #6a6a78; -fx-border-width: 0 0 0 0;");
-    widgets::fixed(ui, r, 8.0, 22.0);
+    widgets::fixed(ui, r, 10.0, 32.0);
     ui.set_managed(r, false);
     ui.autosize(r);
     ui.set_cursor(r, Cursor::HResize);
@@ -129,7 +131,7 @@ pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
 
     let (track, kept, played) = (ui.region(), ui.region(), ui.region());
     ui.set_style(track, "-fx-background-color: #2a2a33; -fx-background-radius: 3;");
-    ui.set_style(kept, "-fx-background-color: #4a4a57; -fx-background-radius: 3;");
+    ui.set_style(kept, "-fx-background-color: rgba(224,38,46,0.34); -fx-background-radius: 3;");
     ui.set_style(played, &format!("-fx-background-color: {ACCENT}; -fx-background-radius: 3;"));
     let tip = ui.label("");
     ui.set_style(tip, "-fx-background-color: #101014; -fx-text-fill: white; -fx-padding: 2 6; -fx-background-radius: 5; -fx-font-size: 11;");
@@ -139,15 +141,18 @@ pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
         ui.set_managed(r, false);
         ui.set_mouse_transparent(r, true);
     }
-    let head = ui.circle(5.0);
-    ui.set_shape_fill(head, Some(Paint::Color(Rgba::WHITE)));
+    let head = ui.region();
+    ui.set_style(head, "-fx-background-color: white; -fx-background-radius: 2;");
     ui.set_managed(head, false);
     ui.set_mouse_transparent(head, true);
     let start_handle = handle(ui);
     let end_handle = handle(ui);
-    let timeline = ui.pane(&[track, kept, played, head, start_handle, end_handle, tip]);
-    ui.set_min_height(timeline, 34.0);
-    ui.set_pref_height(timeline, 34.0);
+    let ruler = ui.pane(&[]);
+    ui.set_managed(ruler, false);
+    ui.set_mouse_transparent(ruler, true);
+    let timeline = ui.pane(&[track, kept, played, ruler, start_handle, end_handle, head, tip]);
+    ui.set_min_height(timeline, 62.0);
+    ui.set_pref_height(timeline, 62.0);
     ui.set_pref_width(timeline, 0.0);
     ui.set_cursor(timeline, Cursor::Hand);
     ui.set_hgrow(timeline, Priority::Always);
@@ -160,15 +165,17 @@ pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
     let volume = ui.slider(0.0, 1.0, 0.8);
     ui.set_pref_width(volume, 80.0);
 
-    let controls = ui.hbox(12.0, &[play, time, timeline, mute, volume]);
-    ui.set_alignment(controls, Pos::CenterLeft);
-    ui.add_class(controls, "card");
-    ui.set_padding(controls, (6.0, 14.0, 6.0, 8.0));
+    let widgets_spacer = widgets::hspacer(ui);
+    let buttons = ui.hbox(12.0, &[play, time, widgets_spacer, mute, volume]);
+    ui.set_alignment(buttons, Pos::CenterLeft);
+    let controls = ui.vbox(5.0, &[timeline, buttons]);
+    ui.add_class(controls, "clip-controls");
+    ui.set_padding(controls, (6.0, 18.0, 10.0, 18.0));
     let root = ui.vbox(10.0, &[stage, controls]);
     ui.set_focus_traversable(root, true);
 
     let state = Rc::new(State {
-        n: Nodes { root, picture, message, play, time, timeline, track, kept, played, head, start_handle, end_handle, tip, mute, volume },
+        n: Nodes { root, picture, message, play, time, timeline, ruler, scale: Cell::new((-1.0, -1.0)), track, kept, played, head, start_handle, end_handle, tip, mute, volume },
         player: RefCell::default(),
         timer: Cell::new(None),
         trim_from: Cell::new(0.0),
@@ -371,24 +378,49 @@ impl ClipPlayerView {
     fn layout_timeline(&self, ui: &mut Ui) {
         let n = &self.state.n;
         let w = ui.width(n.timeline);
-        let cy = ui.height(n.timeline) / 2.0;
+        let cy = 43.0;
         let (duration, position) = self.state.player.borrow().as_ref().map_or((0.0, 0.0), |p| (p.duration(), p.position()));
-        ui.resize_relocate(n.track, 0.0, cy - 3.0, w, 6.0);
+        ui.resize_relocate(n.track, 0.0, cy - 12.0, w, 24.0);
         if duration <= 0.0 {
-            ui.resize_relocate(n.kept, 0.0, cy - 3.0, w, 6.0);
-            ui.resize_relocate(n.played, 0.0, cy - 3.0, 0.0, 6.0);
-            ui.relocate(n.start_handle, -4.0, cy - 11.0);
-            ui.relocate(n.end_handle, w - 4.0, cy - 11.0);
+            ui.resize_relocate(n.kept, 0.0, cy - 12.0, w, 24.0);
+            ui.resize_relocate(n.played, 0.0, cy - 12.0, 0.0, 24.0);
+            ui.relocate(n.start_handle, -5.0, cy - 16.0);
+            ui.relocate(n.end_handle, w - 5.0, cy - 16.0);
             return;
+        }
+        if w > 0.0 && duration.is_finite() && n.scale.get() != (w, duration) {
+            n.scale.set((w, duration));
+            ui.resize_relocate(n.ruler, 0.0, 0.0, w, 28.0);
+            let divisions = ((w / 85.0).floor() as usize).clamp(1, 16).min(duration.ceil() as usize);
+            let mut marks = Vec::new();
+            for i in 0..=divisions * 5 {
+                let fraction = i as f64 / (divisions * 5) as f64;
+                let x = w * fraction;
+                let major = i % 5 == 0;
+                let tick = ui.region();
+                ui.set_managed(tick, false);
+                ui.set_style(tick, "-fx-background-color: -v-mute;");
+                let h = if major { 9.0 } else { 4.0 };
+                ui.resize_relocate(tick, x, 27.0 - h, 1.0, h);
+                marks.push(tick);
+                if major {
+                    let label = widgets::label(ui, &clock(duration * fraction), &["t-mono"]);
+                    ui.set_style(label, "-fx-font-size: 11; -fx-text-fill: -v-text;");
+                    ui.set_managed(label, false);
+                    ui.resize_relocate(label, (x - 16.0).min(w - 38.0).max(0.0), 0.0, 52.0, 16.0);
+                    marks.push(label);
+                }
+            }
+            ui.rebuild(n.ruler, &marks);
         }
         let from = w * self.trim_from() / duration;
         let to = w * self.trim_to() / duration;
         let at = w * (position / duration).min(1.0);
-        ui.resize_relocate(n.kept, from, cy - 3.0, (to - from).max(2.0), 6.0);
-        ui.resize_relocate(n.played, from, cy - 3.0, (at.min(to) - from).max(0.0), 6.0);
-        ui.relocate(n.head, at - 5.0, cy - 5.0);
-        ui.relocate(n.start_handle, from - 4.0, cy - 11.0);
-        ui.relocate(n.end_handle, to - 4.0, cy - 11.0);
+        ui.resize_relocate(n.kept, from, cy - 12.0, (to - from).max(2.0), 24.0);
+        ui.resize_relocate(n.played, from, cy - 12.0, (at.min(to) - from).max(0.0), 24.0);
+        ui.resize_relocate(n.head, at - 1.0, 17.0, 2.0, 44.0);
+        ui.relocate(n.start_handle, from - 5.0, cy - 16.0);
+        ui.relocate(n.end_handle, to - 5.0, cy - 16.0);
     }
 
     fn drag_handle(&self, ui: &mut Ui, handle: NodeId, start: bool) {

@@ -402,26 +402,31 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
     if slide != 0 {
         slide_in(ui, panel, slide);
     }
-    // left = the big preview and the loadouts under it; right = the kinds, then the catalog (the title is in the top bar)
+    // Categories, dressing room, inventory.
     ui.set_vgrow(stage, Priority::Always);
     ui.set_hgrow(stage, Priority::Never);
     ui.set_min_height(stage, 220.0);
     let loadouts = loadouts_card(ui, page);
     ui.set_min_height(loadouts, USE_PREF_SIZE);
     let left = ui.vbox(14.0, &[stage, loadouts]);
-    ui.set_min_width(left, 320.0);
-    ui.set_pref_width(left, 380.0);
+    ui.set_min_width(left, 270.0);
+    ui.set_pref_width(left, 330.0);
     ui.set_max_width(left, 420.0);
     ui.set_vgrow(panel, Priority::Always);
     ui.set_max_width(panel, MAX);
     let catalog = ui.vbox(0.0, &[panel]);
     ui.add_classes(catalog, &["locker-catalog", "v-card"]);
-    ui.set_padding(catalog, (20.0, 20.0, 20.0, 0.0));
+    ui.set_padding(catalog, (14.0, 12.0, 14.0, 12.0));
     ui.set_vgrow(panel, Priority::Always);
     ui.set_hgrow(catalog, Priority::Always);
-    let right = ui.hbox(14.0, &[slots, catalog]);
-    ui.set_hgrow(right, Priority::Always);
-    let body = ui.hbox(22.0, &[left, right]);
+    let categories = ui.scroll_pane(Some(slots));
+    ui.set_hbar_policy(categories, ScrollPolicy::Never);
+    ui.set_fit_to_width(categories, true);
+    ui.set_min_width(categories, 154.0);
+    ui.set_pref_width(categories, 162.0);
+    ui.set_min_width(catalog, 0.0);
+    ui.set_min_width(panel, 0.0);
+    let body = ui.hbox(14.0, &[categories, left, catalog]);
     ui.add_classes(body, &["page", "v-locker"]);
     ui.set_vgrow(body, Priority::Always);
     body
@@ -534,9 +539,9 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     }
     ui.add_classes(list, &["locker-kinds", "v-card"]);
     ui.set_padding(list, (10.0, 8.0, 10.0, 8.0));
-    ui.set_min_width(list, 186.0);
-    ui.set_pref_width(list, 186.0);
-    ui.set_max_width(list, 186.0);
+    ui.set_min_width(list, 146.0);
+    ui.set_pref_width(list, 162.0);
+    ui.set_max_width(list, 162.0);
     list
 }
 
@@ -747,7 +752,7 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
     let current = slot();
     let session = app().session();
     let stage = ui.stack(&[]);
-    ui.set_min_width(stage, 300.0);
+    ui.set_min_width(stage, 260.0);
     // glass stage: the frosted backdrop behind, a soft glow of the item's colour on top
     ui.set_style(stage, &format!("-fx-background-color: radial-gradient(center 50% 58%, radius 50%, {glow}30 0%, transparent 100%), -v-s1; -fx-background-radius: 12;"));
     let viewer_box = ui.stack(&[]);

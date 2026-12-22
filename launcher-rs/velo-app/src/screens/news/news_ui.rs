@@ -134,9 +134,14 @@ pub fn crop_to_fill(ui: &mut Ui, view: NodeId, width: f64, height: f64) {
 pub fn tag(ui: &mut Ui, tag: Option<&str>, accent: Option<&str>) -> NodeId {
     let words = tag.filter(|t| !t.trim().is_empty()).unwrap_or("News");
     let chip = widgets::label(ui, words, &["news-tag"]);
-    if let Some(a) = valid_color(accent) {
-        ui.set_style(chip, &format!("-fx-background-color: derive({a}, -55%); -fx-text-fill: derive({a}, 45%);"));
-    }
+    let fallback = match words.to_ascii_lowercase().as_str() {
+        "event" | "events" => "#9865ea",
+        "update" | "updates" => "#2879db",
+        _ => "#258775",
+    };
+    let a = valid_color(accent).unwrap_or(fallback);
+    ui.set_style(chip, &format!("-fx-background-color: derive({a}, -55%); -fx-text-fill: white; -fx-background-radius: 20; -fx-padding: 3 10;"));
+    ui.set_min_width(chip, USE_PREF_SIZE);
     chip
 }
 

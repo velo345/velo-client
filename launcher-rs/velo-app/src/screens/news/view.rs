@@ -245,6 +245,7 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
             render(ui);
         }
     });
+    ui.add_class(tabs, "news-filters");
     let (search_box, _field) = parts::search(ui, "Search the changelog", {
         let (state, render) = (state.clone(), render.clone());
         move |ui, text| {
@@ -304,9 +305,19 @@ fn timeline(ui: &mut Ui, shown: &[Value], seen: &Rc<Cell<i64>>, owner: bool) -> 
         ui.set_wrap_text(title, true);
         let when = widgets::label(ui, &news_ui::date(num(p, "publishedAt")), &["v-small"]);
         let words = ui.vbox(2.0, &[title, when]);
-        let row = ui.hbox(12.0, &[dot, words]);
+        let line = ui.region();
+        ui.set_style(line, "-fx-background-color: -v-line2;");
+        ui.set_max_width(line, 2.0);
+        ui.set_min_height(line, 22.0);
+        ui.set_vgrow(line, Priority::Always);
+        let marker = ui.vbox(3.0, &[dot, line]);
+        ui.set_alignment(marker, Pos::TopCenter);
+        ui.set_min_width(marker, 12.0);
+        ui.set_min_width(words, 0.0);
+        ui.set_padding(words, (0.0, 0.0, 18.0, 0.0));
+        let row = ui.hbox(12.0, &[marker, words]);
         ui.set_alignment(row, Pos::TopLeft);
-        ui.set_padding(row, (8.0, 8.0, 10.0, 0.0));
+        ui.set_padding(row, (3.0, 8.0, 0.0, 0.0));
         ui.add_class(row, "v-tl-row");
         ui.set_cursor(row, Cursor::Hand);
         let post = p.clone();
