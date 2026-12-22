@@ -59,10 +59,32 @@ public final class VeloBadge {
 	private static final String OG_GLYPH = "\uE052";
 	private static final Identifier OG_TEXTURE = Identifier.of("velo-client", "textures/font/badge_og_glyph.png");
 
-	/** Which badge: the logo, the Velo+ one, or the OG one (OG wins - it's the one the player chose). */
+	/** The creator badge (U+E053): the logo in pink and a video camera - 256 x 128. See CreatorBadgeSetting. */
+	private static final String CREATOR_GLYPH = "\uE053";
+	private static final Identifier CREATOR_TEXTURE = Identifier.of("velo-client", "textures/font/badge_creator_glyph.png");
+
+	/** The team badges (U+E054 to U+E057), in the order of {@link #STAFF_LEVELS} - 256 x 128 each. */
+	private static final String[] STAFF_LEVELS = {"owner", "admin", "mod", "helper"};
+	private static final String[] STAFF_GLYPHS = {"\uE054", "\uE055", "\uE056", "\uE057"};
+	private static final Identifier[] STAFF_TEXTURES = java.util.Arrays.stream(STAFF_LEVELS)
+			.map(l -> Identifier.of("velo-client", "textures/font/badge_" + l + "_glyph.png")).toArray(Identifier[]::new);
+
+	/** Which badge: the logo, the Velo+ one, one the player chose (OG, creator), or {@code OWNER + i} for the team. */
 	public static final int NORMAL = 0;
 	public static final int PLUS = 1;
 	public static final int OG = 2;
+	public static final int CREATOR = 3;
+	public static final int OWNER = 4;
+
+	/** The kind of team level {@code level}, or -1. */
+	private static int staffKind(String level) {
+		for (int i = 0; level != null && i < STAFF_LEVELS.length; i++) {
+			if (STAFF_LEVELS[i].equals(level)) {
+				return OWNER + i;
+			}
+		}
+		return -1;
+	}
 
 	private VeloBadge() {
 	}
@@ -151,16 +173,31 @@ public final class VeloBadge {
 
 	/** Your own badge: OG when you chose it (and may), else Velo+ when you're a member. */
 	public static int ownKind() {
+		if (net.veloclient.velo.client.network.CreatorBadgeSetting.showing()) {
+			return CREATOR;
+		}
 		if (net.veloclient.velo.client.network.OgBadgeSetting.showing()) {
 			return OG;
+		}
+		int staff = net.veloclient.velo.client.network.StaffBadgeSetting.show()
+				? staffKind(net.veloclient.velo.client.network.StaffBadgeSetting.level()) : -1;
+		if (staff >= 0) {
+			return staff;
 		}
 		return net.veloclient.velo.client.network.StoreClient.plus() ? PLUS : NORMAL;
 	}
 
 	/** Another player's badge (UUID first, then name). */
 	public static int kindOf(java.util.UUID uuid, String name) {
+		if (net.veloclient.velo.client.network.VeloUserRegistry.isCreator(uuid, name)) {
+			return CREATOR;
+		}
 		if (net.veloclient.velo.client.network.VeloUserRegistry.isOg(uuid, name)) {
 			return OG;
+		}
+		int staff = staffKind(net.veloclient.velo.client.network.VeloUserRegistry.staffFor(uuid, name));
+		if (staff >= 0) {
+			return staff;
 		}
 		return net.veloclient.velo.client.network.VeloUserRegistry.isPlus(uuid, name) ? PLUS : NORMAL;
 	}
@@ -181,8 +218,15 @@ public final class VeloBadge {
 				int runLength = i - start;
 				if (runLength >= 3 && runLength <= 16) {
 					String run = text.substring(start, i);
+					if (net.veloclient.velo.client.network.VeloUserRegistry.isCreatorName(run)) {
+						return CREATOR;
+					}
 					if (net.veloclient.velo.client.network.VeloUserRegistry.isOgName(run)) {
 						return OG;
+					}
+					int staff = staffKind(net.veloclient.velo.client.network.VeloUserRegistry.staffFor(null, run));
+					if (staff >= 0) {
+						return staff;
 					}
 					plus |= net.veloclient.velo.client.network.VeloUserRegistry.isPlusName(run);
 				}
@@ -208,13 +252,21 @@ public final class VeloBadge {
 
 	/** The width of badge {@code kind} ({@link #NORMAL}, {@link #PLUS}, {@link #OG}). */
 	public static int width(int kind) {
-		return kind == OG ? SIZE * 2 : width(kind == PLUS);
+		return kind == OG || kind >= CREATOR ? SIZE * 2 : width(kind == PLUS);
 	}
 
 	/** Draws badge {@code kind}. */
 	public static void draw(DrawContext context, int x, int y, int kind) {
 		if (kind == OG) {
 			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 256, 128, 256, 128);
+			return;
+		}
+		if (kind >= OWNER) {
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, STAFF_TEXTURES[kind - OWNER], x, y, 0f, 0f, width(kind), SIZE, 256, 128, 256, 128);
+			return;
+		}
+		if (kind == CREATOR) {
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, CREATOR_TEXTURE, x, y, 0f, 0f, width(CREATOR), SIZE, 256, 128, 256, 128);
 			return;
 		}
 		draw(context, x, y, kind == PLUS);
@@ -266,7 +318,7 @@ public final class VeloBadge {
 		/*Style badgeStyle = Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(fontId));
 		*///?}
 		MutableText result = Text.empty();
-		result.append(Text.literal(kind == OG ? OG_GLYPH : plus ? PLUS_GLYPH : GLYPH).setStyle(badgeStyle));
+		result.append(Text.literal(kind >= OWNER ? STAFF_GLYPHS[kind - OWNER] : kind == CREATOR ? CREATOR_GLYPH : kind == OG ? OG_GLYPH : plus ? PLUS_GLYPH : GLYPH).setStyle(badgeStyle));
 		result.append(original);
 		return result;
 	}

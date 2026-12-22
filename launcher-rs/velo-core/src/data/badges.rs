@@ -30,6 +30,48 @@ pub fn og_use(env: &Env) -> bool {
 
 pub fn og_set_use(env: &Env, value: bool) {
     og_write(env, "use", value);
+    if value {
+        creator_set_use(env, false);
+    }
+}
+
+/// The pink badge of Velo creators (staff hand it out): `creator-badge.json` {"use", "eligible"}, shared with the game.
+fn creator_file(env: &Env) -> PathBuf {
+    env.config().join("creator-badge.json")
+}
+
+fn creator_write(env: &Env, key: &str, value: bool) {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut json = read_object(&creator_file(env));
+    for k in ["use", "eligible"] {
+        json[k] = json.flag(k).into();
+    }
+    json[key] = value.into();
+    if let Ok(text) = gson::compact(&json) {
+        // best effort
+        let _ = files::write_in(&creator_file(env), text);
+    }
+}
+
+pub fn creator_use(env: &Env) -> bool {
+    read_object(&creator_file(env)).flag("use")
+}
+
+pub fn creator_set_use(env: &Env, value: bool) {
+    if creator_use(env) != value {
+        creator_write(env, "use", value);
+    }
+}
+
+pub fn creator_eligible(env: &Env) -> bool {
+    read_object(&creator_file(env)).flag("eligible")
+}
+
+pub fn creator_set_eligible(env: &Env, eligible: bool) {
+    if creator_eligible(env) != eligible {
+        creator_write(env, "eligible", eligible);
+    }
 }
 
 pub fn og_eligible(env: &Env) -> bool {
@@ -50,6 +92,45 @@ pub fn og_set_thanked(env: &Env) {
     og_write(env, "thanked", true);
 }
 
+/// The team badges, by the level the server reports: `staff-badge.json` {"level", "show"}, shared with the game.
+pub const STAFF: [&str; 4] = ["owner", "admin", "mod", "helper"];
+
+fn staff_file(env: &Env) -> PathBuf {
+    env.config().join("staff-badge.json")
+}
+
+/// This account's place on the team, as the server last said.
+pub fn staff_level(env: &Env) -> Option<&'static str> {
+    let json = read_object(&staff_file(env));
+    let level = json.get("level")?.as_str()?;
+    STAFF.into_iter().find(|s| *s == level)
+}
+
+/// Whether the team badge shows (on by default for staff).
+pub fn staff_show(env: &Env) -> bool {
+    let json = read_object(&staff_file(env));
+    json.get("show").is_none() || json.flag("show")
+}
+
+fn staff_write(env: &Env, level: Option<&str>, show: bool) {
+    let level = level.map_or_else(|| "null".to_string(), |l| format!("\"{l}\""));
+    // best effort
+    let _ = files::write_in(&staff_file(env), format!("{{\n  \"level\": {level},\n  \"show\": {show}\n}}"));
+}
+
+pub fn staff_set_level(env: &Env, level: Option<&str>) {
+    let level = STAFF.into_iter().find(|s| Some(*s) == level);
+    if staff_level(env) != level {
+        staff_write(env, level, staff_show(env));
+    }
+}
+
+pub fn staff_set_show(env: &Env, show: bool) {
+    if staff_show(env) != show {
+        staff_write(env, staff_level(env), show);
+    }
+}
+
 /// Whether the + of Velo+ shows on your badge for others (on by default).
 pub fn plus_show(env: &Env) -> bool {
     let json = read_object(&env.config().join("plus-badge.json"));
@@ -61,11 +142,16 @@ pub fn plus_set(env: &Env, show: bool) {
     let _ = files::write_in(&env.config().join("plus-badge.json"), format!("{{\n  \"show\": {show}\n}}"));
 }
 
-/// Which badge shows for this account right now: "og", "plus" or "velo". Reads the same global files the writers above
-/// and the game use (never the per-account copies, which the setters do not touch), so a pick sticks. OG is opt-in.
+/// Which badge shows for this account right now: "creator", "og", a [`STAFF`] level, "plus" or "velo". Reads the same global files the writers above
+/// and the game use (never the per-account copies, which the setters do not touch), so a pick sticks. Creator and OG
+/// are opt-in.
 pub fn current(env: &Env, plus: bool) -> &'static str {
-    if og_eligible(env) && og_use(env) {
+    if creator_eligible(env) && creator_use(env) {
+        "creator"
+    } else if og_eligible(env) && og_use(env) {
         "og"
+    } else if let Some(level) = staff_level(env).filter(|_| staff_show(env)) {
+        level
     } else if plus && plus_show(env) {
         "plus"
     } else {
@@ -99,5 +185,16 @@ mod tests {
         assert_eq!(current(&env, true), "plus");
         og_set_use(&env, true);
         assert_eq!(current(&env, true), "og");
+        creator_set_use(&env, true);
+        assert_eq!(current(&env, true), "og", "not a creator yet");
+        creator_set_eligible(&env, true);
+        assert_eq!(current(&env, true), "creator");
+        og_set_use(&env, true);
+        assert_eq!(current(&env, true), "og");
+        og_set_use(&env, false);
+        staff_set_level(&env, Some("mod"));
+        assert_eq!(current(&env, true), "mod");
+        staff_set_show(&env, false);
+        assert_eq!(current(&env, true), "plus");
     }
 }

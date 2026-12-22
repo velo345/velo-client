@@ -20,6 +20,41 @@
 			"ascent": 7,
 			"height": 8,
 			"chars": ["\ue052"]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/badge_creator_glyph.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": ["\ue053"]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/badge_owner_glyph.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": ["\ue054"]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/badge_admin_glyph.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": ["\ue055"]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/badge_mod_glyph.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": ["\ue056"]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/badge_helper_glyph.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": ["\ue057"]
 		}
 	]
 }

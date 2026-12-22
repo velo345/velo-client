@@ -1011,11 +1011,11 @@ impl App {
         };
         let head = match session {
             None => {
-                let glyph = icons::icon(ui, "user", 16.0, Rgba::WHITE);
-                let icon = ui.stack(&[glyph]);
-                ui.set_style(icon, "-fx-background-color: -velo-accent;");
-                ui.add_class(icon, "on-accent-icon");
-                icon
+                let mark = widgets::badge_image(ui, "velo", 18.0);
+                let tile = ui.stack(&[mark]);
+                ui.set_style(tile, "-fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 8;");
+                widgets::fixed(ui, tile, 28.0, 28.0);
+                tile
             }
             Some(s) => widgets::head(ui, &s.uuid, &s.username, 28.0),
         };

@@ -445,6 +445,13 @@ impl LauncherSocial {
                     self.publish(Event::of("og_badge"));
                 }
             }
+            if let Some(creator) = beat.get("creatorEligible") {
+                let creator = json::as_bool(creator).ok_or_else(|| bad("creatorEligible"))?;
+                badges::creator_set_eligible(&self.core.env, creator);
+            }
+            if let Some(level) = beat.get("staffBadge") {
+                badges::staff_set_level(&self.core.env, level.as_str());
+            }
             self.lock().last_idle_sent = idle_now;
             *last_heartbeat = now_millis();
         }

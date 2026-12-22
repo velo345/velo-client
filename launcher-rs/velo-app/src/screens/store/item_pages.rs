@@ -631,8 +631,10 @@ pub fn show_emote(app_: &Rc<App>, ui: &mut Ui, kind: &emotes::EmoteType) {
 pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
     let stage = kit::stage(ui, 420.0, 480.0);
     let sheet = art::PetSheet::new(ui, pet, 400.0, true).with_hd(pet.sheet_hd_sha.clone());
-    ui.add(stage, sheet.view);
-    sheet.turnable(ui, stage);
+    let turning = ui.stack(&[sheet.view]);
+    sheet.turnable(ui, turning);
+    let preview = art::pet_preview(ui, pet.pet.id, 400.0, turning);
+    ui.add(stage, preview);
     let id = pet.pet.id;
     let price = price_of(&pet.item_id, pet.price);
     let purchase = Purchase {

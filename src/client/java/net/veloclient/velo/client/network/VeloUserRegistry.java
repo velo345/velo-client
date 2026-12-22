@@ -19,9 +19,9 @@ public final class VeloUserRegistry {
 	 * {@code nameStyle}: a Velo+ member's name style in its wire form (see {@code NameStyle}), or null; {@code wear}: their
 	 * bodywear, "id[:colour],..." (see {@code WearManager}), or null.
 	 */
-	public record Entry(String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String wear, boolean og) {
+	public record Entry(String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String wear, boolean og, boolean creator, String staff) {
 		public Entry(String username, String capeId) {
-			this(username, capeId, null, null, false, null, null, false);
+			this(username, capeId, null, null, false, null, null, false, false, null);
 		}
 	}
 
@@ -273,6 +273,30 @@ public final class VeloUserRegistry {
 	public static boolean isOgName(String name) {
 		Entry entry = entryForName(name);
 		return entry != null && entry.og();
+	}
+
+	/** Whether this player (UUID first, then name) shows the creator badge. */
+	public static boolean isCreator(UUID uuid, String username) {
+		Entry entry = uuid == null || BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
+		if (entry == null) {
+			entry = entryForName(username);
+		}
+		return entry != null && entry.creator();
+	}
+
+	/** Whether the player called {@code name} shows the creator badge. */
+	public static boolean isCreatorName(String name) {
+		Entry entry = entryForName(name);
+		return entry != null && entry.creator();
+	}
+
+	/** The team badge this player shows ("owner", "admin", "mod", "helper"), or null. */
+	public static String staffFor(UUID uuid, String username) {
+		Entry entry = uuid == null || BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
+		if (entry == null) {
+			entry = entryForName(username);
+		}
+		return entry == null ? null : entry.staff();
 	}
 
 	/** Whether the player called {@code name} is a Velo+ member. */

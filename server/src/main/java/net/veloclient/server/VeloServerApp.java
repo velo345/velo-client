@@ -44,6 +44,10 @@ public final class VeloServerApp {
 	/** Installs, daily actives and online samples for the owner panel. */
 	private static StatsService stats;
 	private static OgBadge og;
+	/** Creator badges are only ever handed out by staff: the same grants file logic without the first-sign-in rule. */
+	private static OgBadge creators;
+	/** The team badge of an account ("owner", "admin", "mod", "helper"), null when not on the team. */
+	private static java.util.function.Function<String, String> teamBadge = uuid -> null;
 
 	/** A website sign-in / visit by a signed-in player: counts as "web" activity (and its country) for the day. */
 	static void webActive(String uuid, String ip) {
@@ -96,6 +100,7 @@ public final class VeloServerApp {
 		try {
 			stats = new StatsService(dataDir);
 			og = new OgBadge(stats, Long.parseLong(envOr("VELO_OG_CUTOFF", String.valueOf(OgBadge.DEFAULT_CUTOFF))), dataDir.resolve("og-grants.json"));
+			creators = new OgBadge(null, 0, dataDir.resolve("creator-grants.json"));
 		} catch (java.sql.SQLException e) {
 			throw new IOException("Couldn't open the stats database", e);
 		}
@@ -202,12 +207,19 @@ public final class VeloServerApp {
 		ModerationService moderation = new ModerationService(dataDir);
 		// The staff panel (staff.velo-client.com): launcher-code first sign-in, passkeys/password/pattern + authenticator.
 		java.util.function.Predicate<String> isOwner = uuid -> store.isOwner(uuid, social.usernameOf(uuid));
+		teamBadge = uuid -> {
+			if (isOwner.test(uuid)) {
+				return "owner";
+			}
+			String level = staff.level(uuid);
+			return StaffService.MANAGER.equals(level) ? StaffService.ADMIN : level;
+		};
 		StaffPanel staffPanel = new StaffPanel(dataDir, envOr("VELO_STAFF_ORIGIN", "https://staff.velo-client.com"), social,
 				uuid -> isOwner.test(uuid) ? StaffService.MANAGER : staff.level(uuid), isOwner);
 		staffPanel.register(server, registry, staff, moderation, discordLinks, envOr("VELO_BOT_URL", "http://127.0.0.1:8792"), adminToken);
 		PlusFeatureRoutes.setModeration(moderation);
 		// The Discord bot's staff commands (/staff ...): profile, ban/unban and admin refunds, each one logged.
-		BotStaffRoutes.register(server, registry, staff, social, capes, store, discordLinks, moderation, og, reportService, adminToken);
+		BotStaffRoutes.register(server, registry, staff, social, capes, store, discordLinks, moderation, og, creators, reportService, adminToken);
 		PlusFeatureRoutes.register(server, registry, store, cloud, clipShares, envOr("VELO_SITE_URL", "https://velo-client.com"));
 		// World Hosting: a raw TCP relay next to the HTTP API (its own port, not behind the web proxy).
 		WorldHostService worlds = new WorldHostService(social, Integer.parseInt(envOr("VELO_RELAY_PORT", "25600")),
@@ -567,11 +579,11 @@ public final class VeloServerApp {
 
 	/** {@code wear}: equipped bodywear, "id,id,..." (item ids without "wear_"). */
 	private record HeartbeatRequest(String sessionToken, String capeId, String wingsId, String auraId, Boolean idle, Boolean hidePlus, String nameStyle,
-			String emote, String wear, String pet, Boolean og, String petAct, String shield) {
+			String emote, String wear, String pet, Boolean og, String petAct, String shield, Boolean creator, Boolean hideStaff) {
 	}
 
-	/** {@code ogEligible}: this account may switch to the OG badge (see {@link OgBadge}). */
-	private record HeartbeatResponse(boolean ok, int onlineCount, String capeId, boolean ogEligible) {
+	/** {@code ogEligible}, {@code creatorEligible}: this account may switch to that badge (see {@link OgBadge}). */
+	private record HeartbeatResponse(boolean ok, int onlineCount, String capeId, boolean ogEligible, boolean creatorEligible, String staffBadge) {
 	}
 
 	/** {@code includeOnline}: also online players' current look (the launcher's party lobby); the game takes those from the feed. */
@@ -689,6 +701,8 @@ public final class VeloServerApp {
 				registry.setPlusHidden(refreshed.uuid(), request.hidePlus());
 			}
 			registry.setOg(refreshed.uuid(), Boolean.TRUE.equals(request.og()) && og != null && og.eligible(refreshed.uuid()));
+			registry.setCreator(refreshed.uuid(), Boolean.TRUE.equals(request.creator()) && creators != null && creators.eligible(refreshed.uuid()));
+			registry.setStaffBadge(refreshed.uuid(), Boolean.TRUE.equals(request.hideStaff()) ? null : teamBadge.apply(refreshed.uuid()));
 			// Emotes are store items too ("emote_<id>"): only relayed for players who bought them.
 			String emote = request.emote();
 			if (emote != null) {
@@ -745,7 +759,8 @@ public final class VeloServerApp {
 		// Echoes the cape id actually accepted, so a client whose custom cape was removed (or a
 		// server whose data was reset) notices and can re-upload instead of silently showing nothing.
 		JsonHttp.writeJson(exchange, 200, new HeartbeatResponse(true, registry.onlineCount(), refreshed.capeId(),
-				og != null && og.eligible(refreshed.uuid())));
+				og != null && og.eligible(refreshed.uuid()),
+				creators != null && creators.eligible(refreshed.uuid()), teamBadge.apply(refreshed.uuid())));
 	}
 
 	private record EndRequest(String sessionToken) {
@@ -757,7 +772,7 @@ public final class VeloServerApp {
 		if (request.sessionToken() != null) {
 			registry.endGameSessions(request.sessionToken());
 		}
-		JsonHttp.writeJson(exchange, 200, new HeartbeatResponse(true, registry.onlineCount(), null, false));
+		JsonHttp.writeJson(exchange, 200, new HeartbeatResponse(true, registry.onlineCount(), null, false, false, null));
 	}
 
 	private static void handleEnd(HttpExchange exchange, SessionRegistry registry) throws IOException {
@@ -765,7 +780,7 @@ public final class VeloServerApp {
 		if (request.sessionToken() != null) {
 			registry.endSession(request.sessionToken());
 		}
-		JsonHttp.writeJson(exchange, 200, new HeartbeatResponse(true, registry.onlineCount(), null, false));
+		JsonHttp.writeJson(exchange, 200, new HeartbeatResponse(true, registry.onlineCount(), null, false, false, null));
 	}
 
 

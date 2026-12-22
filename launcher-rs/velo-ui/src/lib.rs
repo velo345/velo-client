@@ -27,6 +27,7 @@ pub mod node;
 pub mod paint;
 pub mod particle_background;
 pub mod perf;
+pub mod pet3d;
 pub mod pickers;
 pub mod place;
 pub mod popup;

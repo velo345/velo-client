@@ -3,13 +3,19 @@
 
 use crate::app::app;
 use std::cell::{Cell, RefCell};
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::time::Instant;
+use velo_core::data::pets;
+use velo_ui::pet3d;
 use velo_ui::place::{Actor, Figure, PlaceView};
 use velo_ui::prelude::*;
 use velo_ui::skin3d;
 
 /// Right and forward of the spot, and a turn towards the middle: you, then up to three of the party.
 const SPOTS: [(f32, f32, f32); 4] = [(0.0, 0.0, 0.0), (-1.75, 0.7, 0.3), (1.6, 0.5, -0.2), (-3.2, 1.3, 0.35)];
+/// Where your pet may stand, best first: beside you and a step nearer the camera, else level with you or behind.
+const PET_SPOTS: [(f32, f32, f32); 4] = [(1.05, -0.5, -0.35), (1.15, 0.35, -0.35), (-1.15, -0.3, 0.35), (-1.15, 0.5, 0.35)];
 /// A name tag's height over the feet, in blocks.
 const TAG_UP: f64 = 2.15;
 
@@ -26,6 +32,9 @@ thread_local! {
     static CAST: RefCell<Vec<Member>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<u64> = const { Cell::new(1) };
     static AWAY: Cell<bool> = const { Cell::new(false) };
+    static PET: RefCell<Option<(Instant, Option<String>)>> = const { RefCell::new(None) };
+    /// the entry of `PET_SPOTS` in use
+    static PET_AT: Cell<usize> = const { Cell::new(0) };
 }
 
 /// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
@@ -72,11 +81,14 @@ pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
 /// The place asks for its figures every frame: the viewers that are on screen right now.
 fn start(ui: &mut Ui, place: &PlaceView) {
     let p = place.clone();
+    let since = std::cell::OnceCell::new();
+    PET_AT.set(0);
     place.set_live(
         ui,
         Some(Rc::new(move |ui: &mut Ui| {
             let members = if AWAY.get() { Vec::new() } else { CAST.with(|c| c.borrow().clone()) };
             let mut actors = Vec::new();
+            let began = *since.get_or_init(Instant::now);
             for m in &members {
                 if !ui.exists(m.viewer) || ui.window_of(m.viewer).is_none() {
                     continue;
@@ -85,10 +97,49 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                 let (right, forward, turn) = SPOTS[m.slot.min(SPOTS.len() - 1)];
                 actors.push(Actor { id: m.id, figure, right, forward, turn });
                 follow(ui, &p, m);
+                // your pet comes with you, and takes its spot before the party does
+                if m.slot == 0 {
+                    actors.extend(pet_actor(ui, &p, began.elapsed().as_secs_f32()));
+                }
             }
             actors
         })),
     );
+}
+
+/// The pet you have out (looked up about once a second).
+fn equipped_pet() -> Option<String> {
+    PET.with(|held| {
+        let mut held = held.borrow_mut();
+        match &*held {
+            Some((at, id)) if at.elapsed().as_millis() < 800 => id.clone(),
+            _ => {
+                // the screenshot tour has no account to own one with
+                let id = velo_system::flags::get("velo.tourPet").or_else(|| pets::equipped(&app().env));
+                *held = Some((Instant::now(), id.clone()));
+                id
+            }
+        }
+    })
+}
+
+/// Your equipped pet in its idle, once its model is here.
+fn pet_actor(ui: &mut Ui, place: &PlaceView, time: f32) -> Option<Actor> {
+    let id = equipped_pet()?;
+    let wearer = if id == "mini" { Some(crate::screens::store::art::wearer(ui)?) } else { None };
+    let pet = pet3d::ready(&app().env, &id, wearer.as_ref(), pets::owns(&id))?;
+    // another pet leaves, the new one arrives
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    let actor = 1 << 63 | h.finish();
+    // down a ledge it would be out of the picture: the next spot then (the place answers before it arrives)
+    let mut at = PET_AT.get();
+    if place.standing(actor).is_some_and(|(_, _, level)| level < -0.6) && at + 1 < PET_SPOTS.len() {
+        at += 1;
+        PET_AT.set(at);
+    }
+    let (right, forward, turn) = PET_SPOTS[at];
+    Some(Actor { id: actor, figure: pet.figure(time), right, forward, turn })
 }
 
 /// Moves the name tag over the head.

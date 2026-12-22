@@ -12,6 +12,7 @@ use velo_core::data::pets::StorePet;
 use velo_core::data::store_items::{self, StoreItem};
 use velo_core::data::{auras, emotes, kill_fx, shields, wear, wings};
 use velo_ui::image::Image;
+use velo_ui::pet3d;
 use velo_ui::prelude::*;
 use velo_ui::render_gate;
 
@@ -490,6 +491,49 @@ impl PetSheet {
         ui.start_timer(timer);
         self.state.borrow_mut().timer = Some(timer);
     }
+}
+
+// ---- pets in 3D ----
+
+thread_local! {
+    static WEARER: RefCell<Option<pet3d::Wearer>> = const { RefCell::new(None) };
+    static ASKED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Your skin, for Mini-Me: None until it is here (then ask again).
+pub fn wearer(ui: &mut Ui) -> Option<pet3d::Wearer> {
+    if let Some(path) = velo_system::flags::get("velo.tourSkin").filter(|_| app().session().is_none()) {
+        let slim = velo_system::flags::get("velo.tourSlim").is_some_and(|v| v == "true");
+        return Some(pet3d::Wearer { skin_png: std::fs::read(path).ok()?, slim });
+    }
+    if ASKED.get().is_none_or(|t| t.elapsed().as_secs() > 30) {
+        ASKED.set(Some(std::time::Instant::now()));
+        cosmetic_ui::skin(ui, app().session(), |_, skin| {
+            WEARER.set(skin.map(|s| pet3d::Wearer { skin_png: s.png_bytes, slim: s.slim }));
+        });
+    }
+    WEARER.with(|w| w.borrow().clone())
+}
+
+/// The pet in 3D (drag to turn) where its model is here or yours to download; `fallback` until then and otherwise.
+pub fn pet_preview(ui: &mut Ui, id: &str, size: f64, fallback: NodeId) -> NodeId {
+    let boxed = ui.stack(&[fallback]);
+    widgets::fixed(ui, boxed, size, size);
+    let wearer = (id == "mini").then(|| wearer(ui)).flatten();
+    if id == "mini" && wearer.is_none() {
+        return boxed;
+    }
+    let (env, id, fetch) = (app().env.clone(), id.to_string(), velo_core::data::pets::owns(id));
+    widgets::background(
+        ui,
+        move || pet3d::load(&env, &id, wearer.as_ref(), fetch),
+        move |ui, pet| {
+            let Some(pet) = pet.filter(|_| ui.exists(boxed)) else { return };
+            let viewer = pet3d::viewer(ui, pet);
+            ui.rebuild(boxed, &[viewer]);
+        },
+    );
+    boxed
 }
 
 // ---- ready-made tiles ----

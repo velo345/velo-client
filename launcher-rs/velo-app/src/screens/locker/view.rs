@@ -513,7 +513,7 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     }
     let pet = pets::equipped(&env);
     let thumb = match &pet {
-        None => icons::icon(ui, "sparkles", 22.0, Rgba::web("#5A5A63")),
+        None => icons::icon(ui, "paw", 22.0, Rgba::web("#5A5A63")),
         Some(id) => pet_image(ui, id, 38.0),
     };
     let words = pets::name(pet.as_deref());
@@ -524,6 +524,11 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     column.push(slot_button(ui, page, Slot::Shield, "SHIELD", &words, thumb));
     let badge = widgets::badge_id(app().net.store.is_plus_cached());
     let words = match badge {
+        "creator" => "Creator",
+        "owner" => "Owner",
+        "admin" => "Admin",
+        "mod" => "Mod",
+        "helper" => "Helper",
         "og" => "OG",
         "plus" => "Velo+",
         _ => "Velo",
@@ -553,7 +558,7 @@ fn slot_icon(slot: Slot) -> &'static str {
         Slot::KillFx => "sword",
         Slot::Headwear => "hat",
         Slot::Wear => "shirt",
-        Slot::Pets => "star",
+        Slot::Pets => "paw",
         Slot::Shield => "shield",
         Slot::Badge => "badge",
     }
@@ -1207,8 +1212,11 @@ fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let env = app().env.clone();
     let plus = app().net.store.is_plus_cached();
     let og = velo_core::data::badges::og_eligible(&env);
+    let creator = velo_core::data::badges::creator_eligible(&env);
+    let staff = velo_core::data::badges::staff_level(&env);
     let current = widgets::badge_id(plus);
-    let panel = panel_shell(ui, "Badges", 1 + usize::from(plus) + usize::from(og), &[]);
+    let owned = 1 + usize::from(plus) + usize::from(og) + usize::from(creator) + usize::from(staff.is_some());
+    let panel = panel_shell(ui, "Badges", owned, &[]);
     let hint = muted(ui, "Shown next to your name for other players: in the tab list, in chat and above your head.");
     ui.set_wrap_text(hint, true);
     ui.add(panel, hint);
@@ -1216,15 +1224,26 @@ fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     ui.set_hgap(grid, 12.0);
     ui.set_vgap(grid, 12.0);
     ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 50.0, ..Default::default() }; 2]);
-    let badges = [
+    let mut badges = vec![
         ("velo", "Velo", "Everyone on Velo"),
         ("plus", "Velo+", if plus { "From your Velo+ membership" } else { "With Velo+" }),
         ("og", "OG", if og { "Played in the first two weeks" } else { "Only for the first players" }),
+        ("creator", "Creator", if creator { "You make videos about Velo" } else { "Only for Velo creators" }),
     ];
+    // the team badge only shows up for the team
+    if let Some(level) = staff {
+        let title = match level {
+            "owner" => "Owner",
+            "admin" => "Admin",
+            "mod" => "Mod",
+            _ => "Helper",
+        };
+        badges.push((level, title, "Velo team"));
+    }
     for (i, (id, title, line)) in badges.into_iter().enumerate() {
-        let locked = id == "plus" && !plus || id == "og" && !og;
+        let locked = id == "plus" && !plus || id == "og" && !og || id == "creator" && !creator;
         let on = id == current;
-        let image = widgets::badge_image(ui, id, if id == "og" { 46.0 } else { 54.0 });
+        let image = widgets::badge_image(ui, id, if matches!(id, "velo" | "plus") { 54.0 } else { 46.0 });
         let art_box = ui.stack(&[image]);
         ui.add_classes(art_box, &["badge-art", &format!("badge-art-{id}")]);
         ui.set_min_height(art_box, 104.0);
@@ -1254,8 +1273,20 @@ fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         if !locked {
             ui.on_mouse_clicked(card, move |ui, _| {
                 let env = app().env.clone();
+                // the team badge stays the default until plain Velo or Velo+ is picked
+                if matches!(id, "velo" | "plus") {
+                    velo_core::data::badges::staff_set_show(&env, false);
+                }
+                if id != "creator" {
+                    velo_core::data::badges::creator_set_use(&env, false);
+                }
                 match id {
+                    "creator" => velo_core::data::badges::creator_set_use(&env, true),
                     "og" => velo_core::data::badges::og_set_use(&env, true),
+                    "owner" | "admin" | "mod" | "helper" => {
+                        velo_core::data::badges::og_set_use(&env, false);
+                        velo_core::data::badges::staff_set_show(&env, true);
+                    }
                     "plus" => {
                         velo_core::data::badges::og_set_use(&env, false);
                         velo_core::data::badges::plus_set(&env, true);
@@ -2407,8 +2438,8 @@ fn pet_stage(ui: &mut Ui) -> NodeId {
     if id.is_empty() {
         return muted(ui, "No pet - pick one on the right");
     }
-    // The pet turning, from its HD sheet, once the catalog knows it; the bundled picture until then (and offline).
-    let picture = match pets::store_pet(&app().env, &id).filter(|p| p.sheet_hd_sha.is_some()) {
+    // The pet in 3D; without its model the turntable from its HD sheet, and the bundled picture offline.
+    let fallback = match pets::store_pet(&app().env, &id).filter(|p| p.sheet_hd_sha.is_some()) {
         Some(pet) => {
             let sheet = crate::screens::store::art::PetSheet::new(ui, &pet, 340.0, true).with_hd(pet.sheet_hd_sha.clone());
             widgets::round_clip(ui, sheet.view, 340.0, 340.0, 340.0 * 0.12);
@@ -2418,6 +2449,7 @@ fn pet_stage(ui: &mut Ui) -> NodeId {
         }
         None => pet_image(ui, &id, 340.0),
     };
+    let picture = crate::screens::store::art::pet_preview(ui, &id, 340.0, fallback);
     let name = widgets::label(ui, &pets::name(Some(&id)), &["v-h3"]);
     let boxed = ui.vbox(14.0, &[picture, name]);
     ui.set_alignment(boxed, Pos::Center);

@@ -388,6 +388,8 @@ public final class VeloServerClient {
 		body.addProperty("hidePlus", !PlusBadgeSetting.show());
 		// The OG badge instead of the normal one (opt-in; the server only shows it for eligible accounts).
 		body.addProperty("og", OgBadgeSetting.use());
+		body.addProperty("creator", CreatorBadgeSetting.use());
+		body.addProperty("hideStaff", !StaffBadgeSetting.show());
 		String auraId = net.veloclient.velo.client.cosmetics.aura.AuraManager.networkValue();
 		if (auraId != null) {
 			body.addProperty("auraId", auraId);
@@ -410,6 +412,13 @@ public final class VeloServerClient {
 		JsonObject response = postJson(base + "/v1/heartbeat", body);
 		if (response.has("ogEligible")) {
 			OgBadgeSetting.setEligible(response.get("ogEligible").getAsBoolean());
+		}
+		if (response.has("creatorEligible")) {
+			CreatorBadgeSetting.setEligible(response.get("creatorEligible").getAsBoolean());
+		}
+		if (response.has("ogEligible")) {
+			// absent or null on a current server means: not on the team
+			StaffBadgeSetting.setLevel(str(response, "staffBadge"));
 		}
 		// Older servers don't echo the cape back - treat that as "accepted as sent".
 		if (!response.has("capeId")) {
@@ -494,9 +503,10 @@ public final class VeloServerClient {
 				}
 				if (username != null) {
 					boolean plus = user.has("plus") && !user.get("plus").isJsonNull() && user.get("plus").getAsBoolean();
+					boolean creator = user.has("creator") && !user.get("creator").isJsonNull() && user.get("creator").getAsBoolean();
 					boolean og = user.has("og") && !user.get("og").isJsonNull() && user.get("og").getAsBoolean();
 					entries.put(uuid, new VeloUserRegistry.Entry(username, str(user, "capeId"), str(user, "wingsId"), str(user, "auraId"), plus,
-							str(user, "nameStyle"), str(user, "wear"), og));
+							str(user, "nameStyle"), str(user, "wear"), og, creator, str(user, "staff")));
 				}
 			}
 			VeloUserRegistry.replaceAll(entries);
@@ -548,7 +558,7 @@ public final class VeloServerClient {
 					continue;
 				}
 				found.put(uuid, new VeloUserRegistry.Entry("", str(user, "capeId"), str(user, "wingsId"), str(user, "auraId"), false, null,
-						str(user, "wear"), false));
+						str(user, "wear"), false, false, null));
 			}
 			VeloUserRegistry.putOffline(wanted, found);
 		} catch (Exception e) {

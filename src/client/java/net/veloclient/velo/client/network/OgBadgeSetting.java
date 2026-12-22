@@ -44,6 +44,9 @@ public final class OgBadgeSetting {
 	public static void setUse(boolean use) {
 		Data d = data();
 		save(new Data(use, d.eligible(), d.thanked()));
+		if (use) {
+			CreatorBadgeSetting.setUse(false);
+		}
 	}
 
 	/** What the server said last time: this account may show the OG badge. */

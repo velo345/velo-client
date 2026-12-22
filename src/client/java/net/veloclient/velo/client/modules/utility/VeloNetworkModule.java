@@ -41,11 +41,30 @@ public final class VeloNetworkModule extends AbstractModule implements Configura
 	@Override
 	public List<ConfigField> configFields() {
 		List<ConfigField> fields = new java.util.ArrayList<>(baseFields());
-		if (net.veloclient.velo.client.network.OgBadgeSetting.eligible()) {
-			// One of the first players (server-decided): opt-in OG badge instead of the normal one.
-			fields.add(1, new ConfigField.ChoiceField("Badge", List.of("Normal", "OG"),
-					() -> net.veloclient.velo.client.network.OgBadgeSetting.use() ? "OG" : "Normal",
-					v -> net.veloclient.velo.client.network.OgBadgeSetting.setUse("OG".equals(v))));
+		boolean og = net.veloclient.velo.client.network.OgBadgeSetting.eligible();
+		boolean creator = net.veloclient.velo.client.network.CreatorBadgeSetting.eligible();
+		String staff = net.veloclient.velo.client.network.StaffBadgeSetting.level();
+		if (staff != null) {
+			fields.add(1, new ConfigField.ChoiceField("Team badge", List.of("Shown", "Hidden"),
+					() -> net.veloclient.velo.client.network.StaffBadgeSetting.show() ? "Shown" : "Hidden",
+					v -> net.veloclient.velo.client.network.StaffBadgeSetting.setShow("Shown".equals(v))));
+		}
+		if (og || creator) {
+			// Server-decided: opt-in OG or creator badge instead of the normal one.
+			List<String> badges = new java.util.ArrayList<>(List.of("Normal"));
+			if (og) {
+				badges.add("OG");
+			}
+			if (creator) {
+				badges.add("Creator");
+			}
+			fields.add(1, new ConfigField.ChoiceField("Badge", badges,
+					() -> net.veloclient.velo.client.network.CreatorBadgeSetting.showing() ? "Creator"
+							: net.veloclient.velo.client.network.OgBadgeSetting.showing() ? "OG" : "Normal",
+					v -> {
+						net.veloclient.velo.client.network.OgBadgeSetting.setUse("OG".equals(v));
+						net.veloclient.velo.client.network.CreatorBadgeSetting.setUse("Creator".equals(v));
+					}));
 		}
 		return fields;
 	}

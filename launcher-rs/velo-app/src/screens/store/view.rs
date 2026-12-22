@@ -253,7 +253,7 @@ fn rail(ui: &mut Ui, current: Page) -> NodeId {
                 Page::Auras => ("Auras", "aura"),
                 Page::Emotes => ("Emotes", "user"),
                 Page::KillFx => ("Kill FX", "sword"),
-                Page::Pets => ("Pets", "star"),
+                Page::Pets => ("Pets", "paw"),
                 Page::Bundles => ("Bundles", "box"),
                 Page::Plus => ("Velo+", "crown"),
                 Page::Wishlist => ("Saved", "heart"),

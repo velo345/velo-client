@@ -52,6 +52,26 @@ pub struct Figure {
 }
 
 impl Figure {
+    /// A figure from loose faces already in blocks around the feet: (texture, six corners counter-clockwise, uv).
+    pub fn from_faces(faces: impl IntoIterator<Item = (Arc<Texture>, [[f32; 3]; 6], [[f32; 2]; 6])>) -> Figure {
+        let mut faces: Vec<_> = faces.into_iter().collect();
+        faces.sort_by_key(|f| Arc::as_ptr(&f.0) as usize);
+        let mut out = Figure::default();
+        for (texture, pos, uv) in faces {
+            let (a, b) = ([0, 1, 2].map(|i| pos[1][i] - pos[0][i]), [0, 1, 2].map(|i| pos[2][i] - pos[0][i]));
+            let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
+            let n = n.map(|v| v / len);
+            let first = out.triangles.len();
+            out.triangles.extend((0..6).map(|i| (pos[i], uv[i], n)));
+            match out.runs.last_mut() {
+                Some(r) if Arc::ptr_eq(&r.0, &texture) => r.2 += 6,
+                _ => out.runs.push((texture, first, 6)),
+            }
+        }
+        out
+    }
+
     /// The figure of a 3D viewer's scene (player, cape, wings...). Its model units are skin pixels, y down.
     pub fn of(scene: &Scene3D, root: N3) -> Figure {
         Figure::standing(scene, root, &Cell::new(None))

@@ -50,7 +50,7 @@ final class BotStaffRoutes {
 	}
 
 	static void register(HttpServer server, SessionRegistry registry, StaffService staff, SocialService social, CapeStore capes, StoreService store,
-			DiscordLinks links, ModerationService moderation, OgBadge og, ReportService reports, String adminToken) {
+			DiscordLinks links, ModerationService moderation, OgBadge og, OgBadge creators, ReportService reports, String adminToken) {
 		java.util.function.Function<String, String> levelOf = uuid -> store.isOwner(uuid, social.usernameOf(uuid)) ? StaffService.MANAGER : staff.level(uuid);
 
 		post(server, adminToken, "/v1/admin/bot/profile", ex -> {
@@ -149,7 +149,17 @@ final class BotStaffRoutes {
 					}
 					done = r.revoke() ? "took back the OG badge" : "gave the OG badge";
 				}
-				default -> throw new SocialService.SocialException(400, "type must be coins, item, plus or og");
+				case "creator" -> {
+					if (creators == null) {
+						throw new SocialService.SocialException(503, "The creator badge isn't available on this server");
+					}
+					if (!creators.setGranted(ref.uuid(), !r.revoke())) {
+						throw new SocialService.SocialException(409, r.revoke() ? ref.username() + " has no creator badge"
+								: ref.username() + " already has the creator badge");
+					}
+					done = r.revoke() ? "took back the creator badge" : "gave the creator badge";
+				}
+				default -> throw new SocialService.SocialException(400, "type must be coins, item, plus, og or creator");
 			}
 			moderation.log(by.name() + " (Discord)", "refund: " + done + " to", ref.username(), note);
 			Map<String, Object> out = new LinkedHashMap<>(profile(ref, staff, social, capes, store, links, og, levelOf));

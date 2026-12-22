@@ -310,7 +310,7 @@ public final class CrowdBench {
 				for (int i = 0; i < n; i++) {
 					java.util.UUID id = new java.util.UUID(0x7e10c0de00000000L | i, i * 31L + 7);
 					entries.put(id.toString().replace("-", ""), new net.veloclient.velo.client.network.VeloUserRegistry.Entry("Crowd" + i, cape, wings, aura,
-							false, null, wear, false));
+							false, null, wear, false, false, null));
 				}
 				net.veloclient.velo.client.network.VeloUserRegistry.replaceAll(entries);
 			}
@@ -342,7 +342,7 @@ public final class CrowdBench {
 				for (int i = 0; i < n; i++) {
 					java.util.UUID id = new java.util.UUID(0x7e10c0de00000000L | i, i * 31L + 7);
 					entries.put(id.toString().replace("-", ""), new net.veloclient.velo.client.network.VeloUserRegistry.Entry("Crowd" + i, cape, wings, aura,
-							false, null, wear, false));
+							false, null, wear, false, false, null));
 				}
 				net.veloclient.velo.client.network.VeloUserRegistry.replaceAll(entries);
 			}
