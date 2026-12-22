@@ -14,6 +14,8 @@ pub struct Host {
 pub struct TopBar {
     pub node: NodeId,
     title: NodeId,
+    /// Back to Home, on every page but Home.
+    back: NodeId,
     tools: NodeId,
     search: NodeId,
     search_box: NodeId,
@@ -60,9 +62,19 @@ impl TopBar {
         ui.add_class(brand, "v-brand-chip");
         ui.set_min_width(brand, USE_PREF_SIZE);
         ui.set_cursor(brand, Cursor::Hand);
-        ui.set_margin(brand, (0.0, 8.0, 0.0, 0.0));
         let go = host.navigate;
         ui.on_mouse_clicked(brand, move |ui, _| go(ui, "home"));
+        // the chip stays where it is on every page; the arrow beside it shows everywhere but Home
+        let back = widgets::button(ui, "", &["v-back"]);
+        let arrow = icons::icon(ui, "arrow-left", 18.0, Rgba::web("#f5f3ee"));
+        ui.set_graphic(back, Some(arrow));
+        widgets::tooltip(ui, back, "Back to Home");
+        ui.on_action(back, move |ui, _| go(ui, "home"));
+        ui.set_shown(back, false);
+        let lead = ui.hbox(8.0, &[brand, back]);
+        ui.set_alignment(lead, Pos::CenterLeft);
+        ui.set_min_width(lead, USE_PREF_SIZE);
+        ui.set_margin(lead, (0.0, 8.0, 0.0, 0.0));
         // a page's own title row (the profile page)
         let page_slot = ui.hbox(0.0, &[]);
         ui.set_alignment(page_slot, Pos::CenterLeft);
@@ -144,10 +156,11 @@ impl TopBar {
         ui.set_min_width(right, USE_PREF_SIZE);
         ui.add_class(right, "v-bar-right");
         ui.set_max_height(right, 40.0);
-        ui.add_all(node, &[brand, title, page_slot, tools, promo_slot, space, search_box, right]);
+        ui.add_all(node, &[lead, title, page_slot, tools, promo_slot, space, search_box, right]);
         let bar = TopBar {
             node,
             title,
+            back,
             tools,
             search,
             search_box,
@@ -220,6 +233,10 @@ impl TopBar {
     pub fn set_title(&self, ui: &mut Ui, title: &str) {
         ui.set_text(self.title, title);
         ui.set_shown(self.title, !title.is_empty());
+    }
+
+    pub fn set_back(&self, ui: &mut Ui, shown: bool) {
+        ui.set_shown(self.back, shown);
     }
 
     /// The page's own controls, left aligned after the title.

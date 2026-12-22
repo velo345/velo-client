@@ -20,6 +20,9 @@ pub struct EditResult {
 }
 
 const WIDTH: f64 = 724.0;
+/// An existing profile's page: as wide as its row of pictures needs.
+const EDIT_WIDTH: f64 = 628.0;
+const ICON: f64 = 48.0;
 const CARD: f64 = 196.0;
 
 /// What the pages of the dialog share.
@@ -141,13 +144,14 @@ fn loader_rows(ui: &mut Ui, state: &Rc<State>, then: Rc<dyn Fn(&mut Ui)>) -> Nod
 
 /// The built-in pictures and an own PNG; returns the picker, the choices and the chosen file.
 #[allow(clippy::type_complexity)]
-fn icon_picker(ui: &mut Ui, initial: Option<&Icon>) -> (NodeId, Vec<(NodeId, Icon)>, Rc<RefCell<Option<PathBuf>>>) {
+fn icon_picker(ui: &mut Ui, initial: Option<&Icon>, current: Option<PathBuf>) -> (NodeId, Vec<(NodeId, Icon)>, Rc<RefCell<Option<PathBuf>>>) {
     let app = crate::app::app();
     let accent = widgets::argb(app.theme().accent_start);
     let accent_end = widgets::argb(app.theme().accent_end);
     let group = ui.toggle_group();
-    let picker = ui.flow(8.0, 8.0, &[]);
-    ui.set_pref_wrap_length(picker, WIDTH - 60.0);
+    // one row edge to edge: equal tiles, the room between them shared
+    let picker = ui.hbox(0.0, &[]);
+    ui.set_alignment(picker, Pos::CenterLeft);
     let custom_file: Rc<RefCell<Option<PathBuf>>> = Rc::default();
     let initial_kind = initial.and_then(|i| i.kind.clone());
     let initial_value = initial.and_then(|i| i.value.clone());
@@ -155,19 +159,35 @@ fn icon_picker(ui: &mut Ui, initial: Option<&Icon>) -> (NodeId, Vec<(NodeId, Ico
     for id in builtin_icons::IDS {
         let button = ui.toggle_button("");
         ui.set_toggle_group(button, group);
-        ui.add_class(button, "icon-picker-tile");
-        let art = widgets::builtin_icon(ui, id, 44.0, accent, accent_end);
+        ui.add_class(button, "ie-icon");
+        let art = widgets::builtin_icon(ui, id, ICON - 12.0, accent, accent_end);
         ui.set_graphic(button, Some(art));
         if initial_kind.as_deref() == Some("BUILTIN") && initial_value.as_deref() == Some(id) {
             ui.set_selected(button, true);
         }
-        ui.add(picker, button);
+        let gap = widgets::hspacer(ui);
+        ui.set_min_width(gap, 6.0);
+        ui.add_all(picker, &[button, gap]);
         choices.push((button, Icon::builtin(id)));
     }
-    let custom = ui.toggle_button("Own picture");
+    // the same tile as the others: an upload mark, or your picture once there is one
+    let custom = ui.toggle_button("");
     ui.set_toggle_group(custom, group);
-    ui.add_class(custom, "icon-picker-tile");
-    ui.set_min_width(custom, USE_PREF_SIZE);
+    ui.add_class(custom, "ie-icon");
+    ui.install_tooltip(custom, Tooltip::new("Own picture"));
+    let mark = icons::icon(ui, "upload", 18.0, Rgba::web("#cfccc5"));
+    ui.set_graphic(custom, Some(mark));
+    let preview = move |ui: &mut Ui, file: &std::path::Path| {
+        let view = ui.image_view(None);
+        crate::res::file_into(ui, view, file, (ICON - 12.0) * 2.0, (ICON - 12.0) * 2.0);
+        ui.set_fit_width(view, ICON - 12.0);
+        ui.set_fit_height(view, ICON - 12.0);
+        widgets::round_clip(ui, view, ICON - 12.0, ICON - 12.0, 16.0);
+        ui.set_graphic(custom, Some(view));
+    };
+    if let Some(file) = current.filter(|f| initial_kind.as_deref() == Some("CUSTOM") && f.is_file()) {
+        preview(ui, &file);
+    }
     if initial_kind.as_deref() == Some("CUSTOM") {
         ui.set_selected(custom, true);
     }
@@ -178,6 +198,7 @@ fn icon_picker(ui: &mut Ui, initial: Option<&Icon>) -> (NodeId, Vec<(NodeId, Ico
             let file = file.clone();
             ui.show_open_dialog(chooser, move |ui, picked| match picked {
                 Some(p) => {
+                    preview(ui, &p);
                     *file.borrow_mut() = Some(p);
                     ui.set_selected(custom, true);
                 }
@@ -197,6 +218,11 @@ fn icon_picker(ui: &mut Ui, initial: Option<&Icon>) -> (NodeId, Vec<(NodeId, Ico
 /// `InstanceEditDialog.show`: a new profile step by step (version, loader, name); an existing one on one page, its
 /// version behind a row.
 pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Option<&str>, initial_icon: Option<Icon>, done: impl FnOnce(&mut Ui, EditResult) + 'static) {
+    open(ui, title, initial_name, initial_version, initial_icon, None, done);
+}
+
+/// [`show`], with the profile's own picture for its tile.
+fn open(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Option<&str>, initial_icon: Option<Icon>, picture: Option<PathBuf>, done: impl FnOnce(&mut Ui, EditResult) + 'static) {
     let app = crate::app::app();
     let host = app.shell().layers;
     let creating = initial_name.trim().is_empty();
@@ -218,7 +244,7 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
     ui.add_class(name, "v-field");
     let name_label = widgets::label(ui, "Name", &["st-name"]);
     let icon_label = widgets::label(ui, "Icon", &["st-name"]);
-    let (picker, choices, custom_file) = icon_picker(ui, initial_icon.as_ref());
+    let (picker, choices, custom_file) = icon_picker(ui, initial_icon.as_ref(), picture);
     // the default icon is the picture of the picked version
     let default_tile = choices.iter().find(|(_, i)| i.value.as_deref() == Some(builtin_icons::DEFAULT)).map(|(b, _)| *b);
     let version_row = {
@@ -229,12 +255,15 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
         let row = ui.hbox(12.0, &[label, push, value, chevron]);
         ui.set_alignment(row, Pos::CenterLeft);
         ui.add_class(row, "nw-row");
+        ui.add_class(row, "ie-row");
         ui.set_shown(row, !creating);
         (row, value)
     };
     let summary = widgets::label(ui, "", &["st-hint"]);
     ui.set_shown(summary, creating);
-    let name_page = ui.vbox(10.0, &[name_label, name, icon_label, picker, version_row.0, summary]);
+    let name_page = ui.vbox(8.0, &[name_label, name, icon_label, picker, version_row.0, summary]);
+    ui.set_margin(icon_label, (6.0, 0.0, 0.0, 0.0));
+    ui.set_margin(version_row.0, (6.0, 0.0, 0.0, 0.0));
 
     // ---- the frame ----
     let heading = widgets::label(ui, title, &["nw-title"]);
@@ -260,13 +289,36 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
     let next = parts::button(ui, "Next", Button::White, |_| {});
     let finish = parts::button(ui, if creating { "Create profile" } else { "Save" }, Button::Primary, |_| {});
     let push = widgets::hspacer(ui);
-    let footer = ui.hbox(8.0, &[cancel, push, back, next, finish]);
+    let footer = ui.hbox(8.0, &[push, cancel, back, next, finish]);
     ui.set_alignment(footer, Pos::CenterRight);
-    let panel = ui.vbox(14.0, &[heading, steps, body, footer]);
+    let space = widgets::hspacer(ui);
+    let x = parts::icon_button(ui, "x", "Close", {
+        let close = close.clone();
+        move |ui, _| close(ui)
+    });
+    ui.add_class(x, "v-close");
+    let top = ui.hbox(10.0, &[heading, space, x]);
+    ui.set_alignment(top, Pos::CenterLeft);
+    let panel = ui.vbox(14.0, &[top, steps, body, footer]);
     ui.add_class(panel, "st-panel");
     ui.add_class(panel, "nw-panel");
-    ui.set_max_width(panel, WIDTH);
-    ui.set_pref_width(panel, WIDTH);
+    // The name page is as tall as what is on it; the version and loader lists take the window's height.
+    let size: Rc<dyn Fn(&mut Ui)> = {
+        let state = state.clone();
+        Rc::new(move |ui| {
+            if !ui.exists(panel) {
+                return;
+            }
+            let compact = state.step.get() == 2;
+            let width = if creating || !compact { WIDTH } else { EDIT_WIDTH };
+            ui.set_pref_width(panel, width);
+            ui.set_max_width(panel, width);
+            let window = ui.height(host);
+            let tall = (window - 80.0).min(640.0);
+            ui.set_pref_height(panel, if compact || window <= 0.0 { USE_COMPUTED_SIZE } else { tall });
+            ui.set_max_height(panel, if compact || window <= 0.0 { USE_PREF_SIZE } else { tall });
+        })
+    };
 
     // draws the step the state says
     let draw: Rc<RefCell<Option<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
@@ -288,6 +340,7 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
     let picking = Rc::new(Cell::new(false));
     {
         let (state, go, picking, version_value) = (state.clone(), go.clone(), picking.clone(), version_row.1);
+        let size = size.clone();
         let draw_now: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
             if !ui.exists(body) {
                 return;
@@ -314,7 +367,7 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
                     let mc = state.version.borrow().clone();
                     let loader = state.loader.borrow().clone().or_else(|| version::GameVersion::by_id(&mc).ok().map(|v| v.fabric_loader.to_string())).unwrap_or_default();
                     ui.set_text(summary, &format!("Minecraft {mc} with Fabric Loader {loader}"));
-                    if let Some((tile, art)) = default_tile.and_then(|tile| Some((tile, version_art::square(ui, &mc, 44.0)?))) {
+                    if let Some((tile, art)) = default_tile.and_then(|tile| Some((tile, version_art::square(ui, &mc, ICON - 12.0)?))) {
                         ui.set_graphic(tile, Some(art));
                     }
                     name_page
@@ -327,15 +380,15 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
                 }
             }
             ui.add(body, page);
+            size(ui);
             for (i, label) in step_labels.iter().enumerate() {
                 ui.toggle_class(*label, "nw-step-on", i == step);
             }
             ui.set_shown(back, step > 0 && creating || picking.get());
             ui.set_shown(next, creating && step < 2);
             ui.set_shown(finish, step == 2);
-            if step == 2 {
-                ui.request_focus(name);
-            }
+            // the focus stays in the dialog, or Escape would no longer reach it
+            ui.request_focus(if step == 2 { name } else { cancel });
         });
         *draw.borrow_mut() = Some(draw_now.clone());
         draw_now(ui);
@@ -395,16 +448,11 @@ pub fn show(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Optio
     });
 
     // never taller than the window
-    let fit = move |ui: &mut Ui, area: NodeId| {
-        let h = ui.height(area);
-        if h > 0.0 && ui.exists(panel) {
-            let h = (h - 80.0).min(640.0);
-            ui.set_pref_height(panel, h);
-            ui.set_max_height(panel, h);
-        }
-    };
-    ui.listen(backdrop, Prop::Height, fit);
-    fit(ui, host);
+    ui.listen(backdrop, Prop::Height, {
+        let size = size.clone();
+        move |ui, _| size(ui)
+    });
+    size(ui);
     ui.add(backdrop, panel);
     {
         let close = close.clone();
@@ -475,7 +523,8 @@ pub fn create_new(ui: &mut Ui) {
 /// `editInstance`.
 pub fn edit(ui: &mut Ui, instance: Instance) {
     let (name, version, icon) = (data::name_of(&instance).to_string(), data::version_of(&instance).to_string(), instance.icon.clone());
-    show(ui, "Edit profile", &name, Some(&version), icon, move |ui, result| {
+    let picture = paths::icon_file(&crate::app::app().env, data::id_of(&instance));
+    open(ui, "Edit profile", &name, Some(&version), icon, Some(picture), move |ui, result| {
         let app = crate::app::app();
         let updated = Instance {
             name: Some(if result.name.trim().is_empty() { data::name_of(&instance).to_string() } else { result.name.clone() }),

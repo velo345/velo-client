@@ -527,7 +527,11 @@ fn preview(ui: &mut Ui, t: &LauncherTheme, darkness: f64) -> NodeId {
     ui.set_max_height(mock, 470.0);
     let title = widgets::label(ui, "LIVE PREVIEW", &["popover-section"]);
     ui.set_padding(title, 0.0);
-    let column = ui.vbox(12.0, &[title, mock]);
+    let push = widgets::hspacer(ui);
+    let close = crate::screens::parts::close_button(ui);
+    let head = ui.hbox(8.0, &[title, push, close]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    let column = ui.vbox(12.0, &[head, mock]);
     ui.set_min_width(column, 320.0);
     column
 }

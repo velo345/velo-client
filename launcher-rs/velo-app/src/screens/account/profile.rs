@@ -121,6 +121,10 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
     ui.set_pick_on_bounds(id_row, false);
     ui.set_child_alignment(id_row, Pos::CenterLeft);
     ui.add(banner, id_row);
+    let close = crate::screens::parts::close_button(ui);
+    ui.set_child_alignment(close, Pos::TopRight);
+    ui.set_margin(close, 12.0);
+    ui.add(banner, close);
     widgets::follow_clip(ui, banner, 40.0);
 
     // ---- numbers ----

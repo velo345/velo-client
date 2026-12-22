@@ -4,8 +4,8 @@
 .srv-row { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-border-width: 1.5; -fx-border-radius: 12; -fx-border-color: transparent; -fx-padding: 8 16 8 8; }
 .srv-row:hover { -fx-background-color: rgba(255,255,255,0.09); }
 .srv-row.srv-drop { -fx-border-color: rgba(255,255,255,0.75); }
-.srv-play { -fx-background-color: -v-red; -fx-background-radius: 8; -fx-border-color: transparent; -fx-padding: 0; -fx-opacity: 0; -fx-cursor: hand; }
-.srv-play:hover { -fx-background-color: -v-red-hover; }
+.srv-play, .srv-play:focused, .srv-play:pressed { -fx-background-color: rgba(10,10,12,0.38); -fx-background-radius: 10; -fx-border-color: transparent; -fx-padding: 0; -fx-opacity: 0; -fx-cursor: hand; }
+.srv-play:hover { -fx-background-color: rgba(10,10,12,0.54); }
 .srv-play:hover, .srv-play:focused, .srv-row:hover .srv-play, .srv-first .srv-play { -fx-opacity: 1; }
 .srv-tool { -fx-opacity: 0; }
 .srv-tool:focused, .srv-row:hover .srv-tool { -fx-opacity: 1; }

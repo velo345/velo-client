@@ -1083,6 +1083,12 @@ impl Ui {
             _ => None,
         }
     }
+    pub fn fit_width(&self, id: NodeId) -> Option<f64> {
+        match self.get(id).map(|n| &n.kind) {
+            Some(Kind::Image(i)) => Some(i.fit_width),
+            _ => None,
+        }
+    }
     pub fn set_fit_width(&mut self, id: NodeId, w: f64) {
         self.image_data(id, |i| i.fit_width = w);
     }

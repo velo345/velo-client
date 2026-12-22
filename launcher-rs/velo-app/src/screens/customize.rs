@@ -224,7 +224,9 @@ fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let heading = widgets::label(ui, "Customize", &["page-title"]);
     let chip = widgets::label(ui, "VELO+", &["t-overline"]);
     ui.set_style(chip, "-fx-background-color: -velo-accent; -fx-text-fill: -velo-on-accent; -fx-padding: 3 8 3 8; -fx-background-radius: 6;");
-    let title_row = ui.hbox(12.0, &[heading, chip]);
+    let push = widgets::hspacer(ui);
+    let close = crate::screens::parts::close_button(ui);
+    let title_row = ui.hbox(12.0, &[heading, chip, push, close]);
     ui.set_alignment(title_row, Pos::CenterLeft);
     let sub = widgets::label(
         ui,

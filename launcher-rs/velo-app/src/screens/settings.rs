@@ -137,7 +137,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.add_class(tabs, "pg-tabs");
     filter(ui);
     let reset = reset_all_button(ui);
-    let header = parts::page_header(ui, "Settings", &[reset, search_box]);
+    let close = parts::close_button(ui);
+    let header = parts::page_header(ui, "Settings", &[reset, search_box, close]);
     let page = ui.vbox(16.0, &[header, tabs, column_scroll]);
     ui.add_class(page, "page");
     app.set_active_page(ui, "settings");

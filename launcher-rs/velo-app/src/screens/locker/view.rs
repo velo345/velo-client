@@ -572,7 +572,7 @@ fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: O
     ui.set_pick_on_bounds(rail, false);
 
     let (middle, holder) = stage::new(ui, stage::Kind::Locker);
-    let bottom = ui.vbox(10.0, &[]);
+    let bottom = ui.vbox(8.0, &[]);
     ui.set_alignment(bottom, Pos::BottomCenter);
     ui.set_pick_on_bounds(bottom, false);
     ui.set_max_height(bottom, USE_PREF_SIZE);
@@ -944,13 +944,15 @@ fn cape_thumb(ui: &mut Ui, cape: Option<&cape_library::CapeEntry>, size: f64) ->
 
 /// `compact`: only the chips, floating over the place.
 fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
-    let chips = ui.flow(6.0, 6.0, &[]);
+    // under the figure the looks are a third bar like the two above it: same plate, same 30 px items
+    let chips = if compact { ui.flow(0.0, 2.0, &[]) } else { ui.flow(6.0, 6.0, &[]) };
     let list = loadouts::load();
     for loadout in &list {
         let look = loadout.clone();
         let chip_cell: Rc<Cell<Option<NodeId>>> = Rc::default();
         let at = chip_cell.clone();
-        let chip = parts::button_small(ui, loadout.title(), if loadout.is_worn() { Kind::White } else { Kind::Plain }, move |ui| {
+        let worn = loadout.is_worn();
+        let chip = look_button(ui, compact, loadout.title(), if worn { Kind::White } else { Kind::Plain }, move |ui| {
             let Some(chip) = at.get() else { return };
             // not synced while switching: applying B's colours mustn't overwrite A
             loadouts::set_active("");
@@ -965,6 +967,9 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
             toasts::show(ui, chip, "check", "#3DDC97", &format!("\"{}\" equipped", look.title()));
             refresh(ui, page);
         });
+        if compact && worn {
+            ui.add_class(chip, "lk-worn");
+        }
         chip_cell.set(Some(chip));
         widgets::tooltip(ui, chip, "Wear this look \u{b7} right-click to update or delete");
         let name = loadout.title().to_string();
@@ -992,17 +997,16 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
         ui.add(chips, chip);
     }
     let count = list.len();
-    let random = parts::button_small(ui, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
+    let random = look_button(ui, compact, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
     let shuffle = icons::icon_width(ui, "refresh", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(random, Some(shuffle));
     ui.add(chips, random);
-    let save = parts::button_small(ui, "Save current", Kind::Ghost, move |ui| save_dialog(ui, page, count));
+    let save = look_button(ui, compact, "Save current", Kind::Ghost, move |ui| save_dialog(ui, page, count));
     let plus = icons::icon_width(ui, "plus", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(save, Some(plus));
     ui.add(chips, save);
     if compact {
-        ui.add_class(chips, "v-float");
-        ui.set_padding(chips, 8.0);
+        ui.add_class(chips, "v-seg");
         // no wider than the two buttons while there are no saved looks
         ui.set_pref_wrap_length(chips, if count == 0 { 250.0 } else { 420.0 });
         ui.set_max_width(chips, USE_PREF_SIZE);
@@ -1010,6 +1014,16 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     }
     let title = parts::strong(ui, "Loadouts");
     parts::card(ui, 10.0, &[title, chips])
+}
+
+/// A button of the looks row: an item of the bar under the figure, else a small button of the card.
+fn look_button(ui: &mut Ui, bar: bool, text: &str, kind: Kind, action: impl Fn(&mut Ui) + 'static) -> NodeId {
+    if !bar {
+        return parts::button_small(ui, text, kind, action);
+    }
+    let b = widgets::button(ui, text, &["v-seg-item"]);
+    ui.on_action(b, move |ui, _| action(ui));
+    b
 }
 
 /// The `TextInputDialog` naming a look.
@@ -2178,20 +2192,13 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Cloaks", velo.len() + own.len(), &[import, more]);
     let switch = cape_switch(ui, page, tab, [velo.len(), own.len()]);
-    let filters = ui.hbox(6.0, &[]);
     let filter = with(|s| s.cape_filter);
-    for (i, name) in ["All", "Animated", "Static"].into_iter().enumerate() {
-        let c = chip(
-            ui,
-            name,
-            filter == i,
-            Rc::new(move |ui| {
-                with(|s| s.cape_filter = i);
-                refresh(ui, page);
-            }),
-        );
-        ui.add(filters, c);
-    }
+    let ids = ["0", "1", "2"];
+    let filters = parts::segmented(ui, &[(ids[0], "All"), (ids[1], "Animated"), (ids[2], "Static")], ids[filter.min(2)], move |ui, id| {
+        let i = id.parse().unwrap_or(0);
+        with(|s| s.cape_filter = i);
+        refresh(ui, page);
+    });
     let show = move |animated: bool| !(filter == 1 && !animated || filter == 2 && animated);
     let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let mut uploads_now: Vec<cloak_uploads::Upload> = Vec::new();
@@ -2286,49 +2293,37 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         }
     }
     let list = scroll(ui, grid);
-    let controls = ui.hbox(8.0, &[filters]);
-    ui.set_alignment(controls, Pos::CenterLeft);
+    // All / Animated / Static, then Newest / Popular; Community's search has a row of its own under them
+    let controls = ui.vbox(8.0, &[]);
+    let row = ui.flow(8.0, 8.0, &[filters]);
+    ui.add(controls, row);
     if tab == 2 {
         let sort = with(|s| s.community_sort);
-        let newest = chip(
-            ui,
-            "Newest",
-            sort == "new",
-            Rc::new(move |ui| {
-                with(|s| s.community_sort = "new");
-                refresh(ui, page);
-            }),
-        );
-        let popular = chip(
-            ui,
-            "Popular",
-            sort == "popular",
-            Rc::new(move |ui| {
-                with(|s| s.community_sort = "popular");
-                refresh(ui, page);
-            }),
-        );
-        let spacer = widgets::hspacer(ui);
-        let search = ui.text_field(&with(|s| s.community_query.clone()));
-        ui.set_prompt_text(search, "Search cloaks or players");
-        ui.set_pref_width(search, 180.0);
+        let sort = parts::segmented(ui, &[("new", "Newest"), ("popular", "Popular")], sort, move |ui, id| {
+            with(|s| s.community_sort = if id == "popular" { "popular" } else { "new" });
+            refresh(ui, page);
+        });
+        ui.add(row, sort);
+        let pause = ui.pause_transition(350.0);
+        ui.set_on_finished(pause, move |ui| {
+            if with(|s| s.search_field).is_some_and(|f| ui.exists(f)) {
+                ensure_community(ui, page);
+            }
+        });
+        let (search_box, search) = parts::search(ui, "Search cloaks or players", move |ui, text| {
+            // kept at once: a page that redraws while you type must not lose letters
+            let typed: String = text.chars().take(40).collect();
+            if with(|s| std::mem::replace(&mut s.community_query, typed.clone()) != typed) {
+                ui.play_from_start(pause);
+            }
+        });
+        ui.set_text(search, &with(|s| s.community_query.clone()));
         with(|s| s.search_field = Some(search));
         ui.listen(search, Prop::Focused, |ui, f| {
             let focused = ui.is_focused(f);
             with(|s| s.search_focus = focused);
         });
-        let pause = ui.pause_transition(350.0);
-        ui.set_on_finished(pause, move |ui| {
-            if let Some(field) = with(|s| s.search_field) {
-                if ui.exists(field) {
-                    let typed: String = ui.get_text(field).chars().take(40).collect();
-                    with(|s| s.community_query = typed);
-                    ensure_community(ui, page);
-                }
-            }
-        });
-        ui.listen(search, Prop::Text, move |ui, _| ui.play_from_start(pause));
-        ui.add_all(controls, &[newest, popular, spacer, search]);
+        ui.add(controls, search_box);
     }
     ui.add_all(panel, &[switch, controls, list]);
     // the selected cloak's actions (wear / take off, menu) - own and Velo cloaks

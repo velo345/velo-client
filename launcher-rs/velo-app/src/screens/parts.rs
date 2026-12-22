@@ -694,6 +694,13 @@ pub fn page_title(ui: &mut Ui, title: &str) {
 
 // ---- page shells ----
 
+/// The X at the top right of every panel opened from the top bar (News, Settings, Customize, ...).
+pub fn close_button(ui: &mut Ui) -> NodeId {
+    let b = icon_button(ui, "x", "Close", |ui, _| app().close_panel(ui));
+    ui.add_class(b, "v-close");
+    b
+}
+
 /// A page's own header inside its panel: the big title, then `tools` at the right end. Hides the bar's title.
 pub fn page_header(ui: &mut Ui, title: &str, tools: &[NodeId]) -> NodeId {
     let head = widgets::label(ui, title, &["pg-title"]);

@@ -115,6 +115,12 @@
 .v-seg-item:hover { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -v-text; }
 .v-seg-item:pressed, .v-seg-item:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
 .v-seg-item-on, .v-seg-item-on:hover { -fx-text-fill: -v-text; }
+/* the worn look in the Locker's looks bar: the plate a picked tab slides onto */
+.v-seg-item.lk-worn, .v-seg-item.lk-worn:hover, .v-seg-item.lk-worn:focused { -fx-background-color: -v-s3; -fx-text-fill: -v-text; }
+
+/* the X of a panel */
+.v-ib.v-close { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; }
+.v-ib.v-close:hover { -fx-background-color: rgba(255,255,255,0.16); }
 
 /* ---- toggle 38 x 22 ---- */
 .v-toggle { -fx-background-color: -v-s3; -fx-background-radius: 11; -fx-min-width: 38; -fx-pref-width: 38; -fx-max-width: 38; -fx-min-height: 22; -fx-pref-height: 22; -fx-max-height: 22; -fx-cursor: hand; }
@@ -433,6 +439,8 @@
 .v-primary:focused:hover { -fx-background-color: -v-red-hover; }
 .v-primary:focused:pressed, .v-primary:focused:armed { -fx-background-color: -v-red-press; }
 .v-white:focused { -fx-background-color: -v-text; }
+/* the Modena focus layer also turns the label light: it stays dark on the white fill */
+.v-btn.v-white, .v-btn.v-white:hover, .v-btn.v-white:pressed, .v-btn.v-white:focused, .v-btn.v-white:armed, .v-btn.v-white:disabled { -fx-text-fill: #141114; }
 .v-white:focused:hover { -fx-background-color: #ffffff; }
 .v-white:focused:pressed, .v-white:focused:armed { -fx-background-color: #d9d4d3; }
 .v-ghost:focused { -fx-background-color: transparent; }

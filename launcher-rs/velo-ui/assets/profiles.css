@@ -92,6 +92,10 @@
 
 /* ---- new / edit profile ---- */
 .nw-panel { -fx-padding: 18 20 18 20; }
+.ie-icon, .ie-icon:focused, .ie-icon:pressed { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-radius: 10; -fx-border-width: 2; -fx-padding: 0; -fx-effect: null; -fx-cursor: hand; -fx-min-width: 48; -fx-pref-width: 48; -fx-max-width: 48; -fx-min-height: 48; -fx-pref-height: 48; -fx-max-height: 48; }
+.ie-icon:hover { -fx-background-color: rgba(255,255,255,0.11); }
+.ie-icon:selected, .ie-icon:selected:hover { -fx-background-color: rgba(255,255,255,0.11); -fx-border-color: #f5f3ee; }
+.nw-row.ie-row { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; -fx-background-radius: 8; -fx-border-radius: 8; }
 .nw-title { -fx-font-family: "Gabarito"; -fx-font-weight: 800; -fx-font-size: 24px; -fx-text-fill: -v-text; }
 .nw-step { -fx-font-family: "Onest Medium"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; -fx-padding: 5 12 5 12; -fx-background-radius: 7; }
 .nw-step-on { -fx-text-fill: -v-text; -fx-background-color: rgba(255,255,255,0.11); }

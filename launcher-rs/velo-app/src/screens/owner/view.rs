@@ -80,7 +80,11 @@ fn build(ui: &mut Ui, rebuild: Rebuild) -> NodeId {
     let overline = widgets::label(ui, "OWNER", &["t-overline"]);
     let heading = widgets::label(ui, "Owner panel", &["t-title"]);
     let sub = widgets::label(ui, "Release cosmetics, build bundles, run drops and look after players.", &["t-muted"]);
-    let head = ui.vbox(4.0, &[overline, heading, sub]);
+    let words = ui.vbox(4.0, &[overline, heading, sub]);
+    let push = widgets::hspacer(ui);
+    let close = crate::screens::parts::close_button(ui);
+    let head = ui.hbox(12.0, &[words, push, close]);
+    ui.set_alignment(head, Pos::TopLeft);
 
     let kpis = ui.hbox(12.0, &[]);
     let nav = ui.vbox(2.0, &[]);

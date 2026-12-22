@@ -558,22 +558,26 @@ struct Row {
 }
 
 fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>, pinned: bool, searching: &Rc<Cell<bool>>) -> Row {
-    // icon | name and MOTD (name over address when there is none, or while searching) | star, join | players and ping
+    // icon (join on hover) | name and MOTD (name over address when there is none, or while searching) | star, more | players and ping
     let (icon, lead) = favicon(ui, 60.0);
     let instances = data::instances(&app.env);
     let chosen: Option<Instance> = instances.iter().find(|i| i.id.is_some() && i.id == server.instance_id).cloned();
 
     let connect = widgets::button(ui, "", &["srv-play"]);
-    let glyph = icons::icon(ui, "play", 16.0, Rgba::WHITE);
+    let glyph = icons::icon(ui, "play", 22.0, Rgba::WHITE);
     ui.set_graphic(connect, Some(glyph));
-    ui.set_min_size(connect, 34.0, 34.0);
-    ui.set_max_size(connect, 34.0, 34.0);
+    ui.set_min_size(connect, 60.0, 60.0);
+    ui.set_max_size(connect, 60.0, 60.0);
     let tip = match &chosen {
         None => "Choose which profile to launch with first.".to_string(),
         Some(_) if app.session().is_none() => "Sign in with your Microsoft account first.".to_string(),
         Some(i) => format!("Launch {} straight into {}", data::name_of(i), name_of(server)),
     };
     ui.install_tooltip(connect, Tooltip::new(&tip));
+    // over the logo, which stays in sight under a light scrim
+    let lead = ui.stack(&[lead, connect]);
+    ui.set_min_size(lead, 60.0, 60.0);
+    ui.set_max_size(lead, 60.0, 60.0);
 
     let name = widgets::label(ui, &name_of(server), &["server-name"]);
     ui.set_min_width(name, 0.0);
@@ -678,7 +682,7 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
             crate::launch::launch(&app, ui, instance, Some(server.address()), crate::launch::Widgets { trigger: connect, progress, status });
         });
     }
-    let actions = ui.hbox(4.0, &[connect, star, more]);
+    let actions = ui.hbox(4.0, &[star, more]);
     ui.set_alignment(actions, Pos::CenterRight);
     ui.set_min_width(actions, USE_PREF_SIZE);
     let row = ui.hbox(12.0, &[lead, info, actions, stats]);

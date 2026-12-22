@@ -102,7 +102,8 @@ pub fn home_row(ui: &mut Ui, post: &Value, on_open: Rc<dyn Fn(&mut Ui, &Value)>)
 /// `NewsView.build(host)`.
 pub fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let spin = kit::spinner(ui, 30.0);
-    let page = ui.stack(&[spin]);
+    let waiting = titled(ui, spin);
+    let page = ui.stack(&[waiting]);
     // the last feed (from disk) shows straight away; the fresh one follows and replaces it only if it changed
     let shown: Rc<RefCell<Option<Value>>> = Rc::new(RefCell::new(None));
     let news = app.net.news.clone();
@@ -139,6 +140,7 @@ pub fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
                 Err(message) => {
                     if shown.borrow().is_none() && ui.exists(page) {
                         let error = widgets::label(ui, &message, &["empty-state"]);
+                        let error = titled(ui, error);
                         ui.rebuild(page, &[error]);
                     }
                 }
@@ -146,6 +148,15 @@ pub fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
         },
     );
     page
+}
+
+/// Without a feed the panel still has its title and its close button.
+fn titled(ui: &mut Ui, body: NodeId) -> NodeId {
+    let close = parts::close_button(ui);
+    let header = parts::page_header(ui, "News", &[close]);
+    let body = ui.stack(&[body]);
+    ui.set_vgrow(body, Priority::Always);
+    ui.vbox(14.0, &[header, body])
 }
 
 thread_local! {
@@ -277,6 +288,7 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
         }));
     }
     tools.push(read);
+    tools.push(parts::close_button(ui));
     let header = parts::page_header(ui, "News", &tools);
     let space = widgets::hspacer(ui);
     let filters = ui.hbox(10.0, &[tabs, space, search_box]);
@@ -413,7 +425,12 @@ pub fn post_page(app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool) -> NodeI
         });
         ui.add_class(delete, "v-ghost");
         ui.add_all(top, &[spacer, edit, delete]);
+    } else {
+        let spacer = widgets::hspacer(ui);
+        ui.add(top, spacer);
     }
+    let close = parts::close_button(ui);
+    ui.add(top, close);
     let art = article(ui, post);
     let scroll = kit::page_scroll(ui, art);
     ui.set_vgrow(scroll, Priority::Always);

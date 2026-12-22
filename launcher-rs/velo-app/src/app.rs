@@ -54,6 +54,8 @@ struct State {
     theme: Option<LauncherTheme>,
     session: Option<MinecraftSession>,
     active_page: String,
+    /// The last page of the dock that was on show: where a panel's close button goes back to.
+    dock_page: Option<&'static str>,
     nav_direction: i32,
     current_page: Option<Rc<dyn Fn(&mut Ui)>>,
     page_node: Option<NodeId>,
@@ -415,13 +417,26 @@ impl App {
     }
 
     pub fn set_active_page(&self, ui: &mut Ui, page: &str) {
-        self.state.borrow_mut().active_page = page.to_string();
+        {
+            let mut s = self.state.borrow_mut();
+            s.active_page = page.to_string();
+            if let Some(dock) = ["home", "servers", "library", "friends", "locker", "store", "clips"].into_iter().find(|p| *p == page) {
+                s.dock_page = Some(dock);
+            }
+        }
         let Some(shell) = self.shell.get().cloned() else { return };
         if page != "home" {
             shell.top_bar.set_promo(ui, None);
         }
+        shell.top_bar.set_back(ui, page != "home");
         shell.nav_rail.set_active(ui, page);
         self.show_background(ui);
+    }
+
+    /// Closes a panel (Settings, News, ...): back to the page it was opened from, else Home.
+    pub fn close_panel(self: &Rc<Self>, ui: &mut Ui) {
+        let back = self.state.borrow().dock_page.unwrap_or("home");
+        self.navigate(ui, back);
     }
 
     pub fn set_content(self: &Rc<Self>, ui: &mut Ui, node: NodeId) {

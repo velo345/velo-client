@@ -104,6 +104,9 @@
 /* ---- redesign: the place behind everything, a bar at the bottom, glass chips over the world ---- */
 .v-glass { -fx-background-color: rgba(18,19,20,0.58); -fx-background-radius: 10; }
 .v-brand-chip { -fx-background-color: rgba(18,19,20,0.58); -fx-background-radius: 10; -fx-padding: 0 14 0 11; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; -fx-cursor: hand; }
+.button.v-back, .button.v-back:focused { -fx-background-color: rgba(18,19,20,0.58); -fx-background-insets: 0; -fx-background-radius: 10; -fx-border-width: 0; -fx-padding: 0; -fx-min-width: 40; -fx-pref-width: 40; -fx-max-width: 40; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; -fx-cursor: hand; }
+.button.v-back:hover, .button.v-back:focused:hover { -fx-background-color: rgba(52,54,58,0.82); }
+.button.v-back:pressed, .button.v-back:armed { -fx-background-color: rgba(18,19,20,0.82); }
 .v-brand { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 21px; -fx-text-fill: #f5f3ee; }
 .v-bar { -fx-padding: 0 20 0 24; }
 .v-bar .v-bar-right { -fx-background-color: rgba(18,19,20,0.58); -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-width: 0; }
@@ -134,7 +137,8 @@
 .v-mods-tile { -fx-background-color: rgba(18,19,20,0.62); -fx-background-radius: 11; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null; -fx-min-width: 62; -fx-pref-width: 62; -fx-max-width: 62; -fx-min-height: 62; -fx-pref-height: 62; -fx-max-height: 62; -fx-padding: 0; -fx-cursor: hand; }
 .v-mods-tile:hover { -fx-background-color: rgba(18,19,20,0.84); }
 .v-count { -fx-background-color: #f5f3ee; -fx-background-radius: 9; -fx-text-fill: #161718; -fx-font-family: "Onest SemiBold"; -fx-font-size: 11px; -fx-padding: 0 5 0 5; -fx-min-width: 17; -fx-min-height: 17; -fx-max-height: 17; -fx-alignment: center; }
-.home-shade { -fx-background-color: linear-gradient(to top right, rgba(10,10,12,0.70) 0%, rgba(10,10,12,0.34) 32%, rgba(10,10,12,0) 62%); }
+/* Clear from 48% on: the shade starts below the bar, and darkness reaching its top edge showed as a hard line there. */
+.home-shade { -fx-background-color: linear-gradient(to top right, rgba(10,10,12,0.70) 0%, rgba(10,10,12,0.32) 26%, rgba(10,10,12,0) 48%); }
 
 .v-page.server-page { -fx-background-color: rgba(15,18,24,0.44); -fx-border-color: rgba(255,255,255,0.20); }
 

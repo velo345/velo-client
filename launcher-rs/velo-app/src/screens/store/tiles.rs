@@ -131,6 +131,19 @@ pub fn tile(ui: &mut Ui, art: NodeId, spec: TileSpec<'_>, on_click: impl Fn(&mut
     ui.set_pref_height(stage, 160.0);
     ui.add(stage, art);
     widgets::follow_clip(ui, stage, 0.0);
+    // a picture wider than its column pushed itself (and the "Try on" hint) out to the right
+    ui.set_min_width(stage, 0.0);
+    ui.set_pref_width(stage, 0.0);
+    ui.set_max_width(stage, MAX);
+    if let Some(wide) = ui.fit_width(art).filter(|w| *w > 0.0) {
+        ui.set_preserve_ratio(art, true);
+        ui.listen(stage, Prop::Width, move |ui, s| {
+            let w = ui.width(s);
+            if w > 0.0 && ui.exists(art) {
+                ui.set_fit_width(art, wide.min(w));
+            }
+        });
+    }
     if let Some(deal) = &spec.deal_label {
         let deal = widgets::label(ui, deal, &["badge", "badge-new"]);
         ui.set_style(deal, "-fx-font-size: 11px;");
