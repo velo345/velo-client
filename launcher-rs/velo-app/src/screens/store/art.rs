@@ -11,6 +11,10 @@ use std::rc::Rc;
 use velo_core::data::pets::StorePet;
 use velo_core::data::store_items::{self, StoreItem};
 use velo_core::data::{auras, emotes, kill_fx, shields, wear, wings};
+use velo_core::env::EnvRef;
+use velo_ui::scene3d::{CullFace, Material, RenderParams, Scene3D, Texture, Transform};
+use velo_ui::skin3d::model::y_rotate;
+use velo_ui::skin3d::wear3d;
 use velo_ui::image::Image;
 use velo_ui::pet3d;
 use velo_ui::prelude::*;
@@ -223,15 +227,76 @@ fn load_catalog_image(ui: &mut Ui, view: NodeId, sha: Option<String>, limit: f64
     );
 }
 
-/// A bodywear item: its Store picture.
+/// A bodywear item: its Store picture, else a still of the 3D item; a glyph until either is there, so a tile is
+/// never empty.
 pub fn wear_art(ui: &mut Ui, kind: &wear::WearType, width: f64) -> NodeId {
     let image = ui.image_view(None);
     ui.set_fit_width(image, width);
     ui.set_preserve_ratio(image, true);
     ui.set_smooth(image, true);
     ui.set_mouse_transparent(image, true);
-    load_catalog_image(ui, image, kind.files.get("preview").cloned(), 0.0);
-    image
+    let glyph = icons::icon(ui, if wear::headwear(&kind.slot) { "hat" } else { "shirt" }, width * 0.22, Rgba::web("#5A5A63"));
+    let boxed = ui.stack(&[glyph, image]);
+    ui.set_min_height(boxed, (width * 0.5).round());
+    ui.set_mouse_transparent(boxed, true);
+    let (env, kind) = (app().env.clone(), kind.clone());
+    widgets::background(
+        ui,
+        move || wear_picture(&env, &kind),
+        move |ui, picture| {
+            if let Some(picture) = picture.filter(|_| ui.exists(image)) {
+                ui.set_image(image, Some(picture));
+                ui.set_shown(glyph, false);
+            }
+        },
+    );
+    boxed
+}
+
+fn wear_picture(env: &EnvRef, kind: &wear::WearType) -> Option<Image> {
+    let preview = kind.files.get("preview").and_then(|sha| wings::file_or_preview(env, Some(sha))).and_then(|f| Image::from_path(&f));
+    preview.or_else(|| wear_still(env, kind))
+}
+
+/// The item's own meshes, seen a little from the side (back pieces from behind).
+fn wear_still(env: &EnvRef, kind: &wear::WearType) -> Option<Image> {
+    const SIZE: usize = 256;
+    let (w, h, argb) = wear3d::texture_argb(env, kind, 0)?;
+    let mut scene = Scene3D::new();
+    let material = scene.add_material(Material { diffuse_map: Some(Texture::from_argb(w, h, &argb)), ..Default::default() });
+    let item = scene.group();
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    let sides = [("mesh", Some(kind.bone.as_str())), ("mesh_l", kind.mirror_bone.as_deref())];
+    for (role, bone) in sides {
+        let Some(bone) = bone else { continue };
+        let Some(file) = wings::file_or_preview(env, kind.files.get(role).map(String::as_str)) else { continue };
+        let Some(mesh) = std::fs::read(file).ok().and_then(|b| wear3d::parse_mesh(&b, bone, false)) else { continue };
+        let Some((a, b)) = mesh.bounds() else { continue };
+        for i in 0..3 {
+            (lo[i], hi[i]) = (lo[i].min(a[i]), hi[i].max(b[i]));
+        }
+        let mesh = scene.add_mesh(mesh);
+        let node = scene.mesh_view(mesh, material);
+        scene.set_cull_face(node, CullFace::None);
+        scene.add_child(item, node);
+    }
+    if lo[0] > hi[0] {
+        return None;
+    }
+    scene.add_transform(item, Transform::Translate([0, 1, 2].map(|i| -(lo[i] + hi[i]) / 2.0)));
+    let turned = scene.group();
+    scene.add_child(turned, item);
+    let back = matches!(kind.slot.as_str(), "back");
+    scene.add_transform(turned, y_rotate(if back { 205.0 } else { 25.0 }));
+    let radius = (0..3).map(|i| (hi[i] - lo[i]).powi(2)).sum::<f64>().sqrt() / 2.0;
+    let camera = scene.camera(30.0, 0.1, 1000.0);
+    scene.set_translate_z(camera, -radius.max(1.0) * 3.9);
+    let light = scene.ambient_light(Rgba::rgb(255, 255, 255));
+    let root = scene.group();
+    scene.add_children(root, &[turned, camera, light]);
+    let params = RenderParams { width: SIZE as f64, height: SIZE as f64, scale: 1.0, camera, fill: Rgba::TRANSPARENT, antialiasing: true };
+    let frame = scene.render(root, &params);
+    Image::from_argb(frame.w, frame.h, &frame.argb)
 }
 
 /// A little figure doing the emote on a loop.

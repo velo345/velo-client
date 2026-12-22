@@ -30,6 +30,7 @@ pub enum Page {
     Bundles,
     Plus,
     Wishlist,
+    Owned,
 }
 
 const PAGES: [(Page, &str); 12] = [
@@ -216,6 +217,7 @@ fn default_item() -> Option<String> {
         }
         Page::Pets => pets::store_pets(&env).into_iter().find(|p| p.in_store).map(|p| p.item_id),
         Page::Shields => shields::all(&env).into_iter().find(|s| s.in_store).map(|s| s.item_id()),
+        Page::Owned => owned_first(),
         Page::Bundles | Page::Plus | Page::Wishlist => None,
     }
 }
@@ -299,6 +301,7 @@ fn build(ui: &mut Ui) -> NodeId {
     let name = match current {
         Page::Featured => "Discover",
         Page::Wishlist => "Saved",
+        Page::Owned => "Owned",
         p => PAGES.iter().find(|x| x.0 == p).map_or("Store", |x| x.1),
     };
     let title = widgets::label(ui, if bundle_open { "Bundles" } else { name }, &["shop-title"]);
@@ -356,6 +359,7 @@ fn count(p: Page) -> Option<usize> {
         Page::Shields => shields::all(&env).iter().filter(|x| x.in_store || shields::owns(&x.id) || owner).count(),
         Page::Bundles => bundles().len(),
         Page::Wishlist => wished_items().len(),
+        Page::Owned => Owned::load(false).len(),
         Page::Featured | Page::Plus => return None,
     })
 }
@@ -366,7 +370,7 @@ fn rail(ui: &mut Ui, current: Page) -> NodeId {
         ("On you", &[Page::Wings, Page::Capes, Page::Headwear, Page::Wear, Page::Shields]),
         ("Effects", &[Page::Auras, Page::Emotes, Page::KillFx]),
         ("More", &[Page::Pets, Page::Bundles, Page::Plus]),
-        ("", &[Page::Wishlist]),
+        ("", &[Page::Wishlist, Page::Owned]),
     ];
     let nav = ui.vbox(2.0, &[]);
     for (at, (group, pages)) in GROUPS.iter().enumerate() {
@@ -393,6 +397,7 @@ fn rail(ui: &mut Ui, current: Page) -> NodeId {
                 Page::Bundles => ("Bundles", "box"),
                 Page::Plus => ("Velo+", "crown"),
                 Page::Wishlist => ("Saved", "heart"),
+                Page::Owned => ("Owned", "bag"),
             };
             let on = target == current;
             let glyph = icons::icon(ui, icon, 17.0, Rgba::web(if on { "#161718" } else { "#cfccc5" }));
@@ -423,7 +428,7 @@ fn content(ui: &mut Ui, current: Page) -> NodeId {
     if let Some(bundle) = &bundle {
         let node = bundle_page(ui, bundle);
         ui.add(body, node);
-    } else if current != Page::Plus && current != Page::Featured && !find {
+    } else if current != Page::Plus && current != Page::Featured && current != Page::Owned && !find {
         // the Discord sits at the top of every tab - at the bottom nobody found it
         let banner = discord_banner(ui);
         ui.add(body, banner);
@@ -459,6 +464,7 @@ fn content(ui: &mut Ui, current: Page) -> NodeId {
                 ui.add(body, node);
             }
             Page::Wishlist => build_wishlist(ui, body),
+            Page::Owned => build_owned(ui, body),
         }
         if find && !matches!(current, Page::Plus | Page::Wishlist) && ui.children(body).is_empty() {
             let none = nothing_found(ui);
@@ -1244,6 +1250,127 @@ fn build_wishlist(ui: &mut Ui, body: NodeId) {
         let s = section(ui, if first { "Wishlist" } else { "Emotes" }, Some(&sub), None, grid);
         ui.add(body, s);
     }
+}
+
+// ---- owned ----
+
+/// Everything in the catalog this account owns, by kind (the server's record, nothing assumed).
+struct Owned {
+    wings: Vec<wings::WingType>,
+    capes: Vec<StoreItem>,
+    auras: Vec<auras::AuraType>,
+    emotes: Vec<emotes::EmoteType>,
+    kill_fx: Vec<kill_fx::KillFxType>,
+    wear: Vec<wear::WearType>,
+    pets: Vec<pets::StorePet>,
+    shields: Vec<shields::ShieldType>,
+}
+
+impl Owned {
+    /// `searched`: only what the search field keeps.
+    fn load(searched: bool) -> Owned {
+        let env = app().env.clone();
+        let keep = |name: &str| !searched || hit(name);
+        Owned {
+            wings: wings::all(&env).iter().filter(|w| store_items::owns(&w.item_id()) && keep(&w.name)).cloned().collect(),
+            capes: store_items::all(&env).into_iter().filter(|c| store_items::owns(&c.id) && keep(&c.name)).collect(),
+            auras: auras::all(&env).into_iter().filter(|a| auras::owns(&a.id) && keep(&a.name)).collect(),
+            emotes: emotes::all(&env).into_iter().filter(|e| emotes::owns(&e.id) && keep(&e.name)).collect(),
+            kill_fx: kill_fx::all(&env).into_iter().filter(|k| kill_fx::owns(&k.id) && keep(&k.name)).collect(),
+            wear: wear::all(&env).into_iter().filter(|w| wear::owns(&w.id) && keep(&w.name)).collect(),
+            pets: pets::store_pets(&env).into_iter().filter(|p| pets::owns(p.pet.id) && keep(p.pet.name)).collect(),
+            shields: shields::all(&env).into_iter().filter(|s| shields::owns(&s.id) && keep(&s.name)).collect(),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.wings.len() + self.capes.len() + self.auras.len() + self.emotes.len() + self.kill_fx.len() + self.wear.len() + self.pets.len() + self.shields.len()
+    }
+}
+
+/// The item the figure shows when the tab opens.
+fn owned_first() -> Option<String> {
+    let o = Owned::load(false);
+    (o.wings.first().map(|w| w.item_id()))
+        .or_else(|| o.capes.first().map(|c| c.id.clone()))
+        .or_else(|| o.auras.first().map(|a| a.item_id()))
+        .or_else(|| o.emotes.first().map(|e| e.item_id()))
+        .or_else(|| o.kill_fx.first().map(|k| k.item_id()))
+        .or_else(|| o.wear.first().map(|w| w.item_id()))
+        .or_else(|| o.pets.first().map(|p| p.item_id.clone()))
+        .or_else(|| o.shields.first().map(|s| s.item_id()))
+}
+
+/// A heading over one kind of owned item; nothing where there is none.
+fn owned_section(ui: &mut Ui, body: NodeId, title: &str, cells: Vec<kit::GridCell>) {
+    if cells.is_empty() {
+        return;
+    }
+    let grid = tiles::grid(ui, tile_width(200.0), 16.0);
+    kit::fill(ui, grid, cells, 24);
+    let node = section(ui, title, None, None, grid);
+    ui.add(body, node);
+}
+
+fn build_owned(ui: &mut Ui, body: NodeId) {
+    if Owned::load(false).len() == 0 {
+        let glyph = icons::icon(ui, "bag", 22.0, Rgba::web("#C9C9D1"));
+        let title = widgets::label(ui, "Nothing owned yet", &["v-strong"]);
+        let words = if app().session().is_some() { "What you buy or get as a gift shows up here." } else { "Sign in to see what you own." };
+        let hint = muted(ui, words);
+        ui.set_wrap_text(hint, true);
+        ui.set_min_height(hint, USE_PREF_SIZE);
+        ui.set_max_width(hint, 320.0);
+        let empty = ui.vbox(8.0, &[glyph, title, hint]);
+        ui.set_alignment(empty, Pos::Center);
+        ui.set_padding(empty, (80.0, 0.0, 0.0, 0.0));
+        ui.add(body, empty);
+        return;
+    }
+    let o = Owned::load(true);
+    let c = cells(o.wings, |ui, k| {
+        let again = k.clone();
+        art::wings_tile(ui, k, move |ui| item_pages::show_wings(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Wings", c);
+    let c = cells(o.capes, |ui, k| {
+        let again = k.clone();
+        art::cape_tile(ui, k, move |ui| item_pages::show_cape(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Cloaks", c);
+    let (head, bodywear): (Vec<_>, Vec<_>) = o.wear.into_iter().partition(|w| wear::headwear(&w.slot));
+    for (title, list) in [("Headwear", head), ("Bodywear", bodywear)] {
+        let c = cells(list, |ui, k| {
+            let again = k.clone();
+            art::wear_tile(ui, k, move |ui| item_pages::show_wear(&app(), ui, &again))
+        });
+        owned_section(ui, body, title, c);
+    }
+    let c = cells(o.shields, |ui, k| {
+        let again = k.clone();
+        art::shield_tile(ui, k, move |ui| item_pages::show_shield(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Shields", c);
+    let c = cells(o.auras, |ui, k| {
+        let again = k.clone();
+        art::aura_tile(ui, k, move |ui| item_pages::show_aura(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Auras", c);
+    let c = cells(o.emotes, |ui, k| {
+        let again = k.clone();
+        art::emote_tile(ui, k, move |ui| item_pages::show_emote(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Emotes", c);
+    let c = cells(o.kill_fx, |ui, k| {
+        let again = k.clone();
+        art::kill_fx_tile(ui, k, move |ui| item_pages::show_kill_fx(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Kill effects", c);
+    let c = cells(o.pets, |ui, k| {
+        let again = k.clone();
+        art::pet_tile(ui, k, move |ui| item_pages::show_pet(&app(), ui, &again))
+    });
+    owned_section(ui, body, "Pets", c);
 }
 
 // ---- bundles ----
