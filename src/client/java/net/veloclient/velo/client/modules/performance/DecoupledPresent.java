@@ -37,8 +37,14 @@ public final class DecoupledPresent {
 	 */
 	private static final boolean MAC = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
 
+	/**
+	 * Polydium takes the swapchain image itself, right before the blit (its own present thread): our late acquire in front of
+	 * it made its acquire the second one - "Cannot acquire a surface while it is already acquired" (BUG-241).
+	 */
+	private static final boolean POLYDIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("polydium");
+
 	public static boolean active() {
-		if (!PerformanceBoostModule.decoupledPresent || MAC) {
+		if (!PerformanceBoostModule.decoupledPresent || MAC || POLYDIUM) {
 			return false;
 		}
 		// Vulkan only. On the OpenGL backend (26.2+ on old Intel graphics) an acquire never waits, so there's nothing to
