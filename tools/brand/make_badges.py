@@ -97,6 +97,9 @@ LUCKY_COLOURS = {"o": (140, 74, 0), "y": (255, 186, 24), "l": (255, 222, 82), "d
                  "w": (255, 255, 255), "k": (168, 92, 0)}
 
 
+LUCKY_MARK = ("#ffd23f", "#e8920a")
+
+
 def lucky(size):
     """The lucky block as the game shows a block item: top, left and right face of a cube, sharp pixels."""
     face = Image.new("RGBA", (16, 16))
@@ -115,9 +118,10 @@ def lucky(size):
     side((128, 6), (116, 60), (-116, 60), 1.12)          # top
     side((12, 66), (116, 60), (0, 124), 0.94)            # left
     side((128, 126), (116, -60), (0, 124), 0.72)         # right
-    square = min(size)
-    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
-    canvas.alpha_composite(out.resize((square, square), Image.LANCZOS), ((size[0] - square) // 2, (size[1] - square) // 2))
+    # the gold mark on the left like every badge, the block on the right
+    canvas = mark(size, LUCKY_MARK)
+    block = round(size[1] * 0.94)
+    canvas.alpha_composite(out.resize((block, block), Image.LANCZOS), (size[1] + (size[0] - size[1] - block) // 2, (size[1] - block) // 2))
     return canvas
 
 
@@ -152,8 +156,8 @@ def main():
     for name, (scheme, paint) in STAFF.items():
         beside(mark((512, 256), scheme), scheme, paint).save(images / f"badges/{name}.png")
         beside(mark((256, 128), scheme), scheme, paint).save(glyph.parent / f"badge_{name}_glyph.png")
-    lucky((256, 256)).save(images / "badges/luckysmp.png")
-    lucky((128, 128)).save(glyph.parent / "badge_luckysmp_glyph.png")
+    lucky((512, 256)).save(images / "badges/luckysmp.png")
+    lucky((256, 128)).save(glyph.parent / "badge_luckysmp_glyph.png")
     for name, (scheme, picture, crop) in PARTNERS.items():
         partner((512, 256), scheme, picture, crop).save(images / f"badges/{name}.png")
         partner((256, 128), scheme, picture, crop).save(glyph.parent / f"badge_{name}_glyph.png")

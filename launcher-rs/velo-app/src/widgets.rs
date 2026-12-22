@@ -334,7 +334,7 @@ pub fn badge_id(plus: bool) -> &'static str {
 
 pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
     let ratio = match badge {
-        "og" | "creator" | "owner" | "admin" | "mod" | "helper" | "mythicempire" | "tester" => 2.0,
+        "og" | "creator" | "owner" | "admin" | "mod" | "helper" | "luckysmp" | "mythicempire" | "tester" => 2.0,
         "plus" => 1.5,
         _ => 1.0,
     };
