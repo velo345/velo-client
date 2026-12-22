@@ -1,11 +1,14 @@
-//! The banner's chips: `ui/LoaderPicker` (the Fabric Loader chip and its popover) and `ui/GraphicsApiToggle`.
+//! Parts of the profile settings: `ui/LoaderPicker` (the Fabric Loader list), `ui/GraphicsApiToggle` and the sandbox switch.
 
 use crate::screens::kit;
-use crate::shell::{motion, popover, toasts};
+use crate::screens::parts;
+use crate::shell::{motion, toasts};
 use crate::{data, skeleton, widgets};
 use velo_core::instance::Instance;
 use velo_core::version::GameVersion;
 use velo_ui::prelude::*;
+use std::cell::Cell;
+use std::rc::Rc;
 use velo_ui::ui_motion;
 
 const SEGMENT: f64 = 74.0;
@@ -26,29 +29,6 @@ pub fn cascade(ui: &mut Ui, row: NodeId, index: usize) {
     let both = ui.parallel(vec![fade, slide]);
     ui.set_delay(both, index as f64 * 22.0);
     ui.play(both);
-}
-
-/// `LoaderPicker.chip(instance, changed)`.
-pub fn loader_chip(ui: &mut Ui, instance: &Instance) -> NodeId {
-    let app = crate::app::app();
-    let version = GameVersion::by_id(data::version_of(instance)).ok();
-    let kind = widgets::label(ui, "FABRIC", &["chip-kind"]);
-    let current = version.map(|v| velo_core::meta::loader_for_instance(&app.env, data::id_of(instance), &v)).unwrap_or_default();
-    let number = widgets::label(ui, &current, &["chip-value"]);
-    let chevron = icons::icon_width(ui, "chevron-down", 12.0, Rgba::WHITE, 2.4);
-    let content = ui.hbox(6.0, &[kind, number, chevron]);
-    ui.set_alignment(content, Pos::CenterLeft);
-    let chip = ui.label("");
-    ui.set_graphic(chip, Some(content));
-    ui.add_class(chip, "header-chip");
-    widgets::tooltip(ui, chip, "Fabric Loader for this profile - click to pick another build");
-    let instance = instance.clone();
-    ui.on_mouse_clicked(chip, move |ui, _| {
-        if let Some(version) = version {
-            open_loader_popover(ui, chip, number, &instance, version);
-        }
-    });
-    chip
 }
 
 fn version_row(ui: &mut Ui, label: &str, current: bool, tags: Vec<NodeId>) -> NodeId {
@@ -73,8 +53,11 @@ fn version_row(ui: &mut Ui, label: &str, current: bool, tags: Vec<NodeId>) -> No
     row
 }
 
-fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Instance, version: GameVersion) {
+/// `LoaderPicker`: the Fabric Loader builds and, below, the Fabric API versions for the profile's Minecraft version.
+/// `close` leaves the list after a pick, `anchor` is where the result is said.
+pub fn loader_list(ui: &mut Ui, instance: &Instance, anchor: NodeId, close: Rc<dyn Fn(&mut Ui)>) -> Option<NodeId> {
     let app = crate::app::app();
+    let version = GameVersion::by_id(data::version_of(instance)).ok()?;
     // read here: the background jobs below run off the UI thread, where `app()` doesn't exist
     let tour = app.tour;
     let list = ui.vbox(2.0, &[]);
@@ -82,9 +65,6 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
     ui.add(list, loading);
     let mc = data::version_of(instance).to_string();
     let header = widgets::label(ui, &format!("Fabric Loader for Minecraft {mc}"), &["version-menu-header"]);
-    let scroll = ui.scroll_pane(Some(list));
-    ui.set_fit_to_width(scroll, true);
-    ui.set_max_height(scroll, 320.0);
     let note = widgets::label(ui, &format!("Applies on the next start. Velo is tested with {}.", version.fabric_loader), &["t-muted"]);
     ui.set_wrap_text(note, true);
     // Fabric API below the loader: the version in this profile, newer and older builds to switch to
@@ -92,12 +72,12 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
     let api_list = ui.vbox(2.0, &[]);
     let loading = skeleton::list(ui, 2);
     ui.add(api_list, loading);
-    let content = ui.vbox(6.0, &[header, scroll, note, api_header, api_list]);
-    let Some(popup) = popover::show(ui, chip, content, popover::Side::BelowLeft, 320.0) else { return };
+    let content = ui.vbox(6.0, &[header, note, api_header, api_list, list]);
     let mods_dir = app.env.mods_dir(data::id_of(instance));
     let installed_api = installed_fabric_api(&mods_dir);
     let mc_api = mc.clone();
     let dir = mods_dir.clone();
+    let close_api = close.clone();
     widgets::background(
         ui,
         move || if tour { None } else { velo_core::modrinth::versions("fabric-api", Some(&mc_api), "mod", "fabric").ok() },
@@ -122,13 +102,13 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
                     tags.push(tag(ui, "Newest", "version-tag-newest"));
                 }
                 let row = version_row(ui, &number, is_current, tags);
-                let (v, dir, chip_node) = (v.clone(), dir.clone(), chip);
+                let (v, dir, chip_node, close) = (v.clone(), dir.clone(), anchor, close_api.clone());
                 ui.on_mouse_clicked(row, move |ui, _| {
                     if is_current {
                         return;
                     }
-                    ui.hide_popup(popup);
-                    toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Getting Fabric API {}...", v.version_number.clone().unwrap_or_default()));
+                    close(ui);
+                    toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Getting Fabric API {}", v.version_number.clone().unwrap_or_default()));
                     let (v, dir, env) = (v.clone(), dir.clone(), crate::app::app().env.clone());
                     widgets::background(
                         ui,
@@ -144,6 +124,7 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
         },
     );
     let current = version_current(instance, &version);
+    let id = data::id_of(instance).to_string();
     widgets::background(
         ui,
         move || if tour { None } else { velo_core::meta::available_loaders(&mc_of(&version)).ok() },
@@ -170,39 +151,26 @@ fn open_loader_popover(ui: &mut Ui, chip: NodeId, value: NodeId, instance: &Inst
                     tags.push(tag(ui, "Recommended", "version-tag-newest"));
                 }
                 let row = version_row(ui, &build.version, is_current, tags);
-                let (number, instance_id) = (build.version.clone(), current_id());
+                let (number, instance_id, close) = (build.version.clone(), id.clone(), close.clone());
                 ui.on_mouse_clicked(row, move |ui, _| {
-                    ui.hide_popup(popup);
+                    close(ui);
                     if is_current {
                         return;
                     }
                     let env = crate::app::app().env.clone();
                     match velo_core::meta::set_loader(&env, &instance_id, &version, Some(&number)) {
                         Ok(()) => {
-                            ui.set_text(value, &number);
-                            toasts::show(ui, chip, "check", "#3DDC97", &format!("Fabric Loader {number} - used from the next start"));
+                            toasts::show(ui, anchor, "check", "#3DDC97", &format!("Fabric Loader {number} - used from the next start"));
                         }
-                        Err(e) => toasts::show(ui, chip, "check", "#3DDC97", &format!("Couldn't change the loader: {e}")),
+                        Err(e) => toasts::show(ui, anchor, "check", "#3DDC97", &format!("Couldn't change the loader: {e}")),
                     }
                 });
                 ui.add(list, row);
-                chips_cascade(ui, row, i);
+                cascade(ui, row, i);
             }
         },
     );
-    LOADER_CONTEXT.with(|c| *c.borrow_mut() = Some(data::id_of(instance).to_string()));
-}
-
-thread_local! {
-    static LOADER_CONTEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-fn current_id() -> String {
-    LOADER_CONTEXT.with(|c| c.borrow().clone().unwrap_or_default())
-}
-
-fn chips_cascade(ui: &mut Ui, row: NodeId, i: usize) {
-    cascade(ui, row, i);
+    Some(content)
 }
 
 fn mc_of(version: &GameVersion) -> String {
@@ -304,24 +272,17 @@ pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
 /// The sandbox switch: off unless the player turns it on.
 pub fn sandbox_toggle(ui: &mut Ui, instance: &Instance) -> NodeId {
     let id = data::id_of(instance).to_string();
-    let switch = ui.check_box("");
-    ui.set_selected(switch, saved(&id).is_some_and(|i| i.sandbox()));
-    ui.install_tooltip(
-        switch,
-        Tooltip::new(
-            "Sandbox - try unknown mods safely. The game can only change files in this profile's folder and cannot see your \
-             documents, browser or other apps. The internet stays on. Velo's cosmetics, cloud sync and other profiles are not \
-             available inside it, and some links and folder buttons may not open. Applies on the next start.",
-        ),
-    );
-    ui.on_action(switch, move |ui, _| {
-        let want = ui.is_selected(switch);
+    let node: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let on = saved(&id).is_some_and(|i| i.sandbox());
+    let own = node.clone();
+    let switch = parts::toggle(ui, on, move |ui, want| {
+        let Some(switch) = own.get() else { return };
         let env = crate::app::app().env.clone();
         let result = saved(&id).ok_or_else(|| "profile not found".to_string()).and_then(|i| {
             velo_core::instance::store::save(&env, &i.with_sandbox(want)).map_err(|e| e.to_string())
         });
         if let Err(e) = result {
-            ui.set_selected(switch, !want);
+            parts::set_toggle(ui, switch, !want);
             toasts::show(ui, switch, "warning", "#ff9a9a", &format!("Couldn't save: {e}"));
             return;
         }
@@ -330,6 +291,16 @@ pub fn sandbox_toggle(ui: &mut Ui, instance: &Instance) -> NodeId {
         }
         crate::app::app().refresh_launch_bar(ui);
     });
+    node.set(Some(switch));
+    ui.set_max_size(switch, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.install_tooltip(
+        switch,
+        Tooltip::new(
+            "Sandbox - try unknown mods safely. The game can only change files in this profile's folder and cannot see your \
+             documents, browser or other apps. The internet stays on. Velo's cosmetics, cloud sync and other profiles are not \
+             available inside it, and some links and folder buttons may not open. Applies on the next start.",
+        ),
+    );
     switch
 }
 

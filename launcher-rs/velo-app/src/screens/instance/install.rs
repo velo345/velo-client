@@ -216,7 +216,7 @@ pub fn install_with_dependencies(ui: &mut Ui, instance: &Instance, kind: Kind, f
 pub fn install_picked(ui: &mut Ui, instance: &Instance, kind: Kind, folder: PathBuf, version: ProjectVersion, old: String, refresh: Refresh) {
     let app = crate::app::app();
     let number = version.version_number.clone().unwrap_or_default();
-    toasts::show(ui, app.content(), "download", "#7dbbff", &format!("Switching to {number}..."));
+    toasts::show(ui, app.content(), "download", "#7dbbff", &format!("Switching to {number}"));
     let env = app.env.clone();
     let (id, mc) = (data::id_of(instance).to_string(), data::version_of(instance).to_string());
     widgets::background(
@@ -300,7 +300,7 @@ impl Checklist {
             ui.rebuild(self.node, &[]);
             return;
         }
-        let checking = ui.label("Checking dependencies...");
+        let checking = ui.label("Checking dependencies");
         ui.rebuild(self.node, &[checking]);
         let env = crate::app::app().env.clone();
         let (id, mc) = (data::id_of(instance).to_string(), data::version_of(instance).to_string());
@@ -359,36 +359,34 @@ pub fn show_version_picker(
     ui.set_wrap_text(heading, true);
     let subheading = widgets::label(ui, "Choose which version to install", &["section-subtitle"]);
     ui.set_text_fill(subheading, super::packs::text_color());
-    let numbers: Vec<String> = versions.iter().map(|v| v.version_number.clone().unwrap_or_default()).collect();
-    let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
-    let combo = ui.combo_box(&refs);
-    ui.select_index(combo, Some(0));
+    let picked = Rc::new(std::cell::Cell::new(0usize));
+    let row_name = widgets::label(ui, "Version", &["st-name"]);
+    let push = widgets::hspacer(ui);
+    let first = versions.first().and_then(|v| v.version_number.clone()).unwrap_or_default();
+    let value = widgets::label(ui, &first, &["st-value"]);
+    let chevron = icons::icon_width(ui, "chevron-right", 15.0, Rgba::web("#77707a"), 2.2);
+    let version_row = ui.hbox(12.0, &[row_name, push, value, chevron]);
+    ui.set_alignment(version_row, Pos::CenterLeft);
+    ui.add_class(version_row, "nw-row");
+    ui.set_cursor(version_row, Cursor::Hand);
+    ui.set_focus_traversable(version_row, true);
     let node = ui.vbox(6.0, &[]);
     let checklist = Rc::new(Checklist { node, boxes: Rc::default(), generation: Rc::default() });
     let notes = ui.vbox(0.0, &[]);
     let versions = Rc::new(versions);
     let kind = project_type.clone().unwrap_or_else(|| "mod".into());
     let show_changelog = {
-        let (versions, notes, installed, instance) = (versions.clone(), notes, installed_version_id.clone(), instance.clone());
+        let (versions, notes, installed, instance, at) = (versions.clone(), notes, installed_version_id.clone(), instance.clone(), picked.clone());
         Rc::new(move |ui: &mut Ui| {
-            let Some(picked) = ui.selected_index(combo).and_then(|i| versions.get(i)) else { return };
+            let Some(picked) = versions.get(at.get()) else { return };
             let mc = data::version_of(&instance).to_string();
             let view = changelog::between(ui, &picked.project_id, &mc, &kind, installed.as_deref(), picked);
             ui.rebuild(notes, &[view]);
         })
     };
-    {
-        let (checklist, versions, show, instance) = (checklist.clone(), versions.clone(), show_changelog.clone(), instance.clone());
-        ui.listen(combo, Prop::Value, move |ui, c| {
-            if let Some(v) = ui.selected_index(c).and_then(|i| versions.get(i)) {
-                checklist.refresh(ui, &instance, v);
-            }
-            show(ui);
-        });
-    }
     checklist.refresh(ui, instance, &versions[0]);
     show_changelog(ui);
-    let content = ui.vbox(10.0, &[combo, node, notes]);
+    let content = ui.vbox(10.0, &[version_row, node, notes]);
     let scroll = ui.scroll_pane(Some(content));
     ui.set_fit_to_width(scroll, true);
     ui.add_class(scroll, "scroll-pane");
@@ -406,6 +404,70 @@ pub fn show_version_picker(
     ui.add_class(backdrop, "modal-backdrop");
     ui.set_child_alignment(card, Pos::Center);
     ui.add(overlay_host, backdrop);
+    // the other versions are a page of their own inside the card
+    let open_list: Rc<dyn Fn(&mut Ui)> = {
+        let (versions, picked, checklist, show, instance) = (versions.clone(), picked.clone(), checklist.clone(), show_changelog.clone(), instance.clone());
+        Rc::new(move |ui| {
+            let list = ui.vbox(4.0, &[]);
+            let pages = ui.scroll_pane(Some(list));
+            ui.set_fit_to_width(pages, true);
+            ui.add_class(pages, "scroll-pane");
+            ui.set_vgrow(pages, Priority::Always);
+            let back = ui.button("Back");
+            let title = widgets::label(ui, "Version", &["st-name"]);
+            let head = ui.hbox(10.0, &[back, title]);
+            ui.set_alignment(head, Pos::CenterLeft);
+            let page = ui.vbox(12.0, &[head, pages]);
+            ui.add_classes(page, &["glass-panel", "modal-card"]);
+            ui.set_max_width(page, 420.0);
+            ui.set_pref_width(page, 420.0);
+            ui.set_max_height(page, 560.0);
+            let leave: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
+                ui.run_later(move |ui| {
+                    if ui.exists(page) {
+                        ui.remove(backdrop, page);
+                        ui.dispose(page);
+                        ui.set_shown(card, true);
+                    }
+                });
+            });
+            for (i, version) in versions.iter().enumerate().take(60) {
+                let number = widgets::label(ui, version.version_number.as_deref().unwrap_or(""), &["st-name"]);
+                let push = widgets::hspacer(ui);
+                let check = icons::icon_width(ui, "check", 16.0, Rgba::web("#f5f3ee"), 2.4);
+                ui.set_shown(check, i == picked.get());
+                let row = ui.hbox(10.0, &[number, push, check]);
+                ui.set_alignment(row, Pos::CenterLeft);
+                ui.add_class(row, "nw-row");
+                ui.toggle_class(row, "nw-on", i == picked.get());
+                ui.set_cursor(row, Cursor::Hand);
+                let (versions, picked, checklist, show, instance, leave) = (versions.clone(), picked.clone(), checklist.clone(), show.clone(), instance.clone(), leave.clone());
+                ui.on_mouse_clicked(row, move |ui, _| {
+                    picked.set(i);
+                    let v = &versions[i];
+                    ui.set_text(value, v.version_number.as_deref().unwrap_or(""));
+                    checklist.refresh(ui, &instance, v);
+                    show(ui);
+                    leave(ui);
+                });
+                ui.add(list, row);
+            }
+            ui.on_action(back, move |ui, _| leave(ui));
+            ui.set_shown(card, false);
+            ui.set_child_alignment(page, Pos::Center);
+            ui.add(backdrop, page);
+        })
+    };
+    {
+        let open = open_list.clone();
+        ui.on_mouse_clicked(version_row, move |ui, _| open(ui));
+    }
+    ui.on_key_pressed(version_row, move |ui, e| {
+        if matches!(e.key, KeyCode::Space | KeyCode::Enter) {
+            e.consume();
+            open_list(ui);
+        }
+    });
     let close = move |ui: &mut Ui| {
         ui.remove(overlay_host, backdrop);
         ui.dispose(backdrop);
@@ -417,7 +479,7 @@ pub fn show_version_picker(
         }
     });
     ui.on_action(install, move |ui, _| {
-        let Some(version) = ui.selected_index(combo).and_then(|i| versions.get(i)).cloned() else { return };
+        let Some(version) = versions.get(picked.get()).cloned() else { return };
         let plan = InstallPlan { version, dependencies: checklist.chosen(ui) };
         close(ui);
         on_confirm(ui, plan);

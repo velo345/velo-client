@@ -1,6 +1,5 @@
-//! `LauncherApp.showInstanceDetail` and `ui/InstanceDetailView`: the profile page - icon and name in the top bar, a row
-//! of tabs (Mods ... Modpacks) with the settings and Play buttons at its end, and the open section below. The Doctor is
-//! a section too, opened from the profile's settings.
+//! `LauncherApp.showInstanceDetail` and `ui/InstanceDetailView`: the profile page - the list of profiles on the left
+//! (`library::side`), and beside it the open profile: name, folder, settings and Play, a row of tabs and the section.
 //! Sections are built the first time they are opened. The tabs are in the sibling modules.
 
 mod addons_card;
@@ -23,7 +22,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use velo_core::data::installed_assets::Kind;
 use velo_core::instance::Instance;
-use velo_ui::glass::glass;
 use velo_ui::prelude::*;
 
 thread_local! {
@@ -33,26 +31,25 @@ thread_local! {
 
 /// `showInstanceDetail(instance)`.
 pub fn show(app: &Rc<App>, ui: &mut Ui, instance: &Instance) {
-    let back_to_library = app.active_page() == "library";
-    let back: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
-        let app = crate::app::app();
-        if back_to_library {
-            crate::screens::library::show(&app, ui);
-        } else {
-            crate::screens::home::show(&app, ui);
-        }
-    });
+    // the saved profile, not an older copy: a rebuild after a rename or a settings change shows what is there now
+    let instance = velo_core::instance::store::load_all(&app.env).into_iter().find(|i| i.id == instance.id).unwrap_or_else(|| instance.clone());
     let shown = instance.clone();
-    app.set_current_page_with(Rc::new(move |ui| show(&crate::app::app(), ui, &shown)));
-    app.focus_launch_target(ui, instance);
+    app.set_current_page_with(Rc::new(move |ui| {
+        let app = crate::app::app();
+        let there = velo_core::instance::store::load_all(&app.env).iter().any(|i| i.id == shown.id);
+        if there {
+            show(&app, ui, &shown);
+        } else {
+            crate::screens::library::show(&app, ui);
+        }
+    }));
+    app.focus_launch_target(ui, &instance);
     // page state (grey backdrop, glass tint) first, then the page: the other order restyled the whole window
     if app.active_page() != "library" {
         app.set_active_page(ui, "library");
     }
-    let (page, header) = build(ui, instance, back);
-    app.set_content(ui, page);
-    // the profile's row sits high up, in the top bar's line
-    app.shell().top_bar.set_page(ui, Some(header));
+    let main = build(ui, &instance);
+    crate::screens::library::present(app, ui, Some(data::id_of(&instance)), main);
 }
 
 /// The profile page with the Doctor open.
@@ -81,77 +78,83 @@ fn folder_count(folder: &std::path::Path) -> usize {
     std::fs::read_dir(folder).map_or(0, |d| d.flatten().filter(|e| e.path().is_dir()).count())
 }
 
-/// `InstanceDetailView.build(owner, instance, theme, onBack)`: the page, and its header for the top bar.
-pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> (NodeId, NodeId) {
+fn tool_button(ui: &mut Ui, icon: &str, tip: &str) -> NodeId {
+    let glyph = icons::icon(ui, icon, 19.0, Rgba::web("#F5F3EE"));
+    let button = ui.button("");
+    ui.set_graphic(button, Some(glyph));
+    ui.add_class(button, "pf-tool");
+    ui.set_max_height(button, USE_PREF_SIZE);
+    widgets::tooltip(ui, button, tip);
+    button
+}
+
+/// `InstanceDetailView.build(owner, instance, theme, onBack)`: the open profile, without the list beside it.
+fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     let app = crate::app::app();
     let overlay_host = ui.stack(&[]);
     ui.set_pick_on_bounds(overlay_host, false);
     let id = data::id_of(instance).to_string();
 
-    // ---- banner ----
-    let arrow = icons::icon_width(ui, "arrow-left", 16.0, Rgba::web("#E4E4E8"), 2.2);
-    let back = ui.button("");
-    ui.set_graphic(back, Some(arrow));
-    ui.add_class(back, "icon-button");
-    ui.set_style(back, "-fx-background-radius: 999; -fx-border-radius: 999;");
-    widgets::tooltip(ui, back, "Back");
-    let back_cb = back_to.clone();
-    ui.on_action(back, move |ui, _| back_cb(ui));
-    let icon = widgets::instance_icon(ui, instance, 36.0);
-    let icon_box = ui.stack(&[icon]);
-    ui.set_style(icon_box, "-fx-border-color: rgba(255,255,255,0.1); -fx-border-radius: 10; -fx-background-radius: 10;");
-    let title = widgets::label(ui, data::name_of(instance), &["t-title-sm"]);
-    // the versions are in the profile's settings; the row is just where you are and what you can do
+    // ---- header ----
+    let title = widgets::label(ui, data::name_of(instance), &["pf-title"]);
     ui.set_min_width(title, 0.0);
-    // everything else about the profile (graphics, sandbox, memory, sharing, deleting) is in one panel
-    let gear = icons::icon(ui, "settings", 18.0, Rgba::web("#E4E4E8"));
-    let settings = ui.button("");
-    ui.set_graphic(settings, Some(gear));
-    ui.add_classes(settings, &["icon-button", "glass-button"]);
-    widgets::tooltip(ui, settings, "Profile settings");
+    ui.set_text_overrun(title, Overrun::Ellipsis);
+    let version = widgets::label(ui, data::version_of(instance), &["pf-version"]);
+    ui.set_min_width(version, USE_PREF_SIZE);
+    widgets::tooltip(ui, version, "Minecraft version");
+    let folder = tool_button(ui, "folder", "Open the profile's folder");
     {
-        let (instance, back_to) = (instance.clone(), back_to.clone());
-        ui.on_action(settings, move |ui, _| crate::screens::instance_settings::show_in(ui, instance.clone(), back_to.clone()));
+        let id = id.clone();
+        ui.on_action(folder, move |ui, _| {
+            let dir = velo_core::instance::paths::game_dir(&crate::app::app().env, &id);
+            match std::fs::create_dir_all(&dir) {
+                Ok(()) => widgets::open_external(&dir.to_string_lossy()),
+                Err(e) => crate::screens::kit::inform(ui, AlertType::Error, "Couldn't open folder", None, &e.to_string()),
+            }
+        });
+    }
+    let settings = tool_button(ui, "settings", "Profile settings");
+    {
+        let instance = instance.clone();
+        ui.on_action(settings, move |ui, _| {
+            let changed: Rc<dyn Fn(&mut Ui)> = {
+                let instance = instance.clone();
+                Rc::new(move |ui| show(&crate::app::app(), ui, &instance))
+            };
+            crate::screens::instance_settings::show_in(ui, instance.clone(), changed);
+        });
     }
     let play_glyph = icons::icon(ui, "play", 15.0, Rgba::WHITE);
     let play_button = ui.button("Play");
     ui.set_graphic(play_button, Some(play_glyph));
-    ui.add_class(play_button, "header-play");
-    ui.set_style(play_button, "-fx-min-height: 38; -fx-pref-height: 38; -fx-background-radius: 11;");
-    ui.set_style(settings, "-fx-min-width: 38; -fx-pref-width: 38; -fx-min-height: 38; -fx-pref-height: 38;");
-    for node in [back, icon_box, settings] {
-        ui.set_max_height(node, USE_PREF_SIZE);
-    }
+    ui.add_class(play_button, "pf-play");
     ui.set_min_width(play_button, USE_PREF_SIZE);
+    ui.set_max_height(play_button, USE_PREF_SIZE);
     {
         let instance = instance.clone();
         ui.on_action(play_button, move |ui, _| play(ui, &instance));
     }
-    let left = ui.hbox(12.0, &[back, icon_box, title]);
-    ui.set_alignment(left, Pos::CenterLeft);
-    ui.set_min_width(left, 0.0);
+    let push = widgets::hspacer(ui);
+    let head = ui.hbox(8.0, &[title, version, push, folder, settings, play_button]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    ui.set_margin(version, (8.0, 0.0, 0.0, 6.0));
 
     // ---- sections ----
     let section_host = ui.stack(&[]);
     ui.set_hgrow(section_host, Priority::Always);
     let built: Rc<RefCell<HashMap<String, NodeId>>> = Rc::default();
-    let names = ["Mods", "Resource packs", "Shaders", "Worlds", "Datapacks", "Schematics", "Modpacks"];
+    let names = ["Mods", "Resource packs", "Shaders", "Schematics", "Worlds", "Datapacks", "Modpacks", "Doctor"];
     let counts: HashMap<&str, usize> = HashMap::from([
         ("Mods", user_file_count(&velo_core::instance::paths::mods_dir(&app.env, &id))),
         ("Resource packs", user_file_count(&velo_core::instance::paths::resource_packs_dir(&app.env, &id))),
         ("Shaders", user_file_count(&velo_core::instance::paths::shader_packs_dir(&app.env, &id))),
+        ("Schematics", schematics_tab::count(instance)),
         ("Worlds", folder_count(&velo_core::instance::paths::saves_dir(&app.env, &id))),
+        ("Doctor", 0),
     ]);
-    let nav = ui.hbox(4.0, &[]);
-    ui.set_alignment(nav, Pos::CenterLeft);
-    // one bar across the page: the tabs, and the profile's buttons at its end
-    ui.add_class(nav, "profile-bar");
-    let tabs = ui.hbox(2.0, &[]);
+    let tabs = ui.hbox(4.0, &[]);
     ui.set_alignment(tabs, Pos::CenterLeft);
-    ui.add_class(tabs, "tab-pill");
-    ui.set_max_height(tabs, USE_PREF_SIZE);
-    ui.set_min_width(tabs, USE_PREF_SIZE);
-    ui.add(nav, tabs);
+    ui.add_class(tabs, "pf-tabs");
     let mut nav_buttons: Vec<(String, NodeId, Option<NodeId>)> = Vec::new();
     for name in names {
         let (button, badge) = nav_button(ui, name, counts.get(name).copied());
@@ -159,7 +162,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
         nav_buttons.push((name.to_string(), button, badge));
     }
     let nav_buttons = Rc::new(nav_buttons);
-    // the rail counts stay live: every list refresh recounts, and a watch catches what changes the folders from elsewhere
+    // the counts stay live: every list refresh recounts, and a watch catches what changes the folders from elsewhere
     let watched: Vec<(std::path::PathBuf, NodeId, bool)> = {
         let badge = |name: &str| nav_buttons.iter().find(|(n, ..)| n == name).and_then(|(.., b)| *b);
         let mut w = Vec::new();
@@ -196,7 +199,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
             }
         })]);
         ui.set_cycle_count(watch, INDEFINITE);
-        ui.listen(nav, Prop::Scene, move |ui, s| {
+        ui.listen(tabs, Prop::Scene, move |ui, s| {
             if ui.window_of(s).is_some() {
                 ui.play(watch);
             } else {
@@ -204,9 +207,44 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
             }
         });
     }
+
+    // ---- what the Doctor found: a number on its tab, and one line above the mods ----
+    let note_title = widgets::label(ui, "", &["pf-note-title"]);
+    ui.set_min_width(note_title, USE_PREF_SIZE);
+    let note_text = widgets::label(ui, "", &["pf-note-text"]);
+    ui.set_min_width(note_text, 0.0);
+    ui.set_text_overrun(note_text, Overrun::Ellipsis);
+    ui.set_hgrow(note_text, Priority::Always);
+    ui.set_max_width(note_text, MAX);
+    let note_show = widgets::button(ui, "Show", &["pf-note-show"]);
+    ui.set_min_width(note_show, USE_PREF_SIZE);
+    let note_icon = icons::icon_width(ui, "warning", 18.0, Rgba::web("#ffb84d"), 2.2);
+    let note = ui.hbox(12.0, &[note_icon, note_title, note_text, note_show]);
+    ui.set_alignment(note, Pos::CenterLeft);
+    ui.add_class(note, "pf-note");
+    ui.set_shown(note, false);
+    let found: Rc<std::cell::Cell<usize>> = Rc::default();
+    let apply: Rc<dyn Fn(&mut Ui, usize, String)> = {
+        let badge = nav_buttons.iter().find(|(n, ..)| n == "Doctor").and_then(|(.., b)| *b);
+        let (found, id) = (found.clone(), id.clone());
+        Rc::new(move |ui, serious, first| {
+            found.set(serious);
+            if let Some(badge) = badge.filter(|b| ui.exists(*b)) {
+                set_count_badge(ui, badge, serious);
+                ui.set_shown(badge, serious > 0);
+            }
+            if ui.exists(note) {
+                ui.set_text(note_title, &if serious == 1 { "Doctor found 1 problem".to_string() } else { format!("Doctor found {serious} problems") });
+                ui.set_text(note_text, &first);
+                let on_mods = LAST_SECTION.with(|l| l.borrow().get(&id).is_none_or(|n| n == "Mods"));
+                ui.set_shown(note, serious > 0 && on_mods);
+            }
+        })
+    };
+
     // the section builders
     let build_section: Rc<dyn Fn(&mut Ui, &str) -> NodeId> = {
-        let (instance, built, host) = (instance.clone(), built.clone(), overlay_host);
+        let (instance, built, host, apply) = (instance.clone(), built.clone(), overlay_host, apply.clone());
         Rc::new(move |ui, name| {
             let instance = &instance;
             match name {
@@ -220,8 +258,13 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
                 _ => {
                     let built = built.clone();
                     let reported = instance.clone();
+                    let (apply, id) = (apply.clone(), data::id_of(instance).to_string());
                     let host = crate::screens::doctor_panel::Host {
-                        shown: Rc::new(|_, _| {}),
+                        shown: Rc::new(move |ui, d| {
+                            let (serious, first) = crate::screens::library::serious(d);
+                            crate::screens::library::remember_problems(&id, serious, &first);
+                            apply(ui, serious, first);
+                        }),
                         // the other sections were built before the fixes: they're rebuilt when opened next
                         fixed: Rc::new(move |_, _| built.borrow_mut().retain(|k, _| k == "Doctor")),
                         report: Rc::new(move |ui, d| {
@@ -237,12 +280,13 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
         })
     };
     let open: Rc<dyn Fn(&mut Ui, &str)> = {
-        let (id, nav_buttons, built, host, build_section) = (id.clone(), nav_buttons.clone(), built.clone(), section_host, build_section.clone());
+        let (id, nav_buttons, built, host, build_section, found) = (id.clone(), nav_buttons.clone(), built.clone(), section_host, build_section.clone(), found.clone());
         Rc::new(move |ui, name| {
             LAST_SECTION.with(|l| l.borrow_mut().insert(id.clone(), name.to_string()));
             for (n, b, _) in nav_buttons.iter() {
                 ui.toggle_class(*b, "snav-active", n == name);
             }
+            ui.set_shown(note, name == "Mods" && found.get() > 0);
             let known = built.borrow().get(name).copied().filter(|n| ui.exists(*n));
             match known {
                 Some(node) => {
@@ -254,8 +298,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
                     ui.rebuild(host, &[loading]);
                     let (id, name, built, build_section) = (id.clone(), name.to_string(), built.clone(), build_section.clone());
                     ui.run_later(move |ui| {
-                        let section = build_section(ui, &name);
-                        let made = glassed(ui, section);
+                        let made = build_section(ui, &name);
                         built.borrow_mut().insert(name.clone(), made);
                         if LAST_SECTION.with(|l| l.borrow().get(&id).is_some_and(|n| *n == name)) {
                             ui.rebuild(host, &[made]);
@@ -270,48 +313,22 @@ pub fn build(ui: &mut Ui, instance: &Instance, back_to: Rc<dyn Fn(&mut Ui)>) -> 
         let (open, name) = (open.clone(), name.clone());
         ui.on_action(*button, move |ui, _| open(ui, &name));
     }
-
-    let push = widgets::hspacer(ui);
-    let glyph = icons::icon(ui, "folder", 17.0, Rgba::web("#E4E4E8"));
-    let folder = ui.button("");
-    ui.set_graphic(folder, Some(glyph));
-    ui.add_classes(folder, &["icon-button", "glass-button"]);
-    ui.set_style(folder, "-fx-min-width: 38; -fx-pref-width: 38; -fx-min-height: 38; -fx-pref-height: 38;");
-    ui.set_max_height(folder, USE_PREF_SIZE);
-    widgets::tooltip(ui, folder, "Open the profile's folder");
     {
-        let id = id.clone();
-        ui.on_action(folder, move |ui, _| {
-            let dir = velo_core::instance::paths::game_dir(&crate::app::app().env, &id);
-            match std::fs::create_dir_all(&dir) {
-                Ok(()) => widgets::open_external(&dir.to_string_lossy()),
-                Err(e) => crate::screens::kit::inform(ui, AlertType::Error, "Couldn't open folder", None, &e.to_string()),
-            }
-        });
+        let open = open.clone();
+        ui.on_action(note_show, move |ui, _| open(ui, "Doctor"));
     }
-    ui.set_spacing(nav, 8.0);
-    ui.add_all(nav, &[push, folder, settings, play_button]);
-    ui.set_margin(play_button, (0.0, 0.0, 0.0, 4.0));
-    let section_panel = ui.vbox(0.0, &[section_host]);
-    ui.set_vgrow(section_host, Priority::Always);
-    ui.set_vgrow(section_panel, Priority::Always);
-    let root = ui.vbox(14.0, &[nav, section_panel]);
-    let first = LAST_SECTION.with(|l| l.borrow().get(&id).cloned()).unwrap_or_else(|| "Mods".into());
-    open(ui, &first);
-    (ui.stack(&[root, overlay_host]), left)
-}
 
-/// A section that doesn't bring its own glass panels sits in one (pack sections have two: list + Add).
-fn glassed(ui: &mut Ui, section: NodeId) -> NodeId {
-    if ui.has_property(section, "velo.ownGlass") {
-        return section;
+    ui.set_vgrow(section_host, Priority::Always);
+    let root = ui.vbox(12.0, &[head, tabs, note, section_host]);
+    ui.add_class(root, "pf-main");
+    let first = LAST_SECTION.with(|l| l.borrow().get(&id).cloned()).unwrap_or_else(|| "Mods".into());
+    let badge = nav_buttons.iter().find(|(n, ..)| n == "Doctor").and_then(|(.., b)| *b);
+    if let Some(badge) = badge {
+        ui.set_shown(badge, false);
     }
-    let panel = ui.vbox(0.0, &[section]);
-    ui.set_vgrow(section, Priority::Always);
-    ui.add_class(panel, "profile-section-panel");
-    ui.set_padding(panel, 16.0);
-    glass::install(ui, panel, 24.0);
-    panel
+    open(ui, &first);
+    crate::screens::library::problems(ui, instance, move |ui, serious, first| apply(ui, serious, first));
+    ui.stack(&[root, overlay_host])
 }
 
 /// One tab of the profile page: the name, and how many there are.
@@ -321,6 +338,9 @@ fn nav_button(ui: &mut Ui, name: &str, count: Option<usize>) -> (NodeId, Option<
     ui.set_min_width(button, USE_PREF_SIZE);
     let badge = count.map(|c| {
         let badge = widgets::label(ui, &c.to_string(), &["snav-count"]);
+        if name == "Doctor" {
+            ui.add_class(badge, "pf-warn");
+        }
         ui.set_graphic(button, Some(badge));
         ui.set_content_display(button, ContentDisplay::Right);
         ui.set_graphic_text_gap(button, 7.0);

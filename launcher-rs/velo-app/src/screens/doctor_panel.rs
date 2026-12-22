@@ -191,7 +191,7 @@ impl DoctorPanel {
 
     fn show_checking(&self, ui: &mut Ui) {
         let i = &self.0;
-        ui.set_text(i.headline, "Checking...");
+        ui.set_text(i.headline, "Checking");
         ui.set_text(i.subline, "Mods, resource packs, shaders and settings");
         let spinner = ring_arc(ui, Rgba::web("#7dbbff"), 100.0);
         let track = track(ui);
@@ -436,7 +436,7 @@ impl DoctorPanel {
         let bar = ui.progress_bar(0.0);
         ui.set_max_width(bar, MAX);
         ui.add_class(bar, "doctor-progress");
-        let step = label(ui, "Fixing...", "doctor-subline");
+        let step = label(ui, "Fixing", "doctor-subline");
         let progress = ui.vbox(6.0, &[step, bar]);
         ui.insert(i.root, 1, progress);
         for card in &working {

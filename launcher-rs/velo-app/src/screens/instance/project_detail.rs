@@ -305,7 +305,7 @@ fn version_row(ui: &mut Ui, version: &ProjectVersion, installed: bool, on_instal
     let v = version.clone();
     ui.on_action(install, move |ui, _| {
         ui.set_disable(install, true);
-        ui.set_text(install, "Installing...");
+        ui.set_text(install, "Installing");
         on_install(ui, v.clone());
     });
     let row = ui.hbox(12.0, &[dot, info, install]);
@@ -363,7 +363,7 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
         let on_install = on_install.clone();
         ui.on_action(get, move |ui, _| {
             ui.set_disable(get, true);
-            ui.set_text(get, "Installing...");
+            ui.set_text(get, "Installing");
             on_install(ui, version.clone());
         });
     }

@@ -285,7 +285,7 @@ pub fn log_viewer(ui: &mut Ui, source: Rc<dyn Fn() -> Option<PathBuf>>, counts: 
     ui.add_class(list, "log-list");
     ui.set_fixed_cell_size(list, 20.0);
     ui.set_focus_traversable(list, false);
-    let empty = widgets::label(ui, "Waiting for the game's first lines...", &["log-empty"]);
+    let empty = widgets::label(ui, "Waiting for the game's first lines", &["log-empty"]);
     ui.set_mouse_transparent(empty, true);
     let area = ui.stack(&[list, empty]);
     ui.set_vgrow(area, Priority::Always);
@@ -441,7 +441,7 @@ pub fn build(ui: &mut Ui, running: Arc<RunningInstance>, on_back: Rc<dyn Fn(&mut
         ui.on_action(stop, move |ui, _| {
             running.stop();
             ui.set_disable(stop, true);
-            ui.set_text(stop, "Stopping...");
+            ui.set_text(stop, "Stopping");
             ui.set_text(state, "Stopping");
             ui.add_class(dot, "run-dot-stopping");
             on_stopped(ui);

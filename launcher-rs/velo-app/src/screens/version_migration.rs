@@ -192,7 +192,7 @@ fn pick_step(ui: &mut Ui, flow: &Rc<Flow>) {
 
 fn analyze_step(ui: &mut Ui, flow: &Rc<Flow>, target: String) {
     let title = heading(ui, &format!("{}  \u{2192}  {target}", data::version_of(&flow.instance)));
-    let status = muted(ui, "Checking every mod and pack on Modrinth...");
+    let status = muted(ui, "Checking every mod and pack on Modrinth");
     let progress = ui.progress_bar(0.0);
     ui.set_max_width(progress, MAX);
     ui.add_class(progress, "migrate-progress");
@@ -426,7 +426,7 @@ fn review_step(ui: &mut Ui, flow: &Rc<Flow>, plan: Plan) {
 
 fn run_step(ui: &mut Ui, flow: &Rc<Flow>, plan: Plan, copy: bool, copy_worlds: bool) {
     let title = heading(ui, &format!("{}{}{}", if copy { "Making your " } else { "Moving to " }, plan.target_version, if copy { " copy" } else { "" }));
-    let status = muted(ui, "Starting...");
+    let status = muted(ui, "Starting");
     let progress = ui.progress_bar(0.0);
     ui.set_max_width(progress, MAX);
     ui.add_class(progress, "migrate-progress");
@@ -501,20 +501,20 @@ fn execute(env: &Env, source: &Instance, plan: &Plan, copy: bool, copy_worlds: b
     use velo_core::instance::paths;
     let source_id = data::id_of(source);
     let target = if copy {
-        status("Creating the profile...".into(), 0.02);
+        status("Creating the profile".into(), 0.02);
         let name = format!("{} ({})", data::name_of(source), plan.target_version);
         let icon = source.icon.clone().unwrap_or_default();
         let made = store::create_new(env, &name, &plan.target_version, icon)?;
         let made = made.with_settings(source.ram_min_mb, source.ram_max_mb, source.extra_jvm_args.clone());
         store::save(env, &made)?;
         let (from, to) = (paths::game_dir(env, source_id), paths::game_dir(env, data::id_of(&made)));
-        status("Copying settings, servers and keybinds...".into(), 0.05);
+        status("Copying settings, servers and keybinds".into(), 0.05);
         copy_tree(&from.join("config"), &to.join("config"))?;
         for file in ["options.txt", "servers.dat", "optionsof.txt", "optionsshaders.txt"] {
             copy_file(&from.join(file), &to.join(file))?;
         }
         if copy_worlds {
-            status("Copying worlds...".into(), 0.08);
+            status("Copying worlds".into(), 0.08);
             copy_tree(&paths::saves_dir(env, source_id), &paths::saves_dir(env, data::id_of(&made)))?;
         }
         copy_file(&paths::icon_file(env, source_id), &paths::icon_file(env, data::id_of(&made)))?;
@@ -522,7 +522,7 @@ fn execute(env: &Env, source: &Instance, plan: &Plan, copy: bool, copy_worlds: b
     } else {
         let made = Instance { mc_version: Some(plan.target_version.clone()), ..source.clone() };
         if index_of(&plan.target_version) < index_of(data::version_of(source)) {
-            status("Backing up worlds...".into(), 0.05);
+            status("Backing up worlds".into(), 0.05);
             let stamp = velo_net::auth::session::now_millis();
             let backup = env.instance_dir(source_id).join("backups").join(format!("saves-{}-{stamp}", data::version_of(source)));
             copy_tree(&paths::saves_dir(env, source_id), &backup)?;
@@ -538,7 +538,7 @@ fn execute(env: &Env, source: &Instance, plan: &Plan, copy: bool, copy_worlds: b
         std::fs::create_dir_all(&folder)?;
         let name = file_name(&item.file);
         let enabled = name.strip_suffix(".disabled").unwrap_or(&name).to_string();
-        status(format!("{}{}...", if item.moves() { "Downloading " } else { "Keeping " }, item.title()), 0.1 + 0.88 * done / total);
+        status(format!("{}{}", if item.moves() { "Downloading " } else { "Keeping " }, item.title()), 0.1 + 0.88 * done / total);
         if let Some(version) = &item.target {
             let old = (!copy).then(|| enabled.clone());
             if !copy && item.disabled {
@@ -578,7 +578,7 @@ fn execute(env: &Env, source: &Instance, plan: &Plan, copy: bool, copy_worlds: b
     }
     for dep in &plan.extra_dependencies {
         done += 1.0;
-        status("Adding a dependency...".into(), 0.1 + 0.88 * done / total);
+        status("Adding a dependency".into(), 0.1 + 0.88 * done / total);
         install::download_and_record_alert(env, &target_id, Kind::Mod, &env.mods_dir(&target_id), dep, None, &|_| {});
     }
     if !copy {

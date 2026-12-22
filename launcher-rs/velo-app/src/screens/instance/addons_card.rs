@@ -90,15 +90,12 @@ fn install(ui: &mut Ui, card: &Rc<Card>, button: NodeId, working: &str) {
 
 pub fn build(ui: &mut Ui, instance: &Instance, on_change: Refresh) -> NodeId {
     let badge = ui.label("+");
-    ui.set_min_size(badge, 48.0, 48.0);
-    ui.set_max_size(badge, 48.0, 48.0);
+    ui.set_min_size(badge, 40.0, 40.0);
+    ui.set_max_size(badge, 40.0, 40.0);
     ui.set_alignment(badge, Pos::Center);
-    ui.set_style(
-        badge,
-        "-fx-background-color: linear-gradient(to bottom right, #ff4d4d, #c2182b); -fx-background-radius: 12; -fx-text-fill: white; -fx-font-size: 28px; -fx-font-weight: 900;",
-    );
+    ui.add_class(badge, "pk-addons-badge");
     let title = ui.label("Addons");
-    ui.set_style(title, "-fx-font-weight: 800; -fx-font-size: 14px; -fx-text-fill: white;");
+    ui.add_class(title, "pk-title");
     let title_row = ui.hbox(8.0, &[title]);
     ui.set_alignment(title_row, Pos::CenterLeft);
     let detail = widgets::label(ui, "", &["settings-row-hint"]);
@@ -118,7 +115,6 @@ pub fn build(ui: &mut Ui, instance: &Instance, on_change: Refresh) -> NodeId {
     let card_node = ui.vbox(8.0, &[top]);
     ui.add_class(card_node, "mod-row");
     ui.set_padding(card_node, (10.0, 12.0, 10.0, 12.0));
-    ui.set_style(card_node, "-fx-border-color: rgba(255,77,77,0.45); -fx-border-radius: 12; -fx-background-radius: 12;");
     let holder = ui.stack(&[]);
     ui.set_shown(holder, false);
 
@@ -134,7 +130,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, on_change: Refresh) -> NodeId {
     });
     {
         let c = card.clone();
-        ui.on_action(primary, move |ui, _| install(ui, &c, primary, "Adding..."));
+        ui.on_action(primary, move |ui, _| install(ui, &c, primary, "Adding"));
     }
     {
         let c = card.clone();
@@ -146,7 +142,7 @@ pub fn build(ui: &mut Ui, instance: &Instance, on_change: Refresh) -> NodeId {
                 return;
             }
             // switching on also asks the server for the newest build: a parked jar may have a fitting update by now
-            install(ui, &c, toggle, "Switching on...");
+            install(ui, &c, toggle, "Switching on");
         });
     }
     {

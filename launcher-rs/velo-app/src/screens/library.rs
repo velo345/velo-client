@@ -1,4 +1,5 @@
-//! `LauncherApp.showLibrary` / `profileCard` / `installModpackProfile` and `ui/glass/ProfilesPanels`.
+//! `LauncherApp.showLibrary` / `profileCard` / `installModpackProfile` and `ui/glass/ProfilesPanels`: the list of
+//! profiles beside the open one, and the "add a profile" page.
 
 use super::parts::{self, Item, Kind};
 use crate::app::App;
@@ -6,6 +7,7 @@ use crate::shell::popover::Side;
 use crate::shell::toasts;
 use crate::{data, profiles, skeleton, widgets};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use velo_core::instance::{builtin_icons, store, Icon, Instance};
 use velo_core::modrinth::{self, SearchHit};
@@ -19,6 +21,9 @@ thread_local! {
     static SEARCH: RefCell<String> = const { RefCell::new(String::new()) };
     /// Home's quick "+" asks for the New profile dialog on the next visit.
     static OPEN_NEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The profile the page shows next time.
+    static SELECTED: RefCell<Option<String>> = const { RefCell::new(None) };
+    static PROBLEMS: RefCell<HashMap<String, (u64, usize, String)>> = RefCell::default();
 }
 
 /// The next `show` also opens the New profile dialog (call before `navigate("library")`).
@@ -29,185 +34,232 @@ pub fn open_new_next() {
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
     app.set_active_page(ui, "library");
-    let mut all = data::instances(&app.env);
-    let quick = data::quick_launch(&app.env);
-    let last_played = |i: &Instance| data::last_launched(&quick, data::id_of(i));
-    all.sort_by_key(|i| std::cmp::Reverse((last_played(i).unwrap_or(0), i.created_at_epoch_millis)));
-
-    let (search_box, search) = parts::search(ui, "Search profiles", |_, _| {});
-    ui.set_text(search, &SEARCH.with(|s| s.borrow().clone()));
-    ui.set_pref_width(search_box, 260.0);
-    let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
-    ui.on_action(import, move |ui, _| {
-        let items = vec![
-            Item::new("From a profile code (VELO-...)").on(|ui| crate::app::app().navigate(ui, "join-code")),
-            Item::new("From another client (Lunar, Modrinth...)").on(|ui| crate::app::app().navigate(ui, "client-import")),
-            Item::new("From a profile .zip").on(profiles::import),
-        ];
-        parts::menu(ui, import, Side::BelowRight, items);
-    });
-    let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
-
-    let grid = ui.grid();
-    ui.set_hgap(grid, 14.0);
-    ui.set_vgap(grid, 14.0);
-    let cards: Rc<Vec<(NodeId, String)>> = Rc::new(
-        all.iter()
-            .map(|instance| {
-                let card = profile_card(app, ui, instance, last_played(instance));
-                (card, format!("{} {}", data::name_of(instance).to_lowercase(), data::version_of(instance)))
-            })
-            .collect(),
-    );
-    let columns_for = |w: f64| if w >= 910.0 { 2 } else { 1 };
-    let layout_grid: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
-        let query = SEARCH.with(|s| s.borrow().to_lowercase().trim().to_string());
-        ui.set_children(grid, &[]);
-        let columns = columns_for(ui.width(grid).max(600.0));
-        let constraint = ColumnConstraints { percent_width: 100.0 / columns as f64, ..Default::default() };
-        ui.set_column_constraints(grid, vec![constraint; columns]);
-        let mut i = 0;
-        for (card, key) in cards.iter() {
-            if !query.is_empty() && !key.contains(&query) {
-                continue;
-            }
-            ui.grid_add(grid, *card, i % columns, i / columns, 1, 1);
-            i += 1;
-        }
-    });
-    let again = layout_grid.clone();
-    ui.listen(search, Prop::Text, move |ui, s| {
-        let typed = ui.get_text(s);
-        SEARCH.with(|v| *v.borrow_mut() = typed);
-        again(ui);
-    });
-    let again = layout_grid.clone();
-    let last_columns = std::cell::Cell::new(0);
-    ui.listen(grid, Prop::Width, move |ui, g| {
-        let columns = columns_for(ui.width(g));
-        if columns != last_columns.replace(columns) {
-            again(ui);
-        }
-    });
-    layout_grid(ui);
-
-    let modpacks = modpacks(ui);
-    let imports = imports(app, ui);
-    let lower = ui.hbox(14.0, &[modpacks, imports]);
-    ui.set_hgrow(modpacks, Priority::Always);
-    ui.set_min_width(imports, 340.0);
-    ui.set_pref_width(imports, 380.0);
-    ui.set_max_width(imports, 400.0);
-
-    let page = ui.vbox(24.0, &[grid, lower]);
-    ui.add_class(page, "page");
-    ui.set_padding(page, (0.0, 4.0, 12.0, 0.0));
-    let scroll = ui.scroll_pane(Some(page));
-    ui.set_fit_to_width(scroll, true);
-    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    app.set_content(ui, scroll);
-    parts::page_tools(ui, &[search_box, import, create]);
-    app.shell().top_bar.set_own_search(ui, true);
+    let all = sorted(app);
+    let last = SELECTED.with(|s| s.borrow().clone());
+    let pick = all.iter().find(|i| last.as_deref() == Some(data::id_of(i))).or_else(|| all.first());
+    match pick {
+        Some(instance) => crate::screens::instance::show(app, ui, instance),
+        None => show_start(app, ui),
+    }
     if OPEN_NEW.with(|f| f.replace(false)) {
         crate::screens::instance_edit::create_new(ui);
     }
 }
 
-fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Option<i64>) -> NodeId {
-    let id = data::id_of(instance).to_string();
-    let icon = widgets::instance_icon(ui, instance, 48.0);
-    let name = widgets::label(ui, data::name_of(instance), &["v-h3"]);
-    ui.set_min_width(name, 0.0);
-    let mods = data::mod_count(&app.env, &id);
-    let count = if mods == 1 { "1 mod".to_string() } else { format!("{mods} mods") };
-    let meta = widgets::label(ui, &format!("{} \u{b7} {count}", data::version_of(instance)), &["v-small"]);
-    let words = ui.vbox(3.0, &[name, meta]);
-    ui.set_min_width(words, 0.0);
-    let top = ui.hbox(12.0, &[icon, words]);
-    ui.set_alignment(top, Pos::CenterLeft);
+/// Last played first, then newest.
+fn sorted(app: &Rc<App>) -> Vec<Instance> {
+    let mut all = data::instances(&app.env);
+    let quick = data::quick_launch(&app.env);
+    all.sort_by_key(|i| std::cmp::Reverse((data::last_launched(&quick, data::id_of(i)).unwrap_or(0), i.created_at_epoch_millis)));
+    all
+}
 
-    let playing = running::count_running(&id);
-    let dot = widgets::region(ui, &["profile-card-dot"]);
-    let line = if playing > 0 {
-        format!("{playing} running")
-    } else {
-        last_played.map_or_else(|| "Not played yet".to_string(), |at| format!("Played {}", relative_time(at)))
-    };
-    let status = widgets::label(ui, &line, &["profile-card-status"]);
-    if playing > 0 {
-        ui.add_class(status, "profile-card-status-run");
-        ui.add_class(dot, "profile-card-dot-run");
+/// New profiles: from a modpack, from another setup, or from scratch.
+pub fn show_start(app: &Rc<App>, ui: &mut Ui) {
+    app.set_current_page(|app, ui| {
+        app.set_active_page(ui, "library");
+        show_start(app, ui);
+    });
+    if app.active_page() != "library" {
+        app.set_active_page(ui, "library");
     }
-    let status_line = ui.hbox(7.0, &[dot, status]);
-    ui.set_alignment(status_line, Pos::CenterLeft);
-    ui.set_min_height(status_line, 16.0);
-    if playing == 0 {
-        let env = app.env.clone();
-        let instance = instance.clone();
-        widgets::background(
-            ui,
-            move || {
-                let ctx = velo_doctor::context::Context::new(env);
-                velo_doctor::doctor::check(&ctx, &instance).ok().map_or(0, |d| d.issues.iter().filter(|i| i.severity != Severity::Tip).count())
-            },
-            move |ui, serious| {
-                if serious == 0 || !ui.exists(status) {
-                    return;
-                }
-                let words = if serious == 1 { "1 thing to fix".to_string() } else { format!("{serious} things to fix") };
-                ui.set_text(status, &words);
-                ui.add_class(status, "profile-card-status-fix");
-                ui.add_class(dot, "profile-card-dot-fix");
-            },
-        );
-    }
+    let title = widgets::label(ui, "Add a profile", &["pf-title"]);
+    let push = widgets::hspacer(ui);
+    let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
+    ui.on_action(import, move |ui, _| import_menu(ui, import));
+    let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
+    let head = ui.hbox(8.0, &[title, push, import, create]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    let modpacks = modpacks(ui);
+    let imports = imports(app, ui);
+    let page = ui.vbox(16.0, &[modpacks, imports]);
+    ui.set_padding(page, (0.0, 0.0, 20.0, 0.0));
+    let scroll = ui.scroll_pane(Some(page));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_vgrow(scroll, Priority::Always);
+    let main = ui.vbox(16.0, &[head, scroll]);
+    ui.add_class(main, "pf-main");
+    present(app, ui, None, main);
+}
 
-    let play = parts::button_small(ui, "Play", Kind::Plain, |_| {});
-    let glyph = icons::icon(ui, "play", 12.0, Rgba::WHITE);
-    ui.set_graphic(play, Some(glyph));
-    ui.set_max_width(play, MAX);
-    ui.set_hgrow(play, Priority::Always);
-    let (a, i) = (app.clone(), instance.clone());
-    ui.on_action(play, move |ui, e| {
-        e.consume();
-        a.focus_launch_target(ui, &i);
-        a.set_launch_override(None);
-        a.navigate(ui, "home");
-        if let Some(bar) = a.launch_bar() {
-            crate::launch::play_current(&a, ui, bar.play_button(), bar.progress(), bar.status_label());
+/// Puts the list of profiles and `main` beside it on screen; `selected` is the open profile.
+pub fn present(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>, main: NodeId) {
+    if let Some(id) = selected {
+        SELECTED.with(|s| *s.borrow_mut() = Some(id.to_string()));
+    }
+    let list = side(app, ui, selected);
+    ui.set_hgrow(main, Priority::Always);
+    ui.set_min_width(main, 0.0);
+    let page = ui.hbox(0.0, &[list, main]);
+    app.set_content(ui, page);
+    app.shell().top_bar.set_title(ui, "");
+    ui.set_padding(app.content(), (0.0, 0.0, 0.0, 0.0));
+}
+
+fn import_menu(ui: &mut Ui, anchor: NodeId) {
+    let items = vec![
+        Item::new("From a profile code").on(|ui| crate::app::app().navigate(ui, "join-code")),
+        Item::new("From another client").on(|ui| crate::app::app().navigate(ui, "client-import")),
+        Item::new("From a profile .zip").on(profiles::import),
+    ];
+    parts::menu(ui, anchor, Side::BelowRight, items);
+}
+
+fn side_action(ui: &mut Ui, icon: &str, text: &str) -> NodeId {
+    let glyph = icons::icon(ui, icon, 17.0, Rgba::web("#b4b1aa"));
+    let button = ui.button(text);
+    ui.set_graphic(button, Some(glyph));
+    ui.set_graphic_text_gap(button, 12.0);
+    ui.set_classes(button, &["button", "pl-action", "no-motion"]);
+    ui.set_max_width(button, MAX);
+    button
+}
+
+fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
+    let heading = widgets::label(ui, "Profiles", &["pl-heading"]);
+    let (search_box, search) = parts::search(ui, "Search profiles", |_, _| {});
+    ui.set_text(search, &SEARCH.with(|s| s.borrow().clone()));
+    let quick = data::quick_launch(&app.env);
+    let rows: Rc<Vec<(NodeId, String)>> = Rc::new(
+        sorted(app)
+            .iter()
+            .map(|i| {
+                let on = selected == Some(data::id_of(i));
+                let row = profile_row(ui, i, on, data::last_launched(&quick, data::id_of(i)));
+                (row, format!("{} {}", data::name_of(i).to_lowercase(), data::version_of(i)))
+            })
+            .collect(),
+    );
+    let list = ui.vbox(3.0, &[]);
+    let filter: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
+        let query = SEARCH.with(|s| s.borrow().to_lowercase().trim().to_string());
+        for (row, key) in rows.iter() {
+            ui.set_shown(*row, query.is_empty() || key.contains(&query));
         }
+        let nodes: Vec<NodeId> = rows.iter().map(|(n, _)| *n).collect();
+        ui.set_children(list, &nodes);
     });
-    let manage = parts::button_small(ui, "Manage", Kind::Plain, |_| {});
-    let i = instance.clone();
-    ui.on_action(manage, move |ui, e| {
-        e.consume();
-        crate::screens::instance::show(&crate::app::app(), ui, &i);
+    let again = filter.clone();
+    ui.listen(search, Prop::Text, move |ui, s| {
+        let typed = ui.get_text(s);
+        SEARCH.with(|v| *v.borrow_mut() = typed);
+        again(ui);
     });
-    let actions = ui.hbox(8.0, &[play, manage]);
+    filter(ui);
+    let scroll = ui.scroll_pane(Some(list));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.add_class(scroll, "scroll-pane");
+    ui.set_vgrow(scroll, Priority::Always);
 
-    let summary = ui.vbox(8.0, &[top, status_line]);
-    ui.set_hgrow(summary, Priority::Always);
-    ui.set_min_width(summary, 0.0);
-    ui.set_alignment(actions, Pos::CenterRight);
-    ui.set_min_width(actions, USE_PREF_SIZE);
-    let card = ui.hbox(12.0, &[summary, actions]);
-    ui.set_alignment(card, Pos::CenterLeft);
-    ui.add_class(card, "profile-card");
-    ui.set_padding(card, 16.0);
-    ui.set_min_width(card, 0.0);
+    let create = side_action(ui, "plus", "New profile");
+    ui.on_action(create, |ui, _| crate::app::app().navigate(ui, "new-profile"));
+    let import = side_action(ui, "download", "Import");
+    ui.on_action(import, move |ui, _| import_menu(ui, import));
+    let packs = side_action(ui, "package", "Modpacks");
+    ui.on_action(packs, |ui, _| show_start(&crate::app::app(), ui));
+    ui.toggle_class(packs, "pl-action-on", selected.is_none());
+    let side = ui.vbox(6.0, &[heading, search_box, scroll, create, import, packs]);
+    ui.add_class(side, "pl-side");
+    ui.set_min_width(side, 246.0);
+    ui.set_pref_width(side, 246.0);
+    ui.set_max_width(side, 246.0);
+    side
+}
+
+fn profile_row(ui: &mut Ui, instance: &Instance, on: bool, last_played: Option<i64>) -> NodeId {
+    let id = data::id_of(instance).to_string();
+    let icon = widgets::instance_icon(ui, instance, 40.0);
+    let name = widgets::label(ui, data::name_of(instance), &["pl-name"]);
+    ui.set_min_width(name, 0.0);
+    ui.set_text_overrun(name, Overrun::Ellipsis);
+    let playing = running::count_running(&id);
+    let version = data::version_of(instance);
+    let meta = widgets::label(ui, &if playing > 0 { format!("{version}, {playing} running") } else { version.to_string() }, &["pl-meta"]);
+    let words = ui.vbox(1.0, &[name, meta]);
+    ui.set_min_width(words, 0.0);
+    ui.set_hgrow(words, Priority::Always);
+    let badge = widgets::label(ui, "", &["pl-badge"]);
+    ui.set_min_width(badge, USE_PREF_SIZE);
+    ui.set_shown(badge, false);
+    let row = ui.hbox(12.0, &[icon, words, badge]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "pl-row");
+    ui.toggle_class(row, "pl-row-on", on);
+    ui.set_cursor(row, Cursor::Hand);
+    ui.set_focus_traversable(row, true);
+    let played = last_played.map_or_else(|| "Not played yet".to_string(), |at| format!("Played {}", relative_time(at)));
+    ui.install_tooltip(row, Tooltip::new(&played).show_delay(500));
+    if playing == 0 {
+        problems(ui, instance, move |ui, serious, _| {
+            if serious > 0 && ui.exists(badge) {
+                ui.set_text(badge, &serious.to_string());
+                ui.set_shown(badge, true);
+            }
+        });
+    }
     let i = instance.clone();
-    ui.on_mouse_clicked(card, move |ui, e| {
+    ui.on_mouse_clicked(row, move |ui, e| {
         if e.button == MouseButton::Primary && e.click_count == 1 {
             crate::screens::instance::show(&crate::app::app(), ui, &i);
         }
     });
     let i = instance.clone();
-    ui.add_event_handler(card, EventType::ContextMenuRequested, move |ui, e| {
+    ui.on_key_pressed(row, move |ui, e| {
+        if matches!(e.key, KeyCode::Space | KeyCode::Enter) {
+            e.consume();
+            crate::screens::instance::show(&crate::app::app(), ui, &i);
+        }
+    });
+    let i = instance.clone();
+    ui.add_event_handler(row, EventType::ContextMenuRequested, move |ui, e| {
         let items = profiles::menu_items(&i);
         ui.show_context_menu(e.window, &items, e.scene_x, e.scene_y);
         e.consume();
     });
-    card
+    row
+}
+
+/// The findings that would matter (not tips), and the first one's title.
+pub fn serious(d: &velo_doctor::diagnosis::Diagnosis) -> (usize, String) {
+    let mut found = d.issues.iter().filter(|i| i.severity != Severity::Tip);
+    let first = found.next().map(|i| i.title.clone());
+    (usize::from(first.is_some()) + found.count(), first.unwrap_or_default())
+}
+
+fn mods_stamp(id: &str) -> u64 {
+    crate::screens::instance::packs::folder_stamp(&velo_core::instance::paths::mods_dir(&crate::app::app().env, id))
+}
+
+pub fn remember_problems(id: &str, count: usize, first: &str) {
+    let stamp = mods_stamp(id);
+    PROBLEMS.with(|p| p.borrow_mut().insert(id.to_string(), (stamp, count, first.to_string())));
+}
+
+/// The Doctor's count for a profile, checked in the background once per state of its mods folder.
+pub fn problems(ui: &mut Ui, instance: &Instance, done: impl FnOnce(&mut Ui, usize, String) + 'static) {
+    let id = data::id_of(instance).to_string();
+    let stamp = mods_stamp(&id);
+    if let Some((at, count, first)) = PROBLEMS.with(|p| p.borrow().get(&id).cloned()) {
+        if at == stamp {
+            done(ui, count, first);
+            return;
+        }
+    }
+    let env = crate::app::app().env.clone();
+    let instance = instance.clone();
+    widgets::background(
+        ui,
+        move || velo_doctor::doctor::check(&velo_doctor::context::Context::new(env), &instance).ok().map(|d| serious(&d)),
+        move |ui, found| {
+            if let Some((count, first)) = found {
+                remember_problems(&id, count, &first);
+                done(ui, count, first);
+            }
+        },
+    );
 }
 
 /// `relativeTime`.
@@ -363,7 +415,7 @@ fn pack_row(ui: &mut Ui, hit: &SearchHit) -> NodeId {
 
 fn install_modpack_profile(ui: &mut Ui, hit: SearchHit) {
     let app = crate::app::app();
-    toasts::show(ui, app.content(), "info", "#5aa9ff", &format!("Getting {}...", hit.title));
+    toasts::show(ui, app.content(), "info", "#5aa9ff", &format!("Getting {}", hit.title));
     let project = hit.project_id.clone();
     widgets::background(
         ui,
@@ -406,7 +458,7 @@ fn install_modpack_profile(ui: &mut Ui, hit: SearchHit) {
             if GameVersion::by_id(game).is_ok() {
                 profiles::install_mod_loader_jars(&app, ui, &instance);
             }
-            toasts::show(ui, app.content(), "info", "#5aa9ff", &format!("Installing {title}..."));
+            toasts::show(ui, app.content(), "info", "#5aa9ff", &format!("Installing {title}"));
             let env = app.env.clone();
             let id = data::id_of(&instance).to_string();
             let made = instance.clone();

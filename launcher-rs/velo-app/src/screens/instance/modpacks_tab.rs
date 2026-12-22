@@ -62,7 +62,7 @@ enum Source {
 
 /// Adds a pack's mods to the profile with a progress screen, then says what happened.
 fn add_pack(ui: &mut Ui, tab: &Rc<Tab>, name: String, source: Source) {
-    let label = widgets::label(ui, &format!("Adding {name}..."), &["ps-label"]);
+    let label = widgets::label(ui, &format!("Adding {name}"), &["ps-label"]);
     let progress = ui.progress_bar(0.0);
     ui.set_pref_width(progress, 320.0);
     let waiting = ui.vbox(12.0, &[label, progress]);

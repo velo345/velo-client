@@ -71,7 +71,7 @@ fn refresh(ui: &mut Ui, tab: &Rc<Tab>) {
 
 fn run_import(ui: &mut Ui, tab: &Rc<Tab>, source: PathBuf) {
     let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    ui.set_text(tab.status, &format!("Importing {name}..."));
+    ui.set_text(tab.status, &format!("Importing {name}"));
     let saves = tab.saves.clone();
     let tab = tab.clone();
     widgets::background(
@@ -198,7 +198,7 @@ pub fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     let items = {
         let (a, b) = (tab.clone(), tab.clone());
         vec![
-            MenuItem::new("From a world folder...").action(move |ui| {
+            MenuItem::new("From a world folder").action(move |ui| {
                 let tab = a.clone();
                 let chooser = FileChooser::new("Choose the world folder (the one with level.dat inside)");
                 ui.show_directory_dialog(chooser, move |ui, picked| {
@@ -207,7 +207,7 @@ pub fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
                     }
                 });
             }),
-            MenuItem::new("From a .zip file...").action(move |ui| {
+            MenuItem::new("From a .zip file").action(move |ui| {
                 let tab = b.clone();
                 let chooser = FileChooser::new("Choose a world .zip").filter("World zip", &["*.zip"]);
                 ui.show_open_dialog(chooser, move |ui, picked| {

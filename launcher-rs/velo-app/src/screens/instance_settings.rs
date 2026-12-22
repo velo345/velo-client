@@ -1,17 +1,16 @@
-//! A profile's settings, one panel over the launcher: the profile itself (and its versions), the game (graphics, the
-//! mods Velo adds, sandbox), and memory and Java. Switches save at once; what is dragged or typed is saved when the panel closes.
+//! A profile's settings, a panel under the gear: the profile itself (and its versions, graphics), the game (the mods
+//! Velo adds, sandbox), and memory and Java. Switches save at once; what is dragged or typed is saved when the panel closes.
 
 use crate::screens::instance::chips;
+use crate::screens::parts::{self, Kind as Button};
 use crate::{data, profiles, widgets};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use velo_core::instance::{store, Instance};
 use velo_core::{memory, mods};
 use velo_ui::prelude::*;
 
-const WIDTH: f64 = 940.0;
-const HEIGHT: f64 = 650.0;
-const SIDEBAR: f64 = 236.0;
+const WIDTH: f64 = 392.0;
 
 fn total_system_memory_mb() -> i64 {
     let total = memory::machine().total_mb;
@@ -26,50 +25,69 @@ fn gb(mb: f64) -> String {
     format!("{:.1} GB", mb / 1024.0)
 }
 
-/// A line of the window: an icon, what it is with a hint under it, and its controls.
-fn line(ui: &mut Ui, page: NodeId, icon: &str, label: &str, hint: &str, controls: &[NodeId]) -> NodeId {
-    let glyph = icons::icon(ui, icon, 17.0, Rgba::web("#D9D6DC"));
-    let tile = ui.stack(&[glyph]);
-    ui.add_class(tile, "ps-icon");
-    ui.set_max_height(tile, USE_PREF_SIZE);
-    let name = widgets::label(ui, label, &["ps-label"]);
-    let hint = widgets::label(ui, hint, &["ps-hint"]);
-    ui.set_wrap_text(hint, true);
-    let text = ui.vbox(2.0, &[name, hint]);
-    ui.set_min_width(text, 0.0);
-    ui.set_hgrow(text, Priority::Always);
-    let row = ui.hbox(14.0, &[tile, text]);
-    for control in controls {
-        ui.add(row, *control);
-    }
+/// What a row does when it is clicked, or Enter / Space is pressed on it.
+fn on_press(ui: &mut Ui, row: NodeId, action: Rc<dyn Fn(&mut Ui)>) {
+    ui.set_focus_traversable(row, true);
+    ui.set_cursor(row, Cursor::Hand);
+    let act = action.clone();
+    ui.on_mouse_clicked(row, move |ui, _| act(ui));
+    ui.on_key_pressed(row, move |ui, e| {
+        if matches!(e.key, KeyCode::Space | KeyCode::Enter) {
+            e.consume();
+            action(ui);
+        }
+    });
+}
+
+/// A row that leads somewhere: its name, the value now and a chevron.
+fn chevron_row(ui: &mut Ui, page: NodeId, label: &str, value: &str) -> NodeId {
+    let name = widgets::label(ui, label, &["st-name"]);
+    ui.set_min_width(name, USE_PREF_SIZE);
+    let value = widgets::label(ui, value, &["st-value"]);
+    ui.set_min_width(value, 0.0);
+    ui.set_hgrow(value, Priority::Always);
+    ui.set_max_width(value, MAX);
+    ui.set_alignment(value, Pos::CenterRight);
+    let chevron = icons::icon_width(ui, "chevron-right", 15.0, Rgba::web("#77707a"), 2.2);
+    let row = ui.hbox(12.0, &[name, value, chevron]);
     ui.set_alignment(row, Pos::CenterLeft);
-    ui.add_class(row, "ps-row");
+    ui.add_class(row, "st-row");
     ui.add(page, row);
     row
 }
 
-/// A line that is itself the button: its value and a chevron on the right.
-fn open_line(ui: &mut Ui, page: NodeId, icon: &str, label: &str, value: &str) -> NodeId {
-    let chevron = icons::icon_width(ui, "chevron-right", 15.0, Rgba::web("#8F8B93"), 2.4);
-    let row = line(ui, page, icon, label, value, &[chevron]);
-    ui.add_class(row, "ps-row-open");
+/// A plain action of the profile.
+fn action_row(ui: &mut Ui, page: NodeId, icon: &str, label: &str, action: Rc<dyn Fn(&mut Ui)>) -> NodeId {
+    let glyph = icons::icon(ui, icon, 16.0, Rgba::web(if icon == "trash" { "#ff6b70" } else { "#a59ea3" }));
+    let name = widgets::label(ui, label, &["st-name"]);
+    let row = ui.hbox(12.0, &[glyph, name]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "st-row");
+    if icon == "trash" {
+        ui.add_class(row, "st-danger");
+    }
+    on_press(ui, row, action);
+    ui.add(page, row);
     row
 }
 
-/// One of the actions on the profile's files: a square tile, icon over its name.
-fn action_tile(ui: &mut Ui, icon: &str, label: &str) -> NodeId {
-    let glyph = icons::icon(ui, icon, 20.0, Rgba::web("#E4E4E8"));
-    let tile = ui.button(label);
-    ui.set_classes(tile, &["button", "ps-tile", "no-motion"]);
-    ui.set_graphic(tile, Some(glyph));
-    ui.set_content_display(tile, ContentDisplay::Top);
-    ui.set_graphic_text_gap(tile, 9.0);
-    // all the same size: none starts wider because its name is longer
-    ui.set_min_width(tile, 0.0);
-    ui.set_pref_width(tile, 1.0);
-    ui.set_max_width(tile, MAX);
-    ui.set_hgrow(tile, Priority::Always);
-    tile
+/// A row with its control at the end: the name and a line about it.
+fn control_row(ui: &mut Ui, page: NodeId, label: &str, hint: &str, control: NodeId) -> NodeId {
+    let name = widgets::label(ui, label, &["st-name"]);
+    let text = ui.vbox(2.0, &[name]);
+    if !hint.is_empty() {
+        let hint = widgets::label(ui, hint, &["st-hint"]);
+        ui.set_wrap_text(hint, true);
+        ui.add(text, hint);
+    }
+    ui.set_alignment(text, Pos::CenterLeft);
+    ui.set_min_width(text, 0.0);
+    ui.set_hgrow(text, Priority::Always);
+    let row = ui.hbox(14.0, &[text, control]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "st-line");
+    ui.add(page, row);
+    row
 }
 
 fn tip(ui: &mut Ui, node: NodeId, text: &str) {
@@ -110,45 +128,60 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     let initial_min = instance.ram_min_mb.map_or(initial_max, i64::from);
 
     let memory_page = ui.vbox(4.0, &[]);
-    let automatic = ui.check_box("");
-    ui.set_selected(automatic, initially_auto);
-    let automatic_row = line(ui, memory_page, "zap", "Automatic memory", &format!("Right now: {}", auto_plan.summary()), &[automatic]);
+    // what a switch does once everything exists
+    let on_switch: Rc<RefCell<Option<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
+    let switch = |ui: &mut Ui, on: bool| {
+        let on_switch = on_switch.clone();
+        let node = parts::toggle(ui, on, move |ui, _| {
+            let act = on_switch.borrow().clone();
+            if let Some(act) = act {
+                act(ui);
+            }
+        });
+        ui.set_max_size(node, USE_PREF_SIZE, USE_PREF_SIZE);
+        node
+    };
+    let automatic = switch(ui, initially_auto);
+    let automatic_row = control_row(ui, memory_page, "Automatic memory", &format!("Right now: {}", auto_plan.summary()), automatic);
     tip(ui, automatic_row, &auto_plan.reasons.join(" - "));
 
-    let slider = |ui: &mut Ui, low: f64, value: i64| {
+    let slider = |ui: &mut Ui, label: &str, hint: &str, low: f64, value: i64| {
         let slider = ui.slider(low, system as f64, value as f64);
-        ui.set_pref_width(slider, 240.0);
-        let readout = widgets::label(ui, &gb(value as f64), &["settings-value"]);
-        ui.set_min_width(readout, 60.0);
-        ui.set_alignment(readout, Pos::CenterRight);
+        ui.set_max_width(slider, MAX);
+        let name = widgets::label(ui, label, &["st-name"]);
+        let push = widgets::hspacer(ui);
+        let readout = widgets::label(ui, &gb(value as f64), &["st-value"]);
+        ui.set_min_width(readout, USE_PREF_SIZE);
+        let head = ui.hbox(8.0, &[name, push, readout]);
+        let hint = widgets::label(ui, hint, &["st-hint"]);
+        let block = ui.vbox(4.0, &[head, slider, hint]);
+        ui.add_class(block, "st-line");
+        ui.add(memory_page, block);
         let changed = changed.clone();
         ui.listen(slider, Prop::Value, move |ui, s| {
             let v = ui.slider_value(s).round();
             ui.set_text(readout, &gb(v));
             changed();
         });
-        (slider, readout)
+        (slider, block)
     };
-    let (max_slider, max_readout) = slider(ui, 1024.0, initial_max);
-    let max_row = line(ui, memory_page, "chevron-up", "Maximum", &format!("This PC has {}", gb(system as f64)), &[max_slider, max_readout]);
-    let (min_slider, min_readout) = slider(ui, 512.0, initial_min);
-    let min_row = line(ui, memory_page, "chevron-down", "Minimum", "Reserved at the start", &[min_slider, min_readout]);
+    let (max_slider, max_row) = slider(ui, "Maximum", &format!("This PC has {}", gb(system as f64)), 1024.0, initial_max);
+    let (min_slider, min_row) = slider(ui, "Minimum", "Reserved at the start", 512.0, initial_min);
     let sync = move |ui: &mut Ui| {
-        let on = ui.is_selected(automatic);
-        ui.set_disable(min_row, on);
-        ui.set_disable(max_row, on);
+        let on = parts::is_on(ui, automatic);
+        ui.set_shown(min_row, !on);
+        ui.set_shown(max_row, !on);
     };
     sync(ui);
 
     // Rust only (owner 2026-12-01): a higher heap floor where the PC has room; the decision as Play would make it now
-    let reserve = ui.check_box("");
-    ui.set_selected(reserve, instance.reserve_memory() != Some(false));
+    let reserve = switch(ui, instance.reserve_memory() != Some(false));
     let pc = memory::machine();
     // an Automatic profile plans the same as `auto_plan`: no second walk of its folders on the UI thread
     let mut now = if initially_auto { auto_plan.clone() } else { memory::plan(&app.env, Some(&instance), &settings, pc) };
     let others = velo_system::running::running().iter().filter(|r| r.is_alive()).count();
     memory::reserve_up_front(&mut now, pc, memory::native_overhead_mb(&app.env, Some(&instance)), &instance.with_reserve_memory(None), &[], others);
-    let reserve_row = line(ui, memory_page, "sparkles", "Reserve memory up front", "Fewer short stutters on PCs with 12 GB or more", &[reserve]);
+    let reserve_row = control_row(ui, memory_page, "Reserve memory up front", "Fewer short stutters on PCs with 12 GB or more", reserve);
     tip(
         ui,
         reserve_row,
@@ -160,9 +193,8 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             now.reserve.describe()
         ),
     );
-    let low = ui.check_box("");
-    ui.set_selected(low, instance.low_memory());
-    let low_row = line(ui, memory_page, "layers", "Low memory mode", "About 0.6 GB less RAM, but more short stutters", &[low]);
+    let low = switch(ui, instance.low_memory());
+    let low_row = control_row(ui, memory_page, "Low memory mode", "About 0.6 GB less RAM, but more short stutters", low);
     tip(
         ui,
         low_row,
@@ -173,8 +205,12 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     ui.set_disable(reserve_row, instance.low_memory());
     let extra = ui.text_field(instance.extra_jvm_args.as_deref().unwrap_or(""));
     ui.set_prompt_text(extra, "e.g. -XX:+UseG1GC");
-    ui.set_pref_width(extra, 260.0);
-    line(ui, memory_page, "terminal", "Java arguments", "Added to the start command", &[extra]);
+    ui.add_class(extra, "v-field");
+    let args_name = widgets::label(ui, "Java arguments", &["st-name"]);
+    let args_hint = widgets::label(ui, "Added to the start command", &["st-hint"]);
+    let args = ui.vbox(4.0, &[args_name, extra, args_hint]);
+    ui.add_class(args, "st-line");
+    ui.add(memory_page, args);
     {
         let changed = changed.clone();
         ui.listen(extra, Prop::Text, move |_, _| changed());
@@ -182,10 +218,8 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
 
     // ---- mods Velo adds (shown in the Game section) ----
     let state = mods::read_state(&app.env, data::id_of(&instance));
-    let perf = ui.check_box("");
-    ui.set_selected(perf, state.enabled);
-    let horizons = ui.check_box("");
-    ui.set_selected(horizons, state.distant_horizons);
+    let perf = switch(ui, state.enabled);
+    let horizons = switch(ui, state.distant_horizons);
 
     // ---- saving ----
     let commit: Rc<dyn Fn(&mut Ui)> = {
@@ -195,7 +229,7 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
                 return;
             }
             let env = crate::app::app().env.clone();
-            let (perf_on, dh_on) = (ui.is_selected(perf), ui.is_selected(horizons));
+            let (perf_on, dh_on) = (parts::is_on(ui, perf), parts::is_on(ui, horizons));
             let mut state = mods::read_state(&env, data::id_of(&instance));
             if state.enabled != perf_on || state.distant_horizons != dh_on {
                 state.enabled = perf_on;
@@ -204,12 +238,12 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             }
             let extra = ui.get_text(extra).trim().to_string();
             let extra = (!extra.is_empty()).then_some(extra);
-            let reserve_choice = (!ui.is_selected(reserve)).then_some(false);
-            let low_on = ui.is_selected(low);
+            let reserve_choice = (!parts::is_on(ui, reserve)).then_some(false);
+            let low_on = parts::is_on(ui, low);
             // the saved profile, not the panel's older copy: the sandbox switch stays as it is
             let instance = store::load_all(&env).into_iter().find(|i| i.id == instance.id).unwrap_or_else(|| instance.clone());
             let instance = instance.with_reserve_memory(reserve_choice).with_low_memory(low_on);
-            let updated = if ui.is_selected(automatic) {
+            let updated = if parts::is_on(ui, automatic) {
                 instance.with_settings(None, None, extra)
             } else {
                 let mut min = ui.slider_value(min_slider).round() as i32;
@@ -227,19 +261,19 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             crate::app::app().refresh_launch_bar(ui);
         })
     };
-    for switch in [automatic, reserve, low, perf, horizons] {
+    {
         let (commit, changed) = (commit.clone(), changed.clone());
-        ui.on_action(switch, move |ui, _| {
+        *on_switch.borrow_mut() = Some(Rc::new(move |ui| {
             sync(ui);
-            ui.set_disable(reserve_row, ui.is_selected(low));
+            ui.set_disable(reserve_row, parts::is_on(ui, low));
             changed();
             commit(ui);
-        });
+        }));
     }
 
     // ---- the frame ----
     let backdrop = ui.stack(&[]);
-    ui.add_class(backdrop, "modal-backdrop");
+    ui.add_class(backdrop, "st-backdrop");
     let closing = Rc::new(Cell::new(false));
     // the window itself, once it is built
     let window: Rc<Cell<Option<NodeId>>> = Rc::default();
@@ -258,12 +292,9 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
             // while it leaves, clicks already go to what is behind it
             ui.set_mouse_transparent(backdrop, true);
             if let Some(panel) = window.get() {
-                let shrink = ui.scale_transition(150.0, panel, (None, None), (Some(0.965), Some(0.965)));
-                ui.set_interpolator(shrink, Interpolator::EaseIn);
-                let sink = ui.translate(150.0, panel, (None, None), (None, Some(10.0)));
-                ui.set_interpolator(sink, Interpolator::EaseIn);
-                ui.play(shrink);
-                ui.play(sink);
+                let lift = ui.translate(150.0, panel, (None, None), (None, Some(-8.0)));
+                ui.set_interpolator(lift, Interpolator::EaseIn);
+                ui.play(lift);
             }
             let fade = ui.fade(150.0, backdrop, None, Some(0.0));
             ui.set_on_finished(fade, move |ui| {
@@ -286,182 +317,193 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
         Rc::new(move |ui| f(ui, instance.clone()))
     };
 
-    // ---- the profile ----
-    let general = ui.vbox(4.0, &[]);
-    let edit = open_line(ui, general, "edit", "Name and icon", data::name_of(&instance));
-    let go = leave(with(crate::screens::instance_edit::edit));
-    ui.on_mouse_clicked(edit, move |ui, _| go(ui));
-    let version = open_line(ui, general, "layers", "Minecraft version", data::version_of(&instance));
-    let go = {
-        let instance = instance.clone();
-        leave(Rc::new(move |ui| crate::screens::version_migration::show(ui, host, &instance, version_changed.clone())))
-    };
-    ui.on_mouse_clicked(version, move |ui, _| go(ui));
-    let loader = chips::loader_chip(ui, &instance);
-    ui.set_max_height(loader, USE_PREF_SIZE);
-    line(ui, general, "package", "Fabric Loader", "The loader and Fabric API this profile uses", &[loader]);
-    let doctor = open_line(ui, general, "pulse", "Doctor", "Check this profile and fix problems");
-    let go = {
-        let instance = instance.clone();
-        leave(Rc::new(move |ui| crate::screens::instance::show_doctor(ui, &instance)))
-    };
-    ui.on_mouse_clicked(doctor, move |ui, _| go(ui));
-
-    let folder = action_tile(ui, "folder", "Open folder");
-    let logs = action_tile(ui, "terminal", "Logs");
-    for (node, of_logs) in [(folder, false), (logs, true)] {
-        let id = data::id_of(&instance).to_string();
-        ui.on_action(node, move |ui, _| {
-            let env = crate::app::app().env.clone();
-            let dir = if of_logs { velo_core::instance::paths::logs_dir(&env, &id) } else { velo_core::instance::paths::game_dir(&env, &id) };
-            open_folder(ui, &dir);
-        });
-    }
-    let code = action_tile(ui, "share", "Share code");
-    let zip = action_tile(ui, "download", "Export .zip");
-    let duplicate = action_tile(ui, "copy", "Duplicate");
-    for (node, then) in [(code, with(crate::screens::profile_code::show_share)), (zip, with(profiles::export)), (duplicate, with(profiles::duplicate))] {
-        let go = leave(then);
-        ui.on_action(node, move |ui, _| go(ui));
-    }
-    let overline = widgets::label(ui, "FILES AND SHARING", &["t-overline"]);
-    ui.set_padding(overline, (18.0, 0.0, 6.0, 12.0));
-    let tiles = ui.hbox(10.0, &[folder, logs, code, zip, duplicate]);
-    ui.set_padding(tiles, (0.0, 12.0, 0.0, 12.0));
-    ui.add_all(general, &[overline, tiles]);
-
-    // ---- graphics ----
-    let graphics = ui.vbox(4.0, &[]);
-    let api = match chips::graphics_toggle(ui, &instance) {
-        Some(toggle) => toggle,
-        None => widgets::label(ui, "OpenGL", &["settings-value"]),
-    };
-    // pills keep their own height: the row would stretch them
-    ui.set_max_height(api, USE_PREF_SIZE);
-    line(ui, graphics, "cpu", "Graphics API", "Vulkan is faster on most PCs. OpenGL for Iris shaders and older mods.", &[api]);
-    line(ui, graphics, "zap", "Performance mods", "Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, Wavey Capes", &[perf]);
-    line(ui, graphics, "eye", "Distant Horizons", "Terrain far past your render distance. Uses more RAM and CPU.", &[horizons]);
-    let sandbox = chips::sandbox_toggle(ui, &instance);
-    ui.set_max_height(sandbox, USE_PREF_SIZE);
-    line(ui, graphics, "shield", "Sandbox", "Try unknown mods safely: the game can only change this profile's folder.", &[sandbox]);
-
-    // ---- one flat window: the sections in a sidebar, the open one's rows beside it ----
-    let sections = [("General", "sliders", general), ("Game", "cpu", graphics), ("Memory & Java", "zap", memory_page)];
-    let icon = widgets::instance_icon(ui, &instance, 42.0);
-    let name = widgets::label(ui, data::name_of(&instance), &["ps-name"]);
-    let sub = widgets::label(ui, &format!("Fabric \u{b7} {}", data::version_of(&instance)), &["ps-hint"]);
-    let titles = ui.vbox(1.0, &[name, sub]);
-    ui.set_min_width(titles, 0.0);
-    let profile = ui.hbox(11.0, &[icon, titles]);
-    ui.set_alignment(profile, Pos::CenterLeft);
-    ui.set_padding(profile, (0.0, 0.0, 20.0, 8.0));
-    let sidebar = ui.vbox(3.0, &[profile]);
-    ui.set_min_width(sidebar, SIDEBAR);
-    ui.set_pref_width(sidebar, SIDEBAR);
-    ui.set_max_width(sidebar, SIDEBAR);
-    ui.set_padding(sidebar, (22.0, 14.0, 22.0, 14.0));
-    ui.add_class(sidebar, "ps-sidebar");
-
-    let heading = widgets::label(ui, sections[0].0, &["t-title-sm"]);
-    ui.set_padding(heading, (0.0, 0.0, 0.0, 12.0));
+    let id = data::id_of(&instance).to_string();
+    let title = widgets::label(ui, "Profile settings", &["st-title"]);
     let push = widgets::hspacer(ui);
-    let glyph = icons::icon_width(ui, "close", 14.0, Rgba::web("#E4E4E8"), 2.4);
-    let done = ui.button("");
-    ui.set_graphic(done, Some(glyph));
-    ui.add_classes(done, &["icon-button", "icon-button-flat"]);
-    {
+    let done = parts::icon_button(ui, "close", "Close", {
         let close = close.clone();
-        ui.on_action(done, move |ui, _| close(ui));
-    }
-    let head = ui.hbox(12.0, &[heading, push, done]);
+        move |ui, _| close(ui)
+    });
+    let head = ui.hbox(8.0, &[title, push, done]);
     ui.set_alignment(head, Pos::CenterLeft);
-
+    let panel = ui.vbox(12.0, &[]);
+    ui.add_class(panel, "st-panel");
+    ui.set_min_width(panel, WIDTH);
+    ui.set_pref_width(panel, WIDTH);
+    ui.set_max_width(panel, WIDTH);
+    ui.set_max_height(panel, USE_PREF_SIZE);
     let body = ui.stack(&[]);
-    let nav = |ui: &mut Ui, label: &str, icon: &str, color: &str| {
-        let glyph = icons::icon(ui, icon, 17.0, Rgba::web(color));
-        let item = ui.button(label);
-        ui.set_classes(item, &["button", "ps-nav", "no-motion"]);
-        ui.set_graphic(item, Some(glyph));
-        ui.set_graphic_text_gap(item, 12.0);
-        ui.set_max_width(item, MAX);
-        item
-    };
-    let tabs: Vec<NodeId> = sections
-        .iter()
-        .map(|(name, icon, _)| {
-            let tab = nav(ui, name, icon, "#B9B5BD");
-            ui.add(sidebar, tab);
-            tab
-        })
-        .collect();
-    // deleting is apart from everything else, at the foot of the sidebar
-    let push_down = widgets::vspacer(ui);
-    let delete = nav(ui, "Delete profile", "trash", "#FF6B70");
-    ui.add_class(delete, "ps-nav-danger");
-    let go = leave(with(profiles::confirm_delete));
-    ui.on_action(delete, move |ui, _| go(ui));
-    ui.add_all(sidebar, &[push_down, delete]);
-    let tabs = Rc::new(tabs);
-    let pages: Vec<NodeId> = sections.iter().map(|(_, _, page)| *page).collect();
-    for (i, page) in pages.iter().enumerate() {
-        ui.add(body, *page);
-        ui.set_child_alignment(*page, Pos::TopLeft);
-        ui.set_max_height(*page, USE_PREF_SIZE);
-        ui.set_shown(*page, i == 0);
-    }
-    ui.add_class(tabs[0], "ps-nav-on");
     let scroll = ui.scroll_pane(Some(body));
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
-    for (i, tab) in tabs.iter().enumerate() {
-        let (tabs, pages, title) = (tabs.clone(), pages.clone(), sections[i].0);
-        ui.on_action(*tab, move |ui, _| {
-            for (j, (tab, page)) in tabs.iter().zip(&pages).enumerate() {
-                ui.toggle_class(*tab, "ps-nav-on", i == j);
-                ui.set_shown(*page, i == j);
+
+    // ---- the profile ----
+    let general = ui.vbox(2.0, &[]);
+    let edit = chevron_row(ui, general, "Name and icon", data::name_of(&instance));
+    let go = leave(with(crate::screens::instance_edit::edit));
+    on_press(ui, edit, go);
+    let version_row = chevron_row(ui, general, "Minecraft", data::version_of(&instance));
+    let loader_now = velo_core::version::GameVersion::by_id(data::version_of(&instance))
+        .map(|v| velo_core::meta::loader_for_instance(&app.env, &id, &v))
+        .unwrap_or_default();
+    let loader_row = chevron_row(ui, general, "Fabric Loader", &loader_now);
+    let api = match chips::graphics_toggle(ui, &instance) {
+        Some(toggle) => toggle,
+        None => widgets::label(ui, "OpenGL", &["st-value"]),
+    };
+    // pills keep their own height: the row would stretch them
+    ui.set_max_height(api, USE_PREF_SIZE);
+    let graphics_row = control_row(ui, general, "Graphics", "", api);
+    tip(ui, graphics_row, "Vulkan is faster on most PCs. OpenGL for Iris shaders and older mods.");
+    let rule = widgets::region(ui, &["st-rule"]);
+    ui.add(general, rule);
+    action_row(ui, general, "copy", "Duplicate", leave(with(profiles::duplicate)));
+    action_row(ui, general, "share", "Share code", leave(with(crate::screens::profile_code::show_share)));
+    action_row(ui, general, "download", "Export .zip", leave(with(profiles::export)));
+    for (icon, label, of_logs) in [("folder", "Open folder", false), ("terminal", "Logs", true)] {
+        let id = id.clone();
+        action_row(ui, general, icon, label, Rc::new(move |ui| {
+            let env = crate::app::app().env.clone();
+            let dir = if of_logs { velo_core::instance::paths::logs_dir(&env, &id) } else { velo_core::instance::paths::game_dir(&env, &id) };
+            open_folder(ui, &dir);
+        }));
+    }
+    let doctor = {
+        let instance = instance.clone();
+        leave(Rc::new(move |ui| crate::screens::instance::show_doctor(ui, &instance)))
+    };
+    action_row(ui, general, "pulse", "Doctor", doctor);
+    action_row(ui, general, "trash", "Delete profile", leave(with(profiles::confirm_delete)));
+
+    // ---- the game ----
+    let game = ui.vbox(2.0, &[]);
+    control_row(ui, game, "Performance mods", "Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, Wavey Capes", perf);
+    control_row(ui, game, "Distant Horizons", "Terrain far past your render distance. Uses more RAM and CPU.", horizons);
+    let sandbox = chips::sandbox_toggle(ui, &instance);
+    control_row(ui, game, "Sandbox", "Try unknown mods safely: the game can only change this profile's folder.", sandbox);
+
+    // ---- tabs, and the lists a chevron row opens in their place ----
+    let pages = [general, game, memory_page];
+    for (i, page) in pages.into_iter().enumerate() {
+        ui.add(body, page);
+        ui.set_child_alignment(page, Pos::TopLeft);
+        ui.set_max_height(page, USE_PREF_SIZE);
+        ui.set_shown(page, i == 0);
+    }
+    let tabs = parts::segmented(ui, &[("0", "General"), ("1", "Game"), ("2", "Memory & Java")], "0", move |ui, picked| {
+        for (i, page) in pages.into_iter().enumerate() {
+            ui.set_shown(page, picked == i.to_string());
+        }
+        ui.set_vvalue(scroll, 0.0);
+    });
+    ui.add_all(panel, &[head, tabs, scroll]);
+    // a list in place of the tabs, with a caret back to them
+    let sub: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let back: Rc<dyn Fn(&mut Ui)> = {
+        let sub = sub.clone();
+        Rc::new(move |ui| {
+            if let Some(page) = sub.take() {
+                ui.remove(panel, page);
+                ui.dispose(page);
+                ui.set_shown(tabs, true);
+                ui.set_shown(scroll, true);
             }
-            ui.set_text(heading, title);
-            ui.set_vvalue(scroll, 0.0);
-            if !crate::app::app().tour {
-                crate::shell::motion::popover(ui, pages[i]);
+        })
+    };
+    let open_list: Rc<dyn Fn(&mut Ui, &str, NodeId)> = {
+        let (sub, back) = (sub.clone(), back.clone());
+        Rc::new(move |ui, title, content| {
+            let caret = parts::button_icon(ui, "chevron-left", title, Button::Ghost, {
+                let back = back.clone();
+                move |ui| back(ui)
+            });
+            let list = ui.scroll_pane(Some(content));
+            ui.set_fit_to_width(list, true);
+            ui.set_hbar_policy(list, ScrollPolicy::Never);
+            ui.add_class(list, "scroll-pane");
+            ui.set_pref_height(list, 380.0);
+            ui.set_vgrow(list, Priority::Always);
+            let page = ui.vbox(8.0, &[caret, list]);
+            ui.set_shown(tabs, false);
+            ui.set_shown(scroll, false);
+            ui.add(panel, page);
+            sub.set(Some(page));
+        })
+    };
+    {
+        let (instance, open_list, close) = (instance.clone(), open_list.clone(), close.clone());
+        on_press(ui, version_row, Rc::new(move |ui| {
+            let list = ui.vbox(2.0, &[]);
+            let note = widgets::label(ui, "Your mods move to the new version. You see what works before anything changes.", &["st-hint"]);
+            ui.set_wrap_text(note, true);
+            ui.add(list, note);
+            let now = data::version_of(&instance).to_string();
+            for v in velo_core::version::ALL.iter().rev() {
+                let target = v.id;
+                let row = chevron_row(ui, list, target, if target == now { "Now" } else { "" });
+                if target == now {
+                    ui.set_disable(row, true);
+                    continue;
+                }
+                let (instance, close, done) = (instance.clone(), close.clone(), version_changed.clone());
+                on_press(ui, row, Rc::new(move |ui| {
+                    close(ui);
+                    crate::screens::version_migration::show_with(ui, host, &instance, done.clone(), Some(target.to_string()));
+                }));
             }
-        });
+            open_list(ui, "Minecraft", list);
+        }));
+    }
+    {
+        let (instance, open_list, back) = (instance.clone(), open_list.clone(), back.clone());
+        let value = ui.children(loader_row).get(1).copied();
+        let id = id.clone();
+        on_press(ui, loader_row, Rc::new(move |ui| {
+            let after: Rc<dyn Fn(&mut Ui)> = {
+                let (back, instance, id) = (back.clone(), instance.clone(), id.clone());
+                Rc::new(move |ui| {
+                    back(ui);
+                    let (instance, id) = (instance.clone(), id.clone());
+                    // the pick is saved right after the list closes
+                    ui.run_later(move |ui| {
+                        let env = crate::app::app().env.clone();
+                        if let (Some(value), Ok(v)) = (value, velo_core::version::GameVersion::by_id(data::version_of(&instance))) {
+                            ui.set_text(value, &velo_core::meta::loader_for_instance(&env, &id, &v));
+                        }
+                    });
+                })
+            };
+            if let Some(list) = chips::loader_list(ui, &instance, panel, after) {
+                open_list(ui, "Fabric Loader", list);
+            }
+        }));
     }
 
-    let main = ui.vbox(14.0, &[head, scroll]);
-    ui.set_padding(main, (18.0, 18.0, 18.0, 18.0));
-    ui.set_hgrow(main, Priority::Always);
-    ui.set_min_width(main, 0.0);
-    let panel = ui.hbox(0.0, &[sidebar, main]);
-    ui.set_style(
-        panel,
-        "-fx-background-color: #151317; -fx-background-radius: 18; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 18; \
-         -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 36, 0.2, 0, 10);",
-    );
-    // never larger than the window, so the close button stays reachable. The listeners go with the backdrop.
+    // never taller than the window, so every row stays reachable. The listeners go with the backdrop.
     let fit = move |ui: &mut Ui, area: NodeId| {
-        let (w, h) = (ui.width(area), ui.height(area));
-        if w > 0.0 && h > 0.0 && ui.exists(panel) {
-            let (w, h) = ((w - 60.0).min(WIDTH), (h - 60.0).min(HEIGHT));
-            ui.set_pref_width(panel, w);
-            ui.set_max_width(panel, w);
-            ui.set_pref_height(panel, h);
-            ui.set_max_height(panel, h);
+        let h = ui.height(area);
+        if h > 0.0 && ui.exists(panel) {
+            ui.set_max_height(scroll, (h - 250.0).max(200.0));
         }
     };
-    ui.listen(backdrop, Prop::Width, fit);
     ui.listen(backdrop, Prop::Height, fit);
     fit(ui, host);
     window.set(Some(panel));
     ui.add(backdrop, panel);
-    ui.set_child_alignment(panel, Pos::Center);
+    // under the gear, at the top right
+    ui.set_child_alignment(panel, Pos::TopRight);
+    ui.set_margin(panel, (78.0, 40.0, 0.0, 0.0));
     {
-        let close = close.clone();
+        let (close, back, sub) = (close.clone(), back.clone(), sub.clone());
         ui.add_event_filter(backdrop, EventType::KeyPressed, move |ui, e| {
             if e.key == KeyCode::Escape {
-                close(ui);
+                if sub.get().is_some() {
+                    back(ui);
+                } else {
+                    close(ui);
+                }
                 e.consume();
             }
         });
@@ -476,14 +518,11 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     if !app.tour {
         let ease = Interpolator::Spline(0.16, 1.0, 0.3, 1.0);
         ui.set_opacity(backdrop, 0.0);
-        let fade = ui.fade(220.0, backdrop, None, Some(1.0));
+        let fade = ui.fade(180.0, backdrop, None, Some(1.0));
         ui.play(fade);
-        let grow = ui.scale_transition(320.0, panel, (Some(0.94), Some(0.94)), (Some(1.0), Some(1.0)));
-        ui.set_interpolator(grow, ease.clone());
-        let rise = ui.translate(320.0, panel, (None, Some(18.0)), (None, Some(0.0)));
-        ui.set_interpolator(rise, ease);
-        ui.play(grow);
-        ui.play(rise);
+        let drop = ui.translate(260.0, panel, (None, Some(-10.0)), (None, Some(0.0)));
+        ui.set_interpolator(drop, ease);
+        ui.play(drop);
     }
 }
 

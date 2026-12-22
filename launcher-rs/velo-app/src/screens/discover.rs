@@ -139,7 +139,7 @@ fn public_card(ui: &mut Ui, w: &Value, joiner: &Rc<Joiner>) -> NodeId {
                 return;
             }
             ui.set_disable(join, true);
-            ui.set_text(join, "Asking...");
+            ui.set_text(join, "Asking");
             let (store, id) = (crate::app::app().net.store.clone(), id.clone());
             widgets::background(
                 ui,

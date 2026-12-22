@@ -205,6 +205,12 @@ pub fn instance_icon(ui: &mut Ui, instance: &Instance, size: f64) -> NodeId {
         }
     }
     let id = instance.icon.as_ref().filter(|_| kind == "BUILTIN").and_then(|i| i.value.clone()).unwrap_or_else(|| builtin_icons::DEFAULT.into());
+    // no icon of its own: the picture of its version
+    if builtin_icons::resolve(&id) == builtin_icons::DEFAULT {
+        if let Some(picture) = crate::screens::version_art::square(ui, data::version_of(instance), size) {
+            return picture;
+        }
+    }
     let accent = accent_color();
     let darker = Rgba { r: accent.r * 0.7, g: accent.g * 0.7, b: accent.b * 0.7, a: accent.a };
     builtin_icon(ui, &id, size, accent, darker)

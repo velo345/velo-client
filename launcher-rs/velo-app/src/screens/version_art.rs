@@ -1,5 +1,5 @@
-//! `ui/VersionArt`: the picture of each Minecraft version (the Blender dioramas bundled with the launcher, one per
-//! supported version, so the ray-traced fallback of `VoxelArt` is never needed) and the version tile.
+//! `ui/VersionArt`: the picture of each Minecraft version and the version tile. One scene per version from a throwaway
+//! world with that update's scenery, path traced offline.
 
 use crate::widgets;
 use std::cell::RefCell;
@@ -13,7 +13,7 @@ macro_rules! art {
     ($($v:literal),*) => {
         fn bytes(version: &str) -> Option<&'static [u8]> {
             match version {
-                $($v => Some(include_bytes!(concat!("../../../../launcher/src/main/resources/net/veloclient/launcher/images/versions/", $v, ".jpg"))),)*
+                $($v => Some(include_bytes!(concat!("../../assets/versions/", $v, ".jpg"))),)*
                 _ => None,
             }
         }
@@ -52,23 +52,16 @@ pub fn load(ui: &mut Ui, version: &str, ready: impl FnOnce(&mut Ui, Image) + 'st
     });
 }
 
-/// A version tile: the picture with rounded corners, the number (and "Newest") over its shaded bottom.
-pub fn tile(ui: &mut Ui, version: &str, newest: bool, width: f64) -> NodeId {
+/// The picture alone, with rounded corners, fading in once it is decoded.
+pub fn picture(ui: &mut Ui, version: &str, width: f64) -> NodeId {
     let height = (width * H / W).round();
     let view = ui.image_view(None);
     ui.set_fit_width(view, width);
     ui.set_fit_height(view, height);
     ui.set_smooth(view, true);
-    widgets::round_clip(ui, view, width, height, 20.0);
-    let placeholder = ui.region();
+    widgets::round_clip(ui, view, width, height, 16.0);
+    let placeholder = widgets::region(ui, &["nw-blank"]);
     ui.set_pref_size(placeholder, width, height);
-    ui.set_style(placeholder, "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 10;");
-    // a soft dark band at the bottom so the version number always reads
-    let shade = ui.region();
-    ui.set_pref_size(shade, width, height);
-    ui.set_max_size(shade, width, height);
-    ui.set_style(shade, "-fx-background-radius: 10; -fx-background-color: linear-gradient(to bottom, transparent 45%, rgba(0,0,0,0.62) 100%);");
-    ui.set_mouse_transparent(shade, true);
     ui.set_opacity(view, 0.0);
     load(ui, version, move |ui, image| {
         if !ui.exists(view) {
@@ -79,31 +72,58 @@ pub fn tile(ui: &mut Ui, version: &str, newest: bool, width: f64) -> NodeId {
         if crate::app::app().tour {
             ui.set_opacity(view, 1.0);
         } else {
-            let fade = ui.fade(260.0, view, None, Some(1.0));
+            let fade = ui.fade(220.0, view, None, Some(1.0));
             ui.play(fade);
         }
     });
-    let number = ui.label(version);
-    ui.set_style(number, "-fx-text-fill: white; -fx-font-size: 17px; -fx-font-weight: bold; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.75), 8, 0.3, 0, 1);");
-    let labels = ui.hbox(7.0, &[number]);
-    ui.set_alignment(labels, Pos::BottomLeft);
-    ui.set_padding(labels, (0.0, 0.0, 9.0, 12.0));
-    if newest {
-        let tag = widgets::label(ui, "Newest", &["version-tag-pill", "version-tag-newest"]);
-        ui.add(labels, tag);
-    }
-    ui.set_mouse_transparent(labels, true);
-    let pane = ui.stack(&[placeholder, view, shade, labels]);
+    let pane = ui.stack(&[placeholder, view]);
     ui.set_pref_size(pane, width, height);
     ui.set_max_size(pane, width, height);
     pane
 }
 
+/// The middle of the picture as a profile's square icon; `None` for a version without one.
+pub fn square(ui: &mut Ui, version: &str, size: f64) -> Option<NodeId> {
+    bytes(version)?;
+    let view = ui.image_view(None);
+    ui.set_fit_width(view, size);
+    ui.set_fit_height(view, size);
+    ui.set_smooth(view, true);
+    widgets::round_clip(ui, view, size, size, size * 0.44);
+    load(ui, version, move |ui, image| {
+        if ui.exists(view) {
+            ui.set_image(view, Some(image.clone()));
+            crop(ui, view, &image, 1.0);
+        }
+    });
+    let pane = ui.stack(&[view]);
+    ui.set_pref_size(pane, size, size);
+    ui.set_min_size(pane, size, size);
+    ui.set_max_size(pane, size, size);
+    Some(pane)
+}
+
+/// A version tile: the picture with the number (and "Newest") under it.
+pub fn tile(ui: &mut Ui, version: &str, newest: bool, width: f64) -> NodeId {
+    let art = picture(ui, version, width);
+    let number = widgets::label(ui, version, &["nw-number"]);
+    let labels = ui.hbox(8.0, &[number]);
+    ui.set_alignment(labels, Pos::CenterLeft);
+    ui.set_padding(labels, (0.0, 0.0, 2.0, 2.0));
+    if newest {
+        let tag = widgets::label(ui, "Newest", &["nw-note"]);
+        ui.add(labels, tag);
+    }
+    ui.vbox(6.0, &[art, labels])
+}
+
 /// A crop of the picture to `ratio` (width / height) around its middle (Java's viewport rectangles).
 pub fn crop(ui: &mut Ui, view: NodeId, image: &Image, ratio: f64) {
     ui.set_viewport(view, None);
-    let h = image.width() / ratio;
-    if h < image.height() {
-        ui.set_viewport(view, Some(Bounds::new(0.0, (image.height() - h) / 2.0, image.width(), h)));
+    let (w, h) = (image.width(), image.height());
+    if w / ratio < h {
+        ui.set_viewport(view, Some(Bounds::new(0.0, (h - w / ratio) / 2.0, w, w / ratio)));
+    } else if h * ratio < w {
+        ui.set_viewport(view, Some(Bounds::new((w - h * ratio) / 2.0, 0.0, h * ratio, h)));
     }
 }

@@ -2,9 +2,10 @@
 //! what players shared on Velo, and PhantomMarket's catalogue.
 
 use super::install::{self, InstallPlan, Refresh};
-use super::packs::{card_flow, format_count};
+use super::packs::{card_flow, format_count, grid_view, set_grid_view};
 use super::schem_preview;
 use crate::screens::kit;
+use crate::screens::parts::{self, Kind as Button};
 use crate::{data, widgets};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -72,6 +73,11 @@ fn files(instance: &Instance) -> Vec<(PathBuf, &'static str)> {
     found.into_iter().map(|(p, k, _)| (p, k)).collect()
 }
 
+/// How many the tab's "My schematics" lists.
+pub fn count(instance: &Instance) -> usize {
+    files(instance).len()
+}
+
 fn size_of(file: &Path) -> String {
     let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
     if bytes >= 1024 * 1024 {
@@ -81,18 +87,32 @@ fn size_of(file: &Path) -> String {
     }
 }
 
-/// A card: the picture, the name, one line under it, and its buttons. Returns the card and the picture's view.
+/// Empties the list and gives what the entries go into: columns of cards, or rows.
+fn entries(ui: &mut Ui, tab: &Tab) -> NodeId {
+    let holder = if grid_view() { card_flow(ui, tab.list, CARD_MIN) } else { ui.vbox(6.0, &[]) };
+    ui.rebuild(tab.list, &[holder]);
+    holder
+}
+
+/// A card or a row (the list view): the picture, the name, one line under it, and its buttons. Returns it and the
+/// picture's view.
 fn tile(ui: &mut Ui, title: &str, line: &str, actions: &[NodeId]) -> (NodeId, NodeId) {
+    let grid = grid_view();
     let picture = ui.image_view(None);
     ui.set_preserve_ratio(picture, true);
-    ui.set_fit_height(picture, PICTURE - 10.0);
-    ui.set_fit_width(picture, CARD_MIN - 30.0);
-    let glyph = icons::icon(ui, "cube", 34.0, Rgba::web("#5d5963"));
+    ui.set_fit_height(picture, if grid { PICTURE - 10.0 } else { 42.0 });
+    ui.set_fit_width(picture, if grid { CARD_MIN - 30.0 } else { 54.0 });
+    let glyph = icons::icon(ui, "cube", if grid { 34.0 } else { 20.0 }, Rgba::web("#5d5963"));
     let frame = ui.stack(&[glyph, picture]);
     ui.add_class(frame, "schem-picture");
-    ui.set_min_height(frame, PICTURE);
-    ui.set_pref_height(frame, PICTURE);
-    ui.set_max_height(frame, PICTURE);
+    let height = if grid { PICTURE } else { 48.0 };
+    ui.set_min_height(frame, height);
+    ui.set_pref_height(frame, height);
+    ui.set_max_height(frame, height);
+    if !grid {
+        ui.set_min_width(frame, 62.0);
+        ui.set_pref_width(frame, 62.0);
+    }
     let name = widgets::label(ui, title, &["mod-card-title"]);
     ui.set_min_width(name, 0.0);
     ui.set_text_overrun(name, Overrun::Ellipsis);
@@ -102,12 +122,20 @@ fn tile(ui: &mut Ui, title: &str, line: &str, actions: &[NodeId]) -> (NodeId, No
     let text = ui.vbox(2.0, &[name, under]);
     ui.set_min_width(text, 0.0);
     ui.set_hgrow(text, Priority::Always);
-    let foot = ui.hbox(6.0, &[text]);
+    ui.set_alignment(text, Pos::CenterLeft);
+    let foot = ui.hbox(if grid { 6.0 } else { 12.0 }, &[text]);
     ui.add_all(foot, actions);
     ui.set_alignment(foot, Pos::CenterLeft);
-    let card = ui.vbox(10.0, &[frame, foot]);
+    let card = if grid {
+        ui.vbox(10.0, &[frame, foot])
+    } else {
+        ui.set_hgrow(foot, Priority::Always);
+        let row = ui.hbox(12.0, &[frame, foot]);
+        ui.set_alignment(row, Pos::CenterLeft);
+        row
+    };
     ui.add_class(card, "mod-card");
-    ui.set_style(card, "-fx-padding: 10;");
+    ui.set_style(card, if grid { "-fx-padding: 10;" } else { "-fx-padding: 6 12 6 6;" });
     (card, picture)
 }
 
@@ -151,8 +179,7 @@ fn show_mine(ui: &mut Ui, tab: &Rc<Tab>) {
         );
         return;
     }
-    let flow = card_flow(ui, tab.list, CARD_MIN);
-    ui.rebuild(tab.list, &[flow]);
+    let flow = entries(ui, tab);
     for (file, kind) in shown {
         let title = file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let glyph = icons::icon(ui, "trash", 15.0, Rgba::web("#A9A9B3"));
@@ -306,8 +333,7 @@ fn show_community(ui: &mut Ui, tab: &Rc<Tab>) {
                 Err(_) => empty(ui, &tab, "Velo can't be reached right now."),
                 Ok(items) if items.is_empty() => empty(ui, &tab, "Nothing found."),
                 Ok(items) => {
-                    let flow = card_flow(ui, tab.list, CARD_MIN);
-                    ui.rebuild(tab.list, &[flow]);
+                    let flow = entries(ui, &tab);
                     for item in items {
                         let card = shared_card(ui, &tab, &base, item);
                         ui.add(flow, card);
@@ -382,14 +408,20 @@ fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
     };
     let picture = ui.image_view(None);
     ui.set_preserve_ratio(picture, true);
-    ui.set_fit_width(picture, 560.0);
+    ui.set_fit_width(picture, 520.0);
     ui.set_fit_height(picture, 340.0);
-    let frame = ui.stack(&[picture]);
+    ui.set_alignment(back, Pos::CenterLeft);
+    let stage = ui.stack(&[picture]);
+    ui.set_vgrow(stage, Priority::Always);
+    let frame = ui.vbox(4.0, &[back, stage]);
     ui.add_class(frame, "schem-picture");
-    ui.set_min_height(frame, 356.0);
+    ui.set_style(frame, "-fx-padding: 10;");
+    ui.set_min_height(frame, 420.0);
+    ui.set_min_width(frame, 0.0);
+    ui.set_hgrow(frame, Priority::Always);
     let title = widgets::label(ui, &item.title, &["md-title"]);
     ui.set_wrap_text(title, true);
-    let by = widgets::label(ui, &format!("by {}  \u{b7}  {} downloads  \u{b7}  {}", item.author, format_count(item.downloads), item.format), &["mod-stat"]);
+    let by = widgets::label(ui, &format!("by {}  \u{b7}  {} downloads", item.author, format_count(item.downloads)), &["mod-stat"]);
     let tags = ui.flow(6.0, 6.0, &[]);
     for tag in &item.tags {
         let chip = widgets::label(ui, tag, &["mod-tag"]);
@@ -397,7 +429,12 @@ fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
     }
     let about = widgets::label(ui, &item.description, &["md-text"]);
     ui.set_wrap_text(about, true);
-    let add = widgets::button(ui, "Add to this profile", &["primary-button"]);
+    let add = parts::button(ui, "Add to this profile", Button::White, |_| {});
+    let format_name = widgets::label(ui, "Format", &["st-hint"]);
+    let push = widgets::hspacer(ui);
+    let format_value = widgets::label(ui, if item.format.ends_with("litematic") { "Litematica" } else { "Velo" }, &["st-name"]);
+    let format_row = ui.hbox(8.0, &[format_name, push, format_value]);
+    ui.add_class(format_row, "st-line");
     let folder = folders(&tab.instance).into_iter().find(|(_, extension, _)| extension.ends_with(&item.format)).map(|f| f.0);
     {
         let (base, item) = (base.to_string(), item.clone());
@@ -426,8 +463,11 @@ fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
             );
         });
     }
-    let page = ui.vbox(12.0, &[back, frame, title, by, tags, about, add]);
-    ui.set_max_width(page, 760.0);
+    let info = ui.vbox(12.0, &[title, by, about, tags, add, format_row]);
+    ui.set_min_width(info, 280.0);
+    ui.set_pref_width(info, 280.0);
+    ui.set_max_width(info, 280.0);
+    let page = ui.hbox(22.0, &[frame, info]);
     ui.rebuild(tab.list, &[page]);
     let (base, id) = (base.to_string(), item.id.clone());
     widgets::background(
@@ -460,8 +500,7 @@ fn show_market(ui: &mut Ui, tab: &Rc<Tab>) {
                 Err(_) => empty(ui, &tab, "PhantomMarket can't be reached right now."),
                 Ok(hits) if hits.is_empty() => empty(ui, &tab, "Nothing found."),
                 Ok(hits) => {
-                    let flow = card_flow(ui, tab.list, CARD_MIN);
-                    ui.rebuild(tab.list, &[flow]);
+                    let flow = entries(ui, &tab);
                     for hit in &hits {
                         let card = market_card(ui, hit);
                         ui.add(flow, card);
@@ -543,12 +582,35 @@ pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {
         ui.set_on_finished(debounce, move |ui| show(ui, &tab));
         ui.listen(search, Prop::Text, move |ui, _| ui.play_from_start(debounce));
     }
+    let looks = [("list", "List", false), ("grid", "Grid", true)].map(|(icon, tip, grid)| {
+        let glyph = icons::icon(ui, icon, 16.0, Rgba::web("#E4E4E8"));
+        let button = ui.button("");
+        ui.set_graphic(button, Some(glyph));
+        ui.set_classes(button, &["button", "view-button", "no-motion"]);
+        ui.toggle_class(button, "view-on", grid_view() == grid);
+        widgets::tooltip(ui, button, tip);
+        button
+    });
+    for (i, button) in looks.into_iter().enumerate() {
+        let tab = tab.clone();
+        ui.on_action(button, move |ui, _| {
+            set_grid_view(i == 1);
+            for (j, other) in looks.into_iter().enumerate() {
+                ui.toggle_class(other, "view-on", i == j);
+            }
+            show(ui, &tab);
+        });
+    }
+    let look = ui.hbox(2.0, &looks);
+    ui.add_class(look, "view-switch");
+    ui.set_max_height(look, USE_PREF_SIZE);
+    ui.set_min_width(look, USE_PREF_SIZE);
     let segments = ui.hbox(2.0, &buttons);
     ui.add_class(segments, "view-switch");
     ui.set_max_height(segments, USE_PREF_SIZE);
     ui.set_min_width(segments, USE_PREF_SIZE);
     let push = widgets::hspacer(ui);
-    let toolbar = ui.hbox(8.0, &[segments, push, search, add, import]);
+    let toolbar = ui.hbox(8.0, &[segments, push, search, add, import, look]);
     ui.set_alignment(toolbar, Pos::CenterLeft);
     let scroll = ui.scroll_pane(Some(list));
     ui.set_fit_to_width(scroll, true);
