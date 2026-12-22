@@ -15,6 +15,7 @@ use velo_core::data::store_items::StoreItem;
 use velo_core::data::{auras, shields, wings};
 use velo_core::shared::fx_colors;
 use velo_ui::place::{Shot, HOME};
+use velo_ui::skin3d::IdleControl;
 use velo_ui::prelude::*;
 use velo_ui::wings3d::{Motion, Wings3D};
 use velo_ui::{aura_fx, skin3d};
@@ -108,6 +109,8 @@ struct State {
     turned: Option<(Kind, bool)>,
     kind: Option<Kind>,
     kill: Option<NodeId>,
+    /// the viewer on show
+    node: Option<NodeId>,
 }
 
 thread_local! {
@@ -398,6 +401,16 @@ pub fn hold_shield(ui: &mut Ui, viewer: NodeId, kind: &shields::ShieldType) {
     );
 }
 
+/// The pose of the figure on show and of its wings (the Locker's pose buttons).
+pub fn set_motion(ui: &mut Ui, motion: Motion) {
+    if let Some(figure) = with(|s| s.node).filter(|n| ui.exists(*n)).and_then(|n| IdleControl::of(ui, n)) {
+        figure.motion(motion);
+    }
+    if let Some(wings) = wings() {
+        wings.motion(motion);
+    }
+}
+
 /// Puts the viewer on the stage and into the place.
 fn put(ui: &mut Ui, holder: NodeId, tag: Option<NodeId>, node: NodeId, look: &Look) {
     if ui.parent(node) != Some(holder) {
@@ -410,11 +423,9 @@ fn put(ui: &mut Ui, holder: NodeId, tag: Option<NodeId>, node: NodeId, look: &Lo
         ui.add(holder, node);
     }
     cast::join(ui, node, 0, tag);
-    if let Some(motion) = look.motion {
-        if let Some(wings) = wings() {
-            wings.motion(motion);
-        }
-    }
+    with(|s| s.node = Some(node));
+    // no pose asked for (the Store): standing again, also a viewer kept from the Locker
+    set_motion(ui, look.motion.unwrap_or(Motion::Idle));
     if let Some(id) = &look.emote {
         emote_wheel::play(ui, node, id);
     }

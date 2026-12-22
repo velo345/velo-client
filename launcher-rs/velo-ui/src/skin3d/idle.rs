@@ -20,6 +20,7 @@ use crate::node::{Cursor, NodeId};
 use crate::scene3d::view::{sub_scene, while_shown};
 use crate::scene3d::{CullFace, Material, Mesh, Scene3D, Texture, Transform, TransformId, N3};
 use crate::ui::Ui;
+use crate::wings3d::Motion;
 
 thread_local! {
     static PARTY_HAT: Cell<bool> = const { Cell::new(false) };
@@ -81,6 +82,8 @@ pub(crate) struct IdleScene {
     pub on_body: N3,
     /// One group per joint (head, body, arms, legs) that turns with it, for bodywear.
     pub bones: [N3; 6],
+    /// Lays the whole player down (gliding, swimming), about its middle.
+    pub tilt: TransformId,
 }
 
 pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
@@ -105,6 +108,7 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
         scene.add_child(model, g);
         g
     });
+    let tilt = scene.add_transform(model, x_rotate(0.0));
     let rig = scene.group();
     scene.add_child(rig, model);
     let yaw = scene.add_transform(rig, y_rotate(18.0));
@@ -116,7 +120,7 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let ambient = scene.ambient_light(Rgba::rgb(255, 255, 255));
     let root = scene.group();
     scene.add_children(root, &[rig, camera, ambient]);
-    IdleScene { scene, root, model, rig, camera, yaw, joints, limbs, on_body, bones }
+    IdleScene { scene, root, model, rig, camera, yaw, joints, limbs, on_body, bones, tilt }
 }
 
 /// The camera's height and its distance without anything extra on the player (the Java launcher's own values).
@@ -201,6 +205,8 @@ pub struct IdlePose {
     pub rig: [f64; 2],
     /// Elbows and knees (right arm, left arm, right leg, left leg: `[bx, bz]` in radians); zero unless an emote bends them.
     pub folds: [[f32; 2]; 4],
+    /// Degrees the whole player leans forward (90: lying face down).
+    pub tilt: f64,
 }
 
 /// The layered idle at `t` seconds with `wave` (0..1) at `wave_t` seconds into a wave and the viewer's drag yaw.
@@ -243,7 +249,128 @@ pub fn idle_pose(t: f64, wave: f64, wave_t: f64, user_yaw: f64) -> IdlePose {
     a[5][2] = shift.max(0.0) * -7.0 + bounce * -4.0;
     a[4][0] = 1.5 + shift * 1.2;
     a[5][0] = -1.5 + shift * 1.2;
-    IdlePose { lifts, angles: a, yaw, rig: [shift * 0.35, (t * 1.3 + 0.6).sin() * 0.3 - bounce * 1.2], folds: [[0.0; 2]; 4] }
+    IdlePose { lifts, angles: a, yaw, rig: [shift * 0.35, (t * 1.3 + 0.6).sin() * 0.3 - bounce * 1.2], folds: [[0.0; 2]; 4], tilt: 0.0 }
+}
+
+/// The game's own player poses (the Locker's pose buttons) at `t` seconds, laid over the idle `pose`. Angles are
+/// `[Z, Y, X]` for head, body, right arm, left arm, right leg, left leg; negative X swings a limb forward.
+pub fn motion_pose(pose: &mut IdlePose, motion: Motion, t: f64, user_yaw: f64) {
+    use std::f64::consts::PI;
+    if motion == Motion::Idle {
+        return;
+    }
+    let idle = *pose;
+    let mut lifts = JOINTS;
+    let mut a = [[0.0f64; 3]; 6];
+    let breath = (t * 1.6).sin();
+    let (mut rig, mut tilt, facing) = ([0.0, 0.0], 0.0, match motion {
+        Motion::Walk => 48.0,
+        Motion::Fly => 34.0,
+        Motion::Glide => 74.0,
+        Motion::Sneak => 58.0,
+        Motion::Swim => 72.0,
+        Motion::Idle => 18.0,
+    });
+    match motion {
+        Motion::Walk => {
+            let step = (t * 6.6).cos();
+            a[0] = [0.0, idle.angles[0][1] * 0.35, 2.0];
+            a[1][1] = step * 4.0;
+            a[2] = [4.0, 0.0, -step * 40.0];
+            a[3] = [-4.0, 0.0, step * 40.0];
+            a[4][2] = step * 46.0;
+            a[5][2] = -step * 46.0;
+            rig[1] = -(t * 6.6).sin().abs() * 0.8;
+        }
+        Motion::Fly => {
+            // creative flight: afloat and upright, leaning into it, the legs trailing
+            tilt = 14.0;
+            a[0] = [0.0, idle.angles[0][1] * 0.5, -10.0];
+            a[2] = [16.0 + breath * 4.0, 0.0, 6.0];
+            a[3] = [-16.0 - breath * 4.0, 0.0, 6.0];
+            a[4] = [3.0, 0.0, 12.0 + (t * 2.1).sin() * 6.0];
+            a[5] = [-3.0, 0.0, 22.0 - (t * 2.1).sin() * 6.0];
+            rig[1] = -5.0 + (t * 2.1).sin() * 1.1;
+        }
+        Motion::Glide => {
+            tilt = 80.0;
+            a[0] = [0.0, idle.angles[0][1] * 0.3, -52.0];
+            a[2] = [13.0 + breath * 2.0, 0.0, 4.0];
+            a[3] = [-13.0 - breath * 2.0, 0.0, 4.0];
+            a[4] = [2.0, 0.0, 2.0 + (t * 3.0).sin() * 3.0];
+            a[5] = [-2.0, 0.0, 2.0 - (t * 3.0).sin() * 3.0];
+            rig = [0.0, -2.0 + (t * 1.4).sin() * 1.4];
+        }
+        Motion::Sneak => {
+            // the game's crouch: the body bent forward, the legs set back, head and arms lowered with it
+            lifts[0][1] += 4.2;
+            lifts[1][1] += 3.2;
+            for i in [2, 3] {
+                lifts[i][1] += 3.2;
+            }
+            for i in [4, 5] {
+                lifts[i][1] += 0.2;
+                lifts[i][2] += 4.0;
+            }
+            a[0] = [0.0, idle.angles[0][1] * 0.6, idle.angles[0][2]];
+            a[1][2] = 28.6;
+            a[2] = [5.0 + breath * 1.5, 0.0, 23.0];
+            a[3] = [-5.0 - breath * 1.5, 0.0, 23.0];
+        }
+        Motion::Swim => {
+            tilt = 84.0;
+            a[0] = [0.0, 0.0, -48.0];
+            // the game's stroke (26 ticks): sweep out from ahead, pull back along the body, reach forward again
+            let tick = (t * 20.0) % 26.0;
+            let quad = |x: f64| -65.0 * x + x * x;
+            let (x, right, left) = if tick < 14.0 {
+                let spread = 1.870_796_4 * quad(tick) / quad(14.0);
+                (0.0, PI - spread, PI + spread)
+            } else if tick < 22.0 {
+                let f = (tick - 14.0) / 8.0;
+                (PI / 2.0 * f, 1.270_796_3 + 1.870_796_4 * f, 5.012_389 - 1.870_796_4 * f)
+            } else {
+                let f = (tick - 22.0) / 4.0;
+                (PI / 2.0 * (1.0 - f), PI, PI)
+            };
+            // (the game turns the arms half round and swings them; the same as swinging them the other way)
+            a[2] = [right.to_degrees(), 0.0, -x.to_degrees()];
+            a[3] = [left.to_degrees(), 0.0, -x.to_degrees()];
+            a[4][2] = (t * 6.6).cos() * 18.0;
+            a[5][2] = -(t * 6.6).cos() * 18.0;
+            rig = [0.0, 1.0 + (t * 4.8).sin() * 0.7];
+        }
+        Motion::Idle => {}
+    }
+    *pose = IdlePose { lifts, angles: a, yaw: facing + user_yaw, rig, folds: [[0.0; 2]; 4], tilt };
+}
+
+/// From one pose to another, `w` of the way.
+fn mix(from: &IdlePose, to: &mut IdlePose, w: f64) {
+    for i in 0..6 {
+        for k in 0..3 {
+            to.lifts[i][k] = lerp(from.lifts[i][k], to.lifts[i][k], w);
+            to.angles[i][k] = blend_angle(from.angles[i][k], to.angles[i][k], w);
+        }
+    }
+    for (to, from) in to.folds.iter_mut().zip(from.folds) {
+        *to = [from[0] + (to[0] - from[0]) * w as f32, from[1] + (to[1] - from[1]) * w as f32];
+    }
+    to.yaw = blend_angle(from.yaw, to.yaw, w);
+    to.rig = [lerp(from.rig[0], to.rig[0], w), lerp(from.rig[1], to.rig[1], w)];
+    to.tilt = lerp(from.tilt, to.tilt, w);
+}
+
+/// How far the cloak streams out behind in a pose, on top of its rest angle.
+fn cape_lift(motion: Motion, t: f64) -> f64 {
+    match motion {
+        Motion::Idle => 0.0,
+        Motion::Walk => 24.0 + (t * 13.2).sin() * 4.0,
+        Motion::Fly => 16.0 + (t * 2.1).sin() * 3.0,
+        Motion::Glide => 0.0,
+        Motion::Sneak => 3.0,
+        Motion::Swim => 6.0 + (t * 4.8).sin() * 5.0,
+    }
 }
 
 /// Blends an emote's pose over the idle one with weight `w`.
@@ -263,7 +390,8 @@ pub fn blend_emote(pose: &mut IdlePose, emote: &[f32], folds: Option<&Folds>, w:
             *own = [fold[0] * w as f32, fold[1] * w as f32];
         }
     }
-    // emotes face you; the body stands still under them
+    // emotes face you; the body stands (upright) still under them
+    pose.tilt *= 1.0 - w;
     pose.yaw = lerp(pose.yaw, 10.0 + user_yaw, w);
     pose.rig = [lerp(pose.rig[0], 0.0, w), lerp(pose.rig[1], 0.0, w)];
 }
@@ -275,6 +403,7 @@ struct Requests {
     /// a press or drag since the last frame
     touched: bool,
     pressed: bool,
+    motion: Option<Motion>,
 }
 
 /// `getProperties().get("velo.wave" / "velo.emote")`: stored on the idle viewer's node.
@@ -290,6 +419,11 @@ impl IdleControl {
     /// Plays an emote, blended in from the idle and back out.
     pub fn play_emote(&self, animation: Arc<Animation>) {
         self.0.borrow_mut().emote = Some(animation);
+    }
+
+    /// The pose held from now on, blended in ([`Motion::Idle`]: the calm idle again).
+    pub fn motion(&self, motion: Motion) {
+        self.0.borrow_mut().motion = Some(motion);
     }
 
     /// A click somewhere else on the stage: a looping emote ends.
@@ -320,7 +454,7 @@ pub(crate) const HOLD_PITCH: f64 = -18.0;
 pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
     let skin = Skin::from_png(skin_png)?;
     let hat = PARTY_HAT.with(Cell::get);
-    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, mut limbs, on_body, bones } = idle_scene(&skin, slim, hat);
+    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, mut limbs, on_body, bones, tilt } = idle_scene(&skin, slim, hat);
     let cape_model = super::add_cape(&mut scene, on_body, cape);
     let view = sub_scene(ui, scene, root, camera);
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
@@ -329,9 +463,10 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     ui.set_data(wrapper, super::BodyBones(bones, slim));
     let shield: Rc<Cell<Option<[TransformId; 2]>>> = Rc::default();
     ui.set_data(wrapper, LeftArm { view: view.clone(), bone: bones[3], outer: if slim { 7.0 } else { 8.0 }, shield: shield.clone() });
-    if let (Some(cape_model), Some(frames)) = (&cape_model, cape) {
-        animate_cape(ui, &view, cape_model, frames);
-    }
+    let lift = match (&cape_model, cape) {
+        (Some(cape_model), Some(frames)) => animate_cape(ui, &view, cape_model, frames),
+        _ => Rc::default(),
+    };
     if let Some(decorate) = decorate {
         decorate(ui, &view, on_body);
     }
@@ -374,14 +509,20 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let mut fit = Fit::default();
     let mut playing: Option<(Arc<Animation>, u64, Option<u64>)> = None;
     let mut drawn: u64 = 0;
+    // the pose held, and the one it is blending from (with the moment it changed)
+    let mut motion = Motion::Idle;
+    let mut shown: Option<IdlePose> = None;
+    let mut from: Option<(IdlePose, u64)> = None;
     let pace = view.pace();
     crate::scene3d::view::while_shown_paced(ui, wrapper, Some(pace.clone()), move |ui, now| {
         // The quiet breathing is drawn at 30 frames a second: the figure is rasterised on the CPU here (Java: GPU), and
         // every frame repaints the whole window. Anything the player does (wave, emote, drag, easing back) runs at 60.
         let busy = {
             let r = requests.borrow();
-            r.wave || r.emote.is_some() || r.touched || r.pressed
-        } || wave_start.is_some()
+            r.wave || r.emote.is_some() || r.touched || r.pressed || r.motion.is_some()
+        } || motion != Motion::Idle
+            || from.is_some()
+            || wave_start.is_some()
             || playing.is_some()
             || touched.is_some_and(|at| now.saturating_sub(at) < 6_000_000_000);
         pace.set(if busy { 16.0 } else { 33.0 });
@@ -389,6 +530,15 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
             return;
         }
         drawn = now;
+        if let Some(next) = requests.borrow_mut().motion.take() {
+            if next != motion {
+                motion = next;
+                // (a viewer that hasn't been drawn yet starts from the idle stance)
+                from = Some((shown.unwrap_or_else(|| idle_pose(0.0, 0.0, 0.0, user_yaw.get())), now));
+                // the box is measured anew for the new shape
+                fit.seen = None;
+            }
+        }
         let (mut want_wave, request, was_touched, pressed) = {
             let mut r = requests.borrow_mut();
             (std::mem::take(&mut r.wave), r.emote.take(), std::mem::take(&mut r.touched), std::mem::take(&mut r.pressed))
@@ -433,9 +583,19 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
             u -= u * (dt * 1.2).min(1.0);
             user_yaw.set(u);
         }
+        let wave = if motion == Motion::Idle { wave } else { 0.0 };
         let mut pose = idle_pose(t, wave, wave_t, user_yaw.get());
+        motion_pose(&mut pose, motion, t, user_yaw.get());
+        if let Some((old, at)) = from {
+            let w = smooth((now - at) as f64 / 0.4e9);
+            mix(&old, &mut pose, w);
+            if w >= 1.0 {
+                from = None;
+            }
+        }
+        lift.set(cape_lift(motion, t) * from.map_or(1.0, |(_, at)| smooth((now - at) as f64 / 0.4e9)));
         // the shield arm reaches forward a little and hardly swings
-        if shield.get().is_some() {
+        if shield.get().is_some() && motion != Motion::Swim {
             pose.angles[3][2] = HOLD_PITCH + pose.angles[3][2] * 0.2;
         }
         if let Some((a, began, stop)) = playing.clone() {
@@ -457,10 +617,12 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
                 blend_emote(&mut pose, &e, folds.as_ref(), w, user_yaw.get());
             }
         }
+        shown = Some(pose);
         me.set_yaw(ui, pose.yaw);
         let joints = &joints;
         view.update(ui, |s| {
             apply_idle(s, joints, &mut limbs, rig, &pose);
+            s.set_transform(tilt, x_rotate(pose.tilt));
             if let Some([about_x, about_z]) = shield.get() {
                 let [bx, bz] = pose.folds[1].map(|v| f64::from(v).to_degrees());
                 s.set_transform(about_x, elbow(bx, [1.0, 0.0, 0.0]));

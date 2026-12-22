@@ -219,7 +219,10 @@ fn add_cape(scene: &mut Scene3D, parent: N3, frames: Option<&[gif_frames::Frame]
 }
 
 /// `addCape`'s timer: the gentle sway, and animated cloaks switching frames.
-pub(crate) fn animate_cape(ui: &mut Ui, view: &SubScene, cape: &CapeModel, frames: &[gif_frames::Frame]) {
+pub(crate) fn animate_cape(ui: &mut Ui, view: &SubScene, cape: &CapeModel, frames: &[gif_frames::Frame]) -> std::rc::Rc<std::cell::Cell<f64>> {
+    // degrees on top of the rest angle: a pose lifts the cloak
+    let lift = std::rc::Rc::new(std::cell::Cell::new(0.0f64));
+    let extra = lift.clone();
     let (swing, mesh_view) = (cape.swing, cape.mesh_view);
     let frames: Vec<gif_frames::Frame> = frames.to_vec();
     let mut materials: Vec<Option<MaterialId>> = vec![None; frames.len()];
@@ -228,7 +231,7 @@ pub(crate) fn animate_cape(ui: &mut Ui, view: &SubScene, cape: &CapeModel, frame
     let mut frame_start: Option<u64> = None;
     let v = view.clone();
     crate::scene3d::view::while_shown_paced(ui, view.wrapper(), Some(view.pace()), move |ui, now| {
-        let angle = CAPE_REST_ANGLE + (now as f64 / 9e8).sin() * 3.5 + (now as f64 / 3.7e8).sin() * 0.8;
+        let angle = CAPE_REST_ANGLE + extra.get() + (now as f64 / 9e8).sin() * 3.5 + (now as f64 / 3.7e8).sin() * 0.8;
         let mut switch = None;
         if frames.len() > 1 {
             match frame_start {
@@ -252,6 +255,7 @@ pub(crate) fn animate_cape(ui: &mut Ui, view: &SubScene, cape: &CapeModel, frame
             }
         });
     });
+    lift
 }
 
 /// `createViewer(skin, slim, capeFrames, interactive, initialYaw, autoSpin, decorate)`
